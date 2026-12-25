@@ -42,8 +42,10 @@ export interface RowOver {
   readonly row: GridRow
   /** By the path of the column. */
   readonly cells: ReadonlyMap<string, CellOver>
-  /** By their own change this person sees it no more. */
+  /** By their own change this person sees it no more, or it is deleted. */
   readonly isGone: boolean
+  /** What is said beside its number; null: nothing. */
+  readonly sign: string | null
 }
 
 export interface CellEditorProps {
@@ -177,7 +179,7 @@ export interface GridWrites {
    * was typed into it is then what is undone. `box_open`: nothing was done, for that would be lost.
    */
   readonly step: (way: Way) => 'done' | 'box_open'
-  /** The cell that was undone last, or could not be; null: none. The same object while it is the same one. */
+  /** The cell that was undone last, or could not be, or the number of a record that is back; null: none. The same object while it is the same one. */
   readonly marked: () => Mark | null
   readonly CellEditor: ComponentType<CellEditorProps>
   readonly CellTip: ComponentType<OpenTipProps>

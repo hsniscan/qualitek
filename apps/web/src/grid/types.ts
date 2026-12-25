@@ -124,8 +124,8 @@ export interface GridRow {
     | undefined
   /** The number it was found by, in its parts, when that is one it had before. */
   readonly oldKey?: readonly (string | { readonly other: true })[]
-  /** It stands under the list: `draft` is no record yet, `saved` was opened there (row-name.ts). */
-  readonly isNew?: 'draft' | 'saved'
+  /** It stands under the list: `draft` is no record yet, `saved` was opened there, `deleted` too (row-name.ts). */
+  readonly isNew?: 'draft' | 'saved' | 'deleted'
 }
 
 export interface RowRange {

@@ -58,6 +58,8 @@ export interface OpenedRow {
   readonly turn: number
   /** What was typed, of a record that this person does not see; otherwise it is among the rows that were read. */
   readonly cells: Pending['cells']
+  /** When this person had deleted it, and brought it back: a list that was asked for in between does not have it. */
+  readonly away?: readonly { readonly from: number; readonly to: number }[]
 }
 
 export interface WriteWarning {
@@ -75,6 +77,8 @@ export interface WriteState {
   readonly warnings: ReadonlyMap<string, readonly WriteWarning[]>
   /** Records that this person sees no more, by their own write. */
   readonly closed: ReadonlySet<string>
+  /** Records that are in the bin, by the undoing of their opening; since when, counted with the questions of the lists. */
+  readonly deleted: ReadonlyMap<string, number>
   readonly saved: readonly SavedWrite[]
   /** What can be undone and done again (steps.ts). */
   readonly steps: Steps
@@ -101,7 +105,15 @@ export interface WriteState {
 
 export const NOTHING: WriteState = {
   ...{ queue: [], rows: new Map(), views: new Map(), meanwhile: new Map(), warnings: new Map() },
-  ...{ closed: new Set(), saved: [], savedAt: null, halted: null, silent: 0, restUntil: 0 },
+  ...{
+    closed: new Set(),
+    deleted: new Map(),
+    saved: [],
+    savedAt: null,
+    halted: null,
+    silent: 0,
+    restUntil: 0,
+  },
   ...{ forgottenAt: 0, nameless: new Set(), opened: [], standing: null },
   ...{ steps: NO_STEPS, notice: null },
 }

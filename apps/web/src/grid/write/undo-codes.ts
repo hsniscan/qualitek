@@ -53,3 +53,7 @@ export const UNDO_CODES = [
   'none',
 ] as const
 export type UndoCode = (typeof UNDO_CODES)[number]
+
+/** Whatever is not known here is a mistake of the program. */
+export const codeFrom = (codes: Readonly<Record<string, UndoCode>>, code: string): UndoCode =>
+  Object.hasOwn(codes, code) ? (codes[code] ?? 'program_error') : 'program_error'

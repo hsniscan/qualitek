@@ -10,15 +10,16 @@ import {
   isAt,
   plainIn,
   type Brings,
-  type Near,
   type Pending,
-  type PendingCell,
   type Queue,
   type ReadRow,
 } from './pending.ts'
 import { bare, nextStep, type Press, type Step, type Steps, type Way } from './steps.ts'
+import { codeFrom, UNDO_REFUSALS, UNDO_SKIPS, type UndoCode } from './undo-codes.ts'
 import { forgottenNotice, type Notice, type NoticeCell, type Shown } from './undo-notice.ts'
-import { UNDO_REFUSALS, UNDO_SKIPS, type UndoCode } from './undo-codes.ts'
+import { settledBehind, versionBefore } from './undo-behind.ts'
+import { openingReverted } from './undo-opening.ts'
+import { failedNotice, fallen, lineOf, noticeOf, workedThrough, writeOf } from './undo-press.ts'
 import {
   again,
   heard,
@@ -31,15 +32,10 @@ import {
 
 // What a press on "Undo" or "Redo" makes of the step it is for, and what the answer to an undoing changes (decision
 // 0029, sections 1, 2 and 4). One press after the other. What has not been sent is only taken out of the queue; an
-// undoing at the server stands in the line of its record like a write, with no cell of its own. Plain data and
-// functions; who sends it is in write-store.ts.
+// undoing at the server stands in the line of its record like a write, with no cell of its own. To take the opening of a
+// record back deletes it: the person is asked first, at once and never later. Plain data and functions; who sends it is
+// in write-store.ts, and what the answer means for a record that was opened in undo-opening.ts.
 
-const writeOf = (queue: Queue, id: string): Pending | undefined =>
-  queue.find((one) => one.id === id && one.kind !== 'revert')
-const lineOf = (queue: Queue, press: Press): Pending | undefined =>
-  queue.find(({ revert }) => revert?.press === press.id)
-const withoutLine = (queue: Queue, press: Press): Queue =>
-  queue.filter(({ revert }) => revert?.press !== press.id)
 /** Nobody knows whether the record is there, or it is not: nothing is undone in it. */
 const isUnsaved = (queue: Queue, record: string): boolean =>
   queue.some((one) => one.kind === 'create' && one.record === record)
@@ -65,13 +61,14 @@ function inLine(state: WriteState, press: Press, now: number, operation: string 
   const step = state.steps.all.find(({ id }) => id === press.step)
   if (step === undefined || lineOf(state.queue, press) !== undefined) return state.queue
   const { record, view } = press
+  const isWhole = step.kind === 'opening'
   const entry: Pending = {
     ...{ ...fresh, id: press.id, kind: 'revert', record, view, cells: [], near: [], at: now },
     ...{ phase: 'waiting', version: null },
     request: step.request === undefined ? null : { id: step.request, version: 0 },
     revert: {
-      ...{ press: press.id, operation },
-      brings: bringsOf(press.way, step, writeOf(state.queue, step.id) ?? step.left),
+      ...{ press: press.id, operation, ...(isWhole ? { isWhole } : {}) },
+      brings: isWhole ? [] : bringsOf(press.way, step, writeOf(state.queue, step.id) ?? step.left),
     },
   }
   // Asked before, and nobody knows what came of it: this one says it again.
@@ -92,99 +89,63 @@ export function pressed(
     readonly now: number
   },
 ): WriteState {
-  const { steps } = state
+  const asked = questionIn(state.steps)
+  // They have not answered yet; or they have gone to another table instead.
+  if (asked?.view === view) return state
+  const steps = withoutQuestion(state.steps)
   const step = nextStep(steps, view, way)
   if (step === undefined)
-    return { ...state, notice: failedNotice({ id, way, view }, { code: 'none', cells: [] }) }
+    return {
+      ...{ ...state, steps },
+      notice: failedNotice({ id, way, view }, { code: 'none', cells: [] }),
+    }
   const { record, place } = step
-  const cells = writeOf(state.queue, step.id)?.cells ?? step.left?.cells ?? step.cells
+  const own = writeOf(state.queue, step.id)
+  const cells = step.kind === 'opening' ? [] : (own?.cells ?? step.left?.cells ?? step.cells)
+  // Not of a row that is still being filled in: there is nothing to delete.
+  const isAsked = step.kind === 'opening' && way === 'undo' && own?.request !== null
   const press: Press = {
     ...{ id, way, view, record, step: step.id, place, at: steps.count + 1 },
     spots: cells.map(({ spot }) => spot),
+    ...(isAsked ? { question: 'open' } : {}),
   }
   const next: WriteState = {
-    ...{ ...state, notice: null },
+    // Until they have said so nothing is changed, nor what is told of the press before.
+    ...{ ...state, notice: isAsked ? state.notice : null },
     steps: { ...steps, count: steps.count + 1, presses: [...steps.presses, press] },
   }
-  const worked = workedOff(next, now)
-  const isWaiting = worked.steps.presses.some((one) => one.id === id)
-  const isCell = step.kind === 'cell' && !isUnsaved(worked.queue, record)
-  return isWaiting && isCell ? { ...worked, queue: inLine(worked, press, now, null) } : worked
+  return isAsked ? next : takenOn(next, press, now)
 }
 
-type At = Pick<Notice, 'id' | 'way' | 'view'> & Partial<Pick<Notice, 'record' | 'name' | 'next'>>
-const failedNotice = (at: At, stayed: Notice['stayed'], passedOver = 0): Notice => ({
-  ...{ record: null, ...at, stayed, passedOver, done: [] },
-})
-
-const without = (steps: Steps, step: Pick<Step, 'id'>): Steps => ({
-  ...steps,
-  all: steps.all.filter(({ id }) => id !== step.id),
-})
-
-interface Failure {
-  readonly code: UndoCode
-  /** The step stays where it is: it is what the next press is for as well. */
-  readonly isKept?: true
-  readonly cells?: readonly NoticeCell[]
-  /** What was undone all the same. */
-  readonly done?: readonly NoticeCell[]
+/** As far as it goes now; and its place in the line of the record, when it has to wait. */
+function takenOn(state: WriteState, press: Press, now: number): WriteState {
+  const worked = workedOff(state, now)
+  const isWaiting = worked.steps.presses.some(({ id }) => id === press.id)
+  const isInLine =
+    isWaiting && (isOfOpening(worked, press) || !isUnsaved(worked.queue, press.record))
+  return isInLine ? { ...worked, queue: inLine(worked, press, now, null) } : worked
 }
 
-/** The rest of the presses falls: worked off, they would change older cells while the person looks at this one. */
-function fallen(state: WriteState, press: Press, failure: Failure): WriteState {
-  const { code, isKept = false, cells, done = [] } = failure
-  const step = state.steps.all.find(({ id }) => id === press.step)
-  const { presses } = state.steps
-  const left =
-    isKept || step === undefined || done.length > 0 ? state.steps : without(state.steps, step)
-  // What lies under one that cannot be done again would come in the wrong order.
-  const isCleared = press.way === 'redo' && !isKept && done.length === 0
-  const steps: Steps = {
-    ...left,
-    presses: [],
-    all: isCleared ? left.all.filter((one) => one.view !== press.view || !one.isUndone) : left.all,
-  }
-  const older = code === 'opening' ? nextStep(steps, press.view, 'undo') : undefined
-  const { id, way, view, record } = press
-  return {
-    ...{ ...state, steps },
-    queue: presses.reduce(withoutLine, state.queue),
-    notice: {
-      ...{ id, way, view, record, done, passedOver: presses.length - 1 },
-      ...(step?.name === undefined ? {} : { name: step.name }),
-      stayed: { code, cells: cells ?? press.spots.map((spot) => ({ spot })) },
-      ...(older?.kind === 'cell'
-        ? {
-            next: {
-              record: older.record,
-              spots: (writeOf(state.queue, older.id)?.cells ?? older.cells).map(({ spot }) => spot),
-            },
-          }
-        : {}),
-    },
-  }
-}
+const questionIn = ({ presses }: Steps): Press | undefined =>
+  presses.find(({ question }) => question === 'open')
+const withoutQuestion = (steps: Steps): Steps =>
+  questionIn(steps) === undefined
+    ? steps
+    : { ...steps, presses: steps.presses.filter(({ question }) => question !== 'open') }
 
-/** The press is done with. `step`: what has become of its step. */
-const workedThrough = (
+/** Whether the record is to be deleted. No: it is as if nobody had pressed. */
+export function questionAnswered(
   state: WriteState,
-  press: Press,
-  step: (one: Step) => readonly Step[],
-): WriteState => ({
-  ...state,
-  queue: withoutLine(state.queue, press),
-  steps: {
-    ...state.steps,
-    presses: state.steps.presses.filter((one) => one !== press),
-    all: state.steps.all.flatMap((one) => (one.id === press.step ? step(one) : [one])),
-  },
-})
-
-const noticeOf = (press: Press, done: readonly NoticeCell[]): Notice => {
-  const { id, way, view, record } = press
-  return { id, way, view, record, done, stayed: null, passedOver: 0 }
+  { id, isYes, now }: { readonly id: string; readonly isYes: boolean; readonly now: number },
+): WriteState {
+  const asked = questionIn(state.steps)
+  if (asked?.id !== id) return state
+  if (!isYes) return { ...state, steps: withoutQuestion(state.steps) }
+  const press: Press = { ...asked, question: 'yes' }
+  const presses = state.steps.presses.map((one) => (one === asked ? press : one))
+  return takenOn({ ...state, notice: null, steps: { ...state.steps, presses } }, press, now)
 }
+
 const inRow = (row: ReadRow | null | undefined, spot: CellSpot): Shown | undefined => {
   const value = row == null ? undefined : valueAt(row.values, spot)
   return value === undefined ? undefined : { value }
@@ -250,20 +211,27 @@ function putBack(state: WriteState, press: Press, left: Pending, now: number): W
   return { ...next, notice: noticeOf(press, done) }
 }
 
+const isOfOpening = ({ steps }: WriteState, press: Press): boolean =>
+  steps.all.some(({ id, kind }) => id === press.step && kind === 'opening')
+
 /** One press, as far as nobody has to be waited for; the same state when it waits. */
 function workedOn(state: WriteState, press: Press, now: number): WriteState {
   const { queue, steps } = state
+  if (press.question === 'open') return state
   const step = steps.all.find(({ id }) => id === press.step)
+  const one = writeOf(queue, press.step)
   const fall = (code: UndoCode, isKept?: true): WriteState =>
     fallen(state, press, { code, ...(isKept === undefined ? {} : { isKept }) })
-  if (isUnsaved(queue, press.record)) return fall('row_unsaved', true)
+  const isSentOpening = step?.kind === 'opening' && one !== undefined && one.request !== null
+  if (isUnsaved(queue, press.record) && !isSentOpening) return fall('row_unsaved', true)
   if (step === undefined) return fall('no_longer')
   // Typed over, or tried again: what stands there now nobody has asked to be undone.
   if (step.place !== press.place) return fall('no_longer', true)
   if (step.kind === 'unsure') return fall('opening_unsure')
-  if (step.kind === 'opening') return fall('opening')
+  // It was not saved when they pressed, so nobody was asked; now it is, and it would be deleted.
+  if (step.kind === 'opening' && press.way === 'undo' && press.question !== 'yes')
+    return fall('opening', true)
   if (step.left !== undefined) return putBack(state, press, step.left, now)
-  const one = writeOf(queue, step.id)
   if (one !== undefined) {
     if (one.phase === 'sent') return state
     if (one.request === null) return takenOut(state, press, one)
@@ -297,13 +265,6 @@ export function workedOff(state: WriteState, now: number): WriteState {
   return next === state ? state : workedOff(next, now)
 }
 
-/** The version that an undoing goes over, as far as it is known here. */
-export const versionBefore = (state: WriteState, { record, view }: Pending): number =>
-  Math.max(
-    knownIn(state.rows, record, view)?.version ?? 0,
-    ...state.queue.filter((one) => one.record === record).map(({ version }) => version ?? 0),
-  )
-
 /** What is asked of the server; null: it is no undoing whose turn has come. */
 export function reversalOf(
   state: WriteState,
@@ -318,10 +279,6 @@ export function reversalOf(
     asked: { requestId: request.id, person, record: { type, id: record, columns } },
   }
 }
-
-/** Whatever is not known here is a mistake of the program. */
-const codeFrom = (codes: Readonly<Record<string, UndoCode>>, code: string): UndoCode =>
-  Object.hasOwn(codes, code) ? (codes[code] ?? 'program_error') : 'program_error'
 
 type UndoFate =
   | { readonly is: 'again'; readonly why: 'offline' | 'fault' }
@@ -349,55 +306,6 @@ const codeIn = (skipped: readonly Skipped[], { field, item }: CellSpot): UndoCod
       fields.some((one) => one.path === field && (item === undefined || one.item === item)),
   )
   return found === undefined ? undefined : codeFrom(UNDO_SKIPS, found.code)
-}
-
-/** What was typed behind an undoing, once it has its answer. `isExact`: nobody else has written meanwhile. */
-function behind(
-  one: Pending,
-  row: ReadRow,
-  { before, isExact }: { readonly before: number; readonly isExact: boolean },
-): Pending {
-  // Typed over an older row, what somebody else had made of it by then is still theirs.
-  const isFromThen = isExact && one.version !== null && one.version >= before
-  const standing = (spot: CellSpot): string | undefined =>
-    valueAt(row.values, spot) === undefined ? undefined : plainIn(row, spot)
-  const nearNow = (near: Near): Near => {
-    const now = standing(near.spot)
-    if (now === undefined) return near
-    const isOurs = isFromThen || now === near.plain || near.also?.includes(now) === true
-    return isOurs ? { spot: near.spot, plain: now } : near
-  }
-  // The values stay as they were: what somebody else has written meanwhile is asked about.
-  const cellNow = (cell: PendingCell): PendingCell => {
-    const now = standing(cell.spot)
-    return now === undefined || !isFromThen || cell.bases.includes(now)
-      ? cell
-      : { ...cell, bases: [...cell.bases, now] }
-  }
-  return {
-    ...{ ...one, near: one.near.map(nearNow), cells: one.cells.map(cellNow) },
-    version: isFromThen ? Math.max(one.version, row.version) : one.version,
-  }
-}
-/** Also what was taken out of the queue and may come back. */
-function settledBehind(
-  state: WriteState,
-  record: string,
-  row: ReadRow,
-  over: { readonly before: number; readonly isExact: boolean },
-): WriteState {
-  const now = (one: Pending): Pending =>
-    one.record === record && one.kind !== 'revert' ? behind(one, row, over) : one
-  return {
-    ...state,
-    queue: state.queue.map(now),
-    steps: {
-      ...state.steps,
-      all: state.steps.all.map((step) =>
-        step.left === undefined ? step : { ...step, left: now(step.left) },
-      ),
-    },
-  }
 }
 
 /** The rows as they are known now, with all that the answer says of the record. */
@@ -580,7 +488,10 @@ export function undoAnswered(
 ): WriteState {
   const press = state.steps.presses.find(({ id }) => id === one.revert?.press)
   if (press === undefined) return { ...state, queue: state.queue.filter(({ id }) => id !== one.id) }
-  if (result.ok) return reverted(state, one, press, result.data, at)
+  if (result.ok)
+    return isOfOpening(state, press)
+      ? openingReverted(state, one, press, result.data, at)
+      : reverted(state, one, press, result.data, at)
   const fate = undoFate(result)
   switch (fate.is) {
     case 'again': {
@@ -621,12 +532,33 @@ export interface UndoSeen {
   /** The press that is being worked off in this table. */
   readonly now: Way | null
   readonly notice: Notice | null
+  /** Whether this record is to be deleted: nothing is before the person has said so. */
+  readonly question: Question | null
 }
-export function undoSeen({ steps, notice }: WriteState, view: string): UndoSeen {
+export interface Question extends Pick<Step, 'record' | 'name' | 'canDelete'> {
+  /** For the answer. */
+  readonly id: string
+}
+export function undoSeen({ steps: all, notice }: WriteState, view: string): UndoSeen {
+  const steps = withoutQuestion(all)
   return {
     canUndo: nextStep(steps, view, 'undo') !== undefined,
     canRedo: nextStep(steps, view, 'redo') !== undefined,
     now: steps.presses.find((one) => one.view === view)?.way ?? null,
     notice: notice?.view === view ? notice : null,
+    question: questionOf(all, view),
   }
 }
+function questionOf(steps: Steps, view: string): Question | null {
+  const press = questionIn(steps)
+  const step = steps.all.find(({ id }) => id === press?.step)
+  if (press?.view !== view || step === undefined) return null
+  const { record, name, canDelete } = step
+  return {
+    ...{ id: press.id, record },
+    ...(name === undefined ? {} : { name }),
+    ...(canDelete === undefined ? {} : { canDelete }),
+  }
+}
+/** So many wait that the person has meant. */
+export const pressesIn = (steps: Steps): number => withoutQuestion(steps).presses.length

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextStep, NO_STEPS, type Step, type Steps, type Way } from './steps.ts'
+import { asIfDone, nextStep, NO_STEPS, type Step, type Steps, type Way } from './steps.ts'
 
 // The order in which steps are undone and done again (decision 0029, section 1).
 
@@ -34,5 +34,29 @@ describe('the opening of a record', () => {
   it('and stands between what was done in other records', () => {
     const others = [step('before', 4, { record: 'r2' }), step('after', 6, { record: 'r3' })]
     expect(order([...others, own, opening], 'undo')).toEqual(['after', 'own', 'opening', 'before'])
+  })
+
+  it('comes again before whatever was in it, in the order it was undone', () => {
+    const undone = [
+      step('second', 7, { isUndone: true }),
+      step('first', 8, { isUndone: true }),
+      step('opening', 9, { kind: 'opening', isUndone: true }),
+    ]
+    expect(order(undone, 'redo')).toEqual(['opening', 'first', 'second'])
+  })
+
+  it('that cannot come again takes along what lies under it, in its table and no other', () => {
+    const all = [
+      step('under', 7, { isUndone: true }),
+      step('elsewhere', 6, { isUndone: true, view: 'other' }),
+      step('opening', 5, { kind: 'opening', canDelete: false }),
+    ]
+    const press = { id: 'p', way: 'undo', view: 'log', record: 'r1', spots: [] } as const
+    const presses = [{ ...press, step: 'opening', place: 5, at: 9 }]
+    const steps: Steps = { ...NO_STEPS, all, presses, count: 9 }
+    expect(asIfDone(steps).map(({ id }) => id)).toEqual(['elsewhere'])
+    expect([nextStep(steps, 'log', 'redo'), nextStep(steps, 'other', 'redo')?.id]).toEqual([
+      ...[undefined, 'elsewhere'],
+    ])
   })
 })

@@ -491,7 +491,12 @@ function world(seed: number): {
     pressedWhen = moments
     const isFirst = store.seen().undoIn(view.id).now === null
     store[way](view)
-    const { notice } = store.seen().undoIn(view.id)
+    // Of an opening they are asked first; here they say no (records are deleted in undo-random.test.ts).
+    const { notice, question } = store.seen().undoIn(view.id)
+    if (question !== null) {
+      count('asked to delete')
+      store.answer(question.id, false)
+    }
     const done = new Set(
       notice?.done.map(({ spot }) => cellOf(notice.record ?? '', spotOf(spot))) ?? [],
     )
@@ -751,7 +756,7 @@ describe('whatever happens on the way', () => {
       ...['problem record_gone', 'problem server_error', 'problem left_open'],
       ...['old value', 'other table', 'rights', 'refused in the box', 'retry', 'all is left'],
       ...['half a text', 'box elsewhere', 'same box elsewhere', 'over a rule'],
-      ...['undo', 'redo', 'not undone changed', 'not undone row_unsaved'],
+      ...['undo', 'redo', 'not undone changed', 'not undone row_unsaved', 'asked to delete'],
     ])
       expect(all[name] ?? 0, name).toBeGreaterThan(5)
   }, 1_200_000)

@@ -114,9 +114,18 @@ export function createServer(): {
     again?: (spot: SpotName, old: string | null, now: Fields) => string | null
   }
   readonly remove: (id: string) => void
+  /** Another record is linked to these: whoever opened one does not take it back. */
+  readonly linked: Set<string>
+  /** Whether this person may delete a record, as the rows say it; null: they say nothing. */
+  readonly rights: { canDelete: boolean | null }
+  /** Records that were put into the bin and taken out of it by an undoing, in their order. */
+  readonly moves: string[]
   readonly update: RecordsClient['updateRecord']
   readonly create: RecordsClient['createRecord']
-  /** Undoes a change of fields, each that still has the value it was given; a rule's with what it was made of. */
+  /**
+   * Undoes a change of fields, each that still has the value it was given; a rule's with what it was made of. Of an
+   * opening the record is deleted, unless somebody else was there since.
+   */
   readonly revert: RecordsClient['revertOperation']
 } {
   const records = new Map<string, Stored>()
@@ -133,17 +142,28 @@ export function createServer(): {
       readonly isRuled: boolean
     }[]
     revertedBy: string | null
+    /** Of the record itself: it was opened, deleted or brought back, when there were so many commits. */
+    readonly whole?: { readonly is: 'there' | 'deleted'; readonly since: number }
   }
   const operations = new Map<string, Operation>()
   const session: Server['session'] = { person: PERSON, refusal: null }
   const closed = new Set<SpotName>()
   const rules: Server['rules'] = { fill: null }
+  const linked = new Set<string>()
+  const rights: Server['rights'] = { canDelete: null }
+  const moves: string[] = []
 
   const now = (id: string, columns: readonly string[] = VIEW.columns): ReadRecord | null => {
     const one = records.get(id)
     if (one === undefined || one.isDeleted === true) return null
     const open = columns.filter((column) => !closed.has(column.split('.').at(-1) as SpotName))
-    return rowOfFields(id, one.version, one.fields, { columns: open }) as ReadRecord
+    const row = rowOfFields(id, one.version, one.fields, { columns: open })
+    const { canDelete } = rights
+    if (canDelete === null) return row as ReadRecord
+    return {
+      ...row,
+      can: { delete: canDelete, assign: false, writable: [] },
+    } as unknown as ReadRecord
   }
   const commit = (
     id: string,
@@ -169,7 +189,11 @@ export function createServer(): {
           isRuled: ruled.has(spot) || !Object.hasOwn(fields, spot),
         }))
         .filter(({ old, now: next }) => old !== next)
-      operations.set(operation, { record: id, changes, revertedBy: null })
+      const whole = { is: 'there', since: commits.length + Object.keys(filled).length } as const
+      operations.set(operation, {
+        ...{ record: id, changes, revertedBy: null },
+        ...(records.has(id) ? {} : { whole }),
+      })
     }
     for (const [name, value] of Object.entries(filled)) {
       const spot = name as SpotName
@@ -244,6 +268,38 @@ export function createServer(): {
     if (undone === undefined) return Promise.resolve(failure('not_found'))
     if (undone.revertedBy !== null) return Promise.resolve(failure('already_reverted'))
     const one = records.get(undone.record)
+    if (undone.whole !== undefined && one !== undefined) {
+      const { is, since } = undone.whole
+      const stays = (code: string): Promise<ApiResult<RevertedOperation>> =>
+        Promise.resolve(answered(null, [{ code, fields: [] }]))
+      if (is === 'deleted') {
+        if (rights.canDelete === false) return Promise.resolve(failure('forbidden'))
+        if (one.isDeleted !== true) return stays('changed')
+      } else {
+        if (one.isDeleted === true) return stays('record_deleted')
+        const isTheirs = commits
+          .slice(since)
+          .some(({ record: id, by }) => id === undone.record && by.includes('somebody else'))
+        const code = isTheirs ? 'changed' : linked.has(undone.record) ? 'linked' : null
+        // Whoever may not delete it is not told which of the two it is.
+        if (code !== null && rights.canDelete === false)
+          return Promise.resolve(failure('forbidden'))
+        if (code !== null) return stays(code)
+      }
+      const next = is === 'there' ? 'deleted' : 'there'
+      records.set(undone.record, {
+        ...{ fields: one.fields, version: one.version + 1 },
+        ...(next === 'deleted' ? { isDeleted: true } : {}),
+      })
+      moves.push(`${undone.record} ${next}`)
+      operations.set(requestId, {
+        ...{ record: undone.record, changes: [], revertedBy: null },
+        whole: { is: next, since: commits.length },
+      })
+      undone.revertedBy = requestId
+      done.set(requestId, undone.record)
+      return Promise.resolve(answered(requestId, []))
+    }
     if (one === undefined || one.isDeleted === true)
       return Promise.resolve(answered(null, [{ code: 'record_deleted', fields: [] }]))
     if (undone.changes.some(({ spot }) => closed.has(spot)))
@@ -270,7 +326,7 @@ export function createServer(): {
   }
 
   return {
-    ...{ records, commits, bodies, session, closed, rules, revert },
+    ...{ records, commits, bodies, session, closed, rules, revert, linked, rights, moves },
     rows: ({ columns } = VIEW) =>
       [...records.keys()].map((id) => now(id, columns)).filter((one) => one !== null),
     byOther: (id, fields) => {

@@ -24,6 +24,7 @@ import type { SeenRow } from './writes-seen.ts'
 // meanwhile, or a press fell, less is known: then nothing of theirs is written over unseen, and what was typed last
 // stands there or is asked about. In half of the worlds the size says what the material is, by a rule of the server
 // (decision 0030): that is written, undone and done again with the size, as long as the person has typed nothing there.
+// Records are opened as well: none is deleted that the person has not said yes to, and it comes back with all of it.
 
 function randomOf(seed: number): () => number {
   let state = seed
@@ -42,6 +43,8 @@ interface Change {
   readonly to: Value
 }
 interface Done extends Change {
+  /** The record that was opened by it: `from` and `to` say whether it is there. */
+  readonly opens?: string
   /** What a rule has made of the cell beside it. */
   readonly ruled?: Change | undefined
 }
@@ -90,6 +93,8 @@ function world(
   const requests = new Set<string>()
   let going = 0
   let faults = 0
+  /** Records whose opening has been sent, and has its answer. */
+  const [asked_, there] = [new Set<string>(), new Set<string>()]
   const travel = <T>(
     kind: 'write' | 'undo',
     work: () => Promise<ApiResult<T>>,
@@ -143,7 +148,13 @@ function world(
             gone.add(`${asked[2]} ${spot} ${JSON.stringify(value)}`)
           return travel('write', () => server.update(...asked))
         },
-        createRecord: server.create,
+        createRecord: async (...asked) => {
+          const { id } = asked[2]
+          asked_.add(id)
+          const result = await travel('write', () => server.create(...asked))
+          if (result.ok) there.add(id)
+          return result
+        },
         revertOperation: (...asked) => travel('undo', () => server.revert(...asked)),
       },
     }),
@@ -169,9 +180,11 @@ function world(
     server.rows().map((row) => [row.id, row] as const),
   )
   const rowNow = (record: string): SeenRow => {
-    const row = page.get(record)
-    if (row === undefined) throw new Error(record)
-    return store.seen().rowOf(row, VIEW.id)
+    const blank = { id: record, version: -1, key: null, closed: [], values: {} }
+    const row = store.seen().rowOf(page.get(record) ?? blank, VIEW.id)
+    // Read by nobody since the rights have changed: the list that comes then has it.
+    if (row.version < 0) return server.rows().find(({ id }) => id === record) ?? row
+    return row
   }
   const drawn = (record: string, spot: SpotName): Value => {
     const cell = store.seen().cellAt(record, SPOTS[spot])
@@ -184,8 +197,26 @@ function world(
     all.has(`${cell} ${JSON.stringify(value)}`)
   let serial = 0
 
+  /** Opened by this person, and not deleted as far as they know. */
+  let own: readonly string[] = []
+  const deleted = (id: string): boolean => values.get(`${id} @`) === null
+  const open = (): void => {
+    serial += 1
+    const [id, no] = [`n${String(serial)}`, `N${String(serial)}`]
+    count('opened')
+    own = [...own, id]
+    for (const spot of CELLS) values.set(cellOf(id, spot), spot === 'no' ? no : null)
+    values.set(`${id} @`, 'there')
+    store.create({ view: VIEW, record: id }, [{ spot: SPOTS.no, text: no, value: no }])
+    ;[done, undone] = [[...done, { cell: `${id} @`, from: null, to: 'there', opens: id }], []]
+  }
+  /** Before its opening is sent a value would be a part of that; into one that is deleted nothing can be typed. */
+  const canType = (id: string): boolean =>
+    there.has(id) && !deleted(id) && !store.seen().deleted.has(id)
+  const someRecord = (): string => oneOf([...RECORDS, ...own.filter(canType)])
+
   const type = (
-    record: string = oneOf(RECORDS),
+    record: string = someRecord(),
     spot: SpotName = oneOf(CELLS),
     wanted?: 'something' | 'nothing',
   ): void => {
@@ -311,17 +342,31 @@ function world(
     count(`${way} by rule`)
     return one
   }
+  const agreed: string[] = []
   const press = (way: 'undo' | 'redo'): void => {
     const pile = way === 'undo' ? done : undone
     const one = pile.at(-1)
-    if (waits()) count('pressed while one waits')
+    // Of a row that is not saved nothing is undone: that is tested by itself.
+    const [record = ''] = (one?.cell ?? '').split(' ')
+    const isOpening = one?.opens !== undefined
+    if (own.includes(record) && !(isOpening ? asked_ : there).has(record)) return
+    const wasWaiting = waits()
+    if (isOpening && way === 'undo' && !agrees(record)) return
+    if (wasWaiting) count('pressed while one waits')
     else pressed = []
     if (one !== undefined) pressed = [...pressed, one]
     if (one !== undefined) pressedAfter.add(one.cell)
     if (one?.ruled !== undefined) pressedAfter.add(one.ruled.cell)
     if (isBlurred)
-      for (const id of RECORDS) for (const spot of CELLS) pressedAfter.add(cellOf(id, spot))
-    store[way](VIEW)
+      for (const id of [...RECORDS, ...own])
+        for (const spot of CELLS) pressedAfter.add(cellOf(id, spot))
+    if (!isOpening || way === 'redo') store[way](VIEW)
+    // Where less is known it may be another step than the one that is thought of here.
+    const { question } = store.seen().undoIn(VIEW.id)
+    if (question !== null) {
+      expect(isBlurred, 'asked instead of undone').toBe(true)
+      answerIt(question.id, question.record)
+    }
     if (one === undefined) {
       if (!isBlurred && !waits())
         expect(store.seen().undoIn(VIEW.id).notice?.stayed?.code).toBe('none')
@@ -337,6 +382,23 @@ function world(
       done = [...done, withRuled(one, way)]
       values.set(one.cell, one.to)
     }
+  }
+  /** The question comes at once, and only "yes" does anything. */
+  const agrees = (record: string): boolean => {
+    const before = server.moves.length
+    store.undo(VIEW)
+    const { question } = store.seen().undoIn(VIEW.id)
+    expect(server.moves).toHaveLength(before)
+    if (question === null && isBlurred) return false
+    if (!isBlurred) expect(question?.record, 'nobody was asked').toBe(record)
+    return answerIt(question?.id ?? '', question?.record ?? '')
+  }
+  const answerIt = (id: string, record: string): boolean => {
+    const isYes = below(4) !== 0
+    if (isYes) agreed.push(record)
+    count(isYes ? 'deleted' : 'not deleted')
+    store.answer(id, isYes)
+    return isYes
   }
   let look = 0
   let shownTurn = 0
@@ -374,7 +436,14 @@ function world(
       if (who === UNDONE) expect(isTheirs, `${cell} was undone over theirs`).toBe(false)
       by.set(cell, who)
     }
-    const { notice } = store.seen().undoIn(VIEW.id)
+    const taken = [...agreed]
+    for (const move of server.moves.filter((one) => one.endsWith(' deleted'))) {
+      const at = taken.indexOf(move.split(' ')[0] ?? '')
+      expect(at, `${move}, and nobody has said so`).not.toBe(-1)
+      taken.splice(at, 1)
+    }
+    const { notice, question } = store.seen().undoIn(VIEW.id)
+    expect(question, 'a question by itself').toBeNull()
     if (notice?.instead !== undefined) {
       count(notice.instead.isKnown ? 'of the rule' : 'of whom nobody knows')
       expect(isBlurred, 'something else came back by itself').toBe(true)
@@ -428,9 +497,12 @@ function world(
     await clock.pass(1000)
   }
 
+  /** Of its own: what else happens does not hang on it. */
+  const opens = randomOf(seed + 500_000)
   const step = async (): Promise<void> => {
     const luck = random()
     if (hasRule && random() < 0.03) await beside()
+    else if (opens() < 0.06) open()
     else if (luck < 0.35) type()
     else if (luck < 0.55) press('undo')
     else if (luck < 0.7) press('redo')
@@ -471,10 +543,15 @@ function world(
     check()
     if (isBlurred) return
     count('whole')
+    for (const id of own) {
+      expect(server.records.get(id)?.isDeleted === true, `${id} deleted`).toBe(deleted(id))
+      expect(store.seen().deleted.has(id), `${id} is drawn so`).toBe(deleted(id))
+    }
     for (const [cell, value] of values) {
       const [record, spot] = cell.split(' ') as [string, SpotName]
+      if (!CELLS.includes(spot)) continue
       expect(server.records.get(record)?.fields[spot] ?? null, cell).toBe(value)
-      expect(drawn(record, spot), `${cell} as it is drawn`).toBe(value)
+      if (!deleted(record)) expect(drawn(record, spot), `${cell} as it is drawn`).toBe(value)
     }
     const { canUndo, canRedo } = store.seen().undoIn(VIEW.id)
     expect([canUndo, canRedo]).toEqual([done.length > 0, undone.length > 0])
@@ -484,8 +561,10 @@ function world(
       await clock.pass(1000)
       check()
     }
+    for (const id of own) expect(server.records.get(id)?.isDeleted, `${id} back`).toBe(true)
     for (const [cell, value] of values) {
       const [record, spot] = cell.split(' ') as [string, SpotName]
+      if (!CELLS.includes(spot)) continue
       expect(server.records.get(record)?.fields[spot] ?? null, `${cell} back`).toBe(value)
     }
   }
@@ -525,6 +604,7 @@ describe('undone and done again, whatever happens on the way', () => {
       for (const name of [
         ...[...needed, ...ruled],
         ...['pressed while one waits', 'the same while it is undone'],
+        ...['opened', 'deleted', 'not deleted'],
       ])
         expect(all[name] ?? 0, name).toBeGreaterThan(20)
     },

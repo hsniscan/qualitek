@@ -94,6 +94,8 @@ export interface Woods {
   readonly sent: readonly Sent[]
   /** The operations that were asked to be undone. */
   readonly undone: readonly string[]
+  /** Trees that were deleted by an undoing of theirs, and brought back, in their order. */
+  readonly moves: readonly string[]
   readonly clock: TestClock
   /** Somebody else has changed the tree. */
   readonly byOther: (n: number, values: GridRow['values']) => void
@@ -112,6 +114,8 @@ export interface Woods {
   /** The same list is read again, by nobody's wish. */
   readonly renew: () => Promise<void>
   readonly rowAtServer: (n: number) => GridRow
+  /** The rows that stand under the list now. */
+  readonly under: () => readonly GridRow[]
   /** Every write is answered so until it is null again; 'hold': not at all. */
   answer: Partial<ApiError> | 'hold' | null
 }
@@ -127,6 +131,8 @@ const MOST_SENT = 1_000
 
 export interface WoodsOptions extends OpenOptions {
   readonly locale?: 'tr' | 'en'
+  /** False: this person deletes no tree, but takes back one of their own. */
+  readonly canDelete?: boolean
   /** Rows of which this person may write only these fields. */
   readonly writable?: (n: number) => readonly string[]
   readonly values?: (n: number) => GridRow['values']
@@ -174,7 +180,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     ...view.columns.flatMap(({ write }) => (write === undefined ? [] : [write.field])),
     ...FIELDS,
   ]
-  const CAN = { delete: true, assign: true, writable: fields }
+  const CAN = { delete: options.canDelete ?? true, assign: true, writable: fields }
   const { trees: server, numbers } = options.kept ?? noTrees()
   const at = (n: number): GridRow => {
     const kept = server.get(n) ?? tree(n, values(n))
@@ -219,6 +225,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
       const given = options.ruled?.(all, values) ?? all
       const own = { ...tree(n, applied(given, {})), id, key: String(values['tree_no']) }
       server.set(n, own)
+      whole.set(requestId, { n, is: 'there' })
     }
     return {
       ok: true,
@@ -229,6 +236,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     sent.push({ ...asked, record })
     const n = numberOf(record)
     if (Number.isNaN(n)) return Promise.resolve(failed({ code: 'not_found' }))
+    if (isBinned(record)) return Promise.resolve(failed({ code: 'record_deleted' }))
     const { answer } = woods
     if (answer === 'hold' || isEndless()) return new Promise(() => undefined)
     if (answer !== null)
@@ -265,11 +273,32 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     return id
   }
   const undone: string[] = []
+  /** Of a tree itself: it was opened, brought back or deleted by it. */
+  const whole = new Map<string, { readonly n: number; readonly is: 'there' | 'deleted' }>()
+  const moves: string[] = []
+  const isBinned = (id: string): boolean =>
+    moves.findLast((move) => move.startsWith(`${id} `)) === `${id} deleted`
+  const moved = (n: number, before: 'there' | 'deleted', request: string): void => {
+    const is = before === 'there' ? 'deleted' : 'there'
+    change(n, {})
+    moves.push(`${at(n).id} ${is}`)
+    whole.set(request, { n, is })
+  }
   const revertOperation: RecordsClient['revertOperation'] = (_project, operation, asked) => {
     undone.push(operation)
     const { answer } = woods
     if (answer === 'hold' || isEndless()) return new Promise(() => undefined)
     if (answer !== null) return Promise.resolve(failed(answer) as ApiResult<never>)
+    const own = whole.get(operation)
+    if (own !== undefined) {
+      const { n, is } = own
+      if (is === 'deleted' && options.canDelete === false)
+        return Promise.resolve(failed({ code: 'forbidden' }) as ApiResult<never>)
+      if (!whole.has(asked.requestId)) moved(n, is, asked.requestId)
+      const record = (is === 'there' ? null : at(n)) as unknown as ReadRecord
+      const { requestId: operationId } = asked
+      return Promise.resolve({ ok: true, data: { operationId, reverted: 1, skipped: [], record } })
+    }
     const one = operations.get(operation)
     if (one === undefined) return Promise.resolve(failed({ code: 'not_found' }) as ApiResult<never>)
     const { n, before, after } = one
@@ -321,7 +350,15 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
       return result.ok ? result.data : null
     },
   })
-  const tap = createRowTap()
+  let under: readonly GridRow[] = []
+  const rowTap = createRowTap()
+  const tap = {
+    ...rowTap,
+    newRows: (since: number): readonly GridRow[] => {
+      under = rowTap.newRows?.(since) ?? []
+      return under
+    },
+  }
   tap.attach(writes)
   /** Which tree stands in a row; a tree may be planted above the others. */
   let order = (row: number): number => row
@@ -334,7 +371,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   })
   let source = { ...rows, writes: tap }
   const woods: Woods = {
-    ...{ writes, stores, sent, undone, clock, opened, numberOf },
+    ...{ writes, stores, sent, undone, moves, clock, opened, numberOf },
     insertAbove: (n) => {
       const before = order
       order = (row) => (row === 0 ? n : before(row - 1))
@@ -370,6 +407,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
       change(n, next)
     },
     rowAtServer: at,
+    under: () => under,
     answer: null,
   }
   open = woods

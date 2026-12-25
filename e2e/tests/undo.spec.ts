@@ -20,7 +20,7 @@ const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
 interface Log {
   readonly owner: Visitor
   readonly address: string
-  readonly joins: (visitor: Visitor, name: string) => Promise<void>
+  readonly joins: (visitor: Visitor, name: string, role?: string) => Promise<void>
 }
 async function log(
   visitor: (options?: object) => Promise<Visitor>,
@@ -38,10 +38,10 @@ async function log(
   await says(owner.page, 0, 'Weld no', 'W01')
   return {
     ...{ owner, address },
-    joins: async (other, name) => {
+    joins: async (other, name, role = 'construction_engineer') => {
       const guest = person(name)
       await register(other, guest)
-      const choice = { partyId: company, roleKeys: ['construction_engineer'] }
+      const choice = { partyId: company, roleKeys: [role] }
       await accept(other, await invite(owner, project, guest.email, choice))
       await other.page.goto(address)
     },
@@ -203,10 +203,7 @@ test('somebody else has changed the cell: theirs stays, on a phone as well', asy
   await says(page, 0, 'Diameter', '12 in')
 })
 
-test('a new row that is not saved is not touched, and its opening is not taken back yet', async ({
-  visitor,
-  installation,
-}) => {
+test('a new row that is not saved is not touched', async ({ visitor, installation }) => {
   const { owner } = await log(visitor, installation)
   const { page } = owner
   await typeAt(page, 1, 'Diameter', '24')
@@ -222,6 +219,138 @@ test('a new row that is not saved is not touched, and its opening is not taken b
   await button(status(page), 'Satırdan vazgeç').click()
   await page.keyboard.press('Control+z')
   await expect(said(page)).toContainText('Geri alındı. W02, Diameter: 24 in')
+})
+
+/** A row under the table, filled in from its drawing to its diameter; the person has gone from it into the list of so many. */
+async function openRow(page: Page, no: string, listed = 40, welder?: string): Promise<void> {
+  await button(page, 'Yeni Weld').click()
+  await expect(cellBox(page)).toBeFocused()
+  for (const text of ['ISO-01001', 'SP-01', no, 'Ana Yüklenici', '', '', 'BW', '', '6']) {
+    await page.keyboard.type(text)
+    await page.keyboard.press('Tab')
+  }
+  await page.keyboard.press('Escape')
+  if (welder !== undefined) {
+    await typeAt(page, listed, 'Root, Welder 1', welder)
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Escape')
+  }
+  await (await cell(page, listed - 1, 'Diameter')).click()
+}
+const newRow = (page: Page): Locator => page.locator('.grid-row.is-new')
+const question = (page: Page): Locator => page.getByRole('dialog', { name: 'W22 silinsin mi?' })
+
+test('the opening of a row is taken back: asked first, deleted, and brought back', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner, joins } = await log(visitor, installation)
+  const { page } = owner
+  await openRow(page, 'W22')
+  await expect(newRow(page)).toContainText('W22')
+  await expect(newRow(page).locator('.grid-saved')).toHaveCount(1)
+
+  await test.step('the question has the focus on what changes nothing, and letters go nowhere', async () => {
+    await page.keyboard.press('Control+z')
+    await expect(question(page)).toBeVisible()
+    await expect(question(page)).toContainText('kayıt bütün hücreleriyle silinir')
+    await expect(question(page)).not.toContainText('geri getire')
+    await expect(button(question(page), 'Vazgeç')).toBeFocused()
+    await page.keyboard.type('77z')
+    await page.keyboard.press('Control+z')
+    await expect(question(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(question(page)).toBeHidden()
+    await expect(newRow(page)).not.toHaveClass(/is-deleted/)
+    await expect(await cell(page, 39, 'Diameter')).toBeFocused()
+  })
+
+  await test.step('deleted: pale, with a word for it, and nothing is typed into it', async () => {
+    await page.keyboard.press('Control+z')
+    await button(question(page), 'Kaydı sil').click()
+    await expect(said(page)).toHaveText('Geri alındı. W22 satırı silindi.')
+    await expect(await cell(page, 39, 'Diameter')).toBeFocused()
+    await expect(newRow(page)).toHaveClass(/is-deleted/)
+    await expect(newRow(page)).toContainText('Silindi')
+    await (await cell(page, 40, 'Diameter')).click()
+    await page.keyboard.type('9')
+    await expect(cellBox(page)).toHaveCount(0)
+    await expect(page.locator('.grid-count')).toHaveText('40 kayıt')
+  })
+
+  await test.step('gone when the list is read again; and back, to be typed into', async () => {
+    await page.getByPlaceholder('Numarayla ara').fill('ISO-01001')
+    await expect(page.locator('.grid-count')).toHaveText('10 kayıt')
+    await expect(newRow(page)).toHaveCount(0)
+    await (await cell(page, 9, 'Diameter')).click()
+    await page.keyboard.press('Control+y')
+    await expect(said(page)).toContainText('Yinelendi. W22 satırı geri geldi.')
+    await expect(newRow(page)).toContainText('W22')
+    await says(page, 10, 'Diameter', '6 in')
+    await typeAt(page, 10, 'Diameter', '8')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Escape')
+    await saved(page)
+    await page.reload()
+    await expect(page.locator('.grid-count')).toHaveText('11 kayıt')
+    await page.getByPlaceholder('Numarayla ara').fill('')
+    await expect(page.locator('.grid-count')).toHaveText('41 kayıt')
+    await expect(newRow(page)).toHaveCount(0)
+  })
+
+  await test.step('a name that was looked up after the row was saved goes back first, and then they are asked', async () => {
+    let letGo = (): void => undefined
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve
+    })
+    await page.route('**/records/weld/options', async (route) => {
+      const asked = route.request().postData() ?? ''
+      if (asked.includes('"resolve"') && asked.includes('K-014')) await held
+      await route.continue()
+    })
+    await openRow(page, 'W30', 41, 'K-014')
+    await expect(newRow(page).locator('.grid-saved')).toHaveCount(1)
+    letGo()
+    await says(page, 41, 'Root, Welder 1', 'K-014')
+    await saved(page)
+    await page.keyboard.press('Control+z')
+    await expect(said(page)).toHaveText('Geri alındı. W30, Root, Welder 1: K-014 → boş')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.keyboard.press('Control+z')
+    await expect(page.getByRole('dialog', { name: 'W30 silinsin mi?' })).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(newRow(page)).not.toHaveClass(/is-deleted/)
+    await page.unroute('**/records/weld/options')
+  })
+
+  const inspector = await visitor(WIDE)
+  await joins(inspector, 'Ece Deneme', 'qc_inspector')
+  await test.step('whoever may not delete is told that it is for good, before the answer is there too', async () => {
+    const { page: other } = inspector
+    let letGo = (): void => undefined
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve
+    })
+    await other.route('**/records/weld/create', async (route) => {
+      await held
+      await route.continue()
+    })
+    await openRow(other, 'W22A', 42)
+    const asked = other.getByRole('dialog', { name: 'W22A silinsin mi?' })
+    await other.keyboard.press('Control+z')
+    await expect(asked).toContainText('Silineni geri getiremeyebilirsiniz.')
+    await button(asked, 'Vazgeç').click()
+    letGo()
+    await expect(newRow(other).locator('.grid-saved')).toHaveCount(1)
+    // the wait is over: no window by itself
+    await expect(asked).toHaveCount(0)
+    await other.keyboard.press('Control+z')
+    await expect(asked).toContainText('Silineni kendiniz geri getiremezsiniz.')
+    await button(asked, 'Kaydı sil').click()
+    await expect(said(other)).toHaveText('Geri alındı. W22A satırı silindi.')
+    await expect(step(other, 'Yinele, Ctrl+Y')).toHaveCount(0)
+  })
 })
 
 // Decision 0030: the diameter says what the rates are, by a rule of the project.

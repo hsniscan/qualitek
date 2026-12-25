@@ -1,5 +1,6 @@
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
 import { isBegun, isDraft } from './drafts.ts'
+import { knownIn, type KnownRows } from './known-rows.ts'
 import { has, withoutBox, withoutNames, type Pending, type Queue } from './pending.ts'
 
 // What a person has done in the tables of a project since the page was opened, for it to be undone and done again
@@ -36,6 +37,11 @@ export interface Step {
   readonly request?: string
   /** What the record is called, of one that no table has shown yet. */
   readonly name?: string
+  /**
+   * Of an opening: whether this person may delete the record. Whoever may not takes their own opening back, and does not
+   * bring the record again. Not there: nobody has said.
+   */
+  readonly canDelete?: boolean
 }
 
 /** Somebody has pressed: bound to its step at once, whatever is typed until its turn comes. */
@@ -52,6 +58,11 @@ export interface Press {
   readonly at: number
   /** The server was asked once more what became of the write. */
   readonly isAsked?: true
+  /**
+   * It would delete a record: `open` while the person is asked, `yes` once they have said so. Without either nothing is
+   * ever deleted.
+   */
+  readonly question?: 'open' | 'yes'
 }
 
 /** With nothing that may not be there. */
@@ -84,13 +95,19 @@ function placeOf(all: readonly Step[], step: Step): number {
   return Math.max(step.place, opening?.place ?? 0)
 }
 
+/** Without this step, which cannot be done again; what lies under it would come in the wrong order. */
+export const withoutRedo = (all: readonly Step[], one: Step): readonly Step[] =>
+  all.filter((other) => other.id !== one.id && (other.view !== one.view || !other.isUndone))
+
 /** As if every press that waits had been worked off. */
 export const asIfDone = (steps: Steps): readonly Step[] =>
-  steps.presses.reduce<readonly Step[]>(
-    (all, { step, way, at }) =>
-      all.map((one) => (one.id === step ? { ...one, isUndone: way === 'undo', place: at } : one)),
-    steps.all,
-  )
+  steps.presses.reduce<readonly Step[]>((all, { step, way, at }) => {
+    const one = all.find(({ id }) => id === step)
+    if (one === undefined) return all
+    if (way === 'undo' && one.canDelete === false) return withoutRedo(all, one)
+    const next = { ...one, isUndone: way === 'undo', place: at }
+    return all.map((other) => (other === one ? next : other))
+  }, steps.all)
 
 /** What is undone next in the table, or done again; `all`: as `asIfDone` has them. */
 export function nextStep(
@@ -104,6 +121,8 @@ export function nextStep(
     if (one.view !== view || one.isUndone !== (way === 'redo')) return false
     return way === 'undo' || one.place > since
   })
+  // In the order they were undone: the record first, and then what was in it.
+  if (way === 'redo') return here.toSorted((a, b) => a.place - b.place).at(-1)
   const rank = ({ kind }: Step): number => (kind === 'cell' ? 1 : 0)
   // Of the same place the one that came later into the list; an opening before its cells.
   return here.toSorted((a, b) => placeOf(all, a) - placeOf(all, b) || rank(a) - rank(b)).at(-1)
@@ -175,19 +194,33 @@ export function typedAgain(steps: Steps, before: Queue, queue: Queue, id: string
 
 export interface AddedRecord extends Pick<Step, 'id' | 'view' | 'record' | 'operation'> {
   readonly name?: string | undefined
+  readonly canDelete?: boolean | undefined
 }
 /** A record that was opened elsewhere than in the queue; without an operation nobody knows whether it was. */
 export const addedStep = (
   steps: Steps,
-  { id, view, record, operation, name }: AddedRecord,
+  { id, view, record, operation, name, canDelete }: AddedRecord,
 ): Steps => {
   const next = withTyping(steps, view)
   const added: Step = {
     ...{ id, view, record, operation, place: next.count, isUndone: false, cells: [] },
     kind: operation === null ? 'unsure' : 'opening',
     ...(name === undefined ? {} : { name }),
+    ...(canDelete === undefined ? {} : { canDelete }),
   }
   return { ...next, all: [...next.all, added] }
+}
+
+/** What the rows say of the records that were opened; the same steps when that is no news. */
+export function withRights(steps: Steps, rows: KnownRows): Steps {
+  const told = ({ kind, record, view, canDelete }: Step): boolean | undefined =>
+    kind === 'opening' ? (knownIn(rows, record, view)?.can?.delete ?? canDelete) : canDelete
+  if (steps.all.every((step) => told(step) === step.canDelete)) return steps
+  const now = (step: Step): Step => {
+    const canDelete = told(step)
+    return canDelete === undefined ? step : { ...step, canDelete }
+  }
+  return { ...steps, all: steps.all.map(now) }
 }
 
 /** It is written: from now on there is something to undo. Null: nothing was changed by it. */

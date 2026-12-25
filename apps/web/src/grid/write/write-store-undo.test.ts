@@ -544,7 +544,9 @@ describe('E2: a press', () => {
       await one.lastUndo().answer()
     }
     undo(one)
-    expect(codeOf(one)).toBe('opening')
+    one.store.answer(seenIn(one).question?.id ?? '', true)
+    await one.lastUndo().answer(failure('forbidden'))
+    expect(codeOf(one)).toBe('forbidden')
     for (let i = 0; i < 3; i += 1) {
       redo(one)
       await one.lastUndo().answer()
@@ -922,7 +924,9 @@ describe('the way to the server', () => {
       await one.lastUndo().answer(failure(sent))
       expect(one.store.seen().halted).toBe(halt)
       if (halt === 'person_changed')
-        expect(seenIn(one)).toEqual({ canUndo: false, canRedo: false, now: null, notice: null })
+        expect(seenIn(one)).toEqual({
+          ...{ canUndo: false, canRedo: false, now: null, notice: null, question: null },
+        })
       one.store.resume()
       await one.lastUndo().answer()
       expect(stored(one.server, 'r1', 'day')).toBe('D0')
@@ -993,12 +997,8 @@ describe('a record that is being opened', () => {
     await one.lastUndo().answer()
     expect(stored(one.server, 'new', 'day')).toBeNull()
     undo(one)
-    expect(noticeOf(one)).toMatchObject({
-      ...{ record: 'new', stayed: { code: 'opening' } },
-      next: { record: 'r1', spots: [SPOTS.day] },
-    })
-    undo(one)
-    expect(one.lastUndo().record?.id).toBe('r1')
+    expect(seenIn(one).question).toMatchObject({ record: 'new' })
+    expect(one.undos).toHaveLength(1)
   })
 
   it('O5: refused after the press it is not passed over', async () => {
@@ -1006,27 +1006,21 @@ describe('a record that is being opened', () => {
     await saved(one, 'r1', 'day', 'OLD')
     one.store.create({ view: VIEW, record: 'new' }, [{ spot: SPOTS.no, text: 'bad', value: 'bad' }])
     undo(one)
-    expect(codeOf(one)).toBe('row_unsaved')
+    one.store.answer(seenIn(one).question?.id ?? '', true)
     await one.last().answer()
+    expect(codeOf(one)).toBe('row_unsaved')
     undo(one)
     expect(codeOf(one)).toBe('row_unsaved')
-    expect(one.undos).toEqual([])
+    expect([one.undos, seenIn(one).question]).toEqual([[], null])
   })
 
-  it('from a window: told as an opening; or that nobody knows, and then the step goes', async () => {
+  it('from a window, and nobody knows whether it is there: that is said, and then the step goes', async () => {
     const one = await held()
     await saved(one, 'r1', 'day', 'OLD')
-    one.store.added({ view: VIEW.id, record: 'w1', operation: 'op', name: 'A / W22' })
-    undo(one)
-    expect(noticeOf(one)).toMatchObject({
-      record: 'w1',
-      name: 'A / W22',
-      stayed: { code: 'opening' },
-    })
     one.store.added({ view: VIEW.id, record: 'w2', operation: null })
     undo(one)
     expect(codeOf(one)).toBe('opening_unsure')
-    expect(one.undos).toEqual([])
+    expect([one.undos, seenIn(one).question]).toEqual([[], null])
     undo(one)
     expect(one.lastUndo().record?.id).toBe('r1')
   })

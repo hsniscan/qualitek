@@ -51,6 +51,8 @@ interface CellProps extends Pick<GridRowViewProps, 'writes' | 'marksLocked' | 'e
   readonly cellRef: Ref<HTMLDivElement> | undefined
   /** The last of the frozen columns: with those before it, it says which record this is. */
   readonly isNumber: boolean
+  /** Said of the whole row, beside its number. */
+  readonly sign: string | null
 }
 
 /** The number a record was found by when that is no longer its own: the parts that are others now. */
@@ -63,7 +65,7 @@ function oldKeyText(key: string, old: NonNullable<GridRow['oldKey']>, t: CellCon
 
 function Cell(props: CellProps): ReactElement {
   const { context, record, read, cover, column, at, before, active, cellRef, isNumber } = props
-  const { writes, marksLocked, editing, waits } = props
+  const { writes, marksLocked, editing, waits, sign } = props
   const { t } = context
   const parts = column.parts.map((part) => cellView(record, part, context))
   const isOpen = active && editing !== null
@@ -77,11 +79,14 @@ function Cell(props: CellProps): ReactElement {
   const isLocked = use === 'locked' || use === 'later'
   const isRefused = cover?.look === 'refused'
   const own = writes === undefined || only === undefined ? null : { writes, context, column: only }
-  const was = isNumber && oldKey !== undefined ? oldKeyText(record.key, oldKey, t) : null
+  const said = isNumber ? sign : null
+  const isOld = isNumber && oldKey !== undefined && said === null
+  const was = isOld ? oldKeyText(record.key, oldKey, t) : null
   const look = [
     'grid-cell',
     ...(isClosed ? ['is-closed'] : []),
     ...(was === null || only === undefined ? [] : ['has-old-key']),
+    ...(said === null || only === undefined ? [] : ['has-sign']),
     ...(isLocked ? ['is-locked'] : []),
     ...(cover === undefined ? [] : [`is-${cover.look}`]),
     ...(isOpen ? ['is-open'] : []),
@@ -113,7 +118,7 @@ function Cell(props: CellProps): ReactElement {
       ) : active && waits !== null ? (
         waits
       ) : only === undefined ? (
-        <MergedKey {...{ context, record, column, was }} />
+        <MergedKey {...{ context, record, column, was }} sign={said} />
       ) : (
         <>
           {isNumber && record.isNew === 'saved' && cover?.text === undefined ? (
@@ -125,6 +130,7 @@ function Cell(props: CellProps): ReactElement {
           {cover?.isMissing === true
             ? t('grid_required')
             : (cover?.text ?? <CellContent t={t} view={parts[0] ?? { kind: 'empty' }} />)}
+          <Sign text={said} />
         </>
       )}
       {own !== null && active && isRefused ? (
@@ -146,20 +152,34 @@ function Cell(props: CellProps): ReactElement {
   )
 }
 
+function Sign({ text }: { readonly text: string | null }): ReactElement | null {
+  if (text === null) return null
+  return (
+    <>
+      {' '}
+      <span className="grid-sign">{text}</span>
+    </>
+  )
+}
+
 /** Every frozen column in one, on a narrow screen: the last says which record it is, the others where. */
 function MergedKey({
   context,
   record,
   column,
   was,
-}: Pick<CellProps, 'context' | 'record' | 'column'> & {
+  sign,
+}: Pick<CellProps, 'context' | 'record' | 'column' | 'sign'> & {
   readonly was: string | null
 }): ReactElement {
   const texts = column.parts.map((part) => cellText(cellView(record, part, context), context))
   const under = texts.slice(0, -1).filter((text) => text !== null)
   return (
     <>
-      <span className="grid-key">{texts.at(-1)}</span>{' '}
+      <span className="grid-key">
+        {texts.at(-1)}
+        <Sign text={sign} />
+      </span>{' '}
       <span className="grid-key-detail">
         {[under.join(' / '), ...(was === null ? [] : [was])].join(' · ')}
       </span>
@@ -198,7 +218,10 @@ export const GridRowView = memo(function GridRowView(props: GridRowViewProps): R
     const isNumber = at === Math.max(0, frozenCount - 1)
     const [only, ...others] = column.parts
     const cover = others.length === 0 ? coverOf(over, only) : undefined
-    const own = { context, record, column, at, before, active: at === active, cellRef, isNumber }
+    const own = {
+      ...{ context, record, column, at, before, active: at === active, cellRef, isNumber },
+      sign: over?.sign ?? null,
+    }
     const written = { read, cover, writes, marksLocked, editing, waits }
     return <Cell key={column.id} {...own} {...written} />
   }
@@ -215,7 +238,7 @@ export const GridRowView = memo(function GridRowView(props: GridRowViewProps): R
       data-row={row}
       className={[
         'grid-row',
-        ...(over?.isGone === true ? ['is-gone'] : []),
+        ...(over?.isGone === true ? [over.sign === null ? 'is-gone' : 'is-deleted'] : []),
         ...(record?.isNew === undefined ? [] : ['is-new']),
         ...(record === undefined ? ['is-coming'] : []),
       ].join(' ')}

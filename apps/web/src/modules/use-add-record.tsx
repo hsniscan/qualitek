@@ -24,6 +24,8 @@ export interface OpenedRecord {
   readonly record: string
   readonly name: string | undefined
   readonly operation: string | null
+  /** Whether this person may delete it; undefined: nobody has said. */
+  readonly canDelete?: boolean | undefined
 }
 
 export interface AddRecord {
@@ -139,7 +141,10 @@ export function useAddRecord(props: AddRecordProps, onAdded: () => void): AddRec
     if (row !== null) addOthers([row])
     sentLast.current = null
     const { operationId, record } = result.data
-    onOpened({ record: id, name: record?.key ?? undefined, operation: operationId })
+    onOpened({
+      ...{ record: id, name: record?.key ?? undefined, operation: operationId },
+      canDelete: record?.can?.delete,
+    })
     return { ok: true }
   }
 

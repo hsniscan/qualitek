@@ -1,5 +1,6 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, it, vi } from 'vitest'
+import { installDialogDouble } from '../../test/dialog-double.ts'
 import { all, click, hand, press, query, resizeGrid, setupGrid } from '../test-support.tsx'
 import type { GridView } from '../types.ts'
 import { LISTS, openGroups, PLANTING, type Grouped } from './test-groups.tsx'
@@ -15,9 +16,11 @@ import { createLocks, createStorage } from './test-writes.ts'
 // - what is done in one row changes nothing in another one;
 // - nothing is saved with the parcel or the height of another plot;
 // - a row in which something was typed is saved, or it is still there and said not to be;
-// - what the server writes by itself is sent only when somebody has typed it, and then it is sent.
+// - what the server writes by itself is sent only when somebody has typed it, and then it is sent;
+// - no record is deleted that they have not said yes to, and one that is looks so (decision 0029, section 3).
 
 setupGrid()
+installDialogDouble()
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
@@ -127,7 +130,10 @@ class Planter {
   #total = 20
   #serial = 0
   #isSlow = false
-  counts = { saved: 0, refused: 0, loaded: 0, undone: 0 }
+  /** Records they have said yes to, each once for each time it is deleted. */
+  #agreed: readonly string[] = []
+  #moves = 0
+  counts = { saved: 0, refused: 0, loaded: 0, undone: 0, deleted: 0, back: 0 }
 
   readonly #hasDefaults: boolean
 
@@ -162,6 +168,7 @@ class Planter {
   async open(): Promise<void> {
     this.#openings = 0
     this.#changes = 0
+    this.#moves = 0
     this.#woods = await openGroups({
       ...{
         view: this.#hasDefaults ? WITH_DEFAULTS : VIEW,
@@ -210,16 +217,7 @@ class Planter {
 
   #screen(): Screen {
     const drawn = all('.grid-row.is-new')
-    const known = this.#woods.writes.seen().newRows
-    // Of those that are records by now only the ones the list does not have yet.
-    const drafts = known.filter(({ openedAt }) => openedAt === null).length
-    const last = known
-      .flatMap(({ openedAt }) => openedAt ?? [])
-      .toSorted((a, b) => b - a)
-      .slice(0, drawn.length - drafts)
-    const ids = known
-      .filter(({ openedAt }) => openedAt === null || last.includes(openedAt))
-      .map(({ record }) => record)
+    const ids = this.#woods.under().map(({ id }) => id)
     /** Also of a wrong one, which is drawn as such. */
     const isCarriedIn = (record: string | undefined, name: Name): boolean =>
       record !== undefined &&
@@ -229,7 +227,8 @@ class Planter {
         const cells = NAMES.map((name) => {
           const cell = row.querySelector<HTMLElement>(`[data-column="${String(placeOf(name))}"]`)
           const open = cell?.querySelector<HTMLInputElement>('.cell-box')
-          const said = open?.value ?? (cell?.textContent ?? '').replace(/^Kaydedildi /, '')
+          const drawnText = (cell?.textContent ?? '').replace(/^Kaydedildi | Silindi$/g, '')
+          const said = open?.value ?? drawnText
           const text = said.replace(/ m$/, '')
           const isRefused = cell?.classList.contains('is-refused') === true
           return [
@@ -323,6 +322,7 @@ class Planter {
           this.#fail(`${field} of ${record} became ${JSON.stringify(value)}: that stood not there`)
       }
     this.#changes = sent.length
+    this.#checkMoves()
     if (!isUndone) this.#checkOthers(row, now)
     for (const [id, cells] of now) {
       const typed = NAMES.filter((name) => {
@@ -340,6 +340,22 @@ class Planter {
     }
     this.#before = now
     for (const [id, cells] of now) this.#last.set(id, cells)
+  }
+  /** Nothing is deleted that they have not said yes to. */
+  #checkMoves(): void {
+    const { moves } = this.#woods
+    for (const move of moves.slice(this.#moves)) {
+      const [id = '', is] = move.split(' ')
+      this.counts[is === 'deleted' ? 'deleted' : 'back'] += 1
+      if (is !== 'deleted') continue
+      const at = this.#agreed.indexOf(id)
+      if (at === -1) this.#fail(`${id} was deleted, and nobody has said so`)
+      this.#agreed = this.#agreed.filter((_, i) => i !== at)
+    }
+    this.#moves = moves.length
+  }
+  #isDeleted(id: string): boolean {
+    return this.#woods.moves.findLast((move) => move.startsWith(`${id} `)) === `${id} deleted`
   }
   /** Of what the server would write by itself: said by the person when they have typed it, and else not. */
   #checkSaid(id: string, values: Opened['values']): void {
@@ -456,6 +472,13 @@ class Planter {
   async #type(): Promise<void> {
     const [row, name] = [this.#own(), this.#ownColumn()]
     if (row === null || name === undefined) return
+    if (this.#woods.under().some(({ id, isNew }) => id === row && isNew === 'deleted')) {
+      await this.#do('a letter in a deleted row', () => {
+        press('9')
+      })
+      if (box() !== null) this.#fail('a deleted row has opened')
+      return
+    }
     const text = this.#valueFor(name)
     await this.#do(`${name} ${text}`, () => {
       if (box() === null) press(text.slice(0, 1))
@@ -574,9 +597,10 @@ class Planter {
   }
 
   /** "Undo" or "Redo" (decision 0029, section 3): of a row that is not saved nothing goes back, and nobody is moved. */
-  async #undo(): Promise<void> {
+  async #undo(only?: 'y'): Promise<void> {
     if (box() !== null && this.#typing !== null) return
-    const [key, own, before] = [this.#rollUndo(4) === 0 ? 'y' : 'z', this.#own(), this.#screen()]
+    const key = only ?? (this.#rollUndo(4) === 0 ? 'y' : 'z')
+    const [own, before, agreed] = [this.#own(), this.#screen(), this.#agreed.length]
     const unsaved = this.#woods.writes
       .seen()
       .newRows.filter(({ openedAt }) => openedAt === null)
@@ -584,6 +608,8 @@ class Planter {
     this.#note(key === 'z' ? 'Geri al' : 'Yinele')
     this.counts.undone += 1
     press(key, { ctrlKey: true })
+    this.#answerQuestion()
+    const isDeleting = this.#agreed.length > agreed
     if (this.#own() !== own) this.#fail('an undoing has moved them')
     const now = this.#screen()
     for (const id of unsaved)
@@ -596,6 +622,29 @@ class Planter {
     this.#look(null, true)
     await settle()
     this.#look(null, true)
+    // Else it would seldom come back: whatever is typed next takes that away.
+    if (isDeleting && this.#rollUndo(2) === 0) await this.#undo('y')
+  }
+
+  /** It comes with the press or not at all, and a letter does not answer it. */
+  #answerQuestion(): void {
+    const dialog = document.querySelector('dialog[open]')
+    if (dialog === null) return
+    const { writes, moves, undone } = this.#woods
+    const id = writes.seen().undoIn(VIEW.id).question?.record ?? ''
+    const before = [moves.length, undone.length]
+    press('W')
+    if (this.#rollUndo(3) === 0) press('z', { ctrlKey: true })
+    if ([moves.length, undone.length].join() !== before.join())
+      this.#fail(`${id} was asked to be deleted while they were asked`)
+    const isYes = this.#rollUndo(3) !== 0
+    this.#note(`${isYes ? 'yes' : 'no'}: ${id} is to be deleted`)
+    if (isYes) this.#agreed = [...this.#agreed, id]
+    const name = isYes ? 'Kaydı sil' : 'Vazgeç'
+    const button = [...dialog.querySelectorAll('button')].find((one) => one.textContent === name)
+    if (button === undefined) this.#fail(`no ${name}`)
+    click(button)
+    if (document.querySelector('dialog[open]') !== null) this.#fail('they are asked once more')
   }
 
   async #answer(): Promise<void> {
@@ -691,8 +740,11 @@ class Planter {
   /** What stands in a row by now is what the server has; what is not saved is said not to be. */
   #checkSaved(): void {
     const { writes, rowAtServer, numberOf } = this.#woods
-    for (const [id, row] of this.#screen()) {
+    for (const [at, [id, row]] of [...this.#screen()].entries()) {
       if (!this.#saved.has(id)) continue
+      const isPale = [...all('.grid-row.is-new')][at]?.classList.contains('is-deleted')
+      if (isPale !== this.#isDeleted(id)) this.#fail(`${id} looks deleted: ${String(isPale)}`)
+      if (isPale) continue
       const { values } = rowAtServer(numberOf(id))
       for (const name of NAMES) {
         const waits = writes.seen().cellAt(id, { field: FIELDS[name] })
@@ -744,17 +796,21 @@ const SEEDS = Array.from({ length: LAST - FIRST + 1 }, (_, i) => FIRST + i)
 const STEPS = 45
 
 describe('a new row is saved as it stood on the screen, once, or it is still there', () => {
-  const total = { saved: 0, refused: 0, loaded: 0 }
+  const total = { saved: 0, refused: 0, loaded: 0, deleted: 0, back: 0 }
   it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
     const planter = new Planter(dice(seed), dice(seed + 500), seed % 2 === 0)
     await planter.open()
     for (let i = 0; i < STEPS; i += 1) await planter.step()
     await planter.finish()
-    for (const name of ['saved', 'refused', 'loaded'] as const) total[name] += planter.counts[name]
+    for (const name of ['saved', 'refused', 'loaded', 'deleted', 'back'] as const)
+      total[name] += planter.counts[name]
   })
   // A few of them alone need not come across everything.
   it.skipIf(SEEDS.length < 16)('and all of that has happened', () => {
-    if (total.saved < SEEDS.length || total.refused === 0 || total.loaded === 0)
+    if (
+      total.saved < SEEDS.length ||
+      [total.refused, total.loaded, total.deleted, total.back].includes(0)
+    )
       throw new Error(JSON.stringify(total))
   })
 })

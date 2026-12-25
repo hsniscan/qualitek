@@ -3,7 +3,16 @@ import { describe, expect, it } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
 import { all, cellAt, click, press, query, scrollBy, setupGrid } from '../test-support.tsx'
 import { add, at as newAt, first, open as openRows, TOTAL, typeAt } from './test-new-rows.ts'
-import { box, openWoods, placeOf, settle, standsAt, typeInto, type Woods } from './test-table.tsx'
+import {
+  box,
+  openWoods,
+  placeOf,
+  settle,
+  standsAt,
+  typeInto,
+  type Woods,
+  type WoodsOptions,
+} from './test-table.tsx'
 
 // "Undo" and "Redo" in the table (decision 0029, sections 1, 2 and 8): the keys, the two buttons, an open box, letters
 // that wait for their cell, and what is said.
@@ -454,26 +463,160 @@ describe('a new row that is not saved', () => {
     await settle()
     expect(woods.undone).toHaveLength(1)
   })
+})
 
-  it('saved, its opening is not taken back yet, and what a next press does is said', async () => {
-    const woods = await openRows()
-    click(cellAt(3, placeOf('Boy')))
-    type('9')
-    press('Enter')
+/** W07 is saved, and they stand in the list. */
+async function openedOne(options: WoodsOptions = {}): Promise<Woods> {
+  const woods = await openRows(options)
+  await first(woods)
+  scrollBy({ top: 0 })
+  click(cellAt(5, placeOf('Boy')))
+  await settle()
+  expect(woods.opened).toHaveLength(1)
+  return woods
+}
+const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>('dialog[open]')
+const said = (): string => dialog()?.textContent ?? ''
+const answer = (name: 'Kaydı sil' | 'Vazgeç'): void => {
+  const found = all('dialog[open] button').find((one) => one.textContent === name)
+  if (found === undefined) throw new Error(`no ${name}`)
+  click(found)
+}
+
+describe('the opening of a row taken back', () => {
+  it('asks at once, the focus on what changes nothing; and "no" changes nothing', async () => {
+    const woods = await openedOne()
+    undo()
+    expect(said()).toContain('W07 silinsin mi?')
+    expect(said()).toContain('Son yaptığınız, W07 satırını açmaktı.')
+    expect(said()).toContain('hücreye gidip üstüne yazın.')
+    expect(said()).not.toContain('geri getire')
+    expect(document.activeElement?.textContent).toBe('Vazgeç')
+    // neither letters nor the key once more answer it
+    press('9')
+    undo()
+    await settle()
+    expect([woods.undone, box()]).toEqual([[], null])
+    answer('Vazgeç')
+    await settle()
+    expect([dialog(), woods.undone, woods.moves, failed(), done()]).toEqual([null, [], [], '', ''])
+    // in the table again, on the cell they stood on
+    expect(standsAt()).toBe('A5 · Boy')
     press('Escape')
-    await settle()
-    await first(woods)
-    scrollBy({ top: 0 })
-    click(cellAt(5, placeOf('Boy')))
-    await settle()
-    expect(woods.opened).toHaveLength(1)
+  })
+
+  it('"yes": the row is pale and says so, nothing is typed into it, and redo brings it back', async () => {
+    const woods = await openedOne()
     undo()
-    expect(failed()).toMatch(
-      /^W07 satırını açmak henüz buradan geri alınamaz\. Yanlış hücrenin üstüne yazın\. Yeniden basarsanız ondan önceki değişikliğiniz \(A?\d*.*, Boy\) geri alınır\.$/,
-    )
+    answer('Kaydı sil')
+    expect(standsAt()).toBe('A5 · Boy')
+    await settle()
+    expect(woods.moves).toEqual([expect.stringMatching(/ deleted$/)])
+    scrollBy({ top: 10_000 })
+    expect(done()).toBe('Geri alındı. W07 satırı silindi.')
+    const row = (): HTMLElement => query('.grid-row.is-new')
+    expect(row().classList).toContain('is-deleted')
+    expect(newAt(0, 'Ağaç no').textContent).toBe('W07 Silindi')
+    // counted with the others no more
+    expect(query('.grid-count').textContent).toBe('30 kayıt')
+    click(newAt(0, 'Boy'))
+    press('9')
+    expect(box()).toBeNull()
+    redo()
+    await settle()
+    expect(done()).toBe('Yinelendi. W07 satırı geri geldi.')
+    expect(dialog()).toBeNull()
+    expect(row().classList).not.toContain('is-deleted')
+    expect(query('.grid-count').textContent).toBe('31 kayıt (1 yeni)')
+    click(newAt(0, 'Boy'))
+    press('9')
+    expect(box()?.value).toBe('9')
+    press('Enter')
+    await settle()
+    expect(woods.sent).toHaveLength(1)
+    expect(newAt(0, 'Boy').textContent).toBe('9 m')
+  })
+
+  it('whoever may not delete is told that it is for good, and there is no "Yinele"', async () => {
+    const woods = await openedOne({ canDelete: false })
+    undo()
+    expect(said()).toContain('Silineni kendiniz geri getiremezsiniz.')
+    answer('Kaydı sil')
+    await settle()
+    expect(woods.moves).toHaveLength(1)
+    expect(button('Yinele')).toBeUndefined()
+  })
+
+  it('while its opening has no answer: asked now, and no window opens under what they type', async () => {
+    let letGo = (): void => undefined
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve
+    })
+    const woods = await openedOne({ beforeNew: () => held })
+    undo()
+    expect(said()).toContain('W07 silinsin mi?')
+    expect(said()).toContain('Silineni geri getiremeyebilirsiniz.')
+    answer('Kaydı sil')
+    expect(done()).toBe('Geri alınıyor')
+    press('4')
+    typeInto('42')
+    letGo()
+    await settle()
+    expect([dialog(), box()?.value]).toEqual([null, '42'])
+    expect(woods.moves).toHaveLength(1)
+    press('Enter')
+    await settle()
+    expect(says(5, 'Boy')).toBe('42 m')
+  })
+
+  it('by the button too; and they are in the table after it', async () => {
+    const woods = await openedOne()
+    pressButton('Geri al')
     expect(woods.undone).toEqual([])
-    undo()
+    answer('Kaydı sil')
     await settle()
-    expect(woods.undone).toHaveLength(1)
+    expect([woods.moves.length, standsAt()]).toEqual([1, 'A5 · Boy'])
+  })
+
+  it('a page that is drawn anew asks nothing by itself', async () => {
+    const woods = await openedOne()
+    undo()
+    act(() => {
+      woods.kitGoes()
+    })
+    expect(dialog()).toBeNull()
+    act(() => {
+      woods.kitComes()
+    })
+    expect(dialog()).toBeNull()
+    expect(woods.writes.seen().undoIn(woods.writes.view.id).question).toBeNull()
+    expect(woods.undone).toEqual([])
+  })
+
+  it('the next row takes nothing from one that is deleted, not even its number', async () => {
+    const woods = await openedOne()
+    undo()
+    answer('Kaydı sil')
+    await settle()
+    add()
+    expect(newAt(1, 'Tür').textContent).toBe('')
+    press('Escape')
+    expect(newAt(1, 'Ağaç no').textContent).not.toBe('W08')
+    expect(woods.opened).toHaveLength(1)
+  })
+
+  it('back after the list was read without it, it stands under the list', async () => {
+    const woods = await openedOne()
+    undo()
+    answer('Kaydı sil')
+    await settle()
+    await woods.list(TOTAL, (row) => row)
+    expect(all('.grid-row.is-new')).toHaveLength(0)
+    redo()
+    await settle()
+    scrollBy({ top: 10_000 })
+    expect(newAt(0, 'Ağaç no').textContent).toContain('W07')
+    await woods.list(TOTAL, (row) => row)
+    expect(all('.grid-row.is-new')).toHaveLength(0)
   })
 })

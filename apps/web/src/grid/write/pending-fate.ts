@@ -240,9 +240,12 @@ function drawnIn(queue: Queue, { id, record }: Pending): Queue {
 export const isUnsure = ({ phase, request, tries }: Pending): boolean =>
   request !== null && (phase === 'listed' || tries > 0)
 
-/** The record is gone, or closed to this person: nothing more can be written into it. */
-export const gone = (queue: Queue, record: string, code: RefusalCode): Queue =>
-  queue
+/**
+ * The record is gone, or closed to this person: nothing more can be written into it. `upTo`: what stands behind that in
+ * the line is written when it is there again.
+ */
+export const gone = (queue: Queue, record: string, code: RefusalCode, upTo?: Pending): Queue =>
+  (upTo === undefined ? queue : queue.slice(0, queue.indexOf(upTo)))
     // An undoing has an answer of its own.
     .filter((one) => one.record === record && one.phase !== 'box' && one.kind !== 'revert')
     .reduce((all, { id }) => {

@@ -672,6 +672,12 @@ class Person {
     const isWaiting = this.#waits !== null
     if (isByKey) press(way === 'Geri al' ? 'z' : 'y', { ctrlKey: true })
     else click(button ?? document.body)
+    // Of the row under the list, whose opening is on its way: they do not want it deleted.
+    const no = all('dialog[open] button').find((one) => one.textContent === 'Vazgeç')
+    if (no !== undefined) {
+      this.#note('Vazgeç')
+      click(no)
+    }
     const now = this.#cell()
     if (this.#rowOf(now) !== row || now?.getAttribute('data-column') !== column)
       this.#fail('an undoing has moved them')

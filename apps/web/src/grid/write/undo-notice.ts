@@ -36,8 +36,8 @@ export interface Notice {
     /** `to`: what stands there now. */
     readonly cells: readonly NoticeCell[]
   } | null
-  /** What another press would undo, where that is to be told. */
-  readonly next?: { readonly record: string; readonly spots: readonly CellSpot[] }
+  /** It was about the opening of the record. `isDone`: that is deleted now, or there again. */
+  readonly opening?: { readonly isDone: boolean }
   /** Presses behind it that were not worked off. */
   readonly passedOver: number
 }

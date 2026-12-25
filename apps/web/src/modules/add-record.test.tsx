@@ -219,7 +219,7 @@ describe('a record that is added', () => {
   })
 
   it.each([
-    ['is known to "Undo"', null, 'T-2 satırını açmak henüz buradan geri alınamaz.'],
+    ['is known to "Undo"', null, 'T-2 silinsin mi?'],
     ['whose answer was lost', 500, 'Son eklediğiniz kaydın kaydedilip kaydedilmediği bilinmiyor'],
   ])(
     'that %s is what was done last in the table: nothing older is undone',
@@ -251,7 +251,8 @@ describe('a record that is added', () => {
         document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', keys))
       })
       await flush()
-      expect(main().querySelector('.undo-failed')?.textContent).toContain(says)
+      const said = status === null ? 'dialog[open]' : '.undo-failed'
+      expect(document.querySelector(said)?.textContent).toContain(says)
     },
   )
 

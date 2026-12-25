@@ -110,6 +110,8 @@ export interface Reverting {
   readonly operation: string | null
   /** Listed: given up without an answer, counted with the questions of the lists. */
   readonly since?: number
+  /** It is of the record itself, which goes with it or comes again. */
+  readonly isWhole?: true
 }
 
 export interface Pending {

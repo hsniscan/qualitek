@@ -11,9 +11,10 @@ const SECOND = 1000
 export const pauseAfter = (tries: number): number =>
   [SECOND, 2 * SECOND, 4 * SECOND][tries - 1] ?? 15 * SECOND
 
-/** It changes the number of its record: a new record may be given the old one right behind it. */
+/** It changes the number of its record, or takes that away or back: a new record may be given it right behind it. */
 const changesKey = ({ kind, cells, revert }: Pending): boolean =>
   (kind === 'update' && cells.some(({ spot }) => spot.key === true)) ||
+  revert?.isWhole === true ||
   revert?.brings.some(({ spot }) => spot.key === true) === true
 const isRevert = ({ kind }: Pending): boolean => kind === 'revert'
 
