@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { WriteKit } from '../grid/write/kit.ts'
 import type { WriteClient } from '../grid/write/write-store.ts'
 import type { WriteStores } from '../grid/write/write-stores.ts'
+import { HOLD_MS, OPEN_MS } from '../standing/standing-run.ts'
 import { createWriteDesk, type WriteDesk } from './write-desk.ts'
 
 // Whose writes the page has, while people come and go (decision 0024, section 4).
@@ -141,6 +142,57 @@ describe('the desk', () => {
     expect([all.made[0]?.did, asked, all.desk.seen().isOver]).toEqual([['signed out'], 0, false])
     all.desk.arrive('one')
     expect(all.made).toHaveLength(2)
+  })
+
+  it.each<[string, (desk: WriteDesk) => void]>([
+    [
+      'signs out',
+      (one) => {
+        one.signedOut()
+      },
+    ],
+    [
+      'is another one',
+      (one) => {
+        one.arrive('two')
+      },
+    ],
+    [
+      'closes the page',
+      (one) => {
+        one.stop()
+      },
+    ],
+  ])('whoever %s sends no rules to the records any more', async (_how, leave) => {
+    vi.useFakeTimers()
+    let applied = 0
+    const busy = { code: 'service_busy', fields: [], retryAfterSeconds: null }
+    const all = createWriteDesk({
+      client: {
+        countFills: () =>
+          Promise.resolve({
+            ok: true,
+            data: { types: [{ type: 'lift', changes: 3, kept: 0 }], seen: 's' },
+          }),
+        applyFills: () => {
+          applied += 1
+          return Promise.resolve({ ok: false, error: busy })
+        },
+      } as never,
+      load: () => Promise.reject(new Error('not asked for')),
+    })
+    all.arrive('one')
+    const run = all.standing.of('p', 'lift_rule', 'one')
+    run.enter(() => undefined)
+    await vi.advanceTimersByTimeAsync(OPEN_MS + HOLD_MS)
+    run.apply()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(applied).toBe(1)
+    leave(all)
+    await vi.advanceTimersByTimeAsync(200_000)
+    vi.useRealTimers()
+    expect(applied).toBe(1)
+    expect(all.standing.of('p', 'lift_rule', 'one')).not.toBe(run)
   })
 
   it('what the queue looks up waits for its turn: with the box of options it is one question', async () => {

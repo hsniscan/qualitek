@@ -50,6 +50,20 @@ const strip = (page: Page): Locator => page.locator('.standing')
 const rules = (page: Page): Locator => page.getByRole('grid', { name: 'NDT rules', exact: true })
 const topOf = async (page: Page): Promise<number> => (await rules(page).boundingBox())?.y ?? 0
 
+const WIDTHS = [390, 768, 1024, 1440] as const
+/** Where the rows begin at each width: what is said over them must not move them. */
+async function topsOf(page: Page): Promise<readonly number[]> {
+  const tops: number[] = []
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 })
+    tops.push(await topOf(page))
+  }
+  await page.setViewportSize(WIDE.viewport)
+  return tops
+}
+const at = (project: Project, section: string): string =>
+  `/projects/${project.projectId}/m/${section}`
+
 interface Site {
   readonly project: Project
   readonly joins: (visitor: Visitor, name: string, partyId: string, role: string) => Promise<void>
@@ -83,14 +97,14 @@ test('a rule is put to the welds that stand, and that is undone', async ({
   const { project, mainCompany, joins } = await site(owner, installation)
   await joins(engineer, 'Can Deneme', mainCompany, 'qc_engineer')
   const { page } = engineer
-  const at = `/projects/${project.projectId}/m`
 
   await test.step('without a rule there is nothing over the table', async () => {
-    await page.goto(`${at}/ndt/ndt_rules_grid`)
+    await page.goto(at(project, 'ndt/ndt_rules_grid'))
     await expect(rules(page)).toBeVisible()
     await expect(strip(page)).toHaveText('')
   })
-  const top = await topOf(page)
+  // with a row in it, as in the steps after
+  let tops: readonly number[] = []
 
   await test.step('BW from 4 inches on, RT 20: seven welds would change, the typed one stays', async () => {
     await button(page.locator('.grid-message'), 'Kural ekle').click()
@@ -102,7 +116,7 @@ test('a rule is put to the welds that stand, and that is undone', async ({
     await expect(sheet).toBeHidden()
     await expect(strip(page)).toContainText(WILL)
     await expect(strip(page)).toContainText('Elle yazılmış 1 kayda dokunulmaz.')
-    expect(await topOf(page)).toBe(top)
+    tops = await topsOf(page)
     expect(await overflowOf(page)).toEqual([])
   })
 
@@ -120,22 +134,24 @@ test('a rule is put to the welds that stand, and that is undone', async ({
     })
     engineer.expectRefusal('409 POST /api/projects/:id/fills/ndt_rule/apply')
     await button(strip(page), 'Uygula').click()
-    await expect(strip(page)).toContainText(
-      'Kurallar bu arada değişti; hiçbir kayıt değiştirilmedi.',
-    )
+    await expect(strip(page)).toContainText('Kurallar bu arada değişti; uygulanmadı.')
     await expect(strip(page)).toContainText(WILL)
-    expect(await topOf(page)).toBe(top)
+    expect(await topsOf(page)).toEqual(tops)
   })
 
-  await test.step('a double click puts them to the welds once', async () => {
-    await button(strip(page), 'Uygula').dblclick()
-    await expect(strip(page)).toContainText('7 kayıt değişti.')
-    await expect(button(strip(page), 'Geri al')).toBeVisible()
-    expect(await topOf(page)).toBe(top)
+  await test.step('whoever clicks on and on puts them to the welds once, and undoes nothing', async () => {
+    const box = await button(strip(page), 'Uygula').boundingBox()
+    if (box === null) throw new Error('no button')
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+    await button(strip(page), 'Uygula').click()
+    for (let press = 0; press < 12; press += 1) await page.mouse.click(x, y, { delay: 250 })
+    await expect(strip(page)).toHaveText('7 kayıt değişti.Geri al')
+    await expect(button(strip(page), 'Geri al')).toBeEnabled()
+    expect(await topsOf(page)).toEqual(tops)
   })
 
   await test.step('the weld log has the rates and their rule, and the typed one', async () => {
-    await page.goto(`${at}/weld_log`)
+    await page.goto(at(project, 'weld_log'))
     await expectPage(page, 'Weld log')
     await toRates(page)
     await says(page, 0, RT, '')
@@ -153,7 +169,7 @@ test('it goes on while the person is in the weld log, and is undone when they co
   const { project, mainCompany, joins } = await site(owner, installation)
   await joins(engineer, 'Can Deneme', mainCompany, 'qc_engineer')
   const { page } = engineer
-  await page.goto(`/projects/${project.projectId}/m/ndt/ndt_rules_grid`)
+  await page.goto(at(project, 'ndt/ndt_rules_grid'))
   await button(page.locator('.grid-message'), 'Kural ekle').click()
   const sheet = page.getByRole('dialog', { name: 'Kural ekle', exact: true })
   await sheet.locator('label', { hasText: 'BW' }).first().click()
@@ -179,10 +195,20 @@ test('it goes on while the person is in the weld log, and is undone when they co
     await expect(await cell(page, 2, RT)).toHaveText('%20')
   })
 
-  await test.step('undone, the welds are as they were and would change again', async () => {
+  const toRules = async (): Promise<void> => {
     await menu.getByRole('link', { name: 'NDT', exact: true }).click()
     await page.getByRole('link', { name: 'NDT rules', exact: true }).click()
-    await expect(strip(page)).toContainText('7 kayıt değişti.')
+    await expect(strip(page)).toHaveText('7 kayıt değişti.Geri al')
+  }
+  await test.step('seen, it can still be undone after another look at the weld log', async () => {
+    await toRules()
+    await expect(button(strip(page), 'Geri al')).toBeEnabled()
+    await menu.getByRole('link', { name: 'Weld log', exact: true }).click()
+    await expectPage(page, 'Weld log')
+    await toRules()
+  })
+
+  await test.step('undone, the welds are as they were and would change again', async () => {
     await button(strip(page), 'Geri al').click()
     await expect(strip(page)).toContainText('7 kayıt geri alındı.')
     await expect(strip(page)).toContainText(WILL)
@@ -190,6 +216,24 @@ test('it goes on while the person is in the weld log, and is undone when they co
     await toRates(page)
     await says(page, 2, RT, '')
     await says(page, 1, RT, '%10')
+  })
+
+  await test.step('a key that is held down is one press', async () => {
+    await page.goto(at(project, 'ndt/ndt_rules_grid'))
+    const apply = button(strip(page), 'Uygula')
+    await expect(apply).toBeEnabled()
+    const written: string[] = []
+    page.on('request', (request) => {
+      if (/\/(revert|apply)$/.test(request.url())) written.push(request.url())
+    })
+    await apply.focus()
+    for (let repeat = 0; repeat < 40; repeat += 1) {
+      await page.keyboard.down('Enter')
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    }
+    await page.keyboard.up('Enter')
+    await expect(strip(page)).toHaveText('7 kayıt değişti.Geri al')
+    expect(written).toHaveLength(1)
   })
 })
 
@@ -204,7 +248,7 @@ test('whoever does not put rules to them is told nothing of it', async ({
   for (const { page } of [welding, sub]) {
     const asked: string[] = []
     page.on('request', (request) => asked.push(request.url()))
-    await page.goto(`/projects/${project.projectId}/m/ndt/ndt_rules_grid`)
+    await page.goto(at(project, 'ndt/ndt_rules_grid'))
     await expect(page.locator('main')).toContainText(/kendiliğinden uygulanmaz|erişiminiz yok/)
     await expect(strip(page)).toHaveCount(0)
     expect(asked.filter((url) => url.includes('/fills/'))).toEqual([])

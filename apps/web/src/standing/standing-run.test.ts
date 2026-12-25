@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import {
   createStandingRun,
-  LEAST_WORK_MS,
+  HOLD_MS,
   LONG_WORK_MS,
   OPEN_MS,
   PATIENCE_MS,
@@ -81,11 +81,18 @@ function server(): Server {
 
 const pass = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms)
 const seen = (): RunSeen => all.run.seen()
-/** Open, and counted. */
+/** Open, counted, and pressed if somebody likes. */
 const opened = async (...count: Answer[]): Promise<void> => {
   if (count.length > 0) all.says.count = count
   all.enter()
   await pass(OPEN_MS)
+  if (seen().counted.is !== 'counting') await pass(HOLD_MS)
+}
+/** Pressed: a request goes unless it is held or not there. */
+const sent = (press: () => void): number => {
+  const before = all.asked.length
+  press()
+  return all.asked.length - before
 }
 
 beforeEach(() => {
@@ -175,6 +182,17 @@ describe('the number', () => {
     expect(all.asked).toHaveLength(2)
   })
 
+  it('is not asked for while nobody looks at the tab', async () => {
+    const tab = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    all.enter()
+    await pass(60_000)
+    expect(all.asked).toEqual([])
+    tab.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await pass(0)
+    expect(all.asked).toEqual(['count'])
+  })
+
   it('of the rules of before is not taken, and only one is counted at a time', async () => {
     let answer: (one: Answer) => void = () => undefined
     const slow = new Promise<Answer>((resolve) => (answer = resolve))
@@ -213,11 +231,11 @@ describe('putting the rules to them', () => {
     all.run.apply()
     all.run.apply()
     await pass(0)
-    // the second press of a double click finds no other button in its place
-    expect(seen().work).toMatchObject({ what: 'apply', isLong: false })
+    // the second press of a double click, on the button that has come in the place of the first
+    expect(seen()).toMatchObject({ work: null, isHeld: true })
     all.run.undo()
     all.run.apply()
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
     expect(all.asked).toEqual(['count', 'apply rules-1 1'])
     expect(seen()).toMatchObject({
       ...{ work: null, counted: { is: 'none' }, applied: { operationId: 'op-1', changed: 1 } },
@@ -230,8 +248,31 @@ describe('putting the rules to them', () => {
     all.run.apply()
     await pass(OPEN_MS)
     all.run.apply()
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
     expect(all.asked).toEqual(['count'])
+  })
+
+  it('takes no press for the button of before: held from when it comes, however long the work was', async () => {
+    let answer: (one: Answer) => void = () => undefined
+    all.says.write = [new Promise<Answer>((resolve) => (answer = resolve))]
+    await opened(counts(3))
+    all.run.apply()
+    await pass(HOLD_MS * 5)
+    answer(did(3))
+    await pass(0)
+    expect(seen()).toMatchObject({ applied: { changed: 3 }, isHeld: true })
+    await pass(HOLD_MS - 1)
+    expect(sent(all.run.undo)).toBe(0)
+    // whoever goes on pressing never gets to it
+    for (let press = 0; press < 12; press += 1) {
+      await pass(300)
+      expect(sent(all.run.undo)).toBe(0)
+    }
+    await pass(HOLD_MS - 1)
+    expect(seen().isHeld).toBe(true)
+    await pass(1)
+    expect(seen().isHeld).toBe(false)
+    expect(sent(all.run.undo)).toBe(1)
   })
 
   it('is sent again by itself with the same request, and says why', async () => {
@@ -264,6 +305,7 @@ describe('putting the rules to them', () => {
     await opened(counts(3))
     all.run.apply()
     await pass(PATIENCE_MS + 10_000)
+    expect(seen().isHeld).toBe(false)
     expect(seen()).toMatchObject({ work: null, stuck: { why } })
     expect(all.written).toBe(written)
     const before = all.asked.length
@@ -272,7 +314,7 @@ describe('putting the rules to them', () => {
     all.says.write = [did(3)]
     all.run.retry()
     all.run.retry()
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
     expect(all.asked.slice(before)).toEqual(['apply rules-1 1'])
     expect(seen()).toMatchObject({ stuck: null, applied: { changed: 3 } })
   })
@@ -281,36 +323,89 @@ describe('putting the rules to them', () => {
     all.says.write = [no('rules_changed')]
     await opened(counts(3), counts(8, 0, 'rules-2'))
     all.run.apply()
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
     await pass(1)
     expect(seen()).toMatchObject({
       ...{ told: { is: 'rules_changed' }, counted: { is: 'will', seen: 'rules-2' }, stuck: null },
     })
     all.says.write = [did(8)]
     all.run.apply()
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
     expect(all.asked.at(-1)).toBe('apply rules-2 2')
     expect(seen().told).toBeNull()
   })
 
   it.each<[ErrorCode, object]>([
     ['too_many_records', { counted: { is: 'too_many' }, stuck: null }],
-    ['forbidden', { counted: { is: 'none' }, applied: null, stuck: null }],
-    ['project_archived', { counted: { is: 'none' }, applied: null, stuck: null }],
-    ['internal_error', { stuck: { why: 'refused' } }],
+    ['forbidden', { counted: { is: 'none' }, told: { is: 'refused' }, stuck: null }],
+    ['project_archived', { counted: { is: 'none' }, told: { is: 'refused' }, stuck: null }],
+    ['rate_limited', { stuck: { why: 'refused' } }],
   ])('refused with %s', async (code, then) => {
     all.says.write = [no(code)]
     await opened(counts(3))
     all.run.apply()
-    await pass(LEAST_WORK_MS)
-    expect(seen()).toMatchObject({ work: null, ...then })
+    await pass(HOLD_MS)
+    expect(seen()).toMatchObject({ work: null, applied: null, ...then })
+    expect(all.written).toBe(0)
   })
+
+  it.each<ErrorCode>(['unknown_error', 'internal_error'])(
+    'may have been done after %s: it is asked with the same request, and the records are read again',
+    async (code) => {
+      all.says.write = [no(code), did(3)]
+      await opened(counts(3))
+      all.run.apply()
+      await pass(HOLD_MS)
+      expect(seen()).toMatchObject({ stuck: { why: 'unknown' }, work: null })
+      expect(all.written).toBe(1)
+      all.run.retry()
+      await pass(0)
+      expect(all.asked).toEqual(['count', 'apply rules-1 1', 'apply rules-1 1'])
+      expect(seen()).toMatchObject({ stuck: null, applied: { changed: 3 } })
+    },
+  )
+
+  it.each<ErrorCode>(['forbidden', 'project_archived'])(
+    'without an answer and then %s: that does not say what became of the first one',
+    async (code) => {
+      all.says.write = [no('network_error'), no(code)]
+      await opened(counts(3))
+      all.run.apply()
+      await pass(5_000)
+      expect(seen()).toMatchObject({ stuck: { why: 'unknown' }, told: null })
+    },
+  )
+
+  it.each<[string, Answer, string]>([
+    ['the rules are others', no('rules_changed'), 'rules_changed'],
+    ['the rights are gone', no('forbidden'), 'refused'],
+    ['nothing was left to change', did(0, null), 'nothing_left'],
+  ])(
+    'a second time says what became of it when %s, and the first can be undone',
+    async (...one) => {
+      const [, answer, is] = one
+      await opened(counts(340), counts(5), counts(0))
+      all.says.write = [did(340), answer]
+      all.run.apply()
+      await pass(HOLD_MS)
+      all.leave()
+      all.enter()
+      await pass(OPEN_MS + HOLD_MS)
+      expect(seen().counted.is).toBe('will')
+      all.run.apply()
+      await pass(HOLD_MS)
+      await pass(HOLD_MS)
+      expect(seen()).toMatchObject({ told: { is }, applied: { operationId: 'op-1', changed: 340 } })
+      expect(seen().counted.is).toBe('none')
+      expect(sent(all.run.undo)).toBe(1)
+    },
+  )
 
   it('for somebody who is not the one of the page asks who is there', async () => {
     all.says.write = [no('person_changed')]
     await opened(counts(3))
     all.run.apply()
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
     expect(all.others).toBe(1)
   })
 
@@ -350,15 +445,37 @@ describe('whoever goes to another page', () => {
     expect(all.asked.filter((one) => one === 'count')).toHaveLength(1)
   })
 
-  it('after it was said finds the number of now', async () => {
-    await opened(counts(3), counts(0))
+  it('after it was said can still undo it, beside the number of now', async () => {
+    await opened(counts(3), counts(0), counts(5))
     all.run.apply()
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
+    const applied = { operationId: 'op-1', changed: 1 }
+    for (const is of ['none', 'will']) {
+      all.leave()
+      await pass(60_000)
+      all.enter()
+      expect(seen()).toMatchObject({ applied, counted: { is: 'counting' } })
+      await pass(OPEN_MS + HOLD_MS)
+      expect(seen()).toMatchObject({ applied, counted: { is } })
+    }
+    expect(sent(all.run.undo)).toBe(1)
+    await pass(0)
+    expect(all.asked.at(-1)).toBe('undo op-1 2')
+  })
+
+  it('while nobody knows what became of it finds that, and the same request to find out', async () => {
+    all.says.write = [no('internal_error'), did(3)]
+    await opened(counts(3))
+    all.run.apply()
+    await pass(HOLD_MS)
     all.leave()
     all.enter()
-    expect(seen()).toMatchObject({ applied: null, counted: { is: 'counting' } })
-    await pass(OPEN_MS)
-    expect(seen().counted.is).toBe('none')
+    await pass(OPEN_MS + HOLD_MS)
+    expect(seen().stuck?.why).toBe('unknown')
+    all.run.retry()
+    await pass(0)
+    expect(all.asked.at(-1)).toBe('apply rules-1 1')
+    expect(seen().applied?.changed).toBe(3)
   })
 
   it('and signs out sends nothing any more', async () => {
@@ -376,7 +493,7 @@ describe('undoing it', () => {
   const applied = async (): Promise<void> => {
     await opened(counts(3), counts(3, 0, 'rules-1'))
     all.run.apply()
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
   }
   const row = { type: 'lift', key: null, code: 'changed', whole: false, fields: [] }
 
@@ -413,16 +530,35 @@ describe('undoing it', () => {
     await applied()
     all.says.write = [no(code)]
     all.run.undo()
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
     await pass(1)
     expect(seen()).toMatchObject({ told: { is }, applied: null, stuck: null })
+  })
+
+  it('is not there any more when a rule was written: the number of now comes in its place', async () => {
+    await applied()
+    all.run.touch()
+    expect(seen()).toMatchObject({ applied: null, counted: { is: 'counting' } })
+    await pass(HOLD_MS)
+    expect(sent(all.run.undo)).toBe(0)
+  })
+
+  it('that did not come through is not kept once a rule is written', async () => {
+    all.says.write = [no('rate_limited')]
+    await opened(counts(3), counts(8, 0, 'rules-2'))
+    all.run.apply()
+    await pass(HOLD_MS)
+    expect(seen().stuck?.why).toBe('refused')
+    all.run.touch()
+    await pass(WAIT_MS.quiet)
+    expect(seen()).toMatchObject({ stuck: null, counted: { seen: 'rules-2' } })
   })
 
   it('is not there where nothing was changed', async () => {
     all.says.write = [did(0, null)]
     await applied()
     all.run.undo()
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
     expect(all.asked).toHaveLength(2)
   })
 })

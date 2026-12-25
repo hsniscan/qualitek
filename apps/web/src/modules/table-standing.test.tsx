@@ -6,7 +6,7 @@ import { layOutGrids } from '../grid/test-support.tsx'
 import { typeInto } from '../grid/write/test-table.tsx'
 import { messages } from '../messages.ts'
 import { at, go, openShell, withMenu } from '../shell/test-support.ts'
-import { LEAST_WORK_MS, OPEN_MS, WAIT_MS } from '../standing/standing-run.ts'
+import { HOLD_MS, OPEN_MS, WAIT_MS } from '../standing/standing-run.ts'
 import { menuModule, named, PROJECT_1, type MenuFixture } from '../test/fixtures.ts'
 import {
   button,
@@ -109,6 +109,7 @@ const open = async (
     },
   })
   await pass(OPEN_MS)
+  if (said() !== tr.standing_counting) await pass(HOLD_MS)
   return api
 }
 const place = (): HTMLElement | null => getContainer().querySelector('.standing')
@@ -128,7 +129,7 @@ describe('the strip over a table of rules', () => {
   it('says how many records would change, in the words of the definition', async () => {
     await open()
     expect(said()).toBe(
-      'Bu kurallara göre 340 kayıt değişecek (Lift).Elle yazılmış 12 kayda dokunulmaz.',
+      'Bu kurallara göre 340 kayıt değişecek (Lift). Elle yazılmış 12 kayda dokunulmaz.',
     )
     expect(note()).toBeNull()
   })
@@ -175,19 +176,56 @@ describe('the strip over a table of rules', () => {
   it('puts them to the records once, says how many, and undoes it', async () => {
     const api = await open()
     await click(button('Uygula'))
-    button('Uygula').click()
-    await pass(LEAST_WORK_MS)
+    // the second press of a double click
+    await click(button('Geri al'))
+    await pass(HOLD_MS)
+    expect(api.calledWith(REVERT)).toEqual([])
     expect(api.calledWith(APPLY).map(({ body }) => body)).toEqual([
       { requestId: expect.any(String) as string, person: user.id, seen: 'rules for 340' },
     ])
     expect(said()).toBe('340 kayıt değişti.')
     await click(button('Geri al'))
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
     await pass(1)
     expect(api.calledWith(REVERT).map(({ body }) => body)).toEqual([
       { requestId: expect.any(String) as string, person: user.id },
     ])
-    expect(said()).toContain('340 kayıt geri alındı.Bu kurallara göre 340 kayıt değişecek')
+    expect(said()).toContain('340 kayıt geri alındı. Bu kurallara göre 340 kayıt değişecek')
+  })
+
+  it('can be undone after a look at the records, until then it stands there', async () => {
+    const api = await open()
+    await click(button('Uygula'))
+    await pass(HOLD_MS)
+    api.routes.set(FILLS, counts(0))
+    await go(at('m/rules/lift_list'))
+    await pass(60_000)
+    await go(at('m/rules/rule_list'))
+    await pass(OPEN_MS + HOLD_MS)
+    expect(said()).toBe('340 kayıt değişti.')
+    await click(button('Geri al'))
+    await pass(1)
+    expect(api.calledWith(REVERT)).toHaveLength(1)
+  })
+
+  it('shows the button that has just come as locked, does not give it the focus, and takes a held key once', async () => {
+    const api = await open()
+    const apply = button('Uygula')
+    const key = (repeat: boolean, name = 'Enter'): boolean =>
+      apply.dispatchEvent(
+        new KeyboardEvent('keydown', { key: name, repeat, bubbles: true, cancelable: true }),
+      )
+    expect([key(false), key(true), key(true, 'Tab')]).toEqual([true, false, true])
+    apply.focus()
+    await click(apply)
+    await pass(1)
+    const undo = button('Geri al')
+    expect(undo.getAttribute('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(place())
+    await click(undo)
+    await pass(HOLD_MS)
+    expect(api.calledWith(REVERT)).toHaveLength(0)
+    expect(undo.getAttribute('aria-disabled')).toBeNull()
   })
 
   it('locks its button while it writes, and leaves the focus on it', async () => {
@@ -204,7 +242,7 @@ describe('the strip over a table of rules', () => {
     // the button is gone while it is counted
     expect(document.activeElement === place() || document.activeElement === apply).toBe(true)
     await pass(1)
-    expect(said()).toContain(tr.error_rules_changed)
+    expect(said()).toContain(tr.standing_rules_changed)
   })
 
   it('goes on while the person looks at the records, whose old values do not stay', async () => {
@@ -212,7 +250,7 @@ describe('the strip over a table of rules', () => {
     const api = await open({ [APPLY]: answer.handler })
     await click(button('Uygula'))
     await go(at('m/rules/lift_list'))
-    await pass(LEAST_WORK_MS)
+    await pass(HOLD_MS)
     expect(cells()).toEqual(['A1', 'eski'])
     expect(place()).toBeNull()
     api.routes.set(LIFT_ROWS, lifts('yeni'))

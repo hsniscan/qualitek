@@ -1,7 +1,14 @@
 import type { TableView } from '../api/views-client.ts'
 import type { Locale, MessageKey, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
-import type { Counted, RunSeen, Stuck, Work } from './standing-run.ts'
+import {
+  offersOf,
+  type Counted,
+  type Press,
+  type RunSeen,
+  type Stuck,
+  type Work,
+} from './standing-run.ts'
 
 // What stands over a table of rules (decision 0030, section 5), as sentences and a button.
 
@@ -17,12 +24,13 @@ export interface Strip {
   readonly icon: 'info' | 'done' | 'warning' | 'busy'
   readonly isWarning: boolean
   readonly sentences: readonly Sentence[]
-  /** `isLocked`: it was pressed, and is still at it. */
-  readonly press: {
-    readonly does: 'apply' | 'undo' | 'retry'
-    readonly label: string
-    readonly isLocked: boolean
-  } | null
+  readonly presses: readonly StripPress[]
+}
+export interface StripPress {
+  readonly does: Press
+  readonly label: string
+  /** It was pressed and is still at it, or it has only just come. */
+  readonly isLocked: boolean
 }
 
 export interface StripContext {
@@ -77,13 +85,15 @@ const STUCK = {
   ...{ busy: 'standing_stuck_busy', unknown: 'standing_stuck_unknown' },
   refused: 'standing_stuck_refused',
 } as const satisfies Record<Stuck['why'], MessageKey>
-const ACTION = { apply: 'standing_apply', undo: 'standing_undo' } as const
+const ACTION = {
+  ...{ apply: 'standing_apply', undo: 'standing_undo', retry: 'retry' },
+} as const satisfies Record<Press, MessageKey>
 
 function workText({ t }: StripContext, { what, isLong, again }: Work): Strip {
   const said = again !== null ? AGAIN[again] : (isLong ? LONG : SHORT)[what]
   return {
     ...{ icon: 'busy', isWarning: false, sentences: [plain(t(said))] },
-    press: { does: what, label: t(ACTION[what]), isLocked: true },
+    presses: [{ does: what, label: t(ACTION[what]), isLocked: true }],
   }
 }
 
@@ -93,7 +103,11 @@ function toldText(context: StripContext, { told }: RunSeen): readonly Sentence[]
     case undefined:
       return []
     case 'rules_changed':
-      return [plain(t('error_rules_changed'))]
+      return [plain(t('standing_rules_changed'))]
+    case 'refused':
+      return [plain(t('standing_refused'))]
+    case 'nothing_left':
+      return [plain(t('standing_nothing_left'))]
     case 'undone_before':
       return [plain(t('standing_undone_before'))]
     case 'undo_refused':
@@ -110,48 +124,58 @@ function toldText(context: StripContext, { told }: RunSeen): readonly Sentence[]
   }
 }
 
+/** What the count says, and whether it is something to look out for. */
+function countText(
+  context: StripContext,
+  { counted, told, applied }: RunSeen,
+): readonly Sentence[] {
+  const { t } = context
+  switch (counted.is) {
+    case 'none':
+      return []
+    case 'counting':
+      return [{ before: t('standing_counting'), isAside: true }]
+    case 'will': {
+      const said = willText(context, counted)
+      // Where more is to be said there is no room for it; whoever has pressed has read it before.
+      return told === null && applied === null
+        ? said
+        : said.filter(({ isAside }) => isAside !== true)
+    }
+    case 'too_many':
+      return [marked(context, 'standing_too_many', t('standing_too_many_count'))]
+    case 'failed':
+      return [plain(t('standing_failed'))]
+  }
+}
+
+function iconOf({ counted, applied, told }: RunSeen): Strip['icon'] {
+  if (counted.is === 'too_many') return 'warning'
+  if (counted.is === 'counting') return 'busy'
+  return counted.is === 'none' && applied !== null && told === null ? 'done' : 'info'
+}
+
 /** Null: there is nothing to say, and nothing is drawn. */
 export function stripOf(context: StripContext, seen: RunSeen): Strip | null {
   const { t } = context
-  const { counted, work, stuck, applied } = seen
+  const { counted, work, stuck, applied, told } = seen
   if (work !== null) return workText(context, work)
-  const retry = { does: 'retry', label: t('retry'), isLocked: false } as const
+  const presses = offersOf(seen).map((does) => ({
+    ...{ does, label: t(ACTION[does]), isLocked: seen.isHeld },
+  }))
   if (stuck !== null) {
     const sentences = [plain(t(STUCK[stuck.why]))]
-    return { icon: 'warning', isWarning: true, sentences, press: retry }
+    return { icon: 'warning', isWarning: true, sentences, presses }
   }
-  const told = toldText(context, seen)
-  const info = { icon: 'info', isWarning: false } as const
-  switch (counted.is) {
-    case 'counting':
-      return {
-        ...{ icon: 'busy', isWarning: false, press: null },
-        sentences: [...told, { before: t('standing_counting'), isAside: true }],
-      }
-    case 'will':
-      return {
-        ...{ ...info, sentences: [...told, ...willText(context, counted)] },
-        press: { does: 'apply', label: t('standing_apply'), isLocked: false },
-      }
-    case 'too_many': {
-      const many = marked(context, 'standing_too_many', t('standing_too_many_count'))
-      return { icon: 'warning', isWarning: true, sentences: [...told, many], press: null }
-    }
-    case 'failed':
-      return { ...info, sentences: [...told, plain(t('standing_failed'))], press: retry }
-    case 'none':
-      break
+  const sentences = [...toldText(context, seen)]
+  if (applied !== null) {
+    // Beside what became of another press, or what another one would do, it is said that it is of before.
+    const isAlone = told === null && (counted.is === 'none' || counted.is === 'counting')
+    const key = isAlone ? 'standing_applied' : 'standing_applied_before'
+    sentences.push(marked(context, key, recordsOf(context, applied.changed)))
   }
-  if (applied === null) return told.length === 0 ? null : { ...info, sentences: told, press: null }
-  const { changed, operationId } = applied
-  return {
-    ...{ icon: 'done', isWarning: false },
-    sentences: [
-      changed === 0
-        ? plain(t('standing_applied_none'))
-        : marked(context, 'standing_applied', recordsOf(context, changed)),
-    ],
-    press:
-      operationId === null ? null : { does: 'undo', label: t('standing_undo'), isLocked: false },
-  }
+  sentences.push(...countText(context, seen))
+  if (sentences.length === 0) return null
+  const icon = iconOf(seen)
+  return { icon, isWarning: icon === 'warning', sentences, presses }
 }

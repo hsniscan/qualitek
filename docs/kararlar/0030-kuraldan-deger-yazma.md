@@ -375,10 +375,12 @@ Yalnız web. Şerit `apps/web/src/standing/` altındadır; tür, alan ve paket a
 | `use-standing.ts` | Sayfaya bağlar: kural yazılınca haber verir; `fills` gelmeyen kişide hiçbir şey sormaz |
 | `strip-text.ts`, `StandingStrip.tsx` | Cümleler ve çizim |
 
-- **Yeri hep durur.** Uygulayabilen kişide tablonun üstünde şeridin yüksekliği boş da olsa ayrılıdır; içine bir şey gelince ya da gidince satırlar oynamaz. Fark yoksa orada hiçbir şey çizilmez.
+- **Yeri hep durur.** Uygulayabilen kişide tablonun üstünde şeridin yüksekliği boş da olsa ayrılıdır (iki satır; telefonda küçük yazıyla beş satır); içine bir şey gelince ya da gidince satırlar oynamaz. Cümleler buna sığacak kadar kısadır: yeni bir cümle ekleyen iş 390, 768 ve 1024 pikselde ölçer. Fark yoksa orada hiçbir şey çizilmez.
+- **"Geri al" kaybolmaz.** Başka sayfaya bakıp dönünce de durur; kişi kural yazınca, geri alınca ya da yeniden uygulayınca gider. Yanında yeni bir fark varsa iki söz ve iki düğme birlikte durur: "Önceki uygulama: 340 kayıt. Bu kurallara göre 5 kayıt değişecek (Weld). [Geri al] [Uygula]".
+- **Basınca ne olduğu her zaman yazar.** Reddedilen ya da değiştirecek kayıt bulamayan basışın sözü başta durur; eski uygulama onun yanında "340 kayıt değişti" diye değil "Önceki uygulama: 340 kayıt" diye geçer.
 - **Sayma** sayfa açılınca, tablo beklenmeden başlar. Kural yazılınca eski sayı o anda kalkar, "Sayılıyor" yazar; istek son yazmadan 1,5 saniye sonra gider. Hücre açıkken 15 saniye, "Kural ekle" penceresi açıkken kapanana kadar beklenir: art arda beş kural bir kez sayılır. Aynı anda bir sayma yürür; yoldayken kural değişirse cevabı alınmaz. 503'te 2, 4, 8, 15, 30 saniye arayla yeniden sorulur.
-- **Uygula ve Geri al** tek kimlikle gider; 503 ve cevapsız kalan istek aynı kimlikle 90 saniye boyunca kendiliğinden yinelenir, nedeni şeritte yazar. Sonra "Yeniden dene" düğmesi aynı istekle sürer. Hiç cevap gelmemişse "hiçbir kayıt değişmedi" denmez: "değişmiş olabilir" yazar.
-- **Düğme en az 0,8 saniye kilitli kalır.** Küçük projede uygulama 0,1 saniye sürer; çift basışın ikincisi yerine gelen "Geri al"a düşerdi.
+- **Uygula ve Geri al** tek kimlikle gider; 503 ve cevapsız kalan istek aynı kimlikle 90 saniye boyunca kendiliğinden yinelenir, nedeni şeritte yazar. Sonra "Yeniden dene" düğmesi aynı istekle sürer. Cevap gelmemişse, okunamamışsa ya da sunucu beklenmedik bir hata vermişse "hiçbir kayıt değişmedi" denmez: "değişmiş olabilir" yazar ve başka sayfadan dönünce de durur.
+- **Yeni gelen düğme 0,8 saniye kilitlidir**, işin ne kadar sürdüğünden bağımsız. O sırada basmayı sürdüren kişi eski düğmeyi kastediyordur: her basış kilidi uzatır. Basılı tutulan Enter bir basıştır; odak yerine gelen düğmeye geçmez, şeritte kalır.
 - **Başka sayfaya geçince iş sürer.** Dönünce sürdüğü ya da nasıl bittiği görünür. Bitince ekrandaki kayıt tablosu satırlar oynamadan yenilenir (`GridPanel`, `written`).
 - **İstek süresi:** bu üç istek 60 saniye bekler; öteki isteklerin 15 saniyelik sınırı büyük projede yetmezdi.
 - **"Kendiliğinden uygulanmaz" uyarısı** yalnız uygulayabilen kişide kalkar. Ötekilerde "henüz" sözü kalktı: biri uygulayınca doğru olmazdı.
@@ -388,9 +390,10 @@ Yalnız web. Şerit `apps/web/src/standing/` altındadır; tür, alan ve paket a
 
 - **Sayma yeri herkese ortaktır ve tektir.** Büyük projede bir sayma 10 saniyeyi aşabilir; o sırada başka firmanın sayması da 5 saniye bekleyip 503 alır. Okuma ve yazma etkilenmez. Saatlik hak yoktur. Şerit (4c) 503'te aralığı açarak yeniden dener.
 - **Kuralı tanımdan kalkmış uygulamada** yalnız numarası değişmiş kaydı, oranı yazamasa da bütün projede kaydı değiştirebilen ve numarayı gören geri alabilir; oran aynı kalır.
-- **Tarayıcı sekmesi uygulama sürerken kapanırsa ya da yenilenirse** sunucuya ulaşmış istek biter, ama "Geri al" düğmesi şeritte bir daha çıkmaz (işlem listesi 6-4'le gelir). Yeniden denemeyi bekleyen istek gitmez.
+- **Tarayıcı sekmesi uygulama sürerken kapanırsa ya da yenilenirse** sunucuya ulaşmış istek biter, ama "Geri al" düğmesi şeritte bir daha çıkmaz (işlem listesi 6-4'le gelir). Uygulama bittikten sonra yenilenince ve kural yazılınca da böyledir. Yeniden denemeyi bekleyen istek gitmez.
 - **Başkasının yazdığı kural** açık sayfadaki sayıyı değiştirmez; "Uygula" deyince sunucu reddeder ve yeniden sayılır. Sayfa yeniden açılınca da sayılır.
 
+- **Şeridin yeri 390 pikselden dar telefonda** en uzun sözlere yetmez: satırlar bir iki satır iner. 390'da yalnız "kurallar değişti", eski uygulama ve "10.000’den çok" birlikte gelince olur.
 - **Uygularken dolu satıra denk gelen istek** taramayı yineler; tarama 5 saniyeyi aşan bir projede yinelemeye vakit kalmaz ve istek hemen 503 alır. Hiçbir şey yazılmamıştır, aynı `requestId` ile yeniden denenir.
 - **10.000'den çok kaydı değiştiren uygulama yapılamaz** (0023). Büyük bir projede ilk uygulama buna takılabilir. Kural önce dar yazılıp uygulanır, her uygulamadan sonra **genişletilir**: "4 inç ve üstü", sonra "2 inç ve üstü". Aralık kaydırılırsa önceki kaynaklar kuralsız kalır ve ikinci uygulama onları boşaltır. İş 8'e kadar sürer.
 - **Ölçütü yazabilen, oranı dolaylı olarak değiştirir; taşeron da.** Oran taşerona kapalıdır (0022 §7) ama kaynağın sınıfını ya da çapını değiştirince RT %100'den %10'a inebilir. Geçmişte görünür, kimseye ayrıca söylenmez (soru 4).
