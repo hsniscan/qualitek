@@ -44,6 +44,7 @@ Sıra **yazılma** sırasıdır, kaydedilme değil: farklı satırların istekle
 - Yola çıkmamış değerin üstüne yazmak tek adımdır. Geri alınca aradaki değil, son gönderilen ya da kayıtlı değer görünür. Her biri kaydolmuş üç yazma ise üç adımdır ve üç basışta ters sırayla döner.
 - Tek işlemde iki hücre yazılmışsa (izometriyle birlikte boşaltılan spool) tek adımdır.
 - Yeni satırın açılışı, o satıra son yazıldığı anda durur (numarada Enter ile kabul etmek de yazmaktır); saatler sonra kaydolsa da yeri değişmez. Satırla birlikte yazılıp ayrı işlemle kaydolan hücrenin (aranan ad, sonradan düzeltilen metin) adımı, ne zaman yazılmış olursa olsun açılışın ardında durur: bir kaydın açılışı o kaydın bütün adımlarından eskidir.
+- Kaydolmamış satırın izometrisi değişince spool'u kendiliğinden yeniden aranır (karar 0024 §10.13). Bu arama yeni bir yazma değildir, cevap geç gelse de: adımı o satıra son yazıldığı andaki yerini alır. Arada başka satıra yazılan daha yenidir ve önce geri alınır.
 - İşlem bırakmadan kuyruktan düşen yazmanın (değer değişmemiş, listeden "Vazgeç" denmiş, üstüne yazılmış) adımı da düşer.
 
 **Son yapılan, kaydolduğu kesinleşmemiş bir yeni satırın içindeyse** (yazılıyor, aranıyor, reddedildi, gönderildi) **ya da bir satırın açılışıysa §3 geçerlidir.** Aşağıdaki tablo yalnız var olan kaydın hücreleri içindir:

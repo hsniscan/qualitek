@@ -292,3 +292,57 @@ it('what they have opened and do not see is not looked for, and not offered agai
   page.value('r2', 'note', 'x')
   expect(page.store.seen().linking).toBeNull()
 })
+
+// Decision 0029, section 1: what was done last is undone first, whatever an answer has set going meanwhile.
+describe('a part of a new row whose drawing is another one', () => {
+  /** The row has another drawing, which the server is still asked for; its note is missing, so it is not saved. */
+  const moved = async (part: string): Promise<NamedRig> => {
+    const page = await namedRig({ drawing: null })
+    page.store.begin(
+      { view: NAMED_VIEW, record: 'n1' },
+      { cells: [], waits: [], info: { place: 1, needs: [NAMED.note], number: NAMED.part } },
+    )
+    page.store.stand('n1')
+    for (const [spot, text] of [
+      ['drawing', 'DR-1'],
+      ['part', part],
+    ] as const) {
+      page.name('n1', spot, text)
+      await page.answerAll()
+    }
+    page.name('n1', 'drawing', 'DR-2')
+    return page
+  }
+  const undone = async (page: NamedRig): Promise<unknown> => {
+    page.store.undo(NAMED_VIEW)
+    await page.answerAll()
+    const { notice } = page.store.seen().undoIn(NAMED_VIEW.id)
+    const cells = notice?.stayed?.cells.map(({ spot }) => spot.field)
+    return [notice?.record, notice?.done.map(({ spot }) => spot.field), notice?.stayed?.code, cells]
+  }
+
+  it.each([
+    ['is still looked for there', 'P-01', 'saving'],
+    ['is not found there', 'P-02', 'refused'],
+  ])('%s: what was typed into another row meanwhile is undone', async (_, part, state) => {
+    const page = await moved(part)
+    page.store.stand(null)
+    page.value('r2', 'note', 'typed last')
+    await page.writes.at(-1)?.answer()
+    expect(page.records.get('r2')?.fields.note).toBe('typed last')
+    await page.names.at(-1)?.answer()
+    if (state === 'refused') await page.answerAll()
+    expect(page.state('n1', 'part')).toBe(state)
+    expect(await undone(page)).toEqual(['r2', ['note'], undefined, undefined])
+    expect(page.records.get('r2')?.fields.note).toBeNull()
+    // found by then, it is a part of the row again
+    const cells = state === 'refused' ? ['part'] : []
+    expect(await undone(page)).toEqual(['n1', [], 'row_unsaved', cells])
+  })
+
+  it('stands before its drawing: it is what the next press is for', async () => {
+    const page = await moved('P-02')
+    await page.answerAll()
+    expect(await undone(page)).toEqual(['n1', [], 'row_unsaved', ['part']])
+  })
+})

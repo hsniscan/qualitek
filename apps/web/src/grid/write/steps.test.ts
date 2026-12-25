@@ -76,10 +76,13 @@ it('a name of a new row that is looked for once more is a step of its own again,
     ...{ near: [], version: null, at: 1 },
     cells: [{ spot: { field: 'spool', link: true }, text: 'SP-01', bases: [''], ...more }],
   })
-  const steps: Steps = { ...NO_STEPS, all: [step('before', 4)], count: 7 }
+  const all = [step('before', 4), step('elsewhere', 7, { record: 'r2' })]
+  const steps: Steps = { ...NO_STEPS, all, count: 7 }
   const now = soughtSteps(steps, [sought('typed', {}), sought('along', { isCarried: true })])
   expect(now.all).toMatchObject([
-    { id: 'before' },
-    { id: 'typed', kind: 'cell', record: 'r1', view: 'log', place: 7, operation: null },
+    ...[{ id: 'before' }, { id: 'elsewhere' }],
+    // as old as what was typed last into its own row
+    { id: 'typed', kind: 'cell', record: 'r1', view: 'log', place: 4, operation: null },
   ])
+  expect(nextStep(now, 'log', 'undo')?.id).toBe('elsewhere')
 })
