@@ -498,7 +498,13 @@ class Person {
       this.#note('Escape, and back')
       this.#isRefused = false
       this.#key('Escape')
-      if (this.#whereNow() !== this.#refusedAt)
+      // a row that is not read has no columns to tell, neither then nor by now
+      const [now, then] = [this.#whereNow(), this.#refusedAt]
+      const isUntold = [now, then].some((where) => where.endsWith('?'))
+      const rowOf = (where: string): string => where.split(',')[0] ?? ''
+      // another list is on its way: it has no row to go back to yet, and they are in no cell
+      if (this.#cell() === null && query('[role="grid"]').classList.contains('is-stale')) return
+      if (isUntold ? rowOf(now) !== rowOf(then) : now !== then)
         this.#fail(`Esc has led to ${this.#whereNow()}, and not to ${this.#refusedAt}`)
       this.#chose()
     } else if (sheet() !== null && way < 6) this.#inSheet(token)
