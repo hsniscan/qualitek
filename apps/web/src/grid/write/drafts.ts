@@ -97,6 +97,9 @@ export function missingIn(queue: Queue, one: Draft): readonly CellSpot[] {
  * along from the row before or hangs on this cell. Opened now, the weld would have the number `ISO-1 / W07` and no spool.
  * What came along holds it whatever the cell is, also once it is known to be wrong: the person has seen it there and
  * gone on, and would not be told that the record was opened without it.
+ *
+ * One that was filled in on a page of its own waits for all of it, whatever cell it is: the page has said that it cannot
+ * be saved like that, and the table under it has no room to show what the record was opened without.
  */
 function holding(queue: Queue, one: Draft): Queue {
   const awaited = new Set([
@@ -107,9 +110,10 @@ function holding(queue: Queue, one: Draft): Queue {
     (other) =>
       isCarriedOnly(other) ||
       (!isOpenBox(other) &&
-        other.cells.some(
-          ({ spot }) => spot.key === true || spot.shares === true || awaited.has(spotKey(spot)),
-        )),
+        (one.draft.isOfPage === true ||
+          other.cells.some(
+            ({ spot }) => spot.key === true || spot.shares === true || awaited.has(spotKey(spot)),
+          ))),
   )
 }
 
@@ -136,6 +140,17 @@ export function isStuck(queue: Queue, one: Pending): boolean {
 /** The same, and the person has left the row: it is told of. */
 export const isToldOf = (queue: Queue, one: Pending): boolean =>
   isStuck(queue, one) && one.draft?.wasLeft === true
+
+/** Of a row that was filled in on its page, and left: the cells it waits for, with nothing in them or wrong. */
+export const heldBy = (queue: Queue, one: Draft): readonly CellSpot[] =>
+  one.draft.isOfPage !== true || one.phase !== 'draft' || !isToldOf(queue, one)
+    ? []
+    : [
+        ...missingIn(queue, one),
+        ...holding(queue, one)
+          .filter(({ phase }) => phase === 'listed')
+          .flatMap(({ cells }) => cells.map(({ spot }) => spot)),
+      ]
 
 /** Behind it goes what was typed into the same row. */
 function atTheEnd(queue: Queue, one: Pending, next: Pending): Queue {
@@ -296,6 +311,14 @@ export function withoutUnbegun(queue: Queue, standing: string | null = null): Qu
   )
   return gone.size === 0 ? queue : queue.filter(({ record }) => !gone.has(record))
 }
+
+/** It is filled in on a page of its own from now on, and stays such a row wherever it is typed into later. */
+export const ofPage = (queue: Queue, record: string): Queue =>
+  queue.map((one) =>
+    isOpenDraft(one) && one.record === record && one.draft.isOfPage !== true
+      ? { ...one, draft: { ...one.draft, isOfPage: true } }
+      : one,
+  )
 
 /** Enter was pressed on its number. */
 export const accepted = (queue: Queue, record: string, now: number): Queue =>

@@ -98,6 +98,18 @@ async function fillWeld(page: Page, no: string): Promise<void> {
   await fill(page, 'Diameter', '6')
   await expect(value(page, 'Spool')).toHaveText('SP-01')
 }
+/** With pages of the program before it: that is where a step back would lead. */
+async function comeTo(page: Page, address: string): Promise<void> {
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: /Deneme Sahası/ }).first()).toBeVisible()
+  await page.evaluate((to) => {
+    for (const path of [to.replace(/\/m\/.*$/, ''), to]) {
+      window.history.pushState(null, '', path)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    }
+  }, address)
+  await expect(button(page, 'Yeni Weld')).toBeEnabled()
+}
 /** Both touches of a finger at the same place, as fast as a finger is. */
 async function twice(page: Page, target: Locator): Promise<void> {
   const at = await target.boundingBox()
@@ -178,14 +190,7 @@ test('the back button, a page that is loaded again and a lost connection lose no
         ;[...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1)?.close()
       }),
   } as const
-  // There is a page of the program before it: that is where a step back would lead.
-  await page.goto('/')
-  await expect(page.getByRole('link', { name: /Deneme Sahası/ }).first()).toBeVisible()
-  await page.evaluate((to) => {
-    window.history.pushState(null, '', to)
-    window.dispatchEvent(new PopStateEvent('popstate'))
-  }, address)
-  await expect(button(page, 'Yeni Weld')).toBeEnabled()
+  await comeTo(page, address)
 
   await test.step('Y8: in the box of a field it writes what was typed, whichever way it comes', async () => {
     await fillWeld(page, 'W60')
@@ -289,4 +294,89 @@ test('a drawing that is not there is opened from the page, and the weld is linke
   await expect(page_(page)).toHaveCount(0)
   await expect(page.locator('.grid-row.is-new .grid-saved')).toBeVisible()
   expect(await added()).toEqual(['W90'])
+})
+
+test('three welds as fast as the buttons let them, and one with a field that is wrong', async ({
+  visitor,
+  installation,
+}) => {
+  const { phone, added, address } = await site(visitor, installation, 'Efe')
+  const { page } = phone
+  const next = button(page_(page), 'Kaydet ve sıradaki')
+  const question = page.locator('dialog.row-question')
+  await comeTo(page, address)
+
+  await test.step('each is saved: a press on a button that looks ready is never lost', async () => {
+    await fillWeld(page, 'W50')
+    for (const [i, no] of ['W70', 'W75', 'W80'].entries()) {
+      await field(page, 'Weld no').tap()
+      await box(page).fill(no)
+      const done = button(sheet(page), 'Tamam')
+      // The second touch of "Tamam" falls on the button that lies there then, and is not one of it.
+      if (i === 1) {
+        await twice(page, done)
+        await expect(value(page, 'Weld no')).toHaveText(no)
+      } else await done.tap()
+      if (i === 2) await page.waitForTimeout(650)
+      // Playwright waits until it is not `aria-disabled` any more, as the eye does, and no longer.
+      await next.tap()
+      await expect(value(page, 'Weld no')).toHaveText(`W${String(Number(no.slice(1)) + 1)}`)
+    }
+    await expect(page_(page)).toContainText('W80 kaydedildi')
+    expect(await added()).toEqual(['W70', 'W75', 'W80'])
+  })
+
+  await test.step('two steps back at once ask once, and take no page out of the history', async () => {
+    await fill(page, 'Diameter', 'altı')
+    const lengthOf = (): Promise<number> => page.evaluate(() => window.history.length)
+    const before = await lengthOf()
+    await page.evaluate(() => {
+      window.history.go(-2)
+    })
+    await expect(question).toContainText('Bu satır kaydedilmedi')
+    expect(new URL(page.url()).pathname).toBe(address)
+    expect(await lengthOf()).toBe(before)
+  })
+
+  await test.step('left in the table it is not saved, nor when the page is loaded again', async () => {
+    await look(page)
+    await button(question, 'Tabloda dursun').tap()
+    await expect(page_(page)).toHaveCount(0)
+    const row = page.locator('.grid-row.is-new [data-column="0"]').last()
+    const scrollDown = (): Promise<void> =>
+      page.locator('.grid-scroller').evaluate((one) => {
+        one.scrollTop = one.scrollHeight
+      })
+    await scrollDown()
+    await expect(row).toContainText('Bekliyor: Diameter')
+    await expect(page.locator('.write-problems')).toHaveText('1 satır kaydedilmedi')
+    page.once('dialog', (asked) => void asked.accept())
+    await page.reload()
+    await expect(page.locator('.write-problems')).toHaveText('1 satır kaydedilmedi')
+    await scrollDown()
+    await expect(row).toContainText('Bekliyor: Diameter')
+    expect(await added()).toEqual(['W70', 'W75', 'W80'])
+    await row.tap()
+    await look(page)
+    await fill(page, 'Diameter', '6')
+    await button(page_(page), 'Kaydet').tap()
+    await expect(page.locator('.write-problems')).toHaveCount(0)
+    await expect.poll(added).toEqual(['W70', 'W75', 'W80', 'W81'])
+  })
+
+  await test.step('from the first page of the tab a step back leads out of the site: it is asked before', async () => {
+    const other = await phone.context.newPage()
+    await other.goto(address)
+    await button(other, 'Yeni Weld').tap()
+    await look(other)
+    await fill(other, 'Weld no', 'W90')
+    const asked: string[] = []
+    other.on('dialog', (dialog) => {
+      asked.push(dialog.type())
+      void dialog.dismiss()
+    })
+    await other.goBack({ timeout: 3_000 }).catch(() => null)
+    expect(asked).toEqual(['beforeunload'])
+    await expect(value(other, 'Weld no')).toHaveText('W90')
+  })
 })

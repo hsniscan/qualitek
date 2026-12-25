@@ -28,7 +28,7 @@ import { rowFields, type RowFields } from './row-fields.ts'
 import { RowField } from './RowField.tsx'
 import { RowPageNotes, stuckBeside, type LeftRow } from './RowPageNotes.tsx'
 import { RowQuestion } from './RowQuestion.tsx'
-import { useQuiet } from './use-quiet.ts'
+import { AFTER_BOX_MS, useQuiet } from './use-quiet.ts'
 import type { NewRowSeen } from './writes-seen.ts'
 
 /** Where the person is on the page of one row. */
@@ -89,7 +89,9 @@ export function NewRowPage(props: NewRowPageProps): ReactElement | null {
   }, [isThere, onClose])
   useLayoutEffect(() => {
     const row = writes.draftRow(record)?.row
-    if (row !== undefined) writes.stand(row)
+    if (row === undefined) return
+    writes.stand(row)
+    writes.store.fillOnPage(record)
   }, [writes, record])
   return found === null || !isThere ? null : (
     <RowPage {...props} writes={writes} row={found.row} seen={found.seen} />
@@ -158,7 +160,7 @@ function RowPage(props: RowPageProps): ReactElement {
       openAt(to, null, 'type')
       return
     }
-    quiet.begin()
+    quiet.begin(AFTER_BOX_MS)
     put({ edit: null })
   }
   const title = context.t('grid_new_row', { name })
@@ -280,10 +282,20 @@ function RowPage(props: RowPageProps): ReactElement {
       }}
       foot={
         <>
-          <button type="button" className="button-secondary" onClick={pressed(save)}>
+          <button
+            type="button"
+            className="button-secondary"
+            aria-disabled={quiet.isOn || undefined}
+            onClick={pressed(save)}
+          >
             {pageText(locale, 'save')}
           </button>
-          <button type="button" className="button-primary" onClick={pressed(saveAndNext)}>
+          <button
+            type="button"
+            className="button-primary"
+            aria-disabled={quiet.isOn || undefined}
+            onClick={pressed(saveAndNext)}
+          >
             {pageText(locale, 'save_next')}
           </button>
         </>

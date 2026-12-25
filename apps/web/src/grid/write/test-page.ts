@@ -1,4 +1,5 @@
 import { act } from 'react'
+import { vi } from 'vitest'
 import { all, cellAt, hand, resizeGrid } from '../test-support.tsx'
 import { TOTAL } from './test-new-rows.ts'
 import { openTable, type OpeningTable } from './test-opening.tsx'
@@ -47,7 +48,7 @@ export function touch(element: Element): void {
   hand('pointerup', element, { by: 'touch' })
   if (element.isConnected) hand('click', element, { by: 'touch' })
 }
-/** The clock of the page, which only this moves. */
+/** The clock of the page, which only this moves, and with it the timers. */
 let now = 0
 export const clockOfPage = {
   begin: (spy: (now: () => number) => void): void => {
@@ -56,6 +57,9 @@ export const clockOfPage = {
   },
   later: (ms = LATER_MS): void => {
     now += ms
+    act(() => {
+      vi.advanceTimersByTime(ms)
+    })
   },
 }
 

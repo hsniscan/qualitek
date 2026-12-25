@@ -195,6 +195,12 @@ button.row-field-line {
   flex-grow: 1.5;
 }
 
+/* For a moment they take no press (use-quiet.ts): seen at a glance, as nothing else says it. */
+.filter-panel:has(.row-page) .filter-panel-foot > button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.45;
+}
+
 /* ---- What becomes of the row ---- */
 .row-question-actions {
   display: grid;

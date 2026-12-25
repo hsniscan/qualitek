@@ -1,5 +1,6 @@
 import { spotKey, type CellSpot } from './cell-spot.ts'
 import {
+  heldBy,
   isBegun,
   isCarriedOnly,
   isDraft,
@@ -109,7 +110,9 @@ export interface WritesSeen {
   readonly newRows: readonly NewRowSeen[]
   /** New rows that are not saved, and will not be by themselves: by their records. */
   readonly stuckRows: ReadonlySet<string>
-  /** The same with the row the person is still in: it would be, were they to leave the table now. */
+  /** Of rows that were filled in on a page of their own: the cells they wait for, with nothing in them or wrong. */
+  readonly heldBy: ReadonlyMap<string, readonly CellSpot[]>
+  /** The same as `stuckRows` with the row the person is still in: it would be, were they to leave the table now. */
   readonly halfRows: ReadonlySet<string>
   /** Cells that wait to be saved; without those that wait for another cell to be put right. */
   readonly waiting: number
@@ -353,6 +356,12 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     ),
     newRows: newRowsOf(shown),
     stuckRows: new Set([...states].flatMap(([record, { isTold }]) => (isTold ? [record] : []))),
+    heldBy: new Map(
+      shown.queue.filter(isDraft).flatMap((one) => {
+        const spots = heldBy(shown.queue, one)
+        return spots.length === 0 ? [] : [[one.record, spots] as const]
+      }),
+    ),
     halfRows: new Set(half.map(({ record }) => record)),
     ...{ waiting, heldUp: heldTyped },
     unsaved:

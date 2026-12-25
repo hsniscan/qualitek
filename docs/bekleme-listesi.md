@@ -93,3 +93,4 @@
 | Numarasında " / " geçen spool listeden seçilip izometri değişince yeni izometride yalnız son parçasıyla aranır; aynı adda başka spool varsa ona bağlanır (hücrede yeni ad görünür) | 6-3d-2b2 ikinci denetimi, 25 Aralık 2026: uydurma veriyle görüldü, sahada beklenmez |
 | `new-rows-random` 435. tohumda yanlış alarm verir: satırları kimliğiyle değil sırasıyla eşler | 6-3d-2b2 ikinci denetimi, 25 Aralık 2026: 1-400 temiz, CI 1-16 koşar |
 | Satırın spool'u yeniden aranırken Ctrl+Z sırasını koruyan çağrının (`soughtSteps`) testi yok: yalnız işlevin kendisi sınanıyor | 6-3d-2b2 ikinci denetimi, 25 Aralık 2026: çağrı kaldırılınca hiçbir test düşmedi; davranış doğru |
+| Yeni satırda Area ve Line boşsa izometridekiyle eğik dolsun (sahibine sorulacak) | 6-3d-2c denetimi, 25 Aralık 2026: bugün yalnız önceki satırdan taşınırlar |

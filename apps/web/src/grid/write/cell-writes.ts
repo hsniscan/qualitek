@@ -326,6 +326,22 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     ]
   }
 
+  /** Why a row that was filled in on its page is not saved: beside its number, for the cell itself may be far off. */
+  function heldSign(
+    record: string,
+    { heldBy }: WritesSeen,
+    cells: ReadonlyMap<string, CellOver>,
+  ): string | null {
+    const wrong = (heldBy.get(record) ?? []).flatMap((spot) => {
+      const column = byKey.get(spotKey(spot))
+      // A number that is asked about says so itself.
+      return column === undefined || cells.get(column.path)?.look === 'asks' ? [] : [column]
+    })
+    if (wrong.length === 0) return null
+    const names = wrong.map((column) => columnName(column, context))
+    return cellsText(locale, 'held_sign', { columns: names.join(context.t('list_separator')) })
+  }
+
   function made(read: GridRow, seen: WritesSeen): Omit<Kept, 'seen' | 'read'> {
     const known = seen.rowOf(read, view.id)
     const cellsIn = read.isNew === undefined ? written : drawnIn
@@ -381,14 +397,12 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       ),
     )
     const cells = new Map<string, CellOver>([...signs, ...own.filter(([path]) => !plain.has(path))])
+    const sign = isDeleted ? cellsText(locale, 'deleted_sign') : heldSign(read.id, seen, cells)
     return {
-      over: {
-        ...{ row: { ...read, ...known, values }, cells, isGone },
-        sign: isDeleted ? cellsText(locale, 'deleted_sign') : null,
-      },
+      over: { ...{ row: { ...read, ...known, values }, cells, isGone }, sign },
       values: known.values,
       made: JSON.stringify([
-        ...[known.version, known.key, isGone, isDeleted, [...cells]],
+        ...[known.version, known.key, isGone, sign, [...cells]],
         drawn.map(({ cell }) => [
           ...[plainOf(cell.value), cell.text, cell.shown, cell.isChosen],
           cell.isCarried,
