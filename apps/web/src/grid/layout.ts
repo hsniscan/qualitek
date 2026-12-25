@@ -33,6 +33,8 @@ const OTHER_WIDTH = 104
 const LETTER = 7
 const BESIDE = 26
 const CLOCK = 20
+/** The button of a group that can be folded, beside its name. */
+const FOLD = 28
 /** Letters of a heading that is not broken. */
 const ONE_LINE = 12
 
@@ -51,6 +53,8 @@ export interface PlacedColumn {
 export interface Band {
   readonly id: string
   readonly label: Label
+  /** Where the label has no room. */
+  readonly short?: Label | undefined
   readonly left: number
   readonly width: number
   /** Null: the group cannot be folded. */
@@ -136,6 +140,10 @@ const widthOf = (columns: readonly PlacedColumn[]): number => {
   return last === undefined ? 0 : last.left + last.width
 }
 
+/** Whether a name can be read whole over its columns; reckoned as the widths of those are. */
+export const fitsBand = (name: string, { width, open }: Band): boolean =>
+  name.length * LETTER + BESIDE + (open === null ? 0 : FOLD) <= width
+
 /** One heading for each run of neighbours: over a column that came between it is written again. */
 function bandsOf(
   placed: readonly PlacedColumn[],
@@ -149,7 +157,7 @@ function bandsOf(
     if (top !== undefined && last !== undefined && before === top.id) {
       bands[bands.length - 1] = { ...last, width: last.width + width }
     } else if (top !== undefined) {
-      bands.push({ id: top.id, label: top.label, left, width, open: folding.get(top.id) ?? null })
+      bands.push({ ...top, left, width, open: folding.get(top.id) ?? null })
     }
     before = top?.id
   }

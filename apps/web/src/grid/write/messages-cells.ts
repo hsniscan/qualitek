@@ -24,6 +24,7 @@ export const cellsTr = {
   file_missing: 'Kaydedildi, ama kaydın dosyası eksik.',
   news: 'Siz yazarken bir başkası değiştirdi: {changes}',
   news_one: '{column} {value}',
+  news_closed: '{column} (görmeye yetkiniz yok)',
   ok: 'Tamam',
 
   stands: 'Eski değer duruyor: {value}. Esc ona döner.',
@@ -74,6 +75,8 @@ export const cellsTr = {
   close: 'Listeyi kapat',
   empty: 'boş',
   theirs_now: 'Siz yazarken bir başkası burayı {value} yaptı.',
+  theirs_said: 'Siz yazarken bir başkası burayı değiştirdi. Şimdi yazan: {value}.',
+  theirs_closed: 'Siz yazarken bir başkası burayı değiştirdi. Şimdiki değeri görmeye yetkiniz yok.',
   theirs_empty: 'Siz yazarken bir başkası burayı boşalttı.',
   theirs_unknown:
     'Siz yazarken bir başkası burayı değiştirdi. Şimdiki değer burada gösterilemiyor.',
@@ -148,6 +151,7 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   file_missing: 'Saved, but the record has no file.',
   news: 'Someone else changed this while you were typing: {changes}',
   news_one: '{column} {value}',
+  news_closed: '{column} (you may not see it)',
   ok: 'OK',
 
   stands: 'The old value still stands: {value}. Esc goes back to it.',
@@ -200,6 +204,9 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   close: 'Close the list',
   empty: 'empty',
   theirs_now: 'While you were typing someone else set this to {value}.',
+  theirs_said: 'While you were typing someone else changed this. It now says: {value}.',
+  theirs_closed:
+    'While you were typing someone else changed this. You may not see what stands there now.',
   theirs_empty: 'While you were typing someone else emptied this.',
   theirs_unknown:
     'While you were typing someone else changed this. What stands there now cannot be shown here.',

@@ -29,8 +29,8 @@ export const pageTr = {
   discard: 'Satırdan vazgeç',
   back: 'Dön',
 
-  tip_open: 'Yeni açmak için sayfanın üstündeki “{button}” düğmesine basın.',
-  decide: 'Karar vermek için sayfada bu alanın altındaki düğmeye basın.',
+  tip_open: 'Yeni açmak için sayfanın altındaki “{button}” düğmesine basın.',
+  decide: 'Karar vermek için sayfanın altındaki düğmeye basın.',
 } as const
 
 export type PageMessageKey = keyof typeof pageTr
@@ -61,8 +61,8 @@ export const pageEn: Readonly<Record<PageMessageKey, string>> = {
   discard: 'Discard the row',
   back: 'Go back',
 
-  tip_open: 'To open a new one, press “{button}” at the top of the page.',
-  decide: 'To decide, press the button under this field on the page.',
+  tip_open: 'To open a new one, press “{button}” at the foot of the page.',
+  decide: 'To decide, press the button at the foot of the page.',
 }
 
 const MESSAGES = { tr: pageTr, en: pageEn } as const

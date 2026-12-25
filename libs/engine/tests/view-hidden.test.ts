@@ -92,7 +92,7 @@ const CASES: Readonly<Record<string, Case>> = {
   'a whole group': {
     hidden: { job: ['checks'] },
     view: { columns: JOB_VIEW.columns.filter((column) => typeof column === 'string') },
-    names: ['checks', 'k1', 'result', 'only_first'],
+    names: ['checks', 'k1', 'first kind', 'result', 'only_first'],
   },
   'the state, and who did the steps': {
     hidden: { job: ['job_state'] },

@@ -44,7 +44,11 @@ export function useRowPage(options: RowPageOptions): RowPage {
   })
   useLayoutEffect(
     () => () => {
-      if (last.current.isOpen) last.current.writes?.stand(null)
+      const { isOpen, writes: own } = last.current
+      if (!isOpen) return
+      // The open field first: else the row would go without what is being typed into it.
+      own?.leave()
+      own?.stand(null)
     },
     [],
   )

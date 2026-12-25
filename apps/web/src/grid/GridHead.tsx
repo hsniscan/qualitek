@@ -4,7 +4,7 @@ import { ClockIcon, MinusIcon, PlusIcon, SortDownIcon, SortUpIcon } from '../ui/
 import { labelText } from '../ui/show.ts'
 import type { CellContext } from './cell-value.ts'
 import type { SortChoice } from './filters/query.ts'
-import type { Band, GridLayout, PlacedColumn } from './layout.ts'
+import { fitsBand, type Band, type GridLayout, type PlacedColumn } from './layout.ts'
 
 export interface GridHeadProps {
   readonly context: CellContext
@@ -49,8 +49,11 @@ function Bands({
   readonly before: number
   readonly onToggle: (group: string) => void
 }): ReactElement[] {
-  return bands.map(({ id, label, left, width, open }) => {
+  return bands.map((band) => {
+    const { id, label, short, left, width, open } = band
     const name = labelText(label, locale, id)
+    const isWhole = fitsBand(name, band)
+    const shown = isWhole || short === undefined ? name : labelText(short, locale, name)
     const key: MessageKey = open === true ? 'grid_group_close' : 'grid_group_open'
     return (
       <div
@@ -59,8 +62,12 @@ function Bands({
         className="grid-band"
         style={{ left, width }}
       >
-        <span className="grid-band-name" style={{ left: before }}>
-          {name}
+        <span
+          className="grid-band-name"
+          style={{ left: before }}
+          title={isWhole ? undefined : name}
+        >
+          {shown}
           {open === null ? null : (
             // With the keyboard the heading under it does the same.
             <button

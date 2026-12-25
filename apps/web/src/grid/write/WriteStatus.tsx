@@ -110,8 +110,8 @@ function newsText(writes: CellWrites, context: CellContext, record: string): str
   const news = writes.newsOf(record)
   if (news.length === 0) return null
   const { locale } = context
-  const changes = news.map(({ column, value }) =>
-    cellsText(locale, 'news_one', {
+  const changes = news.map(({ column, value, isClosed }) =>
+    cellsText(locale, isClosed ? 'news_closed' : 'news_one', {
       column: columnName(column, context),
       value: value ?? cellsText(locale, 'empty'),
     }),

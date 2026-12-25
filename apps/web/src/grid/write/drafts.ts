@@ -141,7 +141,10 @@ export function isStuck(queue: Queue, one: Pending): boolean {
 export const isToldOf = (queue: Queue, one: Pending): boolean =>
   isStuck(queue, one) && one.draft?.wasLeft === true
 
-/** Of a row that was filled in on its page, and left: the cells it waits for, with nothing in them or wrong. */
+/**
+ * Of a row that was filled in on its page, and left: the cells it waits for, with nothing in them or wrong. Not what
+ * came along with a cell that is another one by now: it is not shown, and goes or comes back with that.
+ */
 export const heldBy = (queue: Queue, one: Draft): readonly CellSpot[] =>
   one.draft.isOfPage !== true || one.phase !== 'draft' || !isToldOf(queue, one)
     ? []
@@ -149,7 +152,8 @@ export const heldBy = (queue: Queue, one: Draft): readonly CellSpot[] =>
         ...missingIn(queue, one),
         ...holding(queue, one)
           .filter(({ phase }) => phase === 'listed')
-          .flatMap(({ cells }) => cells.map(({ spot }) => spot)),
+          .flatMap(({ cells }) => cells.filter((cell) => !isSuspended(queue, one, cell)))
+          .map(({ spot }) => spot),
       ]
 
 /** Behind it goes what was typed into the same row. */

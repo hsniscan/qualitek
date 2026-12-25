@@ -1,4 +1,4 @@
-import type { CellContext } from '../cell-value.ts'
+import { cellView, isPlain, type CellContext } from '../cell-value.ts'
 import type { GridColumn } from '../types.ts'
 import { isNamed } from './cell-names.ts'
 import { spotKey } from './cell-spot.ts'
@@ -138,33 +138,50 @@ export function misfits(
 
 const UNKNOWN: GridColumn = { path: '', label: {}, name: {}, type: 'text' }
 
-function clashText(writes: CellWrites, { locale }: CellContext, at: ProblemCell): string {
-  const { record, column, cell } = at
+/** `now`: a sentence can take it in; `said`: some of it is only words about it. */
+type Standing =
+  | { readonly how: 'unknown' | 'empty' | 'closed' }
+  | { readonly how: 'now' | 'said'; readonly value: string }
+
+function standingAt(writes: CellWrites, context: CellContext, at: ProblemCell): Standing {
+  const { record, column } = at
+  const value = column === undefined ? undefined : writes.standsIn(record, column)
+  if (column === undefined || value === undefined) return { how: 'unknown' }
+  if (value === null) return { how: 'empty' }
+  const row = writes.known(record)
+  if (row === null) return { how: 'now', value }
+  const view = cellView(row, column, context)
+  if (view.kind === 'closed') return { how: 'closed' }
+  return { how: isPlain(view, context) ? 'now' : 'said', value }
+}
+
+function clashText(writes: CellWrites, context: CellContext, at: ProblemCell): string {
+  const { locale } = context
+  const { cell } = at
   // Of two that go together only the other one may have been changed.
   if (cell.trouble?.asks === 'beside' || cell.isAsBefore === true)
     return cellsText(locale, 'beside')
   if (cell.trouble?.asks === 'again') return cellsText(locale, 'again')
-  const theirs = column === undefined ? undefined : writes.standsIn(record, column)
-  if (theirs === undefined) return cellsText(locale, 'theirs_unknown')
-  if (theirs === null) return cellsText(locale, 'theirs_empty')
-  return cellsText(locale, 'theirs_now', { value: theirs })
+  const theirs = standingAt(writes, context, at)
+  return cellsText(locale, `theirs_${theirs.how}`, 'value' in theirs ? { value: theirs.value } : {})
 }
 
 /** "Spool: SP-01 …": which cell does not fit, by name, and the question whether it is to be emptied. */
 function misfitText(
   writes: CellWrites,
   context: CellContext,
-  { record, column = UNKNOWN }: ProblemCell,
+  at: ProblemCell,
   others: readonly GridColumn[],
 ): string {
   const { locale } = context
+  const { column = UNKNOWN } = at
   const other = others.map((one) => columnName(one, context)).join(context.t('list_separator'))
   const [only, ...more] = others
-  const value = only === undefined || more.length > 0 ? null : writes.standsIn(record, only)
+  const stands = more.length > 0 ? null : standingAt(writes, context, { ...at, column: only })
   const said = { other, ground: columnName(column, context) }
-  return value == null
-    ? cellsText(locale, 'mismatch_unnamed', said)
-    : cellsText(locale, 'mismatch_named', { ...said, value })
+  return stands?.how === 'now'
+    ? cellsText(locale, 'mismatch_named', { ...said, value: stands.value })
+    : cellsText(locale, 'mismatch_unnamed', said)
 }
 
 export function reasonOf(writes: CellWrites, context: CellContext, at: ProblemCell): Refusal {
@@ -197,15 +214,14 @@ export function reasonOf(writes: CellWrites, context: CellContext, at: ProblemCe
 /** What the two buttons of a question say. */
 export function answersOf(
   writes: CellWrites,
-  { locale }: CellContext,
-  { record, column, cell }: ProblemCell,
+  context: CellContext,
+  at: ProblemCell,
 ): { readonly theirs: string; readonly mine: string } {
+  const { locale } = context
+  const { column, cell } = at
   if (cell.trouble?.asks === 'shares')
     return { theirs: cellsText(locale, 'drop'), mine: cellsText(locale, 'share_it') }
-  const now =
-    cell.trouble?.asks === 'cell' && column !== undefined
-      ? writes.standsIn(record, column)
-      : undefined
+  const now = cell.trouble?.asks === 'cell' ? standingAt(writes, context, at) : null
   const { value } = cell
   const isRead = column !== undefined && value !== undefined
   // As it would stand there, for the two to be compared.
@@ -216,11 +232,9 @@ export function answersOf(
       : writes.shownAs(column, value)
   return {
     theirs:
-      now === undefined
-        ? cellsText(locale, 'keep_as_is')
-        : now === null
-          ? cellsText(locale, 'keep_empty')
-          : cellsText(locale, 'keep_theirs', { value: now }),
+      now?.how === 'now'
+        ? cellsText(locale, 'keep_theirs', { value: now.value })
+        : cellsText(locale, now?.how === 'empty' ? 'keep_empty' : 'keep_as_is'),
     mine:
       mine === null || mine === ''
         ? cellsText(locale, 'write_empty')

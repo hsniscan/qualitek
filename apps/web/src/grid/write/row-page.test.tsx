@@ -171,7 +171,7 @@ describe('what came along', () => {
 })
 
 describe('a question about a field', () => {
-  it('keeps the row until it is answered, under the field', async () => {
+  it('keeps the row until it is answered, at the foot of the page', async () => {
     const woods = await openPhone()
     add()
     await fillFirst()
@@ -180,9 +180,10 @@ describe('a question about a field', () => {
     tap(page(), 'Kaydet')
     expect(isMarked('Sahibi')).toBe(true)
     openField('Sahibi')
-    expect(sheet()?.textContent).toContain('sayfada bu alanın altındaki düğmeye basın')
+    expect(sheet()?.textContent).toContain('sayfanın altındaki düğmeye basın')
     tap(sheet(), 'Tamam')
-    tap(field('Sahibi'), 'Bütün taraflar görsün')
+    expect(notes()).toMatch(/^Sahibi: .*Bütün taraflar görsün$/)
+    tap(page(), 'Bütün taraflar görsün')
     tap(page(), 'Kaydet')
     await settle()
     expect(values(woods)).toEqual([{ ...W07, owner: 'o2' }])
@@ -195,7 +196,9 @@ describe('a question about a field', () => {
     await settle()
     expect(looksLike('Bölge', 'refused')).toBe(true)
     woods.server.byOther('plot', { id: 'b9', number: 'B-9' })
-    tap(field('Bölge'), 'Yeniden ara')
+    expect(notes()).toMatch(/^Bölge: .*Yeniden ara$/)
+    expect(field('Bölge').textContent).toBe('BölgeB-9')
+    tap(page(), 'Yeniden ara')
     await settle()
     expect(looksLike('Bölge', 'refused')).toBe(false)
     expect(says('Bölge')).toBe('B-9')
@@ -674,6 +677,58 @@ describe('without a connection, and on a page that is loaded again', () => {
     expect(under()).toEqual(['W07'])
     touch(numberCell(0))
     expect([says('Ağaç no'), says('Boy')]).toEqual(['W07', '8'])
+  })
+})
+
+describe('what is told after the page has come', () => {
+  const notesOf = (): HTMLElement => {
+    const found = onPage().querySelector<HTMLElement>('.row-page-notes')
+    if (found === null) throw new Error('no notes')
+    return found
+  }
+  const isQuiet = (): boolean => notesOf().getAttribute('aria-disabled') === 'true'
+
+  it('stands at the foot, and its button takes no press for 0.8 seconds', async () => {
+    await openPhone()
+    add()
+    expect(notesOf().closest('.filter-panel-body')).toBeNull()
+    expect(onPage().querySelector('.filter-panel-body [role="status"]')).toBeNull()
+    fill('Bölge', 'B-9')
+    clockOfPage.later()
+    expect(isQuiet()).toBe(false)
+    await settle()
+    const open = [...notesOf().querySelectorAll('button')].at(-1)
+    if (open === undefined) throw new Error('no button')
+    expect(isQuiet()).toBe(true)
+    clockOfPage.later(790)
+    touch(open)
+    await settle()
+    expect(window_()).toBeNull()
+    clockOfPage.later(20)
+    expect(isQuiet()).toBe(false)
+    touch(open)
+    await settle()
+    expect(window_()).not.toBeNull()
+  })
+
+  it('what is said of italics is of the row as it came: it does not go while they type over them', async () => {
+    const { create } = PLANTING
+    if (create === undefined) throw new Error('no new rows')
+    const view = { ...PLANTING, create: { ...create, preset: [] } }
+    await openPhone({ view: openingView({ view }) })
+    add()
+    await fillFirst()
+    tap(page(), 'Kaydet ve sıradaki')
+    await settle()
+    const said = (): string => onPage().querySelector('.row-page-about')?.textContent ?? ''
+    const before = said()
+    expect(before).toContain('önceki satırdan geldi')
+    fill('Ağaç no', 'W20')
+    fill('Bölge', 'B-2')
+    fill('Tür', 'Çam')
+    await settle()
+    expect(onPage().querySelector('.is-carried')).toBeNull()
+    expect(said()).toBe(before)
   })
 })
 

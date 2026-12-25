@@ -73,6 +73,8 @@ export interface Draft {
 export interface News {
   readonly column: GridColumn
   readonly value: string | null
+  /** This person may not see it. */
+  readonly isClosed: boolean
 }
 
 export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> {
@@ -100,14 +102,14 @@ export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> 
   readonly cancel: (row: GridRow, column: GridColumn) => void
   /** How the box is closed when it is not the box that says so. */
   readonly onShut: (edit: EditStart, shut: () => void) => void
-  /** Without `edit`: whichever is open. */
-  readonly leave: (edit?: EditStart) => void
 
   /** The record as it was read last, also when it is in no list; null: it was not since the page is there. */
   readonly known: (record: string) => GridRow | null
   readonly columnAt: (spot: CellSpot) => GridColumn | undefined
   /** What stands in the cell for others; null: it is empty, undefined: nobody can say. */
   readonly standsIn: (record: string, column: GridColumn) => string | null | undefined
+  /** Where a text could not be saved: what is there without it, also when that is not saved yet; null: nothing. */
+  readonly standsUnder: (row: GridRow, column: GridColumn) => string | null
   /** A value as the table shows it; null: it is empty. */
   readonly shownAs: (column: GridColumn, value: CellValue | null) => string | null
   readonly problemAt: (row: GridRow, column: GridColumn) => DrawnCell | null
@@ -305,7 +307,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       const spot = spotOf(column)
       const value = textIn(now, column)
       const isMine = spot !== null && mine.has(spotKey(spot))
-      return isMine || value === textIn(then, column) ? [] : [{ column, value }]
+      const isClosed = cellView(now, column, context).kind === 'closed'
+      return isMine || value === textIn(then, column) ? [] : [{ column, value, isClosed }]
     })
     news.set(said, found)
     return found
@@ -334,8 +337,9 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   ): string | null {
     const wrong = (heldBy.get(record) ?? []).flatMap((spot) => {
       const column = byKey.get(spotKey(spot))
-      // A number that is asked about says so itself.
-      return column === undefined || cells.get(column.path)?.look === 'asks' ? [] : [column]
+      // One that is asked about says so itself, where it stands beside the number wherever the table is scrolled to.
+      const isSaid = column?.frozen === true && cells.get(column.path)?.look === 'asks'
+      return column === undefined || isSaid ? [] : [column]
     })
     if (wrong.length === 0) return null
     const names = wrong.map((column) => columnName(column, context))
@@ -634,6 +638,19 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     if (value === undefined) return text
     return textIn({ ...NOBODY, id: '', values: withValueAt({}, spot, value) }, column)
   }
+  const standsIn: CellWrites['standsIn'] = (record, column) => {
+    const row = known(record)
+    if (row !== null) return textIn(row, column)
+    // Of a new row the value under the text that could not be read.
+    const spot = spotOf(column)
+    const one = store.seen().newRows.find((other) => other.record === record)
+    if (spot === null || one === undefined) return undefined
+    const cell = one.cells.find((other) => spotKey(other.spot) === spotKey(spot))
+    if (cell?.value == null) return null
+    if (isNamed(column))
+      return typedName(cell.look?.isChosen === true ? { ...cell, isChosen: true } : cell, unnamed)
+    return textIn({ ...NOBODY, id: '', values: withValueAt({}, spot, cell.value) }, column)
+  }
   const marked: CellWrites['marked'] = () => {
     const { notice } = store.seen().undoIn(view.id)
     if (notice === null) return null
@@ -744,19 +761,15 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       return textIn({ ...NOBODY, id: '', values: withValueAt({}, spot, value) }, column)
     },
     columnAt: (spot) => byKey.get(spotKey(spot)),
-    standsIn: (record, column) => {
-      const row = known(record)
-      if (row !== null) return textIn(row, column)
-      // Of a new row the value under the text that could not be read.
+    standsUnder: (row, column) => {
       const spot = spotOf(column)
-      const one = store.seen().newRows.find((other) => other.record === record)
-      if (spot === null || one === undefined) return undefined
-      const cell = one.cells.find((other) => spotKey(other.spot) === spotKey(spot))
-      if (cell?.value == null) return null
-      if (isNamed(column))
-        return typedName(cell.look?.isChosen === true ? { ...cell, isChosen: true } : cell, unnamed)
-      return textIn({ ...NOBODY, id: '', values: withValueAt({}, spot, cell.value) }, column)
+      const typed = spot === null ? undefined : store.seen().beneath(row.id, spot)
+      if (typed !== undefined) return shownText(column, { typed })
+      return row.isNew === 'draft'
+        ? (standsIn(row.id, column) ?? null)
+        : textIn(known(row.id) ?? row, column)
     },
+    standsIn,
   }
 }
 

@@ -10,11 +10,19 @@ import { arr, entries, get, isString, str } from '@qualitek/definition/json'
 /** Text per language. */
 export type Label = Readonly<Record<string, string>>
 
+/** The line above columns that belong together. */
+export interface TopName {
+  readonly id: string
+  readonly label: Label
+  /** Where it has little room: that of the option it stands for, if the definition writes one. */
+  readonly short?: Label
+}
+
 export interface StepName {
   readonly label: Label
   /** Where it is told apart from the others of its kind: the item of a group, the group of a place. */
   readonly full: Label
-  readonly top: { readonly id: string; readonly label: Label } | null
+  readonly top: TopName | null
 }
 
 type Words = readonly [tr: string, en: string]
@@ -152,9 +160,13 @@ export function stepNames(definition: JsonObject): (step: AccessStep) => StepNam
     const [group = ''] = step.path.split('.')
     const over = get(get(get(get(definition, 'record_types'), step.type), 'field_groups'), group)
     const list = get(get(definition, 'option_lists'), str(get(over, 'repeat_over')) ?? '')
-    const top = labelOf(arr(get(list, 'items')).find((one) => get(one, 'id') === item))
+    const option = arr(get(list, 'items')).find((one) => get(one, 'id') === item)
+    const [top, short] = [labelOf(option), textOf(get(option, 'short'))]
     const label = labelOf(defOf(definition, step))
-    return { label, full: inOneLine([top, label]), top: { id: `${group}.${item}`, label: top } }
+    return {
+      ...{ label, full: inOneLine([top, label]) },
+      top: { id: `${group}.${item}`, label: top, ...(short === null ? {} : { short }) },
+    }
   }
   const inPlace = (def: JsonValue, field: string, index: number): StepName | null => {
     const places = placeNames(def)

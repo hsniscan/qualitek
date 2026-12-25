@@ -380,3 +380,167 @@ test('three welds as fast as the buttons let them, and one with a field that is 
     await expect(value(other, 'Weld no')).toHaveText('W90')
   })
 })
+
+/** Answers wait until they are let through: what a slow connection does. */
+async function slowly(
+  page: Page,
+  path: RegExp,
+): Promise<{ readonly waits: () => Promise<void>; readonly answer: () => void }> {
+  let held: (() => void)[] = []
+  let isSlow = true
+  await page.route(path, async (route) => {
+    if (isSlow)
+      await new Promise<void>((go) => {
+        held.push(go)
+      })
+    await route.continue()
+  })
+  return {
+    waits: () => expect.poll(() => held.length).toBeGreaterThan(0),
+    answer: () => {
+      isSlow = false
+      for (const go of held) go()
+      held = []
+    },
+  }
+}
+const OPTIONS = /\/records\/weld\/options$/
+const WELD = /\/records\/weld\/create$/
+/** Where every field and both buttons are. */
+const placesOf = (page: Page): Promise<readonly (readonly [string, number])[]> =>
+  page_(page).evaluate((own) =>
+    [...own.querySelectorAll<HTMLElement>('[data-field], .filter-panel-foot > button')].map(
+      (one): [string, number] => [
+        one.dataset['field'] ?? one.textContent,
+        Math.round(one.getBoundingClientRect().top),
+      ],
+    ),
+  )
+
+test('what is told late moves no field and no button', async ({ visitor, installation }) => {
+  const { phone, address } = await site(visitor, installation, 'Asya')
+  const { page } = phone
+  const next = button(page_(page), 'Kaydet ve sıradaki')
+  const open = button(page_(page), 'Yeni Isometric aç')
+  /** At the end of the page, where there would be the least room to give. */
+  const down = (): Promise<void> =>
+    page_(page)
+      .locator('.filter-panel-body')
+      .evaluate((one) => {
+        one.scrollTop = one.scrollHeight
+      })
+  await comeTo(page, address)
+  await fillWeld(page, 'W50')
+  await look(page)
+  let before = await placesOf(page)
+
+  await test.step('a row is saved', async () => {
+    const save = await slowly(page, WELD)
+    await next.tap()
+    await expect(value(page, 'Weld no')).toHaveText('W51')
+    await look(page)
+    await save.waits()
+    before = await placesOf(page)
+    save.answer()
+    await expect(page_(page)).toContainText('W50 kaydedildi')
+    expect(await placesOf(page)).toEqual(before)
+  })
+
+  await test.step('a number is not found: its button takes no press at once', async () => {
+    const names = await slowly(page, OPTIONS)
+    await fill(page, 'Isometric', 'ISO-09031')
+    await names.waits()
+    before = await placesOf(page)
+    names.answer()
+    await expect(page_(page)).toContainText('ISO-09031 bulunamadı')
+    expect(await placesOf(page)).toEqual(before)
+    const at = await open.boundingBox()
+    if (at === null) throw new Error('not on the page')
+    await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2)
+    await look(page)
+    await expect(page.locator('dialog.form-dialog')).toHaveCount(0)
+    await expect(open).toBeEnabled()
+    expect(await placesOf(page)).toEqual(before)
+  })
+
+  await test.step('both at once, and they go again', async () => {
+    const [save, names] = [await slowly(page, WELD), await slowly(page, OPTIONS)]
+    await fill(page, 'Isometric', 'ISO-01001')
+    await fill(page, 'Spool', 'SP-01')
+    names.answer()
+    await expect(page_(page)).not.toContainText('bulunamadı')
+    await look(page)
+    await next.tap()
+    await expect(value(page, 'Weld no')).toHaveText('W52')
+    const later = await slowly(page, OPTIONS)
+    await fill(page, 'Isometric', 'ISO-09032')
+    await later.waits()
+    before = await placesOf(page)
+    later.answer()
+    save.answer()
+    await expect(page_(page)).toContainText('ISO-09032 bulunamadı')
+    await expect(page_(page)).toContainText('W51 kaydedildi')
+    expect(await placesOf(page)).toEqual(before)
+    await down()
+    const last = await page_(page).locator('.row-page-more').boundingBox()
+    const said = await page_(page).locator('.row-page-notes').boundingBox()
+    expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual((said?.y ?? 0) + 1)
+    await fill(page, 'Isometric', 'ISO-01001')
+    await expect(page_(page)).not.toContainText('bulunamadı')
+  })
+
+  await test.step('a field with a name nobody has, while they are at another one', async () => {
+    await page_(page).locator('.row-page-more').tap()
+    const names = await slowly(page, OPTIONS)
+    await fill(page, 'Root, Welder 1', 'K-999')
+    await names.waits()
+    before = await placesOf(page)
+    names.answer()
+    await expect(page_(page)).toContainText(/(?<!: )Root, Welder 1: bu numarada kayıt yok/)
+    expect(await placesOf(page)).toEqual(before)
+  })
+
+  await test.step('at the end of the page nothing slips down when a message goes', async () => {
+    await fill(page, 'Root, Welder 1', '')
+    await fill(page, 'Spool', 'SP-01')
+    phone.mayBeOffline()
+    await phone.context.setOffline(true)
+    await next.tap()
+    await expect(value(page, 'Weld no')).toHaveText('W53')
+    await expect(page_(page)).toContainText('Bağlantı yok')
+    await page_(page).locator('.row-page-more').tap()
+    await down()
+    await look(page)
+    before = await placesOf(page)
+    await phone.context.setOffline(false)
+    await expect(page_(page)).toContainText('W52 kaydedildi', { timeout: 30_000 })
+    await expect(page_(page)).not.toContainText('Bağlantı yok')
+    expect(await placesOf(page)).toEqual(before)
+  })
+
+  await test.step('on a low screen the buttons, both messages and three fields are in sight', async () => {
+    await fill(page, 'Isometric', 'ISO-09032')
+    await expect(page_(page)).toContainText('ISO-09032 bulunamadı')
+    await page.setViewportSize({ width: 390, height: 400 })
+    await field(page, 'Isometric').scrollIntoViewIfNeeded()
+    const boxOf = async (one: Locator): Promise<{ top: number; bottom: number }> => {
+      const at = await one.boundingBox()
+      return { top: at?.y ?? NaN, bottom: (at?.y ?? NaN) + (at?.height ?? NaN) }
+    }
+    const said = await boxOf(page_(page).locator('.row-page-notes'))
+    const head = await boxOf(page_(page).locator('.filter-panel-head'))
+    for (const name of ['Isometric', 'Spool', 'Weld no']) {
+      const at = await boxOf(field(page, name))
+      expect(at.top, name).toBeGreaterThanOrEqual(head.bottom - 1)
+      expect(at.bottom, name).toBeLessThanOrEqual(said.top + 1)
+    }
+    for (const one of [page_(page).getByText('W52 kaydedildi'), open]) {
+      const at = await boxOf(one)
+      expect(at.top).toBeGreaterThanOrEqual(said.top)
+      expect(at.bottom).toBeLessThanOrEqual(said.bottom)
+    }
+    expect((await boxOf(next)).bottom).toBeLessThanOrEqual(400)
+    expect((await open.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    expect(await overflowOf(page)).toEqual([])
+  })
+})

@@ -12,7 +12,7 @@ import { isListable } from '../records/model/condition.ts'
 import type { Condition } from '../records/model/condition.ts'
 import { conditionReader } from '../records/model/read-as.ts'
 import { defOf, inOneLine, labelOf, stepNames, textOf } from './column-names.ts'
-import type { Label, StepName } from './column-names.ts'
+import type { Label, StepName, TopName } from './column-names.ts'
 import type { CompiledMenu, MenuProblem, ViewFault } from './menu-compile.ts'
 import { conditionPaths } from './menu-filter.ts'
 import { fieldAtStep, typeAtEnd } from './path-type.ts'
@@ -35,7 +35,7 @@ export interface TableColumn {
   /** When another column reads the same place, both say which field: 'Worker 1, Name'. */
   readonly longLabel: Label
   readonly longName: Label
-  readonly top: { readonly id: string; readonly label: Label } | null
+  readonly top: TopName | null
   readonly type: string
   readonly unit: string | undefined
   readonly list: string | undefined

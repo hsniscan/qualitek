@@ -147,6 +147,27 @@ describe('a field that is wrong keeps the row, though the record could do withou
     expect(sign(0)).toBe('Bekliyor: 1. bekçi')
   })
 
+  it('a number no record has: its field is named, or the question mark stands beside the number', async () => {
+    const leaveIt = async (): Promise<void> => {
+      add()
+      fill('Ağaç no', 'W07')
+      fill('Bölge', 'B-9')
+      await settle()
+      tap(page(), 'Kaydet')
+      await settle()
+    }
+    const asks = (): string | undefined => numberCell(0).querySelector('.grid-asks')?.textContent
+    await openPhone()
+    await leaveIt()
+    expect([sign(0), asks()]).toEqual(['Bekliyor: Bölge', undefined])
+    const columns = PLANTING.columns.map((column) =>
+      column.path === 'plot_of' ? { ...column, frozen: true } : column,
+    )
+    await openPhone({ view: openingView({ view: { ...PLANTING, columns } }) })
+    await leaveIt()
+    expect([sign(0), asks()]).toEqual([undefined, '?'])
+  })
+
   it('a row that was begun under the table is one of the page from when it is opened there', async () => {
     const woods = await openPhone()
     resizeGrid({ width: 4_000 })
@@ -328,6 +349,23 @@ describe('a field and the table under it', () => {
     await settle()
     expect(page()).toBeNull()
     expect(values(woods)).toEqual([W07])
+  })
+
+  it('with a field open as well: what is in it is listed, and the row is not saved without it', async () => {
+    let isGone = false
+    const woods = await openPhone({ aroundWrites: (panel) => (isGone ? <p /> : panel) })
+    add()
+    await fillFirst()
+    openField('Boy')
+    typeInto('8')
+    isGone = true
+    woods.kitComes()
+    await settle()
+    expect(page()).toBeNull()
+    expect(values(woods)).toEqual([])
+    const [problem, ...more] = woods.writes.seen().problems
+    expect(more).toEqual([])
+    expect(problem?.cells.map(({ text: typed }) => typed)).toEqual(['8'])
   })
 
   it('what came along is told in words as well, and only that', async () => {

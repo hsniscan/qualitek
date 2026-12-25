@@ -36,7 +36,7 @@ const table = {
     },
     {
       ...{ ...column, path: 'k1.result', type: 'choice', list: 'results', summary: true },
-      ...{ top: { id: 'checks.k1', label }, later: 'computed', unit: '%' },
+      ...{ top: { id: 'checks.k1', label, short: label }, later: 'computed', unit: '%' },
     },
   ],
   create: {

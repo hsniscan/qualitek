@@ -86,6 +86,7 @@ export const BASE: JsonObject = change(
   ]),
   list('paces', [{ id: 'slow', label: named('slow') }]),
   list('unused', [{ id: 'nothing', label: named('nothing') }]),
+  { at: ['option_lists', 'check_kinds', 'items', 0, 'short'], set: named('first kind') },
   jobField('mood', { type: 'choice', options: 'moods' }),
   jobField('pace', { type: 'choice', options: 'paces' }),
   jobField('secret_order', { type: 'number', unit: 'mm' }),

@@ -140,6 +140,8 @@ export function GridPanel(props: GridPanelProps): ReactElement {
       ).length,
     [view.columns, arrangement, folded],
   )
+  // With its heading the mark on it is gone, and the rows would seem to be in no order.
+  const sortedBy = hiddenColumns(view.columns, arrangement).find(({ path }) => path === sort?.path)
   const layout = useMemo(
     () => layoutOf(columns, open, room.width, view.columns),
     [columns, open, room.width, view.columns],
@@ -352,7 +354,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         ) : null}
       </div>
       <StatusRow
-        {...{ context, layout, seen, now, hidden, onAside }}
+        {...{ context, layout, seen, now, hidden, sortedBy, onAside }}
         onRetry={store.retry}
         onRefresh={store.refresh}
         canSort={onSort !== undefined}

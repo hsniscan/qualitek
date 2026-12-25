@@ -264,6 +264,13 @@ function valueOf(row: GridRow, column: GridColumn, context: CellContext): CellVi
   return listView(list, hasHidden, column, context)
 }
 
+/** Whether its text is the value and nothing else, as a sentence can take it in ("set to 6 m"): none of it is untold. */
+export const isPlain = (view: CellView, { t }: CellContext): boolean =>
+  view.kind !== 'closed' &&
+  (view.kind === 'empty' ||
+    (view.more !== true &&
+      ![t('grid_other_person'), t('grid_unshown')].some((words) => view.text.includes(words))))
+
 /** The same in words, for a screen reader and the line under the table; null: the cell is empty. */
 export function cellText(view: CellView, { t }: CellContext): string | null {
   if (view.kind === 'empty') return view.says ?? null

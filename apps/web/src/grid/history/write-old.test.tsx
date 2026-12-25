@@ -523,7 +523,10 @@ describe('a name', () => {
       await openPanel(2, '1. bekçi')
       await pressOld('1. bekçi, K-014')
       expect(lines()).toHaveLength(1)
-      expect(lines()[0]?.textContent).toContain('Siz yazarken bir başkası')
+      expect(lines()[0]?.textContent).toContain(
+        'Siz yazarken bir başkası burayı değiştirdi. Şimdiki değeri görmeye yetkiniz yok.',
+      )
+      expect(lines()[0]?.textContent).toContain('Olduğu gibi kalsın')
       expect(woods.rowAtServer(2).values).toMatchObject(hidden)
     },
   )

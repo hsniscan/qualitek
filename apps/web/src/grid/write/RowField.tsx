@@ -3,11 +3,10 @@ import { cellText, cellView, type CellContext } from '../cell-value.ts'
 import { letterOf } from '../keys.ts'
 import type { GridColumn, GridRow } from '../types.ts'
 import type { CellOver } from '../writing.ts'
-import { columnName, spotOf, type CellWrites } from './cell-writes.ts'
-import { cellsText } from './messages-cells.ts'
-import { openText } from './messages-open.ts'
+import { isNamed } from './cell-names.ts'
+import { columnName, type CellWrites } from './cell-writes.ts'
+import { FieldWhy, whyAt } from './FieldWhy.tsx'
 import { pageText } from './messages-page.ts'
-import { answersOf, linesOf, reasonOf, remedyOf } from './problem-lines.ts'
 
 export interface RowFieldProps {
   readonly writes: CellWrites
@@ -32,7 +31,13 @@ export interface RowFieldProps {
 /** Behind a number that no record has and that can be opened, as in the table. */
 const ASKS = '?'
 
-/** One field of a new row: its name, what stands in it, and under it what is wrong with that. */
+/** Of a field and of what is wrong with it, wherever that stands. */
+export const whyIdOf = (id: string): string => `${id}-why`
+
+/**
+ * One field of a new row: its name, what stands in it, and under it what is wrong with that. Of a name only the server
+ * knows, and its answer may come while they are at another field: that is said at the foot (RowPageNotes.tsx).
+ */
 export function RowField(props: RowFieldProps): ReactElement {
   const { writes, context, column, read, row, cover, isMissing, isMarked, isLocked } = props
   const { id, onOpen, children } = props
@@ -44,7 +49,8 @@ export function RowField(props: RowFieldProps): ReactElement {
   const hint = isAsking ? ASKS : null
   const came =
     cover?.look === 'carried' && text !== '' ? pageText(context.locale, 'came_one') : null
-  const whyId = `${id}-why`
+  const whyId = whyIdOf(id)
+  const why = isNamed(column) ? null : whyAt(writes, read.id, column)
   const look = [
     'row-field',
     ...(isMarked ? ['is-marked'] : []),
@@ -88,73 +94,12 @@ export function RowField(props: RowFieldProps): ReactElement {
           {line}
         </button>
       )}
-      <div id={whyId}>
-        <Why {...{ writes, context, column }} record={read.id} />
-      </div>
+      {why === null ? null : (
+        <div id={whyId}>
+          <FieldWhy {...{ writes, context, column }} line={why} />
+        </div>
+      )}
       {children}
     </li>
-  )
-}
-
-/** What is wrong with what stands there, and what can be answered to it without opening it. */
-function Why({
-  writes,
-  context,
-  column,
-  record,
-}: Pick<RowFieldProps, 'writes' | 'context' | 'column'> & {
-  readonly record: string
-}): ReactElement | null {
-  const { locale } = context
-  const spot = spotOf(column)
-  const line = linesOf(writes).find((one) => one.record === record && one.column === column)
-  if (spot === null || line === undefined || line.cell.trouble?.code === 'required') return null
-  // Asked over the fields.
-  const isAsked = writes
-    .missing()
-    .some(({ waiting }) => waiting.some((one) => one.record === record && one.path === column.path))
-  if (isAsked) return null
-  const { text, example } = reasonOf(writes, context, line)
-  const { problem, cell } = line
-  const answer = ((): { readonly label: string; readonly give: () => void } | null => {
-    switch (remedyOf(writes, line)) {
-      case 'asked':
-        return {
-          label: answersOf(writes, context, line).mine,
-          give: () => {
-            writes.store.insist(problem.id)
-          },
-        }
-      case 'seek':
-        return {
-          label: openText(locale, 'seek'),
-          give: () => {
-            writes.seekAgain(problem, cell, column)
-          },
-        }
-      case 'again':
-        return cell.isOfRow === true
-          ? null
-          : {
-              label: cellsText(locale, 'retry'),
-              give: () => {
-                writes.store.retry(problem.id)
-              },
-            }
-      default:
-        return null
-    }
-  })()
-  return (
-    <>
-      <p role="alert" className="row-field-why">
-        {example === null ? text : `${text} ${example}`}
-      </p>
-      {answer === null ? null : (
-        <button type="button" className="button-secondary row-field-answer" onClick={answer.give}>
-          {answer.label}
-        </button>
-      )}
-    </>
   )
 }

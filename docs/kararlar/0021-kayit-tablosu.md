@@ -117,7 +117,7 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 
 **Dondurulmuş sütunlar.** Tanımın `frozen` listesi solda sabittir; sağ kenarında koyu çizgi durur. Kişi bunları gizleyemez ve çözemez: satırın hangi kayda ait olduğu her zaman görünür (karar 0003).
 
-**İki katlı başlık.** Üst başlık alan grubunun öğesinden ("RT", "1. taraf") ve bağın yer adlarından ("Kök") gelir; birleşik adı yalnız `placeNames` ve onun grup karşılığı üretir. Üst başlık, kapladığı sütunlar ekrandayken dondurulmuş bölümün hemen sağında **durur**, sütunlarıyla birlikte kayıp gitmez. Prototipte denendi (`kayarken.png`). Üst başlık yalnız yan yana duran sütunları kaplar (`docs/03`, "Yerlerin adları").
+**İki katlı başlık.** Üst başlık alan grubunun öğesinden ("RT", "1. taraf") ve bağın yer adlarından ("Kök") gelir; birleşik adı yalnız `placeNames` ve onun grup karşılığı üretir. Üst başlık, kapladığı sütunlar ekrandayken dondurulmuş bölümün hemen sağında **durur**, sütunlarıyla birlikte kayıp gitmez. Prototipte denendi (`kayarken.png`). Üst başlık yalnız yan yana duran sütunları kaplar (`docs/03`, "Yerlerin adları"). Adı sütunlarına sığmıyorsa seçeneğin kısa adı (`short`) yazılır, tam ad ipucunda ve sütunun erişilebilir adında kalır (`fitsBand`, `grid/layout.ts`).
 
 **Gözle muayene (VT)** tanımda grup değil, üç düz alandır. Üst başlığını ve NDT sütunlarının açık gelmesini karar 0022 §9 (1.6.0) getirir: görünümde `{ "heading": …, "columns": [{ "field", "short" }] }` biçimi ve weld log'da `summary` yerine bütün alanlar. Tablo onu da aynı üst başlık olarak çizer: üst başlığın altında kısa ad ("Rapor no"), sütun tek başına anıldığında tam ad ("Gözle muayene rapor no").
 
@@ -669,7 +669,7 @@ Kararın sustuğu yerde seçilenler:
 - Ctrl+G pencereyi açar, imleç aramadadır. Telefonda düğmeyle açılınca imleç aramaya konmaz, klavye listenin yarısını kapatırdı.
 - Yer için: çubuğun sağındaki düğmelerin iç boşluğu süzgeçlerinki kadar oldu (20 yerine 12), arama kutusu 228 yerine 216 piksel.
 
-Bilinen: aynı kişinin iki sekmesi düzeni birbirinden haberdar olmadan yazar, son yazan kazanır; öteki sekme yenilenince görür. Sıralamanın bakılan sütunu gizlenirse sıralama sürer ve başlığı görünmez.
+Bilinen: aynı kişinin iki sekmesi düzeni birbirinden haberdar olmadan yazar, son yazan kazanır; öteki sekme yenilenince görür. Sıralamanın bakılan sütunu gizlenirse sıralama sürer; başlığı görünmediği için tablonun altında "Gizli sütuna göre sıralı: Diameter" yazar.
 
 Ölçüm: derlenmiş web, bu bilgisayarın Chrome'u, 1440×900, 86 sütunlu weld log, 230 uydurma satır; basmaktan sonraki kareye kadar, dokuzar kez, ms, ortanca (en çok). Satır sayısı süreyi etkilemez: yalnız görünen satırlar çizilir ve sunucu beklenmez.
 

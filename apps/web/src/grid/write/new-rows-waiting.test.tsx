@@ -71,6 +71,31 @@ describe('a value that waits for the connection', () => {
     expect(says(0, 'Boy')).toBe('5 m')
   })
 
+  it('is what is said to stand under a text that is no value, and not what the record has by now', async () => {
+    const woods = await offline()
+    const under = (row: number): string => {
+      click(at(row, 'Boy'))
+      return text('#grid-cell-tip')
+    }
+    for (const height of ['5', 'uzun']) {
+      typeAt(0, 'Boy', height)
+      press('Tab')
+      press('Escape')
+    }
+    expect(under(0)).toContain('Eski değer duruyor: 5 m. Esc ona döner.')
+    press('Escape')
+    expect(says(0, 'Boy')).toBe('5 m')
+    // Emptied, and that waits: what the record has is not what Esc leads to.
+    await online(woods)
+    woods.answer = { code: 'network_error' }
+    click(at(0, 'Boy'))
+    press('Delete')
+    typeAt(0, 'Boy', 'uzun')
+    press('Tab')
+    press('Escape')
+    expect(under(0)).toContain('Hücre boş duruyor. Esc yazdığınızı siler.')
+  })
+
   it('stands there again when that text is left before the connection is back', async () => {
     const woods = await offline()
     for (const height of ['5', 'uzun']) {

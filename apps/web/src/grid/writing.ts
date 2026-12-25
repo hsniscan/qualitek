@@ -204,8 +204,8 @@ export interface GridWrites {
   readonly empty: (row: GridRow, column: GridColumn) => 'done' | 'required'
   /** Esc on a cell with a problem: what was typed there is not wanted. False: there was none. */
   readonly forget: (row: GridRow, column: GridColumn) => boolean
-  /** This edit is over; a text in it that was not written is listed. */
-  readonly leave: (edit: EditStart) => void
+  /** This edit is over, or whichever is open; a text in it that was not written is listed. */
+  readonly leave: (edit?: EditStart) => void
   /**
    * Another row under these. `given`: the button was pressed, and these are the values the table is filtered by; then
    * a row with nothing in it is the one that is there. Null: there is none to be had.

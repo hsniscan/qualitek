@@ -27,6 +27,7 @@ export const columnsTr = {
   columns_reset: 'Baştaki düzene dön',
   columns_was_reset: 'Sütunlar baştaki düzende.',
   columns_hidden: '{n} sütun gizli',
+  columns_hidden_sort: 'Gizli sütuna göre sıralı: {column}',
   columns_not_saved:
     'Sütun düzeniniz kaydedilemedi. Ekranınızda duruyor, ama sayfa yenilenince kaybolur.',
 } as const
@@ -56,6 +57,7 @@ export const columnsEn: Readonly<Record<keyof typeof columnsTr, string>> = {
   columns_reset: 'Back to the first arrangement',
   columns_was_reset: 'The columns are as they were at first.',
   columns_hidden: '{n} columns hidden',
+  columns_hidden_sort: 'Sorted by a hidden column: {column}',
   columns_not_saved:
     'Your arrangement of the columns could not be saved. It stays on your screen, but is gone when the page is loaded again.',
 }
