@@ -7,7 +7,7 @@ import type { Clock } from '../model/clock.ts'
 import { NO_ASSIGNMENTS } from './assign-records.ts'
 import type { AssignmentPlan } from './assign-records.ts'
 import { withFills } from './fill-records.ts'
-import type { Misfit } from './fill-records.ts'
+import type { Misfit } from './fill-turns.ts'
 import { keyHolders } from './keys.ts'
 import type { Counters } from './locks.ts'
 import { factsFor, inSight, keysNow, lockAll, readHanging, readNamed } from './look.ts'
@@ -137,6 +137,16 @@ export function preparedToUndo(
     },
   )
 }
+
+/** What the rules write into records that stand (apply-fills.ts), worked out in the same transaction, under the locks. */
+export const preparedToFill = (updated: readonly UpdatedRow[]): PreparedRows =>
+  new PreparedRows(
+    {
+      ...{ created: [], updated, deleted: [], restored: [], rekeyed: [], parked: [] },
+      ...{ counters: new Map(), assignments: NO_ASSIGNMENTS },
+    },
+    { refused: [], unchanged: [], ids: updated.map(({ id }) => id) },
+  )
 
 const withKeyBack = (
   rows: readonly AcceptedRow[],

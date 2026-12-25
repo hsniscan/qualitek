@@ -11,7 +11,6 @@ import { standsSince, writerOfDefault } from '../model/fill-history.ts'
 import type { Past } from '../model/fill-history.ts'
 import {
   filledPair,
-  givenBy,
   ownerOf,
   pairValues,
   samePair,
@@ -20,7 +19,7 @@ import {
   withValues,
 } from '../model/fills.ts'
 import type { Fill, FillPair, Given, Owner, PairValues, ValuePlace } from '../model/fills.ts'
-import type { RuleRows } from '../write/fill-facts.ts'
+import type { Give } from '../write/fill-turns.ts'
 import type { Change } from './changes.ts'
 import { fits, same } from './fits.ts'
 import { skip } from './skipped.ts'
@@ -30,7 +29,7 @@ import type { Skip } from './skipped.ts'
 export interface FillsAsked {
   /** Those the operation has touched: a criterion, or what the rule writes. */
   readonly fills: readonly Fill[]
-  readonly rows: RuleRows
+  readonly give: Give
   readonly operation: string
   readonly pastOf: (place: ValuePlace) => Past
   /** What the operation left in a place it did not write; undefined: nobody has written there since. */
@@ -38,6 +37,15 @@ export interface FillsAsked {
 }
 
 type ValueChange = Change<ValuePlace>
+type ChangeAt = (place: ValuePlace) => ValueChange | undefined
+
+/** Asked for every place of every pair, of each record several times. */
+function changesByPlace(changes: readonly ValueChange[]): ChangeAt {
+  const nameOf = (place: ValuePlace): string =>
+    place.at === 'group' ? [place.field, place.part, place.groupItem].join(' ') : place.field
+  const byName = new Map(changes.map((change) => [nameOf(change.place), change]))
+  return (place) => byName.get(nameOf(place))
+}
 
 interface Undoing {
   /** As it stands. */
@@ -70,6 +78,12 @@ export const touchedFills = (
   changes: readonly ValueChange[],
 ): readonly Fill[] => fills.filter((fill) => changes.some(isAmong(placesOf(fill))))
 
+/** Those that write one of the places the operation has changed. */
+export const writingFills = (
+  fills: readonly Fill[],
+  changes: readonly ValueChange[],
+): readonly Fill[] => fills.filter((fill) => changes.some(isInPair([fill])))
+
 /** Whether the place is written by one of the rules: then it is not undone by itself (plan-fields.ts). */
 export const isInPair = (fills: readonly Fill[]): ((change: ValueChange) => boolean) =>
   isAmong(fills.flatMap(({ pairs }) => pairs.flatMap(({ parts }) => parts.map((p) => p.place))))
@@ -80,10 +94,17 @@ type Result = PairValues | null
 function planPair(
   { fill, pair, given }: { fill: Fill; pair: FillPair; given: () => Given },
   { operation, pastOf, leftOf }: FillsAsked,
-  { data, after, changes }: Undoing,
+  {
+    data,
+    after,
+    first,
+    changeAt,
+  }: Omit<Undoing, 'changes'> & {
+    readonly changeAt: ChangeAt
+    /** The first change of the operation in the record. */
+    readonly first: number
+  },
 ): { readonly now: PairValues; readonly next: Result; readonly before: PairValues | null } {
-  const changeAt = (place: ValuePlace): ValueChange | undefined =>
-    changes.find((change) => samePlace(change.place, place))
   const left = (place: ValuePlace): JsonValue | null => {
     const change = changeAt(place)
     if (change !== undefined) return change.now
@@ -97,7 +118,6 @@ function planPair(
   const places = pair.parts.map(({ place }) => place)
   const [{ place: valuePlace }] = pair.parts
   const criteria = fill.criteria.map(({ of }) => of.place)
-  const first = Math.min(...changes.map(({ seq }) => seq))
   const past = pastOf(valuePlace)
   const ownerAt = (values: PairValues, limit?: number): Owner =>
     ownerOf(pair, values) ?? writerOfDefault(past, values[0] ?? null, limit)
@@ -140,7 +160,9 @@ function planPair(
 
 /** The pairs of all rules the operation has touched, once the other fields have their old values. */
 export function planFills(asked: FillsAsked, undoing: Undoing): FillsPlan {
-  const { changes, after } = undoing
+  const { data, changes, after } = undoing
+  const changeAt = changesByPlace(changes)
+  const as = { data, after, changeAt, first: Math.min(...changes.map(({ seq }) => seq)) }
   const filled: Place[] = []
   const skipped: Skip[] = []
   const values: (readonly [ValuePlace, JsonValue | null])[] = []
@@ -148,23 +170,22 @@ export function planFills(asked: FillsAsked, undoing: Undoing): FillsPlan {
     place.at === 'group' ? place.groupItem : null
   for (const fill of asked.fills) {
     let gives: readonly Given[] | null = null
-    const givesAll = (): readonly Given[] =>
-      (gives ??= givenBy(fill, after, asked.rows.get(fill.table) ?? []))
+    const givesAll = (): readonly Given[] => (gives ??= asked.give(fill, after))
     fill.pairs.forEach((pair, n) => {
       const given = (): Given => givesAll()[n] ?? 'none'
-      const { now, next, before } = planPair({ fill, pair, given }, asked, undoing)
+      const { now, next, before } = planPair({ fill, pair, given }, asked, as)
       pair.parts.forEach(({ place, field: { path } }, i) => {
         const value = (next ?? now)[i] ?? null
         if (same(value, now[i] ?? null)) return
         values.push([place, value])
-        const change = changes.find((one) => samePlace(one.place, place))
+        const change = changeAt(place)
         const item = itemOf(place)
         // the mark is that of the change that is undone: whoever undoes this again needs the same right
         if (change?.byEngine !== false) filled.push({ path, ...(item === null ? {} : { item }) })
       })
       if (before === null || samePair(next ?? now, before)) return
       // both halves stay together, and are told as one: by the one the operation has changed
-      const told = pair.parts.find(({ place }) => changes.some((c) => samePlace(c.place, place)))
+      const told = pair.parts.find(({ place }) => changeAt(place) !== undefined)
       const isFitting = pair.parts.every(({ field }, i) => fits(field, before[i] ?? null))
       if (told !== undefined)
         skipped.push(skip(isFitting ? 'changed' : 'invalid', told.field.path, itemOf(told.place)))

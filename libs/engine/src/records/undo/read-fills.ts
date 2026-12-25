@@ -9,6 +9,7 @@ import { ownerOf, pairValues, samePlace } from '../model/fills.ts'
 import type { Fill, ValuePlace } from '../model/fills.ts'
 import { readLeft, readPasts, readRuleRows } from '../write/fill-facts.ts'
 import type { PlaceOf } from '../write/fill-facts.ts'
+import { giving } from '../write/fill-turns.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { Undone } from './changes.ts'
 import { isValueChange } from './plan-fields.ts'
@@ -69,6 +70,7 @@ export async function readFills(
     writer,
     fills.map(({ table }) => table),
   )
+  const give = giving(rows)
   const leftOf = await readLeft(tx, writer, {
     since: new Map(
       touched.map(({ id, changes }) => [id, Math.max(...changes.map(({ seq }) => seq))]),
@@ -80,7 +82,7 @@ export async function readFills(
     touched.map(({ id: record, fills: own }) => [
       record,
       {
-        ...{ fills: own, rows, operation: operationId },
+        ...{ fills: own, give, operation: operationId },
         pastOf: (place) => pastOf({ record, place }),
         leftOf: (place) => leftOf({ record, place }),
       },

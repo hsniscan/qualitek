@@ -1,6 +1,7 @@
 // The functions of the routes that write records (decision 0019 §4), bound as those that read are
 // (record-functions.ts).
 import {
+  applyFills,
   queryPath,
   readLinkedBy,
   readRecord,
@@ -8,6 +9,8 @@ import {
   recordWriter,
   undoOperation,
   writeRecords,
+  type AppliedFills,
+  type FillsAskedFor,
   type LinkedBy,
   type ReadRecord,
   type RecordGrant,
@@ -43,6 +46,8 @@ export interface RecordWriteFunctions {
   ) => Promise<readonly ReadRecord[]>
   /** Undoes an operation; the engine asks for the rights to everything it did. */
   readonly undo: (asked: Omit<UndoAsked, 'people'>) => Promise<Undid>
+  /** Puts the rules of a table to the records that stand; the engine asks for the rights to all of them. */
+  readonly applyFills: (asked: FillsAskedFor) => Promise<AppliedFills>
   /** What the records are called, of those the person sees, there or in the bin. */
   readonly names: (type: string, ids: readonly string[]) => Promise<ReadonlyMap<string, string>>
   /** Who points to a record that was not deleted for that reason. */
@@ -78,6 +83,7 @@ export const recordWriteFunctions: RecordRouteDeps<RecordWriteFunctions>['record
       const writer = recordWriter(scope, { access, models })
       return undoOperation(tx, writer, { ...asked, people: access.people })
     },
+    applyFills: (asked) => applyFills(tx, recordWriter(scope, { access, models }), asked),
     names: async (type, ids) => {
       const read = access.record(type, 'read')
       const bin = access.record(type, 'delete')

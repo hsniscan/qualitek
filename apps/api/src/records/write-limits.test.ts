@@ -20,6 +20,7 @@ import {
   testApp,
 } from '../test-support/fakes.ts'
 import { failure } from '../test-support/installs.ts'
+import { COUNT_SLOTS } from './fill-routes.ts'
 import { BATCH_SLOTS, BATCHES_AT_ONCE, WRITES_AT_ONCE } from './write-routes.ts'
 
 const PROJECT = `/api/projects/${randomUUID()}`
@@ -283,6 +284,41 @@ describe('requests at the same time', () => {
     await vi.advanceTimersByTimeAsync(BATCH_SLOTS.waitMs)
     expect(await fifth).toEqual(BUSY)
     expect(inside()).toBe(4)
+  })
+
+  it('putting the rules to the records that stand takes a place of those that write many', async () => {
+    const { app, inside } = limitsApp()
+    const apply = (who: Somebody): Promise<Response> => {
+      const body = { requestId: randomUUID(), person: who.id, seen: 'a'.repeat(64) }
+      return call(app, `${PROJECT}/fills/thing/apply`, { body, cookie: who.cookie })
+    }
+    void apply(ANN)
+    await settled()
+    expect(await told(send(app, ANN))).toEqual(BUSY)
+    for (const who of PEOPLE.slice(1, BATCH_SLOTS.slots)) void send(app, who)
+    await settled()
+    void apply(late)
+    await settled()
+    expect(inside()).toBe(BATCH_SLOTS.slots)
+  })
+
+  it('counting those the rules would change: one of a person, two of all, and nobody who writes waits', async () => {
+    const { app, inside, letOut } = limitsApp()
+    const count = ({ cookie }: Somebody): Promise<Response> =>
+      call(app, `${PROJECT}/fills/thing`, { cookie })
+    void count(ANN)
+    await settled()
+    expect(await told(count(ANN))).toEqual(BUSY)
+    void count(BEN)
+    void count(late)
+    await settled()
+    expect(inside()).toBe(COUNT_SLOTS.slots)
+    void send(app, ANN)
+    await settled()
+    expect(inside()).toBe(COUNT_SLOTS.slots + 1)
+    letOut()
+    await settled()
+    expect(inside()).toBe(COUNT_SLOTS.slots + 1)
   })
 
   it('whose body does not come take the place of nobody else', async () => {

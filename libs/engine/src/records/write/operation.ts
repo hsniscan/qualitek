@@ -9,13 +9,13 @@ import { inProject } from '../../access/sql-parts.ts'
 import { restarting } from './restart.ts'
 import type { RecordWriter } from './writer.ts'
 
-export type OperationKind = 'edit' | 'bulk_edit' | 'import' | 'revert'
+export type OperationKind = 'edit' | 'bulk_edit' | 'import' | 'rule_apply' | 'revert'
 
 export interface NewOperation {
   readonly kind: OperationKind
   /** Of the client; null: nobody sends it again. */
   readonly requestId: string | null
-  /** Where an import came from. */
+  /** Where an import came from; of 'rule_apply' the table of the rules. */
   readonly sourceRef?: string
   /** The operation a revert undoes. */
   readonly reverts?: string

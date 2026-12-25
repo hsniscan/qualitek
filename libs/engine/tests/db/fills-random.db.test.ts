@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { JsonValue } from '@qualitek/definition'
 import { pick, randomFrom } from '../records/random.ts'
 import {
+  appliedByHand,
   CRITERIA_BY_HAND,
   givenByHand,
   seamOf,
@@ -11,7 +12,7 @@ import {
   writtenByHand,
 } from './fills-by-hand.ts'
 import type { Did, Held, Norm, RateOf, Row } from './fills-by-hand.ts'
-import { brokenIn, filledProject, openFilledDatabase, stayed } from './filled-world.ts'
+import { brokenIn, filledProject, openFilledDatabase, stayedOf } from './filled-world.ts'
 import type { FilledProject } from './filled-world.ts'
 import { erased, row } from './write-world.ts'
 import type { WriteDatabase } from './write-world.ts'
@@ -104,6 +105,12 @@ function randomSays({ pick: one, chance }: Dice): Held {
   return says
 }
 
+/** What an operation did to one record: who had written each rate before it. */
+interface Part {
+  readonly seam: HandSeam
+  readonly typed: Record<string, boolean>
+}
+
 interface Told {
   readonly state: Held
   readonly changes: readonly Omit<Row, 'seq' | 'operation'>[]
@@ -142,8 +149,8 @@ class World {
   readonly norms = new Map<string, Norm>()
   readonly seams: HandSeam[] = []
   readonly reverts = new Map<string, string>()
-  /** Operations that can be undone -> the record. */
-  open: { operation: string; seam: HandSeam; typed: Record<string, boolean> }[] = []
+  /** Operations that can be undone, and what of. */
+  open: { readonly operation: string; readonly parts: readonly Part[] }[] = []
   readonly log: string[] = []
   readonly met = new Set<string>()
   seq = 0
@@ -229,7 +236,7 @@ class World {
       expect(operation, this.log.join('\n')).toBe('nothing')
       return
     }
-    this.open.push({ operation, seam, typed })
+    this.open.push({ operation, parts: [{ seam, typed }] })
     seam.typed = { ...typed }
     for (const { value } of RATES) {
       const isSaid = value in says && says[value] !== held[value]
@@ -241,31 +248,80 @@ class World {
     await this.check(seam, operation, did)
   }
 
+  /** The number says what is written, and when it is written there is nothing left. */
+  async apply(): Promise<void> {
+    const { norm: norms, reverts, p } = this
+    const by = { norms, rates: RATES, reverts }
+    const dids = this.seams.map((seam) => {
+      return { seam, did: appliedByHand(seam.held, { ...by, rows: seam.rows }) }
+    })
+    const changing = dids.filter(({ did }) => did.changes.length > 0)
+    const kept = String(dids.filter(({ did }) => did.kept).length)
+    this.log.push('the rules are put to all')
+    const why = this.log.join('\n')
+    expect(await p.count(), why).toBe(`seam ${String(changing.length)} kept ${kept}`)
+    const operation = await p.apply()
+    expect(operation === 'nothing', why).toBe(changing.length === 0)
+    expect(await p.count(), why).toBe(`seam 0 kept ${kept}`)
+    if (changing.length === 0) return
+    this.met.add('applied')
+    this.open.push({ operation, parts: changing.map(({ seam }) => ({ seam, typed: seam.typed })) })
+    for (const { seam, did } of changing) {
+      for (const { value } of RATES)
+        if (seam.typed[value] === true) expect(did.held[value], why).toBe(seam.held[value])
+      this.take(seam, operation, did)
+      await this.check(seam, operation, did)
+    }
+  }
+
   async undo(): Promise<void> {
     const { random, norm: norms, reverts, p } = this
     if (this.open.length === 0) return
     const one = random.chance(0.5) ? this.open.at(-1) : random.pick(this.open)
     if (one === undefined) return
-    const { operation, seam, typed } = one
-    const { held, rows } = seam
-    const isLast = rows.at(-1)?.operation === operation
+    const { operation, parts } = one
     this.log.push(
-      `${String(held['seam_no'])} undoes ${String(rows.find((r) => r.operation === operation)?.seq)}`,
+      ...parts.map(({ seam: { held, rows } }) => {
+        const first = rows.find((row) => row.operation === operation)
+        return `${String(held['seam_no'])} undoes ${String(first?.seq)}`
+      }),
     )
+    const by = { norms, rates: RATES, reverts: new Map(reverts) }
+    const dids = parts.map((part) => {
+      const { held, rows } = part.seam
+      return { ...part, did: undoneByHand(held, operation, { ...by, rows }) }
+    })
     const undo = await p.undo(operation)
-    const did = undoneByHand(held, operation, { norms, rates: RATES, rows, reverts })
     const why = this.log.join('\n')
-    const told = (stayed.get(undo) ?? undo).replace(/^changed /u, '').split(',')
-    expect(told.filter((text) => text !== '').toSorted(), why).toEqual(
-      did.told.map((text) => text.replace('changed ', '')).toSorted(),
-    )
-    if (did.changes.length === 0) {
-      expect(undo, why).toBe('nothing')
-      return
+    for (const { seam, did } of dids) {
+      const told = (stayedOf.get(undo)?.get(seam.id) ?? '').replace(/^changed /u, '').split(',')
+      expect(told.filter((text) => text !== '').toSorted(), why).toEqual(
+        did.told.map((text) => text.replace('changed ', '')).toSorted(),
+      )
     }
+    const changing = dids.filter(({ did }) => did.changes.length > 0)
+    expect(undo === 'nothing', why).toBe(changing.length === 0)
+    if (changing.length === 0) return
+    if (parts.length > 1) this.met.add('undone for many')
     this.open = this.open.filter((other) => other !== one)
-    const before = seam.typed
-    this.open.push({ operation: undo, seam, typed: before })
+    this.open.push({
+      operation: undo,
+      parts: changing.map(({ seam }) => ({ seam, typed: seam.typed })),
+    })
+    reverts.set(undo, operation)
+    for (const { seam, typed, did } of changing)
+      await this.undone({ seam, typed }, did, { operation, undo })
+  }
+
+  /** One of the records of an operation that was undone. */
+  private async undone(
+    { seam, typed }: Part,
+    did: Did,
+    { operation, undo }: { readonly operation: string; readonly undo: string },
+  ): Promise<void> {
+    const why = this.log.join('\n')
+    const { held, rows, typed: before } = seam
+    const isLast = rows.at(-1)?.operation === operation
     seam.typed = { ...before }
     for (const { value, number } of RATES) {
       const change = rows.find((r) => r.operation === operation && r.place === value)
@@ -279,7 +335,6 @@ class World {
         did.held[value] === change.old &&
         typed[value] === true
     }
-    reverts.set(undo, operation)
     this.take(seam, undo, did)
     await this.check(seam, undo, did)
     this.atRest(seam, { operation, undo, isLast, rows })
@@ -287,7 +342,7 @@ class World {
 
   /** What has to hold whatever the table of the decision says. */
   private atRest(
-    { held, typed }: HandSeam,
+    { held, typed, rows: now }: HandSeam,
     {
       operation,
       undo,
@@ -314,7 +369,7 @@ class World {
       ...PLACES.map((place) => [place, null] as const),
       ...rows.filter(({ seq }) => seq < first).map(({ place, now }) => [place, now] as const),
     ])
-    const written = this.seams.flatMap((seam) => seam.rows.filter((row) => row.operation === undo))
+    const written = now.filter((row) => row.operation === undo)
     for (const { value, number, of, preset } of RATES) {
       const isChanged = written.some(({ place }) => place === value || place === number)
       if (!isChanged || typed[value] === true) continue
@@ -348,7 +403,8 @@ it.each(Array.from({ length: WORLDS }, (_v, i) => FROM + i))(
       const at = random.next()
       if (at < 0.18) await world.changeNorm()
       else if (at < 0.24) await world.openSeam()
-      else if (at < 0.68) await world.write()
+      else if (at < 0.6) await world.write()
+      else if (at < 0.68) await world.apply()
       else await world.undo()
     }
     expect(await brokenIn(db, p.at), world.log.join('\n')).toEqual([])
@@ -358,5 +414,5 @@ it.each(Array.from({ length: WORLDS }, (_v, i) => FROM + i))(
 )
 
 it('has met what it is for', () => {
-  expect([...met].toSorted()).toEqual(['last', 'worked out'])
+  expect([...met].toSorted()).toEqual(['applied', 'last', 'undone for many', 'worked out'])
 })

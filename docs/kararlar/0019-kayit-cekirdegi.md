@@ -52,8 +52,10 @@ Hepsi `/api/projects/:projectId` altında ve `projectRoute` iledir. Depodaki öt
 | 14 | `POST /records/:type/assign`, `.../unassign` | `record`, `assign` | Atar, bitirir; tekli ve toplu | 5-6 |
 | 15 | `GET /records/:type/:id/assignments` | `record`, `read` | Kaydın atamaları | 5-6 |
 | 16 | `POST /records/:type/assign-options` | `record`, `read` | Atanabilecek taraflar | 5-6 |
+| 17 | `GET /fills/:table` | `records`, okuma | Kural tablosunun duran kaç kaydı değiştireceği (karar 0030 §5) | NK-4b |
+| 18 | `POST /fills/:table/apply` | `records`, yazma | Kuralları duran kayıtlara tek işlemde uygular (karar 0030 §5) | NK-4b |
 
-`records` türünün gerekçeleri rota tablosuna yazılır: 5'te tür belli değildir; 7'de bir istek birden çok eylem taşır; 12 ve 13'te türler işlemin içindedir. 12'de kapı kişi düzeyini de sorar ve `Access.people` alanını doldurur (karar 0014 §1); bunun için `records` türüne isteğe bağlı `people: true` eklenir.
+`records` türünün gerekçeleri rota tablosuna yazılır: 5'te tür belli değildir; 7'de bir istek birden çok eylem taşır; 12 ve 13'te türler işlemin içindedir; 17 ve 18'de bir tablonun kuralları birkaç türe birden yazar, hepsinin hakkını motor sorar (`access/fill-rights.ts`). 12'de kapı kişi düzeyini de sorar ve `Access.people` alanını doldurur (karar 0014 §1); bunun için `records` türüne isteğe bağlı `people: true` eklenir.
 
 **Ortak kurallar**
 
@@ -191,6 +193,7 @@ Toplu cevap: `{ "operationId", "written": [{ "id", "version" }], "unchanged": [{
 | 409 | `already_reverted`, `not_revertible` | Geri alma |
 | 409 | `person_changed` | İstek başka biri adına gönderilmiş (5-4a'nın notları) |
 | 409 | `request_taken` | Tekli açma: bu `requestId` ile daha önce başka bir kayıt, iş ya da tür yazılmış; gönderilen yazılmadı |
+| 409 | `rules_changed`, `too_many_records` | Rota 18: kurallar, kişinin gördüğü sayıdan sonra değişmiş (`details` yeni sayıdır); 10.000'den çok kayıt değişecek |
 | 409 | `already_assigned` | Tekli atama; topluda satır kodudur |
 | 409 | `type_not_ready`, `too_many_dependents`, `setup_pending`, `project_archived` | Tür çalıştırılamıyor; zincir sınırı (§3); kapının cevapları |
 | 413 | `payload_too_large` | |
@@ -499,7 +502,7 @@ Denendi: 14 parçalı 6 yükleme, aynı anda toplu yama, izometri adı değişti
 
 | İşlemdeki değişiklik | Aranan |
 | --- | --- |
-| Alan, bağ, tablo | Kayıt kişinin kapsamında, **`deleted_at` değerine bakılmadan** (§7, `coversAny`); `update` izni; `by_engine = false` satırların her yolu için `checkUpdate` (önceki ve sonraki hal). Motorun yazdıkları sorulmaz, onlarla döner |
+| Alan, bağ, tablo | Kayıt kişinin kapsamında, **`deleted_at` değerine bakılmadan** (§7, `coversAny`); `update` izni; `by_engine = false` satırların her yolu için `checkUpdate` (önceki ve sonraki hal). Motorun yazdıkları sorulmaz, onlarla döner. Kaydı bu işlemde yalnız kural yazmışsa o kuralları duran kayıtlara uygulama hakkı da aranır (karar 0030 §5, §6) |
 | Bağın dirilmesi ya da işlemin eklediği bağın bitmesi | Hedef kişiye görünür (motorun silmede bitirdiği bağda aranmaz) |
 | `@deleted`, iki yönde | `delete`, silinmiş kaydı da kapsayan süzgeçle (§7) |
 | `@assigned_party` | `checkEndAssignment` (iki yönde de) |

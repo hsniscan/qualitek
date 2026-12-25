@@ -11,6 +11,7 @@ import { fail, ok } from '../envelope.ts'
 import { withFieldErrors } from '../field-errors.ts'
 import type { Logger } from '../logger.ts'
 import type { PackagesDeps } from '../packages/setup.ts'
+import { fillCountRoute } from '../records/fill-routes.ts'
 import { recordRoutes } from '../records/routes.ts'
 import { recordWriteRoutes } from '../records/write-routes.ts'
 import type { PeopleStore } from '../people/people-store.ts'
@@ -268,6 +269,7 @@ export function projectRoutes(
   projectPeopleRoutes(app, scoped, { appOrigin: context.appOrigin, logger })
   viewRoutes(app, scoped)
   recordRoutes(app, scoped, { logger })
+  fillCountRoute(app, scoped)
   recordWriteRoutes(app, scoped, { logger })
   roleRoutes(app, scoped, { limiter: deps.roleLimiter ?? createRoleLimiter(), logger })
   return app

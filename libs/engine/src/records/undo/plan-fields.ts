@@ -85,8 +85,9 @@ export function planFields(
     return fits(field, old) || no('invalid')
   })
   // a field that would be left empty stays when it is needed; that may be what makes another one needed or not
+  let ruled = withRules(undoneIn(data, going))
   for (;;) {
-    const needs = neededOn(model, withRules(undoneIn(data, going)).after, clock)
+    const needs = neededOn(model, ruled.after, clock)
     const empty = going.filter(({ place, old }) => {
       const field = fieldAtPlace(model, place)
       return old === null && field !== undefined && needs(field, itemOf(place))
@@ -94,8 +95,8 @@ export function planFields(
     if (empty.length === 0) break
     skipped.push(...empty.map(({ path, place }) => skip('invalid', path, itemOf(place))))
     going = going.filter((change) => !empty.includes(change))
+    ruled = withRules(undoneIn(data, going))
   }
-  const ruled = withRules(undoneIn(data, going))
   const { after } = ruled
   return {
     ...{ after, data: changedKeys(data, after) },

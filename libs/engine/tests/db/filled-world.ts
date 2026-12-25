@@ -1,7 +1,8 @@
 /** What the tests of rule-filled values do again and again: a project with the types of filled-types.ts, asked in short. */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
-import { compileRecords } from '../../src/index.ts'
-import type { Undid, Wrote } from '../../src/index.ts'
+import { randomUUID } from 'node:crypto'
+import { applyFills, compileRecords, countFills } from '../../src/index.ts'
+import type { AppliedFills, FillsCount, Undid, Wrote } from '../../src/index.ts'
 import type { RequestRow } from '../../src/records/write/index.ts'
 import { FILLED_DEFINITION } from '../records/filled-types.ts'
 import { brokenRules, recordOf } from './write-checks.ts'
@@ -14,7 +15,31 @@ import {
   undoing,
   writtenOf,
 } from './write-world.ts'
-import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
+import type { Work, WriteDatabase, WriteProject, Writer } from './write-world.ts'
+
+/** A request of this person that puts the rules of the table to the records that stand. */
+export const applying =
+  (
+    seen: string,
+    { requestId = randomUUID(), table = 'norm', person = '' } = {},
+  ): Work<AppliedFills> =>
+  (tx, writer) =>
+    applyFills(tx, writer, {
+      ...{ table, seen, requestId, person: person === '' ? writer.userId : person },
+    })
+export const counting =
+  (table = 'norm'): Work<FillsCount | null> =>
+  (tx, writer) =>
+    countFills(tx, writer, table)
+
+/** 'seam 3 kept 1, ...', 'too many' or 'nothing to say'. */
+export const countText = (count: FillsCount | null): string => {
+  if (count === null) return 'nothing to say'
+  if ('tooMany' in count) return 'too many'
+  return count.types
+    .map(({ type, changes, kept }) => `${type} ${String(changes)} kept ${String(kept)}`)
+    .join(', ')
+}
 
 const MODELS = compileRecords(FILLED_DEFINITION)
 /** The rules that hold for every record, whatever wrote it. */
@@ -44,6 +69,9 @@ export interface FilledProject {
   readonly set: (id: string, changes: object, who?: Writer) => Promise<string>
   readonly send: (rows: readonly RequestRow[], who?: Writer) => Promise<Wrote>
   readonly undo: (operation: string, who?: Writer) => Promise<string>
+  readonly count: (who?: Writer) => Promise<string>
+  /** Puts the rules of today to the records that stand and gives the operation. */
+  readonly apply: (who?: Writer) => Promise<string>
   /** 'size 4 | flat 100 - | w1 10 N-1': what the record holds. */
   readonly state: (id: string) => Promise<string>
   /** 'flat 100>10 engine' of every change an operation made to a value. */
@@ -54,6 +82,8 @@ let count = 0
 
 /** The operation of the last undoing: 'code path[item], ...' of what stays is given with it. */
 export const stayed = new Map<string, string>()
+/** The same of each record by its id. */
+export const stayedOf = new Map<string, ReadonlyMap<string, string>>()
 
 export async function filledProject(db: WriteDatabase): Promise<FilledProject> {
   const project = await db.project()
@@ -96,7 +126,14 @@ export async function filledProject(db: WriteDatabase): Promise<FilledProject> {
         ].join(' '),
       )
       stayed.set(id, told.join('; '))
+      stayedOf.set(id, new Map(undid.skipped.map((one, i) => [one.id, told[i] ?? ''])))
       return id
+    },
+    count: async (who = boss) => countText(await db.write(project, who, counting())),
+    apply: async (who = boss) => {
+      const count = await db.write(project, who, counting())
+      const applied = await db.write(project, who, applying(count?.seen ?? ''))
+      return applied.outcome === 'applied' ? (applied.operationId ?? 'nothing') : applied.outcome
     },
     state: async (id) => {
       const { data } = await recordOf(db.owner, id)

@@ -108,3 +108,66 @@ export const FILLED_DEFINITION: JsonObject = change(RECORDS, ...FILLED)
 /** The same with the rule changed. */
 export const withRule = (rule: object, ...more: readonly FixtureOp[]): JsonObject =>
   change(FILLED_DEFINITION, { at: ['rules'], set: [{ ...RULE, ...rule }] }, ...more)
+
+/** A second type of the same table, and people who may put the rules to the records or lack one thing for it. */
+const BOLT = {
+  ...{ label, module: 'jobs', key: ['bolt_no'] },
+  fields: {
+    ...{ bolt_no: f('text', { required: true }), size: inches(), words: f('text') },
+    ...{ flat: rate(), flat_rule: f('text', { editable_by: [] }) },
+  },
+}
+export const BOLT_RULE = {
+  ...{ id: 'bolt_rates', module: 'jobs', label, record_type: 'bolt', bulk: true, on: ['create'] },
+  lookup: {
+    ...{ table: 'norm', prefer: 'highest' },
+    match: [{ field: 'size', from: 'size_min', to: 'size_max' }],
+  },
+  do: [{ set: 'flat', to: 'lookup.flat', row: { flat_rule: 'norm_no' } }],
+}
+const changes = ['read', 'update']
+const EVERY = { norm: all, seam: all, bolt: all }
+const blind = (type: string, ...paths: string[]): object => ({
+  ...{ records: EVERY, hidden_fields: { [type]: paths } },
+})
+
+/** Role -> whether it may put the rules of 'norm' to the records that stand. */
+export const PUTTING: Readonly<Record<string, readonly [role: object, may: boolean]>> = {
+  chief: [{ records: EVERY }, true],
+  opens_rules: [{ records: { norm: ['read', 'create'], seam: changes, bolt: changes } }, true],
+  changes_rules: [{ records: { norm: changes, seam: changes, bolt: changes } }, true],
+  // what the rules neither read nor write is nothing to them
+  sees_no_words: [blind('seam', 'words', 'turn', 'looks.seen'), true],
+  reads_rules: [{ records: { ...EVERY, norm: ['read'] } }, false],
+  no_rules: [{ records: { seam: all, bolt: all } }, false],
+  reads_seams: [{ records: { ...EVERY, seam: ['read', 'create'] } }, false],
+  reads_bolts: [{ records: { ...EVERY, bolt: ['read'] } }, false],
+  only_seams: [{ records: { norm: all, seam: all } }, false],
+  near: [{ party_scope: 'own', records: EVERY }, false],
+  no_limit: [blind('norm', 'size_max'), false],
+  no_kinds: [blind('norm', 'kinds'), false],
+  no_grade: [blind('norm', 'grade'), false],
+  no_percent: [blind('norm', 'rates.percent'), false],
+  no_number: [blind('norm', 'norm_no'), false],
+  no_size: [blind('seam', 'size'), false],
+  no_share: [blind('seam', 'looks.share'), false],
+  no_share_rule: [blind('seam', 'looks.share_rule'), false],
+  no_flat_of_bolt: [blind('bolt', 'flat'), false],
+}
+
+/** The seams and the rules belong to a party here, so that a narrow role has some of them. */
+export const PUTTING_DEFINITION: JsonObject = change(
+  FILLED_DEFINITION,
+  { at: ['record_types', 'bolt'], set: BOLT },
+  { at: ['record_types', 'seam', 'fields', 'maker'], set: f('party') },
+  { at: ['record_types', 'seam', 'party_field'], set: 'maker' },
+  { at: ['record_types', 'norm', 'fields', 'wanted_by'], set: f('party') },
+  { at: ['record_types', 'norm', 'party_field'], set: 'wanted_by' },
+  { at: ['rules'], set: [RULE, BOLT_RULE] },
+  // every rule whole, and nothing else
+  { at: ['roles', 'keeps_rules'], set: role({ records: { norm: all } }) },
+  { at: ['roles', 'near_rules'], set: role({ party_scope: 'own', records: { norm: all } }) },
+  { at: ['roles', 'near_seams'], set: role({ party_scope: 'own', records: { seam: all } }) },
+  { at: ['roles', 'changes_all'], set: role({ records: { seam: changes, bolt: changes } }) },
+  ...Object.entries(PUTTING).map(([id, [more]]) => ({ at: ['roles', id], set: role(more) })),
+)

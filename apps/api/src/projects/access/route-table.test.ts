@@ -32,10 +32,13 @@ import {
 import { createChangeSlots } from '../change-slots.ts'
 import {
   SAMPLE_ROLES,
+  SAMPLE_RULED,
+  SAMPLE_RULES,
   SAMPLE_TYPE,
   SAMPLE_VIEW,
   sampleDefinition,
   UNLISTED_VIEW,
+  withRules,
   withTables,
 } from '../../test-support/sample-definition.ts'
 import { PROJECT_ROUTE_PREFIX, projectRoute, registeredRoute, replyOk } from '../project-route.ts'
@@ -77,6 +80,9 @@ const writeRecords = (access: string, reason?: string): Row => ({
   ...(reason === undefined ? {} : { reason }),
 })
 
+const FILLS =
+  'The rules of a table are for several types; the engine asks for the rights to all of them.'
+
 const INSIDE: Readonly<Record<string, Row>> = {
   'GET ': read(
     'project',
@@ -108,6 +114,8 @@ const INSIDE: Readonly<Record<string, Row>> = {
     'records with people',
     'What the operation did says which rights undoing takes; the engine asks for them, record by record.',
   ),
+  'GET /fills/:table': read('records', FILLS),
+  'POST /fills/:table/apply': writeRecords('records', FILLS),
   'POST /records/:type/query': read('record read'),
   'POST /records/:type/count': read('record read'),
   'POST /records/:type/options': read('record read'),
@@ -342,9 +350,13 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
 }
 
 const SEARCH = 'POST /record-search'
+/** For whoever changes every record of the project the rules are for (decision 0030 §5). */
+const RULING = ['GET /fills/:table', 'POST /fills/:table/apply']
 /** The search is a route without a gate as well, but it reads: for everyone who reads a type of record. */
 const mayAsk = (route: string, access: string, person: Person): boolean =>
-  ALLOWED[route === SEARCH ? 'record read' : access]?.includes(person) === true
+  ALLOWED[
+    route === SEARCH ? 'record read' : RULING.includes(route) ? 'record delete' : access
+  ]?.includes(person) === true
 
 /** What a refusal says: a table the person does not have, or a type they do not read, does not exist. */
 const refusalOf = (access: string, person: Person): readonly [number, string] =>
@@ -357,7 +369,10 @@ const WRITERS: JsonObject = Object.fromEntries(
   Object.entries(SAMPLE_ROLES).map(([id, role]) => {
     const actions = ['read', 'create', 'update', ...(id === 'sample_worker' ? [] : ['delete'])]
     const isWriter = id !== 'sample_client'
-    return [id, isWriter ? { ...(role as JsonObject), records: { [SAMPLE_TYPE]: actions } } : role]
+    const records = Object.fromEntries(
+      [SAMPLE_TYPE, SAMPLE_RULES, SAMPLE_RULED].map((type) => [type, actions]),
+    )
+    return [id, isWriter ? { ...(role as JsonObject), records } : role]
   }),
 )
 
@@ -391,6 +406,8 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'GET /records/:type/:id/history': [undefined, 'from record r'],
   'GET /operations': [undefined, 'with recursive near'],
   'POST /operations/:operationId/revert': [OPENING, CLAIMED],
+  'GET /fills/:table': [undefined, 'r.type = any'],
+  'POST /fills/:table/apply': [{ ...OPENING, seen: 'a'.repeat(64) }, 'r.type = any'],
   'POST /records/:type/query': [{}, 'from record r'],
   'POST /records/:type/count': [{}, 'from record r'],
   'POST /records/:type/options': [{ field: 'sample_owner', for: 'filter' }, 'from party p'],
@@ -428,7 +445,7 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /app_project_people_level/, rows: [{ level }] },
       { when: /from "project"/, rows: [projectRow] },
       { when: /app_project_install_lock/, rows: [{ outcome: 'not_found' }] },
-      { when: DOCUMENT, rows: [{ document: withTables(sampleDefinition(WRITERS)) }] },
+      { when: DOCUMENT, rows: [{ document: withRules(withTables(sampleDefinition(WRITERS))) }] },
       { when: /select kind from party/, rows: [{ kind: 'subcontractor' }] },
       // The id was used by somebody else, so a role route answers at once.
       { when: /p\.id = \$2::uuid/, rows: [usedPatch] },
@@ -453,8 +470,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers twenty-nine routes and five people', () => {
-    expect(cases).toHaveLength(145)
+  it('covers thirty-one routes and five people', () => {
+    expect(cases).toHaveLength(155)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -465,6 +482,7 @@ describe('who gets through the gate', () => {
     const address = path
       .replace(':viewId', SAMPLE_VIEW)
       .replace(':type', SAMPLE_TYPE)
+      .replace(':table', SAMPLE_RULES)
       .replace(':id', INVITATION)
       .replace(':operationId', INVITATION)
     const res = await call(f.app, inProject(address), {
@@ -478,8 +496,9 @@ describe('who gets through the gate', () => {
       expect(work).toHaveLength(1)
       return
     }
-    // the search is about no type that could be said not to be there
-    const access = route === SEARCH ? 'search' : (INSIDE[route]?.access ?? '')
+    // the search is about no type that could be said not to be there, and of the rules everybody hears the same
+    const access =
+      route === SEARCH || RULING.includes(route) ? 'search' : (INSIDE[route]?.access ?? '')
     const [status, code] = refusalOf(access, person)
     expect(res.status).toBe(status)
     expect(await res.json()).toEqual(failure(code))

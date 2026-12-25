@@ -266,7 +266,7 @@ function fillOf(ctx: Context, type: string, rule: JsonValue): Found {
   if (actions.length === 0) return idle('operation')
   const leftOut = new Set<string>()
   const fill = {
-    ...{ rule: str(get(rule, 'id')) ?? '', table },
+    ...{ rule: str(get(rule, 'id')) ?? '', table, bulk: get(rule, 'bulk') === true },
     ...triggers(ctx, type, rule),
     criteria: arr(get(lookup, 'match')).map((entry) => comparedBy(ctx, type, table, entry)),
     pairs: actions.flatMap((action) =>

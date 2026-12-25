@@ -8,6 +8,7 @@ import type { CompiledRecords } from '../records/model/types.ts'
 import { cellWrite, writerOf } from './cell-write.ts'
 import type { CellWrite, Writer } from './cell-write.ts'
 import type { Label } from './column-names.ts'
+import { standingFills } from './fill-rights.ts'
 import type { RecordGrant } from './grant.ts'
 import { offeredView } from './menu.ts'
 import { newRowOf } from './new-row.ts'
@@ -82,6 +83,8 @@ export interface ViewDefinition {
   readonly waits: 'steps' | 'computed' | 'rules' | 'standing' | null
   /** With 'rules' and 'standing': the records they are for, as far as the person reads them; left out when there is none. */
   readonly appliesTo?: readonly Label[]
+  /** The rules of the table can be put to the records that stand, by this person (fill-rights.ts); never in an archived project. */
+  readonly fills?: true
   /** How a row is added under the table; left out when this person adds none (new-row.ts). */
   readonly create?: ViewCreate
 }
@@ -91,7 +94,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 10
+export const ANSWER_FORM = 11
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -122,6 +125,7 @@ interface Person {
   readonly applied: ReadonlySet<string>
   /** Null: nothing is typed into the table. */
   readonly writer: Writer | null
+  readonly putsRules?: boolean
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -264,6 +268,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     sort: sort.map(({ path, desc }) => ({ path, ...(desc ? { desc } : {}) })),
     waits,
     ...(targets.length > 0 ? { appliesTo: targets.map(({ label }) => label) } : {}),
+    ...(person.putsRules === true ? { fills: true } : {}),
     ...(create === null ? {} : { create }),
   }
 }
@@ -313,5 +318,6 @@ export function viewDefinition(
   if (grant === null) return null
   const isTyped = table.edit === 'inline' && models !== undefined
   const writer = isTyped ? writerOf(access, models, table.recordType) : null
-  return { view: definitionOf({ access, grant, runs, applied, writer }, table), grant }
+  const putsRules = models !== undefined && standingFills(access, models, table.recordType) !== null
+  return { view: definitionOf({ access, grant, runs, applied, writer, putsRules }, table), grant }
 }

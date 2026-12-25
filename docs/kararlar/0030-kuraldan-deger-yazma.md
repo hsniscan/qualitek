@@ -1,6 +1,6 @@
 # 0030: Kural tablosundan değer yazma (NK-4)
 
-Durum: **NK-4a yazıldı** (25 Aralık 2026; "4a'nın notları"), 4b ile 4c'nin kodu yok. Proje sahibine sorulanlar sondadır; kod önerilen yolu izler.
+Durum: **NK-4a ile NK-4b yazıldı** (25 Aralık 2026; "4a'nın notları", "4b'nin notları"), 4c'nin kodu yok. Proje sahibine sorulanlar sondadır; kod önerilen yolu izler.
 
 ## Bağlam
 
@@ -182,7 +182,7 @@ Kişi çapı yazıp cevap gelmeden aynı satırın oranına 20 yazarsa, cevap or
 
 ## Hız
 
-Ölçüldü (25 Aralık 2026; geçici veri tabanı, 100.000 kaynak, 108 alan, 200 kural, 3,9 milyon geçmiş satırı; eşleşme deneme kodu, yazma gerçek yazıcı; makine boş değildi):
+Tasarımdan önce ölçüldü; yazılan kodun süreleri "4b'nin notları"ndadır (25 Aralık 2026; geçici veri tabanı, 100.000 kaynak, 108 alan, 200 kural, 3,9 milyon geçmiş satırı; eşleşme deneme kodu, yazma gerçek yazıcı; makine boş değildi):
 
 | Ne | Ortanca |
 | --- | --- |
@@ -317,10 +317,51 @@ NK-4c, aynı projede:
 
 **Süre** (25 Aralık 2026; 100.000 kaynak, 200 kural, 3,9 milyon geçmiş satırı; işlev süresi, HTTP hariç; makine boş değildi): tek kaynağın çapını yazmak kural çalışmasa 28 ms, dört yöntemi ve VT'yi kural yazınca 36 ms: eklenen 8 ms. Ölçüt dışı alanda fark yok. Eşi de geri alan işlem 60 ms. Sınır 0,2 saniyedir (0019 §8).
 
-**Kalan:** §6'nın "uygulamayı geri alma hakkı" 4b'dedir. Bugün her işlemde kişinin yazdığı en az bir alan vardır; yalnız motorun yazdığı işlem 4b ile gelir.
+## 4b'nin notları
+
+Yalnız sunucu ve motor. Göç, paket ve şema değişmedi.
+
+**Nerede ne var** (`libs/engine/src/`)
+
+| Dosya | Ne yapar |
+| --- | --- |
+| `access/fill-rights.ts` | §5'in uygulama hakkı ve §6'nın geri alma hakkı; tek yerdir (soru 2 başka cevaplanırsa yalnız `mayPut` değişir) |
+| `records/write/fill-turns.ts` | Bir eşin ne olacağı: kazanan, sahip, geçmiş sorusu. Yazma, sayma ve uygulama aynı işlevi çağırır (`outcomesOf`) |
+| `records/write/standing-fills.ts` | Kuralların özeti (`seen`), 5.000'lik sayfalarla tarama, sayı |
+| `records/write/apply-fills.ts` | Uygulama: tara, kilitle, yeniden oku, yaz |
+| `apps/api/src/records/fill-routes.ts` | İki rota |
+
+**Kodlanırken kesinleşenler**
+
+- **Kurallar kilitten sonra bir daha sorulur.** Tarama sürerken biri kuralı değiştirip ardından bir kaynağı yazarsa, baştaki kurallarla devam eden uygulama o kaynağa eski oranı geri yazardı. Özet değişmişse istek baştan başlar ve 409 `rules_changed` alır.
+- **Hakkı olmayan herkes aynı cevabı alır:** 403 `forbidden`. Tablo yoksa, kuralı yoksa ya da kişi onu okuyamıyorsa da öyledir (0014 §3'ün 404'ü burada tablonun varlığını söylerdi). Arşivdeki projede sayma 403, uygulama kapının `project_archived` cevabıdır.
+- **Hak kişiye sorulur, tek role değil:** kuralı bir rolü, kaynakları öteki rolü yazdıran kişi uygulayabilir. Hesap sahipliği tek başına yetmez: sahip yalnız okur.
+- **Görünümün cevabında `fills: true`** yalnız uygulayabilene ve etkin projede gelir; `ANSWER_FORM` 11 oldu. Kapalı alanı olan kişinin cevabı, kuralı `bulk` taşımayan tablonunkiyle aynıdır.
+- **Bir kayıt iki sayıda birden olabilir:** bir oranı değişecek, öteki oranı elle yazılmışsa hem `changes` hem `kept` içindedir.
+- **Yalnız kuralın yazdığı kaydın geri alınması** (`undo/rights.ts`): değişen yerleri yazan kuralların tabloları sorulur. Bugünkü tanımda o yeri yazan kural kalmamışsa kimse geri alamaz. İşlem listesi (`canRevert`) aynı işlevi sorar.
+- **Tekrar gelen istek:** işlem `source_ref` alanında tablonun kimliğini taşır. Aynı `requestId` başka bir tablo ya da olağan yazma için gelirse `request_taken` denir; olağan yazma da kural uygulamasının kimliğini kendi işi saymaz.
+- **Sayma** herkes için birlikte en çok iki tanedir (`COUNT_SLOTS`), kişi başına bir. Büyük projede bağlantıyı saniyelerce tutar; yer beklerken 503 gelebilir, ekran yeniden dener.
+- **Deyimler parçalanır:** geçmiş 20.000 satır, kayıt güncellemesi 2.500 kayıt. İkincisi tasarımda yoktu: 10.000 kaynakta 2,1 saniye süren tek deyimdi.
+- **Kural satırları bir kez okunur** (`giver`): her kayıt için yeniden okumak, 100.000 kaynağın sayımını 20 saniyeye çıkarıyordu. On bin kaydın geri alınması da bu yüzden iki deyim arasında 10 saniyeyi aşıp bağlantıyı düşürdü (`idle_in_transaction_session_timeout`); gerçek sınırlarla ölçülünce görüldü.
+- **Soru 3** (kaynatılmış kaynak) öneriyle yazıldı: hepsi değişir. Ayrılacaksa yeri `standingOutcomes` işlevidir; sayma ile uygulama birlikte değişir.
+
+**Süre** (25 Aralık 2026; 100.000 kaynak, 200 kural, sekiz yöntem ve VT, 3,9 milyon geçmiş satırı; sunucunun sınırlarıyla: deyim 5 sn, işlem içinde boş bekleme 10 sn; HTTP hariç; makine boş değildi)
+
+| Ne | Süre | En uzun deyim |
+| --- | --- | --- |
+| Say: 10.000 kayıt değişecek, ötekilerin ölçütü ayrı ayrı | 6,3 ile 6,6 sn | 0,15 sn |
+| Say: değişecek bir şey yok | 3,7 sn | 0,13 sn |
+| Say: 100.000 kaydın hepsinde VT %100'ü kimin yazdığı sorulur (en kötü hal) | 13 sn | 3,4 sn (bir kez; ötekiler yaklaşık 0,4) |
+| Uygula: 10.000 kayıt, 180.000 geçmiş satırı, tarama dahil | 17,6 ile 17,8 sn | 0,8 sn |
+| Geri al: aynı 10.000 kayıt | 15,5 sn | 0,8 sn |
+
+- Uygulama, tasarımın 11 ile 15 saniyelik tahmininden uzundur; sürenin çoğu geçmişin yazılmasıdır. O sırada aynı kaynaklara yazan 503 alabilir, rol ve kişi değişikliği de 5 saniyede sırası gelmediği için 503 alır (karar 0018).
+- Sunucu başkalarına en çok 0,8 saniye cevap vermeden kalır (geri alma); sayarken 0,07.
+
 
 ## Bilinen sınırlar
 
+- **Uygularken dolu satıra denk gelen istek** taramayı yineler; tarama 5 saniyeyi aşan bir projede yinelemeye vakit kalmaz ve istek hemen 503 alır. Hiçbir şey yazılmamıştır, aynı `requestId` ile yeniden denenir.
 - **10.000'den çok kaydı değiştiren uygulama yapılamaz** (0023). Büyük bir projede ilk uygulama buna takılabilir. Kural önce dar yazılıp uygulanır, her uygulamadan sonra **genişletilir**: "4 inç ve üstü", sonra "2 inç ve üstü". Aralık kaydırılırsa önceki kaynaklar kuralsız kalır ve ikinci uygulama onları boşaltır. İş 8'e kadar sürer.
 - **Ölçütü yazabilen, oranı dolaylı olarak değiştirir; taşeron da.** Oran taşerona kapalıdır (0022 §7) ama kaynağın sınıfını ya da çapını değiştirince RT %100'den %10'a inebilir. Geçmişte görünür, kimseye ayrıca söylenmez (soru 4).
 - **Ölçütü boş kaynak daha genel kuralın oranını alabilir:** "BW: 10" ve "BW, sınıf F09A: 100" varken sınıfı yazılmamış BW 10 alır. Oranı boş kalmadığı için "Kuralı olmayan kaynaklar" süzgecine düşmez. Eksik bilgisi olan kaynakların süzgeci bekleme listesindedir.

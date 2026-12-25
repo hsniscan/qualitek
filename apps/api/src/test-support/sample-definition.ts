@@ -71,5 +71,29 @@ export const withTables = (definition: JsonObject): JsonObject => ({
   views: { [SAMPLE_VIEW]: table, [UNLISTED_VIEW]: table },
 })
 
+/** A table of rules and the records it is for: a rule fills in their size, and may do so where they stand. */
+export const SAMPLE_RULES = 'sample_rule'
+export const SAMPLE_RULED = 'sample_ruled'
+const field = (type: string, more: JsonObject = {}): JsonObject => ({ type, label, ...more })
+const ruled = (key: string, fields: JsonObject): JsonObject => ({
+  ...{ label, module: SAMPLE_AREA, key: [key] },
+  fields: { [key]: field('text', { required: true }), kind: field('text'), ...fields },
+})
+export const withRules = (definition: JsonObject): JsonObject => ({
+  ...definition,
+  record_types: {
+    ...(definition['record_types'] as JsonObject),
+    [SAMPLE_RULES]: ruled('rule_no', { size: field('number') }),
+    [SAMPLE_RULED]: ruled('ruled_no', { size: field('number'), size_rule: field('text') }),
+  },
+  rules: [
+    {
+      ...{ id: 'sizes', module: SAMPLE_AREA, label, record_type: SAMPLE_RULED, bulk: true },
+      ...{ on: ['create'], lookup: { table: SAMPLE_RULES, match: ['kind'], prefer: 'highest' } },
+      do: [{ set: 'size', to: 'lookup.size', row: { size_rule: 'rule_no' } }],
+    },
+  ],
+})
+
 export const sampleDefinition = (roles: JsonObject = SAMPLE_ROLES): JsonObject =>
   fakeEntry(['base'], 1000, roles, SAMPLE_PARTS).definition

@@ -113,6 +113,22 @@ export function validateUndo(body: Body): Validated<UndoInput> {
   return { ok: true, value: { requestId, person, record } }
 }
 
+export interface ApplyInput extends UndoInput {
+  /** As the count said it (engine, RulesNow). */
+  readonly seen: string
+}
+const SEEN = /^[\da-f]{64}$/
+
+/** `{ requestId, person, seen }` */
+export function validateApply({ seen, ...body }: Body): Validated<ApplyInput> {
+  const frame = validateUndo(body)
+  if (typeof seen !== 'string' || !SEEN.test(seen)) {
+    const wrong = { field: 'seen', rule: 'invalid' }
+    return { ok: false, fields: frame.ok ? [wrong] : [...frame.fields, wrong] }
+  }
+  return frame.ok ? { ok: true, value: { ...frame.value, seen } } : frame
+}
+
 /** `{ requestId, person, id, values, columns? }` */
 export function validateCreate(body: Body): Validated<WriteInput> {
   const [id, values] = [parseId(body['id']), body['values']]

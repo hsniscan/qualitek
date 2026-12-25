@@ -106,7 +106,7 @@ export const operations = (condition: Condition, limit: number, at: InProject): 
  */
 export const counted = (
   page: Fragment,
-  viewer: Viewer & Pick<UndoAsker, 'userId'>,
+  viewer: Viewer & UndoAsker,
   stage: Stage,
   at: InProject,
 ): Fragment => sql`

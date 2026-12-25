@@ -139,9 +139,9 @@ export async function writeRecords(
   if (isTooLarge(rows)) return { outcome: 'too_large' }
   const { timeZone, done } = await restarting(() => claimRequest(tx, writer, requestId))
   if (done !== null) {
-    const { operationId, records, reverts } = done
-    // an undoing did nothing of what a write asks for, although it may have changed the same records
-    if (reverts !== null) {
+    const { operationId, records, reverts, kind } = done
+    // neither an undoing nor the rules did anything a write asks for, although they may have changed the same records
+    if (reverts !== null || kind === 'rule_apply') {
       const notWritten = rows.map(({ id }) => id)
       return { outcome: 'replayed', operationId, written: [], notWritten }
     }

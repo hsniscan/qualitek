@@ -28,6 +28,7 @@ import type { SetLimits } from './operation-sets.ts'
 import { readGrants } from './read-grants.ts'
 import { both, inProject, inSet, NEVER } from './sql-parts.ts'
 import type { Condition, Fragment, InProject } from './sql-parts.ts'
+import type { UndoAsker } from './undo-rights.ts'
 
 /** How far each way of asking goes; other values change the time, never the answer. */
 export interface Limits extends SetLimits {
@@ -53,7 +54,7 @@ const MAX_PAGE = 1_000
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu
 
 /** `people`: the answer of app_project_people_level, asked in the same scope and not taken from `access`. */
-export interface OperationViewer extends Viewer {
+export interface OperationViewer extends Viewer, Pick<UndoAsker, 'models'> {
   /** Of the scope: whoever did something themselves is told so. */
   readonly userId: string
 }

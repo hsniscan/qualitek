@@ -26,6 +26,7 @@ import {
   type Validated,
 } from '../projects/project-route.ts'
 import type { RawParams } from '../projects/route-params.ts'
+import { fillApplyRoute, logMisfits } from './fill-routes.ts'
 import { withSets } from './row-can.ts'
 import { samePerson } from './same-person.ts'
 import { oneRecordParams, typeParams, type OneRecord, type OneType } from './routes.ts'
@@ -130,12 +131,7 @@ async function answered(logger: Logger, work: Work, answers: Answers): Promise<P
   }
   for (const [type, refused] of byType(input.records, wrote.refused))
     logUnseen(logger, { projectId, type }, refused)
-  // the value of a rule does not fit the field it is for: the record was written without it
-  if (wrote.misfits.length > 0)
-    logger.error('values of rules that their fields do not take', {
-      projectId,
-      rules: [...new Set(wrote.misfits.map(({ rule, path }) => `${rule}: ${path}`))],
-    })
+  logMisfits(logger, projectId, wrote.misfits)
   return answers.written(wrote)
 }
 
@@ -298,6 +294,7 @@ export function recordWriteRoutes(
   const deps = { ...scoped, records: recordWriteFunctions }
   const [writes, batches] = [createAtOnce(WRITES_AT_ONCE), createAtOnce(BATCHES_AT_ONCE)]
   const allBatches = createChangeSlots(BATCH_SLOTS)
+  fillApplyRoute(app, scoped, { logger, atOnce: batches, inAll: allBatches })
 
   projectRoute<RecordWriteFunctions, WriteInput, undefined, OneType, 'create'>(app, deps, {
     method: 'post',

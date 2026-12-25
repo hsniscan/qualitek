@@ -19,6 +19,12 @@ export function rowsAs<T>(rows: readonly T[], columns: readonly Column<T>[]): Ra
   return sql`unnest(${sql.join(lists)}) with ordinality as u (${names})`
 }
 
+/** The rows in lists of at most `size`, in their order: a statement with all of them might not end in its time. */
+export const inPieces = <T>(rows: readonly T[], size: number): readonly (readonly T[])[] =>
+  Array.from({ length: Math.ceil(rows.length / size) }, (_v, i) =>
+    rows.slice(i * size, (i + 1) * size),
+  )
+
 /** One value for all rows, in which each finds what is its own by its id: `(value::jsonb -> r.id::text)`. */
 export const byId = <T extends { readonly id: string }>(
   rows: readonly T[],

@@ -7,12 +7,16 @@ import type { ScopedDb } from '@qualitek/db/query'
 import { inProject } from '../../access/sql-parts.ts'
 import { writeChange } from '../model/change-path.ts'
 import type { RequestRow } from './settled-row.ts'
+import type { OperationKind } from './operation.ts'
 import type { RecordWriter } from './writer.ts'
 
 type Op = NonNullable<RequestRow['op']>
 
 export interface DoneBefore {
   readonly operationId: string
+  readonly kind: OperationKind
+  /** What it was opened with. */
+  readonly sourceRef: string | null
   /** The operation it undid, if that is what it did. */
   readonly reverts: string | null
   /** What it did with each record it changed, and of which type, whether the person sees them now or not. */
@@ -49,10 +53,12 @@ export async function claimRequest(
   const [created, deleted] = [writeChange({ at: 'created' }), writeChange({ at: 'deleted' })]
   const { rows } = await sql<{
     id: string
+    kind: OperationKind
+    source: string | null
     reverts: string | null
     records: readonly (readonly [string, Op, string])[]
   }>`
-    select o.id, o.reverts_operation_id as reverts, array(select jsonb_build_array(c.record_id,
+    select o.id, o.kind, o.source_ref as source, o.reverts_operation_id as reverts, array(select jsonb_build_array(c.record_id,
                                 case when bool_or(c.path = ${created.path}) then 'create'
                                      when bool_or(c.path = ${deleted.path} and c.new_value = 'true') then 'delete'
                                      when bool_or(c.path = ${deleted.path}) then 'restore'
@@ -71,7 +77,7 @@ export async function claimRequest(
       done === undefined
         ? null
         : {
-            operationId: done.id,
+            ...{ operationId: done.id, kind: done.kind, sourceRef: done.source },
             reverts: done.reverts,
             records: new Map(done.records.map(([id, op, type]) => [id, [op, type]])),
           },

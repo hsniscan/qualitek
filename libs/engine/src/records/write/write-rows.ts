@@ -30,7 +30,7 @@ import type { NewLink, NewTableRow } from './new-parts.ts'
 import type { OpenedOperation } from './operation.ts'
 import type { PreparedRows } from './prepare.ts'
 import { restarting } from './restart.ts'
-import { json, rowsAs } from './unnest.ts'
+import { inPieces, json, rowsAs } from './unnest.ts'
 import type { RecordWriter } from './writer.ts'
 
 interface Of {
@@ -83,6 +83,9 @@ async function insertTableRows(
       from ${rows} order by u.n`.execute(tx)
 }
 
+/** Rows of the history in one statement: a write of ten thousand records has nearly two hundred thousand of them. */
+const CHANGES_AT_ONCE = 20_000
+
 /**
  * Last of all: the database asks each of them for the rows it names. In their order, which gives them their number. The
  * operation counts the records it changed; those whose key follows another one are not among them.
@@ -93,22 +96,24 @@ async function insertChanges(
   { id: operationId, records }: { readonly id: string; readonly records: number },
   changes: readonly ChangeRow[],
 ): Promise<void> {
-  const rows = rowsAs(changes, [
-    { name: 'record_id', type: 'uuid', of: ({ recordId }) => recordId },
-    { name: 'record_type', type: 'text', of: ({ type }) => type },
-    { name: 'path', type: 'text', of: ({ path }) => path },
-    { name: 'item', type: 'text', of: ({ item }) => item },
-    { name: 'link_id', type: 'uuid', of: ({ linkId }) => linkId },
-    { name: 'old_value', type: 'jsonb', of: ({ oldValue }) => json(oldValue) },
-    { name: 'new_value', type: 'jsonb', of: ({ newValue }) => json(newValue) },
-    { name: 'by_engine', type: 'boolean', of: ({ byEngine }) => byEngine },
-  ])
-  await sql`
+  for (const some of inPieces(changes, CHANGES_AT_ONCE)) {
+    const rows = rowsAs(some, [
+      { name: 'record_id', type: 'uuid', of: ({ recordId }) => recordId },
+      { name: 'record_type', type: 'text', of: ({ type }) => type },
+      { name: 'path', type: 'text', of: ({ path }) => path },
+      { name: 'item', type: 'text', of: ({ item }) => item },
+      { name: 'link_id', type: 'uuid', of: ({ linkId }) => linkId },
+      { name: 'old_value', type: 'jsonb', of: ({ oldValue }) => json(oldValue) },
+      { name: 'new_value', type: 'jsonb', of: ({ newValue }) => json(newValue) },
+      { name: 'by_engine', type: 'boolean', of: ({ byEngine }) => byEngine },
+    ])
+    await sql`
     insert into record_change (account_id, project_id, operation_id, record_id, record_type, path, item, link_id,
                                old_value, new_value, by_engine, created_by)
     select ${at.accountId}::uuid, ${at.projectId}::uuid, ${operationId}::uuid, u.record_id, u.record_type, u.path,
            u.item, u.link_id, u.old_value, u.new_value, u.by_engine, ${userId}::uuid
       from ${rows} order by u.n`.execute(tx)
+  }
   await sql`
     update operation set record_count = record_count + ${records}
      where id = ${operationId}::uuid and project_id = ${at.projectId}::uuid`.execute(tx)

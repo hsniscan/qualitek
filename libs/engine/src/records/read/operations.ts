@@ -15,11 +15,11 @@ export interface ToldOperation extends Omit<ListedOperation, 'actor'> {
 
 export async function tellOperations(
   tx: ScopedDb,
-  { access, userId, at }: RecordReader,
+  { access, models, userId, at }: RecordReader,
   people: PeopleLevel,
   page: OperationPage,
 ): Promise<readonly ToldOperation[]> {
-  const listed = await listOperations(tx, { access, userId, people }, page, at)
+  const listed = await listOperations(tx, { access, models, userId, people }, page, at)
   const tell = await tellActors(
     tx,
     listed.map(({ actor }) => actor),

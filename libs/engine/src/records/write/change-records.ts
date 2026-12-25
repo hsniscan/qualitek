@@ -1,6 +1,6 @@
 /**
  * The rows of records that are there (decision 0019 §4 step 9): deleted, changed, brought back, with another key. Each is
- * one statement for all records. `type`, the party they were opened for and who opened them never change.
+ * one statement for all records, or for some thousands of them. `type`, the party they were opened for and who opened them never change.
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { sql } from '@qualitek/db/query'
@@ -10,7 +10,7 @@ import { foldKey } from '../model/fold.ts'
 import type { RevivedRecord } from './prepare.ts'
 import type { Rekeyed } from './rekey.ts'
 import type { ErasedRow, UpdatedRow } from './settled-row.ts'
-import { byId, rowsAs } from './unnest.ts'
+import { byId, inPieces, rowsAs } from './unnest.ts'
 import type { RecordWriter } from './writer.ts'
 
 /** What every write leaves on the record. */
@@ -62,6 +62,9 @@ function patchOf({ write }: UpdatedRow): JsonObject {
   }
 }
 
+/** Records in one statement: with ten thousand of them, each of twenty new values, it took two seconds. */
+const UPDATED_AT_ONCE = 2_500
+
 /**
  * Keys of `data` that are not named stay, also those of a field the definition no longer has. The rows find what is
  * theirs in one value (`byId`), so that there is no join the database could begin at the wrong end.
@@ -71,16 +74,17 @@ export async function updateRecords(
   writer: RecordWriter,
   rows: readonly UpdatedRow[],
 ): Promise<void> {
-  if (rows.length === 0) return
-  const patches = byId(rows, patchOf)
-  const patch = sql`(${patches}::jsonb -> r.id::text)`
-  await sql`
-    update record r
-       set data = (r.data || (${patch} -> 'written'))
-                  - array(select jsonb_array_elements_text(${patch} -> 'gone')), ${touched(writer)}
-     where r.id = any (${rows.map(({ id }) => id)}::uuid[]) and ${inProject('r', writer.at)}`.execute(
-    tx,
-  )
+  for (const some of inPieces(rows, UPDATED_AT_ONCE)) {
+    const patches = byId(some, patchOf)
+    const patch = sql`(${patches}::jsonb -> r.id::text)`
+    await sql`
+      update record r
+         set data = (r.data || (${patch} -> 'written'))
+                    - array(select jsonb_array_elements_text(${patch} -> 'gone')), ${touched(writer)}
+       where r.id = any (${some.map(({ id }) => id)}::uuid[]) and ${inProject('r', writer.at)}`.execute(
+      tx,
+    )
+  }
 }
 
 /**
