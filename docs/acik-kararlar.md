@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Şu an açık karar yok. Son sorular 25 Aralık 2026'da cevaplandı (61 ile 128). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Şu an açık karar yok. Son sorular 25 Aralık 2026'da cevaplandı (61 ile 129). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Bilgi olsun diye (karar istemez)
 
@@ -218,6 +218,12 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
      - Kuralları daha önce girilmiş kaynaklara kuralı yazabilenler uygular: proje yöneticisi ve kalite mühendisi.
      - "Uygula" denince kaynatılmış, hatta RT'si yapılmış kaynağın oranı da değişir; tek adımda geri alınır.
      - Taşeron çapı, tipi ya da sınıfı değiştirince oran da değişir; geçmişte kimin değiştirdiği görünür.
+
+129. **Olmayan izometri ve spool weld log'dan açılır; telefonda da yeni kaynak girilir.** Taslağın dört resmini ve dört öneriyi onayladınız; henüz yazılmadı. Kayıt: karar 0024.
+     - Kalite mühendisi de izometri ve spool açabilir; Inspector açamaz. Yeni projelerde hazır gelir, eskisinde "Roller" ekranından verilir. Kaynakçı ve WPS weld log'dan açılmaz.
+     - İzometri açılırken Revision ile birlikte taşeronlar da sorulur, boş geçilebilir.
+     - Telefonda ilk bakışta numara, yer ve boru bilgileri durur; heat no, tarih, WPS ve kaynakçı "Öteki alanlar" altındadır.
+     - Aynı numara başka yazılışla varsa (ISO-1013 ve ISO-01013) program uyarır ve var olanı önerir; ısrar eden yenisini açabilir.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
