@@ -205,6 +205,28 @@ describe('a rule has written the cell beside', () => {
     expect(pair(one)).toEqual(['4', 'M4'])
   })
 
+  it('what stood there typed again, after the size: it stays as it was typed', async () => {
+    const one = await ruled()
+    one.write('r1', 'day', 'D1')
+    one.write('r1', 'material', 'mine')
+    one.write('r1', 'size', '4')
+    one.write('r1', 'material', 'M1')
+    for (let i = 0; i < 4 && one.store.seen().waiting > 0; i += 1) await one.last().answer()
+    expect(pair(one)).toEqual(['4', 'M1'])
+    quiet(one)
+  })
+
+  it('emptied, and then the size emptied once more: no rule fills it in again', async () => {
+    const one = await ruled()
+    one.write('r1', 'day', 'D1')
+    one.write('r1', 'size', null)
+    one.write('r1', 'material', null)
+    one.write('r1', 'size', null)
+    for (let i = 0; i < 4 && one.store.seen().waiting > 0; i += 1) await one.last().answer()
+    expect(pair(one)[1]).toBeNull()
+    quiet(one)
+  })
+
   it('emptied with nothing of the record behind it, it takes the place of the value', async () => {
     const one = await ruled()
     one.write('r1', 'day', 'D1')
