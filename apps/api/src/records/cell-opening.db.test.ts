@@ -234,6 +234,7 @@ describe('the quality engineer, who opens drawings and spools and changes none',
     await eventually(() => {
       expect(store.seen().unsaved).toBe(0)
     })
+    expect(store.seen().linking).toMatchObject({ linked: 1, isOpen: false })
     const back = async (asked: string): Promise<void> => {
       store.undo(VIEW())
       const { question } = store.seen().undoIn(view.id)
@@ -244,12 +245,15 @@ describe('the quality engineer, who opens drawings and spools and changes none',
       })
     }
     await back(row)
+    // "was opened, 1 row was linked to it" is no longer so
+    expect(store.seen().linking).toBeNull()
     // meanwhile somebody else has put a weld on the drawing
     const values = { company: us, iso: { id }, weld_no: 'W09', weld_type: 'bw' }
     const asked = { requestId: randomUUID(), person: other.user.id, id: randomUUID(), values }
     const linked = dataOf(await other.page.createRecord(place.projectId, 'weld', asked))
     await back(id)
-    expect(store.seen().undoIn(view.id).notice?.stayed).not.toBeNull()
+    // whoever may not delete is told why as well: they see the weld (10.10)
+    expect(store.seen().undoIn(view.id).notice?.stayed?.code).toBe('linked')
     expect((await record('isometric', id)).key).toBe('ISO-07020')
     expect(linked.record).not.toBeNull()
   })

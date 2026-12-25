@@ -1,5 +1,7 @@
 import { foldKey } from '@qualitek/engine/records'
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
+import { foundBeside } from './found-beside.ts'
+import { besideOf, groundsOf } from './lookup.ts'
 import {
   fresh,
   has,
@@ -7,6 +9,7 @@ import {
   isTypedCell,
   withCells,
   type DraftInfo,
+  type NewCell,
   type Pending,
   type PendingCell,
   type Queue,
@@ -22,7 +25,7 @@ export interface Draft extends Pending {
 }
 export const isDraft = (one: Pending): one is Draft => one.draft !== undefined
 /** Nothing of it was sent: what is typed into the row is still a part of it. */
-const isOpenDraft = (one: Pending): one is Draft => isDraft(one) && one.request === null
+export const isOpenDraft = (one: Pending): one is Draft => isDraft(one) && one.request === null
 export const draftIn = (queue: Queue, record: string): Draft | undefined =>
   queue.filter(isOpenDraft).find((one) => one.record === record)
 
@@ -202,19 +205,21 @@ export function folded(queue: Queue): Queue {
     const rest = all.filter(({ id }) => id !== one.id)
     return one.cells.reduce<Queue>((next, cell) => {
       const now = draftIn(next, one.record)
-      return now === undefined ? next : intoDraft(next, now, cell)
+      return now === undefined ? next : intoDraft(next, now, foundBeside(cell, groundsOf(one)))
     }, rest)
   }, queue)
 }
 
-/** Beside what a text of the cell is looked for, by what is in the row now. */
-export function groundsIn(queue: Queue, record: string, spot: CellSpot): Pending['near'] {
+/** Beside what a text of the cell is looked for, by the cells of its row. */
+export const groundsIn = (cells: readonly NewCell[], spot: CellSpot): Pending['near'] =>
+  (spot.within ?? []).map((field) => ({
+    spot: { field, link: true },
+    plain: plainOf(cells.find((cell) => isAt(cell, spotKey({ field })))?.value),
+  }))
+/** The same by what is in the new row now. */
+export function groundsAt(queue: Queue, record: string, spot: CellSpot): Pending['near'] {
   const one = queue.find((other) => other.kind === 'create' && other.record === record)
-  if (one === undefined) return []
-  return (spot.within ?? []).map((field) => {
-    const cell = one.cells.find(({ spot: other }) => isAt({ spot: other }, spotKey({ field })))
-    return { spot: { field, link: true }, plain: plainOf(cell?.value) }
-  })
+  return one === undefined ? [] : groundsIn(one.cells, spot)
 }
 
 /** Something else is typed into the cell: what was typed there before and is not known is gone. */
@@ -249,13 +254,14 @@ export function putInDraft(queue: Queue, one: Draft, { cell, waits, now }: PutIn
   if (waits === null) {
     const typed: Draft = { ...one, at: now }
     const all = rest.map((other) => (other === one ? typed : other))
-    return intoDraft(all, typed, cell)
+    const beside = besideOf({ spot: cell.spot, near: groundsIn(typed.cells, cell.spot) })
+    return intoDraft(all, typed, foundBeside(cell, beside))
   }
   const { record, view } = one
   const own = one.cells.find((other) => isAt(other, key))
   const next: Pending = {
     ...{ ...fresh, ...waits, record, view, version: null, at: now, kind: 'update' },
-    near: groundsIn(rest, record, cell.spot),
+    near: groundsIn(one.cells, cell.spot),
     cells: [{ ...cell, bases: [plainOf(own?.value)] }],
   }
   return [...rest, next]

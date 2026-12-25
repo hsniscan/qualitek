@@ -102,6 +102,7 @@ const pending = z.object({
       text: z.string(),
       value: z.optional(value),
       look: z.optional(look),
+      beside: z.optional(z.record(z.string(), z.string())),
       links: z.optional(z.array(z.object({ link: z.string(), id: z.string() }))),
       edit: z.optional(z.object({ add: z.array(z.string()), remove: z.array(z.string()) })),
       bases: z.array(z.string()),
@@ -186,6 +187,7 @@ function fromStorage(raw: unknown): readonly Pending[] | null {
     ...(empties === undefined ? {} : { empties }),
     cells: cells.map(({ value: typed, look: name, links, edit, ...cell }) => ({
       ...{ spot: cell.spot, text: cell.text, bases: cell.bases },
+      ...(cell.beside === undefined ? {} : { beside: cell.beside }),
       ...(cell.isCarried === undefined ? {} : { isCarried: cell.isCarried }),
       ...(cell.on === undefined ? {} : { on: cell.on }),
       ...(cell.isFixed === undefined ? {} : { isFixed: cell.isFixed }),

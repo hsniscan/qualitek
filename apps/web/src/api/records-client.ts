@@ -497,7 +497,8 @@ export interface RecordsClient {
   /** What was done in the project, the newest first. */
   operations(projectId: string, asked?: OldestFirst): Promise<ApiResult<OperationPage>>
   /**
-   * Undoes an operation. forbidden: they may not undo all of it, so nothing was; already_reverted: somebody has;
+   * Undoes an operation. forbidden: they may not undo all of it, so nothing was; record_linked: it opened a record they
+   * may not delete, and another one is linked to it by now; already_reverted: somebody has;
    * not_revertible: it was no operation on records, or one on too many.
    */
   revertOperation(

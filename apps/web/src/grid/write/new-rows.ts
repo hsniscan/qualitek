@@ -6,6 +6,8 @@ import { drawnName, isNamed, lookupOf, namesAt } from './cell-names.ts'
 import type { CellRule } from './cell-rule.ts'
 import { plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
 import { editText } from './edit-text.ts'
+import { besideIn } from './found-beside.ts'
+import type { Beside } from './lookup.ts'
 import { nextNumber } from './next-number.ts'
 import type { CarriedText, NewCell, Trouble } from './pending.ts'
 import { readCell, type CellValue } from './read-cell.ts'
@@ -54,6 +56,13 @@ interface Begun {
   readonly waits: ReadonlyMap<string, CarriedText>
 }
 const NOTHING: Begun = { cells: new Map(), waits: new Map() }
+
+/** Of a name: what it was called there, the cell it came with, and beside what it was found. */
+interface Along {
+  readonly name?: string | undefined
+  readonly on?: string | undefined
+  readonly beside?: Beside | undefined
+}
 
 const isUsed = (value: unknown): boolean => plainOf(value) !== ''
 
@@ -106,7 +115,7 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     column: GridColumn,
     spot: CellSpot,
     value: CellValue,
-    { name, on }: { readonly name?: string | undefined; readonly on?: string | undefined } = {},
+    { name, on, beside }: Along = {},
   ): NewCell {
     const along = { isCarried: true, ...(on === undefined ? {} : { on }) } as const
     if (!isNamed(column))
@@ -115,7 +124,9 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       ...lookupOf(column, [{ text: '', id: typeof value === 'string' ? value : '' }]),
       isChosen: true,
     } as const
-    return { spot, text: '', value, look, ...(name === undefined ? {} : { shown: name }), ...along }
+    const found = beside === undefined ? {} : { beside }
+    const shown = name === undefined ? {} : { shown: name }
+    return { spot, text: '', value, look, ...shown, ...found, ...along }
   }
 
   /**
@@ -145,14 +156,16 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       }
       if (value === null || !isUsed(value)) return null
       const name = shown ?? (isChosen === true ? undefined : text)
-      return { cell: cellOf(column, spot, value, { on, name }), trouble }
+      return { cell: cellOf(column, spot, value, { on, name, beside: cell.beside }), trouble }
     }
     if (row.isNew === 'draft') return null
     if (isNamed(column)) {
       const [one] = namesAt(row.values, spot)
+      // As it was read: another drawing may have been typed there, and is not saved yet.
+      const beside = besideIn(row.values, spot)
       return one === undefined || one.id === ''
         ? null
-        : { cell: cellOf(column, spot, one.id, { on, name: one.name }), trouble: null }
+        : { cell: cellOf(column, spot, one.id, { on, name: one.name, beside }), trouble: null }
     }
     const value = valueAt(row.values, spot)
     return isUsed(value)

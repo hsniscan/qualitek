@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NearNumbers } from '../../api/records-client.ts'
 import type { ApiResult } from '../../api/contract.ts'
 import { installDialogDouble } from '../../test/dialog-double.ts'
-import { all, click, hand, press, query, setupGrid } from '../test-support.tsx'
+import { all, cellAt, click, hand, press, query, setupGrid } from '../test-support.tsx'
 import {
   add,
   at,
@@ -11,6 +11,7 @@ import {
   lines,
   pressIn,
   says,
+  TOTAL,
   type as typeKeys,
   typeAt,
   values,
@@ -25,8 +26,9 @@ import {
   PLOT_OPENS,
   type OpeningTable,
 } from './test-opening.tsx'
-import { box, settle, typeInto } from './test-table.tsx'
-import { failure } from './test-writes.ts'
+import { LISTS } from './test-groups.tsx'
+import { box, placeOf, settle, typeInto } from './test-table.tsx'
+import { createLocks, createStorage, failure } from './test-writes.ts'
 
 // A plot no record has yet is opened from the row its number was typed into (decision 0024, sections 10.2 to 10.6):
 // asked about once, answered once, and nothing that comes late means anything else than what the person has seen.
@@ -829,6 +831,203 @@ describe('a parcel, which stands on a plot', () => {
   })
 })
 
+describe('a parcel that was found, and its row has another plot since (decision 0024, section 10.13)', () => {
+  /** As the server has it: a parcel stands on its plot. */
+  const misfit =
+    ({ added }: OpeningTable['server']) =>
+    (values: Readonly<Record<string, unknown>>): object | undefined => {
+      const [plot, ground] = ['plot', 'plot_of'].map(
+        (name) => (values[name] as { readonly id?: string } | undefined)?.id,
+      )
+      const all = [...(LISTS['plot'] ?? []), ...(added.get('plot') ?? [])]
+      const of = all.find(({ id }) => id === plot)?.of
+      const fields = ['plot', 'plot_of'].map((path) => ({ path, code: 'link_mismatch' }))
+      return of === undefined || of === ground
+        ? undefined
+        : { code: 'validation_failed', recordRefusal: { fields } }
+    }
+  /** W1 with this plot and this parcel, both of which are there. */
+  async function w1(plot: string, parcel: string, options: object = {}): Promise<OpeningTable> {
+    const made = openingServer()
+    const woods = await openTable({ made, refusesNew: misfit(made.server), ...options })
+    add()
+    typeInto('W1')
+    press('Tab')
+    press('Escape')
+    typeAt(0, 'Tür', 'Meşe')
+    press('Tab')
+    press('Escape')
+    typeAt(0, 'Bölge', plot)
+    press('Tab')
+    typeInto(parcel)
+    press('Tab')
+    press('Escape')
+    await settle()
+    return woods
+  }
+  const another = async (plot: string): Promise<void> => {
+    typeAt(0, 'Bölge', plot)
+    press('Tab')
+    press('Escape')
+    await settle()
+  }
+  const elsewhere = async (): Promise<void> => {
+    click(cellAt(TOTAL - 1, placeOf('Boy')))
+    await settle()
+  }
+
+  it('is looked for in that one by its name, and the row is saved with that', async () => {
+    const woods = await w1('B-1', 'P-1')
+    await another('B-2')
+    expect(says(0, 'Parsel')).toBe('P-1')
+    await elsewhere()
+    expect(values(woods)).toMatchObject([{ plot_of: { id: 'b2' }, plot: { id: 'p21' } }])
+    expect(lines()).toHaveLength(0)
+  })
+
+  it('and the row waits for that also when they have left it before the plot was known', async () => {
+    const held: (() => void)[] = []
+    let isSlow = false
+    const beforeNames = (): Promise<void> =>
+      isSlow
+        ? new Promise((resolve) => {
+            held.push(resolve)
+          })
+        : Promise.resolve()
+    const woods = await w1('B-1', 'P-1', { beforeNames })
+    isSlow = true
+    await another('B-2')
+    await elsewhere()
+    held.shift()?.()
+    await settle()
+    // the plot is known, and its parcel is still asked for
+    expect(values(woods)).toHaveLength(0)
+    isSlow = false
+    held.shift()?.()
+    await settle()
+    expect(values(woods)).toMatchObject([{ plot_of: { id: 'b2' }, plot: { id: 'p21' } }])
+  })
+
+  it('and is asked about where that one has none: it can be opened (O1)', async () => {
+    const woods = await w1('B-2', 'P-3')
+    await another('B-9')
+    click(button(ASK) as HTMLElement)
+    fill('Durum', '1')
+    await pass(0)
+    enter()
+    await settle()
+    expect(says(0, 'Parsel')).toBe('P-3?')
+    expect(status()).toContain('P-3 bulunamadı.')
+    click(button('Yeni Parsel aç') as HTMLElement)
+    await pass(800)
+    enter()
+    await settle()
+    expect(status()).toContain('P-3 açıldı')
+    await elsewhere()
+    const [plot, parcel] = woods.server.created
+    expect(values(woods)).toMatchObject([{ plot_of: { id: plot?.id }, plot: { id: parcel?.id } }])
+  })
+
+  it('chosen from the list it is looked for by the name it had there', async () => {
+    const woods = await w1('B-1', 'P-1')
+    typeAt(0, 'Parsel', 'P-2')
+    await pass(250)
+    press('ArrowDown')
+    press('Tab')
+    press('Escape')
+    await settle()
+    await another('B-2')
+    expect(says(0, 'Parsel')).toBe('P-2?')
+    await elsewhere()
+    expect(values(woods)).toHaveLength(0)
+    // without the keys: Esc would leave the text that is not there
+    typeAt(0, 'Bölge', 'B-1')
+    await elsewhere()
+    expect(values(woods)).toMatchObject([{ plot_of: { id: 'b1' }, plot: { id: 'p12' } }])
+  })
+
+  it('stays the record it was while the row has no plot, and beside the same one again', async () => {
+    const woods = await w1('B-1', 'P-1')
+    const asked = woods.asked.names.length
+    click(at(0, 'Bölge'))
+    press('Delete')
+    await settle()
+    expect(says(0, 'Parsel')).toBe('P-1')
+    expect(woods.asked.names).toHaveLength(asked)
+    await another('B-2')
+    await elsewhere()
+    expect(values(woods)).toMatchObject([{ plot_of: { id: 'b2' }, plot: { id: 'p21' } }])
+  })
+
+  it('is known to be of the plot before also when the page was loaded again', async () => {
+    const tab = { storage: createStorage(), locks: createLocks() }
+    const before = await w1('B-1', 'P-1', { tab })
+    // without a number it waits for them
+    click(at(0, 'Ağaç no'))
+    press('Delete')
+    await settle()
+    window.dispatchEvent(new Event('pagehide'))
+    before.stores.stop()
+    tab.locks.releaseAll()
+    const woods = await openTable({ tab })
+    // down to the rows under the list
+    add()
+    press('Escape')
+    await another('B-2')
+    expect(values(woods)).toHaveLength(0)
+    typeAt(0, 'Ağaç no', 'W1')
+    await elsewhere()
+    expect(values(woods)).toMatchObject([{ plot_of: { id: 'b2' }, plot: { id: 'p21' } }])
+  })
+
+  it('goes along by its name where the plot of the row before is not saved yet', async () => {
+    const woods = await w1('B-1', 'P-1')
+    await elsewhere()
+    expect(values(woods)).toHaveLength(1)
+    // W1 is a record by now, and its other plot waits
+    woods.answer = { code: 'network_error' }
+    await another('B-2')
+    expect(woods.sent).toHaveLength(1)
+    woods.answer = null
+    click(at(0, 'Ağaç no'))
+    for (let i = 0; i < 4; i += 1) press('Enter')
+    press('Escape')
+    await settle()
+    expect([says(1, 'Bölge'), says(1, 'Parsel')]).toEqual(['B-2', 'P-1'])
+    await elsewhere()
+    await act(() => woods.clock.pass(20_000))
+    await settle()
+    expect(values(woods).at(-1)).toMatchObject({ plot_of: { id: 'b2' }, plot: { id: 'p21' } })
+  })
+
+  it('a row the server has refused is asked about like any other', async () => {
+    const fields = ['plot', 'plot_of'].map((path) => ({ path, code: 'link_mismatch' }))
+    await openTable({
+      refusesNew: () => ({ code: 'validation_failed', recordRefusal: { fields } }) as object,
+    })
+    add()
+    typeInto('W1')
+    press('Tab')
+    press('Escape')
+    typeAt(0, 'Bölge', 'B-1')
+    press('Tab')
+    typeInto('P-1')
+    press('Tab')
+    press('Escape')
+    typeAt(0, 'Tür', 'Meşe')
+    press('Tab')
+    press('Escape')
+    await elsewhere()
+    expect(cellClass(0, 'Bölge')).toContain('is-refused')
+    typeAt(0, 'Parsel', 'P-7')
+    press('Tab')
+    press('Escape')
+    await settle()
+    expect(cellClass(0, 'Parsel')).toContain('is-asks')
+    expect(button('Yeni Parsel aç')).toBeDefined()
+  })
+})
+
 it('undone in this order: the row, then the plot, by its own name and not as a row (Y5)', async () => {
   const woods = await openTable()
   add()
@@ -847,6 +1046,8 @@ it('undone in this order: the row, then the plot, by its own name and not as a r
   press('z', { ctrlKey: true })
   const question = (): string => document.querySelector('dialog[open]')?.textContent ?? ''
   expect(question()).toContain('W1 silinsin mi?')
+  // what was said of the plot is not so any more
+  expect(status()).not.toContain('bağlandı')
   click(
     [...document.querySelectorAll('dialog[open] button')].find(
       (one) => one.textContent === 'Kaydı sil',
@@ -857,6 +1058,42 @@ it('undone in this order: the row, then the plot, by its own name and not as a r
   expect(question()).toContain('B-9 silinsin mi?')
   expect(question()).toContain('Son yaptığınız, B-9 numaralı kaydı açmaktı (Bölge).')
   expect(question()).not.toContain('satır')
+})
+
+it('the cell of a row of the list goes back before the plot it was linked to as well', async () => {
+  const woods = await openTable()
+  click(cellAt(2, placeOf('Bölge')))
+  typeKeys('B-9')
+  press('Tab')
+  press('Escape')
+  await settle()
+  click(button(ASK) as HTMLElement)
+  fill('Durum', '1')
+  await pass(0)
+  enter()
+  await settle()
+  expect(status()).toContain('B-9 açıldı, 1 satır ona bağlandı.')
+  const cell = (): string => cellAt(2, placeOf('Bölge')).textContent
+  expect(cell()).toBe('B-9')
+  press('z', { ctrlKey: true })
+  expect(document.querySelector('dialog[open]')).toBeNull()
+  await settle()
+  expect(cell()).toBe('B-1')
+  expect(status()).toContain('Geri alındı.')
+  expect(status()).not.toContain('bağlandı')
+  press('z', { ctrlKey: true })
+  expect(document.querySelector('dialog[open]')?.textContent).toContain('B-9 silinsin mi?')
+  expect(woods.undone).toHaveLength(1)
+})
+
+it.each([
+  ['the number, where it can be opened', {}, 'Ağaç no'],
+  ['what is wrong, where nothing opens it', { plot: null, parcel: null }, 'Bölge'],
+] as const)('back in a row nobody has begun they stand on %s', async (_where, opens, column) => {
+  await fourRows({ view: openingView(opens) })
+  click(at(4, 'Boy'))
+  add()
+  expect(at(4, column).contains(document.activeElement)).toBe(true)
 })
 
 it('a row that is not saved yet keeps the plot from being undone', async () => {

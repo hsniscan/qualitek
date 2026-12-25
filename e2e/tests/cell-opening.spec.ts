@@ -279,3 +279,63 @@ test('two people type the same drawing: one is opened, and both have their rows 
     await expect(count(page)).toHaveText(/\(2 yeni\)$/)
   })
 })
+
+test('the drawing of a new row is corrected: its spool is looked for in that one, and opened there', async ({
+  visitor,
+  installation,
+}) => {
+  const { quality, adds } = await log(visitor, installation, 'Oya')
+  const { page } = quality
+  const there = await adds('isometric', { iso_no: 'ISO-09200', revision: '0' })
+  await adds('spool', { iso: { id: there }, spool_no: 'SP-01' })
+
+  /** A row on a drawing and a spool that are there; they are still in it. */
+  const begin = async (row: number, no: string): Promise<void> => {
+    await button(page, 'Yeni Weld').click()
+    await expect(cellBox(page)).toBeFocused()
+    await (await cell(page, newRow(row), 'Isometric')).click()
+    await page.keyboard.type('ISO-01001')
+    await keys(page, 'Tab')
+    await page.keyboard.type('SP-01')
+    await keys(page, 'Tab')
+    await page.keyboard.type(no)
+    await keys(page, 'Tab')
+    await page.keyboard.type(COMPANY)
+    await keys(page, 'Tab', 'Tab', 'Tab')
+    await page.keyboard.type('BW')
+    await keys(page, 'Tab')
+  }
+  const corrected = async (row: number, iso: string): Promise<void> => {
+    await (await cell(page, newRow(row), 'Isometric')).click()
+    await page.keyboard.type(iso)
+    await keys(page, 'Tab')
+  }
+
+  await test.step('one that has a spool of that number: the row is saved with it', async () => {
+    await begin(0, 'W71')
+    await corrected(0, 'ISO-09200')
+    await says(page, newRow(0), 'Isometric', 'ISO-09200')
+    await (await cell(page, 0, 'Weld no')).click()
+    await expect(count(page)).toHaveText(`${String(WELDS + 1)} kayıt (1 yeni)`)
+    await says(page, newRow(0), 'Spool', 'SP-01')
+  })
+
+  await test.step('one that is not there: both are opened from the row, and it is saved', async () => {
+    await begin(1, 'W72')
+    await corrected(1, 'ISO-09201')
+    await expect(status(page)).toContainText('ISO-09201 bulunamadı. 1 satır onu bekliyor.')
+    await button(page, 'Yeni Isometric aç').click()
+    await page.keyboard.type('0')
+    await expect(button(window_(page), 'Aç')).toBeVisible()
+    await keys(page, 'Enter')
+    await expect(status(page)).toContainText('SP-01 bulunamadı. 1 satır onu bekliyor.')
+    await button(page, 'Yeni Spool aç').click()
+    await expect(window_(page)).toContainText('Isometric ISO-09201')
+    await button(window_(page), 'Aç').click()
+    await expect(window_(page)).toHaveCount(0)
+    await (await cell(page, 0, 'Weld no')).click()
+    await expect(count(page)).toHaveText(`${String(WELDS + 2)} kayıt (2 yeni)`)
+    await page.reload()
+    await expect(count(page)).toHaveText(`${String(WELDS + 2)} kayıt`)
+  })
+})

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { asIfDone, nextStep, NO_STEPS, type Step, type Steps, type Way } from './steps.ts'
+import { fresh, type Pending } from './pending.ts'
+import {
+  asIfDone,
+  nextStep,
+  NO_STEPS,
+  soughtSteps,
+  type Step,
+  type Steps,
+  type Way,
+} from './steps.ts'
 
 // The order in which steps are undone and done again (decision 0029, section 1).
 
@@ -59,4 +68,18 @@ describe('the opening of a record', () => {
       ...[undefined, 'elsewhere'],
     ])
   })
+})
+
+it('a name of a new row that is looked for once more is a step of its own again, but not one nobody has typed', () => {
+  const sought = (id: string, more: object): Pending => ({
+    ...{ ...fresh, id, kind: 'update', phase: 'lookup', record: 'r1', view: 'log' },
+    ...{ near: [], version: null, at: 1 },
+    cells: [{ spot: { field: 'spool', link: true }, text: 'SP-01', bases: [''], ...more }],
+  })
+  const steps: Steps = { ...NO_STEPS, all: [step('before', 4)], count: 7 }
+  const now = soughtSteps(steps, [sought('typed', {}), sought('along', { isCarried: true })])
+  expect(now.all).toMatchObject([
+    { id: 'before' },
+    { id: 'typed', kind: 'cell', record: 'r1', view: 'log', place: 7, operation: null },
+  ])
 })

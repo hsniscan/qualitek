@@ -70,6 +70,7 @@ import {
   placedAgain,
   placedBehind,
   settledSteps,
+  soughtSteps,
   typedAgain,
   typedAt as typedStepAt,
   withRights,
@@ -251,22 +252,23 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     if (isReady) keeper.save(queue, state.views)
   }
   function change(next: WriteState): void {
-    const { queue, ids } = movedOn(state.queue, next.queue)
+    const { queue, ids, sought } = movedOn(state.queue, next.queue)
     const isKept = queue === state.queue && next.views === state.views
-    const steps = placedBehind(next.steps, queue, ids)
+    const steps = soughtSteps(placedBehind(next.steps, queue, ids), sought)
     state = { ...next, queue, steps: withRights(settledSteps(steps, queue), next.rows) }
     if (!isKept) keep()
     snapshot = seenOf(state, unreadable)
     for (const listener of [...listeners]) listener()
   }
+  /** Something else is done now. While the server is still asked nobody has read what comes of it. */
+  const stillToBeTold = (): WriteState['linking'] =>
+    linkingSeen(state)?.isOpen === false ? null : state.linking
   const same = (steps: Steps): Steps => steps
   /** `stepped`: what the person has done with it. */
   const typed = (next: Queue, stepped: (steps: Steps, before: Queue) => Steps = same): void => {
     const steps = stepped(state.steps, state.queue)
     const isDone = steps !== state.steps
-    // While the server is still asked nobody has read what comes of it.
-    const isTold = linkingSeen(state)?.isOpen === false
-    const linking = isDone && isTold ? null : state.linking
+    const linking = isDone ? stillToBeTold() : state.linking
     change({ ...state, queue: next, steps, linking, notice: isDone ? null : state.notice })
     pump()
   }
@@ -284,7 +286,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     // Somebody else is signed in: nothing of what the first person did is shown, nor undone unseen.
     if (state.halted === 'person_changed') return
     const { id, now } = fresh()
-    change(pressed(withView(view), { ...{ view: view.id, way }, id, now }))
+    const linking = stillToBeTold()
+    change(pressed({ ...withView(view), linking }, { ...{ view: view.id, way }, id, now }))
     pump()
   }
   const fresh = (): { readonly id: string; readonly now: number } => ({
@@ -335,7 +338,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     // The clock of the computer was set back: what is to wait until then would wait for hours.
     if (now < pumpedAt) state = unpaused(state)
     pumpedAt = now
-    const prepared = readied(folded(settledLookups(state.queue)), state.standing)
+    const known = folded(settledLookups(state.queue))
+    if (!isSameQueue(known, state.queue)) change({ ...state, queue: known })
+    // Only then: what has become known may have made a question of another name of the row (movedOn).
+    const prepared = readied(state.queue, state.standing)
     if (!isSameQueue(prepared, state.queue)) change({ ...state, queue: prepared })
     if (isLeftOver(state, now)) {
       change({ ...state, halted: 'left_over' })

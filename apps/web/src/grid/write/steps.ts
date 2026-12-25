@@ -1,5 +1,5 @@
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
-import { isBegun, isDraft } from './drafts.ts'
+import { isBegun, isCarriedOnly, isDraft } from './drafts.ts'
 import { knownIn, type KnownRows } from './known-rows.ts'
 import type { Label } from '../types.ts'
 import { has, withoutBox, withoutNames, type Pending, type Queue } from './pending.ts'
@@ -267,6 +267,15 @@ export function placedBehind(steps: Steps, queue: Queue, ids: readonly string[])
     return { ...now, all: [...now.all.filter((step) => step !== own), placed] }
   }, steps)
 }
+
+/**
+ * A name of a new row is looked for once more: until it is known it stands beside the row, as when it was typed. Not
+ * what nobody has typed.
+ */
+export const soughtSteps = (steps: Steps, sought: readonly Pending[]): Steps =>
+  sought
+    .filter((one) => !isCarriedOnly(one))
+    .reduce((all, one) => asTyped(all, one, one.view), steps)
 
 /** What the rows say of the records that were opened; the same steps when that is no news. */
 export function withRights(steps: Steps, rows: KnownRows): Steps {

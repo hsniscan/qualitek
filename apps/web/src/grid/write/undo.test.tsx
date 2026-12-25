@@ -537,6 +537,27 @@ describe('the opening of a row taken back', () => {
     expect(newAt(0, 'Boy').textContent).toBe('9 m')
   })
 
+  it('without a connection it goes later: what they type into it by then is told, and they are in no cell', async () => {
+    const woods = await openedOne()
+    woods.answer = { code: 'network_error' }
+    undo()
+    answer('Kaydı sil')
+    await settle()
+    scrollBy({ top: 10_000 })
+    click(newAt(0, 'Boy'))
+    type('99')
+    expect(box()?.value).toBe('99')
+    woods.answer = null
+    await act(() => woods.clock.pass(20_000))
+    await settle()
+    expect(woods.moves).toEqual([`${woods.opened[0]?.id ?? ''} deleted`])
+    expect(box()).toBeNull()
+    expect(document.activeElement?.closest('[role="gridcell"]')).toBeNull()
+    expect(woods.writes.seen().problems).toMatchObject([
+      { trouble: { code: 'left_open' }, cells: [{ text: '99' }] },
+    ])
+  })
+
   it('whoever may not delete is told that it is for good, and there is no "Yinele"', async () => {
     const woods = await openedOne({ canDelete: false })
     undo()

@@ -81,6 +81,8 @@ const UNNAMED = 'Listeden seçtiğiniz kayıt'
 interface Shown {
   readonly text: string
   readonly isRefused: boolean
+  /** It is asked about: no record has that number. */
+  readonly isAsked: boolean
   readonly isOpen: boolean
   readonly isCarried: boolean
 }
@@ -261,7 +263,7 @@ class Planter {
           return [
             name,
             {
-              ...{ text, isRefused, isOpen: open != null },
+              ...{ text, isRefused, isAsked, isOpen: open != null },
               isCarried: isCarriedIn(ids[i], name),
             },
           ] as const
@@ -384,6 +386,10 @@ class Planter {
     }
     this.#moves = moves.length
   }
+  /** Nothing is typed into it any more where it stood. */
+  #isClosed(id: string): boolean {
+    return !this.#screen().has(id) || this.#isDeleted(id)
+  }
   #isDeleted(id: string): boolean {
     return this.#woods.moves.findLast((move) => move.startsWith(`${id} `)) === `${id} deleted`
   }
@@ -419,14 +425,15 @@ class Planter {
         meant?.[name].isRefused === true
       )
         continue
-      if (!this.#stood(id, name, values[FIELDS[name]], now))
-        this.#fail(`${id} was opened with ${JSON.stringify(values)}: ${name} is another one`)
       const cell = meant?.[name]
+      const sentText = textOf(name, values[FIELDS[name]])
+      // A number that was taken is so no more once another part of it is; and it may be taken again right away.
+      const isFree = cell?.isRefused === true && cell.text === sentText
+      if (!this.#stood(id, name, values[FIELDS[name]], now) && !(name === 'Ağaç no' && isFree))
+        this.#fail(`${id} was opened with ${JSON.stringify(values)}: ${name} is another one`)
       if (cell === undefined || cell.text === UNNAMED) continue
       if (cell.isCarried && cell.isRefused) this.#fail(`${id} was opened with a wrong ${name}`)
-      const sentText = textOf(name, values[FIELDS[name]])
-      // A number that was taken is so no more once another part of it is.
-      if (cell.isRefused && cell.text === sentText) continue
+      if (isFree) continue
       const said = cell.isRefused ? '' : cell.text
       if (said !== sentText)
         this.#fail(
@@ -447,16 +454,17 @@ class Planter {
       for (const name of NAMES) {
         const texts = [was[name].text, is[name].text]
         const isNothing = texts.every((text) => text === '' || text === 'zorunlu')
-        // The rule has written over the default, and the answer says so.
-        const isByRule =
-          this.#hasDefaults &&
-          name === 'Boy' &&
-          texts.join() === [DEFAULTS.height, RULED].join() &&
-          !this.#typed.has(`${id} ${name}`)
+        const isByRule = this.#isByRule(name, texts) && !this.#typed.has(`${id} ${name}`)
         if (!isNothing && !isByRule && texts[0] !== texts[1] && !texts.includes(UNNAMED))
           this.#fail(`${name} of ${id} was ${was[name].text} and is ${is[name].text}`)
       }
     }
+  }
+
+  /** The rule has written over the default, and the answer says so. */
+  #isByRule(name: Name, texts: readonly string[]): boolean {
+    const isRuled = texts.join() === [DEFAULTS.height, RULED].join()
+    return this.#hasDefaults && name === 'Boy' && isRuled
   }
 
   /** The new row they are in. */
@@ -520,8 +528,8 @@ class Planter {
     })
     if (this.#own() !== row) this.#fail('in another row after typing')
     if (this.#roll(4) === 0) await this.#happens()
-    // A record that has gone to its place in the list: the text is among what was not saved.
-    if (!this.#screen().has(row)) {
+    // The text is among what was not saved.
+    if (this.#own() !== row && this.#isClosed(row)) {
       const { problems } = this.#woods.writes.seen()
       if (!problems.some(({ cells }) => cells.some((one) => one.text === text)))
         this.#fail(`${text} is lost`)
@@ -711,8 +719,8 @@ class Planter {
     }
     await settle()
     this.#look()
-    // A record has gone to its place in the list, and they are in no cell.
-    const isGone = row !== null && this.#own() === null && !this.#screen().has(row)
+    // A record has gone to its place in the list, or was deleted as they had said, and they are in no cell.
+    const isGone = row !== null && this.#own() === null && this.#isClosed(row)
     if (row !== null && this.#own() !== row && !isGone) this.#fail('in another row by itself')
   }
   /** What the server has by now. */
@@ -854,9 +862,13 @@ class Planter {
     for (const [id, was] of before) {
       const is = now.get(id)
       if (is === undefined || !was[name].isRefused || !was[name].isCarried) continue
-      for (const other of ['Tür', 'Boy'] as const)
-        if (was[other].text !== '' && was[other].text !== is[other].text)
+      for (const other of ['Tür', 'Boy'] as const) {
+        const texts = [was[other].text, is[other].text]
+        // Linked it may have been saved as well, and the rule has written over what nobody had typed.
+        const isByRule = was[other].isCarried && this.#isByRule(other, texts)
+        if (texts[0] !== '' && texts[0] !== texts[1] && !isByRule)
           this.#fail(`${other} of ${id} was ${was[other].text} and has gone with the number`)
+      }
     }
   }
   /**
@@ -916,6 +928,36 @@ class Planter {
     }
   }
 
+  /**
+   * Every row that is not saved is counted under the table once: with the number it waits for, or, where anything else
+   * is wrong in it, among those that are not saved.
+   */
+  #checkCounted(stuck: ReadonlySet<string>): void {
+    const label = all('.write-problems, .write-asks')
+      .map((one) => one.textContent)
+      .join(' | ')
+    const screen = this.#screen()
+    const cellsOf = (id: string): readonly Shown[] =>
+      Object.values(screen.get(id) ?? this.#fail(`${id} is not saved, and is not on the screen`))
+    const isWaiting = (id: string): boolean => cellsOf(id).some(({ isAsked }) => isAsked)
+    const isWrong = (id: string): boolean =>
+      cellsOf(id).some(({ isRefused, isAsked }) => isRefused && !isAsked)
+    const wrong = [...stuck].filter((id) => isWrong(id) || !isWaiting(id))
+    const said = Number(/(\d+) satır(?: ve \d+ hücre)? kaydedilmedi/.exec(label)?.[1] ?? 0)
+    if (said !== wrong.length)
+      this.#fail(`${String(wrong.length)} rows are not saved, and it says ${label}`)
+    const waiting = [...stuck].filter(isWaiting)
+    const missing = this.#woods.writes.missing()
+    const asked = new Set(missing.flatMap((one) => one.waiting.map(({ record }) => record)))
+    for (const id of waiting) if (!asked.has(id)) this.#fail(`nobody asks what ${id} waits for`)
+    // Of one number so many rows are said; a row of the list may wait for it as well.
+    const rows = Number(/(\d+) satır onu bekliyor/.exec(label)?.[1] ?? 0)
+    if (missing.length === 1 ? rows !== asked.size : rows !== 0)
+      this.#fail(`${String(asked.size)} rows wait, and it says ${label}`)
+    if (missing.length > 1 && !label.includes(`${String(missing.length)} numara bulunamadı`))
+      this.#fail(`${String(missing.length)} numbers are not there, and it says ${label}`)
+  }
+
   async finish(): Promise<void> {
     this.#note('the end')
     this.#isSlow = false
@@ -938,9 +980,7 @@ class Planter {
       if (!newRows.some(({ record }) => record === id)) this.#fail(`${id} is nowhere`)
       if (!stuckRows.has(id)) this.#fail(`${id} is not saved, and nothing says so`)
     }
-    const label = query('.grid-status').textContent
-    const isSaid = /satır (.*kaydedilmedi|onu bekliyor)|numara bulunamadı/.test(label)
-    if (stuckRows.size > 0 && !isSaid) this.#fail('nothing is said under the table')
+    this.#checkCounted(stuckRows)
     this.counts.saved = this.#saved.size
   }
 }
@@ -950,13 +990,18 @@ const [LAST = 16, FIRST = 1] = (process.env['SEEDS'] ?? '16').split('-').map(Num
 const SEEDS = Array.from({ length: LAST - FIRST + 1 }, (_, i) => FIRST + i)
 const STEPS = 45
 
+async function run(seed: number): Promise<Planter> {
+  const planter = new Planter(dice(seed), dice(seed + 500), dice(seed + 900), seed % 2 === 0)
+  await planter.open()
+  for (let i = 0; i < STEPS; i += 1) await planter.step()
+  await planter.finish()
+  return planter
+}
+
 describe('a new row is saved as it stood on the screen, once, or it is still there', () => {
   const total = { saved: 0, refused: 0, loaded: 0, deleted: 0, back: 0, linked: 0, chosen: 0 }
   it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
-    const planter = new Planter(dice(seed), dice(seed + 500), dice(seed + 900), seed % 2 === 0)
-    await planter.open()
-    for (let i = 0; i < STEPS; i += 1) await planter.step()
-    await planter.finish()
+    const planter = await run(seed)
     for (const name of Object.keys(total) as (keyof typeof total)[])
       total[name] += planter.counts[name]
   })
@@ -965,4 +1010,17 @@ describe('a new row is saved as it stood on the screen, once, or it is still the
     if (total.saved < SEEDS.length || Object.values(total).includes(0))
       throw new Error(JSON.stringify(total))
   })
+})
+
+// Runs that have come across something, each with what it was. What a run does hangs on every step of it: the same is
+// asked step by step in open-record.test.tsx and undo.test.tsx.
+it.each<readonly [number, string]>([
+  [220, 'the row they are typing into is deleted, as they had said without a connection'],
+  [232, 'the same, and its text is among what was not saved'],
+  [254, 'a parcel was typed, and the plot of its row is another one since'],
+  [255, 'the plot of a saved row is not saved yet, and the next row begins with it'],
+  [266, 'a number that is taken is asked for once more, and taken again'],
+  [374, 'a row is linked and saved, and the rule writes over its default'],
+])('found once (%i): %s', async (seed) => {
+  await run(seed)
 })

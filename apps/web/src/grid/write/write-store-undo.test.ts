@@ -869,6 +869,7 @@ describe('the way to the server', () => {
 
   it.each<readonly [ErrorCode, string]>([
     ['forbidden', 'forbidden'],
+    ['record_linked', 'linked'],
     ['not_found', 'not_found'],
     ['already_reverted', 'already_reverted'],
     ['not_revertible', 'not_revertible'],

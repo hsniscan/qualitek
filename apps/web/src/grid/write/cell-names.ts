@@ -90,6 +90,10 @@ export function drawnName({ link, slot }: CellSpot, cell: Named, unnamed: string
   return { items: isEmpty ? [] : [item], hasHidden: false }
 }
 
+/** What was typed there stands in the row, also where only the row was refused by it. */
+export const isInRow = ({ state, isOfRow }: Pick<DrawnCell, 'state' | 'isOfRow'>): boolean =>
+  isOfRow === true || (state !== 'refused' && state !== 'asked')
+
 /**
  * The records beside which one of the cell is looked for, by the fields of their links; `waits`: what is typed
  * there is not known yet, or has to be put right first.
@@ -103,8 +107,7 @@ export function rowGrounds(
     if (seen.isUndoing(row.id, { field })) return [field, undefined]
     const typed = seen.cellAt(row.id, { field })
     if (typed === undefined) return [field, linksAt(row.values, { field })[0]?.id ?? null]
-    const isLive = typed.state !== 'refused' && typed.state !== 'asked'
-    if (!isLive || (typed.value !== null && typeof typed.value !== 'string'))
+    if (!isInRow(typed) || (typed.value !== null && typeof typed.value !== 'string'))
       return [field, undefined]
     return [field, typed.value]
   })

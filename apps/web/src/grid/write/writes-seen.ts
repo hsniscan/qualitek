@@ -11,6 +11,7 @@ import {
   typedCells,
   type Draft,
 } from './drafts.ts'
+import { foundBeside } from './found-beside.ts'
 import { emptiedBy } from './goes-with.ts'
 import { knownIn, type KnownRow, type Meanwhile } from './known-rows.ts'
 import { groundsOf, heldUp, isSameBeside, type Beside, type Lookup } from './lookup.ts'
@@ -38,7 +39,7 @@ import type { OpenedRow, SavedWrite, WriteState, WriteWarning } from './write-st
 export type SeenRow = Omit<ReadRow, 'view'>
 
 /** What is drawn over the value that was read. */
-export interface DrawnCell extends Pick<PendingCell, 'text' | 'value' | 'shown'> {
+export interface DrawnCell extends Pick<PendingCell, 'text' | 'value' | 'shown' | 'beside'> {
   /** The write, for `retry`, `insist` and `drop`. */
   readonly id: string
   /** `waiting`: there is no connection, or nothing goes at the moment. */
@@ -154,6 +155,7 @@ const drawn = (
 ): DrawnCell => {
   const { text, value, shown, look } = cell
   const { id, at, trouble, tries } = one
+  const { beside } = one.kind === 'create' ? cell : foundBeside(cell, groundsOf(one))
   const isHeldUp = held.has(id)
   const isHeld =
     isHeldUp || state.halted !== null || (state.silent > 0 && one.phase !== 'listed') || tries > 0
@@ -163,6 +165,7 @@ const drawn = (
     ...(value === undefined ? {} : { value }),
     ...(shown === undefined ? {} : { shown }),
     ...(look?.isChosen === true ? { isChosen: true } : {}),
+    ...(beside === undefined ? {} : { beside }),
     ...(isHeldUp ? { isHeldUp } : {}),
     ...(look === undefined || value !== undefined ? {} : { look }),
     ...(isAsBefore(one, cell, state) ? { isAsBefore: true } : {}),
