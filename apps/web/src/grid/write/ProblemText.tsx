@@ -35,7 +35,7 @@ export function ProblemText(props: ProblemTextProps): ReactElement | null {
       {isAsked ? (
         <p>{cellsText(locale, 'decide', { button: notSaved(writes.seen(), locale) })}</p>
       ) : null}
-      {problem.isOfRow === true ? (
+      {problem.isOfRow === true || problem.isCarried === true ? (
         <p>{cellsText(locale, 'row_waits')}</p>
       ) : isAsked && !isShared ? null : (
         <p>

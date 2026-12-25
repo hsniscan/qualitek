@@ -7,11 +7,11 @@ import type { CellRule } from './cell-rule.ts'
 import { plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
 import { editText } from './edit-text.ts'
 import { nextNumber } from './next-number.ts'
-import type { PendingCell } from './pending.ts'
+import type { CarriedText, NewCell, Trouble } from './pending.ts'
 import { readCell, type CellValue } from './read-cell.ts'
 import type { WriteStore } from './write-store.ts'
 import type { WriteView } from './write-state.ts'
-import type { NewRowSeen, WritesSeen } from './writes-seen.ts'
+import type { DrawnCell, NewRowSeen, WritesSeen } from './writes-seen.ts'
 
 // The rows under a table (decision 0024, section 5): which there are, and what another one begins with. What the
 // definition says of it comes with the table; no type of record, field or package is known here.
@@ -47,14 +47,27 @@ export interface NewRows {
   readonly isNumber: (column: GridColumn) => boolean
 }
 
-type Cell = Omit<PendingCell, 'bases'>
 interface Begun {
-  readonly cells: ReadonlyMap<string, Cell>
-  readonly waits: ReadonlyMap<string, Cell>
+  readonly cells: ReadonlyMap<string, NewCell>
+  readonly waits: ReadonlyMap<string, CarriedText>
 }
 const NOTHING: Begun = { cells: new Map(), waits: new Map() }
 
 const isUsed = (value: unknown): boolean => plainOf(value) !== ''
+
+/** Of a name whose record is known: as before anything was asked about it. */
+const unread = ({ spot, text, look, shown, on }: NewCell): NewCell => ({
+  ...{ spot, text, isCarried: true },
+  ...(look === undefined ? {} : { look }),
+  ...(shown === undefined ? {} : { shown }),
+  ...(on === undefined ? {} : { on }),
+})
+
+/** What is wrong with the cell itself; not that the number of its row is taken, nor what is only a question. */
+function wrongIn({ state, trouble }: DrawnCell): Trouble | null {
+  if ((state !== 'refused' && state !== 'asked') || trouble === null) return null
+  return trouble.code === 'key_taken' || trouble.asks === 'shares' ? null : { code: trouble.code }
+}
 
 export function newRowsOf(options: NewRowsOptions): NewRows {
   const { store, view, columns, context, create, spotOf, ruleOf, newId, unnamed } = options
@@ -87,7 +100,7 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     spot: CellSpot,
     value: CellValue,
     { name, on }: { readonly name?: string | undefined; readonly on?: string | undefined } = {},
-  ): Cell {
+  ): NewCell {
     const along = { isCarried: true, ...(on === undefined ? {} : { on }) } as const
     if (!isNamed(column))
       return { spot, text: editText(value, ruleOf(column), locale), value, ...along }
@@ -98,66 +111,72 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     return { spot, text: '', value, look, ...(name === undefined ? {} : { shown: name }), ...along }
   }
 
-  /** What stands in a cell of a new row; 'wrong': something that is not to come along, nor what hangs on it. */
+  /**
+   * What stands in a cell of the row before. Also what is wrong there, with why: left out, it would be missing in a row
+   * that is saved, and nobody would be told.
+   */
   function along(
     seen: WritesSeen,
     row: GridRow,
     column: GridColumn,
     on?: string,
-  ): Cell | null | 'wrong' {
+  ): CarriedText | null {
     const spot = spotOf(column)
     if (spot === null || (spot.link === true && spot.many === true)) return null
     const cell = seen.cellAt(row.id, spot)
-    if (cell?.state === 'refused' || cell?.state === 'asked') return 'wrong'
     if (cell !== undefined) {
       const { value, text, look, shown, isChosen } = cell
-      if (value === undefined)
-        return look === undefined
-          ? null
-          : { spot, text, look, isCarried: true, ...(on === undefined ? {} : { on }) }
+      const trouble = wrongIn(cell)
+      if (value === undefined) {
+        if (look === undefined && trouble === null) return null
+        const named = {
+          ...(look === undefined ? {} : { look }),
+          ...(shown === undefined ? {} : { shown }),
+        }
+        const from = { isCarried: true, ...(on === undefined ? {} : { on }) } as const
+        return { cell: { spot, text, ...named, ...from }, trouble }
+      }
       if (value === null || !isUsed(value)) return null
-      return cellOf(column, spot, value, {
-        on,
-        name: shown ?? (isChosen === true ? undefined : text),
-      })
+      const name = shown ?? (isChosen === true ? undefined : text)
+      return { cell: cellOf(column, spot, value, { on, name }), trouble }
     }
     if (row.isNew === 'draft') return null
     if (isNamed(column)) {
       const [one] = namesAt(row.values, spot)
       return one === undefined || one.id === ''
         ? null
-        : cellOf(column, spot, one.id, { on, name: one.name })
+        : { cell: cellOf(column, spot, one.id, { on, name: one.name }), trouble: null }
     }
     const value = valueAt(row.values, spot)
-    return isUsed(value) ? cellOf(column, spot, value as CellValue, { on }) : null
+    return isUsed(value)
+      ? { cell: cellOf(column, spot, value as CellValue, { on }), trouble: null }
+      : null
   }
 
-  const withCell = (begun: Begun, cell: Cell): Begun => {
+  const withCell = (begun: Begun, { cell, trouble }: CarriedText): Begun => {
     const key = spotKey(cell.spot)
-    const isKnown = cell.value !== undefined
-    return {
-      cells: isKnown ? new Map([...begun.cells, [key, cell]]) : begun.cells,
-      waits: isKnown ? begun.waits : new Map([...begun.waits, [key, cell]]),
-    }
+    // Whether with this company others will see the record is asked of every row, however it came there.
+    const isAsked = cell.spot.shares === true && cell.isFixed !== true && cell.look !== undefined
+    if (cell.value !== undefined && trouble === null && !isAsked)
+      return { ...begun, cells: new Map([...begun.cells, [key, cell]]) }
+    const one = { cell: isAsked ? unread(cell) : cell, trouble }
+    return { ...begun, waits: new Map([...begun.waits, [key, one]]) }
   }
 
-  function carried(seen: WritesSeen, row: GridRow): Begun {
-    return (create?.carry ?? []).reduce((begun, { path, with: others = [] }) => {
+  const carried = (seen: WritesSeen, row: GridRow): Begun =>
+    (create?.carry ?? []).reduce((begun, { path, with: others = [] }) => {
       const column = typed.find((one) => one.path === path)
       const spot = column === undefined ? null : spotOf(column)
       if (column === undefined || spot === null) return begun
-      const ground = along(seen, row, column)
-      if (ground === 'wrong') return begun
-      return others.reduce(
-        (all, other) => {
+      const found = [
+        along(seen, row, column),
+        ...others.map((other) => {
           const beside = typed.find((one) => one.path === other)
-          const cell = beside === undefined ? null : along(seen, row, beside, spotKey(spot))
-          return cell === null || cell === 'wrong' ? all : withCell(all, cell)
-        },
-        ground === null ? begun : withCell(begun, ground),
-      )
+          return beside === undefined ? null : along(seen, row, beside, spotKey(spot))
+        }),
+      ]
+      return found.reduce((all, one) => (one === null ? all : withCell(all, one)), begun)
     }, NOTHING)
-  }
 
   /** Only these are shown: another record in the cell than the one that came along, and what hangs on that goes. */
   const givenTo = (begun: Begun, given: GivenValues): Begun =>
@@ -167,13 +186,13 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       if (column === undefined || spot === null || !isUsed(value)) return all
       const key = spotKey(spot)
       if (plainOf(all.cells.get(key)?.value) === plainOf(value)) return all
-      const stays = ([at, { on }]: readonly [string, Cell]): boolean => at !== key && on !== key
+      const stays = (at: string, { on }: NewCell): boolean => at !== key && on !== key
       return withCell(
         {
-          cells: new Map([...all.cells].filter(stays)),
-          waits: new Map([...all.waits].filter(stays)),
+          cells: new Map([...all.cells].filter(([at, cell]) => stays(at, cell))),
+          waits: new Map([...all.waits].filter(([at, { cell }]) => stays(at, cell))),
         },
-        cellOf(column, spot, value as CellValue),
+        { cell: cellOf(column, spot, value as CellValue), trouble: null },
       )
     }, begun)
 
@@ -186,7 +205,7 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       const key = spotKey(spot)
       if (!locked && (all.cells.has(key) || all.waits.has(key))) return all
       const cell = cellOf(column, spot, value as CellValue)
-      return withCell(all, locked ? { ...cell, isFixed: true } : cell)
+      return withCell(all, { cell: locked ? { ...cell, isFixed: true } : cell, trouble: null })
     }, begun)
 
   function counted(begun: Begun, seen: WritesSeen, row: GridRow): Begun {
@@ -199,7 +218,7 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     if (next === null) return begun
     const read = readCell(next, ruleOf(column), { locale, today: '' })
     return read.kind === 'value' && read.value !== null
-      ? withCell(begun, cellOf(column, number, read.value))
+      ? withCell(begun, { cell: cellOf(column, number, read.value), trouble: null })
       : begun
   }
 
@@ -255,20 +274,21 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
   }
 
   /**
-   * Where typing begins: the first part of the number that is not there, or else the last of them. What the row before
-   * did without is passed over: a weld may have no spool.
+   * Where typing begins: the first part of the number that is not there or is wrong, or else the last of them. What the
+   * row before did without is passed over: a weld may have no spool.
    */
   function pathIn(
     row: GridRow,
     isFirst: boolean,
-    isEmpty: (spot: CellSpot) => boolean,
+    stands: (spot: CellSpot) => 'value' | 'wrong' | 'nothing',
   ): string | null {
     const open = columns.filter((column) => columnUse(row, column) === 'open')
     const found =
       open.find((column) => {
         const { key, required = false } = column.write ?? {}
-        const spot = key === true && (isFirst || required) ? spotOf(column) : null
-        return spot !== null && isEmpty(spot)
+        const spot = key === true ? spotOf(column) : null
+        const now = spot === null ? 'value' : stands(spot)
+        return now === 'wrong' || (now === 'nothing' && (isFirst || required))
       }) ??
       open.find((column) => column === numbered) ??
       open[0]
@@ -283,7 +303,9 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     if (before !== undefined && known?.openedAt === null && !known.isBegun) {
       const path = pathIn(before, shown.length === 1, (spot) => {
         const cell = seen.cellAt(before.id, spot)
-        return cell === undefined || (cell.value !== undefined && !isUsed(cell.value))
+        if (cell?.state === 'refused' || cell?.state === 'asked') return 'wrong'
+        const isThere = cell !== undefined && (cell.value === undefined || isUsed(cell.value))
+        return isThere ? 'value' : 'nothing'
       })
       return path === null ? null : { row: before, path, isAnother: false }
     }
@@ -294,7 +316,9 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     const next = draftRow(record)
     const path = pathIn(next, before === undefined, (spot) => {
       const key = spotKey(spot)
-      return !row.waits.has(key) && !isUsed(row.cells.get(key)?.value)
+      const waits = row.waits.get(key)
+      if (waits !== undefined) return waits.trouble === null ? 'value' : 'wrong'
+      return isUsed(row.cells.get(key)?.value) ? 'value' : 'nothing'
     })
     if (path === null) return null
     store.begin(

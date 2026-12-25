@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { spotKey } from './cell-spot.ts'
 import { failFive, held, stored, type Held } from './test-held.ts'
 import { failure, settled, SPOTS, storeOn, VIEW, type SpotName } from './test-writes.ts'
 import type { WriteStore } from './write-store.ts'
@@ -211,6 +212,50 @@ describe('a new row of which nobody knows whether it was opened', () => {
     expect(server.records.get('new')).toMatchObject({ version: 2, fields: { no: 'W07', day: 'D' } })
     expect(store.seen()).toMatchObject({ unsaved: 0, problems: [] })
   })
+})
+
+describe('what came along with a cell that became another one while the row was on its way', () => {
+  /** The write of W08 is on its way, and empties the day that came along with W07. */
+  async function redrawn(): Promise<Held> {
+    const all = await held()
+    begin(all.store, 'new', 1, [
+      cell('no', 'W07', { isCarried: true }),
+      cell('day', 'D', { isCarried: true, on: spotKey(SPOTS.no) }),
+    ])
+    type(all.store, 'new', 'size', 'S')
+    all.store.stand(null)
+    type(all.store, 'new', 'no', 'W08')
+    await all.calls[0]?.answer()
+    expect(all.calls[1]).toMatchObject({ changes: { no: 'W08', day: null } })
+    return all
+  }
+
+  it('is emptied by what was typed after that, when that was refused', async () => {
+    const { store, calls } = await redrawn()
+    type(store, 'new', 'no', 'W09')
+    await calls[1]?.answer(failure('key_taken'))
+    expect(calls[2]).toMatchObject({ changes: { no: 'W09', day: null } })
+  })
+
+  it('is not when the person has typed something there since', async () => {
+    const { store, calls, server } = await redrawn()
+    type(store, 'new', 'day', 'E')
+    await calls[1]?.answer(failure('key_taken'))
+    await calls[2]?.answer()
+    expect(store.seen().problems).toMatchObject([{ cells: [{ text: 'W08' }] }])
+    type(store, 'new', 'no', 'W10')
+    await calls[3]?.answer()
+    expect([stored(server, 'new', 'no'), stored(server, 'new', 'day')]).toEqual(['W10', 'E'])
+  })
+})
+
+it('a record that was opened from a row is under the list no more when the rights change', async () => {
+  const { store, calls } = await withRow()
+  store.stand(null)
+  await calls[0]?.answer()
+  expect(row(store, 'new')).toBe(true)
+  store.forgetRead()
+  expect(row(store, 'new')).toBe(false)
 })
 
 describe('a new row and the page', () => {

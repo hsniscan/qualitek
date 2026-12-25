@@ -127,6 +127,7 @@ const pending = z.object({
       wasLeft: z.optional(z.literal(true)),
     }),
   ),
+  empties: z.optional(z.array(spot)),
 })
 const view = z.object({
   id: z.string(),
@@ -172,13 +173,14 @@ const draftFrom = ({
 function fromStorage(raw: unknown): readonly Pending[] | null {
   const read = pending.safeParse(raw)
   if (!read.success) return null
-  const { isTouched, trouble: said, cells, draft, ...one } = read.data
+  const { isTouched, trouble: said, cells, draft, empties, ...one } = read.data
   // Only a new row may have nothing in it but what waits beside it.
   if (cells.length === 0 && draft === undefined) return null
   const next = {
     // It was sent, and the page went before the answer.
     ...{ ...one, tries: one.phase === 'sent' ? 1 : 0, faults: 0, notBefore: 0 },
     ...(draft === undefined ? {} : { draft: draftFrom(draft) }),
+    ...(empties === undefined ? {} : { empties }),
     cells: cells.map(({ value: typed, look: name, links, edit, ...cell }) => ({
       ...{ spot: cell.spot, text: cell.text, bases: cell.bases },
       ...(cell.isCarried === undefined ? {} : { isCarried: cell.isCarried }),

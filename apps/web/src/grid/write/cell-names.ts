@@ -102,7 +102,7 @@ export function rowGrounds(
   const found = within.map((field): readonly [string, string | null | undefined] => {
     const typed = seen.cellAt(row.id, { field })
     if (typed === undefined) return [field, linksAt(row.values, { field })[0]?.id ?? null]
-    const isLive = typed.state === 'saving' || typed.state === 'waiting'
+    const isLive = typed.state !== 'refused' && typed.state !== 'asked'
     if (!isLive || (typed.value !== null && typeof typed.value !== 'string'))
       return [field, undefined]
     return [field, typed.value]

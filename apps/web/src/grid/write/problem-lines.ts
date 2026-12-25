@@ -131,6 +131,12 @@ export function reasonOf(writes: CellWrites, context: CellContext, at: ProblemCe
   const isShared = trouble?.asks === 'shares'
   if (trouble?.asks !== undefined && !isShared)
     return { text: clashText(writes, context, at), example: null }
+  // Whoever leaves the row now is not to think that there is no such record.
+  const isUnsure =
+    cell.isOfRow === true &&
+    trouble?.code === 'server_error' &&
+    writes.seen().newRows.some(({ record, isSent }) => record === at.record && isSent)
+  if (isUnsure) return { text: cellsText(context.locale, 'row_unsure'), example: null }
   const others = misfits(writes, at)
   const key = trouble?.code === 'key_taken' ? (trouble.holder?.key ?? null) : null
   if (key !== null) return { text: cellsText(context.locale, 'taken_by', { key }), example: null }

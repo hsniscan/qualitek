@@ -13,6 +13,7 @@ import {
   type StandingLink,
 } from './cell-spot.ts'
 import { draftIn, groundsIn, putInDraft } from './drafts.ts'
+import { withWhatGoes } from './goes-with.ts'
 import type { Lookup } from './lookup.ts'
 import type { CellValue } from './read-cell.ts'
 import type { RefusalCode } from './refusal-text.ts'
@@ -119,6 +120,8 @@ export interface Pending {
   readonly isTouched?: true
   /** Of a new row under the table. */
   readonly draft?: DraftInfo
+  /** Cells that are emptied with it (goes-with.ts); they are among `cells` from when it is sent. */
+  readonly empties?: readonly CellSpot[]
 }
 export type Queue = readonly Pending[]
 
@@ -321,13 +324,23 @@ const replaced = (one: Pending, cell: Omit<PendingCell, 'bases'>, now: number): 
 
 export type Typed = Pick<PendingCell, 'text' | 'value' | 'shown' | 'look'>
 
+type Put = NewWrite & { readonly trouble?: Trouble | null }
 /** Something was typed into a cell. `trouble`: it could not be read; then it is only listed. */
-export function put(
+export const put = (
   queue: Queue,
   at: TypedAt,
   typed: Typed,
   row: ReadRow | null,
-  { id, now, trouble = null }: NewWrite & { readonly trouble?: Trouble | null },
+  write: Put,
+): Queue =>
+  withWhatGoes(queue, placed(queue, at, typed, row, write), at, (write.trouble ?? null) === null)
+
+function placed(
+  queue: Queue,
+  at: TypedAt,
+  typed: Typed,
+  row: ReadRow | null,
+  { id, now, trouble = null }: Put,
 ): Queue {
   const { record, spot, view } = at
   const key = spotKey(spot)
@@ -414,8 +427,9 @@ export const begun = (
       ...{ ...row, id, kind: 'create', phase: 'draft', draft: info },
       cells: cells.map((cell) => ({ ...cell, bases: [''] })),
     },
-    ...waits.map(({ id: own, cell }): Pending => ({
-      ...{ ...row, id: own, kind: 'update', phase: 'lookup' },
+    ...waits.map(({ id: own, cell, trouble }): Pending => ({
+      ...{ ...row, id: own, kind: 'update', trouble },
+      phase: trouble === null ? 'lookup' : 'listed',
       near: (cell.spot.within ?? []).map((field) => ({
         spot: { field, link: true },
         plain: plainOf(cells.find(({ spot }) => spotKey(spot) === spotKey({ field }))?.value),
@@ -424,11 +438,15 @@ export const begun = (
     })),
   ]
 }
-type NewCell = Omit<PendingCell, 'bases'>
+export type NewCell = Omit<PendingCell, 'bases'>
+/** What came along and is no value: it is still to be looked up, or is as wrong as it was in the row before. */
+export interface CarriedText {
+  readonly cell: NewCell
+  readonly trouble: Trouble | null
+}
 export interface NewRow {
   readonly cells: readonly NewCell[]
-  /** What came along and is still being looked up. */
-  readonly waits: readonly { readonly id: string; readonly cell: NewCell }[]
+  readonly waits: readonly (CarriedText & { readonly id: string })[]
   readonly info: DraftInfo
 }
 

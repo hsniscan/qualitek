@@ -11,6 +11,7 @@ import {
   typedCells,
   type Draft,
 } from './drafts.ts'
+import { emptiedBy } from './goes-with.ts'
 import { knownIn, type KnownRow, type Meanwhile } from './known-rows.ts'
 import { heldUp, type Lookup } from './lookup.ts'
 import { lastOf } from './pending-fate.ts'
@@ -145,6 +146,7 @@ const drawn = (
 interface RowState {
   readonly one: Draft
   readonly isTold: boolean
+  readonly isBegun: boolean
   readonly missing: ReadonlySet<string>
   readonly troubles: ReadonlyMap<string, Trouble>
 }
@@ -159,7 +161,10 @@ function rowStates({ queue, views }: WriteState): ReadonlyMap<string, RowState> 
     const missing = isTold && one.phase === 'draft' ? missingIn(queue, one) : []
     return [
       one.record,
-      { one, isTold, missing: new Set(missing.map(spotKey)), troubles: new Map(troubles) },
+      {
+        ...{ one, isTold, isBegun: isBegun(queue, one) },
+        ...{ missing: new Set(missing.map(spotKey)), troubles: new Map(troubles) },
+      },
     ]
   })
   return new Map(states)
@@ -207,12 +212,17 @@ function drawnAt(
   const updates = row === undefined ? queue : queue.filter(({ kind }) => kind === 'update')
   const one = lastOf(updates, record, key)
   const cell = one?.cells.find((other) => isAt(other, key))
-  if (one === undefined || cell === undefined)
+  if (one === undefined || cell === undefined) {
+    const by = emptiedBy(queue, record, key)
+    if (by !== undefined)
+      return { ...NOTHING_IN_IT, id: by.id, since: by.at, trouble: null, state: 'draft' }
     return row === undefined ? undefined : drawnInRow(row, spot, state)
+  }
   if (!isCarriedOnly(one)) return drawn(one, cell, state, held)
   // It came along, and what it came along with is another one now.
   if (row === undefined || isSuspended(queue, row.one, cell)) return undefined
-  return { ...drawn(one, cell, state, held), state: 'draft', isCarried: true }
+  const said = drawn(one, cell, state, held)
+  return { ...said, state: one.phase === 'listed' ? said.state : 'draft', isCarried: true }
 }
 
 function problemOf(
@@ -223,6 +233,8 @@ function problemOf(
 ): Problem | null {
   const { id, kind, record, view, trouble, phase, cells } = one
   const said = { id, kind, record, view, trouble }
+  // What came along is nobody's yet in a row that will go again without a word.
+  if (row?.isBegun === false && isCarriedOnly(one)) return null
   if (row === undefined || kind !== 'create')
     return phase !== 'listed'
       ? null

@@ -109,6 +109,8 @@ export const cellsTr = {
     'Satırdan çıkınca kaydolur. Eğik yazılanlar önceki satırdan geldi, üstüne yazabilirsiniz.',
   new_row: 'Yeni satır {number}',
   row_waits: 'Bu satır henüz kaydedilmedi. Düzeltin ya da satırdan vazgeçin.',
+  row_unsure:
+    'Sunucudan cevap gelmedi; bu satır kaydedilmiş olabilir. “Yeniden dene” onu ikinci kez açmaz.',
   discard_row: 'Satırdan vazgeç',
   taken_by: 'Bu numara kullanılıyor: {key}.',
   go_taken: 'O kayda git',
@@ -231,6 +233,8 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
     'A row is saved when you leave it. What is in italics came from the row before; you can write over it.',
   new_row: 'New row {number}',
   row_waits: 'This row is not saved yet. Correct it, or discard the row.',
+  row_unsure:
+    'The server did not answer; this row may have been saved. “Try again” does not open it twice.',
   discard_row: 'Discard the row',
   taken_by: 'This number is in use: {key}.',
   go_taken: 'Go to that record',

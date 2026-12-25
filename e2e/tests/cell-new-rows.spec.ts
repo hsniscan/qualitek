@@ -97,6 +97,17 @@ const after = (ms: () => number) => async (route: Route) => {
   await new Promise((done) => setTimeout(done, ms()))
   await route.continue()
 }
+/** What the element says from now on, each time it is something else. */
+async function everySaid(element: Locator): Promise<() => Promise<readonly string[]>> {
+  const said = await element.evaluateHandle((one) => {
+    const all: string[] = []
+    new MutationObserver(() => {
+      if (all.at(-1) !== one.textContent) all.push(one.textContent)
+    }).observe(one, { childList: true, characterData: true, subtree: true })
+    return all
+  })
+  return () => said.jsonValue()
+}
 const newRows = (page: Page): Locator => table(page).locator('.grid-row.is-new')
 const keys = async (page: Page, ...names: readonly string[]): Promise<void> => {
   for (const name of names) await page.keyboard.press(name)
@@ -179,8 +190,23 @@ test('fifty welds one after the other, with the keyboard alone and a slow networ
   })
 
   await test.step('they go to their places in the list when it is read again', async () => {
+    // The number comes after the rows, as on a slow computer: on its way there no other one is ever said.
+    await page.route(
+      '**/records/weld/count',
+      after(() => 1_500),
+    )
+    // Whoever goes up is not shown what is under them: nothing but the number says how long the list is.
+    await table(page).locator('.grid-row.is-new').last().hover()
+    await page.mouse.wheel(0, -3_000)
+    // The one they are in is drawn wherever it is.
+    await expect(newRows(page)).toHaveCount(1)
+    const said = await everySaid(page.locator('.grid-count'))
     await button(page, 'Yenile').click()
     await expect(page.locator('.grid-count')).toHaveText('150 kayıt')
+    await page.waitForResponse('**/records/weld/count')
+    await expect(page.locator('.grid-count')).toHaveText('150 kayıt')
+    expect(new Set(await said())).toEqual(new Set(['150 kayıt']))
+    await page.unroute('**/records/weld/count')
     await expect(page.locator('.grid-saved')).toHaveCount(0)
   })
 })
@@ -347,4 +373,100 @@ test('without a connection, in a filtered table and in an empty one', async ({
     await expect(page.locator('.grid-count')).toHaveText('1 kayıt (1 yeni)')
     expect((await welds()).filter(({ no }) => no === 'W53A')).toHaveLength(1)
   })
+})
+
+for (const speed of ['fast', 'slow'] as const)
+  test(`a spool that is not there: no weld after it is saved without one (${speed} network)`, async ({
+    visitor,
+    installation,
+  }) => {
+    const { page, address, welds, creations } = await log(
+      ...([visitor, installation, 'Derya Örnek', 20] as const),
+    )
+    const spool = (row: number): Promise<Locator> => cell(page, row, 'Spool')
+    await page.goto(address)
+    await expect(page.locator('.grid-count')).toHaveText('20 kayıt')
+    if (speed === 'slow')
+      await page.route(
+        '**/records/weld/options',
+        after(() => 700),
+      )
+
+    await test.step('Enter goes on from the row with the wrong one', async () => {
+      await button(page, 'Yeni Weld').click()
+      await firstRow(page, 'ISO-01001', 'SP-09', 'W50')
+      await page.keyboard.type('4')
+      if (speed === 'fast') {
+        await expect(await spool(20)).toHaveClass(/is-refused/)
+        await keys(page, 'Enter')
+        // Led to what is wrong, and to no further row.
+        await expect(cellBox(page)).toHaveValue('SP-09')
+        await expect(newRows(page)).toHaveCount(2)
+        await (await cell(page, 21, 'Weld no')).click()
+        await keys(page, 'Enter')
+      } else await keys(page, 'Enter')
+      await keys(page, 'Enter', 'Enter')
+    })
+
+    await test.step('all of them wait, and say why', async () => {
+      for (const row of [20, 21]) {
+        await expect(await spool(row)).toHaveText('SP-09')
+        await expect(await spool(row)).toHaveClass(/is-refused/)
+      }
+      await (await cell(page, 19, 'Diameter')).click()
+      const problems = page.locator('.write-problems')
+      await expect(problems).toHaveText(`${speed === 'fast' ? '2' : '3'} satır kaydedilmedi`)
+      await problems.click()
+      for (const line of await page.locator('.problem-line').all())
+        await expect(line).toContainText('bu numarada kayıt yok')
+      expect(await welds()).toHaveLength(20)
+      expect(creations).toHaveLength(0)
+    })
+
+    await test.step('one that is put right is saved, with its spool', async () => {
+      await (await spool(21)).click()
+      await page.keyboard.type('SP-02')
+      await (await cell(page, 19, 'Diameter')).click()
+      await expect(page.locator('.grid-count')).toHaveText('21 kayıt (1 yeni)')
+      expect((await welds()).filter(({ no }) => no.startsWith('W5'))).toEqual([
+        { iso: 'ISO-01001', spool: 'SP-02', no: 'W51', size: 4 },
+      ])
+    })
+  })
+
+test('another drawing in a weld that is on its way: nothing of the one before is saved with it', async ({
+  visitor,
+  installation,
+}) => {
+  const { page, address, welds } = await log(visitor, installation, 'Ege Deneme', 20)
+  await page.goto(address)
+  await expect(page.locator('.grid-count')).toHaveText('20 kayıt')
+  await button(page, 'Yeni Weld').click()
+  await firstRow(page, 'ISO-01001', 'SP-01', 'W50')
+  await page.keyboard.type('4')
+  await keys(page, 'Enter')
+  await expect(page.locator('.grid-count')).toHaveText('21 kayıt (1 yeni)')
+
+  await page.route(
+    '**/records/weld/create',
+    after(() => 3_000),
+  )
+  const opening = page.waitForRequest('**/records/weld/create')
+  await expect(cellBox(page)).toHaveValue('W51')
+  await keys(page, 'Enter', 'Escape')
+  await opening
+  const [diameter, spool] = [await cell(page, 21, 'Diameter'), await cell(page, 21, 'Spool')]
+  await expect(diameter).toHaveText('4 in')
+  await (await cell(page, 21, 'Isometric')).click()
+  await page.keyboard.type('ISO-01002')
+  await keys(page, 'Tab', 'Escape')
+  const said = [await everySaid(diameter), await everySaid(spool)]
+  await expect(diameter).toHaveText('')
+  await expect(page.locator('.grid-count')).toHaveText('22 kayıt (2 yeni)')
+  const saved = async (): Promise<Weld | undefined> =>
+    (await welds()).find(({ no }) => no === 'W51')
+  await expect.poll(saved).toEqual({ iso: 'ISO-01002', spool: '', no: 'W51', size: null })
+  // They did not come back meanwhile.
+  for (const texts of said) expect((await texts()).filter((text) => text !== '')).toEqual([])
+  await expect(page.locator('.write-problems')).toHaveCount(0)
 })

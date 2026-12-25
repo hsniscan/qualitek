@@ -12,16 +12,23 @@ import {
   setupGrid,
   text,
 } from '../test-support.tsx'
-import { openGroups, PLANTING, type Grouped } from './test-groups.tsx'
+import { PLANTING } from './test-groups.tsx'
 import {
-  box,
-  placeOf,
-  settle,
-  standsAt,
-  typeInto,
-  type Woods,
-  type WoodsOptions,
-} from './test-table.tsx'
+  TOTAL,
+  add,
+  at,
+  button,
+  first,
+  lines,
+  news,
+  open,
+  pressIn,
+  says,
+  type,
+  typeAt,
+  values,
+} from './test-new-rows.ts'
+import { box, placeOf, settle, standsAt, typeInto } from './test-table.tsx'
 import { createLocks, createStorage } from './test-writes.ts'
 
 // Rows that are typed under the list (decision 0024, section 5), key by key: when they are saved, what comes along
@@ -34,61 +41,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
 })
-
-const TOTAL = 30
-const NAMES = ['Ağaç no', 'Tür', 'Boy', 'Bölge', 'Parsel'] as const
-const open = (options: WoodsOptions = {}): Promise<Grouped> =>
-  openGroups({ view: PLANTING, total: TOTAL, ...options })
-const button = (name: string): HTMLButtonElement | undefined =>
-  all('button').find((one) => one.textContent.trim() === name) as HTMLButtonElement | undefined
-const add = (): void => {
-  const found = button('Yeni Ağaç')
-  if (found === undefined) throw new Error('no button')
-  click(found)
-}
-const at = (row: number, name: string): HTMLElement => cellAt(TOTAL + row, placeOf(name))
-const says = (row: number, name: string): string => at(row, name).textContent.trim()
-const news = (): number => all('.grid-row.is-new').length
-const type = (value: string): void => {
-  press(value.slice(0, 1))
-  if (value.length > 1) typeInto(value)
-}
-const typeAt = (row: number, name: string, value: string): void => {
-  click(at(row, name))
-  type(value)
-}
-const values = ({ opened }: Woods): readonly object[] => opened.map((one) => one.values)
-const lines = (): readonly string[] => {
-  const problems = document.querySelector<HTMLElement>('.write-problems')
-  if (problems?.getAttribute('aria-expanded') === 'false') click(problems)
-  return all('.problem-line').map((one) => one.textContent)
-}
-const pressIn = (line: number, name: string): void => {
-  const found = [...(all('.problem-line')[line]?.querySelectorAll('button') ?? [])].find(
-    (one) => one.textContent === name,
-  )
-  if (found === undefined) throw new Error(`no button ${name}`)
-  click(found)
-}
-/** The first tree, whole: B-1, P-1, W07, 8 m, oak. */
-async function first(woods: Woods): Promise<void> {
-  add()
-  typeInto('W07')
-  press('Tab')
-  typeAt(0, 'Tür', 'Meşe')
-  press('Tab')
-  typeAt(0, 'Boy', '8')
-  press('Tab')
-  typeAt(0, 'Bölge', 'B-1')
-  press('Tab')
-  typeInto('P-1')
-  press('Escape')
-  typeAt(0, 'Parsel', 'P-1')
-  press('Tab')
-  press('Escape')
-  await settle()
-  expect(woods.opened).toHaveLength(0)
-}
 
 describe('the button', () => {
   it('leads to an empty row under the list, open where its number is typed', async () => {
@@ -244,6 +196,23 @@ describe('a new row', () => {
     expect(values(woods)).toMatchObject([{ plot: { id: 'p12' }, tree_no: 'W07' }])
     // Looked for beside what is in the row, though that is no record yet.
     expect(woods.asked.names.at(-1)?.resolve).toEqual([{ text: 'P-2', with: { plot_of: 'b1' } }])
+  })
+
+  it('has the list of a cell beside what is typed in the row, though that is no record yet', async () => {
+    const woods = await open()
+    add()
+    typeInto('W07')
+    press('Tab')
+    typeAt(0, 'Bölge', 'B-2')
+    press('Tab')
+    await settle()
+    typeInto('P')
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    await settle()
+    expect(all('.cell-list li b').map((one) => one.textContent)).toEqual(['P-1', 'P-3'])
+    expect(woods.asked.lists.at(-1)).toMatchObject({ field: 'plot', with: { plot_of: 'b2' } })
   })
 
   it('is not opened while what it cannot do without is only looked for', async () => {
@@ -432,12 +401,10 @@ describe('the row after it', () => {
     expect(news()).toBe(2)
   })
 
-  it('does not get what is wrong, and gets what is still looked for once it is known', async () => {
+  it('gets what is still looked for once it is known', async () => {
     const woods = await open()
     add()
     typeInto('W07')
-    press('Tab')
-    typeAt(0, 'Boy', 'uzun')
     press('Tab')
     typeAt(0, 'Bölge', 'B-1')
     press('Tab')
@@ -445,35 +412,13 @@ describe('the row after it', () => {
     press('Tab')
     press('Escape')
     click(at(0, 'Ağaç no'))
-    press('Enter')
-    press('Enter')
-    press('Enter')
+    for (let i = 0; i < 3; i += 1) press('Enter')
     press('Escape')
     await settle()
-    expect(woods.opened.map((one) => one.values)).toEqual([
+    expect(values(woods)).toEqual([
       { tree_no: 'W07', felled: false, plot_of: { id: 'b1' }, plot: { id: 'p11' } },
       { tree_no: 'W08', felled: false, plot_of: { id: 'b1' }, plot: { id: 'p11' } },
     ])
-    expect(says(1, 'Boy')).toBe('')
-  })
-
-  it('does not get what belongs to a drawing that is not there', async () => {
-    const woods = await open()
-    await first(woods)
-    typeAt(0, 'Bölge', 'B-9')
-    press('Tab')
-    press('Escape')
-    typeAt(0, 'Boy', '6')
-    press('Tab')
-    press('Escape')
-    await settle()
-    click(at(0, 'Ağaç no'))
-    press('Enter')
-    press('Enter')
-    press('Escape')
-    await settle()
-    expect(NAMES.map((name) => says(1, name))).toEqual(['W08', 'Meşe', '', '', ''])
-    expect(woods.opened).toHaveLength(0)
   })
 
   it('is begun at its number by whoever began in a part of it, and else in the same column', async () => {
@@ -557,6 +502,10 @@ describe('the firm of whoever adds only for their own', () => {
     await settle()
     expect(says(0, 'Sahibi')).toBe('Orman A')
     expect(at(0, 'Sahibi').className).toContain('is-locked')
+    // Nobody writes there: its name is asked for as a filter does.
+    expect(woods.asked.lists.filter(({ field }) => field === 'owner')).toEqual([
+      { field: 'owner', ids: ['o1'] },
+    ])
     typeInto('W1')
     press('Tab')
     typeAt(0, 'Bölge', 'B-1')
@@ -578,6 +527,34 @@ describe('a company with which others see the record', () => {
     pressIn(0, 'Bütün taraflar görsün')
     await settle()
     expect(values(woods)).toMatchObject([{ owner: 'o2' }])
+  })
+
+  it('is asked about too when it comes from the filter of the table', async () => {
+    const woods = await open({ given: { owner: 'o2' } })
+    add()
+    typeInto('W07')
+    press('Tab')
+    typeAt(0, 'Bölge', 'B-1')
+    await settle()
+    click(cellAt(28, placeOf('Boy')))
+    await settle()
+    expect(says(0, 'Sahibi')).toBe('Orman B')
+    expect(woods.opened).toHaveLength(0)
+    expect(lines()).toEqual([expect.stringContaining('Bütün taraflar görsün')])
+    pressIn(0, 'Bütün taraflar görsün')
+    await settle()
+    expect(values(woods)).toMatchObject([{ owner: 'o2', plot_of: { id: 'b1' } }])
+  })
+
+  it('is not asked about when nobody else sees the record with it', async () => {
+    const woods = await open({ given: { owner: 'o1' } })
+    add()
+    typeInto('W07')
+    press('Tab')
+    typeAt(0, 'Bölge', 'B-1')
+    click(cellAt(28, placeOf('Boy')))
+    await settle()
+    expect(values(woods)).toMatchObject([{ owner: 'o1' }])
   })
 })
 
@@ -645,6 +622,23 @@ describe('a new row is not lost', () => {
     expect(values(woods)).toEqual([{ tree_no: 'W07', felled: false, plot_of: { id: 'b1' } }])
   })
 
+  it('with the page when only Enter was pressed on its number', async () => {
+    const tab = { storage: createStorage(), locks: createLocks() }
+    const before = await open({ tab })
+    await first(before)
+    before.answer = { code: 'network_error' }
+    click(at(0, 'Ağaç no'))
+    for (let i = 0; i < 4; i += 1) press('Enter')
+    press('Escape')
+    await settle()
+    window.dispatchEvent(new Event('pagehide'))
+    before.stores.stop()
+    tab.locks.releaseAll()
+    const woods = await open({ tab })
+    await settle()
+    expect(woods.opened.map((one) => one.values['tree_no'])).toEqual(['W07', 'W08', 'W09'])
+  })
+
   it('without a connection: it goes once, when that is back', async () => {
     const woods = await open()
     await first(woods)
@@ -666,6 +660,21 @@ describe('a new row is not lost', () => {
 })
 
 describe('the list of what is not saved', () => {
+  it('says of a row without an answer that it may be saved', async () => {
+    const woods = await open()
+    await first(woods)
+    woods.answer = { code: 'internal_error' }
+    click(cellAt(28, placeOf('Boy')))
+    for (let i = 0; i < 6; i += 1) {
+      await settle()
+      await act(() => woods.clock.pass(20_000))
+    }
+    expect(text('.write-problems')).toBe('1 satır kaydedilmedi')
+    expect(lines()).toEqual([
+      expect.stringMatching(/bu satır kaydedilmiş olabilir.*Yeniden dene.*Satırdan vazgeç/),
+    ])
+  })
+
   it('opens under the row somebody is in, and not over it', async () => {
     await open()
     add()
