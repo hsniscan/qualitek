@@ -79,15 +79,20 @@ export const isSameBeside = (one: Beside, other: Beside): boolean => {
   )
 }
 
-/** What the other links of the row point to, as far as this text was typed beside them. */
-export function groundsOf(one: Pending): Beside {
-  const { within = [] } = one.cells[0]?.spot ?? {}
-  const found = one.near.flatMap(({ spot, plain }) => {
+/** What the other links of the row point to, by what stands `near` a cell of the spot. */
+export function besideOf({
+  spot: { within = [] },
+  near,
+}: Pick<Pending, 'near'> & Pick<PendingCell, 'spot'>): Beside {
+  const found = near.flatMap(({ spot, plain }) => {
     const id = spot.item === undefined && within.includes(spot.field) ? idIn(plain) : null
     return id === null ? [] : [[spot.field, id] as const]
   })
   return Object.fromEntries(found)
 }
+/** The same as far as this text was typed beside them. */
+export const groundsOf = ({ cells: [cell], near }: Pending): Beside =>
+  cell === undefined ? {} : besideOf({ spot: cell.spot, near })
 /** Of a link, as `plainOf` has it; null: nothing is linked, or it is not told. */
 export const idIn = (plain: string): string | null =>
   plain.startsWith('"') ? (JSON.parse(plain) as string) : null

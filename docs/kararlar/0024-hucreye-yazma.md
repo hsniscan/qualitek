@@ -545,6 +545,9 @@ Kod: `grid/write/sought.ts` (yeniden arama, dayanak denetimi, sonucun sayımı),
 
 - **Hücre soru olur mu, çizilirken hesaplanır:** aranmış ve bulunamamış ad, `write.opens` taşıyan sütun, arandığı dayanak hâlâ satırda. Dayanağın henüz bilinmediği hücre (izometrisi aranıyor ya da kaydoluyor) soru değildir, bekler.
 - **Toplu yeniden arama satırın geri kalanını tazelemez.** Kişinin "Yeniden dene"si, baktığı satırın o anki halini esas alır; toplu aramada kimse o satırlara bakmamıştır. Araya başkası girdiyse ad bulunur ama yazılmaz, "Siz yazarken bir başkası bu satırda..." diye sorulur ve "bağlanamadı" sayılır. Tablo, başkasının değişikliğini daha okumamışken de böyledir.
+- **Bağın kimliği yalnız arandığı dayanakla geçerlidir** (`found-beside.ts`, tek yer). Yeni satırın izometrisi değişince ISO-01001'de bulunmuş SP-01'in kimliği düşer, yazılan SP-01 durur ve yeni izometride kendiliğinden aranır; orada yoksa açma sorusu çıkar. Bağ, neyin yanında bulunduğunu yanında taşır (`beside`, sekme deposunda da; yalnız kimlikler). Bu yüzden yol fark etmez: izometri elle değişse de, kaydolmuş satırın kaydedilmeyi bekleyen izometrisi sonraki satıra taşınsa da aynı kural işler. İzometri boşaltılınca kimlik durur, yeni bir izometri yazılınca sorulur. Satırla gelen ve izometriye bağlı (`with`) değer, izometri elle değişince bugünkü gibi boşalır. Satır, adı yeniden aranırken kaydolmaz: gönderilmeye hazır olup olmadığına ancak bu sorulduktan sonra bakılır (`write-store.ts`), yoksa spool'suz kaydolurdu. Önceleri eski kimlik kalıyor, satır "uyuşmuyor" diye reddediliyordu.
+- **Satır reddedilmiş olsa da içindeki izometri dayanak sayılır:** onun yanında aranan spool sorulabilir.
+- **Geri alınca ya da yineleyince "açıldı, bağlandı" cümlesi kalkar.**
 - **Dayanağı kişi değiştirince** (yazarak ya da geri alarak) ad kendiliğinden aranır ve geri alma sırasında dayanağının önüne geçer: önce spool, sonra izometri geri gider.
 - **Sorulan numara, Enter'la açılan sonraki satırda hata sayılmaz:** imleç izometriye değil numaraya iner, satırlar durmadan yazılır. Açamayan kişide hücre hatadır, imleç bugünkü gibi oraya iner.
 - **Listede olmayan satır:** başka izometri yazılınca satırla gelen eski spool ekranda gizlenir; "Kaydedilmedi" listesinde de artık söylenmez.
@@ -563,6 +566,7 @@ Kod: `grid/write/sought.ts` (yeniden arama, dayanak denetimi, sonucun sayımı),
 - Alanların sırası sunucudan gelir (yol adına göre): önce Erection, sonra Fabrication.
 - Spool list'te bekleyen izometri, Weld log'dan açılınca kendiliğinden bağlanmaz (başka türün satırıdır); orada soru durur, "Yeniden ara" bağlar.
 - Pencerenin kodu yüklenemezse soru düğmesiz durur, beş saniyede bir yeniden denenir.
+- Sayfa yenilendikten hemen sonra, listeden seçilmiş spool'un adı daha sunucudan gelmemişken izometrisi değişirse ad gelince aranır; satır o arada gönderilirse sunucu "uyuşmuyor" der, yanlış kayıt oluşmaz.
 
 **Ölçüm:** yerel gerçek sunucu, gerçek Chrome: sorunun görünmesi hücreden çıktıktan 82 ms sonra (sınır 500), pencere ve ilk alanı basıştan 22 ms sonra (sınır 100 ve 500). `near` süreleri 10.12'dedir. Sıkıştırılmış JS: ilk açılış 220,6 KB (öncesi 219,9), yazma parçası 52,1 (48,7), pencerenin kendi parçası 2,8 KB.
 

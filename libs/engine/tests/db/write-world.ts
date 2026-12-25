@@ -91,6 +91,8 @@ export const WRITE_DEFINITION: JsonObject = change(
     at: ['roles', 'starter'],
     set: role({ records: { ...starts, errand: ['read', 'update'], favor: ['read', 'create'] } }),
   },
+  // sees nothing of what points to a box
+  { at: ['roles', 'box_starter'], set: role({ records: { box: ['read', 'create'] } }) },
   { at: ['roles', 'only_starter'], set: role({ records: { ...starts, box: ['read', 'create'] } }) },
   {
     at: ['roles', 'near_starter'],

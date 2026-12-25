@@ -40,11 +40,21 @@ function asOwn(queue: Queue, record: string, key: string): Queue {
     return { ...one, cells: one.cells.map((cell) => (isAt(cell, key) ? owned(cell) : cell)) }
   })
 }
-const owned = ({ spot, text, bases, value, shown, look, isPreset }: PendingCell): PendingCell => ({
+const owned = ({
+  spot,
+  text,
+  bases,
+  value,
+  shown,
+  look,
+  beside,
+  isPreset,
+}: PendingCell): PendingCell => ({
   ...{ spot, text, bases },
   ...(value === undefined ? {} : { value }),
   ...(shown === undefined ? {} : { shown }),
   ...(look === undefined ? {} : { look }),
+  ...(beside === undefined ? {} : { beside }),
   ...(isPreset === undefined ? {} : { isPreset }),
 })
 

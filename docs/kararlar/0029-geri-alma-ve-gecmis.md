@@ -131,7 +131,7 @@ Sunucunun kodları olduğu gibi kullanılır. Hepsi "Geri alınmadı." (yineleme
 | `changed`, işlem yapıldı | Yazılan kaldırıldı, yerine bugünkü kuralın değeri geldi (karar 0030 §6) | "Geri alındı." ile başlar: "yazdığınız değer kaldırıldı; şimdi kuralın değeri duruyor: %50." |
 | Geri almanın cevabı kayboldu, tekrar cevabında eski değer görünmüyor | İşlem yapıldı; hücredeki değerin kimin olduğu bilinmez | "Geri alındı." ile başlar: "yazdığınız değer kaldırıldı; hücrede şimdi WPS-04 duruyor." |
 | `changed` (açılan kayıt) | Kayda başkası yazdı ya da adım işledi | "sizden sonra bu kayıtta değişiklik yapıldı, silinmedi." |
-| `linked` | Başka kayıt ona bağlandı | "başka bir kayıt ona bağlı, silinmedi." |
+| `linked`, 409 `record_linked` | Başka kayıt ona bağlandı. 409, silme yetkisi olmayan kişinin kendi açtığı kayıttadır ve yalnız bağlanan kaydı kişi görüyorsa söylenir; görmüyorsa 403 | "başka bir kayıt ona bağlı, silinmedi." |
 | `record_deleted` | Kayıt silinmiş | "bu kayıt silinmiş." |
 | `not_found`, 404 | Kişi artık görmüyor | "bu kayıt artık size açık değil." |
 | `key_taken` | Eski numara başka kayıtta | "eski numara artık başka bir kayıtta." |

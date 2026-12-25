@@ -12,9 +12,10 @@ import {
   type SpotValue,
   type StandingLink,
 } from './cell-spot.ts'
-import { draftIn, groundsIn, putInDraft } from './drafts.ts'
+import { draftIn, groundsAt, groundsIn, putInDraft } from './drafts.ts'
 import { withWhatGoes } from './goes-with.ts'
-import type { Lookup } from './lookup.ts'
+import { foundTogether } from './found-beside.ts'
+import type { Beside, Lookup } from './lookup.ts'
 import type { CellValue } from './read-cell.ts'
 import type { RefusalCode } from './refusal-text.ts'
 
@@ -32,6 +33,8 @@ export interface PendingCell {
   readonly shown?: string
   /** Of a text that names a record, a company or a person: what is known of whom it means. */
   readonly look?: Lookup
+  /** Of a record that hangs on others of its row: beside which it was found (found-beside.ts). */
+  readonly beside?: Beside
   /** Of a cell with several links: those that stood there when it was typed, by their ids. */
   readonly links?: readonly StandingLink[]
   /** Of the same once it was sent: what the request says of them. */
@@ -179,8 +182,9 @@ export const withoutNames = (one: Pending): Pending => ({
 })
 
 /** Where the value of a new row comes from. */
-type Origin = Pick<PendingCell, 'isCarried' | 'on' | 'isFixed' | 'isPreset'>
-const withoutShown = ({ isCarried, on, isFixed, isPreset }: Origin): Origin => ({
+type Origin = Pick<PendingCell, 'beside' | 'isCarried' | 'on' | 'isFixed' | 'isPreset'>
+const withoutShown = ({ beside, isCarried, on, isFixed, isPreset }: Origin): Origin => ({
+  ...(beside === undefined ? {} : { beside }),
   ...(isCarried === undefined ? {} : { isCarried }),
   ...(on === undefined ? {} : { on }),
   ...(isFixed === undefined ? {} : { isFixed }),
@@ -298,7 +302,7 @@ function baseOf(queue: Queue, at: TypedAt, row: ReadRow | null): Base {
   const key = spotKey(spot)
   const read = row === null ? '' : plainIn(row, spot)
   const { stood: present = read } = at
-  const near = row === null ? groundsIn(queue, record, spot) : nearOf(queue, spot, spots, row)
+  const near = row === null ? groundsAt(queue, record, spot) : nearOf(queue, spot, spots, row)
   const before = queue.findLast((one) => has(one, record, key) && standsIn(one, key).length > 0)
   const coming = comingTo(queue, record, key, before)
   const older = row === null || present === read ? {} : ({ isRowOlder: true } as const)
@@ -528,15 +532,12 @@ export const begun = (
     ...withoutBoxElsewhere(queue, view),
     {
       ...{ ...row, id, kind: 'create', phase: 'draft', draft: info },
-      cells: cells.map((cell) => ({ ...cell, bases: [''] })),
+      cells: foundTogether(cells).map((cell) => ({ ...cell, bases: [''] })),
     },
     ...waits.map(({ id: own, cell, trouble }): Pending => ({
       ...{ ...row, id: own, kind: 'update', trouble },
       phase: trouble === null ? 'lookup' : 'listed',
-      near: (cell.spot.within ?? []).map((field) => ({
-        spot: { field, link: true },
-        plain: plainOf(cells.find(({ spot }) => spotKey(spot) === spotKey({ field }))?.value),
-      })),
+      near: groundsIn(cells, cell.spot),
       cells: [{ ...cell, isCarried: true, bases: [''] }],
     })),
   ]

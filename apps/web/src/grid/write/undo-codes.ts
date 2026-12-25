@@ -20,6 +20,7 @@ export const UNDO_SKIPS = {
 /** What it says of the whole request. */
 export const UNDO_REFUSALS = {
   forbidden: 'forbidden',
+  record_linked: 'linked',
   not_found: 'not_found',
   already_reverted: 'already_reverted',
   not_revertible: 'not_revertible',

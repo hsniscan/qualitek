@@ -1,6 +1,7 @@
 import type { Label } from '../types.ts'
 import { plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
 import { isBegun, isCarriedOnly, isDraft } from './drafts.ts'
+import { namesAnew } from './found-beside.ts'
 import { knownIn } from './known-rows.ts'
 import { groundsOf, idIn, isSameBeside, MISSING, type Beside } from './lookup.ts'
 import { isLookup, lastOf, retried } from './pending-fate.ts'
@@ -54,21 +55,28 @@ export function besideNow(state: Pick<WriteState, 'queue' | 'rows'>, one: Pendin
 
 /**
  * What the person has typed beside a name that was not found, or has undone there, has made it another question: it is
- * asked by itself. What somebody else has changed there is not theirs, and nothing is looked for by that.
+ * asked by itself; so has one that was found, in a row under the table (`sought`: found-beside.ts). What somebody else
+ * has changed there is not theirs, and nothing is looked for by that.
  */
 export function movedOn(
   before: Queue,
-  queue: Queue,
-): { readonly queue: Queue; readonly ids: readonly string[] } {
+  after: Queue,
+): {
+  readonly queue: Queue
+  readonly ids: readonly string[]
+  readonly sought: readonly Pending[]
+} {
+  const { queue, sought } = namesAnew(after)
   const was = new Map(before.filter(isNotFound).map((one) => [one.id, groundsOf(one)]))
   const ids = queue.flatMap((one) => {
     const then = was.get(one.id)
     const isMoved = then !== undefined && isNotFound(one) && !isSameBeside(then, groundsOf(one))
     return isMoved ? [one.id] : []
   })
-  if (ids.length === 0) return { queue, ids }
+  if (ids.length === 0) return { queue, ids, sought }
   const again = { phase: 'lookup', trouble: null, tries: 0, faults: 0, notBefore: 0 } as const
-  return { ids, queue: queue.map((one) => (ids.includes(one.id) ? { ...one, ...again } : one)) }
+  const next = queue.map((one) => (ids.includes(one.id) ? { ...one, ...again } : one))
+  return { ids, sought, queue: next }
 }
 
 export interface Seeking {

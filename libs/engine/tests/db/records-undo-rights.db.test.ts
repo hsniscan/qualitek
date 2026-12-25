@@ -303,9 +303,17 @@ describe('of what was opened, by somebody who may not delete', () => {
   it('not what somebody points to, or what has gone on in its work', async () => {
     const who = await db.person(at, ['starter'])
     const box = row('box', { box_no: 'B1' })
-    const operation = await did([box, row('box', { box_no: 'B2' })], who)
+    const operationRows = [box, row('box', { box_no: 'B2' })] as const
+    const operation = await did(operationRows, who)
     const part = row('part', { part_no: 'P1', box: { id: box.id } })
     await did([part], who)
+    expect(await undone(operation, who)).toBe('record_linked')
+    // that there is one is not said to whoever does not see it, nor why it stays
+    await isNow(who, ['box_starter'])
+    expect(await undone(operation, who)).toBe('forbidden')
+    await isNow(who, ['starter'])
+    // of two things that are in the way none is named
+    await did([changed('box', operationRows[1].id, 1, { box_no: 'B4' })])
     expect(await undone(operation, who)).toBe('forbidden')
     expect(await undone(operation, boss)).toBe('linked')
     const next = row('box', { box_no: 'B3' })

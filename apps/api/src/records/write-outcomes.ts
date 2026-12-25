@@ -86,6 +86,7 @@ const NOT_UNDONE: Readonly<Record<NotUndone, ProjectErrorReply['status']>> = {
   not_found: 404,
   // neither which record it was nor how many
   forbidden: 403,
+  record_linked: 409,
   not_revertible: 409,
   already_reverted: 409,
 }

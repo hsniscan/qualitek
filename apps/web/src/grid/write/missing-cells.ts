@@ -1,6 +1,6 @@
 import type { Locale } from '../../messages.ts'
 import type { GridColumn, GridRow } from '../types.ts'
-import { namesAt, typedName, type ChosenName, type rowGrounds } from './cell-names.ts'
+import { isInRow, namesAt, typedName, type ChosenName, type rowGrounds } from './cell-names.ts'
 import { spotKey, type CellSpot } from './cell-spot.ts'
 import {
   gathered,
@@ -70,8 +70,7 @@ export function missingCells(options: MissingCellsOptions): MissingCells {
   function standsAt(record: string, spot: CellSpot): ChosenName | null {
     const cell = store.seen().cellAt(record, spot)
     if (cell === undefined) return namesAt(valuesOf(record), spot)[0] ?? null
-    const isKnown = cell.state !== 'refused' && cell.state !== 'asked'
-    return isKnown && typeof cell.value === 'string'
+    return isInRow(cell) && typeof cell.value === 'string'
       ? { id: cell.value, name: typedName(cell, unnamed) }
       : null
   }

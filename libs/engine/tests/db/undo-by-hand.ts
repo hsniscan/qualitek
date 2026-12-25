@@ -87,6 +87,8 @@ export interface HandAsker {
 
 export type JudgedUndo =
   | 'no'
+  /** Nor this, and it is said why: who does not delete sees what points to it. */
+  | 'linked'
   | {
       readonly moment: Moment
       readonly written: readonly string[]
@@ -348,7 +350,11 @@ export function judgeUndo(asked: Asked): JudgedUndo {
       }
       continue
     }
-    if ([...own].some((id) => /^(?:changed|linked)/u.test(stays.get(id) ?? ''))) return 'no'
+    const touched = [...own].filter((id) => /^(?:changed|linked)/u.test(stays.get(id) ?? ''))
+    if (touched.length > 0)
+      return touched.length === 1 && stays.get(touched[0] ?? '')?.startsWith('linked') === true
+        ? 'linked'
+        : 'no'
     const after = written(world, taken)
     const ids = taken.map(({ row: { id } }) => id)
     const moment = new Map(

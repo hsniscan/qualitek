@@ -8,6 +8,7 @@ import type { ScopedDb } from '@qualitek/db/query'
 import { findOperation, MOST_UNDONE } from '../../access/operation-list.ts'
 import { inProject } from '../../access/sql-parts.ts'
 import type { PeopleLevel } from '../../access/types.ts'
+import { readLinkedBy } from '../read/linkers.ts'
 import { openOperation } from '../write/operation.ts'
 import { preparedToUndo } from '../write/prepare.ts'
 import { claimRequest } from '../write/request.ts'
@@ -63,6 +64,8 @@ export type Undid =
         /** There is none, or the person is told of none of its changes. */
         | 'not_found'
         | 'forbidden'
+        /** They opened it and may not delete it, and one that they see points to it. */
+        | 'record_linked'
         /** On people or on the definition, or on more records than may be written at once. */
         | 'not_revertible'
         | 'already_reverted'
@@ -131,6 +134,18 @@ async function stayingFrom(
 
 const TOUCHED: readonly SkipCode[] = ['changed', 'linked']
 
+/** Why nobody but who may delete undoes it: said only of one record, and only what the person sees anyway. */
+async function refusedAs(
+  tx: ScopedDb,
+  writer: RecordWriter,
+  touched: readonly (readonly [string, SkipCode])[],
+): Promise<Undid> {
+  const [[id, code] = [null, null], ...more] = touched
+  if (id === null || code !== 'linked' || more.length > 0) return { outcome: 'forbidden' }
+  const { records } = await readLinkedBy(tx, writer, id)
+  return { outcome: records.length > 0 ? 'record_linked' : 'forbidden' }
+}
+
 /** What the person is told of it: each reason once, and no field they do not see. */
 function told(
   { id, type }: Undone,
@@ -188,10 +203,11 @@ async function undo(
     ),
   })
   // whoever opened a record and may not delete it takes back what nobody has touched, or nothing at all
-  const isTouched = [...rights.untouched].some((id) =>
-    planned.skipped.get(id)?.some(({ code }) => TOUCHED.includes(code)),
-  )
-  if (isTouched) return { outcome: 'forbidden' }
+  const touched = [...rights.untouched].flatMap((id) => {
+    const why = planned.skipped.get(id)?.find(({ code }) => TOUCHED.includes(code))
+    return why === undefined ? [] : [[id, why.code] as const]
+  })
+  if (touched.length > 0) return refusedAs(tx, writer, touched)
 
   const isGone = ({ id }: Undone): boolean => world.rows.get(id)?.deleted === true
   // of a record that stays as a whole the work stays as well

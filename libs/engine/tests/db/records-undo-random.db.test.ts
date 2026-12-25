@@ -73,6 +73,12 @@ describe('what is undone is what the decision says', () => {
           count('refused')
           continue
         }
+        if (expected === 'linked') {
+          expect(undid.outcome, said).toBe('record_linked')
+          await isAsWorkedOut(said)
+          count('refused, linked')
+          continue
+        }
         if (undid.outcome !== 'reverted') throw new Error(`${undid.outcome}: ${said}`)
         const stays = undid.skipped.map(({ id, code, fields }) =>
           code === 'key_taken' || fields.length === 0
@@ -110,7 +116,16 @@ describe('what is undone is what the decision says', () => {
 
   it('and the worlds had something of each to find', () => {
     const all = [
-      ...['undone', 'undone one', 'refused', 'changed', 'linked', 'record_deleted', 'not_found'],
+      ...[
+        'undone',
+        'undone one',
+        'refused',
+        'refused, linked',
+        'changed',
+        'linked',
+        'record_deleted',
+        'not_found',
+      ],
       ...['key_taken', 'target_deleted', 'invalid'],
     ]
     for (const what of all) expect(totals.get(what) ?? 0, what).toBeGreaterThan(0)

@@ -511,6 +511,8 @@ Denendi: 14 parçalı 6 yükleme, aynı anda toplu yama, izometri adı değişti
 
 Kaydın bu arada silinmiş olması yetki değil **değişmişliktir**: o satır `record_deleted` koduyla atlanır, `delete` yetkisi olmayan kişinin kendi açtığı kayıtta da (4. koşulun "silinmemiş" yarısı budur; 403 yalnız kapsam yarısında çıkar). Yoksa 1.000 satırlık bir düzenlemeden sonra başkası tek satır silince bütün işlem nedensiz 403 alırdı.
 
+**Dokunulmuş kayıtta cevap** 403 `forbidden`'dır ve nedeni söylemez. Tek istisna (6-3d-2b2): işlemin açtığı tek kayda yalnız başka bir kayıt bağlanmışsa ve kişi o kaydı, bağın alanıyla birlikte görüyorsa cevap 409 `record_linked`'dir. Görmediği kayıt bağlıysa, ya da birden çok neden varsa yine 403 döner: gizli bir kaydın varlığı söylenmez.
+
 **Dokunulmamış** (karar 0014 §9), kilitten sonra, ayrı deyimlerle. `$op` geri alınan işlemdir. `$ids`, bu geri almanın **çöpe atacağı** kayıtlardır: işlemin açtıkları ve işlemin çöpten getirdikleri. `$since`, o kaydın bu işlemdeki `@created` ya da `@deleted` satırının `seq` değeridir. `$ending`, bu geri almanın bitireceği bağlardır:
 
 ```sql
