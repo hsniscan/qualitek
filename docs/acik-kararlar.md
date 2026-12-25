@@ -219,7 +219,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
      - "Uygula" denince kaynatılmış, hatta RT'si yapılmış kaynağın oranı da değişir; tek adımda geri alınır.
      - Taşeron çapı, tipi ya da sınıfı değiştirince oran da değişir; geçmişte kimin değiştirdiği görünür.
 
-129. **Olmayan izometri ve spool weld log'dan açılır; telefonda da yeni kaynak girilir.** Taslağın dört resmini ve dört öneriyi onayladınız; henüz yazılmadı. Kayıt: karar 0024.
+129. **Olmayan izometri ve spool weld log'dan açılır; telefonda da yeni kaynak girilir.** Taslağın dört resmini ve dört öneriyi onayladınız. Yetki hazır pakette (1.5.2), weld log'dan açma ve telefon sayfası sırada. Kayıt: karar 0024.
      - Kalite mühendisi de izometri ve spool açabilir; Inspector açamaz. Yeni projelerde hazır gelir, eskisinde "Roller" ekranından verilir. Kaynakçı ve WPS weld log'dan açılmaz.
      - İzometri açılırken Revision ile birlikte taşeronlar da sorulur, boş geçilebilir.
      - Telefonda ilk bakışta numara, yer ve boru bilgileri durur; heat no, tarih, WPS ve kaynakçı "Öteki alanlar" altındadır.

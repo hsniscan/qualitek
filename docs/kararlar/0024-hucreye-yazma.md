@@ -12,7 +12,7 @@ Sunucu tarafı karar 0019'dadır (rota 4 ile 10, sürüm, `requestId`, hata kodl
 
 1. **Hücrede bağlanan kaydın anahtarı yazar, aranan da odur.** Kaynakçının anahtarı proje numarasıdır (`welder_no`, "Kaynakçı no"; aday T001, geçince K-014; eski numara `key_history` ile bulunur), sütun bağın kendisidir (`welders[0]`). Arama karar 0019'un anahtar aramasıdır; tanıma ayrı bir "görünen ad" (`show`) eklenmedi.
 2. **Tarayıcı, alanın kurallarını bilmiyor.** `viewDefinition` sütunun adını ve tipini verir; zorunlu mu, kaç ondalık, yazılabilir mi demez. Ham tanım da gönderilmez (karar 0014 §9). §7 bunu kapatır.
-3. **Kaynak giren herkes izometri açamaz.** Hazır rollerde kaynağı proje yöneticisi, kalite mühendisi, inspektör ve inşaat mühendisi açar; izometri ve spool'u yalnız ilki ile sonuncusu. Olmayan izometriyi kendiliğinden açmak bu yüzden olmaz (§5).
+3. **Kaynak giren herkes izometri açamaz.** Hazır rollerde kaynağı proje yöneticisi, kalite mühendisi, inspektör ve inşaat mühendisi açar; izometri ve spool'u inspektör dışındaki üçü (`piping` 1.5.2; öncesinde yalnız proje yöneticisi ile inşaat mühendisi). Olmayan izometriyi kendiliğinden açmak bu yüzden olmaz (§5).
 
 ## Karar
 
