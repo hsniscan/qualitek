@@ -13,9 +13,11 @@ import type { HistoryPanel } from './history/HistoryPanel.tsx'
 import { HEADING } from './keys.ts'
 import { lead } from './lead.ts'
 import type { RowHistory } from './row-history.ts'
+import { rowName } from './row-name.ts'
+import type { RowsSeen } from './row-store.ts'
 import { keepFocus } from './StatusRow.tsx'
 import type { GridRow } from './types.ts'
-import type { GridWrites } from './writing.ts'
+import type { GridWrites, PastCell } from './writing.ts'
 
 export interface RowHistoryOptions {
   /** Undefined: this table tells of none. */
@@ -23,6 +25,9 @@ export interface RowHistoryOptions {
   readonly context: CellContext
   readonly writes: GridWrites | undefined
   readonly now: GridNow | null
+  readonly seen: RowsSeen
+  /** To a cell of the record, also in a column that is hidden; `row`: where it stands, null: it has left the list. */
+  readonly onCell: (path: string, record: GridRow, row: number | null) => void
   readonly scrollerRef: RefObject<HTMLElement | null>
   /** The record is not there any more for this person: what is on screen is read again. */
   readonly onGone: () => void
@@ -36,6 +41,13 @@ export interface RowHistoryAround {
   readonly panel: ReactElement | null
 }
 
+/** Its page may be let go of while the person looks elsewhere in the list: they still stand on it. */
+function standsAt(now: GridNow | null, record: GridRow): number | null {
+  const { active } = now ?? { active: null }
+  const isOn = active?.record !== undefined && rowName(active.record) === rowName(record)
+  return isOn && active.row !== HEADING ? active.row : null
+}
+
 type Panel = typeof HistoryPanel
 const loadPanel = (): Promise<Panel> =>
   import('./history/HistoryPanel.tsx').then((loaded) => loaded.HistoryPanel)
@@ -45,7 +57,7 @@ const loadPanel = (): Promise<Panel> =>
  * come back to the cell they were in, and go on typing there.
  */
 export function useRowHistory(options: RowHistoryOptions): RowHistoryAround {
-  const { history, context, writes, now, scrollerRef, onGone } = options
+  const { history, context, writes, now, seen, scrollerRef, onCell, onGone } = options
   const [Panel, setPanel] = useState<Panel | null>(null)
   const [shown, setShown] = useState<{ readonly record: GridRow; readonly number: string } | null>(
     null,
@@ -118,7 +130,23 @@ export function useRowHistory(options: RowHistoryOptions): RowHistoryAround {
 
   if (history === undefined) return { open: null, button: null, panel: null }
   const { t } = context
-  const cells = shown === null ? undefined : writes?.over(shown.record)?.cells.values()
+  // As it is known by now: it may have been read again since the panel is there.
+  const place = shown === null ? null : seen.placeOf(rowName(shown.record))
+  const current = (place === null ? undefined : seen.rowAt(place)) ?? shown?.record
+  const drawn = current === undefined ? null : (writes?.over(current) ?? null)
+  const cells = drawn?.cells.values()
+  const restoring =
+    writes === undefined || current === undefined
+      ? null
+      : {
+          use: (past: PastCell) => writes.restorable(current, past),
+          write: (past: PastCell) => {
+            const path = writes.restore(current, past)
+            if (path === null) return
+            setShown(null)
+            onCell(path, current, place ?? standsAt(now, current))
+          },
+        }
   return {
     open,
     button: hasButton ? (
@@ -138,11 +166,12 @@ export function useRowHistory(options: RowHistoryOptions): RowHistoryAround {
       </>
     ) : null,
     panel:
-      shown === null || Panel === null ? null : (
+      shown === null || current === undefined || Panel === null ? null : (
         <Panel
           key={shown.record.id}
-          {...{ context, history, onGone }}
+          {...{ context, history, restoring, onGone }}
           record={shown.record.id}
+          version={(drawn?.row ?? current).version}
           number={shown.number}
           isSaving={[...(cells ?? [])].some(({ look }) => look === 'saving' || look === 'waiting')}
           onClose={close}

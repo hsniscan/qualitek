@@ -258,6 +258,8 @@ export interface TypedAt {
   readonly view: string
   /** Of the columns of the table that can be written. */
   readonly spots: readonly CellSpot[]
+  /** What they have seen in the cell elsewhere than in the row. */
+  readonly stood?: string
 }
 
 /** What has a meaning together with the cell, and what stands there; also where the person cannot write it. */
@@ -287,12 +289,16 @@ function nearOf(
 function baseOf(queue: Queue, at: TypedAt, row: ReadRow | null): Base {
   const { record, spot, spots } = at
   const key = spotKey(spot)
-  const present = row === null ? '' : plainIn(row, spot)
+  const read = row === null ? '' : plainIn(row, spot)
+  const { stood: present = read } = at
   const near = row === null ? groundsIn(queue, record, spot) : nearOf(queue, spot, spots, row)
   const before = queue.findLast((one) => has(one, record, key) && standsIn(one, key).length > 0)
   const coming = comingTo(queue, record, key, before)
-  if (before === undefined)
-    return { near, version: row?.version ?? null, bases: distinct(present, ...coming) }
+  if (before === undefined) {
+    // They have seen something newer than the row, which is then not compared with it: the server says what is there.
+    const version = row === null ? null : row.version + (present === read ? 0 : 1)
+    return { near, version, bases: distinct(present, ...coming) }
+  }
   const stands = distinct(...standsIn(before, key), ...coming)
   if (isAhead(before)) return { near, version: before.version, bases: stands }
   return { near, version: row?.version ?? before.version, bases: [present, ...stands] }

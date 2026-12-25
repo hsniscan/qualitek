@@ -133,7 +133,7 @@ describe('what is read in it', () => {
     expect(text('h2')).toBe('2 · Geçmiş')
     expect(text('h2 + p')).toBe('Koru 0')
     expect(blocks()).toEqual([
-      'Ada ÖrnekGeri alma25.12.2026 14:32BoyEski değer: 3 m → Yeni değer: 7,5 m',
+      'Ada ÖrnekGeri alma25.12.2026 14:32BoyEski değer: 3 m → Yeni değer: 7,5 mEski değeri yaz',
       'Başka firmadan bir kişi21.12.2026 11:05Kaydı açtı, 1 alanı doldurduGöster',
     ])
     click(button('Göster'))
@@ -148,7 +148,8 @@ describe('what is read in it', () => {
     await open()
     click(at(2, 'Boy'))
     await pressOpener()
-    expect(text('.history-line')).toBe('AçıklamaEski değer: boş → Yeni değer: x kendiliğinden')
+    expect(text('.history-field')).toBe('Açıklama')
+    expect(text('.history-value')).toBe('Eski değer: boş → Yeni değer: x kendiliğinden')
   })
 
   it('the older ones come when they are asked for, and whoever asked stays in the list', async () => {

@@ -216,7 +216,7 @@ Kabul (her biri otomatik uçtan uca testle):
 - [x] (6-4a-1, karar 0029) Ctrl+Z kişinin açık tablodaki son yazmasını bütün olarak geri alır, Ctrl+Y yineler. Son yapılan geri alınamıyorsa daha eskisine geçilmez, nedeni söylenir; araya giren başkasının değeri kalır. Geri alma beklerken yazılan hiçbir değer kaybolmaz ve hata alan geri alma öteki satırların kaydını durdurmaz (karar 0029, "6-4a-1'in notları").
 - [x] (6-4a-2, karar 0029) Yeni açılan satırı geri almak kaydı siler ve önce sorar; silme yetkisi olan yineleyerek geri getirir. Başkasının dokunduğu ya da bağlı kayıt silinmez (karar 0029, "6-4a-2'nin notları").
 - [x] (6-4b) Satırın geçmişi tablodan açılır: kim, ne zaman, hangi alan, eski ve yeni değer. Kişinin görmediği alanın adı da değeri de gelmez (karar 0029, "6-4b'nin notları").
-- [ ] (6-4c) Geçmişteki eski değer, olağan bir hücre yazması olarak geri yazılır.
+- [x] (6-4c) Geçmişteki eski değer, olağan bir hücre yazması olarak geri yazılır; başkasının değeri sorulmadan ezilmez (karar 0029, "6-4c'nin notları").
 - [ ] (6-5 ya da Excel yükleme, hangisi önce gelirse) Son işlemler listesi, ilk toplu yazan ekranla birlikte gelir (karar 0029 §6).
 - [ ] **6-4 (geri alma: 6-4a-1, 6-4a-2 ve 6-4b) bitmeden ilk gerçek proje açılmaz.** 6-3 deneme projesinde tek başına gösterilebilir: orada yanlışlıkla silinen hücre yalnız elle yeniden yazılır (karar 0024 §8).
 - [ ] Anahtar sütunları (`frozen`) yatay kaydırmada en solda sabit kalır.

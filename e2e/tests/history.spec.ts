@@ -61,6 +61,14 @@ async function log(
 }
 const panel = (page: Page): Locator => page.getByRole('dialog', { name: 'W01 · Geçmiş' })
 const blocks = (page: Page): Locator => panel(page).locator('.history-block')
+const openHistory = async (page: Page, column: string): Promise<void> => {
+  await (await cell(page, 0, column)).click()
+  await button(status(page), 'Geçmiş').click()
+  await blocks(page).first().waitFor()
+}
+/** The newest button that writes this once more. */
+const writeOld = (page: Page, name: string): Locator =>
+  button(panel(page), `Eski değeri yaz: ${name}`).first()
 /** A line of the first operation: the field, and what became of what. */
 const line = (block: Locator, name: string): Locator =>
   block.locator('.history-line').filter({ hasText: name })
@@ -159,6 +167,100 @@ test('who changed what is read beside the table, and typing goes on in the same 
   })
 })
 
+test('an old value is written again like any other, and Ctrl+Z takes it back', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner, address, joins } = await log(visitor, installation)
+  const { page } = owner
+  await page.goto(address)
+  await says(page, 0, 'Weld no', 'W01')
+  await typeAt(page, 0, 'Diameter', '6')
+  await page.keyboard.press('ArrowDown')
+  await saved(page)
+  await says(page, 0, 'Diameter', '6 in')
+
+  await test.step('they are led to its cell, and what was done last is undone there', async () => {
+    await openHistory(page, 'Weld type')
+    // neither for its number nor for what stands there now
+    await expect(panel(page).locator('.history-write')).toHaveCount(1)
+    await writeOld(page, 'Diameter, 4 in').click()
+    await expect(panel(page)).toHaveCount(0)
+    await says(page, 0, 'Diameter', '4 in')
+    await expect(await cell(page, 0, 'Diameter')).toBeFocused()
+    await saved(page)
+    await page.keyboard.press('Control+z')
+    await says(page, 0, 'Diameter', '6 in')
+    await expect(status(page).locator('.undo-said')).toHaveText(
+      'Geri alındı. W01, Diameter: 4 in → 6 in',
+    )
+  })
+
+  await test.step('a welder comes back, and goes again', async () => {
+    for (const name of ['K-022', 'K-014']) {
+      await typeAt(page, 0, 'Root, Welder 2', name)
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('Escape')
+      await says(page, 0, 'Root, Welder 2', name)
+      await saved(page)
+    }
+    await openHistory(page, 'Diameter')
+    await writeOld(page, 'Root, Welder 2, K-022').click()
+    await says(page, 0, 'Root, Welder 2', 'K-022')
+    await saved(page)
+    await openHistory(page, 'Diameter')
+    await writeOld(page, 'Root, Welder 2, boş').click()
+    await says(page, 0, 'Root, Welder 2', '')
+    await saved(page)
+    await page.reload()
+    await says(page, 0, 'Diameter', '6 in')
+    await says(page, 0, 'Root, Welder 2', '')
+  })
+
+  const other = await visitor(WIDE)
+  await joins(other, 'Can Deneme')
+  const othersWrite = async (text: string): Promise<void> => {
+    await typeAt(other.page, 0, 'Diameter', text)
+    await other.page.keyboard.press('ArrowDown')
+    await says(other.page, 0, 'Diameter', `${text} in`)
+    await saved(other.page)
+  }
+  await says(other.page, 0, 'Weld no', 'W01')
+
+  await test.step('what somebody else has written since is read there, and written over unasked', async () => {
+    await othersWrite('8')
+    // the row on screen is older than its history
+    await says(page, 0, 'Diameter', '6 in')
+    await openHistory(page, 'Weld type')
+    await expect(line(blocks(page).first(), 'Diameter')).toContainText('8 in')
+    await writeOld(page, 'Diameter, 4 in').click()
+    await says(page, 0, 'Diameter', '4 in')
+    await saved(page)
+    await expect(page.locator('.write-problems')).toHaveCount(0)
+  })
+
+  await test.step('what they write while it is read is asked about, and stays until then', async () => {
+    await openHistory(page, 'Weld type')
+    await other.page.reload()
+    await says(other.page, 0, 'Diameter', '4 in')
+    await othersWrite('10')
+    owner.expectRefusal('409 POST /api/projects/:id/records/weld/:id/update')
+    await writeOld(page, 'Diameter, 8 in').click()
+    const problems = page.locator('.write-problems')
+    await expect(problems).toHaveText('1 hücre kaydedilmedi')
+    await problems.click()
+    const asked = page.locator('.problem-line')
+    await expect(asked).toContainText('Siz yazarken bir başkası burayı 10 in yaptı.')
+    await other.page.reload()
+    await says(other.page, 0, 'Diameter', '10 in')
+    await button(asked, '8 in yazılsın').click()
+    await says(page, 0, 'Diameter', '8 in')
+    await saved(page)
+    await other.page.reload()
+    await says(other.page, 0, 'Diameter', '8 in')
+  })
+})
+
 test('while the panel is still on its way what is typed goes on into the open cell', async ({
   visitor,
   installation,
@@ -233,6 +335,7 @@ test('on a phone it is opened from the sheet of a cell and covers the screen', a
   await button(sheet, 'Geçmiş').tap()
 
   await expect(sheet).toHaveCount(0)
+  await expect(writeOld(page, 'Diameter, 4 in')).toBeVisible()
   // What was typed is saved, and it was this person who did it.
   await expect(blocks(page).first()).toContainText('Can Deneme')
   await expect(line(blocks(page).first(), 'Diameter')).toContainText('10 in')
@@ -244,7 +347,9 @@ test('on a phone it is opened from the sheet of a cell and covers the screen', a
   const own = await panel(page).evaluate((one) => one.scrollWidth - one.clientWidth)
   expect(own).toBe(0)
   const low = await lowTargetsOf(page)
-  expect(low.filter((text) => /Geçmiş|Göster|Gizle|kapat|eskiler/.test(text))).toEqual([])
+  expect(low.filter((text) => /Geçmiş|Göster|Gizle|kapat|eskiler|Eski değeri/.test(text))).toEqual(
+    [],
+  )
 
   await button(panel(page), 'Geçmişi kapat').tap()
   await expect(panel(page)).toHaveCount(0)

@@ -5,25 +5,33 @@ import type { HistoryPage } from './history-lines.ts'
 export interface ReadHistory {
   readonly pages: readonly HistoryPage[]
   readonly isReading: boolean
+  /** It was read since the record is as it is now. */
+  readonly isCurrent: boolean
   /** The last question had no answer. */
   readonly failed: 'failed' | 'gone' | null
   readonly onOlder: () => void
   readonly onRetry: () => void
 }
 
-type Kept = Pick<ReadHistory, 'pages' | 'isReading' | 'failed'>
-const NOTHING: Kept = { pages: [], isReading: true, failed: null }
+interface Kept extends Pick<ReadHistory, 'pages' | 'isReading' | 'failed'> {
+  /** Of the record, when the newest page was asked for. */
+  readonly version: number | null
+}
+const NOTHING: Kept = { pages: [], isReading: true, failed: null, version: null }
 
 export interface HistoryOptions {
   readonly ask: AskHistory
   readonly record: string
+  /** Of the record as the table knows it: another one, also by somebody else, and it is read again. */
+  readonly version: number
   /** Something of the row is on its way to the server: once it is there it is read again, and is then among the rest. */
   readonly isSaving: boolean
   readonly onGone: () => void
 }
 
 /** The history of one record, page by page. It is kept here and nowhere else: it goes with the panel. */
-export function useHistory({ ask, record, isSaving, onGone }: HistoryOptions): ReadHistory {
+export function useHistory(options: HistoryOptions): ReadHistory {
+  const { ask, record, version, isSaving, onGone } = options
   const [kept, setKept] = useState(NOTHING)
   /** The question whose answer is still wanted. */
   const asked = useRef<symbol | null>(null)
@@ -43,14 +51,17 @@ export function useHistory({ ask, record, isSaving, onGone }: HistoryOptions): R
       const answer = isAgain ? await ask(record) : first
       if (asked.current !== me) return
       if (answer.kind === 'page') {
-        const pages = [...(isAgain ? [] : from), answer.page]
-        setKept({ pages, isReading: false, failed: null })
+        const isTop = isAgain || from.length === 0
+        const pages = [...(isTop ? [] : from), answer.page]
+        // Older ones say nothing of what the record is like now.
+        const seen = { pages, isReading: false, failed: null }
+        setKept((last) => ({ ...seen, version: isTop ? version : last.version }))
       } else if (answer.kind === 'gone') {
-        setKept({ pages: [], isReading: false, failed: 'gone' })
+        setKept({ ...NOTHING, isReading: false, failed: 'gone' })
         onGone()
       } else setKept((last) => ({ ...last, isReading: false, failed: 'failed' }))
     },
-    [ask, record, onGone],
+    [ask, record, version, onGone],
   )
 
   const wasRead = useRef(false)
@@ -68,12 +79,12 @@ export function useHistory({ ask, record, isSaving, onGone }: HistoryOptions): R
     [],
   )
 
-  const { pages, isReading } = kept
+  const { pages, isReading, failed } = kept
   const go = (from: readonly HistoryPage[]): void => {
     if (!isReading) void read(from)
   }
   return {
-    ...kept,
+    ...{ pages, isReading, failed, isCurrent: kept.version === version },
     onOlder: () => {
       if (pages.at(-1)?.next != null) go(pages)
     },

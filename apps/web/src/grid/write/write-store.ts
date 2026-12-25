@@ -105,6 +105,8 @@ export interface CellAt {
   readonly spot: CellSpot
   /** As the table has it; not there for a record that is only being opened. */
   readonly row?: SeenRow
+  /** What the person has seen there, as `plainOf` has it, when that was not in the row: the row may be older. */
+  readonly stood?: string
 }
 
 export interface WriteStore {
@@ -297,8 +299,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     const one = state.queue.find((other) => other.id === id)
     return one === undefined ? null : rowIn(one.record, one.view)
   }
-  const typedAt = ({ record, spot, view }: CellAt): TypedAt => ({
+  const typedAt = ({ record, spot, view, stood }: CellAt): TypedAt => ({
     ...{ record, spot, view: view.id, spots: view.spots },
+    ...(stood === undefined ? {} : { stood }),
   })
 
   function wakeAt(at: number): void {

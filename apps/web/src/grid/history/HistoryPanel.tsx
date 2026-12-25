@@ -10,9 +10,11 @@ import {
 import type { CellContext } from '../cell-value.ts'
 import { FullPanel } from '../FullPanel.tsx'
 import type { RowHistory } from '../row-history.ts'
+import type { PastCell, RestoreUse } from '../writing.ts'
 import {
   blocksOf,
   listsOf,
+  pastCells,
   type HistoryBlock,
   type HistoryDeed,
   type HistoryLine,
@@ -22,26 +24,38 @@ import { historyText } from './messages-history.ts'
 import { useHistory } from './use-history.ts'
 import '../../styles/grid-history.css'
 
+/** Writing what stood in a cell once more (decision 0029, section 5). */
+export interface Restoring {
+  /** Null: not by this person, not there, or it stands there. */
+  readonly use: (past: PastCell) => RestoreUse | null
+  readonly write: (past: PastCell) => void
+}
+
 export interface HistoryPanelProps {
   readonly context: CellContext
   readonly history: RowHistory
   readonly record: string
+  /** Of the record as the table knows it by now. */
+  readonly version: number
   /** The whole number of the record; empty: records of its type have none. */
   readonly number: string
   /** Something of the row is still on its way to the server. */
   readonly isSaving: boolean
+  /** Null: this person writes nothing here. */
+  readonly restoring: Restoring | null
   readonly onGone: () => void
   readonly onClose: () => void
 }
 
-/** What was changed in one record, by whom and when (decision 0029, section 5). It only reads. */
+/** What was changed in one record, by whom and when (decision 0029, section 5). */
 export function HistoryPanel(props: HistoryPanelProps): ReactElement {
-  const { context, history, record, number, isSaving, onGone, onClose } = props
+  const { context, history, record, version, number, isSaving, restoring, onGone, onClose } = props
   const { locale } = context
-  const { pages, isReading, failed, onOlder, onRetry } = useHistory({
-    ...{ ask: history.ask, record, isSaving, onGone },
+  const { pages, isReading, isCurrent, failed, onOlder, onRetry } = useHistory({
+    ...{ ask: history.ask, record, version, isSaving, onGone },
   })
   const blocks = useMemo(() => blocksOf(pages), [pages])
+  const past = useMemo(() => pastCells(blocks), [blocks])
   const own = useMemo<CellContext>(() => ({ ...context, lists: listsOf(pages) }), [context, pages])
   const listRef = useRef<HTMLOListElement>(null)
   const hasOlder = pages.at(-1)?.next != null
@@ -67,7 +81,7 @@ export function HistoryPanel(props: HistoryPanelProps): ReactElement {
             {blocks.map((block) => (
               <Block
                 key={block.id}
-                {...{ block, timeZone: history.timeZone }}
+                {...{ block, past, restoring, isCurrent, timeZone: history.timeZone }}
                 // the options of all that was read
                 context={own}
               />
@@ -116,13 +130,20 @@ function useKeptPlace(list: RefObject<HTMLElement | null>, hasOlder: boolean): v
   }, [list, hasOlder])
 }
 
-interface BlockProps {
+interface RestoringProps {
+  readonly past: ReturnType<typeof pastCells>
+  readonly restoring: Restoring | null
+  /** What is read here is what stands there, as far as the table knows. */
+  readonly isCurrent: boolean
+}
+
+interface BlockProps extends RestoringProps {
   readonly block: HistoryBlock
   readonly context: CellContext
   readonly timeZone: string
 }
 
-function Block({ block, context, timeZone }: BlockProps): ReactElement {
+function Block({ block, context, timeZone, ...restoring }: BlockProps): ReactElement {
   const { actor, at, tag, deeds, lines } = block
   const { locale } = context
   const linesId = useId()
@@ -158,7 +179,7 @@ function Block({ block, context, timeZone }: BlockProps): ReactElement {
       {lines.length === 0 || (isOpening && !isShown) ? null : (
         <ul id={linesId} className="history-lines">
           {lines.map((line) => (
-            <Line key={line.key} {...{ line, context, isOpening }} />
+            <Line key={line.key} {...{ line, context, isOpening, ...restoring }} />
           ))}
         </ul>
       )}
@@ -173,22 +194,51 @@ interface LineProps {
   readonly isOpening: boolean
 }
 
-function Line({ line, context, isOpening }: LineProps): ReactElement {
+function Line(props: LineProps & RestoringProps): ReactElement {
+  const { line, context, isOpening } = props
   const { locale } = context
   const { field, byEngine } = line
   return (
     <li className="history-line">
       <span className="history-field">{fieldText(field, locale)}</span>
-      <span className="history-value">
-        <LineValue {...{ line, context, isOpening }} />
-        {byEngine ? (
-          <>
-            {' '}
-            <span className="history-by">{historyText(locale, 'by_itself')}</span>
-          </>
-        ) : null}
-      </span>
+      <div className="history-what">
+        <span className="history-value">
+          <LineValue {...{ line, context, isOpening }} />
+          {byEngine ? (
+            <>
+              {' '}
+              <span className="history-by">{historyText(locale, 'by_itself')}</span>
+            </>
+          ) : null}
+        </span>
+        <WriteOld {...props} />
+      </div>
     </li>
+  )
+}
+
+function WriteOld(props: LineProps & RestoringProps): ReactElement | null {
+  const { line, context, past, restoring, isCurrent } = props
+  const { locale } = context
+  const cell = past.get(line)
+  const use = cell === undefined ? null : (restoring?.use(cell) ?? null)
+  if (cell === undefined || use === null) return null
+  if (use === 'held') return <span className="history-by">{historyText(locale, 'held')}</span>
+  const field = fieldText(line.field, locale)
+  const value = valueText(cell.old, line.field, context) ?? historyText(locale, 'empty')
+  return (
+    <button
+      type="button"
+      className="button-secondary history-write"
+      aria-label={historyText(locale, 'write_old_name', { field, value })}
+      // It is being read again: what stands there may be another value by now.
+      aria-disabled={!isCurrent}
+      onClick={() => {
+        if (isCurrent) restoring?.write(cell)
+      }}
+    >
+      {historyText(locale, 'write_old')}
+    </button>
   )
 }
 

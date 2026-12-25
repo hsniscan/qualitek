@@ -4,7 +4,7 @@ import { installDialogDouble } from '../../test/dialog-double.ts'
 import { column as columnOf } from '../../test/grid-fixtures.ts'
 // Loaded with the test: its first press need not wait for it.
 import '../history/HistoryPanel.tsx'
-import { page } from '../history/test-history.ts'
+import { change, field, operation, page } from '../history/test-history.ts'
 import {
   all,
   click,
@@ -121,6 +121,19 @@ const applied: WoodsOptions['applied'] = (changes) =>
       return [field, { items: [one], hasHidden: false }]
     }),
   )
+/** The history tells of one change of `last` in every tree: this stood there before what stands there now. */
+class Past {
+  text = 'M000Z'
+  /** Whose history was asked for last. */
+  tree = -1
+  readonly ask = (woods: () => Woods) => (record: string) => {
+    this.tree = Number(record.slice('tree-'.length))
+    const now = woods().rowAtServer(this.tree).values['last'] ?? null
+    const operations = [operation(1, [change('last', this.text, now)])]
+    const read = page(operations, { fields: [field('last', 'Son sütun')] })
+    return Promise.resolve({ kind: 'page', page: read } as const)
+  }
+}
 const sheet = (): HTMLDialogElement | null => document.querySelector('dialog.edit-sheet')
 
 interface Token {
@@ -186,10 +199,12 @@ class Person {
   #away: number | null = null
   #isKitThere: boolean
   readonly #names: Names
+  readonly #past: Past
 
   constructor(
     woods: Woods,
     names: Names,
+    past: Past,
     roll: (sides: number) => number,
     rollUndo: (sides: number) => number,
     order: number[],
@@ -197,6 +212,7 @@ class Person {
   ) {
     this.#woods = woods
     this.#names = names
+    this.#past = past
     this.#roll = roll
     this.#rollUndo = rollUndo
     this.#orders = [order]
@@ -639,6 +655,7 @@ class Person {
     if (button === undefined) return
     this.#note(sheet() === null ? 'the history' : 'the history, from the sheet')
     const isLoose = this.#waits !== null
+    this.#past.text = `M${String(this.#tokens.length + 1).padStart(3, '0')}Z`
     click(button)
     await settle()
     const panel = document.querySelector<HTMLElement>('dialog.is-aside[open]')
@@ -648,9 +665,38 @@ class Person {
     if (isLoose && this.#cell() !== null) this.#fail('still in the cell that waited')
     this.#look()
     await this.#happens()
+    await settle()
+    const old = panel.querySelector<HTMLElement>('.history-write')
+    if (old !== null && this.#rollUndo(2) === 0) {
+      this.#writeOld(old)
+      await settle()
+      this.#look()
+      return
+    }
     click(named(panel.querySelectorAll('button'), 'Geçmişi kapat') ?? document.body)
     const back = this.#cell() ?? query('[role="grid"]')
     if (document.activeElement !== back) this.#fail('the history has not led them back')
+    this.#look()
+  }
+
+  /** What stood in the last cell of the row once: written like a code that is typed there, and they are in that cell. */
+  #writeOld(button: HTMLElement): void {
+    const { tree, text } = this.#past
+    this.#note(`${text}, as it was once, for tree ${String(tree)}`)
+    const said = { said: [], isBroken: false, isDone: true, isDropped: false }
+    this.#tokens.push({ ...said, text, column: LAST, trees: () => [tree] })
+    const before = this.#cell()
+    click(button)
+    if (document.querySelector('dialog.is-aside[open]') !== null)
+      this.#fail('the history is still open')
+    const cell = this.#cell()
+    const row = this.#rowOf(cell)
+    const isIn = this.#treeIn(row) === tree && Number(cell?.getAttribute('data-column')) === LAST
+    if (isIn) this.#place = this.#placeAt(row, LAST)
+    // It has left the list meanwhile: they stay where they were.
+    else if (cell !== before) this.#fail('the old value has led them into another cell')
+    else if (before !== null) this.#fail('the old value is in another cell than they are in')
+    this.#before = this.#said()
     this.#look()
   }
 
@@ -851,16 +897,14 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
     // Of the last ones: under the list stands a new row that cannot be saved, and moves with every change of it.
     const hasNewRow = seed > 16 && isKitThere
     const create = { label: {}, carry: [], preset: [] }
-    const woods = await openWoods({
+    const past = new Past()
+    const woods: Woods = await openWoods({
       ...{ total: TOTAL, names: names.client, applied, writable },
       ...{ view: hasNewRow ? { ...VIEW, create } : VIEW },
       refusesNew: () => ({ code: 'key_taken' }),
       ...(isKitThere ? {} : { kitLater: true }),
       panel: {
-        history: {
-          ask: () => Promise.resolve({ kind: 'page', page: page([]) }),
-          timeZone: 'UTC',
-        },
+        history: { ask: past.ask(() => woods), timeZone: 'UTC' },
       },
     })
     resizeGrid({ width: 1_000 })
@@ -871,7 +915,7 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       press('Escape')
       scrollBy({ top: 0 })
     }
-    const person = new Person(woods, names, roll, dice(seed + 500), order, isKitThere)
+    const person = new Person(woods, names, past, roll, dice(seed + 500), order, isKitThere)
     await person.begin()
     for (let i = 0; i < STEPS; i += 1) await person.step()
     await person.finish()

@@ -2,7 +2,15 @@ import { cellText, cellView, type CellContext } from '../cell-value.ts'
 import { labelText } from '../../ui/show.ts'
 import { rowName } from '../row-name.ts'
 import type { GridColumn, GridCreate, GridRow } from '../types.ts'
-import type { CellOver, EditMode, EditStart, GridWrites, Mark, RowOver } from '../writing.ts'
+import type {
+  CellOver,
+  EditMode,
+  EditStart,
+  GridWrites,
+  Mark,
+  PastCell,
+  RowOver,
+} from '../writing.ts'
 import {
   drawnName,
   isAskable,
@@ -27,6 +35,7 @@ import type { Meanwhile } from './known-rows.ts'
 import { MISSING, type LookupPart } from './lookup.ts'
 import { cellsText } from './messages-cells.ts'
 import { newRowsOf } from './new-rows.ts'
+import { oldValue, restoreUse, stoodThere, type RestoreAt } from './old-values.ts'
 import { readCell, type CellValue } from './read-cell.ts'
 import type { RefusalCode } from './refusal-text.ts'
 import type { UndoCode } from './undo-codes.ts'
@@ -486,6 +495,43 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     else refuse(read.kind === 'refused' ? read.code : 'not_supported')
   }
 
+  function restoreAt(read: GridRow, past: PastCell): RestoreAt | null {
+    const column = byKey.get(spotKey(past))
+    const spot = column === undefined ? null : spotOf(column)
+    if (column === undefined || spot === null || store.seen().closed.has(read.id)) return null
+    const row = { ...read, ...asRead(read) }
+    const isUndoing = store.seen().isUndoing(row.id, spot)
+    return {
+      ...{ past, column, spot, row, isUndoing },
+      ...{ rule: ruleFor(column), drawn: drawnAt(row, column) },
+    }
+  }
+  const restorable: CellWrites['restorable'] = (row, past) => {
+    const found = restoreAt(row, past)
+    return found === null ? null : restoreUse(found)
+  }
+  const restore: CellWrites['restore'] = (read, past) => {
+    const found = restoreAt(read, past)
+    if (found === null || restoreUse(found) !== 'open') return null
+    const { column, spot, rule, row } = found
+    const value = oldValue(past.old, column, rule)
+    if (value === undefined) return null
+    const place = { ...at(row, column), stood: stoodThere(past, row, spot) }
+    if (isChosenName(value)) {
+      // Whether others see the record with this company nobody has said: the server is asked, and then the person.
+      const { id, name } = value
+      const look = { ...lookupOf(column, [{ text: name, id }]), isChosen: true } as const
+      store.lookUp(place, { text: name, look, shown: name })
+      return column.path
+    }
+    const name = nameOf(row.id, spot)
+    const isDay = column.write?.happened === true && typeof value === 'string'
+    if (isDay && value > today()) ahead.set(name, value)
+    else ahead.delete(name)
+    store.write(place, { text: editText(value, rule, locale), value })
+    return column.path
+  }
+
   const forget = (row: GridRow, column: GridColumn): boolean => {
     const problem = problemAt(row, column)
     // Of a new row it is all of it that is not saved: one key must not take away what was typed there.
@@ -616,6 +662,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     isUnsavedRow,
     known,
     ...{ textOf, typedIn, ask, beside, groundOf, numberIn, shownText, isOfRule, marked, step },
+    ...{ restorable, restore },
     onShut: (edit, run) => {
       shut = { edit, run }
     },
