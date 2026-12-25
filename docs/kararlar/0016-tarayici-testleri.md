@@ -40,7 +40,7 @@ Depoda 3.984 test var, ama ekran, sunucu ve veri tabanını birlikte gerçek tar
 
 ### 5. Sürekli tümleştirme
 
-Ayrı iş (`browser-tests`), öteki işlerle aynı anda koşar. Hiçbir iş onu beklemez.
+Ayrı iş (`browser-tests`), öteki işlerle aynı anda ve iki yarı halinde koşar (`--shard`): hepsi tek koşuda beş dakikalık sınırı aştı. Hiçbir iş onu beklemez.
 
 ## Kapsanan senaryolar
 
