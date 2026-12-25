@@ -401,6 +401,55 @@ describe('putting the rules to them', () => {
     },
   )
 
+  it('a second time changes records: that is the one that is undone', async () => {
+    all.says.write = [did(340), did(5, 'op-2')]
+    await opened(counts(340), counts(5))
+    all.run.apply()
+    await pass(HOLD_MS)
+    all.leave()
+    all.enter()
+    await pass(OPEN_MS + HOLD_MS)
+    all.run.apply()
+    await pass(HOLD_MS)
+    expect(seen().applied).toEqual({ operationId: 'op-2', changed: 5 })
+    all.run.undo()
+    expect(all.asked.at(-1)).toBe('undo op-2 3')
+  })
+
+  it('takes no press for "Uygula" when it comes beside "Geri al"', async () => {
+    let answer: (one: Answer) => void = () => undefined
+    await opened(counts(3))
+    all.run.apply()
+    await pass(HOLD_MS)
+    all.says.count = [new Promise<Answer>((resolve) => (answer = resolve))]
+    all.leave()
+    all.enter()
+    await pass(OPEN_MS + HOLD_MS)
+    expect(seen().isHeld).toBe(false)
+    answer(counts(5))
+    await pass(0)
+    expect(seen()).toMatchObject({ counted: { is: 'will' }, isHeld: true })
+    expect(sent(all.run.apply)).toBe(0)
+  })
+
+  it('without an answer when it was sent again by itself: that is not forgotten', async () => {
+    all.says.write = [no('service_busy'), no('network_error'), no('forbidden')]
+    await opened(counts(3))
+    all.run.apply()
+    await pass(5_000)
+    expect(seen()).toMatchObject({ stuck: { why: 'unknown' }, told: null })
+  })
+
+  it('without an answer and then sent again by the person: that is not forgotten either', async () => {
+    all.says.write = [no('internal_error'), no('forbidden')]
+    await opened(counts(3))
+    all.run.apply()
+    await pass(HOLD_MS)
+    all.run.retry()
+    await pass(HOLD_MS)
+    expect(seen()).toMatchObject({ stuck: { why: 'unknown' }, told: null })
+  })
+
   it('for somebody who is not the one of the page asks who is there', async () => {
     all.says.write = [no('person_changed')]
     await opened(counts(3))
@@ -476,6 +525,24 @@ describe('whoever goes to another page', () => {
     await pass(0)
     expect(all.asked.at(-1)).toBe('apply rules-1 1')
     expect(seen().applied?.changed).toBe(3)
+  })
+
+  it('and only drops by before it has counted finds it counted the next time', async () => {
+    let answer: (one: Answer) => void = () => undefined
+    all.says.write = [new Promise<Answer>((resolve) => (answer = resolve))]
+    all.says.count = [counts(3), new Promise<Answer>(() => undefined), counts(5)]
+    all.enter()
+    await pass(OPEN_MS + HOLD_MS)
+    all.run.apply()
+    all.leave()
+    answer(no('rules_changed'))
+    await pass(0)
+    all.enter()
+    await pass(100)
+    all.leave()
+    all.enter()
+    await pass(OPEN_MS)
+    expect(seen()).toMatchObject({ told: { is: 'rules_changed' }, counted: { is: 'will' } })
   })
 
   it('and signs out sends nothing any more', async () => {

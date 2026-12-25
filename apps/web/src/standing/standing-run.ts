@@ -354,6 +354,8 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
         if (page !== mine) return
         page = null
         clearTimeout(timer)
+        // A count that is given up here is still owed: whoever comes back may find nothing else asking for it.
+        if (counting !== null) isDue = true
         leaveCount()
         if (Date.now() - mine.since >= SEEN_MS) isUnseen = false
       }

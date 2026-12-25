@@ -208,6 +208,21 @@ describe('the strip over a table of rules', () => {
     expect(api.calledWith(REVERT)).toHaveLength(1)
   })
 
+  it('applies, not undoes, with "Uygula" where it stands beside "Geri al"', async () => {
+    const api = await open()
+    await click(button('Uygula'))
+    await pass(HOLD_MS)
+    api.routes.set(FILLS, counts(5))
+    await go(at('m/rules/lift_list'))
+    await go(at('m/rules/rule_list'))
+    await pass(OPEN_MS + HOLD_MS)
+    button('Geri al')
+    await click(button('Uygula'))
+    await pass(1)
+    expect(api.calledWith(APPLY)).toHaveLength(2)
+    expect(api.calledWith(REVERT)).toHaveLength(0)
+  })
+
   it('shows the button that has just come as locked, does not give it the focus, and takes a held key once', async () => {
     const api = await open()
     const apply = button('Uygula')
