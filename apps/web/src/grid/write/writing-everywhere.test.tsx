@@ -2,17 +2,7 @@ import { act } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
 import { column } from '../../test/grid-fixtures.ts'
-import {
-  all,
-  cellAt,
-  click,
-  press,
-  query,
-  rowAt,
-  scrollBy,
-  setupGrid,
-  text,
-} from '../test-support.tsx'
+import { all, cellAt, click, press, query, rowAt, scrollBy, setupGrid } from '../test-support.tsx'
 import type { GridView } from '../types.ts'
 import {
   box,
@@ -116,20 +106,30 @@ function toEdge(): number {
 }
 
 describe('a number of another record', () => {
-  it('typed before its row is there is looked up whole, and so is the one after it', async () => {
-    const { woods, asked } = await openGuarded()
-    const coming = toEdge()
-    touch(coming, 'Bekçi')
+  it('typed before its cell can be opened is looked up whole, and so is the one after it', async () => {
+    const { woods, asked } = await openGuarded({ kitLater: true })
+    touch(2, 'Bekçi')
     keys('K', '-', '1', 'Enter', 'K', '-', '2', 'Enter')
     expect(box()).toBeNull()
-    await woods.answerRows()
+    woods.kitComes()
     press('Escape')
     await settle()
     expect(asked).toEqual(['K-1', 'K-2'])
     expect(changes(woods)).toEqual([
-      [`tree-${String(coming)}`, { guard: { id: 'guard K-1' } }],
-      [`tree-${String(coming + 1)}`, { guard: { id: 'guard K-2' } }],
+      ['tree-2', { guard: { id: 'guard K-1' } }],
+      ['tree-3', { guard: { id: 'guard K-2' } }],
     ])
+  })
+
+  it('is not looked up in part where its row comes half way', async () => {
+    const { woods, asked } = await openGuarded()
+    touch(toEdge(), 'Bekçi')
+    keys('K', '-')
+    await woods.answerRows()
+    keys('1', 'Enter')
+    await settle()
+    expect([box(), asked, woods.sent.length]).toEqual([null, [], 0])
+    expect(lost()).toEqual(['Satır yükleniyor, gelince yazın.'])
   })
 
   it('whose record leaves the list half typed is not looked up: it is listed, and no cell takes the rest', async () => {
@@ -173,7 +173,7 @@ describe('the sheet of a phone', () => {
     expect(lost()).toEqual([NO_CELL])
   })
 
-  it('is there again for the next row once that has come, with what was typed meanwhile', async () => {
+  it('is there again for the next row once that has come', async () => {
     const { woods } = await openGuarded()
     const coming = toEdge()
     touch(coming - 1, 'Boy')
@@ -181,9 +181,9 @@ describe('the sheet of a phone', () => {
     typeInto('7')
     keys('Enter')
     expect(sheet()).toBeNull()
-    keys('8')
     await woods.answerRows()
-    expect([sheet() !== null, box()?.value]).toEqual([true, '8'])
+    expect([sheet() !== null, box()?.value]).toEqual([true, '3'])
+    typeInto('8')
     click(button('Kaydet'))
     await settle()
     expect(changes(woods)).toEqual([
@@ -192,58 +192,22 @@ describe('the sheet of a phone', () => {
     ])
   })
 
-  it('opens for a row that was touched twice on its way; touching another one lets go of it', async () => {
+  it('does not open for a row that is on its way: that is said, and another touch opens it then', async () => {
     const { woods } = await openGuarded()
     const coming = toEdge()
     touch(coming, 'Bekçi')
+    expect(lost()).toEqual([])
     touch(coming, 'Bekçi')
-    touch(coming + 1, 'Bekçi')
-    touch(coming + 1, 'Bekçi')
+    expect(lost()).toEqual(['Satır yükleniyor, gelince yazın.'])
     await woods.answerRows()
-    expect(sheet()?.querySelector('h2')?.textContent).toContain(String(coming + 1))
+    expect(sheet()).toBeNull()
+    touch(coming, 'Bekçi')
+    expect(sheet()?.querySelector('h2')?.textContent).toContain(String(coming))
+    expect(lost()).toEqual([])
   })
 })
 
 describe('the list of what was not saved', () => {
-  /** A height that is no number, and letters that wait in a row that has not come. */
-  const waiting = async (): Promise<Woods> => {
-    const { woods } = await openGuarded()
-    click(at(2, 'Boy'))
-    press('u')
-    typeInto('uzun')
-    press('Enter')
-    press('Escape')
-    click(button('1 hücre kaydedilmedi'))
-    const coming = toEdge()
-    touch(coming, 'Bekçi')
-    keys('K', '-', '9')
-    expect(text('.grid-active')).toContain('K-9')
-    return woods
-  }
-  const LOST = 'Bekçi sütununa yazdığınız “K-9” kaydedilmedi: hücre daha açılmamıştı.'
-
-  it('the way to a cell lets go of what waits, and that is still said there', async () => {
-    const woods = await waiting()
-    pressOn(button('Hücreye git'))
-    expect([standsAt(), box()?.value]).toEqual(['A2 · Boy', 'uzun'])
-    expect(lost()).toEqual([LOST])
-    await woods.answerRows()
-    expect(woods.sent).toHaveLength(0)
-    // Until they choose another one.
-    click(at(3, 'Boy'))
-    expect(lost()).toEqual([])
-  })
-
-  it('so does giving one up, and it leads into no cell', async () => {
-    const woods = await waiting()
-    pressOn(button('Vazgeç'))
-    keys('7')
-    await woods.answerRows()
-    await settle()
-    expect([box(), woods.sent.length]).toEqual([null, 0])
-    expect(lost()).toEqual([`${LOST} ${NO_CELL}`])
-  })
-
   it('the way there writes what is in the open box first', async () => {
     const { woods, asked } = await openGuarded()
     click(at(2, 'Boy'))

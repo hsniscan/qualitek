@@ -24,6 +24,13 @@ describe('the page to ask for next', () => {
     expect(nextPage(read(4, 5), sight(510, 530, -1), 10_000)).toBeNull()
   })
 
+  it('is then the one that is near below: whoever has scrolled up types downwards', () => {
+    expect(nextPage(read(4, 5), sight(530, 551, -1), 10_000)).toBe(6)
+    expect(nextPage(read(4, 5), sight(530, 550, -1), 10_000)).toBeNull()
+    expect(nextPage(read(5), sight(530, 551, -1), 10_000)).toBe(4)
+    expect(nextPage(read(4, 5), sight(530, 551, -1), 560)).toBeNull()
+  })
+
   it('starts with the page the person comes to first where two are on screen', () => {
     expect(nextPage(read(), sight(290, 310), 10_000)).toBe(2)
     expect(nextPage(read(), sight(290, 310, -1), 10_000)).toBe(3)

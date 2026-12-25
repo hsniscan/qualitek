@@ -76,7 +76,7 @@ export interface OpenTipProps extends CellTipProps {
 /** Why nothing happened: said under the table until the person goes on. */
 export type Hint = Exclude<CellUse, 'open'> | 'required' | 'one_cell' | 'box_open'
 
-/** Typed while its cell was still on its way: into that one, and on from there. */
+/** Typed before its cell could be opened: into that one, and on from there. */
 export interface TypedEarly {
   readonly text: string
   /** Where it began. */
@@ -101,9 +101,9 @@ export interface Lost extends TypedEarly {
 
 /**
  * Said also before what writing takes is there, until the person chooses another cell: what was typed and is in
- * no cell, a key that came too early, one on no cell at all; that no more is kept, or taken at all.
+ * no cell, a key that came too early or before its row, one on no cell at all; that no more is kept, or taken at all.
  */
-export type Early = Lost | 'not_ready' | 'no_cell' | 'full' | 'no_right'
+export type Early = Lost | 'not_ready' | 'row_coming' | 'no_cell' | 'full' | 'no_right'
 
 export interface WriteStatusProps {
   readonly writes: GridWrites

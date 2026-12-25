@@ -113,7 +113,7 @@ describe('leaving a table with a cell that waits for another one', () => {
     expect(getContainer().textContent).not.toContain('hücre kaydedilmedi')
     expect(api.calledWith(`POST ${API}/records/thing/options`)).toHaveLength(1)
   })
-  it('counts what was typed into a row that is still on its way with those that were not saved', async () => {
+  it('a row that is still on its way has taken nothing that could be left behind', async () => {
     await open(50)
     await write(1, 'DR-7')
     expect(getContainer().textContent).toContain('1 hücre kaydedilmedi')
@@ -129,7 +129,8 @@ describe('leaving a table with a cell that waits for another one', () => {
       )
     })
     press('P')
+    expect(getContainer().textContent).toContain('Satır yükleniyor, gelince yazın.')
     await go(at('settings'))
-    expect(dialog()?.textContent).toContain('2 hücre kaydedilmedi')
+    expect(dialog()?.textContent).toContain('1 hücre kaydedilmedi')
   })
 })

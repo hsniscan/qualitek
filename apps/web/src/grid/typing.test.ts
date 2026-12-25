@@ -3,6 +3,7 @@ import {
   hasLetters,
   isFull,
   isTyped,
+  lastRecord,
   NOTHING_TYPED,
   strokeOf,
   typingText,
@@ -58,8 +59,19 @@ describe('what is typed before a cell is open', () => {
     const cells = Array.from({ length: 21 }, (_, n) => [String(n % 10), 'Enter']).flat()
     const full = after(cells)
     expect([isFull(full), isFull(after(cells.slice(0, -1)))]).toEqual([true, false])
-    // Taken back, there is room for one again.
-    expect(isFull(withoutLast(full) ?? NOTHING_TYPED)).toBe(false)
+    // Nor is there room again after Esc: they would be back in a cell they have left.
+    expect(withoutLast(full)).toEqual(full)
+  })
+
+  it('every cell is for the row it was typed in; into one that is not read nothing leads', () => {
+    const one = withStroke(NOTHING_TYPED, { letter: '1' }, false) ?? NOTHING_TYPED
+    const two = withStroke(one, { way: 'below', record: 'oak' }, false) ?? NOTHING_TYPED
+    const three = withStroke(two, { letter: '2' }, false) ?? NOTHING_TYPED
+    expect([one, two, three].map(lastRecord)).toEqual([undefined, 'oak', 'oak'])
+    expect(withoutLast(three)).toEqual(two)
+    const end = withStroke(three, { way: 'below', record: null }, false) ?? NOTHING_TYPED
+    expect([isFull(end), typingText(end)]).toEqual([true, '1 ↵ 2 ↵ '])
+    expect(withoutLast(end)).toEqual(end)
   })
 
   it('a cell that is emptied or passed by has no letters', () => {

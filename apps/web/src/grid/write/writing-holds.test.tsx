@@ -4,12 +4,11 @@ import {
   all,
   cellAt,
   click,
-  hand,
-  letGo,
   focusIn,
   press,
   query,
   resizeGrid,
+  rest,
   rowAt,
   scrollBy,
   setupGrid,
@@ -61,6 +60,7 @@ function goFar(): number {
   pressOn(rowAt(605), 'click', x)
   return 605
 }
+const COMING = 'Satır yükleniyor, gelince yazın.'
 const button = (name: string): HTMLElement => {
   const found = all('button').find((one) => one.textContent.trim() === name)
   if (found === undefined) throw new Error(`no button ${name}`)
@@ -183,66 +183,80 @@ describe('keys that are pressed before the cell can be opened', () => {
     })
   })
 
-  it('the row is on its way: the same', async () => {
-    const woods = await openWoods({ total: 1_000 })
-    click(at(2, 'Boy'))
-    goFar()
-    keys('1')
-    expect(box()).toBeNull()
-    keys('4')
-    expect(text('.grid-active')).toContain('14')
+  it.each([
+    ['moved on', (row: number) => (row < 3 ? 900 + row : row - 3), 3],
+    ['moved up', (row: number) => (row < 3 ? row : row + 1), null],
+  ] as const)(
+    'every value goes to the tree that stood there when it was typed, though the list has %s',
+    async (_name, order, tree) => {
+      const woods = await openWoods({ kitLater: true })
+      click(at(2, 'Boy'))
+      keys('1', '2', 'Enter', '1', '3', 'Enter', '1', '4')
+      await woods.list(1_000, order)
+      woods.kitComes()
+      keys('Enter')
+      press('Escape')
+      await settle()
+      if (tree === null) {
+        // The one the second was for is there no more: it goes nowhere, nor does what comes after it.
+        expect(changes(woods)).toEqual([['tree-2', { height: 12 }]])
+        expect(text('.grid-lost')).toContain('“13 ↵ 14” kaydedilmedi')
+      } else
+        expect(changes(woods)).toEqual([
+          ['tree-2', { height: 12 }],
+          ['tree-3', { height: 13 }],
+          ['tree-4', { height: 14 }],
+        ])
+    },
+  )
+
+  it('Enter to a row that is not read: what is typed behind it is taken by none, and that is said', async () => {
+    const woods = await openWoods({ kitLater: true })
+    scrollBy({ top: 195 * rowHeight() })
+    click(at(198, 'Boy'))
+    keys('1', '2', 'Enter', '1', '3', 'Enter')
+    expect(text('.grid-lost')).toContain('Bundan sonra yazdıklarınız alınmıyor')
+    keys('1', '4', 'Enter')
+    // Nor do these two lead back into the cell before, where the next value would come behind the first.
+    keys('Escape')
+    press('z', { ctrlKey: true })
     await woods.answerRows()
-    expect(box()?.value).toBe('14')
-    const row = standsAt()
+    keys('1', '5', 'Enter')
+    woods.kitComes()
+    await settle()
+    expect(changes(woods)).toEqual([
+      ['tree-198', { height: 12 }],
+      ['tree-199', { height: 13 }],
+    ])
+    expect(box()).toBeNull()
+  })
+
+  it('taken back with Esc, a value is still for the row it was typed for', async () => {
+    const woods = await openWoods({ kitLater: true })
+    click(at(2, 'Boy'))
+    keys('1', '2', 'Enter', '1', '3', 'Escape', '9')
+    await woods.list(1_000, (row) => (row < 3 ? 900 + row : row - 3))
+    woods.kitComes()
     keys('Enter')
     press('Escape')
     await settle()
-    expect(woods.sent.map((one) => one.changes)).toEqual([{ height: 14 }])
-    expect(row).toBe(`A${woods.sent[0]?.record.slice('tree-'.length) ?? ''} · Boy`)
+    expect(changes(woods)).toEqual([
+      ['tree-2', { height: 12 }],
+      ['tree-3', { height: 9 }],
+    ])
   })
 
-  it('a list that is read anew meanwhile has another row there: it is not opened, and said', async () => {
-    const woods = await openWoods({ total: 1_000 })
+  it('pressed again after Enter has led on from it: what is typed now is for that one', async () => {
+    const woods = await openWoods({ kitLater: true })
     click(at(2, 'Boy'))
-    goFar()
-    keys('7')
-    click(button('Yenile'))
-    await woods.answerRows()
-    expect(box()).toBeNull()
-    const lost = 'Boy sütununa yazdığınız “7” kaydedilmedi: hücre daha açılmamıştı.'
-    expect(text('.grid-lost')).toBe(lost)
-    // Nor does the rest go into the row that is there now; and what was let go of is still said.
-    keys('8', 'Enter', '9', 'Enter')
-    expect(box()).toBeNull()
-    expect(text('.grid-lost')).toBe(
-      `${lost} Hiçbir hücrede değilsiniz. Yazmak için önce bir hücre seçin.`,
-    )
-    // From there an arrow leads on, and then it is written.
-    press('ArrowUp')
-    expect(all('.grid-lost')).toHaveLength(0)
-    keys('8', 'Enter')
+    keys('7', 'Enter')
+    click(at(2, 'Boy'))
+    expect(text('.grid-lost')).toContain('“7” kaydedilmedi')
+    keys('5', 'Enter')
+    woods.kitComes()
     press('Escape')
     await settle()
-    expect(woods.sent.map((one) => one.changes)).toEqual([{ height: 8 }])
-  })
-
-  it('another list, that comes while its row is still on the way: not one of the values goes into it', async () => {
-    const woods = await openWoods({ total: 1_000 })
-    woods.listLater(900, (row) => row + 50)
-    // The rows of before are still there; the person goes on in them, to one that was not read.
-    click(at(2, 'Boy'))
-    goFar()
-    keys('1', '3', 'Enter', '1', '4')
-    await woods.answerRows()
-    keys('.', '5', 'Enter', '1', '5', 'Enter', '1', '6', 'Enter')
-    for (const top of [0, 8_000, 16_000]) {
-      scrollBy({ top })
-      await woods.answerRows()
-    }
-    press('Escape')
-    await settle()
-    expect([woods.sent.length, box()]).toEqual([0, null])
-    expect(text('.grid-lost')).toContain('“13 ↵ 14” kaydedilmedi')
+    expect(changes(woods)).toEqual([['tree-2', { height: 5 }]])
   })
 
   it('Esc takes them back, and so does nothing else in silence', async () => {
@@ -371,23 +385,6 @@ describe('keys that are pressed before the cell can be opened', () => {
     expect(text('.write-hint')).toBe('Bu hücreye yazamazsınız.')
   })
 
-  it('nor one of which that is known only when its row has come', async () => {
-    const woods = await openWoods({
-      total: 1_000,
-      writable: (n) => (n > 200 ? ['note'] : ['height']),
-    })
-    click(at(2, 'Boy'))
-    goFar()
-    keys('7')
-    await woods.answerRows()
-    const lost = 'Boy sütununa yazdığınız “7” kaydedilmedi: bu hücreye yazamazsınız.'
-    expect([box(), text('.grid-lost')]).toEqual([null, lost])
-    keys('8', 'Enter')
-    expect(text('.grid-lost')).toContain(lost)
-    await settle()
-    expect(woods.sent).toHaveLength(0)
-  })
-
   it('nor does the next one when the first is closed, or the one behind it', async () => {
     const woods = await openWoods({
       ...{ kitLater: true, writable: (n) => (n === 3 ? ['note'] : ['height', 'note']) },
@@ -405,6 +402,21 @@ describe('keys that are pressed before the cell can be opened', () => {
     const woods = await openWoods({ kitLater: true, total: 4 })
     click(at(3, 'Boy'))
     keys('1', '2', 'Enter', '1')
+    woods.kitComes()
+    keys('3', 'Enter')
+    await settle()
+    expect(changes(woods)).toEqual([['tree-3', { height: 12 }]])
+    expect(text('.grid-lost')).toContain('“1” kaydedilmedi')
+  })
+
+  it('nor into one that has come behind it by then', async () => {
+    let length = 4
+    const woods = await openWoods({ kitLater: true, total: 4, length: () => length })
+    click(at(3, 'Boy'))
+    keys('1', '2', 'Enter', '1')
+    length = 6
+    await woods.renew()
+    expect(rowAt(4)?.textContent).toContain('A4')
     woods.kitComes()
     keys('3', 'Enter')
     await settle()
@@ -489,8 +501,10 @@ describe('a cell that is lost', () => {
     })
     press('ArrowRight')
     press('ArrowLeft')
-    keys('8', 'Enter')
+    keys('9', 'Enter')
     await woods.answerRows()
+    rest()
+    keys('8', 'Enter')
     press('Escape')
     await settle()
     expect(changes(woods)).toEqual([['tree-905', { height: 8 }]])
@@ -504,7 +518,6 @@ describe('a cell that is lost', () => {
     length = 300
     await woods.answerRows()
     keys('8', 'Enter')
-    expect(text('.grid-lost')).toContain('“7” kaydedilmedi')
     expect(text('.grid-lost')).toContain('Hiçbir hücrede değilsiniz.')
     await settle()
     expect([box(), woods.sent.length]).toEqual([null, 0])
@@ -530,10 +543,174 @@ describe('a row that is still on its way', () => {
   const loading = async (): Promise<{ woods: Woods; row: number; x: number }> => {
     const woods = await openWoods({ total: 1_000 })
     const x = xOf('Boy')
-    const row = goFar()
-    keys('7')
-    return { woods, x, row }
+    return { woods, x, row: goFar() }
   }
+  const nothing = async (woods: Woods): Promise<void> => {
+    press('Escape')
+    await settle()
+    expect([box(), woods.sent.length, woods.stores.unsaved()]).toEqual([null, 0, 0])
+  }
+
+  it.each([['7'], [' '], ['Enter'], ['F2'], ['Delete'], ['Backspace']])(
+    'takes no key of a text (%j): that is said, and they stay there',
+    async (key) => {
+      const { woods, row } = await loading()
+      expect(press(key).defaultPrevented).toBe(true)
+      expect(text('.grid-lost')).toBe(COMING)
+      expect(rowAt(row)?.contains(document.activeElement)).toBe(true)
+      await woods.answerRows()
+      expect(standsAt()).toBe('A605 · Boy')
+      await nothing(woods)
+    },
+  )
+
+  it('is typed in once it is there, and then nothing is said any more', async () => {
+    const { woods } = await loading()
+    keys('7')
+    await woods.answerRows()
+    rest()
+    keys('8', '5')
+    expect(all('.grid-lost')).toHaveLength(0)
+    keys('Enter')
+    press('Escape')
+    await settle()
+    expect(changes(woods)).toEqual([['tree-605', { height: 85 }]])
+  })
+
+  it('that comes in the middle of a word takes nothing of the rest, nor Enter, nor what follows it', async () => {
+    const { woods } = await loading()
+    keys('7')
+    await woods.answerRows()
+    keys('5', 'Enter', '8', '0', 'Enter')
+    expect(text('.grid-lost')).toBe(COMING)
+    expect(standsAt()).toBe('A605 · Boy')
+    await nothing(woods)
+  })
+
+  it('takes no key that was pressed before it was drawn, though it is heard only then', async () => {
+    const { woods } = await loading()
+    await woods.answerRows()
+    press('7', {}, 5_000)
+    expect(text('.grid-lost')).toBe(COMING)
+    await nothing(woods)
+  })
+
+  it('is the one that is seen, wherever others have moved the list by then', async () => {
+    const { woods } = await loading()
+    woods.insertAbove(2_001)
+    await woods.answerRows()
+    expect(standsAt()).toBe('A604 · Boy')
+    keys('7', 'Enter')
+    press('Escape')
+    await settle()
+    expect(changes(woods)).toEqual([['tree-604', { height: 7 }]])
+  })
+
+  it('read anew it is still waited for', async () => {
+    const { woods } = await loading()
+    keys('7')
+    click(button('Yenile'))
+    await woods.answerRows()
+    expect(standsAt()).toBe('A605 · Boy')
+    await nothing(woods)
+  })
+
+  it('in another list nobody waits for it: they are in no cell', async () => {
+    const { woods } = await loading()
+    await woods.list(900, (row) => row + 50)
+    keys('7', 'Enter')
+    expect(text('.grid-lost')).toContain('Hiçbir hücrede değilsiniz.')
+    await nothing(woods)
+  })
+
+  it('that comes and is closed to them says so, and takes nothing', async () => {
+    const woods = await openWoods({ writable: (n) => (n > 200 ? ['note'] : ['height']) })
+    click(at(2, 'Boy'))
+    goFar()
+    await woods.answerRows()
+    keys('8', 'Enter')
+    expect(text('.write-hint')).toBe('Bu hücreye yazamazsınız.')
+    await nothing(woods)
+  })
+
+  /** Row for row down to the last that is read, and on. */
+  const enterInto = async (): Promise<Woods> => {
+    const woods = await openWoods({ total: 1_000 })
+    scrollBy({ top: 195 * rowHeight() })
+    click(at(199, 'Boy'))
+    keys('7', '5', 'Enter')
+    expect([box(), rowAt(200)?.contains(document.activeElement)]).toEqual([null, true])
+    return woods
+  }
+
+  it('opened under a key that was pressed before, it does not take that either', async () => {
+    const woods = await enterInto()
+    await woods.answerRows()
+    press('8', {}, 5_000)
+    expect([standsAt(), box(), text('.grid-lost')]).toEqual(['A200 · Boy', null, COMING])
+    await settle()
+    expect(changes(woods)).toEqual([['tree-199', { height: 75 }]])
+  })
+
+  it('Enter leads into it: it is opened when it is there, and typed in', async () => {
+    const woods = await enterInto()
+    expect(all('.grid-lost')).toHaveLength(0)
+    await woods.answerRows()
+    // What stands there is marked, to be written over.
+    expect([standsAt(), box()?.value, box()?.selectionEnd]).toEqual(['A200 · Boy', '3', 1])
+    keys('8', 'Enter')
+    press('Escape')
+    await settle()
+    expect(changes(woods)).toEqual([
+      ['tree-199', { height: 75 }],
+      ['tree-200', { height: 8 }],
+    ])
+  })
+
+  it('but not once a letter was typed too early, or it is not wanted', async () => {
+    const woods = await enterInto()
+    keys('8')
+    await woods.answerRows()
+    keys('0', 'Enter')
+    expect([standsAt(), box()]).toEqual(['A200 · Boy', null])
+    await settle()
+    expect(changes(woods)).toEqual([['tree-199', { height: 75 }]])
+    press('ArrowUp')
+    rest()
+    press('Enter')
+    press('Escape')
+  })
+
+  it.each([
+    ['Esc', () => press('Escape')],
+    [
+      'going to another field',
+      () => {
+        act(() => {
+          query('#before').focus()
+        })
+      },
+    ],
+  ])('%s, and it is not opened when it comes', async (_name, leave) => {
+    const woods = await enterInto()
+    leave()
+    const { activeElement } = document
+    await woods.answerRows()
+    expect([rowAt(200)?.textContent.includes('A200'), box()]).toEqual([true, null])
+    // Nobody is brought back to the table by it.
+    if (activeElement === query('#before')) expect(document.activeElement).toBe(activeElement)
+    else expect(standsAt()).toBe('A200 · Boy')
+  })
+
+  it('Tab in the middle of typing does not lead out of the table; of who only looks around it does', async () => {
+    const woods = await enterInto()
+    expect(press('Tab').defaultPrevented).toBe(true)
+    expect(text('.grid-lost')).toBe(COMING)
+    rest()
+    expect(press('Tab').defaultPrevented).toBe(false)
+    await settle()
+    expect(woods.sent).toHaveLength(1)
+  })
 
   // Drawn anew between the two, it tells of no click.
   it.each([[['click']], [['pointerdown']], [['pointerdown', 'click']]])(
@@ -541,9 +718,11 @@ describe('a row that is still on its way', () => {
     async (events) => {
       const { woods, row, x } = await loading()
       for (const kind of events) pressOn(rowAt(row - 1), kind, x)
-      expect(text('.grid-lost')).toContain('“7” kaydedilmedi')
-      keys('9', 'Enter')
+      keys('9')
+      expect(text('.grid-lost')).toBe(COMING)
       await woods.answerRows()
+      rest()
+      keys('9', 'Enter')
       press('Escape')
       await settle()
       expect(changes(woods)).toEqual([[`tree-${String(row - 1)}`, { height: 9 }]])
@@ -561,47 +740,19 @@ describe('a row that is still on its way', () => {
     expect(box()).toBeNull()
     keys('9')
     await woods.answerRows()
-    press('Enter')
+    keys('9', 'Enter')
     press('Escape')
     await settle()
-    expect(changes(woods).slice(0, 1)).toEqual([['tree-199', { height: 75 }]])
-    expect(woods.sent.map((one) => one.changes)).toEqual([{ height: 75 }, { height: 9 }])
+    expect(changes(woods)).toEqual([['tree-199', { height: 75 }]])
     expect(woods.stores.unsaved()).toBe(0)
   })
 
-  it('pressed where it is already, it is still that cell with its letters', async () => {
-    const { woods, row, x } = await loading()
-    pressOn(rowAt(row), 'pointerdown', x)
-    pressOn(rowAt(row), 'click', x)
-    keys('5')
-    await woods.answerRows()
-    expect(box()?.value).toBe('75')
-  })
-
-  it.each(['mouse', 'touch', 'pen'] as const)(
-    'pressed again after Enter has led on from it (%s): what is typed now is for that one',
-    async (by) => {
-      const { woods, row, x } = await loading()
-      keys('Enter')
-      const element = rowAt(row) ?? document.body
-      hand('pointerdown', element, { by, x })
-      letGo(element, element, { by, x })
-      expect(text('.grid-lost')).toContain('“7” kaydedilmedi')
-      keys('5', 'Enter')
-      await woods.answerRows()
-      press('Escape')
-      await settle()
-      expect(changes(woods)).toEqual([[`tree-${String(row)}`, { height: 5 }]])
-    },
-  )
-
-  it('could not be read: asked for again, the letters go on waiting', async () => {
+  it('could not be read: asked for again, they are still in it', async () => {
     let isDown = false
     const woods = await openWoods({ total: 1_000, isDown: () => isDown })
     click(at(2, 'Boy'))
     isDown = true
     goFar()
-    keys('7')
     await woods.answerRows()
     const again = button('Yeniden dene')
     const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
@@ -612,10 +763,9 @@ describe('a row that is still on its way', () => {
     expect(down.defaultPrevented).toBe(true)
     isDown = false
     click(again)
-    keys('5')
     await woods.answerRows()
-    expect(box()?.value).toBe('75')
-    expect(all('.grid-lost')).toHaveLength(0)
+    keys('7', '5')
+    expect([standsAt(), box()?.value]).toEqual(['A605 · Boy', '75'])
   })
 })
 
@@ -651,20 +801,6 @@ describe('the way to a cell of the list', () => {
     await woods.list(5, (row) => row)
     expect([standsAt(), box()?.value]).toEqual(['A2 · Boy', 'uzun'])
     expect(text('.grid-status')).not.toContain('gidiliyor')
-  })
-
-  it('what was let go of when they set out is still said where it has led', async () => {
-    const { woods } = await away()
-    const x = xOf('Boy')
-    scrollBy({ top: 300 * rowHeight() })
-    pressOn(query('.grid-row.is-coming'), 'click', x)
-    keys('7')
-    click(button('Hücreye git'))
-    const lost = 'Boy sütununa yazdığınız “7” kaydedilmedi: hücre daha açılmamıştı.'
-    expect(text('.grid-lost')).toBe(lost)
-    await woods.list(5, (row) => row)
-    expect([standsAt(), box()?.value]).toEqual(['A2 · Boy', 'uzun'])
-    expect(text('.grid-lost')).toBe(lost)
   })
 
   it('what is typed on the way is taken by no cell, and that is said', async () => {

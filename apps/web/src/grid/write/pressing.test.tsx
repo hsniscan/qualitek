@@ -8,6 +8,7 @@ import {
   letGo,
   press,
   query,
+  rest,
   rowAt,
   scrollBy,
   setupGrid,
@@ -35,6 +36,7 @@ installDialogDouble()
 vi.setConfig({ testTimeout: 30_000 })
 
 const NO_CELL = 'Hiçbir hücrede değilsiniz. Yazmak için önce bir hücre seçin.'
+const COMING = 'Satır yükleniyor, gelince yazın.'
 const at = (row: number, name: string): HTMLElement => cellAt(row, placeOf(name))
 const keys = (...pressed: readonly string[]): void => {
   for (const key of pressed) {
@@ -343,32 +345,39 @@ describe('Enter in a row that is far from what is on screen', () => {
     for (const n of [2_001, 2_002, 2_003]) woods.insertAbove(n)
   }
 
-  it('leads to the one that comes after it, wherever that is by now', async () => {
+  it('writes in that one; the next is still on its way, and is the one they see then', async () => {
     const woods = await away(three)
     keys('9', '1', 'Enter', '8', '8', 'Enter', '7', 'Enter')
+    expect(lost()).toEqual([COMING])
     await woods.answerRows()
+    // Three have come in above, and this is what stands under their hands.
+    expect(standsAt()).toBe('A0 · Boy')
+    rest()
+    keys('8', 'Enter')
     press('Escape')
     await settle()
     expect(changes(woods)).toEqual([
       ['tree-2', { height: 91 }],
-      ['tree-3', { height: 88 }],
-      ['tree-4', { height: 7 }],
+      ['tree-0', { height: 8 }],
     ])
   })
 
   it.each([
-    ['ArrowDown', 3],
-    ['ArrowUp', 1],
-  ])('so does an arrow (%s)', async (key, tree) => {
+    ['ArrowDown', 0],
+    ['ArrowUp', 2_002],
+  ])('the same with an arrow (%s)', async (key, tree) => {
     const woods = await away(three)
-    keys(key, '8', 'Enter')
+    keys(key, '9', 'Enter')
     await woods.answerRows()
+    expect(standsAt()).toBe(`A${String(tree)} · Boy`)
+    rest()
+    keys('8', 'Enter')
     press('Escape')
     await settle()
     expect(changes(woods)).toEqual([[`tree-${String(tree)}`, { height: 8 }]])
   })
 
-  it('and to none when their row has left: what was typed after it is said', async () => {
+  it('writes in that one also where it has left the list, and nothing goes into another', async () => {
     const woods = await away((forest) => {
       for (let n = 0; n < 120; n += 1) forest.insertAbove(3_000 + n)
     })
@@ -377,11 +386,10 @@ describe('Enter in a row that is far from what is on screen', () => {
     keys('5', 'Enter')
     await settle()
     expect(changes(woods)).toEqual([['tree-2', { height: 91 }]])
-    expect(lost().join()).toContain('“88” kaydedilmedi')
-    expect(lost().join()).toContain(NO_CELL)
+    expect(lost()).toEqual([COMING])
   })
 
-  it('also where the row that has its number is on the page after: not into that one, nor by its rights', async () => {
+  it('also where the row that has its number is on the page after: that one is seen, with its own rights', async () => {
     const woods = await openWoods({ writable: (n) => (n === 103 ? ['note'] : ['height', 'note']) })
     const height = parseFloat(query('.grid-scroller').style.getPropertyValue('--grid-row'))
     scrollBy({ top: 95 * height })
@@ -391,24 +399,23 @@ describe('Enter in a row that is far from what is on screen', () => {
     await woods.renew()
     expect(rowAt(120)?.textContent).toContain('A123')
     keys('9', '1', 'Enter')
-    keys('ArrowRight', 'ArrowLeft', '8', '8', 'Enter')
+    expect(standsAt()).toBe('A103 · Boy')
+    keys('8', '8', 'Enter')
+    expect(text('.write-hint')).toBe('Bu hücreye yazamazsınız.')
     await woods.answerRows()
     press('Escape')
     await settle()
-    expect(changes(woods)).toEqual([
-      ['tree-99', { height: 91 }],
-      ['tree-100', { height: 88 }],
-    ])
+    expect(changes(woods)).toEqual([['tree-99', { height: 91 }]])
   })
 
-  it('and to none in another list: there something else comes after it', async () => {
+  it('and in another list they are in no cell', async () => {
     const woods = await away(three)
-    keys('9', '1', 'Enter', '8', '8')
+    keys('9', '1', 'Enter')
     await woods.list(300, (row) => row * 2)
-    keys('Enter')
+    keys('8', '8', 'Enter')
     await settle()
     expect(changes(woods)).toEqual([['tree-2', { height: 91 }]])
-    expect(lost().join()).toContain('“88” kaydedilmedi')
+    expect(lost()).toEqual([NO_CELL])
   })
 
   it('and to the first row of the list by its own key', async () => {

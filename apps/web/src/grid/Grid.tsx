@@ -54,16 +54,12 @@ export interface GridNow {
 /** Somebody outside the table chose a column. Another request is another object. */
 export interface ColumnRequest {
   readonly path: string
-  /** Its place in the list; left out: the one they are at. */
-  readonly row?: number
-  /** A row under the list, by itself: where that stands changes with the list. */
+  /** By itself, for where it stands changes with the list; left out: the row they are at. */
   readonly record?: GridRow
   /** The cell is opened there. */
   readonly edit?: EditStart
   /** Its row is still looked for: into the table, and on none of its cells yet. */
   readonly isLater?: true
-  /** It has been found: what was let go of on the way is still said there. */
-  readonly isFound?: true
 }
 
 export interface GridProps {
@@ -95,7 +91,7 @@ export interface GridProps {
   /** What "Undo" and "Redo" under the table do: put there by the table, which knows what is being typed. */
   readonly stepRef?: RefObject<((way: Way) => void) | null>
   readonly onHint?: ((hint: Hint, move: number) => void) | undefined
-  readonly onEarly?: ((early: Early | null) => void) | undefined
+  readonly onEarly?: ((early: Early | 'ready' | null) => void) | undefined
 }
 
 const NEVER = (): (() => void) => () => undefined
