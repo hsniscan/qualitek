@@ -43,7 +43,7 @@ export interface TableScreenProps {
   /** Who is signed in here. */
   readonly person: string
   readonly viewId: string
-  /** The menu has it no more: only a window that somebody has typed in is left of it. */
+  /** It was closed to them while it was open: only a window that somebody has typed in is left of it. */
   readonly isGone: boolean
   /** What the section is for; null when its package does not say. */
   readonly description: string | null

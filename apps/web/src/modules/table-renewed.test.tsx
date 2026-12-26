@@ -56,6 +56,7 @@ const MENU = {
     ]),
   ],
 }
+const OTHER_VIEW = VIEW.replace('tariff_list', 'other_list')
 /** The menu once the table is closed to them, and once the whole section is. */
 const without = (modules: number): Handler =>
   ok(
@@ -186,6 +187,8 @@ const grid = (): HTMLElement | null => getContainer().querySelector('[role="grid
 const said = (): string => dialog()?.textContent ?? ''
 const alert = (): string => dialog()?.querySelector('.form-foot .alert')?.textContent ?? ''
 const status = (): string => getContainer().querySelector('.grid-status')?.textContent ?? ''
+const openTab = (): string =>
+  getContainer().querySelector('.module-title [aria-current="page"]')?.textContent.trim() ?? ''
 const boxesIn = (): readonly HTMLInputElement[] => [
   ...document.querySelectorAll<HTMLInputElement>(
     'dialog.form-dialog input, dialog.form-dialog textarea, dialog.form-dialog select',
@@ -571,6 +574,93 @@ describe('a table that is closed to them', () => {
     await click(button('Vazgeç'))
     await click(button('Kaydetmeden kapat'))
     expect(dialog()).toBeNull()
+  })
+
+  it.each([
+    ['a table', 'no', null],
+    ['the first one, that had been closed', 'a', OVER],
+  ])('given %s before the one they are in, they stay in it', async (_what, window_, says) => {
+    const site = await open()
+    site.api.routes.set(OTHER_VIEW, site.api.routes.get(VIEW) as Handler)
+    if (window_ === 'no') site.api.routes.set(PROJECT, without(1))
+    await go(at('settings'))
+    await hears()
+    await pass(50)
+    await go(at('m/tariffs'))
+    await pass(200)
+    await click(button('Tarife ekle'))
+    typeInto(box('KR'), '35')
+    if (window_ === 'a') {
+      site.api.routes.set(PROJECT, without(1))
+      await changed(site, {})
+      await pass(200)
+    }
+    const rows = grid()
+    expect(rows).not.toBeNull()
+    site.api.routes.set(PROJECT, ok(withMenu(MENU)))
+    await hears()
+    await pass(200)
+    expect(openTab()).toBe('Öteki liste')
+    expect(grid()).toBe(rows)
+    expect(says === null ? box('KR').value : texts()[0]).toBe('35')
+    expect(alert()).toBe(says ?? '')
+    // Whoever wants the first one presses it.
+    await go(at('m/tariffs/tariff_list'))
+    await pass(200)
+    expect([openTab(), grid() === null]).toEqual(['Tarife listesi', false])
+  })
+
+  it('is told of once, also where the section is there', async () => {
+    const { site } = await adding.opens()
+    site.api.routes.set(PROJECT, without(1))
+    site.api.routes.set(VIEW, fail(404, 'not_found'))
+    await changed(site, {})
+    await pass(200)
+    expect(alert()).toBe(OVER)
+    expect(getContainer().textContent.split('Bu bölüm bulunamadı')).toHaveLength(2)
+  })
+
+  it('one whose answer was lost says so, also where the box was emptied after it', async () => {
+    const { site } = await adding.opens({ [CREATE]: networkDown })
+    await pass(HOLD_MS)
+    await click(button('Kaydet'))
+    await pass(20_000)
+    typeInto(box('KR'), '')
+    site.api.routes.set(PROJECT, without(1))
+    await hears()
+    await pass(50)
+    expect(alert()).toContain('kaydedilip kaydedilmediği bilinmiyor')
+  })
+
+  it('signed out in another tab: the place of the table is kept once', async () => {
+    const tabs = new Set<EventTarget>()
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class extends EventTarget {
+        constructor() {
+          super()
+          tabs.add(this)
+        }
+        readonly postMessage = (): void => undefined
+        readonly close = (): void => undefined
+      },
+    )
+    const site = await open()
+    await go(at('m/tariffs'))
+    await pass(200)
+    site.api.routes.set(OTHER_VIEW, site.api.routes.get(VIEW) as Handler)
+    site.api.routes.set(PROJECT, without(1))
+    await changed(site, {})
+    await pass(200)
+    expect(grid()).not.toBeNull()
+    site.api.routes.set(ME, gate().handler)
+    act(() => {
+      const data = { is: 'signed_out', person: user.id }
+      for (const tab of tabs) tab.dispatchEvent(new MessageEvent('message', { data }))
+    })
+    await pass(50)
+    expect(grid()).toBeNull()
+    expect(all('.table-placeholder')).toHaveLength(1)
   })
 
   it('a window that was only read already says so now, and goes where nothing is typed', async () => {
