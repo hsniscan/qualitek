@@ -1,12 +1,21 @@
 import { useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type RefObject } from 'react'
 import type { ColumnRequest } from './Grid.tsx'
 import { bandOver, sortedBy } from './GridHead.tsx'
-import { columnAside, HEADING, isOfBrowser, moveBy, rowsInPage, type Cell } from './keys.ts'
-import { isLed, lead, writeOpen } from './lead.ts'
+import {
+  columnAside,
+  HEADING,
+  isMenuKey,
+  isOfBrowser,
+  moveBy,
+  rowsInPage,
+  type Cell,
+} from './keys.ts'
+import { isInEditor, isLed, lead, writeOpen } from './lead.ts'
 import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { RowsSeen } from './row-store.ts'
+import type { MenuAt } from './row-acts.ts'
 import { rowName } from './row-name.ts'
-import type { GridColumn } from './types.ts'
+import type { GridColumn, GridRow } from './types.ts'
 import { standsOn, type ActiveCells } from './use-active-cell.ts'
 import type { Editing } from './use-editing.ts'
 import type { KeptFocus } from './use-kept-focus.ts'
@@ -31,9 +40,14 @@ export interface GridInputOptions {
   readonly editing: Editing
   /** Null: they have chosen another cell. */
   readonly onEarly?: ((early: Early | null) => void) | undefined
+  /** As in GridProps. */
+  readonly onRowMenu?: ((record: GridRow | undefined, at: MenuAt) => void) | undefined
 }
 
-export interface GridInput extends Pick<GridPress, 'onClick' | 'onDoubleClick' | 'onPointerDown'> {
+export interface GridInput extends Pick<
+  GridPress,
+  'onClick' | 'onDoubleClick' | 'onPointerDown' | 'onContextMenu'
+> {
   readonly onKeyDownCapture: (event: KeyboardEvent) => void
   readonly onKeyDown: (event: KeyboardEvent) => void
   readonly onFocus: (event: FocusEvent) => void
@@ -64,7 +78,8 @@ export function useGridInput(options: GridInputOptions): GridInputs {
   }
   const { goTo, leave, active, gone } = cells
   const { editing, onEarly } = options
-  const { gridRef, hold } = options.focus
+  const { gridRef, cellRef, hold } = options.focus
+  const { onRowMenu } = options
   const [first] = inSight.rows
 
   /** The person chooses another cell: what waits for the one before is let go of, and only that is still said. */
@@ -110,8 +125,22 @@ export function useGridInput(options: GridInputOptions): GridInputs {
     lead(gridRef.current)
   })
 
-  const press = useGridPress({ ...options, hold, sortBy, goToPlace })
-  const { onClick, onDoubleClick, onPointerDown } = press
+  /** Under the cell they are in, as far as that is in sight. */
+  const atCell = (): MenuAt => {
+    const cell = (cellRef.current ?? gridRef.current)?.getBoundingClientRect()
+    const room = scrollerRef.current?.getBoundingClientRect()
+    if (cell === undefined || room === undefined) return { x: 0, y: 0, top: 0, isByKey: true }
+    const within = (at: number, from: number, to: number): number =>
+      Math.min(Math.max(at, from), Math.max(from, to))
+    return {
+      x: within(cell.left, room.left, room.right),
+      y: within(cell.bottom, room.top, room.bottom),
+      top: within(cell.top, room.top, room.bottom),
+      isByKey: true,
+    }
+  }
+  const press = useGridPress({ ...options, hold, sortBy, goToPlace, onRowMenu, atCell })
+  const { onClick, onDoubleClick, onPointerDown, onContextMenu } = press
   const onKeyDownCapture = (event: KeyboardEvent): void => {
     if (!editing.refuse(event)) return
     press.goOn()
@@ -136,6 +165,14 @@ export function useGridInput(options: GridInputOptions): GridInputs {
     if (event.key.toLowerCase() === 'g' && event.ctrlKey && !event.altKey && !event.shiftKey) {
       event.preventDefault()
       onJump()
+      return
+    }
+    if (isMenuKey(event)) {
+      // In a heading and in an open cell it is the browser's.
+      const isRow = active !== null && active.row !== HEADING && !isInEditor(event.target)
+      if (onRowMenu === undefined || !isRow) return
+      event.preventDefault()
+      if (!event.repeat) onRowMenu(active.record, atCell())
       return
     }
     if (editing.onKey(event)) {
@@ -177,7 +214,10 @@ export function useGridInput(options: GridInputOptions): GridInputs {
     const isBare = event.target === gridRef.current && active === null && gone === null
     if (isBare && isByKeyboard(event.target)) goToPlace(total === 0 ? HEADING : first, 0)
   }
-  const input = { onKeyDownCapture, onKeyDown, onClick, onDoubleClick, onPointerDown, onFocus }
+  const input = {
+    ...{ onKeyDownCapture, onKeyDown, onFocus },
+    ...{ onClick, onDoubleClick, onPointerDown, onContextMenu },
+  }
   return { input, isPressing: press.isDown }
 }
 

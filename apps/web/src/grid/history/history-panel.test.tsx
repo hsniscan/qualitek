@@ -85,7 +85,7 @@ describe('its button', () => {
     await open()
     expect(opener()).toBeUndefined()
     click(at(2, 'Boy'))
-    expect(query('.grid-now').textContent).toBe('Boy: 3 mGeçmiş')
+    expect(query('.grid-now').textContent).toBe('Boy: 3 mGeçmişSatır işlemleri')
     expect(opener()?.closest('[aria-hidden="true"]')).toBeNull()
     expect(opener()?.getAttribute('aria-haspopup')).toBe('dialog')
   })

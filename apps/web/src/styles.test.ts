@@ -455,6 +455,7 @@ describe('layout the browser alone can show, held to its rules', () => {
   it('gives a shadow only to what opens over the page', () => {
     const shadowed = rules.filter(({ declarations }) => declarations.has('box-shadow'))
     expect(shadowed.flatMap(({ selectors }) => selectors)).toEqual([
+      '.row-menu',
       '.cell-popup',
       '.dialog',
       '.popover',

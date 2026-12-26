@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import {
   createStandingRun,
-  HOLD_MS,
   LONG_WORK_MS,
   OPEN_MS,
   PATIENCE_MS,
@@ -10,6 +9,7 @@ import {
   type RunSeen,
   type StandingRun,
 } from './standing-run.ts'
+import { HOLD_MS } from '../ui/hold.ts'
 
 // Counting what the rules of a table would change, putting them to it, and undoing that (decision 0030, section 5):
 // what is sent and when, whatever the server answers. The words are in strip-text.test.ts.

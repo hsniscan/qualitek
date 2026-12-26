@@ -23,6 +23,7 @@ import {
   type BandAt,
   type GridLayout,
 } from './layout.ts'
+import type { MenuAt } from './row-acts.ts'
 import type { RowsSeen, RowStore } from './row-store.ts'
 import { isWritten } from './cell-use.ts'
 import type { GridColumn, GridRow } from './types.ts'
@@ -96,6 +97,8 @@ export interface GridProps {
   readonly isPaged?: boolean
   /** Opens that page. */
   readonly onRowPage?: ((record: string) => void) | undefined
+  /** The menu of a row is asked for; left out: there is none, and that of the browser stays. */
+  readonly onRowMenu?: ((record: GridRow | undefined, at: MenuAt) => void) | undefined
 }
 
 const NEVER = (): (() => void) => () => undefined

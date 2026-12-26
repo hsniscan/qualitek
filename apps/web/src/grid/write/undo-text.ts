@@ -49,6 +49,7 @@ type Whole =
   | 'opening_unsure'
   | 'deletion_unsure'
   | 'return_unsure'
+  | 'gone_before'
   | 'box_open'
   | 'none'
 
@@ -125,6 +126,12 @@ export function noticeText(
     if (isGoing) return row === '' ? say(unnamed) : say('row_deleted', { row })
     return row === '' ? say('row_back_unnamed') : say('row_back', { row })
   }
+  /** Done in a window: nothing was undone. */
+  const movedText = (): string => {
+    if (notice.moved === 'deletion')
+      return row === '' ? say('deleted_unnamed') : say('other_deleted', { row })
+    return row === '' ? say('moved_back_unnamed') : say('other_back', { row })
+  }
   const placed =
     opening?.isDone === true ? openingText() : listOf([row, ...notice.done.map(changeText)])
 
@@ -133,6 +140,7 @@ export function noticeText(
     const place = listOf([row, ...cells.map(nameOf)])
     return place === '' ? capital(text, locale) : say('with_reason', { place, reason: text })
   }
+  if (notice.moved !== undefined && stayed === null) return { done: movedText(), failed: '' }
   const isDone = stayed === null || notice.done.length > 0 || opening?.isDone === true
   const what = insteadText(notice.done[0]) ?? placed
   const done = !isDone
@@ -173,6 +181,7 @@ export function noticeText(
         return say('opening_unsure')
       case 'deletion_unsure':
       case 'return_unsure':
+      case 'gone_before':
         return row === '' ? say(`${code}_unnamed`) : say(code, { row })
       case 'box_open':
         return say('box_open')

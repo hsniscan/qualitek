@@ -5,6 +5,7 @@ import {
   all,
   click,
   hand,
+  passHold,
   press,
   query,
   resizeGrid,
@@ -702,6 +703,9 @@ class Planter {
     const name = isYes ? 'Kaydı sil' : 'Vazgeç'
     const button = [...dialog.querySelectorAll('button')].find((one) => one.textContent === name)
     if (button === undefined) this.#fail(`no ${name}`)
+    click(button)
+    if (document.querySelector('dialog[open]') === null) this.#fail('answered by a press too soon')
+    passHold()
     click(button)
     if (document.querySelector('dialog[open]') !== null) this.#fail('they are asked once more')
   }

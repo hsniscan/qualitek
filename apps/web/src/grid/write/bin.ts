@@ -4,6 +4,7 @@ import { gone } from './pending-fate.ts'
 import type { Pending, ReadRow } from './pending.ts'
 import { movedStep } from './steps.ts'
 import { settledBehind, versionBefore } from './undo-behind.ts'
+import { forgottenNotice, movedNotice, type Notice } from './undo-notice.ts'
 import { read, rowFrom, type Answered, type SavedWrite, type WriteState } from './write-state.ts'
 
 // A record goes into the bin and comes out of it (decision 0023, NK-3; decision 0029, section 3): by an undoing, whose
@@ -91,16 +92,31 @@ export interface Moved extends InTable {
 }
 export type MovedAt = Answered & { readonly id: string }
 
+/** What the line under the table says of it. */
+const noticeOf = (
+  { record, view, operation, name }: Moved,
+  { id, turn }: MovedAt,
+  did: 'deletion' | 'return',
+  { forgottenAt }: WriteState,
+): Notice | null => {
+  const called = name === undefined ? {} : { name }
+  const code = operation === null ? (`${did}_unsure` as const) : undefined
+  const notice = movedNotice({ ...{ id, view, record }, ...called }, did, code)
+  return turn < forgottenAt ? forgottenNotice(notice) : notice
+}
+
 /** The rows, the lists and the rules of the table have to hear of it; also when it is only possible. */
 const told = (
   state: WriteState,
-  { record, operation }: Moved,
-  { now, end }: MovedAt,
+  moved: Moved,
+  at: MovedAt,
+  did: 'deletion' | 'return',
 ): Pick<WriteState, 'saved' | 'savedAt' | 'notice'> => {
+  const [{ record, operation }, { now, end }] = [moved, at]
   const spots: readonly CellSpot[] = []
   const saved: SavedWrite = { operation: operation ?? '', record, spots, at: now, turn: end }
   return {
-    ...{ saved: [...state.saved, saved], notice: null },
+    ...{ saved: [...state.saved, saved], notice: noticeOf(moved, at, did, state) },
     savedAt: operation === null ? state.savedAt : now,
   }
 }
@@ -113,7 +129,7 @@ export function removed(state: WriteState, moved: Moved, at: MovedAt): WriteStat
   const { record, view, operation } = moved
   const binned = operation === null ? state : intoBin(state, record, at.end)
   return {
-    ...{ ...binned, ...told(state, moved, at) },
+    ...{ ...binned, ...told(state, moved, at, 'deletion') },
     warnings:
       operation === null
         ? state.warnings
@@ -127,15 +143,21 @@ export function removed(state: WriteState, moved: Moved, at: MovedAt): WriteStat
 
 /**
  * The server says so of what somebody else has done, or this person before; also of one that is closed to them. The
- * lists and the rules of the table have to hear of it as well.
+ * lists and the rules of the table have to hear of it as well. `asked`: a window that was to delete it has found that out,
+ * and says so under its table.
  */
 export function foundDeleted(
   state: WriteState,
   record: string,
   { now, end }: Pick<Answered, 'now' | 'end'>,
+  asked?: Pick<Notice, 'id' | 'view' | 'name'>,
 ): WriteState {
   const heard: SavedWrite = { operation: '', record, spots: [], at: now, turn: end }
-  return { ...intoBin(state, record, end), saved: [...state.saved, heard] }
+  const notice =
+    asked === undefined
+      ? {}
+      : { notice: movedNotice({ ...asked, record }, 'deletion', 'gone_before') }
+  return { ...intoBin(state, record, end), saved: [...state.saved, heard], ...notice }
 }
 
 /** It was brought back from the list of what is deleted, whoever had deleted it. `row`: as the answer has it. */
@@ -151,7 +173,7 @@ export function restored(
   const over = isOlder ? versionBefore(state, moved) : 0
   const back = operation === null ? state : outOfBin(state, moved, now, { ...at, over })
   return {
-    ...{ ...back, ...told(state, moved, at) },
+    ...{ ...back, ...told(state, moved, at, 'return') },
     steps: movedStep(back.steps, {
       ...{ id: at.id, view, record, operation, did: 'return', canDelete: row?.can?.delete },
       name: nameNow(state, moved, at),

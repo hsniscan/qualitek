@@ -196,8 +196,14 @@ export interface WriteStore {
   readonly removed: (record: MovedRecord, asked: number) => void
   /** The same of one that was brought back; undoing that deletes it again, and asks. `row`: as the answer has it. */
   readonly restored: (record: MovedRecord & { readonly row: SeenRow | null }, asked: number) => void
-  /** The server says that the record is deleted already, or closed to them: it is drawn so, and is nothing they did. */
-  readonly foundDeleted: (record: string) => void
+  /**
+   * The server says that the record is deleted already, or closed to them: it is drawn so, and is nothing they did.
+   * `asked`: by a window over that table, to be told there.
+   */
+  readonly foundDeleted: (
+    record: string,
+    asked?: { readonly view: string; readonly name?: string },
+  ) => void
   /**
    * There may be a record with this number by now: whatever waits for it is looked up again, and what comes of that is
    * told (`linking`). After `added`: what is linked to a record is undone before it.
@@ -747,8 +753,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     restored: untilEnd(({ row, ...record }, asked) => {
       moved(record, asked, (now, back, at) => restored(now, { ...back, row }, at))
     }),
-    foundDeleted: untilEnd((record) => {
-      change(foundDeleted(state, record, { now: clock.now(), end: nextTurn() }))
+    foundDeleted: untilEnd((record, asked) => {
+      const at = { now: clock.now(), end: nextTurn() }
+      change(foundDeleted(state, record, at, asked && { ...asked, id: newId() }))
       pump()
     }),
     seek: untilEnd((asked, told) => {

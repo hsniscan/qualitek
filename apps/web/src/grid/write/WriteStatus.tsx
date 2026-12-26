@@ -188,9 +188,11 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
   }, [isUnknown, noticeId, onOutdated])
   const waitsFor = active === null ? null : heldText(writes, context, active)
   const isGone = active !== null && seen.closed.has(active.record.id)
-  // Said already, of the press that has deleted it.
+  // Said already, of what has deleted it; not when they type into it all the same.
   const isDeleted =
-    active !== null && seen.deleted.has(active.record.id) && notice?.record !== active.record.id
+    active !== null &&
+    seen.deleted.has(active.record.id) &&
+    (notice?.record !== active.record.id || hint !== null)
   const about =
     isGone || isDeleted
       ? cellsText(locale, isGone ? 'gone' : 'deleted')

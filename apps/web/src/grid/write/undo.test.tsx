@@ -1,7 +1,16 @@
 import { act } from 'react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
-import { all, cellAt, click, press, query, scrollBy, setupGrid } from '../test-support.tsx'
+import {
+  all,
+  cellAt,
+  click,
+  passHold,
+  press,
+  query,
+  scrollBy,
+  setupGrid,
+} from '../test-support.tsx'
 import { add, at as newAt, first, open as openRows, TOTAL, typeAt } from './test-new-rows.ts'
 import {
   box,
@@ -19,6 +28,12 @@ import {
 
 setupGrid()
 installDialogDouble()
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const at = (row: number, name: string): HTMLElement => cellAt(row, placeOf(name))
 const says = (row: number, name: string): string => at(row, name).textContent.trim()
@@ -480,6 +495,7 @@ const said = (): string => dialog()?.textContent ?? ''
 const answer = (name: 'Kaydı sil' | 'Vazgeç'): void => {
   const found = all('dialog[open] button').find((one) => one.textContent === name)
   if (found === undefined) throw new Error(`no ${name}`)
+  passHold()
   click(found)
 }
 

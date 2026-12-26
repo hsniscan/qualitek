@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { translator, type Locale } from '../messages.ts'
 import { fakeRows, TREES, type FakeRows, type FakeRowsOptions } from '../test/grid-fixtures.ts'
+import { HOLD_MS } from '../ui/hold.ts'
 import { GridPanel, type GridPanelProps } from './GridPanel.tsx'
 import type { GridView, RowSource } from './types.ts'
 
@@ -202,6 +203,13 @@ export function press(key: string, held: KeyboardEventInit = {}, ago = 0): Keybo
     document.activeElement?.dispatchEvent(event)
   })
   return event
+}
+
+/** The buttons of a window that has just come take a press from then on; with a clock of the test. */
+export function passHold(): void {
+  act(() => {
+    vi.advanceTimersByTime(HOLD_MS)
+  })
 }
 
 /** What a person types into a field, all at once. */

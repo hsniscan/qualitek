@@ -1,14 +1,21 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactElement, type ReactNode } from 'react'
+import type { Held } from './hold.ts'
 
 export interface ConfirmDialogProps {
   readonly title: string
   readonly children: ReactNode
-  readonly confirmLabel: string
+  /** Null: there is nothing to confirm any more, only to close. */
+  readonly confirmLabel: string | null
   readonly cancelLabel: string
   /** The confirmed action is running (confirmLabel says so): buttons and Escape wait for it. */
   readonly pending: boolean
   /** The element that says why it cannot be confirmed now. */
   readonly closedBy?: string | null
+  /**
+   * Where a press may have been meant for something else (ui/hold.ts): asked of each on a button, and without it nothing
+   * comes of the press. Escape closes it at once.
+   */
+  readonly held?: Held | undefined
   /** More to read than a question. */
   readonly wide?: boolean
   readonly onConfirm: () => void
@@ -22,12 +29,13 @@ export interface ConfirmDialogProps {
  */
 export function ConfirmDialog(props: ConfirmDialogProps): ReactElement {
   const { title, children, confirmLabel, cancelLabel, pending, onConfirm, onCancel } = props
-  const { closedBy = null, wide = false } = props
+  const { closedBy = null, wide = false, held } = props
   const dialogRef = useRef<HTMLDialogElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const confirmClass = `button-primary button-link${closedBy === null ? '' : ' button-closed'}`
   const titleId = useId()
   const textId = useId()
+  const isTaken = (): boolean => held === undefined || held.take()
 
   // A layout effect: closing gives focus back before the page's own effects move it on.
   useLayoutEffect(() => {
@@ -37,6 +45,12 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactElement {
       dialog?.close()
     }
   }, [])
+
+  // Closed by the browser while it could not be left: what comes of it is to be read.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (dialog?.open === false) dialog.showModal()
+  })
 
   useEffect(() => {
     cancelRef.current?.focus()
@@ -62,26 +76,34 @@ export function ConfirmDialog(props: ConfirmDialogProps): ReactElement {
       <p role="status" className="visually-hidden">
         {pending ? confirmLabel : null}
       </p>
-      <div className="dialog-actions">
-        <button
-          type="button"
-          className={confirmClass}
-          // Not `disabled`: the pressed button would lose focus, and the dialog with it.
-          aria-disabled={pending || closedBy !== null}
-          aria-describedby={closedBy ?? undefined}
-          onClick={() => {
-            if (!pending && closedBy === null) onConfirm()
-          }}
-        >
-          {confirmLabel}
-        </button>
+      <div
+        className="dialog-actions"
+        onKeyDown={(event) => {
+          // A key that is held down is one press.
+          if (event.key === 'Enter' && event.repeat) event.preventDefault()
+        }}
+      >
+        {confirmLabel === null ? null : (
+          <button
+            type="button"
+            className={confirmClass}
+            // Not `disabled`: the pressed button would lose focus, and the dialog with it.
+            aria-disabled={pending || closedBy !== null || held?.isHeld === true}
+            aria-describedby={closedBy ?? undefined}
+            onClick={() => {
+              if (isTaken() && !pending && closedBy === null) onConfirm()
+            }}
+          >
+            {confirmLabel}
+          </button>
+        )}
         <button
           ref={cancelRef}
           type="button"
           className="button-secondary"
-          aria-disabled={pending}
+          aria-disabled={pending || held?.isHeld === true}
           onClick={() => {
-            if (!pending) onCancel()
+            if (isTaken() && !pending) onCancel()
           }}
         >
           {cancelLabel}

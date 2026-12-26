@@ -6,6 +6,7 @@ import { historyTr } from './grid/history/messages-history.ts'
 import { pasteTr } from './grid/paste/messages-paste.ts'
 import { writeTr } from './grid/write/messages-write.ts'
 import { messages } from './messages.ts'
+import { deleteTr } from './record-acts/messages-delete.ts'
 
 // The production build in memory: what a browser would be handed (decision 0015, sections 2 and 6).
 
@@ -48,14 +49,18 @@ describe('production build', () => {
   })
 
   // They come with the table (decision 0024): nobody waits for them on the first page.
-  it('loads neither what reads a cell nor the history of a row with the first page', () => {
+  it('loads neither what reads a cell nor the history, the menu or the deletion of a row with the first page', () => {
     const first = [...text('index.html').matchAll(/(?:src|href)="\/([^"]+\.js)"/g)].map(
       (match) => match[1] ?? '',
     )
     expect(first.length).toBeGreaterThan(0)
     for (const name of first) expect(text(name), name).not.toContain(writeTr.dash_is_not_empty)
     for (const name of first) expect(text(name), name).not.toContain(historyTr.left_person)
-    expect(named(/\.js$/).map(text).join('\n')).toContain(historyTr.left_person)
+    for (const name of first) expect(text(name), name).not.toContain(deleteTr.linked_hidden)
+    for (const name of first) expect(text(name), name).not.toContain('row-menu-number')
+    const all = named(/\.js$/).map(text).join('\n')
+    for (const said of [historyTr.left_person, deleteTr.linked_hidden, 'row-menu-number'])
+      expect(all).toContain(said)
   })
 
   // Its button is off the screen for now (decision 0027): nothing of it is handed to a browser.

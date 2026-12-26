@@ -51,6 +51,7 @@ export const UNDO_CODES = [
   'opening_unsure',
   'deletion_unsure',
   'return_unsure',
+  'gone_before',
   'no_longer',
   'box_open',
   'none',

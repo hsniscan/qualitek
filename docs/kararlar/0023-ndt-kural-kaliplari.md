@@ -115,7 +115,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 ## NK-3: kuralı silmek, pencereden değiştirmek, geri almak
 
-Durum: **tasarım** (25 Aralık 2026), 3a-1 yazıldı (26 Aralık 2026; "3a-1'in notları"). Tarafsız denetimden geçti, bulguları işlendi. Proje sahibi 26 Aralık 2026'da üç soruda da öneriyi seçti (130): "Silinenler" penceresi olur, Weld date'li kaynak sorularak silinir, satırlar tek tek silinir. Ekran yazılıyor. Taslak resimler: `ekran-nk3/` (depo dışında).
+Durum: **tasarım** (25 Aralık 2026), 3a-1 ve 3a-2 yazıldı (26 Aralık 2026; "3a-1'in notları", "3a-2'nin notları"). Tarafsız denetimden geçti, bulguları işlendi. Proje sahibi 26 Aralık 2026'da üç soruda da öneriyi seçti (130): "Silinenler" penceresi olur, Weld date'li kaynak sorularak silinir, satırlar tek tek silinir. 3a-2, 3b ile birlikte yayımlanır. Taslak resimler: `ekran-nk3/` (depo dışında).
 
 **Bugün var olan:** silme (rota 9), geri getirme (rota 10), işlemi geri alma (rota 13), çöp kutusunun listesi (rota 1, `deleted: true`), satırın `can.delete` hakkı, "Uygula" şeridi (karar 0030), geçmiş paneli, "Geri al". **Olmayan:** ekrandan silmenin yolu, satır menüsü, dolu açılan pencere. Tabloda sağ tık bugün hücreyi seçer ve tarayıcının menüsünü açar.
 
@@ -382,6 +382,47 @@ Ekranda bir şey görünmez; menüyü ve soruyu 3a-2 getirir. Göç, rota ve pak
 **Ölçüm** (`node bench/records/run.ts --fills`; 100.000 kaynak, 200 kural, dokuz oran, HTTP hariç): sayma ortanca 2,2 sn (en uzun 2,5; sınır 8). `used` olmadan ve onunla dönüşümlü 17'şer ölçüm: 2.157 ve 2.183 ms, yani **yüzde 1,2** (sınır 5).
 
 Testler: motorda `fills-random` (elle hesap `usedByHand`; silinen ve geri gelen kural), `records-fills-apply` (K3 ile K5), `records-write-change`, `view-hidden`, `ready-roles-writes`; kuyrukta `write-store-removed`, `write-store-chains` (art arda silme ve getirme, rastgele), `standing-run`, `undo-text`, `undo` ve silme, geri getirme pencereli `write-store-random` ile `undo-random` dizileri; gerçek sunucuda `undo-queue.db.test.ts` (iki kişi, kaybolan cevap).
+
+### 3a-2'nin notları (26 Aralık 2026)
+
+Silme ekrandadır: menü, soru, retler, telefon. Sunucuda, göçte ve pakette değişiklik yok. "Değiştir" 3c'ye kadar hiç çizilmez; menü onu "Geçmiş"in üstüne alır.
+
+| Yer | İçerik |
+| --- | --- |
+| `grid/use-row-menu.tsx`, `grid/row-menu/RowMenu.tsx`, `grid/row-acts.ts` | Menü. Tür bilmez; işleri `GridPanel`in `rowActs` özelliğinden alır |
+| `modules/use-row-acts.tsx` | Hangi iş, hangi pencere (`canBin`: `bin` var ve tablo `edit: none` değil) |
+| `record-acts/deletion-run.ts` | Bir silme sorusu ve sonu; React bilmez |
+| `record-acts/DeleteQuestion.tsx`, `question-text.ts`, `messages-delete.ts` | Pencere ve sözleri |
+| `modules/sure-request.ts` | Pencereden giden isteğin ortak yolu; 3b ve 3c de onu çağırır |
+| `ui/hold.ts` | Düğme kuralı: `HOLD_MS`, `createHold`, pencereler için `useHold`. Şerit de bunu kullanır |
+| `ui/use-late.ts` | Tabloyla yüklenen parça; gelmeden bir tuşa basan vazgeçmiş sayılır. Geçmiş paneli de bunu kullanır |
+
+**3b ve 3c'nin çağıracakları**
+
+| Ne | Ne verir |
+| --- | --- |
+| `askSurely(send, wasLost)` | `done`, `refused` (nedeniyle), `unknown` ya da `session`. `send` her seferinde aynı istektir. 503 üç kez, cevapsız kalan bir kez kendiliğinden yinelenir. Cevabı kaybolmuş istekten sonra gelen 403, 404, arşiv ve 503 "yapılmadı" demez: sunucu onları isteği daha önce yapıp yapmadığına bakmadan söyler |
+| `ConfirmDialog`un `held` özelliği | Düğmeler basış almadan önce sorar; Esc hemen kapatır |
+| `RowAct` | Menüye yeni madde; `isApart` olan çizginin altında durur |
+
+**Kararın sustuğu yerde seçilenler**
+
+- **"Sil" yalnız okunan tabloda çizilmez** (`edit: none`, örneğin "NDT log"): orada satırın gitmesi işin bittiği sanılırdı. Menüde "Geçmiş" kalır.
+- **Hiçbir hücreye yazamayan ama silebilen kişi** için de yazma kuyruğu açılır: "Geri al" kuyruktadır.
+- **Menü yerine tarayıcınınki** başlıkta, açık kutuda, satırların altındaki boşlukta ve dokunmatikte kalır. Gri, silinmiş ve kaydolmamış satırda hiçbiri açılmaz.
+- **Menüde ve soruda numara bütün yazılır** ("ISO-01001 / SP-01 / W07"): W07 birçok izometride vardır. Silindikten sonraki satır, geri alma cümleleri gibi kısasını yazar ("W07 silindi.").
+- **Cümle ancak bütün yolları cevapta varsa kurulur.** Kullanımdan kalkmış bir yöntemin sütunu tabloda yoksa cümle soruda çıkmaz; çakışma cevabında çıkar, çünkü istek onu da ister.
+- **Kural aynı cümleyi veriyorsa** (not değişmiştir) değişen sütunlar da yazılır.
+- **Bağlı kayıtta kısa numara** aynı adlı ikisi varsa uzar: "SP-01 / W01, SP-02 / W01".
+- **Başkası değiştirdiği için satır artık bu kişinin silebileceği satır değilse** (`can.delete: false`) yeniden basma düğmesi gelmez: "Bu kaydı silme yetkiniz yok."
+- **Kaybolan cevaptan sonra kayıt duruyorsa** (biri geri getirmiş) "silindi" denmez, belirsiz sayılır.
+- **Pencere kapanınca liste** sonuç belirsizse, ret geldiyse ya da satır değiştiyse `store.renew` ile kendiliğinden yenilenir; satırlar oynamaz.
+- **Durum satırının sözü kuyruktan gelir** (`movedNotice`): "NDT-003 silindi." sonraki yazmaya ya da geri almaya kadar durur. Yeni kod `gone_before`: "zaten silinmiş ya da size artık açık değil".
+- **Düğme kuralı Ctrl+Z'nin sorusuna da uygulanır** (`UndoQuestion`): "Kaydı sil" de "Vazgeç" de 0,8 saniye basış almaz.
+
+Testler: `record-acts/*.test.ts`, `grid/row-menu/row-menu.test.tsx`, `modules/table-deleting.test.tsx`, `modules/sure-request.test.ts`, `ui/hold.test.tsx`; `writing-random.test.tsx` menüyü üç yoldan açıp kapatır; hangi türün neyi tuttuğu `libs/engine/tests/ready-linked.test.ts` içinde paketten okunur; tarayıcıda `e2e/tests/row-deleting.spec.ts`.
+
+**Süre** (gerçek Chrome, kendi kurulumu, 5.000 kaynak; dokuz ölçümün ortancası ve en uzunu): menü 7 ve 10 ms, soru 13 ve 15 ms (sınır 200), silmenin sonucu 75 ve 91 ms (sınır 500).
 
 ## Kural yazılınca "NDT oranı" sütunu dolar mı
 
