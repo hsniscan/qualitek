@@ -27,6 +27,9 @@ function ownKey(code: string, { unit }: ValueRule): FormMessageKey {
     case 'required':
     case 'dash_is_not_empty':
     case 'pattern':
+    case 'link_not_found':
+    case 'several_found':
+    case 'lookup_unread':
       return code
     case 'other_unit':
       return unit === undefined ? 'no_unit' : 'other_unit'

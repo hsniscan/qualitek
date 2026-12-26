@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen soru yok. Sonuncular 26 Aralık 2026'da cevaplandı (130 ile 140). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen soru yok. Sonuncular 26 ve 27 Aralık 2026'da cevaplandı (130 ile 141). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
@@ -250,6 +250,11 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 138. **Kalite mühendisi izometri ve spool silemez** (bugünkü gibi). Kayıt: karar 0023.
 139. **Gizlenen sütunun değeri yeni satıra bugünkü gibi gelir,** ayrıca söylenmez. Kayıt: karar 0024.
 140. **"Tabloyu düzenle" parça parça yayımlanır.** Önce sütun ekleme ve doldurma çıkar; içine yazılmış sütun, ikinci parça gelene kadar geri alınamaz ve kaldırılamaz. Ad değiştirme, kaldırma ve geri getirme ikinci parçadadır. Kayıt: karar 0031.
+141. **"Yeni Isometric aç" penceresi Area ve Line'ı da sorar** (27 Aralık 2026). İkisi boş geçilebilir. Kayıt: karar 0024 §10.3.
+     - Yazarsanız o izometriyi bekleyen bütün yeni kaynak satırlarına kendiliğinden gelir; telefonda da böyledir.
+     - Area listeden seçilir, Line'ın numarası yazılır. Programda olmayan bir Line yazarsanız izometri açılmaz, hangi alanın yanlış olduğu söylenir; düzeltir ya da boş bırakırsınız.
+     - Bu iki alanı görme ya da yazma yetkisi olmayan kişiye sorulmaz.
+     - Yalnız bundan sonra açacağınız projelerde vardır (hazır boru paketi 1.6.0).
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

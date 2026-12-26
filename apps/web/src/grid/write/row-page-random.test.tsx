@@ -4,7 +4,12 @@ import { installDialogDouble } from '../../test/dialog-double.ts'
 import { setupGrid } from '../test-support.tsx'
 import type { GridView } from '../types.ts'
 import { LISTS, PLANTING, type Option } from './test-groups.tsx'
-import { openingServer, openingView, type OpeningTable } from './test-opening.tsx'
+import {
+  openingServer,
+  openingView,
+  PLOT_OPENS_GIVING,
+  type OpeningTable,
+} from './test-opening.tsx'
 import {
   add,
   BACK,
@@ -70,7 +75,7 @@ const VIEW: GridView = openingView({
 })
 /** The same where a plot says how high its trees are (section 5.1). */
 const GIVING: GridView = {
-  ...VIEW,
+  ...openingView({ plot: PLOT_OPENS_GIVING, view: VIEW }),
   create: {
     label: { tr: 'Ağaç' },
     carry: [
@@ -83,7 +88,10 @@ const GIVING: GridView = {
     ...{ next: 'tree_no', preset: [] },
   },
 }
-const TALL: Readonly<Record<string, number>> = { 'B-1': 501, 'B-9': 509 }
+/** B-9 says what was typed when it was opened. */
+const TALL: Readonly<Record<string, number>> = { 'B-1': 501 }
+const tallIn = (one: Option | undefined): number | undefined =>
+  (one?.gives as { readonly tall?: number } | undefined)?.tall ?? TALL[one?.label ?? '']
 const TEXTS: Readonly<Record<Name, readonly string[]>> = {
   'Ağaç no': ['W01', 'W02', 'W10', 'A7'],
   Bölge: ['B-1', 'B-2', 'B-9'],
@@ -136,6 +144,7 @@ class Finger {
   /** The table shows only the trees of B-1. */
   readonly #isFiltered: boolean
   given = 0
+  asked = 0
   led = 0
 
   constructor(roll: (sides: number) => number, isGiving = false, isFiltered = false) {
@@ -161,8 +170,10 @@ class Finger {
   async open(): Promise<void> {
     this.#openings = 0
     this.#woods = await openPhone({
-      gives: ({ label }) =>
-        this.#isGiving && TALL[label] !== undefined ? { tall: TALL[label] } : undefined,
+      gives: (one) => {
+        const tall = this.#isGiving ? tallIn(one) : undefined
+        return tall === undefined ? undefined : { tall }
+      },
       ...{
         made: this.#made,
         view: this.#isGiving ? GIVING : VIEW,
@@ -211,6 +222,10 @@ class Finger {
     if (name === 'Tür') return value === 'oak' ? 'Meşe' : 'Çam'
     return typeof value === 'number' || typeof value === 'string' ? String(value) : '?'
   }
+  #tallOf(plot: string): number | undefined {
+    const plots = [...(LISTS['plot_of'] ?? []), ...(this.#added.get('plot_of') ?? [])]
+    return tallIn(plots.find(({ label }) => label === plot))
+  }
   /** After everything that is done: what was sent, and what stands on the page. */
   #look(): void {
     const record = this.#record()
@@ -231,7 +246,9 @@ class Finger {
         // Also where it was red: a number that was asked about is there by now, and any other text never goes.
         const { text } = seen[name]
         if (this.#isGiving && name === 'Boy' && this.#typed.get(id)?.has(name) !== true) {
-          const tall = TALL[this.#textOf('Bölge', values['plot_of'])]
+          const plot = this.#textOf('Bölge', values['plot_of'])
+          const tall = this.#tallOf(plot)
+          if (tall !== undefined && TALL[plot] === undefined) this.asked += 1
           if (tall !== undefined && said !== String(tall))
             this.#fail(`${id} was sent with ${said}, and its plot says ${String(tall)}`)
           if (tall !== undefined) this.given += 1
@@ -324,6 +341,10 @@ class Finger {
     if (!isDropped && isTyped) this.#type(record, name)
     if (isDropped && before.isRefused) this.#untype(record, name)
     // What could not be saved there goes with "Vazgeç" as well, unless it came along.
+    const isGiven =
+      this.#isGiving && name === 'Boy' && before.text === '' && !this.#typed.get(record)?.has(name)
+    // The plot has said it meanwhile, and nobody has typed anything there.
+    if (isDropped && isGiven && now.text === String(this.#tallOf(this.#row()['Bölge'].text))) return
     if (isDropped ? !before.isRefused && now.text !== before.text : now.text !== text)
       this.#fail(`${name}: "${now.text}" stands there`)
   }
@@ -399,14 +420,18 @@ class Finger {
     this.#trail.push('the window of a plot')
   }
   async fillWindow(): Promise<void> {
-    const input = window_()?.querySelector('input')
-    if (input == null) return
-    act(() => {
-      // eslint-disable-next-line @typescript-eslint/unbound-method -- called on the element
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
-      set?.call(input, '1')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    const [input, tall] = window_()?.querySelectorAll('input') ?? []
+    if (input === undefined) return
+    const fillIn = (element: HTMLInputElement, value: string): void => {
+      act(() => {
+        // eslint-disable-next-line @typescript-eslint/unbound-method -- called on the element
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+        set?.call(element, value)
+        element.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    fillIn(input, '1')
+    if (tall !== undefined && this.#roll(3) > 0) fillIn(tall, String(600 + this.#roll(99)))
     await settle()
     act(() => {
       vi.advanceTimersByTime(1_200)
@@ -540,16 +565,18 @@ describe('a row on the page of a phone is saved as it was seen, once, or it is s
 })
 
 describe('the same where the plot says how high its trees are', () => {
-  let given = 0
+  let [given, asked] = [0, 0]
   it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
     const finger = new Finger(dice(seed), true)
     await finger.open()
     for (let i = 0; i < STEPS; i += 1) await finger.step()
     await finger.finish()
     given += finger.given
+    asked += finger.asked
   })
   it.skipIf(SEEDS.length < 16)('and that has happened', () => {
-    if (given < SEEDS.length / 2) throw new Error(String(given))
+    if (given < SEEDS.length / 2 || asked === 0)
+      throw new Error(`${String(given)}, ${String(asked)}`)
   })
 })
 

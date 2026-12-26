@@ -201,6 +201,92 @@ describe('the window asks', () => {
   )
 })
 
+describe('for what the record gives to the row that waits for it', () => {
+  /** A new joint begins with these of its plan, in fields of the same names. */
+  const giving = (names: readonly string[], ...more: readonly FixtureOp[]): JsonObject => {
+    const from = names.map((name) => ({ field: name, from: name }))
+    const carry = [{ field: 'plan', with: ['piece', ...from] }]
+    return change(FOUND, { at: ['views', 'joints', 'new_row', 'carry'], set: carry }, ...more)
+  }
+  const both = (name: string, def: object): readonly FixtureOp[] => [
+    fieldOf('plan', name, def),
+    fieldOf('joint', name, def),
+    { at: ['views', 'joints', 'columns'], set: [...JOINT_VIEW.columns, name] },
+  ]
+  const HAND = { type: 'link', to: 'hand' }
+
+  it('it is asked, and may be left empty: after what is needed, before whose it is', () => {
+    const { plan } = opened(
+      giving(
+        ['zone', 'lead'],
+        ...both('lead', HAND),
+        fieldOf('plan', 'revision', { type: 'text', required: true }),
+        fieldOf('plan', 'owner', { type: 'party' }),
+        { at: ['record_types', 'plan', 'party_field'], set: 'owner' },
+      ),
+    )
+    expect(plan && asked(plan)).toEqual([
+      ['revision', true],
+      ['lead', false],
+      ['zone', false],
+      ['owner', false],
+    ])
+    expect(plan?.form.sections[0]?.fields[1]?.rule).toEqual({ type: 'link', required: false })
+  })
+
+  it('it is asked once where a new record cannot do without it', () => {
+    const needed = fieldOf('plan', 'zone', { type: 'choice', options: 'zones', required: true })
+    const { plan } = opened(giving(['zone'], needed))
+    expect(plan && asked(plan)).toEqual([['zone', true]])
+  })
+
+  it('and is not where only the row before gives it, nor of another record', () => {
+    expect(opened(FOUND)['plan']).toEqual(PLAN)
+    expect(opened(giving(['zone']))['piece']).toEqual(PIECE)
+  })
+
+  it.each([
+    ['a day', { type: 'date' }],
+    ['a person', { type: 'user' }],
+    ['yes or no', { type: 'boolean' }],
+  ])('of %s there is no box: it is left out, and the record is opened without', (_what, def) => {
+    expect(opened(giving(['extra'], ...both('extra', def)))['plan']).toEqual(PLAN)
+  })
+
+  it('of another record it is asked only of whoever finds one by its number', () => {
+    const lead = giving(['lead'], ...both('lead', HAND))
+    const { plan } = opened(lead)
+    expect(plan && asked(plan)).toEqual([['lead', false]])
+    const blind = roleOf({ records: { ...OPENING, hand: [] } })
+    expect(opened(change(lead, blind))['plan']).toEqual(PLAN)
+  })
+
+  it('but not where a number does not say all: it says more, or stands on what is linked beside', () => {
+    const lead = both('lead', HAND)
+    const beside = giving(
+      ['lead'],
+      ...both('lead', { type: 'link', to: 'piece' }),
+      fieldOf('plan', 'like', { type: 'link', to: 'plan' }),
+    )
+    expect(opened(beside)['plan']).toEqual(PLAN)
+    const through = { share: { type: 'number', label: named('share') } }
+    const more = fieldOf('plan', 'lead', { ...HAND, through })
+    expect(opened(giving(['lead'], ...lead, more))['plan']).toEqual(PLAN)
+  })
+
+  it.each(['hidden_fields', 'readonly_fields'])(
+    'and nothing in %s, neither of the record nor of the row: no answer has its name',
+    (list) => {
+      const zoned = giving(['zone'])
+      expect(opened(zoned)['plan']).not.toEqual(PLAN)
+      const closed = change(zoned, roleOf({ [list]: { plan: ['zone'] } }))
+      expect(opened(closed)['plan']).toEqual(PLAN)
+      const shut = change(zoned, roleOf({ [list]: { joint: ['zone'] } }))
+      expect(opened(shut)['plan']).toEqual(PLAN)
+    },
+  )
+})
+
 describe('of whose the record is', () => {
   const PARTIES: readonly FixtureOp[] = [
     fieldOf('plan', 'owner', { type: 'party' }),

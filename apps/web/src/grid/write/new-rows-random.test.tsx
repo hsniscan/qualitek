@@ -19,6 +19,7 @@ import {
   openingServer,
   openingView,
   openTable,
+  PLOT_OPENS_GIVING,
   type OpeningTable,
 } from './test-opening.tsx'
 import { box, noTrees, placeOf, settle, typeInto, type Opened } from './test-table.tsx'
@@ -33,7 +34,8 @@ import { createLocks, createStorage, failure } from './test-writes.ts'
 // - what is done in one row changes nothing in another one;
 // - nothing is saved with the parcel or the height of another plot;
 // - a row in which something was typed is saved, or it is still there and said not to be;
-// - where the plot says how high its trees are, that is saved, but for what they have typed there (section 5.1);
+// - where the plot says how high its trees are, that is saved, but for what they have typed there (section 5.1); so also
+//   where it was typed in the window the plot was opened in;
 // - in a table filtered by a plot the button brings the parcel of the row before along if that is of the same plot, and
 //   else none;
 // - what the server writes by itself is sent only when somebody has typed it, and then it is sent;
@@ -101,8 +103,10 @@ const GIVING: GridView = {
     ...{ next: 'tree_no', preset: [] },
   },
 }
-/** By what it is called; B-2 says nothing. */
-const TALL: Readonly<Record<string, number>> = { 'B-1': 501, 'B-9': 509 }
+/** By what it is called; B-2 says nothing, and B-9 what was typed when it was opened. */
+const TALL: Readonly<Record<string, number>> = { 'B-1': 501 }
+const tallIn = (one: Option | undefined): number | undefined =>
+  (one?.gives as { readonly tall?: number } | undefined)?.tall ?? TALL[one?.label ?? '']
 type World = 'plain' | 'defaults' | 'giving'
 const VIEWS: Readonly<Record<World, GridView>> = {
   ...{ plain: VIEW, defaults: WITH_DEFAULTS, giving: GIVING },
@@ -148,6 +152,15 @@ function textOf(name: Name, value: unknown): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '?'
 }
 
+function fillIn(box_: HTMLInputElement | HTMLSelectElement, value: string): void {
+  const isList = box_ instanceof HTMLSelectElement
+  const { prototype } = isList ? HTMLSelectElement : HTMLInputElement
+  act(() => {
+    Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(box_, value)
+    box_.dispatchEvent(new Event(isList ? 'change' : 'input', { bubbles: true }))
+  })
+}
+
 class Planter {
   #woods!: OpeningTable
   /** The records that can be opened from the table: at the server, whatever page they are on. */
@@ -189,7 +202,7 @@ class Planter {
   #moves = 0
   #undoings = 0
   counts = {
-    led: 0,
+    ...{ led: 0, asked: 0 },
     ...{ saved: 0, refused: 0, loaded: 0, undone: 0, deleted: 0, back: 0, linked: 0, chosen: 0 },
     ...{ given: 0, over: 0 },
   }
@@ -242,9 +255,14 @@ class Planter {
     this.#woods = await openTable({
       made: this.#made,
       ...{
-        view: openingView({ view: VIEWS[this.#world] }),
-        gives: ({ label }) =>
-          this.#world === 'giving' && TALL[label] !== undefined ? { tall: TALL[label] } : undefined,
+        view: openingView({
+          view: VIEWS[this.#world],
+          ...(this.#world === 'giving' ? { plot: PLOT_OPENS_GIVING } : {}),
+        }),
+        gives: (one) => {
+          const tall = this.#world === 'giving' ? tallIn(one) : undefined
+          return tall === undefined ? undefined : { tall }
+        },
         ...(this.#isFiltered ? { given: { plot_of: 'b1' } } : {}),
         total: this.#total,
         tab: this.#tab,
@@ -358,6 +376,15 @@ class Planter {
     const cell = (now.get(id) ?? this.#last.get(id))?.[name]
     return cell !== undefined && cell.text !== '' && !cell.isCarried
   }
+  /**
+   * What the plot has goes with it into a row that was on its way when they typed the plot. That one may have waited
+   * for long to be opened: the row is in the list by then, and nobody has seen the value.
+   */
+  #isOfPlot(id: string, name: Name, changes: object): boolean {
+    const { plot_of: plot, height } = changes as Opened['values']
+    if (name !== 'Boy' || plot === undefined || this.#typed.has(`${id} Boy`)) return false
+    return this.#givenIn(textOf('Bölge', plot)) === textOf('Boy', height)
+  }
   #noteUnder(now: Screen): void {
     const before = new Map(this.#under)
     this.#under.clear()
@@ -404,7 +431,8 @@ class Planter {
           (this.#stood(record, name, value, now) ||
             this.#stoodUnder(record, name, value, now) ||
             this.#stoodReadable(record, name, value, now) ||
-            this.#isTypedOver(record, name, changes, now))
+            this.#isTypedOver(record, name, changes, now) ||
+            this.#isOfPlot(record, name, changes))
         if (!isTheirs)
           this.#fail(`${field} of ${record} became ${JSON.stringify(value)}: that stood not there`)
       }
@@ -501,6 +529,8 @@ class Planter {
         if (tall !== null && sentText !== tall)
           this.#fail(`${id} was opened with ${sentText}, and its plot says ${tall}`)
         if (tall !== null) this.counts.given += 1
+        if (tall !== null && TALL[textOf('Bölge', values['plot_of'])] === undefined)
+          this.counts.asked += 1
         continue
       }
       if (name === 'Boy' && tall !== null) this.counts.over += 1
@@ -532,13 +562,20 @@ class Planter {
   }
 
   #givenIn(plot: string): string | null {
-    const tall = this.#world === 'giving' ? TALL[plot] : undefined
+    const one = listOf('plot_of').find(({ label }) => label === plot)
+    const tall = this.#world === 'giving' ? tallIn(one) : undefined
     return tall === undefined ? null : String(tall)
   }
   /** Nobody has typed there, and nobody knew it, or it is by now what the plot of the row says. */
   #isGiven(id: string, row: Row, [was, is]: readonly string[]): boolean {
     if (this.#world !== 'giving' || this.#typed.has(`${id} Boy`)) return false
     return was === '' || is === this.#givenIn(row['Bölge'].text)
+  }
+  /** The plot is looked up once more, and nobody has typed there: until it is known what it says nothing stands there. */
+  #isAwaited(id: string, [, is]: readonly string[]): boolean {
+    const plot = this.#woods.writes.seen().cellAt(id, { field: 'plot_of' })
+    const isLookedUp = plot?.state === 'draft' && plot.value === undefined
+    return this.#world === 'giving' && is === '' && isLookedUp && !this.#typed.has(`${id} Boy`)
   }
   /** The rule has written over the default, and the answer says so. */
   #isByRule(name: Name, texts: readonly string[]): boolean {
@@ -908,18 +945,14 @@ class Planter {
     const inside = (label: string): HTMLElement =>
       [...window_.querySelectorAll('button')].find((one) => one.textContent === label) ??
       this.#fail(`no ${label} in the window`)
-    const box_ = window_.querySelector<HTMLInputElement | HTMLSelectElement>('input, select')
-    if (box_ === null) this.#fail('no field in the window')
-    const kind = box_ instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement
-    act(() => {
-      Object.getOwnPropertyDescriptor(kind.prototype, 'value')?.set?.call(
-        box_,
-        box_ instanceof HTMLSelectElement ? 'o1' : '1',
-      )
-      box_.dispatchEvent(
-        new Event(box_ instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }),
-      )
-    })
+    const [box_, tall] = window_.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      'input, select',
+    )
+    if (box_ === undefined) this.#fail('no field in the window')
+    fillIn(box_, box_ instanceof HTMLSelectElement ? 'o1' : '1')
+    // What the plot gives to its trees; it may be left empty.
+    const isTall = this.#world === 'giving' && name === 'Bölge' && this.#rollOpen(3) > 0
+    if (isTall && tall !== undefined) fillIn(tall, String(600 + this.#rollOpen(99)))
     if (this.#rollOpen(3) === 0) await this.#happens()
     const what = this.#rollOpen(6)
     const before = this.#screen()
@@ -937,7 +970,8 @@ class Planter {
         this.#note('somebody else is faster')
         const id = `theirs ${String(server.created.length)}`
         const on = ground === null ? {} : { on: ground.id }
-        server.byOther(name === 'Bölge' ? 'plot' : 'parcel', { id, number, ...on })
+        const values = isTall ? { values: { tall: 599 } } : {}
+        server.byOther(name === 'Bölge' ? 'plot' : 'parcel', { id, number, ...on, ...values })
       }
       this.#note('opened')
       this.counts.linked += 1
@@ -981,7 +1015,8 @@ class Planter {
         const texts = [was[other].text, is[other].text]
         // Linked it may have been saved as well, and the rule has written over what nobody had typed.
         const isByRule = was[other].isCarried && this.#isByRule(other, texts)
-        if (other === 'Boy' && this.#isGiven(id, is, texts)) continue
+        if (other === 'Boy' && (this.#isGiven(id, is, texts) || this.#isAwaited(id, texts)))
+          continue
         if (texts[0] !== '' && texts[0] !== texts[1] && !isByRule)
           this.#fail(`${other} of ${id} was ${was[other].text} and has gone with the number`)
       }
@@ -1133,7 +1168,7 @@ describe('a new row is saved as it stood on the screen, once, or it is still the
 })
 
 describe('the same where the plot says how high its trees are', () => {
-  const total = { saved: 0, given: 0, over: 0, loaded: 0, linked: 0 }
+  const total = { saved: 0, given: 0, asked: 0, over: 0, loaded: 0, linked: 0 }
   it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
     const { counts } = await run(seed, 'giving')
     for (const name of Object.keys(total) as (keyof typeof total)[]) total[name] += counts[name]

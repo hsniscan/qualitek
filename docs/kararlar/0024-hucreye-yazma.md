@@ -410,13 +410,16 @@ Proje sahibi taslağı, dört resmini ve dört öneriyi 25 Aralık 2026'da onayl
 | Numara | Başlıkta, yazıldığı gibi; pencerede değişmez |
 | Dayandığı kayıt (spool'un izometrisi) | Satırdan; yalnız okunur |
 | Öteki zorunlular (izometride Revision) | Boş; önceki kayıttan taşınmaz |
+| Bekleyen satıra değer veren alanlar (izometride Area ve Line; §5.1, `from`) | Boş, **isteğe bağlı** (141. karar, 27 Aralık 2026) |
 | Kaydı hangi firmanın göreceğini söyleyen alanlar (`party_field`, `party_access.field`) | **Boş**, isteğe bağlı; tek istisnası aşağıda |
 
 - **Firma alanı boş gelir. Tek istisna: kişinin rolü yalnız kendi firmasına kayıt açabiliyorsa o firma baştan yazılı ve kilitlidir (§5, `create.preset`), öneri ve uyarı cümlesi yazılmaz.** Ötekilerde firmayı kişi seçer. Kutunun altında "Satırdaki firma: Taşeron A" durur; dokununca yazılır. Bekleyen satırların firması birden çoksa ya da bilinmiyorsa öneri yoktur. Önceki seçim hatırlanmaz: yanlış taşeron, kendisine verilmemiş izometriyi ve çizimini görürdü (karar 0014 §6). Altında: "Taşeron, burada seçilmezse bu kaydı göremez. Sonradan da seçilebilir."
 - **Alanlar pencereyle birlikte, basıldığı anda çizilir ve odak ilk alandadır.** Yalnız uyarı kutusunun yeri ve alttaki düğmeler cevabı bekler: yerleri baştan ayrılır, "Benzer numaralara bakılıyor" yazar. Cevap gelince, en geç 1 saniye sonra, **bir kez** dolarlar; alanlar ve odak oynamaz. O ana kadar Enter hiçbir şey yapmaz ve hatırlanmaz. Cevap gelmediyse ya da hataysa "Benzer numaralara bakılamadı." yazar ve açılabilir. Sonra gelen hiçbir cevap pencerede bir şey değiştirmez.
 - Uyarı kutusu alanların **altında**, düğmelerin üstünde durur; üstte dursaydı alanları iterdi.
 - **Odak hep ilk alandadır;** alan yoksa başlıkta. Uyarı kutusu odak almaz. Kutu yokken metin alanında ve kapalı duran firma kutusunda Enter "Aç"tır (firma listesi aşağı okla ya da dokunarak açılır). Var olan kaydı öneren kutu varken Enter **ne açar ne bağlar**: "Var olanı kullan" da "Yine de yeni aç" da yalnız kendi düğmesine basılarak yapılır.
-- Pencere `RecordFormDialog`'dur. Eklenenler: firma kutusu (seçenekleri `options` rotasından), sabit numaralı başlık, uyarı kutusu; "Kaydet ve sıradaki" burada yoktur. Çizim, Line ve Area sorulmaz, Isometrics'te tamamlanır.
+- Pencere `RecordFormDialog`'dur. Eklenenler: firma kutusu (seçenekleri `options` rotasından), sabit numaralı başlık, uyarı kutusu; "Kaydet ve sıradaki" burada yoktur. Çizim sorulmaz, Isometrics'te tamamlanır.
+- **Area ve Line** (141. karar): pencere, açılan kaydın bekleyen satıra vereceği alanları da sorar. Hangileri olduğunu ayrı bir yazım değil, §5.1'deki `from` söyler (`givenBy`): `from` taşımayan pakette (`piping` 1.5.2 ve öncesi) pencere eskisi gibidir. Kişinin görmediği ya da yazamadığı alan sorulmaz, adı cevapta geçmez; kutusu olmayan tipte alan (tarih, kişi) sorulmadan atlanır. Yazılan değer satırlara ekrandan konmaz: kayıt açılınca numara yeniden aranır (10.5) ve değerler o cevapla (`gives`) bütün bekleyen satırlara gelir.
+- **Bağ olan alanda (Line) numara yazılır;** "Aç"a basılınca tablodaki gibi tam numarayla aranır (`resolve`, `form/linked-fields.ts`). Bulunamazsa ya da sorulamazsa hiçbir şey açılmaz, alanın altında söylenir ve odak oradadır; boş bırakılırsa izometri onsuz açılır. Olmayan Line buradan açılmaz. Listeden seçtirmek ayrı bir düzenleyici ister, yapılmadı.
 
 #### 10.4 Yazım yanlışı yeni izometri açmasın
 
@@ -554,7 +557,7 @@ Sıra: **a** ve **d** hemen (birbirini beklemez), sonra **b1**, **b2**, **c**.
 #### 10.11 Deneme adımları (proje sahibine)
 
 1. Weld log'da "Yeni Weld"e basın, Isometric'e programda olmayan bir numara yazıp yazmayı sürdürün; üç satır girin. Altta tek soru çıkmalı.
-2. "Yeni Isometric aç"a basın, Revision yazın, taşerona dokunun, Enter'a basın. Satırlar kaydolmalı, izometri Isometrics'te görünmeli.
+2. "Yeni Isometric aç"a basın, Revision yazın, Area seçin, Line'ın numarasını yazın, taşerona dokunun, Enter'a basın. Satırlar o Area ve Line ile kaydolmalı, izometri Isometrics'te görünmeli. (Area ve Line yalnız `piping` 1.6.0 ile açılan projede sorulur.)
 3. Var olan bir numarayı sıfırı eksik yazın (ISO-1004). Program doğrusunu önermeli; Enter'a basmak hiçbir şey açmamalı.
 4. Telefondan "Yeni Weld"e basın, iki kaynağı peş peşe girin; bir kutuya yazıp telefonun geri tuşuna basın: yazdığınız durmalı.
 
