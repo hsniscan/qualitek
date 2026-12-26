@@ -115,7 +115,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 ## NK-3: kuralı silmek, pencereden değiştirmek, geri almak
 
-Durum: **tasarım** (25 Aralık 2026), 3a-1 yazıldı (26 Aralık 2026; "3a-1'in notları"). Tarafsız denetimden geçti, bulguları işlendi. Ekran yazılmadı; proje sahibinin üç cevabı bekleniyor (`docs/acik-kararlar.md`). Taslak resimler: `ekran-nk3/` (depo dışında).
+Durum: **tasarım** (25 Aralık 2026), 3a-1 yazıldı (26 Aralık 2026; "3a-1'in notları"). Tarafsız denetimden geçti, bulguları işlendi. Proje sahibi 26 Aralık 2026'da üç soruda da öneriyi seçti (130): "Silinenler" penceresi olur, Weld date'li kaynak sorularak silinir, satırlar tek tek silinir. Ekran yazılıyor. Taslak resimler: `ekran-nk3/` (depo dışında).
 
 **Bugün var olan:** silme (rota 9), geri getirme (rota 10), işlemi geri alma (rota 13), çöp kutusunun listesi (rota 1, `deleted: true`), satırın `can.delete` hakkı, "Uygula" şeridi (karar 0030), geçmiş paneli, "Geri al". **Olmayan:** ekrandan silmenin yolu, satır menüsü, dolu açılan pencere. Tabloda sağ tık bugün hücreyi seçer ve tarayıcının menüsünü açar.
 
@@ -279,12 +279,12 @@ Göç, yeni tablo, yeni rota ve paket sürümü yoktur.
 | --- | --- | --- | --- |
 | **NK-3a-1** Silmenin altı | Sunucu 1 ile 3; kuyrukta silme ve geri getirme adımları, geri alması, rastgele testler. Ekranda bir şey görünmez | 500 + 900 | Yok |
 | **NK-3a-2** Sil | Menü (§1), düğme kuralı, soru ve retleri (§2), bağlı kayıt (§5), telefon, tarayıcı testi | 650 + 1.050 | 3a-1 |
-| **NK-3b** Silinenler | Pencere, geri getirme (§3) | 400 + 600 | 3a-2; soru 1 |
+| **NK-3b** Silinenler | Pencere, geri getirme (§3) | 400 + 600 | 3a-2 |
 | **NK-3c** Değiştir | Dolu pencere, çakışma, adımı (§4), sunucu 4 | 650 + 1.250 | 3a-2 |
 
 Toplam 6.000 satır. İlk tahmin düşüktü: 6-4a-2 ve NK-4c yaklaşık 2.100'er, 6-4b 3.300 satır tuttu.
 
-**3a ile 3b birlikte yayımlanır:** 3a-2 ana dala 3b hazır olunca girer. Tek başına çıksaydı weld log'da silme açılır, ertesi gün geri getirmenin yolu olmazdı. Soru 1'e "b" denirse 3b düşer ve 3a-2 tek başına çıkar.
+**3a ile 3b birlikte yayımlanır:** 3a-2 ana dala 3b hazır olunca girer. Tek başına çıksaydı weld log'da silme açılır, ertesi gün geri getirmenin yolu olmazdı.
 
 3b, 3c'den önce gelir: kuralı hücreden değiştirmek bugün mümkündür, silineni sonradan geri getirmek değildir. 3a veri sildiği için kodlandıktan sonra ayrıca denetlenir. Menünün ve pencerelerin kodu tabloyla birlikte ayrı parça yüklenir, ilk açılışa eklenmez.
 
