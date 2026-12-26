@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
-import { all, cellAt, click, press, query, setupGrid } from '../test-support.tsx'
+import { all, cellAt, click, press, query, scrollBy, setupGrid } from '../test-support.tsx'
 import { add, open as openRows } from './test-new-rows.ts'
 import { box, openWoods, placeOf, settle, standsAt, typeInto, type Woods } from './test-table.tsx'
 
@@ -315,6 +315,70 @@ describe('a sheet that has just come under the finger', () => {
       tap(button('Vazgeç'))
       expect(sheet()).toBeNull()
     })
+
+  const pine = (): Element => {
+    const found = [...(sheet()?.querySelectorAll('li') ?? [])].find(
+      (one) => one.textContent === 'Çam',
+    )
+    if (found === undefined) throw new Error('not in the list')
+    return found
+  }
+  it('nor does what is in its list: that would write a value', async () => {
+    const woods = await openWoods()
+    open(2, 'Tür')
+    pass(LATER_MS - 1)
+    tap(pine())
+    await settle()
+    expect([inSheet('h2'), woods.sent.length]).toEqual(['2 · Tür', 0])
+    pass(1)
+    tap(pine())
+    await settle()
+    expect(sheet()).toBeNull()
+    expect(changes(woods)).toEqual([['tree-2', { species: 'pine' }]])
+  })
+
+  it('a touch on what is wrong there leaves the focus in the box', async () => {
+    await openWoods()
+    open(2, 'Boy')
+    typeInto('geniş')
+    click(button('Kaydet'))
+    tap(at(2, 'Boy'))
+    const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    act(() => {
+      sheet()?.querySelector('.edit-sheet-problem')?.dispatchEvent(event)
+    })
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('the way back closes it at once: that is no second touch', async () => {
+    const woods = await openWoods()
+    open(2, 'Boy')
+    act(() => {
+      sheet()?.dispatchEvent(new Event('cancel', { cancelable: true }))
+    })
+    expect([sheet(), standsAt()]).toEqual([null, 'A2 · Boy'])
+    await settle()
+    expect(woods.sent).toHaveLength(0)
+  })
+
+  it('it is held as well where Enter has led to a row that came later: it opens by itself then', async () => {
+    const woods = await openWoods()
+    const height = parseFloat(query('.grid-scroller').style.getPropertyValue('--grid-row'))
+    scrollBy({ top: 195 * height })
+    const coming = Number(query('.grid-row.is-coming').dataset['row'])
+    open(coming - 1, 'Tür')
+    press('Enter')
+    expect(sheet()).toBeNull()
+    await woods.answerRows()
+    expect([inSheet('h2'), dimmed()]).toEqual([`${String(coming)} · Tür`, BUTTONS])
+    tap(pine())
+    await settle()
+    expect(woods.sent).toHaveLength(0)
+    pass(LATER_MS)
+    tap(pine())
+    await settle()
+    expect(changes(woods)).toEqual([[`tree-${String(coming)}`, { species: 'pine' }]])
+  })
 
   it('its arrows are not held again: they are pressed one after the other, as fast as one likes', async () => {
     await openWoods({ writable: () => ['height', 'note', 'last'] })
