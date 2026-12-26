@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import type { MenuModule } from '../api/projects-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
@@ -84,19 +84,50 @@ export interface ModulePageProps {
   readonly onSignInAgain: () => void
 }
 
+interface Shown {
+  readonly at: string | null
+  readonly ids: readonly string[]
+}
+
 /** One module: its name and tabs, and the view that is open. The definition says all of it. */
 export function ModulePage(props: ModulePageProps): ReactElement {
   const { t, locale, clients, projectId, person, module, viewId, onRights, onOtherPerson } = props
   const { timeZone, onSignInAgain } = props
+  /** The tables that were open at this address: what is typed in a window over one outlives its place in the menu. */
+  const [shown, setShown] = useState<Shown>({ at: viewId, ids: [] })
   const view =
     module === undefined || viewId === null
       ? module && firstView(module, hasScreen)
       : module.views.find(({ id }) => id === viewId)
-  if (module === undefined || view === undefined) return <ModuleNotFound t={t} />
+  const isReady = view !== undefined && hasScreen(view.type)
+  const before = shown.at === viewId ? shown.ids : []
+  const ids = isReady && !before.includes(view.id) ? [view.id, ...before] : before
+  if (shown.at !== viewId || ids !== before) setShown({ at: viewId, ids })
+  const description = view?.description ? labelText(view.description, locale, '') : null
+  const isThere = (id: string): boolean => module?.views.some((one) => one.id === id) === true
+  // In one list, with the page in it or not: each stays the one it was.
+  const tables = ids
+    .filter((id) => id === view?.id || !isThere(id))
+    .map((id) => (
+      <TableScreen
+        key={id}
+        {...{ t, locale, clients, projectId, person, onRights, onOtherPerson }}
+        {...{ timeZone, onSignInAgain }}
+        viewId={id}
+        isGone={id !== view?.id}
+        description={id === view?.id ? description : null}
+      />
+    ))
+  if (module === undefined || view === undefined) {
+    return (
+      <>
+        <ModuleNotFound t={t} />
+        {tables}
+      </>
+    )
+  }
 
   const name = labelText(module.label, locale, module.id)
-  const description = view.description && labelText(view.description, locale, '')
-  const isReady = hasScreen(view.type)
   return (
     <>
       <div className="module-title">
@@ -122,14 +153,8 @@ export function ModulePage(props: ModulePageProps): ReactElement {
           />
         )}
       </div>
-      {isReady ? (
-        <TableScreen
-          key={view.id}
-          {...{ t, locale, clients, projectId, person, description, onRights, onOtherPerson }}
-          {...{ timeZone, onSignInAgain }}
-          viewId={view.id}
-        />
-      ) : (
+      {tables}
+      {isReady ? null : (
         <WaitingScreen
           t={t}
           name={labelText(view.label, locale, view.id)}

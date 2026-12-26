@@ -183,6 +183,10 @@ Her parça kendi tarifini kodlanmadan önce alır; buradakiler bağlayıcı sın
 - Kilit pencere kapanana kadar sürer: tanım geri alınsa da okunmuş değerler geri gelmez.
 - Formu tümüyle kapanan kişiye "yeniden açın" denmez: "Bu form size artık açık değil." Kayıt kapandıysa bugünkü "silinmiş ya da size artık açık değil" sözü yazar. İsteği cevapsız kalmış pencere bunu da söyler.
 - Tablo ağ hatasıyla okunamazsa pencere kilitlenmez; giden kaydı sunucu yeni tanımla denetler.
+- **Tablo ya da bölüm kişiye bütünüyle kapanırsa** sayfa "Bu bölüm bulunamadı" der ya da bölümün sonraki tablosuna geçer; içine bir şey yazılmış pencere kilitli olarak üstünde kalır, boş pencere sessizce kapanır. Bunun için `ModulePage` o adreste açılmış tabloyu menüden çıksa da sökmez (`isGone`); tablo yeniden açılırsa baştan okunur, pencere kilitli kalır.
+- **Sunucu "burada başka kişi var" derse** pencere o anda gider; kim olduğu sorulamasa da geri gelmez, içindeki yazı da: okunmuş değerler başkasının önünde duramaz.
+- Pencere tablo okunurken kapatılırsa odak gelen tablodadır.
+- "Kaydet" yoldayken form değişirse okunmuş değerler cevap gelene ya da beklemekten vazgeçilene kadar pencerede durur, sonra kilitlenir.
 
 ### Adım 2: saf hesap (yaklaşık 450 satır)
 
@@ -280,7 +284,8 @@ Sütun türünü değiştirme; zorunluluk ve varsayılan; formül ve toplam; dos
 ## Bilinen sınırlar
 
 - 6b-2'ye kadar: boş sütun geri alınırken başkası ona yazıyorsa hücresindeki metin "kaydedilmedi" listesine düşer; sütunu yeni satırda doldurduysa satır kaydolmaz, kişi satırdan vazgeçer.
-- Yetkisi modülü bütünüyle kapatacak kadar daralan kişide sayfa gider, açık pencere de; "Değiştir"de yazılanın kaydedilmediği söylenir.
+- Projeden bütünüyle çıkarılan kişide sayfa gider, açık pencere ve yazılan da; hiçbir şey söylenmez. Başka sayfaya geçince ve başka kişi oturum açınca da pencere gider: "Değiştir"de kaydedilmediği yalnız aynı tablo yeniden açılınca söylenir, eklemede ve hücreden açmada söylenmez.
+- Tablosunu adında söylemeyen adreste (`/m/ndt`) ilk tablo kapanıp sonraki açıldıktan sonra kişi orada yazarken ilk tablo geri verilirse sayfa ona döner ve yazılan gider (koddan görüldü).
 - Baştan açılan rolde eklenmiş sütunların kutusu iç rol için de boş başlar; "Roller" açarken bunu sayar.
 - Dış kişi alanı görmez ama damga değiştiği için tablosu bir kez yenilenir.
 - 6b-2: kişisel düzen kaldırılan sütunun adını sonraki kaydında siler; sütun geri gelince kişinin gizlemesi gelmez. Arşivdeki alana dokunmuş eski bir işlem geri alınırsa o alan atlanır ve söylenir.

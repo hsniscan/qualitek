@@ -8,10 +8,10 @@ import type { Draft, Entry, FormDefinition, FormField } from './types.ts'
 // in it as a text, to be copied; nothing that was read with the rights of before does.
 
 /**
- * `changed`: its form is another one by now; `closed`: they have none any more, nor perhaps the table; `gone`: the
+ * `changed`: its form is another one by now; `closed`: they have none any more; `over`: nor the table; `gone`: the
  * record is deleted, or closed to them.
  */
-export type WindowLock = 'changed' | 'closed' | 'gone'
+export type WindowLock = 'changed' | 'closed' | 'over' | 'gone'
 
 function typedText(field: FormField, entry: Entry, locale: Locale): string {
   if (isEmptyEntry(entry)) return shownValue(field, null, locale)
@@ -54,7 +54,7 @@ export function lockText(
     locale,
     lock === 'gone'
       ? 'change_gone'
-      : lock === 'closed'
+      : lock === 'closed' || lock === 'over'
         ? 'lock_closed'
         : hasTyped
           ? 'lock_changed'

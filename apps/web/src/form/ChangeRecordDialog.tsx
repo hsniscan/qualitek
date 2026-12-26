@@ -36,7 +36,7 @@ export function ChangeRecordDialog(props: ChangeRecordDialogProps): ReactElement
   const isGone = seen.isRenewed && seen.stage === 'gone'
   const lock = props.lock ?? (isGone ? 'gone' : null)
   // Its number was read as well.
-  const name = props.lock === 'closed' || lock === 'gone' ? '' : seen.name
+  const name = lock === null || lock === 'changed' ? seen.name : ''
   const called = name === '' ? labelText(form.recordLabel, locale, '') : name
   return (
     <RecordFormDialog

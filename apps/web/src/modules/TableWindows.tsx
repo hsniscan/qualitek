@@ -1,6 +1,8 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactElement,
@@ -30,6 +32,8 @@ export interface TableWindowsProps {
   readonly isClosed: boolean
   readonly onOtherPerson: () => Promise<void>
   readonly onSignInAgain: () => void
+  /** One was closed while there was no table to go back to. */
+  readonly onClosedEarly: () => void
   /** The table, or what stands in its place, with what opens the windows. */
   readonly children: (windows: WindowsOfTable) => ReactNode
 }
@@ -61,7 +65,7 @@ const NEVER = (): (() => void) => () => undefined
  */
 export function TableWindows(props: TableWindowsProps): ReactElement {
   const { t, locale, clients, projectId, person, view, isReading, isClosed, children } = props
-  const { onOtherPerson, onSignInAgain } = props
+  const { onOtherPerson, onSignInAgain, onClosedEarly } = props
   const { records, desk } = clients
   const [writes, setWrites] = useState<CellWrites | null>(null)
   const [added, onAdded] = useCount()
@@ -93,12 +97,18 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
   // As the table (WriteScreen.tsx): the session is somebody else's.
   const store = writes?.store
   const halted = useSyncExternalStore(store?.subscribe ?? NEVER, () => store?.seen().halted ?? null)
+  const isAnyOpen = (adding.window ?? target.window ?? change.window) !== null
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (wasOpen.current && !isAnyOpen && isReading) onClosedEarly()
+    wasOpen.current = isAnyOpen
+  }, [isAnyOpen, isReading, onClosedEarly])
   return (
     <>
       {children({
         ...{ context, added, outdated, onAdded, onOutdated, onWrites: setWrites, change },
         ...{ adding: adding.offer, openTarget: target.open, isTargetOpen: target.window !== null },
-        isAnyOpen: (adding.window ?? target.window ?? change.window) !== null,
+        isAnyOpen,
       })}
       {halted === 'person_changed' ? null : (
         <>

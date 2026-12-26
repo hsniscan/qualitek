@@ -43,6 +43,8 @@ export interface TableScreenProps {
   /** Who is signed in here. */
   readonly person: string
   readonly viewId: string
+  /** The menu has it no more: only a window that somebody has typed in is left of it. */
+  readonly isGone: boolean
   /** What the section is for; null when its package does not say. */
   readonly description: string | null
   /** The rights of this person are others now: the menu is read again. */
@@ -61,11 +63,15 @@ const NO_ANSWER = { code: 'network_error', fields: [], retryAfterSeconds: null }
  * (decision 0021, section 4). Which records they are, this page does not know.
  */
 export function TableScreen(props: TableScreenProps): ReactElement {
-  const { t, clients, projectId, viewId, description, person, onRights, onOtherPerson } = props
+  const { t, clients, projectId, viewId, isGone, description, person } = props
+  const { onRights, onOtherPerson } = props
   const { desk } = clients
   const wasInRef = useRef<'reading' | 'writing' | null>(null)
   const looseRef = useRef<TypedEarly | null>(null)
-  useLayoutEffect(() => desk.watchLoose(() => looseRef.current), [desk])
+  useLayoutEffect(
+    () => (isGone ? undefined : desk.watchLoose(() => looseRef.current)),
+    [desk, isGone],
+  )
   const { isOver, isUnknown } = useSyncExternalStore(desk.subscribe, desk.seen)
   const [tap] = useState(createRowTap)
   const onOther = useCallback(() => {
@@ -78,35 +84,47 @@ export function TableScreen(props: TableScreenProps): ReactElement {
   /** The windows over it are drawn from that while it is read anew. */
   const [last, setLast] = useState<ReadyLoaded | null>(null)
   if (loaded.kind === 'ready' && loaded !== last) setLast(loaded)
+  // Nothing that was read for the person before stays, not even while it is asked who this one is.
+  if (loaded.kind === 'loading' && loaded.isOfOther === true && last !== null) setLast(null)
+  const [wasGone, setWasGone] = useState(isGone)
+  if (isGone !== wasGone) {
+    setWasGone(isGone)
+    // Theirs again.
+    if (!isGone) retry()
+  }
+  const onClosedEarly = useCallback(() => {
+    wasInRef.current ??= 'reading'
+  }, [])
   // Signed out in another tab: until the server has said who is here, nothing of it is shown.
   if (isOver) {
+    if (isGone) return <></>
     return isUnknown ? (
       <LoadError t={t} error={NO_ANSWER} onRetry={desk.askAgain} />
     ) : (
       <Placeholder t={t} className="table-placeholder" />
     )
   }
-  const inPlace =
-    loaded.kind === 'loading' ? (
-      <Placeholder t={t} className="table-placeholder" />
-    ) : loaded.kind === 'error' ? (
-      // Closed meanwhile, or gone: the same answer as for a section that never was.
-      loaded.error.code === 'not_found' ? (
-        <AlertBox lines={[t('module_not_found')]} />
-      ) : (
-        <LoadError t={t} error={loaded.error} onRetry={retry} />
-      )
-    ) : null
-  if (last === null) return inPlace ?? <Placeholder t={t} className="table-placeholder" />
+  const inPlace = isGone ? null : loaded.kind === 'loading' ? (
+    <Placeholder t={t} className="table-placeholder" />
+  ) : loaded.kind === 'error' ? (
+    // Closed meanwhile, or gone: the same answer as for a section that never was.
+    loaded.error.code === 'not_found' ? (
+      <AlertBox lines={[t('module_not_found')]} />
+    ) : (
+      <LoadError t={t} error={loaded.error} onRetry={retry} />
+    )
+  ) : null
+  if (last === null) return <>{inPlace}</>
   return (
     <TableWindows
       {...props}
       view={last.view}
-      isReading={loaded.kind === 'loading'}
-      isClosed={loaded.kind === 'error' && CLOSED.has(loaded.error.code)}
+      isReading={loaded.kind === 'loading' && !isGone}
+      isClosed={isGone || (loaded.kind === 'error' && CLOSED.has(loaded.error.code))}
+      onClosedEarly={onClosedEarly}
     >
       {(windows) =>
-        loaded.kind === 'ready' ? (
+        loaded.kind === 'ready' && !isGone ? (
           <ReadyTable
             {...props}
             {...{ loaded, tap, wasInRef, looseRef, windows }}

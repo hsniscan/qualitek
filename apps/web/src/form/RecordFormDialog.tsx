@@ -222,6 +222,11 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   const close = (): void => {
     onClose(isUnsettled)
   }
+  // The table is closed to them, and there is nothing to be read in the window.
+  const isEmptied = lock === 'over' && !isKept && !isUnsettled
+  useLayoutEffect(() => {
+    if (isEmptied) onClose(false)
+  }, [isEmptied, onClose])
   const leave = (): void => {
     if (pending) return
     if (isKept) setAsking((last) => (last ?? 0) + 1)
