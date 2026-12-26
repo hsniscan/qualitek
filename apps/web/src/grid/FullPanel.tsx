@@ -5,17 +5,24 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { CloseIcon } from '../ui/icons.tsx'
 
 export interface FullPanelProps {
   readonly title: string
+  /** Where the focus goes when another page has come under the same panel. */
+  readonly titleRef?: RefObject<HTMLHeadingElement | null>
   /** Under the title; empty: nothing. */
   readonly about?: string
   /** What closing it does, in words: it stands on the cross. */
   readonly closeLabel: string
   readonly onClose: () => void
   readonly foot?: ReactNode
+  /** Over the title: the way back, where the panel has more than one page. */
+  readonly above?: ReactNode
+  /** Under the title, from edge to edge; it stays there while the rest moves. */
+  readonly bands?: ReactNode
   /** Over the foot, and over the end of what is in the panel: nothing moves when it comes. */
   readonly notes?: ReactNode
   /** Where there is room for both, it stands at the side and the table is seen beside it. */
@@ -29,7 +36,7 @@ export interface FullPanelProps {
 /** What stands beside the table on a large screen, on the whole of a small one. A window of its own on both. */
 export function FullPanel(props: FullPanelProps): ReactElement {
   const { title, about = '', closeLabel, onClose, foot, notes, isAside, children } = props
-  const { isAskedFirst, onKeyDownCapture } = props
+  const { isAskedFirst, onKeyDownCapture, above, bands, titleRef } = props
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const isPressedBeside = useRef(false)
@@ -71,7 +78,10 @@ export function FullPanel(props: FullPanelProps): ReactElement {
     >
       <div className="filter-panel-head">
         <div className="filter-panel-title">
-          <h2 id={titleId}>{title}</h2>
+          {above}
+          <h2 ref={titleRef} id={titleId} tabIndex={titleRef === undefined ? undefined : -1}>
+            {title}
+          </h2>
           {about === '' ? null : <p className="muted">{about}</p>}
         </div>
         <button
@@ -83,6 +93,7 @@ export function FullPanel(props: FullPanelProps): ReactElement {
           <CloseIcon />
         </button>
       </div>
+      {bands}
       <div className="filter-panel-body">{children}</div>
       {notes === undefined ? null : <div className="filter-panel-notes">{notes}</div>}
       {foot === undefined ? null : <div className="filter-panel-foot">{foot}</div>}

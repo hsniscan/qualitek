@@ -92,6 +92,11 @@ export function TableScreen(props: TableScreenProps): ReactElement {
     // Theirs again.
     if (!isGone) retry()
   }
+  const onRenew = useCallback(() => {
+    // As when an answer says that the table is another one (use-table.ts).
+    onOther()
+    retry()
+  }, [onOther, retry])
   const onClosedEarly = useCallback(() => {
     wasInRef.current ??= 'reading'
   }, [])
@@ -121,7 +126,7 @@ export function TableScreen(props: TableScreenProps): ReactElement {
       view={last.view}
       isReading={loaded.kind === 'loading' && !isGone}
       isClosed={isGone || (loaded.kind === 'error' && CLOSED.has(loaded.error.code))}
-      onClosedEarly={onClosedEarly}
+      {...{ onClosedEarly, onRenew }}
     >
       {(windows) =>
         loaded.kind === 'ready' && !isGone ? (
@@ -162,6 +167,8 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   const source = useMemo(() => reader.source(query), [reader, query])
   const fields = useMemo(() => filterFields(view), [view])
   const { context, adding, change, added, outdated, onAdded, onOutdated, onWrites } = windows
+  const { design } = windows
+  const drawn = useMemo(() => withAdded(view, design.added), [view, design.added])
   const [clearings, setClearings] = useState(0)
   const onClear = (): void => {
     onQuery(cleared(query))
@@ -230,6 +237,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         />
       ) : null}
       {change.note}
+      {design.note}
       {rowActs.note}
       {bin.note}
       <WaitsNote {...{ t, locale, view }} canAdd={adding !== null} />
@@ -239,7 +247,10 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         </p>
       ) : null}
       <GridPanel
-        {...{ t, locale, view, source, about, added, place, onPlace }}
+        {...{ t, locale, source, about, added, place, onPlace }}
+        view={drawn}
+        onDesign={design.open}
+        {...{ leadTo: design.leadTo, onLed: design.onLed }}
         // Either is read again where it stands: nothing on screen moves.
         written={written + outdated}
         rowActs={rowActs.acts}
@@ -280,6 +291,17 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
     </WriteScreen>
   )
 }
+
+/** The column somebody has just added is told from the others. */
+const withAdded = (view: TableView, added: string | null): TableView =>
+  view.columns.some(({ path }) => path === added)
+    ? {
+        ...view,
+        columns: view.columns.map((column) =>
+          column.path === added ? { ...column, isAdded: true as const } : column,
+        ),
+      }
+    : view
 
 const NO_TYPES: NonNullable<TableView['appliesTo']> = []
 

@@ -252,6 +252,8 @@ const viewSchema = z.object({
   fills: z.optional(z.literal(true)),
   /** This person may delete records here and bring them back; which of them, each row says (`can.delete`). */
   bin: z.optional(z.literal(true)),
+  /** This person may change the table for everybody in the project (decision 0031). */
+  design: z.optional(z.literal(true)),
   /** How a record is added here; null: this person adds none. */
   form: z.nullable(formSchema),
   /** Left out: this person adds no row under the table. */
@@ -263,6 +265,71 @@ export type TableColumn = z.infer<typeof columnSchema>
 export type CellWrite = z.infer<typeof writeSchema>
 export type TableOption = z.infer<typeof optionSchema>
 export type TableView = z.infer<typeof viewSchema>
+
+/** What "Tabloyu düzenle" opens with (decision 0031). */
+const designSchema = z.object({
+  /** Of the definition it was read from: a change says which one it is for. */
+  baseVersionId: z.string(),
+  /** The definition does not pass the rules of today: nothing can be changed in it. */
+  isOutdated: z.boolean(),
+  /** What a new column can stand to the right of, from the left; a group is one of them. */
+  places: z.array(z.object({ after: z.string(), label: labelSchema })),
+  /** The last change of the project when it was made here; null: another one, or none. */
+  undo: z.nullable(
+    z.object({
+      patchId: z.string(),
+      /** The column that was added. */
+      label: labelSchema,
+      at: z.string(),
+      /** Something was written into it, once at least: it cannot be taken back. */
+      isUsed: z.boolean(),
+    }),
+  ),
+})
+const namedRolesSchema = z.array(z.object({ role: z.string(), label: labelSchema }))
+const effectSchema = z.object({
+  table: labelSchema,
+  after: labelSchema,
+  /** The roles that read these records: whoever writes the column sees it too. */
+  sees: namedRolesSchema,
+  writes: namedRolesSchema,
+  hidden: namedRolesSchema,
+  /** The rows are rules: they do not look at the new column. */
+  isRuleTable: z.boolean(),
+  /** From then on the installation of the packages cannot be taken back. */
+  endsInstallUndo: z.boolean(),
+})
+const appliedSchema = z.object({
+  result: z.literal('applied'),
+  change: z.object({
+    id: z.string(),
+    versionId: z.string(),
+    /** The column, as the table names it. */
+    field: z.string(),
+    at: z.string(),
+  }),
+})
+const addedSchema = z.union([
+  z.object({ result: z.literal('effect'), effect: effectSchema }),
+  appliedSchema,
+])
+
+export type TableDesign = z.infer<typeof designSchema>
+export type ColumnEffect = z.infer<typeof effectSchema>
+export type AppliedColumn = z.infer<typeof appliedSchema>['change']
+export type AddedColumn = z.infer<typeof addedSchema>
+
+export type ColumnType = 'text' | 'number' | 'date' | 'boolean'
+/** A column somebody asks for: what it is, and never what it is called by inside. */
+export interface NewColumn {
+  readonly label: string
+  readonly type: ColumnType
+  /** One of `places`. */
+  readonly after: string
+  readonly unit?: string
+  readonly decimals?: number
+  readonly happened?: true
+}
 
 export interface ViewsClient {
   /** not_found: the table is not in the menu of this person, or there is none. */
@@ -276,24 +343,47 @@ export interface ViewsClient {
     viewId: string,
     asked: { readonly person: string; readonly arrangement: Arrangement },
   ): Promise<ApiResult<unknown>>
+  /** not_found, forbidden: they may not, or not any more. */
+  design(projectId: string, viewId: string): Promise<ApiResult<TableDesign>>
+  /**
+   * `confirmed: false` only says what it would do. One that was done before under the same `id` is answered as it was
+   * then, and is not done again.
+   */
+  addColumn(
+    projectId: string,
+    viewId: string,
+    asked: {
+      readonly id: string
+      readonly baseVersionId: string
+      readonly column: NewColumn
+      readonly confirmed: boolean
+    },
+  ): Promise<ApiResult<AddedColumn>>
+  /** Takes the last one back; `patchId`: the change that added it. */
+  revertColumn(
+    projectId: string,
+    viewId: string,
+    asked: { readonly id: string; readonly patchId: string },
+  ): Promise<ApiResult<AppliedColumn>>
 }
 
 const segment = encodeURIComponent
 
 export function createViewsClient(api: ApiClient): ViewsClient {
+  const at = (projectId: string, viewId: string): string =>
+    `/api/projects/${segment(projectId)}/views/${segment(viewId)}`
   return {
-    view: (projectId, viewId) =>
-      api.request(
-        'GET',
-        `/api/projects/${segment(projectId)}/views/${segment(viewId)}`,
-        viewSchema,
-      ),
+    view: (projectId, viewId) => api.request('GET', at(projectId, viewId), viewSchema),
     saveArrangement: (projectId, viewId, asked) =>
-      api.request(
-        'POST',
-        `/api/projects/${segment(projectId)}/views/${segment(viewId)}/arrangement`,
-        z.object({}),
-        asked,
-      ),
+      api.request('POST', `${at(projectId, viewId)}/arrangement`, z.object({}), asked),
+    design: (projectId, viewId) =>
+      api.request('GET', `${at(projectId, viewId)}/design`, designSchema),
+    addColumn: (projectId, viewId, asked) =>
+      api.request('POST', `${at(projectId, viewId)}/columns`, addedSchema, asked),
+    revertColumn: async (projectId, viewId, asked) => {
+      const path = `${at(projectId, viewId)}/columns/revert`
+      const result = await api.request('POST', path, appliedSchema, asked)
+      return result.ok ? { ok: true, data: result.data.change } : result
+    },
   }
 }

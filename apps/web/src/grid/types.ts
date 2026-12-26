@@ -84,6 +84,8 @@ export interface GridColumn {
   readonly later?: Later | undefined
   /** Left out: this person types into no cell of it. */
   readonly write?: CellWrite | undefined
+  /** Somebody has just added it here: it is told from the others at a glance. */
+  readonly isAdded?: true | undefined
 }
 
 export interface GridOption {

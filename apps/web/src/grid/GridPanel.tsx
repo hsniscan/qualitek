@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -109,6 +110,11 @@ export interface GridPanelProps {
   readonly history?: RowHistory
   /** What can be done with a row, beside looking at its history; left out: nothing. */
   readonly rowActs?: RowActs | undefined
+  /** Changes the table for everybody; `path`: the column they are at. Left out: this person does not. */
+  readonly onDesign?: ((path: string | null) => void) | undefined
+  /** A column they are to be led to, once it is there; null: none. `onLed` is told then. */
+  readonly leadTo?: string | null
+  readonly onLed?: () => void
 }
 
 const NOTHING_GIVEN: NewRowProps['given'] = {}
@@ -119,6 +125,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   const { notice, written = 0 } = props
   const { sort = null, onSort, onClear = null, place, onPlace, onArrange, onKeepAgain } = props
   const { writes, onFind = null, newRow = null } = props
+  const { onDesign, leadTo = null, onLed } = props
   const { lists } = view
   const context = useMemo<CellContext>(() => ({ t, locale, lists }), [t, locale, lists])
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -198,6 +205,17 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     const next = group !== undefined && folded.has(group) ? withGroup(shown, group) : shown
     if (next !== arrangement) arrange(next)
   }
+  const showing = useRef(onShow)
+  useLayoutEffect(() => {
+    showing.current = onShow
+  })
+  useEffect(() => {
+    if (leadTo === null || !view.columns.some(({ path }) => path === leadTo)) return
+    showing.current(leadTo)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the table that has it is only here now
+    setRequest({ path: leadTo })
+    onLed?.()
+  }, [leadTo, view.columns, onLed])
   const stepRef = useRef<((way: Way) => void) | null>(null)
   const onStep = useCallback((way: Way) => {
     stepRef.current?.(way)
@@ -286,6 +304,15 @@ export function GridPanel(props: GridPanelProps): ReactElement {
             onArrange={arrange}
             open={columnsOpen}
             onOpen={setColumnsOpen}
+            onDesign={
+              onDesign === undefined
+                ? undefined
+                : () => {
+                    const column =
+                      now?.active == null ? undefined : layout.columns[now.active.column]
+                    onDesign(column?.parts.at(-1)?.path ?? null)
+                  }
+            }
           />
           {props.beside}
           {actions === undefined && addRow === null ? null : (
