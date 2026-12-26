@@ -3,7 +3,7 @@
 // definition that never said it.
 import { describe, expect, it } from 'vitest'
 import { validateDefinition } from '@qualitek/definition'
-import { ENTRY, JOINT_VIEW, jointsOf, RECORDS, withJoints, writerWith } from './entry-fixture.ts'
+import { JOINT_VIEW, jointsOf, RECORDS, withJoints, writerWith } from './entry-fixture.ts'
 import { change, role } from './support.ts'
 
 const carry = (...also: readonly unknown[]): object => ({
@@ -51,8 +51,4 @@ describe('is the table of a definition that never said it', () => {
       expect(jointsOf(change(GIVEN, closed))).toEqual(jointsOf(change(none, closed)))
     },
   )
-})
-
-it('is not said where a rule writes the field: a value of the row would be the person’s', () => {
-  expect(plans(change(ENTRY))).not.toHaveProperty('gives')
 })

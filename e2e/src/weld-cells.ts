@@ -37,3 +37,13 @@ export async function typeAt(page: Page, row: number, column: string, text: stri
 }
 export const says = async (page: Page, row: number, column: string, text: string): Promise<void> =>
   expect(await cell(page, row, column)).toHaveText(text)
+
+/** As in a project whose definition offers it: the ready weld log has no filter by the drawing. */
+export async function offerFilterByDrawing(page: Page): Promise<void> {
+  await page.route('**/views/weld_log_grid', async (route) => {
+    const response = await route.fetch()
+    const answer = (await response.json()) as { readonly data: { readonly filters: string[] } }
+    const data = { ...answer.data, filters: ['iso', ...answer.data.filters] }
+    await route.fulfill({ response, json: { ...answer, data } })
+  })
+}

@@ -5,7 +5,7 @@ import { person } from '../src/people.ts'
 import { addParty, openProject, register } from '../src/requests.ts'
 import { button } from '../src/screens.ts'
 import type { Visitor } from '../src/visitor.ts'
-import { cell, cellBox, status, table } from '../src/weld-cells.ts'
+import { cell, cellBox, offerFilterByDrawing, status, table } from '../src/weld-cells.ts'
 import { numbersOf, weldLog } from '../src/weld-log.ts'
 
 // Welds that are typed in rows under the weld log (decision 0024, section 5), with the real server and its database.
@@ -551,4 +551,60 @@ test('the area and the line of a new weld are those of its drawing, for as long 
   const areas = page.locator('.grid-row')
   await expect(areas.filter({ hasText: 'W60' })).toContainText('Area 03')
   await expect(areas.filter({ hasText: 'W61' })).toContainText('Area 02')
+})
+
+test('in a table filtered by a drawing the next weld has the spool and the diameter of the one before', async ({
+  visitor,
+  installation,
+}) => {
+  const { page, address, welds } = await log(visitor, installation, 'Naz Örnek', 20)
+  await offerFilterByDrawing(page)
+  await page.goto(address)
+  await expect(page.locator('.grid-count')).toHaveText('20 kayıt')
+  await button(page, 'Isometric').click()
+  await page.getByRole('checkbox', { name: 'ISO-01001' }).check()
+  await expect(page.locator('.grid-count')).toHaveText('10 kayıt')
+  await keys(page, 'Escape')
+
+  await button(page, 'Yeni Weld').click()
+  await expect(cellBox(page)).toBeFocused()
+  await expect(await cell(page, 10, 'Isometric')).toHaveText('ISO-01001')
+  await page.keyboard.type('SP-01')
+  await keys(page, 'Tab')
+  await page.keyboard.type('W70')
+  await keys(page, 'Tab')
+  await page.keyboard.type(COMPANY)
+  await keys(page, 'Tab', 'Tab', 'Tab')
+  await page.keyboard.type('BW')
+  await keys(page, 'Tab', 'Tab')
+  await page.keyboard.type('6')
+  await keys(page, 'Tab', 'Escape')
+
+  const asked: string[] = []
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (/\/records\/weld\/(options|resolve)$/.test(pathname)) asked.push(pathname)
+  })
+  await button(page, 'Yeni Weld').click()
+  await expect(cellBox(page)).toHaveValue('W71')
+  for (const [name, text] of [
+    ['Isometric', 'ISO-01001'],
+    ['Spool', 'SP-01'],
+    ['Diameter', '6 in'],
+    ['Area', 'Area 01'],
+  ] as const)
+    await expect(await cell(page, 11, name)).toHaveText(text)
+  await expect(await cell(page, 11, 'Spool')).toHaveCSS('font-style', 'italic')
+  await keys(page, 'Enter', 'Escape')
+  await (await cell(page, 0, 'Area')).click()
+  const like = { iso: 'ISO-01001', spool: 'SP-01', size: 6 }
+  await expect
+    .poll(async () => (await welds()).filter(({ no }) => /^W7/.test(no)))
+    .toEqual([
+      { ...like, no: 'W70' },
+      { ...like, no: 'W71' },
+    ])
+  await expect(page.locator('.write-problems')).toHaveCount(0)
+  // the row before has said all of it
+  expect(asked).toEqual([])
 })

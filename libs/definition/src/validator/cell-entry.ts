@@ -110,8 +110,8 @@ function checkCarried(t: Table, w: string, path: string): FieldDef | undefined {
   return f
 }
 
-/** What two fields have to agree on for one to be given the value of the other. */
-const SAME = ['type', 'options', 'to', 'unit', 'roles']
+/** What two fields have to agree on for one to be given the value of the other: what the one may say the other may. */
+const SAME = ['type', 'options', 'to', 'unit', 'roles', 'min', 'max', 'decimals', 'pattern']
 
 /** `from` is a field of the record that `link` points to, and `f` can be given its value as it is. */
 function checkFrom({ v }: Table, w: string, link: FieldDef, f: FieldDef, entry: JsonValue): void {

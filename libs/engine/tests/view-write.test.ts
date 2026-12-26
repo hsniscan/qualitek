@@ -353,6 +353,21 @@ describe('a new row', () => {
       })
     })
 
+    it('gives it nothing of the linked record either: said, it would be the person’s, and no rule wrote there', () => {
+      const from = (field: string): object => ({ field, from: field })
+      const given = change(
+        RULED,
+        { at: ['record_types', 'plan', 'fields', 'size'], set: JOINT.fields.size },
+        {
+          at: ['views', 'joints', 'new_row', 'carry'],
+          set: [{ field: 'plan', with: [from('size'), from('zone')] }],
+        },
+      )
+      expect(jointsOf(given).create?.carry).toEqual([
+        { path: 'plan', with: ['zone'], gives: [{ path: 'zone', from: 'zone' }] },
+      ])
+    })
+
     it('says nothing of it to whoever cannot write it, or does not see that there is a rule', () => {
       const shut = change(RULED, writerWith({ readonly_fields: { joint: ['size'] } }))
       expect(jointsOf(shut).create?.byRule).toEqual(['left.metal'])

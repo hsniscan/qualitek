@@ -286,12 +286,16 @@ Yeni kaynakta Area ve Line izometriden dolar, eğik yazıyla. Hangi alanın nere
 | Satır yola çıkmış, cevabı gelmemişken izometri değişir | Yeni izometrinin değeri, izometriyle **aynı istekte** kayda da yazılır; onda boşsa eskisi boşaltılır. Kişinin o arada yazdığı kalır |
 | Satır ✓ almış | Olağan hücre yazması: izometri değişince Area'ya dokunulmaz |
 | Sonraki satır | Baştan başlar: Area elle değiştirilmiş olsa da izometrinin değeri |
+| Area daha boşken (izometri aranıyor) kişi Delete'e basar | Boşaltmış sayılır: cevap gelince de boş kalır |
+| Area'ya okunamayan bir değer yazılmış, satır öyle kaydolmuş | Kayıt o alan boş açılır, hücre kırmızı kalır. Sonradan "Vazgeç" denirse alan boştur, izometrinin değeri gelmez: ekranda duran, kayıttakidir |
+
+**Süzülmüş tabloda "Yeni".** Süzgeçteki izometri önceki satırdakiyle aynıysa düğme satırı Enter'ın yaptığı gibi başlatır: spool, çap ve izometriye bağlı ötekiler de gelir, izometrinin değerleri önceki satırdan bilinir ve yeniden sorulmaz. Başkaysa onlar gelmez. (İlk halinde izometri "aranıyor" diye tutulduğu için aynı izometri de başka sanılıyor, ikinci kaynak uyarısız spool'suz kaydoluyordu.) Önceki satırın izometrisi daha aranıyorsa hangisi olduğu bilinmez, süzgeçteki yazılır. Hazır Weld log'un süzgeçlerinde bugün Isometric yoktur; tanımında olan projede geçerlidir.
 
 **Fazladan istek yoktur.** Değerler izometriyi arayan (`resolve`) ya da listeleyen (`options`, `for: "write"`) cevapla gelir: `gives`. Satırdan satıra izometriyle birlikte taşınır, sekme deposunda da adsız durur. Yalnız kaydın kimliği bilinip değeri bilinmiyorsa (süzgeçten gelen izometri, izometriyi bu kişi sonradan değiştirmişse) bir kez kimliğiyle sorulur; bu, "bütün taraflar görür" sorusunun (`shares`) yoludur, ikinci bir yol yazılmaz.
 
 **Yetki.** Kişi izometrinin o alanını görmüyorsa ya da kaynağın alanına yazamıyorsa `from` yokmuş gibidir: tablonun tanımında, arama ve liste cevabında adı da değeri de geçmez. Tek kayıtta kapalı alan boş alanla aynıdır.
 
-**Doğrulayıcı** (iki dilde aynı): `from` bağlı türün alanıdır; iki alanın tipi, listesi, hedef türü, birimi aynıdır; tek değerlidir; `field` tek kayda bağlanan bir bağdır.
+**Doğrulayıcı** (iki dilde aynı): `from` bağlı türün alanıdır; iki alanın tipi, listesi, hedef türü, birimi, en az ve en çok değeri, ondalık basamağı ve yazım kalıbı aynıdır; tek değerlidir; `field` tek kayda bağlanan bir bağdır.
 
 **Sürüm.** `piping` 1.6.0: yalnız `line` ve `area`. Boru sınıfı ve çap gelmez: bir izometride farklı çapta kaynak olur ve ikisi NDT kuralının ölçütüdür. Kurulu projeler eski sürümle kalır, onlarda hiçbir şey değişmez.
 
@@ -299,7 +303,7 @@ Yeni kaynakta Area ve Line izometriden dolar, eğik yazıyla. Hangi alanın nere
 
 **Kod.** Motorda `access/given.ts` (kim neyi alır; tablo ve cevap aynı işlevi sorar) ve `records/read/write-options.ts` içindeki `valuesOf`. Ekranda `grid/write/given.ts` (saf). Bağın değeri kimliğiyle birlikte `Lookup` parçasında durur (`LookupPart.gives`); parça onu öğrenmeden hücre "aranıyor" sayılır (`isWhole`), satırı bu tutar (`drafts.ts`, `holding`). Satıra yalnız `folded` içindeki `withGiven` yazar; yoldaki satırda `goes-with.ts` aynı değeri izometriyle birlikte gönderir. Bandın ve telefon sayfasının cümlesi "Eğik yazılanlar hazır geldi" oldu: artık hepsi önceki satırdan gelmiyor.
 
-**Testler.** `new-rows-given.test.tsx` (tablodaki haller), `new-rows-random.test.tsx` ve `row-page-random.test.tsx` içinde "how high its trees are" dünyası, motorda `given.test.ts` ve `db/records-given.db.test.ts`, gerçek paket ve sunucuyla `apps/api/src/records/new-row-given.db.test.ts` (eski sürümle kurulmuş proje de orada), tarayıcıda `cell-new-rows.spec.ts` ile `phone-new-record.spec.ts`.
+**Testler.** `new-rows-given.test.tsx` (tablodaki haller), `new-rows-random.test.tsx` ve `row-page-random.test.tsx` içinde "how high its trees are" dünyası, motorda `given.test.ts` ve `db/records-given.db.test.ts`, gerçek paket ve sunucuyla `apps/api/src/records/new-row-given.db.test.ts` (eski sürümle kurulmuş proje de orada), tarayıcıda `cell-new-rows.spec.ts` ile `phone-new-record.spec.ts`. İki rastgele sınama ve gerçek sunucununki süzülmüş tabloyla da koşar, `from` taşıyan ve taşımayan (1.5.2) tanımla.
 
 **Numara çakışması** (`key_taken`): satır taslak kalır, numara hücresi hatalıdır. Görülen kayıtsa "W07 bu spool'da var" ve ona giden bağlantı; görülmeyen kayıtsa yalnız "Bu numara kullanılıyor". Çöpteki numara engel değildir: yeni kayıt açılır, eskisi geri getirilmek istenirse o zaman `key_taken` alır (karar 0019 §3). `W04R1` gibi numarada kayıt açılır ve tamir satırına yönlendiren uyarı çıkar (karar 0022 §2; 6c gelince).
 

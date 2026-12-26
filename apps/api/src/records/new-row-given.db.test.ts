@@ -35,6 +35,8 @@ interface Site {
   readonly place: Place
   readonly quality: Person
   readonly us: string
+  /** The only spool, of ISO-1. */
+  readonly spool: string
   /** The number of a drawing -> its id; ISO-1 has an area and a line, ISO-2 only another area, ISO-3 nothing. */
   readonly drawings: ReadonlyMap<string, string>
 }
@@ -68,7 +70,9 @@ async function siteOf(app: Hono, db: DbHarness['db']): Promise<Site> {
     ['ISO-2', await drawing('ISO-2', { area: 'area_02' })],
     ['ISO-3', await drawing('ISO-3', {})],
   ])
-  return { place, quality, us, drawings }
+  const iso = { id: drawings.get('ISO-1') }
+  const spool = await there('spool', { iso, spool_no: 'SP-01', company: us })
+  return { place, quality, us, spool, drawings }
 }
 
 beforeAll(async () => {
@@ -91,8 +95,8 @@ afterAll(async () => {
 
 interface Table {
   readonly store: WriteStore
-  /** The next row, with what comes along from the last one. */
-  readonly add: () => GridRow
+  /** The next row, with what comes along from the last one; `filter`: by which the table is filtered. */
+  readonly add: (filter?: Readonly<Record<string, unknown>>) => GridRow
   readonly type: (row: GridRow, path: string, text: string) => void
   readonly company: (row: GridRow, id: string) => void
   readonly shows: (row: GridRow, path: string) => unknown
@@ -150,8 +154,8 @@ async function weldLog({ place, quality: { page, user } }: Site): Promise<Table>
   }
   return {
     store,
-    add: () => {
-      const added = writes.addRow(writes.newRows(0), {})
+    add: (filter = {}) => {
+      const added = writes.addRow(writes.newRows(0), filter)
       if (added === null) throw new Error('no row is added')
       return added.row
     },
@@ -236,6 +240,44 @@ describe('a weld in a row under the weld log', () => {
     await table.leave()
     expect(await saved(now, next.id)).toEqual([null, ''])
   })
+
+  it.each([
+    ['now', () => now, ['area_01', 'L-100']],
+    ['installed before', () => then, ['area_03', '']],
+  ] as const)(
+    'has the spool and the diameter of the row before in a table filtered by the drawing, project %s',
+    async (_what, site, second) => {
+      const table = await weldLog(site())
+      const filter = { iso: site().drawings.get('ISO-1') }
+      count += 1
+      const row = table.add(filter)
+      for (const [path, text] of [
+        ['spool', 'SP-01'],
+        ['weld_no', `W${String(count + 10)}`],
+        ['weld_type', 'BW'],
+        ['size_inch', '6'],
+        ['area', 'Area 03'],
+      ] as const)
+        table.type(row, path, text)
+      table.company(row, site().us)
+      await known(() => {
+        expect(table.shows(row, 'spool')).toBe(site().spool)
+      })
+      const asked = table.asked()
+      const next = table.add(filter)
+      expect([table.shows(next, 'spool'), table.shows(next, 'size_inch')]).toEqual(['SP-01', 6])
+      table.store.accept(next.id)
+      await table.leave()
+      count += 1
+      // all of it is known from the row before
+      expect(table.asked()).toEqual(asked)
+      const { projectId } = site().place
+      const { values } = dataOf(await site().quality.page.record(projectId, 'weld', next.id))
+      expect(values).toMatchObject({ size_inch: 6, spool: { items: [{ id: site().spool }] } })
+      expect(await saved(site(), row.id)).toEqual(['area_03', second[1]])
+      expect(await saved(site(), next.id)).toEqual(second)
+    },
+  )
 
   it('is given nothing in a project that was installed before', async () => {
     const { page } = then.quality

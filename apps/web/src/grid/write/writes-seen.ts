@@ -13,7 +13,7 @@ import {
   type Draft,
 } from './drafts.ts'
 import { foundBeside } from './found-beside.ts'
-import type { Gives } from './given.ts'
+import { isAwaited, type Gives } from './given.ts'
 import { emptiedBy } from './goes-with.ts'
 import { knownIn, type KnownRow, type Meanwhile } from './known-rows.ts'
 import { groundsOf, heldUp, isSameBeside, type Beside, type Lookup } from './lookup.ts'
@@ -162,6 +162,8 @@ export interface WritesSeen {
   readonly returning: number
   /** An undoing in the record has no answer yet: any of its cells may change with it. */
   readonly mayChange: (record: string) => boolean
+  /** Nothing stands there yet: a linked record that is looked up may bring something. */
+  readonly isAwaited: (record: string, spot: CellSpot) => boolean
 }
 
 function isAsBefore(
@@ -448,5 +450,6 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     isBroughtBack: (record) => isBroughtBack(steps, record),
     returning: onTheirWay('return'),
     mayChange: (record) => mayChange(shown.queue, record),
+    isAwaited: (record, spot) => isAwaited(shown.queue, record, spotKey(spot)),
   }
 }

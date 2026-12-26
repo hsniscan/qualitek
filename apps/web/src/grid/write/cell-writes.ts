@@ -769,7 +769,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     empty: (row, column) => {
       if (ruleFor(column).required && !isDraftRow(row)) return 'required'
       // Empty as it looks, something may be on its way back into it.
-      const isUnknown = store.seen().mayChange(row.id)
+      const isUnknown =
+        store.seen().mayChange(row.id) || store.seen().isAwaited(row.id, at(row, column).spot)
       if (!isEmpty(row, column) || problemAt(row, column) !== null || isUnknown)
         store.write(at(row, column), { text: '', value: null })
       return 'done'
