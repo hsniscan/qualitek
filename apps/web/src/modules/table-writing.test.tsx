@@ -194,6 +194,26 @@ describe('a cell of a table', () => {
     expect(api.calledWith(UPDATE)).toHaveLength(0)
   })
 
+  it('whose column is taken away meanwhile: the list says so, and not that it is of another table', async () => {
+    const api = await open()
+    await click(cell(1))
+    press('8')
+    const { columns } = view() as { readonly columns: readonly object[] }
+    const less = view({ stamp: 'second', columns: [columns[0], columns[2]] })
+    api.routes.set(VIEW, ok(less))
+    api.routes.set(ROWS, rows({}, 'second'))
+    api.routes.set(COUNT, ok({ count: 1, stamp: 'second' }))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await flush()
+    await flush()
+    await click(button('1 hücre kaydedilmedi'))
+    const line = getContainer().querySelector('.problem-line')?.textContent
+    expect(line).toContain('Tabloda artık olmayan bir sütun8')
+    expect(line).toContain(cellsTr.copy)
+  })
+
   it('that was open when the table is drawn anew: they are in it again, and no other cell takes what follows', async () => {
     const api = await open()
     await click(cell(1))

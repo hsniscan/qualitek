@@ -10,6 +10,7 @@ import {
   invite,
   openProject,
   register,
+  registerElsewhere,
   type Project,
 } from '../src/requests.ts'
 import { button, comeBackToTheTab } from '../src/screens.ts'
@@ -185,18 +186,33 @@ test('a column is added for everybody, filled in, and is not shown to another co
     await (await cell(page, 0, 'Heat no')).click()
     await button(status(page), 'Geçmiş').click()
     const history = page.locator('.history-block')
-    await expect(history.filter({ hasText: 'Heat no' }).first()).toContainText('H-77')
+    for (const [name, text] of [
+      ['Paint date', '06.12.2026'],
+      ['Heat no', 'H-77'],
+      ['Preheat', '120,5'],
+      ['Painted', 'Evet'],
+    ] as const)
+      await expect(history.filter({ hasText: name }).first()).toContainText(text)
     await page.keyboard.press('Escape')
     await button(page, 'Diğer süzgeçler').click()
     const more = page.getByRole('dialog', { name: 'Diğer süzgeçler' })
     for (const name of ['Paint date', 'Heat no', 'Preheat', 'Painted'])
       await expect(more.getByText(name, { exact: true })).toBeVisible()
-    await button(more, 'Heat no').click()
-    await page.getByRole('textbox', { name: 'İçinde geçen' }).fill('H-7')
-    await expect(page.locator('main .grid-count')).toHaveText('1 kayıt')
-    await page.keyboard.press('Escape')
-    await button(page, 'Süzgeçleri temizle').first().click()
-    await expect(page.locator('main .grid-count')).toHaveText('20 kayıt')
+    const ways = [
+      ['Heat no', () => page.getByRole('textbox', { name: 'İçinde geçen' }).fill('H-7')],
+      ['Preheat', () => page.getByLabel('En az').fill('120')],
+      ['Paint date', () => page.getByLabel('İlk gün').fill('2026-12-06')],
+      ['Painted', () => page.getByRole('checkbox', { name: 'Evet' }).check()],
+    ] as const
+    for (const [at, [name, narrow]] of ways.entries()) {
+      if (at > 0) await button(page, 'Diğer süzgeçler').click()
+      await button(more, name).click()
+      await narrow()
+      await expect(page.locator('main .grid-count')).toHaveText('1 kayıt')
+      await page.keyboard.press('Escape')
+      await button(page, 'Süzgeçleri temizle').first().click()
+      await expect(page.locator('main .grid-count')).toHaveText('20 kayıt')
+    }
   })
 
   await test.step('the engineer fills it in as well, what they were typing when it came among it', async () => {
@@ -234,10 +250,17 @@ test('a new weld takes an added column, also on the page of a phone', async ({
   const { page } = owner
   owner.mayBeBusy()
   await openPanel(page)
-  await toEffect(page, 'Heat no', 'Metin')
-  await next(page)
-  await agree(page)
-  await isAdded(page, 'Heat no')
+  for (const [name, kind] of [
+    ['Heat no', 'Metin'],
+    ['Preheat', 'Sayı'],
+    ['Paint date', 'Tarih'],
+    ['Painted', 'Evet / hayır'],
+  ] as const) {
+    await toEffect(page, name, kind)
+    await next(page)
+    await agree(page)
+    await isAdded(page, name)
+  }
 
   const phone = await joins('Efe Deneme', 'qc_engineer', 'ours', PHONE)
   await button(phone, 'Yeni Weld').tap()
@@ -262,6 +285,9 @@ test('a new weld takes an added column, also on the page of a phone', async ({
   await fill('Shop / field', 'Shop')
   await fill('Diameter', '6')
   await fill('Heat no', 'H-78')
+  await fill('Preheat', '95')
+  await fill('Paint date', '8.12.2026')
+  await fill('Painted', 'Evet')
   await button(phone, 'Kaydet').tap()
   await expect(phone.locator('main .grid-count')).toContainText('21 kayıt')
   await page.goto(address)
@@ -269,6 +295,10 @@ test('a new weld takes an added column, also on the page of a phone', async ({
   await button(page.getByRole('dialog', { name: 'Diğer süzgeçler' }), 'Heat no').click()
   await page.getByRole('textbox', { name: 'İçinde geçen' }).fill('H-78')
   await expect(page.locator('main .grid-count')).toHaveText('1 kayıt')
+  await page.keyboard.press('Escape')
+  await says(page, 0, 'Preheat', '95')
+  await says(page, 0, 'Paint date', '08.12.2026')
+  await says(page, 0, 'Painted', 'Evet')
 })
 
 test('an empty column is taken back; one that was written into is not', async ({
@@ -310,6 +340,19 @@ test('an empty column is taken back; one that was written into is not', async ({
     await expect(button(panel(page), 'Geri al')).toBeDisabled()
     await expect(panel(page)).toContainText('Bu sütuna bilgi yazılmış, bu yüzden geri alınamaz.')
   })
+
+  await test.step('somebody else signs in in another tab: nothing is done in their name', async () => {
+    const path = '/api/projects/:id/views/weld_log_grid/columns'
+    await toEffect(page, 'Heat no', 'Metin')
+    await registerElsewhere(owner, person('Ela Örnek'))
+    owner.expectRefusal(`409 POST ${path}`)
+    // Whoever is here now is not in the project.
+    owner.expectRefusal('404 GET /api/projects/:id')
+    await button(panel(page), 'Devam').click()
+    await expect(panel(page)).toHaveCount(0)
+    await expect(table(page)).toHaveCount(0)
+    await expect(page.getByText('Ela Örnek')).toBeVisible()
+  })
 })
 
 test('somebody else is quicker, and an answer is lost: nothing typed goes, and nothing is there twice', async ({
@@ -342,6 +385,28 @@ test('somebody else is quicker, and an answer is lost: nothing typed goes, and n
     await agree(page)
     await isAdded(page, 'Paint date')
     await expect(listed(page).filter({ hasText: 'PWHT date' })).toHaveCount(1)
+  })
+
+  await test.step('the button takes back what is named beside it, and never what somebody else added', async () => {
+    await expect(panel(other)).toContainText('PWHT date eklendi.')
+    await comeBackToTheTab(other)
+    await expect(panel(other)).toContainText('Son değişiklik: Paint date eklendi.')
+    await expect(panel(other)).not.toContainText('PWHT date eklendi.')
+    await button(panel(other), 'Geri al').click()
+    await expect(panel(other)).toContainText('Paint date geri alındı.')
+    await toEffect(other, 'Coat date', 'Tarih')
+    await next(other)
+    await agree(other)
+    await isAdded(other, 'Coat date')
+    // The first one has not heard of any of that: what they read is what they ask for, and that is refused.
+    await expect(panel(page)).toContainText('Paint date eklendi.')
+    owner.expectRefusal(`409 POST ${path}/revert`)
+    await button(panel(page), 'Geri al').click()
+    await expect(panel(page).getByRole('alert')).toContainText(
+      'Yalnız en son değişiklik geri alınabilir.',
+    )
+    await expect(panel(page)).toContainText('Son değişiklik: Coat date eklendi.')
+    await expect(listed(page).filter({ hasText: 'Coat date' })).toHaveCount(1)
   })
 
   await test.step('a name somebody else has given meanwhile is put right where it was typed', async () => {

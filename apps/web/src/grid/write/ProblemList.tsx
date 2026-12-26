@@ -151,7 +151,8 @@ function Actions({ writes, context, line, onGoTo, onHolder }: LineProps): ReactE
 function Line(props: LineProps): ReactElement {
   const { writes, context, line, name } = props
   const { locale } = context
-  const { column, cell } = line
+  const { column, cell, problem } = line
+  const unnamed = problem.view === writes.view.id ? 'column_gone' : 'column_unnamed'
   const { text, example } = reasonOf(writes, context, line)
   const isName = column !== undefined && isNamed(column)
   const isNumber = cell.isChosen === true || (isName && cell.value !== null)
@@ -159,9 +160,7 @@ function Line(props: LineProps): ReactElement {
   return (
     <li className="problem-line">
       <b>{name === '' ? cellsText(locale, 'record_unnamed') : name}</b>
-      <span>
-        {column === undefined ? cellsText(locale, 'column_unnamed') : columnName(column, context)}
-      </span>
+      <span>{column === undefined ? cellsText(locale, unnamed) : columnName(column, context)}</span>
       <b className="problem-typed">
         {typed === '' ? <span className="muted">{cellsText(locale, 'empty')}</span> : typed}
       </b>

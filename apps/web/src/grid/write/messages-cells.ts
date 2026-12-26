@@ -89,6 +89,7 @@ export const cellsTr = {
   write_empty: 'Boşaltılsın',
   record_unnamed: 'Bu listede görünmeyen kayıt',
   column_unnamed: 'Başka bir tablonun sütunu',
+  column_gone: 'Tabloda artık olmayan bir sütun',
 
   left_over: 'Dünden kalan {n} hücre var. Kaydedilsin mi?',
   save_them: 'Kaydedilsin',
@@ -221,6 +222,7 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   write_empty: 'Empty it',
   record_unnamed: 'A record that is not in this list',
   column_unnamed: 'A column of another table',
+  column_gone: 'A column that is no longer in the table',
 
   left_over: 'Cells left over from before: {n}. Save them?',
   save_them: 'Save them',
