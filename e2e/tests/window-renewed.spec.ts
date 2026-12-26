@@ -220,3 +220,81 @@ test('a window whose form is another one by then is only read, on a phone as wel
     await expect(box(page, 'Not')).toHaveCount(0)
   })
 })
+
+/** Without the rules in any list of the role; what it had, to be given back. */
+async function closeRules(owner: Visitor, project: Project): Promise<object> {
+  const without = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.filter((one) => one !== 'ndt_rule')
+    if (typeof value !== 'object' || value === null) return value
+    const entries = Object.entries(value).filter(([key]) => key !== 'ndt_rule')
+    return Object.fromEntries(entries.map(([key, one]) => [key, without(one)]))
+  }
+  let had: object = {}
+  await changeRole(owner, project, ({ roles }) => {
+    had = roles.find(({ id }) => id === 'qc_engineer')?.grants ?? {}
+    return { kind: 'grants', role: 'qc_engineer', grants: without(had) }
+  })
+  return had
+}
+
+test('a table that is closed to them leaves the window with what they typed, and only that', async ({
+  visitor,
+  installation,
+}) => {
+  const { engineer, owner, project } = await site(visitor, installation, [
+    'Oya Örnek',
+    'Okan Deneme',
+  ])
+  const { page } = engineer
+  engineer.mayBeBusy()
+  const over = page.getByText('Bu bölüm bulunamadı')
+  let had: object = {}
+  /** They come back to the tab: the rows are asked for as the table was, and then the table. */
+  const hears = async (): Promise<void> => {
+    engineer.expectRefusal('404 POST /api/projects/:id/records/ndt_rule/query')
+    engineer.expectRefusal('404 POST /api/projects/:id/records/ndt_rule/count')
+    engineer.expectRefusal('404 GET /api/projects/:id/views/ndt_rules_grid')
+    await comeBackToTheTab(page)
+    await expect(over).toBeVisible()
+  }
+
+  await test.step('a rule that is changed, on a phone as well', async () => {
+    await page.goto(`/projects/${project.projectId}/m/ndt/ndt_rules_grid`)
+    await rowOf(page, 0).locator('[data-column="1"]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Değiştir', exact: true }).click()
+    await box(page, 'RT').fill('35')
+    had = await closeRules(owner, project)
+    await hears()
+    await expect(alert(page)).toHaveText(
+      'Bu form size artık açık değil. Yazdıklarınız yukarıda; gerekiyorsa kopyalayıp pencereyi kapatın.',
+    )
+    await expect(alert(page)).toBeFocused()
+    await expect(sheet(page).locator('.form-value')).toHaveText(['35'])
+    await expect(sheet(page)).not.toContainText('Müşteri istedi')
+    await expect(sheet(page)).not.toContainText('NDT-001')
+    await expect(sheet(page).getByRole('textbox')).toHaveCount(0)
+    await expect(button(sheet(page), 'Kaydet')).toBeDisabled()
+    for (const size of [PHONE, WIDE.viewport]) {
+      await page.setViewportSize(size)
+      await expect.poll(() => overflowOf(page), { timeout: 2_000 }).toEqual([])
+      await expect(alert(page)).toBeInViewport()
+      await expect(button(sheet(page), 'Vazgeç')).toBeInViewport()
+    }
+    await button(sheet(page), 'Vazgeç').click()
+    await button(page, 'Kaydetmeden kapat').click()
+    await expect(sheet(page)).toHaveCount(0)
+  })
+
+  await test.step('theirs again: the table is there, and a window with nothing typed goes with it', async () => {
+    await changeRole(owner, project, () => ({
+      ...{ kind: 'grants', role: 'qc_engineer', grants: had },
+    }))
+    await comeBackToTheTab(page)
+    await expect(rowOf(page, 0)).toContainText('NDT-001')
+    await button(page, 'Kural ekle').click()
+    await expect(sheet(page)).toBeVisible()
+    await closeRules(owner, project)
+    await hears()
+    await expect(sheet(page)).toHaveCount(0)
+  })
+})

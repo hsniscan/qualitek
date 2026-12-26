@@ -10,7 +10,8 @@ import type { Lane } from './request-lane.ts'
 import { tableReader, type TableReader } from './table-source.ts'
 
 export type LoadedTable =
-  | { readonly kind: 'loading' }
+  /** `isOfOther`: the server has answered somebody else, and who is here is being asked. */
+  | { readonly kind: 'loading'; readonly isOfOther?: true }
   | { readonly kind: 'ready'; readonly view: TableView; readonly reader: TableReader }
   | { readonly kind: 'error'; readonly error: ApiError }
 
@@ -44,6 +45,7 @@ interface Turn {
 const MOST_AGAIN = 3
 
 const LOADING: LoadedTable = { kind: 'loading' }
+const OF_OTHER: LoadedTable = { kind: 'loading', isOfOther: true }
 const DISAGREES: LoadedTable = {
   kind: 'error',
   error: { code: 'unknown_error', fields: [], retryAfterSeconds: null },
@@ -96,6 +98,7 @@ export function useTable(
       }
       const view = result.data
       if (view.person !== person) {
+        setLoaded(OF_OTHER)
         await onOtherPerson()
         // Still here: nobody could say who it is, or it is this person again.
         if (isOpen()) setLoaded(DISAGREES)

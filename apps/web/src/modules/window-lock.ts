@@ -27,13 +27,14 @@ const isSameForm = (one: unknown, other: unknown): boolean =>
 
 /** `now`: the same of the table as it is; null: this person has none any more. */
 const lockOf = (drawn: unknown, now: unknown, isClosed: boolean): WindowLock | null => {
-  if (isClosed || now === null) return 'closed'
+  if (isClosed) return 'over'
+  if (now === null) return 'closed'
   return isSameForm(drawn, now) ? null : 'changed'
 }
 
 /**
  * Null: the window goes on. Once locked it stays so, whatever the table becomes: nothing comes back under the eyes of
- * whoever reads what they typed. `opening`: another object for another window; null: none is open.
+ * whoever reads what they typed. Only that the table is closed to them is said of any. `opening`: another object for another window; null: none is open.
  */
 export function useWindowLock(
   opening: { readonly drawn: unknown } | null,
@@ -42,7 +43,7 @@ export function useWindowLock(
 ): WindowLock | null {
   const [held, setHeld] = useState<{ readonly of: object; readonly lock: WindowLock } | null>(null)
   if (opening === null) return null
-  if (held?.of === opening) return held.lock
+  if (held?.of === opening && (held.lock === 'over' || !isClosed)) return held.lock
   const lock = lockOf(opening.drawn, now, isClosed)
   if (lock !== null) setHeld({ of: opening, lock })
   return lock

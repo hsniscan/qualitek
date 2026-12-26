@@ -8,13 +8,14 @@ import '../grid/row-menu/RowMenu.tsx'
 import { layOutGrids } from '../grid/test-support.tsx'
 import { cellsTr } from '../grid/write/messages-cells.ts'
 import { PLOT_OPENS } from '../grid/write/test-opening.tsx'
-import { at, go, openShell, withMenu } from '../shell/test-support.ts'
+import { at, go, openShell, PROJECT, withMenu } from '../shell/test-support.ts'
 import { menuModule, named, PROJECT_1 } from '../test/fixtures.ts'
 import { TARIFF } from '../test/form-fixtures.ts'
 import {
   click,
   fail,
   gate,
+  networkDown,
   ok,
   setupDom,
   user,
@@ -55,6 +56,19 @@ const MENU = {
     ]),
   ],
 }
+/** The menu once the table is closed to them, and once the whole section is. */
+const without = (modules: number): Handler =>
+  ok(
+    withMenu({
+      disciplines: [],
+      modules: [
+        menuModule('tariffs', 'Tarifeler', null, [
+          { id: 'other_list', type: 'grid', label: named('Öteki liste') },
+        ]),
+      ].slice(0, modules),
+    }),
+  )
+const ME = 'GET /api/auth/me'
 const column = (path: string, name: string, write?: object): object => ({
   ...{ path, label: named(name), name: named(name), type: path === 'plot' ? 'link' : 'text' },
   ...(write === undefined ? {} : { write }),
@@ -323,6 +337,13 @@ const WINDOWS = [adding, changing, opening].map((one) => [one.name, one] as cons
 const CHANGED =
   'Bu form siz yazarken değişti. Yazdıklarınız yukarıda; pencereyi kapatıp yeniden açın.'
 
+const OVER =
+  'Bu form size artık açık değil. Yazdıklarınız yukarıda; gerekiyorsa kopyalayıp pencereyi kapatın.'
+const asOther = async (own: Handler, body: unknown): Promise<Response> => {
+  const { data } = (await (await own(body)).json()) as { readonly data: object }
+  return ok({ ...data, person: '0191aaaa-0000-7000-8000-00000000beef' })(body)
+}
+
 describe.each(WINDOWS)('the window %s', (_name, { opens, save, sends, sent, other, closed }) => {
   it('stays with what was typed and with the focus while the rows go, and saves after it (K1)', async () => {
     const { site, typed, text } = await opens()
@@ -387,14 +408,55 @@ describe.each(WINDOWS)('the window %s', (_name, { opens, save, sends, sent, othe
     expect([boxesIn(), texts()]).toEqual([[], [text]])
   })
 
-  it('and once the table is', async () => {
+  it.each([
+    ['the table is, and the menu does not know yet', null],
+    ['the table is', without(1)],
+    ['the whole section is', without(0)],
+  ])('and once %s', async (_what, menu) => {
     const { site, text } = await opens({})
     site.api.routes.set(VIEW, fail(404, 'not_found'))
+    if (menu !== null) site.api.routes.set(PROJECT, menu)
     await changed(site, {})
     expect(grid()).toBeNull()
-    expect(alert()).toContain('Bu form size artık açık değil.')
+    expect(getContainer().textContent).toContain('Bu bölüm bulunamadı')
+    expect(alert()).toBe(OVER)
+    expect(document.activeElement?.className).toBe('alert')
     expect([boxesIn(), texts()]).toEqual([[], [text]])
     expect(said()).not.toContain('T-1')
+    expect(said()).not.toContain('Gizli not')
+    await pass(HOLD_MS)
+    await click(button(save))
+    expect(called(site, sends)).toEqual([])
+    // Theirs again, the table is there and the window stays as it is.
+    site.api.routes.set(PROJECT, ok(withMenu(MENU)))
+    site.api.routes.set(VIEW, server().routes[VIEW] as Handler)
+    site.now.stamp = 'first'
+    await hears()
+    await pass(200)
+    if (menu !== null) expect(grid()).not.toBeNull()
+    expect([alert(), texts()]).toEqual([OVER, [text]])
+    await click(button('Vazgeç'))
+    await click(button('Kaydetmeden kapat'))
+    expect(dialog()).toBeNull()
+  })
+
+  it('goes at once when the table is read as another person, also where nobody can say who', async () => {
+    const { site } = await opens()
+    const own = site.api.routes.get(VIEW) as Handler
+    site.api.routes.set(VIEW, (body) => asOther(own, body))
+    const me = gate()
+    site.api.routes.set(ME, me.handler)
+    await changed(site, {})
+    expect([dialog(), grid()]).toEqual([null, null])
+    await me.release(networkDown)
+    await pass(50)
+    expect([dialog(), grid()]).toEqual([null, null])
+    // Nor does it come back with the table.
+    site.api.routes.set(VIEW, own)
+    await click(button('Yeniden dene'))
+    await pass(200)
+    expect(grid()).not.toBeNull()
+    expect(dialog()).toBeNull()
   })
 
   it('a press while the table is read waits for it, and goes where the form is the same', async () => {
@@ -475,6 +537,141 @@ describe('with nothing typed', () => {
     expect(document.activeElement).toBe(button('Tarife ekle'))
     await click(button('Tarife ekle'))
     expect([alert(), boxesIn().length > 0]).toEqual(['', true])
+  })
+})
+
+describe('a table that is closed to them', () => {
+  it.each([
+    ['the table', without(1)],
+    ['the whole section', without(0)],
+  ])('%s: a window with nothing typed goes with it, without a word', async (_what, menu) => {
+    const site = await open()
+    await click(button('Tarife ekle'))
+    site.api.routes.set(VIEW, fail(404, 'not_found'))
+    site.api.routes.set(PROJECT, menu)
+    await changed(site, {})
+    expect(dialog()).toBeNull()
+    expect(getContainer().textContent).toContain('Bu bölüm bulunamadı')
+  })
+
+  it('the first one of a section: the next one comes, and the window stays over it', async () => {
+    const site = await open()
+    await go(at('m/tariffs'))
+    await pass(200)
+    await click(button('Tarife ekle'))
+    typeInto(box('KR'), '35')
+    const other = VIEW.replace('tariff_list', 'other_list')
+    site.api.routes.set(other, site.api.routes.get(VIEW) as Handler)
+    site.api.routes.set(VIEW, fail(404, 'not_found'))
+    site.api.routes.set(PROJECT, without(1))
+    await changed(site, {})
+    await pass(200)
+    expect(grid()).not.toBeNull()
+    expect([alert(), texts()]).toEqual([OVER, ['35']])
+    await click(button('Vazgeç'))
+    await click(button('Kaydetmeden kapat'))
+    expect(dialog()).toBeNull()
+  })
+
+  it('a window that was only read already says so now, and goes where nothing is typed', async () => {
+    const site = await open()
+    await click(button('Tarife ekle'))
+    await changed(site, { form: OTHER })
+    expect(alert()).toBe('Bu form değişti. Pencereyi kapatıp yeniden açın.')
+    // The menu alone has said it: the rows go with that.
+    expect(grid()).not.toBeNull()
+    site.api.routes.set(PROJECT, without(1))
+    await hears()
+    await pass(50)
+    expect([dialog(), grid()]).toEqual([null, null])
+  })
+
+  it('a window with something typed goes with another page, as ever', async () => {
+    const { site } = await adding.opens()
+    site.api.routes.set(PROJECT, without(1))
+    await hears()
+    await pass(50)
+    expect(alert()).toBe(OVER)
+    await go(at('m/tariffs/other_list'))
+    await pass(50)
+    expect(dialog()).toBeNull()
+  })
+})
+
+describe('a table that is read anew again and again', () => {
+  it('is there each time, as long as its rows came between', async () => {
+    const site = await open()
+    for (let times = 0; times < 5; times += 1) {
+      await changed(site, {})
+      await pass(100)
+      expect(grid()?.textContent).toContain('K1')
+    }
+  })
+})
+
+describe('a request that was sent before the window was only read', () => {
+  it('is asked for again, for what became of it', async () => {
+    const answer = gate()
+    const { site } = await changing.opens({ [UPDATE]: answer.handler })
+    const own = server().routes[UPDATE] as Handler
+    await pass(HOLD_MS)
+    await click(button('Kaydet'))
+    await changed(site, { form: OTHER })
+    site.api.routes.set(UPDATE, own)
+    await answer.release(networkDown)
+    await pass(5_000)
+    const asked = called(site, UPDATE) as readonly { readonly requestId: string }[]
+    expect(asked.map(({ requestId }) => requestId)).toEqual(Array(2).fill(asked[0]?.requestId))
+    expect(dialog()).toBeNull()
+    expect(status()).toContain('Kaydedildi')
+  })
+
+  it('one that waits for the table goes on when the page is left', async () => {
+    const { site } = await changing.opens()
+    site.now.stamp = 'second'
+    site.api.routes.set(VIEW, gate().handler)
+    await hears()
+    await pass(HOLD_MS)
+    await click(button('Kaydet'))
+    expect(called(site, UPDATE)).toEqual([])
+    await go(at('settings'))
+    await pass(50)
+    expect(called(site, UPDATE)).toHaveLength(1)
+  })
+})
+
+describe('a window over a table whose cells are somebody else’s by now', () => {
+  it('goes, also where nobody can say who it is', async () => {
+    const answer = gate()
+    const site = await open({ [UPDATE]: answer.handler })
+    await click(cell('Kod'))
+    press('K')
+    typeInto(document.querySelector<HTMLInputElement>('.cell-box') as HTMLInputElement, 'K2')
+    press('Enter')
+    await click(button('Tarife ekle'))
+    typeInto(box('KR'), '35')
+    site.api.routes.set(ME, networkDown)
+    expect(dialog()).not.toBeNull()
+    await answer.release(fail(409, 'person_changed'))
+    await pass(50)
+    expect(dialog()).toBeNull()
+  })
+})
+
+describe('a window that is closed while the table is read', () => {
+  it('leaves the person in the table that comes', async () => {
+    const { site } = await changing.opens()
+    const view = gate()
+    const own = site.api.routes.get(VIEW) as Handler
+    site.now.stamp = 'second'
+    site.api.routes.set(VIEW, view.handler)
+    await hears()
+    await click(button('Vazgeç'))
+    await click(button('Kaydetmeden kapat'))
+    expect(dialog()).toBeNull()
+    await view.release(own)
+    await pass(200)
+    expect(document.activeElement).toBe(grid())
   })
 })
 
