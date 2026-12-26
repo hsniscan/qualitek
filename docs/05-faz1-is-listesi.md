@@ -235,32 +235,46 @@ Kabul (her biri otomatik uçtan uca testle):
 
 ## İş 6b: Tabloyu düzenle
 
-Proje sahibinin 22 Aralık 2026 kararı (`docs/acik-kararlar.md`, 55): firmalar yapay zekâyı beklemeden kendi tablo düzenlerini kurar. İş 6'dan hemen sonra yapılır; yapay zekâ (Faz 3) aynı yolu kullanır. Ayrıntılı tasarım kendi karar kaydında yazılır ve kodlanmadan önce denetlenir; aşağıdaki ölçütler taslaktır.
+Proje sahibinin 22 Aralık 2026 kararı (`docs/acik-kararlar.md`, 55): firmalar yapay zekâyı beklemeden kendi tablo düzenlerini kurar. İş 6'dan hemen sonra yapılır; yapay zekâ (Faz 3) aynı yolu kullanır. Tasarım, ilk parçanın tarifi ve kalan parçaların sınırları karar 0031'dedir; bu bölüm yalnız sırayı ve ölçütleri tutar.
 
-Oku: `docs/kararlar/0006-tanim-yamasi-bicimi.md`, karar 0014 §12 ile §14 (tanımı kim, hangi yolla değiştirir), `docs/03-tanim-semasi.md` (görünümler).
+Oku: `docs/kararlar/ozet/0031.md`, sonra karar 0031'in ilgili bölümü; `docs/kararlar/0006-tanim-yamasi-bicimi.md`; karar 0014 §12 ile §14.
 
-- **Proje için:** `definition: "edit"` yetkisi olan kişi tabloya sütun (alan) ekler, sütunun adını (yalnız etiketini) değiştirir, kullanılmayanı kaldırır. Her değişiklik karar 0006 biçiminde bir tanım yamasıdır ve yeni tanım sürümü oluşturur; etkisi önceden gösterilir ve geri alınabilir.
-- **Yalnız sütun değil:** seçenek listesine madde ekleme (örnek: yeni bağlantı tipi) ve tekrarlanan alan grubuna alan ekleme (örnek: bağlantının her tarafı için çap ve schedule) da bu işin içindedir. İncelenen ikinci firma düzeni bunlar olmadan kurulamaz.
-- **Kaldırmak arşive almaktır** (`docs/03`, "Veriyi koruyan kurallar"): sütun ekranlardan kalkar, bilgisi arşivde kalır, sonradan geri getirilebilir. Şemada bugün alanın arşiv işareti yoktur; şema, doküman ve doğrulayıcı bu işte birlikte değişir (kural 2). Alanın kimliğini sunucu üretir ve kimlik bir daha kullanılmaz; yoksa eski veri başka anlamlı yeni bir sütunda belirirdi.
-- **Kişi için:** herkes kendi ekranında sütun gizler ve sırasını değiştirir. Bu bir görünüm tercihidir: yalnız o kişinindir, tanımı değiştirmez, yetki sayılmaz. Sunucuda tutulursa yeni bir proje tablosudur: `account_id` ve `project_id` taşır, yalıtım testine girer ve kurulumun geri alınmasını engellemeyen sınıfla kaydedilir.
-- Geçerli tanımı yazan yol kendi dar veri tabanı işleviyle gelir (karar 0014 §14); rol değişikliğinin ve kurulumun işlevleri bunun için kullanılmaz.
-- Yama yalnız alan ve görünüm yazar; rollere, `editable_by` listelerine ve onay listelerine dokunmaz. `definition: "edit"` taşıyan kişi rolleri yönetme koşullarının (karar 0014 §12) hepsini taşımayabilir.
-- İlk sütun değişikliğinden sonra paket kurulumu geri alınamaz, değişiklik geri alınsa bile; ekran bunu ilk kaydetmeden önce söyler.
+- Her değişiklik karar 0006 biçiminde bir tanım yamasıdır, yeni tanım sürümü oluşturur ve etkisi önceden gösterilir. İstemci yalnız niyet gönderir, yamayı sunucu kurar.
+- Tabloyu düzenleyebilen, rolleri değiştirebilenle aynı kişidir (132. karar). Geçerli tanımı yazan yol kendi dar veri tabanı işleviyle gelir.
+- Yama hiçbir rolün **var olan** alandaki yetkisine, `editable_by` ve onay listelerine dokunmaz. Rollerde yalnız yeni alanın kimliği yazılır: dış roller onu görmeden başlar (131. karar).
+- Kaldırmak arşive almaktır; kaydın verisine dokunulmaz. Alanın kimliğini sunucu üretir ve kimlik bir daha kullanılmaz.
+- İlk tablo değişikliğinden sonra paket kurulumu geri alınamaz, değişiklik geri alınsa bile; ekran bunu ilk kaydetmeden önce söyler.
+- Kişisel düzen (kendi ekranında gizleme ve sıra) 6-2'de yapıldı.
 
-Kabul (taslak):
-- [ ] Eklenen sütun kod değişmeden tabloda görünür ve doldurulur; adı değişen sütunun verisi ve bağlantıları yerinde kalır.
-- [ ] Değişiklik uygulanmadan önce etkisi gösterilir (hangi tablolar, kaç dolu kayıt, yeni sütunu hangi rollerin göreceği; dış taraf rolleri ayrıca belirtilir); uygulanınca yeni sürüm oluşur ve tek adımda geri alınır.
-- [ ] Seçenek listesine eklenen madde ve alan grubuna eklenen alan da aynı yoldan geçer; kullanılmış seçenek kaldırılınca eski kayıtlardaki değer okunur kalır.
-- [ ] Dolu bir sütun kaldırılınca kayıtlardaki veri silinmez; araya başka tanım değişiklikleri girmiş olsa da sütun arşivden geri getirilir ve değerler yerindedir.
-- [ ] Kaldırılmış alanın kimliği yeni bir alana verilemez.
-- [ ] Tablo düzenlenince anahtarı belirsizleşen tür (`key_ambiguous`, karar 0019 §3) kaydedilmeden önce söylenir.
-- [ ] Doğrulayıcının kabul ettiği her varsayılanla kayıt açılabilir: bugün `settings.` ile başlayan varsayılan doğrulayıcıdan geçer ama türü `type_not_ready` yapar (karar 0019, "Bilinen sınırlar"); ya motor ayarı çözer ya da doğrulayıcı reddeder.
-- [ ] Sıralı bağın yerleri buradan değişir (70. karar): firma yerlerin adını ve grubunu değiştirir, dörtten çok kaynakçı ya da ayrı "Dolgu" isterse `max` ile adları birlikte artırır. Girilmiş kaynakçılar yerinde kalır: yeni yer hep sona eklenir (numarası en büyüktür), tablodaki sırasını görünüm verir. Dolu bir yeri kaldıran değişiklik reddedilir ve kaç kayıtta dolu olduğu söylenir. Yalnız ad değişince hiçbir kaydın verisi değişmez.
-- [ ] Hiçbir rolün var olan yetkisi değişmez (`accessDiff` ile sınanır); role ya da onay listesine dokunan yama bu yoldan reddedilir.
-- [ ] Paketten gelen, anahtar, zorunlu ya da başka yerde (kural, gösterge, iş akışı, form, rol, içe aktarma) kullanılan alanın kaldırılması denetlenir; izin verilmiyorsa nedeni ve kullanıldığı yer söylenir.
-- [ ] `definition: "edit"` yetkisi olmayan kişinin isteği sunucuda reddedilir.
-- [ ] Başka projelerin tanımı ve tabloları değişmez.
-- [ ] Kişisel gizleme ve sıra başka kimsenin ekranını değiştirmez, tanım sürümü oluşturmaz ve kişiye gizli alanı açmaz: tercihte adı geçen gizli alan yanıtta yine yer almaz.
+**6b-1: sütun ekle, doldur, boşsa geri al** (metin, sayı, tarih, evet/hayır)
+- [ ] Önce ve ayrı yayımlanır: tanım ya da yetki değişince ekleme, "Değiştir" ve hücreden kayıt açma penceresinde yazılan kaybolmaz.
+- [ ] Eklenen sütun kod değişmeden tabloda, süzgeçte, yeni satırda ve telefonda görünür ve doldurulur.
+- [ ] Etkisi (tablo, yer, hangi roller görür, yazar, görmez) kaydetmeden önce gösterilir; onaysız istek hiçbir şey yazmaz.
+- [ ] Dış rol sütunu görmez; türü sonradan okumaya başlayan ve sonradan açılan rol de görmez.
+- [ ] Hiç yazılmamış sütunun eklenmesi tek adımda geri alınır; yazılmışsa reddedilir ve nedeni söylenir.
+- [ ] Rolleri değiştiremeyen kişinin isteği sunucuda reddedilir; tablo ve rol yaması birbirinin yolundan geçmez; başka projenin tanımı değişmez.
+- [ ] Karar 0031'deki K1 ile K16.
+
+**6b-2: ad değiştir, kaldır, geri getir**
+- [ ] Yalnız ad değişince hiçbir kaydın verisi, bağı ve sürüm numarası değişmez.
+- [ ] Dolu sütun kaldırılınca veri silinmez; araya rol ve sütun değişikliği girse de geri gelir: değer, yer ve yetki yerindedir. Kaldırılmış alanın kimliği yeni alana verilemez.
+- [ ] Kaldırılamayan sütunun nedeni ve kullanıldığı yer söylenir; her yer türü için bir ret testi vardır.
+- [ ] Anahtarı belirsizleşen tür (`key_ambiguous`, karar 0019 §3) kaydedilmeden önce söylenir.
+- [ ] Yeni satırda kaldırılan sütunun değeri tek başına "kaydedilmedi" listesine düşer, satır öteki değerleriyle kaydolur.
+
+**6b-6: ortak düzen** (134. karar; 6b-2'den hemen sonra)
+- [ ] Yönetici sütunların sırasını ve hangilerinin çizileceğini bütün ekip için belirler; kişinin kendi düzeni başkasının ekranını değiştirmez.
+
+**6b-3: kim görecek ve üç tür daha** (seçenek, kişi, firma)
+- [ ] Ekleyen her dış rol için görme ve yazmayı seçer; tek kaydetmede birkaç sütun eklenir.
+
+**6b-4: seçenek listeleri**
+- [ ] Madde eklenir, adı değişir, kapatılır, açılır; kapalı seçenek eski kayıtta okunur, yeni kayıtta sunulmaz. Başka yerde anılan seçenek kapatılamaz.
+- [ ] Doğrulayıcının kabul ettiği her varsayılanla kayıt açılabilir: `settings.` ile başlayan varsayılanı doğrulayıcı reddeder (karar 0019, "Bilinen sınırlar").
+
+**6b-5: kaynakçı yerleri ve alan grubu** (70. ve 135. karar)
+- [ ] Yerin adı ve grubu değişir, yeni yer hep sona eklenir; girilmiş kaynakçılar yerinde kalır. Dolu yer kaldırılamaz ve kaç kayıtta dolu olduğu söylenir.
+- [ ] Tekrarlanan gruba (örnek: bağlantının her tarafı) alan eklenir ve bütün öğelerde belirir.
 
 ## İş 7: Form ve kayıt detayı
 

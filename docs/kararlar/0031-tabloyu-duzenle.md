@@ -1,265 +1,287 @@
 # 0031: Tabloyu düzenle (İş 6b)
 
-Durum: **taslak** (26 Aralık 2026). Taslak resimleri proje sahibi gördü, sorularını cevapladı (sonda). Kodlanmadan önce tarafsız denetimden geçer.
+Durum: **tasarım** (26 Aralık 2026). Proje sahibi taslak resimleri gördü, sorularını cevapladı (sonda). Tarafsız denetimin bulguları işlendi. Kodlayan §1 ile §8'i ve "6b-1'in tarifi" bölümünü okur; sonraki parçaların ayrıntısı §9'dadır.
 
 ## Bağlam
 
-Proje sahibinin 55. kararı: yetkili kişi projenin tablosuna sütun ekler, adını değiştirir, kullanılmayanı kaldırır; herkes görür, geri alınabilir. 70. karar kaynakçı yerlerini de buraya bağladı. Firma böylece yapay zekâyı beklemeden kendi düzenini kurar; yapay zekâ (Faz 3), Excel'den tablo kurma (İş 8b) ve firma kalıbı (İş 7b) aynı yolu kullanır.
+Proje sahibinin 55. kararı: yetkili kişi projenin tablosuna sütun ekler, adını değiştirir, kullanılmayanı kaldırır; herkes görür, geri alınabilir. 70. karar kaynakçı yerlerini de buraya bağladı. Yapay zekâ (Faz 3), Excel'den tablo kurma (İş 8b) ve firma kalıbı (İş 7b) aynı yolu kullanır.
 
 **Kodda bulunan ve tasarımı belirleyenler**
 
-1. Rol değişikliği aynı işin eşidir: istek niyet taşır, yamayı sunucu kurar, `seen` ile iki adımda onaylanır, kilit altında yeniden sorulur (karar 0014 §13; `apps/api/src/projects/roles/flow.ts`).
-2. Kayıt değiştirilince yalnız yazılan alanlar `data` üstüne konur (`change-records.ts`). Tanımda olmayan alanın değeri her yazmadan sağ çıkar: arşiv, veriye dokunmadan yapılabilir.
-3. Geri alma, tanımda kalmayan alanı `field_gone` ile atlar ve söyler (`undo/skipped.ts`).
-4. Seçeneğin `active` işareti şemada vardır, motor pasif seçeneği tanır. Alanın arşiv işareti yoktur.
-5. Tanım sürümü görüş damgasına girer: sürüm değişince açık her tablo bir sonraki cevapta baştan okunur.
-6. `app_definition_activate`, geri alınan yamanın **rol** yaması olduğunu bilmez; yalnız "uygulanmış yama" arar. Tek tür yama varken doğruydu, bu işle birlikte yetmez (§10). Günlük 50 rol değişikliği sınırı da bütün yamaları sayar.
-7. Hazır weld log'daki 36 düz alandan yalnız yedisi (VT report no, VT date, NOI no, NOI date, NOI result, Repair of, Spool release form) hiçbir kuralda, göstergede, şablonda ya da içe aktarmada geçmez.
+1. Rol değişikliği aynı işin eşidir: istek niyet taşır, yamayı sunucu kurar, önce etki sorulur, kilit altında yeniden sorulur (karar 0014 §13; `apps/api/src/projects/roles/flow.ts`).
+2. Tanımda olmayan alanın değeri her yazmadan sağ çıkar (`change-records.ts`); geçmiş, arama ve işlem listesi onu kimseye söylemez.
+3. Tanım sürümü görüş damgasına girer: sürüm değişince açık her tablo bir sonraki cevapta baştan okunur. O anda `TableScreen` bütün `ReadyTable`'ı söker; içindeki pencereler ve yazılanlar da gider (§6).
+4. `app_definition_activate`, geri alınan yamanın **rol** yaması olduğunu sormaz; günlük 50 değişiklik sınırı da bütün yamaları sayar. Tek tür yama varken doğruydu.
+5. `record_change` üzerinde alan adına göre dizin yoktur: "bu alana hiç yazıldı mı" sorusu bütün geçmişe sorulursa, cevabı "hayır" olduğunda bütün satırlar okunur.
+6. Hazır weld log ekranda 129 sütundur (33 düz, 8 taraf, 88 NDT); liste isteği en çok 200 sütun taşır.
 
 ## Karar
 
 ### 1. Kim yapar
 
-- Hesap sahibi ve `party_scope: "all"` olan bir rolünde `definition: "edit"` taşıyan etkin üye. Bugün hazır rollerden yalnız proje yöneticisi. `manage_users` aranmaz: bu yolla rol yönetilmez.
-- Dar kapsamlı rol (`own`, `assigned`) `definition: "edit"` taşısa da düzenleyemez: herkesin tablosunu ancak bütün kayıtları gören kişi değiştirir; "kaç kayıtta dolu" sayısı da ona başka firmanın kaydını söylerdi.
-- "Roller" ekranında bu yetkinin adı bugün "Rolleri değiştirme"dir; "Tabloları düzenleme" olur, yanında "kişileri de yönetiyorsa rolleri de değiştirir" yazar.
-- Arşivli projede yapılamaz (409 `project_archived`). Ekran yetkiyi hesaplamaz: görünümün cevabı `editable: true` taşır.
+**Rolleri değiştirebilen kişi** (132. karar): etkin hesap sahibi ya da yönetici rolü taşıyan etkin üye. Rota türü `{ kind: 'roles' }`, kilit `app_definition_lock`; ikinci bir ölçüt yazılmaz. Yalnız `definition: "edit"` taşıyan rol düzenleyemez.
+
+Arşivli projede yapılamaz. Ekran yetkiyi hesaplamaz: görünümün cevabı yalnız yapabilene, etkin projede ve hücresine yazılan (`edit: "inline"`) tabloda `design: true` taşır. Pencereyle doldurulan tabloda düğme yoktur: forma yazılmayan sütunu orada kimse dolduramazdı.
 
 ### 2. Ekrandaki akış
 
-**Tek düğme, iki bölüm.** "Sütunlar" penceresinin üstünde "Yalnız sizin ekranınız" (bugünkü gizle, taşı), altında ayrı renkte "Projedeki herkes için" ve "Tabloyu düzenle" düğmesi durur. İkinci bölüm yalnız yetkisi olana çizilir. Düzenleme sağdan açılan panelde yapılır (telefonda tam ekran); üstünde her adımda "Projedeki herkes için" şeridi vardır ve son düğmenin adında "herkes için" geçer.
+"Sütunlar" penceresinin üstünde "Yalnız sizin ekranınız" (bugünkü gizle, taşı), altında ayrı renkte "Projedeki herkes için" ve "Tabloyu düzenle" düğmesi durur. İkinci bölüm yalnız yetkisi olana çizilir. Düzenleme sağdan açılan panelde yapılır (telefonda tam ekran); her adımda "Projedeki herkes için" şeridi vardır ve son düğmenin adında "herkes için" geçer.
 
-1. **Liste:** tablonun sütunları, türleri; "Sütun ekle", "Kaldırılmış sütunlar". Son değişiklik bu yoldan yapıldıysa "Geri al".
-2. **Form:** ad, tür, türün bir iki ayarı, yeri ("... sütununun sağında"; önerilen, etkin hücrenin sütunu, o bir grubun ya da dondurulmuş bölümün içindeyse onun sağı).
-3. **"Kaydetmeden önce":** etki (§9). Hiçbir şey bu sayfadan önce yazılmaz.
-4. Kaydedince panel açık kalır, "eklendi" der ve "Geri al" sunar; tablo yeni sütuna gider.
+1. **Liste:** tablonun sütunları, "Sütun ekle"; son değişiklik bu yoldan yapıldıysa "Geri al".
+2. **Form:** ad, tür, türün ayarı, yeri ("... sütununun sağında"; önerilen, etkin hücrenin sütunu).
+3. **"Kaydetmeden önce":** etki (§5). Bu sayfadan önce hiçbir şey yazılmaz.
+4. Kaydedince panel açık kalır, "eklendi" der, "Geri al" sunar. Kapanınca tablo yeni sütuna gider.
 
-Düğme, hücresine yazılan ya da pencereyle doldurulan (`edit` değeri `inline` ya da `form`) tablolarda çizilir; ötekine eklenen sütunu kimse dolduramazdı.
+### 3. Sütun: tür, ad, kimlik, yer
 
-### 3. Hangi türler
+| Ekrandaki ad | Tanımda | Sorulan | Parça |
+| --- | --- | --- | --- |
+| Metin | `text` | Yok | 6b-1 |
+| Sayı | `number` | Birim (yok, mm, in, m, kg, °C, bar, %), ondalık (0 ile 3) | 6b-1 |
+| Tarih | `date` | "Yapılmış bir işin tarihi" (`happened`) | 6b-1 |
+| Evet / hayır | `boolean` | Yok | 6b-1 |
+| Seçenek listesi, kişi, firma | `choice`, `user`, `party` | Liste; öteki ikisinde yok. Firmada yazar: "Kaydı o firmaya açmaz, yalnız bilgidir." | 6b-3 |
 
-| Ekrandaki ad | Tanımda | Sorulan |
-| --- | --- | --- |
-| Metin | `text` | Yok |
-| Sayı | `number` | Birim (mm, in, m, kg, °C, bar, % ya da kendi yazdığı, en çok 12 harf), ondalık (0 ile 3) |
-| Tarih | `date` | "Yapılmış bir işin tarihi" (`happened`) |
-| Evet / hayır | `boolean` | Yok |
-| Seçenek listesi | `choice` | Var olan liste ya da yeni liste |
-| Kişi | `user` | Yok (projedeki herkes seçilebilir) |
-| Firma | `party` | Yok. Altında yazar: "Kaydı o firmaya açmaz, yalnız bilgidir." |
+- Eklenen alan zorunlu olamaz (eski kayıtların hepsi eksik kalırdı), varsayılan değer ve `pattern` almaz (kişinin yazdığı düzenli ifade sunucuyu kilitleyebilir). Tür sonradan değişmez.
+- **Ad:** baştaki ve sondaki boşluk atılır, 1 ile 60 harf; satır sonu ve denetim harfleri reddedilir. Aynı **kayıt türünde** aynı görünen ikinci ad açılmaz (rol adlarının ölçütü, `roles/names.ts`): süzgeçte, geçmişte ve Excel'de ayırt edilemezlerdi. Projenin bütün dillerine aynı yazılır.
+- **Kimliği sunucu üretir:** `field_` ve 12 rastgele onaltılık hane. İstekte kimlik kabul edilmez, addan türetilmez: "Paint" kaldırılıp aynı adla yenisi açılınca eski değerler belirmez.
+- Alan `"custom": true` taşır: projede eklendi. Paket dosyasında reddedilir (iki doğrulayıcıda).
+- Yama dört yere yazar: `record_types/<tür>/fields`, bu tablonun `columns` ve `filters` listeleri, rollerin alan listeleri (§4). Forma ve ayrıntıya yazılmaz; kayıt sayfası (İş 7) hiçbir bölümde geçmeyen `custom` alanı "Ek alanlar" başlığında çizer.
+- **Yer**, `columns` listesinin bir ögesinin sağıdır; grup tek öge sayılır. Başka modülün kattığı sütunlar (`extensions`) o listede değildir, sağlarına yer verilemez ve panel onları önermez.
+- **Sınır:** tablo açılmış haliyle 180 sütunu aşamaz (409 `table_full`). 200'ü aşan tablo kimseye açılmazdı.
 
-**Sonraya kalanlar:** hesaplanan ve toplanan (formül yazdırmak ayrı bir ekrandır), dosya ve fotoğraf (dosya yükleme henüz yok), başka tabloya bağ (yetki yolu ve anahtar sorularını getirir), otomatik numara (var olan kayıtlara numara vermek gerekir), uzun metin, saatli tarih, tablo içinde tablo.
+### 4. Yeni sütunu kim görür, kim yazar
 
-Eklenen alan zorunlu yapılamaz (eski kayıtların hepsi eksik kalırdı), varsayılan değer ve biçim denetimi (`pattern`) almaz. `pattern` hiçbir zaman bu ekrana gelmez: kişinin yazdığı düzenli ifade sunucuyu kilitleyebilir. Tür sonradan değişmez; başka tür isteyen yeni sütun ekler.
+- **İç rol** (`party_scope: "all"` ve `party_kind: "main_contractor"`): görür; kaydı değiştirebiliyorsa yazar. Tür için `visible_fields` listesi varsa alan o listeye de eklenir.
+- **Dış rol** (öteki hepsi; "Salt okunur" da, çünkü her taraftan kişiye verilebilir): **görmez** (131). Sonradan "Roller" ekranından açılır; eklerken açmak 6b-3'tedir.
 
-**Ad.** 1 ile 60 harf; satır sonu ve görünmeyen denetim harfleri reddedilir. Aynı tabloda aynı adda ikinci sütun açılmaz (büyük küçük harf ve boşluk farkı sayılmaz, 409 `column_name_taken`): Excel'de ve süzgeçte ayırt edilemezlerdi. Ad projenin bütün dillerine aynı yazılır; sektörün adları iki dilde de İngilizcedir (113).
+**Gizleme bütün dış rollere yazılır, türü bugün okusun okumasın** (`hidden_fields`; `visible_fields` listesi olan rolde alan listede olmadığı için zaten gizlidir). Yoksa altı ay sonra "Roller"de o role okuma işareti koyan yönetici, eklenmiş bütün sütunları da açardı. Etki sayfası yalnız kaydı okuyabilen rolleri gösterir.
 
-### 4. Alanın kimliği ve yeri
+**Baştan açılan her yeni rolde `custom` alan gizli başlar** (`startingHidden`); yönetici rolü açarken açar. Bugün yalnız geniş kapsamlı bir rolden gizli olan alan gizli başlıyor. "Bir dış rolden gizliyse" koşulu yetmezdi: dış rollerin hepsi kaldırılmış projede sütunun gizli olduğu hiçbir yerde yazmaz.
 
-- Kimliği **sunucu** üretir: `field_` ve 12 rastgele onaltılık hane (listede `list_`, seçenekte `opt_`). İstekte kimlik kabul edilmez, addan türetilmez. "Paint" sütunu kaldırılıp aynı adla yenisi açılınca eski değerler bu yüzden belirmez.
-- Alan `"custom": true` taşır: projede eklendiğini söyler. Paket dosyasında yazılamaz. Sonradan çıkarılamayacağı için baştan yazılır; panel, paket yükseltmesi ve firma kalıbı kullanır.
-- Yama üç yere yazar: `record_types/<tür>/fields`, tablonun `columns` listesi, `filters` listesi (yeni sütun "Diğer süzgeçler"e gelir). Kayıt sayfası (İş 7) hiçbir bölümde geçmeyen eklenmiş alanları "Ek alanlar" başlığında kendisi çizer; form ve ayrıntı bölümlerinin kimliği olmadığı için onlara yama yazılmaz.
-- Kişisel düzeni olan kişide sütun, solundaki komşusunun yanında belirir (karar 0021 §2).
+Hiçbir rolün **var olan** alandaki yetkisi değişmez; `editable_by` bu yoldan yazılmaz.
 
-### 5. Yeni sütunu kim görür, kim yazar
+### 5. Kaydetme ve araya giren değişiklik
 
-Bir rol yeni alanı kendiliğinden görür. Taşeron ya da müşteri, eklenen "Internal remark" sütununu kimse istemeden okurdu. Bu yüzden:
+İstek tek niyet taşır. Onaysız istek etkiyi döndürür ve hiçbir şey yazmaz: hangi tablo ve yer, hangi rol görür, yazar, görmez, kural tablosuysa "kuralın hesabına girmez", ilk değişiklikse "bundan sonra paket kurulumu geri alınamaz". Bu parçada etki yalnız niyet ile temel sürümden çıkar (roller tanımdadır); bu yüzden `seen` özeti yoktur, `baseVersionId` yeter. Sayı ya da kişi taşıyan etki (6b-2) onu getirir.
 
-- **İç rol** (`party_scope: "all"` ve `party_kind: "main_contractor"`): görür; kaydı değiştirebiliyorsa yazar.
-- **Dış rol** (öteki hepsi; "Salt okunur" da, çünkü her taraftan kişiye verilebilir): **görmez.** Ekleyen kişi her biri için "Görmez", "Görür", "Görür ve yazar" seçer; rolün yapamayacağı seçenek çizilmez.
-- Kaydı hiç okuyamayan rol listede yoktur.
+- Geçerli sürüm temel sürüm değilse 409 `definition_changed`: form durur, özet yeniden gösterilir. Kendiliğinden birleştirilmez.
+- **Eski tanım:** proje eski paket sürümüyle kurulduysa tanımı bugünün kurallarından geçmeyebilir. Panel bunu **açılırken** söyler (`isOutdated`), form doldurulduktan sonra değil; istek de `definition_outdated` alır.
+- **"Uygula" sürerken** kaydetme 503 alabilir. Panel aynı `id` ile sabırla yineler (`askPatiently`) ve "Şu anda başka bir değişiklik kaydediliyor" der.
+- Sınırlar: projede 24 saatte 50 tablo değişikliği (rol değişikliğinden ayrı sayılır, geri alma sayılmaz), kişi başına saatte 60 istek, aynı anda üç.
 
-**Nasıl yazılır.** Rolün `hidden_fields`, `readonly_fields` ya da (listesi varsa) `visible_fields` değerine yalnız **yeni alanın** kimliği eklenir; `editable_by` hiç yazılmaz. Sonradan "Roller" ekranından olağan biçimde değişir; ikinci bir yetki kaynağı doğmaz. Bu, `docs/05`'in "yama rollere dokunmaz" sözünden dar bir sapmadır: hiçbir rolün **var olan** alandaki yetkisi değişmez.
+**Geri alma** yalnız geçerli sürümü yazan tablo değişikliği içindir (araya rol değişikliği girdiyse `not_latest`) ve **yalnız hiç yazılmamış sütunda** yapılır. Bir kez bile yazıldıysa, sonradan boşaltılsa ya da kayıt çöpte olsa da, 409 `column_in_use`: "Bu sütuna bilgi yazılmış, bu yüzden geri alınmadı." 6b-2 gelince cümle "Sütunu kaldır"ı gösterir.
 
-Rolleri yönetemeyen düzenleyici (§1) dış role açamaz; seçimler kapalı durur ve nedenini yazar. Yoksa veri açma yetkisini tablo ekranından almış olurdu.
+**"Yazıldı mı" sorusu dardır.** Alanın kimliği sürümle doğar ve istemci onu ancak sürüm kaydolunca öğrenir; sürümden önce ona yazılmış olamaz. Bu yüzden yalnız sürümün `created_at` değerinden sonraki geçmiş satırlarına (`record_change_record_changed`) bakılır; hangi kayıtlarınkine bakılacağını `updated_at` söyler (`record_project_type_updated`). İkisi de var olan dizindir. **Kayıtlarda sınır bir dakika geriden başlar:** `updated_at` yazan işlemin başlangıç anıdır; sürümden önce başlayıp kilit bekleyen bir yazma, yeni sütunu doldurulmuş kaydı sonra yazınca onu sürümden eski gösterir ve değer görülmeden kalkardı. Panel açılırken ve kilit altında aynı soru sorulur.
 
-### 6. Ad değiştirme
+### 6. O sırada çalışanlar: yazılan kaybolmaz
 
-Yalnız `label` değişir; paketten gelen sütunun da, anahtarın da adı değişir. Kimlik aynı kaldığı için değerler, bağlar, süzgeçler, kurallar ve geçmiş yerinde durur; geçmiş yeni adla yazar.
+Etkinleştirme proje kilidini ister; yazan istekler ya önce biter ya sonra yeni tanımla başlar (karar 0018). Açık sekmeler değişikliği sonraki cevaptaki damgadan anlar ve tabloyu baştan okur. **Bu kusur "Tabloyu düzenle"den önce de vardır:** rol değişikliği de tanımı değiştirir. Bu yüzden 6b-1'in ilk ve ayrı yayımlanan adımıdır.
 
-### 7. Kaldırma ve arşiv
-
-**Şema.** Kayıt türü `archived_fields` alır:
-
-```json
-"archived_fields": {
-  "field_3f9a01c27b5e": {
-    "field": { "type": "text", "custom": true, "label": { "tr": "Paint system", "en": "Paint system" } },
-    "places": [ { "view": "weld_log_grid", "list": "columns", "before": "wps" } ],
-    "roles": { "subcon_quality": "hidden", "qc_engineer": "write" }
-  }
-}
-```
-
-Alan `fields` içinden buraya **taşınır**; yanında `archived: true` işaretiyle bırakılmaz. Alan okuyan bütün kod (yetki, kayıt modeli, görünüm, geçmiş) onu böylece hiç görmez; bir yerde işareti sormayı unutmak kaldırılmış sütunu göstermez. Doğrulayıcı aynı kimliği `fields` ve `archived_fields` içinde birlikte reddeder (iki dilde).
-
-**Neresi temizlenir, neresi engeller**
-
-| Yer | Ne olur |
+| Ekranda ne var | Tablo yenilenince |
 | --- | --- |
-| Tablo, bekleyen iş ve ayrıntı sütunları, süzgeç, sıralama, `describe`, `new_row`, form bölümü, içe aktarma sütunu | Aynı yamada çıkarılır, etkide sayılır, `places` içinde saklanır |
-| Anahtar, firma alanı, zorunlu alan, `party_access`, `parent` | Reddedilir: "Kaydın numarasında" gibi |
-| Kural, doldurma ölçütü ve hedefi, iş akışı, gösterge, ölçü, hesaplanan ve toplanan alan, koşul (`where`, `visible_when`), matris ekseni, hazır süzgeç, rapor şablonu, zamanlanmış iş, 3D | Reddedilir; kullanan yerlerin adları yazılır |
-| Son görünen sütun, son form alanı | Reddedilir |
+| Ekleme penceresi, "Değiştir" penceresi (karar 0023, "3c'nin notları"), hücreden kayıt açma penceresi, "Tabloyu düzenle" paneli | **Yerinde durur**, odak ve yazılan içindedir. Altındaki satırlar her zamanki gibi hemen kalkar (karar 0021 §3) |
+| Açık hücre kutusu, yeni satır, telefonun sayfası | Bugünkü söz: metin kaydolur, taslakta ya da "kaydedilmedi" listesinde durur. Bir tur yazan kişi yerinden kalkar |
+| Geçmiş paneli, silme sorusu, "Silinenler", süzgeç ve sütun arama kutusu | Kapanır; kayda gidecek yazı taşımaz. Yoldaki silmenin sonucunu kuyruk söyler |
 
-Yer listesi elle değil **şemadan** çıkarılır (`ROLE_LISTS` gibi): şemaya alan adı taşıyan yeni bir yer girerse test düşer, "bilinmeyen yer" engel sayılır. Engellenen sütun için panel kişinin kendi ekranında gizlemesini önerir.
+**Duran pencere eski yetkiyle iş yapmaz.** Yeni tanım okununca:
 
-**Veri** hiç yazılmaz: değerler `data`, bağlar `record_link` içinde kalır. Arşivdeyken geçmişte, aramada, dışa aktarmada görünmez.
+- Pencerenin formu (`view.form`, kullandığı listelerle) **aynıysa** pencere sürer; "Değiştir" kaydı bir kez yeniden okur (çakışmadaki `readAgain` yolu). Sütun eklemek formu değiştirmez, olağan hal budur.
+- **Farklıysa**, tablo ya da kayıt kişiye kapandıysa pencere kilitlenir: "Bu form siz yazarken değişti. Yazdıklarınız aşağıda; pencereyi kapatıp yeniden açın." Yalnız kişinin yazdıkları okunur ve kopyalanır; kayıttan okunmuş değerler kalkar.
 
-**Geri getirme.** Eski yerine (komşusu yoksa sona), içindeki değerlerle. Yetki `roles` anındaki gibidir; o günden sonra açılan dış rol görmez, kaldırılmış rol atlanır. Ad bu arada alındıysa yeni ad istenir. Süresi yoktur. Rol kaldırma, arşivdeki alanın rol listelerini de temizler (`ROLE_LISTS` genişler). Arşivden kalıcı silme yoktur.
+Gönderilen her kayıt sunucuda yeni tanımla denetlenir.
 
-### 8. Seçenek listesi, alan grubu, sıralı yerler
+### 7. Veri tabanı
 
-**Seçenek listesi.** Madde eklenir (ad ve isteğe bağlı kısa ad), adı değişir, kapatılır (`active: false`), yeniden açılır; silinmez. Kapalı seçenek yeni kayıtta sunulmaz, eski kayıtta okunur. Liste ortaktır; etki kullanan bütün tabloları sayar. İki uyarı:
+Sıradaki göç (bugün `0031`):
 
-- Kural tablosunda bu listeden seçim yapılmış kurallar yeni maddeyi kapsamaz; kaç kural olduğu yazılır.
-- Üstünde alan grubu kurulu liste (`repeat_over`: NDT yöntemleri, tarafları) ile bir iş akışının, kuralın ya da şablonun maddesini kimliğiyle andığı liste **bu işte yalnız ad değişikliğine** açıktır: madde eklemek altı yeni sütun ve kural demektir, kapatmak akışı durdurabilir.
+- `definition_patch.about_table boolean not null default false`. Eski satır **güncellenmez**: karar verilmiş satır donuktur, tetikleyici tablo sahibini de durdurur. Kurulum yine tabanının boş olmasından tanınır.
+- `app_definition_activate` aynı gövdeyle yeniden yazılır, bir koşul eklenir: yama ve geri aldığı yama `about_table = false`. Bugün tablo yamasını rol geri alması diye kabul ederdi.
+- `app_definition_activate_table(p_token_hash, p_project_id, p_patch_id)`: yama, sürüm ve kişi koşulları 0014 §14'teki rol sütunuyla aynıdır, `about_table = true` ister. "Yönetici, güçlü role dokunamaz" kuralı **alınmaz**: yönetici yeni sütunu güçlü bir dış rolden de gizleyebilmelidir.
 
-**Alan grubu.** İçinde hesaplanan, toplanan ya da kuralın yazdığı alan olmayan gruba (weld log'da "Side 1", "Side 2") §3'teki türlerden alan eklenir ve bütün öğelerde birden belirir. Kaldırma, arşiv ve yetki §5 ile §7'deki gibidir.
+**İkinci savunma izin listesidir**, "değişmeyecekler" listesi değil: sayılmayan her yer (içe aktarmanın onay rolleri, türün modülü, grubun `repeat_over` değeri) sessizce geçerdi. Kapalı yardımcı `app_table_added_field(önce, sonra)` iki sürüm arasında doğan tek alanı bulur, onu ve kimliğinin §3'te sayılan yerlerdeki yazımını siler; kalan, önceki sürümle **birebir aynı** değilse `invalid_patch`. Boş kalan liste ile hiç olmayan liste eşittir. Ayrıca:
 
-**Sıralı yerler (70).** Yerin adı ve üst başlığı değişir; yeni yer **hep sona** eklenir (`max` ile `slot_labels` birlikte artar, en çok 12), tablodaki sırasını `columns` verir: "Fill" numarada beşinci, ekranda Root ile Cap arasında olabilir. Yalnız son yer ve ancak hiçbir kayıtta (çöptekiler dahil) dolu değilse kaldırılır; doluysa sayısı söylenir. Dolu yerin adı değişirse etki "312 kayıtta bu yerdeki kaynakçı artık Fill altında görünür" der. `slots` eklenemez ve çıkarılamaz.
+- alan yalnız `type`, `label`, `custom`, `unit`, `decimals`, `happened` taşır, `custom` doğrudur, tür §3'ün açık türlerindendir;
+- kimlik rollerde yalnız kendi türünün listesindedir (aynı alan adı başka türde de bulunabilir) ve hiçbir dış rol alanı görmez.
 
-### 9. Etki, onay, araya giren değişiklik, geri alma
+Geri almada iki sürüm yer değiştirir ve §5'in dar sorusu burada bir kez daha sorulur (`column_in_use`). Liste her parçayla genişler.
 
-İstek `{ id, baseVersionId, viewId, changes: [...], confirmed }`; `changes` en çok 20 niyet taşır (İş 8b çok sütunu birden ekler). Akış karar 0014 §13'teki beş adımdır. Etki şunları söyler: değişen tablolar, kaç kayıtta dolu, hangi rol görür, yazar, görmez (dış roller ayrı), hangi yerden kalkar, kural tablosu uyarısı, "ilk tablo değişikliğinden sonra paket kurulumu geri alınamaz".
+### 8. Güvenlik ve hız
 
-- `seen`: niyet, temel sürüm, rollerin sonucu, her alanın "boş ya da dolu" oluşu. Dolu kayıt **sayısı** girmez: şantiye yazarken sayı her dakika değişir, kişi hiç onaylayamazdı.
-- Geçerli sürüm temel sürüm değilse 409 `definition_changed`; ekran listeyi yeniler, formda yazılanlar durur, özet yeniden gösterilir. Kendiliğinden birleştirilmez.
-- **Geri alma** yalnız geçerli sürümü yazan değişikliktir (409 `not_latest`); araya rol değişikliği girdiyse de olmaz. O zaman "Sütunu kaldır" ya da "Geri getir" aynı işi görür, panel bunu söyler.
-- **Dolmuş şey geri almayla yok olmaz.** Eklenen sütuna bir kez bile yazıldıysa (sonradan boşaltılsa da) geri alma onu kaldırmaz, **arşive** taşır; eklenen seçenek kullanıldıysa kapatılır; eklenen yer dolduysa geri alma reddedilir. Hiç yazılmamışsa iz bırakmadan kalkar. Kilit altında yeniden sorulur.
-- Sınırlar: bir türde en çok 100 eklenmiş alan (arşivdekiler dahil), listede 200 seçenek, projede 24 saatte 50 tablo değişikliği (rol değişikliğinden ayrı sayılır), kişi başına saatte 60 istek, aynı anda üç. Her sürüm yaklaşık yarım megabayttır ve silinmez.
+- İstemciden yalnız niyet gelir; tanım parçası, yol ve kimlik gelmez. Bilinmeyen anahtar 400. `after` tablonun kendi `columns` listesinden biri olmalıdır. Yazılan ad günlüğe girmez.
+- Yama kurulunca doğrulayıcı kilitten önce koşar. Reddederse ve tanım önceden de geçmiyorsa `definition_outdated`, yoksa `column_rejected`. Geri almada koşmaz: dönülen tanım yürürlükteydi.
+- Etki ve kaydetme 1 saniyenin, düğme tepkisi 0,2 saniyenin altında (karar 0009), 100.000 kayıtta. Kayıt satırına dokunulmaz.
 
-### 10. Veri tabanı işlevi
+### 9. Sonraki parçalar
 
-Sıradaki göç:
+Her parça kendi tarifini kodlanmadan önce alır; buradakiler bağlayıcı sınırlardır.
 
-- `definition_patch.kind`: `install`, `roles`, `table`; eski satırlar biçimlerinden doldurulur. Rol, kurulum ve tablo işlevlerinin her biri yalnız **kendi** türünü uygular ve geri alır. `app_definition_activate` bu koşulla yeniden yazılır; bugün bir tablo yamasını rol geri alması diye kabul ederdi.
-- `app_table_definition_lock` ve `app_definition_activate_table` (oturum özeti, proje, yama kimliği). Ortak koşullar 0014 §14'ün tablosundaki gibidir. İkinci savunma olarak iki sürümü karşılaştırır, biri tutmazsa `invalid_patch`:
-  - `record_types`, `views`, `option_lists`, `imports` ve `roles` dışındaki her bölüm birebir aynıdır (kurallar, iş akışları, göstergeler, modüller, proje ayarları);
-  - kayıt türünde `key`, `party_field`, `party_access`, `parent`, `measures` aynıdır;
-  - iki sürümde de yaşayan alanda yalnız `label`, `slot_labels`, `max` değişmiştir;
-  - iki sürümden yalnız birinde yaşayan alanlar çıkarılınca `roles` birebir aynıdır;
-  - `fields` içinden kalkan alan ya `archived_fields` içindedir ya da hiçbir kayıtta değeri yoktur.
-- Sahip olmayan ve rolleri yönetemeyen çağıranda dış rolün yeni alanı görmesi `forbidden`.
+**6b-2: ad değiştir, kaldır, geri getir**
 
-Yeni tablo yoktur. İşlevler `exposure.ts`, `lock-paths.ts`, `membership-inactive.test.ts` ve `project-deleted-paths.test.ts` listelerine girer.
+- *Ad:* yalnız `label` değişir; paketten gelen sütunun ve anahtarın da. Kimlik aynı kaldığı için değer, bağ, süzgeç, kural ve geçmiş yerinde durur.
+- *Kaldırma arşivdir:* alan `fields` içinden türün `archived_fields` bölümüne **taşınır**; işaretle yerinde bırakılmaz, yoksa işareti sormayı unutan her kod sütunu gösterirdi. Değerler ve bağlar yerinde kalır, hiçbir kayda yazılmaz. Süresi ve kalıcı silme yoktur.
+- *Arşiv ne saklar:* alanın tanımı; kaldırılan **her yazım** olduğu gibi (`entry`: `welders[0]`, `-weld_date`, `{ field, with }`, başka türdeki yol, içe aktarma başlığı) ve iki yandaki komşuları; hangi rolün **hangi listesinde hangi yolun** yazdığı. Geri getirince listede bulunmayan ya da sonradan açılmış dış rol için gizli yazılır. Doğrulayıcı arşivdeki alanın içini de denetler. Rol kaldırma arşivdeki listeleri de temizler (`ROLE_LISTS`), ama `editable_by` boş kalsa da silinmez: listesi olmayan alanı herkes yazar.
+- *Ne kaldırılamaz* (yeri adıyla söylenir): anahtar, firma alanı, zorunlu alan, `party_access`, `parent`; **bağ türündeki alan** (bağlı kayıt görünmeyen bağ yüzünden silinemez kalırdı); kural (`exception_field`, `do.set`, `prefer`, `on`, `collect`, `source_field`, `target_field` dahil), doldurma, iş akışı, gösterge, ölçü, hesaplanan ve toplanan alan (`through`, `from`, `by`, `order_by`), koşul, matris ekseni, hazır süzgeç, pano (`filters`, `group_by`, `cards`), `reads_as` metinleri, `data_sources`, içe aktarmanın `match` ölçütü, şablon, zamanlanmış iş, 3D; son görünen sütun.
+- *Ne temizlenir ve saklanır:* `columns`, `filters`, `sort`, `frozen`, `describe`, `new_row`, `extensions` (`fields`, `filters`), bekleyen işin `editable` listesi, form ve ayrıntı bölümü, içe aktarma sütunu.
+- *Yer taraması* iki listedir: şemadaki yol taşıyan yerler (şemaya yenisi girerse test düşer) ve serbest metin yerleri. Güvenlik ağı: alan çıkarılmış tanım doğrulayıcıdan geçmezse kaldırma reddedilir. `compileRecords` yeni sorun üretirse (`key_ambiguous` dahil) de reddedilir ve nedeni söylenir.
+- *Etki* "kaç kayıtta dolu" sayısını kilitten önce sayar; `seen` onu taşımaz, çünkü sayı her dakika değişir ve alan dolu da boş da olsa arşive gider. Sayım çöptekileri saymaz, cümle bunu söyler.
+- *Geri getirme:* eski yerine (iki komşusu da yoksa sona), değerleriyle. Ad bu arada alındıysa yeni ad formda, etkiden önce istenir ve niyetin parçasıdır.
+- *Yeni satır:* `unknown_field` alan hücre taslaktan ayrılıp "kaydedilmedi" listesine tek başına düşer, satır öteki değerleriyle yeniden denenir. Bugün satır bütünüyle kilitlenirdi. Kuyruk sütunun adını da saklar (bugün "Başka bir tablonun sütunu" yazar). Bunu kişi değil program yapar; karar 0024 §5'e yazılır.
+- *Yalnız yazan kişi:* yazma cevabı damga taşımaz; `unknown_field` alan yazma tablonun tanımını yeniden okutur.
+- Dolmuş sütunun eklenmesini geri almak artık "Sütunu kaldır"a götürür.
 
-### 11. O sırada tabloda çalışanlar
+**6b-6: ortak düzen** (134). Herkes için sıra ve tablodan çıkarma; alan türde kalır, yalnız görünümün listesi değişir. Öne alındı: hazır weld log'da kurallara bağlı olmadığı için kaldırılabilecek yedi alanın yalnız üçü (NOI no, NOI date, NOI result) tablonun sütunudur; kullanılmayan ötekileri ekibin önünden ancak bu parça kaldırır.
 
-Etkinleştirme proje kilidini ister; yazan istekler ya önce biter ya sonra yeni tanımla başlar (karar 0018). Açık sekmeler sürümün değiştiğini sonraki cevaptaki damgadan anlar, tabloyu baştan okur.
+**6b-3: kim görecek ve üç tür daha.** Etki sayfasında her dış rol için "Görmez", "Görür", "Görür ve yazar"; rolün yapamayacağı seçenek çizilmez. Var olan listeden seçenek, kişi, firma. Tek kaydetmede birkaç sütun (İş 8b ister): aralarında "sağına" sırası istekteki sırayla verilir, aynı sütuna iki niyet reddedilir.
 
-| Kişi ne yapıyordu | Ne olur |
-| --- | --- |
-| Başka sütunda açık kutu ya da bekleyen yazma | Tablo yenilenir; yazılan kuyrukta durur ve kaydolur. Kutuda kalan metin sessizce kaybolmaz: kaydolur ya da "kaydedilmedi" listesine düşer |
-| Kaldırılan sütunda açık kutu ya da bekleyen yazma | `unknown_field`: "Bu sütun artık yok ya da size açık değil." Metin listede kalır |
-| Yeni satırda kaldırılan sütun dolu | O değer listeye çıkar, satır öteki değerleriyle yaşar; bir sütun yüzünden bütün satır düşmez |
-| Ctrl+Z ile kaldırılan sütuna dönme | `field_gone` ile atlanır, söylenir |
-| Açık geçmiş paneli, ekleme penceresi | Panel kapanır; pencere yazılanları korur, kalkan alan söylenir |
+**6b-4: seçenek listeleri.** Yeni liste; madde ekleme, ad, kapatma (`active: false`), açma; silme yok. Kapalı seçenek yeni kayıtta sunulmaz, eskisinde okunur. Liste ortaktır, etki kullanan bütün tabloları sayar. Seçeneğin kimliğini anan yerler (`default`, hazır süzgeç, gösterge koşulu, `only_for`, kural, akış, şablon) alan gibi şemadan sayılır; anılan seçenek kapatılamaz, yeri söylenir. Kural tablosunda seçilmiş listeye madde eklenince, o kuralların yeni maddeyi kapsamadığı yazılır. Üstünde alan grubu kurulu liste (NDT yöntemleri, taraflar) yalnız ad değişikliğine açıktır. `settings.` ile başlayan varsayılanı doğrulayıcı bu parçada reddeder; bugün geçip türü yazılamaz yapar.
 
-### 12. Öteki parçalara etkisi
+**6b-5: kaynakçı yerleri ve alan grubu** (70, 135). Yerin adı ve üst başlığı değişir; yeni yer **hep sona** eklenir (`max` ile `slot_labels` birlikte, en çok 12), tablodaki sırasını `columns` verir. Yalnız son yer ve ancak hiçbir kayıtta (çöptekiler dahil) dolu değilse kalkar. Dolu yerin adı değişirse "312 kayıtta bu yerdeki kaynakçı artık Fill altında görünür" yazar. İçinde hesaplanan ya da kuralın yazdığı alan olmayan gruba (Side 1, Side 2) alan eklenir, bütün öğelerde belirir.
 
-- **Excel (İş 8, 8b):** yeni sütun içe aktarma eşlemesine kendiliğinden girmez; yükleme ekranı başlığı adla bulur. Başlık dosyaya her zaman metin olarak yazılır (`=` ile başlayan ad formül olmaz).
-- **NDT kuralları:** eklenen alan ölçüt ya da hedef olmaz. Kural tablosuna sütun eklenirken etki "kuralın hesabına girmez" der. Çalışan doldurmanın alanı kaldırılamaz. Bekleyen "Uygula" onayı, `seen` tanım sürümünü taşıdığı için yeniden sorulur (karar 0030).
-- **Varsayılan:** `settings.` ile başlayan varsayılan doğrulayıcıdan geçip türü yazılamaz yapıyordu; doğrulayıcı artık reddeder (iki dilde). Hazır pakette yoktur.
-- **Yapay zekâ (Faz 3)** bu yolun niyetlerini üretir, sunucunun kurduğu yama aynı etkiyle gösterilir.
+## Öteki işlere etkisi
 
-### 13. Güvenlik
-
-- İstemciden yalnız niyet gelir; yol, kimlik, tanım parçası gelmez. Bilinmeyen anahtar 400.
-- Yama kurulduktan sonra: doğrulayıcı; `accessDiff` (var olan alanda hiçbir rol yetki kazanmaz ve yitirmez); `compileRecords` ve `compileAccess` yeni sorun üretmez (yazılabilir tür yazılamaz olursa, `key_ambiguous` dahil, 422 ve nedeni). Hepsi kilitten önce.
-- Rota `projectRoute` ile, `access: { kind: 'definition', level: 'edit' }`; kapı §1'in kapsam koşulunu da sorar. Yazılan adlar günlüğe girmez. Başka projenin tanımı değişmez: tanım projenindir.
-
-### 14. Hız
-
-- Etki ve kaydetme 1 saniyenin, düğme tepkisi 0,2 saniyenin altında (karar 0009), 100.000 kayıt ve 110 alanla.
-- "Kaç kayıtta dolu" sayımı kilitten **önce** yapılır; kilit altında yalnız "var mı" sorulur. Yoksa sayım süresince şantiyede kimse yazamazdı.
-- Kayıt satırına dokunulmaz: sütun eklemek 100.000 kayıtta da 10 kayıttaki kadar sürer.
-- Yeni sürüm bir kez derlenir (yaklaşık 30 ile 100 ms). Her değişiklik açık bütün tabloları yeniden okutur; bu yüzden çok sütun tek kaydetmede eklenebilir.
+- **Excel (İş 8, 8b):** yeni sütun içe aktarma eşlemesine kendiliğinden girmez; yükleme ekranı başlığı adla bulur. Başlık dosyaya her zaman metin yazılır (`=` ile başlayan ad formül olmaz).
+- **NDT kuralları:** eklenen alan ölçüt ya da hedef olmaz. Bekleyen "Uygula" onayı tanım sürümünü taşıdığı için yeniden sorulur (karar 0030).
 
 ## Ne ters gidebilir
 
 | Tehlike | Koruma |
 | --- | --- |
-| Eski sütunun değeri yeni sütunda belirir | Kimliği sunucu üretir; dolmuş alan arşive gider (§4, §9) |
-| Taşeron, ona gösterilmeyecek sütunu okur | Dış rolde başta gizli; geri getirmede sonradan açılan dış rol de görmez (§5, §7) |
-| Tablo ekranı rol değiştirmenin arka kapısı olur | `accessDiff`, SQL karşılaştırması, `kind` (§10, §13) |
-| Rol geri alması bir tablo değişikliğini geri alır | `kind` (§10) |
-| Kaldırılan alan bir kuralı sessizce durdurur | Kullanan yer engeldir, yerler şemadan sayılır (§7) |
-| Geri alma, doldurulmuş sütunun bilgisini yok eder | Arşive taşır; kilit altında sorar (§9) |
-| Yazan kişinin metni kaybolur | §11; rastgele yazma testine "tanım değişti" adımı |
-| Sayım şantiyeyi bekletir | Kilitten önce (§14) |
-| Kaynakçı yanlış başlığa kayar | Yeni yer sona; dolu yer kaldırılamaz, ad değişikliği sayıyla söylenir (§8) |
+| Eski sütunun değeri yeni sütunda belirir | Kimliği sunucu üretir (§3) |
+| Dış firma sütunu sonradan kendiliğinden görür | Bütün dış rollere yazılan gizleme, `startingHidden` (§4) |
+| Tablo yolu yetki değiştirmenin arka kapısı olur | İzin listesi, `about_table` (§7) |
+| Geri alma yazılmış bilgiyi yok eder | Yazılmışsa reddedilir; kilit altında yeniden sorulur (§5) |
+| Kilit altındaki soru şantiyeyi bekletir | Dar soru (§5) |
+| Formun yarısındaki kişinin yazdıkları gider | Pencere tablonun üstünde yaşar (§6) |
+| Daralan yetkinin eski bilgisi pencerede kalır | Form farklıysa kilit, "Değiştir"de yeniden okuma (§6) |
 
 ## Vazgeçilen seçenekler
 
 | Seçenek | Neden değil |
 | --- | --- |
-| `archived: true` işareti | Alan okuyan her yer işareti sormak zorunda kalır; unutulan yer sütunu gösterir |
 | Dış rolü alanın kendisinde söylemek (`internal: true`) | "Roller" ekranının yanında ikinci bir yetki kaynağı olurdu |
-| Yeni sütunu herkese açık başlatmak | Yanlışlık geri alınamaz: okunan bilgi okunmuştur |
-| Ekleneni "taslak" tutup topluca yayımlamak | İkinci bir tanım sürümü ve birleştirme ister; tek kaydetmede çok niyet yeter |
-| Adı başlığa çift basıp yerinde değiştirmek | Kişisel düzenle karışır; herkes için değiştiği anlaşılmaz |
+| Yeni sütunu herkese açık başlatmak | Okunan bilgi geri alınamaz |
+| `manage_users` taşımayan düzenleyici | Kendi kilidini ve ikinci bir yetki kuralını ister; 132. karar istemiyor |
+| Arşivi 6b-1'de kurmak | İlk parçayı ikiye katlar; boş sütunu geri almak yanlış eklemeyi karşılar |
+| Pencere açıkken yenilemeyi ertelemek | Daralan yetkinin eski satırları pencerenin arkasında dururdu (karar 0021 §3) |
 | Eski sürüme dönerek geri getirmek | Araya giren öteki değişiklikler de geri giderdi |
-| Dolu sütunu kaldırmayı yasaklamak | 55. karar kaldırıp arşivde tutmayı söylüyor |
 
-## Kabul ölçütleri
+## 6b-1'in tarifi
 
-- [ ] Eklenen sütun kod değişmeden tabloda, süzgeçte, yeni satırda ve telefonun yeni kayıt sayfasında görünür, doldurulur, geçmişe yazılır; her tür için.
-- [ ] Onaysız istek hiçbir şey yazmaz; etki yukarıdaki satırları söyler; aynı `id` tekrarı ilk cevabı alır.
-- [ ] Hazır on bir rolün yeni alanı görmesi ve yazması elle yazılmış tabloyla aynıdır; hiçbir rolün eski alandaki yetkisi değişmez.
-- [ ] Dış roldeki kişinin cevabı, alanı hiç olmayan tanımınkiyle birebir aynıdır.
-- [ ] Ad değişince hiçbir kayıt satırı, bağ ve sürüm numarası değişmez.
-- [ ] Dolu sütun kaldırılır, araya rol ve sütun değişikliği girer, kayıtlar değiştirilir, sütun geri gelir: değerler, yer ve yetki yerindedir.
-- [ ] Aynı adla açılan yeni sütun boştur; istekte kimlik 400 alır.
-- [ ] Engelleyen her yer türü için bir ret testi; hazır weld log'un kaldırılabilir alanları elle yazılmış listeyle aynıdır.
-- [ ] Yazılmış sütunun eklenmesi geri alınınca arşivdedir; yazılmamış sütun iz bırakmaz; kullanılmış seçenek kapanır.
-- [ ] Kapalı seçenek eski kayıtta okunur, yeni kayıtta sunulmaz.
-- [ ] Beşinci yer "Fill" eklenince eski dört yer yerindedir; dolu yer kaldırılamaz ve sayısı söylenir.
-- [ ] Yetkisiz, dar kapsamlı, pasif, başka projeden kişi reddedilir; tablo yaması rol yolundan, rol yaması tablo yolundan geri alınamaz.
-- [ ] İki kişi aynı anda düzenlerse ikincisi `definition_changed` alır ve yazdıkları formda durur.
-- [ ] Rastgele yazma testi, araya giren "sütun eklendi" ve "sütun kaldırıldı" adımlarıyla hiçbir metni sessizce yitirmez.
-- [ ] Kişisel düzen kimsenin sütununu değiştirmez; yeni sütun kişisel düzeni olanda da görünür.
-- [ ] Doğrulayıcının kabul ettiği her varsayılanla kayıt açılabilir.
-- [ ] Süreler §14'teki sınırların altındadır.
+Ön koşul: PR 106 ("Değiştir" penceresi) ana daldadır. Adımlar sırayla yapılır; her biri testleriyle ayrı işlenir. Satır sayıları testlerle birlikte tahmindir.
+
+### Adım 1: tanım değişince yazılan kaybolmaz (ayrı yayımlanır, yaklaşık 600 satır)
+
+1. **Önce test.** `apps/web/src/grid/write/writing-random.test.tsx`: `step()` içine "tanım değişti" adımı. Panel sökülür ve aynı kuyruk, `wasInRef` ve `looseRef` ile, bir sütunu eksik ya da fazla görünümle yeniden çizilir; testin sonundaki "her metin bir yerde" sorusu aynen sorulur. Uzun koşu `TYPING_RUNS=400`. Yanına yeni `modules/table-renewed.test.tsx`: üç pencere, damga değişimi (K1, K2).
+2. **Düzeltme.** `ReadyTable` içindeki üç pencerenin açık hali ve çizimi `TableScreen` düzeyine çıkar (`modules/use-add-record.tsx`, `use-record-change.tsx`, `use-open-target.tsx`; öneri: `ReadyTable`'ın kardeşi yeni `modules/TableWindows.tsx`). Düğmeler tabloda kalır, pencereyi açma işlevini yukarıdan alır. Bileşen son hazır görünümü tutar; `use-table.ts` okurken de sökülmez, yalnız sayfa ya da görünüm değişince sökülür (`leave()` o zaman çağrılır). `useOpenTarget` bugün `writes` nesnesi değişince pencereyi kapatır; yenilenen tablonunkini alır.
+3. Yeni tanım gelince §6'nın iki maddesi: karşılaştırma kanonik JSON ile, kilitli hal `form/RecordFormDialog.tsx` ve `form/use-record-form.ts` içinde (var olan `isLocked` genişler). Cümle `messages-form.ts`.
+4. `use-table.ts`: ilk satırdan önce gelen ikinci sürümde hata yerine en çok üç kez yeniden okunur (bugün bir).
+
+### Adım 2: saf hesap (yaklaşık 450 satır)
+
+- **Şema:** `schema/definition.schema.json`, `field_common.custom` (`const: true`); `pnpm codegen:definition`. "Pakette `custom` olmaz" kuralı `tools/validate.py` ve `libs/definition/src/validator/fields.ts` içinde, bozma örneğiyle; `pnpm check:parity`; `docs/03`.
+- **Motor:** yeni `libs/engine/src/tables/`: `planAddColumn(definition, niyet, fieldId)` yamayı, yeni tanımı ve etkiyi ya da ret kodunu verir; dış rol ölçütü `isOutsideRole` buradadır. Sütun sayısı derlenmiş tablodan (`compileAccess(...).tables`) okunur. Yama karar 0006 biçimindedir.
+- `libs/engine/src/roles/starting-hidden.ts`: `custom` alan her türde gizli başlar.
+- `libs/engine/src/access/view-definition.ts`: `design`; `ANSWER_FORM` bir artar. Değeri `gate.ts` içindeki `askView` verir (`manageRoles`, etkin proje, `inline`).
+
+### Adım 3: göç ve rotalar (yaklaşık 850 satır)
+
+- **Göç** §7'deki gibi. Yanında: `db/src/kysely.ts`; `exposure.ts`, `lock-paths.ts`, `membership-inactive.test.ts`, `project-deleted-paths.test.ts` listeleri; `docs/04`.
+- **Sunucu:** yeni `apps/api/src/projects/tables/` (`routes`, `input`, `flow`, `sql`, `outcomes`). `roles/change-sql.ts` içindeki `readDocument`, `findWriter`, `lockDefinition` ve `writeChange` çağrılır; `writeChange` yalnız bir `aboutTable` değeri alır. `changeWait` ve `isRoleChange` artık `about_table = false` ister; tablo değişikliğinin kendi sayımı vardır. Rotalar `route-table.test.ts` ve `test-support/project-bodies.ts` içine yazılır.
+
+| Rota (`/api/projects/:projectId` altında, `access: { kind: 'roles' }`) | İstek | Cevap |
+| --- | --- | --- |
+| `GET /views/:viewId/design` | | 200 `{ baseVersionId, isOutdated, places: [{ after, label }], undo: null \| { patchId, label, at, isUsed } }` |
+| `POST /views/:viewId/columns` | `{ id, baseVersionId, column: { label, type, unit?, decimals?, happened?, after }, confirmed: boolean }` | `confirmed: false`: 200 `{ result: 'effect', effect: { table, after, sees, writes, hidden, isRuleTable, endsInstallUndo } }`, roller etiketleriyle. `true`: 201 `{ result: 'applied', change: { id, versionId, field, at } }` |
+| `POST /views/:viewId/columns/revert` | `{ id, patchId }` | 201 `{ result: 'applied', change }` |
+
+Aynı `id` ile aynı niyet ilk cevabı 200 ile alır; niyet `impact` içinde kimliksiz saklanır, çünkü her deneme başka kimlik üretir.
+
+**Sıra** (`roles/flow.ts` gibi): saatlik sınır; aynı `id`; proje etkin mi; günlük sınır; yama ve doğrulayıcı; onay yoksa etki ve çıkış; `app_definition_lock` (hesap satırı, projenin sırası, proje satırı); aynı `id` yeniden; proje durumu ve sürüm yeniden; geri almada "yazıldı mı"; sürüm, yama (`about_table`), işlem satırı; `app_definition_activate_table`. Kayıt satırı kilitlenmez.
+
+| Kod | HTTP | Ne zaman |
+| --- | --- | --- |
+| `validation_failed` | 400 | Biçim, bilinmeyen anahtar, listede olmayan `after` ya da birim |
+| `forbidden` | 403 | Rolleri değiştiremeyen kişi |
+| `not_found` | 404 | Proje, tablo ya da yama yok; tablo `inline` değil |
+| `project_archived`, `conflict`, `definition_changed`, `definition_outdated`, `not_latest` | 409 | Rol değişikliğindeki anlamlarıyla |
+| `column_name_taken`, `table_full`, `column_in_use` | 409 | §3, §3, §5 |
+| `column_rejected` | 422 | Doğrulayıcı reddetti; nedeni günlükte |
+| `rate_limited`, `table_change_limit_reached` | 429 | Kişinin saatlik, projenin günlük sınırı |
+| `service_busy` | 503 | Kilit beklenemedi; aynı `id` ile yinelenir |
+
+`invalid_patch` 500'dür. Yeni kodlar `apps/web/src/api/contract.ts` ve iki dilde metinlere yazılır.
+
+### Adım 4: ekran (yaklaşık 700 satır)
+
+Yeni `apps/web/src/table-design/` (`DesignPanel`, `ColumnForm`, `EffectPage`, `use-table-design.ts`, `messages-design.ts`), `api/views-client.ts` içinde üç çağrı. Panelin durumu Adım 1'in `TableWindows` düzeyindedir, kodu düğmeye basılınca yüklenir (`import()`). `ColumnsPanel.tsx` ikinci bölümü ve düğmeyi çizer (`GridPanel` üzerinden bir öge olarak geçer), etkin sütunu söyler. Panel `FullPanel` ile açılır. "Geri al" sütunda bilgi varsa kapalı durur ve nedenini yazar.
+
+### Kabul ölçütleri ve testleri
+
+| No | Ölçüt | Test |
+| --- | --- | --- |
+| K1 | Ekleme, "Değiştir" ve hücreden açma penceresinde yazılan ve odak, damga değişince yerindedir; kayıt sonra gider. Satırlar o anda kalkar | `modules/table-renewed.test.tsx` |
+| K2 | Form değiştiyse ya da tablo kapandıysa pencere kilitlenir, yazılan okunur, okunmuş değer kalkar | aynı dosya |
+| K3 | Tanım değişikliği adımıyla hiçbir metin sessizce kaybolmaz | `writing-random.test.tsx` |
+| K4 | Dört türün her biri kod değişmeden tabloda, süzgeçte, yeni satırda ve telefon sayfasında doldurulur, geçmişe yazılır | `e2e/tests/table-design.spec.ts`; türler için `tables/design.db.test.ts` |
+| K5 | Hazır on bir rolün yeni alanı görmesi ve yazması elle yazılmış tabloyla aynıdır; öteki alanlarda `accessDiff` boştur | `libs/engine/tests/tables/ready-roles.test.ts` |
+| K6 | Türü okumayan dış role sonradan okuma verilince ve baştan yeni rol açılınca (dış rol hiç kalmamışken de) sütun gizlidir | aynı klasör, `later-roles.test.ts` |
+| K7 | Dış roldeki kişinin cevabı, damga dışında, alanı hiç olmayan tanımınkiyle aynıdır | `libs/engine/tests/view-hidden.test.ts` |
+| K8 | `confirmed: false` hiçbir satır yazmaz; aynı `id` ilk cevabı alır; başka niyetle `conflict` | `apps/api/src/projects/tables/design.db.test.ts` |
+| K9 | Her ret kodunun bir testi; istekte kimlik 400; 180. sütun geçer, 181. `table_full` | aynı dosya |
+| K10 | Hiç yazılmamış sütun geri alınınca tanım önceki sürümle birebir aynıdır | aynı dosya |
+| K11 | Yazılmış, boşaltılmış, çöpteki kayıtta yazılmış sütun `column_in_use`; "Geri al" sorulduktan sonra, kilit beklenirken yazılan da; sürümden önce başlamış bir işlem kaydı sonradan yazdıysa da | aynı dosya; `db/tests/table-design.test.ts` |
+| K12 | Yönetici olmayan, pasif, başka projeden kişi reddedilir; tablo yaması rol yolundan, rol yaması tablo yolundan geçmez ve geri alınmaz | `db/tests/table-design.test.ts` |
+| K13 | İzin listesi dışındaki her fark `invalid_patch`: rol yetkisi, `imports`, tür modülü, `editable_by` ya da `computed` taşıyan alan, dış role açık alan, ikinci alan | aynı dosya, tablo halinde |
+| K14 | Aynı anda iki düzenleyen: ikincisi `definition_changed` alır, formu dolu durur | `design.db.test.ts`, `table-design/design-panel.test.tsx` |
+| K15 | Eski tanımlı projede panel açılırken söyler (donmuş eski paketle) | aynı iki dosya |
+| K16 | 100.000 kayıtta ekleme, etki ve geri alma (sürümden sonra 10.000 kayıt değişmişken de) 1 saniyenin altındadır | `bench/records/run.ts --columns` |
 
 ### Bozma testleri
 
-Şunlardan her biri bir testi düşürmelidir: kimliği addan üretmek; dış rolü `hidden_fields` listesine eklememek; geri getirmede `roles` yerine "herkes görür" yazmak; `kind` koşulunu rol işlevinden, sonra tablo işlevinden çıkarmak; SQL'deki beş karşılaştırmanın her birini tek tek kaldırmak; "dolu mu" sorusunu yalnız kilitten önce sormak; çöpteki kayıtları saymamak; bir engel türünü temizlenen yere çevirmek; yeni yeri sona değil araya eklemek; sayımı kilit altına almak; kaldırılan sütunun metnini listeye düşürmemek.
+Şunlardan her biri tek tek bir testi düşürmelidir: pencereyi `ReadyTable` içine geri koymak (K1); form karşılaştırmasını atlamak (K2); gizlemeyi yalnız türü okuyan rollere yazmak, `startingHidden` içindeki `custom` koşulunu kaldırmak (K6); kimliği addan üretmek; `about_table` koşulunu rol işlevinden, sonra tablo işlevinden çıkarmak (K12); SQL'deki karşılaştırmayı, alanın anahtar listesini ve dış rol koşulunu ayrı ayrı kaldırmak (K13); boş liste ile olmayan listeyi farklı saymak (K10); "yazıldı mı" sorusunu yalnız kilitten önce sormak, geçmiş yerine alanın bugünkü değerine bakmak, çöptekileri dışarıda bırakmak, bir dakikalık payı kaldırmak (K11).
+
+### Deneme senaryosu
+
+Yayımdan önce proje sahibinin deneme projesinin tanımının güncel olduğu (`isOutdated`) denetlenir; değilse senaryo yeni açılan projede yapılır.
+
+1. Weld log'da "Sütunlar", altta "Tabloyu düzenle", "Sütun ekle". Ad "Paint date", tür Tarih, "Devam".
+2. Özeti okuyun: kimler görecek, kimler görmeyecek. "Herkes için ekle".
+3. "Geri al"a basın: sütun kalkar. Yeniden ekleyin.
+4. İki satırda doldurun, sayfayı yenileyin: değerler durur.
+5. "Tabloyu düzenle"yi açın: "Geri al" artık kapalıdır ve nedenini yazar. Dolu sütunu kaldırmak sonraki parçada gelir.
 
 ## Parçalar
 
-Satır sayıları testlerle birlikte tahmindir. Her parça ayrı denetlenir ve yayımlanır.
+Bu sırayla; her parça ayrı denetlenir ve yayımlanır. Adlar eski kayıtlar bozulmasın diye değişmedi.
 
-| Parça | İçinde | Satır | Denetim |
-| --- | --- | --- | --- |
-| **6b-1 Sütun ekle, doldur, geri al** | Metin, sayı, tarih, evet/hayır. Şema (`archived_fields`, `custom`), iki doğrulayıcı, niyetten yama, göç, iki rota, panel, form, etki, "Geri al". Dış roller görmez (etki söyler; "Roller" ekranından açılır) | 3.500 | Sıkı; önce saf hesap ve doğrulayıcı (1.400), sonra göç, rota ve ekran (2.100) ayrı okunur |
-| **6b-2 Ad değiştir, kaldır, geri getir** | Yer listesi, engeller, arşiv, "Kaldırılmış sütunlar" | 2.200 | Sıkı |
-| **6b-3 Kim görecek ve üç tür daha** | Özette dış rol seçimi; seçenek listesi (var olan listeden), kişi, firma; tek kaydetmede birkaç sütun | 1.600 | Sıkı (yetki) |
-| **6b-4 Seçenek listeleri** | Yeni liste, madde ekleme, ad, kapatma, açma; kural uyarısı | 1.400 | Olağan |
-| **6b-5 Kaynakçı yerleri ve alan grubu** | Yer adı, yeni yer; gruba alan | 1.500 | Sıkı (veri) |
-| **6b-6 Ortak düzen** (4. cevap: yapılır) | Herkes için sıra ve tablodan çıkarma | 900 | Olağan |
+| Sıra | Parça | İçinde | Satır (tahmin) | Denetim |
+| --- | --- | --- | --- | --- |
+| 1 | **6b-1** | Yazılanın korunması (ayrı yayım), sütun ekle, doldur, boşsa geri al; dört tür | 600 + 2.000 | Sıkı |
+| 2 | **6b-2** | Ad değiştir, kaldır (arşiv), geri getir | 2.500 | Sıkı |
+| 3 | **6b-6** | Ortak sıra ve tablodan çıkarma | 900 | Olağan |
+| 4 | **6b-3** | Eklerken dış role açma, üç tür daha, birkaç sütun birden | 1.600 | Sıkı (yetki) |
+| 5 | **6b-4** | Seçenek listeleri | 1.400 | Olağan |
+| 6 | **6b-5** | Kaynakçı yerleri ve alan grubu | 1.500 | Sıkı (veri) |
 
-### Deneme senaryosu (6b-1)
-
-1. Weld log'da "Sütunlar", altta "Tabloyu düzenle", "Sütun ekle". Ad "PWHT date", tür Tarih, "Devam".
-2. Özeti okuyun: kimler görecek, kimler görmeyecek. "Herkes için ekle".
-3. İki satırda doldurun, sayfayı yenileyin: değerler durur.
-4. "Tabloyu düzenle" içinde "Geri al": program iki kayıtta dolu olduğunu ve bilginin arşivde kalacağını söyler; onaylayınca sütun kalkar.
+6b-3, 6b-4'ten önce gelir: sütunu taşerona doldurtmak ve kişi ya da firma seçtirmek, yeni liste kurmaktan sık gerekir. 6b-5 sondadır: girilmiş kaynakçılara en yakın iş odur ve ötekiler onu beklemez.
 
 ## Bu işte olmayanlar
 
-Sütun türünü değiştirme, zorunluluk ve varsayılan; formül; yeni tablo ya da bölüm açma; formun bölümlerini düzenleme; iki dilde ayrı ad; NDT yöntemi ekleme ve kapatma; arşivden kalıcı silme. Hepsi istenirse `docs/bekleme-listesi.md` üzerinden gelir.
+Sütun türünü değiştirme; zorunluluk ve varsayılan; formül ve toplam; dosya ve fotoğraf; başka tabloya bağ; otomatik numara; yeni tablo ya da bölüm açma; form bölümlerini düzenleme; iki dilde ayrı ad; kendi yazdığı birim; NDT yöntemi ekleme ve kapatma; arşivden kalıcı silme. İstenirse `docs/bekleme-listesi.md` üzerinden gelir.
 
 ## Bilinen sınırlar
 
-- Baştan açılan yeni rol, bütün kayıtları gören bir rolden (işveren) gizlenmiş alanı görmeden başlar (0014 §5, `startingHidden`); "Roller" ekranında kutusu boş görünür. Yalnız dar rollerden gizlenmiş alan ise yeni dış rolde açık başlar: rol açma özeti onu saymalıdır, 6b-3'te bakılır.
-- Arşivlenmiş alana dokunmuş eski bir işlem geri alınırsa o alan atlanır; sütun sonra gelse de değeri geri alınmamış kalır. Atlandığı o anda söylenir.
-- Sayım çöpteki kayıtları saymaz, "dolu mu" sorusu sayar; ikisi bu yüzden ayrı cümlelerdir.
+- 6b-2'ye kadar: boş sütun geri alınırken başkası ona yazıyorsa hücresindeki metin "kaydedilmedi" listesine düşer; sütunu yeni satırda doldurduysa satır kaydolmaz, kişi satırdan vazgeçer.
+- Yetkisi modülü bütünüyle kapatacak kadar daralan kişide sayfa gider, açık pencere de; "Değiştir"de yazılanın kaydedilmediği söylenir.
+- Baştan açılan rolde eklenmiş sütunların kutusu iç rol için de boş başlar; "Roller" açarken bunu sayar.
+- Dış kişi alanı görmez ama damga değiştiği için tablosu bir kez yenilenir.
+- 6b-2: kişisel düzen kaldırılan sütunun adını sonraki kaydında siler; sütun geri gelince kişinin gizlemesi gelmez. Arşivdeki alana dokunmuş eski bir işlem geri alınırsa o alan atlanır ve söylenir.
 
 ## Proje sahibinin cevapları (26 Aralık 2026; açık kararlar 131 ile 135)
 
 1. Dış firmalar yeni sütunu görmez, ekleyen açar. 2. Sütunu yalnız proje yöneticisi ve hesap sahibi ekler ve kaldırır. 3. Yedi tür yeter; hesaplanan sütun ile dosya ve fotoğraf sütunu ileride değerlendirilecek (`docs/bekleme-listesi.md`). 4. Ortak sıra ve tablodan çıkarma yapılır (6b-6). 5. Dolu kaynakçı yerinin adı, kaç kaynağı etkilediği söylenerek değişir.
 
-## Onaylanınca güncellenecekler
+## Kodlanınca güncellenecekler
 
-`docs/05` (İş 6b: "role dokunan yama reddedilir" ölçütü §5'teki dar biçimiyle, kişisel düzen maddesi 6-2'ye taşındı), `docs/03` (`archived_fields`, `custom`, varsayılan), `docs/04` (`definition_patch.kind`), karar 0014 §12 ile §14 ve özeti, `docs/acik-kararlar.md`, `docs/sozluk.md`, `CLAUDE.md`.
+Karar 0021 §3 ve özeti, karar 0023 "3c'nin notları" (pencere yenilemede durur), karar 0014 §5, §14 ve özeti (`startingHidden`, yeni işlev), `docs/03`, `docs/04`, `docs/sozluk.md`, `CLAUDE.md` (özet listesine 0031 de).
