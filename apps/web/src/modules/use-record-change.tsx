@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import type { RecordsClient } from '../api/records-client.ts'
-import type { TableView } from '../api/views-client.ts'
 import type { ChangeRun } from '../form/change-run.ts'
 import type { ChangingKit } from '../form/changing.ts'
 import { isWritable } from '../form/fillable.ts'
@@ -11,6 +10,7 @@ import type { GridRow } from '../grid/types.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import { useLate } from '../ui/use-late.ts'
 import { useOthers } from './use-others.ts'
+import { useLatest, useSending, useWindowLock, type TableNow } from './window-lock.ts'
 
 export interface RecordChangeProps {
   readonly context: CellContext
@@ -18,7 +18,7 @@ export interface RecordChangeProps {
   readonly projectId: string
   /** On whose behalf it is done. */
   readonly person: string
-  readonly view: TableView
+  readonly table: TableNow
   /** Null: nothing is written here, or not yet. */
   readonly writes: CellWrites | null
   readonly onOtherPerson: () => Promise<void>
@@ -32,7 +32,7 @@ export interface RecordChange {
   readonly actOf: (row: GridRow) => RowAct | null
   /** The window could not be loaded. */
   readonly note: ReactElement | null
-  /** Over the table, while it is open. */
+  /** While it is open: also over a table that is read anew. */
   readonly window: ReactElement | null
 }
 
@@ -51,20 +51,31 @@ interface Open {
   readonly id: string
   readonly run: ChangeRun
   readonly record: string
-  readonly name: string
+  /** The form it was opened with. */
+  readonly drawn: FormDefinition
 }
 
 /** "Değiştir": the window a record is added in, over one that is there (decision 0023, NK-3 §4). */
 export function useRecordChange(props: RecordChangeProps): RecordChange {
-  const { context, records, projectId, person, view, writes } = props
+  const { context, records, projectId, person, table, writes } = props
   const { t, locale } = context
+  const { view } = table
   const { form } = view
   /** What the window takes is on its way. */
   const [asked, setAsked] = useState<GridRow | null>(null)
   const [open, setOpen] = useState<Open | null>(null)
   /** Known at once, and not only with what is drawn next. */
   const openNow = useRef<ChangeRun | null>(null)
-  const [others] = useOthers({ records, projectId, view }, form, open !== null)
+  const lock = useWindowLock(open, form, table.isClosed)
+  const send = useSending(table.whenRead, lock)
+  const own = lock === null && open !== null ? open.drawn : null
+  const [others] = useOthers({ records, projectId, view }, own, open !== null)
+  /** The table as it is when something is sent, or told to the queue. */
+  const latest = useLatest(view)
+  const lastWrites = useRef(writes)
+  useLayoutEffect(() => {
+    if (writes !== null) lastWrites.current = writes
+  })
   const { part, hasFailed } = useLate(
     loadChanging,
     { isNear: form !== null, isWanted: asked !== null },
@@ -76,15 +87,17 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
   const begin = (row: GridRow, { createChangeRun, columnsOver }: ChangingKit): void => {
     if (writes === null || form === null || openNow.current !== null) return
     const { recordType } = view
-    const columns = columnsOver(
-      form,
-      view.columns.map(({ path }) => path),
-    )
     const { id: record, key: name } = writes.over(row)?.row ?? row
     const run = createChangeRun({
-      ...{ store: writes.store, view: writes.view, record, name },
+      ...{ store: writes.store, record, name },
+      view: () => (lastWrites.current ?? writes).view,
       send: (what) =>
-        records.updateRecord(projectId, recordType, record, { ...what, person, columns }),
+        send(what.requestId, () => {
+          // Of a column that is gone nothing is told: the whole request would be refused.
+          const paths = latest.current.columns.map(({ path }) => path)
+          const columns = columnsOver(form, paths)
+          return records.updateRecord(projectId, recordType, record, { ...what, person, columns })
+        }),
       read: () => records.record(projectId, recordType, record),
       onSession: async (whose) => {
         if (whose === 'nobody') props.onSignInAgain()
@@ -98,7 +111,7 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
       },
     })
     openNow.current = run
-    setOpen({ id: crypto.randomUUID(), run, record, name })
+    setOpen({ id: crypto.randomUUID(), run, record, drawn: form })
   }
   const beginning = useRef(begin)
   useLayoutEffect(() => {
@@ -111,7 +124,16 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
     beginning.current(asked, part)
   }, [asked, part])
 
-  // The table is taken away under it: what is on its way goes on, and the queue is still told what came of it.
+  // The table was read anew under it.
+  const seenView = useRef(view)
+  const isLocked = lock !== null
+  useEffect(() => {
+    if (seenView.current === view) return
+    seenView.current = view
+    openNow.current?.renew(isLocked)
+  }, [view, isLocked])
+
+  // The page is left: what is on its way goes on, and the queue is still told what came of it.
   useEffect(
     () => () => {
       openNow.current?.leave()
@@ -136,10 +158,10 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
       </p>
     ) : null,
     window:
-      open === null || part === null || form === null ? null : (
+      open === null || part === null ? null : (
         <part.ChangeRecordDialog
           key={open.id}
-          {...{ locale, form, others, run: open.run, record: open.record, name: open.name }}
+          {...{ locale, others, lock, form: open.drawn, run: open.run, record: open.record }}
         />
       ),
   }

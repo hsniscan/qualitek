@@ -1,5 +1,5 @@
 import type { JsonObject } from '@qualitek/engine/records'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { RecordFieldError } from '../api/record-refusals.ts'
 import type { Locale } from '../messages.ts'
@@ -7,12 +7,14 @@ import { useRequestId } from '../projects/form-support.ts'
 import {
   fieldsOf,
   isDirty,
+  isEmptyEntry,
   isReady,
   keyOf,
   readDraft,
   sectionOfOne,
   type ReadDraft,
 } from './draft.ts'
+import { lockedForm, type WindowLock } from './locked.ts'
 import type { ChangeRun, ChangeSeen, ChangesIn } from './change-run.ts'
 import {
   formOver,
@@ -88,6 +90,8 @@ export interface RecordForm {
   readonly pending: boolean
   /** Nothing is typed into the boxes now. */
   readonly isLocked: boolean
+  /** The form is not that of this person any more: `form` has only what they typed. Not before an answer that is due. */
+  readonly lock: WindowLock | null
   /** The window was emptied after a save, and nothing has been typed since. */
   readonly justSaved: boolean
   readonly unsettled: Unsettled | null
@@ -125,6 +129,7 @@ export interface RecordFormOptions {
   readonly save: SaveRecord
   /** Instead of `save`: the window is of a record that is there. */
   readonly changing: Changing | undefined
+  readonly lock: WindowLock | null
   readonly onClose: (mayBeSaved: boolean) => void
 }
 
@@ -141,6 +146,13 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
   const afterPress = useAfterPress()
   // Not the state: a second press can come before it is drawn.
   const running = useRef(false)
+  const lock = pending ? null : options.lock
+  const lockNow = useRef(options.lock)
+  useLayoutEffect(() => {
+    lockNow.current = options.lock
+  })
+  /** Asked anew after an answer: it may have come meanwhile. */
+  const isLockedNow = (): boolean => lockNow.current !== null
   const { draft: typed, left, tried, refused } = entered
   const { record = null, was = null, stage, held = null } = changing?.seen ?? {}
   const isLocked = changing !== undefined && (stage !== 'open' || held !== null)
@@ -159,6 +171,14 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
   const draft = useMemo(() => ({ ...stands?.entries, ...typed }), [stands, typed])
   const read = useMemo(() => readDraft(form, draft, locale, stands), [form, draft, locale, stands])
   const isChanged = changing === undefined ? isDirty(typed) : read.changed.size > 0
+  const drawn = useMemo(() => {
+    if (lock === null) return form
+    // Over a record only what is another value: what was typed and put back is as it was.
+    const isTyped = ([key, entry]: [string, Entry]): boolean =>
+      record === null ? !isEmptyEntry(entry) : read.changed.has(key)
+    const own = Object.fromEntries(Object.entries(typed).filter(isTyped))
+    return lockedForm(given, own, { locale, hasEmptied: record !== null })
+  }, [lock, form, given, typed, record, read, locale])
   const shown = useMemo(
     () => new Set([...unfolded, ...filledIn(form, [stands, stood])]),
     [unfolded, form, stands, stood],
@@ -207,7 +227,7 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
 
   const send = async (then: 'close' | 'next'): Promise<void> => {
     // A second press, or a key held down: the one before it was saved, and there is nothing new yet.
-    if (running.current || justSaved) return
+    if (running.current || justSaved || isLockedNow()) return
     if (changing !== undefined) {
       if (!changing.run.take() || isLocked) return
       // Nothing is another value: there is nothing to send.
@@ -241,8 +261,9 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
     }
     requestId.renew()
     recordId.renew()
-    // Still running: until the page has taken the window away, nothing more is sent from it.
-    if (then === 'close') {
+    // Still running: until the page has taken the window away, nothing more is sent from it. Nor is there a next one
+    // in a form that is not theirs any more.
+    if (then === 'close' || isLockedNow()) {
       onClose(false)
       return
     }
@@ -258,22 +279,24 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
   }
 
   return {
-    ...{ form, entered, draft, stands, read, pending, justSaved, unsettled },
+    ...{ form: drawn, entered, draft, stands, read, pending, justSaved, unsettled, lock },
     ...{ unfolded: shown, focus, send },
-    isLocked: pending || isLocked,
+    isLocked: pending || isLocked || lock !== null,
     isDirty: isChanged,
     markOf: (field) => {
-      if (stands === null || stood === null) return null
+      if (stands === null || stood === null || lock !== null) return null
       return markOf(field, { was: stood, stands, entry: draft[keyOf(field)] }, locale)
     },
     problemOf: (key) =>
-      refused.get(key) ?? (tried || left.has(key) ? (read.problems.get(key) ?? null) : null),
+      lock !== null
+        ? null
+        : (refused.get(key) ?? (tried || left.has(key) ? (read.problems.get(key) ?? null) : null)),
     isReversed: (from, to) =>
       read.reversed.has(from) && (tried || (left.has(from) && left.has(to))),
-    lacksOne: tried && read.saysNothing,
+    lacksOne: tried && read.saysNothing && lock === null,
     change: (key, entry) => {
       // What is on its way is what stands here.
-      if (running.current || isLocked) return
+      if (running.current || isLocked || lock !== null) return
       setJustSaved(false)
       // As it stands in the record: nothing is typed there any more. Not while what was sent may still change that.
       const isBack =

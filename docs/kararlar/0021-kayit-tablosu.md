@@ -218,7 +218,9 @@ Yükseklik sınırı: Firefox yaklaşık 17,8 milyon pikselden yüksek öğeyi �
 **Yetki ya da tanım değişirse.** Görünümün tanımı, liste ve sayı cevapları aynı **görüş damgasını** taşır (`stamp`): proje, kişi, geçerli tanım sürümü, kişinin rolleri, tarafı ve tarafın türü, hesap sahipliği; bir de programın kendisi: hangi parçaların çalıştığı (`RUNS`) ve cevabın biçim sayısı (`ANSWER_FORM`). Hepsinin SHA-256 özeti. Ekran anlamını bilmez, yalnız eşitliğe bakar. Tek işlev üretir ve kapsamın zaten okuduğu değerlerden hesaplar.
 
 - Ekrandakinden farklı damga gelirse o cevap yazılmaz: `viewDefinition` yeniden istenir, **bellekteki bütün sayfalar atılır** ve tablo yeniden okunur. Yalnız tanım sürümü taşınsaydı rolü ya da tarafı değişen kişide sürüm aynı kalır, daralan kapsamın eski satırları ekranda dururdu.
-- 400 `unknown_field` da aynı yola girer; art arda ikinci kez gelirse hata gösterilir.
+- **Üstünde açık duran pencere kalır** (karar 0031 §6): kayıt ekleme, "Değiştir" ve hücreden kayıt açma. Satırlar o anda kalkar, pencere yazılanla ve odakla durur; formu değiştiyse ya da kişiye kapandıysa kilitlenir. Pencereler bu yüzden tablonun içinde değil yanındadır (`modules/TableWindows.tsx`) ve yalnız sayfa ya da görünüm değişince sökülür.
+- İlk satır gelmeden damga yeniden değişirse tablo en çok üç kez yeniden okunur (`use-table.ts`), sonra hata yazar.
+- 400 `unknown_field` da aynı yola girer ve aynı üç denemeden sayılır.
 - Damga kişinin kendisini anlatır, satırları değil: geri alınan bir iş ataması damgayı değiştirmez. O satır bir sonraki okumada kalkar.
 
 **Boş tablo** üç ayrı ileti verir: hiç kayıt yok (altında bölümün açıklaması); süzgece uyan yok ("Süzgeçleri temizle" ile); okunamadı ("Yeniden dene"). Adımlara ya da kurallara bağlı tablonun uyarısı boşlukla ilgili değildir, her zaman durur (§4).

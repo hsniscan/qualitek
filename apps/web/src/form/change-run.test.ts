@@ -29,6 +29,10 @@ afterEach(() => {
 })
 const pass = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms)
 const PAUSE_MS = 1_000
+const dataOf = (read: ApiResult<ReadRecord>): ReadRecord => {
+  if (!read.ok) throw new Error('not read')
+  return read.data
+}
 const LOST = failure('network_error')
 
 type Cells = Partial<Record<SpotName, string | null>>
@@ -69,7 +73,7 @@ async function changing(prepare: (one: Held) => void = () => undefined): Promise
     string[],
   ] = [[], [], [], []]
   const run = createChangeRun({
-    ...{ store, view: VIEW, record: 'r1', name: 'A / r1' },
+    ...{ store, view: () => VIEW, record: 'r1', name: 'A / r1' },
     newId: () => `request-${String(sent.length)}`,
     send: async (what) => {
       sent.push(what)
@@ -146,7 +150,7 @@ describe('reading it', () => {
     const failing = await held({ day: 'D0' })
     const reads = [failure('internal_error'), readOf(failing, 'r1')]
     const run = createChangeRun({
-      ...{ store: failing.store, view: VIEW, record: 'r1', name: '' },
+      ...{ store: failing.store, view: () => VIEW, record: 'r1', name: '' },
       send: () => Promise.resolve(LOST),
       read: () => Promise.resolve(reads.shift() ?? LOST),
       onSession: () => Promise.resolve(),
@@ -261,11 +265,116 @@ describe('the session is over, or somebody else’s, after an answer was lost', 
     expect(one.undos).toHaveLength(0)
   })
 
+  it('nobody is, and they have typed on: that this was not saved is known, and told', async () => {
+    const one = await changing()
+    one.answers.push(LOST, LOST, LOST, LOST)
+    await one.save({ day: 'D1' })
+    expect(one.run.seen().isUnsettled).toBe(true)
+    one.run.typed(true, inside({ day: 'D2' }))
+    one.answers.splice(0)
+    one.answers.push(failure('not_authenticated'))
+    await one.save({ day: 'D2' })
+    expect(one.told).toEqual(['closed, rows older', 'session: nobody'])
+    expect(codeOf(one)).toBe('change_unsure_more')
+  })
+
   it('somebody else is: the window stays, and says that nobody knows', async () => {
     const one = await changing()
     one.answers.push(LOST, failure('person_changed'))
     expect(await one.save({ day: 'D1' })).toEqual({ ok: false, code: 'network_error' })
     expect(one.run.seen()).toMatchObject({ stage: 'open', isUnsettled: true })
+  })
+})
+
+describe('the rights or the definition have changed under it (decision 0031, section 6)', () => {
+  it('it is read anew, and is over what stands there now, under the number it has now', async () => {
+    const one = await changing()
+    one.server.byOther('r1', { size: 'T' })
+    one.reads.push({ ok: true, data: { ...dataOf(readOf(one, 'r1')), key: 'A / r1 rev' } })
+    one.run.renew(false)
+    // they type on meanwhile
+    expect(one.run.seen().stage).toBe('open')
+    await pass(0)
+    const { record, was, name, isRenewed } = one.run.seen()
+    expect([record?.version, was?.version, name, isRenewed]).toEqual([2, 1, 'A / r1 rev', true])
+    expect(await one.save({ day: 'MINE' })).toEqual({ ok: true })
+    expect(one.sent).toMatchObject([{ version: 2 }])
+  })
+
+  it('unchanged it is taken all the same: they may see less of it, or write less in it', async () => {
+    const one = await changing()
+    const closed = { ...dataOf(readOf(one, 'r1')), closed: ['material'] }
+    one.reads.push({ ok: true, data: closed })
+    one.run.renew(false)
+    await pass(0)
+    expect(one.run.seen()).toMatchObject({ record: closed, was: null, isHeld: false })
+  })
+
+  it('locked, it is called nothing until the server has said what it is called', async () => {
+    const one = await changing()
+    one.reads.push('never')
+    one.run.renew(true)
+    await pass(0)
+    expect(one.run.seen().name).toBe('')
+    one.run.renew(true)
+    await pass(0)
+    expect(one.run.seen().name).toBe(dataOf(readOf(one, 'r1')).key)
+  })
+
+  it('on its way: it is read once the answer is there, and not over it', async () => {
+    const one = await changing()
+    let answer = (said: ApiResult<WroteRecord>): void => {
+      throw new Error(JSON.stringify(said))
+    }
+    one.answers.push(
+      new Promise<ApiResult<WroteRecord>>((resolve) => {
+        answer = resolve
+      }) as never,
+    )
+    await pass(HOLD_MS)
+    one.press({ day: 'MINE' })
+    await pass(0)
+    one.reads.push(readOf(one, 'r1'))
+    one.run.renew(false)
+    await pass(0)
+    expect([one.run.seen().stage, one.reads.length]).toEqual(['sent', 1])
+    answer(failure('validation_failed'))
+    await pass(0)
+    expect([one.run.seen().stage, one.reads.length]).toEqual(['open', 0])
+  })
+
+  it('read while it was sent, what is read does not open the boxes', async () => {
+    const one = await changing()
+    let answer = (): void => undefined
+    one.server.byOther('r1', { size: 'T' })
+    const real = readOf(one, 'r1')
+    one.reads.push(
+      new Promise<ApiResult<ReadRecord>>((resolve) => {
+        answer = () => {
+          resolve(real)
+        }
+      }) as never,
+    )
+    one.run.renew(false)
+    one.answers.push(new Promise(() => undefined) as never)
+    await pass(HOLD_MS)
+    one.press({ day: 'MINE' })
+    answer()
+    await pass(0)
+    expect(one.run.seen().stage).toBe('sent')
+  })
+
+  it('what was sent without an answer is not told as somebody else’s', async () => {
+    const one = await changing()
+    one.answers.push('lost after it was done', LOST, LOST, LOST)
+    one.reads.push(LOST, LOST, LOST)
+    await one.save({ day: 'MINE' })
+    expect(one.run.seen().isUnsettled).toBe(true)
+    one.answers.splice(0)
+    one.reads.splice(0)
+    one.run.renew(false)
+    await pass(PAUSE_MS)
+    expect(one.run.seen()).toMatchObject({ isUnsettled: true, was: null })
   })
 })
 

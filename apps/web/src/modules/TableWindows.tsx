@@ -1,0 +1,120 @@
+import {
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
+import type { TableView } from '../api/views-client.ts'
+import type { CellContext } from '../grid/cell-value.ts'
+import type { CellWrites } from '../grid/write/cell-writes.ts'
+import type { Locale, Translate } from '../messages.ts'
+import { useAddRecord, type AddRecord, type OpenedRecord } from './use-add-record.tsx'
+import { useOpenTarget, type OpenTarget } from './use-open-target.tsx'
+import { useRecordChange, type RecordChange } from './use-record-change.tsx'
+import type { TableClients } from './use-table.ts'
+import { useWhenRead } from './window-lock.ts'
+
+export interface TableWindowsProps {
+  readonly t: Translate
+  readonly locale: Locale
+  readonly clients: TableClients
+  readonly projectId: string
+  readonly person: string
+  /** The table as it was read last. */
+  readonly view: TableView
+  /** It is being read anew: its rows are gone. */
+  readonly isReading: boolean
+  /** The server has said that this person has it no more. */
+  readonly isClosed: boolean
+  readonly onOtherPerson: () => Promise<void>
+  readonly onSignInAgain: () => void
+  /** The table, or what stands in its place, with what opens the windows. */
+  readonly children: (windows: WindowsOfTable) => ReactNode
+}
+
+/** What the table needs of the windows, and tells them. */
+export interface WindowsOfTable {
+  readonly context: CellContext
+  /** Null: this person adds none in a window. */
+  readonly adding: AddRecord | null
+  readonly change: Pick<RecordChange, 'actOf' | 'note'>
+  readonly openTarget: OpenTarget['open']
+  readonly isTargetOpen: boolean
+  readonly isAnyOpen: boolean
+  /** Other numbers: rows were added, or are older than what the server has said. */
+  readonly added: number
+  readonly outdated: number
+  readonly onAdded: () => void
+  readonly onOutdated: () => void
+  /** What the table writes with, as soon as it does; null: it does no more. */
+  readonly onWrites: (writes: CellWrites | null) => void
+}
+
+const NEVER = (): (() => void) => () => undefined
+
+/**
+ * The windows somebody types a record in: over the table, and not in it. When the rights or the definition change the
+ * table is taken away and read anew (use-table.ts); a window that is open stays with what was typed in it (decision
+ * 0031, section 6). It goes with the page, or when the person closes it.
+ */
+export function TableWindows(props: TableWindowsProps): ReactElement {
+  const { t, locale, clients, projectId, person, view, isReading, isClosed, children } = props
+  const { onOtherPerson, onSignInAgain } = props
+  const { records, desk } = clients
+  const [writes, setWrites] = useState<CellWrites | null>(null)
+  const [added, onAdded] = useCount()
+  const [outdated, onOutdated] = useCount()
+  const whenRead = useWhenRead(isReading)
+  const table = useMemo(() => ({ view, isClosed, whenRead }), [view, isClosed, whenRead])
+  const context = useMemo<CellContext>(
+    () => ({ t, locale, lists: view.lists }),
+    [t, locale, view.lists],
+  )
+  const { id } = view
+  const onOpened = useCallback(
+    (record: OpenedRecord) => {
+      desk
+        .seen()
+        .stores?.of(projectId)
+        .added({ ...record, view: id })
+    },
+    [desk, projectId, id],
+  )
+  const adding = useAddRecord({ t, locale, records, projectId, person, table, onOpened }, onAdded)
+  const target = useOpenTarget({
+    ...{ records, projectId, person, table, context, writes, lane: desk.asking },
+  })
+  const change = useRecordChange({
+    ...{ context, records, projectId, person, table, writes },
+    ...{ onOtherPerson, onSignInAgain, onOutdated },
+  })
+  // As the table (WriteScreen.tsx): the session is somebody else's.
+  const store = writes?.store
+  const halted = useSyncExternalStore(store?.subscribe ?? NEVER, () => store?.seen().halted ?? null)
+  return (
+    <>
+      {children({
+        ...{ context, added, outdated, onAdded, onOutdated, onWrites: setWrites, change },
+        ...{ adding: adding.offer, openTarget: target.open, isTargetOpen: target.window !== null },
+        isAnyOpen: (adding.window ?? target.window ?? change.window) !== null,
+      })}
+      {halted === 'person_changed' ? null : (
+        <>
+          {adding.window}
+          {target.window}
+          {change.window}
+        </>
+      )}
+    </>
+  )
+}
+
+function useCount(): readonly [number, () => void] {
+  const [count, setCount] = useState(0)
+  const more = useCallback(() => {
+    setCount((times) => times + 1)
+  }, [])
+  return [count, more]
+}

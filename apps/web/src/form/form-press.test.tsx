@@ -124,6 +124,58 @@ it('closed by the browser over its own question, it is there again under that, a
   expect(onClose).not.toHaveBeenCalled()
 })
 
+describe('closed by the browser itself, and there again', () => {
+  const closes = (): void => {
+    const dialog = host().querySelector('dialog')
+    act(() => {
+      dialog?.removeAttribute('open')
+      dialog?.dispatchEvent(new Event('close'))
+    })
+  }
+
+  it.each([
+    ['at once', []],
+    ['with the question up already', ['cancel']],
+    ['twice', ['close']],
+  ])('%s: "Yazmaya dön" leads back to the box they typed in', async (_name, before) => {
+    open()
+    act(() => {
+      box('KR').focus()
+    })
+    type(box('KR'), '10')
+    box('KR').setSelectionRange(1, 1)
+    for (const kind of before) {
+      if (kind === 'close') closes()
+      else escape(host().querySelector('dialog'))
+    }
+    closes()
+    // Chrome forgets it where the window was closed.
+    box('KR').setSelectionRange(0, 0)
+    await click(button(formTr.stay))
+    expect(question()).toBeNull()
+    expect(document.activeElement).toBe(box('KR'))
+    expect(box('KR').selectionStart).toBe(1)
+  })
+
+  it('nor does the focus leave the box while it is being saved', async () => {
+    held()
+    open()
+    type(box('KR'), '10')
+    act(() => {
+      box('KR').focus()
+    })
+    act(() => {
+      host()
+        .querySelector('form')
+        ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+    await flush()
+    closes()
+    expect(question()).toBeNull()
+    expect(document.activeElement).toBe(box('KR'))
+  })
+})
+
 describe('while it is being saved', () => {
   it('neither closes nor asks, by the button or by Escape', async () => {
     held()
@@ -191,6 +243,17 @@ describe('the question before it closes', () => {
     expect(question()?.textContent).toContain(formTr.leave_unknown_text)
     expect(question()?.textContent).not.toContain(formTr.leave_text)
     await click(button(formTr.leave_unknown))
+    expect(onClose).toHaveBeenCalledExactlyOnceWith(true)
+  })
+
+  it('is not asked where nobody knows and nothing is left in the boxes; the page is told to look', async () => {
+    server.answers = [refuse('network_error')]
+    open()
+    type(box('KR'), '10')
+    await click(button('Kaydet'))
+    type(box('KR'), '')
+    await click(button('Vazgeç'))
+    expect(question()).toBeNull()
     expect(onClose).toHaveBeenCalledExactlyOnceWith(true)
   })
 

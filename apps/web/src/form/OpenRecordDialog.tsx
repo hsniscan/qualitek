@@ -15,6 +15,7 @@ import { labelText } from '../ui/show.ts'
 import { fieldsOf } from './draft.ts'
 import { useFoundNumbers, type Found } from './found-numbers.ts'
 import { RecordFormDialog, type OpeningParts } from './RecordFormDialog.tsx'
+import type { WindowLock } from './locked.ts'
 import type { FormDefinition, FormField, FormOption } from './types.ts'
 import { unusedIn } from './unused.ts'
 import type { SaveRecord, SaveResult } from './use-record-form.ts'
@@ -36,6 +37,8 @@ export interface OpenRecordDialogProps {
   /** Of the table; null: it could not be asked. */
   readonly near: (missing: MissingRecord) => Promise<NearNumbers | null>
   readonly options: (type: string, asked: OptionsAsked) => Promise<FieldOptions | null>
+  /** The form is not that of this person any more; null: it is. */
+  readonly lock: WindowLock | null
   readonly onClose: () => void
 }
 
@@ -230,7 +233,7 @@ export function OpenRecordDialog(props: OpenRecordDialogProps): ReactElement {
   }
   return (
     <>
-      <RecordFormDialog {...{ locale, form, save, opening }} onClose={close} />
+      <RecordFormDialog {...{ locale, form, save, opening, lock: props.lock }} onClose={close} />
       <BackToTable />
     </>
   )

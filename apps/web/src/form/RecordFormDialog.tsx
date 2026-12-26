@@ -14,6 +14,7 @@ import { labelText } from '../ui/show.ts'
 import { canSay, sayDraft } from './draft.ts'
 import { FormSections } from './FormSections.tsx'
 import { partId } from './ids.ts'
+import { lockText, type WindowLock } from './locked.ts'
 import { formText, type FormMessageKey } from './messages-form.ts'
 import { hasMore, standingSentence } from './over-record.ts'
 import { overlapText } from './overlap-text.ts'
@@ -59,6 +60,8 @@ export interface RecordFormDialogProps {
   readonly opening?: OpeningParts
   /** Then `save` is not asked. */
   readonly changing?: ChangingParts
+  /** The form is not that of this person any more: what they typed is only read, and nothing is saved. */
+  readonly lock?: WindowLock | null
 }
 
 const BOXES = 'input, select, textarea, .form-list-button'
@@ -79,6 +82,25 @@ function moveFocus(sheet: HTMLElement, focus: FocusOn): void {
     case 'problem':
       ;(find(WRONG) ?? find('[role="alert"]'))?.focus()
   }
+}
+
+/** The box they were in last, and where in its text. */
+interface LastBox {
+  readonly box: HTMLElement
+  readonly caret?: readonly [number, number]
+}
+const isText = (box: HTMLElement): box is HTMLInputElement | HTMLTextAreaElement =>
+  box instanceof HTMLTextAreaElement || (box instanceof HTMLInputElement && box.type === 'text')
+function caretIn(box: HTMLElement): Pick<LastBox, 'caret'> {
+  if (!isText(box)) return {}
+  return { caret: [box.selectionStart ?? 0, box.selectionEnd ?? 0] }
+}
+/** With the caret: of a box in a window that was closed Chrome forgets it, and then takes no letter. */
+function backTo(last: LastBox | null): void {
+  if (last?.box.isConnected !== true) return
+  const { box, caret } = last
+  box.focus()
+  if (caret !== undefined && isText(box)) box.setSelectionRange(...caret)
 }
 
 /** A key held down presses what the focus moves to as well: an option, the question, the next record. */
@@ -119,8 +141,9 @@ function useIsNew(what: string | null): boolean {
  */
 export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   const { locale, save, others = NO_ROWS, onClose, opening, changing } = props
-  const state = useRecordForm({ locale, form: props.form, save, changing, onClose })
-  const { form, pending, focus, entered, read, isDirty, stands } = state
+  const given = { locale, form: props.form, save, changing, lock: props.lock ?? null, onClose }
+  const state = useRecordForm(given)
+  const { form, pending, focus, entered, read, isDirty, stands, lock } = state
   const { stage, was = null, held = null, isHeld = false } = changing?.seen ?? {}
   const isUnsettled = changing === undefined ? state.unsettled !== null : changing.seen.isUnsettled
   const isUnknown = changing === undefined ? state.unsettled === 'unknown' : isUnsettled
@@ -135,6 +158,7 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   const sheetRef = useRef<HTMLFormElement>(null)
   const id = useId()
   const openedAt = useRef(0)
+  const lastBox = useRef<LastBox | null>(null)
   const isNew = useIsNew(opening?.save?.label ?? null)
   const say = (key: FormMessageKey, params?: Readonly<Record<string, string>>): string =>
     formText(locale, key, params)
@@ -152,6 +176,19 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   useEffect(() => {
     if (sheetRef.current !== null) moveFocus(sheetRef.current, focus ?? { at: 'start' })
   }, [focus])
+
+  // Back to the box they typed in, wherever the browser has put the focus while a question lay over it.
+  const isAsked = asking !== null
+  useEffect(() => {
+    if (!isAsked) backTo(lastBox.current)
+  }, [isAsked])
+
+  // None of the boxes is there any more, and why is to be read.
+  const isLocked = lock !== null
+  useEffect(() => {
+    if (isLocked && !isAsked && sheetRef.current !== null)
+      moveFocus(sheetRef.current, { at: 'problem' })
+  }, [isLocked, isAsked])
 
   // The box they stood in may be none in this record.
   const isRead = stands !== null
@@ -200,18 +237,27 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   const marks = form.sections
     .flatMap(({ fields }) => fields)
     .filter((field) => state.markOf(field) !== null).length
-  const said =
+  const refused = (): string | null =>
     changing === undefined
       ? entered.failure === null
         ? null
         : saveText(entered.failure, locale)
       : changeText({ stage, code: entered.failure, was, marks }, locale)
-  const failure = said ?? unplacedText(form, state, locale)
-  const isReading = stage === 'reading' || stage === 'unread'
+  const hasTyped = form.sections.length > 0
+  const failure =
+    lock === null
+      ? (refused() ?? unplacedText(form, state, locale))
+      : state.unsettled === 'stored'
+        ? saveText('id_taken', locale)
+        : lockText(lock, { hasTyped, isUnknown }, locale)
+  const isUnread = stage === 'unread' && lock === null
+  const isReading = stage === 'reading' || isUnread
   const saveBy = {
-    'aria-disabled': changing === undefined ? pending : state.isLocked || isHeld,
+    'aria-disabled': changing === undefined ? pending || isLocked : state.isLocked || isHeld,
     'aria-describedby': isSaid ? partId(id, 'reads') : undefined,
   }
+  /** What was read for it. */
+  const parts = isLocked ? undefined : opening
   return (
     <dialog
       ref={dialogRef}
@@ -229,7 +275,12 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
       // could neither answer nor open another one.
       onClose={(event) => {
         if (event.currentTarget.open) return
-        if (pending || isKept) event.currentTarget.showModal()
+        if (pending || isKept) {
+          // It puts the focus on the first thing there is.
+          const { current: last } = lastBox
+          event.currentTarget.showModal()
+          backTo(last)
+        }
         leave()
       }}
     >
@@ -237,6 +288,12 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
         ref={sheetRef}
         className="form-sheet"
         noValidate
+        onFocus={({ target: box }) => {
+          if (box.matches(BOXES) && lastBox.current?.box !== box) lastBox.current = { box }
+        }}
+        onBlur={({ target: box }) => {
+          if (lastBox.current?.box === box) lastBox.current = { box, ...caretIn(box) }
+        }}
         onKeyDown={(event) => {
           // On a closed list as in a box: browsers do not agree on that.
           const { target, currentTarget, key, repeat } = event
@@ -264,7 +321,7 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
               {labelText(form.description, locale, '')}
             </p>
           )}
-          {opening?.fixed.map(({ label, value }) => (
+          {parts?.fixed.map(({ label, value }) => (
             <p key={label} className="form-fixed">
               <span className="form-help">{label}</span> <b>{value}</b>
             </p>
@@ -275,7 +332,7 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
           hasMore(form, changing.seen.record) ? (
             <p className="form-help form-elsewhere">{say('change_more')}</p>
           ) : null}
-          {opening?.notes.map((note) => (
+          {parts?.notes.map((note) => (
             <p key={note} className="form-help form-note">
               {note}
             </p>
@@ -284,7 +341,7 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
         <div className="form-foot">
           {opening === undefined ? null : (
             <div className="form-found">
-              {opening.found((isByPointer) => pending || (isByPointer && isNew))}
+              {parts?.found((isByPointer) => pending || (isByPointer && isNew))}
             </div>
           )}
           <div role="alert" tabIndex={-1} className="alert">
@@ -293,11 +350,13 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
           <p role="status" className={state.justSaved ? 'form-saved' : 'visually-hidden'}>
             {pending ? say('saving') : null}
             {state.justSaved ? say('saved_next') : null}
-            {stage === 'reading' ? say('change_reading') : null}
+            {stage === 'reading' && !isLocked ? say('change_reading') : null}
           </p>
           {changing === undefined ? null : (
             <p role="status" className="form-held">
-              {held === null ? null : say(held === 'saving' ? 'change_saving' : 'change_unsaved')}
+              {held === null || isLocked
+                ? null
+                : say(held === 'saving' ? 'change_saving' : 'change_unsaved')}
             </p>
           )}
           {isSaid ? (
@@ -332,15 +391,13 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
         {changing !== undefined ? (
           <button
             // Another one: what was meant for the one before is not taken by it.
-            key={stage === 'unread' ? 'again' : 'save'}
-            type={stage === 'unread' ? 'button' : 'submit'}
+            key={isUnread ? 'again' : 'save'}
+            type={isUnread ? 'button' : 'submit'}
             className="button-primary form-save"
             {...saveBy}
-            {...(stage === 'unread'
-              ? { 'aria-disabled': isHeld, onClick: changing.onReadAgain }
-              : {})}
+            {...(isUnread ? { 'aria-disabled': isHeld, onClick: changing.onReadAgain } : {})}
           >
-            {say(pending ? 'saving' : stage === 'unread' ? 'change_read_again' : 'save')}
+            {say(pending ? 'saving' : isUnread ? 'change_read_again' : 'save')}
           </button>
         ) : opening === undefined ? (
           <>
@@ -365,7 +422,7 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
               opening.save.isByEnter ? 'button-primary' : 'button-secondary',
               'form-save',
             ].join(' ')}
-            aria-disabled={pending || isNew}
+            aria-disabled={pending || isNew || isLocked}
             onClick={(event) => {
               // Enter in a box presses it too, and is no press on what has just come under the pointer.
               if (isNew && event.detail > 0) event.preventDefault()

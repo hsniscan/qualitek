@@ -628,15 +628,19 @@ describe('no answer (K14)', () => {
     ['another value', 'HV', '40'],
     ['something that cannot be read, elsewhere', 'KR', 'abc'],
   ])('typed on, %s, and the page left: that was not saved', async (_name, name, text) => {
-    await lost()
+    const { api } = await lost()
     typeInto(box(name), text)
     window.history.back()
     await go(at('settings'))
+    const before = api.calledWith(`POST ${RECORDS}/query`).length
     await go(at('m/tariffs/tariff_list'))
     await pass(200)
     expect(status()).toContain(
       'T-1 kaydına ilk yazdıklarınızın kaydedilip kaydedilmediği bilinmiyor, tabloya bakın. Sonra yazdıklarınız kaydedilmedi.',
     )
+    // "Yenile" stands beside it, and the rows are read once more by themselves.
+    expect(getContainer().querySelector('.undo-said')?.classList).toContain('is-to-look')
+    expect(api.calledWith(`POST ${RECORDS}/query`)).toHaveLength(before + 2)
   })
 
   it('left like that it is asked about, and the table says that nobody knows', async () => {

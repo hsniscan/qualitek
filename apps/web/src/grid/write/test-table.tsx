@@ -114,6 +114,13 @@ export interface Woods {
   readonly kitComes: (kit?: null) => void
   /** It is made anew, as in another language: for now there is none. */
   readonly kitGoes: () => void
+  /**
+   * The rights or the definition have changed (modules/use-table.ts): the table is taken away, nothing that was read is
+   * kept, and the queue goes on.
+   */
+  readonly tableGoes: () => void
+  /** It is there again, drawn from this; its rows are still on their way. */
+  readonly tableComes: (view: GridView) => void
   /** The same list is read again, by nobody's wish. */
   readonly renew: () => Promise<void>
   readonly rowAtServer: (n: number) => GridRow
@@ -340,22 +347,25 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     client: { ...names, updateRecord, createRecord, revertOperation },
     tab: { ...(options.tab ?? { storage: createStorage(), locks: createLocks() }), newId },
   })
-  const { columns, lists } = view
-  const written: WriteView = {
-    ...{ id: view.id, type: 'tree', columns: columns.map(({ path }) => path) },
+  const viewOf = ({ id, columns }: GridView): WriteView => ({
+    ...{ id, type: 'tree', columns: columns.map(({ path }) => path) },
     spots: columns.flatMap((column) => spotOf(column) ?? []),
-  }
-  const writes = writeKit.createCellWrites({
-    ...{ columns, store: stores.of('project-1'), parts: writeKit.parts },
-    ...{ newId, create: view.create },
-    context: { t: translator(locale), locale, lists },
-    view: written,
-    today: () => '2026-12-24',
-    ask: async (asked) => {
-      const result = await names.options('project-1', 'tree', asked)
-      return result.ok ? result.data : null
-    },
   })
+  const written = viewOf(view)
+  const writesOf = (drawn: GridView, own: WriteView): CellWrites =>
+    writeKit.createCellWrites({
+      ...{ columns: drawn.columns, store: stores.of('project-1'), parts: writeKit.parts },
+      ...{ newId, create: drawn.create },
+      context: { t: translator(locale), locale, lists: drawn.lists },
+      view: own,
+      today: () => '2026-12-24',
+      ask: async (asked) => {
+        const result = await names.options('project-1', 'tree', asked)
+        return result.ok ? result.data : null
+      },
+    })
+  let writes = writesOf(view, written)
+  let isKitThere = !kitLater
   let under: readonly GridRow[] = []
   const rowTap = createRowTap()
   const tap = {
@@ -377,7 +387,10 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   })
   let source = { ...rows, writes: tap }
   const woods: Woods = {
-    ...{ writes, stores, sent, undone, moves, clock, opened, numberOf },
+    ...{ stores, sent, undone, moves, clock, opened, numberOf },
+    get writes() {
+      return writes
+    },
     insertAbove: (n) => {
       const before = order
       order = (row) => (row === 0 ? n : before(row - 1))
@@ -387,12 +400,31 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
       order = (row) => before(row + count)
     },
     kitComes: (kit) => {
+      isKitThere = kit !== null
       grid.show(source, { writes: kit === null ? undefined : writes, isWriteComing: false })
     },
     kitGoes: () => {
+      isKitThere = false
       grid.show(source, { writes: undefined, isWriteComing: true })
     },
+    tableGoes: () => {
+      act(() => {
+        stores.of('project-1').forgetRead()
+        writes.leave()
+        tap.attach(null)
+      })
+      grid.hide()
+    },
+    tableComes: (next) => {
+      writes = writesOf(next, viewOf(next))
+      tap.attach(writes)
+      rows = fakeRows({ total, at: (row) => at(order(row)) })
+      source = { ...rows, writes: tap }
+      const own = isKitThere ? writes : undefined
+      grid.show(source, { view: next, writes: own, isWriteComing: !isKitThere })
+    },
     listLater: (length, next) => {
+      order = next
       rows = fakeRows({ total: length, at: (row) => at(next(row)) })
       source = { ...rows, writes: tap }
       grid.show(source)

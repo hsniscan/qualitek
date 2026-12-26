@@ -3,6 +3,7 @@ import { useWayBack } from '../grid/write/back-to-table.ts'
 import type { Locale } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import type { ChangeRun } from './change-run.ts'
+import type { WindowLock } from './locked.ts'
 import { formText } from './messages-form.ts'
 import { RecordFormDialog } from './RecordFormDialog.tsx'
 import type { FormDefinition, OtherRow } from './types.ts'
@@ -14,9 +15,9 @@ export interface ChangeRecordDialogProps {
   readonly run: ChangeRun
   /** Of the record: it is not told that it meets itself. */
   readonly record: string
-  /** Its whole number; empty: it has none. */
-  readonly name: string
   readonly others: readonly OtherRow[]
+  /** The form is not that of this person any more; null: it is. */
+  readonly lock: WindowLock | null
 }
 
 /** Nothing is added from it. */
@@ -24,17 +25,22 @@ const NOT_HERE = (): Promise<SaveResult> => Promise.reject(new Error('this windo
 
 /** The window of `form` over a record that is there, to be put right in it (decision 0023, NK-3 §4). */
 export function ChangeRecordDialog(props: ChangeRecordDialogProps): ReactElement {
-  const { locale, form, run, record, name, others } = props
+  const { locale, form, run, record, others } = props
   const seen = useSyncExternalStore(run.subscribe, run.seen)
   useWayBack()
   const rest = useMemo(() => others.filter(({ id }) => id !== record), [others, record])
   const onClose = useCallback(() => {
     run.close()
   }, [run])
+  // With other rights nobody can say whether it is deleted, or closed to them.
+  const isGone = seen.isRenewed && seen.stage === 'gone'
+  const lock = props.lock ?? (isGone ? 'gone' : null)
+  // Its number was read as well.
+  const name = props.lock === 'closed' || lock === 'gone' ? '' : seen.name
   const called = name === '' ? labelText(form.recordLabel, locale, '') : name
   return (
     <RecordFormDialog
-      {...{ locale, form, onClose }}
+      {...{ locale, form, lock, onClose }}
       save={NOT_HERE}
       others={rest}
       changing={{

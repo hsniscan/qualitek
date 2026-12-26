@@ -119,6 +119,26 @@ export async function deleteRecord(
 }
 
 /** The key of the invitation link: what stands after "#". */
+/** The roles as the page of roles reads them; what a change is made from. */
+export interface RolesNow {
+  readonly versionId: string
+  readonly roles: readonly { readonly id: string; readonly grants: Record<string, unknown> }[]
+}
+/** Somebody who manages the roles changes one, and agrees to what comes of it. */
+export async function changeRole(
+  visitor: Visitor,
+  { projectId }: Project,
+  make: (now: RolesNow) => object,
+): Promise<void> {
+  const { origin } = new URL(visitor.page.url())
+  const at = `/api/projects/${projectId}/roles`
+  const read = await visitor.context.request.get(`${origin}${at}`)
+  const now = ((await read.json()) as { readonly data: RolesNow }).data
+  const asked = { id: randomUUID(), baseVersionId: now.versionId, change: make(now) }
+  const { seen } = await post(visitor, `${at}/change`, { ...asked, confirmed: null })
+  await post(visitor, `${at}/change`, { ...asked, confirmed: seen })
+}
+
 export const keyOf = (link: string): Secret => new Secret(link.slice(link.indexOf('#') + 1))
 
 export async function invite(

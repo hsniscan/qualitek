@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import type { NearNumbers, RecordsClient } from '../api/records-client.ts'
-import type { TableView } from '../api/views-client.ts'
 import type { OpenRecordDialog } from '../form/OpenRecordDialog.tsx'
 import type { CellContext } from '../grid/cell-value.ts'
 import { writeOpen } from '../grid/lead.ts'
 import type { OpenRecordFrom } from '../grid/open-record.ts'
+import type { CellWrite } from '../grid/types.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { MissingRecord } from '../grid/write/openings.ts'
 import type { Lane } from './request-lane.ts'
+import { useSending, useWindowLock, type TableNow } from './window-lock.ts'
 
 export interface OpenTargetProps {
   readonly records: RecordsClient
@@ -15,7 +16,7 @@ export interface OpenTargetProps {
   readonly lane: Lane
   readonly projectId: string
   readonly person: string
-  readonly view: TableView
+  readonly table: TableNow
   readonly context: CellContext
   /** Null: what writing takes is not there yet. */
   readonly writes: CellWrites | null
@@ -24,19 +25,20 @@ export interface OpenTargetProps {
 export interface OpenTarget {
   /** Null: nothing can be opened yet, and no button says so. */
   readonly open: OpenRecordFrom | null
-  /** While it is open. */
+  /** While it is open: also over a table that is read anew. */
   readonly window: ReactElement | null
 }
 
 type OpenWindow = typeof OpenRecordDialog
+type ClientOfWindow = Parameters<OpenWindow>[0]['client']
 const loadWindow = (): Promise<OpenWindow> =>
   import('../form/OpenRecordDialog.tsx').then((loaded) => loaded.OpenRecordDialog)
 /** It could not be loaded: nobody has asked for it, so it is only tried again. */
 const AGAIN_MS = 5_000
 
 interface Asked {
-  /** When the rights have changed there are others: the window goes, and none opens by itself. */
-  readonly from: CellWrites
+  /** What the cell it was opened from takes, with the form. */
+  readonly drawn: CellWrite | undefined
   readonly missing: MissingRecord
   readonly records: readonly string[]
 }
@@ -48,7 +50,8 @@ const NO_WAY = { isWanted: () => true, first: true } as const
  * loaded behind what writing takes, before anybody can press: pressed, it is there at once, and no key falls between.
  */
 export function useOpenTarget(props: OpenTargetProps): OpenTarget {
-  const { records, lane, projectId, person, view, context, writes } = props
+  const { records, lane, projectId, person, table, context, writes } = props
+  const { view } = table
   const { recordType } = view
   const hasAny = useMemo(
     () => view.columns.some(({ write }) => write?.opens !== undefined),
@@ -57,6 +60,12 @@ export function useOpenTarget(props: OpenTargetProps): OpenTarget {
   const [Window, setWindow] = useState<OpenWindow | null>(null)
   const [tries, setTries] = useState(0)
   const [asked, setAsked] = useState<Asked | null>(null)
+  const now = view.columns.find(({ path }) => path === asked?.missing.column.path)?.write
+  const lock = useWindowLock(asked, now?.opens === undefined ? null : now, table.isClosed)
+  const send = useSending(table.whenRead, lock)
+  /** Of the table that was there last: while it is read anew there is none. */
+  const [last, setLast] = useState(writes)
+  if (writes !== null && writes !== last) setLast(writes)
 
   const isAwaited = hasAny && writes !== null && Window === null
   useEffect(() => {
@@ -85,13 +94,15 @@ export function useOpenTarget(props: OpenTargetProps): OpenTarget {
     return (missing, record) => {
       // What is in an open box is written first: it may be another number by now.
       writeOpen()
-      const now = writes.missing().find(({ key }) => key === missing.key)
+      const same = writes.missing().find(({ key }) => key === missing.key)
       const waiting = new Set([
-        ...(now?.waiting ?? []).map((one) => one.record),
+        ...(same?.waiting ?? []).map((one) => one.record),
         ...(record === undefined ? [] : [record]),
       ])
-      if (waiting.size > 0)
-        setAsked({ from: writes, missing: now ?? missing, records: [...waiting] })
+      if (waiting.size === 0) return
+      const one = same ?? missing
+      const { write: drawn } = one.column
+      setAsked({ drawn, missing: one, records: [...waiting] })
     }
   }, [hasAny, writes, Window])
 
@@ -110,17 +121,24 @@ export function useOpenTarget(props: OpenTargetProps): OpenTarget {
     },
     [lane, records, projectId],
   )
+  const client = useMemo<ClientOfWindow>(
+    () => ({
+      record: (...asked_) => records.record(...asked_),
+      createRecord: (project, type, one) =>
+        send(one.requestId, () => records.createRecord(project, type, one)),
+    }),
+    [records, send],
+  )
   const onClose = useCallback(() => {
     setAsked(null)
   }, [])
   return {
     open,
     window:
-      asked === null || asked.from !== writes || Window === null ? null : (
+      asked === null || last === null || Window === null ? null : (
         <Window
-          {...{ context, projectId, person, near, options, onClose }}
-          writes={asked.from}
-          client={records}
+          {...{ context, projectId, person, near, options, client, lock, onClose }}
+          writes={last}
           missing={asked.missing}
           records={asked.records}
         />
