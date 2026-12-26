@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -17,6 +18,7 @@ import { stageText } from './bin-text.ts'
 import { binText } from './messages-bin.ts'
 import { rowSentence } from './question-text.ts'
 import type { RestoringRun, RowStage } from './restoring-run.ts'
+import { tellingText } from './telling-text.ts'
 import '../styles/bin.css'
 
 export interface DeletedPanelProps {
@@ -42,15 +44,15 @@ export function DeletedPanel(props: DeletedPanelProps): ReactElement {
     if (count > 0) run.moved()
   }, [run, count])
 
-  // With a record back, Ctrl+Z is about that: it is heard in the table.
-  const isAnyBack = [...stages.values()].some(({ is }) => is === 'back')
-  const wasBack = useRef(false)
+  // With a record back, or perhaps back, Ctrl+Z is about that: it is heard in the table.
+  const isStep = [...stages.values()].some(mayBeBack)
+  const wasStep = useRef(false)
   useLayoutEffect(() => {
-    wasBack.current = isAnyBack
-  }, [isAnyBack])
+    wasStep.current = isStep
+  }, [isStep])
   useEffect(
     () => () => {
-      if (wasBack.current) backToTable()
+      if (wasStep.current) backToTable()
     },
     [],
   )
@@ -63,7 +65,6 @@ export function DeletedPanel(props: DeletedPanelProps): ReactElement {
       closeLabel={binText(locale, 'close')}
       onClose={run.close}
       isAside
-      isAskedFirst
     >
       {isFirst ? null : (
         <ul ref={listRef} tabIndex={-1} className="bin-list">
@@ -105,6 +106,10 @@ export function DeletedPanel(props: DeletedPanelProps): ReactElement {
   )
 }
 
+const mayBeBack = (stage: RowStage): boolean =>
+  ['back', 'sent', 'unknown'].includes(stage.is) ||
+  (stage.is === 'refused' && stage.reason === 'unanswered')
+
 /** With the last page its button goes: whoever pressed it stays in the list and is not sent to its top. */
 function useKeptPlace(list: RefObject<HTMLElement | null>, hasMore: boolean): void {
   const had = useRef(hasMore)
@@ -131,6 +136,8 @@ function Row(props: RowProps): ReactElement {
   const number = stage?.is === 'back' ? stage.key : row.key
   const name = number === '' ? binText(locale, 'unnamed') : number
   const sentence = rowSentence(view, row, locale)
+  const telling = tellingText(view, row, context)
+  const whoId = useId()
   const said = stageText(stage, view, locale)
   const isSent = stage?.is === 'sent'
   const isAgain = stage?.is === 'unknown'
@@ -143,7 +150,8 @@ function Row(props: RowProps): ReactElement {
         ) : (
           <Button
             text={binText(locale, isSent ? 'restoring' : isAgain ? 'again' : 'restore')}
-            of={name}
+            of={telling === '' ? name : `${name}, ${telling}`}
+            by={whoId}
             isClosed={isSent || isHeld}
             onPress={() => {
               onPress({ id: row.id, key: row.key })
@@ -155,7 +163,8 @@ function Row(props: RowProps): ReactElement {
         // A rate stays beside what it is the rate of.
         <p className="bin-sentence">{sentence.replaceAll(' %', '\u00a0%')}</p>
       )}
-      <p className="bin-who">
+      {telling === '' ? null : <p className="bin-telling">{telling}</p>}
+      <p id={whoId} className="bin-who">
         {binText(locale, 'deleted', {
           who: whoText(by, locale),
           when: momentText(at, locale, timeZone),
@@ -173,16 +182,19 @@ function Row(props: RowProps): ReactElement {
 interface ButtonProps {
   readonly text: string
   readonly of: string
+  /** The element that says who has deleted it, and when. */
+  readonly by: string
   readonly isClosed: boolean
   readonly onPress: () => void
 }
 
-function Button({ text, of, isClosed, onPress }: ButtonProps): ReactElement {
+function Button({ text, of, by, isClosed, onPress }: ButtonProps): ReactElement {
   return (
     <button
       type="button"
       className="button-secondary"
       aria-label={`${text}: ${of}`}
+      aria-describedby={by}
       // Not `disabled`: the pressed one would lose the focus.
       aria-disabled={isClosed}
       onKeyDown={(event) => {

@@ -51,7 +51,8 @@ export function DeleteQuestion(props: DeleteQuestionProps): ReactElement {
       ? deleteText(locale, `${key}_unnamed`)
       : deleteText(locale, key, { name: first.key })
   const held = { isHeld, take: run.take }
-  const shared = { held, onConfirm: run.confirm, onCancel: run.close }
+  // Also asked once more after no answer: that deletes it as well.
+  const shared = { held, isDeleting: true, onConfirm: run.confirm, onCancel: run.close }
   // "Cancel" stands there from the first moment on; "Close" comes in the place of it, under something that is to be read.
   const closing = { cancelLabel: deleteText(locale, 'close'), isCancelHeld: true, pending: false }
 

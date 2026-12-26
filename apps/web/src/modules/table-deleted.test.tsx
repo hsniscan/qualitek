@@ -88,6 +88,10 @@ const deleted = (n: number, by: object | null, updated: string, more: object = {
     values: { rate: String(n * 10), limit: '4', updated_by: by, updated_at: updated },
     ...more,
   })
+const valuesOf = (rate: string, maker: string | null): object => ({
+  ...{ rate, updated_by: EDA, updated_at: '2026-12-26T11:12:00.000Z' },
+  maker: { items: maker === null ? [] : [{ id: 'm', key: maker, values: { name: maker } }] },
+})
 const EDA = { id: 'eda', name: 'Eda Deneme' }
 const THREE = [
   deleted(8, EDA, '2026-12-26T11:12:00.000Z'),
@@ -210,10 +214,37 @@ describe('the list', () => {
     ])
   })
 
-  it('has no sentence where the type has none, and says so where there is nothing', async () => {
-    const api = await open({}, { form: null })
+  it('tells two of one number apart where the type has no sentence: by what stands in the table', async () => {
+    const twins = [
+      deleted(8, EDA, '2026-12-26T11:12:00.000Z', { key: 'K-1', values: valuesOf('10', 'Deneme') }),
+      deleted(6, EDA, '2026-12-26T11:12:00.000Z', { key: 'K-1', values: valuesOf('24', null) }),
+    ]
+    const columns = [
+      column('rule_no', 'Kural no', { key: true, keyPlace: 0 }),
+      column('rate', 'Oran'),
+      column('maker.name', 'Üretici'),
+    ]
+    const api = await open({ [ROWS]: both(page(twins)) }, { form: null, columns })
     await see()
+    expect(asksOfBin(api)).toMatchObject([
+      { columns: ['rate', 'maker.name', 'updated_by', 'updated_at'] },
+    ])
+    expect(rowsIn().map((row) => said(row.querySelector('.bin-telling')))).toEqual([
+      ...['Oran 10, Deneme', 'Oran 24'],
+    ])
+    const names = [...document.querySelectorAll('dialog .bin-side button')].map((one) =>
+      one.getAttribute('aria-label'),
+    )
+    expect(names).toEqual(['Geri getir: K-1, Oran 10, Deneme', 'Geri getir: K-1, Oran 24'])
+    const by = document.querySelector('dialog .bin-side button')?.getAttribute('aria-describedby')
+    expect(said(document.querySelector(`[id="${by ?? ''}"]`))).toMatch(/^Eda Deneme sildi, /)
+    // the sentence of a type that has one is not told twice
     expect(said()).not.toContain('Oranı')
+  })
+
+  it('says so where there is nothing', async () => {
+    const api = await open()
+    await see()
     api.routes.set(ROWS, both(page([])))
     await click(button('Silinenleri kapat'))
     await see()
@@ -246,6 +277,25 @@ describe('the list', () => {
     await click(button('Yeniden dene'))
     await pass(1)
     expect(rowsIn()).toHaveLength(3)
+  })
+
+  it('that the server has no place for says so, and not that it could not be read', async () => {
+    await open({ [ROWS]: both(fail(503, 'service_busy')) })
+    await see()
+    await pass(6_000)
+    expect(said()).toContain('Sunucu şu an yoğun. Biraz sonra yeniden deneyin.')
+    expect(said()).not.toContain('okunamadı')
+  })
+
+  it('with the last page its button goes, and whoever pressed it stays in the list', async () => {
+    const api = await open({ [ROWS]: both(page(THREE.slice(0, 2), true)) })
+    await see()
+    api.routes.set(ROWS, both(page([THREE[2]] as object[])))
+    button('Daha eskiler').focus()
+    await click(button('Daha eskiler'))
+    await pass(1)
+    expect(rowsIn()).toHaveLength(3)
+    expect(document.activeElement).toBe(document.querySelector('.bin-list'))
   })
 
   it('that comes when the window is closed, or with other rights, is not shown', async () => {
@@ -307,6 +357,35 @@ describe('back', () => {
     expect(said()).toContain('silinmiş K-6 kaydını geri getirmekti.')
   })
 
+  it('a key that is held down is one press', async () => {
+    await open()
+    await see()
+    const press = (isHeld: boolean): boolean =>
+      of('K-8').dispatchEvent(
+        new KeyboardEvent('keydown', {
+          ...{ key: 'Enter', repeat: isHeld, bubbles: true, cancelable: true },
+        }),
+      )
+    // The browser makes a click of each that nobody has stopped
+    expect([press(false), press(true)]).toEqual([true, false])
+  })
+
+  it('closed on the way it goes at once: they are in the table, and the line says it and what came of it', async () => {
+    const answer = gate()
+    await open({ [restoreOf(8)]: answer.handler })
+    await click(cell(1))
+    button('Silinenler').focus()
+    await see()
+    await click(of('K-8'))
+    await click(button('Silinenleri kapat'))
+    expect([dialog(), document.activeElement]).toEqual([null, cell(1)])
+    expect(status()).toContain('K-8 geri getiriliyor…')
+    await answer.release(back(8))
+    await pass(1)
+    expect(status()).toContain('K-8 geri geldi.')
+    expect(status()).not.toContain('getiriliyor')
+  })
+
   it('with nothing brought back they are on the button they came from, and nothing has changed', async () => {
     const api = await open()
     button('Silinenler').focus()
@@ -331,7 +410,10 @@ describe('back', () => {
 
 describe('not back', () => {
   it.each([
-    ['key_taken', 409, 'Bu numara bu arada başka bir kayda verilmiş.'],
+    [
+      ...(['key_taken', 409] as const),
+      'Bu numara bu arada başka bir kayda verilmiş. Geri getirmek için önce o kaydın numarasını değiştirin.',
+    ],
     ['target_deleted', 409, 'Bağlı olduğu kayıt da silinmiş. Önce onu geri getirin.'],
     ['forbidden', 403, 'Bu kaydı geri getirme yetkiniz yok.'],
     ['project_archived', 409, 'Proje arşivlenmiş; artık bir şey geri getirilemez.'],
@@ -372,13 +454,15 @@ describe('not back', () => {
     await pass(HOLD_MS)
     await click(button('Silinenleri kapat'))
     expect(status()).toContain('K-8 kaydının geri gelip gelmediği bilinmiyor, tabloya bakın.')
+    // with the button that reads the table again beside it
+    expect(getContainer().querySelector('.undo-said')?.classList).toContain('is-to-look')
     const ids = api
       .calledWith(restoreOf(8))
       .map(({ body }) => (body as { readonly requestId: string }).requestId)
     expect([ids.length, new Set(ids).size]).toEqual([2, 1])
   })
 
-  it('no answer, and it is still in the bin: that is said, and nothing under the table', async () => {
+  it('no answer, and it is still in the bin: that is said, and under the table as well: it may come late', async () => {
     const api = await open({ [restoreOf(8)]: fail(500, 'internal_error') })
     api.routes.set(READ, fail(404, 'not_found'))
     await see()
@@ -386,7 +470,10 @@ describe('not back', () => {
     await pass(1_500)
     expect(said(rowsIn()[0] ?? null)).toContain('kayıt hâlâ silinmişler arasında')
     await click(button('Silinenleri kapat'))
-    expect(status()).not.toMatch(/geri gel/)
+    expect(status()).toContain(
+      'K-8 henüz geri gelmedi: cevap gelmedi, az önce bakıldığında silinmişler arasındaydı.',
+    )
+    expect(getContainer().querySelector('.undo-said')?.classList).toContain('is-to-look')
   })
 
   it('the page is left while it is on its way: under the table it is said what became of it', async () => {

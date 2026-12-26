@@ -1,8 +1,10 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { ReadRecord, WroteRecord } from '../api/records-client.ts'
+import type { Awaited } from '../grid/write/bin.ts'
 import type { MovedRecord, WriteStore } from '../grid/write/write-store.ts'
 import type { WriteView } from '../grid/write/write-state.ts'
-import { askSurely, type Outcome } from '../modules/sure-request.ts'
+import { askPatiently } from '../modules/patience.ts'
+import { askSurely, lookAfter, type Outcome } from '../modules/sure-request.ts'
 import { createHold } from '../ui/hold.ts'
 
 // Bringing records back from the bin, one after the other in the order they were pressed, and what came of each
@@ -52,9 +54,12 @@ export interface RestoringRun {
   /** Other buttons are there now, or stand somewhere else. */
   readonly moved: () => void
   readonly press: (record: PressedRecord) => void
-  /** They leave the window; with something on its way it goes once that is done, and stays when it was not. */
+  /**
+   * They leave the window: it goes at once. What is on its way goes on, and what comes of it is told to the queue, which
+   * says it under the table.
+   */
   readonly close: () => void
-  /** The page is taken away. What comes of what is on its way is told to the queue, whatever that is. */
+  /** The page is taken away: the same, and wherever they are now, they are not shown that their session is over. */
   readonly leave: () => void
 }
 
@@ -106,10 +111,12 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
   let unsettled: ReadonlyMap<string, Request> = new Map()
   let waiting: readonly Waiting[] = []
   let onItsWay: Request | null = null
-  let isOver = false
-  let isLeaving = false
-  /** Nobody looks at it any more. */
-  let isLeft = false
+  /** The window has gone. */
+  let isGone = false
+  /** So has its page. */
+  let isAway = false
+  /** Since then: those that did not come back, or by somebody else. */
+  let stayed: readonly { readonly request: Request; readonly found?: 'there' }[] = []
 
   const change = (next: Partial<RestoringSeen>): void => {
     seen = { ...seen, ...next }
@@ -119,7 +126,7 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
     change({ isHeld: false })
   })
   const moved = (): void => {
-    if (isOver) return
+    if (isGone) return
     hold.begin()
     change({ isHeld: true })
   }
@@ -129,7 +136,6 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
     const others = [...seen.stages].filter(([id]) => id !== record)
     change({ stages: new Map([...others, ...(stage === null ? [] : [[record, stage] as const])]) })
     if (isBox(before) !== isBox(stage ?? undefined)) moved()
-    if (stage?.is === 'refused' || stage?.is === 'unknown') isLeaving = false
   }
 
   const told = (
@@ -139,32 +145,45 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
     ...{ view, record: id, request: requestId },
     ...(key === '' ? {} : { name: key }),
   })
-  /** It did not come back: read in the window, or where nobody is there any more, in the line under the table. */
+  /** It did not come back: that is read in the window, or in the line under the table where there is none any more. */
   const stays = (request: Request, reason: Reason): void => {
     turnTo(request.record.id, { is: 'refused', reason })
-    if (isLeft) store.notReturned(told(request), request.turn)
+    if (isGone) stayed = [...stayed, { request }]
+  }
+  const keep = (request: Request): void => {
+    unsettled = new Map([...unsettled, [request.record.id, request]])
   }
 
-  /** Nobody knows whether it is there: that is said, and "Undo" does not go past it. */
-  const tellUnsure = (request: Request): void => {
-    store.restored({ ...told(request), operation: null, row: null }, request.turn)
+  /** Nobody knows whether it is there, or it may still come: that is said, and "Undo" does not go past it. */
+  const tellUnsure = (request: Request, found?: Awaited): void => {
+    store.restored({ ...told(request), operation: null, row: null, found }, request.turn)
   }
-  const unsure = (request: Request): void => {
-    tellUnsure(request)
-    onReturned()
+  /** Of all of them, and what is not good news last: only that stays in the line under the table. */
+  const tellRest = (): void => {
+    for (const { request, found } of stayed)
+      store.notReturned({ ...told(request), found }, request.turn)
+    stayed = []
+    for (const request of unsettled.values())
+      tellUnsure(request, request.isInBin === true ? 'in_bin' : undefined)
+    if (unsettled.size > 0) onReturned()
   }
-  function end(): void {
-    if (isOver) return
-    isOver = true
+  function close(): void {
+    if (isGone) return
+    isGone = true
     hold.stop()
-    for (const request of unsettled.values()) if (request.isInBin !== true) unsure(request)
+    tellRest()
+    // They may press "Undo" before the answer: it is about these. What is said of them then takes the place of this.
+    if (onItsWay !== null)
+      for (const request of [onItsWay, ...waiting.map((one) => one.request)])
+        tellUnsure(request, 'under_way')
     onEnd()
   }
 
   function done(request: Request, { operationId, record: row, ...more }: WroteRecord): void {
     const { id, key: before } = request.record
     if (row === null && more.replayed === true) {
-      unsure(request)
+      tellUnsure(request)
+      onReturned()
       turnTo(id, { is: 'refused', reason: 'deleted_again' })
       return
     }
@@ -182,32 +201,36 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
    */
   async function look(request: Request): Promise<void> {
     const { id } = request.record
-    const found = await read(id)
-    if (found.ok) {
-      const again = await send(id, request.requestId)
-      if (again.ok) done(request, again.data)
-      else if (again.error.code === 'not_deleted') there(id)
-      else {
-        const { data: row } = found
-        store.restored({ ...told(request), operation: null, row }, request.turn)
-        onReturned()
-        turnTo(id, { is: 'back', key: row.key ?? request.record.key, lost: [] })
-      }
+    const found = await lookAfter(() => read(id))
+    if (found?.ok !== true) {
+      const isInBin = found?.error.code === 'not_found'
+      // It may be in the bin only because the request has not come through yet.
+      keep(isInBin ? { ...request, isInBin } : request)
+      turnTo(id, isInBin ? { is: 'refused', reason: 'unanswered' } : { is: 'unknown' })
       return
     }
-    const isInBin = found.error.code === 'not_found'
-    unsettled = new Map([...unsettled, [id, isInBin ? { ...request, isInBin } : request]])
-    if (isInBin) stays(request, 'unanswered')
-    else turnTo(id, { is: 'unknown' })
+    const again = await askPatiently(
+      () => send(id, request.requestId),
+      () => true,
+    )
+    if (again?.ok === true) done(request, again.data)
+    else if (again?.error.code === 'not_deleted') there(request)
+    else {
+      const { data: row } = found
+      const key = row.key ?? request.record.key
+      store.restored({ ...told(request, key), operation: null, row }, request.turn)
+      onReturned()
+      turnTo(id, { is: 'back', key, lost: [] })
+    }
   }
   /** Somebody else has brought it back. */
-  function there(id: string): void {
-    turnTo(id, { is: 'there' })
+  function there(request: Request): void {
+    turnTo(request.record.id, { is: 'there' })
+    if (isGone) stayed = [...stayed, { request, found: 'there' }]
     onReturned()
   }
 
   async function settle(request: Request, outcome: Outcome<WroteRecord>): Promise<void> {
-    const { id } = request.record
     switch (outcome.is) {
       case 'done':
         done(request, outcome.data)
@@ -217,28 +240,31 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
         return
       case 'refused': {
         const { code } = outcome.error
-        if (code === 'not_deleted') there(id)
+        if (code === 'not_deleted') there(request)
         else stays(request, code)
         return
       }
       case 'session':
-        for (const { request: other, after } of waiting) {
-          turnTo(other.record.id, after)
-          if (isLeft) store.notReturned(told(other), other.turn)
-        }
-        waiting = []
-        if (outcome.whose === 'nobody') {
-          if (outcome.mayBeDone) unsettled = new Map([...unsettled, [id, request]])
-          end()
-          void onSession('nobody')
-          return
-        }
-        await onSession('other')
-        if (outcome.mayBeDone) {
-          unsettled = new Map([...unsettled, [id, request]])
-          turnTo(id, { is: 'unknown' })
-        } else stays(request, 'person_changed')
+        await ofSession(request, outcome)
     }
+  }
+  async function ofSession(
+    request: Request,
+    { whose, mayBeDone }: Extract<Outcome<WroteRecord>, { readonly is: 'session' }>,
+  ): Promise<void> {
+    // Those that wait are not sent: nothing becomes of them either, unless they were sent before.
+    const all: readonly Waiting[] = [{ request, after: null, wasLost: mayBeDone }, ...waiting]
+    waiting = []
+    for (const one of all) if (one.wasLost) keep(one.request)
+    if (whose === 'other') await onSession('other')
+    for (const one of all)
+      if (one.wasLost) turnTo(one.request.record.id, one.after ?? { is: 'unknown' })
+      else stays(one.request, 'person_changed')
+    if (whose === 'other') return
+    // Nothing is on its way any more.
+    onItsWay = null
+    close()
+    if (!isAway) await onSession('nobody')
   }
 
   async function sendAll(): Promise<void> {
@@ -251,7 +277,7 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
       await settle(request, await askSurely(() => send(record.id, requestId), wasLost))
     }
     onItsWay = null
-    if (isLeaving || isLeft) end()
+    if (isGone) tellRest()
   }
 
   return {
@@ -264,7 +290,7 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
     seen: () => seen,
     moved,
     press: (record) => {
-      if (isOver || !hold.take()) return
+      if (isGone || !hold.take()) return
       const stage = seen.stages.get(record.id)
       if (stage?.is === 'sent' || stage?.is === 'back' || stage?.is === 'there') return
       // An undoing of theirs may be bringing it back.
@@ -280,19 +306,10 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
       turnTo(record.id, { is: 'sent', after: stage ?? null })
       void sendAll()
     },
-    close: () => {
-      isLeaving = true
-      if (onItsWay === null) end()
-    },
+    close,
     leave: () => {
-      if (isOver || isLeft) return
-      isLeft = true
-      if (onItsWay === null) {
-        end()
-        return
-      }
-      // They may press "Undo" before the answer: it is about these. What is said of them then takes the place of this.
-      for (const request of [onItsWay, ...waiting.map((one) => one.request)]) tellUnsure(request)
+      isAway = true
+      close()
     },
   }
 }

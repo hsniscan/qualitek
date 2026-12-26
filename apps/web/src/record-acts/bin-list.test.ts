@@ -98,6 +98,27 @@ describe('the list', () => {
     expect(idsOf(list)).toEqual(bin.rows.map(({ id }) => id))
   })
 
+  it('and none when some of them come back while the next page is looked for', async () => {
+    const bin = binOf(170, 0)
+    const all = bin.rows.map(({ id }) => id)
+    let asked = 0
+    const list = createBinList({
+      ask: (what) => {
+        asked += 1
+        // between the two questions for the second page
+        if (asked === 3) bin.rows = bin.rows.filter(({ id }) => !all.slice(3, 6).includes(id))
+        return bin.ask(what)
+      },
+      columns: [],
+    })
+    for (let i = 0; i < 6; i += 1) {
+      list.more()
+      await settled()
+    }
+    expect(idsOf(list)).toEqual(all)
+    expect(list.seen()).toMatchObject({ hasMore: false, failed: null })
+  })
+
   it('that could not be read keeps what is there, and is asked for once more', async () => {
     const bin = binOf(60)
     const answers: (null | 'busy')[] = [null, 'busy']

@@ -23,7 +23,8 @@ export const binTr = {
   lost: 'Boş gelen: {names}. Bağlı olduğu kayıt silinmiş.',
   lost_unnamed: 'Bir bağı boş geldi: bağlı olduğu kayıt silinmiş.',
 
-  key_taken: 'Bu numara bu arada başka bir kayda verilmiş.',
+  key_taken:
+    'Bu numara bu arada başka bir kayda verilmiş. Geri getirmek için önce o kaydın numarasını değiştirin.',
   target_deleted: 'Bağlı olduğu kayıt da silinmiş. Önce onu geri getirin.',
   saving: 'Bu kayıtta son yaptığınız henüz kaydedilmedi. Biraz sonra yeniden deneyin.',
   deleted_again: 'Geri geldi, ama bu arada yeniden silinmiş.',
@@ -63,7 +64,8 @@ export const binEn: Readonly<Record<BinMessageKey, string>> = {
   lost: 'Came back empty: {names}. The record it is linked to was deleted.',
   lost_unnamed: 'One of its links came back empty: the record it is linked to was deleted.',
 
-  key_taken: 'Another record has been given this number in the meantime.',
+  key_taken:
+    'Another record has been given this number in the meantime. To restore this one, first change the number of that one.',
   target_deleted: 'The record it is linked to was deleted too. Restore that one first.',
   saving: 'What you did last with this record is not saved yet. Try again in a little while.',
   deleted_again: 'It came back, but has been deleted again in the meantime.',

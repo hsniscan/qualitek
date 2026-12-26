@@ -76,7 +76,9 @@ const bin = (page: Page): Locator => page.getByRole('dialog', { name: 'Silinenle
 /** By its number; there may be another one of the same number. */
 const rowOf = (page: Page, name: string): Locator =>
   bin(page).getByRole('listitem').filter({ hasText: name })
-const back = (page: Page, name: string): Locator => button(rowOf(page, name), `Geri getir: ${name}`)
+/** Its name goes on with what tells it from another one of that number. */
+const back = (page: Page, name: string): Locator =>
+  rowOf(page, name).getByRole('button', { name: new RegExp(`^Geri getir: ${name}(,|$)`) })
 const strip = (page: Page): Locator => page.locator('.standing')
 const BACK = /\/restore$/
 
@@ -227,7 +229,9 @@ test('a weld whose number somebody else has now, or whose drawing is deleted, do
     guest.expectRefusal(refusal)
     await expect(back(page, taken)).toBeEnabled()
     await back(page, taken).click()
-    await expect(rowOf(page, taken)).toContainText('Bu numara bu arada başka bir kayda verilmiş.')
+    await expect(rowOf(page, taken)).toContainText(
+      'Bu numara bu arada başka bir kayda verilmiş. Geri getirmek için önce o kaydın numarasını değiştirin.',
+    )
     await expect(back(page, 'ISO-02001 / W01')).toBeEnabled()
     guest.expectRefusal(refusal)
     await back(page, 'ISO-02001 / W01').click()
@@ -246,7 +250,10 @@ test('a weld whose number somebody else has now, or whose drawing is deleted, do
     await expect(await cell(page, 1, 'Diameter')).toBeFocused()
     await expect(cellBox(page)).toHaveCount(0)
     await page.keyboard.press('Control+z')
-    await expect(page.getByRole('dialog', { name: 'W04 silinsin mi?', exact: true })).toBeVisible()
+    // the whole number: there is a W04 in many drawings
+    await expect(
+      page.getByRole('dialog', { name: 'ISO-01001 / SP-01 / W04 silinsin mi?', exact: true }),
+    ).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(await cell(page, 0, 'Diameter')).toContainText('5 in')
   })
@@ -290,7 +297,7 @@ test('whatever they do while it is on its way, they are told what became of it',
   await expect(status(page)).toContainText('Kaydedildi')
   const [w02, w03, w04] = ['W02', 'W03', 'W04'].map((no) => `ISO-01001 / SP-01 / ${no}`)
 
-  await test.step('Escape again and again: the window stays until it is back, and is another one after that', async () => {
+  await test.step('closed on the way: it goes at once, and the line says so, and then that it is back', async () => {
     let answer = (): void => undefined
     const isAsked = new Promise<void>((resolve) => {
       answer = resolve
@@ -303,10 +310,10 @@ test('whatever they do while it is on its way, they are told what became of it',
     await expect(back(page, w02 ?? '')).toBeEnabled()
     await back(page, w02 ?? '').click()
     await expect(rowOf(page, w02 ?? '')).toContainText('Getiriliyor')
-    for (let press = 0; press < 6; press += 1) await page.keyboard.press('Escape')
-    await expect(bin(page)).toBeVisible()
-    answer()
+    for (let press = 0; press < 3; press += 1) await page.keyboard.press('Escape')
     await expect(bin(page)).toBeHidden()
+    await expect(status(page)).toContainText('W02 geri getiriliyor…')
+    answer()
     await expect(status(page)).toContainText('W02 geri geldi.')
     await page.unroute(BACK)
     await button(page, 'Silinenler').click()
@@ -358,7 +365,112 @@ test('whatever they do while it is on its way, they are told what became of it',
     await expect(status(page)).toContainText('W04 geri geldi.')
     await expect(page.locator('.grid-body > [data-row="3"]')).toContainText('W04')
     await page.keyboard.press('Control+z')
-    await expect(page.getByRole('dialog', { name: 'W04 silinsin mi?', exact: true })).toBeVisible()
+    // the whole number: there is a W04 in many drawings
+    await expect(
+      page.getByRole('dialog', { name: 'ISO-01001 / SP-01 / W04 silinsin mi?', exact: true }),
+    ).toBeVisible()
+  })
+})
+
+test('two of one number are told apart, and one that comes late is not passed over by "Undo"', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner, guest, company, project, welds, at } = await site(visitor, installation, [
+    'Eylül Örnek',
+    'Emre Deneme',
+  ])
+  const { page } = guest
+  guest.mayBeOffline()
+  await owner.page.goto('/')
+  const [w02, w03, w05] = ['W02', 'W03', 'W05'].map((no) => `ISO-01001 / SP-01 / ${no}`)
+  await page.goto(at('isometrics'))
+  await page.getByRole('link', { name: 'Weld log', exact: true }).first().click()
+  await typeAt(page, 0, 'Diameter', '5')
+  await page.keyboard.press('Enter')
+  await expect(status(page)).toContainText('Kaydedildi')
+
+  await test.step('two of one number: by what stands in the table', async () => {
+    const read = await page.request.get(
+      `/api/projects/${project.projectId}/records/weld/${welds[4] ?? ''}`,
+    )
+    const { data } = (await read.json()) as {
+      data: { values: Record<'iso' | 'spool', { items: { id: string }[] }> }
+    }
+    const linkOf = (name: 'iso' | 'spool'): object => ({ id: data.values[name].items[0]?.id })
+    await deleteRecord(owner, project, ['weld', welds[4] ?? ''])
+    const twin = await addRecord(owner, project, 'weld', {
+      ...{ company, iso: linkOf('iso'), spool: linkOf('spool'), weld_no: 'W05' },
+      ...{ weld_type: 'fw', size_inch: 24 },
+    })
+    await deleteRecord(owner, project, ['weld', twin])
+    await button(page, 'Silinenler').click()
+    const rows = rowOf(page, w05 ?? '')
+    await expect(rows).toHaveCount(2)
+    await expect(rows.nth(0)).toContainText('Fillet weld (FW), 24 in')
+    await expect(rows.nth(1)).not.toContainText('24 in')
+    const names = await rows
+      .getByRole('button')
+      .evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))
+    expect(new Set(names).size).toBe(2)
+    await fits(page)
+    await page.keyboard.press('Escape')
+  })
+
+  for (const one of welds.slice(1, 3)) await deleteRecord(owner, project, ['weld', one])
+  /** What the server has not heard of, it does when this is called. */
+  let comes: (() => Promise<unknown>) | null = null
+  const lose = async (): Promise<void> => {
+    comes = null
+    await page.route(BACK, async (route) => {
+      const request = route.request()
+      const headers = { origin: new URL(page.url()).origin }
+      const data = request.postDataJSON() as object
+      comes ??= () => page.request.post(request.url(), { data, headers })
+      await route.abort()
+    })
+  }
+  const late = async (): Promise<void> => {
+    expect(((await comes?.()) as { ok(): boolean } | undefined)?.ok()).toBe(true)
+    await page.unrouteAll()
+  }
+  const olderStays = async (): Promise<void> => {
+    await (await cell(page, 0, 'Diameter')).click()
+    await page.keyboard.press('Control+z')
+    await expect(status(page)).toContainText('bilinmiyor')
+    await expect(await cell(page, 0, 'Diameter')).toContainText('5 in')
+  }
+  const NOT_YET = 'henüz geri gelmedi: cevap gelmedi, az önce bakıldığında silinmişler arasındaydı.'
+
+  await test.step('the window is closed, and then it comes', async () => {
+    await lose()
+    guest.expectRefusal('404 GET /api/projects/:id/records/weld/:id')
+    await button(page, 'Silinenler').click()
+    await expect(back(page, w02 ?? '')).toBeEnabled()
+    await back(page, w02 ?? '').click()
+    await expect(rowOf(page, w02 ?? '')).toContainText('hâlâ silinmişler arasında')
+    await button(bin(page), 'Silinenleri kapat').click()
+    await expect(status(page)).toContainText(`W02 ${NOT_YET}`)
+    await late()
+    await button(page, 'Yenile').click()
+    await expect(page.locator('.grid-body > [data-row="1"]')).toContainText('W02')
+    await olderStays()
+  })
+
+  await test.step('the page is left, and then it comes', async () => {
+    await lose()
+    guest.expectRefusal('404 GET /api/projects/:id/records/weld/:id')
+    await button(page, 'Silinenler').click()
+    await expect(back(page, w03 ?? '')).toBeEnabled()
+    const looked = page.waitForResponse((answer) => answer.status() === 404)
+    await back(page, w03 ?? '').click()
+    await page.goBack()
+    await looked
+    await late()
+    await page.getByRole('link', { name: 'Weld log', exact: true }).first().click()
+    await expect(status(page)).toContainText(`W03 ${NOT_YET}`)
+    await expect(page.locator('.grid-body > [data-row="2"]')).toContainText('W03')
+    await olderStays()
   })
 })
 

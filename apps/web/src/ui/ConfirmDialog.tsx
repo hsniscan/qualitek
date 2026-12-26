@@ -29,6 +29,8 @@ export interface ConfirmDialogProps {
    * it makes that longer.
    */
   readonly isCancelHeld?: boolean
+  /** To confirm it deletes a record: the button is red. */
+  readonly isDeleting?: boolean
   /** More to read than a question. */
   readonly wide?: boolean
   readonly onConfirm: () => void
@@ -42,10 +44,14 @@ export interface ConfirmDialogProps {
  */
 export function ConfirmDialog(props: ConfirmDialogProps): ReactElement {
   const { title, children, confirmLabel, cancelLabel, pending, onConfirm, onCancel } = props
-  const { closedBy = null, wide = false, held, isCancelHeld = false } = props
+  const { closedBy = null, wide = false, held, isCancelHeld = false, isDeleting = false } = props
   const dialogRef = useRef<HTMLDialogElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
-  const confirmClass = `button-primary button-link${closedBy === null ? '' : ' button-closed'}`
+  const confirmClass = [
+    'button-primary button-link',
+    ...(isDeleting ? ['button-danger'] : []),
+    ...(closedBy === null ? [] : ['button-closed']),
+  ].join(' ')
   const [closings, setClosings] = useState(0)
   const titleId = useId()
   const textId = useId()

@@ -105,6 +105,18 @@ export const undoTr = {
   return_unsure_unnamed: 'Son geri getirdiğiniz kaydın gelip gelmediği bilinmiyor, tabloya bakın.',
   gone_before: '{row} zaten silinmiş ya da size artık açık değil.',
   gone_before_unnamed: 'Kayıt zaten silinmiş ya da size artık açık değil.',
+  returning: '{row} geri getiriliyor…',
+  returning_unnamed: 'Kayıt geri getiriliyor…',
+  still_in_bin:
+    '{row} henüz geri gelmedi: cevap gelmedi, az önce bakıldığında silinmişler arasındaydı.',
+  still_in_bin_unnamed:
+    'Kayıt henüz geri gelmedi: cevap gelmedi, az önce bakıldığında silinmişler arasındaydı.',
+  returned_before: '{row} bu arada geri getirilmiş.',
+  returned_before_unnamed: 'Kayıt bu arada geri getirilmiş.',
+  back_unanswered:
+    '{row} geri geldi; cevap gelmediği için buradan geri alınamaz. Silmek için “Satır işlemleri”ni kullanın.',
+  back_unanswered_unnamed:
+    'Kayıt geri geldi; cevap gelmediği için buradan geri alınamaz. Silmek için “Satır işlemleri”ni kullanın.',
   not_returned: '{row} geri getirilemedi. “Silinenler”den yeniden deneyin.',
   not_returned_unnamed: 'Kayıt geri getirilemedi. “Silinenler”den yeniden deneyin.',
   still_there: '{row} henüz silinmedi: cevap gelmedi, az önce bakıldığında kayıt duruyordu.',
@@ -226,6 +238,18 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
     'Nobody knows whether the record you brought back last is there; look for it in the table.',
   gone_before: '{row} is deleted already, or no longer open to you.',
   gone_before_unnamed: 'The record is deleted already, or no longer open to you.',
+  returning: 'Restoring {row}…',
+  returning_unnamed: 'Restoring the record…',
+  still_in_bin:
+    '{row} is not back yet: there was no answer, and a moment ago it was still among the deleted ones.',
+  still_in_bin_unnamed:
+    'The record is not back yet: there was no answer, and a moment ago it was still among the deleted ones.',
+  returned_before: '{row} has been restored in the meantime.',
+  returned_before_unnamed: 'The record has been restored in the meantime.',
+  back_unanswered:
+    '{row} is back; without an answer it cannot be undone from here. To delete it, use “Row actions”.',
+  back_unanswered_unnamed:
+    'The record is back; without an answer it cannot be undone from here. To delete it, use “Row actions”.',
   not_returned: '{row} could not be restored. Try again from “Deleted”.',
   not_returned_unnamed: 'The record could not be restored. Try again from “Deleted”.',
   still_there:

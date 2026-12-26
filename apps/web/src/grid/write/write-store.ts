@@ -6,6 +6,7 @@ import {
   notReturned,
   removed,
   restored,
+  type Awaited,
   type Found,
   type Moved,
   type MovedAt,
@@ -210,9 +211,18 @@ export interface WriteStore {
   /** The server refused that, or never heard of it, and nobody was in the window any more to read so. */
   readonly notRemoved: (record: Omit<MovedRecord, 'operation'>, asked: number) => void
   /** The same of one that was brought back; undoing that deletes it again, and asks. `row`: as the answer has it. */
-  readonly restored: (record: MovedRecord & { readonly row: SeenRow | null }, asked: number) => void
-  /** The server refused that, and nobody was in the window any more to read it. */
-  readonly notReturned: (record: Omit<MovedRecord, 'operation'>, asked: number) => void
+  readonly restored: (
+    record: MovedRecord & { readonly row: SeenRow | null; readonly found?: Awaited | undefined },
+    asked: number,
+  ) => void
+  /**
+   * The server refused that, and nobody was in the window any more to read it. `found`: somebody else had brought it
+   * back.
+   */
+  readonly notReturned: (
+    record: Omit<MovedRecord, 'operation'> & { readonly found?: 'there' | undefined },
+    asked: number,
+  ) => void
   /**
    * The server says that the record is deleted already, or closed to them: it is drawn so, and is nothing they did.
    * `asked`: by a window over that table, to be told there.

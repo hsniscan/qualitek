@@ -57,6 +57,21 @@
   opacity: 0.7;
 }
 
+/* It deletes a record: in the red of what is wrong. */
+.button-primary.button-danger {
+  border-color: var(--color-error);
+  background: var(--color-error);
+}
+
+.button-primary.button-danger:hover {
+  filter: brightness(0.85);
+}
+
+/* Paler while no press is taken, and its word is still to be read: 4.5:1 (styles.test.ts). */
+.button-primary.button-danger[aria-disabled='true'] {
+  opacity: 0.8;
+}
+
 /* A link that moves to another page but looks like a button. */
 .button-link {
   display: inline-flex;
