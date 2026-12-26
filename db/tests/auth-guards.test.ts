@@ -27,6 +27,7 @@ import { MEMBERSHIP_FUNCTIONS } from './helpers/membership.ts'
 import { PEOPLE_FUNCTIONS } from './helpers/people.ts'
 import { RECORD_FUNCTIONS } from './helpers/records.ts'
 import { TURN_FUNCTIONS } from './helpers/turns.ts'
+import { TABLE_CHANGE_FUNCTIONS } from './helpers/table-change.ts'
 import { VIEW_FUNCTIONS } from './helpers/view-preference.ts'
 import { PG, attempt, createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
@@ -305,8 +306,9 @@ describe('the application role reaches the tables only through the functions (gr
   // (role-change-catalog.test.ts), from 0023 (İş 4-4c) the key of a project's turn
   // (project-turn.test.ts), from 0026 (İş 5-1a) the three of the records (record-locks.test.ts,
   // person-names.test.ts, record-keys.test.ts), from 0029 (İş 6-2) the two of a person's arrangement
-  // of a table (view-preference.test.ts); nothing else.
-  it('the application role can run exactly the six functions, plus those of 0008, 0009, 0012, 0014, 0018, 0020, 0023, 0025, 0026 and 0029', async () => {
+  // of a table (view-preference.test.ts), from 0031 (İş 6b-1) the two of a column that is added
+  // (table-design.test.ts); nothing else.
+  it('the application role can run exactly the six functions, plus those of 0008, 0009, 0012, 0014, 0018, 0020, 0023, 0025, 0026, 0029 and 0031', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -327,6 +329,7 @@ describe('the application role reaches the tables only through the functions (gr
         TURN_FUNCTIONS,
         RECORD_FUNCTIONS,
         VIEW_FUNCTIONS,
+        TABLE_CHANGE_FUNCTIONS,
       ]
         .flatMap((functions) => Object.entries(functions))
         .map(([name, args]) => `${name}(${args})`)

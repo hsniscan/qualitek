@@ -149,6 +149,8 @@ export interface ChangeForm {
   readonly decidedBy?: User
   /** A timestamptz as text in place of the transaction's own now(). */
   readonly decidedAt?: string
+  /** The patch is about a table (0031); one of the roles unless given. */
+  readonly aboutTable?: boolean
 }
 
 export interface ChangeRows {
@@ -189,11 +191,11 @@ export async function writeChange(
   await client.query(
     `insert into definition_patch (id, account_id, project_id, base_version_id, result_version_id,
                                    patch, status, reverts_patch_id, impact, decided_by, decided_at,
-                                   created_by)
+                                   created_by, about_table)
      values ($1, $2, $3, $4, $5, '{"ops": [{"op": "add", "path": "/roles/x", "value": {}}]}', $6,
              $7, '{"members": []}', case when $6 = 'proposed' then null else $8::uuid end,
              case when $6 = 'proposed' then null
-                  else coalesce($9::pg_catalog.timestamptz, now()) end, $10)`,
+                  else coalesce($9::pg_catalog.timestamptz, now()) end, $10, $11)`,
     [
       patchId,
       at.accountId,
@@ -205,6 +207,7 @@ export async function writeChange(
       (form.decidedBy ?? user).id,
       form.decidedAt ?? null,
       user.id,
+      form.aboutTable ?? false,
     ],
   )
   // An undoing names an operation of this project; one forged to undo a patch of another project

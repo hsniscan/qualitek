@@ -12,6 +12,11 @@ export const PROJECT_BODIES: Readonly<Record<string, object>> = {
     change: { kind: 'rename', role: 'clerk', label: { tr: 'Masa', en: 'Desk' } },
   },
   '/roles/revert': { id: INVITATION, patchId: PARTY, confirmed: null },
+  '/views/:viewId/columns': {
+    ...{ id: INVITATION, baseVersionId: PARTY, confirmed: true },
+    column: { label: 'Paint', type: 'text', after: 'number' },
+  },
+  '/views/:viewId/columns/revert': { id: INVITATION, patchId: PARTY },
 }
 
 /** The routes that are a POST but only read: what is asked for does not belong in an address. */

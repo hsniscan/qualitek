@@ -1,0 +1,176 @@
+// Projects whose tables are changed for everybody (decision 0031), on the repository's own packages: the
+// weld log and people with ready roles. Asked over HTTP as the page asks; the answers as they were sent.
+import { randomUUID } from 'node:crypto'
+import type { ScratchDatabase } from '@qualitek/db/testing'
+import type { JsonObject } from '@qualitek/definition'
+import type { Hono } from 'hono'
+import { call } from './fakes.ts'
+import { installed, ownedProject, projectRows } from './installs.ts'
+import { newMember, newParty, personOf, type Person, type Place } from './people-db.ts'
+import { asOwner } from './projects.ts'
+
+export const LOG = 'weld_log_grid'
+export const RULES = 'ndt_rules_grid'
+export type Who = Pick<Person, 'user'>
+export type Answer = readonly [status: number, body: Readonly<Record<string, unknown>>]
+
+export async function ask(
+  app: Hono,
+  { user }: Who,
+  projectId: string,
+  path: string,
+  body?: object,
+): Promise<Answer> {
+  const res = await call(app, `/api/projects/${projectId}${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    cookie: user.cookie,
+    ...(body === undefined ? {} : { body }),
+  })
+  return [res.status, (await res.json()) as Answer[1]]
+}
+
+/** What an answer that is no refusal carries; throws on a refusal. */
+export function dataIn([status, body]: Answer): Readonly<Record<string, unknown>> {
+  if (status >= 300) throw new Error(`${String(status)} ${JSON.stringify(body)}`)
+  return body['data'] as Readonly<Record<string, unknown>>
+}
+/** '409 not_latest', or the status alone. */
+export const codeIn = ([status, body]: Answer): string => {
+  const error = body['error'] as { readonly code: string } | null | undefined
+  return error == null ? String(status) : `${String(status)} ${error.code}`
+}
+
+/** A project with the three ready packages. */
+export async function readyPlace(app: Hono): Promise<Place> {
+  const own = await ownedProject(app)
+  await installed(app, own, ['core', 'welding', 'piping'])
+  return { ...own, page: personOf(app, own.user).page }
+}
+
+export interface Crew {
+  /** Of the main contractor; writes every record. */
+  readonly builder: Person
+  readonly manager: Person
+  /** The party of `sub`. */
+  readonly us: string
+  readonly sub: Person
+}
+
+export async function crewOf(app: Hono, db: ScratchDatabase, place: Place): Promise<Crew> {
+  const us = await newParty(place, 'subcontractor')
+  const staff = await newParty(place, 'main_contractor')
+  const member = (role: string, partyId: string): Promise<Person> =>
+    newMember(app, db, place, { roleKeys: [role], partyId })
+  return {
+    us,
+    builder: await member('construction_engineer', staff),
+    manager: await member('project_manager', staff),
+    sub: await member('subcon_quality', us),
+  }
+}
+
+export interface Column {
+  readonly label: string
+  readonly type: string
+  readonly after: string
+  readonly [setting: string]: unknown
+}
+export const PAINT: Column = { label: 'Paint', type: 'text', after: 'weld_no' }
+
+export interface Change {
+  readonly id: string
+  readonly versionId: string
+  readonly field: string
+  readonly at: string
+}
+
+/** Everything a change of a table is asked with, for one place and person. */
+export interface Designer {
+  readonly design: (view?: string) => Promise<Answer>
+  readonly body: (column?: object, over?: object) => Promise<Readonly<Record<string, unknown>>>
+  readonly send: (body: object, view?: string) => Promise<Answer>
+  /** One that must go through. */
+  readonly add: (column?: object, view?: string) => Promise<Change>
+  readonly revert: (patchId: string, over?: object, view?: string) => Promise<Answer>
+}
+
+export function designer(
+  app: Hono,
+  { projectId }: { readonly projectId: string },
+  who: Who,
+): Designer {
+  const at = (path: string, body?: object): Promise<Answer> => ask(app, who, projectId, path, body)
+  const design: Designer['design'] = (view = LOG) => at(`/views/${view}/design`)
+  const body: Designer['body'] = async (column = PAINT, over = {}) => ({
+    id: randomUUID(),
+    baseVersionId: dataIn(await design())['baseVersionId'],
+    column,
+    confirmed: true,
+    ...over,
+  })
+  const send: Designer['send'] = (sent, view = LOG) => at(`/views/${view}/columns`, sent)
+  return {
+    design,
+    body,
+    send,
+    add: async (column, view) => dataIn(await send(await body(column), view))['change'] as Change,
+    revert: (patchId, over = {}, view = LOG) =>
+      at(`/views/${view}/columns/revert`, { id: randomUUID(), patchId, ...over }),
+  }
+}
+
+/** The documents of the project, the first one first. */
+export const documentsOf = async (
+  db: ScratchDatabase,
+  projectId: string,
+): Promise<readonly JsonObject[]> =>
+  (await projectRows(db, projectId)).versions.map((v) => v.document as JsonObject)
+
+/** Puts a definition in force as nothing of the product does, as the owner of the database. */
+export const forceDefinition = (
+  db: ScratchDatabase,
+  { projectId, accountId, user }: Place,
+  document: JsonObject,
+): Promise<void> =>
+  asOwner(db, [
+    [
+      `with v as (
+         insert into definition_version (account_id, project_id, version_no, schema_version, document,
+                                         source, parent_id, created_by)
+         select $2, $1, max(version_no) + 1, '1', $3::jsonb, 'screen',
+                (select current_definition_id from project where id = $1), $4
+           from definition_version where project_id = $1 returning id)
+       update project set current_definition_id = v.id from v where project.id = $1`,
+      [projectId, accountId, JSON.stringify(document), user.id],
+    ],
+  ])
+
+/** Opens records and changes them, as the cells of a table do. */
+export interface Writer {
+  readonly create: (type: string, values: object) => Promise<string>
+  readonly update: (type: string, id: string, version: number, changes: object) => Promise<Answer>
+}
+export function writer(app: Hono, { projectId }: { readonly projectId: string }, who: Who): Writer {
+  const frame = (): object => ({ requestId: randomUUID(), person: who.user.id })
+  const at = (path: string, body: object): Promise<Answer> =>
+    ask(app, who, projectId, `/records/${path}`, { ...frame(), ...body })
+  return {
+    create: async (type, values) => {
+      const id = randomUUID()
+      dataIn(await at(`${type}/create`, { id, values }))
+      return id
+    },
+    update: (type, id, version, changes) => at(`${type}/${id}/update`, { version, changes }),
+  }
+}
+
+/** A weld of `company` on a drawing of its own. */
+export async function newWeld(
+  { create }: Writer,
+  company: string,
+  more: object = {},
+): Promise<string> {
+  const iso_no = `ISO-${randomUUID().slice(0, 8)}`
+  const iso = await create('isometric', { iso_no, revision: '0', fabrication_company: company })
+  return create('weld', { company, iso: { id: iso }, weld_no: 'W01', weld_type: 'bw', ...more })
+}

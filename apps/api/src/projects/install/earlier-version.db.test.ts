@@ -35,6 +35,7 @@ import { packageFolder } from '../../test-support/package-folder.ts'
 import { fakeEntry } from '../../test-support/packages.ts'
 import { dataOf, personOf } from '../../test-support/people-db.ts'
 import { agreed, refusalOf } from '../../test-support/role-projects.ts'
+import { codeIn, dataIn, designer, PAINT } from '../../test-support/table-projects.ts'
 
 vi.setConfig({ testTimeout: 120_000 })
 
@@ -190,6 +191,15 @@ describe('a project installed with an earlier version of the packages', () => {
     const [document] = await documents(own)
     const broken = validateDefinition(document as JsonObject).map(({ code }) => code)
     expect(new Set(broken)).toEqual(new Set(['role_scope_undefined']))
+    expect(await documents(own)).toHaveLength(1)
+  })
+
+  it('keeps its tables: the panel says so when it opens, and a column is refused', async () => {
+    const own = await oldProject()
+    const { design, send, body } = designer(now, own, own)
+    expect(dataIn(await design())).toMatchObject({ isOutdated: true, undo: null })
+    for (const confirmed of [false, true])
+      expect(codeIn(await send(await body(PAINT, { confirmed })))).toBe('409 definition_outdated')
     expect(await documents(own)).toHaveLength(1)
   })
 

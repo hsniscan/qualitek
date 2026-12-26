@@ -104,6 +104,9 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'GET /views/:viewId': read('view'),
   // the person's own arrangement of the table, and nothing of the project
   'POST /views/:viewId/arrangement': write('view'),
+  'GET /views/:viewId/design': read('roles'),
+  'POST /views/:viewId/columns': write('roles'),
+  'POST /views/:viewId/columns/revert': write('roles'),
   'GET /records/:type/:id': read('record read'),
   'GET /records/:type/:id/history': read('record read'),
   'GET /operations': read(
@@ -392,6 +395,10 @@ const ARRANGED = {
 }
 const CLAIMED = 'pg_try_advisory_xact_lock'
 const ROLE_REVERT = { id: INVITATION, patchId: PARTY, confirmed: null }
+const COLUMN = {
+  ...{ id: INVITATION, baseVersionId: VERSION, confirmed: false },
+  column: { label: 'Paint', type: 'text', after: 'sample_no' },
+}
 
 /** A good request for each row and the first statement of its handler. */
 const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> = {
@@ -402,6 +409,9 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'GET /roles': [undefined, 'p.result_version_id = $2::uuid'],
   'GET /views/:viewId': [undefined, 'app_view_preference_read'],
   'POST /views/:viewId/arrangement': [ARRANGED, 'app_view_preference_write'],
+  'GET /views/:viewId/design': [undefined, 'p.result_version_id = $2::uuid'],
+  'POST /views/:viewId/columns': [COLUMN, 'p.id = $2::uuid'],
+  'POST /views/:viewId/columns/revert': [{ id: PARTY, patchId: PARTY }, 'p.id = $2::uuid'],
   'GET /records/:type/:id': [undefined, 'from record r'],
   'GET /records/:type/:id/history': [undefined, 'from record r'],
   'GET /operations': [undefined, 'with recursive near'],
@@ -434,6 +444,7 @@ const projectRow = {
 const DOCUMENT = /^select document from definition_version/
 const usedPatch = {
   ...{ id: PARTY, created_at: new Date(0), decided_by: PARTY, status: 'applied', impact: null },
+  about_table: false,
   ...{ base_version_id: null, result_version_id: VERSION, reverts_patch_id: null },
 }
 
@@ -470,8 +481,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers thirty-one routes and five people', () => {
-    expect(cases).toHaveLength(155)
+  it('covers thirty-four routes and five people', () => {
+    expect(cases).toHaveLength(170)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

@@ -104,6 +104,14 @@ describe.each(Object.keys(TABLES))('a column in %s', (view) => {
     expect(isRuleTable).toBe(view === 'ndt_rules_grid')
   })
 
+  it('is hidden by name from everybody else, also from those that name what they see', () => {
+    const roles = plan.definition['roles'] as Record<string, { hidden_fields?: object } | undefined>
+    const listed = Object.keys(expected).filter((role) =>
+      JSON.stringify(roles[role]?.hidden_fields ?? {}).includes(FIELD),
+    )
+    expect(listed).toEqual(Object.keys(expected).filter((role) => expected[role] === 'nothing'))
+  })
+
   it('takes no right from anybody and gives none on another field', () => {
     const isOfTheField = (right: Right): boolean => right.kind === 'field' && right.path === FIELD
     for (const { role, change, gained, lost } of accessDiff(definition, plan.definition)) {

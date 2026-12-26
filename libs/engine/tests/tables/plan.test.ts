@@ -239,14 +239,39 @@ describe('its name', () => {
     },
   )
 
-  it('is asked in every language of the project, by the letters of that language', () => {
+  it('is asked in every language of the project; the letters i are one, as in a number', () => {
     const base = change(JOINTS, {
       at: ['record_types', 'joint', 'fields', 'remarks', 'label'],
       set: { tr: 'ISI', en: 'Heat' },
     })
     expect(refusal(base, { label: 'ısı' })).toEqual(TAKEN)
     expect(refusal(base, { label: 'heat' })).toEqual(TAKEN)
-    expect(refusal(base, { label: 'isi' })).toBe('added')
+    expect(refusal(base, { label: 'isi' })).toEqual(TAKEN)
+    expect(refusal(base, { label: 'ısıl' })).toBe('added')
+  })
+
+  it('is asked without looking at the case also where the project has one language', () => {
+    for (const [language, name, label] of [
+      ['tr', 'Fit-up date', 'FIT-UP DATE'],
+      ['tr', 'Kaynak tarihi', 'KAYNAK TARİHİ'],
+      ['en', 'Kaynak tarihi', 'KAYNAK TARİHİ'],
+      ['en', 'Işıl işlem', 'IŞIL İŞLEM'],
+    ] as const) {
+      const base = change(
+        JOINTS,
+        { at: ['project', 'languages'], set: [language] },
+        { at: ['record_types', 'joint', 'fields', 'remarks', 'label'], set: { [language]: name } },
+      )
+      expect(refusal(base, { label }), label).toEqual(TAKEN)
+    }
+  })
+
+  it('is taken by the heading of a column that only a filter of the table goes by', () => {
+    const base = withColumns(['firm', 'zone'], {
+      at: ['views', 'joints', 'filters'],
+      set: ['plan.keeper'],
+    })
+    expect(refusal(base, { label: 'keeper en' })).toEqual(TAKEN)
   })
 
   it('is free where only a field of a group or of other records is called so', () => {
@@ -265,6 +290,56 @@ describe('its name', () => {
       planAddColumn(both, { view: 'more_joints', column: { ...COLUMN, label } }, OTHER_FIELD)
     expect(plan('PAINT')).toEqual(TAKEN)
     expect(plan('Primer')).toMatchObject({ ok: true })
+  })
+})
+
+describe('the roles it is hidden from', () => {
+  const listsOf = (definition: JsonObject, id: string): unknown => {
+    const { hidden_fields, visible_fields } = at(definition, 'roles', id) as JsonObject
+    return { hidden_fields, visible_fields }
+  }
+
+  it('of another company: all, and what was hidden from them before stays hidden', () => {
+    const base = change(
+      JOINTS,
+      ...Object.entries({
+        client: { party_kind: 'client', hidden_fields: { joint: ['remarks'], plan: ['zone'] } },
+        names: { party_kind: 'client', visible_fields: { joint: ['zone'] } },
+        names_and_hides: {
+          party_kind: 'client',
+          ...{ visible_fields: { joint: ['zone'] }, hidden_fields: { joint: ['remarks'] } },
+        },
+      }).map(([id, more]) => ({
+        at: ['roles', id],
+        set: role({ label: named(id), records: { ...JOINT, plan: ['read'] }, ...more }),
+      })),
+    )
+    expect(isOutdated(base)).toBe(false)
+    const { definition } = added(base)
+    expect(listsOf(definition, 'client')).toEqual({
+      hidden_fields: { joint: ['remarks', FIELD], plan: ['zone'] },
+    })
+    // Hidden by name as well: the list of what it sees may be taken away one day.
+    expect(listsOf(definition, 'names')).toEqual({
+      hidden_fields: { joint: [FIELD] },
+      visible_fields: { joint: ['zone'] },
+    })
+    expect(listsOf(definition, 'names_and_hides')).toEqual({
+      hidden_fields: { joint: ['remarks', FIELD] },
+      visible_fields: { joint: ['zone'] },
+    })
+  })
+
+  it('none of the house: one that names what it sees is given it, another is left as it is', () => {
+    const base = change(
+      withRole('house_names', { ...INSIDE, visible_fields: { joint: ['zone'] } }),
+      { at: ['roles', 'house'], set: role({ label: named('house'), records: JOINT, ...INSIDE }) },
+    )
+    const { definition } = added(base)
+    expect(listsOf(definition, 'house_names')).toEqual({
+      visible_fields: { joint: ['zone', FIELD] },
+    })
+    expect(at(definition, 'roles', 'house')).toEqual(at(base, 'roles', 'house'))
   })
 })
 

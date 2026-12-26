@@ -82,6 +82,13 @@ export const SERVER_ERROR_CODES = [
   // Putting the rules of a table to the records that stand (decision 0030, section 5).
   'rules_changed',
   'too_many_records',
+  // Adding a column to a table for everybody, and taking it back (decision 0031); what it shares with
+  // changing the roles stands below.
+  'column_name_taken',
+  'table_full',
+  'column_in_use',
+  'column_rejected',
+  'table_change_limit_reached',
   // Changing the roles; party_not_allowed and field_read_only come with writing records as well.
   'invalid_change',
   'role_unknown',

@@ -55,6 +55,7 @@ import {
 import { lockRecords } from './records.ts'
 import { insertRow } from './seed.ts'
 import { ACTING_ROLES, SUBMITTED_AT, freshStep } from './steps.ts'
+import { activateTable, withTable, writeColumn } from './table-change.ts'
 
 /** One installed project in which every path below succeeds. */
 export interface LockScene {
@@ -73,7 +74,7 @@ export interface LockScene {
 
 export async function lockScene(app: pg.ClientBase, owner: pg.ClientBase): Promise<LockScene> {
   const at = await newFirm(app)
-  const rows = await install(app, at.boss, at, { schema_version: 1, roles: ROLES })
+  const rows = await install(app, at.boss, at, withTable(ROLES))
   const party = await newParty(app, at, 'client')
   const person = await memberOf(app, owner, at, { roles: ['viewer'], partyId: party })
   const toAccept = await sent(owner, at, { partyId: party })
@@ -325,6 +326,37 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
       const undo = await writeUndo(c, at.boss, at, change)
       const second = await activate(c, at.boss.token, at.projectId, undo.patchId)
       return [first.outcome, second.outcome].join(' ')
+    },
+    outcome: 'activated activated',
+    account: 'share',
+    project: 'no key update',
+    turn: 'exclusive',
+  },
+  'a column is added to a table': {
+    scope: 'write',
+    functions: ['app_definition_lock', 'app_definition_activate_table'],
+    act: async (c, { at }) => {
+      const lock = await definitionLock(c, at.boss.token, at.projectId)
+      if (lock.outcome !== 'locked') return lock.outcome
+      const { patchId } = await writeColumn(c, at.boss, at)
+      return activateTable(c, at.boss.token, at.projectId, patchId)
+    },
+    outcome: 'activated',
+    account: 'share',
+    project: 'no key update',
+    turn: 'exclusive',
+  },
+  'a column is taken back': {
+    scope: 'write',
+    functions: ['app_definition_lock', 'app_definition_activate_table'],
+    act: async (c, { at }) => {
+      const lock = await definitionLock(c, at.boss.token, at.projectId)
+      if (lock.outcome !== 'locked') return lock.outcome
+      const change = await writeColumn(c, at.boss, at)
+      const first = await activateTable(c, at.boss.token, at.projectId, change.patchId)
+      const undo = await writeUndo(c, at.boss, at, change, { aboutTable: true })
+      const second = await activateTable(c, at.boss.token, at.projectId, undo.patchId)
+      return [first, second].join(' ')
     },
     outcome: 'activated activated',
     account: 'share',

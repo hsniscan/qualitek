@@ -52,9 +52,22 @@ describe('a column that is asked for', () => {
     ['one of the others', { ...TEXT, label: 'Paint\u2028date' }, ['label: pattern']],
     ['a mark that is not seen', { ...TEXT, label: 'Pa\u200bint' }, ['label: pattern']],
     ['a control character', { ...TEXT, label: 'Pa\u0007int' }, ['label: pattern']],
+    ['a letter that nobody has assigned', { ...TEXT, label: 'Pa\u0378int' }, ['label: pattern']],
+    ['a letter of private use', { ...TEXT, label: 'Pa\ue000int' }, ['label: pattern']],
+    ['nothing but a filler', { ...TEXT, label: '\u3164' }, ['label: pattern']],
+    ['nothing but another filler', { ...TEXT, label: '\u115f' }, ['label: pattern']],
+    ['nothing but an empty cell', { ...TEXT, label: '\u2800' }, ['label: pattern']],
+    ['a filler behind the name', { ...TEXT, label: 'Weld date\u3164' }, ['label: pattern']],
+    ['a choice of how it is drawn', { ...TEXT, label: 'Weld date\ufe0f' }, ['label: pattern']],
+    ['a joiner of letters', { ...TEXT, label: 'We\u034fld date' }, ['label: pattern']],
     ['61 letters', { ...TEXT, label: 'x'.repeat(61) }, ['label: maxLength']],
   ])('%s is refused', (_what, input, problems) => {
     expect(wrong(input)).toEqual(problems)
+  })
+
+  it('may begin as a formula does: a sheet it is written to takes it as a text (decision 0031)', () => {
+    for (const label of ['=1+1', '+90', '-20 °C', '@site'])
+      expect(wrong({ ...TEXT, label })).toBe('taken')
   })
 
   it('is called by its name without the space around it, which is not counted', () => {

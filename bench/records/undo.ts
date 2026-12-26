@@ -24,13 +24,13 @@ const LIMIT = { undo: 500, busy: 1000, write: 500 }
 const MANY = 1000
 const WRITERS = 4
 
-interface Result {
+export interface Result {
   readonly name: string
   readonly ms: number
   readonly worst: number
   readonly limit: number
 }
-interface Answer {
+export interface Answer {
   readonly status: number
   readonly data: {
     readonly operationId?: string | null
@@ -40,11 +40,12 @@ interface Answer {
   readonly retryAfter: number
 }
 
-function ask({ port }: AddressInfo, { cookie }: TestUser, path: string, body: object): Promise<Answer> {
+/** One request on a connection of its own; without a body it reads. */
+export function ask({ port }: AddressInfo, { cookie }: TestUser, path: string, body?: object): Promise<Answer> {
   return new Promise((resolve, reject) => {
     const sent = request(
       {
-        ...{ host: '127.0.0.1', port, path, agent: false, method: 'POST' },
+        ...{ host: '127.0.0.1', port, path, agent: false, method: body === undefined ? 'GET' : 'POST' },
         headers: { host: TEST_HOST, origin: TEST_ORIGIN, cookie, 'content-type': 'application/json' },
       },
       (res) => {
@@ -60,11 +61,11 @@ function ask({ port }: AddressInfo, { cookie }: TestUser, path: string, body: ob
       },
     )
     sent.on('error', reject)
-    sent.end(JSON.stringify(body))
+    sent.end(body === undefined ? undefined : JSON.stringify(body))
   })
 }
 
-const middle = (times: readonly number[]): Pick<Result, 'ms' | 'worst'> => {
+export const middle = (times: readonly number[]): Pick<Result, 'ms' | 'worst'> => {
   const sorted = times.toSorted((a, b) => a - b)
   return { ms: sorted[Math.floor(sorted.length / 2)] ?? 0, worst: sorted.at(-1) ?? 0 }
 }
