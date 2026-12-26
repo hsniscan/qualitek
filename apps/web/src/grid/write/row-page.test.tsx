@@ -711,6 +711,36 @@ describe('what is told after the page has come', () => {
     expect(window_()).not.toBeNull()
   })
 
+  it('nor does the button of a name that was wrong, as it comes later as well', async () => {
+    let asked = 0
+    await openPhone({
+      beforeNames: () => {
+        asked += 1
+        return Promise.resolve()
+      },
+    })
+    add()
+    fill('Ağaç no', 'W07')
+    tap(page(), 'Öteki alanlar')
+    fill('1. bekçi', 'K-404')
+    clockOfPage.later()
+    expect(isQuiet()).toBe(false)
+    await settle()
+    const again = [...notesOf().querySelectorAll('button')].at(-1)
+    expect(again?.textContent).toBe('Yeniden ara')
+    if (again === undefined) throw new Error('no button')
+    const before = asked
+    expect(isQuiet()).toBe(true)
+    clockOfPage.later(790)
+    touch(again)
+    await settle()
+    expect(asked).toBe(before)
+    clockOfPage.later(20)
+    touch(again)
+    await settle()
+    expect(asked).toBeGreaterThan(before)
+  })
+
   it('what is said of italics is of the row as it came: it does not go while they type over them', async () => {
     const { create } = PLANTING
     if (create === undefined) throw new Error('no new rows')

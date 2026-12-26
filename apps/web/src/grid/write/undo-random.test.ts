@@ -179,6 +179,8 @@ function world(
   let isBlurred = others
   const pressedAfter = new Set<string>()
   const last = new Map<string, Value>()
+  /** Cells in which they last typed what was shown there, while an undoing of it waited. */
+  const shownAgain = new Set<string>()
   /** By cell: what the person saw there when they typed. */
   const seenWhen = new Map<string, Set<string>>()
 
@@ -270,7 +272,10 @@ function world(
       last.set(cell, value)
       pressedAfter.delete(cell)
     } else if (last.get(cell) !== value) last.delete(cell)
-    if (wasUndoing && value === now) count('the same while it is undone')
+    if (wasUndoing && value === now) {
+      count('the same while it is undone')
+      shownAgain.add(cell)
+    } else shownAgain.delete(cell)
     // --- by hand
     const isEmptied = hasRule && spot === 'material' && value === null
     if (isEmptied) neverTyped(record, (one) => one.cell === cell && !isGone(cell, one.to, wasGone))
@@ -559,6 +564,14 @@ function world(
     })
   }
 
+  /** It stood there, and since then only somebody else has written over it: no undoing, and no rule after one. */
+  const isTheirsSince = (record: string, spot: SpotName, value: Value): boolean => {
+    const all = server.commits.filter((one) => one.record === record && one.spot === spot)
+    const at = all.findLastIndex((one) => one.value === value)
+    const stood = at !== -1 || (all[0]?.before ?? null) === value
+    return stood && all.slice(at + 1).every(({ by }) => OTHERS.has(by))
+  }
+
   function check(): void {
     const by = new Map<string, string>()
     for (const { record, spot, value, before, by: who } of server.commits) {
@@ -604,7 +617,10 @@ function world(
       )
       const isWritten =
         (mine?.value ?? null) === value || server.records.get(record)?.fields[spot] === value
-      expect(isThere || isWritten, `${String(value)} in ${cell} is lost`).toBe(true)
+      // The undoing fell: what they typed was there already, and has changed nothing.
+      const isNoChange = shownAgain.has(cell) && isTheirsSince(record, spot, value)
+      const isKept = isThere || isWritten || isNoChange
+      expect(isKept, `${String(value)} in ${cell} is lost`).toBe(true)
     }
   }
 

@@ -227,6 +227,27 @@ describe('a rule has written the cell beside', () => {
     quiet(one)
   })
 
+  it('emptied once more behind a size, while its undoing waits for another: it is empty in the end', async () => {
+    const one = await ruled({ day: 'D0' })
+    one.write('r1', 'day', 'D1')
+    undo(one)
+    one.write('r1', 'material', null)
+    undo(one)
+    one.write('r1', 'size', '4')
+    one.write('r1', 'material', null)
+    for (let i = 0; i < 6 && one.store.seen().unsaved > 0; i += 1) {
+      const [asked, undone] = [one.calls.length, one.undos.length]
+      await one.last().answer()
+      if (one.calls.length === asked && undone > 0) await one.lastUndo().answer()
+    }
+    expect([...pair(one), stored(one.server, 'r1', 'day')]).toEqual(['4', null, 'D0'])
+    quiet(one)
+    // it is what was done last
+    undo(one)
+    await one.lastUndo().answer()
+    expect(pair(one)).toEqual(['4', 'M4'])
+  })
+
   it('emptied with nothing of the record behind it, it takes the place of the value', async () => {
     const one = await ruled()
     one.write('r1', 'day', 'D1')

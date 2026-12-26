@@ -1,7 +1,16 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
-import { all, click, hand, press, query, resizeGrid, setupGrid } from '../test-support.tsx'
+import {
+  all,
+  click,
+  hand,
+  press,
+  query,
+  resizeGrid,
+  scrollBy,
+  setupGrid,
+} from '../test-support.tsx'
 import type { GridView } from '../types.ts'
 import { LISTS, PLANTING, type Option } from './test-groups.tsx'
 import {
@@ -243,8 +252,13 @@ class Planter {
   }
 
   #screen(): Screen {
+    // There is room for all of it, so a browser never scrolls it: else a row above would not be drawn.
+    if (query('.grid-scroller').scrollTop !== 0) scrollBy({ top: 0 })
     const drawn = all('.grid-row.is-new')
     const ids = this.#woods.under().map(({ id }) => id)
+    // By their places they are told apart: one that is not drawn would give its name to the next.
+    if (drawn.length !== ids.length)
+      throw new Error(`${String(drawn.length)} of ${String(ids.length)} new rows are drawn`)
     /** Also of a wrong one, which is drawn as such. */
     const isCarriedIn = (record: string | undefined, name: Name): boolean =>
       record !== undefined &&
@@ -338,7 +352,13 @@ class Planter {
       if (this.#dropped.has(id)) this.#fail(`${id} was opened, and was thrown away`)
     }
     this.#openings = opened.length
-    for (const { record, changes } of sent.slice(this.#changes))
+    for (const { record, changes, requestId } of sent.slice(this.#changes)) {
+      // The same once more, as it had no answer: it is what stood there when it was sent first.
+      const body = JSON.stringify([record, changes])
+      const before = this.#requests.get(requestId)
+      if (before !== undefined && before !== body) this.#fail('another body for the same request')
+      this.#requests.set(requestId, body)
+      if (before !== undefined) continue
       for (const [field, value] of Object.entries(changes)) {
         const name = NAMES.find((one) => FIELDS[one] === field)
         const isTheirs =
@@ -350,6 +370,7 @@ class Planter {
         if (!isTheirs)
           this.#fail(`${field} of ${record} became ${JSON.stringify(value)}: that stood not there`)
       }
+    }
     this.#changes = sent.length
     this.#checkMoves()
     // An undoing that waited for the connection is done by now.
