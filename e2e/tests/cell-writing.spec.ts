@@ -151,6 +151,59 @@ test('what is typed into a cell is there after a reload; what cannot be read is 
   })
 })
 
+test('the way to a cell, pressed twice, leaves a box that writes: two values go to two rows', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner } = await site(visitor, installation)
+  const { page } = owner
+  /** What cannot be read, and the list with the way to it. */
+  const refused = async (row: number, text: string): Promise<void> => {
+    await typeAt(page, row, 'Diameter', text)
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await problems(page, 1).click()
+  }
+
+  await test.step('12 and Enter, 14 and Enter', async () => {
+    await refused(2, 'abc')
+    await button(page, 'Hücreye git').dblclick()
+    await expect(cellBox(page)).toBeFocused()
+    await expect(cellBox(page)).toHaveValue('abc')
+    await page.keyboard.press('Control+a')
+    await page.keyboard.type('12')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('14')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await says(page, 2, 'Diameter', '12 in')
+    await says(page, 3, 'Diameter', '14 in')
+    await saved(page)
+    await expect(page.locator('.write-problems')).toHaveCount(0)
+  })
+
+  await test.step('pressed in the middle of a value it leaves that in the box; a press elsewhere writes it', async () => {
+    await refused(6, 'dar')
+    await button(page, 'Hücreye git').click()
+    await page.keyboard.press('Control+a')
+    await page.keyboard.type('1')
+    await button(page, 'Hücreye git').dblclick()
+    await expect(cellBox(page)).toBeFocused()
+    await page.keyboard.type('6')
+    await expect(cellBox(page)).toHaveValue('16')
+    await (await cell(page, 9, 'Diameter')).click()
+    await says(page, 6, 'Diameter', '16 in')
+    await saved(page)
+  })
+
+  await test.step('both are there after a reload', async () => {
+    await page.reload()
+    await says(page, 2, 'Diameter', '12 in')
+    await says(page, 3, 'Diameter', '14 in')
+    await says(page, 6, 'Diameter', '16 in')
+  })
+})
+
 test('a lost connection and a page that is loaded again lose nothing', async ({
   visitor,
   installation,

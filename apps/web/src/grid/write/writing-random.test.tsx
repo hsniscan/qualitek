@@ -187,11 +187,16 @@ function dice(seed: number): (sides: number) => number {
   }
 }
 
+/** How often "Hücreye git" was pressed twice, and in the middle of a text. */
+const total = { goneTwice: 0, goneAgain: 0 }
+
 class Person {
   readonly #woods: Woods
   readonly #roll: (sides: number) => number
   /** Of its own: what else happens does not hang on whether anything was undone. */
   readonly #rollUndo: (sides: number) => number
+  /** Of its own as well: whether "Hücreye git" is pressed once more. */
+  readonly #rollAgain: (sides: number) => number
   readonly #tokens: Token[] = []
   readonly #trail: string[] = []
   /** Which tree stands where, in every state this list has had; another list has its own. */
@@ -224,6 +229,7 @@ class Person {
     past: Past,
     roll: (sides: number) => number,
     rollUndo: (sides: number) => number,
+    rollAgain: (sides: number) => number,
     order: number[],
     isKitThere: boolean,
   ) {
@@ -232,6 +238,7 @@ class Person {
     this.#past = past
     this.#roll = roll
     this.#rollUndo = rollUndo
+    this.#rollAgain = rollAgain
     this.#orders = [order]
     this.#everyOrder = [order]
     this.#isKitThere = isKitThere
@@ -417,8 +424,8 @@ class Person {
     click(element)
   }
 
-  /** `isFast`: nothing happens meanwhile, and Enter leads on. */
-  async #type(isFast = false): Promise<void> {
+  /** `isFast`: nothing happens meanwhile, and Enter leads on. `isLost`: the list changes under half of it, and back. */
+  async #type(isFast = false, isLost = false): Promise<void> {
     const text = `M${String(this.#tokens.length + 1).padStart(3, '0')}Z`
     if (this.#place !== null) {
       const { row, column, run, trees } = this.#place
@@ -442,10 +449,12 @@ class Person {
       this.#look()
       return
     }
-    const pause = !isFast && this.#roll(2) === 0 ? 1 + this.#roll(4) : -1
+    const isPaused = isLost || (!isFast && this.#roll(2) === 0)
+    const pause = isPaused ? 1 + this.#roll(4) : -1
     if (isEarly) this.#refusedAt = this.#whereNow()
     for (const [i, letter] of Array.from(text).entries()) {
-      if (i === pause) await this.#happens()
+      if (i === pause && this.#rollAgain(4) > 0) this.#goAgain()
+      if (i === pause) await (isLost ? this.#withoutAndBack() : this.#happens())
       this.#key(letter)
       if (isEarly && i === 0) {
         if (this.#cell() !== null || !this.#said().includes(COMING))
@@ -697,6 +706,30 @@ class Person {
     this.#look()
   }
 
+  /** What is half typed when its row leaves the list is not saved: once that is back they go to it. */
+  async #loseAndGo(): Promise<void> {
+    if (sheet() !== null || this.#isRefused || !this.#isKitThere) return
+    await this.#click()
+    if (sheet() !== null || this.#place?.trees.length !== 1) return
+    await this.#type(false, true)
+    await this.#go()
+  }
+  async #withoutAndBack(): Promise<void> {
+    const row = this.#rowOf(this.#cell())
+    const before = this.#order
+    const without = before.map((tree, at) => (at === row ? (this.#spare += 1) : tree))
+    this.#note('its record goes, and is back')
+    for (const order of [without, before]) {
+      const orders = [order]
+      this.#orders = orders
+      this.#everyOrder.push(order)
+      this.#woods.listLater(TOTAL, (at) => orders.at(-1)?.[at] ?? at)
+      scrollBy({ top: Math.max(row, 0) * SPACING })
+      await this.#woods.answerRows()
+      this.#look()
+    }
+  }
+
   /** From the list of what was not saved, to one of its cells; the text there is written over. */
   async #go(): Promise<void> {
     const open = sheet()
@@ -713,6 +746,12 @@ class Person {
     if (way === undefined) return
     this.#note(`the way to ${way.closest('.problem-line')?.textContent ?? ''}`)
     this.#clickBeside(way)
+    // As with a double click: the line may be another by then, or gone.
+    if (way.isConnected && this.#rollAgain(4) > 0) {
+      this.#note('  pressed twice')
+      total.goneTwice += 1
+      this.#clickBeside(way)
+    }
     this.#waits = null
     if (box() === null && this.#cell() !== null)
       this.#fail('on the way to another cell, and still in one')
@@ -721,6 +760,32 @@ class Person {
     else box()?.select()
     this.#before = this.#said()
     await settle()
+    this.#look()
+    // At once, as whoever has come to put it right.
+    if (box() !== null && this.#rollAgain(4) > 0) await this.#type(this.#rollAgain(2) === 0)
+  }
+
+  /** The way to the cell that is open, in the middle of what is typed there: nothing comes of it. */
+  #goAgain(): void {
+    const [cell, element] = [this.#cell(), box()]
+    const tree = this.#treeIn(this.#rowOf(cell))
+    if (element === null || tree === null || sheet() !== null) return
+    const number = this.#woods.rowAtServer(tree).key
+    const column = VIEW.columns[Number(cell?.getAttribute('data-column'))]?.name['tr'] ?? ''
+    const way = all('.problem-line')
+      .filter((line) => line.textContent.startsWith(`${number}${column}`))
+      .flatMap((line) => [...line.querySelectorAll('button')])
+      .find(({ textContent }) => textContent === 'Hücreye git')
+    if (way === undefined) return
+    this.#note(`the way to the open cell, ${number} ${column}`)
+    const [value, sent] = [element.value, this.#woods.sent.length]
+    this.#clickBeside(way)
+    if (box() !== element || element.value !== value || document.activeElement !== element)
+      this.#fail('the box has not stayed as it was')
+    if (this.#cell() !== cell || this.#woods.sent.length !== sent)
+      this.#fail('the way to the open cell has led elsewhere, or has written')
+    total.goneAgain += 1
+    this.#before = this.#said()
     this.#look()
   }
 
@@ -937,6 +1002,9 @@ class Person {
   }
   async step(): Promise<void> {
     if (this.#rollUndo(8) === 0) await this.#undo()
+    const isPutRight = this.#rollAgain(6)
+    if (isPutRight === 0) await this.#loseAndGo()
+    else if (isPutRight < 3) await this.#go()
     const what = this.#roll(30)
     if (what > 27) await this.#history()
     else if (what === 20) await this.#go()
@@ -1016,7 +1084,12 @@ class Person {
 /** TYPING_RUNS=400 for a long run, and TYPING_FROM=1000 for others than those. */
 const RUNS = Number(process.env['TYPING_RUNS'] ?? 24)
 const FROM = Number(process.env['TYPING_FROM'] ?? 1)
-const SEEDS = Array.from({ length: RUNS }, (_, i) => i + FROM)
+/**
+ * Runs that have come across something. 45: "Hücreye git" pressed again and again, and a box that took letters from then on
+ * and wrote none, as in run 70014 before these steps were here.
+ */
+const FOUND = [45]
+const SEEDS = [...new Set([...Array.from({ length: RUNS }, (_, i) => i + FROM), ...FOUND])]
 const STEPS = 25
 const NEW = 'only here'
 
@@ -1047,7 +1120,16 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       press('Escape')
       scrollBy({ top: 0 })
     }
-    const person = new Person(woods, names, past, roll, dice(seed + 500), order, isKitThere)
+    const person = new Person(
+      woods,
+      names,
+      past,
+      roll,
+      dice(seed + 500),
+      dice(seed + 900),
+      order,
+      isKitThere,
+    )
     await person.begin()
     for (let i = 0; i < STEPS; i += 1) await person.step()
     await person.finish()
@@ -1056,5 +1138,9 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       const rows = all('.grid-row.is-new').map((one) => one.textContent)
       expect(rows).toEqual([expect.stringContaining(NEW)])
     }
+  })
+  // A few of them alone need not come across everything.
+  it.skipIf(RUNS < 24)('and "Hücreye git" was pressed twice, and in the middle of a text', () => {
+    if (Object.values(total).includes(0)) throw new Error(JSON.stringify(total))
   })
 })
