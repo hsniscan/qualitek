@@ -11,10 +11,12 @@ export interface EffectPageProps {
   readonly locale: Locale
   readonly draft: ColumnDraft
   readonly effect: ColumnEffect
+  /** Records are also filled in in a window. */
+  readonly hasForm: boolean
 }
 
 /** What adding the column does, and for whom: read before it is saved (decision 0031, section 5). */
-export function EffectPage({ t, locale, draft, effect }: EffectPageProps): ReactElement {
+export function EffectPage({ t, locale, draft, effect, hasForm }: EffectPageProps): ReactElement {
   const say = sayDesign(locale)
   const { sees, writes, hidden } = effect
   const written = new Set(writes.map(({ role }) => role))
@@ -38,6 +40,7 @@ export function EffectPage({ t, locale, draft, effect }: EffectPageProps): React
         <h3>{draft.label.trim()}</h3>
         <p>{whatText(draft, effect, locale)}</p>
         <p>{say('effect_empty')}</p>
+        {hasForm ? <p>{say('not_in_form')}</p> : null}
         {effect.isRuleTable ? <p>{say('rule_table')}</p> : null}
       </section>
       {part('writes', writes)}

@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NewColumn, TableDesign } from '../api/views-client.ts'
 import { AS_DEFINED } from '../grid/columns/arrangement.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
+import type { GridColumn } from '../grid/types.ts'
 import { at, openShell, withMenu } from '../shell/test-support.ts'
 import { menuModule, named, PROJECT_1 } from '../test/fixtures.ts'
+import { TARIFF } from '../test/form-fixtures.ts'
 import {
   choose,
   click,
@@ -30,7 +32,7 @@ layOutGrids()
 
 const under = `/api/projects/${PROJECT_1}`
 const VIEW = `GET ${under}/views/lift_list`
-const DESIGNS = `GET ${under}/views/lift_list/design`
+const DESIGNS = `GET ${under}/views/lift_list/design?person=${user.id}`
 const ADD = `POST ${under}/views/lift_list/columns`
 const REVERT = `POST ${under}/views/lift_list/columns/revert`
 const ROWS = `POST ${under}/records/lift/query`
@@ -41,6 +43,7 @@ const QUIET = 800
 
 interface Asked {
   readonly id: string
+  readonly person: string
   readonly baseVersionId: string
   readonly column: NewColumn
   readonly confirmed: boolean
@@ -52,6 +55,15 @@ interface Now {
   columns: readonly object[]
   undo: TableDesign['undo']
   isOutdated: boolean
+  form: object | null
+  /** Who is signed in. */
+  person: string
+}
+
+/** Of a column that was added. */
+const placeOf = (column: object): TableDesign['places'] => {
+  const { path: after, label } = column as GridColumn
+  return after.startsWith('field_') ? [{ after, label }] : []
 }
 
 function server(first: Partial<Now>): {
@@ -60,10 +72,16 @@ function server(first: Partial<Now>): {
 } {
   const now: Now = {
     ...{ version: 1, mayDesign: true, columns: LIFT_COLUMNS, undo: null, isOutdated: false },
+    ...{ form: null, person: user.id },
     ...first,
   }
   const stamp = (): string => `stamp-${String(now.version)}`
   const base = (): string => `version-${String(now.version)}`
+  /** Of a page that is somebody else's nothing is done. */
+  const forWhom =
+    (handler: Handler): Handler =>
+    (body) =>
+      (body as Asked).person === now.person ? handler(body) : fail(409, 'person_changed')(body)
   const done = (id: string, status = 201): Handler =>
     ok(
       {
@@ -79,7 +97,7 @@ function server(first: Partial<Now>): {
         ok({
           ...{ id: 'lift_list', stamp: stamp(), person: user.id, recordType: 'lift' },
           ...{ label: named('Asansör listesi'), edit: 'inline', lists: {}, filters: [], saved: [] },
-          ...{ sort: [], waits: null, form: null, arrangement: AS_DEFINED },
+          ...{ sort: [], waits: null, form: now.form, arrangement: AS_DEFINED },
           ...{ columns: now.columns, ...(now.mayDesign ? { design: true } : {}) },
         })(body),
       [ROWS]: (body) =>
@@ -91,8 +109,9 @@ function server(first: Partial<Now>): {
       [DESIGNS]: (body) =>
         ok({
           ...{ ...DESIGN, baseVersionId: base(), isOutdated: now.isOutdated, undo: now.undo },
+          places: [...DESIGN.places, ...now.columns.flatMap(placeOf)],
         })(body),
-      [ADD]: (body) => {
+      [ADD]: forWhom((body) => {
         const { id, baseVersionId, column, confirmed } = body as Asked
         if (now.undo?.patchId === id) return done(id, 200)(body)
         if (baseVersionId !== base()) return fail(409, 'definition_changed')(body)
@@ -103,14 +122,15 @@ function server(first: Partial<Now>): {
         now.columns = [...LIFT_COLUMNS, added]
         now.undo = undoOf(id, false, column.label)
         return done(id)(body)
-      },
-      [REVERT]: (body) => {
-        const { id } = body as { readonly id: string }
+      }),
+      [REVERT]: forWhom((body) => {
+        const { id, patchId } = body as { readonly id: string; readonly patchId: string }
+        if (patchId !== now.undo?.patchId) return fail(409, 'not_latest')(body)
         now.version += 1
         now.columns = LIFT_COLUMNS
         now.undo = null
         return done(id)(body)
-      },
+      }),
     },
   }
 }
@@ -155,6 +175,13 @@ const labelled = (name: string): HTMLInputElement & HTMLSelectElement => {
   return label.control as HTMLInputElement & HTMLSelectElement
 }
 const nameBox = (): HTMLInputElement => labelled('Sütunun adı')
+const press = (key: string): void => {
+  act(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+    )
+  })
+}
 const escape = (): void => {
   act(() => {
     panel()?.dispatchEvent(new Event('cancel', { cancelable: true }))
@@ -461,7 +488,6 @@ describe('what the server refuses is said in words of the panel', () => {
   it.each([
     ['definition_outdated', 409, 'Bu proje hazır paketin eski sürümüyle kurulmuş'],
     ['project_archived', 409, 'Bu proje arşivlendi.'],
-    ['forbidden', 403, 'Bu tabloyu düzenleme yetkiniz artık yok.'],
     ['table_full', 409, 'Bu tablo en çok sayıda sütuna ulaştı'],
     ['table_change_limit_reached', 429, 'Bu projede bir günde yapılabilecek tablo değişikliği'],
     ['column_rejected', 422, 'Sütun bu haliyle eklenemiyor. Hiçbir şey değişmedi.'],
@@ -586,6 +612,233 @@ describe('taking the last one back', () => {
     await pass(50)
     expect(alert()).toContain(text)
     expect(find('Geri al')).toBeUndefined()
+  })
+})
+
+const comeBack = async (): Promise<void> => {
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await pass(50)
+}
+const OF_OTHER = 'patch-of-somebody-else'
+/** Somebody else adds a column. */
+const theirs = ({ now }: Site): void => {
+  const column = { path: 'field_theirs', label: named('Onlarınki'), name: named('Onlarınki') }
+  now.version += 1
+  now.columns = [...now.columns, { ...column, type: 'text' }]
+  now.undo = undoOf(OF_OTHER, false, 'Onlarınki')
+}
+
+describe('the button takes back what is named beside it', () => {
+  it('and not what somebody else has added since: that is named first', async () => {
+    const site = await toEffect()
+    await click(button('Herkes için ekle'))
+    await pass(QUIET)
+    expect(band()).toContain('Boya eklendi.')
+    theirs(site)
+    await comeBack()
+    expect(band()).toBe('')
+    expect(said()).toContain('Son değişiklik: Onlarınki eklendi.')
+    expect(said()).not.toContain('Boya eklendi.')
+    // Whoever was about to press meant their own.
+    expect(isShut('Geri al')).toBe(true)
+    await click(button('Geri al'))
+    expect(sent(site, REVERT)).toEqual([])
+    // Their own is still told from the others.
+    expect(said()).toContain('Tarih, yeni eklendi')
+    await pass(QUIET)
+    await click(button('Geri al'))
+    await pass(50)
+    expect(sent(site, REVERT)).toMatchObject([{ patchId: OF_OTHER, person: user.id }])
+    expect(band()).toContain('Onlarınki geri alındı.')
+  })
+
+  it('also when that is only read once the button was pressed', async () => {
+    const site = await toEffect()
+    await click(button('Herkes için ekle'))
+    await pass(QUIET)
+    const own = site.now.undo?.patchId
+    theirs(site)
+    await click(button('Geri al'))
+    await pass(50)
+    expect(sent(site, REVERT)).toMatchObject([{ patchId: own }])
+    expect(alert()).toContain('Yalnız en son değişiklik geri alınabilir.')
+    expect(said()).toContain('Son değişiklik: Onlarınki eklendi.')
+    expect(site.now.undo?.patchId).toBe(OF_OTHER)
+  })
+
+  it('one that somebody else has taken back is not said to be there', async () => {
+    const site = await toEffect()
+    await click(button('Herkes için ekle'))
+    await pass(QUIET)
+    Object.assign(site.now, { version: 9, columns: LIFT_COLUMNS, undo: null })
+    await comeBack()
+    expect(band()).toBe('')
+    expect(said()).not.toContain('Boya')
+    expect(find('Geri al')).toBeUndefined()
+  })
+})
+
+const LOCKED = 'Bu tabloyu artık düzenleyemezsiniz.'
+describe('they may change the table no more', () => {
+  const ROLES = /Yönetici|Mühendis|İzleyen|Taşeron/
+
+  it.each([
+    ['forbidden', 403],
+    ['not_found', 404],
+  ])('%s: what was read goes at once, before the table is read anew', async (code, status) => {
+    const site = await toEffect()
+    expect(said()).toMatch(ROLES)
+    site.api.routes.set(ADD, fail(status, code))
+    site.api.routes.set(VIEW, hang)
+    await click(button('Herkes için ekle'))
+    await pass(10)
+    expect(alert()).toBe(`${LOCKED} Sütun eklenmedi.`)
+    expect(said()).toContain('Yazdığınız: Boya')
+    expect(said()).not.toMatch(ROLES)
+    expect(find('Herkes için ekle')).toBeUndefined()
+    // The rows and the names of the columns were read with the same rights.
+    expect(grid()).toBeNull()
+  })
+
+  it('it is said as the panel opens too, and is not asked without end', async () => {
+    const { api } = await openPanel({}, { [DESIGNS]: fail(403, 'forbidden') })
+    await pass(3_000)
+    expect(alert()).toBe(LOCKED)
+    expect(all('.design-list li')).toEqual([])
+    expect(api.calledWith(DESIGNS)).toHaveLength(1)
+    expect(api.calledWith(VIEW)).toHaveLength(2)
+  })
+
+  it('while nobody knows whether the column was added: it is not said that it was not', async () => {
+    const site = await toEffect()
+    site.api.routes.set(ADD, networkDown)
+    await click(button('Herkes için ekle'))
+    await pass(3_000)
+    Object.assign(site.now, { version: 2, mayDesign: false })
+    await comeBack()
+    expect(alert()).toBe(`${LOCKED} Son yaptığınızın kaydedilip kaydedilmediği bilinmiyor.`)
+    expect(said()).not.toContain('Sütun eklenmedi')
+  })
+})
+
+describe('somebody else has signed in in another tab', () => {
+  const ME = 'GET /api/auth/me'
+
+  it.each([
+    [
+      'the summary is asked for',
+      async (): Promise<void> => {
+        await fill()
+        await click(button('Devam'))
+      },
+    ],
+    [
+      'the list is read',
+      async (site: Site): Promise<void> => {
+        site.now.version += 1
+        await comeBack()
+      },
+    ],
+  ] as const)('the panel goes at once when %s', async (_, act_) => {
+    const site = await openPanel()
+    site.now.person = 'somebody-else'
+    site.api.routes.set(DESIGNS, fail(409, 'person_changed'))
+    const asking = gate()
+    site.api.routes.set(ME, asking.handler)
+    const before = site.api.calledWith(ME).length
+    await act_(site)
+    await pass(50)
+    expect(site.api.calledWith(ME).length).toBeGreaterThan(before)
+    expect(panel()).toBeNull()
+    await act(() => asking.release(networkDown))
+    await pass(50)
+    expect(getContainer().textContent).toContain('Bu sekme kapanan bir oturuma ait.')
+  })
+
+  it('and with it goes the summary when the column is agreed to; nothing is added', async () => {
+    const site = await toEffect()
+    site.now.person = 'somebody-else'
+    site.api.routes.set(ME, hang)
+    await click(button('Herkes için ekle'))
+    await pass(10)
+    expect(panel()).toBeNull()
+    expect(site.now.version).toBe(1)
+    expect(sent(site).map(({ person }) => person)).toEqual([user.id, user.id])
+  })
+
+  it('and when the table under it hears of it first', async () => {
+    const no = {
+      ...{ path: 'lift_no', label: named('Asansör no'), name: named('Asansör no'), type: 'text' },
+      write: { field: 'lift_no', required: false },
+    }
+    const row = {
+      ...{ id: 'lift-1', version: 1, key: 'A1', closed: [], values: { lift_no: 'A1' } },
+      can: { delete: false, assign: false, writable: 0 },
+    }
+    const rows = { rows: [row], hasMore: false, stamp: 'stamp-1', writableSets: [['lift_no']] }
+    const columns = [no, ...LIFT_COLUMNS.slice(1)]
+    const site = await page({ columns }, { [ROWS]: ok(rows) })
+    const saving = gate()
+    site.api.routes.set(`POST ${under}/records/lift/lift-1/update`, saving.handler)
+    site.api.routes.set(ME, hang)
+    await click(grid()?.querySelector('[data-row="0"] [data-column="0"]') as HTMLElement)
+    press('A')
+    type(document.querySelector<HTMLInputElement>('.cell-box') as HTMLInputElement, 'A2')
+    press('Enter')
+    await pass(50)
+    expect(sent(site, `POST ${under}/records/lift/lift-1/update`)).toHaveLength(1)
+    await click(button('Sütunlar'))
+    await click(button('Tabloyu düzenle'))
+    await act(() => vi.dynamicImportSettled())
+    await pass(QUIET)
+    expect(panel()).not.toBeNull()
+    await act(() => saving.release(fail(409, 'person_changed')))
+    await pass(50)
+    expect(panel()).toBeNull()
+    expect(getContainer().textContent).toContain('Bu sekme kapanan bir oturuma ait.')
+  })
+})
+
+describe('the browser asks before the tab is closed', () => {
+  const isAsked = (): boolean => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+
+  it('while something is typed or on its way, and not otherwise', async () => {
+    const site = await openPanel()
+    expect(isAsked()).toBe(false)
+    await fill()
+    expect(isAsked()).toBe(true)
+    await click(button('Devam'))
+    await pass(QUIET)
+    await click(button('Herkes için ekle'))
+    await pass(QUIET)
+    expect(isAsked()).toBe(false)
+    const own = site.api.routes.get(REVERT) as Handler
+    const undoing = gate()
+    site.api.routes.set(REVERT, undoing.handler)
+    await click(button('Geri al'))
+    expect(isAsked()).toBe(true)
+    await act(() => undoing.release(own))
+    await pass(50)
+    expect(isAsked()).toBe(false)
+  })
+})
+
+describe('the window records are filled in in', () => {
+  const NOT_THERE = 'Kayıt ekleme penceresinde çıkmaz; tabloda, kendi hücresine yazılır.'
+
+  it('does not have the column, and the summary says so', async () => {
+    await toEffect({ form: TARIFF })
+    expect(said()).toContain(NOT_THERE)
+  })
+  it('is not spoken of where there is none', async () => {
+    await toEffect()
+    expect(said()).not.toContain('penceresinde')
   })
 })
 

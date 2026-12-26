@@ -102,7 +102,8 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
     ...{ onOtherPerson, onSignInAgain, onOutdated },
   })
   const { window: designPanel, ...design } = useDesignPanel({
-    ...{ context, views: clients.views, projectId, table, timeZone, onRenew },
+    ...{ context, views: clients.views, projectId, person, table, timeZone },
+    ...{ onRenew, onOtherPerson },
   })
   // As the table (WriteScreen.tsx): the session is somebody else's.
   const store = writes?.store

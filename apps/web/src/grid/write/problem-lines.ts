@@ -13,7 +13,7 @@ import type { DrawnCell, Problem } from './writes-seen.ts'
 
 export interface ProblemCell {
   readonly record: string
-  /** Undefined: it was typed in another table, which has a column that this one has not. */
+  /** Undefined: it was typed in another table, which has a column that this one has not, or the column is gone. */
   readonly column: GridColumn | undefined
   readonly cell: DrawnCell
 }

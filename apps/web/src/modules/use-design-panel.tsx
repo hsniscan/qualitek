@@ -10,17 +10,20 @@ export interface DesignPanelOptions {
   readonly context: CellContext
   readonly views: ViewsClient
   readonly projectId: string
+  /** On whose behalf it is done: whose page this is, and not who is signed in by the time it is sent. */
+  readonly person: string
   readonly table: TableNow
   /** Of the project: when the last change was made there. */
   readonly timeZone: string
   /** The table is another one now, or may be: it is read anew. */
   readonly onRenew: () => void
+  readonly onOtherPerson: () => Promise<void>
 }
 
 export interface TableDesigner {
   /** `path`: the column they are at. Undefined: this person changes no table. */
   readonly open: ((path: string | null) => void) | undefined
-  /** The panel could not be loaded. */
+  /** The panel could not be loaded, or was taken away. */
   readonly note: ReactElement | null
   /** While it is open: also over a table that is read anew. */
   readonly window: ReactElement | null
@@ -42,7 +45,7 @@ interface Open {
 
 /** "Tabloyu düzenle": the panel in which a table is changed for everybody in the project (decision 0031). */
 export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
-  const { context, views, projectId, table, timeZone, onRenew } = options
+  const { context, views, projectId, person, table, timeZone, onRenew, onOtherPerson } = options
   const { view, isClosed } = table
   const mayDesign = view.design === true && !isClosed
   /** What the panel takes is on its way: for the column they were at. */
@@ -50,7 +53,16 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
   const [open, setOpen] = useState<Open | null>(null)
   const [added, setAdded] = useState<string | null>(null)
   const [leadTo, setLeadTo] = useState<string | null>(null)
+  /** The session was somebody else's, and nobody could say whose it is, or it is theirs again. */
+  const [isOfOther, setIsOfOther] = useState(false)
   const latest = useLatest({ view, onRenew })
+  const isHere = useRef(true)
+  useEffect(() => {
+    isHere.current = true
+    return () => {
+      isHere.current = false
+    }
+  }, [])
   const { part, hasFailed } = useLate(
     loadDesigning,
     { isNear: false, isWanted: asked !== null },
@@ -62,19 +74,29 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
   const begin = (path: string | null, { createDesignRun }: TableDesigning): void => {
     const { id } = view
     const run = createDesignRun({
-      read: () => views.design(projectId, id),
-      add: (what) => views.addColumn(projectId, id, what),
-      revert: (what) => views.revertColumn(projectId, id, what),
+      read: () => views.design(projectId, id, person),
+      add: (what) => views.addColumn(projectId, id, { ...what, person }),
+      revert: (what) => views.revertColumn(projectId, id, { ...what, person }),
       columns: () => latest.current.view.columns,
       at: path,
       onChanged: () => {
-        const { done } = run.seen()
-        setAdded(done?.was === 'added' ? done.field : null)
+        setAdded(run.seen().added)
         latest.current.onRenew()
+      },
+      onOtherPerson: () => {
+        setOpen(null)
+        void onOtherPerson().then(() => {
+          // Whoever is here now has another page.
+          if (!isHere.current) return
+          setIsOfOther(true)
+          // What was sent last may be done: the table shows whether it is.
+          if (run.seen().isUnsettled) latest.current.onRenew()
+        })
       },
     })
     run.open()
     setLeadTo(null)
+    setIsOfOther(false)
     setOpen({ id: crypto.randomUUID(), run })
   }
   const beginning = useLatest(begin)
@@ -91,15 +113,16 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
   useEffect(() => {
     if (seenView.current === view) return
     seenView.current = view
-    run?.renewed()
-  }, [view, run])
+    // Of a table they may change no more nothing is asked.
+    if (mayDesign) run?.renewed()
+  }, [view, run, mayDesign])
   useEffect(() => () => run?.stop(), [run])
 
   const close = (): void => {
     const seen = run?.seen()
     // What was sent last may be done: the table shows whether it is.
     if (seen?.isUnsettled === true) onRenew()
-    if (seen?.done?.was === 'added') setLeadTo(seen.done.field)
+    if (seen !== undefined && seen.added !== null) setLeadTo(seen.added)
     setOpen(null)
   }
   // The button they came from is another one when the table was read anew: nothing has given it the focus back.
@@ -121,17 +144,19 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
           else begin(path, part)
         }
       : undefined,
-    note: hasFailed ? (
-      <p role="alert" className="table-note">
-        {context.t('table_add_failed')}
-      </p>
-    ) : null,
+    note:
+      hasFailed || isOfOther ? (
+        <p role="alert" className="table-note">
+          {context.t(isOfOther ? 'error_person_changed' : 'table_add_failed')}
+        </p>
+      ) : null,
     window:
       open === null || part === null ? null : (
         <part.DesignPanel
           key={open.id}
           {...{ context, timeZone, isClosed: !mayDesign, onClose: close }}
           {...{ run: open.run, label: view.label, columns: view.columns }}
+          hasForm={view.form !== null}
         />
       ),
     ...{ added, leadTo, onLed },

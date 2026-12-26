@@ -67,6 +67,7 @@ export const designTr = {
   whole_number: 'Tam sayı',
   effect_what: '{type}. {table} tablosunda, {place} durur.',
   effect_empty: 'Bütün kayıtlarda boş başlar; girilmiş hiçbir bilgi değişmez.',
+  not_in_form: 'Kayıt ekleme penceresinde çıkmaz; tabloda, kendi hücresine yazılır.',
   writes: 'Görür ve yazar',
   sees: 'Görür, yazamaz',
   hidden: 'Siz açmadıkça görmez',
@@ -94,8 +95,6 @@ export const designTr = {
     'Projede arka arkaya değişiklik kaydediliyor. Yazdıklarınız duruyor; biraz sonra yeniden deneyin.',
   not_latest:
     'Bu sütun eklendikten sonra projede başka bir değişiklik yapılmış. Yalnız en son değişiklik geri alınabilir.',
-  forbidden: 'Bu tabloyu düzenleme yetkiniz artık yok.',
-  not_found: 'Bu tablo projede artık yok ya da size kapalı.',
   archived: 'Bu proje arşivlendi. Arşivdeki projenin tabloları değiştirilemez.',
   add_unknown:
     'Sunucudan cevap alınamadı; sütunun eklenip eklenmediği bilinmiyor. Yeniden basın: aynı sütun ikinci kez eklenmez.',
@@ -186,6 +185,8 @@ export const designEn: Readonly<Record<DesignMessageKey, string>> = {
   whole_number: 'Whole number',
   effect_what: '{type}. In {table}, {place}.',
   effect_empty: 'It starts empty in every record; nothing that was entered changes.',
+  not_in_form:
+    'It is not in the window a record is added in; it is filled in in the table, in its own cell.',
   writes: 'See it and write in it',
   sees: 'See it, but cannot write in it',
   hidden: 'Do not see it unless you open it',
@@ -216,8 +217,6 @@ export const designEn: Readonly<Record<DesignMessageKey, string>> = {
     'Changes are being saved in the project one after another. What you typed is still here; try again in a moment.',
   not_latest:
     'Something else was changed in the project after this column was added. Only the last change can be undone.',
-  forbidden: 'You may no longer edit this table.',
-  not_found: 'This table is no longer in the project, or is closed to you.',
   archived: 'This project was archived. The tables of an archived project cannot be changed.',
   add_unknown:
     'The server did not answer; it is not known whether the column was added. Press again: the same column is not added twice.',

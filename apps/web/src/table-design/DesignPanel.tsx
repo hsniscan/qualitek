@@ -21,7 +21,7 @@ import { ChangeBand } from './ChangeBand.tsx'
 import { ColumnForm } from './ColumnForm.tsx'
 import { ColumnPlaces } from './ColumnPlaces.tsx'
 import { isTyped } from './column-draft.ts'
-import { isKept, type DesignRun, type DesignSeen } from './design-run.ts'
+import { changeOf, isKept, type DesignRun, type DesignSeen } from './design-run.ts'
 import { boxOf, errorOf, saidText, workText } from './design-text.ts'
 import { EffectPage } from './EffectPage.tsx'
 import { sayDesign, type SayDesign } from './messages-design.ts'
@@ -34,6 +34,8 @@ export interface DesignPanelProps {
   /** What the table is called. */
   readonly label: Label
   readonly columns: readonly GridColumn[]
+  /** Records are also filled in in a window: the new column is not in it. */
+  readonly hasForm: boolean
   /** They may not change it any more: what they typed is only read. */
   readonly isClosed: boolean
   readonly onClose: () => void
@@ -47,10 +49,11 @@ type Way = 'list' | 'table'
  * on every page that it is for everybody; nothing is saved before they have read what comes of it.
  */
 export function DesignPanel(props: DesignPanelProps): ReactElement {
-  const { context, timeZone, run, label, columns, isClosed, onClose } = props
+  const { context, timeZone, run, label, columns, hasForm, onClose } = props
   const { t, locale } = context
   const seen = useSyncExternalStore(run.subscribe, run.seen)
-  const { stage, turn, design, draft, effect, work, said, done } = seen
+  const { stage, turn, design, draft, effect, work, said } = seen
+  const isClosed = props.isClosed || seen.isShut
   const say = sayDesign(locale)
   const formId = useId()
   const stepRef = useRef<HTMLDivElement>(null)
@@ -69,6 +72,15 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
     seenTurn.current = turn
     hush()
   }, [turn, hush])
+  // Nor may another change come under a finger that was about to take one back, or to add.
+  const change = changeOf(seen)
+  const offered = design === null ? undefined : (change?.undo?.patchId ?? null)
+  const seenOffer = useRef(offered)
+  useLayoutEffect(() => {
+    const before = seenOffer.current
+    seenOffer.current = offered
+    if (before !== undefined && before !== offered) hush()
+  }, [offered, hush])
   useEffect(() => {
     const step = stepRef.current
     const body = step?.closest('.filter-panel-body')
@@ -147,7 +159,9 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               <ChangeBand
                 {...{ locale, timeZone, seen }}
                 isQuiet={quiet.isOn}
-                onUndo={pressed(run.undo)}
+                onUndo={(patchId) => {
+                  if (!quiet.isNow()) run.undo(patchId)
+                }}
               />
             )}
             <div className="columns-all design-band">
@@ -164,8 +178,8 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
             {isClosed ? null : <AlertBox lines={text === null || at !== null ? [] : [text]} />}
             <p role="status" className={busy === null ? 'visually-hidden' : 'design-busy'}>
               {busy}
-              {busy === null && done !== null
-                ? say(done.was, { name: labelText(done.label, locale, '') })
+              {busy === null && change !== null && change.is !== 'last'
+                ? say(change.is, { name: labelText(change.label, locale, '') })
                 : null}
             </p>
             <Buttons
@@ -198,7 +212,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               onNext={pressed(run.next)}
             />
           ) : stage === 'effect' && effect !== null ? (
-            <EffectPage {...{ t, locale, draft, effect }} />
+            <EffectPage {...{ t, locale, draft, effect, hasForm }} />
           ) : (
             <ListPage
               {...{ say, seen, columns, context }}
@@ -240,7 +254,7 @@ interface ListPageProps {
 
 function ListPage(props: ListPageProps): ReactElement {
   const { say, seen, columns, context, isQuiet, onAdd, onRead } = props
-  const { design, unread, done, work } = seen
+  const { design, unread, added, work } = seen
   if (unread !== null)
     return (
       <div className="design-pad">
@@ -273,10 +287,7 @@ function ListPage(props: ListPageProps): ReactElement {
           </button>
         )}
       </div>
-      <ColumnPlaces
-        {...{ columns, locale: context.locale, places: design.places }}
-        added={done?.was === 'added' ? done.field : null}
-      />
+      <ColumnPlaces {...{ columns, added, locale: context.locale, places: design.places }} />
     </>
   )
 }

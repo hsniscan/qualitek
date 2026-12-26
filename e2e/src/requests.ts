@@ -25,8 +25,15 @@ async function post(
 }
 
 /** The visitor must have a page of the site open: its address says where the site is. */
-export async function register(visitor: Visitor, { name, email, password }: Person): Promise<void> {
+export async function register(visitor: Visitor, person: Person): Promise<void> {
   await visitor.page.goto('/')
+  await registerElsewhere(visitor, person)
+}
+/** In another tab of the same browser: the page that is open is still that of whoever was here before. */
+export async function registerElsewhere(
+  visitor: Visitor,
+  { name, email, password }: Person,
+): Promise<void> {
   const rest = { displayName: name, email, locale: 'tr' }
   await password.use((value) => post(visitor, '/api/auth/register', { ...rest, password: value }))
 }

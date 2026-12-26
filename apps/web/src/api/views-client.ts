@@ -343,8 +343,11 @@ export interface ViewsClient {
     viewId: string,
     asked: { readonly person: string; readonly arrangement: Arrangement },
   ): Promise<ApiResult<unknown>>
-  /** not_found, forbidden: they may not, or not any more. */
-  design(projectId: string, viewId: string): Promise<ApiResult<TableDesign>>
+  /**
+   * not_found, forbidden: they may not, or not any more. `person`, of all three: for whom the page was opened;
+   * person_changed: another tab has signed in as somebody else, and nothing was done.
+   */
+  design(projectId: string, viewId: string, person: string): Promise<ApiResult<TableDesign>>
   /**
    * `confirmed: false` only says what it would do. One that was done before under the same `id` is answered as it was
    * then, and is not done again.
@@ -354,6 +357,7 @@ export interface ViewsClient {
     viewId: string,
     asked: {
       readonly id: string
+      readonly person: string
       readonly baseVersionId: string
       readonly column: NewColumn
       readonly confirmed: boolean
@@ -363,7 +367,7 @@ export interface ViewsClient {
   revertColumn(
     projectId: string,
     viewId: string,
-    asked: { readonly id: string; readonly patchId: string },
+    asked: { readonly id: string; readonly person: string; readonly patchId: string },
   ): Promise<ApiResult<AppliedColumn>>
 }
 
@@ -376,8 +380,10 @@ export function createViewsClient(api: ApiClient): ViewsClient {
     view: (projectId, viewId) => api.request('GET', at(projectId, viewId), viewSchema),
     saveArrangement: (projectId, viewId, asked) =>
       api.request('POST', `${at(projectId, viewId)}/arrangement`, z.object({}), asked),
-    design: (projectId, viewId) =>
-      api.request('GET', `${at(projectId, viewId)}/design`, designSchema),
+    design: (projectId, viewId, person) => {
+      const path = `${at(projectId, viewId)}/design?person=${segment(person)}`
+      return api.request('GET', path, designSchema)
+    },
     addColumn: (projectId, viewId, asked) =>
       api.request('POST', `${at(projectId, viewId)}/columns`, addedSchema, asked),
     revertColumn: async (projectId, viewId, asked) => {

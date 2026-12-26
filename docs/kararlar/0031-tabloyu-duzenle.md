@@ -259,10 +259,13 @@ Yeni `apps/web/src/table-design/` (`DesignPanel`, `ColumnForm`, `EffectPage`, `u
 - **Özet sayfası** kayıt sayısını yazmaz (etki yalnız tanımdan çıkar) ve sütunun yalnız boşken geri alınabildiğini söyler.
 - **Araya giren değişiklik:** özet görülmeden önce ise sessizce yeni sürümle sorulur; görüldükten sonra ise özet yenilenir, bunu söyler ve yeniden onay ister. Seçilen yer kalkmışsa forma dönülür. Ard arda üç yenilemeden sonra durur ve söyler.
 - **Cevap kaybolursa** istek aynı kimlikle bir kez daha gider; yine gelmezse "bilinmiyor" yazar. O haldeyken "Geri dön" kapalıdır (başka ad ikinci sütun açardı); kişi yeniden dener ya da bırakır, bırakınca tablo ve liste yeniden okunur.
-- **Yetki giderse** panel yerinde kalır ama tanımdan okunmuş her şey kalkar; yalnız kişinin yazdığı ad durur.
+- **Yetki giderse** panel yerinde kalır ama tanımdan okunmuş her şey kalkar; yalnız kişinin yazdığı ad durur. Bunu ilk söyleyen cevap yeter (`forbidden`, `not_found`): tablonun yeniden okunması beklenmez, tablo da o anda yeniden okunur.
+- **"Geri al" yalnız yanında adı yazan değişikliği geri alır.** Ad da düğme de tek yerden, sunucunun söylediği son değişiklikten çıkar (`changeOf`); düğme ekranda okunan değişikliğin kimliğini verir, `design-run.ts` başkasını göndermez. Başkası araya girince "eklendi" yazısı kalkar, onunkinin adı gelir ve düğme 0,7 saniye basış almaz. Geri alma yoldayken gelen okuma beklemeye alınır.
 - Üst üste gelen basışlar: her yeni sayfanın düğmeleri 0,7 saniye basış almaz (`useQuiet`); "Devam"a çift basmak sütunu eklemez.
 - Eklenen sütun, sayfa açık kaldıkça tabloda açık mavi durur.
-- Panelin istekleri kişinin kimliğini taşımaz ("Roller" sayfası gibi): başka sekmede başka kişi oturum açtıysa ve o da yetkiliyse istek onun adına yapılır. Tablo bunu sonraki cevapta anlar.
+- Panelin üç isteği de sayfayı açan kişinin kimliğini taşır. `person_changed` gelince panel o anda kapanır ve kimin oturumda olduğu sorulur; öğrenilemezse tablonun üstünde söylenir.
+- Kayıt ekleme penceresi olan tabloda özet, sütunun o pencerede çıkmadığını söyler (§6: sütun eklemek formu değiştirmez).
+- Geri alınmış ya da kişiye kapanmış sütuna yazılan metin "kaydedilmedi" listesinde "Tabloda artık olmayan bir sütun" adıyla durur.
 
 ### Kabul ölçütleri ve testleri
 

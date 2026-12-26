@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../api/contract.ts'
 import type { AddedColumn, AppliedColumn, TableDesign } from '../api/views-client.ts'
 import type { ColumnDraft } from './column-draft.ts'
-import { createDesignRun, isKept, type DesignRun, type DesignSeen } from './design-run.ts'
+import { changeOf, createDesignRun, isKept, type DesignRun, type DesignSeen } from './design-run.ts'
 import { applied, DESIGN, EFFECT, LIFT_COLUMNS, no, undoOf, yes } from './test-design.ts'
 
 // "Tabloyu düzenle" without its looks (decision 0031, sections 2 and 5): nothing is added before what it does was read,
@@ -21,8 +21,10 @@ interface World {
   /** How often the table was told that it is another one. */
   readonly changes: () => number
   readonly reads: () => number
+  /** How often it was said that somebody else is here. */
+  readonly others: () => number
   /** What comes next, in turn; then the usual answer. */
-  readonly designs: ApiResult<TableDesign>[]
+  readonly designs: (ApiResult<TableDesign> | Promise<ApiResult<TableDesign>>)[]
   readonly adds: ApiResult<AddedColumn>[]
   readonly reverts: ApiResult<AppliedColumn>[]
 }
@@ -31,7 +33,9 @@ const effect: ApiResult<AddedColumn> = yes({ result: 'effect', effect: EFFECT })
 const done = (id: string): ApiResult<AddedColumn> => yes({ result: 'applied', change: applied(id) })
 
 function world(at: string | null = 'load'): World {
-  let [changes, reads] = [0, 0]
+  let [changes, reads, others] = [0, 0, 0]
+  /** What can be taken back by now, as the server has it. */
+  let undo: TableDesign['undo'] = null
   const designs: World['designs'] = []
   const adds: World['adds'] = []
   const reverts: World['reverts'] = []
@@ -40,25 +44,35 @@ function world(at: string | null = 'load'): World {
   const run = createDesignRun({
     read: () => {
       reads += 1
-      return Promise.resolve(designs.shift() ?? yes(DESIGN))
+      return Promise.resolve(designs.shift() ?? yes({ ...DESIGN, undo }))
     },
     add: (asked) => {
       added.push(asked)
-      return Promise.resolve(adds.shift() ?? (asked.confirmed ? done(asked.id) : effect))
+      const told = adds.shift()
+      if (told !== undefined) return Promise.resolve(told)
+      if (!asked.confirmed) return Promise.resolve(effect)
+      undo = undoOf(asked.id)
+      return Promise.resolve(done(asked.id))
     },
     revert: (asked) => {
       reverted.push(asked)
-      return Promise.resolve(reverts.shift() ?? yes(applied(asked.id, { versionId: 'version-3' })))
+      const told = reverts.shift()
+      if (told !== undefined) return Promise.resolve(told)
+      undo = null
+      return Promise.resolve(yes(applied(asked.id, { versionId: 'version-3' })))
     },
     columns: () => LIFT_COLUMNS,
     at,
     onChanged: () => {
       changes += 1
     },
+    onOtherPerson: () => {
+      others += 1
+    },
   })
   return {
     ...{ run, added, reverted, designs, adds, reverts },
-    ...{ changes: () => changes, reads: () => reads },
+    ...{ changes: () => changes, reads: () => reads, others: () => others },
   }
 }
 
@@ -134,7 +148,7 @@ describe('what a column does is read before it is added', () => {
     expect(stage).toBe('list')
     expect(what).toMatchObject({ was: 'added', field: 'field_0a1b2c3d4e5f', patchId: asked?.id })
     expect([draft.label, isUnsettled, isKept(one.run.seen())]).toEqual(['', false, false])
-    expect(design).toEqual(DESIGN)
+    expect(design).toEqual({ ...DESIGN, undo: undoOf(asked?.id ?? '') })
     expect(one.changes()).toBe(1)
   })
 
@@ -376,8 +390,7 @@ describe('taking the last one back', () => {
 
   it('is offered at once for one that was just added, before the list is read again', async () => {
     const one = await shown()
-    const held = new Promise<ApiResult<TableDesign>>(() => undefined)
-    one.designs.push(held as unknown as ApiResult<TableDesign>)
+    one.designs.push(new Promise(() => undefined))
     one.run.agree()
     await settle()
     const { design, done: what } = one.run.seen()
@@ -387,8 +400,8 @@ describe('taking the last one back', () => {
 
   it('sends one request, says what is gone and has the table read anew', async () => {
     const one = await withUndo()
-    one.run.undo()
-    one.run.undo()
+    one.run.undo('patch-1')
+    one.run.undo('patch-1')
     await settle()
     expect(one.reverted).toEqual([{ id: expect.any(String) as string, patchId: 'patch-1' }])
     expect(one.run.seen()).toMatchObject({ done: { was: 'undone' }, design: { undo: null } })
@@ -397,37 +410,41 @@ describe('taking the last one back', () => {
 
   it('is not done where something was written into the column', async () => {
     const one = await withUndo(true)
-    one.run.undo()
+    one.run.undo('patch-1')
     await settle()
     expect(one.reverted).toEqual([])
   })
 
-  it.each(['column_in_use', 'not_latest'] as const)(
+  it.each([
+    ['column_in_use', 0],
+    // The table is another one by now.
+    ['not_latest', 1],
+  ] as const)(
     'refused with %s: it says so, and reads what can be taken back by now',
-    async (code) => {
+    async (code, changes) => {
       const one = await withUndo()
       one.reverts.push(no(code))
       one.designs.push(yes({ ...DESIGN, undo: undoOf('patch-1', true) }))
-      one.run.undo()
+      one.run.undo('patch-1')
       await settle()
       expect(one.run.seen()).toMatchObject({
         ...{ work: null, said: { is: 'refused', by: 'undoing', error: { code } } },
         design: { undo: { isUsed: true } },
       })
-      expect(one.changes()).toBe(0)
+      expect(one.changes()).toBe(changes)
     },
   )
 
   it('without an answer: pressed again it is the same request', async () => {
     const one = await withUndo()
     one.reverts.push(no('network_error'), no('network_error'))
-    one.run.undo()
+    one.run.undo('patch-1')
     await settle(LONG)
     expect(one.run.seen()).toMatchObject({
       said: { is: 'unknown', by: 'undoing' },
       isUnsettled: true,
     })
-    one.run.undo()
+    one.run.undo('patch-1')
     await settle(LONG)
     expect(one.reverted).toHaveLength(3)
     expect(new Set(one.reverted.map(({ id }) => id)).size).toBe(1)
@@ -458,4 +475,243 @@ describe('a definition of an old package (K15)', () => {
     one.run.begin()
     expect(one.run.seen().stage).toBe('list')
   })
+})
+
+describe('what is taken back is what is named', () => {
+  const MINE = 'Boya'
+  /** By the server, once they have added theirs. */
+  const THEIRS = yes({
+    ...{ ...DESIGN, baseVersionId: 'version-9' },
+    undo: undoOf('of-other', false, 'Onlarınki'),
+  })
+  const named = (one: World): string | undefined => changeOf(one.run.seen())?.label['tr']
+  const offered = (one: World): string => changeOf(one.run.seen())?.undo?.patchId ?? 'none'
+
+  it('theirs came in before the list was read again: the button is of theirs, and says so', async () => {
+    const one = await shown()
+    one.designs.push(THEIRS)
+    one.run.agree()
+    await settle()
+    expect(changeOf(one.run.seen())).toMatchObject({ is: 'last', undo: { patchId: 'of-other' } })
+    expect(named(one)).toBe('Onlarınki')
+    // It is still known which column was added here.
+    expect(one.run.seen()).toMatchObject({ done: null, added: 'field_0a1b2c3d4e5f' })
+  })
+
+  it('theirs came in later, with a table that was read anew', async () => {
+    const one = await shown()
+    one.run.agree()
+    await settle()
+    one.run.renewed()
+    const mine = one.added.at(-1)?.id ?? ''
+    expect([changeOf(one.run.seen())?.is, offered(one)]).toEqual(['added', mine])
+    one.designs.push(THEIRS)
+    one.run.renewed()
+    await settle()
+    expect([changeOf(one.run.seen())?.is, named(one)]).toEqual(['last', 'Onlarınki'])
+    // A press on what was drawn before that.
+    one.run.undo(mine)
+    await settle()
+    expect(one.reverted).toEqual([])
+    one.run.undo('of-other')
+    await settle()
+    expect(one.reverted).toMatchObject([{ patchId: 'of-other' }])
+  })
+
+  it('theirs is read while their own is taken back: the name stays that of their own', async () => {
+    const one = await shown()
+    one.run.agree()
+    await settle()
+    one.run.renewed()
+    let answer: (design: ApiResult<TableDesign>) => void = () => undefined
+    one.designs.push(new Promise((resolve) => (answer = resolve)))
+    one.run.renewed()
+    await settle()
+    const mine = offered(one)
+    one.reverts.push(no('service_busy'))
+    one.run.undo(mine)
+    await settle()
+    answer(THEIRS)
+    await settle()
+    expect(one.run.seen()).toMatchObject({ work: 'undoing' })
+    expect([named(one), offered(one)]).toEqual([MINE, mine])
+    await settle(LONG)
+    expect(new Set(one.reverted.map(({ patchId }) => patchId))).toEqual(new Set([mine]))
+  })
+
+  it('what could not be read then is read once it is over', async () => {
+    const one = world()
+    one.designs.push(yes({ ...DESIGN, undo: undoOf('patch-1') }))
+    await opened(one)
+    one.reverts.push(no('conflict'))
+    one.run.undo('patch-1')
+    one.run.renewed()
+    expect(one.reads()).toBe(1)
+    one.designs.push(THEIRS)
+    await settle()
+    expect(one.reads()).toBe(2)
+    expect(named(one)).toBe('Onlarınki')
+  })
+
+  it('and after they let go of what they typed, when the table was read anew meanwhile', async () => {
+    const one = await typed()
+    one.run.renewed()
+    one.designs.push(THEIRS)
+    one.run.drop()
+    await settle()
+    expect(named(one)).toBe('Onlarınki')
+    expect(one.changes()).toBe(0)
+  })
+
+  it('somebody else took it back: it is not said to be there', async () => {
+    const one = await shown()
+    one.designs.push(yes(DESIGN))
+    one.run.agree()
+    await settle()
+    expect(changeOf(one.run.seen())).toBeNull()
+  })
+
+  it('what they took back is told of until something else is the last change', async () => {
+    const one = await shown()
+    one.run.agree()
+    await settle()
+    one.run.undo(offered(one))
+    await settle()
+    expect(changeOf(one.run.seen())).toMatchObject({ is: 'undone', undo: null })
+    expect(one.run.seen().added).toBeNull()
+    one.run.renewed()
+    one.designs.push(THEIRS)
+    one.run.renewed()
+    await settle()
+    expect([changeOf(one.run.seen())?.is, named(one)]).toEqual(['last', 'Onlarınki'])
+  })
+
+  it('nobody knows whether it was taken back: "press again" is not left standing beside theirs', async () => {
+    const one = world()
+    one.designs.push(yes({ ...DESIGN, undo: undoOf('patch-1') }))
+    await opened(one)
+    one.reverts.push(no('network_error'), no('network_error'))
+    one.run.undo('patch-1')
+    await settle(LONG)
+    expect(one.run.seen()).toMatchObject({ said: { is: 'unknown' }, isUnsettled: true })
+    one.designs.push(THEIRS)
+    one.run.renewed()
+    await settle()
+    expect(one.run.seen()).toMatchObject({ said: null, isUnsettled: false })
+    expect(one.changes()).toBe(1)
+    one.run.undo('of-other')
+    await settle()
+    const [mine, , others] = one.reverted
+    expect(others?.patchId).toBe('of-other')
+    expect(others?.id).not.toBe(mine?.id)
+  })
+
+  it('of two readings the one that was asked for last holds, whichever is answered first', async () => {
+    const one = await opened()
+    let answer: (design: ApiResult<TableDesign>) => void = () => undefined
+    one.designs.push(new Promise((resolve) => (answer = resolve)), THEIRS)
+    one.run.renewed()
+    one.run.renewed()
+    await settle()
+    expect(offered(one)).toBe('of-other')
+    answer(yes({ ...DESIGN, undo: undoOf('older') }))
+    await settle()
+    expect(offered(one)).toBe('of-other')
+    expect(one.run.seen().design?.baseVersionId).toBe('version-9')
+  })
+})
+
+describe('the session is another one', () => {
+  /** What an answer before it leaves open. */
+  const SEEN = { isUnsettled: true, work: null }
+
+  it('it is over after an answer was lost: the column may be there, and that is not forgotten', async () => {
+    const one = await shown()
+    one.adds.push(no('network_error'), no('not_authenticated'))
+    one.run.agree()
+    await settle(LONG)
+    expect(one.run.seen()).toMatchObject(SEEN)
+    expect(isKept(one.run.seen())).toBe(true)
+    expect(one.others()).toBe(0)
+  })
+
+  it('nor of a column that was to be taken back; and where nothing was lost nothing is open', async () => {
+    for (const lost of [[no('network_error')], []]) {
+      const one = world()
+      one.designs.push(yes({ ...DESIGN, undo: undoOf('patch-1') }))
+      await opened(one)
+      one.reverts.push(...lost, no('not_authenticated'))
+      one.run.undo('patch-1')
+      await settle(LONG)
+      expect(one.run.seen()).toMatchObject({ ...SEEN, isUnsettled: lost.length > 0 })
+    }
+  })
+
+  it.each(['reading', 'asking', 'adding', 'undoing'] as const)(
+    'it is somebody else: all that was read goes while %s, and it is said once',
+    async (what) => {
+      const one = world()
+      one.designs.push(yes({ ...DESIGN, undo: undoOf('patch-1') }))
+      await opened(one)
+      const other = no('person_changed')
+      if (what === 'reading') {
+        one.designs.push(other)
+        one.run.renewed()
+      } else if (what === 'undoing') {
+        one.reverts.push(other)
+        one.run.undo('patch-1')
+      } else {
+        if (what === 'asking') one.adds.push(other)
+        one.run.begin()
+        one.run.write(BOYA)
+        one.run.next()
+        await settle()
+        if (what === 'adding') one.adds.push(other)
+        one.run.agree()
+      }
+      await settle(LONG)
+      expect([one.others(), one.changes()]).toEqual([1, 0])
+      expect(one.run.seen()).toMatchObject({ design: null, effect: null, isUnsettled: false })
+      const sent = one.added.length + one.reverted.length + one.reads()
+      one.run.renewed()
+      one.run.open()
+      await settle(LONG)
+      expect(one.added.length + one.reverted.length).toBeLessThanOrEqual(sent)
+      expect(one.others()).toBe(1)
+    },
+  )
+})
+
+describe('they may change the table no more', () => {
+  it('after an answer was lost: what was read goes, and it stays open whether it was added', async () => {
+    const one = await shown()
+    one.adds.push(no('network_error'), no('forbidden'))
+    one.run.agree()
+    await settle(LONG)
+    expect(one.run.seen()).toMatchObject({
+      ...{ isShut: true, isUnsettled: true, work: null },
+      ...{ design: null, effect: null, draft: { label: 'Boya' } },
+    })
+    expect(one.changes()).toBe(1)
+    const sent = one.added.length
+    one.run.agree()
+    one.run.renewed()
+    await settle(LONG)
+    expect([one.added.length, one.reads()]).toEqual([sent, 1])
+  })
+
+  it.each(['forbidden', 'not_found'] as const)(
+    '%s, to one that was to be taken back',
+    async (code) => {
+      const one = world()
+      one.designs.push(yes({ ...DESIGN, undo: undoOf('patch-1') }))
+      await opened(one)
+      one.reverts.push(no(code))
+      one.run.undo('patch-1')
+      await settle()
+      expect(changeOf(one.run.seen())).toBeNull()
+      expect(one.run.seen()).toMatchObject({ isShut: true, isUnsettled: false })
+      expect([one.changes(), one.reads()]).toEqual([1, 1])
+    },
+  )
 })

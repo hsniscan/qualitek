@@ -86,8 +86,6 @@ const ERROR_KEYS: Readonly<Partial<Record<ErrorCode, DesignMessageKey>>> = {
   definition_changed: 'keeps_changing',
   definition_outdated: 'outdated',
   not_latest: 'not_latest',
-  forbidden: 'forbidden',
-  not_found: 'not_found',
   project_archived: 'archived',
   service_busy: 'busy',
 }
