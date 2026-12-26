@@ -255,7 +255,10 @@ export function useEditing(options: EditingOptions): Editing {
     typing: Typing,
   ): void => {
     const isTaken = isOpen && typing.isEnd !== true
-    const sheet = edit?.isSheet === true ? ({ isSheet: true, isOnward: true } as const) : {}
+    // Of a row that is on its way it opens by itself later, over whatever is touched then.
+    const isThere = (isRecord ?? (row === active?.row ? record : seen.rowAt(row))) !== undefined
+    const onward = isThere ? ({ isOnward: true } as const) : {}
+    const sheet = edit?.isSheet === true ? ({ isSheet: true, ...onward } as const) : {}
     const next = isTaken ? ({ ...typing, mode: 'type', run, ...sheet } as const) : null
     goTo(row, path, false, next, isRecord)
     if (!isTaken) letGo(typing, path, !isOpen)

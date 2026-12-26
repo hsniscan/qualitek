@@ -534,7 +534,8 @@
   padding: 0 var(--space-2);
 }
 
-/* For a moment they take no press (use-quiet.ts), as on the page of a new row. */
+/* For a moment they take no press (use-quiet.ts), as on the page of a new row; nor does what is in the list. */
+.edit-sheet-main:has(+ .edit-sheet-foot > button[aria-disabled='true']) .cell-list li,
 .edit-sheet-foot button[aria-disabled='true'] {
   cursor: default;
   opacity: 0.45;
