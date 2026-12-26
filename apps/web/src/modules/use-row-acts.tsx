@@ -42,7 +42,8 @@ export interface RowActsAround {
 export const canBin = ({ bin, edit }: Pick<TableView, 'bin' | 'edit'>): boolean =>
   bin === true && edit !== 'none'
 
-const loadActs = (): Promise<RecordActs> =>
+/** What the windows of records take; also that of the deleted ones (use-deleted-records.tsx). */
+export const loadActs = (): Promise<RecordActs> =>
   import('../record-acts/acts.ts').then((loaded) => loaded.recordActs)
 
 interface Open {

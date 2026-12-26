@@ -47,8 +47,13 @@
 
 /* As narrow as the filters beside them, which get what is left. */
 .grid-columns > .button-secondary,
+.grid-ends > .button-secondary,
 .grid-actions > .button-secondary {
   padding: 0 var(--space-3);
+}
+
+.bin-button > .icon {
+  display: none;
 }
 
 .grid-frame {

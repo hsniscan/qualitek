@@ -234,7 +234,10 @@ export interface AddedRecord extends Pick<Step, 'id' | 'view' | 'record' | 'oper
   readonly canDelete?: boolean | undefined
   readonly of?: OtherType | undefined
 }
-/** Something was done with a whole record elsewhere than in the queue; without an operation nobody knows whether it was. */
+/**
+ * Something was done with a whole record elsewhere than in the queue; without an operation nobody knows whether it was.
+ * With the id of a step that is there it is that one, of which more is known now: it stays where it stands.
+ */
 export const movedStep = (
   steps: Steps,
   {
@@ -248,17 +251,26 @@ export const movedStep = (
     did,
   }: AddedRecord & { readonly did: WholeKind },
 ): Steps => {
-  const next = withTyping(steps, view)
+  const before = steps.all.find((one) => one.id === id)
+  const next = before === undefined ? withTyping(steps, view) : steps
+  const place = before?.place ?? next.count
   const added: Step = {
-    ...{ id, view, record, operation, place: next.count, isUndone: false, cells: [] },
+    ...{ id, view, record, operation, place, isUndone: false, cells: [] },
     kind: operation === null ? 'unsure' : did,
     ...(operation === null && did !== 'opening' ? { wanted: did } : {}),
     ...(name === undefined ? {} : { name }),
     ...(canDelete === undefined ? {} : { canDelete }),
     ...(of === undefined ? {} : { of }),
   }
+  if (before !== undefined)
+    return { ...next, all: next.all.map((one) => (one === before ? added : one)) }
   return { ...next, all: [...next.all, added] }
 }
+/** It was not done after all: there is nothing to undo. */
+export const withoutStep = (steps: Steps, id: string | undefined): Steps =>
+  steps.all.some((one) => one.id === id)
+    ? { ...steps, all: steps.all.filter((one) => one.id !== id) }
+    : steps
 export const addedStep = (steps: Steps, record: AddedRecord): Steps =>
   movedStep(steps, { ...record, did: 'opening' })
 

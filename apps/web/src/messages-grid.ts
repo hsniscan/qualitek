@@ -45,6 +45,8 @@ export const gridTr = {
   grid_acts: 'Satır işlemleri',
   grid_acts_failed: 'Satır işlemleri açılamadı. Bağlantınıza bakıp yeniden deneyin.',
   grid_delete: 'Sil',
+  grid_bin: 'Silinenler',
+  grid_bin_failed: 'Silinenler açılamadı. Bağlantınıza bakıp yeniden deneyin.',
 
   grid_paste: 'Excel’den yapıştır',
 } as const
@@ -93,6 +95,8 @@ export const gridEn: Readonly<Record<keyof typeof gridTr, string>> = {
   grid_acts: 'Row actions',
   grid_acts_failed: 'The row actions could not be opened. Check your connection and try again.',
   grid_delete: 'Delete',
+  grid_bin: 'Deleted',
+  grid_bin_failed: 'The deleted records could not be opened. Check your connection and try again.',
 
   grid_paste: 'Paste from Excel',
 }

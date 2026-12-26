@@ -1,5 +1,7 @@
+import type { ApiResult } from '../../api/contract.ts'
+import type { ReadRecord } from '../../api/records-client.ts'
 import { seenIn, type Held, type undo } from './test-held.ts'
-import { newId, PERSON, VIEW } from './test-writes.ts'
+import { failure, newId, PERSON, VIEW } from './test-writes.ts'
 import type { WriteView } from './write-state.ts'
 
 // A window that deletes a record, or brings it back, and tells the queue what came of it (decision 0023, NK-3), for the
@@ -41,6 +43,12 @@ export async function bringBack(
   const { operationId: operation, record: row } = result.data
   const told = isUnsure === true ? { operation: null, row: null } : { operation, row }
   store.restored({ view, record: id, ...told }, asked)
+}
+
+/** The record as the server has it for this person; one in the bin is not there. */
+export const readOf = ({ server }: Held, id: string): ApiResult<ReadRecord> => {
+  const row = server.rows().find((one) => one.id === id)
+  return row === undefined ? failure('not_found') : { ok: true, data: row as ReadRecord }
 }
 
 export const isDeleted = ({ server }: Held, id = 'r1'): boolean =>

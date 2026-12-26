@@ -62,6 +62,8 @@ export interface GridPanelProps {
   readonly source: RowSource
   /** At the start of the row over the table: search and filters. */
   readonly tools?: ReactNode
+  /** Beside the way to the columns: what shows records that are not in the table. */
+  readonly beside?: ReactNode
   /** At its end: what adds to the table. */
   readonly actions?: ReactNode
   /** Between that row and the table; it keeps its own height, so that the rows stay where they are. */
@@ -285,6 +287,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
             open={columnsOpen}
             onOpen={setColumnsOpen}
           />
+          {props.beside}
           {actions === undefined && addRow === null ? null : (
             <div className="grid-actions">
               {actions}

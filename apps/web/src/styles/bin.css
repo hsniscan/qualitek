@@ -1,0 +1,104 @@
+/* The list of the deleted records of a table (record-acts/DeletedPanel.tsx): comes with its window. */
+.bin-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bin-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-4);
+  border-bottom: var(--line);
+}
+
+.bin-row p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.bin-number {
+  font-weight: var(--weight-semibold);
+}
+
+.bin-row.is-back .bin-number {
+  color: var(--color-text-2);
+}
+
+.bin-row .bin-sentence {
+  margin-top: 2px;
+}
+
+.bin-row .bin-who {
+  margin-top: 4px;
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+/* As wide with one word as with another: the text beside it stays as it is. */
+.bin-side {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+  justify-content: flex-end;
+  min-width: 100px;
+}
+
+.bin-side > .button-secondary {
+  width: auto;
+  padding: 0 var(--space-4);
+}
+
+.bin-done {
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-ok-bg);
+  color: var(--color-ok);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.bin-row .bin-why {
+  grid-column: 1 / -1;
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-neutral-bg);
+  font-size: var(--text-sm);
+}
+
+.bin-row .bin-why.is-wrong {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+.bin-note {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-text-2);
+}
+
+.bin-note:empty {
+  display: none;
+}
+
+.bin-note p {
+  margin: 0;
+}
+
+@media (width >= 900px) {
+  .bin-row {
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .bin-note {
+    padding: var(--space-5);
+  }
+}
