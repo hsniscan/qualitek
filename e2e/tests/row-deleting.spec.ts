@@ -92,7 +92,10 @@ async function fits(page: Page): Promise<void> {
   const { height } = WIDE.viewport
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height })
-    expect(await overflowOf(page), `at ${String(width)}`).toEqual([])
+    // The page hears of its new width a moment after it has it: what it settles at is asked, and soon.
+    await expect
+      .poll(() => overflowOf(page), { message: `at ${String(width)}`, timeout: 2_000 })
+      .toEqual([])
   }
   await page.setViewportSize(WIDE.viewport)
 }
