@@ -47,6 +47,7 @@ export const formTr = {
   empty: 'boş',
   change_title: '{name}: değiştir',
   change_before: 'Önce: {sentence}',
+  change_now: 'Şimdi kayıtta: {sentence}',
   change_reading: 'Kayıt okunuyor…',
   change_unread: 'Kayıt okunamadı.',
   change_read_again: 'Yeniden dene',
@@ -55,8 +56,9 @@ export const formTr = {
   change_unsaved:
     'Bu satırda kaydedilmemiş değer var. Önce tablonun altındaki “kaydedilmedi” yazısına basıp onu sonuçlandırın.',
   change_conflict: 'Siz yazarken bu kayıt değişti. Kontrol edip yeniden kaydedin.',
+  change_conflict_many: 'Siz yazarken bu kayıtta {n} alan değişti. Kontrol edip yeniden kaydedin.',
   change_conflict_unseen:
-    'Siz yazarken bu kayıtta, bu pencerede görünmeyen bir bilgi değişti. Kontrol edip yeniden kaydedin.',
+    'Siz yazarken bu kayıt değişti; bu pencerede görünen bir fark yok. Kontrol edip yeniden kaydedin.',
   change_gone: 'Bu kayıt silinmiş ya da size artık açık değil.',
   change_forbidden: 'Bu kaydı değiştirme yetkiniz yok. Yazdıklarınız kaydedilmedi.',
   change_unknown:
@@ -122,6 +124,7 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
   empty: 'empty',
   change_title: '{name}: edit',
   change_before: 'Before: {sentence}',
+  change_now: 'In the record now: {sentence}',
   change_reading: 'The record is being read…',
   change_unread: 'The record could not be read.',
   change_read_again: 'Try again',
@@ -130,8 +133,10 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
   change_unsaved:
     'A value in this row is not saved. Press “not saved” under the table and settle it first.',
   change_conflict: 'This record changed while you were typing. Check it and save again.',
+  change_conflict_many:
+    '{n} fields of this record changed while you were typing. Check them and save again.',
   change_conflict_unseen:
-    'While you were typing, something in this record changed that this window does not show. Check it and save again.',
+    'This record changed while you were typing; this window shows no difference. Check it and save again.',
   change_gone: 'This record was deleted or is no longer open to you.',
   change_forbidden: 'You are not allowed to change this record. What you typed was not saved.',
   change_unknown:

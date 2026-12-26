@@ -124,7 +124,13 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   const { stage, was = null, held = null, isHeld = false } = changing?.seen ?? {}
   const isUnsettled = changing === undefined ? state.unsettled !== null : changing.seen.isUnsettled
   const isUnknown = changing === undefined ? state.unsettled === 'unknown' : isUnsettled
-  const [isAsking, setIsAsking] = useState(false)
+  /** It does not go without a question. */
+  const isKept = isDirty || (changing !== undefined && isUnsettled)
+  /**
+   * Whether they want to leave it as it is: another number is another question, and null none. It is asked anew when the
+   * browser has closed the window under it: the window that is there again would lie over the one of before.
+   */
+  const [asking, setAsking] = useState<number | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const sheetRef = useRef<HTMLFormElement>(null)
   const id = useId()
@@ -181,7 +187,7 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   }
   const leave = (): void => {
     if (pending) return
-    if (isDirty || (changing !== undefined && isUnsettled)) setIsAsking(true)
+    if (isKept) setAsking((last) => (last ?? 0) + 1)
     else close()
   }
 
@@ -191,15 +197,15 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   const before = stands === null || !isSaid ? null : standingSentence(form, stands, locale)
   const overlap = overlapText(form, { draft: state.draft, read, others }, locale)
   const meets = overlap === null ? null : <p className="form-help form-overlap">{overlap}</p>
-  const isMarked = form.sections.some(({ fields }) =>
-    fields.some((field) => state.markOf(field) !== null),
-  )
+  const marks = form.sections
+    .flatMap(({ fields }) => fields)
+    .filter((field) => state.markOf(field) !== null).length
   const said =
     changing === undefined
       ? entered.failure === null
         ? null
         : saveText(entered.failure, locale)
-      : changeText({ stage, code: entered.failure, was, isMarked }, locale)
+      : changeText({ stage, code: entered.failure, was, marks }, locale)
   const failure = said ?? unplacedText(form, state, locale)
   const isReading = stage === 'reading' || stage === 'unread'
   const saveBy = {
@@ -219,10 +225,11 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
         event.preventDefault()
         leave()
       }}
-      // A browser may close it anyway (Escape pressed twice): what was typed must not go with it.
+      // A browser may close it anyway (Escape pressed twice): it is not gone before they have said so, and unseen they
+      // could neither answer nor open another one.
       onClose={(event) => {
         if (event.currentTarget.open) return
-        if (pending || isDirty) event.currentTarget.showModal()
+        if (pending || isKept) event.currentTarget.showModal()
         leave()
       }}
     >
@@ -305,7 +312,7 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
               </p>
               {before === null || before === sentence ? null : (
                 <p className="form-help form-before">
-                  {say('change_before', { sentence: before })}
+                  {say(was === null ? 'change_before' : 'change_now', { sentence: before })}
                 </p>
               )}
               {meets}
@@ -369,20 +376,21 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
           </button>
         )}
       </form>
-      {isAsking ? (
+      {asking === null ? null : (
         <ConfirmDialog
+          key={asking}
           title={say(isUnknown ? 'leave_unknown_title' : 'leave_title')}
           confirmLabel={say(isUnknown ? 'leave_unknown' : 'leave')}
           cancelLabel={say('stay')}
           pending={false}
           onConfirm={close}
           onCancel={() => {
-            setIsAsking(false)
+            setAsking(null)
           }}
         >
           <p>{say(isUnknown ? 'leave_unknown_text' : 'leave_text')}</p>
         </ConfirmDialog>
-      ) : null}
+      )}
     </dialog>
   )
 }

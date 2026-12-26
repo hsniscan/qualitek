@@ -69,6 +69,14 @@ test('a rule is written in the window, stands in the table and is met by the nex
     await expect(reads(page)).toHaveText('BX paketlerinde, 1 1/2 inç ve üstünde: Road %10')
   })
 
+  await test.step('Escape five times: the browser closes it, and it is there again under its question', async () => {
+    for (let i = 0; i < 5; i += 1) await page.keyboard.press('Escape')
+    const question = page.getByRole('dialog', { name: 'Kaydetmeden kapatılsın mı?' })
+    await button(question, 'Yazmaya dön').click()
+    await expect(question).toBeHidden()
+    await expect(box(page, 'Road')).toHaveValue('10')
+  })
+
   await test.step('pressed twice it is there once, with "all" where nothing was chosen', async () => {
     await button(sheet(page), 'Kaydet').dblclick()
     await expect(sheet(page)).toBeHidden()

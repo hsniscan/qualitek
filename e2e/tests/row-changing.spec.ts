@@ -202,7 +202,7 @@ test('somebody else has changed the rule, or deleted it, while it was open', asy
     engineer.expectRefusal('409 POST /api/projects/:id/records/ndt_rule/:id/update')
     await button(sheet(page), 'Kaydet').dblclick()
     await expect(alert(page)).toHaveText(
-      'Siz yazarken bu kayıt değişti. Kontrol edip yeniden kaydedin.',
+      'Siz yazarken bu kayıtta 3 alan değişti. Kontrol edip yeniden kaydedin.',
     )
     await expect(alert(page)).toBeFocused()
     await expect(box(page, 'Diameter En az')).toHaveValue('4')
@@ -211,6 +211,9 @@ test('somebody else has changed the rule, or deleted it, while it was open', asy
     await expect(sheet(page)).toContainText('Şimdi kayıtta: 50')
     await expect(box(page, 'UT')).toHaveValue('5')
     await expect(sheet(page)).toContainText('değişti, önce boştu')
+    await expect(sheet(page)).toContainText(
+      'Şimdi kayıtta: BW kaynaklarında, 4 inç ve üstünde: VT %100, RT %50, UT %5',
+    )
     await expect(reads(page)).toHaveText(
       'BW kaynaklarında, 4 inç ve üstünde: VT %100, RT %30, UT %5',
     )
@@ -261,10 +264,10 @@ test('an answer that does not come, and a page that is left before it does', asy
   const values = '**/records/ndt_rule/*'
   engineer.mayBeOffline()
 
-  await test.step('saved, and nobody was told: typed on, theirs is not called somebody else’s (K14)', async () => {
+  /** They write 30 into it; the server does it, and says it to nobody; nor can the record be looked at. */
+  const loseAnswer = async (): Promise<void> => {
     await change(page)
     await box(page, 'RT').fill('30')
-    // The server does it, and says it to nobody; nor can the record be looked at.
     await page.route(real, async (route) => {
       await route.fetch()
       await route.abort()
@@ -276,6 +279,10 @@ test('an answer that does not come, and a page that is left before it does', asy
     await expect(alert(page)).toContainText('kaydedilip kaydedilmediği bilinmiyor')
     await page.unroute(real)
     await page.unroute(values)
+  }
+
+  await test.step('saved, and nobody was told: typed on, theirs is not called somebody else’s (K14)', async () => {
+    await loseAnswer()
     await box(page, 'RT').fill('40')
     await button(sheet(page), 'Kaydet').click()
     await expect(sheet(page)).toBeHidden()
@@ -284,6 +291,25 @@ test('an answer that does not come, and a page that is left before it does', asy
     await page.keyboard.press('Control+z')
     await expect(rowOf(page, 0)).toContainText('%30')
     await page.keyboard.press('Control+z')
+    await expect(rowOf(page, 0)).toContainText('%20')
+  })
+
+  await test.step('put back and Escape five times: the fifth closes it by the browser, and it is there again', async () => {
+    await loseAnswer()
+    await box(page, 'RT').fill('20')
+    for (let i = 0; i < 5; i += 1) await page.keyboard.press('Escape')
+    const question = page.getByRole('dialog', { name: 'Pencere kapatılsın mı?' })
+    await expect(question).toBeVisible()
+    await expect(box(page, 'RT')).toBeVisible()
+    await button(question, 'Kapat').click()
+    await expect(page.locator('.form-dialog')).toHaveCount(0)
+    await expect(status(page)).toContainText('ilk yazdıklarınızın kaydedilip kaydedilmediği')
+    await expect(status(page)).toContainText('Sonra yazdıklarınız kaydedilmedi.')
+    // the next one opens, with what was saved
+    await change(page)
+    await expect(box(page, 'RT')).toHaveValue('30')
+    await box(page, 'RT').fill('20')
+    await button(sheet(page), 'Kaydet').click()
     await expect(rowOf(page, 0)).toContainText('%20')
   })
 

@@ -23,7 +23,9 @@ export type Became =
    * `under_way`: the page was left before the answer, and it is still told. `unsure`: they have closed the window, and
    * nobody knows whether it was done. `not_changed`: it was not, and nobody was there any more to read why.
    */
-  | { readonly is: 'under_way' | 'unsure' | 'not_changed' }
+  | { readonly is: 'under_way' | 'not_changed' }
+  /** `hasMore`: they typed on after it, and that was not sent. */
+  | { readonly is: 'unsure'; readonly hasMore?: boolean }
   | {
       readonly is: 'written'
       /** Null: all of it stood there already. */
@@ -92,12 +94,14 @@ export function changedInWindow(
         ...{ ...state, notice: told('changing') },
         steps: changedStep(state.steps, { ...unknown, isUnderWay: true }),
       }
-    case 'unsure':
+    case 'unsure': {
+      const code = became.hasMore === true ? 'change_unsure_more' : 'change_unsure'
       return {
         // The lists and the rules of the table have to hear of what is only possible as well.
-        ...{ ...state, notice: told('change_unsure'), saved: heard('', []) },
+        ...{ ...state, notice: told(code), saved: heard('', []) },
         steps: changedStep(state.steps, unknown),
       }
+    }
     case 'not_changed':
       return {
         ...{ ...state, notice: told('not_changed') },

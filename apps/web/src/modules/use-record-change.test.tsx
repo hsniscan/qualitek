@@ -28,7 +28,13 @@ const texts = (): readonly string[] =>
 const titles = (): readonly string[] =>
   [...document.querySelectorAll('dialog[open] h2')].map((one) => one.textContent)
 
-it('the second window has nothing of the first', async () => {
+interface Table {
+  readonly begin: (...ids: readonly string[]) => Promise<void>
+  readonly actOf: (row: GridRow) => RowAct | null
+  readonly leave: () => void
+}
+/** `over`: the row as the queue has it by now. */
+async function table(over: (row: GridRow) => GridRow | null = () => null): Promise<Table> {
   const { store } = await held()
   const view = {
     ...{ id: VIEW.id, stamp: 's', recordType: 'tariff', columns: [], form: TARIFF },
@@ -42,11 +48,17 @@ it('the second window has nothing of the first', async () => {
     records: () => Promise.resolve({ ok: true, data: { rows: [], hasMore: false, stamp: 's' } }),
   } as unknown as RecordsClient
   let actOf: (one: GridRow) => RowAct | null = () => null
-  function Table(): ReactElement {
+  function Page(): ReactElement {
     const change = useRecordChange({
       ...{ context: { t: translator('tr'), locale: 'tr', lists: {} }, records, view },
       ...{ projectId: 'p', person: 'me', onOtherPerson: () => Promise.resolve() },
-      writes: { store, view: VIEW, over: () => null } as unknown as CellWrites,
+      writes: {
+        ...{ store, view: VIEW },
+        over: (one: GridRow) => {
+          const now = over(one)
+          return now === null ? null : { row: now }
+        },
+      } as unknown as CellWrites,
       ...{ onSignInAgain: vi.fn(), onOutdated: vi.fn() },
     })
     actOf = change.actOf
@@ -54,7 +66,7 @@ it('the second window has nothing of the first', async () => {
   }
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   act(() => {
-    root.render(<Table />)
+    root.render(<Page />)
   })
   await act(() => vi.dynamicImportSettled())
   const begin = async (...ids: readonly string[]): Promise<void> => {
@@ -64,6 +76,26 @@ it('the second window has nothing of the first', async () => {
     })
     await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
   }
+  return {
+    begin,
+    actOf: (one) => actOf(one),
+    leave: () => {
+      act(() => {
+        root.unmount()
+      })
+    },
+  }
+}
+
+it('is called as the record is called now, not as the row on screen still has it', async () => {
+  const { begin, leave } = await table((one) => ({ ...one, key: 'T-new' }))
+  await begin('r1')
+  expect(titles()).toEqual(['T-new: değiştir'])
+  leave()
+})
+
+it('the second window has nothing of the first', async () => {
+  const { begin, actOf, leave } = await table()
   await begin('r1', 'r2')
   expect([titles(), texts()]).toEqual([['T-r1: değiştir'], ['note of r1']])
   const note = document.querySelector<HTMLTextAreaElement>('dialog textarea')
@@ -81,17 +113,15 @@ it('the second window has nothing of the first', async () => {
   act(() => {
     cancel.click()
   })
-  const leave = [...document.querySelectorAll('dialog dialog button')].find(
+  const yes = [...document.querySelectorAll('dialog dialog button')].find(
     (one) => one.textContent === 'Kaydetmeden kapat',
   ) as HTMLElement
   await act(async () => {
-    leave.click()
+    yes.click()
     actOf(row('r2'))?.run()
     await Promise.resolve()
   })
   await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
   expect([titles(), texts()]).toEqual([['T-r2: değiştir'], ['note of r2']])
-  act(() => {
-    root.unmount()
-  })
+  leave()
 })

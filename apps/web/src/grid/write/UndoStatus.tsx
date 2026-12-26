@@ -20,6 +20,7 @@ const TO_LOOK: ReadonlySet<UndoCode> = new Set([
   'still_there',
   'still_in_bin',
   'change_unsure',
+  'change_unsure_more',
 ])
 
 export interface UndoStatusProps extends Pick<

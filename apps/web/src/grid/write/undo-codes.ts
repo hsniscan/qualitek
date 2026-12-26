@@ -64,6 +64,7 @@ export const UNDO_CODES = [
   'not_deleted',
   'changing',
   'change_unsure',
+  'change_unsure_more',
   'not_changed',
   'no_longer',
   'box_open',

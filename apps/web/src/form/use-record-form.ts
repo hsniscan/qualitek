@@ -159,10 +159,6 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
   const draft = useMemo(() => ({ ...stands?.entries, ...typed }), [stands, typed])
   const read = useMemo(() => readDraft(form, draft, locale, stands), [form, draft, locale, stands])
   const isChanged = changing === undefined ? isDirty(typed) : read.changed.size > 0
-  const run = changing?.run
-  useEffect(() => {
-    run?.typed(isChanged)
-  }, [run, isChanged])
   const shown = useMemo(
     () => new Set([...unfolded, ...filledIn(form, [stands, stood])]),
     [unfolded, form, stands, stood],
@@ -173,6 +169,11 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
     const own = formOver(given, now, new Set(Object.keys(typed)), locale)
     return readDraft(own, { ...there.entries, ...typed }, locale, there).changes
   }
+  const run = changing?.run
+  const isUnread = read.changes.length < read.changed.size
+  useEffect(() => {
+    run?.typed(isChanged, isUnread ? null : changesIn)
+  })
 
   /** `also`: a section that is wrong as a whole; -1: none. */
   const showProblems = (keys: Iterable<string>, also = -1): void => {

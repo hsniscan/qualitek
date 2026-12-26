@@ -137,6 +137,10 @@ export const undoTr = {
   change_unsure:
     '{row} kaydına yazdıklarınızın kaydedilip kaydedilmediği bilinmiyor, tabloya bakın.',
   change_unsure_unnamed: 'Son yazdıklarınızın kaydedilip kaydedilmediği bilinmiyor, tabloya bakın.',
+  change_unsure_more:
+    '{row} kaydına ilk yazdıklarınızın kaydedilip kaydedilmediği bilinmiyor, tabloya bakın. Sonra yazdıklarınız kaydedilmedi.',
+  change_unsure_more_unnamed:
+    'İlk yazdıklarınızın kaydedilip kaydedilmediği bilinmiyor, tabloya bakın. Sonra yazdıklarınız kaydedilmedi.',
   not_changed: '{row} kaydına yazdıklarınız kaydedilmedi. “Değiştir” ile yeniden yazın.',
   not_changed_unnamed: 'Son yazdıklarınız kaydedilmedi. “Değiştir” ile yeniden yazın.',
   none: 'Bu tabloda geri alınacak değişikliğiniz yok. Eski değişiklikler satırın geçmişindedir.',
@@ -286,6 +290,10 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
   change_unsure: 'It is not known whether what you typed into {row} was saved, look at the table.',
   change_unsure_unnamed:
     'It is not known whether what you typed last was saved, look at the table.',
+  change_unsure_more:
+    'It is not known whether what you typed into {row} first was saved, look at the table. What you typed after it was not saved.',
+  change_unsure_more_unnamed:
+    'It is not known whether what you typed first was saved, look at the table. What you typed after it was not saved.',
   not_changed: 'What you typed into {row} was not saved. Type it again with “Edit”.',
   not_changed_unnamed: 'What you typed last was not saved. Type it again with “Edit”.',
   none: 'There is no change of yours to undo in this table. Older changes are in the history of the row.',
