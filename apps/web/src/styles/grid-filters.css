@@ -356,6 +356,21 @@
   .grid-tools > .is-small > .button-secondary {
     padding: 0 var(--space-3);
   }
+
+  /* Beside that button there is no room for the word on a phone: a second line of buttons would push what stands under
+     the table off the screen. It is still what the button is called. */
+  .grid-tools:has(> .is-small > .button-secondary) .bin-button > .icon {
+    display: block;
+  }
+
+  .grid-tools:has(> .is-small > .button-secondary) .bin-button > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* System colours replace backgrounds: the edge says that it is set. */

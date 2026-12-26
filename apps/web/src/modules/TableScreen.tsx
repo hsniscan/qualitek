@@ -28,6 +28,7 @@ import { filterFields } from './kept-query.ts'
 import { createRowTap, type RowTap } from './row-tap.ts'
 import { useAddRecord, type OpenedRecord } from './use-add-record.tsx'
 import { useArrangement } from './use-arrangement.ts'
+import { useDeletedRecords } from './use-deleted-records.tsx'
 import { useKeptQuery } from './use-kept-query.ts'
 import { useOpenTarget } from './use-open-target.tsx'
 import { useRowActs } from './use-row-acts.tsx'
@@ -172,6 +173,20 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       setOutdated((times) => times + 1)
     },
   })
+  const bin = useDeletedRecords({
+    ...{
+      context,
+      records,
+      projectId,
+      person,
+      view,
+      writes,
+      timeZone,
+      onOtherPerson,
+      onSignInAgain,
+    },
+    ...{ ask: reader.deleted, onReturned: onAdded },
+  })
   const newRow = useMemo<NewRowProps | null>(() => {
     // A window for it is another way, and there is only one.
     if (view.create === undefined || hasWindow) return null
@@ -189,6 +204,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         />
       ) : null}
       {rowActs.note}
+      {bin.note}
       <WaitsNote {...{ t, locale, view }} canAdd={adding !== null} />
       {isLost ? (
         <p role="status" className="table-note">
@@ -200,6 +216,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         // Either is read again where it stands: nothing on screen moves.
         written={written + outdated}
         rowActs={rowActs.acts}
+        beside={bin.button}
         {...{ ...kept, wasInRef, looseRef, newRow, history }}
         notice={
           run === null ? null : (
@@ -228,6 +245,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       {adding?.window}
       {target.window}
       {rowActs.window}
+      {bin.window}
     </>
   )
   // The same element with and without: what is typed in the table must not begin anew.

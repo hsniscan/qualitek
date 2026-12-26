@@ -1,6 +1,6 @@
 import type { ApiResult } from '../../api/contract.ts'
 import type { RecordsClient, RevertedOperation, WroteRecord } from '../../api/records-client.ts'
-import { foundDeleted, removed, restored, type Moved, type MovedAt } from './bin.ts'
+import { foundDeleted, notReturned, removed, restored, type Moved, type MovedAt } from './bin.ts'
 import { changesOf, linkEdit, linksAt, type CellSpot, type SpotValue } from './cell-spot.ts'
 import {
   accepted,
@@ -196,6 +196,8 @@ export interface WriteStore {
   readonly removed: (record: MovedRecord, asked: number) => void
   /** The same of one that was brought back; undoing that deletes it again, and asks. `row`: as the answer has it. */
   readonly restored: (record: MovedRecord & { readonly row: SeenRow | null }, asked: number) => void
+  /** The server refused that, and nobody was in the window any more to read it. */
+  readonly notReturned: (record: Omit<MovedRecord, 'operation'>, asked: number) => void
   /**
    * The server says that the record is deleted already, or closed to them: it is drawn so, and is nothing they did.
    * `asked`: by a window over that table, to be told there.
@@ -752,6 +754,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     }),
     restored: untilEnd(({ row, ...record }, asked) => {
       moved(record, asked, (now, back, at) => restored(now, { ...back, row }, at))
+    }),
+    notReturned: untilEnd((record, asked) => {
+      moved({ ...record, operation: null }, asked, notReturned)
     }),
     foundDeleted: untilEnd((record, asked) => {
       const at = { now: clock.now(), end: nextTurn() }

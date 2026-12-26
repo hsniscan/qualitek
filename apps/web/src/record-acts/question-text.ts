@@ -29,12 +29,13 @@ function isRead(values: unknown, [name = '', ...rest]: readonly string[]): boole
   return rest.length === 0 || isRead((values as Readonly<Record<string, unknown>>)[name], rest)
 }
 
+/** Those the sentence of a record is made from; none where its type has no sentence. */
+export const sentenceColumns = ({ form }: Pick<AskedView, 'form'>): readonly string[] =>
+  form?.sentence == null ? [] : [...new Set(wordsOf(form.sentence).map(columnOf))]
+
 /** What the answer is to show of a record that somebody else has changed. */
 export const columnsAsked = ({ columns, form }: AskedView): readonly string[] => [
-  ...new Set([
-    ...columns.map(({ path }) => path),
-    ...(form?.sentence == null ? [] : wordsOf(form.sentence).map(columnOf)),
-  ]),
+  ...new Set([...columns.map(({ path }) => path), ...sentenceColumns({ form })]),
 ]
 
 /**

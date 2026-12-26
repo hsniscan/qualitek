@@ -6,6 +6,8 @@ import type { AskOptions } from '../grid/filters/types.ts'
 import type { AskCell } from '../grid/write/cell-names.ts'
 import type { AskHistory } from '../grid/row-history.ts'
 import type { GridRow, RowSource, RowWrites } from '../grid/types.ts'
+import type { AskDeleted } from '../record-acts/bin-list.ts'
+import { binQuery } from '../record-acts/bin-query.ts'
 import { filterFields } from './kept-query.ts'
 import { askPatiently } from './patience.ts'
 import { createLane, type Lane } from './request-lane.ts'
@@ -57,6 +59,8 @@ export interface TableReader {
   /** What a cell can be set to. */
   readonly cellOptions: AskCell
   readonly history: AskHistory
+  /** The records in the bin, those that were deleted last first. */
+  readonly deleted: AskDeleted
 }
 
 const rowOf = ({ id, version, key, values, closed, can, oldKey }: ListedRecord): GridRow => ({
@@ -174,5 +178,17 @@ export function tableReader(options: TableReaderOptions): TableReader {
     }
     return result.data.stamp === stamp ? { kind: 'page', page: result.data } : outdated()
   }
-  return { source, options: optionsOf, cellOptions: optionsOf, history }
+  const deleted: AskDeleted = async (asked) => {
+    const page = binQuery(asked)
+    const result = await answerOf(
+      () =>
+        others.run(() => records.records(projectId, recordType, page), {
+          ...{ isWanted: isOpen, first: true },
+        }),
+      isOpen,
+    )
+    if (!result.ok) return result.error.code === 'service_busy' ? 'busy' : null
+    return { rows: result.data.rows.map(rowOf), hasMore: result.data.hasMore }
+  }
+  return { source, options: optionsOf, cellOptions: optionsOf, history, deleted }
 }

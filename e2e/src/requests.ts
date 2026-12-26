@@ -85,6 +85,19 @@ export async function addRecord(
   return id
 }
 
+/** What a write of a record from somewhere else takes: whom it is by, and which version is there. */
+async function standing(
+  visitor: Visitor,
+  at: string,
+): Promise<{ readonly requestId: string; readonly person: string; readonly version: number }> {
+  const { origin } = new URL(visitor.page.url())
+  const read = async (path: string): Promise<unknown> =>
+    ((await (await visitor.context.request.get(`${origin}${path}`)).json()) as Envelope).data
+  const { user } = (await read('/api/auth/me')) as { readonly user: { readonly id: string } }
+  const { version } = (await read(at)) as { readonly version: number }
+  return { requestId: randomUUID(), person: user.id, version }
+}
+
 /** Somebody else changes the record: here the person themselves, from somewhere else. */
 export async function changeRecord(
   visitor: Visitor,
@@ -92,14 +105,17 @@ export async function changeRecord(
   [type, id]: readonly [type: string, id: string],
   changes: object,
 ): Promise<void> {
-  const { origin } = new URL(visitor.page.url())
   const at = `/api/projects/${projectId}/records/${type}/${id}`
-  const read = async (path: string): Promise<unknown> =>
-    ((await (await visitor.context.request.get(`${origin}${path}`)).json()) as Envelope).data
-  const { user } = (await read('/api/auth/me')) as { readonly user: { readonly id: string } }
-  const { version } = (await read(at)) as { readonly version: number }
-  const frame = { requestId: randomUUID(), person: user.id }
-  await post(visitor, `${at}/update`, { ...frame, version, changes })
+  await post(visitor, `${at}/update`, { ...(await standing(visitor, at)), changes })
+}
+
+export async function deleteRecord(
+  visitor: Visitor,
+  { projectId }: Pick<Project, 'projectId'>,
+  [type, id]: readonly [type: string, id: string],
+): Promise<void> {
+  const at = `/api/projects/${projectId}/records/${type}/${id}`
+  await post(visitor, `${at}/delete`, await standing(visitor, at))
 }
 
 /** The key of the invitation link: what stands after "#". */

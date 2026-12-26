@@ -115,7 +115,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 ## NK-3: kuralı silmek, pencereden değiştirmek, geri almak
 
-Durum: **tasarım** (25 Aralık 2026), 3a-1 ve 3a-2 yazıldı (26 Aralık 2026; "3a-1'in notları", "3a-2'nin notları"). Tarafsız denetimden geçti, bulguları işlendi. Proje sahibi 26 Aralık 2026'da üç soruda da öneriyi seçti (130): "Silinenler" penceresi olur, Weld date'li kaynak sorularak silinir, satırlar tek tek silinir. 3a-2, 3b ile birlikte yayımlanır. Taslak resimler: `ekran-nk3/` (depo dışında).
+Durum: **tasarım** (25 Aralık 2026), 3a-1, 3a-2 ve 3b yazıldı (26 Aralık 2026; "3a-1'in notları", "3a-2'nin notları", "3b'nin notları"). Tarafsız denetimden geçti, bulguları işlendi. Proje sahibi 26 Aralık 2026'da üç soruda da öneriyi seçti (130): "Silinenler" penceresi olur, Weld date'li kaynak sorularak silinir, satırlar tek tek silinir. 3a-2, 3b ile birlikte yayımlanır. Taslak resimler: `ekran-nk3/` (depo dışında).
 
 **Bugün var olan:** silme (rota 9), geri getirme (rota 10), işlemi geri alma (rota 13), çöp kutusunun listesi (rota 1, `deleted: true`), satırın `can.delete` hakkı, "Uygula" şeridi (karar 0030), geçmiş paneli, "Geri al". **Olmayan:** ekrandan silmenin yolu, satır menüsü, dolu açılan pencere. Tabloda sağ tık bugün hücreyi seçer ve tarayıcının menüsünü açar.
 
@@ -423,6 +423,44 @@ Silme ekrandadır: menü, soru, retler, telefon. Sunucuda, göçte ve pakette de
 Testler: `record-acts/*.test.ts`, `grid/row-menu/row-menu.test.tsx`, `modules/table-deleting.test.tsx`, `modules/sure-request.test.ts`, `ui/hold.test.tsx`; `writing-random.test.tsx` menüyü üç yoldan açıp kapatır; hangi türün neyi tuttuğu `libs/engine/tests/ready-linked.test.ts` içinde paketten okunur; tarayıcıda `e2e/tests/row-deleting.spec.ts`.
 
 **Süre** (gerçek Chrome, kendi kurulumu, 5.000 kaynak; dokuz ölçümün ortancası ve en uzunu): menü 7 ve 10 ms, soru 13 ve 15 ms (sınır 200), silmenin sonucu 75 ve 91 ms (sınır 500).
+
+### 3b'nin notları (26 Aralık 2026)
+
+"Silinenler" ekrandadır. Sunucuda, göçte ve pakette değişiklik yok. Görünüşü proje sahibi resimden onayladı (26 Aralık 2026).
+
+| Yer | İçerik |
+| --- | --- |
+| `modules/use-deleted-records.tsx` | Düğme ("Sütunlar" ile ekleme düğmesinin arasında) ve pencere; `canBin` ile çıkar |
+| `record-acts/bin-list.ts`, `bin-query.ts` | Çöptekilerin listesi, sayfa sayfa; sorusunun biçimi |
+| `record-acts/restoring-run.ts` | Geri getirme ve sonu; React bilmez |
+| `record-acts/DeletedPanel.tsx`, `bin-text.ts`, `messages-bin.ts` | Pencere ve sözleri |
+
+**Kim sildi, ne zaman.** `updated_by` ve `updated_at` çöpteki kayıtta hep silen kişi ve silindiği andır: silme ikisini de aynı deyimde yazar, çöpteki kaydı değiştiren başka yol yoktur (düzenleme, kuralın uygulanması ve eski bir işlemin geri alınması çöptekine dokunmaz; bağlı olduğu kaydın numarası değişince yalnız `key` yazılır). `records-change.db.test.ts` sınar.
+
+**Kararın sustuğu yerde seçilenler**
+
+- **Sonraki sayfa yerle değil zamanla istenir** (`updated_at`, son görülenin anına kadar). Okurken biri silse ya da geri getirse bütün yerler kayardı; böylece hiçbiri atlanmaz ve iki kez yazılmaz. Pencere açıkken yeni silinenler, pencere yeniden açılınca görünür; satırlar oynamaz.
+- **Düğme kuralı** satırlar gelince ve bir satırın altına neden yazılınca (alttaki düğmeler kayar) geçerlidir. Geri gelen satır yer değiştirtmez, sıradakine hemen basılabilir.
+- **Art arda basılanlar sırayla gider.** Ctrl+Z en son geleni sorar.
+- **Yoldayken kapatılırsa** pencere iş bitince kapanır; geri gelmediyse nedenini göstermek için açık kalır.
+- **Başkası zaten geri getirmişse** satır "Geri getirildi" olur, altında "Bu kayıt bu arada geri getirilmiş." yazar; kişinin adımı sayılmaz.
+- **Bu kayıtta bir geri alma yoldaysa** istek gitmez, nedeni yazar.
+- **Liste, geri gelen satır için baştan okunur** (ekleme penceresindeki gibi): kayıt ekranda hiç olmamış olabilir. Etkin hücre kaydında kalır. Pencere kapanınca, bir şey geldiyse odak o hücreye döner (Ctrl+Z tabloda dinlenir), gelmediyse "Silinenler" düğmesinde kalır.
+- **Kimin girdiği öğrenilemezse** (`person_changed`, bağlantı yok) pencere açık kalır ve "Bu tarayıcıda başka biri oturum açmış olabilir. Hiçbir şey değişmedi." der. Cevabı kaybolmuş istekten sonra bunu demez, belirsiz sayar.
+- **Cevap gelmezse kaydın kendisi okunur.** Yerindeyse aynı istek bir kez daha gider ve hangi işlem olduğunu söyler ("Geri al" ona bağlanır); o da cevapsızsa yalnız "geri geldi" denir. Çöpteyse "kayıt hâlâ silinmişler arasında" yazar. Kayıt da okunamazsa bilinmiyordur ve liste baştan okunur.
+- **İstek yoldayken sayfa sökülürse** (tarayıcının geri tuşu, yetkinin değişmesi) sonuç ne olursa olsun tablonun altındaki satırda yazar: "geri geldi", "geri getirilemedi" (yeni `store.notReturned`, kod `not_returned`) ya da "bilinmiyor". Ctrl+Z eski hücreye geçmez.
+- **Tarayıcı pencereyi kendisi kapatırsa** (art arda Esc) pencere hemen yeniden açılır (`isAskedFirst`); iş bitince kendisi kapanır. Her açılış ayrı bir penceredir.
+- **Telefonda** "Süzgeçler" düğmesi olan tabloda "Silinenler"in yazısı yerine çöp kutusu simgesi durur: yazıyla düğmeler ikinci satıra taşıyor, "Satır işlemleri" ekranın dışında kalıyordu. Ekran okuyucu adını söyler. Yazının sığdığı tabloda ("NDT rules") yazı durur.
+
+**Bilinen sınırlar**
+
+- **Bağlı olduğu kaydın hangisi olduğu yazmaz** (`target_deleted`): sunucu yalnız kodu verir, çöpteki kaydın bağları okunmaz, geçmişi de yalnız silinmesini gösterir. Satırın numarası ("ISO-01001 / W07") çoğu zaman hangisi olduğunu söyler. Bekleme listesindedir.
+- **Yetki tam geri getirme yoldayken değişirse** tablo yeniden okunurken kayıt henüz çöpte olabilir: satır, liste bir sonraki okunuşunda görünür.
+- **Numarası olmayan türde** satırda "Numarasız kayıt", kim ve ne zaman yazar; başka bilgisi yazmaz.
+
+Testler: `record-acts/bin-list.test.ts`, `restoring-run.test.ts`, `restoring-random.test.ts` (uzun koşu: `BIN_RUNS=2000`), `modules/table-deleted.test.tsx`; `undo-random` dizilerinde art arda iki geri getirme; gerçek sunucuda sayfalama `records-change.db.test.ts`; tarayıcıda `e2e/tests/row-returning.spec.ts`.
+
+**Süre** (gerçek Chrome, kendi kurulumu, 5.000 kaynak, 200 silinmiş; dokuz ölçümün ortancası ve en uzunu): pencere 39 ve 48 ms, geri getirme 90 ve 99 ms (sınır 500), sonraki sayfa 45 ms (tek ölçüm).
 
 ## Kural yazılınca "NDT oranı" sütunu dolar mı
 

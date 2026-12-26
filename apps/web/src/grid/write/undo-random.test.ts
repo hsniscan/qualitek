@@ -518,6 +518,17 @@ function world(
       await clock.pass(2000)
     }
   }
+  /** One after the other from the same window: the last of them is the first to go again. */
+  const bothBack = async (here: readonly string[]): Promise<void> => {
+    const at = diceBelow(here.length - 1)
+    const two = here.slice(at, at + 2)
+    for (const id of two) await deleteIt(id)
+    const isInBin = (id: string): boolean =>
+      server.records.get(id)?.isDeleted === true && store.seen().heldFrom(id) === null
+    if (!two.every(isInBin)) return
+    for (const id of two) await bringBack(id)
+    count('window: two back')
+  }
   const inWindow = async (): Promise<void> => {
     if (others && dice() < 0.2) {
       const record = RECORDS[diceBelow(RECORDS.length)] ?? 'r0'
@@ -536,6 +547,10 @@ function world(
     if (others && dice() < 0.2) {
       const record = here[diceBelow(here.length)]
       if (record !== undefined) await deleteTwice(record)
+      return
+    }
+    if (here.length > 1 && dice() < 0.1) {
+      await bothBack(here)
       return
     }
     const [from, work] = back.length > 0 && dice() < 0.5 ? [back, bringBack] : [here, deleteIt]
@@ -778,6 +793,7 @@ describe('undone and done again, whatever happens on the way', () => {
         ...['pressed while one waits', 'the same while it is undone'],
         ...['opened', 'deleted', 'not deleted'],
         ...['window: deleted', 'window: brought back', 'window: held', 'window: answer lost'],
+        'window: two back',
         ...(others ? ['window: once more'] : []),
       ])
         expect(all[name] ?? 0, name).toBeGreaterThan(20)

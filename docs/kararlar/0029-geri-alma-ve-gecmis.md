@@ -182,7 +182,7 @@ Panelde "işlemi geri al" düğmesi **yoktur**: aynı yerde iki geri alma, hangi
 Sunucuda ikisi de vardır: rota 12 işlemleri verir (kişiye göre süzülü, `canRevert` ile), rota 1 `deleted: true` ile çöp kutusunu, rota 10 geri getirmeyi. Şimdi ekranı yapılmaz, çünkü:
 
 - Bugün her işlem tek hücredir. Liste günde yüzlerce "Ada Örnek, 14:32, 1 kayıt" satırı gösterir; hangi kayıt ve sütun olduğunu sunucu söylemez.
-- Silinen satır, sayfa açık kaldıkça "Geri al" ile döner (karar 0023, "NK-3" §3). Sayfa yenilendikten sonra geri getirmenin yolu NK-3b'nin "Silinenler" penceresidir; satır silmenin ekranı (NK-3a-2) o yüzden onunla birlikte yayımlanır.
+- Silinen satır, sayfa açık kaldıkça "Geri al" ile döner (karar 0023, "NK-3" §3). Sayfa yenilendikten sonra "Silinenler" penceresinden geri gelir (NK-3b); satır silmenin ekranı (NK-3a-2) onunla birlikte yayımlanır.
 
 Liste, toplu silme ve toplu düzenlemeyle (6-5) ya da Excel yüklemesiyle **aynı anda** gelir: ilk toplu yazan ekran, bu liste olmadan açılmaz. Yeri sol menünün alt bölümüdür ("Kişiler ve davet"in yanında), kayıt okuyan herkes görür, herkese yalnız kendi görebildiği işlemler gelir. Tek tek silinen kayıtlar bu listeyi beklemez: "Silinenler" tablonun kendi penceresidir (karar 0023, "NK-3" §3).
 
@@ -319,7 +319,7 @@ Her parça kendi dalında biter, ayrı denetlenir ve tek başına birleşir. Tah
 
 ## Bilinen sınırlar
 
-- Sayfa yenilenince Ctrl+Z adımları kaybolur; kaydedilmiş değerler geçmiş panelinden döner. Yenilemeden önce silinmiş satır, "Silinenler" penceresi (NK-3b) gelene kadar ekrandan geri getirilemez (kayıt çöp kutusunda durur).
+- Sayfa yenilenince Ctrl+Z adımları kaybolur; kaydedilmiş değerler geçmiş panelinden döner. Yenilemeden önce silinmiş satır "Silinenler" penceresinden döner (karar 0023, "NK-3" §3).
 - Numara, açılış ve silme geri almaları tek başına gider: sunucu doluysa (503) o sırada yazılan öteki hücreler de onu bekler, kaybolmaz. Kaydolamayan eski bir yeni satır, sırası gelince Ctrl+Z'yi durdurur; kişi onu tamamlayınca ya da ondan vazgeçince sıra ilerler.
 - Numarası değişen kaydın geri alınması bağlı kayıtları da değiştirir; tablodaki öteki satırlar sonraki okumada yenilenir.
 - Kod 403 iken nedeni ayrıntılı söylenemez: sunucu hangi koşulun tutmadığını bilerek söylemez (karar 0019 §6).

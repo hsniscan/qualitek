@@ -2,7 +2,7 @@ import type { CellSpot } from './cell-spot.ts'
 import { inTables, knownIn, withRow } from './known-rows.ts'
 import { gone } from './pending-fate.ts'
 import type { Pending, ReadRow } from './pending.ts'
-import { movedStep } from './steps.ts'
+import { movedStep, withoutStep } from './steps.ts'
 import { settledBehind, versionBefore } from './undo-behind.ts'
 import { forgottenNotice, movedNotice, type Notice } from './undo-notice.ts'
 import { read, rowFrom, type Answered, type SavedWrite, type WriteState } from './write-state.ts'
@@ -89,6 +89,8 @@ export interface Moved extends InTable {
   readonly operation: string | null
   /** What the record is called, for one that no table has shown. */
   readonly name?: string | undefined
+  /** The same in all that is said of one request: what is said last holds, and it is one step. */
+  readonly request?: string | undefined
 }
 export type MovedAt = Answered & { readonly id: string }
 
@@ -98,9 +100,10 @@ const noticeOf = (
   { id, turn }: MovedAt,
   did: 'deletion' | 'return',
   { forgottenAt }: WriteState,
+  isThere: boolean,
 ): Notice | null => {
   const called = name === undefined ? {} : { name }
-  const code = operation === null ? (`${did}_unsure` as const) : undefined
+  const code = operation === null && !isThere ? (`${did}_unsure` as const) : undefined
   const notice = movedNotice({ ...{ id, view, record }, ...called }, did, code)
   return turn < forgottenAt ? forgottenNotice(notice) : notice
 }
@@ -111,12 +114,14 @@ const told = (
   moved: Moved,
   at: MovedAt,
   did: 'deletion' | 'return',
+  /** It was brought back, and seen: only by which operation is not known. */
+  isThere = false,
 ): Pick<WriteState, 'saved' | 'savedAt' | 'notice'> => {
   const [{ record, operation }, { now, end }] = [moved, at]
   const spots: readonly CellSpot[] = []
   const saved: SavedWrite = { operation: operation ?? '', record, spots, at: now, turn: end }
   return {
-    ...{ saved: [...state.saved, saved], notice: noticeOf(moved, at, did, state) },
+    ...{ saved: [...state.saved, saved], notice: noticeOf(moved, at, did, state, isThere) },
     savedAt: operation === null ? state.savedAt : now,
   }
 }
@@ -160,22 +165,46 @@ export function foundDeleted(
   return { ...intoBin(state, record, end), saved: [...state.saved, heard], ...notice }
 }
 
+/** They have left the window before the answer, and it did not come back: that is said, and is nothing they have done. */
+export const notReturned = (
+  state: WriteState,
+  moved: Pick<Moved, 'record' | 'view' | 'name' | 'request'>,
+  { id, turn }: Pick<MovedAt, 'id' | 'turn'>,
+): WriteState => {
+  const { record, view, name, request } = moved
+  const asked = { id, view, record, ...(name === undefined ? {} : { name }) }
+  const notice = movedNotice(asked, 'return', 'not_returned')
+  return {
+    ...{ ...state, steps: withoutStep(state.steps, request) },
+    notice: turn < state.forgottenAt ? forgottenNotice(notice) : notice,
+  }
+}
+
 /** It was brought back from the list of what is deleted, whoever had deleted it. `row`: as the answer has it. */
 export function restored(
   state: WriteState,
   { row, ...moved }: Moved & { readonly row: Omit<ReadRow, 'view'> | null },
   at: MovedAt,
 ): WriteState {
-  const { record, view, operation } = moved
+  const { record, view, operation, request } = moved
   const now = row === null ? null : rowFrom(row, view)
   // A list that was read since may have had what somebody else has written then.
   const isOlder = (knownIn(state.rows, record, view)?.asked ?? 0) <= at.turn
   const over = isOlder ? versionBefore(state, moved) : 0
-  const back = operation === null ? state : outOfBin(state, moved, now, { ...at, over })
+  const isThere = operation === null && row !== null
+  const isBack = operation !== null || isThere
+  const back = isBack ? outOfBin(state, moved, now, { ...at, over }) : state
   return {
-    ...{ ...back, ...told(state, moved, at, 'return') },
+    ...{ ...back, ...told(state, moved, at, 'return', isThere) },
     steps: movedStep(back.steps, {
-      ...{ id: at.id, view, record, operation, did: 'return', canDelete: row?.can?.delete },
+      ...{
+        id: request ?? at.id,
+        view,
+        record,
+        operation,
+        did: 'return',
+        canDelete: row?.can?.delete,
+      },
       name: nameNow(state, moved, at),
     }),
   }
