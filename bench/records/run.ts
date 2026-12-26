@@ -7,7 +7,8 @@
  * With `--numbers` it only looks numbers up (numbers.ts), with `--history` it only reads the history of a record
  * (history.ts), with `--undo` one cell is undone, alone and while others write many records (undo.ts), with `--near` a
  * number that is not there is compared with 100,000 others, on data of its own (near.ts; half a minute), and only with
- * `--fills` the welds are counted that the rules would change (fills.ts; a minute and a half). With `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
+ * `--fills` the welds are counted that the rules would change (fills.ts; a minute and a half). With `--columns` it only
+ * adds a column to the weld log and takes it back (columns.ts; a minute). With `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
  * world.ts. As the application role with row level security on; one connection; the data in memory; `jit` off, as in
  * every scope; timed at the client, the median of seven runs. Prints a table and ends with 1 when a line is over its
  * limit. Run it while nothing else uses the machine. Not part of CI.
@@ -18,6 +19,7 @@ import type { ScopedDb } from '../../db/src/query.ts'
 import { createScratchDatabase, withClient } from '../../db/src/testing/scratch.ts'
 import { readRecord, readRecords } from '../../libs/engine/src/index.ts'
 import type { Access, ReadFields } from '../../libs/engine/src/index.ts'
+import { columnsOverHttp } from './columns.ts'
 import { fillLines } from './fills.ts'
 import { changeOften, historyLines } from './history.ts'
 import { historyOverHttp, httpLines } from './http.ts'
@@ -35,8 +37,9 @@ const ONLY_HISTORY = process.argv.includes('--history')
 const ONLY_UNDO = process.argv.includes('--undo')
 const ONLY_NEAR = process.argv.includes('--near')
 const ONLY_FILLS = process.argv.includes('--fills')
+const ONLY_COLUMNS = process.argv.includes('--columns')
 /** With data that the others are not measured on. */
-const IS_APART = ONLY_NEAR || ONLY_FILLS
+const IS_APART = ONLY_NEAR || ONLY_FILLS || ONLY_COLUMNS
 /** Milliseconds: a single record; what the links and the people add to the page of a list. */
 const LIMIT = { single: 300, people: 100, page: 750 }
 
@@ -159,6 +162,7 @@ try {
   }
   // last of all: it writes into the welds
   if (!IS_APART && !ONLY_NUMBERS && !ONLY_LISTS && !ONLY_HISTORY) results.push(...(await undoOverHttp(db, at, RUNS)))
+  if (ONLY_COLUMNS) results.push(...(await columnsOverHttp(db, at, RUNS)))
   await pool.end()
 } finally {
   await db.drop()

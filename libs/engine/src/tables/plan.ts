@@ -60,15 +60,14 @@ function fieldOf(column: NewColumn, label: Label): JsonObject {
 }
 
 /**
- * Hidden from every role that is not of the house, also from one that does not read the records today: somebody may let
- * it read them later. A role that names the fields it sees does not see this one until it is named; one of the house is
- * given it.
+ * Hidden from every role that is not of the house: also from one that does not read the records today, for somebody may
+ * let it read them later, and from one that names the fields it sees, for somebody may take that list away. A role of
+ * the house that names what it sees is given it.
  */
 function withRoles(definition: JsonObject, type: string, field: string): JsonObject {
   return entries(get(definition, 'roles')).reduce((d, [id, role]) => {
-    const names = has(get(role, 'visible_fields'), type)
     const isOutside = isOutsideRole(role)
-    if (isOutside === names) return d
+    if (!isOutside && !has(get(role, 'visible_fields'), type)) return d
     const list = isOutside ? 'hidden_fields' : 'visible_fields'
     const now = strings(get(get(role, list), type))
     return setIn(d, ['roles', id, list], {

@@ -58,8 +58,11 @@ const shapeOf = (type: NewColumn['type']): JsonObject => ({
   additionalProperties: false,
 })
 
-/** A break of the line, or a character that cannot be seen: with one two names would look the same. */
-const UNSEEN = /[\p{C}\p{Zl}\p{Zp}]/u
+/**
+ * A break of the line, or a character that cannot be seen or is drawn as nothing (the fillers of Hangul, the empty cell
+ * of Braille): a name of these alone would be an empty heading, and with one two names would look the same.
+ */
+const UNSEEN = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u
 
 function labelProblem(label: string): string | null {
   if (label === '') return 'minLength'

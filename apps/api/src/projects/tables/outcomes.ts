@@ -1,0 +1,93 @@
+// Every way a change of a table can fail and its HTTP answer, in one table (decision 0031, "Adım 3"; the
+// pattern of roles/outcomes.ts): what the database functions may answer, what the engine refuses and
+// what the handler finds itself. FAILURE_ANSWERS must have a line for each and no other: a missing or a
+// spare one does not compile.
+import type { ColumnEffect, TableRefusal, TableRefusalCode } from '@qualitek/engine'
+import type { ProjectErrorReply } from '../project-reply.ts'
+import type { FailureOf } from '../roles/outcomes.ts'
+
+/** What app_definition_activate_table answers besides what the lock has answered already. */
+export const ACTIVATE_FAILURES = [
+  'not_authenticated',
+  'not_found',
+  'forbidden',
+  'column_in_use',
+  // A fault of this server or of the database, never of the person who asks.
+  'invalid_patch',
+] as const
+
+/** What only the handler knows. */
+type OwnFailure =
+  /** The id is used by another request. */
+  | 'conflict'
+  | 'project_archived'
+  /** The definition is not the one the person worked on any more. */
+  | 'definition_changed'
+  /** Only the change that wrote the definition in force can be taken back. */
+  | 'not_latest'
+  | 'table_change_limit_reached'
+
+export type TableFailure =
+  | (typeof ACTIVATE_FAILURES)[number]
+  | FailureOf<'app_definition_lock'>
+  | TableRefusalCode
+  | OwnFailure
+
+type Answer = Pick<ProjectErrorReply, 'status' | 'code'>
+const answer = (status: Answer['status'], code: string): Answer => ({ status, code })
+
+export const FAILURE_ANSWERS: Readonly<Record<TableFailure, Answer>> = {
+  validation_failed: answer(400, 'validation_failed'),
+  not_authenticated: answer(401, 'not_authenticated'),
+  forbidden: answer(403, 'forbidden'),
+  not_found: answer(404, 'not_found'),
+  conflict: answer(409, 'conflict'),
+  project_archived: answer(409, 'project_archived'),
+  definition_changed: answer(409, 'definition_changed'),
+  definition_outdated: answer(409, 'definition_outdated'),
+  not_latest: answer(409, 'not_latest'),
+  column_name_taken: answer(409, 'column_name_taken'),
+  table_full: answer(409, 'table_full'),
+  column_in_use: answer(409, 'column_in_use'),
+  column_rejected: answer(422, 'column_rejected'),
+  table_change_limit_reached: answer(429, 'table_change_limit_reached'),
+  // Told apart in the log alone.
+  invalid_patch: answer(500, 'internal_error'),
+}
+
+export const failureReply = (
+  failure: TableFailure,
+  more: Pick<ProjectErrorReply, 'details' | 'retryAfterSeconds'> = {},
+): ProjectErrorReply => ({ ok: false, ...FAILURE_ANSWERS[failure], ...more })
+
+/** What the engine refused. Why the validator did is for the log: nothing the person typed is wrong. */
+export function refusalReply(refusal: TableRefusal): ProjectErrorReply {
+  switch (refusal.code) {
+    case 'validation_failed': {
+      const fields = refusal.problems.map(({ at, rule }) => ({ field: at, rule }))
+      return failureReply('validation_failed', { details: { fields } })
+    }
+    case 'table_full':
+      return failureReply('table_full', { details: { limit: refusal.limit } })
+    default:
+      return failureReply(refusal.code)
+  }
+}
+
+/** 200 without an agreement: what the column would do. Nothing is written. */
+export const effectData = (effect: ColumnEffect, endsInstallUndo: boolean): object => ({
+  result: 'effect',
+  effect: { ...effect, endsInstallUndo },
+})
+
+export interface Applied {
+  readonly id: string
+  readonly versionId: string
+  /** The column that was added or taken back. */
+  readonly field: string
+  readonly at: Date
+}
+export const appliedData = ({ id, versionId, field, at }: Applied): object => ({
+  result: 'applied',
+  change: { id, versionId, field, at: at.toISOString() },
+})

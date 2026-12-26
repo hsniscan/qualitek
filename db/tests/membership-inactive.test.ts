@@ -56,6 +56,7 @@ import {
   refused,
 } from './helpers/people-members.ts'
 import { activate, definitionLock, roleRemoval } from './helpers/role-change.ts'
+import { activateTable } from './helpers/table-change.ts'
 import { preferenceRead, preferenceWrite } from './helpers/view-preference.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
@@ -124,6 +125,7 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_role_removal: (p, s) => roleRemoval(app, p.token, s.shared, ROLE),
   app_definition_activate: async (p, s) =>
     (await activate(app, p.token, s.shared, randomUUID())).outcome,
+  app_definition_activate_table: (p, s) => activateTable(app, p.token, s.shared, randomUUID()),
   app_account_owner_add: (p, s) => ownerAdd(app, p.token, s.accountId, s.guest.id),
   app_account_owner_remove: (p, s) => ownerRemove(app, p.token, s.accountId, s.boss.id),
   app_account_events: (p, s) => accountEvents(app, p.token, s.accountId),
@@ -179,6 +181,9 @@ const WITHOUT_SESSION: Readonly<Record<string, string>> = {
     'The names of the people of the project the scope is in; the record functions are given no ' +
     'session (decision 0014 §11, 0019 §7).',
   app_project_lock_key: 'Arithmetic on the id it is given; reads no table (decision 0018 §1).',
+  app_column_is_written:
+    'Asks the history of the project the scope is in, under row level security, as the caller; the ' +
+    'scope asked who is calling (decision 0031 §5).',
 }
 
 /** What accepting an invitation answers when `sender` sent it: the ownership that counts is theirs. */
@@ -320,6 +325,7 @@ describe('an ended ownership counts in no function', () => {
       app_definition_lock: 'not_found',
       app_role_removal: { outcome: 'not_found', members: null, invitations: null },
       app_definition_activate: 'not_found',
+      app_definition_activate_table: 'not_found',
       app_account_owner_add: { outcome: 'not_found' },
       app_account_owner_remove: { outcome: 'not_found' },
       app_account_events: [],
@@ -354,6 +360,7 @@ describe('an ended ownership counts in no function', () => {
       app_definition_lock: 'forbidden',
       app_role_removal: { outcome: 'forbidden', members: null, invitations: null },
       app_definition_activate: 'forbidden',
+      app_definition_activate_table: 'forbidden',
       app_account_events: [],
       app_project_people_level: [null, null],
       app_project_roles: [],
@@ -385,6 +392,7 @@ describe('an ended ownership counts in no function', () => {
       app_definition_lock: 'locked',
       app_role_removal: { outcome: 'ok', problem: 'role_in_use' },
       app_definition_activate: 'invalid_patch',
+      app_definition_activate_table: 'invalid_patch',
       app_account_owner_add: { outcome: 'added' },
       app_project_people_level: ['owner', 'owner'],
       app_party_add: 'created',

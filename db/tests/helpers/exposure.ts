@@ -66,6 +66,13 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
     'Rol değişikliğinin ya da geri alınmasının tanımını geçerli yapar, kaldırılan rolün üyelerini ' +
     've davetlerini düzeltir: aynı işlemde kendi yazdığı yamayla; yönetici, yönetim yetkili role ' +
     've kendi rolüne dokunamaz (karar 0014).',
+  'app_definition_activate_table(p_token_hash bytea, p_project_id uuid, p_patch_id uuid)':
+    'Tabloya eklenen sütunun ya da geri alınmasının tanımını geçerli yapar: rolleri değiştirebilen ' +
+    'kişi, aynı işlemde kendi yazdığı yamayla; iki tanım tek alandan başka yerde ayrılmaz, dış ' +
+    'firmanın rolü alanı görmez, yazılmış sütun geri alınmaz (karar 0031).',
+  'app_column_is_written(p_project_id uuid, p_type text, p_field text, p_since timestamp with time zone)':
+    'Bir alana o andan beri bir kez olsun yazıldı mı; SECURITY DEFINER değil: çağıranın kapsamında ' +
+    'görmediği kaydı sormaz, yalnız evet ya da hayır söyler (karar 0031).',
   'app_project_install_roles(p_token_hash bytea, p_project_id uuid, p_install_patch_id uuid)':
     'Kurana paketin yönetici rollerini verir: roller saklı tanımdan bulunur; yalnız hesabın ' +
     'sahibi, aynı işlemde kendi yazdığı kurulum yamasıyla (karar 0012).',

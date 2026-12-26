@@ -83,6 +83,31 @@ describe('a role that did not read the records when the column was added', () =>
   })
 })
 
+describe('a role that named what it sees when the column was added', () => {
+  const base = change(WITH_ADMIN, {
+    at: ['roles', 'laboratory'],
+    set: role({
+      ...{ label: named('laboratory'), party_kind: 'third_party', records: READS },
+      visible_fields: { joint: ['zone'] },
+    }),
+  })
+  const { definition } = added(base)
+
+  it('has it hidden also when that list is taken away', () => {
+    expect(isTold(definition, 'laboratory')).toBe(false)
+    const { hidden_fields } =
+      (definition['roles'] as Record<string, RoleGrants>)['laboratory'] ?? {}
+    const later = changed(definition, {
+      ...{ kind: 'grants', role: 'laboratory' },
+      grants: grants(hidden_fields === undefined ? {} : { hidden_fields }),
+    })
+    expect((later['roles'] as Record<string, object>)['laboratory']).not.toHaveProperty(
+      'visible_fields',
+    )
+    expect(isTold(later, 'laboratory')).toBe(false)
+  })
+})
+
 describe('a role that is made after the column was added', () => {
   const create = (kind: 'client' | 'main_contractor', more: object = {}): RoleChange => ({
     kind: 'create',

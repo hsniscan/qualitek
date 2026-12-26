@@ -245,7 +245,7 @@ async function write(
       // The rows the change writes to, by id: their operations have no other tie to it.
       members: isGone ? members.map((member) => member.id) : [],
       invitations: isGone ? invitations : [],
-    },
+    } satisfies StoredImpact & Readonly<Record<string, unknown>>,
   })
   // Not in this project (asked under the lock), so the id belongs to a patch elsewhere.
   if (written === null) return failureReply('conflict')

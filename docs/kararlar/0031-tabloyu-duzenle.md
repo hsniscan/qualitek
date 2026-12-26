@@ -43,7 +43,7 @@ Arşivli projede yapılamaz. Ekran yetkiyi hesaplamaz: görünümün cevabı yal
 | Seçenek listesi, kişi, firma | `choice`, `user`, `party` | Liste; öteki ikisinde yok. Firmada yazar: "Kaydı o firmaya açmaz, yalnız bilgidir." | 6b-3 |
 
 - Eklenen alan zorunlu olamaz (eski kayıtların hepsi eksik kalırdı), varsayılan değer ve `pattern` almaz (kişinin yazdığı düzenli ifade sunucuyu kilitleyebilir). Tür sonradan değişmez.
-- **Ad:** baştaki ve sondaki boşluk atılır, 1 ile 60 harf; satır sonu ve denetim harfleri reddedilir. Aynı **kayıt türünde** aynı görünen ikinci ad açılmaz (rol adlarının ölçütü, `roles/names.ts`): süzgeçte, geçmişte ve Excel'de ayırt edilemezlerdi. Projenin bütün dillerine aynı yazılır.
+- **Ad:** baştaki ve sondaki boşluk atılır, 1 ile 60 harf; satır sonu, denetim harfleri ve görünmeyen ya da boş görünen harfler reddedilir. Aynı **kayıt türünde** aynı görünen ikinci ad açılmaz: büyük küçük harf ve i, ı, I, İ ayrımı projenin dili ne olursa olsun sayılmaz (`tables/names.ts`; rol adlarının ölçütünden sıkıdır): süzgeçte, geçmişte ve Excel'de ayırt edilemezlerdi. Projenin bütün dillerine aynı yazılır.
 - **Kimliği sunucu üretir:** `field_` ve 12 rastgele onaltılık hane. İstekte kimlik kabul edilmez, addan türetilmez: "Paint" kaldırılıp aynı adla yenisi açılınca eski değerler belirmez.
 - Alan `"custom": true` taşır: projede eklendi. Paket dosyasında reddedilir (iki doğrulayıcıda).
 - Yama dört yere yazar: `record_types/<tür>/fields`, bu tablonun `columns` ve `filters` listeleri, rollerin alan listeleri (§4). Forma ve ayrıntıya yazılmaz; kayıt sayfası (İş 7) hiçbir bölümde geçmeyen `custom` alanı "Ek alanlar" başlığında çizer.
@@ -55,7 +55,7 @@ Arşivli projede yapılamaz. Ekran yetkiyi hesaplamaz: görünümün cevabı yal
 - **İç rol** (`party_scope: "all"` ve `party_kind: "main_contractor"`): görür; kaydı değiştirebiliyorsa yazar. Tür için `visible_fields` listesi varsa alan o listeye de eklenir.
 - **Dış rol** (öteki hepsi; "Salt okunur" da, çünkü her taraftan kişiye verilebilir): **görmez** (131). Sonradan "Roller" ekranından açılır; eklerken açmak 6b-3'tedir.
 
-**Gizleme bütün dış rollere yazılır, türü bugün okusun okumasın** (`hidden_fields`; `visible_fields` listesi olan rolde alan listede olmadığı için zaten gizlidir). Yoksa altı ay sonra "Roller"de o role okuma işareti koyan yönetici, eklenmiş bütün sütunları da açardı. Etki sayfası yalnız kaydı okuyabilen rolleri gösterir.
+**Gizleme bütün dış rollere yazılır, türü bugün okusun okumasın** (`hidden_fields`), gördüğü alanları sayan (`visible_fields` listesi olan) role de: liste sonradan kaldırılırsa sütun yine gizli kalır. Yoksa altı ay sonra "Roller"de o role okuma işareti koyan yönetici, eklenmiş bütün sütunları da açardı. Etki sayfası yalnız kaydı okuyabilen rolleri gösterir.
 
 **Baştan açılan her yeni rolde `custom` alan gizli başlar** (`startingHidden`); yönetici rolü açarken açar. Bugün yalnız geniş kapsamlı bir rolden gizli olan alan gizli başlıyor. "Bir dış rolden gizliyse" koşulu yetmezdi: dış rollerin hepsi kaldırılmış projede sütunun gizli olduğu hiçbir yerde yazmaz.
 
@@ -72,7 +72,7 @@ Hiçbir rolün **var olan** alandaki yetkisi değişmez; `editable_by` bu yoldan
 
 **Geri alma** yalnız geçerli sürümü yazan tablo değişikliği içindir (araya rol değişikliği girdiyse `not_latest`) ve **yalnız hiç yazılmamış sütunda** yapılır. Bir kez bile yazıldıysa, sonradan boşaltılsa ya da kayıt çöpte olsa da, 409 `column_in_use`: "Bu sütuna bilgi yazılmış, bu yüzden geri alınmadı." 6b-2 gelince cümle "Sütunu kaldır"ı gösterir.
 
-**"Yazıldı mı" sorusu dardır.** Alanın kimliği sürümle doğar ve istemci onu ancak sürüm kaydolunca öğrenir; sürümden önce ona yazılmış olamaz. Bu yüzden yalnız sürümün `created_at` değerinden sonraki geçmiş satırlarına (`record_change_record_changed`) bakılır; hangi kayıtlarınkine bakılacağını `updated_at` söyler (`record_project_type_updated`). İkisi de var olan dizindir. **Kayıtlarda sınır bir dakika geriden başlar:** `updated_at` yazan işlemin başlangıç anıdır; sürümden önce başlayıp kilit bekleyen bir yazma, yeni sütunu doldurulmuş kaydı sonra yazınca onu sürümden eski gösterir ve değer görülmeden kalkardı. Panel açılırken ve kilit altında aynı soru sorulur.
+**"Yazıldı mı" sorusu dardır.** Alanın kimliği sürümle doğar ve istemci onu ancak sürüm kaydolunca öğrenir; sürümden önce ona yazılmış olamaz. Bu yüzden yalnız sürümün `created_at` değerinden sonraki geçmiş satırlarına (`record_change_record_seq`) bakılır; hangi kayıtlarınkine bakılacağını `updated_at` söyler (`record_project_type_updated`). İkisi de var olan dizindir. **Kayıtlarda sınır bir dakika geriden başlar:** `updated_at` yazan işlemin başlangıç anıdır; sürümden önce başlayıp kilit bekleyen bir yazma, yeni sütunu doldurulmuş kaydı sonra yazınca onu sürümden eski gösterir ve değer görülmeden kalkardı. Panel açılırken ve kilit altında aynı soru sorulur.
 
 ### 6. O sırada çalışanlar: yazılan kaybolmaz
 
@@ -102,9 +102,9 @@ Sıradaki göç (bugün `0031`):
 **İkinci savunma izin listesidir**, "değişmeyecekler" listesi değil: sayılmayan her yer (içe aktarmanın onay rolleri, türün modülü, grubun `repeat_over` değeri) sessizce geçerdi. Kapalı yardımcı `app_table_added_field(önce, sonra)` iki sürüm arasında doğan tek alanı bulur, onu ve kimliğinin §3'te sayılan yerlerdeki yazımını siler; kalan, önceki sürümle **birebir aynı** değilse `invalid_patch`. Boş kalan liste ile hiç olmayan liste eşittir. Ayrıca:
 
 - alan yalnız `type`, `label`, `custom`, `unit`, `decimals`, `happened` taşır, `custom` doğrudur, tür §3'ün açık türlerindendir;
-- kimlik rollerde yalnız kendi türünün listesindedir (aynı alan adı başka türde de bulunabilir) ve hiçbir dış rol alanı görmez.
+- kimlik rollerde yalnız kendi türünün listesindedir (aynı alan adı başka türde de bulunabilir); her dış rolün `hidden_fields` listesinde adıyla durur ve hiçbirinin `visible_fields` listesinde yoktur.
 
-Geri almada iki sürüm yer değiştirir ve §5'in dar sorusu burada bir kez daha sorulur (`column_in_use`). Liste her parçayla genişler.
+Geri almada iki sürüm yer değiştirir ve §5'in dar sorusu kilit altında burada sorulur (`column_in_use`). Soru tek işlevdedir, `app_column_is_written`; sunucu aynısını panel açılırken kapsamında sorar. Liste her parçayla genişler.
 
 ### 8. Güvenlik ve hız
 
@@ -233,6 +233,16 @@ Aynı `id` ile aynı niyet ilk cevabı 200 ile alır; niyet `impact` içinde kim
 | `service_busy` | 503 | Kilit beklenemedi; aynı `id` ile yinelenir |
 
 `invalid_patch` 500'dür. Yeni kodlar `apps/web/src/api/contract.ts` ve iki dilde metinlere yazılır.
+
+**Yazıldı (26 Aralık 2026).** Göç `0031_table_columns.sql`, sunucu `apps/api/src/projects/tables/`. Tarifin sustuğu ya da koddan ayrıldığı yerler:
+
+- **"Yazıldı mı" sorusu tek işlevdir** (`app_column_is_written`; `SECURITY DEFINER` değil, uygulama kapsamında çağırır). Tarifteki `record_change_record_changed` dizini 0026'da kalkmıştı; geçmiş `record_change_record_seq` ile, kayıt kimliklerinin listesiyle bir kez okunur. Kayıt kayıt okumak 10.000 kayıtta 4 saniyenin üstündeydi.
+- **Kilit altındaki soruyu yalnız `app_definition_activate_table` sorar**; sunucu onu ikinci kez sormaz, yoksa proje aynı cevabı iki kez beklerdi. "O andan beri", geri alınan yamanın `decided_at` değeridir: sürümün `created_at` değeriyle aynı andır ve onu etkinleştiren işlev denetlemiştir.
+- **Geri alma tablosuna bağlıdır:** başka tablonun yaması bu adreste 404'tür, panel başka tabloda yapılmış son değişikliği geri alınacak diye göstermez.
+- Arşivli projede panelin açılışı da 409 `project_archived` alır. Rol yamasının kimliği tablo yolunda `not_latest` alır (rol yolundaki gibi).
+- İstekte tanınmayan üst düzey anahtar da 400'dür; adı cevapta yinelenmez (`?`).
+- `error_definition_changed`, `error_definition_outdated` ve `error_not_latest` metinleri rolden söz eder; panel (Adım 4) kendi cümlesini yazar, "Roller" sayfası gibi.
+- `db/src/kysely.ts` değişmedi: `definition_patch` orada yoktur.
 
 ### Adım 4: ekran (yaklaşık 700 satır)
 

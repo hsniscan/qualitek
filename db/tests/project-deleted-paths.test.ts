@@ -57,6 +57,7 @@ import {
 } from './helpers/people-members.ts'
 import type { AccountPerson } from './helpers/people-members.ts'
 import { activate, definitionLock, roleRemoval } from './helpers/role-change.ts'
+import { activateTable } from './helpers/table-change.ts'
 import { preferenceRead, preferenceWrite } from './helpers/view-preference.ts'
 import { runInProjectScope } from '../src/scope.ts'
 import type { ScopeRequest } from '../src/scope.ts'
@@ -102,6 +103,7 @@ const AS_MISSING: Readonly<Record<string, Ask>> = {
   app_role_removal: (by, id) => roleRemoval(app, by.token, id, 'viewer'),
   app_definition_activate: async (by, id) =>
     (await activate(app, by.token, id, randomUUID())).outcome,
+  app_definition_activate_table: (by, id) => activateTable(app, by.token, id, randomUUID()),
   app_project_people_level: (by, id) => peopleLevel(app, by.token, id),
   app_project_roles: (by, id) => projectRoles(app, by.token, id),
   app_party_add: (by, id) => partyAdd(app, by.token, id, { name: 'Yeni Taraf' }),
@@ -141,6 +143,7 @@ const NOT_ITS_PLACE: Readonly<Record<string, string>> = {
   app_account_owner_remove: 'The account row only; the projects are not looked at.',
   app_project_lock_key: 'Arithmetic on the id it is given; reads no table.',
   app_lock_records: 'Runs inside the scope of a project; no scope opens (tested below).',
+  app_column_is_written: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_project_person_names: 'Runs inside the scope of a project; no scope opens (tested below).',
 }
 

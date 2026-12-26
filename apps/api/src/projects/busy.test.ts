@@ -83,7 +83,7 @@ function refusing(): { readonly asked: ChangeOf[]; readonly changes: ChangeSlots
 }
 
 const addressOf = (path: string): string =>
-  path.replace(':projectId', PROJECT).replace(':accountId', ACCOUNT)
+  path.replace(':projectId', PROJECT).replace(':accountId', ACCOUNT).replace(':viewId', SAMPLE_VIEW)
 
 describe('a slot for a change', () => {
   // A route that asks for records is a POST that reads: its filter does not belong in an address.

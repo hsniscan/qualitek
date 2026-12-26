@@ -9,7 +9,15 @@ import { labelOf, stepNames } from '../access/column-names.ts'
 import type { Label } from '../access/column-names.ts'
 import type { CompiledAccess } from '../access/types.ts'
 import { groupColumns } from '../access/view-columns.ts'
-import { looks } from '../roles/names.ts'
+import { foldKey } from '../records/model/fold.ts'
+
+/**
+ * As two headings are compared: without case, width and spare spaces, whatever the languages of the project are. The
+ * letters i are one, as in a key (foldKey): "FIT-UP" and "Fit-up" are the same word in a project that is only Turkish too.
+ * Stricter than the names of roles, whose case is that of each language.
+ */
+const looks = (name: string): string =>
+  foldKey(name.normalize('NFKC').trim().replaceAll(/\s+/gu, ' ')).toLowerCase()
 
 /** Every name one of the fields goes by, and every heading that stands over a column alone. */
 function namesOf(
@@ -45,9 +53,9 @@ export function isNameTaken(
 ): boolean {
   const names = namesOf(definition, compiled, type)
   return Object.entries(label).some(([language, name]) => {
-    const wanted = looks(name, language)
+    const wanted = looks(name)
     return names.some(
-      (one) => Object.hasOwn(one, language) && looks(one[language] ?? '', language) === wanted,
+      (one) => Object.hasOwn(one, language) && looks(one[language] ?? '') === wanted,
     )
   })
 }

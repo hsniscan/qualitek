@@ -161,6 +161,9 @@ interface Sample {
 const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/views/:viewId': () => '/views/weld_log_grid',
   '/views/:viewId/arrangement': () => '/views/weld_log_grid/arrangement',
+  '/views/:viewId/design': () => '/views/weld_log_grid/design',
+  '/views/:viewId/columns': () => '/views/weld_log_grid/columns',
+  '/views/:viewId/columns/revert': () => '/views/weld_log_grid/columns/revert',
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
   '/records/:type/query': () => '/records/weld/query',
   '/records/:type/count': () => '/records/weld/count',

@@ -1,7 +1,9 @@
 // The SQL of a role change inside the project scope (decision 0014 §13, §14): what is asked before
 // the lock and again under it, the lock, and the three rows a change leaves before the database puts
 // it in force. Every statement names the project as well as relying on the row rules. decided_at is
-// written with now() in SQL: app_definition_activate accepts nothing else.
+// written with now() in SQL: app_definition_activate accepts nothing else. A change of a table (decision
+// 0031, projects/tables) leaves the same three rows and takes the same lock, so it calls these functions
+// too; its patch says so (about_table), and neither is ever taken for the other.
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { sql, type ProjectScope, type ScopedDb } from '@qualitek/db/query'
 import type { AccessPerson } from '@qualitek/engine'
@@ -54,7 +56,11 @@ export interface StoredChange {
   readonly baseId: string | null
   readonly resultId: string | null
   readonly revertsId: string | null
-  /** Null for a patch that changed no role: an installation or its undoing. */
+  /** A column was added to a table, or taken back. */
+  readonly aboutTable: boolean
+  /** What it says about itself, as it is stored. */
+  readonly told: unknown
+  /** Null for a patch that changed no role: an installation or its undoing, a change of a table. */
   readonly impact: StoredImpact | null
 }
 
@@ -68,6 +74,7 @@ const patchRow = z
     result_version_id: uuid.nullable(),
     reverts_patch_id: uuid.nullable(),
     impact: z.unknown(),
+    about_table: z.boolean(),
   })
   .transform((row): StoredChange => {
     const impact = impactRow.safeParse(row.impact, { reportInput: false })
@@ -79,12 +86,14 @@ const patchRow = z
       baseId: row.base_version_id,
       resultId: row.result_version_id,
       revertsId: row.reverts_patch_id,
-      impact: impact.success ? impact.data : null,
+      aboutTable: row.about_table,
+      told: row.impact,
+      impact: impact.success && !row.about_table ? impact.data : null,
     }
   })
 
 const PATCH = sql`p.id, p.created_at, p.decided_by, p.status, p.base_version_id,
-                  p.result_version_id, p.reverts_patch_id, p.impact`
+                  p.result_version_id, p.reverts_patch_id, p.impact, p.about_table`
 
 /** The patch with this id in this project, or undefined. */
 export async function findChange(
@@ -111,11 +120,12 @@ export async function findWriter(
   return rows.length === 0 ? undefined : readRow('definition_patch', patchRow, rows[0])
 }
 
-/** An applied change of the roles, not the installation: only such a one can be taken back. */
+/** An applied change of the roles, not the installation nor a change of a table: only such a one can be taken back here. */
 export const isRoleChange = (
   patch: StoredChange,
 ): patch is StoredChange & { baseId: string; resultId: string; impact: StoredImpact } =>
   patch.status === 'applied' &&
+  !patch.aboutTable &&
   patch.baseId !== null &&
   patch.resultId !== null &&
   patch.impact !== null
@@ -134,20 +144,25 @@ export async function readRoleLabel(
   return readRow(fn, z.object({ label: label.nullable() }), onlyRow(fn, rows)).label
 }
 
-/** Role changes one project takes in 24 hours: their versions are never deleted. */
+/** Changes of the roles, and beside them changes of a table, one project takes in 24 hours: their versions are never deleted. */
 export const CHANGE_LIMIT = 50
 
 /**
- * Seconds until the project takes another role change, or null when it does now. Only changes count:
+ * Seconds until the project takes another change of this kind, or null when it does now. Only changes count:
  * each can be taken back once, so that adds at most as many versions, and nobody has to live with a
  * mistake until the next day.
  */
-export async function changeWait(tx: ScopedDb, projectId: string): Promise<number | null> {
+export async function changeWait(
+  tx: ScopedDb,
+  projectId: string,
+  aboutTable = false,
+): Promise<number | null> {
   const { rows } = await sql`
     select date_part('epoch', p.created_at + interval '24 hours' - now()) as wait
       from definition_patch p
      where p.project_id = ${projectId}::uuid and p.base_version_id is not null
-       and p.status = 'applied' and p.created_at > now() - interval '24 hours'
+       and p.about_table = ${aboutTable} and p.status = 'applied'
+       and p.created_at > now() - interval '24 hours'
      order by p.created_at desc offset ${CHANGE_LIMIT - 1} limit 1`.execute(tx)
   if (rows.length === 0) return null
   return readRow('definition_patch', z.object({ wait: z.number() }), rows[0]).wait
@@ -218,7 +233,9 @@ export interface ChangeRow {
   readonly revertsId: string | null
   readonly definition: JsonObject
   readonly patch: unknown
-  readonly impact: StoredImpact & Readonly<Record<string, unknown>>
+  readonly impact: Readonly<Record<string, unknown>>
+  /** A change of a table; without it one of the roles. */
+  readonly aboutTable?: boolean
 }
 
 export interface WrittenChange {
@@ -247,7 +264,7 @@ async function operationOf(tx: ScopedDb, projectId: string, patchId: string): Pr
 export async function writeChange(
   tx: ScopedDb,
   { accountId, projectId, userId }: ProjectScope,
-  { id, baseId, revertsId, definition, patch, impact }: ChangeRow,
+  { id, baseId, revertsId, definition, patch, impact, aboutTable = false }: ChangeRow,
 ): Promise<WrittenChange | null> {
   const undo = revertsId !== null
   const version = await sql`
@@ -266,10 +283,11 @@ export async function writeChange(
   const written = await sql`
     insert into definition_patch
       (id, account_id, project_id, base_version_id, result_version_id, patch, status,
-       reverts_patch_id, impact, decided_by, decided_at, created_by)
+       reverts_patch_id, impact, decided_by, decided_at, created_by, about_table)
     values (${id}::uuid, ${accountId}::uuid, ${projectId}::uuid, ${baseId}::uuid,
             ${versionId}::uuid, ${json(patch)}::jsonb, ${undo ? 'reverted' : 'applied'},
-            ${revertsId}::uuid, ${json(impact)}::jsonb, ${userId}::uuid, now(), ${userId}::uuid)
+            ${revertsId}::uuid, ${json(impact)}::jsonb, ${userId}::uuid, now(), ${userId}::uuid,
+            ${aboutTable})
     on conflict (id) do nothing
     returning created_at`.execute(tx)
   if (written.rows.length === 0) return null

@@ -37,6 +37,7 @@ import { readProject, type BeforeRead } from './project-view.ts'
 import type { RateLimiter } from '../packages/rate-limit.ts'
 import { sendError } from './project-reply.ts'
 import { createRoleLimiter, roleRoutes } from './roles/routes.ts'
+import { createTableLimiter, tableRoutes } from './tables/routes.ts'
 import { projectTrashRoutes } from './trash-routes.ts'
 import { viewRoutes } from './views/routes.ts'
 import { validateAccountCreate, validateProjectCreate, type FieldProblem } from './validation.ts'
@@ -47,6 +48,8 @@ export interface ProjectsDeps {
   readonly runScope: ScopeRunner
   /** The requests one person may send to change roles; the application makes its own when left out. */
   readonly roleLimiter?: RateLimiter
+  /** Of changes of the tables. */
+  readonly tableLimiter?: RateLimiter
 }
 
 interface RouteContext {
@@ -272,5 +275,6 @@ export function projectRoutes(
   fillCountRoute(app, scoped)
   recordWriteRoutes(app, scoped, { logger })
   roleRoutes(app, scoped, { limiter: deps.roleLimiter ?? createRoleLimiter(), logger })
+  tableRoutes(app, scoped, { limiter: deps.tableLimiter ?? createTableLimiter(), logger })
   return app
 }
