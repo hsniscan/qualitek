@@ -262,6 +262,29 @@ export const mayChange = (queue: Queue, record: string, after?: Pending): boolea
     (one) => one.record === record && one.revert !== undefined,
   )
 
+/** Something else goes to the server for the record behind `after`; left out: anything at all. */
+const isFollowed = (queue: Queue, record: string, after?: Pending): boolean =>
+  mayChange(queue, record, after) ||
+  (after === undefined ? queue : queue.slice(queue.indexOf(after) + 1)).some(
+    (one) => one.record === record && isLive(one),
+  )
+
+/**
+ * Whether it makes a difference that `one`, which has not been sent, goes before `value` is typed over it: in the end
+ * all is as if each had been saved when it was typed (decision 0030, 4a). A rule goes by what stands in the record when
+ * something is written: it leaves a value of the person alone, and fills in a cell that they have emptied. So what was
+ * typed in between has to find the one before; and back to what stood there, nothing would be sent at all.
+ */
+const isSeenBetween = (queue: Queue, one: Pending, { spot, value }: NewCell): boolean => {
+  const [now, key] = [plainOf(value), spotKey(spot)]
+  const [held] = one.cells
+  const ahead = queue.slice(0, queue.indexOf(one))
+  const before = ahead.findLast((other) => has(other, one.record, key))
+  const stood = [...(held?.bases ?? []), ...comingTo(ahead, one.record, key, before)]
+  const isBack = plainOf(held?.value) !== now && stood.includes(now)
+  return isBack || isFollowed(queue, one.record, one)
+}
+
 type Base = Pick<Pending, 'version' | 'near' | 'isRowOlder'> & Pick<PendingCell, 'bases'>
 
 /** Where in the table somebody types. */
@@ -273,6 +296,8 @@ export interface TypedAt {
   readonly spots: readonly CellSpot[]
   /** What they have seen in the cell elsewhere than in the row. */
   readonly stood?: string
+  /** A window that they have left is still changing the record: what is shown may not stand there any more. */
+  readonly isChanging?: true
 }
 
 /** What has a meaning together with the cell, and what stands there; also where the person cannot write it. */
@@ -430,7 +455,7 @@ function placed(
   row: ReadRow | null,
   { id, now, trouble = null }: Put,
 ): Queue {
-  const { record, spot, view } = at
+  const { record, spot, view, isChanging = false } = at
   const key = spotKey(spot)
   // The cell that is open is of its own table: another one may show something else there by now.
   const isBox = (one: Pending): boolean =>
@@ -476,6 +501,9 @@ function placed(
   )
   const isUnsent = last?.phase === 'waiting' || last?.phase === 'lookup'
   const instead = isUnsent && last.kind === 'update' && last.cells.length === 1 ? last : null
+  // No rule writes the name of a record, a company or a person, nor goes by one; and what is emptied with it stands in
+  // the write that has it (goes-with.ts).
+  const isNamed = spot.link === true || instead?.cells[0]?.look !== undefined
   if (isLookup) {
     // Behind everything: what is typed beside it before now says where it is looked for.
     const kept = instead?.cells[0]?.bases ?? bases
@@ -486,38 +514,33 @@ function placed(
     ]
   }
   if (trouble === null) {
-    if (instead !== null) {
-      const next = replaced(instead, cell, now)
-      // Emptied, a rule fills it in again with whatever goes after it: it is what was done last, so it goes last.
-      const isPassed = rest
-        .slice(rest.indexOf(instead) + 1)
-        .some((one) => one.record === record && isLive(one))
-      const [held] = instead.cells
-      const isSame = plainOf(held?.value) === plainOf(typed.value)
-      // Emptied once more it is no change, unless the first emptying waits to be undone: then it is a new one.
-      const isBack = isSame
-        ? typed.value === null && isReverting(rest.slice(rest.indexOf(instead)), record, key)
-        : typed.value === null || held?.bases.includes(plainOf(typed.value)) === true
-      return isBack && spot.link !== true && isPassed && next.empties === undefined
-        ? [...rest.filter((one) => one !== instead), next]
-        : rest.map((one) => (one === instead ? next : one))
-    }
+    if (instead !== null && (isNamed || !isSeenBetween(rest, instead, cell)))
+      return rest.map((one) => (one === instead ? replaced(one, cell, now) : one))
     // Nothing was changed. When nobody knows what stands there it is sent all the same.
     // Of a default nothing was said: a rule may have put something else there, and this is typed.
     const isPreset = last?.cells.some((one) => isAt(one, key) && one.isPreset === true) === true
-    const isUnknown = mayChange(rest, record, last)
+    // With something else of the record in between a rule may have written there by then, also over a value of their own:
+    // one that a rule had put there just before it was not theirs.
+    const isUnknown = isNamed ? mayChange(rest, record, last) : isFollowed(rest, record, last)
     const stands =
       isPreset || isUnknown || (last !== undefined && !isLive(last))
         ? []
-        : last === undefined
-          ? bases
-          : standsIn(last, key)
+        : last !== undefined
+          ? standsIn(last, key)
+          : isChanging
+            ? []
+            : bases
     if (stands.length === 1 && stands[0] === plainOf(typed.value)) return rest
   }
+  // Nobody knows whether an undoing or a window has done its work: that it stands there already only the server can say.
+  const isUnsure =
+    isChanging || rest.some((one) => one.record === record && one.revert?.since !== undefined)
+  const asked =
+    isUnsure && bases.includes(plainOf(typed.value)) ? { isRowOlder: true as const } : {}
   return [
     ...rest,
     {
-      ...{ ...fresh, ...base, id, record, view, trouble, at: now, kind: 'update' },
+      ...{ ...fresh, ...base, ...asked, id, record, view, trouble, at: now, kind: 'update' },
       phase: trouble === null ? 'waiting' : 'listed',
       cells: [{ ...cell, bases }],
     },

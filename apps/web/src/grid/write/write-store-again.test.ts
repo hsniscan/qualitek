@@ -326,16 +326,19 @@ describe('one after the other', () => {
   })
 
   it('what the server has filled in in a new record is not written over unseen', async () => {
-    const { store, calls } = await held()
+    const { store, calls, last } = await held()
     store.create({ view: VIEW, record: 'new' }, [{ spot: SPOTS.no, text: 'N', value: 'N' }])
     const [size, day] = [SPOTS.size, SPOTS.day]
     store.write({ view: VIEW, record: 'new', spot: day }, { text: 'D', value: 'D' })
     store.open({ view: VIEW, record: 'new', spot: size })
     const record = rowOfFields('new', 1, { no: 'N', size: 'filled in' }) as never
     await calls[0]?.answer({ ok: true, data: { operationId: 'o', record, warnings: [] } })
-    // the cell was filled in under the hands of the person: as it is now is as it was
+    // the cell was filled in under the hands of the person: as it is now is as it was. The day may still change it.
     store.write({ view: VIEW, record: 'new', spot: size }, { text: 'f', value: 'filled in' })
-    expect(store.seen().waiting).toBe(1)
+    expect(store.seen().waiting).toBe(2)
+    const filled = rowOfFields('new', 2, { no: 'N', size: 'filled in', day: 'D' }) as never
+    await last().answer({ ok: true, data: { operationId: 'o', record: filled, warnings: [] } })
+    expect([store.seen().waiting, store.seen().problems]).toEqual([0, []])
     expect(calls).toHaveLength(2)
   })
 

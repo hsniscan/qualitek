@@ -223,6 +223,35 @@ describe('a name that is looked for beside another cell', () => {
   })
 })
 
+// Of the other cells each goes by itself, for a rule goes by their order (decision 0030, 4a): not by a name.
+describe('a name that is typed over before it is sent, with something typed in between', () => {
+  it.each(['first', 'owner'] as const)('never goes (%s)', async (spot) => {
+    const { value, name, answerAll, commits } = await namedRig({ makers: ['m14', null] })
+    const [before, after] = spot === 'owner' ? ['o1', 'o3'] : ['m15', 'm9a']
+    value('r1', 'note', 'on its way')
+    name('r1', spot, 'before', [before])
+    name('r1', 'drawing', 'DR-2', ['d2'])
+    name('r1', spot, 'after', [after])
+    await answerAll()
+    expect(commits).toHaveLength(3)
+    expect(JSON.stringify(commits)).toContain(after)
+    expect(JSON.stringify(commits.map(({ changes }) => changes))).not.toContain(before)
+  })
+
+  it('nor does a company that is emptied again', async () => {
+    const { value, name, answerAll, commits } = await namedRig({ owner: null })
+    value('r1', 'note', 'on its way')
+    name('r1', 'owner', 'Firma A', ['o1'])
+    name('r1', 'drawing', 'DR-2', ['d2'])
+    value('r1', 'owner', null)
+    await answerAll()
+    expect(commits.map(({ changes }) => changes)).toEqual([
+      { note: 'on its way' },
+      { drawing: { id: 'd2' } },
+    ])
+  })
+})
+
 describe('a drawing the part of the row does not belong to', () => {
   const FIELDS = { drawing: 'd1', part: 'p11' }
 

@@ -18,6 +18,7 @@ import { knownIn, type KnownRow, type Meanwhile } from './known-rows.ts'
 import { groundsOf, heldUp, isSameBeside, type Beside, type Lookup } from './lookup.ts'
 import { lastOf } from './pending-fate.ts'
 import {
+  has,
   isAt,
   isOnItsWay,
   isReverting,
@@ -346,6 +347,14 @@ function newRowsOf({ queue, rows, opened }: WriteState): readonly NewRowSeen[] {
   return [...records, ...drafts].toSorted((a, b) => a.place - b.place)
 }
 
+/** Its cells are counted with what was typed into them after it. */
+const isTypedAgain = (queue: Queue, at: number): boolean => {
+  const one = queue[at]
+  if (one?.kind !== 'update') return false
+  const later = queue.slice(at + 1).filter(isOnItsWay)
+  return one.cells.every(({ spot }) => later.some((other) => has(other, one.record, spotKey(spot))))
+}
+
 function heldFrom(
   { queue, steps }: { readonly queue: Queue; readonly steps: Steps },
   held: ReadonlySet<string>,
@@ -378,7 +387,9 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     steps.all.filter((one) => one.isUnderWay === true && one.wanted === did).length
   const held = heldUp(queue)
   const heldTyped = count(queue.filter((one) => held.has(one.id)))
-  const waiting = count(queue.filter((one) => isOnItsWay(one) && !held.has(one.id)))
+  const waiting = count(
+    queue.filter((one, at) => isOnItsWay(one) && !held.has(one.id) && !isTypedAgain(queue, at)),
+  )
   const touched = ofPhase('box').filter(({ isTouched }) => isTouched === true)
   const half = shown.queue.filter((one) => isStuck(shown.queue, one))
   return {

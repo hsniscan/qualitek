@@ -119,6 +119,8 @@ export function createServer(): {
      */
     again?: (spot: SpotName, old: string | null, now: Fields, isRule: boolean) => string | null
   }
+  /** Whether what stands there was written by a rule. */
+  readonly isRuled: (id: string, spot: SpotName) => boolean
   readonly remove: (id: string) => void
   /** Another record is linked to these: whoever opened one does not take it back. */
   readonly linked: Set<string>
@@ -377,6 +379,7 @@ export function createServer(): {
       if (one !== undefined && one.isDeleted !== true)
         commit(id, one.version + 1, fields, { by: 'somebody else' })
     },
+    isRuled: (id, spot) => ruledIn.get(id)?.has(spot) === true,
     remove: (id) => {
       const one = records.get(id)
       if (one === undefined || one.isDeleted === true) return

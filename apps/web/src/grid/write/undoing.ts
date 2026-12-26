@@ -7,7 +7,9 @@ import { SHARED } from './lookup.ts'
 import { dropped, isLookup, isWhole, listed } from './pending-fate.ts'
 import {
   fresh,
+  has,
   isAt,
+  isOnItsWay,
   plainIn,
   type Brings,
   type Pending,
@@ -182,6 +184,17 @@ const inRow = (row: ReadRow | null | undefined, spot: CellSpot): Shown | undefin
   const value = row == null ? undefined : valueAt(row.values, spot)
   return value === undefined ? undefined : { value }
 }
+/** What the cell shows: of this person's own what was typed there last and is not saved yet, or what was read. */
+const standing = (
+  queue: Queue,
+  record: string,
+  row: ReadRow | undefined,
+  spot: CellSpot,
+): Shown | undefined => {
+  const waiting = queue.findLast((one) => isOnItsWay(one) && has(one, record, spotKey(spot)))
+  const typed = waiting?.cells.find((cell) => isAt(cell, spotKey(spot)))
+  return typed === undefined ? inRow(row, spot) : { typed }
+}
 const cellFrom = (spot: CellSpot, from: Shown | undefined, to: Shown | undefined): NoticeCell => ({
   ...{ spot },
   ...(from === undefined || to === undefined ? {} : { from, to }),
@@ -196,7 +209,8 @@ function takenOut(state: WriteState, press: Press, one: Pending): WriteState {
   const next = workedThrough({ ...state, queue: dropped(queue, one.id) }, press, (step) => [
     { ...step, isUndone: true, place: press.at, left: one },
   ])
-  const done = one.cells.map((cell) => cellFrom(cell.spot, { typed: cell }, inRow(row, cell.spot)))
+  const now = (spot: CellSpot): Shown | undefined => standing(next.queue, one.record, row, spot)
+  const done = one.cells.map((cell) => cellFrom(cell.spot, { typed: cell }, now(cell.spot)))
   return { ...next, notice: noticeOf(press, done) }
 }
 
@@ -239,7 +253,8 @@ function putBack(state: WriteState, press: Press, left: Pending, now: number): W
   // The list says what is wrong with it.
   if (one.phase === 'listed') return next
   const row = knownIn(state.rows, one.record, press.view)
-  const done = cells.map((cell) => cellFrom(cell.spot, inRow(row, cell.spot), { typed: cell }))
+  const before = (spot: CellSpot): Shown | undefined => standing(state.queue, one.record, row, spot)
+  const done = cells.map((cell) => cellFrom(cell.spot, before(cell.spot), { typed: cell }))
   return { ...next, notice: noticeOf(press, done) }
 }
 

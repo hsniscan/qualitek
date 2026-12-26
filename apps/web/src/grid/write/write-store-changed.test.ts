@@ -211,6 +211,14 @@ describe('typed into the record while the window still waits for its answer', ()
     expect(shownAt(one, 'r1', 'day')).toBe('MINE')
     expect(stored(one.server, 'r1', 'day')).toBe('MINE')
   })
+
+  it('what is still shown there: nobody knows yet that it stands there, so it is written as well', async () => {
+    const one = await typing('day', 'D0')
+    for (let i = 0; i < 2; i += 1) await one.last().answer()
+    expect(problemsOf(one.store)).toEqual([])
+    expect(shownAt(one, 'r1', 'day')).toBe('D0')
+    expect(fieldsOf(one)).toEqual(['D0', 'L', 'M0'])
+  })
 })
 
 it('that it was brought back is not forgotten over a change nobody knows the end of', async () => {

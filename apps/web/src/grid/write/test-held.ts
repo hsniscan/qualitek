@@ -169,3 +169,14 @@ export async function saved(
   await one.last().answer()
 }
 export const codeOf = (one: Held): string | undefined => noticeOf(one)?.stayed?.code
+/** Whatever is on its way has its answer, and all that goes after it. */
+export async function answerAll({ calls, undos }: Pick<Held, 'calls' | 'undos'>): Promise<void> {
+  let [written, undone] = [Math.max(0, calls.length - 1), Math.max(0, undos.length - 1)]
+  while (written < calls.length || undone < undos.length) {
+    const [call, back] = [calls[written], undos[undone]]
+    if (call !== undefined) written += 1
+    if (back !== undefined) undone += 1
+    await call?.answer()
+    await back?.answer()
+  }
+}

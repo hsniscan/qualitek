@@ -41,7 +41,7 @@ Projenin son işlemler listesi ve silinenler şimdi yapılmaz (§6).
 Sıra **yazılma** sırasıdır, kaydedilme değil: farklı satırların istekleri yan yana gider ve cevapları ters gelebilir. Adım, yazmanın kuyruktaki kimliğiyle, yazıldığı anda listeye girer; kaydolunca işlemin kimliğini alır.
 
 - Listedeki "Yeniden dene" ve "Benimkini yaz" yeni bir yazma sayılır: adım en sona geçer.
-- Yola çıkmamış değerin üstüne yazmak tek adımdır. Geri alınca aradaki değil, son gönderilen ya da kayıtlı değer görünür. Her biri kaydolmuş üç yazma ise üç adımdır ve üç basışta ters sırayla döner.
+- Yola çıkmamış değerin üstüne hemen yazmak tek adımdır. Geri alınca aradaki değil, son gönderilen ya da kayıtlı değer görünür. Arada o kayda başka bir şey yazılmış ya da basılmışsa, ya da ilk duran değere dönülmüşse ikisi ayrı adımdır (karar 0030, 4a'nın notları, "Sırada bekleyenlerin sonucu"). Her biri kaydolmuş üç yazma ise üç adımdır ve üç basışta ters sırayla döner.
 - Tek işlemde iki hücre yazılmışsa (izometriyle birlikte boşaltılan spool) tek adımdır.
 - Yeni satırın açılışı, o satıra son yazıldığı anda durur (numarada Enter ile kabul etmek de yazmaktır); saatler sonra kaydolsa da yeri değişmez. Satırla birlikte yazılıp ayrı işlemle kaydolan hücrenin (aranan ad, sonradan düzeltilen metin) adımı, ne zaman yazılmış olursa olsun açılışın ardında durur: bir kaydın açılışı o kaydın bütün adımlarından eskidir.
 - Kaydolmamış satırın izometrisi değişince spool'u kendiliğinden yeniden aranır (karar 0024 §10.13). Bu arama yeni bir yazma değildir, cevap geç gelse de: adımı o satıra son yazıldığı andaki yerini alır. Arada başka satıra yazılan daha yenidir ve önce geri alınır.
@@ -343,12 +343,12 @@ Tuş ile düğme tek yoldan geçer: `use-editing.ts` içindeki `step`, o da `Gri
 
 - **"Yinele" düğmesine basılırken kutuda yazı varsa** hiçbir şey yapılmaz: yazı kaybolurdu. "Önce açık hücredeki yazınızı Enter ile bitirin ya da Esc ile bırakın." yazar. Bekleyen harfler varken Ctrl+Y de harflere dokunmaz.
 - **Yinelenecekler tablo başınadır.** Başka tabloya yazmak bu tablonun yinelenecek adımını silmez; araya giren değişikliği sunucu ya da olağan soru yakalar. Listeden "Yeniden dene" denen yazma, kendi tablosunun adımıdır.
-- **Üstüne yazıldığı için düşen basış** da söylenir ("bu arada değişti; geri alınacak bir şey kalmadı") ve ardındakileri düşürür: onlar basılırken yeni yazılan yoktu.
+- **Üstüne yazıldığı için düşen basış** (sırası gelmeden yeniden denenen ya da yinelenmeyi bekleyen yazma) da söylenir ("bu arada değişti; geri alınacak bir şey kalmadı") ve ardındakileri düşürür: onlar basılırken yeni yazılan yoktu.
 - **Kuyruktan çıkarılmış yazma beklerken aynı hücreye yeni bir şey yazılırsa** yineleme yazılana dokunmaz; ikisi tek adımdır.
 - **Yan hücreler.** Geri alma sırasında araya kimse girmediyse (sürüm bir artmış) cevaptaki kaydın tamamı uygulanır ve arkada bekleyen yazmaların karşılaştırma tabanına eklenir. Sunucu geri alırken başka bir hücreyi de değiştirirse kişiye kendi geri alması sorulmaz.
 - **Kuralın yazdığı hücreler** (karar 0030; NK-4a ile birleşirken kesinleşti). Çapla dolan oran çapla birlikte döner ve yinelenir, tek adımdır.
   - İleti yalnız kişinin yazdığı hücreyi söyler ve yalnız onu işaretler: "Geri alındı. W07, Diameter: 24 in → 2 in". Oranın değiştiği hücrede görünür, ayrıca yazılmaz. Başkası oranı değiştirdiyse onun değeri kalır, bu da yazılmaz.
-  - Geri alma beklerken aynı kaydın herhangi bir hücresine yazılan, ekrandakiyle aynı olsa da gönderilir (`mayChange`). Sonunda bir şey değiştirmediği anlaşılırsa istek gitmez; o ana kadar basılan Ctrl+Z onu geri alır.
+  - Geri alma ya da başka bir yazma beklerken aynı kaydın herhangi bir hücresine yazılan, ekrandakiyle aynı olsa da sıraya girer (`mayChange`, `isFollowed`). Sonunda bir şey değiştirmediği anlaşılırsa istek gitmez; o ana kadar basılan Ctrl+Z onu geri alır.
   - Kuyruğa geri konan yazma, basıldığı andaki yerine girer. Sona girseydi, sonradan boşaltılan oranı çap yeniden doldururdu.
   - Kişinin yazdığı oran geri alınırken çapı başkası değiştirmişse sunucu bugünkü kuralın değerini yazar ve eski değer dönmediği için `changed` der. İşlem yapılmıştır: adım yinelenebilir kalır, ardındaki basışlar işlenir (`Notice.instead`). Cümle: "Geri alındı. W07, VT oranı: yazdığınız değer kaldırıldı; şimdi kuralın değeri duruyor: %50." Uyan kural yoksa "…; hücre şimdi boş, uyan bir kural yok."
     - Kişi hücreyi boşaltmışsa cümle "hücreyi boşaltmıştınız; …" diye başlar.
