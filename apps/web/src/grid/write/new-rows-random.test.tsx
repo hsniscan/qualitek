@@ -33,6 +33,7 @@ import { createLocks, createStorage, failure } from './test-writes.ts'
 // - what is done in one row changes nothing in another one;
 // - nothing is saved with the parcel or the height of another plot;
 // - a row in which something was typed is saved, or it is still there and said not to be;
+// - where the plot says how high its trees are, that is saved, but for what they have typed there (section 5.1);
 // - what the server writes by itself is sent only when somebody has typed it, and then it is sent;
 // - a plot or a parcel no record has is opened from under the table, by them or by somebody else, once; closed again,
 //   nothing has changed; and nobody is moved by any of it (section 10);
@@ -82,6 +83,27 @@ const WITH_DEFAULTS: GridView = {
     ...{ next: 'tree_no', byRule: ['height'] },
     preset: Object.entries(DEFAULTS).map(([path, value]) => ({ path, value })),
   },
+}
+/** Or a plot says how high its trees are (section 5.1). */
+const GIVING: GridView = {
+  ...VIEW,
+  create: {
+    label: {},
+    carry: [
+      { path: 'species' },
+      {
+        ...{ path: 'plot_of', with: ['plot', 'height'] },
+        gives: [{ path: 'height', from: 'tall' }],
+      },
+    ],
+    ...{ next: 'tree_no', preset: [] },
+  },
+}
+/** By what it is called; B-2 says nothing. */
+const TALL: Readonly<Record<string, number>> = { 'B-1': 501, 'B-9': 509 }
+type World = 'plain' | 'defaults' | 'giving'
+const VIEWS: Readonly<Record<World, GridView>> = {
+  ...{ plain: VIEW, defaults: WITH_DEFAULTS, giving: GIVING },
 }
 const isRuled = (values: Opened['values']): boolean =>
   (values['plot_of'] as { readonly id?: string } | undefined)?.id === 'b2'
@@ -164,8 +186,12 @@ class Planter {
   #agreed: readonly string[] = []
   #moves = 0
   #undoings = 0
-  counts = { saved: 0, refused: 0, loaded: 0, undone: 0, deleted: 0, back: 0, linked: 0, chosen: 0 }
+  counts = {
+    ...{ saved: 0, refused: 0, loaded: 0, undone: 0, deleted: 0, back: 0, linked: 0, chosen: 0 },
+    ...{ given: 0, over: 0 },
+  }
 
+  readonly #world: World
   readonly #hasDefaults: boolean
 
   /** `rollUndo`: what else happens does not hang on whether anything was undone. */
@@ -173,14 +199,15 @@ class Planter {
     roll: (sides: number) => number,
     rollUndo: (sides: number) => number,
     rollOpen: (sides: number) => number,
-    hasDefaults: boolean,
+    world: World,
   ) {
     added = new Map()
     this.#made = openingServer(added)
     this.#rollOpen = rollOpen
     this.#roll = roll
     this.#rollUndo = rollUndo
-    this.#hasDefaults = hasDefaults
+    this.#world = world
+    this.#hasDefaults = world === 'defaults'
   }
   #note(what: string): void {
     this.#trail.push(what)
@@ -208,7 +235,9 @@ class Planter {
     this.#woods = await openTable({
       made: this.#made,
       ...{
-        view: openingView({ view: this.#hasDefaults ? WITH_DEFAULTS : VIEW }),
+        view: openingView({ view: VIEWS[this.#world] }),
+        gives: ({ label }) =>
+          this.#world === 'giving' && TALL[label] !== undefined ? { tall: TALL[label] } : undefined,
         total: this.#total,
         tab: this.#tab,
         kept: this.#kept,
@@ -457,6 +486,16 @@ class Planter {
       if (cell.isCarried && cell.isRefused) this.#fail(`${id} was opened with a wrong ${name}`)
       if (isFree) continue
       const said = cell.isRefused ? '' : cell.text
+      const tall = this.#givenIn(textOf('Bölge', values['plot_of']))
+      const isOwn = this.#typed.has(`${id} Boy`) || (!cell.isCarried && cell.text !== '')
+      if (name === 'Boy' && this.#world === 'giving' && !isOwn) {
+        // Where the plot has nothing it is what stood there, which was asked above.
+        if (tall !== null && sentText !== tall)
+          this.#fail(`${id} was opened with ${sentText}, and its plot says ${tall}`)
+        if (tall !== null) this.counts.given += 1
+        continue
+      }
+      if (name === 'Boy' && tall !== null) this.counts.over += 1
       if (said !== sentText)
         this.#fail(
           `${id} was meant with ${name} ${said}, and opened with ${JSON.stringify(values)}`,
@@ -477,12 +516,22 @@ class Planter {
         const texts = [was[name].text, is[name].text]
         const isNothing = texts.every((text) => text === '' || text === 'zorunlu')
         const isByRule = this.#isByRule(name, texts) && !this.#typed.has(`${id} ${name}`)
+        if (name === 'Boy' && this.#isGiven(id, is, texts)) continue
         if (!isNothing && !isByRule && texts[0] !== texts[1] && !texts.includes(UNNAMED))
           this.#fail(`${name} of ${id} was ${was[name].text} and is ${is[name].text}`)
       }
     }
   }
 
+  #givenIn(plot: string): string | null {
+    const tall = this.#world === 'giving' ? TALL[plot] : undefined
+    return tall === undefined ? null : String(tall)
+  }
+  /** Nobody has typed there, and nobody knew it, or it is by now what the plot of the row says. */
+  #isGiven(id: string, row: Row, [was, is]: readonly string[]): boolean {
+    if (this.#world !== 'giving' || this.#typed.has(`${id} Boy`)) return false
+    return was === '' || is === this.#givenIn(row['Bölge'].text)
+  }
   /** The rule has written over the default, and the answer says so. */
   #isByRule(name: Name, texts: readonly string[]): boolean {
     const isRuled = texts.join() === [DEFAULTS.height, RULED].join()
@@ -898,6 +947,7 @@ class Planter {
         const texts = [was[other].text, is[other].text]
         // Linked it may have been saved as well, and the rule has written over what nobody had typed.
         const isByRule = was[other].isCarried && this.#isByRule(other, texts)
+        if (other === 'Boy' && this.#isGiven(id, is, texts)) continue
         if (texts[0] !== '' && texts[0] !== texts[1] && !isByRule)
           this.#fail(`${other} of ${id} was ${was[other].text} and has gone with the number`)
       }
@@ -1022,8 +1072,11 @@ const [LAST = 16, FIRST = 1] = (process.env['SEEDS'] ?? '16').split('-').map(Num
 const SEEDS = Array.from({ length: LAST - FIRST + 1 }, (_, i) => FIRST + i)
 const STEPS = 45
 
-async function run(seed: number): Promise<Planter> {
-  const planter = new Planter(dice(seed), dice(seed + 500), dice(seed + 900), seed % 2 === 0)
+async function run(
+  seed: number,
+  world: World = seed % 2 === 0 ? 'defaults' : 'plain',
+): Promise<Planter> {
+  const planter = new Planter(dice(seed), dice(seed + 500), dice(seed + 900), world)
   await planter.open()
   for (let i = 0; i < STEPS; i += 1) await planter.step()
   await planter.finish()
@@ -1041,6 +1094,17 @@ describe('a new row is saved as it stood on the screen, once, or it is still the
   it.skipIf(SEEDS.length < 16)('and all of that has happened', () => {
     if (total.saved < SEEDS.length || Object.values(total).includes(0))
       throw new Error(JSON.stringify(total))
+  })
+})
+
+describe('the same where the plot says how high its trees are', () => {
+  const total = { saved: 0, given: 0, over: 0, loaded: 0, linked: 0 }
+  it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
+    const { counts } = await run(seed, 'giving')
+    for (const name of Object.keys(total) as (keyof typeof total)[]) total[name] += counts[name]
+  })
+  it.skipIf(SEEDS.length < 16)('and all of that has happened', () => {
+    if (Object.values(total).includes(0)) throw new Error(JSON.stringify(total))
   })
 })
 

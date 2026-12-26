@@ -1,4 +1,5 @@
 import { plainOf, type CellSpot } from './cell-spot.ts'
+import { isGiven, type Gives } from './given.ts'
 import { listed } from './pending-fate.ts'
 import { isLive, type Pending, type PendingCell, type Queue, type Trouble } from './pending.ts'
 import type { RefusalCode } from './refusal-text.ts'
@@ -14,6 +15,8 @@ export interface LookupPart {
   readonly id?: string
   /** Of a company that says whose the record is: whether with it others see the record too. */
   readonly shares?: boolean
+  /** Of a link in a new row: what the record gives to the others of the row (given.ts). */
+  readonly gives?: Gives
 }
 
 export type LookedUp = 'link' | 'party' | 'user'
@@ -98,8 +101,15 @@ export const idIn = (plain: string): string | null =>
   plain.startsWith('"') ? (JSON.parse(plain) as string) : null
 
 const isNamed = ({ id }: LookupPart): boolean => id !== undefined
-const isWhole = ({ spot }: PendingCell, { id, shares }: LookupPart): boolean =>
-  id !== undefined && (spot.shares !== true || shares !== undefined)
+const isWhole = (
+  queue: Queue,
+  one: Pending,
+  { spot }: PendingCell,
+  { id, shares, gives }: LookupPart,
+): boolean =>
+  id !== undefined &&
+  (spot.shares !== true || shares !== undefined) &&
+  (gives !== undefined || !isGiven(queue, one, spot))
 
 export interface AskedText {
   /** The write it is of. */
@@ -157,7 +167,7 @@ const textsOf = (one: Pending): readonly AskedText[] =>
 const isSameText = (some: readonly AskedText[], others: readonly AskedText[]): boolean =>
   some.length === others.length && some.every(({ text }, at) => text === others[at]?.text)
 
-export type Said = { readonly id: string } | { readonly code: RefusalCode }
+export type Said = { readonly id: string; readonly gives: Gives } | { readonly code: RefusalCode }
 
 const change = (queue: Queue, one: Pending, look: Lookup): Queue =>
   queue.map((other) =>
@@ -187,41 +197,58 @@ export function named(queue: Queue, { ones, texts }: LookupQuestion, said: reado
     // Asked before the record was there: that it is not says nothing by now.
     if (wrong?.code === MISSING.link && one.isSoughtAgain === true) return askedAnew(all, one)
     if (wrong !== undefined) return listed(all, one, { code: wrong.code })
-    const ids = own.flatMap((answer) => ('id' in answer ? [answer.id] : []))
+    const found = own.flatMap((answer) => ('id' in answer ? [answer] : []))
     const unknown = cell.look.parts.filter((part) => !isNamed(part))
     const parts = cell.look.parts.map((part) => {
-      const id = part.id ?? ids[unknown.indexOf(part)]
-      return id === undefined ? part : { ...part, id }
+      const it = found[unknown.indexOf(part)]
+      if (isNamed(part) || it === undefined) return part
+      return { ...part, id: it.id, ...(cell.spot.gives === undefined ? {} : { gives: it.gives }) }
     })
     return change(all, one, { ...cell.look, parts })
   }, queue)
 }
 
-/** Companies of which it is to be asked whether with them others see the record. */
+/**
+ * Whom the server has not told all of: companies of which it is to be asked whether with them others see the record, and
+ * records whose values belong to a new row.
+ */
 export function unsharedOf(queue: Queue, { ones }: LookupQuestion): readonly string[] {
   const ids = new Set(ones.map(({ id }) => id))
   return queue
     .filter(({ id }) => ids.has(id))
     .flatMap((one) => {
       const cell = cellOf(one)
-      if (cell?.spot.shares !== true) return []
-      return cell.look.parts.flatMap(({ id, shares }) =>
-        id !== undefined && shares === undefined ? [id] : [],
+      if (cell === null) return []
+      return cell.look.parts.flatMap((part) =>
+        part.id !== undefined && !isWhole(queue, one, cell, part) ? [part.id] : [],
       )
     })
 }
 
-export const withShares = (queue: Queue, shares: ReadonlyMap<string, boolean>): Queue =>
+export interface SaidOfOne {
+  readonly shares: boolean
+  readonly gives: Gives
+  readonly name: string | undefined
+}
+export const withShares = (queue: Queue, said: ReadonlyMap<string, SaidOfOne>): Queue =>
   queue.map((one) => {
     const cell = cellOf(one)
     if (cell === null) return one
     const parts = cell.look.parts.map((part) => {
-      const known = part.id === undefined ? undefined : shares.get(part.id)
-      return known === undefined ? part : { ...part, shares: known }
+      const known = part.id === undefined ? undefined : said.get(part.id)
+      if (known === undefined) return part
+      const { shares, gives } = known
+      return {
+        ...{ ...part, ...(cell.spot.shares === true ? { shares } : {}) },
+        ...(cell.spot.gives === undefined ? {} : { gives }),
+      }
     })
+    // One that was chosen elsewhere has only its id: what it is called has come with the rest.
+    const name = cell.look.isChosen === true ? said.get(parts[0]?.id ?? '')?.name : undefined
+    const named = cell.shown === undefined && name !== undefined ? { shown: name } : {}
     return {
       ...one,
-      cells: one.cells.map((other) => ({ ...other, look: { ...cell.look, parts } })),
+      cells: one.cells.map((other) => ({ ...other, ...named, look: { ...cell.look, parts } })),
     }
   })
 
@@ -232,7 +259,8 @@ export const SHARED: Trouble = { code: 'shares_with_all', asks: 'shares' }
 export function settledLookups(queue: Queue): Queue {
   const done = queue.filter((one) => {
     const cell = cellOf(one)
-    if (cell === null || !cell.look.parts.every((part) => isWhole(cell, part))) return false
+    if (cell === null || !cell.look.parts.every((part) => isWhole(queue, one, cell, part)))
+      return false
     return holdersOf(queue, one).length === 0
   })
   return done.reduce((all, one) => {

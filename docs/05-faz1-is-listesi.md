@@ -203,6 +203,7 @@ Kabul (her biri otomatik uçtan uca testle):
   - [x] b1: sunucu tarafı: hangi hücreden kayıt açılabildiği (`opens`) ve olmayan numaranın benzeri (`near`); ekranda henüz bir şey değişmez.
   - [x] b2: olmayan izometri ve spool, yazmayı kesmeden tek soruyla açılır; bekleyen bütün satırlar ona bağlanır. Aynı numaranın başka yazılışında uyarır (karar 0024 §10.13).
   - [x] c: telefonda yeni kayıt sayfası; geri tuşu yazılanı silmez, çift dokunuş tek kayıt açar (karar 0024 §10.14; gerçek telefonda denenmedi).
+- [x] (137. karar) Yeni kaynakta Area ve Line izometriden gelir, eğik yazıyla; kişinin yazdığı kalır, izometri değişince yazmadığı değişir, değer gelmeden satır kaydolmaz (karar 0024 §5.1; `piping` 1.6.0, yalnız yeni projeler).
 - [ ] Tablonun altına çok satır yapıştırarak toplu yeni kayıt açılır.
 - [ ] Seçili satırlarda bir alana toplu değer atanır; sütunda bul ve değiştir çalışır.
 - [ ] WPS ve PQR'da "Sahibi" boş gelir ve seçilmeden satır açılmaz; toplu eklemede bütün satırlara bir kez seçilebilir. Ana yüklenici seçilince "Bu belgeyi bütün taşeronlar görecek" yazar; var olan belgenin sahibi ana yükleniciye çevrilirken onay istenir (karar 0020 §3).

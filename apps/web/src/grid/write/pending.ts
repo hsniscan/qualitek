@@ -157,11 +157,13 @@ export interface Pending {
   /** Of a new row under the table. */
   readonly draft?: DraftInfo
   /** Cells that are emptied with it (goes-with.ts); they are among `cells` from when it is sent. */
-  readonly empties?: readonly CellSpot[]
+  readonly empties?: readonly Emptied[]
   readonly revert?: Reverting
   /** Of a name: a record with that number was opened, or may have been, while the server was asked for it. */
   readonly isSoughtAgain?: true
 }
+/** `stays`: only over what stands there, where the linked record has something for it. */
+export type Emptied = CellSpot & { readonly stays?: true | undefined }
 export interface Near {
   readonly spot: CellSpot
   readonly plain: string
@@ -176,12 +178,30 @@ export const withoutNames = (one: Pending): Pending => ({
   cells: one.cells.map(({ spot, text, bases, value, look, links, edit, ...carried }) => ({
     ...{ spot, text, bases, ...withoutShown(carried) },
     ...(value === undefined ? {} : { value }),
-    ...(look === undefined ? {} : { look }),
+    ...(look === undefined ? {} : { look: withoutGivenNames(look) }),
     ...(links === undefined ? {} : { links }),
     ...(edit === undefined ? {} : { edit }),
   })),
   trouble: one.trouble === null ? null : withoutHolder(one.trouble),
 })
+
+/** What a linked record gives may be a name as well. */
+const withoutGivenNames = (look: Lookup): Lookup =>
+  look.parts.every(({ gives }) => gives === undefined)
+    ? look
+    : {
+        ...look,
+        parts: look.parts.map(({ gives, ...part }) => ({
+          ...part,
+          ...(gives === undefined
+            ? {}
+            : {
+                gives: Object.fromEntries(
+                  Object.entries(gives).map(([from, { value }]) => [from, { value }]),
+                ),
+              }),
+        })),
+      }
 
 /** Where the value of a new row comes from. */
 type Origin = Pick<PendingCell, 'beside' | 'isCarried' | 'on' | 'isFixed' | 'isPreset'>
@@ -555,16 +575,24 @@ export const begun = (
   { id, now }: NewWrite,
 ): Queue => {
   const row = { ...fresh, record, view, near: [], version: null, at: now }
+  // Of some it is known who is meant, and only not yet what comes with them.
+  const known = waits.map(({ cell }) => {
+    const [part, ...more] = cell.look?.parts ?? []
+    return cell.value !== undefined || part?.id === undefined || more.length > 0
+      ? cell
+      : { ...cell, value: part.id }
+  })
+  const all = [...cells, ...known]
   return [
     ...withoutBoxElsewhere(queue, view),
     {
       ...{ ...row, id, kind: 'create', phase: 'draft', draft: info },
-      cells: foundTogether(cells).map((cell) => ({ ...cell, bases: [''] })),
+      cells: foundTogether(cells, all).map((cell) => ({ ...cell, bases: [''] })),
     },
     ...waits.map(({ id: own, cell, trouble }): Pending => ({
       ...{ ...row, id: own, kind: 'update', trouble },
       phase: trouble === null ? 'lookup' : 'listed',
-      near: groundsIn(cells, cell.spot),
+      near: groundsIn(all, cell.spot),
       cells: [{ ...cell, isCarried: true, bases: [''] }],
     })),
   ]

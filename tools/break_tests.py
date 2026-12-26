@@ -12,7 +12,7 @@ import copy, json, os, shutil, subprocess, sys, tempfile
 from typing import Callable
 
 from access_tests import run_access_cases
-from break_cell_entry import CELL_ENTRY_EXPECT, ok_cell_entry
+from break_cell_entry import CELL_ENTRY_EXPECT, ok_cell_entry, ok_new_row_from
 from break_lists import LIST_EXPECT, ok_list_filters
 from break_rule_table import RULE_TABLE_EXPECT, ok_rule_table
 
@@ -709,7 +709,7 @@ def ok_sod_members(d):  # positive: the same step with two qc engineers
 
 
 POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots, ok_places, ok_view_description, ok_rule_table,
-            ok_list_filters, ok_cell_entry]
+            ok_list_filters, ok_cell_entry, ok_new_row_from]
 
 DEF_EXPECT: dict[Callable, str] = {
     b1: "textt", b2: "piping_klass", b3: "no existing role can approve", b4: "cyclic rollup", b5: "weld_log_grid_v2",

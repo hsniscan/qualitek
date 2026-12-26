@@ -1,9 +1,10 @@
 /**
  * What typing into a table asks of the definition (decision 0024 §3, §5; port of tools/cell_entry.py): the fields that
- * tell two records in a list apart (`describe`), and what a new row begins with (`new_row`).
+ * tell two records in a list apart (`describe`), and what a new row begins with (`new_row`), also of the record it is
+ * linked to (`from`).
  */
 import { pyStr, truthy } from '../json/py.ts'
-import { arr, get, has, isObject, isString, obj, strings } from '../json/value.ts'
+import { arr, get, has, isObject, isString, obj } from '../json/value.ts'
 import type { JsonObject, JsonValue, Maybe } from '../json/value.ts'
 import { ENGINE_FIELDS, recordTypeDef } from './model.ts'
 import { GROUP_ITEM, groupField, isGroupItem, tryResolve } from './resolve.ts'
@@ -109,6 +110,30 @@ function checkCarried(t: Table, w: string, path: string): FieldDef | undefined {
   return f
 }
 
+/** What two fields have to agree on for one to be given the value of the other. */
+const SAME = ['type', 'options', 'to', 'unit', 'roles']
+
+/** `from` is a field of the record that `link` points to, and `f` can be given its value as it is. */
+function checkFrom({ v }: Table, w: string, link: FieldDef, f: FieldDef, entry: JsonValue): void {
+  const [to, path, source] = [get(link, 'to'), get(entry, 'field'), get(entry, 'from')].map(pyStr)
+  const given = get(v.rts.get(to ?? '')?.fields, source ?? '')
+  if (given === undefined) {
+    err(v, w, 'new_row_from_unknown', `'${String(source)}' is not a field of '${String(to)}'`)
+    return
+  }
+  note(v, w, ['field', to ?? '', source ?? ''])
+  if ([link, f, given].some((one) => truthy(get(one, 'many')))) {
+    const message = `'${String(path)}' is given one value of one record, and one of the fields takes several`
+    err(v, w, 'new_row_from_several', message)
+    return
+  }
+  const differs = SAME.filter((name) => pyStr(get(f, name)) !== pyStr(get(given, name)))
+  if (differs.length > 0) {
+    const message = `'${String(path)}' cannot be given '${String(source)}' of '${String(to)}': not the same ${differs.join(', ')}`
+    err(v, w, 'new_row_from_other_kind', message)
+  }
+}
+
 export function checkNewRow(v: State, view: string, rt: string, def: JsonObject): void {
   const row: Maybe = get(def, 'new_row')
   if (row === undefined) return
@@ -128,9 +153,12 @@ export function checkNewRow(v: State, view: string, rt: string, def: JsonObject)
     if (isString(entry)) return
     if (f !== undefined && get(f, 'type') !== 'link')
       err(v, at, 'new_row_with_no_link', `'${path}' is not a link, so nothing is emptied with it`)
-    for (const other of strings(get(obj(entry), 'with'))) {
-      named.push([`${at}.with`, other])
-      checkCarried(t, `${at}.with`, other)
+    for (const other of arr(get(obj(entry), 'with'))) {
+      const otherPath = isString(other) ? other : pyStr(get(other, 'field'))
+      named.push([`${at}.with`, otherPath])
+      const given = checkCarried(t, `${at}.with`, otherPath)
+      if (isString(other) || given === undefined || f === undefined) continue
+      if (get(f, 'type') === 'link') checkFrom(t, `${at}.with`, f, given, other)
     }
   })
   const next = get(row, 'next')

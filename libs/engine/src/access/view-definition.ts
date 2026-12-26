@@ -266,7 +266,7 @@ function withNeeded(
 
 function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
   const isShown = (column: TableColumn): boolean => isColumnShown(person, column)
-  const newRow = person.writer && newRowOf(person.writer, table, isShown)
+  const newRow = person.writer && newRowOf(person.access, person.writer, table, isShown)
   const needed = newRow?.needed ?? []
   const columns = shownColumns(person, withNeeded(table.columns.filter(isShown), needed))
   const isColumn = ({ path }: TableColumn): boolean => needed.some((one) => one.path === path)

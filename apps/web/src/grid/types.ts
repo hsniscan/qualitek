@@ -107,6 +107,8 @@ export interface GridCreate {
   readonly carry: readonly {
     readonly path: string
     readonly with?: readonly string[] | undefined
+    /** Of those the ones that begin with what the linked record has in its field `from`. */
+    readonly gives?: readonly { readonly path: string; readonly from: string }[] | undefined
   }[]
   /** One more than in the row before. */
   readonly next?: string | undefined

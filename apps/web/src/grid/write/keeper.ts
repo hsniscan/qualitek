@@ -43,7 +43,8 @@ const FORM = 1
 /** A page that is just being left gives its lock back a moment later. */
 const OWNER_WAIT_MS = 1500
 
-const spot = z.object({
+const LOOKED_UP = z.enum(['link', 'party', 'user'])
+const place = {
   field: z.string(),
   item: z.optional(z.string()),
   slot: z.optional(z.number()),
@@ -52,25 +53,36 @@ const spot = z.object({
   key: z.optional(z.literal(true)),
   shares: z.optional(z.literal(true)),
   within: z.optional(z.array(z.string())),
+}
+const spot = z.object({
+  ...place,
+  gives: z.optional(
+    z.array(
+      z.object({
+        ...{ spot: z.object(place), from: z.string() },
+        look: z.optional(z.object({ path: z.string(), of: LOOKED_UP })),
+      }),
+    ),
+  ),
 })
-const value = z.nullable(
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.array(z.string()),
-    z.object({ from: z.number(), to: z.number() }),
-  ]),
-)
+const given = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.array(z.string()),
+  z.object({ from: z.number(), to: z.number() }),
+])
+const value = z.nullable(given)
 const look = z.object({
   path: z.string(),
-  of: z.enum(['link', 'party', 'user']),
+  of: LOOKED_UP,
   parts: z
     .array(
       z.object({
         text: z.string(),
         id: z.optional(z.string()),
         shares: z.optional(z.boolean()),
+        gives: z.optional(z.record(z.string(), z.object({ value: given }))),
       }),
     )
     .check(z.minLength(1)),
@@ -130,7 +142,7 @@ const pending = z.object({
       isOfPage: z.optional(z.literal(true)),
     }),
   ),
-  empties: z.optional(z.array(spot)),
+  empties: z.optional(z.array(z.object({ ...place, stays: z.optional(z.literal(true)) }))),
 })
 const view = z.object({
   id: z.string(),
@@ -158,10 +170,16 @@ const lookFrom = ({ parts, isChosen, ...name }: z.infer<typeof look>): Lookup =>
   ...{ ...name, parts: parts.map(partFrom) },
   ...(isChosen === undefined ? {} : { isChosen }),
 })
-const partFrom = ({ text, id, shares }: z.infer<typeof look>['parts'][number]): LookupPart => ({
+const partFrom = ({
+  text,
+  id,
+  shares,
+  gives,
+}: z.infer<typeof look>['parts'][number]): LookupPart => ({
   text,
   ...(id === undefined ? {} : { id }),
   ...(shares === undefined ? {} : { shares }),
+  ...(gives === undefined ? {} : { gives }),
 })
 
 const draftFrom = ({

@@ -203,7 +203,13 @@ const createSchema = z.object({
   /** What one of the records is called. */
   label: labelSchema,
   /** What comes along from the row before; `with` is emptied when another record is linked there. */
-  carry: z.array(z.object({ path: z.string(), with: z.optional(z.array(z.string())) })),
+  /** `gives`: of those in `with` the ones that begin with what the record linked at `path` has. */
+  carry: z.array(
+    z.object({
+      ...{ path: z.string(), with: z.optional(z.array(z.string())) },
+      gives: z.optional(z.array(z.object({ path: z.string(), from: z.string() }))),
+    }),
+  ),
   /** One more than in the row before. */
   next: z.optional(z.string()),
   /** Written by the server when nothing is said; `locked`: this person cannot say anything else. */

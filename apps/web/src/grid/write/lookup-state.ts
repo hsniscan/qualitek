@@ -1,5 +1,6 @@
 import type { FieldOptions, ResolvedCells } from '../../api/records-client.ts'
 import type { Fate } from './fate.ts'
+import { givesOf } from './given.ts'
 import {
   holdersOf,
   MISSING,
@@ -19,7 +20,7 @@ import { busy, heard, MOST_FAULTS, type WriteState } from './write-state.ts'
 
 export function saidOf(answers: ResolvedCells['resolved'], of: LookedUp): readonly Said[] {
   return answers.map((answer) => {
-    if ('id' in answer) return answer
+    if ('id' in answer) return { id: answer.id, gives: givesOf(answer.gives) }
     if ('many' in answer) return { code: 'several_found' }
     return { code: 'elsewhere' in answer ? 'elsewhere' : MISSING[of] }
   })
@@ -43,9 +44,12 @@ export const sharedNames = (
   { options }: Pick<FieldOptions, 'options'>,
 ): WriteState => {
   const asked = unsharedOf(state.queue, question)
-  const open = new Set(options.filter(({ shares }) => shares === true).map(({ id }) => id))
-  const shares = new Map(asked.map((id) => [id, open.has(id)]))
-  return { ...heard(state), queue: withShares(state.queue, shares) }
+  const said = asked.map((id) => {
+    const one = options.find((option) => option.id === id)
+    const { shares = false, gives, label: name } = one ?? {}
+    return [id, { shares, gives: givesOf(gives), name }] as const
+  })
+  return { ...heard(state), queue: withShares(state.queue, new Map(said)) }
 }
 
 /** Those of the question that still wait for its answer. */

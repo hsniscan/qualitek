@@ -53,7 +53,7 @@ export function weldLog(options: WeldLogOptions): MadeRecords {
     const [isoNo] = numbersOf(first)
     const iso = record('isometric', isoNo, company, {
       ...{ iso_no: isoNo, revision: String(drawing % 3), erection_company: company },
-      fabrication_company: company,
+      ...{ fabrication_company: company, area: drawing % 2 === 0 ? 'area_01' : 'area_02' },
     })
     const spools = ['SP-01', 'SP-02'].map((spoolNo) =>
       record('spool', `${isoNo}|${spoolNo}`, company, { spool_no: spoolNo, company }),

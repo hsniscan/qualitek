@@ -2,6 +2,7 @@ import { foldKey } from '@qualitek/engine/records'
 import type { FieldOptions, OptionsAsked } from '../../api/records-client.ts'
 import type { GridColumn, GridRow } from '../types.ts'
 import { linksAt, valueAt, type CellSpot } from './cell-spot.ts'
+import type { Gives } from './given.ts'
 import type { LookedUp, Lookup, LookupPart } from './lookup.ts'
 import type { DrawnCell, WritesSeen } from './writes-seen.ts'
 
@@ -17,6 +18,8 @@ export interface ChosenName {
   readonly name: string
   /** Of a company: others see the record with it. */
   readonly shares?: true | undefined
+  /** Of a record of the list: what it gives to a new row (given.ts). */
+  readonly gives?: Gives | undefined
 }
 export const isChosenName = (value: unknown): value is ChosenName =>
   typeof value === 'object' && value !== null && 'id' in value

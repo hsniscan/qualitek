@@ -706,7 +706,14 @@ export type NewRow = {
         /** a link */
         readonly field: Path
         /** Carried as well, and emptied when another record is linked: they were those of the one before. */
-        readonly with: readonly Path[]
+        readonly with: readonly (
+          | Path
+          | {
+              readonly field: Path
+              /** a field of the linked record */
+              readonly from: Id
+            }
+        )[]
       }
   )[]
   /** A text field that ends in a number: one more than in the row before is offered. */

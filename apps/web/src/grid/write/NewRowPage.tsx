@@ -43,23 +43,21 @@ interface PageState {
   /** What stood in the row when it came: a field does not move while they type. */
   readonly came: ReadonlySet<string>
   /**
-   * What is in italics is told of, and what is said of it: of the row as it came, for the fields stand under it and do
-   * not move while they are filled in.
+   * What is in italics is told of: of the row as it came, for the fields stand under it and do not move while they are
+   * filled in. Also where it is still to come, with what is linked in the row.
    */
-  readonly along: 'came' | 'came_first' | null
+  readonly isAlong: boolean
   /** Something was not taken by a box, and this is why. */
   readonly hint: string | null
   /** What they do once it is known what becomes of the row; null: nothing is asked. */
   readonly asking: 'close' | 'show' | null
 }
-const begun = ({ record, path, seen, columns, writes, row, rows }: RowPageProps): PageState => ({
+const begun = ({ record, path, seen, columns, writes, row, create }: RowPageProps): PageState => ({
   ...{ record, marked: path, edit: null, isMoreOpen: false, tries: 0, asking: null, hint: null },
   came: cameWith(seen, columns),
-  along: [...(writes.over(row)?.cells.values() ?? [])].some(({ look }) => look === 'carried')
-    ? rows()[0]?.id === record
-      ? 'came_first'
-      : 'came'
-    : null,
+  isAlong:
+    create.carry.some(({ gives }) => gives !== undefined) ||
+    [...(writes.over(row)?.cells.values() ?? [])].some(({ look }) => look === 'carried'),
 })
 
 const ONWARD: Readonly<Record<EditWay, 1 | -1>> = {
@@ -124,7 +122,7 @@ function RowPage(props: RowPageProps): ReactElement {
   const put = (next: Partial<PageState>): void => {
     setState((last) => ({ ...last, ...next }))
   }
-  const { marked, edit, isMoreOpen, tries, asking, came, along, hint } = state
+  const { marked, edit, isMoreOpen, tries, asking, came, isAlong, hint } = state
   const [left, setLeft] = useState<readonly LeftRow[]>([])
   const quiet = useQuiet()
   /** Only since the page came: whoever has touched twice what opened it does not mean the field that lies there now. */
@@ -319,7 +317,7 @@ function RowPage(props: RowPageProps): ReactElement {
       }
     >
       <div id={id} data-row-page={record} className="row-page">
-        {along === null ? null : <p className="row-page-about">{pageText(locale, along)}</p>}
+        {isAlong ? <p className="row-page-about">{pageText(locale, 'came')}</p> : null}
         <ul className="row-fields">{fields.first.map(field)}</ul>
         {more.length === 0 ? null : (
           <button

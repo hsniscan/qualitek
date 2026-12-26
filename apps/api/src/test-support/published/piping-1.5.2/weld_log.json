@@ -1,0 +1,3952 @@
+{
+  "modules": {
+    "weld_log": {
+      "label": {
+        "tr": "Weld log",
+        "en": "Weld log"
+      },
+      "package": "piping",
+      "order": 2,
+      "requires": [
+        "inspections",
+        "isometrics",
+        "ndt",
+        "site_data",
+        "test_packages",
+        "welding_resources",
+        "wpqt"
+      ],
+      "menu": [
+        "weld_log_grid",
+        "spool_grid",
+        "line_grid"
+      ]
+    }
+  },
+  "option_lists": {
+    "acc_rej": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Accept / reject",
+        "en": "Accept / reject"
+      },
+      "items": [
+        {
+          "id": "acc",
+          "label": {
+            "tr": "Accepted",
+            "en": "Accepted"
+          },
+          "order": 1,
+          "color": "green"
+        },
+        {
+          "id": "rej",
+          "label": {
+            "tr": "Rejected",
+            "en": "Rejected"
+          },
+          "order": 2,
+          "color": "red"
+        }
+      ]
+    },
+    "check_modes": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Check outcome",
+        "en": "Check outcome"
+      },
+      "items": [
+        {
+          "id": "block",
+          "label": {
+            "tr": "Engelle",
+            "en": "Block"
+          },
+          "order": 1
+        },
+        {
+          "id": "warn",
+          "label": {
+            "tr": "Uyar",
+            "en": "Warn"
+          },
+          "order": 2
+        },
+        {
+          "id": "off",
+          "label": {
+            "tr": "Kapalı",
+            "en": "Off"
+          },
+          "order": 3
+        }
+      ]
+    },
+    "weld_types": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Weld types",
+        "en": "Weld types"
+      },
+      "items": [
+        {
+          "id": "bw",
+          "label": {
+            "tr": "Butt weld (BW)",
+            "en": "Butt weld (BW)"
+          },
+          "short": {
+            "tr": "BW",
+            "en": "BW"
+          },
+          "order": 1
+        },
+        {
+          "id": "gw",
+          "label": {
+            "tr": "Groove weld (GW)",
+            "en": "Groove weld (GW)"
+          },
+          "short": {
+            "tr": "GW",
+            "en": "GW"
+          },
+          "order": 2
+        },
+        {
+          "id": "fw",
+          "label": {
+            "tr": "Fillet weld (FW)",
+            "en": "Fillet weld (FW)"
+          },
+          "short": {
+            "tr": "FW",
+            "en": "FW"
+          },
+          "order": 3
+        },
+        {
+          "id": "sw",
+          "label": {
+            "tr": "Socket weld (SW)",
+            "en": "Socket weld (SW)"
+          },
+          "short": {
+            "tr": "SW",
+            "en": "SW"
+          },
+          "order": 4
+        },
+        {
+          "id": "let",
+          "label": {
+            "tr": "Branch outlet (LET)",
+            "en": "Branch outlet (LET)"
+          },
+          "short": {
+            "tr": "LET",
+            "en": "LET"
+          },
+          "order": 5
+        },
+        {
+          "id": "other",
+          "label": {
+            "tr": "Other",
+            "en": "Other"
+          },
+          "short": {
+            "tr": "Diğer",
+            "en": "Other"
+          },
+          "order": 6
+        }
+      ]
+    },
+    "joint_sides": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Joint sides",
+        "en": "Joint sides"
+      },
+      "items": [
+        {
+          "id": "side_1",
+          "label": {
+            "tr": "Side 1",
+            "en": "Side 1"
+          },
+          "order": 1
+        },
+        {
+          "id": "side_2",
+          "label": {
+            "tr": "Side 2",
+            "en": "Side 2"
+          },
+          "order": 2
+        }
+      ]
+    },
+    "work_scopes": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Scope",
+        "en": "Scope"
+      },
+      "items": [
+        {
+          "id": "base_scope",
+          "label": {
+            "tr": "Base scope",
+            "en": "Base scope"
+          },
+          "order": 1
+        },
+        {
+          "id": "variation",
+          "label": {
+            "tr": "Variation",
+            "en": "Variation"
+          },
+          "order": 2
+        }
+      ]
+    },
+    "fluid_codes": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Fluid codes",
+        "en": "Fluid codes"
+      },
+      "items": [
+        {
+          "id": "fc_01",
+          "label": {
+            "tr": "Fluid 01",
+            "en": "Fluid 01"
+          },
+          "order": 1
+        },
+        {
+          "id": "fc_02",
+          "label": {
+            "tr": "Fluid 02",
+            "en": "Fluid 02"
+          },
+          "order": 2
+        },
+        {
+          "id": "fc_03",
+          "label": {
+            "tr": "Fluid 03",
+            "en": "Fluid 03"
+          },
+          "order": 3
+        }
+      ]
+    },
+    "rt_categories": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT category",
+        "en": "RT category"
+      },
+      "items": [
+        {
+          "id": "process",
+          "label": {
+            "tr": "Process",
+            "en": "Process"
+          },
+          "order": 1
+        },
+        {
+          "id": "welder_production",
+          "label": {
+            "tr": "Welder production RT",
+            "en": "Welder production RT"
+          },
+          "order": 2
+        },
+        {
+          "id": "penalty",
+          "label": {
+            "tr": "Penalty",
+            "en": "Penalty"
+          },
+          "order": 3
+        },
+        {
+          "id": "repair",
+          "label": {
+            "tr": "Repair",
+            "en": "Repair"
+          },
+          "order": 4
+        }
+      ]
+    },
+    "weld_cancel_flags": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Cancellation flag",
+        "en": "Cancellation flag"
+      },
+      "items": [
+        {
+          "id": "cancelled",
+          "label": {
+            "tr": "Cancelled",
+            "en": "Cancelled"
+          },
+          "order": 1
+        },
+        {
+          "id": "rework",
+          "label": {
+            "tr": "Rework",
+            "en": "Rework"
+          },
+          "order": 2
+        }
+      ]
+    },
+    "first_rt_status": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Production RT status",
+        "en": "Production RT status"
+      },
+      "items": [
+        {
+          "id": "qualified",
+          "label": {
+            "tr": "Qualified",
+            "en": "Qualified"
+          },
+          "order": 1
+        },
+        {
+          "id": "in_progress",
+          "label": {
+            "tr": "In progress",
+            "en": "In progress"
+          },
+          "order": 2
+        },
+        {
+          "id": "completed",
+          "label": {
+            "tr": "Completed",
+            "en": "Completed"
+          },
+          "order": 3,
+          "color": "green"
+        },
+        {
+          "id": "disqualified",
+          "label": {
+            "tr": "Disqualified",
+            "en": "Disqualified"
+          },
+          "order": 4,
+          "color": "red"
+        }
+      ]
+    }
+  },
+  "record_types": {
+    "weld": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Weld",
+        "en": "Weld"
+      },
+      "key": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
+      "key_history": true,
+      "party_field": "company",
+      "party_access": {
+        "assignable": [
+          "third_party"
+        ],
+        "via": [
+          {
+            "link": [
+              "ndt_request.welds"
+            ],
+            "party": "ndt_company",
+            "scopes": [
+              "own"
+            ]
+          }
+        ]
+      },
+      "fields": {
+        "scope": {
+          "type": "choice",
+          "label": {
+            "tr": "Scope",
+            "en": "Scope"
+          },
+          "options": "work_scopes"
+        },
+        "company": {
+          "type": "party",
+          "label": {
+            "tr": "Firma",
+            "en": "Company"
+          },
+          "required": true
+        },
+        "area": {
+          "type": "choice",
+          "label": {
+            "tr": "Area",
+            "en": "Area"
+          },
+          "options": "areas"
+        },
+        "line": {
+          "type": "link",
+          "label": {
+            "tr": "Line",
+            "en": "Line"
+          },
+          "to": "line"
+        },
+        "iso": {
+          "type": "link",
+          "label": {
+            "tr": "Isometric",
+            "en": "Isometric"
+          },
+          "to": "isometric",
+          "required": true
+        },
+        "spool": {
+          "type": "link",
+          "label": {
+            "tr": "Spool",
+            "en": "Spool"
+          },
+          "to": "spool"
+        },
+        "weld_no": {
+          "type": "text",
+          "label": {
+            "tr": "Weld no",
+            "en": "Weld no"
+          },
+          "required": true
+        },
+        "weld_type": {
+          "type": "choice",
+          "label": {
+            "tr": "Weld type",
+            "en": "Weld type"
+          },
+          "options": "weld_types",
+          "required": true
+        },
+        "location": {
+          "type": "choice",
+          "label": {
+            "tr": "Shop / field",
+            "en": "Shop / field"
+          },
+          "options": "shop_field"
+        },
+        "piping_class": {
+          "type": "choice",
+          "label": {
+            "tr": "Piping class",
+            "en": "Piping class"
+          },
+          "options": "piping_classes"
+        },
+        "fluid_code": {
+          "type": "choice",
+          "label": {
+            "tr": "Fluid code",
+            "en": "Fluid code"
+          },
+          "options": "fluid_codes"
+        },
+        "size_inch": {
+          "type": "number",
+          "label": {
+            "tr": "Diameter",
+            "en": "Diameter"
+          },
+          "help": {
+            "tr": "Branş kaynağında (LET) branşın çapı yazılır, ana borunun değil.",
+            "en": "For a branch outlet (LET), the diameter of the branch, not of the run pipe."
+          },
+          "unit": "in",
+          "decimals": 3
+        },
+        "thickness_mm": {
+          "type": "number",
+          "label": {
+            "tr": "Wall thickness",
+            "en": "Wall thickness"
+          },
+          "unit": "mm",
+          "decimals": 2
+        },
+        "weld_length_mm": {
+          "type": "computed",
+          "label": {
+            "tr": "Weld length",
+            "en": "Weld length"
+          },
+          "unit": "mm",
+          "decimals": 0,
+          "formula": {
+            "op": "mul",
+            "args": [
+              "size_inch",
+              25.4,
+              3.1416
+            ]
+          }
+        },
+        "position": {
+          "type": "choice",
+          "label": {
+            "tr": "Position",
+            "en": "Position"
+          },
+          "options": "weld_positions"
+        },
+        "process": {
+          "type": "choice",
+          "label": {
+            "tr": "Welding process",
+            "en": "Welding process"
+          },
+          "options": "welding_processes",
+          "many": true
+        },
+        "wps": {
+          "type": "link",
+          "label": {
+            "tr": "WPS",
+            "en": "WPS"
+          },
+          "to": "wps"
+        },
+        "welders": {
+          "type": "link",
+          "label": {
+            "tr": "Welders",
+            "en": "Welders"
+          },
+          "to": "welder",
+          "many": true,
+          "max": 4,
+          "slots": true,
+          "slot_labels": [
+            {
+              "group": {
+                "tr": "Root",
+                "en": "Root"
+              },
+              "label": {
+                "tr": "Welder 1",
+                "en": "Welder 1"
+              }
+            },
+            {
+              "group": {
+                "tr": "Root",
+                "en": "Root"
+              },
+              "label": {
+                "tr": "Welder 2",
+                "en": "Welder 2"
+              }
+            },
+            {
+              "group": {
+                "tr": "Cap",
+                "en": "Cap"
+              },
+              "label": {
+                "tr": "Welder 1",
+                "en": "Welder 1"
+              }
+            },
+            {
+              "group": {
+                "tr": "Cap",
+                "en": "Cap"
+              },
+              "label": {
+                "tr": "Welder 2",
+                "en": "Welder 2"
+              }
+            }
+          ]
+        },
+        "fitup_date": {
+          "type": "date",
+          "happened": true,
+          "label": {
+            "tr": "Fit-up date",
+            "en": "Fit-up date"
+          }
+        },
+        "weld_date": {
+          "type": "date",
+          "happened": true,
+          "label": {
+            "tr": "Weld date",
+            "en": "Weld date"
+          }
+        },
+        "vt_rate": {
+          "type": "number",
+          "label": {
+            "tr": "VT oranı",
+            "en": "VT rate"
+          },
+          "help": {
+            "tr": "Gözle muayenenin oranı. Bir NDT kuralı başka bir oran yazmadıkça %100 kalır.",
+            "en": "The rate of the visual inspection. It stays 100% unless an NDT rule gives another one."
+          },
+          "unit": "%",
+          "min": 0,
+          "max": 100,
+          "default": 100,
+          "editable_by": [
+            "qc_engineer",
+            "welding_engineer"
+          ]
+        },
+        "vt_rule": {
+          "type": "text",
+          "label": {
+            "tr": "VT rule",
+            "en": "VT rule"
+          },
+          "help": {
+            "tr": "Oranın geldiği NDT kuralının numarası. Kuralla birlikte yazılır, elle değiştirilmez. Boşsa oranı bir kural yazmamıştır.",
+            "en": "The number of the NDT rule the rate comes from. It is written with the rate and not by hand. Empty: no rule gave the rate."
+          },
+          "editable_by": []
+        },
+        "vt_report_no": {
+          "type": "text",
+          "label": {
+            "tr": "VT report no",
+            "en": "VT report no"
+          }
+        },
+        "vt_date": {
+          "type": "date",
+          "happened": true,
+          "label": {
+            "tr": "VT date",
+            "en": "VT date"
+          }
+        },
+        "vt_result": {
+          "type": "choice",
+          "label": {
+            "tr": "VT result",
+            "en": "VT result"
+          },
+          "options": "acc_rej"
+        },
+        "rt_category": {
+          "type": "choice",
+          "label": {
+            "tr": "RT category",
+            "en": "RT category"
+          },
+          "options": "rt_categories",
+          "default": "process",
+          "editable_by": [
+            "qc_engineer",
+            "welding_engineer"
+          ]
+        },
+        "is_repair": {
+          "type": "boolean",
+          "label": {
+            "tr": "Repair weld",
+            "en": "Repair weld"
+          },
+          "default": false
+        },
+        "repair_of": {
+          "type": "link",
+          "label": {
+            "tr": "Repair of",
+            "en": "Repair of"
+          },
+          "to": "weld",
+          "visible_when": {
+            "field": "is_repair",
+            "is": true
+          }
+        },
+        "test_package": {
+          "type": "link",
+          "label": {
+            "tr": "Test package",
+            "en": "Test package"
+          },
+          "to": "test_package"
+        },
+        "noi_no": {
+          "type": "text",
+          "label": {
+            "tr": "NOI no",
+            "en": "NOI no"
+          }
+        },
+        "noi_date": {
+          "type": "date",
+          "label": {
+            "tr": "NOI date",
+            "en": "NOI date"
+          }
+        },
+        "noi_result": {
+          "type": "choice",
+          "label": {
+            "tr": "NOI result",
+            "en": "NOI result"
+          },
+          "options": "acc_rej"
+        },
+        "spool_release_form": {
+          "type": "file",
+          "label": {
+            "tr": "Spool release form",
+            "en": "Spool release form"
+          },
+          "accept": [
+            "pdf"
+          ]
+        },
+        "cancel_flag": {
+          "type": "choice",
+          "label": {
+            "tr": "Cancelled / rework",
+            "en": "Cancelled / rework"
+          },
+          "options": "weld_cancel_flags",
+          "editable_by": [
+            "qc_engineer",
+            "construction_engineer"
+          ]
+        },
+        "cancel_reason": {
+          "type": "long_text",
+          "label": {
+            "tr": "Cancellation reason",
+            "en": "Cancellation reason"
+          },
+          "visible_when": {
+            "field": "cancel_flag",
+            "is_not": null
+          }
+        },
+        "scope_exception_reason": {
+          "type": "long_text",
+          "label": {
+            "tr": "Scope exception justification",
+            "en": "Scope exception justification"
+          },
+          "editable_by": [
+            "welding_engineer",
+            "qc_engineer"
+          ]
+        }
+      },
+      "field_groups": {
+        "sides": {
+          "label": {
+            "tr": "Material",
+            "en": "Material"
+          },
+          "repeat_over": "joint_sides",
+          "fields": {
+            "material_type": {
+              "type": "text",
+              "label": {
+                "tr": "Material type",
+                "en": "Material type"
+              }
+            },
+            "material_grade": {
+              "type": "text",
+              "label": {
+                "tr": "Grade",
+                "en": "Grade"
+              }
+            },
+            "item_code": {
+              "type": "text",
+              "label": {
+                "tr": "Item code",
+                "en": "Item code"
+              }
+            },
+            "heat_no": {
+              "type": "text",
+              "label": {
+                "tr": "Heat no",
+                "en": "Heat no"
+              }
+            }
+          }
+        },
+        "ndt": {
+          "label": {
+            "tr": "NDT and heat treatment",
+            "en": "NDT and heat treatment"
+          },
+          "repeat_over": "ndt_methods",
+          "fields": {
+            "group_rate": {
+              "type": "number",
+              "label": {
+                "tr": "NDT oranı",
+                "en": "NDT rate"
+              },
+              "help": {
+                "tr": "Bu kaynağın ait olduğu gruptan yüzde kaçına muayene yapılacağı. %10, gruptaki 100 kaynağın 10'una demektir.",
+                "en": "The share of the welds in this weld's group that are examined. 10% means 10 of the 100 welds in the group."
+              },
+              "unit": "%",
+              "min": 0,
+              "max": 100,
+              "editable_by": [
+                "qc_engineer",
+                "welding_engineer"
+              ]
+            },
+            "group_rule": {
+              "type": "text",
+              "label": {
+                "tr": "NDT rule",
+                "en": "NDT rule"
+              },
+              "help": {
+                "tr": "Oranın geldiği NDT kuralının numarası. Kuralla birlikte yazılır, elle değiştirilmez. Boşsa oranı bir kural yazmamıştır.",
+                "en": "The number of the NDT rule the rate comes from. It is written with the rate and not by hand. Empty: no rule gave the rate."
+              },
+              "editable_by": []
+            },
+            "request": {
+              "type": "rollup",
+              "label": {
+                "tr": "Request",
+                "en": "Request"
+              },
+              "from": "ndt_request.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "request_no",
+              "order_by": "request_date"
+            },
+            "report": {
+              "type": "rollup",
+              "label": {
+                "tr": "Report",
+                "en": "Report"
+              },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "report_no",
+              "order_by": "report_date"
+            },
+            "report_date": {
+              "type": "rollup",
+              "label": {
+                "tr": "Report date",
+                "en": "Report date"
+              },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "report_date",
+              "order_by": "report_date"
+            },
+            "technique": {
+              "type": "rollup",
+              "label": {
+                "tr": "Technique",
+                "en": "Technique"
+              },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "technique",
+              "order_by": "report_date",
+              "only_for": [
+                "mt_pt"
+              ]
+            },
+            "result": {
+              "type": "rollup",
+              "label": {
+                "tr": "Result",
+                "en": "Result"
+              },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "link.result",
+              "order_by": "report_date"
+            },
+            "defect": {
+              "type": "rollup",
+              "label": {
+                "tr": "Defect detail",
+                "en": "Defect detail"
+              },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "link.defect",
+              "order_by": "report_date",
+              "visible_when": {
+                "field": "result",
+                "is": "rej"
+              }
+            },
+            "defect_type": {
+              "type": "rollup",
+              "label": {
+                "tr": "Defect type",
+                "en": "Defect type"
+              },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "link.defect_type",
+              "order_by": "report_date",
+              "only_for": [
+                "rt",
+                "ut",
+                "paut"
+              ],
+              "visible_when": {
+                "field": "result",
+                "is": "rej"
+              }
+            },
+            "defect_length_mm": {
+              "type": "rollup",
+              "label": {
+                "tr": "Defect length",
+                "en": "Defect length"
+              },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "link.defect_length_mm",
+              "order_by": "report_date",
+              "unit": "mm",
+              "decimals": 1,
+              "only_for": [
+                "rt",
+                "ut",
+                "paut"
+              ],
+              "visible_when": {
+                "field": "result",
+                "is": "rej"
+              }
+            },
+            "film_no": {
+              "type": "rollup",
+              "label": {
+                "tr": "Film numbers",
+                "en": "Film numbers"
+              },
+              "from": "ndt_report.welds",
+              "where": {
+                "field": "method",
+                "is": "{method}"
+              },
+              "aggregate": "latest",
+              "field": "link.film_no",
+              "order_by": "report_date",
+              "only_for": [
+                "rt"
+              ]
+            }
+          }
+        }
+      },
+      "measures": {
+        "inch_dia": "size_inch",
+        "joint": 1,
+        "length_mm": "weld_length_mm"
+      }
+    },
+    "spool": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Spool",
+        "en": "Spool"
+      },
+      "key": [
+        "iso",
+        "spool_no"
+      ],
+      "describe": [
+        "company"
+      ],
+      "party_field": "company",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "iso"
+            ],
+            "party": "erection_company",
+            "scopes": [
+              "own"
+            ],
+            "whole": {
+              "fields": [
+                "weld_count",
+                "test_package",
+                "created_at",
+                "created_by",
+                "updated_at",
+                "updated_by"
+              ],
+              "link": [
+                "weld.spool"
+              ],
+              "party": "company"
+            }
+          }
+        ]
+      },
+      "fields": {
+        "iso": {
+          "type": "link",
+          "label": {
+            "tr": "Isometric",
+            "en": "Isometric"
+          },
+          "to": "isometric",
+          "required": true
+        },
+        "spool_no": {
+          "type": "text",
+          "label": {
+            "tr": "Spool no",
+            "en": "Spool no"
+          },
+          "required": true
+        },
+        "company": {
+          "type": "party",
+          "label": {
+            "tr": "Firma",
+            "en": "Company"
+          }
+        },
+        "weld_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Weld count",
+            "en": "Weld count"
+          },
+          "from": "weld.spool",
+          "aggregate": "count"
+        },
+        "fabrication_percent": {
+          "type": "rollup",
+          "label": {
+            "tr": "Fabrication percent",
+            "en": "Fabrication percent"
+          },
+          "unit": "%",
+          "from": "weld.spool",
+          "aggregate": "percent",
+          "measure": "inch_dia",
+          "where": {
+            "field": "weld_date",
+            "is_not": null
+          }
+        },
+        "test_package": {
+          "type": "rollup",
+          "label": {
+            "tr": "Test package",
+            "en": "Test package"
+          },
+          "from": "weld.spool",
+          "aggregate": "latest",
+          "field": "test_package"
+        }
+      }
+    },
+    "line": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Line",
+        "en": "Line"
+      },
+      "key": [
+        "line_no"
+      ],
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "isometric.line"
+            ],
+            "party": "fabrication_company",
+            "scopes": [
+              "own"
+            ]
+          },
+          {
+            "link": [
+              "isometric.line"
+            ],
+            "party": "erection_company",
+            "scopes": [
+              "own"
+            ]
+          }
+        ]
+      },
+      "fields": {
+        "line_no": {
+          "type": "text",
+          "label": {
+            "tr": "Line no",
+            "en": "Line no"
+          },
+          "required": true
+        },
+        "area": {
+          "type": "choice",
+          "label": {
+            "tr": "Area",
+            "en": "Area"
+          },
+          "options": "areas"
+        },
+        "description": {
+          "type": "long_text",
+          "label": {
+            "tr": "Açıklama",
+            "en": "Description"
+          }
+        },
+        "weld_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Weld count",
+            "en": "Weld count"
+          },
+          "from": "weld.line",
+          "aggregate": "count"
+        },
+        "progress_percent": {
+          "type": "rollup",
+          "label": {
+            "tr": "Progress (inch-dia)",
+            "en": "Progress (inch-dia)"
+          },
+          "unit": "%",
+          "from": "weld.line",
+          "aggregate": "percent",
+          "measure": "inch_dia",
+          "where": {
+            "field": "weld_date",
+            "is_not": null
+          }
+        }
+      }
+    }
+  },
+  "extend_record_types": [
+    {
+      "record_type": "welder",
+      "module": "weld_log",
+      "fields": {
+        "weld_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Weld count",
+            "en": "Weld count"
+          },
+          "from": "weld.welders",
+          "aggregate": "count"
+        },
+        "rt_tested": {
+          "type": "rollup",
+          "label": {
+            "tr": "NDT count",
+            "en": "NDT count"
+          },
+          "from": "weld.welders",
+          "aggregate": "count",
+          "where": {
+            "field": "rt.result",
+            "is_not": null
+          }
+        },
+        "reject_rate": {
+          "type": "rollup",
+          "label": {
+            "tr": "Reject rate",
+            "en": "Reject rate"
+          },
+          "unit": "%",
+          "metric": "rt_reject_rate",
+          "by": "weld.welders"
+        }
+      },
+      "add_to_views": [
+        "welder_grid"
+      ]
+    },
+    {
+      "record_type": "welder",
+      "module": "weld_log",
+      "fields": {
+        "inch_dia": {
+          "type": "rollup",
+          "label": {
+            "tr": "Inch-dia",
+            "en": "Inch-dia"
+          },
+          "from": "weld.welders",
+          "aggregate": "sum",
+          "field": "size_inch",
+          "where": {
+            "field": "weld_date",
+            "is_not": null
+          }
+        },
+        "last_weld_date": {
+          "type": "rollup",
+          "label": {
+            "tr": "Last weld date",
+            "en": "Last weld date"
+          },
+          "from": "weld.welders",
+          "aggregate": "max",
+          "field": "weld_date"
+        },
+        "days_since_last_weld": {
+          "type": "computed",
+          "label": {
+            "tr": "Days since last weld",
+            "en": "Days since last weld"
+          },
+          "unit": "d",
+          "formula": {
+            "op": "days_between",
+            "args": [
+              "last_weld_date",
+              "today"
+            ]
+          }
+        },
+        "first_rt_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Production RT welds",
+            "en": "Production RT welds"
+          },
+          "from": "weld.welders",
+          "aggregate": "count",
+          "where": {
+            "field": "rt_category",
+            "is": "welder_production"
+          }
+        },
+        "first_rt_accepted": {
+          "type": "rollup",
+          "label": {
+            "tr": "Production RT accepted",
+            "en": "Production RT accepted"
+          },
+          "from": "weld.welders",
+          "aggregate": "count",
+          "where": {
+            "all": [
+              {
+                "field": "rt_category",
+                "is": "welder_production"
+              },
+              {
+                "field": "rt.result",
+                "is": "acc"
+              }
+            ]
+          }
+        },
+        "first_rt_rejected": {
+          "type": "rollup",
+          "label": {
+            "tr": "Production RT rejected",
+            "en": "Production RT rejected"
+          },
+          "from": "weld.welders",
+          "aggregate": "count",
+          "where": {
+            "all": [
+              {
+                "field": "rt_category",
+                "is": "welder_production"
+              },
+              {
+                "field": "rt.result",
+                "is": "rej"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "record_type": "welder",
+      "module": "weld_log",
+      "fields": {
+        "first_rt_status": {
+          "type": "computed",
+          "label": {
+            "tr": "Production RT status",
+            "en": "Production RT status"
+          },
+          "options": "first_rt_status",
+          "formula": {
+            "cases": [
+              {
+                "when": {
+                  "field": "first_rt_rejected",
+                  "gt": 0
+                },
+                "value": "disqualified"
+              },
+              {
+                "when": {
+                  "field": "first_rt_accepted",
+                  "gte": "settings.welder_first_rt_count"
+                },
+                "value": "completed"
+              },
+              {
+                "when": {
+                  "field": "first_rt_count",
+                  "gt": 0
+                },
+                "value": "in_progress"
+              },
+              {
+                "otherwise": true,
+                "value": "qualified"
+              }
+            ]
+          }
+        }
+      },
+      "add_to_views": [
+        "welder_grid"
+      ],
+      "add_to_filters": [
+        "welder_grid"
+      ]
+    },
+    {
+      "record_type": "wps",
+      "module": "weld_log",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "weld.wps"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "record_type": "pqr",
+      "module": "weld_log",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "wps.pqrs",
+              "weld.wps"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "record_type": "welder",
+      "module": "weld_log",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "weld.welders"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "record_type": "qualification",
+      "module": "weld_log",
+      "party_access": {
+        "via": [
+          {
+            "link": [
+              "welder",
+              "weld.welders"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "ndt_requirement",
+      "module": "weld_log",
+      "label": {
+        "tr": "NDT rate by NDT rule",
+        "en": "NDT rate by NDT rule"
+      },
+      "on": [
+        "create",
+        "update:weld_type",
+        "update:size_inch",
+        "update:thickness_mm",
+        "update:piping_class",
+        "update:fluid_code"
+      ],
+      "record_type": "weld",
+      "lookup": {
+        "table": "ndt_rule",
+        "prefer": "highest",
+        "match": [
+          {
+            "field": "weld_type",
+            "in": "weld_types"
+          },
+          {
+            "field": "size_inch",
+            "from": "size_min",
+            "to": "size_max"
+          },
+          {
+            "field": "thickness_mm",
+            "from": "thickness_min",
+            "to": "thickness_max"
+          },
+          {
+            "field": "piping_class",
+            "in": "piping_classes"
+          },
+          {
+            "field": "fluid_code",
+            "in": "fluid_codes"
+          }
+        ]
+      },
+      "do": [
+        {
+          "set": "{method}.group_rate",
+          "to": "lookup.{method}.percent",
+          "row": {
+            "{method}.group_rule": "rule_no"
+          }
+        },
+        {
+          "set": "vt_rate",
+          "to": "lookup.vt_rate",
+          "row": {
+            "vt_rule": "rule_no"
+          }
+        }
+      ],
+      "bulk": true
+    },
+    {
+      "id": "welder_first_production_rt",
+      "module": "weld_log",
+      "label": {
+        "tr": "Welder's first production welds to RT",
+        "en": "Welder's first production welds to RT"
+      },
+      "on": [
+        "step:welding:approved"
+      ],
+      "record_type": "weld",
+      "when": {
+        "all": [
+          {
+            "field": "weld_type",
+            "in": [
+              "bw",
+              "gw"
+            ]
+          },
+          {
+            "related": "weld",
+            "where": {
+              "all": [
+                {
+                  "field": "welders",
+                  "shares": "this.welders"
+                },
+                {
+                  "field": "rt_category",
+                  "is": "welder_production"
+                }
+              ]
+            },
+            "count": {
+              "lt": "settings.welder_first_rt_count"
+            }
+          }
+        ]
+      },
+      "do": [
+        {
+          "set": "rt_category",
+          "to": "welder_production"
+        },
+        {
+          "set": "rt.group_rate",
+          "to": "settings.welder_first_rt_percent"
+        },
+        {
+          "set": "rt.group_rule",
+          "to": null
+        }
+      ]
+    },
+    {
+      "id": "penalty_welds",
+      "module": "weld_log",
+      "label": {
+        "tr": "Assign penalty welds per reject",
+        "en": "Assign penalty welds per reject"
+      },
+      "on": [
+        "update:rt.result"
+      ],
+      "record_type": "weld",
+      "when": {
+        "all": [
+          {
+            "field": "rt.result",
+            "is": "rej"
+          },
+          {
+            "field": "weld_type",
+            "in": [
+              "bw",
+              "gw"
+            ]
+          }
+        ]
+      },
+      "do": [
+        {
+          "assign": "penalty_assignment",
+          "count": "settings.penalty_welds_per_reject",
+          "candidates": {
+            "record_type": "weld",
+            "where": {
+              "all": [
+                {
+                  "field": "welders",
+                  "shares": "source.welders"
+                },
+                {
+                  "field": "weld_type",
+                  "in": [
+                    "bw",
+                    "gw"
+                  ]
+                },
+                {
+                  "field": "rt.result",
+                  "is": null
+                },
+                {
+                  "field": "rt_category",
+                  "is": "process"
+                },
+                {
+                  "field": "weld_date",
+                  "is_not": null
+                },
+                {
+                  "field": "cancel_flag",
+                  "is": null
+                }
+              ]
+            }
+          },
+          "prefer": [
+            "same:iso",
+            "same:line",
+            "nearest:size_inch",
+            "nearest:thickness_mm",
+            "nearest:weld_date"
+          ],
+          "source_field": "source_weld",
+          "target_field": "penalty_weld"
+        }
+      ]
+    },
+    {
+      "id": "create_ndt_request",
+      "module": "weld_log",
+      "label": {
+        "tr": "Seçili kaynaklardan NDT talebi aç",
+        "en": "Open NDT request from selected welds"
+      },
+      "on": [
+        "manual"
+      ],
+      "record_type": "weld",
+      "do": [
+        {
+          "create": "ndt_request",
+          "values": {
+            "request_type": "backlog",
+            "request_date": "today",
+            "company": "this.company"
+          },
+          "collect": "welds"
+        }
+      ]
+    },
+    {
+      "id": "create_penalty_request",
+      "module": "weld_log",
+      "label": {
+        "tr": "Ceza RT talebi aç",
+        "en": "Open penalty RT request"
+      },
+      "on": [
+        "manual"
+      ],
+      "record_type": "weld",
+      "when": {
+        "field": "rt_category",
+        "is": "penalty"
+      },
+      "do": [
+        {
+          "create": "ndt_request",
+          "values": {
+            "method": "rt",
+            "request_type": "penalty",
+            "request_date": "today",
+            "company": "this.company"
+          },
+          "collect": "welds"
+        }
+      ]
+    },
+    {
+      "id": "create_production_request",
+      "module": "weld_log",
+      "label": {
+        "tr": "Üretim kaynağı RT talebi aç",
+        "en": "Open welder production RT request"
+      },
+      "on": [
+        "manual"
+      ],
+      "record_type": "weld",
+      "when": {
+        "field": "rt_category",
+        "is": "welder_production"
+      },
+      "do": [
+        {
+          "create": "ndt_request",
+          "values": {
+            "method": "rt",
+            "request_type": "welder_production",
+            "request_date": "today",
+            "company": "this.company"
+          },
+          "collect": "welds"
+        }
+      ]
+    },
+    {
+      "id": "check_welder_active",
+      "module": "weld_log",
+      "label": {
+        "tr": "Welder active",
+        "en": "Welder active"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "field": "status",
+        "each": "welders",
+        "is": "active"
+      },
+      "else": "settings.check_mode_welder_active",
+      "message": {
+        "tr": "Kaynakçı aktif değil.",
+        "en": "Welder is not active."
+      }
+    },
+    {
+      "id": "check_qualification_valid",
+      "module": "weld_log",
+      "label": {
+        "tr": "Qualification valid",
+        "en": "Qualification valid"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "field": "valid_qualifications",
+        "each": "welders",
+        "gt": 0
+      },
+      "else": "settings.check_mode_qualification_valid",
+      "message": {
+        "tr": "Kaynakçının geçerli yeterliliği yok (süre ya da süreklilik).",
+        "en": "Welder has no valid qualification (expiry or continuity)."
+      }
+    },
+    {
+      "id": "check_scope_process",
+      "module": "weld_log",
+      "label": {
+        "tr": "Process, material group and position in scope",
+        "en": "Process, material group and position in scope"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "related": "qualification",
+        "each": "welders",
+        "where": {
+          "all": [
+            {
+              "field": "welder",
+              "is": "item"
+            },
+            {
+              "field": "status",
+              "is": "valid"
+            },
+            {
+              "field": "processes",
+              "shares": "this.process"
+            },
+            {
+              "field": "material_groups",
+              "shares": "this.wps.material_group"
+            },
+            {
+              "field": "positions",
+              "contains": "this.position"
+            }
+          ]
+        },
+        "count": {
+          "gte": 1
+        }
+      },
+      "else": "settings.check_mode_scope_process",
+      "message": {
+        "tr": "Kaynakçının yeterliliği bu yöntem, malzeme grubu ya da pozisyonu kapsamıyor.",
+        "en": "Welder qualification does not cover this process, material group or position."
+      }
+    },
+    {
+      "id": "check_scope_size",
+      "module": "weld_log",
+      "label": {
+        "tr": "Thickness and diameter in scope",
+        "en": "Thickness and diameter in scope"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "related": "qualification",
+        "each": "welders",
+        "where": {
+          "all": [
+            {
+              "field": "welder",
+              "is": "item"
+            },
+            {
+              "field": "status",
+              "is": "valid"
+            },
+            {
+              "field": "thickness_min_mm",
+              "lte": "this.thickness_mm"
+            },
+            {
+              "field": "thickness_max_mm",
+              "gte": "this.thickness_mm"
+            },
+            {
+              "field": "dia_min_inch",
+              "lte": "this.size_inch"
+            },
+            {
+              "field": "dia_max_inch",
+              "gte": "this.size_inch"
+            }
+          ]
+        },
+        "count": {
+          "gte": 1
+        }
+      },
+      "else": "settings.check_mode_scope_size",
+      "message": {
+        "tr": "Kalınlık ya da çap kaynakçının kapsamı dışında.",
+        "en": "Thickness or diameter is outside the welder's range."
+      },
+      "exception_field": "scope_exception_reason"
+    },
+    {
+      "id": "check_wps_approved",
+      "module": "weld_log",
+      "label": {
+        "tr": "WPS approved and supported by PQR",
+        "en": "WPS approved and supported by PQR"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "all": [
+          {
+            "field": "wps.status",
+            "is": "approved"
+          },
+          {
+            "field": "wps.pqrs",
+            "is_not": null
+          }
+        ]
+      },
+      "else": "settings.check_mode_wps_approved",
+      "message": {
+        "tr": "WPS onaylı değil ya da PQR'a bağlı değil.",
+        "en": "WPS is not approved or has no supporting PQR."
+      }
+    },
+    {
+      "id": "welder_qualified",
+      "module": "weld_log",
+      "label": {
+        "tr": "Welder qualified for this WPS",
+        "en": "Welder qualified for this WPS"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "field": "qualified_wps",
+        "each": "welders",
+        "contains": "this.wps"
+      },
+      "else": "settings.check_mode_welder_wps",
+      "message": {
+        "tr": "Kaynakçı bu WPS için nitelikli değil.",
+        "en": "Welder is not qualified for this WPS."
+      }
+    },
+    {
+      "id": "check_expiry_soon",
+      "module": "weld_log",
+      "label": {
+        "tr": "Qualification expiring soon",
+        "en": "Qualification expiring soon"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "field": "days_to_expiry",
+        "each": "welders",
+        "gte": "settings.qualification_warning_days"
+      },
+      "else": "settings.check_mode_expiry_soon",
+      "message": {
+        "tr": "Kaynakçının yeterlilik bitişine az kaldı.",
+        "en": "Welder qualification expires soon."
+      }
+    },
+    {
+      "id": "check_other_company",
+      "module": "weld_log",
+      "label": {
+        "tr": "Welder registered to another company",
+        "en": "Welder registered to another company"
+      },
+      "on": [
+        "step:welding:submit"
+      ],
+      "record_type": "weld",
+      "check": {
+        "field": "company",
+        "each": "welders",
+        "is": "this.company"
+      },
+      "else": "settings.check_mode_other_company",
+      "message": {
+        "tr": "Kaynakçı başka bir firmaya kayıtlı.",
+        "en": "Welder is registered to another company."
+      }
+    },
+    {
+      "id": "check_cancel_reason",
+      "module": "weld_log",
+      "label": {
+        "tr": "Cancellation reason required",
+        "en": "Cancellation reason required"
+      },
+      "on": [
+        "update:cancel_flag"
+      ],
+      "record_type": "weld",
+      "check": {
+        "any": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "cancel_reason",
+            "is_not": null
+          }
+        ]
+      },
+      "else": "block",
+      "message": {
+        "tr": "İptal ya da yeniden işleme için neden yazılmalı.",
+        "en": "A reason is required for cancellation or rework."
+      }
+    },
+    {
+      "id": "qualification_suspend",
+      "module": "weld_log",
+      "label": {
+        "tr": "Suspend qualification when continuity lapses",
+        "en": "Suspend qualification when continuity lapses"
+      },
+      "on": [
+        "schedule"
+      ],
+      "record_type": "qualification",
+      "when": {
+        "all": [
+          {
+            "field": "welder.days_since_last_weld",
+            "gt": "settings.continuity_days"
+          },
+          {
+            "field": "suspended",
+            "is": false
+          }
+        ]
+      },
+      "do": [
+        {
+          "set": "suspended",
+          "to": true
+        },
+        {
+          "notify": {
+            "to": [
+              "welding_engineer"
+            ],
+            "message": {
+              "tr": "Kaynakçı yeterliliği süreklilik nedeniyle askıya alındı.",
+              "en": "Welder qualification suspended for continuity."
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "weld_scope_joints": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Total scope (joints)",
+        "en": "Total scope (joints)"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "cancel_flag",
+        "is": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "area",
+        "weld_type",
+        "location"
+      ]
+    },
+    "weld_scope_inch_dia": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Total scope (inch-dia)",
+        "en": "Total scope (inch-dia)"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "cancel_flag",
+        "is": null
+      },
+      "measure": "inch_dia",
+      "group_by": [
+        "company",
+        "area",
+        "weld_type",
+        "location"
+      ]
+    },
+    "welded_joints": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Welded (joints)",
+        "en": "Welded (joints)"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "area",
+        "weld_type",
+        "location",
+        "day:weld_date",
+        "week:weld_date",
+        "month:weld_date",
+        "welders"
+      ]
+    },
+    "welded_inch_dia": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Welded (inch-dia)",
+        "en": "Welded (inch-dia)"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "measure": "inch_dia",
+      "group_by": [
+        "company",
+        "area",
+        "weld_type",
+        "location",
+        "day:weld_date",
+        "week:weld_date",
+        "month:weld_date",
+        "welders"
+      ]
+    },
+    "progress_joints_percent": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Progress (joints)",
+        "en": "Progress (joints)"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "cancel_flag",
+        "is": null
+      },
+      "format": "percent",
+      "group_by": [
+        "company",
+        "area"
+      ],
+      "ratio": {
+        "num": {
+          "count": {
+            "field": "weld_date",
+            "is_not": null
+          }
+        },
+        "den": {
+          "count": "*"
+        }
+      }
+    },
+    "progress_inch_dia_percent": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Progress (inch-dia)",
+        "en": "Progress (inch-dia)"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "cancel_flag",
+        "is": null
+      },
+      "format": "percent",
+      "group_by": [
+        "company",
+        "area"
+      ],
+      "ratio": {
+        "num": {
+          "measure": "inch_dia",
+          "where": {
+            "field": "weld_date",
+            "is_not": null
+          }
+        },
+        "den": {
+          "measure": "inch_dia"
+        }
+      }
+    },
+    "rt_reject_rate": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT reject rate",
+        "en": "RT reject rate"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "rt.result",
+            "is_not": null
+          },
+          {
+            "field": "is_repair",
+            "is": false
+          }
+        ]
+      },
+      "variants": [
+        {
+          "when": {
+            "field": "size_inch",
+            "gte": "settings.reject_rate_length_threshold_inch"
+          },
+          "ratio": {
+            "num": {
+              "sum": "rt.defect_length_mm"
+            },
+            "den": {
+              "sum": "weld_length_mm"
+            }
+          }
+        },
+        {
+          "otherwise": true,
+          "ratio": {
+            "num": {
+              "count": {
+                "field": "rt.result",
+                "is": "rej"
+              }
+            },
+            "den": {
+              "count": "*"
+            }
+          }
+        }
+      ],
+      "format": "percent",
+      "group_by": [
+        "company",
+        "welders",
+        "week:weld_date",
+        "month:weld_date",
+        "size_inch",
+        "location",
+        "grouping:welder_category"
+      ],
+      "target": {
+        "value": "settings.rt_reject_rate_target_percent",
+        "direction": "max",
+        "notify": [
+          "qc_engineer",
+          "welding_engineer"
+        ]
+      }
+    },
+    "repair_rate": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Repair rate",
+        "en": "Repair rate"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "format": "percent",
+      "group_by": [
+        "company",
+        "welders",
+        "week:weld_date"
+      ],
+      "ratio": {
+        "num": {
+          "count": {
+            "field": "is_repair",
+            "is": true
+          }
+        },
+        "den": {
+          "count": "*"
+        }
+      }
+    },
+    "welder_avg_diameter": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Average diameter",
+        "en": "Average diameter"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "avg": "size_inch",
+      "unit": "in",
+      "group_by": [
+        "welders",
+        "company"
+      ]
+    },
+    "welder_daily_avg_inch_dia": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Daily average inch-dia",
+        "en": "Daily average inch-dia"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "ratio": {
+        "num": {
+          "measure": "inch_dia"
+        },
+        "den": {
+          "count_distinct": "weld_date"
+        }
+      },
+      "format": "decimal",
+      "group_by": [
+        "welders",
+        "company",
+        "week:weld_date",
+        "month:weld_date"
+      ]
+    },
+    "welder_bw_count": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Butt weld count",
+        "en": "Butt weld count"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          },
+          {
+            "field": "weld_type",
+            "is": "bw"
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "welders",
+        "company"
+      ]
+    },
+    "rt_defect_distribution": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT defect type distribution",
+        "en": "RT defect type distribution"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "rt.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "rt.defect_type",
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "paut_defect_distribution": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PAUT defect type distribution",
+        "en": "PAUT defect type distribution"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "paut.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "paut.defect_type",
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "rt_backlog_by_category": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT backlog by category",
+        "en": "RT backlog by category"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          },
+          {
+            "field": "rt.group_rate",
+            "gte": 100
+          },
+          {
+            "field": "rt.result",
+            "is": null
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "rt_category",
+        "company",
+        "test_package"
+      ]
+    },
+    "ndt_mt_pt_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): applied",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "mt_pt.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_mt_pt_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): accepted",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "mt_pt.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_mt_pt_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): rejected",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "mt_pt.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_rt_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radiography): applied",
+        "en": "RT (Radiography): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "rt.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_rt_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radiography): accepted",
+        "en": "RT (Radiography): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "rt.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_rt_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radiography): rejected",
+        "en": "RT (Radiography): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "rt.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_paut_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PAUT (Phased array UT): applied",
+        "en": "PAUT (Phased array UT): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "paut.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_paut_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PAUT (Phased array UT): accepted",
+        "en": "PAUT (Phased array UT): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "paut.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_paut_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PAUT (Phased array UT): rejected",
+        "en": "PAUT (Phased array UT): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "paut.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pmi_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PMI (Positive material identification): applied",
+        "en": "PMI (Positive material identification): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pmi.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pmi_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PMI (Positive material identification): accepted",
+        "en": "PMI (Positive material identification): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pmi.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pmi_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PMI (Positive material identification): rejected",
+        "en": "PMI (Positive material identification): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pmi.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ferrite_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Ferrite measurement: applied",
+        "en": "Ferrite measurement: applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ferrite.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ferrite_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Ferrite measurement: accepted",
+        "en": "Ferrite measurement: accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ferrite.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ferrite_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Ferrite measurement: rejected",
+        "en": "Ferrite measurement: rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ferrite.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pwht_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PWHT (Post-weld heat treatment): applied",
+        "en": "PWHT (Post-weld heat treatment): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pwht.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pwht_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PWHT (Post-weld heat treatment): accepted",
+        "en": "PWHT (Post-weld heat treatment): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pwht.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_pwht_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "PWHT (Post-weld heat treatment): rejected",
+        "en": "PWHT (Post-weld heat treatment): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "pwht.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ht_applied": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Hardness test): applied",
+        "en": "HT (Hardness test): applied"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ht.result",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ht_accepted": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Hardness test): accepted",
+        "en": "HT (Hardness test): accepted"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ht.result",
+        "is": "acc"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "ndt_ht_rejected": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Hardness test): rejected",
+        "en": "HT (Hardness test): rejected"
+      },
+      "record_type": "weld",
+      "where": {
+        "field": "ht.result",
+        "is": "rej"
+      },
+      "count": "*",
+      "group_by": [
+        "company",
+        "week:weld_date"
+      ]
+    },
+    "mt_pt_required_percent_sum": {
+      "module": "weld_log",
+      "label": {
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): percent sum",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): percent sum"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "sum": "mt_pt.group_rate",
+      "group_by": [
+        "company"
+      ]
+    },
+    "mt_pt_required": {
+      "module": "weld_log",
+      "label": {
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): required count",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): required count"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "round_up",
+        "args": [
+          {
+            "op": "div",
+            "args": [
+              {
+                "metric": "mt_pt_required_percent_sum"
+              },
+              100
+            ]
+          }
+        ]
+      }
+    },
+    "mt_pt_reported": {
+      "module": "weld_log",
+      "label": {
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): reported count",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): reported count"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          },
+          {
+            "field": "mt_pt.result",
+            "is_not": null
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "company"
+      ]
+    },
+    "mt_pt_backlog": {
+      "module": "weld_log",
+      "label": {
+        "tr": "MT/PT (Magnetic particle / liquid penetrant): backlog",
+        "en": "MT/PT (Magnetic particle / liquid penetrant): backlog"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "max",
+        "args": [
+          0,
+          {
+            "op": "sub",
+            "args": [
+              {
+                "metric": "mt_pt_required"
+              },
+              {
+                "metric": "mt_pt_reported"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "rt_required_percent_sum": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radiography): percent sum",
+        "en": "RT (Radiography): percent sum"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          },
+          {
+            "field": "rt_category",
+            "is": "process"
+          }
+        ]
+      },
+      "sum": "rt.group_rate",
+      "group_by": [
+        "company"
+      ]
+    },
+    "rt_required": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radiography): required count",
+        "en": "RT (Radiography): required count"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "round_up",
+        "args": [
+          {
+            "op": "div",
+            "args": [
+              {
+                "metric": "rt_required_percent_sum"
+              },
+              100
+            ]
+          }
+        ]
+      }
+    },
+    "rt_reported": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radiography): reported count",
+        "en": "RT (Radiography): reported count"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "all": [
+                  {
+                    "field": "cancel_flag",
+                    "is": null
+                  },
+                  {
+                    "field": "weld_date",
+                    "is_not": null
+                  }
+                ]
+              },
+              {
+                "field": "rt_category",
+                "is": "process"
+              }
+            ]
+          },
+          {
+            "field": "rt.result",
+            "is_not": null
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "company"
+      ]
+    },
+    "rt_backlog": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT (Radiography): backlog",
+        "en": "RT (Radiography): backlog"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "max",
+        "args": [
+          0,
+          {
+            "op": "sub",
+            "args": [
+              {
+                "metric": "rt_required"
+              },
+              {
+                "metric": "rt_reported"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "ht_required_percent_sum": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Hardness test): percent sum",
+        "en": "HT (Hardness test): percent sum"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "field": "cancel_flag",
+            "is": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "sum": "ht.group_rate",
+      "group_by": [
+        "company"
+      ]
+    },
+    "ht_required": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Hardness test): required count",
+        "en": "HT (Hardness test): required count"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "round_up",
+        "args": [
+          {
+            "op": "div",
+            "args": [
+              {
+                "metric": "ht_required_percent_sum"
+              },
+              100
+            ]
+          }
+        ]
+      }
+    },
+    "ht_reported": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Hardness test): reported count",
+        "en": "HT (Hardness test): reported count"
+      },
+      "record_type": "weld",
+      "where": {
+        "all": [
+          {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          },
+          {
+            "field": "ht.result",
+            "is_not": null
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "company"
+      ]
+    },
+    "ht_backlog": {
+      "module": "weld_log",
+      "label": {
+        "tr": "HT (Hardness test): backlog",
+        "en": "HT (Hardness test): backlog"
+      },
+      "record_type": "weld",
+      "format": "number",
+      "group_by": [
+        "company"
+      ],
+      "formula": {
+        "op": "max",
+        "args": [
+          0,
+          {
+            "op": "sub",
+            "args": [
+              {
+                "metric": "ht_required"
+              },
+              {
+                "metric": "ht_reported"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "views": {
+    "weld_log_grid": {
+      "module": "weld_log",
+      "type": "grid",
+      "label": {
+        "tr": "Weld log",
+        "en": "Weld log"
+      },
+      "description": {
+        "tr": "Projedeki kaynakların listesi. Her satırda bir kaynak vardır: izometrisi, çapı, kaynakçıları, muayene ve NDT sonuçları.",
+        "en": "The list of the welds in the project. Each row is one weld: its isometric, diameter, welders, inspection and NDT results."
+      },
+      "record_type": "weld",
+      "columns": [
+        "company",
+        "area",
+        "line",
+        "iso",
+        "iso.revision",
+        "spool",
+        "weld_no",
+        "weld_type",
+        "location",
+        "size_inch",
+        "thickness_mm",
+        "piping_class",
+        "fluid_code",
+        "group:sides",
+        "fitup_date",
+        "weld_date",
+        "wps",
+        "welders[0]",
+        "welders[1]",
+        "welders[2]",
+        "welders[3]",
+        "vt_rate",
+        "vt_rule",
+        "vt_result",
+        "inspection_state",
+        {
+          "group": "ndt",
+          "summary": [
+            "group_rate",
+            "result"
+          ]
+        },
+        "rt_category",
+        "test_package",
+        "test_package.test_release_date",
+        "test_package.test_date",
+        "noi_no",
+        "noi_date",
+        "noi_result",
+        "cancel_flag",
+        "cancel_reason"
+      ],
+      "edit": "inline",
+      "new_row": {
+        "carry": [
+          "company",
+          {
+            "field": "iso",
+            "with": [
+              "line",
+              "area",
+              "spool",
+              "piping_class",
+              "fluid_code",
+              "size_inch",
+              "thickness_mm"
+            ]
+          },
+          "location",
+          "weld_type"
+        ],
+        "next": "weld_no"
+      },
+      "export": [
+        "xlsx",
+        "template:official_weld_log"
+      ],
+      "frozen": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
+      "filters": [
+        "company",
+        "area",
+        "weld_date",
+        "inspection_state",
+        "test_package",
+        "welders"
+      ],
+      "saved_filters": [
+        {
+          "label": {
+            "tr": "RT bekleyenler",
+            "en": "Waiting for RT"
+          },
+          "where": {
+            "all": [
+              {
+                "field": "rt.group_rate",
+                "gt": 0
+              },
+              {
+                "field": "rt.result",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          }
+        },
+        {
+          "label": {
+            "tr": "Welded",
+            "en": "Welded"
+          },
+          "where": {
+            "all": [
+              {
+                "field": "cancel_flag",
+                "is": null
+              },
+              {
+                "field": "weld_date",
+                "is_not": null
+              }
+            ]
+          }
+        },
+        {
+          "label": {
+            "tr": "Kuralı olmayan kaynaklar",
+            "en": "Welds without a rule"
+          },
+          "where": {
+            "all": [
+              {
+                "field": "mt_pt.group_rule",
+                "is": null
+              },
+              {
+                "field": "rt.group_rule",
+                "is": null
+              },
+              {
+                "field": "ut.group_rule",
+                "is": null
+              },
+              {
+                "field": "paut.group_rule",
+                "is": null
+              },
+              {
+                "field": "pmi.group_rule",
+                "is": null
+              },
+              {
+                "field": "ferrite.group_rule",
+                "is": null
+              },
+              {
+                "field": "pwht.group_rule",
+                "is": null
+              },
+              {
+                "field": "ht.group_rule",
+                "is": null
+              }
+            ]
+          }
+        }
+      ],
+      "sort": [
+        "iso",
+        "weld_no"
+      ],
+      "imports": [
+        "weld_log_import",
+        "subcon_weld_update"
+      ],
+      "actions": [
+        "create_ndt_request"
+      ]
+    },
+    "weld_detail": {
+      "module": "weld_log",
+      "type": "detail",
+      "label": {
+        "tr": "Weld card",
+        "en": "Weld card"
+      },
+      "record_type": "weld",
+      "header": [
+        "iso",
+        "spool",
+        "weld_no",
+        "weld_type",
+        "size_inch",
+        "inspection_state"
+      ],
+      "sections": [
+        {
+          "label": {
+            "tr": "Fabrication",
+            "en": "Fabrication"
+          },
+          "fields": [
+            "fitup_date",
+            "weld_date",
+            "wps",
+            "welders",
+            "process",
+            "position"
+          ]
+        },
+        {
+          "label": {
+            "tr": "NDT",
+            "en": "NDT"
+          },
+          "fields": [
+            "group:ndt"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Material",
+            "en": "Material"
+          },
+          "fields": [
+            "group:sides"
+          ]
+        }
+      ]
+    },
+    "spool_grid": {
+      "module": "weld_log",
+      "type": "grid",
+      "label": {
+        "tr": "Spool list",
+        "en": "Spool list"
+      },
+      "description": {
+        "tr": "Spool'ların listesi. Her satırda bir spool vardır: hangi izometriye ait olduğu, numarası ve onu yapan firma.",
+        "en": "The list of spools. Each row is one spool: the isometric it belongs to, its number and the company that makes it."
+      },
+      "record_type": "spool",
+      "columns": [
+        "iso",
+        "spool_no",
+        "company",
+        "weld_count",
+        "fabrication_percent",
+        "test_package"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ],
+      "frozen": [
+        "iso",
+        "spool_no"
+      ]
+    },
+    "line_grid": {
+      "module": "weld_log",
+      "type": "grid",
+      "label": {
+        "tr": "Line list",
+        "en": "Line list"
+      },
+      "description": {
+        "tr": "Projedeki hatların listesi: hat numarası ve bulunduğu bölge. İzometriler bu listedeki hatlara bağlanır.",
+        "en": "The list of the lines in the project: line number and area. Isometrics are linked to the lines on this list."
+      },
+      "record_type": "line",
+      "columns": [
+        "line_no",
+        "area",
+        "weld_count",
+        "progress_percent"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ],
+      "frozen": [
+        "line_no"
+      ]
+    },
+    "welder_card": {
+      "module": "weld_log",
+      "type": "detail",
+      "label": {
+        "tr": "Welder card",
+        "en": "Welder card"
+      },
+      "record_type": "welder",
+      "header": [
+        "welder_no",
+        "name",
+        "company",
+        "status"
+      ],
+      "sections": [
+        {
+          "label": {
+            "tr": "Qualifications",
+            "en": "Qualifications"
+          },
+          "fields": [
+            "qualification.welder",
+            "qualified_wps"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Tests",
+            "en": "Tests"
+          },
+          "fields": [
+            "wpqt_request.welder"
+          ]
+        }
+      ],
+      "cards": [
+        "welded_joints",
+        "rt_reject_rate"
+      ]
+    }
+  },
+  "imports": {
+    "weld_log_import": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Weld log içe aktarma",
+        "en": "Weld log import"
+      },
+      "record_type": "weld",
+      "mode": "upsert",
+      "match": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
+      "columns": {
+        "COMPANY": "company",
+        "AREA": "area",
+        "LINE NO": "line",
+        "ISO NO": "iso",
+        "SPOOL": "spool",
+        "WELD NO": "weld_no",
+        "WELD TYPE": "weld_type",
+        "SHOP/FIELD": "location",
+        "SIZE (IN)": "size_inch",
+        "THK (MM)": "thickness_mm",
+        "PIPING CLASS": "piping_class",
+        "FLUID": "fluid_code",
+        "MATERIAL 1": "side_1.material_grade",
+        "MATERIAL 2": "side_2.material_grade"
+      },
+      "approval_roles": [
+        "qc_engineer"
+      ]
+    },
+    "subcon_weld_update": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Taşeron weld log güncellemesi",
+        "en": "Subcontractor weld log update"
+      },
+      "record_type": "weld",
+      "mode": "update",
+      "match": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
+      "columns": {
+        "ISO NO": "iso",
+        "SPOOL": "spool",
+        "WELD NO": "weld_no",
+        "WELD DATE": "weld_date",
+        "WPS": "wps",
+        "WELDER 1": "welders[0]",
+        "WELDER 2": "welders[1]",
+        "WELDER 3": "welders[2]",
+        "WELDER 4": "welders[3]",
+        "HEAT NO 1": "side_1.heat_no",
+        "HEAT NO 2": "side_2.heat_no"
+      },
+      "restrict_to_party": true,
+      "approval_roles": [
+        "qc_engineer"
+      ]
+    },
+    "fitup_import": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Excel'den fit-up",
+        "en": "Fit-up from Excel"
+      },
+      "record_type": "weld",
+      "mode": "update",
+      "match": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
+      "columns": {
+        "ISO NO": "iso",
+        "SPOOL": "spool",
+        "WELD NO": "weld_no",
+        "FIT-UP DATE": "fitup_date",
+        "HEAT NO 1": "side_1.heat_no",
+        "HEAT NO 2": "side_2.heat_no"
+      },
+      "restrict_to_party": true,
+      "submit_step": {
+        "workflow": "weld_inspection",
+        "step": "fitup"
+      }
+    },
+    "weld_inspection_import": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Excel'den kaynak muayenesi",
+        "en": "Weld inspection from Excel"
+      },
+      "record_type": "weld",
+      "mode": "update",
+      "match": [
+        "iso",
+        "spool",
+        "weld_no"
+      ],
+      "columns": {
+        "ISO NO": "iso",
+        "SPOOL": "spool",
+        "WELD NO": "weld_no",
+        "WELD DATE": "weld_date",
+        "WPS": "wps",
+        "WELDER 1": "welders[0]",
+        "WELDER 2": "welders[1]",
+        "WELDER 3": "welders[2]",
+        "WELDER 4": "welders[3]",
+        "VT RESULT": "vt_result"
+      },
+      "restrict_to_party": true,
+      "submit_step": {
+        "workflow": "weld_inspection",
+        "step": "welding"
+      }
+    }
+  },
+  "templates": {
+    "official_weld_log": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Official weld log",
+        "en": "Official weld log"
+      },
+      "file": "templates/official_weld_log.xlsx",
+      "scope": "list",
+      "record_type": "weld",
+      "where": {
+        "field": "cancel_flag",
+        "is": null
+      },
+      "tables": [
+        {
+          "anchor": "{{rows}}",
+          "rows": "records",
+          "columns": [
+            "line",
+            "iso",
+            "iso.revision",
+            "spool",
+            "weld_no",
+            "weld_type",
+            "size_inch",
+            "thickness_mm",
+            "side_1.heat_no",
+            "side_2.heat_no",
+            "fitup_date",
+            "weld_date",
+            "wps",
+            "welders",
+            "vt_result",
+            "rt.report",
+            "rt.result",
+            "mt_pt.report",
+            "mt_pt.result",
+            "pwht.report",
+            "ht.result",
+            "test_package"
+          ]
+        }
+      ],
+      "output": [
+        "xlsx",
+        "pdf"
+      ]
+    },
+    "fitup_site_sheet": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Fit-up site sheet",
+        "en": "Fit-up site sheet"
+      },
+      "file": "templates/fitup_site_sheet.xlsx",
+      "scope": "list",
+      "record_type": "weld",
+      "tables": [
+        {
+          "anchor": "{{rows}}",
+          "rows": "records",
+          "columns": [
+            "iso",
+            "spool",
+            "weld_no",
+            "side_1.heat_no",
+            "side_2.heat_no",
+            "fitup_date",
+            "fitup_submitted_by"
+          ]
+        }
+      ],
+      "output": [
+        "xlsx",
+        "pdf"
+      ]
+    },
+    "noi_form": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Notice of inspection (NOI)",
+        "en": "Notice of inspection (NOI)"
+      },
+      "file": "templates/noi.xlsx",
+      "scope": "list",
+      "record_type": "weld",
+      "tables": [
+        {
+          "anchor": "{{rows}}",
+          "rows": "records",
+          "columns": [
+            "iso",
+            "spool",
+            "weld_no",
+            "weld_type",
+            "size_inch",
+            "inspection_state"
+          ]
+        }
+      ],
+      "output": [
+        "xlsx",
+        "pdf"
+      ]
+    }
+  },
+  "schedules": [
+    {
+      "id": "daily_weld_log_mail",
+      "module": "weld_log",
+      "label": {
+        "tr": "Daily weld log mail",
+        "en": "Daily weld log mail"
+      },
+      "at": "08:00",
+      "days": "weekdays",
+      "do": {
+        "send": {
+          "template": "official_weld_log",
+          "to": "lists.daily_report"
+        }
+      }
+    },
+    {
+      "id": "daily_qualification_upkeep",
+      "module": "weld_log",
+      "label": {
+        "tr": "Qualification continuity check",
+        "en": "Qualification continuity check"
+      },
+      "at": "06:00",
+      "days": "daily",
+      "do": {
+        "rule": "qualification_suspend"
+      }
+    }
+  ],
+  "settings": {
+    "reject_rate_length_threshold_inch": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Diameter threshold for length-based reject rate",
+        "en": "Diameter threshold for length-based reject rate"
+      },
+      "type": "number",
+      "unit": "in",
+      "value": 24
+    },
+    "rt_reject_rate_target_percent": {
+      "module": "weld_log",
+      "label": {
+        "tr": "RT reject rate target",
+        "en": "RT reject rate target"
+      },
+      "type": "number",
+      "unit": "%",
+      "value": 2
+    },
+    "penalty_welds_per_reject": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Penalty welds per reject",
+        "en": "Penalty welds per reject"
+      },
+      "type": "integer",
+      "value": 2
+    },
+    "welder_first_rt_count": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Welder first production welds for RT",
+        "en": "Welder first production welds for RT"
+      },
+      "type": "integer",
+      "value": 3
+    },
+    "welder_first_rt_percent": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Welder first production RT percent",
+        "en": "Welder first production RT percent"
+      },
+      "type": "number",
+      "unit": "%",
+      "value": 100
+    },
+    "continuity_days": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Continuity limit (days)",
+        "en": "Continuity limit (days)"
+      },
+      "type": "integer",
+      "unit": "d",
+      "value": 180,
+      "help": {
+        "tr": "Standarda göre doğrulanmalıdır.",
+        "en": "Must be verified against the standard."
+      }
+    },
+    "check_mode_welder_active": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Check: welder active",
+        "en": "Check: welder active"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_qualification_valid": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Check: qualification valid",
+        "en": "Check: qualification valid"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_scope_process": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Check: process, material group, position in scope",
+        "en": "Check: process, material group, position in scope"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_scope_size": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Check: thickness and diameter in scope",
+        "en": "Check: thickness and diameter in scope"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_wps_approved": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Check: WPS approved and supported by PQR",
+        "en": "Check: WPS approved and supported by PQR"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_welder_wps": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Check: welder qualified for this WPS",
+        "en": "Check: welder qualified for this WPS"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "block"
+    },
+    "check_mode_expiry_soon": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Check: qualification expiring soon",
+        "en": "Check: qualification expiring soon"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "warn"
+    },
+    "check_mode_other_company": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Check: welder registered to another company",
+        "en": "Check: welder registered to another company"
+      },
+      "type": "choice",
+      "options": "check_modes",
+      "value": "warn"
+    }
+  },
+  "lists": {
+    "daily_report": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Günlük weld log alıcıları",
+        "en": "Daily weld log recipients"
+      },
+      "roles": [
+        "project_manager",
+        "qc_engineer",
+        "construction_engineer",
+        "client_qc"
+      ]
+    }
+  }
+}

@@ -36,6 +36,7 @@ import { createLocks, createStorage, failure } from './test-writes.ts'
 // - what was typed into a field stands there however the box was closed; only "Vazgeç" drops it;
 // - two touches do what one does;
 // - a row with a field that is red is not saved, wherever they are;
+// - where the plot says how high its trees are, that is saved, but for what they have typed there;
 // - a row they have begun is saved, or it stands in the table and is said not to be.
 
 setupGrid()
@@ -66,6 +67,22 @@ const VIEW: GridView = openingView({
     },
   },
 })
+/** The same where a plot says how high its trees are (section 5.1). */
+const GIVING: GridView = {
+  ...VIEW,
+  create: {
+    label: { tr: 'Ağaç' },
+    carry: [
+      { path: 'species' },
+      {
+        ...{ path: 'plot_of', with: ['plot', 'height'] },
+        gives: [{ path: 'height', from: 'tall' }],
+      },
+    ],
+    ...{ next: 'tree_no', preset: [] },
+  },
+}
+const TALL: Readonly<Record<string, number>> = { 'B-1': 501, 'B-9': 509 }
 const TEXTS: Readonly<Record<Name, readonly string[]>> = {
   'Ağaç no': ['W01', 'W02', 'W10', 'A7'],
   Bölge: ['B-1', 'B-2', 'B-9'],
@@ -114,8 +131,12 @@ class Finger {
   #isSlow = false
   counts = { saved: 0, twice: 0, back: 0, loaded: 0, dropped: 0, stayed: 0, linked: 0, taken: 0 }
 
-  constructor(roll: (sides: number) => number) {
+  readonly #isGiving: boolean
+  given = 0
+
+  constructor(roll: (sides: number) => number, isGiving = false) {
     this.#roll = roll
+    this.#isGiving = isGiving
   }
   #fail(what: string): never {
     throw new Error([what, ...this.#trail.slice(-Number(process.env['TRAIL'] ?? 25))].join('\n  '))
@@ -135,7 +156,14 @@ class Finger {
   async open(): Promise<void> {
     this.#openings = 0
     this.#woods = await openPhone({
-      ...{ made: this.#made, view: VIEW, tab: this.#tab, kept: this.#kept },
+      gives: ({ label }) =>
+        this.#isGiving && TALL[label] !== undefined ? { tall: TALL[label] } : undefined,
+      ...{
+        made: this.#made,
+        view: this.#isGiving ? GIVING : VIEW,
+        tab: this.#tab,
+        kept: this.#kept,
+      },
       ...{ beforeNames: this.#wait, beforeNew: this.#wait },
       refusesNew: (values, id) => {
         const numberOf = (one: Opened['values']): string =>
@@ -196,6 +224,14 @@ class Finger {
         const said = this.#textOf(name, values[FIELDS[name]])
         // Also where it was red: a number that was asked about is there by now, and any other text never goes.
         const { text } = seen[name]
+        if (this.#isGiving && name === 'Boy' && this.#typed.get(id)?.has(name) !== true) {
+          const tall = TALL[this.#textOf('Bölge', values['plot_of'])]
+          if (tall !== undefined && said !== String(tall))
+            this.#fail(`${id} was sent with ${said}, and its plot says ${String(tall)}`)
+          if (tall !== undefined) this.given += 1
+          // What the row before had, where nobody knew yet that the plot says nothing.
+          if (tall !== undefined || text === '') continue
+        }
         const isRight = said === text || text === UNNAMED
         if (!isRight)
           this.#fail(`${name} of ${id} was sent as "${said}", and "${text}" stood there`)
@@ -473,5 +509,19 @@ describe('a row on the page of a phone is saved as it was seen, once, or it is s
   it.skipIf(SEEDS.length < 16)('and all of that has happened', () => {
     if (total.saved < SEEDS.length || Object.values(total).includes(0))
       throw new Error(JSON.stringify(total))
+  })
+})
+
+describe('the same where the plot says how high its trees are', () => {
+  let given = 0
+  it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
+    const finger = new Finger(dice(seed), true)
+    await finger.open()
+    for (let i = 0; i < STEPS; i += 1) await finger.step()
+    await finger.finish()
+    given += finger.given
+  })
+  it.skipIf(SEEDS.length < 16)('and that has happened', () => {
+    if (given < SEEDS.length / 2) throw new Error(String(given))
   })
 })

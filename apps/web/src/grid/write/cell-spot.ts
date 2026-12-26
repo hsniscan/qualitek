@@ -1,3 +1,4 @@
+import type { GivenSpot } from './given.ts'
 import type { CellValue } from './read-cell.ts'
 
 // Where the value of a cell stands in its record, how it is read from there and how a request writes it
@@ -20,6 +21,8 @@ export interface CellSpot {
   readonly shares?: true | undefined
   /** Links of the same record that say among which records this one is looked for, by their fields. */
   readonly within?: readonly string[] | undefined
+  /** Of a link in a new row: the cells that begin with what the linked record has. */
+  readonly gives?: readonly GivenSpot[] | undefined
 }
 
 /** One text for each spot of a record, the same in every view. */

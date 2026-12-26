@@ -16,6 +16,7 @@ import type { Label, StepName, TopName } from './column-names.ts'
 import type { CompiledMenu, MenuProblem, ViewFault } from './menu-compile.ts'
 import { conditionPaths } from './menu-filter.ts'
 import { fieldAtStep, typeAtEnd } from './path-type.ts'
+import type { Given } from './given.ts'
 import { groupColumns, listedColumns, optionsOf } from './view-columns.ts'
 import type { Listed, ListOption } from './view-columns.ts'
 import { fieldNeeds, ruleTables } from './readiness.ts'
@@ -74,7 +75,12 @@ export interface SortField {
 
 /** What a row added under the table begins with, as the definition says it; all paths are those of columns. */
 export interface NewRowRule {
-  readonly carry: readonly { readonly path: string; readonly with: readonly string[] }[]
+  readonly carry: readonly {
+    readonly path: string
+    readonly with: readonly string[]
+    /** Of those in `with` the ones the linked record has a value for. */
+    readonly gives: readonly Given[]
+  }[]
   readonly next: string | null
 }
 
@@ -271,13 +277,21 @@ function lostColumns(ctx: Context, type: string, view: JsonValue): readonly Lost
   return [...own, ...added.filter(isLost).map((path) => lostIn('columns', path))]
 }
 
+const nameIn = (one: JsonValue): string => (isString(one) ? one : (str(get(one, 'field')) ?? ''))
 function newRowRule(view: JsonValue): NewRowRule {
   const row = get(view, 'new_row')
   return {
-    carry: arr(get(row, 'carry')).map((one) => ({
-      path: isString(one) ? one : (str(get(one, 'field')) ?? ''),
-      with: strings(get(one, 'with')),
-    })),
+    carry: arr(get(row, 'carry')).map((one) => {
+      const also = arr(get(one, 'with')).map((other) => ({
+        path: nameIn(other),
+        from: isString(other) ? undefined : str(get(other, 'from')),
+      }))
+      return {
+        path: nameIn(one),
+        with: also.map(({ path }) => path),
+        gives: also.flatMap(({ path, from }) => (from === undefined ? [] : [{ path, from }])),
+      }
+    }),
     next: str(get(row, 'next')) ?? null,
   }
 }

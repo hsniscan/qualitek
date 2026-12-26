@@ -496,3 +496,59 @@ test('another drawing in a weld that is on its way: nothing of the one before is
     await keys(page, 'Enter', 'Enter')
   }
 })
+
+test('the area and the line of a new weld are those of its drawing, for as long as nobody types there', async ({
+  visitor,
+  installation,
+}) => {
+  const { page, address, welds, creations } = await log(visitor, installation, 'Mert Deneme', 20)
+  const asked: string[] = []
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname.endsWith('/records/weld/options')) asked.push(request.postData() ?? '')
+  })
+  const given = async (row: number, area: string, line: string): Promise<void> => {
+    await expect(await cell(page, row, 'Area')).toHaveText(area)
+    await expect(await cell(page, row, 'Line')).toHaveText(line)
+  }
+  await page.goto(address)
+  await expect(page.locator('.grid-count')).toHaveText('20 kayıt')
+  // The names take their time: until they are there nothing stands in the two, and nothing is saved.
+  let slow = 1_500
+  await page.route(
+    '**/records/weld/options',
+    after(() => slow),
+  )
+  await button(page, 'Yeni Weld').click()
+  await firstRow(page, 'ISO-01001', 'SP-01', 'W60')
+  await given(20, 'Area 01', 'L-100')
+  await expect(await cell(page, 20, 'Area')).toHaveCSS('font-style', 'italic')
+  slow = 0
+
+  // Another area by hand, and the next row begins with that of the drawing again, without a question.
+  await (await cell(page, 20, 'Area')).click()
+  await page.keyboard.type('Area 03')
+  await keys(page, 'Tab', 'Escape')
+  await (await cell(page, 20, 'Weld no')).click()
+  const before = asked.length
+  await keys(page, 'Enter', 'Enter')
+  await expect(cellBox(page)).toHaveValue('W61')
+  await given(20, 'Area 03', 'L-100')
+  await given(21, 'Area 01', 'L-100')
+  expect(asked).toHaveLength(before)
+
+  // Another drawing has another area; what was typed there stays.
+  await keys(page, 'Escape')
+  await (await cell(page, 21, 'Isometric')).click()
+  await page.keyboard.type('ISO-01002')
+  await keys(page, 'Tab', 'Escape')
+  await given(21, 'Area 02', 'L-100')
+  await (await cell(page, 20, 'Area')).click()
+  await expect.poll(() => creations.length).toBe(2)
+  await expect.poll(async () => (await welds()).filter(({ no }) => /^W6/.test(no))).toHaveLength(2)
+  await page.reload()
+  await expect(page.locator('.grid-count')).toHaveText('22 kayıt')
+  const areas = page.locator('.grid-row')
+  await expect(areas.filter({ hasText: 'W60' })).toContainText('Area 03')
+  await expect(areas.filter({ hasText: 'W61' })).toContainText('Area 02')
+})

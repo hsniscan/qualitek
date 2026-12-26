@@ -9,12 +9,22 @@ import type { Writer } from './cell-write.ts'
 import { opensOnlyOwn } from './create.ts'
 import { isNeeded, modelField } from './field-rules.ts'
 import type { FoundInModel } from './field-rules.ts'
+import { givenBy } from './given.ts'
+import type { Given } from './given.ts'
+import type { Access } from './types.ts'
 import type { CompiledTable, TableColumn } from './view-compile.ts'
 
 /** All paths are those of columns. */
 export interface TableCreate {
-  /** What comes along from the row before; `with`: emptied when another record is linked at `path`. */
-  readonly carry: readonly { readonly path: string; readonly with?: readonly string[] }[]
+  /**
+   * What comes along from the row before; `with`: emptied when another record is linked at `path`. `gives`: of those the
+   * ones that begin with what the linked record has, where it has something.
+   */
+  readonly carry: readonly {
+    readonly path: string
+    readonly with?: readonly string[]
+    readonly gives?: readonly Given[]
+  }[]
   /** Its number is one more than in the row before. */
   readonly next?: string
   /** What the engine writes when nothing is said; `locked`: and the person cannot say anything else. */
@@ -79,6 +89,7 @@ export interface NewRow {
 
 /** `isShown`: of this person. Null: no row is added to the table by them. */
 export function newRowOf(
+  access: Access,
   writer: Writer,
   table: CompiledTable,
   isShown: (column: TableColumn) => boolean,
@@ -112,7 +123,14 @@ export function newRowOf(
   const carry = table.newRow.carry.flatMap(({ path, with: also }) => {
     if (!comes(path)) return []
     const others = also.filter(comes)
-    return [{ path, ...(others.length === 0 ? {} : { with: others }) }]
+    const gives = givenBy(access, writer, path).filter((one) => others.includes(one.path))
+    return [
+      {
+        path,
+        ...(others.length === 0 ? {} : { with: others }),
+        ...(gives.length === 0 ? {} : { gives }),
+      },
+    ]
   })
   const { next } = table.newRow
   const preset = columns.flatMap((column) =>
