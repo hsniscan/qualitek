@@ -355,8 +355,9 @@ function heldFrom(
 }
 
 export function seenOf(state: WriteState, unreadable: number): WritesSeen {
-  const { queue, rows, halted, savedAt, saved, meanwhile, warnings, closed, silent, steps } = state
+  const { queue, rows, halted, savedAt, saved, meanwhile, warnings, silent, steps } = state
   const { deleted } = state
+  const closed = new Set(state.closed.keys())
   // Somebody else is signed in, or may be: what the first person typed is not theirs to read.
   const isOther = halted === 'person_changed' || halted === 'ended'
   const shown = isOther ? { ...state, queue: [], opened: [], steps: NO_STEPS, notice: null } : state

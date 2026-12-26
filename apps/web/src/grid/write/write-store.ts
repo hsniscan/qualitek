@@ -231,11 +231,17 @@ export interface WriteStoreOptions {
   readonly newId: () => string
 }
 
-/** A list that was asked for since has it: somebody has brought it back. */
-const found = (state: WriteState, record: string, asked: number): WriteState =>
-  asked > (state.deleted.get(record) ?? Infinity)
-    ? { ...state, deleted: new Map([...state.deleted].filter(([id]) => id !== record)) }
-    : state
+/** A list that was asked for since has it: somebody has brought it back, or it is open to this person again. */
+function found(state: WriteState, record: string, asked: number): WriteState {
+  const without = (gone: ReadonlyMap<string, number>): ReadonlyMap<string, number> =>
+    asked > (gone.get(record) ?? Infinity)
+      ? new Map([...gone].filter(([id]) => id !== record))
+      : gone
+  const [deleted, closed] = [without(state.deleted), without(state.closed)]
+  return deleted === state.deleted && closed === state.closed
+    ? state
+    : { ...state, deleted, closed }
+}
 
 /** Of a queue that was gone through and left as it was. */
 const isSameQueue = (one: Queue, other: Queue): boolean =>
@@ -638,6 +644,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
         // each that is undone, over which version.
         ...state.steps.all.map(({ record }) => record),
         ...state.deleted.keys(),
+        ...state.closed.keys(),
       ])
       const known = rows.filter(({ id }) => ids.has(id))
       if (known.length === 0) return
@@ -741,7 +748,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       moved(record, asked, (now, back, at) => restored(now, { ...back, row }, at))
     }),
     foundDeleted: untilEnd((record) => {
-      change(foundDeleted(state, record, nextTurn()))
+      change(foundDeleted(state, record, { now: clock.now(), end: nextTurn() }))
       pump()
     }),
     seek: untilEnd((asked, told) => {

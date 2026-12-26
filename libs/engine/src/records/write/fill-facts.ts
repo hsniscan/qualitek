@@ -1,7 +1,9 @@
 /**
  * What the rules of a record need of the database (decision 0030 §3, §4): the rows of their tables, and who wrote a
  * value. Read in the transaction that writes, without a look at the rights of the person: what a rule gives does not
- * hang on who writes the record. Nothing of it goes into an answer; only filling in and undoing ask for it.
+ * hang on who writes the record. So nothing that stands in a row goes into an answer. Only its id does, with the number
+ * of records that have a value of it (`used`, standing-fills.ts), and that only to whoever sees the whole table and
+ * every field its rules read (access/fill-rights.ts).
  */
 import type { JsonValue } from '@qualitek/definition'
 import { sql } from '@qualitek/db/query'

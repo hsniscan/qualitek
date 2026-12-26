@@ -75,6 +75,10 @@ async function optionIds(page: Page, projectId: string, search: string): Promise
   }
   return data.options.map(({ id }) => id)
 }
+/**
+ * On to the cell below, and out of its box. Not in the last row: there Enter stays in the cell, and Escape lets go of
+ * what the server has refused or asks about by then.
+ */
 const leaveBox = async (page: Page): Promise<void> => {
   await page.keyboard.press('Enter')
   await page.keyboard.press('Escape')
@@ -338,7 +342,8 @@ test('a question is asked about what stands there now, by the number that will b
     const place = Number(await row.first().getAttribute('data-row'))
     await (await cell(page, place, 'Sahibi', grid)).click()
     await page.keyboard.type('Ana Yüklenici')
-    await leaveBox(page)
+    // Of the two rows this may be the last one: the ids say which of them comes first.
+    await page.keyboard.press('Enter')
     await expect(problems(page, 1)).toBeVisible()
     await changeRecord(owner, all, ['wps', wps], { owner: third })
     await page.reload()
@@ -356,7 +361,7 @@ test('a question is asked about what stands there now, by the number that will b
     const now = Number(await theirs.getAttribute('data-row'))
     await (await cell(page, now, 'Sahibi', grid)).click()
     await page.keyboard.type('Ana Yüklenici')
-    await leaveBox(page)
+    await page.keyboard.press('Enter')
     await expect(problems(page, 1)).toBeVisible()
     await changeRecord(owner, all, ['wps', wps], { owner: other })
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))

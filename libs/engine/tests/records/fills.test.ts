@@ -4,7 +4,13 @@ import type { JsonObject } from '@qualitek/definition'
 import { validateDefinition } from '@qualitek/definition'
 import { compileRecords } from '../../src/index.ts'
 import type { CompiledRecords } from '../../src/index.ts'
-import { filledPair, giver, inKeyOrder, ownerOf } from '../../src/records/model/fills.ts'
+import {
+  filledPair,
+  giver,
+  inKeyOrder,
+  ownerOf,
+  rowsByNumber,
+} from '../../src/records/model/fills.ts'
 import type { Fill, FillPair, Owner, RuleRow } from '../../src/records/model/fills.ts'
 import { change } from '../support.ts'
 import { FILLED_DEFINITION, RULE, SEAM, withRule } from './filled-types.ts'
@@ -108,6 +114,15 @@ describe('whose value it is (§2)', () => {
     expect(ownerOf(flat, [50, null])).toBe('person')
     expect(ownerOf(flat, [100, null])).toBeNull()
     expect(ownerOf(share, [100, null])).toBe('person')
+  })
+
+  // the number is unique today; a rule of which it is not known whether it was used is not said to be unused
+  it('counts for every row that writes the number, and for none that has no number', () => {
+    const rows = [row(1, {}), row(2, { norm_no: 'N-1' }), row(3, {}), row(4, { norm_no: null })]
+    expect([...rowsByNumber(flat, rows)]).toEqual([
+      ['N-1', [id(1), id(2)]],
+      ['N-3', [id(3)]],
+    ])
   })
 
   const GIVEN = { row: [10, 'N-1'] }

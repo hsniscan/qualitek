@@ -776,6 +776,36 @@ describe('a record that a window deletes, or brings back', () => {
     expect([noticeOf(store)?.stayed?.code, isDrawnGone(store, row.id)]).toEqual(['changed', false])
   })
 
+  it('and it is deleted once more: the older deletion is not undone by deleting it, and nobody is asked', async () => {
+    const store = storeOf(quality)
+    const row = await weld()
+    await erase(quality, store, row)
+    const wanted = { ...frameOf(builder), columns: [] }
+    dataOf(await builder.page.restoreRecord(place.projectId, 'weld', row.id, wanted))
+    store.saw(VIEW, [await read(row.id)], store.turn())
+    await erase(quality, store, await read(row.id))
+    expect([await goes(store, 'undo'), await isThere(row.id)]).toEqual([false, true])
+    expect([await goes(store, 'undo'), await isThere(row.id)]).toEqual([false, true])
+    expect([noticeOf(store)?.stayed?.code, isDrawnGone(store, row.id)]).toEqual(['changed', false])
+  })
+
+  it('it was brought back twice, and somebody else deleted it between: whoever says yes does not bring it back', async () => {
+    const store = storeOf(quality)
+    const row = await weld()
+    for (let i = 0; i < 2; i += 1) {
+      const { version } = await read(row.id)
+      const wanted = { ...frameOf(builder), columns: [], version }
+      dataOf(await builder.page.deleteRecord(place.projectId, 'weld', row.id, wanted))
+      store.foundDeleted(row.id)
+      await bringBack(quality, store, row.id)
+    }
+    expect([await goes(store, 'undo'), await isThere(row.id)]).toEqual([true, false])
+    expect([await goes(store, 'undo'), await isThere(row.id)]).toEqual([true, false])
+    expect([noticeOf(store)?.stayed?.code, isDrawnGone(store, row.id)]).toEqual([
+      ...['record_deleted', true],
+    ])
+  })
+
   it('what somebody else types into it then is refused, and stays in their list', async () => {
     const [store, other] = [storeOf(quality), storeOf(engineer)]
     const row = await weld()

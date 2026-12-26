@@ -304,7 +304,8 @@ export function createServer(): {
         if (rights.canDelete === false) return Promise.resolve(failure('forbidden'))
         if (one.isDeleted !== true || !isLast) return stays('changed')
       } else {
-        if (one.isDeleted === true) return stays('record_deleted')
+        // Of one that was brought back it looks first whether that was the last thing done with it.
+        if (one.isDeleted === true) return stays(isLast ? 'record_deleted' : 'changed')
         const isTheirs = commits
           .slice(since)
           .some(({ record: id, by }) => id === undone.record && by.includes('somebody else'))

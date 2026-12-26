@@ -67,7 +67,7 @@ export function outOfBin(
     return {
       ...state,
       deleted: withoutOne(state.deleted, record),
-      closed: new Set([...state.closed, record]),
+      closed: new Map([...state.closed, [record, end]]),
     }
   const before = versionBefore(state, one)
   // It went and came, and nothing else: nobody has written into it since this person has seen it.
@@ -125,8 +125,18 @@ export function removed(state: WriteState, moved: Moved, at: MovedAt): WriteStat
   }
 }
 
-/** The server says so of what somebody else has done, or this person before; also of one that is closed to them. */
-export const foundDeleted = intoBin
+/**
+ * The server says so of what somebody else has done, or this person before; also of one that is closed to them. The
+ * lists and the rules of the table have to hear of it as well.
+ */
+export function foundDeleted(
+  state: WriteState,
+  record: string,
+  { now, end }: Pick<Answered, 'now' | 'end'>,
+): WriteState {
+  const heard: SavedWrite = { operation: '', record, spots: [], at: now, turn: end }
+  return { ...intoBin(state, record, end), saved: [...state.saved, heard] }
+}
 
 /** It was brought back from the list of what is deleted, whoever had deleted it. `row`: as the answer has it. */
 export function restored(

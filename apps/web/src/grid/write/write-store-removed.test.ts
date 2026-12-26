@@ -12,50 +12,12 @@ import {
   undo,
   type Held,
 } from './test-held.ts'
+import { answer, bringBack, erase, goes, isDeleted, seesDeleted } from './test-window.ts'
 import { failure, newId, OTHER_VIEW, PERSON, SPOTS, VIEW } from './test-writes.ts'
 
 // A record that a window has deleted, or brought back (decision 0023, NK-3 §2 and §3): the window asks the server itself
 // and says here what came of it. From then on it is the last thing the person has done: it is undone before all else,
 // nothing is deleted again without a question, and what was typed into the record is not lost.
-
-const COLUMNS = VIEW.columns
-const versionOf = (one: Held, id: string): number => one.server.records.get(id)?.version ?? 0
-
-/** The person has said yes in a window: it asks the server, and tells the queue. */
-async function erase(
-  one: Held,
-  id: string,
-  { name }: { readonly name?: string } = {},
-): Promise<void> {
-  const asked = one.store.turn()
-  const frame = { requestId: newId(), person: PERSON, columns: COLUMNS }
-  const result = await one.server.erase('', '', id, { ...frame, version: versionOf(one, id) })
-  if (!result.ok) throw new Error(result.error.code)
-  const { operationId } = result.data
-  one.store.removed({ view: VIEW, record: id, operation: operationId, name }, asked)
-}
-async function bringBack(one: Held, id: string): Promise<void> {
-  const asked = one.store.turn()
-  const frame = { requestId: newId(), person: PERSON, columns: COLUMNS }
-  const result = await one.server.bringBack('', '', id, frame)
-  if (!result.ok) throw new Error(result.error.code)
-  const { operationId, record } = result.data
-  one.store.restored({ view: VIEW, record: id, operation: operationId, row: record }, asked)
-}
-const isDeleted = (one: Held, id = 'r1'): boolean => one.server.records.get(id)?.isDeleted === true
-const seesDeleted = (one: Held): readonly string[] => [...one.store.seen().deleted.keys()]
-const answer = (one: Held, isYes = true): void => {
-  const { question } = seenIn(one)
-  if (question === null) throw new Error('nothing is asked')
-  one.store.answer(question.id, isYes)
-}
-/** Undone or done again, as far as the server has answered; whoever is asked says yes. */
-async function goes(one: Held, press: typeof undo): Promise<void> {
-  const before = one.undos.length
-  press(one)
-  if (seenIn(one).question !== null) answer(one)
-  if (one.undos.length > before) await one.lastUndo().answer()
-}
 
 /** `r2` was written, and then `r1` was deleted. */
 async function erased(canDelete: boolean | null = true): Promise<Held> {
@@ -523,6 +485,83 @@ describe('brought back from a window', () => {
     undo(one)
     expect([codeOf(one), one.undos, seenIn(one).question]).toEqual(['return_unsure', [], null])
   })
+})
+
+describe('what the table goes on saying', () => {
+  it('a warning about what stood in it goes with the record', async () => {
+    const one = await held()
+    one.write('r1', 'day', 'D1')
+    const told = await one.last().reach()
+    if (!told.ok) throw new Error('refused')
+    const warnings = [{ id: 'w1', code: 'late', path: 'day' }]
+    await one.last().answer({ ok: true, data: { ...told.data, warnings } })
+    expect([...one.store.seen().warnings.keys()]).toEqual(['r1'])
+    await erase(one, 'r1')
+    expect([...one.store.seen().warnings.keys()]).toEqual([])
+  })
+
+  it('brought back or not, nobody knows: it is not closed to them, and can be typed into', async () => {
+    const one = await held({ day: 'D0' })
+    one.server.remove('r1')
+    await bringBack(one, 'r1', { isUnsure: true })
+    expect([...one.store.seen().closed]).toEqual([])
+    await saved(one, 'r1', 'day', 'D1')
+    expect(stored(one.server, 'r1', 'day')).toBe('D1')
+  })
+
+  it('that it was deleted already the lists and the rules hear of as well', async () => {
+    const one = await held()
+    one.server.remove('r1')
+    const before = one.store.turn()
+    one.store.foundDeleted('r1')
+    expect([...one.store.changedSince(before)]).toEqual(['r1'])
+    expect(one.store.seen().savedAt).toBeNull()
+  })
+
+  it('of a record of another type: nothing in the table is deleted by it', async () => {
+    const one = await held()
+    one.server.rights.canDelete = true
+    const values = { no: 'K-1' }
+    const asked = { requestId: newId(), person: PERSON, columns: VIEW.columns, id: 'k1', values }
+    const made = await one.server.create('', '', asked)
+    if (!made.ok) throw new Error('refused')
+    const of = { type: 'part', label: { tr: 'Parça', en: 'Part' } }
+    const operation = made.data.operationId
+    one.store.added({ view: VIEW.id, record: 'k1', operation, name: 'K-1', of })
+    expect([await goes(one, undo), isDeleted(one, 'k1')]).toEqual([true, true])
+    expect([seesDeleted(one), noticeOf(one)?.of]).toEqual([[], of])
+  })
+})
+
+it('whether they may delete it is read anew with the list, once the rights have changed', async () => {
+  const one = await erased()
+  await goes(one, undo)
+  one.store.forgetRead()
+  one.refresh()
+  redo(one)
+  expect(seenIn(one).question).toMatchObject({ record: 'r1', canDelete: true })
+})
+
+it('what was typed over a list that came before the late answer is not written over what is newer', async () => {
+  const one = await held({ day: 'D0' })
+  one.server.remove('r1')
+  one.store.foundDeleted('r1')
+  const asked = one.store.turn()
+  const frame = { requestId: newId(), person: PERSON, columns: VIEW.columns }
+  await one.server.bringBack('', '', 'r1', frame)
+  // The answer was lost; a list has the record, and they type there.
+  one.refresh()
+  one.write('r1', 'size', 'L')
+  one.write('r1', 'day', 'MINE')
+  one.server.byOther('r1', { day: 'THEIRS' })
+  const again = await one.server.bringBack('', '', 'r1', frame)
+  if (!again.ok) throw new Error('refused')
+  const { operationId: operation, record: row } = again.data
+  one.store.restored({ view: VIEW, record: 'r1', operation, row }, asked)
+  for (let i = 0; i < 4; i += 1) for (const call of one.calls) await call.answer()
+  expect([stored(one.server, 'r1', 'day'), problemsOf(one.store)]).toEqual([
+    ...['THEIRS', [['r1', 'cell', 'MINE']]],
+  ])
 })
 
 it('a write that nobody knows the end of keeps its id when the record is deleted after all', async () => {

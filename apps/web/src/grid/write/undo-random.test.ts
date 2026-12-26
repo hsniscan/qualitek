@@ -353,7 +353,14 @@ function world(
     count(`${way} by rule`)
     return one
   }
-  const agreed: string[] = []
+  /** The records they have said yes to, as long as nothing has come of it. */
+  let agreed: readonly string[] = []
+  /** So many of the deletions were looked at. */
+  let looked = 0
+  const pressedAnywhere = (): void => {
+    for (const id of [...RECORDS, ...own])
+      for (const spot of CELLS) pressedAfter.add(cellOf(id, spot))
+  }
   const press = (way: 'undo' | 'redo'): void => {
     const pile = way === 'undo' ? done : undone
     const one = pile.at(-1)
@@ -370,9 +377,7 @@ function world(
     if (one !== undefined) pressed = [...pressed, one]
     if (one !== undefined) pressedAfter.add(one.cell)
     if (one?.ruled !== undefined) pressedAfter.add(one.ruled.cell)
-    if (isBlurred)
-      for (const id of [...RECORDS, ...own])
-        for (const spot of CELLS) pressedAfter.add(cellOf(id, spot))
+    if (isBlurred) pressedAnywhere()
     if (!isDeleting) store[way](VIEW)
     // Where less is known it may be another step than the one that is thought of here.
     const { question } = store.seen().undoIn(VIEW.id)
@@ -402,13 +407,17 @@ function world(
     store[way](VIEW)
     const { question } = store.seen().undoIn(VIEW.id)
     expect(server.moves).toHaveLength(before)
-    if (question === null && isBlurred) return false
+    // Another step than the one that is thought of here was undone, or done again.
+    if (question === null && isBlurred) {
+      pressedAnywhere()
+      return false
+    }
     if (!isBlurred) expect(question?.record, 'nobody was asked').toBe(record)
     return answerIt(question?.id ?? '', question?.record ?? '')
   }
   const answerIt = (id: string, record: string): boolean => {
     const isYes = below(4) !== 0
-    if (isYes) agreed.push(record)
+    if (isYes) agreed = [...agreed, record]
     count(isYes ? 'deleted' : 'not deleted')
     store.answer(id, isYes)
     return isYes
@@ -450,8 +459,12 @@ function world(
     for (let presses = 0; presses < 2; presses += 1) {
       const asked = store.turn()
       const frame = { requestId: newId(), person: PERSON, columns: VIEW.columns, version }
-      agreed.push(record)
-      const result = await answerTo(() => server.erase('', '', record, frame))
+      const result = await answerTo(() => {
+        const before = server.moves.length
+        const answer = server.erase('', '', record, frame)
+        if (server.moves.length > before) agreed = [...agreed, record]
+        return answer
+      })
       const from = { view: VIEW, record }
       if (result?.ok === true) {
         count('window: deleted')
@@ -487,6 +500,19 @@ function world(
     else moved(record, true)
     count(result === null ? 'window: unsure' : 'window: brought back')
   }
+  /** Somebody else brings it back between, and both are undone: only the last one brings it back. */
+  const deleteTwice = async (record: string): Promise<void> => {
+    await deleteIt(record)
+    if (server.records.get(record)?.isDeleted !== true) return
+    server.backByOther(record)
+    showNow()
+    await deleteIt(record)
+    count('window: once more')
+    for (let i = 0; i < 2; i += 1) {
+      press('undo')
+      await clock.pass(2000)
+    }
+  }
   const inWindow = async (): Promise<void> => {
     if (others && dice() < 0.2) {
       const record = RECORDS[diceBelow(RECORDS.length)] ?? 'r0'
@@ -498,7 +524,15 @@ function world(
     const all = [...RECORDS, ...own.filter((id) => there.has(id))]
     const gone = all.filter((id) => deleted(id) && server.records.get(id)?.isDeleted === true)
     const back = gone.filter((id) => store.seen().heldFrom(id) === null)
-    const here = all.filter((id) => canType(id) && server.records.get(id)?.isDeleted !== true)
+    // One that somebody else has brought back is deleted once more, though by hand it is still gone.
+    const isShown = (id: string): boolean =>
+      canType(id) || (others && !store.seen().deleted.has(id) && rowNow(id).version >= 0)
+    const here = all.filter((id) => isShown(id) && server.records.get(id)?.isDeleted !== true)
+    if (others && dice() < 0.2) {
+      const record = here[diceBelow(here.length)]
+      if (record !== undefined) await deleteTwice(record)
+      return
+    }
     const [from, work] = back.length > 0 && dice() < 0.5 ? [back, bringBack] : [here, deleteIt]
     const record = from[diceBelow(from.length)]
     if (record !== undefined) await work(record)
@@ -540,12 +574,15 @@ function world(
       if (who === UNDONE) expect(isTheirs, `${cell} was undone over theirs`).toBe(false)
       by.set(cell, who)
     }
-    const taken = [...agreed]
-    for (const move of server.moves.filter((one) => one.endsWith(' deleted'))) {
-      const at = taken.indexOf(move.split(' ')[0] ?? '')
+    const deletions = server.moves.filter((one) => one.endsWith(' deleted'))
+    for (const move of deletions.slice(looked)) {
+      const at = agreed.indexOf(move.split(' ')[0] ?? '')
       expect(at, `${move}, and nobody has said so`).not.toBe(-1)
-      taken.splice(at, 1)
+      agreed = agreed.toSpliced(at, 1)
     }
+    looked = deletions.length
+    // Nothing of what they have pressed is still to come: a yes that was refused stands for no other deletion.
+    if (!waits()) agreed = []
     const { notice, question } = store.seen().undoIn(VIEW.id)
     expect(question, 'a question by itself').toBeNull()
     if (notice?.instead !== undefined) {
@@ -725,6 +762,7 @@ describe('undone and done again, whatever happens on the way', () => {
         ...['pressed while one waits', 'the same while it is undone'],
         ...['opened', 'deleted', 'not deleted'],
         ...['window: deleted', 'window: brought back', 'window: held', 'window: answer lost'],
+        ...(others ? ['window: once more'] : []),
       ])
         expect(all[name] ?? 0, name).toBeGreaterThan(20)
     },
