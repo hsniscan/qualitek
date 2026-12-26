@@ -4,7 +4,7 @@ import { AS_DEFINED } from '../grid/columns/arrangement.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
 import { messages } from '../messages.ts'
 import type * as WriteDeskModule from '../session/write-desk.ts'
-import { at, go, openShell, withMenu } from '../shell/test-support.ts'
+import { at, go, openShell, PROJECT, withMenu } from '../shell/test-support.ts'
 import { menuModule, named, PROJECT_1 } from '../test/fixtures.ts'
 import {
   button,
@@ -85,6 +85,10 @@ async function type(...keys: readonly string[]): Promise<FakeApi> {
       },
     },
   )
+  await keyIn(keys)
+  return api
+}
+async function keyIn(keys: readonly string[]): Promise<void> {
   await click(cell())
   for (const key of keys) {
     act(() => {
@@ -93,7 +97,6 @@ async function type(...keys: readonly string[]): Promise<FakeApi> {
       )
     })
   }
-  return api
 }
 const dialog = (): HTMLElement | null => getContainer().querySelector('dialog')
 const LOST = 'Kat sayısı sütununa yazdığınız “12” kaydedilmedi: hücre daha açılmamıştı.'
@@ -177,6 +180,38 @@ describe('signing out before they are in a cell', () => {
     await flush()
     expect(api.calledWith(LOGOUT)).toHaveLength(1)
     expect(getContainer().textContent).toContain(messages.tr.login_heading)
+  })
+
+  it('of the tables of a section, the one that is open is asked for it, whichever was closed before', async () => {
+    const api = await type()
+    const menu = (id: string): Handler =>
+      ok(
+        withMenu({
+          disciplines: [],
+          modules: [
+            menuModule('lifts', 'Asansörler', null, [{ id, type: 'grid', label: named('Liste') }]),
+          ],
+        }),
+      )
+    const viewAt = (id: string): string => VIEW_AT.replace('lift_list', id)
+    api.routes.set(viewAt('lift_other'), ok({ ...VIEW, id: 'lift_other' }))
+    await go(at('m/lifts'))
+    for (const id of ['lift_other', 'lift_list']) {
+      api.routes.set(PROJECT, menu(id))
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await vi.waitFor(async () => {
+        await flush()
+        expect(api.calledWith(viewAt(id))).toHaveLength(id === 'lift_list' ? 2 : 1)
+        expect(getContainer().querySelector('.grid-body [data-column="0"]')).not.toBeNull()
+      })
+      await keyIn(['1', '2'])
+      expect(await signOut(api)).toBe(0)
+      expect(dialog()?.textContent).toContain(LOST)
+      await click(button(messages.tr.table_leaving_stay))
+      await keyIn(['Escape'])
+    }
   })
 
   it('asks nothing when it was taken back', async () => {

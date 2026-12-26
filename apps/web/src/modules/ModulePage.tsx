@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import type { MenuModule } from '../api/projects-client.ts'
+import type { MenuModule, MenuView } from '../api/projects-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
 import { modulePath } from '../routing/routing.ts'
@@ -87,6 +87,8 @@ export interface ModulePageProps {
 interface Shown {
   readonly at: string | null
   readonly ids: readonly string[]
+  /** The one that was open last. */
+  readonly open: string | null
 }
 
 /** One module: its name and tabs, and the view that is open. The definition says all of it. */
@@ -94,30 +96,30 @@ export function ModulePage(props: ModulePageProps): ReactElement {
   const { t, locale, clients, projectId, person, module, viewId, onRights, onOtherPerson } = props
   const { timeZone, onSignInAgain } = props
   /** The tables that were open at this address: what is typed in a window over one outlives its place in the menu. */
-  const [shown, setShown] = useState<Shown>({ at: viewId, ids: [] })
+  const [shown, setShown] = useState<Shown>({ at: viewId, ids: [], open: null })
+  const before = shown.at === viewId ? shown : { at: viewId, ids: [], open: null }
+  const find = (wanted: string | null): MenuView | undefined =>
+    module?.views.find(({ id }) => id === wanted)
+  // An address that names no table: they stay in the one they are in, whichever is given to them before it.
   const view =
-    module === undefined || viewId === null
-      ? module && firstView(module, hasScreen)
-      : module.views.find(({ id }) => id === viewId)
+    viewId === null ? (find(before.open) ?? (module && firstView(module, hasScreen))) : find(viewId)
   const isReady = view !== undefined && hasScreen(view.type)
-  const before = shown.at === viewId ? shown.ids : []
-  const ids = isReady && !before.includes(view.id) ? [view.id, ...before] : before
-  if (shown.at !== viewId || ids !== before) setShown({ at: viewId, ids })
+  const open = isReady ? view.id : before.open
+  const ids = isReady && !before.ids.includes(view.id) ? [view.id, ...before.ids] : before.ids
+  if (shown.at !== viewId || ids !== before.ids || open !== before.open)
+    setShown({ at: viewId, ids, open })
   const description = view?.description ? labelText(view.description, locale, '') : null
-  const isThere = (id: string): boolean => module?.views.some((one) => one.id === id) === true
   // In one list, with the page in it or not: each stays the one it was.
-  const tables = ids
-    .filter((id) => id === view?.id || !isThere(id))
-    .map((id) => (
-      <TableScreen
-        key={id}
-        {...{ t, locale, clients, projectId, person, onRights, onOtherPerson }}
-        {...{ timeZone, onSignInAgain }}
-        viewId={id}
-        isGone={id !== view?.id}
-        description={id === view?.id ? description : null}
-      />
-    ))
+  const tables = ids.map((id) => (
+    <TableScreen
+      key={id}
+      {...{ t, locale, clients, projectId, person, onRights, onOtherPerson }}
+      {...{ timeZone, onSignInAgain }}
+      viewId={id}
+      isGone={id !== view?.id}
+      description={id === view?.id ? description : null}
+    />
+  ))
   if (module === undefined || view === undefined) {
     return (
       <>

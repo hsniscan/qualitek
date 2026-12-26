@@ -184,6 +184,7 @@ Her parça kendi tarifini kodlanmadan önce alır; buradakiler bağlayıcı sın
 - Formu tümüyle kapanan kişiye "yeniden açın" denmez: "Bu form size artık açık değil." Kayıt kapandıysa bugünkü "silinmiş ya da size artık açık değil" sözü yazar. İsteği cevapsız kalmış pencere bunu da söyler.
 - Tablo ağ hatasıyla okunamazsa pencere kilitlenmez; giden kaydı sunucu yeni tanımla denetler.
 - **Tablo ya da bölüm kişiye bütünüyle kapanırsa** sayfa "Bu bölüm bulunamadı" der ya da bölümün sonraki tablosuna geçer; içine bir şey yazılmış pencere kilitli olarak üstünde kalır, boş pencere sessizce kapanır. Bunun için `ModulePage` o adreste açılmış tabloyu menüden çıksa da sökmez (`isGone`); tablo yeniden açılırsa baştan okunur, pencere kilitli kalır.
+- **Tablosunu adında söylemeyen adreste** (`/m/ndt`; sol menü hep bunu verir) kişi açık tablosu menüde durdukça onda kalır: menüde ondan önce gelen bir tablo açılsa ya da geri verilse de sayfa oraya geçmez, isteyen sekmesine basar. Kapanmış ilk tablonun üstünde kilitli pencere varsa o da adres değişene kadar durur.
 - **Sunucu "burada başka kişi var" derse** pencere o anda gider; kim olduğu sorulamasa da geri gelmez, içindeki yazı da: okunmuş değerler başkasının önünde duramaz.
 - Pencere tablo okunurken kapatılırsa odak gelen tablodadır.
 - "Kaydet" yoldayken form değişirse okunmuş değerler cevap gelene ya da beklemekten vazgeçilene kadar pencerede durur, sonra kilitlenir.
@@ -285,7 +286,7 @@ Sütun türünü değiştirme; zorunluluk ve varsayılan; formül ve toplam; dos
 
 - 6b-2'ye kadar: boş sütun geri alınırken başkası ona yazıyorsa hücresindeki metin "kaydedilmedi" listesine düşer; sütunu yeni satırda doldurduysa satır kaydolmaz, kişi satırdan vazgeçer.
 - Projeden bütünüyle çıkarılan kişide sayfa gider, açık pencere ve yazılan da; hiçbir şey söylenmez. Başka sayfaya geçince ve başka kişi oturum açınca da pencere gider: "Değiştir"de kaydedilmediği yalnız aynı tablo yeniden açılınca söylenir, eklemede ve hücreden açmada söylenmez.
-- Tablosunu adında söylemeyen adreste (`/m/ndt`) ilk tablo kapanıp sonraki açıldıktan sonra kişi orada yazarken ilk tablo geri verilirse sayfa ona döner ve yazılan gider (koddan görüldü).
+- Oturum başka kişiye geçmiş, ama hem kimliği soran istek hem tablonun okunması ağ hatası veriyorsa okunmuş değerli pencere kalır: başka kişi olduğunu kimse söyleyememiştir. Tablosu kapanmış, kilitli pencere de kimliği soran istek cevap alana kadar durur; içinde yalnız önceki kişinin yazdıkları vardır.
 - Baştan açılan rolde eklenmiş sütunların kutusu iç rol için de boş başlar; "Roller" açarken bunu sayar.
 - Dış kişi alanı görmez ama damga değiştiği için tablosu bir kez yenilenir.
 - 6b-2: kişisel düzen kaldırılan sütunun adını sonraki kaydında siler; sütun geri gelince kişinin gizlemesi gelmez. Arşivdeki alana dokunmuş eski bir işlem geri alınırsa o alan atlanır ve söylenir.
