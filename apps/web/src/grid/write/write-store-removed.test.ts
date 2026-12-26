@@ -575,3 +575,34 @@ it('a write that nobody knows the end of keeps its id when the record is deleted
   one.store.retry(one.store.seen().problems[0]?.id ?? '')
   expect(one.last().requestId).toBe(requestId)
 })
+
+describe('a record that is closed to them by their own write', () => {
+  const closed = (one: Held): readonly string[] => [...one.store.seen().closed]
+
+  it('a list that was asked for while the write was on its way does not open it, a later one does', async () => {
+    const one = await held({ day: 'D0' })
+    one.write('r1', 'day', 'D1')
+    const told = await one.last().reach()
+    if (!told.ok) throw new Error('refused')
+    const [asked, rows] = [one.store.turn(), one.server.rows()]
+    await one.last().answer({ ok: true, data: { ...told.data, record: null } })
+    one.store.saw(VIEW, rows, asked)
+    expect(closed(one)).toEqual(['r1'])
+    one.store.saw(OTHER_VIEW, one.server.rows(OTHER_VIEW), one.store.turn())
+    expect(closed(one)).toEqual([])
+  })
+
+  it('nor does one that was asked for while the undoing was', async () => {
+    const one = await held({ day: 'D0' })
+    await saved(one, 'r1', 'day', 'D1')
+    undo(one)
+    const told = await one.lastUndo().reach()
+    if (!told.ok) throw new Error('refused')
+    const [asked, rows] = [one.store.turn(), one.server.rows()]
+    await one.lastUndo().answer({ ok: true, data: { ...told.data, record: null } })
+    one.store.saw(VIEW, rows, asked)
+    expect(closed(one)).toEqual(['r1'])
+    one.refresh()
+    expect(closed(one)).toEqual([])
+  })
+})
