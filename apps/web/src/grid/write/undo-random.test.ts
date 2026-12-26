@@ -57,6 +57,12 @@ interface Done extends Change {
   readonly isComing?: true
   /** What a rule has made of the cell beside it. */
   readonly ruled?: Change | undefined
+  /** When it was typed or done again, counted with the presses. */
+  readonly at?: number
+  /** What was drawn there when it was typed. */
+  readonly over?: Value
+  /** It has gone to the server once its value has gone so often. */
+  readonly sentWith?: number
 }
 const CELLS: readonly SpotName[] = ['day', 'size', 'no', 'material']
 const OTHERS: ReadonlySet<string> = new Set(['somebody else', ruleOf('somebody else')])
@@ -114,8 +120,10 @@ function world(
 
   // --- the way to the server
   let isGood = false
-  /** Values that have gone to the server: what is typed over them is a step of its own. */
-  const gone = new Set<string>()
+  /** How often a value has gone to the server for a cell: what is typed over it then is a step of its own. */
+  const sent = new Map<string, number>()
+  const sentAs = (cell: string, value: Value): number =>
+    sent.get(`${cell} ${JSON.stringify(textOf(value))}`) ?? 0
   const requests = new Set<string>()
   let going = 0
   let faults = 0
@@ -171,7 +179,10 @@ function world(
           const isAgain = requests.has(asked[3].requestId)
           requests.add(asked[3].requestId)
           for (const [spot, value] of isAgain ? [] : Object.entries(fieldsIn(asked[3].changes)))
-            gone.add(`${asked[2]} ${spot} ${JSON.stringify(value)}`)
+            sent.set(
+              `${asked[2]} ${spot} ${JSON.stringify(value)}`,
+              sentAs(`${asked[2]} ${spot}`, value) + 1,
+            )
           return travel('write', () => server.update(...asked))
         },
         createRecord: async (...asked) => {
@@ -195,8 +206,11 @@ function world(
   }
   let done: readonly Done[] = []
   let undone: readonly Done[] = []
-  /** Pressed on while others wait. */
-  let pressed: readonly Done[] = []
+  /** By record: when a press had to wait in its line last. */
+  const heldAt = new Map<string, number>()
+  let turns = 0
+  /** To be done again by a press that has to wait: typed over until then, the two are one step (decision 0029). */
+  const comingAgain = new Set<string>()
   /** Something has happened after which nobody can say more than that nothing is lost. */
   let isBlurred = others
   const pressedAfter = new Set<string>()
@@ -217,14 +231,17 @@ function world(
     return row
   }
   const drawn = (record: string, spot: SpotName): Value => {
-    const cell = store.seen().cellAt(record, SPOTS[spot])
-    if (cell !== undefined && cell.state !== 'refused' && cell.state !== 'asked')
-      return (cell.value ?? null) as Value
+    if (isStillToGo(record, spot))
+      return (store.seen().cellAt(record, SPOTS[spot])?.value ?? null) as Value
     return (valueAt(rowNow(record).values, SPOTS[spot]) ?? null) as Value
   }
+  /** It waits for its answer, or for its turn; not one that is only listed. */
+  const isStillToGo = (record: string, spot: SpotName): boolean => {
+    const cell = store.seen().cellAt(record, SPOTS[spot])
+    return cell !== undefined && cell.state !== 'refused' && cell.state !== 'asked'
+  }
   const waits = (): boolean => store.seen().undoIn(VIEW.id).now !== null
-  const isGone = (cell: string, value: Value, all: ReadonlySet<string> = gone): boolean =>
-    all.has(`${cell} ${JSON.stringify(textOf(value))}`)
+  const isSent = ({ cell, to, sentWith = 0 }: Done): boolean => sentAs(cell, to) >= sentWith
   let serial = 0
 
   /** Opened by this person, whether it is there or not. */
@@ -265,13 +282,20 @@ function world(
     const wasUndoing =
       store.seen().isUndoing(record, SPOTS[spot]) ||
       (hasRule && spot === 'material' && store.seen().isUndoing(record, SPOTS.size))
-    // What the rule is still to write is not known here: typed as it was, that is no change.
-    const isOpen = now !== textOf(values.get(cell)) && !isUndoing
     const something = `v${String(serial)}`
     const drawnOne = luck < 0.15 ? now : luck < 0.25 && spot !== 'no' ? null : something
-    // The same in another cell of that record is a step until it is known to change nothing.
-    const isPassing = drawnOne === now && isUndoing !== wasUndoing && !others
-    const value = isOpen || isPassing ? something : drawnOne
+    // The same beside something of that record that waits is a step until it is known to change nothing; where a rule
+    // is still to write something else there, it does.
+    const isWaiting = isUndoing || store.seen().unsettled.has(record)
+    const isOther = now !== textOf(values.get(cell)) && !isUndoing
+    // With no size on its way what is shown there is all there is, also where less is known here: the same once more is
+    // no change, and leaves it to the rule (decision 0030, section 2).
+    const isRuled = isOther && spot === 'material' && isStillToGo(record, 'size')
+    if (!isBlurred)
+      expect(isOther, `${cell} is drawn otherwise, and no rule is to write there`).toBe(isRuled)
+    const isPassing = drawnOne === now && isWaiting !== wasUndoing && !isRuled && !others
+    const value = isPassing ? something : drawnOne
+    if (isRuled && value === now) count('the same before a rule has written')
     // Over a value of their own they have seen also what was there before that one.
     const passed = seenWhen.get(`${cell} ${JSON.stringify(now)}`) ?? []
     const before_ = seenWhen.get(`${cell} ${JSON.stringify(value)}`) ?? []
@@ -279,18 +303,16 @@ function world(
       `${cell} ${JSON.stringify(value)}`,
       new Set([...before_, ...passed, JSON.stringify(now)]),
     )
-    // Another write of the same value is another one; what is typed over the one before is not known by it.
-    const wasGone = new Set(gone)
-    if (value !== now || wasUndoing) gone.delete(`${cell} ${JSON.stringify(value)}`)
-    // Of two steps with the same value nobody could say here which of them has gone.
+    // Of the same value those that were typed before it go first.
     const isTwice = (one: Done): boolean => one.cell === cell && textOf(one.to) === value
-    if (isGone(cell, value, wasGone) && done.some(isTwice)) isBlurred = true
+    const ahead = done.filter((one) => isTwice(one) && !isSent(one)).length
+    const sentWith = sentAs(cell, value) + 1 + ahead
     const couldRedo = store.seen().undoIn(VIEW.id).canRedo
     store.write(
       { view: VIEW, record, spot: SPOTS[spot], row: rowNow(record) },
       { text: value ?? '', value },
     )
-    if (value !== now || wasUndoing) {
+    if (value !== now || wasUndoing || (isRuled && !others)) {
       last.set(cell, value)
       pressedAfter.delete(cell)
     } else if (last.get(cell) !== value) last.delete(cell)
@@ -299,24 +321,17 @@ function world(
       shownAgain.add(cell)
     } else shownAgain.delete(cell)
     // --- by hand
-    const isEmptied = hasRule && spot === 'material' && value === null
-    if (isEmptied) neverTyped(record, (one) => one.cell === cell && !isGone(cell, one.to, wasGone))
+    const at = (turns += 1)
+    if (!waits()) comingAgain.clear()
+    if (comingAgain.has(cell)) isBlurred = true
     const before = values.get(cell) ?? null
-    // A press that waits for the one it is typed over falls, and the others with it.
-    const isUnsent = (one: Done): boolean => one.cell === cell && !isGone(cell, one.to, wasGone)
-    if (waits() && [...done, ...pressed].some(isUnsent)) isBlurred = true
-    // It takes the place of the one before, which goes ahead of what the rule has to do with it.
-    const partner = spot === 'size' ? 'material' : spot === 'material' ? 'size' : null
-    const at = done.findLastIndex(isUnsent)
-    if (hasRule && partner !== null && at !== -1)
-      isBlurred ||= done.slice(at).some((one) => one.cell === cellOf(record, partner))
     if (value === textOf(before)) {
       // No step; whether it takes away what could be done again hangs on whether it had to be sent.
       if (couldRedo && !store.seen().undoIn(VIEW.id).canRedo) undone = []
       if (last.has(cell)) isBlurred ||= done.at(-1)?.cell !== cell && waits()
       const own = done.findLast((one) => one.cell === cell)
       // The same once more over one that was not sent: that is the last thing done now.
-      if (own !== undefined && !isGone(cell, own.to, wasGone) && textOf(own.to) === value)
+      if (own !== undefined && !isSent(own) && textOf(own.to) === value)
         done = [...done.filter((one) => one !== own), own]
       return
     }
@@ -324,36 +339,25 @@ function world(
     const to = asTyped(value)
     values.set(cell, to)
     const own = done.findLast((one) => one.cell === cell)
-    const isOver = own !== undefined && !isGone(cell, own.to, wasGone) && own.to === before
+    // It takes the place of one that was not sent, unless something of the record was typed or pressed in between,
+    // or it is back to what stood there: then each is a step of its own.
+    const isPassed =
+      own !== undefined &&
+      ((isUndoing && (heldAt.get(record) ?? 0) > (own.at ?? 0)) ||
+        done.slice(done.indexOf(own) + 1).some((one) => one.cell.startsWith(`${record} `)))
+    const isAlone = own !== undefined && !isPassed && !isSent(own)
+    // What stands there with an undoing that waits nobody knows yet, where a rule has written: only what was drawn.
+    if (isAlone && (textOf(own.from) === value) !== (own.over === value)) isBlurred = true
+    const isOver = isAlone && own.to === before && textOf(own.from) !== value
     const ruled = ruledBy(record, spot, value, isOver ? own.ruled : undefined)
+    if (isPassed && !isSent(own)) count('typed again behind others')
     if (isOver) {
       count('typed over')
-      const rest = done.filter((one) => one !== own)
-      // Back to what it was: there is nothing left to be undone.
-      const isBack = textOf(own.from) === value
-      done = isBack ? rest : [...rest, { cell, from: own.from, to, ruled }]
-      if (isBack) isBlurred = true
-    } else done = [...done, { cell, from: before, to, ruled }]
-  }
-  /**
-   * Emptied after a size that waits behind a value there: the value is never sent, and the cell is emptied after the
-   * size. So the rule has had its say in between, over what stood there before that value.
-   */
-  const neverTyped = (record: string, isUnsent: (one: Done) => boolean): void => {
-    const [cell, size] = [cellOf(record, 'material'), cellOf(record, 'size')]
-    const at = done.findLastIndex(isUnsent)
-    const own = done[at]
-    if (own === undefined || !done.slice(at).some((one) => one.cell === size)) return
-    count('emptied behind a size')
-    values.set(cell, own.from)
-    done = done.flatMap((one, i) => {
-      if (one === own) return []
-      if (i < at || one.cell !== size) return [one]
-      const from = values.get(cell) ?? null
-      const to = byRule(one.to, from)
-      values.set(cell, to)
-      return [{ ...one, ruled: to === from ? undefined : { cell, from, to } }]
-    })
+      done = [
+        ...done.filter((one) => one !== own),
+        { cell, from: own.from, to, ruled, at, sentWith, over: own.over ?? null },
+      ]
+    } else done = [...done, { cell, from: before, to, ruled, at, sentWith, over: now }]
   }
   /** What the rule makes of a size, by hand; `before`: of the size that this one takes the place of. */
   const ruledBy = (
@@ -421,13 +425,13 @@ function world(
     const isDeleting = isWhole && (way === 'undo' ? one.from : one.to) === null
     if (isDeleting && !agrees(record, way)) return
     if (wasWaiting) count('pressed while one waits')
-    else pressed = []
-    if (one !== undefined) pressed = [...pressed, one]
     if (one !== undefined) pressedAfter.add(one.cell)
     for (const { cell } of one?.also ?? []) pressedAfter.add(cell)
     if (one?.ruled !== undefined) pressedAfter.add(one.ruled.cell)
     if (isBlurred) pressedAnywhere()
     if (!isDeleting) store[way](VIEW)
+    turns += 1
+    if (waits()) heldAt.set(record, turns)
     // Where less is known it may be another step than the one that is thought of here.
     const { question } = store.seen().undoIn(VIEW.id)
     if (question !== null) {
@@ -447,7 +451,8 @@ function world(
       for (const { cell, from } of one.also ?? []) values.set(cell, from)
     } else {
       undone = undone.slice(0, -1)
-      done = [...done, withRuled(one, way)]
+      done = [...done, { ...withRuled(one, way), at: turns }]
+      if (waits()) comingAgain.add(one.cell)
       values.set(one.cell, one.to)
       for (const { cell, to } of one.also ?? []) values.set(cell, to)
     }
@@ -483,7 +488,7 @@ function world(
       await clock.pass(diceBelow(800))
       const luck = dice()
       if (luck < 0.15) {
-        if (late() > 0.3) continue
+        if (late() > 0.5) continue
         clock.after(Math.floor(late() * 6000), () => {
           const before = server.moves.length
           void work()
@@ -599,7 +604,6 @@ function world(
         const now = JSON.stringify(before.get(spot) ?? null)
         const passed = seenWhen.get(`${cellOf(record, spot)} ${now}`) ?? []
         seenWhen.set(key, new Set([...(seenWhen.get(key) ?? []), ...passed, now]))
-        gone.add(key)
       }
       const asked = store.turn()
       const request = newId()
@@ -740,7 +744,7 @@ function world(
       if (record !== undefined) await deleteTwice(record)
       return
     }
-    if (here.length > 1 && dice() < 0.1) {
+    if (here.length > 1 && dice() < 0.15) {
       await bothBack(here)
       return
     }
@@ -961,6 +965,10 @@ const FROM = Number(process.env['UNDO_FROM'] ?? 1)
 const FALLEN: readonly { readonly seed: number; readonly others: boolean }[] = [
   // typed what the rule had written and an undoing was taking away, typed over it, and undid both
   { seed: 11_122, others: false },
+  // emptied once more a cell that waited before a size, while the undoing of the size waited, and that fell
+  { seed: 3628, others: false },
+  // changed the size in a window, which they closed before the answer; typed what the rule had made of it, and one more
+  { seed: 404, others: false },
 ]
 /** The longer it goes on, the likelier something happens after which less is known: every third one is short. */
 const stepsOf = (seed: number): number => (seed % 3 === 0 ? 12 : 40)
@@ -969,7 +977,14 @@ describe('undone and done again, whatever happens on the way', () => {
   it.each([
     [
       false,
-      ['whole', 'undo answer lost', 'undo busy', 'typed over', 'rights', 'emptied behind a size'],
+      [
+        'whole',
+        'undo answer lost',
+        'undo busy',
+        'typed over',
+        'rights',
+        'typed again behind others',
+      ],
     ],
     [true, ['changed', 'asked', 'undo', 'redo', 'of the rule']],
   ] as const)(

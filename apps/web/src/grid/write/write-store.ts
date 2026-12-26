@@ -81,6 +81,7 @@ import {
 } from './write-state.ts'
 import {
   addedStep,
+  isMovedNow,
   placedAgain,
   placedBehind,
   settledSteps,
@@ -401,6 +402,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   const typedAt = ({ record, spot, view, stood }: CellAt): TypedAt => ({
     ...{ record, spot, view: view.id, spots: view.spots },
     ...(stood === undefined ? {} : { stood }),
+    ...(isMovedNow(state.steps, record) ? { isChanging: true } : {}),
   })
 
   function wakeAt(at: number): void {

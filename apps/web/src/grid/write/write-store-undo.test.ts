@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ErrorCode } from '../../api/contract.ts'
 import {
+  answerAll,
   codeOf,
   firstOf,
   held,
@@ -511,7 +512,7 @@ describe('E2: a press', () => {
     expect(one.lastUndo().record?.id).toBe('r2')
   })
 
-  it('O1 a: what is typed over a write that was not sent is not undone by a press of before', async () => {
+  it('O1 a: a press of before undoes the write that was not sent, and not what is typed over it', async () => {
     const one = await held({ day: 'D0' })
     await saved(one, 'r1', 'size', 'S1')
     undo(one)
@@ -520,9 +521,31 @@ describe('E2: a press', () => {
     one.write('r1', 'day', '06')
     await one.lastUndo().answer()
     expect(shownAt(one, 'r1', 'day')).toBe('06')
-    expect(codeOf(one)).toBe('no_longer')
+    expect(codeOf(one)).toBeUndefined()
     await one.last().answer()
+    // the first of them has never been sent
+    expect(one.server.commits.slice(2).map(({ value }) => value)).toEqual(['06'])
     expect(stored(one.server, 'r1', 'day')).toBe('06')
+    undo(one)
+    await one.lastUndo().answer()
+    expect(stored(one.server, 'r1', 'day')).toBe('D0')
+  })
+
+  it('typed over with what the undoing brings back: both are written, and each goes back by itself', async () => {
+    const one = await held({ day: 'D0' })
+    one.write('r1', 'day', 'D1')
+    undo(one)
+    one.write('r1', 'day', 'D2')
+    await one.last().answer()
+    one.write('r1', 'day', 'D0')
+    await answerAll(one)
+    expect(one.server.commits.map(({ value }) => value)).toEqual(['D1', 'D0', 'D2', 'D0'])
+    for (const stands of ['D2', 'D0']) {
+      undo(one)
+      await one.lastUndo().answer()
+      expect(stored(one.server, 'r1', 'day')).toBe(stands)
+    }
+    expect(seenIn(one).canUndo).toBe(false)
   })
 
   it('O1 d: undone, done again and something else typed, all without a connection', async () => {
