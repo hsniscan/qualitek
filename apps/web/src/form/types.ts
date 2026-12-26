@@ -44,6 +44,8 @@ export interface FormField {
   readonly emptyLabel?: Label
   /** Under its box: a value to be taken with one press. Only the page that opens the window gives one. */
   readonly offer?: { readonly text: string; readonly entry: Entry }
+  /** In place of its box: what it says in a record in which this person may not write it (over-record.ts). */
+  readonly fixed?: string
   readonly rule: ValueRule
 }
 
@@ -82,6 +84,11 @@ export interface FormDefinition {
   readonly sentence: Sentence | null
   /** How rules look such records up: which others can fit the same record as this one (overlap-text.ts). */
   readonly lookups: readonly LookupMatch[]
+  /**
+   * Fields of the form this person sees and the window has no place for, as those of an item that is out of use: of a
+   * record that is there it is said that there is more. Left out where there is none.
+   */
+  readonly elsewhere?: readonly Pick<FormField, 'path' | 'item'>[]
 }
 
 /** A record of this kind that is there already, as far as the rules look at it. */

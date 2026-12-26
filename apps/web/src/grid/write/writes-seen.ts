@@ -31,7 +31,7 @@ import {
   type Trouble,
 } from './pending.ts'
 import { pressesIn, undoSeen, type UndoSeen } from './undoing.ts'
-import { isBroughtBack, isMovedNow, NO_STEPS, type Steps } from './steps.ts'
+import { isBroughtBack, isMovedNow, NO_STEPS, type Steps, type WindowDid } from './steps.ts'
 import { besideNow, isNotFound, linkingSeen, type LinkingSeen } from './sought.ts'
 import type { OpenedRow, SavedWrite, WriteState, WriteWarning } from './write-state.ts'
 
@@ -120,7 +120,10 @@ export interface WritesSeen {
   /** Cells that wait to be saved; without those that wait for another cell to be put right. */
   readonly waiting: number
   readonly heldUp: number
-  /** Cells that would be lost with the page; those of `problems` and the open one too. */
+  /**
+   * Cells that would be lost with the page; those of `problems` and the open one too, and a change that was asked for in
+   * a window that has gone: it may still be refused.
+   */
   readonly unsaved: number
   readonly isOffline: boolean
   readonly halted: WriteState['halted']
@@ -371,6 +374,8 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     ones.reduce((sum, one) => sum + typedCells(queue, one), 0)
   const ofPhase = (phase: Pending['phase']): readonly Pending[] =>
     queue.filter((one) => one.phase === phase)
+  const onTheirWay = (did: WindowDid): number =>
+    steps.all.filter((one) => one.isUnderWay === true && one.wanted === did).length
   const held = heldUp(queue)
   const heldTyped = count(queue.filter((one) => held.has(one.id)))
   const waiting = count(queue.filter((one) => isOnItsWay(one) && !held.has(one.id)))
@@ -408,6 +413,7 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
       count(ofPhase('listed')) +
       count(ofPhase('draft')) +
       touched.length +
+      onTheirWay('change') +
       pressesIn(steps),
     isOffline: silent > 0,
     ...{ halted, savedAt, saved, warnings, closed, deleted, unreadable },
@@ -417,7 +423,7 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     isUndoing: (record, spot) => isReverting(shown.queue, record, spotKey(spot)),
     heldFrom: (record) => heldFrom(state, held, record),
     isBroughtBack: (record) => isBroughtBack(steps, record),
-    returning: steps.all.filter((one) => one.isUnderWay === true && one.wanted === 'return').length,
+    returning: onTheirWay('return'),
     mayChange: (record) => mayChange(shown.queue, record),
   }
 }

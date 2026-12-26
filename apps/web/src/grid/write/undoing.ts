@@ -25,6 +25,7 @@ import {
   type Steps,
   type Way,
   type WholeKind,
+  type WindowDid,
 } from './steps.ts'
 import { codeFrom, UNDER_WAY, UNDO_REFUSALS, UNDO_SKIPS, type UndoCode } from './undo-codes.ts'
 import {
@@ -249,7 +250,8 @@ const UNSURE = {
   opening: 'opening_unsure',
   deletion: 'deletion_unsure',
   return: 'return_unsure',
-} as const satisfies Readonly<Record<WholeKind, UndoCode>>
+  change: 'change_unsure',
+} as const satisfies Readonly<Record<WholeKind | WindowDid, UndoCode>>
 
 /** One press, as far as nobody has to be waited for; the same state when it waits. */
 function workedOn(state: WriteState, press: Press, now: number): WriteState {

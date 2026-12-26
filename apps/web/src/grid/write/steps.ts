@@ -26,6 +26,8 @@ export interface OtherType {
 }
 
 export type WholeKind = 'opening' | 'deletion' | 'return'
+/** What a window does with a record that is there; `change`: several of its cells at once. */
+export type WindowDid = 'deletion' | 'return' | 'change'
 
 export interface Step {
   /** That of its write in the queue; of a record that was opened in a window its own. */
@@ -58,7 +60,7 @@ export interface Step {
   /** Of the record itself: it was undone before, so its operation is not the one it was first done with. */
   readonly isAgain?: true
   /** Of an unsure one: what was tried; left out: to open a record. */
-  readonly wanted?: 'deletion' | 'return'
+  readonly wanted?: WindowDid
   /** Of an unsure return: the record was seen where it was, and only by which operation nobody knows. */
   readonly isBack?: true
   /**
@@ -108,6 +110,8 @@ export const isMovedNow = ({ all }: Steps, record: string): boolean =>
 export function isBroughtBack({ all }: Steps, record: string): boolean {
   const last = all
     .filter((one) => one.record === record && one.kind !== 'cell' && one.isUnderWay !== true)
+    // A change says nothing of whether it is there.
+    .filter(({ wanted }) => wanted !== 'change')
     .toSorted((a, b) => a.place - b.place)
     .at(-1)
   if (last === undefined) return false
@@ -303,6 +307,35 @@ export const movedStep = (
   if (before !== undefined)
     return { ...next, all: next.all.map((one) => (one === before ? added : one)) }
   return { ...next, all: [...next.all, added] }
+}
+/**
+ * The cells of a record were changed in a window, all of them by one operation; without one nobody knows whether they
+ * were. As in `movedStep` it is the step with this id, where there is one already.
+ */
+export function changedStep(
+  steps: Steps,
+  {
+    isUnderWay = false,
+    cells,
+    ...asked
+  }: AddedRecord & { readonly cells: readonly StepCell[]; readonly isUnderWay?: boolean },
+): Steps {
+  const { id, view, record, operation, name } = asked
+  const before = steps.all.find((one) => one.id === id)
+  const next = before === undefined ? withTyping(steps, view) : steps
+  const step: Step = {
+    ...{ id, view, record, operation, cells, isUndone: false, place: before?.place ?? next.count },
+    ...(operation === null ? { kind: 'unsure', wanted: 'change' } : { kind: 'cell' }),
+    ...(isUnderWay ? { isUnderWay } : {}),
+    ...(name === undefined ? {} : { name }),
+  }
+  return {
+    ...next,
+    all:
+      before === undefined
+        ? [...next.all, step]
+        : next.all.map((one) => (one === before ? step : one)),
+  }
 }
 /** It was not done after all: there is nothing to undo. */
 export const withoutStep = (steps: Steps, id: string | undefined): Steps =>

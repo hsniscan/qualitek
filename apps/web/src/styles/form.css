@@ -301,6 +301,40 @@
   overflow-wrap: anywhere;
 }
 
+/* In place of a box: this person may not write it in this record. */
+.form-value {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* What somebody else has changed since the window was opened. */
+.form-mark {
+  margin: var(--space-1) 0 0;
+  color: var(--color-pending);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.form-elsewhere {
+  padding-bottom: var(--space-3);
+}
+
+.form-before {
+  overflow-wrap: anywhere;
+}
+
+.form-held:not(:empty) {
+  margin: var(--space-3) 0 0;
+  font-weight: var(--weight-semibold);
+}
+
+.form-held:empty {
+  margin: 0;
+}
+
 .form-foot > .form-overlap {
   margin: var(--space-3) 0 0;
 }

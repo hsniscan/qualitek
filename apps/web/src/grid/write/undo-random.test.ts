@@ -17,6 +17,7 @@ import {
   VIEW,
   type SpotName,
 } from './test-writes.ts'
+import { asCells, asChanges } from './test-window.ts'
 import type { WriteStore } from './write-store.ts'
 import type { SeenRow } from './writes-seen.ts'
 
@@ -26,7 +27,8 @@ import type { SeenRow } from './writes-seen.ts'
 // stands there or is asked about. In half of the worlds the size says what the material is, by a rule of the server
 // (decision 0030): that is written, undone and done again with the size, as long as the person has typed nothing there.
 // Records are opened as well, and deleted and brought back from a window (decision 0023, NK-3): none is deleted that the
-// person has not said yes to, each time anew, and it comes back with all of it.
+// person has not said yes to, each time anew, and it comes back with all of it. And several cells of one are changed at
+// once, in a window: they go back and come again together (NK-3 §4).
 
 function randomOf(seed: number): () => number {
   let state = seed
@@ -49,6 +51,8 @@ interface Done extends Change {
   readonly opens?: string
   /** The same of one that a window has deleted, or brought back. */
   readonly moves?: string
+  /** Of a window that has changed several cells at once: the others. */
+  readonly also?: readonly Change[]
   /** That is on its way still: nothing is undone past it, nor is it itself. */
   readonly isComing?: true
   /** What a rule has made of the cell beside it. */
@@ -72,8 +76,8 @@ const byRule = (size: Value, material: Value): Value =>
 const cellOf = (record: string, spot: SpotName): string => `${record} ${spot}`
 const RECORDS = ['r0', 'r1', 'r2'] as const
 /** Of what a window has asked for and nobody waits for there. */
-const ON_ITS_WAY: readonly (string | undefined)[] = ['deleting', 'returning']
-const SAID_BY_ITSELF: ReadonlySet<string> = new Set(['none', 'deleting', 'returning'])
+const ON_ITS_WAY: readonly (string | undefined)[] = ['deleting', 'returning', 'changing']
+const SAID_BY_ITSELF: ReadonlySet<string> = new Set(['none', 'deleting', 'returning', 'changing'])
 
 /** `others`: somebody else types into the same cells. */
 function world(
@@ -420,6 +424,7 @@ function world(
     else pressed = []
     if (one !== undefined) pressed = [...pressed, one]
     if (one !== undefined) pressedAfter.add(one.cell)
+    for (const { cell } of one?.also ?? []) pressedAfter.add(cell)
     if (one?.ruled !== undefined) pressedAfter.add(one.ruled.cell)
     if (isBlurred) pressedAnywhere()
     if (!isDeleting) store[way](VIEW)
@@ -439,10 +444,12 @@ function world(
       done = done.slice(0, -1)
       undone = [...undone, withRuled(one, way)]
       values.set(one.cell, one.from)
+      for (const { cell, from } of one.also ?? []) values.set(cell, from)
     } else {
       undone = undone.slice(0, -1)
       done = [...done, withRuled(one, way)]
       values.set(one.cell, one.to)
+      for (const { cell, to } of one.also ?? []) values.set(cell, to)
     }
   }
   /** The question comes at once, and only "yes" does anything. */
@@ -504,6 +511,8 @@ function world(
   const notMoved = (): void => {
     done = done.filter(({ isComing }) => isComing !== true)
   }
+  /** Of its own as well: whatever else happens does not hang on whether something is changed in a window. */
+  const changes = randomOf(seed + 1_300_000)
   /** Its own dice: the worlds in which nobody leaves a window stay what they were. */
   const meanwhile = randomOf(seed + 1_100_000)
   /** They have left it before the answer, and go on: they press, and type into other records. */
@@ -573,6 +582,92 @@ function world(
       if (result.error.code !== 'version_conflict') return
       version = result.error.recordRefusal?.now?.version ?? 0
     }
+  }
+  /** Several cells at once; a clash is shown, and they press once more over what they see then. */
+  const changeIt = async (record: string): Promise<void> => {
+    if (store.seen().heldFrom(record) !== null) {
+      count('window: held')
+      return
+    }
+    const spots = CELLS.filter((spot) => spot === 'day' || (spot !== 'material' && changes() < 0.5))
+    const wanted = spots.map((spot) => [spot, `w${String((serial += 1))}`] as const)
+    let { version } = rowNow(record)
+    let before = new Map(spots.map((spot) => [spot, drawn(record, spot)] as const))
+    for (let presses = 0; presses < 2; presses += 1) {
+      for (const [spot, value] of wanted) {
+        const key = `${cellOf(record, spot)} ${JSON.stringify(value)}`
+        const now = JSON.stringify(before.get(spot) ?? null)
+        const passed = seenWhen.get(`${cellOf(record, spot)} ${now}`) ?? []
+        seenWhen.set(key, new Set([...(seenWhen.get(key) ?? []), ...passed, now]))
+        gone.add(key)
+      }
+      const asked = store.turn()
+      const request = newId()
+      const from = { view: VIEW, record, request }
+      const body = {
+        ...{ requestId: request, person: PERSON, columns: VIEW.columns, version },
+        changes: asChanges(Object.fromEntries(wanted)),
+      }
+      const isLeft = changes() < 0.25
+      if (isLeft) {
+        store.changed({ ...from, became: { is: 'under_way' } }, asked)
+        await goOn(record)
+      }
+      const result = await answerTo(() => server.update('', '', record, body))
+      if (result?.ok === true) {
+        const { operationId: operation, record: row, warnings } = result.data
+        const cells = asCells(Object.fromEntries(wanted), Object.fromEntries(before))
+        const written = { operation, row, warnings, over: version, cells }
+        store.changed({ ...from, became: { is: 'written', ...written } }, asked)
+        count(isLeft ? 'window: changed after they left' : 'window: changed')
+        changedByHand(record, wanted)
+        return
+      }
+      if (result === null) {
+        count('window: unsure')
+        store.changed({ ...from, became: { is: 'unsure' } }, asked)
+        notMoved()
+        // Whether it stands there nobody knows, and it may yet come.
+        for (const [spot] of wanted) last.delete(cellOf(record, spot))
+        if (hasRule) last.delete(cellOf(record, 'material'))
+        isBlurred = true
+        return
+      }
+      expect(others || isBlurred, result.error.code).toBe(true)
+      notMoved()
+      if (isLeft) store.changed({ ...from, became: { is: 'not_changed' } }, asked)
+      if (result.error.code === 'record_deleted') store.foundDeleted(record)
+      const now = result.error.recordRefusal?.now
+      if (now === undefined || isLeft) return
+      version = now.version
+      before = new Map(
+        spots.map((spot) => [spot, (valueAt(now.values, SPOTS[spot]) ?? null) as Value]),
+      )
+      count('window: over what somebody else has written')
+    }
+  }
+  const changedByHand = (
+    record: string,
+    wanted: readonly (readonly [SpotName, string])[],
+  ): void => {
+    let ruled: Change | undefined
+    const all = wanted.map(([spot, to]): Change => {
+      const cell = cellOf(record, spot)
+      const from = values.get(cell) ?? null
+      values.set(cell, to)
+      last.set(cell, to)
+      pressedAfter.delete(cell)
+      shownAgain.delete(cell)
+      if (spot === 'size') ruled = ruledBy(record, spot, to, undefined)
+      return { cell, from, to }
+    })
+    const [first, ...also] = all
+    if (first === undefined) return
+    const now: Done = { ...first, also, ruled }
+    // Where they left it, as with one that was deleted.
+    if (done.some(({ isComing }) => isComing))
+      done = done.map((one) => (one.isComing === true ? now : one))
+    else [done, undone] = [[...done, now], []]
   }
   const bringBack = async (record: string): Promise<void> => {
     const asked = store.turn()
@@ -771,6 +866,10 @@ function world(
   const step = async (): Promise<void> => {
     const luck = random()
     if (dice() < 0.07) await inWindow()
+    if (changes() < 0.05) {
+      const record = [...RECORDS, ...own][Math.floor(changes() * (RECORDS.length + own.length))]
+      if (record !== undefined && canType(record)) await changeIt(record)
+    }
     if (hasRule && random() < 0.03) await beside()
     else if (opens() < 0.06) open()
     else if (luck < 0.35) type()
@@ -900,7 +999,10 @@ describe('undone and done again, whatever happens on the way', () => {
         'typed on the way',
         ...['window: deleted', 'window: brought back', 'window: held', 'window: answer lost'],
         ...['window: two back', 'window: done late'],
-        ...(others ? ['window: once more'] : ['pressed on the way']),
+        ...['window: changed', 'window: changed after they left'],
+        ...(others
+          ? ['window: once more', 'window: over what somebody else has written']
+          : ['pressed on the way']),
       ])
         expect(all[name] ?? 0, name).toBeGreaterThan(20)
     },

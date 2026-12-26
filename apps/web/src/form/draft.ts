@@ -1,18 +1,24 @@
 import { sentenceOf, type JsonObject } from '@qualitek/engine/records'
+import { withValueAt, type SpotValue } from '../grid/write/cell-spot.ts'
 import { readCell } from '../grid/write/read-cell.ts'
 import type { Locale } from '../messages.ts'
 import { isWritable } from './fillable.ts'
+import {
+  fieldsOf,
+  isEmptyValue,
+  isSameEntry,
+  isSameValue,
+  keyOf,
+  standsAt,
+  type Stands,
+} from './over-record.ts'
 import type { Draft, Entry, FormDefinition, FormField } from './types.ts'
 
 // What stands in the window, and what it comes to: the values of a request, what is wrong, the sentence.
 // Whether a value may be stored is said by the engine; that two ends are in order and that a record says
 // anything at all follows from the definition (`ranges`, `oneOf`), never from a kind of record.
 
-export const keyOf = ({ path, item }: { path: string; item?: string | undefined }): string =>
-  item === undefined ? path : `${path}[${item}]`
-
-export const fieldsOf = (form: FormDefinition): readonly FormField[] =>
-  form.sections.flatMap(({ fields }) => fields)
+export { fieldsOf, keyOf }
 
 export const isEmptyEntry = (entry: Entry | undefined): boolean =>
   entry === undefined || (typeof entry === 'string' ? entry.trim() === '' : entry.length === 0)
@@ -64,7 +70,7 @@ function nested(
 }
 
 export interface ReadDraft {
-  /** Only what is filled in; what could not be read is not in it. */
+  /** Only what is filled in; what could not be read is not in it. Of a record that is there, all that it will say. */
   readonly values: JsonObject
   /** The same for the sentence: what could not be read stands in it as it was typed, so that nothing is said. */
   readonly said: JsonObject
@@ -73,38 +79,99 @@ export interface ReadDraft {
   /** The `from` of every range whose ends are the wrong way round. */
   readonly reversed: ReadonlySet<string>
   readonly saysNothing: boolean
+  /** Of a record that is there: what is another value now, null where it is emptied. That and nothing else is sent. */
+  readonly changes: readonly SpotValue[]
+  /** The keys of those and of what was typed and cannot be read. */
+  readonly changed: ReadonlySet<string>
 }
 
-/** `locale`: in which "1.250" is read; in one language it may be a thousand. */
-export function readDraft(form: FormDefinition, draft: Draft, locale: Locale): ReadDraft {
-  const fields = fieldsOf(form)
-  const all = fields.map((field) => [field, readEntry(field, draft[keyOf(field)], locale)] as const)
-  const good = all.flatMap(([field, read]) =>
+interface ReadField {
+  readonly field: FormField
+  readonly entry: Entry | undefined
+  readonly read: Read
+  /** It stands there as it did: whatever the rules say of it by now, it is not asked about. */
+  readonly isAsBefore: boolean
+}
+
+function readField(
+  field: FormField,
+  entry: Entry | undefined,
+  stands: Stands | null,
+  locale: Locale,
+): ReadField {
+  if (stands === null)
+    return { field, entry, read: readEntry(field, entry, locale), isAsBefore: false }
+  const now = standsAt(stands.values, field)
+  const asBefore = { read: { value: (now ?? null) as null }, isAsBefore: true }
+  if (field.fixed !== undefined || isSameEntry(entry, stands.entries[keyOf(field)]))
+    return { field, entry, ...asBefore }
+  const read = readEntry(field, entry, locale)
+  return 'value' in read && isSameValue(read.value, now)
+    ? { field, entry, ...asBefore }
+    : { field, entry, read, isAsBefore: false }
+}
+
+/** At 'group.field' of any item, or at 'field'. */
+function hasAny(values: JsonObject, path: string): boolean {
+  const [head = '', name] = path.split('.')
+  const whole: unknown = values[head]
+  if (name === undefined || typeof whole !== 'object' || whole === null)
+    return name === undefined && !isEmptyValue(whole)
+  return Object.values(whole).some((item: unknown) => {
+    if (typeof item !== 'object' || item === null) return false
+    return !isEmptyValue((item as Readonly<Record<string, unknown>>)[name])
+  })
+}
+
+/** `locale`: in which "1.250" is read; in one language it may be a thousand. `stands`: the record that is changed. */
+export function readDraft(
+  form: FormDefinition,
+  draft: Draft,
+  locale: Locale,
+  stands: Stands | null = null,
+): ReadDraft {
+  const all = fieldsOf(form).map((field) => readField(field, draft[keyOf(field)], stands, locale))
+  const good = all.flatMap(({ field, read }) =>
     'value' in read && read.value !== null ? [[field, read.value] as const] : [],
   )
-  const unread = all.flatMap(([field, read]) => {
-    const entry = draft[keyOf(field)]
-    return 'code' in read && entry !== undefined && !isEmptyEntry(entry)
-      ? [[field, entry] as const]
-      : []
-  })
+  const unread = all.flatMap(({ field, read, entry }) =>
+    'code' in read && entry !== undefined && !isEmptyEntry(entry) ? [[field, entry] as const] : [],
+  )
+  /** Over the record, with what is not in the window as well. */
+  const over = (some: readonly (readonly [FormField, unknown])[]): JsonObject =>
+    all
+      .filter(({ isAsBefore }) => !isAsBefore)
+      .reduce<Readonly<Record<string, unknown>>>((values, { field }) => {
+        const [, value = null] = some.find(([one]) => one === field) ?? []
+        return withValueAt(values, { field: field.path, item: field.item }, value)
+      }, stands?.values ?? {}) as JsonObject
+  const [values, said] =
+    stands === null
+      ? [nested(good), nested([...good, ...unread])]
+      : [over(good), over([...good, ...unread])]
   const numberAt = (path: string): number | null => {
-    const value = good.find(([field]) => keyOf(field) === path)?.[1]
+    const value: unknown = values[path]
     return typeof value === 'number' ? value : null
   }
   const reversed = form.ranges.filter(({ from, to }) => {
     const [least, most] = [numberAt(from), numberAt(to)]
     return least !== null && most !== null && least > most
   })
+  const others = all.filter(({ isAsBefore }) => !isAsBefore)
   return {
-    values: nested(good),
-    said: nested([...good, ...unread]),
-    problems: new Map(all.flatMap(([f, read]) => ('code' in read ? [[keyOf(f), read.code]] : []))),
+    ...{ values, said },
+    problems: new Map(
+      all.flatMap(({ field, read }) => ('code' in read ? [[keyOf(field), read.code]] : [])),
+    ),
     reversed: new Set(reversed.map(({ from }) => from)),
-    saysNothing:
-      form.oneOf.length > 0 &&
-      // one that could not be read is told as such, not as missing
-      ![...good, ...unread].some(([{ path }]) => form.oneOf.includes(path)),
+    // one that could not be read is told as such, not as missing
+    saysNothing: form.oneOf.length > 0 && !form.oneOf.some((path) => hasAny(said, path)),
+    changes: others.flatMap(({ field: { path, item }, read }) =>
+      stands !== null && 'value' in read
+        ? [{ spot: { field: path, item }, value: read.value }]
+        : [],
+    ),
+    changed: new Set(stands === null ? [] : others.map(({ field }) => keyOf(field))),
   }
 }
 

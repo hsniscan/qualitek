@@ -15,11 +15,12 @@ import { canSay, sayDraft } from './draft.ts'
 import { FormSections } from './FormSections.tsx'
 import { partId } from './ids.ts'
 import { formText, type FormMessageKey } from './messages-form.ts'
+import { hasMore, standingSentence } from './over-record.ts'
 import { overlapText } from './overlap-text.ts'
 import { reasonText, unplacedText } from './reason.ts'
 import type { FormDefinition, OtherRow } from './types.ts'
-import { useRecordForm, type FocusOn, type SaveRecord } from './use-record-form.ts'
-import { saveText } from './value-reader.ts'
+import { useRecordForm, type Changing, type FocusOn, type SaveRecord } from './use-record-form.ts'
+import { changeText, saveText } from './value-reader.ts'
 
 /** Of a record whose number was typed in a table (OpenRecordDialog.tsx): what the window has in place of its own. */
 export interface OpeningParts {
@@ -40,6 +41,12 @@ export interface OpeningParts {
   } | null
 }
 
+/** Of a record that is there and is changed (ChangeRecordDialog.tsx). */
+export interface ChangingParts extends Changing {
+  readonly title: string
+  readonly onReadAgain: () => void
+}
+
 export interface RecordFormDialogProps {
   readonly locale: Locale
   readonly form: FormDefinition
@@ -50,6 +57,8 @@ export interface RecordFormDialogProps {
   /** `mayBeSaved`: no `ok` came, but something may stand in the table now: the page looks again. */
   readonly onClose: (mayBeSaved: boolean) => void
   readonly opening?: OpeningParts
+  /** Then `save` is not asked. */
+  readonly changing?: ChangingParts
 }
 
 const BOXES = 'input, select, textarea, .form-list-button'
@@ -109,10 +118,12 @@ function useIsNew(what: string | null): boolean {
  * What was typed is not lost without a question: not by Escape, not by "Vazgeç", not by a failed save.
  */
 export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
-  const { locale, form, save, others = NO_ROWS, onClose, opening } = props
-  const state = useRecordForm(locale, form, save, onClose)
-  const { pending, focus, entered, read, isDirty } = state
-  const isUnknown = state.unsettled === 'unknown'
+  const { locale, save, others = NO_ROWS, onClose, opening, changing } = props
+  const state = useRecordForm({ locale, form: props.form, save, changing, onClose })
+  const { form, pending, focus, entered, read, isDirty, stands } = state
+  const { stage, was = null, held = null, isHeld = false } = changing?.seen ?? {}
+  const isUnsettled = changing === undefined ? state.unsettled !== null : changing.seen.isUnsettled
+  const isUnknown = changing === undefined ? state.unsettled === 'unknown' : isUnsettled
   const [isAsking, setIsAsking] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const sheetRef = useRef<HTMLFormElement>(null)
@@ -136,6 +147,23 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
     if (sheetRef.current !== null) moveFocus(sheetRef.current, focus ?? { at: 'start' })
   }, [focus])
 
+  // The box they stood in may be none in this record.
+  const isRead = stands !== null
+  useEffect(() => {
+    const { activeElement: focused } = document
+    const sheet = sheetRef.current
+    if (isRead && sheet !== null && !sheet.contains(focused)) moveFocus(sheet, { at: 'start' })
+  }, [isRead])
+
+  // What somebody else has changed may stand where nobody looks: on a phone little of the window is in sight.
+  useEffect(() => {
+    if (was === null) return
+    // jsdom has no such thing
+    const mark = sheetRef.current?.querySelector<HTMLElement>('.form-mark') as
+      { scrollIntoView?: HTMLElement['scrollIntoView'] } | null | undefined
+    mark?.scrollIntoView?.({ block: 'center' })
+  }, [was])
+
   // Closing the tab or loading another page: the browser asks, in its own words.
   useEffect(() => {
     if (!isDirty) return undefined
@@ -149,23 +177,33 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   }, [isDirty])
 
   const close = (): void => {
-    onClose(state.unsettled !== null)
+    onClose(isUnsettled)
   }
   const leave = (): void => {
     if (pending) return
-    if (isDirty) setIsAsking(true)
+    if (isDirty || (changing !== undefined && isUnsettled)) setIsAsking(true)
     else close()
   }
 
   const isSaid = canSay(form)
   const reason = reasonText(form, state, locale)
   const sentence = isSaid && reason === null ? sayDraft(form, read, locale) : null
-  const overlap = overlapText(form, { draft: entered.draft, read, others }, locale)
+  const before = stands === null || !isSaid ? null : standingSentence(form, stands, locale)
+  const overlap = overlapText(form, { draft: state.draft, read, others }, locale)
   const meets = overlap === null ? null : <p className="form-help form-overlap">{overlap}</p>
-  const failure =
-    entered.failure === null ? unplacedText(form, state, locale) : saveText(entered.failure, locale)
+  const isMarked = form.sections.some(({ fields }) =>
+    fields.some((field) => state.markOf(field) !== null),
+  )
+  const said =
+    changing === undefined
+      ? entered.failure === null
+        ? null
+        : saveText(entered.failure, locale)
+      : changeText({ stage, code: entered.failure, was, isMarked }, locale)
+  const failure = said ?? unplacedText(form, state, locale)
+  const isReading = stage === 'reading' || stage === 'unread'
   const saveBy = {
-    'aria-disabled': pending,
+    'aria-disabled': changing === undefined ? pending : state.isLocked || isHeld,
     'aria-describedby': isSaid ? partId(id, 'reads') : undefined,
   }
   return (
@@ -206,12 +244,12 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
           if (opening !== undefined && opening.save?.isByEnter !== true) return
           // Enter twice in the list of a cell opens the window, and not a record that needs nothing more.
           const isTwice = performance.now() - openedAt.current < TWICE_MS && !isDirty
-          if (opening !== undefined && isTwice) return
+          if ((opening !== undefined || changing !== undefined) && isTwice) return
           void state.send('close')
         }}
       >
         <h2 id={partId(id, 'title')} tabIndex={opening === undefined ? undefined : -1}>
-          {opening?.title ?? labelText(form.label, locale, '')}
+          {opening?.title ?? changing?.title ?? labelText(form.label, locale, '')}
         </h2>
         <div className="form-body">
           {form.description === undefined ? null : (
@@ -224,7 +262,12 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
               <span className="form-help">{label}</span> <b>{value}</b>
             </p>
           ))}
-          <FormSections locale={locale} form={form} state={state} />
+          <FormSections locale={locale} state={state} />
+          {stands !== null &&
+          changing?.seen.record != null &&
+          hasMore(form, changing.seen.record) ? (
+            <p className="form-help form-elsewhere">{say('change_more')}</p>
+          ) : null}
           {opening?.notes.map((note) => (
             <p key={note} className="form-help form-note">
               {note}
@@ -243,7 +286,13 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
           <p role="status" className={state.justSaved ? 'form-saved' : 'visually-hidden'}>
             {pending ? say('saving') : null}
             {state.justSaved ? say('saved_next') : null}
+            {stage === 'reading' ? say('change_reading') : null}
           </p>
+          {changing === undefined ? null : (
+            <p role="status" className="form-held">
+              {held === null ? null : say(held === 'saving' ? 'change_saving' : 'change_unsaved')}
+            </p>
+          )}
           {isSaid ? (
             <div id={partId(id, 'reads')} className="form-reads">
               <p className="form-help">
@@ -251,9 +300,14 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
                   record: labelText(form.recordLabel, locale, ''),
                 })}
               </p>
-              <p className={sentence === null ? 'form-help' : 'form-sentence'}>
-                {sentence ?? reason ?? say('reads_waits')}
+              <p className={sentence === null || isReading ? 'form-help' : 'form-sentence'}>
+                {isReading ? say('change_reading') : (sentence ?? reason ?? say('reads_waits'))}
               </p>
+              {before === null || before === sentence ? null : (
+                <p className="form-help form-before">
+                  {say('change_before', { sentence: before })}
+                </p>
+              )}
               {meets}
             </div>
           ) : (
@@ -268,7 +322,20 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
         >
           {say('cancel')}
         </button>
-        {opening === undefined ? (
+        {changing !== undefined ? (
+          <button
+            // Another one: what was meant for the one before is not taken by it.
+            key={stage === 'unread' ? 'again' : 'save'}
+            type={stage === 'unread' ? 'button' : 'submit'}
+            className="button-primary form-save"
+            {...saveBy}
+            {...(stage === 'unread'
+              ? { 'aria-disabled': isHeld, onClick: changing.onReadAgain }
+              : {})}
+          >
+            {say(pending ? 'saving' : stage === 'unread' ? 'change_read_again' : 'save')}
+          </button>
+        ) : opening === undefined ? (
           <>
             <button
               type="button"

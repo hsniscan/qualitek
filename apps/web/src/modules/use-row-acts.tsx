@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 
 import type { RecordsClient } from '../api/records-client.ts'
 import type { TableView } from '../api/views-client.ts'
 import type { CellContext } from '../grid/cell-value.ts'
-import type { RowActs } from '../grid/row-acts.ts'
+import type { RowAct, RowActs } from '../grid/row-acts.ts'
 import type { GridRow } from '../grid/types.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { RecordActs } from '../record-acts/acts.ts'
@@ -27,6 +27,8 @@ export interface RowActsProps {
   readonly onOutdated: () => void
   /** Nobody knows whether a row is still there: they are read from the beginning, for the person to look. */
   readonly onUnsure: () => void
+  /** What the row is changed with in a window; null for one in which nothing is (use-record-change.tsx). */
+  readonly changeOf: (row: GridRow) => RowAct | null
 }
 
 export interface RowActsAround {
@@ -121,18 +123,18 @@ export function useRowActs(props: RowActsProps): RowActsAround {
   )
 
   return {
-    acts: (row) =>
-      hasBin && writes !== null && row.can?.delete === true
-        ? [
-            {
-              ...{ id: 'delete', label: t('grid_delete'), isApart: true },
-              run: () => {
-                if (part === null) setAsked(row)
-                else ask(row, part)
-              },
-            },
-          ]
-        : [],
+    acts: (row) => {
+      const change = props.changeOf(row)
+      const mayDelete = hasBin && writes !== null && row.can?.delete === true
+      const erase: RowAct = {
+        ...{ id: 'delete', label: t('grid_delete'), isApart: true },
+        run: () => {
+          if (part === null) setAsked(row)
+          else ask(row, part)
+        },
+      }
+      return [...(change === null ? [] : [change]), ...(mayDelete ? [erase] : [])]
+    },
     note: hasFailed ? (
       <p role="alert" className="table-note">
         {t('grid_acts_failed')}

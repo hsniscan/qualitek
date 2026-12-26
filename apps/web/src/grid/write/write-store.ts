@@ -102,6 +102,7 @@ import {
   undoAnswered,
   workedOff,
 } from './undoing.ts'
+import { changedInWindow, type ChangedInWindow } from './window-change.ts'
 import { seenOf, type SeenRow, type WritesSeen } from './writes-seen.ts'
 
 // Sends what is typed into cells, one write after the other, and loses none (decision 0024, section 4).
@@ -225,6 +226,14 @@ export interface WriteStore {
    */
   readonly notReturned: (
     record: Omit<MovedRecord, 'operation'> & Several & { readonly found?: There | undefined },
+    asked: number,
+  ) => void
+  /**
+   * A window has changed several cells of a record at once, or was to; asked and told as with `removed`. All of it is
+   * one step.
+   */
+  readonly changed: (
+    record: Omit<ChangedInWindow, 'view'> & Pick<MovedRecord, 'view'>,
     asked: number,
   ) => void
   /**
@@ -795,6 +804,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     }),
     notReturned: untilEnd((record, asked) => {
       moved({ ...record, operation: null }, asked, notReturned)
+    }),
+    changed: untilEnd((record, asked) => {
+      moved({ ...record, operation: null }, asked, changedInWindow)
     }),
     foundDeleted: untilEnd((record, asked) => {
       const at = { now: clock.now(), end: nextTurn() }

@@ -14,7 +14,8 @@ export type Block =
       readonly to: FormField
     }
   | { readonly kind: 'numbers'; readonly fields: readonly FormField[] }
-  | { readonly kind: 'chips' | 'list' | 'text' | 'closed'; readonly field: FormField }
+  /** `fixed`: a text and no box. */
+  | { readonly kind: 'chips' | 'list' | 'text' | 'closed' | 'fixed'; readonly field: FormField }
 
 /** Options with a short name are few and known by it; those of a list that grows have none. */
 const areChips = ({ rule: { options = [], many } }: FormField): boolean =>
@@ -23,6 +24,7 @@ const areChips = ({ rule: { options = [], many } }: FormField): boolean =>
   options.some((option) => option.short !== undefined)
 
 function kindOf(field: FormField): Exclude<Block['kind'], 'range' | 'numbers'> {
+  if (field.fixed !== undefined) return 'fixed'
   switch (field.rule.type) {
     case 'choice':
       return areChips(field) ? 'chips' : 'list'
@@ -34,9 +36,12 @@ function kindOf(field: FormField): Exclude<Block['kind'], 'range' | 'numbers'> {
   }
 }
 
+const isNumber = ({ rule, fixed }: FormField): boolean =>
+  rule.type === 'number' && fixed === undefined
+
 export function blocksOf({ fields }: FormSection, ranges: readonly FormRange[]): readonly Block[] {
   const at = (path: string): FormField | undefined =>
-    fields.find((field) => field.path === path && field.rule.type === 'number')
+    fields.find((field) => field.path === path && isNumber(field))
   const whole = ranges.flatMap((range) => {
     const [from, to] = [at(range.from), at(range.to)]
     return from === undefined || to === undefined
@@ -47,7 +52,7 @@ export function blocksOf({ fields }: FormSection, ranges: readonly FormRange[]):
     const range = whole.find(({ from, to }) => from === field || to === field)
     // it stands where the first of its ends does
     if (range !== undefined) return blocks.includes(range) ? blocks : [...blocks, range]
-    if (field.rule.type !== 'number') return [...blocks, { kind: kindOf(field), field }]
+    if (!isNumber(field)) return [...blocks, { kind: kindOf(field), field }]
     const last = blocks.at(-1)
     return last?.kind === 'numbers'
       ? [...blocks.slice(0, -1), { ...last, fields: [...last.fields, field] }]

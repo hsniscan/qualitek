@@ -7,13 +7,13 @@ import { Chips, NumberBox, OptionList, TextBox, type ControlProps } from './cont
 import { keyOf, sectionOfOne } from './draft.ts'
 import { partId } from './ids.ts'
 import { formText } from './messages-form.ts'
+import type { Mark } from './over-record.ts'
 import { problemText } from './problem-text.ts'
-import type { FormDefinition, FormField, FormSection, Label } from './types.ts'
+import type { FormField, FormSection, Label } from './types.ts'
 import type { RecordForm } from './use-record-form.ts'
 
 interface Shared {
   readonly locale: Locale
-  readonly form: FormDefinition
   readonly state: RecordForm
 }
 
@@ -32,6 +32,34 @@ function Wrong({
   return (
     <p id={id} className="field-error">
       {children}
+    </p>
+  )
+}
+
+function markText(mark: Mark, locale: Locale, isEnd: boolean): string {
+  if (mark.is === 'other')
+    return formText(locale, isEnd ? 'mark_other_end' : 'mark_other', { value: mark.now })
+  return mark.before === null
+    ? formText(locale, 'mark_new_empty')
+    : formText(locale, 'mark_new', { value: mark.before })
+}
+
+/** What somebody else has made of it. `end`: which end of a range it is about. */
+function Marked({
+  id,
+  mark,
+  locale,
+  end,
+}: {
+  readonly id: string
+  readonly mark: Mark
+  readonly locale: Locale
+  readonly end?: string
+}): ReactElement {
+  const text = markText(mark, locale, end !== undefined)
+  return (
+    <p id={id} className="form-mark">
+      {end === undefined ? text : `${end}: ${text}`}
     </p>
   )
 }
@@ -70,19 +98,21 @@ function Name({
 }
 
 function controlOf(
-  { locale, state, form, lackId }: InSection,
+  { locale, state, lackId }: InSection,
   field: FormField,
 ): Pick<ControlProps, 'locale' | 'field' | 'entry' | 'readOnly' | 'onEntry' | 'onLeave'> & {
   readonly problem: string | null
+  readonly mark: Mark | null
   /** `lackId`, if this is one of those values. */
   readonly lacks: string | null
 } {
   const key = keyOf(field)
   const code = state.problemOf(key)
   return {
-    ...{ locale, field, entry: state.entered.draft[key], readOnly: state.pending },
+    ...{ locale, field, entry: state.draft[key], readOnly: state.isLocked },
+    mark: state.markOf(field),
     problem: code === null ? null : problemText(code, field.rule, locale),
-    lacks: form.oneOf.includes(field.path) ? lackId : null,
+    lacks: state.form.oneOf.includes(field.path) ? lackId : null,
     onEntry: (entry) => {
       state.change(key, entry)
     },
@@ -117,7 +147,7 @@ function RangeBlock({
         locale={locale}
       />
       <div className="form-range">
-        {ends.map(({ word, problem, lacks, id: endId, ...control }) => (
+        {ends.map(({ word, problem, mark, lacks, id: endId, ...control }) => (
           <div key={endId} className="form-end">
             <label id={partId(endId, 'word')} htmlFor={endId} className="form-side">
               {word}
@@ -130,6 +160,7 @@ function RangeBlock({
               describedBy={idList(
                 help === undefined ? null : partId(id, 'help'),
                 problem === null ? null : partId(endId, 'wrong'),
+                mark === null ? null : partId(endId, 'mark'),
                 isReversed ? partId(id, 'wrong') : null,
                 lacks,
               )}
@@ -145,12 +176,25 @@ function RangeBlock({
           </Wrong>
         ),
       )}
+      {ends.map(({ mark, word, id: endId }) =>
+        mark === null ? null : (
+          <Marked
+            key={endId}
+            id={partId(endId, 'mark')}
+            end={capital(word, locale)}
+            {...{ mark, locale }}
+          />
+        ),
+      )}
       {isReversed ? (
         <Wrong id={partId(id, 'wrong')}>{formText(locale, 'range_reversed')}</Wrong>
       ) : null}
     </div>
   )
 }
+
+const capital = (word: string, locale: Locale): string =>
+  `${word.slice(0, 1).toLocaleUpperCase(locale)}${word.slice(1)}`
 
 /** The help all of them have, said once under them. */
 function commonHelp(fields: readonly FormField[], locale: Locale): string | null {
@@ -166,7 +210,7 @@ function NumberCell({
 }: InSection & { readonly field: FormField; readonly help: string | null }): ReactElement {
   const id = useId()
   const { locale } = shared
-  const { problem, lacks, ...control } = controlOf(shared, field)
+  const { problem, mark, lacks, ...control } = controlOf(shared, field)
   const own = help === null && field.help !== undefined ? partId(id, 'help') : null
   return (
     <div>
@@ -181,10 +225,16 @@ function NumberCell({
         {...control}
         id={partId(id, 'box')}
         labelledBy={id}
-        describedBy={idList(own ?? help, problem === null ? null : partId(id, 'wrong'), lacks)}
+        describedBy={idList(
+          own ?? help,
+          problem === null ? null : partId(id, 'wrong'),
+          mark === null ? null : partId(id, 'mark'),
+          lacks,
+        )}
         invalid={problem !== null || lacks !== null}
       />
       {problem === null ? null : <Wrong id={partId(id, 'wrong')}>{problem}</Wrong>}
+      {mark === null ? null : <Marked id={partId(id, 'mark')} {...{ mark, locale }} />}
     </div>
   )
 }
@@ -242,9 +292,11 @@ function FieldBlock({
   const id = useId()
   const { locale } = shared
   const { kind, field } = block
-  const { problem, lacks, ...control } = controlOf(shared, field)
+  const { problem, mark, lacks, ...control } = controlOf(shared, field)
   const isEmpty = (control.entry ?? []).length === 0
   const help = kind === 'chips' ? chipsHelp(field, isEmpty, locale) : field.help
+  // Two of them share a line.
+  const isHalf = kind === 'list' || (kind === 'fixed' && field.rule.type !== 'long_text')
   const props: ControlProps = {
     ...control,
     labelledBy: id,
@@ -253,19 +305,21 @@ function FieldBlock({
       field.rule.required ? partId(id, 'needed') : null,
       help === undefined ? null : partId(id, 'help'),
       problem === null ? null : partId(id, 'wrong'),
+      mark === null ? null : partId(id, 'mark'),
       lacks,
     ),
     invalid: problem !== null || lacks !== null,
   }
   return (
-    <div className={kind === 'list' ? 'form-block form-half' : 'form-block form-wide'}>
+    <div className={isHalf ? 'form-block form-half' : 'form-block form-wide'}>
       <Name
         id={id}
         label={labelText(field.label, locale, field.path)}
-        help={help}
-        needed={field.rule.required}
+        help={kind === 'fixed' ? undefined : help}
+        needed={field.rule.required && kind !== 'fixed'}
         locale={locale}
       />
+      {kind === 'fixed' ? <p className="form-value">{field.fixed}</p> : null}
       {kind === 'chips' ? <Chips {...props} /> : null}
       {kind === 'list' ? <OptionList {...props} /> : null}
       {kind === 'text' ? <TextBox {...props} /> : null}
@@ -282,6 +336,7 @@ function FieldBlock({
       )}
       {kind === 'closed' ? <p className="form-help">{formText(locale, 'not_here')}</p> : null}
       {problem === null ? null : <Wrong id={partId(id, 'wrong')}>{problem}</Wrong>}
+      {mark === null ? null : <Marked id={partId(id, 'mark')} {...{ mark, locale }} />}
     </div>
   )
 }
@@ -297,7 +352,8 @@ function Section({
   readonly more: ReactNode
 }): ReactElement {
   const id = useId()
-  const { locale, form, state } = shared
+  const { locale, state } = shared
+  const { form } = state
   const isLacking = state.lacksOne && index === sectionOfOne(form)
   const inside = { ...shared, lackId: isLacking ? partId(id, 'lacks') : null }
   const blocks = blocksOf(section, form.ranges)
@@ -330,7 +386,8 @@ function Section({
 
 /** Every section; the folded ones as buttons on the last line of the last one that never is. */
 export function FormSections(shared: Shared): ReactElement {
-  const { form, locale, state } = shared
+  const { locale, state } = shared
+  const { form } = state
   const last = form.sections.findLastIndex(({ folded }) => folded !== true)
   const isFolded = (index: number): boolean =>
     // where there is no other, there is no line for the buttons either

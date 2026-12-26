@@ -1,6 +1,6 @@
 import type { CellSpot } from './cell-spot.ts'
 import type { PendingCell } from './pending.ts'
-import { deletes, type OtherType, type Step, type Way } from './steps.ts'
+import { deletes, type OtherType, type Step, type Way, type WindowDid } from './steps.ts'
 import type { UndoCode } from './undo-codes.ts'
 
 // What is told of the last press on "Undo" or "Redo" (decision 0029, sections 2 and 4): the values themselves; the
@@ -38,8 +38,8 @@ export interface Notice {
   } | null
   /** It was about the record itself: its opening, or `of`. `isDone`: that is deleted now, or there again. */
   readonly opening?: { readonly isDone: boolean; readonly of?: 'deletion' | 'return' }
-  /** No press has done it but a window, whose question was answered: `opening` says whether it was done. */
-  readonly moved?: 'deletion' | 'return'
+  /** No press has done it but a window: whether it was done `stayed` says. */
+  readonly moved?: WindowDid
   /** Said of so many records at once, more than one. */
   readonly many?: number
   /** The record is none of the table. */
@@ -72,14 +72,14 @@ export const movedNotice = (
     readonly record: string
     readonly many?: number | undefined
   },
-  moved: 'deletion' | 'return',
+  moved: WindowDid,
   code?: UndoCode,
 ): Notice => ({
   ...{ id, view, record, moved, way: 'redo', done: [], passedOver: 0 },
   ...(name === undefined ? {} : { name }),
   ...(many > 1 ? { many } : {}),
   ...(code === undefined
-    ? { stayed: null, ...wholeOf(moved, true) }
+    ? { stayed: null, ...wholeOf(moved === 'change' ? 'cell' : moved, true) }
     : { stayed: { code, cells: [] } }),
 })
 
