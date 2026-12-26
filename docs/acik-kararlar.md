@@ -241,7 +241,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 133. **Başlangıçta yedi sütun türü:** metin, sayı, tarih, evet/hayır, seçenek listesi, kişi, firma. Hesaplanan sütun ile dosya ve fotoğraf sütunu ileride bakmanız için bekleme listesindedir. Kayıt: karar 0031.
 134. **Yönetici bütün ekip için ortak sütun düzeni kurar;** isteyen kendi ekranında değiştirir. Kayıt: karar 0031.
 135. **İçinde kaynakçı yazılı yerin adı değişebilir;** program önce kaç kaynağı etkilediğini söyler. Kayıt: karar 0031.
-136. **"Uygula"dan sonra Ctrl+Z uygulamayı geri alır:** değişen bütün kaynakların oranı eski haline döner. Yapılacak; bekleme listesinde.
+136. **"Uygula"dan sonra Ctrl+Z uygulamayı geri alır:** değişen bütün kaynakların oranı eski haline döner. Kayıt: karar 0029.
 137. **Yeni kaynak satırında boş Area ve Line izometriden dolar,** eğik yazıyla. Yapılacak; bekleme listesinde.
 138. **Kalite mühendisi izometri ve spool silemez** (bugünkü gibi). Kayıt: karar 0023.
 139. **Gizlenen sütunun değeri yeni satıra bugünkü gibi gelir,** ayrıca söylenmez. Kayıt: karar 0024.

@@ -83,6 +83,24 @@ describe('several cells that a window has changed', () => {
   })
 })
 
+describe('the rules that were put to the records', () => {
+  const of = (code: UndoCode, way: Notice['way'] = 'undo'): ReturnType<typeof say> =>
+    say({ way, record: null, stayed: { code, cells: [] }, rules: { step: 's', skipped: 0 } })
+
+  it('are told of as undone, with how many did not go back completely', () => {
+    const undone = (skipped: number): string =>
+      say({ record: null, rules: { step: 's', skipped } }).done
+    expect(undone(0)).toBe('Kuralların değiştirdiği kayıtlar geri alındı.')
+    expect(undone(12)).toContain('sonradan değişen 12 kayıt tam geri dönmedi.')
+  })
+
+  it('on their way it is no failure', () => {
+    expect(of('rules_undoing')).toEqual({ done: undoTr.rules_undoing, failed: '' })
+    expect(of('rules_applying')).toEqual({ done: undoTr.rules_applying, failed: '' })
+    expect(of('rules_again', 'redo')).toEqual({ done: '', failed: undoTr.rules_again })
+  })
+})
+
 describe('undone, and something else stands there than before', () => {
   const typed = { wasEmptied: false, isKnown: true }
   const lost = { wasEmptied: false, isKnown: false }
@@ -304,6 +322,7 @@ describe('what was not', () => {
   })
 })
 
+const COMING: readonly UndoCode[] = [...Object.values(UNDER_WAY), 'rules_applying', 'rules_undoing']
 describe('every code', () => {
   it('that the server may send has one here', () => {
     const known: readonly string[] = UNDO_CODES
@@ -317,7 +336,7 @@ describe('every code', () => {
         for (const code of UNDO_CODES) {
           const said = say({ way, stayed: { code, cells: [{ spot }] } }, undefined, locale)
           // What is still on its way has not failed, and has no end yet.
-          const [text, other] = Object.values<UndoCode>(UNDER_WAY).includes(code)
+          const [text, other] = COMING.includes(code)
             ? [said.done, said.failed]
             : [said.failed, said.done]
           expect(text, `${code} ${way} ${locale}`).toMatch(/^[^{}]{12,}[.…]$/u)

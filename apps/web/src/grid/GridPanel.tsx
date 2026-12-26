@@ -35,7 +35,7 @@ import { newName } from './row-name.ts'
 import { createRowStore } from './row-store.ts'
 import { keepFocus, StatusRow } from './StatusRow.tsx'
 import type { GridView, RowSource } from './types.ts'
-import { NOTHING_TYPED } from './typing.ts'
+import { NOTHING_TYPED, wayOf } from './typing.ts'
 import type { WasInRef } from './use-return.ts'
 import { useKeptPlace, type GridPlace } from './use-kept-place.ts'
 import { useRowHistory } from './use-row-history.tsx'
@@ -297,7 +297,20 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         </div>
       </div>
       {unsaved}
-      {notice}
+      {notice == null ? null : (
+        // What stands there has no box to type in: the keys are for the table (decision 0029).
+        <div
+          className="grid-notice"
+          onKeyDown={(event) => {
+            const way = wayOf(event)
+            if (way === null) return
+            event.preventDefault()
+            if (!event.repeat) onStep(way)
+          }}
+        >
+          {notice}
+        </div>
+      )}
       <div className="grid-frame">
         <OpenHistory value={history.open}>
           <Grid

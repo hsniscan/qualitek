@@ -237,6 +237,67 @@ test('it goes on while the person is in the weld log, and is undone when they co
   })
 })
 
+test('Ctrl+Z after "Uygula" takes the welds back, and only then the rule', async ({
+  visitor,
+  installation,
+}) => {
+  const [owner, engineer] = [await visitor(WIDE), await visitor(WIDE)]
+  const { project, mainCompany, joins } = await site(owner, installation)
+  await joins(engineer, 'Can Deneme', mainCompany, 'qc_engineer')
+  const { page } = engineer
+  const menu = page.getByRole('navigation', { name: 'Ana menü' })
+  await addRecord(engineer, project, 'ndt_rule', {
+    ...{ weld_types: ['bw'], size_min: 4 },
+    rates: { rt: { percent: 20 } },
+  })
+  await page.goto(at(project, 'ndt/ndt_rules_grid'))
+  await button(strip(page), 'Uygula').click()
+  await expect(strip(page)).toHaveText('7 kayıt değişti.Geri al')
+  const under = page.locator('.undo-said')
+  const inLog = async (rate: string): Promise<void> => {
+    await menu.getByRole('link', { name: 'Weld log', exact: true }).click()
+    await toRates(page)
+    await says(page, 2, RT, rate)
+    await menu.getByRole('link', { name: 'NDT', exact: true }).click()
+    await page.getByRole('link', { name: 'NDT rules', exact: true }).click()
+  }
+
+  await test.step('the rate of the rule is typed over, and put to the welds', async () => {
+    await (await cell(page, 0, RT, rules(page))).click()
+    await page.keyboard.type('30')
+    await page.keyboard.press('Enter')
+    await expect(await cell(page, 0, RT, rules(page))).toHaveText('%30')
+    await expect(strip(page)).toContainText(WILL)
+    await button(strip(page), 'Uygula').click()
+    await expect(strip(page)).toContainText('7 kayıt değişti.')
+  })
+
+  await test.step('Ctrl+Z where they stand: the welds go back, and the rule stays', async () => {
+    await page.keyboard.press('Control+z')
+    await expect(strip(page)).toContainText('7 kayıt geri alındı.')
+    await expect(under).toHaveText('Kuralların değiştirdiği kayıtlar geri alındı.')
+    await expect(await cell(page, 0, RT, rules(page))).toHaveText('%30')
+    await inLog('%20')
+  })
+
+  await test.step('Ctrl+Y does not put them to the welds again', async () => {
+    await (await cell(page, 0, RT, rules(page))).click()
+    await page.keyboard.press('Control+y')
+    await expect(under).toContainText('üstteki “Uygula”ya basın.')
+    await expect(strip(page)).toContainText(WILL)
+  })
+
+  await test.step('the next one is for the rule, and the one after that for the first time', async () => {
+    await page.keyboard.press('Control+z')
+    await expect(await cell(page, 0, RT, rules(page))).toHaveText('%20')
+    await expect(strip(page)).toHaveText('')
+    await page.keyboard.press('Control+z')
+    await expect(strip(page)).toContainText('7 kayıt geri alındı.')
+    await expect(await cell(page, 0, RT, rules(page))).toHaveText('%20')
+    await inLog('')
+  })
+})
+
 test('whoever does not put rules to them is told nothing of it', async ({
   visitor,
   installation,

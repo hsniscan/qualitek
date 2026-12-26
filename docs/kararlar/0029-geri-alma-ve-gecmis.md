@@ -47,6 +47,8 @@ Sıra **yazılma** sırasıdır, kaydedilme değil: farklı satırların istekle
 - Kaydolmamış satırın izometrisi değişince spool'u kendiliğinden yeniden aranır (karar 0024 §10.13). Bu arama yeni bir yazma değildir, cevap geç gelse de: adımı o satıra son yazıldığı andaki yerini alır. Arada başka satıra yazılan daha yenidir ve önce geri alınır.
 - İşlem bırakmadan kuyruktan düşen yazmanın (değer değişmemiş, listeden "Vazgeç" denmiş, üstüne yazılmış) adımı da düşer.
 
+**Son yapılan, şeritten kuralları uygulamaksa** aşağıdaki tablo değil "'Uygula'dan sonra Ctrl+Z" bölümü geçerlidir.
+
 **Son yapılan, kaydolduğu kesinleşmemiş bir yeni satırın içindeyse** (yazılıyor, aranıyor, reddedildi, gönderildi) **ya da bir satırın açılışıysa §3 geçerlidir.** Aşağıdaki tablo yalnız var olan kaydın hücreleri içindir:
 
 | Son yapılan şu haldeyse | Ctrl+Z ne yapar |
@@ -476,6 +478,36 @@ Testler: `history/write-old.test.tsx` (düğmenin koşulları, yazma, araya gire
 
 - Kişinin görmediği bir kayda giden eski bağ geçmişte hiç söylenmez; satır "boş → K-014" okunur ve düğme hücreyi boşaltır. Yapılan, yazandır; başka türlüsü gizli bir şey olduğunu söylerdi.
 - Artık seçilemeyen seçenek ya da projeden ayrılmış kişi sunucudan olağan reddi alır ve listede durur.
+
+## "Uygula"dan sonra Ctrl+Z (26 Aralık 2026)
+
+Proje sahibinin kararı: kural tablosunun üstündeki şeritte (karar 0030 §5, 4c) "Uygula" dendikten sonra Ctrl+Z, uygulamanın değiştirdiği kayıtları eski haline döndürür. Önceki hali uygulamayı atlıyor, ondan önce yazılan kural hücresini geri alıyordu: kayıtlar yeni oranda, kural eski oranda kalıyordu. §1'in değişmez kuralı burada da geçerlidir.
+
+**Uygulama bir adımdır.** "Uygula"ya basıldığı anda, basılan tablonun adımları arasına girer ve yeni bir yazma gibi yinelenecekleri siler. Hiçbir kaydın adımı değildir. Geri alan tek yer şerittir (`standing-run.ts`): Ctrl+Z de şeritteki "Geri al" da aynı isteği aynı yerden gönderir, sonucu ikisine de oradan gelir. Biri başlatınca öteki bunu görür; iki istek gitmez.
+
+| Son yapılan "Uygula" ve şu haldeyse | Ctrl+Z ne yapar |
+| --- | --- |
+| Uygulanıyor (kendiliğinden yinelenen de) | Hiçbir şey; "Kurallar kayıtlara uygulanıyor, bitince geri alabilirsiniz" der |
+| Uygulandı | Geri almayı şeritte başlatır; alttaki satır "Kuralların değiştirdiği kayıtlar geri alınıyor" der, bitince sonucu kısaca söyler |
+| Uygulanıp uygulanmadığı bilinmiyor, şeritte "Yeniden dene" var | Hiçbir şey; önce oraya basmasını söyler. Adım yerinde kalır |
+| Bilinmiyor ve "Yeniden dene" kalkmış (kişi sonra kural yazmış) | Hiçbir şey geri alınmaz; bilinmediğini söyler ve adım düşer (sonucu bilinmeyen silmedeki gibi) |
+| Hiçbir şey yazmadı (reddedildi, kurallar değişmiş, değişecek kayıt kalmamış, yer yok) | Adım yoktur; daha eskisi son yapılandır. "Yeniden dene" onu yeni bir adım yapar |
+| Geri alınıyor (hangisinden başlatılmış olursa olsun) | Hiçbir şey; aynı sözü söyler. Daha eskisine dokunmaz |
+| Geri alınıp alınmadığı bilinmiyor | Hiçbir şey; önce şeritteki "Yeniden dene"ye basmasını söyler |
+| Geri alma yer bulamadı ya da reddedildi, hiçbir kayıt değişmedi | Aynı isteği yeniden gönderir |
+| Geri alındı (hangisinden olursa olsun) | Daha eski adımı geri alır |
+| Başkası geri almış, yetki kalkmış ya da geri dönecek kayıt kalmamış | Bunu söyler, adım düşer; daha eskisi sonraki basışındır |
+
+- **Uygulamadan sonra bir şey yazıldıysa** önce o geri alınır, sonra uygulama. Kural yazılınca şeritteki "Geri al" düğmesi gider (4c), Ctrl+Z'nin adımı durur: aynı işlemi geri alır.
+- **Geri alma sürerken yazılan** daha yenidir, Ctrl+Z onu geri alır.
+- **Önünde bekleyen basış varsa** (bir hücrenin geri alması yolda) uygulamanın geri alması sırasını bekler; sonraki Ctrl+Z'ler yine "geri alınıyor" der. Öndeki olmazsa o da düşer (§2).
+- **Şeritte başka bir iş sürüyorsa** (aynı kural türünün başka tablosundan başlatılmış) geri alma başlamaz, bu söylenir ve adım durur.
+- **Ctrl+Y uygulamayı yinelemez.** Geri alma bitince şerit yeniden sayar; kişi sayıyı görüp yeniden "Uygula" der. Ctrl+Y bunu söyler, uygulama yinelenecekler arasında durur ve ardındakilere geçilmez. Geri alma sürerken de geçilmez.
+- **Şerit üstünde de çalışır.** "Uygula"ya basınca odak şeritte kalır; Ctrl+Z ve Ctrl+Y orada da tablonunkidir. Şeritte yazı kutusu yoktur.
+- **Soru sorulmaz:** uygulama kayıt açmaz, geri alınması da kayıt silmez.
+- **Şeridi olmayan** (uygulama yetkisi olmayan) kişide hiçbir şey değişmez: uygulama onun yaptığı değildir. Sayfa yenilenince uygulamanın adımı da ötekiler gibi gider.
+
+Kodda: adımın hali ve cümleyi seçen her şey `grid/write/rules-step.ts` içindedir (saf). Şerit olup biteni `RulesNews` ile söyler (`StandingRun.follow`), kuyruk geri almayı yalnız `undoing` ile ister.
 
 ## Proje sahibine sorulanlar
 

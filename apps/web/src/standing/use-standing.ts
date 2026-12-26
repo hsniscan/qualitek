@@ -42,6 +42,15 @@ export function useStanding(options: StandingOptions): StandingRun | null {
     [run, onOtherPerson],
   )
 
+  // Not taken back when the page goes: what becomes of the rules is told all the same.
+  const { id: table } = view
+  useEffect(() => {
+    if (run === null || store === undefined) return
+    run.follow((news) => {
+      store.ruled(table, news, () => run.undoOf(news.id))
+    })
+  }, [run, store, table])
+
   useEffect(() => {
     if (run === null || !isAdding) return undefined
     run.stir('window')

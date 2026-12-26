@@ -67,6 +67,8 @@ type Whole =
   | 'not_changed'
   | 'box_open'
   | 'none'
+  | OfRules
+type OfRules = Extract<UndoCode, `rules_${string}`>
 
 export interface NoticeText {
   /** What was done. */
@@ -163,6 +165,13 @@ export function noticeText(
     const place = listOf([row, ...cells.map(nameOf)])
     return place === '' ? capital(text, locale) : say('with_reason', { place, reason: text })
   }
+  if (notice.rules !== undefined && stayed === null) {
+    const { skipped } = notice.rules
+    return {
+      done: say(skipped === 0 ? 'rules_undone' : 'rules_undone_some', { n: skipped }),
+      failed: '',
+    }
+  }
   if (notice.moved !== undefined && stayed === null) return { done: movedText(), failed: '' }
   const isDone = stayed === null || notice.done.length > 0 || opening?.isDone === true
   const what = insteadText(notice.done[0]) ?? placed
@@ -226,6 +235,18 @@ export function noticeText(
         return say('box_open')
       case 'none':
         return say(of(['none', 'none_redo']))
+      case 'rules_applying':
+      case 'rules_undoing':
+      case 'rules_unsure':
+      case 'rules_lost':
+      case 'rules_undo_unsure':
+      case 'rules_busy':
+      case 'rules_again':
+      case 'rules_none_left':
+      case 'rules_before':
+      case 'rules_refused':
+      case 'rules_nothing_done':
+        return say(code)
     }
   }
   // It is on its way: nothing has failed.
@@ -243,9 +264,9 @@ export function noticeText(
   return { done, failed: [...(failed === '' ? [] : [failed]), ...passed].join(' ') }
 }
 
-type Coming = (typeof UNDER_WAY)[keyof typeof UNDER_WAY]
-const isComing = (code: UndoCode): code is Coming =>
-  (Object.values(UNDER_WAY) as readonly UndoCode[]).includes(code)
+type Coming = (typeof UNDER_WAY)[keyof typeof UNDER_WAY] | 'rules_applying' | 'rules_undoing'
+const COMING: readonly UndoCode[] = [...Object.values(UNDER_WAY), 'rules_applying', 'rules_undoing']
+const isComing = (code: UndoCode): code is Coming => COMING.includes(code)
 
 const NO_CELL: NoticeCell = { spot: { field: '' } }
 const isWhole = (code: UndoCode): code is Whole => !Object.hasOwn(REASONS, code)

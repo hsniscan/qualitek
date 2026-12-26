@@ -29,14 +29,22 @@ export type WholeKind = 'opening' | 'deletion' | 'return'
 /** What a window does with a record that is there; `change`: several of its cells at once. */
 export type WindowDid = 'deletion' | 'return' | 'change'
 
+/**
+ * Of the rules that were put to the records that stand. `applied`: they were, and it can be undone. `unsure`: no answer
+ * came, and the strip over the table can still find it out; `lost`: it cannot any more. `undo_unsure`: the same of its
+ * undoing.
+ */
+export type RulesAre = 'applying' | 'applied' | 'unsure' | 'lost' | 'undoing' | 'undo_unsure'
+
 export interface Step {
   /** That of its write in the queue; of a record that was opened in a window its own. */
   readonly id: string
   /**
    * `opening`, `deletion` and `return` are of the record itself; the last is out of the bin. `unsure`: from a window that
-   * was closed before anybody knew what came of it (`wanted`).
+   * was closed before anybody knew what came of it (`wanted`). `rules`: of many records at once, by the strip over the
+   * table (rules-step.ts).
    */
-  readonly kind: 'cell' | WholeKind | 'unsure'
+  readonly kind: 'cell' | WholeKind | 'unsure' | 'rules'
   readonly view: string
   readonly record: string
   /** When it was typed, undone or done again last, counted. Another number: it is not the same step any more. */
@@ -69,6 +77,8 @@ export interface Step {
    */
   readonly isUnderWay?: true
   readonly of?: OtherType
+  /** Of `rules`. `since`: when its undoing was asked for, counted with the places; until its end is known. */
+  readonly rules?: { readonly is: RulesAre; readonly since?: number }
 }
 
 /** Somebody has pressed: bound to its step at once, whatever is typed until its turn comes. */
@@ -122,13 +132,14 @@ export function isBroughtBack({ all }: Steps, record: string): boolean {
 /** With nothing that may not be there. */
 export const bare = (step: Step): Step => {
   const { id, kind, view, record, place, isUndone, operation, cells } = step
-  const { of, wanted, isAgain, isBack, isUnderWay } = step
+  const { of, wanted, isAgain, isBack, isUnderWay, rules } = step
   const own = {
     ...{ id, kind, view, record, place, isUndone, operation, cells },
     ...(wanted === undefined ? {} : { wanted }),
     ...(isAgain === undefined ? {} : { isAgain }),
     ...(isBack === undefined ? {} : { isBack }),
     ...(isUnderWay === undefined ? {} : { isUnderWay }),
+    ...(rules === undefined ? {} : { rules }),
   }
   return of === undefined ? own : { ...own, of }
 }
@@ -169,9 +180,17 @@ export const asIfDone = (steps: Steps): readonly Step[] =>
     // What they delete by it they do not bring back.
     if (way === 'undo' && deletes(one.kind, way) && one.canDelete === false)
       return withoutRedo(all, one)
-    const next = { ...one, isUndone: way === 'undo', place: at }
+    // That takes long, and nobody goes past it before its end is known.
+    const next: Step =
+      one.kind === 'rules'
+        ? { ...one, rules: { is: 'undoing', since: at } }
+        : { ...one, isUndone: way === 'undo', place: at }
     return all.map((other) => (other === one ? next : other))
   }, steps.all)
+
+/** When it was undone, or that was asked for; null: it is not. */
+const undoneAt = ({ isUndone, place, rules }: Step): number | null =>
+  isUndone ? place : (rules?.since ?? null)
 
 /** What is undone next in the table, or done again; `all`: as `asIfDone` has them. */
 export function nextStep(
@@ -181,12 +200,14 @@ export function nextStep(
   all: readonly Step[] = asIfDone(steps),
 ): Step | undefined {
   const since = typedIn(steps, view)
-  const here = all.filter((one) => {
-    if (one.view !== view || one.isUndone !== (way === 'redo')) return false
-    return way === 'undo' || one.place > since
-  })
+  const own = all.filter((one) => one.view === view)
   // In the order they were undone: the record first, and then what was in it.
-  if (way === 'redo') return here.toSorted((a, b) => a.place - b.place).at(-1)
+  if (way === 'redo')
+    return own
+      .filter((one) => (undoneAt(one) ?? 0) > since)
+      .toSorted((a, b) => (undoneAt(a) ?? 0) - (undoneAt(b) ?? 0))
+      .at(-1)
+  const here = own.filter(({ isUndone }) => !isUndone)
   const rank = ({ kind }: Step): number => (kind === 'cell' ? 1 : 0)
   // Of the same place the one that came later into the list; an opening before its cells.
   return here.toSorted((a, b) => placeOf(all, a) - placeOf(all, b) || rank(a) - rank(b)).at(-1)
@@ -200,7 +221,7 @@ export function onItsWay(steps: Steps, view: string, way: Way): Step | undefined
 }
 
 /** Something was typed in the table: what was undone there before is not done again. */
-const withTyping = (steps: Steps, view: string): Steps => ({
+export const withTyping = (steps: Steps, view: string): Steps => ({
   ...steps,
   count: steps.count + 1,
   typedAt: new Map([...steps.typedAt, [view, steps.count + 1]]),
@@ -467,7 +488,9 @@ export const withLefts = (steps: Steps, one: Pending, behind: (queue: Queue) => 
 
 /** Nothing is left of it in the queue, and nothing was written. */
 function isOver(queue: Queue, { id, kind, operation, left }: Step): boolean {
-  if (operation !== null || left !== undefined || kind === 'unsure') return false
+  // The strip says what becomes of the rules.
+  if (operation !== null || left !== undefined || kind === 'unsure' || kind === 'rules')
+    return false
   const one = queue.find((other) => other.id === id)
   if (one === undefined) return true
   // The person has emptied the row again: it is as if they had never been in it.
@@ -508,5 +531,7 @@ export const forgottenSteps = (steps: Steps): Steps => ({
 export const writtenSteps = (steps: Steps): Steps => ({
   ...steps,
   presses: [],
-  all: steps.all.filter(({ operation, kind }) => operation !== null || kind === 'unsure'),
+  all: steps.all.filter(
+    ({ operation, kind }) => operation !== null || kind === 'unsure' || kind === 'rules',
+  ),
 })

@@ -146,6 +146,21 @@ export const undoTr = {
   none: 'Bu tabloda geri alınacak değişikliğiniz yok. Eski değişiklikler satırın geçmişindedir.',
   none_redo: 'Bu tabloda yinelenecek bir şey yok.',
   box_open: 'Önce açık hücredeki yazınızı Enter ile bitirin ya da Esc ile bırakın.',
+  rules_applying: 'Kurallar kayıtlara uygulanıyor; bitince geri alabilirsiniz.',
+  rules_undoing: 'Kuralların değiştirdiği kayıtlar geri alınıyor…',
+  rules_unsure:
+    'Geri alınmadı. Kurallar uygulandı mı bilinmiyor; önce üstteki “Yeniden dene”ye basın.',
+  rules_lost: 'Kuralların uygulanıp uygulanmadığı bilinmiyor, kayıtlara bakın.',
+  rules_undo_unsure: 'Kayıtlar geri alındı mı bilinmiyor; önce üstteki “Yeniden dene”ye basın.',
+  rules_busy: 'Geri alınmadı. Üstteki şeritte başka bir iş bitmedi; bitince yeniden basın.',
+  rules_again: 'Yinelenmedi. Kuralları yeniden uygulamak için üstteki “Uygula”ya basın.',
+  rules_none_left: 'Geri alınmadı. Kuralların değiştirdiği kayıtlar sonradan değişmiş.',
+  rules_before: 'Geri alınmadı. Kuralların değiştirdiği kayıtlar daha önce geri alınmış.',
+  rules_refused: 'Geri alınmadı. Kuralların değiştirdiği kayıtları geri alamıyorsunuz.',
+  rules_nothing_done: 'Geri alınmadı, hiçbir kayıt değişmedi. Nedeni üstteki şeritte yazıyor.',
+  rules_undone: 'Kuralların değiştirdiği kayıtlar geri alındı.',
+  rules_undone_some:
+    'Kuralların değiştirdiği kayıtlar geri alındı; sonradan değişen {n} kayıt tam geri dönmedi.',
   passed_one: 'Sonraki basışınız da işlenmedi.',
   passed_over: 'Sonraki {n} basışınız da işlenmedi.',
 } as const
@@ -299,6 +314,23 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
   none: 'There is no change of yours to undo in this table. Older changes are in the history of the row.',
   none_redo: 'There is nothing to redo in this table.',
   box_open: 'Finish what you are typing in the open cell with Enter first, or leave it with Esc.',
+  rules_applying: 'The rules are being applied to the records; you can undo that when it is done.',
+  rules_undoing: 'Undoing what the rules changed…',
+  rules_unsure:
+    'Not undone. It is not known whether the rules were applied; first press “Try again” in the strip above.',
+  rules_lost: 'It is not known whether the rules were applied, look at the records.',
+  rules_undo_unsure:
+    'It is not known whether the records were changed back; first press “Try again” in the strip above.',
+  rules_busy:
+    'Not undone. Something else in the strip above is not finished; press again when it is.',
+  rules_again: 'Not redone. To apply the rules again, press “Apply” in the strip above.',
+  rules_none_left: 'Not undone. The records the rules changed were changed again since.',
+  rules_before: 'Not undone. What the rules changed has been undone already.',
+  rules_refused: 'Not undone. You cannot undo what the rules changed.',
+  rules_nothing_done: 'Not undone, no record was changed. The strip above says why.',
+  rules_undone: 'What the rules changed was undone.',
+  rules_undone_some:
+    'What the rules changed was undone; records changed since and not restored completely: {n}.',
   passed_one: 'The press after it was not carried out either.',
   passed_over: 'The {n} presses after it were not carried out either.',
 }
