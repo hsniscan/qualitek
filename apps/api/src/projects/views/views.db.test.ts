@@ -160,6 +160,7 @@ describe('a table', () => {
           with: [
             ...['line', 'area', 'spool', 'piping_class', 'fluid_code', 'size_inch', 'thickness_mm'],
           ],
+          gives: ['line', 'area'].map((name) => ({ path: name, from: name })),
         },
         ...[{ path: 'location' }, { path: 'weld_type' }],
       ],

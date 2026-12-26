@@ -44,6 +44,18 @@ const isUnder = (queue: Queue, record: string): boolean =>
 export const isGiven = (queue: Queue, one: Pending, spot: CellSpot): boolean =>
   spot.gives !== undefined && (one.empties !== undefined || isUnder(queue, one.record))
 
+/** A linked record may give the cell something, and nobody knows yet what: empty as it looks, that is no value. */
+export const isAwaited = (queue: Queue, record: string, key: string): boolean =>
+  queue.some(
+    (one) =>
+      one.record === record &&
+      one.phase === 'lookup' &&
+      one.cells.some(
+        ({ spot }) =>
+          isGiven(queue, one, spot) && spot.gives?.some((given) => spotKey(given.spot) === key),
+      ),
+  )
+
 /** What the record in `cell` gives to the spot; null: nothing, or it is not known. */
 export function givenTo(cell: NewCell, key: string): NewCell | null {
   const given = cell.spot.gives?.find(({ spot }) => spotKey(spot) === key)

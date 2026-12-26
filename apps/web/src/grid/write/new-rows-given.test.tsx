@@ -2,7 +2,8 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cellAt, click, press, query, setupGrid } from '../test-support.tsx'
 import { giving, GIVING, openGiving } from './test-given.ts'
-import type { Grouped } from './test-groups.tsx'
+import type { GridView } from '../types.ts'
+import type { Grouped, Option } from './test-groups.tsx'
 import { add, at, button, lines, says, typeAt, values } from './test-new-rows.ts'
 import { box, placeOf, settle, typeInto, type WoodsOptions } from './test-table.tsx'
 import { createLocks, createStorage } from './test-writes.ts'
@@ -19,6 +20,14 @@ afterEach(() => {
 })
 
 const GIVEN = ['Bölge', 'Boy', 'Bakan'] as const
+/** As the definition was before a drawing could give anything. */
+const BEFORE: GridView = {
+  ...GIVING,
+  create: {
+    ...{ label: {}, preset: [], next: 'tree_no' },
+    carry: [{ path: 'species' }, { path: 'plot_of', with: ['plot', 'height', 'keeper'] }],
+  },
+}
 const shown = (row = 0): readonly string[] => GIVEN.map((name) => says(row, name))
 const isItalic = (row: number, name: string): boolean =>
   at(row, name).className.includes('is-carried')
@@ -211,6 +220,91 @@ it('keeps the parcel the table is filtered by, and does not look for it again', 
   expect(woods.asked.names).toEqual([])
 })
 
+describe.each([
+  ['whose drawings give something', GIVING, ['12 m', 'H-1']],
+  ['as it was before', BEFORE, ['7 m', '']],
+] as const)('in a table filtered by a drawing, %s,', (_what, view, second) => {
+  const PARCELS: readonly Option[] = [
+    { id: 'p1', label: 'P-1', of: 'c1' },
+    { id: 'p2', label: 'P-1', of: 'c2' },
+  ]
+  const filtered = (options: Partial<Parameters<typeof openGiving>[0]> = {}): Promise<Grouped> =>
+    openGiving({
+      ...{ view, given: { plot_of: 'c1' }, added: giving().set('plot', PARCELS) },
+      ...options,
+    })
+  const firstOf = async (options?: Parameters<typeof filtered>[0]): Promise<Grouped> => {
+    const woods = await filtered(options)
+    add()
+    await settle()
+    typeInto('T-1')
+    press('Tab')
+    await put(0, 'Parsel', 'P-1')
+    await put(0, 'Boy', '7')
+    return woods
+  }
+  const accept = async (row: number): Promise<void> => {
+    click(at(row, 'Ağaç no'))
+    press('Enter')
+    press('Enter')
+    press('Escape')
+    await settle()
+  }
+  const PLOT = { plot_of: { id: 'c1' }, plot: { id: 'p1' } }
+
+  it.each(['is still open', 'is saved'])(
+    'the button brings along what hangs on it, when the row before %s; nothing is asked again',
+    async (how) => {
+      const woods = await firstOf()
+      if (how === 'is saved') await away()
+      expect(woods.opened).toHaveLength(how === 'is saved' ? 1 : 0)
+      const asked = woods.asked.lists.length
+      add()
+      // At once, and still when all answers are there.
+      expect([says(1, 'Bölge'), says(1, 'Parsel')]).toEqual(['C-1', 'P-1'])
+      await settle()
+      expect([says(1, 'Parsel'), says(1, 'Boy'), says(1, 'Bakan')]).toEqual(['P-1', ...second])
+      expect(isItalic(1, 'Parsel')).toBe(true)
+      await accept(1)
+      expect(values(woods)).toMatchObject([
+        { tree_no: 'T-1', ...PLOT, height: 7 },
+        { tree_no: 'T-2', ...PLOT, height: Number.parseInt(second[0]) },
+      ])
+      expect(woods.asked.lists).toHaveLength(asked)
+    },
+  )
+
+  it('nothing of another drawing comes along with the button', async () => {
+    const woods = await firstOf()
+    await put(0, 'Bölge', 'C-2')
+    await put(0, 'Parsel', 'P-1')
+    add()
+    await settle()
+    expect([says(1, 'Bölge'), says(1, 'Parsel')]).toEqual(['C-1', ''])
+    expect(says(1, 'Boy')).toBe(view === GIVING ? '12 m' : '')
+    await accept(1)
+    expect(values(woods).at(-1)).not.toHaveProperty('plot')
+  })
+
+  it('also while nobody knows yet what the drawing has', async () => {
+    const woods = await filtered()
+    woods.asked.held = []
+    add()
+    await settle()
+    typeInto('T-1')
+    press('Tab')
+    await put(0, 'Parsel', 'P-1')
+    add()
+    await settle()
+    for (const one of woods.asked.held.splice(0)) one()
+    woods.asked.held = null
+    await settle()
+    expect(says(1, 'Parsel')).toBe('P-1')
+    await accept(1)
+    expect(values(woods)).toMatchObject([PLOT, PLOT])
+  })
+})
+
 describe('while nobody knows yet what the drawing has', () => {
   it('nothing stands there, and the row waits; then it is there, and goes', async () => {
     const slow = slowly()
@@ -293,6 +387,62 @@ describe('while nobody knows yet what the drawing has', () => {
     expect(shown()).toEqual(['C-2', '', ''])
     await away()
     expect(values(woods)).toMatchObject([{ height: null }])
+  })
+})
+
+describe('Delete, while nobody knows yet what the drawing has,', () => {
+  it('in a new row leaves the cell empty: it looks so, and that is what they want', async () => {
+    const slow = slowly()
+    const woods = await openGiving({ beforeNames: slow.wait })
+    add()
+    typeInto('T-1')
+    press('Tab')
+    await put(0, 'Bölge', 'C-1')
+    click(at(0, 'Boy'))
+    press('Delete')
+    await slow.go()
+    expect(shown()).toEqual(['C-1', '', 'H-1'])
+    await away()
+    expect(values(woods)).toMatchObject([{ height: null, ...keeper('h1') }])
+  })
+
+  it('in a row that is on its way does so too', async () => {
+    const [slow, names] = [slowly(), slowly()]
+    let isLate = false
+    const woods = await first(
+      'C-3',
+      openGiving({
+        beforeNew: slow.wait,
+        beforeNames: () => (isLate ? names.wait() : Promise.resolve()),
+      }),
+    )
+    await away()
+    isLate = true
+    await put(0, 'Bölge', 'C-1')
+    click(at(0, 'Boy'))
+    press('Delete')
+    await names.go()
+    await slow.go()
+    await names.go()
+    expect(shown()).toEqual(['C-1', '', 'H-1'])
+    // whatever was sent with the drawing before it
+    const last = woods.sent.findLast(({ changes }) => Object.hasOwn(changes, 'height'))
+    expect(last?.changes).toEqual({ height: null })
+  })
+
+  it('in a cell the drawing says nothing of writes nothing', async () => {
+    const slow = slowly()
+    const woods = await openGiving({ beforeNames: slow.wait })
+    add()
+    typeInto('T-1')
+    press('Tab')
+    await put(0, 'Bölge', 'C-1')
+    click(at(0, 'Tür'))
+    press('Delete')
+    await away()
+    await slow.go()
+    expect(woods.opened).toHaveLength(1)
+    expect(values(woods)[0]).not.toHaveProperty('species')
   })
 })
 
@@ -411,45 +561,46 @@ describe('a page that is loaded again', () => {
   })
 })
 
-it('is asked anew after this person has changed the drawing itself', async () => {
-  const added = giving()
-  const opened = await openGiving({ added })
-  // any record they can write into will do
-  const { id, version, key, values: was } = opened.rowAtServer(3)
-  const has = (tall: number): void => {
-    added.set('plot_of', [{ id, label: 'C-1', gives: { tall } }])
-  }
-  has(12)
-  const woods = await first('C-1', Promise.resolve(opened))
-  await away()
-  const view = { id: 'groves', type: 'grove', columns: ['height'], spots: [{ field: 'height' }] }
-  const row = { id, version, key, closed: [], values: was }
-  act(() => {
-    woods.writes.store.write(
-      { view, record: id, spot: { field: 'height' }, row },
-      { text: '50', value: 50 },
-    )
-  })
-  await settle()
-  expect(woods.sent).toHaveLength(1)
-  has(50)
-  add()
-  await settle()
-  expect(woods.asked.lists).toEqual([{ field: 'plot_of', for: 'write', ids: [id] }])
-  expect(says(1, 'Boy')).toBe('50 m')
-  click(at(1, 'Ağaç no'))
-  press('Enter')
-  press('Enter')
-  press('Escape')
-  await settle()
-  expect(says(2, 'Boy')).toBe('50 m')
-  expect(woods.asked.lists).toHaveLength(1)
-})
+it.each(['saved', 'still open'])(
+  'is asked anew after this person has changed the drawing itself, the row before being %s',
+  async (how) => {
+    const added = giving()
+    const opened = await openGiving({ added })
+    // any record they can write into will do
+    const { id, version, key, values: was } = opened.rowAtServer(3)
+    const has = (tall: number): void => {
+      added.set('plot_of', [{ id, label: 'C-1', gives: { tall } }])
+    }
+    has(12)
+    const woods = await first('C-1', Promise.resolve(opened))
+    if (how === 'saved') await away()
+    const view = { id: 'groves', type: 'grove', columns: ['height'], spots: [{ field: 'height' }] }
+    const row = { id, version, key, closed: [], values: was }
+    act(() => {
+      woods.writes.store.write(
+        { view, record: id, spot: { field: 'height' }, row },
+        { text: '50', value: 50 },
+      )
+    })
+    await settle()
+    expect(woods.sent).toHaveLength(1)
+    has(50)
+    add()
+    await settle()
+    expect(woods.asked.lists).toEqual([{ field: 'plot_of', for: 'write', ids: [id] }])
+    expect(says(1, 'Boy')).toBe('50 m')
+    click(at(1, 'Ağaç no'))
+    press('Enter')
+    press('Enter')
+    press('Escape')
+    await settle()
+    expect(says(2, 'Boy')).toBe('50 m')
+    expect(woods.asked.lists).toHaveLength(1)
+  },
+)
 
 it('is nothing in a table whose definition does not say so: as it was', async () => {
-  const carry = [{ path: 'species' }, { path: 'plot_of', with: ['plot', 'height', 'keeper'] }]
-  const create = { ...GIVING.create, label: {}, preset: [], next: 'tree_no', carry }
-  const woods = await first('C-1', openGiving({ view: { ...GIVING, create } }))
+  const woods = await first('C-1', openGiving({ view: BEFORE }))
   expect(shown()).toEqual(['C-1', '', ''])
   await put(0, 'Boy', '7')
   await next()

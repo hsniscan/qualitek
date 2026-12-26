@@ -91,6 +91,7 @@ export async function numberLines(
     const no = String(1 + (n % 5))
     return { text: `${isos[(n * 3) % isos.length]?.[0] ?? ''} / SP01 / W0${no}` }
   })
+  const drawings = isos.slice(0, 1000).map(([text]): TextAsked => ({ text }))
   const resolves = Object.entries(people).flatMap(([name, who]) => {
     const access = accessOf(who as (typeof WHO)['sub'])
     const reader = readerOf(access)
@@ -109,6 +110,9 @@ export async function numberLines(
       ]
     }
     return [
+      // with what it gives to a new weld
+      ...line('weld', 'iso', 'bir izometri', drawings.slice(0, 1)),
+      ...line('weld', 'iso', '1.000 izometri', drawings),
       ...line('weld', 'spool', 'bir spool, izometrisiyle', short.slice(0, 1)),
       ...line('weld', 'spool', '1.000 spool, izometrisiyle', short),
       ...line('weld', 'spool', '1.000 spool, tam numarayla', whole),

@@ -759,7 +759,7 @@ Okunuşu: "BW ve GW kaynaklarında, 2 inç ve üstünde: RT %10".
 ```
 
 - `carry`: değeri önceki yeni satırdan gelen alanlar. `with` içindekiler de gelir, ama `field` bağı başka bir kayda çevrilince boşalır: eski izometrinin spool'u yenisinde kalmasın.
-- `with` içinde `{ "field": "area", "from": "area" }`: değer bağlı kaydın `from` alanından gelir; onda boşsa öteki `with` alanları gibi önceki satırdan. Kişinin yazdığı ya da boşalttığı hücreye dokunulmaz, satır değer gelmeden kaydolmaz (karar 0024 §5.1). `from` bağlı türün kendi alanıdır; iki alanın tipi, seçenek listesi, hedef türü ve birimi aynı olur, ikisi de tek değerlidir. Kişi `from` alanını görmüyorsa bu yazım yokmuş gibidir.
+- `with` içinde `{ "field": "area", "from": "area" }`: değer bağlı kaydın `from` alanından gelir; onda boşsa öteki `with` alanları gibi önceki satırdan. Kişinin yazdığı ya da boşalttığı hücreye dokunulmaz, satır değer gelmeden kaydolmaz (karar 0024 §5.1). `from` bağlı türün kendi alanıdır; iki alanın tipi, seçenek listesi, hedef türü, birimi, en az ve en çok değeri, ondalık basamağı ve yazım kalıbı aynı olur, ikisi de tek değerlidir. Kişi `from` alanını görmüyorsa bu yazım yokmuş gibidir.
 - `next`: sayıyla biten metin alanı; bir önceki satırınkinin bir fazlası önerilir.
 - Her ad kaydın **kendi** alanıdır, tabloda sütunu vardır (yoksa değer görünmeden gelirdi) ve hücreye yazılabilen bir alandır; hesaplanan, otomatik ve dosya alanı olmaz. Grup alanı (`side_1.material_grade`) ve sıralı yer (`welders[0]`) yazılabilir. Bir alan `new_row` içinde bir kez geçer. Çalışan bir arama kuralının yazdığı alan buraya yazılsa da taşınmaz: önceki satırın oranı, yeni satırda kişinin yazdığı sayılırdı (karar 0030).
 - `with` taşıyan alan bağdır.

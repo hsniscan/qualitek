@@ -2,7 +2,7 @@
  * Break cases of `describe` and `new_row` (validator/cell-entry.ts; decision 0024 §3, §5; tools/break_cell_entry.py),
  * and of `happened` of a date, which the schema alone refuses.
  */
-import { at, e } from './break-case-helpers.ts'
+import { at, e, LABEL } from './break-case-helpers.ts'
 import type { DefinitionCase, Expect, Obj } from './break-case-helpers.ts'
 
 const WELDER = 'record_types.welder.describe'
@@ -282,6 +282,46 @@ const FROM_CASES: readonly DefinitionCase[] = [
   refusedShape('z34_new_row_from_without_field', 'a value of the isometric is given to nothing', {
     from: 'area',
   }),
+  entryCase(
+    [
+      'z35_new_row_from_wider',
+      'the diameter of a new weld, at most 60, comes from one without an end',
+    ],
+    (d) => {
+      at(d, 'record_types.weld.fields.size_inch')['max'] = 60
+      given({ field: 'size_inch', from: 'size_inch' })(d)
+    },
+    [
+      ...(['new_row_from_other_kind', GIVEN] as const),
+      "'size_inch' cannot be given 'size_inch' of 'isometric': not the same max",
+    ],
+  ),
+  entryCase(
+    [
+      'z36_new_row_from_other_pattern',
+      'the area of a new weld comes from one that is written in another way',
+    ],
+    (d) => {
+      for (const [type, pattern] of Object.entries({ isometric: '^P', weld: '^T' }))
+        at(d, `record_types.${type}.fields`)['area'] = { type: 'text', label: LABEL, pattern }
+      given({ field: 'area', from: 'area' })(d)
+    },
+    [
+      ...(['new_row_from_other_kind', GIVEN] as const),
+      "'area' cannot be given 'area' of 'isometric': not the same pattern",
+    ],
+  ),
+  entryCase(
+    ['z37_new_row_from_many_linked', 'the one area of a new weld comes from several isometrics'],
+    (d) => {
+      at(d, 'record_types.weld.fields.iso')['many'] = true
+      given({ field: 'area', from: 'area' })(d)
+    },
+    [
+      ...(['new_row_from_several', GIVEN] as const),
+      "'area' is given one value of one record, and one of the fields takes several",
+    ],
+  ),
 ]
 
 const WELD = 'record_types.weld.fields'

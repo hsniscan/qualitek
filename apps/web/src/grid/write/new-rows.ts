@@ -60,6 +60,15 @@ interface Begun {
 }
 const NOTHING: Begun = { cells: new Map(), waits: new Map() }
 
+/** What the cell begins with, as `plainOf` has it; also of a record of which more is asked than which one it is. */
+function plainIn({ cells, waits }: Begun, key: string): string {
+  const cell = cells.get(key)
+  if (cell !== undefined) return plainOf(cell.value)
+  const { cell: known, trouble = null } = waits.get(key) ?? {}
+  const [part, ...more] = known?.look?.parts ?? []
+  return trouble === null && more.length === 0 ? plainOf(part?.id) : ''
+}
+
 /** Of a name: what it was called there, the cell it came with, and beside what it was found. */
 interface Along {
   readonly name?: string | undefined
@@ -229,14 +238,17 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       return found.reduce((all, one) => (one === null ? all : withCell(all, one)), begun)
     }, NOTHING)
 
-  /** Only these are shown: another record in the cell than the one that came along, and what hangs on that goes. */
+  /**
+   * Only these are shown: another record in the cell than the one that came along, and what hangs on that goes. The same
+   * one stays as it came, with all that is known of it.
+   */
   const givenTo = (begun: Begun, given: GivenValues): Begun =>
     Object.entries(given).reduce((all, [path, value]) => {
       const column = comesAlong(path) ? typed.find((one) => one.path === path) : undefined
       const spot = column === undefined ? null : spotOf(column)
       if (column === undefined || spot === null || !isUsed(value)) return all
       const key = spotKey(spot)
-      if (plainOf(all.cells.get(key)?.value) === plainOf(value)) return all
+      if (plainIn(all, key) === plainOf(value)) return all
       const stays = (at: string, { on }: NewCell): boolean => at !== key && on !== key
       return withCell(
         {

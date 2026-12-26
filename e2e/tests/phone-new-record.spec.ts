@@ -6,6 +6,7 @@ import { person } from '../src/people.ts'
 import { accept, addParty, invite, openProject, register } from '../src/requests.ts'
 import { button } from '../src/screens.ts'
 import type { Visitor } from '../src/visitor.ts'
+import { offerFilterByDrawing } from '../src/weld-cells.ts'
 import { weldLog } from '../src/weld-log.ts'
 
 // New welds typed with a finger on a screen as wide as that of a phone (decision 0024, section 10.7), by the quality
@@ -300,6 +301,34 @@ test('a drawing that is not there is opened from the page, and the weld is linke
   await expect(page_(page)).toHaveCount(0)
   await expect(page.locator('.grid-row.is-new .grid-saved')).toBeVisible()
   expect(await added()).toEqual(['W90'])
+
+  await test.step('in a table filtered by a drawing the next weld has the spool and the diameter of the one before', async () => {
+    await offerFilterByDrawing(page)
+    await page.reload()
+    await button(page, 'Süzgeçler').tap()
+    await button(page, 'Isometric').tap()
+    await page.getByRole('checkbox', { name: 'ISO-01001' }).tap()
+    await button(page, 'Kayıtları göster').last().tap()
+    await expect(page.locator('.grid-status')).toContainText('10 kayıt')
+
+    await fillWeld(page, 'W80')
+    await look(page)
+    await button(page_(page), 'Kaydet').tap()
+    await expect(page_(page)).toHaveCount(0)
+    // The button again, and the one that goes on from there.
+    await button(page, 'Yeni Weld').tap()
+    for (const no of ['W81', 'W82']) {
+      await expect(value(page, 'Weld no')).toHaveText(no)
+      const said = ['Isometric', 'Spool', 'Diameter', 'Area'].map((name) => value(page, name))
+      expect(await Promise.all(said.map((one) => one.innerText()))).toEqual([
+        ...['ISO-01001', 'SP-01', '6 in', 'Area 01'],
+      ])
+      await look(page)
+      await button(page_(page), no === 'W81' ? 'Kaydet ve sıradaki' : 'Kaydet').tap()
+    }
+    await expect(page_(page)).toHaveCount(0)
+    await expect.poll(added).toEqual(['W80', 'W81', 'W82', 'W90'])
+  })
 })
 
 test('three welds as fast as the buttons let them, and one with a field that is wrong', async ({

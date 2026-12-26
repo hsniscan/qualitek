@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Callable
 
+LABEL = {"tr": "x", "en": "x"}
+
 
 def describe(d, fields, rt="welder"):
     d["record_types"][rt]["describe"] = fields
@@ -190,6 +192,25 @@ def z34_new_row_from_without_field(d):
     return "a value of the isometric is given to nothing"
 
 
+def z35_new_row_from_wider(d):
+    d["record_types"]["weld"]["fields"]["size_inch"]["max"] = 60
+    given(d, {"field": "size_inch", "from": "size_inch"})
+    return "the diameter of a new weld, at most 60, comes from one without an end"
+
+
+def z36_new_row_from_other_pattern(d):
+    for name, pattern in (("isometric", "^P"), ("weld", "^T")):
+        d["record_types"][name]["fields"]["area"] = {"type": "text", "label": LABEL, "pattern": pattern}
+    given(d, {"field": "area", "from": "area"})
+    return "the area of a new weld comes from one that is written in another way"
+
+
+def z37_new_row_from_many_linked(d):
+    d["record_types"]["weld"]["fields"]["iso"]["many"] = True
+    given(d, {"field": "area", "from": "area"})
+    return "the one area of a new weld comes from several isometrics"
+
+
 def ok_cell_entry(d):  # positive: all that both can say, a field of a group and a place of a link among it
     describe(d, ["name", "company", "status"])
     new_row(d, {"carry": ["company", {"field": "iso", "with": ["line", "area", "spool", "piping_class", "size_inch"]},
@@ -243,4 +264,7 @@ CELL_ENTRY_EXPECT: dict[Callable, str] = {
     z33_new_row_from_not_a_column: f"{ROW}.carry[0].with: 'position' is not in the view's columns",
     z34_new_row_from_without_field: "views/weld_log_grid/new_row/carry/0/with/0:",
     z24_happened_with_time: "('happened' was unexpected)",
+    z35_new_row_from_wider: f"{ROW}.carry[0].with: 'size_inch' cannot be given 'size_inch' of 'isometric': not the same max",
+    z36_new_row_from_other_pattern: f"{ROW}.carry[0].with: 'area' cannot be given 'area' of 'isometric': not the same pattern",
+    z37_new_row_from_many_linked: f"{ROW}.carry[0].with: 'area' is given one value of one record, and one of the fields takes several",
 }

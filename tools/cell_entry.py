@@ -78,8 +78,8 @@ def check_carried(v, w: str, rt: str, view: dict, path: str):
     return f
 
 
-# What two fields have to agree on for one to be given the value of the other.
-SAME = ("type", "options", "to", "unit", "roles")
+# What two fields have to agree on for one to be given the value of the other: what the one may say the other may.
+SAME = ("type", "options", "to", "unit", "roles", "min", "max", "decimals", "pattern")
 
 
 def check_from(v, w: str, link: dict, f: dict, entry: dict) -> None:

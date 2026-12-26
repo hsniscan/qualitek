@@ -37,6 +37,7 @@ import { createLocks, createStorage, failure } from './test-writes.ts'
 // - two touches do what one does;
 // - a row with a field that is red is not saved, wherever they are;
 // - where the plot says how high its trees are, that is saved, but for what they have typed there;
+// - in a table filtered by a plot the next row begins with the parcel of the row before if that is of the same plot;
 // - a row they have begun is saved, or it stands in the table and is said not to be.
 
 setupGrid()
@@ -132,11 +133,15 @@ class Finger {
   counts = { saved: 0, twice: 0, back: 0, loaded: 0, dropped: 0, stayed: 0, linked: 0, taken: 0 }
 
   readonly #isGiving: boolean
+  /** The table shows only the trees of B-1. */
+  readonly #isFiltered: boolean
   given = 0
+  led = 0
 
-  constructor(roll: (sides: number) => number, isGiving = false) {
+  constructor(roll: (sides: number) => number, isGiving = false, isFiltered = false) {
     this.#roll = roll
     this.#isGiving = isGiving
+    this.#isFiltered = isFiltered
   }
   #fail(what: string): never {
     throw new Error([what, ...this.#trail.slice(-Number(process.env['TRAIL'] ?? 25))].join('\n  '))
@@ -164,6 +169,7 @@ class Finger {
         tab: this.#tab,
         kept: this.#kept,
       },
+      ...(this.#isFiltered ? { given: { plot_of: 'b1' } } : {}),
       ...{ beforeNames: this.#wait, beforeNew: this.#wait },
       refusesNew: (values, id) => {
         const numberOf = (one: Opened['values']): string =>
@@ -249,8 +255,28 @@ class Finger {
   }
 
   add(): void {
+    const last = this.#woods.under().at(-1)?.id
     add()
     this.#trail.push(`a new row: ${this.#record() ?? 'none'}`)
+    if (last !== this.#record()) this.#checkLed(last, true)
+  }
+  /** What a new row begins with; `last`: the one before it. */
+  #checkLed(last: string | undefined, isByButton: boolean): void {
+    if (!this.#isFiltered || this.#record() === null) return
+    const now = this.#row()
+    const row = last === undefined ? undefined : this.#seen.get(last)
+    if (last !== undefined && row === undefined) return
+    const waits = this.#woods.writes.seen().cellAt(last ?? '', { field: 'plot_of' })
+    const isUnknown =
+      waits !== undefined && waits.value === undefined && waits.look?.parts[0]?.id === undefined
+    const plot = row?.['Bölge']
+    if (isUnknown || plot?.isRefused === true) return
+    if ([plot?.text, row?.Parsel.text, now.Parsel.text].includes(UNNAMED)) return
+    const isSame = !isByButton || plot?.text === 'B-1'
+    const came = isSame ? (row?.Parsel.text ?? '') : ''
+    if (now.Parsel.text !== came)
+      this.#fail(`it begins with the parcel "${now.Parsel.text}", and not "${came}"`)
+    if (came !== '') this.led += 1
   }
   tapRow(): void {
     const drafts = this.#woods.under().map(({ isNew }, at) => (isNew === 'draft' ? at : -1))
@@ -325,6 +351,7 @@ class Finger {
         this.#fail('it was not taken, and nothing is said to be wrong')
       return
     }
+    if (now !== null) this.#checkLed(record, false)
     this.#begun.add(record)
     this.#taken.add(record)
     if (this.#woods.opened.length > before + 1) this.#fail('more than one row was sent')
@@ -525,3 +552,20 @@ describe('the same where the plot says how high its trees are', () => {
     if (given < SEEDS.length / 2) throw new Error(String(given))
   })
 })
+
+describe.each([true, false])(
+  'the same in a table filtered by a plot (it gives: %s)',
+  (isGiving) => {
+    let led = 0
+    it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
+      const finger = new Finger(dice(seed), isGiving, true)
+      await finger.open()
+      for (let i = 0; i < STEPS; i += 1) await finger.step()
+      await finger.finish()
+      led += finger.led
+    })
+    it.skipIf(SEEDS.length < 16)('and a parcel has come along', () => {
+      if (led === 0) throw new Error(String(led))
+    })
+  },
+)

@@ -34,6 +34,8 @@ import { createLocks, createStorage, failure } from './test-writes.ts'
 // - nothing is saved with the parcel or the height of another plot;
 // - a row in which something was typed is saved, or it is still there and said not to be;
 // - where the plot says how high its trees are, that is saved, but for what they have typed there (section 5.1);
+// - in a table filtered by a plot the button brings the parcel of the row before along if that is of the same plot, and
+//   else none;
 // - what the server writes by itself is sent only when somebody has typed it, and then it is sent;
 // - a plot or a parcel no record has is opened from under the table, by them or by somebody else, once; closed again,
 //   nothing has changed; and nobody is moved by any of it (section 10);
@@ -187,11 +189,14 @@ class Planter {
   #moves = 0
   #undoings = 0
   counts = {
+    led: 0,
     ...{ saved: 0, refused: 0, loaded: 0, undone: 0, deleted: 0, back: 0, linked: 0, chosen: 0 },
     ...{ given: 0, over: 0 },
   }
 
   readonly #world: World
+  /** The table shows only the trees of B-1. */
+  readonly #isFiltered: boolean
   readonly #hasDefaults: boolean
 
   /** `rollUndo`: what else happens does not hang on whether anything was undone. */
@@ -200,8 +205,10 @@ class Planter {
     rollUndo: (sides: number) => number,
     rollOpen: (sides: number) => number,
     world: World,
+    isFiltered: boolean,
   ) {
     added = new Map()
+    this.#isFiltered = isFiltered
     this.#made = openingServer(added)
     this.#rollOpen = rollOpen
     this.#roll = roll
@@ -238,6 +245,7 @@ class Planter {
         view: openingView({ view: VIEWS[this.#world] }),
         gives: ({ label }) =>
           this.#world === 'giving' && TALL[label] !== undefined ? { tall: TALL[label] } : undefined,
+        ...(this.#isFiltered ? { given: { plot_of: 'b1' } } : {}),
         total: this.#total,
         tab: this.#tab,
         kept: this.#kept,
@@ -651,10 +659,36 @@ class Planter {
   }
   async #add(): Promise<void> {
     const button = all('button').find((one) => one.textContent === 'Yeni Ağaç')
+    const before = new Set(this.#screen().keys())
     await this.#do('the button', () => {
       if (button !== undefined) click(button)
+      if (this.#isFiltered) this.#checkLed(before)
     })
     if (this.#own() === null || box() === null) this.#fail('the button led to no new row')
+  }
+  /** What the button has brought along; `before`: the rows that were there. */
+  #checkLed(before: ReadonlySet<string>): void {
+    const screen = this.#screen()
+    const id = this.#own()
+    const now = id === null || before.has(id) ? undefined : screen.get(id)
+    if (now === undefined) return
+    if (!['B-1', UNNAMED].includes(now['Bölge'].text)) this.#fail('it is a row of another plot')
+    const [last, row] =
+      [...screen].findLast(([one]) => before.has(one) && !this.#isDeleted(one)) ?? []
+    const plot = row?.['Bölge']
+    const waits = this.#woods.writes.seen().cellAt(last ?? '', { field: 'plot_of' })
+    // Nobody can say which plot that is.
+    const isUnknown =
+      waits !== undefined && waits.value === undefined && waits.look?.parts[0]?.id === undefined
+    if (plot?.text === UNNAMED || plot?.isRefused === true || isUnknown) return
+    const isSame = plot?.text === 'B-1'
+    const came = isSame ? (row?.Parsel.text ?? '') : ''
+    if (now.Parsel.text !== came)
+      this.#fail(`${String(id)} begins with the parcel "${now.Parsel.text}", and not "${came}"`)
+    if (came !== '') this.counts.led += 1
+    const tall = isSame ? (row?.Boy.text ?? '') : ''
+    if (this.#world === 'plain' && now.Boy.text !== tall)
+      this.#fail(`${String(id)} begins with ${now.Boy.text}, and not ${tall}`)
   }
   /** Presses a cell of a new row, or of the list. */
   async #go(): Promise<void> {
@@ -1075,8 +1109,9 @@ const STEPS = 45
 async function run(
   seed: number,
   world: World = seed % 2 === 0 ? 'defaults' : 'plain',
+  isFiltered = false,
 ): Promise<Planter> {
-  const planter = new Planter(dice(seed), dice(seed + 500), dice(seed + 900), world)
+  const planter = new Planter(dice(seed), dice(seed + 500), dice(seed + 900), world, isFiltered)
   await planter.open()
   for (let i = 0; i < STEPS; i += 1) await planter.step()
   await planter.finish()
@@ -1107,6 +1142,20 @@ describe('the same where the plot says how high its trees are', () => {
     if (Object.values(total).includes(0)) throw new Error(JSON.stringify(total))
   })
 })
+
+describe.each(['giving', 'plain'] as const)(
+  'the same in a table filtered by a plot (%s)',
+  (world) => {
+    const total = { saved: 0, led: 0, loaded: 0 }
+    it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
+      const { counts } = await run(seed, world, true)
+      for (const name of Object.keys(total) as (keyof typeof total)[]) total[name] += counts[name]
+    })
+    it.skipIf(SEEDS.length < 16)('and all of that has happened', () => {
+      if (Object.values(total).includes(0)) throw new Error(JSON.stringify(total))
+    })
+  },
+)
 
 // Runs that have come across something, each with what it was. What a run does hangs on every step of it: the same is
 // asked step by step in open-record.test.tsx and undo.test.tsx.
