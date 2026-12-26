@@ -713,6 +713,7 @@ class Planter {
   async #happens(): Promise<void> {
     const row = this.#own()
     const before = this.#woods.moves.length
+    const wasOpen = box() !== null
     const what = this.#roll(7)
     if (what < 2) {
       this.#note('answers')
@@ -742,8 +743,8 @@ class Planter {
     await settle()
     this.#look()
     // A record has gone to its place in the list, or was deleted as they had said, and they are in no cell. That it
-    // is back by now, as they had said too, does not put them into it again.
-    const wasDeleted = this.#woods.moves.slice(before).includes(`${row ?? ''} deleted`)
+    // is back by now, as they had said too, does not open the box again that was closed with it.
+    const wasDeleted = wasOpen && this.#woods.moves.slice(before).includes(`${row ?? ''} deleted`)
     const isGone = row !== null && this.#own() === null && (this.#isClosed(row) || wasDeleted)
     if (row !== null && this.#own() !== row && !isGone) this.#fail('in another row by itself')
   }
