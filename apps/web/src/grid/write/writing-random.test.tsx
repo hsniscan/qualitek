@@ -4,6 +4,7 @@ import { installDialogDouble } from '../../test/dialog-double.ts'
 import { column as columnOf } from '../../test/grid-fixtures.ts'
 // Loaded with the test: its first press need not wait for it.
 import '../history/HistoryPanel.tsx'
+import '../row-menu/RowMenu.tsx'
 import { change, field, operation, page } from '../history/test-history.ts'
 import {
   all,
@@ -859,6 +860,93 @@ class Person {
     this.#look()
   }
 
+  /**
+   * The menu of a row (decision 0023, NK-3 §1), with the other button of the mouse, with a key or from the line under the
+   * table: while it is open a letter goes nowhere, it is of the row they chose, and they are in that cell after it.
+   */
+  async #menu(): Promise<void> {
+    if (sheet() !== null) return
+    const how = this.#rollUndo(3)
+    if (how === 0) this.#pressOther()
+    else if (how === 1) {
+      this.#note('the menu, by key')
+      press('F10', { shiftKey: true })
+    } else {
+      const button = all('.row-acts')[0]
+      if (button === undefined) return
+      this.#note('the menu, by its button')
+      this.#clickBeside(button)
+    }
+    const cell = this.#cell()
+    const tree = this.#treeIn(this.#rowOf(cell))
+    const menu = (): HTMLElement | null => document.querySelector<HTMLElement>('.row-menu')
+    if (menu() === null) {
+      const isOff = this.#isRefused || cell === null || tree === null || box() !== null
+      if (!isOff) this.#fail('the menu has not opened')
+      this.#look()
+      return
+    }
+    if (box() !== null) this.#fail('the cell is still open under the menu')
+    this.#waits = null
+    this.#look()
+    for (let i = 0; i < 2; i += 1) {
+      if (menu()?.contains(document.activeElement) !== true) this.#fail('the menu has no focus')
+      const number = menu()?.querySelector('.row-menu-number')?.textContent
+      if (number !== this.#woods.rowAtServer(tree ?? -1).key)
+        this.#fail(`the menu is of another row than ${String(tree)}`)
+      this.#key('M')
+      if (box() !== null) this.#fail('a letter has gone past the menu')
+      await this.#happens()
+      if (menu() === null) return
+    }
+    const way = this.#rollUndo(3)
+    if (way === 0) {
+      this.#note('Escape')
+      press('Escape')
+      const back = this.#cell() ?? query('[role="grid"]')
+      if (menu() !== null || document.activeElement !== back)
+        this.#fail('the menu has not led them back')
+      this.#look()
+    } else if (way === 1) await this.#click()
+    else {
+      this.#note('beside the menu')
+      hand('pointerdown', document.body, { by: 'mouse' })
+      if (menu() !== null || document.activeElement !== (this.#cell() ?? query('[role="grid"]')))
+        this.#fail('a press beside the menu has not led them back')
+      hand('pointerup', document.body, { by: 'mouse' })
+      this.#look()
+    }
+  }
+  /** The other button of the mouse, over one of the cells. */
+  #pressOther(): void {
+    const rows = [
+      ...query('.grid-body').querySelectorAll<HTMLElement>(':scope > [data-row]:not(.is-new)'),
+    ].filter((one) => !one.contains(box()))
+    const element = rows[this.#rollUndo(Math.max(1, rows.length))]
+    if (element === undefined) return
+    const [row, column] = [this.#rowOf(element), NOTE + this.#rollUndo(3)]
+    this.#note(`the menu of row ${String(row)}, ${FIELD[column] ?? ''}`)
+    const place = this.#placeAt(row, column)
+    const target = element.querySelector(`[data-column="${String(column)}"]`) ?? element
+    const heading = query(`[role="columnheader"][data-column="${String(column)}"]`)
+    const frozen = heading.closest<HTMLElement>('.grid-head-rest')?.style.left ?? '0'
+    const { left, width } = heading.style
+    const x = parseInt(frozen) + parseInt(left) + parseInt(width) / 2
+    const how: Hand = { by: 'mouse', button: 2, x }
+    hand('pointerdown', target, how)
+    if (box() !== null)
+      act(() => {
+        query('[role="grid"]').focus()
+      })
+    this.#waits = null
+    this.#before = this.#said()
+    this.#isRefused = false
+    this.#place = this.#cell() === null ? null : place
+    this.#column = column
+    this.#look()
+    hand('contextmenu', target, how)
+  }
+
   /** What stood in the last cell of the row once: written like a code that is typed there, and they are in that cell. */
   #writeOld(button: HTMLElement): void {
     const { tree, text } = this.#past
@@ -902,10 +990,12 @@ class Person {
     if (isByKey && isRefused && JSON.stringify(this.#woods.writes.seen()) !== before)
       this.#fail('undone, though no key does anything')
     // Of the row under the list, whose opening is on its way: they do not want it deleted.
-    const no = all('dialog[open] button').find((one) => one.textContent === 'Vazgeç')
-    if (no !== undefined) {
+    const question = document.querySelector('dialog[open]:not(.edit-sheet)')
+    if (question !== null) {
       this.#note('Vazgeç')
-      click(no)
+      act(() => {
+        question.dispatchEvent(new Event('cancel', { cancelable: true }))
+      })
     }
     const now = this.#cell()
     if (this.#rowOf(now) !== row || now?.getAttribute('data-column') !== column)
@@ -1020,6 +1110,7 @@ class Person {
     const isPutRight = this.#rollAgain(6)
     if (isPutRight === 0) await this.#loseAndGo()
     else if (isPutRight < 3) await this.#go()
+    if (this.#rollUndo(8) === 0) await this.#menu()
     const what = this.#roll(30)
     if (what > 27) await this.#history()
     else if (what === 20) await this.#go()

@@ -152,7 +152,7 @@ Sunucunun kodları olduğu gibi kullanılır. Hepsi "Geri alınmadı." (yineleme
 
 ### 5. Satırın geçmişi
 
-**Nereden açılır.** Durum satırında etkin hücrenin yanındaki "Geçmiş" düğmesi ("WPS: WPS-01 · Geçmiş"); telefonda ayrıca hücre bölmesinin başlığında. Satır başına düğme ya da yeni sütun eklenmez: tablo zaten geniştir. Sağ tık menüsü sonra (6-5 satır seçimiyle birlikte). Satırı gören herkes açar; yeni bir yetki yoktur. Kaydolmamış satırda düğme çizilmez. Düğme, etkin hücrenin `aria-hidden` yazısının (`StatusRow.tsx`) **dışında** durur, yoksa ekran okuyucu onu göremez.
+**Nereden açılır.** Durum satırında etkin hücrenin yanındaki "Geçmiş" düğmesi ("WPS: WPS-01 · Geçmiş"); telefonda ayrıca hücre bölmesinin başlığında. Satır başına düğme ya da yeni sütun eklenmez: tablo zaten geniştir. Satırın sağ tık menüsünde de vardır (karar 0023, "NK-3" §1). Satırı gören herkes açar; yeni bir yetki yoktur. Kaydolmamış satırda düğme çizilmez. Düğme, etkin hücrenin `aria-hidden` yazısının (`StatusRow.tsx`) **dışında** durur, yoksa ekran okuyucu onu göremez.
 
 **Nasıl okunur.** Sağdan açılan panel (`FullPanel`, geniş ekranda yanda; telefonda bütün ekran; resim 3 ve 4). En yeni üstte, işlem işlem:
 
@@ -182,9 +182,9 @@ Panelde "işlemi geri al" düğmesi **yoktur**: aynı yerde iki geri alma, hangi
 Sunucuda ikisi de vardır: rota 12 işlemleri verir (kişiye göre süzülü, `canRevert` ile), rota 1 `deleted: true` ile çöp kutusunu, rota 10 geri getirmeyi. Şimdi ekranı yapılmaz, çünkü:
 
 - Bugün her işlem tek hücredir. Liste günde yüzlerce "Ada Örnek, 14:32, 1 kayıt" satırı gösterir; hangi kayıt ve sütun olduğunu sunucu söylemez.
-- Ekrandan kayıt silen tek yol, kişinin kendi açtığı satırı Ctrl+Z ile geri almasıdır; o da sorarak yapılır ve silme yetkisi olan "Yinele" ile geri getirir.
+- Silinen satır, sayfa açık kaldıkça "Geri al" ile döner (karar 0023, "NK-3" §3). Sayfa yenilendikten sonra geri getirmenin yolu NK-3b'nin "Silinenler" penceresidir; satır silmenin ekranı (NK-3a-2) o yüzden onunla birlikte yayımlanır.
 
-Liste, toplu silme ve toplu düzenlemeyle (6-5) ya da Excel yüklemesiyle **aynı anda** gelir: ilk toplu yazan ekran, bu liste olmadan açılmaz. Yeri sol menünün alt bölümüdür ("Kişiler ve davet"in yanında), kayıt okuyan herkes görür, herkese yalnız kendi görebildiği işlemler gelir. Çöp kutusu ayrı bir ekran değil, tablonun hazır süzgeci olarak düşünülür; tasarımı o işindir.
+Liste, toplu silme ve toplu düzenlemeyle (6-5) ya da Excel yüklemesiyle **aynı anda** gelir: ilk toplu yazan ekran, bu liste olmadan açılmaz. Yeri sol menünün alt bölümüdür ("Kişiler ve davet"in yanında), kayıt okuyan herkes görür, herkese yalnız kendi görebildiği işlemler gelir. Tek tek silinen kayıtlar bu listeyi beklemez: "Silinenler" tablonun kendi penceresidir (karar 0023, "NK-3" §3).
 
 **Kapı açık kalır:** adımın birimi hücre değil **işlemdir**. Bin satırlık doldurma tek adım olur, aynı Ctrl+Z ile geri gider; atlananlar bugünkü hata listesinin biçiminde sayılıp listelenir (6-5e).
 
@@ -319,7 +319,7 @@ Her parça kendi dalında biter, ayrı denetlenir ve tek başına birleşir. Tah
 
 ## Bilinen sınırlar
 
-- Sayfa yenilenince Ctrl+Z adımları kaybolur; kaydedilmiş değerler geçmiş panelinden döner. Yenilemeden önce Ctrl+Z ile silinmiş satır, son işlemler listesi gelene kadar ekrandan geri getirilemez (kayıt çöp kutusunda durur).
+- Sayfa yenilenince Ctrl+Z adımları kaybolur; kaydedilmiş değerler geçmiş panelinden döner. Yenilemeden önce silinmiş satır, "Silinenler" penceresi (NK-3b) gelene kadar ekrandan geri getirilemez (kayıt çöp kutusunda durur).
 - Numara, açılış ve silme geri almaları tek başına gider: sunucu doluysa (503) o sırada yazılan öteki hücreler de onu bekler, kaybolmaz. Kaydolamayan eski bir yeni satır, sırası gelince Ctrl+Z'yi durdurur; kişi onu tamamlayınca ya da ondan vazgeçince sıra ilerler.
 - Numarası değişen kaydın geri alınması bağlı kayıtları da değiştirir; tablodaki öteki satırlar sonraki okumada yenilenir.
 - Kod 403 iken nedeni ayrıntılı söylenemez: sunucu hangi koşulun tutmadığını bilerek söylemez (karar 0019 §6).

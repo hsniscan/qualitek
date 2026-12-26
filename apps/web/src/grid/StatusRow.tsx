@@ -28,8 +28,8 @@ export interface StatusRowProps {
   readonly onRefresh: () => void
   readonly canSort: boolean
   readonly writes?: GridWrites | undefined
-  /** The way to the history of the row they stand on. */
-  readonly history?: ReactNode
+  /** What can be done with the row they stand on. */
+  readonly acts?: ReactNode
   /** What there is to say of what was written. */
   readonly writing?: ReactNode
 }
@@ -147,7 +147,7 @@ export function StatusRow(props: StatusRowProps): ReactElement {
         <p className="grid-active" aria-hidden="true">
           {column === undefined ? null : activeText(props, column).join(t('list_separator'))}
         </p>
-        {props.history}
+        <div className="grid-acts">{props.acts}</div>
       </div>
       {props.writing}
       <div className="grid-aside">

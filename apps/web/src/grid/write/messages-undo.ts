@@ -26,6 +26,7 @@ export const undoTr = {
   other_back: '{row} geri geldi.',
   row_back: '{row} satırı geri geldi.',
   row_back_unnamed: 'Sildiğiniz satır geri geldi.',
+  moved_back_unnamed: 'Kayıt geri geldi.',
 
   ask: '{row} silinsin mi?',
   ask_unnamed: 'Kayıt silinsin mi?',
@@ -34,6 +35,14 @@ export const undoTr = {
   ask_text_unnamed:
     'Son yaptığınız, yeni bir satır açmaktı. Geri alırsanız kayıt bütün hücreleriyle silinir.',
   ask_text_other: 'Son yaptığınız, {row} numaralı kaydı açmaktı ({type}). Geri alırsanız silinir.',
+  ask_text_deletion:
+    'Geri aldığınız silmeyi yineliyorsunuz. {row} bütün bilgileriyle yeniden silinir.',
+  ask_text_deletion_unnamed:
+    'Geri aldığınız silmeyi yineliyorsunuz. Kayıt bütün bilgileriyle yeniden silinir.',
+  ask_text_return:
+    'Son yaptığınız, silinmiş {row} kaydını geri getirmekti. Geri alırsanız kayıt yeniden silinir.',
+  ask_text_return_unnamed:
+    'Son yaptığınız, silinmiş bir kaydı geri getirmekti. Geri alırsanız kayıt yeniden silinir.',
   ask_cell: 'Yalnız bir hücresi yanlışsa silmeyin: hücreye gidip üstüne yazın.',
   ask_final: 'Silineni kendiniz geri getiremezsiniz.',
   ask_maybe_final: 'Silineni geri getiremeyebilirsiniz.',
@@ -94,6 +103,8 @@ export const undoTr = {
   deletion_unsure_unnamed: 'Son sildiğiniz kaydın silinip silinmediği bilinmiyor, tabloya bakın.',
   return_unsure: '{row} kaydının geri gelip gelmediği bilinmiyor, tabloya bakın.',
   return_unsure_unnamed: 'Son geri getirdiğiniz kaydın gelip gelmediği bilinmiyor, tabloya bakın.',
+  gone_before: '{row} zaten silinmiş ya da size artık açık değil.',
+  gone_before_unnamed: 'Kayıt zaten silinmiş ya da size artık açık değil.',
   none: 'Bu tabloda geri alınacak değişikliğiniz yok. Eski değişiklikler satırın geçmişindedir.',
   none_redo: 'Bu tabloda yinelenecek bir şey yok.',
   box_open: 'Önce açık hücredeki yazınızı Enter ile bitirin ya da Esc ile bırakın.',
@@ -126,6 +137,7 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
   other_back: '{row} is back.',
   row_back: 'Row {row} is back.',
   row_back_unnamed: 'The row you deleted is back.',
+  moved_back_unnamed: 'The record is back.',
 
   ask: 'Delete {row}?',
   ask_unnamed: 'Delete the record?',
@@ -134,6 +146,14 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
   ask_text_unnamed:
     'The last thing you did was open a new row. If you undo it, the record is deleted with all its cells.',
   ask_text_other: 'The last thing you did was open {row} ({type}). If you undo it, it is deleted.',
+  ask_text_deletion:
+    'You are redoing a deletion that you had undone. {row} is deleted again with all it holds.',
+  ask_text_deletion_unnamed:
+    'You are redoing a deletion that you had undone. The record is deleted again with all it holds.',
+  ask_text_return:
+    'The last thing you did was bring back {row}, which was deleted. If you undo it, it is deleted again.',
+  ask_text_return_unnamed:
+    'The last thing you did was bring back a deleted record. If you undo it, it is deleted again.',
   ask_cell: 'If only one cell is wrong, do not delete it: go to the cell and type over it.',
   ask_final: 'You cannot bring it back yourself.',
   ask_maybe_final: 'You may not be able to bring it back.',
@@ -197,6 +217,8 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
   return_unsure: 'Nobody knows whether {row} is back; look for it in the table.',
   return_unsure_unnamed:
     'Nobody knows whether the record you brought back last is there; look for it in the table.',
+  gone_before: '{row} is deleted already, or no longer open to you.',
+  gone_before_unnamed: 'The record is deleted already, or no longer open to you.',
   none: 'There is no change of yours to undo in this table. Older changes are in the history of the row.',
   none_redo: 'There is nothing to redo in this table.',
   box_open: 'Finish what you are typing in the open cell with Enter first, or leave it with Esc.',

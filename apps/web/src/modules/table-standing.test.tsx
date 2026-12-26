@@ -6,7 +6,7 @@ import { layOutGrids } from '../grid/test-support.tsx'
 import { typeInto } from '../grid/write/test-table.tsx'
 import { messages } from '../messages.ts'
 import { at, go, openShell, withMenu } from '../shell/test-support.ts'
-import { HOLD_MS, OPEN_MS, WAIT_MS } from '../standing/standing-run.ts'
+import { OPEN_MS, WAIT_MS } from '../standing/standing-run.ts'
 import { menuModule, named, PROJECT_1, type MenuFixture } from '../test/fixtures.ts'
 import {
   button,
@@ -20,6 +20,7 @@ import {
   type FakeApi,
   type Handler,
 } from '../test/harness.tsx'
+import { HOLD_MS } from '../ui/hold.ts'
 
 // Over a table of rules: how many of the records that stand would change, "Uygula" and "Geri al" (decision 0030,
 // section 5), in the page and from made-up answers. When what is sent is in standing/standing-run.test.ts.

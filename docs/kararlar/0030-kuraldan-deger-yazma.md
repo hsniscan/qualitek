@@ -13,7 +13,7 @@ Karar 0023, kaynağın NDT oranının kural tablosundan gelmesini istedi (§2, �
 3. Geri alma motorun yazdığını kişiye sormaz, birlikte döndürür (`undo/rights.ts`, `plan-fields.ts`).
 4. `operation.kind` içinde `rule_apply` baştan vardır (göç 0003); işlem listesi onu tanır.
 5. Hücreye yazınca cevap, tablonun **bütün** sütunlarını taşır (`columns`). Motorun aynı istekte yazdığı oran ekrana kendiliğinden gelir.
-6. Kural tablosu hücreden yazılabilir (`ndt_rules_grid`, `edit: "inline"`; 6-3c). Yani kuralı **değiştirmek** bugün de mümkündür; NK-3'te kalan silme, pencereyle değiştirme ve satır menüsüdür.
+6. Kural tablosu hücreden yazılabilir (`ndt_rules_grid`, `edit: "inline"`; 6-3c). Yani kuralı **değiştirmek** bugün de mümkündür; satır menüsü ve silme NK-3a-2 ile geldi, pencereyle değiştirme NK-3c'dedir.
 7. `ndt_requirement` kuralı 1.4.0, 1.5.0 ve 1.5.1'de aynıdır. 1.3.0 ve öncesinde ne `match` ne `row` vardır, kaynakta da başka alanlar durur.
 
 ## Karar
@@ -230,7 +230,7 @@ Tasarımdan önce ölçüldü; yazılan kodun süreleri "4b'nin notları"ndadır
 | **NK-4b** Say ve uygula, sunucu | §5'in rotaları ve hakları, `insertChanges` parçaları, §6'nın hak kuralı | 550 + 850 | 4a |
 | **NK-4c** Şerit | Şerit, ilerleme, "Geri al", uyarının kalkması, tarayıcı testi, hız ölçümü (`bench/records`) | 300 + 450 | 4b |
 
-**NK-4a tek başına görünür sonuç verir:** Weld log'da çap değişince oran dolar. Parçaların hiçbiri NK-3'ü beklemez. NK-3 gelince eklenen yalnız silinen kuraldır; o güne kadar kuralı etkisiz bırakmak için oranları hücreden silinir. Güvenliği ve veri bütünlüğünü etkilediği için 4a ve 4b kodlandıktan sonra ayrı ayrı denetlenir.
+**NK-4a tek başına görünür sonuç verir:** Weld log'da çap değişince oran dolar. Parçaların hiçbiri NK-3'ü beklemez. NK-3 ile eklenen yalnız silinen kuraldır (NK-3a-2, 26 Aralık 2026): kural satırının menüsünden silinir, hiçbir kaynak değişmez, şerit farkı sayar ve "Uygula" kalan kurallara göre yeniler. Güvenliği ve veri bütünlüğünü etkilediği için 4a ve 4b kodlandıktan sonra ayrı ayrı denetlenir.
 
 **`demo:records` (4a).** `scripts/demo/weld-log.ts` her BW kaynağa RT oranı yazıyor ve bunu kişi adına yapıyor; motor o kaynaklara hiç dokunmazdı. O satır kalkar: örnek veri hiçbir NDT oranı ve kural numarası göndermez, `weld-log.test.ts` bunu arar. Önceden doldurulmuş projede yazılmış oranlar kişinin kalır, veri düzeltmesi yapılmaz.
 

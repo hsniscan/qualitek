@@ -508,7 +508,7 @@
   color: var(--color-error);
 }
 
-/* What the cell says, and beside it the way to the history of its row. */
+/* What the cell says, and beside it what can be done with its row. */
 .grid-now {
   display: flex;
   order: 1;
@@ -523,6 +523,27 @@
   min-width: 0;
   color: var(--color-text);
   overflow-wrap: anywhere;
+}
+
+.grid-acts {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.grid-acts:empty {
+  display: none;
+}
+
+.row-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.row-acts .icon {
+  width: 18px;
+  height: 18px;
 }
 
 .grid-aside {

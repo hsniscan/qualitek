@@ -1,0 +1,26 @@
+/* The question whether a record is to be deleted, and what kept it from being (record-acts/DeleteQuestion.tsx). */
+.delete-said {
+  overflow-wrap: anywhere;
+}
+
+.delete-said p:first-child {
+  margin-top: 0;
+}
+
+/* In a question it has come after the person was asked: it is read before the rest. */
+.delete-said:not(:last-child) {
+  font-weight: var(--weight-semibold);
+}
+
+.delete-changes {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+/* Keeps its height: the button does not move away from under the finger when what was typed is saved. */
+.delete-reason {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--color-text-2);
+}

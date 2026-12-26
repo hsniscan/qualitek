@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NearNumbers } from '../../api/records-client.ts'
 import type { ApiResult } from '../../api/contract.ts'
 import { installDialogDouble } from '../../test/dialog-double.ts'
-import { all, cellAt, click, hand, press, query, setupGrid } from '../test-support.tsx'
+import { all, cellAt, click, hand, passHold, press, query, setupGrid } from '../test-support.tsx'
 import {
   add,
   at,
@@ -1076,6 +1076,7 @@ it('undone in this order: the row, then the plot, by its own name and not as a r
   expect(question()).toContain('W1 silinsin mi?')
   // what was said of the plot is not so any more
   expect(status()).not.toContain('bağlandı')
+  passHold()
   click(
     [...document.querySelectorAll('dialog[open] button')].find(
       (one) => one.textContent === 'Kaydı sil',

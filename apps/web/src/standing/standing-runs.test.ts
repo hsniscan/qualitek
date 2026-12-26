@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { HOLD_MS, OPEN_MS, type StandingClient } from './standing-run.ts'
+import { HOLD_MS } from '../ui/hold.ts'
+import { OPEN_MS, type StandingClient } from './standing-run.ts'
 import { createStandingRuns } from './standing-runs.ts'
 
 // The runs of all the tables somebody has looked at (decision 0030, section 5).

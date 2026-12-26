@@ -7,6 +7,7 @@ import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { WriteKit } from '../grid/write/kit.ts'
 import type { WriteDesk } from '../session/write-desk.ts'
 import type { RowTap } from './row-tap.ts'
+import { canBin } from './use-row-acts.tsx'
 
 export interface TableWritesOptions {
   readonly desk: WriteDesk
@@ -40,8 +41,11 @@ const OF_PROJECT: ReadonlySet<string> = new Set([
 export function useTableWrites(options: TableWritesOptions): TableWrites {
   const { desk, projectId, view, context, timeZone, tap, ask } = options
   const { kit, stores, hasFailed } = useSyncExternalStore(desk.subscribe, desk.seen)
-  // Also by whoever only adds rows to it.
-  const isOpenHere = useMemo(() => isWritten(view.columns) || view.create !== undefined, [view])
+  // Also by whoever only adds rows to it, or deletes some: the queue is what undoes that.
+  const isOpenHere = useMemo(
+    () => isWritten(view.columns) || view.create !== undefined || canBin(view),
+    [view],
+  )
   const [writes, setWrites] = useState<CellWrites | null>(null)
 
   useEffect(() => {

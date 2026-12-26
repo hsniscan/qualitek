@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { WriteKit } from '../grid/write/kit.ts'
 import type { WriteClient } from '../grid/write/write-store.ts'
 import type { WriteStores } from '../grid/write/write-stores.ts'
-import { HOLD_MS, OPEN_MS } from '../standing/standing-run.ts'
+import { OPEN_MS } from '../standing/standing-run.ts'
+import { HOLD_MS } from '../ui/hold.ts'
 import { createWriteDesk, type WriteDesk } from './write-desk.ts'
 
 // Whose writes the page has, while people come and go (decision 0024, section 4).
