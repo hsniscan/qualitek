@@ -1,6 +1,6 @@
 # 0031: Tabloyu düzenle (İş 6b)
 
-Durum: **taslak** (26 Aralık 2026). Kodlanmadan önce tarafsız denetimden geçer ve taslak resimleri proje sahibine gösterilir. Cevabı beklenen sorular sondadır.
+Durum: **taslak** (26 Aralık 2026). Taslak resimleri proje sahibi gördü, sorularını cevapladı (sonda). Kodlanmadan önce tarafsız denetimden geçer.
 
 ## Bağlam
 
@@ -237,7 +237,7 @@ Satır sayıları testlerle birlikte tahmindir. Her parça ayrı denetlenir ve y
 | **6b-3 Kim görecek ve üç tür daha** | Özette dış rol seçimi; seçenek listesi (var olan listeden), kişi, firma; tek kaydetmede birkaç sütun | 1.600 | Sıkı (yetki) |
 | **6b-4 Seçenek listeleri** | Yeni liste, madde ekleme, ad, kapatma, açma; kural uyarısı | 1.400 | Olağan |
 | **6b-5 Kaynakçı yerleri ve alan grubu** | Yer adı, yeni yer; gruba alan | 1.500 | Sıkı (veri) |
-| **6b-6 Ortak düzen** (4. soruya bağlı) | Herkes için sıra ve tablodan çıkarma | 900 | Olağan |
+| **6b-6 Ortak düzen** (4. cevap: yapılır) | Herkes için sıra ve tablodan çıkarma | 900 | Olağan |
 
 ### Deneme senaryosu (6b-1)
 
@@ -256,9 +256,9 @@ Sütun türünü değiştirme, zorunluluk ve varsayılan; formül; yeni tablo ya
 - Arşivlenmiş alana dokunmuş eski bir işlem geri alınırsa o alan atlanır; sütun sonra gelse de değeri geri alınmamış kalır. Atlandığı o anda söylenir.
 - Sayım çöpteki kayıtları saymaz, "dolu mu" sorusu sayar; ikisi bu yüzden ayrı cümlelerdir.
 
-## Proje sahibine sorular
+## Proje sahibinin cevapları (26 Aralık 2026; açık kararlar 131 ile 135)
 
-1. Dış firmalar yeni sütunu baştan görsün mü (öneri: hayır). 2. Kalite mühendisi de sütun ekleyebilsin mi (öneri: şimdilik hayır). 3. Yedi tür yeter mi. 4. Ortak sıra ve tablodan çıkarma (öneri: evet, 6b-6). 5. Dolu kaynakçı yerinin adı değişebilsin mi (öneri: evet, uyararak).
+1. Dış firmalar yeni sütunu görmez, ekleyen açar. 2. Sütunu yalnız proje yöneticisi ve hesap sahibi ekler ve kaldırır. 3. Yedi tür yeter; hesaplanan sütun ile dosya ve fotoğraf sütunu ileride değerlendirilecek (`docs/bekleme-listesi.md`). 4. Ortak sıra ve tablodan çıkarma yapılır (6b-6). 5. Dolu kaynakçı yerinin adı, kaç kaynağı etkilediği söylenerek değişir.
 
 ## Onaylanınca güncellenecekler
 
