@@ -92,6 +92,15 @@ export function useGridInput(options: GridInputOptions): GridInputs {
       record === undefined
         ? (active?.row ?? first)
         : (seen.placeOf(rowName(record)) ?? standsOn(active, record) ?? total)
+    const isThere = edit !== null && active?.row === row && active.path === path
+    if (isThere && editing.start !== null) {
+      // It is open already, as with a double click: its box stays what it is, with the focus and the text in it.
+      // Written now, that may be half of what is being typed.
+      letGoBefore()
+      hold()
+      goTo(row, path, true, editing.start)
+      return
+    }
     writeOpen()
     letGoBefore()
     hold()
