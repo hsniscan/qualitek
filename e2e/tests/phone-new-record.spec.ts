@@ -454,6 +454,17 @@ test('what is told late moves no field and no button', async ({ visitor, install
     names.answer()
     await expect(page_(page)).toContainText('ISO-09031 bulunamadı')
     expect(await placesOf(page)).toEqual(before)
+    // With a number that just fills its line the sign would go on to a second one.
+    const widths = await value(page, 'Isometric').evaluate((one) => {
+      const sign = one.querySelector<HTMLElement>('.grid-asks')
+      const width = (): number => one.getBoundingClientRect().width
+      const withSign = width()
+      if (sign !== null) sign.style.display = 'none'
+      const without = width()
+      if (sign !== null) sign.style.display = ''
+      return { hasSign: sign !== null, withSign, without }
+    })
+    expect(widths).toEqual({ hasSign: true, withSign: widths.without, without: widths.without })
     const at = await open.boundingBox()
     if (at === null) throw new Error('not on the page')
     await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2)

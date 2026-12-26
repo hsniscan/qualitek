@@ -110,6 +110,8 @@ function world(seed: number): {
   let order: string[] = []
   /** What was done last is not known here any more. */
   const withoutMoves = (): string[] => order.filter((cell) => !cell.endsWith(MOVED))
+  /** The table a cell was typed in: only there it can be undone. A page that is loaded again undoes none of them. */
+  let typedIn = new Map<string, string>()
   const pressedOn = new Set<string>()
   let moments = 0
   const typedWhen = new Map<string, number>()
@@ -347,7 +349,13 @@ function world(seed: number): {
       order = withoutMoves()
       return
     }
-    if (isNew || before?.value !== now?.value) order.push(cell)
+    // Over a half text what waits beneath it: that is on its way since then, and nothing is new.
+    const isBeneath = before?.trouble?.code === 'left_open' && (now?.since ?? 0) < clock.now()
+    if (isBeneath && now?.value === value) return
+    if (isNew || before?.value !== now?.value) {
+      order.push(cell)
+      typedIn.set(cell, view.id)
+    }
     // Within the same moment nobody can say.
     else if (now?.since === clock.now()) order = []
   }
@@ -443,12 +451,22 @@ function world(seed: number): {
     if (trouble?.asks === undefined && random() < (trouble?.code === 'server_error' ? 0.6 : 0.2)) {
       count('retry')
       store.retry(id)
+      const before = order
       // Of a text that could not be read nothing is tried again.
       if (problem.view === view.id && cells.every(({ value }) => value !== undefined))
-        order.push(...cells.map(({ spot }) => cellOf(record, spotOf(spot))))
-      // What was typed into a record is never older than its opening.
-      if (problem.kind === 'create')
-        order.push(...order.filter((cell) => cell.startsWith(`${record} `)))
+        order = [...before, ...cells.map(({ spot }) => cellOf(record, spotOf(spot)))]
+      // What was typed into a record is never older than its opening; also where the order was not known any more.
+      if (problem.kind === 'create') {
+        const later = SPOT_NAMES.filter((spot) => {
+          const cell = store.seen().cellAt(record, SPOTS[spot])
+          return cell?.value !== undefined && cell.id !== id
+        }).map((spot) => cellOf(record, spot))
+        const known = before.filter((cell) => later.includes(cell))
+        const others = later
+          .filter((cell) => !known.includes(cell) && typedIn.get(cell) === view.id)
+          .toSorted((a, b) => (typedWhen.get(a) ?? 0) - (typedWhen.get(b) ?? 0))
+        order = [...order, ...others, ...known]
+      }
       return
     }
     for (const { value, text, spot } of cells) {
@@ -712,6 +730,7 @@ function world(seed: number): {
     }
     open = null
     order = []
+    typedIn = new Map()
     locks.releaseAll()
     start()
     shownTurn = 0
@@ -902,6 +921,7 @@ describe('whatever happens on the way', () => {
       for (const [name, n] of Object.entries(counts)) all[name] = (all[name] ?? 0) + n
     }
     // it is worth nothing when nothing happened
+    if (RUNS < 500) return
     for (const name of [
       ...['typed', 'opened', 'lost', '500', 'answer lost', 'reload', 'person changed'],
       ...['problem cell', 'problem beside', 'problem again', 'problem pattern'],

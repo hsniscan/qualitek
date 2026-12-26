@@ -667,7 +667,8 @@ class Person {
     const isPast = place.trees.length === 0 && all('.grid.is-stale').length > 0
     if (cell === null && !isHeld && slide < 2 && !isPast) this.#fail('the press has led nowhere')
     if (cell !== null && slide > 1) this.#fail('they are in a cell, and have chosen none')
-    if (cell !== null || by === 'mouse') this.#isRefused = false
+    // Chosen and lost at once in such a list it was chosen all the same: what they typed before is told no more.
+    if (cell !== null || by === 'mouse' || isPast) this.#isRefused = false
     this.#place = cell === null ? null : place
     this.#look()
     const now = this.#place

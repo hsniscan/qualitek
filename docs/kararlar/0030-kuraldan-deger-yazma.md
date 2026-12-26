@@ -315,7 +315,7 @@ NK-4c, aynı projede:
 - **Geri almada alana uymayan kural değeri:** yeniden hesabın kazananı hedefin sınırına uymuyorsa eş olduğu gibi kalır ve "değişti" denir. Eskiden, işlemden önceki oran yeni ölçütün yanına söylenmeden dönüyordu.
 - **Yarım öğe günlüğe düşer:** hedefi olan ama numara ya da kaynak alanı bulunmayan yöntem (`only_for`) doldurulmaz; kural ötekilerde çalışır, `idleRules` içinde `reason: "item"` ve öğenin kimliği durur.
 - **Ekranın kuyruğunda** yalnız bekleyen hücrenin değil, yanındaki hücrelerin tabanı da yenilenir (`besideAnswer`); yoksa aynı yöntemin başka hücresine yazan kişiye "yanındaki değişti" diye sorulurdu.
-- **Bekleyen oranı boşaltmak sona geçer** (`placed`, `pending.ts`): oran, çap, oranda Delete dizisinin üçü de yola çıkmamışsa Delete çaptan sonra gider; eskisinin yerine konsaydı kural hücreyi yeniden doldururdu.
+- **Bekleyen oranı boşaltmak sona geçer** (`placed`, `pending.ts`): oran, çap, oranda Delete dizisinin üçü de yola çıkmamışsa Delete çaptan sonra gider; eskisinin yerine konsaydı kural hücreyi yeniden doldururdu. İlk Delete'in geri alınması beklerken bir daha basılan Delete de yeni bir boşaltmadır ve sona geçer; geri alma beklemiyorsa ikinci Delete değişiklik sayılmaz.
 
 **Süre** (25 Aralık 2026; 100.000 kaynak, 200 kural, 3,9 milyon geçmiş satırı; işlev süresi, HTTP hariç; makine boş değildi): tek kaynağın çapını yazmak kural çalışmasa 28 ms, dört yöntemi ve VT'yi kural yazınca 36 ms: eklenen 8 ms. Ölçüt dışı alanda fark yok. Eşi de geri alan işlem 60 ms. Sınır 0,2 saniyedir (0019 §8).
 

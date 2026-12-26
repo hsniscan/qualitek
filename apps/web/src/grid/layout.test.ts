@@ -5,6 +5,7 @@ import {
   columnUnder,
   columnWidth,
   drawableRows,
+  fitsBand,
   HEAD_HEIGHT,
   foldedGroups,
   layoutOf,
@@ -231,6 +232,17 @@ describe('bringing a cell into sight', () => {
     expect(at(-1, 'last').top).toBe(1_000)
     expect(at(-1, 'last').left).toBeGreaterThan(200)
   })
+})
+
+it('the name of a group needs room for the button beside it as well, where there is one', () => {
+  const band = { id: 'water', label: both('Su'), left: 0 }
+  const name = 'Sulama kayıtları'
+  const fits = (width: number, open: boolean | null): boolean =>
+    fitsBand(name, { ...band, width, open })
+  // where the name alone has just enough
+  const width = Array.from({ length: 400 }, (_, i) => i).find((one) => fits(one, null)) ?? NaN
+  expect([fits(width, null), fits(width, true), fits(width, false)]).toEqual([true, false, false])
+  expect([fits(width + 27, false), fits(width + 28, false)]).toEqual([false, true])
 })
 
 describe('a group that opens folded and has none of its main columns left', () => {
