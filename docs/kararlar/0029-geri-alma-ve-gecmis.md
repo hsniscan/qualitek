@@ -370,7 +370,7 @@ Testler: `write-store-undo`, `write-store-undo-rules` (kuralın yazdığı hücr
 
 - Numaralar iletide son parçasıyla yazılır ("W07"): iki spool'un W07'si iletide aynı görünür, işaretli hücre ayırır.
 - Art arda basışlarda yalnız sonuncunun iletisi kalır.
-- Geri alma yoldayken satırlar yeniden okunur ya da yetki değişirse, o sırada aynı satıra yazılmış numara için kişiye kendi geri alması "yanındaki değişti" diye sorulabilir. Hiçbir değer ezilmez, soru fazladandır (bekleme listesinde).
+- Yetki değiştikten sonra satır henüz yeniden okunmadan geri alma gönderilirse, o sırada aynı satıra yazılmış numara için kişiye kendi geri alması "yanındaki değişti" diye sorulabilir. Hiçbir değer ezilmez, soru fazladandır (bekleme listesinde). Satırların arada yeniden okunması artık bunu sordurmaz; geri gelen kayıtta da (26 Aralık 2026, `outOfBin`): karşılaştırma, isteğin ilk gönderildiği sürümle yapılır.
 - Bir yinelemenin yerine kuralın başka değeri gelirse (yalnız boşaltılmış hücrede, araya hem çap hem kural değişikliği girmişse) "Yinelenmedi" yazar ve adım düşer; duran değer doğru söylenir.
 
 ## 6-4a-2'nin notları (25 Aralık 2026)

@@ -323,7 +323,8 @@ async function world(seed: number): Promise<Readonly<Record<string, number>>> {
   }
 
   // --- and all the way back
-  await CLOCK.pass(SLOW_MS * 4)
+  // Each press that waits may take so long, one after the other.
+  await CLOCK.pass(SLOW_MS * Math.max(4, waiting.length) + 1)
   isGood = true
   for (let i = 0; i < 12 && run.seen().work !== null; i += 1) await CLOCK.pass(PATIENCE_MS)
   for (let i = 0; i < 4 && run.seen().stuck !== null; i += 1) {

@@ -906,6 +906,8 @@ function world(
     for (let i = 0; i < 200; i += 1) {
       store.wake()
       await clock.pass(1000)
+      // Dropped below, it would only look as if it was lost.
+      if (!isBlurred) expect(store.seen().problems).toEqual([])
       for (const { id, trouble, record, cells } of store.seen().problems) {
         if (trouble?.asks !== undefined) {
           count('asked')
@@ -971,6 +973,8 @@ const FALLEN: readonly { readonly seed: number; readonly others: boolean }[] = [
   { seed: 404, others: false },
   // typed over what an undoing before it was to bring: only what waits behind the first one counts
   { seed: 19_162, others: false },
+  // typed a number while the record was to go and come again, and a list had it before the answer: asked for nothing
+  { seed: 202_247, others: false },
 ]
 /** The longer it goes on, the likelier something happens after which less is known: every third one is short. */
 const stepsOf = (seed: number): number => (seed % 3 === 0 ? 12 : 40)

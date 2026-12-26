@@ -71,9 +71,10 @@ export function outOfBin(
       deleted: withoutOne(state.deleted, record),
       closed: new Map([...state.closed, [record, end]]),
     }
-  const before = versionBefore(state, one)
   // It went and came, and nothing else: nobody has written into it since this person has seen it.
   const isExact = over > 0 && row.version <= over + 2
+  // Then a list that was read before this answer has only shown the same: what was typed before that is no older.
+  const before = isExact ? over : versionBefore(state, one)
   const known = settledBehind(state, record, row, { before, isExact })
   // Read before the rights changed: the list that is read since says what is in it.
   if (turn < state.forgottenAt) return { ...known, deleted: withoutOne(known.deleted, record) }
