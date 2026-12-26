@@ -339,6 +339,28 @@ describe('a field and the table under it', () => {
     expect(sheet()).toBeNull()
   })
 
+  it('nor does a button that lies elsewhere take it; the arrow after that is as fast as one likes', async () => {
+    await openPhone()
+    add()
+    openField('Tür')
+    const title = (): string | undefined => sheet()?.querySelector('h2')?.textContent
+    const arrow = (): HTMLElement => {
+      const found = sheet()?.querySelector<HTMLElement>('[aria-label="Sonraki alan"]')
+      if (found == null) throw new Error('no arrow')
+      return found
+    }
+    const before = title()
+    clockOfPage.later(150)
+    touch(arrow())
+    expect(title()).toBe(before)
+    clockOfPage.later(200)
+    touch(arrow())
+    const next = title()
+    expect(next).not.toBe(before)
+    touch(arrow())
+    expect(title()).not.toBe(next)
+  })
+
   it('the table goes with the page on it: they are in none of its rows, and the row is saved', async () => {
     let isGone = false
     const woods = await openPhone({ aroundWrites: (panel) => (isGone ? <p /> : panel) })

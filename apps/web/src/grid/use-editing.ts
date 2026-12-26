@@ -255,7 +255,7 @@ export function useEditing(options: EditingOptions): Editing {
     typing: Typing,
   ): void => {
     const isTaken = isOpen && typing.isEnd !== true
-    const sheet = edit?.isSheet === true ? ({ isSheet: true } as const) : {}
+    const sheet = edit?.isSheet === true ? ({ isSheet: true, isOnward: true } as const) : {}
     const next = isTaken ? ({ ...typing, mode: 'type', run, ...sheet } as const) : null
     goTo(row, path, false, next, isRecord)
     if (!isTaken) letGo(typing, path, !isOpen)

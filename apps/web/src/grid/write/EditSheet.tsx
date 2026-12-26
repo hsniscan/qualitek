@@ -18,6 +18,7 @@ import { cellWrites, columnName } from './cell-writes.ts'
 import { cellsText } from './messages-cells.ts'
 import { pageText } from './messages-page.ts'
 import type { CellEdit } from './use-cell-edit.ts'
+import { AFTER_BOX_MS, useQuiet } from './use-quiet.ts'
 
 export interface EditSheetProps extends Pick<
   CellEditorProps,
@@ -88,6 +89,25 @@ function useSecondTouch(
 }
 
 /**
+ * A finger that touches twice what opens the sheet, wherever that lies, presses nothing in it or beside it with the
+ * second touch. Whoever types has seen it, and with its arrows they are in it already: nothing is held then.
+ */
+function useJustOpened({ start, edit }: Pick<EditSheetProps, 'start' | 'edit'>): {
+  readonly isOn: boolean
+  readonly holds: (event: MouseEvent) => boolean
+} {
+  const quiet = useQuiet(start.isOnward === true ? 0 : AFTER_BOX_MS)
+  return {
+    isOn: quiet.isOn && !edit.isTouched,
+    holds: ({ target }) =>
+      quiet.isNow() &&
+      !edit.isTouched &&
+      // A touch in the box does no harm, and may be what brings the keyboard.
+      !(target instanceof Element && target.closest('.cell-box') !== null),
+  }
+}
+
+/**
  * The back button of a phone closes the sheet as a press beside it does: what was typed is written. Only the key Esc
  * drops it, and of that the browser tells in the same words (`cancel`), right after the key itself.
  */
@@ -124,6 +144,9 @@ export function EditSheet(props: EditSheetProps): ReactElement {
   const titleId = useId()
   useKeyboardRoom(dialogRef)
   const isSecondTouch = useSecondTouch(props, dialogRef)
+  const justOpened = useJustOpened(props)
+  const isNotMeant = (event: MouseEvent): boolean => isSecondTouch(event) || justOpened.holds(event)
+  const held = justOpened.isOn || undefined
   const openHistory = useContext(OpenHistory)
   useLayoutEffect(() => {
     const dialog = dialogRef.current
@@ -137,7 +160,13 @@ export function EditSheet(props: EditSheetProps): ReactElement {
   const parts = (cellWrites(props.writes).known(record.id)?.key ?? record.key).split(' / ')
   const number = parts.at(-1) ?? ''
   const button = (name: string, onClick: () => void, icon: ReactNode): ReactElement => (
-    <button type="button" className="button-secondary" aria-label={name} onClick={onClick}>
+    <button
+      type="button"
+      className="button-secondary"
+      aria-label={name}
+      aria-disabled={held}
+      onClick={onClick}
+    >
       {icon}
     </button>
   )
@@ -163,10 +192,10 @@ export function EditSheet(props: EditSheetProps): ReactElement {
       }}
       onMouseDownCapture={(event) => {
         // The box keeps the focus.
-        if (isSecondTouch(event)) event.preventDefault()
+        if (isNotMeant(event)) event.preventDefault()
       }}
       onClickCapture={(event) => {
-        if (isSecondTouch(event)) event.stopPropagation()
+        if (isNotMeant(event)) event.stopPropagation()
       }}
       onClick={(event) => {
         // Beside the sheet: as elsewhere in the table, it is written.
@@ -186,6 +215,7 @@ export function EditSheet(props: EditSheetProps): ReactElement {
                 type="button"
                 className="button-quiet"
                 aria-haspopup="dialog"
+                aria-disabled={held}
                 onClick={() => {
                   // As a press beside the sheet: what is in its box is written, and they stay on this cell.
                   edit.end(null)
@@ -225,10 +255,15 @@ export function EditSheet(props: EditSheetProps): ReactElement {
             },
             <ChevronRightIcon />,
           )}
-          <button type="button" className="button-secondary" onClick={edit.cancel}>
+          <button
+            type="button"
+            className="button-secondary"
+            aria-disabled={held}
+            onClick={edit.cancel}
+          >
             {cellsText(locale, 'drop')}
           </button>
-          <button type="button" className="button-primary" onClick={edit.save}>
+          <button type="button" className="button-primary" aria-disabled={held} onClick={edit.save}>
             {/* On the page of a row "Save" is of the row. */}
             {ofRow === undefined ? cellsText(locale, 'save') : pageText(locale, 'done')}
           </button>

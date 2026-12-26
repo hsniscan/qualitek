@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 const TWICE_MS = 700
 /**
  * After the box of a field: whoever presses there next has closed it on purpose, and goes on as fast as they can. It is
- * still longer than the two touches of one finger are apart.
+ * still longer than the two touches of one finger are apart. The same for the buttons under a box that has just opened.
  */
 export const AFTER_BOX_MS = 350
 /** After something has come to lie over the fields: whoever was about to touch one of those presses nothing in it. */
@@ -19,11 +19,15 @@ export interface Quiet {
   readonly isOn: boolean
 }
 
-/** Of buttons that have just come to lie where something else was pressed: they take no press for a moment. */
-export function useQuiet(): Quiet {
-  const [isOn, setIsOn] = useState(true)
+/**
+ * Of buttons that have just come to lie where something else was pressed: they take no press for a moment, `first`
+ * from when they are drawn. 0: from the start they do.
+ */
+export function useQuiet(first = TWICE_MS): Quiet {
+  const [atFirst] = useState(first)
+  const [isOn, setIsOn] = useState(atFirst > 0)
   // What is done is by this and not by what is drawn: the second touch may come before that.
-  const now = useRef(true)
+  const now = useRef(atFirst > 0)
   const timer = useRef<number | undefined>(undefined)
   const hold = useCallback((ms: number) => {
     window.clearTimeout(timer.current)
@@ -42,10 +46,10 @@ export function useQuiet(): Quiet {
   )
   // From when they are drawn, and not from before a slow phone has drawn them.
   useLayoutEffect(() => {
-    hold(TWICE_MS)
+    if (atFirst > 0) hold(atFirst)
     return () => {
       window.clearTimeout(timer.current)
     }
-  }, [hold])
+  }, [hold, atFirst])
   return { begin, isNow: () => now.current, isOn }
 }

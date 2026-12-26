@@ -27,6 +27,7 @@ import {
   type Woods,
   type WoodsOptions,
 } from './test-table.tsx'
+import { AFTER_BOX_MS } from './use-quiet.ts'
 
 // One rule holds whatever happens meanwhile (decision 0024, section 1): what is typed after a cell was chosen
 // goes whole into the cells it was typed for; or, from where it is let go of, none of it goes anywhere until the
@@ -187,8 +188,8 @@ function dice(seed: number): (sides: number) => number {
   }
 }
 
-/** How often "Hücreye git" was pressed twice, and in the middle of a text. */
-const total = { goneTwice: 0, goneAgain: 0 }
+/** How often "Hücreye git" was pressed twice, and in the middle of a text, and a sheet by the touch that opened it. */
+const total = { goneTwice: 0, goneAgain: 0, held: 0 }
 
 class Person {
   readonly #woods: Woods
@@ -576,7 +577,21 @@ class Person {
     if (name === 'Vazgeç') token.isDropped = true
     const buttons = [...(sheet()?.querySelectorAll('button') ?? [])]
     const button = buttons.find((one) => [one.ariaLabel, one.textContent].includes(name ?? ''))
-    click(button ?? sheet() ?? document.body)
+    this.#pressSheet(button ?? sheet() ?? document.body)
+  }
+  /** The second touch of what has opened it comes first, and does nothing: then it is seen, and pressed. */
+  #pressSheet(target: HTMLElement): void {
+    const open = sheet()
+    if (open?.querySelector('.edit-sheet-foot [aria-disabled="true"]') != null) {
+      const before = box()
+      click(target)
+      if (sheet() !== open || box() !== before) this.#fail('the second touch has pressed something')
+      total.held += 1
+      act(() => {
+        vi.advanceTimersByTime(AFTER_BOX_MS)
+      })
+    }
+    click(target)
   }
   /** From the list, once it shows what was typed; before that Enter looks it up. */
   async #choose(text: string, isPressed: boolean): Promise<void> {
@@ -687,7 +702,7 @@ class Person {
   async #click(): Promise<void> {
     // Nothing beside it can be pressed while it is there.
     const open = sheet()
-    if (open !== null) click(open)
+    if (open !== null) this.#pressSheet(open)
     const rows = [
       ...query('.grid-body').querySelectorAll<HTMLElement>(':scope > [data-row]:not(.is-new)'),
     ]
@@ -733,7 +748,7 @@ class Person {
   /** From the list of what was not saved, to one of its cells; the text there is written over. */
   async #go(): Promise<void> {
     const open = sheet()
-    if (open !== null) click(open)
+    if (open !== null) this.#pressSheet(open)
     const status = all('.write-problems')[0]
     if (status === undefined) return
     if (status.getAttribute('aria-expanded') !== 'true') this.#clickBeside(status)
@@ -821,7 +836,7 @@ class Person {
     this.#note(sheet() === null ? 'the history' : 'the history, from the sheet')
     const isLoose = this.#waits !== null
     this.#past.text = `M${String(this.#tokens.length + 1).padStart(3, '0')}Z`
-    click(button)
+    this.#pressSheet(button)
     await settle()
     const panel = document.querySelector<HTMLElement>('dialog.is-aside[open]')
     if (panel?.contains(document.activeElement) !== true) this.#fail('the history has not opened')
@@ -1140,7 +1155,10 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
     }
   })
   // A few of them alone need not come across everything.
-  it.skipIf(RUNS < 24)('and "Hücreye git" was pressed twice, and in the middle of a text', () => {
-    if (Object.values(total).includes(0)) throw new Error(JSON.stringify(total))
-  })
+  it.skipIf(RUNS < 24)(
+    'and what opens a cell was pressed twice, and in the middle of a text',
+    () => {
+      if (Object.values(total).includes(0)) throw new Error(JSON.stringify(total))
+    },
+  )
 })

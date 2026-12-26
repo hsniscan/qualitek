@@ -1,7 +1,8 @@
 import { act } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
 import { all, cellAt, click, press, query, setupGrid } from '../test-support.tsx'
+import { add, open as openRows } from './test-new-rows.ts'
 import { box, openWoods, placeOf, settle, standsAt, typeInto, type Woods } from './test-table.tsx'
 
 // An open cell on a screen that is touched (decision 0024, section 1): a sheet at the foot of it, with the same
@@ -9,7 +10,11 @@ import { box, openWoods, placeOf, settle, standsAt, typeInto, type Woods } from 
 
 setupGrid()
 installDialogDouble()
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -37,6 +42,13 @@ function tap(element: Element): void {
 const open = (row: number, name: string): void => {
   tap(at(row, name))
   tap(at(row, name))
+}
+/** Longer than the two touches of one finger are apart. */
+const LATER_MS = 350
+const pass = (ms: number): void => {
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
 }
 
 /** A screen without a mouse. */
@@ -104,6 +116,7 @@ describe('the sheet', () => {
     typeInto('me')
     click(button('Kaydet'))
     open(3, 'Tür')
+    pass(LATER_MS)
     const pine = [...(sheet()?.querySelectorAll('li') ?? [])].find((li) => li.textContent === 'Çam')
     tap(pine ?? document.body)
     await settle()
@@ -224,7 +237,9 @@ describe('two quick touches on the cell somebody stands on', () => {
     tap(at(2, 'Tür'))
     const touch = laidOut()
     tap(at(2, 'Tür'))
-    vi.spyOn(performance, 'now').mockReturnValue(1_250)
+    // Longer than its buttons are held: it is still where the cell was.
+    vi.spyOn(performance, 'now').mockReturnValue(1_400)
+    pass(400)
     expect(touch(sheet(), 'mousedown').defaultPrevented).toBe(true)
     touch(sheet())
     expect(sheet()).not.toBeNull()
@@ -233,6 +248,7 @@ describe('two quick touches on the cell somebody stands on', () => {
     expect(sheet()).not.toBeNull()
     // Later it is meant.
     vi.spyOn(performance, 'now').mockReturnValue(1_600)
+    pass(200)
     touch(oak())
     expect(sheet()).toBeNull()
     await settle()
@@ -248,8 +264,109 @@ describe('two quick touches on the cell somebody stands on', () => {
     typeInto('me')
     touch(sheet())
     expect(sheet()).toBeNull()
-    tap(at(2, 'Tür'))
-    click(button('Vazgeç'))
+  })
+})
+
+describe('a sheet that has just come under the finger', () => {
+  const BUTTONS = ['Önceki hücre', 'Sonraki hücre', 'Vazgeç', 'Kaydet'] as const
+  const dimmed = (): readonly string[] =>
+    BUTTONS.filter((name) => button(name).getAttribute('aria-disabled') === 'true')
+
+  /** Every way a finger opens one, onto the title that is returned. */
+  const WAYS: Readonly<Record<string, () => Promise<string>>> = {
+    '"Hücreye git"': async () => {
+      withFinger()
+      await openWoods()
+      open(2, 'Boy')
+      typeInto('geniş')
+      click(button('Kaydet'))
+      click(query('.write-problems'))
+      click(all('.problem-actions button')[0] ?? document.body)
+      return '2 · Boy'
+    },
+    'a cell': async () => {
+      await openWoods()
+      open(2, 'Boy')
+      return '2 · Boy'
+    },
+    'the button for a new row, where the table is wide': async () => {
+      withFinger()
+      await openRows()
+      add()
+      return 'Ağaç no'
+    },
+  }
+  for (const [name, way] of Object.entries(WAYS))
+    it(`by ${name}: none of its buttons takes the second touch, nor what is beside it`, async () => {
+      const title = await way()
+      expect(inSheet('h2')).toContain(title)
+      const stands = inSheet('h2')
+      pass(LATER_MS - 1)
+      expect(dimmed()).toEqual(BUTTONS)
+      for (const one of BUTTONS) {
+        tap(button(one))
+        expect(inSheet('h2')).toBe(stands)
+      }
+      tap(sheet() ?? document.body)
+      expect(inSheet('h2')).toBe(stands)
+      expect(document.activeElement).toBe(box())
+      pass(1)
+      expect(dimmed()).toEqual([])
+      tap(button('Vazgeç'))
+      expect(sheet()).toBeNull()
+    })
+
+  it('its arrows are not held again: they are pressed one after the other, as fast as one likes', async () => {
+    await openWoods({ writable: () => ['height', 'note', 'last'] })
+    open(2, 'Boy')
+    pass(LATER_MS)
+    tap(button('Sonraki hücre'))
+    expect([inSheet('h2'), dimmed()]).toEqual(['2 · Açıklama', []])
+    tap(button('Sonraki hücre'))
+    expect(inSheet('h2')).not.toBe('2 · Açıklama')
+    tap(button('Önceki hücre'))
+    tap(button('Önceki hücre'))
+    expect(inSheet('h2')).toBe('2 · Boy')
+    // Nor is the sheet that Enter leads to.
+    press('Enter')
+    expect([inSheet('h2'), dimmed()]).toEqual(['3 · Boy', []])
+    tap(button('Vazgeç'))
     expect(sheet()).toBeNull()
+  })
+
+  it('whoever types has seen it: what they press then is done at once', async () => {
+    const woods = await openWoods({ writable: () => ['height', 'note'] })
+    open(2, 'Boy')
+    typeInto('7')
+    expect(dimmed()).toEqual([])
+    tap(button('Sonraki hücre'))
+    expect(inSheet('h2')).toBe('2 · Açıklama')
+    tap(button('Vazgeç'))
+    open(3, 'Boy')
+    typeInto('8')
+    tap(button('Kaydet'))
+    expect(sheet()).toBeNull()
+    await settle()
+    expect(changes(woods)).toEqual([
+      ['tree-2', { height: 7 }],
+      ['tree-3', { height: 8 }],
+    ])
+  })
+
+  it('its box is open from the first moment, with the focus, and a touch in it is one', async () => {
+    await openWoods()
+    open(2, 'Boy')
+    expect(document.activeElement).toBe(box())
+    const down = (target: Element | null): boolean => {
+      const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      act(() => {
+        target?.dispatchEvent(event)
+      })
+      return event.defaultPrevented
+    }
+    // Beside it the focus would go away, and with it the keyboard of the phone.
+    expect([down(box()), down(sheet())]).toEqual([false, true])
+    pass(LATER_MS)
+    expect(down(sheet())).toBe(false)
   })
 })

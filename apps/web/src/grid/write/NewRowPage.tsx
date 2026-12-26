@@ -167,19 +167,19 @@ function RowPage(props: RowPageProps): ReactElement {
       .filter((column) => columnUse(row, column) === 'open')
       .at(step === 1 ? 0 : -1)
     if (step !== 0 && to !== undefined) {
-      openAt(to, null, 'type')
+      openAt(to, null, true)
       return
     }
     quiet.begin(AFTER_BOX_MS)
     put({ edit: null })
   }
   const title = context.t('grid_new_row', { name })
-  const openAt = (
-    column: GridColumn,
-    typed: string | null,
-    mode: EditStart['mode'] = typed === null ? 'fix' : 'type',
-  ): void => {
-    const start = { ...NOTHING_TYPED, mode, typed, run: column.path, isSheet: true } as const
+  const openAt = (column: GridColumn, typed: string | null, isOnward = false): void => {
+    const start: EditStart = {
+      ...{ ...NOTHING_TYPED, typed, run: column.path, isSheet: true },
+      mode: typed === null && !isOnward ? 'fix' : 'type',
+      ...(isOnward ? { isOnward } : {}),
+    }
     put({
       marked: column.path,
       hint: null,
