@@ -230,6 +230,8 @@ Kayıt türü bir tablodur; alanları aşağıdaki tiplerden biridir (tasarım s
 
 Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visible_when` (koşul), `editable_by` (roller), `help`, `empty_label`.
 
+**Projede eklenen alan.** `"custom": true`, alanın bir paketten gelmediğini, tabloyu düzenleyen kişinin eklediğini söyler (karar 0031 §3). Program yazar. Paket dosyasında yer alamaz: birleştirme (`tools/compose.py` ve TypeScript karşılığı) reddeder. Baştan açılan rolde böyle alan gizli başlar.
+
 **Yapılmış işin tarihi.** `"happened": true`, alanın olup bitmiş bir şeyin gününü tuttuğunu söyler: Weld date, Fit-up date, Test date, Report date. Böyle bir tarihe bugünden sonrası yazılırsa ekran uyarır, değer yine kaydedilir; sunucu reddetmez. Planlanan, hedef ve bitiş günlerinde (NOI date, Due date, Expiry date) ve tahminin de yazıldığı günde (hava kaydı) yazılmaz: işaretsiz tarihte uyarı yoktur. `false` yazılmaz (karar 0024, "24 Aralık 2026'nın iki kararı").
 
 **Boş değerin yazısı.** `empty_label`, alanı boş bırakmanın bir anlamı varsa boş hücrede ve boş kutuda ne yazacağını söyler: kural tablosunun boş ölçütünde "Hepsi". Yalnız görünüştür; değer boş kalır, süzgeç ve arama onu boş sayar.

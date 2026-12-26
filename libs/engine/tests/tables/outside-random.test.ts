@@ -1,0 +1,133 @@
+// Whoever is not of the house is told nothing of an added column in any way (decision 0031 §4, K7): with roles drawn at
+// random, everything the engine says to them is the same text as from a definition that never had it.
+import type { JsonObject } from '@qualitek/definition'
+import { get, keys, str } from '@qualitek/definition/json'
+import { describe, expect, it } from 'vitest'
+import { columnPlaces, compileAccess, isOutdated, isOutsideRole } from '../../src/index.ts'
+import type { NewColumn } from '../../src/index.ts'
+import { random } from '../db/random-world.ts'
+import type { Random } from '../db/random-world.ts'
+import { change, readRealDefinition, role } from '../support.ts'
+import { named } from '../view-fixture.ts'
+import { added, compiled, everythingToldTo, FIELD, JOINTS, OTHER_FIELD } from './support.ts'
+
+const ROUNDS = Number(process.env['COLUMN_ROUNDS'] ?? 40)
+
+const pick = <T>(next: Random, all: readonly T[]): T => all[Math.floor(next() * all.length)] as T
+const some = <T>(next: Random, all: readonly T[], share: number): readonly T[] =>
+  all.filter(() => next() < share)
+
+const COLUMNS: readonly (Partial<NewColumn> & { readonly type: NewColumn['type'] })[] = [
+  { type: 'text' },
+  { type: 'number', unit: 'mm', decimals: 1 },
+  { type: 'date', happened: true },
+  { type: 'boolean' },
+]
+const VALUES: Readonly<Record<NewColumn['type'], unknown>> = {
+  ...{ text: 'SECRET', number: 4.5, date: '2026-12-26', boolean: true },
+}
+const OPTIONAL = ['tester', 'piece', 'zone', 'ways', 'size', 'span', 'made_on', 'remarks', 'gang']
+const KINDS = ['client', 'subcontractor', 'third_party', 'any', 'main_contractor']
+
+/** One that is not of the house: of another kind, or of a narrow scope; now and then it does not read the joints. */
+function outsider(next: Random): object {
+  const isNarrow = next() < 0.5
+  const joint = ['read', ...some(next, ['create', 'update', 'export'], 0.5)]
+  const reads = next() < 0.85 ? { joint } : {}
+  const others = isNarrow ? { hand: ['read'] } : { plan: ['read'], piece: ['read'], hand: ['read'] }
+  const names = next() < 0.3
+  // a narrow role opens no joints: the plan, which each needs, is not open to it
+  const records =
+    isNarrow && 'joint' in reads ? { joint: joint.filter((a) => a !== 'create') } : reads
+  const canAdd = 'joint' in records && (records.joint ?? []).includes('create')
+  return role({
+    label: named('somebody'),
+    party_scope: isNarrow ? pick(next, ['own', 'assigned']) : 'all',
+    party_kind: isNarrow ? pick(next, KINDS) : pick(next, KINDS.slice(0, 4)),
+    records: { ...others, ...records },
+    ...(names && !canAdd
+      ? { visible_fields: { joint: some(next, OPTIONAL, 0.5) } }
+      : { hidden_fields: { joint: some(next, OPTIONAL, 0.2) } }),
+    readonly_fields: { joint: some(next, OPTIONAL, 0.2) },
+  })
+}
+
+describe('roles at random on the made-up table', () => {
+  it('are told the same with the column and without it', () => {
+    const next = random(31)
+    let [compared, refused] = [0, 0]
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const base = change(
+        JOINTS,
+        ...['one', 'two'].map((id) => ({ at: ['roles', id], set: outsider(next) })),
+      )
+      if (isOutdated(base)) {
+        refused += 1
+        continue
+      }
+      const at = `round ${String(round)}: ${JSON.stringify(get(base['roles'], 'one'))}`
+      const place = (): string => pick(next, columnPlaces(base, 'joints') ?? []).after
+      const column = pick(next, COLUMNS)
+      const first = added(base, { ...column, after: place() }).definition
+      const again = { ...pick(next, COLUMNS), label: 'Primer', field: OTHER_FIELD }
+      const second = added(first, { ...again, after: FIELD }).definition
+      const values = { zone: 'north', [FIELD]: VALUES[column.type], [OTHER_FIELD]: 'SECRET' }
+      const [without, one, two] = [base, first, second].map(compiled)
+      if (without === undefined || one === undefined || two === undefined) throw new Error(at)
+      for (const roles of [['one'], ['two'], ['one', 'two']]) {
+        const told = everythingToldTo(without, roles, 'joint', values)
+        expect(everythingToldTo(one, roles, 'joint', values), at).toBe(told)
+        expect(everythingToldTo(two, roles, 'joint', values), at).toBe(told)
+        compared += 1
+      }
+    }
+    expect(compared).toBeGreaterThan(ROUNDS)
+    expect(refused).toBeLessThan(ROUNDS / 2)
+  }, 120_000)
+
+  it('somebody of the house is told, so the comparison sees what there is to see', () => {
+    const base = change(JOINTS, {
+      at: ['roles', 'house'],
+      set: role({
+        label: named('house'),
+        party_kind: 'main_contractor',
+        records: { joint: ['read', 'update'] },
+      }),
+    })
+    const values = { [FIELD]: 'SECRET' }
+    const [without, one] = [base, added(base).definition].map((definition) =>
+      everythingToldTo(compiled(definition), ['house'], 'joint', values),
+    )
+    expect(without).not.toMatch(/Paint|SECRET/u)
+    expect(one).toMatch(/Paint/u)
+    expect(one).toMatch(/SECRET/u)
+  })
+})
+
+describe('the ready roles, on every table that is typed into', () => {
+  const real = readRealDefinition()
+  const outside = keys(real['roles']).filter((id) => isOutsideRole(get(real['roles'], id)))
+  const tables = [...compileAccess(real).tables.values()].filter(({ edit }) => edit === 'inline')
+  const without = compiled(real)
+  const typeOf = (definition: JsonObject, view: string): string =>
+    str(get(get(definition['views'], view), 'record_type')) ?? ''
+
+  it('there are six of them, and 25 tables', () => {
+    expect([outside.length, tables.length]).toEqual([6, 25])
+  })
+
+  it.each(tables.map(({ id }) => id))('%s', (view) => {
+    const next = random(view.length)
+    const after = pick(next, columnPlaces(real, view, without.access) ?? []).after
+    const column = pick(next, COLUMNS)
+    const one = compiled(added(real, { view, ...column, label: 'Zz paint', after }).definition)
+    const values = { [FIELD]: VALUES[column.type] }
+    const people = [...outside.map((id) => [id]), some(next, outside, 0.5), outside]
+    for (const roles of people) {
+      const type = typeOf(real, view)
+      expect(everythingToldTo(one, roles, type, values), roles.join(' ')).toBe(
+        everythingToldTo(without, roles, type, values),
+      )
+    }
+  })
+})

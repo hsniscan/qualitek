@@ -335,6 +335,70 @@ export const COMPOSE_CASES: readonly ComposeCase[] = [
     problems: ["id collision: views.ta_grid from package 'b' already installed by package 'a'"],
   },
   {
+    id: 'custom_field_in_package',
+    packages: {
+      a: {
+        'package.json': A['package.json'],
+        'ma.json': moduleFile('a', 'ma', {
+          option_lists: { kinds: { label: L, module: 'ma', items: [{ id: 'k1', label: L }] } },
+          record_types: {
+            ta: {
+              label: L,
+              module: 'ma',
+              // only a name: it says nothing of the field
+              fields: {
+                custom: { type: 'text', label: L },
+                f1: { type: 'text', label: L, custom: true },
+                many: {
+                  type: 'link',
+                  to: 'ta',
+                  many: true,
+                  label: L,
+                  through: { share: { type: 'number', label: L, custom: true } },
+                },
+              },
+              field_groups: {
+                g: {
+                  label: L,
+                  repeat_over: 'kinds',
+                  fields: { x: { type: 'date', label: L, custom: true } },
+                },
+              },
+            },
+          },
+        }),
+      },
+    },
+    requested: ['a'],
+    problems: [
+      'record_types.ta.field_groups.g.fields.x',
+      'record_types.ta.fields.f1',
+      'record_types.ta.fields.many.through.share',
+    ].map(
+      (where) =>
+        `package 'a': ${where}: 'custom' marks a field added in a project; a package cannot carry it`,
+    ),
+  },
+  {
+    id: 'custom_field_in_extension',
+    packages: {
+      a: A,
+      b: b({
+        extend_record_types: [
+          {
+            record_type: 'ta',
+            module: 'mb',
+            fields: { g1: { type: 'boolean', label: L, custom: true } },
+          },
+        ],
+      }),
+    },
+    requested: ['a', 'b'],
+    problems: [
+      "package 'b': extend_record_types[0].fields.g1: 'custom' marks a field added in a project; a package cannot carry it",
+    ],
+  },
+  {
     id: 'cycle',
     packages: {
       a: { ...A, 'package.json': header('a', { b: '1' }, { roles: { r1: ROLE } }) },

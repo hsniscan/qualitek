@@ -3,7 +3,7 @@ import type { JsonObject, Label } from '@qualitek/definition'
 import { entries, get, isString } from '@qualitek/definition/json'
 
 /** As people compare names: without case, width and spare spaces. The case of a letter depends on the language. */
-function looks(name: string, language: string): string {
+export function looks(name: string, language: string): string {
   const text = name.normalize('NFKC').trim().replaceAll(/\s+/gu, ' ')
   return text.toLocaleLowerCase(language)
 }

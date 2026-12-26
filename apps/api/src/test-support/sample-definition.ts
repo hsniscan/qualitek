@@ -68,7 +68,7 @@ const table = {
 export const withTables = (definition: JsonObject): JsonObject => ({
   ...definition,
   modules: { [SAMPLE_AREA]: { label, order: 1, menu: [SAMPLE_VIEW] } },
-  views: { [SAMPLE_VIEW]: table, [UNLISTED_VIEW]: table },
+  views: { [SAMPLE_VIEW]: { ...table, edit: 'inline' }, [UNLISTED_VIEW]: table },
 })
 
 /** A table of rules and the records it is for: a rule fills in their size, and may do so where they stand. */

@@ -94,6 +94,8 @@ export interface ViewDefinition {
    * archived project, which the rows do not know.
    */
   readonly bin?: true
+  /** This person may change the table for everybody (decision 0031 §1); never in an archived project. */
+  readonly design?: true
   /** How a row is added under the table; left out when this person adds none (new-row.ts). */
   readonly create?: ViewCreate
 }
@@ -103,7 +105,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 16
+export const ANSWER_FORM = 17
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -136,6 +138,7 @@ interface Person {
   readonly writer: Writer | null
   readonly putsRules?: boolean
   readonly deletes?: boolean
+  readonly designs?: boolean
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -300,6 +303,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     ...(targets.length > 0 ? { appliesTo: targets.map(({ label }) => label) } : {}),
     ...(person.putsRules === true ? { fills: true } : {}),
     ...(person.deletes === true ? { bin: true } : {}),
+    ...(person.designs === true ? { design: true } : {}),
     ...(newRow === null ? {} : { create: { label: table.recordLabel, ...newRow.create } }),
   }
 }
@@ -352,6 +356,8 @@ export function viewDefinition(
   const putsRules = models !== undefined && standingFills(access, models, table.recordType) !== null
   const isWritten = models?.types.get(table.recordType)?.ready === true
   const deletes = isWritten && access.record(table.recordType, 'delete') !== null
-  const person: Person = { access, grant, runs, applied, writer, putsRules, deletes }
+  // where a form is filled in instead, nobody could write into a column that no form has
+  const designs = isTyped && access.manageRoles
+  const person: Person = { access, grant, runs, applied, writer, putsRules, deletes, designs }
   return { view: definitionOf(person, table), grant }
 }

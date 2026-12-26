@@ -675,6 +675,11 @@ export const definitionSchema: JsonObject = {
           description:
             "Set only when a module other than the record type's module added the field (extend_record_types). Absent: the field belongs to the record type's module.",
         },
+        custom: {
+          const: true,
+          description:
+            'The field was added in the project and came with no package (decision 0031 §3): a role made from nothing does not see it at first. A package cannot carry it.',
+        },
         required: { type: 'boolean' },
         default: {},
         visible_when: { $ref: '#/$defs/condition' },
