@@ -89,6 +89,12 @@ export const isOfRecord = ({ kind }: Pick<Step, 'kind'>): boolean =>
 export const deletes = (kind: Step['kind'], way: Way): boolean =>
   kind === 'deletion' ? way === 'redo' : isOfRecord({ kind }) && way === 'undo'
 
+/**
+ * Whether the operation the step goes by has left its record in the bin. To undo that operation does the opposite: only
+ * as long as this is so does `deletes` say what the server will do.
+ */
+const isInBin = ({ kind, isUndone }: Step): boolean => deletes(kind, isUndone ? 'undo' : 'redo')
+
 /** With nothing that may not be there. */
 export const bare = (step: Step): Step => {
   const { id, kind, view, record, place, isUndone, operation, cells, of, wanted, isAgain } = step
@@ -318,8 +324,10 @@ export const soughtSteps = (steps: Steps, sought: readonly Pending[]): Steps =>
 /**
  * Something that was done with a whole record went back, or came again, by `operation`. The server undoes only what was
  * done with a record last: what stands next in line of the same record goes by that operation from now on, which left the
- * record as it does. An opening that nobody has undone yet keeps its own: with that the server also sees whether
- * somebody else has written into the record since.
+ * record as it does. Not where it did not: somebody else, or a window that nobody knows the end of, was between the two.
+ * Then the step keeps its own, which the server does not undo any more; with the other a record would be deleted by a
+ * press of which nobody is asked. An opening that nobody has undone yet keeps its own as well: with that the server also
+ * sees whether somebody else has written into the record since.
  */
 export function inTurn(all: readonly Step[], moved: Step, operation: string): readonly Step[] {
   const next = all
@@ -328,6 +336,7 @@ export function inTurn(all: readonly Step[], moved: Step, operation: string): re
     .toSorted((a, b) => a.place - b.place)
     .at(-1)
   if (next === undefined || (next.kind === 'opening' && next.isAgain !== true)) return all
+  if (isInBin(next) !== isInBin(moved)) return all
   return all.map((one) => (one === next ? { ...one, operation } : one))
 }
 

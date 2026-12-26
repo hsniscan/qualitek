@@ -732,4 +732,25 @@ describe('how many records have a value of a rule', () => {
     await pass(0)
     expect(used()).toBeNull()
   })
+
+  // the server was busy with another count, and is asked again while the undoing is on its way
+  it('nor from one that the server had put off until then', async () => {
+    await opened(uses({}))
+    all.run.apply()
+    await pass(HOLD_MS)
+    all.says.count = [no('service_busy', 2), uses({ one: 1 })]
+    all.leave()
+    all.enter()
+    await pass(OPEN_MS)
+    await pass(HOLD_MS)
+    const { promise, resolve: answer } = Promise.withResolvers<Answer>()
+    all.says.write = [promise]
+    expect(sent(all.run.undo)).toBe(1)
+    await pass(2_000)
+    expect(all.asked.at(-1)).toBe('count')
+    expect([seen().work?.what, used()]).toEqual(['undo', null])
+    answer(no('unknown_error'))
+    await pass(0)
+    expect([seen().work, used()]).toEqual([null, null])
+  })
 })

@@ -429,7 +429,9 @@ function reverted(
         }),
     // Undone, this person does not see the record any more; whoever deleted it says so by the code.
     closed:
-      row === null && operationId !== null ? new Set([...state.closed, one.record]) : state.closed,
+      row === null && operationId !== null
+        ? new Map([...state.closed, [one.record, end]])
+        : state.closed,
   }
   const cells = isOld ? [] : done.map((spot) => cellFrom(spot, inRow(was, spot), inRow(row, spot)))
   const told = (): Notice | null => {

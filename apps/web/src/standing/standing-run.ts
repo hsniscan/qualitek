@@ -169,7 +169,10 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
   let dueAt = 0
   let how: Stir = 'quiet'
   let timer: ReturnType<typeof setTimeout> | undefined
-  /** Another number: records may have been written since, or are being written. */
+  /**
+   * Another number: records may have been written since, or are being written. While they are no count begins; one that
+   * was put off by the server and asked again meanwhile is of the number before.
+   */
   let writes = 0
   /** The count that is going on. */
   let counting: { readonly gone: AbortController; isAsked: boolean } | null = null
@@ -238,7 +241,6 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
   async function answerOf(mine: {
     readonly gone: AbortController
     isAsked: boolean
-    writes: number
   }): Promise<ApiResult<FillsCount> | null> {
     const { signal } = mine.gone
     const isWanted = (): boolean => counting === mine && !isDue
@@ -246,7 +248,6 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       await untilSeen()
       if (!isWanted()) return null
       mine.isAsked = true
-      mine.writes = writes
       const result = await client.countFills(project, table, signal)
       mine.isAsked = false
       if (!isWanted()) return null
@@ -288,7 +289,6 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       isLost ||= isUnknown(result)
     }
     clearTimeout(long)
-    writes += 1
     if (stopped()) return
     if (page === null) isUnseen = true
     settle(job, result, isLost)

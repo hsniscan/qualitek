@@ -620,8 +620,13 @@ function world(seed: number): {
       const asked = store.turn()
       const frame = { ...frameNow(), version }
       if (windowRandom() < 0.2) server.byOther(record, { heat: `o${newId()}` })
-      agreedTo.push(record)
-      const result = await answerTo(() => server.erase('', '', record, frame))
+      const result = await answerTo(() => {
+        const before = server.moves.length
+        const answer = server.erase('', '', record, frame)
+        // Said yes and refused, it stands for no other deletion.
+        if (server.moves.length > before) agreedTo.push(record)
+        return answer
+      })
       if (mine !== life) return
       if (result === null) {
         count('window: unsure')

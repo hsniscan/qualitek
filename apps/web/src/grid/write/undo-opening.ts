@@ -33,7 +33,9 @@ export function openingReverted(
   const skipped = all.filter(({ id }) => id === one.record)
   const whole = skipped.find((skip) => skip.whole)
   if (operationId === null || whole !== undefined) {
-    const code = codeFrom(UNDO_SKIPS, (whole ?? skipped[0])?.code ?? 'changed')
+    const said = codeFrom(UNDO_SKIPS, (whole ?? skipped[0])?.code ?? 'changed')
+    // Somebody else was there before: that it "was not deleted" is not to be said of one that is gone.
+    const code = said === 'changed' && isDeleting && row === null ? 'record_deleted' : said
     const isBack = row !== null && !isOther && state.deleted.has(one.record)
     const seen = isBack
       ? // It is there all the same: somebody else has brought it back.
@@ -45,7 +47,6 @@ export function openingReverted(
     const isGone = code === 'record_deleted' && isDeleting && !isOther
     return forget(isGone ? withDeleted(next, one.record, end) : next)
   }
-  // Somebody may have brought it back before the answer that was lost was asked for again.
   const isDeleted = isDeleting && row === null
   const seen = isOther
     ? state
@@ -71,8 +72,12 @@ export function openingReverted(
   }
   const moved = done.steps.all.map((step) => (step.id === press.step ? flipped(step) : step))
   const allNow = own === undefined ? moved : inTurn(moved, flipped(own), operationId)
+  const half = { ...done, steps: { ...done.steps, all: allNow } }
+  // It is not as the press would have it: when the answer was lost somebody may have come before it was asked for again,
+  // or the record is not open to this person any more. The page does not say what it cannot show.
+  if (isDeleting !== (row === null))
+    return forget(fallen(half, press, { code: 'undo_unknown', isKept: true }))
   if (skipped.length > 0) {
-    const half = { ...done, steps: { ...done.steps, all: allNow } }
     const code = codeFrom(UNDO_SKIPS, skipped[0]?.code ?? '')
     return forget(fallen(half, press, { code, cells: cellsOf(state, one, skipped), isDone: true }))
   }

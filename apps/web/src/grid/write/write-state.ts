@@ -76,8 +76,8 @@ export interface WriteState {
   readonly meanwhile: ReadonlyMap<string, Meanwhile>
   /** By record, of its last write. */
   readonly warnings: ReadonlyMap<string, readonly WriteWarning[]>
-  /** Records that this person sees no more, by their own write. */
-  readonly closed: ReadonlySet<string>
+  /** Records that this person sees no more, by their own write; since when, counted with the questions of the lists. */
+  readonly closed: ReadonlyMap<string, number>
   /** Records that are in the bin, as far as this page knows; since when, counted with the questions of the lists. */
   readonly deleted: ReadonlyMap<string, number>
   readonly saved: readonly SavedWrite[]
@@ -111,7 +111,7 @@ export interface WriteState {
 export const NOTHING: WriteState = {
   ...{ queue: [], rows: new Map(), views: new Map(), meanwhile: new Map(), warnings: new Map() },
   ...{
-    closed: new Set(),
+    closed: new Map(),
     deleted: new Map(),
     saved: [],
     savedAt: null,
@@ -228,7 +228,7 @@ function wrote(
   return {
     ...{ ...heard(seen), savedAt: now },
     queue: row === null ? gone(queue, one.record, 'record_gone') : queue,
-    closed: row === null ? new Set([...state.closed, one.record]) : state.closed,
+    closed: row === null ? withEntry(state.closed, one.record, end) : state.closed,
     warnings: isOld ? state.warnings : withEntry(state.warnings, one.record, warnings),
     opened: [...state.opened, ...(isOld ? [] : opened)].slice(-KEPT_SAVED),
     saved: operationId === null ? state.saved : [...state.saved, done].slice(-KEPT_SAVED),
