@@ -17,17 +17,18 @@
 
 alter table definition_patch add column about_table boolean not null default false;
 
--- 2. Whether anything was ever written into a field of the records of a type since that moment: also
--- what was emptied again, and in a record that lies in the bin. The history says it, not the value
--- the record has now.
+-- 2. Whether anything was ever written into a field of the records of a type: also what was emptied
+-- again, and in a record that lies in the bin. The history says it, not the value the record has now.
+-- p_since: the moment the field was born, with its version. Nobody can name it before.
 --
 -- The question is narrow because the page asks it when it is opened, and the project waits while it
--- is asked under the lock. A field is born with its version and nobody can name it before, so only
--- the records written since are looked at. A minute more of them: updated_at is the moment the
--- transaction began that wrote last. One that began before the version and waited for a lock can write
--- a record whose new column was filled meanwhile, and makes it look older than the version. No
--- statement of the application waits that long. Of the history itself no minute is needed, and none
--- is taken: whoever wrote the field began after the version was there.
+-- is asked under the lock: only the records written since are looked at. A minute more of them, for
+-- two reasons. updated_at is the moment the transaction began that wrote last: one that began before
+-- the version and waited for a lock can write a record whose new column was filled meanwhile, and
+-- makes it look older than the version; no statement of the application waits that long. And the clock
+-- may be set back a little; more than a minute is not noticed (decision 0031, "Bilinen sınırlar").
+-- Of those records the whole history counts, whatever time it says: the id of the field was made at
+-- random, so nothing in it can be older than the field, and changed_at is only as good as the clock.
 --
 -- Not SECURITY DEFINER: the application asks inside its scope and sees the records of its project
 -- alone; the function below asks as the owner. The history is read once for all records together, by a
@@ -62,8 +63,7 @@ begin
                 and r.type = p_type
                 and r.updated_at >= p_since - '1 minute'::pg_catalog.interval))
        and c.project_id = p_project_id
-       and c.path = p_field
-       and c.changed_at >= p_since);
+       and c.path = p_field);
 end
 $fn$;
 
@@ -75,8 +75,11 @@ grant execute on function app_column_is_written(pg_catalog.uuid, pg_catalog.text
 -- 3. The one field the second definition has more than the first, or no row when the two differ by
 -- anything else. Closed to the application. What may differ:
 --   record_types.<type>.fields      the field: added in the project ("custom"), of one of the types
---                                   somebody may add, with nothing but a name and what its type needs.
---                                   No editable_by, no formula, no default
+--                                   somebody may add, with nothing but a name and what its type needs
+--                                   (libs/engine/src/tables/column.ts). No editable_by, no formula, no
+--                                   default. The values are looked at as well: a name of 1 to 60 letters
+--                                   in every language of the project and in no other, a unit that is
+--                                   offered, 0 to 3 decimals, and happened only when it is true
 --   views.<one table of the type>   the field, once, in columns, and at most once in filters
 --   roles.<any>.hidden_fields       the field, under its own type
 --   roles.<inside>.visible_fields   the same, only in a list that was there
@@ -105,6 +108,8 @@ declare
   v_type pg_catalog.text;
   v_field pg_catalog.text;
   v_def pg_catalog.jsonb;
+  v_label pg_catalog.jsonb;
+  v_languages pg_catalog.text[];
   v_kind pg_catalog.text;
   v_id pg_catalog.text;
   v_view pg_catalog.jsonb;
@@ -137,11 +142,35 @@ begin
   if v_field !~ '^field_[0-9a-f]{12}$'
      or v_def -> 'custom' is distinct from 'true'::pg_catalog.jsonb
      or (v_kind in ('text', 'number', 'date', 'boolean')) is not true
-     or exists (select 1 from pg_catalog.jsonb_object_keys(v_def) as k(key)
-                 where not (k.key in ('type', 'label', 'custom')
-                            or v_kind = 'number' and k.key in ('unit', 'decimals')
-                            or v_kind = 'date' and k.key = 'happened'))
+     or exists (select 1 from pg_catalog.jsonb_each(v_def) as k(key, value)
+                 where not case k.key
+                   when 'type' then true
+                   when 'label' then true
+                   when 'custom' then true
+                   when 'unit' then v_kind = 'number'
+                     and k.value in ('"mm"', '"in"', '"m"', '"kg"', '"°C"', '"bar"', '"%"')
+                   when 'decimals' then v_kind = 'number' and k.value in ('0', '1', '2', '3')
+                   when 'happened' then v_kind = 'date' and k.value = 'true'
+                   else false
+                 end)
      or (v_types #- array[v_type, 'fields', v_field]) is distinct from v_types_before then
+    return;
+  end if;
+
+  -- Its name.
+  v_label := v_def -> 'label';
+  if pg_catalog.jsonb_typeof(v_label) is distinct from 'object'
+     or pg_catalog.jsonb_typeof(p_after #> '{project,languages}') is distinct from 'array' then
+    return;
+  end if;
+  v_languages := array(
+    select l.id from pg_catalog.jsonb_array_elements_text(p_after #> '{project,languages}') as l(id));
+  if v_label = '{}'::pg_catalog.jsonb
+     or not v_label ?& v_languages
+     or v_label - v_languages <> '{}'::pg_catalog.jsonb
+     or exists (select 1 from pg_catalog.jsonb_each(v_label) as l(language, name)
+                 where pg_catalog.jsonb_typeof(l.name) <> 'string'
+                    or pg_catalog.char_length(l.name #>> '{}') not between 1 and 60) then
     return;
   end if;
 
@@ -415,10 +444,14 @@ $fn$;
 --                   of that one; it is 'applied' and the version a 'screen' one, or 'reverted', the
 --                   version a 'revert' one and what it undoes is the applied change of a table that
 --                   wrote the current definition. And the two definitions differ by one field alone
---                   (app_table_added_field); when it is taken back they change places
---   column_in_use   something was written into the column since it was added. Since the moment the
---                   change was decided: this function has seen to it that this is when its version was
---                   written
+--                   (app_table_added_field); when it is taken back they change places, and it was the
+--                   current definition that brought the field: the one before had none of that id
+--   column_in_use   something was written into the column since it was added
+-- Since when, the change that is taken back does not say by itself: the application writes its row, with
+-- any time in it, and may write a second one about the same version. But whatever put the version in
+-- force was decided at that very moment (decided_at = now(), here and in 0020), and that row can be
+-- neither changed nor deleted. So the earliest of all patches with this result counts, whatever they say
+-- they are: one that is made up can only make the question wider.
 -- Not asked here, unlike in 0020: that a manager leaves the roles with power over the project as they
 -- are. A new column is hidden from such a role as well when it is of another company, and nothing
 -- else of a role can change.
@@ -445,7 +478,10 @@ begin
   end if;
 
   select dp.result_version_id, dp.status, b.document as before, v.document as after,
-         undone.decided_at as added_at
+         (select pg_catalog.min(w.decided_at) from public.definition_patch as w
+           where w.project_id = dp.project_id
+             and w.result_version_id = dp.base_version_id) as added_at,
+         b.parent_id as before_id
     into v_patch
     from public.definition_patch as dp
     join public.definition_version as v on v.id = dp.result_version_id
@@ -480,6 +516,12 @@ begin
   end if;
   outcome := case
     when not found then 'invalid_patch'
+    when v_patch.status = 'reverted'
+         and exists (select 1 from public.definition_version as v
+                      where v.id = v_patch.before_id
+                        and v.project_id = p_project_id
+                        and v.document #> array['record_types', v_added.type, 'fields']
+                              ? v_added.field) then 'invalid_patch'
     when v_patch.status = 'reverted'
          and public.app_column_is_written(
                p_project_id => p_project_id, p_type => v_added.type, p_field => v_added.field,

@@ -10,6 +10,7 @@ import { createKysely, runInProjectScope } from '@qualitek/db/query'
 import { withClient } from '@qualitek/db/testing'
 import { jsonEqual, type JsonObject } from '@qualitek/definition'
 import type { Hono } from 'hono'
+import { COLUMN_UNITS, MAX_COLUMN_LABEL, MAX_DECIMALS } from '@qualitek/engine'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadCatalog } from '../../packages/catalog.ts'
 import { packagesDeps } from '../../packages/setup.ts'
@@ -206,7 +207,9 @@ describe('a column is asked about, added and taken back', () => {
     const other = { ...PAINT, label: 'Primer' }
     expect(codeIn(await own.send({ ...sent, column: other }))).toBe('409 conflict')
     expect(codeIn(await own.send(sent, 'iso_grid'))).toBe('409 conflict')
-    expect(codeIn(await designer(app, place, manager).send(sent))).toBe('409 conflict')
+    expect(
+      codeIn(await designer(app, place, manager).send({ ...sent, person: manager.user.id })),
+    ).toBe('409 conflict')
     // Nor is an undoing the change it is called after.
     const same = { id: sent['id'] }
     expect(codeIn(await own.revert(applied(first).id, same))).toBe('409 conflict')
@@ -269,6 +272,22 @@ describe('a column of each type is one like any other', () => {
   })
 })
 
+/** The database has its own list of what a column may be: it must take whatever is offered. */
+it('every unit and every number of decimals that is offered goes in force', async () => {
+  const place = await readyPlace(app)
+  const own = designer(app, place, place)
+  const settings: readonly object[] = [
+    ...COLUMN_UNITS.map((unit) => ({ unit })),
+    ...Array.from({ length: MAX_DECIMALS + 1 }, (_v, decimals) => ({ decimals })),
+  ]
+  for (const [i, more] of settings.entries()) {
+    const no = String(i)
+    const label = no + '𝛼'.repeat(MAX_COLUMN_LABEL - no.length)
+    const sent = await own.body({ ...PAINT, type: 'number', label, ...more })
+    expect(codeIn(await own.send(sent)), JSON.stringify(more)).toBe('201')
+  }
+})
+
 describe('what is refused', () => {
   /** Of a request that is good but for this. */
   const refused = async (column: object, over: object = {}): Promise<Answer> => {
@@ -292,6 +311,8 @@ describe('what is refused', () => {
     ['no agreement and no question', PAINT, { confirmed: undefined }, 'confirmed'],
     ['an agreement in words', PAINT, { confirmed: 'true' }, 'confirmed'],
     ['an id that is none', PAINT, { id: 'x' }, 'id'],
+    ['nobody it is asked for', PAINT, { person: undefined }, 'person'],
+    ['a person that is none', PAINT, { person: 'x' }, 'person'],
     ['a version that is none', PAINT, { baseVersionId: 'x' }, 'baseVersionId'],
   ])('400: %s', async (_name, column, over, at) => {
     const untouched = await rowsOf(still)
@@ -303,8 +324,50 @@ describe('what is refused', () => {
 
   it('400: an undoing with anything more', async () => {
     const own = designer(app, still, still)
-    for (const over of [{ confirmed: true }, { patchId: 'x' }, { id: 7 }])
+    const wrong = [{ confirmed: true }, { patchId: 'x' }, { id: 7 }, { person: undefined }]
+    for (const over of wrong)
       expect(codeIn(await own.revert(randomUUID(), over))).toBe('400 validation_failed')
+  })
+
+  it('400: the panel, asked for nobody, for two people or with anything more', async () => {
+    const { id } = still.user
+    for (const query of ['', '?person=x', `?person=${id}&person=${id}`, `?person=${id}&x=1`]) {
+      const answer = await ask(app, still, still.projectId, `/views/${LOG}/design${query}`)
+      expect(codeIn(answer), query).toBe('400 validation_failed')
+      expect(JSON.stringify(answer)).not.toContain('"x"')
+    }
+  })
+
+  /** Both may change the tables: without the question the second would do what the first has asked for. */
+  it('409 person_changed: another tab has signed in as somebody else', async () => {
+    const place = await readyPlace(app)
+    const { manager } = await crewOf(app, harness().db, place)
+    const limiter = createRateLimiter({ now: () => 0, limit: 1 })
+    const small = harness().app({
+      packages: catalog,
+      logger: log.logger,
+      projects: { tableLimiter: limiter },
+    }).app
+    const own = designer(app, place, place)
+    const { id } = await own.add()
+    const sent = await own.body({ ...PAINT, label: 'Primer' })
+    const untouched = await rowsOf(place)
+    const now = designer(small, place, manager)
+    const person = place.user.id
+    const asked = async (projectId: string): Promise<readonly Answer[]> => [
+      await ask(small, manager, projectId, `/views/${LOG}/design?person=${person}`),
+      await ask(small, manager, projectId, `/views/${LOG}/columns`, { ...sent, confirmed: false }),
+      await ask(small, manager, projectId, `/views/${LOG}/columns`, sent),
+      await now.revert(id, { person }),
+    ]
+    const answers = await asked(place.projectId)
+    expect(answers.map(codeIn)).toEqual(answers.map(() => '409 person_changed'))
+    // Nothing of the project is said by it: one that is not there answers the same.
+    expect(await asked(randomUUID())).toEqual(answers)
+    expect(await rowsOf(place)).toBe(untouched)
+    // Nor was any of it counted for the person who is signed in now.
+    expect(codeIn(await now.revert(id))).toBe('201')
+    expect(codeIn(await now.revert(id))).toBe('429 rate_limited')
   })
 
   it('403 whoever may not change the roles, 404 whoever is not in the project', async () => {
@@ -329,7 +392,7 @@ describe('what is refused', () => {
     ] as const) {
       const own = designer(app, still, who)
       expect(codeIn(await own.design())).toBe(code)
-      expect(codeIn(await own.send(good))).toBe(code)
+      expect(codeIn(await own.send({ ...good, person: who.user.id }))).toBe(code)
       const nothing = code === '200' ? '404 not_found' : code
       expect(codeIn(await own.revert(randomUUID()))).toBe(nothing)
       // Nor is a table that is not there told apart by somebody who may not ask.
@@ -546,7 +609,9 @@ describe('what is refused', () => {
     expect(codeIn(await own.send({ ...sent, column: {} }))).toBe('429 rate_limited')
     expect(codeIn(await own.revert(randomUUID()))).toBe('429 rate_limited')
     expect(codeIn(await own.design())).toBe('200')
-    expect(codeIn(await designer(small, still, crew.manager).send(sent))).toBe('200')
+    const { manager } = crew
+    const theirs = { ...sent, person: manager.user.id }
+    expect(codeIn(await designer(small, still, manager).send(theirs))).toBe('200')
     expect([TABLE_REQUEST_LIMIT, TABLE_REQUESTS_AT_ONCE]).toEqual([60, 3])
   })
 })

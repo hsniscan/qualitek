@@ -38,10 +38,11 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
   })
   const { address, close } = await startServer(app, { hostname: '127.0.0.1', port: 0, limits: DEFAULT_SERVER_LIMITS })
   const view = `/api/projects/${at.projectId}/views/weld_log_grid`
+  const design = `/design?person=${me.id}`
   const times = { opened: [], asked: [], added: [], openedAgain: [], undone: [] } as Record<string, number[]>
   const timed = async (name: string, status: number, path: string, body?: object): Promise<unknown> => {
     const start = performance.now()
-    const answer = await ask(address, me, `${view}${path}`, body)
+    const answer = await ask(address, me, `${view}${path}`, body === undefined ? undefined : { person: me.id, ...body })
     times[name]?.push(performance.now() - start)
     if (answer.status !== status) throw new Error(`${name}: ${String(answer.status)}`)
     return answer.data
@@ -76,13 +77,13 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
     await letTimePass()
     await withClient(db.owner, (client) => client.query('vacuum analyze record'))
     for (let i = 0; i < runs; i += 1) {
-      const { baseVersionId } = (await timed('opened', 200, '/design')) as { baseVersionId: string }
+      const { baseVersionId } = (await timed('opened', 200, design)) as { baseVersionId: string }
       const column = { label: `Paint ${String(i)}`, type: 'text', after: 'weld_no' }
       const sent = { id: randomUUID(), baseVersionId, column }
       await timed('asked', 200, '/columns', { ...sent, confirmed: false })
       await timed('added', 201, '/columns', { ...sent, confirmed: true })
       await changeMany(i)
-      const { undo } = (await timed('openedAgain', 200, '/design')) as { undo: { isUsed: boolean } }
+      const { undo } = (await timed('openedAgain', 200, design)) as { undo: { isUsed: boolean } }
       if (undo.isUsed) throw new Error('nothing was written into the column')
       await timed('undone', 201, '/columns/revert', { id: randomUUID(), patchId: sent.id })
       await letTimePass()

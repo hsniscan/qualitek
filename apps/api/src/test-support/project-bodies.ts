@@ -1,6 +1,6 @@
 // Every writing route inside a project with a body it accepts, by its path after the project. A new
 // route is added here; busy.test.ts and trash.db.test.ts fail for one that is missing.
-import { INVITATION, PARTY, WRITES } from './people.ts'
+import { INVITATION, PARTY, USER, WRITES } from './people.ts'
 
 export const PROJECT_BODIES: Readonly<Record<string, object>> = {
   ...Object.fromEntries(Object.values(WRITES).map(({ path, body }) => [path, body])),
@@ -13,10 +13,10 @@ export const PROJECT_BODIES: Readonly<Record<string, object>> = {
   },
   '/roles/revert': { id: INVITATION, patchId: PARTY, confirmed: null },
   '/views/:viewId/columns': {
-    ...{ id: INVITATION, baseVersionId: PARTY, confirmed: true },
+    ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
     column: { label: 'Paint', type: 'text', after: 'number' },
   },
-  '/views/:viewId/columns/revert': { id: INVITATION, patchId: PARTY },
+  '/views/:viewId/columns/revert': { id: INVITATION, person: USER.userId, patchId: PARTY },
 }
 
 /** The routes that are a POST but only read: what is asked for does not belong in an address. */

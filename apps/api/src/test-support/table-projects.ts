@@ -100,9 +100,11 @@ export function designer(
   who: Who,
 ): Designer {
   const at = (path: string, body?: object): Promise<Answer> => ask(app, who, projectId, path, body)
-  const design: Designer['design'] = (view = LOG) => at(`/views/${view}/design`)
+  const person = who.user.id
+  const design: Designer['design'] = (view = LOG) => at(`/views/${view}/design?person=${person}`)
   const body: Designer['body'] = async (column = PAINT, over = {}) => ({
     id: randomUUID(),
+    person,
     baseVersionId: dataIn(await design())['baseVersionId'],
     column,
     confirmed: true,
@@ -115,7 +117,7 @@ export function designer(
     send,
     add: async (column, view) => dataIn(await send(await body(column), view))['change'] as Change,
     revert: (patchId, over = {}, view = LOG) =>
-      at(`/views/${view}/columns/revert`, { id: randomUUID(), patchId, ...over }),
+      at(`/views/${view}/columns/revert`, { id: randomUUID(), person, patchId, ...over }),
   }
 }
 

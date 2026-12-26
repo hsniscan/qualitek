@@ -153,6 +153,8 @@ describe('a project is deleted and opened again', () => {
 
 /** What a route with a `:name` in it is asked with: something that is there in the open project. */
 interface Sample {
+  /** Who asks. */
+  readonly person: string
   readonly weldId: string
   readonly operationId: string
 }
@@ -161,7 +163,7 @@ interface Sample {
 const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/views/:viewId': () => '/views/weld_log_grid',
   '/views/:viewId/arrangement': () => '/views/weld_log_grid/arrangement',
-  '/views/:viewId/design': () => '/views/weld_log_grid/design',
+  '/views/:viewId/design': ({ person }) => `/views/weld_log_grid/design?person=${person}`,
   '/views/:viewId/columns': () => '/views/weld_log_grid/columns',
   '/views/:viewId/columns/revert': () => '/views/weld_log_grid/columns/revert',
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
@@ -205,7 +207,7 @@ async function projectWithAWeld(real: Hono): Promise<{ place: Place; sample: Sam
       [operationId, own.projectId, own.user.id],
     ],
   ])
-  const sample = { weldId, operationId }
+  const sample = { person: own.user.id, weldId, operationId }
   return { place: { ...own, page: personOf(real, own.user).page }, sample }
 }
 
@@ -247,6 +249,12 @@ describe('every route inside a deleted project', () => {
       ...ASKING_BODIES,
       ...openingBodies,
       '/install': { ...PROJECT_BODIES['/install'], packages: ['core'] },
+      ...Object.fromEntries(
+        ['/views/:viewId/columns', '/views/:viewId/columns/revert'].map((path) => [
+          path,
+          { ...PROJECT_BODIES[path], person: place.user.id },
+        ]),
+      ),
     }
     const ask = async (route: (typeof unique)[number], id: string): Promise<unknown> => {
       const body = bodies[route.path as keyof typeof bodies]
