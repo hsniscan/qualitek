@@ -314,6 +314,16 @@ describe('it is of the record it was opened on', () => {
     expect(focusIn()).toBe('A3 Silindi · Boy')
   })
 
+  it('goes when the window has another size: it would stand beside nothing', async () => {
+    await open()
+    other(at(3))
+    expect(menu()).not.toBeNull()
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(menu()).toBeNull()
+  })
+
   it('says what may be done as it is known by now', async () => {
     await open()
     other(at(3))

@@ -521,6 +521,24 @@ describe('the opening of a row taken back', () => {
     press('Escape')
   })
 
+  it('another question in its place begins anew: no press is taken that was meant for the one before', async () => {
+    const woods = await openedOne()
+    undo()
+    passHold()
+    // Both before anything is drawn: the window does not go between the two.
+    act(() => {
+      dialog()?.dispatchEvent(new Event('cancel', { cancelable: true }))
+      const keys = { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }
+      at(5, 'Boy').dispatchEvent(new KeyboardEvent('keydown', keys))
+    })
+    expect(said()).toContain('W07 silinsin mi?')
+    click(
+      all('dialog[open] button').find((one) => one.textContent === 'Kaydı sil') ?? document.body,
+    )
+    await settle()
+    expect([woods.undone, dialog() === null]).toEqual([[], false])
+  })
+
   it('"yes": the row is pale and says so, nothing is typed into it, and redo brings it back', async () => {
     const woods = await openedOne()
     undo()

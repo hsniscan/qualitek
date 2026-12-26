@@ -46,12 +46,14 @@ export function DeleteQuestion(props: DeleteQuestionProps): ReactElement {
   useWayBack()
   const { stage, isHeld } = seen
   /** With what the record is called, when it has a name. */
-  const say = (key: 'ask' | 'changed' | 'not_deleted' | 'unknown_text'): string =>
+  const say = (key: 'ask' | 'changed' | 'not_deleted' | 'unknown_text' | 'still_there'): string =>
     first.key === ''
       ? deleteText(locale, `${key}_unnamed`)
       : deleteText(locale, key, { name: first.key })
   const held = { isHeld, take: run.take }
   const shared = { held, onConfirm: run.confirm, onCancel: run.close }
+  // "Cancel" stands there from the first moment on; "Close" comes in the place of it, under something that is to be read.
+  const closing = { cancelLabel: deleteText(locale, 'close'), isCancelHeld: true, pending: false }
 
   if (stage.is === 'linked' || stage.is === 'refused') {
     const lines =
@@ -59,27 +61,23 @@ export function DeleteQuestion(props: DeleteQuestionProps): ReactElement {
         ? linkedLines(stage, first.key, locale)
         : [reasonText(stage.code, locale)]
     return (
-      <ConfirmDialog
-        {...shared}
-        title={say('not_deleted')}
-        confirmLabel={null}
-        cancelLabel={deleteText(locale, 'close')}
-        pending={false}
-      >
+      <ConfirmDialog {...{ ...shared, ...closing }} title={say('not_deleted')} confirmLabel={null}>
         <Said key={stage.is} lines={lines} />
       </ConfirmDialog>
     )
   }
   if (stage.is === 'unknown') {
+    const { isThere } = stage
     return (
       <ConfirmDialog
-        {...shared}
-        title={deleteText(locale, 'unknown')}
+        {...{ ...shared, ...closing }}
+        title={isThere ? say('still_there') : deleteText(locale, 'unknown')}
         confirmLabel={deleteText(locale, 'again')}
-        cancelLabel={deleteText(locale, 'close')}
-        pending={false}
       >
-        <Said key={stage.is} lines={[say('unknown_text')]} />
+        <Said
+          key={stage.is}
+          lines={[isThere ? deleteText(locale, 'still_there_text') : say('unknown_text')]}
+        />
       </ConfirmDialog>
     )
   }
@@ -96,16 +94,14 @@ export function DeleteQuestion(props: DeleteQuestionProps): ReactElement {
       closedBy={closed === null ? null : reasonId}
     >
       <Row {...{ context, view, seen }} changedText={say('changed')} />
-      {about === null ? null : (
-        <p>
-          {about.strong === undefined ? null : (
-            <>
-              <strong>{about.strong}</strong>{' '}
-            </>
-          )}
-          {about.text}
-        </p>
-      )}
+      <p>
+        {about.strong === undefined ? null : (
+          <>
+            <strong>{about.strong}</strong>{' '}
+          </>
+        )}
+        {about.text}
+      </p>
       <p>{deleteText(locale, 'comes_back')}</p>
       {hadReason ? (
         <p id={reasonId} role="status" className="delete-reason">

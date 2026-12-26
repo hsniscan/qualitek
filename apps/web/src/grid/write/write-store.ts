@@ -1,6 +1,15 @@
 import type { ApiResult } from '../../api/contract.ts'
 import type { RecordsClient, RevertedOperation, WroteRecord } from '../../api/records-client.ts'
-import { foundDeleted, notReturned, removed, restored, type Moved, type MovedAt } from './bin.ts'
+import {
+  foundDeleted,
+  notRemoved,
+  notReturned,
+  removed,
+  restored,
+  type Found,
+  type Moved,
+  type MovedAt,
+} from './bin.ts'
 import { changesOf, linkEdit, linksAt, type CellSpot, type SpotValue } from './cell-spot.ts'
 import {
   accepted,
@@ -191,9 +200,15 @@ export interface WriteStore {
   /**
    * A window asks the server itself to delete a record, once the person has said so and nothing in it waits
    * (`WritesSeen.heldFrom`). What came of it is said here at once: it is the last thing they have done, and what else
-   * was typed into the record is listed. `asked`: the turn before the request.
+   * was typed into the record is listed. `asked`: the turn before the request. With the same `request` it may be said
+   * again, once more is known of it.
    */
-  readonly removed: (record: MovedRecord, asked: number) => void
+  readonly removed: (
+    record: MovedRecord & { readonly found?: Found | undefined },
+    asked: number,
+  ) => void
+  /** The server refused that, or never heard of it, and nobody was in the window any more to read so. */
+  readonly notRemoved: (record: Omit<MovedRecord, 'operation'>, asked: number) => void
   /** The same of one that was brought back; undoing that deletes it again, and asks. `row`: as the answer has it. */
   readonly restored: (record: MovedRecord & { readonly row: SeenRow | null }, asked: number) => void
   /** The server refused that, and nobody was in the window any more to read it. */
@@ -204,7 +219,7 @@ export interface WriteStore {
    */
   readonly foundDeleted: (
     record: string,
-    asked?: { readonly view: string; readonly name?: string },
+    asked?: { readonly view: string; readonly name?: string; readonly request?: string },
   ) => void
   /**
    * There may be a record with this number by now: whatever waits for it is looked up again, and what comes of that is
@@ -323,10 +338,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     change(pressed({ ...withView(view), linking }, { ...{ view: view.id, way }, id, now }))
     pump()
   }
-  const moved = (
-    { view, ...record }: MovedRecord,
+  const moved = <M extends MovedRecord>(
+    { view, ...record }: M,
     asked: number,
-    change_: (now: WriteState, moved: Moved, at: MovedAt) => WriteState,
+    change_: (now: WriteState, moved: Omit<M, 'view'> & Moved, at: MovedAt) => WriteState,
   ): void => {
     const at = { ...fresh(), turn: asked, end: nextTurn() }
     const now = { ...withView(view), linking: stillToBeTold() }
@@ -751,6 +766,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     }),
     removed: untilEnd((record, asked) => {
       moved(record, asked, removed)
+    }),
+    notRemoved: untilEnd((record, asked) => {
+      moved({ ...record, operation: null }, asked, notRemoved)
     }),
     restored: untilEnd(({ row, ...record }, asked) => {
       moved(record, asked, (now, back, at) => restored(now, { ...back, row }, at))

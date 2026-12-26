@@ -92,18 +92,26 @@ export interface Moved extends InTable {
   /** The same in all that is said of one request: what is said last holds, and it is one step. */
   readonly request?: string | undefined
 }
+/** A deletion that had no answer, and the record was looked for: it was `gone`, or `there`, and may still go. */
+export type Found = 'gone' | 'there'
+export interface Removed extends Moved {
+  readonly found?: Found | undefined
+}
 export type MovedAt = Answered & { readonly id: string }
+
+const FOUND = { gone: 'gone_before', there: 'still_there' } as const
 
 /** What the line under the table says of it. */
 const noticeOf = (
-  { record, view, operation, name }: Moved,
+  { record, view, operation, name, found }: Removed,
   { id, turn }: MovedAt,
   did: 'deletion' | 'return',
   { forgottenAt }: WriteState,
   isThere: boolean,
 ): Notice | null => {
   const called = name === undefined ? {} : { name }
-  const code = operation === null && !isThere ? (`${did}_unsure` as const) : undefined
+  const unsure = found === undefined ? (`${did}_unsure` as const) : FOUND[found]
+  const code = operation === null && !isThere ? unsure : undefined
   const notice = movedNotice({ ...{ id, view, record }, ...called }, did, code)
   return turn < forgottenAt ? forgottenNotice(notice) : notice
 }
@@ -111,7 +119,7 @@ const noticeOf = (
 /** The rows, the lists and the rules of the table have to hear of it; also when it is only possible. */
 const told = (
   state: WriteState,
-  moved: Moved,
+  moved: Removed,
   at: MovedAt,
   did: 'deletion' | 'return',
   /** It was brought back, and seen: only by which operation is not known. */
@@ -130,19 +138,32 @@ const nameNow = (state: WriteState, { name }: Moved, { turn }: MovedAt): string 
   turn < state.forgottenAt ? undefined : name
 
 /** The person was asked, and the record was deleted. */
-export function removed(state: WriteState, moved: Moved, at: MovedAt): WriteState {
-  const { record, view, operation } = moved
-  const binned = operation === null ? state : intoBin(state, record, at.end)
+export function removed(state: WriteState, moved: Removed, at: MovedAt): WriteState {
+  const { record, view, operation, request, found } = moved
+  const isGone = operation !== null || found === 'gone'
+  const binned = isGone ? intoBin(state, record, at.end) : state
   return {
     ...{ ...binned, ...told(state, moved, at, 'deletion') },
-    warnings:
-      operation === null
-        ? state.warnings
-        : new Map([...state.warnings].filter(([id]) => id !== record)),
+    warnings: isGone
+      ? new Map([...state.warnings].filter(([id]) => id !== record))
+      : state.warnings,
     steps: movedStep(binned.steps, {
-      ...{ id: at.id, view, record, operation, did: 'deletion' },
+      ...{ id: request ?? at.id, view, record, operation, did: 'deletion' },
       name: nameNow(state, moved, at),
     }),
+  }
+}
+
+/**
+ * It was not deleted, and nobody was there any more to read why: that is said, and there is nothing to be undone.
+ */
+export function notRemoved(state: WriteState, moved: Moved, { id, turn }: MovedAt): WriteState {
+  const { record, view, name, request } = moved
+  const asked = { ...{ id, view, record }, ...(name === undefined ? {} : { name }) }
+  const notice = movedNotice(asked, 'deletion', 'not_deleted')
+  return {
+    ...{ ...state, steps: withoutStep(state.steps, request) },
+    notice: turn < state.forgottenAt ? forgottenNotice(notice) : notice,
   }
 }
 
@@ -155,14 +176,15 @@ export function foundDeleted(
   state: WriteState,
   record: string,
   { now, end }: Pick<Answered, 'now' | 'end'>,
-  asked?: Pick<Notice, 'id' | 'view' | 'name'>,
+  asked?: Pick<Notice, 'id' | 'view' | 'name'> & Pick<Moved, 'request'>,
 ): WriteState {
   const heard: SavedWrite = { operation: '', record, spots: [], at: now, turn: end }
   const notice =
     asked === undefined
       ? {}
       : { notice: movedNotice({ ...asked, record }, 'deletion', 'gone_before') }
-  return { ...intoBin(state, record, end), saved: [...state.saved, heard], ...notice }
+  const steps = withoutStep(state.steps, asked?.request)
+  return { ...intoBin({ ...state, steps }, record, end), saved: [...state.saved, heard], ...notice }
 }
 
 /** They have left the window before the answer, and it did not come back: that is said, and is nothing they have done. */

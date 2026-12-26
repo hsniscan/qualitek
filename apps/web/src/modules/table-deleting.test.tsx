@@ -4,7 +4,7 @@ import { AS_DEFINED } from '../grid/columns/arrangement.ts'
 import '../grid/row-menu/RowMenu.tsx'
 import { layOutGrids } from '../grid/test-support.tsx'
 import '../record-acts/acts.ts'
-import { at, openShell, withMenu } from '../shell/test-support.ts'
+import { at, go, openShell, withMenu } from '../shell/test-support.ts'
 import { OPEN_MS } from '../standing/standing-run.ts'
 import { menuModule, named, PROJECT_1, type MenuFixture } from '../test/fixtures.ts'
 import {
@@ -30,6 +30,7 @@ const under = `/api/projects/${PROJECT_1}`
 const [VIEW, ROWS] = [`GET ${under}/views/rule_list`, `POST ${under}/records/lift_rule/query`]
 const COUNT = `POST ${under}/records/lift_rule/count`
 const DELETE = `POST ${under}/records/lift_rule/rule-3/delete`
+const READ = `GET ${under}/records/lift_rule/rule-3`
 const UPDATE = `POST ${under}/records/lift_rule/rule-3/update`
 const [FILLS, APPLY] = [`GET ${under}/fills/lift_rule`, `POST ${under}/fills/lift_rule/apply`]
 const REVERT = `POST ${under}/operations/op-del/revert`
@@ -80,15 +81,14 @@ const record = (n: number, more: object = {}): object => ({
   values: { rule_no: `K-${String(n)}`, rate: String(n * 10) },
   ...more,
 })
-const rows = (canDelete = true): Handler =>
+const rows = (canDelete = true, which = [1, 2, 3]): Handler =>
   ok({
-    rows: [1, 2, 3].map((n) =>
-      record(n, { can: { delete: canDelete, assign: false, writable: 0 } }),
-    ),
+    rows: which.map((n) => record(n, { can: { delete: canDelete, assign: false, writable: 0 } })),
     ...{ hasMore: false, stamp: 'first', writableSets: [['rate']] },
   })
 const counts = (used: readonly object[]): Handler =>
   ok({ types: [{ type: 'lift', changes: 4, kept: 0, used }], seen: 'rules' })
+const LOST = fail(500, 'internal_error')
 const DELETED = ok({ operationId: 'op-del', record: null, warnings: [] })
 const CHANGED = {
   record: record(3, {
@@ -195,10 +195,9 @@ describe('the question', () => {
     expect(api.calledWith(DELETE)).toEqual([])
   })
 
-  it('left with "Vazgeç" or Escape nothing has changed, and they are in their cell', async () => {
+  it('left with "Vazgeç" or Escape, at once, nothing has changed, and they are in their cell', async () => {
     const api = await open()
     await ask()
-    await pass(HOLD_MS)
     await click(button('Vazgeç'))
     expect([dialog(), document.activeElement]).toEqual([null, cell(2)])
     await ask()
@@ -221,14 +220,14 @@ describe('the question', () => {
     expect(said()).not.toContain('kaydın')
   })
 
-  it('a rule that has given none has no word of it; one that has just been put to them is not said to', async () => {
+  it('a rule that is not named in the count is not said to have given none: it may be newer, or be put to them since', async () => {
     const api = await open({
-      [FILLS]: counts([]),
+      [FILLS]: counts([{ id: 'rule-1', records: 120 }]),
       [APPLY]: ok({ operationId: 'op-1', types: [{ type: 'lift', changed: 4 }] }),
     })
     await ask()
-    expect(said()).not.toMatch(/kaydın|olabilir/)
-    await pass(HOLD_MS)
+    expect(said()).toContain('kayıtlar olabilir')
+    expect(said()).not.toContain('120')
     await click(button('Vazgeç'))
     await click(button('Uygula'))
     await pass(HOLD_MS)
@@ -339,7 +338,8 @@ describe('what they typed into the row', () => {
     await press('Enter')
     await pass(1)
     await ask()
-    expect(said()).toContain('Bu satırda kaydedilmemiş değer var. Önce onu listeden sonuçlandırın.')
+    expect(said()).toContain('Önce tablonun altındaki “kaydedilmedi” yazısına basıp')
+    expect(status()).toContain('kaydedilmedi')
     await yes()
     expect(api.calledWith(DELETE)).toEqual([])
   })
@@ -368,10 +368,19 @@ describe('not deleted', () => {
     expect(said()).toContain('Oran: 30 → 55')
     // left at that, the rows are read again: what is on screen is older
     const before = api.calledWith(ROWS).length
-    await pass(HOLD_MS)
     await click(button('Vazgeç'))
     await pass(1)
     expect(api.calledWith(ROWS).length).toBeGreaterThan(before)
+  })
+
+  it('it has another number by now: it is asked of the one they had chosen', async () => {
+    const renamed = { ...CHANGED.record, key: 'K-9', values: { rule_no: 'K-9', rate: '30' } }
+    await open({ [DELETE]: fail(409, 'version_conflict', { record: renamed }) }, PLAIN)
+    await ask()
+    await yes()
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('K-3 silinsin mi?')
+    expect(said()).toContain('K-3 siz bakarken değişti.')
+    expect(said()).toContain('Kural no: K-3 → K-9')
   })
 
   it('others are linked to it: which, and nothing is left to press but "Kapat"', async () => {
@@ -428,15 +437,26 @@ describe('not deleted', () => {
     expect(status()).toContain('K-3 silindi.')
   })
 
-  it('somebody else is signed in by now: it is asked who, and nothing is said to be deleted', async () => {
+  it('somebody else is signed in by now: it is asked who, and nothing is left on the page', async () => {
     const api = await open({ [DELETE]: fail(409, 'person_changed') })
     const before = api.calledWith(ME).length
     await ask()
+    api.routes.set(ME, ok({ user: { ...user, id: 'another-person', displayName: 'Ece Deneme' } }))
     await yes()
     await pass(1)
-    expect(dialog()).toBeNull()
     expect(api.calledWith(ME).length).toBeGreaterThan(before)
-    expect(status()).not.toContain('silindi')
+    expect(dialog()).toBeNull()
+    expect(getContainer().textContent).not.toMatch(/silindi|silinmedi/)
+  })
+
+  it('and nobody can say who: they are told that nothing was deleted', async () => {
+    const api = await open({ [DELETE]: fail(409, 'person_changed') })
+    await ask()
+    api.routes.set(ME, () => Promise.reject(new TypeError('Failed to fetch')))
+    await yes()
+    await pass(1)
+    expect(said()).toContain('K-3 silinmedi')
+    expect(said()).toContain('başka biri oturum açmış olabilir. Hiçbir şey silinmedi.')
   })
 
   it('the session is over: the page to sign in', async () => {
@@ -449,18 +469,112 @@ describe('not deleted', () => {
     button('Giriş yap')
   })
 
-  it('no answer: that is said; closed, the rows are read again and "Geri al" goes past nothing', async () => {
-    const api = await open({ [DELETE]: fail(500, 'internal_error') })
+  it('no answer: that is said; closed, the table shows what the server has', async () => {
+    const api = await open({ [DELETE]: LOST, [READ]: LOST })
     await ask()
     await yes()
     await pass(1_500)
     expect(said()).toContain('Silinip silinmediği bilinmiyor')
-    const before = api.calledWith(ROWS).length
+    // it was deleted all the same
+    api.routes.set(ROWS, rows(true, [1, 2]))
+    api.routes.set(COUNT, ok({ count: 2, stamp: 'first' }))
+    await click(button('Kapat'))
+    expect(dialog()).not.toBeNull()
     await pass(HOLD_MS)
     await click(button('Kapat'))
     await pass(1)
     expect(status()).toContain('K-3 kaydının silinip silinmediği bilinmiyor, tabloya bakın.')
+    expect(getContainer().querySelector('.undo-said')?.classList).toContain('is-to-look')
+    expect(status()).toContain('2 kayıt')
+    expect(getContainer().querySelector('.grid-body')?.textContent).not.toContain('K-3')
+  })
+
+  it('no answer, and it is gone: the same request says that it was they who deleted it', async () => {
+    const api = await open({ [DELETE]: LOST })
+    api.routes.set(READ, () => {
+      api.routes.set(DELETE, DELETED)
+      return fail(404, 'not_found')(null)
+    })
+    await ask()
+    await yes()
+    await pass(1_500)
+    expect(dialog()).toBeNull()
+    expect(status()).toContain('K-3 silindi.')
+    expect(cell(2).closest('.grid-row')?.classList).toContain('is-deleted')
+    button('Geri al, Ctrl+Z')
+  })
+
+  it('no answer, and it is still there: it says so, and "Geri al" does not say more than is known', async () => {
+    const api = await open({ [DELETE]: LOST, [READ]: ok(record(3)) })
+    await ask()
+    await yes()
+    await pass(1_500)
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('K-3 henüz silinmedi')
+    expect(said()).toContain('Az önce bakıldığında kayıt duruyordu.')
+    const before = api.calledWith(ROWS).length
+    await pass(HOLD_MS)
+    await click(button('Kapat'))
+    await pass(1)
     expect(api.calledWith(ROWS).length).toBeGreaterThan(before)
-    expect(cell(2).closest('.grid-row')?.classList).not.toContain('is-deleted')
+    expect(status()).toContain('K-3 henüz silinmedi: cevap gelmedi')
+    await click(button('Geri al, Ctrl+Z'))
+    expect(status()).toContain('K-3 kaydının silinip silinmediği bilinmiyor, tabloya bakın.')
+    expect(api.calls.some(({ key }) => key.endsWith('/revert'))).toBe(false)
+  })
+})
+
+describe('they go to another page while it is on its way', () => {
+  /** Something was written before; the answer is still to come when they are back. */
+  async function leave(): Promise<{
+    readonly api: FakeApi
+    readonly answer: ReturnType<typeof gate>
+  }> {
+    const answer = gate()
+    const saved = ok({ operationId: 'op-w', warnings: [], record: CHANGED.record })
+    const api = await open({ [UPDATE]: saved, [DELETE]: answer.handler })
+    await click(cell(2))
+    await press('9')
+    await press('Enter')
+    await pass(1)
+    await ask()
+    await yes()
+    await go(at('settings'))
+    expect(getContainer().querySelector('.grid-panel')).toBeNull()
+    return { api, answer }
+  }
+  const back = async (): Promise<void> => {
+    await go(at('m/rules/rule_list'))
+    await pass(OPEN_MS)
+  }
+  const undone = (api: FakeApi): readonly string[] =>
+    api.calls.flatMap(({ key }) => (key.endsWith('/revert') ? [key] : []))
+
+  it('it was refused: that is said when they come back', async () => {
+    const { answer } = await leave()
+    await answer.release(fail(403, 'forbidden'))
+    await back()
+    expect(status()).toContain('K-3 silinmedi. Nedenini görmek için yeniden silmeyi deneyin.')
+  })
+
+  it('it was deleted: "Geri al" brings that back, and not what was written before', async () => {
+    const { api, answer } = await leave()
+    await answer.release(DELETED)
+    await back()
+    expect(status()).toContain('K-3 silindi.')
+    await click(button('Geri al, Ctrl+Z'))
+    expect(undone(api)).toEqual([REVERT])
+  })
+
+  it('there is no answer yet, or never: "Geri al" does not go on to what was written before', async () => {
+    const { api, answer } = await leave()
+    await back()
+    expect(status()).toContain('K-3 kaydının silinip silinmediği bilinmiyor, tabloya bakın.')
+    await answer.release(LOST)
+    api.routes.set(DELETE, LOST)
+    api.routes.set(READ, LOST)
+    await pass(3_000)
+    await click(button('Geri al, Ctrl+Z'))
+    expect(undone(api)).toEqual([])
+    expect(status()).toContain('K-3 kaydının silinip silinmediği bilinmiyor, tabloya bakın.')
   })
 })

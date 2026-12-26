@@ -601,7 +601,7 @@
 
 /* One line for as long as it can be: the table must not become lower under whoever types. */
 @media (width >= 900px) {
-  .grid-status:has(.write-waits, .undo-said :not(:empty)) .grid-read {
+  .grid-status:has(.write-waits, .undo-said:not(.is-to-look) :not(:empty)) .grid-read {
     display: none;
   }
 }

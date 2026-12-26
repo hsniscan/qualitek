@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../api/contract.ts'
-import type { WroteRecord } from '../api/records-client.ts'
+import type { ReadRecord, WroteRecord } from '../api/records-client.ts'
 import type { GridRow } from '../grid/types.ts'
-import { held, noticeOf, stored, undo, type Held } from '../grid/write/test-held.ts'
+import { held, noticeOf, saved, stored, undo, type Held } from '../grid/write/test-held.ts'
 import { erase, isDeleted, seesDeleted } from '../grid/write/test-window.ts'
 import { failure, PERSON, rowOfFields, VIEW } from '../grid/write/test-writes.ts'
 import { HOLD_MS } from '../ui/hold.ts'
@@ -29,6 +29,9 @@ interface Asked extends Held {
   readonly sent: readonly Sent[]
   /** What the next requests are answered; after them the server does as it does. */
   readonly answers: (ApiResult<WroteRecord> | 'lost after it was done')[]
+  /** What looking for the record is answered; after that as the server has it. */
+  readonly reads: (ApiResult<ReadRecord> | 'never')[]
+  readonly looked: () => number
   readonly told: string[]
   /** The held press is over, and they press. */
   readonly press: () => Promise<void>
@@ -47,6 +50,8 @@ async function asked(prepare: (one: Held) => void = () => undefined): Promise<As
   }
   const sent: Sent[] = []
   const answers: Asked['answers'] = []
+  const reads: Asked['reads'] = []
+  let looked = 0
   const told: string[] = []
   const run = createDeletionRun({
     ...{ store, view: VIEW, row: rowNow(), rowNow },
@@ -61,11 +66,23 @@ async function asked(prepare: (one: Held) => void = () => undefined): Promise<As
       await send()
       return failure('network_error')
     },
-    onSession: (whose) => told.push(`session: ${whose}`),
-    onEnd: (isOutdated) => told.push(isOutdated ? 'closed, and read again' : 'closed'),
+    read: () => {
+      looked += 1
+      const [now] = server.rows().filter(({ id }) => id === 'r1')
+      const next = reads.shift()
+      if (next === 'never') return new Promise(() => undefined)
+      return Promise.resolve(
+        next ?? (now === undefined ? failure('not_found') : { ok: true, data: now as ReadRecord }),
+      )
+    },
+    onSession: (whose) => {
+      told.push(`session: ${whose}`)
+      return Promise.resolve()
+    },
+    onEnd: (rows) => told.push(rows === 'same' ? 'closed' : `closed, rows ${rows}`),
   })
   return {
-    ...{ ...one, run, sent, answers, told },
+    ...{ ...one, run, sent, answers, reads, looked: () => looked, told },
     press: async () => {
       await pass(HOLD_MS)
       run.confirm()
@@ -180,7 +197,7 @@ describe('somebody else was there', () => {
     expect(one.sent).toHaveLength(1)
     await one.press()
     expect(one.sent.at(-1)).toEqual({ requestId: 'request-1', version: 2 })
-    expect([isDeleted(one), one.told]).toEqual([true, ['closed, and read again']])
+    expect([isDeleted(one), one.told]).toEqual([true, ['closed, rows older']])
   })
 
   it('and they leave it at that: it stays, and the rows are read again', async () => {
@@ -188,10 +205,7 @@ describe('somebody else was there', () => {
     one.server.byOther('r1', { day: 'THEIRS' })
     await one.press()
     one.run.close()
-    expect([one.told, stored(one.server, 'r1', 'day')]).toEqual([
-      ['closed, and read again'],
-      'THEIRS',
-    ])
+    expect([one.told, stored(one.server, 'r1', 'day')]).toEqual([['closed, rows older'], 'THEIRS'])
     expect(noticeOf(one)).toBeNull()
   })
 
@@ -201,6 +215,13 @@ describe('somebody else was there', () => {
     one.server.rights.canDelete = false
     await one.press()
     expect(one.run.seen().stage).toEqual({ is: 'refused', code: 'forbidden' })
+    // the answer to what they have sent says so as well, before the server is asked for that
+    const late = await asked()
+    const can = { delete: false, assign: false, writable: [] }
+    const now = { id: 'r1', version: 2, key: 'r1', closed: [], values: {}, can }
+    late.answers.push(failure('version_conflict', { recordRefusal: { now } }))
+    await late.press()
+    expect(late.run.seen().stage).toEqual({ is: 'refused', code: 'forbidden' })
     const other = await asked()
     other.answers.push(failure('version_conflict'))
     await other.press()
@@ -215,7 +236,7 @@ describe('somebody else was there', () => {
       const one = await asked()
       one.answers.push(failure(code))
       await one.press()
-      expect([one.told, seesDeleted(one)]).toEqual([['closed, and read again'], ['r1']])
+      expect([one.told, seesDeleted(one)]).toEqual([['closed, rows older'], ['r1']])
       expect(noticeOf(one)).toMatchObject({ name: 'A / r1', stayed: { code: 'gone_before' } })
       undo(one)
       expect(noticeOf(one)?.stayed?.code).toBe('none')
@@ -256,14 +277,105 @@ describe('no answer', () => {
     ])
   })
 
+  /** Nor could the record be read. */
   async function unknown(): Promise<Asked> {
+    const one = await asked()
+    one.answers.push('lost after it was done', failure('network_error'))
+    one.reads.push(failure('network_error'))
+    await one.press()
+    await pass(PAUSE_MS)
+    expect([one.stage(), one.looked()]).toEqual(['unknown', 1])
+    return one
+  }
+
+  it('the record is looked for: it is gone, and the same request says by whom', async () => {
     const one = await asked()
     one.answers.push('lost after it was done', failure('network_error'))
     await one.press()
     await pass(PAUSE_MS)
-    expect(one.stage()).toBe('unknown')
-    return one
-  }
+    expect(new Set(one.sent.map(({ requestId }) => requestId)).size).toBe(1)
+    expect([seesDeleted(one), one.told]).toEqual([['r1'], ['closed']])
+    expect(noticeOf(one)).toMatchObject({ opening: { isDone: true }, moved: 'deletion' })
+    undo(one)
+    await one.lastUndo().answer()
+    expect(isDeleted(one)).toBe(false)
+  })
+
+  it('gone, and it was somebody else: that is said, and it is nothing they have done', async () => {
+    const one = await asked()
+    one.answers.push(failure('network_error'), failure('network_error'))
+    one.server.remove('r1')
+    await one.press()
+    await pass(PAUSE_MS)
+    expect([one.stage(), seesDeleted(one), one.told]).toEqual([
+      ...['sent', ['r1'], ['closed, rows older']],
+    ])
+    expect(noticeOf(one)).toMatchObject({ stayed: { code: 'gone_before' } })
+    undo(one)
+    expect(noticeOf(one)?.stayed?.code).toBe('none')
+  })
+
+  it('gone, and nobody says whose doing it was: "Undo" does not go on to what is older', async () => {
+    const one = await asked()
+    await saved(one, 'r2', 'day', 'OLDER')
+    const lost = failure('network_error')
+    one.answers.push('lost after it was done', lost, lost, lost)
+    await one.press()
+    await pass(10 * PAUSE_MS)
+    expect([one.sent.length, seesDeleted(one), one.told]).toEqual([
+      ...[4, ['r1'], ['closed, rows older']],
+    ])
+    expect(noticeOf(one)).toMatchObject({ stayed: { code: 'gone_before' }, moved: 'deletion' })
+    undo(one)
+    expect(noticeOf(one)).toMatchObject({ way: 'undo', stayed: { code: 'gone_before' } })
+    expect(one.undos).toEqual([])
+  })
+
+  it('it is still there: that is said and not that it stays, for the request may come late', async () => {
+    const one = await asked()
+    await saved(one, 'r2', 'day', 'OLDER')
+    one.answers.push(failure('network_error'), failure('network_error'))
+    await one.press()
+    await pass(PAUSE_MS)
+    expect(one.run.seen().stage).toEqual({ is: 'unknown', isThere: true })
+    one.run.close()
+    expect([seesDeleted(one), one.told]).toEqual([[], ['closed, rows unsure']])
+    expect(noticeOf(one)).toMatchObject({ stayed: { code: 'still_there' } })
+    undo(one)
+    expect(noticeOf(one)).toMatchObject({ way: 'undo', stayed: { code: 'deletion_unsure' } })
+    expect(one.undos).toEqual([])
+  })
+
+  it('still there, once more is the same request; and what they press before they can read it is not taken', async () => {
+    const one = await asked()
+    one.answers.push(failure('network_error'), failure('network_error'))
+    await one.press()
+    await pass(PAUSE_MS)
+    one.run.confirm()
+    expect([one.sent.length, one.run.seen().isHeld]).toEqual([2, true])
+    await one.press()
+    expect(new Set(one.sent.map(({ requestId }) => requestId)).size).toBe(1)
+    expect([isDeleted(one), one.told]).toEqual([true, ['closed']])
+  })
+
+  it('it is there and not as it was: the same request says whether somebody has only changed it', async () => {
+    const one = await asked()
+    one.answers.push(failure('network_error'), failure('network_error'))
+    one.server.byOther('r1', { day: 'THEIRS' })
+    await one.press()
+    await pass(PAUSE_MS)
+    expect(one.run.seen()).toMatchObject({ stage: { is: 'asked' }, row: { version: 2 } })
+    expect(isDeleted(one)).toBe(false)
+  })
+
+  it('nor is it waited for long whether the record is there', async () => {
+    const one = await asked()
+    one.answers.push(failure('network_error'), failure('network_error'))
+    one.reads.push('never')
+    await one.press()
+    await pass(PAUSE_MS + 5_000)
+    expect(one.run.seen().stage).toEqual({ is: 'unknown', isThere: false })
+  })
 
   it('nobody knows: that is said; asked once more it is the same request', async () => {
     const one = await unknown()
@@ -277,7 +389,7 @@ describe('no answer', () => {
   it('left at that, "Undo" says so and does not go on to what is older', async () => {
     const one = await unknown()
     one.run.close()
-    expect([seesDeleted(one), one.told]).toEqual([[], ['closed, and read again']])
+    expect([seesDeleted(one), one.told]).toEqual([[], ['closed, rows unsure']])
     expect(noticeOf(one)).toMatchObject({ stayed: { code: 'deletion_unsure' }, moved: 'deletion' })
     undo(one)
     expect(noticeOf(one)).toMatchObject({ way: 'undo', stayed: { code: 'deletion_unsure' } })
@@ -288,13 +400,6 @@ describe('no answer', () => {
     const one = await unknown()
     one.run.leave()
     expect(noticeOf(one)).toMatchObject({ stayed: { code: 'deletion_unsure' } })
-    // and what is on its way then is still told
-    const other = await asked()
-    other.answers.push('lost after it was done')
-    await other.press()
-    other.run.leave()
-    await pass(PAUSE_MS)
-    expect(seesDeleted(other)).toEqual(['r1'])
   })
 
   it('somebody has brought it back before the answer: it is not said to be deleted', async () => {
@@ -307,21 +412,121 @@ describe('no answer', () => {
   })
 })
 
-describe('it is not theirs to do', () => {
-  it('somebody else is signed in, or nobody: it goes there, and nothing is said to be deleted', async () => {
-    for (const [code, whose] of [
-      ['person_changed', 'other'],
-      ['not_authenticated', 'nobody'],
-    ] as const) {
+describe('the table is taken away while it is on its way', () => {
+  /** r2 was written before; the answers are still to come when they leave. */
+  async function left(...answers: Asked['answers']): Promise<Asked> {
+    const one = await asked()
+    await saved(one, 'r2', 'day', 'OLDER')
+    one.answers.push(failure('network_error'), ...answers)
+    await one.press()
+    one.run.leave()
+    return one
+  }
+  const says = (one: Asked): unknown => noticeOf(one)?.stayed?.code
+
+  it('until the answer it is the last thing they have done, and "Undo" does not go past it', async () => {
+    const one = await left()
+    expect([one.stage(), says(one)]).toEqual(['sent', 'deletion_unsure'])
+    undo(one)
+    expect([says(one), one.undos]).toEqual(['deletion_unsure', []])
+  })
+
+  it('done: that is said, and it is one step, before what was typed since', async () => {
+    const one = await left()
+    await saved(one, 'r3', 'day', 'SINCE')
+    await pass(PAUSE_MS)
+    expect([one.told, seesDeleted(one), isDeleted(one)]).toEqual([['closed'], ['r1'], true])
+    expect(noticeOf(one)).toMatchObject({ opening: { isDone: true }, name: 'A / r1' })
+    undo(one)
+    await one.lastUndo().answer()
+    expect(stored(one.server, 'r3', 'day')).toBe('D0')
+    undo(one)
+    await one.lastUndo().answer()
+    expect([isDeleted(one), stored(one.server, 'r2', 'day')]).toEqual([false, 'OLDER'])
+    undo(one)
+    await one.lastUndo().answer()
+    expect(stored(one.server, 'r2', 'day')).toBe('D0')
+  })
+
+  it.each(['forbidden', 'record_linked', 'version_conflict'] as const)(
+    '%s: it is said that it was not deleted, and there is nothing of it to be undone',
+    async (code) => {
       const one = await asked()
-      one.answers.push(failure(code))
+      await saved(one, 'r2', 'day', 'OLDER')
+      one.answers.push(failure('service_busy'), failure(code))
       await one.press()
-      expect([one.told, seesDeleted(one), noticeOf(one)]).toEqual([
-        ['closed', `session: ${whose}`],
-        [],
-        null,
-      ])
-    }
+      one.run.leave()
+      await pass(3 * PAUSE_MS)
+      expect([one.told, isDeleted(one)]).toEqual([['closed, rows older'], false])
+      expect(noticeOf(one)).toMatchObject({ name: 'A / r1', stayed: { code: 'not_deleted' } })
+      undo(one)
+      await one.lastUndo().answer()
+      expect(stored(one.server, 'r2', 'day')).toBe('D0')
+    },
+  )
+
+  it('no answer: it stays unknown, or still there, and is said once', async () => {
+    const one = await left(failure('network_error'))
+    one.reads.push(failure('network_error'))
+    const before = noticeOf(one)?.id
+    await pass(PAUSE_MS)
+    expect([says(one), noticeOf(one)?.id, one.told]).toEqual([
+      ...['deletion_unsure', before, ['closed, rows unsure']],
+    ])
+    const other = await left(failure('network_error'))
+    await pass(PAUSE_MS)
+    expect(says(other)).toBe('still_there')
+    undo(other)
+    expect([says(other), other.undos]).toEqual(['deletion_unsure', []])
+  })
+
+  it('it was gone already: that is said, and it is nothing they have done', async () => {
+    const one = await left(failure('record_deleted'))
+    await pass(PAUSE_MS)
+    expect([says(one), seesDeleted(one)]).toEqual(['gone_before', ['r1']])
+    undo(one)
+    expect(one.undos).toHaveLength(1)
+  })
+
+  it('whoever has signed out since is not shown that their session is over', async () => {
+    const one = await left(failure('not_authenticated'))
+    await pass(PAUSE_MS)
+    expect([one.told, says(one)]).toEqual([['closed, rows unsure'], 'deletion_unsure'])
+    // the session was over before anything was done
+    const other = await asked()
+    other.answers.push(failure('service_busy'), failure('not_authenticated'))
+    await other.press()
+    other.run.leave()
+    await pass(3 * PAUSE_MS)
+    expect([other.told, says(other)]).toEqual([['closed'], 'not_deleted'])
+  })
+})
+
+it('the rights were read anew before it was asked: it is said by its name', async () => {
+  const one = await asked(({ store }) => {
+    store.forgetRead()
+  })
+  await one.press()
+  expect(noticeOf(one)).toMatchObject({ record: 'r1', name: 'A / r1' })
+})
+
+describe('it is not theirs to do', () => {
+  it('nobody is signed in: it goes there, and nothing is said to be deleted', async () => {
+    const one = await asked()
+    one.answers.push(failure('not_authenticated'))
+    await one.press()
+    expect([one.told, seesDeleted(one), noticeOf(one)]).toEqual([
+      ...[['closed', 'session: nobody'], [], null],
+    ])
+  })
+
+  it('somebody else may be, and nobody can say who: they are told that nothing was deleted', async () => {
+    const one = await asked()
+    one.answers.push(failure('person_changed'))
+    await one.press()
+    expect(one.told).toEqual(['session: other'])
+    expect(one.run.seen().stage).toEqual({ is: 'refused', code: 'person_changed' })
+    expect([seesDeleted(one), noticeOf(one)]).toEqual([[], null])
   })
 
   it('after an answer that was lost nobody knows of the one before', async () => {
@@ -329,7 +534,7 @@ describe('it is not theirs to do', () => {
     one.answers.push(failure('network_error'), failure('person_changed'))
     await one.press()
     await pass(PAUSE_MS)
-    expect(one.told).toEqual(['closed, and read again', 'session: other'])
+    expect(one.told).toEqual(['closed, rows unsure', 'session: other'])
     expect(noticeOf(one)).toMatchObject({ stayed: { code: 'deletion_unsure' } })
   })
 
@@ -339,7 +544,7 @@ describe('it is not theirs to do', () => {
     await one.press()
     expect(one.run.seen().stage).toEqual({ is: 'refused', code: 'project_archived' })
     one.run.close()
-    expect([one.told, isDeleted(one)]).toEqual([['closed, and read again'], false])
+    expect([one.told, isDeleted(one)]).toEqual([['closed, rows older'], false])
   })
 })
 
