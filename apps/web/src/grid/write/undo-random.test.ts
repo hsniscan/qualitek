@@ -969,6 +969,8 @@ const FALLEN: readonly { readonly seed: number; readonly others: boolean }[] = [
   { seed: 3628, others: false },
   // changed the size in a window, which they closed before the answer; typed what the rule had made of it, and one more
   { seed: 404, others: false },
+  // typed over what an undoing before it was to bring: only what waits behind the first one counts
+  { seed: 19_162, others: false },
 ]
 /** The longer it goes on, the likelier something happens after which less is known: every third one is short. */
 const stepsOf = (seed: number): number => (seed % 3 === 0 ? 12 : 40)
