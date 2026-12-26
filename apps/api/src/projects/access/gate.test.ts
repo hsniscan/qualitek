@@ -251,6 +251,20 @@ describe('a table of the menu', () => {
     expect(f.rollbacks()).toBe(sees ? 0 : 1)
   })
 
+  it('says who may change it for everybody: whoever may change the roles, and in an active project', async () => {
+    const designOf = async (who: AskerName, options: GateOptions = {}): Promise<unknown> => {
+      const { handled, ask } = onView(SAMPLE_VIEW, { asker: ASKERS[who], ...options })
+      await ask()
+      const [work] = handled as [{ readonly view: { readonly design?: true } } | undefined]
+      return work?.view.design
+    }
+    const told = await Promise.all(NAMES.map(async (who) => [who, await designOf(who)] as const))
+    expect(told.flatMap(([who, design]) => (design === true ? [who] : [])).toSorted()).toEqual(
+      ['admin', 'owner without a role'].toSorted(),
+    )
+    expect(await designOf('admin', { scope: { projectStatus: 'archived' } })).toBeUndefined()
+  })
+
   it('that is in no menu, does not exist or has the name of something every object has', async () => {
     const answers = await Promise.all(
       [UNLISTED_VIEW, 'no_such_table', 'constructor', ''].map(async (view) => {

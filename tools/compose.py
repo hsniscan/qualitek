@@ -216,6 +216,16 @@ def schema_problems(validator: Draft202012Validator, data: Any, what: str) -> li
     return out
 
 
+def custom_fields(node: Any, path: str) -> list[str]:
+    """Where a field says it was added in a project (decision 0031 §3), at any depth, in the order of the ids."""
+    if isinstance(node, list):
+        return [x for i, item in enumerate(node) for x in custom_fields(item, f"{path}[{i}]")]
+    if not isinstance(node, dict):
+        return []
+    own = [path] if node.get("custom") is True else []
+    return own + [x for key in sorted(node) for x in custom_fields(node[key], f"{path}.{key}")]
+
+
 def check_package(pid: str, pkg: dict[str, Any]) -> list[str]:
     problems = []
     hdr = pkg["package"]
@@ -234,6 +244,9 @@ def check_package(pid: str, pkg: dict[str, Any]) -> list[str]:
     for i, ext in enumerate(pkg.get("extend_record_types", [])):
         if ext["module"] not in mods:
             problems.append(f"package '{pid}': extend_record_types[{i}].module '{ext['module']}' is not a module of this package")
+    for section in ("record_types", "extend_record_types"):
+        for where in custom_fields(pkg.get(section), section):
+            problems.append(f"package '{pid}': {where}: 'custom' marks a field added in a project; a package cannot carry it")
     return problems
 
 

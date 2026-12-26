@@ -8,7 +8,7 @@ import { loadJsonText } from '../json/load.ts'
 import type { FileText } from '../json/load.ts'
 import { listOfStrings, pyStr, sortedStrings } from '../json/py.ts'
 import { arr, entries, get, has, isObject, keys, obj } from '../json/value.ts'
-import type { JsonObject, JsonValue } from '../json/value.ts'
+import type { JsonObject, JsonValue, Maybe } from '../json/value.ts'
 import { isInnerPart, iterParts } from '../ownership/parts.ts'
 import { packageSchemaProblems } from '../schema/schema-errors.ts'
 
@@ -191,6 +191,18 @@ function checkModuleFile(pid: string, name: string, frag: JsonObject): Definitio
   return []
 }
 
+/** Where a field says it was added in a project (decision 0031 §3), at any depth, in the order of the ids. */
+function customFields(node: Maybe, path: string): string[] {
+  if (Array.isArray(node))
+    return node.flatMap((item, i) => customFields(item as JsonValue, `${path}[${String(i)}]`))
+  if (!isObject(node)) return []
+  const own = get(node, 'custom') === true ? [path] : []
+  const inner = sortedStrings(keys(node)).flatMap((key) =>
+    customFields(get(node, key), `${path}.${key}`),
+  )
+  return [...own, ...inner]
+}
+
 function checkPackage(pid: string, pkg: JsonObject): DefinitionError[] {
   const problems: DefinitionError[] = []
   const at = `package '${pid}'`
@@ -246,6 +258,15 @@ function checkPackage(pid: string, pkg: JsonObject): DefinitionError[] {
       )
     }
   })
+  for (const section of ['record_types', 'extend_record_types'])
+    for (const where of customFields(pkg[section], section))
+      problems.push(
+        packageProblem(
+          'package.custom_field',
+          at,
+          `${where}: 'custom' marks a field added in a project; a package cannot carry it`,
+        ),
+      )
   return problems
 }
 

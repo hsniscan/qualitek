@@ -1,0 +1,172 @@
+/** What the tests of added columns share: a valid made-up table that is typed into, and everything a person is told. */
+import { validateDefinition } from '@qualitek/definition'
+import type { JsonObject } from '@qualitek/definition'
+import { get, keys } from '@qualitek/definition/json'
+import { expect } from 'vitest'
+import { describedBy } from '../../src/access/describe.ts'
+import { createProjector } from '../../src/access/project.ts'
+import { rowMarks } from '../../src/access/row-marks.ts'
+import {
+  checkCreate,
+  checkUpdate,
+  compileAccess,
+  compileRecords,
+  effectiveAccess,
+  formDefinition,
+  menuOf,
+  planAddColumn,
+  RECORD_ACTIONS,
+  viewDefinition,
+} from '../../src/index.ts'
+import type { Access, ColumnPlan, CompiledRecords, NewColumn, Permit } from '../../src/index.ts'
+import { ENTRY, JOINT_VIEW } from '../entry-fixture.ts'
+import { change, person, US, writeTarget } from '../support.ts'
+
+export const FIELD = 'field_0123456789ab'
+export const OTHER_FIELD = 'field_ba9876543210'
+
+/** The joints of the tests of a cell, as far as today's validator takes them. */
+export const JOINTS: JsonObject = change(
+  ENTRY,
+  { at: ['views', 'joints', 'new_row'], set: { ...JOINT_VIEW.new_row, carry: ['zone'] } },
+  { at: ['views', 'joints', 'filters'], set: ['zone'] },
+  { at: ['roles', 'own_writer'], remove: true },
+  { at: ['roles', 'helper'], remove: true },
+)
+
+export const COLUMN: NewColumn = { type: 'text', label: 'Paint', after: 'zone' }
+
+/** The plan, where there is to be one. */
+export function added(
+  definition: JsonObject,
+  {
+    view = 'joints',
+    field = FIELD,
+    ...column
+  }: Partial<NewColumn> & {
+    readonly view?: string
+    readonly field?: string
+  } = {},
+): ColumnPlan {
+  const plan = planAddColumn(definition, { view, column: { ...COLUMN, ...column } }, field)
+  if (!plan.ok)
+    throw new Error(
+      [JSON.stringify(plan), ...validateDefinition(definition).map(({ message }) => message)].join(
+        '\n',
+      ),
+    )
+  return plan
+}
+
+export const accessOf = (definition: JsonObject, ...roles: string[]): Access =>
+  effectiveAccess(compileAccess(definition), person(roles))
+
+const permits = (all: readonly Permit[] | undefined): unknown =>
+  all?.map(({ visible, writable, ...permit }) => ({
+    ...permit,
+    visible: [...visible].sort(),
+    writable: [...writable].sort(),
+  }))
+
+export interface Compiled {
+  readonly definition: JsonObject
+  readonly access: ReturnType<typeof compileAccess>
+  readonly models: CompiledRecords
+}
+export const compiled = (definition: JsonObject): Compiled => ({
+  definition,
+  access: compileAccess(definition),
+  models: compileRecords(definition),
+})
+
+/**
+ * All that is said to a person because of the definition, in one text: the menu, every table and form, what the rights
+ * are, and what comes of a record of `type` that has `values`, when it is read and when it is written.
+ */
+export function everythingToldTo(
+  { definition, access: of, models }: Compiled,
+  roles: readonly string[],
+  type: string,
+  values: Readonly<Record<string, unknown>>,
+): string {
+  const access = effectiveAccess(of, person(roles))
+  const types = keys(get(definition, 'record_types'))
+  const views = keys(get(definition, 'views'))
+  const read = access.record(type, 'read')
+  const row = { id: 'r-1', version: 3, key: 'K-1', values }
+  const marks = (read?.permits ?? []).map(() => true as const)
+  const parties = { owner: US, second: null, creator: US, assigned: true }
+  const history = Object.keys(values).map((field) => ({
+    place: { at: 'field', field } as const,
+    path: field,
+    slots: [],
+  }))
+  return JSON.stringify({
+    menu: menuOf(access, []),
+    views: views.map((id) => [
+      viewDefinition(access, id, { models })?.view,
+      viewDefinition(access, id)?.view,
+    ]),
+    forms: types.map((one) => formDefinition(access, models, one)),
+    chosen: types.map((one) => describedBy(access, one)),
+    rights: types.map((one) => [
+      one,
+      ...RECORD_ACTIONS.map((action) => permits(access.record(one, action)?.permits)),
+      permits(access.reference(one)?.permits),
+      permits(access.step(one)?.permits),
+    ]),
+    record: read && createProjector(access, read)(row, rowMarks(read, marks, row.id)),
+    history: of.past(
+      type,
+      history.filter(({ path }) => read?.permits.some(({ visible }) => visible.has(path))),
+    ),
+    written: Object.entries(values).map(([field, value]) => {
+      const target =
+        access.record(type, 'update') && writeTarget(access, [type, 'update'], { marks, parties })
+      return [
+        checkCreate(access, type, { [field]: value }),
+        target && checkUpdate(access, type, target, { [field]: value }),
+      ]
+    }),
+  })
+}
+
+/**
+ * The definition with every trace of the field taken out of the places a column may be written to (decision 0031 §7), and
+ * without the lists that are empty then: whatever is left is what the change has no business with.
+ */
+export function withoutField(definition: JsonObject, field: string): unknown {
+  const clean = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.filter((one) => one !== field).map(clean)
+    if (typeof node !== 'object' || node === null) return node
+    return Object.fromEntries(
+      Object.entries(node)
+        .filter(([key]) => key !== field)
+        .map(([key, value]) => [key, clean(value)]),
+    )
+  }
+  const EMPTY = new Set(['{}', '[]'])
+  const LISTS = ['hidden_fields', 'visible_fields']
+  const { roles, views, ...rest } = clean(definition) as Record<string, Record<string, object>>
+  const lean = (one: object, names: readonly string[]): object =>
+    Object.fromEntries(
+      Object.entries(one).flatMap(([name, value]: [string, unknown]) => {
+        if (!names.includes(name)) return [[name, value]]
+        const kept = Array.isArray(value)
+          ? value
+          : Object.fromEntries(
+              Object.entries(value as object).filter(
+                ([, list]) => name === 'visible_fields' || !EMPTY.has(JSON.stringify(list)),
+              ),
+            )
+        return EMPTY.has(JSON.stringify(kept)) ? [] : [[name, kept]]
+      }),
+    )
+  const each = (all: object = {}, names: readonly string[]): object =>
+    Object.fromEntries(Object.entries(all).map(([id, one]) => [id, lean(one as object, names)]))
+  return { ...rest, roles: each(roles, LISTS), views: each(views, ['filters']) }
+}
+
+export const expectOnlyTheField = (before: JsonObject, after: JsonObject, field = FIELD): void => {
+  expect(withoutField(after, field)).toEqual(withoutField(before, field))
+}

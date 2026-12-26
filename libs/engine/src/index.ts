@@ -1,6 +1,6 @@
 /**
- * @qualitek/engine: the engine library: the access layer, the change of roles (decision 0014) and the first of the
- * records (İş 5).
+ * @qualitek/engine: the engine library: the access layer, the change of roles (decision 0014), that of a table (decision
+ * 0031) and the records (İş 5).
  */
 export * from './access/index.ts'
 export { RUNS } from './access/readiness.ts'
@@ -20,6 +20,7 @@ export type {
   ViewDefinition,
 } from './access/view-definition.ts'
 export * from './roles/index.ts'
+export * from './tables/index.ts'
 export * from './records/model/index.ts'
 export { readRecord, readRecords } from './records/read/read-records.ts'
 export type { ReadRecord, RecordReader, SingleRecord } from './records/read/read-records.ts'

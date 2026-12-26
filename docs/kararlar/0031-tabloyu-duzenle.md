@@ -196,6 +196,16 @@ Her parça kendi tarifini kodlanmadan önce alır; buradakiler bağlayıcı sın
 - `libs/engine/src/roles/starting-hidden.ts`: `custom` alan her türde gizli başlar.
 - `libs/engine/src/access/view-definition.ts`: `design`; `ANSWER_FORM` bir artar. Değeri `gate.ts` içindeki `askView` verir (`manageRoles`, etkin proje, `inline`).
 
+**Yazıldı (26 Aralık 2026).** Tarifin sustuğu ya da koddan ayrıldığı yerler:
+
+- **"Pakette `custom` olmaz" kuralı birleştirmededir** (`tools/compose.py` ve `libs/definition/src/compose/package-load.ts`, `check_package`), doğrulayıcıda değil: doğrulayıcı birleşmiş tanımı görür ve orada paketten gelen alan ile projede eklenen ayırt edilemez. `validate.py --package` ve sunucunun açılışı aynı yoldan geçer; bozma örnekleri `testing/compose-cases.ts` içindedir ve `check:parity` iki dili karşılaştırır.
+- **İsteğin biçimini `parseNewColumn` denetler** (rol değişikliğindeki `parseRoleChange` gibi); Adım 3'ün `input` dosyası onu çağırır. Türüne ait olmayan ayar (metinde birim) da bilinmeyen anahtardır. `happened` yalnız `true` yazılır, değilse gönderilmez.
+- **"Aynı görünen ad"** türün alanlarının adlarına, grup alanının öğesiyle adına ("RT (Radiography), Result"), bağın yer adlarına ve o türün tablolarındaki başlıklara karşı sorulur; bağlı kaydın tek başına duran başlığı ("Test date") da bunlardandır.
+- **Yerler** `columnPlaces` ile verilir; `after` sütunun tanımdaki yazımıdır, katlı gelen grupta `group:<kimlik>`. Dondurulmuş bir sütunun sağına konan sütun, ekranda dondurulmuşların hepsinden sonra durur.
+- `endsInstallUndo` motorun etkisinde yoktur: bunu yalnız veri tabanı bilir, Adım 3 ekler. "Yazar", kaydı değiştirebilen ya da yalnız yeni kayıtta doldurabilen roldür.
+- `design` değerini `viewDefinition` kendisi verir (`fills` ve `bin` gibi; `askView` arşivli projede kayıt modelini zaten vermez). `ANSWER_FORM` 17 oldu.
+- Tanımı görebilen dış kişi (`definition: "view"`; hazır rollerde yoktur) alanın adını "Roller" sayfasında okur. Orada bugün de bütün gizli alanların adı durur; değer görünmez.
+
 ### Adım 3: göç ve rotalar (yaklaşık 850 satır)
 
 - **Göç** §7'deki gibi. Yanında: `db/src/kysely.ts`; `exposure.ts`, `lock-paths.ts`, `membership-inactive.test.ts`, `project-deleted-paths.test.ts` listeleri; `docs/04`.
