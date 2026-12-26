@@ -1110,7 +1110,7 @@ Kişi, bilgisayar ekranında yeni kaynakları tablonun altındaki satırlara yaz
 - Taslaktaki en alttaki boş yer tutucu satır çizilmez; yeni satır düğme, Enter ya da Tab ile açılır.
 - "Satırdan vazgeç" sormaz ve geri alınmaz. Sunucu cevap vermediği için listelenen satırda "kaydedilmiş olabilir" yazar.
 - Taşınan bir değeri yalnız silmek, satıra bir şey yazmak sayılmaz: numarada Enter'a basılmadıysa satır sessizce gider (§5, "Onaylanmış").
-- Kişinin gizlediği sütunun değeri de taşınır ve kaydolur; hatalıysa satırı tutar ve listede söylenir (`docs/bekleme-listesi.md`).
+- Kişinin gizlediği sütunun değeri de taşınır ve kaydolur; hatalıysa satırı tutar ve listede söylenir. Proje sahibi böyle kalmasını istedi (açık kararlar 139).
 
 **"Yenile"den sonraki sayı.** Yeni satırlar listeye geçerken kayıt sayısı eski sayı ile yeni satırların toplamı olarak durur, yeni sayı gelince o yazılır. Okunan bir sayfanın "devamı var" demesi listenin sonu sayılmaz (`least`): eskiden sayfa, sayıdan önce gelirse 150 kayıtlık listede "101 kayıt" yazıyor ve öyle kalıyordu.
 

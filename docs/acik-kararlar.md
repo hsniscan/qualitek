@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen soru yok. Sonuncular 26 Aralık 2026'da cevaplandı (130). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen soru yok. Sonuncular 26 Aralık 2026'da cevaplandı (130 ile 139). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
@@ -236,6 +236,15 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
      - Weld date yazılmış kaynak da silinebilir; program her silmede olduğu gibi önce sorar.
      - Silen sorulardaki "Kaydı sil" düğmesi kırmızı (26 Aralık 2026).
      - Satırlar şimdilik tek tek silinir. Birden çok satırı birlikte silmek, toplu düzenleme ya da Excel yüklemesiyle gelir.
+131. **"Tabloyu düzenle": yeni sütunu dış firmalar görmez.** Taşeron, işveren ve muayene firması, siz eklerken açmadıkça görmez. Kayıt: karar 0031.
+132. **Sütunu proje yöneticisi ve hesap sahibi ekler ve kaldırır.** Kayıt: karar 0031.
+133. **Başlangıçta yedi sütun türü:** metin, sayı, tarih, evet/hayır, seçenek listesi, kişi, firma. Hesaplanan sütun ile dosya ve fotoğraf sütunu ileride bakmanız için bekleme listesindedir. Kayıt: karar 0031.
+134. **Yönetici bütün ekip için ortak sütun düzeni kurar;** isteyen kendi ekranında değiştirir. Kayıt: karar 0031.
+135. **İçinde kaynakçı yazılı yerin adı değişebilir;** program önce kaç kaynağı etkilediğini söyler. Kayıt: karar 0031.
+136. **"Uygula"dan sonra Ctrl+Z uygulamayı geri alır:** değişen bütün kaynakların oranı eski haline döner. Yapılacak; bekleme listesinde.
+137. **Yeni kaynak satırında boş Area ve Line izometriden dolar,** eğik yazıyla. Yapılacak; bekleme listesinde.
+138. **Kalite mühendisi izometri ve spool silemez** (bugünkü gibi). Kayıt: karar 0023.
+139. **Gizlenen sütunun değeri yeni satıra bugünkü gibi gelir,** ayrıca söylenmez. Kayıt: karar 0024.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
