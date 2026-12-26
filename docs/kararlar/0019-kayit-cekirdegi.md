@@ -772,9 +772,10 @@ Sınırlar ve sorgu bugün değişmez. İşlem listesinin rotası 5-5'te gelir; 
 | 1.5.0 | Weld log'da yeni satırın neyle başladığı (`new_row`, karar 0024); `welding` 1.3.0 ile aynı işte | 6-3a |
 | 1.5.1 | Yapılmış işin tarihleri (`happened`, karar 0024); `core` 1.2.1 ve `welding` 1.3.1 ile aynı işte | 6-3c-2 |
 | 1.5.2 | İzometriye ve spool'a `describe`; kalite mühendisine izometri ve spool açma yetkisi (karar 0024 §10, 129. karar) | 6-3d-2d |
-| 1.6.0 | Flanş ve tork (58. karar), muayene ayrıntısı, tamir (karar 0022) | 4-1c |
+| 1.6.0 | Yeni kaynakta Area ve Line izometriden gelir (`new_row` içinde `from`; 137. karar, karar 0024 §5.1) | 137 |
+| 1.7.0 | Flanş ve tork (58. karar), muayene ayrıntısı, tamir (karar 0022) | 4-1c |
 
-**58. karar (flanşlı ve dişli bağlantı) ve tork kaydı (69. karar) ayrı parçadadır:** 4-1c, `piping` 1.6.0. Yetki cevapları 4-1b'dedir (1.2.0). Düzelecek sayım yerlerinin listesi, tork alanları ve hangi adımın hangi tipe uygulandığı karar 0020 §9'dadır. 1.1.0'a konmadılar, çünkü 5-2'nin beklediği 5-0'ı uzatırlardı.
+**58. karar (flanşlı ve dişli bağlantı) ve tork kaydı (69. karar) ayrı parçadadır:** 4-1c, `piping` 1.7.0. Yetki cevapları 4-1b'dedir (1.2.0). Düzelecek sayım yerlerinin listesi, tork alanları ve hangi adımın hangi tipe uygulandığı karar 0020 §9'dadır. 1.1.0'a konmadılar, çünkü 5-2'nin beklediği 5-0'ı uzatırlardı.
 
 **Kurulu projeler eski sürümle kalır.** Kurulum kopyalamadır ve kurulu projeyi yeni sürüme yükselten yol yoktur (bekleme listesi). Bu şu demektir: 1.0.0 ile kurulmuş bugünkü deneme projelerinde aynı kaynakçı iki sıraya yazılamaz. Kaydı, daveti ve tarafı olmayan, rolleri hiç değişmemiş projede kurulum geri alınıp yeniden yapılabilir; ötekinde yeni proje açılır. Sıralı yer sonradan İş 6b ile de eklenemez, çünkü girilmiş bağların `position` değeri başka anlama gelirdi. Aynı şey 4-1b'de bir kez daha yaşanır: 1.1.0 ile açılan projede muayene firması bütün kayıtları görmeyi sürdürür (karar 0014, "Bilinen sınırlar"). **İlk gerçek proje bu yüzden 4-1b'den sonra açılır**; daha önce gerekirse önce yükseltme yolu tasarlanır.
 
@@ -1195,4 +1196,4 @@ Dar yeniden bakıştan sonra (23 Aralık 2026). §5'in değişiklikleri 5-1a ile
 | 5-2 O5 cevapsız soru başarı gibi dönüyor | `OpenWrite`, `settleWrite`, `SettledWrite` | §2 sonu |
 | 5-2 O6, D4 koşulda tip | `as`; 5-3b için kesin cümleler | §1, §2 sonu |
 | 5-2 O7 iki kayda bir anahtar | `key_ambiguous` | §3 |
-| §10 | 1.1.0 yalnız `slots`; 58. karar sonraki sürümde (karar 0020: 4-1c, 1.6.0; sürüm sırası §10) | §10 |
+| §10 | 1.1.0 yalnız `slots`; 58. karar sonraki sürümde (karar 0020: 4-1c, 1.7.0; sürüm sırası §10) | §10 |

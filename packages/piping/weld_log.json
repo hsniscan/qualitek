@@ -3254,8 +3254,14 @@
           {
             "field": "iso",
             "with": [
-              "line",
-              "area",
+              {
+                "field": "line",
+                "from": "line"
+              },
+              {
+                "field": "area",
+                "from": "area"
+              },
               "spool",
               "piping_class",
               "fluid_code",

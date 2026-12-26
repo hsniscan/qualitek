@@ -77,6 +77,7 @@ import {
   NOTHING,
   read,
   unpaused,
+  withoutGivenBy,
   type WriteState,
   type WriteView,
 } from './write-state.ts'
@@ -332,7 +333,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     const queue = withoutUnbegun(state.queue).filter(({ kind }) => kind !== 'revert')
     if (isReady) keeper.save(queue, state.views)
   }
-  function change(next: WriteState): void {
+  function change(given: WriteState): void {
+    const next = withoutGivenBy(given, state.saved)
     const { queue, ids, sought } = movedOn(state.queue, next.queue)
     const isKept = queue === state.queue && next.views === state.views
     const steps = soughtSteps(placedBehind(next.steps, queue, ids), sought)

@@ -5,8 +5,10 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
+import { givenBy } from '../../access/given.ts'
 import type { RecordGrant, ReferenceGrant } from '../../access/grant.ts'
 import { liveLink } from '../../access/link-walk.ts'
+import type { RowValues } from '../../access/project.ts'
 import { coversRow } from '../../access/row-filter.ts'
 import { both, existing, filterColumns, inProject } from '../../access/sql-parts.ts'
 import type { Fragment } from '../../access/sql-parts.ts'
@@ -24,7 +26,7 @@ import type { Numbers } from './numbers-in-sql.ts'
 import { toldKeys } from './old-keys.ts'
 import { partiesBy } from './parties.ts'
 import { lookedFor } from './search-sql.ts'
-import { groundsIn, partyOptions, writtenField } from './write-options.ts'
+import { groundsIn, partyOptions, valuesOf, writtenField } from './write-options.ts'
 import type { Written } from './write-options.ts'
 
 export interface TextAsked {
@@ -43,7 +45,8 @@ export interface ResolveRequest {
  * another ground than the row does ("ISO-1/SP01" beside ISO-2).
  */
 export type Resolved =
-  | { readonly id: string }
+  /** `gives`: as of an option (field-options.ts). */
+  | { readonly id: string; readonly gives?: RowValues }
   | { readonly missing: true }
   | { readonly many: true }
   | { readonly elsewhere: true }
@@ -343,6 +346,22 @@ async function resolveRecords(
   return wanted.map((one, n) => today[n] ?? before.get(one) ?? MISSING)
 }
 
+/** With what each of the records gives to a new row. */
+async function withGiven(
+  place: Place,
+  { writer }: Written,
+  field: LinkField,
+  resolved: readonly Resolved[],
+): Promise<readonly Resolved[]> {
+  const gives = givenBy(place.reader.access, writer, place.asks.field).map(({ from }) => from)
+  const ids = resolved.flatMap((one) => ('id' in one ? [one.id] : []))
+  const of = await valuesOf(place, field.to, [...new Set(ids)], gives)
+  return resolved.map((one) => {
+    const given = 'id' in one ? of(one.id, gives) : null
+    return given === null ? one : { ...one, gives: given }
+  })
+}
+
 /** What each text is in the field of a cell: a record, a company or a person. */
 export async function resolveTexts(
   tx: ScopedDb,
@@ -355,8 +374,10 @@ export async function resolveTexts(
   const { field } = written
   const place: Place = { tx, reader, asks: { field: path, limit: Number.MAX_SAFE_INTEGER } }
   switch (field.type) {
-    case 'link':
-      return { ok: true, resolved: await resolveRecords(place, written, field, resolve) }
+    case 'link': {
+      const resolved = await resolveRecords(place, written, field, resolve)
+      return { ok: true, resolved: await withGiven(place, written, field, resolved) }
+    }
     case 'party':
       return { ok: true, resolved: byName((await partyOptions(place, [])).options, resolve) }
     case 'user': {

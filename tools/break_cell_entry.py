@@ -134,6 +134,62 @@ def z24_happened_with_time(d):
     return "weld.noi_date has a time beside the day; only a day is marked"
 
 
+def given(d, entry, link="iso"):
+    new_row(d, {"carry": [{"field": link, "with": [entry]}]})
+
+
+def z25_new_row_from_unknown(d):
+    given(d, {"field": "area", "from": "colour"})
+    return "the area of a new weld comes from a field its isometric does not have"
+
+
+def z26_new_row_from_other_list(d):
+    given(d, {"field": "area", "from": "piping_class"})
+    return "the area of a new weld comes from the piping class of its isometric, another list"
+
+
+def z27_new_row_from_other_kind(d):
+    given(d, {"field": "area", "from": "line"})
+    return "the area of a new weld comes from the line of its isometric"
+
+
+def z28_new_row_from_other_unit(d):
+    d["record_types"]["isometric"]["fields"]["size_inch"]["unit"] = "mm"
+    given(d, {"field": "size_inch", "from": "size_inch"})
+    return "the diameter of a new weld, in inches, comes from one in millimetres"
+
+
+def z29_new_row_from_several(d):
+    d["record_types"]["isometric"]["fields"]["area"]["many"] = True
+    given(d, {"field": "area", "from": "area"})
+    return "the one area of a new weld comes from the several of its isometric"
+
+
+def z30_new_row_from_past_link(d):
+    given(d, {"field": "area", "from": "line.area"})
+    return "the area of a new weld comes from the line of its isometric, two links away"
+
+
+def z31_new_row_from_no_link(d):
+    given(d, {"field": "area", "from": "area"}, "company")
+    return "the area of a new weld comes from its company, which is no record"
+
+
+def z32_new_row_from_twice(d):
+    new_row(d, {"carry": ["area", {"field": "iso", "with": [{"field": "area", "from": "area"}]}]})
+    return "a new weld carries its area by itself and is given that of the isometric"
+
+
+def z33_new_row_from_not_a_column(d):
+    given(d, {"field": "position", "from": "area"})
+    return "a field the table does not show is given a value of the isometric"
+
+
+def z34_new_row_from_without_field(d):
+    given(d, {"from": "area"})
+    return "a value of the isometric is given to nothing"
+
+
 def ok_cell_entry(d):  # positive: all that both can say, a field of a group and a place of a link among it
     describe(d, ["name", "company", "status"])
     new_row(d, {"carry": ["company", {"field": "iso", "with": ["line", "area", "spool", "piping_class", "size_inch"]},
@@ -141,6 +197,12 @@ def ok_cell_entry(d):  # positive: all that both can say, a field of a group and
                 "next": "weld_no"})
     new_row(d, {"next": "wps_no"}, "wps_grid")
     return "welder is told apart by three fields, and a new weld begins with what the one before had"
+
+
+def ok_new_row_from(d):  # positive: a choice, a link and a number of the linked record beside what only comes along
+    new_row(d, {"carry": [{"field": "iso", "with": ["spool", {"field": "area", "from": "area"}, {"field": "line", "from": "line"},
+                                                    {"field": "size_inch", "from": "size_inch"}]}]})
+    return "a new weld begins with the area, the line and the diameter of its isometric"
 
 
 ROW = "views.weld_log_grid.new_row"
@@ -170,5 +232,15 @@ CELL_ENTRY_EXPECT: dict[Callable, str] = {
     z21_new_row_group_placeholder: f"{ROW}.carry[0]: '{{method}}.group_rate' is not in the view's columns",
     z22_happened_false: "record_types/weld/fields/noi_date/happened: True was expected",
     z23_happened_on_text: "('happened' was unexpected)",
+    z25_new_row_from_unknown: f"{ROW}.carry[0].with: 'colour' is not a field of 'isometric'",
+    z26_new_row_from_other_list: f"{ROW}.carry[0].with: 'area' cannot be given 'piping_class' of 'isometric': not the same options",
+    z27_new_row_from_other_kind: f"{ROW}.carry[0].with: 'area' cannot be given 'line' of 'isometric': not the same type, options, to",
+    z28_new_row_from_other_unit: f"{ROW}.carry[0].with: 'size_inch' cannot be given 'size_inch' of 'isometric': not the same unit",
+    z29_new_row_from_several: f"{ROW}.carry[0].with: 'area' is given one value of one record, and one of the fields takes several",
+    z30_new_row_from_past_link: "views/weld_log_grid/new_row/carry/0/with/0:",
+    z31_new_row_from_no_link: f"{ROW}.carry[0]: 'company' is not a link, so nothing is emptied with it",
+    z32_new_row_from_twice: f"{ROW}.carry[1].with: 'area' is named twice",
+    z33_new_row_from_not_a_column: f"{ROW}.carry[0].with: 'position' is not in the view's columns",
+    z34_new_row_from_without_field: "views/weld_log_grid/new_row/carry/0/with/0:",
     z24_happened_with_time: "('happened' was unexpected)",
 }

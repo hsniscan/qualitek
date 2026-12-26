@@ -94,6 +94,11 @@ describe('the weld log of the ready roles', () => {
         {
           path: 'iso',
           with: words('line area spool piping_class fluid_code size_inch thickness_mm'),
+          // these two begin with those of the drawing (137): its class and its diameter are not every weld's
+          gives: [
+            { path: 'line', from: 'line' },
+            { path: 'area', from: 'area' },
+          ],
         },
         ...[{ path: 'location' }, { path: 'weld_type' }],
       ],

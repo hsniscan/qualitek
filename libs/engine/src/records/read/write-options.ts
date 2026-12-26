@@ -9,8 +9,10 @@ import { pathRights, writerOf } from '../../access/cell-write.ts'
 import type { Writer } from '../../access/cell-write.ts'
 import { describedBy } from '../../access/describe.ts'
 import { engineWrites, modelField } from '../../access/field-rules.ts'
+import { givenBy } from '../../access/given.ts'
 import type { RecordGrant } from '../../access/grant.ts'
 import { liveLink } from '../../access/link-walk.ts'
+import type { RowValues } from '../../access/project.ts'
 import { showsSteps } from '../../access/query.ts'
 import { rowFilter } from '../../access/row-filter.ts'
 import { ALWAYS, both, column, inProject, inSet, NEVER } from '../../access/sql-parts.ts'
@@ -65,31 +67,54 @@ function fitsRow({ reader, asks }: Place, writer: Writer, field: string): Condit
   )
 }
 
-/** With what tells the records apart, of those the person sees it of. */
-export async function described(
+/** Closed on this record and empty are one: neither says anything of it here. */
+const saysNothing = (value: RowValues[string]): boolean => value === null || isEmptyLink(value)
+const isEmptyLink = (value: unknown): boolean =>
+  typeof value === 'object' &&
+  value !== null &&
+  'items' in value &&
+  Array.isArray(value.items) &&
+  value.items.length === 0
+
+/** By id, those of the fields that have a value the person sees; a record without any is not there. */
+export async function valuesOf(
   { tx, reader }: Pick<Place, 'tx' | 'reader'>,
   type: string,
+  ids: readonly string[],
+  paths: readonly string[],
+): Promise<(id: string, among: readonly string[]) => RowValues | null> {
+  const grant = reader.access.record(type, 'read')
+  const isAsked = grant !== null && ids.length > 0 && paths.length > 0
+  const rows = isAsked ? await readRecords(tx, reader, grant, ids, paths) : []
+  const found = new Map(rows.map(({ id, values }) => [id, values]))
+  return (id, among) => {
+    const own = Object.entries(found.get(id) ?? {}).filter(
+      ([path, value]) => among.includes(path) && !saysNothing(value),
+    )
+    return own.length === 0 ? null : Object.fromEntries(own)
+  }
+}
+
+/** With what tells the records apart, of those the person sees it of; `gives`: and with what each gives to the row. */
+export async function described(
+  place: Pick<Place, 'tx' | 'reader'>,
+  type: string,
   found: FieldOptions,
+  gives: readonly string[] = [],
 ): Promise<FieldOptions> {
-  const { access } = reader
-  const describe = describedBy(access, type)
-  const grant = access.record(type, 'read')
-  if (describe === null || grant === null) return found
+  const describe = describedBy(place.reader.access, type)
+  const beside = describe?.columns.map(({ path }) => path) ?? []
   const ids = found.options.map(({ id }) => id)
-  const paths = describe.columns.map(({ path }) => path)
-  const rows = await readRecords(tx, reader, grant, ids, paths)
-  const valuesOf = new Map(
-    rows.map(({ id, values }) => [
-      id,
-      // closed on this record and empty are one: neither says anything of it here
-      Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null)),
-    ]),
-  )
+  const of = await valuesOf(place, type, ids, [...new Set([...beside, ...gives])])
   const options = found.options.map((option): FieldOption => {
-    const values = valuesOf.get(option.id) ?? {}
-    return Object.keys(values).length === 0 ? option : { ...option, values }
+    const [values, given] = [of(option.id, beside), of(option.id, gives)]
+    return {
+      ...option,
+      ...(values === null ? {} : { values }),
+      ...(given === null ? {} : { gives: given }),
+    }
   })
-  return { ...found, options, describe }
+  return { ...found, options, ...(describe === null ? {} : { describe }) }
 }
 
 /** All companies of the project (decision 0019 §1): whoever writes the field may name any of them. */
@@ -152,7 +177,8 @@ export async function writeOptions(
     case 'link': {
       const fits = fitsRow(place, writer, field.path)
       const seen = reader.access.reference(field.to)
-      return described(place, field.to, await recordOptions(place, seen, fits))
+      const gives = givenBy(reader.access, writer, path).map(({ from }) => from)
+      return described(place, field.to, await recordOptions(place, seen, fits), gives)
     }
     case 'party':
       return partyOptions(place, isOwner ? writer.type.sharedKinds : [])

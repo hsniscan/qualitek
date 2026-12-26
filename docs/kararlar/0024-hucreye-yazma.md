@@ -261,6 +261,46 @@ Kaydedildikten sonraki her değişiklik olağan hücre yazmasıdır. Açma iste�
 - `new_row` yazmayan tabloda satır boş açılır. Kişinin göremediği ya da yazamadığı alan taşınmaz ve cevapta adı geçmez. Kaydı başkalarına açan firma alanı (`shares`) `carry` listesine yazılamaz; doğrulayıcı reddeder.
 - Dar roldeki kişinin firması kendisidir: motor yazar, ekran baştan gösterir ve kilitler (`create.preset`).
 
+#### 5.1 Bağlı kayıttan gelen değer (137. karar, 26 Aralık 2026)
+
+Yeni kaynakta Area ve Line izometriden dolar, eğik yazıyla. Hangi alanın nereden geleceğini tanım söyler; motorda ve ekranda alan, tür ya da paket adı yoktur:
+
+```json
+{ "field": "iso", "with": ["spool", { "field": "line", "from": "line" }, { "field": "area", "from": "area" }] }
+```
+
+`from`, bağlı kaydın **kendi** alanıdır. `with` içindeki öteki adlar bugünkü gibidir: önceki satırdan gelir, izometri değişince boşalır.
+
+"Kişinin yazdığı" yeni satırda yazdığı ya da boşalttığı hücredir. Önceki satırdan, süzgeçten ve tanımdaki varsayılandan gelen değer onun yazdığı sayılmaz.
+
+| Yeni satırın hali | Area'da ne durur |
+| --- | --- |
+| İzometri belli, onda Area "A1" (yazılmış, listeden seçilmiş, önceki satırdan ya da süzgeçten gelmiş) | A1; önceki satırda elle "A2" yapılmış olsa da |
+| İzometri belli, onda Area boş ya da bu kişiye kapalı | Bugünkü gibi: izometri önceki satırınkiyle aynıysa önceki satırın değeri, değilse boş |
+| İzometri belli, Area'sı daha bilinmiyor (sunucu aranıyor, bağlantı yok) | Boş görünür ve satır **kaydolmaz**; değer gelince önce görünür |
+| İzometri bulunamadı ya da okunamadı | Bugünkü gibi: Area gizlenir, satır kaydolmaz; Esc ile eskisi döner |
+| İzometri başka bir izometri olur | Yenisinin değeri; onda boşsa boşalır |
+| Kişi Area'yı yazmış ya da boşaltmış | Kişinin bıraktığı durur; izometri değişse de, cevap geç gelse de |
+| Kişi Area'ya yazıyor, cevap o sırada gelir | Kutudaki yazı durur. Esc derse izometrinin değeri görünür |
+| Area'nın kutusu açık, bir şey yazılmamış, cevap o sırada gelir | Değer kutuda belirir ve seçilidir: ilk harf üstüne yazar, geçip giden onu kabul etmiş olur |
+| Satır yola çıkmış, cevabı gelmemişken izometri değişir | Yeni izometrinin değeri, izometriyle **aynı istekte** kayda da yazılır; onda boşsa eskisi boşaltılır. Kişinin o arada yazdığı kalır |
+| Satır ✓ almış | Olağan hücre yazması: izometri değişince Area'ya dokunulmaz |
+| Sonraki satır | Baştan başlar: Area elle değiştirilmiş olsa da izometrinin değeri |
+
+**Fazladan istek yoktur.** Değerler izometriyi arayan (`resolve`) ya da listeleyen (`options`, `for: "write"`) cevapla gelir: `gives`. Satırdan satıra izometriyle birlikte taşınır, sekme deposunda da adsız durur. Yalnız kaydın kimliği bilinip değeri bilinmiyorsa (süzgeçten gelen izometri, izometriyi bu kişi sonradan değiştirmişse) bir kez kimliğiyle sorulur; bu, "bütün taraflar görür" sorusunun (`shares`) yoludur, ikinci bir yol yazılmaz.
+
+**Yetki.** Kişi izometrinin o alanını görmüyorsa ya da kaynağın alanına yazamıyorsa `from` yokmuş gibidir: tablonun tanımında, arama ve liste cevabında adı da değeri de geçmez. Tek kayıtta kapalı alan boş alanla aynıdır.
+
+**Doğrulayıcı** (iki dilde aynı): `from` bağlı türün alanıdır; iki alanın tipi, listesi, hedef türü, birimi aynıdır; tek değerlidir; `field` tek kayda bağlanan bir bağdır.
+
+**Sürüm.** `piping` 1.6.0: yalnız `line` ve `area`. Boru sınıfı ve çap gelmez: bir izometride farklı çapta kaynak olur ve ikisi NDT kuralının ölçütüdür. Kurulu projeler eski sürümle kalır, onlarda hiçbir şey değişmez.
+
+**Bilinen.** Başkası izometrinin Area'sını siz o izometriye peş peşe kaynak girerken değiştirirse, izometriyi yeniden yazana ya da seçene kadar ilk okunan değer gelir; ekranda görünen kaydolur. Değişikliği aynı sekmede siz yaptıysanız yeniden sorulur.
+
+**Kod.** Motorda `access/given.ts` (kim neyi alır; tablo ve cevap aynı işlevi sorar) ve `records/read/write-options.ts` içindeki `valuesOf`. Ekranda `grid/write/given.ts` (saf). Bağın değeri kimliğiyle birlikte `Lookup` parçasında durur (`LookupPart.gives`); parça onu öğrenmeden hücre "aranıyor" sayılır (`isWhole`), satırı bu tutar (`drafts.ts`, `holding`). Satıra yalnız `folded` içindeki `withGiven` yazar; yoldaki satırda `goes-with.ts` aynı değeri izometriyle birlikte gönderir. Bandın ve telefon sayfasının cümlesi "Eğik yazılanlar hazır geldi" oldu: artık hepsi önceki satırdan gelmiyor.
+
+**Testler.** `new-rows-given.test.tsx` (tablodaki haller), `new-rows-random.test.tsx` ve `row-page-random.test.tsx` içinde "how high its trees are" dünyası, motorda `given.test.ts` ve `db/records-given.db.test.ts`, gerçek paket ve sunucuyla `apps/api/src/records/new-row-given.db.test.ts` (eski sürümle kurulmuş proje de orada), tarayıcıda `cell-new-rows.spec.ts` ile `phone-new-record.spec.ts`.
+
 **Numara çakışması** (`key_taken`): satır taslak kalır, numara hücresi hatalıdır. Görülen kayıtsa "W07 bu spool'da var" ve ona giden bağlantı; görülmeyen kayıtsa yalnız "Bu numara kullanılıyor". Çöpteki numara engel değildir: yeni kayıt açılır, eskisi geri getirilmek istenirse o zaman `key_taken` alır (karar 0019 §3). `W04R1` gibi numarada kayıt açılır ve tamir satırına yönlendiren uyarı çıkar (karar 0022 §2; 6c gelince).
 
 **İzometrisi ya da spool'u olmayan kaynak.** Hücreye yazılan numara bulunamazsa hücre soru renginde bekler, satır taslak kalır; açma yetkisi olan kişi durum satırından ya da hücrenin listesinden kaydı sorularak açar, yetkisi olmayan "Yeniden ara" der. Kaynakçı ve WPS buradan açılmaz. İzometri **kendi işlemidir**, kaynakla aynı istekte açılmaz: yanlış girilen kaynağı geri alan kişi izometriyi silmek istemez. Kurallar §10'dadır.
@@ -628,7 +668,7 @@ Proje sahibi iki soruyu cevapladı. Sunucu ve tanım tarafı yazıldı; ekranın
 - **İşaretsiz tarihte uyarı yoktur.** Karar "yalnız yapılmış işte" der ve yanlış uyarı pahalıdır: her NOI date'te çıkan uyarıya kimse bakmaz olur, doğru olanı da kaçar. İşareti unutulan alanda bugünkü hal sürer, veri bozulmaz. Tersi seçilseydi eski paketle kurulmuş projede NOI date de uyarırdı.
 - Yalnız `date` alanı taşır. `false` yazılmaz (`slots` gibi). Kuralı şema koyar, ayrı doğrulayıcı denetimi yoktur.
 - Bitiş ve hedef günleri (Expiry date, Due date) işaretsizdir. Belirsiz olanlar da öyle: analiz raporunun dönemi, NDT request'in Request date'i, test paketinin Test release date'i. Hava kaydının günü de işaretsizdir: ölçülen gün gibi önümüzdeki günlerin tahmini de oraya yazılır.
-- `core` 1.2.1, `welding` 1.3.1, `piping` 1.5.1. Alan ve yetki değişmediği için üçüncü basamak arttı; 1.6.0 karar 0022'nindir. Eski sürümle kurulu projede işaret yoktur, uyarı çıkmaz.
+- `core` 1.2.1, `welding` 1.3.1, `piping` 1.5.1. Alan ve yetki değişmediği için üçüncü basamak arttı; 1.7.0 karar 0022'nindir. Eski sürümle kurulu projede işaret yoktur, uyarı çıkmaz.
 - Ekleme penceresinin tanımı (karar 0023 §3) işareti taşımaz: karar hücreye yazma içindir.
 
 **2. Birleşik numara.** Bağ hücresine kısa numara da (`SP-01`) bütünü de (`ISO-01001/SP-01`) yazılır. Çizginin yanındaki boşluk önemsizdir. Kural türe özel değildir: anahtarı başka bir kayda bağla başlayan her türde aynıdır.

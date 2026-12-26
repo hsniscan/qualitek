@@ -21,6 +21,7 @@ import {
 } from '../cell-names.ts'
 import { cellWrites, columnName, spotOf } from '../cell-writes.ts'
 import { EditPlace } from '../EditPlace.tsx'
+import { givesOf } from '../given.ts'
 import { cellsText, type CellsMessageKey } from '../messages-cells.ts'
 import { openText } from '../messages-open.ts'
 import { useCellEdit, type Box } from '../use-cell-edit.ts'
@@ -30,7 +31,10 @@ import { useCellList, type CellList } from './use-cell-list.ts'
 
 /** In place of an option: a record that is not there is opened. */
 const NEW = 'new'
-const nameOf = ({ id, label, shares }: CellOption): ChosenName => ({ id, name: label, shares })
+const nameOf = ({ id, label, shares, gives }: CellOption): ChosenName => ({
+  ...{ id, name: label, shares },
+  gives: givesOf(gives),
+})
 
 const LIST_SAYS: Readonly<Record<Exclude<CellList['is'], 'read' | 'waits'>, CellsMessageKey>> = {
   reading: 'list_reading',

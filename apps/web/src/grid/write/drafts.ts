@@ -1,6 +1,7 @@
 import { foldKey } from '@qualitek/engine/records'
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
 import { foundBeside } from './found-beside.ts'
+import { givenTo } from './given.ts'
 import { besideOf, groundsOf } from './lookup.ts'
 import {
   fresh,
@@ -59,8 +60,22 @@ export const unknownIn = (queue: Queue, one: Pending): ReadonlySet<string> =>
  * What came along with another cell of the row (`on`) is not shown for as long as something else is typed there: the
  * diameter of the drawing before would be saved with this one. It is back when that is taken back.
  */
-export const isSuspended = (queue: Queue, one: Pending, { isCarried, on }: PendingCell): boolean =>
-  isCarried === true && on !== undefined && isChanging(queue, one, on)
+export const isSuspended = (queue: Queue, one: Pending, cell: PendingCell): boolean => {
+  const { spot, isCarried, on } = cell
+  if (isCarried === true && on !== undefined && isChanging(queue, one, on)) return true
+  return !isOwn(cell) && comingIn(queue, one).has(spotKey(spot))
+}
+/** What the person has typed there, or has emptied; or nobody types there. */
+const isOwn = ({ isCarried, isFixed }: PendingCell): boolean =>
+  isCarried !== true || isFixed === true
+/** The cells a linked record may give something to once it is known what: until then nobody can say what stands there. */
+const comingIn = (queue: Queue, one: Pending): ReadonlySet<string> =>
+  new Set(
+    beside(queue, one)
+      .filter(({ phase }) => phase === 'lookup')
+      .flatMap(({ cells }) => cells.flatMap(({ spot: { gives = [] } }) => gives))
+      .map(({ spot }) => spotKey(spot)),
+  )
 
 /** The same number typed once more is no other drawing, as far as anybody can see. */
 export function isChanging(queue: Queue, one: Pending, key: string): boolean {
@@ -79,11 +94,12 @@ function nameIn(cell: PendingCell | undefined): string | null {
 /** The cells a new record cannot do without, that have nothing in them. */
 export function missingIn(queue: Queue, one: Draft): readonly CellSpot[] {
   const unknown = unknownIn(queue, one)
-  const waits = new Set(
-    beside(queue, one)
+  const waits = new Set([
+    ...comingIn(queue, one),
+    ...beside(queue, one)
       .filter((other) => other.phase === 'lookup' || isCarriedOnly(other))
       .flatMap(({ cells }) => cells.map(({ spot }) => spotKey(spot))),
-  )
+  ])
   return one.draft.needs.filter((spot) => {
     const key = spotKey(spot)
     if (unknown.has(key) || waits.has(key)) return false
@@ -111,6 +127,7 @@ function holding(queue: Queue, one: Draft): Queue {
       isCarriedOnly(other) ||
       (!isOpenBox(other) &&
         (one.draft.isOfPage === true ||
+          (other.phase === 'lookup' && other.cells.some(({ spot }) => spot.gives !== undefined)) ||
           other.cells.some(
             ({ spot }) => spot.key === true || spot.shares === true || awaited.has(spotKey(spot)),
           ))),
@@ -224,8 +241,27 @@ export function folded(queue: Queue): Queue {
     const rest = all.filter(({ id }) => id !== one.id)
     return one.cells.reduce<Queue>((next, cell) => {
       const now = draftIn(next, one.record)
-      return now === undefined ? next : intoDraft(next, now, foundBeside(cell, groundsOf(one)))
+      if (now === undefined) return next
+      return withGiven(intoDraft(next, now, foundBeside(cell, groundsOf(one))), one.record, cell)
     }, rest)
+  }, queue)
+}
+
+/**
+ * What the linked record has takes its place in the row, also over what the row before had there; where the person has
+ * typed something, or has emptied the cell, that stays. Where the record has nothing all stays as it is.
+ */
+function withGiven(queue: Queue, record: string, link: PendingCell): Queue {
+  const on = spotKey(link.spot)
+  return (link.spot.gives ?? []).reduce<Queue>((all, { spot }) => {
+    const key = spotKey(spot)
+    const [one, cell] = [draftIn(all, record), givenTo(link, key)]
+    const stands = one?.cells.find((other) => isAt(other, key))
+    if (one === undefined || cell === null || (stands !== undefined && isOwn(stands))) return all
+    // What was wrong there in the row before is not wanted either.
+    const rest = all.filter((other) => !(isCarriedOnly(other) && has(other, record, key)))
+    const found = foundBeside(cell, besideOf({ spot, near: groundsIn(one.cells, spot) }))
+    return intoDraft(rest, one, { ...found, isCarried: true, on, bases: [''] })
   }, queue)
 }
 

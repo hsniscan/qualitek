@@ -114,8 +114,7 @@ export const cellsTr = {
   leave_and_go: 'Bırak ve çık',
 
   new_rows: 'Yeni satırlar',
-  new_rows_how:
-    'Satırdan çıkınca kaydolur. Eğik yazılanlar önceki satırdan geldi, üstüne yazabilirsiniz.',
+  new_rows_how: 'Satırdan çıkınca kaydolur. Eğik yazılanlar hazır geldi, üstüne yazabilirsiniz.',
   new_row: 'Yeni satır {number}',
   row_waits: 'Bu satır henüz kaydedilmedi. Düzeltin ya da satırdan vazgeçin.',
   row_unsure:
@@ -249,7 +248,7 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
 
   new_rows: 'New rows',
   new_rows_how:
-    'A row is saved when you leave it. What is in italics came from the row before; you can write over it.',
+    'A row is saved when you leave it. What is in italics was filled in for you; you can write over it.',
   new_row: 'New row {number}',
   row_waits: 'This row is not saved yet. Correct it, or discard the row.',
   row_unsure:

@@ -280,7 +280,7 @@ describe('"Kaydet ve sıradaki"', () => {
     expect(['Ağaç no', 'Tür', 'Bölge'].map((name) => looksLike(name, 'carried'))).toEqual([
       ...[true, true, true],
     ])
-    expect(onPage().textContent).toContain('Eğik yazılanlar önceki satırdan geldi')
+    expect(onPage().textContent).toContain('Eğik yazılanlar hazır geldi')
     expect(notes()).not.toContain('kaydedildi')
     answer()
     await settle()
@@ -752,7 +752,7 @@ describe('what is told after the page has come', () => {
     await settle()
     const said = (): string => onPage().querySelector('.row-page-about')?.textContent ?? ''
     const before = said()
-    expect(before).toContain('önceki satırdan geldi')
+    expect(before).toContain('hazır geldi')
     fill('Ağaç no', 'W20')
     fill('Bölge', 'B-2')
     fill('Tür', 'Çam')

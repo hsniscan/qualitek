@@ -30,11 +30,14 @@ export function besideIn(values: ReadRow['values'], spot: CellSpot): Beside | un
   })
 }
 
-/** A row begins with these: what nobody has noted anything of was given to it together. */
-export const foundTogether = (cells: readonly NewCell[]): readonly NewCell[] =>
+/** A row begins with these, among `all` of it: what nobody has noted anything of was given to it together. */
+export const foundTogether = (
+  cells: readonly NewCell[],
+  all: readonly NewCell[] = cells,
+): readonly NewCell[] =>
   cells.map((cell) => {
     if (cell.beside !== undefined) return cell
-    const near = groundsIn(cells, cell.spot)
+    const near = groundsIn(all, cell.spot)
     return foundBeside(cell, besideOf({ spot: cell.spot, near }))
   })
 

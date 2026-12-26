@@ -4,8 +4,7 @@ import type { Locale } from '../../messages.ts'
 // as messages-cells.ts. {name} is what the definition calls such a record.
 
 export const pageTr = {
-  came: 'Eğik yazılanlar önceki satırdan geldi, dokunup değiştirebilirsiniz.',
-  came_first: 'Eğik yazılanlar hazır geldi, dokunup değiştirebilirsiniz.',
+  came: 'Eğik yazılanlar hazır geldi, dokunup değiştirebilirsiniz.',
   came_one: 'hazır geldi',
   row: '{name}, {number}',
   more: 'Öteki alanlar',
@@ -36,8 +35,7 @@ export const pageTr = {
 export type PageMessageKey = keyof typeof pageTr
 
 export const pageEn: Readonly<Record<PageMessageKey, string>> = {
-  came: 'What is in italics came from the row before. Tap it to change it.',
-  came_first: 'What is in italics was there already. Tap it to change it.',
+  came: 'What is in italics was filled in for you. Tap it to change it.',
   came_one: 'was there already',
   row: '{name}, {number}',
   more: 'Other fields',

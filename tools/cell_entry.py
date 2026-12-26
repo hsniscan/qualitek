@@ -5,7 +5,8 @@ is shown anyway, and records without a key are never chosen from a list.
 
 'new_row' of a grid: what a row added under the table begins with. Each name is a column of the view, or the value would
 come along unseen; a field of the record itself; and one that is typed into a cell. The party field of a type whose
-records are shared is not carried: whoever adds the next record has to say who sees it.
+records are shared is not carried: whoever adds the next record has to say who sees it. A value may also come from the
+linked record ('from'): a field of that one, of the same kind.
 """
 from __future__ import annotations
 
@@ -77,6 +78,26 @@ def check_carried(v, w: str, rt: str, view: dict, path: str):
     return f
 
 
+# What two fields have to agree on for one to be given the value of the other.
+SAME = ("type", "options", "to", "unit", "roles")
+
+
+def check_from(v, w: str, link: dict, f: dict, entry: dict) -> None:
+    """'from' is a field of the record that 'link' points to, and 'f' can be given its value as it is."""
+    to, path, source = link.get("to"), entry["field"], entry["from"]
+    given = v.rts.get(to, {}).get("fields", {}).get(source)
+    if given is None:
+        v.err(w, f"'{source}' is not a field of '{to}'")
+        return
+    v.note(w, ("field", to, source))
+    if link.get("many") or f.get("many") or given.get("many"):
+        v.err(w, f"'{path}' is given one value of one record, and one of the fields takes several")
+        return
+    differs = [k for k in SAME if f.get(k) != given.get(k)]
+    if differs:
+        v.err(w, f"'{path}' cannot be given '{source}' of '{to}': not the same {', '.join(differs)}")
+
+
 def check_new_row(v, view_where: str, rt: str, view: dict) -> None:
     if "new_row" not in view:
         return
@@ -94,8 +115,11 @@ def check_new_row(v, view_where: str, rt: str, view: dict) -> None:
         if f is not None and f.get("type") != "link":
             v.err(at, f"'{path}' is not a link, so nothing is emptied with it")
         for other in entry["with"]:
-            named.append((f"{at}.with", other))
-            check_carried(v, f"{at}.with", rt, view, other)
+            other_path = other if isinstance(other, str) else other["field"]
+            named.append((f"{at}.with", other_path))
+            given = check_carried(v, f"{at}.with", rt, view, other_path)
+            if not isinstance(other, str) and given is not None and f is not None and f.get("type") == "link":
+                check_from(v, f"{at}.with", f, given, other)
     if "next" in row:
         named.append((f"{w}.next", row["next"]))
         f = new_field(v, f"{w}.next", rt, view, row["next"])

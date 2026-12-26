@@ -13,6 +13,7 @@ import {
   type Draft,
 } from './drafts.ts'
 import { foundBeside } from './found-beside.ts'
+import type { Gives } from './given.ts'
 import { emptiedBy } from './goes-with.ts'
 import { knownIn, type KnownRow, type Meanwhile } from './known-rows.ts'
 import { groundsOf, heldUp, isSameBeside, type Beside, type Lookup } from './lookup.ts'
@@ -61,6 +62,8 @@ export interface DrawnCell extends Pick<PendingCell, 'text' | 'value' | 'shown' 
   readonly isOfRow?: true
   /** Of a text the server is still to look up. */
   readonly look?: Lookup
+  /** Of a linked record: what it gives to a new row, as far as that is known. */
+  readonly gives?: Gives
   /** Of a name the server knows no record of. */
   readonly notFound?: NotFound
   readonly trouble: Trouble | null
@@ -92,6 +95,8 @@ export interface NewRowSeen {
   readonly row: KnownRow | null
   /** Of one that is no record yet, and of one that this person does not see: what was typed. */
   readonly cells: Pending['cells']
+  /** Of a record: the links it was opened with that give something to a new row (given.ts). */
+  readonly gave?: Pending['cells']
   /** Something was typed into it, or its number was taken as it is. */
   readonly isBegun: boolean
   /** Its opening is on its way: it cannot be left any more. */
@@ -177,6 +182,7 @@ const drawn = (
 ): DrawnCell => {
   const { text, value, shown, look } = cell
   const { id, at, trouble, tries } = one
+  const gives = look?.parts[0]?.gives
   const { beside } = one.kind === 'create' ? cell : foundBeside(cell, groundsOf(one))
   const isHeldUp = held.has(id)
   const isHeld =
@@ -190,6 +196,7 @@ const drawn = (
     ...(beside === undefined ? {} : { beside }),
     ...(isHeldUp ? { isHeldUp } : {}),
     ...(look === undefined || value !== undefined ? {} : { look }),
+    ...(gives === undefined ? {} : { gives }),
     ...(isAsBefore(one, cell, state) ? { isAsBefore: true } : {}),
     ...(isNotFound(one) ? { notFound: notFoundIn(state, one) } : {}),
     state: one.phase === 'listed' ? listedAs : isHeld ? 'waiting' : 'saving',
@@ -273,9 +280,11 @@ function drawnAt(
   const one = lastOf(updates, record, key)
   const cell = one?.cells.find((other) => isAt(other, key))
   if (one === undefined || cell === undefined) {
-    const by = emptiedBy(queue, record, key)
-    if (by !== undefined)
-      return { ...NOTHING_IN_IT, id: by.id, since: by.at, trouble: null, state: 'draft' }
+    const instead = emptiedBy(queue, record, key)
+    if (instead !== undefined) {
+      const { by, cell: next } = instead
+      return { ...drawn(by, { ...next, bases: [''] }, state, held), trouble: null, state: 'draft' }
+    }
     return row === undefined ? undefined : drawnInRow(row, spot, state)
   }
   if (!isCarriedOnly(one)) return drawn(one, cell, state, held)
@@ -340,10 +349,13 @@ function newRowsOf({ queue, rows, opened }: WriteState): readonly NewRowSeen[] {
     ...{ cells: one.cells, isSent: one.request !== null, isBegun: isBegun(queue, one) },
     missing: missingIn(queue, one),
   }))
-  const records = opened.map(({ record, view, place, turn, cells, away = [] }): NewRowSeen => ({
-    ...{ record, view, place, openedAt: turn, away, row: knownIn(rows, record, view) ?? null },
-    ...{ cells, isSent: true, isBegun: true, missing: [] },
-  }))
+  const records = opened.map(
+    ({ record, view, place, turn, cells, gave, away = [] }): NewRowSeen => ({
+      ...{ record, view, place, openedAt: turn, away, row: knownIn(rows, record, view) ?? null },
+      ...{ cells, isSent: true, isBegun: true, missing: [] },
+      ...(gave === undefined ? {} : { gave }),
+    }),
+  )
   return [...records, ...drafts].toSorted((a, b) => a.place - b.place)
 }
 

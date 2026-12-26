@@ -180,6 +180,110 @@ const NEW_ROW_CASES: readonly DefinitionCase[] = [
   ),
 ]
 
+const GIVEN = `${ROW}.carry[0].with`
+const given = (entry: Obj, field = 'iso'): ((d: Obj) => void) =>
+  newRow({ carry: [{ field, with: [entry] }] })
+const ofIsometric =
+  (field: string, more: Obj, entry: Obj) =>
+  (d: Obj): void => {
+    Object.assign(at(d, `record_types.isometric.fields.${field}`), more)
+    given(entry)(d)
+  }
+const refusedShape = (id: string, description: string, entry: Obj): DefinitionCase => ({
+  ...{ id, description, apply: given(entry) },
+  expect: e(
+    'schema.oneOf',
+    'views/weld_log_grid/new_row/carry/0/with/0',
+    'views/weld_log_grid/new_row/carry/0/with/0:',
+  ),
+})
+const FROM_CASES: readonly DefinitionCase[] = [
+  entryCase(
+    [
+      'z25_new_row_from_unknown',
+      'the area of a new weld comes from a field its isometric does not have',
+    ],
+    given({ field: 'area', from: 'colour' }),
+    ['new_row_from_unknown', GIVEN, "'colour' is not a field of 'isometric'"],
+  ),
+  entryCase(
+    [
+      'z26_new_row_from_other_list',
+      'the area of a new weld comes from the piping class of its isometric, another list',
+    ],
+    given({ field: 'area', from: 'piping_class' }),
+    [
+      ...(['new_row_from_other_kind', GIVEN] as const),
+      "'area' cannot be given 'piping_class' of 'isometric': not the same options",
+    ],
+  ),
+  entryCase(
+    ['z27_new_row_from_other_kind', 'the area of a new weld comes from the line of its isometric'],
+    given({ field: 'area', from: 'line' }),
+    [
+      ...(['new_row_from_other_kind', GIVEN] as const),
+      "'area' cannot be given 'line' of 'isometric': not the same type, options, to",
+    ],
+  ),
+  entryCase(
+    [
+      'z28_new_row_from_other_unit',
+      'the diameter of a new weld, in inches, comes from one in millimetres',
+    ],
+    ofIsometric('size_inch', { unit: 'mm' }, { field: 'size_inch', from: 'size_inch' }),
+    [
+      ...(['new_row_from_other_kind', GIVEN] as const),
+      "'size_inch' cannot be given 'size_inch' of 'isometric': not the same unit",
+    ],
+  ),
+  entryCase(
+    [
+      'z29_new_row_from_several',
+      'the one area of a new weld comes from the several of its isometric',
+    ],
+    ofIsometric('area', { many: true }, { field: 'area', from: 'area' }),
+    [
+      ...(['new_row_from_several', GIVEN] as const),
+      "'area' is given one value of one record, and one of the fields takes several",
+    ],
+  ),
+  refusedShape(
+    'z30_new_row_from_past_link',
+    'the area of a new weld comes from the line of its isometric, two links away',
+    { field: 'area', from: 'line.area' },
+  ),
+  entryCase(
+    [
+      'z31_new_row_from_no_link',
+      'the area of a new weld comes from its company, which is no record',
+    ],
+    given({ field: 'area', from: 'area' }, 'company'),
+    [
+      ...(['new_row_with_no_link', `${ROW}.carry[0]`] as const),
+      "'company' is not a link, so nothing is emptied with it",
+    ],
+  ),
+  entryCase(
+    [
+      'z32_new_row_from_twice',
+      'a new weld carries its area by itself and is given that of the isometric',
+    ],
+    newRow({ carry: ['area', { field: 'iso', with: [{ field: 'area', from: 'area' }] }] }),
+    ['new_row_twice', `${ROW}.carry[1].with`, "'area' is named twice"],
+  ),
+  entryCase(
+    [
+      'z33_new_row_from_not_a_column',
+      'a field the table does not show is given a value of the isometric',
+    ],
+    given({ field: 'position', from: 'area' }),
+    ['new_row_not_a_column', GIVEN, "'position' is not in the view's columns"],
+  ),
+  refusedShape('z34_new_row_from_without_field', 'a value of the isometric is given to nothing', {
+    from: 'area',
+  }),
+]
+
 const WELD = 'record_types.weld.fields'
 const unexpected = (field: string): Expect =>
   e(
@@ -221,6 +325,7 @@ const HAPPENED_CASES: readonly DefinitionCase[] = [
 export const CELL_ENTRY_CASES: readonly DefinitionCase[] = [
   ...DESCRIBE_CASES,
   ...NEW_ROW_CASES,
+  ...FROM_CASES,
   ...HAPPENED_CASES,
 ]
 
@@ -236,4 +341,12 @@ export function okCellEntry(d: Obj): void {
     next: 'weld_no',
   })(d)
   newRow({ next: 'wps_no' }, 'wps_grid')(d)
+}
+
+/** Values of the linked record: a choice, a link and a number, beside what only comes along. */
+export function okNewRowFrom(d: Obj): void {
+  const same = (field: string): Obj => ({ field, from: field })
+  newRow({
+    carry: [{ field: 'iso', with: ['spool', same('area'), same('line'), same('size_inch')] }],
+  })(d)
 }

@@ -412,7 +412,7 @@ Yalnız web. Şerit `apps/web/src/standing/` altındadır; tür, alan ve paket a
 - **Kuralın numarası kapalı, oranı açık olan role** `byRule` söylenmez: cevap, orada bir kural olduğunu ele verirdi. Böyle bir rolde süzgeçten ya da önceki satırdan gelen oran elle yazılmış sayılır. Hazır rollerde ve paketlerde yoktur.
 - Yeni satır yoldayken kişi varsayılanla aynı sayıyı yazar ve cevap da o sayıyı getirirse yazdığı değişiklik sayılmaz, değer varsayılanın kalır; sonraki kural onu değiştirebilir. Kayıtlı satırda aynı değeri yazmak da böyledir (§2).
 - Aynı istekte hem kural hem kayıt yazılırsa kayıt yeni kuralı görmez; şerit sayar. Ekranda böyle bir istek yoktur.
-- "RT bekleyenler" süzgeci oranı yüzde 100 olmayan kaynakları da listelerdi (0022 §7); hesaplanan alanlar çalışmadığı için bugün sunulmuyor. Onlar `piping` 1.6.0'dan önce açılırsa süzgeç yeniden ele alınır.
+- "RT bekleyenler" süzgeci oranı yüzde 100 olmayan kaynakları da listelerdi (0022 §7); hesaplanan alanlar çalışmadığı için bugün sunulmuyor. Onlar `piping` 1.7.0'dan önce açılırsa süzgeç yeniden ele alınır.
 
 ## Proje sahibinin cevapları
 

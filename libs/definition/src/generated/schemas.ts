@@ -1534,7 +1534,25 @@ export const definitionSchema: JsonObject = {
                       'Carried as well, and emptied when another record is linked: they were those of the one before.',
                     type: 'array',
                     minItems: 1,
-                    items: { $ref: '#/$defs/path' },
+                    items: {
+                      oneOf: [
+                        { $ref: '#/$defs/path' },
+                        {
+                          description:
+                            'Of the linked record itself, where that has one: also over what the row before had. What the person types there stays.',
+                          type: 'object',
+                          required: ['field', 'from'],
+                          properties: {
+                            field: { $ref: '#/$defs/path' },
+                            from: {
+                              $ref: '#/$defs/id',
+                              description: 'a field of the linked record',
+                            },
+                          },
+                          additionalProperties: false,
+                        },
+                      ],
+                    },
                   },
                 },
                 additionalProperties: false,

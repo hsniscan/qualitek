@@ -86,15 +86,18 @@ export interface Asked {
 export type Added = Map<string, readonly Option[]>
 export interface GroupsOptions extends WoodsOptions {
   readonly added?: Added
+  /** What a record gives to a new row that links it. */
+  readonly gives?: (one: Option) => Option['gives']
 }
 export type Grouped = Woods & { readonly asked: Asked }
 const fieldOf = (path: string): string => path.split('[')[0] ?? ''
 export async function openGroups(options: GroupsOptions = {}): Promise<Grouped> {
   const { added = new Map() as Added } = options
-  const listOf = (field: string): readonly Option[] => [
-    ...(LISTS[field] ?? []),
-    ...(added.get(field) ?? []),
-  ]
+  const listOf = (field: string): readonly Option[] =>
+    [...(LISTS[field] ?? []), ...(added.get(field) ?? [])].map((one) => {
+      const gives = options.gives?.(one)
+      return gives === undefined ? one : { ...one, gives }
+    })
   const asked: Asked = { names: [], lists: [], held: null }
   const names: WoodsOptions['names'] = {
     resolve: async (_project, _type, question) => {
@@ -106,7 +109,8 @@ export async function openGroups(options: GroupsOptions = {}): Promise<Grouped> 
         )
         const [one] = found
         if (one === undefined) return { missing: true } as const
-        return found.length > 1 ? ({ many: true } as const) : { id: one.id }
+        if (found.length > 1) return { many: true } as const
+        return { id: one.id, ...(one.gives === undefined ? {} : { gives: one.gives }) }
       })
       return { ok: true, data: { resolved, stamp: '' } }
     },
@@ -117,8 +121,10 @@ export async function openGroups(options: GroupsOptions = {}): Promise<Grouped> 
       const found = listOf(fieldOf(question.field)).filter(
         ({ id, label, of }) =>
           label.toLowerCase().includes(search) &&
-          (!('ids' in question) || question.ids.includes(id)) &&
-          (of === undefined || of === row['plot_of']),
+          // Whoever asks what they are called has chosen already.
+          ('ids' in question
+            ? question.ids.includes(id)
+            : of === undefined || of === row['plot_of']),
       )
       const answer = {
         ok: true,
@@ -162,7 +168,7 @@ export async function openGroups(options: GroupsOptions = {}): Promise<Grouped> 
                 field,
                 typeof change === 'string' ? { id: change, name: labelOf(field, change) } : null,
               ]
-            if (!Object.hasOwn(LISTS, field)) return [field, change]
+            if (listOf(field).length === 0) return [field, change]
             const standing = items as readonly { readonly slot?: number; readonly link: string }[]
             if (said?.set !== undefined) {
               const { set } = said

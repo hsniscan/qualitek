@@ -150,7 +150,7 @@ test('ten welds with "Kaydet ve sıradaki", every press a double one: each is sa
       await expect(value(page, 'Weld no')).toHaveText(`W${String(n)}`)
     }
     await expect(page_(page)).toContainText('W58 kaydedildi')
-    await expect(page_(page)).toContainText('Eğik yazılanlar önceki satırdan geldi')
+    await expect(page_(page)).toContainText('Eğik yazılanlar hazır geldi')
     await look(page)
     await twice(page, button(page_(page), 'Kaydet'))
     await expect(page_(page)).toHaveCount(0)
@@ -269,6 +269,12 @@ test('a drawing that is not there is opened from the page, and the weld is linke
   const { page } = phone
   const window_ = page.locator('dialog.form-dialog')
   await fillWeld(page, 'W90')
+  // The two that are those of the drawing: they go with it, and another one has its own.
+  const given = (): Promise<readonly string[]> =>
+    Promise.all(['Area', 'Line'].map((name) => value(page, name).innerText()))
+  expect(await given()).toEqual(['Area 01', 'L-100'])
+  await fill(page, 'Isometric', 'ISO-01002')
+  await expect.poll(given).toEqual(['Area 02', 'L-100'])
   await fill(page, 'Isometric', 'ISO-09031')
   await expect(page_(page)).toContainText('ISO-09031 bulunamadı. 1 satır onu bekliyor.')
   await look(page)

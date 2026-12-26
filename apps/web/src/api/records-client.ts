@@ -101,6 +101,8 @@ const fieldOption = z.object({
   label: z.string(),
   /** By the paths in `describe`; one without a value is not there. */
   values: z.optional(z.record(z.string(), z.unknown())),
+  /** What the record gives to a new row that links it (decision 0024, section 5.1), by its own fields. */
+  gives: z.optional(z.record(z.string(), z.unknown())),
   /** A company: with it as the owner others see the record too. */
   shares: z.optional(z.literal(true)),
 })
@@ -138,7 +140,7 @@ export type OptionsAsked = { readonly field: string } & (
 const resolvedSchema = z.object({
   resolved: z.array(
     z.union([
-      z.object({ id: z.string() }),
+      z.object({ id: z.string(), gives: z.optional(z.record(z.string(), z.unknown())) }),
       z.object({ missing: z.literal(true) }),
       /** Several are called so: the person chooses. */
       z.object({ many: z.literal(true) }),

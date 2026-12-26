@@ -1,6 +1,7 @@
 import type { ReadRecord } from '../../api/records-client.ts'
 import { plainOf, type CellSpot } from './cell-spot.ts'
 import type { Fate, HaltCode } from './fate.ts'
+import { withoutGiven } from './given.ts'
 import {
   inTables,
   knownIn,
@@ -61,6 +62,8 @@ export interface OpenedRow {
   readonly turn: number
   /** What was typed, of a record that this person does not see; otherwise it is among the rows that were read. */
   readonly cells: Pending['cells']
+  /** Its links that give something to a new row (given.ts): the next one may begin with the same. */
+  readonly gave?: Pending['cells']
   /** When this person had deleted it, and brought it back: a list that was asked for in between does not have it. */
   readonly away?: readonly { readonly from: number; readonly to: number }[]
 }
@@ -170,6 +173,22 @@ export const forgotten = (state: WriteState, turn: number): WriteState => ({
   ...{ linking: null, unopened: new Set() },
 })
 
+/** What this person has written since `before` may be what a drawing gives: the next row asks for that again. */
+export function withoutGivenBy(state: WriteState, before: WriteState['saved']): WriteState {
+  if (state.saved === before) return state
+  const known = new Set(before)
+  const changed = new Set(state.saved.filter((one) => !known.has(one)).map(({ record }) => record))
+  return {
+    ...state,
+    queue: state.queue.map((one) =>
+      one.kind === 'create' ? { ...one, cells: withoutGiven(one.cells, changed) } : one,
+    ),
+    opened: state.opened.map((one) =>
+      one.gave === undefined ? one : { ...one, gave: withoutGiven(one.gave, changed) },
+    ),
+  }
+}
+
 /** Nothing waits for a time any more. */
 export const unpaused = (state: WriteState): WriteState => ({
   ...{ ...state, restUntil: 0 },
@@ -223,8 +242,14 @@ function wrote(
   const seen =
     row === null ? own : { ...own, rows: inTables(own.rows, { row, over, turn, end }, state.views) }
   const queue = confirmed(state.queue, one, row)
+  const gave = one.cells.filter(({ spot }) => spot.gives !== undefined)
   const opened = isDraft(one)
-    ? [{ ...ofRow(one), turn: end, cells: row === null ? one.cells : [] }]
+    ? [
+        {
+          ...{ ...ofRow(one), turn: end, cells: row === null ? one.cells : [] },
+          ...(gave.length === 0 ? {} : { gave }),
+        },
+      ]
     : []
   const done = { operation: operationId ?? '', record: one.record, spots, at: now, turn: end }
   return {

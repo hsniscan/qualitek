@@ -7,6 +7,7 @@ import type { CellRule } from './cell-rule.ts'
 import { plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
 import { editText } from './edit-text.ts'
 import { besideIn } from './found-beside.ts'
+import type { Gives } from './given.ts'
 import type { Beside } from './lookup.ts'
 import { nextNumber } from './next-number.ts'
 import type { CarriedText, NewCell, Trouble } from './pending.ts'
@@ -64,6 +65,7 @@ interface Along {
   readonly name?: string | undefined
   readonly on?: string | undefined
   readonly beside?: Beside | undefined
+  readonly gives?: Gives | undefined
 }
 
 const isUsed = (value: unknown): boolean => plainOf(value) !== ''
@@ -83,6 +85,18 @@ const unread = ({ spot, text, look, shown, on }: NewCell): NewCell => ({
 function wrongIn({ state, trouble }: DrawnCell): Trouble | null {
   if ((state !== 'refused' && state !== 'asked') || trouble === null) return null
   return trouble.code === 'key_taken' || trouble.asks !== undefined ? null : { code: trouble.code }
+}
+
+/** What a record of the rows under the table was given, where it still links the same one. */
+const gaveIn = (
+  { newRows }: WritesSeen,
+  record: string,
+  spot: CellSpot,
+  id: string,
+): Gives | undefined => {
+  const gave = newRows.find((one) => one.record === record)?.gave
+  const cell = gave?.find((one) => spotKey(one.spot) === spotKey(spot))
+  return cell?.value === id ? cell.look?.parts[0]?.gives : undefined
 }
 
 export function newRowsOf(options: NewRowsOptions): NewRows {
@@ -117,13 +131,18 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     column: GridColumn,
     spot: CellSpot,
     value: CellValue,
-    { name, on, beside }: Along = {},
+    { name, on, beside, gives }: Along = {},
   ): NewCell {
     const along = { isCarried: true, ...(on === undefined ? {} : { on }) } as const
     if (!isNamed(column))
       return { spot, text: editText(value, ruleOf(column), locale), value, ...along }
     const look = {
-      ...lookupOf(column, [{ text: '', id: typeof value === 'string' ? value : '' }]),
+      ...lookupOf(column, [
+        {
+          ...{ text: '', id: typeof value === 'string' ? value : '' },
+          ...(gives === undefined ? {} : { gives }),
+        },
+      ]),
       isChosen: true,
     } as const
     const found = beside === undefined ? {} : { beside }
@@ -158,7 +177,8 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       }
       if (value === null || !isUsed(value)) return null
       const name = shown ?? (isChosen === true ? undefined : text)
-      return { cell: cellOf(column, spot, value, { on, name, beside: cell.beside }), trouble }
+      const { beside, gives } = cell
+      return { cell: cellOf(column, spot, value, { on, name, beside, gives }), trouble }
     }
     if (row.isNew === 'draft') return null
     if (isNamed(column)) {
@@ -167,7 +187,13 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       const beside = besideIn(row.values, spot)
       return one === undefined || one.id === ''
         ? null
-        : { cell: cellOf(column, spot, one.id, { on, name: one.name, beside }), trouble: null }
+        : {
+            cell: cellOf(column, spot, one.id, {
+              ...{ on, name: one.name, beside },
+              gives: gaveIn(seen, row.id, spot, one.id),
+            }),
+            trouble: null,
+          }
     }
     const value = valueAt(row.values, spot)
     return isUsed(value)
@@ -177,8 +203,11 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
 
   const withCell = (begun: Begun, { cell, trouble }: CarriedText): Begun => {
     const key = spotKey(cell.spot)
-    // Whether with this company others will see the record is asked of every row, however it came there.
-    const isAsked = cell.spot.shares === true && cell.isFixed !== true && cell.look !== undefined
+    // Whether with this company others will see the record is asked of every row, however it came there; and what a
+    // drawing gives to the row is what that has, not what stood in the row before.
+    const { shares, gives } = cell.spot
+    const isAsked =
+      (shares === true || gives !== undefined) && cell.isFixed !== true && cell.look !== undefined
     if (cell.value !== undefined && trouble === null && !isAsked)
       return { ...begun, cells: new Map([...begun.cells, [key, cell]]) }
     const one = { cell: isAsked ? unread(cell) : cell, trouble }

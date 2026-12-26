@@ -53,7 +53,13 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
   const [draft, setDraft] = useState(
     () => writes.draftOf(start) ?? draftFrom(start, writes.textOf(record, column)),
   )
-  const { text, isTouched, mode, picked } = draft
+  const { isTouched, mode, picked } = draft
+  // Of a new row something may come into the cell while it is open, as from the drawing: it is saved with that, and so
+  // the box shows it for as long as nothing is typed there.
+  const text =
+    record.isNew === 'draft' && !isTouched && picked === undefined
+      ? writes.textOf(record, column)
+      : draft.text
   const isDone = useRef(false)
 
   const put = (next: Partial<Draft>): void => {
@@ -114,6 +120,14 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
   }
   const first = useRef(begin)
   useLayoutEffect(() => first.current(), [])
+
+  const shown = useRef(text)
+  useLayoutEffect(() => {
+    if (shown.current === text) return
+    shown.current = text
+    // As when it was opened: the first letter goes over what stands there.
+    if (!isTouched && mode === 'type') box.current?.select()
+  }, [text, isTouched, mode, box])
 
   // Closed from elsewhere: nothing is written, and what could not be saved in the cell before stays in the list.
   useLayoutEffect(() => {

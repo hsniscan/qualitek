@@ -238,6 +238,20 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const spot = spotOf(column)
     return spot === null ? [] : [{ column, spot, key: spotKey(spot) }]
   })
+  /** With the cells of a new row that begin with what the record linked there has. */
+  const spotIn = (column: GridColumn): CellSpot | null => {
+    const spot = spotOf(column)
+    const gives = create?.carry.find(({ path }) => path === column.path)?.gives
+    if (spot === null || gives === undefined) return spot
+    const given = gives.flatMap(({ path, from }) => {
+      const target = columns.find((one) => one.path === path)
+      const own = target === undefined ? null : spotOf(target)
+      if (target === undefined || own === null) return []
+      const { of } = lookupOf(target, [])
+      return [{ spot: own, from, ...(isNamed(target) ? { look: { path, of } } : {}) }]
+    })
+    return { ...spot, gives: given }
+  }
   /** Of a new row also what the server fills in by itself, in a column nobody writes in. */
   const drawnIn = [
     ...written,
@@ -275,7 +289,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   /** A row under the list that is no record yet, as far as the queue knows by now. */
   const isDraftRow = (row: GridRow): boolean => row.isNew === 'draft' && known(row.id) === null
   const at = (row: GridRow, column: GridColumn): CellAt => {
-    const spot = spotOf(column)
+    const spot = spotIn(column)
     if (spot === null) throw new Error('nobody writes in this column')
     const own = { view, record: row.id, spot }
     return isDraftRow(row) ? own : { ...own, row: seenRow(asRead(row)) }
@@ -448,9 +462,12 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       store.lookUp(at(row, column), { text, look: lookupOf(column, parts) })
     }
     if (isChosenName(chosen)) {
-      const { id, name, shares = false } = chosen
+      const { id, name, shares = false, gives } = chosen
       lastChosen.set(column.path, id)
-      const part = { text, id, ...(spot.shares === true ? { shares } : {}) }
+      const part = {
+        ...{ text, id, ...(spot.shares === true ? { shares } : {}) },
+        ...(gives === undefined || spotIn(column)?.gives === undefined ? {} : { gives }),
+      }
       const look = { ...lookupOf(column, [part]), isChosen: true } as const
       store.lookUp(at(row, column), { text, look, shown: name })
       return
@@ -612,7 +629,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     valuesOf: (record) => known(record)?.values ?? {},
   })
   const newRows = newRowsOf({
-    ...{ store, view, columns, context, create, spotOf, unnamed, ruleOf: ruleFor },
+    ...{ store, view, columns, context, create, spotOf: spotIn, unnamed, ruleOf: ruleFor },
     newId: options.newId ?? (() => crypto.randomUUID()),
     isAsked: (record, column) => {
       const spot = spotOf(column)

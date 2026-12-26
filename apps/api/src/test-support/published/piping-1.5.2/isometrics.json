@@ -1,0 +1,882 @@
+{
+  "modules": {
+    "isometrics": {
+      "label": {
+        "tr": "Isometrics",
+        "en": "Isometrics"
+      },
+      "package": "piping",
+      "order": 4,
+      "requires": [
+        "ncr",
+        "site_data",
+        "weld_log",
+        "welding_resources"
+      ],
+      "menu": [
+        "iso_grid",
+        "iso_draft_grid",
+        "iso_review_queue"
+      ]
+    }
+  },
+  "option_lists": {
+    "shop_field": {
+      "module": "isometrics",
+      "label": {
+        "tr": "Shop / field",
+        "en": "Shop / field"
+      },
+      "items": [
+        {
+          "id": "shop",
+          "label": {
+            "tr": "Shop",
+            "en": "Shop"
+          },
+          "order": 1
+        },
+        {
+          "id": "field",
+          "label": {
+            "tr": "Field",
+            "en": "Field"
+          },
+          "order": 2
+        }
+      ]
+    },
+    "punch_reject_causes": {
+      "module": "isometrics",
+      "label": {
+        "tr": "Punch reject causes",
+        "en": "Punch reject causes"
+      },
+      "items": [
+        {
+          "id": "duplicate",
+          "label": {
+            "tr": "Duplicate",
+            "en": "Duplicate"
+          },
+          "order": 1
+        },
+        {
+          "id": "not_valid",
+          "label": {
+            "tr": "Not valid",
+            "en": "Not valid"
+          },
+          "order": 2
+        },
+        {
+          "id": "insufficient_info",
+          "label": {
+            "tr": "Insufficient information",
+            "en": "Insufficient information"
+          },
+          "order": 3
+        },
+        {
+          "id": "not_fixed",
+          "label": {
+            "tr": "Not fixed",
+            "en": "Not fixed"
+          },
+          "order": 4
+        },
+        {
+          "id": "other",
+          "label": {
+            "tr": "Other",
+            "en": "Other"
+          },
+          "order": 5
+        }
+      ]
+    },
+    "iso_status": {
+      "module": "isometrics",
+      "label": {
+        "tr": "Isometric status",
+        "en": "Isometric status"
+      },
+      "items": [
+        {
+          "id": "draft",
+          "label": {
+            "tr": "Draft",
+            "en": "Draft"
+          },
+          "order": 1
+        },
+        {
+          "id": "in_review",
+          "label": {
+            "tr": "In review",
+            "en": "In review"
+          },
+          "order": 2
+        },
+        {
+          "id": "applied",
+          "label": {
+            "tr": "Applied",
+            "en": "Applied"
+          },
+          "order": 3,
+          "color": "green"
+        }
+      ]
+    },
+    "draft_changes": {
+      "module": "isometrics",
+      "label": {
+        "tr": "Revision change",
+        "en": "Revision change"
+      },
+      "items": [
+        {
+          "id": "added",
+          "label": {
+            "tr": "Added",
+            "en": "Added"
+          },
+          "order": 1
+        },
+        {
+          "id": "removed",
+          "label": {
+            "tr": "Removed",
+            "en": "Removed"
+          },
+          "order": 2
+        },
+        {
+          "id": "renumbered",
+          "label": {
+            "tr": "Renumbered",
+            "en": "Renumbered"
+          },
+          "order": 3
+        },
+        {
+          "id": "changed",
+          "label": {
+            "tr": "Changed",
+            "en": "Changed"
+          },
+          "order": 4
+        },
+        {
+          "id": "unchanged",
+          "label": {
+            "tr": "Unchanged",
+            "en": "Unchanged"
+          },
+          "order": 5
+        }
+      ]
+    }
+  },
+  "record_types": {
+    "isometric": {
+      "module": "isometrics",
+      "label": {
+        "tr": "Isometric",
+        "en": "Isometric"
+      },
+      "key": [
+        "iso_no"
+      ],
+      "describe": [
+        "revision"
+      ],
+      "party_field": "fabrication_company",
+      "party_access": {
+        "field": "erection_company",
+        "via": [
+          {
+            "link": [
+              "weld.iso"
+            ],
+            "assigned": true,
+            "scopes": [
+              "assigned"
+            ]
+          }
+        ]
+      },
+      "fields": {
+        "iso_no": {
+          "type": "text",
+          "label": {
+            "tr": "ISO no",
+            "en": "ISO no"
+          },
+          "required": true
+        },
+        "revision": {
+          "type": "text",
+          "label": {
+            "tr": "Revision",
+            "en": "Revision"
+          },
+          "required": true
+        },
+        "line": {
+          "type": "link",
+          "label": {
+            "tr": "Line",
+            "en": "Line"
+          },
+          "to": "line"
+        },
+        "area": {
+          "type": "choice",
+          "label": {
+            "tr": "Area",
+            "en": "Area"
+          },
+          "options": "areas"
+        },
+        "fabrication_company": {
+          "type": "party",
+          "label": {
+            "tr": "Fabrication subcontractor (shop)",
+            "en": "Fabrication subcontractor (shop)"
+          }
+        },
+        "erection_company": {
+          "type": "party",
+          "label": {
+            "tr": "Erection subcontractor (field)",
+            "en": "Erection subcontractor (field)"
+          }
+        },
+        "fluid_code": {
+          "type": "choice",
+          "label": {
+            "tr": "Fluid code",
+            "en": "Fluid code"
+          },
+          "options": "fluid_codes"
+        },
+        "piping_class": {
+          "type": "choice",
+          "label": {
+            "tr": "Piping class",
+            "en": "Piping class"
+          },
+          "options": "piping_classes"
+        },
+        "size_inch": {
+          "type": "number",
+          "label": {
+            "tr": "Diameter",
+            "en": "Diameter"
+          },
+          "unit": "in",
+          "decimals": 3
+        },
+        "drawing": {
+          "type": "file",
+          "label": {
+            "tr": "Drawing",
+            "en": "Drawing"
+          },
+          "accept": [
+            "pdf"
+          ]
+        },
+        "uploaded_by": {
+          "type": "user",
+          "label": {
+            "tr": "Uploaded by",
+            "en": "Uploaded by"
+          }
+        },
+        "weld_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Welds in weld log",
+            "en": "Welds in weld log"
+          },
+          "from": "weld.iso",
+          "aggregate": "count"
+        },
+        "draft_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Welds on drawing",
+            "en": "Welds on drawing"
+          },
+          "from": "iso_weld_draft.isometric",
+          "aggregate": "count"
+        },
+        "matched_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Matched welds",
+            "en": "Matched welds"
+          },
+          "from": "iso_weld_draft.isometric",
+          "aggregate": "count",
+          "where": {
+            "field": "matched_weld",
+            "is_not": null
+          }
+        },
+        "unmatched_count": {
+          "type": "rollup",
+          "label": {
+            "tr": "Unmatched welds",
+            "en": "Unmatched welds"
+          },
+          "from": "iso_weld_draft.isometric",
+          "aggregate": "count",
+          "where": {
+            "all": [
+              {
+                "field": "matched_weld",
+                "is": null
+              },
+              {
+                "field": "change",
+                "is_not": "removed"
+              }
+            ]
+          }
+        },
+        "iso_status": {
+          "type": "computed",
+          "label": {
+            "tr": "Durum",
+            "en": "Status"
+          },
+          "options": "iso_status",
+          "formula": {
+            "cases": [
+              {
+                "when": {
+                  "field": "iso_state",
+                  "in": [
+                    "apply:approved",
+                    "apply:pending"
+                  ]
+                },
+                "value": "applied"
+              },
+              {
+                "when": {
+                  "field": "iso_state",
+                  "in": [
+                    "review:pending",
+                    "review:approved"
+                  ]
+                },
+                "value": "in_review"
+              },
+              {
+                "otherwise": true,
+                "value": "draft"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "iso_weld_draft": {
+      "module": "isometrics",
+      "label": {
+        "tr": "Extracted weld draft",
+        "en": "Extracted weld draft"
+      },
+      "fields": {
+        "isometric": {
+          "type": "link",
+          "label": {
+            "tr": "Isometric",
+            "en": "Isometric"
+          },
+          "to": "isometric",
+          "required": true
+        },
+        "spool_no": {
+          "type": "text",
+          "label": {
+            "tr": "Spool no",
+            "en": "Spool no"
+          }
+        },
+        "weld_no": {
+          "type": "text",
+          "label": {
+            "tr": "Weld no",
+            "en": "Weld no"
+          },
+          "required": true
+        },
+        "size_inch": {
+          "type": "number",
+          "label": {
+            "tr": "Diameter",
+            "en": "Diameter"
+          },
+          "unit": "in",
+          "decimals": 3
+        },
+        "weld_type": {
+          "type": "choice",
+          "label": {
+            "tr": "Weld type",
+            "en": "Weld type"
+          },
+          "options": "weld_types"
+        },
+        "location": {
+          "type": "choice",
+          "label": {
+            "tr": "Shop / field",
+            "en": "Shop / field"
+          },
+          "options": "shop_field"
+        },
+        "material": {
+          "type": "text",
+          "label": {
+            "tr": "Material",
+            "en": "Material"
+          }
+        },
+        "thickness_mm": {
+          "type": "number",
+          "label": {
+            "tr": "Wall thickness",
+            "en": "Wall thickness"
+          },
+          "unit": "mm",
+          "decimals": 2
+        },
+        "ndt_percent": {
+          "type": "number",
+          "label": {
+            "tr": "NDT oranı",
+            "en": "NDT rate"
+          },
+          "unit": "%"
+        },
+        "change": {
+          "type": "choice",
+          "label": {
+            "tr": "Revision change",
+            "en": "Revision change"
+          },
+          "options": "draft_changes"
+        },
+        "previous_weld_no": {
+          "type": "text",
+          "label": {
+            "tr": "Previous weld no",
+            "en": "Previous weld no"
+          }
+        },
+        "matched_weld": {
+          "type": "link",
+          "label": {
+            "tr": "Matched weld",
+            "en": "Matched weld"
+          },
+          "to": "weld"
+        }
+      }
+    }
+  },
+  "extend_record_types": [
+    {
+      "record_type": "ncr",
+      "module": "isometrics",
+      "fields": {
+        "line": {
+          "type": "link",
+          "label": {
+            "tr": "Line",
+            "en": "Line"
+          },
+          "to": "line"
+        },
+        "iso": {
+          "type": "link",
+          "label": {
+            "tr": "Isometric",
+            "en": "Isometric"
+          },
+          "to": "isometric"
+        }
+      },
+      "add_to_views": [
+        "ncr_grid",
+        "ncr_open_form"
+      ]
+    }
+  ],
+  "workflows": {
+    "iso_processing": {
+      "module": "isometrics",
+      "label": {
+        "tr": "Isometric extract, review, apply",
+        "en": "Isometric extract, review, apply"
+      },
+      "record_type": "isometric",
+      "state_field": "iso_state",
+      "steps": [
+        {
+          "id": "extract",
+          "label": {
+            "tr": "Extract",
+            "en": "Extract"
+          },
+          "submit_roles": [
+            "construction_engineer"
+          ],
+          "form": "iso_upload_form",
+          "operation": {
+            "name": "iso_extract",
+            "output": "iso_weld_draft",
+            "uses_ai": true
+          }
+        },
+        {
+          "id": "review",
+          "label": {
+            "tr": "Review",
+            "en": "Review"
+          },
+          "submit_roles": [
+            "construction_engineer"
+          ],
+          "approve_roles": [
+            "qc_engineer"
+          ],
+          "form": "iso_review_form",
+          "requires": [
+            "extract"
+          ],
+          "reject": {
+            "to": "extract",
+            "reason_list": "punch_reject_causes",
+            "photo": "none"
+          }
+        },
+        {
+          "id": "apply",
+          "label": {
+            "tr": "Apply to weld log",
+            "en": "Apply to weld log"
+          },
+          "submit_roles": [
+            "construction_engineer"
+          ],
+          "form": "iso_apply_form",
+          "requires": [
+            "review"
+          ],
+          "operation": {
+            "name": "iso_apply_drafts",
+            "output": "weld",
+            "uses_ai": false
+          }
+        }
+      ],
+      "separation_of_duty": true
+    }
+  },
+  "rules": [
+    {
+      "id": "iso_revision_change_notify",
+      "module": "isometrics",
+      "label": {
+        "tr": "Revision change notice",
+        "en": "Revision change notice"
+      },
+      "on": [
+        "create"
+      ],
+      "record_type": "iso_weld_draft",
+      "when": {
+        "field": "change",
+        "in": [
+          "removed",
+          "renumbered",
+          "changed"
+        ]
+      },
+      "do": [
+        {
+          "notify": {
+            "to": [
+              "construction_engineer",
+              "qc_engineer"
+            ],
+            "message": {
+              "tr": "Yeni revizyonda kaynak değişikliği var; NDT ve muayene kayıtlarını kontrol edin.",
+              "en": "Weld changes in the new revision; check NDT and inspection records."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "check_drawing_present",
+      "module": "isometrics",
+      "label": {
+        "tr": "Drawing needed for extraction",
+        "en": "Drawing needed for extraction"
+      },
+      "on": [
+        "step:extract:submit"
+      ],
+      "record_type": "isometric",
+      "check": {
+        "field": "drawing",
+        "is_not": null
+      },
+      "else": "block",
+      "message": {
+        "tr": "Çizim yüklenmeden izometriden veri çıkarılamaz.",
+        "en": "Data cannot be extracted from an isometric without its drawing."
+      }
+    }
+  ],
+  "metrics": {
+    "iso_unmatched_welds": {
+      "module": "isometrics",
+      "label": {
+        "tr": "Unmatched welds",
+        "en": "Unmatched welds"
+      },
+      "record_type": "iso_weld_draft",
+      "where": {
+        "all": [
+          {
+            "field": "matched_weld",
+            "is": null
+          },
+          {
+            "field": "change",
+            "is_not": "removed"
+          }
+        ]
+      },
+      "count": "*",
+      "group_by": [
+        "isometric"
+      ]
+    },
+    "iso_matched_welds": {
+      "module": "isometrics",
+      "label": {
+        "tr": "Matched welds",
+        "en": "Matched welds"
+      },
+      "record_type": "iso_weld_draft",
+      "where": {
+        "field": "matched_weld",
+        "is_not": null
+      },
+      "count": "*",
+      "group_by": [
+        "isometric"
+      ]
+    }
+  },
+  "views": {
+    "iso_grid": {
+      "module": "isometrics",
+      "type": "grid",
+      "label": {
+        "tr": "Isometrics",
+        "en": "Isometrics"
+      },
+      "description": {
+        "tr": "İzometrilerin listesi. Her satırda bir izometri vardır: numarası, revizyonu, hattı, bölgesi, imalat ve montaj firması ve çizim dosyası.",
+        "en": "The list of isometrics. Each row is one isometric: its number, revision, line, area, fabrication and erection company, and the drawing file."
+      },
+      "record_type": "isometric",
+      "columns": [
+        "iso_no",
+        "revision",
+        "line",
+        "area",
+        "fabrication_company",
+        "erection_company",
+        "uploaded_by",
+        "draft_count",
+        "weld_count",
+        "matched_count",
+        "unmatched_count",
+        "iso_status",
+        "drawing"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ],
+      "filters": [
+        "area",
+        "iso_status"
+      ],
+      "saved_filters": [
+        {
+          "label": {
+            "tr": "Drawing missing",
+            "en": "Drawing missing"
+          },
+          "where": {
+            "field": "drawing",
+            "is": null
+          }
+        }
+      ],
+      "frozen": [
+        "iso_no"
+      ]
+    },
+    "iso_draft_grid": {
+      "module": "isometrics",
+      "type": "grid",
+      "label": {
+        "tr": "Extracted welds",
+        "en": "Extracted welds"
+      },
+      "description": {
+        "tr": "İzometriden çıkarılan kaynakların taslağı. Weld log'a yazılmadan önce numara, çap, tip ve malzeme burada kontrol edilir, weld log'daki kaynakla eşleştirilir.",
+        "en": "The draft of the welds taken from an isometric. Check number, diameter, type and material here and match them with the weld log before they are written to it."
+      },
+      "record_type": "iso_weld_draft",
+      "columns": [
+        "isometric",
+        "spool_no",
+        "weld_no",
+        "size_inch",
+        "weld_type",
+        "location",
+        "material",
+        "thickness_mm",
+        "ndt_percent",
+        "change",
+        "previous_weld_no",
+        "matched_weld"
+      ],
+      "edit": "inline",
+      "export": [
+        "xlsx"
+      ],
+      "filters": [
+        "isometric",
+        "change"
+      ]
+    },
+    "iso_review_queue": {
+      "module": "isometrics",
+      "type": "queue",
+      "label": {
+        "tr": "Isometric review",
+        "en": "Isometric review"
+      },
+      "description": {
+        "tr": "İncelenmeyi bekleyen izometriler. Kaynak taslağı kontrol edilen izometri buradan onaylanır ya da geri gönderilir.",
+        "en": "Isometrics waiting for review. Once the draft of its welds is checked, an isometric is approved or sent back from here."
+      },
+      "workflow": "iso_processing",
+      "step": "review",
+      "columns": [
+        "iso_no",
+        "revision",
+        "draft_count",
+        "unmatched_count"
+      ]
+    },
+    "iso_upload_form": {
+      "module": "isometrics",
+      "type": "form",
+      "label": {
+        "tr": "İzometri yükle",
+        "en": "Upload isometric"
+      },
+      "record_type": "isometric",
+      "sections": [
+        {
+          "label": {
+            "tr": "Drawing",
+            "en": "Drawing"
+          },
+          "fields": [
+            "iso_no",
+            "revision",
+            "drawing",
+            "area",
+            "fabrication_company",
+            "erection_company"
+          ]
+        }
+      ]
+    },
+    "iso_review_form": {
+      "module": "isometrics",
+      "type": "form",
+      "label": {
+        "tr": "Çıkarılan veriyi incele",
+        "en": "Review extracted data"
+      },
+      "record_type": "isometric",
+      "sections": [
+        {
+          "label": {
+            "tr": "Header",
+            "en": "Header"
+          },
+          "fields": [
+            "iso_no",
+            "revision",
+            "line",
+            "fluid_code",
+            "piping_class",
+            "size_inch"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Welds",
+            "en": "Welds"
+          },
+          "fields": [
+            "iso_weld_draft.isometric"
+          ]
+        }
+      ]
+    },
+    "iso_apply_form": {
+      "module": "isometrics",
+      "type": "form",
+      "label": {
+        "tr": "Apply to weld log",
+        "en": "Apply to weld log"
+      },
+      "record_type": "isometric",
+      "sections": [
+        {
+          "label": {
+            "tr": "Özet",
+            "en": "Summary"
+          },
+          "fields": [
+            "draft_count",
+            "matched_count",
+            "unmatched_count"
+          ]
+        }
+      ]
+    }
+  }
+}

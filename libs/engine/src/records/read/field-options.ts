@@ -48,6 +48,8 @@ export interface FieldOption {
   readonly label: string
   /** Of the fields in `describe` those that have a value the person sees on this record. */
   readonly values?: RowValues
+  /** What the record gives to a new row (access/given.ts), by its own fields; one without a value is not there. */
+  readonly gives?: RowValues
   /** A company: with it as the owner others see the record too. */
   readonly shares?: true
 }
