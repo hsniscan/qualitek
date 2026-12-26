@@ -55,6 +55,15 @@ interface Done extends Change {
 const CELLS: readonly SpotName[] = ['day', 'size', 'no', 'material']
 const OTHERS: ReadonlySet<string> = new Set(['somebody else', ruleOf('somebody else')])
 const RULED = 'of '
+/**
+ * Typed by the person, though it reads like the rule's, as when they type what is still shown there while the size is
+ * undone: it is theirs from then on (decision 0030, section 4). So it is kept by hand; `textOf`: as it reads.
+ */
+const TYPED = 'typed: '
+const asTyped = (value: Value): Value =>
+  value?.startsWith(RULED) === true ? `${TYPED}${value}` : value
+const textOf = (value: Value | undefined): Value =>
+  value?.startsWith(TYPED) === true ? value.slice(TYPED.length) : (value ?? null)
 /** Of the size: what the person has typed over it, a rule leaves alone. */
 const byRule = (size: Value, material: Value): Value =>
   material === null || material.startsWith(RULED) ? `${RULED}${size ?? '-'}` : material
@@ -83,11 +92,15 @@ function world(
     server.records.set(id, { version: 1, fields: { no: `N-${id}`, day: null, size: 'S' } })
   const hasRule = seed % 2 === 0
   if (hasRule) {
-    server.rules.fill = ({ size }, { material = null }) =>
-      size === undefined ? {} : { material: byRule(size, material) }
-    // What a rule had written comes back as it is for the size of today.
-    server.rules.again = (spot, old, { size = null }) =>
-      spot === 'material' && old?.startsWith(RULED) === true ? byRule(size, old) : old
+    server.rules.fill = ({ size }, { material = null }, ruled) => {
+      if (size === undefined) return {}
+      return {
+        material: textOf(byRule(size, ruled.has('material') ? material : asTyped(material))),
+      }
+    }
+    // What a rule had written comes back as it is for the size of today; what was typed there, as it was typed.
+    server.rules.again = (spot, old, { size = null }, isRule) =>
+      spot === 'material' && isRule ? byRule(size, old) : old
   }
 
   // --- the way to the server
@@ -202,7 +215,7 @@ function world(
   }
   const waits = (): boolean => store.seen().undoIn(VIEW.id).now !== null
   const isGone = (cell: string, value: Value, all: ReadonlySet<string> = gone): boolean =>
-    all.has(`${cell} ${JSON.stringify(value)}`)
+    all.has(`${cell} ${JSON.stringify(textOf(value))}`)
   let serial = 0
 
   /** Opened by this person, whether it is there or not. */
@@ -244,7 +257,7 @@ function world(
       store.seen().isUndoing(record, SPOTS[spot]) ||
       (hasRule && spot === 'material' && store.seen().isUndoing(record, SPOTS.size))
     // What the rule is still to write is not known here: typed as it was, that is no change.
-    const isOpen = now !== values.get(cell) && !isUndoing
+    const isOpen = now !== textOf(values.get(cell)) && !isUndoing
     const something = `v${String(serial)}`
     const drawnOne = luck < 0.15 ? now : luck < 0.25 && spot !== 'no' ? null : something
     // The same in another cell of that record is a step until it is known to change nothing.
@@ -261,7 +274,7 @@ function world(
     const wasGone = new Set(gone)
     if (value !== now || wasUndoing) gone.delete(`${cell} ${JSON.stringify(value)}`)
     // Of two steps with the same value nobody could say here which of them has gone.
-    const isTwice = (one: Done): boolean => one.cell === cell && one.to === value
+    const isTwice = (one: Done): boolean => one.cell === cell && textOf(one.to) === value
     if (isGone(cell, value, wasGone) && done.some(isTwice)) isBlurred = true
     const couldRedo = store.seen().undoIn(VIEW.id).canRedo
     store.write(
@@ -288,18 +301,19 @@ function world(
     const at = done.findLastIndex(isUnsent)
     if (hasRule && partner !== null && at !== -1)
       isBlurred ||= done.slice(at).some((one) => one.cell === cellOf(record, partner))
-    if (value === before) {
+    if (value === textOf(before)) {
       // No step; whether it takes away what could be done again hangs on whether it had to be sent.
       if (couldRedo && !store.seen().undoIn(VIEW.id).canRedo) undone = []
       if (last.has(cell)) isBlurred ||= done.at(-1)?.cell !== cell && waits()
       const own = done.findLast((one) => one.cell === cell)
       // The same once more over one that was not sent: that is the last thing done now.
-      if (own !== undefined && !isGone(cell, own.to, wasGone) && own.to === value)
+      if (own !== undefined && !isGone(cell, own.to, wasGone) && textOf(own.to) === value)
         done = [...done.filter((one) => one !== own), own]
       return
     }
     undone = []
-    values.set(cell, value)
+    const to = asTyped(value)
+    values.set(cell, to)
     const own = done.findLast((one) => one.cell === cell)
     const isOver = own !== undefined && !isGone(cell, own.to, wasGone) && own.to === before
     const ruled = ruledBy(record, spot, value, isOver ? own.ruled : undefined)
@@ -307,9 +321,10 @@ function world(
       count('typed over')
       const rest = done.filter((one) => one !== own)
       // Back to what it was: there is nothing left to be undone.
-      done = own.from === value ? rest : [...rest, { cell, from: own.from, to: value, ruled }]
-      if (own.from === value) isBlurred = true
-    } else done = [...done, { cell, from: before, to: value, ruled }]
+      const isBack = textOf(own.from) === value
+      done = isBack ? rest : [...rest, { cell, from: own.from, to, ruled }]
+      if (isBack) isBlurred = true
+    } else done = [...done, { cell, from: before, to, ruled }]
   }
   /**
    * Emptied after a size that waits behind a value there: the value is never sent, and the cell is emptied after the
@@ -739,8 +754,9 @@ function world(
     for (const [cell, value] of values) {
       const [record, spot] = cell.split(' ') as [string, SpotName]
       if (!CELLS.includes(spot)) continue
-      expect(server.records.get(record)?.fields[spot] ?? null, cell).toBe(value)
-      if (!deleted(record)) expect(drawn(record, spot), `${cell} as it is drawn`).toBe(value)
+      expect(server.records.get(record)?.fields[spot] ?? null, cell).toBe(textOf(value))
+      if (!deleted(record))
+        expect(drawn(record, spot), `${cell} as it is drawn`).toBe(textOf(value))
     }
     const { canUndo, canRedo } = store.seen().undoIn(VIEW.id)
     expect([canUndo, canRedo]).toEqual([done.length > 0, undone.length > 0])
@@ -756,7 +772,7 @@ function world(
     for (const [cell, value] of values) {
       const [record, spot] = cell.split(' ') as [string, SpotName]
       if (!CELLS.includes(spot)) continue
-      expect(server.records.get(record)?.fields[spot] ?? null, `${cell} back`).toBe(value)
+      expect(server.records.get(record)?.fields[spot] ?? null, `${cell} back`).toBe(textOf(value))
     }
   }
   return { step, finish, counts }
@@ -765,6 +781,11 @@ function world(
 /** More of them, from another number on: UNDO_RUNS=20000 UNDO_FROM=1000 */
 const RUNS = Number(process.env['UNDO_RUNS'] ?? 800)
 const FROM = Number(process.env['UNDO_FROM'] ?? 1)
+/** Each has fallen once, out of the first ones: they always go along. By which of the two worlds it was. */
+const FALLEN: readonly { readonly seed: number; readonly others: boolean }[] = [
+  // typed what the rule had written and an undoing was taking away, typed over it, and undid both
+  { seed: 11_122, others: false },
+]
 /** The longer it goes on, the likelier something happens after which less is known: every third one is short. */
 const stepsOf = (seed: number): number => (seed % 3 === 0 ? 12 : 40)
 
@@ -779,7 +800,9 @@ describe('undone and done again, whatever happens on the way', () => {
     'every cell has in the end what it would have had at once (others type as well: %s)',
     async (others, needed) => {
       const all: Record<string, number> = {}
-      for (let seed = FROM; seed < FROM + RUNS; seed += 1) {
+      const seeds = Array.from({ length: RUNS }, (_, at) => FROM + at)
+      const before = FALLEN.filter((one) => one.others === others).map(({ seed }) => seed)
+      for (const seed of new Set([...before, ...seeds])) {
         const { step, finish, counts } = world(seed, others)
         try {
           for (let i = 0; i < stepsOf(seed); i += 1) await step()
