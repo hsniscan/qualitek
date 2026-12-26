@@ -385,6 +385,20 @@ describe('E1: while an undoing waits', () => {
     })
   })
 
+  it('what somebody else has there is typed, and they write again: it is asked, and not left as no change', async () => {
+    const one = await held({ day: 'D0' })
+    await saved(one, 'r1', 'day', 'D1')
+    one.server.byOther('r1', { day: 'X' })
+    one.refresh()
+    undo(one)
+    one.write('r1', 'day', 'X')
+    one.server.byOther('r1', { day: 'Y' })
+    await one.lastUndo().answer()
+    await one.last().answer()
+    expect(stored(one.server, 'r1', 'day')).toBe('Y')
+    expect(problemsOf(one.store)).toEqual([['r1', 'cell', 'X']])
+  })
+
   it('what the answer shows elsewhere in the row is no change of somebody else either', async () => {
     const one = await held({ day: 'D0', size: 'S0' })
     await saved(one, 'r1', 'day', 'D1')
