@@ -6,6 +6,8 @@ import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ApiResult } from '../../../web/src/api/contract.ts'
 import type { RecordItem, WroteRecord } from '../../../web/src/api/records-client.ts'
+import { createBinList } from '../../../web/src/record-acts/bin-list.ts'
+import { binQuery } from '../../../web/src/record-acts/bin-query.ts'
 import { loadCatalog } from '../packages/catalog.ts'
 import { packagesDeps } from '../packages/setup.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
@@ -210,6 +212,77 @@ describe('a record that is deleted', () => {
       values: { iso: { items: [{ id: iso }] } },
     })
     expect(refusalOf(await bringBack(builder, 'weld', weld))[0]).toBe('not_deleted')
+  })
+
+  it('was changed last by whoever has deleted it, whatever is done around it since', async () => {
+    const iso = await drawing('ISO-23')
+    const [first, second] = [await weldOn(iso, 'W01'), await weldOn(iso, 'W02')]
+    const changed = dataOf(await update(sub, ['weld', first, 1, { size_inch: 4 }]))
+    for (const [id, version] of [
+      [first, 2],
+      [second, 1],
+    ] as const)
+      dataOf(await erase(builder, 'weld', id, version))
+    // as the window of deleted records asks for them
+    const inBin = async (): Promise<readonly (readonly [string, unknown, unknown])[]> => {
+      const asked = {
+        ...{ deleted: true, search: 'ISO-23', columns: ['updated_by', 'updated_at'] },
+        sort: [{ field: 'updated_at', desc: true }],
+      }
+      const { rows } = dataOf(await builder.page.records(place.projectId, 'weld', asked))
+      return rows.map(({ id, values }) => [id, values['updated_by'], values['updated_at']])
+    }
+    const before = await inBin()
+    expect(before.map(([id, by]) => [id, by])).toMatchObject([
+      [second, { id: builder.user.id }],
+      [first, { id: builder.user.id }],
+    ])
+    // neither an undoing of what was written into it before nor another number of its drawing touches it
+    const undone = await builder.page.revertOperation(place.projectId, changed.operationId ?? '', {
+      ...{ requestId: randomUUID(), person: builder.user.id },
+    })
+    expect(undone.ok && undone.data.operationId).not.toBeTruthy()
+    dataOf(await update(builder, ['isometric', iso, 1, { iso_no: 'ISO-23B' }]))
+    expect(await inBin()).toEqual(before)
+  })
+
+  it('is found by the window of deleted records, page after page, though others are deleted meanwhile', async () => {
+    const iso = await drawing('ISO-24')
+    const weld = (n: number): object => ({
+      ...{ company: us, iso: { id: iso }, weld_no: `W${String(n)}`, weld_type: 'bw' },
+    })
+    const ids = Array.from({ length: 130 }, () => randomUUID())
+    const write = (items: readonly RecordItem[]): ReturnType<Person['page']['writeRecords']> =>
+      builder.page.writeRecords(place.projectId, 'weld', { ...frameOf(builder), items })
+    dataOf(await write(ids.map((id, n) => ({ op: 'create', id, values: weld(n) }))))
+    // some one by one, the others all at the same moment
+    const [many, few] = [ids.slice(0, 115), ids.slice(115)]
+    dataOf(await write(many.map((id) => ({ op: 'delete', id, version: 1 }))))
+    for (const id of few) dataOf(await erase(builder, 'weld', id, 1))
+    const list = createBinList({
+      columns: [],
+      ask: async (asked) => {
+        const page = { ...binQuery(asked), search: 'ISO-24' }
+        const { rows, hasMore } = dataOf(await builder.page.records(place.projectId, 'weld', page))
+        return {
+          rows: rows.map(({ id, version, values, closed, key }) => ({
+            ...{ id, version, values, closed, key: key ?? '' },
+          })),
+          hasMore,
+        }
+      },
+    })
+    const read = async (): Promise<void> => {
+      list.more()
+      await expect.poll(() => list.seen().isReading).toBe(false)
+    }
+    await read()
+    const newer = await weldOn(iso, 'W900')
+    dataOf(await erase(builder, 'weld', newer, 1))
+    dataOf(await bringBack(builder, 'weld', few[0] ?? ''))
+    while (list.seen().hasMore) await read()
+    const found = list.seen().rows.map(({ row }) => row.id)
+    expect(found).toEqual([...few.toReversed(), ...many.toSorted()])
   })
 
   it('is kept while others are linked to it: they are named as far as the person sees them', async () => {

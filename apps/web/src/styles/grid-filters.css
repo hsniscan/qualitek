@@ -358,6 +358,61 @@
   }
 }
 
+/* Beside "Süzgeçler" there is no room for the word on a phone: a second line of buttons would push what stands under the
+   table off the screen. On a wide screen the word goes where a filter would have to go for it (use-bar-room.ts). It is
+   still what the button is called. */
+@media (width < 700px) {
+  .grid-tools:has(> .is-small > .button-secondary) .gives-word > .icon {
+    display: block;
+  }
+
+  .grid-tools:has(> .is-small > .button-secondary) .gives-word > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Nor for the icon in the line of the buttons on a narrow phone: it stands beside the search, which has room. With the
+   number of filters that are set that line is full a little earlier. */
+@media (width < 388px) {
+  .grid-tools:has(.gives-word) > .is-small > .filter-search:has(~ button) {
+    flex: 1 0 calc(100% - 46px - var(--space-2));
+    order: -2;
+  }
+
+  .grid-tools:has(> .is-small > .filter-search ~ button) .gives-word {
+    order: -1;
+  }
+}
+
+@media (width < 412px) {
+  .grid-tools:has(.gives-word) > .is-small > .filter-search:has(~ .filter-set) {
+    flex: 1 0 calc(100% - 46px - var(--space-2));
+    order: -2;
+  }
+
+  .grid-tools:has(> .is-small > .filter-search ~ .filter-set) .gives-word {
+    order: -1;
+  }
+}
+
+.grid-tools:has(> .has-short-ends) .gives-word > .icon {
+  display: block;
+}
+
+.grid-tools:has(> .has-short-ends) .gives-word > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* System colours replace backgrounds: the edge says that it is set. */
 @media (forced-colors: active) {
   .button-secondary.filter-set {

@@ -51,11 +51,25 @@ export const UNDO_CODES = [
   'opening_unsure',
   'deletion_unsure',
   'return_unsure',
+  'gone_before',
+  'returning',
+  'deleting',
+  'still_in_bin',
+  'returned_before',
+  'back_unanswered',
+  'not_returned',
+  'still_there',
+  'not_deleted',
   'no_longer',
   'box_open',
   'none',
 ] as const
 export type UndoCode = (typeof UNDO_CODES)[number]
+
+/** Asked for in a window that was left before the answer. */
+export const UNDER_WAY = {
+  ...({ deletion: 'deleting', return: 'returning' } as const),
+} as const satisfies Readonly<Record<'deletion' | 'return', UndoCode>>
 
 /** Whatever is not known here is a mistake of the program. */
 export const codeFrom = (codes: Readonly<Record<string, UndoCode>>, code: string): UndoCode =>

@@ -124,5 +124,9 @@ export function isOfBrowser(pressed: Pressed, isThird: boolean): boolean {
   return (ctrlKey || metaKey) && !/^([gyz]|Home|End|Arrow.+)$/i.test(key)
 }
 
+/** Asks for the menu of what one stands on, as everywhere in the system. */
+export const isMenuKey = ({ key, shiftKey, ctrlKey, altKey, metaKey }: Pressed): boolean =>
+  !ctrlKey && !altKey && !metaKey && (key === 'ContextMenu' || (key === 'F10' && shiftKey))
+
 export const rowsInPage = (height: number, rowHeight: number): number =>
   Math.max(1, Math.floor((height - HEAD_HEIGHT) / rowHeight) - 1)

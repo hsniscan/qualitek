@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import {
   createStandingRun,
-  HOLD_MS,
   LONG_WORK_MS,
   OPEN_MS,
   PATIENCE_MS,
@@ -10,6 +9,7 @@ import {
   type RunSeen,
   type StandingRun,
 } from './standing-run.ts'
+import { HOLD_MS } from '../ui/hold.ts'
 
 // Counting what the rules of a table would change, putting them to it, and undoing that (decision 0030, section 5):
 // what is sent and when, whatever the server answers. The words are in strip-text.test.ts.
@@ -112,6 +112,22 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
+})
+
+describe('a press on what is not there', () => {
+  it('does nothing: not twice while it is written, and nothing is counted that has not failed', async () => {
+    let end: (answer: Answer) => void = () => undefined
+    all.says.write = [new Promise((resolve) => (end = resolve))]
+    await opened(counts(4))
+    expect([sent(all.run.retry), seen().counted.is]).toEqual([0, 'will'])
+    await pass(HOLD_MS)
+    expect(sent(all.run.apply)).toBe(1)
+    await pass(HOLD_MS)
+    expect(sent(all.run.apply)).toBe(0)
+    end(did(4))
+    await pass(HOLD_MS)
+    expect(all.asked).toEqual(['count', 'apply rules-1 1'])
+  })
 })
 
 describe('the number', () => {

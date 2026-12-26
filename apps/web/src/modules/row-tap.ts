@@ -32,6 +32,7 @@ export function createRowTap(): RowTap {
         listeners.delete(listener)
       }
     },
+    returnedSince: (since) => writes?.store.returnedSince(writes.view.id, since) ?? [],
     turn: () => writes?.store.turn() ?? 0,
     saw: (rows, turn) => {
       writes?.saw(rows, turn)

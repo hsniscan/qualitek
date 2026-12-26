@@ -1,6 +1,18 @@
 import type { ApiResult } from '../../api/contract.ts'
 import type { RecordsClient, RevertedOperation, WroteRecord } from '../../api/records-client.ts'
-import { foundDeleted, removed, restored, type Moved, type MovedAt } from './bin.ts'
+import {
+  foundDeleted,
+  notRemoved,
+  notReturned,
+  removed,
+  restored,
+  type Awaited,
+  type Found,
+  type Moved,
+  type MovedAt,
+  type Several,
+  type There,
+} from './bin.ts'
 import { changesOf, linkEdit, linksAt, type CellSpot, type SpotValue } from './cell-spot.ts'
 import {
   accepted,
@@ -130,6 +142,8 @@ export interface WriteStore {
   readonly saw: (view: WriteView, rows: readonly SeenRow[], turn: number) => void
   /** Records this person has written since; on their way too: the server may have them already. */
   readonly changedSince: (turn: number) => ReadonlySet<string>
+  /** Those of the table that have come back since, though nobody was in the window any more. */
+  readonly returnedSince: (view: string, turn: number) => readonly string[]
 
   /** The cell is opened: what stands there now is what the new value is compared with. */
   readonly open: (at: CellAt) => void
@@ -191,13 +205,36 @@ export interface WriteStore {
   /**
    * A window asks the server itself to delete a record, once the person has said so and nothing in it waits
    * (`WritesSeen.heldFrom`). What came of it is said here at once: it is the last thing they have done, and what else
-   * was typed into the record is listed. `asked`: the turn before the request.
+   * was typed into the record is listed. `asked`: the turn before the request. With the same `request` it may be said
+   * again, once more is known of it.
    */
-  readonly removed: (record: MovedRecord, asked: number) => void
+  readonly removed: (
+    record: MovedRecord & { readonly found?: Found | undefined },
+    asked: number,
+  ) => void
+  /** The server refused that, or never heard of it, and nobody was in the window any more to read so. */
+  readonly notRemoved: (record: Omit<MovedRecord, 'operation'>, asked: number) => void
   /** The same of one that was brought back; undoing that deletes it again, and asks. `row`: as the answer has it. */
-  readonly restored: (record: MovedRecord & { readonly row: SeenRow | null }, asked: number) => void
-  /** The server says that the record is deleted already, or closed to them: it is drawn so, and is nothing they did. */
-  readonly foundDeleted: (record: string) => void
+  readonly restored: (
+    record: MovedRecord &
+      Several & { readonly row: SeenRow | null; readonly found?: Awaited | undefined },
+    asked: number,
+  ) => void
+  /**
+   * The server refused that, and nobody was in the window any more to read it. `found`: it was there already.
+   */
+  readonly notReturned: (
+    record: Omit<MovedRecord, 'operation'> & Several & { readonly found?: There | undefined },
+    asked: number,
+  ) => void
+  /**
+   * The server says that the record is deleted already, or closed to them: it is drawn so, and is nothing they did.
+   * `asked`: by a window over that table, to be told there.
+   */
+  readonly foundDeleted: (
+    record: string,
+    asked?: { readonly view: string; readonly name?: string; readonly request?: string },
+  ) => void
   /**
    * There may be a record with this number by now: whatever waits for it is looked up again, and what comes of that is
    * told (`linking`). After `added`: what is linked to a record is undone before it.
@@ -315,10 +352,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     change(pressed({ ...withView(view), linking }, { ...{ view: view.id, way }, id, now }))
     pump()
   }
-  const moved = (
-    { view, ...record }: MovedRecord,
+  const moved = <M extends MovedRecord>(
+    { view, ...record }: M,
     asked: number,
-    change_: (now: WriteState, moved: Moved, at: MovedAt) => WriteState,
+    change_: (now: WriteState, moved: Omit<M, 'view'> & Moved, at: MovedAt) => WriteState,
   ): void => {
     const at = { ...fresh(), turn: asked, end: nextTurn() }
     const now = { ...withView(view), linking: stillToBeTold() }
@@ -660,6 +697,12 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
         ...state.saved.filter((one) => one.turn > since).map(({ record }) => record),
         ...state.queue.filter(({ phase }) => phase === 'sent').map(({ record }) => record),
       ]),
+    returnedSince: (view, since) =>
+      state.saved
+        .filter((one) => one.turn > since && one.isBackIn === view)
+        .map(({ record }) => record)
+        // Undone, or deleted by somebody else since: it is not missing any more.
+        .filter((record) => !state.deleted.has(record)),
     open: untilEnd((at) => {
       const row = lookAt(at)
       change({ ...state, queue: opened(state.queue, typedAt(at), row, fresh()) })
@@ -744,11 +787,18 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     removed: untilEnd((record, asked) => {
       moved(record, asked, removed)
     }),
+    notRemoved: untilEnd((record, asked) => {
+      moved({ ...record, operation: null }, asked, notRemoved)
+    }),
     restored: untilEnd(({ row, ...record }, asked) => {
       moved(record, asked, (now, back, at) => restored(now, { ...back, row }, at))
     }),
-    foundDeleted: untilEnd((record) => {
-      change(foundDeleted(state, record, { now: clock.now(), end: nextTurn() }))
+    notReturned: untilEnd((record, asked) => {
+      moved({ ...record, operation: null }, asked, notReturned)
+    }),
+    foundDeleted: untilEnd((record, asked) => {
+      const at = { now: clock.now(), end: nextTurn() }
+      change(foundDeleted(state, record, at, asked && { ...asked, id: newId() }))
       pump()
     }),
     seek: untilEnd((asked, told) => {

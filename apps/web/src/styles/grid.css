@@ -47,8 +47,14 @@
 
 /* As narrow as the filters beside them, which get what is left. */
 .grid-columns > .button-secondary,
+.grid-ends > .button-secondary,
 .grid-actions > .button-secondary {
   padding: 0 var(--space-3);
+}
+
+/* Its word, or the icon that stands for it (grid-filters.css). */
+.gives-word > .icon {
+  display: none;
 }
 
 .grid-frame {
@@ -508,7 +514,7 @@
   color: var(--color-error);
 }
 
-/* What the cell says, and beside it the way to the history of its row. */
+/* What the cell says, and beside it what can be done with its row. */
 .grid-now {
   display: flex;
   order: 1;
@@ -519,10 +525,34 @@
   min-width: 0;
 }
 
+/* One line, however little room there is: the whole of it comes with the mouse, and the cell itself is read out. */
 .grid-active {
   min-width: 0;
+  overflow: hidden;
   color: var(--color-text);
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grid-acts {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.grid-acts:empty {
+  display: none;
+}
+
+.row-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.row-acts .icon {
+  width: 18px;
+  height: 18px;
 }
 
 .grid-aside {
@@ -585,6 +615,11 @@
     order: 0;
     flex: 1 1 200px;
     flex-wrap: nowrap;
+  }
+
+  /* Room for the two buttons and the beginning of what the cell says: with less it takes the next line. */
+  .grid-now:not(:has(.grid-acts:empty)) {
+    flex-basis: 290px;
   }
 }
 

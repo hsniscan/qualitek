@@ -49,6 +49,15 @@ type Whole =
   | 'opening_unsure'
   | 'deletion_unsure'
   | 'return_unsure'
+  | 'gone_before'
+  | 'returning'
+  | 'deleting'
+  | 'still_in_bin'
+  | 'returned_before'
+  | 'back_unanswered'
+  | 'not_returned'
+  | 'still_there'
+  | 'not_deleted'
   | 'box_open'
   | 'none'
 
@@ -125,6 +134,12 @@ export function noticeText(
     if (isGoing) return row === '' ? say(unnamed) : say('row_deleted', { row })
     return row === '' ? say('row_back_unnamed') : say('row_back', { row })
   }
+  /** Done in a window: nothing was undone. */
+  const movedText = (): string => {
+    if (notice.moved === 'deletion')
+      return row === '' ? say('deleted_unnamed') : say('other_deleted', { row })
+    return row === '' ? say('moved_back_unnamed') : say('other_back', { row })
+  }
   const placed =
     opening?.isDone === true ? openingText() : listOf([row, ...notice.done.map(changeText)])
 
@@ -133,6 +148,7 @@ export function noticeText(
     const place = listOf([row, ...cells.map(nameOf)])
     return place === '' ? capital(text, locale) : say('with_reason', { place, reason: text })
   }
+  if (notice.moved !== undefined && stayed === null) return { done: movedText(), failed: '' }
   const isDone = stayed === null || notice.done.length > 0 || opening?.isDone === true
   const what = insteadText(notice.done[0]) ?? placed
   const done = !isDone
@@ -161,6 +177,10 @@ export function noticeText(
       : of(['changed_now', 'changed_now_redo'])
   }
   const wholeText = (code: Whole): string => {
+    if (notice.many !== undefined)
+      return say(code === 'not_returned' ? 'not_returned_many' : 'return_unsure_many', {
+        n: notice.many,
+      })
     switch (code) {
       case 'undo_unknown':
         return placedAt(say(of(['undo_unknown', 'redo_unknown'])), stayed?.cells ?? [])
@@ -173,6 +193,15 @@ export function noticeText(
         return say('opening_unsure')
       case 'deletion_unsure':
       case 'return_unsure':
+      case 'gone_before':
+      case 'returning':
+      case 'deleting':
+      case 'still_in_bin':
+      case 'returned_before':
+      case 'back_unanswered':
+      case 'not_returned':
+      case 'still_there':
+      case 'not_deleted':
         return row === '' ? say(`${code}_unnamed`) : say(code, { row })
       case 'box_open':
         return say('box_open')
@@ -180,6 +209,9 @@ export function noticeText(
         return say(of(['none', 'none_redo']))
     }
   }
+  // It is on its way: nothing has failed.
+  if (stayed?.code === 'returning' || stayed?.code === 'deleting')
+    return { done: wholeText(stayed.code), failed: '' }
   const failed =
     stayed === null
       ? ''
@@ -198,11 +230,14 @@ const isWhole = (code: UndoCode): code is Whole => !Object.hasOwn(REASONS, code)
 const capital = (text: string, locale: string): string =>
   `${text.slice(0, 1).toLocaleUpperCase(locale)}${text.slice(1)}`
 
-/** "W07" of "ISO-1001 / SP-02 / W07": where it stands the marked cell shows. */
-export function numberOf(writes: CellWrites, record: string, name?: string): string {
+/** The whole of it, as in every question whether a record is to be deleted: there is a W07 in many drawings. */
+export function wholeNumberOf(writes: CellWrites, record: string, name = ''): string {
   const typed = writes.isUnsavedRow(record) ? writes.numberIn(record) : writes.nameOf(record)
-  return (typed === '' ? (name ?? '') : typed).split(' / ').at(-1) ?? ''
+  return typed === '' ? name : typed
 }
+/** "W07" of "ISO-1001 / SP-02 / W07": where it stands the marked cell shows. */
+export const numberOf = (writes: CellWrites, record: string, name?: string): string =>
+  wholeNumberOf(writes, record, name).split(' / ').at(-1) ?? ''
 
 export const waitingText = ({ locale }: CellContext, way: Way, isOffline: boolean): string => {
   if (isOffline) return undoText(locale, way === 'undo' ? 'undo_waits' : 'redo_waits')

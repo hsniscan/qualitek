@@ -175,6 +175,8 @@ export interface RowWrites {
   readonly isWriting: () => boolean
   /** Under the list: rows that are being typed, and the records opened from them that a list read then has not. */
   readonly newRows?: (since: number) => readonly GridRow[]
+  /** Records that have come back since, and are missing in a list that was read before. */
+  readonly returnedSince?: (since: number) => readonly string[]
   /** Told when those may be others. */
   readonly subscribe?: (listener: () => void) => () => void
 }

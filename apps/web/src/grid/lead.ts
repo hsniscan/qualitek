@@ -13,6 +13,18 @@ export function lead(element: HTMLElement | null | undefined): void {
   isLeading = false
 }
 
+/**
+ * What lay over the table is gone, and the focus was in it: back to the cell they stand on, or the table where there is
+ * none. That is no choice of a cell either.
+ */
+export function leadBack(scroller: HTMLElement | null): void {
+  const grid = scroller?.querySelector<HTMLElement>('[role="grid"]')
+  const to = grid?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]') ?? grid
+  // The browser may have put it there while a window was closed, and the table has not heard of that.
+  if (to != null && document.activeElement === to) to.blur()
+  lead(to)
+}
+
 /** In the box of an open cell, or in what belongs to it, a press means what it means in any box. */
 export const isInEditor = (target: EventTarget): boolean =>
   target instanceof Element && target.closest('[data-editor], [data-sheet]') !== null

@@ -120,7 +120,7 @@ Sıra **yazılma** sırasıdır, kaydedilme değil: farklı satırların istekle
 - Satır açıldıktan sonra yazılan hücreler ayrı adımlardır; önce onlar geri gider, soru en son çıkar. Satırla birlikte açılan izometri (6-3d-2) da kendi adımıdır; silinen kaynakla gitmez.
 - Silinen satır soluklaşır, "Silindi" yazar ve liste yenilenince kalkar. Kayıt çöp kutusundadır. Bu cevaptaki `record: null` "silindi" demektir, "artık size açık değil" değil: satır `closed` kümesine yazılmaz, silinenler ayrı tutulur; geri getiren yineleme satırı oradan çıkarır ve yeniden yazılabilir yapar.
 - **Yineleme kaydı geri getirir, ama bunun için silme yetkisi gerekir** (karar 0019 §6, `@deleted`). Satırda `can.delete` yoksa "Yinele" çizilmez ve soruya şu cümle eklenir: "Silineni kendiniz geri getiremezsiniz." Cevap henüz gelmediği için bilinmiyorsa cümle "Silineni geri getiremeyebilirsiniz." olur. Hazır rollerden `qc_inspector` (ekranda "Inspector") böyledir: kaynak açar ama silemez. Kuralı gevşetmek karar 0019 §6'yı değiştirirdi ve bu işin dışındadır.
-- **"Yeni" penceresinden açılan kayıt** da açılıştır. Pencere kuyruktan geçmez; kaydolunca adımını (tablo, kayıt, işlem, numara) kuyruğa bildirir, yoksa Ctrl+Z ondan eskisini geri alırdı. Sonucu öğrenilmeden kapanan pencere belirsiz bir adım bildirir: Ctrl+Z "Son eklediğiniz kaydın kaydedilip kaydedilmediği bilinmiyor, tabloya bakın." der, bir şey değiştirmez ve adım düşer.
+- **"Yeni" penceresinden açılan kayıt** da açılıştır. Pencere kuyruktan geçmez; kaydolunca adımını (tablo, kayıt, işlem, numara) kuyruğa bildirir, yoksa Ctrl+Z ondan eskisini geri alırdı. Sonucu öğrenilmeden kapanan pencere belirsiz bir adım bildirir: Ctrl+Z "Son eklediğiniz kaydın kaydedilip kaydedilmediği bilinmiyor, tabloya bakın." der, bir şey değiştirmez ve adım düşer. **Silme ya da geri getirme hâlâ yoldaysa** (penceresi kapandı ya da sayfadan ayrılındı, cevap beklenirken; karar 0023, "3b'nin notları") bu belirsizlik değildir: Ctrl+Z ve Ctrl+Y yalnız "W02 geri getiriliyor…" ya da "W04 siliniyor…" der, adım yerinde kalır; cevap gelince olağan adım olur.
 
 ### 4. Geri alınamayan: hangi cümle
 
@@ -152,7 +152,7 @@ Sunucunun kodları olduğu gibi kullanılır. Hepsi "Geri alınmadı." (yineleme
 
 ### 5. Satırın geçmişi
 
-**Nereden açılır.** Durum satırında etkin hücrenin yanındaki "Geçmiş" düğmesi ("WPS: WPS-01 · Geçmiş"); telefonda ayrıca hücre bölmesinin başlığında. Satır başına düğme ya da yeni sütun eklenmez: tablo zaten geniştir. Sağ tık menüsü sonra (6-5 satır seçimiyle birlikte). Satırı gören herkes açar; yeni bir yetki yoktur. Kaydolmamış satırda düğme çizilmez. Düğme, etkin hücrenin `aria-hidden` yazısının (`StatusRow.tsx`) **dışında** durur, yoksa ekran okuyucu onu göremez.
+**Nereden açılır.** Durum satırında etkin hücrenin yanındaki "Geçmiş" düğmesi ("WPS: WPS-01 · Geçmiş"); telefonda ayrıca hücre bölmesinin başlığında. Satır başına düğme ya da yeni sütun eklenmez: tablo zaten geniştir. Satırın sağ tık menüsünde de vardır (karar 0023, "NK-3" §1). Satırı gören herkes açar; yeni bir yetki yoktur. Kaydolmamış satırda düğme çizilmez. Düğme, etkin hücrenin `aria-hidden` yazısının (`StatusRow.tsx`) **dışında** durur, yoksa ekran okuyucu onu göremez.
 
 **Nasıl okunur.** Sağdan açılan panel (`FullPanel`, geniş ekranda yanda; telefonda bütün ekran; resim 3 ve 4). En yeni üstte, işlem işlem:
 
@@ -182,9 +182,9 @@ Panelde "işlemi geri al" düğmesi **yoktur**: aynı yerde iki geri alma, hangi
 Sunucuda ikisi de vardır: rota 12 işlemleri verir (kişiye göre süzülü, `canRevert` ile), rota 1 `deleted: true` ile çöp kutusunu, rota 10 geri getirmeyi. Şimdi ekranı yapılmaz, çünkü:
 
 - Bugün her işlem tek hücredir. Liste günde yüzlerce "Ada Örnek, 14:32, 1 kayıt" satırı gösterir; hangi kayıt ve sütun olduğunu sunucu söylemez.
-- Ekrandan kayıt silen tek yol, kişinin kendi açtığı satırı Ctrl+Z ile geri almasıdır; o da sorarak yapılır ve silme yetkisi olan "Yinele" ile geri getirir.
+- Silinen satır, sayfa açık kaldıkça "Geri al" ile döner (karar 0023, "NK-3" §3). Sayfa yenilendikten sonra "Silinenler" penceresinden geri gelir (NK-3b); satır silmenin ekranı (NK-3a-2) onunla birlikte yayımlanır.
 
-Liste, toplu silme ve toplu düzenlemeyle (6-5) ya da Excel yüklemesiyle **aynı anda** gelir: ilk toplu yazan ekran, bu liste olmadan açılmaz. Yeri sol menünün alt bölümüdür ("Kişiler ve davet"in yanında), kayıt okuyan herkes görür, herkese yalnız kendi görebildiği işlemler gelir. Çöp kutusu ayrı bir ekran değil, tablonun hazır süzgeci olarak düşünülür; tasarımı o işindir.
+Liste, toplu silme ve toplu düzenlemeyle (6-5) ya da Excel yüklemesiyle **aynı anda** gelir: ilk toplu yazan ekran, bu liste olmadan açılmaz. Yeri sol menünün alt bölümüdür ("Kişiler ve davet"in yanında), kayıt okuyan herkes görür, herkese yalnız kendi görebildiği işlemler gelir. Tek tek silinen kayıtlar bu listeyi beklemez: "Silinenler" tablonun kendi penceresidir (karar 0023, "NK-3" §3).
 
 **Kapı açık kalır:** adımın birimi hücre değil **işlemdir**. Bin satırlık doldurma tek adım olur, aynı Ctrl+Z ile geri gider; atlananlar bugünkü hata listesinin biçiminde sayılıp listelenir (6-5e).
 
@@ -319,7 +319,7 @@ Her parça kendi dalında biter, ayrı denetlenir ve tek başına birleşir. Tah
 
 ## Bilinen sınırlar
 
-- Sayfa yenilenince Ctrl+Z adımları kaybolur; kaydedilmiş değerler geçmiş panelinden döner. Yenilemeden önce Ctrl+Z ile silinmiş satır, son işlemler listesi gelene kadar ekrandan geri getirilemez (kayıt çöp kutusunda durur).
+- Sayfa yenilenince Ctrl+Z adımları kaybolur; kaydedilmiş değerler geçmiş panelinden döner. Yenilemeden önce silinmiş satır "Silinenler" penceresinden döner (karar 0023, "NK-3" §3).
 - Numara, açılış ve silme geri almaları tek başına gider: sunucu doluysa (503) o sırada yazılan öteki hücreler de onu bekler, kaybolmaz. Kaydolamayan eski bir yeni satır, sırası gelince Ctrl+Z'yi durdurur; kişi onu tamamlayınca ya da ondan vazgeçince sıra ilerler.
 - Numarası değişen kaydın geri alınması bağlı kayıtları da değiştirir; tablodaki öteki satırlar sonraki okumada yenilenir.
 - Kod 403 iken nedeni ayrıntılı söylenemez: sunucu hangi koşulun tutmadığını bilerek söylemez (karar 0019 §6).
@@ -362,7 +362,7 @@ Tuş ile düğme tek yoldan geçer: `use-editing.ts` içindeki `step`, o da `Gri
 
 **Ölçüm** (`node bench/records/run.ts --undo`; 100.000 kaynaklı proje, HTTP ile, yedi ölçümün ortancası): tek hücre 97 ile 119 ms (en uzun 139; sınır 500). Dört kişi ara vermeden 1.000'er kayıt yazarken 290 ms (en uzun 380; sınır 1.000), o sırada başka satıra yazılan hücre 67 ile 166 ms. Toplu yerlerin dördü de doluyken hiç 503 gelmedi: tek hücrelik işlem için **ayrı yer gerekmiyor** (§7, madde 4). Tarayıcıda, küçük projede: ilk tepki 6 ms (sınır 200), eski değerin görünmesi 161 ms (`undo.spec.ts` ikisini de sınar).
 
-Testler: `write-store-undo`, `write-store-undo-rules` (kuralın yazdığı hücre), `steps` (açılışın sırası), `undo-text`, `undo` (tuşlar, düğmeler, kutu) ve `undo-random` (elle tutulan değer yığınıyla: her hücre sonunda, her basış ve yazma o anda olmuş gibi durur; `UNDO_RUNS` ile uzun koşu); `write-store-random`, `writing-random` ve `new-rows-random` dizilerinde geri al ve yinele adımları; sunucuda `records-undo.db.test.ts` (rota 13'ün `record` cevabı, gizli alan ve görünmeyen kayıt) ve `undo-queue.db.test.ts` (iki kişi, kaybolan cevap, değişen yetki, numara); tarayıcıda `e2e/tests/undo.spec.ts`.
+Testler: `write-store-undo`, `write-store-undo-rules` (kuralın yazdığı hücre), `steps` (açılışın sırası), `undo-text`, `undo` (tuşlar, düğmeler, kutu) ve `undo-random` (elle tutulan değer yığınıyla: her hücre sonunda, her basış ve yazma o anda olmuş gibi durur; `UNDO_RUNS` ile uzun koşu; bir kez düşmüş dizi `FALLEN` listesine yazılır ve her koşuda yeniden denenir); `write-store-random`, `writing-random` ve `new-rows-random` dizilerinde geri al ve yinele adımları; sunucuda `records-undo.db.test.ts` (rota 13'ün `record` cevabı, gizli alan ve görünmeyen kayıt) ve `undo-queue.db.test.ts` (iki kişi, kaybolan cevap, değişen yetki, numara); tarayıcıda `e2e/tests/undo.spec.ts`.
 
 **Bilinen**
 

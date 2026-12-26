@@ -1,7 +1,16 @@
 import { act } from 'react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
-import { all, cellAt, click, press, query, scrollBy, setupGrid } from '../test-support.tsx'
+import {
+  all,
+  cellAt,
+  click,
+  passHold,
+  press,
+  query,
+  scrollBy,
+  setupGrid,
+} from '../test-support.tsx'
 import { add, at as newAt, first, open as openRows, TOTAL, typeAt } from './test-new-rows.ts'
 import {
   box,
@@ -19,6 +28,12 @@ import {
 
 setupGrid()
 installDialogDouble()
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const at = (row: number, name: string): HTMLElement => cellAt(row, placeOf(name))
 const says = (row: number, name: string): string => at(row, name).textContent.trim()
@@ -480,6 +495,7 @@ const said = (): string => dialog()?.textContent ?? ''
 const answer = (name: 'Kaydı sil' | 'Vazgeç'): void => {
   const found = all('dialog[open] button').find((one) => one.textContent === name)
   if (found === undefined) throw new Error(`no ${name}`)
+  passHold()
   click(found)
 }
 
@@ -503,6 +519,24 @@ describe('the opening of a row taken back', () => {
     // in the table again, on the cell they stood on
     expect(standsAt()).toBe('A5 · Boy')
     press('Escape')
+  })
+
+  it('another question in its place begins anew: no press is taken that was meant for the one before', async () => {
+    const woods = await openedOne()
+    undo()
+    passHold()
+    // Both before anything is drawn: the window does not go between the two.
+    act(() => {
+      dialog()?.dispatchEvent(new Event('cancel', { cancelable: true }))
+      const keys = { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }
+      at(5, 'Boy').dispatchEvent(new KeyboardEvent('keydown', keys))
+    })
+    expect(said()).toContain('W07 silinsin mi?')
+    click(
+      all('dialog[open] button').find((one) => one.textContent === 'Kaydı sil') ?? document.body,
+    )
+    await settle()
+    expect([woods.undone, dialog() === null]).toEqual([[], false])
   })
 
   it('"yes": the row is pale and says so, nothing is typed into it, and redo brings it back', async () => {

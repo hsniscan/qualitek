@@ -38,6 +38,10 @@ export interface Notice {
   } | null
   /** It was about the record itself: its opening, or `of`. `isDone`: that is deleted now, or there again. */
   readonly opening?: { readonly isDone: boolean; readonly of?: 'deletion' | 'return' }
+  /** No press has done it but a window, whose question was answered: `opening` says whether it was done. */
+  readonly moved?: 'deletion' | 'return'
+  /** Said of so many records at once, more than one. */
+  readonly many?: number
   /** The record is none of the table. */
   readonly of?: OtherType
   /** Presses behind it that were not worked off. */
@@ -56,12 +60,37 @@ export const wholeOf = (
   return kind === 'opening' ? { opening: { isDone } } : {}
 }
 
+/** What a window has done with a record. `code`: it was not done, or nobody knows. It is told as if done again: forward. */
+export const movedNotice = (
+  {
+    id,
+    view,
+    record,
+    name,
+    many = 1,
+  }: Pick<Notice, 'id' | 'view' | 'name'> & {
+    readonly record: string
+    readonly many?: number | undefined
+  },
+  moved: 'deletion' | 'return',
+  code?: UndoCode,
+): Notice => ({
+  ...{ id, view, record, moved, way: 'redo', done: [], passedOver: 0 },
+  ...(name === undefined ? {} : { name }),
+  ...(many > 1 ? { many } : {}),
+  ...(code === undefined
+    ? { stayed: null, ...wholeOf(moved, true) }
+    : { stayed: { code, cells: [] } }),
+})
+
 /** The rights changed: no value, no record and no column. */
 export const forgottenNotice = (notice: Notice | null): Notice | null => {
   if (notice === null) return null
-  const { id, way, view, stayed, passedOver } = notice
+  const { id, way, view, stayed, passedOver, moved, many } = notice
   return {
     ...{ id, way, view, passedOver, record: null, done: [] },
+    ...(moved === undefined ? {} : { moved }),
+    ...(many === undefined ? {} : { many }),
     stayed: stayed === null ? null : { ...stayed, cells: [] },
   }
 }

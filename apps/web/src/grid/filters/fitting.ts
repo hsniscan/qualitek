@@ -57,7 +57,7 @@ export type RowLook = 'whole' | 'tight' | 'wrapped'
  * The least width of each, with the space after it. In grid-filters.css (`.is-tight`) the search can get a
  * little narrower: the widths of the buttons are not exact.
  */
-const LEAST = { search: 140, clear: 88 }
+const LEAST = { search: 140, searchBesideIcon: 128, clear: 88 }
 
 export interface RowButton {
   readonly text: string
@@ -67,6 +67,8 @@ export interface RowButton {
 
 export interface RowParts {
   readonly hasSearch: boolean
+  /** The button at the end of the bar has given up its word (ends-look.ts): then the search gives way further. */
+  readonly isShort?: boolean
   /** The ready filters, those in the row and the one for the others. */
   readonly buttons: readonly RowButton[]
   /** There are filters, and none of them would stand in the row. */
@@ -75,12 +77,13 @@ export interface RowParts {
 }
 
 export function rowLook(parts: RowParts, { width, taken }: RowRoom): RowLook {
-  const { hasSearch, buttons, hasNone, canClear } = parts
+  const { hasSearch, isShort = false, buttons, hasNone, canClear } = parts
+  const search = isShort ? LEAST.searchBesideIcon : LEAST.search
   if (width === 0) return 'whole'
   if (hasNone) return 'wrapped'
   const whole = buttons.reduce((sum, { text }) => sum + buttonWidth(text) + GAP, taken)
   if (whole <= width) return 'whole'
-  const fixed = (hasSearch ? LEAST.search : 0) + (canClear ? LEAST.clear : 0)
+  const fixed = (hasSearch ? search : 0) + (canClear ? LEAST.clear : 0)
   const least = buttons.reduce((sum, one) => sum + one.least + GAP, fixed)
   return least - GAP <= width ? 'tight' : 'wrapped'
 }

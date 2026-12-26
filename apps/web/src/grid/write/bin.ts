@@ -2,8 +2,10 @@ import type { CellSpot } from './cell-spot.ts'
 import { inTables, knownIn, withRow } from './known-rows.ts'
 import { gone } from './pending-fate.ts'
 import type { Pending, ReadRow } from './pending.ts'
-import { movedStep } from './steps.ts'
+import { movedStep, withoutStep } from './steps.ts'
 import { settledBehind, versionBefore } from './undo-behind.ts'
+import { UNDER_WAY } from './undo-codes.ts'
+import { forgottenNotice, movedNotice, type Notice } from './undo-notice.ts'
 import { read, rowFrom, type Answered, type SavedWrite, type WriteState } from './write-state.ts'
 
 // A record goes into the bin and comes out of it (decision 0023, NK-3; decision 0029, section 3): by an undoing, whose
@@ -88,19 +90,82 @@ export interface Moved extends InTable {
   readonly operation: string | null
   /** What the record is called, for one that no table has shown. */
   readonly name?: string | undefined
+  /** The same in all that is said of one request: what is said last holds, and it is one step. */
+  readonly request?: string | undefined
 }
+/**
+ * A deletion that had no answer, and the record was looked for: it was `gone`, or `there`, and may still go; or the page
+ * was left before the answer: it is `under_way`.
+ */
+export type Found = 'gone' | 'there' | 'under_way'
+export interface Removed extends Moved {
+  readonly found?: Found | undefined
+}
+/**
+ * A return that had no answer, and the record was looked for: it was still `in_bin`, and may yet come; or nobody waits
+ * for its answer in the window any more: it is `under_way`.
+ */
+export type Awaited = 'in_bin' | 'under_way'
+export interface Returned extends Moved, Several {
+  readonly found?: Awaited | undefined
+}
+/** So many from one window did not come back, or perhaps did not: this is the last of them, and says so of all. */
+export interface Several {
+  readonly many?: number | undefined
+}
+/** It is `there` already, by somebody else; or what this person has asked for before has brought it back: it is `own`. */
+export type There = 'there' | 'own'
 export type MovedAt = Answered & { readonly id: string }
+
+const FOUND = {
+  ...({ gone: 'gone_before', there: 'still_there' } as const),
+  ...({ in_bin: 'still_in_bin' } as const),
+}
+type Told = Moved & Several & { readonly found?: Found | Awaited | undefined }
+
+/** What the line under the table says of it. */
+const noticeOf = (
+  { record, view, operation, name, found, many }: Told,
+  { id, turn }: MovedAt,
+  did: 'deletion' | 'return',
+  { forgottenAt }: WriteState,
+  isThere: boolean,
+): Notice | null => {
+  const called = name === undefined ? {} : { name }
+  const unsure =
+    found === undefined
+      ? (`${did}_unsure` as const)
+      : found === 'under_way'
+        ? UNDER_WAY[did]
+        : FOUND[found]
+  const code = operation === null && !isThere ? unsure : undefined
+  const notice = movedNotice({ ...{ id, view, record, many }, ...called }, did, code)
+  return turn < forgottenAt ? forgottenNotice(notice) : notice
+}
+
+/** Its window has gone before the answer. */
+const isAwaited = ({ steps }: WriteState, { request }: Pick<Moved, 'request'>): boolean =>
+  steps.all.some(({ id, isUnderWay }) => id === request && isUnderWay === true)
 
 /** The rows, the lists and the rules of the table have to hear of it; also when it is only possible. */
 const told = (
   state: WriteState,
-  { record, operation }: Moved,
-  { now, end }: MovedAt,
+  moved: Told,
+  at: MovedAt,
+  did: 'deletion' | 'return',
+  /** It was brought back, and seen: only by which operation is not known. */
+  isThere = false,
+  /** It is there for them to see, and its window has gone before that was known. */
+  isLate = false,
 ): Pick<WriteState, 'saved' | 'savedAt' | 'notice'> => {
+  const [{ record, operation }, { now, end }] = [moved, at]
   const spots: readonly CellSpot[] = []
-  const saved: SavedWrite = { operation: operation ?? '', record, spots, at: now, turn: end }
+  const saved: SavedWrite = {
+    ...{ operation: operation ?? '', record, spots, at: now, turn: end },
+    ...(isLate ? { isBackIn: moved.view } : {}),
+  }
   return {
-    ...{ saved: [...state.saved, saved], notice: null },
+    ...{ saved: [...state.saved, saved], notice: noticeOf(moved, at, did, state, isThere) },
     savedAt: operation === null ? state.savedAt : now,
   }
 }
@@ -109,51 +174,109 @@ const nameNow = (state: WriteState, { name }: Moved, { turn }: MovedAt): string 
   turn < state.forgottenAt ? undefined : name
 
 /** The person was asked, and the record was deleted. */
-export function removed(state: WriteState, moved: Moved, at: MovedAt): WriteState {
-  const { record, view, operation } = moved
-  const binned = operation === null ? state : intoBin(state, record, at.end)
+export function removed(state: WriteState, moved: Removed, at: MovedAt): WriteState {
+  const { record, view, operation, request, found } = moved
+  const isGone = operation !== null || found === 'gone'
+  const binned = isGone ? intoBin(state, record, at.end) : state
   return {
-    ...{ ...binned, ...told(state, moved, at) },
-    warnings:
-      operation === null
-        ? state.warnings
-        : new Map([...state.warnings].filter(([id]) => id !== record)),
+    ...{ ...binned, ...told(state, moved, at, 'deletion') },
+    warnings: isGone
+      ? new Map([...state.warnings].filter(([id]) => id !== record))
+      : state.warnings,
     steps: movedStep(binned.steps, {
-      ...{ id: at.id, view, record, operation, did: 'deletion' },
+      ...{ id: request ?? at.id, view, record, operation, did: 'deletion' },
+      isUnderWay: found === 'under_way',
       name: nameNow(state, moved, at),
     }),
   }
 }
 
 /**
+ * It was not deleted, and nobody was there any more to read why: that is said, and there is nothing to be undone.
+ */
+export function notRemoved(state: WriteState, moved: Moved, { id, turn }: MovedAt): WriteState {
+  const { record, view, name, request } = moved
+  const asked = { ...{ id, view, record }, ...(name === undefined ? {} : { name }) }
+  const notice = movedNotice(asked, 'deletion', 'not_deleted')
+  return {
+    ...{ ...state, steps: withoutStep(state.steps, request) },
+    notice: turn < state.forgottenAt ? forgottenNotice(notice) : notice,
+  }
+}
+
+/**
  * The server says so of what somebody else has done, or this person before; also of one that is closed to them. The
- * lists and the rules of the table have to hear of it as well.
+ * lists and the rules of the table have to hear of it as well. `asked`: a window that was to delete it has found that out,
+ * and says so under its table.
  */
 export function foundDeleted(
   state: WriteState,
   record: string,
   { now, end }: Pick<Answered, 'now' | 'end'>,
+  asked?: Pick<Notice, 'id' | 'view' | 'name'> & Pick<Moved, 'request'>,
 ): WriteState {
   const heard: SavedWrite = { operation: '', record, spots: [], at: now, turn: end }
-  return { ...intoBin(state, record, end), saved: [...state.saved, heard] }
+  const notice =
+    asked === undefined
+      ? {}
+      : { notice: movedNotice({ ...asked, record }, 'deletion', 'gone_before') }
+  const steps = withoutStep(state.steps, asked?.request)
+  return { ...intoBin({ ...state, steps }, record, end), saved: [...state.saved, heard], ...notice }
+}
+
+/**
+ * They have left the window before the answer, and it did not come back, or was there already: that is said, and is
+ * nothing this request has done.
+ */
+export const notReturned = (
+  state: WriteState,
+  moved: Omit<Moved, 'operation'> & Several & { readonly found?: There | undefined },
+  { id, turn, now, end }: MovedAt,
+): WriteState => {
+  const { record, view, name, request, found, many } = moved
+  const asked = { id, view, record, many, ...(name === undefined ? {} : { name }) }
+  const code =
+    found === undefined ? 'not_returned' : found === 'there' ? 'returned_before' : undefined
+  const notice = movedNotice(asked, 'return', code)
+  const heard: SavedWrite = {
+    ...{ operation: '', record, spots: [], at: now, turn: end },
+    isBackIn: view,
+  }
+  return {
+    ...{ ...state, steps: withoutStep(state.steps, request) },
+    saved: found === 'there' ? [...state.saved, heard] : state.saved,
+    notice: turn < state.forgottenAt ? forgottenNotice(notice) : notice,
+  }
 }
 
 /** It was brought back from the list of what is deleted, whoever had deleted it. `row`: as the answer has it. */
 export function restored(
   state: WriteState,
-  { row, ...moved }: Moved & { readonly row: Omit<ReadRow, 'view'> | null },
+  { row, ...moved }: Returned & { readonly row: Omit<ReadRow, 'view'> | null },
   at: MovedAt,
 ): WriteState {
-  const { record, view, operation } = moved
+  const { record, view, operation, request } = moved
   const now = row === null ? null : rowFrom(row, view)
   // A list that was read since may have had what somebody else has written then.
   const isOlder = (knownIn(state.rows, record, view)?.asked ?? 0) <= at.turn
   const over = isOlder ? versionBefore(state, moved) : 0
-  const back = operation === null ? state : outOfBin(state, moved, now, { ...at, over })
+  const isThere = operation === null && row !== null
+  const isBack = operation !== null || isThere
+  const isLate = isBack && row !== null && isAwaited(state, moved)
+  const back = isBack ? outOfBin(state, moved, now, { ...at, over }) : state
   return {
-    ...{ ...back, ...told(state, moved, at) },
+    ...{ ...back, ...told(state, moved, at, 'return', isThere, isLate) },
     steps: movedStep(back.steps, {
-      ...{ id: at.id, view, record, operation, did: 'return', canDelete: row?.can?.delete },
+      ...{
+        id: request ?? at.id,
+        view,
+        record,
+        operation,
+        did: 'return',
+        canDelete: row?.can?.delete,
+        isBack: isThere,
+        isUnderWay: moved.found === 'under_way',
+      },
       name: nameNow(state, moved, at),
     }),
   }

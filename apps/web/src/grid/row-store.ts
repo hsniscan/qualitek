@@ -142,6 +142,10 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
   function seen(): RowsSeen {
     const newRows = writes?.newRows?.(inList.since) ?? NONE
     if (whole.inList !== inList || whole.newRows !== newRows) whole = withNewRows(inList, newRows)
+    // By what this person has done, and yet they do not see it: nothing moves by itself while they may be typing.
+    const returned = inList.stale ? [] : (writes?.returnedSince?.(inList.since) ?? [])
+    const isMoved = inList.isMoved || returned.some((id) => whole.placeOf(id) === null)
+    if (whole.isMoved !== isMoved) whole = { ...whole, isMoved }
     return whole
   }
   const tell = (): void => {

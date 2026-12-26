@@ -1,10 +1,11 @@
 import { useRef, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { HEADING, type Cell } from './keys.ts'
+import type { MenuAt } from './row-acts.ts'
 import { columnUnder, type GridLayout, type PlacedColumn } from './layout.ts'
 import { isInEditor, writeOpen } from './lead.ts'
 import { rowName } from './row-name.ts'
 import type { RowsSeen } from './row-store.ts'
-import type { GridColumn } from './types.ts'
+import type { GridColumn, GridRow } from './types.ts'
 import { columnPlace, type ActiveCells } from './use-active-cell.ts'
 import type { Editing } from './use-editing.ts'
 import { isClick, pressedBy, usePress, type Press } from './use-press.ts'
@@ -20,12 +21,17 @@ export interface GridPressOptions {
   readonly hold: () => void
   readonly goToPlace: (row: number, column: number) => void
   readonly sortBy: (heading: PlacedColumn | undefined) => void
+  /** As in GridProps. */
+  readonly onRowMenu: ((record: GridRow | undefined, at: MenuAt) => void) | undefined
+  /** Where the menu stands when it is asked for with a key: at the cell they are in. */
+  readonly atCell: () => MenuAt
 }
 
 export interface GridPress {
   readonly onClick: (event: MouseEvent) => void
   readonly onDoubleClick: (event: MouseEvent) => void
   readonly onPointerDown: (event: PointerEvent) => void
+  readonly onContextMenu: (event: MouseEvent) => void
   /** With a key: whoever has pressed a cell with the mouse is in it by now, also when the button is still down. */
   readonly goOn: () => void
   /** The button of the mouse is down: what lies under it stays there. */
@@ -54,8 +60,11 @@ function cellOf(target: EventTarget | null): Cell | null {
  */
 export function useGridPress(options: GridPressOptions): GridPress {
   const { columns, layout, seen, scrollerRef, cells, editing, hold, goToPlace, sortBy } = options
+  const { onRowMenu, atCell } = options
   const { active, leave } = cells
   const isTouch = useRef(false)
+  /** What lay under the button of the mouse when it went down; undefined: nothing was pressed with it since a key was. */
+  const mouse = useRef<Cell | null | undefined>(undefined)
 
   /** Where no cell is drawn, as in a row that is still on its way: which one it is, the place says. */
   const cellAt = ({ target, clientX }: Place): Cell | null => {
@@ -127,7 +136,8 @@ export function useGridPress(options: GridPressOptions): GridPress {
     isTouch.current = by === 'touch'
     presses.take()
     const under = isInEditor(event.target) ? null : cellAt(event)
-    // The other button opens the menu of the browser, over the cell it was pressed on: that one is chosen, as in every
+    mouse.current = by === 'mouse' ? under : undefined
+    // The other button opens the menu of the row, over the cell it was pressed on: that one is chosen, as in every
     // sheet. Were the cell before it kept, what is typed after the menu would go there.
     if (by === 'mouse' && event.button === 2 && under !== null) choose(under)
     const cell = event.button === 0 ? under : null
@@ -168,5 +178,29 @@ export function useGridPress(options: GridPressOptions): GridPress {
     window.getSelection()?.removeAllRanges()
     editing.open('fix')
   }
-  return { onClick, onDoubleClick, onPointerDown, goOn: presses.drop, isDown: presses.isDown }
+  /**
+   * The browser asks for its own menu; with the mouse or with a key, for a finger that rests on the table does so too
+   * and means nothing by it. In a heading, in an open cell and beside the rows that menu stays.
+   */
+  const onContextMenu = (event: MouseEvent): void => {
+    const { pointerType = '' } = event.nativeEvent as Partial<globalThis.PointerEvent>
+    const isByHand = pointerType === 'touch' || pointerType === 'pen'
+    const pressed = mouse.current
+    mouse.current = undefined
+    if (onRowMenu === undefined || isInEditor(event.target) || isByHand) return
+    if (pressed === undefined && isTouch.current && pointerType !== 'mouse') return
+    if (pressed === null || pressed?.row === HEADING) return
+    if (active === null || active.row === HEADING) return
+    event.preventDefault()
+    const { clientX: x, clientY: y } = event
+    // Of the cell that was pressed, wherever the hand has slid since: they are in that one.
+    onRowMenu(active.record, pressed === undefined ? atCell() : { x, y, top: y })
+  }
+  const goOn = (): void => {
+    mouse.current = undefined
+    // A key now comes from the keyboard, whatever was touched before.
+    isTouch.current = false
+    presses.drop()
+  }
+  return { onClick, onDoubleClick, onPointerDown, onContextMenu, goOn, isDown: presses.isDown }
 }

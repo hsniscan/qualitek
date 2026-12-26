@@ -6,6 +6,8 @@ import type {
   RevertedOperation,
 } from '../api/records-client.ts'
 import { untilSeen } from '../modules/patience.ts'
+import { BEFORE_IT_LOOKS, NO_ANSWER } from '../modules/sure-request.ts'
+import { createHold } from '../ui/hold.ts'
 
 // The rules of one table and the records that stand (decision 0030, section 5): how many would change, putting the
 // rules to them, and undoing that. It knows no React. It outlives the page: a large project takes half a minute, and
@@ -63,9 +65,10 @@ export interface RunSeen {
   readonly applied: Applied | null
   readonly told: Told | null
   /**
-   * Of the rules of the table: how many records have a value of each; one that is not named has given none. Null: it
-   * is not known, and then nobody is to be told of none (decision 0023, NK-3 §2): only a count that began after the last
-   * rule was written, the last time they were put to the records and the last undoing says it.
+   * Of the rules of the table: how many records have a value of each. Null, or a rule that is not named: it is not
+   * known, and nobody is to be told of none (decision 0023, NK-3 §2). Only a count that began after the last rule was
+   * written, the last time they were put to the records and the last undoing says it; somebody else may have added the
+   * rule since, or put it to them.
    */
   readonly used: ReadonlyMap<string, number> | null
   /** A button has only just come: no press is taken yet. */
@@ -128,11 +131,6 @@ const SPREAD_MS = 500
 /** So long it is sent again by itself: longer than any of them takes. */
 export const PATIENCE_MS = 90_000
 const LEAST_TRIES = 3
-/**
- * A press that was meant for the button of before must not be taken by the one that comes in its place: so long nobody
- * may have pressed anything.
- */
-export const HOLD_MS = 800
 export const LONG_WORK_MS = 2_000
 /** Shown for less it was seen by nobody. */
 const SEEN_MS = 500
@@ -144,14 +142,7 @@ const FRESH: RunSeen = {
   used: null,
 }
 /** The person may not any more, or the project cannot be written: nothing is counted for them. */
-const CLOSED: ReadonlySet<ErrorCode> = new Set([
-  ...(['forbidden', 'not_found', 'project_archived', 'setup_pending'] as const),
-])
-
-/** No answer, or none that says what became of it: it may have been done. */
-const UNKNOWN: ReadonlySet<ErrorCode> = new Set([
-  ...(['network_error', 'unknown_error', 'internal_error'] as const),
-])
+const CLOSED = BEFORE_IT_LOOKS
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const newId = (): string => crypto.randomUUID()
@@ -177,7 +168,9 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
   /** The count that is going on. */
   let counting: { readonly gone: AbortController; isAsked: boolean } | null = null
 
-  let holding: ReturnType<typeof setTimeout> | undefined
+  const holding = createHold(() => {
+    change({ isHeld: false })
+  })
 
   const change = (next: Partial<RunSeen>): void => {
     const before = offersOf(seen).join()
@@ -186,18 +179,11 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
     for (const listener of [...listeners]) listener()
   }
   function hold(): void {
-    clearTimeout(holding)
     seen = { ...seen, isHeld: true }
-    holding = setTimeout(() => {
-      change({ isHeld: false })
-    }, HOLD_MS)
+    holding.begin()
   }
   /** Whoever goes on pressing while it is held means the button of before: it is held for longer. */
-  function isTaken(press: Press): boolean {
-    if (!offersOf(seen).includes(press)) return false
-    if (seen.isHeld) hold()
-    return !seen.isHeld
-  }
+  const isTaken = (press: Press): boolean => offersOf(seen).includes(press) && holding.take()
 
   // ---- Counting ----
 
@@ -403,7 +389,7 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       isStopped = true
       page = null
       clearTimeout(timer)
-      clearTimeout(holding)
+      holding.stop()
       leaveCount()
     },
   }
@@ -413,7 +399,8 @@ function pauseOf(usual: number, retryAfterSeconds: number | null): number {
   return Math.max(usual, (retryAfterSeconds ?? 0) * 1_000) + Math.random() * SPREAD_MS
 }
 
-const isUnknown = <T>(result: ApiResult<T>): boolean => !result.ok && UNKNOWN.has(result.error.code)
+const isUnknown = <T>(result: ApiResult<T>): boolean =>
+  !result.ok && NO_ANSWER.has(result.error.code)
 
 /** It may come through when it is sent again. */
 const isPassing = <T>(

@@ -28,8 +28,10 @@ import { filterFields } from './kept-query.ts'
 import { createRowTap, type RowTap } from './row-tap.ts'
 import { useAddRecord, type OpenedRecord } from './use-add-record.tsx'
 import { useArrangement } from './use-arrangement.ts'
+import { useDeletedRecords } from './use-deleted-records.tsx'
 import { useKeptQuery } from './use-kept-query.ts'
 import { useOpenTarget } from './use-open-target.tsx'
+import { useRowActs } from './use-row-acts.tsx'
 import { useTableWrites } from './use-table-writes.ts'
 import { useTable, type LoadedTable, type TableClients, type TableOwner } from './use-table.ts'
 import { WriteMissing, WriteScreen } from './WriteScreen.tsx'
@@ -163,6 +165,34 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
     },
   })
   const written = useWrittenByRules(desk, projectId)
+  const [outdated, setOutdated] = useState(0)
+  const onOutdated = useCallback(() => {
+    setOutdated((times) => times + 1)
+  }, [])
+  const rowActs = useRowActs({
+    ...{ context, records, projectId, person, view, writes, standing: run },
+    ...{ onOtherPerson, onSignInAgain, onOutdated },
+    onUnsure: onAdded,
+  })
+  const bin = useDeletedRecords({
+    ...{
+      context,
+      records,
+      projectId,
+      person,
+      view,
+      writes,
+      timeZone,
+      onOtherPerson,
+      onSignInAgain,
+    },
+    ask: reader.deleted,
+    onReturned: (isGone) => {
+      // They may be typing: every row stays where it is. Before that the list is read from the beginning.
+      if (isGone) onOutdated()
+      else onAdded()
+    },
+  })
   const newRow = useMemo<NewRowProps | null>(() => {
     // A window for it is another way, and there is only one.
     if (view.create === undefined || hasWindow) return null
@@ -179,6 +209,8 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
           }}
         />
       ) : null}
+      {rowActs.note}
+      {bin.note}
       <WaitsNote {...{ t, locale, view }} canAdd={adding !== null} />
       {isLost ? (
         <p role="status" className="table-note">
@@ -186,7 +218,11 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         </p>
       ) : null}
       <GridPanel
-        {...{ t, locale, view, source, about, added, written, place, onPlace }}
+        {...{ t, locale, view, source, about, added, place, onPlace }}
+        // Either is read again where it stands: nothing on screen moves.
+        written={written + outdated}
+        rowActs={rowActs.acts}
+        beside={bin.button}
         {...{ ...kept, wasInRef, looseRef, newRow, history }}
         notice={
           run === null ? null : (
@@ -214,6 +250,8 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       />
       {adding?.window}
       {target.window}
+      {rowActs.window}
+      {bin.window}
     </>
   )
   // The same element with and without: what is typed in the table must not begin anew.

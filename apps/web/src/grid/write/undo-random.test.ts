@@ -49,17 +49,31 @@ interface Done extends Change {
   readonly opens?: string
   /** The same of one that a window has deleted, or brought back. */
   readonly moves?: string
+  /** That is on its way still: nothing is undone past it, nor is it itself. */
+  readonly isComing?: true
   /** What a rule has made of the cell beside it. */
   readonly ruled?: Change | undefined
 }
 const CELLS: readonly SpotName[] = ['day', 'size', 'no', 'material']
 const OTHERS: ReadonlySet<string> = new Set(['somebody else', ruleOf('somebody else')])
 const RULED = 'of '
+/**
+ * Typed by the person, though it reads like the rule's, as when they type what is still shown there while the size is
+ * undone: it is theirs from then on (decision 0030, section 4). So it is kept by hand; `textOf`: as it reads.
+ */
+const TYPED = 'typed: '
+const asTyped = (value: Value): Value =>
+  value?.startsWith(RULED) === true ? `${TYPED}${value}` : value
+const textOf = (value: Value | undefined): Value =>
+  value?.startsWith(TYPED) === true ? value.slice(TYPED.length) : (value ?? null)
 /** Of the size: what the person has typed over it, a rule leaves alone. */
 const byRule = (size: Value, material: Value): Value =>
   material === null || material.startsWith(RULED) ? `${RULED}${size ?? '-'}` : material
 const cellOf = (record: string, spot: SpotName): string => `${record} ${spot}`
 const RECORDS = ['r0', 'r1', 'r2'] as const
+/** Of what a window has asked for and nobody waits for there. */
+const ON_ITS_WAY: readonly (string | undefined)[] = ['deleting', 'returning']
+const SAID_BY_ITSELF: ReadonlySet<string> = new Set(['none', 'deleting', 'returning'])
 
 /** `others`: somebody else types into the same cells. */
 function world(
@@ -83,11 +97,15 @@ function world(
     server.records.set(id, { version: 1, fields: { no: `N-${id}`, day: null, size: 'S' } })
   const hasRule = seed % 2 === 0
   if (hasRule) {
-    server.rules.fill = ({ size }, { material = null }) =>
-      size === undefined ? {} : { material: byRule(size, material) }
-    // What a rule had written comes back as it is for the size of today.
-    server.rules.again = (spot, old, { size = null }) =>
-      spot === 'material' && old?.startsWith(RULED) === true ? byRule(size, old) : old
+    server.rules.fill = ({ size }, { material = null }, ruled) => {
+      if (size === undefined) return {}
+      return {
+        material: textOf(byRule(size, ruled.has('material') ? material : asTyped(material))),
+      }
+    }
+    // What a rule had written comes back as it is for the size of today; what was typed there, as it was typed.
+    server.rules.again = (spot, old, { size = null }, isRule) =>
+      spot === 'material' && isRule ? byRule(size, old) : old
   }
 
   // --- the way to the server
@@ -202,7 +220,7 @@ function world(
   }
   const waits = (): boolean => store.seen().undoIn(VIEW.id).now !== null
   const isGone = (cell: string, value: Value, all: ReadonlySet<string> = gone): boolean =>
-    all.has(`${cell} ${JSON.stringify(value)}`)
+    all.has(`${cell} ${JSON.stringify(textOf(value))}`)
   let serial = 0
 
   /** Opened by this person, whether it is there or not. */
@@ -244,7 +262,7 @@ function world(
       store.seen().isUndoing(record, SPOTS[spot]) ||
       (hasRule && spot === 'material' && store.seen().isUndoing(record, SPOTS.size))
     // What the rule is still to write is not known here: typed as it was, that is no change.
-    const isOpen = now !== values.get(cell) && !isUndoing
+    const isOpen = now !== textOf(values.get(cell)) && !isUndoing
     const something = `v${String(serial)}`
     const drawnOne = luck < 0.15 ? now : luck < 0.25 && spot !== 'no' ? null : something
     // The same in another cell of that record is a step until it is known to change nothing.
@@ -261,7 +279,7 @@ function world(
     const wasGone = new Set(gone)
     if (value !== now || wasUndoing) gone.delete(`${cell} ${JSON.stringify(value)}`)
     // Of two steps with the same value nobody could say here which of them has gone.
-    const isTwice = (one: Done): boolean => one.cell === cell && one.to === value
+    const isTwice = (one: Done): boolean => one.cell === cell && textOf(one.to) === value
     if (isGone(cell, value, wasGone) && done.some(isTwice)) isBlurred = true
     const couldRedo = store.seen().undoIn(VIEW.id).canRedo
     store.write(
@@ -288,18 +306,19 @@ function world(
     const at = done.findLastIndex(isUnsent)
     if (hasRule && partner !== null && at !== -1)
       isBlurred ||= done.slice(at).some((one) => one.cell === cellOf(record, partner))
-    if (value === before) {
+    if (value === textOf(before)) {
       // No step; whether it takes away what could be done again hangs on whether it had to be sent.
       if (couldRedo && !store.seen().undoIn(VIEW.id).canRedo) undone = []
       if (last.has(cell)) isBlurred ||= done.at(-1)?.cell !== cell && waits()
       const own = done.findLast((one) => one.cell === cell)
       // The same once more over one that was not sent: that is the last thing done now.
-      if (own !== undefined && !isGone(cell, own.to, wasGone) && own.to === value)
+      if (own !== undefined && !isGone(cell, own.to, wasGone) && textOf(own.to) === value)
         done = [...done.filter((one) => one !== own), own]
       return
     }
     undone = []
-    values.set(cell, value)
+    const to = asTyped(value)
+    values.set(cell, to)
     const own = done.findLast((one) => one.cell === cell)
     const isOver = own !== undefined && !isGone(cell, own.to, wasGone) && own.to === before
     const ruled = ruledBy(record, spot, value, isOver ? own.ruled : undefined)
@@ -307,9 +326,10 @@ function world(
       count('typed over')
       const rest = done.filter((one) => one !== own)
       // Back to what it was: there is nothing left to be undone.
-      done = own.from === value ? rest : [...rest, { cell, from: own.from, to: value, ruled }]
-      if (own.from === value) isBlurred = true
-    } else done = [...done, { cell, from: before, to: value, ruled }]
+      const isBack = textOf(own.from) === value
+      done = isBack ? rest : [...rest, { cell, from: own.from, to, ruled }]
+      if (isBack) isBlurred = true
+    } else done = [...done, { cell, from: before, to, ruled }]
   }
   /**
    * Emptied after a size that waits behind a value there: the value is never sent, and the cell is emptied after the
@@ -374,6 +394,25 @@ function world(
     const isOpening = one?.opens !== undefined
     if (own.includes(record) && !(isOpening ? asked_ : there).has(record)) return
     const wasWaiting = waits()
+    // What they undid before is not done again either, once they have asked for this.
+    const coming = done.at(-1)
+    if (coming?.isComing === true && (way === 'undo' || one === undefined)) {
+      const before = store.seen()
+      store[way](VIEW)
+      const { question, notice, canUndo } = store.seen().undoIn(VIEW.id)
+      if (question !== null) {
+        expect(isBlurred, 'asked instead of told that it is on its way').toBe(true)
+        answerIt(question.id, question.record)
+      }
+      if (isBlurred) {
+        pressedAnywhere()
+        return
+      }
+      count('pressed on the way')
+      expect([canUndo, store.seen().unsaved]).toEqual([true, before.unsaved])
+      if (!wasWaiting) expect(ON_ITS_WAY).toContain(notice?.stayed?.code)
+      return
+    }
     const isWhole = isOpening || one?.moves !== undefined
     const isDeleting = isWhole && (way === 'undo' ? one.from : one.to) === null
     if (isDeleting && !agrees(record, way)) return
@@ -430,12 +469,21 @@ function world(
   // --- a window, which asks the server itself
   const dice = randomOf(seed + 700_000)
   const diceBelow = (n: number): number => Math.floor(dice() * n)
-  /** The same request until there is an answer; null: they do not wait any longer. */
+  const late = randomOf(seed + 900_000)
+  /** The same request until there is an answer; null: they do not wait any longer, and it may yet be done. */
   async function answerTo<T>(work: () => Promise<ApiResult<T>>): Promise<ApiResult<T> | null> {
     for (let tries = 0; tries < 6; tries += 1) {
       await clock.pass(diceBelow(800))
       const luck = dice()
-      if (luck < 0.15) continue
+      if (luck < 0.15) {
+        if (late() > 0.3) continue
+        clock.after(Math.floor(late() * 6000), () => {
+          const before = server.moves.length
+          void work()
+          if (server.moves.length > before) count('window: done late')
+        })
+        return null
+      }
       const result = await work()
       await clock.pass(diceBelow(800))
       if (luck > 0.3) return result
@@ -447,7 +495,35 @@ function world(
   const moved = (record: string, isThere: boolean): void => {
     const [from, to] = isThere ? [null, 'there'] : ['there', null]
     values.set(`${record} @`, to)
-    ;[done, undone] = [[...done, { cell: `${record} @`, from, to, moves: record }], []]
+    const now = { cell: `${record} @`, from, to, moves: record }
+    // Where they left it, and nothing of what they have undone since is lost by it.
+    if (done.some(({ isComing }) => isComing))
+      done = done.map((one) => (one.isComing === true ? now : one))
+    else [done, undone] = [[...done, now], []]
+  }
+  const notMoved = (): void => {
+    done = done.filter(({ isComing }) => isComing !== true)
+  }
+  /** Its own dice: the worlds in which nobody leaves a window stay what they were. */
+  const meanwhile = randomOf(seed + 1_100_000)
+  /** They have left it before the answer, and go on: they press, and type into other records. */
+  const goOn = async (record: string): Promise<void> => {
+    count('window: left on the way')
+    const cell = `${record} @`
+    ;[done, undone] = [[...done, { cell, from: null, to: null, moves: record, isComing: true }], []]
+    for (let i = Math.floor(meanwhile() * 5); i > 0; i -= 1) {
+      const luck = meanwhile()
+      if (luck < 0.35) press('undo')
+      else if (luck < 0.6) press('redo')
+      else {
+        const other = RECORDS.find((id) => id !== record && canType(id))
+        if (other !== undefined) {
+          type(other, 'day', 'something')
+          count('typed on the way')
+        }
+      }
+      await clock.pass(Math.floor(meanwhile() * 600))
+    }
   }
   const deleteIt = async (record: string): Promise<void> => {
     // What the person has typed is written first; a press is not kept until then.
@@ -464,15 +540,21 @@ function world(
     for (let presses = 0; presses < 2; presses += 1) {
       const asked = store.turn()
       const frame = { requestId: newId(), person: PERSON, columns: VIEW.columns, version }
+      const from = { view: VIEW, record, request: frame.requestId }
+      // They go to another page before the answer: that it is not known yet is said at once.
+      const isLeft = dice() < 0.2
+      if (isLeft) {
+        store.removed({ ...from, operation: null, found: 'under_way' }, asked)
+        await goOn(record)
+      }
       const result = await answerTo(() => {
         const before = server.moves.length
         const answer = server.erase('', '', record, frame)
         if (server.moves.length > before) agreed = [...agreed, record]
         return answer
       })
-      const from = { view: VIEW, record }
       if (result?.ok === true) {
-        count('window: deleted')
+        count(isLeft ? 'window: deleted after they left' : 'window: deleted')
         store.removed({ ...from, operation: result.data.operationId }, asked)
         moved(record, false)
         return
@@ -480,10 +562,13 @@ function world(
       if (result === null) {
         count('window: unsure')
         store.removed({ ...from, operation: null }, asked)
+        notMoved()
         isBlurred = true
         return
       }
       expect(others || isBlurred, result.error.code).toBe(true)
+      notMoved()
+      if (isLeft) store.notRemoved(from, asked)
       if (result.error.code === 'record_deleted') store.foundDeleted(record)
       if (result.error.code !== 'version_conflict') return
       version = result.error.recordRefusal?.now?.version ?? 0
@@ -492,17 +577,28 @@ function world(
   const bringBack = async (record: string): Promise<void> => {
     const asked = store.turn()
     const frame = { requestId: newId(), person: PERSON, columns: VIEW.columns }
+    const from = { view: VIEW, record, request: frame.requestId }
+    const isLeft = meanwhile() < 0.3
+    if (isLeft) {
+      store.restored({ ...from, operation: null, row: null, found: 'under_way' }, asked)
+      await goOn(record)
+    }
     const result = await answerTo(() => server.bringBack('', '', record, frame))
     if (result !== null && !result.ok) {
       expect(others || isBlurred, result.error.code).toBe(true)
+      if (isLeft) store.notReturned(from, asked)
+      notMoved()
       return
     }
     const { operationId: operation, record: row } = result?.data ?? {
       ...{ operationId: null, record: null },
     }
-    store.restored({ view: VIEW, record, operation, row }, asked)
-    if (result === null) isBlurred = true
-    else moved(record, true)
+    store.restored({ ...from, operation, row }, asked)
+    if (result === null) {
+      notMoved()
+      isBlurred = true
+    } else moved(record, true)
+    if (isLeft && result !== null) count('window: brought back after they left')
     count(result === null ? 'window: unsure' : 'window: brought back')
   }
   /** Somebody else brings it back between, and both are undone: only the last one brings it back. */
@@ -517,6 +613,17 @@ function world(
       press('undo')
       await clock.pass(2000)
     }
+  }
+  /** One after the other from the same window: the last of them is the first to go again. */
+  const bothBack = async (here: readonly string[]): Promise<void> => {
+    const at = diceBelow(here.length - 1)
+    const two = here.slice(at, at + 2)
+    for (const id of two) await deleteIt(id)
+    const isInBin = (id: string): boolean =>
+      server.records.get(id)?.isDeleted === true && store.seen().heldFrom(id) === null
+    if (!two.every(isInBin)) return
+    for (const id of two) await bringBack(id)
+    count('window: two back')
   }
   const inWindow = async (): Promise<void> => {
     if (others && dice() < 0.2) {
@@ -536,6 +643,10 @@ function world(
     if (others && dice() < 0.2) {
       const record = here[diceBelow(here.length)]
       if (record !== undefined) await deleteTwice(record)
+      return
+    }
+    if (here.length > 1 && dice() < 0.1) {
+      await bothBack(here)
       return
     }
     const [from, work] = back.length > 0 && dice() < 0.5 ? [back, bringBack] : [here, deleteIt]
@@ -602,7 +713,7 @@ function world(
       count(notice.instead.isKnown ? 'of the rule' : 'of whom nobody knows')
       expect(isBlurred, 'something else came back by itself').toBe(true)
     }
-    if (notice?.stayed != null && notice.stayed.code !== 'none') {
+    if (notice?.stayed != null && !SAID_BY_ITSELF.has(notice.stayed.code)) {
       count(notice.stayed.code)
       expect(isBlurred, `${notice.stayed.code} came by itself`).toBe(true)
     }
@@ -720,8 +831,9 @@ function world(
     for (const [cell, value] of values) {
       const [record, spot] = cell.split(' ') as [string, SpotName]
       if (!CELLS.includes(spot)) continue
-      expect(server.records.get(record)?.fields[spot] ?? null, cell).toBe(value)
-      if (!deleted(record)) expect(drawn(record, spot), `${cell} as it is drawn`).toBe(value)
+      expect(server.records.get(record)?.fields[spot] ?? null, cell).toBe(textOf(value))
+      if (!deleted(record))
+        expect(drawn(record, spot), `${cell} as it is drawn`).toBe(textOf(value))
     }
     const { canUndo, canRedo } = store.seen().undoIn(VIEW.id)
     expect([canUndo, canRedo]).toEqual([done.length > 0, undone.length > 0])
@@ -737,15 +849,20 @@ function world(
     for (const [cell, value] of values) {
       const [record, spot] = cell.split(' ') as [string, SpotName]
       if (!CELLS.includes(spot)) continue
-      expect(server.records.get(record)?.fields[spot] ?? null, `${cell} back`).toBe(value)
+      expect(server.records.get(record)?.fields[spot] ?? null, `${cell} back`).toBe(textOf(value))
     }
   }
   return { step, finish, counts }
 }
 
 /** More of them, from another number on: UNDO_RUNS=20000 UNDO_FROM=1000 */
-const RUNS = Number(process.env['UNDO_RUNS'] ?? 600)
+const RUNS = Number(process.env['UNDO_RUNS'] ?? 800)
 const FROM = Number(process.env['UNDO_FROM'] ?? 1)
+/** Each has fallen once, out of the first ones: they always go along. By which of the two worlds it was. */
+const FALLEN: readonly { readonly seed: number; readonly others: boolean }[] = [
+  // typed what the rule had written and an undoing was taking away, typed over it, and undid both
+  { seed: 11_122, others: false },
+]
 /** The longer it goes on, the likelier something happens after which less is known: every third one is short. */
 const stepsOf = (seed: number): number => (seed % 3 === 0 ? 12 : 40)
 
@@ -760,7 +877,9 @@ describe('undone and done again, whatever happens on the way', () => {
     'every cell has in the end what it would have had at once (others type as well: %s)',
     async (others, needed) => {
       const all: Record<string, number> = {}
-      for (let seed = FROM; seed < FROM + RUNS; seed += 1) {
+      const seeds = Array.from({ length: RUNS }, (_, at) => FROM + at)
+      const before = FALLEN.filter((one) => one.others === others).map(({ seed }) => seed)
+      for (const seed of new Set([...before, ...seeds])) {
         const { step, finish, counts } = world(seed, others)
         try {
           for (let i = 0; i < stepsOf(seed); i += 1) await step()
@@ -771,14 +890,17 @@ describe('undone and done again, whatever happens on the way', () => {
         for (const [name, n] of Object.entries(counts)) all[name] = (all[name] ?? 0) + n
       }
       // A few of them alone need not come across everything.
-      if (RUNS < 600) return
+      if (RUNS < 800) return
       const ruled = ['by rule', 'undo by rule', 'redo by rule']
       for (const name of [
         ...[...needed, ...ruled],
         ...['pressed while one waits', 'the same while it is undone'],
         ...['opened', 'deleted', 'not deleted'],
+        ...['window: deleted after they left', 'window: brought back after they left'],
+        'typed on the way',
         ...['window: deleted', 'window: brought back', 'window: held', 'window: answer lost'],
-        ...(others ? ['window: once more'] : []),
+        ...['window: two back', 'window: done late'],
+        ...(others ? ['window: once more'] : ['pressed on the way']),
       ])
         expect(all[name] ?? 0, name).toBeGreaterThan(20)
     },

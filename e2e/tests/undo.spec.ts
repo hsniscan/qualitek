@@ -317,7 +317,9 @@ test('the opening of a row is taken back: asked first, deleted, and brought back
     await expect(said(page)).toHaveText('Geri alındı. W30, Root, Welder 1: K-014 → boş')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await page.keyboard.press('Control+z')
-    await expect(page.getByRole('dialog', { name: 'W30 silinsin mi?' })).toBeVisible()
+    const asked = page.getByRole('dialog', { name: 'W30 silinsin mi?' })
+    // no button of it takes a press before it has been there for a while
+    await expect(button(asked, 'Vazgeç')).toBeEnabled()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(newRow(page)).not.toHaveClass(/is-deleted/)

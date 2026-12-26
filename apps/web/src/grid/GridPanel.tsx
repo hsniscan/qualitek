@@ -29,6 +29,7 @@ import { columnAside } from './keys.ts'
 import { LaterNote } from './LaterNote.tsx'
 import { foldedGroups, layoutOf, rowTop } from './layout.ts'
 import { writeOpen } from './lead.ts'
+import type { RowActs } from './row-acts.ts'
 import { OpenHistory, type RowHistory } from './row-history.ts'
 import { newName } from './row-name.ts'
 import { createRowStore } from './row-store.ts'
@@ -39,6 +40,7 @@ import type { WasInRef } from './use-return.ts'
 import { useKeptPlace, type GridPlace } from './use-kept-place.ts'
 import { useRowHistory } from './use-row-history.tsx'
 import { useRowHeight } from './use-row-height.ts'
+import { useRowMenu } from './use-row-menu.tsx'
 import { useRowPage } from './use-row-page.tsx'
 import { useRoom, viewportOf } from './use-viewport.ts'
 import { useWriting } from './use-writing.tsx'
@@ -60,6 +62,8 @@ export interface GridPanelProps {
   readonly source: RowSource
   /** At the start of the row over the table: search and filters. */
   readonly tools?: ReactNode
+  /** Beside the way to the columns: what shows records that are not in the table. */
+  readonly beside?: ReactNode
   /** At its end: what adds to the table. */
   readonly actions?: ReactNode
   /** Between that row and the table; it keeps its own height, so that the rows stay where they are. */
@@ -103,6 +107,8 @@ export interface GridPanelProps {
   readonly onFind?: ((key: string) => void) | null
   /** Left out: nothing is told of what was changed in a row. */
   readonly history?: RowHistory
+  /** What can be done with a row, beside looking at its history; left out: nothing. */
+  readonly rowActs?: RowActs | undefined
 }
 
 const NOTHING_GIVEN: NewRowProps['given'] = {}
@@ -227,6 +233,9 @@ export function GridPanel(props: GridPanelProps): ReactElement {
       if (row !== null) setRequest({ path, record })
     },
   })
+  const menu = useRowMenu({
+    ...{ context, writes, now, scrollerRef, acts: props.rowActs, onHistory: history.open },
+  })
   const onChoose = (path: string): void => {
     const group = columns.find((column) => column.path === path)?.top?.id
     if (group !== undefined && folded.has(group)) onToggle(group)
@@ -278,6 +287,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
             open={columnsOpen}
             onOpen={setColumnsOpen}
           />
+          {props.beside}
           {actions === undefined && addRow === null ? null : (
             <div className="grid-actions">
               {actions}
@@ -306,6 +316,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
             onEarly={writing.onEarly}
             isPaged={page.isOpen}
             onRowPage={page.open}
+            onRowMenu={menu.onRowMenu}
           />
         </OpenHistory>
         <LaterNote {...{ context, layout, room, now }} />
@@ -359,10 +370,16 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         onRefresh={store.refresh}
         canSort={onSort !== undefined}
         writes={writes}
-        history={history.button}
+        acts={
+          <>
+            {history.button}
+            {menu.button}
+          </>
+        }
         writing={writing.status}
       />
       {history.panel}
+      {menu.menu}
       {page.panel}
     </div>
   )

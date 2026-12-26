@@ -19,14 +19,21 @@ import {
   deletes,
   isOfRecord,
   nextStep,
+  onItsWay,
   type Press,
   type Step,
   type Steps,
   type Way,
   type WholeKind,
 } from './steps.ts'
-import { codeFrom, UNDO_REFUSALS, UNDO_SKIPS, type UndoCode } from './undo-codes.ts'
-import { forgottenNotice, type Notice, type NoticeCell, type Shown } from './undo-notice.ts'
+import { codeFrom, UNDER_WAY, UNDO_REFUSALS, UNDO_SKIPS, type UndoCode } from './undo-codes.ts'
+import {
+  forgottenNotice,
+  movedNotice,
+  type Notice,
+  type NoticeCell,
+  type Shown,
+} from './undo-notice.ts'
 import { settledBehind, versionBefore } from './undo-behind.ts'
 import { openingReverted } from './undo-opening.ts'
 import { failedNotice, fallen, lineOf, noticeOf, workedThrough, writeOf } from './undo-press.ts'
@@ -109,6 +116,14 @@ export function pressed(
   // They have not answered yet; or they have gone to another table instead.
   if (asked?.view === view) return state
   const steps = withoutQuestion(state.steps)
+  const coming = onItsWay(steps, view, way)
+  if (coming !== undefined) {
+    const { record, name, wanted } = coming
+    const did = wanted ?? 'return'
+    const named = name === undefined ? {} : { name }
+    const notice = movedNotice({ id, view, record, ...named }, did, UNDER_WAY[did])
+    return { ...state, steps, notice }
+  }
   const step = nextStep(steps, view, way)
   if (step === undefined)
     return {
@@ -249,7 +264,12 @@ function workedOn(state: WriteState, press: Press, now: number): WriteState {
   if (step === undefined) return fall('no_longer')
   // Typed over, or tried again: what stands there now nobody has asked to be undone.
   if (step.place !== press.place) return fall('no_longer', true)
-  if (step.kind === 'unsure') return fall(UNSURE[step.wanted ?? 'opening'])
+  if (step.kind === 'unsure') {
+    const isInBin = state.deleted.has(step.record)
+    if (step.wanted === 'deletion' && isInBin) return fall('gone_before')
+    if (step.isBack === true && !isInBin) return fall('back_unanswered')
+    return fall(UNSURE[step.wanted ?? 'opening'])
+  }
   // It was not saved when they pressed, so nobody was asked; now it is, and it would be deleted.
   if (deletes(step.kind, press.way) && press.question !== 'yes') return fall('opening', true)
   if (step.left !== undefined) return putBack(state, press, step.left, now)
