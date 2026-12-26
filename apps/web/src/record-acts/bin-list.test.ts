@@ -138,6 +138,43 @@ describe('the list', () => {
     expect([list.seen().rows.length, list.seen().failed]).toEqual([50, null])
   })
 
+  it('that goes round for ever is given up, and closed it asks no more', async () => {
+    const bin = binOf(60, 0)
+    let isRound = false
+    const asks: DeletedAsked[] = []
+    const list = createBinList({
+      ask: async (what) => {
+        asks.push(what)
+        const page = await bin.ask({ ...what, offset: isRound ? 0 : what.offset })
+        return page === null || page === 'busy' ? page : { ...page, hasMore: true }
+      },
+      columns: [],
+    })
+    list.more()
+    await settled()
+    isRound = true
+    list.more()
+    for (let i = 0; i < 20; i += 1) await settled()
+    expect(list.seen()).toMatchObject({ isReading: false, failed: 'unread' })
+    expect(list.seen().rows).toHaveLength(50)
+    expect(asks.length).toBeLessThan(20)
+    const before = asks.length
+    list.more()
+    list.stop()
+    for (let i = 0; i < 20; i += 1) await settled()
+    expect(asks).toHaveLength(before + 1)
+  })
+
+  it('asks for no more columns than the server takes, and always for who and when', async () => {
+    const bin = binOf(1)
+    const columns = Array.from({ length: 199 }, (_, n) => `c${String(n)}`)
+    createBinList({ ask: bin.ask, columns: ['updated_by', ...columns] }).more()
+    await settled()
+    const asked = bin.asked[0]?.columns ?? []
+    expect([asked.length, new Set(asked).size]).toEqual([200, 200])
+    expect(asked.slice(-2)).toEqual(['updated_by', 'updated_at'])
+  })
+
   it('is asked for once at a time, and what comes after it was closed is not shown', async () => {
     const bin = binOf(60)
     const list = createBinList({ ask: bin.ask, columns: [] })

@@ -14,6 +14,8 @@ export type SignOutAnswer = ApiError | 'stayed' | null
 interface Question {
   readonly cells: number
   readonly elsewhere: number
+  /** Beside the cells: records that are still to come back from the bin. */
+  readonly returning: number
   readonly projects: ReadonlyMap<string, number>
   /** One of the cells: it was never open, and only the table knows what was typed for it. */
   readonly loose: TypedEarly | null
@@ -57,9 +59,10 @@ export function useSigningOut(
       const projects = stores?.unsavedIn() ?? NO_PROJECTS
       const loose = desk.loose()
       const cells = (stores?.unsaved() ?? 0) + elsewhere + (loose === null ? 0 : 1)
-      if (cells <= agreed) break
-      if (!(await ask({ cells, elsewhere, projects, loose }))) return 'stayed'
-      agreed = cells
+      const returning = stores?.returning() ?? 0
+      if (cells + returning <= agreed) break
+      if (!(await ask({ cells, elsewhere, returning, projects, loose }))) return 'stayed'
+      agreed = cells + returning
     }
     const failure = await signOut()
     if (failure === null) desk.signedOut()
@@ -91,10 +94,10 @@ function Asked({
   const onLeave = (): void => {
     question.answer(true)
   }
-  const { cells, loose } = question
+  const { cells, returning, loose } = question
   const lost = loose === null ? null : lostText({ t, locale }, { ...loose, isClosed: false })
   // Also before what writing takes is there: with the words of the table alone.
-  if (cells === 1 && lost !== null) {
+  if (cells === 1 && returning === 0 && lost !== null) {
     return (
       <ConfirmDialog
         title={t('table_leaving_title')}

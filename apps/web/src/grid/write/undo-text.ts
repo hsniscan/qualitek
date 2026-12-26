@@ -51,6 +51,7 @@ type Whole =
   | 'return_unsure'
   | 'gone_before'
   | 'returning'
+  | 'deleting'
   | 'still_in_bin'
   | 'returned_before'
   | 'back_unanswered'
@@ -176,6 +177,10 @@ export function noticeText(
       : of(['changed_now', 'changed_now_redo'])
   }
   const wholeText = (code: Whole): string => {
+    if (notice.many !== undefined)
+      return say(code === 'not_returned' ? 'not_returned_many' : 'return_unsure_many', {
+        n: notice.many,
+      })
     switch (code) {
       case 'undo_unknown':
         return placedAt(say(of(['undo_unknown', 'redo_unknown'])), stayed?.cells ?? [])
@@ -190,6 +195,7 @@ export function noticeText(
       case 'return_unsure':
       case 'gone_before':
       case 'returning':
+      case 'deleting':
       case 'still_in_bin':
       case 'returned_before':
       case 'back_unanswered':
@@ -204,7 +210,8 @@ export function noticeText(
     }
   }
   // It is on its way: nothing has failed.
-  if (stayed?.code === 'returning') return { done: wholeText('returning'), failed: '' }
+  if (stayed?.code === 'returning' || stayed?.code === 'deleting')
+    return { done: wholeText(stayed.code), failed: '' }
   const failed =
     stayed === null
       ? ''

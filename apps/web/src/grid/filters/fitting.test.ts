@@ -56,6 +56,10 @@ describe('the look of the row', () => {
     const least = 140 + row.buttons.reduce((sum, one) => sum + one.least + 8, 0) - 8
     expect(rowLook(row, { width: least, taken: 224 })).toBe('tight')
     expect(rowLook(row, { width: least - 1, taken: 224 })).toBe('wrapped')
+    // beside an icon that has taken the place of a word the search gives way further
+    const short = { ...row, isShort: true }
+    expect(rowLook(short, { width: least - 12, taken: 224 })).toBe('tight')
+    expect(rowLook(short, { width: least - 13, taken: 224 })).toBe('wrapped')
   })
 
   it('goes on in another row where none of the filters would stand in the one', () => {

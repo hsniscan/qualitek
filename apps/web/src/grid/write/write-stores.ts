@@ -55,6 +55,8 @@ export interface WriteStores {
    * that were not opened since the page was loaded.
    */
   readonly unsaved: () => number
+  /** So many records are still to come back that they have asked for: what waits its turn is not done after that. */
+  readonly returning: () => number
   /** The same by project: the person is told where they are, for nothing is sent of one that is not open. */
   readonly unsavedIn: () => ReadonlyMap<string, number>
   /** Told whenever those may be others. */
@@ -96,6 +98,8 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
     return new Map([...all].filter(([, cells]) => cells > 0))
   }
   const unsaved = (): number => [...unsavedIn().values()].reduce((sum, cells) => sum + cells, 0)
+  const returning = (): number =>
+    [...stores.values()].reduce((sum, store) => sum + store.seen().returning, 0)
   const watchers = new Set<() => void>()
   const tellWatchers = (): void => {
     for (const watcher of [...watchers]) watcher()
@@ -134,7 +138,7 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
     })
   }
   const beforeLeaving = (event: Event): void => {
-    if (unsaved() > 0) event.preventDefault()
+    if (unsaved() + returning() > 0) event.preventDefault()
   }
 
   function forget(): void {
@@ -215,6 +219,7 @@ export function createWriteStores(options: WriteStoresOptions): WriteStores {
       }
     },
     unsaved,
+    returning,
     unsavedIn,
     watch: (listener) => {
       watchers.add(listener)

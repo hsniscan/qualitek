@@ -83,6 +83,10 @@ describe('what the record says', () => {
     const columns = COLUMNS.slice(0, 3) as TableView['columns']
     expect(columnsAsked(view({ columns }))).toEqual(['rule_no', 'low', 'brake.share', 'rope.share'])
     expect(columnsAsked(view({ form: null }))).toEqual(COLUMNS.map(({ path }) => path))
+    // the server takes no more than so many: those of the table come first
+    const many = Array.from({ length: 199 }, (_, n) => column(`c${String(n)}`))
+    const asked = columnsAsked(view({ columns: many as TableView['columns'] }))
+    expect([asked.length, asked.slice(0, 199)]).toEqual([200, many.map(({ path }) => path)])
   })
 })
 

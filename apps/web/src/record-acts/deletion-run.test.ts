@@ -2,7 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../api/contract.ts'
 import type { ReadRecord, WroteRecord } from '../api/records-client.ts'
 import type { GridRow } from '../grid/types.ts'
-import { held, noticeOf, saved, stored, undo, type Held } from '../grid/write/test-held.ts'
+import {
+  held,
+  noticeOf,
+  redo,
+  saved,
+  seenIn,
+  stored,
+  undo,
+  type Held,
+} from '../grid/write/test-held.ts'
 import { erase, isDeleted, seesDeleted } from '../grid/write/test-window.ts'
 import { failure, PERSON, rowOfFields, VIEW } from '../grid/write/test-writes.ts'
 import { HOLD_MS } from '../ui/hold.ts'
@@ -426,9 +435,36 @@ describe('the table is taken away while it is on its way', () => {
 
   it('until the answer it is the last thing they have done, and "Undo" does not go past it', async () => {
     const one = await left()
-    expect([one.stage(), says(one)]).toEqual(['sent', 'deletion_unsure'])
+    expect([one.stage(), says(one)]).toEqual(['sent', 'deleting'])
+    for (const press of [undo, undo, redo, undo]) {
+      press(one)
+      expect([says(one), noticeOf(one)?.name, one.undos]).toEqual(['deleting', 'A / r1', []])
+    }
+    expect(seenIn(one)).toMatchObject({ canUndo: true, canRedo: false, question: null })
+    // nor is it theirs to be deleted once more in another window
+    expect(one.store.seen().heldFrom('r1')).toBe('saving')
+    // the answer makes it the step it always was
+    await pass(PAUSE_MS)
+    expect([seesDeleted(one), one.store.seen().heldFrom('r1')]).toEqual([['r1'], null])
     undo(one)
-    expect([says(one), one.undos]).toEqual(['deletion_unsure', []])
+    await one.lastUndo().answer()
+    expect([isDeleted(one), stored(one.server, 'r2', 'day')]).toEqual([false, 'OLDER'])
+  })
+
+  it('what they undo of what was typed since can be done again, whatever the answer is', async () => {
+    for (const answers of [[], [failure('forbidden')]]) {
+      const one = await left(...answers)
+      await saved(one, 'r3', 'day', 'SINCE')
+      undo(one)
+      await one.lastUndo().answer()
+      undo(one)
+      expect([says(one), seenIn(one).canRedo]).toEqual(['deleting', true])
+      await pass(PAUSE_MS)
+      expect(seenIn(one).canRedo).toBe(true)
+      redo(one)
+      await one.lastUndo().answer()
+      expect(stored(one.server, 'r3', 'day')).toBe('SINCE')
+    }
   })
 
   it('done: that is said, and it is one step, before what was typed since', async () => {
@@ -465,14 +501,14 @@ describe('the table is taken away while it is on its way', () => {
     },
   )
 
-  it('no answer: it stays unknown, or still there, and is said once', async () => {
+  it('no answer: it is not on its way for ever, but unknown, or still there', async () => {
     const one = await left(failure('network_error'))
     one.reads.push(failure('network_error'))
-    const before = noticeOf(one)?.id
+    expect(says(one)).toBe('deleting')
     await pass(PAUSE_MS)
-    expect([says(one), noticeOf(one)?.id, one.told]).toEqual([
-      ...['deletion_unsure', before, ['closed, rows unsure']],
-    ])
+    expect([says(one), one.told]).toEqual(['deletion_unsure', ['closed, rows unsure']])
+    undo(one)
+    expect([says(one), one.undos]).toEqual(['deletion_unsure', []])
     const other = await left(failure('network_error'))
     await pass(PAUSE_MS)
     expect(says(other)).toBe('still_there')

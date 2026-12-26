@@ -2,6 +2,7 @@ import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { RecordRefusal } from '../api/record-refusals.ts'
 import type { ReadRecord, RecordDeletion, WroteRecord } from '../api/records-client.ts'
 import type { GridRow } from '../grid/types.ts'
+import type { Found } from '../grid/write/bin.ts'
 import type { WriteStore } from '../grid/write/write-store.ts'
 import type { WriteView } from '../grid/write/write-state.ts'
 import { askSurely, lookAfter, type Outcome } from '../modules/sure-request.ts'
@@ -128,17 +129,12 @@ export function createDeletionRun(options: DeletionOptions): DeletionRun {
     onEnd(rows)
   }
   /** What is said to the queue of one request: the last of it holds. */
-  const tell = (
-    { turn, requestId }: Request,
-    operation: string | null,
-    found?: 'gone' | 'there',
-  ): void => {
+  const tell = ({ turn, requestId }: Request, operation: string | null, found?: Found): void => {
     store.removed({ ...{ view, record, operation, found, request: requestId }, ...named }, turn)
   }
   /** Nobody knows whether it is there: that is said, and "Undo" does not go past it. */
   const unsure = (mine: Request, isThere = false): void => {
-    // It was said when they left, and nothing more is known.
-    if (!isLeft || isThere) tell(mine, null, isThere ? 'there' : undefined)
+    tell(mine, null, isThere ? 'there' : undefined)
     rows = 'unsure'
   }
 
@@ -263,7 +259,7 @@ export function createDeletionRun(options: DeletionOptions): DeletionRun {
       if (isOver || isLeft) return
       isLeft = true
       // Whoever comes back before the answer finds it as the last thing they did.
-      if (request !== null) tell(request, null)
+      if (request !== null) tell(request, null, 'under_way')
     },
   }
 }

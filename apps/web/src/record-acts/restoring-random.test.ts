@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { held, noticeOf, saved, seenIn, undo } from '../grid/write/test-held.ts'
+import { held, noticeOf, redo, saved, seenIn, undo } from '../grid/write/test-held.ts'
 import { isDeleted, readOf } from '../grid/write/test-window.ts'
 import { failure, PERSON, VIEW } from '../grid/write/test-writes.ts'
 import { createRestoringRun, type RestoringRun } from './restoring-run.ts'
@@ -30,6 +30,10 @@ interface Step {
   readonly record: string
   /** It is known to have come back, and by which operation. */
   readonly isSure: boolean
+  /** The window has gone, and it will still be told what came of it. */
+  readonly isComing: boolean
+  /** It was seen there, and only by which operation nobody knows. */
+  readonly isThere: boolean
   readonly request: string | undefined
 }
 
@@ -52,6 +56,8 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
   let presses = 0
   let run: RestoringRun | null = null
   const now = (): RestoringRun | null => run
+  /** Something was undone since the last of them was told: that can be done again. */
+  let isUndone = false
   /** Requests "Undo" has come by: they were asked about it, or told that nobody knows. */
   const met = new Set<string>()
   /** Null: the older cell is as they wrote it. Else what had been asked for until it was undone. */
@@ -74,29 +80,37 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
     },
   })
 
-  /** Of the window that is open: what the queue was told is back, or may be. */
-  let toldHere = new Set<string>()
+  /** What the queue was told is back, or may be: by the window that is open, or by one before it. */
+  const told = new Set<string>()
+  /** By hand: what they have done with the record last, as far as it is known, has brought it back. */
+  const isOwn = (record: string): boolean => {
+    const last = steps.findLast((one) => one.record === record && !one.isComing)
+    return last !== undefined && (last.isSure || last.isThere)
+  }
 
   const open = (): void => {
-    toldHere = new Set()
-    const mineTold = toldHere
     const restored: typeof store.restored = (moved, asked) => {
       // said once more of the same request, it stays where it stands
       const { record, operation, request = '', found } = moved
-      const step = { record, isSure: operation !== null, request }
-      const isThere = steps.some((other) => other.request === request)
-      steps = isThere
+      const isThere = operation === null && moved.row !== null
+      const [isSure, isComing] = [operation !== null, found === 'under_way']
+      const step = { record, isSure, isComing, isThere, request }
+      const isKnown = steps.some((other) => other.request === request)
+      steps = isKnown
         ? steps.map((other) => (other.request === request ? step : other))
         : [...steps, step]
+      if (!isKnown) isUndone = false
       const what = moved.row === null ? (found ?? 'unsure') : 'there'
       count(operation === null ? what : 'back')
       lastTold.set(request, operation === null ? what : 'back')
-      mineTold.add(record)
+      told.add(record)
       store.restored(moved, asked)
     }
     const notReturned: typeof store.notReturned = (moved, asked) => {
+      const { found, many = 1 } = moved
+      if (found !== undefined) expect(found).toBe(isOwn(moved.record) ? 'own' : 'there')
       steps = steps.filter(({ request }) => request !== moved.request)
-      count('not back')
+      count(found ?? (many > 1 ? 'several not back' : 'not back'))
       store.notReturned(moved, asked)
     }
     run = createRestoringRun({
@@ -138,6 +152,18 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
       await one.lastUndo().answer()
       return
     }
+    if (last.isComing) {
+      // However often they press, and whichever way: it is only said, and nothing is changed.
+      const presses = isUndone ? [undo] : [undo, redo]
+      for (const press of [undo, ...presses, undo]) {
+        press(one)
+        expect(seenIn(one)).toMatchObject({ question: null, now: null, canUndo: true })
+        expect(noticeOf(one)).toMatchObject({ record: last.record, stayed: { code: 'returning' } })
+      }
+      expect(server.moves).toHaveLength(before)
+      count('pressed on the way')
+      return
+    }
     if (!last.isSure) {
       expect(question).toBeNull()
       expect(['return_unsure', 'back_unanswered']).toContain(noticeOf(one)?.stayed?.code)
@@ -151,6 +177,7 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
     store.answer(question?.id ?? '', isYes)
     if (!isYes) return
     count('undone')
+    isUndone = true
     met.add(last.request ?? '')
     steps = steps.slice(0, -1)
     await one.lastUndo().answer()
@@ -195,9 +222,12 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
   const stages = now()?.seen().stages ?? new Map<string, never>()
   for (const [id, { is }] of stages) {
     expect(is, id).not.toBe('sent')
-    if (is === 'back') expect(toldHere.has(id), `${id} is said to be back`).toBe(true)
+    if (is === 'back') expect(told.has(id), `${id} is said to be back`).toBe(true)
   }
   now()?.close()
+  // whatever came or did not, nothing is on its way for ever
+  expect(steps.filter(({ isComing }) => isComing)).toEqual([])
+  expect(store.seen().returning).toBe(0)
   expect(requests.size).toBeLessThanOrEqual(presses)
   for (let left = 200; !isOlderUndone() && left > 0; left -= 1) await undoNow()
   expect(isOlderUndone()).toBe(true)
@@ -213,8 +243,19 @@ it('whatever comes, nothing is done unasked and nothing is said that is not know
   }
   if (RUNS < 200) return
   for (const name of [
-    ...['pressed', 'back', 'unsure', 'in_bin', 'under_way', 'not back', 'lost', 'undone'],
+    ...[
+      'pressed',
+      'pressed on the way',
+      'back',
+      'unsure',
+      'in_bin',
+      'under_way',
+      'not back',
+      'lost',
+      'undone',
+    ],
+    ...['own', 'several not back'],
     ...['late', 'late, after it was seen in the bin', 'somebody else', 'closed on the way'],
   ])
-    expect(counts.get(name) ?? 0, name).toBeGreaterThan(name.includes('seen') ? 5 : 20)
+    expect(counts.get(name) ?? 0, name).toBeGreaterThan(/seen|several/.test(name) ? 5 : 20)
 }, 600_000)

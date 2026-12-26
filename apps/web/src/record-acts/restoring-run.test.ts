@@ -1,11 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../api/contract.ts'
 import type { ReadRecord, WroteRecord } from '../api/records-client.ts'
-import { held, noticeOf, saved, seenIn, stored, undo, type Held } from '../grid/write/test-held.ts'
+import {
+  held,
+  noticeOf,
+  redo,
+  saved,
+  seenIn,
+  stored,
+  undo,
+  type Held,
+} from '../grid/write/test-held.ts'
 import { answer, erase, isDeleted, readOf } from '../grid/write/test-window.ts'
 import { failure, PERSON, VIEW } from '../grid/write/test-writes.ts'
 import { HOLD_MS } from '../ui/hold.ts'
-import { createRestoringRun, type RestoringRun, type RowStage } from './restoring-run.ts'
+import {
+  createRestoringRun,
+  type RestoringOptions,
+  type RestoringRun,
+  type RowStage,
+} from './restoring-run.ts'
 
 // Bringing records back from the bin (decision 0023, NK-3 §3): once however they press, never said to be back, or not to
 // be, when nobody knows, and always the last thing they have done.
@@ -26,6 +40,8 @@ interface Asked extends Held {
   readonly answers: (ApiResult<WroteRecord> | 'lost after it was done')[]
   readonly told: string[]
   readonly press: (record?: string) => void
+  /** Another window, with a list from before. */
+  readonly again: () => RestoringRun
   readonly stage: (record?: string) => RowStage | undefined
   /** The next answers wait for it. */
   hold: Promise<void> | null
@@ -45,7 +61,7 @@ async function asked(before?: (one: Held) => Promise<void>): Promise<Asked> {
   const answers: Asked['answers'] = []
   const told: string[] = []
   let ids = 0
-  const run = createRestoringRun({
+  const options: RestoringOptions = {
     ...{ store: one.store, view: VIEW },
     newId: () => {
       ids += 1
@@ -70,14 +86,16 @@ async function asked(before?: (one: Held) => Promise<void>): Promise<Asked> {
       told.push(`session: ${whose}`)
       return Promise.resolve()
     },
-    onReturned: () => told.push('read again'),
+    onReturned: (isGone) => told.push(isGone ? 'read where it stands' : 'read again'),
     onEnd: () => told.push('closed'),
-  })
+  }
+  const run = createRestoringRun(options)
   const all: Asked = {
     ...{ ...one, run, sent, answers, told, hold: null, isSilent: false, reads: [] },
     press: (record = 'r1') => {
       run.press({ id: record, key: `A / ${record}` })
     },
+    again: () => createRestoringRun(options),
     stage: (record = 'r1') => run.seen().stages.get(record),
   }
   return all
@@ -348,7 +366,7 @@ describe('no answer', () => {
       one.run.close()
       expect(noticeOf(one)).toMatchObject({ record: 'r1', stayed: { code: 'still_in_bin' } })
       expect(one.told).toEqual(
-        how === 'leave' ? ['closed', 'read again'] : ['read again', 'closed'],
+        how === 'leave' ? ['closed', 'read where it stands'] : ['read again', 'closed'],
       )
       // the server comes to it only now
       const { requestId = '' } = one.sent[0] ?? {}
@@ -407,12 +425,19 @@ describe('the window is closed', () => {
     expect(one.told).toEqual(['closed'])
     expect(noticeOf(one)).toMatchObject({ record: 'r1', stayed: { code: 'returning' } })
     await pass(PAUSE_MS)
-    expect(one.told).toEqual(['closed', 'read again'])
+    expect(one.told).toEqual(['closed', 'read where it stands'])
     expect(noticeOf(one)).toMatchObject({ record: 'r1', moved: 'return', stayed: null })
+    expect(one.store.returnedSince(VIEW.id, 0)).toEqual(['r1'])
+    expect(one.store.returnedSince('another table', 0)).toEqual([])
     // closed by the browser as well, it is as if once
     one.run.close()
     one.run.leave()
     expect(one.told).toHaveLength(2)
+    // gone again it is not missing in the list
+    undo(one)
+    answer(one)
+    await one.lastUndo().answer()
+    expect(one.store.returnedSince(VIEW.id, 0)).toEqual([])
   })
 
   it('of several what did not come back is said last: only one of them stays in the line', async () => {
@@ -435,7 +460,59 @@ describe('the window is closed', () => {
     one.run.close()
     await pass(0)
     expect(noticeOf(one)).toMatchObject({ record: 'r1', stayed: { code: 'returned_before' } })
-    expect(one.told).toEqual(['closed', 'read again'])
+    expect(one.told).toEqual(['closed', 'read where it stands'])
+    expect(one.store.returnedSince(VIEW.id, 0)).toEqual(['r1'])
+    undo(one)
+    expect(one.lastUndo().record?.id).toBe('r2')
+  })
+
+  it('several did not come back: how many, and not the last of them alone', async () => {
+    const one = await asked((store) => saved(store, 'r2', 'day', 'D1'))
+    one.answers.push(failure('key_taken'))
+    for (const id of ['r1', 'r2', 'r3']) one.press(id)
+    one.run.close()
+    one.answers.push(failure('key_taken'))
+    await pass(0)
+    expect(one.server.moves).toEqual(['r3 there'])
+    expect(noticeOf(one)).toMatchObject({ many: 2, stayed: { code: 'not_returned' } })
+    // and one of which nobody knows is no refusal
+    const other = await asked()
+    other.isSilent = true
+    other.answers.push(failure('key_taken'), failure('network_error'), failure('network_error'))
+    for (const id of ['r1', 'r2']) other.press(id)
+    other.run.close()
+    await pass(PAUSE_MS)
+    expect(noticeOf(other)).toMatchObject({ many: 2, stayed: { code: 'return_unsure' } })
+  })
+
+  it('brought back by an older press of theirs: that is said, and not that somebody else has done it', async () => {
+    const one = await asked((store) => saved(store, 'r2', 'day', 'D1'))
+    let go = (): void => undefined
+    one.hold = new Promise((resolve) => {
+      go = resolve
+    })
+    one.press()
+    await pass(0)
+    one.run.close()
+    const second = one.again()
+    second.press({ id: 'r1', key: 'A / r1' })
+    expect(second.seen().stages.get('r1')).toEqual({ is: 'refused', reason: 'saving' })
+    expect(one.sent).toHaveLength(1)
+    go()
+    await pass(HOLD_MS)
+    // the list in the second window still has it
+    second.press({ id: 'r1', key: 'A / r1' })
+    await pass(0)
+    expect(second.seen().stages.get('r1')).toEqual({ is: 'back', key: 'A / r1', lost: [] })
+    const third = one.again()
+    third.press({ id: 'r1', key: 'A / r1' })
+    third.close()
+    await pass(0)
+    expect(noticeOf(one)).toMatchObject({ record: 'r1', moved: 'return', stayed: null })
+    undo(one)
+    expect(seenIn(one).question?.record).toBe('r1')
+    answer(one)
+    await one.lastUndo().answer()
     undo(one)
     expect(one.lastUndo().record?.id).toBe('r2')
   })
@@ -455,6 +532,44 @@ describe('the window is closed', () => {
     expect(one.server.moves).toHaveLength(2)
   })
 
+  it('what was typed since is undone first and done again, and it stays where it stood', async () => {
+    const one = await asked((store) => saved(store, 'r2', 'day', 'D1'))
+    let go = (): void => undefined
+    one.hold = new Promise((resolve) => {
+      go = resolve
+    })
+    one.press('r1')
+    one.run.close()
+    one.server.backByOther('r3')
+    one.refresh()
+    await saved(one, 'r3', 'day', 'SINCE')
+    undo(one)
+    await one.lastUndo().answer()
+    undo(one)
+    expect(noticeOf(one)).toMatchObject({ record: 'r1', stayed: { code: 'returning' } })
+    go()
+    await pass(0)
+    // the answer is nothing they have done just now: what they undid can still be done again
+    redo(one)
+    await one.lastUndo().answer()
+    expect(stored(one.server, 'r3', 'day')).toBe('SINCE')
+    undo(one)
+    await one.lastUndo().answer()
+    undo(one)
+    expect(seenIn(one).question?.record).toBe('r1')
+  })
+
+  it('the rights change on the way: it is still on its way, and nothing is named', async () => {
+    const one = await asked((store) => saved(store, 'r2', 'day', 'D1'))
+    one.hold = new Promise(() => undefined)
+    one.press('r1')
+    one.run.close()
+    one.store.forgetRead()
+    undo(one)
+    expect(noticeOf(one)).toMatchObject({ stayed: { code: 'returning' } })
+    expect([noticeOf(one)?.name, one.undos]).toEqual([undefined, []])
+  })
+
   it('taken away with the page, "Undo" before the answer is about it, and not about what is older', async () => {
     const one = await asked((store) => saved(store, 'r2', 'day', 'D1'))
     let go = (): void => undefined
@@ -465,15 +580,17 @@ describe('the window is closed', () => {
     one.press('r3')
     await pass(0)
     one.run.leave()
-    for (const record of ['r3', 'r1']) {
-      undo(one)
-      expect(noticeOf(one)).toMatchObject({ record, stayed: { code: 'return_unsure' } })
+    expect(one.store.seen().returning).toBe(2)
+    for (const press of [undo, undo, redo, undo]) {
+      press(one)
+      expect(noticeOf(one)).toMatchObject({ record: 'r3', stayed: { code: 'returning' } })
     }
-    expect(one.undos).toEqual([])
+    expect([one.undos, seenIn(one).question]).toEqual([[], null])
     go()
     await pass(0)
     // now it is known, and each of them is one step
     expect(one.server.moves).toEqual(['r1 there', 'r3 there'])
+    expect(one.store.seen().returning).toBe(0)
     for (const record of ['r3', 'r1']) {
       undo(one)
       expect(seenIn(one).question?.record).toBe(record)

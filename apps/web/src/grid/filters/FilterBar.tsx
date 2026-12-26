@@ -3,16 +3,10 @@ import { ChevronDownIcon } from '../../ui/icons.tsx'
 import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
 import type { GridColumn } from '../types.ts'
+import { endsLook, type EndsLook, type FilterRow } from './ends-look.ts'
 import { FilterEditor } from './FilterEditor.tsx'
 import { FilterPanel } from './FilterPanel.tsx'
-import {
-  buttonWidth,
-  fittingFilters,
-  leastWidth,
-  rowLook,
-  type RowButton,
-  type RowLook,
-} from './fitting.ts'
+import { buttonWidth, fittingFilters, leastWidth, rowLook, type RowButton } from './fitting.ts'
 import { Popup } from './Popup.tsx'
 import { isNarrowed, withFilter, type FilterValue, type TableQuery } from './query.ts'
 import { SavedChoices, type SavedOption } from './SavedChoices.tsx'
@@ -155,12 +149,6 @@ function SmallBar({
   )
 }
 
-interface FilterRow {
-  /** The places of the filters that stand in it. */
-  readonly inRow: readonly number[]
-  readonly look: RowLook
-}
-
 /** The boxes that are no field of the table; a path has no space in it. */
 const SAVED = ' saved'
 const MORE = ' more'
@@ -175,7 +163,7 @@ function WideBar({
   const { context, saved, savedId, onSaved, filters, isNarrowed: hasFilters, onClear } = parts
   const { t } = context
   const rowRef = useRef<HTMLDivElement>(null)
-  const { bar, beside } = useBarRoom(rowRef)
+  const { bar, ...ends } = useBarRoom(rowRef)
   /** One box at a time; a filter stands in the row while its box is open, also when it is empty. */
   const [open, setOpen] = useState<string | null>(null)
   const toggle = useCallback(
@@ -208,7 +196,11 @@ function WideBar({
       ? buttonWidth(one.name)
       : leastWidth(t('filter_set', { name: one.name, value: '' }), textOf(one))
   const named = (text: string): RowButton => ({ text, least: buttonWidth(text) })
-  const rowOf = (width: number, hasSearch: boolean): FilterRow => {
+  const rowOf = (
+    { width, least, isShort }: EndsLook,
+    hasSearch: boolean,
+    opened: string | null = open,
+  ): FilterRow => {
     const fixed = (hasSearch ? SEARCH_WIDTH : 0) + (hasFilters ? CLEAR_WIDTH : 0)
     const room = { width, taken: fixed + (saved.length === 0 ? 0 : buttonWidth(savedText) + 8) }
     const fitting = (openPath: string | null): readonly number[] =>
@@ -219,7 +211,7 @@ function WideBar({
         })),
         room,
       )
-    const inRow = fitting(open)
+    const inRow = fitting(opened)
     const buttons = [
       ...(saved.length === 0 ? [] : [named(savedText)]),
       ...filters.flatMap((one, at) =>
@@ -230,14 +222,20 @@ function WideBar({
     // Asked without the open one: the rows do not change under a box that opens.
     const hasNone = filters.length > 0 && fitting(null).length === 0
     const look = rowLook(
-      { hasSearch, buttons, hasNone, canClear: hasFilters },
-      { width, taken: fixed },
+      { hasSearch, isShort, buttons, hasNone, canClear: hasFilters },
+      { width: least, taken: fixed },
     )
     return { inRow, look }
   }
-  const one = rowOf(beside, search !== null)
+  const hasSearch = search !== null
+  // Asked without the open one: nothing at the end of the bar changes with it.
+  const beside = endsLook(ends, (asked) => rowOf(asked, hasSearch, null))
+  const { isShort } = beside
+  const one = rowOf(beside, hasSearch)
   const isSplit = one.look === 'wrapped'
-  const { inRow, look: row } = isSplit ? rowOf(bar, false) : one
+  const { inRow, look: row } = isSplit
+    ? rowOf({ width: bar, least: bar, isShort: false }, false)
+    : one
   const others = filters.filter((_, at) => !inRow.includes(at))
   const look = (isSet: boolean): string =>
     ['button-secondary', 'filter-button', ...(isSet ? ['filter-set'] : [])].join(' ')
@@ -245,7 +243,11 @@ function WideBar({
   return (
     <div
       ref={rowRef}
-      className={['grid-filters', `is-${row}`, ...(isSplit ? ['is-split'] : [])].join(' ')}
+      className={[
+        ...['grid-filters', `is-${row}`],
+        ...(isSplit ? ['is-split'] : []),
+        ...(isShort ? ['has-short-ends'] : []),
+      ].join(' ')}
     >
       {search}
       <div className="filter-row">

@@ -103,6 +103,8 @@ export function StatusRow(props: StatusRowProps): ReactElement {
   const { columns, frozenCount } = layout
   const [from, end] = now?.columns ?? [frozenCount, frozenCount]
   const column = now?.active == null ? undefined : columns[now.active.column]
+  const active =
+    column === undefined ? undefined : activeText(props, column).join(t('list_separator'))
   const step = (way: 1 | -1, isOver: boolean): ReactElement => (
     <button
       type="button"
@@ -123,7 +125,7 @@ export function StatusRow(props: StatusRowProps): ReactElement {
         {countText(context, seen)}
       </p>
       {seen.readAt === null ? null : (
-        <div className="grid-read">
+        <div className={seen.isMoved ? 'grid-read is-moved' : 'grid-read'}>
           <span role="status">{seen.isMoved ? t('grid_moved') : null}</span>
           {seen.isMoved ? null : (
             <span>{t('grid_read_at', { time: timeText(seen.readAt, context.locale) })}</span>
@@ -144,8 +146,8 @@ export function StatusRow(props: StatusRowProps): ReactElement {
       ) : null}
       <div className="grid-now">
         {/* The cell itself is read out; this line is for the eye. */}
-        <p className="grid-active" aria-hidden="true">
-          {column === undefined ? null : activeText(props, column).join(t('list_separator'))}
+        <p className="grid-active" aria-hidden="true" title={active}>
+          {active}
         </p>
         <div className="grid-acts">{props.acts}</div>
       </div>

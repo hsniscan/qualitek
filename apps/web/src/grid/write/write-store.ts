@@ -10,6 +10,8 @@ import {
   type Found,
   type Moved,
   type MovedAt,
+  type Several,
+  type There,
 } from './bin.ts'
 import { changesOf, linkEdit, linksAt, type CellSpot, type SpotValue } from './cell-spot.ts'
 import {
@@ -140,6 +142,8 @@ export interface WriteStore {
   readonly saw: (view: WriteView, rows: readonly SeenRow[], turn: number) => void
   /** Records this person has written since; on their way too: the server may have them already. */
   readonly changedSince: (turn: number) => ReadonlySet<string>
+  /** Those of the table that have come back since, though nobody was in the window any more. */
+  readonly returnedSince: (view: string, turn: number) => readonly string[]
 
   /** The cell is opened: what stands there now is what the new value is compared with. */
   readonly open: (at: CellAt) => void
@@ -212,15 +216,15 @@ export interface WriteStore {
   readonly notRemoved: (record: Omit<MovedRecord, 'operation'>, asked: number) => void
   /** The same of one that was brought back; undoing that deletes it again, and asks. `row`: as the answer has it. */
   readonly restored: (
-    record: MovedRecord & { readonly row: SeenRow | null; readonly found?: Awaited | undefined },
+    record: MovedRecord &
+      Several & { readonly row: SeenRow | null; readonly found?: Awaited | undefined },
     asked: number,
   ) => void
   /**
-   * The server refused that, and nobody was in the window any more to read it. `found`: somebody else had brought it
-   * back.
+   * The server refused that, and nobody was in the window any more to read it. `found`: it was there already.
    */
   readonly notReturned: (
-    record: Omit<MovedRecord, 'operation'> & { readonly found?: 'there' | undefined },
+    record: Omit<MovedRecord, 'operation'> & Several & { readonly found?: There | undefined },
     asked: number,
   ) => void
   /**
@@ -693,6 +697,12 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
         ...state.saved.filter((one) => one.turn > since).map(({ record }) => record),
         ...state.queue.filter(({ phase }) => phase === 'sent').map(({ record }) => record),
       ]),
+    returnedSince: (view, since) =>
+      state.saved
+        .filter((one) => one.turn > since && one.isBackIn === view)
+        .map(({ record }) => record)
+        // Undone, or deleted by somebody else since: it is not missing any more.
+        .filter((record) => !state.deleted.has(record)),
     open: untilEnd((at) => {
       const row = lookAt(at)
       change({ ...state, queue: opened(state.queue, typedAt(at), row, fresh()) })

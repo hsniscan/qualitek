@@ -52,6 +52,10 @@ export interface BinListOptions {
 }
 
 const PAGE_ROWS = 50
+/** The server is not asked for more of them at once. */
+export const MOST_COLUMNS = 200
+/** Beside those it takes to come past all that is there already. */
+const SPARE_QUESTIONS = 10
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 const deletedOf = (row: GridRow): DeletedRecord => ({
@@ -66,7 +70,9 @@ function untilOf(at: string): string | undefined {
   return Number.isNaN(time) ? undefined : new Date(time + 1).toISOString()
 }
 
-export function createBinList({ ask, columns }: BinListOptions): BinList {
+export function createBinList({ ask, columns: wanted }: BinListOptions): BinList {
+  const others = wanted.filter((path) => path !== BY && path !== AT)
+  const columns = [...others.slice(0, MOST_COLUMNS - 2), BY, AT]
   let seen: BinSeen = { rows: [], hasMore: true, isReading: false, failed: null }
   let isOver = false
   const listeners = new Set<() => void>()
@@ -85,22 +91,27 @@ export function createBinList({ ask, columns }: BinListOptions): BinList {
     const until = untilOf(seen.rows.at(-1)?.at ?? '')
     const known = new Set(seen.rows.map(({ row }) => row.id))
     let last: string | undefined
-    for (let offset = 0; ;) {
+    let offset = 0
+    // Each page comes one short of its length further. When it never ends it is said that it could not be read.
+    const most = 2 * Math.ceil(known.size / (PAGE_ROWS - 1)) + SPARE_QUESTIONS
+    for (let left = most; left > 0; left -= 1) {
       const page = await ask({
-        ...{ columns: [...columns, BY, AT], offset, limit: PAGE_ROWS },
+        ...{ columns, offset, limit: PAGE_ROWS },
         ...(until === undefined ? {} : { until }),
       })
-      if (page === null || page === 'busy') return page
+      if (isOver || page === null) return null
+      if (page === 'busy') return page
       if (last !== undefined && page.rows[0]?.id !== last) {
         ;[last, offset] = [undefined, 0]
         continue
       }
       const fresh = page.rows.filter(({ id }) => !known.has(id))
-      if (fresh.length > 0 || !page.hasMore || isOver)
+      if (fresh.length > 0 || !page.hasMore)
         return { rows: [...seen.rows, ...fresh.map(deletedOf)], hasMore: page.hasMore }
       last = page.rows.at(-1)?.id
       offset += page.rows.length - 1
     }
+    return null
   }
 
   async function read(): Promise<void> {

@@ -19,14 +19,21 @@ import {
   deletes,
   isOfRecord,
   nextStep,
+  onItsWay,
   type Press,
   type Step,
   type Steps,
   type Way,
   type WholeKind,
 } from './steps.ts'
-import { codeFrom, UNDO_REFUSALS, UNDO_SKIPS, type UndoCode } from './undo-codes.ts'
-import { forgottenNotice, type Notice, type NoticeCell, type Shown } from './undo-notice.ts'
+import { codeFrom, UNDER_WAY, UNDO_REFUSALS, UNDO_SKIPS, type UndoCode } from './undo-codes.ts'
+import {
+  forgottenNotice,
+  movedNotice,
+  type Notice,
+  type NoticeCell,
+  type Shown,
+} from './undo-notice.ts'
 import { settledBehind, versionBefore } from './undo-behind.ts'
 import { openingReverted } from './undo-opening.ts'
 import { failedNotice, fallen, lineOf, noticeOf, workedThrough, writeOf } from './undo-press.ts'
@@ -109,6 +116,14 @@ export function pressed(
   // They have not answered yet; or they have gone to another table instead.
   if (asked?.view === view) return state
   const steps = withoutQuestion(state.steps)
+  const coming = onItsWay(steps, view, way)
+  if (coming !== undefined) {
+    const { record, name, wanted } = coming
+    const did = wanted ?? 'return'
+    const named = name === undefined ? {} : { name }
+    const notice = movedNotice({ id, view, record, ...named }, did, UNDER_WAY[did])
+    return { ...state, steps, notice }
+  }
   const step = nextStep(steps, view, way)
   if (step === undefined)
     return {

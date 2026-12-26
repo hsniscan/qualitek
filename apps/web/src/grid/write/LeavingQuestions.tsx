@@ -36,6 +36,8 @@ export function SigningOut(
   props: QuestionProps & {
     /** Of these cells, in other tabs. */
     readonly elsewhere: number
+    /** Beside the cells: records that are still to come back from the bin. */
+    readonly returning: number
     /** Of those in this one, by project. */
     readonly projects: ReadonlyMap<string, number>
     readonly known: KnownProjects
@@ -44,17 +46,25 @@ export function SigningOut(
     readonly loose: string | null
   },
 ): ReactElement {
-  const { locale, cells, elsewhere, projects, known, shown, loose, onStay, onLeave } = props
+  const { locale, cells, elsewhere, returning, projects, known, shown, loose } = props
+  const { onStay, onLeave } = props
+  const comes = cellsText(locale, 'signing_out_returning', { n: returning })
   return (
     <ConfirmDialog
-      title={cellsText(locale, 'signing_out_title', { n: cells })}
+      title={cells === 0 ? comes : cellsText(locale, 'signing_out_title', { n: cells })}
       confirmLabel={cellsText(locale, 'leave_and_go')}
       cancelLabel={cellsText(locale, 'wait')}
       pending={false}
       onConfirm={onLeave}
       onCancel={onStay}
     >
-      <p>{cellsText(locale, 'signing_out_text')}</p>
+      {cells === 0 ? null : <p>{cellsText(locale, 'signing_out_text')}</p>}
+      {returning === 0 ? null : (
+        <p>
+          {cells === 0 ? '' : `${comes}. `}
+          {cellsText(locale, 'signing_out_returning_text')}
+        </p>
+      )}
       {loose === null ? null : <p>{loose}</p>}
       {projects.size === 0 ? null : (
         <ul className="unsaved-lines">

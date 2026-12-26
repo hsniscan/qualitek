@@ -599,9 +599,20 @@
   background: var(--color-error-bg);
 }
 
+/* Two lines at the most; the whole of it comes with the mouse. On a phone, which has none, nothing is cut. */
+@media (width >= 900px) {
+  .undo-said {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
 /* One line for as long as it can be: the table must not become lower under whoever types. */
 @media (width >= 900px) {
-  .grid-status:has(.write-waits, .undo-said:not(.is-to-look) :not(:empty)) .grid-read {
+  .grid-status:has(.write-waits, .undo-said:not(.is-to-look) :not(:empty))
+    .grid-read:not(.is-moved) {
     display: none;
   }
 }

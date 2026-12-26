@@ -47,6 +47,8 @@ export interface SavedWrite {
   readonly at: number
   /** When its answer came, counted with the questions of the lists: one asked for before may not have it. */
   readonly turn: number
+  /** It has come back when its window had gone: a list of this table that was read before does not have it. */
+  readonly isBackIn?: string
 }
 
 /** A row under the table that is a record by now: it stays where it was typed until the list is read again. */
