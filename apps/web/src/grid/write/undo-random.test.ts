@@ -763,7 +763,7 @@ function world(
 }
 
 /** More of them, from another number on: UNDO_RUNS=20000 UNDO_FROM=1000 */
-const RUNS = Number(process.env['UNDO_RUNS'] ?? 600)
+const RUNS = Number(process.env['UNDO_RUNS'] ?? 800)
 const FROM = Number(process.env['UNDO_FROM'] ?? 1)
 /** The longer it goes on, the likelier something happens after which less is known: every third one is short. */
 const stepsOf = (seed: number): number => (seed % 3 === 0 ? 12 : 40)
@@ -790,7 +790,7 @@ describe('undone and done again, whatever happens on the way', () => {
         for (const [name, n] of Object.entries(counts)) all[name] = (all[name] ?? 0) + n
       }
       // A few of them alone need not come across everything.
-      if (RUNS < 600) return
+      if (RUNS < 800) return
       const ruled = ['by rule', 'undo by rule', 'redo by rule']
       for (const name of [
         ...[...needed, ...ruled],
