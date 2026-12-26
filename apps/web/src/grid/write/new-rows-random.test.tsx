@@ -712,6 +712,7 @@ class Planter {
   }
   async #happens(): Promise<void> {
     const row = this.#own()
+    const before = this.#woods.moves.length
     const what = this.#roll(7)
     if (what < 2) {
       this.#note('answers')
@@ -740,8 +741,10 @@ class Planter {
     }
     await settle()
     this.#look()
-    // A record has gone to its place in the list, or was deleted as they had said, and they are in no cell.
-    const isGone = row !== null && this.#own() === null && this.#isClosed(row)
+    // A record has gone to its place in the list, or was deleted as they had said, and they are in no cell. That it
+    // is back by now, as they had said too, does not put them into it again.
+    const wasDeleted = this.#woods.moves.slice(before).includes(`${row ?? ''} deleted`)
+    const isGone = row !== null && this.#own() === null && (this.#isClosed(row) || wasDeleted)
     if (row !== null && this.#own() !== row && !isGone) this.#fail('in another row by itself')
   }
   /** What the server has by now. */
@@ -1042,6 +1045,7 @@ it.each<readonly [number, string]>([
   [255, 'the plot of a saved row is not saved yet, and the next row begins with it'],
   [266, 'a number that is taken is asked for once more, and taken again'],
   [374, 'a row is linked and saved, and the rule writes over its default'],
+  [81005, 'a row is deleted and is back at once, as they had said both without a connection'],
 ])('found once (%i): %s', async (seed) => {
   await run(seed)
 })
