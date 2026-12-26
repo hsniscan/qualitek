@@ -606,6 +606,7 @@ export function reread(state: WriteState, row: ReadRow, asked: number): WriteSta
 
 export interface UndoSeen {
   readonly canUndo: boolean
+  /** Not of the rules that were put to the records: the keys say where that is done again, a button would do nothing. */
   readonly canRedo: boolean
   /** The press that is being worked off in this table. */
   readonly now: Way | null
@@ -621,9 +622,10 @@ export interface Question extends Pick<Step, 'record' | 'name' | 'canDelete' | '
 }
 export function undoSeen({ steps: all, notice }: WriteState, view: string): UndoSeen {
   const steps = withoutQuestion(all)
+  const again = nextStep(steps, view, 'redo')
   return {
     canUndo: nextStep(steps, view, 'undo') !== undefined,
-    canRedo: nextStep(steps, view, 'redo') !== undefined,
+    canRedo: again !== undefined && again.kind !== 'rules',
     now: steps.presses.find((one) => one.view === view)?.way ?? null,
     notice: notice?.view === view ? notice : null,
     question: questionOf(all, view),

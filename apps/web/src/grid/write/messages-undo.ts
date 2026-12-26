@@ -150,8 +150,10 @@ export const undoTr = {
   rules_undoing: 'Kuralların değiştirdiği kayıtlar geri alınıyor…',
   rules_unsure:
     'Geri alınmadı. Kurallar uygulandı mı bilinmiyor; önce üstteki “Yeniden dene”ye basın.',
-  rules_lost: 'Kuralların uygulanıp uygulanmadığı bilinmiyor, kayıtlara bakın.',
+  rules_lost:
+    'Geri alınmadı. Kurallar uygulandı mı bilinmiyor; kayıtlarda kuralların doldurduğu değerlere bakın.',
   rules_undo_unsure: 'Kayıtlar geri alındı mı bilinmiyor; önce üstteki “Yeniden dene”ye basın.',
+  rules_undo_lost: 'Kayıtlar geri alındı mı bilinmiyor; bir daha “Geri al”a basın.',
   rules_busy: 'Geri alınmadı. Üstteki şeritte başka bir iş bitmedi; bitince yeniden basın.',
   rules_again: 'Yinelenmedi. Kuralları yeniden uygulamak için üstteki “Uygula”ya basın.',
   rules_none_left: 'Geri alınmadı. Kuralların değiştirdiği kayıtlar sonradan değişmiş.',
@@ -318,9 +320,11 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
   rules_undoing: 'Undoing what the rules changed…',
   rules_unsure:
     'Not undone. It is not known whether the rules were applied; first press “Try again” in the strip above.',
-  rules_lost: 'It is not known whether the rules were applied, look at the records.',
+  rules_lost:
+    'Not undone. It is not known whether the rules were applied; look at the values the rules fill in.',
   rules_undo_unsure:
     'It is not known whether the records were changed back; first press “Try again” in the strip above.',
+  rules_undo_lost: 'It is not known whether the records were undone; press “Undo” once more.',
   rules_busy:
     'Not undone. Something else in the strip above is not finished; press again when it is.',
   rules_again: 'Not redone. To apply the rules again, press “Apply” in the strip above.',

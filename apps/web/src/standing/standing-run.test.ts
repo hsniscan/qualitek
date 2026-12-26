@@ -725,7 +725,7 @@ describe('what the queue of the table is told, for Ctrl+Z', () => {
     ['already_reverted', '1 undone_before'],
     ['forbidden', '1 undo_refused'],
     ['rate_limited', '1 not_undone'],
-    ['unknown_error', '1 undo_unsure'],
+    ['unknown_error', '1 undo_unsure canRetry true'],
   ])('what came of undoing it: %s', async (code, then) => {
     await applied()
     said()
@@ -774,6 +774,51 @@ describe('what the queue of the table is told, for Ctrl+Z', () => {
     all.run.touch()
     expect(said()).toEqual(['1 not_undone'])
     expect(all.run.undoOf(last)).toBe(true)
+  })
+
+  it('that nobody will know it once the strip goes with the right, and that it is there again with it', async () => {
+    await applied(no('unknown_error'))
+    said()
+    all.leave()
+    all.run.withdraw()
+    expect([said(), seen().stuck]).toEqual([['1 unsure canRetry false'], null])
+    all.run.withdraw()
+    expect(said()).toEqual([])
+    // somebody has given it back
+    all.enter()
+    await pass(OPEN_MS + HOLD_MS)
+    all.says.write = [no('unknown_error')]
+    all.run.apply()
+    await pass(0)
+    expect(said()).toEqual(['2 applying', '2 unsure canRetry true'])
+  })
+
+  it('the same of putting them to the records that ends after the strip has gone', async () => {
+    let answer: (result: Answer) => void = () => undefined
+    followed()
+    all.says.write = [new Promise((resolve) => (answer = resolve))]
+    await opened(counts(3))
+    all.run.apply()
+    all.run.withdraw()
+    answer(no('unknown_error'))
+    await pass(0)
+    expect([said(), seen().stuck]).toEqual([['1 applying', '1 unsure canRetry false'], null])
+  })
+
+  it('and of undoing it, which is asked for anew then: the server knows whether it was', async () => {
+    let answer: (result: Answer) => void = () => undefined
+    await applied()
+    all.says.write = [new Promise((resolve) => (answer = resolve))]
+    expect(all.run.undoOf(last)).toBe(true)
+    all.run.withdraw()
+    said()
+    answer(no('unknown_error'))
+    await pass(0)
+    expect([said(), seen().stuck]).toEqual([['1 undo_unsure canRetry false'], null])
+    all.says.write = [no('already_reverted')]
+    expect(all.run.undoOf(last)).toBe(true)
+    await pass(0)
+    expect(said()).toEqual(['1 undoing', '1 undone_before'])
   })
 
   it('leaves the button of another time alone', async () => {

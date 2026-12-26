@@ -180,9 +180,9 @@ export const asIfDone = (steps: Steps): readonly Step[] =>
     // What they delete by it they do not bring back.
     if (way === 'undo' && deletes(one.kind, way) && one.canDelete === false)
       return withoutRedo(all, one)
-    // That takes long, and nobody goes past it before its end is known.
+    // That takes long, and nobody goes past it before its end is known. What is lost is only told.
     const next: Step =
-      one.kind === 'rules'
+      one.kind === 'rules' && one.rules?.is !== 'lost'
         ? { ...one, rules: { is: 'undoing', since: at } }
         : { ...one, isUndone: way === 'undo', place: at }
     return all.map((other) => (other === one ? next : other))

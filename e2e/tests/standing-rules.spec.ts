@@ -281,6 +281,8 @@ test('Ctrl+Z after "Uygula" takes the welds back, and only then the rule', async
   })
 
   await test.step('Ctrl+Y does not put them to the welds again', async () => {
+    // no button that would do nothing
+    await expect(page.locator('.undo-button')).toHaveText(['Geri al'])
     await (await cell(page, 0, RT, rules(page))).click()
     await page.keyboard.press('Control+y')
     await expect(under).toContainText('üstteki “Uygula”ya basın.')

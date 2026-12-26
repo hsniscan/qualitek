@@ -113,6 +113,11 @@ export interface StandingRun {
    * False: something else goes on, or nobody knows the end of it, and nothing is asked.
    */
   readonly undoOf: (id: string) => boolean
+  /**
+   * This person puts the rules to the records no more, and has no strip, until `enter`: nobody is sent to its buttons.
+   * What it did can still be undone with Ctrl+Z; whether that may be is for the server to say.
+   */
+  readonly withdraw: () => void
   readonly stop: () => void
 }
 
@@ -166,6 +171,7 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
   /** Something ended while nobody looked. */
   let isUnseen = false
   let isStopped = false
+  let isWithdrawn = false
 
   let isDue = false
   let dueAt = 0
@@ -368,10 +374,12 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
   function stay(job: Job, code: ErrorCode, isLost: boolean): void {
     if (code === 'person_changed') page?.onOtherPerson()
     const why = isLost ? 'unknown' : code === 'service_busy' ? 'busy' : 'refused'
-    change({ work: null, stuck: { job, why } })
+    const canRetry = !isWithdrawn
+    change({ work: null, stuck: canRetry ? { job, why } : null })
     const id = idOf(job)
-    if (job.what === 'undo') tell({ id, is: isLost ? 'undo_unsure' : 'not_undone' })
-    else tell(isLost ? { id, is: 'unsure', canRetry: true } : { id, is: 'not_applied' })
+    if (job.what === 'undo')
+      tell(isLost ? { id, is: 'undo_unsure', canRetry } : { id, is: 'not_undone' })
+    else tell(isLost ? { id, is: 'unsure', canRetry } : { id, is: 'not_applied' })
   }
   /** The button goes that would have found out what became of it. */
   function leaveStuck({ job, why }: Stuck): void {
@@ -391,6 +399,7 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
     enter: (onOtherPerson) => {
       const mine = { onOtherPerson, since: Date.now() }
       page = mine
+      isWithdrawn = false
       how = 'quiet'
       // What nobody knows the end of stays as well: the same request finds it out.
       const isKept = seen.work !== null || isUnseen || seen.stuck?.why === 'unknown'
@@ -444,6 +453,13 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       const isAgain = stuck?.job.what === 'undo' && stuck.job.operationId === operationId
       void work(isAgain ? stuck.job : { what: 'undo', requestId: newId(), operationId })
       return true
+    },
+    withdraw: () => {
+      const { stuck } = seen
+      isWithdrawn = true
+      if (stuck === null) return
+      change({ stuck: null })
+      leaveStuck(stuck)
     },
     stop: () => {
       isStopped = true

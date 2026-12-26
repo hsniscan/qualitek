@@ -99,6 +99,12 @@ describe('the rules that were put to the records', () => {
     expect(of('rules_applying')).toEqual({ done: undoTr.rules_applying, failed: '' })
     expect(of('rules_again', 'redo')).toEqual({ done: '', failed: undoTr.rules_again })
   })
+
+  it('that nobody knows whether they were: that nothing was undone, and what to look at', () => {
+    expect(of('rules_lost').failed).toBe(
+      'Geri alınmadı. Kurallar uygulandı mı bilinmiyor; kayıtlarda kuralların doldurduğu değerlere bakın.',
+    )
+  })
 })
 
 describe('undone, and something else stands there than before', () => {

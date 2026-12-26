@@ -490,24 +490,26 @@ Proje sahibinin kararı: kural tablosunun üstündeki şeritte (karar 0030 §5, 
 | Uygulanıyor (kendiliğinden yinelenen de) | Hiçbir şey; "Kurallar kayıtlara uygulanıyor, bitince geri alabilirsiniz" der |
 | Uygulandı | Geri almayı şeritte başlatır; alttaki satır "Kuralların değiştirdiği kayıtlar geri alınıyor" der, bitince sonucu kısaca söyler |
 | Uygulanıp uygulanmadığı bilinmiyor, şeritte "Yeniden dene" var | Hiçbir şey; önce oraya basmasını söyler. Adım yerinde kalır |
-| Bilinmiyor ve "Yeniden dene" kalkmış (kişi sonra kural yazmış) | Hiçbir şey geri alınmaz; bilinmediğini söyler ve adım düşer (sonucu bilinmeyen silmedeki gibi) |
+| Bilinmiyor ve "Yeniden dene" kalkmış (kişi sonra kural yazmış ya da uygulama yetkisi kalkmış) | Hiçbir şey geri alınmaz; bilinmediğini söyler ve adım düşer (sonucu bilinmeyen silmedeki gibi) |
 | Hiçbir şey yazmadı (reddedildi, kurallar değişmiş, değişecek kayıt kalmamış, yer yok) | Adım yoktur; daha eskisi son yapılandır. "Yeniden dene" onu yeni bir adım yapar |
 | Geri alınıyor (hangisinden başlatılmış olursa olsun) | Hiçbir şey; aynı sözü söyler. Daha eskisine dokunmaz |
-| Geri alınıp alınmadığı bilinmiyor | Hiçbir şey; önce şeritteki "Yeniden dene"ye basmasını söyler |
+| Geri alınıp alınmadığı bilinmiyor | Hiçbir şey; önce şeritteki "Yeniden dene"ye basmasını söyler. Şerit yetkiyle birlikte kalkmışsa yeniden geri alır; daha önce geri alındıysa sunucu bunu söyler |
 | Geri alma yer bulamadı ya da reddedildi, hiçbir kayıt değişmedi | Aynı isteği yeniden gönderir |
 | Geri alındı (hangisinden olursa olsun) | Daha eski adımı geri alır |
 | Başkası geri almış, yetki kalkmış ya da geri dönecek kayıt kalmamış | Bunu söyler, adım düşer; daha eskisi sonraki basışındır |
 
 - **Uygulamadan sonra bir şey yazıldıysa** önce o geri alınır, sonra uygulama. Kural yazılınca şeritteki "Geri al" düğmesi gider (4c), Ctrl+Z'nin adımı durur: aynı işlemi geri alır.
+- **Bilinmeyen adım da sırasını bekler.** Önünde yolda bir basış varsa adım basıldığı anda düşmez; sırası gelince söylenir ve ardındaki basışlar da düşer (§2). Hızlı basan, yavaş basandan daha geriye gidemez.
+- **Bilinmeyen sonucu ekran sormaz, sunucu bilir:** aynı istek kimliğiyle yapılmış uygulamayı kurallara bakmadan önce bulur. Aynı isteği körlemesine yeniden göndermek, kurallar bu arada eski haline döndüyse onları yeniden uygulayabilir; bunun için yalnız soran bir yol gerekir (bekleme listesi). O zamana kadar yavaş basan da kayıtları yeni, kuralı eski oranda bulabilir ve bu ona söylenir.
 - **Geri alma sürerken yazılan** daha yenidir, Ctrl+Z onu geri alır.
 - **Önünde bekleyen basış varsa** (bir hücrenin geri alması yolda) uygulamanın geri alması sırasını bekler; sonraki Ctrl+Z'ler yine "geri alınıyor" der. Öndeki olmazsa o da düşer (§2).
 - **Şeritte başka bir iş sürüyorsa** (aynı kural türünün başka tablosundan başlatılmış) geri alma başlamaz, bu söylenir ve adım durur.
-- **Ctrl+Y uygulamayı yinelemez.** Geri alma bitince şerit yeniden sayar; kişi sayıyı görüp yeniden "Uygula" der. Ctrl+Y bunu söyler, uygulama yinelenecekler arasında durur ve ardındakilere geçilmez. Geri alma sürerken de geçilmez.
+- **Ctrl+Y uygulamayı yinelemez.** Geri alma bitince şerit yeniden sayar; kişi sayıyı görüp yeniden "Uygula" der. Ctrl+Y bunu söyler, uygulama yinelenecekler arasında durur ve ardındakilere geçilmez. Geri alma sürerken de geçilmez. Sıradaki yinelenecek uygulamaysa "Yinele" düğmesi çizilmez, çünkü basınca hiçbir şey yapmazdı; Ctrl+Y tuşu yine söyler.
 - **Şerit üstünde de çalışır.** "Uygula"ya basınca odak şeritte kalır; Ctrl+Z ve Ctrl+Y orada da tablonunkidir. Şeritte yazı kutusu yoktur.
 - **Soru sorulmaz:** uygulama kayıt açmaz, geri alınması da kayıt silmez.
 - **Şeridi olmayan** (uygulama yetkisi olmayan) kişide hiçbir şey değişmez: uygulama onun yaptığı değildir. Sayfa yenilenince uygulamanın adımı da ötekiler gibi gider.
 
-Kodda: adımın hali ve cümleyi seçen her şey `grid/write/rules-step.ts` içindedir (saf). Şerit olup biteni `RulesNews` ile söyler (`StandingRun.follow`), kuyruk geri almayı yalnız `undoing` ile ister.
+Kodda: adımın hali ve cümleyi seçen her şey `grid/write/rules-step.ts` içindedir (saf). Şerit olup biteni `RulesNews` ile söyler (`StandingRun.follow`), yetki kalkınca `withdraw` ile kimseyi olmayan düğmeye göndermez; kuyruk geri almayı yalnız `undoing` ile ister.
 
 ## Proje sahibine sorulanlar
 
