@@ -31,7 +31,7 @@ import {
   type Trouble,
 } from './pending.ts'
 import { pressesIn, undoSeen, type UndoSeen } from './undoing.ts'
-import { NO_STEPS } from './steps.ts'
+import { isBroughtBack, isMovedNow, NO_STEPS, type Steps } from './steps.ts'
 import { besideNow, isNotFound, linkingSeen, type LinkingSeen } from './sought.ts'
 import type { OpenedRow, SavedWrite, WriteState, WriteWarning } from './write-state.ts'
 
@@ -143,10 +143,14 @@ export interface WritesSeen {
   readonly isUndoing: (record: string, spot: CellSpot) => boolean
   /**
    * Why a window may not delete the record now; null: it may. `saving`: something in it is on its way or is being
-   * undone; `unsaved`: it will not be saved by itself, and the person has to settle it first. A press is not kept until
+   * undone, or another window has asked the same or to bring it back; `unsaved`: it will not be saved by itself, and the person has to settle it first. A press is not kept until
    * then: they would delete what they have not seen.
    */
   readonly heldFrom: (record: string) => 'saving' | 'unsaved' | null
+  /** This person has brought the record back, by what they did with it last. */
+  readonly isBroughtBack: (record: string) => boolean
+  /** So many records are to come back that were asked for in a window that has gone. */
+  readonly returning: number
   /** An undoing in the record has no answer yet: any of its cells may change with it. */
   readonly mayChange: (record: string) => boolean
 }
@@ -340,7 +344,7 @@ function newRowsOf({ queue, rows, opened }: WriteState): readonly NewRowSeen[] {
 }
 
 function heldFrom(
-  queue: Queue,
+  { queue, steps }: { readonly queue: Queue; readonly steps: Steps },
   held: ReadonlySet<string>,
   record: string,
 ): ReturnType<WritesSeen['heldFrom']> {
@@ -351,7 +355,8 @@ function heldFrom(
     return phase === 'listed' || phase === 'draft' || held.has(id) ? 'unsaved' : 'saving'
   }
   const all = queue.filter((one) => one.record === record).map(of)
-  return all.includes('unsaved') ? 'unsaved' : all.includes('saving') ? 'saving' : null
+  if (all.includes('unsaved')) return 'unsaved'
+  return all.includes('saving') || isMovedNow(steps, record) ? 'saving' : null
 }
 
 export function seenOf(state: WriteState, unreadable: number): WritesSeen {
@@ -410,7 +415,9 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     ...{ linking: isOther ? null : linkingSeen(state), unopened: state.unopened },
     undoIn: (view) => undoSeen(shown, view),
     isUndoing: (record, spot) => isReverting(shown.queue, record, spotKey(spot)),
-    heldFrom: (record) => heldFrom(queue, held, record),
+    heldFrom: (record) => heldFrom(state, held, record),
+    isBroughtBack: (record) => isBroughtBack(steps, record),
+    returning: steps.all.filter((one) => one.isUnderWay === true && one.wanted === 'return').length,
     mayChange: (record) => mayChange(shown.queue, record),
   }
 }

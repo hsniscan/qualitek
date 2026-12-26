@@ -49,6 +49,8 @@ interface Done extends Change {
   readonly opens?: string
   /** The same of one that a window has deleted, or brought back. */
   readonly moves?: string
+  /** That is on its way still: nothing is undone past it, nor is it itself. */
+  readonly isComing?: true
   /** What a rule has made of the cell beside it. */
   readonly ruled?: Change | undefined
 }
@@ -69,6 +71,9 @@ const byRule = (size: Value, material: Value): Value =>
   material === null || material.startsWith(RULED) ? `${RULED}${size ?? '-'}` : material
 const cellOf = (record: string, spot: SpotName): string => `${record} ${spot}`
 const RECORDS = ['r0', 'r1', 'r2'] as const
+/** Of what a window has asked for and nobody waits for there. */
+const ON_ITS_WAY: readonly (string | undefined)[] = ['deleting', 'returning']
+const SAID_BY_ITSELF: ReadonlySet<string> = new Set(['none', 'deleting', 'returning'])
 
 /** `others`: somebody else types into the same cells. */
 function world(
@@ -389,6 +394,25 @@ function world(
     const isOpening = one?.opens !== undefined
     if (own.includes(record) && !(isOpening ? asked_ : there).has(record)) return
     const wasWaiting = waits()
+    // What they undid before is not done again either, once they have asked for this.
+    const coming = done.at(-1)
+    if (coming?.isComing === true && (way === 'undo' || one === undefined)) {
+      const before = store.seen()
+      store[way](VIEW)
+      const { question, notice, canUndo } = store.seen().undoIn(VIEW.id)
+      if (question !== null) {
+        expect(isBlurred, 'asked instead of told that it is on its way').toBe(true)
+        answerIt(question.id, question.record)
+      }
+      if (isBlurred) {
+        pressedAnywhere()
+        return
+      }
+      count('pressed on the way')
+      expect([canUndo, store.seen().unsaved]).toEqual([true, before.unsaved])
+      if (!wasWaiting) expect(ON_ITS_WAY).toContain(notice?.stayed?.code)
+      return
+    }
     const isWhole = isOpening || one?.moves !== undefined
     const isDeleting = isWhole && (way === 'undo' ? one.from : one.to) === null
     if (isDeleting && !agrees(record, way)) return
@@ -471,7 +495,35 @@ function world(
   const moved = (record: string, isThere: boolean): void => {
     const [from, to] = isThere ? [null, 'there'] : ['there', null]
     values.set(`${record} @`, to)
-    ;[done, undone] = [[...done, { cell: `${record} @`, from, to, moves: record }], []]
+    const now = { cell: `${record} @`, from, to, moves: record }
+    // Where they left it, and nothing of what they have undone since is lost by it.
+    if (done.some(({ isComing }) => isComing))
+      done = done.map((one) => (one.isComing === true ? now : one))
+    else [done, undone] = [[...done, now], []]
+  }
+  const notMoved = (): void => {
+    done = done.filter(({ isComing }) => isComing !== true)
+  }
+  /** Its own dice: the worlds in which nobody leaves a window stay what they were. */
+  const meanwhile = randomOf(seed + 1_100_000)
+  /** They have left it before the answer, and go on: they press, and type into other records. */
+  const goOn = async (record: string): Promise<void> => {
+    count('window: left on the way')
+    const cell = `${record} @`
+    ;[done, undone] = [[...done, { cell, from: null, to: null, moves: record, isComing: true }], []]
+    for (let i = Math.floor(meanwhile() * 5); i > 0; i -= 1) {
+      const luck = meanwhile()
+      if (luck < 0.35) press('undo')
+      else if (luck < 0.6) press('redo')
+      else {
+        const other = RECORDS.find((id) => id !== record && canType(id))
+        if (other !== undefined) {
+          type(other, 'day', 'something')
+          count('typed on the way')
+        }
+      }
+      await clock.pass(Math.floor(meanwhile() * 600))
+    }
   }
   const deleteIt = async (record: string): Promise<void> => {
     // What the person has typed is written first; a press is not kept until then.
@@ -491,7 +543,10 @@ function world(
       const from = { view: VIEW, record, request: frame.requestId }
       // They go to another page before the answer: that it is not known yet is said at once.
       const isLeft = dice() < 0.2
-      if (isLeft) store.removed({ ...from, operation: null }, asked)
+      if (isLeft) {
+        store.removed({ ...from, operation: null, found: 'under_way' }, asked)
+        await goOn(record)
+      }
       const result = await answerTo(() => {
         const before = server.moves.length
         const answer = server.erase('', '', record, frame)
@@ -507,10 +562,12 @@ function world(
       if (result === null) {
         count('window: unsure')
         store.removed({ ...from, operation: null }, asked)
+        notMoved()
         isBlurred = true
         return
       }
       expect(others || isBlurred, result.error.code).toBe(true)
+      notMoved()
       if (isLeft) store.notRemoved(from, asked)
       if (result.error.code === 'record_deleted') store.foundDeleted(record)
       if (result.error.code !== 'version_conflict') return
@@ -520,17 +577,28 @@ function world(
   const bringBack = async (record: string): Promise<void> => {
     const asked = store.turn()
     const frame = { requestId: newId(), person: PERSON, columns: VIEW.columns }
+    const from = { view: VIEW, record, request: frame.requestId }
+    const isLeft = meanwhile() < 0.3
+    if (isLeft) {
+      store.restored({ ...from, operation: null, row: null, found: 'under_way' }, asked)
+      await goOn(record)
+    }
     const result = await answerTo(() => server.bringBack('', '', record, frame))
     if (result !== null && !result.ok) {
       expect(others || isBlurred, result.error.code).toBe(true)
+      if (isLeft) store.notReturned(from, asked)
+      notMoved()
       return
     }
     const { operationId: operation, record: row } = result?.data ?? {
       ...{ operationId: null, record: null },
     }
-    store.restored({ view: VIEW, record, operation, row }, asked)
-    if (result === null) isBlurred = true
-    else moved(record, true)
+    store.restored({ ...from, operation, row }, asked)
+    if (result === null) {
+      notMoved()
+      isBlurred = true
+    } else moved(record, true)
+    if (isLeft && result !== null) count('window: brought back after they left')
     count(result === null ? 'window: unsure' : 'window: brought back')
   }
   /** Somebody else brings it back between, and both are undone: only the last one brings it back. */
@@ -645,7 +713,7 @@ function world(
       count(notice.instead.isKnown ? 'of the rule' : 'of whom nobody knows')
       expect(isBlurred, 'something else came back by itself').toBe(true)
     }
-    if (notice?.stayed != null && notice.stayed.code !== 'none') {
+    if (notice?.stayed != null && !SAID_BY_ITSELF.has(notice.stayed.code)) {
       count(notice.stayed.code)
       expect(isBlurred, `${notice.stayed.code} came by itself`).toBe(true)
     }
@@ -828,10 +896,11 @@ describe('undone and done again, whatever happens on the way', () => {
         ...[...needed, ...ruled],
         ...['pressed while one waits', 'the same while it is undone'],
         ...['opened', 'deleted', 'not deleted'],
-        'window: deleted after they left',
+        ...['window: deleted after they left', 'window: brought back after they left'],
+        'typed on the way',
         ...['window: deleted', 'window: brought back', 'window: held', 'window: answer lost'],
         ...['window: two back', 'window: done late'],
-        ...(others ? ['window: once more'] : []),
+        ...(others ? ['window: once more'] : ['pressed on the way']),
       ])
         expect(all[name] ?? 0, name).toBeGreaterThan(20)
     },

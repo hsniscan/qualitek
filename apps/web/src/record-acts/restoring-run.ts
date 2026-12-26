@@ -1,6 +1,6 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { ReadRecord, WroteRecord } from '../api/records-client.ts'
-import type { Awaited } from '../grid/write/bin.ts'
+import type { Awaited, There } from '../grid/write/bin.ts'
 import type { MovedRecord, WriteStore } from '../grid/write/write-store.ts'
 import type { WriteView } from '../grid/write/write-state.ts'
 import { askPatiently } from '../modules/patience.ts'
@@ -75,8 +75,8 @@ export interface RestoringOptions {
    * this person's, or nobody could say.
    */
   readonly onSession: (whose: 'other' | 'nobody') => Promise<void>
-  /** A record is there again, or may be. */
-  readonly onReturned: () => void
+  /** A record is there again, or may be. `isGone`: so is the window, and they may be typing in the table by now. */
+  readonly onReturned: (isGone: boolean) => void
   readonly onEnd: () => void
 }
 
@@ -116,7 +116,7 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
   /** So has its page. */
   let isAway = false
   /** Since then: those that did not come back, or by somebody else. */
-  let stayed: readonly { readonly request: Request; readonly found?: 'there' }[] = []
+  let stayed: readonly { readonly request: Request; readonly found?: There }[] = []
 
   const change = (next: Partial<RestoringSeen>): void => {
     seen = { ...seen, ...next }
@@ -155,23 +155,30 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
   }
 
   /** Nobody knows whether it is there, or it may still come: that is said, and "Undo" does not go past it. */
-  const tellUnsure = (request: Request, found?: Awaited): void => {
-    store.restored({ ...told(request), operation: null, row: null, found }, request.turn)
+  const tellUnsure = (request: Request, found?: Awaited, many?: number): void => {
+    store.restored({ ...told(request), operation: null, row: null, found, many }, request.turn)
+  }
+  const returned = (): void => {
+    onReturned(isGone)
   }
   /** Of all of them, and what is not good news last: only that stays in the line under the table. */
   const tellRest = (): void => {
-    for (const { request, found } of stayed)
+    const refused = stayed.filter(({ found }) => found === undefined)
+    const many = refused.length + unsettled.size
+    for (const { request, found } of stayed.filter((one) => one.found !== undefined))
       store.notReturned({ ...told(request), found }, request.turn)
+    for (const { request } of refused) store.notReturned({ ...told(request), many }, request.turn)
     stayed = []
     for (const request of unsettled.values())
-      tellUnsure(request, request.isInBin === true ? 'in_bin' : undefined)
-    if (unsettled.size > 0) onReturned()
+      tellUnsure(request, request.isInBin === true ? 'in_bin' : undefined, many)
+    if (unsettled.size > 0) returned()
   }
   function close(): void {
     if (isGone) return
-    isGone = true
     hold.stop()
+    // They are not in the table yet: the list may still be read from its beginning.
     tellRest()
+    isGone = true
     // They may press "Undo" before the answer: it is about these. What is said of them then takes the place of this.
     if (onItsWay !== null)
       for (const request of [onItsWay, ...waiting.map((one) => one.request)])
@@ -183,14 +190,14 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
     const { id, key: before } = request.record
     if (row === null && more.replayed === true) {
       tellUnsure(request)
-      onReturned()
+      returned()
       turnTo(id, { is: 'refused', reason: 'deleted_again' })
       return
     }
     // What stands in its number may be called otherwise by now.
     const key = row?.key ?? before
     store.restored({ ...told(request, key), operation: operationId, row }, request.turn)
-    onReturned()
+    returned()
     const lost = (more.notRestored ?? []).filter((one) => one.id === id).map(({ path }) => path)
     turnTo(id, { is: 'back', key, lost: [...new Set(lost)] })
   }
@@ -219,15 +226,17 @@ export function createRestoringRun(options: RestoringOptions): RestoringRun {
       const { data: row } = found
       const key = row.key ?? request.record.key
       store.restored({ ...told(request, key), operation: null, row }, request.turn)
-      onReturned()
+      returned()
       turnTo(id, { is: 'back', key, lost: [] })
     }
   }
-  /** Somebody else has brought it back. */
+  /** Somebody else has brought it back; or they themselves, and the list they have pressed in was older. */
   function there(request: Request): void {
-    turnTo(request.record.id, { is: 'there' })
-    if (isGone) stayed = [...stayed, { request, found: 'there' }]
-    onReturned()
+    const { id, key } = request.record
+    const isOwn = store.seen().isBroughtBack(id)
+    turnTo(id, isOwn ? { is: 'back', key, lost: [] } : { is: 'there' })
+    if (isGone) stayed = [...stayed, { request, found: isOwn ? 'own' : 'there' }]
+    returned()
   }
 
   async function settle(request: Request, outcome: Outcome<WroteRecord>): Promise<void> {

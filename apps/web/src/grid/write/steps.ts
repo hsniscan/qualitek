@@ -61,6 +61,11 @@ export interface Step {
   readonly wanted?: 'deletion' | 'return'
   /** Of an unsure return: the record was seen where it was, and only by which operation nobody knows. */
   readonly isBack?: true
+  /**
+   * Of an unsure one: nobody waits for its answer in the window any more, and it will still be told. Until then no press
+   * goes past it, nor is it for this one: it is only said that it is on its way (`onItsWay`).
+   */
+  readonly isUnderWay?: true
   readonly of?: OtherType
 }
 
@@ -97,15 +102,29 @@ export const deletes = (kind: Step['kind'], way: Way): boolean =>
  */
 const isInBin = ({ kind, isUndone }: Step): boolean => deletes(kind, isUndone ? 'undo' : 'redo')
 
+export const isMovedNow = ({ all }: Steps, record: string): boolean =>
+  all.some((one) => one.record === record && one.isUnderWay === true)
+/** What this person has done with the record last has brought it back, as far as it is known. */
+export function isBroughtBack({ all }: Steps, record: string): boolean {
+  const last = all
+    .filter((one) => one.record === record && one.kind !== 'cell' && one.isUnderWay !== true)
+    .toSorted((a, b) => a.place - b.place)
+    .at(-1)
+  if (last === undefined) return false
+  if (!isOfRecord(last)) return last.isBack === true
+  return !isInBin(last) && (last.kind !== 'opening' || last.isAgain === true)
+}
+
 /** With nothing that may not be there. */
 export const bare = (step: Step): Step => {
   const { id, kind, view, record, place, isUndone, operation, cells } = step
-  const { of, wanted, isAgain, isBack } = step
+  const { of, wanted, isAgain, isBack, isUnderWay } = step
   const own = {
     ...{ id, kind, view, record, place, isUndone, operation, cells },
     ...(wanted === undefined ? {} : { wanted }),
     ...(isAgain === undefined ? {} : { isAgain }),
     ...(isBack === undefined ? {} : { isBack }),
+    ...(isUnderWay === undefined ? {} : { isUnderWay }),
   }
   return of === undefined ? own : { ...own, of }
 }
@@ -167,6 +186,13 @@ export function nextStep(
   const rank = ({ kind }: Step): number => (kind === 'cell' ? 1 : 0)
   // Of the same place the one that came later into the list; an opening before its cells.
   return here.toSorted((a, b) => placeOf(all, a) - placeOf(all, b) || rank(a) - rank(b)).at(-1)
+}
+
+/** The step a press comes up to and does not go past, since what was asked for there has no answer yet. */
+export function onItsWay(steps: Steps, view: string, way: Way): Step | undefined {
+  // There is nothing to be done again after it: whoever presses means what they have done last.
+  const one = nextStep(steps, view, way) ?? nextStep(steps, view, 'undo')
+  return one?.isUnderWay === true ? one : undefined
 }
 
 /** Something was typed in the table: what was undone there before is not done again. */
@@ -254,7 +280,12 @@ export const movedStep = (
     of,
     did,
     isBack = false,
-  }: AddedRecord & { readonly did: WholeKind; readonly isBack?: boolean },
+    isUnderWay = false,
+  }: AddedRecord & {
+    readonly did: WholeKind
+    readonly isBack?: boolean
+    readonly isUnderWay?: boolean
+  },
 ): Steps => {
   const before = steps.all.find((one) => one.id === id)
   const next = before === undefined ? withTyping(steps, view) : steps
@@ -264,6 +295,7 @@ export const movedStep = (
     kind: operation === null ? 'unsure' : did,
     ...(operation === null && did !== 'opening' ? { wanted: did } : {}),
     ...(isBack ? { isBack } : {}),
+    ...(isUnderWay ? { isUnderWay } : {}),
     ...(name === undefined ? {} : { name }),
     ...(canDelete === undefined ? {} : { canDelete }),
     ...(of === undefined ? {} : { of }),

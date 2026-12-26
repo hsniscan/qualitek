@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { held, noticeOf, saved, seenIn, undo } from '../grid/write/test-held.ts'
+import { held, noticeOf, redo, saved, seenIn, undo } from '../grid/write/test-held.ts'
 import { isDeleted, readOf } from '../grid/write/test-window.ts'
 import { failure, PERSON, rowOfFields, VIEW } from '../grid/write/test-writes.ts'
 import { createDeletionRun, type DeletionRun } from './deletion-run.ts'
@@ -27,6 +27,8 @@ afterEach(() => {
 interface Step {
   readonly record: string
   readonly isSure: boolean
+  /** They have left the page, and it will still be told what came of it. */
+  readonly isComing: boolean
   readonly request: string | undefined
 }
 
@@ -45,6 +47,8 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
   let steps: readonly Step[] = []
   /** By the id of a request: which record they said yes to. */
   const requests = new Map<string, string>()
+  /** Something was undone since the last of them was told: that can be done again. */
+  let isUndone = false
   /** Requests "Undo" has come by. */
   const met = new Set<string>()
   /** Null: the older cell is as they wrote it. Else what had been asked for until it was undone. */
@@ -68,11 +72,12 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
   }
   const removed: typeof store.removed = (moved, asked) => {
     const { record, operation, request = '', found } = moved
-    const step = { record, isSure: operation !== null, request }
+    const step = { record, isSure: operation !== null, isComing: found === 'under_way', request }
     const isThere = steps.some((other) => other.request === request)
     steps = isThere
       ? steps.map((other) => (other.request === request ? step : other))
       : [...steps, step]
+    if (!isThere) isUndone = false
     const what = operation === null ? (found ?? 'unsure') : 'deleted'
     count(what)
     lastTold.set(request, what)
@@ -124,12 +129,24 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
       expect(noticeOf(one)?.stayed?.code).toBe('none')
       return
     }
+    if (last?.isComing === true) {
+      const presses = isUndone ? [undo] : [undo, redo]
+      for (const press of [undo, ...presses, undo]) {
+        press(one)
+        expect(seenIn(one)).toMatchObject({ question: null, now: null, canUndo: true })
+        expect(noticeOf(one)).toMatchObject({ record: last.record, stayed: { code: 'deleting' } })
+      }
+      expect(one.undos).toHaveLength(before)
+      count('pressed on the way')
+      return
+    }
     if (last?.isSure === false) {
       expect(['deletion_unsure', 'gone_before']).toContain(noticeOf(one)?.stayed?.code)
       expect(one.undos).toHaveLength(before)
     } else {
       expect(one.lastUndo().record?.id).toBe(last?.record ?? OLDER)
       await one.lastUndo().answer()
+      isUndone = true
     }
     if (last === undefined) askedBefore = new Set(requests.keys())
     else met.add(last.request ?? '')
@@ -164,6 +181,8 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
   }
   now()?.leave()
   await vi.advanceTimersByTimeAsync(240_000)
+  // whatever came or did not, nothing is on its way for ever
+  expect(steps.filter(({ isComing }) => isComing)).toEqual([])
   for (let left = 200; !isOlderUndone() && left > 0; left -= 1) await undoNow()
   expect(isOlderUndone()).toBe(true)
   checkOlder()
@@ -178,7 +197,17 @@ it('whatever comes, "Undo" does not go past a record that is deleted, or may sti
   }
   if (RUNS < 200) return
   for (const name of [
-    ...['pressed', 'deleted', 'unsure', 'there', 'gone', 'not deleted', 'lost', 'late'],
+    ...[
+      'pressed',
+      'pressed on the way',
+      'deleted',
+      'unsure',
+      'there',
+      'gone',
+      'not deleted',
+      'lost',
+      'late',
+    ],
     'late, after it was seen where it was',
   ])
     expect(counts.get(name) ?? 0, `${name} in ${JSON.stringify([...counts])}`).toBeGreaterThan(5)

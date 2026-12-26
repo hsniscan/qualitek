@@ -359,6 +359,42 @@ describe('a refresh', () => {
     expect(store.seen()).toMatchObject({ total: 150, counted: 150 })
   })
 
+  it('says that it is another one when a record has come back that it does not have, until it is read again', async () => {
+    let turn = 0
+    let returned: readonly { readonly id: string; readonly at: number }[] = []
+    let tell = (): void => undefined
+    const rows = fakeRows({ total: 100 })
+    const store = createRowStore({
+      ...rows,
+      writes: {
+        turn: () => (turn += 1),
+        returnedSince: (since) => returned.filter(({ at }) => at > since).map(({ id }) => id),
+        subscribe: (listener) => {
+          tell = listener
+          return () => undefined
+        },
+        ...{ saw: () => undefined, changedSince: () => new Set(), isWriting: () => false },
+      },
+    })
+    store.subscribe(() => undefined)
+    store.look(look(0))
+    await rows.answer()
+    const before = store.seen()
+    expect(before.isMoved).toBe(false)
+    // one that is on screen, as it was deleted since the list was read
+    returned = [{ id: treeId(3), at: (turn += 1) }]
+    tell()
+    expect(store.seen()).toBe(before)
+    returned = [...returned, { id: 'elsewhere', at: (turn += 1) }]
+    tell()
+    const now = store.seen()
+    expect(now.isMoved).toBe(true)
+    expect(store.seen()).toBe(now)
+    store.refresh()
+    await rows.answer()
+    expect(store.seen().isMoved).toBe(false)
+  })
+
   /** Three records are opened under a list of 100, and it is read again. */
   async function withAdded(): Promise<{
     readonly store: ReturnType<typeof createRowStore>

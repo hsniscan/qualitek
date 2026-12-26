@@ -22,8 +22,8 @@ export interface DeletedRecordsProps {
   readonly ask: AskDeleted
   /** Of the project: when it was there. */
   readonly timeZone: string
-  /** Records are there again that the list on screen may not have. */
-  readonly onReturned: () => void
+  /** Records are there again that the list on screen may not have; `isGone`: as in RestoringOptions. */
+  readonly onReturned: (isGone: boolean) => void
   readonly onOtherPerson: () => Promise<void>
   readonly onSignInAgain: () => void
 }
@@ -103,7 +103,8 @@ export function useDeletedRecords(props: DeletedRecordsProps): DeletedRecordsAro
     button: hasBin ? (
       <button
         type="button"
-        className="button-secondary bin-button"
+        className="button-secondary gives-word"
+        title={t('grid_bin')}
         aria-haspopup="dialog"
         // What is brought back is undone in the queue: not before that is there.
         disabled={writes === null}

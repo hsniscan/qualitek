@@ -2,6 +2,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AS_DEFINED } from '../grid/columns/arrangement.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
+import { messages } from '../messages.ts'
 import '../record-acts/acts.ts'
 import { at, openShell, withMenu } from '../shell/test-support.ts'
 import { OPEN_MS, WAIT_MS } from '../standing/standing-run.ts'
@@ -33,6 +34,7 @@ const FILLS = `GET ${under}/fills/lift_rule`
 const restoreOf = (n: number): string => `POST ${under}/records/lift_rule/rule-${String(n)}/restore`
 const READ = `GET ${under}/records/lift_rule/rule-8`
 const ME = 'GET /api/auth/me'
+const LOGOUT = 'POST /api/auth/logout'
 
 const MENU: MenuFixture = {
   disciplines: [],
@@ -384,6 +386,75 @@ describe('back', () => {
     await pass(1)
     expect(status()).toContain('K-8 geri geldi.')
     expect(status()).not.toContain('getiriliyor')
+  })
+
+  it('and what they type meanwhile stays open: the rows stay where they are, and the list says there are others', async () => {
+    const answer = gate()
+    const api = await open({ [restoreOf(8)]: answer.handler })
+    await click(cell(1))
+    await see()
+    await click(of('K-8'))
+    await click(button('Silinenleri kapat'))
+    act(() => {
+      for (const key of ['1'])
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+        )
+    })
+    const box = (): HTMLInputElement | null => getContainer().querySelector('.cell-box')
+    const typed = box()
+    expect(typed?.value).toBe('1')
+    const first = 'K-1'
+    const lists = {
+      ...LISTED,
+      rows: [record(8, { can: { ...CAN, writable: 0 } }), ...LISTED.rows],
+    }
+    api.routes.set(ROWS, ok(lists))
+    await answer.release(back(8))
+    await pass(OPEN_MS)
+    expect(status()).toContain('K-8 geri geldi.')
+    expect([box() === typed, box()?.value]).toEqual([true, '1'])
+    expect(cell(0, 0).textContent).toBe(first)
+    expect(status()).toContain('Liste değişti')
+    expect(getContainer().querySelector('.grid-read')?.classList).toContain('is-moved')
+    act(() => {
+      box()?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    })
+    await click(button('Yenile'))
+    await pass(OPEN_MS)
+    expect(cell(0, 0).textContent).toBe('K-8')
+    expect(status()).not.toContain('Liste değişti')
+  })
+
+  it('signing out with some still on their way asks first, and says how many', async () => {
+    const answer = gate()
+    const api = await open({ [restoreOf(8)]: answer.handler, [LOGOUT]: ok(null) })
+    const closing = (): boolean => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    await see()
+    await click(of('K-8'))
+    await click(of('K-6'))
+    await click(button('Silinenleri kapat'))
+    expect(closing()).toBe(true)
+    await click(button(messages.tr.sign_out))
+    await pass(500)
+    expect(said()).toContain('2 kayıt henüz geri gelmedi')
+    expect(said()).toContain('Çıkarsanız geri gelmeyenler “Silinenler”de kalır.')
+    expect(said()).not.toContain('hücre')
+    await click(button('Bekle'))
+    expect(api.calledWith(LOGOUT)).toHaveLength(0)
+    await answer.release(back(8))
+    await pass(1)
+    expect(api.calledWith(restoreOf(6))).toHaveLength(1)
+    expect(closing()).toBe(false)
+    await click(button(messages.tr.sign_out))
+    await pass(500)
+    expect(api.calledWith(LOGOUT)).toHaveLength(1)
   })
 
   it('with nothing brought back they are on the button they came from, and nothing has changed', async () => {

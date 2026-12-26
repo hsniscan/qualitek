@@ -429,9 +429,12 @@ test('an answer that comes late, or never: which it was, and what "Geri al" does
     await page.goBack()
     await expectPage(page, 'Isometrics')
     await link('Weld log').click()
-    await expect(status(page)).toContainText('W04 kaydının silinip silinmediği bilinmiyor')
-    await button(page, 'Geri al, Ctrl+Z').click()
-    await expect(status(page)).toContainText('W04 kaydının silinip silinmediği bilinmiyor')
+    // however often: it is on its way, and nothing older is undone instead
+    for (let press = 0; press < 3; press += 1) {
+      await expect(status(page)).toContainText('W04 siliniyor…')
+      await button(page, 'Geri al, Ctrl+Z').click()
+    }
+    await expect(status(page)).toContainText('W04 siliniyor…')
     await says(page, 0, 'Diameter', '10 in')
     // and the answer that comes after all is told, and can be undone
     go()

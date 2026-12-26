@@ -569,7 +569,10 @@ describe('they go to another page while it is on its way', () => {
   it('there is no answer yet, or never: "Geri al" does not go on to what was written before', async () => {
     const { api, answer } = await leave()
     await back()
-    expect(status()).toContain('K-3 kaydının silinip silinmediği bilinmiyor, tabloya bakın.')
+    for (let press = 0; press < 3; press += 1) {
+      expect(status()).toContain('K-3 siliniyor…')
+      await click(button('Geri al, Ctrl+Z'))
+    }
     await answer.release(LOST)
     api.routes.set(DELETE, LOST)
     api.routes.set(READ, LOST)

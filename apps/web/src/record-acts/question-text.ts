@@ -5,6 +5,7 @@ import { cellText, cellView, type CellContext } from '../grid/cell-value.ts'
 import type { GridRow } from '../grid/types.ts'
 import type { Locale } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
+import { MOST_COLUMNS } from './bin-list.ts'
 import type { Linkers } from './deletion-run.ts'
 import { deleteText, type DeleteMessageKey } from './messages-delete.ts'
 
@@ -33,10 +34,12 @@ function isRead(values: unknown, [name = '', ...rest]: readonly string[]): boole
 export const sentenceColumns = ({ form }: Pick<AskedView, 'form'>): readonly string[] =>
   form?.sentence == null ? [] : [...new Set(wordsOf(form.sentence).map(columnOf))]
 
-/** What the answer is to show of a record that somebody else has changed. */
-export const columnsAsked = ({ columns, form }: AskedView): readonly string[] => [
-  ...new Set([...columns.map(({ path }) => path), ...sentenceColumns({ form })]),
-]
+/** What the answer is to show of a record that somebody else has changed. As many as the server takes. */
+export const columnsAsked = ({ columns, form }: AskedView): readonly string[] =>
+  [...new Set([...columns.map(({ path }) => path), ...sentenceColumns({ form })])].slice(
+    0,
+    MOST_COLUMNS,
+  )
 
 /**
  * What the record says in words; null: it says nothing, or not all of it was read. A word that is missing would make a

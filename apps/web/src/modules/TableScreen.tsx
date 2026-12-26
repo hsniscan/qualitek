@@ -166,12 +166,12 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   })
   const written = useWrittenByRules(desk, projectId)
   const [outdated, setOutdated] = useState(0)
+  const onOutdated = useCallback(() => {
+    setOutdated((times) => times + 1)
+  }, [])
   const rowActs = useRowActs({
     ...{ context, records, projectId, person, view, writes, standing: run },
-    ...{ onOtherPerson, onSignInAgain },
-    onOutdated: () => {
-      setOutdated((times) => times + 1)
-    },
+    ...{ onOtherPerson, onSignInAgain, onOutdated },
     onUnsure: onAdded,
   })
   const bin = useDeletedRecords({
@@ -186,7 +186,12 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       onOtherPerson,
       onSignInAgain,
     },
-    ...{ ask: reader.deleted, onReturned: onAdded },
+    ask: reader.deleted,
+    onReturned: (isGone) => {
+      // They may be typing: every row stays where it is. Before that the list is read from the beginning.
+      if (isGone) onOutdated()
+      else onAdded()
+    },
   })
   const newRow = useMemo<NewRowProps | null>(() => {
     // A window for it is another way, and there is only one.

@@ -63,7 +63,10 @@ export function UndoStatus(props: UndoStatusProps): ReactElement {
   )
   return (
     <>
-      <span className={isToLook ? 'undo-said is-to-look' : 'undo-said'}>
+      <span
+        className={isToLook ? 'undo-said is-to-look' : 'undo-said'}
+        title={[waits === '' ? said.done : waits, said.failed].join(' ').trim()}
+      >
         <span role="status" className="undo-done">
           {waits === '' ? said.done : waits}
         </span>
