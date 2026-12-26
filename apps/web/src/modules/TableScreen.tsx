@@ -31,6 +31,7 @@ import { useArrangement } from './use-arrangement.ts'
 import { useDeletedRecords } from './use-deleted-records.tsx'
 import { useKeptQuery } from './use-kept-query.ts'
 import { useOpenTarget } from './use-open-target.tsx'
+import { useRecordChange } from './use-record-change.tsx'
 import { useRowActs } from './use-row-acts.tsx'
 import { useTableWrites } from './use-table-writes.ts'
 import { useTable, type LoadedTable, type TableClients, type TableOwner } from './use-table.ts'
@@ -156,36 +157,27 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
     ...{ records, projectId, person, view, context, writes },
     lane: desk.asking,
   })
+  const [outdated, setOutdated] = useState(0)
+  const onOutdated = useCallback(() => {
+    setOutdated((times) => times + 1)
+  }, [])
+  const around = { context, records, projectId, person, view, writes, onOtherPerson, onSignInAgain }
+  const change = useRecordChange({ ...around, onOutdated })
   const run = useStanding({
     ...{ desk, projectId, person, view, added, onOtherPerson },
     ...{
       store: writes?.store,
       isWriting: tap.isWriting,
-      isAdding: (adding?.window ?? target.window) !== null,
+      isAdding: (adding?.window ?? target.window ?? change.window) !== null,
     },
   })
   const written = useWrittenByRules(desk, projectId)
-  const [outdated, setOutdated] = useState(0)
-  const onOutdated = useCallback(() => {
-    setOutdated((times) => times + 1)
-  }, [])
   const rowActs = useRowActs({
-    ...{ context, records, projectId, person, view, writes, standing: run },
-    ...{ onOtherPerson, onSignInAgain, onOutdated },
+    ...{ ...around, standing: run, onOutdated, changeOf: change.actOf },
     onUnsure: onAdded,
   })
   const bin = useDeletedRecords({
-    ...{
-      context,
-      records,
-      projectId,
-      person,
-      view,
-      writes,
-      timeZone,
-      onOtherPerson,
-      onSignInAgain,
-    },
+    ...{ ...around, timeZone },
     ask: reader.deleted,
     onReturned: (isGone) => {
       // They may be typing: every row stays where it is. Before that the list is read from the beginning.
@@ -209,6 +201,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
           }}
         />
       ) : null}
+      {change.note}
       {rowActs.note}
       {bin.note}
       <WaitsNote {...{ t, locale, view }} canAdd={adding !== null} />
@@ -250,6 +243,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       />
       {adding?.window}
       {target.window}
+      {change.window}
       {rowActs.window}
       {bin.window}
     </>

@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import type { RecordsClient } from '../api/records-client.ts'
 import type { TableView } from '../api/views-client.ts'
 import { canBeFilled } from '../form/fillable.ts'
 import type { RecordFormDialog } from '../form/RecordFormDialog.tsx'
-import type { FormDefinition, OtherRow } from '../form/types.ts'
 import type { SaveRecord, SaveResult } from '../form/use-record-form.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
-import { comparedFields, joined, otherRow, readOthers } from './other-rows.ts'
+import { comparedFields, otherRow } from './other-rows.ts'
+import { useOthers } from './use-others.ts'
 
 export interface AddRecordProps {
   readonly t: Translate
@@ -41,34 +41,6 @@ type RecordWindow = typeof RecordFormDialog
 /** What reads a value and says a sentence comes with the window, not with the first page. */
 const loadWindow = (): Promise<RecordWindow> =>
   import('../form/RecordFormDialog.tsx').then((loaded) => loaded.RecordFormDialog)
-
-const NO_ROWS: readonly OtherRow[] = []
-
-function useOthers(
-  { records, projectId, view }: AddRecordProps,
-  form: FormDefinition | null,
-  isOpen: boolean,
-): readonly [readonly OtherRow[], (more: readonly OtherRow[]) => void] {
-  const [others, setOthers] = useState(NO_ROWS)
-  const { recordType, stamp } = view
-  const add = useCallback((more: readonly OtherRow[]): void => {
-    setOthers((last) => joined(last, more))
-  }, [])
-  useEffect(() => {
-    if (!isOpen || form === null || form.lookups.length === 0) return undefined
-    let isOver = false
-    const isWaiting = (): boolean => !isOver
-    const of = { recordType, stamp }
-    void readOthers(records, projectId, of, comparedFields(form), isWaiting).then((rows) => {
-      if (isWaiting()) add(rows)
-    })
-    return () => {
-      isOver = true
-      setOthers(NO_ROWS)
-    }
-  }, [records, projectId, recordType, stamp, form, isOpen, add])
-  return [others, add]
-}
 
 /**
  * Adding a record to a table: the button, whose words the definition has, and the window it opens

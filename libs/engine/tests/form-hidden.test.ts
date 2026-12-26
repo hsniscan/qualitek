@@ -60,11 +60,55 @@ describe.each(['hidden_fields', 'readonly_fields'])('a field in %s', (list) => {
   it.each(Object.entries(CASES))('%s', (_name, { closed, other, compares, names }) => {
     const answer = given(change(BASE, clerk({ [list]: { price: [closed] } })))
     const never = given(change(BASE, ...other))
+    // One they see has a place of its own to be told in: that is not asked here, but below.
+    const { elsewhere, ...said } = answer
+    const { elsewhere: neverElsewhere, ...neverSaid } = never
     // the comparison goes as a whole: with a criterion missing it would name rows that have nothing in common
-    const expected = compares ? never : { ...never, lookups: [] }
-    expect(JSON.stringify(answer)).toBe(JSON.stringify(expected))
-    const text = JSON.stringify(answer)
+    const expected = compares ? neverSaid : { ...neverSaid, lookups: [] }
+    expect(JSON.stringify(said)).toBe(JSON.stringify(expected))
+    if (list === 'hidden_fields')
+      expect(JSON.stringify(elsewhere)).toBe(JSON.stringify(neverElsewhere))
+    const text = JSON.stringify(list === 'hidden_fields' ? answer : said)
     expect(names.filter((name) => text.includes(name))).toEqual([])
+  })
+})
+
+// What the window of a record that is there says of it: "there is more in it than is shown here" (decision 0023, NK-3
+// section 7). A field nobody told them of is not counted.
+describe('the fields of the form that have no place in the window', () => {
+  const mule = { path: 'rates.percent', item: 'mule' }
+  const withMule = written(
+    PRICE_FORM.sections.map((section, i) =>
+      i === 2 ? { ...section, fields: ['sea.percent', 'mule.percent'] } : section,
+    ),
+  )
+
+  it('are none where all of them have one: then nothing is said at all', () => {
+    expect(given(BASE)).not.toHaveProperty('elsewhere')
+  })
+
+  it('are those of an item that is out of use, unless the group is hidden', () => {
+    expect(given(change(BASE, withMule)).elsewhere).toEqual([mule])
+    const closed = clerk({ hidden_fields: { price: ['rates'] } })
+    const answer = given(change(BASE, withMule, closed))
+    expect(answer).not.toHaveProperty('elsewhere')
+    expect(JSON.stringify(answer)).toBe(JSON.stringify(given(change(BASE, closed))))
+  })
+
+  it('are those they see and may not write in a new record, and not one that is hidden', () => {
+    const lists = { readonly_fields: { price: ['flat'] }, hidden_fields: { price: ['note'] } }
+    const answer = given(change(BASE, clerk(lists)))
+    expect(answer.elsewhere).toEqual([{ path: 'flat' }])
+    expect(JSON.stringify(answer)).not.toContain('note')
+    const grouped = given(change(BASE, clerk({ readonly_fields: { price: ['rates'] } })))
+    expect(grouped.elsewhere).toEqual(
+      ['road', 'air', 'sea'].map((item) => ({ path: 'rates.percent', item })),
+    )
+  })
+
+  it('are not what the program works out: that may change with the others', () => {
+    const fields = ['flat', 'total', 'price_no']
+    expect(given(change(BASE, written([{ fields }])))).not.toHaveProperty('elsewhere')
   })
 })
 

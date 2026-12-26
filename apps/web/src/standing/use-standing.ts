@@ -13,7 +13,7 @@ export interface StandingOptions {
   readonly store: WriteStore | undefined
   /** Whether a cell is open, or something of it is on its way; it must keep its identity. */
   readonly isWriting: () => boolean
-  /** The window is open a record is added in. */
+  /** A window is open a record is added in, or changed. */
   readonly isAdding: boolean
   /** Another number: something was added in it. */
   readonly added: number

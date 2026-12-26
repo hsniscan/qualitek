@@ -3,11 +3,14 @@ import { columnName, type CellWrites } from './cell-writes.ts'
 import { cellsText } from './messages-cells.ts'
 import { undoText, type UndoMessageKey } from './messages-undo.ts'
 import type { Way } from './steps.ts'
-import type { UndoCode } from './undo-codes.ts'
+import { UNDER_WAY, type UndoCode } from './undo-codes.ts'
 import { isDeleting, type Notice, type NoticeCell, type Shown } from './undo-notice.ts'
 
 // From what became of a press to its sentence (decision 0029, sections 2 to 4). A code without one does not compile.
 // Where the rights have changed since, neither the record nor a value is there to be named.
+
+/** So many are told with what stood there and what does. */
+const MOST_CELLS = 2
 
 type OfWay = readonly [undo: UndoMessageKey, redo: UndoMessageKey]
 const both = (key: UndoMessageKey): OfWay => [key, key]
@@ -58,6 +61,9 @@ type Whole =
   | 'not_returned'
   | 'still_there'
   | 'not_deleted'
+  | 'changing'
+  | 'change_unsure'
+  | 'not_changed'
   | 'box_open'
   | 'none'
 
@@ -136,12 +142,20 @@ export function noticeText(
   }
   /** Done in a window: nothing was undone. */
   const movedText = (): string => {
+    if (notice.moved === 'change')
+      return row === '' ? say('record_changed_unnamed') : say('record_changed', { row })
     if (notice.moved === 'deletion')
       return row === '' ? say('deleted_unnamed') : say('other_deleted', { row })
     return row === '' ? say('moved_back_unnamed') : say('other_back', { row })
   }
-  const placed =
-    opening?.isDone === true ? openingText() : listOf([row, ...notice.done.map(changeText)])
+  /** Of a window more cells may have changed than anybody reads, and some that are no columns here: so many. */
+  const changesText = (): readonly string[] => {
+    const { done } = notice
+    const isMany = done.length > MOST_CELLS
+    const isUnseen = done.length > 1 && done.some(({ spot }) => writes.columnAt(spot) === undefined)
+    return isMany || isUnseen ? [say('values', { n: done.length })] : done.map(changeText)
+  }
+  const placed = opening?.isDone === true ? openingText() : listOf([row, ...changesText()])
 
   /** "W07, WPS: ..."; without a place it begins like any sentence. */
   const placedAt = (text: string, cells: readonly NoticeCell[]): string => {
@@ -202,6 +216,9 @@ export function noticeText(
       case 'not_returned':
       case 'still_there':
       case 'not_deleted':
+      case 'changing':
+      case 'change_unsure':
+      case 'not_changed':
         return row === '' ? say(`${code}_unnamed`) : say(code, { row })
       case 'box_open':
         return say('box_open')
@@ -210,8 +227,7 @@ export function noticeText(
     }
   }
   // It is on its way: nothing has failed.
-  if (stayed?.code === 'returning' || stayed?.code === 'deleting')
-    return { done: wholeText(stayed.code), failed: '' }
+  if (stayed !== null && isComing(stayed.code)) return { done: wholeText(stayed.code), failed: '' }
   const failed =
     stayed === null
       ? ''
@@ -224,6 +240,10 @@ export function noticeText(
       : [say(passedOver === 1 ? 'passed_one' : 'passed_over', { n: passedOver })]
   return { done, failed: [...(failed === '' ? [] : [failed]), ...passed].join(' ') }
 }
+
+type Coming = (typeof UNDER_WAY)[keyof typeof UNDER_WAY]
+const isComing = (code: UndoCode): code is Coming =>
+  (Object.values(UNDER_WAY) as readonly UndoCode[]).includes(code)
 
 const NO_CELL: NoticeCell = { spot: { field: '' } }
 const isWhole = (code: UndoCode): code is Whole => !Object.hasOwn(REASONS, code)

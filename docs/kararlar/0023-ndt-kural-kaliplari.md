@@ -115,7 +115,7 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 ## NK-3: kuralı silmek, pencereden değiştirmek, geri almak
 
-Durum: **tasarım** (25 Aralık 2026), 3a-1, 3a-2 ve 3b yazıldı (26 Aralık 2026; "3a-1'in notları", "3a-2'nin notları", "3b'nin notları"). Tarafsız denetimden geçti, bulguları işlendi. Proje sahibi 26 Aralık 2026'da üç soruda da öneriyi seçti (130): "Silinenler" penceresi olur, Weld date'li kaynak sorularak silinir, satırlar tek tek silinir. 3a-2, 3b ile birlikte yayımlanır. Taslak resimler: `ekran-nk3/` (depo dışında).
+Durum: **tasarım** (25 Aralık 2026), bütün parçaları yazıldı (26 Aralık 2026; "3a-1'in", "3a-2'nin", "3b'nin" ve "3c'nin notları"); 3c tarafsız denetimi bekliyor. Tarafsız denetimden geçti, bulguları işlendi. Proje sahibi 26 Aralık 2026'da üç soruda da öneriyi seçti (130): "Silinenler" penceresi olur, Weld date'li kaynak sorularak silinir, satırlar tek tek silinir. 3a-2, 3b ile birlikte yayımlanır. Taslak resimler: `ekran-nk3/` (depo dışında).
 
 **Bugün var olan:** silme (rota 9), geri getirme (rota 10), işlemi geri alma (rota 13), çöp kutusunun listesi (rota 1, `deleted: true`), satırın `can.delete` hakkı, "Uygula" şeridi (karar 0030), geçmiş paneli, "Geri al". **Olmayan:** ekrandan silmenin yolu, satır menüsü, dolu açılan pencere. Tabloda sağ tık bugün hücreyi seçer ve tarayıcının menüsünü açar.
 
@@ -335,7 +335,10 @@ Her biri en az bir testi düşürmelidir: soru atlanır; yineleme sormadan siler
 
 1. "NDT rules" sayfasında bir kurala sağ tıklayın, "Sil" deyin. Kaç kaynağın oranının ondan geldiğini okuyun, silin. Şeritteki sayıya bakın; "Geri al" deyin.
 2. Yeniden silin, bu kez "Uygula" deyin. Weld log'da oranların kalan kurala döndüğüne bakın.
-3. Bir kuralı "Değiştir" ile açın, çapı değiştirin, cümleyi okuyup kaydedin.
+3. Bir kurala sağ tıklayıp "Değiştir" deyin. Çapı, bir oranı ve notu değiştirin; altta yeni cümleyi ve "Önce: …" satırını okuyun, kaydedin. "Geri al" deyin: üçü birden dönmeli ("3 değer").
+   - Bir şey yazıp Esc'e basın: "Kaydetmeden kapatılsın mı?" diye sormalı.
+   - İkinci bir tarayıcıda başka bir kişiyle aynı kuralı değiştirin, sonra ilk pencerede "Kaydet" deyin: kaydetmemeli, neyin değiştiğini ve sizin yazdığınızı yan yana göstermeli.
+   - Telefonda: kurala dokunun, "Satır işlemleri", "Değiştir". Pencere bütün ekranı kaplamalı.
 4. Proje yöneticisi olarak Isometrics'te kaynağı olan bir izometriyi silmeyi deneyin: neden silinemediğini söylemeli. (Kalite mühendisi izometri silemez; onun menüsünde "Sil" çıkmaz.)
 
 **Onaylanınca güncellenecekler:** karar 0029 §5 (sağ tık menüsü artık burada) ve §6 (silmenin tek yolu cümlesi, çöp kutusu), karar 0030 "Parçalar", `docs/bekleme-listesi.md` (çöp kutusu satırı), `docs/05`, `CLAUDE.md`.
@@ -497,6 +500,48 @@ Testler: `record-acts/bin-list.test.ts`, `restoring-run.test.ts`, `restoring-ran
 | "Silinenler" | yazı | simge | yazı | simge | yazı | yazı |
 
 **Süre** (gerçek Chrome, kendi kurulumu, 5.000 kaynak, 200 silinmiş; dokuz ölçümün ortancası ve en uzunu): pencere 39 ve 48 ms, geri getirme 90 ve 99 ms (sınır 500), sonraki sayfa 45 ms (tek ölçüm).
+
+### 3c'nin notları (26 Aralık 2026)
+
+"Değiştir" ekrandadır. Sunucuda yalnız `form` cevabına `elsewhere` eklendi (`ANSWER_FORM` 16); göç, rota ve paket değişikliği yok.
+
+| Yer | İçerik |
+| --- | --- |
+| `libs/engine/src/access/form-definition.ts` | `elsewhere`: formun, kişinin gördüğü ama yeni kayıtta yazamadığı alanları ile kullanımdan kalkmış yöntemin alanı. Boşsa cevapta yoktur |
+| `apps/web/src/form/over-record.ts` | Kaydın üstündeki pencere: kutularda ne durur, hangisi yazılır, ne işaretlenir. Saf |
+| `form/draft.ts` (`readDraft`) | Kayıtla karşılaştırır: yalnız değişen okunur, denetlenir ve gider; cümle, ters aralık ve "en az bir oran" kaydın bütününe bakar |
+| `form/change-run.ts` | Okuma, kaydetme, çakışma, cevapsız kalma, sayfadan ayrılma; React ve alan bilmez |
+| `form/ChangeRecordDialog.tsx`, `RecordFormDialog.tsx` (`changing`) | Aynı pencere; ikinci bir form yoktur |
+| `modules/use-record-change.tsx` | Madde, pencere ve isteği; kodu tabloyla ayrı parça yüklenir (`form/changing.ts`) |
+| `grid/write/window-change.ts`, `store.changed` | Kuyruğa tek kapı: yolda, yazıldı, kaydedilmedi, bilinmiyor |
+
+**Kararın sustuğu yerde seçilenler**
+
+- **Programın hesapladığı alan `elsewhere` sayılmaz** (numara, hesaplanan, kuralın yazdığı): "değişmez" sözü onlar için doğru olmazdı.
+- **"Önce: …" yalnız cümle değişince yazar.** Açılışta aynı cümle iki kez okunurdu.
+- **Hiçbir şey değişmediyse "Kaydet" pencereyi kapatır.** Eski değeri yeniden yazmak ya da başka biçimde yazmak ("100,0") değişiklik sayılmaz. Açılıştan sonraki 0,7 saniyede gelen Enter kapatmaz: menüde iki kez basılmıştır.
+- **Bugün "Değiştir" yalnız "NDT rules" tablosunda çıkar:** hazır paketlerde ekleme penceresi olan tek tür odur. Zorunlu bir alanının kutusu olmadığı için ekleme düğmesi çıkmayan bir tabloda "Değiştir" yine çıkar: kayıt zaten doludur.
+- **Kutusu olmayan alan tipi** (tarih, bağ) ekleme penceresinde "henüz doldurulamıyor" derken burada değerini yazıyla gösterir.
+- **Kişinin düzeltemeyeceği eksik kaydı tutmaz:** iki ucu da yazılamayan ters aralık ya da hiçbir oranı yazılamayan kural, not değiştirmeye engel olmaz.
+- **Bütünü yargılarken pencerede olmayan da sayılır.** Tek oranı kullanımdan kalkmış bir yöntemde olan kural "oransız" değildir; cümle o oranı da söyler, yoksa siliniyor sanılırdı.
+- **Bekleyen yazı.** Satırda kaydedilmekte olan yazı varsa pencere açılır, kaydı o bitince okur. Kaydedilmemiş değer varsa kayıt görünür, kutular kilitlidir ve neden yazar.
+- **Çakışmada işaretler ilk görülen değere göredir.** İki kez araya girilirse "önce" ilk okunandır. Değişen bilgi pencerede yoksa bu söylenir. İlk işaretli alan görünür yere kayar (telefonda pencerenin çoğu ekran dışındadır).
+- **Çakışmadan sonra o alana yazma yetkisi kalkmışsa** kişinin yazdığı kutusunda durur; sunucu reddeder ve nedeni yazar.
+- **Cevap kaybolduysa** önce aynı istek sorulur. Yapılmışsa ve kişi o arada başka şey yazmışsa kalanı aynı basışla, ikinci bir işlem olarak gider: Ctrl+Z ikisini ayrı ayrı döndürür. Arada başkası da yazmışsa kalan gönderilmez, gösterilir. Bu sırada eski değere dönmek de değişikliktir: gönderilmiş istek onu değiştirmiş olabilir.
+- **Kayıt silinmişse** yazılan kutularda okunur durur; "Vazgeç" yine sorar.
+- **Sayfadan ayrılınca** (geri tuşu, yetkinin değişmesi) istek yoldaysa silmedeki gibi **yolda** olan bir adım yazılır ("NDT-003 kaydediliyor…"), cevap gelince aynı adım kesinleşir ("NDT-003 kaydedildi."), kalkar ("… yazdıklarınız kaydedilmedi. “Değiştir” ile yeniden yazın.") ya da belirsiz kalır. Hiç gönderilmemiş yazı da "kaydedilmedi" diye söylenir. Yoldaki değişiklik çıkışta kaydedilmemiş sayılır ve sorulur.
+- **Geri almanın sözü** iki değere kadar tek tek yazar ("RT: %30 → %20"), çoğunda ya da biri tabloda sütun değilse sayısını: "NDT-003, 3 değer".
+- **Kaydolunca** durum satırı hücreye yazmadaki gibi "Kaydedildi 14:05" der; ayrı bir söz yoktur.
+
+**Bilinen sınırlar**
+
+- Tarayıcının geri tuşu pencerede yazılanı sormadan götürür; tabloya dönünce kaydedilmediği söylenir, yazılan geri gelmez. Ekleme penceresinde de böyledir ve orada söylenmez.
+- Belirsiz kapatılan pencerenin isteği sonradan işlenir ve kişi aynı kaydı yeniden açmışsa, kendi eski yazdığı "bu kayıt değişti" diye gösterilir: hangisinin geldiği o anda bilinemez.
+- Formda hiç adı geçmeyen alan `elsewhere` ile de söylenmez.
+
+Testler: `form/over-record.test.ts`, `form/change-run.test.ts`, `form/change-random.test.ts` (uzun koşu `BIN_RUNS=2000`), `modules/table-changing.test.tsx`, `grid/write/write-store-changed.test.ts`; `undo-random` dizilerinde birkaç hücreyi birden değiştiren pencere, yolda bırakılmışı da; motorda `form-hidden.test.ts`; gerçek sunucuda `apps/api/src/records/change-window.db.test.ts`; tarayıcıda `e2e/tests/row-changing.spec.ts`.
+
+**Süre** (gerçek Chrome, kendi kurulumu, 5.000 kaynak, 40 kural; dokuz ölçümün ortancası ve en uzunu): pencerenin dolması 45 ve 53 ms, kaydetme 67 ve 73 ms (sınır 500).
 
 ## Kural yazılınca "NDT oranı" sütunu dolar mı
 

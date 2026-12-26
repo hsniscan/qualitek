@@ -1,0 +1,388 @@
+import type { ApiResult, ErrorCode } from '../api/contract.ts'
+import type { RecordFieldError } from '../api/record-refusals.ts'
+import type { ReadRecord, RecordChange, WroteRecord } from '../api/records-client.ts'
+import {
+  changesOf,
+  plainOf,
+  valueAt,
+  withValueAt,
+  type SpotValue,
+} from '../grid/write/cell-spot.ts'
+import type { StepCell } from '../grid/write/steps.ts'
+import type { Became } from '../grid/write/window-change.ts'
+import type { WriteStore } from '../grid/write/write-store.ts'
+import type { WriteView } from '../grid/write/write-state.ts'
+import { askPatiently } from '../modules/patience.ts'
+import { askSurely, lookAfter, type Outcome } from '../modules/sure-request.ts'
+import { createHold } from '../ui/hold.ts'
+
+// A record that is changed in a window, and what comes of it (decision 0023, NK-3 §4). It knows no React and no field.
+// The window has what was typed; here is the record it is typed over, and the request. As with a deletion the request
+// does not go through the queue of the table, which is told at once what came of it: it is one step, to be undone.
+
+export interface ChangeSeen {
+  readonly stage:
+    /** What the person has typed into the row before may still be on its way: it is read after that. */
+    | 'reading'
+    | 'unread'
+    | 'open'
+    | 'sent'
+    /** It is deleted, or closed to them: what they typed stays to be read, and nothing is saved any more. */
+    | 'gone'
+  /** As it was read last: what they change is changed in this. */
+  readonly record: ReadRecord | null
+  /** As they had it before somebody else has changed it; null: nobody has. */
+  readonly was: ReadRecord | null
+  /** Why it cannot be saved now, by what they typed into the row before; null: it can. */
+  readonly held: 'saving' | 'unsaved' | null
+  /** The button stands under something else than before: no press is taken yet. */
+  readonly isHeld: boolean
+  /** No answer came to what was sent last: it may be saved, or still be. */
+  readonly isUnsettled: boolean
+}
+
+export type Saved =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly code: ErrorCode; readonly fields?: readonly RecordFieldError[] }
+
+/** What the window makes of a record: the cells that are to have another value. */
+export type ChangesIn = (record: ReadRecord) => readonly SpotValue[]
+
+export interface ChangeRun {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly seen: () => ChangeSeen
+  /** Of every press on "Save": whether it is taken. */
+  readonly take: () => boolean
+  readonly readAgain: () => void
+  /** Never without a press. Where no answer came to the one before, that one is asked for again first. */
+  readonly save: (changes: ChangesIn) => Promise<Saved>
+  /** Whether something is typed that is not saved: whoever leaves the page is told that it was not. */
+  readonly typed: (isTyped: boolean) => void
+  /** They leave it. Not while it is on its way. */
+  readonly close: () => void
+  /** The page is taken away. What is on its way is told to the queue at once, and whatever comes of it as well. */
+  readonly leave: () => void
+}
+
+export interface ChangeOptions {
+  readonly send: (
+    asked: Pick<RecordChange, 'requestId' | 'version' | 'changes'>,
+  ) => Promise<ApiResult<WroteRecord>>
+  /** All of the record that this person sees. */
+  readonly read: () => Promise<ApiResult<ReadRecord>>
+  readonly store: WriteStore
+  readonly view: WriteView
+  readonly record: string
+  /** What people call it; empty: it has no number. */
+  readonly name: string
+  readonly newId?: () => string
+  /** As in DeletionOptions. */
+  readonly onSession: (whose: 'other' | 'nobody') => Promise<void>
+  /** The window goes. `older`: the rows on screen are not as the server has them, or nobody knows. */
+  readonly onEnd: (rows: 'same' | 'older') => void
+}
+
+/** What was sent, and is sent again as it was. */
+interface Request {
+  readonly requestId: string
+  /** The record it was typed over. */
+  readonly over: ReadRecord
+  readonly changes: readonly SpotValue[]
+  /** Of the queue, before it was sent first. */
+  readonly turn: number
+}
+
+const SAVED: Saved = { ok: true }
+
+export function createChangeRun(options: ChangeOptions): ChangeRun {
+  const { store, view, record, name, send, read, onSession, onEnd } = options
+  const { newId = () => crypto.randomUUID() } = options
+  const named = name === '' ? {} : { name }
+  const listeners = new Set<() => void>()
+  /** Of the queue, when the window was opened: after the rights have changed its record is not named any more. */
+  const openedAt = store.turn()
+  const heldNow = (): ChangeSeen['held'] => store.seen().heldFrom(record)
+  let seen: ChangeSeen = {
+    ...{ stage: 'reading', record: null, was: null, held: heldNow() },
+    ...{ isHeld: false, isUnsettled: false },
+  }
+  /** Without an answer so far. */
+  let lost: Request | null = null
+  let inFlight: Request | null = null
+  let isTyped = false
+  let isOver = false
+  /** Nobody looks at it any more. */
+  let isLeft = false
+  /** Asked anew after an answer: they may have left while it was on its way. */
+  const hasLeft = (): boolean => isLeft
+  let rows: 'same' | 'older' = 'same'
+  let reading = 0
+
+  const change = (next: Partial<ChangeSeen>): void => {
+    seen = { ...seen, ...next }
+    for (const listener of [...listeners]) listener()
+  }
+  const hold = createHold(() => {
+    change({ isHeld: false })
+  })
+  /** There is something to be read over the button now: a press that was meant for the one before is not taken. */
+  const turnTo = (next: Partial<ChangeSeen>): void => {
+    hold.begin()
+    change({ ...next, isHeld: true })
+  }
+  const end = (): void => {
+    if (isOver) return
+    isOver = true
+    unlisten()
+    hold.stop()
+    onEnd(rows)
+  }
+  const tell = ({ turn, requestId }: Request, became: Became): void => {
+    store.changed({ ...{ view, record, request: requestId, became }, ...named }, turn)
+  }
+  /** Somebody else has written into it: `now`, over what the person has seen first. */
+  const moveTo = (now: ReadRecord, before = seen.record): void => {
+    turnTo({ stage: 'open', record: now, was: seen.was ?? before, held: heldNow() })
+  }
+  /** `asked`: a request that was refused for that. */
+  const goneNow = (asked?: Request): void => {
+    const request = asked === undefined ? {} : { request: asked.requestId }
+    store.foundDeleted(record, { view: view.id, ...request, ...named })
+    rows = 'older'
+    change({ stage: 'gone' })
+  }
+
+  async function look(): Promise<void> {
+    reading += 1
+    const mine = reading
+    const isWanted = (): boolean => !isOver && mine === reading
+    const result = await askPatiently(read, isWanted)
+    if (!isWanted()) return
+    if (result?.ok === true) {
+      const { record: before } = seen
+      if (before === null) change({ stage: 'open', record: result.data, held: heldNow() })
+      else if (result.data.version !== before.version) moveTo(result.data)
+      return
+    }
+    const code = result?.error.code
+    if (code === 'not_found') goneNow()
+    else if (code === 'not_authenticated') {
+      end()
+      await onSession('nobody')
+    } else if (seen.record === null) turnTo({ stage: 'unread' })
+  }
+
+  const unlisten = store.subscribe(() => {
+    const held = heldNow()
+    if (held === seen.held || seen.stage === 'sent' || seen.stage === 'gone') return
+    change({ held })
+    // What was typed into the row is saved now, or was left: the record is as it is after that.
+    if (held === null || (held === 'unsaved' && seen.record === null)) void look()
+  })
+  if (seen.held !== 'saving') void look()
+
+  /** Nothing was done, and why. */
+  function stays(code: ErrorCode, mine: Request, fields?: readonly RecordFieldError[]): Saved {
+    if (isLeft) {
+      tell(mine, { is: 'not_changed' })
+      end()
+    } else change({ stage: 'open' })
+    return { ok: false, code, ...(fields === undefined ? {} : { fields }) }
+  }
+  function unknown(mine: Request): Saved {
+    lost = mine
+    if (isLeft) {
+      tell(mine, { is: 'unsure' })
+      end()
+    } else change({ stage: 'open', isUnsettled: true })
+    return { ok: false, code: 'network_error' }
+  }
+  async function ofSession(
+    { whose, mayBeDone }: Extract<Outcome<WroteRecord>, { readonly is: 'session' }>,
+    mine: Request,
+  ): Promise<Saved> {
+    rows = 'older'
+    const refused = (): Saved => (mayBeDone ? unknown(mine) : stays('person_changed', mine))
+    if (isLeft) return refused()
+    if (whose === 'nobody') {
+      // The page to sign in comes in place of all this.
+      tell(mine, { is: mayBeDone ? 'unsure' : 'not_changed' })
+      end()
+      await onSession(whose)
+      return { ok: false, code: 'not_authenticated' }
+    }
+    await onSession(whose)
+    // The page is still theirs: what they typed is there, and they are told that nothing was done.
+    return refused()
+  }
+  async function refused(
+    { code, recordRefusal: more = {} }: Extract<Outcome<WroteRecord>, { is: 'refused' }>['error'],
+    mine: Request,
+  ): Promise<Saved> {
+    lost = null
+    rows = 'older'
+    if (seen.isUnsettled) change({ isUnsettled: false })
+    if (code === 'record_deleted' || code === 'not_found') {
+      goneNow(mine)
+      if (isLeft) end()
+      return { ok: false, code: 'record_deleted' }
+    }
+    if (code !== 'version_conflict' || isLeft) return stays(code, mine, more.fields)
+    // Without what stands there now they could only press again over the same.
+    const there = more.now === undefined ? await lookAfter(read) : null
+    const now = more.now ?? (there?.ok === true ? there.data : undefined)
+    if (now === undefined || hasLeft()) return stays(code, mine)
+    moveTo(now)
+    return { ok: false, code }
+  }
+
+  const cellsOf = ({ changes, over }: Request): readonly StepCell[] =>
+    changes.map(({ spot, value }) => ({
+      ...{ spot, value: plainOf(value), bases: [plainOf(valueAt(over.values, spot))] },
+    }))
+  /** It is saved: the record is as they made it, and perhaps somebody else has been there since. */
+  function wrote(
+    { operationId: operation, record: now, warnings }: WroteRecord,
+    mine: Request,
+  ): void {
+    const { version } = mine.over
+    tell(mine, {
+      is: 'written',
+      operation,
+      row: now,
+      over: version,
+      cells: cellsOf(mine),
+      warnings,
+    })
+    lost = null
+    if (now === null) return
+    const own = { ...mine.over, values: withCells(mine) }
+    const isAlone = now.version <= version + 1
+    change({ isUnsettled: false, record: now, was: isAlone ? null : own })
+  }
+
+  /** The same request until something is known of it. */
+  async function ask(mine: Request, wasLost: boolean): Promise<Outcome<WroteRecord>> {
+    const { requestId, over, changes } = mine
+    const asked = { requestId, version: over.version, changes: changesOf(changes) }
+    const sent = (isLost: boolean): Promise<Outcome<WroteRecord>> =>
+      askSurely(() => send(asked), isLost)
+    inFlight = mine
+    // The page was left while the one before was on its way.
+    if (isLeft) tell(mine, { is: 'under_way' })
+    const outcome = await sent(wasLost)
+    if (outcome.is !== 'unknown') return outcome
+    // The record itself says more. As it was, the request may still come late; otherwise it can do nothing any more, and
+    // its answer says whose doing it is.
+    const there = await lookAfter(read)
+    const isMoved = there?.ok === true && there.data.version !== over.version
+    const isGone = there?.ok === false && there.error.code === 'not_found'
+    const said = isMoved || isGone ? await sent(true) : outcome
+    if (isGone && said.is === 'unknown') {
+      goneNow()
+      lost = mine
+      change({ isUnsettled: true })
+    }
+    return said
+  }
+  async function settle(mine: Request, wasLost: boolean): Promise<Saved> {
+    const outcome = await ask(mine, wasLost)
+    inFlight = null
+    switch (outcome.is) {
+      case 'done':
+        wrote(outcome.data, mine)
+        return SAVED
+      case 'refused':
+        return refused(outcome.error, mine)
+      case 'session':
+        return ofSession(outcome, mine)
+      case 'unknown':
+        // It is gone, and what became of the request will never be known.
+        if (seen.stage === 'gone') {
+          if (isLeft) close()
+          return { ok: false, code: 'record_deleted' }
+        }
+        return unknown(mine)
+    }
+  }
+
+  async function save(changes: ChangesIn): Promise<Saved> {
+    const { stage, record: over } = seen
+    if (isOver || stage !== 'open' || over === null || heldNow() !== null)
+      return { ok: false, code: 'service_busy' }
+    change({ stage: 'sent' })
+    const before = lost
+    if (before !== null) {
+      const settled = await settle(before, true)
+      if (!settled.ok) return settled
+      // What they have typed since is still to be saved: over what is there now, if nobody else has been there.
+      const { record: now, was } = seen
+      const isLeftOver = now !== null && was !== null && changes(now).length > 0
+      if (isLeftOver) {
+        // Of another request than the one that was done: that one stays the last thing they did.
+        if (isLeft) return stays('version_conflict', { ...before, requestId: newId() })
+        turnTo({ stage: 'open' })
+        return { ok: false, code: 'version_conflict' }
+      }
+    }
+    const { record: base } = seen
+    const left = base === null ? [] : changes(base)
+    if (base === null || left.length === 0) {
+      end()
+      return SAVED
+    }
+    const mine = { requestId: newId(), over: base, changes: left, turn: store.turn() }
+    const settled = await settle(mine, false)
+    if (settled.ok) end()
+    return settled
+  }
+
+  function close(): void {
+    if (isOver || seen.stage === 'sent') return
+    if (lost !== null) {
+      tell(lost, { is: 'unsure' })
+      rows = 'older'
+    }
+    end()
+  }
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    seen: () => seen,
+    take: hold.take,
+    readAgain: () => {
+      if (isOver || seen.stage !== 'unread' || !hold.take()) return
+      turnTo({ stage: 'reading' })
+      void look()
+    },
+    save,
+    typed: (now) => {
+      isTyped = now
+    },
+    close,
+    leave: () => {
+      if (isOver || isLeft) return
+      if (seen.stage === 'sent') {
+        isLeft = true
+        // Whoever comes back before the answer finds it as the last thing they did.
+        if (inFlight !== null) tell(inFlight, { is: 'under_way' })
+        return
+      }
+      if (lost === null && isTyped && seen.stage !== 'gone')
+        store.changed({ ...{ view, record, became: { is: 'not_changed' } }, ...named }, openedAt)
+      close()
+    },
+  }
+}
+
+/** The record as this person has made it. */
+function withCells({ over, changes }: Request): ReadRecord['values'] {
+  return changes.reduce<ReadRecord['values']>(
+    (values, { spot, value }) => ({ ...withValueAt(values, spot, value) }),
+    over.values,
+  )
+}

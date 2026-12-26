@@ -106,6 +106,7 @@ const formShape = z.object({
       highest: z.boolean(),
     }),
   ),
+  elsewhere: z.optional(z.array(z.object({ path: z.string(), item: z.optional(z.string()) }))),
 })
 /** zod says of a part that may be left out that it may also be undefined; in JSON it never is. */
 const formSchema = formShape as unknown as z.ZodMiniType<FormDefinition>

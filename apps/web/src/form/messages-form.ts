@@ -44,6 +44,29 @@ export const formTr = {
   overlap_row: '{n} satır',
   overlap_rows: '{n} satır',
 
+  empty: 'boş',
+  change_title: '{name}: değiştir',
+  change_before: 'Önce: {sentence}',
+  change_reading: 'Kayıt okunuyor…',
+  change_unread: 'Kayıt okunamadı.',
+  change_read_again: 'Yeniden dene',
+  change_more: 'Bu kayıtta bu pencerede görünmeyen bilgi de var; değişmez.',
+  change_saving: 'Son yazdığınız kaydediliyor.',
+  change_unsaved:
+    'Bu satırda kaydedilmemiş değer var. Önce tablonun altındaki “kaydedilmedi” yazısına basıp onu sonuçlandırın.',
+  change_conflict: 'Siz yazarken bu kayıt değişti. Kontrol edip yeniden kaydedin.',
+  change_conflict_unseen:
+    'Siz yazarken bu kayıtta, bu pencerede görünmeyen bir bilgi değişti. Kontrol edip yeniden kaydedin.',
+  change_gone: 'Bu kayıt silinmiş ya da size artık açık değil.',
+  change_forbidden: 'Bu kaydı değiştirme yetkiniz yok. Yazdıklarınız kaydedilmedi.',
+  change_unknown:
+    'Sunucudan cevap alınamadı; kaydedilip kaydedilmediği bilinmiyor. Yeniden kaydedin: aynı değişiklik ikinci kez yapılmaz.',
+  change_other_person: 'Bu tarayıcıda başka biri oturum açmış olabilir. Hiçbir şey kaydedilmedi.',
+  mark_new: 'değişti, önce {value} idi',
+  mark_new_empty: 'değişti, önce boştu',
+  mark_other: 'Şimdi kayıtta: {value}',
+  mark_other_end: 'şimdi kayıtta {value}',
+
   leave_title: 'Kaydetmeden kapatılsın mı?',
   leave_text: 'Yazdıklarınız kaydedilmedi. Kapatırsanız silinir.',
   leave: 'Kaydetmeden kapat',
@@ -95,6 +118,29 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
     'Some records may also fit {others}. On such a record the higher of each value counts.',
   overlap_row: '{n} row',
   overlap_rows: '{n} rows',
+
+  empty: 'empty',
+  change_title: '{name}: edit',
+  change_before: 'Before: {sentence}',
+  change_reading: 'The record is being read…',
+  change_unread: 'The record could not be read.',
+  change_read_again: 'Try again',
+  change_more: 'This record also has values this window does not show; they stay as they are.',
+  change_saving: 'What you typed last is being saved.',
+  change_unsaved:
+    'A value in this row is not saved. Press “not saved” under the table and settle it first.',
+  change_conflict: 'This record changed while you were typing. Check it and save again.',
+  change_conflict_unseen:
+    'While you were typing, something in this record changed that this window does not show. Check it and save again.',
+  change_gone: 'This record was deleted or is no longer open to you.',
+  change_forbidden: 'You are not allowed to change this record. What you typed was not saved.',
+  change_unknown:
+    'There was no answer from the server; it is not known whether this was saved. Save again: the same change is not made twice.',
+  change_other_person: 'Somebody else may have signed in in this browser. Nothing was saved.',
+  mark_new: 'changed, it was {value} before',
+  mark_new_empty: 'changed, it was empty before',
+  mark_other: 'In the record now: {value}',
+  mark_other_end: 'in the record now {value}',
 
   leave_title: 'Close without saving?',
   leave_text: 'What you typed is not saved. It is lost if you close.',

@@ -13,7 +13,7 @@ Karar 0023, kaynağın NDT oranının kural tablosundan gelmesini istedi (§2, �
 3. Geri alma motorun yazdığını kişiye sormaz, birlikte döndürür (`undo/rights.ts`, `plan-fields.ts`).
 4. `operation.kind` içinde `rule_apply` baştan vardır (göç 0003); işlem listesi onu tanır.
 5. Hücreye yazınca cevap, tablonun **bütün** sütunlarını taşır (`columns`). Motorun aynı istekte yazdığı oran ekrana kendiliğinden gelir.
-6. Kural tablosu hücreden yazılabilir (`ndt_rules_grid`, `edit: "inline"`; 6-3c). Yani kuralı **değiştirmek** bugün de mümkündür; satır menüsü ve silme NK-3a-2 ile geldi, pencereyle değiştirme NK-3c'dedir.
+6. Kural tablosu hücreden yazılabilir (`ndt_rules_grid`, `edit: "inline"`; 6-3c). Yani kuralı **değiştirmek** bugün de mümkündür; satır menüsü ve silme NK-3a-2 ile, pencereyle değiştirme NK-3c ile geldi.
 7. `ndt_requirement` kuralı 1.4.0, 1.5.0 ve 1.5.1'de aynıdır. 1.3.0 ve öncesinde ne `match` ne `row` vardır, kaynakta da başka alanlar durur.
 
 ## Karar

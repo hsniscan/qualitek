@@ -1,7 +1,9 @@
 import type { ApiResult } from '../../api/contract.ts'
 import type { ReadRecord } from '../../api/records-client.ts'
 import { seenIn, type Held, type undo } from './test-held.ts'
-import { failure, newId, PERSON, VIEW } from './test-writes.ts'
+import { failure, newId, PERSON, SPOTS, VIEW, type SpotName } from './test-writes.ts'
+import { changesOf, plainOf } from './cell-spot.ts'
+import type { StepCell } from './steps.ts'
 import type { WriteView } from './write-state.ts'
 
 // A window that deletes a record, or brings it back, and tells the queue what came of it (decision 0023, NK-3), for the
@@ -43,6 +45,40 @@ export async function bringBack(
   const { operationId: operation, record: row } = result.data
   const told = isUnsure === true ? { operation: null, row: null } : { operation, row }
   store.restored({ view, record: id, ...told }, asked)
+}
+
+type Cells = Readonly<Partial<Record<SpotName, string | null>>>
+const spotsOf = (cells: Cells): readonly (readonly [SpotName, string | null])[] =>
+  Object.entries(cells) as [SpotName, string | null][]
+export const asChanges = (cells: Cells): object =>
+  changesOf(spotsOf(cells).map(([spot, value]) => ({ spot: SPOTS[spot], value })))
+/** What the queue is told of them; `before`: as the window had read the record. */
+export const asCells = (cells: Cells, before: Cells): readonly StepCell[] =>
+  spotsOf(cells).map(([spot, value]) => ({
+    ...{ spot: SPOTS[spot], value: plainOf(value), bases: [plainOf(before[spot] ?? null)] },
+  }))
+
+/** Several cells of the record are written at once. `isLeft`: the page was left before the answer. */
+export async function change(
+  { store, server }: Held,
+  id: string,
+  cells: Cells,
+  { name, view = VIEW, isUnsure, isLeft }: InWindow & { readonly isLeft?: true } = {},
+): Promise<void> {
+  const asked = store.turn()
+  const { version = 0, fields = {} } = server.records.get(id) ?? {}
+  const { requestId: request, ...rest } = frame(view)
+  const from = { view, record: id, name, request }
+  if (isLeft === true) store.changed({ ...from, became: { is: 'under_way' } }, asked)
+  const body = { ...rest, requestId: request, version, changes: asChanges(cells) }
+  const result = await server.update('', '', id, body)
+  if (!result.ok) throw new Error(result.error.code)
+  const { operationId: operation, record: row, warnings } = result.data
+  const written = { operation, row, warnings, over: version, cells: asCells(cells, fields) }
+  store.changed(
+    { ...from, became: isUnsure === true ? { is: 'unsure' } : { is: 'written', ...written } },
+    asked,
+  )
 }
 
 /** The record as the server has it for this person; one in the bin is not there. */

@@ -77,6 +77,16 @@ export interface FormDefinition {
   readonly sentence: Sentence | null
   /** How rules look such records up: two of them can fit one record (canFitOne). */
   readonly lookups: readonly LookupMatch[]
+  /**
+   * Of a record that is there: fields of the form this person sees and the window has no place for, as one they may not
+   * write in a new record and one of an item that is out of use. Left out where there is none.
+   */
+  readonly elsewhere?: readonly FormSpot[]
+}
+
+export interface FormSpot {
+  readonly path: string
+  readonly item?: string
 }
 
 export interface Person {
@@ -121,6 +131,16 @@ export function shownPart(person: Person, part: FormPart): readonly Shown[] {
     showsSteps(access, read, [step]) &&
     create.permits.some(({ writable }) => writable.has(step.path))
   return may ? [{ part, field }] : []
+}
+
+/** What the program works out itself is none of them: nobody could say that it stays as it is. */
+function elsewherePart(person: Person, part: FormPart): readonly FormSpot[] {
+  const { access, read, model } = person
+  const { step } = part
+  const { field } = modelField(model, step) ?? {}
+  if (field === undefined || engineWrites(field) || shownPart(person, part).length > 0) return []
+  if (!showsSteps(access, read, [step])) return []
+  return [{ path: step.path, ...(step.item === null ? {} : { item: step.item }) }]
 }
 
 /** `alone`: the groups of which the person has one field here, so that the item says enough. */
@@ -212,6 +232,9 @@ export function formDefinition(
   if (fields.length === 0 || lacksNeeded(person, places)) return null
   const paths = new Set(fields.map(({ path }) => path))
   const { recordType, recordLabel, label, description, oneOf, lookups, sentence } = form
+  const elsewhere = form.sections.flatMap(({ parts }) =>
+    parts.flatMap((part) => elsewherePart(person, part)),
+  )
   return {
     ...{ recordType, recordLabel, label },
     ...(description === null ? {} : { description }),
@@ -222,5 +245,6 @@ export function formDefinition(
     lookups: lookups.filter(({ match }) =>
       match.flatMap(criterionFields).every((path) => paths.has(path)),
     ),
+    ...(elsewhere.length === 0 ? {} : { elsewhere }),
   }
 }

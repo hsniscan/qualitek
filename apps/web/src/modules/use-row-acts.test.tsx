@@ -47,7 +47,7 @@ it('another question is about another row, whatever becomes of the one before', 
       ...{ view, standing: null, records: { deleteRecord } as unknown as RecordsClient },
       writes: { store, view: VIEW, over: () => null } as unknown as CellWrites,
       ...{ onOtherPerson: () => Promise.resolve(), onSignInAgain: vi.fn() },
-      ...{ onOutdated: vi.fn(), onUnsure: vi.fn() },
+      ...{ onOutdated: vi.fn(), onUnsure: vi.fn(), changeOf: () => null },
     })
     acts = around.acts
     return <>{around.window}</>

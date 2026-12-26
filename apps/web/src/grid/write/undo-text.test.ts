@@ -5,7 +5,7 @@ import type { GridColumn } from '../types.ts'
 import type { CellWrites } from './cell-writes.ts'
 import type { CellSpot } from './cell-spot.ts'
 import { undoEn, undoTr } from './messages-undo.ts'
-import { UNDO_CODES, UNDO_REFUSALS, UNDO_SKIPS, type UndoCode } from './undo-codes.ts'
+import { UNDER_WAY, UNDO_CODES, UNDO_REFUSALS, UNDO_SKIPS, type UndoCode } from './undo-codes.ts'
 import type { Notice, NoticeCell } from './undo-notice.ts'
 import { noticeText, waitingText } from './undo-text.ts'
 
@@ -62,6 +62,24 @@ describe('what was done', () => {
     expect(say({ record: null }).done).toBe('Geri alındı.')
     expect(say({ done: [{ spot }] }).done).toBe('Geri alındı. W07, WPS')
     expect(say({ done: [{ spot: { field: 'secret' } }] }).done).toBe('Geri alındı. W07')
+  })
+})
+
+describe('several cells that a window has changed', () => {
+  it('are told one by one as long as somebody can read them, and else by their number', () => {
+    const [one, other] = [cell('A', 'B'), cell('C', 'D')]
+    expect(say({ done: [one, other] }).done).toBe('Geri alındı. W07, WPS: A → B, WPS: C → D')
+    expect(say({ done: [one, other, one] }).done).toBe('Geri alındı. W07, 3 değer')
+    // one of them is no column of this table: nobody is to think that it was all
+    const unseen = { spot: { field: 'note' } }
+    expect(say({ way: 'redo', done: [one, unseen] }).done).toBe('Yinelendi. W07, 2 değer')
+  })
+
+  it('are told when their window has gone before the answer', () => {
+    expect(say({ way: 'redo', moved: 'change' })).toEqual({ done: 'W07 kaydedildi.', failed: '' })
+    expect(say({ way: 'redo', moved: 'change', record: null }).done).toBe(
+      'Yazdıklarınız kaydedildi.',
+    )
   })
 })
 
@@ -299,10 +317,9 @@ describe('every code', () => {
         for (const code of UNDO_CODES) {
           const said = say({ way, stayed: { code, cells: [{ spot }] } }, undefined, locale)
           // What is still on its way has not failed, and has no end yet.
-          const [text, other] =
-            code === 'returning' || code === 'deleting'
-              ? [said.done, said.failed]
-              : [said.failed, said.done]
+          const [text, other] = Object.values<UndoCode>(UNDER_WAY).includes(code)
+            ? [said.done, said.failed]
+            : [said.failed, said.done]
           expect(text, `${code} ${way} ${locale}`).toMatch(/^[^{}]{12,}[.…]$/u)
           expect(text).not.toMatch(/undefined|_/)
           expect(other).toBe('')

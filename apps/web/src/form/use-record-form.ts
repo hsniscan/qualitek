@@ -1,5 +1,5 @@
 import type { JsonObject } from '@qualitek/engine/records'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { RecordFieldError } from '../api/record-refusals.ts'
 import type { Locale } from '../messages.ts'
@@ -13,7 +13,18 @@ import {
   sectionOfOne,
   type ReadDraft,
 } from './draft.ts'
-import type { Draft, Entry, FormDefinition } from './types.ts'
+import type { ChangeRun, ChangeSeen, ChangesIn } from './change-run.ts'
+import {
+  formOver,
+  isEmptyValue,
+  isSameEntry,
+  markOf,
+  standsAt,
+  standsIn,
+  type Mark,
+  type Stands,
+} from './over-record.ts'
+import type { Draft, Entry, FormDefinition, FormField } from './types.ts'
 import { useAfterPress } from './use-after-press.ts'
 import { isOutcomeUnknown } from './value-reader.ts'
 
@@ -38,6 +49,12 @@ export type Unsettled = 'unknown' | 'stored'
 
 export type SaveRecord = (record: NewRecord) => Promise<SaveResult>
 
+/** Of a window over a record that is there: the record, and what is sent of it. */
+export interface Changing {
+  readonly run: Pick<ChangeRun, 'take' | 'save' | 'typed'>
+  readonly seen: ChangeSeen
+}
+
 /** Where the keyboard goes next; a new object each time, also for the same place. */
 export type FocusOn =
   { readonly at: 'start' | 'problem' } | { readonly at: 'section'; readonly index: number }
@@ -60,9 +77,17 @@ const NOTHING: Entered = {
 }
 
 export interface RecordForm {
+  /** As this person has it over the record; of a new one as it was given. */
+  readonly form: FormDefinition
   readonly entered: Entered
+  /** What stands in the boxes: what was typed, over what stands in the record. */
+  readonly draft: Draft
+  /** Of a record that is there, once it was read. */
+  readonly stands: Stands | null
   readonly read: ReadDraft
   readonly pending: boolean
+  /** Nothing is typed into the boxes now. */
+  readonly isLocked: boolean
   /** The window was emptied after a save, and nothing has been typed since. */
   readonly justSaved: boolean
   readonly unsettled: Unsettled | null
@@ -70,6 +95,8 @@ export interface RecordForm {
   readonly focus: FocusOn | null
   /** What is said to be wrong with a field now. */
   readonly problemOf: (key: string) => string | null
+  /** What somebody else has made of it since the window was opened. */
+  readonly markOf: (field: FormField) => Mark | null
   readonly isReversed: (from: string, to: string) => boolean
   readonly lacksOne: boolean
   readonly change: (key: string, entry: Entry) => void
@@ -82,12 +109,27 @@ export interface RecordForm {
 const without = <T>(map: ReadonlyMap<string, T>, key: string): ReadonlyMap<string, T> =>
   new Map([...map].filter(([one]) => one !== key))
 
-export function useRecordForm(
-  locale: Locale,
-  form: FormDefinition,
-  save: SaveRecord,
-  onClose: (mayBeSaved: boolean) => void,
-): RecordForm {
+/** Folded, nobody would know that something stands in them. */
+const filledIn = (form: FormDefinition, all: readonly (Stands | null)[]): readonly number[] =>
+  form.sections.flatMap(({ fields }, index) => {
+    const isFilled = all.some(
+      (stands) =>
+        stands !== null && fields.some((field) => !isEmptyValue(standsAt(stands.values, field))),
+    )
+    return isFilled ? [index] : []
+  })
+
+export interface RecordFormOptions {
+  readonly locale: Locale
+  readonly form: FormDefinition
+  readonly save: SaveRecord
+  /** Instead of `save`: the window is of a record that is there. */
+  readonly changing: Changing | undefined
+  readonly onClose: (mayBeSaved: boolean) => void
+}
+
+export function useRecordForm(options: RecordFormOptions): RecordForm {
+  const { locale, form: given, save, changing, onClose } = options
   const [entered, setEntered] = useState(NOTHING)
   const [pending, setPending] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
@@ -99,8 +141,38 @@ export function useRecordForm(
   const afterPress = useAfterPress()
   // Not the state: a second press can come before it is drawn.
   const running = useRef(false)
-  const { draft, left, tried, refused } = entered
-  const read = useMemo(() => readDraft(form, draft, locale), [form, draft, locale])
+  const { draft: typed, left, tried, refused } = entered
+  const { record = null, was = null, stage, held = null } = changing?.seen ?? {}
+  const isLocked = changing !== undefined && (stage !== 'open' || held !== null)
+  const form = useMemo(
+    () => (record === null ? given : formOver(given, record, new Set(Object.keys(typed)), locale)),
+    [given, record, typed, locale],
+  )
+  const stands = useMemo(
+    () => (record === null ? null : standsIn(given, record, locale)),
+    [given, record, locale],
+  )
+  const stood = useMemo(
+    () => (was === null ? null : standsIn(given, was, locale)),
+    [given, was, locale],
+  )
+  const draft = useMemo(() => ({ ...stands?.entries, ...typed }), [stands, typed])
+  const read = useMemo(() => readDraft(form, draft, locale, stands), [form, draft, locale, stands])
+  const isChanged = changing === undefined ? isDirty(typed) : read.changed.size > 0
+  const run = changing?.run
+  useEffect(() => {
+    run?.typed(isChanged)
+  }, [run, isChanged])
+  const shown = useMemo(
+    () => new Set([...unfolded, ...filledIn(form, [stands, stood])]),
+    [unfolded, form, stands, stood],
+  )
+  /** The same over the record as it is when its turn comes. */
+  const changesIn: ChangesIn = (now) => {
+    const there = standsIn(given, now, locale)
+    const own = formOver(given, now, new Set(Object.keys(typed)), locale)
+    return readDraft(own, { ...there.entries, ...typed }, locale, there).changes
+  }
 
   /** `also`: a section that is wrong as a whole; -1: none. */
   const showProblems = (keys: Iterable<string>, also = -1): void => {
@@ -135,6 +207,14 @@ export function useRecordForm(
   const send = async (then: 'close' | 'next'): Promise<void> => {
     // A second press, or a key held down: the one before it was saved, and there is nothing new yet.
     if (running.current || justSaved) return
+    if (changing !== undefined) {
+      if (!changing.run.take() || isLocked) return
+      // Nothing is another value: there is nothing to send.
+      if (!isChanged && !changing.seen.isUnsettled) {
+        onClose(false)
+        return
+      }
+    }
     if (!isReady(read)) {
       setEntered((last) => ({ ...last, tried: true, failure: null }))
       showProblems(read.problems.keys(), read.saysNothing ? sectionOfOne(form) : -1)
@@ -144,10 +224,14 @@ export function useRecordForm(
     setPending(true)
     setEntered((last) => ({ ...last, refused: new Map(), failure: null }))
     const { values } = read
-    const result = await save({
-      requestId: requestId.current(JSON.stringify(values)),
-      ...{ id: recordId.current(), values },
-    }).catch((): SaveResult => ({ ok: false, code: 'unknown_error' }))
+    const sent =
+      changing === undefined
+        ? save({
+            requestId: requestId.current(JSON.stringify(values)),
+            ...{ id: recordId.current(), values },
+          })
+        : changing.run.save(changesIn)
+    const result = await sent.catch((): SaveResult => ({ ok: false, code: 'unknown_error' }))
     if (!result.ok) {
       running.current = false
       setPending(false)
@@ -173,9 +257,14 @@ export function useRecordForm(
   }
 
   return {
-    ...{ entered, read, pending, justSaved, unsettled },
-    ...{ unfolded, focus, send },
-    isDirty: isDirty(draft),
+    ...{ form, entered, draft, stands, read, pending, justSaved, unsettled },
+    ...{ unfolded: shown, focus, send },
+    isLocked: pending || isLocked,
+    isDirty: isChanged,
+    markOf: (field) => {
+      if (stands === null || stood === null) return null
+      return markOf(field, { was: stood, stands, entry: draft[keyOf(field)] }, locale)
+    },
     problemOf: (key) =>
       refused.get(key) ?? (tried || left.has(key) ? (read.problems.get(key) ?? null) : null),
     isReversed: (from, to) =>
@@ -183,11 +272,18 @@ export function useRecordForm(
     lacksOne: tried && read.saysNothing,
     change: (key, entry) => {
       // What is on its way is what stands here.
-      if (running.current) return
+      if (running.current || isLocked) return
       setJustSaved(false)
+      // As it stands in the record: nothing is typed there any more. Not while what was sent may still change that.
+      const isBack =
+        stands !== null &&
+        changing?.seen.isUnsettled !== true &&
+        isSameEntry(entry, stands.entries[key])
       setEntered((last) => ({
         ...last,
-        draft: { ...last.draft, [key]: entry },
+        draft: isBack
+          ? Object.fromEntries(Object.entries(last.draft).filter(([one]) => one !== key))
+          : { ...last.draft, [key]: entry },
         refused: without(last.refused, key),
       }))
     },
