@@ -338,6 +338,42 @@ describe('not undone', () => {
   })
 })
 
+/** Deleted again and brought back again; `no` is typed before either, and a list has it before the second answer. */
+async function typedBeforeItWent(one: Held, meanwhile: () => void): Promise<void> {
+  await erase(one, 'r1')
+  await goes(one, undo)
+  redo(one)
+  answer(one)
+  undo(one)
+  one.write('r1', 'no', 'N9')
+  await one.lastUndo().answer()
+  await one.lastUndo().reach()
+  await one.lastUndo().answer(failure('network_error'))
+  meanwhile()
+  one.refresh()
+  await one.clock.pass(2000)
+  await one.lastUndo().answer()
+}
+
+describe('a number that was typed before the record went and came', () => {
+  it('is saved unasked, also when a list has shown the record before the answer', async () => {
+    const one = await held()
+    await typedBeforeItWent(one, () => undefined)
+    expect(problemsOf(one.store)).toEqual([])
+    await one.last().answer()
+    expect(stored(one.server, 'r1', 'no')).toBe('N9')
+  })
+
+  it('is asked about once somebody else has written into the record since', async () => {
+    const one = await held()
+    await typedBeforeItWent(one, () => {
+      one.server.byOther('r1', { heat: 'H9' })
+    })
+    expect(problemsOf(one.store)).toEqual([['r1', 'beside', 'N9']])
+    expect(stored(one.server, 'r1', 'no')).toBe('r1')
+  })
+})
+
 describe('nobody knows whether it was deleted', () => {
   async function unsure(): Promise<Held> {
     const one = await held({ day: 'D0' })
