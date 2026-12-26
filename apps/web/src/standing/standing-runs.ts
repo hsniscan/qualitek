@@ -4,6 +4,8 @@ import { createStandingRun, type StandingClient, type StandingRun } from './stan
 
 export interface StandingRuns {
   readonly of: (project: string, table: string, person: string) => StandingRun
+  /** This person puts the rules of the table to the records no more. */
+  readonly withdraw: (project: string, table: string, person: string) => void
   /** Told when records of a project may have been written by rules; `writes` is then another number. */
   readonly subscribe: (listener: () => void) => () => void
   readonly writes: (project: string) => number
@@ -15,9 +17,11 @@ export function createStandingRuns(client: StandingClient): StandingRuns {
   let runs: ReadonlyMap<string, StandingRun> = new Map()
   let writes: ReadonlyMap<string, number> = new Map()
   const listeners = new Set<() => void>()
+  const keyOf = (project: string, table: string, person: string): string =>
+    [person, project, table].join(' ')
   return {
     of: (project, table, person) => {
-      const key = [person, project, table].join(' ')
+      const key = keyOf(project, table, person)
       const known = runs.get(key)
       if (known !== undefined) return known
       const onWritten = (): void => {
@@ -28,6 +32,7 @@ export function createStandingRuns(client: StandingClient): StandingRuns {
       runs = new Map([...runs, [key, made]])
       return made
     },
+    withdraw: (project, table, person) => runs.get(keyOf(project, table, person))?.withdraw(),
     subscribe: (listener) => {
       listeners.add(listener)
       return () => {

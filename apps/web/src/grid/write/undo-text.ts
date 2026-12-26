@@ -240,6 +240,7 @@ export function noticeText(
       case 'rules_unsure':
       case 'rules_lost':
       case 'rules_undo_unsure':
+      case 'rules_undo_lost':
       case 'rules_busy':
       case 'rules_again':
       case 'rules_none_left':

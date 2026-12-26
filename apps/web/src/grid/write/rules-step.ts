@@ -23,7 +23,8 @@ export type RulesNews = { readonly id: string } & (
   | { readonly is: 'undo_refused' }
   /** Nothing was undone, and it can be tried again. */
   | { readonly is: 'not_undone' }
-  | { readonly is: 'undo_unsure' }
+  /** Without a button that finds it out it can be undone anew: the server says when it has been. */
+  | { readonly is: 'undo_unsure'; readonly canRetry: boolean }
 )
 
 /** It is of many records, and in no line of any of them. */
@@ -50,6 +51,13 @@ const UNDOING: Readonly<Record<Exclude<RulesAre, 'applied'>, UndoCode>> = {
   undo_unsure: 'rules_undo_unsure',
 }
 
+/** What is told for as long as it is so. */
+const UNTIL_NEWS: ReadonlySet<UndoCode> = new Set([
+  'rules_applying',
+  'rules_unsure',
+  'rules_undo_unsure',
+])
+
 /** What a press on it is only told; null: it is undone. */
 function toldOnly({ rules }: Step, way: Press['way']): UndoCode | null {
   const is = rules?.is ?? 'applied'
@@ -57,12 +65,14 @@ function toldOnly({ rules }: Step, way: Press['way']): UndoCode | null {
   return way === 'redo' ? 'rules_again' : null
 }
 
-/** Somebody has pressed, and this is the step it is for. Null: it is taken on like any other press. */
+/**
+ * Somebody has pressed, and this is the step it is for. Null: it is taken on like any other press; also of what is lost,
+ * which goes with its press: said at once, the presses behind it would be for what is older before anybody has read it.
+ */
 export function pressedOnRules(state: WriteState, step: Step, at: At): WriteState | null {
   const code = toldOnly(step, at.way)
-  if (code === null) return null
-  const steps = code === 'rules_lost' ? withoutStep(state.steps, step.id) : state.steps
-  return { ...state, steps, notice: noticeWith(at, step.id, code) }
+  if (code === null || code === 'rules_lost') return null
+  return { ...state, notice: noticeWith(at, step.id, code) }
 }
 
 /** The turn of the press has come; the same state: the strip is to be asked (`rulesAsked`). */
@@ -122,8 +132,9 @@ function begun(state: WriteState, id: string, view: string): WriteState {
 export function ruled(before: WriteState, view: string, news: RulesNews): WriteState {
   const { id } = news
   if (news.is === 'applying') return begun(before, id, view)
-  // Whatever has come of it: it is not being done any more.
-  const isOver = before.notice?.rules?.step === id && codeIn(before.notice) === 'rules_applying'
+  // Whatever has come of it: it is not being done any more, and the button they were sent to may have gone.
+  const toldBefore = before.notice?.rules?.step === id ? codeIn(before.notice) : undefined
+  const isOver = toldBefore !== undefined && UNTIL_NEWS.has(toldBefore)
   const state = isOver ? { ...before, notice: null } : before
   const step = state.steps.all.find((one) => one.id === id)
   if (step === undefined) return state
@@ -165,6 +176,7 @@ export function ruled(before: WriteState, view: string, news: RulesNews): WriteS
     case 'not_undone':
       return told(being('applied'), 'rules_nothing_done')
     case 'undo_unsure': {
+      if (!news.canRetry) return told(being('applied'), 'rules_undo_lost')
       const since = step.rules?.since
       const next = withStep(state, id, (one) => ({
         ...{ ...one, rules: { is: 'undo_unsure', ...(since === undefined ? {} : { since }) } },

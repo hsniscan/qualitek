@@ -72,6 +72,7 @@ export const UNDO_CODES = [
   'rules_unsure',
   'rules_lost',
   'rules_undo_unsure',
+  'rules_undo_lost',
   'rules_busy',
   'rules_again',
   'rules_none_left',

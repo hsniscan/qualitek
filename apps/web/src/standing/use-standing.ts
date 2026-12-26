@@ -34,6 +34,11 @@ export function useStanding(options: StandingOptions): StandingRun | null {
     [standing, fills, projectId, recordType, person],
   )
 
+  // With the right its strip goes: nobody is to be sent there.
+  useEffect(() => {
+    if (fills !== true) standing.withdraw(projectId, recordType, person)
+  }, [standing, fills, projectId, recordType, person])
+
   useEffect(
     () =>
       run?.enter(() => {

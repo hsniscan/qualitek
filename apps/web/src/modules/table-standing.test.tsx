@@ -35,6 +35,7 @@ const [ROWS, UPDATE] = [
   `POST ${under}/records/lift_rule/query`,
   `POST ${under}/records/lift_rule/rule-1/update`,
 ]
+const COUNT = `POST ${under}/records/lift_rule/count`
 const LIFT_ROWS = `POST ${under}/records/lift/query`
 const [FILLS, APPLY] = [`GET ${under}/fills/lift_rule`, `POST ${under}/fills/lift_rule/apply`]
 const REVERT = `POST ${under}/operations/op-1/revert`
@@ -69,10 +70,12 @@ const FORM: FormDefinition = {
 const PUTS = { fills: true, appliesTo: [named('Lift')] }
 const RULE = { id: 'rule-1', version: 1, key: 'K-1', closed: [], values: { rule_no: 'K-1' } }
 const CAN = { delete: true, assign: false }
-const rules: Handler = ok({
-  rows: [{ ...RULE, can: { ...CAN, writable: 0 } }],
-  ...{ hasMore: false, stamp: 'first', writableSets: [['rate']] },
-})
+const rulesAt = (stamp: string, row: object = {}): Handler =>
+  ok({
+    rows: [{ ...RULE, ...row, can: { ...CAN, writable: 0 } }],
+    ...{ hasMore: false, stamp, writableSets: [['rate']] },
+  })
+const rules = rulesAt('first')
 const lifts = (rate: string): Handler =>
   ok({
     rows: [
@@ -102,7 +105,7 @@ const open = async (
     path: at('m/rules/rule_list'),
     routes: {
       ...{ [VIEW]: ok(view(more)), [ROWS]: rules, [FILLS]: counts(340, 12) },
-      [`POST ${under}/records/lift_rule/count`]: ok({ count: 1, stamp: 'first' }),
+      [COUNT]: ok({ count: 1, stamp: 'first' }),
       [`POST ${under}/records/lift/count`]: ok({ count: 1, stamp: 'first' }),
       [LIFTS]: ok(
         view({
@@ -374,6 +377,8 @@ describe('Ctrl+Z after "Uygula"', () => {
   }
   const under_ = (): string =>
     [...getContainer().querySelectorAll('.undo-said > *')].map((one) => one.textContent).join('')
+  const stepButtons = (): readonly string[] =>
+    [...getContainer().querySelectorAll('.undo-button')].map((one) => one.textContent)
   const typedAndApplied = async (
     more: Readonly<Record<string, Handler>> = {},
   ): Promise<FakeApi> => {
@@ -402,12 +407,39 @@ describe('Ctrl+Z after "Uygula"', () => {
     expect(said()).toContain('340 kayıt geri alındı.')
     expect(under_()).toBe('Kuralların değiştirdiği kayıtlar geri alındı.')
     expect(cells()).toEqual(['K-1', '30'])
+    // a button would do nothing; the keys say where it is done
+    expect(stepButtons()).toEqual(['Geri al'])
     await key('y')
     expect(under_()).toContain('üstteki “Uygula”ya basın.')
     await key('z')
     expect(api.calledWith(REVERT_CELL)).toHaveLength(1)
     expect(cells()).toEqual(['K-1', ''])
     expect([api.calledWith(APPLY).length, api.calledWith(REVERT).length]).toEqual([1, 1])
+    expect(stepButtons()).toEqual(['Yinele'])
+  })
+
+  it('sends nobody to a strip that has gone with the right: nobody knows it, and then comes the rule', async () => {
+    const api = await typedAndApplied({ [APPLY]: fail(500, 'unknown_error') })
+    await pass(HOLD_MS)
+    await key('z')
+    expect(under_()).toContain('önce üstteki “Yeniden dene”ye basın.')
+    api.routes.set(VIEW, ok(view({ stamp: 'second' })))
+    api.routes.set(ROWS, rulesAt('second', { version: 2, values: { rule_no: 'K-1', rate: '30' } }))
+    api.routes.set(COUNT, ok({ count: 1, stamp: 'second' }))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await pass(HOLD_MS)
+    expect([place(), under_()]).toEqual([null, ''])
+    const cell = getContainer().querySelector('.grid-body [data-column="1"]')
+    await click(cell as HTMLElement)
+    await key('z')
+    expect(under_()).toBe(
+      'Geri alınmadı. Kurallar uygulandı mı bilinmiyor; kayıtlarda kuralların doldurduğu değerlere bakın.',
+    )
+    expect(api.calledWith(REVERT_CELL)).toHaveLength(0)
+    await key('z')
+    expect([api.calledWith(REVERT).length, api.calledWith(REVERT_CELL).length]).toEqual([0, 1])
   })
 
   it('also in the table and by its button; and what the strip has undone is not undone again', async () => {
