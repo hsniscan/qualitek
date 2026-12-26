@@ -107,11 +107,17 @@ export function createServer(): {
   /** Fields that are closed to this person. */
   readonly closed: Set<SpotName>
   readonly byOther: (id: string, fields: Fields) => void
-  /** What the rules make of a write: other fields of the record, written with it (decision 0030). */
+  /**
+   * What the rules make of a write: other fields of the record, written with it (decision 0030). Whether a value is a
+   * rule's is not read from it: a person may have typed the same.
+   */
   readonly rules: {
-    fill: ((written: Fields, before: Fields) => Fields) | null
-    /** What they say today, where an undoing would bring `old` back; left out: the same. */
-    again?: (spot: SpotName, old: string | null, now: Fields) => string | null
+    fill: ((written: Fields, before: Fields, ruled: ReadonlySet<SpotName>) => Fields) | null
+    /**
+     * What they say today, where an undoing would bring `old` back; left out: the same. `isRule`: a rule had written
+     * that, and nobody has typed it.
+     */
+    again?: (spot: SpotName, old: string | null, now: Fields, isRule: boolean) => string | null
   }
   readonly remove: (id: string) => void
   /** Another record is linked to these: whoever opened one does not take it back. */
@@ -145,6 +151,8 @@ export function createServer(): {
       readonly now: string | null
       /** A rule has written it, with what it looks up by. */
       readonly isRuled: boolean
+      /** What stood there before was a rule's. */
+      readonly wasRule: boolean
     }[]
     revertedBy: string | null
     /** Of the record itself: it was opened, deleted or brought back, when there were so many commits. */
@@ -159,6 +167,8 @@ export function createServer(): {
   const session: Server['session'] = { person: PERSON, refusal: null }
   const closed = new Set<SpotName>()
   const rules: Server['rules'] = { fill: null }
+  /** By record: the fields in which a rule has written what stands there. */
+  const ruledIn = new Map<string, ReadonlySet<SpotName>>()
   const linked = new Set<string>()
   const rights: Server['rights'] = { canDelete: null }
   const moves: string[] = []
@@ -184,20 +194,25 @@ export function createServer(): {
       by,
       operation,
       ruled = new Set(),
+      back = new Set(),
     }: {
       readonly by: string
       readonly operation?: string
       readonly ruled?: ReadonlySet<string>
+      /** Of an undoing: where a rule's own comes back. */
+      readonly back?: ReadonlySet<string>
     },
   ): void => {
     const before = records.get(id)?.fields ?? {}
     // What the person says themselves no rule writes over; and what an undoing brings back is as it was.
-    const filled = by === UNDONE ? fields : { ...rules.fill?.(fields, before), ...fields }
+    const were = ruledIn.get(id) ?? new Set()
+    const filled = by === UNDONE ? fields : { ...rules.fill?.(fields, before, were), ...fields }
     if (operation !== undefined) {
       const changes = (Object.entries(filled) as readonly [SpotName, string | null][])
         .map(([spot, value]) => ({
           ...{ spot, old: before[spot] ?? null, now: value },
           isRuled: ruled.has(spot) || !Object.hasOwn(fields, spot),
+          wasRule: were.has(spot),
         }))
         .filter(({ old, now: next }) => old !== next)
       const since = commits.length + Object.keys(filled).length
@@ -214,6 +229,13 @@ export function createServer(): {
       const who = byRule ? ruleOf(by) : by
       commits.push({ record: id, spot, value, before: before[spot] ?? null, by: who })
     }
+    // The same once more changes nothing, nor whose it is.
+    const isRuleNow = (spot: SpotName): boolean => {
+      if (!Object.hasOwn(filled, spot) || (before[spot] ?? null) === filled[spot])
+        return were.has(spot)
+      return by === UNDONE ? back.has(spot) : !Object.hasOwn(fields, spot)
+    }
+    ruledIn.set(id, new Set(SPOT_NAMES.filter(isRuleNow)))
     records.set(id, { version, fields: { ...before, ...filled } })
   }
   const answer = (
@@ -328,8 +350,8 @@ export function createServer(): {
     // What a rule has made goes back with what it was made of, and is nobody's news without that (0030, section 6).
     const isBack = undone.changes.some((change) => !change.isRuled && isIntact(change))
     const going = undone.changes.filter((change) => isIntact(change) && (isBack || !change.isRuled))
-    const again = ({ spot, old, isRuled }: Operation['changes'][number]): string | null =>
-      isRuled ? old : (rules.again?.(spot, old, one.fields) ?? old)
+    const again = ({ spot, old, isRuled, wasRule }: Operation['changes'][number]): string | null =>
+      isRuled ? old : (rules.again?.(spot, old, one.fields, wasRule) ?? old)
     const stays = undone.changes.filter(
       (change) => !isIntact(change) || (going.includes(change) && again(change) !== change.old),
     )
@@ -338,7 +360,9 @@ export function createServer(): {
     if (going.length === 0) return Promise.resolve(answered(null, skipped))
     const fields = Object.fromEntries(going.map((change) => [change.spot, again(change)]))
     const ruled = new Set(going.filter(({ isRuled }) => isRuled).map(({ spot }) => spot))
-    commit(undone.record, one.version + 1, fields, { by: UNDONE, operation: requestId, ruled })
+    const back = new Set(going.filter(({ wasRule }) => wasRule).map(({ spot }) => spot))
+    const how = { by: UNDONE, operation: requestId, ruled, back }
+    commit(undone.record, one.version + 1, fields, how)
     undone.revertedBy = requestId
     done.set(requestId, undone.record)
     return Promise.resolve(answered(requestId, skipped))

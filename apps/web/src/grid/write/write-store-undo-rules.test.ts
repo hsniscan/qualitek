@@ -79,6 +79,26 @@ describe('a rule has written the cell beside', () => {
     quiet(one)
   })
 
+  it('typed like that it is theirs: it comes back as it was typed, whatever the rule says of the size', async () => {
+    const one = await ruled({ material: null })
+    one.server.rules.again = (_spot, old, { size }, isRule) => (isRule ? `M${size ?? ''}` : old)
+    await saved(one, 'r1', 'size', '4')
+    undo(one)
+    one.write('r1', 'material', 'M4')
+    await one.lastUndo().answer()
+    await one.last().answer()
+    await saved(one, 'r1', 'material', 'mine')
+    for (const stands of ['M4', null]) {
+      undo(one)
+      await one.lastUndo().answer()
+      expect(pair(one)).toEqual(['1', stands])
+      expect(noticeOf(one)).toMatchObject({ stayed: null, done: [{ spot: SPOTS.material }] })
+      expect(noticeOf(one)).not.toHaveProperty('instead')
+      quiet(one)
+    }
+    expect(seenIn(one)).toMatchObject({ canUndo: false, canRedo: true })
+  })
+
   it('and when it stands there after all, nothing is sent', async () => {
     const one = await ruled({ material: 'theirs' })
     await saved(one, 'r1', 'size', '4')
