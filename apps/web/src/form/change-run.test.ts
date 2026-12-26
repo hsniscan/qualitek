@@ -189,6 +189,20 @@ describe('saving', () => {
     expect(stored(one.server, 'r2', 'day')).toBe('OLDER')
   })
 
+  it('undone, and the answer to that was lost: asked again it is known by what stood there before', async () => {
+    const one = await changing()
+    await one.save({ day: 'D1', size: 'L' })
+    undo(one)
+    await one.lastUndo().reach()
+    await one.lastUndo().answer(LOST)
+    await one.clock.pass(2 * PAUSE_MS)
+    expect(one.undos).toHaveLength(2)
+    await one.lastUndo().answer()
+    expect(fieldsOf(one)).toEqual(['D0', 'S', 'M0'])
+    expect(noticeOf(one)?.done).toHaveLength(2)
+    expect(noticeOf(one)?.stayed).toBeNull()
+  })
+
   it('is asked for once, however often they press', async () => {
     const one = await changing()
     one.press({ day: 'D1' })
@@ -233,6 +247,25 @@ describe('saving', () => {
     expect(one.told).toEqual(['closed, rows older', 'session: nobody'])
     expect(codeOf(one)).toBe('not_changed')
     expect(seenIn(one).canUndo).toBe(false)
+  })
+})
+
+describe('the session is over, or somebody else’s, after an answer was lost', () => {
+  it('nobody is signed in: that it was not saved nobody knows', async () => {
+    const one = await changing()
+    one.answers.push(LOST, failure('not_authenticated'))
+    await one.save({ day: 'D1' })
+    expect(one.told).toEqual(['closed, rows older', 'session: nobody'])
+    expect(codeOf(one)).toBe('change_unsure')
+    undo(one)
+    expect(one.undos).toHaveLength(0)
+  })
+
+  it('somebody else is: the window stays, and says that nobody knows', async () => {
+    const one = await changing()
+    one.answers.push(LOST, failure('person_changed'))
+    expect(await one.save({ day: 'D1' })).toEqual({ ok: false, code: 'network_error' })
+    expect(one.run.seen()).toMatchObject({ stage: 'open', isUnsettled: true })
   })
 })
 
@@ -434,7 +467,7 @@ describe('the page is left', () => {
 
   it('with something typed and nothing sent: it is said that it was not saved', async () => {
     const one = await changing()
-    one.run.typed(true)
+    one.run.typed(true, inside({ day: 'D1' }))
     one.run.leave()
     expect(codeOf(one)).toBe('not_changed')
     const other = await changing()
@@ -442,10 +475,48 @@ describe('the page is left', () => {
     expect(noticeOf(other)).toBeNull()
     // the rights have changed, and that is why the page went: the record may be closed to them
     const closed = await changing()
-    closed.run.typed(true)
+    closed.run.typed(true, inside({ day: 'D1' }))
     closed.store.forgetRead()
     closed.run.leave()
     expect([codeOf(closed), noticeOf(closed)?.record]).toEqual(['not_changed', null])
+  })
+
+  /** The first was sent and nobody knows what became of it; `now` is in the window since. */
+  async function typedOn(now: Cells | null): Promise<Changing> {
+    const one = await changing()
+    one.answers.push(LOST, LOST, LOST, LOST)
+    one.reads.push(LOST)
+    await one.save({ day: 'D1' })
+    one.run.typed(true, now === null ? null : inside(now))
+    return one
+  }
+
+  it.each([
+    ['what was sent is still what stands there', { day: 'D1' }, 'change_unsure'],
+    ['another value', { day: 'D2' }, 'change_unsure_more'],
+    ['the value of before', { day: 'D0' }, 'change_unsure_more'],
+    ['one more', { day: 'D1', size: 'L' }, 'change_unsure_more'],
+    ['something that cannot be read', null, 'change_unsure_more'],
+  ])(
+    'with one that nobody knows the end of, and %s: each is told as it is',
+    async (_n, now, code) => {
+      const left = await typedOn(now)
+      left.run.leave()
+      expect(codeOf(left)).toBe(code)
+      const closed = await typedOn(now)
+      closed.run.close()
+      expect(codeOf(closed)).toBe(code)
+    },
+  )
+
+  it('the same when the first was being asked for again, and nobody has answered that either', async () => {
+    const one = await typedOn({ day: 'D2' })
+    await pass(HOLD_MS)
+    one.press({ day: 'D2' })
+    one.run.leave()
+    expect(codeOf(one)).toBe('changing')
+    await pass(20 * PAUSE_MS)
+    expect(codeOf(one)).toBe('change_unsure_more')
   })
 
   it('while the one without an answer is asked for again: what they typed since goes too', async () => {

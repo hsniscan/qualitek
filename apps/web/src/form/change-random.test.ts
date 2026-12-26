@@ -188,7 +188,7 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
       const value = `v${String((serial += 1))}`
       typed = { ...typed, [cell]: value }
       typedHere.add(value)
-      now()?.typed(true)
+      now()?.typed(true, inside(typed))
       checkNews()
       if (now()?.take() === true) void now()?.save(inside(typed))
       count('pressed')

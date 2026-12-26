@@ -19,18 +19,21 @@ const AS_IN_THE_TABLE: ReadonlySet<string> = new Set<RefusalCode>([
   ...(['project_archived', 'setup_pending', 'forbidden'] as const),
 ])
 
-/** The same of one that is changed; null: nothing is said. `isMarked`: what somebody else has changed is marked. */
+/**
+ * The same of one that is changed; null: nothing is said. `marks`: how many fields are marked that somebody else has
+ * changed; on a phone most of them are out of sight.
+ */
 export function changeText(
   {
     stage,
     code,
     was,
-    isMarked,
+    marks,
   }: {
     readonly stage: ChangeSeen['stage'] | undefined
     readonly code: string | null
     readonly was: ChangeSeen['was']
-    readonly isMarked: boolean
+    readonly marks: number
   },
   locale: Locale,
 ): string | null {
@@ -38,7 +41,9 @@ export function changeText(
   if (stage === 'unread') return formText(locale, 'change_unread')
   // Also when it was read again before anything was sent.
   if (was !== null && (code === null || code === 'version_conflict'))
-    return formText(locale, isMarked ? 'change_conflict' : 'change_conflict_unseen')
+    return marks > 1
+      ? formText(locale, 'change_conflict_many', { n: String(marks) })
+      : formText(locale, marks === 1 ? 'change_conflict' : 'change_conflict_unseen')
   if (code === null) return null
   if (code === 'version_conflict') return formText(locale, 'not_saved')
   if (isOutcomeUnknown(code)) return formText(locale, 'change_unknown')

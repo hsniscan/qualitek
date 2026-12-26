@@ -574,8 +574,12 @@ describe('settings of the person', () => {
       ['1 / -1'],
     )
     expect(values('.form-end', 'display', '@media (width < 360px)')).toEqual(['block'])
-    expect(values('.form-reads', 'max-height')).toEqual(['min(30dvh, 160px)'])
+    expect(values('.form-reads', 'max-height')).toEqual(['min(30dvh, 200px)'])
     expect(values('.form-reads', 'overflow-y')).toEqual(['auto'])
+    // What goes on below is cut between two lines as well.
+    const CAN = '@supports (animation-timeline: scroll())'
+    expect(values('.form-reads', 'animation', CAN)).toEqual(['more-below linear both'])
+    expect(values('.form-reads', 'animation-timeline', CAN)).toEqual(['scroll(self)'])
   })
 
   // What it looks like is tried in a browser (bench/grid/run.ts); this keeps the two rules from

@@ -466,14 +466,18 @@ describe('somebody else was there meanwhile (K12)', () => {
     typeInto(box('HV'), '30')
     byOther({ width_min: 4, rates: { ...(FIRST['rates'] as object), air: { percent: 50 } } })
     await save()
-    expect(alert()).toBe('Siz yazarken bu kayıt değişti. Kontrol edip yeniden kaydedin.')
+    expect(alert()).toBe('Siz yazarken bu kayıtta 2 alan değişti. Kontrol edip yeniden kaydedin.')
     expect(document.activeElement?.className).toBe('alert')
     expect(box('Width En az').value).toBe('4')
     expect(describedBy(box('Width En az'))).toContain('değişti, önce 6 idi')
     expect(box('HV').value).toBe('30')
     expect(describedBy(box('HV'))).toContain('Şimdi kayıtta: 50')
     expect(said()).toContain('4 inç ve üstünde: KR %100, HV %30')
-    expect(said()).toContain('Önce: KT ve Sandık paketlerinde, 4 inç ve üstünde: KR %100, HV %50')
+    // "before" is what the marks say of what they have seen first
+    expect(said()).toContain(
+      'Şimdi kayıtta: KT ve Sandık paketlerinde, 4 inç ve üstünde: KR %100, HV %50',
+    )
+    expect(said()).not.toContain('Önce:')
     expect(one.version).toBe(2)
     // the second press of a double click
     await click(button('Kaydet'))
@@ -485,14 +489,26 @@ describe('somebody else was there meanwhile (K12)', () => {
     expect(dialog()).toBeNull()
   })
 
-  it('in something that the window does not show: that is said', async () => {
+  it('in one field alone: that one is brought into sight, and no number is said', async () => {
+    const { routes, byOther } = server()
+    await open(routes)
+    await openWindow()
+    typeInto(box('HV'), '30')
+    byOther({ width_min: 4 })
+    await save()
+    expect(alert()).toBe('Siz yazarken bu kayıt değişti. Kontrol edip yeniden kaydedin.')
+  })
+
+  it('in something that the window does not show: nothing is said of that', async () => {
     const { routes, byOther } = server()
     await open(routes)
     await openWindow()
     typeInto(box('HV'), '30')
     byOther({ code: 'K2' })
     await save()
-    expect(alert()).toContain('bu pencerede görünmeyen bir bilgi değişti')
+    expect(alert()).toBe(
+      'Siz yazarken bu kayıt değişti; bu pencerede görünen bir fark yok. Kontrol edip yeniden kaydedin.',
+    )
   })
 
   it('what was empty, and what was folded, is seen as well', async () => {
@@ -592,6 +608,37 @@ describe('no answer (K14)', () => {
     expect(valueAt(one.values, { field: 'rates.percent', item: 'air' })).toBe(value)
   })
 
+  it('put back to what it was and closed by the browser itself, it is there again and asks', async () => {
+    await lost()
+    typeInto(box('HV'), '20')
+    const window_ = dialog()
+    act(() => {
+      window_?.removeAttribute('open')
+      window_?.dispatchEvent(new Event('close'))
+    })
+    expect(dialog()).toBe(window_)
+    await click(button('Kapat'))
+    expect(dialog()).toBeNull()
+    // and the same window opens again
+    await openWindow()
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('T-1: değiştir')
+  })
+
+  it.each([
+    ['another value', 'HV', '40'],
+    ['something that cannot be read, elsewhere', 'KR', 'abc'],
+  ])('typed on, %s, and the page left: that was not saved', async (_name, name, text) => {
+    await lost()
+    typeInto(box(name), text)
+    window.history.back()
+    await go(at('settings'))
+    await go(at('m/tariffs/tariff_list'))
+    await pass(200)
+    expect(status()).toContain(
+      'T-1 kaydına ilk yazdıklarınızın kaydedilip kaydedilmediği bilinmiyor, tabloya bakın. Sonra yazdıklarınız kaydedilmedi.',
+    )
+  })
+
   it('left like that it is asked about, and the table says that nobody knows', async () => {
     await lost()
     escape()
@@ -599,6 +646,7 @@ describe('no answer (K14)', () => {
     await click(button('Kapat'))
     expect(dialog()).toBeNull()
     expect(status()).toContain('T-1 kaydına yazdıklarınızın kaydedilip kaydedilmediği bilinmiyor')
+    expect(status()).not.toContain('kaydedilmedi.')
     await click(button('Geri al, Ctrl+Z'))
     expect(status()).toContain('bilinmiyor')
   })
@@ -623,6 +671,18 @@ describe('leaving it', () => {
     // the next one is a new one
     await openWindow()
     expect(box('HV').value).toBe('20')
+  })
+
+  it('is asked by the browser when the tab closes, only while something is typed', async () => {
+    const leaves = (): boolean =>
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    await open(server().routes)
+    await openWindow()
+    expect(leaves()).toBe(true)
+    typeInto(box('HV'), '30')
+    expect(leaves()).toBe(false)
+    typeInto(box('HV'), '20')
+    expect(leaves()).toBe(true)
   })
 
   it('the page is left while it is on its way: whoever comes back is told what came of it', async () => {

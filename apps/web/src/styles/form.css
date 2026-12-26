@@ -281,7 +281,7 @@
 }
 
 .form-reads {
-  max-height: min(30dvh, 160px);
+  max-height: min(30dvh, 200px);
   margin-top: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-accent-subtle);
@@ -292,6 +292,14 @@
 
 .form-reads > p {
   margin: 0;
+}
+
+/* Its last line fades while it goes on below, as that of the menu does (menu.css). */
+@supports (animation-timeline: scroll()) {
+  .form-reads {
+    animation: more-below linear both;
+    animation-timeline: scroll(self);
+  }
 }
 
 .form-sentence {

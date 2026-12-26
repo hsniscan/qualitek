@@ -98,12 +98,14 @@ describe('changed', () => {
     expect(stored(one.server, 'r1', 'day')).toBe('D0')
   })
 
-  it('with the record out of their sight by it, it is closed to them', async () => {
+  it('with the record out of their sight by it, it is closed to them, and what waits in it is listed', async () => {
     const one = await held({ day: 'D0' })
+    one.write('r1', 'size', 'L')
     const frame = { record: 'r1', view: VIEW, request: 'q' }
     const written = { operation: 'o', row: null, over: 1, cells: [], warnings: [] } as const
     one.store.changed({ ...frame, became: { is: 'written', ...written } }, one.store.turn())
     expect(one.store.seen().closed.has('r1')).toBe(true)
+    expect(problemsOf(one.store)).toEqual([['r1', 'record_gone', 'L']])
   })
 })
 

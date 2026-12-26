@@ -1,5 +1,5 @@
 import { act } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { writeTr } from '../grid/write/messages-write.ts'
 import { messages } from '../messages.ts'
 import { TARIFF, withField } from '../test/form-fixtures.ts'
@@ -98,6 +98,30 @@ it('does nothing for a key that is held down, wherever the focus has gone', () =
   expect(enter(button(NEXT), true)).toBe(true)
   expect(enter(box('KR'), true)).toBe(true)
   expect(enter(button(NEXT), false)).toBe(false)
+})
+
+it('closed by the browser over its own question, it is there again under that, and not over it', async () => {
+  open()
+  type(box('KR'), '10')
+  const dialog = host().querySelector('dialog')
+  const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal')
+  // Pressed again and again, Escape is asked about and not waited for: the question comes, and then the window goes.
+  act(() => {
+    dialog?.dispatchEvent(new Event('cancel'))
+  })
+  act(() => {
+    dialog?.removeAttribute('open')
+    dialog?.dispatchEvent(new Event('close'))
+  })
+  const shown = showModal.mock.contexts
+  showModal.mockRestore()
+  expect(dialog?.open).toBe(true)
+  // the one that was shown last lies over the others
+  expect(shown.at(-1)).toBe(question())
+  expect(shown.at(-2)).toBe(dialog)
+  await click(button('Yazmaya dön'))
+  expect(question()).toBeNull()
+  expect(onClose).not.toHaveBeenCalled()
 })
 
 describe('while it is being saved', () => {

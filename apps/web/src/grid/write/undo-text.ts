@@ -63,6 +63,7 @@ type Whole =
   | 'not_deleted'
   | 'changing'
   | 'change_unsure'
+  | 'change_unsure_more'
   | 'not_changed'
   | 'box_open'
   | 'none'
@@ -218,6 +219,7 @@ export function noticeText(
       case 'not_deleted':
       case 'changing':
       case 'change_unsure':
+      case 'change_unsure_more':
       case 'not_changed':
         return row === '' ? say(`${code}_unnamed`) : say(code, { row })
       case 'box_open':

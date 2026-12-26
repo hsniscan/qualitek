@@ -59,6 +59,13 @@ const view = (more: object = {}): object => ({
   columns: [text('rule_no'), text('rate', { write: { field: 'rate', required: false } })],
   ...more,
 })
+const FORM: FormDefinition = {
+  ...{ recordType: 'lift_rule', recordLabel: named('Kural'), label: named('Kural ekle') },
+  sections: [
+    { fields: [{ path: 'rate', label: named('Oran'), rule: { type: 'text', required: false } }] },
+  ],
+  ...{ ranges: [], oneOf: [], sentence: null, lookups: [] },
+}
 const PUTS = { fills: true, appliesTo: [named('Lift')] }
 const RULE = { id: 'rule-1', version: 1, key: 'K-1', closed: [], values: { rule_no: 'K-1' } }
 const CAN = { delete: true, assign: false }
@@ -279,15 +286,6 @@ describe('the strip over a table of rules', () => {
   })
 
   it('is counted once for all that was added in the window, when it is closed', async () => {
-    const form: FormDefinition = {
-      ...{ recordType: 'lift_rule', recordLabel: named('Kural'), label: named('Kural ekle') },
-      sections: [
-        {
-          fields: [{ path: 'rate', label: named('Oran'), rule: { type: 'text', required: false } }],
-        },
-      ],
-      ...{ ranges: [], oneOf: [], sentence: null, lookups: [] },
-    }
     const api = await open(
       {
         [`POST ${under}/records/lift_rule/create`]: ok(
@@ -295,7 +293,7 @@ describe('the strip over a table of rules', () => {
           201,
         ),
       },
-      { ...PUTS, form },
+      { ...PUTS, form: FORM },
     )
     await act(() => import('../form/RecordFormDialog.tsx'))
     await click(button('Kural ekle'))
@@ -310,6 +308,32 @@ describe('the strip over a table of rules', () => {
     await pass(WAIT_MS.quiet)
     expect(api.calledWith(FILLS)).toHaveLength(2)
   })
+})
+
+it('what was written just before is counted when the window over a rule is closed, not under it', async () => {
+  const written = {
+    ...{ ...RULE, version: 2, values: { rule_no: 'K-1', rate: '7' } },
+    can: { ...CAN, writable: ['rate'] },
+  }
+  const api = await open(
+    {
+      [UPDATE]: ok({ operationId: 'w-1', warnings: [], record: written }),
+      [`GET ${under}/records/lift_rule/rule-1`]: ok(written),
+    },
+    { ...PUTS, form: FORM },
+  )
+  await act(() => import('../form/changing.ts'))
+  await act(() => import('../grid/row-menu/RowMenu.tsx'))
+  await writeRate('7')
+  expect(api.calledWith(FILLS)).toHaveLength(1)
+  await click(button('Satır işlemleri'))
+  await click(button('Değiştir'))
+  await pass(20_000)
+  expect(getContainer().querySelector('dialog h2')?.textContent).toBe('K-1: değiştir')
+  expect(api.calledWith(FILLS)).toHaveLength(1)
+  await click(button('Vazgeç'))
+  await pass(WAIT_MS.quiet)
+  expect(api.calledWith(FILLS)).toHaveLength(2)
 })
 
 /** Into the only cell that is written in, and out of it. */

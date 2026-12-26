@@ -4,6 +4,7 @@ import type { ReadRecord, RecordChange, WroteRecord } from '../api/records-clien
 import {
   changesOf,
   plainOf,
+  spotKey,
   valueAt,
   withValueAt,
   type SpotValue,
@@ -15,6 +16,7 @@ import type { WriteView } from '../grid/write/write-state.ts'
 import { askPatiently } from '../modules/patience.ts'
 import { askSurely, lookAfter, type Outcome } from '../modules/sure-request.ts'
 import { createHold } from '../ui/hold.ts'
+import { isSameValue } from './over-record.ts'
 
 // A record that is changed in a window, and what comes of it (decision 0023, NK-3 §4). It knows no React and no field.
 // The window has what was typed; here is the record it is typed over, and the request. As with a deletion the request
@@ -56,8 +58,11 @@ export interface ChangeRun {
   readonly readAgain: () => void
   /** Never without a press. Where no answer came to the one before, that one is asked for again first. */
   readonly save: (changes: ChangesIn) => Promise<Saved>
-  /** Whether something is typed that is not saved: whoever leaves the page is told that it was not. */
-  readonly typed: (isTyped: boolean) => void
+  /**
+   * Whether something is typed that is not saved: whoever leaves the page is told that it was not. `changes`: what the
+   * window has now, to be told from what was sent; null: some of it cannot be read, and so was never sent.
+   */
+  readonly typed: (isTyped: boolean, changes: ChangesIn | null) => void
   /** They leave it. Not while it is on its way. */
   readonly close: () => void
   /** The page is taken away. What is on its way is told to the queue at once, and whatever comes of it as well. */
@@ -110,6 +115,8 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   let lost: Request | null = null
   let inFlight: Request | null = null
   let isTyped = false
+  /** Undefined: the window has not said so yet. */
+  let changesNow: ChangesIn | null | undefined
   let isOver = false
   /** Nobody looks at it any more. */
   let isLeft = false
@@ -139,6 +146,13 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   }
   const tell = ({ turn, requestId }: Request, became: Became): void => {
     store.changed({ ...{ view, record, request: requestId, became }, ...named }, turn)
+  }
+  /** Nobody knows what became of it. What was typed after it was never sent, and that is known. */
+  const tellUnsure = (request: Request): void => {
+    const hasMore =
+      changesNow === null ||
+      (changesNow !== undefined && !isSameChange(changesNow(request.over), request.changes))
+    tell(request, { is: 'unsure', ...(hasMore ? { hasMore } : {}) })
   }
   /** Somebody else has written into it: `now`, over what the person has seen first. */
   const moveTo = (now: ReadRecord, before = seen.record): void => {
@@ -192,7 +206,7 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   function unknown(mine: Request): Saved {
     lost = mine
     if (isLeft) {
-      tell(mine, { is: 'unsure' })
+      tellUnsure(mine)
       end()
     } else change({ stage: 'open', isUnsettled: true })
     return { ok: false, code: 'network_error' }
@@ -206,7 +220,8 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
     if (isLeft) return refused()
     if (whose === 'nobody') {
       // The page to sign in comes in place of all this.
-      tell(mine, { is: mayBeDone ? 'unsure' : 'not_changed' })
+      if (mayBeDone) tellUnsure(mine)
+      else tell(mine, { is: 'not_changed' })
       end()
       await onSession(whose)
       return { ok: false, code: 'not_authenticated' }
@@ -340,7 +355,7 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   function close(): void {
     if (isOver || seen.stage === 'sent') return
     if (lost !== null) {
-      tell(lost, { is: 'unsure' })
+      tellUnsure(lost)
       rows = 'older'
     }
     end()
@@ -360,8 +375,9 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
       void look()
     },
     save,
-    typed: (now) => {
+    typed: (now, changes) => {
       isTyped = now
+      changesNow = changes
     },
     close,
     leave: () => {
@@ -378,6 +394,12 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
     },
   }
 }
+
+const isSameChange = (one: readonly SpotValue[], other: readonly SpotValue[]): boolean =>
+  one.length === other.length &&
+  one.every(({ spot, value }) =>
+    other.some((its) => spotKey(its.spot) === spotKey(spot) && isSameValue(its.value, value)),
+  )
 
 /** The record as this person has made it. */
 function withCells({ over, changes }: Request): ReadRecord['values'] {

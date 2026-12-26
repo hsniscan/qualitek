@@ -518,16 +518,17 @@ Testler: `record-acts/bin-list.test.ts`, `restoring-run.test.ts`, `restoring-ran
 **Kararın sustuğu yerde seçilenler**
 
 - **Programın hesapladığı alan `elsewhere` sayılmaz** (numara, hesaplanan, kuralın yazdığı): "değişmez" sözü onlar için doğru olmazdı.
-- **"Önce: …" yalnız cümle değişince yazar.** Açılışta aynı cümle iki kez okunurdu.
+- **"Önce: …" yalnız cümle değişince yazar.** Açılışta aynı cümle iki kez okunurdu. Çakışmadan sonra aynı satır "Şimdi kayıtta: …" der: kaydın bugünkü halini söyler, alanın altındaki "önce" ise kişinin ilk gördüğünü.
 - **Hiçbir şey değişmediyse "Kaydet" pencereyi kapatır.** Eski değeri yeniden yazmak ya da başka biçimde yazmak ("100,0") değişiklik sayılmaz. Açılıştan sonraki 0,7 saniyede gelen Enter kapatmaz: menüde iki kez basılmıştır.
 - **Bugün "Değiştir" yalnız "NDT rules" tablosunda çıkar:** hazır paketlerde ekleme penceresi olan tek tür odur. Zorunlu bir alanının kutusu olmadığı için ekleme düğmesi çıkmayan bir tabloda "Değiştir" yine çıkar: kayıt zaten doludur.
 - **Kutusu olmayan alan tipi** (tarih, bağ) ekleme penceresinde "henüz doldurulamıyor" derken burada değerini yazıyla gösterir.
 - **Kişinin düzeltemeyeceği eksik kaydı tutmaz:** iki ucu da yazılamayan ters aralık ya da hiçbir oranı yazılamayan kural, not değiştirmeye engel olmaz.
 - **Bütünü yargılarken pencerede olmayan da sayılır.** Tek oranı kullanımdan kalkmış bir yöntemde olan kural "oransız" değildir; cümle o oranı da söyler, yoksa siliniyor sanılırdı.
 - **Bekleyen yazı.** Satırda kaydedilmekte olan yazı varsa pencere açılır, kaydı o bitince okur. Kaydedilmemiş değer varsa kayıt görünür, kutular kilitlidir ve neden yazar.
-- **Çakışmada işaretler ilk görülen değere göredir.** İki kez araya girilirse "önce" ilk okunandır. Değişen bilgi pencerede yoksa bu söylenir. İlk işaretli alan görünür yere kayar (telefonda pencerenin çoğu ekran dışındadır).
+- **Çakışmada işaretler ilk görülen değere göredir.** İki kez araya girilirse "önce" ilk okunandır. İlk işaretli alan görünür yere kayar; birden çoksa uyarı kaç alanın değiştiğini söyler (telefonda pencerenin çoğu ekran dışındadır). Pencerede işaret yoksa "görünen bir fark yok" denir, başka bilgiden söz edilmez: kişinin görmediği bir alan değişmiş olabilir, ya da biri değiştirip geri almıştır.
 - **Çakışmadan sonra o alana yazma yetkisi kalkmışsa** kişinin yazdığı kutusunda durur; sunucu reddeder ve nedeni yazar.
 - **Cevap kaybolduysa** önce aynı istek sorulur. Yapılmışsa ve kişi o arada başka şey yazmışsa kalanı aynı basışla, ikinci bir işlem olarak gider: Ctrl+Z ikisini ayrı ayrı döndürür. Arada başkası da yazmışsa kalan gönderilmez, gösterilir. Bu sırada eski değere dönmek de değişikliktir: gönderilmiş istek onu değiştirmiş olabilir.
+- **Belirsizken pencere kapanırsa** iki şey ayrı söylenir: gönderilenin sonucu bilinmiyor; ondan sonra yazılan (eski değere dönmek ve okunamayan yazı da) kaydedilmedi. Pencereyi tarayıcı kendisi kapatırsa (arka arkaya beş Esc) pencere geri gelir, soru onun üstünde açılır; ekleme penceresinde de böyledir (eskiden soru altta kalır, "Vazgeç" çalışmazdı).
 - **Kayıt silinmişse** yazılan kutularda okunur durur; "Vazgeç" yine sorar.
 - **Sayfadan ayrılınca** (geri tuşu, yetkinin değişmesi) istek yoldaysa silmedeki gibi **yolda** olan bir adım yazılır ("NDT-003 kaydediliyor…"), cevap gelince aynı adım kesinleşir ("NDT-003 kaydedildi."), kalkar ("… yazdıklarınız kaydedilmedi. “Değiştir” ile yeniden yazın.") ya da belirsiz kalır. Hiç gönderilmemiş yazı da "kaydedilmedi" diye söylenir. Yoldaki değişiklik çıkışta kaydedilmemiş sayılır ve sorulur.
 - **Geri almanın sözü** iki değere kadar tek tek yazar ("RT: %30 → %20"), çoğunda ya da biri tabloda sütun değilse sayısını: "NDT-003, 3 değer".
