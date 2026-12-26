@@ -1,10 +1,12 @@
-// What a change of a table does before the project scope opens (as roles/before-scope.ts): the person's
-// request limit, then the shape of the column. Both need nothing but what is in memory.
+// What a change of a table does before the project scope opens (as roles/before-scope.ts): whether the
+// person of the session is the one the page asks for, their request limit, then the shape of the column.
+// All of it needs nothing but what is in memory.
 import { parseNewColumn, type NewColumn } from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
 import type { RateLimiter } from '../../packages/rate-limit.ts'
+import { samePerson } from '../../records/same-person.ts'
 import type { BeforeScope } from '../project-route.ts'
-import type { AddInput, TableRevertInput } from './input.ts'
+import type { AddInput, DesignParams, TableRevertInput } from './input.ts'
 import { refusalReply } from './outcomes.ts'
 
 export interface Entered {
@@ -24,20 +26,28 @@ interface Table {
   readonly viewId: string
 }
 
-/** The limit first, so its answer says nothing about the project. */
+export const beforeDesign: BeforeScope<undefined, undefined, DesignParams> = ({ userId, params }) =>
+  samePerson({ userId, input: { person: params?.person } })
+
+/** Neither says anything about the project. What somebody else's page sends is not counted for this person. */
 const enter =
-  <I>({ limiter, logger }: EnterDeps): BeforeScope<I, Entered, Table> =>
-  ({ tokenHash, userId }) => {
+  <I extends AddInput | TableRevertInput>({
+    limiter,
+    logger,
+  }: EnterDeps): BeforeScope<I, Entered, Table> =>
+  async ({ tokenHash, userId, input }) => {
+    const asked = await samePerson({ userId, input })
+    if (!asked.ok) return asked
     const decision = limiter.take(userId)
     if (decision.ok) {
-      return Promise.resolve({ ok: true, value: { tokenHash, startedAt: performance.now() } })
+      return { ok: true, value: { tokenHash, startedAt: performance.now() } }
     }
     logger.warn('table change rate limited', { userId })
     const { retryAfterSeconds } = decision
-    return Promise.resolve({
+    return {
       ok: false,
       reply: { ok: false, status: 429, code: 'rate_limited', retryAfterSeconds },
-    })
+    }
   }
 
 export const beforeTableRevert = (deps: EnterDeps): BeforeScope<TableRevertInput, Entered, Table> =>

@@ -396,7 +396,7 @@ const ARRANGED = {
 const CLAIMED = 'pg_try_advisory_xact_lock'
 const ROLE_REVERT = { id: INVITATION, patchId: PARTY, confirmed: null }
 const COLUMN = {
-  ...{ id: INVITATION, baseVersionId: VERSION, confirmed: false },
+  ...{ id: INVITATION, person: USER.userId, baseVersionId: VERSION, confirmed: false },
   column: { label: 'Paint', type: 'text', after: 'sample_no' },
 }
 
@@ -411,7 +411,10 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'POST /views/:viewId/arrangement': [ARRANGED, 'app_view_preference_write'],
   'GET /views/:viewId/design': [undefined, 'p.result_version_id = $2::uuid'],
   'POST /views/:viewId/columns': [COLUMN, 'p.id = $2::uuid'],
-  'POST /views/:viewId/columns/revert': [{ id: PARTY, patchId: PARTY }, 'p.id = $2::uuid'],
+  'POST /views/:viewId/columns/revert': [
+    { id: PARTY, person: USER.userId, patchId: PARTY },
+    'p.id = $2::uuid',
+  ],
   'GET /records/:type/:id': [undefined, 'from record r'],
   'GET /records/:type/:id/history': [undefined, 'from record r'],
   'GET /operations': [undefined, 'with recursive near'],
@@ -496,6 +499,7 @@ describe('who gets through the gate', () => {
       .replace(':table', SAMPLE_RULES)
       .replace(':id', INVITATION)
       .replace(':operationId', INVITATION)
+      .replace(/\/design$/, `/design?person=${USER.userId}`)
     const res = await call(f.app, inProject(address), {
       method,
       cookie: COOKIE,

@@ -26,7 +26,7 @@ import {
   writeChange,
   writeUndo,
 } from './helpers/role-change.ts'
-import type { ChangeRows, Roles } from './helpers/role-change.ts'
+import type { ChangeForm, ChangeRows, Roles } from './helpers/role-change.ts'
 import { buildRow, insertRow } from './helpers/seed.ts'
 import type { Tenant } from './helpers/seed.ts'
 import {
@@ -84,6 +84,16 @@ const add = (at: Firm, by: User = at.boss): Promise<{ outcome: string; rows: Cha
   tableFlow(app, by, at, (c) => writeColumn(c, by, at))
 const takeBack = (at: Firm, rows: ChangeRows): Promise<{ outcome: string; rows: ChangeRows }> =>
   tableFlow(app, at.boss, at, (c) => writeUndo(c, at.boss, at, rows, { aboutTable: true }))
+
+const NEXT = 'field_ba9876543210'
+/** A second column, on top of the first. */
+const addNext = (at: Firm): Promise<{ outcome: string; rows: ChangeRows }> =>
+  tableFlow(app, at.boss, at, async (c) => {
+    const document = withField(await currentDocument(c, at.projectId), undefined, NEXT)
+    return writeColumn(c, at.boss, at, { document })
+  })
+const undoOf = (at: Firm, rows: ChangeRows, form: ChangeForm = {}): Promise<ChangeRows> =>
+  writeUndo(app, at.boss, at, rows, { aboutTable: true, ...form })
 
 describe('a column goes in force and is taken back', () => {
   it('by the application role alone; what is there afterwards is what was there before', async () => {
@@ -262,6 +272,17 @@ describe('the conditions of the patch', () => {
     expect(await tried(at, () => writeColumn(app, at.boss, at))).toBe('invalid_patch')
   })
 
+  it('a column is not taken back in the name of the one before it', async () => {
+    const at = await firm()
+    const { rows: first } = await add(at)
+    const { rows: second } = await addNext(at)
+    // only the change it says it takes back is a wrong one
+    expect(await tried(at, () => undoOf(at, second, { reverts: first.patchId }))).toBe(
+      'invalid_patch',
+    )
+    expect(await tried(at, () => undoOf(at, second))).toBe('activated')
+  })
+
   it('only the last change is taken back, and once', async () => {
     const at = await firm()
     const { rows } = await add(at)
@@ -305,6 +326,42 @@ const without = (o: Readonly<Record<string, unknown>>, key: string): object =>
   Object.fromEntries(Object.entries(o).filter(([name]) => name !== key))
 const columnsOf = (v: Readonly<Record<string, unknown>>): readonly unknown[] =>
   (v['columns'] ?? []) as readonly unknown[]
+
+/** Every type of the schema but the four somebody may add. */
+const NOT_OFFERED = [
+  ...['long_text', 'datetime', 'choice', 'link', 'user', 'party', 'file', 'photo', 'sequence'],
+  ...['computed', 'rollup', 'drawing', 'location', 'table', 'range', 'select', 'TEXT', ''],
+]
+const LABEL = { tr: 'Boya', en: 'Paint' }
+const number = (over: object): Break => field({ type: 'number', ...over })
+/** A key that may be there, with a value the server would not write. */
+const VALUES: Readonly<Record<string, Break>> = {
+  'no name': (d) =>
+    type(TYPE, ({ fields }) => ({
+      fields: { ...fields, [FIELD]: without(fields[FIELD] as Record<string, unknown>, 'label') },
+    }))(d),
+  'a name that is null': field({ label: null }),
+  'a name that is no list of languages': field({ label: 'Paint' }),
+  'names in a row': field({ label: ['tr', 'en'] }),
+  'a name in no language': field({ label: {} }),
+  'a name in one language of two': field({ label: { tr: 'Boya' } }),
+  'a name in a language the project does not have': field({ label: { ...LABEL, de: 'Farbe' } }),
+  'an empty name': field({ label: { ...LABEL, en: '' } }),
+  'a name of 61 letters': field({ label: { ...LABEL, en: 'x'.repeat(61) } }),
+  'a name that is a number': field({ label: { ...LABEL, en: 7 } }),
+  'a name with something inside': field({ label: { ...LABEL, en: { deep: ['x'] } } }),
+  'a unit that is not offered': number({ unit: 'furlong' }),
+  'a unit in capitals': number({ unit: 'MM' }),
+  'a unit with something inside': number({ unit: { mm: 1 } }),
+  'a unit that is null': number({ unit: null }),
+  'four decimals': number({ decimals: 4 }),
+  'less than no decimals': number({ decimals: -1 }),
+  'half a decimal': number({ decimals: 1.5 }),
+  'decimals in words': number({ decimals: '1' }),
+  'decimals that are null': number({ decimals: null }),
+  'a date that says it did not happen': field({ type: 'date', happened: false }),
+  'a date that says so in words': field({ type: 'date', happened: 'true' }),
+}
 
 /** Beside the column that is added, one thing more or one thing else. */
 const REFUSED: Readonly<Record<string, Break>> = {
@@ -353,6 +410,12 @@ const REFUSED: Readonly<Record<string, Break>> = {
     hidden_fields: undefined,
   })),
 
+  // What a role does not say is no reason to take it for one of the house.
+  'a role that does not say of which records it is': role('no_scope', () => ({
+    hidden_fields: undefined,
+  })),
+  'a role that does not say who it is for': role('no_kind', () => ({ hidden_fields: undefined })),
+
   'who approves an import': (d) => ({
     ...d,
     imports: { sample_import: { ...d.imports['sample_import'], approve_roles: ['viewer'] } },
@@ -387,8 +450,12 @@ const REFUSED: Readonly<Record<string, Break>> = {
       fields: { ...fields, [FIELD]: without(fields[FIELD] as Record<string, unknown>, 'custom') },
     }))(d),
   'a field that says it was not added': field({ custom: false }),
-  'a field of a type that is not offered': field({ type: 'computed' }),
-  'a field that is a link': field({ type: 'link' }),
+  ...Object.fromEntries(
+    NOT_OFFERED.map((name): [string, Break] => [
+      `a field of the type ${name}`,
+      field({ type: name }),
+    ]),
+  ),
   'a field without a type': (d) =>
     type(TYPE, ({ fields }) => ({
       fields: { ...fields, [FIELD]: without(fields[FIELD] as Record<string, unknown>, 'type') },
@@ -427,9 +494,12 @@ describe('two definitions that differ by one field and nothing else', () => {
     ])
     return rows
   }
-  const before = withTable(START)
+  const before = withTable({
+    ...START,
+    no_scope: inside({ party_scope: undefined }),
+    no_kind: inside({ party_kind: undefined }),
+  })
   const FOUND = [{ type: TYPE, field: FIELD }]
-  const LABEL = { tr: 'Boya', en: 'Paint' }
 
   it.each<[string, Document, Document]>([
     ['a text', before, withField(before)],
@@ -455,7 +525,18 @@ describe('two definitions that differ by one field and nothing else', () => {
     expect(await addedTo(start, withField(start))).toEqual(FOUND)
   })
 
-  it.each(Object.entries(REFUSED))('not %s', async (_name, change) => {
+  it('with every unit and every number of decimals that is offered, and the longest name', async () => {
+    const number = { type: 'number', label: LABEL, custom: true }
+    for (const unit of ['mm', 'in', 'm', 'kg', '°C', 'bar', '%'])
+      expect(await addedTo(before, withField(before, { ...number, unit })), unit).toEqual(FOUND)
+    for (const decimals of [0, 1, 2, 3])
+      expect(await addedTo(before, withField(before, { ...number, decimals }))).toEqual(FOUND)
+    // a letter beyond the first plane is one, as the server counts it
+    const label = { tr: '𝛼'.repeat(60), en: 'x' }
+    expect(await addedTo(before, withField(before, { ...number, label }))).toEqual(FOUND)
+  })
+
+  it.each(Object.entries({ ...REFUSED, ...VALUES }))('not %s', async (_name, change) => {
     const after = change(withField(before))
     expect(await addedTo(before, after)).toEqual([])
   })
@@ -519,24 +600,27 @@ describe('a column somebody wrote into', () => {
     { tenant, record }: Written,
     path: string,
     [from, to]: readonly [unknown, unknown] = [null, 'x'],
+    /** How many seconds the clock was back. */
+    late = 0,
   ): Promise<void> {
     const operation = await buildRow(client, 'operation', tenant)
     await insertRow(client, 'operation', operation)
     await client.query(
       `insert into record_change (id, account_id, project_id, operation_id, record_id, record_type,
-                                  path, old_value, new_value, created_by)
-       values (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+                                  path, old_value, new_value, created_by, changed_at)
+       values (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, now() - make_interval(secs => $10))`,
       [
         ...[tenant.accountId, tenant.projectId, operation['id'], record, TYPE, path],
         ...[from, to].map((value) => (value === null ? null : JSON.stringify(value))),
         tenant.userId,
+        late,
       ],
     )
     await client.query(
-      `update record set version = version + 1, updated_at = now(),
+      `update record set version = version + 1, updated_at = now() - make_interval(secs => $5),
                          data = case when $2 = $3 then jsonb_strip_nulls(data || jsonb_build_object($2, $4::jsonb))
                                      else data end where id = $1`,
-      [record, path, FIELD, to === null ? 'null' : JSON.stringify(to)],
+      [record, path, FIELD, to === null ? 'null' : JSON.stringify(to), late],
     )
   }
   const asApp = async (
@@ -602,6 +686,74 @@ describe('a column somebody wrote into', () => {
       expect(times).toEqual([{ older: true }])
       expect((await takeBack(at, rows)).outcome).toBe('column_in_use')
     })
+  })
+
+  it('stays when the clock was set back a little after it was added', async () => {
+    const s = await withRecord()
+    await asApp(s, (c) => writes(c, s, FIELD, undefined, 30))
+    expect((await takeBack(s.at, s.rows)).outcome).toBe('column_in_use')
+  })
+
+  /** A change that was never made, said to have written the version, long after anything was written. */
+  async function forged({ at }: Written, { versionId, baseId }: ChangeRows): Promise<ChangeRows> {
+    const patchId = randomUUID()
+    await app.query(
+      `insert into definition_patch (id, account_id, project_id, base_version_id, result_version_id,
+                                     patch, status, impact, decided_by, decided_at, created_by,
+                                     about_table)
+       values ($1, $2, $3, $4, $5, '{"ops": []}', 'applied', '{}', $6, '2099-01-01', $6, true)`,
+      [patchId, at.accountId, at.projectId, baseId, versionId, at.boss.id],
+    )
+    return { patchId, versionId, baseId }
+  }
+
+  it('stays when what is taken back is a change nobody made, decided in the future', async () => {
+    const s = await withRecord()
+    await asApp(s, (c) => writes(c, s, FIELD))
+    const back = await inSession(app, s.at, async () => {
+      const { patchId } = await undoOf(s.at, await forged(s, s.rows))
+      return activateTable(app, s.at.boss.token, s.at.projectId, patchId)
+    })
+    expect(back).toBe('column_in_use')
+  })
+
+  it('stays when that change is said to have written a version that did not bring it', async () => {
+    const s = await withRecord()
+    await asApp(s, (c) => writes(c, s, FIELD))
+    const { rows: second } = await addNext(s.at)
+    const { outcome, rows: last } = await takeBack(s.at, second)
+    expect(outcome).toBe('activated')
+    const back = await inSession(app, s.at, async () => {
+      const document = withTable(START)
+      const { patchId } = await undoOf(s.at, await forged(s, last), { document })
+      return activateTable(app, s.at.boss.token, s.at.projectId, patchId)
+    })
+    expect(back).toBe('invalid_patch')
+  })
+
+  /** What the way of the roles lets through is a known limit (decision 0031); what it wrote is not lost here. */
+  it('stays when the version that brought it was one of an undoing', async () => {
+    const s = await withRecord()
+    const { at } = s
+    await takeBack(at, s.rows)
+    await beginScope(app, at)
+    const asRoles = async (rows: ChangeRows): Promise<ChangeRows> => {
+      const done = await activate(app, at.boss.token, at.projectId, rows.patchId)
+      expect(done.outcome).toBe('activated')
+      return rows
+    }
+    const renamed = await asRoles(
+      await writeChange(app, at.boss, at, {}, { document: withTable(START) }),
+    )
+    const document = withField(withTable(START))
+    const brought = await asRoles(await writeUndo(app, at.boss, at, renamed, { document }))
+    await app.query('commit')
+    await asApp(s, (c) => writes(c, s, FIELD))
+    const back = await inSession(app, at, async () => {
+      const { patchId } = await undoOf(at, await forged(s, brought))
+      return activateTable(app, at.boss.token, at.projectId, patchId)
+    })
+    expect(back).toBe('column_in_use')
   })
 
   it('the question itself: as the application only of its own project', async () => {

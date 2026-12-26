@@ -9,9 +9,22 @@ import type { RolesAccess } from '../access/route-access.ts'
 import { createAtOnce } from '../at-once.ts'
 import { projectRoute, type ProjectRouteDeps } from '../project-route.ts'
 import { viewParams } from '../views/routes.ts'
-import { beforeAdd, beforeTableRevert, type Entered, type EnteredColumn } from './before-scope.ts'
+import {
+  beforeAdd,
+  beforeDesign,
+  beforeTableRevert,
+  type Entered,
+  type EnteredColumn,
+} from './before-scope.ts'
 import { addHandler, designHandler, tableRevertHandler } from './handlers.ts'
-import { validateAdd, validateTableRevert, type AddInput, type TableRevertInput } from './input.ts'
+import {
+  designParams,
+  validateAdd,
+  validateTableRevert,
+  type AddInput,
+  type DesignParams,
+  type TableRevertInput,
+} from './input.ts'
 
 /**
  * Requests one person may send in an hour to the two routes that write, those that only ask for the
@@ -33,12 +46,13 @@ interface Table {
 }
 
 export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: TablesDeps): void {
-  projectRoute<undefined, undefined, Table, RolesAccess>(app, scoped, {
+  projectRoute<undefined, undefined, DesignParams, RolesAccess>(app, scoped, {
     method: 'get',
     path: '/views/:viewId/design',
     mode: 'read',
     access: { kind: 'roles' },
-    params: viewParams,
+    params: designParams,
+    beforeScope: beforeDesign,
     handler: designHandler(),
   })
   const atOnce = createAtOnce(TABLE_REQUESTS_AT_ONCE)

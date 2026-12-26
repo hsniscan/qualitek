@@ -72,7 +72,7 @@ Hiçbir rolün **var olan** alandaki yetkisi değişmez; `editable_by` bu yoldan
 
 **Geri alma** yalnız geçerli sürümü yazan tablo değişikliği içindir (araya rol değişikliği girdiyse `not_latest`) ve **yalnız hiç yazılmamış sütunda** yapılır. Bir kez bile yazıldıysa, sonradan boşaltılsa ya da kayıt çöpte olsa da, 409 `column_in_use`: "Bu sütuna bilgi yazılmış, bu yüzden geri alınmadı." 6b-2 gelince cümle "Sütunu kaldır"ı gösterir.
 
-**"Yazıldı mı" sorusu dardır.** Alanın kimliği sürümle doğar ve istemci onu ancak sürüm kaydolunca öğrenir; sürümden önce ona yazılmış olamaz. Bu yüzden yalnız sürümün `created_at` değerinden sonraki geçmiş satırlarına (`record_change_record_seq`) bakılır; hangi kayıtlarınkine bakılacağını `updated_at` söyler (`record_project_type_updated`). İkisi de var olan dizindir. **Kayıtlarda sınır bir dakika geriden başlar:** `updated_at` yazan işlemin başlangıç anıdır; sürümden önce başlayıp kilit bekleyen bir yazma, yeni sütunu doldurulmuş kaydı sonra yazınca onu sürümden eski gösterir ve değer görülmeden kalkardı. Panel açılırken ve kilit altında aynı soru sorulur.
+**"Yazıldı mı" sorusu dardır.** Alanın kimliği sürümle doğar ve istemci onu ancak sürüm kaydolunca öğrenir; sürümden önce ona yazılmış olamaz. Bu yüzden yalnız sürümden sonra yazılmış kayıtlara (`updated_at`, `record_project_type_updated`) bakılır, onların ise bütün geçmişine (`record_change_record_seq`); geçmiş satırının saatine bakılmaz, çünkü saat geri alınınca `changed_at` da geri gider. İkisi de var olan dizindir. **Kayıtlarda sınır bir dakika geriden başlar:** `updated_at` yazan işlemin başlangıç anıdır; sürümden önce başlayıp kilit bekleyen bir yazma, yeni sütunu doldurulmuş kaydı sonra yazınca onu sürümden eski gösterir ve değer görülmeden kalkardı. Aynı pay saatin biraz geri alınmasını da karşılar. Panel açılırken ve kilit altında aynı soru sorulur.
 
 ### 6. O sırada çalışanlar: yazılan kaybolmaz
 
@@ -101,10 +101,10 @@ Sıradaki göç (bugün `0031`):
 
 **İkinci savunma izin listesidir**, "değişmeyecekler" listesi değil: sayılmayan her yer (içe aktarmanın onay rolleri, türün modülü, grubun `repeat_over` değeri) sessizce geçerdi. Kapalı yardımcı `app_table_added_field(önce, sonra)` iki sürüm arasında doğan tek alanı bulur, onu ve kimliğinin §3'te sayılan yerlerdeki yazımını siler; kalan, önceki sürümle **birebir aynı** değilse `invalid_patch`. Boş kalan liste ile hiç olmayan liste eşittir. Ayrıca:
 
-- alan yalnız `type`, `label`, `custom`, `unit`, `decimals`, `happened` taşır, `custom` doğrudur, tür §3'ün açık türlerindendir;
+- alan yalnız `type`, `label`, `custom`, `unit`, `decimals`, `happened` taşır, `custom` doğrudur, tür §3'ün açık türlerindendir. Değerlere de bakılır: `label` projenin bütün dillerinde ve yalnız onlarda, 1 ile 60 harflik düz metin; `unit` §3'ün listesinden; `decimals` 0 ile 3 arası tamsayı; `happened` yalnız `true`. Birim listesi iki yerdedir (`COLUMN_UNITS` ve göç), birlikte değişir: `design.db.test.ts` sunulan her birimi kaydeder;
 - kimlik rollerde yalnız kendi türünün listesindedir (aynı alan adı başka türde de bulunabilir); her dış rolün `hidden_fields` listesinde adıyla durur ve hiçbirinin `visible_fields` listesinde yoktur.
 
-Geri almada iki sürüm yer değiştirir ve §5'in dar sorusu kilit altında burada sorulur (`column_in_use`). Soru tek işlevdedir, `app_column_is_written`; sunucu aynısını panel açılırken kapsamında sorar. Liste her parçayla genişler.
+Geri almada iki sürüm yer değiştirir ve §5'in dar sorusu kilit altında burada sorulur (`column_in_use`). **Sorunun başladığı anı geri alınan yama söylemez:** sunucu yama satırına istediği saati yazabilir ve aynı sürüm için ikinci bir satır ekleyebilir. Sınır, geçerli sürümü yazdığını söyleyen **bütün** yamaların en eski `decided_at` değeridir: sürümü yürürlüğe koyan gerçek satır o anda yazılmıştır, silinemez ve değişemez; uydurma satır sınırı yalnız geriye çekebilir. Alanı geçerli sürümün getirmiş olması da aranır (ondan önceki sürümde yoktur), yoksa daha eski bir sütun, araya giren bir geri almanın sürümü üstünden kaldırılabilirdi. Soru tek işlevdedir, `app_column_is_written`; sunucu aynısını panel açılırken kapsamında sorar. Liste her parçayla genişler.
 
 ### 8. Güvenlik ve hız
 
@@ -213,13 +213,15 @@ Her parça kendi tarifini kodlanmadan önce alır; buradakiler bağlayıcı sın
 
 | Rota (`/api/projects/:projectId` altında, `access: { kind: 'roles' }`) | İstek | Cevap |
 | --- | --- | --- |
-| `GET /views/:viewId/design` | | 200 `{ baseVersionId, isOutdated, places: [{ after, label }], undo: null \| { patchId, label, at, isUsed } }` |
-| `POST /views/:viewId/columns` | `{ id, baseVersionId, column: { label, type, unit?, decimals?, happened?, after }, confirmed: boolean }` | `confirmed: false`: 200 `{ result: 'effect', effect: { table, after, sees, writes, hidden, isRuleTable, endsInstallUndo } }`, roller etiketleriyle. `true`: 201 `{ result: 'applied', change: { id, versionId, field, at } }` |
-| `POST /views/:viewId/columns/revert` | `{ id, patchId }` | 201 `{ result: 'applied', change }` |
+| `GET /views/:viewId/design?person=<kişi kimliği>` | | 200 `{ baseVersionId, isOutdated, places: [{ after, label }], undo: null \| { patchId, label, at, isUsed } }` |
+| `POST /views/:viewId/columns` | `{ id, person, baseVersionId, column: { label, type, unit?, decimals?, happened?, after }, confirmed: boolean }` | `confirmed: false`: 200 `{ result: 'effect', effect: { table, after, sees, writes, hidden, isRuleTable, endsInstallUndo } }`, roller etiketleriyle. `true`: 201 `{ result: 'applied', change: { id, versionId, field, at } }` |
+| `POST /views/:viewId/columns/revert` | `{ id, person, patchId }` | 201 `{ result: 'applied', change }` |
+
+**`person`** sayfayı açan kişinin kimliğidir, üçünde de zorunludur (eksikse ya da kimlik değilse 400 `validation_failed`, alan `person`). Oturum başka sekmede başkasına geçtiyse kayıt rotalarındaki cevap verilir: 409 `person_changed` (karar 0024 §4, `records/same-person.ts`). Proje açılmadan ve saatlik sınırdan önce sorulur: projeden hiçbir şey söylemez, yeni kişinin hakkından düşmez.
 
 Aynı `id` ile aynı niyet ilk cevabı 200 ile alır; niyet `impact` içinde kimliksiz saklanır, çünkü her deneme başka kimlik üretir.
 
-**Sıra** (`roles/flow.ts` gibi): saatlik sınır; aynı `id`; proje etkin mi; günlük sınır; yama ve doğrulayıcı; onay yoksa etki ve çıkış; `app_definition_lock` (hesap satırı, projenin sırası, proje satırı); aynı `id` yeniden; proje durumu ve sürüm yeniden; geri almada "yazıldı mı"; sürüm, yama (`about_table`), işlem satırı; `app_definition_activate_table`. Kayıt satırı kilitlenmez.
+**Sıra** (`roles/flow.ts` gibi): oturumdaki kişi istekteki kişi mi; saatlik sınır; aynı `id`; proje etkin mi; günlük sınır; yama ve doğrulayıcı; onay yoksa etki ve çıkış; `app_definition_lock` (hesap satırı, projenin sırası, proje satırı); aynı `id` yeniden; proje durumu ve sürüm yeniden; geri almada "yazıldı mı"; sürüm, yama (`about_table`), işlem satırı; `app_definition_activate_table`. Kayıt satırı kilitlenmez.
 
 | Kod | HTTP | Ne zaman |
 | --- | --- | --- |
@@ -227,6 +229,7 @@ Aynı `id` ile aynı niyet ilk cevabı 200 ile alır; niyet `impact` içinde kim
 | `forbidden` | 403 | Rolleri değiştiremeyen kişi |
 | `not_found` | 404 | Proje, tablo ya da yama yok; tablo `inline` değil |
 | `project_archived`, `conflict`, `definition_changed`, `definition_outdated`, `not_latest` | 409 | Rol değişikliğindeki anlamlarıyla |
+| `person_changed` | 409 | Sayfa bir kişi için istiyor, oturum başkasının |
 | `column_name_taken`, `table_full`, `column_in_use` | 409 | §3, §3, §5 |
 | `column_rejected` | 422 | Doğrulayıcı reddetti; nedeni günlükte |
 | `rate_limited`, `table_change_limit_reached` | 429 | Kişinin saatlik, projenin günlük sınırı |
@@ -237,12 +240,13 @@ Aynı `id` ile aynı niyet ilk cevabı 200 ile alır; niyet `impact` içinde kim
 **Yazıldı (26 Aralık 2026).** Göç `0031_table_columns.sql`, sunucu `apps/api/src/projects/tables/`. Tarifin sustuğu ya da koddan ayrıldığı yerler:
 
 - **"Yazıldı mı" sorusu tek işlevdir** (`app_column_is_written`; `SECURITY DEFINER` değil, uygulama kapsamında çağırır). Tarifteki `record_change_record_changed` dizini 0026'da kalkmıştı; geçmiş `record_change_record_seq` ile, kayıt kimliklerinin listesiyle bir kez okunur. Kayıt kayıt okumak 10.000 kayıtta 4 saniyenin üstündeydi.
-- **Kilit altındaki soruyu yalnız `app_definition_activate_table` sorar**; sunucu onu ikinci kez sormaz, yoksa proje aynı cevabı iki kez beklerdi. "O andan beri", geri alınan yamanın `decided_at` değeridir: sürümün `created_at` değeriyle aynı andır ve onu etkinleştiren işlev denetlemiştir.
+- **Kilit altındaki soruyu yalnız `app_definition_activate_table` sorar**; sunucu onu ikinci kez sormaz, yoksa proje aynı cevabı iki kez beklerdi. "O andan beri" sorusunun başlangıcı §7'dedir (geçerli sürümü yazan yamaların en eski `decided_at` değeri).
 - **Geri alma tablosuna bağlıdır:** başka tablonun yaması bu adreste 404'tür, panel başka tabloda yapılmış son değişikliği geri alınacak diye göstermez.
 - Arşivli projede panelin açılışı da 409 `project_archived` alır. Rol yamasının kimliği tablo yolunda `not_latest` alır (rol yolundaki gibi).
 - İstekte tanınmayan üst düzey anahtar da 400'dür; adı cevapta yinelenmez (`?`).
 - `error_definition_changed`, `error_definition_outdated` ve `error_not_latest` metinleri rolden söz eder; panel (Adım 4) kendi cümlesini yazar, "Roller" sayfası gibi.
 - `db/src/kysely.ts` değişmedi: `definition_patch` orada yoktur.
+- **Yayım notu:** göç sunucudan önce ve sunucu dururken ya da sakin saatte uygulanır. `alter table definition_patch` açık duran bir işlemi süresiz bekler (`lock_timeout` yok); o sırada bu tabloyu okuyan "Roller" ve paket kurulumu da bekler. Kayıt yazma bu tabloya dokunmaz. Kendisi 5.000 yama ve 100.000 kayıtla 0,1 saniyenin altındadır; yarıda kalırsa iz bırakmaz.
 
 ### Adım 4: ekran (yaklaşık 700 satır)
 
@@ -307,6 +311,8 @@ Sütun türünü değiştirme; zorunluluk ve varsayılan; formül ve toplam; dos
 - 6b-2'ye kadar: boş sütun geri alınırken başkası ona yazıyorsa hücresindeki metin "kaydedilmedi" listesine düşer; sütunu yeni satırda doldurduysa satır kaydolmaz, kişi satırdan vazgeçer.
 - Projeden bütünüyle çıkarılan kişide sayfa gider, açık pencere ve yazılan da; hiçbir şey söylenmez. Başka sayfaya geçince ve başka kişi oturum açınca da pencere gider: "Değiştir"de kaydedilmediği yalnız aynı tablo yeniden açılınca söylenir, eklemede ve hücreden açmada söylenmez.
 - Oturum başka kişiye geçmiş, ama hem kimliği soran istek hem tablonun okunması ağ hatası veriyorsa okunmuş değerli pencere kalır: başka kişi olduğunu kimse söyleyememiştir. Tablosu kapanmış, kilitli pencere de kimliği soran istek cevap alana kadar durur; içinde yalnız önceki kişinin yazdıkları vardır.
+- §7'nin izin listesi yalnız tablo yolunu korur. Rol yolu (`app_definition_activate`, 0020'den beri) iki sürümün rol dışında da aynı olduğunu sormaz: hatalı ya da ele geçmiş bir sunucu, tablo yaması olduğunu söylemeyen bir yamayla yazılmış sütunu düşürebilir ya da projenin dillerini değiştirebilir. Olağan sunucu bunu yapmaz; kapatmak ayrı bir iştir (`docs/bekleme-listesi.md`).
+- "Yazıldı mı" sorusu, veri tabanı sunucusunun saati sütun eklendikten sonra bir dakikadan çok geri alınırsa o arada yazılanı görmeyebilir.
 - Baştan açılan rolde eklenmiş sütunların kutusu iç rol için de boş başlar; "Roller" açarken bunu sayar.
 - Dış kişi alanı görmez ama damga değiştiği için tablosu bir kez yenilenir.
 - 6b-2: kişisel düzen kaldırılan sütunun adını sonraki kaydında siler; sütun geri gelince kişinin gizlemesi gelmez. Arşivdeki alana dokunmuş eski bir işlem geri alınırsa o alan atlanır ve söylenir.
