@@ -1,13 +1,14 @@
 /**
  * Whether a record that is not there yet can be opened from the cell its number was typed into, and what has to be asked
  * for it (decision 0024 §10.1, §10.3, §7 S9). Only where the record is part of the number of the row, so that the row
- * cannot do without it. The window is made from the record type: nothing more than a new one cannot do without, and whose
- * it is. Whatever else keeps the person from opening one there, the answer is the same: no cell says that it opens.
+ * cannot do without it. The window is made from the record type: what a new one cannot do without, what it gives to the
+ * row that waits for it, and whose it is; nothing more. Whatever else keeps the person from opening one there, the answer is the same: no cell says that it opens.
  */
 import type { AccessModel, JsonObject } from '@qualitek/definition'
 import { arr, entries, get } from '@qualitek/definition/json'
 import { baseOf, narrowedBy } from '../records/model/ground.ts'
 import { deepClosed } from '../records/model/frozen.ts'
+import type { RecordField } from '../records/model/types.ts'
 import { isSeen, pathRights, saysMore, writerOf } from './cell-write.ts'
 import type { Writer } from './cell-write.ts'
 import { labelOf } from './column-names.ts'
@@ -18,13 +19,14 @@ import { formParts } from './form-compile.ts'
 import type { FormPart } from './form-compile.ts'
 import { formField, groupsOfOne, lacksNeeded, placeOf, shownPart } from './form-definition.ts'
 import type { FormDefinition, FormField, Person } from './form-definition.ts'
+import { givenBy } from './given.ts'
 import type { Access } from './types.ts'
 import { groupColumns } from './view-columns.ts'
 
 /** Of a record type with a number; nothing here depends on who asks. */
 export interface CompiledOpening {
   readonly label: Label
-  /** The fields that may have to be asked, by their names: their order in a stored definition is lost. */
+  /** What may be asked, by the names of the fields: their order in a stored definition is lost. */
   readonly parts: readonly FormPart[]
 }
 
@@ -34,16 +36,10 @@ export function compileOpenings(
   model: AccessModel,
 ): ReadonlyMap<string, CompiledOpening> {
   const partOf = formParts(definition, model)
-  const openings = [...model.recordTypes].flatMap(([type, { key, partyField, secondField }]) => {
+  const openings = [...model.recordTypes].flatMap(([type]) => {
     const def = get(get(definition, 'record_types'), type)
     if (arr(get(def, 'key')).length === 0) return []
-    const asked = entries(get(def, 'fields')).filter(
-      ([name, one]) =>
-        get(one, 'required') === true ||
-        key.includes(name) ||
-        [partyField, secondField].includes(name),
-    )
-    const own = asked.flatMap(([name]) => partOf(type, name))
+    const own = entries(get(def, 'fields')).flatMap(([name]) => partOf(type, name))
     const inGroups = entries(get(def, 'field_groups')).flatMap(([group, one]) =>
       groupColumns(definition, type, group, null, null)
         .filter(({ step }) => {
@@ -68,7 +64,10 @@ export interface Opens {
   readonly number: FormField
   /** The field for the record it stands on, which is the one the row names in the fields of `within`. */
   readonly on?: string
-  /** What is asked beside: what a new record cannot do without, then whose it is. Often nothing. */
+  /**
+   * What is asked beside: what a new record cannot do without, what it gives to the row that waits for it (given.ts),
+   * then whose it is. Often nothing. Of a link the person types the number.
+   */
   readonly form: FormDefinition
   /**
    * The company of whoever opens records of their own company only; `locked`: they can name no other. Without it nothing
@@ -99,6 +98,14 @@ function presetOf({ type, create }: Writer, asked: readonly FormField[]): Opens[
   return { path, value: own, ...(isLocked ? { locked: true } : {}) }
 }
 
+/** One other record, found by its number alone: nothing else of the new one says among which it is looked for. */
+const isLookedUp = (access: Access, writer: Writer, field: RecordField | undefined): boolean =>
+  field?.type === 'link' &&
+  !field.many &&
+  !saysMore(writer, field) &&
+  narrowedBy(writer.models, writer.model, field.path) === null &&
+  access.reference(field.to) !== null
+
 /** Null: from this field the person opens no record. `writer`: of the record the field is in. */
 export function opensOf(access: Access, writer: Writer, field: Known): Opens | null {
   if (field.type !== 'link' || field.many || saysMore(writer, field)) return null
@@ -124,9 +131,16 @@ export function opensOf(access: Access, writer: Writer, field: Known): Opens | n
   const parties = [type.partyField, type.secondField]
   const needed = rest.filter(({ path, rule }) => rule.required && !parties.includes(path))
   const companies = rest.filter(({ path }) => parties.includes(path))
-  const asked = [...needed, ...companies]
+  const gives = givenBy(access, writer, field.path).map(({ from }) => from)
+  const given = rest.filter(
+    ({ path, rule }) =>
+      gives.includes(path) &&
+      ![...needed, ...companies].some((one) => one.path === path) &&
+      (ASKED.has(rule.type) || isLookedUp(access, target, model.fields.get(path))),
+  )
+  const asked = [...needed, ...given, ...companies]
   const places = [...asked, number].map(({ path, item = null }) => placeOf(path, item))
-  if (!asked.every(({ rule }) => ASKED.has(rule.type))) return null
+  if (![...needed, ...companies].every(({ rule }) => ASKED.has(rule.type))) return null
   if (lacksNeeded(person, new Set([...places, ...(base === null ? [] : [base.field])]), true))
     return null
   const { label } = compiled

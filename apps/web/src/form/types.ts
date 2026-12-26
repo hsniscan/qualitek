@@ -46,6 +46,8 @@ export interface FormField {
   readonly offer?: { readonly text: string; readonly entry: Entry }
   /** In place of its box: what it says in a record in which this person may not write it (over-record.ts). */
   readonly fixed?: string
+  /** A short text: two of them share a line. */
+  readonly isShort?: true
   readonly rule: ValueRule
 }
 

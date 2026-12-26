@@ -140,7 +140,7 @@ test('a drawing and its spool are opened for the four rows that wait for them, a
   })
 
   await test.step('no company is filled in; that of the rows is there to be pressed', async () => {
-    const boxes = window_(page).locator('select')
+    const boxes = window_(page).getByRole('combobox', { name: /subcontractor/ })
     await expect(boxes).toHaveCount(2)
     for (const one of await boxes.all()) await expect(one).toHaveValue('')
     await button(window_(page), `Satırdaki firma: ${COMPANY}`).first().click()
@@ -152,6 +152,26 @@ test('a drawing and its spool are opened for the four rows that wait for them, a
     await expect(boxes.last()).not.toHaveValue('')
     await expect(window_(page)).toBeVisible()
     await expect(button(window_(page), 'Aç')).toBeEnabled()
+  })
+
+  await test.step('its area and its line are asked, and a line that is not there opens nothing', async () => {
+    await expect(window_(page).locator('.form-label')).toHaveText([
+      ...[
+        'Revision',
+        'Area',
+        'Line',
+        'Erection subcontractor (field)',
+        'Fabrication subcontractor (shop)',
+      ],
+    ])
+    await window_(page).getByRole('combobox', { name: 'Area' }).selectOption({ label: 'Area 02' })
+    const line = window_(page).getByRole('textbox', { name: 'Line' })
+    await line.fill('L-999')
+    await keys(page, 'Enter')
+    await expect(window_(page).locator('.field-error')).toContainText('Bu numarada kayıt yok')
+    await expect(line).toBeFocused()
+    await expect(status(page)).toContainText('ISO-09031 bulunamadı. 4 satır onu bekliyor.')
+    await line.fill('L-100')
   })
 
   await test.step('Enter opens it, the rows go to it, and its spool is the next question', async () => {
@@ -177,6 +197,10 @@ test('a drawing and its spool are opened for the four rows that wait for them, a
       )
     }
     await says(page, newRow(0), 'Diameter', '8 in')
+    for (const n of [0, 3]) {
+      await says(page, newRow(n), 'Area', 'Area 02')
+      await says(page, newRow(n), 'Line', 'L-100')
+    }
   })
 
   await test.step('taken back in this order: the welds, the spool, the drawing', async () => {

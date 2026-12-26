@@ -121,6 +121,14 @@ export function useOpenTarget(props: OpenTargetProps): OpenTarget {
     },
     [lane, records, projectId],
   )
+  const resolve = useCallback(
+    async (...[type, question]: Parameters<Parameters<OpenWindow>[0]['resolve']>) => {
+      const asked_ = { ...question, person }
+      const result = await lane.run(() => records.resolve(projectId, type, asked_), NO_WAY)
+      return result?.ok === true ? result.data : null
+    },
+    [lane, records, projectId, person],
+  )
   const client = useMemo<ClientOfWindow>(
     () => ({
       record: (...asked_) => records.record(...asked_),
@@ -137,7 +145,7 @@ export function useOpenTarget(props: OpenTargetProps): OpenTarget {
     window:
       asked === null || last === null || Window === null ? null : (
         <Window
-          {...{ context, projectId, person, near, options, client, lock, onClose }}
+          {...{ context, projectId, person, near, options, resolve, client, lock, onClose }}
           writes={last}
           missing={asked.missing}
           records={asked.records}

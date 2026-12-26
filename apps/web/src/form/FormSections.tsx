@@ -296,7 +296,10 @@ function FieldBlock({
   const isEmpty = (control.entry ?? []).length === 0
   const help = kind === 'chips' ? chipsHelp(field, isEmpty, locale) : field.help
   // Two of them share a line.
-  const isHalf = kind === 'list' || (kind === 'fixed' && field.rule.type !== 'long_text')
+  const isHalf =
+    kind === 'list' ||
+    field.isShort === true ||
+    (kind === 'fixed' && field.rule.type !== 'long_text')
   const props: ControlProps = {
     ...control,
     labelledBy: id,

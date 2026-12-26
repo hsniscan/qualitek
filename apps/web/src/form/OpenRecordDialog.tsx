@@ -14,6 +14,7 @@ import type { MissingRecord } from '../grid/write/openings.ts'
 import { labelText } from '../ui/show.ts'
 import { fieldsOf } from './draft.ts'
 import { useFoundNumbers, type Found } from './found-numbers.ts'
+import { asIfTyped, asTyped, isLink, linkedIn, type ResolveNames } from './linked-fields.ts'
 import { RecordFormDialog, type OpeningParts } from './RecordFormDialog.tsx'
 import type { WindowLock } from './locked.ts'
 import type { FormDefinition, FormField, FormOption } from './types.ts'
@@ -37,6 +38,7 @@ export interface OpenRecordDialogProps {
   /** Of the table; null: it could not be asked. */
   readonly near: (missing: MissingRecord) => Promise<NearNumbers | null>
   readonly options: (type: string, asked: OptionsAsked) => Promise<FieldOptions | null>
+  readonly resolve: ResolveNames
   /** The form is not that of this person any more; null: it is. */
   readonly lock: WindowLock | null
   readonly onClose: () => void
@@ -136,6 +138,7 @@ export function OpenRecordDialog(props: OpenRecordDialogProps): ReactElement {
   const form = useMemo(
     () =>
       withFields(opens.form, (field) => {
+        if (isLink(field)) return [asTyped(field)]
         if (!isCompany(field)) return [field]
         if (preset?.locked === true && preset.path === field.path) return []
         return [asChoice(field, { companies, offered, context })]
@@ -153,7 +156,11 @@ export function OpenRecordDialog(props: OpenRecordDialogProps): ReactElement {
       of: { type: opens.type, label: opens.label },
     })
   }
-  const save: SaveRecord = async ({ requestId, id, values }): Promise<SaveResult> => {
+  const save: SaveRecord = async ({ requestId, id, values: typed }): Promise<SaveResult> => {
+    const linked = await linkedIn(opens.form, typed, props.resolve)
+    // Nothing was sent yet.
+    if ('fields' in linked) return { ok: false, code: 'not_saved', fields: linked.fields }
+    const { values } = linked
     const wasUnsure = unsure.current !== null
     unsure.current = id
     const all = {
@@ -179,9 +186,11 @@ export function OpenRecordDialog(props: OpenRecordDialogProps): ReactElement {
     if (there !== undefined) {
       // An earlier attempt of theirs has arrived after all.
       if (there === id) added(id, null)
-      const isTyped = Object.keys(values).length > 0
+      const isTyped = Object.keys(typed).length > 0
       const read = isTyped ? await client.record(projectId, opens.type, there) : null
-      const unused = unusedIn(form, values, read?.ok === true ? read.data : null, locale)
+      const now =
+        read?.ok === true ? asIfTyped(opens.form, read.data, { typed, sent: values }) : null
+      const unused = unusedIn(form, typed, now, locale)
       writes.seek(missing, 'stood', { unused })
       return { ok: true }
     }

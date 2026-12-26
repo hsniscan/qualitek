@@ -17,6 +17,7 @@ import {
   values,
 } from './test-new-rows.ts'
 import {
+  GUARDS,
   nearSame,
   NOTHING_NEAR,
   openingServer,
@@ -24,8 +25,10 @@ import {
   openTable,
   PARCEL_OPENS,
   PLOT_OPENS,
+  PLOT_OPENS_GIVING,
   type OpeningTable,
 } from './test-opening.tsx'
+import { GIVING } from './test-given.ts'
 import { LISTS } from './test-groups.tsx'
 import { box, placeOf, settle, typeInto } from './test-table.tsx'
 import { createLocks, createStorage, failure } from './test-writes.ts'
@@ -1150,4 +1153,138 @@ it('nothing says that it can be opened where nothing opens it from here', async 
   typeAt(0, 'Bölge', 'B-9')
   await pass(250)
   expect(all('.cell-list li')).toHaveLength(0)
+})
+
+describe('what a new plot gives to the trees that wait for it (decision 0024, section 10.3)', () => {
+  const GIVEN = ['Boy', 'Bakan'] as const
+  const opening = async (): Promise<OpeningTable> => {
+    const woods = await openTable({
+      made: openingServer(new Map([['keeper', GUARDS]])),
+      view: openingView({ plot: PLOT_OPENS_GIVING, view: GIVING }),
+    })
+    add()
+    typeAt(0, 'Bölge', 'B-9')
+    press('Tab')
+    press('Escape')
+    typeAt(0, 'Ağaç no', 'W1')
+    press('Enter')
+    press('Enter')
+    press('Escape')
+    await settle()
+    click(button(ASK) as HTMLElement)
+    await pass(800)
+    fill('Durum', '1')
+    return woods
+  }
+  const given = (row: number): readonly string[] => GIVEN.map((name) => says(row, name))
+
+  it('is asked after what is needed, may be left empty, and comes to every row that waits', async () => {
+    const woods = await opening()
+    expect(inDialog('.form-label').map((one) => one.textContent)).toEqual([
+      ...['Durum', 'Boyları', 'Korucu', 'Bakan', 'Diken'],
+    ])
+    expect(
+      inDialog('.form-name').filter((one) => one.textContent.includes('zorunlu')),
+    ).toHaveLength(1)
+    fill('Boyları', '14')
+    fill('Korucu', 'h-1')
+    enter()
+    await settle()
+    expect(dialog()).toBeNull()
+    expect(woods.server.looked).toEqual([
+      { field: 'guard', person: 'person-1', resolve: [{ text: 'h-1' }] },
+    ])
+    expect(woods.server.created.map((one) => one.values)).toEqual([
+      { plot_no: 'B-9', state: '1', tall: 14, guard: { id: 'h1' } },
+    ])
+    expect([given(0), given(1)]).toEqual([
+      ['14 m', 'H-1'],
+      ['14 m', 'H-1'],
+    ])
+    click(cellAt(TOTAL - 1, placeOf('Boy')))
+    await settle()
+    expect(values(woods)[0]).toMatchObject({ tree_no: 'W1', height: 14, keeper: { id: 'h1' } })
+  })
+
+  it('left empty it is not sent, nothing is looked up, and the rows have nothing of it', async () => {
+    const woods = await opening()
+    enter()
+    await settle()
+    expect(dialog()).toBeNull()
+    expect(woods.server.looked).toEqual([])
+    expect(woods.server.created.map((one) => one.values)).toEqual([{ plot_no: 'B-9', state: '1' }])
+    expect(given(0)).toEqual(['', ''])
+  })
+
+  it.each([
+    ['is not there', 'H-9', 'Bu numarada kayıt yok ya da size açık değil.'],
+    ['fits two', 'H-2', 'Bu numaraya birden çok kayıt uyuyor.'],
+  ])('a number that %s is said at its field, and opens nothing', async (_what, text, said) => {
+    const woods = await opening()
+    fill('Boyları', '14')
+    fill('Korucu', text)
+    enter()
+    await settle()
+    expect(woods.server.created).toEqual([])
+    expect(
+      inDialog('.field-error')
+        .map((one) => one.textContent)
+        .join(),
+    ).toContain(said)
+    expect(document.activeElement).toBe(field('Korucu'))
+    expect(field('Boyları').value).toBe('14')
+    // nobody has to know it: without it the plot is opened
+    fill('Korucu', '')
+    enter()
+    await settle()
+    expect(dialog()).toBeNull()
+    expect(woods.server.created.map((one) => one.values)).toEqual([
+      { plot_no: 'B-9', state: '1', tall: 14 },
+    ])
+  })
+
+  it('nobody can be asked: nothing was sent, and they are told no other thing', async () => {
+    const woods = await opening()
+    woods.server.answerLink = () => Promise.resolve(false)
+    fill('Korucu', 'H-1')
+    enter()
+    await settle()
+    expect(woods.server.created).toEqual([])
+    expect(dialog()?.textContent).toContain('Bu numara aranamadı.')
+    expect(dialog()?.textContent).not.toContain('bilinmiyor')
+    woods.server.answerLink = () => Promise.resolve(true)
+    enter()
+    await settle()
+    expect(woods.server.created).toHaveLength(1)
+    expect(given(0)).toEqual(['', 'H-1'])
+  })
+
+  it.each([
+    ['the same', { tall: 14, guard: { id: 'h1' } }, []],
+    [
+      'another one',
+      { tall: 15, guard: { id: 'h2' } },
+      [
+        'Yazdığınız Boyları 14 kullanılmadı, kayıtta 15 yazıyor.',
+        'Yazdığınız Korucu h-1 kullanılmadı, kayıtta H-2 yazıyor.',
+      ],
+    ],
+    ['none', { tall: 14 }, ['Yazdığınız Korucu h-1 kullanılmadı, kayıtta boş.']],
+  ] as const)(
+    'somebody was faster and has %s: the rows have what stands there',
+    async (_what, theirs, said) => {
+      const woods = await opening()
+      woods.server.byOther('plot', {
+        ...{ id: 'theirs', number: 'B-9', values: { state: '1', ...theirs } },
+      })
+      fill('Boyları', '14')
+      fill('Korucu', 'h-1')
+      enter()
+      await settle()
+      expect(dialog()).toBeNull()
+      for (const text of said) expect(status()).toContain(text)
+      if (said.length === 0) expect(status()).not.toContain('kullanılmadı')
+      expect(says(0, 'Boy')).toBe(`${String(theirs.tall)} m`)
+    },
+  )
 })

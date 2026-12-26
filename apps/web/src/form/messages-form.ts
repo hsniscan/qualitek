@@ -31,6 +31,9 @@ export const formTr = {
   no_unit: 'Bu alanda birim yok. Yalnız sayı yazın.',
   pattern: 'Bu, alanın istediği yazılışa uymuyor.',
   not_accepted: 'Bu değer kabul edilmedi.',
+  link_not_found: 'Bu numarada kayıt yok ya da size açık değil. Düzeltin ya da boş bırakın.',
+  several_found: 'Bu numaraya birden çok kayıt uyuyor. Boş bırakın, sonra tablodan seçin.',
+  lookup_unread: 'Bu numara aranamadı. Yeniden deneyin ya da boş bırakın.',
 
   not_saved: 'Kaydedilemedi. Yazdıklarınız duruyor; yeniden deneyin.',
   outcome_unknown:
@@ -119,6 +122,10 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
   no_unit: 'This field has no unit. Type only the number.',
   pattern: 'This is not written the way the field wants it.',
   not_accepted: 'This value was not accepted.',
+  link_not_found:
+    'No record with this number, or it is not open to you. Correct it or leave it empty.',
+  several_found: 'More than one record fits this number. Leave it empty and choose in the table.',
+  lookup_unread: 'This number could not be looked up. Try again or leave it empty.',
 
   not_saved: 'It could not be saved. What you typed is still here; try again.',
   outcome_unknown:

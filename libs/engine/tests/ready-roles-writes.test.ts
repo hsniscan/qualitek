@@ -296,7 +296,7 @@ describe('the other tables', () => {
       expect(cellsOf(role).toSorted()).toEqual(['spool_grid iso: isometric', ...all].toSorted())
   })
 
-  it('ask of a new drawing its revision and whose it is, and say no company themselves', () => {
+  it('ask of a new drawing its revision, the area and the line its welds begin with and whose it is, and say no company themselves', () => {
     const columns = tableOf('weld_log_grid', 'construction_engineer')?.columns ?? []
     const [iso, spool] = ['iso', 'spool'].map(
       (path) => columns.find((column) => column.path === path)?.write?.opens,
@@ -310,6 +310,8 @@ describe('the other tables', () => {
       [
         [
           ['revision', true],
+          ['area', false],
+          ['line', false],
           ['erection_company', false],
           ['fabrication_company', false],
         ],

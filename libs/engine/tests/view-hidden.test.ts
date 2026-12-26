@@ -324,6 +324,34 @@ describe('a record that is opened from a cell', () => {
     expect(answerOf(...withSecond, opener())).toContain('second')
   })
 
+  it.each(['hidden_fields', 'readonly_fields'])(
+    'is asked for nothing in %s that it would give to the row: it is a type that never had it',
+    (list) => {
+      const carry = (with_: readonly unknown[]): FixtureOp => ({
+        ...{ at: ['views', 'joints', 'new_row', 'carry'], set: [{ field: 'plan', with: with_ }] },
+      })
+      const gives = [
+        {
+          at: ['record_types', 'plan', 'fields', 'colour_of_plan'],
+          set: { type: 'choice', options: 'zones', label: named('colour_of_plan') },
+        },
+        carry(['piece', { field: 'zone', from: 'colour_of_plan' }]),
+      ]
+      const closed = opener({ [list]: { plan: ['colour_of_plan'] } })
+      const [answer, never] = [
+        answerOf(...gives, closed),
+        answerOf(carry(['piece', 'zone']), opener()),
+      ]
+      if (list === 'hidden_fields') expect(answer).toBe(never)
+      const plan = (from: string): unknown =>
+        (JSON.parse(from) as ReturnType<typeof jointsOf>).columns.find(
+          ({ path }) => path === 'plan',
+        )?.write?.opens
+      expect(plan(answer)).toEqual(plan(never))
+      expect(JSON.stringify(plan(answerOf(...gives, opener())))).toContain('colour_of_plan')
+    },
+  )
+
   // the validator refuses such a role; an old definition may still have one
   it.each(['hidden_fields', 'readonly_fields'])(
     'is none where a needed field is in %s: it is a type the person opens nothing of',
