@@ -225,6 +225,15 @@ describe('what was not', () => {
     )
   })
 
+  it('of a deletion that had no answer, by what was found of the record; and of one that was refused', () => {
+    expect(why('still_there')).toBe(
+      'W07 henüz silinmedi: cevap gelmedi, az önce bakıldığında kayıt duruyordu.',
+    )
+    expect(why('still_there', { record: null })).toMatch(/^Kayıt henüz silinmedi: /)
+    expect(why('not_deleted')).toBe('W07 silinmedi. Nedenini görmek için yeniden silmeyi deneyin.')
+    expect(why('not_deleted', { record: null })).toMatch(/^Kayıt silinmedi\. /)
+  })
+
   it('of a record that is back without one of its links', () => {
     const { done, failed } = say({
       ...{ opening: { isDone: true }, way: 'redo' },

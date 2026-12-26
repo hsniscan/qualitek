@@ -53,6 +53,8 @@ export const UNDO_CODES = [
   'return_unsure',
   'gone_before',
   'not_returned',
+  'still_there',
+  'not_deleted',
   'no_longer',
   'box_open',
   'none',

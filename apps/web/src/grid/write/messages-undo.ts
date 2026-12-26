@@ -107,6 +107,11 @@ export const undoTr = {
   gone_before_unnamed: 'Kayıt zaten silinmiş ya da size artık açık değil.',
   not_returned: '{row} geri getirilemedi. “Silinenler”den yeniden deneyin.',
   not_returned_unnamed: 'Kayıt geri getirilemedi. “Silinenler”den yeniden deneyin.',
+  still_there: '{row} henüz silinmedi: cevap gelmedi, az önce bakıldığında kayıt duruyordu.',
+  still_there_unnamed:
+    'Kayıt henüz silinmedi: cevap gelmedi, az önce bakıldığında yerinde duruyordu.',
+  not_deleted: '{row} silinmedi. Nedenini görmek için yeniden silmeyi deneyin.',
+  not_deleted_unnamed: 'Kayıt silinmedi. Nedenini görmek için yeniden silmeyi deneyin.',
   none: 'Bu tabloda geri alınacak değişikliğiniz yok. Eski değişiklikler satırın geçmişindedir.',
   none_redo: 'Bu tabloda yinelenecek bir şey yok.',
   box_open: 'Önce açık hücredeki yazınızı Enter ile bitirin ya da Esc ile bırakın.',
@@ -223,6 +228,12 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
   gone_before_unnamed: 'The record is deleted already, or no longer open to you.',
   not_returned: '{row} could not be restored. Try again from “Deleted”.',
   not_returned_unnamed: 'The record could not be restored. Try again from “Deleted”.',
+  still_there:
+    '{row} is not deleted yet: no answer came, and the record was still there a moment ago.',
+  still_there_unnamed:
+    'The record is not deleted yet: no answer came, and it was still there a moment ago.',
+  not_deleted: '{row} was not deleted. Try to delete it again to see why.',
+  not_deleted_unnamed: 'The record was not deleted. Try to delete it again to see why.',
   none: 'There is no change of yours to undo in this table. Older changes are in the history of the row.',
   none_redo: 'There is nothing to redo in this table.',
   box_open: 'Finish what you are typing in the open cell with Enter first, or leave it with Esc.',

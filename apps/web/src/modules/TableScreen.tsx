@@ -172,6 +172,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
     onOutdated: () => {
       setOutdated((times) => times + 1)
     },
+    onUnsure: onAdded,
   })
   const bin = useDeletedRecords({
     ...{

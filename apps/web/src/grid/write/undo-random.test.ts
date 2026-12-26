@@ -464,15 +464,18 @@ function world(
     for (let presses = 0; presses < 2; presses += 1) {
       const asked = store.turn()
       const frame = { requestId: newId(), person: PERSON, columns: VIEW.columns, version }
+      const from = { view: VIEW, record, request: frame.requestId }
+      // They go to another page before the answer: that it is not known yet is said at once.
+      const isLeft = dice() < 0.2
+      if (isLeft) store.removed({ ...from, operation: null }, asked)
       const result = await answerTo(() => {
         const before = server.moves.length
         const answer = server.erase('', '', record, frame)
         if (server.moves.length > before) agreed = [...agreed, record]
         return answer
       })
-      const from = { view: VIEW, record }
       if (result?.ok === true) {
-        count('window: deleted')
+        count(isLeft ? 'window: deleted after they left' : 'window: deleted')
         store.removed({ ...from, operation: result.data.operationId }, asked)
         moved(record, false)
         return
@@ -484,6 +487,7 @@ function world(
         return
       }
       expect(others || isBlurred, result.error.code).toBe(true)
+      if (isLeft) store.notRemoved(from, asked)
       if (result.error.code === 'record_deleted') store.foundDeleted(record)
       if (result.error.code !== 'version_conflict') return
       version = result.error.recordRefusal?.now?.version ?? 0
@@ -792,6 +796,7 @@ describe('undone and done again, whatever happens on the way', () => {
         ...[...needed, ...ruled],
         ...['pressed while one waits', 'the same while it is undone'],
         ...['opened', 'deleted', 'not deleted'],
+        'window: deleted after they left',
         ...['window: deleted', 'window: brought back', 'window: held', 'window: answer lost'],
         'window: two back',
         ...(others ? ['window: once more'] : []),

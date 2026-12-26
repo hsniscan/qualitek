@@ -7,9 +7,18 @@ import type { CellWrites } from './cell-writes.ts'
 import { cellsText } from './messages-cells.ts'
 import { undoText } from './messages-undo.ts'
 import type { Way } from './steps.ts'
+import type { UndoCode } from './undo-codes.ts'
 import { noticeText, waitingText } from './undo-text.ts'
 
 // "Undo" and "Redo" in the line under the table, and what became of the last press (decision 0029, sections 2, 4, 8).
+
+/** They are told to look at the table: the button that reads it again stays beside that (grid-write.css). */
+const TO_LOOK: ReadonlySet<UndoCode> = new Set([
+  'opening_unsure',
+  'deletion_unsure',
+  'return_unsure',
+  'still_there',
+])
 
 export interface UndoStatusProps extends Pick<
   WriteStatusProps,
@@ -27,6 +36,7 @@ export function UndoStatus(props: UndoStatusProps): ReactElement {
     notice === null || now !== null
       ? { done: '', failed: '' }
       : noticeText(writes, context, notice, { record: active?.record.id })
+  const isToLook = notice?.stayed != null && TO_LOOK.has(notice.stayed.code)
   const mark = writes.marked()
   // Of a row that is not saved they are told what to do in it: from elsewhere they have to go there.
   const isElsewhere = notice?.stayed?.code === 'row_unsaved' && active?.record.id !== notice.record
@@ -52,7 +62,7 @@ export function UndoStatus(props: UndoStatusProps): ReactElement {
   )
   return (
     <>
-      <span className="undo-said">
+      <span className={isToLook ? 'undo-said is-to-look' : 'undo-said'}>
         <span role="status" className="undo-done">
           {waits === '' ? said.done : waits}
         </span>

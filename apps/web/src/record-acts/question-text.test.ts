@@ -92,21 +92,20 @@ describe('what becomes of others', () => {
       strong: '1.120 kaydın',
       text: 'değeri bu satırdan geliyor (Lift). Silince o değerler kendiliğinden değişmez; tablonun üstündeki “Uygula” onları kalan kurallara göre yeniler.',
     })
-    expect(aboutOthers(view({ appliesTo: undefined }), 2, 'tr')?.text).toMatch(/geliyor\. Silince/)
+    expect(aboutOthers(view({ appliesTo: undefined }), 2, 'tr').text).toMatch(/geliyor\. Silince/)
   })
 
   it('that nobody knows is not told as none; that there is none is not told', () => {
-    expect(aboutOthers(view(), null, 'tr')?.text).toContain('kayıtlar olabilir')
-    expect(aboutOthers(view(), 0, 'tr')).toBeNull()
+    expect(aboutOthers(view(), null, 'tr').text).toContain('kayıtlar olabilir')
     // of whoever does not put the rules to the records
-    expect(aboutOthers(view({ fills: undefined, waits: 'rules' }), null, 'tr')?.text).toContain(
+    expect(aboutOthers(view({ fills: undefined, waits: 'rules' }), null, 'tr').text).toContain(
       'kayıtlar olabilir',
     )
   })
 
   it('in a table of no rules: that all of the record goes', () => {
     const plain = view({ fills: undefined, waits: null, appliesTo: undefined })
-    expect(aboutOthers(plain, null, 'tr')?.text).toContain('Yalnız bir hücresi yanlışsa silmeyin')
+    expect(aboutOthers(plain, null, 'tr').text).toContain('Yalnız bir hücresi yanlışsa silmeyin')
   })
 })
 

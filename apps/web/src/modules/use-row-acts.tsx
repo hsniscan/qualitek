@@ -25,6 +25,8 @@ export interface RowActsProps {
   readonly onSignInAgain: () => void
   /** The rows on screen are older than what the server has said. */
   readonly onOutdated: () => void
+  /** Nobody knows whether a row is still there: they are read from the beginning, for the person to look. */
+  readonly onUnsure: () => void
 }
 
 export interface RowActsAround {
@@ -47,6 +49,8 @@ export const loadActs = (): Promise<RecordActs> =>
   import('../record-acts/acts.ts').then((loaded) => loaded.recordActs)
 
 interface Open {
+  /** Another question is another one: nothing that was said of the one before stays. */
+  readonly id: string
   readonly run: DeletionRun
   /** As in DeleteQuestionProps. */
   readonly used: number | null
@@ -60,6 +64,8 @@ export function useRowActs(props: RowActsProps): RowActsAround {
   /** What the window takes is on its way. */
   const [asked, setAsked] = useState<GridRow | null>(null)
   const [open, setOpen] = useState<Open | null>(null)
+  /** Known at once, and not only with what is drawn next. */
+  const openNow = useRef<DeletionRun | null>(null)
   const { part, hasFailed } = useLate(
     loadActs,
     { isNear: hasBin, isWanted: asked !== null },
@@ -69,7 +75,7 @@ export function useRowActs(props: RowActsProps): RowActsAround {
   )
 
   const ask = (row: GridRow, { createDeletionRun, columnsAsked }: RecordActs): void => {
-    if (writes === null) return
+    if (writes === null || openNow.current !== null) return
     const rowNow = (): GridRow => writes.over(row)?.row ?? row
     const run = createDeletionRun({
       ...{ store: writes.store, view: writes.view, row: rowNow(), rowNow },
@@ -77,17 +83,23 @@ export function useRowActs(props: RowActsProps): RowActsAround {
         const said = { ...what, person, columns: columnsAsked(view) }
         return records.deleteRecord(projectId, view.recordType, row.id, said)
       },
-      onSession: (whose) => {
+      read: () => records.record(projectId, view.recordType, row.id),
+      onSession: async (whose) => {
         if (whose === 'nobody') props.onSignInAgain()
-        else void props.onOtherPerson()
+        else await props.onOtherPerson()
       },
-      onEnd: (isOutdated) => {
-        setOpen(null)
-        if (isOutdated) props.onOutdated()
+      onEnd: (rows) => {
+        // One that ends late is not to close another one.
+        if (openNow.current === run) openNow.current = null
+        setOpen((last) => (last?.run === run ? null : last))
+        if (rows === 'older') props.onOutdated()
+        if (rows === 'unsure') props.onUnsure()
       },
     })
-    const used = standing?.seen().used ?? null
-    setOpen({ run, used: used === null ? null : (used.get(row.id) ?? 0) })
+    openNow.current = run
+    // One that is not named may have been written since they were counted, or put to the records by somebody else.
+    const used = standing?.seen().used?.get(row.id) ?? null
+    setOpen({ id: crypto.randomUUID(), run, used })
   }
   const asking = useRef(ask)
   useLayoutEffect(() => {
@@ -101,10 +113,6 @@ export function useRowActs(props: RowActsProps): RowActsAround {
   }, [asked, part])
 
   // The table is taken away under it: what is on its way goes on, and the queue is still told what came of it.
-  const openNow = useRef<DeletionRun | null>(null)
-  useEffect(() => {
-    openNow.current = open?.run ?? null
-  }, [open])
   useEffect(
     () => () => {
       openNow.current?.leave()
@@ -132,7 +140,7 @@ export function useRowActs(props: RowActsProps): RowActsAround {
     ) : null,
     window:
       open === null || part === null ? null : (
-        <part.DeleteQuestion {...{ ...open, context, view }} />
+        <part.DeleteQuestion key={open.id} {...{ run: open.run, used: open.used, context, view }} />
       ),
   }
 }

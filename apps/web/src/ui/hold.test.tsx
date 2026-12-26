@@ -33,10 +33,11 @@ describe('holding', () => {
 
 describe('a question that is held', () => {
   const said: string[] = []
-  function Question(): ReactElement {
+  function Question({ isCancelHeld = false }: { readonly isCancelHeld?: boolean }): ReactElement {
     return (
       <ConfirmDialog
         {...{ title: 'Silinsin mi?', confirmLabel: 'Evet', cancelLabel: 'Hayır', pending: false }}
+        {...{ isCancelHeld }}
         held={useHold()}
         onConfirm={() => said.push('yes')}
         onCancel={() => said.push('no')}
@@ -71,54 +72,74 @@ describe('a question that is held', () => {
     })
   }
 
-  it('is answered by neither button until then, looks so, and Escape closes it at once', () => {
+  const isGrey = (name: string): boolean => button(name).getAttribute('aria-disabled') === 'true'
+
+  it('is not confirmed until then, however often they press, and looks so', () => {
     const close = open(<Question />)
     expect(document.activeElement).toBe(button('Hayır'))
     button('Evet').click()
     pass(HOLD_MS - 1)
-    button('Hayır').click()
-    pass(HOLD_MS - 1)
-    expect(said).toEqual([])
-    expect(button('Evet').getAttribute('aria-disabled')).toBe('true')
-    document.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))
-    expect(said).toEqual(['no'])
-    pass(1)
-    expect(button('Evet').getAttribute('aria-disabled')).toBe('false')
     button('Evet').click()
-    expect(said).toEqual(['no', 'yes'])
+    pass(HOLD_MS - 1)
+    expect([said, isGrey('Evet')]).toEqual([[], true])
+    pass(1)
+    expect(isGrey('Evet')).toBe(false)
+    button('Evet').click()
+    expect(said).toEqual(['yes'])
+    close()
+  })
+
+  it('can be left at once, with its other button and with Escape', () => {
+    const close = open(<Question />)
+    expect(isGrey('Hayır')).toBe(false)
+    button('Hayır').click()
+    document.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))
+    expect(said).toEqual(['no', 'no'])
+    close()
+  })
+
+  it('where that button is new as well it waits too, but no press on it makes that longer', () => {
+    const close = open(<Question isCancelHeld />)
+    for (let ms = 0; ms < HOLD_MS; ms += 200) {
+      button('Hayır').click()
+      expect([said, isGrey('Hayır')]).toEqual([[], true])
+      pass(200)
+    }
+    button('Hayır').click()
+    expect(said).toEqual(['no'])
     close()
   })
 
   it('takes a key that is held down as one press', () => {
     const close = open(<Question />)
-    const down = (repeat: boolean): boolean =>
-      button('Evet').dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }),
-      )
-    expect([down(false), down(true)]).toEqual([true, false])
+    for (const key of ['Enter', ' ']) {
+      const down = (repeat: boolean): boolean =>
+        button('Evet').dispatchEvent(
+          new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true }),
+        )
+      expect([down(false), down(true)]).toEqual([true, false])
+    }
     close()
   })
 
-  it('that the browser has closed while it cannot be left is there again', () => {
+  it('that the browser has closed, and that is not let go, is there again at once', () => {
     const props = { title: 'Siliniyor', confirmLabel: 'Siliniyor', cancelLabel: 'Hayır' }
-    const place = document.body.appendChild(document.createElement('div'))
-    const root = createRoot(place)
-    const draw = (text: string): void => {
+    const onCancel = vi.fn()
+    const close = open(
+      <ConfirmDialog {...{ ...props, onCancel }} pending onConfirm={vi.fn()}>
+        Bir kez.
+      </ConfirmDialog>,
+    )
+    const dialog = document.querySelector('dialog')
+    // Each time, as with one Escape after the other in Chrome; whoever asks is told, and draws nothing anew by it.
+    for (const times of [1, 2]) {
       act(() => {
-        root.render(
-          <ConfirmDialog {...props} pending onConfirm={vi.fn()} onCancel={vi.fn()}>
-            {text}
-          </ConfirmDialog>,
-        )
+        dialog?.close()
+        dialog?.dispatchEvent(new Event('close'))
       })
+      expect([dialog?.open, onCancel.mock.calls.length]).toEqual([true, times])
     }
-    draw('bir')
-    document.querySelector('dialog')?.close()
-    draw('iki')
-    expect(document.querySelector('dialog')?.open).toBe(true)
-    act(() => {
-      root.unmount()
-    })
-    place.remove()
+    expect(document.activeElement).toBe(button('Hayır'))
+    close()
   })
 })

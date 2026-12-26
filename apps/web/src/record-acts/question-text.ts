@@ -65,16 +65,11 @@ export interface Paragraph {
 }
 
 /**
- * What becomes of others by it; null: nothing. `used`: how many records have a value of the row; null: nobody knows, or
- * this person is not to be told.
+ * What becomes of others by it. `used`: how many records have a value of the row; null: nobody knows, or this person is
+ * not to be told.
  */
-export function aboutOthers(
-  view: AskedView,
-  used: number | null,
-  locale: Locale,
-): Paragraph | null {
+export function aboutOthers(view: AskedView, used: number | null, locale: Locale): Paragraph {
   if (!isOfRules(view)) return { text: deleteText(locale, 'whole') }
-  if (used === 0) return null
   if (used === null) return { text: deleteText(locale, 'used_maybe') }
   const types = (view.appliesTo ?? [])
     .map((label) => labelText(label, locale, ''))
@@ -168,6 +163,7 @@ const REASONS: Readonly<Partial<Record<ErrorCode, DeleteMessageKey>>> = {
   rate_limited: 'service_busy',
   version_conflict: 'version_conflict',
   time_zone_unknown: 'time_zone_unknown',
+  person_changed: 'person_changed',
 }
 export const reasonText = (code: ErrorCode, locale: Locale): string =>
   deleteText(locale, REASONS[code] ?? 'program_error')

@@ -51,10 +51,13 @@ export interface Refusal {
 type Params = Readonly<Record<string, string>>
 
 function fill(locale: Locale, key: WriteMessageKey, params: Params = {}): string {
-  return writeMessages[locale][key].replace(
+  const text = writeMessages[locale][key].replace(
     /\{(\w+)\}/g,
     (whole, name: string) => params[name] ?? whole,
   )
+  // Of a column that this table has not: the sentence begins without it.
+  if (params['target'] !== '' || !text.startsWith(': ')) return text
+  return `${text.charAt(2).toLocaleUpperCase(locale)}${text.slice(3)}`
 }
 
 const WRONG_TYPE: Readonly<Record<string, WriteMessageKey>> = {

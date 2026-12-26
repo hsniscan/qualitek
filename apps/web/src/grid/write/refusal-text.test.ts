@@ -64,6 +64,11 @@ describe('every code', () => {
     expect(say(code, NUMBER).text).toBe(text)
   })
 
+  it('of a column the table has not, it begins like any sentence', () => {
+    const { text } = refusalText('link_not_found', { locale: 'tr', rule: NUMBER, target: '' })
+    expect(text).toBe('Bu numarada kayıt yok ya da size açık değil.')
+  })
+
   it.each([
     [
       'improper_fraction',

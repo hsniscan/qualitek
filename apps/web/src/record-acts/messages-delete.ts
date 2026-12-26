@@ -23,7 +23,8 @@ export const deleteTr = {
   comes_back: 'Yanlışlıkla silerseniz “Geri al” ile geri gelir.',
 
   saving: 'Son yazdığınız kaydediliyor.',
-  unsaved: 'Bu satırda kaydedilmemiş değer var. Önce onu listeden sonuçlandırın.',
+  unsaved:
+    'Bu satırda kaydedilmemiş değer var. Önce tablonun altındaki “kaydedilmedi” yazısına basıp onu sonuçlandırın.',
 
   changed: '{name} siz bakarken değişti.',
   changed_unnamed: 'Bu kayıt siz bakarken değişti.',
@@ -51,6 +52,8 @@ export const deleteTr = {
   service_busy: 'Sunucu şu an yoğun. Biraz sonra yeniden deneyin.',
   version_conflict: 'Kayıt siz bakarken değişti. Tablodaki yeni haline bakıp yeniden deneyin.',
   time_zone_unknown: 'Projenin saat dilimi tanınmıyor; proje yöneticisine söyleyin.',
+  person_changed:
+    'Bu tarayıcıda başka biri oturum açmış olabilir. Hiçbir şey silinmedi. Bağlantınıza bakıp yeniden deneyin.',
   program_error: 'Programda bir hata oldu.',
 
   unknown: 'Silinip silinmediği bilinmiyor',
@@ -58,6 +61,10 @@ export const deleteTr = {
     '{name} için sunucudan cevap gelmedi. Yeniden deneyebilir ya da kapatıp tabloya bakabilirsiniz.',
   unknown_text_unnamed:
     'Sunucudan cevap gelmedi. Yeniden deneyebilir ya da kapatıp tabloya bakabilirsiniz.',
+  still_there: '{name} henüz silinmedi',
+  still_there_unnamed: 'Kayıt henüz silinmedi',
+  still_there_text:
+    'Sunucudan cevap gelmedi. Az önce bakıldığında kayıt duruyordu. Yeniden deneyebilir ya da kapatıp tabloya bakabilirsiniz.',
   again: 'Yeniden dene',
 } as const
 
@@ -83,7 +90,8 @@ export const deleteEn: Readonly<Record<DeleteMessageKey, string>> = {
   comes_back: 'If you delete it by mistake, “Undo” brings it back.',
 
   saving: 'What you typed last is being saved.',
-  unsaved: 'Something in this row is not saved. Settle it in the list first.',
+  unsaved:
+    'Something in this row is not saved. Press “not saved” under the table first, and settle it there.',
 
   changed: '{name} changed while you were looking.',
   changed_unnamed: 'This record changed while you were looking.',
@@ -113,6 +121,8 @@ export const deleteEn: Readonly<Record<DeleteMessageKey, string>> = {
   version_conflict:
     'The record changed while you were looking. Look at it in the table and try again.',
   time_zone_unknown: 'The time zone of the project is not known; tell the project manager.',
+  person_changed:
+    'Somebody else may have signed in with this browser. Nothing was deleted. Check your connection and try again.',
   program_error: 'Something went wrong in the program.',
 
   unknown: 'Nobody knows whether it was deleted',
@@ -120,6 +130,10 @@ export const deleteEn: Readonly<Record<DeleteMessageKey, string>> = {
     'The server did not answer about {name}. Try again, or close this and look at the table.',
   unknown_text_unnamed:
     'The server did not answer. Try again, or close this and look at the table.',
+  still_there: '{name} is not deleted yet',
+  still_there_unnamed: 'The record is not deleted yet',
+  still_there_text:
+    'The server did not answer. A moment ago the record was still there. Try again, or close this and look at the table.',
   again: 'Try again',
 }
 

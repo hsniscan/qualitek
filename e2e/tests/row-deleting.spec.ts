@@ -321,12 +321,124 @@ test('a drawing with welds on it is not deleted, and it says why; also on a phon
     const question = asked(page, 'ISO-01001 / SP-01 / W02')
     await expect(question).toBeInViewport({ ratio: 1 })
     expect(await overflowOf(page)).toEqual([])
+    // there is no Escape on a phone: the first tap leaves, also at once; `tap` of a button would wait until it is open
+    const no = await button(question, 'Vazgeç').boundingBox()
+    if (no === null) throw new Error('no button')
+    await page.touchscreen.tap(no.x + no.width / 2, no.y + no.height / 2)
+    await expect(question).toBeHidden({ timeout: 500 })
+    await button(page, 'Satır işlemleri').tap()
+    await act(page, 'Sil').tap()
     await button(question, 'Kaydı sil').tap()
     await expect(status(page)).toContainText('W02 silindi.')
     await expect(button(page, 'Geri al, Ctrl+Z')).toBeInViewport()
     expect(await overflowOf(page)).toEqual([])
     await button(page, 'Geri al, Ctrl+Z').tap()
     await expect(status(page)).toContainText('W02 satırı geri geldi.')
+  })
+})
+
+test('an answer that comes late, or never: which it was, and what "Geri al" does then', async ({
+  visitor,
+  installation,
+}) => {
+  test.setTimeout(90_000)
+  const { engineer, at } = await site(visitor, installation, ['Eda Örnek', 'Can Uydurma'])
+  const { page } = engineer
+  engineer.mayBeOffline()
+  const weld = (no: string): Locator =>
+    table(page).locator('.grid-body > [data-row]').filter({ hasText: no })
+  const place = (no: string): Locator => weld(no).locator('[data-column="2"]')
+  const nameOf = (no: string): string => `ISO-01001 / SP-01 / ${no}`
+  const link = (name: string): Locator => page.getByRole('link', { name, exact: true }).first()
+  /** The server does it, and the page is never told. */
+  const lose = (times = Infinity): Promise<unknown> => {
+    let left = times
+    return page.route('**/delete', async (route) => {
+      if (left === 0) return route.fallback()
+      left -= 1
+      await route.fetch()
+      return route.abort()
+    })
+  }
+  /** On its way until what this gives is called. */
+  const hold = async (): Promise<() => void> => {
+    let go = (): void => undefined
+    const isGone = new Promise<void>((resolve) => (go = resolve))
+    await page.route('**/delete', async (route) => {
+      await isGone
+      await route.continue()
+    })
+    return go
+  }
+  await page.goto(at('isometrics'))
+  await link('Weld log').click()
+  await expect(weld('W03')).toBeVisible()
+
+  await test.step('Escape again and again does not take the window away while it is on its way', async () => {
+    const go = await hold()
+    await deleteRow(page, place('W03'), nameOf('W03'))
+    await expect(button(asked(page, nameOf('W03')), 'Siliniyor')).toBeVisible()
+    // Chrome closes a window itself with the third
+    for (let press = 0; press < 6; press += 1) await page.keyboard.press('Escape')
+    await expect(asked(page, nameOf('W03'))).toBeVisible()
+    go()
+    await expect(asked(page, nameOf('W03'))).toBeHidden()
+    await expect(status(page)).toContainText('W03 silindi.')
+    await place('W04').click({ button: 'right' })
+    await act(page, 'Sil').click()
+    await expect(asked(page, nameOf('W04'))).toBeVisible()
+    await button(asked(page, nameOf('W04')), 'Vazgeç').click()
+    await page.unroute('**/delete')
+  })
+
+  await test.step('no answer, twice: the record is looked for, and it says that it was deleted', async () => {
+    await lose(2)
+    engineer.expectRefusal('404 GET /api/projects/:id/records/weld/:id')
+    await deleteRow(page, place('W05'), nameOf('W05'))
+    await expect(status(page)).toContainText('W05 silindi.')
+    await expect(weld('W05')).toHaveClass(/is-deleted/)
+    await page.unroute('**/delete')
+  })
+
+  await test.step('nor can that be read: the table shows what the server has, and can be read again', async () => {
+    await lose()
+    const record = /\/records\/weld\/[0-9a-f-]{36}$/
+    await page.route(record, (route) => route.abort())
+    await deleteRow(page, place('W06'), 'ISO-01001 / SP-02 / W06')
+    const lost = page.getByRole('dialog', { name: 'Silinip silinmediği bilinmiyor' })
+    await button(lost, 'Kapat').click()
+    await expect(status(page)).toContainText(
+      'W06 kaydının silinip silinmediği bilinmiyor, tabloya bakın.',
+    )
+    await expect(weld('W06')).toHaveCount(0)
+    await expect(button(page, 'Yenile')).toBeVisible()
+    await fits(page)
+    await page.unroute(record)
+    await page.unroute('**/delete')
+  })
+
+  await test.step('they go to another page meanwhile: "Geri al" leaves what was written before', async () => {
+    await (await cell(page, 0, 'Diameter')).click()
+    await page.keyboard.type('10')
+    await page.keyboard.press('Enter')
+    await expect(status(page)).toContainText('Kaydedildi')
+    await page.keyboard.press('Escape')
+    const go = await hold()
+    await deleteRow(page, place('W04'), nameOf('W04'))
+    await expect(button(asked(page, nameOf('W04')), 'Siliniyor')).toBeVisible()
+    await page.goBack()
+    await expectPage(page, 'Isometrics')
+    await link('Weld log').click()
+    await expect(status(page)).toContainText('W04 kaydının silinip silinmediği bilinmiyor')
+    await button(page, 'Geri al, Ctrl+Z').click()
+    await expect(status(page)).toContainText('W04 kaydının silinip silinmediği bilinmiyor')
+    await says(page, 0, 'Diameter', '10 in')
+    // and the answer that comes after all is told, and can be undone
+    go()
+    await expect(status(page)).toContainText('W04 silindi.')
+    await button(page, 'Geri al, Ctrl+Z').click()
+    await expect(status(page)).toContainText('W04 satırı geri geldi.')
+    await says(page, 0, 'Diameter', '10 in')
   })
 })
 
