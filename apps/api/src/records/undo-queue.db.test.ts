@@ -191,10 +191,10 @@ describe('one person', () => {
       store[way](VIEW)
     await isDone(store)
     const now = await read(row.id)
-    expect([at(now, 'size'), at(now, 'heat')]).toEqual([4, 'H-1'])
-    // typed over before it was sent, 6 and 8 are one step: two of the presses find nothing
+    expect([at(now, 'size'), at(now, 'heat')]).toEqual([6, 'H-1'])
+    // the heat was typed between 6 and 8: each is a step of its own, and every press finds one (decision 0029)
     const sizes = await written(row.id, 'size_inch')
-    expect(new Set(sizes)).toEqual(new Set([4, 8]))
+    expect(new Set(sizes)).toEqual(new Set([4, 6, 8]))
     expect(noticeOf(store)).toMatchObject({ way: 'undo', stayed: null })
     const kinds = await query<{ readonly kind: string }>(
       harness().db,
@@ -203,7 +203,7 @@ describe('one person', () => {
        order by o.created_at`,
       [row.id],
     )
-    expect(kinds.filter(({ kind }) => kind === 'revert')).toHaveLength(5)
+    expect(kinds.filter(({ kind }) => kind === 'revert')).toHaveLength(7)
   })
 
   it('a number goes back, and a cell beside it that was typed meanwhile is written without a question', async () => {
