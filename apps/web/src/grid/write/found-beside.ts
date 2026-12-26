@@ -1,5 +1,5 @@
 import { plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
-import { groundsIn, isDraft, isOpenDraft, type Draft } from './drafts.ts'
+import { groundsIn, isDraft, isOpenDraft, unknownIn, type Draft } from './drafts.ts'
 import { besideOf, type Beside, type Lookup } from './lookup.ts'
 import {
   fresh,
@@ -53,8 +53,17 @@ function nameOf({ text, shown, look }: PendingCell): string | null {
   return name === undefined || name.trim() === '' ? null : name.trim()
 }
 
-function anewIn(one: Draft): { readonly row: Draft; readonly sought: readonly Pending[] } {
+/**
+ * Where the person has typed another name over it that is not known yet, only that one is looked for: it is what they
+ * see. What is under it stays as it is, is not sent (`toBeSent`), and is asked about once theirs is taken back.
+ */
+function anewIn(
+  queue: Queue,
+  one: Draft,
+): { readonly row: Draft; readonly sought: readonly Pending[] } {
+  const typedOver = unknownIn(queue, one)
   const found = one.cells.map((cell) => {
+    if (typedOver.has(spotKey(cell.spot))) return { cell, sought: null }
     const near = groundsIn(one.cells, cell.spot)
     const name = isMoved(cell, besideOf({ spot: cell.spot, near })) ? nameOf(cell) : null
     return cell.look === undefined || name === null
@@ -89,7 +98,7 @@ export function namesAnew(queue: Queue): {
   readonly sought: readonly Pending[]
 } {
   const all = queue.map((one) =>
-    isDraft(one) && isOpenDraft(one) ? anewIn(one) : { row: one, sought: [] },
+    isDraft(one) && isOpenDraft(one) ? anewIn(queue, one) : { row: one, sought: [] },
   )
   const sought = all.flatMap((one) => one.sought)
   if (sought.length === 0) return { queue, sought }

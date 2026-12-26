@@ -49,7 +49,7 @@ const hasOwn = ({ draft, cells }: Draft): boolean =>
   draft.isAccepted === true || cells.some(isTypedCell)
 
 /** What the person has typed there is not known yet, or cannot be read: by the spots. */
-const unknownIn = (queue: Queue, one: Pending): ReadonlySet<string> =>
+export const unknownIn = (queue: Queue, one: Pending): ReadonlySet<string> =>
   new Set(
     beside(queue, one)
       .filter((other) => !isOpenBox(other) && !isCarriedOnly(other))

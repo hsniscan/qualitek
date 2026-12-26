@@ -81,6 +81,27 @@ describe('a spool of a new row', () => {
     expect(namesAnew([one]).sought[0]?.cells[0]).toMatchObject({ isCarried: true, on: 'iso||' })
   })
 
+  it('waits under another name the person has typed over it, and is looked for once that is gone', () => {
+    const one = row(link(DRAWING, 'i2'), spool({ iso: 'i1' }))
+    const over = (phase: Pending['phase'], more: Partial<PendingCell> = {}): Pending => ({
+      ...{ ...fresh, id: 'over', record: 'r1', view: 'welds', near: [], version: null, at: 8 },
+      ...{ kind: 'update', phase },
+      cells: [{ spot: SPOOL, text: 'SP-07', bases: ['"s1"'], ...more }],
+    })
+    for (const phase of ['lookup', 'listed'] as const) {
+      const queue = [one, over(phase)]
+      expect(namesAnew(queue)).toEqual({ queue, sought: [] })
+    }
+    // Only a box that is open, what came along, and what is typed into another row: none is a name of theirs over it.
+    const others = [
+      over('box'),
+      over('lookup', { isCarried: true }),
+      { ...over('lookup'), record: 'r2' },
+    ]
+    for (const other of [null, ...others])
+      expect(namesAnew(other === null ? [one] : [one, other]).sought).toHaveLength(1)
+  })
+
   it('stays as it is once the row was sent, and in a record', () => {
     const cells = [link(DRAWING, 'i2'), spool({ iso: 'i1' })]
     const sent: Pending = { ...row(...cells), phase: 'sent', request: { id: 'q', version: 0 } }
