@@ -91,6 +91,8 @@ export interface OpenGrid {
   readonly rows: FakeRows
   /** `more`: over what the panel was opened with, from now on. */
   readonly show: (source: RowSource, more?: Partial<GridPanelProps>) => void
+  /** The table is taken away; shown again it is another one. */
+  readonly hide: () => void
 }
 
 /** Another one is another page: nothing of the table before is left in it. */
@@ -104,27 +106,27 @@ export async function openGrid(options: OpenOptions = {}): Promise<OpenGrid> {
   const page = pages
   // `panel` as it is when it is drawn: a test may give one that changes.
   let props: Partial<GridPanelProps> = {}
-  const show = (source: RowSource, more: Partial<GridPanelProps> = {}): void => {
-    props = { ...props, ...more }
+  const draw = (table: ReactElement | null): void => {
     act(() => {
       root.render(
         <>
           <button type="button" id="before" />
-          <Fragment key={page}>
-            {around(
-              <GridPanel
-                {...{ locale, view, source, ...panel, ...props }}
-                t={translator(locale)}
-              />,
-            )}
-          </Fragment>
+          <Fragment key={page}>{table}</Fragment>
         </>,
       )
     })
   }
+  const show = (source: RowSource, more: Partial<GridPanelProps> = {}): void => {
+    props = { ...props, ...more }
+    const all_ = { locale, view, source, ...panel, ...props }
+    draw(around(<GridPanel {...all_} t={translator(locale)} />))
+  }
+  const hide = (): void => {
+    draw(null)
+  }
   show(rows)
   if (unanswered !== true) await answer(rows)
-  return { rows, show }
+  return { rows, show, hide }
 }
 
 export const answer = (rows: FakeRows): Promise<void> => act(() => rows.answer())

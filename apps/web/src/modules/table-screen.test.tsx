@@ -285,11 +285,22 @@ describe('rights that changed', () => {
     expect(api.calledWith(VIEW)).toHaveLength(3)
   })
 
+  it('may change several times before a row was there: nobody is told of an error', async () => {
+    const api = await open({
+      [VIEW]: inTurn(...['a', 'b', 'c', 'd'].map((stamp) => ok(view({ stamp })))),
+      [ROWS]: inTurn(...['b', 'c', 'd', 'd'].map((stamp) => page([lift(1)], stamp))),
+      [COUNT]: count(1, 'd'),
+    })
+    expect(alertText()).toBe('')
+    expect(cells()).toEqual(['A1', 'kat 1'])
+    expect(api.calledWith(VIEW)).toHaveLength(4)
+  })
+
   it('that never agree are said, not asked for without end', async () => {
     const api = await open({ [ROWS]: page([lift(1)], 'other') })
     expect(alertText()).toBe(tr.error_unknown_error)
     expect(cells()).toEqual([])
-    expect(api.calledWith(VIEW)).toHaveLength(2)
+    expect(api.calledWith(VIEW)).toHaveLength(4)
     // Trying again begins from the start.
     api.routes.set(ROWS, page([lift(1)]))
     await click(button(tr.retry))

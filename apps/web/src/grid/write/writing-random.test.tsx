@@ -68,6 +68,12 @@ const VIEW: GridView = {
     columnOf('guard', 'Bekçi', 'link', { write: { field: 'guard', required: false, link: true } }),
   ],
 }
+/** What the table may be drawn from by the time the rights or the definition have changed. */
+const LATER: readonly GridView[] = [
+  VIEW,
+  { ...VIEW, columns: VIEW.columns.slice(0, -1) },
+  { ...VIEW, columns: [...VIEW.columns, columnOf('added', 'Yeni sütun', 'text')] },
+]
 const NOTE = 1
 const LAST = 2
 const GUARD = 3
@@ -190,7 +196,7 @@ function dice(seed: number): (sides: number) => number {
 }
 
 /** How often "Hücreye git" was pressed twice, and in the middle of a text, and a sheet by the touch that opened it. */
-const total = { goneTwice: 0, goneAgain: 0, held: 0 }
+const total = { goneTwice: 0, goneAgain: 0, held: 0, renewed: 0, renewedInText: 0 }
 
 class Person {
   readonly #woods: Woods
@@ -199,6 +205,12 @@ class Person {
   readonly #rollUndo: (sides: number) => number
   /** Of its own as well: whether "Hücreye git" is pressed once more. */
   readonly #rollAgain: (sides: number) => number
+  /** Of its own as well: when the table is read anew, and as what. */
+  readonly #rollView: (sides: number) => number
+  /** Of the columns there are now, the last to write in. */
+  #end_: typeof LAST | typeof GUARD = GUARD
+  /** They were in no cell of this table yet. */
+  #isNew = false
   readonly #tokens: Token[] = []
   readonly #trail: string[] = []
   /** Which tree stands where, in every state this list has had; another list has its own. */
@@ -224,6 +236,7 @@ class Person {
   #isKitThere: boolean
   readonly #names: Names
   readonly #past: Past
+  readonly #create: GridView['create']
 
   constructor(
     woods: Woods,
@@ -232,15 +245,19 @@ class Person {
     roll: (sides: number) => number,
     rollUndo: (sides: number) => number,
     rollAgain: (sides: number) => number,
+    rollView: (sides: number) => number,
     order: number[],
     isKitThere: boolean,
+    create: GridView['create'],
   ) {
+    this.#create = create
     this.#woods = woods
     this.#names = names
     this.#past = past
     this.#roll = roll
     this.#rollUndo = rollUndo
     this.#rollAgain = rollAgain
+    this.#rollView = rollView
     this.#orders = [order]
     this.#everyOrder = [order]
     this.#isKitThere = isKitThere
@@ -338,6 +355,7 @@ class Person {
       this.#fail(`in row ${String(this.#rowOf(cell))}, and has not chosen it`)
     if (cell !== null && this.#isLetGo())
       this.#fail(`still in row ${String(this.#rowOf(cell))}, and what was typed is let go of`)
+    if (cell !== null) this.#isNew = false
     if (cell === null && this.#place !== null) {
       this.#note('  out of the cell')
       this.#place = null
@@ -428,6 +446,8 @@ class Person {
 
   /** `isFast`: nothing happens meanwhile, and Enter leads on. `isLost`: the list changes under half of it, and back. */
   async #type(isFast = false, isLost = false): Promise<void> {
+    // Nobody writes in the number.
+    for (let i = 0; i < 20 && this.#place?.column === 0; i += 1) await this.#click()
     const text = `M${String(this.#tokens.length + 1).padStart(3, '0')}Z`
     if (this.#place !== null) {
       const { row, column, run, trees } = this.#place
@@ -457,6 +477,7 @@ class Person {
     for (const [i, letter] of Array.from(text).entries()) {
       if (i === pause && this.#rollAgain(4) > 0) this.#goAgain()
       if (i === pause) await (isLost ? this.#withoutAndBack() : this.#happens())
+      if (i === pause && !isLost && this.#rollView(16) === 0) await this.#renewed(true)
       this.#key(letter)
       if (isEarly && i === 0) {
         if (this.#cell() !== null || !this.#said().includes(COMING))
@@ -547,7 +568,7 @@ class Person {
     } else if (way === 2) {
       token.isDone = true
       await this.#click()
-    } else if (way === 3 && place !== null && place.column !== GUARD) {
+    } else if (way === 3 && place !== null && place.column < this.#end_) {
       this.#note('Tab')
       this.#place = { ...place, column: place.column + 1 }
       this.#further()
@@ -709,7 +730,7 @@ class Person {
     ]
     const element = rows.filter((one) => !one.contains(box()))[this.#roll(rows.length - 1)]
     if (element === undefined) return
-    const column = NOTE + this.#roll(3)
+    const column = Math.min(NOTE + this.#roll(3), this.#end_)
     const row = this.#rowOf(element)
     const by = (['mouse', 'mouse', 'mouse', 'pen', 'touch'] as const)[this.#roll(5)] ?? 'mouse'
     const isLoading = element.classList.contains('is-coming')
@@ -821,6 +842,8 @@ class Person {
     act(() => {
       ;(this.#cell() ?? query('[role="grid"]')).focus()
     })
+    // As in any table nobody was in yet: whoever comes with Tab is in the first cell.
+    if (this.#isNew && this.#cell() !== null) this.#chose()
     this.#look()
   }
 
@@ -924,7 +947,8 @@ class Person {
     ].filter((one) => !one.contains(box()))
     const element = rows[this.#rollUndo(Math.max(1, rows.length))]
     if (element === undefined) return
-    const [row, column] = [this.#rowOf(element), NOTE + this.#rollUndo(3)]
+    const row = this.#rowOf(element)
+    const column = Math.min(NOTE + this.#rollUndo(3), this.#end_)
     this.#note(`the menu of row ${String(row)}, ${FIELD[column] ?? ''}`)
     const place = this.#placeAt(row, column)
     const target = element.querySelector(`[data-column="${String(column)}"]`) ?? element
@@ -1004,6 +1028,41 @@ class Person {
     this.#look()
     if (this.#rollUndo(2) === 0) await settle()
     this.#look()
+  }
+
+  /**
+   * Somebody else has changed the rights, or a column (decision 0031, section 6): the table goes, whatever the person is
+   * doing in it, and another one comes in its place. They are in no cell of that.
+   */
+  async #renewed(isInText = false): Promise<void> {
+    const next = LATER[this.#rollView(LATER.length)] ?? VIEW
+    this.#note(`the table is read anew, with ${String(next.columns.length)} columns`)
+    total[isInText ? 'renewedInText' : 'renewed'] += 1
+    const wasIn = query('[role="grid"]').contains(document.activeElement)
+    const order = this.#order
+    this.#orders = [order]
+    this.#woods.tableGoes()
+    if (this.#rollView(2) === 0) await this.#names.answer()
+    this.#check()
+    this.#woods.tableComes(this.#create === undefined ? next : { ...next, create: this.#create })
+    this.#end_ = next.columns.some(({ path }) => path === 'guard') ? GUARD : LAST
+    this.#place = null
+    this.#waits = null
+    this.#isRefused = false
+    if (this.#cell() !== null || box() !== null) this.#fail('in a cell of the new table')
+    this.#isNew = true
+    // The keys lead on from the first column, the number: nobody writes in that.
+    this.#column = 0
+    if (wasIn && document.activeElement !== query('[role="grid"]'))
+      this.#fail('they were in the table, and are not in the new one')
+    this.#look()
+    // Until then the row under the list is the only one there is (new-rows-random.test.tsx).
+    if (this.#create !== undefined || this.#rollView(2) === 0) await this.#woods.answerRows()
+    // It has stayed in sight while the others came over it.
+    if (this.#create !== undefined) scrollBy({ top: 0 })
+    this.#look()
+    // Whoever was elsewhere goes on with a press.
+    if (!wasIn && !isInText) await this.#click()
   }
 
   /** What nobody in the table has asked for. */
@@ -1107,6 +1166,7 @@ class Person {
   }
   async step(): Promise<void> {
     if (this.#rollUndo(8) === 0) await this.#undo()
+    if (this.#rollView(20) === 0) await this.#renewed()
     const isPutRight = this.#rollAgain(6)
     if (isPutRight === 0) await this.#loseAndGo()
     else if (isPutRight < 3) await this.#go()
@@ -1216,6 +1276,7 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       ...(isKitThere ? {} : { kitLater: true }),
       panel: {
         history: { ask: past.ask(() => woods), timeZone: 'UTC' },
+        ...{ wasInRef: { current: null }, looseRef: { current: null } },
       },
     })
     resizeGrid({ width: 1_000 })
@@ -1233,8 +1294,10 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       roll,
       dice(seed + 500),
       dice(seed + 900),
+      dice(seed + 1_300),
       order,
       isKitThere,
+      hasNewRow ? create : undefined,
     )
     await person.begin()
     for (let i = 0; i < STEPS; i += 1) await person.step()

@@ -1,0 +1,119 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import type { ApiResult } from '../api/contract.ts'
+import type { TableView } from '../api/views-client.ts'
+import type { WindowLock } from '../form/locked.ts'
+
+// A window outlives the table it was opened from (decision 0031, section 6): when the rights or the definition change,
+// the rows go and the window stays, with what was typed in it. What it was drawn from is compared with what this person
+// has by now. The same: it goes on. Another, or none: it is only read from then on.
+
+/** What the windows know of the table they were opened from. */
+export interface TableNow {
+  /** As it was read last. */
+  readonly view: TableView
+  /** The server has said that this person has it no more. */
+  readonly isClosed: boolean
+  /** Resolved once the table is not being read anew any more, whatever came of that. */
+  readonly whenRead: () => Promise<void>
+}
+
+const inOrder = (_key: string, value: unknown): unknown =>
+  typeof value !== 'object' || value === null || Array.isArray(value)
+    ? value
+    : Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+/** Whether two forms are the same, in whatever order the server has written the names in them. */
+const isSameForm = (one: unknown, other: unknown): boolean =>
+  one === other || JSON.stringify(one, inOrder) === JSON.stringify(other, inOrder)
+
+/** `now`: the same of the table as it is; null: this person has none any more. */
+const lockOf = (drawn: unknown, now: unknown, isClosed: boolean): WindowLock | null => {
+  if (isClosed || now === null) return 'closed'
+  return isSameForm(drawn, now) ? null : 'changed'
+}
+
+/**
+ * Null: the window goes on. Once locked it stays so, whatever the table becomes: nothing comes back under the eyes of
+ * whoever reads what they typed. `opening`: another object for another window; null: none is open.
+ */
+export function useWindowLock(
+  opening: { readonly drawn: unknown } | null,
+  now: unknown,
+  isClosed: boolean,
+): WindowLock | null {
+  const [held, setHeld] = useState<{ readonly of: object; readonly lock: WindowLock } | null>(null)
+  if (opening === null) return null
+  if (held?.of === opening) return held.lock
+  const lock = lockOf(opening.drawn, now, isClosed)
+  if (lock !== null) setHeld({ of: opening, lock })
+  return lock
+}
+
+const NOT_SENT: ApiResult<never> = {
+  ok: false,
+  error: { code: 'forbidden', fields: [], retryAfterSeconds: null },
+}
+export type SendOnce = <T>(
+  request: string,
+  work: () => Promise<ApiResult<T>>,
+) => Promise<ApiResult<T>>
+
+/**
+ * How a window sends: not while the table is read anew, and nothing new once it is locked. `request`: one that has gone
+ * already is asked for again all the same, for what became of it.
+ */
+export function useSending(whenRead: TableNow['whenRead'], lock: WindowLock | null): SendOnce {
+  const lockNow = useRef(lock)
+  useLayoutEffect(() => {
+    lockNow.current = lock
+  }, [lock])
+  const gone = useRef(new Set<string>())
+  return useCallback<SendOnce>(
+    async (request, work) => {
+      await whenRead()
+      if (lockNow.current !== null && !gone.current.has(request)) return NOT_SENT
+      gone.current.add(request)
+      return work()
+    },
+    [whenRead],
+  )
+}
+
+/** What is asked for only when something happens, and not with what is drawn. */
+export function useLatest<T>(value: T): RefObject<T> {
+  const latest = useRef(value)
+  useLayoutEffect(() => {
+    latest.current = value
+  })
+  return latest
+}
+
+/** `TableNow['whenRead']`; whoever waits goes on as well when the page is taken away. */
+export function useWhenRead(isReading: boolean): TableNow['whenRead'] {
+  const waiting = useRef<(() => void)[]>([])
+  const isBusy = useRef(isReading)
+  useLayoutEffect(() => {
+    isBusy.current = isReading
+  }, [isReading])
+  const goOn = useCallback(() => {
+    for (const go of waiting.current.splice(0)) go()
+  }, [])
+  useEffect(() => {
+    if (!isReading) goOn()
+  }, [isReading, goOn])
+  useEffect(
+    () => () => {
+      isBusy.current = false
+      goOn()
+    },
+    [goOn],
+  )
+  return useCallback(
+    () =>
+      isBusy.current
+        ? new Promise<void>((resolve) => {
+            waiting.current.push(resolve)
+          })
+        : Promise.resolve(),
+    [],
+  )
+}

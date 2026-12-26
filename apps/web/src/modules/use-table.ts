@@ -37,9 +37,11 @@ export interface TableOwner {
 
 /** One reading of the definition. Another one is another object. */
 interface Turn {
-  /** Read because an answer said that the one before was out of date. */
-  readonly isAgain: boolean
+  /** So many times in a row an answer said that the one before was out of date, and no row came. */
+  readonly again: number
 }
+/** Several changes may follow each other; what never agrees is not asked for without end. */
+const MOST_AGAIN = 3
 
 const LOADING: LoadedTable = { kind: 'loading' }
 const DISAGREES: LoadedTable = {
@@ -64,7 +66,7 @@ export function useTable(
   others: Lane,
 ): TableStore {
   const [loaded, setLoaded] = useState<LoadedTable>(LOADING)
-  const [turn, setTurn] = useState<Turn>({ isAgain: false })
+  const [turn, setTurn] = useState<Turn>({ again: 0 })
 
   useEffect(() => {
     let isOver = false
@@ -73,13 +75,13 @@ export function useTable(
     const onOutdated = (): void => {
       isOver = true
       onRights()
-      // Out of date again before a single row fitted: asking once more would go on for ever.
-      if (turn.isAgain && !hasRows) {
+      const again = hasRows ? 0 : turn.again
+      if (again === MOST_AGAIN) {
         setLoaded(DISAGREES)
         return
       }
       setLoaded(LOADING)
-      setTurn({ isAgain: true })
+      setTurn({ again: again + 1 })
     }
     const onRows = (): void => {
       if (!hasRows) markTableLoaded()
@@ -119,7 +121,7 @@ export function useTable(
 
   const retry = useCallback((): void => {
     setLoaded(LOADING)
-    setTurn({ isAgain: false })
+    setTurn({ again: 0 })
   }, [])
 
   return { loaded, retry }

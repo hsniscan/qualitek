@@ -109,7 +109,7 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
     typed = {}
     typedHere = new Set()
     const mine: ChangeRun = createChangeRun({
-      ...{ store: { ...store, changed, foundDeleted }, view: VIEW, record, name: record },
+      ...{ store: { ...store, changed, foundDeleted }, view: () => VIEW, record, name: record },
       send: (asked) => {
         const { requestId } = asked
         requests.set(requestId, record)
@@ -209,6 +209,13 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
       await undoNow()
     }
     checkNews()
+    // The rights or the definition change under it (decision 0031, section 6).
+    if (roll() < 0.1 && now() !== null) {
+      now()?.renew(false)
+      count('renewed')
+      if (roll() < 0.5) await vi.advanceTimersByTimeAsync(roll() * 1_000)
+      checkNews()
+    }
   }
   now()?.leave()
   await vi.advanceTimersByTimeAsync(300_000)
@@ -238,7 +245,7 @@ it('whatever comes, nothing is written unseen, denied and done, or gone past by 
   if (RUNS < 200) return
   for (const name of [
     ...['pressed', 'pressed on the way', 'written', 'unsure', 'under_way', 'not_changed'],
-    ...['found deleted', 'lost', 'late', 'news', 'undone'],
+    ...['found deleted', 'lost', 'late', 'news', 'undone', 'renewed'],
   ])
     expect(counts.get(name) ?? 0, `${name} in ${JSON.stringify([...counts])}`).toBeGreaterThan(5)
 }, 600_000)

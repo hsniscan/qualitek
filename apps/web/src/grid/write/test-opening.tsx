@@ -202,6 +202,7 @@ export function openingServer(added: Added = new Map()): OpeningClient {
   return { server, client: client as RecordsClient }
 }
 
+const whenRead = (): Promise<void> => Promise.resolve()
 function Around({
   writes,
   view,
@@ -221,7 +222,7 @@ function Around({
   const table = useMemo(() => ({ ...view, recordType: 'tree' }) as unknown as TableView, [view])
   const target = useOpenTarget({
     ...{ records: client, lane, projectId: 'project-1', person: 'person-1' },
-    ...{ view: table, context, writes },
+    ...{ table: { view: table, isClosed: false, whenRead }, context, writes },
   })
   return (
     <OpenRecord value={target.open}>

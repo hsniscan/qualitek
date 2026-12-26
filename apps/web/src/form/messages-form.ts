@@ -69,6 +69,17 @@ export const formTr = {
   mark_other: 'Şimdi kayıtta: {value}',
   mark_other_end: 'şimdi kayıtta {value}',
 
+  lock_changed:
+    'Bu form siz yazarken değişti. Yazdıklarınız yukarıda; pencereyi kapatıp yeniden açın.',
+  lock_changed_empty: 'Bu form değişti. Pencereyi kapatıp yeniden açın.',
+  lock_unknown:
+    'Bu form siz yazarken değişti. Yazdıklarınızın kaydedilip kaydedilmediği bilinmiyor; pencereyi kapatıp tabloya bakın.',
+  lock_closed: 'Bu form size artık açık değil.',
+  lock_closed_unknown:
+    'Bu form size artık açık değil. Yazdıklarınızın kaydedilip kaydedilmediği bilinmiyor.',
+  lock_typed: 'Yazdıklarınız yukarıda; gerekiyorsa kopyalayıp pencereyi kapatın.',
+  lock_empty: 'Pencereyi kapatabilirsiniz.',
+
   leave_title: 'Kaydetmeden kapatılsın mı?',
   leave_text: 'Yazdıklarınız kaydedilmedi. Kapatırsanız silinir.',
   leave: 'Kaydetmeden kapat',
@@ -146,6 +157,17 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
   mark_new_empty: 'changed, it was empty before',
   mark_other: 'In the record now: {value}',
   mark_other_end: 'in the record now {value}',
+
+  lock_changed:
+    'This form changed while you were typing. What you typed is above; close the window and open it again.',
+  lock_changed_empty: 'This form has changed. Close the window and open it again.',
+  lock_unknown:
+    'This form changed while you were typing. It is not known whether what you typed was saved; close the window and look at the table.',
+  lock_closed: 'This form is no longer open to you.',
+  lock_closed_unknown:
+    'This form is no longer open to you. It is not known whether what you typed was saved.',
+  lock_typed: 'What you typed is above; copy it if you need it, and close the window.',
+  lock_empty: 'You can close the window.',
 
   leave_title: 'Close without saving?',
   leave_text: 'What you typed is not saved. It is lost if you close.',

@@ -41,6 +41,10 @@ export interface ChangeSeen {
   readonly isHeld: boolean
   /** No answer came to what was sent last: it may be saved, or still be. */
   readonly isUnsettled: boolean
+  /** What people call it, as far as this person is told; empty: it has no number, or that is not known. */
+  readonly name: string
+  /** The rights or the definition have changed since it was opened. */
+  readonly isRenewed: boolean
 }
 
 export type Saved =
@@ -56,6 +60,11 @@ export interface ChangeRun {
   /** Of every press on "Save": whether it is taken. */
   readonly take: () => boolean
   readonly readAgain: () => void
+  /**
+   * The table was read anew with other rights, or another definition: so is the record. `isLocked`: nothing is typed
+   * into the window any more, and of what was read before nothing is said, not even the number.
+   */
+  readonly renew: (isLocked: boolean) => void
   /** Never without a press. Where no answer came to the one before, that one is asked for again first. */
   readonly save: (changes: ChangesIn) => Promise<Saved>
   /**
@@ -76,7 +85,8 @@ export interface ChangeOptions {
   /** All of the record that this person sees. */
   readonly read: () => Promise<ApiResult<ReadRecord>>
   readonly store: WriteStore
-  readonly view: WriteView
+  /** The table as it is by now. */
+  readonly view: () => WriteView
   readonly record: string
   /** What people call it; empty: it has no number. */
   readonly name: string
@@ -100,17 +110,19 @@ interface Request {
 const SAVED: Saved = { ok: true }
 
 export function createChangeRun(options: ChangeOptions): ChangeRun {
-  const { store, view, record, name, send, read, onSession, onEnd } = options
+  const { store, view, record, send, read, onSession, onEnd } = options
   const { newId = () => crypto.randomUUID() } = options
-  const named = name === '' ? {} : { name }
   const listeners = new Set<() => void>()
   /** Of the queue, when the window was opened: after the rights have changed its record is not named any more. */
-  const openedAt = store.turn()
+  let openedAt = store.turn()
   const heldNow = (): ChangeSeen['held'] => store.seen().heldFrom(record)
   let seen: ChangeSeen = {
     ...{ stage: 'reading', record: null, was: null, held: heldNow() },
-    ...{ isHeld: false, isUnsettled: false },
+    ...{ isHeld: false, isUnsettled: false, name: options.name, isRenewed: false },
   }
+  const named = (): { readonly name?: string } => (seen.name === '' ? {} : { name: seen.name })
+  /** To be read anew once what is on its way is answered. */
+  let isStale = false
   /** Without an answer so far. */
   let lost: Request | null = null
   let inFlight: Request | null = null
@@ -145,7 +157,7 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
     onEnd(rows)
   }
   const tell = ({ turn, requestId }: Request, became: Became): void => {
-    store.changed({ ...{ view, record, request: requestId, became }, ...named }, turn)
+    store.changed({ ...{ view: view(), record, request: requestId, became }, ...named() }, turn)
   }
   /** Nobody knows what became of it. What was typed after it was never sent, and that is known. */
   const tellUnsure = (request: Request): void => {
@@ -161,19 +173,33 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   /** `asked`: a request that was refused for that. */
   const goneNow = (asked?: Request): void => {
     const request = asked === undefined ? {} : { request: asked.requestId }
-    store.foundDeleted(record, { view: view.id, ...request, ...named })
+    store.foundDeleted(record, { view: view().id, ...request, ...named() })
     rows = 'older'
     change({ stage: 'gone' })
   }
 
-  async function look(): Promise<void> {
+  /** `isAnew`: with other rights than before: what they see of it may be other than it was, and its number too. */
+  async function look(isAnew = false): Promise<void> {
     reading += 1
     const mine = reading
     const isWanted = (): boolean => !isOver && mine === reading
+    const asked = store.turn()
     const result = await askPatiently(read, isWanted)
     if (!isWanted()) return
+    if (isAnew && seen.stage === 'sent') {
+      isStale = true
+      return
+    }
     if (result?.ok === true) {
       const { record: before } = seen
+      if (isAnew) {
+        openedAt = asked
+        change({ name: result.data.key ?? '' })
+        // What was sent without an answer may have made the difference: that is asked first (`save`).
+        if (before !== null && result.data.version === before.version)
+          change({ record: result.data })
+        else if (seen.isUnsettled) return
+      }
       if (before === null) change({ stage: 'open', record: result.data, held: heldNow() })
       else if (result.data.version !== before.version) moveTo(result.data)
       return
@@ -194,6 +220,17 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
     if (held === null || (held === 'unsaved' && seen.record === null)) void look()
   })
   if (seen.held !== 'saving') void look()
+
+  function renew(isLocked: boolean): void {
+    if (isOver || isLeft) return
+    change({ isRenewed: true, ...(isLocked ? { name: '' } : {}) })
+    const { stage, record: now, held } = seen
+    if (stage === 'sent') isStale = true
+    // What is asked for later is asked with the rights of then.
+    const isLater = stage === 'unread' || (now === null && held === 'saving')
+    if (stage === 'gone' || stage === 'sent' || isLater) return
+    void look(true)
+  }
 
   /** Nothing was done, and why. */
   function stays(code: ErrorCode, mine: Request, fields?: readonly RecordFieldError[]): Saved {
@@ -322,6 +359,14 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   }
 
   async function save(changes: ChangesIn): Promise<Saved> {
+    const saved = await saveNow(changes)
+    if (isStale && !isOver) {
+      isStale = false
+      renew(false)
+    }
+    return saved
+  }
+  async function saveNow(changes: ChangesIn): Promise<Saved> {
     const { stage, record: over } = seen
     if (isOver || stage !== 'open' || over === null || heldNow() !== null)
       return { ok: false, code: 'service_busy' }
@@ -374,6 +419,7 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
       turnTo({ stage: 'reading' })
       void look()
     },
+    renew,
     save,
     typed: (now, changes) => {
       isTyped = now
@@ -389,7 +435,10 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
         return
       }
       if (lost === null && isTyped && seen.stage !== 'gone')
-        store.changed({ ...{ view, record, became: { is: 'not_changed' } }, ...named }, openedAt)
+        store.changed(
+          { ...{ view: view(), record, became: { is: 'not_changed' } }, ...named() },
+          openedAt,
+        )
       close()
     },
   }

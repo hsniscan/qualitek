@@ -28,6 +28,7 @@ const texts = (): readonly string[] =>
 const titles = (): readonly string[] =>
   [...document.querySelectorAll('dialog[open] h2')].map((one) => one.textContent)
 
+const whenRead = (): Promise<void> => Promise.resolve()
 interface Table {
   readonly begin: (...ids: readonly string[]) => Promise<void>
   readonly actOf: (row: GridRow) => RowAct | null
@@ -50,7 +51,8 @@ async function table(over: (row: GridRow) => GridRow | null = () => null): Promi
   let actOf: (one: GridRow) => RowAct | null = () => null
   function Page(): ReactElement {
     const change = useRecordChange({
-      ...{ context: { t: translator('tr'), locale: 'tr', lists: {} }, records, view },
+      ...{ context: { t: translator('tr'), locale: 'tr', lists: {} }, records },
+      table: { view, isClosed: false, whenRead },
       ...{ projectId: 'p', person: 'me', onOtherPerson: () => Promise.resolve() },
       writes: {
         ...{ store, view: VIEW },

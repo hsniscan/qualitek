@@ -74,7 +74,11 @@ test('a rule is written in the window, stands in the table and is met by the nex
     const question = page.getByRole('dialog', { name: 'Kaydetmeden kapatılsın mı?' })
     await button(question, 'Yazmaya dön').click()
     await expect(question).toBeHidden()
-    await expect(box(page, 'Road')).toHaveValue('10')
+    // what is typed on at once goes on where they were
+    await page.keyboard.type('0')
+    await expect(box(page, 'Road')).toBeFocused()
+    await expect(box(page, 'Road')).toHaveValue('100')
+    await box(page, 'Road').fill('10')
   })
 
   await test.step('pressed twice it is there once, with "all" where nothing was chosen', async () => {

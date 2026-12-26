@@ -87,7 +87,7 @@ Etkinleştirme proje kilidini ister; yazan istekler ya önce biter ya sonra yeni
 **Duran pencere eski yetkiyle iş yapmaz.** Yeni tanım okununca:
 
 - Pencerenin formu (`view.form`, kullandığı listelerle) **aynıysa** pencere sürer; "Değiştir" kaydı bir kez yeniden okur (çakışmadaki `readAgain` yolu). Sütun eklemek formu değiştirmez, olağan hal budur.
-- **Farklıysa**, tablo ya da kayıt kişiye kapandıysa pencere kilitlenir: "Bu form siz yazarken değişti. Yazdıklarınız aşağıda; pencereyi kapatıp yeniden açın." Yalnız kişinin yazdıkları okunur ve kopyalanır; kayıttan okunmuş değerler kalkar.
+- **Farklıysa**, tablo ya da kayıt kişiye kapandıysa pencere kilitlenir: "Bu form siz yazarken değişti. Yazdıklarınız yukarıda; pencereyi kapatıp yeniden açın." Yalnız kişinin yazdıkları okunur ve kopyalanır; kayıttan okunmuş değerler kalkar.
 
 Gönderilen her kayıt sunucuda yeni tanımla denetlenir.
 
@@ -176,6 +176,13 @@ Her parça kendi tarifini kodlanmadan önce alır; buradakiler bağlayıcı sın
 2. **Düzeltme.** `ReadyTable` içindeki üç pencerenin açık hali ve çizimi `TableScreen` düzeyine çıkar (`modules/use-add-record.tsx`, `use-record-change.tsx`, `use-open-target.tsx`; öneri: `ReadyTable`'ın kardeşi yeni `modules/TableWindows.tsx`). Düğmeler tabloda kalır, pencereyi açma işlevini yukarıdan alır. Bileşen son hazır görünümü tutar; `use-table.ts` okurken de sökülmez, yalnız sayfa ya da görünüm değişince sökülür (`leave()` o zaman çağrılır). `useOpenTarget` bugün `writes` nesnesi değişince pencereyi kapatır; yenilenen tablonunkini alır.
 3. Yeni tanım gelince §6'nın iki maddesi: karşılaştırma kanonik JSON ile, kilitli hal `form/RecordFormDialog.tsx` ve `form/use-record-form.ts` içinde (var olan `isLocked` genişler). Cümle `messages-form.ts`.
 4. `use-table.ts`: ilk satırdan önce gelen ikinci sürümde hata yerine en çok üç kez yeniden okunur (bugün bir).
+
+**Yazıldı (26 Aralık 2026).** Kararın sustuğu yerde seçilenler:
+
+- Tablo yeniden okunurken "Kaydet"e basılırsa istek bekler, tablo okununca gider; form o arada başka olduysa hiç gitmez. Böylece pencereden eski tanımla istek çıkmaz.
+- Kilit pencere kapanana kadar sürer: tanım geri alınsa da okunmuş değerler geri gelmez.
+- Formu tümüyle kapanan kişiye "yeniden açın" denmez: "Bu form size artık açık değil." Kayıt kapandıysa bugünkü "silinmiş ya da size artık açık değil" sözü yazar. İsteği cevapsız kalmış pencere bunu da söyler.
+- Tablo ağ hatasıyla okunamazsa pencere kilitlenmez; giden kaydı sunucu yeni tanımla denetler.
 
 ### Adım 2: saf hesap (yaklaşık 450 satır)
 

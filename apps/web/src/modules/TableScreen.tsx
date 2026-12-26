@@ -8,9 +8,9 @@ import {
   type ReactElement,
   type RefObject,
 } from 'react'
+import type { ErrorCode } from '../api/contract.ts'
 import type { TableView } from '../api/views-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
-import type { CellContext } from '../grid/cell-value.ts'
 import { cleared, FilterBar } from '../grid/filters/FilterBar.tsx'
 import { isNarrowed, nextSort } from '../grid/filters/query.ts'
 import { givenValues } from '../grid/filters/given-values.ts'
@@ -26,12 +26,10 @@ import { LoadError, Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
 import { filterFields } from './kept-query.ts'
 import { createRowTap, type RowTap } from './row-tap.ts'
-import { useAddRecord, type OpenedRecord } from './use-add-record.tsx'
+import { TableWindows, type WindowsOfTable } from './TableWindows.tsx'
 import { useArrangement } from './use-arrangement.ts'
 import { useDeletedRecords } from './use-deleted-records.tsx'
 import { useKeptQuery } from './use-kept-query.ts'
-import { useOpenTarget } from './use-open-target.tsx'
-import { useRecordChange } from './use-record-change.tsx'
 import { useRowActs } from './use-row-acts.tsx'
 import { useTableWrites } from './use-table-writes.ts'
 import { useTable, type LoadedTable, type TableClients, type TableOwner } from './use-table.ts'
@@ -77,6 +75,9 @@ export function TableScreen(props: TableScreenProps): ReactElement {
   }, [desk, projectId, onRights])
   const owner = { person, onRights: onOther, onOtherPerson }
   const { loaded, retry } = useTable(clients, owner, projectId, viewId, tap, desk.asking)
+  /** The windows over it are drawn from that while it is read anew. */
+  const [last, setLast] = useState<ReadyLoaded | null>(null)
+  if (loaded.kind === 'ready' && loaded !== last) setLast(loaded)
   // Signed out in another tab: until the server has said who is here, nothing of it is shown.
   if (isOver) {
     return isUnknown ? (
@@ -85,43 +86,64 @@ export function TableScreen(props: TableScreenProps): ReactElement {
       <Placeholder t={t} className="table-placeholder" />
     )
   }
-  if (loaded.kind === 'loading') return <Placeholder t={t} className="table-placeholder" />
-  if (loaded.kind === 'error') {
-    // Closed meanwhile, or gone: the same answer as for a section that never was.
-    return loaded.error.code === 'not_found' ? (
-      <AlertBox lines={[t('module_not_found')]} />
-    ) : (
-      <LoadError t={t} error={loaded.error} onRetry={retry} />
-    )
-  }
-  return <ReadyTable {...props} {...{ loaded, tap, wasInRef, looseRef }} about={description} />
+  const inPlace =
+    loaded.kind === 'loading' ? (
+      <Placeholder t={t} className="table-placeholder" />
+    ) : loaded.kind === 'error' ? (
+      // Closed meanwhile, or gone: the same answer as for a section that never was.
+      loaded.error.code === 'not_found' ? (
+        <AlertBox lines={[t('module_not_found')]} />
+      ) : (
+        <LoadError t={t} error={loaded.error} onRetry={retry} />
+      )
+    ) : null
+  if (last === null) return inPlace ?? <Placeholder t={t} className="table-placeholder" />
+  return (
+    <TableWindows
+      {...props}
+      view={last.view}
+      isReading={loaded.kind === 'loading'}
+      isClosed={loaded.kind === 'error' && CLOSED.has(loaded.error.code)}
+    >
+      {(windows) =>
+        loaded.kind === 'ready' ? (
+          <ReadyTable
+            {...props}
+            {...{ loaded, tap, wasInRef, looseRef, windows }}
+            about={description}
+          />
+        ) : (
+          inPlace
+        )
+      }
+    </TableWindows>
+  )
 }
+
+type ReadyLoaded = Extract<LoadedTable, { readonly kind: 'ready' }>
+/** This person has the table no more. */
+const CLOSED: ReadonlySet<ErrorCode> = new Set(['not_found', 'forbidden'])
 
 interface ReadyTableProps extends TableScreenProps {
   readonly about: string | null
-  readonly loaded: Extract<LoadedTable, { readonly kind: 'ready' }>
+  readonly loaded: ReadyLoaded
   readonly tap: RowTap
   /** The person was in the table when it was taken away to be read anew. */
   readonly wasInRef: WasInRef
   /** What was typed in it and is in no cell; also of the one before. */
   readonly looseRef: RefObject<TypedEarly | null>
+  /** Those somebody types a record in: they outlive this table. */
+  readonly windows: WindowsOfTable
 }
 
 function ReadyTable(props: ReadyTableProps): ReactElement {
   const { t, locale, clients, projectId, person, about, loaded, onOtherPerson } = props
-  const { timeZone, tap, wasInRef, looseRef, onSignInAgain } = props
+  const { timeZone, tap, wasInRef, looseRef, onSignInAgain, windows } = props
   const { view, reader } = loaded
   const { query, place, isLost, onQuery, onPlace } = useKeptQuery(person, view)
   const source = useMemo(() => reader.source(query), [reader, query])
   const fields = useMemo(() => filterFields(view), [view])
-  const context = useMemo<CellContext>(
-    () => ({ t, locale, lists: view.lists }),
-    [t, locale, view.lists],
-  )
-  const [added, setAdded] = useState(0)
-  const onAdded = useCallback(() => {
-    setAdded((times) => times + 1)
-  }, [])
+  const { context, adding, change, added, outdated, onAdded, onOutdated, onWrites } = windows
   const [clearings, setClearings] = useState(0)
   const onClear = (): void => {
     onQuery(cleared(query))
@@ -141,34 +163,22 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         }
       : null
   const history = useMemo(() => ({ ask: reader.history, timeZone }), [reader, timeZone])
-  const onOpened = useCallback(
-    (record: OpenedRecord) => {
-      desk
-        .seen()
-        .stores?.of(projectId)
-        .added({ ...record, view: view.id })
-    },
-    [desk, projectId, view.id],
-  )
-  const adding = useAddRecord({ t, locale, records, projectId, person, view, onOpened }, onAdded)
   const hasWindow = adding !== null
   const { kit, writes } = writing
-  const target = useOpenTarget({
-    ...{ records, projectId, person, view, context, writes },
-    lane: desk.asking,
-  })
-  const [outdated, setOutdated] = useState(0)
-  const onOutdated = useCallback(() => {
-    setOutdated((times) => times + 1)
-  }, [])
+  // Before anybody sees the table: whatever opens a window takes it.
+  useLayoutEffect(() => {
+    onWrites(writes)
+    return () => {
+      onWrites(null)
+    }
+  }, [onWrites, writes])
   const around = { context, records, projectId, person, view, writes, onOtherPerson, onSignInAgain }
-  const change = useRecordChange({ ...around, onOutdated })
   const run = useStanding({
     ...{ desk, projectId, person, view, added, onOtherPerson },
     ...{
       store: writes?.store,
       isWriting: tap.isWriting,
-      isAdding: (adding?.window ?? target.window ?? change.window) !== null,
+      isAdding: windows.isAnyOpen,
     },
   })
   const written = useWrittenByRules(desk, projectId)
@@ -225,7 +235,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         writes={writes ?? undefined}
         isWriteComing={writing.isComing}
         onFind={onFind}
-        isCovered={target.window !== null}
+        isCovered={windows.isTargetOpen}
         sort={query.sort}
         onSort={(path) => {
           onQuery({ ...query, sort: nextSort(query.sort, path) })
@@ -241,9 +251,6 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         }
         {...(adding === null ? {} : { actions: adding.action, start: adding.start })}
       />
-      {adding?.window}
-      {target.window}
-      {change.window}
       {rowActs.window}
       {bin.window}
     </>
@@ -251,7 +258,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   // The same element with and without: what is typed in the table must not begin anew.
   return (
     <WriteScreen {...{ t, locale, kit, writes, looseRef, onSignInAgain, onOtherPerson }}>
-      <OpenRecord value={target.open}>{table}</OpenRecord>
+      <OpenRecord value={windows.openTarget}>{table}</OpenRecord>
     </WriteScreen>
   )
 }
