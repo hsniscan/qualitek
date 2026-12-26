@@ -66,6 +66,7 @@ import {
   type Typed,
   type TypedAt,
 } from './pending.ts'
+import { ruled, rulesAsked, rulesGoing, rulesNotGoing, type RulesNews } from './rules-step.ts'
 import { AT_ONCE, nextToGo } from './schedule.ts'
 import { linkingSeen, movedOn, soughtAgain, type Linking, type Seeking } from './sought.ts'
 import { asNewest, knownIn } from './known-rows.ts'
@@ -200,6 +201,12 @@ export interface WriteStore {
   /** Whether the record is to be deleted (`UndoSeen.question`). No: nothing is changed. */
   readonly answer: (question: string, isYes: boolean) => void
   /**
+   * The strip over the table puts its rules to the records that stand, or undoes that: this is what has become of it,
+   * and one step (rules-step.ts). `undo`: how the strip is asked to undo it when a press comes to that; false: it is
+   * at something else.
+   */
+  readonly ruled: (view: string, news: RulesNews, undo: () => boolean) => void
+  /**
    * The person has opened a record elsewhere than in a cell of the table. Without an operation nobody knows whether it
    * was opened.
    */
@@ -309,6 +316,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   let isAsking = false
   let pumpedAt = 0
   let cancelWake = (): void => undefined
+  /** By the step: how the strip over the table is asked to undo it. */
+  let undoes: ReadonlyMap<string, () => boolean> = new Map()
   const listeners = new Set<() => void>()
 
   const isEnded = (): boolean => state.halted === 'ended'
@@ -410,6 +419,15 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     cancelWake = clock.after(Math.max(0, at - clock.now()), pump)
   }
 
+  /** The strip over the table does it, and says what comes of it (`ruled`). */
+  function askStrip(): boolean {
+    const asked = rulesAsked(state)
+    if (asked === null) return false
+    change(rulesGoing(state, asked))
+    if (undoes.get(asked.step)?.() !== true) change(rulesNotGoing(state, asked))
+    return true
+  }
+
   /** Sends what may go now. */
   function pump(): void {
     if (!isReady || isEnded()) return
@@ -417,6 +435,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     // What nobody has to be asked for is undone whatever keeps the others waiting.
     const worked = workedOff(state, now)
     if (worked !== state) change(worked)
+    if (askStrip()) {
+      pump()
+      return
+    }
     if (state.halted !== null) return
     // The clock of the computer was set back: what is to wait until then would wait for hours.
     if (now < pumpedAt) state = unpaused(state)
@@ -791,6 +813,12 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       if (next === state) return
       change(next)
       pump()
+    }),
+    ruled: untilEnd((view, news, undo) => {
+      const isNew = news.is === 'applying'
+      if (isNew) undoes = new Map([...undoes, [news.id, undo]])
+      const next = ruled(state, view, news)
+      if (next !== state) change(isNew ? { ...next, linking: stillToBeTold() } : next)
     }),
     added: untilEnd((record) => {
       change({ ...state, steps: addedStep(state.steps, { ...record, id: newId() }), notice: null })

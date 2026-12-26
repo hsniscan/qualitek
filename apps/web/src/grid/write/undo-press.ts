@@ -52,7 +52,9 @@ export function fallen(state: WriteState, press: Press, failure: Failure): Write
     ...{ ...state, steps },
     queue: presses.reduce(withoutLine, state.queue),
     notice: {
-      ...{ id, way, view, record, done, passedOver: presses.length - 1 },
+      // The rules are of no single one.
+      ...{ id, way, view, done, passedOver: presses.length - 1 },
+      record: record === '' ? null : record,
       ...(step?.name === undefined ? {} : { name: step.name }),
       ...wholeOf(step?.kind, isDone),
       ...(step?.of === undefined ? {} : { of: step.of }),

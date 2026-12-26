@@ -44,6 +44,8 @@ export interface Notice {
   readonly many?: number
   /** The record is none of the table. */
   readonly of?: OtherType
+  /** It was about the rules that were put to the records that stand; so many of those did not go back completely. */
+  readonly rules?: { readonly step: string; readonly skipped: number }
   /** Presses behind it that were not worked off. */
   readonly passedOver: number
 }
@@ -86,11 +88,12 @@ export const movedNotice = (
 /** The rights changed: no value, no record and no column. */
 export const forgottenNotice = (notice: Notice | null): Notice | null => {
   if (notice === null) return null
-  const { id, way, view, stayed, passedOver, moved, many } = notice
+  const { id, way, view, stayed, passedOver, moved, many, rules } = notice
   return {
     ...{ id, way, view, passedOver, record: null, done: [] },
     ...(moved === undefined ? {} : { moved }),
     ...(many === undefined ? {} : { many }),
+    ...(rules === undefined ? {} : { rules }),
     stayed: stayed === null ? null : { ...stayed, cells: [] },
   }
 }

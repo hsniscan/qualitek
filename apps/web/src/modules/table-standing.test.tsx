@@ -351,3 +351,107 @@ async function writeRate(value: string): Promise<void> {
   typeInto(value)
   await press('Enter')
 }
+
+describe('Ctrl+Z after "Uygula"', () => {
+  const written = (rate: string | null, version: number): object => ({
+    ...{ ...RULE, version, values: { rule_no: 'K-1', rate } },
+    can: { ...CAN, writable: ['rate'] },
+  })
+  const REVERT_CELL = `POST ${under}/operations/w-1/revert`
+  const routes: Readonly<Record<string, Handler>> = {
+    [UPDATE]: ok({ operationId: 'w-1', warnings: [], record: written('30', 2) }),
+    [REVERT_CELL]: ok({ operationId: 'w-2', reverted: 1, skipped: [], record: written(null, 3) }),
+  }
+  const key = async (
+    name: string,
+    where: Element | null = document.activeElement,
+  ): Promise<void> => {
+    act(() => {
+      const init = { key: name, ctrlKey: true, bubbles: true, cancelable: true }
+      where?.dispatchEvent(new KeyboardEvent('keydown', init))
+    })
+    await pass(1)
+  }
+  const under_ = (): string =>
+    [...getContainer().querySelectorAll('.undo-said > *')].map((one) => one.textContent).join('')
+  const typedAndApplied = async (
+    more: Readonly<Record<string, Handler>> = {},
+  ): Promise<FakeApi> => {
+    const api = await open({ ...routes, ...more })
+    await writeRate('30')
+    await pass(WAIT_MS.quiet + HOLD_MS)
+    const apply = button('Uygula')
+    apply.focus()
+    await click(apply)
+    await pass(1)
+    return api
+  }
+
+  it('undoes that and not the rule, where the press was; the next one undoes the rule', async () => {
+    const answer = gate()
+    const api = await typedAndApplied({ [REVERT]: answer.handler })
+    expect(document.activeElement).toBe(place())
+    await key('z')
+    expect(said()).toBe(tr.standing_undoing)
+    expect(under_()).toBe('Kuralların değiştirdiği kayıtlar geri alınıyor…')
+    await key('z')
+    await key('y')
+    expect([api.calledWith(REVERT).length, api.calledWith(REVERT_CELL).length]).toEqual([1, 0])
+    await answer.release(ok({ operationId: 'op-2', reverted: 340, skipped: [] }))
+    await pass(1)
+    expect(said()).toContain('340 kayıt geri alındı.')
+    expect(under_()).toBe('Kuralların değiştirdiği kayıtlar geri alındı.')
+    expect(cells()).toEqual(['K-1', '30'])
+    await key('y')
+    expect(under_()).toContain('üstteki “Uygula”ya basın.')
+    await key('z')
+    expect(api.calledWith(REVERT_CELL)).toHaveLength(1)
+    expect(cells()).toEqual(['K-1', ''])
+    expect([api.calledWith(APPLY).length, api.calledWith(REVERT).length]).toEqual([1, 1])
+  })
+
+  it('also in the table and by its button; and what the strip has undone is not undone again', async () => {
+    const api = await typedAndApplied()
+    await click(getContainer().querySelector('.grid-body [data-column="1"]') as HTMLElement)
+    await key('z')
+    expect([api.calledWith(REVERT).length, api.calledWith(REVERT_CELL).length]).toEqual([1, 0])
+    await pass(HOLD_MS)
+    const again = `POST ${under}/operations/op-3/revert`
+    api.routes.set(APPLY, ok({ operationId: 'op-3', types: [{ type: 'lift', changed: 340 }] }))
+    api.routes.set(again, ok({ operationId: 'op-4', reverted: 340, skipped: [] }))
+    await click(button('Uygula'))
+    await pass(HOLD_MS)
+    const [inStrip] = [...(place()?.querySelectorAll('button') ?? [])]
+    expect(inStrip?.textContent).toBe('Geri al')
+    await click(inStrip as HTMLElement)
+    await pass(1)
+    expect([api.calledWith(again).length, api.calledWith(REVERT_CELL).length]).toEqual([1, 0])
+    await click(getContainer().querySelector('.undo-button') as HTMLElement)
+    await pass(1)
+    expect([api.calledWith(again).length, api.calledWith(REVERT_CELL).length]).toEqual([1, 1])
+  })
+
+  it('is still for that after a look at another table, also where the answer came meanwhile', async () => {
+    const answer = gate()
+    const api = await typedAndApplied({ [APPLY]: answer.handler })
+    await key('z')
+    expect(under_()).toBe('Kurallar kayıtlara uygulanıyor; bitince geri alabilirsiniz.')
+    await go(at('m/rules/lift_list'))
+    await answer.release(ok({ operationId: 'op-1', types: [{ type: 'lift', changed: 340 }] }))
+    await pass(1)
+    await go(at('m/rules/rule_list'))
+    await pass(OPEN_MS + HOLD_MS)
+    await key('z', place())
+    expect([api.calledWith(REVERT).length, api.calledWith(REVERT_CELL).length]).toEqual([1, 0])
+  })
+
+  it('a key that is held down is one press', async () => {
+    const api = await typedAndApplied()
+    const init = { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }
+    act(() => {
+      place()?.dispatchEvent(new KeyboardEvent('keydown', { ...init, repeat: true }))
+    })
+    await pass(1)
+    expect(api.calledWith(REVERT)).toHaveLength(0)
+  })
+})

@@ -655,6 +655,157 @@ describe('undoing it', () => {
   })
 })
 
+describe('what the queue of the table is told, for Ctrl+Z', () => {
+  let told: string[] = []
+  const said = (): string[] => {
+    const now = told
+    told = []
+    return now
+  }
+  const followed = (): void => {
+    told = []
+    const ids: string[] = []
+    all.run.follow(({ id, ...news }) => {
+      if (!ids.includes(id)) ids.push(id)
+      const more = Object.entries(news).flatMap(([name, value]) =>
+        name === 'is' ? [] : [`${name} ${String(value)}`],
+      )
+      told.push([String(ids.indexOf(id) + 1), news.is, ...more].join(' '))
+      last = id
+    })
+  }
+  let last = ''
+  const applied = async (...answers: Answer[]): Promise<void> => {
+    followed()
+    if (answers.length > 0) all.says.write = answers
+    await opened(counts(3))
+    all.run.apply()
+    await pass(HOLD_MS)
+  }
+  const UNDONE = ok({ operationId: 'op-2', reverted: 3, skipped: [] })
+
+  it('is each step of it, by one id from the first to the last', async () => {
+    await applied()
+    expect(said()).toEqual(['1 applying', '1 applied operation op-1'])
+    all.says.write = [UNDONE]
+    all.run.undo()
+    expect(said()).toEqual(['1 undoing'])
+    await pass(0)
+    expect(said()).toEqual(['1 undone reverted 3 skipped 0'])
+  })
+
+  it.each([
+    ['nothing was left to change', did(0, null)],
+    ['the rules were others by then', no('rules_changed')],
+    ['there were too many', no('too_many_records')],
+    ['it was refused', no('forbidden')],
+    ['the server had no time for it', no('rate_limited')],
+  ])('that nothing was written where %s', async (_name, answer) => {
+    await applied(answer)
+    expect(said()).toEqual(['1 applying', '1 not_applied'])
+  })
+
+  it('that nobody knows it, and nobody will once a rule is written', async () => {
+    await applied(no('unknown_error'))
+    expect(said()).toEqual(['1 applying', '1 unsure canRetry true'])
+    all.run.touch()
+    expect(said()).toEqual(['1 unsure canRetry false'])
+  })
+
+  it('and that it was after all, by the button that asks again', async () => {
+    await applied(no('unknown_error'))
+    said()
+    all.says.write = [did(3)]
+    all.run.retry()
+    await pass(0)
+    expect(said()).toEqual(['1 applying', '1 applied operation op-1'])
+  })
+
+  it.each<[ErrorCode, string]>([
+    ['already_reverted', '1 undone_before'],
+    ['forbidden', '1 undo_refused'],
+    ['rate_limited', '1 not_undone'],
+    ['unknown_error', '1 undo_unsure'],
+  ])('what came of undoing it: %s', async (code, then) => {
+    await applied()
+    said()
+    all.says.write = [no(code)]
+    expect(all.run.undoOf(last)).toBe(true)
+    await pass(0)
+    expect(said()).toEqual(['1 undoing', then])
+  })
+
+  it('undoes it with the same request as the button, once, also when the button has gone', async () => {
+    await applied()
+    all.run.touch()
+    expect(seen().applied).toBeNull()
+    all.says.write = [UNDONE]
+    expect([all.run.undoOf(last), all.run.undoOf(last)]).toEqual([true, false])
+    await pass(0)
+    expect(all.asked.filter((one) => one.startsWith('undo'))).toEqual(['undo op-1 2'])
+    expect(seen().told).toMatchObject({ is: 'undone', reverted: 3 })
+  })
+
+  it('asks the same request again where nothing was undone, and none where nobody knows', async () => {
+    await applied()
+    all.says.write = [no('rate_limited'), no('unknown_error')]
+    all.run.undoOf(last)
+    await pass(0)
+    all.run.undoOf(last)
+    await pass(0)
+    expect(all.asked.slice(2)).toEqual(['undo op-1 2', 'undo op-1 2'])
+    expect(all.run.undoOf(last)).toBe(false)
+    // the button does, and says so
+    said()
+    all.says.write = [UNDONE]
+    await pass(HOLD_MS)
+    all.run.retry()
+    await pass(0)
+    expect(all.asked.at(4)).toBe('undo op-1 2')
+    expect(said()).toEqual(['1 undoing', '1 undone reverted 3 skipped 0'])
+  })
+
+  it('takes a rule that is written then for one that ends the question: it can be undone anew', async () => {
+    await applied()
+    all.says.write = [no('unknown_error')]
+    all.run.undoOf(last)
+    await pass(0)
+    said()
+    all.run.touch()
+    expect(said()).toEqual(['1 not_undone'])
+    expect(all.run.undoOf(last)).toBe(true)
+  })
+
+  it('leaves the button of another time alone', async () => {
+    await applied()
+    const first = last
+    all.says.count = [counts(3)]
+    all.says.write = [did(9, 'op-9'), UNDONE]
+    all.leave()
+    all.enter()
+    await pass(OPEN_MS + HOLD_MS)
+    all.run.apply()
+    await pass(HOLD_MS)
+    expect(all.run.undoOf(first)).toBe(true)
+    await pass(0)
+    expect(seen().applied).toEqual({ operationId: 'op-9', changed: 9 })
+  })
+
+  it('goes on being told while the page is away, and not once they have signed out', async () => {
+    let answer: (result: Answer) => void = () => undefined
+    followed()
+    all.says.write = [new Promise((resolve) => (answer = resolve))]
+    await opened(counts(3))
+    all.run.apply()
+    all.leave()
+    answer(did(3))
+    await pass(0)
+    expect(said()).toEqual(['1 applying', '1 applied operation op-1'])
+    all.run.stop()
+    expect([all.run.undoOf(last), said()]).toEqual([false, []])
+  })
+})
+
 describe('how many records have a value of a rule', () => {
   const used = (id = 'one'): number | null => {
     const known = seen().used

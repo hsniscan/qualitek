@@ -384,6 +384,7 @@ Yalnız web. Şerit `apps/web/src/standing/` altındadır; tür, alan ve paket a
 | `strip-text.ts`, `StandingStrip.tsx` | Cümleler ve çizim |
 
 - **Yeri hep durur.** Uygulayabilen kişide tablonun üstünde şeridin yüksekliği boş da olsa ayrılıdır (iki satır; telefonda küçük yazıyla beş satır); içine bir şey gelince ya da gidince satırlar oynamaz. Cümleler buna sığacak kadar kısadır: yeni bir cümle ekleyen iş 390, 768 ve 1024 pikselde ölçer. Fark yoksa orada hiçbir şey çizilmez.
+- **Ctrl+Z de aynı şeyi yapar** (26 Aralık 2026; karar 0029, "Uygula"dan sonra Ctrl+Z): isteği yine şerit gönderir, `StandingRun.follow` tablonun kuyruğuna ne olduğunu söyler.
 - **"Geri al" kaybolmaz.** Başka sayfaya bakıp dönünce de durur; kişi kural yazınca, geri alınca ya da yeniden uygulayınca gider. Yanında yeni bir fark varsa iki söz ve iki düğme birlikte durur: "Önceki uygulama: 340 kayıt. Bu kurallara göre 5 kayıt değişecek (Weld). [Geri al] [Uygula]".
 - **Basınca ne olduğu her zaman yazar.** Reddedilen ya da değiştirecek kayıt bulamayan basışın sözü başta durur; eski uygulama onun yanında "340 kayıt değişti" diye değil "Önceki uygulama: 340 kayıt" diye geçer.
 - **Sayma** sayfa açılınca, tablo beklenmeden başlar. Kural yazılınca eski sayı o anda kalkar, "Sayılıyor" yazar; istek son yazmadan 1,5 saniye sonra gider. Hücre açıkken 15 saniye, "Kural ekle" penceresi açıkken kapanana kadar beklenir: art arda beş kural bir kez sayılır. Aynı anda bir sayma yürür; yoldayken kural değişirse cevabı alınmaz. 503'te 2, 4, 8, 15, 30 saniye arayla yeniden sorulur.

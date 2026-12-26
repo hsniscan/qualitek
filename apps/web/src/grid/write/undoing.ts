@@ -16,6 +16,7 @@ import {
   type Queue,
   type ReadRow,
 } from './pending.ts'
+import { pressedOnRules, rulesWorkedOn } from './rules-step.ts'
 import {
   bare,
   deletes,
@@ -133,6 +134,10 @@ export function pressed(
       ...{ ...state, steps },
       notice: failedNotice({ id, way, view }, { code: 'none', cells: [] }),
     }
+  if (step.kind === 'rules') {
+    const told = pressedOnRules({ ...state, steps }, step, { id, way, view })
+    if (told !== null) return told
+  }
   const { record, place } = step
   const own = writeOf(state.queue, step.id)
   const cells = isOfRecord(step) ? [] : (own?.cells ?? step.left?.cells ?? step.cells)
@@ -155,8 +160,12 @@ export function pressed(
 function takenOn(state: WriteState, press: Press, now: number): WriteState {
   const worked = workedOff(state, now)
   const isWaiting = worked.steps.presses.some(({ id }) => id === press.id)
+  // The rules stand in the line of no record: the strip over the table undoes them.
+  const isOfRules = state.steps.all.some(({ id, kind }) => id === press.step && kind === 'rules')
   const isInLine =
-    isWaiting && (isPressOfRecord(worked, press) || !isUnsaved(worked.queue, press.record))
+    isWaiting &&
+    !isOfRules &&
+    (isPressOfRecord(worked, press) || !isUnsaved(worked.queue, press.record))
   return isInLine ? { ...worked, queue: inLine(worked, press, now, null) } : worked
 }
 
@@ -276,6 +285,7 @@ function workedOn(state: WriteState, press: Press, now: number): WriteState {
   const one = writeOf(queue, press.step)
   const fall = (code: UndoCode, isKept?: true): WriteState =>
     fallen(state, press, { code, ...(isKept === undefined ? {} : { isKept }) })
+  if (step?.kind === 'rules') return rulesWorkedOn(state, press, step)
   const isSentOpening = step?.kind === 'opening' && one !== undefined && one.request !== null
   if (isUnsaved(queue, press.record) && !isSentOpening) return fall('row_unsaved', true)
   if (step === undefined) return fall('no_longer')

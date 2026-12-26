@@ -5,6 +5,7 @@ import type {
   RecordsClient,
   RevertedOperation,
 } from '../api/records-client.ts'
+import type { RulesNews } from '../grid/write/rules-step.ts'
 import { untilSeen } from '../modules/patience.ts'
 import { BEFORE_IT_LOOKS, NO_ANSWER } from '../modules/sure-request.ts'
 import { createHold } from '../ui/hold.ts'
@@ -102,6 +103,16 @@ export interface StandingRun {
   readonly undo: () => void
   /** What did not come through, once more: the same request, so that it is done once; or the count. */
   readonly retry: () => void
+  /**
+   * Who is told what becomes of the rules each time they are put to the records; one, also when the page has gone. With
+   * Ctrl+Z it is undone as well (decision 0029).
+   */
+  readonly follow: (tell: (news: RulesNews) => void) => void
+  /**
+   * Undoes what was told of with this id, as the button does; also when the button has gone since a rule was written.
+   * False: something else goes on, or nobody knows the end of it, and nothing is asked.
+   */
+  readonly undoOf: (id: string) => boolean
   readonly stop: () => void
 }
 
@@ -165,6 +176,14 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
    * was put off by the server and asked again meanwhile is of the number before.
    */
   let writes = 0
+  let tell: (news: RulesNews) => void = () => undefined
+  /** By the request the rules were put to the records with: the operation that did it. */
+  let done: ReadonlyMap<string, string> = new Map()
+  const idOf = (job: Job): string =>
+    job.what === 'apply'
+      ? job.requestId
+      : ([...done].find(([, operation]) => operation === job.operationId)?.[0] ?? '')
+
   /** The count that is going on. */
   let counting: { readonly gone: AbortController; isAsked: boolean } | null = null
 
@@ -258,6 +277,7 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
     const now: Work = { what: job.what, isLong: false, again: null }
     writes += 1
     change({ work: now, stuck: null, told: null, used: null })
+    tell({ id: idOf(job), is: job.what === 'apply' ? 'applying' : 'undoing' })
     clearTimeout(timer)
     const long = setTimeout(() => {
       if (seen.work !== null) change({ work: { ...seen.work, isLong: true } })
@@ -289,6 +309,7 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
     result: ApiResult<AppliedFills | RevertedOperation>,
     isLost: boolean,
   ): void {
+    const id = idOf(job)
     if (result.ok) {
       const { data } = result
       if ('types' in data) {
@@ -302,10 +323,17 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
           // With a rule that was written meanwhile it is counted again.
           ...(isDue ? {} : { counted: NONE }),
         })
+        if (operationId !== null) done = new Map([...done, [id, operationId]])
+        tell(
+          operationId === null
+            ? { id, is: 'not_applied' }
+            : { id, is: 'applied', operation: operationId },
+        )
       } else {
         const skipped = new Set(data.skipped.map(({ id }) => id)).size
         const told: Told = { is: 'undone', reverted: data.reverted, skipped }
-        need(0, { work: null, applied: null, told })
+        need(0, { work: null, applied: others(job), told })
+        tell({ id, is: 'undone', reverted: data.reverted, skipped })
       }
       return
     }
@@ -316,22 +344,40 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       return
     }
     if (job.what === 'undo') {
-      if (code === 'already_reverted')
-        need(0, { work: null, applied: null, told: { is: 'undone_before' } })
-      else if (CLOSED.has(code) || code === 'not_revertible')
-        need(0, { work: null, applied: null, told: { is: 'undo_refused' } })
-      else stay(job, code, isLost)
+      if (code === 'already_reverted') {
+        need(0, { work: null, applied: others(job), told: { is: 'undone_before' } })
+        tell({ id, is: 'undone_before' })
+      } else if (CLOSED.has(code) || code === 'not_revertible') {
+        need(0, { work: null, applied: others(job), told: { is: 'undo_refused' } })
+        tell({ id, is: 'undo_refused' })
+      } else stay(job, code, isLost)
       return
     }
     if (code === 'rules_changed') need(0, { work: null, told: { is: 'rules_changed' } })
     else if (code === 'too_many_records') change({ work: null, counted: { is: 'too_many' } })
     else if (CLOSED.has(code)) change({ work: null, counted: NONE, told: { is: 'refused' } })
-    else stay(job, code, isLost)
+    else {
+      stay(job, code, isLost)
+      return
+    }
+    tell({ id, is: 'not_applied' })
   }
+  /** That of another time stays: it can still be undone. */
+  const others = (job: Job): Applied | null =>
+    job.what === 'undo' && seen.applied?.operationId !== job.operationId ? seen.applied : null
   function stay(job: Job, code: ErrorCode, isLost: boolean): void {
     if (code === 'person_changed') page?.onOtherPerson()
     const why = isLost ? 'unknown' : code === 'service_busy' ? 'busy' : 'refused'
     change({ work: null, stuck: { job, why } })
+    const id = idOf(job)
+    if (job.what === 'undo') tell({ id, is: isLost ? 'undo_unsure' : 'not_undone' })
+    else tell(isLost ? { id, is: 'unsure', canRetry: true } : { id, is: 'not_applied' })
+  }
+  /** The button goes that would have found out what became of it. */
+  function leaveStuck({ job, why }: Stuck): void {
+    if (why !== 'unknown') return
+    const id = idOf(job)
+    tell(job.what === 'undo' ? { id, is: 'not_undone' } : { id, is: 'unsure', canRetry: false })
   }
 
   return {
@@ -361,7 +407,9 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       }
     },
     touch: () => {
+      const { stuck } = seen
       need(WAIT_MS[how], { stuck: null, told: null, applied: null })
+      if (stuck !== null) leaveStuck(stuck)
     },
     stir: (next) => {
       how = next
@@ -384,6 +432,18 @@ export function createStandingRun(options: StandingRunOptions): StandingRun {
       if (!isTaken('retry')) return
       if (stuck === null) need(0)
       else void work(stuck.job, stuck.why === 'unknown')
+    },
+    follow: (next) => {
+      tell = next
+    },
+    undoOf: (id) => {
+      const { stuck, work: now } = seen
+      const operationId = done.get(id)
+      if (isStopped || now !== null || stuck?.why === 'unknown' || operationId === undefined)
+        return false
+      const isAgain = stuck?.job.what === 'undo' && stuck.job.operationId === operationId
+      void work(isAgain ? stuck.job : { what: 'undo', requestId: newId(), operationId })
+      return true
     },
     stop: () => {
       isStopped = true
