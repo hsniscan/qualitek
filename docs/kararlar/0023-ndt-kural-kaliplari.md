@@ -360,7 +360,7 @@ Ekranda bir şey görünmez; menüyü ve soruyu 3a-2 getirir. Göç, rota ve pak
 | `store.turn()` | İstekten hemen önce; aşağıdaki ikisine verilir |
 | `store.removed({ view, record, operation, name }, asked)` | Silindi. Sonucu bilinmeden kapatılınca `operation: null` |
 | `store.restored({ ..., row }, asked)` | Geri getirildi (3b); bilinmiyorsa yine `null` |
-| `store.foundDeleted(kayıt)` | 409 `record_deleted` ya da 404: satır soluklaşır, adım olmaz; liste ve şerit yeniden okur |
+| `store.foundDeleted(kayıt)` | 409 `record_deleted` ya da 404: satır soluklaşır, adım olmaz; şerit yeniden sayar, liste bir sonraki okunuşunda yenilenir |
 | `run.seen().used` | `null`: genel cümle; değilse `get(kimlik) ?? 0` |
 
 **Kararın sustuğu yerde seçilenler**
@@ -368,7 +368,7 @@ Ekranda bir şey görünmez; menüyü ve soruyu 3a-2 getirir. Göç, rota ve pak
 - **Adımın yönü.** Yeni adım türleri `deletion` ve `return`. Kaydı çöpe atan her basış (`deletes`) sorar: silmenin yinelenmesi, geri getirmenin geri alınması, açılışın geri alınması. Soru yoksa ikinci bir denetim de durdurur.
 - **Zincir.** Sunucu yalnız kayda **son** yapılan silmeyi ya da geri getirmeyi geri alır. Aynı kayda art arda açma, silme, getirme yapılmışsa biri geri alınınca sıradaki adım yeni işlemin kimliğini alır (`inTurn`); yoksa ikinci Ctrl+Z "değişmiş" diye düşerdi. Hiç geri alınmamış açılış kendi kimliğini korur: sunucu, araya başkasının yazıp yazmadığını ondan görür. İşlem yalnız kaydı o adımın bıraktığı yerde (çöpte ya da yerinde) bıraktıysa geçer: arada başkası ya da sonucu bilinmeyen bir pencere varsa sıradaki adım kendi kimliğini korur, sunucu ona "değişmiş" der ve kayıt durur. Geçseydi Ctrl+Z kaydı sormadan silerdi (denetim, B1).
 - **Bilinen sınır:** bir kez geri alınıp yinelenmiş açılış ya da geri getirme bu korumayı yitirir. Araya başkası yazmış, kişi kaydı kendisi silip geri almışsa, sonraki geri alma sorup "evet" alınca kaydı başkasının değeriyle siler; kayıt geri gelir.
-- **Cevap beklenenin tersini gösterirse** (geri gelmesi beklenen satır görünmüyor, silinmesi beklenen duruyor; cevap kaybolup yeniden sorulurken araya başkası girince olur) ekran "geri geldi" ya da "silindi" demez: "geri alınıp alınmadığı bilinmiyor" der ve liste yeniden okunur.
+- **Cevap beklenenin tersini gösterirse** (geri gelmesi beklenen satır görünmüyor, silinmesi beklenen duruyor; cevap kaybolup yeniden sorulurken araya başkası girince olur) ekran "geri geldi" ya da "silindi" demez: "geri alınıp alınmadığı bilinmiyor" der; satır, liste bir sonraki okunuşunda yenilenir. 3a-2: pencere kapanınca listenin kendiliğinden yenilenmesi gerekip gerekmediğine bakılır.
 - **Size kapalı sayılan satır** sonradan okunan bir listede yine görünürse yazılabilir olur; sayfayı yenilemek gerekmez.
 - **Geri gelen satırda başkasının yazdığı.** Bekleyen yazmanın tabanına ancak araya kimse girmediyse eklenir: sürüm, istek ilk gittiğinde bilinenden en çok iki fazla olmalıdır.
 - **Silinmiş sanılan kayıt duruyorsa** (biri geri getirmiş) geri alma "değişmiş" der ve satır soluk kalmaz.
