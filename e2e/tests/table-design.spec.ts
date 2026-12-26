@@ -219,9 +219,13 @@ test('a column is added for everybody, filled in, and is not shown to another co
     await typeAt(engineer, 1, 'Weld date', '7.12.2026')
     await comeBackToTheTab(engineer)
     await engineer.keyboard.press('Enter')
-    await expect(column(engineer, 'Paint date')).toHaveCount(1)
-    await says(engineer, 1, 'Weld date', '07.12.2026')
+    // Drawn anew before the key was pressed, it begins at its first columns again: the new ones are counted, not seen.
+    await expect(engineer.locator('.grid-status')).toContainText('/ 61 sütun')
     await saved(engineer)
+    await says(engineer, 1, 'Weld date', '07.12.2026')
+    // The rows may have been read before that was saved: the next one would be refused once, and sent again by itself
+    // (docs/bekleme-listesi.md). That is not what is asked here.
+    await engineer.reload()
     await expect(engineer.locator('main .grid-count')).toHaveText('20 kayıt')
     await typeAt(engineer, 1, 'Paint date', '8.12.2026')
     await engineer.keyboard.press('Enter')
