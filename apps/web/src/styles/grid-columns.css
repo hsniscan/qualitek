@@ -17,6 +17,59 @@
   font-size: var(--text-sm);
 }
 
+/* What is theirs alone stands over it, what is for everybody under it, in a colour of its own. */
+.columns-mine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-weight: var(--weight-bold);
+}
+
+.columns-mine .icon {
+  color: var(--color-accent);
+}
+
+.columns-mine .icon,
+.columns-all > .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.columns-all {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-pending-bg);
+  color: var(--color-pending);
+  font-size: var(--text-sm);
+  line-height: 18px;
+}
+
+.columns-all p {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+}
+
+.columns-all b {
+  display: block;
+  font-size: var(--text-md);
+  line-height: 22px;
+}
+
+.columns-all .button-secondary {
+  flex: none;
+  padding: 0 var(--space-3);
+}
+
+.columns-foot + .columns-all {
+  margin-top: var(--space-2);
+}
+
 .columns-list,
 .columns-inside {
   margin: 0;
@@ -25,8 +78,12 @@
 }
 
 .grid-columns .filter-box .columns-list {
-  max-height: clamp(132px, calc(100dvh - 460px), 500px);
+  max-height: clamp(132px, calc(100dvh - 490px), 500px);
   overflow-y: auto;
+}
+
+.grid-columns .filter-box:has(.columns-all) .columns-list {
+  max-height: clamp(132px, calc(100dvh - 590px), 500px);
 }
 
 /* A window too low for it under its button: it lies over the page, from the top of the window. */
@@ -41,7 +98,23 @@
   }
 
   .grid-columns .filter-box .columns-list {
-    max-height: max(132px, calc(100dvh - 240px));
+    max-height: max(132px, calc(100dvh - 280px));
+  }
+}
+
+/* With what is for everybody under it, it needs more room; that part is scrolled to where there is less still. */
+@media (height < 680px) {
+  .grid-columns .filter-box:has(.columns-all) {
+    position: fixed;
+    top: var(--space-2);
+    right: var(--space-4);
+    left: auto;
+    max-height: calc(100dvh - 2 * var(--space-2));
+    overflow-y: auto;
+  }
+
+  .grid-columns .filter-box:has(.columns-all) .columns-list {
+    max-height: max(132px, calc(100dvh - 380px));
   }
 }
 
@@ -181,6 +254,14 @@
 }
 
 /* ---- The whole of a small screen, and wherever a finger does the pressing ---- */
+.filter-panel .columns-mine {
+  margin: var(--space-4) var(--space-4) 0;
+}
+
+.filter-panel-foot > .columns-all {
+  flex: 1 0 100%;
+}
+
 .filter-panel .columns-search {
   margin: var(--space-3) var(--space-4) 0;
 }

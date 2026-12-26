@@ -1,0 +1,58 @@
+import type { ApiResult, ErrorCode } from '../api/contract.ts'
+import type { AppliedColumn, ColumnEffect, TableDesign } from '../api/views-client.ts'
+import type { GridColumn } from '../grid/types.ts'
+import { named } from '../test/fixtures.ts'
+
+// A made-up table, and a server that answers what the test tells it.
+
+const column = (path: string, name: string, more: Partial<GridColumn> = {}): GridColumn => ({
+  ...{ path, label: named(name), name: named(name), type: 'text' },
+  ...more,
+})
+export const LIFT_COLUMNS: readonly GridColumn[] = [
+  column('lift_no', 'Asansör no', { frozen: true }),
+  column('load', 'Yük', { type: 'number', unit: 'kg' }),
+  column('door.width', 'Kapı, En', { top: { id: 'parts.door', label: named('Kapı') } }),
+  column('cabin.width', 'Kabin, En', { top: { id: 'parts.cabin', label: named('Kabin') } }),
+  column('built', 'Yapıldı', { type: 'date' }),
+  column('other', 'Başka bölümün sütunu'),
+]
+export const DESIGN: TableDesign = {
+  baseVersionId: 'version-1',
+  isOutdated: false,
+  places: [
+    { after: 'lift_no', label: named('Asansör no') },
+    { after: 'load', label: named('Yük') },
+    { after: 'group:parts', label: named('Parçalar') },
+    { after: 'built', label: named('Yapıldı') },
+  ],
+  undo: null,
+}
+const role = (id: string, name: string): ColumnEffect['sees'][number] => ({
+  role: id,
+  label: named(name),
+})
+export const EFFECT: ColumnEffect = {
+  ...{ table: named('Asansör listesi'), after: named('Yük') },
+  sees: [role('a', 'Yönetici'), role('b', 'Mühendis'), role('c', 'İzleyen')],
+  writes: [role('a', 'Yönetici'), role('b', 'Mühendis')],
+  hidden: [role('d', 'Taşeron')],
+  ...{ isRuleTable: false, endsInstallUndo: false },
+}
+export const applied = (id: string, more: Partial<AppliedColumn> = {}): AppliedColumn => ({
+  ...{ id, versionId: 'version-2', field: 'field_0a1b2c3d4e5f', at: '2026-12-26T10:00:00.000Z' },
+  ...more,
+})
+export const undoOf = (
+  patchId: string,
+  isUsed = false,
+  name = 'Boya',
+): NonNullable<TableDesign['undo']> => ({
+  ...{ patchId, label: named(name), at: '2026-12-26T10:00:00.000Z', isUsed },
+})
+
+export const yes = <T>(data: T): ApiResult<T> => ({ ok: true, data })
+export const no = (code: ErrorCode): ApiResult<never> => ({
+  ok: false,
+  error: { code, fields: [], retryAfterSeconds: null },
+})

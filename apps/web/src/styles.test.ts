@@ -451,6 +451,9 @@ describe('layout the browser alone can show, held to its rules', () => {
       ),
     )
     expect(filled.flatMap(({ selectors }) => selectors).sort()).toEqual([
+      // what is done for everybody, and what cannot be undone then: as the owner approved it (decision 0031)
+      '.columns-all',
+      '.design-note',
       // a number no record has, and the ones it may have been meant to be: as the owner approved it (decision 0024, 10)
       '.form-alike',
       '.grid-cell.is-asks',

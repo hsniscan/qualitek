@@ -12,6 +12,7 @@ import type { TableView } from '../api/views-client.ts'
 import type { CellContext } from '../grid/cell-value.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { Locale, Translate } from '../messages.ts'
+import { useDesignPanel, type TableDesigner } from './use-design-panel.tsx'
 import { useAddRecord, type AddRecord, type OpenedRecord } from './use-add-record.tsx'
 import { useOpenTarget, type OpenTarget } from './use-open-target.tsx'
 import { useRecordChange, type RecordChange } from './use-record-change.tsx'
@@ -30,6 +31,10 @@ export interface TableWindowsProps {
   readonly isReading: boolean
   /** The server has said that this person has it no more. */
   readonly isClosed: boolean
+  /** Of the project. */
+  readonly timeZone: string
+  /** Reads the table anew: something was changed in it for everybody. */
+  readonly onRenew: () => void
   readonly onOtherPerson: () => Promise<void>
   readonly onSignInAgain: () => void
   /** One was closed while there was no table to go back to. */
@@ -45,6 +50,8 @@ export interface WindowsOfTable {
   readonly adding: AddRecord | null
   readonly change: Pick<RecordChange, 'actOf' | 'note'>
   readonly openTarget: OpenTarget['open']
+  /** Changing the table itself, for everybody in the project. */
+  readonly design: Omit<TableDesigner, 'window'>
   readonly isTargetOpen: boolean
   readonly isAnyOpen: boolean
   /** Other numbers: rows were added, or are older than what the server has said. */
@@ -65,7 +72,7 @@ const NEVER = (): (() => void) => () => undefined
  */
 export function TableWindows(props: TableWindowsProps): ReactElement {
   const { t, locale, clients, projectId, person, view, isReading, isClosed, children } = props
-  const { onOtherPerson, onSignInAgain, onClosedEarly } = props
+  const { onOtherPerson, onSignInAgain, onClosedEarly, timeZone, onRenew } = props
   const { records, desk } = clients
   const [writes, setWrites] = useState<CellWrites | null>(null)
   const [added, onAdded] = useCount()
@@ -94,10 +101,13 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
     ...{ context, records, projectId, person, table, writes },
     ...{ onOtherPerson, onSignInAgain, onOutdated },
   })
+  const { window: designPanel, ...design } = useDesignPanel({
+    ...{ context, views: clients.views, projectId, table, timeZone, onRenew },
+  })
   // As the table (WriteScreen.tsx): the session is somebody else's.
   const store = writes?.store
   const halted = useSyncExternalStore(store?.subscribe ?? NEVER, () => store?.seen().halted ?? null)
-  const isAnyOpen = (adding.window ?? target.window ?? change.window) !== null
+  const isAnyOpen = (adding.window ?? target.window ?? change.window ?? designPanel) !== null
   const wasOpen = useRef(false)
   useEffect(() => {
     if (wasOpen.current && !isAnyOpen && isReading) onClosedEarly()
@@ -108,13 +118,14 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
       {children({
         ...{ context, added, outdated, onAdded, onOutdated, onWrites: setWrites, change },
         ...{ adding: adding.offer, openTarget: target.open, isTargetOpen: target.window !== null },
-        isAnyOpen,
+        ...{ isAnyOpen, design },
       })}
       {halted === 'person_changed' ? null : (
         <>
           {adding.window}
           {target.window}
           {change.window}
+          {designPanel}
         </>
       )}
     </>

@@ -120,6 +120,7 @@ function Heading(props: HeadingProps): ReactElement {
     'grid-heading',
     ...(band === undefined ? ['is-tall'] : []),
     ...(path === undefined ? [] : ['is-sortable']),
+    ...(only?.isAdded === true ? ['is-added'] : []),
   ]
   return (
     <div

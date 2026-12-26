@@ -5,6 +5,10 @@
 export const columnsTr = {
   columns: 'Sütunlar',
   columns_done: 'Tabloya dön',
+  columns_mine: 'Yalnız sizin ekranınız',
+  columns_all: 'Projedeki herkes için',
+  columns_all_text: 'Bu tabloya yeni sütun ekleyin.',
+  columns_design: 'Tabloyu düzenle',
   columns_hint: 'Kutu sütunu gösterir ya da gizler. Ada basınca o sütuna gidilir.',
   columns_search: 'Sütun ara',
   columns_search_placeholder: 'Sütunun ya da grubun adı',
@@ -35,6 +39,10 @@ export const columnsTr = {
 export const columnsEn: Readonly<Record<keyof typeof columnsTr, string>> = {
   columns: 'Columns',
   columns_done: 'Back to the table',
+  columns_mine: 'Only your own screen',
+  columns_all: 'For everybody in the project',
+  columns_all_text: 'Add a new column to this table.',
+  columns_design: 'Edit the table',
   columns_hint: 'The box shows or hides a column. Press its name to go to it.',
   columns_search: 'Find a column',
   columns_search_placeholder: 'Name of the column or its group',

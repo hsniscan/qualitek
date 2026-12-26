@@ -252,6 +252,18 @@ Aynı `id` ile aynı niyet ilk cevabı 200 ile alır; niyet `impact` içinde kim
 
 Yeni `apps/web/src/table-design/` (`DesignPanel`, `ColumnForm`, `EffectPage`, `use-table-design.ts`, `messages-design.ts`), `api/views-client.ts` içinde üç çağrı. Panelin durumu Adım 1'in `TableWindows` düzeyindedir, kodu düğmeye basılınca yüklenir (`import()`). `ColumnsPanel.tsx` ikinci bölümü ve düğmeyi çizer (`GridPanel` üzerinden bir öge olarak geçer), etkin sütunu söyler. Panel `FullPanel` ile açılır. "Geri al" sütunda bilgi varsa kapalı durur ve nedenini yazar.
 
+**Yazıldı (26 Aralık 2026).** Ne yaptığını ekransız `design-run.ts` söyler (öteki pencerelerin `...-run.ts` dosyaları gibi), sayfaya `modules/use-design-panel.tsx` bağlar. Tarifin sustuğu ya da koddan ayrıldığı yerler:
+
+- **Tür kendiliğinden seçilmez**, çünkü sonradan değişmez; kutuların altında bu yazar. Sayıda virgülden sonra en çok 3 basamak, tarihte "Yapılmış bir işin tarihi" işaretli başlar.
+- **Yer:** hiçbir hücrede durmayan kişiye tablonun sonu önerilir. Katlı ya da açık gelen grup tek yerdir.
+- **Özet sayfası** kayıt sayısını yazmaz (etki yalnız tanımdan çıkar) ve sütunun yalnız boşken geri alınabildiğini söyler.
+- **Araya giren değişiklik:** özet görülmeden önce ise sessizce yeni sürümle sorulur; görüldükten sonra ise özet yenilenir, bunu söyler ve yeniden onay ister. Seçilen yer kalkmışsa forma dönülür. Ard arda üç yenilemeden sonra durur ve söyler.
+- **Cevap kaybolursa** istek aynı kimlikle bir kez daha gider; yine gelmezse "bilinmiyor" yazar. O haldeyken "Geri dön" kapalıdır (başka ad ikinci sütun açardı); kişi yeniden dener ya da bırakır, bırakınca tablo ve liste yeniden okunur.
+- **Yetki giderse** panel yerinde kalır ama tanımdan okunmuş her şey kalkar; yalnız kişinin yazdığı ad durur.
+- Üst üste gelen basışlar: her yeni sayfanın düğmeleri 0,7 saniye basış almaz (`useQuiet`); "Devam"a çift basmak sütunu eklemez.
+- Eklenen sütun, sayfa açık kaldıkça tabloda açık mavi durur.
+- Panelin istekleri kişinin kimliğini taşımaz ("Roller" sayfası gibi): başka sekmede başka kişi oturum açtıysa ve o da yetkiliyse istek onun adına yapılır. Tablo bunu sonraki cevapta anlar.
+
 ### Kabul ölçütleri ve testleri
 
 | No | Ölçüt | Test |

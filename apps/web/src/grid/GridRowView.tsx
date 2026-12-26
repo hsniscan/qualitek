@@ -95,6 +95,7 @@ function Cell(props: CellProps): ReactElement {
     ...(was === null || only === undefined ? [] : ['has-old-key']),
     ...(said === null || only === undefined ? [] : ['has-sign']),
     ...(isLocked ? ['is-locked'] : []),
+    ...(only?.isAdded === true ? ['is-added'] : []),
     ...(cover === undefined ? [] : [`is-${cover.look}`]),
     ...(isOpen ? ['is-open'] : []),
   ]

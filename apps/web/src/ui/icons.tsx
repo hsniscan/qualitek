@@ -51,6 +51,11 @@ export const PeopleIcon = (): ReactElement => (
   <Icon path="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8" />
 )
 
+/** One person: what is theirs alone. */
+export const PersonIcon = (): ReactElement => (
+  <Icon path="M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM5 20a7 7 0 0 1 14 0" />
+)
+
 /** An envelope: an invitation. */
 export const MailIcon = (): ReactElement => <Icon path="M4 6h16v12H4zM4 7l8 6 8-6" />
 

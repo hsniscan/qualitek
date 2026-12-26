@@ -313,6 +313,17 @@
   height: 12px;
 }
 
+/* The column somebody has just added for everybody; the cell they stand on is still told from the others. */
+.grid-heading.is-added,
+.grid-cell.is-added {
+  background: var(--color-selected);
+}
+
+.grid-cell.is-added[tabindex='0'] {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -2px;
+}
+
 .grid-heading.is-tall {
   top: 0;
   height: 71px;

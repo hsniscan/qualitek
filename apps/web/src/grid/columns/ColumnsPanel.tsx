@@ -7,6 +7,7 @@ import {
   type ReactElement,
 } from 'react'
 import type { Translate } from '../../messages.ts'
+import { PeopleIcon, PersonIcon } from '../../ui/icons.tsx'
 import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
 import { FullPanel } from '../FullPanel.tsx'
@@ -41,6 +42,8 @@ export interface ColumnsPanelProps {
   readonly canBeDense: boolean
   /** Says that it could not be saved; where the panel is over the whole table it is said in it. */
   readonly unsaved: ReactElement | null
+  /** Changes the table for everybody in the project (decision 0031); left out: this person does not. */
+  readonly onDesign?: (() => void) | undefined
 }
 
 /** That the last change could not be saved. */
@@ -79,7 +82,7 @@ export function UnsavedNote(props: {
  */
 export function ColumnsPanel(props: ColumnsPanelProps): ReactElement {
   const { context, columns, arrangement, onArrange, canBeDense, unsaved } = props
-  const { folded, open, onOpen, onChoose } = props
+  const { folded, open, onOpen, onChoose, onDesign } = props
   const { t } = context
   /** Read out: what is on the screen says it to whoever sees it. */
   const [said, setSaid] = useState('')
@@ -99,6 +102,10 @@ export function ColumnsPanel(props: ColumnsPanelProps): ReactElement {
     <div ref={bodyRef} className="columns-body">
       <p role="status" className="visually-hidden">
         {said}
+      </p>
+      <p className="columns-mine">
+        <PersonIcon />
+        {t('columns_mine')}
       </p>
       <ColumnsBody
         {...{ context, columns, arrangement, onArrange, folded }}
@@ -136,6 +143,29 @@ export function ColumnsPanel(props: ColumnsPanelProps): ReactElement {
       </button>
     </>
   )
+  const forAll =
+    onDesign === undefined ? null : (
+      <div className="columns-all">
+        <PeopleIcon />
+        <p>
+          <b>{t('columns_all')}</b>
+          {t('columns_all_text')}
+        </p>
+        <button
+          type="button"
+          className="button-secondary"
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            // This button goes: whoever closes what it opens is at "Sütunlar" again.
+            event.currentTarget.closest('.grid-columns')?.querySelector('button')?.focus()
+            turn(false)
+            onDesign()
+          }}
+        >
+          {t('columns_design')}
+        </button>
+      </div>
+    )
   if (!isSmall) {
     return (
       <Popup
@@ -149,6 +179,7 @@ export function ColumnsPanel(props: ColumnsPanelProps): ReactElement {
       >
         {list}
         <div className="columns-foot">{foot}</div>
+        {forAll}
       </Popup>
     )
   }
@@ -175,6 +206,7 @@ export function ColumnsPanel(props: ColumnsPanelProps): ReactElement {
           onClose={close}
           foot={
             <>
+              {forAll}
               {unsaved}
               <button type="button" className="button-primary" onClick={close}>
                 {t('columns_done')}
