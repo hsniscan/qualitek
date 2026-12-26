@@ -31,6 +31,15 @@
   margin-top: 2px;
 }
 
+.bin-row .bin-telling {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 2px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .bin-row .bin-who {
   margin-top: 4px;
   color: var(--color-text-2);

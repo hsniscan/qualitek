@@ -101,8 +101,9 @@ export const WarningIcon = (): ReactElement => (
 /** Three lines: the menu. */
 export const MenuIcon = (): ReactElement => <Icon path="M4 7h16M4 12h16M4 17h16" />
 
-export const TrashIcon = (): ReactElement => (
-  <Icon path="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+/** An arrow turning back over a box: what was put away can come out again. */
+export const PutBackIcon = (): ReactElement => (
+  <Icon path="M3 14v6h18v-6M9 3L5 7l4 4M5 7h8a4 4 0 0 1 4 4v5" />
 )
 
 export const CloseIcon = (): ReactElement => <Icon path="M6 6l12 12M18 6L6 18" />

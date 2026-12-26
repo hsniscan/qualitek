@@ -190,6 +190,7 @@ describe('the question', () => {
     expect(said()).toContain('Oranı 30')
     expect(said()).toContain('120 kaydın değeri bu satırdan geliyor (Asansör).')
     expect(said()).toContain('Yanlışlıkla silerseniz “Geri al” ile geri gelir.')
+    expect(button('Kaydı sil').classList).toContain('button-danger')
     expect(document.activeElement?.textContent).toBe('Vazgeç')
     await pass(60_000)
     expect(api.calledWith(DELETE)).toEqual([])

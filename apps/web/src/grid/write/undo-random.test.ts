@@ -445,12 +445,21 @@ function world(
   // --- a window, which asks the server itself
   const dice = randomOf(seed + 700_000)
   const diceBelow = (n: number): number => Math.floor(dice() * n)
-  /** The same request until there is an answer; null: they do not wait any longer. */
+  const late = randomOf(seed + 900_000)
+  /** The same request until there is an answer; null: they do not wait any longer, and it may yet be done. */
   async function answerTo<T>(work: () => Promise<ApiResult<T>>): Promise<ApiResult<T> | null> {
     for (let tries = 0; tries < 6; tries += 1) {
       await clock.pass(diceBelow(800))
       const luck = dice()
-      if (luck < 0.15) continue
+      if (luck < 0.15) {
+        if (late() > 0.3) continue
+        clock.after(Math.floor(late() * 6000), () => {
+          const before = server.moves.length
+          void work()
+          if (server.moves.length > before) count('window: done late')
+        })
+        return null
+      }
       const result = await work()
       await clock.pass(diceBelow(800))
       if (luck > 0.3) return result
@@ -821,7 +830,7 @@ describe('undone and done again, whatever happens on the way', () => {
         ...['opened', 'deleted', 'not deleted'],
         'window: deleted after they left',
         ...['window: deleted', 'window: brought back', 'window: held', 'window: answer lost'],
-        'window: two back',
+        ...['window: two back', 'window: done late'],
         ...(others ? ['window: once more'] : []),
       ])
         expect(all[name] ?? 0, name).toBeGreaterThan(20)

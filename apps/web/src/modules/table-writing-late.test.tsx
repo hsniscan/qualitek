@@ -53,6 +53,7 @@ const VIEW = {
   ...{ id: 'lift_list', stamp: 'first', person: user.id, recordType: 'lift' },
   ...{ label: named('Asansör listesi'), edit: 'inline', lists: {}, filters: [], saved: [] },
   ...{ waits: null, form: null, arrangement: AS_DEFINED, sort: [], columns: [FLOORS] },
+  bin: true,
 }
 
 const LIFTS = at('m/lifts/lift_list')
@@ -101,6 +102,11 @@ const closing = (): boolean => {
   window.dispatchEvent(event)
   return event.defaultPrevented
 }
+
+it('"Silinenler" is closed until then: what is brought back is to be undone', async () => {
+  await type()
+  expect(button('Silinenler').disabled).toBe(true)
+})
 
 describe('the table is left before they are in a cell', () => {
   it.each([

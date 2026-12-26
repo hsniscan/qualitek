@@ -59,6 +59,8 @@ export interface Step {
   readonly isAgain?: true
   /** Of an unsure one: what was tried; left out: to open a record. */
   readonly wanted?: 'deletion' | 'return'
+  /** Of an unsure return: the record was seen where it was, and only by which operation nobody knows. */
+  readonly isBack?: true
   readonly of?: OtherType
 }
 
@@ -97,11 +99,13 @@ const isInBin = ({ kind, isUndone }: Step): boolean => deletes(kind, isUndone ? 
 
 /** With nothing that may not be there. */
 export const bare = (step: Step): Step => {
-  const { id, kind, view, record, place, isUndone, operation, cells, of, wanted, isAgain } = step
+  const { id, kind, view, record, place, isUndone, operation, cells } = step
+  const { of, wanted, isAgain, isBack } = step
   const own = {
     ...{ id, kind, view, record, place, isUndone, operation, cells },
     ...(wanted === undefined ? {} : { wanted }),
     ...(isAgain === undefined ? {} : { isAgain }),
+    ...(isBack === undefined ? {} : { isBack }),
   }
   return of === undefined ? own : { ...own, of }
 }
@@ -249,7 +253,8 @@ export const movedStep = (
     canDelete,
     of,
     did,
-  }: AddedRecord & { readonly did: WholeKind },
+    isBack = false,
+  }: AddedRecord & { readonly did: WholeKind; readonly isBack?: boolean },
 ): Steps => {
   const before = steps.all.find((one) => one.id === id)
   const next = before === undefined ? withTyping(steps, view) : steps
@@ -258,6 +263,7 @@ export const movedStep = (
     ...{ id, view, record, operation, place, isUndone: false, cells: [] },
     kind: operation === null ? 'unsure' : did,
     ...(operation === null && did !== 'opening' ? { wanted: did } : {}),
+    ...(isBack ? { isBack } : {}),
     ...(name === undefined ? {} : { name }),
     ...(canDelete === undefined ? {} : { canDelete }),
     ...(of === undefined ? {} : { of }),

@@ -177,7 +177,7 @@ test('a weld is deleted from its row and brought back', async ({ visitor, instal
     await expect(status(page)).toContainText('Geri alındı. W03 satırı geri geldi.')
     await expect(rowOf(page, 2)).not.toHaveClass(/is-deleted/)
     await page.keyboard.press('Control+y')
-    const again = asked(page, 'W03')
+    const again = asked(page, 'ISO-01001 / SP-01 / W03')
     await expect(again).toContainText('Geri aldığınız silmeyi yineliyorsunuz.')
     await button(again, 'Vazgeç').click()
     await expect(rowOf(page, 2)).not.toHaveClass(/is-deleted/)

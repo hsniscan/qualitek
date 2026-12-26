@@ -50,6 +50,10 @@ type Whole =
   | 'deletion_unsure'
   | 'return_unsure'
   | 'gone_before'
+  | 'returning'
+  | 'still_in_bin'
+  | 'returned_before'
+  | 'back_unanswered'
   | 'not_returned'
   | 'still_there'
   | 'not_deleted'
@@ -185,6 +189,10 @@ export function noticeText(
       case 'deletion_unsure':
       case 'return_unsure':
       case 'gone_before':
+      case 'returning':
+      case 'still_in_bin':
+      case 'returned_before':
+      case 'back_unanswered':
       case 'not_returned':
       case 'still_there':
       case 'not_deleted':
@@ -195,6 +203,8 @@ export function noticeText(
         return say(of(['none', 'none_redo']))
     }
   }
+  // It is on its way: nothing has failed.
+  if (stayed?.code === 'returning') return { done: wholeText('returning'), failed: '' }
   const failed =
     stayed === null
       ? ''
@@ -213,11 +223,14 @@ const isWhole = (code: UndoCode): code is Whole => !Object.hasOwn(REASONS, code)
 const capital = (text: string, locale: string): string =>
   `${text.slice(0, 1).toLocaleUpperCase(locale)}${text.slice(1)}`
 
-/** "W07" of "ISO-1001 / SP-02 / W07": where it stands the marked cell shows. */
-export function numberOf(writes: CellWrites, record: string, name?: string): string {
+/** The whole of it, as in every question whether a record is to be deleted: there is a W07 in many drawings. */
+export function wholeNumberOf(writes: CellWrites, record: string, name = ''): string {
   const typed = writes.isUnsavedRow(record) ? writes.numberIn(record) : writes.nameOf(record)
-  return (typed === '' ? (name ?? '') : typed).split(' / ').at(-1) ?? ''
+  return typed === '' ? name : typed
 }
+/** "W07" of "ISO-1001 / SP-02 / W07": where it stands the marked cell shows. */
+export const numberOf = (writes: CellWrites, record: string, name?: string): string =>
+  wholeNumberOf(writes, record, name).split(' / ').at(-1) ?? ''
 
 export const waitingText = ({ locale }: CellContext, way: Way, isOffline: boolean): string => {
   if (isOffline) return undoText(locale, way === 'undo' ? 'undo_waits' : 'redo_waits')

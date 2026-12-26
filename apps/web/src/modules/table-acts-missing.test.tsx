@@ -16,7 +16,7 @@ vi.mock('../record-acts/acts.ts', () => {
 const getContainer = setupDom()
 layOutGrids()
 
-it('"Sil" without what its question takes: that is said, and nothing is deleted', async () => {
+it('"Sil" and "Silinenler" without what they take: that is said, and nothing is deleted', async () => {
   const under = `/api/projects/${PROJECT_1}`
   const api = await openShell(
     withMenu({
@@ -63,4 +63,13 @@ it('"Sil" without what its question takes: that is said, and nothing is deleted'
   )
   expect(document.querySelector('dialog[open]')).toBeNull()
   expect(api.calls.some(({ key }) => key.endsWith('/delete'))).toBe(false)
+
+  // nor is the window of the deleted ones
+  await click(button('Silinenler'))
+  await act(() => vi.dynamicImportSettled())
+  await flush()
+  const notes = [...getContainer().querySelectorAll('.table-note[role="alert"]')]
+  expect(notes.map((one) => one.textContent)).toContain(
+    'Silinenler açılamadı. Bağlantınıza bakıp yeniden deneyin.',
+  )
 })

@@ -35,6 +35,9 @@ export type Outcome<T> =
 const AGAIN = 1
 const PAUSE_MS = 1_000
 
+/** They have waited for two answers already: so long for a third. */
+const LOOK_MS = 5_000
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** `send`: the same request each time. `wasLost`: it was sent before, and no answer came. */
@@ -58,3 +61,7 @@ export async function askSurely<T>(
     await sleep(PAUSE_MS)
   }
 }
+
+/** After no answer the record itself is looked at, which says more; null: that has none in time either. */
+export const lookAfter = <T>(read: () => Promise<ApiResult<T>>): Promise<ApiResult<T> | null> =>
+  Promise.race([askPatiently(read, () => true), sleep(LOOK_MS).then(() => null)])

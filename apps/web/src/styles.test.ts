@@ -241,6 +241,21 @@ describe('colour tokens', () => {
     expect(checked).toBeGreaterThan(50)
   })
 
+  it('keeps the word on a button that deletes a record readable, also while it takes no press', () => {
+    const [button, held] = ['.button-primary.button-danger', "[aria-disabled='true']"]
+    expect(values(button, 'background')).toEqual(['var(--color-error)'])
+    const opacity = Number(values(`${button}${held}`, 'opacity')[0])
+    const over = (at: number): string => {
+      const channel = Number.parseInt(token('color-error').slice(at, at + 2), 16)
+      return Math.round(channel * opacity + 255 * (1 - opacity))
+        .toString(16)
+        .padStart(2, '0')
+    }
+    const pale = `#${[1, 3, 5].map(over).join('')}`
+    for (const red of [token('color-error'), pale])
+      expect(contrast(token('color-surface'), red)).toBeGreaterThanOrEqual(4.5)
+  })
+
   // The pairs above say which colours may stand on which; these say who wears them.
   it.each([
     ['.muted', 'color', 'color-text-2'],

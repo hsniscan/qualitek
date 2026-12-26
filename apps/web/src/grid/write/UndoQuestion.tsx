@@ -6,7 +6,7 @@ import type { CellContext } from '../cell-value.ts'
 import { useWayBack } from './back-to-table.ts'
 import type { CellWrites } from './cell-writes.ts'
 import { undoText } from './messages-undo.ts'
-import { numberOf } from './undo-text.ts'
+import { wholeNumberOf } from './undo-text.ts'
 
 export interface UndoQuestionProps {
   readonly writes: CellWrites
@@ -30,7 +30,7 @@ export function UndoQuestion({ writes, context }: UndoQuestionProps): ReactEleme
   }, [isLeft, id, store])
   if (question === null || isLeft) return null
 
-  const row = numberOf(writes, question.record, question.name)
+  const row = wholeNumberOf(writes, question.record, question.name)
   const { of, was } = question
   const about =
     was !== undefined
@@ -52,6 +52,7 @@ export function UndoQuestion({ writes, context }: UndoQuestionProps): ReactEleme
       confirmLabel={undoText(locale, 'ask_yes')}
       cancelLabel={undoText(locale, 'ask_no')}
       pending={false}
+      isDeleting
       onConfirm={() => {
         answer(true)
       }}

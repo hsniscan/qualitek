@@ -31,6 +31,32 @@ describe('holding', () => {
   })
 })
 
+it('only a question that deletes a record has the red button', () => {
+  const place = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(place)
+  const isRed = (isDeleting?: true): boolean | undefined => {
+    act(() => {
+      root.render(
+        <ConfirmDialog
+          {...{ title: 'T', confirmLabel: 'Evet', cancelLabel: 'Hayır', pending: false }}
+          {...(isDeleting === true && { isDeleting })}
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        >
+          <p>?</p>
+        </ConfirmDialog>,
+      )
+    })
+    expect(place.querySelectorAll('.button-secondary.button-danger')).toHaveLength(0)
+    return place.querySelector('.button-primary')?.classList.contains('button-danger')
+  }
+  expect([isRed(), isRed(true)]).toEqual([false, true])
+  act(() => {
+    root.unmount()
+  })
+  place.remove()
+})
+
 describe('a question that is held', () => {
   const said: string[] = []
   function Question({ isCancelHeld = false }: { readonly isCancelHeld?: boolean }): ReactElement {

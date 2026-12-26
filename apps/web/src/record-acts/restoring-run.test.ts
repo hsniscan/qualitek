@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../api/contract.ts'
-import type { WroteRecord } from '../api/records-client.ts'
+import type { ReadRecord, WroteRecord } from '../api/records-client.ts'
 import { held, noticeOf, saved, seenIn, stored, undo, type Held } from '../grid/write/test-held.ts'
 import { answer, erase, isDeleted, readOf } from '../grid/write/test-window.ts'
 import { failure, PERSON, VIEW } from '../grid/write/test-writes.ts'
@@ -31,6 +31,8 @@ interface Asked extends Held {
   hold: Promise<void> | null
   /** Nor is the record itself read. */
   isSilent: boolean
+  /** What the next looks at a record are answered. */
+  readonly reads: (ApiResult<ReadRecord> | Promise<ApiResult<ReadRecord>>)[]
 }
 /** Others have deleted r1, r2 and r3; `before` that. */
 async function asked(before?: (one: Held) => Promise<void>): Promise<Asked> {
@@ -61,7 +63,9 @@ async function asked(before?: (one: Held) => Promise<void>): Promise<Asked> {
       return failure('network_error')
     },
     read: (record) =>
-      Promise.resolve(all.isSilent ? failure('network_error') : readOf(one, record)),
+      Promise.resolve(
+        all.reads.shift() ?? (all.isSilent ? failure('network_error') : readOf(one, record)),
+      ),
     onSession: (whose) => {
       told.push(`session: ${whose}`)
       return Promise.resolve()
@@ -70,7 +74,7 @@ async function asked(before?: (one: Held) => Promise<void>): Promise<Asked> {
     onEnd: () => told.push('closed'),
   })
   const all: Asked = {
-    ...{ ...one, run, sent, answers, told, hold: null, isSilent: false },
+    ...{ ...one, run, sent, answers, told, hold: null, isSilent: false, reads: [] },
     press: (record = 'r1') => {
       run.press({ id: record, key: `A / ${record}` })
     },
@@ -260,10 +264,65 @@ describe('no answer', () => {
     expect(noticeOf(one)).toMatchObject({ record: 'r1', moved: 'return', stayed: null })
     // it is drawn as any other row again
     expect(one.store.seen().deleted.has('r1')).toBe(false)
+    // that it is there is known also when its name is not to be shown any more
+    one.store.forgetRead()
     undo(one)
-    expect(noticeOf(one)).toMatchObject({ stayed: { code: 'return_unsure' } })
+    expect(noticeOf(one)).toMatchObject({ stayed: { code: 'back_unanswered' } })
     expect(one.undos).toEqual([])
   })
+
+  it('it is there, and somebody has deleted it since: nobody knows of it any more', async () => {
+    const one = await asked()
+    one.answers.push('lost after it was done', failure('network_error'), failure('network_error'))
+    one.press()
+    await pass(PAUSE_MS)
+    one.server.remove('r1')
+    one.store.foundDeleted('r1')
+    one.store.forgetRead()
+    undo(one)
+    expect(noticeOf(one)).toMatchObject({ stayed: { code: 'return_unsure' } })
+  })
+
+  it('it is there, but by somebody else: that is said, and it is nothing they did', async () => {
+    const one = await asked()
+    one.answers.push(failure('network_error'), failure('network_error'))
+    one.press()
+    one.server.backByOther('r1')
+    await pass(PAUSE_MS)
+    expect([one.stage(), one.sent.length, noticeOf(one)]).toEqual([{ is: 'there' }, 3, null])
+  })
+
+  it('looking at it takes five seconds at most, and a busy server is asked again', async () => {
+    const one = await asked()
+    one.answers.push(failure('network_error'), failure('network_error'))
+    one.reads.push(new Promise(() => undefined))
+    one.press()
+    await pass(PAUSE_MS + 4_999)
+    expect(one.stage()?.is).toBe('sent')
+    await pass(1)
+    expect(one.stage()).toEqual({ is: 'unknown' })
+    one.answers.push('lost after it was done', failure('network_error'))
+    one.reads.push(failure('service_busy'))
+    await pass(HOLD_MS)
+    one.press()
+    await pass(PAUSE_MS + 3_000)
+    expect([one.stage()?.is, one.reads.length]).toEqual(['back', 0])
+  })
+
+  // What the server says before it looks whether it has done it already
+  it.each(['forbidden', 'project_archived'] as const)(
+    'tried again, and %s now: that says nothing of the one before',
+    async (code) => {
+      const one = await unknown()
+      one.answers.push(failure(code))
+      one.press()
+      await pass(PAUSE_MS)
+      expect(one.stage()).toEqual({ is: 'unknown' })
+      one.run.close()
+      undo(one)
+      expect(noticeOf(one)).toMatchObject({ way: 'undo', stayed: { code: 'return_unsure' } })
+    },
+  )
 
   it('and it is still in the bin: that is said, and nothing is told as done; again it is the same request', async () => {
     const one = await asked()
@@ -277,6 +336,30 @@ describe('no answer', () => {
     expect(new Set(one.sent.map(({ requestId }) => requestId))).toEqual(new Set(['request-0']))
     expect([one.stage()?.is, one.server.moves]).toEqual(['back', ['r1 there']])
   })
+
+  it.each(['close', 'leave'] as const)(
+    'in the bin when it was looked at, and it comes late (%s): "Undo" stops there and leaves the older cell',
+    async (how) => {
+      const one = await asked((store) => saved(store, 'r2', 'day', 'D1'))
+      one.answers.push(failure('network_error'), failure('network_error'))
+      one.press()
+      if (how === 'leave') one.run.leave()
+      await pass(PAUSE_MS)
+      one.run.close()
+      expect(noticeOf(one)).toMatchObject({ record: 'r1', stayed: { code: 'still_in_bin' } })
+      expect(one.told).toEqual(
+        how === 'leave' ? ['closed', 'read again'] : ['read again', 'closed'],
+      )
+      // the server comes to it only now
+      const { requestId = '' } = one.sent[0] ?? {}
+      const late = { requestId, person: PERSON, columns: VIEW.columns }
+      await one.server.bringBack('', '', 'r1', late)
+      expect(isDeleted(one)).toBe(false)
+      undo(one)
+      expect(noticeOf(one)).toMatchObject({ way: 'undo', stayed: { code: 'return_unsure' } })
+      expect(one.undos).toEqual([])
+    },
+  )
 
   it('nobody knows: that is said; asked once more it is the same request', async () => {
     const one = await unknown()
@@ -315,29 +398,46 @@ describe('no answer', () => {
 })
 
 describe('the window is closed', () => {
-  it('with something on its way it goes once that is back', async () => {
+  it('at once, with something on its way: the line says so, and then what came of it', async () => {
     const one = await asked()
     one.answers.push('lost after it was done')
     one.press()
     await pass(0)
     one.run.close()
-    expect(one.told).toEqual([])
+    expect(one.told).toEqual(['closed'])
+    expect(noticeOf(one)).toMatchObject({ record: 'r1', stayed: { code: 'returning' } })
     await pass(PAUSE_MS)
-    expect(one.told).toEqual(['read again', 'closed'])
+    expect(one.told).toEqual(['closed', 'read again'])
+    expect(noticeOf(one)).toMatchObject({ record: 'r1', moved: 'return', stayed: null })
+    // closed by the browser as well, it is as if once
+    one.run.close()
+    one.run.leave()
+    expect(one.told).toHaveLength(2)
   })
 
-  it('and stays when it did not come back: that is to be read', async () => {
+  it('of several what did not come back is said last: only one of them stays in the line', async () => {
     const one = await asked()
-    one.answers.push(failure('network_error'), failure('key_taken'))
-    one.press()
+    one.answers.push(failure('key_taken'))
+    one.press('r1')
+    one.press('r3')
+    one.run.close()
     await pass(0)
-    // closed by the browser again and again, it is as if once
+    expect(one.server.moves).toEqual(['r3 there'])
+    expect(noticeOf(one)).toMatchObject({ record: 'r1', stayed: { code: 'not_returned' } })
+    undo(one)
+    expect(seenIn(one).question?.record).toBe('r3')
+  })
+
+  it('and somebody else has brought it back: that is said, and is nothing to be undone', async () => {
+    const one = await asked((store) => saved(store, 'r2', 'day', 'D1'))
+    one.server.backByOther('r1')
+    one.press()
     one.run.close()
-    one.run.close()
-    await pass(PAUSE_MS)
-    expect([one.stage(), one.told]).toEqual([{ is: 'refused', reason: 'key_taken' }, []])
-    one.run.close()
-    expect(one.told).toEqual(['closed'])
+    await pass(0)
+    expect(noticeOf(one)).toMatchObject({ record: 'r1', stayed: { code: 'returned_before' } })
+    expect(one.told).toEqual(['closed', 'read again'])
+    undo(one)
+    expect(one.lastUndo().record?.id).toBe('r2')
   })
 
   it('taken away with the page, what is on its way is still told, and what waited is done', async () => {
@@ -390,11 +490,11 @@ describe('the window is closed', () => {
       'still in the bin',
       [failure('network_error'), failure('network_error')],
       false,
-      'not_returned',
+      'still_in_bin',
     ],
     ['unknown', ['lost after it was done', failure('network_error')], true, 'return_unsure'],
   ] as const)(
-    'taken away with the page, %s: that is said under the table, and older cells stay',
+    'taken away with the page, %s: that is said under the table, and older cells stay as long as it may be back',
     async (_name, answers, isSilent, code) => {
       const one = await asked((store) => saved(store, 'r2', 'day', 'D1'))
       one.answers.push(...answers)
@@ -403,7 +503,7 @@ describe('the window is closed', () => {
       one.run.leave()
       await pass(PAUSE_MS)
       expect(noticeOf(one)).toMatchObject({ record: 'r1', name: 'A / r1', stayed: { code } })
-      if (code !== 'return_unsure') return
+      if (code === 'not_returned') return
       undo(one)
       expect([noticeOf(one)?.stayed?.code, one.undos]).toEqual(['return_unsure', []])
     },
@@ -430,11 +530,46 @@ describe('it is not theirs to do', () => {
     one.press('r1')
     one.press('r2')
     await pass(0)
+    // the next one is not sent, and that is said as well
     expect([one.stage('r1'), one.stage('r2')]).toEqual([
       { is: 'refused', reason: 'person_changed' },
-      undefined,
+      { is: 'refused', reason: 'person_changed' },
     ])
     expect([one.told, one.sent.length, noticeOf(one)]).toEqual([['session: other'], 1, null])
+  })
+
+  it('and what waited to be asked again is still what nobody knows', async () => {
+    const one = await asked()
+    one.isSilent = true
+    one.answers.push('lost after it was done', failure('network_error'))
+    one.press('r1')
+    await pass(PAUSE_MS)
+    await pass(HOLD_MS)
+    one.answers.push(failure('person_changed'))
+    one.press('r2')
+    one.press('r1')
+    await pass(0)
+    expect([one.stage('r2'), one.stage('r1')]).toEqual([
+      { is: 'refused', reason: 'person_changed' },
+      { is: 'unknown' },
+    ])
+    one.run.close()
+    undo(one)
+    expect(noticeOf(one)).toMatchObject({ record: 'r1', stayed: { code: 'return_unsure' } })
+  })
+
+  it('the page is left, and nobody is signed in any more: they are not sent there, and it is said', async () => {
+    const one = await asked((store) => saved(store, 'r2', 'day', 'D1'))
+    one.answers.push(failure('not_authenticated'))
+    one.press('r1')
+    one.press('r3')
+    one.run.leave()
+    await pass(0)
+    expect([one.told, one.sent.length]).toEqual([['closed'], 1])
+    expect(noticeOf(one)).toMatchObject({ record: 'r3', stayed: { code: 'not_returned' } })
+    // neither of them is there to be undone
+    undo(one)
+    expect(one.lastUndo().record?.id).toBe('r2')
   })
 
   it('after an answer that was lost nobody knows of the one before', async () => {
@@ -444,6 +579,45 @@ describe('it is not theirs to do', () => {
     await pass(PAUSE_MS)
     expect(one.stage()).toEqual({ is: 'unknown' })
   })
+})
+
+describe('what it is called', () => {
+  it('its number has changed since it was deleted: the new one is said', async () => {
+    const one = await asked()
+    const { server } = one
+    one.answers.push({
+      ok: true,
+      data: {
+        ...{ operationId: 'op', warnings: [] },
+        record: { id: 'r1', version: 3, key: 'B / r1', closed: [], values: {} },
+      },
+    })
+    server.backByOther('r1')
+    one.press()
+    await pass(0)
+    expect(one.stage()).toEqual({ is: 'back', key: 'B / r1', lost: [] })
+    expect(noticeOf(one)?.name).toBe('B / r1')
+  })
+
+  it.each(['not back', 'back'] as const)(
+    '%s: by its name when the rights were read anew before the press, and by none after it',
+    async (what) => {
+      const ask = async (when: 'before' | 'after'): Promise<Asked> => {
+        const one = await asked()
+        if (what === 'not back') one.answers.push(failure('key_taken'))
+        if (when === 'before') one.store.forgetRead()
+        one.press()
+        if (when === 'after') one.store.forgetRead()
+        one.run.leave()
+        await pass(0)
+        return one
+      }
+      const isOfR1 = expect.stringContaining('r1') as unknown
+      expect(noticeOf(await ask('before'))).toMatchObject({ record: 'r1', name: isOfR1 })
+      const { record, name } = noticeOf(await ask('after')) ?? {}
+      expect([record, name]).toEqual([null, undefined])
+    },
+  )
 })
 
 it('what they had typed into it before it was deleted is saved then, or said', async () => {

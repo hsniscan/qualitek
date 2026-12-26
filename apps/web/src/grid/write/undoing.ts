@@ -250,8 +250,10 @@ function workedOn(state: WriteState, press: Press, now: number): WriteState {
   // Typed over, or tried again: what stands there now nobody has asked to be undone.
   if (step.place !== press.place) return fall('no_longer', true)
   if (step.kind === 'unsure') {
-    const isGone = step.wanted === 'deletion' && state.deleted.has(step.record)
-    return fall(isGone ? 'gone_before' : UNSURE[step.wanted ?? 'opening'])
+    const isInBin = state.deleted.has(step.record)
+    if (step.wanted === 'deletion' && isInBin) return fall('gone_before')
+    if (step.isBack === true && !isInBin) return fall('back_unanswered')
+    return fall(UNSURE[step.wanted ?? 'opening'])
   }
   // It was not saved when they pressed, so nobody was asked; now it is, and it would be deleted.
   if (deletes(step.kind, press.way) && press.question !== 'yes') return fall('opening', true)

@@ -6,7 +6,7 @@ import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { RecordActs } from '../record-acts/acts.ts'
 import type { AskDeleted, BinList } from '../record-acts/bin-list.ts'
 import type { RestoringRun } from '../record-acts/restoring-run.ts'
-import { TrashIcon } from '../ui/icons.tsx'
+import { PutBackIcon } from '../ui/icons.tsx'
 import { useLate } from '../ui/use-late.ts'
 import { canBin, loadActs } from './use-row-acts.tsx'
 
@@ -56,10 +56,12 @@ export function useDeletedRecords(props: DeletedRecordsProps): DeletedRecordsAro
     setIsAsked(false)
   })
 
+  /** All of them: also of one whose window has gone something may still be on its way. */
+  const runs = useRef<readonly RestoringRun[]>([])
   const begin = (parts: RecordActs): void => {
     if (writes === null || open !== null) return
     const columns = parts.columnsAsked(view)
-    const list = parts.createBinList({ ask, columns: parts.sentenceColumns(view) })
+    const list = parts.createBinList({ ask, columns: parts.columnsOfBin(view) })
     const run = parts.createRestoringRun({
       ...{ store: writes.store, view: writes.view, onReturned },
       send: (record, requestId) =>
@@ -71,10 +73,10 @@ export function useDeletedRecords(props: DeletedRecordsProps): DeletedRecordsAro
       },
       onEnd: () => {
         list.stop()
-        // One that ends late is not to close another one.
-        setOpen((last) => (last?.run === run ? null : last))
+        setOpen(null)
       },
     })
+    runs.current = [...runs.current, run]
     list.more()
     setOpen({ list, run, id: crypto.randomUUID() })
   }
@@ -90,14 +92,9 @@ export function useDeletedRecords(props: DeletedRecordsProps): DeletedRecordsAro
   }, [isAsked, part])
 
   // The table is taken away under it: what is on its way goes on, and the queue is still told what came of it.
-  const openNow = useRef<Open | null>(null)
-  useEffect(() => {
-    openNow.current = open
-  }, [open])
   useEffect(
     () => () => {
-      openNow.current?.list.stop()
-      openNow.current?.run.leave()
+      for (const run of runs.current) run.leave()
     },
     [],
   )
@@ -116,7 +113,7 @@ export function useDeletedRecords(props: DeletedRecordsProps): DeletedRecordsAro
         }}
       >
         {/* One of the two is seen, as there is room (grid-filters.css). */}
-        <TrashIcon />
+        <PutBackIcon />
         <span>{t('grid_bin')}</span>
       </button>
     ) : null,

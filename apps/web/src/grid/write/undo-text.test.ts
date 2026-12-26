@@ -234,6 +234,18 @@ describe('what was not', () => {
     expect(why('not_deleted', { record: null })).toMatch(/^Kayıt silinmedi\. /)
   })
 
+  it('of a return: on its way, looked for in vain, by somebody else, and back without an answer', () => {
+    const stayed = { code: 'returning', cells: [] } as const
+    expect(say({ stayed })).toEqual({ done: 'W07 geri getiriliyor…', failed: '' })
+    expect(why('still_in_bin')).toBe(
+      'W07 henüz geri gelmedi: cevap gelmedi, az önce bakıldığında silinmişler arasındaydı.',
+    )
+    expect(why('returned_before')).toBe('W07 bu arada geri getirilmiş.')
+    expect(why('back_unanswered')).toMatch(/^W07 geri geldi; .* “Satır işlemleri”ni kullanın\.$/)
+    for (const code of ['still_in_bin', 'returned_before', 'back_unanswered'] as const)
+      expect(why(code, { record: null })).toMatch(/^Kayıt /)
+  })
+
   it('of a record that is back without one of its links', () => {
     const { done, failed } = say({
       ...{ opening: { isDone: true }, way: 'redo' },
@@ -269,9 +281,13 @@ describe('every code', () => {
     for (const locale of ['tr', 'en'] as const)
       for (const way of ['undo', 'redo'] as const)
         for (const code of UNDO_CODES) {
-          const { failed } = say({ way, stayed: { code, cells: [{ spot }] } }, undefined, locale)
-          expect(failed, `${code} ${way} ${locale}`).toMatch(/^[^{}]{12,}[.]$/u)
-          expect(failed).not.toMatch(/undefined|_/)
+          const said = say({ way, stayed: { code, cells: [{ spot }] } }, undefined, locale)
+          // What is still on its way has not failed, and has no end yet.
+          const [text, other] =
+            code === 'returning' ? [said.done, said.failed] : [said.failed, said.done]
+          expect(text, `${code} ${way} ${locale}`).toMatch(/^[^{}]{12,}[.…]$/u)
+          expect(text).not.toMatch(/undefined|_/)
+          expect(other).toBe('')
         }
   })
 })

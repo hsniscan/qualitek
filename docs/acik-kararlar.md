@@ -234,6 +234,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 130. **Satır silme.** Üç soruda da öneriyi seçtiniz. Kayıt: karar 0023, "NK-3".
      - Yanlış silinen kayıt sonradan da geri gelir: tabloda "Silinenler" penceresi olur, silme yetkisi olan görür.
      - Weld date yazılmış kaynak da silinebilir; program her silmede olduğu gibi önce sorar.
+     - Silen sorulardaki "Kaydı sil" düğmesi kırmızı (26 Aralık 2026).
      - Satırlar şimdilik tek tek silinir. Birden çok satırı birlikte silmek, toplu düzenleme ya da Excel yüklemesiyle gelir.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)

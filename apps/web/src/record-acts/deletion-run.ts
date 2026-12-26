@@ -4,8 +4,7 @@ import type { ReadRecord, RecordDeletion, WroteRecord } from '../api/records-cli
 import type { GridRow } from '../grid/types.ts'
 import type { WriteStore } from '../grid/write/write-store.ts'
 import type { WriteView } from '../grid/write/write-state.ts'
-import { askPatiently } from '../modules/patience.ts'
-import { askSurely, type Outcome } from '../modules/sure-request.ts'
+import { askSurely, lookAfter, type Outcome } from '../modules/sure-request.ts'
 import { createHold } from '../ui/hold.ts'
 
 // One question whether a record is to be deleted, and what comes of it (decision 0023, NK-3 §2). It knows no React. The
@@ -78,15 +77,6 @@ interface Request {
   /** Of the queue, before it was sent first. */
   readonly turn: number
 }
-
-/** They have waited for two answers already: so long for a third. */
-const LOOK_MS = 5_000
-const nothingAfter = (ms: number): Promise<null> =>
-  new Promise((resolve) => {
-    setTimeout(() => {
-      resolve(null)
-    }, ms)
-  })
 
 const asRow = ({ id, version, key, values, closed, can }: ReadRecord): GridRow => ({
   ...{ id, version, values, closed, key: key ?? '' },
@@ -229,7 +219,7 @@ export function createDeletionRun(options: DeletionOptions): DeletionRun {
       return
     }
     // The record itself says more. It being there does not say that the request never came through: it may come late.
-    const there = await Promise.race([askPatiently(read, () => true), nothingAfter(LOOK_MS)])
+    const there = await lookAfter(read)
     if (there?.ok === true && there.data.version === version) {
       settle(outcome, mine, true)
       return
