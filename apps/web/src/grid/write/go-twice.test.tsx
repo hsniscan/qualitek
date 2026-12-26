@@ -168,6 +168,35 @@ describe('"Hücreye git", pressed twice', () => {
     ])
   })
 
+  it('to one cell and then to another of its row: what is in the first is not written into that', async () => {
+    const woods = await openWoods()
+    await refused(2, 'Boy', 'abc')
+    click(at(2, 'Dikim tarihi'))
+    type('def')
+    press('Enter')
+    press('Escape')
+    await settle()
+    const wayTo = (name: string): HTMLElement => {
+      const line = all('.problem-line').find((one) => one.textContent.includes(name))
+      const way = [...(line?.querySelectorAll('button') ?? [])].find(
+        (one) => one.textContent === 'Hücreye git',
+      )
+      if (way === undefined) throw new Error(`no way to ${name}`)
+      return way
+    }
+    pressOn(wayTo('Boy'))
+    typeInto('12')
+    pressOn(wayTo('Dikim tarihi'))
+    expect([standsAt(), box()?.value, isInBox()]).toEqual(['A2 · Dikim tarihi', 'def', true])
+    typeInto('01.02.2026')
+    press('Enter')
+    await settle()
+    expect(changes(woods)).toEqual([
+      ['tree-2', { height: 12 }],
+      ['tree-2', { planted: '2026-02-01' }],
+    ])
+  })
+
   it('also where the cell was lost in the middle of a text (writing-random, 70014)', async () => {
     const woods = await openWoods()
     click(at(2, 'Açıklama'))

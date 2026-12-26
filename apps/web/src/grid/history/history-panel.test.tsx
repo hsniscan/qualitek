@@ -489,6 +489,10 @@ describe('on a phone', () => {
     tap(at(2, 'Boy'))
     await arrive()
     tap(at(2, 'Boy'))
+    // It takes no press before that (use-quiet.ts).
+    await vi.waitFor(() => {
+      expect(inSheet()?.getAttribute('aria-disabled')).toBeNull()
+    })
     click(inSheet() ?? document.body)
     await arrive()
     click(button('Geçmişi kapat'))

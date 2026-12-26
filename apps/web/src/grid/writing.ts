@@ -24,6 +24,8 @@ export interface EditStart extends Typing {
   readonly run: string
   /** Opened with a finger: its box is not in the cell but in a sheet at the foot of the screen. */
   readonly isSheet?: true
+  /** Come to from the sheet before it: the buttons lie where they lay, and are pressed as fast as anybody likes. */
+  readonly isOnward?: true
   /** Opened on the page of a new row: what that row is called there. Enter says nothing of the row, its buttons do. */
   readonly ofRow?: string
 }

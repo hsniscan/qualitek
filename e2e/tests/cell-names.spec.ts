@@ -473,4 +473,36 @@ test('a phone: the second touch opens a sheet that stays over the keyboard and i
       await expect(sheet).toBeHidden()
     }
   })
+
+  await test.step('two quick touches on "Hücreye git" lead to that cell, and not to the one beside it', async () => {
+    await open(6, 'Diameter')
+    await cellBox(page).fill('geniş')
+    await button(sheet, 'Kaydet').tap()
+    await problems(page, 1).tap()
+    const way = await button(page, 'Hücreye git').boundingBox()
+    if (way === null) throw new Error('not on the page')
+    // By their place, as a finger does it: `tap` of a button waits until that can be pressed.
+    const [x, y] = [way.x + way.width / 2, way.y + way.height / 2]
+    await page.touchscreen.tap(x, y)
+    await page.touchscreen.tap(x, y)
+    const under = await page.evaluate(
+      (at) => document.elementFromPoint(at.x, at.y)?.closest('button')?.ariaLabel,
+      { x, y },
+    )
+    expect(under, 'the arrow of the sheet lies where the button was').toBe('Sonraki hücre')
+    await expect(sheet.getByRole('heading')).toHaveText('W07 · Diameter')
+    await expect(cellBox(page)).toBeFocused()
+    await expect(cellBox(page)).toHaveValue('geniş')
+    // What is typed right away is written right away, and the arrows go on as fast as they are pressed.
+    await cellBox(page).fill('9')
+    const next = await button(sheet, 'Sonraki hücre').boundingBox()
+    if (next === null) throw new Error('no arrow')
+    for (let i = 0; i < 2; i += 1)
+      await page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2)
+    await expect(sheet.getByRole('heading')).toContainText('W07 · ')
+    await expect(sheet.getByRole('heading')).not.toHaveText(/Diameter|Wall thickness/)
+    await button(sheet, 'Vazgeç').tap()
+    await says(page, 6, 'Diameter', '9 in')
+    await saved(page)
+  })
 })
