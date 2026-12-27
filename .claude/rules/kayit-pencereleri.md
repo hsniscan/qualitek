@@ -1,0 +1,15 @@
+---
+paths:
+  - 'apps/web/src/form/**'
+  - 'apps/web/src/modules/**'
+  - 'apps/web/src/record-acts/**'
+  - 'libs/engine/src/access/form-*.ts'
+  - 'tools/fixtures/made_up_packages/**'
+---
+
+# Kayıt pencereleri
+
+- Onun penceresi `form/OpenRecordDialog.tsx`, `RecordFormDialog`'un üstündedir: pencere kurulduktan sonra gelen hiçbir cevap düğmeyi, odağı ya da Enter'ın anlamını değiştirmez. Zorunlulardan ve firmadan başka yalnız satıra değer veren alanları (`from`) sorar; bağ olanın numarası yazılır, "Aç"ta `form/linked-fields.ts` arar. Testte açılabilen tablo `grid/write/test-opening.tsx` ile kurulur.
+- Kayıt ekleme penceresi (NK-2, `docs/kararlar/0023-ndt-kural-kaliplari.md` §3): `apps/web/src/form/`; bir türün `form` görünümünü çizer, tür ve paket bilmez. Bütün sözler ve denetimler `FormDefinition` ile gelir (`types.ts`): `ranges` ve `oneOf` tanımdaki `lookup` kurallarından çıkar, ekranda uydurulmaz. Sayı ve metin tablonun okuyucusuyla okunur (`grid/write/`, `readCell`): pencere de 3/4 yazımını alır, iki anlama gelen sayıyı tahmin etmez. Ret cümlesi `problem-text.ts` içindedir: tablonunkini kullanır, hücreden ya da sütundan söz edenin yerine kendi cümlesini koyar. Cümleyi motorun `sentenceOf` işlevi kurar. Web motoru yalnız `@qualitek/engine/records` girişinden alır (`web-entry.test.ts`). Kaydedilemeyen kaydın cümlesi yerine nedeni durur (`reason.ts`). Cevabı kaybolan denemeden sonra pencere "kaydedilmedi" demez, kapanırken sayfaya `onClose(true)` ile haber verir. Metinler `messages-form.ts` içindedir, `messages.ts` dosyasına katılmaz.
+- Formun kişiye özel tanımı ve sayfası (NK-2b, aynı karar §3 "Sayfaya bağlanması"): `libs/engine/src/access/form-compile.ts` (sürüm başına) ve `form-definition.ts` (kişi başına); tablonun cevabında `form` ile gelir (`gate.ts`). Kişinin görmediği ya da yazamadığı alanın yolu ve adı orada hiç yoktur; cevaba yeni bir ad ekleyen iş `form-hidden.test.ts` tablosuna satırını yazar. Bir iş akışı adımının formu ekleme formu sayılmaz. Düğmeyi, pencereyi ve kaydı `apps/web/src/modules/use-add-record.tsx` bağlar; pencerenin kodu ilk sayfayla değil tabloyla yüklenir (`import()`; `form/` içinden yalnız `fillable.ts` ve tipler doğrudan alınır). İki satırın aynı kayda uyup uymadığını yalnız motorun `canFitOne` işlevi söyler. Uçtan uca geçerli uydurma paketler `tools/fixtures/made_up_packages/` içindedir (API testinde `madeUpPackages()`, tarayıcı testinde `packagesFolder: MADE_UP_PACKAGES`); içeriği değişince `catalog.lock.json` da güncellenir.
+- Kaydı penceresinde değiştirmek (NK-3c, karar 0023, "3c'nin notları"): ekleme penceresinin aynısıdır (`RecordFormDialog`, `changing`), ikinci bir form yazılmaz. Kutularda ne durduğunu, hangisinin yazıldığını ve başkasının neyi değiştirdiğini yalnız `form/over-record.ts`, neyin gideceğini `readDraft` (`changes`) söyler. İsteği yalnız `form/change-run.ts` gönderir, sonucunu kuyruğa `store.changed` ile bildirir (`grid/write/window-change.ts`); sonucu bilinmeyen istek öğrenilmeden yeni değer gönderilmez. Forma, pencerede kutusu olmayan bir alan gelirse adı `elsewhere` ile söylenir (`form-hidden.test.ts`).
