@@ -838,6 +838,7 @@ Testler: `libs/engine/tests/arrange/`, `tables/arrange.test.ts`, `db/tests/table
 - Düzen bütün roller için tektir; role göre ayrı düzen yoktur.
 - Haberde "Tamam"a basan ya da ekranını yeniden değiştiren kişinin eski düzeni, geri almayla dönmez.
 - Gizli sütun yeni satıra önceki satırdan ya da bağdan gelmeyi sürdürür (karar 139'un aynısı, artık herkes için); özet bunu söyler.
+- Kişisel düzenin okunup yazılması kilitsiz iki çağrıdır: eski ve yeni `id` taşıyan iki kayıt tam aynı anda gelirse eskisi yenisini ezebilir. Sonuç yalnız o kişinin düzeninin sıfırlanması ve haberin yeniden çıkmasıdır.
 - Yöneticinin kendi rolünden gizli sütunun adı, "Tabloyu düzenle"nin bugünkü listesindeki gibi burada da görünür.
 
 ## Parçalar
