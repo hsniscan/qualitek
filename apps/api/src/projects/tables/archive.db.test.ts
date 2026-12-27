@@ -427,6 +427,16 @@ describe('the list of what was taken away', () => {
     expect(await told(own)).toEqual([['noi_no', undone.at, nameOf(place)], list[0]])
   })
 
+  it('of these records alone: a column of the same id that went from others is another one', async () => {
+    const place = await readyPlace(app)
+    const own = designer(app, place, place)
+    const line = await own.archive('area', 'line_grid')
+    const ncr = await own.archive('area', 'ncr_grid')
+    expect(await listOf(own, 'line_grid')).toMatchObject([{ field: 'area', at: line.at }])
+    expect(await listOf(own, 'ncr_grid')).toMatchObject([{ field: 'area', at: ncr.at }])
+    expect(line.at).not.toBe(ncr.at)
+  })
+
   it('and of a name that is in use by now, that it comes back under another one', async () => {
     const place = await readyPlace(app)
     const own = designer(app, place, place)
