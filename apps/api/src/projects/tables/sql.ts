@@ -8,10 +8,10 @@ import { label, onlyRow, readRow, readRows, uuid } from '../../people/rows.ts'
 import type { StoredChange } from '../roles/change-sql.ts'
 import { ACTIVATE_FAILURES } from './outcomes.ts'
 
-const told = z.object({
-  action: z.enum(['add_column', 'rename_column', 'archive_column', 'restore_column', 'revert']),
-  view: z.string(),
-  type: z.string(),
+const at = { view: z.string(), type: z.string() }
+const ofColumn = z.object({
+  action: z.enum(['add_column', 'rename_column', 'archive_column', 'restore_column']),
+  ...at,
   field: z.string(),
   /** Of add_column: the column as it was asked for, without the id it was given. */
   column: z.custom<JsonValue>((value) => value !== undefined).optional(),
@@ -20,8 +20,24 @@ const told = z.object({
   /** Of rename_column: the name of before. */
   was: label.optional(),
 })
+const paths = z.array(z.string())
+const ofLayout = z.object({
+  action: z.literal('arrange_columns'),
+  ...at,
+  /** As it was asked for, without the id it was given. */
+  asked: z.object({ order: paths, hidden: paths }),
+  /** Of the columns: how many were moved, hidden from the start, and shown again. */
+  counts: z.object({ moved: z.number(), hidden: z.number(), shown: z.number() }),
+})
+/** `field`: of the change that was taken back; left out when that was of no one column. */
+const ofRevert = z.object({ action: z.literal('revert'), ...at, field: z.string().optional() })
+const told = z.discriminatedUnion('action', [ofColumn, ofLayout, ofRevert])
 /** What a change of a table says about itself in `impact`. */
 export type StoredTable = z.output<typeof told>
+
+/** The one column it is about; undefined: of none, or of many. */
+export const fieldOf = (change: StoredTable): string | undefined =>
+  change.action === 'arrange_columns' ? undefined : change.field
 
 /** Null: the patch is not about a table. */
 export const tableOf = (patch: StoredChange): StoredTable | null =>
@@ -40,7 +56,7 @@ export async function isColumnUsed(
   tx: ScopedDb,
   projectId: string,
   patchId: string,
-  { type, field }: StoredTable,
+  { type, field }: { readonly type: string; readonly field: string },
 ): Promise<boolean> {
   const { rows } = await sql`
     select public.app_column_is_written(p.project_id, ${type}, ${field}, p.decided_at) as used

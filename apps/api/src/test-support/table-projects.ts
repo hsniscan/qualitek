@@ -86,6 +86,19 @@ export interface Change {
 
 type Asked = Readonly<Record<string, unknown>>
 
+/** What the panel says of the arrangement everybody has. */
+export interface Layout {
+  readonly columns: readonly {
+    readonly path: string
+    readonly label: Readonly<Record<string, string>>
+    readonly top?: { readonly id: string }
+    readonly frozen?: true
+    readonly needed?: true
+  }[]
+  readonly hidden: readonly string[]
+  readonly ready: readonly string[]
+}
+
 /** Everything a change of a table is asked with, for one place and person. */
 export interface Designer {
   readonly design: (view?: string) => Promise<Answer>
@@ -107,6 +120,11 @@ export interface Designer {
   /** Those that must go through. */
   readonly archive: (field: string, view?: string) => Promise<Change>
   readonly restore: (field: string, over?: object, view?: string) => Promise<Change>
+  /** The arrangement for everybody: what the table has now, but for what `over` says. */
+  readonly arranging: (over?: object, view?: string) => Promise<Asked>
+  readonly sendLayout: (body: object, view?: string) => Promise<Answer>
+  /** One that must go through. */
+  readonly arrange: (over?: object, view?: string) => Promise<Omit<Change, 'field'>>
   /** The list of what was taken away. */
   readonly archived: (view?: string, person?: string) => Promise<Answer>
 }
@@ -136,6 +154,12 @@ export function designer(
     at(`/views/${view}/columns/archive`, sent)
   const sendRestore: Designer['sendRestore'] = (sent, view = LOG) =>
     at(`/views/${view}/columns/restore`, sent)
+  const arranging: Designer['arranging'] = async (over = {}, view = LOG) => {
+    const { columns, hidden } = dataIn(await design(view))['layout'] as Layout
+    const order = columns.flatMap(({ path, frozen }) => (frozen === true ? [] : [path]))
+    return asked({ order, hidden }, over)
+  }
+  const sendLayout: Designer['sendLayout'] = (sent, view = LOG) => at(`/views/${view}/layout`, sent)
   const send: Designer['send'] = (sent, view = LOG) => at(`/views/${view}/columns`, sent)
   return {
     design,
@@ -153,6 +177,10 @@ export function designer(
       dataIn(await sendArchive(await moving(field), view))['change'] as Change,
     restore: async (field, over, view) =>
       dataIn(await sendRestore(await moving(field, over), view))['change'] as Change,
+    arranging,
+    sendLayout,
+    arrange: async (over, view) =>
+      dataIn(await sendLayout(await arranging(over, view), view))['change'] as Change,
     archived: (view = LOG, asks = person) => at(`/views/${view}/archived-columns?person=${asks}`),
     column: async (field, over = {}, view = LOG) => {
       const { baseVersionId } = dataIn(await design(view))

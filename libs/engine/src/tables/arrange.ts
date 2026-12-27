@@ -84,6 +84,46 @@ export function neededColumns(
   return new Set(columns.filter(isIt).map(pathOf))
 }
 
+/** One column of the table, as whoever arranges it for everybody sees it: also one that is closed to their own role. */
+export interface LayoutColumn extends NamedColumn {
+  readonly top?: { readonly id: string; readonly label: Label }
+  /** Stays at the left: it is neither moved nor hidden. */
+  readonly frozen?: true
+  /** No new row is saved without it: it is moved, and not hidden. */
+  readonly needed?: true
+}
+/** What an arrangement for everybody is begun from. */
+export interface TableLayout {
+  /** In the order everybody finds them in. */
+  readonly columns: readonly LayoutColumn[]
+  /** The paths of those that start hidden. */
+  readonly hidden: readonly string[]
+  /** The paths in the order the table was made with. */
+  readonly ready: readonly string[]
+}
+
+/** Of columns the table has today, and no other name that stands in the arrangement. Null: as `not_found` of planArrange. */
+export function tableLayout(
+  definition: JsonObject,
+  view: string,
+  compiled: CompiledAccess,
+  models: CompiledRecords,
+): TableLayout | null {
+  const table = inlineTable(compiled, view)
+  if (table === null) return null
+  const needed = neededColumns(table, models)
+  return {
+    columns: table.columns.map(({ path, top, frozen }) => ({
+      ...{ path, label: labelAt(definition, table, path) },
+      ...(top === null ? {} : { top: { id: top.id, label: top.label } }),
+      ...(frozen ? { frozen: true as const } : {}),
+      ...(needed.has(path) ? { needed: true as const } : {}),
+    })),
+    hidden: table.columns.filter(({ startsHidden }) => startsHidden).map(pathOf),
+    ready: table.ready,
+  }
+}
+
 /** What is wrong with a list of columns: each once, and none that cannot be moved. */
 function listProblem(list: readonly string[], movable: ReadonlySet<string>): string | null {
   if (new Set(list).size < list.length) return 'uniqueItems'

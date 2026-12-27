@@ -10,6 +10,7 @@ import type {
   AddInput,
   ArchiveInput,
   DesignParams,
+  LayoutInput,
   RenameInput,
   RestoreInput,
   TableRevertInput,
@@ -52,7 +53,7 @@ export const beforeReading = <P extends DesignParams>({
 
 /** None says anything about the project. What somebody else's page sends is not counted for this person. */
 const enter =
-  <I extends AddInput | ArchiveInput | TableRevertInput>({
+  <I extends AddInput | ArchiveInput | LayoutInput | TableRevertInput>({
     limiter,
     logger,
   }: EnterDeps): BeforeScope<I, Entered, Table> =>
@@ -72,6 +73,9 @@ const enter =
   }
 
 export const beforeTableRevert = (deps: EnterDeps): BeforeScope<TableRevertInput, Entered, Table> =>
+  enter(deps)
+
+export const beforeLayout = (deps: EnterDeps): BeforeScope<LayoutInput, Entered, Table> =>
   enter(deps)
 
 export const beforeAdd =
