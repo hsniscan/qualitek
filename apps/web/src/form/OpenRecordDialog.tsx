@@ -158,10 +158,11 @@ export function OpenRecordDialog(props: OpenRecordDialogProps): ReactElement {
   }
   const save: SaveRecord = async ({ requestId, id, values: typed }): Promise<SaveResult> => {
     const linked = await linkedIn(opens.form, typed, props.resolve)
-    // Nothing was sent yet.
-    if ('fields' in linked) return { ok: false, code: 'not_saved', fields: linked.fields }
-    const { values } = linked
     const wasUnsure = unsure.current !== null
+    // Nothing is sent. Of one that was sent before it is still not known whether it is there.
+    if ('fields' in linked)
+      return { ok: false, code: wasUnsure ? 'network_error' : 'not_saved', fields: linked.fields }
+    const { values } = linked
     unsure.current = id
     const all = {
       ...values,
