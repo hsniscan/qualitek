@@ -11,6 +11,7 @@ import {
   isOtherLayout,
   layoutAfter,
   mineDraft,
+  movedPaths,
   movesIn,
   readyDraft,
   withShown,
@@ -98,6 +99,12 @@ describe('the order of the columns for everybody', () => {
     const back = move('kind', 0, last)
     expect(back).toMatchObject(START)
     expect(movedOf(back)).toEqual([[], []])
+  })
+
+  it('of a heading that was moved every column stands elsewhere', () => {
+    expect(movedPaths(LAYOUT, move(WATER, 0))).toEqual(['water.day', 'water.by'])
+    expect(movedPaths(LAYOUT, move(CUT, 0, START, 'cut.by'))).toEqual(['cut.by'])
+    expect(movedPaths(LAYOUT, START)).toEqual([])
   })
 
   it('a heading takes its columns along, and none of them leaves it', () => {

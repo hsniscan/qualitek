@@ -33,6 +33,8 @@ export interface TableDesigner {
   readonly window: ReactElement | null
   /** The column that was added here last, for as long as the page is open. */
   readonly added: string | null
+  /** Those that were moved here last for everybody. */
+  readonly moved: readonly string[]
   /** This person has changed how everybody finds the table, or taken that back, for as long as the page is open. */
   readonly hasArranged: boolean
   /** The column they are led to once the panel is closed; null: none, or they are there. */
@@ -59,6 +61,7 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
   const [asked, setAsked] = useState<{ readonly path: string | null } | null>(null)
   const [open, setOpen] = useState<Open | null>(null)
   const [added, setAdded] = useState<string | null>(null)
+  const [moved, setMoved] = useState<readonly string[]>([])
   const [hasArranged, setHasArranged] = useState(false)
   const [leadTo, setLeadTo] = useState<string | null>(null)
   /** The session was somebody else's, and nobody could say whose it is, or it is theirs again. */
@@ -97,6 +100,7 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
       at: path,
       onChanged: () => {
         setAdded(run.seen().added)
+        setMoved(run.seen().done?.moved ?? [])
         if (run.seen().done?.kind === 'arrange') setHasArranged(true)
         latest.current.onRenew()
       },
@@ -176,6 +180,6 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
           hasForm={view.form !== null}
         />
       ),
-    ...{ added, hasArranged, leadTo, onLed },
+    ...{ added, moved, hasArranged, leadTo, onLed },
   }
 }

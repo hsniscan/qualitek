@@ -171,7 +171,10 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   const fields = useMemo(() => filterFields(view), [view])
   const { context, adding, change, added, outdated, onAdded, onOutdated, onWrites } = windows
   const { design } = windows
-  const drawn = useMemo(() => withAdded(view, design.added), [view, design.added])
+  const drawn = useMemo(
+    () => withMarked(view, design.added, design.moved),
+    [view, design.added, design.moved],
+  )
   const [clearings, setClearings] = useState(0)
   const onClear = (): void => {
     onQuery(cleared(query))
@@ -306,16 +309,16 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   )
 }
 
-/** The column somebody has just added is told from the others. */
-const withAdded = (view: TableView, added: string | null): TableView =>
-  view.columns.some(({ path }) => path === added)
-    ? {
-        ...view,
-        columns: view.columns.map((column) =>
-          column.path === added ? { ...column, isAdded: true as const } : column,
-        ),
-      }
-    : view
+/** The column somebody has just added, and those they have moved for everybody, are told from the others. */
+function withMarked(view: TableView, added: string | null, moved: readonly string[]): TableView {
+  const isMarked = ({ path }: { readonly path: string }): boolean =>
+    path === added || moved.includes(path)
+  if (!view.columns.some(isMarked)) return view
+  const columns = view.columns.map((column) =>
+    isMarked(column) ? { ...column, isAdded: true as const } : column,
+  )
+  return { ...view, columns }
+}
 
 const NO_TYPES: NonNullable<TableView['appliesTo']> = []
 

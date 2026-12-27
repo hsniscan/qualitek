@@ -305,6 +305,28 @@ describe('what is taken from elsewhere', () => {
 })
 
 describe('before it is saved', () => {
+  it('once it is saved what was moved is told from the others in the table; the list begins at the left', async () => {
+    const site = await openLayout()
+    await click(button('Yapıldı: taşı'))
+    choose(place(), '0')
+    await click(button('Devam'))
+    await pass(QUIET)
+    await click(button('Herkes için kaydet'))
+    await pass(QUIET)
+    const marked = (): readonly (string | null)[] =>
+      all('.grid-heading.is-added').map((one) => one.getAttribute('aria-label'))
+    expect(marked()).toEqual(['Yapıldı'])
+    // Written in the middle, a column that always stays at the left is still the first of the list.
+    const [no, ...others] = site.now.columns
+    site.now.columns = [...others, ...(no === undefined ? [] : [no])]
+    await comeBack()
+    await pass(QUIET)
+    expect(all('.design-row .design-name')[0]?.textContent).toBe('Asansör no')
+    await click(button('Geri al'))
+    await pass(QUIET)
+    expect(marked()).toEqual([])
+  })
+
   it('a heading is told of once, with how many columns, or with which of them', async () => {
     await openLayout()
     await click(box('Kapı'))

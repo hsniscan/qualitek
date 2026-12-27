@@ -28,7 +28,7 @@ import {
   type Stage,
   type Work,
 } from './design-state.ts'
-import { layoutAfter } from './layout-draft.ts'
+import { layoutAfter, movedPaths } from './layout-draft.ts'
 import { createTakeBack } from './take-back.ts'
 
 // What "Tabloyu düzenle" does, without its looks (decision 0031, sections 2, 3 and 5). A change goes out twice: first to
@@ -187,11 +187,13 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     const label = labelOf(change)
     const undo = { patchId, is, label, was: old, counts, at: when, isUsed: false }
     const isGoneNow = is === 'archive' && added === field
+    const moved =
+      is === 'arrange' && design !== null ? { moved: movedPaths(design.layout, change) } : {}
     asked = null
     turnTo('list', {
       ...{ draft: EMPTY_DRAFT, effect: null, column: null, isUnsettled: false },
       ...{ archive: null, returning: null, arranging: null },
-      done: { was: DONE[is], kind: is, label, old, counts, field, patchId },
+      done: { was: DONE[is], kind: is, label, old, counts, field, patchId, ...moved },
       added: is === 'add' ? field : isGoneNow ? null : added,
       from: is === 'rename' ? from : null,
       design: design && designAfter(design, done, undo, change),

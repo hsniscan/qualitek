@@ -44,6 +44,13 @@ export function ColumnList(props: ColumnListProps): ReactElement {
       </p>
     )
   const isShut = isQuiet || work !== null
+  // From the left, as the table is drawn: those that always stay there first, wherever they are written.
+  const isAtLeft = ({ place }: { readonly place: string }): boolean =>
+    design.layout.columns.some(({ path, frozen }) => frozen === true && path === place)
+  const listed = [
+    ...design.columns.filter(isAtLeft),
+    ...design.columns.filter((column) => !isAtLeft(column)),
+  ]
   return (
     <>
       <div className="design-pad">
@@ -84,7 +91,7 @@ export function ColumnList(props: ColumnListProps): ReactElement {
         )}
       </div>
       <ul className="design-list" aria-label={say('columns')}>
-        {design.columns.map((column) => {
+        {listed.map((column) => {
           const { place, label } = column
           const name = labelText(label, locale, place)
           const text = rowText(column, columns, added, locale)
