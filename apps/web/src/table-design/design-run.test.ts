@@ -434,6 +434,22 @@ describe('what is taken back is what is named', () => {
     expect([named(one), one.run.seen().done]).toEqual(['Yeni ad', null])
   })
 
+  it.each(['archive', 'restore'] as const)(
+    'theirs was of a kind there are no words for yet (%s): nothing is told, nothing is taken back',
+    async (is) => {
+      const one = await shown()
+      const undo = { ...undoOf('of-other', false, 'Kat'), is }
+      one.designs.push(yes({ ...DESIGN, baseVersionId: 'version-9', undo }))
+      one.run.agree()
+      await settle()
+      expect(one.run.seen().design?.undo).toMatchObject({ is })
+      expect(changeOf(one.run.seen())).toBeNull()
+      one.run.undo('of-other')
+      await settle()
+      expect(one.reverted).toEqual([])
+    },
+  )
+
   it('theirs came in later, with a table that was read anew', async () => {
     const one = await shown()
     one.run.agree()

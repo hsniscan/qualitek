@@ -132,6 +132,25 @@ describe('createApiClient.request', () => {
       expect(await answered(code, details)).not.toHaveProperty('takenIn')
   })
 
+  it('reads what keeps a column, and only of one that cannot be removed', async () => {
+    const answered = async (code: string, details: object): Promise<unknown> => {
+      const fetchFn = (): Promise<Response> => Promise.resolve(failure(409, code, details))
+      const result = await createApiClient({ fetchFn }).request('POST', '/x', dataSchema, {})
+      return result.ok ? null : result.error
+    }
+    const places = [
+      { kind: 'rule', labels: [{ tr: 'NDT', en: 'NDT' }] },
+      { kind: 'screen', labels: [], part: 'new_row' },
+    ]
+    expect(await answered('column_not_removable', { places })).toMatchObject({ keptBy: places })
+    for (const [code, details] of [
+      ['column_not_removable', {}],
+      ['column_not_removable', { places: [{ kind: 'elsewhere', labels: [] }] }],
+      ['column_in_use', { places }],
+    ] as const)
+      expect(await answered(code, details)).not.toHaveProperty('keptBy')
+  })
+
   it('reads retryAfterSeconds from too_many_attempts', async () => {
     const client = createApiClient({
       fetchFn: () => Promise.resolve(failure(429, 'too_many_attempts', { retryAfterSeconds: 61 })),

@@ -36,6 +36,18 @@ export interface RenameInput extends Asking {
   readonly confirmed: boolean
 }
 
+/** A column that is to be taken away. */
+export interface ArchiveInput extends Asking {
+  readonly id: string
+  readonly baseVersionId: string
+  readonly field: string
+  readonly confirmed: boolean
+}
+export interface RestoreInput extends ArchiveInput {
+  /** Another name, where its own is in use by now; not checked yet. */
+  readonly label?: JsonValue
+}
+
 export interface ColumnParams extends DesignParams {
   readonly field: string
   readonly baseVersionId: string
@@ -75,34 +87,63 @@ export function columnParams(raw: RawParams): Validated<ColumnParams> {
   return { ok: true, value: { ...design.value, field: raw.path['field'] ?? '', baseVersionId } }
 }
 
-export function validateRename(body: Record<string, unknown>): Validated<RenameInput> {
-  const { id: sentId, person: sentPerson, baseVersionId: sentBase, ...more } = body
-  const { field, label, confirmed, ...others } = more
+/** What every change of a column is asked with; `more`: what is left of the body, for the kind to look at. */
+function common(
+  body: Record<string, unknown>,
+): Validated<Omit<AddInput, 'column'> & { readonly more: Record<string, unknown> }> {
+  const { id: sentId, person: sentPerson, baseVersionId: sentBase, confirmed, ...more } = body
   const [id, person, baseVersionId] = [parseId(sentId), parseId(sentPerson), parseId(sentBase)]
   if (id === null) return invalid('id')
   if (person === null) return invalid('person')
   if (baseVersionId === null) return invalid('baseVersionId')
-  if (typeof field !== 'string') return invalid('field')
   if (typeof confirmed !== 'boolean') return invalid('confirmed')
-  if (isStrange(others)) return invalid('?')
-  const asked = { field, label: (label ?? null) as JsonValue, confirmed }
-  return { ok: true, value: { id, person, baseVersionId, ...asked } }
+  return { ok: true, value: { id, person, baseVersionId, confirmed, more } }
 }
+// A JSON body holds JSON values.
+const jsonOf = (value: unknown): JsonValue => (value ?? null) as JsonValue
 
 export function validateAdd(body: Record<string, unknown>): Validated<AddInput> {
-  const { id: sentId, person: sentPerson, baseVersionId: sentBase, ...more } = body
-  const { column, confirmed, ...others } = more
-  const [id, person, baseVersionId] = [parseId(sentId), parseId(sentPerson), parseId(sentBase)]
-  if (id === null) return invalid('id')
-  if (person === null) return invalid('person')
-  if (baseVersionId === null) return invalid('baseVersionId')
-  if (typeof confirmed !== 'boolean') return invalid('confirmed')
-  if (isStrange(others)) return invalid('?')
-  // A JSON body holds JSON values.
-  return {
-    ok: true,
-    value: { id, person, baseVersionId, column: (column ?? null) as JsonValue, confirmed },
-  }
+  const asked = common(body)
+  if (!asked.ok) return asked
+  const { more, ...rest } = asked.value
+  const { column, ...others } = more
+  return isStrange(others) ? invalid('?') : { ok: true, value: { ...rest, column: jsonOf(column) } }
+}
+
+/** Of one column; `others`: what is left of the body. */
+function named(
+  body: Record<string, unknown>,
+): Validated<ArchiveInput & { readonly others: Record<string, unknown> }> {
+  const asked = common(body)
+  if (!asked.ok) return asked
+  const { more, ...rest } = asked.value
+  const { field, ...others } = more
+  if (typeof field !== 'string') return invalid('field')
+  return { ok: true, value: { ...rest, field, others } }
+}
+
+export function validateRename(body: Record<string, unknown>): Validated<RenameInput> {
+  const asked = named(body)
+  if (!asked.ok) return asked
+  const { others, ...rest } = asked.value
+  const { label, ...strange } = others
+  return isStrange(strange) ? invalid('?') : { ok: true, value: { ...rest, label: jsonOf(label) } }
+}
+
+export function validateArchive(body: Record<string, unknown>): Validated<ArchiveInput> {
+  const asked = named(body)
+  if (!asked.ok) return asked
+  const { others, ...rest } = asked.value
+  return isStrange(others) ? invalid('?') : { ok: true, value: rest }
+}
+
+export function validateRestore(body: Record<string, unknown>): Validated<RestoreInput> {
+  const asked = named(body)
+  if (!asked.ok) return asked
+  const { others, ...rest } = asked.value
+  const { label, ...strange } = others
+  if (isStrange(strange)) return invalid('?')
+  return { ok: true, value: label === undefined ? rest : { ...rest, label: jsonOf(label) } }
 }
 
 export function validateTableRevert(body: Record<string, unknown>): Validated<TableRevertInput> {

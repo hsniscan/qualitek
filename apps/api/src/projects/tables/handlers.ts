@@ -1,10 +1,12 @@
 // What the panel opens with, adding a column and taking a change back, inside the scope (decision 0031):
 // what each has of its own. The steps of those that write are in flow.ts, another name for a column in
-// rename.ts.
+// rename.ts, a column that is taken away or comes back in archive.ts.
 import { randomBytes } from 'node:crypto'
 import { definitionPatch, jsonEqual, type JsonObject, type JsonValue } from '@qualitek/definition'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import {
+  archivedCount,
+  columnLabel,
   columnPlaces,
   designColumns,
   isOutdated,
@@ -16,7 +18,6 @@ import type { Logger } from '../../logger.ts'
 import { replyOk, type ProjectReply } from '../project-reply.ts'
 import { createRecent } from '../access/recent.ts'
 import { findChange, findWriter, readDocument } from '../roles/change-sql.ts'
-import { fieldNode, labelOf } from '../roles/labels.ts'
 import type { Entered, EnteredColumn } from './before-scope.ts'
 import { changeTable, type TableRequest } from './flow.ts'
 import type { AddInput, TableRevertInput } from './input.ts'
@@ -39,8 +40,11 @@ const newFieldId = (): string => `field_${randomBytes(6).toString('hex')}`
 const REMEMBERED = 1000
 
 /** What was done, as the panel names it; null: nothing it can take back. */
-const DONE: Readonly<Record<StoredTable['action'], 'add' | 'rename' | null>> = {
-  ...{ add_column: 'add', rename_column: 'rename', revert: null },
+const DONE: Readonly<
+  Record<StoredTable['action'], 'add' | 'rename' | 'archive' | 'restore' | null>
+> = {
+  ...{ add_column: 'add', rename_column: 'rename' },
+  ...{ archive_column: 'archive', restore_column: 'restore', revert: null },
 }
 
 /** Everything the panel needs when it opens; an archived project has none, as its tables have no button. */
@@ -75,14 +79,15 @@ export const designHandler = () => {
         ? null
         : {
             ...{ patchId: writer.id, is },
-            label: labelOf(fieldNode(definition, told.type, told.field)),
+            label: columnLabel(definition, told),
             at: writer.at.toISOString(),
-            // A name goes back whatever was written under it.
+            // Everything but an added column goes back whatever was written into it: the values stay.
             isUsed: is === 'add' && (await isColumnUsed(tx, projectId, writer.id, told)),
             ...(is === 'rename' ? { was: told.was ?? null } : {}),
           }
     const isOld = passesNoChange(baseVersionId, definition)
-    return replyOk({ baseVersionId, isOutdated: isOld, places, columns, undo })
+    const archived = archivedCount(definition, viewId, access.compiled)
+    return replyOk({ baseVersionId, isOutdated: isOld, places, columns, archived, undo })
   }
 }
 

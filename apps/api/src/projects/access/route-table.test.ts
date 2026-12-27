@@ -108,6 +108,9 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'GET /views/:viewId/columns/:field': read('roles'),
   'POST /views/:viewId/columns': write('roles'),
   'POST /views/:viewId/columns/rename': write('roles'),
+  'POST /views/:viewId/columns/archive': write('roles'),
+  'GET /views/:viewId/archived-columns': read('roles'),
+  'POST /views/:viewId/columns/restore': write('roles'),
   'POST /views/:viewId/columns/revert': write('roles'),
   'GET /records/:type/:id': read('record read'),
   'GET /records/:type/:id/history': read('record read'),
@@ -404,6 +407,11 @@ const COLUMN = {
 
 const RENAME = { field: 'sample_no', label: 'Number', confirmed: false }
 
+const ONE_COLUMN = {
+  ...{ id: INVITATION, person: USER.userId, baseVersionId: VERSION },
+  ...{ field: 'sample_no', confirmed: false },
+}
+
 /** A good request for each row and the first statement of its handler. */
 const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> = {
   'GET ': [undefined, 'from "project"'],
@@ -420,6 +428,9 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
     { id: INVITATION, person: USER.userId, baseVersionId: VERSION, ...RENAME },
     'p.id = $2::uuid',
   ],
+  'POST /views/:viewId/columns/archive': [ONE_COLUMN, 'p.id = $2::uuid'],
+  'GET /views/:viewId/archived-columns': [undefined, "'archive_column'"],
+  'POST /views/:viewId/columns/restore': [ONE_COLUMN, 'p.id = $2::uuid'],
   'POST /views/:viewId/columns/revert': [
     { id: PARTY, person: USER.userId, patchId: PARTY },
     'p.id = $2::uuid',
@@ -493,8 +504,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers thirty-six routes and five people', () => {
-    expect(cases).toHaveLength(180)
+  it('covers thirty-nine routes and five people', () => {
+    expect(cases).toHaveLength(195)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -508,7 +519,7 @@ describe('who gets through the gate', () => {
       .replace(':table', SAMPLE_RULES)
       .replace(':id', INVITATION)
       .replace(':operationId', INVITATION)
-      .replace(/\/design$/, `/design?person=${USER.userId}`)
+      .replace(/\/(?:design|archived-columns)$/, `$&?person=${USER.userId}`)
       .replace(/:field$/, `sample_no?person=${USER.userId}&baseVersionId=${VERSION}`)
     const res = await call(f.app, inProject(address), {
       method,

@@ -7,6 +7,7 @@
 export type { Actor, NameablePerson, OtherPerson } from './actor.ts'
 export { assignmentFilter, recordParties } from './assignments.ts'
 export type { PartyFilter } from './assignments.ts'
+export { changerNames } from './changer-names.ts'
 export type { Changes } from './changes.ts'
 export { changeFilter } from './change-filter.ts'
 export type { ChangeFilter } from './change-filter.ts'

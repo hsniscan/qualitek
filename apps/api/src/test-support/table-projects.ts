@@ -100,6 +100,15 @@ export interface Designer {
   readonly sendName: (body: object, view?: string) => Promise<Answer>
   /** One that must go through. */
   readonly rename: (field: string, label: string, view?: string) => Promise<Change>
+  /** What a column is taken away with, and what it is brought back with (`label` in `over`). */
+  readonly moving: (field: string, over?: object) => Promise<Asked>
+  readonly sendArchive: (body: object, view?: string) => Promise<Answer>
+  readonly sendRestore: (body: object, view?: string) => Promise<Answer>
+  /** Those that must go through. */
+  readonly archive: (field: string, view?: string) => Promise<Change>
+  readonly restore: (field: string, over?: object, view?: string) => Promise<Change>
+  /** The list of what was taken away. */
+  readonly archived: (view?: string, person?: string) => Promise<Answer>
 }
 
 export function designer(
@@ -122,6 +131,11 @@ export function designer(
   const renaming: Designer['renaming'] = (field, label, over = {}) => asked({ field, label }, over)
   const sendName: Designer['sendName'] = (sent, view = LOG) =>
     at(`/views/${view}/columns/rename`, sent)
+  const moving: Designer['moving'] = (field, over = {}) => asked({ field }, over)
+  const sendArchive: Designer['sendArchive'] = (sent, view = LOG) =>
+    at(`/views/${view}/columns/archive`, sent)
+  const sendRestore: Designer['sendRestore'] = (sent, view = LOG) =>
+    at(`/views/${view}/columns/restore`, sent)
   const send: Designer['send'] = (sent, view = LOG) => at(`/views/${view}/columns`, sent)
   return {
     design,
@@ -132,6 +146,14 @@ export function designer(
     sendName,
     rename: async (field, label, view) =>
       dataIn(await sendName(await renaming(field, label), view))['change'] as Change,
+    moving,
+    sendArchive,
+    sendRestore,
+    archive: async (field, view) =>
+      dataIn(await sendArchive(await moving(field), view))['change'] as Change,
+    restore: async (field, over, view) =>
+      dataIn(await sendRestore(await moving(field, over), view))['change'] as Change,
+    archived: (view = LOG, asks = person) => at(`/views/${view}/archived-columns?person=${asks}`),
     column: async (field, over = {}, view = LOG) => {
       const { baseVersionId } = dataIn(await design(view))
       const query = Object.entries({ person, baseVersionId, ...over }).flatMap(([name, value]) =>

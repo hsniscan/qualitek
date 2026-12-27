@@ -5,12 +5,14 @@
  * column at its longest: the answer is no, so every one of those welds is looked at, and nobody writes a record meanwhile.
  * What the database believes about its tables is what it believed before those welds were changed, as in the minutes after
  * a large import. Then another name for a column of the packages and for a link, with the page of each, which counts
- * the records that have it (K32).
+ * the records that have it and asks whether it can be taken away. Then a column of the packages is taken away and comes
+ * back, with the list of those that were, three of them (K32). Every run asks of a definition nobody has asked of before.
  */
 import { randomUUID } from 'node:crypto'
 import type { ScratchDatabase } from '../../db/src/testing/scratch.ts'
 import { withClient } from '../../db/src/testing/scratch.ts'
 import { createLogger } from '../../apps/api/src/logger.ts'
+import { createRateLimiter } from '../../apps/api/src/packages/rate-limit.ts'
 import { DEFAULT_SERVER_LIMITS, startServer } from '../../apps/api/src/server.ts'
 import { createDbHarness } from '../../apps/api/src/test-support/db-harness.ts'
 import { registerUser } from '../../apps/api/src/test-support/projects.ts'
@@ -25,7 +27,9 @@ const VALUES = 10
 export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: number): Promise<readonly Result[]> {
   const harness = await createDbHarness(db)
   const logger = createLogger({ level: 'error', write: (line) => process.stderr.write(line) })
-  const { app } = harness.app({ logger })
+  // more in a minute than one person may ask for in an hour
+  const tableLimiter = createRateLimiter({ now: () => performance.now(), limit: 1000 })
+  const { app } = harness.app({ logger, projects: { tableLimiter } })
   const me = await registerUser(app)
   await withClient(db.owner, async (client) => {
     await client.query(
@@ -41,9 +45,10 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
   const view = `/api/projects/${at.projectId}/views/weld_log_grid`
   const design = `/design?person=${me.id}`
   const times = Object.fromEntries(
-    ['opened', 'asked', 'added', 'openedAgain', 'undone', 'page', 'linkPage', 'nameAsked', 'renamed', 'nameUndone'].map(
-      (name): [string, number[]] => [name, []],
-    ),
+    [
+      ...['opened', 'asked', 'added', 'openedAgain', 'undone', 'page', 'linkPage', 'nameAsked', 'renamed', 'nameUndone'],
+      ...['freePage', 'awayAsked', 'away', 'list', 'backAsked', 'back', 'backUndone'],
+    ].map((name): [string, number[]] => [name, []]),
   ) as Record<string, number[]>
   const timed = async (name: string, status: number, path: string, body?: object): Promise<unknown> => {
     const start = performance.now()
@@ -51,6 +56,14 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
     times[name]?.push(performance.now() - start)
     if (answer.status !== status) throw new Error(`${name}: ${String(answer.status)}`)
     return answer.data
+  }
+  const versionNow = async (): Promise<string> =>
+    ((await timed('unmeasured', 200, design)) as { baseVersionId: string }).baseVersionId
+  /** One change of a column that is there or was. */
+  const move = async (name: string, way: 'archive' | 'restore', field: string, confirmed = true): Promise<string> => {
+    const sent = { id: randomUUID(), baseVersionId: await versionNow(), field, confirmed }
+    await timed(name, confirmed ? 201 : 200, `/columns/${way}`, sent)
+    return sent.id
   }
   /** Ten values of each of these welds, written after the column was there; none of them into it. Others every time. */
   const changeMany = (run: number): Promise<unknown> =>
@@ -81,6 +94,7 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
     // the records of the bench were written a moment ago, all of them
     await letTimePass()
     await withClient(db.owner, (client) => client.query('vacuum analyze record'))
+    for (const field of ['noi_no', 'noi_result']) await move('unmeasured', 'archive', field)
     for (let i = 0; i < runs; i += 1) {
       const { baseVersionId } = (await timed('opened', 200, design)) as { baseVersionId: string }
       const column = { label: `Paint ${String(i)}`, type: 'text', after: 'weld_no' }
@@ -100,6 +114,17 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       await timed('nameAsked', 200, '/columns/rename', { ...name, confirmed: false })
       await timed('renamed', 201, '/columns/rename', { ...name, confirmed: true })
       await timed('nameUndone', 201, '/columns/revert', { id: randomUUID(), patchId: name.id })
+      const free = `?person=${me.id}&baseVersionId=${await versionNow()}`
+      const { removal } = (await timed('freePage', 200, `/columns/noi_date${free}`)) as { removal: { isAllowed: boolean } }
+      if (!removal.isAllowed) throw new Error('the column cannot be taken away')
+      await move('awayAsked', 'archive', 'noi_date', false)
+      await move('away', 'archive', 'noi_date')
+      const list = (await timed('list', 200, `/archived-columns?person=${me.id}`)) as { columns: readonly unknown[] }
+      if (list.columns.length !== 3) throw new Error('three columns were taken away')
+      await move('backAsked', 'restore', 'noi_date', false)
+      const patchId = await move('back', 'restore', 'noi_date')
+      await timed('backUndone', 201, '/columns/revert', { id: randomUUID(), patchId })
+      await move('unmeasured', 'restore', 'noi_date')
       await letTimePass()
     }
     const line = (name: string, of: string): Result => ({ name, ...middle(times[of] ?? []), limit: LIMIT })
@@ -115,6 +140,13 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       line('Sütun. Yeni adın etkisi', 'nameAsked'),
       line('Sütun. Adının değişmesi', 'renamed'),
       line('Sütun. Adının geri alınması', 'nameUndone'),
+      line('Sütun. Kaldırılabilen sütunun sayfası, sayısıyla', 'freePage'),
+      line('Sütun. Kaldırmanın etkisi', 'awayAsked'),
+      line('Sütun. Kaldırılması', 'away'),
+      line('Sütun. Arşiv listesi, üç sütunla', 'list'),
+      line('Sütun. Geri getirmenin etkisi', 'backAsked'),
+      line('Sütun. Geri getirilmesi', 'back'),
+      line('Sütun. Geri getirmenin geri alınması', 'backUndone'),
     ]
   } finally {
     await close()

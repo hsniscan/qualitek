@@ -2,7 +2,14 @@
 // pattern of roles/outcomes.ts): what the database functions may answer, what the engine refuses and
 // what the handler finds itself. FAILURE_ANSWERS must have a line for each and no other: a missing or a
 // spare one does not compile.
-import type { ColumnEffect, RenameEffect, TableRefusal, TableRefusalCode } from '@qualitek/engine'
+import type {
+  ColumnEffect,
+  NotRemovable,
+  RenameEffect,
+  StandingEffect,
+  TableRefusal,
+  TableRefusalCode,
+} from '@qualitek/engine'
 import type { ProjectErrorReply } from '../project-reply.ts'
 import type { FailureOf } from '../roles/outcomes.ts'
 
@@ -31,6 +38,7 @@ export type TableFailure =
   | (typeof ACTIVATE_FAILURES)[number]
   | FailureOf<'app_definition_lock'>
   | TableRefusalCode
+  | NotRemovable['code']
   | OwnFailure
 
 type Answer = Pick<ProjectErrorReply, 'status' | 'code'>
@@ -48,6 +56,7 @@ export const FAILURE_ANSWERS: Readonly<Record<TableFailure, Answer>> = {
   not_latest: answer(409, 'not_latest'),
   column_name_taken: answer(409, 'column_name_taken'),
   table_full: answer(409, 'table_full'),
+  column_not_removable: answer(409, 'column_not_removable'),
   column_in_use: answer(409, 'column_in_use'),
   column_rejected: answer(422, 'column_rejected'),
   table_change_limit_reached: answer(429, 'table_change_limit_reached'),
@@ -77,7 +86,7 @@ export function refusalReply(refusal: TableRefusal): ProjectErrorReply {
 }
 
 /** What a change would do, as the engine says it. */
-export type TableEffect = ColumnEffect | RenameEffect
+export type TableEffect = ColumnEffect | RenameEffect | StandingEffect
 /** 200 without an agreement. Nothing is written. */
 export const effectData = (effect: TableEffect, endsInstallUndo: boolean): object => ({
   result: 'effect',
@@ -87,7 +96,7 @@ export const effectData = (effect: TableEffect, endsInstallUndo: boolean): objec
 export interface Applied {
   readonly id: string
   readonly versionId: string
-  /** The column that was added, renamed or taken back. */
+  /** The column that was added, renamed, taken away, brought back, or of the change that was taken back. */
   readonly field: string
   readonly at: Date
 }

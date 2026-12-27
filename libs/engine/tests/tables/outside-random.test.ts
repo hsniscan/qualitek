@@ -153,6 +153,29 @@ describe('the ready roles, on every table that is typed into', () => {
   const typeOf = (definition: JsonObject, view: string): string =>
     str(get(get(definition['views'], view), 'record_type')) ?? ''
 
+  it.each([
+    ['noi_no', 'NOI no'],
+    ['noi_date', 'NOI date'],
+  ])('%s of the weld log: gone as if it never was, and back as it was', (field, name) => {
+    const view = 'weld_log_grid'
+    const values = { [field]: 'SECRET' }
+    const away = gone(real, field, view)
+    const [is, never, back] = [
+      ...[away, withoutField(real, field) as JsonObject, returned(away, field, view)],
+    ].map(compiled)
+    if (is === undefined || never === undefined || back === undefined) throw new Error(field)
+    for (const roles of [...outside.map((id) => [id]), outside]) {
+      const told = everythingToldTo(is, roles, 'weld', values)
+      expect(told, roles.join(' ')).toBe(everythingToldTo(never, roles, 'weld', values))
+      expect(told).not.toMatch(new RegExp(`SECRET|"${name}"`, 'u'))
+      expect(everythingToldTo(back, roles, 'weld', values), roles.join(' ')).toBe(
+        everythingToldTo(without, roles, 'weld', values),
+      )
+    }
+    // they did see it, so there was something to take away
+    expect(everythingToldTo(without, outside, 'weld', values)).toMatch(/SECRET/u)
+  })
+
   it('there are six of them, and 25 tables', () => {
     expect([outside.length, tables.length]).toEqual([6, 25])
   })

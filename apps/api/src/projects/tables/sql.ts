@@ -4,19 +4,20 @@ import type { JsonValue } from '@qualitek/definition'
 import { sql, type ScopedDb } from '@qualitek/db/query'
 import { z } from 'zod'
 import type { Caller } from '../../people/project-people-sql.ts'
-import { label, onlyRow, readRow } from '../../people/rows.ts'
+import { label, onlyRow, readRow, readRows, uuid } from '../../people/rows.ts'
 import type { StoredChange } from '../roles/change-sql.ts'
 import { ACTIVATE_FAILURES } from './outcomes.ts'
 
 const told = z.object({
-  action: z.enum(['add_column', 'rename_column', 'revert']),
+  action: z.enum(['add_column', 'rename_column', 'archive_column', 'restore_column', 'revert']),
   view: z.string(),
   type: z.string(),
   field: z.string(),
   /** Of add_column: the column as it was asked for, without the id it was given. */
   column: z.custom<JsonValue>((value) => value !== undefined).optional(),
-  /** Of rename_column: the name as it was asked for, and the one of before. */
+  /** Of rename_column: the name as it was asked for; of restore_column where one was asked for. */
   label: z.string().optional(),
+  /** Of rename_column: the name of before. */
   was: label.optional(),
 })
 /** What a change of a table says about itself in `impact`. */
@@ -47,6 +48,35 @@ export async function isColumnUsed(
      where p.project_id = ${projectId}::uuid and p.id = ${patchId}::uuid`.execute(tx)
   const fn = 'app_column_is_written'
   return readRow(fn, z.object({ used: z.boolean() }), onlyRow(fn, rows)).used
+}
+
+const taken = z.object({ field: z.string(), at: z.date(), by: uuid })
+/** When a column was taken away, and by whom. */
+export type TakenAway = z.output<typeof taken>
+
+/**
+ * The change that put each of the fields of the type into the archive last: one that took it away, or one that took its
+ * coming back back. The one of the latest version first. A field that is not in the archive now may be among them.
+ */
+export async function takenAway(
+  tx: ScopedDb,
+  projectId: string,
+  type: string,
+): Promise<readonly TakenAway[]> {
+  const { rows } = await sql`
+    select l.field, l.at, l.by from (
+      select distinct on (p.impact ->> 'field')
+             p.impact ->> 'field' as field, p.created_at as at, p.decided_by as by, v.version_no
+        from definition_patch p
+        join definition_version v on v.project_id = p.project_id and v.id = p.result_version_id
+        left join definition_patch u on u.project_id = p.project_id and u.id = p.reverts_patch_id
+       where p.project_id = ${projectId}::uuid and p.about_table
+         and p.impact ->> 'type' = ${type}
+         and (p.impact ->> 'action' = 'archive_column'
+              or (p.impact ->> 'action' = 'revert' and u.impact ->> 'action' = 'restore_column'))
+       order by p.impact ->> 'field', v.version_no desc) l
+     order by l.version_no desc`.execute(tx)
+  return readRows('definition_patch', taken, rows)
 }
 
 const activated = z.object({ outcome: z.enum(['activated', ...ACTIVATE_FAILURES]) })

@@ -52,7 +52,7 @@ export interface World {
 /** What the page of the load shows. */
 export const PAGE: ColumnPage = {
   ...{ field: 'load', label: named('Yük'), type: 'number', unit: 'kg', isCustom: false },
-  ...{ sees: EFFECT.sees, filled: 312 },
+  ...{ sees: EFFECT.sees, filled: 312, removal: { isAllowed: true, places: [] } },
 }
 /** A name that was given is the same in every language of the project. */
 export const everywhere = (name: string): Label => ({ tr: name, en: name })
