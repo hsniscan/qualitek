@@ -114,6 +114,15 @@ describe('whether it can be taken away', () => {
     expect(log.lines).toEqual([])
   })
 
+  it('is remembered for the records it was asked of: a field of the same id in others has its own', () => {
+    const removalOf = createRemoval(captureLogger().logger)
+    const area = (recordType: string, view: string): boolean =>
+      removalOf({ ...asked('area'), recordType, view }).isAllowed
+    expect(area('line', 'line_grid')).toBe(true)
+    expect(area('isometric', 'iso_grid')).toBe(false)
+    expect(area('line', 'line_grid')).toBe(true)
+  })
+
   it('is not where the validator would refuse it for a reason nobody can help; that is for the log', () => {
     const log = captureLogger()
     const problems = [{ code: 'default_inactive', where: 'record_types.weld' }]
