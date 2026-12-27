@@ -19,6 +19,12 @@ export const TABLE_CHANGE_HELPERS: Readonly<Record<string, string>> = {
   app_table_added_field: 'p_before jsonb, p_after jsonb',
 }
 
+/** Those of 0032 (another name for a column); none of them is for the application. */
+export const LABEL_HELPERS: Readonly<Record<string, string>> = {
+  app_table_label_fits: 'p_label jsonb, p_languages jsonb',
+  app_table_renamed_field: 'p_before jsonb, p_after jsonb',
+}
+
 type Id = string | null
 
 export async function activateTable(
@@ -118,6 +124,24 @@ export function withField(
       },
     },
     roles,
+  }
+}
+
+/** The document with another name for one of its fields, as planRenameColumn of the engine makes it. */
+export function withLabel(
+  document: Document,
+  label: unknown = { tr: 'Kaplama', en: 'Coating' },
+  field = 'note',
+): Document {
+  const type = document.record_types[TYPE]
+  if (type === undefined) throw new Error('no type')
+  const named = { ...(type.fields[field] as Part), label }
+  return {
+    ...document,
+    record_types: {
+      ...document.record_types,
+      [TYPE]: { ...type, fields: { ...type.fields, [field]: named } },
+    },
   }
 }
 

@@ -19,6 +19,7 @@ import {
   peopledProject,
   peoplePackages,
   personOf,
+  query,
   type Person,
   type Place,
 } from '../test-support/people-db.ts'
@@ -157,6 +158,8 @@ interface Sample {
   readonly person: string
   readonly weldId: string
   readonly operationId: string
+  /** Of the definition in force. */
+  readonly versionId: string
 }
 
 /** By the route's path after the project. A new one with a `:name` in it is added here. */
@@ -165,6 +168,9 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/views/:viewId/arrangement': () => '/views/weld_log_grid/arrangement',
   '/views/:viewId/design': ({ person }) => `/views/weld_log_grid/design?person=${person}`,
   '/views/:viewId/columns': () => '/views/weld_log_grid/columns',
+  '/views/:viewId/columns/:field': ({ person, versionId }) =>
+    `/views/weld_log_grid/columns/weld_no?person=${person}&baseVersionId=${versionId}`,
+  '/views/:viewId/columns/rename': () => '/views/weld_log_grid/columns/rename',
   '/views/:viewId/columns/revert': () => '/views/weld_log_grid/columns/revert',
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
   '/records/:type/query': () => '/records/weld/query',
@@ -207,7 +213,12 @@ async function projectWithAWeld(real: Hono): Promise<{ place: Place; sample: Sam
       [operationId, own.projectId, own.user.id],
     ],
   ])
-  const sample = { person: own.user.id, weldId, operationId }
+  const [version] = await query<{ id: string }>(
+    harness().db,
+    'select current_definition_id as id from project where id = $1',
+    [own.projectId],
+  )
+  const sample = { person: own.user.id, weldId, operationId, versionId: version?.id ?? '' }
   return { place: { ...own, page: personOf(real, own.user).page }, sample }
 }
 
@@ -250,10 +261,9 @@ describe('every route inside a deleted project', () => {
       ...openingBodies,
       '/install': { ...PROJECT_BODIES['/install'], packages: ['core'] },
       ...Object.fromEntries(
-        ['/views/:viewId/columns', '/views/:viewId/columns/revert'].map((path) => [
-          path,
-          { ...PROJECT_BODIES[path], person: place.user.id },
-        ]),
+        ['', '/rename', '/revert']
+          .map((end) => `/views/:viewId/columns${end}`)
+          .map((path) => [path, { ...PROJECT_BODIES[path], person: place.user.id }]),
       ),
     }
     const ask = async (route: (typeof unique)[number], id: string): Promise<unknown> => {

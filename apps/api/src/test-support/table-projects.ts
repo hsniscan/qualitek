@@ -84,14 +84,22 @@ export interface Change {
   readonly at: string
 }
 
+type Asked = Readonly<Record<string, unknown>>
+
 /** Everything a change of a table is asked with, for one place and person. */
 export interface Designer {
   readonly design: (view?: string) => Promise<Answer>
-  readonly body: (column?: object, over?: object) => Promise<Readonly<Record<string, unknown>>>
+  readonly body: (column?: object, over?: object) => Promise<Asked>
   readonly send: (body: object, view?: string) => Promise<Answer>
   /** One that must go through. */
   readonly add: (column?: object, view?: string) => Promise<Change>
   readonly revert: (patchId: string, over?: object, view?: string) => Promise<Answer>
+  /** The page of one column. */
+  readonly column: (field: string, over?: object, view?: string) => Promise<Answer>
+  readonly renaming: (field: string, label: unknown, over?: object) => Promise<Asked>
+  readonly sendName: (body: object, view?: string) => Promise<Answer>
+  /** One that must go through. */
+  readonly rename: (field: string, label: string, view?: string) => Promise<Change>
 }
 
 export function designer(
@@ -102,20 +110,35 @@ export function designer(
   const at = (path: string, body?: object): Promise<Answer> => ask(app, who, projectId, path, body)
   const person = who.user.id
   const design: Designer['design'] = (view = LOG) => at(`/views/${view}/design?person=${person}`)
-  const body: Designer['body'] = async (column = PAINT, over = {}) => ({
+  const asked = async (what: object, over: object): Promise<Asked> => ({
     id: randomUUID(),
     person,
     baseVersionId: dataIn(await design())['baseVersionId'],
-    column,
+    ...what,
     confirmed: true,
     ...over,
   })
+  const body: Designer['body'] = (column = PAINT, over = {}) => asked({ column }, over)
+  const renaming: Designer['renaming'] = (field, label, over = {}) => asked({ field, label }, over)
+  const sendName: Designer['sendName'] = (sent, view = LOG) =>
+    at(`/views/${view}/columns/rename`, sent)
   const send: Designer['send'] = (sent, view = LOG) => at(`/views/${view}/columns`, sent)
   return {
     design,
     body,
     send,
     add: async (column, view) => dataIn(await send(await body(column), view))['change'] as Change,
+    renaming,
+    sendName,
+    rename: async (field, label, view) =>
+      dataIn(await sendName(await renaming(field, label), view))['change'] as Change,
+    column: async (field, over = {}, view = LOG) => {
+      const { baseVersionId } = dataIn(await design(view))
+      const query = Object.entries({ person, baseVersionId, ...over }).flatMap(([name, value]) =>
+        typeof value === 'string' ? [`${name}=${encodeURIComponent(value)}`] : [],
+      )
+      return at(`/views/${view}/columns/${encodeURIComponent(field)}?${query.join('&')}`)
+    },
     revert: (patchId, over = {}, view = LOG) =>
       at(`/views/${view}/columns/revert`, { id: randomUUID(), person, patchId, ...over }),
   }

@@ -1,4 +1,4 @@
-// What adding a column and taking one back have in common (decision 0031, "Adım 3"), step by step, as in
+// What adding a column, renaming one and taking either back have in common (decision 0031, "Adım 3"), step by step, as in
 // roles/flow.ts:
 //   1. a request that was done before is answered as it was then, before anything else is asked;
 //   2. without a lock the change is worked out: the validator takes a fifth of a second for a large
@@ -11,7 +11,7 @@
 // never into the log.
 import type { JsonObject } from '@qualitek/definition'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
-import type { ColumnEffect, TableRefused } from '@qualitek/engine'
+import type { TableRefused } from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
 import type { Caller } from '../../people/project-people-sql.ts'
 import { isOk, replyOk, type ProjectErrorReply, type ProjectReply } from '../project-reply.ts'
@@ -29,6 +29,7 @@ import {
   failureReply,
   refusalReply,
   type Applied,
+  type TableEffect,
   type TableFailure,
 } from './outcomes.ts'
 import { activateTable, tableOf, type StoredTable } from './sql.ts'
@@ -41,8 +42,8 @@ export interface Prepared {
   readonly definition: JsonObject
   readonly patch: unknown
   readonly told: StoredTable
-  /** Null when a column is taken back: that is not asked about first. */
-  readonly effect: ColumnEffect | null
+  /** Null when a change is taken back: that is not asked about first. */
+  readonly effect: TableEffect | null
 }
 
 /** One request inside its scope. */
@@ -57,12 +58,12 @@ export interface TableRequest {
   readonly confirmed: boolean
 }
 
-/** What tells the two kinds of request apart. */
+/** What tells the kinds of request apart. */
 export interface TableWork {
   readonly action: StoredTable['action']
   /** The table in the address. */
   readonly view: string
-  /** The change that is taken back; null for one that adds a column. */
+  /** The change that is taken back; null for one that changes a column. */
   readonly revertsId: string | null
   /** Whether the stored patch is this very request; who sent it is asked beside it. */
   readonly isSame: (stored: StoredChange, told: StoredTable) => boolean

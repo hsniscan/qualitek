@@ -1,4 +1,4 @@
-// The bodies of adding a column to a table and of taking it back (decision 0031, "Adım 3"). An intent and
+// The bodies of what changes the columns of a table, and what the pages ask (decision 0031). An intent and
 // no more: an id for the field, a path or a part of a definition is an unknown key, and that is refused.
 // The column itself is checked by the engine (parseNewColumn), after the limit of the person.
 import type { JsonValue } from '@qualitek/definition'
@@ -26,6 +26,21 @@ export interface AddInput extends Asking {
   readonly confirmed: boolean
 }
 
+export interface RenameInput extends Asking {
+  readonly id: string
+  readonly baseVersionId: string
+  /** The column, as the table names it. */
+  readonly field: string
+  /** Not checked yet. */
+  readonly label: JsonValue
+  readonly confirmed: boolean
+}
+
+export interface ColumnParams extends DesignParams {
+  readonly field: string
+  readonly baseVersionId: string
+}
+
 export interface TableRevertInput extends Asking {
   readonly id: string
   /** The change that is taken back. */
@@ -47,6 +62,31 @@ export function designParams(raw: RawParams): Validated<DesignParams> {
   const person = parseId(sent)
   if (person === null || again.length > 0) return invalid('person')
   return isStrange(others) ? invalid('?') : { ok: true, value: { ...table.value, person } }
+}
+
+/** `?person=<id>&baseVersionId=<id>`, each once: whose column it is, and of which definition the page speaks. */
+export function columnParams(raw: RawParams): Validated<ColumnParams> {
+  const { baseVersionId: [sent, ...again] = [], ...query } = raw.query
+  const design = designParams({ ...raw, query })
+  if (!design.ok) return design
+  const baseVersionId = parseId(sent)
+  if (baseVersionId === null || again.length > 0) return invalid('baseVersionId')
+  // Which columns there are the definition says; a name that is none is refused as one of another table.
+  return { ok: true, value: { ...design.value, field: raw.path['field'] ?? '', baseVersionId } }
+}
+
+export function validateRename(body: Record<string, unknown>): Validated<RenameInput> {
+  const { id: sentId, person: sentPerson, baseVersionId: sentBase, ...more } = body
+  const { field, label, confirmed, ...others } = more
+  const [id, person, baseVersionId] = [parseId(sentId), parseId(sentPerson), parseId(sentBase)]
+  if (id === null) return invalid('id')
+  if (person === null) return invalid('person')
+  if (baseVersionId === null) return invalid('baseVersionId')
+  if (typeof field !== 'string') return invalid('field')
+  if (typeof confirmed !== 'boolean') return invalid('confirmed')
+  if (isStrange(others)) return invalid('?')
+  const asked = { field, label: (label ?? null) as JsonValue, confirmed }
+  return { ok: true, value: { id, person, baseVersionId, ...asked } }
 }
 
 export function validateAdd(body: Record<string, unknown>): Validated<AddInput> {

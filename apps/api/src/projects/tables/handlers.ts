@@ -1,10 +1,12 @@
-// The three routes of a table's columns inside the scope (decision 0031, "Adım 3"): what each has of its
-// own; the steps of the two that write are in flow.ts.
+// What the panel opens with, adding a column and taking a change back, inside the scope (decision 0031):
+// what each has of its own. The steps of those that write are in flow.ts, another name for a column in
+// rename.ts.
 import { randomBytes } from 'node:crypto'
 import { definitionPatch, jsonEqual, type JsonObject, type JsonValue } from '@qualitek/definition'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import {
   columnPlaces,
+  designColumns,
   isOutdated,
   planAddColumn,
   type Access,
@@ -19,10 +21,10 @@ import type { Entered, EnteredColumn } from './before-scope.ts'
 import { changeTable, type TableRequest } from './flow.ts'
 import type { AddInput, TableRevertInput } from './input.ts'
 import { failureReply } from './outcomes.ts'
-import { isAppliedChange, isColumnUsed, tableOf } from './sql.ts'
+import { isAppliedChange, isColumnUsed, tableOf, type StoredTable } from './sql.ts'
 
 /** What the gate found out, with the table of the address. */
-interface Asked {
+export interface Asked {
   readonly access: Access
   readonly params: { readonly viewId: string }
 }
@@ -35,6 +37,11 @@ const newFieldId = (): string => `field_${randomBytes(6).toString('hex')}`
 
 /** Definitions of which it is remembered whether they pass the rules of today: a stored one never changes. */
 const REMEMBERED = 1000
+
+/** What was done, as the panel names it; null: nothing it can take back. */
+const DONE: Readonly<Record<StoredTable['action'], 'add' | 'rename' | null>> = {
+  ...{ add_column: 'add', rename_column: 'rename', revert: null },
+}
 
 /** Everything the panel needs when it opens; an archived project has none, as its tables have no button. */
 export const designHandler = () => {
@@ -58,20 +65,24 @@ export const designHandler = () => {
     if (baseVersionId === null) return failureReply('not_found')
     const definition = await readDocument(tx, projectId, baseVersionId)
     const places = columnPlaces(definition, viewId, access.compiled)
-    if (places === null) return failureReply('not_found')
+    const columns = designColumns(definition, viewId, access.compiled)
+    if (places === null || columns === null) return failureReply('not_found')
     const writer = await findWriter(tx, projectId, baseVersionId)
     const told = writer === undefined || !isAppliedChange(writer) ? null : tableOf(writer)
+    const is = told === null ? null : DONE[told.action]
     const undo =
-      writer === undefined || told?.view !== viewId
+      writer === undefined || is === null || told?.view !== viewId
         ? null
         : {
-            patchId: writer.id,
+            ...{ patchId: writer.id, is },
             label: labelOf(fieldNode(definition, told.type, told.field)),
             at: writer.at.toISOString(),
-            isUsed: await isColumnUsed(tx, projectId, writer.id, told),
+            // A name goes back whatever was written under it.
+            isUsed: is === 'add' && (await isColumnUsed(tx, projectId, writer.id, told)),
+            ...(is === 'rename' ? { was: told.was ?? null } : {}),
           }
     const isOld = passesNoChange(baseVersionId, definition)
-    return replyOk({ baseVersionId, isOutdated: isOld, places, undo })
+    return replyOk({ baseVersionId, isOutdated: isOld, places, columns, undo })
   }
 }
 

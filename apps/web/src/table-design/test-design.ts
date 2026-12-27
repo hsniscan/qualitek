@@ -26,6 +26,13 @@ export const DESIGN: TableDesign = {
     { after: 'group:parts', label: named('Parçalar') },
     { after: 'built', label: named('Yapıldı') },
   ],
+  columns: [
+    { field: 'lift_no', place: 'lift_no', label: named('Asansör no'), isKey: true },
+    { field: 'load', place: 'load', label: named('Yük') },
+    { field: null, place: 'group:parts', label: named('Parçalar') },
+    { field: 'built', place: 'built', label: named('Yapıldı') },
+    { field: null, place: 'other', label: named('Başka bölümün sütunu') },
+  ],
   undo: null,
 }
 const role = (id: string, name: string): ColumnEffect['sees'][number] => ({
@@ -48,7 +55,7 @@ export const undoOf = (
   isUsed = false,
   name = 'Boya',
 ): NonNullable<TableDesign['undo']> => ({
-  ...{ patchId, label: named(name), at: '2026-12-26T10:00:00.000Z', isUsed },
+  ...{ patchId, is: 'add', label: named(name), at: '2026-12-26T10:00:00.000Z', isUsed },
 })
 
 export const yes = <T>(data: T): ApiResult<T> => ({ ok: true, data })

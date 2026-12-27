@@ -1,12 +1,12 @@
 // What a change of a table does before the project scope opens (as roles/before-scope.ts): whether the
 // person of the session is the one the page asks for, their request limit, then the shape of the column.
 // All of it needs nothing but what is in memory.
-import { parseNewColumn, type NewColumn } from '@qualitek/engine'
+import { parseColumnName, parseNewColumn, type NewColumn } from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
 import type { RateLimiter } from '../../packages/rate-limit.ts'
 import { samePerson } from '../../records/same-person.ts'
 import type { BeforeScope } from '../project-route.ts'
-import type { AddInput, DesignParams, TableRevertInput } from './input.ts'
+import type { AddInput, DesignParams, RenameInput, TableRevertInput } from './input.ts'
 import { refusalReply } from './outcomes.ts'
 
 export interface Entered {
@@ -18,6 +18,10 @@ export interface EnteredColumn extends Entered {
   readonly column: NewColumn
 }
 
+export interface EnteredName extends Entered {
+  readonly label: string
+}
+
 export interface EnterDeps {
   readonly limiter: RateLimiter
   readonly logger: Logger
@@ -26,12 +30,17 @@ interface Table {
   readonly viewId: string
 }
 
-export const beforeDesign: BeforeScope<undefined, undefined, DesignParams> = ({ userId, params }) =>
-  samePerson({ userId, input: { person: params?.person } })
+/** Of the two that only read; neither is counted. */
+export const beforeReading = <P extends DesignParams>({
+  userId,
+  params,
+}: Parameters<BeforeScope<undefined, undefined, P>>[0]): ReturnType<
+  BeforeScope<undefined, undefined, P>
+> => samePerson({ userId, input: { person: params?.person } })
 
-/** Neither says anything about the project. What somebody else's page sends is not counted for this person. */
+/** None says anything about the project. What somebody else's page sends is not counted for this person. */
 const enter =
-  <I extends AddInput | TableRevertInput>({
+  <I extends AddInput | RenameInput | TableRevertInput>({
     limiter,
     logger,
   }: EnterDeps): BeforeScope<I, Entered, Table> =>
@@ -61,4 +70,14 @@ export const beforeAdd =
     const parsed = parseNewColumn(ctx.input.column)
     if (!parsed.ok) return { ok: false, reply: refusalReply(parsed) }
     return { ok: true, value: { ...entered.value, column: parsed.column } }
+  }
+
+export const beforeRename =
+  (deps: EnterDeps): BeforeScope<RenameInput, EnteredName, Table> =>
+  async (ctx) => {
+    const entered = await enter<RenameInput>(deps)(ctx)
+    if (!entered.ok) return entered
+    const parsed = parseColumnName(ctx.input.label)
+    if (!parsed.ok) return { ok: false, reply: refusalReply(parsed) }
+    return { ok: true, value: { ...entered.value, label: parsed.label } }
   }
