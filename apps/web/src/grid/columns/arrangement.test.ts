@@ -4,8 +4,10 @@ import {
   arrangedBlocks,
   arrangedColumns,
   AS_DEFINED,
+  asShared,
   hiddenColumns,
   moved,
+  ownArrangement,
   withGroup,
   withShown,
   type Arrangement,
@@ -172,6 +174,50 @@ describe('hiding and showing', () => {
   it('leaves the names that are gone out of what is kept', () => {
     const next = withShown(TREES, arranged({ hidden: ['gone', 'kind'] }), some('height'), false)
     expect(next.hidden).toEqual(['kind', 'height'])
+  })
+})
+
+describe('on an arrangement for everybody', () => {
+  const HIDDEN = ['cut.by', 'height']
+  const SHARED = TREES.map((one) =>
+    HIDDEN.includes(one.path) ? { ...one, hidden: true as const } : one,
+  )
+  const table = { columns: SHARED, layout: '3f9a0c71be24' }
+  const NOTHING = { ...AS_DEFINED, layout: table.layout, shown: [] }
+  const some = (...names: readonly string[]): readonly GridColumn[] =>
+    SHARED.filter(({ path }) => names.includes(path))
+
+  it('a table is as everybody has it with what starts hidden still hidden', () => {
+    expect(asShared(TREES)).toEqual(AS_DEFINED)
+    expect(asShared(SHARED)).toEqual({ ...AS_DEFINED, hidden: HIDDEN })
+    expect(ownArrangement(table, asShared(SHARED))).toEqual(NOTHING)
+  })
+
+  it('only what is otherwise is kept: what is hidden besides, and what is shown all the same', () => {
+    const start = asShared(SHARED)
+    const less = withShown(SHARED, start, some('kind'), false)
+    expect(less.hidden).toEqual(['kind', ...HIDDEN])
+    expect(ownArrangement(table, less)).toEqual({ ...NOTHING, hidden: ['kind'] })
+    const more = withShown(SHARED, less, some('height'), true)
+    expect(ownArrangement(table, more)).toEqual({
+      ...{ ...NOTHING, hidden: ['kind'], shown: ['height'] },
+    })
+    const all = withShown(SHARED, more, SHARED, true)
+    expect(all).toEqual(AS_DEFINED)
+    expect(ownArrangement(table, all)).toEqual({ ...NOTHING, shown: HIDDEN })
+    // the rest is kept as it is
+    const rest = { order: ['height', 'kind'], open: ['cut'], dense: true }
+    expect(ownArrangement(table, { ...start, ...rest })).toEqual({ ...NOTHING, ...rest })
+  })
+
+  it('where all that is left starts hidden everything is shown, and nobody has asked for it', () => {
+    const left = { ...table, columns: some(...HIDDEN) }
+    expect(asShared(left.columns)).toEqual(AS_DEFINED)
+    expect(ownArrangement(left, { ...AS_DEFINED, dense: true })).toEqual({
+      ...{ ...NOTHING, dense: true },
+    })
+    const one = withShown(left.columns, AS_DEFINED, some('height'), false)
+    expect(ownArrangement(left, one)).toEqual({ ...NOTHING, shown: ['cut.by'] })
   })
 })
 

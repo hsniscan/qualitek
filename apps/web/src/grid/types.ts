@@ -72,6 +72,8 @@ export interface GridColumn {
     { readonly id: string; readonly label: Label; readonly short?: Label | undefined } | undefined
   /** Stays at the left while the table scrolls sideways. */
   readonly frozen?: boolean | undefined
+  /** It starts hidden for everybody; whoever wants it shows it on their own screen. */
+  readonly hidden?: true | undefined
   readonly unit?: string | undefined
   /** The option list the values of a choice come from. */
   readonly list?: string | undefined

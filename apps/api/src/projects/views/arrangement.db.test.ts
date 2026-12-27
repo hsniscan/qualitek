@@ -4,8 +4,13 @@ import { randomUUID } from 'node:crypto'
 import { withClient } from '@qualitek/db/testing'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import type { TableView } from '../../../../web/src/api/views-client.ts'
-import type { Arrangement } from '../../../../web/src/grid/columns/arrangement.ts'
+import {
+  ownArrangement,
+  type Arrangement,
+  type OwnArrangement,
+} from '../../../../web/src/grid/columns/arrangement.ts'
 import { loadCatalog } from '../../packages/catalog.ts'
 import { packagesDeps } from '../../packages/setup.ts'
 import { createDbHarness, type DbHarness } from '../../test-support/db-harness.ts'
@@ -22,10 +27,20 @@ import {
   type Place,
 } from '../../test-support/people-db.ts'
 import { asOwner } from '../../test-support/projects.ts'
+import {
+  ask,
+  dataIn,
+  designer,
+  documentsOf,
+  forceDefinition,
+  readyPlace,
+} from '../../test-support/table-projects.ts'
 import { untilWaiting } from '../../test-support/waiting.ts'
 
 const TABLE = 'weld_log_grid'
 const NONE: Arrangement = { hidden: [], order: [], open: [], dense: false }
+/** On a table nobody has arranged for everybody. */
+const OWN: OwnArrangement = { ...NONE, layout: null, shown: [] }
 
 let h: DbHarness | undefined
 const harness = (): DbHarness => {
@@ -66,7 +81,7 @@ const save = (
 ): Promise<unknown> =>
   page.saveArrangement(place.projectId, view, {
     person: user.id,
-    arrangement: { ...NONE, ...over },
+    arrangement: { ...OWN, ...over },
   })
 const SAVED = { ok: true, data: {} }
 
@@ -246,7 +261,7 @@ describe('is refused', () => {
     await save(there, { dense: true })
     const answer = await there.page.saveArrangement(place.projectId, TABLE, {
       person: here.user.id,
-      arrangement: NONE,
+      arrangement: OWN,
     })
     expect(answer).toMatchObject({ ok: false, error: { code: 'person_changed' } })
     expect((await tableOf(there)).arrangement).toEqual({ ...NONE, dense: true })
@@ -271,7 +286,211 @@ it('is kept in an archived project too: nothing of the project is written', asyn
     [`update project set status = 'archived' where id = $1`, [own.projectId]],
   ])
   const { page } = personOf(app, own.user)
-  const asked = { person: own.user.id, arrangement: { ...NONE, dense: true } }
+  const asked = { person: own.user.id, arrangement: { ...OWN, dense: true } }
   expect(await page.saveArrangement(own.projectId, TABLE, asked)).toEqual(SAVED)
   expect((await dataOf(page.view(own.projectId, TABLE))).arrangement.dense).toBe(true)
+})
+
+describe('on an arrangement for everybody', () => {
+  const [FIRST, SECOND] = ['0123456789ab', '3f9a0c71be24']
+  interface Shared {
+    readonly id: string
+    readonly hidden: readonly string[]
+    readonly order?: readonly string[]
+  }
+  /** Puts one in force; null: as before anybody made one. */
+  const arrangeAll = async (at: Place, shared: Shared | null): Promise<void> => {
+    const document = structuredClone((await documentsOf(harness().db, at.projectId)).at(-1))
+    const views = document?.['views'] as Record<string, Record<string, unknown>> | undefined
+    const view = views?.[TABLE]
+    if (document === undefined || view === undefined) throw new Error('no weld log')
+    if (shared === null) delete view['layout']
+    else view['layout'] = { order: [], ...shared }
+    await forceDefinition(harness().db, at, document)
+  }
+  let shop: Place
+  beforeAll(async () => {
+    shop = await readyPlace(app)
+  })
+  const person = async (role: string, party: Parameters<typeof newParty>[1]): Promise<Person> =>
+    newMember(app, harness().db, shop, { roleKeys: [role], partyId: await newParty(shop, party) })
+  const inspects = (): Promise<Person> => person('qc_inspector', 'main_contractor')
+  /** Sees few of the columns. */
+  const tests = (): Promise<Person> => person('ndt_contractor', 'third_party')
+  const read = ({ page }: Person): Promise<TableView> => dataOf(page.view(shop.projectId, TABLE))
+  /** Of the answer as it is sent: the page passes over what it does not know yet. */
+  const answerOf = async (who: Person): Promise<Readonly<Record<string, unknown>>> =>
+    dataIn(await ask(app, who, shop.projectId, `/views/${TABLE}`))
+  const send = async (who: Person, arrangement: object): Promise<unknown> =>
+    ask(app, who, shop.projectId, `/views/${TABLE}/arrangement`, {
+      person: who.user.id,
+      arrangement,
+    })
+  /** What the page does when the person has made `next` of the table it was given. */
+  const make = (who: Person, table: TableView, next: Partial<Arrangement>): Promise<unknown> =>
+    send(who, ownArrangement(table, { ...table.arrangement, ...next }))
+  const TAKEN = [200, { success: true, data: {}, error: null }]
+  const moving = ({ columns }: TableView): readonly string[] =>
+    columns.flatMap(({ path, frozen }) => (frozen === true ? [] : path))
+  /** Those only `one` of the two sees. */
+  const closedTo = async (other: Person, one: Person): Promise<readonly string[]> => {
+    const theirs = moving(await read(other))
+    return moving(await read(one)).filter((path) => !theirs.includes(path))
+  }
+
+  it('a person opens a hidden column for themselves alone, and all of them if they like', async () => {
+    const [one, other] = [await inspects(), await inspects()]
+    const [a = '', b = '', c = ''] = moving(await read(one)).slice(3)
+    await arrangeAll(shop, { id: FIRST, hidden: [a, b] })
+    const [table, others] = [await read(one), await answerOf(other)]
+    expect(table.layout).toBe(FIRST)
+    expect(table.arrangement).toEqual({ ...NONE, hidden: [a, b] })
+    expect(await make(one, table, { hidden: [b, c] })).toEqual(TAKEN)
+    expect((await read(one)).arrangement).toEqual({ ...NONE, hidden: [b, c] })
+    expect(await make(one, await read(one), { hidden: [] })).toEqual(TAKEN)
+    expect(await read(one)).toEqual({ ...table, arrangement: NONE })
+    expect(await answerOf(other)).toEqual(others)
+    // and back to what everybody has
+    expect(await make(one, table, {})).toEqual(TAKEN)
+    expect((await read(one)).arrangement).toEqual({ ...NONE, hidden: [a, b] })
+  })
+
+  it('one the person does not see starts hidden for them too once they do', async () => {
+    const [narrow, wide] = [await tests(), await inspects()]
+    const [seen = ''] = moving(await read(narrow))
+    const [closed = ''] = await closedTo(narrow, wide)
+    await arrangeAll(shop, { id: FIRST, hidden: [seen, closed] })
+    const table = await read(narrow)
+    expect(table.arrangement.hidden).toEqual([seen])
+    expect(await make(narrow, table, { hidden: [] })).toEqual(TAKEN)
+    expect((await answerOf(narrow))['arrangement']).toEqual(NONE)
+    await dataOf(
+      shop.page.updateMember(shop.projectId, {
+        ...{ memberId: await memberIdOf(shop, narrow.user), roleKeys: ['qc_inspector'] },
+        ...{ partyId: await newParty(shop, 'main_contractor'), expectActive: true },
+      }),
+    )
+    expect((await answerOf(narrow))['arrangement']).toEqual({ ...NONE, hidden: [closed] })
+  })
+
+  it('so does one that was in the archive while they opened the others', async () => {
+    const own = await readyPlace(app)
+    const columns = designer(app, own, own)
+    const { field } = await columns.add()
+    const paths = moving(await dataOf(own.page.view(own.projectId, TABLE)))
+    const other = paths.find((path) => path !== field) ?? ''
+    await arrangeAll(own, { id: FIRST, hidden: [field, other] })
+    await columns.archive(field)
+    const table = await dataOf(own.page.view(own.projectId, TABLE))
+    expect(table.arrangement.hidden).toEqual([other])
+    const arrangement = ownArrangement(table, { ...table.arrangement, hidden: [] })
+    const asked = { person: own.user.id, arrangement }
+    expect(await own.page.saveArrangement(own.projectId, TABLE, asked)).toEqual(SAVED)
+    await columns.restore(field)
+    const after = await dataOf(own.page.view(own.projectId, TABLE))
+    expect(after.columns.map(({ path }) => path)).toContain(field)
+    expect(after.arrangement).toEqual({ ...NONE, hidden: [field] })
+  })
+
+  it('another one takes the place of what the person made, says so, and gives it back when it is undone', async () => {
+    const [who, other] = [await inspects(), await inspects()]
+    await arrangeAll(shop, null)
+    const before = await read(who)
+    const [a = '', b = '', c = ''] = moving(before).slice(3)
+    const order = moving(before).toReversed()
+    const group = before.columns.find(({ path }) => path === 'rt.report')?.top?.id ?? ''
+    const [mine, kept] = [
+      { hidden: [a], order },
+      { open: [group], dense: true },
+    ]
+    // as a page of before 6b-6 saves it: neither which one it was made on, nor what is shown
+    expect(await send(who, { ...mine, ...kept })).toEqual(TAKEN)
+    expect((await answerOf(who))['arrangement']).toEqual({ ...mine, ...kept })
+
+    await arrangeAll(shop, { id: FIRST, hidden: [b] })
+    const reset = { ...NONE, ...kept, hidden: [b], wasReset: true }
+    expect((await answerOf(who))['arrangement']).toEqual(reset)
+    expect((await answerOf(other))['arrangement']).toEqual({ ...NONE, hidden: [b] })
+    await arrangeAll(shop, null)
+    expect((await answerOf(who))['arrangement']).toEqual({ ...mine, ...kept })
+
+    // said until they arrange the table again, or say that they have read it; from then on it is theirs
+    await arrangeAll(shop, { id: FIRST, hidden: [b] })
+    expect(await make(who, await read(who), {})).toEqual(TAKEN)
+    expect((await answerOf(who))['arrangement']).toEqual({ ...NONE, ...kept, hidden: [b] })
+    await make(who, await read(who), { hidden: [b, c] })
+    await arrangeAll(shop, { id: SECOND, hidden: [] })
+    expect((await answerOf(who))['arrangement']).toEqual({ ...NONE, ...kept, wasReset: true })
+    await arrangeAll(shop, { id: FIRST, hidden: [b] })
+    expect((await answerOf(who))['arrangement']).toEqual({ ...NONE, ...kept, hidden: [b, c] })
+  })
+
+  it('what was under way when it came spoils neither it nor what was made on it', async () => {
+    const who = await inspects()
+    await arrangeAll(shop, { id: FIRST, hidden: [] })
+    const old = await read(who)
+    const [a = '', b = '', c = ''] = moving(old).slice(3)
+    await arrangeAll(shop, { id: SECOND, hidden: [b] })
+    // it is kept as what it is: made on the one before
+    expect(await make(who, old, { hidden: [a] })).toEqual(TAKEN)
+    expect((await answerOf(who))['arrangement']).toEqual({ ...NONE, hidden: [b], wasReset: true })
+    await arrangeAll(shop, { id: FIRST, hidden: [] })
+    expect((await answerOf(who))['arrangement']).toEqual({ ...NONE, hidden: [a] })
+
+    await arrangeAll(shop, { id: SECOND, hidden: [b] })
+    await make(who, await read(who), { hidden: [b, c] })
+    const made = await answerOf(who)
+    expect(made['arrangement']).toEqual({ ...NONE, hidden: [b, c] })
+    expect(await make(who, old, { hidden: [a] })).toEqual(TAKEN)
+    expect(await send(who, { ...NONE, hidden: [a] })).toEqual(TAKEN)
+    expect(await answerOf(who)).toEqual(made)
+    // nor what goes back to the arrangement of everybody, which is a wish like any other
+    await make(who, await read(who), { hidden: [b] })
+    expect(await make(who, old, { hidden: [a] })).toEqual(TAKEN)
+    expect((await answerOf(who))['arrangement']).toEqual({ ...NONE, hidden: [b] })
+  })
+
+  it('names nothing the person does not see, neither when it is read nor when it is saved', async () => {
+    const [narrow, wide] = [await tests(), await inspects()]
+    const [seen = ''] = moving(await read(narrow))
+    const closed = await closedTo(narrow, wide)
+    expect(closed.length).toBeGreaterThan(0)
+    await arrangeAll(shop, { id: FIRST, hidden: [seen] })
+    const plain = await answerOf(narrow)
+    await arrangeAll(shop, { id: FIRST, hidden: [seen, ...closed, 'no_such_column'] })
+    // but for the stamp, which is that of another version
+    expect(await answerOf(narrow)).toEqual({ ...plain, stamp: expect.any(String) as unknown })
+    for (const shown of [closed, ['no_such_column']]) {
+      expect(await send(narrow, { ...NONE, layout: FIRST, shown })).toEqual(TAKEN)
+      expect((await answerOf(narrow))['arrangement']).toEqual({ ...NONE, hidden: [seen] })
+      expect(await send(narrow, { ...NONE, layout: SECOND, shown })).toEqual(TAKEN)
+      expect((await answerOf(narrow))['arrangement']).toEqual({ ...NONE, hidden: [seen] })
+    }
+    // made on one that is no more: that nothing seen has gone is said of a closed one as of none
+    const late = await tests()
+    for (const shown of [closed, ['no_such_column']]) {
+      await send(late, { ...NONE, layout: SECOND, shown })
+      expect((await answerOf(late))['arrangement']).toEqual({ ...NONE, hidden: [seen] })
+    }
+  })
+
+  it('a tab from before it reads the table, and goes on saving', async () => {
+    // what the page of before 6b-6 asks of the answer; what it does not know it passes over
+    const [paths, column] = [z.array(z.string()), z.object({ path: z.string() })]
+    const oldAnswer = z.object({
+      columns: z.array(column),
+      arrangement: z.object({ hidden: paths, order: paths, open: paths, dense: z.boolean() }),
+    })
+    const who = await inspects()
+    await arrangeAll(shop, null)
+    const [a = '', b = ''] = moving(await read(who)).slice(3)
+    expect(await send(who, { ...NONE, hidden: [a] })).toEqual(TAKEN)
+    expect(oldAnswer.parse(await answerOf(who)).arrangement).toEqual({ ...NONE, hidden: [a] })
+    await arrangeAll(shop, { id: FIRST, hidden: [b] })
+    expect(oldAnswer.parse(await answerOf(who)).arrangement).toEqual({ ...NONE, hidden: [b] })
+    expect(await send(who, { ...NONE, hidden: [a, b], dense: true })).toEqual(TAKEN)
+    expect((await answerOf(who))['arrangement']).toEqual({
+      ...{ ...NONE, hidden: [b], dense: true, wasReset: true },
+    })
+  })
 })

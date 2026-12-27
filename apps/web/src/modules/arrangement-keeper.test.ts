@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
-import { AS_DEFINED, type Arrangement } from '../grid/columns/arrangement.ts'
+import { AS_DEFINED, type OwnArrangement } from '../grid/columns/arrangement.ts'
 import { arrangementKeeper, type ArrangementKeeper } from './arrangement-keeper.ts'
 
-const hiding = (path: string): Arrangement => ({ ...AS_DEFINED, hidden: [path] })
+const hiding = (path: string): OwnArrangement => ({
+  ...{ ...AS_DEFINED, layout: null, shown: [], hidden: [path] },
+})
 const DONE: ApiResult<unknown> = { ok: true, data: {} }
 const failed = (code: ErrorCode): ApiResult<unknown> => ({
   ok: false,

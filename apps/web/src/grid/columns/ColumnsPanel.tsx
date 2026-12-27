@@ -14,7 +14,7 @@ import { FullPanel } from '../FullPanel.tsx'
 import { Popup } from '../filters/Popup.tsx'
 import { useSmallScreen } from '../filters/use-small-screen.ts'
 import type { GridColumn } from '../types.ts'
-import { arrangedBlocks, AS_DEFINED, frozenColumns, type Arrangement } from './arrangement.ts'
+import { arrangedBlocks, asShared, frozenColumns, type Arrangement } from './arrangement.ts'
 import { PART } from './column-row.tsx'
 import { ColumnList } from './ColumnList.tsx'
 import { findColumns } from './find-columns.ts'
@@ -135,7 +135,7 @@ export function ColumnsPanel(props: ColumnsPanelProps): ReactElement {
         type="button"
         className={isSmall ? 'button-secondary' : 'button-quiet'}
         onClick={() => {
-          onArrange(AS_DEFINED)
+          onArrange(asShared(columns))
           setSaid(t('columns_was_reset'))
         }}
       >

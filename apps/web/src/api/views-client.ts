@@ -1,6 +1,6 @@
 import { z } from 'zod/mini'
 import type { FormDefinition, FormField } from '../form/types.ts'
-import type { Arrangement } from '../grid/columns/arrangement.ts'
+import type { OwnArrangement } from '../grid/columns/arrangement.ts'
 import type { ApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
 import { labelSchema } from './install-client.ts'
@@ -182,6 +182,8 @@ const columnSchema = z.object({
   /** What an empty cell says ("All"). */
   emptyLabel: z.optional(labelSchema),
   frozen: z.optional(z.boolean()),
+  /** It starts hidden for everybody (decision 0031, 6b-6). */
+  hidden: z.optional(z.literal(true)),
   /**
    * A part of the number people know the record by, whoever writes it: what is pasted finds its row by it
    * (decision 0027, section 11). Either every part is a column, or none is said to be one.
@@ -223,9 +225,9 @@ const createSchema = z.object({
 
 /** How this person has arranged the table on their own screen (decision 0021, section 2). */
 const arrangementSchema = z.object({
-  /** Paths of columns. */
+  /** Paths of every column that is hidden on this screen, also of those that start hidden for everybody. */
   hidden: z.array(z.string()),
-  /** Paths; empty: in the order of the definition. */
+  /** Paths; empty: in the order of `columns`. */
   order: z.array(z.string()),
   /** Ids of upper headings whose group stands open, though it opens folded. */
   open: z.array(z.string()),
@@ -242,6 +244,8 @@ const viewSchema = z.object({
   recordType: z.string(),
   label: labelSchema,
   edit: z.enum(EDIT_MODES),
+  /** Which arrangement everybody has (decision 0031, 6b-6); null: nobody has made one. */
+  layout: z._default(z.nullable(z.string()), null),
   /** Whether its records have a number, which is what a search looks in. */
   search: z.optional(z.boolean()),
   columns: z.array(columnSchema),
@@ -308,9 +312,9 @@ const designSchema = z.object({
     z.object({
       patchId: z.string(),
       /** What was done. */
-      is: z.enum(['add', 'rename', 'archive', 'restore']),
-      /** The column, as it is called now, or was when it was taken away. */
-      label: labelSchema,
+      is: z.enum(['add', 'rename', 'archive', 'restore', 'arrange']),
+      /** The column, as it is called now, or was when it was taken away; no name with 'arrange', which is of many. */
+      label: z._default(labelSchema, {}),
       /** With 'rename': as it was called before. */
       was: z.optional(z.nullable(labelSchema)),
       at: z.string(),
@@ -337,8 +341,8 @@ const appliedSchema = z.object({
   change: z.object({
     id: z.string(),
     versionId: z.string(),
-    /** The column, as the table names it. */
-    field: z.string(),
+    /** The column, as the table names it; empty: the change was of the whole table. */
+    field: z._default(z.string(), ''),
     at: z.string(),
   }),
 })
@@ -441,13 +445,14 @@ export interface ViewsClient {
   /** not_found: the table is not in the menu of this person, or there is none. */
   view(projectId: string, viewId: string): Promise<ApiResult<TableView>>
   /**
-   * Keeps the whole arrangement in place of the one before; the last one wins. `person`: for whom the
-   * page was opened. person_changed: another tab has signed in as somebody else.
+   * Keeps all in which the person differs from everybody in place of what was kept before; the last one wins, but for
+   * one made on an arrangement for everybody that is no more. `person`: for whom the page was opened. person_changed:
+   * another tab has signed in as somebody else.
    */
   saveArrangement(
     projectId: string,
     viewId: string,
-    asked: { readonly person: string; readonly arrangement: Arrangement },
+    asked: { readonly person: string; readonly arrangement: OwnArrangement },
   ): Promise<ApiResult<unknown>>
   /**
    * not_found, forbidden: they may not, or not any more. `person`, of all of these: for whom the page was opened;

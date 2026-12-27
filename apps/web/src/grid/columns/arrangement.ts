@@ -9,9 +9,9 @@ export { arrangedBlocks }
 // a name that is no column any more says nothing, and a new column stands where the definition has it.
 
 export interface Arrangement {
-  /** Paths of columns. */
+  /** Paths of columns, also of those that start hidden for everybody. */
   readonly hidden: readonly string[]
-  /** The paths of all columns that can be moved; empty: in the order of the definition. */
+  /** The paths of all columns that can be moved; empty: in the order the table comes in. */
   readonly order: readonly string[]
   /** Ids of upper headings whose group stands open, though it opens folded. */
   readonly open: readonly string[]
@@ -19,9 +19,46 @@ export interface Arrangement {
   readonly dense: boolean
 }
 
+/** Of a table nobody has arranged for everybody. */
 export const AS_DEFINED: Arrangement = { hidden: [], order: [], open: [], dense: false }
 
+/** What is kept of an arrangement: only where it differs from what everybody has (decision 0031, 6b-6). */
+export interface OwnArrangement extends Arrangement {
+  /** Which arrangement for everybody the table was read with. */
+  readonly layout: string | null
+  /** Paths of columns that start hidden for everybody and are shown here. */
+  readonly shown: readonly string[]
+}
+
 const pathOf = ({ path }: GridColumn): string => path
+const startHidden = (columns: readonly GridColumn[]): readonly string[] =>
+  columns.filter((column) => column.hidden === true && !isFrozen(column)).map(pathOf)
+
+/** As everybody finds the table, whose columns come in the order everybody has. */
+export function asShared(columns: readonly GridColumn[]): Arrangement {
+  const hidden = startHidden(columns)
+  // As arrangedColumns: a table without a column says nothing.
+  return { ...AS_DEFINED, hidden: hidden.length === columns.length ? [] : hidden }
+}
+
+/**
+ * `hidden` of what is on the screen says all that is hidden. Kept like that, a column this person does not see today
+ * would count as shown by them on the day they do.
+ */
+export function ownArrangement(
+  { columns, layout }: { readonly columns: readonly GridColumn[]; readonly layout: string | null },
+  arrangement: Arrangement,
+): OwnArrangement {
+  const starting = startHidden(columns)
+  const hidden = new Set(arrangement.hidden)
+  // Where all that is left starts hidden, everything is shown without anybody having asked for it.
+  const isShared = starting.length === columns.length && hidden.size === 0
+  return {
+    ...{ layout, open: arrangement.open, order: arrangement.order, dense: arrangement.dense },
+    hidden: arrangement.hidden.filter((path) => !starting.includes(path)),
+    shown: isShared ? [] : starting.filter((path) => !hidden.has(path)),
+  }
+}
 
 /** The columns of the table as this person has it. The frozen ones are neither moved nor hidden. */
 export function arrangedColumns(
@@ -67,7 +104,7 @@ function swapped<T>(items: readonly T[], at: number, way: 1 | -1): readonly T[] 
   return items.with(at, other).with(at + way, one)
 }
 
-/** In the order of the definition nothing is kept, so a later change of that order is seen. */
+/** In the order the table comes in nothing is kept, so a column that is added later stands where everybody has it. */
 function withOrder(
   columns: readonly GridColumn[],
   arrangement: Arrangement,
