@@ -56,6 +56,8 @@ export interface LayoutInput extends Asking {
   readonly order: readonly string[]
   /** Those of them that start hidden. */
   readonly hidden: readonly string[]
+  /** Which of them the person took hold of: for the words of the summary, never kept. */
+  readonly taken: readonly string[]
   readonly confirmed: boolean
 }
 
@@ -164,10 +166,11 @@ export function validateLayout(body: Record<string, unknown>): Validated<LayoutI
   const asked = common(body)
   if (!asked.ok) return asked
   const { more, ...rest } = asked.value
-  const { order, hidden, ...others } = more
+  const { order, hidden, taken = [], ...others } = more
   if (!isNames(order)) return invalid('order')
   if (!isNames(hidden)) return invalid('hidden')
-  return isStrange(others) ? invalid('?') : { ok: true, value: { ...rest, order, hidden } }
+  if (!isNames(taken)) return invalid('taken')
+  return isStrange(others) ? invalid('?') : { ok: true, value: { ...rest, order, hidden, taken } }
 }
 
 export function validateTableRevert(body: Record<string, unknown>): Validated<TableRevertInput> {

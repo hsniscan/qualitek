@@ -18,11 +18,24 @@ describe('the columns that were moved', () => {
     expect(fewestMoved(ALL, Array.from(after))).toEqual(Array.from(moved))
   })
 
+  it('are those somebody took hold of, where as few explain it in another way', () => {
+    const of = (after: string, ...taken: readonly string[]): string =>
+      fewestMoved(ALL, Array.from(after), taken).join('')
+    // one up, and one down
+    expect([of('abdcef', 'd'), of('abdcef', 'c')]).toEqual(['d', 'c'])
+    expect([of('bacdef', 'b'), of('bacdef', 'a')]).toEqual(['b', 'a'])
+    expect(of('badcfe', 'b', 'c', 'f')).toBe('bcf')
+    // never more for that: it was put back, or another one explains it alone
+    expect(of('abcdef', 'c')).toBe('')
+    expect(of('fabcde', 'b')).toBe('f')
+    expect(of('abdcef', 'x')).toBe(of('abdcef'))
+  })
+
   it('are never more than the fewest that explain the order, by hand', () => {
     const next = randomFrom(17)
     for (let round = 0; round < 500; round += 1) {
       const after = shuffled(next, ALL)
-      const moved = fewestMoved(ALL, after)
+      const moved = fewestMoved(ALL, after, round % 2 === 0 ? [] : shuffled(next, ALL).slice(0, 3))
       const staysIn = (gone: readonly string[]): boolean => {
         const left = after.filter((one) => !gone.includes(one))
         return left.join('') === left.toSorted().join('')

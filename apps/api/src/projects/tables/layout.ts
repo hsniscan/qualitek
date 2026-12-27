@@ -26,7 +26,7 @@ export const layoutHandler =
   async (
     tx: ScopedDb,
     scope: ProjectScope,
-    { id, baseVersionId, order, hidden, confirmed }: LayoutInput,
+    { id, baseVersionId, order, hidden, taken, confirmed }: LayoutInput,
     { tokenHash, startedAt }: Entered,
     { access, params: { viewId: view } }: Asked,
   ): Promise<ProjectReply> => {
@@ -42,7 +42,7 @@ export const layoutHandler =
       prepare: async () => {
         if (scope.definitionVersionId !== baseVersionId) return failureReply('definition_changed')
         const definition = await readDocument(tx, scope.projectId, baseVersionId)
-        const wanted = { view, order, hidden }
+        const wanted = { view, order, hidden, taken }
         const plan = planArrange(definition, wanted, newLayoutId(), access.compiled, models(access))
         if (!plan.ok) return plan
         const { recordType: type, effect } = plan
