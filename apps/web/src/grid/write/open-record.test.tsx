@@ -1260,6 +1260,38 @@ describe('what a new plot gives to the trees that wait for it (decision 0024, se
   })
 
   it.each([
+    ['nobody can be asked', 'H-1', 'Bu numara aranamadı.'],
+    ['it is not there', 'H-9', 'Bu numarada kayıt yok ya da size açık değil.'],
+  ])(
+    'sent before without an answer, and now %s: it is still not known, and never said not to be saved',
+    async (_what, text, said) => {
+      const woods = await opening()
+      woods.server.afterNew = () => Promise.resolve(failure('network_error'))
+      fill('Korucu', 'H-1')
+      enter()
+      await settle()
+      expect(dialog()?.textContent).toContain('kaydedilip kaydedilmediği bilinmiyor')
+      woods.server.answerLink = () => Promise.resolve(text === 'H-9')
+      fill('Korucu', text)
+      enter()
+      await settle()
+      expect(woods.server.created).toHaveLength(1)
+      expect(dialog()?.textContent).toContain(said)
+      expect(dialog()?.textContent).toContain('kaydedilip kaydedilmediği bilinmiyor')
+      expect(dialog()?.textContent).not.toContain('Kaydedilemedi')
+      // the same request finds it out
+      woods.server.answerLink = () => Promise.resolve(true)
+      woods.server.afterNew = (answer) => Promise.resolve(answer)
+      fill('Korucu', 'H-1')
+      enter()
+      await settle()
+      expect(dialog()).toBeNull()
+      expect(woods.server.added.get('plot_of')).toHaveLength(1)
+      expect(given(0)).toEqual(['', 'H-1'])
+    },
+  )
+
+  it.each([
     ['the same', { tall: 14, guard: { id: 'h1' } }, []],
     [
       'another one',
