@@ -2,6 +2,7 @@ import { foldKey } from '@qualitek/engine/records'
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
 import { foundBeside } from './found-beside.ts'
 import { givenTo } from './given.ts'
+import { isApart } from './gone-cells.ts'
 import { besideOf, groundsOf } from './lookup.ts'
 import {
   fresh,
@@ -81,7 +82,7 @@ const comingIn = (queue: Queue, one: Pending): ReadonlySet<string> =>
 export function isChanging(queue: Queue, one: Pending, key: string): boolean {
   const now = nameIn(one.cells.find((cell) => isAt(cell, key)))
   return beside(queue, one)
-    .filter((other) => !isOpenBox(other) && !isCarriedOnly(other))
+    .filter((other) => !isOpenBox(other) && !isCarriedOnly(other) && !isApart(other))
     .flatMap(({ cells }) => cells.filter((cell) => isAt(cell, key)))
     .some((cell) => now === null || nameIn(cell) !== now)
 }
@@ -116,13 +117,16 @@ export function missingIn(queue: Queue, one: Draft): readonly CellSpot[] {
  *
  * One that was filled in on a page of its own waits for all of it, whatever cell it is: the page has said that it cannot
  * be saved like that, and the table under it has no room to show what the record was opened without.
+ *
+ * Nothing waits for a cell whose column is gone (gone-cells.ts): it is listed by itself, and nobody can put it right.
  */
 function holding(queue: Queue, one: Draft): Queue {
   const awaited = new Set([
     ...one.cells.flatMap(({ on }) => on ?? []),
     ...one.draft.needs.map(spotKey),
   ])
-  return beside(queue, one).filter(
+  const all = beside(queue, one).filter((other) => !isApart(other))
+  return all.filter(
     (other) =>
       isCarriedOnly(other) ||
       (!isOpenBox(other) &&

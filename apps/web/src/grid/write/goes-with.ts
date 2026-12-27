@@ -53,6 +53,7 @@ function asOwn(queue: Queue, record: string, key: string): Queue {
 const owned = ({
   spot,
   text,
+  heading,
   bases,
   value,
   shown,
@@ -61,6 +62,7 @@ const owned = ({
   isPreset,
 }: PendingCell): PendingCell => ({
   ...{ spot, text, bases },
+  ...(heading === undefined ? {} : { heading }),
   ...(value === undefined ? {} : { value }),
   ...(shown === undefined ? {} : { shown }),
   ...(look === undefined ? {} : { look }),

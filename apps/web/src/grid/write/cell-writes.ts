@@ -291,7 +291,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   const at = (row: GridRow, column: GridColumn): CellAt => {
     const spot = spotIn(column)
     if (spot === null) throw new Error('nobody writes in this column')
-    const own = { view, record: row.id, spot }
+    const own = { view, record: row.id, spot, heading: column.name }
     return isDraftRow(row) ? own : { ...own, row: seenRow(asRead(row)) }
   }
 

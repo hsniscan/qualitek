@@ -21,7 +21,7 @@ import {
 import type { Notice } from './undo-notice.ts'
 import type { UndoSeen } from './undoing.ts'
 import type { WriteView } from './write-state.ts'
-import type { CellAt, WriteStore } from './write-store.ts'
+import type { CellAt, WriteClient, WriteStore } from './write-store.ts'
 
 // A queue whose requests wait until the test answers them.
 
@@ -59,7 +59,10 @@ export interface Held extends Rig {
 }
 
 /** A store whose requests wait until the test answers them. `answer()`: as the server does. */
-export async function held(fields: Parameters<Server['byOther']>[1] = {}): Promise<Held> {
+export async function held(
+  fields: Parameters<Server['byOther']>[1] = {},
+  names: Partial<Pick<WriteClient, 'resolve' | 'options'>> = {},
+): Promise<Held> {
   const server = createServer()
   for (const id of ['r1', 'r2', 'r3'])
     server.records.set(id, { version: 1, fields: { no: id, size: 'S', ...fields } })
@@ -80,6 +83,7 @@ export async function held(fields: Parameters<Server['byOther']>[1] = {}): Promi
   const all = rig({
     server,
     client: {
+      ...names,
       revertOperation: (_project, operation, asked) =>
         new Promise((resolve) => {
           const send = (): Promise<ApiResult<RevertedOperation>> =>

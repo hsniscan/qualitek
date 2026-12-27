@@ -144,6 +144,8 @@ function RowPage(props: RowPageProps): ReactElement {
   const isWrong = (column: GridColumn): boolean => {
     const cell = writes.problemAt(row, column)
     if (cell === null || over?.cells.get(column.path)?.look === 'asks') return false
+    // Its column is gone: nobody can put it right, and the row goes without it.
+    if (cell.isApart === true) return false
     // What the server had against the row may be over by now.
     return !(cell.isOfRow === true && remedyOf(writes, { record, column, cell }) === 'again')
   }

@@ -1,6 +1,6 @@
 # 0031: Tabloyu düzenle (İş 6b)
 
-Durum: **6b-1 yazıldı** (26 ve 27 Aralık 2026); **6b-2'nin tarifi yazıldı, tarafsız denetimin bulguları işlendi** (27 Aralık 2026). Proje sahibi taslak resimleri gördü, sorularını cevapladı (sonda). 6b-2'yi kodlayan §1, §3 ile §9'u, "6b-1'in tarifi"nin "Yazıldı" bölümlerini ve "6b-2'nin tarifi"ni okur; sonraki parçaların sınırları §9'dadır.
+Durum: **6b-1 yazıldı** (26 ve 27 Aralık 2026); **6b-2'nin tarifi yazıldı, tarafsız denetimin bulguları işlendi, Adım 1 yazıldı** (27 Aralık 2026). Proje sahibi taslak resimleri gördü, sorularını cevapladı (sonda). 6b-2'yi kodlayan §1, §3 ile §9'u, "6b-1'in tarifi"nin "Yazıldı" bölümlerini ve "6b-2'nin tarifi"ni okur; sonraki parçaların sınırları §9'dadır.
 
 ## Bağlam
 
@@ -335,6 +335,17 @@ Bugün rol değişikliğinde de olan kusurdur, bu yüzden önce ve ayrı çıkar
 - **Sütunun adı:** `PendingCell.heading?: Label`, değer hücreye konurken görünümün sütunundan yazılır; sekme deposunda da durur, olmayan eski kayıt okunur. `ProblemList` sırayla sütunu, `heading`'i, bugünkü cümleyi (`column_gone`, `column_unnamed`) dener.
 - **"Yalnız yazan kişi" (§9) için kod yazılmaz:** `unknown_field` alınca `WriteStatus` bugün de satırları yeniden okutur (`onOutdated`), o cevap ya damgayla ya `unknown_field` ile tanımı yeniden okutur. Yalnız testi yazılır: üç satıra yazan kişinin ekranından sütun, ilk retten sonra kalkar.
 - Karar 0024 §5'e bir madde yazılır.
+
+**Yazıldı (27 Aralık 2026).** Tariften ayrılan ve tarifin sustuğu yerler:
+
+- **Numaranın parçası (`key`) ya da kaydın firması (`shares`) olan sütunda hücre ayrılmaz,** satır bugünkü gibi durur: spool'suz açılan kaynak `ISO-1 / W07` olurdu (karar 0024 §5). "Sütunu kaldır" bu sütunlara zaten izin vermez; yalnız rol değişikliğinde olur.
+- Satırda kişinin yazdığı başka değer kalmıyorsa hücre de ayrılmaz: satır, hatası ve "Satırdan vazgeç"iyle bugünkü gibi durur. Önceki satırdan gelen numara, üstünde Enter'a basılmadıkça yazılmış sayılmaz.
+- Cevabı kaybolmuş isteğin ardından gelen ret satırı kilitlemez: satır bütün değerleriyle, yeni istek kimliğiyle bir kez daha gider; hücre ancak o isteğin kendi cevabıyla ayrılır.
+- Ret başka hataları da taşıyorsa hatanın sırasına bakılmaz: kapanan sütunun hücresi ayrılır, ötekini satırın sonraki cevabı söyler. Bütün bir alan grubu kapandıysa cevap grubun adını taşır, o gruptaki bütün hücreler ayrılır.
+- `unknownIn` ayrılan hücreyi **saymayı sürdürür**: saymasa, kapanan sütunda aranan adın altında duran eski değer satırla gönderilirdi. Onun yerine `isChanging` saymaz: ayrılan hücreyle gelmiş değer ekranda kalır ve kaydolur.
+- Kapanan sütunda aranan ad (`resolve` cevabı `unknown_field`) aynı kurala uyar; ayrılan hücrenin değeri sonraki yeni satıra gelmez.
+- **"Kod yazılmaz" denen yerde bir sayaç var** (`outdated`): yalnız kendiliğinden gelen değer kalktıysa listeye satır düşmez, tablo da yeniden okunmazdı; kişi her satırda kaydolmayan bir değer görürdü. Sayaç artınca tablo yeniden okunur.
+- Son yazılanı da listeden bırakılan satır, başlanmamış satır gibi kendiliğinden kalkar.
 
 ### Adım 2: ad değiştirme, hesap ve sunucu
 
@@ -675,7 +686,8 @@ Sütun türünü değiştirme; zorunluluk ve varsayılan; formül ve toplam; dos
 
 ## Bilinen sınırlar
 
-- 6b-2'ye kadar: boş sütun geri alınırken başkası ona yazıyorsa hücresindeki metin "kaydedilmedi" listesine düşer; sütunu yeni satırda doldurduysa satır kaydolmaz, kişi satırdan vazgeçer.
+- Boş sütun geri alınırken başkası ona yazıyorsa hücresindeki metin "kaydedilmedi" listesine düşer; yeni satırda doldurduysa da öyle, satır onsuz kaydolur. Satıra kişi yalnız o sütunu yazdıysa satır kaydolmaz: başka bir hücreyi doldurur ya da satırdan vazgeçer.
+- Yoldaki satıra yazılan yeni bağ, yanında kapanmış bir sütunu da değiştiriyorsa (karar 0024 §5.1) değişikliğin tümü reddedilir ve listeye düşer; ayrılma yalnız satırın açılışındadır.
 - Projeden bütünüyle çıkarılan kişide sayfa gider, açık pencere ve yazılan da; hiçbir şey söylenmez. Başka sayfaya geçince ve başka kişi oturum açınca da pencere gider: "Değiştir"de kaydedilmediği yalnız aynı tablo yeniden açılınca söylenir, eklemede ve hücreden açmada söylenmez.
 - Oturum başka kişiye geçmiş, ama hem kimliği soran istek hem tablonun okunması ağ hatası veriyorsa okunmuş değerli pencere kalır: başka kişi olduğunu kimse söyleyememiştir. Tablosu kapanmış, kilitli pencere de kimliği soran istek cevap alana kadar durur; içinde yalnız önceki kişinin yazdıkları vardır.
 - §7'nin izin listesi yalnız tablo yolunu korur. Rol yolu (`app_definition_activate`, 0020'den beri) iki sürümün rol dışında da aynı olduğunu sormaz: hatalı ya da ele geçmiş bir sunucu, tablo yaması olduğunu söylemeyen bir yamayla yazılmış sütunu düşürebilir ya da projenin dillerini değiştirebilir. Olağan sunucu bunu yapmaz; kapatmak ayrı bir iştir (`docs/bekleme-listesi.md`).

@@ -1,4 +1,5 @@
 import { cellView, isPlain, type CellContext } from '../cell-value.ts'
+import { labelText } from '../../ui/show.ts'
 import type { GridColumn } from '../types.ts'
 import { isNamed } from './cell-names.ts'
 import { spotKey } from './cell-spot.ts'
@@ -38,6 +39,12 @@ export const linesOf = (writes: CellWrites): readonly ProblemLine[] =>
       column: writes.columnAt(cell.spot),
     })),
   )
+
+/** What the column of the cell is called; also of one that is gone by now. Empty: nobody knows. */
+export const headingOf = ({ column, cell }: ProblemCell, context: CellContext): string =>
+  column === undefined
+    ? labelText(cell.heading ?? {}, context.locale, '')
+    : columnName(column, context)
 
 /** What is not saved: the numbers that are asked about, each once, and what is wrong beside them. */
 export interface Unsaved {

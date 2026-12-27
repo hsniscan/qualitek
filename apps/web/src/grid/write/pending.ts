@@ -1,5 +1,6 @@
 import type { RecordFieldError } from '../../api/record-refusals.ts'
 import type { RecordCan } from '../../api/record-schemas.ts'
+import type { Label } from '../types.ts'
 import {
   isBeside,
   isWeighty,
@@ -28,6 +29,8 @@ export interface PendingCell {
   readonly spot: CellSpot
   /** What the person typed. */
   readonly text: string
+  /** What its column was called when it was typed: it is told by that when the column is gone. */
+  readonly heading?: Label
   /** Not there: the text could not be read, or is still being typed. Such a cell is never sent. */
   readonly value?: CellValue | null
   /** What to write in the cell instead of the text: the name of a record chosen from a list. Never kept. */
@@ -204,9 +207,10 @@ const withoutGivenNames = (look: Lookup): Lookup =>
         })),
       }
 
-/** Where the value of a new row comes from. */
-type Origin = Pick<PendingCell, 'beside' | 'isCarried' | 'on' | 'isFixed' | 'isPreset'>
-const withoutShown = ({ beside, isCarried, on, isFixed, isPreset }: Origin): Origin => ({
+/** What it is called, and where the value of a new row comes from. */
+type Origin = Pick<PendingCell, 'heading' | 'beside' | 'isCarried' | 'on' | 'isFixed' | 'isPreset'>
+const withoutShown = ({ heading, beside, isCarried, on, isFixed, isPreset }: Origin): Origin => ({
+  ...(heading === undefined ? {} : { heading }),
   ...(beside === undefined ? {} : { beside }),
   ...(isCarried === undefined ? {} : { isCarried }),
   ...(on === undefined ? {} : { on }),
@@ -317,6 +321,8 @@ export interface TypedAt {
   readonly spots: readonly CellSpot[]
   /** What they have seen in the cell elsewhere than in the row. */
   readonly stood?: string
+  /** What the column is called. */
+  readonly heading?: Label
   /** A window that they have left is still changing the record: what is shown may not stand there any more. */
   readonly isChanging?: true
 }
@@ -476,7 +482,7 @@ function placed(
   row: ReadRow | null,
   { id, now, trouble = null }: Put,
 ): Queue {
-  const { record, spot, view, isChanging = false } = at
+  const { record, spot, view, heading, isChanging = false } = at
   const key = spotKey(spot)
   // The cell that is open is of its own table: another one may show something else there by now.
   const isBox = (one: Pending): boolean =>
@@ -488,7 +494,11 @@ function placed(
       ? baseOf(queue, at, row)
       : { near: box.near, version: box.version, bases: boxCell.bases }
   const isMany = spot.many === true && spot.link === true && row !== null
-  const cell = { spot, ...typed, ...(isMany ? { links: linksAt(row.values, spot) } : {}) }
+  const cell = {
+    ...{ spot, ...typed },
+    ...(heading === undefined ? {} : { heading }),
+    ...(isMany ? { links: linksAt(row.values, spot) } : {}),
+  }
   const isLookup = typed.look !== undefined && typed.value === undefined && trouble === null
   const others = queue.filter((one) => !isBox(one))
   const draft = draftIn(others, record)

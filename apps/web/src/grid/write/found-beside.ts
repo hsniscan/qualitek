@@ -81,7 +81,7 @@ function anewIn(
 
 const soughtFor = (
   { id, record, view, at }: Draft,
-  { spot, isCarried, on }: PendingCell,
+  { spot, heading, isCarried, on }: PendingCell,
   { path, of, name, near }: Lookup & Pick<Pending, 'near'> & { readonly name: string },
 ): Pending => ({
   ...{ ...fresh, record, view, near, at, version: null, kind: 'update', phase: 'lookup' },
@@ -89,6 +89,7 @@ const soughtFor = (
   cells: [
     {
       ...{ spot, text: name, look: { path, of, parts: [{ text: name }] }, bases: [''] },
+      ...(heading === undefined ? {} : { heading }),
       ...(isCarried === undefined ? {} : { isCarried }),
       ...(on === undefined ? {} : { on }),
     },
