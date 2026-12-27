@@ -28,7 +28,7 @@ const free = { required: false } as const
 
 /** What the writer types into. */
 const CELLS: Readonly<Record<string, CellWrite>> = {
-  firm: { field: 'firm', ...required, shares: true },
+  firm: { field: 'firm', ...required, owner: true, shares: true },
   tester: { field: 'tester', ...free },
   plan: { field: 'plan', ...required, link: true, key: true },
   piece: { field: 'piece', ...free, link: true, within: ['plan'], key: true },
@@ -130,10 +130,10 @@ it('what a cell can say goes with the form of the answer: another name here is o
   const whole = jointsOf(change(ENTRY, writerWith({ records })))
   const said = new Set(Object.values(writes(whole)).flatMap((one) => Object.keys(one)))
   expect({ form: ANSWER_FORM, said: [...said].toSorted() }).toEqual({
-    form: 18,
+    form: 19,
     said: [
       ...['decimals', 'field', 'happened', 'item', 'key', 'link', 'many', 'max', 'min', 'only'],
-      ...['opens', 'pattern', 'required', 'shares', 'slot', 'through', 'within'],
+      ...['opens', 'owner', 'pattern', 'required', 'shares', 'slot', 'through', 'within'],
     ],
   })
 })
@@ -190,6 +190,21 @@ describe('a cell', () => {
       firm: { ...CELLS['firm'], only: 'create' },
     })
     expect(writes(jointsOf(ENTRY, ['own_writer', 'writer']))).toEqual(CELLS)
+  })
+
+  it('of the firm says whose the joint is, also where that opens it to nobody else', () => {
+    const party_access = without(JOINT.party_access, 'shared')
+    const set = { ...JOINT, party_access }
+    const kept = writes(jointsOf(change(ENTRY, { at: ['record_types', 'joint'], set })))
+    expect(kept).toEqual({ ...CELLS, firm: { field: 'firm', ...required, owner: true } })
+  })
+
+  it('of a firm says nothing of an owner where the type has none, also when it is the only one', () => {
+    const set = without(JOINT, 'party_field')
+    const columns = JOINT_VIEW.columns.filter((path) => path !== 'firm')
+    const view = jointsOf(withJoints({ columns }, { at: ['record_types', 'joint'], set }))
+    expect(writes(view)['tester']).toEqual(CELLS['tester'])
+    expect(Object.values(writes(view)).filter(({ owner }) => owner !== undefined)).toEqual([])
   })
 
   it('of the second firm is chosen for a new joint, and not taken from one that is only theirs', () => {

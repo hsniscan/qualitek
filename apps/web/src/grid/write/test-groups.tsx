@@ -26,7 +26,7 @@ export const GROUPS: GridView = {
       write: { field: 'signs', required: false, link: true, many: true },
     }),
     column('owner', 'Sahibi', 'party', {
-      write: { field: 'owner', required: false, shares: true },
+      write: { field: 'owner', required: false, owner: true, shares: true },
     }),
   ],
 }

@@ -60,11 +60,8 @@ export function missingCells(options: MissingCellsOptions): MissingCells {
       const own = spotOf(column)
       return own !== null && spotKey(own) === spotKey(spot)
     })
-  // Whose the row is; of several companies in it only one that says who sees the record is known to be that.
-  const companies = columns.filter(({ type, write }) => type === 'party' && write !== undefined)
-  const owner =
-    companies.find(({ write }) => write?.shares === true) ??
-    (companies.length === 1 ? companies[0] : undefined)
+  // Whose the row is, as the server says it: a company of the row that is not said to be that may be any other one.
+  const owner = columns.find(({ write }) => write?.owner === true)
 
   /** What stands in the spot by name, typed or read; null: nothing, or nobody can say. */
   function standsAt(record: string, spot: CellSpot): ChosenName | null {

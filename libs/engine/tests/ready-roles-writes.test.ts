@@ -6,7 +6,7 @@ import type { JsonObject } from '@qualitek/definition'
 import { describe, expect, it } from 'vitest'
 import { compileAccess, compileRecords, effectiveAccess, viewDefinition } from '../src/index.ts'
 import type { ViewDefinition } from '../src/index.ts'
-import { person, readRealDefinition } from './support.ts'
+import { change, person, readRealDefinition } from './support.ts'
 
 const definition = readRealDefinition()
 const compiled = compileAccess(definition)
@@ -328,7 +328,53 @@ describe('the other tables', () => {
     const owner = tableOf('wps_grid', 'welding_engineer')?.columns.find(
       ({ path }) => path === 'owner',
     )
-    expect(owner?.write).toEqual({ field: 'owner', required: true, key: true, shares: true })
+    expect(owner?.write).toEqual({
+      ...{ field: 'owner', required: true, key: true, owner: true, shares: true },
+    })
+  })
+})
+
+describe('whose a row is, in the tables a drawing or a spool is opened from', () => {
+  /** What the company of the row is read from (K50); null: the table says no such thing. */
+  const OWNERS = {
+    weld_log_grid: 'company',
+    spool_grid: 'company',
+    fitup_submit_grid: null,
+    weld_submit_grid: null,
+  } as const
+  const TABLES = Object.entries(OWNERS).flatMap(([view, owner]) =>
+    ['project_manager', 'qc_engineer', 'construction_engineer'].map(
+      (role) => [view, role, owner] as const,
+    ),
+  )
+  /** The table with a company column that was added in the project (decision 0031, 6b-3). */
+  const withCompany = (view: string): JsonObject => {
+    const { record_type: type, columns } = (
+      definition['views'] as Readonly<
+        Record<string, { readonly record_type: string; readonly columns: readonly string[] }>
+      >
+    )[view] ?? { record_type: '', columns: [] }
+    const label = { tr: 'PWHT company', en: 'PWHT company' }
+    return change(
+      definition,
+      { at: ['record_types', type, 'fields', 'c_1'], set: { type: 'party', label, custom: true } },
+      { at: ['views', view, 'columns'], set: [...columns, 'c_1'] },
+    )
+  }
+  const companiesOf = (table: ViewDefinition | null): readonly (readonly [string, unknown])[] =>
+    (table?.columns ?? []).flatMap(({ path, type, write }) =>
+      type === 'party' && write !== undefined ? [[path, write.owner]] : [],
+    )
+
+  it.each(TABLES)('%s, %s: %s', (view, role, owner) => {
+    const own = owner === null ? [] : [[owner, true]]
+    expect(companiesOf(tableOf(view, role))).toEqual(own)
+    const added = withCompany(view)
+    expect(validateDefinition(added)).toEqual([])
+    const access = effectiveAccess(compileAccess(added), person([role]))
+    const table = viewDefinition(access, view, { models: compileRecords(added) })?.view ?? null
+    // one more company to write, and the row is of the same one as before
+    expect(companiesOf(table)).toEqual([...own, ['c_1', undefined]])
   })
 })
 
