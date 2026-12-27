@@ -44,13 +44,21 @@ export const isOwnParty = (
 ): boolean => path === partyField && create.permits.some(opensOnlyOwn)
 
 /**
- * Whether a new record is surely refused without it. Not when the engine fills it in, when a condition may do without
- * it, and of a file, which cannot be sent yet and only makes a warning.
+ * Whether a new record is surely refused without it, whoever adds it. Not when the engine fills it in, when a condition
+ * may do without it, and of a file, which cannot be sent yet and only makes a warning.
  */
-export function isNeeded(model: RecordModel, create: RecordGrant<'create'>, field: Known): boolean {
-  if (!field.required || field.visibleWhen !== null || field.type === 'file') return false
-  return !('preset' in field && field.preset !== null) && !isOwnParty(model, create, field.path)
-}
+export const isAlwaysNeeded = (field: Known): boolean =>
+  field.required &&
+  field.visibleWhen === null &&
+  field.type !== 'file' &&
+  !('preset' in field && field.preset !== null)
+
+/** The same of one person, for whom the engine may write the owner. */
+export const isNeeded = (
+  model: RecordModel,
+  create: RecordGrant<'create'>,
+  field: Known,
+): boolean => isAlwaysNeeded(field) && !isOwnParty(model, create, field.path)
 
 export interface FieldLimits {
   readonly decimals?: number

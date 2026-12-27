@@ -11,6 +11,7 @@ import {
   planRenameColumn,
 } from '../../src/index.ts'
 import type { NewColumn } from '../../src/index.ts'
+import { shuffled } from '../arrange/support.ts'
 import { random } from '../db/random-world.ts'
 import type { Random } from '../db/random-world.ts'
 import { change, readRealDefinition, role } from '../support.ts'
@@ -28,6 +29,17 @@ import {
 } from './support.ts'
 
 const ROUNDS = Number(process.env['COLUMN_ROUNDS'] ?? 40)
+
+/** Every other time the table is arranged for everybody, with some of it hidden (6b-6). */
+function arranged(definition: JsonObject, next: Random): JsonObject {
+  if (next() < 0.5) return definition
+  const paths = compileAccess(definition)
+    .tables.get('joints')
+    ?.columns.map(({ path }) => path)
+  const order = shuffled(next, paths ?? [])
+  const set = { id: '0123456789ab', order, hidden: some(next, order, 0.2) }
+  return change(definition, { at: ['views', 'joints', 'layout'], set })
+}
 
 const pick = <T>(next: Random, all: readonly T[]): T => all[Math.floor(next() * all.length)] as T
 const some = <T>(next: Random, all: readonly T[], share: number): readonly T[] =>
@@ -70,11 +82,11 @@ function outsider(next: Random): object {
 
 describe('roles at random on the made-up table', () => {
   it('are told the same with the column and without it', () => {
-    const next = random(31)
+    const [next, layouts] = [random(31), random(146)]
     let [compared, refused] = [0, 0]
     for (let round = 0; round < ROUNDS; round += 1) {
       const base = change(
-        JOINTS,
+        arranged(JOINTS, layouts),
         ...['one', 'two'].map((id) => ({ at: ['roles', id], set: outsider(next) })),
       )
       if (isOutdated(base)) {
@@ -108,10 +120,10 @@ describe('roles at random on the made-up table', () => {
   }, 120_000)
 
   it('are told nothing of a column that was open to them, once it is taken away', () => {
-    const next = random(143)
+    const [next, layouts] = [random(143), random(147)]
     let told = 0
     for (let round = 0; round < ROUNDS; round += 1) {
-      const base = change(JOINTS, { at: ['roles', 'one'], set: outsider(next) })
+      const base = change(arranged(JOINTS, layouts), { at: ['roles', 'one'], set: outsider(next) })
       if (isOutdated(base)) continue
       const values = { zone: 'north', span: 'SECRET' }
       const say = (definition: JsonObject): string =>

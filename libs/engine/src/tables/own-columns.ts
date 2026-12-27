@@ -7,8 +7,9 @@ import { arr, get, has, isString, strings } from '@qualitek/definition/json'
 import type { Label } from '../access/column-names.ts'
 import type { CompiledAccess } from '../access/types.ts'
 import type { CompiledTable, TableColumn } from '../access/view-compile.ts'
+import { entryName } from '../access/view-columns.ts'
 import type { FieldOf } from './names.ts'
-import { inlineTable, labelAt, placeOf } from './places.ts'
+import { inlineTable, inTableOrder, labelAt } from './places.ts'
 import { invalid, refused } from './refusal.ts'
 import type { Refused } from './refusal.ts'
 
@@ -68,7 +69,7 @@ function whyFixed(place: string, column: TableColumn | undefined): FixedName {
   return isRepeated ? 'repeated' : 'program'
 }
 
-/** From the left, then what other modules have added. Null: as `not_found` of planAddColumn. */
+/** From the left, in the order everybody finds the table in. Null: as `not_found` of planAddColumn. */
 export function designColumns(
   definition: JsonObject,
   view: string,
@@ -82,8 +83,8 @@ export function designColumns(
   const renamedIn = ({ type, field }: { type: string; field: string }): Label | undefined =>
     tables.find((one) => one.recordType === type && ownColumns(definition, one).includes(field))
       ?.label
-  const places = [...listed(definition, table).map(placeOf), ...added(definition, table)]
-  return [...new Set(places)].flatMap((place): readonly DesignColumn[] => {
+  const places = [...listed(definition, table).map(entryName), ...added(definition, table)]
+  return inTableOrder(table, [...new Set(places)]).flatMap((place): readonly DesignColumn[] => {
     const label = labelAt(definition, table, place)
     // one that names what is not there is drawn nowhere
     if (Object.keys(label).length === 0) return []

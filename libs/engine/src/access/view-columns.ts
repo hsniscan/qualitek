@@ -78,21 +78,32 @@ export function groupColumns(
     )
 }
 
+/** What an entry of `columns` goes by: the column as the view writes it; 'group:<id>' for a group that opens folded. */
+export const entryName = (column: JsonValue): string =>
+  isString(column) ? column : `group:${str(get(column, 'group')) ?? ''}`
+
+/** The columns one entry of `columns` stands for. */
+export function columnsBy(
+  definition: JsonObject,
+  type: string,
+  column: JsonValue,
+): readonly Listed[] {
+  if (isObject(column)) {
+    const summary = strings(get(column, 'summary'))
+    return groupColumns(definition, type, str(get(column, 'group')) ?? '', null, summary)
+  }
+  if (!isString(column)) return []
+  if (!column.startsWith('group:')) return [{ path: column, summary: null }]
+  const [, group = '', item] = column.split(':')
+  return groupColumns(definition, type, group, item ?? null, null)
+}
+
 export function listedColumns(
   definition: JsonObject,
   type: string,
   view: JsonValue,
 ): readonly Listed[] {
-  const own = arr(get(view, 'columns')).flatMap((column): readonly Listed[] => {
-    if (isObject(column)) {
-      const summary = strings(get(column, 'summary'))
-      return groupColumns(definition, type, str(get(column, 'group')) ?? '', null, summary)
-    }
-    if (!isString(column)) return []
-    if (!column.startsWith('group:')) return [{ path: column, summary: null }]
-    const [, group = '', item] = column.split(':')
-    return groupColumns(definition, type, group, item ?? null, null)
-  })
+  const own = arr(get(view, 'columns')).flatMap((column) => columnsBy(definition, type, column))
   const added = arr(get(view, 'extensions')).flatMap((one) => strings(get(one, 'fields')))
   const all = [...own, ...added.map((path) => ({ path, summary: null }))]
   return [...new Map(all.map((one) => [one.path, one])).values()]

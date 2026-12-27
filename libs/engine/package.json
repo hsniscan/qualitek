@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./arrange": "./src/arrange/index.ts",
     "./records": "./src/records/model/web.ts"
   },
   "scripts": {

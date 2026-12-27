@@ -10,6 +10,7 @@ import { compileAccess } from '../access/index.ts'
 import type { Label } from '../access/column-names.ts'
 import type { CompiledAccess } from '../access/types.ts'
 import type { CompiledTable } from '../access/view-compile.ts'
+import { entryName } from '../access/view-columns.ts'
 import type { AddColumn, NewColumn } from './column.ts'
 import { columnEffect } from './effect.ts'
 import type { ColumnEffect } from './effect.ts'
@@ -17,7 +18,7 @@ import { finish } from './finish.ts'
 import type { TablePatch } from './finish.ts'
 import { namesIn, takenIn } from './names.ts'
 import { isOutsideRole } from './outside-role.ts'
-import { inlineTable, placeOf, placesOf } from './places.ts'
+import { inlineTable, placesOf } from './places.ts'
 import { refused } from './refusal.ts'
 import type { Refused } from './refusal.ts'
 
@@ -70,7 +71,7 @@ function withColumn(
 ): JsonObject {
   const at = get(get(definition, 'views'), view)
   const columns = arr(get(at, 'columns'))
-  const place = columns.findIndex((one) => placeOf(one) === column.after) + 1
+  const place = columns.findIndex((one) => entryName(one) === column.after) + 1
   const filters = strings(get(at, 'filters'))
   const added = [
     [

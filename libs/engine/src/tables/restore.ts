@@ -15,9 +15,10 @@ import { arr, entries, get, has, isObject, str, strings } from '@qualitek/defini
 import { labelOf } from '../access/column-names.ts'
 import { compileAccess } from '../access/index.ts'
 import type { CompiledAccess } from '../access/types.ts'
-import { archivedIn, takenFrom } from './archived.ts'
+import { entryName } from '../access/view-columns.ts'
+import { archivedIn, sameAddress, takenFrom } from './archived.ts'
 import type { ROLE_FIELD_LISTS } from './archived.ts'
-import { columnLists, sameAddress, valueAt } from './column-lists.ts'
+import { columnLists, valueAt } from './column-lists.ts'
 import type { ColumnList } from './column-lists.ts'
 import { roleSeesField } from './field-seen.ts'
 import { finish } from './finish.ts'
@@ -27,7 +28,7 @@ import { namesIn, takenBeside } from './names.ts'
 import type { FieldOf } from './names.ts'
 import type { OwnColumn } from './own-columns.ts'
 import { isOutsideRole } from './outside-role.ts'
-import { inlineTable, placeOf } from './places.ts'
+import { inlineTable } from './places.ts'
 import { MAX_COLUMNS } from './plan.ts'
 import { newRecordProblems } from './record-problems.ts'
 import { invalid, refused } from './refusal.ts'
@@ -102,7 +103,7 @@ function putOne(now: Putting, { at, entry, key, ...beside }: ArchivedPlace): Put
     return key === undefined || !isObject(value) || has(value, key)
       ? skipped
       : put({ ...value, [key]: entry })
-  const names = arr(value).map(placeOf)
+  const names = arr(value).map(entryName)
   return put(arr(value).toSpliced(placeIn(names, takenFrom(now.taken, at), beside), 0, entry))
 }
 
