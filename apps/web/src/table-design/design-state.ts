@@ -51,10 +51,14 @@ export interface ColumnSeen {
 }
 
 type Undo = NonNullable<TableDesign['undo']>
+/** A change this panel has words for. That a column was taken away or came back it has none for yet (6b-2, Adım 7). */
+export type KnownUndo = Undo & { readonly is: 'add' | 'rename' }
+export const isKnown = (undo: Undo): undo is KnownUndo => undo.is === 'add' || undo.is === 'rename'
+
 export interface Done {
   readonly was: 'added' | 'renamed' | 'undone'
   /** Of what kind it was, or that which was undone. */
-  readonly kind: Undo['is']
+  readonly kind: KnownUndo['is']
   readonly label: Undo['label']
   /** Of another name: the one of before. */
   readonly old: Undo['label'] | null
@@ -99,7 +103,7 @@ export interface ChangeShown {
   readonly label: Done['label']
   readonly old: Done['old']
   /** What the button takes back; null: there is none. */
-  readonly undo: Undo | null
+  readonly undo: KnownUndo | null
 }
 /**
  * The change that is told of. Where one can be taken back it is that one and no other: the name and the button are of
@@ -107,6 +111,8 @@ export interface ChangeShown {
  */
 export function changeOf({ design, done }: DesignSeen): ChangeShown | null {
   const undo = design?.undo ?? null
+  // Told as an added column it would be the wrong sentence, over a button that does something else.
+  if (undo !== null && !isKnown(undo)) return null
   if (undo !== null) {
     const isOwn = done !== null && done.was !== 'undone' && done.patchId === undo.patchId
     const { is: kind, label, was: old = null } = undo

@@ -8,9 +8,11 @@ import {
   type ApiResult,
   type ErrorCode,
   type FieldError,
+  type KeptBy,
   type TakenIn,
 } from './contract.ts'
 import { labelSchema } from './install-client.ts'
+import { keptBySchema } from './kept-by.ts'
 import { installProblems } from './install-problems.ts'
 import { recordRefusal } from './record-refusals.ts'
 import { roleRefusal } from './role-refusals.ts'
@@ -28,6 +30,7 @@ const projectDetailsSchema = z.object({ projectId: z.guid() })
 const takenDetailsSchema = z.object({
   takenIn: z.object({ kind: z.enum(['table', 'records']), label: labelSchema }),
 })
+const keptDetailsSchema = z.object({ places: z.array(keptBySchema) })
 const retryDetailsSchema = z.object({
   retryAfterSeconds: z.number().check(z.minimum(0)),
 })
@@ -102,6 +105,12 @@ function takenInOf(code: string, details: unknown): TakenIn | undefined {
   return parsed.success ? parsed.data.takenIn : undefined
 }
 
+function keptByOf(code: string, details: unknown): readonly KeptBy[] | undefined {
+  if (code !== 'column_not_removable') return undefined
+  const parsed = keptDetailsSchema.safeParse(details)
+  return parsed.success ? parsed.data.places : undefined
+}
+
 /** Whole seconds; the server says nothing else in it. */
 function retryAfterOf({ headers }: Response): number | null {
   const said = headers.get('retry-after')
@@ -114,6 +123,7 @@ function toApiError(code: string, details: unknown, response: Response): ApiResu
   const refusal = roleRefusal(code, details)
   const ofRecord = recordRefusal(code, details)
   const takenIn = takenInOf(code, details)
+  const keptBy = keptByOf(code, details)
   return failure(code, {
     fields: code === 'validation_failed' ? fieldErrors(details) : [],
     retryAfterSeconds: retry.success ? retry.data.retryAfterSeconds : retryAfterOf(response),
@@ -122,6 +132,7 @@ function toApiError(code: string, details: unknown, response: Response): ApiResu
     ...(refusal === undefined ? {} : { roleRefusal: refusal }),
     ...(ofRecord === undefined ? {} : { recordRefusal: ofRecord }),
     ...(takenIn === undefined ? {} : { takenIn }),
+    ...(keptBy === undefined ? {} : { keptBy }),
   })
 }
 

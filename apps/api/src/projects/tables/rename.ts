@@ -1,5 +1,6 @@
 // Another name for a column of a table (decision 0031, "6b-2'nin tarifi", Adım 2), and what the page of
 // one column shows: what each has of its own; the steps of a change are in flow.ts.
+import { setImmediate } from 'node:timers/promises'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import { columnFacts, filledCount, planRenameColumn } from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
@@ -10,27 +11,44 @@ import { changeTable, type TableRequest } from './flow.ts'
 import type { Asked } from './handlers.ts'
 import type { ColumnParams, RenameInput } from './input.ts'
 import { failureReply, refusalReply } from './outcomes.ts'
+import { createRemoval } from './removal.ts'
 
-/** One column, of the definition the page speaks of: what it is, who sees it and how many records have it. */
-export async function columnHandler(
-  tx: ScopedDb,
-  { projectId, projectStatus, definitionVersionId }: ProjectScope,
-  _input: undefined,
-  _before: undefined,
-  { access, params }: Pick<Asked, 'access'> & { readonly params: ColumnParams },
-): Promise<ProjectReply> {
-  const { viewId: view, field, baseVersionId } = params
-  if (projectStatus !== 'active') return failureReply('project_archived')
-  if (definitionVersionId !== baseVersionId) return failureReply('definition_changed')
-  const definition = await readDocument(tx, projectId, baseVersionId)
-  const facts = columnFacts(definition, { view, field }, access.compiled)
-  if (!facts.ok) return refusalReply(facts)
-  const { label, type, unit, isCustom, sees, recordType } = facts
-  const filled = await filledCount(tx, projectId, recordType, { field, type })
-  return replyOk({
-    ...{ field, label, type, ...(unit === undefined ? {} : { unit }) },
-    ...{ isCustom, sees, filled },
-  })
+/**
+ * One column, of the definition the page speaks of: what it is, who sees it, how many records have it and whether it
+ * can be taken away.
+ */
+export const columnHandler = (logger: Logger) => {
+  const removalOf = createRemoval(logger)
+  return async (
+    tx: ScopedDb,
+    { projectId, projectStatus, definitionVersionId }: ProjectScope,
+    _input: undefined,
+    _before: undefined,
+    { access, params }: Pick<Asked, 'access'> & { readonly params: ColumnParams },
+  ): Promise<ProjectReply> => {
+    const { viewId: view, field, baseVersionId } = params
+    if (projectStatus !== 'active') return failureReply('project_archived')
+    if (definitionVersionId !== baseVersionId) return failureReply('definition_changed')
+    const definition = await readDocument(tx, projectId, baseVersionId)
+    const { compiled } = access
+    const facts = columnFacts(definition, { view, field }, compiled)
+    if (!facts.ok) return refusalReply(facts)
+    const { label, type, unit, isCustom, sees, recordType } = facts
+    const [filled, removal] = await Promise.all([
+      filledCount(tx, projectId, recordType, { field, type }),
+      // The database counts while this thread is busy with the other: the statement goes out first.
+      setImmediate().then(() =>
+        removalOf({
+          ...{ projectId, versionId: baseVersionId, recordType },
+          ...{ definition, compiled, view, field },
+        }),
+      ),
+    ])
+    return replyOk({
+      ...{ field, label, type, ...(unit === undefined ? {} : { unit }) },
+      ...{ isCustom, sees, filled, removal },
+    })
+  }
 }
 
 export const renameHandler =

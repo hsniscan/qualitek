@@ -206,6 +206,8 @@ const tr = {
   error_column_name_taken: 'Bu kayıtlarda aynı adlı bir sütun var. Başka bir ad verin.',
   error_table_full: 'Bu tablo en çok sayıda sütuna ulaştı; yeni sütun eklenemez.',
   error_column_in_use: 'Bu sütuna bilgi yazılmış, bu yüzden geri alınmadı.',
+  error_column_not_removable:
+    'Bu sütun kaldırılamaz: program onu başka yerlerde kullanıyor. Hiçbir şey değişmedi.',
   error_column_rejected: 'Sütun bu haliyle eklenemiyor. Hiçbir şey değişmedi.',
   error_table_change_limit_reached:
     'Bu projede bir günde yapılabilecek tablo değişikliği sayısına ulaşıldı. Yarın yeniden deneyin. Son değişikliği yine geri alabilirsiniz.',
@@ -537,6 +539,8 @@ const en: Readonly<Record<MessageKey, string>> = {
     'These records already have a column with this name. Choose another name.',
   error_table_full: 'This table has the most columns it can have; no more can be added.',
   error_column_in_use: 'Something was written into this column, so it was not undone.',
+  error_column_not_removable:
+    'This column cannot be removed: the program uses it elsewhere. Nothing was changed.',
   error_column_rejected: 'The column cannot be added like this. Nothing was changed.',
   error_table_change_limit_reached:
     'This project has reached the number of table changes for one day. Try again tomorrow. You can still undo the last change.',

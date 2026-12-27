@@ -1,11 +1,13 @@
 // What is closed to a person is not told by the table either (decision 0021 §4): the answer is the one of a table that
 // was never written with the closed field. The other table of each case is written by hand.
 import { describe, expect, it } from 'vitest'
+import type { JsonObject } from '@qualitek/definition'
 import type { FixtureOp } from '@qualitek/definition/testing'
 import { ENTRY, jointsOf, RECORDS } from './entry-fixture.ts'
 import { compileAccess, compileRecords, effectiveAccess, viewDefinition } from '../src/index.ts'
 import type { ViewDefinition } from '../src/index.ts'
 import { change, person, role } from './support.ts'
+import { gone, JOINTS, returned, withoutField } from './tables/support.ts'
 import {
   BASE,
   hiding,
@@ -181,6 +183,48 @@ describe('a hidden field', () => {
     const whole = shown(BASE)
     expect(shown(withJobView({}, hiding({ job: ['job_seq'] })))).toEqual(whole)
   })
+})
+
+// decision 0031, 6b-2, K30
+describe('a column that was taken away', () => {
+  const outside = (...hidden: string[]): FixtureOp => ({
+    at: ['roles', 'outside'],
+    set: role({
+      ...{ label: named('outside'), party_kind: 'client' },
+      records: { joint: ['read', 'update'], plan: ['read'], piece: ['read'], hand: ['read'] },
+      ...(hidden.length === 0 ? {} : { hidden_fields: { joint: hidden } }),
+    }),
+  })
+  const text = (definition: JsonObject, id = 'outside'): string =>
+    JSON.stringify(shown(definition, [id], { view: 'joints' }))
+
+  it.each([['span'], ['remarks'], ['ways']])(
+    '%s is as one that never was: to whom it was closed, to whom it was open, to the house',
+    (field) => {
+      for (const base of [change(JOINTS, outside(field)), change(JOINTS, outside())]) {
+        const away = gone(base, field)
+        const never = withoutField(base, field) as JsonObject
+        for (const id of ['outside', 'writer']) {
+          expect(text(away, id)).toBe(text(never, id))
+          expect(text(away, id)).not.toContain(field)
+        }
+      }
+    },
+  )
+
+  it.each([['span'], ['remarks'], ['ways']])(
+    '%s comes back closed where it was closed, and open where it was open',
+    (field) => {
+      const [closed, open] = [change(JOINTS, outside(field)), change(JOINTS, outside())]
+      expect(text(returned(gone(closed, field), field))).toBe(text(closed))
+      expect(text(closed)).not.toContain(field)
+      expect(text(returned(gone(open, field), field))).toBe(text(open))
+      expect(text(open)).toContain(field)
+      // a role that was made meanwhile is told nothing
+      const later = returned(change(gone(JOINTS, field), outside()), field)
+      expect(text(later)).toBe(text(closed))
+    },
+  )
 })
 
 describe('a record type that is closed', () => {

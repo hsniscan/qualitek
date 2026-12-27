@@ -8,7 +8,8 @@
  * (history.ts), with `--undo` one cell is undone, alone and while others write many records (undo.ts), with `--near` a
  * number that is not there is compared with 100,000 others, on data of its own (near.ts; half a minute), and only with
  * `--fills` the welds are counted that the rules would change (fills.ts; a minute and a half). With `--columns` it only
- * adds a column to the weld log and takes it back, and gives one another name (columns.ts; a minute and a half). With `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
+ * adds a column to the weld log and takes it back, gives one another name, and takes one away and brings it back
+ * (columns.ts; two minutes). With `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
  * world.ts. As the application role with row level security on; one connection; the data in memory; `jit` off, as in
  * every scope; timed at the client, the median of seven runs. Prints a table and ends with 1 when a line is over its
  * limit. Run it while nothing else uses the machine. Not part of CI.

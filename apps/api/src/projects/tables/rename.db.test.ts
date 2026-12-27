@@ -279,9 +279,6 @@ describe('a column is given another name', () => {
     expect(columnAt(panel, 'welders[0]')).toMatchObject({ field: null, why: 'repeated' })
     for (const place of ['group:ndt', 'welders[0]', 'inspection_state'])
       expect(columnAt(panel, place)).not.toHaveProperty('of')
-    expect(panel).not.toHaveProperty('archived')
-    const [, body] = await own.column('noi_no')
-    expect(body['data']).not.toHaveProperty('removal')
   })
 })
 

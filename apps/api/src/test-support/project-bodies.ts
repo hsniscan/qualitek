@@ -20,6 +20,14 @@ export const PROJECT_BODIES: Readonly<Record<string, object>> = {
     ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
     ...{ field: 'number', label: 'Paint' },
   },
+  '/views/:viewId/columns/archive': {
+    ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
+    field: 'number',
+  },
+  '/views/:viewId/columns/restore': {
+    ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
+    ...{ field: 'number', label: 'Paint' },
+  },
   '/views/:viewId/columns/revert': { id: INVITATION, person: USER.userId, patchId: PARTY },
 }
 

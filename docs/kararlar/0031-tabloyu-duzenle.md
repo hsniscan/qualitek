@@ -602,6 +602,18 @@ Alan kimlikleri `sql.id` ile yazılır. `computed`, `rollup` ve `table` türünd
 - Arşivdeki kimlikle ekleme, geri alınan eklemede de reddedilir.
 - Testler: `db/tests/column-archive.test.ts` (farkların tablosu, roller, `field_seen.json`), `column-archive-flow.test.ts` (yürürlüğe koyma, geri alma, sıra 2), `column-archive-ready.test.ts` (hazır 72 sütunun hepsi için hesabın ürettiği belgeler; motor kaynaktan okunur, `@qualitek/db` ona bağımlı olmaz).
 
+**Rotalar yazıldı (27 Aralık 2026).** `projects/tables/archive.ts` (kaldırma, geri getirme, arşiv listesi), `removal.ts` (neyin tuttuğu, adlarıyla), `sql.ts` içinde `takenAway` (kim, ne zaman); motorda `tables/archived-columns.ts` ve `access/changer-names.ts`. Web'de yalnız tipler ve istekler vardır. Tarifin sustuğu ya da koddan ayrıldığı yerler:
+
+- **`places` tekildir:** aynı kural ya da gösterge sütunu birkaç yerinde kullanıyorsa bir kez yazılır (başlık, adlar ve `part` aynıysa aynı şeydir). Yoksa ekranın "ve 4 tane daha" sayısı şişerdi. `labels` dıştan içe sıralıdır (`Yeni kural`, `Not`), adı olmayan yerde boş olabilir. Ret (`details.places`) ile sütun sayfası aynı biçimi ve aynı işlevi kullanır.
+- **Doğrulayıcının reddettiği sütun** (`column_rejected`, `definition_outdated`) sütun sayfasında `isAllowed: false` ve boş `places` verir; nedeni yalnız günlüktedir. Ekran bu durumda engel listesi yerine genel bir cümle yazar (Adım 7).
+- **`isNameTaken`** her sütun için geri getirmeyi baştan sona hesaplamaz (sütun başına 0,17 saniye). Ad önce aynı kayıtların tablolarında sorulur; sütun başka kayıtların tablosunda da duruyorduysa tanım, doğrulanmadan, sütun yerindeyken yeniden sorulur. Arşivdeki iki sütunun aynı adı taşıması "alınmış" sayılmaz: hangisi önce dönerse adı o alır. Liste sürüm ve tabloyla saklanır; sayı ve kişi saklanmaz.
+- **"Son koyan" sürüm numarasıyla bulunur**, zamanla değil: `created_at` işlemin başladığı andır, sırada bekleyen değişikliğinki daha eski olabilir. `at` yine o yamanın `created_at` değeridir.
+- **Sütun sayfasının iki işi:** sayım sorgusu gönderildikten sonra (`setImmediate`) kaldırılabilirlik hesaplanır; hesap sürüm, tür ve alanla saklanır, engelleri adlarıyla birlikte taşır.
+- **Geri getirmede ad:** `label` yalnız gönderildiyse saklanır (`impact.label`) ve aynı `id` sorusunda karşılaştırılır. `null` ad değildir, 400 alır. Geri getirme geri alınınca sütun arşive **ilk** adıyla döner.
+- **Günlük:** kaldırılamayan sütunda `column kept` satırı yerleri yazar, en çok 20; içe aktarma başlığı addır, yazılmaz.
+- **`design.undo`** kaldırılan sütunun adını arşivden okur (`columnLabel`). Bugünkü ekran kaldırma ve geri getirmeyi bilmez: son değişiklik onlardan biriyse şerit çizilmez ve geri alma isteği gitmez (`isKnown`, `design-state.ts`); Adım 7 cümleleriyle açar.
+- **Ölçüldü** (100.000 kayıt, yedi koşunun ortancası, en uzunu ayraçta): kaldırılabilen sütunun sayfası 0,23 saniye (0,28), kaldırılamayanınki 0,34 (0,40), kaldırmanın etkisi 0,17 (0,23), kaydedilmesi 0,24 (0,31), üç sütunlu arşiv listesi 0,28 (0,30), geri getirmenin etkisi 0,20 (0,23), kaydedilmesi 0,26 (0,28), geri alınması 0,13 (0,15).
+
 ### Adım 3 ve 7: ekran
 
 `design-run.ts` 496 satırdır: önce davranışı değişmeden bölünür. Sorma, onay, belirsiz cevap, geri alma ve kişi değişmesi **tek akışta** kalır ve dört niyeti taşır (`Change`: `add`, `rename`, `archive`, `restore`); yeni bir akış kopyalanmaz. Aynı niyet hep aynı istek kimliğiyle sorulur. Sayfalar: `list`, `form`, `effect` (bugünkü); `column`, `archived`, `name` (yeni). Adım 3'te sütun sayfası yalnız adı değiştirir ya da adın neden değişmediğini yazar; kaldırma bölümü, engel listesi, arşiv, geri getirme ve dolu sütunun "Sütunu kaldır" düğmesi Adım 7'dedir.

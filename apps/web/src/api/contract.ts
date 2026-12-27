@@ -82,11 +82,12 @@ export const SERVER_ERROR_CODES = [
   // Putting the rules of a table to the records that stand (decision 0030, section 5).
   'rules_changed',
   'too_many_records',
-  // Adding a column to a table for everybody, and taking it back (decision 0031); what it shares with
+  // Changing the columns of a table for everybody, and taking that back (decision 0031); what it shares with
   // changing the roles stands below.
   'column_name_taken',
   'table_full',
   'column_in_use',
+  'column_not_removable',
   'column_rejected',
   'table_change_limit_reached',
   // Changing the roles; party_not_allowed and field_read_only come with writing records as well.
@@ -242,6 +243,24 @@ export interface TakenIn {
   readonly label: Readonly<Record<string, string>>
 }
 
+/** What a column is kept by, in the order of the page: what it is itself, then what uses it. */
+export const KEPT_KINDS = [
+  'identity',
+  'link',
+  'required',
+  'rule',
+  'metric',
+  'report',
+  'screen',
+] as const
+export interface KeptBy {
+  readonly kind: (typeof KEPT_KINDS)[number]
+  /** The names on the way to it, from the outside in; none where nothing there has one. */
+  readonly labels: readonly Readonly<Record<string, string>>[]
+  /** The row a table begins with, the only field of a part of a form, a column that was taken away itself. */
+  readonly part?: 'new_row' | 'section' | 'archived' | undefined
+}
+
 export interface ApiError {
   readonly code: ErrorCode
   readonly fields: readonly FieldError[]
@@ -256,6 +275,8 @@ export interface ApiError {
   readonly recordRefusal?: RecordRefusal
   /** Only with column_name_taken: where the name is in use, when the server says it. */
   readonly takenIn?: TakenIn
+  /** Only with column_not_removable: everything that keeps the column. */
+  readonly keptBy?: readonly KeptBy[]
 }
 
 export type ApiResult<T> =

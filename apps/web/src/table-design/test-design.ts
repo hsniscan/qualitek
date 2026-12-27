@@ -33,6 +33,7 @@ export const DESIGN: TableDesign = {
     { field: 'built', place: 'built', label: named('Yapıldı') },
     { field: null, place: 'other', label: named('Başka bölümün sütunu'), why: 'linked' },
   ],
+  archived: 0,
   undo: null,
 }
 const role = (id: string, name: string): ColumnEffect['sees'][number] => ({

@@ -1,4 +1,4 @@
-// What adding a column, renaming one and taking either back have in common (decision 0031, "Adım 3"), step by step, as in
+// What every change of a table and taking it back have in common (decision 0031, "Adım 3"), step by step, as in
 // roles/flow.ts:
 //   1. a request that was done before is answered as it was then, before anything else is asked;
 //   2. without a lock the change is worked out: the validator takes a fifth of a second for a large

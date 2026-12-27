@@ -4,6 +4,7 @@ import type { Arrangement } from '../grid/columns/arrangement.ts'
 import type { ApiClient } from './api-client.ts'
 import type { ApiResult } from './contract.ts'
 import { labelSchema } from './install-client.ts'
+import { keptBySchema } from './kept-by.ts'
 
 // A table of a project as the server gives it to this person (decision 0021, section 4). What is
 // closed to them is not in it, and nothing says so. The definition of the project is never sent.
@@ -300,13 +301,15 @@ const designSchema = z.object({
       of: z.optional(labelSchema),
     }),
   ),
+  /** How many columns were taken away from these records and can come back, in whichever table that was. */
+  archived: z.number(),
   /** The last change of the project when it was made here; null: another one, or none. */
   undo: z.nullable(
     z.object({
       patchId: z.string(),
       /** What was done. */
-      is: z.enum(['add', 'rename']),
-      /** The column, as it is called now. */
+      is: z.enum(['add', 'rename', 'archive', 'restore']),
+      /** The column, as it is called now, or was when it was taken away. */
       label: labelSchema,
       /** With 'rename': as it was called before. */
       was: z.optional(z.nullable(labelSchema)),
@@ -355,6 +358,8 @@ const columnPageSchema = z.object({
   sees: namedRolesSchema,
   /** In how many records of the project, the bin not counted; null: the program works it out. */
   filled: z.nullable(z.number()),
+  /** Whether it can be taken away; if not, all that keeps it. */
+  removal: z.object({ isAllowed: z.boolean(), places: z.array(keptBySchema) }),
 })
 const renameEffectSchema = z.object({
   kind: z.literal('rename'),
@@ -369,11 +374,53 @@ const renamedSchema = z.union([
   appliedSchema,
 ])
 
+/** Of a column that is taken away, and of one that comes back. */
+const standingEffectSchema = z.object({
+  kind: z.enum(['archive', 'restore']),
+  label: labelSchema,
+  /** Every table it goes from, or comes back to. */
+  tables: z.array(labelSchema),
+  places: z.array(z.enum(['filter', 'form', 'queue'])),
+  /** Of the roles that read these records, while the column is there. */
+  sees: namedRolesSchema,
+  hidden: namedRolesSchema,
+  /** The places it stood in that are not there any more. */
+  skipped: z.number(),
+  endsInstallUndo: z.boolean(),
+})
+const standingSchema = z.union([
+  z.object({ result: z.literal('effect'), effect: standingEffectSchema }),
+  appliedSchema,
+])
+const archivedColumnsSchema = z.object({
+  /** Of the definition the list is of: bringing one back says which one it is for. */
+  baseVersionId: z.string(),
+  /** The one that went last first. */
+  columns: z.array(
+    z.object({
+      field: z.string(),
+      label: labelSchema,
+      type: z.string(),
+      unit: z.optional(z.string()),
+      /** As on the page of a column. */
+      filled: z.nullable(z.number()),
+      at: z.string(),
+      /** Who took it away; null: they have no name here any more. */
+      by: z.nullable(z.string()),
+      /** Another column is called that by now: it comes back under another name. */
+      isNameTaken: z.boolean(),
+    }),
+  ),
+})
+
 export type TableDesign = z.infer<typeof designSchema>
 export type DesignColumn = TableDesign['columns'][number]
 export type ColumnPage = z.infer<typeof columnPageSchema>
 export type RenameEffect = z.infer<typeof renameEffectSchema>
 export type RenamedColumn = z.infer<typeof renamedSchema>
+export type StandingEffect = z.infer<typeof standingEffectSchema>
+export type StandingColumn = z.infer<typeof standingSchema>
+export type ArchivedColumns = z.infer<typeof archivedColumnsSchema>
 export type ColumnEffect = z.infer<typeof effectSchema>
 export type AppliedColumn = z.infer<typeof appliedSchema>['change']
 export type AddedColumn = z.infer<typeof addedSchema>
@@ -444,6 +491,37 @@ export interface ViewsClient {
       readonly confirmed: boolean
     },
   ): Promise<ApiResult<RenamedColumn>>
+  /** Takes a column away from everybody; what was written into it stays. column_not_removable: the project uses it. */
+  archiveColumn(
+    projectId: string,
+    viewId: string,
+    asked: {
+      readonly id: string
+      readonly person: string
+      readonly baseVersionId: string
+      readonly field: string
+      readonly confirmed: boolean
+    },
+  ): Promise<ApiResult<StandingColumn>>
+  /** Those that were taken away from the records of the table, from any of its tables. */
+  archivedColumns(
+    projectId: string,
+    viewId: string,
+    person: string,
+  ): Promise<ApiResult<ArchivedColumns>>
+  /** Brings one back; `label`: under another name, and only where its own is taken. */
+  restoreColumn(
+    projectId: string,
+    viewId: string,
+    asked: {
+      readonly id: string
+      readonly person: string
+      readonly baseVersionId: string
+      readonly field: string
+      readonly label?: string
+      readonly confirmed: boolean
+    },
+  ): Promise<ApiResult<StandingColumn>>
   /** Takes the last change back, whatever it was; `patchId`: that change. */
   revertColumn(
     projectId: string,
@@ -474,6 +552,14 @@ export function createViewsClient(api: ApiClient): ViewsClient {
     },
     renameColumn: (projectId, viewId, asked) =>
       api.request('POST', `${at(projectId, viewId)}/columns/rename`, renamedSchema, asked),
+    archiveColumn: (projectId, viewId, asked) =>
+      api.request('POST', `${at(projectId, viewId)}/columns/archive`, standingSchema, asked),
+    archivedColumns: (projectId, viewId, person) => {
+      const path = `${at(projectId, viewId)}/archived-columns?person=${segment(person)}`
+      return api.request('GET', path, archivedColumnsSchema)
+    },
+    restoreColumn: (projectId, viewId, asked) =>
+      api.request('POST', `${at(projectId, viewId)}/columns/restore`, standingSchema, asked),
     revertColumn: async (projectId, viewId, asked) => {
       const path = `${at(projectId, viewId)}/columns/revert`
       const result = await api.request('POST', path, appliedSchema, asked)

@@ -1,5 +1,6 @@
-// Changing a table of the project for everybody (decision 0031): what the panel shows when it opens and
-// of one column, adding a column, giving one another name, and taking the last change back. For whoever may change the roles; registered with
+// Changing a table of the project for everybody (decision 0031): what the panel shows when it opens, of one
+// column and of those that were taken away; adding a column, giving one another name, taking one away and
+// bringing it back; and taking the last change back. For whoever may change the roles; registered with
 // projectRoute like every route inside a project.
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../../auth/routes.ts'
@@ -9,26 +10,34 @@ import type { RolesAccess } from '../access/route-access.ts'
 import { createAtOnce } from '../at-once.ts'
 import { projectRoute, type ProjectRouteDeps } from '../project-route.ts'
 import { viewParams } from '../views/routes.ts'
+import { archivedColumnsHandler, archiveHandler, restoreHandler } from './archive.ts'
 import {
   beforeAdd,
+  beforeArchive,
   beforeReading,
   beforeRename,
+  beforeRestore,
   beforeTableRevert,
   type Entered,
   type EnteredColumn,
   type EnteredName,
+  type EnteredReturn,
 } from './before-scope.ts'
 import { addHandler, designHandler, tableRevertHandler } from './handlers.ts'
 import {
   columnParams,
   designParams,
   validateAdd,
+  validateArchive,
   validateRename,
+  validateRestore,
   validateTableRevert,
   type AddInput,
+  type ArchiveInput,
   type ColumnParams,
   type DesignParams,
   type RenameInput,
+  type RestoreInput,
   type TableRevertInput,
 } from './input.ts'
 import { columnHandler, renameHandler } from './rename.ts'
@@ -39,8 +48,8 @@ import { columnHandler, renameHandler } from './rename.ts'
  */
 export const TABLE_REQUEST_LIMIT = 60
 /**
- * Of those, how many run at the same time, and what is asked about one column among them, for it counts
- * the records: a page sends one, and two on a double click.
+ * Of those, how many run at the same time, and what is asked about one column and about those that were
+ * taken away among them, for both count the records: a page sends one, and two on a double click.
  */
 export const TABLE_REQUESTS_AT_ONCE = 3
 
@@ -85,7 +94,7 @@ export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: 
     params: columnParams,
     atOnce,
     beforeScope: beforeReading,
-    handler: columnHandler,
+    handler: columnHandler(deps.logger),
   })
   projectRoute<RenameInput, EnteredName, Table, RolesAccess>(app, scoped, {
     method: 'post',
@@ -97,6 +106,38 @@ export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: 
     atOnce,
     beforeScope: beforeRename(deps),
     handler: renameHandler(deps.logger),
+  })
+  projectRoute<ArchiveInput, Entered, Table, RolesAccess>(app, scoped, {
+    method: 'post',
+    path: '/views/:viewId/columns/archive',
+    mode: 'write',
+    access: { kind: 'roles' },
+    params: viewParams,
+    validate: validateArchive,
+    atOnce,
+    beforeScope: beforeArchive(deps),
+    handler: archiveHandler(deps.logger),
+  })
+  projectRoute<undefined, undefined, DesignParams, RolesAccess>(app, scoped, {
+    method: 'get',
+    path: '/views/:viewId/archived-columns',
+    mode: 'read',
+    access: { kind: 'roles' },
+    params: designParams,
+    atOnce,
+    beforeScope: beforeReading,
+    handler: archivedColumnsHandler(),
+  })
+  projectRoute<RestoreInput, EnteredReturn, Table, RolesAccess>(app, scoped, {
+    method: 'post',
+    path: '/views/:viewId/columns/restore',
+    mode: 'write',
+    access: { kind: 'roles' },
+    params: viewParams,
+    validate: validateRestore,
+    atOnce,
+    beforeScope: beforeRestore(deps),
+    handler: restoreHandler(deps.logger),
   })
   projectRoute<TableRevertInput, Entered, Table, RolesAccess>(app, scoped, {
     method: 'post',

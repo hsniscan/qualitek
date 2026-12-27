@@ -167,6 +167,19 @@ function withRoles(
   }, definition)
 }
 
+/** The definition with the field where it was, whatever is wrong with it then; `def`: with another name. */
+export function broughtBack(
+  definition: JsonObject,
+  at: FieldOf,
+  archived: ArchivedField,
+  def: JsonObject = archived.field as unknown as JsonObject,
+): Pick<Putting, 'definition' | 'lists' | 'skipped'> {
+  const start = { taken: definition, definition: withField(definition, at, def) }
+  const put = archived.places.reduce<Putting>(putOne, { ...start, lists: [], skipped: 0 })
+  const { lists, skipped } = put
+  return { definition: withRoles(put.definition, at, archived), lists, skipped }
+}
+
 /** `compiled`: that of `definition`, where the caller has it. */
 export function planRestoreColumn(
   definition: JsonObject,
@@ -182,9 +195,8 @@ export function planRestoreColumn(
   const was = archived.field as unknown as JsonObject
   const def = name === undefined ? was : { ...was, label: namesIn(definition, name) }
 
-  const start = { taken: definition, definition: withField(definition, at, def) }
-  const put = archived.places.reduce<Putting>(putOne, { ...start, lists: [], skipped: 0 })
-  const done = finish(definition, withRoles(put.definition, at, archived))
+  const put = broughtBack(definition, at, archived, def)
+  const done = finish(definition, put.definition)
   if (!done.ok) return done
   const after = compileAccess(done.definition)
   const taken = takenBeside(done.definition, after, at, { label: labelOf(def), view })

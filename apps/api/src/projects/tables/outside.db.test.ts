@@ -182,7 +182,10 @@ describe('somebody of another company', () => {
         const asked = { id: randomUUID(), person: id, baseVersionId: column.versionId, field }
         const sent = { ...asked, label: 'Coating', confirmed: false }
         expect(codeIn(await own.sendName(sent))).toBe('403 forbidden')
+        for (const way of ['sendArchive', 'sendRestore'] as const)
+          expect(codeIn(await own[way]({ ...asked, confirmed: false }))).toBe('403 forbidden')
       }
+      expect(codeIn(await own.archived())).toBe('403 forbidden')
     }
   })
 
@@ -205,5 +208,74 @@ describe('somebody of another company', () => {
       for (const word of ['Coating', 'Paint', column.field, id, versionId])
         expect(text).not.toContain(word)
     expect(await heard(crew.builder)).toContain('Coating')
+  })
+  /**
+   * After that (6b-2, Adım 6): two columns are taken away and come back. One was closed to all of them, the other is
+   * of the packages and was open to them.
+   */
+  it('hears nothing of a column that is taken away, and of one that is back what it heard before', async () => {
+    const own = designer(app, place, place)
+    const [OPEN, WAS_OPEN] = ['noi_no', 'acikti']
+    const written = dataIn(
+      await writer(app, place, crew.builder).update('weld', weld, 3, { [OPEN]: WAS_OPEN }),
+    ) as { operationId: string }
+    const columns = [column.field, OPEN]
+    const asked = (field: string): readonly (readonly [string, object?])[] => [
+      ['/views/weld_log_grid'],
+      ['/views/fitup_submit_grid'],
+      ['/records/weld/query', { view: LOG, columns: ['weld_no', 'size_inch'] }],
+      [`/records/weld/${weld}`],
+      [`/records/weld/${weld}/history`],
+      ['/operations'],
+      ['/record-search', { text: WAS_OPEN }],
+      [''],
+      ...Object.values(QUESTIONS).map(([path, body]) => [path, body(field)] as const),
+      ['/records/weld/query', { columns: ['weld_no', field] }],
+      ['/records/weld/query', { filter: { field, is: WAS_OPEN } }],
+    ]
+    const heard = async (person: Person, field: string): Promise<readonly string[]> => {
+      const all: string[] = []
+      for (const [path, body] of asked(field)) {
+        const answer = await as(person, path, body)
+        all.push(JSON.stringify(answer, (key, v: unknown) => (key === 'stamp' ? null : v)))
+      }
+      return all
+    }
+    const everybody = Object.entries(outside)
+    const before = new Map<string, readonly string[]>()
+    for (const [who, person] of everybody)
+      for (const field of columns) before.set(`${who} ${field}`, await heard(person, field))
+    // Not vacuous: each of them read the open one.
+    for (const [who] of everybody)
+      expect(before.get(`${who} ${OPEN}`)?.join(), who).toContain(WAS_OPEN)
+
+    const gone = [await own.archive(column.field), await own.archive(OPEN)]
+    const words = [
+      ...[WAS_OPEN, SECRET, 'Paint', 'Coating', 'NOI no', 'archived', written.operationId],
+      ...gone.flatMap(({ id, versionId }) => [id, versionId]),
+    ]
+    for (const [who, person] of everybody) {
+      for (const field of columns) {
+        const answers = await heard(person, field)
+        // asked for by its name: as of one that never was
+        const never = await heard(person, NEVER)
+        expect(
+          answers.map((one) => one.replaceAll(field, NEVER)),
+          `${who} ${field}`,
+        ).toEqual(never)
+        for (const word of words) expect(answers.join(), `${who} ${word}`).not.toContain(word)
+      }
+      // and unasked its name is nowhere
+      expect((await heard(person, NEVER)).join(), who).not.toMatch(
+        new RegExp(columns.join('|'), 'u'),
+      )
+      expect(codeIn(await designer(app, place, person).archived())).toBe('403 forbidden')
+    }
+
+    await own.restore(OPEN)
+    await own.restore(column.field)
+    for (const [who, person] of everybody)
+      for (const field of columns)
+        expect(await heard(person, field), `${who} ${field}`).toEqual(before.get(`${who} ${field}`))
   })
 })

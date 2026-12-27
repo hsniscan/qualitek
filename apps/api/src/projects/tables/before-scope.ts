@@ -6,7 +6,14 @@ import type { Logger } from '../../logger.ts'
 import type { RateLimiter } from '../../packages/rate-limit.ts'
 import { samePerson } from '../../records/same-person.ts'
 import type { BeforeScope } from '../project-route.ts'
-import type { AddInput, DesignParams, RenameInput, TableRevertInput } from './input.ts'
+import type {
+  AddInput,
+  ArchiveInput,
+  DesignParams,
+  RenameInput,
+  RestoreInput,
+  TableRevertInput,
+} from './input.ts'
 import { refusalReply } from './outcomes.ts'
 
 export interface Entered {
@@ -22,6 +29,11 @@ export interface EnteredName extends Entered {
   readonly label: string
 }
 
+export interface EnteredReturn extends Entered {
+  /** Another name than the one it had. */
+  readonly label?: string
+}
+
 export interface EnterDeps {
   readonly limiter: RateLimiter
   readonly logger: Logger
@@ -30,7 +42,7 @@ interface Table {
   readonly viewId: string
 }
 
-/** Of the two that only read; neither is counted. */
+/** Of those that only read; none is counted. */
 export const beforeReading = <P extends DesignParams>({
   userId,
   params,
@@ -40,7 +52,7 @@ export const beforeReading = <P extends DesignParams>({
 
 /** None says anything about the project. What somebody else's page sends is not counted for this person. */
 const enter =
-  <I extends AddInput | RenameInput | TableRevertInput>({
+  <I extends AddInput | ArchiveInput | TableRevertInput>({
     limiter,
     logger,
   }: EnterDeps): BeforeScope<I, Entered, Table> =>
@@ -78,6 +90,20 @@ export const beforeRename =
     const entered = await enter<RenameInput>(deps)(ctx)
     if (!entered.ok) return entered
     const parsed = parseColumnName(ctx.input.label)
+    if (!parsed.ok) return { ok: false, reply: refusalReply(parsed) }
+    return { ok: true, value: { ...entered.value, label: parsed.label } }
+  }
+
+export const beforeArchive = (deps: EnterDeps): BeforeScope<ArchiveInput, Entered, Table> =>
+  enter(deps)
+
+export const beforeRestore =
+  (deps: EnterDeps): BeforeScope<RestoreInput, EnteredReturn, Table> =>
+  async (ctx) => {
+    const entered = await enter<RestoreInput>(deps)(ctx)
+    const { label } = ctx.input
+    if (!entered.ok || label === undefined) return entered
+    const parsed = parseColumnName(label)
     if (!parsed.ok) return { ok: false, reply: refusalReply(parsed) }
     return { ok: true, value: { ...entered.value, label: parsed.label } }
   }

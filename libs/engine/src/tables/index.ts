@@ -25,6 +25,8 @@ export type { ColumnFacts, RenameColumn, RenameEffect, RenamePlan } from './rena
 export type { OwnColumn } from './own-columns.ts'
 export { planArchiveColumn } from './archive.ts'
 export type { ArchivePlan } from './archive.ts'
+export { archivedColumns, archivedCount, columnLabel } from './archived-columns.ts'
+export type { ArchivedColumn, ArchivedColumns } from './archived-columns.ts'
 export { planRestoreColumn } from './restore.ts'
 export type { RestoreColumn, RestorePlan } from './restore.ts'
 export type { StandingEffect } from './standing-effect.ts'
