@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import type { ColumnEffect } from '../api/views-client.ts'
+import type { ColumnEffect, RenameEffect } from '../api/views-client.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import type { ColumnDraft } from './column-draft.ts'
@@ -53,6 +53,38 @@ export function EffectPage({ t, locale, draft, effect, hasForm }: EffectPageProp
         <p>{say('undo_until')}</p>
         {effect.endsInstallUndo ? <p>{say('ends_install')}</p> : null}
       </div>
+    </div>
+  )
+}
+
+export interface NameEffectPageProps {
+  readonly t: Translate
+  readonly locale: Locale
+  readonly effect: RenameEffect
+}
+
+/** What another name for a column does (decision 0031, "6b-2'nin tarifi"). */
+export function NameEffectPage({ t, locale, effect }: NameEffectPageProps): ReactElement {
+  const say = sayDesign(locale)
+  const { was, label, tables, endsInstallUndo } = effect
+  const nameOf = (one: RenameEffect['was']): string => labelText(one, locale, '')
+  return (
+    <div className="design-effect">
+      <section className="design-part">
+        <h3>{say('name_effect', { was: nameOf(was), name: nameOf(label) })}</h3>
+        <p>{say('name_effect_text')}</p>
+      </section>
+      {tables.length < 2 ? null : (
+        <section className="design-part">
+          <h3>{say('name_tables')}</h3>
+          <p>{tables.map(nameOf).join(t('list_separator'))}</p>
+        </section>
+      )}
+      {endsInstallUndo ? (
+        <div className="design-note">
+          <p>{say('ends_install')}</p>
+        </div>
+      ) : null}
     </div>
   )
 }

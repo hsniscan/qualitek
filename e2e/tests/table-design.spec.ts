@@ -1,97 +1,31 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 import { expect, test } from '../src/fixtures.ts'
-import type { Installation } from '../src/installation.ts'
 import { overflowOf } from '../src/layout.ts'
 import { person } from '../src/people.ts'
-import {
-  accept,
-  addParty,
-  changeRole,
-  invite,
-  openProject,
-  register,
-  registerElsewhere,
-  type Project,
-} from '../src/requests.ts'
+import { changeRole, registerElsewhere } from '../src/requests.ts'
 import { button, comeBackToTheTab } from '../src/screens.ts'
-import type { Visitor } from '../src/visitor.ts'
+import {
+  PHONE,
+  columns,
+  panel,
+  heading,
+  listed,
+  row,
+  column,
+  site,
+  openPanel,
+  toEffect,
+  next,
+  agree,
+  isAdded,
+} from '../src/table-design.ts'
 import { cell, cellBox, saved, says, status, table, typeAt } from '../src/weld-cells.ts'
-import { weldLog } from '../src/weld-log.ts'
 
 // "Tabloyu düzenle" (decision 0031): the manager of a project adds a column for everybody, without a line of code, and
-// takes one back that is still empty. With the real server and Chrome.
+// takes one back that is still empty. With the real server and Chrome. Ten people register here, as many as one
+// installation takes: another name for a column is in table-names.spec.ts.
 
 test.use({ installationName: 'table-design' })
-
-const WIDE = { viewport: { width: 1440, height: 900 } }
-const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
-
-const columns = (page: Page): Locator => page.getByRole('dialog', { name: 'Sütunlar', exact: true })
-const panel = (page: Page): Locator => page.locator('dialog.filter-panel:has(.design-step)')
-const heading = (page: Page): Locator => panel(page).getByRole('heading', { level: 2 })
-const listed = (page: Page): Locator => panel(page).getByRole('listitem')
-const column = (page: Page, name: string): Locator =>
-  page.getByRole('columnheader', { name, exact: true })
-
-interface Site {
-  readonly owner: Visitor
-  readonly project: Project
-  readonly address: string
-  /** Somebody of the main contractor, or of a subcontractor, with the table before them. */
-  readonly joins: (name: string, role: string, party?: string, options?: object) => Promise<Page>
-}
-async function site(
-  visitor: (options?: object) => Promise<Visitor>,
-  installation: Installation,
-  name: string,
-  options: object = WIDE,
-): Promise<Site> {
-  const owner = await visitor(options)
-  await register(owner, person(name))
-  const project = await openProject(owner, { account: 'Örnek Montaj', project: 'Deneme Sahası' })
-  const parties: Readonly<Record<string, string>> = {
-    ours: await addParty(owner, project, 'Ana Yüklenici', 'main_contractor'),
-    theirs: await addParty(owner, project, 'Taşeron A', 'subcontractor'),
-  }
-  const { projectId } = project
-  const companies = [{ id: parties['theirs'] ?? '', welder: 'K-014' }]
-  await installation.addRecords(weldLog({ projectId, companies, welds: 20 }))
-  const address = `/projects/${projectId}/m/weld_log`
-  await owner.page.goto(address)
-  await expect(table(owner.page)).toBeVisible()
-  return {
-    ...{ owner, project, address },
-    joins: async (who, role, party = 'ours', size = WIDE) => {
-      const [other, guest] = [await visitor(size), person(who)]
-      await register(other, guest)
-      const choice = { partyId: parties[party] ?? '', roleKeys: [role] }
-      await accept(other, await invite(owner, project, guest.email, choice))
-      await other.page.goto(address)
-      await expect(table(other.page)).toBeVisible()
-      return other.page
-    },
-  }
-}
-
-async function openPanel(page: Page): Promise<void> {
-  await button(page, 'Sütunlar').click()
-  await button(columns(page), 'Tabloyu düzenle').click()
-  await expect(listed(page).first()).toBeVisible()
-}
-async function toEffect(page: Page, name: string, kind: string): Promise<void> {
-  await button(panel(page), 'Sütun ekle').click()
-  const box = panel(page).getByRole('textbox', { name: 'Sütunun adı' })
-  await expect(box).toBeFocused()
-  await page.keyboard.type(name)
-  await panel(page).getByRole('radio', { name: kind }).check()
-}
-const next = async (page: Page): Promise<void> => {
-  await button(panel(page), 'Devam').click()
-  await expect(heading(page)).toHaveText('Kaydetmeden önce')
-}
-const agree = (page: Page): Promise<void> => button(panel(page), 'Herkes için ekle').click()
-const isAdded = (page: Page, name: string): Promise<void> =>
-  expect(panel(page)).toContainText(`${name} eklendi.`)
 
 test('a column is added for everybody, filled in, and is not shown to another company', async ({
   visitor,
@@ -418,7 +352,7 @@ test('somebody else is quicker, and an answer is lost: nothing typed goes, and n
     owner.expectRefusal(`409 POST ${path}`)
     await button(panel(page), 'Devam').click()
     const box = panel(page).getByRole('textbox', { name: 'Sütunun adı' })
-    await expect(panel(page)).toContainText('Bu kayıtlarda aynı adlı bir sütun var.')
+    await expect(panel(page)).toContainText('Weld log tablosunda bu adla bir sütun var.')
     await expect(box).toBeFocused()
     await box.fill('Coating')
   })
@@ -514,7 +448,21 @@ test('on a phone: all of it with a finger, and the way back asks before anything
   await isAdded(page, 'Paint date')
   await fits()
   await expect(listed(page).filter({ hasText: 'Paint date' })).toHaveCount(1)
+
+  await row(page, 'Paint date').scrollIntoViewIfNeeded()
+  await twice(row(page, 'Paint date'))
+  const box = panel(page).getByRole('textbox', { name: 'Sütunun adı' })
+  await expect(panel(page)).toContainText('henüz hiçbir kayıtta dolu değil')
+  await expect(box).toHaveValue('Paint date')
+  await fits()
+  await box.fill('Coating date')
+  await twice(button(panel(page), 'Devam'))
+  await expect(heading(page)).toHaveText('Kaydetmeden önce')
+  await fits()
+  await twice(button(panel(page), 'Herkes için değiştir'))
+  await expect(panel(page)).toContainText('Paint date adı Coating date oldu.')
+  await fits()
   await page.goBack()
   await expect(panel(page)).toHaveCount(0)
-  await expect(column(page, 'Paint date')).toBeInViewport()
+  await expect(column(page, 'Coating date')).toBeInViewport()
 })

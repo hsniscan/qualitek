@@ -10,7 +10,7 @@ import type { GridRow } from '../grid/types.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import { useLate } from '../ui/use-late.ts'
 import { useOthers } from './use-others.ts'
-import { useLatest, useSending, useWindowLock, type TableNow } from './window-lock.ts'
+import { useFormNow, useLatest, useSending, useWindowLock, type TableNow } from './window-lock.ts'
 
 export interface RecordChangeProps {
   readonly context: CellContext
@@ -67,8 +67,9 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
   /** Known at once, and not only with what is drawn next. */
   const openNow = useRef<ChangeRun | null>(null)
   const lock = useWindowLock(open, form, table.isClosed)
+  const drawn = useFormNow(open?.drawn ?? null, form, lock)
   const send = useSending(table.whenRead, lock)
-  const own = lock === null && open !== null ? open.drawn : null
+  const own = lock === null ? drawn : null
   const [others] = useOthers({ records, projectId, view }, own, open !== null)
   /** The table as it is when something is sent, or told to the queue. */
   const latest = useLatest(view)
@@ -158,10 +159,10 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
       </p>
     ) : null,
     window:
-      open === null || part === null ? null : (
+      open === null || drawn === null || part === null ? null : (
         <part.ChangeRecordDialog
           key={open.id}
-          {...{ locale, others, lock, form: open.drawn, run: open.run, record: open.record }}
+          {...{ locale, others, lock, form: drawn, run: open.run, record: open.record }}
         />
       ),
   }

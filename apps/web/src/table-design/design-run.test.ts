@@ -1,97 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../api/contract.ts'
-import type { AddedColumn, AppliedColumn, TableDesign } from '../api/views-client.ts'
+import type { TableDesign } from '../api/views-client.ts'
 import type { ColumnDraft } from './column-draft.ts'
-import { changeOf, createDesignRun, isKept, type DesignRun, type DesignSeen } from './design-run.ts'
-import { applied, DESIGN, EFFECT, LIFT_COLUMNS, no, undoOf, yes } from './test-design.ts'
+import { changeOf, isKept } from './design-state.ts'
+import { DESIGN, EFFECT, no, undoOf, yes } from './test-design.ts'
+import { at, LONG, opened, settle, world, type World } from './test-run.ts'
 
 // "Tabloyu düzenle" without its looks (decision 0031, sections 2 and 5): nothing is added before what it does was read,
 // what was typed stays through every refusal, and one press adds one column whatever becomes of the answers.
 
-interface Asked {
-  readonly id: string
-  readonly baseVersionId: string
-  readonly column: object
-  readonly confirmed: boolean
-}
-interface World {
-  readonly run: DesignRun
-  readonly added: Asked[]
-  readonly reverted: { readonly id: string; readonly patchId: string }[]
-  /** How often the table was told that it is another one. */
-  readonly changes: () => number
-  readonly reads: () => number
-  /** How often it was said that somebody else is here. */
-  readonly others: () => number
-  /** What comes next, in turn; then the usual answer. */
-  readonly designs: (ApiResult<TableDesign> | Promise<ApiResult<TableDesign>>)[]
-  readonly adds: ApiResult<AddedColumn>[]
-  readonly reverts: ApiResult<AppliedColumn>[]
-}
-
-const effect: ApiResult<AddedColumn> = yes({ result: 'effect', effect: EFFECT })
-const done = (id: string): ApiResult<AddedColumn> => yes({ result: 'applied', change: applied(id) })
-
-function world(at: string | null = 'load'): World {
-  let [changes, reads, others] = [0, 0, 0]
-  /** What can be taken back by now, as the server has it. */
-  let undo: TableDesign['undo'] = null
-  const designs: World['designs'] = []
-  const adds: World['adds'] = []
-  const reverts: World['reverts'] = []
-  const added: Asked[] = []
-  const reverted: { readonly id: string; readonly patchId: string }[] = []
-  const run = createDesignRun({
-    read: () => {
-      reads += 1
-      return Promise.resolve(designs.shift() ?? yes({ ...DESIGN, undo }))
-    },
-    add: (asked) => {
-      added.push(asked)
-      const told = adds.shift()
-      if (told !== undefined) return Promise.resolve(told)
-      if (!asked.confirmed) return Promise.resolve(effect)
-      undo = undoOf(asked.id)
-      return Promise.resolve(done(asked.id))
-    },
-    revert: (asked) => {
-      reverted.push(asked)
-      const told = reverts.shift()
-      if (told !== undefined) return Promise.resolve(told)
-      undo = null
-      return Promise.resolve(yes(applied(asked.id, { versionId: 'version-3' })))
-    },
-    columns: () => LIFT_COLUMNS,
-    at,
-    onChanged: () => {
-      changes += 1
-    },
-    onOtherPerson: () => {
-      others += 1
-    },
-  })
-  return {
-    ...{ run, added, reverted, designs, adds, reverts },
-    ...{ changes: () => changes, reads: () => reads, others: () => others },
-  }
-}
-
-/** Long enough for every wait and for asking once more. */
-const settle = (ms = 0): Promise<unknown> => vi.advanceTimersByTimeAsync(ms)
-const LONG = 60_000
-beforeEach(() => {
-  vi.useFakeTimers()
-})
-afterEach(() => {
-  vi.useRealTimers()
-})
-
 const BOYA: Partial<ColumnDraft> = { label: 'Boya', type: 'text' }
-async function opened(given: World = world()): Promise<World> {
-  given.run.open()
-  await settle()
-  return given
-}
 async function typed(given?: World, part: Partial<ColumnDraft> = BOYA): Promise<World> {
   const one = await opened(given)
   one.run.begin()
@@ -104,10 +22,12 @@ async function shown(given?: World): Promise<World> {
   await settle()
   return one
 }
-const at = ({ run }: World): Pick<DesignSeen, 'stage' | 'work' | 'said'> => {
-  const { stage, work, said } = run.seen()
-  return { stage, work, said }
-}
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('what a column does is read before it is added', () => {
   it('is asked for without an agreement, and adds nothing', async () => {
@@ -498,7 +418,7 @@ describe('what is taken back is what is named', () => {
     expect(one.run.seen()).toMatchObject({ done: null, added: 'field_0a1b2c3d4e5f' })
   })
 
-  it('theirs was another name for a column: nothing is said of it, least of all that it was added', async () => {
+  it('theirs was another name for a column: it is told as that, and not as one that was added', async () => {
     const one = await shown()
     const undo = {
       ...undoOf('of-other', false, 'Yeni ad'),
@@ -508,8 +428,10 @@ describe('what is taken back is what is named', () => {
     one.designs.push(yes({ ...DESIGN, baseVersionId: 'version-9', undo }))
     one.run.agree()
     await settle()
-    expect(changeOf(one.run.seen())).toBeNull()
-    expect(one.run.seen()).toMatchObject({ design: { undo: { is: 'rename' } }, done: null })
+    expect(changeOf(one.run.seen())).toMatchObject({
+      ...{ is: 'last', kind: 'rename', old: { tr: 'Yük' }, undo: { patchId: 'of-other' } },
+    })
+    expect([named(one), one.run.seen().done]).toEqual(['Yeni ad', null])
   })
 
   it('theirs came in later, with a table that was read anew', async () => {

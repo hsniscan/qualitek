@@ -1,9 +1,11 @@
 import type { Locale } from '../messages.ts'
+import { columnEn, columnTr } from './messages-columns.ts'
 
 // Texts of "Tabloyu düzenle" (table-design/; decision 0031). They come with its panel, not with the first page. The
 // names of tables, columns and roles come from the definition.
 
 export const designTr = {
+  ...columnTr,
   title: 'Tabloyu düzenle',
   add_title: 'Sütun ekle',
   effect_title: 'Kaydetmeden önce',
@@ -15,7 +17,7 @@ export const designTr = {
   unread: 'Tablonun sütunları okunamadı.',
   read_again: 'Yeniden dene',
   outdated:
-    'Bu proje hazır paketin eski sürümüyle kurulmuş, bu yüzden tabloları düzenlenemiyor. Sütun eklemek için yeni bir proje açın.',
+    'Bu proje hazır paketin eski sürümüyle kurulmuş, bu yüzden tabloları düzenlenemiyor. Tabloları düzenlemek için yeni bir proje açın.',
   add: 'Sütun ekle',
   columns: 'Tablodaki sütunlar',
 
@@ -94,12 +96,12 @@ export const designTr = {
   keeps_changing:
     'Projede arka arkaya değişiklik kaydediliyor. Yazdıklarınız duruyor; biraz sonra yeniden deneyin.',
   not_latest:
-    'Bu sütun eklendikten sonra projede başka bir değişiklik yapılmış. Yalnız en son değişiklik geri alınabilir.',
+    'Bu değişiklikten sonra projede başka bir değişiklik yapılmış. Yalnız en son değişiklik geri alınabilir.',
   archived: 'Bu proje arşivlendi. Arşivdeki projenin tabloları değiştirilemez.',
   add_unknown:
     'Sunucudan cevap alınamadı; sütunun eklenip eklenmediği bilinmiyor. Yeniden basın: aynı sütun ikinci kez eklenmez.',
   undo_unknown:
-    'Sunucudan cevap alınamadı; sütunun geri alınıp alınmadığı bilinmiyor. Yeniden basabilirsiniz.',
+    'Sunucudan cevap alınamadı; değişikliğin geri alınıp alınmadığı bilinmiyor. Yeniden basabilirsiniz.',
   add_again: 'Yeniden dene',
 
   locked: 'Bu tabloyu artık düzenleyemezsiniz. Sütun eklenmedi.',
@@ -114,7 +116,7 @@ export const designTr = {
   leave: 'Sil ve çık',
   leave_unknown_title: 'Pencere kapatılsın mı?',
   leave_unknown_add: 'Sütunun eklenip eklenmediği bilinmiyor. Kapatırsanız tabloya bakın.',
-  leave_unknown_undo: 'Sütunun geri alınıp alınmadığı bilinmiyor. Kapatırsanız tabloya bakın.',
+  leave_unknown_undo: 'Değişikliğin geri alınıp alınmadığı bilinmiyor. Kapatırsanız tabloya bakın.',
   leave_unknown: 'Kapat',
   stay: 'Burada kal',
 } as const
@@ -122,6 +124,7 @@ export const designTr = {
 export type DesignMessageKey = keyof typeof designTr
 
 export const designEn: Readonly<Record<DesignMessageKey, string>> = {
+  ...columnEn,
   title: 'Edit the table',
   add_title: 'Add a column',
   effect_title: 'Before you save',
@@ -133,7 +136,7 @@ export const designEn: Readonly<Record<DesignMessageKey, string>> = {
   unread: 'The columns of the table could not be read.',
   read_again: 'Try again',
   outdated:
-    'This project was set up with an old version of the ready package, so its tables cannot be edited. To add a column, open a new project.',
+    'This project was set up with an old version of the ready package, so its tables cannot be edited. To edit tables, open a new project.',
   add: 'Add a column',
   columns: 'Columns of the table',
 
@@ -216,12 +219,12 @@ export const designEn: Readonly<Record<DesignMessageKey, string>> = {
   keeps_changing:
     'Changes are being saved in the project one after another. What you typed is still here; try again in a moment.',
   not_latest:
-    'Something else was changed in the project after this column was added. Only the last change can be undone.',
+    'Something else was changed in the project after this change. Only the last change can be undone.',
   archived: 'This project was archived. The tables of an archived project cannot be changed.',
   add_unknown:
     'The server did not answer; it is not known whether the column was added. Press again: the same column is not added twice.',
   undo_unknown:
-    'The server did not answer; it is not known whether the column was undone. You can press again.',
+    'The server did not answer; it is not known whether the change was undone. You can press again.',
   add_again: 'Try again',
 
   locked: 'You can no longer edit this table. The column was not added.',
@@ -238,7 +241,7 @@ export const designEn: Readonly<Record<DesignMessageKey, string>> = {
   leave_unknown_add:
     'It is not known whether the column was added. If you close, look at the table.',
   leave_unknown_undo:
-    'It is not known whether the column was undone. If you close, look at the table.',
+    'It is not known whether the change was undone. If you close, look at the table.',
   leave_unknown: 'Close',
   stay: 'Stay here',
 }

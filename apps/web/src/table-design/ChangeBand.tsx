@@ -1,8 +1,8 @@
 import { useId, type ReactElement } from 'react'
 import { momentText } from '../grid/history/history-text.ts'
 import type { Locale } from '../messages.ts'
-import { labelText } from '../ui/show.ts'
-import { changeOf, type DesignSeen } from './design-run.ts'
+import { changeOf, type DesignSeen } from './design-state.ts'
+import { afterText, changeText } from './design-text.ts'
 import { sayDesign } from './messages-design.ts'
 
 export interface ChangeBandProps {
@@ -24,18 +24,17 @@ export function ChangeBand(props: ChangeBandProps): ReactElement | null {
   const change = changeOf(seen)
   if (change === null) return null
   const { is, undo } = change
-  const name = labelText(change.label, locale, '')
   const isUndoing = work === 'undoing'
   return (
     <div className={is === 'last' ? 'design-band is-last' : 'design-band is-done'}>
       <div>
         <p>
-          <b>{say(is, { name })}</b>
+          <b>{changeText(change, locale)}</b>
         </p>
         {is === 'last' ? (
           <p>{momentText(undo?.at ?? '', locale, timeZone)}</p>
         ) : (
-          <p>{say(is === 'added' ? 'added_text' : 'undone_text')}</p>
+          <p>{afterText(change, locale)}</p>
         )}
         {undo?.isUsed === true ? <p id={whyId}>{say('used')}</p> : null}
       </div>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactEl
 import type { ViewsClient } from '../api/views-client.ts'
 import type { CellContext } from '../grid/cell-value.ts'
 import type { TableDesigning } from '../table-design/designing.ts'
-import type { DesignRun } from '../table-design/design-run.ts'
+import type { DesignRun } from '../table-design/design-state.ts'
 import { useLate } from '../ui/use-late.ts'
 import { useLatest, type TableNow } from './window-lock.ts'
 
@@ -76,6 +76,8 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
     const run = createDesignRun({
       read: () => views.design(projectId, id, person),
       add: (what) => views.addColumn(projectId, id, { ...what, person }),
+      column: (what) => views.column(projectId, id, { ...what, person }),
+      rename: (what) => views.renameColumn(projectId, id, { ...what, person }),
       revert: (what) => views.revertColumn(projectId, id, { ...what, person }),
       columns: () => latest.current.view.columns,
       at: path,

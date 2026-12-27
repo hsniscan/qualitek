@@ -93,6 +93,23 @@ const OTHER: FormDefinition = {
   sections: TARIFF.sections.filter((_, index) => index !== 1),
 }
 
+/** The same form in which everything is called something else: each text has a star behind it. */
+const STARRED = new Set(['label', 'help', 'emptyLabel', 'description', 'text', 'empty'])
+const starred = <T,>(form: T): T => {
+  const star = (key: string, value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map((one) => star('', one))
+    if (typeof value !== 'object' || value === null) return value
+    const isText = STARRED.has(key)
+    return Object.fromEntries(
+      Object.entries(value).map(([name, one]) => [
+        name,
+        isText && typeof one === 'string' ? `${one}*` : star(name, one),
+      ]),
+    )
+  }
+  return star('', form) as T
+}
+
 type Values = Readonly<Record<string, unknown>>
 /** What the server has by now; a test changes it. */
 interface Now {
@@ -284,6 +301,10 @@ interface WindowCase {
   readonly other: Partial<Now>
   /** It is closed to them. */
   readonly closed: Partial<Now>
+  /** Its fields are called something else, and are the same. */
+  readonly renamed: Partial<Now>
+  /** A field of it that nobody has typed into. */
+  readonly beside: string
 }
 const adding: WindowCase = {
   ...{ name: 'a record is added in', save: 'Kaydet', sends: CREATE },
@@ -295,6 +316,7 @@ const adding: WindowCase = {
     return { site, typed: () => box('KR'), text: '35' }
   },
   ...{ other: { form: OTHER }, closed: { form: null } },
+  ...{ renamed: { form: starred(TARIFF) }, beside: 'Shape' },
 }
 const changing: WindowCase = {
   ...{ name: 'a record is changed in', save: 'Kaydet', sends: UPDATE },
@@ -309,6 +331,7 @@ const changing: WindowCase = {
     return { site, typed: () => box('KR'), text: '35' }
   },
   ...{ other: { form: OTHER }, closed: { form: null } },
+  ...{ renamed: { form: starred(TARIFF) }, beside: 'Shape' },
 }
 const opening: WindowCase = {
   ...{ name: 'a record is opened in from a cell', save: 'Aç', sends: CREATE_PLOT },
@@ -335,6 +358,8 @@ const opening: WindowCase = {
     ],
   },
   closed: { columns: [...COLUMNS.slice(0, 2), plotColumn(null)] },
+  renamed: { columns: [...COLUMNS.slice(0, 2), plotColumn(starred(PLOT_OPENS))] },
+  beside: 'Bakan',
 }
 const WINDOWS = [adding, changing, opening].map((one) => [one.name, one] as const)
 const CHANGED =
@@ -347,7 +372,9 @@ const asOther = async (own: Handler, body: unknown): Promise<Response> => {
   return ok({ ...data, person: '0191aaaa-0000-7000-8000-00000000beef' })(body)
 }
 
-describe.each(WINDOWS)('the window %s', (_name, { opens, save, sends, sent, other, closed }) => {
+describe.each(WINDOWS)('the window %s', (_name, one) => {
+  const { opens, save, sends, sent, other, closed, renamed, beside } = one
+
   it('stays with what was typed and with the focus while the rows go, and saves after it (K1)', async () => {
     const { site, typed, text } = await opens()
     const element = typed()
@@ -400,6 +427,31 @@ describe.each(WINDOWS)('the window %s', (_name, { opens, save, sends, sent, othe
     expect(said()).toContain('Kaydetmeden kapatılsın mı?')
     await click(button('Kaydetmeden kapat'))
     expect(dialog()).toBeNull()
+  })
+
+  it('goes on under new names: one that is only called something else is the same form (K20)', async () => {
+    const { site, typed, text } = await opens()
+    const element = typed()
+    expect(said()).toContain(beside)
+    await changed(site, renamed)
+    expect(alert()).toBe('')
+    expect([element.isConnected, element.value, document.activeElement]).toEqual([
+      ...[true, text, element],
+    ])
+    expect(said()).toContain(`${beside}*`)
+    await pass(HOLD_MS)
+    await click(button(save))
+    await pass(50)
+    expect(dialog()).toBeNull()
+    expect(called(site, sends)).toMatchObject([sent])
+  })
+
+  it('under new names it is locked as ever once a field of it is gone (K20)', async () => {
+    const { site, text } = await opens()
+    await changed(site, renamed)
+    await changed(site, other)
+    expect(alert()).toBe(CHANGED)
+    expect(texts()).toEqual([text])
   })
 
   it('and once it is closed to them: they are not told to open it again', async () => {

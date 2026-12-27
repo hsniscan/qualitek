@@ -77,11 +77,6 @@
 }
 
 .design-list li {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 52px;
-  padding: 6px var(--space-5);
   border-bottom: var(--line);
 }
 
@@ -89,17 +84,61 @@
   background: var(--color-selected);
 }
 
-.design-list p {
-  margin: 0;
-  font-weight: var(--weight-semibold);
-  line-height: 20px;
+/* The whole row is the button. */
+.design-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 52px;
+  padding: 6px var(--space-5);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+button.design-row {
+  cursor: pointer;
+}
+
+/* A finger that has let go would leave the row grey. */
+@media (hover: hover) {
+  button.design-row:hover {
+    background: var(--color-subtle);
+  }
+}
+
+.design-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.design-row .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-2);
+}
+
+.design-words {
+  flex: 1 1 0;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.design-list .design-small {
+.design-words > span {
+  display: block;
+}
+
+.design-name {
+  font-weight: var(--weight-semibold);
+  line-height: 20px;
+}
+
+.design-small {
   color: var(--color-text-2);
   font-size: var(--text-xs);
-  font-weight: var(--weight-body);
   line-height: 17px;
 }
 
@@ -202,6 +241,37 @@
   margin: 0;
 }
 
+/* What is good to know of a column before it is called something else. */
+.design-fact {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-neutral-bg);
+}
+
+.design-fact p {
+  margin: 0;
+  line-height: 21px;
+}
+
+.design-fact .button-secondary {
+  margin-top: var(--space-2);
+}
+
+.design-about {
+  margin: 0 0 var(--space-5);
+}
+
+.design-about h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.design-about p {
+  margin: 0;
+  line-height: 21px;
+}
+
 .design-note p + p {
   margin-top: var(--space-2);
 }
@@ -235,12 +305,22 @@
   opacity: 0.55;
 }
 
+/* A whole list that fades with every page that comes would be a flicker: only the arrows do. */
+.filter-panel:has(.design-step) button.design-row[aria-disabled='true'] {
+  background: transparent;
+  opacity: 1;
+}
+
+.design-row[aria-disabled='true'] .icon {
+  opacity: 0.35;
+}
+
 @media (width < 900px) {
   .design-band,
   .design-pad,
   .design-form,
   .design-effect,
-  .design-list li,
+  .design-row,
   .filter-panel:has(.design-step) .filter-panel-foot {
     padding-inline: var(--space-4);
   }
