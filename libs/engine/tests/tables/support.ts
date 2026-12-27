@@ -15,6 +15,8 @@ import {
   formDefinition,
   menuOf,
   planAddColumn,
+  planArchiveColumn,
+  planRestoreColumn,
   RECORD_ACTIONS,
   viewDefinition,
 } from '../../src/index.ts'
@@ -68,6 +70,45 @@ export function added(
       ),
     )
   return plan
+}
+
+/** The definition without the column and with it again, where that is to be possible. */
+export function gone(definition: JsonObject, field: string, view = 'joints'): JsonObject {
+  const plan = planArchiveColumn(definition, { view, field })
+  if (!plan.ok) throw new Error(JSON.stringify(plan))
+  return plan.definition
+}
+export function returned(definition: JsonObject, field: string, view = 'joints'): JsonObject {
+  const plan = planRestoreColumn(definition, { view, field })
+  if (!plan.ok) throw new Error(JSON.stringify(plan))
+  return plan.definition
+}
+
+/** Written the same but for what says nothing: the order of keys, and that in the field lists of a role. */
+export function expectSameDefinition(is: JsonObject, was: JsonObject, at = ''): void {
+  const LISTS = ['hidden_fields', 'readonly_fields', 'visible_fields']
+  const settled = ({ roles, ...rest }: JsonObject): unknown => ({
+    ...rest,
+    roles: Object.fromEntries(
+      Object.entries(roles as Record<string, Record<string, unknown>>).map(([id, role]) => [
+        id,
+        Object.fromEntries(
+          Object.entries(role).map(([key, value]) => [
+            key,
+            LISTS.includes(key)
+              ? Object.fromEntries(
+                  Object.entries(value as Record<string, string[]>).map(([type, list]) => [
+                    type,
+                    list.toSorted(),
+                  ]),
+                )
+              : value,
+          ]),
+        ),
+      ]),
+    ),
+  })
+  expect(settled(is), at).toEqual(settled(was))
 }
 
 export const accessOf = (definition: JsonObject, ...roles: string[]): Access =>

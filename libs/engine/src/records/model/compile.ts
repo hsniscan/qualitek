@@ -99,7 +99,7 @@ const plainOf = (fields: RecordModel['fields']): PartFields =>
   )
 
 /** Problems that are told and do not keep anybody from writing. */
-const HARMLESS: readonly NotReady[] = ['default_inactive']
+export const HARMLESS: readonly NotReady[] = ['default_inactive']
 
 /** Types that cannot be written, and those whose key goes through one of them. */
 function notReady(

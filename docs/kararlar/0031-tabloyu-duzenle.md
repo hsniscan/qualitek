@@ -430,7 +430,7 @@ Bu, bugünkü yetki hesabının alan için verdiği cevaptır (`hasModule`, `act
 
 **Yazıldı (27 Aralık 2026).** Tarifin sustuğu ya da koddan ayrıldığı yerler:
 
-- **Zorunlu alan da arşive giremez** (`required: true`, `archived_field_kind`). §9 onu zaten kaldırtmaz, tarif doğrulayıcıya yazmamıştı. Gerekli çıktı: kural doldurmanın hesabı (`compile-fills.ts`, `decidingNames`) türün bütününü dolaşır, arşive de girer; orada koşullu zorunlu bir alan dursaydı koşulunda adı geçen alanı (`vt_rate` gibi) kural dolduramaz olurdu. Yasakla o yol kapalıdır; motorun kodu değişmedi.
+- **Zorunlu alan da arşive giremez** (`required: true`, `archived_field_kind`). §9 onu zaten kaldırtmaz, tarif doğrulayıcıya yazmamıştı. Gerekli çıktı: kural doldurmanın hesabı (`compile-fills.ts`, `decidingNames`) türün bütününü dolaşır, arşive de girer; orada koşullu zorunlu bir alan dursaydı koşulunda adı geçen alanı (`vt_rate` gibi) kural dolduramaz olurdu. Yasak o yolu tek başına kapatmaz: serbest değer olan `default` içine de aynı biçim yazılabilir. Asıl güvence Adım 5'te koda taşındı: `decidingNames` `archived_fields` bölümüne girmez. Yasak yine kalır.
 - **"Motorun ayırdığı ad"** yalnız sabit adlar değildir: türün durum alanı, `held_by` alanı ve adım kişileri de canlı alan sayılır.
 - **Sahiplik hatasının yeri** arşivi söyler (`record_types.<tür>.archived_fields.<alan>`); parça adından yapılsaydı alanı hiç bulunmadığı `fields` altında gösterirdi.
 - `archived_fields` boş nesne olabilir (doğrulayıcı geçirir); boşalınca bölümü kaldırmak geri getiren hesabın işidir. Pakette boşu da reddedilir.
@@ -459,7 +459,7 @@ Bu, bugünkü yetki hesabının alan için verdiği cevaptır (`hasModule`, `act
 | Tür | `key`, `party_field`, `party_access` (`field`, `via[].link`, `.party`, `.whole.fields`, `.whole.link`, `.whole.party`), `measures`, `describe` |
 | Alanın kendisi | Zorunluysa, bağ ya da `table` ise, `editable_by` ya da `roles` listesi taşıyorsa |
 | Başka alan (`fields`, `field_groups[].fields`, `through`, `columns` içinde; arşivdeki alan da) | `visible_when`, `formula`, `from`, `where`, `field`, `order_by`, `by` |
-| İş akışı | `state_field`, `held_by.field`, `guards[].when`, `steps[].repeat.until`, `inspection_plans[].when` |
+| İş akışı | `guards[].when`, `steps[].repeat.until`, `inspection_plans[].when` |
 | Kural | `on` (`update:<alan>`), `when`, `lookup.match` (`field`, `in`, `from`, `to`), `do[]`: `set`, `to`, `row` (anahtar ve değer), `values` (anahtar ve değer), `task.values`, `collect`, `candidates.where`, `prefer`, `source_field`, `target_field`, `notify.to` (`field:`); `check`, `exception_field` |
 | Gösterge (ve `variants[]`) | `where`, `when`, `count`, `sum`, `avg`, `count_distinct`, `ratio.num` ve `.den` (`count`, `sum`, `where`, `count_distinct`), `formula`, `group_by`, `target.notify` |
 | Tablo | `where`, `saved_filters[].where`, `sort`, `frozen`, `new_row` (`carry`, `with`, `from`, `next`); sütun tablonun son sütunuysa |
@@ -515,12 +515,28 @@ Etki: `{ kind, label, tables: Label[], places: ('filter' | 'form' | 'queue')[], 
 
 `planAddColumn` yeni kimliği arşivdekilere karşı da sorar.
 
+**Yazıldı (27 Aralık 2026).** `tables/archive.ts` (kaldırma), `restore.ts` (geri getirme), `removal.ts` (engeller), `field-places.ts` (yer tabloları), `list-order.ts` (komşu ve sıra), `field-seen.ts` (`roleSeesField`), ortak listeler `column-lists.ts` ve `archived.ts`. Hazır 25 tabloda kaldırılabilen sütun 72 çıktı, 72'si de birebir geri geldi. Tarifin sustuğu ya da koddan ayrıldığı yerler:
+
+- **Aynı modülün iki `extensions` öğesi:** `at` hangisini söylediğini ayıramaz. Böyle bir görünümde o modülün öğesindeki sütun kaldırılamaz, engel öğenin yeridir (`views.<görünüm>.extensions[n]`, `screen`). Geri getirirken modülün iki öğesi varsa o yazım atlanır. Birleştirme aracı bugün iki öğe üretmez.
+- **Başkasının süzgeci:** `extensions` öğesinin tek alanı kaldırılıyor, ama öğenin `filters` listesinde başka alan kalıyorsa sütun kaldırılamaz (aynı yer): öğe alansız duramaz, kalksa öteki sütunun süzgeci de giderdi. Tersine, öğede yalnız süzgeci olan alan, öğe başka alanla birlikte kalkmışken önce geri gelirse süzgeci atlanır ve `skipped` sayılır.
+- **Doğrulayıcının sustuğu yer üçtür:** panonun `filters` listesi, alıcı listeleri ve **göstergenin `formula` değerindeki alan adı** (yalnız öteki göstergeler sorulur). Panonun `parts[].group_by` listesini doğrulayıcı göstergeninkiyle karşılaştırır, alanı çözmez; o da burada sorulur. Alıcıdaki `field:<alan>` düz metin olarak değil, göstergenin, şablonun ya da iş akışının kayıt türünde çözülerek aranır; tür bilinmiyorsa ad yeter.
+- **Engel sayılmayanlar:** `workflows.*.state_field` ve `held_by.field`. Doğrulayıcı bu adların `fields` içinde tanımlanmasına izin vermez, bir sütun onlara hiç denk gelmez. `default` değişmezdir, `this.` ile başlasa da alan göstermez.
+- **Alan kaldırılınca rollerde çıkan hatalar** (`roles.…`; görünen listesindeki alanın kaynağı gitti gibi) başka bir engelin sonucudur; başka engel varken listeye yazılmaz.
+- **Boş liste:** görünümün kendi `filters` listesi boşalsa da `[]` olarak kalır; yalnız `extensions` öğesinin `filters` anahtarı kalkar. Geri getirme eksik listeyi iki durumda da yeniden kurar.
+- **Adı gizli listesinde de olan** alan, kaynağı gizli bir rolde `visible_fields` listesine geri konur: doğrulayıcı bunu reddetmez, konmasaydı tanım birebir dönmezdi.
+- **Kayıt modelinin yeni sorunu** `column_rejected` verir (`problems`: kod ve yer). Yazmayı durdurmayan sorun (`default_inactive`: varsayılan seçenek arada kapatılmış) engel değildir.
+- **Geri getirmede sıra:** doğrulayıcı, ad, 180 sınırı, kayıt modeli. Ad ve sınır, sütun yerine konmuş tanımda sorulur; bağdan görünen tablolar ancak orada bellidir.
+- **Etki** kaldırmada da aynı biçimdedir (`StandingEffect`; `kind: 'archive' | 'restore'`): `sees` ve `hidden` sütunun durduğu tanımdan, yani kaldırmadan önceki halden çıkar. Adım 6'nın sütun sayfası `removal` için `planArchiveColumn` çağırır, ikinci bir işlev yoktur.
+- `isOutdated` bir tanımı bir kez doğrular ve cevabını hatırlar: kaldırılamayan sütunda ikinci doğrulama yapılmaz.
+- Testler: `field-places.test.ts` (şema `schema-places.ts`, her yerin uydurma tanımı `place-cases.ts` ve `place-cases-rules.ts`), `list-order.test.ts`, `archive.test.ts`, `archive-roles.test.ts`, `ready-removable.test.ts`, `archive-random.test.ts` (elle hesap `archive-by-hand.ts`), `field-seen.test.ts`; K30'un hesap yarısı `outside-random.test.ts` içindedir.
+- **Adım 6 için:** `column_not_removable` ayrı bir tiptir (`NotRemovable`), `TableRefusal` içinde değildir: sunucunun ret tablosu onu ancak rotasıyla birlikte ister. `app_role_sees_field` `tools/fixtures/field_seen.json` dosyasının `definitions` ve `cases` bölümlerini okur; hiçbir satırda `null` vermez.
+
 ### Adım 6: göç ve rotalar
 
 **Göç `0033_column_archive.sql`**, kapalı yardımcılar:
 
 - `app_role_sees_field(p_definition, p_role, p_type, p_field)`: Adım 4'teki dört koşul; eksik anahtar `false` verir, `null` değil. `field_seen.json` ile sınanır.
-- `app_only_lost(p_before, p_after, p_field, p_own)`: ikinci **düz metin listesi** ilkinden yalnız alanı anan yazımların çıkmasıyla mı doğmuş; kalanların sırası aynıdır. "Anan yazım" türü bilir: alanın kendi türünün görünümünde (`p_own`) `<alan>`, `<alan>.…` ve bir bağdan sonra gelen `….<alan>`; başka türünkinde **yalnız** bağdan sonra gelen. Yoksa isometric'in alanı kaldırılırken Line list'in kendi `area` sütunu da düşebilirdi.
+- `app_only_lost(p_before, p_after, p_field, p_own)`: ikinci **düz metin listesi** ilkinden yalnız alanı anan yazımların çıkmasıyla mı doğmuş; kalanların sırası aynıdır. "Anan yazım" türü bilir: alanın kendi türünün görünümünde (`p_own`) `<alan>`, `<alan>.…` ve bir bağdan sonra gelen `….<alan>` ya da `….<alan>.…` (seçeneğin `.label` yazımı); başka türünkinde **yalnız** bağdan sonra gelenler. Yoksa isometric'in alanı kaldırılırken Line list'in kendi `area` sütunu da düşebilirdi.
 - `app_table_archived_field(p_before, p_after)`, satır yalnız şunların hepsi doğruysa döner:
   1. `record_types`, `views`, `imports`, `roles` dışındaki her şey eşit.
   2. Tek bir alan bir türün `fields` bölümünden çıkmış, aynı türün `archived_fields` bölümüne girmiş, `field` değeri eskisiyle birebir; bağ ve `table` değil, `key`, `party_field` ve zorunlu değil, `editable_by` ve `roles` taşımıyor. Türlerde başka fark yok.

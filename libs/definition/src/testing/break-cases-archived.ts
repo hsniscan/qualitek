@@ -239,6 +239,49 @@ const SHAPE_CASES: readonly DefinitionCase[] = [
     },
     ['schema.enum', `${QC}/in/0`, "'records' is not one of"],
   ),
+  archivedCase(
+    [
+      'ar21_role_without_listed',
+      'the archive does not say whether a role had a list of what it sees',
+    ],
+    (d) => {
+      takeNoiNo(d, { roles: { qc_engineer: { sees: true, in: [] } } })
+    },
+    ['schema.required', QC, "'listed' is a required property"],
+  ),
+  archivedCase(
+    ['ar22_role_without_in', 'the archive does not say which lists of a role named the field'],
+    (d) => {
+      takeNoiNo(d, { roles: { qc_engineer: { sees: true, listed: false } } })
+    },
+    ['schema.required', QC, "'in' is a required property"],
+  ),
+  archivedCase(
+    ['ar23_role_list_twice', 'a role named the field twice in one list'],
+    (d) => {
+      const twice = ['hidden_fields', 'hidden_fields']
+      takeNoiNo(d, { roles: { qc_engineer: { sees: true, listed: false, in: twice } } })
+    },
+    [
+      ...(['schema.uniqueItems', `${QC}/in`] as const),
+      "['hidden_fields', 'hidden_fields'] has non-unique elements",
+    ],
+  ),
+  archivedCase(
+    ['ar24_without_places', 'the archive does not say where the field stood'],
+    (d) => {
+      takeNoiNo(d)
+      delete at(d, `${WELD}.noi_no`)['places']
+    },
+    ['schema.required', NOI, "'places' is a required property"],
+  ),
+  archivedCase(
+    ['ar25_place_nowhere', 'a place has no address'],
+    (d) => {
+      takeNoiNo(d, { places: [{ at: [], entry: 'noi_no' }] })
+    },
+    ['schema.minItems', `${NOI}/places/0/at`, '[] should be non-empty'],
+  ),
 ]
 
 export const ARCHIVED_CASES: readonly DefinitionCase[] = [

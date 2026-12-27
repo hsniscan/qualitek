@@ -15,7 +15,17 @@ import { random } from '../db/random-world.ts'
 import type { Random } from '../db/random-world.ts'
 import { change, readRealDefinition, role } from '../support.ts'
 import { named } from '../view-fixture.ts'
-import { added, compiled, everythingToldTo, FIELD, JOINTS, OTHER_FIELD } from './support.ts'
+import {
+  added,
+  compiled,
+  everythingToldTo,
+  FIELD,
+  gone,
+  JOINTS,
+  OTHER_FIELD,
+  returned,
+  withoutField,
+} from './support.ts'
 
 const ROUNDS = Number(process.env['COLUMN_ROUNDS'] ?? 40)
 
@@ -80,19 +90,40 @@ describe('roles at random on the made-up table', () => {
       const values = { zone: 'north', [FIELD]: VALUES[column.type], [OTHER_FIELD]: 'SECRET' }
       const other = planRenameColumn(second, { view: 'joints', field: FIELD, label: 'Varnish' })
       if (!other.ok) throw new Error(at)
-      const [without, one, two, three] = [base, first, second, other.definition].map(compiled)
-      if (without === undefined || one === undefined || two === undefined || three === undefined)
-        throw new Error(at)
+      const away = gone(other.definition, FIELD)
+      const [without, ...others] = [
+        ...[base, first, second, other.definition],
+        ...[away, returned(away, FIELD)],
+      ].map(compiled)
+      if (without === undefined) throw new Error(at)
       for (const roles of [['one'], ['two'], ['one', 'two']]) {
         const told = everythingToldTo(without, roles, 'joint', values)
-        expect(everythingToldTo(one, roles, 'joint', values), at).toBe(told)
-        expect(everythingToldTo(two, roles, 'joint', values), at).toBe(told)
-        expect(everythingToldTo(three, roles, 'joint', values), at).toBe(told)
+        for (const one of others)
+          expect(everythingToldTo(one, roles, 'joint', values), at).toBe(told)
         compared += 1
       }
     }
     expect(compared).toBeGreaterThan(ROUNDS)
     expect(refused).toBeLessThan(ROUNDS / 2)
+  }, 120_000)
+
+  it('are told nothing of a column that was open to them, once it is taken away', () => {
+    const next = random(143)
+    let told = 0
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const base = change(JOINTS, { at: ['roles', 'one'], set: outsider(next) })
+      if (isOutdated(base)) continue
+      const values = { zone: 'north', span: 'SECRET' }
+      const say = (definition: JsonObject): string =>
+        everythingToldTo(compiled(definition), ['one'], 'joint', values)
+      const away = gone(base, 'span')
+      const at = `round ${String(round)}: ${JSON.stringify(get(base['roles'], 'one'))}`
+      expect(say(away), at).toBe(say(withoutField(base, 'span') as JsonObject))
+      expect(say(away)).not.toMatch(/SECRET|span en/u)
+      expect(say(returned(away, 'span')), at).toBe(say(base))
+      if (/span en/u.test(say(base))) told += 1
+    }
+    expect(told).toBeGreaterThan(ROUNDS / 8)
   }, 120_000)
 
   it('somebody of the house is told, so the comparison sees what there is to see', () => {

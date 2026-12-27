@@ -74,6 +74,15 @@ describe('a field in the archive of the made-up table', () => {
     expectOnlyTheField(base, archived)
   })
 
+  it('is asked nothing by the rules that fill records in, whatever is written in it', () => {
+    const real = readRealDefinition()
+    const asks = { required: true, visible_when: { field: 'vt_rate', is: 1 } }
+    const field = archivedFrom(real, 'weld_log_grid', { type: 'text', default: asks })
+    const archived = withArchived(real, 'weld', FIELD, field)
+    expect(validateDefinition(archived)).toEqual([])
+    expect(compileRecords(archived)).toEqual(compileRecords(real))
+  })
+
   it('among the fields it is told, so the comparison sees what there is to see', () => {
     const { field } = archivedFrom(base, 'joints', { type: 'text' })
     const live = change(base, { at: ['record_types', 'joint', 'fields', FIELD], set: field })

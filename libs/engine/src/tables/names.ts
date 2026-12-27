@@ -117,3 +117,23 @@ export function takenIn(
     ? { kind: 'records', label: labelOf(get(get(definition, 'record_types'), type)) }
     : null
 }
+
+/**
+ * Where two columns would look the same: asked of the records of the field, and of those
+ * whose tables show it past a link, where it stands alone in the heading as well.
+ */
+export function takenBeside(
+  definition: JsonObject,
+  compiled: CompiledAccess,
+  at: FieldOf,
+  asked: { readonly label: Label; readonly view: string },
+): TakenIn | null {
+  const beyond = [...compiled.tables.values()].flatMap(({ recordType, columns, others }) =>
+    [...columns, ...others].some((column) => readsField(column, at)) ? [recordType] : [],
+  )
+  for (const type of new Set([at.type, ...beyond])) {
+    const taken = takenIn(definition, compiled, { ...asked, type, without: at })
+    if (taken !== null) return taken
+  }
+  return null
+}

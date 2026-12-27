@@ -1,5 +1,17 @@
 /** Why a change of a table is refused (decision 0031 §5). The codes are those of the answer. */
+import type { RemovalKind } from './field-places.ts'
 import type { TakenIn } from './names.ts'
+
+export interface RemovalPlace {
+  readonly kind: RemovalKind
+  /** As the validator says it; the names of what is there are the caller's to add. */
+  readonly where: string
+  /**
+   * What the name of the place alone would not tell: the row a table begins with, the only field of a part of a form, a
+   * column that was taken away itself.
+   */
+  readonly part?: 'new_row' | 'section' | 'archived'
+}
 
 export type TableRefusal =
   /** The request is not a column, or the place it names is not one of the table. */
@@ -23,4 +35,14 @@ export type TableRefusal =
 export type TableRefusalCode = TableRefusal['code']
 export type Refused = { readonly ok: false } & TableRefusal
 
+/** Of a column that is to be taken away alone: the project needs it. All that uses it, not the first of it. */
+export interface NotRemovable {
+  readonly ok: false
+  readonly code: 'column_not_removable'
+  readonly places: readonly RemovalPlace[]
+}
+
 export const refused = (refusal: TableRefusal): Refused => ({ ok: false, ...refusal })
+
+export const invalid = (at: string, rule: string): Refused =>
+  refused({ code: 'validation_failed', problems: [{ at, rule }] })
