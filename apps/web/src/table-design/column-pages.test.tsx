@@ -170,7 +170,10 @@ describe('a column whose name cannot be changed (K31)', () => {
 
   const FIXED = 'Bu sütunun adı şimdilik değiştirilemez.'
   it.each([
-    ['repeated', 'Aynı bilgi birkaç sütunda yer alıyor; bu, onlardan biri.'],
+    [
+      'repeated',
+      'Bu, birlikte duran birkaç sütundan biri. Böyle sütunların adı şimdilik tek tek değiştirilemez.',
+    ],
     ['linked', 'Bilgisi başka bir kayıttan gelir.'],
     ['program', 'Bu sütunu program doldurur.'],
   ] as const)('says why: %s', async (reason, text) => {
