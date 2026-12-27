@@ -1,6 +1,7 @@
 import type { Moved, MovedAt } from './bin.ts'
-import { plainOf, valueAt, type CellSpot } from './cell-spot.ts'
+import { plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
 import { inTables, withOwn, withRow } from './known-rows.ts'
+import { withOwnChange } from './own-changes.ts'
 import { gone } from './pending-fate.ts'
 import type { ReadRow } from './pending.ts'
 import { changedStep, withoutStep, type StepCell } from './steps.ts'
@@ -108,7 +109,8 @@ export function changedInWindow(
         steps: withoutStep(state.steps, step.id),
       }
     case 'written': {
-      const { operation, row, cells, warnings } = became
+      const { operation, row, over, cells, warnings } = became
+      const plains = new Map(cells.map(({ spot, value }) => [spotKey(spot), value]))
       // Whoever stood in the window has seen it go; after that it is said.
       const isLate = state.steps.all.some((one) => one.id === step.id)
       const seen = row === null ? state : rowsAfter(state, { ...became, row }, { view, turn, end })
@@ -121,7 +123,12 @@ export function changedInWindow(
             }
           : {}),
         ...(isOld ? {} : { warnings: new Map([...seen.warnings, [record, warnings]]) }),
-        ...(operation === null ? {} : { saved: heard(operation, spotsOf(became)) }),
+        ...(operation === null
+          ? {}
+          : {
+              saved: heard(operation, spotsOf(became)),
+              own: withOwnChange(state.own, { record, version: over + 1, plains }),
+            }),
         steps:
           operation === null
             ? withoutStep(seen.steps, step.id)

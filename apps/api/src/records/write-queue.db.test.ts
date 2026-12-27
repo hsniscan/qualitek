@@ -225,6 +225,49 @@ describe('two people in one weld', () => {
     expect(two.seen().problems).toEqual([])
   })
 
+  it('the definition changes while a write is on its way: only what somebody else has done is asked about', async () => {
+    const iso = await drawing('ISO-OWN-1')
+    const next = await drawing('ISO-OWN-2')
+    for (const [spot, value, isTheirs] of [
+      ['no', 'W02', false],
+      ['date', '2026-12-01', false],
+      // The number hangs on the drawing, and a list of before does not have what they have linked it to.
+      ['iso', next, false],
+      ['date', '2026-12-01', true],
+    ] as const) {
+      const id = randomUUID()
+      const frame = { requestId: randomUUID(), person: builder.user.id }
+      const weld_no = `W-${id.slice(0, 8)}`
+      const values = { company: us, iso: { id: iso }, weld_no, weld_type: 'bw' }
+      dataOf(await builder.page.createRecord(place.projectId, 'weld', { ...frame, id, values }))
+      const then = await read(id)
+      const store = storeOf(builder)
+      await vi.waitFor(() => {
+        expect(store.isRead()).toBe(true)
+      })
+      typing(store, () => then)(spot, spot === 'no' ? `${weld_no}-A` : value)
+      // It has gone already.
+      store.forgetRead()
+      const turn = store.turn()
+      await isDone(store)
+      if (isTheirs) {
+        const [other, now] = [storeOf(engineer), await read(id)]
+        typing(other, () => now)('heat', 'H-9')
+        await isDone(other)
+      }
+      // The list was read before the first of them was written.
+      store.saw(VIEW, [then], turn)
+      typing(store, () => store.seen().rowOf<ReadRecord>(then, VIEW.id))('no', `${weld_no}-B`)
+      await isDone(store)
+      const name = `${spot} ${String(isTheirs)}`
+      expect(
+        store.seen().problems.map(({ trouble }) => trouble?.asks),
+        name,
+      ).toEqual(isTheirs ? ['beside'] : [])
+      expect((await read(id)).values['weld_no'], name).toBe(isTheirs ? weld_no : `${weld_no}-B`)
+    }
+  })
+
   it('a link, and a number that is taken: listed with the record that has it', async () => {
     const [iso, other] = [await drawing('ISO-3'), await drawing('ISO-4')]
     const open = async (weld_no: string): Promise<ReadRecord> => {

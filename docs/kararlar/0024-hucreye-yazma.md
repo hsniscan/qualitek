@@ -221,6 +221,7 @@ Kuyruk ve kaydedilmemiş yeni satırlar sekmenin deposunda da (`sessionStorage`)
 3. Aynı alan değişmişse yazılmaz: "Siz yazarken bir başkası burayı WPS-03 yaptı" ve iki düğme: "WPS-03 kalsın", "WPS-02 yazılsın". Şimdiki değer kişiye kapalıysa, bir kısmı kapalıysa ya da adı söylenemeyen bir kişiyse cümlenin içine konmaz: "Siz yazarken bir başkası burayı değiştirdi. Şimdiki değeri görmeye yetkiniz yok." ve "Olduğu gibi kalsın" (`isPlain`, `grid/cell-value.ts`).
 4. Numara, numarayı oluşturan bağlar ve firma alanında, ayrıca **aynı alan grubunun aynı öğesindeki** (bir tarafın malzemesi ve heat numarası) değişiklikte 2. adım uygulanmaz, sorulur: birlikte anlam taşırlar.
 5. İkinci kez çakışan istek kendiliğinden yinelenmez, sorulur.
+6. Aradaki bütün sürümleri kişinin kendi kaydı yaptıysa (hücre, pencere, geri alma; `own-changes.ts`) sürümün artması soru sebebi değildir, kendi yazdığı değer de başkasınınki sayılmaz: kayıt yoldayken tanım değişince tablo kayıttan önceki haliyle okunabilir. Arada başkasının ya da kimin yaptığı bilinmeyen tek bir sürüm varsa (cevabı hiç gelmeyen kayıt, çöpten dönen kayıt) 3. ve 4. madde olduğu gibi geçerlidir; ekranda henüz görünmeyen, kuralın yazdığı değer de sorulur.
 
 Karar 0019'la çelişmez: ikinci yazanı sunucu yine reddeder, iki değişiklik geçmişte ayrı işlemdir. Oradaki "ekran iki değişikliği yan yana gösterir" cümlesi "aynı alan değiştiyse gösterir, değilse bir kez yineler ve söyler" olur.
 

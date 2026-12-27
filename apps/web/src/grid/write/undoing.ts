@@ -4,6 +4,7 @@ import { plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
 import { fateOf, type HaltCode } from './fate.ts'
 import { inTables, knownIn, withOwn, withRow } from './known-rows.ts'
 import { SHARED } from './lookup.ts'
+import { withOwnChange } from './own-changes.ts'
 import { dropped, isLookup, isWhole, listed } from './pending-fate.ts'
 import {
   fresh,
@@ -464,8 +465,18 @@ function reverted(
   const saved = {
     ...{ operation: operationId ?? '', record: one.record, spots: done, at: now, turn: end },
   }
+  // The server reads the row while it still holds it: what it has then is of this undoing. Of an answer that comes the
+  // second time only the version before can tell.
+  const isMade = replayed !== true || (isExact && row.version === before + 1)
+  const own =
+    row !== null && operationId !== null && done.length > 0 && isMade
+      ? withOwnChange(state.own, {
+          ...{ record: one.record, version: row.version },
+          plains: new Map(ours.map((spot) => [spotKey(spot), plainIn(row, spot)])),
+        })
+      : state.own
   const next: WriteState = {
-    ...heard(seen),
+    ...{ ...heard(seen), own },
     ...(operationId === null
       ? {}
       : {
