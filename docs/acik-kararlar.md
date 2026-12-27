@@ -264,6 +264,10 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
      - Yeni kayıtta mutlaka gereken sütun (weld log'da Firma ve Weld type) herkes için gizlenemez, ama taşınabilir.
      - Gizlenen sütun yeni satırda kendiliğinden dolmayı sürdürür (139. karardaki gibi); kaydetmeden önceki sayfa bunu yazar.
 148. **"Tabloyu düzenle"nin kalan sırası** (27 Aralık 2026): önce ortak sütun düzeni, sonra eklerken taşerona açma ile seçenek, kişi ve firma sütunları, sonra kayıt detayı. Seçenek listelerini düzenleme ve kaynakçı yerleri 2. aşamanın sonuna kaldı. Kayıt: karar 0031.
+149. **Seçenek listesi sütunu eklerken kendi seçeneklerinizi de yazarsınız** (28 Aralık 2026; örneğin Shift: Day, Night). Kaydettikten sonra seçenek eklemek ve adını değiştirmek 2. aşamanın sonundadır. Kayıt: karar 0031.
+150. **Firma sütununu taşerona yazmaya açarken program uyarır** (28 Aralık 2026): taşeron firma seçerken projedeki bütün firmaların adını görür. Karar sizindir. Kayıt: karar 0031.
+151. **Birkaç sütunu birden eklemek Excel dosyası yükleme işine kaldı** (28 Aralık 2026). Panelde sütunlar tek tek eklenir, "Geri al" hep tek sütun içindir. Kayıt: karar 0031.
+152. **Sütunu seçenek listesi, kişi ya da firma olarak ekleme ve taşerona açma ekranları** (28 Aralık 2026): yedi taslak resmi onayladınız. Kayıt: karar 0031.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
