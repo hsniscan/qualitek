@@ -7,6 +7,7 @@ import { planArchiveColumn, planRestoreColumn } from '../../src/index.ts'
 import { workedOutFrom } from '../../src/tables/removal.ts'
 import { BLOCKING_PLACES, CLEANED_PLACES, INNER_PLACES } from '../../src/tables/field-places.ts'
 import { change } from '../support.ts'
+import { named } from '../view-fixture.ts'
 import { CLEANED_CASES, PAST_A_LINK, PLACE_CASES } from './place-cases.ts'
 import { MARKED } from './place-cases-rules.ts'
 import { MARK, withMark } from './place-parts.ts'
@@ -199,6 +200,35 @@ describe('a place that keeps the column', () => {
         where: 'record_types.joint.fields.other.formula.args[1].cases[0].when.field',
       },
     ])
+  })
+
+  it('a use nobody else saw keeps the column where the rights of the roles go by it', () => {
+    // the validator does not look into the formula of a metric, and the value it is compared with is read by nobody
+    const cases = [
+      { when: { field: 'joint_no', is: `this.${MARK}` }, value: 1 },
+      { otherwise: true, value: 0 },
+    ]
+    const label = named('made up')
+    const definition = withMark(
+      { type: 'text' },
+      {
+        at: ['metrics', 'made'],
+        set: {
+          module: 'jobs',
+          label,
+          record_type: 'joint',
+          group_by: ['hands'],
+          formula: { cases },
+        },
+      },
+      {
+        at: ['record_types', 'hand', 'fields', 'roll'],
+        set: { type: 'rollup', label, metric: 'made', by: 'joint.hands' },
+      },
+    )
+    expect(validateDefinition(definition)).toEqual([])
+    // gone, it would leave the total open to a role it is closed to today
+    expect(placesOf(definition)).toEqual([{ kind: 'rule', where: 'record_types.hand.fields.roll' }])
   })
 
   it('a value that begins like a reference is no place: a default names no field', () => {
