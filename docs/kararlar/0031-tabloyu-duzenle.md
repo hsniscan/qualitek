@@ -877,7 +877,8 @@ Sunucu her **dış** rol için (ölçüt `isOutsideRole`) üç halden birini yaz
 - "Görür" seçilince `readonly_fields`, rol bugün kaydı değiştiremese de yazılır. Gizlemenin türü okuyamayan role de yazılmasıyla aynı neden (§4): altı ay sonra o role değiştirme izni veren yönetici, eski sütunları da yazılır yapardı.
 - `editable_by` yine yazılmaz; hiçbir rolün **var olan** alandaki yetkisi değişmez.
 - **Kim seçilebilir:** yalnız bu kaydı bugün okuyabilen dış rol; "Görür ve yazar" yalnız kaydı ekleyebilen ya da değiştirebilen rolde. Hazır pakette weld log için bu yalnız Taşeron kalite sorumlusudur. Okuyamayan dış rol listede çizilmez, gizli yazılır.
-- Hak **alan** içindir, satır kapsamını açmaz: kendi firmasıyla sınırlı rol sütunu yalnız kendi firmasının kayıtlarında görür. Sayfa bunu söyler.
+- **"Roller"in yasakları burada da geçer** (karar 0014 §12): hesap sahibi olmayan yönetici güçlü role ve kendi rolüne hak vermez, kendisinde olmayan hakkı da veremez. Yoksa dış firmadaki bir yönetici, sütunu kendi rolüne açıp sonradan yazılanları okurdu. Ölçüt `roles/permission.ts` içindedir (`refuseTarget`, `giveableRights`), ikinci kez yazılmaz; verilebilen haklar **sonuç tanımından** okunur, çünkü eski tanımda alan yoktur. `checkRoleRights` olduğu gibi çağrılmaz: yeni alan yöneticinin kendi rolünü de değiştirdiği için her eklemeyi reddederdi. Kilit altında, kişinin o andaki rolleriyle yeniden sorulur (`readPerson`). Açılamayan rolün satırında yalnız "Görmez" yazar, seçim kutusu yoktur.
+- Hak **alan** içindir, satır kapsamını açmaz: rol sütunu yalnız bugün gördüğü kayıtlarda görür. Sayfa bunu söyler.
 
 ### Kendi yazılan liste
 
@@ -893,23 +894,24 @@ Sunucu her **dış** rol için (ölçüt `isOutsideRole`) üç halden birini yaz
 
 ### Adım 1: şema ve hesap
 
-- **Şema, iki doğrulayıcı, `docs/03`:** `option_lists.*.custom` (yalnız `true`), paket yasağı. `field-places.test.ts` yeni yerleri ister.
+- **Şema, iki doğrulayıcı, `docs/03`:** `option_lists.*.custom` (yalnız `true`), paket yasağı (`customFields` döngüsü `option_lists` bölümüne de bakar; `package-load.ts`, `tools/compose.py`).
 - **`tables/column.ts`:** `NewColumn` üç tür daha. `choice` ya `list` (hazır listenin kimliği) ya `options` (metinler) taşır, ikisi birden ya da hiçbiri reddedilir. `user` ve `party` ek değer taşımaz.
-- **`tables/plan.ts`:** `planAddColumn(definition, { view, column, open }, ids, compiled)`. `open`: `[{ role, may: 'see' | 'write' }]`, yoksa boş. `ids`: `{ field, list }`, ikisini de çağıran üretir. Liste sorunları `validation_failed` (`list`: `enum`), hak sorunları da (`open`: `enum` tanınmayan, iç ya da okuyamayan rol; `write` yazamayan rol; `uniqueItems`). Ret, rolün var olup olmadığını ayırmaz.
-- **Seçilebilecek listeler `columnLists(definition, view)`:** `custom` olmayan ve en az bir açık seçeneği olan listeler; kimlik, ad, açık seçeneklerin adları. Sahiplik denetimi (`ownership`) listeyi bu tabloda kabul etmiyorsa liste çıkmaz: seçilip kaydedilemeyen liste gösterilmez (bütün hazır tablolar ve listeler üzerinde sınanır).
-- **Etki** rolleri **sonuç tanımından** okur (bugünkü gibi) ve ayrıca `outside` taşır: her okuyan dış rol için ad, seçilebilenler (`may`: `see`, `write`), kapsam (`reach`: `own`, `assigned`, `all`) ve bugün ne olduğu. `readersOf` ikinci kez yazılmaz.
+- **`tables/plan.ts`:** `planAddColumn(definition, { view, column, open }, ids, person, compiled)`. `person`: ekleyen, o andaki rolleriyle. `open`: `[{ role, may: 'see' | 'write' }]`, yoksa boş. `ids`: `{ field, list }`, ikisini de çağıran üretir. Liste sorunları `validation_failed` (`list`: `enum`), hak sorunlarının hepsi tek kuraldır (`open`: `enum`): tanınmayan, iç, okuyamayan, yinelenen ya da bu kişinin açamayacağı rol ve yazamayan role `write`.
+- **Seçilebilecek listeler `choiceLists(definition, view)`** (`columnLists` başka bir işlevdir)**:** `custom` olmayan ve en az bir açık seçeneği olan listeler; kimlik, ad, açık seçeneklerin adları. Sahiplik denetimi (`ownership`) listeyi bu tabloda kabul etmiyorsa liste çıkmaz: seçilip kaydedilemeyen liste gösterilmez (bütün hazır tablolar ve listeler üzerinde sınanır). Başka bölümün listesi bu yüzden çıkmaz (weld log'da 37 liste vardır; "Departman" ve "Öncelik" yoktur); kişi aynı seçenekleri kendisi yazar.
+- **Etki** rolleri **sonuç tanımından** okur (bugünkü gibi) ve ayrıca `outside` taşır: her okuyan dış rol için ad, seçilebilenler (`may`: `see`, `write`; açılamayan rolde boş), kapsam (`reach`: `own`, `assigned`, `all`) ve sonuçta ne olduğu. `outside` içindeki roller öteki bölümlerde (`sees`, `writes`, `hidden`) yinelenmez; eski sekme için cevapta o üç liste bugünkü gibi kalır, ayırmayı ekran yapar. `readersOf` ikinci kez yazılmaz.
 - `outside-random.test.ts` içindeki "dış role söylenmez" sınaması, açılmayan roller için aynen; açılan rolde yalnız o alan, başka hiçbir şey söylenir.
 
 ### Adım 2: göç ve rota
 
 - **Göç `0035_column_kinds.sql`:** `app_table_added_field` yeniden yazılır (`create or replace`), başka işlev değişmez. Tablo açmaz, kilit almaz.
   - Türlere `choice`, `user`, `party` girer; `options` yalnız `choice` içinde ve zorunludur. `many`, `roles`, `default`, `required` ve listede olmayan her anahtar reddedilir.
-  - `option_lists` ya birebir aynıdır (o zaman `options`, önceki belgede var olan ve `custom` olmayan bir listeyi gösterir) ya da tam bir yeni liste eklenmiştir: kimliği `^list_[0-9a-f]{12}$`, `custom: true`, modülü türünkiyle aynı, 2 ile 30 seçenek, seçenek yalnız `id` ve `label` taşır, kimlikler tekrarsız, adlar bütün dillerde 1 ile 60 harf, ve yeni alan onu gösterir.
-  - Dış rol için üç hal tabloda yazdığı gibi: `hidden` varsa `readonly` ve `visible` yoktur; `hidden` yoksa rol türü okuyabiliyor olmalı, `visible_fields` listesi varsa alan içinde olmalı, `readonly` yoksa rolün `create` ya da `update` izni olmalı. Alan üç listeden çıkarılınca kalan, önceki rolle birebir aynıdır. İç rolde `readonly` yazılmış alan reddedilir.
-  - Yönetici hangi rolü açmak istediğini veri tabanı bilmez: hatalı sunucu en çok, sayfada seçilmemiş bir role **boş** bir sütunu açar; aynı kişi bunu "Roller"den yapabilir ve görür.
-- **Rota:** `POST .../views/:viewId/columns` gövdesi isteğe bağlı `open` taşır; yoksa bugünkü gibi hepsi gizli (eski sekme). `impact` `open` değerini saklar; aynı istek, `column` **ve** `open` aynıysa aynı istektir. `GET .../design` ayrıca `lists` taşır.
+  - `option_lists` ya birebir aynıdır (o zaman `options`, önceki belgede var olan ve `custom` olmayan bir listeyi gösterir) ya da tam bir yeni liste eklenmiştir: kimliği `^list_[0-9a-f]{12}$`, `custom: true`, modülü türünkiyle aynı, 2 ile 30 seçenek, seçenek yalnız `id` ve `label` taşır, kimlikler tekrarsız, adlar `app_table_label_fits` ölçütünden (0032) geçer, ve yeni alan onu gösterir.
+  - Dış rol için üç hal tabloda yazdığı gibi: `hidden` varsa `readonly` ve `visible` yoktur; `hidden` yoksa rol alanı gerçekten görüyor olmalı (`app_role_sees_field`, 0033: kapalı modülü ve `visible_fields` listesini de sayar), `readonly` yoksa rolün `records.<tür>` dizisinde `create` ya da `update` bulunmalı. Alan üç listeden çıkarılınca kalan, önceki rolle birebir aynıdır; boş kalan `readonly_fields`, `hidden_fields` gibi, hiç olmayanla eşittir. İç rolde `readonly` yazılmış alan reddedilir.
+  - Yöneticinin hangi rolü açmak istediğini ve açıp açamayacağını veri tabanı sormaz: hatalı sunucu en çok, seçilmemiş bir role **boş** bir sütunu açar.
+- **Rota:** `POST .../views/:viewId/columns` gövdesi isteğe bağlı `open` taşır; yoksa bugünkü gibi hepsi gizli (eski sekme). **Onaysız istek `open` taşımaz** (taşırsa 400): seçilebilenler `outside` cevabından gelir. `impact` `open` değerini rol kimliğine göre sıralı saklar ve `ofColumn` şeması onu okur (eski satırda yok, boş sayılır); aynı istek, `column` **ve** `open` aynıysa aynı istektir. `GET .../design` ayrıca `lists` taşır.
 - Geri alma, kaldırma, geri getirme ve ad değiştirme yeni türlerde de çalışır: `takenAway`, arşivin `roles` bölümü `readonly_fields` listesini zaten saklar (0033). Her tür için bir veri tabanı testi.
-- **Yazma yolu değişmez.** `choice`, `user`, `party` hücresi, süzgeci ve geçmişi bugün vardır; eklenmiş alanla sınanır. Firma sütunu kaydın sahibini (`party_field`) değiştirmez ve kaydı kimseye açmaz: `party_access` ve kapsam hesabı bu alana bakmaz, sınanır.
+- **Satırın firması** (ekranda tek düzeltme, PR A içinde): `apps/web/src/grid/write/missing-cells.ts` satırın firmasını bugün "yazılabilen tek firma sütunu" diye tahmin eder. İkinci bir firma sütunu eklenince weld log'da doğru öneri kaybolur, firma sütunu olmayan fit-up ve weld submit tablolarında ise eklenen sütunun firması, hücreden açılan izometrinin **sahibi** diye önerilirdi. Sunucu, sütun türün `party_field` alanıysa `write` bilgisine `owner: true` yazar (`cell-write.ts`); ekran yalnız onu okur, tahmin etmez. `ANSWER_FORM` artar.
+- **Yazma yolunun gerisi değişmez.** `choice`, `user`, `party` hücresi, süzgeci ve geçmişi bugün vardır; eklenmiş alanla sınanır. Firma sütunu kaydın sahibini (`party_field`) değiştirmez ve kaydı kimseye açmaz: `party_access` ve kapsam hesabı bu alana bakmaz, sınanır.
 
 ### Adım 3: ekran
 
@@ -919,11 +921,11 @@ Sunucu her **dış** rol için (ölçüt `isOutsideRole`) üç halden birini yaz
 | **Hazır liste** | Seçilmemişse "Liste seçin", seçilmişse adı, seçenekleri ve "Listeyi değiştir". Sayfa: "Hangi listeden seçilsin?", "Sütunda bu listedeki seçeneklerden biri seçilir.", arama (liste ya da seçenek adı), satırda ad ve ilk üç seçenek ("ve 5 seçenek daha"); "Geri dön", "Bu listeyi kullan". Geri dönünce formda yazılanlar durur |
 | **Kendi listesi** | "Seçenekler": kutular, sıra (tutamaç ve klavye), "Çıkar", "Seçenek ekle"; Enter yeni kutu açar. "Bu sütunda yalnız buradaki seçenekler seçilebilir. Sütun boşken geri alıp düzeltebilirsiniz." Boş kutu gönderilmez |
 | **"Kaydetmeden önce"** | Bugünkü bölümler; "Görür ve yazar" başlığı "Kendi firmanızda görür ve yazar" olur (yazamayan iç rol "Kendi firmanızda görür, yazamaz"). Sonra "Dış firmaların rolleri": "Siz açmadıkça görmezler. İsterseniz şimdi açın; “Roller” sayfasından sonra da değişir." ve her rol için seçim kutusu; yapamayacağı seçenek çizilmez, açılan satır renkli. Firma türünde "Kaydı o firmaya açmaz, yalnız bilgidir." |
-| **Açılan role göre notlar** | `own`: "**Taşeron kalite sorumlusu** yalnız kendi firmasının kayıtlarında görür ve yazar." (`see` ise "görür"). `assigned`: "yalnız kendisine atanan kayıtlarda". Firma türünde ve yazarken: "Firma seçerken projedeki **bütün firmaların adını** görür." (150). Kişi türünde, kapsamı `own` olan ve yazan rolde: "Kişi seçerken yalnız kendi firmasının kişilerini görür." |
+| **Açılan role göre notlar** | Yazan ve `own`: "**Taşeron kalite sorumlusu** yalnız kendi firmasının kayıtlarında görür ve yazar." Yalnız gören ve `own`: "… kendi firmasına ait ya da ona verilmiş kayıtlarda görür." `assigned`: "… kendisine atanan ve kendi açtığı kayıtlarda görür" (yazan ise "görür ve yazar"). Firma türünde ve yazarken: "Firma seçerken projedeki **bütün firmaların adını** görür." (150). Kişi türünde, kapsamı `all` olmayan ve yazan rolde: "Kişi seçerken yalnız kendi firmasının kişilerini görür." |
 
-- Akış `design-run.ts` içindeki tek akıştır. `open`, `add` değişikliğinin parçasıdır ve **özet sayfasında** değişir; sayfa yeniden sorulmaz, notlar etkinin `outside` değerinden çizilir. Onay o anda ekranda duran seçimle gider.
-- İstek kimliği değişikliğe bağlıdır: `open` değişirse yeni kimlik. Kaydın sonucu bilinmiyorken (`isUnsettled`) seçim kutuları kapalıdır: yoksa aynı sütun iki kez eklenirdi.
-- Tanım bu arada değiştiyse özet yenilenir; hâlâ seçilebilen haklar durur, seçilemeyen "Görmez"e döner ve bu söylenir.
+- Akış `design-run.ts` içindeki tek akıştır. `open`, `add` değişikliğinin parçasıdır ve **özet sayfasında** değişir; sayfa yeniden sorulmaz, notlar etkinin `outside` değerinden çizilir. Onay o anda ekranda duran seçimle gider; `open` yalnız onayda gönderilir.
+- İstek kimliği değişikliğe bağlıdır: `open` değişirse yeni kimlik. Kayıt yoldayken (`work`) ve sonucu bilinmiyorken (`isUnsettled`) seçim kutuları kapalıdır: yoksa aynı sütun iki kez eklenirdi.
+- Tanım bu arada değiştiyse özet yenilenir; ekran seçimi yeni `outside` değerine göre süzer: hâlâ seçilebilen haklar durur, seçilemeyen "Görmez"e döner ve bu söylenir.
 - Yazılmış seçenekler, seçilmiş liste ve açılmış haklar kapatırken sorulur (`isKept`).
 
 ### 6b-3'ün kabul ölçütleri
@@ -931,17 +933,17 @@ Sunucu her **dış** rol için (ölçüt `isOutsideRole`) üç halden birini yaz
 - [ ] **K44** Üç yeni tür eklenir, hücrede, yeni satırda ve telefonda yazılır, süzülür, geçmişte adıyla okunur; boşken geri alınır, kaldırılıp geri gelir. Onaysız istek hiçbir şey yazmaz.
 - [ ] **K45** Seçilmeyen her dış rol sütunu hiçbir cevapta duymaz (`outside.db.test.ts`); liste adı ve seçenekleri de. Açılan rol yalnız o sütunu fazladan görür.
 - [ ] **K46** "Görür" seçilen rol yazamaz; elle atılmış yazma isteği de reddedilir; role sonradan değiştirme izni verilince de. "Görür ve yazar" yalnız kendi kapsamındaki kayda yazar.
-- [ ] **K47** Yazamayan role "write", okuyamayan, iç ya da olmayan role her hak reddedilir; retler birbirinden ayrılmaz.
+- [ ] **K47** Yazamayan role "write", okuyamayan, iç ya da olmayan role her hak reddedilir; retler birbirinden ayrılmaz. Dış firmadaki yönetici sütunu kendi rolüne ve güçlü role açamaz, kendisinde olmayan hakkı veremez; istek elle atılınca da, araya rol değişikliği girince de.
 - [ ] **K48** Kendi yazılan liste yalnız o sütundadır: seçilecek listelerde çıkmaz, adı hiçbir cevapta geçmez, geri alınca kalkar, sütun arşivdeyken durur.
 - [ ] **K49** Göç işlevi tarifin dışındaki her farkı `invalid_patch` ile geri çevirir: var olan listenin değişmesi, iki liste, kullanılmayan liste, `many`, `roles`, iç rolde `readonly`, yazma izni olmayan dış rolde yazılır alan, başka alanın hakkı.
-- [ ] **K50** Hiçbir rolün var olan alandaki hakkı, hiçbir kayıt ve başka tablo değişmez. Firma sütunu kaydı kimseye açmaz.
+- [ ] **K50** Hiçbir rolün var olan alandaki hakkı, hiçbir kayıt ve başka tablo değişmez. Firma sütunu kaydı kimseye açmaz ve hücreden açılan kaydın firması diye önerilmez; asıl firma önerilmeye devam eder (weld log ve fit-up submit).
 - [ ] **K51** `open` taşımayan eski istek bugünkü gibi çalışır; aynı istek iki kez uygulanmaz; `open` farklıysa `conflict`.
 - [ ] **K52** Seçilecek her liste gerçekten kaydedilebilir (bütün hazır tablolar).
 - [ ] **K53** Ekran klavyeyle ve telefonda (375) kullanılır; form, liste ve özet 0,2, kaydetme 1 saniyenin altındadır (100.000 kayıt).
 
-**Bozma testleri:** açılmayan role `hidden_fields` yazılmazsa K45; "Görür"de `readonly_fields` yazılmazsa K46; `write` yazamayan role verilirse K47; `custom` liste seçileceklerde çıkarsa K48; göç dış rolün üç halini sormazsa K49; `open` aynılıktan çıkarsa K51 düşmelidir.
+**Bozma testleri:** açılmayan role `hidden_fields` yazılmazsa K45; "Görür"de `readonly_fields` yazılmazsa K46; `write` yazamayan role verilirse, sonra kişinin kendi rolü sorulmazsa K47; `owner` yerine tek firma sütunu sayılırsa K50; `custom` liste seçileceklerde çıkarsa K48; göç dış rolün üç halini sormazsa K49; `open` aynılıktan çıkarsa K51 düşmelidir.
 
-Testler: `tables/column.test.ts`, `plan.test.ts`, `open.test.ts`, `outside-random.test.ts`, `db/tests/table-column-kinds.test.ts`, `projects/tables/kinds.db.test.ts`, `outside.db.test.ts`, web'de `column-draft.test.ts` ve `kinds-pages.test.tsx`, tarayıcıda `e2e/tests/table-kinds.spec.ts`.
+Testler: `tables/column.test.ts`, `plan.test.ts`, `open.test.ts`, `outside-random.test.ts`, `db/tests/table-column-kinds.test.ts`, `projects/tables/kinds.db.test.ts`, `outside.db.test.ts`, `view-hidden.test.ts`, `ready-roles.test.ts` (üç hal, hazır roller), web'de `missing-cells`, `column-draft.test.ts` ve `kinds-pages.test.tsx`, tarayıcıda `e2e/tests/table-kinds.spec.ts`.
 
 ### 6b-3'ün deneme senaryosu
 
@@ -956,6 +958,7 @@ Testler: `tables/column.test.ts`, `plan.test.ts`, `open.test.ts`, `outside-rando
 - Kendi yazılan listeye sonradan seçenek eklenemez, adı değişmez (6b-4). Sütun boşken geri alınıp yeniden eklenir; doluysa kaldırılıp yenisi açılır.
 - Hazır liste ortaktır: 6b-4'te kapatılan ya da adı değişen seçenek bu sütunda da öyle olur.
 - Firma sütununu yazan taşeron bütün firmaların adını görür (150); hücrede yazılı firma adını sütunu gören herkes okur. Kişi sütununda, kişi listesi rolün bugünkü kapsamıyladır.
+- Eklenmiş firma ya da kişi sütununda dar kapsamlı rolün süzgeci yalnız kendi firmasını ve kişilerini önerir; hücrede başka firmanın adını okusa da onunla süzemez (bugünkü firma sütunlarındaki gibi).
 - Bir sütun bu türlerden biriyle eklendikten sonra eski sunucuya dönülmez: eski şema `custom` listeyi, eski göç işlevi yeni türün geri alınmasını tanımaz.
 
 ## Parçalar
