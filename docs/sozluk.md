@@ -65,6 +65,10 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | İş akışı | workflow | Bir kaydın geçtiği adımlar: gönderim, onay, ret. |
 | Rol | role | Bir kişinin projede neleri yapabileceğini belirleyen yetki seti. |
 | Toplanan değer | rollup | Başka kayıtlardan kendiliğinden hesaplanan alan (örneğin kaynağın son RT sonucu). |
+| Ortak düzen | shared layout | Bir tablonun projedeki herkes için sütun sırası ve hangi sütunların gizli başladığı. Yönetici değiştirir, değişince herkes ona geçer. Yetki değildir. |
+| Kişisel düzen | personal arrangement | Kişinin yalnız kendi ekranında yaptığı sıra ve gizleme. Ortak düzenin üstüne kurulur; başkasının ekranını etkilemez. |
+| Herkes için gizle | hide for everybody | Sütun herkesin tablosunda gizli başlar. İsteyen "Sütunlar"dan kendi ekranında açar; içindeki bilgi silinmez. |
+| Kaldırılmış sütun | removed (archived) column | Her ekrandan kalkmış, bilgisi arşivde duran sütun. Yönetici geri getirebilir. |
 
 ## Kişiler ve davet
 

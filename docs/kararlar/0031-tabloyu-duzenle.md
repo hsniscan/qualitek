@@ -840,6 +840,16 @@ Testler: `libs/engine/tests/arrange/`, `tables/arrange.test.ts`, `db/tests/table
 - Gizli sütun yeni satıra önceki satırdan ya da bağdan gelmeyi sürdürür (karar 139'un aynısı, artık herkes için); özet bunu söyler.
 - Kişisel düzenin okunup yazılması kilitsiz iki çağrıdır: eski ve yeni `id` taşıyan iki kayıt tam aynı anda gelirse eskisi yenisini ezebilir. Sonuç yalnız o kişinin düzeninin sıfırlanması ve haberin yeniden çıkmasıdır.
 - Yöneticinin kendi rolünden gizli sütunun adı, "Tabloyu düzenle"nin bugünkü listesindeki gibi burada da görünür.
+- Yan yana iki sütun kaldırılmışken aralarına eklenen sütunun hangisinin yanına konduğu tanımdan anlaşılamaz; o yokken yerine sütun eklenmiş bir sütun geri gelince de yeni sütun onun yanına geçebilir. Düzen yeniden kaydedilince düzelir.
+- Sıra hazır sırayken (`order` boş) dondurulmuş sütunun sağına eklenen sütun, bugünkü gibi `columns` listesindeki yerinde durur, kayan bölümün başında değil: boş `order` hazır sıra demektir.
+- Bir düzen kaydedildikten sonra eski sunucuya dönülmez: eski şema `layout` taşıyan tanımı reddeder.
+
+### 6b-6'nın kodlanınca netleşenleri (Adım 1 ve 2)
+
+- `planArrange` işlevinin son değeri bir türün modeli değil, derlenmiş bütün kayıt modelleridir (`CompiledRecords`): çağıran, tablonun türünü bilmeden verir.
+- Komşu aranırken arşivdeki sütun yalnız kaldırıldığı gün hemen sağında duran sütun için sayılır. "Arşivdekiler de yerindeymiş gibi" harfi harfine uygulanınca eklenen sütun, seçilen yerin değil kaldırılmış komşunun yanında çıkıyordu (K40).
+- Eski ad bir üst başlığın altındaysa taşınırken grubun içinde kalır; eski ad taşınıyorsa sıra hazır sıra olsa da `order` dolu yazılır, yoksa adın yeri kaybolurdu.
+- Reddin nedeni `problems` içindedir: `needed`, `last`, `same`; yeni ret kodu yoktur. Düzen bir sütunun değişikliği olmadığı için uygulanan değişikliğin cevabında `field` yoktur.
 
 ## Parçalar
 
