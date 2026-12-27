@@ -177,7 +177,8 @@ test('fifty welds one after the other, with the keyboard alone and a slow networ
     await expect(page.locator('.grid-count')).toHaveText('150 kayıt (50 yeni)', {
       timeout: 60_000,
     })
-    await page.unroute('**/records/weld/*')
+    // What is still held back goes on first: taken away under it, the route is "already handled".
+    await page.unrouteAll({ behavior: 'wait' })
     await expect(page.locator('.write-problems')).toHaveCount(0)
     const all = await welds()
     expect(all).toHaveLength(150)
@@ -206,7 +207,7 @@ test('fifty welds one after the other, with the keyboard alone and a slow networ
     await page.waitForResponse('**/records/weld/count')
     await expect(page.locator('.grid-count')).toHaveText('150 kayıt')
     expect(new Set(await said())).toEqual(new Set(['150 kayıt']))
-    await page.unroute('**/records/weld/count')
+    await page.unrouteAll({ behavior: 'wait' })
     await expect(page.locator('.grid-saved')).toHaveCount(0)
   })
 })
