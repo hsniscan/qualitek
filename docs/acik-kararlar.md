@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen soru yok. Sonuncular 26 ve 27 Aralık 2026'da cevaplandı (130 ile 144). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen soru yok. Sonuncular 26 ve 27 Aralık 2026'da cevaplandı (130 ile 148). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
@@ -258,6 +258,12 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 142. **"Tabloyu düzenle" listesinde ok her satırda durur** (27 Aralık 2026). Kaynakçı yerleri, NDT grubu ve başka tablodan gelen sütunların adı bu parçada değişmez; satıra basınca açılan sayfa bunu yazar. Kayıt: karar 0031.
 143. **Kaldırılmış sütun geri gelince kendi firmanızın rolleri onu görür** (27 Aralık 2026), sütun yokken açtığınız yeni rol de. Kaldırılmadan önce gizlediğiniz rolde gizli kalır. Dış firmaların rolleri onu ancak eskiden de görüyorsa görür. Kayıt: karar 0031.
 144. **NDT rules'taki "Note" ve Isometrics'teki "Area" şimdilik kaldırılamaz** (27 Aralık 2026). Program nedenini yazar. Kayıt: karar 0031.
+145. **Herkes için gizlediğiniz sütunu isteyen kendi ekranında açabilir** (27 Aralık 2026). Kimsenin görmemesi gereken sütun için "Roller" ya da "Sütunu kaldır" kullanılır. Kayıt: karar 0031.
+146. **Ortak düzeni değiştirince herkes ona geçer** (27 Aralık 2026). Kişilerin o tabloda kendi yaptığı sıra ve gizlemeler kalkar, program bunu onlara bir kez söyler; isteyen sonra kendi ekranını yine değiştirir. "Geri al" derseniz, bu arada ekranını yeniden değiştirmemiş kişilerin kendi düzeni de geri gelir. Kayıt: karar 0031.
+147. **"Tablodan çıkar" yerine "herkes için gizle"** (27 Aralık 2026); on taslak resmi onayladınız. Kayıt: karar 0031.
+     - Yeni kayıtta mutlaka gereken sütun (weld log'da Firma ve Weld type) herkes için gizlenemez, ama taşınabilir.
+     - Gizlenen sütun yeni satırda kendiliğinden dolmayı sürdürür (139. karardaki gibi); kaydetmeden önceki sayfa bunu yazar.
+148. **"Tabloyu düzenle"nin kalan sırası** (27 Aralık 2026): önce ortak sütun düzeni, sonra eklerken taşerona açma ile seçenek, kişi ve firma sütunları, sonra kayıt detayı. Seçenek listelerini düzenleme ve kaynakçı yerleri 2. aşamanın sonuna kaldı. Kayıt: karar 0031.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
