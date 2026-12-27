@@ -327,6 +327,21 @@ def o3_order_by_type(d):
     return "weld ndt.result orders by report_no, a text field"
 
 
+def nested_when(d, inner):
+    cases = {"cases": [{"when": {"field": "gone", "is_not": None}, "value": 2}, {"otherwise": True, "value": 1}]}
+    d["record_types"]["weld"]["fields"]["counted"] = {"type": "computed", "label": {"tr": "x", "en": "x"}, "formula": inner(cases)}
+
+
+def f1_when_in_args(d):
+    nested_when(d, lambda cases: {"op": "add", "args": [1, cases]})
+    return "a condition inside an operation asks for a field that is not there"
+
+
+def f2_when_in_value(d):
+    nested_when(d, lambda cases: {"cases": [{"when": {"field": "noi_no", "is_not": None}, "value": cases}, {"otherwise": True, "value": 1}]})
+    return "a condition inside the value of a case asks for a field that is not there"
+
+
 def ok_count_distinct_rollup(d):  # positive: count_distinct rollup and a computed average over it
     w = d["record_types"]["welder"]["fields"]
     w["days_worked"] = {"type": "rollup", "label": LABEL, "module": "weld_log", "from": "weld.welders", "aggregate": "count_distinct",
@@ -821,6 +836,8 @@ DEF_EXPECT: dict[Callable, str] = {
     l30_import_place_beside_whole: "imports.subcon_weld_update.columns: 'welders' is listed both as a whole and by place ('welders[0]')",
     l31_import_leading_zero: "imports/subcon_weld_update/columns/WELDER 1: 'welders[00]' does not match",
     l20_place_in_role_list: "roles/read_only/hidden_fields/weld/0: 'welders[0]' does not match",
+    f1_when_in_args: "record_types.weld.fields.counted.formula.args[1].cases[0].when.field: 'gone' is not a field of 'weld' (path 'gone')",
+    f2_when_in_value: "record_types.weld.fields.counted.formula.cases[0].value.cases[0].when.field: 'gone' is not a field of 'weld' (path 'gone')",
     **RULE_TABLE_EXPECT,
     **LIST_EXPECT,
     **CELL_ENTRY_EXPECT,

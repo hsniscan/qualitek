@@ -162,6 +162,12 @@ const beside = (
 /** From the joints a hand is on. */
 const rolled = (more: object): object => ({ type: 'rollup', from: 'joint.hands', ...more })
 
+export const MARKED = {
+  cases: [
+    { when: isSet, value: 1 },
+    { otherwise: true, value: 0 },
+  ],
+}
 const FIELD_CASES: readonly PlaceCase[] = [
   beside(
     'record_types/*/fields/*',
@@ -218,6 +224,31 @@ const FIELD_CASES: readonly PlaceCase[] = [
       },
     ],
     NUMBER,
+  ),
+  // conditions inside an expression inside another
+  beside(
+    'expression/cases/*/when',
+    [
+      '.formula.args[1].cases[0].when.field',
+      { type: 'computed', formula: { op: 'add', args: ['size', MARKED] } },
+    ],
+    TEXT,
+  ),
+  beside(
+    'expression/cases/*/when',
+    [
+      '.formula.cases[0].value.cases[0].when.field',
+      {
+        type: 'computed',
+        formula: {
+          cases: [
+            { when: { field: 'is_spare', is: true }, value: MARKED },
+            { otherwise: true, value: 0 },
+          ],
+        },
+      },
+    ],
+    TEXT,
   ),
   beside(
     'field/from',

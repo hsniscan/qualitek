@@ -15,14 +15,9 @@ export const archivedIn = (
   >
 
 /** Everything that was taken out of the list at the address, whichever records the fields are of. */
-export function takenFrom(definition: JsonObject, at: Place): readonly ArchivedPlace[] {
-  const all = entries(get(definition, 'record_types')).flatMap(([type]) =>
+export const takenFrom = (definition: JsonObject, at: Place): readonly ArchivedPlace[] =>
+  entries(get(definition, 'record_types')).flatMap(([type]) =>
     Object.values(archivedIn(definition, type)).flatMap(({ places }) =>
       places.filter((place) => sameAddress(place.at, at)),
     ),
   )
-  // an extension can have gone with one of its fields, come back with another and gone again
-  return at.at(-1) === 'extensions'
-    ? all.filter(({ entry }, i) => all.findIndex((one) => one.entry === entry) === i)
-    : all
-}

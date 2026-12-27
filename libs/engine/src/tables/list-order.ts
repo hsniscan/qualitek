@@ -47,23 +47,15 @@ export function placeIn(
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
-/** The list as if everything that was taken out were back in it. */
-export function wholeList(list: readonly string[], taken: readonly TakenOut[]): readonly string[] {
-  // the database keeps no order of keys, so the order they are read in says nothing
-  let rest = taken.toSorted(
-    (a, b) => compare(a.entry, b.entry) || compare(a.before ?? '', b.before ?? ''),
-  )
-  let whole = list
-  while (rest.length > 0) {
-    const isPlaced = ({ before }: TakenOut): boolean =>
-      before === undefined || whole.includes(before)
-    const next = rest.find(isPlaced) ?? rest[0]
-    if (next === undefined) break
-    whole = whole.toSpliced(placeIn(whole, taken, next), 0, next.entry)
-    rest = rest.filter((one) => one !== next)
-  }
-  return whole
-}
+/**
+ * The list as if everything that was taken out were back in it. Each is put beside the nearest one that is there, so it is
+ * the same whichever goes first; they are sorted all the same, for where nobody knows a neighbour the first one counts, and
+ * the database keeps no order of keys.
+ */
+export const wholeList = (list: readonly string[], taken: readonly TakenOut[]): readonly string[] =>
+  taken
+    .toSorted((a, b) => compare(a.entry, b.entry))
+    .reduce((whole, one) => whole.toSpliced(placeIn(whole, taken, one), 0, one.entry), list)
 
 /** The neighbours of the entry at the index. */
 export const neighboursOf = (whole: readonly string[], index: number): Neighbours => {

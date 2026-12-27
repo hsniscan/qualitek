@@ -22,6 +22,19 @@ function exprRefs(e: Maybe, out: string[], metrics: JsonValue[]): void {
   }
 }
 
+/** Every condition of an expression with its place, those of the expressions inside it as well. */
+function caseConditions(where: string, e: Maybe): readonly (readonly [string, Maybe])[] {
+  const args = arr(get(e, 'args')).flatMap((a, i) =>
+    caseConditions(`${where}.args[${String(i)}]`, a),
+  )
+  const cases = arr(get(e, 'cases')).flatMap((c, i) => {
+    const at = `${where}.cases[${String(i)}]`
+    const own = has(c, 'when') ? [[`${at}.when`, get(c, 'when')] as const] : []
+    return [...own, ...caseConditions(`${at}.value`, get(c, 'value'))]
+  })
+  return [...args, ...cases]
+}
+
 /** Checks the field references of an expression; returns the metric ids it names. */
 export function checkExpression(
   v: State,
@@ -43,13 +56,9 @@ export function checkExpression(
     const res = tryResolve(v, where, rt, r)
     if (res && deps !== undefined) deps.add(depKey(res.owner, String(res.key)))
   }
-  if (isObject(e)) {
-    arr(get(e, 'cases')).forEach((c, i) => {
-      if (!has(c, 'when')) return
-      const thisRt = isString(rt) ? rt : undefined
-      checkCondition(v, `${where}.cases[${String(i)}].when`, get(c, 'when'), rt, { this: thisRt })
-      if (deps !== undefined) condDeps(v, get(c, 'when'), rt, deps)
-    })
+  for (const [at, when] of caseConditions(where, e)) {
+    checkCondition(v, at, when, rt, { this: isString(rt) ? rt : undefined })
+    if (deps !== undefined) condDeps(v, when, rt, deps)
   }
   return mrefs
 }

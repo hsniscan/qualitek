@@ -32,9 +32,11 @@ const ENGINE_WORDS: Reasons = {
   owner: 'the party a record belongs to, whatever its field is called',
   percent: 'a way to add up in the schema',
   position: 'the column that orders the links of a field',
+  report: 'one of the kinds of place that keep a column from being taken away',
   scope: 'which records a role reaches',
   summary: 'what a view shows of a group that opens folded',
   source: 'how a value of a condition begins that reads the record a rule started from',
+  task: 'an action of a rule in the schema',
   test: 'of a regular expression, a name of JavaScript',
   value: 'one kind of field',
 }

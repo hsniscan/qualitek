@@ -29,7 +29,7 @@ import type { OwnColumn } from './own-columns.ts'
 import { newRecordProblems } from './record-problems.ts'
 import { refused } from './refusal.ts'
 import type { NotRemovable, Refused, RemovalPlace } from './refusal.ts'
-import { keptByItself, placeOfProblem, usedUnseen } from './removal.ts'
+import { keptByItself, placeOfProblem, usedUnseen, workedOutFrom } from './removal.ts'
 import { standingEffect } from './standing-effect.ts'
 import type { StandingEffect } from './standing-effect.ts'
 
@@ -223,12 +223,13 @@ export function planArchiveColumn(
   const used = done.ok
     ? []
     : done.problems.filter(({ where }) => where !== itself && !where.startsWith(`${itself}.`))
-  const places = once([
+  const uses = once([
     ...keptByItself(definition, at),
     ...out.kept,
     ...used.map(({ where }) => placeOfProblem(definition, where)),
     ...usedUnseen(definition, at),
   ])
+  const places = uses.length > 0 ? uses : workedOutFrom(definition, at)
   if (places.length > 0) return { ok: false, code: 'column_not_removable', places }
   if (!done.ok) return done
   const problems = newRecordProblems(definition, done.definition)

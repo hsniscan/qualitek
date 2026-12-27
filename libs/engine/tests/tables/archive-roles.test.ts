@@ -241,6 +241,41 @@ describe('a column that is worked out from one that was hidden meanwhile', () =>
     expect(validateDefinition(change(BASE, as('one', house(shows()))))).not.toEqual([])
   })
 
+  it('is put in no list when nobody can follow what it is worked out from', () => {
+    // the validator does not look for the field in the formula of the metric
+    const lost = {
+      cases: [
+        { when: { field: 'gone', is: 1 }, value: 1 },
+        { otherwise: true, value: 0 },
+      ],
+    }
+    const jobs = { module: 'jobs', label: named('made up'), record_type: 'joint' }
+    const definition = change(
+      BASE,
+      { at: ['metrics', 'made'], set: { ...jobs, group_by: ['piece'], formula: lost } },
+      {
+        at: ['record_types', 'piece', 'fields', 'share'],
+        set: { type: 'rollup', label: named('share'), metric: 'made', by: 'joint.piece' },
+      },
+      {
+        at: ['views', 'pieces'],
+        set: {
+          ...{ ...jobs, record_type: 'piece', type: 'grid', edit: 'inline' },
+          columns: ['piece_no', 'share'],
+        },
+      },
+      { at: ['modules', 'jobs', 'menu'], set: ['joints', 'pieces'] },
+    )
+    expect(validateDefinition(definition)).toEqual([])
+    const is = house({
+      records: { ...READS, piece: ['read'] },
+      visible_fields: { piece: ['piece_no'] },
+    })
+    const later = change(gone(definition, 'share', 'pieces'), as('one', is))
+    const back = returned(later, 'share', 'pieces')
+    expect(get(get(get(back['roles'], 'one'), 'visible_fields'), 'piece')).toEqual(['piece_no'])
+  })
+
   it('is hidden by name from whoever is new and of another company, whether or not that is needed today', () => {
     const is = outside({ hidden_fields: { joint: ['size'] } })
     const back = told('volume', { is })

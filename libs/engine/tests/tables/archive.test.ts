@@ -447,6 +447,24 @@ describe('a column that comes back', () => {
     })
   })
 
+  it('is put beside a table that has been too full for long, when it is no column of that one', () => {
+    const ids = Array.from({ length: MAX_COLUMNS + 5 }, (_, i) => `filler_${String(i)}`)
+    const without = gone(PAINT, FIELD)
+    const fields = get(get(without['record_types'], 'plan'), 'fields') as JsonObject
+    const more = ids.map((id) => [id, { ...TEXT, label: named(id) }])
+    const other = { type: 'grid', module: 'papers', record_type: 'plan', edit: 'inline' }
+    const full = change(
+      without,
+      {
+        at: ['record_types', 'plan', 'fields'],
+        set: { ...fields, ...Object.fromEntries(more) },
+      },
+      { at: ['views', 'plans'], set: { ...other, label: named('plans'), columns: ids } },
+      { at: ['modules', 'papers', 'menu'], set: ['plans'] },
+    )
+    expect(planRestoreColumn(full, at(FIELD)).ok).toBe(true)
+  })
+
   it('leaves out the places that are not there any more, and says how many', () => {
     const jobs = { module: 'jobs', label: named('made up') }
     const form = { ...jobs, type: 'form', record_type: 'joint' }

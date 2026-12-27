@@ -12,7 +12,49 @@ import { okSlots } from './break-cases-slots.ts'
 const ndtGroup = (d: Obj): Obj => at(d, 'record_types.weld.field_groups.ndt.fields')
 const NDT = 'record_types.weld.field_groups.ndt.fields'
 
+const COUNTED = 'record_types.weld.fields.counted.formula'
+const nestedWhen = (
+  [id, description, place]: readonly [string, string, string],
+  inner: (cases: Obj) => Obj,
+): DefinitionCase => ({
+  ...{ id, description },
+  apply: (d) => {
+    const cases = [
+      { when: { field: 'gone', is_not: null }, value: 2 },
+      { otherwise: true, value: 1 },
+    ]
+    const formula = inner({ cases })
+    at(d, 'record_types.weld.fields')['counted'] = { type: 'computed', label: LABEL, formula }
+  },
+  expect: e(
+    'path.not_a_field',
+    `${COUNTED}.${place}`,
+    `${COUNTED}.${place}: 'gone' is not a field of 'weld' (path 'gone')`,
+  ),
+})
+
 export const ROLLUP_CASES: readonly DefinitionCase[] = [
+  nestedWhen(
+    [
+      'f1_when_in_args',
+      'a condition inside an operation asks for a field that is not there',
+      'args[1].cases[0].when.field',
+    ],
+    (cases) => ({ op: 'add', args: [1, cases] }),
+  ),
+  nestedWhen(
+    [
+      'f2_when_in_value',
+      'a condition inside the value of a case asks for a field that is not there',
+      'cases[0].value.cases[0].when.field',
+    ],
+    (cases) => ({
+      cases: [
+        { when: { field: 'noi_no', is_not: null }, value: cases },
+        { otherwise: true, value: 1 },
+      ],
+    }),
+  ),
   {
     id: 'c1_count_distinct_no_field',
     description: 'welder.days_worked counts distinct values without naming a field',

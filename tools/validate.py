@@ -434,6 +434,17 @@ class Validator:
                 if "value" in case and not isinstance(case["value"], str):
                     self.expr_refs(case["value"], out, metrics)
 
+    def case_conditions(self, where, e):
+        """Every condition of an expression with its place, those of the expressions inside it as well."""
+        if not isinstance(e, dict):
+            return
+        for i, a in enumerate(e.get("args", [])):
+            yield from self.case_conditions(f"{where}.args[{i}]", a)
+        for i, case in enumerate(e.get("cases", [])):
+            if "when" in case:
+                yield f"{where}.cases[{i}].when", case["when"]
+            yield from self.case_conditions(f"{where}.cases[{i}].value", case.get("value"))
+
     def check_expression(self, where, e, rt, deps=None):
         refs, mrefs = [], []
         self.expr_refs(e, refs, mrefs)
@@ -448,12 +459,10 @@ class Validator:
             res = self.try_resolve(where, rt, r)
             if res and deps is not None:
                 deps.add((res[1], res[2]))
-        if isinstance(e, dict):
-            for i, case in enumerate(e.get("cases", [])):
-                if "when" in case:
-                    self.check_condition(f"{where}.cases[{i}].when", case["when"], rt, Ctx(this=rt))
-                    if deps is not None:
-                        self.cond_deps(case["when"], rt, deps)
+        for at, when in self.case_conditions(where, e):
+            self.check_condition(at, when, rt, Ctx(this=rt))
+            if deps is not None:
+                self.cond_deps(when, rt, deps)
         return mrefs
 
     def cond_deps(self, c, rt, deps):
