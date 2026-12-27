@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen soru yok. Sonuncular 26 ve 27 Aralık 2026'da cevaplandı (130 ile 141). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen soru yok. Sonuncular 26 ve 27 Aralık 2026'da cevaplandı (130 ile 144). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
@@ -255,6 +255,9 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
      - Area listeden seçilir, Line'ın numarası yazılır. Programda olmayan bir Line yazarsanız izometri açılmaz, hangi alanın yanlış olduğu söylenir; düzeltir ya da boş bırakırsınız.
      - Bu iki alanı görme ya da yazma yetkisi olmayan kişiye sorulmaz.
      - Yalnız bundan sonra açacağınız projelerde vardır (hazır boru paketi 1.6.0).
+142. **"Tabloyu düzenle" listesinde ok her satırda durur** (27 Aralık 2026). Kaynakçı yerleri, NDT grubu ve başka tablodan gelen sütunların adı bu parçada değişmez; satıra basınca açılan sayfa bunu yazar. Kayıt: karar 0031.
+143. **Kaldırılmış sütun geri gelince kendi firmanızın rolleri onu görür** (27 Aralık 2026), sütun yokken açtığınız yeni rol de. Kaldırılmadan önce gizlediğiniz rolde gizli kalır. Dış firmaların rolleri onu ancak eskiden de görüyorsa görür. Kayıt: karar 0031.
+144. **NDT rules'taki "Note" ve Isometrics'teki "Area" şimdilik kaldırılamaz** (27 Aralık 2026). Program nedenini yazar. Kayıt: karar 0031.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
