@@ -12,6 +12,7 @@ import { err } from '../validator/state.ts'
 import type { Ref as NoteRef, State } from '../validator/state.ts'
 import { matchField, rowFields } from '../validator/lookups.ts'
 import { badIdMessage, badIds, duplicateIds } from './id-checks.ts'
+import { moduleMayName } from './may-name.ts'
 import { isInnerPart, iterParts, partKey, partWhere } from './parts.ts'
 import type { Part } from './parts.ts'
 
@@ -565,8 +566,7 @@ class Ownership {
 
   checkPartRef(where: string, src: string, ref: Ref): void {
     const dst = this.targetModule(ref)
-    if (dst === undefined || dst === null || dst === src || this.moduleRequires(src).includes(dst))
-      return
+    if (moduleMayName(this.v.d, src, dst)) return
     const what = `${KIND_LABEL[ref[0]] ?? ref[0]} '${ref.slice(1).join('.')}'`
     const sp = this.packageOf(src)
     const dp = this.packageOf(dst)

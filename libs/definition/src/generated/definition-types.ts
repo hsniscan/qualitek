@@ -191,6 +191,8 @@ export type Module = {
 export type OptionList = {
   readonly label: Label
   readonly module: ModuleRef
+  /** The list was written in the project for one added field and came with no package (decision 0031, 6b-3): no other field is offered it, and its label is not told to anybody. A package cannot carry it. */
+  readonly custom?: true
   readonly items: readonly {
     readonly id: Id
     readonly label: Label

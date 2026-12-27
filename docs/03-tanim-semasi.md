@@ -338,6 +338,8 @@ Adım yalnız bildirilmiş `link` alanı olabilir: değeri bağ olan toplam ve `
 
 **Seçim listeleri.** `option_lists` her öğe için kimlik, etiket, sıra ve isteğe bağlı renk ile kısa ad (`short`, örneğin "BW") tutar. Kısa ad cümle içinde ve dar yerde kullanılır; yazılmamışsa etiket kullanılır. Öğe silinmez, pasife alınır; eski kayıtlar bozulmaz.
 
+**Projede yazılan liste.** `"custom": true`, listeyi paketin değil, sütun ekleyen kişinin yazdığını söyler (karar 0031, "6b-3'ün tarifi"). Liste yalnız o sütunundur: başka sütuna önerilmez. Etiketi sütunun ilk adıdır ve hiçbir cevapta söylenmez. Program yazar; paket dosyasında yer alamaz, birleştirme (`tools/compose.py` ve TypeScript karşılığı) reddeder.
+
 ## Bağlantılar ve toplanan değerler
 
 Bağlantı her zaman iki yönlüdür ve toplanan değer bir bağlantı üzerinden hesaplanır; bu ikisi, modüllerin birbirinin verisini görmesini sağlar.

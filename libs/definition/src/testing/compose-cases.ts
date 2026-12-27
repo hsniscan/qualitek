@@ -399,6 +399,25 @@ export const COMPOSE_CASES: readonly ComposeCase[] = [
     ],
   },
   {
+    id: 'custom_list_in_package',
+    packages: {
+      a: {
+        'package.json': A['package.json'],
+        'ma.json': moduleFile('a', 'ma', {
+          option_lists: {
+            // only a name: it says nothing of the list
+            custom: { label: L, module: 'ma', items: [{ id: 'k1', label: L }] },
+            kinds: { label: L, module: 'ma', custom: true, items: [{ id: 'k1', label: L }] },
+          },
+        }),
+      },
+    },
+    requested: ['a'],
+    problems: [
+      "package 'a': option_lists.kinds: 'custom' marks a list added in a project; a package cannot carry it",
+    ],
+  },
+  {
     id: 'archived_fields_in_package',
     packages: {
       a: {

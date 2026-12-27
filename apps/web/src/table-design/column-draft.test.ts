@@ -27,7 +27,8 @@ type Json = Parameters<typeof parseNewColumn>[0]
 
 describe('a column somebody describes', () => {
   it('is offered as the server takes it', () => {
-    expect(COLUMN_TYPES).toEqual(SERVER_TYPES)
+    // The page offers choice, user and party with the next part (decision 0031, 6b-3, Adım 3).
+    expect(SERVER_TYPES).toEqual([...COLUMN_TYPES, 'choice', 'user', 'party'])
     expect(COLUMN_UNITS).toEqual(SERVER_UNITS)
     expect([MAX_LABEL, MAX_DECIMALS]).toEqual([MAX_COLUMN_LABEL, SERVER_DECIMALS])
   })

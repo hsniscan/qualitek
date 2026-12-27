@@ -5,16 +5,27 @@
  */
 import type { JsonObject } from '@qualitek/definition'
 import { entries, get } from '@qualitek/definition/json'
-import { compileAccess } from '../access/index.ts'
 import { labelOf } from '../access/column-names.ts'
 import type { Label } from '../access/column-names.ts'
 import type { CompiledAccess } from '../access/types.ts'
 import type { CompiledTable } from '../access/view-compile.ts'
+import type { RoleScope } from '../roles/diff.ts'
+import type { ColumnRight } from './column.ts'
 import type { FieldOf } from './names.ts'
+import { isOutsideRole } from './outside-role.ts'
 
 export interface NamedRole {
   readonly role: string
   readonly label: Label
+}
+
+/** A role outside the house that reads the records. */
+export interface OutsideRole extends NamedRole {
+  /** On which records: a right on a column opens no other. */
+  readonly reach: RoleScope
+  /** What the person who adds the column can give it. */
+  readonly may: readonly ColumnRight[]
+  readonly gets: ColumnRight | 'nothing'
 }
 
 export interface ColumnEffect {
@@ -25,11 +36,13 @@ export interface ColumnEffect {
   readonly sees: readonly NamedRole[]
   readonly writes: readonly NamedRole[]
   readonly hidden: readonly NamedRole[]
+  /** Those of the three lists that are not of the house, one by one. */
+  readonly outside: readonly OutsideRole[]
   /** Rules read the rows of this table: they do not look at the new column. */
   readonly isRuleTable: boolean
 }
 
-interface Reader {
+export interface Reader {
   readonly role: NamedRole
   readonly sees: boolean
   readonly writes: boolean
@@ -50,24 +63,37 @@ export const readersOf = (
     return [{ role: { role, label: labelOf(def) }, sees, writes }]
   })
 
+interface Added {
+  readonly table: CompiledTable
+  readonly after: Label
+  readonly field: string
+  readonly compiled: CompiledAccess
+  /** What the person can give a role (mayOpen). */
+  readonly mayOf: (role: string) => readonly ColumnRight[]
+}
+
+/** `definition`: with the column; `compiled` is of it. */
 export function columnEffect(
   definition: JsonObject,
-  {
-    table,
-    after,
-    field,
-  }: { readonly table: CompiledTable; readonly after: Label; readonly field: string },
+  { table, after, field, compiled, mayOf }: Added,
 ): ColumnEffect {
-  const at = { type: table.recordType, field }
-  const readers = readersOf(definition, compileAccess(definition), at)
+  const readers = readersOf(definition, compiled, { type: table.recordType, field })
   const those = (is: (one: Reader) => boolean): readonly NamedRole[] =>
     readers.filter(is).map(({ role }) => role)
+  const outside = readers.flatMap(({ role: named, sees, writes }): readonly OutsideRole[] => {
+    const role = get(get(definition, 'roles'), named.role)
+    if (!isOutsideRole(role)) return []
+    const reach = get(role, 'party_scope') as RoleScope
+    const gets = writes ? 'write' : sees ? 'see' : 'nothing'
+    return [{ ...named, reach, may: mayOf(named.role), gets }]
+  })
   return {
     table: table.label,
     after,
     sees: those(({ sees }) => sees),
     writes: those(({ writes }) => writes),
     hidden: those(({ sees }) => !sees),
+    outside,
     isRuleTable: table.appliesTo !== null,
   }
 }

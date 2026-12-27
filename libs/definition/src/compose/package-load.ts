@@ -191,7 +191,7 @@ function checkModuleFile(pid: string, name: string, frag: JsonObject): Definitio
   return []
 }
 
-/** Where a field says it was added in a project (decision 0031 §3), at any depth, in the order of the ids. */
+/** Where a field or a list says it was added in a project (decision 0031 §3), at any depth, in the order of the ids. */
 function customFields(node: Maybe, path: string): string[] {
   if (Array.isArray(node))
     return node.flatMap((item, i) => customFields(item as JsonValue, `${path}[${String(i)}]`))
@@ -258,13 +258,17 @@ function checkPackage(pid: string, pkg: JsonObject): DefinitionError[] {
       )
     }
   })
-  for (const section of ['record_types', 'extend_record_types'])
+  for (const [section, what] of [
+    ['record_types', 'field'],
+    ['extend_record_types', 'field'],
+    ['option_lists', 'list'],
+  ] as const)
     for (const where of customFields(pkg[section], section))
       problems.push(
         packageProblem(
           'package.custom_field',
           at,
-          `${where}: 'custom' marks a field added in a project; a package cannot carry it`,
+          `${where}: 'custom' marks a ${what} added in a project; a package cannot carry it`,
         ),
       )
   for (const [rt, r] of entries(pkg['record_types']))

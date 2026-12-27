@@ -12,7 +12,7 @@ import type { NewColumn } from '../../src/index.ts'
 import { RECORDS } from '../entry-fixture.ts'
 import { change, role, US } from '../support.ts'
 import { named } from '../view-fixture.ts'
-import { accessOf, added, FIELD, JOINTS } from './support.ts'
+import { accessOf, added, FIELD, JOINTS, LIST } from './support.ts'
 
 const base = change(JOINTS, {
   at: ['roles', 'house'],
@@ -47,6 +47,21 @@ const CASES: Readonly<Record<string, Case>> = {
     asked: { type: 'date', happened: true },
     ...{ type: 'date', write: { happened: true }, good: '2026-12-26', bad: 'soon' },
   },
+  'one of a list of the project': {
+    asked: { type: 'choice', list: 'zones' },
+    ...{ type: 'choice', column: { list: 'zones' }, write: {}, good: 'south', bad: 'option_1' },
+  },
+  'one of its own list': {
+    asked: { type: 'choice', options: ['Day', 'Night'] },
+    ...{ type: 'choice', column: { list: LIST }, write: {}, good: 'option_2', bad: 'option_3' },
+  },
+  // a table is sorted by no person, as those of the packages are not
+  'a person': {
+    asked: { type: 'user' },
+    ...{ type: 'user', column: { sort: undefined }, write: {}, good: HAND, bad: 'somebody' },
+  },
+  // the record is still that of its own company: no `owner`, no `shares`
+  'a party': { asked: { type: 'party' }, type: 'party', write: {}, good: US, bad: 'us' },
   'yes or no': { asked: { type: 'boolean' }, type: 'boolean', write: {}, good: false, bad: 'no' },
 }
 

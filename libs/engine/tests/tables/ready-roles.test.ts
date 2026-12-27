@@ -2,19 +2,21 @@
 // decision: whoever is of the main contractor and sees every record sees it, and writes it where the record can be
 // changed; nobody else is told of it.
 import { applyPatch } from '@qualitek/definition'
-import { jsonEqual } from '@qualitek/definition/json'
+import type { JsonObject } from '@qualitek/definition'
+import { get, jsonEqual } from '@qualitek/definition/json'
 import { describe, expect, it } from 'vitest'
 import {
   accessDiff,
+  columnPlaces,
   compileAccess,
   compileRecords,
   effectiveAccess,
   isOutdated,
   viewDefinition,
 } from '../../src/index.ts'
-import type { ColumnPlan, Right } from '../../src/index.ts'
-import { person, readRealDefinition } from '../support.ts'
-import { added, expectOnlyTheField, FIELD } from './support.ts'
+import type { AccessPerson, ColumnPlan, Right } from '../../src/index.ts'
+import { change, person, readRealDefinition } from '../support.ts'
+import { added, expectOnlyTheField, FIELD, OWNER } from './support.ts'
 
 const definition = readRealDefinition()
 
@@ -125,5 +127,92 @@ describe.each(Object.keys(TABLES))('a column in %s', (view) => {
     expectOnlyTheField(definition, plan.definition)
     const back = applyPatch(plan.definition, plan.inverse)
     expect(back.ok && jsonEqual(back.definition, definition)).toBe(true)
+  })
+})
+
+/** By hand, from the decision: of the weld log only the quality of the subcontractor can be let write. */
+const OPENS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  owner: {
+    ...{ subcon_quality: ['see', 'write'], client_qc: ['see'], third_party: ['see'] },
+    ...{ read_only: ['see'], ndt_contractor: ['see'] },
+  },
+  project_manager: {
+    ...{ subcon_quality: ['see', 'write'], client_qc: ['see'], third_party: ['see'] },
+    ...{ read_only: ['see'], ndt_contractor: ['see'] },
+  },
+  // the manager of another company: none of the rights is one of his own
+  adviser: {
+    ...{ subcon_quality: [], client_qc: [], third_party: [], read_only: [], ndt_contractor: [] },
+    adviser: [],
+  },
+}
+
+describe('a column of the weld log that is opened to other companies', () => {
+  const COLUMN = { view: 'weld_log_grid', type: 'party', label: 'PWHT company' } as const
+  const after = 'weld_date'
+  const manager = get(definition['roles'], 'project_manager') as JsonObject
+  const withAdviser = change(definition, {
+    at: ['roles', 'adviser'],
+    set: { ...manager, party_kind: 'client', label: { tr: 'Müşavir', en: 'Adviser' } },
+  })
+  const PEOPLE: Readonly<Record<string, readonly [JsonObject, AccessPerson]>> = {
+    owner: [definition, OWNER],
+    project_manager: [definition, person(['project_manager'])],
+    adviser: [withAdviser, person(['adviser'])],
+  }
+
+  it.each(Object.entries(PEOPLE))('%s can open it to those of the list', (who, [from, by]) => {
+    const { outside } = added(from, { ...COLUMN, after, by }).effect
+    const may = outside.map((one) => [one.role, one.may] as const)
+    expect(Object.fromEntries(may)).toEqual(OPENS[who])
+  })
+
+  it.each([
+    ['nothing', undefined, 'nothing'],
+    ['see', 'see', 'sees'],
+    ['write', 'write', 'writes'],
+  ] as const)('the quality of the subcontractor: %s', (_what, may, gets) => {
+    const open = may === undefined ? [] : [{ role: 'subcon_quality', may }]
+    const plan = added(definition, { ...COLUMN, after, open, by: person(['project_manager']) })
+    const models = compileRecords(plan.definition)
+    const of = compileAccess(plan.definition)
+    const got = (role: string): Gets => {
+      const access = effectiveAccess(of, person([role]))
+      const shown = viewDefinition(access, 'weld_log_grid', { models })?.view
+      const column = shown?.columns.find(({ path }) => path === FIELD)
+      if (column === undefined) return 'nothing'
+      return column.write === undefined ? 'sees' : 'writes'
+    }
+    expect(got('subcon_quality')).toBe(gets)
+    for (const role of ['client_qc', 'third_party', 'read_only', 'ndt_contractor'])
+      expect(got(role), role).toBe('nothing')
+    expectOnlyTheField(definition, plan.definition)
+    const subcon = plan.effect.outside.find(({ role }) => role === 'subcon_quality')
+    expect(subcon).toMatchObject({ reach: 'own', gets: may ?? 'nothing' })
+    const back = applyPatch(plan.definition, plan.inverse)
+    expect(back.ok && jsonEqual(back.definition, definition)).toBe(true)
+  })
+})
+
+describe('every ready table', () => {
+  const compiled = compileAccess(definition)
+  const tables = [...compiled.tables.values()].filter((one) => one.edit === 'inline')
+  const by = person(['project_manager'])
+
+  it.each(tables)('$id: the manager opens it to whoever reads it', ({ id: view, recordType }) => {
+    const after = columnPlaces(definition, view, compiled)?.[0]?.after ?? ''
+    const asked = { view, type: 'user', label: 'Zz person', after, by } as const
+    const { outside } = added(definition, asked).effect
+    for (const { role, may } of outside) {
+      const records = get(get(definition['roles'], role), 'records')
+      const actions = (get(records, recordType) ?? []) as readonly string[]
+      const isWriter = actions.includes('create') || actions.includes('update')
+      expect(may, role).toEqual(isWriter ? ['see', 'write'] : ['see'])
+    }
+    // all at once, each with the most it can have
+    const open = outside.map(({ role, may }) => ({ role, may: may.at(-1) ?? 'see' }))
+    const { effect } = added(definition, { ...asked, open })
+    expect(effect.outside.map(({ role, gets }) => ({ role, may: gets }))).toEqual(open)
+    expect(effect.hidden).toEqual([])
   })
 })

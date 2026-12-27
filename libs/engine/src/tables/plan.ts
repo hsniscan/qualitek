@@ -4,120 +4,154 @@
  * is true under the lock and whether something was written into the column is asked by the caller.
  */
 import { setIn } from '@qualitek/definition'
-import type { JsonObject } from '@qualitek/definition'
-import { arr, entries, get, has, strings } from '@qualitek/definition/json'
+import type { JsonObject, JsonValue } from '@qualitek/definition'
+import { arr, get, has, strings } from '@qualitek/definition/json'
 import { compileAccess } from '../access/index.ts'
-import type { Label } from '../access/column-names.ts'
+import type { AccessPerson } from '../access/index.ts'
 import type { CompiledAccess } from '../access/types.ts'
 import type { CompiledTable } from '../access/view-compile.ts'
 import { entryName } from '../access/view-columns.ts'
+import { roleVersion } from '../roles/rights.ts'
+import { listsFor, ownList } from './choice-lists.ts'
 import type { AddColumn, NewColumn } from './column.ts'
 import { columnEffect } from './effect.ts'
 import type { ColumnEffect } from './effect.ts'
 import { finish } from './finish.ts'
 import type { TablePatch } from './finish.ts'
 import { namesIn, takenIn } from './names.ts'
-import { isOutsideRole } from './outside-role.ts'
+import { checkOpened, mayOpen, openedIn, openingOf, withRoles } from './open.ts'
+import type { Opening } from './open.ts'
 import { inlineTable, placesOf } from './places.ts'
-import { refused } from './refusal.ts'
+import { invalid, refused } from './refusal.ts'
 import type { Refused } from './refusal.ts'
 
 /** Of a table with every group taken apart. A list is asked for at most 200 fields, and some are no columns of it. */
 export const MAX_COLUMNS = 180
 /** 'field_' and what crypto makes of six bytes. */
 const FIELD_ID = /^field_[0-9a-f]{12}$/u
+const LIST_ID = /^list_[0-9a-f]{12}$/u
+
+/** From the caller, who makes them at random, never from a name and never from the request. */
+export interface NewIds {
+  readonly field: string
+  /** Of the list that is written for the column alone; used with `options` only. */
+  readonly list: string
+}
 
 export interface ColumnPlan extends TablePatch {
   /** The id of the field that is added. */
   readonly field: string
   readonly effect: ColumnEffect
+  /** For checkOpened under the lock. */
+  readonly opening: Opening
 }
 
-function fieldOf(column: NewColumn, label: Label): JsonObject {
-  const { unit, decimals } = column.type === 'number' ? column : {}
-  return {
-    type: column.type,
-    label,
-    custom: true,
-    ...(unit === undefined ? {} : { unit }),
-    ...(decimals === undefined ? {} : { decimals }),
-    ...(column.type === 'date' && column.happened === true ? { happened: true } : {}),
+/** What the field says besides its name, by its type. */
+function ownParts(column: NewColumn, list: string): JsonObject {
+  switch (column.type) {
+    case 'number': {
+      const { unit, decimals } = column
+      return {
+        ...(unit === undefined ? {} : { unit }),
+        ...(decimals === undefined ? {} : { decimals }),
+      }
+    }
+    case 'date':
+      return column.happened === true ? { happened: true } : {}
+    case 'choice':
+      return { options: column.list ?? list }
+    default:
+      return {}
   }
 }
 
-/**
- * Hidden from every role that is not of the house: also from one that does not read the records today, for somebody may
- * let it read them later, and from one that names the fields it sees, for somebody may take that list away. A role of
- * the house that names what it sees is given it.
- */
-function withRoles(definition: JsonObject, type: string, field: string): JsonObject {
-  return entries(get(definition, 'roles')).reduce((d, [id, role]) => {
-    const isOutside = isOutsideRole(role)
-    if (!isOutside && !has(get(role, 'visible_fields'), type)) return d
-    const list = isOutside ? 'hidden_fields' : 'visible_fields'
-    const now = strings(get(get(role, list), type))
-    return setIn(d, ['roles', id, list], {
-      ...(get(role, list) as JsonObject | undefined),
-      [type]: [...now, field],
-    })
-  }, definition)
-}
-
+/** Everything but the roles. */
 function withColumn(
   definition: JsonObject,
-  { id: view, recordType }: CompiledTable,
+  table: CompiledTable,
   column: NewColumn,
-  field: string,
+  ids: NewIds,
 ): JsonObject {
+  const { id: view, recordType } = table
   const at = get(get(definition, 'views'), view)
   const columns = arr(get(at, 'columns'))
   const place = columns.findIndex((one) => entryName(one) === column.after) + 1
-  const filters = strings(get(at, 'filters'))
-  const added = [
-    [
-      ['record_types', recordType, 'fields', field],
-      fieldOf(column, namesIn(definition, column.label)),
-    ],
-    [['views', view, 'columns'], columns.toSpliced(place, 0, field)],
+  const label = namesIn(definition, column.label)
+  const field = { type: column.type, label, custom: true, ...ownParts(column, ids.list) }
+  const options = column.type === 'choice' ? column.options : undefined
+  const added: readonly (readonly [readonly string[], JsonValue])[] = [
+    [['record_types', recordType, 'fields', ids.field], field],
+    [['views', view, 'columns'], columns.toSpliced(place, 0, ids.field)],
     [
       ['views', view, 'filters'],
-      [...filters, field],
+      [...strings(get(at, 'filters')), ids.field],
     ],
-  ] as const
-  const drawn = added.reduce((d, [path, value]) => setIn(d, path, value), definition)
-  return withRoles(drawn, recordType, field)
+    ...(options === undefined
+      ? []
+      : [
+          [
+            ['option_lists', ids.list],
+            ownList(definition, table, { label: column.label, options }),
+          ] as const,
+        ]),
+  ]
+  return added.reduce((d, [path, value]) => setIn(d, path, value), definition)
+}
+
+/** One in the archive counts: its values are still in the records. */
+function checkIds(definition: JsonObject, recordType: string, { field, list }: NewIds): void {
+  const type = get(get(definition, 'record_types'), recordType)
+  const isKnown = ['fields', 'archived_fields'].some((part) => has(get(type, part), field))
+  if (!FIELD_ID.test(field) || isKnown)
+    throw new RangeError(`'${field}' cannot be the id of a new field`)
+  if (!LIST_ID.test(list) || has(get(definition, 'option_lists'), list))
+    throw new RangeError(`'${list}' cannot be the id of a new option list`)
 }
 
 /**
- * `field`: the id of the new field, from the caller, who makes it at random; RangeError when it is no such id or in use.
+ * `ids`: RangeError when one is no such id or in use. `person`: who adds the column, with the roles of the moment.
  * `compiled`: that of `definition`, where the caller has it.
  */
 export function planAddColumn(
   definition: JsonObject,
-  { view, column }: AddColumn,
-  field: string,
+  { view, column, open = [] }: AddColumn,
+  ids: NewIds,
+  person: AccessPerson,
   compiled: CompiledAccess = compileAccess(definition),
 ): ColumnPlan | Refused {
   const table = inlineTable(compiled, view)
   if (table === null) return refused({ code: 'not_found' })
   const { recordType } = table
-  const type = get(get(definition, 'record_types'), recordType)
-  const isKnown = ['fields', 'archived_fields'].some((part) => has(get(type, part), field))
-  // the values of an archived one are still in the records
-  if (!FIELD_ID.test(field) || isKnown)
-    throw new RangeError(`'${field}' cannot be the id of a new field`)
+  const { field } = ids
+  checkIds(definition, recordType, ids)
   const place = placesOf(definition, table).find(({ after }) => after === column.after)
-  if (place === undefined)
-    return refused({ code: 'validation_failed', problems: [{ at: 'after', rule: 'enum' }] })
+  if (place === undefined) return invalid('after', 'enum')
+  const list = column.type === 'choice' ? column.list : undefined
+  if (list !== undefined && !listsFor(definition, table).some(({ id }) => id === list))
+    return invalid('list', 'enum')
   const label = namesIn(definition, column.label)
   const taken = takenIn(definition, compiled, { type: recordType, label, view })
   if (taken !== null) return refused({ code: 'column_name_taken', takenIn: taken })
   if (table.columns.length >= MAX_COLUMNS)
     return refused({ code: 'table_full', limit: MAX_COLUMNS })
+  const asked = openedIn(definition, open)
+  if (!asked.ok) return asked
 
-  const next = withColumn(definition, table, column, field)
-  const done = finish(definition, next)
+  const { opened } = asked
+  const at = { type: recordType, field }
+  const without = withColumn(definition, table, column, ids)
+  const done = finish(definition, withRoles(without, at, opened))
   if (!done.ok) return done
-  const effect = columnEffect(done.definition, { table, after: place.label, field })
-  return { ...done, field, effect }
+  const after = roleVersion(done.definition)
+  // where nothing is opened, that is the definition with everything closed
+  const closed = opened.size === 0 ? { closed: after } : {}
+  const opening = openingOf(without, { at, opened, ...closed })
+  const may = mayOpen(opening, person)
+  const no = checkOpened({ opening }, person)
+  if (no !== null) return no
+  const effect = columnEffect(done.definition, {
+    ...{ table, after: place.label, field, compiled: after.compiled },
+    mayOf: (role) => may.get(role) ?? [],
+  })
+  return { ...done, field, effect, opening }
 }

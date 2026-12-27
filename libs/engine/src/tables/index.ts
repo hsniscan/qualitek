@@ -7,10 +7,15 @@ export {
   COLUMN_UNITS,
   MAX_COLUMN_LABEL,
   MAX_DECIMALS,
+  MAX_OPTIONS,
+  MIN_OPTIONS,
   parseNewColumn,
 } from './column.ts'
-export type { AddColumn, NewColumn } from './column.ts'
-export type { ColumnEffect, NamedRole } from './effect.ts'
+export type { AddColumn, ColumnRight, NewColumn, OpenColumn } from './column.ts'
+export { choiceLists } from './choice-lists.ts'
+export type { ChoiceList } from './choice-lists.ts'
+export type { ColumnEffect, NamedRole, OutsideRole } from './effect.ts'
+export { checkOpened } from './open.ts'
 export { isOutsideRole } from './outside-role.ts'
 export { columnPlaces } from './places.ts'
 export type { ColumnPlace } from './places.ts'
@@ -19,7 +24,7 @@ export { isOutdated } from './finish.ts'
 export { designColumns } from './own-columns.ts'
 export type { DesignColumn, FixedName } from './own-columns.ts'
 export { MAX_COLUMNS, planAddColumn } from './plan.ts'
-export type { ColumnPlan } from './plan.ts'
+export type { ColumnPlan, NewIds } from './plan.ts'
 export { columnFacts, parseColumnName, planRenameColumn } from './rename.ts'
 export type { ColumnFacts, RenameColumn, RenameEffect, RenamePlan } from './rename.ts'
 export type { OwnColumn } from './own-columns.ts'

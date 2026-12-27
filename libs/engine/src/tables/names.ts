@@ -15,9 +15,9 @@ import { foldKey } from '../records/model/fold.ts'
 /**
  * As two headings are compared: without case, width and spare spaces, whatever the languages of the project are. The
  * letters i are one, as in a key (foldKey): "FIT-UP" and "Fit-up" are the same word in a project that is only Turkish too.
- * Stricter than the names of roles, whose case is that of each language.
+ * Stricter than the names of roles, whose case is that of each language. The options of one list are compared so too.
  */
-const looks = (name: string): string =>
+export const looks = (name: string): string =>
   foldKey(name.normalize('NFKC').trim().replaceAll(/\s+/gu, ' ')).toLowerCase()
 
 /** The name in every language of the project: one is asked for. */

@@ -217,7 +217,7 @@ def schema_problems(validator: Draft202012Validator, data: Any, what: str) -> li
 
 
 def custom_fields(node: Any, path: str) -> list[str]:
-    """Where a field says it was added in a project (decision 0031 §3), at any depth, in the order of the ids."""
+    """Where a field or an option list says it was added in a project (decision 0031 §3), at any depth, in the order of the ids."""
     if isinstance(node, list):
         return [x for i, item in enumerate(node) for x in custom_fields(item, f"{path}[{i}]")]
     if not isinstance(node, dict):
@@ -244,9 +244,9 @@ def check_package(pid: str, pkg: dict[str, Any]) -> list[str]:
     for i, ext in enumerate(pkg.get("extend_record_types", [])):
         if ext["module"] not in mods:
             problems.append(f"package '{pid}': extend_record_types[{i}].module '{ext['module']}' is not a module of this package")
-    for section in ("record_types", "extend_record_types"):
+    for section, what in (("record_types", "field"), ("extend_record_types", "field"), ("option_lists", "list")):
         for where in custom_fields(pkg.get(section), section):
-            problems.append(f"package '{pid}': {where}: 'custom' marks a field added in a project; a package cannot carry it")
+            problems.append(f"package '{pid}': {where}: 'custom' marks a {what} added in a project; a package cannot carry it")
     for rt, r in pkg.get("record_types", {}).items():
         if "archived_fields" in r:
             problems.append(f"package '{pid}': record_types.{rt}: 'archived_fields' holds fields removed in a project; a package cannot carry it")
