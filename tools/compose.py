@@ -250,6 +250,9 @@ def check_package(pid: str, pkg: dict[str, Any]) -> list[str]:
     for rt, r in pkg.get("record_types", {}).items():
         if "archived_fields" in r:
             problems.append(f"package '{pid}': record_types.{rt}: 'archived_fields' holds fields removed in a project; a package cannot carry it")
+    for vid, v in pkg.get("views", {}).items():
+        if "layout" in v:
+            problems.append(f"package '{pid}': views.{vid}: 'layout' is how a table was arranged in a project; a package cannot carry it")
     return problems
 
 

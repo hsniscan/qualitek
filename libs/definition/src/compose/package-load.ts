@@ -276,6 +276,15 @@ function checkPackage(pid: string, pkg: JsonObject): DefinitionError[] {
           `record_types.${rt}: 'archived_fields' holds fields removed in a project; a package cannot carry it`,
         ),
       )
+  for (const [vid, v] of entries(pkg['views']))
+    if (has(v, 'layout'))
+      problems.push(
+        packageProblem(
+          'package.layout',
+          at,
+          `views.${vid}: 'layout' is how a table was arranged in a project; a package cannot carry it`,
+        ),
+      )
   return problems
 }
 

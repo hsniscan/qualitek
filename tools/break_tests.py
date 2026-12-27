@@ -6,7 +6,8 @@ Definition breaks mutate packages/_build/example.definition.json (composed first
 Package breaks mutate a temporary copy of packages/ and run validate.py --package on it.
 The cases of the party access and role field rules are in access_tests.py, those of rule tables in break_rule_table.py,
 those of what a list can be filtered by in break_lists.py, those of typing into a table in break_cell_entry.py,
-those of fields taken away in the project in break_archived.py."""
+those of fields taken away in the project in break_archived.py, those of how a table is arranged for everybody in
+break_layout.py."""
 from __future__ import annotations
 
 import copy, json, os, shutil, subprocess, sys, tempfile
@@ -15,6 +16,7 @@ from typing import Callable
 from access_tests import run_access_cases
 from break_archived import ARCHIVED_EXPECT, ok_archived
 from break_cell_entry import CELL_ENTRY_EXPECT, ok_cell_entry, ok_new_row_from
+from break_layout import LAYOUT_EXPECT, ok_layout
 from break_lists import LIST_EXPECT, ok_list_filters
 from break_rule_table import RULE_TABLE_EXPECT, ok_rule_table
 
@@ -726,7 +728,7 @@ def ok_sod_members(d):  # positive: the same step with two qc engineers
 
 
 POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots, ok_places, ok_view_description, ok_rule_table,
-            ok_list_filters, ok_cell_entry, ok_new_row_from, ok_archived]
+            ok_list_filters, ok_cell_entry, ok_new_row_from, ok_archived, ok_layout]
 
 DEF_EXPECT: dict[Callable, str] = {
     b1: "textt", b2: "piping_klass", b3: "no existing role can approve", b4: "cyclic rollup", b5: "weld_log_grid_v2",
@@ -842,6 +844,7 @@ DEF_EXPECT: dict[Callable, str] = {
     **LIST_EXPECT,
     **CELL_ENTRY_EXPECT,
     **ARCHIVED_EXPECT,
+    **LAYOUT_EXPECT,
 }
 
 # role member counts passed with --role-members (exact separation-of-duty check)

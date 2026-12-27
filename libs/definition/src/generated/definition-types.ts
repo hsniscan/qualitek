@@ -715,6 +715,7 @@ export type ViewGrid = ViewCommon & {
   readonly columns: readonly (Column | GroupColumn)[]
   /** Columns kept at the left while scrolling, in this order (decision 0003 §1). Each must be one of the view's columns; default rule: the record type's key fields present in the view. */
   readonly frozen?: readonly Column[]
+  readonly layout?: ViewLayout
   readonly filters?: readonly Path[]
   readonly where?: Condition
   readonly saved_filters?: readonly {
@@ -729,6 +730,19 @@ export type ViewGrid = ViewCommon & {
   /** PROPOSED: manual rules offered on selected rows */
   readonly actions?: IdList
 }
+
+/** How the columns of the table are arranged for everybody in the project (decision 0031, 6b-6). It is written by the program, and a package cannot carry it: there 'columns' is the order. It hides nothing from anybody: a column that starts hidden is opened by whoever may see it. */
+export type ViewLayout = {
+  /** Made anew at every save: the arrangement a person made upon another one no longer counts. */
+  readonly id: string
+  /** Empty: the order of 'columns'. */
+  readonly order: LayoutColumns
+  /** The columns that start hidden. */
+  readonly hidden: LayoutColumns
+}
+
+/** Columns as the table opens them: a group is written as the columns it stands for (side_1.heat_no), a link with slots by its places (welders[0]). A name the table has no column for says nothing and is no error: a column that was taken away finds its place when it comes back. */
+export type LayoutColumns = readonly string[]
 
 /** What a row that is added under the table begins with when rows are entered one after the other (decision 0024 §5). Every name is a column of the view and a field of the record itself. */
 export type NewRow = {
