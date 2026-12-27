@@ -23,9 +23,11 @@ export function isInnerPart(part: Part): boolean {
   return part[0] === 'field' || part[0] === 'via'
 }
 
+const OWNED_APART = ['fields', 'field_groups', 'archived_fields']
+
 /** A record type without the parts that have their own owner. */
 function ownContent(r: JsonValue): JsonObject {
-  const kept = entries(r).filter(([k]) => k !== 'fields' && k !== 'field_groups')
+  const kept = entries(r).filter(([k]) => !OWNED_APART.includes(k))
   return Object.fromEntries(
     kept.map(([k, x]) =>
       k === 'party_access'
@@ -36,8 +38,8 @@ function ownContent(r: JsonValue): JsonObject {
 }
 
 /**
- * Every ownable part with its subtree; fields, field groups and party access paths come separately from their record
- * type.
+ * Every ownable part with its subtree; fields (archived ones too), field groups and party access paths come separately
+ * from their record type.
  */
 export function iterParts(d: JsonObject): PartEntry[] {
   const out: PartEntry[] = []
@@ -49,6 +51,8 @@ export function iterParts(d: JsonObject): PartEntry[] {
     for (const name of ['fields', 'field_groups']) {
       for (const [f, fd] of entries(get(r, name))) out.push({ part: ['field', rt, f], sub: fd })
     }
+    for (const [f, archived] of entries(get(r, 'archived_fields')))
+      out.push({ part: ['field', rt, f], sub: get(archived, 'field') ?? null })
   }
   for (const sec of MAP_SECTIONS) {
     for (const [k, x] of entries(get(d, sec))) out.push({ part: [sec, k], sub: x })

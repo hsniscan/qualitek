@@ -94,6 +94,7 @@ describe('case list', () => {
       readFileSync(join(ROOT, 'tools', name), 'utf8').replace(/\r\n/g, '\n')
     const [py, tables] = [source('break_tests.py'), source('break_rule_table.py')]
     const [lists, entry] = [source('break_lists.py'), source('break_cell_entry.py')]
+    const archived = source('break_archived.py')
     const block = (name: string, text = py): string => {
       const start = text.indexOf(`${name}:`)
       return text.slice(start, text.indexOf('\n}', start))
@@ -103,6 +104,7 @@ describe('case list', () => {
       block('RULE_TABLE_EXPECT', tables),
       block('LIST_EXPECT', lists),
       block('CELL_ENTRY_EXPECT', entry),
+      block('ARCHIVED_EXPECT', archived),
     ].join('\n')
     const defIds = [...definition.matchAll(/(?:^ {4}|, )(\w+): f?"/gm)].map((m) => m[1])
     const rawIds = [...block('RAW_EXPECT').matchAll(/^ {4}"(\w+)": /gm)].map((m) => m[1])

@@ -458,6 +458,13 @@ export const definitionSchema: JsonObject = {
           propertyNames: { $ref: '#/$defs/id' },
           additionalProperties: { $ref: '#/$defs/field_group' },
         },
+        archived_fields: {
+          description:
+            'Fields that were taken away in the project (decision 0031 §9), each with where it stood, so that it can be brought back. The values stay in the records. Nothing else reads this part: to the project the field is not there. Written by the program; a package cannot carry it.',
+          type: 'object',
+          propertyNames: { $ref: '#/$defs/id' },
+          additionalProperties: { $ref: '#/$defs/archived_field' },
+        },
         measures: {
           type: 'object',
           propertyNames: { $ref: '#/$defs/id' },
@@ -579,6 +586,75 @@ export const definitionSchema: JsonObject = {
         },
       },
       oneOf: [{ required: ['party'] }, { required: ['assigned'] }],
+      additionalProperties: false,
+    },
+    archived_field: {
+      type: 'object',
+      required: ['field', 'places', 'roles'],
+      properties: {
+        field: { $ref: '#/$defs/field', description: 'The field as it was.' },
+        places: {
+          description:
+            'Every list the field was taken out of. Not resolved: what a place names may be gone by now.',
+          type: 'array',
+          items: { $ref: '#/$defs/archived_place' },
+        },
+        roles: {
+          description:
+            "Every role there was when the field was taken away. 'sees': whether the role saw the field; 'listed': whether it had a visible_fields list for the record type, also an empty one; 'in': its lists that named the field. A role in here may be gone by now.",
+          type: 'object',
+          propertyNames: { $ref: '#/$defs/id' },
+          additionalProperties: {
+            type: 'object',
+            required: ['sees', 'listed', 'in'],
+            properties: {
+              sees: { type: 'boolean' },
+              listed: { type: 'boolean' },
+              in: {
+                type: 'array',
+                uniqueItems: true,
+                items: { enum: ['hidden_fields', 'readonly_fields', 'visible_fields'] },
+              },
+            },
+            additionalProperties: false,
+          },
+        },
+      },
+      additionalProperties: false,
+    },
+    archived_place: {
+      type: 'object',
+      required: ['at', 'entry'],
+      properties: {
+        at: {
+          description:
+            "The way to the list from the top of the definition. An entry of 'extensions' goes by its module, a section of a form by its number.",
+          type: 'array',
+          minItems: 1,
+          items: {
+            oneOf: [
+              { type: 'string', minLength: 1 },
+              { type: 'integer', minimum: 0 },
+            ],
+          },
+        },
+        entry: { description: 'What was written there.', type: 'string', minLength: 1 },
+        before: {
+          description:
+            "The entry before it, 'group:<id>' for a group; absent at the beginning of the list.",
+          type: 'string',
+          minLength: 1,
+        },
+        after: {
+          description: 'The entry after it; absent at the end of the list.',
+          type: 'string',
+          minLength: 1,
+        },
+        key: {
+          description: 'Only in the columns of an import: the heading in the file.',
+          type: 'string',
+        },
+      },
       additionalProperties: false,
     },
     field_group: {

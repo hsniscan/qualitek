@@ -35,6 +35,12 @@ const tooDeep = (def: string, inside: readonly string[]): boolean =>
     ? inside.filter((name) => name === def).length > 1
     : inside.slice(inside.lastIndexOf('field') + 1).includes(def)
 
+/**
+ * Not looked into: a field that names a role is never archived (archived_field_kind), and who saw an archived field is a
+ * record of that day. A removed role stays in it, or the removal could not be taken back (decision 0031, 6b-2 Adım 4).
+ */
+const ARCHIVE = 'archived_fields'
+
 /** Every list of ids, and every object from ids to one of a few words, that a definition can hold. */
 function sites(node: JsonValue, at: readonly string[], inside: readonly string[]): Site[] {
   if (!isObject(node)) return []
@@ -54,7 +60,9 @@ function sites(node: JsonValue, at: readonly string[], inside: readonly string[]
     ...keyed,
     ...(def === undefined ? [] : sites(defs[def] as JsonValue, at, deeper)),
     ...[...parts, ...branches].flatMap((part) => sites(part, at, deeper)),
-    ...entries(get(node, 'properties')).flatMap(([k, v]) => sites(v, [...at, k], deeper)),
+    ...entries(get(node, 'properties')).flatMap(([k, v]) =>
+      k === ARCHIVE ? [] : sites(v, [...at, k], deeper),
+    ),
     ...[values, get(node, 'items')].flatMap((v) =>
       v === undefined ? [] : sites(v, [...at, '*'], deeper),
     ),

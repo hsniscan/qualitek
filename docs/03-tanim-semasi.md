@@ -232,6 +232,28 @@ Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visib
 
 **Projede eklenen alan.** `"custom": true`, alanın bir paketten gelmediğini, tabloyu düzenleyen kişinin eklediğini söyler (karar 0031 §3). Program yazar. Paket dosyasında yer alamaz: birleştirme (`tools/compose.py` ve TypeScript karşılığı) reddeder. Baştan açılan rolde böyle alan gizli başlar.
 
+**Kaldırılan alan.** Tabloyu düzenleyen kişi bir sütunu kaldırınca alan `fields` içinden türün `archived_fields` bölümüne taşınır (karar 0031 §9). Kayıtlardaki değerleri yerinde kalır; program için alan artık yoktur: yetki, görünüm, menü ve kayıt modeli bu bölümü okumaz. Bölüm yalnız geri getirmek içindir:
+
+```json
+"archived_fields": {
+  "noi_no": {
+    "field": { "type": "text", "label": { "tr": "NOI no", "en": "NOI no" } },
+    "places": [
+      { "at": ["views", "weld_log_grid", "columns"], "entry": "noi_no", "before": "test_package.test_date", "after": "noi_date" }
+    ],
+    "roles": { "qc_engineer": { "sees": true, "listed": false, "in": [] } }
+  }
+}
+```
+
+- `field`: alanın tanımı, olduğu gibi. `places`: hangi listeden hangi yazımın çıkarıldığı ve iki yandaki komşusu; `key` yalnız içe aktarmada Excel başlığıdır. `roles`: o gün var olan her rol alanı görüyor muydu (`sees`), rolün o tür için `visible_fields` listesi var mıydı (`listed`), alanı hangi listelerinde yazıyordu (`in`).
+- Arşivdeki alan canlı alan gibi denetlenir: seçenek listesi, formülü, koşulu bugün de çözülmelidir. Bu yüzden arşivdeki alanın dayandığı alan kaldırılamaz.
+- Kimliği o türde kullanılamaz: canlı alan, alan grubu, grubun öğesi ya da motorun kendi adı olamaz.
+- `link` ve `table` alanı, zorunlu alan, `editable_by` ya da `roles` taşıyan alan arşive giremez.
+- `places` ve `roles` içindeki adlar denetlenmez: aylar sonra eskimiş olabilir, ne olacağına geri getiren hesap karar verir.
+- Başka modülün eklediği alan arşivde de o modülündür (`module` durur).
+- Program yazar. Paket dosyasında yer alamaz: birleştirme reddeder.
+
 **Yapılmış işin tarihi.** `"happened": true`, alanın olup bitmiş bir şeyin gününü tuttuğunu söyler: Weld date, Fit-up date, Test date, Report date. Böyle bir tarihe bugünden sonrası yazılırsa ekran uyarır, değer yine kaydedilir; sunucu reddetmez. Planlanan, hedef ve bitiş günlerinde (NOI date, Due date, Expiry date) ve tahminin de yazıldığı günde (hava kaydı) yazılmaz: işaretsiz tarihte uyarı yoktur. `false` yazılmaz (karar 0024, "24 Aralık 2026'nın iki kararı").
 
 **Boş değerin yazısı.** `empty_label`, alanı boş bırakmanın bir anlamı varsa boş hücrede ve boş kutuda ne yazacağını söyler: kural tablosunun boş ölçütünde "Hepsi". Yalnız görünüştür; değer boş kalır, süzgeç ve arama onu boş sayar.

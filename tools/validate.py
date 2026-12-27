@@ -14,7 +14,8 @@ Usage: python3 validate.py <definition.json> [--schema <schema.json>] [--role-me
    filtered by (tools/list_conditions.py); role access
    to modules and records, and separation of duty (tools/role_access.py; exact with --role-members);
    field lists and actions of roles (tools/role_fields.py), hidden fields given away by fields worked out from
-   them (tools/visibility_checks.py), names of the engine (tools/engine_fields.py), party access of record types and the
+   them (tools/visibility_checks.py), names of the engine (tools/engine_fields.py), fields taken away in the project
+   (tools/archived_fields.py), party access of record types and the
    default-deny rule for narrow roles (tools/party_access.py).
 3. Decision 0002 (tools/ownership.py): module/package ownership, the module reference
    rule, module requires direction, role references. --package first composes the
@@ -23,6 +24,7 @@ Exit code 0 when no errors, 1 otherwise.
 """
 import argparse, json, os, re, sys
 
+from archived_fields import check_archived_fields
 from cell_entry import check_describe, check_new_row
 from engine_fields import ENGINE_FIELDS, RESERVED_NAMES, actor_fields
 from folded import check_folded
@@ -1491,6 +1493,7 @@ class Validator:
         self.check_project()
         self.check_option_lists()
         self.check_record_types()
+        check_archived_fields(self)
         check_party_access(self)
         self.check_derived_cycles()
         self.check_modules()

@@ -215,6 +215,8 @@ export type RecordType = {
   readonly parent?: Id
   readonly fields: Readonly<Record<string, Field>>
   readonly field_groups?: Readonly<Record<string, FieldGroup>>
+  /** Fields that were taken away in the project (decision 0031 §9), each with where it stood, so that it can be brought back. The values stay in the records. Nothing else reads this part: to the project the field is not there. Written by the program; a package cannot carry it. */
+  readonly archived_fields?: Readonly<Record<string, ArchivedField>>
   readonly measures?: Readonly<Record<string, number | Id>>
 }
 
@@ -266,6 +268,37 @@ export type ViaPath = {
     /** The reached record is assigned to this party (its record type is assignable). */
     readonly assigned?: true
   }
+}
+
+export type ArchivedField = {
+  /** The field as it was. */
+  readonly field: Field
+  /** Every list the field was taken out of. Not resolved: what a place names may be gone by now. */
+  readonly places: readonly ArchivedPlace[]
+  /** Every role there was when the field was taken away. 'sees': whether the role saw the field; 'listed': whether it had a visible_fields list for the record type, also an empty one; 'in': its lists that named the field. A role in here may be gone by now. */
+  readonly roles: Readonly<
+    Record<
+      string,
+      {
+        readonly sees: boolean
+        readonly listed: boolean
+        readonly in: readonly ('hidden_fields' | 'readonly_fields' | 'visible_fields')[]
+      }
+    >
+  >
+}
+
+export type ArchivedPlace = {
+  /** The way to the list from the top of the definition. An entry of 'extensions' goes by its module, a section of a form by its number. */
+  readonly at: readonly (string | number)[]
+  /** What was written there. */
+  readonly entry: string
+  /** The entry before it, 'group:<id>' for a group; absent at the beginning of the list. */
+  readonly before?: string
+  /** The entry after it; absent at the end of the list. */
+  readonly after?: string
+  /** Only in the columns of an import: the heading in the file. */
+  readonly key?: string
 }
 
 export type FieldGroup = {

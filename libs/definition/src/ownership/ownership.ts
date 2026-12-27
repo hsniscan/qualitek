@@ -93,7 +93,7 @@ export function whereToPart(where: string): Part | undefined {
   if (a === undefined || b === undefined) return undefined
   if (a === 'record_types') {
     if (c === 'party_access' && d === 'via' && s[4] !== undefined) return ['via', b, Number(s[4])]
-    return s.length >= 4 && (c === 'fields' || c === 'field_groups')
+    return s.length >= 4 && ['fields', 'field_groups', 'archived_fields'].includes(c ?? '')
       ? ['field', b, d ?? '']
       : ['record_types', b]
   }
@@ -232,11 +232,22 @@ class Ownership {
   fieldModule(rt: string, key: string): JsonValue | undefined {
     const r = get(get(this.v.d, 'record_types'), rt)
     if (r === undefined) return undefined
-    const fd = get(get(r, 'fields'), key)
+    const fd = get(get(r, 'fields'), key) ?? get(get(get(r, 'archived_fields'), key), 'field')
     if (fd !== undefined && fd !== null)
       return has(fd, 'module') ? get(fd, 'module') : get(r, 'module')
     // else a field group or an engine field of every record type
     return workflowFieldModule(this.v.workflows, rt, key) ?? get(r, 'module')
+  }
+
+  /** Location of a part; an archived field is not among the fields. */
+  whereOf(part: Part): string {
+    const [kind, rt, name] = part.map(String)
+    const r = get(get(this.v.d, 'record_types'), rt ?? '')
+    const isIn = (section: string): boolean => has(get(r, section) ?? {}, name ?? '')
+    const isArchived = kind === 'field' && isIn('archived_fields')
+    return isArchived && !isIn('fields') && !isIn('field_groups')
+      ? `record_types.${String(rt)}.archived_fields.${String(name)}`
+      : partWhere(part)
   }
 
   targetModule(ref: Ref): JsonValue | undefined {
@@ -366,7 +377,7 @@ class Ownership {
 
   checkPartOwner(part: Part, sub: JsonValue): void {
     const mod = isObject(sub) ? get(sub, 'module') : undefined
-    const w = `${partWhere(part)}.module`
+    const w = `${this.whereOf(part)}.module`
     if (!isInnerPart(part)) {
       if (!(isString(mod) && has(this.modules, mod)))
         err(this.v, w, 'part_unknown_module', `part names unknown module '${pyStr(mod)}'`)
@@ -533,7 +544,7 @@ class Ownership {
       const refs: Ref[] = []
       idRefs(sub, ids, undefined, refs)
       refs.push(...directFieldRefs(part, sub))
-      for (const ref of refs) out.push({ where: partWhere(part), part, ref })
+      for (const ref of refs) out.push({ where: this.whereOf(part), part, ref })
     }
     return out
   }
