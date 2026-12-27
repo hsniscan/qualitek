@@ -5,7 +5,7 @@
 import { schemaProblems } from '@qualitek/definition'
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { get, isObject, isString } from '@qualitek/definition/json'
-import { refused } from './refusal.ts'
+import { invalid, refused } from './refusal.ts'
 import type { Refused } from './refusal.ts'
 
 interface Wanted {
@@ -70,9 +70,6 @@ export function labelProblem(label: string): string | null {
   if (Array.from(label).length > MAX_COLUMN_LABEL) return 'maxLength'
   return UNSEEN.test(label) ? 'pattern' : null
 }
-
-const invalid = (at: string, rule: string): Refused =>
-  refused({ code: 'validation_failed', problems: [{ at, rule }] })
 
 /** The column in a request body, or which part of it is wrong. Whether its place is there, planAddColumn says. */
 export function parseNewColumn(

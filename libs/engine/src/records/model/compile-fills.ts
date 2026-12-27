@@ -141,7 +141,11 @@ function decidingNames(definition: JsonObject, type: string): ReadonlySet<string
     const own = get(node, 'required') === true ? names(get(node, 'visible_when')) : []
     return [...own, ...Object.values(node).flatMap(inside)]
   }
-  return new Set(inside(get(get(definition, 'record_types'), type)))
+  // a column that was taken away asks for nothing (decision 0031)
+  const live = entries(get(get(definition, 'record_types'), type)).filter(
+    ([part]) => part !== 'archived_fields',
+  )
+  return new Set(live.flatMap(([, part]) => inside(part)))
 }
 
 const nameAt = (place: ValuePlace): string => (place.at === 'group' ? place.part : place.field)

@@ -18,9 +18,17 @@ export interface TablePatch {
   readonly definition: JsonObject
 }
 
+/** Why a column is kept is asked of one definition column after column, and what was asked once is never changed. */
+const OUTDATED = new WeakMap<JsonObject, boolean>()
+
 /** Not valid by the rules of today: nothing can be changed in it, by nobody. */
-export const isOutdated = (definition: JsonObject): boolean =>
-  validateDefinition(definition).some(({ kind }) => kind !== 'info')
+export function isOutdated(definition: JsonObject): boolean {
+  const known = OUTDATED.get(definition)
+  if (known !== undefined) return known
+  const isSo = validateDefinition(definition).some(({ kind }) => kind !== 'info')
+  OUTDATED.set(definition, isSo)
+  return isSo
+}
 
 const problemOf = ({ code, where }: DefinitionError): { code: string; where: string } => ({
   code,

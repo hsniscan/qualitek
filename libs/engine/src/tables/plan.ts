@@ -101,7 +101,9 @@ export function planAddColumn(
   if (table === null) return refused({ code: 'not_found' })
   const { recordType } = table
   const type = get(get(definition, 'record_types'), recordType)
-  if (!FIELD_ID.test(field) || has(get(type, 'fields'), field))
+  const isKnown = ['fields', 'archived_fields'].some((part) => has(get(type, part), field))
+  // the values of an archived one are still in the records
+  if (!FIELD_ID.test(field) || isKnown)
     throw new RangeError(`'${field}' cannot be the id of a new field`)
   const place = placesOf(definition, table).find(({ after }) => after === column.after)
   if (place === undefined)

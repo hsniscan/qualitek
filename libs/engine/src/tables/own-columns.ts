@@ -7,7 +7,10 @@ import { arr, get, has, isString, strings } from '@qualitek/definition/json'
 import type { Label } from '../access/column-names.ts'
 import type { CompiledAccess } from '../access/types.ts'
 import type { CompiledTable, TableColumn } from '../access/view-compile.ts'
+import type { FieldOf } from './names.ts'
 import { inlineTable, labelAt, placeOf } from './places.ts'
+import { invalid, refused } from './refusal.ts'
+import type { Refused } from './refusal.ts'
 
 /**
  * Why the name of a column cannot be changed here: it is the heading over several columns; the same field stands in
@@ -100,4 +103,28 @@ export function designColumns(
       },
     ]
   })
+}
+
+export interface OwnColumn {
+  readonly view: string
+  readonly field: string
+}
+
+interface Found {
+  readonly ok: true
+  readonly at: FieldOf
+  readonly def: JsonValue | undefined
+}
+/** The field, when it is a column of the table by itself. */
+export function ownColumn(
+  definition: JsonObject,
+  { view, field }: OwnColumn,
+  compiled: CompiledAccess,
+): Found | Refused {
+  const table = inlineTable(compiled, view)
+  if (table === null) return refused({ code: 'not_found' })
+  if (!ownColumns(definition, table).includes(field)) return invalid('field', 'enum')
+  const { recordType: type } = table
+  const def = get(get(get(get(definition, 'record_types'), type), 'fields'), field)
+  return { ok: true, at: { type, field }, def }
 }

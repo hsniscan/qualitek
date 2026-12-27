@@ -134,6 +134,36 @@ def ar20_unknown_role_list(d):
     return "a role named the field in a list that is not one of fields"
 
 
+def role_with(d, **left):
+    take_noi_no(d, roles={"qc_engineer": {"sees": True, "listed": False, "in": [], **left}})
+    return d["record_types"]["weld"]["archived_fields"]["noi_no"]
+
+
+def ar21_role_without_listed(d):
+    del role_with(d)["roles"]["qc_engineer"]["listed"]
+    return "the archive does not say whether a role had a list of what it sees"
+
+
+def ar22_role_without_in(d):
+    del role_with(d)["roles"]["qc_engineer"]["in"]
+    return "the archive does not say which lists of a role named the field"
+
+
+def ar23_role_list_twice(d):
+    role_with(d, **{"in": ["hidden_fields", "hidden_fields"]})
+    return "a role named the field twice in one list"
+
+
+def ar24_without_places(d):
+    del role_with(d)["places"]
+    return "the archive does not say where the field stood"
+
+
+def ar25_place_nowhere(d):
+    take_noi_no(d, places=[{"at": [], "entry": "noi_no"}])
+    return "a place has no address"
+
+
 def ok_archived(d):  # positive: places and roles that are gone, a field added in the project, one of another module
     own = ["views", "weld_log_grid", "columns"]
     take_noi_no(d, places=[
@@ -173,4 +203,9 @@ ARCHIVED_EXPECT: dict[Callable, str] = {
     ar18_entry_not_text: "record_types/weld/archived_fields/noi_no/places/0/entry:",
     ar19_role_without_sees: "record_types/weld/archived_fields/noi_no/roles/qc_engineer: 'sees' is a required property",
     ar20_unknown_role_list: "record_types/weld/archived_fields/noi_no/roles/qc_engineer/in/0: 'records' is not one of",
+    ar21_role_without_listed: "record_types/weld/archived_fields/noi_no/roles/qc_engineer: 'listed' is a required property",
+    ar22_role_without_in: "record_types/weld/archived_fields/noi_no/roles/qc_engineer: 'in' is a required property",
+    ar23_role_list_twice: "record_types/weld/archived_fields/noi_no/roles/qc_engineer/in: ['hidden_fields', 'hidden_fields'] has non-unique elements",
+    ar24_without_places: "record_types/weld/archived_fields/noi_no: 'places' is a required property",
+    ar25_place_nowhere: "record_types/weld/archived_fields/noi_no/places/0/at: [] should be non-empty",
 }
