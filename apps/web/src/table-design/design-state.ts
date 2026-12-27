@@ -71,6 +71,8 @@ export type Said =
   | { readonly is: 'as_it_is' }
   /** What they have done would leave no column in the table. */
   | { readonly is: 'last_shown' }
+  /** Another name stands in the box: it would be gone with the page of the column. */
+  | { readonly is: 'name_first' }
   /** Hidden on their own screen, and in the table for everybody all the same: no new record can do without them. */
   | { readonly is: 'opened'; readonly columns: readonly LayoutColumn[] }
   /** The table has become another one under what they had arranged, which was carried over to it. */

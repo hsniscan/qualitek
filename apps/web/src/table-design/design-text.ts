@@ -250,6 +250,8 @@ export function saidText(said: Said, words: Words): string {
       return say('layout_as_it_is')
     case 'last_shown':
       return say('layout_last_shown')
+    case 'name_first':
+      return say('layout_name_first')
     case 'carried':
       return say('layout_carried')
     case 'again':

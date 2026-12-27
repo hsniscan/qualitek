@@ -138,11 +138,18 @@ const headings = (): readonly (string | null)[] =>
   )
 const turnBox = async (name: string): Promise<void> => {
   await click(button(tr.columns))
+  await turnBoxIn(name)
+}
+/** With "Sütunlar" open. */
+const turnBoxIn = async (name: string): Promise<void> => {
   const box = getContainer().querySelector<HTMLElement>(`input[aria-label="${name}"]`)
   if (box === null) throw new Error(`no box ${name}`)
   await click(box)
   await flush()
 }
+/** Longer than a press is not taken for once another page has come. */
+const longEnough = (): Promise<void> =>
+  act(() => new Promise<undefined>((resolve) => setTimeout(resolve, 800)))
 const seen = async (): Promise<void> => {
   await click(button(tr.columns_changed_seen))
   await flush()
@@ -224,6 +231,34 @@ describe('the note that everybody has another arrangement now', () => {
   })
 })
 
+it('the panel of the table takes what the person has on the screen now, not what was read', async () => {
+  const layout = {
+    columns: ['lift_no', 'floor', 'load'].map((path) => ({
+      ...{ path, label: named(NAMES[path] ?? path) },
+      ...(path === 'lift_no' ? { frozen: true } : {}),
+    })),
+    ...{ hidden: [], ready: ['lift_no', 'floor', 'load'] },
+  }
+  const shown = ok({ ...DESIGN, layout })
+  await open({ layout: ONE, order: ['floor', 'load'], mayDesign: true }, { [DESIGNS]: shown })
+  // They had hidden one, and now another one too.
+  await turnBox('Kat')
+  await turnBoxIn('Yük')
+  await click(button(tr.columns_design))
+  await flush()
+  await longEnough()
+  await click(button('Sıra ve görünüm'))
+  await longEnough()
+  await click(button('Kendi ekranımdaki düzeni al'))
+  const boxes = [...getContainer().querySelectorAll<HTMLInputElement>('.layout-row input')]
+  expect(boxes.map(({ ariaLabel, checked }) => [ariaLabel, checked])).toEqual([
+    ...[
+      ['Kat', true],
+      ['Yük', false],
+    ],
+  ])
+})
+
 describe('an arrangement for everybody that changes while the table is open', () => {
   it('is on the screen, nothing of the one before with it, and is told; each once', async () => {
     const site = await open({ layout: ONE })
@@ -266,8 +301,7 @@ describe('an arrangement for everybody that changes while the table is open', ()
     await click(button(tr.columns_design))
     await act(() => vi.dynamicImportSettled())
     await flush()
-    // Longer than a press is not taken for.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 800)))
+    await longEnough()
     await click(button('Geri al'))
     await flush()
     await flush()

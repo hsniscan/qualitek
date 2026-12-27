@@ -2,7 +2,7 @@ import { Fragment, type ReactElement, type ReactNode } from 'react'
 import type { ArrangeEffect } from '../api/views-client.ts'
 import type { ArrangingSeen } from './design-state.ts'
 import type { Words } from './design-text.ts'
-import { isBesideGroup } from './layout-draft.ts'
+import { blocksIn, isBesideGroup, isGroup } from './layout-draft.ts'
 import { sayDesign } from './messages-design.ts'
 import { nameOf } from './removal-text.ts'
 
@@ -27,15 +27,42 @@ export function LayoutEffectPage(props: LayoutEffectPageProps): ReactElement {
   const { t, locale, effect, arranging } = props
   const { moved, hidden, shown, filledUnseen } = effect
   const say = sayDesign(locale)
-  const names = (all: ArrangeEffect['hidden']): ReactElement => (
+  const listed = (all: readonly string[]): ReactElement => (
     <p>
       {new Intl.ListFormat(locale === 'tr' ? 'tr' : 'en-GB', { type: 'conjunction' })
-        .formatToParts(all.map(({ label }) => nameOf(label, locale)))
+        .formatToParts(all)
         .map(({ type, value }, at) => (
           <Fragment key={at}>{type === 'element' ? <b>{value}</b> : value}</Fragment>
         ))}
     </p>
   )
+  /** What stands under one heading is told of on a line of its own, and the heading once. */
+  const names = (all: ArrangeEffect['hidden']): ReactElement => {
+    const paths = new Set(all.map(({ path }) => path))
+    const blocks = arranging === null ? [] : blocksIn(arranging.layout, arranging.draft)
+    const groups = blocks.filter(isGroup).flatMap(({ id, group, columns }) => {
+      const own = columns.filter(({ path }) => paths.has(path))
+      const heading = group === null ? '' : nameOf(group, locale)
+      const text =
+        own.length === columns.length
+          ? `, ${say('columns_in', { n: String(own.length) })}`
+          : `: ${own.map(({ label }) => nameOf(label, locale)).join(t('list_separator'))}`
+      return own.length === 0 ? [] : [{ id, heading, text, own }]
+    })
+    const grouped = new Set(groups.flatMap(({ own }) => own.map(({ path }) => path)))
+    const single = all.filter(({ path }) => !grouped.has(path))
+    return (
+      <>
+        {single.length === 0 ? null : listed(single.map(({ label }) => nameOf(label, locale)))}
+        {groups.map(({ id, heading, text }) => (
+          <p key={id}>
+            <b>{heading}</b>
+            {text}
+          </p>
+        ))}
+      </>
+    )
+  }
   /** "**WPS**, Diameter sütununun sağına geçer." */
   const goes = ({ path, label, after, within }: ArrangeEffect['moved'][number]): ReactElement => {
     const params = {
