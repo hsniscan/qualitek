@@ -132,7 +132,7 @@ Her parça kendi tarifini kodlanmadan önce alır; buradakiler bağlayıcı sın
 
 **6b-6: ortak düzen** (134, 145 ile 147). Herkes için sıra ve "herkes için gizle"; alan türde, sütun tabloda kalır, görünümün `layout` bölümü değişir ("6b-6'nın tarifi"). Öne alındı: hazır weld log'da kurallara bağlı olmadığı için kaldırılabilecek yedi alanın yalnız üçü (NOI no, NOI date, NOI result) tablonun sütunudur; kullanılmayan ötekileri ekibin önünden ancak bu parça kaldırır.
 
-**6b-3: kim görecek ve üç tür daha.** Etki sayfasında her dış rol için "Görmez", "Görür", "Görür ve yazar"; rolün yapamayacağı seçenek çizilmez. Var olan listeden seçenek, kişi, firma. Tek kaydetmede birkaç sütun (İş 8b ister): aralarında "sağına" sırası istekteki sırayla verilir, aynı sütuna iki niyet reddedilir.
+**6b-3: kim görecek ve üç tür daha** (149 ile 152; "6b-3'ün tarifi"). Tarifle değişen iki şey: kişi eklerken kendi seçeneklerini de yazar, birkaç sütunu birden eklemek İş 8b'ye kaldı. Etki sayfasında her dış rol için "Görmez", "Görür", "Görür ve yazar"; rolün yapamayacağı seçenek çizilmez. Var olan listeden seçenek, kişi, firma. Tek kaydetmede birkaç sütun (İş 8b ister): aralarında "sağına" sırası istekteki sırayla verilir, aynı sütuna iki niyet reddedilir.
 
 **6b-4: seçenek listeleri.** Yeni liste; madde ekleme, ad, kapatma (`active: false`), açma; silme yok. Kapalı seçenek yeni kayıtta sunulmaz, eskisinde okunur. Liste ortaktır, etki kullanan bütün tabloları sayar. Seçeneğin kimliğini anan yerler (`default`, hazır süzgeç, gösterge koşulu, `only_for`, kural, akış, şablon) alan gibi şemadan sayılır; anılan seçenek kapatılamaz, yeri söylenir. Kural tablosunda seçilmiş listeye madde eklenince, o kuralların yeni maddeyi kapsamadığı yazılır. Üstünde alan grubu kurulu liste (NDT yöntemleri, taraflar) yalnız ad değişikliğine açıktır. `settings.` ile başlayan varsayılanı doğrulayıcı bu parçada reddeder; bugün geçip türü yazılamaz yapar.
 
@@ -854,6 +854,110 @@ Testler: `libs/engine/tests/arrange/`, `tables/arrange.test.ts`, `db/tests/table
 - Gizli başlayan sütunun sayfasında ilk kutu "Herkes için gizli" der ("Yalnız tabloda yer kaplamasın" ters okunurdu); tek sütun gizlenince cümle tekildir. Adı buradan değişmeyen sütunun sayfasında iki kutu yoktur, o "Sıra ve görünüm"den gizlenir.
 - Haberi, o sayfa açıkken ortak düzeni kendisi değiştirmiş kişi görmez; sayfayı yeniden açınca kendi düzeni kalkmışsa ona da bir kez çıkar. "Sık satır" ve grup açmak da ilk kişisel değişiklik sayılır ve haberi kaldırır.
 
+## 6b-3'ün tarifi (28 Aralık 2026)
+
+Proje sahibi yedi taslak resmi onayladı (kararlar 149 ile 152). Üç adım; ilk ikisi birlikte (PR A, ekranda bir şey değişmez), üçüncüsü ayrı (PR B). Yetki ve göç işi olduğu için tasarım ve kod birer kez denetlenir.
+
+### Ne yapar
+
+- Sütun eklerken üç tür daha: **seçenek listesi**, **kişi**, **firma**. Seçenekler projedeki hazır bir listeden gelir ya da kişi onları o anda **kendisi yazar** (149; 6b-4'ten öne alındı, yalnız eklerken).
+- "Kaydetmeden önce" sayfasında her dış rol için "Görmez", "Görür", "Görür ve yazar". Baştaki hal hep "Görmez" (131 değişmedi).
+- **Olmayanlar:** tek kaydetmede birkaç sütun (151; İş 8b'ye kaldı, geri alma hep tek sütundur); kaydedilmiş listeye seçenek ekleme, ad, kapatma (6b-4); eklenmiş sütunun hakkını buradan değiştirme ("Roller"); birden çok seçenek (`many`), kişide rol süzgeci (`roles`), varsayılan değer.
+
+### Haklar nasıl yazılır
+
+Sunucu her **dış** rol için (ölçüt `isOutsideRole`) üç halden birini yazar; iç rollerde §4 aynen kalır.
+
+| Seçilen | `hidden_fields` | `readonly_fields` | `visible_fields` listesi varsa |
+| --- | --- | --- | --- |
+| Görmez (seçilmeyen de) | yazılır | yazılmaz | yazılmaz |
+| Görür | yazılmaz | **hep** yazılır | eklenir |
+| Görür ve yazar | yazılmaz | yazılmaz | eklenir |
+
+- "Görür" seçilince `readonly_fields`, rol bugün kaydı değiştiremese de yazılır. Gizlemenin türü okuyamayan role de yazılmasıyla aynı neden (§4): altı ay sonra o role değiştirme izni veren yönetici, eski sütunları da yazılır yapardı.
+- `editable_by` yine yazılmaz; hiçbir rolün **var olan** alandaki yetkisi değişmez.
+- **Kim seçilebilir:** yalnız bu kaydı bugün okuyabilen dış rol; "Görür ve yazar" yalnız kaydı ekleyebilen ya da değiştirebilen rolde. Hazır pakette weld log için bu yalnız Taşeron kalite sorumlusudur. Okuyamayan dış rol listede çizilmez, gizli yazılır.
+- Hak **alan** içindir, satır kapsamını açmaz: kendi firmasıyla sınırlı rol sütunu yalnız kendi firmasının kayıtlarında görür. Sayfa bunu söyler.
+
+### Kendi yazılan liste
+
+```json
+"option_lists": { "list_3f9a0c71be24": { "label": { "tr": "Shift", "en": "Shift" }, "module": "weld_log", "custom": true,
+  "items": [ { "id": "option_1", "label": { "tr": "Day", "en": "Day" } }, { "id": "option_2", "label": { "tr": "Night", "en": "Night" } } ] } }
+```
+
+- Kimliği sunucu üretir: `list_` ve 12 onaltılık hane; seçenekler `option_1`, `option_2`. İstekte kimlik kabul edilmez. `module`, kayıt türünün modülüdür. `label` sütunun ilk adıdır ve **hiçbir cevapta söylenmez**: sütunun adı değişince liste eski adla kalır, dış role eski adı söylerdi.
+- 2 ile 30 seçenek. Her seçeneğin ve sütunun adı aynı ölçütten geçer (`labelProblem`), bütün dillere aynı yazılır; aynı görünen iki seçenek reddedilir (`names.ts` ölçütü).
+- `custom: true` yalnız burada yazılır; paket dosyasında reddedilir (iki doğrulayıcı, alandaki `custom` gibi). Seçilecek listeler arasında **çıkmaz**: bir sütuna ait listedir.
+- Sütun kaldırılınca liste yerinde durur (arşivdeki alan onu anar), geri gelince yine odur. Eklemeyi geri almak üst belgeye döndüğü için listeyi de kaldırır.
+
+### Adım 1: şema ve hesap
+
+- **Şema, iki doğrulayıcı, `docs/03`:** `option_lists.*.custom` (yalnız `true`), paket yasağı. `field-places.test.ts` yeni yerleri ister.
+- **`tables/column.ts`:** `NewColumn` üç tür daha. `choice` ya `list` (hazır listenin kimliği) ya `options` (metinler) taşır, ikisi birden ya da hiçbiri reddedilir. `user` ve `party` ek değer taşımaz.
+- **`tables/plan.ts`:** `planAddColumn(definition, { view, column, open }, ids, compiled)`. `open`: `[{ role, may: 'see' | 'write' }]`, yoksa boş. `ids`: `{ field, list }`, ikisini de çağıran üretir. Liste sorunları `validation_failed` (`list`: `enum`), hak sorunları da (`open`: `enum` tanınmayan, iç ya da okuyamayan rol; `write` yazamayan rol; `uniqueItems`). Ret, rolün var olup olmadığını ayırmaz.
+- **Seçilebilecek listeler `columnLists(definition, view)`:** `custom` olmayan ve en az bir açık seçeneği olan listeler; kimlik, ad, açık seçeneklerin adları. Sahiplik denetimi (`ownership`) listeyi bu tabloda kabul etmiyorsa liste çıkmaz: seçilip kaydedilemeyen liste gösterilmez (bütün hazır tablolar ve listeler üzerinde sınanır).
+- **Etki** rolleri **sonuç tanımından** okur (bugünkü gibi) ve ayrıca `outside` taşır: her okuyan dış rol için ad, seçilebilenler (`may`: `see`, `write`), kapsam (`reach`: `own`, `assigned`, `all`) ve bugün ne olduğu. `readersOf` ikinci kez yazılmaz.
+- `outside-random.test.ts` içindeki "dış role söylenmez" sınaması, açılmayan roller için aynen; açılan rolde yalnız o alan, başka hiçbir şey söylenir.
+
+### Adım 2: göç ve rota
+
+- **Göç `0035_column_kinds.sql`:** `app_table_added_field` yeniden yazılır (`create or replace`), başka işlev değişmez. Tablo açmaz, kilit almaz.
+  - Türlere `choice`, `user`, `party` girer; `options` yalnız `choice` içinde ve zorunludur. `many`, `roles`, `default`, `required` ve listede olmayan her anahtar reddedilir.
+  - `option_lists` ya birebir aynıdır (o zaman `options`, önceki belgede var olan ve `custom` olmayan bir listeyi gösterir) ya da tam bir yeni liste eklenmiştir: kimliği `^list_[0-9a-f]{12}$`, `custom: true`, modülü türünkiyle aynı, 2 ile 30 seçenek, seçenek yalnız `id` ve `label` taşır, kimlikler tekrarsız, adlar bütün dillerde 1 ile 60 harf, ve yeni alan onu gösterir.
+  - Dış rol için üç hal tabloda yazdığı gibi: `hidden` varsa `readonly` ve `visible` yoktur; `hidden` yoksa rol türü okuyabiliyor olmalı, `visible_fields` listesi varsa alan içinde olmalı, `readonly` yoksa rolün `create` ya da `update` izni olmalı. Alan üç listeden çıkarılınca kalan, önceki rolle birebir aynıdır. İç rolde `readonly` yazılmış alan reddedilir.
+  - Yönetici hangi rolü açmak istediğini veri tabanı bilmez: hatalı sunucu en çok, sayfada seçilmemiş bir role **boş** bir sütunu açar; aynı kişi bunu "Roller"den yapabilir ve görür.
+- **Rota:** `POST .../views/:viewId/columns` gövdesi isteğe bağlı `open` taşır; yoksa bugünkü gibi hepsi gizli (eski sekme). `impact` `open` değerini saklar; aynı istek, `column` **ve** `open` aynıysa aynı istektir. `GET .../design` ayrıca `lists` taşır.
+- Geri alma, kaldırma, geri getirme ve ad değiştirme yeni türlerde de çalışır: `takenAway`, arşivin `roles` bölümü `readonly_fields` listesini zaten saklar (0033). Her tür için bir veri tabanı testi.
+- **Yazma yolu değişmez.** `choice`, `user`, `party` hücresi, süzgeci ve geçmişi bugün vardır; eklenmiş alanla sınanır. Firma sütunu kaydın sahibini (`party_field`) değiştirmez ve kaydı kimseye açmaz: `party_access` ve kapsam hesabı bu alana bakmaz, sınanır.
+
+### Adım 3: ekran
+
+| Yer | İçinde |
+| --- | --- |
+| **Form** | "Ne yazılacak" altında yedi tür; yeniler "Seçenek listesi" (listeden seçilir), "Kişi" (projedeki kişiler), "Firma" (projedeki firmalar). Seçenek listesinde "Seçenekler nereden gelsin?": "Hazır bir liste" (projede var olan), "Kendim yazacağım" (yalnız bu sütun için) |
+| **Hazır liste** | Seçilmemişse "Liste seçin", seçilmişse adı, seçenekleri ve "Listeyi değiştir". Sayfa: "Hangi listeden seçilsin?", "Sütunda bu listedeki seçeneklerden biri seçilir.", arama (liste ya da seçenek adı), satırda ad ve ilk üç seçenek ("ve 5 seçenek daha"); "Geri dön", "Bu listeyi kullan". Geri dönünce formda yazılanlar durur |
+| **Kendi listesi** | "Seçenekler": kutular, sıra (tutamaç ve klavye), "Çıkar", "Seçenek ekle"; Enter yeni kutu açar. "Bu sütunda yalnız buradaki seçenekler seçilebilir. Sütun boşken geri alıp düzeltebilirsiniz." Boş kutu gönderilmez |
+| **"Kaydetmeden önce"** | Bugünkü bölümler; "Görür ve yazar" başlığı "Kendi firmanızda görür ve yazar" olur (yazamayan iç rol "Kendi firmanızda görür, yazamaz"). Sonra "Dış firmaların rolleri": "Siz açmadıkça görmezler. İsterseniz şimdi açın; “Roller” sayfasından sonra da değişir." ve her rol için seçim kutusu; yapamayacağı seçenek çizilmez, açılan satır renkli. Firma türünde "Kaydı o firmaya açmaz, yalnız bilgidir." |
+| **Açılan role göre notlar** | `own`: "**Taşeron kalite sorumlusu** yalnız kendi firmasının kayıtlarında görür ve yazar." (`see` ise "görür"). `assigned`: "yalnız kendisine atanan kayıtlarda". Firma türünde ve yazarken: "Firma seçerken projedeki **bütün firmaların adını** görür." (150). Kişi türünde, kapsamı `own` olan ve yazan rolde: "Kişi seçerken yalnız kendi firmasının kişilerini görür." |
+
+- Akış `design-run.ts` içindeki tek akıştır. `open`, `add` değişikliğinin parçasıdır ve **özet sayfasında** değişir; sayfa yeniden sorulmaz, notlar etkinin `outside` değerinden çizilir. Onay o anda ekranda duran seçimle gider.
+- İstek kimliği değişikliğe bağlıdır: `open` değişirse yeni kimlik. Kaydın sonucu bilinmiyorken (`isUnsettled`) seçim kutuları kapalıdır: yoksa aynı sütun iki kez eklenirdi.
+- Tanım bu arada değiştiyse özet yenilenir; hâlâ seçilebilen haklar durur, seçilemeyen "Görmez"e döner ve bu söylenir.
+- Yazılmış seçenekler, seçilmiş liste ve açılmış haklar kapatırken sorulur (`isKept`).
+
+### 6b-3'ün kabul ölçütleri
+
+- [ ] **K44** Üç yeni tür eklenir, hücrede, yeni satırda ve telefonda yazılır, süzülür, geçmişte adıyla okunur; boşken geri alınır, kaldırılıp geri gelir. Onaysız istek hiçbir şey yazmaz.
+- [ ] **K45** Seçilmeyen her dış rol sütunu hiçbir cevapta duymaz (`outside.db.test.ts`); liste adı ve seçenekleri de. Açılan rol yalnız o sütunu fazladan görür.
+- [ ] **K46** "Görür" seçilen rol yazamaz; elle atılmış yazma isteği de reddedilir; role sonradan değiştirme izni verilince de. "Görür ve yazar" yalnız kendi kapsamındaki kayda yazar.
+- [ ] **K47** Yazamayan role "write", okuyamayan, iç ya da olmayan role her hak reddedilir; retler birbirinden ayrılmaz.
+- [ ] **K48** Kendi yazılan liste yalnız o sütundadır: seçilecek listelerde çıkmaz, adı hiçbir cevapta geçmez, geri alınca kalkar, sütun arşivdeyken durur.
+- [ ] **K49** Göç işlevi tarifin dışındaki her farkı `invalid_patch` ile geri çevirir: var olan listenin değişmesi, iki liste, kullanılmayan liste, `many`, `roles`, iç rolde `readonly`, yazma izni olmayan dış rolde yazılır alan, başka alanın hakkı.
+- [ ] **K50** Hiçbir rolün var olan alandaki hakkı, hiçbir kayıt ve başka tablo değişmez. Firma sütunu kaydı kimseye açmaz.
+- [ ] **K51** `open` taşımayan eski istek bugünkü gibi çalışır; aynı istek iki kez uygulanmaz; `open` farklıysa `conflict`.
+- [ ] **K52** Seçilecek her liste gerçekten kaydedilebilir (bütün hazır tablolar).
+- [ ] **K53** Ekran klavyeyle ve telefonda (375) kullanılır; form, liste ve özet 0,2, kaydetme 1 saniyenin altındadır (100.000 kayıt).
+
+**Bozma testleri:** açılmayan role `hidden_fields` yazılmazsa K45; "Görür"de `readonly_fields` yazılmazsa K46; `write` yazamayan role verilirse K47; `custom` liste seçileceklerde çıkarsa K48; göç dış rolün üç halini sormazsa K49; `open` aynılıktan çıkarsa K51 düşmelidir.
+
+Testler: `tables/column.test.ts`, `plan.test.ts`, `open.test.ts`, `outside-random.test.ts`, `db/tests/table-column-kinds.test.ts`, `projects/tables/kinds.db.test.ts`, `outside.db.test.ts`, web'de `column-draft.test.ts` ve `kinds-pages.test.tsx`, tarayıcıda `e2e/tests/table-kinds.spec.ts`.
+
+### 6b-3'ün deneme senaryosu
+
+1. TEST-001'de Weld log'da "Sütunlar", "Tabloyu düzenle", "Sütun ekle". Adı "Shift", "Seçenek listesi", "Kendim yazacağım": Day, Night. "Devam".
+2. Özette Taşeron kalite sorumlusu için "Görür ve yazar" seçin, notu okuyun, "Herkes için ekle".
+3. Bir kaynağın Shift hücresinden Night seçin; süzgeçte de görün.
+4. Taşeron olarak girin: kendi firmasının kaynaklarında Shift görünür ve yazılır. İşveren olarak girin: Shift yoktur.
+5. Aynı yolla "PWHT company" adında bir firma sütunu ekleyin; notta bütün firmaların adını göreceği yazar.
+
+### 6b-3'ün bilinen sınırları
+
+- Kendi yazılan listeye sonradan seçenek eklenemez, adı değişmez (6b-4). Sütun boşken geri alınıp yeniden eklenir; doluysa kaldırılıp yenisi açılır.
+- Hazır liste ortaktır: 6b-4'te kapatılan ya da adı değişen seçenek bu sütunda da öyle olur.
+- Firma sütununu yazan taşeron bütün firmaların adını görür (150); hücrede yazılı firma adını sütunu gören herkes okur. Kişi sütununda, kişi listesi rolün bugünkü kapsamıyladır.
+- Bir sütun bu türlerden biriyle eklendikten sonra eski sunucuya dönülmez: eski şema `custom` listeyi, eski göç işlevi yeni türün geri alınmasını tanımaz.
+
 ## Parçalar
 
 Bu sırayla; her parça ayrı denetlenir ve yayımlanır. Adlar eski kayıtlar bozulmasın diye değişmedi.
@@ -863,7 +967,7 @@ Bu sırayla; her parça ayrı denetlenir ve yayımlanır. Adlar eski kayıtlar b
 | 1 | **6b-1** | Yazılanın korunması (ayrı yayım), sütun ekle, doldur, boşsa geri al; dört tür | 600 + 2.000 | Sıkı |
 | 2 | **6b-2** | Ad değiştir, kaldır (arşiv), geri getir; yedi adım, iki görünen yayım | 4.500 | Sıkı |
 | 3 | **6b-6** | Ortak sıra ve herkes için gizleme; üç adım, iki yayım | 2.200 | Göç ve kayıt: birer kez; ekran: bir kez |
-| 4 | **6b-3** | Eklerken dış role açma, üç tür daha, birkaç sütun birden | 1.600 | Sıkı (yetki) |
+| 4 | **6b-3** | Eklerken dış role açma, üç tür daha, kendi seçeneklerini yazma; üç adım, iki yayım | 2.200 | Sıkı (yetki) |
 | | *Kayıt detayı* | İş 7; bu kararın parçası değil, sıradaki yeri burasıdır | | |
 | 5 | **6b-4** | Seçenek listeleri; 2. aşamanın sonunda | 1.400 | Olağan |
 | 6 | **6b-5** | Kaynakçı yerleri ve alan grubu; 2. aşamanın sonunda | 1.500 | Sıkı (veri) |
@@ -899,6 +1003,8 @@ Sütun türünü değiştirme; zorunluluk ve varsayılan; formül ve toplam; dos
 27 Aralık 2026 (6b-2; kararlar 142 ile 144): 142. Sütun listesinde ok her satırda durur; adı bu parçada değişmeyen sütun açılınca nedeni yazar. 143. Kaldırılmış sütun geri gelince kendi firmanın rolleri, sonradan açılmış olan da, onu görür; dış roller yalnız eskiden de görüyorsa. 144. NDT rules "Note" ve isometric "Area" bu parçada kaldırılamaz, program nedenini yazar.
 
 27 Aralık 2026 (6b-6; kararlar 145 ile 148): 145. Herkes için gizlenen sütunu isteyen kendi ekranında açar. 146. Ortak düzen değişince herkes ona geçer, kişilerin kendi sırası ve gizlemeleri kalkar (öneri, kişinin sırasının kalmasıydı). 147. On taslak resim ve "tablodan çıkar" yerine "herkes için gizle" adı. 148. Sıra: 6b-6, 6b-3, kayıt detayı; 6b-4 ve 6b-5, 2. aşamanın sonuna.
+
+28 Aralık 2026 (6b-3; kararlar 149 ile 152): 149. Seçenek listesi sütununda kişi kendi seçeneklerini de yazar. 150. Firma sütunu taşerona yazmaya açılınca bütün firmaların adını göreceği söylenir, karar yöneticinindir. 151. Birkaç sütunu birden eklemek Excel dosyası yüklemeye kaldı. 152. Yedi taslak resim onaylandı.
 
 ## Kodlanınca güncellenecekler
 
