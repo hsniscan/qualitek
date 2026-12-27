@@ -134,6 +134,8 @@ export interface Done {
   readonly counts?: LayoutCounts | undefined
   readonly field: string
   readonly patchId: string
+  /** Of another arrangement: the columns that stand elsewhere now. */
+  readonly moved?: readonly string[]
 }
 
 export interface DesignSeen {

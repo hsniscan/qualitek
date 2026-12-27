@@ -259,6 +259,14 @@ export function movesIn(layout: TableLayout, draft: LayoutDraft): LayoutMoves {
   }
 }
 
+/** Every column that stands elsewhere for that: of a heading that was moved all of them. */
+export function movedPaths(layout: TableLayout, draft: LayoutDraft): readonly string[] {
+  const { blocks, columns } = movesIn(layout, draft)
+  return blocksIn(layout, draft).flatMap((block) =>
+    block.columns.map(pathOf).filter((path) => blocks.has(block.id) || columns.has(path)),
+  )
+}
+
 /** Null: that would leave no column in the table. `mine`: what is on their screen, asked for only then. */
 export function draftAfter(
   layout: TableLayout,

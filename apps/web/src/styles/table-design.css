@@ -210,6 +210,10 @@ button.design-row {
   padding-top: 0;
 }
 
+.design-part:last-child {
+  border-bottom: 0;
+}
+
 .design-part h3 {
   margin: 0 0 var(--space-1);
   font-size: var(--text-md);
