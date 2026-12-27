@@ -760,19 +760,20 @@ Görünümün yeni ve isteğe bağlı bölümünde (`view_grid.layout`), tanım�
 - **`columns` listesine dokunulmaz.** §9 "yalnız görünümün listesi değişir" diyordu. Üç neden: `columns` bir grubu tek öge yazar (`group:sides`, ekranda Side 1 ve Side 2); başka modülün kattığı sütun (`extensions`) o listede hiç yoktur; listeden düşen sütun, kişinin kendi ekranında da açılamazdı.
 - `order` ve `hidden`, tablonun **açılmış** sütunlarının yollarıdır (`side_1.heat_no`, `welders[0]`), kişisel düzendekiyle aynı. Sıra `columns`'ınkiyle aynıysa `order` boş yazılır.
 - **`id`** her kaydedişte sunucunun ürettiği 12 onaltılık hanedir. Kişisel düzen hangi `id` üstüne kurulduğunu taşır; başkasıysa sırası ve gizlemeleri sayılmaz. Kimsenin satırına topluca yazılmaz. "Hazır düzene dön" de bölümü silmez, `order` ve `hidden` boş, yeni bir `id` yazar: silseydi eski kişisel düzenler geri dönerdi. Geri alma ise eski belgeyi, dolayısıyla eski `id` değerini getirir: bu arada kendi düzenini yeniden kaydetmemiş kişinin düzeni de geri gelir.
-- **Tabloda olmayan ad hata değildir, bir şey söylemez.** Sütun kaldırılınca düzende adı kalır; geri gelince eski yerine ve gizliliğine döner. Bu yüzden arşivin `places` bölümü, `CLEANED_PLACES` ve 0033'ün işlevleri değişmez. Yeni alanın kimliği rastgele olduğu için eski adla çakışmaz. Düzende listelenmeyen sütun (sonradan eklenen, geri gelen), `columns`'ta solunda durduğu sütunun yanına girer.
+- **Tabloda olmayan ad hata değildir, bir şey söylemez.** Sütun kaldırılınca düzende adı kalır; geri gelince eski yerine ve gizliliğine döner. Bu yüzden arşivin `places` bölümü, `CLEANED_PLACES` ve 0033'ün işlevleri değişmez. Yeni alanın kimliği rastgele olduğu için eski adla çakışmaz. Düzen yeniden kaydedilirken **bugün sütun olmayan adlar** eski solundakinin yanında ve gizliliğiyle taşınır; yalnız hazır düzene dönülürse (sıra hazır, gizli yok) onlar da silinir.
+- **Düzende listelenmeyen sütun** (sonradan eklenen), `columns`'ta solunda durduğu şeyin sağına girer. Solundaki dondurulmuşsa kayan bölümün başına, grupsa grubun ekrandaki **son** bloğunun sağına. Komşu, arşivdekiler de yerindeymiş gibi düşünülen listeden bulunur (`list-order.ts`, 6b-2'deki gibi): komşusu kaldırılan sütun yerinden oynamaz.
 - Paket dosyası `layout` taşıyamaz (iki doğrulayıcı, `custom` gibi): hazır sıra `columns`'tır.
 - Tanımdaki `layout` olduğu gibi hiçbir cevaba konmaz: içinde kişinin görmediği ya da kaldırılmış sütunun adı olabilir.
 
 ### Adım 1: şema, hesap, görünümün cevabı
 
-- **Şema ve iki doğrulayıcı:** `layout` yalnız `view_grid` içinde; üç anahtar da zorunlu, `id` `^[0-9a-f]{12}$`, listeler tekrarsız ve en çok 200 yol. Yolun var olup olmadığı **sorulmaz**. `docs/03` ve `tools/` aynı işte. `field-places.test.ts` yeni yeri "alan değildir" listesinde, nedeniyle ister.
+- **Şema ve iki doğrulayıcı:** `layout` yalnız `view_grid` içinde; üç anahtar da zorunlu, `id` `^[0-9a-f]{12}$`, listeler tekrarsız ve en çok 400 yol (sınırı aşan eski adlar taşınmaz). Yolun var olup olmadığı **sorulmaz**. `docs/03` ve `tools/` aynı işte. `field-places.test.ts` yeni yeri "alan değildir" listesinde, nedeniyle ister.
 - **Tek hesap:** `arrangement.ts` içindeki blok ve sıra işlevleri (`blocksOf`, `inOrder`, `arrangedBlocks`) `libs/engine/src/arrange/` altına taşınır; web onları `@qualitek/engine/arrange` yolundan alır (`./records` gibi). İkinci bir kopya yazılmaz. Üst başlık altındaki komşular bölünmez.
 - **Derleme:** `compileAccess` tablonun `columns` listesini ortak sıraya koyar, gizli başlayanı `startsHidden` ile işaretler. `withNeeded` bundan sonra, bugünkü gibi çalışır. "Tabloyu düzenle"nin listesi ve "sağında" yerleri de ortak sıradadır; grup, ilk sütununun yerinde durur.
 - **Görünümün cevabı:** sütunda `hidden: true` (yalnız kişinin gördüğü sütunda), cevapta `layout`: geçerli `id` ya da `null`. `ANSWER_FORM` artar.
-- **`planArrange(definition, { view, order, hidden }, id, compiled)`** (`tables/arrange.ts`), saf: yama, yeni tanım ve etki ya da ret.
+- **`planArrange(definition, { view, order, hidden }, id, compiled, model)`** (`tables/arrange.ts`; `model`: kayıt modeli), saf: yama, yeni tanım ve etki ya da ret.
   - `order` taşınabilen bütün sütunları birer kez saymalı, `hidden` onlardan olmalı; yoksa `validation_failed`. Sunucu sırayı blokları bölmeden yeniden kurar ve onu yazar.
-  - Reddedilenler: yeni kayıtta gereken sütunu gizlemek, görünen son sütunu gizlemek, hiçbir şeyi değiştirmemek (`same`). "Gereken": zorunlu, kendi varsayılanı olmayan ve satırda yazılan alan (`isNeeded` ile aynı ölçüt, kişiye bakmadan) ve tabloya satır eklenebiliyorsa. Bir alan birkaç sütundaysa hepsi gereklidir.
+  - Reddedilenler: yeni kayıtta gereken sütunu gizlemek, görünen son sütunu gizlemek, hiçbir şeyi değiştirmemek (`same`). "Gereken": `isNeeded` işlevinin kişiye bakmayan bölümü (zorunlu, varsayılanı ve koşulu yok, dosya değil) ayrı bir işleve çıkar ve ikisi onu kullanır; ikinci bir ölçüt yazılmaz. Kendi firmasının kendiliğinden yazılması istisnası kişiye bağlıdır, burada sayılmaz: Firma gereklidir. Yalnız satır eklenebilen tabloda sorulur (`edit: "inline"`, kalıcı süzgeci yok). Bir alan birkaç sütundaysa hepsi gereklidir.
   - Etki: `moved` (taşınan blok ve yeni solu), `hidden`, `shown` (yeniden açılan), `filledUnseen` (gizlenenlerden `new_row.carry` ile kendiliğinden gelenler). Taşınan, en az sayıda blok oynatılarak bulunur: bir sütunu öne almak ötekileri "taşındı" saymaz.
 
 ### Adım 2: göç, rota, kişisel düzen
@@ -781,9 +782,12 @@ Görünümün yeni ve isteğe bağlı bölümünde (`view_grid.layout`), tanım�
 - **Rota:** `POST .../views/:viewId/layout`, gövde `{ id, person, baseVersionId, order, hidden, confirmed }`, türü `roles`; akış `changeTable`, eylem `arrange_columns`. Onaysız istek etkiyi döndürür. Aynı istek, `order` ve `hidden` aynıysa aynı istektir. Geri alma bugünkü `columns/revert`. `impact` içinde `field` yalnız sütun eylemlerinde zorunludur; bu eylem `view`, `type`, istenen düzen ve üç sayı taşır.
 - **`GET .../design`** ayrıca `layout: { columns, hidden, ready }` taşır: ortak sırada bütün sütunlar (yol, ad, üst başlık, dondurulmuş mu, gerekli mi), gizli olanlar ve hazır sıra. `undo.is` `arrange` olabilir, `label` yerine sayıları taşır.
 - **Kişisel düzen** (`views/arrangement.ts`), göç istemez:
-  - Kayıt ve gövde `layout` taşır: kişinin ekranındaki cevabın `id` değeri ya da `null`. Sunucu onu geçerlisiyle değiştirmez: araya ortak düzen girdiyse kayıt eski sayılır, doğrusu budur.
-  - `hidden: null` "ortak düzendeki gibi" demektir. Kişi bir kutuya dokununca **bütün** gizli sütunlar yazılır; boş liste "hepsi açık"tır ve `null` ile karışmaz.
-  - Okurken `layout` geçerli değilse `hidden: null`, `order: []` döner, `open` ve `dense` kalır; bir şey gerçekten geçersiz olduysa `wasReset: true` eklenir. Bu bölümden önce yazılmış satırda `layout` yoktur, `null` sayılır: ortak düzen hiç kurulmamış tabloda herkesin düzeni bugünkü gibi durur.
+  - Kayıt ve gövde iki yeni ve **isteğe bağlı** değer taşır: `layout` (kişinin ekranındaki cevabın `id` değeri; yoksa `null`) ve `shown` (yoksa boş).
+  - **Ortak düzenden yalnız fark saklanır:** `hidden` kişinin ayrıca gizlediği, `shown` herkes için gizliyken kişinin açtığıdır. Tam liste saklansaydı, kişinin o gün görmediği sütun rolü genişleyince ya da arşivden dönünce onda açık sayılırdı.
+  - **Cevapta `arrangement.hidden` bugünkü gibi hep dizidir** ve çözülmüştür: gizli başlayanlar, eksi `shown`, artı `hidden`; yalnız kişinin gördüğü sütunlar. `null` gönderilmez: açık duran eski sekme cevabı okuyamaz, hiçbir tablo açılmazdı. Eklenen her değer (`wasReset`, sütundaki `hidden`, `layout`) eski ekranın görmezden geldiği yeni bir addır.
+  - Okurken `layout` geçerli değilse `hidden`, `shown` ve `order` sayılmaz, `open` ve `dense` kalır; bir şey gerçekten geçersiz olduysa `wasReset: true` eklenir.
+  - **Yazarken** sunucu gelen `layout` değerini geçerlisiyle değiştirmez: araya ortak düzen girdiyse kayıt eski sayılır, doğrusu budur. Saklı satır geçerli `id`'yi taşıyorsa, eski `id` ile gelen kayıt yazılmaz (cevap yine olağandır): beklemiş bir istek, kişinin yeni düzen üstüne kurduğunu ezmez.
+  - Web bu adımda yalnız bu iki değeri okuyup gönderir (`views-client.ts`, `arrangement.ts`); ekranda bir şey değişmez. Bu bölümden önce yazılmış satırda `layout` yoktur, `null` sayılır: ortak düzen hiç kurulmamış tabloda herkesin düzeni bugünkü gibi durur.
 
 ### Adım 3: ekran
 
@@ -799,7 +803,7 @@ Görünümün yeni ve isteğe bağlı bölümünde (`view_grid.layout`), tanım�
 | **"Sütunlar" penceresi** | Gizli sütunda "herkes için gizli" ya da "sizde gizli"; "Baştaki düzene dön" yerine "Ortak düzene dön"; alttaki cümle "Sütunları ve ortak düzeni değiştirin." |
 
 - Akış `design-run.ts` içindeki tek akıştır: `Change`'e `arrange` eklenir; `SAVING`, `DONE`, `CHANGE_KEYS` tabloları da. Taslak `layout-draft.ts` (saf), sayfa `LayoutPage.tsx`, metin `messages-layout.ts`.
-- "Kendi ekranımdaki düzeni al": kişinin sırası ve gizlemeleri taslağa geçer. Kendi rolünden gizli sütunun yeri ve kutusu değişmez; gereken sütun gizliyse açık gelir ve bu söylenir.
+- "Kendi ekranımdaki düzeni al": kişinin **o andaki** sırası ve gizlemeleri taslağa geçer. Güncel düzen bugün yalnız `GridPanel` içindeki durumdadır, panele tablonun okunduğu andaki gider; bu yüzden `TableWindows` düzeyine çıkarılıp panele verilir. Kendi rolünden gizli sütunun yeri ve kutusu değişmez; gereken sütun gizliyse açık gelir ve bu söylenir.
 - Sürükleme işaretçi olaylarıyla yazılır, bağımlılık eklenmez: yalnız tutamaçtan başlar (telefonda liste kayar), kenarda liste kendiliğinden kayar, Escape bırakır. Taşımanın sonucu sesli okunur (`columns_place`), odak taşınan satırda kalır.
 - Taslak değişmişken geri dönmek ya da kapatmak sorar (`isKept`). Tanım bu arada değiştiyse taslak kalır, yeni sütunlar yerine girer, kalkanlar düşer ve bu söylenir; özet yeniden gösterilmeden onay gitmez.
 - Kişinin açık tablosu bugünkü damga yolundan yenilenir; formu değişmeyen pencere kilitlenmez.
@@ -807,17 +811,17 @@ Görünümün yeni ve isteğe bağlı bölümünde (`view_grid.layout`), tanım�
 ### 6b-6'nın kabul ölçütleri
 
 - [ ] **K34** Ortak sıra ve gizleme, kendi düzeni olmayan herkeste görünür; dış rolde de, yalnız kendi gördüğü sütunlarla. Onaysız istek hiçbir şey yazmaz.
-- [ ] **K35** Düzen değişince kişisel sıra ve gizleme kalkar, `open` ve `dense` kalır, haber bir kez çıkar. Düzen değişirken yolda olan kişisel kayıt yeni düzeni bozmaz.
-- [ ] **K36** Kişi herkes için gizli sütunu kendi ekranında açar, bütün sütunları açık da tutabilir; başkasının cevabı değişmez.
+- [ ] **K35** Düzen değişince kişisel sıra ve gizleme kalkar, `open` ve `dense` kalır, haber bir kez çıkar. Düzen değişirken yolda olan kişisel kayıt ne yeni düzeni ne kişinin onun üstüne kurduğunu bozar.
+- [ ] **K36** Kişi herkes için gizli sütunu kendi ekranında açar, bütün sütunları açık da tutabilir; başkasının cevabı değişmez. O sırada göremediği gizli sütun, rolü genişleyince ya da arşivden dönünce onda da gizli başlar.
 - [ ] **K37** Geri alma eski düzeni ve bu arada yeniden kaydedilmemiş kişisel düzenleri getirir. "Hazır düzene dön" eskilerini getirmez.
 - [ ] **K38** Hiçbir kayıt, rol, süzgeç, form ve başka tablo değişmez; `columns` birebir aynı kalır. Göç işlevi `layout` dışındaki her farkı `invalid_patch` ile geri çevirir.
 - [ ] **K39** Gerekli, dondurulmuş ve son görünen sütun gizlenemez; ret elle atılmış istekte de gelir.
-- [ ] **K40** Düzende adı olan sütun kaldırılıp geri getirilince eski yerine ve gizliliğine döner; araya eklenen sütun yerini bozmaz. Grup hiçbir sırada bölünmez (rastgele sınama).
+- [ ] **K40** Düzende adı olan sütun kaldırılıp geri getirilince eski yerine ve gizliliğine döner, arada düzen yeniden kaydedilse de. Eklenen sütun seçilen yerin sağındadır: solundaki dondurulmuş, grup ya da taşınmış olsa da; o komşu kaldırılınca yerinden oynamaz. Grup hiçbir sırada bölünmez (rastgele sınama).
 - [ ] **K41** Hiçbir cevap, kişinin görmediği ya da kaldırılmış sütunun adını düzen yüzünden söylemez: böyle bir adı taşıyan düzenin cevabı, taşımayanınkiyle aynıdır (`outside.db.test.ts`).
-- [ ] **K42** Rolleri değiştiremeyen, başka projedeki ve arşivli projedeki istek reddedilir; aynı istek iki kez uygulanmaz.
+- [ ] **K42** Rolleri değiştiremeyen, başka projedeki ve arşivli projedeki istek reddedilir; aynı istek iki kez uygulanmaz. Bu sürümden önce açılmış sekme tabloyu okumayı ve düzenini kaydetmeyi sürdürür (eski cevap şemasıyla ve eski gövdeyle sınanır).
 - [ ] **K43** Sürükleme, "Taşı", klavye ve telefon aynı sonucu verir; 86 sütunda taslakta taşıma 0,2, özet ve kaydetme 1 saniyenin altındadır.
 
-**Bozma testleri:** `id` karşılaştırması kalkarsa K35; `hidden: null` ile `[]` birleşirse K36; "hazır düzen" bölümü silerse K37; göç işlevi `columns` farkına izin verirse K38; gereken sütun denetimi kalkarsa K39; `layout` cevaba olduğu gibi konursa K41 düşmelidir.
+**Bozma testleri:** `id` karşılaştırması kalkarsa K35; `shown` saklanmazsa ya da tam liste saklanırsa K36; bugün sütun olmayan adlar taşınmazsa K40; eski `id` ile gelen kayıt yazılırsa K35; "hazır düzen" bölümü silerse K37; göç işlevi `columns` farkına izin verirse K38; gereken sütun denetimi kalkarsa K39; `layout` cevaba olduğu gibi konursa K41 düşmelidir.
 
 Testler: `libs/engine/tests/arrange/`, `tables/arrange.test.ts`, `db/tests/table-layout.test.ts`, `projects/tables/layout.db.test.ts`, `arrangement.db.test.ts`, web'de `layout-draft.test.ts` ve `layout-pages.test.tsx`, tarayıcıda `e2e/tests/table-layout.spec.ts`.
 
@@ -835,7 +839,6 @@ Testler: `libs/engine/tests/arrange/`, `tables/arrange.test.ts`, `db/tests/table
 - Haberde "Tamam"a basan ya da ekranını yeniden değiştiren kişinin eski düzeni, geri almayla dönmez.
 - Gizli sütun yeni satıra önceki satırdan ya da bağdan gelmeyi sürdürür (karar 139'un aynısı, artık herkes için); özet bunu söyler.
 - Yöneticinin kendi rolünden gizli sütunun adı, "Tabloyu düzenle"nin bugünkü listesindeki gibi burada da görünür.
-- Eski açık sekme, kişinin yeni sekmede kurduğu düzenin üstüne eski `layout` ile yazarsa kişi haberi yeniden görür (son yazan kazanır, karar 0021).
 
 ## Parçalar
 
