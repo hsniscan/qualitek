@@ -838,6 +838,10 @@
         "module": {
           "$ref": "#/$defs/module_ref"
         },
+        "custom": {
+          "const": true,
+          "description": "The list was written in the project for one added field and came with no package (decision 0031, 6b-3): no other field is offered it, and its label is not told to anybody. A package cannot carry it."
+        },
         "items": {
           "type": "array",
           "minItems": 1,

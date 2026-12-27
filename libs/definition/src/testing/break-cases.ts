@@ -10,6 +10,7 @@ import { LIMIT_CASES, POSITIVE_CASES, ROLLUP_CASES } from './break-cases-checks.
 import { OWNERSHIP_CASES, VIEW_CASES } from './break-cases-ownership.ts'
 import { ARCHIVED_CASES } from './break-cases-archived.ts'
 import { CELL_ENTRY_CASES } from './break-cases-cell-entry.ts'
+import { CUSTOM_LIST_CASES } from './break-cases-custom-lists.ts'
 import { DESCRIPTION_CASES } from './break-cases-descriptions.ts'
 import { LAYOUT_CASES } from './break-cases-layout.ts'
 import { PLACE_CASES } from './break-cases-places.ts'
@@ -37,6 +38,7 @@ export const DEFINITION_CASES: readonly DefinitionCase[] = [
   ...CELL_ENTRY_CASES,
   ...ARCHIVED_CASES,
   ...LAYOUT_CASES,
+  ...CUSTOM_LIST_CASES,
 ]
 
 // ----------------------------------------------------------------------------- raw-file cases

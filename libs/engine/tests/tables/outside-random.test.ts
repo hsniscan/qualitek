@@ -10,19 +10,21 @@ import {
   isOutsideRole,
   planRenameColumn,
 } from '../../src/index.ts'
-import type { NewColumn } from '../../src/index.ts'
+import type { NewColumn, OutsideRole } from '../../src/index.ts'
 import { shuffled } from '../arrange/support.ts'
 import { random } from '../db/random-world.ts'
 import type { Random } from '../db/random-world.ts'
-import { change, readRealDefinition, role } from '../support.ts'
+import { change, readRealDefinition, role, THEM } from '../support.ts'
 import { named } from '../view-fixture.ts'
 import {
+  accessOf,
   added,
   compiled,
   everythingToldTo,
   FIELD,
   gone,
   JOINTS,
+  LIST,
   OTHER_FIELD,
   returned,
   withoutField,
@@ -50,9 +52,17 @@ const COLUMNS: readonly (Partial<NewColumn> & { readonly type: NewColumn['type']
   { type: 'number', unit: 'mm', decimals: 1 },
   { type: 'date', happened: true },
   { type: 'boolean' },
+  { type: 'choice', list: 'zones' },
+  { type: 'choice', options: ['SECRET day', 'SECRET night'] },
+  { type: 'user' },
+  { type: 'party' },
 ]
+/** The ready packages have lists of their own. */
+const READY_COLUMNS = COLUMNS.filter((one) => !('list' in one))
+const SOMEBODY = '00000000-0000-4000-8000-0000000000dd'
 const VALUES: Readonly<Record<NewColumn['type'], unknown>> = {
   ...{ text: 'SECRET', number: 4.5, date: '2026-12-26', boolean: true },
+  ...{ choice: 'option_1', user: SOMEBODY, party: THEM },
 }
 const OPTIONAL = ['tester', 'piece', 'zone', 'ways', 'size', 'span', 'made_on', 'remarks', 'gang']
 const KINDS = ['client', 'subcontractor', 'third_party', 'any', 'main_contractor']
@@ -78,6 +88,23 @@ function outsider(next: Random): object {
       : { hidden_fields: { joint: some(next, OPTIONAL, 0.2) } }),
     readonly_fields: { joint: some(next, OPTIONAL, 0.2) },
   })
+}
+
+/** What was said, without what is said of the added column: the column itself, its name in a list, its own options. */
+function besidesTheField(text: string): unknown {
+  const isOf = (node: unknown): boolean =>
+    node === FIELD ||
+    (typeof node === 'object' && (node as { path?: unknown } | null)?.path === FIELD)
+  const clean = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.filter((one) => !isOf(one)).map(clean)
+    if (typeof node !== 'object' || node === null) return node
+    return Object.fromEntries(
+      Object.entries(node)
+        .filter(([key]) => key !== FIELD && key !== LIST)
+        .map(([key, value]) => [key, clean(value)]),
+    )
+  }
+  return clean(JSON.parse(text))
 }
 
 describe('roles at random on the made-up table', () => {
@@ -117,6 +144,52 @@ describe('roles at random on the made-up table', () => {
     }
     expect(compared).toBeGreaterThan(ROUNDS)
     expect(refused).toBeLessThan(ROUNDS / 2)
+  }, 120_000)
+
+  it('are told of that column and of nothing else where it is opened to one of them', () => {
+    const [next, layouts] = [random(612), random(613)]
+    const rights = { see: 0, write: 0 }
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const base = change(
+        arranged(JOINTS, layouts),
+        ...['one', 'two'].map((id) => ({ at: ['roles', id], set: outsider(next) })),
+      )
+      if (isOutdated(base)) continue
+      const column = { ...pick(next, COLUMNS), label: 'Paint' }
+      const { effect } = added(base, column)
+      const isOne = ({ role: id }: OutsideRole): boolean => id === 'one'
+      const offered = effect.outside.find(isOne)?.may ?? []
+      // it does not read the joints
+      if (offered.length === 0) continue
+      const may = pick(next, offered)
+      rights[may] += 1
+      const at = `round ${String(round)}, ${may}: ${JSON.stringify(get(base['roles'], 'one'))}`
+      const { definition } = added(base, { ...column, open: [{ role: 'one', may }] })
+      const [without, opened] = [compiled(base), compiled(definition)]
+      const values = { zone: 'north' }
+      const say = (one: typeof without, roles: readonly string[], more: object = {}): string =>
+        everythingToldTo(one, roles, 'joint', { ...values, ...more })
+      const value = { [FIELD]: VALUES[column.type] }
+      // the other one hears nothing, and whoever has both roles what the first gives
+      expect(say(opened, ['two'], value), at).toBe(say(without, ['two'], value))
+      const [is, was] = [opened, without].map((one) => besidesTheField(say(one, ['one'])))
+      expect(is, at).toEqual(was)
+      // with both roles the permit of the first is no longer contained in the other's, and is written beside it
+      const both = [opened, without].map((one) => {
+        const told = besidesTheField(say(one, ['one', 'two'])) as JsonObject
+        return { ...told, rights: null }
+      })
+      expect(both[0], at).toEqual(both[1])
+      for (const roles of [['one'], ['one', 'two']])
+        expect(say(opened, roles), at).toMatch(/Paint/u)
+      const update = accessOf(definition, 'one').record('joint', 'update')
+      const create = accessOf(definition, 'one').record('joint', 'create')
+      const isWritten = [update, create].some((grant) =>
+        grant?.permits.some(({ writable }) => writable.has(FIELD)),
+      )
+      expect(isWritten, at).toBe(may === 'write')
+    }
+    expect(Math.min(rights.see, rights.write)).toBeGreaterThan(ROUNDS / 8)
   }, 120_000)
 
   it('are told nothing of a column that was open to them, once it is taken away', () => {
@@ -195,7 +268,7 @@ describe('the ready roles, on every table that is typed into', () => {
   it.each(tables.map(({ id }) => id))('%s', (view) => {
     const next = random(view.length)
     const after = pick(next, columnPlaces(real, view, without.access) ?? []).after
-    const column = pick(next, COLUMNS)
+    const column = pick(next, READY_COLUMNS)
     const one = compiled(added(real, { view, ...column, label: 'Zz paint', after }).definition)
     const values = { [FIELD]: VALUES[column.type] }
     const people = [...outside.map((id) => [id]), some(next, outside, 0.5), outside]

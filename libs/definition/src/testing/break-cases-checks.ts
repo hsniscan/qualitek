@@ -2,6 +2,7 @@
 import { at, e, LABEL, list, savedFilter } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj } from './break-case-helpers.ts'
 import { okArchived } from './break-cases-archived.ts'
+import { okCustomList } from './break-cases-custom-lists.ts'
 import { okLayout } from './break-cases-layout.ts'
 import { okCellEntry, okNewRowFrom } from './break-cases-cell-entry.ts'
 import { okViewDescription } from './break-cases-descriptions.ts'
@@ -517,5 +518,10 @@ export const POSITIVE_CASES: readonly DefinitionCase[] = [
     description:
       'three tables are arranged: with columns that are gone, with nothing, with as many as there can be',
     apply: okLayout,
+  },
+  {
+    id: 'ok_custom_list',
+    description: 'weld has an added field with a list of its own',
+    apply: okCustomList,
   },
 ]

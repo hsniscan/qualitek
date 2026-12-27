@@ -939,7 +939,7 @@ Sunucu her **dış** rol için (ölçüt `isOutsideRole`) üç halden birini yaz
 - [ ] **K50** Hiçbir rolün var olan alandaki hakkı, hiçbir kayıt ve başka tablo değişmez. Firma sütunu kaydı kimseye açmaz ve hücreden açılan kaydın firması diye önerilmez; asıl firma önerilmeye devam eder (weld log ve fit-up submit).
 - [ ] **K51** `open` taşımayan eski istek bugünkü gibi çalışır; aynı istek iki kez uygulanmaz; `open` farklıysa `conflict`.
 - [ ] **K52** Seçilecek her liste gerçekten kaydedilebilir (bütün hazır tablolar).
-- [ ] **K53** Ekran klavyeyle ve telefonda (375) kullanılır; form, liste ve özet 0,2, kaydetme 1 saniyenin altındadır (100.000 kayıt).
+- [ ] **K53** Ekran klavyeyle ve telefonda (375) kullanılır; form ve liste sayfası 0,2, özet ve kaydetme 1 saniyenin altındadır (§8; 100.000 kayıt).
 
 **Bozma testleri:** açılmayan role `hidden_fields` yazılmazsa K45; "Görür"de `readonly_fields` yazılmazsa K46; `write` yazamayan role verilirse, sonra kişinin kendi rolü sorulmazsa K47; `owner` yerine tek firma sütunu sayılırsa K50; `custom` liste seçileceklerde çıkarsa K48; göç dış rolün üç halini sormazsa K49; `open` aynılıktan çıkarsa K51 düşmelidir.
 

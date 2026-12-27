@@ -22,7 +22,9 @@ import {
   expectSameDefinition,
   FIELD,
   gone,
+  idsOf,
   JOINTS,
+  OWNER,
   returned,
   withArchived,
 } from './support.ts'
@@ -575,8 +577,8 @@ describe('a column that comes back', () => {
 
   it('has an id no added column may take', () => {
     const column = { type: 'text', label: 'Other', after: 'zone' } as const
-    expect(() => planAddColumn(gone(PAINT, FIELD), { view: 'joints', column }, FIELD)).toThrow(
-      RangeError,
-    )
+    const away = gone(PAINT, FIELD)
+    const add = { view: 'joints', column }
+    expect(() => planAddColumn(away, add, idsOf(FIELD), OWNER)).toThrow(RangeError)
   })
 })

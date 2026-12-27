@@ -4,6 +4,8 @@ import type { JsonValue } from '@qualitek/definition'
 import { COLUMN_TYPES, COLUMN_UNITS, parseNewColumn } from '../../src/index.ts'
 
 const TEXT = { type: 'text', label: 'Paint', after: 'zone' }
+const NAMES = ['Day', 'Night']
+const CHOICE = { ...TEXT, type: 'choice' }
 const wrong = (input: JsonValue): unknown => {
   const parsed = parseNewColumn(input)
   if (parsed.ok) return 'taken'
@@ -20,19 +22,54 @@ describe('a column that is asked for', () => {
     { ...TEXT, type: 'number' },
     { ...TEXT, type: 'number', unit: '°C', decimals: 0 },
     { ...TEXT, type: 'number', unit: '%', decimals: 3 },
+    { ...TEXT, type: 'choice', list: 'zones' },
+    { ...TEXT, type: 'choice', options: ['Day', 'Night'] },
+    { ...TEXT, type: 'choice', options: Array.from({ length: 30 }, (_, i) => `N${String(i)}`) },
+    { ...TEXT, type: 'user' },
+    { ...TEXT, type: 'party' },
   ])('%j is taken as it is', (column) => {
     expect(parseNewColumn(column)).toEqual({ ok: true, column })
   })
 
-  it('is of four types, and of seven units or none', () => {
-    expect([...COLUMN_TYPES].sort()).toEqual(['boolean', 'date', 'number', 'text'])
+  it('is of seven types, and of seven units or none', () => {
+    const types = ['boolean', 'choice', 'date', 'number', 'party', 'text', 'user']
+    expect([...COLUMN_TYPES].sort()).toEqual(types)
     expect(COLUMN_UNITS).toEqual(['mm', 'in', 'm', 'kg', '°C', 'bar', '%'])
   })
 
   it.each<[string, JsonValue, readonly string[]]>([
     ['no object', [TEXT], ['$: type']],
     ['no type', { label: 'x', after: 'zone' }, ['type: enum']],
-    ['a type of a later part', { ...TEXT, type: 'choice', options: 'zones' }, ['type: enum']],
+    ['a type nobody can add', { ...TEXT, type: 'link', to: 'plan' }, ['type: enum']],
+    ['a choice from nothing', CHOICE, ['$: oneOf']],
+    ['a choice from two lists', { ...CHOICE, list: 'zones', options: NAMES }, ['$: oneOf']],
+    ['a list that is no text', { ...CHOICE, list: ['zones'] }, ['list: type']],
+    ['options that are the id of a list', { ...CHOICE, options: 'zones' }, ['options: type']],
+    ['one option', { ...CHOICE, options: ['Day'] }, ['options: minItems']],
+    ['31 options', { ...CHOICE, options: Array(31).fill('x') }, ['options: maxItems']],
+    ['an option with an id', { ...CHOICE, options: ['Day', { id: 'n' }] }, ['options/1: type']],
+    [
+      'more than one of them',
+      { ...CHOICE, list: 'zones', many: true },
+      ['$: additionalProperties'],
+    ],
+    [
+      'the options of a person',
+      { ...TEXT, type: 'user', options: NAMES },
+      ['$: additionalProperties'],
+    ],
+    ['the roles of a person', { ...TEXT, type: 'user', roles: ['x'] }, ['$: additionalProperties']],
+    ['the list of a party', { ...TEXT, type: 'party', list: 'zones' }, ['$: additionalProperties']],
+    [
+      'options that are no names',
+      { ...CHOICE, options: [' ', 'Day', 'x'.repeat(61), 'Ni\u200bght'] },
+      ['options/0: minLength', 'options/2: maxLength', 'options/3: pattern'],
+    ],
+    [
+      'options that look the same',
+      { ...CHOICE, options: ['Fit-up', 'Night', ' FIT-UP', 'FİT-UP', 'night'] },
+      ['options/2: uniqueItems', 'options/3: uniqueItems', 'options/4: uniqueItems'],
+    ],
     ['a type of the prototype', { ...TEXT, type: 'constructor' }, ['type: enum']],
     ['no name', { type: 'text', after: 'zone' }, ['$: required']],
     ['no place', { type: 'text', label: 'x' }, ['$: required']],
@@ -74,5 +111,13 @@ describe('a column that is asked for', () => {
     const parsed = parseNewColumn({ ...TEXT, label: `\n  ${'ş'.repeat(60)} \t` })
     expect(parsed).toMatchObject({ ok: true, column: { label: 'ş'.repeat(60) } })
     expect(wrong({ ...TEXT, label: '𝒳'.repeat(60) })).toBe('taken')
+  })
+
+  it('has options without the space around them', () => {
+    const parsed = parseNewColumn({ ...CHOICE, label: ' Shift ', options: [' Day', 'Night\t'] })
+    expect(parsed).toEqual({
+      ok: true,
+      column: { ...CHOICE, label: 'Shift', options: ['Day', 'Night'] },
+    })
   })
 })

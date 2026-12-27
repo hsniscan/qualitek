@@ -13,13 +13,16 @@ import {
   planAddColumn,
   tableLayout,
   type Access,
+  type ColumnEffect,
   type NewColumn,
+  type NewIds,
 } from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
 import { replyOk, type ProjectReply } from '../project-reply.ts'
 import type { AccessReader } from '../access/access-reader.ts'
 import { createRecent } from '../access/recent.ts'
 import { findChange, findWriter, readDocument, type StoredChange } from '../roles/change-sql.ts'
+import { personOf } from '../roles/person.ts'
 import type { Entered, EnteredColumn } from './before-scope.ts'
 import { changeTable, type TableRequest } from './flow.ts'
 import type { AddInput, TableRevertInput } from './input.ts'
@@ -33,10 +36,14 @@ export interface Asked {
 }
 
 /**
- * The id of a new field. Never from the request and never from its name: a column that is added again
- * under an old name is another one, and what was written into the old one does not come back in it.
+ * The ids of a new field and of the list that is written for it. Never from the request and never from
+ * its name: a column that is added again under an old name is another one, and what was written into the
+ * old one does not come back in it.
  */
-const newFieldId = (): string => `field_${randomBytes(6).toString('hex')}`
+const newIds = (): NewIds => ({
+  field: `field_${randomBytes(6).toString('hex')}`,
+  list: `list_${randomBytes(6).toString('hex')}`,
+})
 
 /** Definitions of which it is remembered whether they pass the rules of today: a stored one never changes. */
 const REMEMBERED = 1000
@@ -137,8 +144,12 @@ export const addHandler =
       prepare: async () => {
         if (scope.definitionVersionId !== baseVersionId) return failureReply('definition_changed')
         const definition = await readDocument(tx, scope.projectId, baseVersionId)
-        const plan = planAddColumn(definition, { view, column }, newFieldId(), access.compiled)
+        const add = { view, column }
+        const plan = planAddColumn(definition, add, newIds(), personOf(scope), access.compiled)
         if (!plan.ok) return plan
+        // Nothing can be opened by a request yet, so the answer does not say what could be.
+        const effect: Omit<ColumnEffect, 'outside'> & { outside?: unknown } = { ...plan.effect }
+        delete effect.outside
         const type = access.compiled.tables.get(view)?.recordType ?? ''
         return {
           ok: true,
@@ -146,7 +157,7 @@ export const addHandler =
           definition: plan.definition,
           patch: plan.patch,
           told: { action: 'add_column', view, type, field: plan.field, column: asked },
-          effect: plan.effect,
+          effect: effect as ColumnEffect,
         }
       },
     })

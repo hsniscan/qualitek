@@ -22,8 +22,11 @@ import {
   COLUMN,
   expectOnlyTheField,
   FIELD,
+  idsOf,
   JOINTS,
+  LIST,
   OTHER_FIELD,
+  OWNER,
 } from './support.ts'
 
 const at = (definition: JsonObject, ...path: string[]): unknown =>
@@ -33,7 +36,8 @@ const refusal = (
   column: Partial<NewColumn> = {},
   view = 'joints',
 ): unknown => {
-  const plan = planAddColumn(definition, { view, column: { ...COLUMN, ...column } }, FIELD)
+  const asked = { ...COLUMN, ...column } as NewColumn
+  const plan = planAddColumn(definition, { view, column: asked }, idsOf(FIELD), OWNER)
   return plan.ok ? 'added' : plan
 }
 const INSIDE = { party_kind: 'main_contractor' }
@@ -67,6 +71,12 @@ describe('the field', () => {
       { type: 'date', happened: true },
       { type: 'date', happened: true },
     ],
+    [
+      { type: 'choice', list: 'zones' },
+      { type: 'choice', options: 'zones' },
+    ],
+    [{ type: 'user' }, { type: 'user' }],
+    [{ type: 'party' }, { type: 'party' }],
   ])(
     '%j says what was asked, its name in every language and that it was added here',
     (asked, own) => {
@@ -80,6 +90,30 @@ describe('the field', () => {
       expectOnlyTheField(JOINTS, definition)
     },
   )
+
+  it('has options of its own, in a list that is written for it alone', () => {
+    const { definition, patch, inverse } = added(JOINTS, {
+      ...{ type: 'choice', label: 'Shift', options: ['Day', 'Night'] },
+    })
+    const twice = (name: string): object => ({ tr: name, en: name })
+    expect(at(definition, 'record_types', 'joint', 'fields', FIELD)).toEqual({
+      ...{ type: 'choice', options: LIST, label: twice('Shift'), custom: true },
+    })
+    expect(at(definition, 'option_lists', LIST)).toEqual({
+      ...{ label: twice('Shift'), module: 'jobs', custom: true },
+      items: [
+        { id: 'option_1', label: twice('Day') },
+        { id: 'option_2', label: twice('Night') },
+      ],
+    })
+    // the other lists stay as they are, and taking the column back takes the list with it
+    expect(patch.ops.map(({ path }) => path)).toContain(`/option_lists/${LIST}`)
+    expect(
+      change(definition, { at: ['option_lists', LIST], remove: true })['option_lists'],
+    ).toEqual(JOINTS['option_lists'])
+    const back = applyPatch(definition, inverse)
+    expect(back.ok && jsonEqual(back.definition, JOINTS)).toBe(true)
+  })
 
   it('is written where the definition is changed, and nowhere else', () => {
     const { patch } = added(withRole('house', { ...INSIDE, visible_fields: { joint: ['zone'] } }))
@@ -105,11 +139,17 @@ describe('the field', () => {
   })
 
   it('has an id of the server: another one, or one that is used, is a fault of the caller', () => {
-    const plan = (field: string, base = JOINTS): unknown =>
-      planAddColumn(base, { view: 'joints', column: { ...COLUMN, label: 'More' } }, field)
+    const add = { view: 'joints', column: { ...COLUMN, label: 'More' } }
+    const plan = (field: string, base = JOINTS, list = LIST): unknown =>
+      planAddColumn(base, add, { field, list }, OWNER)
     for (const id of ['paint', 'field_1', 'field_0123456789AB', `${FIELD}0`, `x${FIELD}`])
       expect(() => plan(id), id).toThrow(RangeError)
     expect(() => plan(FIELD, added(JOINTS).definition)).toThrow(RangeError)
+    for (const id of ['paint', 'list_1', 'list_0123456789AB', `${LIST}0`, FIELD])
+      expect(() => plan(FIELD, JOINTS, id), id).toThrow(RangeError)
+    const own = added(JOINTS, { type: 'choice', options: ['Day', 'Night'] }).definition
+    expect(() => plan(OTHER_FIELD, own)).toThrow(RangeError)
+    expect(plan(OTHER_FIELD, own, idsOf(OTHER_FIELD).list)).toMatchObject({ ok: true })
   })
 })
 
@@ -207,7 +247,12 @@ describe('the table', () => {
     expect(viewDefinition(sees, 'joints')?.view.columns).toHaveLength(179)
     expect(refusal(texts(180 - groups))).toEqual({ ok: false, code: 'table_full', limit: 180 })
     const more = { ...COLUMN, label: 'More' }
-    const plan = planAddColumn(definition, { view: 'joints', column: more }, OTHER_FIELD)
+    const plan = planAddColumn(
+      definition,
+      { view: 'joints', column: more },
+      idsOf(OTHER_FIELD),
+      OWNER,
+    )
     expect(plan).toMatchObject({ code: 'table_full' })
   })
 })
@@ -295,7 +340,12 @@ describe('its name', () => {
     })
     const both = change(second, { at: ['modules', 'jobs', 'menu'], set: ['joints', 'more_joints'] })
     const plan = (label: string): unknown =>
-      planAddColumn(both, { view: 'more_joints', column: { ...COLUMN, label } }, OTHER_FIELD)
+      planAddColumn(
+        both,
+        { view: 'more_joints', column: { ...COLUMN, label } },
+        idsOf(OTHER_FIELD),
+        OWNER,
+      )
     expect(plan('PAINT')).toEqual(TAKEN)
     expect(plan('Primer')).toMatchObject({ ok: true })
   })

@@ -20,12 +20,34 @@ import {
   RECORD_ACTIONS,
   viewDefinition,
 } from '../../src/index.ts'
-import type { Access, ColumnPlan, CompiledRecords, NewColumn, Permit } from '../../src/index.ts'
-import { ENTRY, JOINT_VIEW } from '../entry-fixture.ts'
-import { change, person, US, writeTarget } from '../support.ts'
+import type {
+  Access,
+  AccessPerson,
+  ColumnPlan,
+  CompiledRecords,
+  NewColumn,
+  NewIds,
+  OpenColumn,
+  Permit,
+} from '../../src/index.ts'
+import { ENTRY, JOINT_VIEW, RECORDS } from '../entry-fixture.ts'
+import { change, person, role, US, writeTarget } from '../support.ts'
+import { named } from '../view-fixture.ts'
 
 export const FIELD = 'field_0123456789ab'
 export const OTHER_FIELD = 'field_ba9876543210'
+/** The two ids of a column that is added; the list is called as the field is. */
+export const idsOf = (field: string): NewIds => ({ field, list: field.replace('field_', 'list_') })
+export const LIST = idsOf(FIELD).list
+
+export const OWNER = person([], {
+  ...{ accountOwner: true, isMember: false, partyId: null, people: 'owner' },
+})
+/** Somebody who may add a column but does not own the account. */
+export const MANAGER = role({
+  ...{ label: named('manager'), party_kind: 'main_contractor', records: RECORDS },
+  ...{ definition: 'edit', manage_users: true },
+})
 
 /** The joints of the tests of a cell, as far as today's validator takes them. */
 export const JOINTS: JsonObject = change(
@@ -56,13 +78,18 @@ export function added(
   {
     view = 'joints',
     field = FIELD,
+    open = [],
+    by = OWNER,
     ...column
   }: Partial<NewColumn> & {
     readonly view?: string
     readonly field?: string
+    readonly open?: readonly OpenColumn[]
+    readonly by?: AccessPerson
   } = {},
 ): ColumnPlan {
-  const plan = planAddColumn(definition, { view, column: { ...COLUMN, ...column } }, field)
+  const asked = { ...COLUMN, ...column } as NewColumn
+  const plan = planAddColumn(definition, { view, column: asked, open }, idsOf(field), by)
   if (!plan.ok)
     throw new Error(
       [JSON.stringify(plan), ...validateDefinition(definition).map(({ message }) => message)].join(
@@ -200,7 +227,7 @@ export function withoutField(definition: JsonObject, field: string): unknown {
         .filter(([key, value]) => key !== 'archived_fields' || !EMPTY.has(JSON.stringify(value))),
     )
   }
-  const LISTS = ['hidden_fields', 'visible_fields']
+  const LISTS = ['hidden_fields', 'readonly_fields', 'visible_fields']
   const { roles, views, ...rest } = clean(definition) as Record<string, Record<string, object>>
   const lean = (one: object, names: readonly string[]): object =>
     Object.fromEntries(
