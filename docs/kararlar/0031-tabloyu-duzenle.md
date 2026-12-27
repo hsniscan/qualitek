@@ -539,7 +539,7 @@ Etki: `{ kind, label, tables: Label[], places: ('filter' | 'form' | 'queue')[], 
 - `designHandler`'da son değişikliğin adı, alan arşivdeyse `archived_fields` içinden okunur; bugünkü `fieldNode` orada boş döner.
 - Günlüğe yazılan yalnız kimlik, işlem, kod ve yerlerdir; ad ve sayı yazılmaz.
 
-**Sayım** (`tables/sql.ts`, `filledCounts`; Adım 2'de bir alanla, burada çok alanla çağrılır): türün silinmemiş kayıtlarında değeri `null` ve `[]` olmayanlar.
+**Sayım** (`libs/engine/src/records/read/filled-counts.ts`, `filledCounts`; kayıt satırına giden her sorgu motordadır; Adım 2'de bir alanla, burada çok alanla çağrılır): türün silinmemiş kayıtlarında değeri `null` ve `[]` olmayanlar.
 
 ```sql
 select count(*) filter (where x."noi_no" not in ('null'::jsonb, '[]'::jsonb))::int as n0, ...

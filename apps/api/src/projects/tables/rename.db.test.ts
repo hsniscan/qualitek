@@ -38,7 +38,7 @@ import {
 } from '../../test-support/table-projects.ts'
 import { whileWaiting } from '../../test-support/waiting.ts'
 import { CHANGE_LIMIT } from '../roles/change-sql.ts'
-import { filledCounts } from './sql.ts'
+import { filledCounts } from '@qualitek/engine'
 
 let h: DbHarness | undefined
 const harness = (): DbHarness => {

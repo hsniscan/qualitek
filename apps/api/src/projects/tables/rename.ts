@@ -1,7 +1,7 @@
 // Another name for a column of a table (decision 0031, "6b-2'nin tarifi", Adım 2), and what the page of
 // one column shows: what each has of its own; the steps of a change are in flow.ts.
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
-import { columnFacts, planRenameColumn } from '@qualitek/engine'
+import { columnFacts, filledCount, planRenameColumn } from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
 import { replyOk, type ProjectReply } from '../project-reply.ts'
 import { readDocument } from '../roles/change-sql.ts'
@@ -10,7 +10,6 @@ import { changeTable, type TableRequest } from './flow.ts'
 import type { Asked } from './handlers.ts'
 import type { ColumnParams, RenameInput } from './input.ts'
 import { failureReply, refusalReply } from './outcomes.ts'
-import { filledCount } from './sql.ts'
 
 /** One column, of the definition the page speaks of: what it is, who sees it and how many records have it. */
 export async function columnHandler(
