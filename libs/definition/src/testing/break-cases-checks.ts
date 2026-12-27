@@ -1,6 +1,7 @@
 /** Break cases of the rollup checks and of the three İş 1 limits, and the positive cases (tools/break_tests.py). */
 import { at, e, LABEL, list, savedFilter } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj } from './break-case-helpers.ts'
+import { okArchived } from './break-cases-archived.ts'
 import { okCellEntry, okNewRowFrom } from './break-cases-cell-entry.ts'
 import { okViewDescription } from './break-cases-descriptions.ts'
 import { okListFilters } from './break-cases-lists.ts'
@@ -462,5 +463,10 @@ export const POSITIVE_CASES: readonly DefinitionCase[] = [
     id: 'ok_new_row_from',
     description: 'a new weld begins with the area, the line and the diameter of its isometric',
     apply: okNewRowFrom,
+  },
+  {
+    id: 'ok_archived',
+    description: 'fields of three origins are archived, with places and roles that are gone',
+    apply: okArchived,
   },
 ]

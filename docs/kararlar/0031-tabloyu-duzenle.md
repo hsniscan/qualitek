@@ -402,6 +402,15 @@ Bu, bugünkü yetki hesabının alan için verdiği cevaptır (`hasModule`, `act
 - **Paket yasağı** birleştirmededir (`check_package` ve `package-load.ts`, `custom` gibi): `package.archived_fields`. Bozma örnekleri `testing/compose-cases.ts` ve yeni `break-cases-archived.ts` ile Python karşılığında; `pnpm codegen:definition`, `pnpm check:parity`, `docs/03`.
 - Arşivi okuyan başka kod yoktur: yetki, kayıt modeli, görünüm ve menü yalnız `fields` okur. `everythingToldTo` testi bunu iki tanımla (arşivli, alanı hiç olmamış) karşılaştırır.
 
+**Yazıldı (27 Aralık 2026).** Tarifin sustuğu ya da koddan ayrıldığı yerler:
+
+- **Zorunlu alan da arşive giremez** (`required: true`, `archived_field_kind`). §9 onu zaten kaldırtmaz, tarif doğrulayıcıya yazmamıştı. Gerekli çıktı: kural doldurmanın hesabı (`compile-fills.ts`, `decidingNames`) türün bütününü dolaşır, arşive de girer; orada koşullu zorunlu bir alan dursaydı koşulunda adı geçen alanı (`vt_rate` gibi) kural dolduramaz olurdu. Yasakla o yol kapalıdır; motorun kodu değişmedi.
+- **"Motorun ayırdığı ad"** yalnız sabit adlar değildir: türün durum alanı, `held_by` alanı ve adım kişileri de canlı alan sayılır.
+- **Sahiplik hatasının yeri** arşivi söyler (`record_types.<tür>.archived_fields.<alan>`); parça adından yapılsaydı alanı hiç bulunmadığı `fields` altında gösterirdi.
+- `archived_fields` boş nesne olabilir (doğrulayıcı geçirir); boşalınca bölümü kaldırmak geri getiren hesabın işidir. Pakette boşu da reddedilir.
+- `places[].at` en az bir öğelidir, `in` listesinde bir ad bir kez geçer; komşu ile `key` birlikte yazılmış mı diye bakılmaz.
+- Testler: bozma örnekleri `ar1` ile `ar20` (`tools/break_archived.py`, `break-cases-archived.ts`), geçerli örnek `ok_archived`, paket yasağı `archived_fields_in_package`; arşivli tanım ile alanı hiç olmamış tanımın karşılaştırması `libs/engine/tests/tables/archived-fields.test.ts` (hazır 25 tablo, on bir rol). Adım 5 arşivli tanımı `support.ts` içindeki `withArchived` ile kurar.
+
 ### Adım 5: kaldırma ve geri getirmenin hesabı
 
 **Yer taraması.** Alan adının geçebildiği her yer iki tabloda durur (`tables/field-places.ts`). Test, şemayı `role-lists.test.ts`'teki gibi dolaşır; `id`, `path`, `column`, `field_ref`, `value`, düz metin ve bu türden anahtar taşıyan her yer ya bu tablolarda ya da testin "alan değildir" listesinde olmalıdır, yoksa düşer. `views/*/filters` ve `views/*/columns` tabloda ve panoda/matriste ayrı anlam taşır: dolaşım görünümün tipini de yazar. "Alan değildir" listesine girenlerden kolay karışanlar: `steps[].operation.output`, `rows.over`, `tolerance.column`, `summary`, `sample`; `default` serbest değerdir, `this.` ile başlayan değeri test ayrıca dener.

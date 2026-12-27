@@ -399,6 +399,41 @@ export const COMPOSE_CASES: readonly ComposeCase[] = [
     ],
   },
   {
+    id: 'archived_fields_in_package',
+    packages: {
+      a: {
+        'package.json': A['package.json'],
+        'ma.json': moduleFile('a', 'ma', {
+          record_types: {
+            // only a name: nothing was taken away
+            ta: {
+              ...{ label: L, module: 'ma' },
+              fields: { archived_fields: { type: 'text', label: L } },
+            },
+            tb: {
+              ...{ label: L, module: 'ma', fields: { f1: { type: 'text', label: L } } },
+              archived_fields: {
+                f2: { field: { type: 'text', label: L, custom: true }, places: [], roles: {} },
+              },
+            },
+            tc: {
+              ...{ label: L, module: 'ma', fields: { f1: { type: 'text', label: L } } },
+              archived_fields: {},
+            },
+          },
+        }),
+      },
+    },
+    requested: ['a'],
+    problems: [
+      "package 'a': record_types.tb.archived_fields.f2.field: 'custom' marks a field added in a project; a package cannot carry it",
+      ...['tb', 'tc'].map(
+        (type) =>
+          `package 'a': record_types.${type}: 'archived_fields' holds fields removed in a project; a package cannot carry it`,
+      ),
+    ],
+  },
+  {
     id: 'cycle',
     packages: {
       a: { ...A, 'package.json': header('a', { b: '1' }, { roles: { r1: ROLE } }) },

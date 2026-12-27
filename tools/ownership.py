@@ -26,7 +26,7 @@ from typing import Any, Iterable, Iterator
 from id_checks import bad_id_message, bad_ids, duplicate_ids
 from lookups import match_field, row_fields
 from engine_fields import workflow_field_module
-from parts import INNER_PARTS, Part, iter_parts, part_where
+from parts import INNER_PARTS, Part, archived_fields, iter_parts, part_where
 from validate import Validator
 
 Ref = tuple  # ('rt', X) | ('field', rt, key) | ('step', step_id) | (kind, id) for the other kinds below
@@ -66,7 +66,7 @@ def where_to_part(where: str) -> Part | None:
     if len(s) < 2:
         return None
     if s[0] == "record_types":
-        if len(s) >= 4 and s[2] in ("fields", "field_groups"):
+        if len(s) >= 4 and s[2] in ("fields", "field_groups", "archived_fields"):
             return ("field", s[1], s[3])
         if len(s) >= 5 and s[2] == "party_access" and s[3] == "via":
             return ("via", s[1], int(s[4]))
@@ -176,10 +176,18 @@ class OwnershipValidator(Validator):
         r = self.d.get("record_types", {}).get(rt)
         if r is None:
             return None  # built-in record type (step_event) or unknown: reported elsewhere
-        fd = r.get("fields", {}).get(key)
+        fd = r.get("fields", {}).get(key) or archived_fields(r).get(key)
         if fd is not None:
             return fd.get("module", r.get("module"))
         return workflow_field_module(self.workflows, rt, key) or r.get("module")  # else field group or engine field
+
+    def where_of(self, part: Part) -> str:
+        """Location of a part; an archived field is not among the fields."""
+        if part[0] == "field":
+            r = self.d["record_types"][part[1]]
+            if part[2] in r.get("archived_fields", {}) and part[2] not in {**r.get("fields", {}), **r.get("field_groups", {})}:
+                return f"record_types.{part[1]}.archived_fields.{part[2]}"
+        return part_where(part)
 
     def target_module(self, ref: Ref) -> str | None:
         if ref[0] == "field":
@@ -233,19 +241,19 @@ class OwnershipValidator(Validator):
         if part[0] not in INNER_PARTS:
             mod = sub.get("module") if isinstance(sub, dict) else None
             if mod not in self.modules:
-                self.err(f"{part_where(part)}.module", f"part names unknown module '{mod}'")
+                self.err(f"{self.where_of(part)}.module", f"part names unknown module '{mod}'")
             return
         mod = sub.get("module") if isinstance(sub, dict) else None
         if mod is None:
             return
         rt_mod, what = self.rt_module(part[1]), "field" if part[0] == "field" else "path"
         if mod not in self.modules:
-            self.err(f"{part_where(part)}.module", f"{what} names unknown module '{mod}'")
+            self.err(f"{self.where_of(part)}.module", f"{what} names unknown module '{mod}'")
         elif mod == rt_mod:
-            self.err(f"{part_where(part)}.module",
+            self.err(f"{self.where_of(part)}.module",
                      f"{what} names its own record type's module '{mod}'; only a {what} added by another module carries 'module'")
         elif mod != rt_mod and rt_mod not in self.modules[mod].get("requires", []):
-            self.err(f"{part_where(part)}.module",
+            self.err(f"{self.where_of(part)}.module",
                      f"{what} added by module '{mod}' to record type '{part[1]}' of module '{rt_mod}', which '{mod}' does not require")
 
     def check_menus(self) -> None:
@@ -320,7 +328,7 @@ class OwnershipValidator(Validator):
         ids = self.ids()
         for part, sub in iter_parts(self.d):
             for ref in list(id_refs(sub, ids)) + list(direct_field_refs(part, sub)):
-                yield part_where(part), part, ref
+                yield self.where_of(part), part, ref
 
     def check_references(self) -> None:
         seen: set[tuple] = set()

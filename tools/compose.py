@@ -247,6 +247,9 @@ def check_package(pid: str, pkg: dict[str, Any]) -> list[str]:
     for section in ("record_types", "extend_record_types"):
         for where in custom_fields(pkg.get(section), section):
             problems.append(f"package '{pid}': {where}: 'custom' marks a field added in a project; a package cannot carry it")
+    for rt, r in pkg.get("record_types", {}).items():
+        if "archived_fields" in r:
+            problems.append(f"package '{pid}': record_types.{rt}: 'archived_fields' holds fields removed in a project; a package cannot carry it")
     return problems
 
 

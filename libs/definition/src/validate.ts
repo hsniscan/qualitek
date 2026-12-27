@@ -9,6 +9,7 @@ import { isObject } from './json/value.ts'
 import type { JsonValue } from './json/value.ts'
 import { checkOwnership } from './ownership/ownership.ts'
 import { definitionSchemaProblems } from './schema/schema-errors.ts'
+import { checkArchivedFields } from './validator/archived-fields.ts'
 import { checkDerivedCycles, checkRecordTypes } from './validator/fields.ts'
 import { checkImports, checkScene, checkTemplates } from './validator/imports-templates-scene.ts'
 import { checkLabels } from './validator/expressions.ts'
@@ -43,6 +44,7 @@ export function crossReferenceErrors(
   checkProject(v)
   checkOptionLists(v)
   checkRecordTypes(v)
+  checkArchivedFields(v)
   checkPartyAccess(v)
   checkDerivedCycles(v)
   checkModules(v)

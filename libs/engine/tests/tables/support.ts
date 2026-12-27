@@ -1,6 +1,6 @@
 /** What the tests of added columns share: a valid made-up table that is typed into, and everything a person is told. */
 import { validateDefinition } from '@qualitek/definition'
-import type { JsonObject } from '@qualitek/definition'
+import type { ArchivedField, JsonObject } from '@qualitek/definition'
 import { get, keys } from '@qualitek/definition/json'
 import { expect } from 'vitest'
 import { describedBy } from '../../src/access/describe.ts'
@@ -35,6 +35,18 @@ export const JOINTS: JsonObject = change(
 )
 
 export const COLUMN: NewColumn = { type: 'text', label: 'Paint', after: 'zone' }
+
+/** The definition with `field` in the archive of the type, and in no other place: as after it was taken away. */
+export const withArchived = (
+  definition: JsonObject,
+  type: string,
+  field: string,
+  archived: ArchivedField,
+): JsonObject => {
+  const others = get(get(get(definition, 'record_types'), type), 'archived_fields')
+  const all = { ...(others as object | undefined), [field]: archived }
+  return change(definition, { at: ['record_types', type, 'archived_fields'], set: all })
+}
 
 /** The plan, where there is to be one. */
 export function added(
@@ -136,16 +148,17 @@ export function everythingToldTo(
  * without the lists that are empty then: whatever is left is what the change has no business with.
  */
 export function withoutField(definition: JsonObject, field: string): unknown {
+  const EMPTY = new Set(['{}', '[]'])
   const clean = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.filter((one) => one !== field).map(clean)
     if (typeof node !== 'object' || node === null) return node
     return Object.fromEntries(
       Object.entries(node)
         .filter(([key]) => key !== field)
-        .map(([key, value]) => [key, clean(value)]),
+        .map(([key, value]) => [key, clean(value)] as const)
+        .filter(([key, value]) => key !== 'archived_fields' || !EMPTY.has(JSON.stringify(value))),
     )
   }
-  const EMPTY = new Set(['{}', '[]'])
   const LISTS = ['hidden_fields', 'visible_fields']
   const { roles, views, ...rest } = clean(definition) as Record<string, Record<string, object>>
   const lean = (one: object, names: readonly string[]): object =>

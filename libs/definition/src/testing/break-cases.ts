@@ -8,6 +8,7 @@ import { at, e, LABEL, list } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj, PackageCase, RawCase } from './break-case-helpers.ts'
 import { LIMIT_CASES, POSITIVE_CASES, ROLLUP_CASES } from './break-cases-checks.ts'
 import { OWNERSHIP_CASES, VIEW_CASES } from './break-cases-ownership.ts'
+import { ARCHIVED_CASES } from './break-cases-archived.ts'
 import { CELL_ENTRY_CASES } from './break-cases-cell-entry.ts'
 import { DESCRIPTION_CASES } from './break-cases-descriptions.ts'
 import { PLACE_CASES } from './break-cases-places.ts'
@@ -33,6 +34,7 @@ export const DEFINITION_CASES: readonly DefinitionCase[] = [
   ...WRITE_CASES,
   ...LIST_CASES,
   ...CELL_ENTRY_CASES,
+  ...ARCHIVED_CASES,
 ]
 
 // ----------------------------------------------------------------------------- raw-file cases
