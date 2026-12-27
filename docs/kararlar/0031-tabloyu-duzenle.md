@@ -844,12 +844,15 @@ Testler: `libs/engine/tests/arrange/`, `tables/arrange.test.ts`, `db/tests/table
 - Sıra hazır sırayken (`order` boş) dondurulmuş sütunun sağına eklenen sütun, bugünkü gibi `columns` listesindeki yerinde durur, kayan bölümün başında değil: boş `order` hazır sıra demektir.
 - Bir düzen kaydedildikten sonra eski sunucuya dönülmez: eski şema `layout` taşıyan tanımı reddeder.
 
-### 6b-6'nın kodlanınca netleşenleri (Adım 1 ve 2)
+### 6b-6'nın kodlanınca netleşenleri
 
 - `planArrange` işlevinin son değeri bir türün modeli değil, derlenmiş bütün kayıt modelleridir (`CompiledRecords`): çağıran, tablonun türünü bilmeden verir.
 - Komşu aranırken arşivdeki sütun yalnız kaldırıldığı gün hemen sağında duran sütun için sayılır. "Arşivdekiler de yerindeymiş gibi" harfi harfine uygulanınca eklenen sütun, seçilen yerin değil kaldırılmış komşunun yanında çıkıyordu (K40).
 - Eski ad bir üst başlığın altındaysa taşınırken grubun içinde kalır; eski ad taşınıyorsa sıra hazır sıra olsa da `order` dolu yazılır, yoksa adın yeri kaybolurdu.
 - Reddin nedeni `problems` içindedir: `needed`, `last`, `same`; yeni ret kodu yoktur. Düzen bir sütunun değişikliği olmadığı için uygulanan değişikliğin cevabında `field` yoktur.
+- **Kimin taşındığı** (Adım 3): yan yana iki sütun yer değiştirince en az sayı ikisini de açıklar. İstek isteğe bağlı `taken` listesi taşır (kişinin eliyle taşıdığı bloklar ve sütunlar); eşitlikte onlar "taşındı" sayılır, yoksa WPS'i bir yukarı alan kişi "Wall thickness taşındı" okurdu. Yalnız özetin sözüdür: saklanmaz, isteğin aynılığına girmez, tabloda olmayan ad bir şey söylemez.
+- Gizli başlayan sütunun sayfasında ilk kutu "Herkes için gizli" der ("Yalnız tabloda yer kaplamasın" ters okunurdu); tek sütun gizlenince cümle tekildir. Adı buradan değişmeyen sütunun sayfasında iki kutu yoktur, o "Sıra ve görünüm"den gizlenir.
+- Haberi, o sayfa açıkken ortak düzeni kendisi değiştirmiş kişi görmez; sayfayı yeniden açınca kendi düzeni kalkmışsa ona da bir kez çıkar. "Sık satır" ve grup açmak da ilk kişisel değişiklik sayılır ve haberi kaldırır.
 
 ## Parçalar
 
