@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { AS_DEFINED } from '../grid/columns/arrangement.ts'
 import type { GridColumn } from '../grid/types.ts'
 import { named } from '../test/fixtures.ts'
-import { choose, click, fail, networkDown } from '../test/harness.tsx'
+import { choose, click, fail, networkDown, type } from '../test/harness.tsx'
 import { GONE, layoutOf, LIFT_COLUMNS } from './test-design.ts'
 import {
   alert,
@@ -305,6 +305,31 @@ describe('what is taken from elsewhere', () => {
 })
 
 describe('before it is saved', () => {
+  it('a heading is told of once, with how many columns, or with which of them', async () => {
+    await openLayout()
+    await click(box('Kapı'))
+    await click(box('Yük'))
+    await click(button('Devam'))
+    await pass(QUIET)
+    expect(parts()[0]?.slice(0, 3)).toEqual(['Herkes için gizlenen', 'Yük', 'Kapı, 2 sütun'])
+    await click(button('Geri dön'))
+    await pass(QUIET)
+    await click(button('Kapı: içindeki sütunlar'))
+    await click(box('En'))
+    await click(button('Devam'))
+    await pass(QUIET)
+    expect(parts()[0]?.slice(0, 3)).toEqual(['Herkes için gizlenen', 'Yük', 'Kapı: Boy'])
+  })
+
+  it('what they moved themselves is said with it, and with nothing else', async () => {
+    const site = await openLayout()
+    await click(button('Yapıldı: taşı'))
+    await click(button('Bir yukarı'))
+    await click(button('Devam'))
+    await pass(QUIET)
+    expect(sent(site, ARRANGE).map(({ taken }) => taken)).toEqual([['built']])
+  })
+
   const names = (...all: readonly string[]): { path: string; label: ReturnType<typeof named> }[] =>
     all.map((name) => ({ path: name, label: named(name) }))
   async function toEffect(...given: Parameters<typeof openLayout>): Promise<Site> {
@@ -484,7 +509,8 @@ describe('what was arranged and not saved', () => {
       'Siz bakarken bu tablo değişti. Taşıdıklarınız ve gizledikleriniz duruyor; yeni sütunlar yerine girdi, kalkanlar listeden çıktı.',
     )
     expect(rows()).toEqual([
-      ...['Boya', '+Başka bölümün sütunu taşındı', '+Yük herkes için gizli', 'Kapı 2 sütun'],
+      // It was put at the very front, and is there still.
+      ...['+Başka bölümün sütunu taşındı', 'Boya', '+Yük herkes için gizli', 'Kapı 2 sütun'],
     ])
     await click(button('Devam'))
     await pass(QUIET)
@@ -567,6 +593,22 @@ describe('the page of one column', () => {
     expect(sent(site, ARRANGE).map(({ confirmed }) => confirmed)).toEqual([false, false, true])
     expect(new Set(sent(site, ARRANGE).map(({ id }) => id)).size).toBe(1)
     expect(band()).toContain('1 sütun herkes için gizlendi.')
+  })
+
+  it('is not asked for while another name stands in the box: it would be gone', async () => {
+    const site = await openColumn('Yük')
+    const [name] = all('.design-step input[type="text"]')
+    if (name === undefined) throw new Error('no name')
+    type(name as HTMLInputElement, 'Ağırlık')
+    await click(button('Herkes için gizle'))
+    await pass(QUIET)
+    expect(title()).toBe('Yük')
+    expect(alert()).toContain('Yazdığınız yeni ad henüz kaydedilmedi.')
+    expect(layouts(site)).toEqual([])
+    type(name as HTMLInputElement, 'Yük')
+    await click(button('Herkes için gizle'))
+    await pass(QUIET)
+    expect(title()).toBe('Kaydetmeden önce')
   })
 
   it('of one that starts hidden: "Herkes için göster"', async () => {

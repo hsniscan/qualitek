@@ -1,6 +1,6 @@
 import type { TableDesign } from '../api/views-client.ts'
 import type { Desk } from './design-desk.ts'
-import { LAYOUT, type Change, type DesignRunOptions, type Said } from './design-state.ts'
+import { LAYOUT, typedIn, type Change, type DesignRunOptions, type Said } from './design-state.ts'
 import {
   draftAfter,
   draftOf,
@@ -17,6 +17,7 @@ import {
 export type Arranged = Extract<Change, { readonly is: 'arrange' }>
 export const AS_IT_IS: Said = { is: 'as_it_is' }
 const LAST_SHOWN: Said = { is: 'last_shown' }
+const NAME_FIRST: Said = { is: 'name_first' }
 
 export interface Arranging {
   /** Opens the page; false: not now. */
@@ -67,6 +68,10 @@ export function createArranging(
     turned: () => {
       const { stage, work, column, design } = seen()
       if (stage !== 'column' || work !== null || column === null || design === null) return null
+      if (typedIn(seen()) !== '') {
+        set({ said: NAME_FIRST })
+        return null
+      }
       const { place } = column.of
       const change = turnedTo(place, design.layout.hidden.includes(place), design)
       if (change === null) set({ said: LAST_SHOWN })

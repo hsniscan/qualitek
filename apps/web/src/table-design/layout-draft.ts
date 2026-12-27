@@ -185,16 +185,49 @@ const shapeOf = ({ columns, hidden, ready }: TableLayout): string =>
 export const isOtherLayout = (one: TableLayout, other: TableLayout): boolean =>
   shapeOf(one) !== shapeOf(other)
 
+/** Each of `moved` behind what it stands behind in `order`, as far as that is there; the others stay as they are in `now`. */
+function withMoved(
+  now: readonly string[],
+  order: readonly string[],
+  moved: ReadonlySet<string>,
+): readonly string[] {
+  const known = new Set(now)
+  return order.reduce(
+    (all, one, at) => {
+      if (!moved.has(one) || !known.has(one)) return all
+      const left = order.slice(0, at).findLast((other) => all.includes(other))
+      return all.toSpliced(left === undefined ? 0 : all.indexOf(left) + 1, 0, one)
+    },
+    now.filter((one) => !moved.has(one)),
+  )
+}
+
 /**
  * What they had arranged, on the table as it is by now: a column that has come stands where everybody has it, one that is
- * gone is left out. What they have not touched is as everybody has it now.
+ * gone is left out. What they have not touched is as everybody has it now, also when somebody else has moved it.
  */
 export function carriedDraft(was: TableLayout, now: TableLayout, draft: LayoutDraft): LayoutDraft {
   const [before, fresh] = [draftOf(was), draftOf(now)]
-  const isMoved = !isSame(draft.order, before.order)
-  const order = isMoved
-    ? arrangedBlocks(now.columns, draft).flatMap(({ columns }) => columns.map(pathOf))
-    : fresh.order
+  const moves = movesIn(was, draft)
+  const blocks = blocksIn(now, fresh)
+  // A block is known by the first of its columns, which may be another one by now.
+  const idOf = new Map(blocks.flatMap(({ id, columns }) => columns.map(({ path }) => [path, id])))
+  const blocksOf = (all: readonly LayoutBlock[]): readonly string[] => [
+    ...new Set(all.flatMap(({ columns }) => columns.flatMap(({ path }) => idOf.get(path) ?? []))),
+  ]
+  const arranged = blocksIn(was, draft)
+  const ids = withMoved(
+    blocks.map(({ id }) => id),
+    blocksOf(arranged),
+    new Set(blocksOf(arranged.filter(({ id }) => moves.blocks.has(id)))),
+  )
+  const order = ids.flatMap((id) =>
+    withMoved(
+      blocks.find((block) => block.id === id)?.columns.map(pathOf) ?? [],
+      draft.order.filter((path) => idOf.get(path) === id),
+      moves.columns,
+    ),
+  )
   const isTurned = (path: string): boolean =>
     before.order.includes(path) && draft.hidden.includes(path) !== before.hidden.includes(path)
   const hidden = order.filter((path) => (isTurned(path) ? draft : fresh).hidden.includes(path))

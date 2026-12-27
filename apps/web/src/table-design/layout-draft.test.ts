@@ -270,6 +270,25 @@ describe('the table becomes another one under what they have arranged', () => {
     expect(carriedDraft(LAYOUT, now, begun).hidden).toEqual(['height', 'kind', 'paint'])
   })
 
+  it('what somebody else has moved meanwhile stays where they put it', () => {
+    const mine = move(WATER, 1, move('height', 0))
+    const order = (...all: readonly string[]): readonly GridColumn[] =>
+      all.flatMap((path) => TREES.filter((one) => one.path === path || one.top?.id === path))
+    // the owner was put first, and a column in the first heading
+    const now = with_([
+      ...order('no', 'owner', 'kind'),
+      ...under('cut', 'why', 'day', 'by'),
+      ...order('height', 'water'),
+    ])
+    const next = carriedDraft(LAYOUT, now, mine)
+    expect(ids(next, now)).toEqual(['height', WATER, 'owner', 'kind', 'cut.why'])
+    expect(next.order.slice(-3)).toEqual(['cut.why', 'cut.day', 'cut.by'])
+    expect(movedOf(next, now)).toEqual([['height', WATER], []])
+    // where nobody has, it is what they had
+    const same = move(CUT, 2, move('kind', 3), 'cut.day')
+    expect(carriedDraft(LAYOUT, LAYOUT, same)).toEqual(same)
+  })
+
   it('who has only hidden something gets the order of by now', () => {
     const only = withShown(LAYOUT, START, ['kind'], false) ?? START
     const now = with_([TREES[0] ?? column('no'), ...TREES.slice(1).toReversed()])

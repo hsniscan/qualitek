@@ -23,6 +23,8 @@ export const layoutTr = {
 
   layout_as_it_is: 'Ortak düzen zaten böyle; değişen bir şey yok.',
   layout_last_shown: 'Tabloda en az bir sütun görünür kalmalı.',
+  layout_name_first:
+    'Yazdığınız yeni ad henüz kaydedilmedi. Önce “Devam” ile kaydedin ya da eski adı geri yazın.',
   layout_opened:
     'Sizin ekranınızda gizli olan ama yeni kayıtta gereken sütun burada açık kaldı: {names}.',
   layout_carried:
@@ -103,6 +105,8 @@ export const layoutEn: Readonly<Record<keyof typeof layoutTr, string>> = {
 
   layout_as_it_is: 'The arrangement for everybody is like this already; nothing has changed.',
   layout_last_shown: 'At least one column of the table has to stay in sight.',
+  layout_name_first:
+    'The new name you typed is not saved yet. Save it with “Continue” first, or type the old one again.',
   layout_opened:
     'Hidden on your own screen, but needed in a new record, so it stays in sight here: {names}.',
   layout_carried:

@@ -63,6 +63,7 @@ export interface Asked {
   readonly label: string
   readonly order: readonly string[]
   readonly hidden: readonly string[]
+  readonly taken: readonly string[]
   readonly confirmed: boolean
 }
 /** What the server has by now. */
