@@ -1,0 +1,8 @@
+{
+  "claudeMdExcludes": [
+    "**/.claude/rules/common/**",
+    "**/.claude/rules/golang/**",
+    "**/.claude/rules/python/**",
+    "**/.claude/rules/typescript/**"
+  ]
+}
