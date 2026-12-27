@@ -58,9 +58,11 @@ function linkedField({ steps, place }: TableColumn): { type: string; field: stri
 
 function whyFixed(place: string, column: TableColumn | undefined): FixedName {
   if (column === undefined || place.startsWith('group:')) return 'heading'
+  // past a link first: how often it stands in the linked record says nothing here
+  if (column.steps.length > 1) return 'linked'
   const last = column.steps.at(-1)
-  if (column.place !== null || last?.item != null || last?.index != null) return 'repeated'
-  return column.steps.length > 1 ? 'linked' : 'program'
+  const isRepeated = column.place !== null || last?.item != null || last?.index != null
+  return isRepeated ? 'repeated' : 'program'
 }
 
 /** From the left, then what other modules have added. Null: as `not_found` of planAddColumn. */

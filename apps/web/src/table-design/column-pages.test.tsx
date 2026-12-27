@@ -115,6 +115,25 @@ describe('the page of a column', () => {
     expect([box.value, box.selectionStart, document.activeElement]).toEqual(['Ağırl', 2, box])
   })
 
+  it.each([
+    ['untouched: it is marked again, and what is typed takes its place', null, ['Tonaj', 0, 5]],
+    ['typed in: that stays, and so does where they are', 'Ağırl', ['Ağırl', 2, 2]],
+  ] as const)('somebody else gives it another name, %s', async (_when, typed, then) => {
+    const site = await openColumn()
+    const box = nameBox()
+    if (typed !== null) {
+      type(box, typed)
+      box.setSelectionRange(2, 2)
+    }
+    site.now.version += 1
+    site.now.names = { load: named('Tonaj') }
+    await comeBack()
+    await pass(50)
+    expect(title()).toBe('Tonaj')
+    expect([box.value, box.selectionStart, box.selectionEnd]).toEqual(then)
+    expect(document.activeElement).toBe(box)
+  })
+
   it('that could not be read is read again; the name can be changed without it', async () => {
     const site = await openColumn('Yük', {}, { [COLUMN('load')]: networkDown })
     expect(said()).toContain('Kaç kayıtta dolu olduğu okunamadı.')
