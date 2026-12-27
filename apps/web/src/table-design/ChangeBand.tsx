@@ -13,17 +13,20 @@ export interface ChangeBandProps {
   readonly isQuiet: boolean
   /** `patchId`: of the change that is named here. */
   readonly onUndo: (patchId: string) => void
+  /** `place`: of the column that is named here. */
+  readonly onRemove: (place: string) => void
 }
 
 /** What was changed last, and the way to take it back. */
 export function ChangeBand(props: ChangeBandProps): ReactElement | null {
-  const { locale, timeZone, seen, isQuiet, onUndo } = props
+  const { locale, timeZone, seen, isQuiet, onUndo, onRemove } = props
   const { work } = seen
   const say = sayDesign(locale)
   const whyId = useId()
   const change = changeOf(seen)
   if (change === null) return null
-  const { is, undo } = change
+  const { is, undo, remove } = change
+  const after = afterText(change, locale)
   const isUndoing = work === 'undoing'
   return (
     <div className={is === 'last' ? 'design-band is-last' : 'design-band is-done'}>
@@ -33,12 +36,25 @@ export function ChangeBand(props: ChangeBandProps): ReactElement | null {
         </p>
         {is === 'last' ? (
           <p>{momentText(undo?.at ?? '', locale, timeZone)}</p>
-        ) : (
-          <p>{afterText(change, locale)}</p>
+        ) : after === '' ? null : (
+          <p>{after}</p>
         )}
-        {undo?.isUsed === true ? <p id={whyId}>{say('used')}</p> : null}
+        {undo?.isUsed === true ? (
+          <p id={whyId}>{say(remove === null ? 'used' : 'used_remove')}</p>
+        ) : null}
       </div>
-      {undo === null ? null : (
+      {undo === null ? null : remove !== null ? (
+        <button
+          type="button"
+          className="button-secondary"
+          aria-disabled={isQuiet || work !== null}
+          onClick={() => {
+            onRemove(remove)
+          }}
+        >
+          {say('remove')}
+        </button>
+      ) : (
         <button
           type="button"
           className={undo.isUsed ? 'button-secondary button-closed' : 'button-secondary'}

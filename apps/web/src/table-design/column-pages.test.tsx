@@ -31,8 +31,8 @@ import {
 import { nameEffect, PAGE } from './test-run.ts'
 
 // The page of one column in "Tabloyu düzenle" (decision 0031, "6b-2'nin tarifi", Adım 3 and K31): every row of the list
-// opens one, its name is changed there for everybody or it is said why it cannot be, and nothing speaks of taking a
-// column away.
+// opens one, its name is changed there for everybody or it is said why it cannot be. Taking one away is in
+// removal-pages.test.tsx.
 
 const row = (name: string): HTMLElement => {
   const found = all('.design-row').find(
@@ -157,13 +157,6 @@ describe('the page of a column', () => {
     expect(said()).not.toContain('Hazır paketten')
     await click(button('Vazgeç'))
     expect(listed()).toEqual(['Yük: Sayı, kg, projede eklendi'])
-  })
-
-  it('and nothing speaks of taking a column away', async () => {
-    await openColumn()
-    expect(said()).not.toMatch(/kaldır|gerek kalmadı|yakında/i)
-    await click(button('Vazgeç'))
-    expect(said()).not.toMatch(/kaldır|yakında/i)
   })
 })
 

@@ -18,6 +18,7 @@ export const isClosing = (result: ApiResult<unknown>): boolean =>
 const NOTHING_READ = {
   design: null,
   effect: null,
+  archive: null,
   done: null,
   added: null,
   unread: null,
@@ -47,7 +48,8 @@ export interface Desk {
   readonly isMissed: () => boolean
   /** The table is another one because of what was done here. */
   readonly changed: () => void
-  readonly renewed: () => void
+  /** Says whether it was because of somebody else. */
+  readonly renewed: () => boolean
   readonly stop: () => void
 }
 
@@ -63,6 +65,8 @@ export function createDesk(
       draft: EMPTY_DRAFT,
       effect: null,
       column: null,
+      archive: null,
+      returning: null,
       from: null,
       work: null,
       isWaiting: false,
@@ -97,7 +101,7 @@ export function createDesk(
   }
   const leave = (): void => {
     if (isOver) return
-    set({ ...NOTHING_READ, column: null })
+    set({ ...NOTHING_READ, column: null, returning: null })
     isOver = true
     onOtherPerson()
   }
@@ -172,10 +176,12 @@ export function createDesk(
     renewed: () => {
       const isOwn = isOwnChange
       isOwnChange = false
-      if (isOwn || state.isShut) return
+      if (isOwn || state.isShut) return false
       const { stage, work } = state
-      if ((stage === 'list' || stage === 'column') && work === null) void read()
+      if ((stage === 'list' || stage === 'column' || stage === 'archived') && work === null)
+        void read()
       else isMissed = true
+      return true
     },
     stop: () => {
       isOver = true

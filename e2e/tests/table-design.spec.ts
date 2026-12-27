@@ -262,7 +262,7 @@ test('an empty column is taken back; one that was written into is not', async ({
     await expect(column(page, 'Paint date')).toHaveCount(0)
   })
 
-  await test.step('added again it is another one; written into, the button is closed and says why', async () => {
+  await test.step('added again it is another one; written into, it can only be taken away, and that says why', async () => {
     await openPanel(page)
     await toEffect(page, 'Paint date', 'Tarih')
     await next(page)
@@ -275,8 +275,9 @@ test('an empty column is taken back; one that was written into is not', async ({
     await page.keyboard.press('Enter')
     await saved(page)
     await openPanel(page)
-    await expect(button(panel(page), 'Geri al')).toBeDisabled()
     await expect(panel(page)).toContainText('Bu sütuna bilgi yazılmış, bu yüzden geri alınamaz.')
+    await expect(button(panel(page), 'Geri al')).toHaveCount(0)
+    await expect(button(panel(page), 'Sütunu kaldır')).toBeEnabled()
   })
 
   await test.step('somebody else signs in in another tab: nothing is done in their name', async () => {

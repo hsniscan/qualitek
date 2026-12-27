@@ -4,7 +4,7 @@ import type { CellContext } from '../grid/cell-value.ts'
 import type { GridColumn } from '../grid/types.ts'
 import { ChevronRightIcon, PlusIcon } from '../ui/icons.tsx'
 import { labelText } from '../ui/show.ts'
-import type { DesignSeen } from './design-state.ts'
+import { ARCHIVED, type DesignSeen } from './design-state.ts'
 import { errorOf, rowText } from './design-text.ts'
 import { sayDesign } from './messages-design.ts'
 
@@ -17,11 +17,12 @@ export interface ColumnListProps {
   readonly onAdd: () => void
   readonly onRead: () => void
   readonly onShow: (place: string) => void
+  readonly onArchived: () => void
 }
 
 /** The first page: the way to add a column, and every column as everybody in the project has them, from the left. */
 export function ColumnList(props: ColumnListProps): ReactElement {
-  const { context, seen, columns, isQuiet, onAdd, onRead, onShow } = props
+  const { context, seen, columns, isQuiet, onAdd, onRead, onShow, onArchived } = props
   const { design, unread, added, work } = seen
   const { locale } = context
   const say = sayDesign(locale)
@@ -47,15 +48,28 @@ export function ColumnList(props: ColumnListProps): ReactElement {
         {design.isOutdated ? (
           <p className="design-note">{say('outdated')}</p>
         ) : (
-          <button
-            type="button"
-            className="button-primary button-link"
-            aria-disabled={isShut}
-            onClick={onAdd}
-          >
-            <PlusIcon />
-            {say('add')}
-          </button>
+          <div className="design-ways">
+            <button
+              type="button"
+              className="button-primary button-link"
+              aria-disabled={isShut}
+              onClick={onAdd}
+            >
+              <PlusIcon />
+              {say('add')}
+            </button>
+            {design.archived === 0 ? null : (
+              <button
+                type="button"
+                className="button-secondary"
+                data-place={ARCHIVED}
+                aria-disabled={isShut}
+                onClick={onArchived}
+              >
+                {say('archived_columns')}
+              </button>
+            )}
+          </div>
         )}
       </div>
       <ul className="design-list" aria-label={say('columns')}>

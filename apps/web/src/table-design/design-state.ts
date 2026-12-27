@@ -2,12 +2,15 @@ import type { ApiError, ApiResult } from '../api/contract.ts'
 import type {
   AddedColumn,
   AppliedColumn,
+  ArchivedColumns,
   ColumnEffect,
   ColumnPage,
   DesignColumn,
   NewColumn,
   RenamedColumn,
   RenameEffect,
+  StandingColumn,
+  StandingEffect,
   TableDesign,
 } from '../api/views-client.ts'
 import type { GridColumn } from '../grid/types.ts'
@@ -15,17 +18,30 @@ import { isTyped, type ColumnDraft, type Wrong } from './column-draft.ts'
 
 // What "Tabloyu düzenle" knows and what is said of it (decision 0031); what it does is in design-run.ts.
 
-export type Stage = 'list' | 'form' | 'column' | 'effect'
-export type Work = 'asking' | 'adding' | 'renaming' | 'undoing'
+/** `archived`: the columns that were taken away; `name`: another name for one that comes back. */
+export type Stage = 'list' | 'form' | 'column' | 'archived' | 'name' | 'effect'
+export type Work = 'asking' | 'adding' | 'renaming' | 'archiving' | 'restoring' | 'undoing'
+
+/** In place of a column of the list: the way to those that were taken away. */
+export const ARCHIVED = 'page:archived'
 
 /** What is asked for, one thing at a time: the same one is asked for again under the same id. */
 export type Change =
   | { readonly is: 'add'; readonly column: NewColumn }
   | { readonly is: 'rename'; readonly field: string; readonly label: string }
+  | { readonly is: 'archive'; readonly field: string }
+  /** `label`: only where its own name is taken by now. */
+  | { readonly is: 'restore'; readonly field: string; readonly label?: string }
 
 export type Said =
   | { readonly is: 'wrong'; readonly wrong: Wrong }
-  | { readonly is: 'refused'; readonly by: Work; readonly error: ApiError }
+  | {
+      readonly is: 'refused'
+      readonly by: Work
+      readonly error: ApiError
+      /** What was asked for. */
+      readonly of?: Change['is']
+    }
   /** No answer came: it may have been done. The same request can be sent again, and is still done once. */
   | { readonly is: 'unknown'; readonly by: Exclude<Work, 'asking'> }
   /** Something else was changed after they were shown the summary: it is another one. */
@@ -34,6 +50,8 @@ export type Said =
   | { readonly is: 'moved' }
   /** The column they had before them is not in the table any more. */
   | { readonly is: 'gone' }
+  /** The column they wanted back is not among those that were taken away any more. */
+  | { readonly is: 'returned' }
 
 /** The column whose page they are on, or were before the summary. */
 export interface ColumnSeen {
@@ -50,15 +68,31 @@ export interface ColumnSeen {
   readonly unread: ApiError | null
 }
 
-type Undo = NonNullable<TableDesign['undo']>
-/** A change this panel has words for. That a column was taken away or came back it has none for yet (6b-2, Adım 7). */
-export type KnownUndo = Undo & { readonly is: 'add' | 'rename' }
-export const isKnown = (undo: Undo): undo is KnownUndo => undo.is === 'add' || undo.is === 'rename'
+export type ArchivedColumn = ArchivedColumns['columns'][number]
+/** The columns that were taken away, once somebody looks at them. */
+export interface ArchiveSeen {
+  /** As it was read last; null: not yet, or it could not be. */
+  readonly list: ArchivedColumns | null
+  readonly isReading: boolean
+  readonly unread: ApiError | null
+}
+/** The one that is to come back. */
+export interface ReturningSeen {
+  readonly of: ArchivedColumn
+  /** Its name in their language, when it was taken away. */
+  readonly given: string
+  /** What stands in the box, where it has to be called something else. */
+  readonly name: string
+  /** They were asked for another name. */
+  readonly isNaming: boolean
+}
+
+export type Undo = NonNullable<TableDesign['undo']>
 
 export interface Done {
-  readonly was: 'added' | 'renamed' | 'undone'
+  readonly was: 'added' | 'renamed' | 'archived' | 'restored' | 'undone'
   /** Of what kind it was, or that which was undone. */
-  readonly kind: KnownUndo['is']
+  readonly kind: Undo['is']
   readonly label: Undo['label']
   /** Of another name: the one of before. */
   readonly old: Undo['label'] | null
@@ -77,10 +111,13 @@ export interface DesignSeen {
   readonly unread: ApiError | null
   readonly draft: ColumnDraft
   /** On the last page, and only there. */
-  readonly effect: ColumnEffect | RenameEffect | null
+  readonly effect: ColumnEffect | RenameEffect | StandingEffect | null
   /** Null: none is open. */
   readonly column: ColumnSeen | null
-  /** The place in the list whose page they come back from. */
+  /** Null: they are not looking at what was taken away. */
+  readonly archive: ArchiveSeen | null
+  readonly returning: ReturningSeen | null
+  /** The place in the list, or the column of those taken away, whose page they come back from. */
   readonly from: string | null
   readonly work: Work | null
   /** The server is taken up with somebody else's change: it is asked again by itself. */
@@ -103,24 +140,35 @@ export interface ChangeShown {
   readonly label: Done['label']
   readonly old: Done['old']
   /** What the button takes back; null: there is none. */
-  readonly undo: KnownUndo | null
+  readonly undo: Undo | null
+  /** It cannot be taken back, for something is written in it: the place of the column, which can be taken away. */
+  readonly remove: string | null
 }
+
+const isSameLabel = (one: Undo['label'], other: Undo['label']): boolean =>
+  Object.entries(one).every(([language, text]) => other[language] === text)
+/** Among the columns of the same records no two have one name. */
+const removable = ({ columns, isOutdated }: TableDesign, { isUsed, label }: Undo): string | null =>
+  isUsed && !isOutdated
+    ? (columns.find((one) => one.isCustom && one.field !== null && isSameLabel(one.label, label))
+        ?.place ?? null)
+    : null
+
 /**
  * The change that is told of. Where one can be taken back it is that one and no other: the name and the button are of
  * one change, whatever was done here before.
  */
 export function changeOf({ design, done }: DesignSeen): ChangeShown | null {
   const undo = design?.undo ?? null
-  // Told as an added column it would be the wrong sentence, over a button that does something else.
-  if (undo !== null && !isKnown(undo)) return null
-  if (undo !== null) {
+  if (design !== null && undo !== null) {
     const isOwn = done !== null && done.was !== 'undone' && done.patchId === undo.patchId
     const { is: kind, label, was: old = null } = undo
-    return { is: isOwn ? done.was : 'last', kind, label, old, undo }
+    const remove = removable(design, undo)
+    return { is: isOwn ? done.was : 'last', kind, label, old, undo, remove }
   }
   if (done === null) return null
   const { was: is, kind, label, old } = done
-  return { is, kind, label, old, undo }
+  return { is, kind, label, old, undo: null, remove: null }
 }
 
 /** Asked for once to hear what it would do, and once more to do it. */
@@ -141,12 +189,20 @@ export interface DesignRunOptions {
   readonly rename: (
     asked: AskedOf & { readonly field: string; readonly label: string },
   ) => Promise<ApiResult<RenamedColumn>>
+  readonly archive: (
+    asked: AskedOf & { readonly field: string },
+  ) => Promise<ApiResult<StandingColumn>>
+  /** The columns that were taken away. */
+  readonly archived: () => Promise<ApiResult<ArchivedColumns>>
+  readonly restore: (
+    asked: AskedOf & { readonly field: string; readonly label?: string },
+  ) => Promise<ApiResult<StandingColumn>>
   readonly revert: (asked: {
     readonly id: string
     readonly patchId: string
   }) => Promise<ApiResult<AppliedColumn>>
   /** The name of a column in the language of the person. */
-  readonly nameOf: (column: DesignColumn) => string
+  readonly nameOf: (column: Pick<DesignColumn, 'label' | 'place'>) => string
   /** The table by now. */
   readonly columns: () => readonly GridColumn[]
   /** The column they were at when they asked for it. */
@@ -166,14 +222,24 @@ export interface DesignRun {
   readonly write: (part: Partial<ColumnDraft>) => void
   /** Opens the page of a column. */
   readonly show: (place: string) => void
-  /** What stands in the box of its name. */
+  /** What stands in the box of its name, or of the new one of a column that comes back. */
   readonly name: (name: string) => void
   /** Reads what its page shows, after an error. */
   readonly readColumn: () => void
   /** Asks what it would do: the new column, or the new name. */
   readonly next: () => void
+  /** Asks what it would do to take away the column whose page they are on. */
+  readonly remove: () => void
+  /** The same from the list: over the page of the column, where they are led back to. */
+  readonly takeAway: (place: string) => void
+  /** Opens the list of those that were taken away. */
+  readonly showArchived: () => void
+  /** Reads that list, after an error. */
+  readonly readArchived: () => void
+  /** Asks what it would do to bring one back; for another name first, where its own is taken. */
+  readonly bringBack: (field: string) => void
   readonly agree: () => void
-  /** From the summary to what was typed. */
+  /** From the summary to where it was asked for, and from the new name to the list of those taken away. */
   readonly back: () => void
   /** Back to the list; what was typed is let go. */
   readonly drop: () => void
@@ -185,15 +251,23 @@ export interface DesignRun {
   readonly stop: () => void
 }
 
-/** The effect of another name, and not of a new column. */
-export const isOfName = (effect: ColumnEffect | RenameEffect): effect is RenameEffect =>
-  'kind' in effect
+/** The effect of another name. */
+export const isOfName = (effect: NonNullable<DesignSeen['effect']>): effect is RenameEffect =>
+  'kind' in effect && effect.kind === 'rename'
+
+/** What the page they are on is about, and what is on its way from it. */
+export function kindOf({ effect, column, returning }: DesignSeen): Change['is'] {
+  if (returning !== null) return 'restore'
+  if (effect !== null && 'kind' in effect) return effect.kind
+  return column === null ? 'add' : 'rename'
+}
 
 /** What they typed on the page they are on and would be missed; empty: nothing. */
-export function typedIn({ draft, column }: DesignSeen): string {
-  if (column === null) return isTyped(draft) ? draft.label.trim() : ''
-  const name = column.name.trim()
-  return name === column.given.trim() ? '' : name
+export function typedIn({ draft, column, returning }: DesignSeen): string {
+  const box = returning ?? column
+  if (box === null) return isTyped(draft) ? draft.label.trim() : ''
+  const name = box.name.trim()
+  return name === box.given.trim() ? '' : name
 }
 /** It does not go without a question. */
 export const isKept = (seen: DesignSeen): boolean => typedIn(seen) !== '' || seen.isUnsettled

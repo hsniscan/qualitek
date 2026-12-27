@@ -17,15 +17,25 @@ import { useBackClosesIt } from '../ui/back.ts'
 import { ChevronLeftIcon, PeopleIcon } from '../ui/icons.tsx'
 import { labelText } from '../ui/show.ts'
 import '../styles/table-design.css'
+import { ArchivedList } from './ArchivedList.tsx'
 import { ChangeBand } from './ChangeBand.tsx'
 import { ColumnForm } from './ColumnForm.tsx'
 import { ColumnList } from './ColumnList.tsx'
 import { ColumnPage } from './ColumnPage.tsx'
-import { changeOf, isKept, isOfName, type DesignRun, type DesignSeen } from './design-state.ts'
+import {
+  changeOf,
+  isKept,
+  isOfName,
+  type DesignRun,
+  type DesignSeen,
+  type Stage,
+} from './design-state.ts'
 import { boxOf, changeText, saidText, workText } from './design-text.ts'
 import { EffectPage, NameEffectPage } from './EffectPage.tsx'
-import { sayDesign } from './messages-design.ts'
+import { sayDesign, type DesignMessageKey } from './messages-design.ts'
+import { NewNamePage } from './NewNamePage.tsx'
 import { Buttons, Locked, Question } from './PanelParts.tsx'
+import { StandingEffectPage } from './StandingEffectPage.tsx'
 
 export interface DesignPanelProps {
   readonly context: CellContext
@@ -43,25 +53,32 @@ export interface DesignPanelProps {
 }
 
 /** What the page is called. */
-function titleOf({ stage, column }: DesignSeen, locale: Locale): string {
+function titleOf({ stage, column, effect }: DesignSeen, locale: Locale): string {
   const say = sayDesign(locale)
   if (stage === 'column' && column !== null)
     return labelText(column.of.label, locale, column.of.place)
-  return say(stage === 'form' ? 'add_title' : stage === 'effect' ? 'effect_title' : 'title')
+  if (stage === 'effect' && effect !== null && 'kind' in effect && effect.kind === 'archive')
+    return say('archive_title', { name: labelText(effect.label, locale, '') })
+  return say(TITLES[stage])
+}
+const TITLES: Readonly<Record<Stage, DesignMessageKey>> = {
+  ...{ list: 'title', form: 'add_title', column: 'title', effect: 'effect_title' },
+  ...{ archived: 'archived_columns', name: 'new_name_title' },
 }
 
-/** Where they want to go, and are asked first. */
-type Way = 'list' | 'table'
+/** Where they want to go, and are asked first; `archived`: to those that were taken away. */
+type Way = 'list' | 'archived' | 'table'
 
 /**
- * "Tabloyu düzenle": the columns of a table, one that is added, another name for one, and what that does (decision 0031, section 2). It says
- * on every page that it is for everybody; nothing is saved before they have read what comes of it.
+ * "Tabloyu düzenle": the columns of a table, one that is added, renamed, taken away or brought back, and what that does
+ * (decision 0031, section 2). It says on every page that it is for everybody; nothing is saved before they have read what
+ * comes of it.
  */
 export function DesignPanel(props: DesignPanelProps): ReactElement {
   const { context, timeZone, run, label, columns, hasForm, onClose } = props
   const { t, locale } = context
   const seen = useSyncExternalStore(run.subscribe, run.seen)
-  const { stage, turn, design, draft, column, effect, work, said } = seen
+  const { stage, turn, design, draft, column, returning, effect, work, said } = seen
   const isClosed = props.isClosed || seen.isShut
   const say = sayDesign(locale)
   const formId = useId()
@@ -83,7 +100,8 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
   }, [turn, hush])
   // Nor may another change come under a finger that was about to take one back, or to add.
   const change = changeOf(seen)
-  const offered = design === null ? undefined : (change?.undo?.patchId ?? null)
+  const offer = change?.undo ?? null
+  const offered = design === null ? undefined : offer && `${offer.patchId} ${change?.remove ?? ''}`
   const seenOffer = useRef(offered)
   useLayoutEffect(() => {
     const before = seenOffer.current
@@ -94,10 +112,11 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
     const step = stepRef.current
     const body = step?.closest('.filter-panel-body')
     if (body != null) body.scrollTop = 0
-    const { column: opened, from } = run.seen()
+    const { column: ofPage, returning: ofReturn, from } = run.seen()
+    const opened = ofReturn ?? ofPage
     const box = step?.querySelector<HTMLInputElement>('input[type="text"]')
     // Back in the list they are where they left it.
-    const rows = step?.querySelectorAll<HTMLElement>('.design-row') ?? []
+    const rows = step?.querySelectorAll<HTMLElement>('[data-place]') ?? []
     const row = [...rows].find((one) => one.dataset['place'] === from)
     ;(box ?? row ?? titleRef.current)?.focus()
     // Whoever opens a name mostly types another one.
@@ -132,6 +151,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
   const isSaving = work !== null && work !== 'asking'
   const go = (way: Way): void => {
     if (way === 'list') run.drop()
+    else if (way === 'archived') run.back()
     else onClose()
   }
   const leave = (way: Way): void => {
@@ -145,7 +165,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
 
   const title = isClosed ? say('title') : titleOf(seen, locale)
   const isDeep = !isClosed && stage !== 'list'
-  const text = said === null ? null : saidText(said, { t, locale }, column !== null)
+  const text = said === null ? null : saidText(said, { t, locale })
   const busy = workText(seen, locale)
   return (
     <>
@@ -154,7 +174,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
         isAskedFirst
         title={title}
         titleRef={titleRef}
-        about={isDeep ? '' : labelText(label, locale, '')}
+        about={isDeep && stage !== 'archived' ? '' : labelText(label, locale, '')}
         closeLabel={say('close_plain')}
         onClose={() => {
           leave('table')
@@ -182,6 +202,9 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
                 isQuiet={quiet.isOn}
                 onUndo={(patchId) => {
                   if (!quiet.isNow()) run.undo(patchId)
+                }}
+                onRemove={(place) => {
+                  if (!quiet.isNow()) run.takeAway(place)
                 }}
               />
             )}
@@ -211,6 +234,9 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               onDrop={pressed(() => {
                 leave('list')
               })}
+              onUnname={pressed(() => {
+                leave('archived')
+              })}
               onLeave={pressed(() => {
                 leave('table')
               })}
@@ -237,15 +263,36 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               {...{ t, locale, column, columns, id: formId }}
               wrong={at === null ? null : text}
               isBusy={work !== null}
+              isQuiet={quiet.isOn}
               onName={run.name}
               onNext={pressed(run.next)}
               onRead={run.readColumn}
+              onRemove={pressed(run.remove)}
+            />
+          ) : stage === 'archived' ? (
+            <ArchivedList
+              {...{ t, locale, timeZone, seen }}
+              isQuiet={quiet.isOn}
+              onRead={run.readArchived}
+              onBringBack={(field) => {
+                if (!quiet.isNow()) run.bringBack(field)
+              }}
+            />
+          ) : stage === 'name' && returning !== null ? (
+            <NewNamePage
+              {...{ locale, returning, id: formId }}
+              wrong={at === null ? null : text}
+              isBusy={work !== null}
+              onName={run.name}
+              onNext={pressed(run.next)}
             />
           ) : stage === 'effect' && effect !== null ? (
-            isOfName(effect) ? (
+            !('kind' in effect) ? (
+              <EffectPage {...{ t, locale, draft, effect, hasForm }} />
+            ) : isOfName(effect) ? (
               <NameEffectPage {...{ t, locale, effect }} />
             ) : (
-              <EffectPage {...{ t, locale, draft, effect, hasForm }} />
+              <StandingEffectPage {...{ t, locale, seen, effect }} onRead={run.readColumn} />
             )
           ) : (
             <ColumnList
@@ -253,6 +300,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               isQuiet={quiet.isOn}
               onAdd={pressed(run.begin)}
               onRead={run.open}
+              onArchived={pressed(run.showArchived)}
               onShow={(place) => {
                 if (!quiet.isNow()) run.show(place)
               }}

@@ -611,7 +611,7 @@ Alan kimlikleri `sql.id` ile yazılır. `computed`, `rollup` ve `table` türünd
 - **Sütun sayfasının iki işi:** sayım sorgusu gönderildikten sonra (`setImmediate`) kaldırılabilirlik hesaplanır; hesap sürüm, tür ve alanla saklanır, engelleri adlarıyla birlikte taşır.
 - **Geri getirmede ad:** `label` yalnız gönderildiyse saklanır (`impact.label`) ve aynı `id` sorusunda karşılaştırılır. `null` ad değildir, 400 alır. Geri getirme geri alınınca sütun arşive **ilk** adıyla döner.
 - **Günlük:** kaldırılamayan sütunda `column kept` satırı yerleri yazar, en çok 20; içe aktarma başlığı addır, yazılmaz.
-- **`design.undo`** kaldırılan sütunun adını arşivden okur (`columnLabel`). Bugünkü ekran kaldırma ve geri getirmeyi bilmez: son değişiklik onlardan biriyse şerit çizilmez ve geri alma isteği gitmez (`isKnown`, `design-state.ts`); Adım 7 cümleleriyle açar.
+- **`design.undo`** kaldırılan sütunun adını arşivden okur (`columnLabel`). Ekran kaldırma ile geri getirmeyi Adım 7'den beri kendi cümleleriyle söyler.
 - **Ölçüldü** (100.000 kayıt, yedi koşunun ortancası, en uzunu ayraçta): kaldırılabilen sütunun sayfası 0,23 saniye (0,28), kaldırılamayanınki 0,34 (0,40), kaldırmanın etkisi 0,17 (0,23), kaydedilmesi 0,24 (0,31), üç sütunlu arşiv listesi 0,28 (0,30), geri getirmenin etkisi 0,20 (0,23), kaydedilmesi 0,26 (0,28), geri alınması 0,13 (0,15).
 
 ### Adım 3 ve 7: ekran
@@ -642,7 +642,6 @@ Alan kimlikleri `sql.id` ile yazılır. `computed`, `rollup` ve `table` türünd
 
 **Adım 3 yazıldı (27 Aralık 2026).** `design-run.ts` bölündü: durum ve sözler `design-state.ts`, okuma ve yetkinin gitmesi `design-desk.ts`, geri alma `take-back.ts`, sütun sayfasının okunması `column-reading.ts`; sorma, onay ve belirsiz cevap tek akışta kaldı ve iki niyeti taşır (`Change`: `add`, `rename`). Adım 7 öteki ikisini oraya ekler. Sayfalar `ColumnList.tsx` ve `ColumnPage.tsx`, metinler `messages-columns.ts` içindedir. Tarifin sustuğu ya da koddan ayrıldığı yerler:
 
-- **Kaldırmadan hiç söz edilmez:** anahtar sütunun alt yazısı "Metin, kaydın numarasında"dır; ", kaldırılamaz" Adım 7'de eklenir.
 - **Liste tablonun bütün sütunlarını gösterir** (`design.columns`), başka modülün kattığını da. 6b-1'in listesi yalnız yanına sütun eklenebilen yerleri gösteriyordu.
 - **Adını değiştirmeden "Devam"** ad istemez, önce sütunun bugünkü adını okur. Kutuya dokunulmadıysa sayfa yeni adı alır ve "Sütunun adı zaten bu. Yeni bir ad yazın." yazar; dokunulduysa yazılan kalır ve bugünkü adla karşılaştırılır. Tanım yeniden okununca da böyledir (`columnBy`, `design-desk.ts`).
 - **Geri almanın sonucu bilinmiyorken** bir satır ya da "Sütun ekle" açılırsa, ya da listeye dönülürse, liste ve tablo yeniden okunur.
@@ -657,6 +656,20 @@ Alan kimlikleri `sql.id` ile yazılır. `computed`, `rollup` ve `table` türünd
 - **6b-1'in üç cümlesi iki değişikliğe de uyacak biçimde değişti:** eski paket notunun sonu ("Tabloları düzenlemek için yeni bir proje açın."), `not_latest` ("Geri alınmadı: siz bakarken projede başka bir değişiklik yapılmış.") ve cevabı kaybolan geri alma ("değişikliğin geri alınıp alınmadığı bilinmiyor").
 - **Tarayıcı testi** `e2e/tests/table-names.spec.ts` içindedir: bir kurulum en çok 10 kişi kaydeder, `table-design.spec.ts` doluydu. Telefondaki adımlar orada kaldı; ortak yardımcılar `e2e/src/table-design.ts`.
 - **Açık pencere** kilitlenmez ve yeni adları o anda yazar (`useFormNow`); hücreden açma penceresi de. Karşılaştırmada yalnız adı bilinen yerlerdeki, dil başına metin olan değer sayılmaz.
+
+**Adım 7 yazıldı (27 Aralık 2026).** Akış yine tektir (`design-run.ts`, `Change` dört niyeti taşır); arşiv listesinin okunması `archive-reading.ts`, cümlelerin kurulması `removal-text.ts`, metinler `messages-removal.ts` içindedir. Sayfalar: sütun sayfasının kaldırma bölümü `RemovalPart.tsx`, liste `ArchivedList.tsx`, yeni ad `NewNamePage.tsx`, iki özet `StandingEffectPage.tsx`. Tarifin sustuğu ya da koddan ayrıldığı yerler:
+
+- **Engel listesi boşsa** (`isAllowed: false`, `places` boş): "**Bu sütun şimdilik kaldırılamıyor.** Projenin ayarları buna izin vermiyor. Hiçbir şey değişmedi." Gizleme önerisi yazılmaz.
+- **Engellerin adları:** bir başlıkta üçe kadar ad yazılır, fazlası "ilk ikisi ve n tane daha". Kuralda en içteki, ötekilerde en dıştaki ad yazılır. "Kaydın numarası", "Başka tablodan seçilen", "Zorunlu alan" adsızdır. İçinde virgül olan ad varsa araya noktalı virgül konur. Form bölümü "Yeni kural penceresinin Note bölümü" diye yazılır.
+- **Geri getirme listenin sürümüyle sorulur** (`archived-columns` kendi `baseVersionId` değerini söyler), öteki üç değişiklik tablonunkiyle. Sürüm değişince hangisi soruluyorsa o yeniden okunur. Sütun bu arada geri geldiyse listede "Bu sütun artık kaldırılmış sütunlar arasında yok." yazar; adı bu arada alındıysa yeni ad sorulur.
+- **Yeni ad kutusunda eski adla "Devam"** adı göndermez: ad bu arada boşaldıysa sütun olduğu gibi döner, boşalmadıysa kutunun altında yazar.
+- **Şeritteki "Sütunu kaldır"** önce sütunun sayfasını açar, üstüne özeti getirir; "Vazgeç" o sayfaya döner. Sayı özetten sonra gelebilir ("Kaç kayıtta dolu olduğu okunuyor…"), okunamazsa özetin içinde "Yeniden dene" vardır. Sütun, adıyla bulunur: `design.undo` alanın kimliğini taşımaz, aynı kayıtlarda iki sütun aynı adı taşıyamaz.
+- **"Yeniden dene" sütun sayfasında bir tanedir**, kaldırma bölümündedir; sayıyı da o okur.
+- **"Kaldırılmış sütunlar" sayfasında "Geri dön"** düğmesi vardır (resimde yoktu), listedeki öteki sayfalar gibi. Eski paketle kurulmuş projede listenin düğmesi çizilmez.
+- **"Nerelerden kalkar"** yalnız sütunun gerçekten durduğu yerleri sayar: süzgeçte ve formda olmayan "NOI date" için "Weld log tablosu ve geçmiş."
+- **Kaldırınca** şeridin altında "İçindekiler arşivde duruyor. “Kaldırılmış sütunlar” listesinden geri getirebilirsiniz." yazar.
+- **Testler:** dört niyetin ortak testi `removal-run.test.ts`, sayfalar `removal-pages.test.tsx`, cümleler `removal-text.test.ts`, tarayıcı `e2e/tests/table-removal.spec.ts` (`table-design.spec.ts` 10 kişiyle doluydu).
+- **Ölçüldü** (20 kaynak, tarayıcıda, sayfa görününceye kadar): sütun sayfası ve liste 0,03 ile 0,04 saniye, özetler 0,22, kaydetme 0,33 ile 0,34.
 
 ### Geçmiş, geri alma, süzgeç ve ötekiler
 
@@ -692,9 +705,9 @@ Alan kimlikleri `sql.id` ile yazılır. `computed`, `rollup` ve `table` türünd
 | K28 | Sayı elle sayılanla aynıdır: `null`, `[]`, `0`, `false`, `""`, çöpteki kayıt, başka tür, başka proje | aynı dosya |
 | K29 | Her ret kodunun testi; aynı `id` ilk cevabı alır; `confirmed: false` hiçbir satır yazmaz; iki yönetici, `person_changed` | aynı dosyalar |
 | K30 | Kimseye sızmaz (üç hal) | `view-hidden.test.ts`, `outside-random.test.ts`, `outside.db.test.ts` |
-| K31 | Adı değişmeyen sütunun satırı açılır ve nedenini yazar, kutusu ve kaldırma düğmesi yoktur; çift basış hiçbir değişikliği onaylamaz; geç gelen sayı yazıyı ve odağı bozmaz; şeritteki ad geri alınanındır; cevap kaybolunca ikinci değişiklik yapılmaz | `design-run.test.ts` (dört niyet), `column-pages.test.tsx` |
+| K31 | Adı değişmeyen sütunun satırı açılır ve nedenini yazar, kutusu ve kaldırma düğmesi yoktur; çift basış hiçbir değişikliği onaylamaz; geç gelen sayı yazıyı ve odağı bozmaz; şeritteki ad geri alınanındır; cevap kaybolunca ikinci değişiklik yapılmaz | `removal-run.test.ts` (dört niyet), `design-run.test.ts`, `name-run.test.ts`, `column-pages.test.tsx`, `removal-pages.test.tsx` |
 | K32 | 100.000 kayıtta sütun sayfasının cevabı, etki, kaydetme ve arşiv listesi 1 saniyenin altında | `bench/records/run.ts --columns` |
-| K33 | Uçtan uca: ad değiştir, kaldır, geri getir, değer yerinde | `e2e/tests/table-design.spec.ts` |
+| K33 | Uçtan uca: ad değiştir, kaldır, geri getir, değer yerinde; telefonda da | `e2e/tests/table-removal.spec.ts` |
 
 ### 6b-2'nin bozma testleri
 
@@ -755,7 +768,7 @@ Sütun türünü değiştirme; zorunluluk ve varsayılan; formül ve toplam; dos
 - "Yazıldı mı" sorusu, veri tabanı sunucusunun saati sütun eklendikten sonra bir dakikadan çok geri alınırsa o arada yazılanı görmeyebilir.
 - Baştan açılan rolde eklenmiş sütunların kutusu iç rol için de boş başlar; "Roller" açarken bunu sayar.
 - Dış kişi alanı görmez ama damga değiştiği için tablosu bir kez yenilenir.
-- Adım 3 ile Adım 7 arasında: sütun eklenir, adı değişir, ad geri alınırsa ekleme artık son değişiklik değildir ve "Geri al" çıkmaz; sütuna hiç yazılmamış olsa da Adım 7'deki "Sütunu kaldır" gelene kadar kaldırılamaz.
+- Sütun eklenir, adı değişir, ad geri alınırsa ekleme artık son değişiklik değildir ve "Geri al" çıkmaz; sütun kendi sayfasından kaldırılır, arşivde durur.
 - 6b-2: kendi rolünden bir sütun gizlenmiş yönetici, sütun sayfasında o sütunun kaç kayıtta dolu olduğunu görür; değerleri görmez.
 - 6b-2: kişisel düzen kaldırılan sütunun adını sonraki kaydında siler; sütun geri gelince kişinin gizlemesi gelmez. Arşivdeki alana dokunmuş eski bir işlem geri alınırsa o alan atlanır ve söylenir; işlemin başka değişikliği geri alındıysa sütun geri gelince de o alan için yeniden alınamaz, eski değer geçmişten elle yazılır.
 - 6b-2, bilinen ve kabul edilmiş (karar 143): bir iç rolden gizli tutulan paket sütunu kaldırılır ve o sırada yeni bir iç rol açılırsa, yeni rol geri gelen sütunu görür; "Roller"den kapatılır.

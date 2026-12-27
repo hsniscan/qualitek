@@ -78,7 +78,11 @@ describe('the way to it', () => {
     expect(title()).toBe('Tabloyu düzenle')
     expect(said()).toContain('Buradaki değişiklik herkesin tablosunu değiştirir.')
     expect(listed()).toEqual([
-      ...['Asansör no: Metin, kaydın numarasında', 'Yük: Sayı, kg', 'Parçalar: 2 sütun'],
+      ...[
+        'Asansör no: Metin, kaydın numarasında, kaldırılamaz',
+        'Yük: Sayı, kg',
+        'Parçalar: 2 sütun',
+      ],
       ...['Yapıldı: Tarih', 'Başka bölümün sütunu: Metin'],
     ])
     expect(document.activeElement?.textContent).toBe('Tabloyu düzenle')

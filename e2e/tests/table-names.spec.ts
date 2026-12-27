@@ -33,7 +33,6 @@ test('a column is called something else for everybody, and one that cannot be sa
     await expect(box).toBeFocused()
     await expect(panel(page)).toContainText('Bu sütunda yazılı 1 kayıt olduğu gibi kalır.')
     await expect(panel(page)).toContainText('Kalite mühendisi')
-    await expect(panel(page)).not.toContainText(/kaldır/i)
     // Marked: what is typed takes its place.
     await page.keyboard.type('Notice no')
     await button(panel(page), 'Devam').dblclick()

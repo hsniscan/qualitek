@@ -1,7 +1,7 @@
 import type { ErrorCode } from '../api/contract.ts'
 import { askSurely } from '../modules/sure-request.ts'
 import type { Desk } from './design-desk.ts'
-import { isKnown, type DesignRunOptions, type KnownUndo, type Said } from './design-state.ts'
+import type { DesignRunOptions, Said, Undo } from './design-state.ts'
 
 // Taking the last change of a table back (decision 0031, section 5): the one whose name was read beside the button, and
 // no other. Sent again after an answer that was lost, it is the same request.
@@ -27,7 +27,7 @@ export function createTakeBack(desk: Desk, { revert }: Pick<DesignRunOptions, 'r
   let undoing: Undoing | null = null
 
   const send = async (
-    { patchId, is: kind, label, was: old = null }: KnownUndo,
+    { patchId, is: kind, label, was: old = null }: Undo,
     { id, isLost: wasLost }: Undoing,
   ): Promise<void> => {
     const outcome = await askSurely(
@@ -78,7 +78,7 @@ export function createTakeBack(desk: Desk, { revert }: Pick<DesignRunOptions, 'r
       const { stage, work, design } = seen()
       const undo = design?.undo ?? null
       if (stage !== 'list' || work !== null) return
-      if (undo === null || !isKnown(undo) || undo.isUsed || undo.patchId !== patchId) return
+      if (undo === null || undo.isUsed || undo.patchId !== patchId) return
       const now =
         undoing?.patchId === patchId ? undoing : { patchId, id: crypto.randomUUID(), isLost: false }
       undoing = now
