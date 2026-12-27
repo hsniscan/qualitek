@@ -1,17 +1,26 @@
 import type { ApiError, ApiResult } from '../api/contract.ts'
-import type { AddedColumn, AppliedColumn, RenamedColumn, TableDesign } from '../api/views-client.ts'
+import type {
+  AddedColumn,
+  AppliedColumn,
+  RenamedColumn,
+  StandingColumn,
+  TableDesign,
+} from '../api/views-client.ts'
 import { askPatiently } from '../modules/patience.ts'
 import { askSurely } from '../modules/sure-request.ts'
+import { createArchiveReader } from './archive-reading.ts'
 import { columnOf, EMPTY_DRAFT, placeBeside, wrongIn, wrongName } from './column-draft.ts'
 import { createColumnReader } from './column-reading.ts'
 import { createDesk, MOST_AGAIN } from './design-desk.ts'
 import {
+  ARCHIVED,
   isOfName,
   type Change,
   type DesignRun,
   type DesignRunOptions,
   type DesignSeen,
   type Said,
+  type Stage,
   type Work,
 } from './design-state.ts'
 import { createTakeBack } from './take-back.ts'
@@ -34,9 +43,21 @@ interface Asked {
 const isSame = (one: Change, other: Change): boolean =>
   JSON.stringify(one) === JSON.stringify(other)
 
-const SAME_NAME: Said = { is: 'wrong', wrong: { at: 'label', rule: 'same' } }
-/** The page a change is described on. */
-const pageOf = ({ is }: Change): 'form' | 'column' => (is === 'add' ? 'form' : 'column')
+type Wrong = Extract<Said, { readonly is: 'wrong' }>
+const SAME_NAME: Wrong = { is: 'wrong', wrong: { at: 'label', rule: 'same' } }
+/** What is on its way once it was agreed to, and what was done then. */
+const SAVING = {
+  add: 'adding',
+  rename: 'renaming',
+  archive: 'archiving',
+  restore: 'restoring',
+} as const
+const DONE = {
+  add: 'added',
+  rename: 'renamed',
+  archive: 'archived',
+  restore: 'restored',
+} as const
 /** One name for all languages, until it is read. */
 const everywhere = (name: string): Label => ({ name })
 
@@ -47,7 +68,16 @@ function designAfter(
   undo: NonNullable<TableDesign['undo']>,
 ): TableDesign {
   const next = { ...design, baseVersionId: versionId, undo }
+  // Where a column stands that was added or came back is only read.
   if (undo.is === 'add') return next
+  if (undo.is === 'restore') return { ...next, archived: Math.max(0, design.archived - 1) }
+  if (undo.is === 'archive')
+    return {
+      ...next,
+      archived: design.archived + 1,
+      places: design.places.filter(({ after }) => after !== field),
+      columns: design.columns.filter((one) => one.field !== field),
+    }
   const { label } = undo
   return {
     ...next,
@@ -70,35 +100,81 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     desk.changed()
   }
   const readColumn = createColumnReader(desk, options, isGone)
+  const readArchive = createArchiveReader(desk, options)
   let asked: Asked | null = null
+
+  /** The page a change is described on. */
+  const pageOf = ({ is }: Change): Stage => {
+    if (is === 'add') return 'form'
+    if (is !== 'restore') return 'column'
+    return seen().returning?.isNaming === true ? 'name' : 'archived'
+  }
+  /** What the change is made to: what is shown of it was read with this one. */
+  const versionOf = ({ is }: Change): string | null => {
+    const { design, archive } = seen()
+    return (is === 'restore' ? archive?.list?.baseVersionId : design?.baseVersionId) ?? null
+  }
+  /** Reads that anew. Null: nobody waits for it any more. */
+  const readFor = ({ is }: Change): Promise<ApiResult<unknown> | null> =>
+    is === 'restore' ? readArchive() : read()
 
   /** To where it was typed. What its page shows may not have been read while something else was on its way. */
   const toPage = (change: Change, part: Partial<DesignSeen> = {}): void => {
     if (seen().stage !== pageOf(change)) turnTo(pageOf(change), { effect: null, ...part })
     else set({ work: null, isWaiting: false, ...part })
+    fillPage()
+    const { column, stage } = seen()
+    if (column !== null && desk.isMissed()) void read()
+    if (stage === 'archived' && desk.isMissed()) void readArchive()
+  }
+  /** What the page of a column shows, where that was neither read nor said to be unread. */
+  const fillPage = (): void => {
     const { column } = seen()
     if (column?.page === null && !column.isReading && column.unread === null) readColumn()
-    if (column !== null && desk.isMissed()) void read()
   }
 
   const refused = (error: ApiError, by: Work, change: Change): void => {
-    const said: Said = { is: 'refused', by, error }
+    const said: Said = { is: 'refused', by, error, of: change.is }
+    const { stage, column, returning } = seen()
+    const { code, keptBy: places = [] } = error
+    const isTaken = code === 'column_name_taken'
+    if (isTaken && change.is === 'restore' && returning !== null)
+      set({ returning: { ...returning, isNaming: true } })
+    // Its page has heard otherwise, or nothing yet.
+    if (change.is === 'archive' && (code === 'column_not_removable' || code === 'column_rejected'))
+      if (column?.page != null) {
+        const kept = places.map(({ labels, ...one }) => ({ ...one, labels: [...labels] }))
+        const page = { ...column.page, removal: { isAllowed: false, places: kept } }
+        set({ column: { ...column, page } })
+      }
     // What is wrong with the name is put right where it was typed.
-    if (seen().stage !== 'effect' || error.code === 'column_name_taken') toPage(change, { said })
+    if (by === 'asking' || stage !== 'effect' || isTaken) toPage(change, { said })
     else set({ work: null, isWaiting: false, said })
+  }
+
+  /** The name of what a change is made to, once it is made. */
+  const labelOf = (change: Change): Label => {
+    if (change.is === 'add') return everywhere(change.column.label)
+    if (change.is === 'archive') return seen().column?.of.label ?? {}
+    return change.label === undefined
+      ? (seen().returning?.of.label ?? {})
+      : everywhere(change.label)
   }
 
   const finish = (done: AppliedColumn, { change, old }: Pick<Asked, 'change' | 'old'>): void => {
     const { id: patchId, field, at: when } = done
     const { design, added, from } = seen()
-    const isAdd = change.is === 'add'
-    const label = everywhere(isAdd ? change.column.label : change.label)
-    const undo = { patchId, is: change.is, label, was: old, at: when, isUsed: false }
+    const { is } = change
+    const label = labelOf(change)
+    const undo = { patchId, is, label, was: old, at: when, isUsed: false }
+    const isGoneNow = is === 'archive' && added === field
     asked = null
     turnTo('list', {
       ...{ draft: EMPTY_DRAFT, effect: null, column: null, isUnsettled: false },
-      done: { was: isAdd ? 'added' : 'renamed', kind: change.is, label, old, field, patchId },
-      ...{ added: isAdd ? field : added, from: isAdd ? null : from },
+      ...{ archive: null, returning: null },
+      done: { was: DONE[is], kind: is, label, old, field, patchId },
+      added: is === 'add' ? field : isGoneNow ? null : added,
+      from: is === 'rename' ? from : null,
       design: design && designAfter(design, done, undo),
     })
     desk.changed()
@@ -108,15 +184,33 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
   const send = (
     { id, baseVersionId, change }: Omit<Asked, 'old'>,
     confirmed: boolean,
-  ): Promise<ApiResult<AddedColumn | RenamedColumn>> => {
+  ): Promise<ApiResult<AddedColumn | RenamedColumn | StandingColumn>> => {
     const what = { id, baseVersionId, confirmed }
     if (change.is === 'add') return options.add({ ...what, column: change.column })
-    const { field, label } = change
-    return options.rename({ ...what, field, label })
+    const { field } = change
+    if (change.is === 'archive') return options.archive({ ...what, field })
+    const { label } = change
+    if (change.is === 'rename') return options.rename({ ...what, field, label: change.label })
+    return options.restore({ ...what, field, ...(label === undefined ? {} : { label }) })
   }
 
+  /** The same of one that is to come back, of the list of those that were taken away. */
+  const isReturnable = ({ field, label }: Extract<Change, { readonly is: 'restore' }>): boolean => {
+    const { archive, returning } = seen()
+    const of = archive?.list?.columns.find((one) => one.field === field)
+    if (of === undefined || returning === null) {
+      turnTo('archived', { effect: null, returning: null, from: null, said: { is: 'returned' } })
+      desk.changed()
+      return false
+    }
+    const isUnnamed = of.isNameTaken && label === undefined && !returning.isNaming
+    if (isUnnamed) turnTo('name', { effect: null, returning: { ...returning, of, isNaming: true } })
+    else set({ returning: { ...returning, of } })
+    return !isUnnamed
+  }
   /** Whether it can still be asked for, of the table as it was read last; if not, that is said. */
   const isPossible = (change: Change, { places, columns: all }: TableDesign): boolean => {
+    if (change.is === 'restore') return isReturnable(change)
     if (change.is === 'add') {
       if (places.some(({ after }) => after === change.column.after)) return true
       const draft = { ...seen().draft, after: placeBeside(at, places, columns()) }
@@ -128,6 +222,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       isGone()
       return false
     }
+    if (change.is === 'archive') return true
     if (!Object.values(now.label).every((name) => name === change.label)) return true
     // Somebody else has given it that name meanwhile.
     toPage(change, { said: SAME_NAME })
@@ -140,7 +235,8 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     for (let left = MOST_AGAIN; ; left -= 1) {
       const { design } = seen()
       if (design === null || !isPossible(change, design)) return
-      const { baseVersionId } = design
+      const baseVersionId = versionOf(change)
+      if (baseVersionId === null) return
       const what = { id, baseVersionId, change }
       const result = await askPatiently(
         watched(() => send(what, false)),
@@ -160,6 +256,8 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
         const { effect } = result.data
         asked = { ...what, old: isOfName(effect) ? effect.was : null }
         turnTo('effect', { effect, said: isAgain ? { is: 'again' } : null })
+        // The summary says in how many records it is filled in.
+        if (change.is === 'archive') fillPage()
         return
       }
       const { error } = result
@@ -167,29 +265,36 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
         leave()
         return
       }
-      const fail = (why: ApiError): void => {
-        toPage(change, { said: { is: 'refused', by: 'asking', error: why } })
-      }
       if (error.code !== 'definition_changed' || left === 0) {
-        fail(error)
+        refused(error, 'asking', change)
         return
       }
-      const now = await read()
+      const now = await readFor(change)
       if (now === null) return
       if (!now.ok) {
-        fail(now.error)
+        refused(now.error, 'asking', change)
         return
       }
     }
   }
 
   /** What is asked for on the page they are on; what is wrong with it is said there. */
-  const described = (): Change | Said | null => {
-    const { stage, draft, column } = seen()
+  const described = (): Change | Wrong | null => {
+    const { stage, draft, column, returning } = seen()
     if (stage === 'form') {
       const [wrong, asks] = [wrongIn(draft), columnOf(draft)]
       if (wrong !== null) return { is: 'wrong', wrong }
       return asks === null ? null : { is: 'add', column: asks }
+    }
+    if (stage === 'name' && returning !== null) {
+      const { field } = returning.of
+      const label = returning.name.trim()
+      const wrong = wrongName(label)
+      if (wrong !== null) return { is: 'wrong', wrong }
+      // Its own name, which may be free again by now: it comes back as it was.
+      return label === returning.given.trim()
+        ? { is: 'restore', field }
+        : { is: 'restore', field, label }
     }
     if (stage !== 'column' || column === null || column.of.field === null) return null
     const label = column.name.trim()
@@ -206,7 +311,11 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     const { column, stage } = seen()
     if (column === null || stage !== 'column') return
     if (!now.ok) {
-      set({ work: null, isWaiting: false, said: { is: 'refused', by: 'asking', error: now.error } })
+      refused(now.error, 'asking', {
+        is: 'rename',
+        field: column.of.field ?? '',
+        label: column.name,
+      })
       return
     }
     if (!now.data.columns.some(({ field }) => field === column.of.field)) {
@@ -218,6 +327,10 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     else set({ work: null, isWaiting: false, said: what?.is === 'wrong' ? what : null })
   }
 
+  const askFor = (change: Change): void => {
+    set({ work: 'asking', said: null })
+    void ask(change, false)
+  }
   const next = (): void => {
     if (seen().work !== null) return
     const what = described()
@@ -227,17 +340,16 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       void askAnew()
       return
     }
-    if (what.is !== 'add' && what.is !== 'rename') {
+    if (what.is === 'wrong') {
       set({ said: what })
       return
     }
-    set({ work: 'asking', said: null })
-    void ask(what, false)
+    askFor(what)
   }
 
   const save = async (what: Asked): Promise<void> => {
     const { change } = what
-    const by = change.is === 'add' ? 'adding' : 'renaming'
+    const by = SAVING[change.is]
     const outcome = await askSurely(
       watched(() => send(what, true)),
       seen().isUnsettled,
@@ -260,7 +372,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
         refused(outcome.error, by, change)
         return
       }
-      const now = await read()
+      const now = await readFor(change)
       if (now === null) return
       if (now.ok) await ask(change, true)
       else refused(now.error, by, change)
@@ -271,6 +383,26 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
   const lookAgain = (): void => {
     desk.changed()
     void read()
+  }
+
+  /** Opens the page of a column. */
+  const show = (place: string): void => {
+    const { stage, work, design, isUnsettled: wasUnsettled } = seen()
+    if (stage !== 'list' || work !== null || design === null || design.isOutdated) return
+    const of = design.columns.find((one) => one.place === place)
+    if (of === undefined) return
+    const given = options.nameOf(of)
+    const unread = { page: null, isReading: false, unread: null }
+    const column = { of, given, name: given, isTouched: false, ...unread }
+    turnTo('column', { column, from: place, done: null, isUnsettled: false })
+    if (wasUnsettled) lookAgain()
+    readColumn()
+  }
+  const remove = (): void => {
+    const { stage, work, column } = seen()
+    const field = column?.of.field ?? null
+    if (stage !== 'column' || work !== null || field === null) return
+    askFor({ is: 'archive', field })
   }
 
   return {
@@ -292,51 +424,84 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       if (stage !== 'form' || work !== null) return
       set({ draft: { ...draft, ...part }, said: null })
     },
-    show: (place) => {
-      const { stage, work, design, isUnsettled: wasUnsettled } = seen()
-      if (stage !== 'list' || work !== null || design === null || design.isOutdated) return
-      const of = design.columns.find((one) => one.place === place)
-      if (of === undefined) return
-      const given = options.nameOf(of)
-      const unread = { page: null, isReading: false, unread: null }
-      const column = { of, given, name: given, isTouched: false, ...unread }
-      turnTo('column', { column, from: place, done: null, isUnsettled: false })
-      if (wasUnsettled) lookAgain()
-      readColumn()
-    },
+    show,
     name: (name) => {
-      const { stage, work, column } = seen()
-      if (stage !== 'column' || work !== null || column === null) return
-      set({ column: { ...column, name, isTouched: true }, said: null })
+      const { stage, work, column, returning } = seen()
+      if (work !== null) return
+      if (stage === 'name' && returning !== null)
+        set({ returning: { ...returning, name }, said: null })
+      if (stage === 'column' && column !== null)
+        set({ column: { ...column, name, isTouched: true }, said: null })
     },
     readColumn: () => {
       const { stage, column } = seen()
-      if (stage === 'column' && column?.isReading === false) readColumn()
+      if ((stage === 'column' || stage === 'effect') && column?.isReading === false) readColumn()
+    },
+    remove,
+    takeAway: (place) => {
+      if (seen().stage !== 'list') return
+      show(place)
+      remove()
+    },
+    showArchived: () => {
+      const { stage, work, design, isUnsettled: wasUnsettled } = seen()
+      if (stage !== 'list' || work !== null || design === null || design.isOutdated) return
+      const archive = { list: null, isReading: true, unread: null }
+      turnTo('archived', { archive, from: ARCHIVED, done: null, isUnsettled: false })
+      if (wasUnsettled) lookAgain()
+      void readArchive()
+    },
+    readArchived: () => {
+      const { stage, work, archive } = seen()
+      if (stage === 'archived' && work === null && archive?.isReading === false) void readArchive()
+    },
+    bringBack: (field) => {
+      const { stage, work, archive } = seen()
+      const of = archive?.list?.columns.find((one) => one.field === field)
+      if (stage !== 'archived' || work !== null || of === undefined) return
+      const given = options.nameOf({ label: of.label, place: field })
+      set({ returning: { of, given, name: given, isNaming: false }, from: field })
+      askFor({ is: 'restore', field })
     },
     next,
     agree: () => {
       const { stage, work, isShut } = seen()
       if (stage !== 'effect' || work !== null || isShut || asked === null) return
-      set({ work: asked.change.is === 'add' ? 'adding' : 'renaming', said: null })
+      set({ work: SAVING[asked.change.is], said: null })
       void save(asked)
     },
     back: () => {
       const { stage, work, isUnsettled } = seen()
       // It may have been done: another name would be a second change.
-      if (stage !== 'effect' || work !== null || isUnsettled || asked === null) return
-      toPage(asked.change)
+      if (work !== null || isUnsettled) return
+      if (stage === 'name') {
+        turnTo('archived', { returning: null })
+        if (desk.isMissed()) void readArchive()
+      } else if (stage === 'effect' && asked !== null) toPage(asked.change)
     },
     drop: () => {
-      const { work, isUnsettled: wasUnsettled, isShut } = seen()
+      const { work, isUnsettled: wasUnsettled, isShut, archive, design, from } = seen()
       if (work !== null) return
       asked = null
-      turnTo('list', { draft: EMPTY_DRAFT, effect: null, column: null, isUnsettled: false })
+      turnTo('list', {
+        ...{ draft: EMPTY_DRAFT, effect: null, column: null, isUnsettled: false },
+        ...{ archive: null, returning: null, from: archive === null ? from : ARCHIVED },
+      })
       if (isShut) return
       if (wasUnsettled) lookAgain()
-      else if (desk.isMissed()) void read()
+      // The list of those taken away may have been read after that of the columns.
+      else if (
+        desk.isMissed() ||
+        (archive?.list ?? design)?.baseVersionId !== design?.baseVersionId
+      )
+        void read()
     },
     undo: takeBack.undo,
-    renewed: desk.renewed,
+    renewed: () => {
+      const isOfOther = desk.renewed()
+      const { stage, work } = seen()
+      if (isOfOther && stage === 'archived' && work === null) void readArchive()
+    },
     stop: desk.stop,
   }
 }

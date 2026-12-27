@@ -1,5 +1,11 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
-import type { AppliedColumn, ColumnEffect, TableDesign } from '../api/views-client.ts'
+import type {
+  AppliedColumn,
+  ArchivedColumns,
+  ColumnEffect,
+  StandingEffect,
+  TableDesign,
+} from '../api/views-client.ts'
 import type { GridColumn } from '../grid/types.ts'
 import { named } from '../test/fixtures.ts'
 
@@ -46,6 +52,22 @@ export const EFFECT: ColumnEffect = {
   writes: [role('a', 'Yönetici'), role('b', 'Mühendis')],
   hidden: [role('d', 'Taşeron')],
   ...{ isRuleTable: false, endsInstallUndo: false },
+}
+/** Of a column that is taken away, or comes back. */
+export const standing = (
+  kind: StandingEffect['kind'],
+  more: Partial<StandingEffect> = {},
+): StandingEffect => ({
+  ...{ kind, label: named('Yük'), tables: [named('Asansör listesi')], places: ['filter', 'form'] },
+  sees: [role('a', 'Yönetici'), role('b', 'Mühendis')],
+  ...{ hidden: [role('d', 'Taşeron')], skipped: 0, endsInstallUndo: false },
+  ...more,
+})
+export type Archived = ArchivedColumns['columns'][number]
+/** A column that was taken away. */
+export const GONE: Archived = {
+  ...{ field: 'speed', label: named('Hız'), type: 'text', filled: 312 },
+  ...{ at: '2026-12-26T11:20:00.000Z', by: 'Can Deneme', isNameTaken: false },
 }
 export const applied = (id: string, more: Partial<AppliedColumn> = {}): AppliedColumn => ({
   ...{ id, versionId: 'version-2', field: 'field_0a1b2c3d4e5f', at: '2026-12-26T10:00:00.000Z' },

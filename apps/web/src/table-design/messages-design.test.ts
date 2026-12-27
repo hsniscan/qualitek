@@ -14,15 +14,10 @@ describe('the texts of "Tabloyu düzenle"', () => {
   })
 
   it('say on the last button that it is for everybody', () => {
-    for (const key of ['agree', 'name_agree'] as const) {
+    for (const key of ['agree', 'name_agree', 'archive_agree', 'restore_agree'] as const) {
       expect(designTr[key]).toContain('Herkes için')
       expect(designEn[key]).toContain('for everybody')
     }
-  })
-
-  it('do not speak yet of taking a column away, which comes later', () => {
-    for (const [key, text] of Object.entries(designTr))
-      expect(text, key).not.toMatch(/kaldır(ıl|ma|mak|ın)|gerek kalmadı|yakında/i)
   })
 
   it('speak of the table, and not of roles as the general texts of the same codes do', () => {

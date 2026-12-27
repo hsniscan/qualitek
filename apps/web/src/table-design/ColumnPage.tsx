@@ -5,6 +5,7 @@ import { idList } from '../people/parts.tsx'
 import type { ColumnSeen } from './design-state.ts'
 import { filledText, fixedTexts, rolesText, typeText } from './design-text.ts'
 import { sayDesign } from './messages-design.ts'
+import { RemovalPart } from './RemovalPart.tsx'
 
 export interface ColumnPageProps {
   readonly t: Translate
@@ -18,14 +19,17 @@ export interface ColumnPageProps {
   readonly wrong: string | null
   /** The answer to what was typed is on its way. */
   readonly isBusy: boolean
+  /** For a moment no press is taken. */
+  readonly isQuiet: boolean
   readonly onName: (name: string) => void
   readonly onNext: () => void
   readonly onRead: () => void
+  readonly onRemove: () => void
 }
 
 /** The page of one column: its name, to be changed, and what is good to know before that. */
 export function ColumnPage(props: ColumnPageProps): ReactElement {
-  const { t, locale, id, column, columns, wrong, isBusy, onName, onNext, onRead } = props
+  const { t, locale, id, column, columns, wrong, isBusy, isQuiet, onName, onNext } = props
   const { of, name, page } = column
   const say = sayDesign(locale)
   const own = useId()
@@ -89,11 +93,6 @@ export function ColumnPage(props: ColumnPageProps): ReactElement {
         <p id={part('filled')}>
           {say('only_heading')} <Filled {...{ locale, column }} />
         </p>
-        {column.unread === null ? null : (
-          <button type="button" className="button-secondary" onClick={onRead}>
-            {say('read_again')}
-          </button>
-        )}
       </div>
       {page === null ? null : (
         <>
@@ -115,6 +114,10 @@ export function ColumnPage(props: ColumnPageProps): ReactElement {
           </section>
         </>
       )}
+      <RemovalPart
+        {...{ t, locale, column, onRemove: props.onRemove, onRead: props.onRead }}
+        isShut={isBusy || isQuiet}
+      />
     </form>
   )
 }

@@ -2,7 +2,7 @@
 // messages-design.ts, whose `sayDesign` says them.
 
 export const columnTr = {
-  in_number: '{type}, kaydın numarasında',
+  in_number: '{type}, kaydın numarasında, kaldırılamaz',
   of_project: '{type}, projede eklendi',
   of_other: 'Başka tablonun sütunu',
 
@@ -60,7 +60,7 @@ export const columnTr = {
 } as const
 
 export const columnEn: Readonly<Record<keyof typeof columnTr, string>> = {
-  in_number: '{type}, in the number of the record',
+  in_number: '{type}, in the number of the record, cannot be removed',
   of_project: '{type}, added in the project',
   of_other: 'A column of another table',
 

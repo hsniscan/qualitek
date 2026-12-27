@@ -5,14 +5,26 @@ import type {
   AppliedColumn,
   ColumnPage,
   RenamedColumn,
+  ArchivedColumns,
   RenameEffect,
+  StandingColumn,
   TableDesign,
 } from '../api/views-client.ts'
 import type { Label } from '../grid/types.ts'
 import { named } from '../test/fixtures.ts'
 import { createDesignRun } from './design-run.ts'
 import type { DesignRun, DesignSeen } from './design-state.ts'
-import { applied, DESIGN, EFFECT, LIFT_COLUMNS, undoOf, yes } from './test-design.ts'
+import {
+  applied,
+  DESIGN,
+  EFFECT,
+  GONE,
+  LIFT_COLUMNS,
+  standing,
+  undoOf,
+  yes,
+  type Archived,
+} from './test-design.ts'
 
 // "Tabloyu düzenle" without its looks, over a server that does as it is asked unless a test says what it answers.
 
@@ -29,10 +41,21 @@ export interface AskedName {
   readonly label: string
   readonly confirmed: boolean
 }
+export interface AskedStanding {
+  readonly id: string
+  readonly baseVersionId: string
+  readonly field: string
+  readonly label?: string
+  readonly confirmed: boolean
+}
 export interface World {
   readonly run: DesignRun
   readonly added: Asked[]
   readonly renamed: AskedName[]
+  readonly removed: AskedStanding[]
+  readonly returned: AskedStanding[]
+  /** How often the list of those taken away was read. */
+  readonly archiveReads: () => number
   /** Of which columns the page was asked for. */
   readonly columns: { readonly baseVersionId: string; readonly field: string }[]
   readonly reverted: { readonly id: string; readonly patchId: string }[]
@@ -47,6 +70,9 @@ export interface World {
   readonly reverts: ApiResult<AppliedColumn>[]
   readonly pages: (ApiResult<ColumnPage> | Promise<ApiResult<ColumnPage>>)[]
   readonly renames: ApiResult<RenamedColumn>[]
+  readonly archives: ApiResult<StandingColumn>[]
+  readonly restores: ApiResult<StandingColumn>[]
+  readonly lists: (ApiResult<ArchivedColumns> | Promise<ApiResult<ArchivedColumns>>)[]
 }
 
 /** What the page of the load shows. */
@@ -65,8 +91,14 @@ export const nameEffect = (label: string, more: Partial<RenameEffect> = {}): Ren
 const effect: ApiResult<AddedColumn> = yes({ result: 'effect', effect: EFFECT })
 const done = (id: string): ApiResult<AddedColumn> => yes({ result: 'applied', change: applied(id) })
 
-export function world(at: string | null = 'load'): World {
-  let [changes, reads, others] = [0, 0, 0]
+/** `gone`: what was taken away before. */
+export function world(at: string | null = 'load', before: readonly Archived[] = []): World {
+  let [changes, reads, others, archiveReads] = [0, 0, 0, 0]
+  const [removed, returned]: [AskedStanding[], AskedStanding[]] = [[], []]
+  const [archives, restores]: [World['archives'], World['restores']] = [[], []]
+  const lists: World['lists'] = []
+  /** Those that were taken away, as the server has them. */
+  let gone = before
   /** What can be taken back by now, as the server has it. */
   let undo: TableDesign['undo'] = null
   const designs: World['designs'] = []
@@ -82,7 +114,9 @@ export function world(at: string | null = 'load'): World {
   const run = createDesignRun({
     read: () => {
       reads += 1
-      return Promise.resolve(designs.shift() ?? yes({ ...DESIGN, columns, undo }))
+      return Promise.resolve(
+        designs.shift() ?? yes({ ...DESIGN, columns, undo, archived: gone.length }),
+      )
     },
     add: (asked) => {
       added.push(asked)
@@ -106,6 +140,39 @@ export function world(at: string | null = 'load'): World {
         now.field === field ? { ...now, label: everywhere(label) } : now,
       )
       undo = { ...undoOf(id), is: 'rename', label: everywhere(label), was: named('Yük') }
+      return Promise.resolve(yes({ result: 'applied', change: applied(id, { field }) }))
+    },
+    archive: (one) => {
+      removed.push(one)
+      const told = archives.shift()
+      if (told !== undefined) return Promise.resolve(told)
+      const { id, field, confirmed } = one
+      if (!confirmed) return Promise.resolve(yes({ result: 'effect', effect: standing('archive') }))
+      const label = columns.find((now) => now.field === field)?.label ?? {}
+      columns = columns.filter((now) => now.field !== field)
+      gone = [{ ...GONE, field, label }, ...gone]
+      undo = { ...undoOf(id), is: 'archive', label }
+      return Promise.resolve(yes({ result: 'applied', change: applied(id, { field }) }))
+    },
+    archived: () => {
+      archiveReads += 1
+      const usual = yes({ baseVersionId: 'version-1', columns: [...gone] })
+      return Promise.resolve(lists.shift() ?? usual)
+    },
+    restore: (one) => {
+      returned.push(one)
+      const told = restores.shift()
+      if (told !== undefined) return Promise.resolve(told)
+      const { id, field, label: name, confirmed } = one
+      const effect = standing('restore', { label: named('Hız') })
+      if (!confirmed) return Promise.resolve(yes({ result: 'effect', effect }))
+      const label =
+        name === undefined
+          ? (gone.find((now) => now.field === field)?.label ?? {})
+          : everywhere(name)
+      gone = gone.filter((now) => now.field !== field)
+      columns = [...columns, { field, place: field, label }]
+      undo = { ...undoOf(id), is: 'restore', label }
       return Promise.resolve(yes({ result: 'applied', change: applied(id, { field }) }))
     },
     revert: (asked) => {
@@ -133,7 +200,8 @@ export function world(at: string | null = 'load'): World {
   })
   return {
     ...{ run, added, reverted, designs, adds, reverts },
-    ...{ renamed, columns: asked, pages, renames },
+    ...{ renamed, columns: asked, pages, renames, removed, returned, archives, restores, lists },
+    archiveReads: () => archiveReads,
     ...{ changes: () => changes, reads: () => reads, others: () => others },
   }
 }

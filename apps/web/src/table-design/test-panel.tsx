@@ -17,7 +17,7 @@ import {
   type Handler,
 } from '../test/harness.tsx'
 import './designing.ts'
-import { DESIGN, EFFECT, LIFT_COLUMNS, undoOf } from './test-design.ts'
+import { DESIGN, EFFECT, LIFT_COLUMNS, standing, undoOf, type Archived } from './test-design.ts'
 import { nameEffect, PAGE } from './test-run.ts'
 
 // "Tabloyu düzenle" over the page of a table, with a server that keeps what is done to it.
@@ -33,6 +33,9 @@ export const RENAME = `POST ${under}/views/lift_list/columns/rename`
 /** The page of a column of the definition of now. */
 export const COLUMN = (field: string, version = 1): string =>
   `GET ${under}/views/lift_list/columns/${field}?person=${user.id}&baseVersionId=version-${String(version)}`
+export const ARCHIVE = `POST ${under}/views/lift_list/columns/archive`
+export const RESTORE = `POST ${under}/views/lift_list/columns/restore`
+export const ARCHIVED = `GET ${under}/views/lift_list/archived-columns?person=${user.id}`
 export const REVERT = `POST ${under}/views/lift_list/columns/revert`
 export const ROWS = `POST ${under}/records/lift/query`
 export const COUNT = `POST ${under}/records/lift/count`
@@ -57,6 +60,8 @@ export interface Now {
   /** The names that were given here, by the field. */
   names: Readonly<Record<string, Label>>
   undo: TableDesign['undo']
+  /** Those that were taken away, the last one first. */
+  gone: readonly Archived[]
   isOutdated: boolean
   form: object | null
   /** Who is signed in. */
@@ -79,6 +84,7 @@ export function server(first: Partial<Now>): {
       columns: LIFT_COLUMNS,
       names: {},
       undo: null,
+      gone: [],
       isOutdated: false,
     },
     ...{ form: null, person: user.id },
@@ -103,7 +109,9 @@ export function server(first: Partial<Now>): {
       },
       status,
     )
-  const listed = (): TableDesign['columns'] => [
+  const isHere = (field: string | null): boolean => now.gone.every((one) => one.field !== field)
+  const listed = (): TableDesign['columns'] => everyColumn().filter(({ field }) => isHere(field))
+  const everyColumn = (): TableDesign['columns'] => [
     ...DESIGN.columns.map((one) => ({ ...one, label: now.names[one.place] ?? one.label })),
     ...now.columns.flatMap(placeOf).map(({ after, label }) => ({
       ...{ field: after, place: after, label: now.names[after] ?? label },
@@ -135,12 +143,55 @@ export function server(first: Partial<Now>): {
         now.undo = { ...undoOf(id), is: 'rename', label: everywhere(label), was }
         return done(id, 201, field)(body)
       }),
+      [ARCHIVE]: forWhom((body) => {
+        const { id, baseVersionId, field, confirmed } = body as Asked
+        if (now.undo?.patchId === id) return done(id, 200, field)(body)
+        if (baseVersionId !== base()) return fail(409, 'definition_changed')(body)
+        const label = listed().find((one) => one.field === field)?.label ?? {}
+        if (!confirmed)
+          return ok({ result: 'effect', effect: standing('archive', { label }) })(body)
+        now.version += 1
+        const gone = { ...{ field, label, type: 'number', unit: 'kg', filled: 312 } }
+        const taken = { at: '2026-12-26T11:20:00.000Z', by: 'Can Deneme', isNameTaken: false }
+        now.gone = [{ ...gone, ...taken }, ...now.gone]
+        now.undo = { ...undoOf(id), is: 'archive', label }
+        return done(id, 201, field)(body)
+      }),
+      [ARCHIVED]: (body) => ok({ baseVersionId: base(), columns: now.gone })(body),
+      [RESTORE]: forWhom((body) => {
+        const {
+          id,
+          baseVersionId,
+          field,
+          label: name,
+          confirmed,
+        } = body as Partial<Asked> & {
+          readonly id: string
+          readonly field: string
+        }
+        if (now.undo?.patchId === id) return done(id, 200, field)(body)
+        if (baseVersionId !== base()) return fail(409, 'definition_changed')(body)
+        const of = now.gone.find((one) => one.field === field)
+        if (of === undefined) return fail(400, 'validation_failed')(body)
+        if (of.isNameTaken && name === undefined) return fail(409, 'column_name_taken')(body)
+        const label = name === undefined ? of.label : everywhere(name)
+        if (confirmed !== true)
+          return ok({ result: 'effect', effect: standing('restore', { label }) })(body)
+        now.version += 1
+        now.gone = now.gone.filter((one) => one !== of)
+        now.names = { ...now.names, [field]: label }
+        now.undo = { ...undoOf(id), is: 'restore', label }
+        return done(id, 201, field)(body)
+      }),
       [VIEW]: (body) =>
         ok({
           ...{ id: 'lift_list', stamp: stamp(), person: user.id, recordType: 'lift' },
           ...{ label: named('Asansör listesi'), edit: 'inline', lists: {}, filters: [], saved: [] },
           ...{ sort: [], waits: null, form: now.form, arrangement: AS_DEFINED },
-          ...{ columns: now.columns.map(called), ...(now.mayDesign ? { design: true } : {}) },
+          ...{
+            columns: now.columns.filter(({ path }) => isHere(path)).map(called),
+            ...(now.mayDesign ? { design: true } : {}),
+          },
         })(body),
       [ROWS]: (body) =>
         ok({
@@ -151,6 +202,7 @@ export function server(first: Partial<Now>): {
       [DESIGNS]: (body) =>
         ok({
           ...{ ...DESIGN, baseVersionId: base(), isOutdated: now.isOutdated, undo: now.undo },
+          archived: now.gone.length,
           places: [...DESIGN.places, ...now.columns.flatMap(placeOf)],
           columns: listed(),
         })(body),
@@ -171,6 +223,12 @@ export function server(first: Partial<Now>): {
         if (patchId !== now.undo?.patchId) return fail(409, 'not_latest')(body)
         now.version += 1
         const { is } = now.undo
+        if (is === 'archive') {
+          const [last] = now.gone
+          now.gone = now.gone.slice(1)
+          now.undo = null
+          return done(id, 201, last?.field)(body)
+        }
         if (is === 'rename') now.names = {}
         else now.columns = LIFT_COLUMNS
         now.undo = null

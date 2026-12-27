@@ -435,7 +435,7 @@ describe('what is taken back is what is named', () => {
   })
 
   it.each(['archive', 'restore'] as const)(
-    'theirs was of a kind there are no words for yet (%s): nothing is told, nothing is taken back',
+    'theirs was that a column went or came back (%s): it is told as that, and that is taken back',
     async (is) => {
       const one = await shown()
       const undo = { ...undoOf('of-other', false, 'Kat'), is }
@@ -443,10 +443,12 @@ describe('what is taken back is what is named', () => {
       one.run.agree()
       await settle()
       expect(one.run.seen().design?.undo).toMatchObject({ is })
-      expect(changeOf(one.run.seen())).toBeNull()
+      expect(changeOf(one.run.seen())).toMatchObject({ is: 'last', kind: is })
+      expect([named(one), one.run.seen().done]).toEqual(['Kat', null])
       one.run.undo('of-other')
       await settle()
-      expect(one.reverted).toEqual([])
+      expect(one.reverted).toMatchObject([{ patchId: 'of-other' }])
+      expect(changeOf(one.run.seen())).toMatchObject({ is: 'undone', kind: is })
     },
   )
 

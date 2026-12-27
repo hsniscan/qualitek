@@ -1,11 +1,13 @@
 import type { Locale } from '../messages.ts'
 import { columnEn, columnTr } from './messages-columns.ts'
+import { removalEn, removalTr } from './messages-removal.ts'
 
 // Texts of "Tabloyu düzenle" (table-design/; decision 0031). They come with its panel, not with the first page. The
 // names of tables, columns and roles come from the definition.
 
 export const designTr = {
   ...columnTr,
+  ...removalTr,
   title: 'Tabloyu düzenle',
   add_title: 'Sütun ekle',
   effect_title: 'Kaydetmeden önce',
@@ -125,6 +127,7 @@ export type DesignMessageKey = keyof typeof designTr
 
 export const designEn: Readonly<Record<DesignMessageKey, string>> = {
   ...columnEn,
+  ...removalEn,
   title: 'Edit the table',
   add_title: 'Add a column',
   effect_title: 'Before you save',

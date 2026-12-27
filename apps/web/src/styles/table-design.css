@@ -276,6 +276,54 @@ button.design-row {
   margin-top: var(--space-2);
 }
 
+/* The two ways out of the list: a new column, and those that were taken away. */
+.design-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The last part of the page of a column: that it can go, or what keeps it. */
+.design-removal {
+  padding-top: var(--space-4);
+  border-top: var(--line);
+}
+
+.design-removal h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.design-removal > p {
+  margin: 0;
+  line-height: 21px;
+}
+
+.design-removal > .button-secondary,
+.design-part .button-secondary {
+  margin-top: var(--space-3);
+}
+
+.design-removal > .design-fact {
+  margin-bottom: var(--space-2);
+}
+
+.design-fact ul {
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-5);
+  line-height: 21px;
+  overflow-wrap: anywhere;
+}
+
+.design-fact p + p,
+.design-fact ul + p {
+  margin-top: var(--space-1);
+}
+
+.is-archived .button-secondary {
+  flex: none;
+}
+
 /* ---- Under them ---- */
 .filter-panel:has(.design-step) .filter-panel-foot {
   padding: var(--space-4) var(--space-5) max(var(--space-4), env(safe-area-inset-bottom));

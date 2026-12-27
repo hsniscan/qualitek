@@ -6,7 +6,7 @@ import type { GridColumn } from '../grid/types.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import { columnsAt, isGroup, type ColumnDraft, type Wrong } from './column-draft.ts'
-import type { ChangeShown, DesignSeen, Said } from './design-state.ts'
+import type { Change, ChangeShown, DesignSeen, Said } from './design-state.ts'
 import { sayDesign, type DesignMessageKey } from './messages-design.ts'
 
 // The sentences of "Tabloyu düzenle" that are put together (decision 0031): what a column is, where it stands, and what
@@ -96,12 +96,20 @@ export function filledText(
   return { text: say('filled'), n: say(key, { n: numberText(filled, locale, undefined) }) }
 }
 
+/** Of every kind but another name: before now, taken back, and just done. */
+const CHANGE_KEYS = {
+  add: ['last', 'undone', 'added'],
+  archive: ['last_archived', 'archive_undone', 'column_archived'],
+  restore: ['last_restored', 'restore_undone', 'column_restored'],
+} as const
 /** What was done, in a sentence. */
 export function changeText({ is, kind, label, old }: ChangeShown, locale: Locale): string {
   const say = sayDesign(locale)
   const name = labelText(label, locale, '')
-  if (kind === 'add')
-    return say(is === 'last' ? 'last' : is === 'undone' ? 'undone' : 'added', { name })
+  if (kind !== 'rename') {
+    const [last, undone, done] = CHANGE_KEYS[kind]
+    return say(is === 'last' ? last : is === 'undone' ? undone : done, { name })
+  }
   if (is === 'undone')
     return old === null
       ? say('name_undone_plain')
@@ -109,11 +117,13 @@ export function changeText({ is, kind, label, old }: ChangeShown, locale: Locale
   if (old === null) return say('last_renamed_plain', { name })
   return say(is === 'last' ? 'last_renamed' : 'renamed', { name, was: labelText(old, locale, '') })
 }
-/** And under it: how it is by now. */
+/** And under it: how it is by now; empty where the sentence has said that. */
 export function afterText({ is, kind }: ChangeShown, locale: Locale): string {
   const say = sayDesign(locale)
   if (kind === 'add') return say(is === 'undone' ? 'undone_text' : 'added_text')
-  return say(is === 'undone' ? 'name_undone_text' : 'renamed_text')
+  if (kind === 'rename') return say(is === 'undone' ? 'name_undone_text' : 'renamed_text')
+  if (is === 'undone') return ''
+  return say(kind === 'archive' ? 'column_archived_text' : 'added_text')
 }
 
 /** "Weld date sütununun sağında". */
@@ -166,36 +176,51 @@ function takenText({ takenIn }: ApiError, locale: Locale): string | null {
   return sayDesign(locale)(key, { name: labelText(takenIn.label, locale, '') })
 }
 
-/** `isOfName`: it was about the name of a column that is there. */
-export function errorOf(error: ApiError, { t, locale }: Words, isOfName = false): string {
+/** Where the general sentence of a code speaks of a column that is added, or of what was typed. */
+const OWN_KEYS: Readonly<
+  Partial<Record<Change['is'], Readonly<Partial<Record<ErrorCode, DesignMessageKey>>>>>
+> = {
+  rename: { column_rejected: 'name_rejected' },
+  archive: { column_not_removable: 'kept', definition_changed: 'keeps_changing_plain' },
+  restore: {
+    ...{ column_rejected: 'restore_rejected', table_full: 'restore_full' },
+    definition_changed: 'keeps_changing_plain',
+  },
+}
+/** `of`: what was asked for. */
+export function errorOf(error: ApiError, { t, locale }: Words, of?: Change['is']): string {
   if (error.code === 'column_name_taken') {
     const text = takenText(error, locale)
     if (text !== null) return text
   }
-  if (isOfName && error.code === 'column_rejected') return sayDesign(locale)('name_rejected')
-  const key = ERROR_KEYS[error.code]
-  return key === undefined ? errorText(t, error) : sayDesign(locale)(key)
+  const say = sayDesign(locale)
+  if (of === 'archive' && error.code === 'column_rejected')
+    return `${say('not_allowed')} ${say('not_allowed_text')}`
+  const key = (of && OWN_KEYS[of]?.[error.code]) ?? ERROR_KEYS[error.code]
+  return key === undefined ? errorText(t, error) : say(key)
 }
 
 const UNKNOWN_KEYS = {
   adding: 'add_unknown',
   renaming: 'name_unknown',
+  archiving: 'archive_unknown',
+  restoring: 'restore_unknown',
   undoing: 'undo_unknown',
 } as const
 
-/** `isOfName`: they are at the name of a column that is there. */
-export function saidText(said: Said, words: Words, isOfName = false): string {
+export function saidText(said: Said, words: Words): string {
   const say = sayDesign(words.locale)
   switch (said.is) {
     case 'wrong':
       return say(WRONG_KEYS[said.wrong.rule])
     case 'refused':
-      return errorOf(said.error, words, isOfName)
+      return errorOf(said.error, words, said.of)
     case 'unknown':
       return say(UNKNOWN_KEYS[said.by])
     case 'again':
     case 'moved':
     case 'gone':
+    case 'returned':
       return say(said.is)
   }
 }
