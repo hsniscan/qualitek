@@ -581,7 +581,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       void send(one, mine)
       return
     }
-    const decision = decide(one, rowIn(one.record, one.view))
+    const decision = decide(one, rowIn(one.record, one.view), state.own)
     if (decision.is === 'drop') {
       const queue = stoodAlready(state.queue, one)
       change({ ...state, queue, savedAt: clock.now() })
@@ -878,10 +878,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     flush: keep,
     dropAll: () => {
       isLeft = !isReady
-      const { saved, savedAt, forgottenAt, deleted } = state
+      const { saved, savedAt, forgottenAt, deleted, own } = state
       const halted = isEnded() ? 'ended' : null
       const steps = writtenSteps(state.steps)
-      change({ ...NOTHING, saved, savedAt, forgottenAt, deleted, halted, steps })
+      change({ ...NOTHING, saved, savedAt, forgottenAt, deleted, own, halted, steps })
       keeper.forget()
     },
     stop: () => {

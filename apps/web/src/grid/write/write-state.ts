@@ -21,6 +21,7 @@ import {
   type Queue,
   type ReadRow,
 } from './pending.ts'
+import { plainsOf, withOwnChange, type OwnChange } from './own-changes.ts'
 import type { RefusalCode } from './refusal-text.ts'
 import type { Linking } from './sought.ts'
 import { forgottenSteps, NO_STEPS, savedStep, withLefts, type Steps } from './steps.ts'
@@ -86,6 +87,8 @@ export interface WriteState {
   /** Records that are in the bin, as far as this page knows; since when, counted with the questions of the lists. */
   readonly deleted: ReadonlyMap<string, number>
   readonly saved: readonly SavedWrite[]
+  /** Which versions of the records are this person's own; also after the rights have changed. */
+  readonly own: readonly OwnChange[]
   /** What can be undone and done again (steps.ts). */
   readonly steps: Steps
   /** What became of the last press on one of the two. */
@@ -119,6 +122,7 @@ export const NOTHING: WriteState = {
     closed: new Map(),
     deleted: new Map(),
     saved: [],
+    own: [],
     savedAt: null,
     halted: null,
     silent: 0,
@@ -259,6 +263,13 @@ function wrote(
     warnings: isOld ? state.warnings : withEntry(state.warnings, one.record, warnings),
     opened: [...state.opened, ...(isOld ? [] : opened)].slice(-KEPT_SAVED),
     saved: operationId === null ? state.saved : [...state.saved, done].slice(-KEPT_SAVED),
+    own:
+      operationId === null
+        ? state.own
+        : withOwnChange(state.own, {
+            ...{ record: one.record, version: over + 1 },
+            plains: plainsOf(one.cells),
+          }),
     steps: withLefts(savedStep(state.steps, one, operationId), one, (behind) =>
       confirmed(behind, one, row),
     ),

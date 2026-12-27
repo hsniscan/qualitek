@@ -16,6 +16,7 @@ import { draftIn, groundsAt, groundsIn, putInDraft } from './drafts.ts'
 import { withWhatGoes } from './goes-with.ts'
 import { foundTogether } from './found-beside.ts'
 import type { Beside, Lookup } from './lookup.ts'
+import { isOwnThere, ownSince, type OwnChange } from './own-changes.ts'
 import type { CellValue } from './read-cell.ts'
 import type { RefusalCode } from './refusal-text.ts'
 
@@ -636,9 +637,12 @@ export type Decision =
 /** The highest there can be: no record has it, so the server answers with the record as it is. */
 const NEVER_YET = 2_147_483_647
 
-/** `row`: as the table it was typed in has it; null when that is not known. */
-export function decide(one: Pending, row: ReadRow | null): Decision {
-  const { kind, version, cells, near, clashes, isRowOlder = false } = one
+/**
+ * `row`: as the table it was typed in has it; null when that is not known. `changes`: what this person has written: a
+ * version of their own is no news to them.
+ */
+export function decide(one: Pending, row: ReadRow | null, changes: readonly OwnChange[]): Decision {
+  const { kind, record, version, cells, near, clashes, isRowOlder = false } = one
   if (kind === 'create') return { is: 'send', version: 0 }
   // Nothing newer is known: the server compares, by the version the person saw.
   const seen = (version ?? 0) + (isRowOlder ? 1 : 0)
@@ -653,11 +657,17 @@ export function decide(one: Pending, row: ReadRow | null): Decision {
   const isAsBefore = ({ bases, value }: PendingCell): boolean =>
     bases.length === 1 && bases[0] === plainOf(value)
   if (cells.every(isMine) && (clashes > 0 || cells.every(isAsBefore))) return { is: 'drop' }
-  if (!cells.every((cell) => isMine(cell) || cell.bases.includes(plainIn(row, cell.spot))))
-    return { is: 'ask', asks: 'cell' }
+  const own = version === null ? null : ownSince(changes, { record, from: seen, to: row.version })
+  const isOwn = (spot: CellSpot): boolean => isOwnThere(own, spot, plainIn(row, spot))
+  const isFree = (cell: PendingCell): boolean =>
+    isMine(cell) || cell.bases.includes(plainIn(row, cell.spot)) || isOwn(cell.spot)
+  if (!cells.every(isFree)) return { is: 'ask', asks: 'cell' }
   if (clashes > 1) return { is: 'ask', asks: 'again' }
   const isMoved =
-    near.some(({ spot, plain, also = [] }) => ![plain, ...also].includes(plainIn(row, spot))) ||
-    (version !== null && row.version > seen && cells.some(({ spot }) => isWeighty(spot)))
+    near.some(
+      ({ spot, plain, also = [] }) =>
+        ![plain, ...also].includes(plainIn(row, spot)) && !isOwn(spot),
+    ) ||
+    (version !== null && own === null && cells.some(({ spot }) => isWeighty(spot)))
   return isMoved ? { is: 'ask', asks: 'beside' } : { is: 'send', version: row.version }
 }
