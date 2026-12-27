@@ -468,6 +468,31 @@ describe('what is refused', () => {
     expect(codeIn(await own.sendLayout(sent))).toBe('429 rate_limited')
   })
 
+  it('of two that changed places the summary names the one that was taken hold of; it is not kept', async () => {
+    const place = await readyPlace(app)
+    const own = designer(app, place, place)
+    const start = orderOf(await layoutOf(own))
+    const [one, two] = [start[1] as string, start[2] as string]
+    const order = start.with(1, two).with(2, one)
+    const movedBy = async (taken: readonly string[]): Promise<readonly unknown[]> => {
+      const answer = await own.sendLayout(await own.arranging({ order, taken, confirmed: false }))
+      const { moved: all } = dataIn(answer)['effect'] as { moved: readonly { path: string }[] }
+      return all.map(({ path }) => path)
+    }
+    expect(await movedBy([one])).toEqual([one])
+    expect(await movedBy([two])).toEqual([two])
+    // a name the table has no column for says nothing, not even that it has none
+    expect(await movedBy(['no_such_column'])).toEqual(await movedBy([]))
+    expect(codeIn(await own.sendLayout(await own.arranging({ order, taken: 'x' })))).toMatch(
+      /^400/u,
+    )
+    // the same request, whatever it says of that
+    const sent = await own.arranging({ order, taken: [one] })
+    const first = applied(await own.sendLayout(sent))
+    expect(applied(await own.sendLayout({ ...sent, taken: [two] }))).toEqual(first)
+    expect(JSON.stringify(viewsOf(await latest(place))[LOG]?.['layout'])).not.toContain('taken')
+  })
+
   it('K42: the same request is done once; under its id anything else is a conflict', async () => {
     const place = await readyPlace(app)
     const own = designer(app, place, place)

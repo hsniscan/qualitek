@@ -30,6 +30,8 @@ export interface ArrangeColumns {
   readonly order: readonly string[]
   /** Those of them that start hidden. */
   readonly hidden: readonly string[]
+  /** What the person took hold of, only for the words of the summary: a name that is none of the table says nothing. */
+  readonly taken?: readonly string[]
 }
 
 export interface NamedColumn {
@@ -172,12 +174,13 @@ function movedIn(
   before: readonly ColumnBlock<TableColumn>[],
   after: readonly ColumnBlock<TableColumn>[],
   labelOf: (path: string) => Label,
+  taken: readonly string[],
 ): readonly MovedColumn[] {
   const nameOf = ({ id, group, columns }: ColumnBlock<TableColumn>): Label =>
     group !== null && columns.length > 1 ? group : labelOf(id)
   const ids = (blocks: readonly ColumnBlock<TableColumn>[]): readonly string[] =>
     blocks.map(({ id }) => id)
-  const moved = new Set(fewestMoved(ids(before), ids(after)))
+  const moved = new Set(fewestMoved(ids(before), ids(after), taken))
   return after.flatMap((block, at): readonly MovedColumn[] => {
     const left = after[at - 1]
     const { id, group } = block
@@ -185,7 +188,7 @@ function movedIn(
     const itself: MovedColumn = { path: id, label, after: left === undefined ? null : nameOf(left) }
     const paths = block.columns.map(pathOf)
     const was = before.find((one) => one.id === id)?.columns.map(pathOf) ?? []
-    const inside = fewestMoved(was, paths).map((path): MovedColumn => {
+    const inside = fewestMoved(was, paths, taken).map((path): MovedColumn => {
       const beside = paths[paths.indexOf(path) - 1]
       return {
         ...{ path, label: labelOf(path) },
@@ -208,7 +211,7 @@ const comesByItself = ({ isFiltered, newRow }: CompiledTable): ReadonlySet<strin
  */
 export function planArrange(
   definition: JsonObject,
-  { view, order: asked, hidden }: ArrangeColumns,
+  { view, order: asked, hidden, taken = [] }: ArrangeColumns,
   id: string,
   compiled: CompiledAccess = compileAccess(definition),
   models: CompiledRecords = compileRecords(definition),
@@ -271,7 +274,7 @@ export function planArrange(
     effect: {
       kind: 'arrange',
       table: table.label,
-      moved: movedIn(arrangedBlocks(written, { order: now }), blocks, labelOf),
+      moved: movedIn(arrangedBlocks(written, { order: now }), blocks, labelOf, taken),
       hidden: named(changed.hidden),
       shown: named(changed.shown),
       filledUnseen: named(changed.hidden.filter((path) => comes.has(path))),
