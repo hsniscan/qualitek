@@ -24,7 +24,8 @@ export const columnTr = {
   fixed_heading: 'Bu, {n} sütunun ortak başlığı.',
   fixed_heading_plain: 'Bu, birkaç sütunun ortak başlığı.',
   fixed_heading_text: 'Ortak başlıkların adı şimdilik değiştirilemez.',
-  fixed_repeated: 'Aynı bilgi birkaç sütunda yer alıyor; bu, onlardan biri.',
+  fixed_repeated:
+    'Bu, birlikte duran birkaç sütundan biri. Böyle sütunların adı şimdilik tek tek değiştirilemez.',
   fixed_linked: 'Bilgisi başka bir kayıttan gelir.',
   fixed_program: 'Bu sütunu program doldurur.',
   fixed_of: 'Adı {name} tablosunda değişir.',
@@ -83,7 +84,8 @@ export const columnEn: Readonly<Record<keyof typeof columnTr, string>> = {
   fixed_heading: 'This is the shared heading of {n} columns.',
   fixed_heading_plain: 'This is the shared heading of several columns.',
   fixed_heading_text: 'Shared headings cannot be renamed for now.',
-  fixed_repeated: 'Several columns show the same kind of information; this is one of them.',
+  fixed_repeated:
+    'This is one of several columns that belong together. Such columns cannot be renamed one by one for now.',
   fixed_linked: 'What it shows comes from another record.',
   fixed_program: 'The program fills in this column.',
   fixed_of: 'Rename it in the {name} table.',
