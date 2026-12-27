@@ -520,6 +520,7 @@ function world(seed: number): {
     if (!isFirst) order = withoutMoves()
     const move = isFirst && way === 'undo' && order.at(-1)?.endsWith(MOVED) === true
     const toldBefore = store.seen().undoIn(view.id).notice?.id
+    const wasUndone = new Set([...store.seen().deleted.keys()].filter(store.seen().mayChange))
     store[way](view)
     // Of an opening they are asked first; here they say no (records are deleted in undo-random.test.ts).
     const { notice, question } = store.seen().undoIn(view.id)
@@ -553,6 +554,23 @@ function world(seed: number): {
       ({ record, spot, cell }) =>
         done.has(cell) || (store.seen().isUndoing(record, SPOTS[spot]) && !wasUndoing.has(cell)),
     )
+    // Out of the bin by this press, though something stands after it in the order: that was no change, and is not there
+    // to be undone. What still waits would have been.
+    const back = order.findLastIndex((cell) => {
+      const [record = ''] = cell.split(' ')
+      const isOnItsWay = !wasUndone.has(record) && store.seen().mayChange(record)
+      return cell.endsWith(MOVED) && store.seen().deleted.has(record) && isOnItsWay
+    })
+    if (isFirst && way === 'undo' && !move && back !== -1) {
+      for (const other of order.slice(back + 1)) {
+        const [record, spot] = other.split(' ') as [string, SpotName]
+        if (other.endsWith(MOVED) || store.seen().cellAt(record, SPOTS[spot]) !== undefined)
+          wrong.push(`${order[back] ?? ''} was undone, and ${other} was after it`)
+      }
+      count('undo of a deletion behind no change')
+      order = order.toSpliced(back, 1)
+      return
+    }
     // Pressed on before, and it could not be done then: that may be what was done last.
     if (move && !touched.some(({ cell }) => pressedOn.has(cell))) {
       const [record = ''] = (order.at(-1) ?? '').split(' ')

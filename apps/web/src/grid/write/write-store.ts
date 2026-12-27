@@ -565,7 +565,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   function take(one: Pending): void {
     const mine = nextTurn()
     if (one.kind === 'revert') {
-      const version = one.phase === 'sent' ? undefined : versionBefore(state, one)
+      // Asked before and given up: what is known by now may have it already, and is not what it went over.
+      const over = (): number => (one.request === null ? versionBefore(state, one) : 0)
+      const version = one.phase === 'sent' ? undefined : over()
       const request =
         version === undefined ? one.request : { id: one.request?.id ?? newId(), version }
       const going: Pending = { ...one, phase: 'sent', request }

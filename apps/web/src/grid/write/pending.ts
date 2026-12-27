@@ -657,7 +657,9 @@ export function decide(one: Pending, row: ReadRow | null, changes: readonly OwnC
   const isAsBefore = ({ bases, value }: PendingCell): boolean =>
     bases.length === 1 && bases[0] === plainOf(value)
   if (cells.every(isMine) && (clashes > 0 || cells.every(isAsBefore))) return { is: 'drop' }
-  const own = version === null ? null : ownSince(changes, { record, from: seen, to: row.version })
+  // Of the version in which they have seen something newer they have not seen the rest.
+  const from = row.version > seen ? version : seen
+  const own = from === null ? null : ownSince(changes, { record, from, to: row.version })
   const isOwn = (spot: CellSpot): boolean => isOwnThere(own, spot, plainIn(row, spot))
   const isFree = (cell: PendingCell): boolean =>
     isMine(cell) || cell.bases.includes(plainIn(row, cell.spot)) || isOwn(cell.spot)

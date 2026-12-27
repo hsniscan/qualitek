@@ -465,11 +465,11 @@ function reverted(
   const saved = {
     ...{ operation: operationId ?? '', record: one.record, spots: done, at: now, turn: end },
   }
-  // The server reads the row while it still holds it: what it has then is of this undoing. Of an answer that comes the
-  // second time only the version before can tell.
-  const isMade = replayed !== true || (isExact && row.version === before + 1)
+  // The server reads the row while it still holds it: what it has then is of this undoing. When the answer comes only
+  // the second time, somebody else may have been there since.
+  const isMade = operationId !== null && replayed !== true && done.length > 0
   const own =
-    row !== null && operationId !== null && done.length > 0 && isMade
+    row !== null && isMade
       ? withOwnChange(state.own, {
           ...{ record: one.record, version: row.version },
           plains: new Map(ours.map((spot) => [spotKey(spot), plainIn(row, spot)])),

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../api/contract.ts'
+import type * as OwnChanges from './own-changes.ts'
 import type { StepCell } from './steps.ts'
 import { asCells, asChanges } from './test-window.ts'
 import {
@@ -21,6 +22,17 @@ import type { SeenRow } from './writes-seen.ts'
 // One record, and the definition of its table changes again and again while something is on its way: the lists are read
 // before a write and come after it (decision 0024, section 4). Alone, nobody is ever asked whether somebody else's value
 // is to stay; with somebody else, no number is written over a version of theirs that was not on the screen.
+
+/** What the queue takes for the person's own. */
+const heardOf = vi.hoisted((): { own: OwnChanges.OwnChange[] } => ({ own: [] }))
+vi.mock('./own-changes.ts', async (load) => {
+  const real = await load<typeof OwnChanges>()
+  const withOwnChange: typeof real.withOwnChange = (all, change) => {
+    heardOf.own.push(change)
+    return real.withOwnChange(all, change)
+  }
+  return { ...real, withOwnChange }
+})
 
 const ID = 'r1'
 
@@ -46,15 +58,21 @@ async function play(seed: number, { isAlone, counts }: World): Promise<void> {
   const [server, clock] = [createServer(), createClock()]
   server.records.set(ID, { version: 1, fields: { no: 'N', day: 'D', size: 'S', heat: 'H' } })
   const versionNow = (): number => server.records.get(ID)?.version ?? 0
+  heardOf.own = []
   /** Versions that somebody else has made. */
   const theirs = new Set<number>()
   /** By number that was typed: the version that was on the screen then. */
   const typedOver = new Map<string, number>()
   const wrong: string[] = []
+  /** The server does what it is asked to undo, and fails all the same: in the end nobody knows. */
+  let isStorm = false
 
   const travel = <T>(
     work: () => Promise<ApiResult<T>>,
-    { mayLose }: { readonly mayLose: boolean },
+    {
+      mayLose,
+      isFailing = () => false,
+    }: { readonly mayLose: boolean; readonly isFailing?: () => boolean },
   ): Promise<ApiResult<T>> =>
     new Promise((resolve) => {
       clock.after(random() * 400, () => {
@@ -63,7 +81,9 @@ async function play(seed: number, { isAlone, counts }: World): Promise<void> {
           if (isLost) count('answer lost')
           if (!result.ok) count(result.error.code)
           clock.after(random() * 400, () => {
-            resolve(isLost ? failure('network_error') : result)
+            resolve(
+              isFailing() ? failure('internal_error') : isLost ? failure('network_error') : result,
+            )
           })
         })
       })
@@ -86,7 +106,8 @@ async function play(seed: number, { isAlone, counts }: World): Promise<void> {
         createRecord: server.create,
         // Undone just after the definition has changed, it goes over a version that is not known: of an answer that comes
         // the second time nobody can say then whether somebody was in between, and they are asked.
-        revertOperation: (...asked) => travel(() => server.revert(...asked), { mayLose: !isAlone }),
+        revertOperation: (...asked) =>
+          travel(() => server.revert(...asked), { mayLose: !isAlone, isFailing: () => isStorm }),
       },
     }),
   )
@@ -126,10 +147,16 @@ async function play(seed: number, { isAlone, counts }: World): Promise<void> {
     const cells = { no: next(), day: next() }
     const { fields = {} } = server.records.get(ID) ?? {}
     const frame = { requestId: request, person: PERSON, columns: VIEW.columns, version: over }
-    const result = await server.update('', '', ID, { ...frame, changes: asChanges(cells) })
-    if (!result.ok) return
+    const body = { ...frame, changes: asChanges(cells) }
+    const first = await server.update('', '', ID, body)
+    if (!first.ok) return
     if (random() < 0.5) change()
     await clock.pass(random() * 400)
+    if (!isAlone && random() < 0.5) byOther()
+    // The first answer was lost: this one has what was written since.
+    const isSecond = random() < 0.5
+    const result = isSecond ? await server.update('', '', ID, body) : first
+    if (!result.ok) return
     const { operationId: operation, record: row } = result.data
     const written: readonly StepCell[] = asCells(cells, fields)
     const became = { is: 'written', operation, row, over, cells: written, warnings: [] } as const
@@ -144,6 +171,24 @@ async function play(seed: number, { isAlone, counts }: World): Promise<void> {
     read()
   }
 
+  const byOther = (): void => {
+    server.byOther(ID, { [SPOT_NAMES[Math.floor(random() * 5)] ?? 'no']: `o${next()}` })
+    theirs.add(versionNow())
+  }
+  /** Until it is given up; then the list is read again, somebody else writes, and they press once more. */
+  const undoInStorm = async (): Promise<void> => {
+    count('storm')
+    isStorm = true
+    store.undo(VIEW)
+    await clock.pass(90_000)
+    isStorm = false
+    read()
+    await clock.pass(1000)
+    if (random() < 0.7) byOther()
+    store.undo(VIEW)
+    if (random() < 0.5) type()
+  }
+
   let isUndone = false
   for (let i = 0; i < 14; i += 1) {
     const luck = random()
@@ -153,16 +198,17 @@ async function play(seed: number, { isAlone, counts }: World): Promise<void> {
     else if (luck < 0.77) {
       isUndone = true
       count('undo')
-      store.undo(VIEW)
+      if (!isAlone && random() < 0.3) await undoInStorm()
+      else store.undo(VIEW)
     } else if (luck < 0.8) await inWindow()
-    else if (luck < 0.88 && !isAlone) {
-      server.byOther(ID, { [SPOT_NAMES[Math.floor(random() * 5)] ?? 'no']: `o${next()}` })
-      theirs.add(versionNow())
-    }
+    else if (luck < 0.88 && !isAlone) byOther()
     await clock.pass(random() * 500)
   }
   await clock.pass(120_000)
   expect(wrong).toEqual([])
+  expect(
+    heardOf.own.filter(({ version }) => theirs.has(version) || version > versionNow()),
+  ).toEqual([])
   const { problems, unsaved } = store.seen()
   for (const { trouble } of problems) count(`asked ${trouble?.asks ?? trouble?.code ?? ''}`)
   if (!isAlone) return
@@ -198,7 +244,7 @@ describe('the definition changes while something is on its way', () => {
 
   it('with somebody else no number goes over what they have not seen', async () => {
     const counts = await all(false)
-    for (const name of [...happened, 'asked beside', 'asked cell'])
+    for (const name of [...happened, 'storm', 'asked beside', 'asked cell'])
       expect(counts.get(name) ?? 0, name).toBeGreaterThan(5)
   }, 600_000)
 })
