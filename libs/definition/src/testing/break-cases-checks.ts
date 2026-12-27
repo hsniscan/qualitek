@@ -2,6 +2,7 @@
 import { at, e, LABEL, list, savedFilter } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj } from './break-case-helpers.ts'
 import { okArchived } from './break-cases-archived.ts'
+import { okLayout } from './break-cases-layout.ts'
 import { okCellEntry, okNewRowFrom } from './break-cases-cell-entry.ts'
 import { okViewDescription } from './break-cases-descriptions.ts'
 import { okListFilters } from './break-cases-lists.ts'
@@ -510,5 +511,11 @@ export const POSITIVE_CASES: readonly DefinitionCase[] = [
     id: 'ok_archived',
     description: 'fields of three origins are archived, with places and roles that are gone',
     apply: okArchived,
+  },
+  {
+    id: 'ok_layout',
+    description:
+      'three tables are arranged: with columns that are gone, with nothing, with as many as there can be',
+    apply: okLayout,
   },
 ]

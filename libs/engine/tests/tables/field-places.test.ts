@@ -89,6 +89,11 @@ const NO_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ...every('record_types/*/archived_fields/*/places/*', 'at/*', 'entry', 'before', 'after'),
     ...every('record_types/*/archived_fields/*', 'places/*/key', 'roles/{keys}'),
   ],
+  // a name the table has no column for is no error there and says nothing (decision 0031, 6b-6): the name of a column that
+  // is taken away stays, and is its place again when it comes back
+  'how a table is arranged for everybody': [
+    ...every('views:grid/*/layout', 'id', 'order/*', 'hidden/*'),
+  ],
   'values and texts': [
     ...every('field', 'accept/*', 'default', 'pattern', 'type', 'unit'),
     ...['imports/*/columns/{keys}', 'metrics/*/unit', 'scene/ground/image'],

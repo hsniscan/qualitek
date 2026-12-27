@@ -767,6 +767,18 @@ Okunuşu: "BW ve GW kaynaklarında, 2 inç ve üstünde: RT %10".
 
 **Dondurulan sütunlar.** `frozen` bir sütun listesidir. Listedeki her öğe `columns` içinde bulunmak zorundadır; motor bu sütunları listedeki sırayla en solda çizer ve yatay kaydırmada sabit tutar. Varsayılan kural: bir tablonun dondurulan sütunları kayıt türünün `key` alanlarıdır; kaydın anahtarı her zaman görünür kalır.
 
+**Ortak düzen.** `grid` görünümü isteğe bağlı `layout` taşır: projedeki herkes için sütunların sırası ve hangilerinin gizli **başladığı** (karar 0031, 6b-6). Tabloyu düzenleyen kişi kaydedince program yazar.
+
+```json
+"layout": { "id": "3f9a0c71be24", "order": ["company", "area", "side_1.heat_no", "welders[0]"], "hidden": ["fluid_code"] }
+```
+
+- Üç anahtar da zorunludur, başka anahtar olmaz. `id` 12 onaltılık hanedir (küçük harf) ve her kaydedişte yenilenir: kişinin eski düzen üstüne kurduğu kendi düzeni artık sayılmaz.
+- `order` ve `hidden`, tablonun **açılmış** sütunlarının yollarıdır: grup (`group:sides`) değil, ekrandaki sütunları (`side_1.heat_no`) yazılır. Her listede bir yol bir kez geçer, bir listede en çok 400 yol olur. Boş `order`, sıranın `columns` ile aynı olduğunu söyler.
+- **Tabloda olmayan yol hata değildir, bir şey söylemez.** Doğrulayıcı ne hata ne uyarı verir: kaldırılan sütunun adı düzende kalır, sütun geri gelince eski yerini ve gizliliğini bulur.
+- Yetki değildir: gizli başlayan sütunu, onu görebilen herkes kendi ekranında açar.
+- Paket dosyasında yer alamaz: birleştirme (`tools/compose.py` ve TypeScript karşılığı) reddeder. Paketin sırası `columns` listesidir.
+
 **Sıralı bağın yerleri.** `welders[0]` tek bir yerin sütunudur; başlığı iki katlı olabilir ("Kök" altında "1. kaynakçı"). Kurallar "Sıralı yer" başlığındadır.
 
 **Yeni satır.** `new_row`, tablonun altına peş peşe kayıt girilirken yeni satırın neyle başlayacağını söyler (karar 0024 §5). Yazılmamışsa satır boş açılır.

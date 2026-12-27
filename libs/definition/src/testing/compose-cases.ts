@@ -434,6 +434,35 @@ export const COMPOSE_CASES: readonly ComposeCase[] = [
     ],
   },
   {
+    id: 'layout_in_package',
+    packages: {
+      a: {
+        'package.json': A['package.json'],
+        'ma.json': moduleFile('a', 'ma', {
+          record_types: {
+            ta: { label: L, module: 'ma', fields: { layout: { type: 'text', label: L } } },
+          },
+          views: {
+            // only names: nothing is arranged
+            layout: {
+              ...{ module: 'ma', label: L, type: 'grid' },
+              record_type: 'ta',
+              columns: ['layout'],
+            },
+            ta_grid: {
+              ...{ module: 'ma', label: L, type: 'grid', record_type: 'ta', columns: ['layout'] },
+              layout: { id: '3f9a0c71be24', order: [], hidden: [] },
+            },
+          },
+        }),
+      },
+    },
+    requested: ['a'],
+    problems: [
+      "package 'a': views.ta_grid: 'layout' is how a table was arranged in a project; a package cannot carry it",
+    ],
+  },
+  {
     id: 'cycle',
     packages: {
       a: { ...A, 'package.json': header('a', { b: '1' }, { roles: { r1: ROLE } }) },

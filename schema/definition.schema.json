@@ -3059,6 +3059,9 @@
             "$ref": "#/$defs/column"
           }
         },
+        "layout": {
+          "$ref": "#/$defs/view_layout"
+        },
         "filters": {
           "type": "array",
           "items": {
@@ -3120,6 +3123,41 @@
         }
       },
       "unevaluatedProperties": false
+    },
+    "view_layout": {
+      "description": "How the columns of the table are arranged for everybody in the project (decision 0031, 6b-6). It is written by the program, and a package cannot carry it: there 'columns' is the order. It hides nothing from anybody: a column that starts hidden is opened by whoever may see it.",
+      "type": "object",
+      "required": [
+        "id",
+        "order",
+        "hidden"
+      ],
+      "properties": {
+        "id": {
+          "description": "Made anew at every save: the arrangement a person made upon another one no longer counts.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{12}$"
+        },
+        "order": {
+          "$ref": "#/$defs/layout_columns",
+          "description": "Empty: the order of 'columns'."
+        },
+        "hidden": {
+          "$ref": "#/$defs/layout_columns",
+          "description": "The columns that start hidden."
+        }
+      },
+      "additionalProperties": false
+    },
+    "layout_columns": {
+      "description": "Columns as the table opens them: a group is written as the columns it stands for (side_1.heat_no), a link with slots by its places (welders[0]). A name the table has no column for says nothing and is no error: a column that was taken away finds its place when it comes back.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 400,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(\\[(0|[1-9][0-9]*)\\])?(\\.[a-z][a-z0-9_]*(\\[(0|[1-9][0-9]*)\\])?)*$"
+      }
     },
     "new_row": {
       "description": "What a row that is added under the table begins with when rows are entered one after the other (decision 0024 §5). Every name is a column of the view and a field of the record itself.",

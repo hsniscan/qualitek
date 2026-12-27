@@ -11,6 +11,7 @@ import { OWNERSHIP_CASES, VIEW_CASES } from './break-cases-ownership.ts'
 import { ARCHIVED_CASES } from './break-cases-archived.ts'
 import { CELL_ENTRY_CASES } from './break-cases-cell-entry.ts'
 import { DESCRIPTION_CASES } from './break-cases-descriptions.ts'
+import { LAYOUT_CASES } from './break-cases-layout.ts'
 import { PLACE_CASES } from './break-cases-places.ts'
 import { LIST_CASES } from './break-cases-lists.ts'
 import { LOOKUP_CASES } from './break-cases-lookups.ts'
@@ -35,6 +36,7 @@ export const DEFINITION_CASES: readonly DefinitionCase[] = [
   ...LIST_CASES,
   ...CELL_ENTRY_CASES,
   ...ARCHIVED_CASES,
+  ...LAYOUT_CASES,
 ]
 
 // ----------------------------------------------------------------------------- raw-file cases
