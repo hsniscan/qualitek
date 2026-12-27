@@ -25,6 +25,16 @@ export const LABEL_HELPERS: Readonly<Record<string, string>> = {
   app_table_renamed_field: 'p_before jsonb, p_after jsonb',
 }
 
+/** Those of 0033 (a column that goes into the archive and comes back); none is for the application. */
+export const ARCHIVE_HELPERS: Readonly<Record<string, string>> = {
+  app_only_lost: 'p_before jsonb, p_after jsonb, p_field text, p_own boolean',
+  app_only_lost_extensions: 'p_before jsonb, p_after jsonb, p_field text, p_own boolean',
+  app_role_sees_field: 'p_definition jsonb, p_role jsonb, p_type text, p_field text',
+  app_table_archived_field: 'p_before jsonb, p_after jsonb',
+  app_table_moved_field: 'p_with jsonb, p_without jsonb',
+  app_table_restored_field: 'p_before jsonb, p_after jsonb',
+}
+
 type Id = string | null
 
 export async function activateTable(

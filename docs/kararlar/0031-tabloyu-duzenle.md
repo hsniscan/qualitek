@@ -590,6 +590,18 @@ Alan kimlikleri `sql.id` ile yazılır. `computed`, `rollup` ve `table` türünd
 | `column_rejected` | 422 | Doğrulayıcı reddetti; nedeni günlükte |
 | `forbidden`, `not_found`, `rate_limited`, `table_change_limit_reached`, `service_busy` | | 6b-1'deki gibi |
 
+**Göç yazıldı (27 Aralık 2026).** `0033_column_archive.sql`. Tarifin sustuğu ya da koddan ayrıldığı yerler:
+
+- **İki yardımcı daha var:** iki yönün ortak kısmı (madde 1 ile 3) `app_table_moved_field`, `extensions` listesi `app_only_lost_extensions` içindedir. İkisi de uygulamaya kapalıdır. `app_role_sees_field` rolün kimliğini değil kendisini alır, `roleSeesField` gibi.
+- **Fazladan salt okunurluk kabul edilmez:** geri gelirken `readonly_fields` yalnız arşivdeki `in` söylüyorsa yazılır. Fazladan gizleme her rolde kabul edilir.
+- **`filters`:** boşalan liste `[]` da kalabilir, bütünüyle de kalkabilir; ikisi aynı şeyi söyler. Bekleyen işin `columns` anahtarı ise kalkamaz.
+- **Boş arşiv:** `archived_fields: {}` iki yönde de hiç olmayanla aynı sayılır; hesap onu geri getirirken kaldırır.
+- **Alanın kendi ayrıntısı:** `required` ya yoktur ya `false`; `key` ya yoktur ya listedir; `party_field` ya yoktur ya metindir. Başka tipte bir değer reddedilir.
+- **Sorulmayanlar:** arşivdeki `places` değerinin içi (yalnız liste olduğu sorulur), tablonun son sütunu ve yazımın geri konduğu sıra. Üçünü sunucu ve doğrulayıcı bilir; yanlışı veri kaybettirmez.
+- **Bağdan sonraki ad çözülmez:** `<bağ>.area` hangi türün `area` alanıdır diye bakılmaz (tarif de böyle der). Hatalı sunucu, isometric'in `area` alanını kaldırırken başka bir türe bağdan geçen `….area` sütununu da düşürebilir; sütun görünümden gider, değer durur, geri alınır.
+- Arşivdeki kimlikle ekleme, geri alınan eklemede de reddedilir.
+- Testler: `db/tests/column-archive.test.ts` (farkların tablosu, roller, `field_seen.json`), `column-archive-flow.test.ts` (yürürlüğe koyma, geri alma, sıra 2), `column-archive-ready.test.ts` (hazır 72 sütunun hepsi için hesabın ürettiği belgeler; motor kaynaktan okunur, `@qualitek/db` ona bağımlı olmaz).
+
 ### Adım 3 ve 7: ekran
 
 `design-run.ts` 496 satırdır: önce davranışı değişmeden bölünür. Sorma, onay, belirsiz cevap, geri alma ve kişi değişmesi **tek akışta** kalır ve dört niyeti taşır (`Change`: `add`, `rename`, `archive`, `restore`); yeni bir akış kopyalanmaz. Aynı niyet hep aynı istek kimliğiyle sorulur. Sayfalar: `list`, `form`, `effect` (bugünkü); `column`, `archived`, `name` (yeni). Adım 3'te sütun sayfası yalnız adı değiştirir ya da adın neden değişmediğini yazar; kaldırma bölümü, engel listesi, arşiv, geri getirme ve dolu sütunun "Sütunu kaldır" düğmesi Adım 7'dedir.
