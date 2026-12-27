@@ -4,6 +4,7 @@ import { installDialogDouble } from '../../test/dialog-double.ts'
 import { setupGrid } from '../test-support.tsx'
 import type { GridView } from '../types.ts'
 import { LISTS, PLANTING, type Option } from './test-groups.tsx'
+import { isHeldByGone } from './test-gone.ts'
 import {
   openingServer,
   openingView,
@@ -43,6 +44,7 @@ import { createLocks, createStorage, failure } from './test-writes.ts'
 // - a row with a field that is red is not saved, wherever they are;
 // - where the plot says how high its trees are, that is saved, but for what they have typed there;
 // - in a table filtered by a plot the next row begins with the parcel of the row before if that is of the same plot;
+// - a column that is taken away meanwhile keeps no row from being saved: what they had typed there is listed;
 // - a row they have begun is saved, or it stands in the table and is said not to be.
 
 setupGrid()
@@ -143,12 +145,21 @@ class Finger {
   readonly #isGiving: boolean
   /** The table shows only the trees of B-1. */
   readonly #isFiltered: boolean
+  /** Columns that were taken away since, by their fields; `null`: none is. */
+  readonly #gone: Set<string> | null
+  apart = 0
   given = 0
   asked = 0
   led = 0
 
-  constructor(roll: (sides: number) => number, isGiving = false, isFiltered = false) {
+  constructor(
+    roll: (sides: number) => number,
+    isGiving = false,
+    isFiltered = false,
+    isLosing = false,
+  ) {
     this.#roll = roll
+    this.#gone = isLosing ? new Set() : null
     this.#isGiving = isGiving
     this.#isFiltered = isFiltered
   }
@@ -183,6 +194,11 @@ class Finger {
       ...(this.#isFiltered ? { given: { plot_of: 'b1' } } : {}),
       ...{ beforeNames: this.#wait, beforeNew: this.#wait },
       refusesNew: (values, id) => {
+        const unknown = Object.keys(values).filter((path) => this.#gone?.has(path))
+        if (unknown.length > 0) {
+          const fields = unknown.map((path) => ({ path, code: 'unknown_field' }))
+          return { code: 'unknown_field', recordRefusal: { fields } }
+        }
         const numberOf = (one: Opened['values']): string =>
           JSON.stringify([one['plot_of'], one['plot'] ?? null, one['tree_no']])
         const isTaken = [...this.#saved].some(
@@ -245,6 +261,7 @@ class Finger {
         const said = this.#textOf(name, values[FIELDS[name]])
         // Also where it was red: a number that was asked about is there by now, and any other text never goes.
         const { text } = seen[name]
+        if (this.#gone?.has(FIELDS[name]) === true && said === '') continue
         if (this.#isGiving && name === 'Boy' && this.#typed.get(id)?.has(name) !== true) {
           const plot = this.#textOf('Bölge', values['plot_of'])
           const tall = this.#tallOf(plot)
@@ -264,6 +281,11 @@ class Finger {
   }
 
   async step(): Promise<void> {
+    if (this.#gone !== null && this.#gone.size < 2 && this.#roll(20) === 0) {
+      const field = this.#one(['species', 'height'])
+      this.#gone.add(field)
+      this.#trail.push(`the column ${field} is taken away`)
+    }
     const what = this.#one(window_() !== null ? WINDOW : page() === null ? TABLE : PAGE)
     await this[what]()
     this.#look()
@@ -500,6 +522,28 @@ class Finger {
         this.#fail(`${id} was lost with the page`)
   }
 
+  /** What they have typed in a column that is gone is at the server, or it is listed, or it waits in a row that is. */
+  #checkApart({ problems, newRows }: ReturnType<OpeningTable['writes']['seen']>): void {
+    for (const [id, typed] of this.#typed)
+      for (const name of typed) {
+        const field = FIELDS[name]
+        const text = this.#seen.get(id)?.[name].text ?? ''
+        if (this.#gone?.has(field) !== true || this.#dropped.has(id) || text === '') continue
+        const isListed = problems.some(
+          ({ record, cells }) =>
+            record === id &&
+            cells.some(({ spot, text: own }) => spot.field === field && own === text),
+        )
+        const row = newRows.find(({ record, openedAt }) => record === id && openedAt === null)
+        const isWaiting = row?.cells.some(
+          ({ spot, value }) => spot.field === field && this.#textOf(name, value) === text,
+        )
+        if (isListed) this.apart += 1
+        else if (isWaiting !== true && this.#textOf(name, this.#saved.get(id)?.[field]) !== text)
+          this.#fail(`${name} ${text} of ${id} is lost`)
+      }
+  }
+
   async finish(): Promise<void> {
     this.#trail.push('the end')
     if (window_() !== null) this.leaveWindow()
@@ -525,7 +569,10 @@ class Finger {
       if (this.#dropped.has(id) || this.#saved.has(id)) continue
       if (!newRows.some(({ record }) => record === id)) this.#fail(`${id} is nowhere`)
       if (!stuckRows.has(id)) this.#fail(`${id} is not saved, and nothing says so`)
+      if (isHeldByGone(this.#woods.writes.seen(), id, (field) => this.#gone?.has(field) === true))
+        this.#fail(`${id} is not saved, and only a column that is gone is wrong in it`)
     }
+    this.#checkApart(this.#woods.writes.seen())
     this.counts.saved = this.#saved.size
   }
 }
@@ -577,6 +624,20 @@ describe('the same where the plot says how high its trees are', () => {
   it.skipIf(SEEDS.length < 16)('and that has happened', () => {
     if (given < SEEDS.length / 2 || asked === 0)
       throw new Error(`${String(given)}, ${String(asked)}`)
+  })
+})
+
+describe('the same while columns are taken away', () => {
+  let apart = 0
+  it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
+    const finger = new Finger(dice(seed), seed % 2 === 0, false, true)
+    await finger.open()
+    for (let i = 0; i < STEPS; i += 1) await finger.step()
+    await finger.finish()
+    apart += finger.apart
+  })
+  it.skipIf(SEEDS.length < 16)('and that has happened', () => {
+    if (apart === 0) throw new Error(String(apart))
   })
 })
 

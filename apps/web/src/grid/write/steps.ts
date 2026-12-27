@@ -277,6 +277,16 @@ export function typedAt(
   return all.reduce((next, one) => asTyped(next, one, view), now)
 }
 
+/**
+ * Cells that came apart from a new row (gone-cells.ts) were typed with it: each is undone by itself, before the row is.
+ * Of a row that is none of these steps, as after the page was loaded again, there is nothing to undo.
+ */
+export function apartSteps(steps: Steps, row: Pending, apart: readonly Pending[]): Steps {
+  const opening = steps.all.find(({ id }) => id === row.id)
+  if (opening === undefined) return steps
+  return apart.reduce((all, one) => asTyped(all, one, one.view, opening.place), steps)
+}
+
 /** The same of a whole write, as when it is tried again or a record is opened. */
 export function typedAgain(steps: Steps, before: Queue, queue: Queue, id: string): Steps {
   const one = queue.find((other) => other.id === id)

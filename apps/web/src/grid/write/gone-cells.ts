@@ -1,0 +1,94 @@
+import { isWeighty, spotKey, type CellSpot } from './cell-spot.ts'
+import { folded, isCarriedOnly, isDraft, type Draft } from './drafts.ts'
+import { isUnsure, listed } from './pending-fate.ts'
+import {
+  fresh,
+  isTypedCell,
+  type Pending,
+  type PendingCell,
+  type Queue,
+  type Trouble,
+} from './pending.ts'
+
+// A column that was taken out of the table, or closed to this person, while they were filling in a new row (decision
+// 0024, section 5): the server refuses the row for it, and has written nothing. Only that cell comes apart from the row
+// and is listed by itself, with what they typed; the row goes once more with all the rest. Plain data and functions.
+
+const CODE = 'unknown_field'
+
+/**
+ * Not where it says what the number of the record is, or whose it is: without that another record would be opened than
+ * the one that was typed, and nobody would have looked. Such a row stays as it is until the person decides.
+ */
+const mayComeApart = ({ spot }: Pick<PendingCell, 'spot'>): boolean => !isWeighty(spot)
+/** The column of the cell is gone, by what is said of it. */
+export const isGoneFrom = ({ trouble }: Pick<Pending, 'trouble'>, spot: CellSpot): boolean =>
+  trouble?.code === CODE && mayComeApart({ spot })
+
+/** A cell without its column, by itself: no row waits for it. */
+export const isApart = ({ kind, phase, trouble, cells }: Pending): boolean =>
+  kind === 'update' &&
+  phase === 'listed' &&
+  cells.every(({ spot }) => isGoneFrom({ trouble }, spot))
+
+/** The answer names the field; or, where all of a group is gone, the group and perhaps its item. */
+const isOf = (
+  { field, item }: CellSpot,
+  one: { readonly path: string; readonly item?: string | undefined },
+): boolean =>
+  (field === one.path || field.startsWith(`${one.path}.`)) &&
+  (one.item === undefined || one.item === item)
+
+export interface CameApart {
+  readonly queue: Queue
+  /** What the person had typed there: each is listed by itself. */
+  readonly apart: readonly Pending[]
+}
+
+/**
+ * The opening of a record was refused. Null: no cell comes apart from it, and it is refused as ever; so also where
+ * nothing the person has typed would be left in the row.
+ */
+export function cameApart(queue: Queue, one: Pending, { fields }: Trouble): CameApart | null {
+  if (!isDraft(one) || one.request === null) return null
+  const unknown = (fields ?? []).filter(({ code }) => code === CODE)
+  const gone = one.cells.filter(({ spot }) => unknown.some((field) => isOf(spot, field)))
+  const rest = one.cells.filter((cell) => !gone.includes(cell))
+  const isLeft = one.draft.isAccepted === true || rest.some(isTypedCell)
+  if (gone.length === 0 || !gone.every(mayComeApart) || !isLeft) return null
+  const draft = { ...one.draft, wasLeft: true } as const
+  const row: Draft = { ...one, ...fresh, draft, phase: 'draft' }
+  // An answer was lost before this one: it is asked anew, and the cells are told apart by an answer of its own.
+  if (isUnsure(one)) return { queue: folded(swapped(queue, one, [row])), apart: [] }
+
+  const { id: request } = one.request
+  const typed = gone.filter(isTypedCell).map((cell): Pending => ({
+    ...{ ...fresh, id: `${request} ${spotKey(cell.spot)}`, kind: 'update', phase: 'waiting' },
+    ...{ record: one.record, view: one.view, at: one.at, version: null, near: [] },
+    cells: [{ ...cell, bases: [''] }],
+  }))
+  const isGone = (spot: CellSpot): boolean =>
+    gone.some((cell) => spotKey(cell.spot) === spotKey(spot))
+  const { needs, number } = draft
+  const left: Draft = {
+    ...{ ...row, cells: rest },
+    draft: {
+      ...{ ...draft, needs: needs.filter((spot) => !isGone(spot)) },
+      number: number !== null && isGone(number) ? null : number,
+    },
+  }
+  // Something else may have been typed there since: only that is listed, once it is refused itself.
+  const all = typed.reduce<Queue>(
+    (now, cell) => listed(now, cell, { code: CODE }),
+    swapped(queue, one, [left, ...typed]),
+  )
+  const ids = new Set(typed.map(({ id }) => id))
+  return { queue: folded(all), apart: all.filter(({ id }) => ids.has(id)) }
+}
+
+const swapped = (queue: Queue, one: Pending, instead: readonly Pending[]): Queue =>
+  queue.flatMap((other) => (other === one ? instead : [other]))
+
+/** What only came along into such a cell is nobody's: it goes without a word. */
+export const withoutGoneCarried = (queue: Queue): Queue =>
+  queue.filter((one) => !(isApart(one) && isCarriedOnly(one)))

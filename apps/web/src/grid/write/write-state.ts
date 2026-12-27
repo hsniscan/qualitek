@@ -12,6 +12,7 @@ import {
   type Meanwhile,
 } from './known-rows.ts'
 import { isDraft } from './drafts.ts'
+import { cameApart } from './gone-cells.ts'
 import { clashed, confirmed, failed, gone, isUnsure, listed } from './pending-fate.ts'
 import {
   isOnItsWay,
@@ -24,7 +25,7 @@ import {
 import { plainsOf, withOwnChange, type OwnChange } from './own-changes.ts'
 import type { RefusalCode } from './refusal-text.ts'
 import type { Linking } from './sought.ts'
-import { forgottenSteps, NO_STEPS, savedStep, withLefts, type Steps } from './steps.ts'
+import { apartSteps, forgottenSteps, NO_STEPS, savedStep, withLefts, type Steps } from './steps.ts'
 import { forgottenNotice, type Notice } from './undo-notice.ts'
 import { pauseAfter } from './schedule.ts'
 
@@ -114,6 +115,8 @@ export interface WriteState {
   readonly linking: Linking | null
   /** Numbers this person has opened a record with that they do not see: nothing more is opened with them. */
   readonly unopened: ReadonlySet<string>
+  /** How often a column was found to be gone of which nothing is listed: the table is to be read again all the same. */
+  readonly outdated: number
 }
 
 export const NOTHING: WriteState = {
@@ -129,7 +132,7 @@ export const NOTHING: WriteState = {
     restUntil: 0,
   },
   ...{ forgottenAt: 0, nameless: new Set(), opened: [], standing: null },
-  ...{ steps: NO_STEPS, notice: null, linking: null, unopened: new Set() },
+  ...{ steps: NO_STEPS, notice: null, linking: null, unopened: new Set(), outdated: 0 },
 }
 
 const KEPT_SAVED = 1000
@@ -331,10 +334,18 @@ export function answered(
       return { ...heard(state), queue }
     }
     case 'refused': {
-      const queue = listed(state.queue, one, fate.trouble)
+      const { trouble } = fate
+      const parted = cameApart(state.queue, one, trouble)
+      const refused = (all: Queue): Queue =>
+        cameApart(all, one, trouble)?.queue ?? listed(all, one, trouble)
+      const queue = parted?.queue ?? listed(state.queue, one, trouble)
       const isOld = turn < state.forgottenAt
-      const steps = withLefts(state.steps, one, (behind) => listed(behind, one, fate.trouble))
-      return { ...heard(state), steps, queue: isOld ? queue.map(withoutNames) : queue }
+      const isSilent = parted?.apart.length === 0
+      return {
+        ...{ ...heard(state), queue: isOld ? queue.map(withoutNames) : queue },
+        steps: withLefts(apartSteps(state.steps, one, parted?.apart ?? []), one, refused),
+        outdated: state.outdated + (isSilent ? 1 : 0),
+      }
     }
   }
 }

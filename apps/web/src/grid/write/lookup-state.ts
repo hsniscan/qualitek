@@ -1,6 +1,7 @@
 import type { FieldOptions, ResolvedCells } from '../../api/records-client.ts'
 import type { Fate } from './fate.ts'
 import { givesOf } from './given.ts'
+import { withoutGoneCarried } from './gone-cells.ts'
 import {
   holdersOf,
   MISSING,
@@ -99,7 +100,11 @@ export function unanswered(
     case 'gone':
       // Of what is looked through, not of the record it was typed into: that may be there and open.
       return listAll(heard(state), question, { code: 'lookup_closed' })
-    case 'refused':
-      return listAll(heard(state), question, { code: fate.trouble.code })
+    case 'refused': {
+      const next = listAll(heard(state), question, { code: fate.trouble.code })
+      const queue = withoutGoneCarried(next.queue)
+      const isSilent = queue.length < next.queue.length
+      return isSilent ? { ...next, queue, outdated: next.outdated + 1 } : next
+    }
   }
 }

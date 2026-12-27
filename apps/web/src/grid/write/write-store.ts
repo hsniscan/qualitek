@@ -70,6 +70,7 @@ import { ruled, rulesAsked, rulesGoing, rulesNotGoing, type RulesNews } from './
 import { AT_ONCE, nextToGo } from './schedule.ts'
 import { linkingSeen, movedOn, soughtAgain, type Linking, type Seeking } from './sought.ts'
 import { asNewest, knownIn } from './known-rows.ts'
+import type { Label } from '../types.ts'
 import {
   answered,
   forgotten,
@@ -125,6 +126,8 @@ export interface CellAt {
   readonly view: WriteView
   readonly record: string
   readonly spot: CellSpot
+  /** What the column is called. */
+  readonly heading?: Label
   /** As the table has it; not there for a record that is only being opened. */
   readonly row?: SeenRow
   /** What the person has seen there, as `plainOf` has it, when that was not in the row: the row may be older. */
@@ -410,8 +413,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     const one = state.queue.find((other) => other.id === id)
     return one === undefined ? null : rowIn(one.record, one.view)
   }
-  const typedAt = ({ record, spot, view, stood }: CellAt): TypedAt => ({
+  const typedAt = ({ record, spot, view, heading, stood }: CellAt): TypedAt => ({
     ...{ record, spot, view: view.id, spots: view.spots },
+    ...(heading === undefined ? {} : { heading }),
     ...(stood === undefined ? {} : { stood }),
     ...(isMovedNow(state.steps, record) ? { isChanging: true } : {}),
   })
@@ -804,7 +808,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       typedWhole(emptiedBeside(state.queue, id, spots, rowOfWrite(id), clock.now()), id)
     }),
     drop: untilEnd((id) => {
-      typed(dropped(state.queue, id))
+      // With its last cell gone nobody has begun the row any more.
+      typed(withoutUnbegun(dropped(state.queue, id), state.standing))
     }),
     undo: untilEnd((view) => {
       press(view, 'undo')
@@ -880,10 +885,11 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     flush: keep,
     dropAll: () => {
       isLeft = !isReady
-      const { saved, savedAt, forgottenAt, deleted, own } = state
+      const { saved, savedAt, forgottenAt, deleted, own, outdated } = state
       const halted = isEnded() ? 'ended' : null
       const steps = writtenSteps(state.steps)
-      change({ ...NOTHING, saved, savedAt, forgottenAt, deleted, own, halted, steps })
+      const kept = { saved, savedAt, forgottenAt, deleted, own, outdated }
+      change({ ...NOTHING, ...kept, halted, steps })
       keeper.forget()
     },
     stop: () => {

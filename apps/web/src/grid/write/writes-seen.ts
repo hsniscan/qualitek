@@ -15,6 +15,7 @@ import {
 import { foundBeside } from './found-beside.ts'
 import { isAwaited, type Gives } from './given.ts'
 import { emptiedBy } from './goes-with.ts'
+import { isApart } from './gone-cells.ts'
 import { knownIn, type KnownRow, type Meanwhile } from './known-rows.ts'
 import { groundsOf, heldUp, isSameBeside, type Beside, type Lookup } from './lookup.ts'
 import { lastOf } from './pending-fate.ts'
@@ -43,7 +44,10 @@ import type { OpenedRow, SavedWrite, WriteState, WriteWarning } from './write-st
 export type SeenRow = Omit<ReadRow, 'view'>
 
 /** What is drawn over the value that was read. */
-export interface DrawnCell extends Pick<PendingCell, 'text' | 'value' | 'shown' | 'beside'> {
+export interface DrawnCell extends Pick<
+  PendingCell,
+  'text' | 'value' | 'shown' | 'beside' | 'heading'
+> {
   /** The write, for `retry`, `insist` and `drop`. */
   readonly id: string
   /** `waiting`: there is no connection, or nothing goes at the moment. */
@@ -58,6 +62,8 @@ export interface DrawnCell extends Pick<PendingCell, 'text' | 'value' | 'shown' 
   readonly isHeldUp?: true
   /** Of a new row: it came along from the row before. */
   readonly isCarried?: true
+  /** Its column is gone, or closed to this person (gone-cells.ts): no row waits for it. */
+  readonly isApart?: true
   /** It is the row that is not saved, by what is said of this cell: `id` is of all of it. */
   readonly isOfRow?: true
   /** Of a text the server is still to look up. */
@@ -148,6 +154,8 @@ export interface WritesSeen {
   /** What became of a number that was looked up again for all who wait for it (sought.ts). */
   readonly linking: LinkingSeen | null
   readonly unopened: ReadonlySet<string>
+  /** Another number: a column of a table is gone, and nothing that is listed says so. */
+  readonly outdated: number
   /** Something in the cell is being undone, or done again: what it shows may not stand there any more. */
   readonly isUndoing: (record: string, spot: CellSpot) => boolean
   /**
@@ -182,7 +190,7 @@ const drawn = (
   state: WriteState,
   held: ReadonlySet<string>,
 ): DrawnCell => {
-  const { text, value, shown, look } = cell
+  const { text, value, shown, look, heading } = cell
   const { id, at, trouble, tries } = one
   const gives = look?.parts[0]?.gives
   const { beside } = one.kind === 'create' ? cell : foundBeside(cell, groundsOf(one))
@@ -197,6 +205,8 @@ const drawn = (
     ...(look?.isChosen === true ? { isChosen: true } : {}),
     ...(beside === undefined ? {} : { beside }),
     ...(isHeldUp ? { isHeldUp } : {}),
+    ...(heading === undefined ? {} : { heading }),
+    ...(isApart(one) ? { isApart: true } : {}),
     ...(look === undefined || value !== undefined ? {} : { look }),
     ...(gives === undefined ? {} : { gives }),
     ...(isAsBefore(one, cell, state) ? { isAsBefore: true } : {}),
@@ -444,6 +454,7 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     ...{ halted, savedAt, saved, warnings, closed, deleted, unreadable },
     meanwhile: isOther ? new Map() : meanwhile,
     ...{ linking: isOther ? null : linkingSeen(state), unopened: state.unopened },
+    outdated: state.outdated,
     undoIn: (view) => undoSeen(shown, view),
     isUndoing: (record, spot) => isReverting(shown.queue, record, spotKey(spot)),
     heldFrom: (record) => heldFrom(state, held, record),

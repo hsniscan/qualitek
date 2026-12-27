@@ -8,6 +8,7 @@ import { plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-sp
 import { editText } from './edit-text.ts'
 import { besideIn } from './found-beside.ts'
 import type { Gives } from './given.ts'
+import { isGoneFrom } from './gone-cells.ts'
 import type { Beside } from './lookup.ts'
 import { nextNumber } from './next-number.ts'
 import type { CarriedText, NewCell, Trouble } from './pending.ts'
@@ -175,6 +176,8 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     if (cell !== undefined) {
       const { value, text, look, shown, isChosen } = cell
       const trouble = wrongIn(cell)
+      // Its column is gone: it is not wanted in the next row either.
+      if (isGoneFrom(cell, spot)) return null
       if (value === undefined) {
         if (look === undefined && trouble === null) return null
         const named = {
@@ -410,10 +413,16 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       return isUsed(row.cells.get(key)?.value) ? 'value' : 'nothing'
     })
     if (path === null) return null
+    const headed = (cell: NewCell): NewCell => {
+      const key = spotKey(cell.spot)
+      const column = columns.find((one) => spotKey(spotOf(one) ?? { field: one.path }) === key)
+      return column === undefined ? cell : { ...cell, heading: column.name }
+    }
     store.begin(
       { view, record },
       {
-        ...{ cells: [...row.cells.values()], waits: [...row.waits.values()] },
+        cells: [...row.cells.values()].map(headed),
+        waits: [...row.waits.values()].map((one) => ({ ...one, cell: headed(one.cell) })),
         info: { place, needs, number },
       },
     )

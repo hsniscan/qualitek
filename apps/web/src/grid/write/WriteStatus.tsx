@@ -1,11 +1,11 @@
-import { useEffect, useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import type { CellContext } from '../cell-value.ts'
 import type { Hint, WriteStatusProps } from '../writing.ts'
 import { cellWrites, columnName, spotOf, type CellWrites } from './cell-writes.ts'
 import { backToTable } from './back-to-table.ts'
 import { cellsText } from './messages-cells.ts'
 import { LinkingStatus, MissingStatus } from './MissingStatus.tsx'
-import { notSaved, reasonOf, unsavedOf } from './problem-lines.ts'
+import { headingOf, notSaved, reasonOf, unsavedOf } from './problem-lines.ts'
 import { undoText } from './messages-undo.ts'
 import { refusalText } from './refusal-text.ts'
 import type { UndoCode } from './undo-codes.ts'
@@ -95,7 +95,7 @@ function useNewProblem(
     const fresh = lines.filter(({ key }) => !before.has(key)).at(-1)
     if (fresh === undefined) setTold({ ...told, keys, isOutdated: false })
     else {
-      const column = fresh.column === undefined ? '' : columnName(fresh.column, context)
+      const column = headingOf(fresh, context)
       const { text: reason } = reasonOf(writes, context, fresh)
       setTold({
         ...{ keys, which: fresh.key },
@@ -188,6 +188,14 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
   useEffect(() => {
     if (isUnknown) onOutdated()
   }, [isUnknown, noticeId, onOutdated])
+  // What only came along goes without a word when its column is gone: the table is read again all the same.
+  const { outdated } = seen
+  const wasOutdated = useRef(outdated)
+  useEffect(() => {
+    if (wasOutdated.current === outdated) return
+    wasOutdated.current = outdated
+    onOutdated()
+  }, [outdated, onOutdated])
   const waitsFor = active === null ? null : heldText(writes, context, active)
   const isGone = active !== null && seen.closed.has(active.record.id)
   // Said already, of what has deleted it; not when they type into it all the same.

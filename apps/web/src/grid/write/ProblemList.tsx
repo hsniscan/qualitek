@@ -7,7 +7,7 @@ import { OpenRecord } from '../open-record.ts'
 import { keepFocus } from '../StatusRow.tsx'
 import type { ProblemListProps } from '../writing.ts'
 import { backToTable } from './back-to-table.ts'
-import { cellWrites, columnName, spotOf, type CellWrites } from './cell-writes.ts'
+import { cellWrites, spotOf, type CellWrites } from './cell-writes.ts'
 import { isNamed } from './cell-names.ts'
 import { cellsText } from './messages-cells.ts'
 import { openText } from './messages-open.ts'
@@ -15,6 +15,7 @@ import type { MissingWaited } from './openings.ts'
 import {
   allNotSaved,
   answersOf,
+  headingOf,
   misfits,
   reasonOf,
   remedyOf,
@@ -77,7 +78,8 @@ function Actions({ writes, context, line, onGoTo, onHolder }: LineProps): ReactE
   }
   // Left alone, the row would be saved with what came along from the one before, and nobody would have looked at it:
   // the person goes to the cell, or leaves the row.
-  const isInNewRow = writes.isUnsavedRow(problem.record)
+  // But for a cell whose column is gone: the row goes without it, and nobody can do anything else about it.
+  const isInNewRow = writes.isUnsavedRow(problem.record) && cell.isApart !== true
   const goToCell =
     onGoTo === null ? null : (
       // What waits for the cell they are in is let go of by the way there, and said after it.
@@ -140,7 +142,7 @@ function Actions({ writes, context, line, onGoTo, onHolder }: LineProps): ReactE
       {onHolder === null ? null : (
         <span onMouseDown={keepFocus}>{button(cellsText(locale, 'go_taken'), onHolder)}</span>
       )}
-      {(remedy === 'gone' || onGoTo === null) && copied !== '' ? (
+      {(remedy === 'gone' || onGoTo === null || cell.isApart === true) && copied !== '' ? (
         <CopyButton context={context} text={copied} />
       ) : null}
       {isInNewRow ? discard : button(cellsText(locale, 'drop'), drop)}
@@ -152,6 +154,7 @@ function Line(props: LineProps): ReactElement {
   const { writes, context, line, name } = props
   const { locale } = context
   const { column, cell, problem } = line
+  const heading = headingOf(line, context)
   const unnamed = problem.view === writes.view.id ? 'column_gone' : 'column_unnamed'
   const { text, example } = reasonOf(writes, context, line)
   const isName = column !== undefined && isNamed(column)
@@ -160,7 +163,7 @@ function Line(props: LineProps): ReactElement {
   return (
     <li className="problem-line">
       <b>{name === '' ? cellsText(locale, 'record_unnamed') : name}</b>
-      <span>{column === undefined ? cellsText(locale, unnamed) : columnName(column, context)}</span>
+      <span>{heading === '' ? cellsText(locale, unnamed) : heading}</span>
       <b className="problem-typed">
         {typed === '' ? <span className="muted">{cellsText(locale, 'empty')}</span> : typed}
       </b>

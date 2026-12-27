@@ -14,6 +14,7 @@ import {
 } from '../test-support.tsx'
 import type { GridView } from '../types.ts'
 import { LISTS, PLANTING, type Option } from './test-groups.tsx'
+import { isHeldByGone } from './test-gone.ts'
 import {
   NOTHING_NEAR,
   openingServer,
@@ -41,6 +42,8 @@ import { createLocks, createStorage, failure } from './test-writes.ts'
 // - what the server writes by itself is sent only when somebody has typed it, and then it is sent;
 // - a plot or a parcel no record has is opened from under the table, by them or by somebody else, once; closed again,
 //   nothing has changed; and nobody is moved by any of it (section 10);
+// - a column that is taken away meanwhile keeps no row from being saved: what they had typed there is listed by itself,
+//   and nothing else goes with it;
 // - no record is deleted that they have not said yes to, and one that is looks so (decision 0029, section 3).
 
 setupGrid()
@@ -197,6 +200,8 @@ class Planter {
   #total = 20
   #serial = 0
   #isSlow = false
+  /** Columns that were taken away since, by their fields. */
+  readonly #gone = new Set<string>()
   /** Records they have said yes to, each once for each time it is deleted. */
   #agreed: readonly string[] = []
   #moves = 0
@@ -204,13 +209,15 @@ class Planter {
   counts = {
     ...{ led: 0, asked: 0 },
     ...{ saved: 0, refused: 0, loaded: 0, undone: 0, deleted: 0, back: 0, linked: 0, chosen: 0 },
-    ...{ given: 0, over: 0 },
+    ...{ given: 0, over: 0, apart: 0 },
   }
 
   readonly #world: World
   /** The table shows only the trees of B-1. */
   readonly #isFiltered: boolean
   readonly #hasDefaults: boolean
+  /** Null: no column is taken away. */
+  readonly #rollGone: ((sides: number) => number) | null
 
   /** `rollUndo`: what else happens does not hang on whether anything was undone. */
   constructor(
@@ -219,7 +226,9 @@ class Planter {
     rollOpen: (sides: number) => number,
     world: World,
     isFiltered: boolean,
+    rollGone: ((sides: number) => number) | null = null,
   ) {
+    this.#rollGone = rollGone
     added = new Map()
     this.#isFiltered = isFiltered
     this.#made = openingServer(added)
@@ -274,13 +283,61 @@ class Planter {
           : values,
       beforeNames: () => this.#wait(),
       beforeNew: () => this.#wait(),
-      refusesNew: (values, id) => this.#misfit(values) ?? this.#refusal(values, id),
-      refuses: (changes, before) => this.#misfit(changes as Opened['values'], before),
+      refusesNew: (values, id) =>
+        this.#unknown(values) ?? this.#misfit(values) ?? this.#refusal(values, id),
+      refuses: (changes, before) =>
+        this.#unknown(changes) ?? this.#misfit(changes as Opened['values'], before),
     })
     // All of it is drawn.
     resizeGrid({ height: 6_000, width: 4_000 })
     await settle()
     this.#before = this.#screen()
+  }
+  #unknown(changes: object): object | undefined {
+    const fields = Object.keys(changes)
+      .filter((field) => this.#gone.has(field))
+      .map((path) => ({ path, code: 'unknown_field' }))
+    return fields.length === 0 ? undefined : { code: 'unknown_field', recordRefusal: { fields } }
+  }
+  #isGone(name: Name): boolean {
+    return this.#gone.has(FIELDS[name])
+  }
+  /** A column is taken away. The table is still drawn with it: nobody has told this page yet. */
+  #takeAway(): void {
+    const field = ['height', 'species'][this.#rollGone?.(2) ?? 0] ?? 'height'
+    this.#gone.add(field)
+    this.#note(`the column ${field} is taken away`)
+  }
+  /** What they have typed in a column that is gone is at the server, or it is listed, or it waits in a row that is. */
+  #checkApart(): void {
+    const { writes, rowAtServer, numberOf } = this.#woods
+    const { problems, newRows } = writes.seen()
+    for (const cell of this.#typed) {
+      const name = NAMES.find((one) => cell.endsWith(` ${one}`))
+      const id = name === undefined ? '' : cell.slice(0, -name.length - 1)
+      if (name === undefined || !this.#isGone(name) || this.#dropped.has(id)) continue
+      const text = this.#last.get(id)?.[name].text ?? ''
+      const isListed = problems.some(
+        ({ record, cells }) =>
+          record === id &&
+          cells.some(
+            (one) =>
+              one.spot.field === FIELDS[name] &&
+              (one.value === undefined ? one.text : textOf(name, one.value)) === text,
+          ),
+      )
+      if (isListed) this.counts.apart += 1
+      const at = numberOf(id)
+      const isSaved =
+        !Number.isNaN(at) && textOf(name, rowAtServer(at).values[FIELDS[name]]) === text
+      // Something else keeps the row from being saved: it stands in it still.
+      const row = newRows.find(({ record, openedAt }) => record === id && openedAt === null)
+      const isWaiting = row?.cells.some(
+        ({ spot, value }) => spot.field === FIELDS[name] && textOf(name, value) === text,
+      )
+      if (!isListed && !isSaved && isWaiting !== true)
+        this.#fail(`${name} ${text} of ${id} is lost`)
+    }
   }
   /** A parcel is of its plot, whoever has typed it. */
   #misfit(changes: Opened['values'], before: Opened['values'] = {}): object | undefined {
@@ -505,6 +562,15 @@ class Planter {
     if (!this.#before.has(id) && !now.has(id)) return
     const meant = this.#meant.get(id)
     for (const name of NAMES) {
+      if (this.#isGone(name)) {
+        // With what they have typed there, or without it. With anything it is refused: what only comes along may have
+        // done so and gone again before anybody has looked.
+        const value = values[FIELDS[name]]
+        const isTyped = this.#typed.has(`${id} ${name}`)
+        if (value !== undefined && isTyped && !this.#stood(id, name, value, now))
+          this.#fail(`${id} was opened with ${name} ${textOf(name, value)}`)
+        continue
+      }
       if (
         this.#hasDefaults &&
         !Object.hasOwn(raw, FIELDS[name]) &&
@@ -553,6 +619,8 @@ class Planter {
       for (const name of NAMES) {
         const texts = [was[name].text, is[name].text]
         const isNothing = texts.every((text) => text === '' || text === 'zorunlu')
+        // What only came along there goes without a word.
+        if (this.#isGone(name) && !this.#typed.has(`${id} ${name}`)) continue
         const isByRule = this.#isByRule(name, texts) && !this.#typed.has(`${id} ${name}`)
         if (name === 'Boy' && this.#isGiven(id, is, texts)) continue
         if (!isNothing && !isByRule && texts[0] !== texts[1] && !texts.includes(UNNAMED))
@@ -1013,6 +1081,7 @@ class Planter {
       if (is === undefined || !was[name].isRefused || !was[name].isCarried) continue
       for (const other of ['Tür', 'Boy'] as const) {
         const texts = [was[other].text, is[other].text]
+        if (this.#isGone(other) && was[other].isCarried) continue
         // Linked it may have been saved as well, and the rule has written over what nobody had typed.
         const isByRule = was[other].isCarried && this.#isByRule(other, texts)
         if (other === 'Boy' && (this.#isGiven(id, is, texts) || this.#isAwaited(id, texts)))
@@ -1042,6 +1111,7 @@ class Planter {
   async step(): Promise<void> {
     for (const { id } of this.#woods.opened) this.#noteSaved(id)
     if (this.#rollUndo(8) === 0 && this.#own() !== null) await this.#undo()
+    if (this.#rollGone?.(20) === 0 && this.#gone.size < 2) this.#takeAway()
     if (this.#rollOpen(2) === 0) await this.#openOne()
     const what = this.#roll(30)
     if (this.#own() === null || what === 0) await this.#add()
@@ -1130,8 +1200,11 @@ class Planter {
       if (this.#dropped.has(id) || this.#saved.has(id)) continue
       if (!newRows.some(({ record }) => record === id)) this.#fail(`${id} is nowhere`)
       if (!stuckRows.has(id)) this.#fail(`${id} is not saved, and nothing says so`)
+      if (isHeldByGone(this.#woods.writes.seen(), id, (field) => this.#gone.has(field)))
+        this.#fail(`${id} is not saved, and only a column that is gone is wrong in it`)
     }
     this.#checkCounted(stuckRows)
+    this.#checkApart()
     this.counts.saved = this.#saved.size
   }
 }
@@ -1145,8 +1218,12 @@ async function run(
   seed: number,
   world: World = seed % 2 === 0 ? 'defaults' : 'plain',
   isFiltered = false,
+  isLosing = false,
 ): Promise<Planter> {
-  const planter = new Planter(dice(seed), dice(seed + 500), dice(seed + 900), world, isFiltered)
+  const planter = new Planter(
+    ...([dice(seed), dice(seed + 500), dice(seed + 900), world, isFiltered] as const),
+    isLosing ? dice(seed + 1_300) : null,
+  )
   await planter.open()
   for (let i = 0; i < STEPS; i += 1) await planter.step()
   await planter.finish()
@@ -1184,6 +1261,20 @@ describe.each(['giving', 'plain'] as const)(
     const total = { saved: 0, led: 0, loaded: 0 }
     it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
       const { counts } = await run(seed, world, true)
+      for (const name of Object.keys(total) as (keyof typeof total)[]) total[name] += counts[name]
+    })
+    it.skipIf(SEEDS.length < 16)('and all of that has happened', () => {
+      if (Object.values(total).includes(0)) throw new Error(JSON.stringify(total))
+    })
+  },
+)
+
+describe.each(['plain', 'giving'] as const)(
+  'the same while columns are taken away (%s)',
+  (world) => {
+    const total = { saved: 0, apart: 0, loaded: 0 }
+    it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
+      const { counts } = await run(seed, world, false, true)
       for (const name of Object.keys(total) as (keyof typeof total)[]) total[name] += counts[name]
     })
     it.skipIf(SEEDS.length < 16)('and all of that has happened', () => {

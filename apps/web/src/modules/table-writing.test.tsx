@@ -321,6 +321,112 @@ describe('a cell of a table', () => {
   })
 })
 
+describe('a column that is taken away while new rows are typed', () => {
+  const CREATE = `POST /api/projects/${PROJECT_1}/records/lift/create`
+  const write_ = { field: 'lift_no', required: true, key: true }
+  const columns = [
+    column('lift_no', 'Asansör no', { frozen: true, write: write_ }),
+    ...(view() as { readonly columns: readonly object[] }).columns.slice(1),
+  ]
+  const create = { label: named('Asansör'), carry: [], next: 'lift_no', preset: [] }
+  const headings = (): readonly string[] =>
+    [...getContainer().querySelectorAll('[role="columnheader"]')].map(
+      (one) => one.getAttribute('aria-label') ?? '',
+    )
+  interface Asked {
+    readonly id: string
+    readonly requestId: string
+    readonly values: Readonly<Record<string, unknown>>
+  }
+  /** As the server does once the column is gone. */
+  const answered: Handler = (body) => {
+    const { id, values } = body as Asked
+    if (Object.hasOwn(values, 'note'))
+      return fail(400, 'unknown_field', { fields: [{ path: 'note', code: 'unknown_field' }] })(body)
+    const record = { id, version: 1, key: String(values['lift_no']), closed: [], values, can: CAN }
+    return ok({ operationId: `op-${id}`, warnings: [], record })(body)
+  }
+
+  it('goes from the screen with the first refusal, though only this person writes; every row is saved once', async () => {
+    const held = gate()
+    const api = await open({ [VIEW]: ok(view({ columns, create })), [CREATE]: held.handler })
+    await click(button('Yeni Asansör'))
+    for (const n of ['1', '2', '3']) {
+      typeInto(`N${n}0`)
+      press('Tab')
+      press('Tab')
+      press(n)
+      typeInto(`not ${n}`)
+      press('Tab')
+      await flush()
+    }
+    expect(api.calledWith(CREATE)).not.toHaveLength(0)
+    expect(headings()).toContain('Not')
+    api.routes.set(CREATE, answered)
+    api.routes.set(VIEW, ok(view({ stamp: 'second', columns: columns.slice(0, 2), create })))
+    api.routes.set(ROWS, rows({}, 'second'))
+    api.routes.set(COUNT, ok({ count: 1, stamp: 'second' }))
+    await held.release(answered)
+    for (let n = 0; n < 6; n += 1) await flush()
+    expect(headings()).not.toContain('Not')
+    const saved = api
+      .calledWith(CREATE)
+      .map(({ body }) => body as Asked)
+      .filter(({ values }) => !Object.hasOwn(values, 'note'))
+    expect(saved.map(({ values }) => values)).toEqual([
+      { lift_no: 'N10' },
+      { lift_no: 'N20' },
+      { lift_no: 'N30' },
+    ])
+    expect(new Set(saved.map(({ id }) => id)).size).toBe(3)
+    await click(button('3 hücre kaydedilmedi'))
+    const said = [...getContainer().querySelectorAll('.problem-line')].map((one) => one.textContent)
+    for (const n of ['1', '2', '3'])
+      expect(said.filter((one) => one.includes(`Notnot ${n}Bu sütun artık yok`))).toHaveLength(1)
+  })
+
+  it('goes also where nobody has typed into it, and what came along is lost without a word', async () => {
+    const along = { ...create, carry: [{ path: 'note' }] }
+    const saved = ({ values }: Asked): object => ({
+      id: '',
+      version: 1,
+      key: '',
+      closed: [],
+      values,
+    })
+    const api = await open({
+      [VIEW]: ok(view({ columns, create: along })),
+      [CREATE]: (body) => {
+        const record = { ...saved(body as Asked), id: (body as Asked).id, can: CAN }
+        return ok({ operationId: 'op-1', warnings: [], record })(body)
+      },
+    })
+    await click(button('Yeni Asansör'))
+    typeInto('N10')
+    press('Tab')
+    press('Tab')
+    press('n')
+    typeInto('not')
+    press('Tab')
+    await flush()
+    typeInto('N20')
+    press('Tab')
+    api.routes.set(CREATE, answered)
+    api.routes.set(VIEW, ok(view({ stamp: 'second', columns: columns.slice(0, 2), create })))
+    api.routes.set(ROWS, rows({}, 'second'))
+    api.routes.set(COUNT, ok({ count: 1, stamp: 'second' }))
+    await click(cell(1))
+    for (let n = 0; n < 6; n += 1) await flush()
+    expect(api.calledWith(CREATE).map(({ body }) => (body as Asked).values)).toEqual([
+      { lift_no: 'N10', note: 'not' },
+      { lift_no: 'N20', note: 'not' },
+      { lift_no: 'N20' },
+    ])
+    expect(headings()).not.toContain('Not')
+    expect(page()).not.toContain('kaydedilmedi')
+  })
+})
+
 describe('when nothing goes', () => {
   it('because the project is closed: it is said over the table, and goes when it is open again', async () => {
     const api = await open({ [UPDATE]: fail(409, 'project_archived') })
