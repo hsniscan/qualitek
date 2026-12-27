@@ -130,7 +130,7 @@ Her parça kendi tarifini kodlanmadan önce alır; buradakiler bağlayıcı sın
 - *Yalnız yazan kişi:* yazma cevabı damga taşımaz; `unknown_field` alan yazma tablonun tanımını yeniden okutur.
 - Dolmuş sütunun eklenmesini geri almak artık "Sütunu kaldır"a götürür.
 
-**6b-6: ortak düzen** (134). Herkes için sıra ve tablodan çıkarma; alan türde kalır, yalnız görünümün listesi değişir. Öne alındı: hazır weld log'da kurallara bağlı olmadığı için kaldırılabilecek yedi alanın yalnız üçü (NOI no, NOI date, NOI result) tablonun sütunudur; kullanılmayan ötekileri ekibin önünden ancak bu parça kaldırır.
+**6b-6: ortak düzen** (134, 145 ile 147). Herkes için sıra ve "herkes için gizle"; alan türde, sütun tabloda kalır, görünümün `layout` bölümü değişir ("6b-6'nın tarifi"). Öne alındı: hazır weld log'da kurallara bağlı olmadığı için kaldırılabilecek yedi alanın yalnız üçü (NOI no, NOI date, NOI result) tablonun sütunudur; kullanılmayan ötekileri ekibin önünden ancak bu parça kaldırır.
 
 **6b-3: kim görecek ve üç tür daha.** Etki sayfasında her dış rol için "Görmez", "Görür", "Görür ve yazar"; rolün yapamayacağı seçenek çizilmez. Var olan listeden seçenek, kişi, firma. Tek kaydetmede birkaç sütun (İş 8b ister): aralarında "sağına" sırası istekteki sırayla verilir, aynı sütuna iki niyet reddedilir.
 
@@ -738,6 +738,105 @@ Her biri tek tek bir testi düşürmelidir:
 | §5: "etki (6b-2) `seen` özetini getirir" | `seen` yok | §9 sayıyı özetten çıkardı; geriye kalanı `baseVersionId` bağlıyor |
 | Etki sayıyı kilitten önce sayar | Sayı etkide değil, sütun sayfasının ve arşiv listesinin cevabında | Onayda ikinci kez sayılmaz, kaydetme 100.000 kayıtta hızlı kalır |
 
+## 6b-6'nın tarifi (27 Aralık 2026)
+
+Proje sahibi on taslak resmi onayladı (kararlar 145 ile 147). Üç adım; ilk ikisi birlikte (ekranda bir şey değişmez), üçüncüsü ayrı yayımlanır. Göç getirdiği için tasarım ve kod birer kez denetlenir.
+
+### Ne yapar
+
+- **"Tablodan çıkarma" değil, "herkes için gizle".** "Çıkar" ile "kaldır" sahada karışırdı. Üç ayrı söz: *gizle* (yalnız kendi ekranım), *herkes için gizle* (ortak düzen), *kaldır* (arşiv, 6b-2).
+- Ortak düzen iki şeydir: sütunların sırası ve hangilerinin gizli **başladığı**. Yetki değildir: gizli başlayan sütunu, onu görebilen herkes "Sütunlar"dan kendi ekranında açar (145).
+- **Ortak düzen değişince herkes ona geçer** (146): kişilerin o tablodaki kendi sırası ve gizlemeleri geçersiz olur, ekran bunu bir kez söyler. "Sık satır" ve açık gruplar kalır. Sütun ekleme, ad, kaldırma ve geri getirme kişisel düzeni bozmaz; yalnız ortak düzenin değişmesi bozar.
+- Yalnız o tablo değişir. Dondurulmuş sütunlar taşınmaz ve gizlenmez. **Yeni kayıtta gereken sütun herkes için gizlenemez**, taşınabilir: yoksa hiç kimse satırını kaydedemezdi.
+
+### Ortak düzen nerede durur
+
+Görünümün yeni ve isteğe bağlı bölümünde (`view_grid.layout`), tanımın içinde:
+
+```json
+"layout": { "id": "3f9a0c71be24", "order": ["company", "area", "wps"], "hidden": ["fluid_code"] }
+```
+
+- **`columns` listesine dokunulmaz.** §9 "yalnız görünümün listesi değişir" diyordu. Üç neden: `columns` bir grubu tek öge yazar (`group:sides`, ekranda Side 1 ve Side 2); başka modülün kattığı sütun (`extensions`) o listede hiç yoktur; listeden düşen sütun, kişinin kendi ekranında da açılamazdı.
+- `order` ve `hidden`, tablonun **açılmış** sütunlarının yollarıdır (`side_1.heat_no`, `welders[0]`), kişisel düzendekiyle aynı. Sıra `columns`'ınkiyle aynıysa `order` boş yazılır.
+- **`id`** her kaydedişte sunucunun ürettiği 12 onaltılık hanedir. Kişisel düzen hangi `id` üstüne kurulduğunu taşır; başkasıysa sırası ve gizlemeleri sayılmaz. Kimsenin satırına topluca yazılmaz. "Hazır düzene dön" de bölümü silmez, `order` ve `hidden` boş, yeni bir `id` yazar: silseydi eski kişisel düzenler geri dönerdi. Geri alma ise eski belgeyi, dolayısıyla eski `id` değerini getirir: bu arada kendi düzenini yeniden kaydetmemiş kişinin düzeni de geri gelir.
+- **Tabloda olmayan ad hata değildir, bir şey söylemez.** Sütun kaldırılınca düzende adı kalır; geri gelince eski yerine ve gizliliğine döner. Bu yüzden arşivin `places` bölümü, `CLEANED_PLACES` ve 0033'ün işlevleri değişmez. Yeni alanın kimliği rastgele olduğu için eski adla çakışmaz. Düzende listelenmeyen sütun (sonradan eklenen, geri gelen), `columns`'ta solunda durduğu sütunun yanına girer.
+- Paket dosyası `layout` taşıyamaz (iki doğrulayıcı, `custom` gibi): hazır sıra `columns`'tır.
+- Tanımdaki `layout` olduğu gibi hiçbir cevaba konmaz: içinde kişinin görmediği ya da kaldırılmış sütunun adı olabilir.
+
+### Adım 1: şema, hesap, görünümün cevabı
+
+- **Şema ve iki doğrulayıcı:** `layout` yalnız `view_grid` içinde; üç anahtar da zorunlu, `id` `^[0-9a-f]{12}$`, listeler tekrarsız ve en çok 200 yol. Yolun var olup olmadığı **sorulmaz**. `docs/03` ve `tools/` aynı işte. `field-places.test.ts` yeni yeri "alan değildir" listesinde, nedeniyle ister.
+- **Tek hesap:** `arrangement.ts` içindeki blok ve sıra işlevleri (`blocksOf`, `inOrder`, `arrangedBlocks`) `libs/engine/src/arrange/` altına taşınır; web onları `@qualitek/engine/arrange` yolundan alır (`./records` gibi). İkinci bir kopya yazılmaz. Üst başlık altındaki komşular bölünmez.
+- **Derleme:** `compileAccess` tablonun `columns` listesini ortak sıraya koyar, gizli başlayanı `startsHidden` ile işaretler. `withNeeded` bundan sonra, bugünkü gibi çalışır. "Tabloyu düzenle"nin listesi ve "sağında" yerleri de ortak sıradadır; grup, ilk sütununun yerinde durur.
+- **Görünümün cevabı:** sütunda `hidden: true` (yalnız kişinin gördüğü sütunda), cevapta `layout`: geçerli `id` ya da `null`. `ANSWER_FORM` artar.
+- **`planArrange(definition, { view, order, hidden }, id, compiled)`** (`tables/arrange.ts`), saf: yama, yeni tanım ve etki ya da ret.
+  - `order` taşınabilen bütün sütunları birer kez saymalı, `hidden` onlardan olmalı; yoksa `validation_failed`. Sunucu sırayı blokları bölmeden yeniden kurar ve onu yazar.
+  - Reddedilenler: yeni kayıtta gereken sütunu gizlemek, görünen son sütunu gizlemek, hiçbir şeyi değiştirmemek (`same`). "Gereken": zorunlu, kendi varsayılanı olmayan ve satırda yazılan alan (`isNeeded` ile aynı ölçüt, kişiye bakmadan) ve tabloya satır eklenebiliyorsa. Bir alan birkaç sütundaysa hepsi gereklidir.
+  - Etki: `moved` (taşınan blok ve yeni solu), `hidden`, `shown` (yeniden açılan), `filledUnseen` (gizlenenlerden `new_row.carry` ile kendiliğinden gelenler). Taşınan, en az sayıda blok oynatılarak bulunur: bir sütunu öne almak ötekileri "taşındı" saymaz.
+
+### Adım 2: göç, rota, kişisel düzen
+
+- **Göç `0034_table_layout.sql`:** `app_table_arranged(önce, sonra)`, tek bir `grid` görünümünün yalnız `layout` bölümü başkaysa o görünümü verir; bölümün biçimine ve `id` değerinin değiştiğine de bakar. `app_definition_activate_table` beşinci izinli fark olarak onu tanır; geri almanın iki koşulu aynen geçerlidir. Tablo açılmaz, kilit almaz. Sütunun gerekli ya da dondurulmuş olduğunu yalnız sunucu denetler: hatalı sunucu en çok bir sütunu gizli başlatır, veri ve yetki değişmez.
+- **Rota:** `POST .../views/:viewId/layout`, gövde `{ id, person, baseVersionId, order, hidden, confirmed }`, türü `roles`; akış `changeTable`, eylem `arrange_columns`. Onaysız istek etkiyi döndürür. Aynı istek, `order` ve `hidden` aynıysa aynı istektir. Geri alma bugünkü `columns/revert`. `impact` içinde `field` yalnız sütun eylemlerinde zorunludur; bu eylem `view`, `type`, istenen düzen ve üç sayı taşır.
+- **`GET .../design`** ayrıca `layout: { columns, hidden, ready }` taşır: ortak sırada bütün sütunlar (yol, ad, üst başlık, dondurulmuş mu, gerekli mi), gizli olanlar ve hazır sıra. `undo.is` `arrange` olabilir, `label` yerine sayıları taşır.
+- **Kişisel düzen** (`views/arrangement.ts`), göç istemez:
+  - Kayıt ve gövde `layout` taşır: kişinin ekranındaki cevabın `id` değeri ya da `null`. Sunucu onu geçerlisiyle değiştirmez: araya ortak düzen girdiyse kayıt eski sayılır, doğrusu budur.
+  - `hidden: null` "ortak düzendeki gibi" demektir. Kişi bir kutuya dokununca **bütün** gizli sütunlar yazılır; boş liste "hepsi açık"tır ve `null` ile karışmaz.
+  - Okurken `layout` geçerli değilse `hidden: null`, `order: []` döner, `open` ve `dense` kalır; bir şey gerçekten geçersiz olduysa `wasReset: true` eklenir. Bu bölümden önce yazılmış satırda `layout` yoktur, `null` sayılır: ortak düzen hiç kurulmamış tabloda herkesin düzeni bugünkü gibi durur.
+
+### Adım 3: ekran
+
+| Yer | İçinde |
+| --- | --- |
+| **"Tabloyu düzenle" listesi** | "Sütun ekle" ile "Kaldırılmış sütunlar" arasında "Sıra ve görünüm". Gizli başlayan sütunun alt yazısına "herkes için gizli" eklenir |
+| **"Sıra ve görünüm"** | "Sütunu tutup sürükleyin ya da “Taşı”ya basın. Kutusunu boşalttığınız sütun herkesin tablosunda gizlenir." Altında "Kendi ekranımdaki düzeni al" ve "Hazır düzene dön" (ikisi de yalnız taslağı değiştirir). "Her zaman solda duranlar: …". Satır: tutamaç, kutu (gerekende kilit ve "yeni kayıtta gerekli"), ad, "taşındı" ya da "herkes için gizli", "Taşı". Değişen satır renkli. Grup bugünkü oklu satırdır, içi açılır. Düğmeler "Vazgeç", "Devam" |
+| "Taşı" | Satırın altında "Yeni yeri": "En başta" ya da "… sütununun sağında"; "Bir yukarı", "Bir aşağı". Sürükleyemeyen herkesin yolu budur |
+| **"Kaydetmeden önce"** | "Yeri değişen": "**WPS**, Diameter sütununun sağına geçer." (beşten çoksa ilk beşi ve sayı). "Herkes için gizlenen": adlar; "İçlerindeki bilgi silinmez, öteki ekranlarda hiçbir şey değişmez. İsteyen, “Sütunlar” ile kendi ekranında yine açar."; `filledUnseen` varsa "Yeni satırda bugünkü gibi kendiliğinden dolmayı sürdürürler; dolan değer tabloda görünmez." (yalnız bir bölümü doluyorsa adlarıyla). "Yeniden görünen". "Kimin ekranı değişir": "Weld log tablosunu gören herkesin; taşeron ve işveren dahil." ve "Herkes bu düzene geçer: kişilerin kendi ekranında yaptığı sıra ve gizlemeler kalkar. Program bunu onlara söyler; isteyen sonra kendi ekranını yine değiştirir." "Değişmeyenler": "Kimin hangi sütunu görebildiği, “Roller” sayfasındaki gibi kalır. Öteki tablolar da kendi düzeninde kalır." `endsInstallUndo` cümlesi. Düğmeler "Geri dön", "Herkes için kaydet" |
+| **Son değişiklik şeridi** | "Ortak düzen değişti." ve "1 sütun taşındı, 2 sütun herkes için gizlendi."; "Geri al". Geri alınınca "Ortak düzen eski haline döndü." |
+| **Sütun sayfası** | "Bu sütun tabloda durmasın mı?" altında iki kutu: "Yalnız tabloda yer kaplamasın", "Herkesin tablosunda gizlenir. Bilgisi silinmez, öteki ekranlarda bir şey değişmez; isteyen kendi ekranında açar.", "Herkes için gizle" (gizliyse "Herkes için göster"); "Projede hiç kullanılmıyor", "Her ekrandan kalkar, kimse kendi ekranında açamaz. İçinde yazılanlar arşivde durur, sütun sonra geri getirilebilir.", "Sütunu kaldır". Kaldırılamayanda ikinci kutunun yerinde bugünkü engel durur; "kendi ekranınızda gizleyin" önerisi kalkar. Gerekende birinci kutu yoktur. Düğme doğrudan "Kaydetmeden önce"ye götürür |
+| **Ekipteki kişinin tablosu** | `wasReset` ise tablonun üstünde bir kez: "**Bu tablonun ortak düzeni değişti.** Kendi yaptığınız sıra ve gizlemeler kalktı. “Sütunlar” ile yine değiştirebilirsiniz." ve "Tamam". "Tamam" ya da ilk kişisel değişiklik düzeni yeni `layout` ile kaydeder ve şerit kalkar. Değiştirenin kendi açık sayfasında çizilmez |
+| **"Sütunlar" penceresi** | Gizli sütunda "herkes için gizli" ya da "sizde gizli"; "Baştaki düzene dön" yerine "Ortak düzene dön"; alttaki cümle "Sütunları ve ortak düzeni değiştirin." |
+
+- Akış `design-run.ts` içindeki tek akıştır: `Change`'e `arrange` eklenir; `SAVING`, `DONE`, `CHANGE_KEYS` tabloları da. Taslak `layout-draft.ts` (saf), sayfa `LayoutPage.tsx`, metin `messages-layout.ts`.
+- "Kendi ekranımdaki düzeni al": kişinin sırası ve gizlemeleri taslağa geçer. Kendi rolünden gizli sütunun yeri ve kutusu değişmez; gereken sütun gizliyse açık gelir ve bu söylenir.
+- Sürükleme işaretçi olaylarıyla yazılır, bağımlılık eklenmez: yalnız tutamaçtan başlar (telefonda liste kayar), kenarda liste kendiliğinden kayar, Escape bırakır. Taşımanın sonucu sesli okunur (`columns_place`), odak taşınan satırda kalır.
+- Taslak değişmişken geri dönmek ya da kapatmak sorar (`isKept`). Tanım bu arada değiştiyse taslak kalır, yeni sütunlar yerine girer, kalkanlar düşer ve bu söylenir; özet yeniden gösterilmeden onay gitmez.
+- Kişinin açık tablosu bugünkü damga yolundan yenilenir; formu değişmeyen pencere kilitlenmez.
+
+### 6b-6'nın kabul ölçütleri
+
+- [ ] **K34** Ortak sıra ve gizleme, kendi düzeni olmayan herkeste görünür; dış rolde de, yalnız kendi gördüğü sütunlarla. Onaysız istek hiçbir şey yazmaz.
+- [ ] **K35** Düzen değişince kişisel sıra ve gizleme kalkar, `open` ve `dense` kalır, haber bir kez çıkar. Düzen değişirken yolda olan kişisel kayıt yeni düzeni bozmaz.
+- [ ] **K36** Kişi herkes için gizli sütunu kendi ekranında açar, bütün sütunları açık da tutabilir; başkasının cevabı değişmez.
+- [ ] **K37** Geri alma eski düzeni ve bu arada yeniden kaydedilmemiş kişisel düzenleri getirir. "Hazır düzene dön" eskilerini getirmez.
+- [ ] **K38** Hiçbir kayıt, rol, süzgeç, form ve başka tablo değişmez; `columns` birebir aynı kalır. Göç işlevi `layout` dışındaki her farkı `invalid_patch` ile geri çevirir.
+- [ ] **K39** Gerekli, dondurulmuş ve son görünen sütun gizlenemez; ret elle atılmış istekte de gelir.
+- [ ] **K40** Düzende adı olan sütun kaldırılıp geri getirilince eski yerine ve gizliliğine döner; araya eklenen sütun yerini bozmaz. Grup hiçbir sırada bölünmez (rastgele sınama).
+- [ ] **K41** Hiçbir cevap, kişinin görmediği ya da kaldırılmış sütunun adını düzen yüzünden söylemez: böyle bir adı taşıyan düzenin cevabı, taşımayanınkiyle aynıdır (`outside.db.test.ts`).
+- [ ] **K42** Rolleri değiştiremeyen, başka projedeki ve arşivli projedeki istek reddedilir; aynı istek iki kez uygulanmaz.
+- [ ] **K43** Sürükleme, "Taşı", klavye ve telefon aynı sonucu verir; 86 sütunda taslakta taşıma 0,2, özet ve kaydetme 1 saniyenin altındadır.
+
+**Bozma testleri:** `id` karşılaştırması kalkarsa K35; `hidden: null` ile `[]` birleşirse K36; "hazır düzen" bölümü silerse K37; göç işlevi `columns` farkına izin verirse K38; gereken sütun denetimi kalkarsa K39; `layout` cevaba olduğu gibi konursa K41 düşmelidir.
+
+Testler: `libs/engine/tests/arrange/`, `tables/arrange.test.ts`, `db/tests/table-layout.test.ts`, `projects/tables/layout.db.test.ts`, `arrangement.db.test.ts`, web'de `layout-draft.test.ts` ve `layout-pages.test.tsx`, tarayıcıda `e2e/tests/table-layout.spec.ts`.
+
+### 6b-6'nın deneme senaryosu
+
+1. TEST-001'de Weld log'u açın, "Sütunlar"dan kendi ekranınızda iki sütunun yerini değiştirin.
+2. "Tabloyu düzenle", "Sıra ve görünüm": WPS'i Diameter'ın sağına sürükleyin, Fluid code'un kutusunu boşaltın, "Devam". Özeti okuyun, "Herkes için kaydet".
+3. Tablo yeni sırada, Fluid code yok; sizin iki değişikliğiniz de kalkmış olmalı.
+4. "Sütunlar"dan Fluid code'u açın: yalnız sizde görünür. Başka bir kişiyle girin: onda gizlidir.
+5. "Tabloyu düzenle"de "Geri al" deyin: eski sıra döner.
+
+### 6b-6'nın bilinen sınırları
+
+- Düzen bütün roller için tektir; role göre ayrı düzen yoktur.
+- Haberde "Tamam"a basan ya da ekranını yeniden değiştiren kişinin eski düzeni, geri almayla dönmez.
+- Gizli sütun yeni satıra önceki satırdan ya da bağdan gelmeyi sürdürür (karar 139'un aynısı, artık herkes için); özet bunu söyler.
+- Yöneticinin kendi rolünden gizli sütunun adı, "Tabloyu düzenle"nin bugünkü listesindeki gibi burada da görünür.
+- Eski açık sekme, kişinin yeni sekmede kurduğu düzenin üstüne eski `layout` ile yazarsa kişi haberi yeniden görür (son yazan kazanır, karar 0021).
+
 ## Parçalar
 
 Bu sırayla; her parça ayrı denetlenir ve yayımlanır. Adlar eski kayıtlar bozulmasın diye değişmedi.
@@ -746,12 +845,13 @@ Bu sırayla; her parça ayrı denetlenir ve yayımlanır. Adlar eski kayıtlar b
 | --- | --- | --- | --- | --- |
 | 1 | **6b-1** | Yazılanın korunması (ayrı yayım), sütun ekle, doldur, boşsa geri al; dört tür | 600 + 2.000 | Sıkı |
 | 2 | **6b-2** | Ad değiştir, kaldır (arşiv), geri getir; yedi adım, iki görünen yayım | 4.500 | Sıkı |
-| 3 | **6b-6** | Ortak sıra ve tablodan çıkarma | 900 | Olağan |
+| 3 | **6b-6** | Ortak sıra ve herkes için gizleme; üç adım, iki yayım | 2.200 | Göç ve kayıt: birer kez; ekran: bir kez |
 | 4 | **6b-3** | Eklerken dış role açma, üç tür daha, birkaç sütun birden | 1.600 | Sıkı (yetki) |
-| 5 | **6b-4** | Seçenek listeleri | 1.400 | Olağan |
-| 6 | **6b-5** | Kaynakçı yerleri ve alan grubu | 1.500 | Sıkı (veri) |
+| | *Kayıt detayı* | İş 7; bu kararın parçası değil, sıradaki yeri burasıdır | | |
+| 5 | **6b-4** | Seçenek listeleri; 2. aşamanın sonunda | 1.400 | Olağan |
+| 6 | **6b-5** | Kaynakçı yerleri ve alan grubu; 2. aşamanın sonunda | 1.500 | Sıkı (veri) |
 
-6b-3, 6b-4'ten önce gelir: sütunu taşerona doldurtmak ve kişi ya da firma seçtirmek, yeni liste kurmaktan sık gerekir. 6b-5 sondadır: girilmiş kaynakçılara en yakın iş odur ve ötekiler onu beklemez.
+Sırayı proje sahibi 27 Aralık 2026'da seçti (karar 148): 6b-6, 6b-3, kayıt detayı; 6b-4 ve 6b-5, 2. aşamanın sonuna kaldı. Sütunu taşerona doldurtmak ve kişi ya da firma seçtirmek, yeni liste kurmaktan sık gerekir. 6b-5 sondadır: girilmiş kaynakçılara en yakın iş odur ve ötekiler onu beklemez.
 
 ## Bu işte olmayanlar
 
@@ -781,6 +881,8 @@ Sütun türünü değiştirme; zorunluluk ve varsayılan; formül ve toplam; dos
 
 27 Aralık 2026 (6b-2; kararlar 142 ile 144): 142. Sütun listesinde ok her satırda durur; adı bu parçada değişmeyen sütun açılınca nedeni yazar. 143. Kaldırılmış sütun geri gelince kendi firmanın rolleri, sonradan açılmış olan da, onu görür; dış roller yalnız eskiden de görüyorsa. 144. NDT rules "Note" ve isometric "Area" bu parçada kaldırılamaz, program nedenini yazar.
 
+27 Aralık 2026 (6b-6; kararlar 145 ile 148): 145. Herkes için gizlenen sütunu isteyen kendi ekranında açar. 146. Ortak düzen değişince herkes ona geçer, kişilerin kendi sırası ve gizlemeleri kalkar (öneri, kişinin sırasının kalmasıydı). 147. On taslak resim ve "tablodan çıkar" yerine "herkes için gizle" adı. 148. Sıra: 6b-6, 6b-3, kayıt detayı; 6b-4 ve 6b-5, 2. aşamanın sonuna.
+
 ## Kodlanınca güncellenecekler
 
-Karar 0021 §3 ve özeti, karar 0023 "3c'nin notları" (pencere yenilemede durur), karar 0014 §5, §14 ve özeti (`startingHidden`, yeni işlev), `docs/03`, `docs/04`, `docs/sozluk.md`, `CLAUDE.md` (özet listesine 0031 de). 6b-2'de ayrıca karar 0024 §5 (yeni satırdan ayrılan hücre), `docs/03` (`archived_fields`), `docs/sozluk.md` ("Kaldırılmış sütun").
+Karar 0021 §3 ve özeti, karar 0023 "3c'nin notları" (pencere yenilemede durur), karar 0014 §5, §14 ve özeti (`startingHidden`, yeni işlev), `docs/03`, `docs/04`, `docs/sozluk.md`, `CLAUDE.md` (özet listesine 0031 de). 6b-2'de ayrıca karar 0024 §5 (yeni satırdan ayrılan hücre), `docs/03` (`archived_fields`), `docs/sozluk.md` ("Kaldırılmış sütun"). 6b-6'da ayrıca karar 0021 §2 ile özeti (kişisel düzenin `layout` değeri, "Ortak düzene dön"), `docs/03` (`layout`), `docs/sozluk.md` ("Ortak düzen", "Herkes için gizle"), `.claude/rules/tabloyu-duzenle.md` ve `kayit-tablosu.md`.

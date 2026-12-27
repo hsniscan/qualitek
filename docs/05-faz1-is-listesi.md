@@ -263,8 +263,13 @@ Oku: `docs/kararlar/ozet/0031.md`, sonra karar 0031'in ilgili bölümü; `docs/k
 - [ ] Anahtarı belirsizleşen tür (`key_ambiguous`, karar 0019 §3) kaydedilmeden önce söylenir.
 - [ ] Yeni satırda kaldırılan sütunun değeri tek başına "kaydedilmedi" listesine düşer, satır öteki değerleriyle kaydolur.
 
-**6b-6: ortak düzen** (134. karar; 6b-2'den hemen sonra)
-- [ ] Yönetici sütunların sırasını ve hangilerinin çizileceğini bütün ekip için belirler; kişinin kendi düzeni başkasının ekranını değiştirmez.
+Sıra (148. karar): 6b-6, 6b-3, sonra kayıt detayı (İş 7). 6b-4 ve 6b-5, 2. aşamanın sonunda, İş 7b'den önce yapılır.
+
+**6b-6: ortak düzen** (134., 145. ile 147. karar)
+- [ ] Yönetici sütunların sırasını ve hangilerinin gizli başlayacağını bütün ekip için belirler; kişinin kendi düzeni başkasının ekranını değiştirmez.
+- [ ] Herkes için gizlenen sütunu isteyen kendi ekranında açar; bilgisi, yetkisi ve öteki ekranlar değişmez.
+- [ ] Ortak düzen değişince herkes ona geçer ve kendi düzeni kalkan kişiye bu söylenir.
+- [ ] Karar 0031'deki K34 ile K43.
 
 **6b-3: kim görecek ve üç tür daha** (seçenek, kişi, firma)
 - [ ] Ekleyen her dış rol için görme ve yazmayı seçer; tek kaydetmede birkaç sütun eklenir.
