@@ -358,6 +358,19 @@ Bugün rol değişikliğinde de olan kusurdur, bu yüzden önce ve ayrı çıkar
 
 **Sunucu:** `sql.ts` içindeki `action` listesine `rename_column` girer; `impact`: `{ action, view, type, field, label, was }`. Aynı `id` sorusunda karşılaştırılan niyet `field` ve `label`'dır. `isColumnUsed` yalnız `add_column` için sorulur. Günlük 50 sınırı ve saatlik 60 istek ortaktır. `designHandler` ve `addHandler`'ın yanındaki yeni işleyiciler `rename.ts` dosyasına yazılır (`handlers.ts` büyümez). Tablonun görünüm cevabı biçim değiştirmez, `ANSWER_FORM` artmaz.
 
+**Yazıldı (27 Aralık 2026).** Göç `0032_column_labels.sql`, hesap `tables/rename.ts` ve `own-columns.ts`, sunucu `projects/tables/rename.ts`. Tarifin sustuğu ya da koddan ayrıldığı yerler:
+
+- **Bağ sütununun sayısı ayrı sorudur** (`filledCount`): bağın değeri kaydın `data` bölümünde değil `record_link` satırlarındadır, tarifteki sorgu her bağ sütununa 0 derdi. Kayıttan çıkan, silinmemiş bir bağ varsa kayıt dolu sayılır. `filledCounts` bağa `null` verir; arşive bağ giremediği için Adım 6 bununla karşılaşmaz.
+- **64 harflik alan kimliği:** SQL sütun adı 63 harfte kesilir, sorgu o alanı boş görürdü. Böyle bir alan varsa değer `data -> alan` ile okunur.
+- **Öteki türlerde ad sorusu** yalnız sütunun alanın kendi adıyla yazıldığı yerde sorulur (`iso.revision`). `welders[0].stamp` gibi bir sütunun başlığı yerin adıdır, orada çakışma aranmaz.
+- **`of` yalnız doğruysa yazılır:** o kayıt türünün, bu alanı kendi sütunu olarak taşıyan yazılan bir tablosu yoksa (hazır pakette `test_package.test_date`) konmaz; yoksa ekran adın değişmediği bir yeri gösterirdi. Yerin adıyla yazılan sütunda da yoktur.
+- **`tables`**, içinde herhangi bir başlığı değişen her tablodur; bağın adı değişince o bağdan geçen sütunları taşıyan tablo da sayılır.
+- **Proje bugün iki aynı görünen ad taşıyorsa** (weld log'un kendi "Zone" sütunu ve bağdan gelen "Zone"), alanın adını yalnız büyük küçük harfle değiştirmek de `column_name_taken` alır. Hazır paketlerde böyle bir sütun yoktur.
+- `sees`, kaydı okuyan rollerden sütunu görenlerdir. `GET .../columns/:field` arşivli projede `project_archived` verir. Üç istek sınırı yazan üç rota ile sütun sayfasında ortaktır; `design` girmez.
+- **K26'nın birinci sırası ve eklemedeki ikizi** `db/tests/table-labels.test.ts` içindedir: `table-design.test.ts` 800 satırı aşmıştı ve değişmeden geçmesi istendi.
+- **Bugünkü ekran** ad değişikliğini bilmez; şerit onu "eklendi" diye anlatırdı. Adım 3'e kadar `changeOf` son değişiklik ad değişikliğiyse şeridi çizmez.
+- **Ölçüldü** (100.000 kayıt, yedi koşunun ortancası, en uzunu ayraçta): sütun sayfası 0,24 saniye (0,28), bağ sütununda 0,23 (0,23), etki 0,20 (0,22), kaydetme 0,22 (0,27), geri alma 0,11 (0,12).
+
 ### Adım 4: arşivin şeması
 
 `record_type.archived_fields`: anahtarı alan kimliği olan nesne; değeri `archived_field`:

@@ -3,7 +3,13 @@
 import type { JsonObject } from '@qualitek/definition'
 import { get, keys, str } from '@qualitek/definition/json'
 import { describe, expect, it } from 'vitest'
-import { columnPlaces, compileAccess, isOutdated, isOutsideRole } from '../../src/index.ts'
+import {
+  columnPlaces,
+  compileAccess,
+  isOutdated,
+  isOutsideRole,
+  planRenameColumn,
+} from '../../src/index.ts'
 import type { NewColumn } from '../../src/index.ts'
 import { random } from '../db/random-world.ts'
 import type { Random } from '../db/random-world.ts'
@@ -72,12 +78,16 @@ describe('roles at random on the made-up table', () => {
       const again = { ...pick(next, COLUMNS), label: 'Primer', field: OTHER_FIELD }
       const second = added(first, { ...again, after: FIELD }).definition
       const values = { zone: 'north', [FIELD]: VALUES[column.type], [OTHER_FIELD]: 'SECRET' }
-      const [without, one, two] = [base, first, second].map(compiled)
-      if (without === undefined || one === undefined || two === undefined) throw new Error(at)
+      const other = planRenameColumn(second, { view: 'joints', field: FIELD, label: 'Varnish' })
+      if (!other.ok) throw new Error(at)
+      const [without, one, two, three] = [base, first, second, other.definition].map(compiled)
+      if (without === undefined || one === undefined || two === undefined || three === undefined)
+        throw new Error(at)
       for (const roles of [['one'], ['two'], ['one', 'two']]) {
         const told = everythingToldTo(without, roles, 'joint', values)
         expect(everythingToldTo(one, roles, 'joint', values), at).toBe(told)
         expect(everythingToldTo(two, roles, 'joint', values), at).toBe(told)
+        expect(everythingToldTo(three, roles, 'joint', values), at).toBe(told)
         compared += 1
       }
     }

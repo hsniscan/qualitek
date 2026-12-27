@@ -175,6 +175,35 @@ describe('somebody of another company', () => {
       const own = designer(app, place, person)
       expect(codeIn(await own.design())).toBe('403 forbidden')
       expect(await own.revert(column.id)).toEqual(await own.revert(randomUUID()))
+      const { id } = person.user
+      for (const field of [column.field, 'weld_no', NEVER]) {
+        const page = `/views/${LOG}/columns/${field}?person=${id}&baseVersionId=${column.versionId}`
+        expect(codeIn(await as(person, page))).toBe('403 forbidden')
+        const asked = { id: randomUUID(), person: id, baseVersionId: column.versionId, field }
+        const sent = { ...asked, label: 'Coating', confirmed: false }
+        expect(codeIn(await own.sendName(sent))).toBe('403 forbidden')
+      }
     }
+  })
+
+  /** Last: the others ask about the column under its first name (decision 0031, 6b-2, K30). */
+  it('hears neither its new name nor its old one when it is called otherwise', async () => {
+    const own = designer(app, place, place)
+    const paths = ['/views/weld_log_grid', `/records/weld/${weld}`, `/records/weld/${weld}/history`]
+    const heard = async (person: Person): Promise<string> =>
+      JSON.stringify(
+        await Promise.all([...paths, '/operations', ''].map((path) => as(person, path))),
+        // of the table alone it is told that the definition is another one
+        (key, value: unknown) => (key === 'stamp' ? null : value),
+      )
+    const people = Object.values(outside)
+    const before = await Promise.all(people.map(heard))
+    const { id, versionId } = await own.rename(column.field, 'Coating')
+    const after = await Promise.all(people.map(heard))
+    expect(after).toEqual(before)
+    for (const text of after)
+      for (const word of ['Coating', 'Paint', column.field, id, versionId])
+        expect(text).not.toContain(word)
+    expect(await heard(crew.builder)).toContain('Coating')
   })
 })

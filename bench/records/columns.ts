@@ -4,7 +4,8 @@
  * back when 10,000 welds were changed since, ten values each. That is the question whether anything was written into the
  * column at its longest: the answer is no, so every one of those welds is looked at, and nobody writes a record meanwhile.
  * What the database believes about its tables is what it believed before those welds were changed, as in the minutes after
- * a large import.
+ * a large import. Then another name for a column of the packages and for a link, with the page of each, which counts
+ * the records that have it (K32).
  */
 import { randomUUID } from 'node:crypto'
 import type { ScratchDatabase } from '../../db/src/testing/scratch.ts'
@@ -39,7 +40,11 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
   const { address, close } = await startServer(app, { hostname: '127.0.0.1', port: 0, limits: DEFAULT_SERVER_LIMITS })
   const view = `/api/projects/${at.projectId}/views/weld_log_grid`
   const design = `/design?person=${me.id}`
-  const times = { opened: [], asked: [], added: [], openedAgain: [], undone: [] } as Record<string, number[]>
+  const times = Object.fromEntries(
+    ['opened', 'asked', 'added', 'openedAgain', 'undone', 'page', 'linkPage', 'nameAsked', 'renamed', 'nameUndone'].map(
+      (name): [string, number[]] => [name, []],
+    ),
+  ) as Record<string, number[]>
   const timed = async (name: string, status: number, path: string, body?: object): Promise<unknown> => {
     const start = performance.now()
     const answer = await ask(address, me, `${view}${path}`, body === undefined ? undefined : { person: me.id, ...body })
@@ -86,6 +91,15 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       const { undo } = (await timed('openedAgain', 200, design)) as { undo: { isUsed: boolean } }
       if (undo.isUsed) throw new Error('nothing was written into the column')
       await timed('undone', 201, '/columns/revert', { id: randomUUID(), patchId: sent.id })
+      const now = (await timed('opened', 200, design)) as { baseVersionId: string }
+      const query = `?person=${me.id}&baseVersionId=${now.baseVersionId}`
+      const { filled } = (await timed('page', 200, `/columns/size_inch${query}`)) as { filled: number }
+      const leads = (await timed('linkPage', 200, `/columns/iso${query}`)) as { filled: number }
+      if (filled === 0 || leads.filled === 0) throw new Error('no record has the column')
+      const name = { id: randomUUID(), baseVersionId: now.baseVersionId, field: 'size_inch', label: `Size ${String(i)}` }
+      await timed('nameAsked', 200, '/columns/rename', { ...name, confirmed: false })
+      await timed('renamed', 201, '/columns/rename', { ...name, confirmed: true })
+      await timed('nameUndone', 201, '/columns/revert', { id: randomUUID(), patchId: name.id })
       await letTimePass()
     }
     const line = (name: string, of: string): Result => ({ name, ...middle(times[of] ?? []), limit: LIMIT })
@@ -96,6 +110,11 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       line('Sütun. Eklenmesi', 'added'),
       line(`Sütun. Panelin açılışı, ${since}`, 'openedAgain'),
       line(`Sütun. Geri alınması, ${since}`, 'undone'),
+      line('Sütun. Sayfası, sayısıyla', 'page'),
+      line('Sütun. Bağ sütununun sayfası, sayısıyla', 'linkPage'),
+      line('Sütun. Yeni adın etkisi', 'nameAsked'),
+      line('Sütun. Adının değişmesi', 'renamed'),
+      line('Sütun. Adının geri alınması', 'nameUndone'),
     ]
   } finally {
     await close()

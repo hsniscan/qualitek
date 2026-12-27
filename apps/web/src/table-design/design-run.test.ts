@@ -498,6 +498,20 @@ describe('what is taken back is what is named', () => {
     expect(one.run.seen()).toMatchObject({ done: null, added: 'field_0a1b2c3d4e5f' })
   })
 
+  it('theirs was another name for a column: nothing is said of it, least of all that it was added', async () => {
+    const one = await shown()
+    const undo = {
+      ...undoOf('of-other', false, 'Yeni ad'),
+      is: 'rename',
+      was: { tr: 'Yük' },
+    } as const
+    one.designs.push(yes({ ...DESIGN, baseVersionId: 'version-9', undo }))
+    one.run.agree()
+    await settle()
+    expect(changeOf(one.run.seen())).toBeNull()
+    expect(one.run.seen()).toMatchObject({ design: { undo: { is: 'rename' } }, done: null })
+  })
+
   it('theirs came in later, with a table that was read anew', async () => {
     const one = await shown()
     one.run.agree()

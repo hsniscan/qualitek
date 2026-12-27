@@ -8,7 +8,9 @@ import { entries, get } from '@qualitek/definition/json'
 import { compileAccess } from '../access/index.ts'
 import { labelOf } from '../access/column-names.ts'
 import type { Label } from '../access/column-names.ts'
+import type { CompiledAccess } from '../access/types.ts'
 import type { CompiledTable } from '../access/view-compile.ts'
+import type { FieldOf } from './names.ts'
 
 export interface NamedRole {
   readonly role: string
@@ -27,6 +29,27 @@ export interface ColumnEffect {
   readonly isRuleTable: boolean
 }
 
+interface Reader {
+  readonly role: NamedRole
+  readonly sees: boolean
+  readonly writes: boolean
+}
+
+/** The roles that read the records of a field, and what the field is to each of them. */
+export const readersOf = (
+  definition: JsonObject,
+  { roles }: CompiledAccess,
+  { type, field }: FieldOf,
+): readonly Reader[] =>
+  entries(get(definition, 'roles')).flatMap(([role, def]) => {
+    const record = roles.get(role)?.records.get(type)
+    if (record?.hasModule !== true || !record.actions.has('read')) return []
+    const sees = record.visible.has(field)
+    const writes =
+      record.writable.has(field) && (record.actions.has('update') || record.actions.has('create'))
+    return [{ role: { role, label: labelOf(def) }, sees, writes }]
+  })
+
 export function columnEffect(
   definition: JsonObject,
   {
@@ -35,16 +58,9 @@ export function columnEffect(
     field,
   }: { readonly table: CompiledTable; readonly after: Label; readonly field: string },
 ): ColumnEffect {
-  const { roles } = compileAccess(definition)
-  const readers = entries(get(definition, 'roles')).flatMap(([role, def]) => {
-    const record = roles.get(role)?.records.get(table.recordType)
-    if (record?.hasModule !== true || !record.actions.has('read')) return []
-    const sees = record.visible.has(field)
-    const writes =
-      record.writable.has(field) && (record.actions.has('update') || record.actions.has('create'))
-    return [{ role: { role, label: labelOf(def) }, sees, writes }]
-  })
-  const those = (is: (one: (typeof readers)[number]) => boolean): readonly NamedRole[] =>
+  const at = { type: table.recordType, field }
+  const readers = readersOf(definition, compileAccess(definition), at)
+  const those = (is: (one: Reader) => boolean): readonly NamedRole[] =>
     readers.filter(is).map(({ role }) => role)
   return {
     table: table.label,

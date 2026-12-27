@@ -64,7 +64,8 @@ const shapeOf = (type: NewColumn['type']): JsonObject => ({
  */
 const UNSEEN = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u
 
-function labelProblem(label: string): string | null {
+/** Of a name without space around it; the one measure for every name a column is given. */
+export function labelProblem(label: string): string | null {
   if (label === '') return 'minLength'
   if (Array.from(label).length > MAX_COLUMN_LABEL) return 'maxLength'
   return UNSEEN.test(label) ? 'pattern' : null

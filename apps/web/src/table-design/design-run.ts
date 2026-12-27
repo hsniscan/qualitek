@@ -79,10 +79,12 @@ export interface ChangeShown {
 }
 /**
  * The change that is told of. Where one can be taken back it is that one and no other: the name and the button are of
- * one change, whatever was done here before.
+ * one change, whatever was done here before. The page has no words yet for another name that was given to a column, and
+ * those of an added one would be untrue: then nothing is told (decision 0031, 6b-2, Adım 3 brings them).
  */
 export function changeOf({ design, done }: DesignSeen): ChangeShown | null {
   const undo = design?.undo ?? null
+  if (undo?.is === 'rename') return null
   if (undo !== null) {
     const isOwn = done?.was === 'added' && done.patchId === undo.patchId
     return { is: isOwn ? 'added' : 'last', label: undo.label, undo }
@@ -264,7 +266,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
   const finish = ({ id, versionId, field, at: when }: AppliedColumn, label: string): void => {
     const { design } = state
     const name = { name: label }
-    const undo = { patchId: id, label: name, at: when, isUsed: false }
+    const undo = { patchId: id, is: 'add' as const, label: name, at: when, isUsed: false }
     asked = null
     isOwnChange = true
     turnTo('list', {

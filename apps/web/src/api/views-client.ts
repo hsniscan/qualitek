@@ -280,14 +280,33 @@ const designSchema = z.object({
   isOutdated: z.boolean(),
   /** What a new column can stand to the right of, from the left; a group is one of them. */
   places: z.array(z.object({ after: z.string(), label: labelSchema })),
+  /** Every column as the table writes it, from the left, then those other modules have added. */
+  columns: z.array(
+    z.object({
+      /** What a change of its name asks for; null: that cannot be changed here. */
+      field: z.nullable(z.string()),
+      place: z.string(),
+      label: labelSchema,
+      /** A part of the number people know the record by. */
+      isKey: z.optional(z.literal(true)),
+      /** Added in the project. */
+      isCustom: z.optional(z.literal(true)),
+      /** Of a column of a linked record: the kind of record whose table renames it. */
+      of: z.optional(labelSchema),
+    }),
+  ),
   /** The last change of the project when it was made here; null: another one, or none. */
   undo: z.nullable(
     z.object({
       patchId: z.string(),
-      /** The column that was added. */
+      /** What was done. */
+      is: z.enum(['add', 'rename']),
+      /** The column, as it is called now. */
       label: labelSchema,
+      /** With 'rename': as it was called before. */
+      was: z.optional(z.nullable(labelSchema)),
       at: z.string(),
-      /** Something was written into it, once at least: it cannot be taken back. */
+      /** Something was written into one that was added, once at least: it cannot be taken back. */
       isUsed: z.boolean(),
     }),
   ),
@@ -320,7 +339,36 @@ const addedSchema = z.union([
   appliedSchema,
 ])
 
+/** What the page of one column shows. */
+const columnPageSchema = z.object({
+  field: z.string(),
+  label: labelSchema,
+  type: z.string(),
+  unit: z.optional(z.string()),
+  isCustom: z.boolean(),
+  /** Of the roles that read these records. */
+  sees: namedRolesSchema,
+  /** In how many records of the project, the bin not counted; null: the program works it out. */
+  filled: z.nullable(z.number()),
+})
+const renameEffectSchema = z.object({
+  kind: z.literal('rename'),
+  label: labelSchema,
+  was: labelSchema,
+  /** Every table that is read differently afterwards. */
+  tables: z.array(labelSchema),
+  endsInstallUndo: z.boolean(),
+})
+const renamedSchema = z.union([
+  z.object({ result: z.literal('effect'), effect: renameEffectSchema }),
+  appliedSchema,
+])
+
 export type TableDesign = z.infer<typeof designSchema>
+export type DesignColumn = TableDesign['columns'][number]
+export type ColumnPage = z.infer<typeof columnPageSchema>
+export type RenameEffect = z.infer<typeof renameEffectSchema>
+export type RenamedColumn = z.infer<typeof renamedSchema>
 export type ColumnEffect = z.infer<typeof effectSchema>
 export type AppliedColumn = z.infer<typeof appliedSchema>['change']
 export type AddedColumn = z.infer<typeof addedSchema>
@@ -350,7 +398,7 @@ export interface ViewsClient {
     asked: { readonly person: string; readonly arrangement: Arrangement },
   ): Promise<ApiResult<unknown>>
   /**
-   * not_found, forbidden: they may not, or not any more. `person`, of all three: for whom the page was opened;
+   * not_found, forbidden: they may not, or not any more. `person`, of all of these: for whom the page was opened;
    * person_changed: another tab has signed in as somebody else, and nothing was done.
    */
   design(projectId: string, viewId: string, person: string): Promise<ApiResult<TableDesign>>
@@ -369,7 +417,29 @@ export interface ViewsClient {
       readonly confirmed: boolean
     },
   ): Promise<ApiResult<AddedColumn>>
-  /** Takes the last one back; `patchId`: the change that added it. */
+  /**
+   * One column of `baseVersionId`; definition_changed: there is another definition by now. `field`: that of a column
+   * whose name can be changed here.
+   */
+  column(
+    projectId: string,
+    viewId: string,
+    asked: { readonly person: string; readonly baseVersionId: string; readonly field: string },
+  ): Promise<ApiResult<ColumnPage>>
+  /** Another name for a column; `confirmed` and `id` as for addColumn. */
+  renameColumn(
+    projectId: string,
+    viewId: string,
+    asked: {
+      readonly id: string
+      readonly person: string
+      readonly baseVersionId: string
+      readonly field: string
+      readonly label: string
+      readonly confirmed: boolean
+    },
+  ): Promise<ApiResult<RenamedColumn>>
+  /** Takes the last change back, whatever it was; `patchId`: that change. */
   revertColumn(
     projectId: string,
     viewId: string,
@@ -392,6 +462,13 @@ export function createViewsClient(api: ApiClient): ViewsClient {
     },
     addColumn: (projectId, viewId, asked) =>
       api.request('POST', `${at(projectId, viewId)}/columns`, addedSchema, asked),
+    column: (projectId, viewId, { person, baseVersionId, field }) => {
+      const query = `person=${segment(person)}&baseVersionId=${segment(baseVersionId)}`
+      const path = `${at(projectId, viewId)}/columns/${segment(field)}?${query}`
+      return api.request('GET', path, columnPageSchema)
+    },
+    renameColumn: (projectId, viewId, asked) =>
+      api.request('POST', `${at(projectId, viewId)}/columns/rename`, renamedSchema, asked),
     revertColumn: async (projectId, viewId, asked) => {
       const path = `${at(projectId, viewId)}/columns/revert`
       const result = await api.request('POST', path, appliedSchema, asked)

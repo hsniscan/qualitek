@@ -2,7 +2,7 @@
 // pattern of roles/outcomes.ts): what the database functions may answer, what the engine refuses and
 // what the handler finds itself. FAILURE_ANSWERS must have a line for each and no other: a missing or a
 // spare one does not compile.
-import type { ColumnEffect, TableRefusal, TableRefusalCode } from '@qualitek/engine'
+import type { ColumnEffect, RenameEffect, TableRefusal, TableRefusalCode } from '@qualitek/engine'
 import type { ProjectErrorReply } from '../project-reply.ts'
 import type { FailureOf } from '../roles/outcomes.ts'
 
@@ -74,8 +74,10 @@ export function refusalReply(refusal: TableRefusal): ProjectErrorReply {
   }
 }
 
-/** 200 without an agreement: what the column would do. Nothing is written. */
-export const effectData = (effect: ColumnEffect, endsInstallUndo: boolean): object => ({
+/** What a change would do, as the engine says it. */
+export type TableEffect = ColumnEffect | RenameEffect
+/** 200 without an agreement. Nothing is written. */
+export const effectData = (effect: TableEffect, endsInstallUndo: boolean): object => ({
   result: 'effect',
   effect: { ...effect, endsInstallUndo },
 })
@@ -83,7 +85,7 @@ export const effectData = (effect: ColumnEffect, endsInstallUndo: boolean): obje
 export interface Applied {
   readonly id: string
   readonly versionId: string
-  /** The column that was added or taken back. */
+  /** The column that was added, renamed or taken back. */
   readonly field: string
   readonly at: Date
 }

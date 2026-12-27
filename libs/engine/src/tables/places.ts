@@ -26,7 +26,7 @@ export function inlineTable(compiled: CompiledAccess, view: string): CompiledTab
   return table?.edit === 'inline' ? table : null
 }
 
-function labelAt(
+export function labelAt(
   definition: JsonObject,
   { recordType, columns }: CompiledTable,
   at: string,
