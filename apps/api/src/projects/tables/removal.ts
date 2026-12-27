@@ -29,11 +29,18 @@ const addressOf = (where: string): string =>
     .replaceAll(/\[(\d+)\]/gu, '.$1')
     .replace(/^(record_types\.\w+\.archived_fields\.\w+)\b(?!\.field\b)/u, '$1.field')
 
+/** A rule of the records that has no name (what is measured of them) is not called what the records are. */
+function namesOf(definition: JsonObject, { kind, where }: RemovalPlace): readonly Label[] {
+  const labels = labelsAt(definition, addressOf(where))
+  const isOfType = kind === 'rule' && where.startsWith('record_types.')
+  return isOfType && labels.length < 2 ? [] : labels
+}
+
 /** Each thing once, however often the column is in it. */
 export function keptBy(definition: JsonObject, places: readonly RemovalPlace[]): readonly KeptBy[] {
-  const all = places.map(({ kind, where, part }): KeptBy => ({
-    ...{ kind, labels: labelsAt(definition, addressOf(where)) },
-    ...(part === undefined ? {} : { part }),
+  const all = places.map((place): KeptBy => ({
+    ...{ kind: place.kind, labels: namesOf(definition, place) },
+    ...(place.part === undefined ? {} : { part: place.part }),
   }))
   const isSame = (a: KeptBy, b: KeptBy): boolean =>
     jsonEqual(a as unknown as JsonValue, b as unknown as JsonValue)

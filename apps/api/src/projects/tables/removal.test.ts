@@ -38,14 +38,19 @@ describe('what keeps a column', () => {
     expect(
       en([
         { kind: 'rule', where: 'record_types.lift.fields.load.formula' },
+        { kind: 'rule', where: 'record_types.lift.measures.height' },
         { kind: 'rule', where: 'rules.heavy.do[0].set' },
+        { kind: 'screen', where: 'record_types.lift.describe' },
         { kind: 'screen', where: 'views.lift_form.sections[1]', part: 'section' },
         { kind: 'screen', where: "imports.sheet.columns['Net. load']" },
         { kind: 'screen', where: 'nothing.that.is.there' },
       ]),
     ).toEqual([
       ['rule', 'Lift > Load'],
+      // a rule without a name is not called what the records are
+      ['rule', ''],
       ['rule', 'Heavy lifts'],
+      ['screen', 'Lift'],
       ['screen', 'New lift > Notes', 'section'],
       ['screen', 'Lift sheet'],
       ['screen', ''],
