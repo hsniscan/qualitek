@@ -33,7 +33,7 @@ const column = (path: string, name: string, more: object = {}): object => ({
   ...{ path, label: named(name), name: named(name), type: 'text' },
   ...more,
 })
-const view = (arrangement: object): object => ({
+const view = (arrangement: object, more: object = {}): object => ({
   ...{ id: 'lift_list', stamp: 'first', person: user.id, recordType: 'lift' },
   ...{ label: named('Asansör listesi'), edit: 'none', waits: null, form: null },
   ...{ lists: {}, filters: [], saved: [], sort: [{ path: 'lift_no' }] },
@@ -43,10 +43,13 @@ const view = (arrangement: object): object => ({
     column('load', 'Yük'),
   ],
   arrangement: { ...AS_DEFINED, ...arrangement },
+  ...more,
 })
+/** What is kept of a table nobody has arranged for everybody. */
+const OWN = { ...AS_DEFINED, layout: null, shown: [] }
 const lift = { id: 'lift-1', version: 1, key: null, closed: [], values: { lift_no: 'A1' } }
 
-const open = (save: Handler, arrangement: object = {}): Promise<FakeApi> =>
+const open = (save: Handler, arrangement: object = {}, more: object = {}): Promise<FakeApi> =>
   openShell(
     withMenu({
       disciplines: [{ id: 'tower', label: named('Kule') }],
@@ -59,7 +62,7 @@ const open = (save: Handler, arrangement: object = {}): Promise<FakeApi> =>
     {
       path: at('m/lifts'),
       routes: {
-        ...{ [VIEW]: ok(view(arrangement)), [SAVE]: save },
+        ...{ [VIEW]: ok(view(arrangement, more)), [SAVE]: save },
         [ROWS]: ok({ rows: [lift], hasMore: false, stamp: 'first' }),
         [COUNT]: ok({ count: 1, stamp: 'first' }),
       },
@@ -93,10 +96,41 @@ describe('the arrangement of a table in its page', () => {
     await press('input[aria-label="Yük"]')
     expect(headings()).toEqual(['Asansör no'])
     expect(api.calledWith(SAVE).map(({ body }) => body)).toEqual([
-      { person: user.id, arrangement: { ...AS_DEFINED, hidden: ['floor', 'load'] } },
+      { person: user.id, arrangement: { ...OWN, hidden: ['floor', 'load'] } },
     ])
     expect([VIEW, ROWS, COUNT].map((route) => api.calledWith(route).length)).toEqual([1, 1, 1])
     expect(unsaved()).toBeUndefined()
+  })
+
+  it('keeps only where it differs from the one everybody has, and goes back to that one', async () => {
+    const shared = {
+      layout: '3f9a0c71be24',
+      columns: [
+        column('lift_no', 'Asansör no', { frozen: true }),
+        column('floor', 'Kat', { hidden: true }),
+        column('load', 'Yük'),
+      ],
+    }
+    const api = await open(ok({}), { hidden: ['floor'] }, shared)
+    expect(headings()).toEqual(['Asansör no', 'Yük'])
+    await click(button(tr.columns))
+    await press('input[aria-label="Kat"]')
+    await press('input[aria-label="Yük"]')
+    expect(headings()).toEqual(['Asansör no', 'Kat'])
+    await click(button(tr.columns_reset))
+    await flush()
+    expect(headings()).toEqual(['Asansör no', 'Yük'])
+    const kept = api
+      .calledWith(SAVE)
+      .map(({ body }) => (body as { readonly arrangement: object }).arrangement)
+    const own = { ...OWN, layout: shared.layout }
+    expect(kept).toEqual([
+      ...[
+        { ...own, shown: ['floor'] },
+        { ...own, shown: ['floor'], hidden: ['load'] },
+      ],
+      own,
+    ])
   })
 
   it('stays on the screen when it could not be kept, which is said until it is', async () => {

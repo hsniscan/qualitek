@@ -16,7 +16,7 @@ import { useTabReturn } from '../ui/use-tab-return.ts'
 import type { CellContext } from './cell-value.ts'
 import {
   arrangedColumns,
-  AS_DEFINED,
+  asShared,
   hiddenColumns,
   withGroup,
   withShown,
@@ -131,7 +131,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const room = useRoom(scrollerRef)
 
-  const [arrangement, setArrangement] = useState(props.arrangement ?? AS_DEFINED)
+  const [arrangement, setArrangement] = useState(() => props.arrangement ?? asShared(view.columns))
   const arrange = useCallback(
     (next: Arrangement): void => {
       setArrangement(next)

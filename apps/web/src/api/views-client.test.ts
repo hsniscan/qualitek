@@ -53,6 +53,7 @@ const table = {
   waits: 'rules',
   appliesTo: [label],
   form: TARIFF,
+  layout: '3f9a0c71be24',
   arrangement: { hidden: ['k1.result'], order: [], open: ['checks.k1'], dense: true },
 }
 
@@ -131,7 +132,10 @@ it('an arrangement is sent whole, with the person the page was opened by', async
   const api = fakeApi({ [path]: ok({}) })
   const asked = {
     person: table.person,
-    arrangement: { hidden: ['sample_no'], order: [], open: [], dense: false },
+    arrangement: {
+      ...{ layout: '3f9a0c71be24', hidden: ['sample_no'], shown: ['k1.result'] },
+      ...{ order: [], open: [], dense: false },
+    },
   }
   const views = createViewsClient(createApiClient({ fetchFn: api.fetchFn }))
   expect((await views.saveArrangement(PROJECT_1, 'sample_table', asked)).ok).toBe(true)

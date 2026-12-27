@@ -101,6 +101,7 @@ const CHANGE_KEYS = {
   add: ['last', 'undone', 'added'],
   archive: ['last_archived', 'archive_undone', 'column_archived'],
   restore: ['last_restored', 'restore_undone', 'column_restored'],
+  arrange: ['arranged', 'arrange_undone', 'arranged'],
 } as const
 /** What was done, in a sentence. */
 export function changeText({ is, kind, label, old }: ChangeShown, locale: Locale): string {
@@ -122,7 +123,7 @@ export function afterText({ is, kind }: ChangeShown, locale: Locale): string {
   const say = sayDesign(locale)
   if (kind === 'add') return say(is === 'undone' ? 'undone_text' : 'added_text')
   if (kind === 'rename') return say(is === 'undone' ? 'name_undone_text' : 'renamed_text')
-  if (is === 'undone') return ''
+  if (is === 'undone' || kind === 'arrange') return ''
   return say(kind === 'archive' ? 'column_archived_text' : 'added_text')
 }
 

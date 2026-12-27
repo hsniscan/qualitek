@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { TableView, ViewsClient } from '../api/views-client.ts'
-import type { Arrangement } from '../grid/columns/arrangement.ts'
+import { ownArrangement, type Arrangement } from '../grid/columns/arrangement.ts'
 import { arrangementKeeper } from './arrangement-keeper.ts'
 
 export interface KeptArrangement {
@@ -33,9 +33,16 @@ export function useArrangement(views: ViewsClient, owner: ArrangementOwner): Kep
       }),
     [views, projectId, view.id, person, onOtherPerson],
   )
+  // Said of the table it was made on, however late it is sent: that may be another one by then.
+  const onArrange = useCallback(
+    (arrangement: Arrangement): void => {
+      keeper.keep(ownArrangement(view, arrangement))
+    },
+    [keeper, view],
+  )
   return {
     arrangement: view.arrangement,
-    onArrange: keeper.keep,
+    onArrange,
     onKeepAgain: isKept ? null : keeper.again,
   }
 }

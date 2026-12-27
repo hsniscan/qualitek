@@ -14,6 +14,7 @@ import {
 } from '../project-route.ts'
 import type { RawParams } from '../route-params.ts'
 import {
+  comesTooLate,
   seenArrangement,
   storedForm,
   validateArrangement,
@@ -64,8 +65,11 @@ export function viewRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps): void {
     params: viewParams,
     validate: validateArrangement,
     atOnce: createAtOnce(SAVED_AT_ONCE),
-    handler: async ({ input: { person, arrangement }, scope, own }) => {
+    handler: async ({ input: { person, arrangement }, view, scope, own }) => {
       if (person !== scope.userId) return PERSON_CHANGED
+      // Only one made on another arrangement than today's can be too late: the others are not read before.
+      if (arrangement.layout !== view.layout && comesTooLate(arrangement, await own.read(), view))
+        return replyOk({})
       return (await own.write(storedForm(arrangement))) ? replyOk({}) : replyNotFound
     },
   })
