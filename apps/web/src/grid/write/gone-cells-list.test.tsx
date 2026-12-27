@@ -4,7 +4,18 @@ import { all, cellAt, click, press, setupGrid } from '../test-support.tsx'
 import type { GridView } from '../types.ts'
 import { cellsTr } from './messages-cells.ts'
 import { PLANTING } from './test-groups.tsx'
-import { add, button, first, lines, open, pressIn, says, TOTAL, values } from './test-new-rows.ts'
+import {
+  add,
+  button,
+  first,
+  lines,
+  open,
+  pressIn,
+  says,
+  TOTAL,
+  typeAt,
+  values,
+} from './test-new-rows.ts'
 import { installDialogDouble } from '../../test/dialog-double.ts'
 import {
   add as addOnPhone,
@@ -66,10 +77,46 @@ describe('a cell of a new row whose column is gone', () => {
     woods.tableComes(less('height'))
     await woods.answerRows()
     expect(lines()).toHaveLength(1)
-    expect(lines()[0]).toContain('Boy8Bu sütun artık yok ya da size açık değil.')
+    expect(lines()[0]).toContain('W07Boy8Bu sütun artık yok ya da size açık değil.')
     expect(buttonsIn(0)).toEqual([cellsTr.copy, cellsTr.drop])
     pressIn(0, cellsTr.drop)
     expect(all('.problem-line')).toHaveLength(0)
+  })
+
+  it('keeps a name that was typed, to be copied, when what is known of the others is not', async () => {
+    const woods = await open({ refusesNew: without('guards') })
+    await first(woods)
+    typeAt(0, '1. bekçi', 'K-014')
+    press('Tab')
+    press('Escape')
+    await settle()
+    onList()
+    await settle()
+    woods.tableGoes()
+    woods.tableComes(less('guards[0]', 'guards[1]'))
+    await woods.answerRows()
+    expect(lines()).toHaveLength(1)
+    expect(lines()[0]).toContain('W071. bekçiK-014')
+    expect(buttonsIn(0)).toEqual([cellsTr.copy, cellsTr.drop])
+  })
+
+  it('is told by its name also where it came along with the row before, and the row stays', async () => {
+    let gone: readonly string[] = []
+    const woods = await open({ refusesNew: (said, id) => without(...gone)(said, id) })
+    await first(woods)
+    onList()
+    await settle()
+    gone = ['plot']
+    add()
+    typeInto('W20')
+    press('Tab')
+    onList()
+    await settle()
+    woods.tableGoes()
+    woods.tableComes(less('plot'))
+    await woods.answerRows()
+    expect(lines()).toHaveLength(1)
+    expect(lines()[0]).toContain('W20ParselP-1')
   })
 
   it('can be left alone also while its row is not saved', async () => {

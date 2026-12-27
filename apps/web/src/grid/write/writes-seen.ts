@@ -46,7 +46,7 @@ export type SeenRow = Omit<ReadRow, 'view'>
 /** What is drawn over the value that was read. */
 export interface DrawnCell extends Pick<
   PendingCell,
-  'text' | 'value' | 'shown' | 'beside' | 'heading'
+  'text' | 'value' | 'shown' | 'beside' | 'heading' | 'row'
 > {
   /** The write, for `retry`, `insist` and `drop`. */
   readonly id: string
@@ -190,7 +190,7 @@ const drawn = (
   state: WriteState,
   held: ReadonlySet<string>,
 ): DrawnCell => {
-  const { text, value, shown, look, heading } = cell
+  const { text, value, shown, look, heading, row } = cell
   const { id, at, trouble, tries } = one
   const gives = look?.parts[0]?.gives
   const { beside } = one.kind === 'create' ? cell : foundBeside(cell, groundsOf(one))
@@ -206,6 +206,7 @@ const drawn = (
     ...(beside === undefined ? {} : { beside }),
     ...(isHeldUp ? { isHeldUp } : {}),
     ...(heading === undefined ? {} : { heading }),
+    ...(row === undefined ? {} : { row }),
     ...(isApart(one) ? { isApart: true } : {}),
     ...(look === undefined || value !== undefined ? {} : { look }),
     ...(gives === undefined ? {} : { gives }),

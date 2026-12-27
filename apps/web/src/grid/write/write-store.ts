@@ -67,6 +67,7 @@ import {
   type TypedAt,
 } from './pending.ts'
 import { ruled, rulesAsked, rulesGoing, rulesNotGoing, type RulesNews } from './rules-step.ts'
+import { withRowNumbers } from './row-number.ts'
 import { AT_ONCE, nextToGo } from './schedule.ts'
 import { linkingSeen, movedOn, soughtAgain, type Linking, type Seeking } from './sought.ts'
 import { asNewest, knownIn } from './known-rows.ts'
@@ -338,7 +339,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   }
   function change(given: WriteState): void {
     const next = withoutGivenBy(given, state.saved)
-    const { queue, ids, sought } = movedOn(state.queue, next.queue)
+    const { queue: anew, ids, sought } = movedOn(state.queue, next.queue)
+    const queue = withRowNumbers(anew, next.rows)
     const isKept = queue === state.queue && next.views === state.views
     const steps = soughtSteps(placedBehind(next.steps, queue, ids), sought)
     state = { ...next, queue, steps: withRights(settledSteps(steps, queue), next.rows) }

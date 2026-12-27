@@ -25,12 +25,19 @@ import type { RefusalCode } from './refusal-text.ts'
 // sends it is in write-store.ts. A write is of one record and has one cell, or several that are to be
 // written, and undone, together. It is held by the ids of the record and of the spot, never by a row.
 
+export interface RowNumber {
+  readonly spot: CellSpot
+  readonly text: string
+}
+
 export interface PendingCell {
   readonly spot: CellSpot
   /** What the person typed. */
   readonly text: string
   /** What its column was called when it was typed: it is told by that when the column is gone. */
   readonly heading?: Label
+  /** Of one whose column is gone (row-number.ts): the number its row was last seen with, and where that stands. */
+  readonly row?: RowNumber
   /** Not there: the text could not be read, or is still being typed. Such a cell is never sent. */
   readonly value?: CellValue | null
   /** What to write in the cell instead of the text: the name of a record chosen from a list. Never kept. */
@@ -208,9 +215,21 @@ const withoutGivenNames = (look: Lookup): Lookup =>
       }
 
 /** What it is called, and where the value of a new row comes from. */
-type Origin = Pick<PendingCell, 'heading' | 'beside' | 'isCarried' | 'on' | 'isFixed' | 'isPreset'>
-const withoutShown = ({ heading, beside, isCarried, on, isFixed, isPreset }: Origin): Origin => ({
+type Origin = Pick<
+  PendingCell,
+  'heading' | 'row' | 'beside' | 'isCarried' | 'on' | 'isFixed' | 'isPreset'
+>
+const withoutShown = ({
+  heading,
+  row,
+  beside,
+  isCarried,
+  on,
+  isFixed,
+  isPreset,
+}: Origin): Origin => ({
   ...(heading === undefined ? {} : { heading }),
+  ...(row === undefined ? {} : { row }),
   ...(beside === undefined ? {} : { beside }),
   ...(isCarried === undefined ? {} : { isCarried }),
   ...(on === undefined ? {} : { on }),

@@ -162,7 +162,10 @@ function Line(props: LineProps): ReactElement {
   const typed = isNumber ? writes.typedIn(cell) : cell.text
   return (
     <li className="problem-line">
-      <b>{name === '' ? cellsText(locale, 'record_unnamed') : name}</b>
+      <b>
+        {[name, cell.row?.text ?? ''].find((one) => one !== '') ??
+          cellsText(locale, 'record_unnamed')}
+      </b>
       <span>{heading === '' ? cellsText(locale, unnamed) : heading}</span>
       <b className="problem-typed">
         {typed === '' ? <span className="muted">{cellsText(locale, 'empty')}</span> : typed}

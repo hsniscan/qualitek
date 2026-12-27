@@ -351,6 +351,51 @@ it('a page that is loaded again has the row and the cell, by its name; nothing c
   expect(problemsOf(store)).toEqual([['new', 'unknown_field', 'D']])
 })
 
+describe('the row it was typed in', () => {
+  const rowOf = (store: WriteStore): string | undefined =>
+    store.seen().problems.flatMap(({ cells }) => cells)[0]?.row?.text
+
+  it('is told by its number, also when nothing is known of the record', async () => {
+    const all = await withRow()
+    await all.calls[0]?.answer()
+    expect(rowOf(all.store)).toBe('W07')
+    await all.calls[1]?.answer()
+    all.store.forgetRead()
+    expect(rowOf(all.store)).toBe('W07')
+  })
+
+  it('by the one that stands there now: typed since, undone or changed by somebody else', async () => {
+    const all = await withRow()
+    await all.calls[0]?.answer()
+    await all.calls[1]?.answer(failure('key_taken'))
+    type(all.store, 'no', 'W08')
+    expect(rowOf(all.store)).toBe('W08')
+    await all.calls[2]?.answer()
+    all.write('new', 'no', 'W09')
+    expect(rowOf(all.store)).toBe('W09')
+    await all.calls[3]?.answer()
+    undo(all)
+    await all.lastUndo().answer()
+    expect(rowOf(all.store)).toBe('W08')
+    all.server.byOther('new', { no: 'W10' })
+    all.refresh()
+    expect(rowOf(all.store)).toBe('W10')
+    all.store.forgetRead()
+    expect(rowOf(all.store)).toBe('W10')
+  })
+
+  it('and still is when the page is loaded again after the row was saved', async () => {
+    const all = await withRow()
+    await all.calls[0]?.answer()
+    await all.calls[1]?.answer()
+    all.store.stop()
+    all.locks.releaseAll()
+    const store = storeOn(all)
+    await settled()
+    expect(rowOf(store)).toBe('W07')
+  })
+})
+
 describe('a name in a column that is gone', () => {
   const LOOK = { path: 'day', of: 'link', parts: [{ text: 'T-1' }] } as const
   async function named(
