@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { ReadRecord } from '../../api/records-client.ts'
-import type { CellSpot } from './cell-spot.ts'
+import { spotKey, type CellSpot } from './cell-spot.ts'
+import { isOwnThere, ownSince, type OwnChange } from './own-changes.ts'
 import {
   answerAll,
+  codeOf,
   failFive,
   firstOf,
   held,
@@ -17,6 +19,7 @@ import { asCells, asChanges, bringBack, change, erase } from './test-window.ts'
 import {
   failure,
   newId,
+  OTHER_VIEW,
   PERSON,
   rig,
   settled,
@@ -71,6 +74,31 @@ async function stale(
   await after?.(one)
   return [one, list.show()]
 }
+
+/** A window writes a cell, somebody else comes, and only then the window is answered. */
+async function lateWindow({ server }: Held): Promise<Parameters<Held['store']['changed']>[0]> {
+  const [request, cells] = [newId(), { day: 'D1' }]
+  const frame = { requestId: request, person: PERSON, columns: VIEW.columns, version: 1 }
+  const asked = { ...frame, changes: asChanges(cells) }
+  await server.update('', '', 'r1', asked)
+  server.byOther('r1', { size: 'THEIRS' })
+  const result = await server.update('', '', 'r1', asked)
+  if (!result.ok) throw new Error(result.error.code)
+  const { operationId: operation, record: row } = result.data
+  const told = { operation, row, over: 1, cells: asCells(cells, FIELDS), warnings: [] }
+  return { view: VIEW, record: 'r1', request, became: { is: 'written', ...told } }
+}
+
+describe('the versions that are their own', () => {
+  const change = (version: number, no: string): OwnChange => ({
+    ...{ record: 'r1', version, plains: new Map([[spotKey(SPOTS.no), no]]) },
+  })
+  it('what was written last counts, in whatever order it was heard of', () => {
+    const own = ownSince([change(3, 'B'), change(2, 'A')], { record: 'r1', from: 1, to: 3 })
+    expect([isOwnThere(own, SPOTS.no, 'A'), isOwnThere(own, SPOTS.no, 'B')]).toEqual([false, true])
+    expect(isOwnThere(own, SPOTS.day, 'B')).toBe(false)
+  })
+})
 
 describe('only this person has written: they are not asked', () => {
   it('the number once more, and the number after another cell', async () => {
@@ -155,6 +183,20 @@ describe('only this person has written: they are not asked', () => {
       expect([problemsOf(one.store), stored(one.server, 'r1', 'no')]).toEqual([[], 'N2'])
       expect(stored(one.server, 'r1', 'day')).toBe(isAgain ? 'D1' : 'D0')
     }
+  })
+
+  it('it was undone, and the first answer to that was lost', async () => {
+    const one = await held(FIELDS)
+    await saved(one, 'r1', 'day', 'D1')
+    undo(one)
+    const list = readAgain(one)
+    await one.lastUndo().reach()
+    await one.lastUndo().answer(failure('network_error'))
+    await one.clock.pass(5000)
+    await one.lastUndo().answer()
+    typeOver(one, list.show(), 'no', 'N2')
+    await answerAll(one)
+    expect([problemsOf(one.store), stored(one.server, 'r1', 'no')]).toEqual([[], 'N2'])
   })
 
   it('it was changed in a window', async () => {
@@ -271,6 +313,86 @@ describe('somebody else was there too: they are asked, and nothing is written ov
     undo(one)
     await one.lastUndo().answer()
     await asksOver(one)
+  })
+
+  /** The day was undone at the server, which has failed each time: nobody knows, and the list shows what came of it. */
+  async function givenUp(): Promise<Held> {
+    const one = await held(FIELDS)
+    await saved(one, 'r1', 'day', 'D1')
+    undo(one)
+    await one.lastUndo().reach()
+    for (let i = 0; i < 5; i += 1) {
+      await one.lastUndo().answer(failure('internal_error'))
+      await one.clock.pass(15_000)
+    }
+    expect(codeOf(one)).toBe('undo_unknown')
+    one.refresh()
+    return one
+  }
+
+  it('it was undone without an answer, they have written, and it is asked for once more', async () => {
+    const one = await givenUp()
+    const { store, server } = one
+    const row = one.at('r1', 'no', OTHER_VIEW)
+    server.byOther('r1', { size: 'THEIRS' })
+    undo(one)
+    await one.lastUndo().answer()
+    expect(server.records.get('r1')?.version).toBe(4)
+    store.write(row, { text: 'N2', value: 'N2' })
+    await answerAll(one)
+    expect(problemsOf(store)).toEqual([['r1', 'beside', 'N2']])
+    expect(stored(server, 'r1', 'no')).toBe('r1')
+  })
+
+  it('the same, and the number is typed before that has its answer', async () => {
+    const one = await givenUp()
+    const row = one.at('r1', 'no')
+    one.server.byOther('r1', { no: 'THEIRS' })
+    undo(one)
+    one.store.write(row, { text: 'N2', value: 'N2' })
+    await answerAll(one)
+    expect(problemsOf(one.store)).toEqual([['r1', 'cell', 'N2']])
+    expect(stored(one.server, 'r1', 'no')).toBe('THEIRS')
+  })
+
+  it('the answer to a window has come late, with what they have written since', async () => {
+    const one = await opened()
+    one.store.changed(await lateWindow(one), one.store.turn())
+    await asksOver(one)
+  })
+
+  it('nothing was changed by the own write: the version is theirs', async () => {
+    for (const isWindow of [false, true]) {
+      const one = await held(FIELDS)
+      const row = one.at('r1', 'no')
+      const record = one.server.rows().find(({ id }) => id === 'r1') as ReadRecord
+      const none = { operationId: null, record, warnings: [] }
+      if (isWindow) {
+        const became = { is: 'written', operation: null, row: record, over: 1 } as const
+        const told = { ...became, cells: asCells({ day: 'D0' }, FIELDS), warnings: [] }
+        one.store.changed({ view: VIEW, record: 'r1', became: told }, one.store.turn())
+      } else {
+        one.write('r1', 'day', 'D1')
+        await one.last().answer({ ok: true, data: none })
+      }
+      one.server.byOther('r1', { size: 'THEIRS' })
+      one.store.write(row, { text: 'N2', value: 'N2' })
+      await answerAll(one)
+      expect(problemsOf(one.store), String(isWindow)).toEqual([['r1', 'beside', 'N2']])
+    }
+  })
+
+  it('they have seen their number elsewhere than in the row, and have written over it since', async () => {
+    const one = await held(FIELDS)
+    const row = one.at('r1', 'no')
+    one.server.byOther('r1', { no: 'THEIRS', size: 'THEIRS' })
+    await saved(one, 'r1', 'day', 'D1')
+    one.store.forgetRead()
+    one.store.write({ ...row, stood: '"THEIRS"' }, { text: 'r1', value: 'r1' })
+    await answerAll(one)
+    // What else there was in that version nobody has shown them.
+    expect(problemsOf(one.store)).toEqual([['r1', 'beside', 'r1']])
+    expect(stored(one.server, 'r1', 'no')).toBe('THEIRS')
   })
 
   it('it was changed in a window over what they had written', async () => {
