@@ -1,4 +1,4 @@
-import type { ColumnEffect, DesignColumn, TableDesign } from '../api/views-client.ts'
+import type { ColumnEffect, DesignColumn, TableDesign, TableLayout } from '../api/views-client.ts'
 import { errorText } from '../auth/FormAlert.tsx'
 import type { ApiError, ErrorCode } from '../api/contract.ts'
 import { numberText } from '../grid/cell-value.ts'
@@ -53,6 +53,12 @@ export function rowText(
   if (place === added) return say('just_added', { type })
   if (isKey === true) return say('in_number', { type })
   return isCustom === true ? say('of_project', { type }) : type
+}
+
+/** Every column at a place of the list starts hidden for everybody. */
+export function isHiddenForAll({ place }: DesignColumn, { columns, hidden }: TableLayout): boolean {
+  const those = columnsAt(place, columns)
+  return those.length > 0 && those.every(({ path }) => hidden.includes(path))
 }
 
 const WHY_KEYS = {
@@ -118,12 +124,24 @@ export function changeText({ is, kind, label, old }: ChangeShown, locale: Locale
   if (old === null) return say('last_renamed_plain', { name })
   return say(is === 'last' ? 'last_renamed' : 'renamed', { name, was: labelText(old, locale, '') })
 }
-/** And under it: how it is by now; empty where the sentence has said that. */
-export function afterText({ is, kind }: ChangeShown, locale: Locale): string {
+/** "1 sütun taşındı, 2 sütun herkes için gizlendi."; empty where nobody has said how many. */
+function countsText(counts: ChangeShown['counts'], locale: Locale): string {
+  if (counts === undefined) return ''
   const say = sayDesign(locale)
+  const all = (['moved', 'hidden', 'shown'] as const).flatMap((what) => {
+    const n = counts[what]
+    if (n === 0) return []
+    return [say(n === 1 ? `count_${what}_one` : `count_${what}`, { n: String(n) })]
+  })
+  return all.length === 0 ? '' : `${all.join(', ')}.`
+}
+/** And under it: how it is by now; empty where the sentence has said that. */
+export function afterText({ is, kind, counts }: ChangeShown, locale: Locale): string {
+  const say = sayDesign(locale)
+  if (kind === 'arrange') return is === 'undone' ? '' : countsText(counts, locale)
   if (kind === 'add') return say(is === 'undone' ? 'undone_text' : 'added_text')
   if (kind === 'rename') return say(is === 'undone' ? 'name_undone_text' : 'renamed_text')
-  if (is === 'undone' || kind === 'arrange') return ''
+  if (is === 'undone') return ''
   return say(kind === 'archive' ? 'column_archived_text' : 'added_text')
 }
 
@@ -187,6 +205,9 @@ const OWN_KEYS: Readonly<
     ...{ column_rejected: 'restore_rejected', table_full: 'restore_full' },
     definition_changed: 'keeps_changing_plain',
   },
+  arrange: {
+    ...{ validation_failed: 'layout_rejected', definition_changed: 'keeps_changing_plain' },
+  },
 }
 /** `of`: what was asked for. */
 export function errorOf(error: ApiError, { t, locale }: Words, of?: Change['is']): string {
@@ -206,6 +227,7 @@ const UNKNOWN_KEYS = {
   renaming: 'name_unknown',
   archiving: 'archive_unknown',
   restoring: 'restore_unknown',
+  arranging: 'layout_unknown',
   undoing: 'undo_unknown',
 } as const
 
@@ -218,6 +240,18 @@ export function saidText(said: Said, words: Words): string {
       return errorOf(said.error, words, said.of)
     case 'unknown':
       return say(UNKNOWN_KEYS[said.by])
+    case 'opened':
+      return say('layout_opened', {
+        names: said.columns
+          .map(({ label, path }) => labelText(label, words.locale, path))
+          .join(words.t('list_separator')),
+      })
+    case 'as_it_is':
+      return say('layout_as_it_is')
+    case 'last_shown':
+      return say('layout_last_shown')
+    case 'carried':
+      return say('layout_carried')
     case 'again':
     case 'moved':
     case 'gone':

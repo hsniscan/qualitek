@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import type { ViewsClient } from '../api/views-client.ts'
 import type { CellContext } from '../grid/cell-value.ts'
+import type { Arrangement } from '../grid/columns/arrangement.ts'
 import type { TableDesigning } from '../table-design/designing.ts'
 import type { DesignRun } from '../table-design/design-state.ts'
 import { labelText } from '../ui/show.ts'
@@ -16,6 +17,8 @@ export interface DesignPanelOptions {
   readonly table: TableNow
   /** Of the project: when the last change was made there. */
   readonly timeZone: string
+  /** How this person has the table on their screen by now. */
+  readonly arrangedNow: () => Arrangement
   /** The table is another one now, or may be: it is read anew. */
   readonly onRenew: () => void
   readonly onOtherPerson: () => Promise<void>
@@ -30,6 +33,8 @@ export interface TableDesigner {
   readonly window: ReactElement | null
   /** The column that was added here last, for as long as the page is open. */
   readonly added: string | null
+  /** This person has changed how everybody finds the table, or taken that back, for as long as the page is open. */
+  readonly hasArranged: boolean
   /** The column they are led to once the panel is closed; null: none, or they are there. */
   readonly leadTo: string | null
   readonly onLed: () => void
@@ -47,12 +52,14 @@ interface Open {
 /** "Tabloyu düzenle": the panel in which a table is changed for everybody in the project (decision 0031). */
 export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
   const { context, views, projectId, person, table, timeZone, onRenew, onOtherPerson } = options
+  const { arrangedNow } = options
   const { view, isClosed } = table
   const mayDesign = view.design === true && !isClosed
   /** What the panel takes is on its way: for the column they were at. */
   const [asked, setAsked] = useState<{ readonly path: string | null } | null>(null)
   const [open, setOpen] = useState<Open | null>(null)
   const [added, setAdded] = useState<string | null>(null)
+  const [hasArranged, setHasArranged] = useState(false)
   const [leadTo, setLeadTo] = useState<string | null>(null)
   /** The session was somebody else's, and nobody could say whose it is, or it is theirs again. */
   const [isOfOther, setIsOfOther] = useState(false)
@@ -82,12 +89,15 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
       archive: (what) => views.archiveColumn(projectId, id, { ...what, person }),
       archived: () => views.archivedColumns(projectId, id, person),
       restore: (what) => views.restoreColumn(projectId, id, { ...what, person }),
+      arrange: (what) => views.arrangeColumns(projectId, id, { ...what, person }),
       revert: (what) => views.revertColumn(projectId, id, { ...what, person }),
       nameOf: ({ label, place }) => labelText(label, latest.current.locale, place),
       columns: () => latest.current.view.columns,
+      arrangement: arrangedNow,
       at: path,
       onChanged: () => {
         setAdded(run.seen().added)
+        if (run.seen().done?.kind === 'arrange') setHasArranged(true)
         latest.current.onRenew()
       },
       onOtherPerson: () => {
@@ -166,6 +176,6 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
           hasForm={view.form !== null}
         />
       ),
-    ...{ added, leadTo, onLed },
+    ...{ added, hasArranged, leadTo, onLed },
   }
 }

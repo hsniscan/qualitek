@@ -262,8 +262,8 @@ describe('going to a column', () => {
   it('is not offered where the column is hidden: its box shows it first', async () => {
     await open({ hidden: ['height', 'prune.share', 'prune.day', 'prune.result'] })
     showPanel()
-    expect(listed()).toContain(`Boy${tr.columns_is_hidden}`)
-    expect(listed()).toContain(`Budama${tr.columns_is_hidden}`)
+    expect(listed()).toContain(`Boy${tr.columns_hidden_mine}`)
+    expect(listed()).toContain(`Budama${tr.columns_hidden_mine}`)
     const offered = all('.columns-go').map((one) => one.textContent)
     expect(offered).toContain('Tür')
     expect(offered.filter((name) => /^(?:Boy|Budama)/.test(name))).toEqual([])
@@ -271,7 +271,7 @@ describe('going to a column', () => {
     expect(text('.columns-note')).toBe(tr.columns_found_hidden)
     expect(said()).toBe(tr.columns_found_hidden)
     // Nor does its name lead there with the mouse.
-    expect(listed()).toEqual([`Boy${tr.columns_is_hidden}`])
+    expect(listed()).toEqual([`Boy${tr.columns_hidden_mine}`])
     expect(all('.columns-go')).toEqual([])
     press('Enter')
     expect(document.activeElement).toBe(search())
@@ -281,6 +281,42 @@ describe('going to a column', () => {
     search().focus()
     press('Enter')
     expect(focusIn()).toBe('A0 · Boy')
+  })
+})
+
+describe('a hidden column', () => {
+  const HIDDEN = ['height', 'prune.share', 'prune.day', 'prune.result', 'keepers[0].no']
+  // Of the pruning one is hidden by the person alone.
+  const FOR_ALL = new Set(['height', 'prune.share', 'prune.day', 'keepers[0].no', 'keepers[1].no'])
+  const columns = TREE_COLUMNS.map((column) =>
+    FOR_ALL.has(column.path) ? { ...column, hidden: true as const } : column,
+  )
+  it('is said to be so for everybody, or for this person alone', async () => {
+    await open({ hidden: [...HIDDEN, 'owner', 'keepers[1].no'] }, { view: { ...TREES, columns } })
+    showPanel()
+    expect(listed()).toContain('Boyherkes için gizli')
+    expect(listed()).toContain('Sahibisizde gizli')
+    // A group is so for everybody only where all of it is.
+    expect(listed()).toContain('Altherkes için gizli')
+    expect(listed()).toContain('Budamasizde gizli')
+    click(inside('Budama'))
+    expect(all('.columns-inside .columns-name').map((one) => one.textContent)).toEqual([
+      ...['Oranherkes için gizli', 'Tarihherkes için gizli', 'Sonuçsizde gizli'],
+    ])
+    typeIn(search(), 'boy')
+    expect(listed()).toEqual(['Boyherkes için gizli'])
+  })
+
+  it('that starts hidden for everybody and is shown here has nothing beside its name', async () => {
+    const { kept } = await open({ hidden: HIDDEN }, { view: { ...TREES, columns } })
+    showPanel()
+    click(box('Boy'))
+    expect(listed()).toContain('Boy')
+    // Back as everybody has it.
+    click(button('Ortak düzene dön'))
+    expect(said()).toBe('Sütunlar ortak düzende.')
+    expect(new Set(kept.at(-1)?.hidden)).toEqual(FOR_ALL)
+    expect(listed()).toContain('Boyherkes için gizli')
   })
 })
 
@@ -294,7 +330,7 @@ describe('the search', () => {
     expect(listed()).toEqual([`Koru${tr.columns_always}`, 'Koru toprağı'])
     expect(names()).toEqual(['Koru toprağı'])
     typeIn(search(), 'sonuc')
-    expect(listed()).toEqual([`Budama, Sonuç${tr.columns_is_hidden}`, 'Sulama, Sonuç'])
+    expect(listed()).toEqual([`Budama, Sonuç${tr.columns_hidden_mine}`, 'Sulama, Sonuç'])
     expect(said()).toBe('2 sütun bulundu. Enter ile gidilir: Sulama, Sonuç')
     expect(text('.is-next .columns-name')).toBe('Sulama, Sonuç')
     expect(all('.columns-list .columns-button')).toEqual([])
@@ -407,6 +443,16 @@ describe('what was kept', () => {
     expect(kept).toEqual([])
   })
 
+  it('is told as it is drawn first, and after every change', async () => {
+    const onArranged = vi.fn()
+    await open({ hidden: ['owner'] }, { panel: { onArranged } })
+    expect(onArranged.mock.calls).toEqual([[{ ...AS_DEFINED, hidden: ['owner'] }]])
+    showPanel()
+    click(box('Boy'))
+    expect(onArranged).toHaveBeenCalledTimes(2)
+    expect(onArranged).toHaveBeenLastCalledWith({ ...AS_DEFINED, hidden: ['owner', 'height'] })
+  })
+
   it('a group that is opened or folded over the table is kept too', async () => {
     const { kept } = await open()
     click(heading('Budama, Oran'))
@@ -416,7 +462,7 @@ describe('what was kept', () => {
     expect(kept.at(-1)).toEqual(AS_DEFINED)
   })
 
-  it('goes back to the first arrangement with one button', async () => {
+  it('goes back to the arrangement for everybody with one button', async () => {
     const { kept } = await open({ hidden: ['height'], open: ['care.prune'], dense: true })
     showPanel()
     click(button(tr.columns_reset))

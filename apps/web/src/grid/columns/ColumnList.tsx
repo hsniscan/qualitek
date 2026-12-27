@@ -5,7 +5,7 @@ import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
 import type { GridColumn } from '../types.ts'
 import { arrangedBlocks, moved, withShown, type Arrangement } from './arrangement.ts'
-import { ColumnName, PART, ShownBox, walk, whereabouts } from './column-row.tsx'
+import { ColumnName, hiddenFor, PART, ShownBox, walk, whereabouts } from './column-row.tsx'
 
 export interface ColumnListProps {
   readonly context: CellContext
@@ -92,7 +92,7 @@ export function ColumnList(props: ColumnListProps): ReactElement {
                 label={name}
                 // To a group: to the first of it that is in the table.
                 path={seen[0]?.path ?? null}
-                detail={some ?? (shown === 0 ? t('columns_is_hidden') : null)}
+                detail={some ?? (shown === 0 ? hiddenFor(t, inside) : null)}
               />
               {isGroup ? (
                 <button

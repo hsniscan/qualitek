@@ -253,6 +253,45 @@
   margin: 0;
 }
 
+/* Over the table, once: everybody has another arrangement now. Its edge is seen where system colours replace it. */
+.columns-reset {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-inner);
+  background: var(--color-selected);
+}
+
+.columns-reset > .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-accent);
+}
+
+.columns-reset p {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+}
+
+.columns-reset b {
+  font-weight: var(--weight-bold);
+}
+
+.columns-reset .button-secondary {
+  flex: none;
+  width: auto;
+  margin-left: auto;
+  padding: 0 var(--space-3);
+}
+
 /* ---- The whole of a small screen, and wherever a finger does the pressing ---- */
 .filter-panel .columns-mine {
   margin: var(--space-4) var(--space-4) 0;

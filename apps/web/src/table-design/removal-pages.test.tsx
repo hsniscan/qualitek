@@ -73,7 +73,14 @@ const agreedTo = (site: Site, route = ARCHIVE): readonly boolean[] =>
 const parts = (): readonly (readonly (string | null)[])[] =>
   all('.design-part').map((one) => [...one.children].map(({ textContent }) => textContent))
 const removal = (): readonly (string | null)[] =>
-  all('.design-removal *:is(h3, p, li, button)').map(({ textContent }) => textContent)
+  all('.design-removal *:is(h3, h4, p, li, button)').map(({ textContent }) => textContent)
+/** What stands before it, of a column that can be hidden (layout-pages.test.tsx). */
+const HIDING = [
+  'Bu sütun tabloda durmasın mı?',
+  'Yalnız tabloda yer kaplamasın',
+  'Herkesin tablosunda gizlenir. Bilgisi silinmez, öteki ekranlarda bir şey değişmez; isteyen kendi ekranında açar.',
+  'Herkes için gizle',
+]
 const question = (): string => all('.dialog[open]').at(-1)?.textContent ?? ''
 const withRemoval = (part: Partial<ColumnPage>): Record<string, Handler> => ({
   [COLUMN('load')]: ok({ ...PAGE, ...part }),
@@ -83,13 +90,14 @@ describe('the page of a column', () => {
   it('says at its end that the column can go, and what stays', async () => {
     await openColumn()
     expect(removal()).toEqual([
-      'Bu sütuna gerek kalmadı mı?',
-      'Kaldırılan sütun herkesin ekranından kalkar. İçinde yazılanlar arşivde durur, sütun sonra geri getirilebilir.',
+      ...HIDING,
+      'Projede hiç kullanılmıyor',
+      'Her ekrandan kalkar, kimse kendi ekranında açamaz. İçinde yazılanlar arşivde durur, sütun sonra geri getirilebilir.',
       'Sütunu kaldır',
     ])
   })
 
-  it('or what keeps it, and how not to see it all the same', async () => {
+  it('or what keeps it, in place of the way to take it away', async () => {
     const places: ColumnPage['removal']['places'] = [
       { kind: 'rule', labels: [named('Yük sınırı')] },
       { kind: 'screen', labels: [named('Asansör listesi')], part: 'new_row' },
@@ -97,10 +105,10 @@ describe('the page of a column', () => {
     ]
     await openColumn({}, withRemoval({ removal: { isAllowed: false, places } }))
     expect(removal()).toEqual([
+      ...HIDING,
       'Bu sütun kaldırılamaz. Program onu şuralarda kullanıyor:',
       ...['Kurallar: Yük sınırı', 'Ekranlar: Asansör listesi, yeni satır'],
       'Kaldırılmış Oran sütunu değerini buradan hesaplıyor. O sütun geri getirilse de bu sütun kaldırılamaz.',
-      'Görmek istemiyorsanız “Sütunlar” ile kendi ekranınızda gizleyin.',
     ])
     expect(find('Sütunu kaldır')).toBeUndefined()
     // Its name can be changed all the same.
@@ -110,6 +118,7 @@ describe('the page of a column', () => {
   it('or only that it cannot, where nobody here could do anything about it', async () => {
     await openColumn({}, withRemoval({ removal: { isAllowed: false, places: [] } }))
     expect(removal()).toEqual([
+      ...HIDING,
       'Bu sütun şimdilik kaldırılamıyor.',
       'Projenin ayarları buna izin vermiyor. Hiçbir şey değişmedi.',
     ])
@@ -118,7 +127,7 @@ describe('the page of a column', () => {
   it('that is still read says so, and what comes late moves neither what is typed nor the focus (K31)', async () => {
     const page = gate()
     await openColumn({}, { [COLUMN('load')]: page.handler })
-    expect(removal()).toEqual(['Okunuyor…'])
+    expect(removal()).toEqual([...HIDING, 'Okunuyor…'])
     const box = nameBox()
     type(box, 'Ağırl')
     box.setSelectionRange(2, 2)
@@ -130,7 +139,10 @@ describe('the page of a column', () => {
 
   it('that could not be read is read again', async () => {
     const site = await openColumn({}, { [COLUMN('load')]: networkDown })
-    expect(removal()).toEqual(['Sütunun kaldırılıp kaldırılamayacağı okunamadı.', 'Yeniden dene'])
+    expect(removal()).toEqual([
+      ...HIDING,
+      ...['Sütunun kaldırılıp kaldırılamayacağı okunamadı.', 'Yeniden dene'],
+    ])
     site.api.routes.set(COLUMN('load'), ok(PAGE))
     await click(button('Yeniden dene'))
     await pass(10)

@@ -66,7 +66,10 @@ const GROUP = 'group:'
 export const isGroup = (after: string): boolean => after.startsWith(GROUP)
 
 /** The columns of the table that stand at a place: one, or all of a group. */
-export function columnsAt(after: string, columns: readonly GridColumn[]): readonly GridColumn[] {
+export function columnsAt<C extends Pick<GridColumn, 'path' | 'top'>>(
+  after: string,
+  columns: readonly C[],
+): readonly C[] {
   if (!isGroup(after)) return columns.filter(({ path }) => path === after)
   const [group = '', item] = after.slice(GROUP.length).split(':')
   return columns.filter(({ top }) =>

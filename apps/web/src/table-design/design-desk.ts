@@ -2,7 +2,14 @@ import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { TableDesign } from '../api/views-client.ts'
 import { askPatiently } from '../modules/patience.ts'
 import { EMPTY_DRAFT } from './column-draft.ts'
-import type { ColumnSeen, DesignRunOptions, DesignSeen, Stage } from './design-state.ts'
+import {
+  isRearranged,
+  type ColumnSeen,
+  type DesignRunOptions,
+  type DesignSeen,
+  type Stage,
+} from './design-state.ts'
+import { carriedDraft, draftOf, isOtherLayout } from './layout-draft.ts'
 
 // What the panel shows, and how it is read (decision 0031, section 5). Whoever may not change the table any more, or is
 // another person by now, is told at once, and with that goes everything that was read before.
@@ -19,6 +26,7 @@ const NOTHING_READ = {
   design: null,
   effect: null,
   archive: null,
+  arranging: null,
   done: null,
   added: null,
   unread: null,
@@ -67,6 +75,7 @@ export function createDesk(
       column: null,
       archive: null,
       returning: null,
+      arranging: null,
       from: null,
       work: null,
       isWaiting: false,
@@ -114,13 +123,29 @@ export function createDesk(
     const given = nameOf(of)
     return { ...column, of, given, name: column.isTouched ? column.name : given }
   }
+  /** What they have arranged, on the table as it is by now. */
+  const carried = ({ layout }: TableDesign): Pick<DesignSeen, 'arranging' | 'said'> => {
+    const { arranging, said, stage, work } = state
+    if (arranging === null) return { arranging, said }
+    const { layout: was, draft: arranged } = arranging
+    if (!isRearranged(state))
+      return { arranging: { layout, draft: draftOf(layout), isCarried: false }, said }
+    if (!isOtherLayout(was, layout)) return { arranging: { ...arranging, layout }, said }
+    const draft = carriedDraft(was, layout, arranged)
+    // Where they look at something else, or wait, it is said with what comes next.
+    const isTold = stage === 'layout' && work === null
+    return {
+      arranging: { layout, draft, isCarried: !isTold },
+      said: isTold ? { is: 'carried' } : said,
+    }
+  }
   /** What was said of the change before the last one goes with it. */
   const show = (design: TableDesign): void => {
     const { done } = state
     const last = design.undo?.patchId ?? null
     const isStill = done === null || last === (done.was === 'undone' ? null : done.patchId)
     const column = columnBy(design)
-    set({ isReading: false, design, column, done: isStill ? done : null })
+    set({ isReading: false, design, column, ...carried(design), done: isStill ? done : null })
     wasRead(last)
   }
   const read = async (): Promise<ApiResult<TableDesign> | null> => {
@@ -178,8 +203,8 @@ export function createDesk(
       isOwnChange = false
       if (isOwn || state.isShut) return false
       const { stage, work } = state
-      if ((stage === 'list' || stage === 'column' || stage === 'archived') && work === null)
-        void read()
+      const isRead = stage !== 'form' && stage !== 'name' && stage !== 'effect'
+      if (isRead && work === null) void read()
       else isMissed = true
       return true
     },

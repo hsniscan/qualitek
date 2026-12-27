@@ -4,9 +4,9 @@
 export const removalTr = {
   archived_columns: 'Kaldırılmış sütunlar',
 
-  remove_title: 'Bu sütuna gerek kalmadı mı?',
+  remove_title: 'Projede hiç kullanılmıyor',
   remove_text:
-    'Kaldırılan sütun herkesin ekranından kalkar. İçinde yazılanlar arşivde durur, sütun sonra geri getirilebilir.',
+    'Her ekrandan kalkar, kimse kendi ekranında açamaz. İçinde yazılanlar arşivde durur, sütun sonra geri getirilebilir.',
   remove: 'Sütunu kaldır',
   remove_reading: 'Okunuyor…',
   remove_unread: 'Sütunun kaldırılıp kaldırılamayacağı okunamadı.',
@@ -28,7 +28,6 @@ export const removalTr = {
     'Kaldırılmış {name} sütunu değerini buradan hesaplıyor. O sütun geri getirilse de bu sütun kaldırılamaz.',
   kept_archived_plain:
     'Kaldırılmış bir sütun değerini buradan hesaplıyor. O sütun geri getirilse de bu sütun kaldırılamaz.',
-  kept_hide: 'Görmek istemiyorsanız “Sütunlar” ile kendi ekranınızda gizleyin.',
   not_allowed: 'Bu sütun şimdilik kaldırılamıyor.',
   not_allowed_text: 'Projenin ayarları buna izin vermiyor. Hiçbir şey değişmedi.',
 
@@ -114,9 +113,9 @@ export const removalTr = {
 export const removalEn: Readonly<Record<keyof typeof removalTr, string>> = {
   archived_columns: 'Removed columns',
 
-  remove_title: 'Is this column not needed any more?',
+  remove_title: 'It is not used in the project at all',
   remove_text:
-    'A removed column goes from everybody’s screen. What was written in it stays in the archive, and the column can be brought back later.',
+    'It goes from every screen, and nobody can open it on their own. What was written in it stays in the archive, and the column can be brought back later.',
   remove: 'Remove the column',
   remove_reading: 'Reading…',
   remove_unread: 'It could not be read whether the column can be removed.',
@@ -138,7 +137,6 @@ export const removalEn: Readonly<Record<keyof typeof removalTr, string>> = {
     'The removed column {name} is worked out from this one. Even if that one is brought back, this column cannot be removed.',
   kept_archived_plain:
     'A removed column is worked out from this one. Even if that one is brought back, this column cannot be removed.',
-  kept_hide: 'If you do not want to see it, hide it on your own screen with “Columns”.',
   not_allowed: 'This column cannot be removed for now.',
   not_allowed_text: 'The settings of the project do not allow it. Nothing was changed.',
 

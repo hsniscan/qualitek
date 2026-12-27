@@ -233,6 +233,8 @@ const arrangementSchema = z.object({
   open: z.array(z.string()),
   /** Low rows. */
   dense: z.boolean(),
+  /** The arrangement for everybody has changed since: what they had moved and hidden here counts no more. */
+  wasReset: z.optional(z.literal(true)),
 })
 
 const viewSchema = z.object({
@@ -277,6 +279,28 @@ export type CellWrite = z.infer<typeof writeSchema>
 export type TableOption = z.infer<typeof optionSchema>
 export type TableView = z.infer<typeof viewSchema>
 
+/** What an arrangement for everybody is begun from (decision 0031, 6b-6); also what is closed to the person's own role. */
+const layoutSchema = z.object({
+  /** Every column of the table, in the order everybody finds them in. */
+  columns: z.array(
+    z.object({
+      path: z.string(),
+      label: labelSchema,
+      /** The heading over it and its neighbours. */
+      top: z.optional(z.object({ id: z.string(), label: labelSchema })),
+      /** Stays at the left: it is neither moved nor hidden. */
+      frozen: z.optional(z.literal(true)),
+      /** No new row is saved without it: it is moved, and not hidden. */
+      needed: z.optional(z.literal(true)),
+    }),
+  ),
+  /** The paths of those that start hidden. */
+  hidden: z.array(z.string()),
+  /** The paths in the order the table was made with. */
+  ready: z.array(z.string()),
+})
+const layoutCountsSchema = z.object({ moved: z.number(), hidden: z.number(), shown: z.number() })
+
 /** What "Tabloyu düzenle" opens with (decision 0031). */
 const designSchema = z.object({
   /** Of the definition it was read from: a change says which one it is for. */
@@ -305,6 +329,8 @@ const designSchema = z.object({
       of: z.optional(labelSchema),
     }),
   ),
+  /** As everybody finds the table, and what of it can be changed. */
+  layout: z._default(layoutSchema, { columns: [], hidden: [], ready: [] }),
   /** How many columns were taken away from these records and can come back, in whichever table that was. */
   archived: z.number(),
   /** The last change of the project when it was made here; null: another one, or none. */
@@ -317,6 +343,8 @@ const designSchema = z.object({
       label: z._default(labelSchema, {}),
       /** With 'rename': as it was called before. */
       was: z.optional(z.nullable(labelSchema)),
+      /** With 'arrange': of how many columns. */
+      counts: z.optional(layoutCountsSchema),
       at: z.string(),
       /** Something was written into one that was added, once at least: it cannot be taken back. */
       isUsed: z.boolean(),
@@ -396,6 +424,33 @@ const standingSchema = z.union([
   z.object({ result: z.literal('effect'), effect: standingEffectSchema }),
   appliedSchema,
 ])
+const namedColumnsSchema = z.array(z.object({ path: z.string(), label: labelSchema }))
+/** Of another arrangement for everybody. */
+const arrangeEffectSchema = z.object({
+  kind: z.literal('arrange'),
+  table: labelSchema,
+  /** As few as it can be, from the left; a heading that is moved is one of them. */
+  moved: z.array(
+    z.object({
+      path: z.string(),
+      label: labelSchema,
+      /** What it stands to the right of now; null: it is the first that scrolls, or the first under its heading. */
+      after: z.nullable(labelSchema),
+      /** It was moved under this heading. */
+      within: z.optional(labelSchema),
+    }),
+  ),
+  hidden: namedColumnsSchema,
+  /** Open again. */
+  shown: namedColumnsSchema,
+  /** Of `hidden` those that are still filled in when a row is added. */
+  filledUnseen: namedColumnsSchema,
+  endsInstallUndo: z.boolean(),
+})
+const arrangedSchema = z.union([
+  z.object({ result: z.literal('effect'), effect: arrangeEffectSchema }),
+  appliedSchema,
+])
 const archivedColumnsSchema = z.object({
   /** Of the definition the list is of: bringing one back says which one it is for. */
   baseVersionId: z.string(),
@@ -419,6 +474,11 @@ const archivedColumnsSchema = z.object({
 
 export type TableDesign = z.infer<typeof designSchema>
 export type DesignColumn = TableDesign['columns'][number]
+export type TableLayout = TableDesign['layout']
+export type LayoutColumn = TableLayout['columns'][number]
+export type LayoutCounts = z.infer<typeof layoutCountsSchema>
+export type ArrangeEffect = z.infer<typeof arrangeEffectSchema>
+export type ArrangedColumns = z.infer<typeof arrangedSchema>
 export type ColumnPage = z.infer<typeof columnPageSchema>
 export type RenameEffect = z.infer<typeof renameEffectSchema>
 export type RenamedColumn = z.infer<typeof renamedSchema>
@@ -527,6 +587,25 @@ export interface ViewsClient {
       readonly confirmed: boolean
     },
   ): Promise<ApiResult<StandingColumn>>
+  /**
+   * Another order for everybody, and which columns start hidden; what people have arranged on their own screens counts no
+   * more. `order`: every column that can be moved, each once. validation_failed: one of `hidden` is needed, or is the
+   * last that is seen, or nothing would change.
+   */
+  arrangeColumns(
+    projectId: string,
+    viewId: string,
+    asked: {
+      readonly id: string
+      readonly person: string
+      readonly baseVersionId: string
+      readonly order: readonly string[]
+      readonly hidden: readonly string[]
+      /** What they took hold of: of two that changed places the summary names that one. */
+      readonly taken?: readonly string[]
+      readonly confirmed: boolean
+    },
+  ): Promise<ApiResult<ArrangedColumns>>
   /** Takes the last change back, whatever it was; `patchId`: that change. */
   revertColumn(
     projectId: string,
@@ -565,6 +644,8 @@ export function createViewsClient(api: ApiClient): ViewsClient {
     },
     restoreColumn: (projectId, viewId, asked) =>
       api.request('POST', `${at(projectId, viewId)}/columns/restore`, standingSchema, asked),
+    arrangeColumns: (projectId, viewId, asked) =>
+      api.request('POST', `${at(projectId, viewId)}/layout`, arrangedSchema, asked),
     revertColumn: async (projectId, viewId, asked) => {
       const path = `${at(projectId, viewId)}/columns/revert`
       const result = await api.request('POST', path, appliedSchema, asked)

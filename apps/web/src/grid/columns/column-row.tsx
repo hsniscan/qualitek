@@ -18,15 +18,20 @@ export function walk(event: KeyboardEvent<HTMLElement>): void {
   all[all.findIndex((one) => one === target) + step]?.focus()
 }
 
+/** For whom what is hidden here is hidden: of a group, for everybody only where all of it is. */
+export const hiddenFor = (t: Translate, columns: readonly GridColumn[]): string =>
+  t(columns.every(({ hidden }) => hidden === true) ? 'columns_hidden_all' : 'columns_hidden_mine')
+
 /** Why a column is not to be seen in the table, or not to be moved in it; null: it stands there. */
 export function whereabouts(
   t: Translate,
-  { path, top, summary, frozen }: GridColumn,
+  column: GridColumn,
   hidden: ReadonlySet<string>,
   folded: ReadonlySet<string>,
 ): string | null {
+  const { path, top, summary, frozen } = column
   if (frozen === true) return t('columns_always')
-  if (hidden.has(path)) return t('columns_is_hidden')
+  if (hidden.has(path)) return hiddenFor(t, [column])
   return summary === false && folded.has(top?.id ?? '') ? t('columns_folded') : null
 }
 

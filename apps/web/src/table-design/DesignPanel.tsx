@@ -32,6 +32,8 @@ import {
 } from './design-state.ts'
 import { boxOf, changeText, saidText, workText } from './design-text.ts'
 import { EffectPage, NameEffectPage } from './EffectPage.tsx'
+import { LayoutEffectPage } from './LayoutEffectPage.tsx'
+import { LayoutPage } from './LayoutPage.tsx'
 import { sayDesign, type DesignMessageKey } from './messages-design.ts'
 import { NewNamePage } from './NewNamePage.tsx'
 import { Buttons, Locked, Question } from './PanelParts.tsx'
@@ -63,7 +65,14 @@ function titleOf({ stage, column, effect }: DesignSeen, locale: Locale): string 
 }
 const TITLES: Readonly<Record<Stage, DesignMessageKey>> = {
   ...{ list: 'title', form: 'add_title', column: 'title', effect: 'effect_title' },
-  ...{ archived: 'archived_columns', name: 'new_name_title' },
+  ...{ archived: 'archived_columns', name: 'new_name_title', layout: 'layout_title' },
+}
+
+/** What can be done for everybody with the column whose page they are on; null: it is always in the table. */
+function hidingOf({ column, design }: DesignSeen): 'hide' | 'show' | null {
+  const of = design?.layout.columns.find(({ path }) => path === column?.of.place)
+  if (of === undefined || of.frozen === true || of.needed === true) return null
+  return design?.layout.hidden.includes(of.path) === true ? 'show' : 'hide'
 }
 
 /** Where they want to go, and are asked first; `archived`: to those that were taken away. */
@@ -78,7 +87,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
   const { context, timeZone, run, label, columns, hasForm, onClose } = props
   const { t, locale } = context
   const seen = useSyncExternalStore(run.subscribe, run.seen)
-  const { stage, turn, design, draft, column, returning, effect, work, said } = seen
+  const { stage, turn, design, draft, column, returning, arranging, effect, work, said } = seen
   const isClosed = props.isClosed || seen.isShut
   const say = sayDesign(locale)
   const formId = useId()
@@ -243,6 +252,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               onNext={(event) => {
                 if (quiet.isNow()) event.preventDefault()
               }}
+              onArranged={pressed(run.next)}
             />
           </>
         }
@@ -267,7 +277,19 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               onName={run.name}
               onNext={pressed(run.next)}
               onRead={run.readColumn}
+              hiding={hidingOf(seen)}
+              onHide={pressed(run.turnForAll)}
               onRemove={pressed(run.remove)}
+            />
+          ) : stage === 'layout' && arranging !== null ? (
+            <LayoutPage
+              {...{ context, arranging }}
+              isBusy={work !== null}
+              onAct={(act) => {
+                if (quiet.isNow()) return false
+                run.arrange(act)
+                return true
+              }}
             />
           ) : stage === 'archived' ? (
             <ArchivedList
@@ -289,6 +311,8 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
           ) : stage === 'effect' && effect !== null ? (
             !('kind' in effect) ? (
               <EffectPage {...{ t, locale, draft, effect, hasForm }} />
+            ) : effect.kind === 'arrange' ? (
+              <LayoutEffectPage {...{ t, locale, effect, arranging }} />
             ) : isOfName(effect) ? (
               <NameEffectPage {...{ t, locale, effect }} />
             ) : (
@@ -301,6 +325,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               onAdd={pressed(run.begin)}
               onRead={run.open}
               onArchived={pressed(run.showArchived)}
+              onLayout={pressed(run.showLayout)}
               onShow={(place) => {
                 if (!quiet.isNow()) run.show(place)
               }}

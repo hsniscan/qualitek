@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, vi } from 'vitest'
-import type { NewColumn, TableDesign } from '../api/views-client.ts'
-import { AS_DEFINED } from '../grid/columns/arrangement.ts'
+import type { ArrangeEffect, NewColumn, TableDesign, TableLayout } from '../api/views-client.ts'
+import { AS_DEFINED, type Arrangement } from '../grid/columns/arrangement.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
 import type { GridColumn, Label } from '../grid/types.ts'
 import { at, openShell, withMenu } from '../shell/test-support.ts'
@@ -17,7 +17,17 @@ import {
   type Handler,
 } from '../test/harness.tsx'
 import './designing.ts'
-import { DESIGN, EFFECT, LIFT_COLUMNS, standing, undoOf, type Archived } from './test-design.ts'
+import { draftOf, layoutAfter } from './layout-draft.ts'
+import {
+  arrangeEffect,
+  DESIGN,
+  EFFECT,
+  layoutOf,
+  LIFT_COLUMNS,
+  standing,
+  undoOf,
+  type Archived,
+} from './test-design.ts'
 import { nameEffect, PAGE } from './test-run.ts'
 
 // "Tabloyu düzenle" over the page of a table, with a server that keeps what is done to it.
@@ -36,6 +46,7 @@ export const COLUMN = (field: string, version = 1): string =>
 export const ARCHIVE = `POST ${under}/views/lift_list/columns/archive`
 export const RESTORE = `POST ${under}/views/lift_list/columns/restore`
 export const ARCHIVED = `GET ${under}/views/lift_list/archived-columns?person=${user.id}`
+export const ARRANGE = `POST ${under}/views/lift_list/layout`
 export const REVERT = `POST ${under}/views/lift_list/columns/revert`
 export const ROWS = `POST ${under}/records/lift/query`
 export const COUNT = `POST ${under}/records/lift/count`
@@ -50,6 +61,8 @@ export interface Asked {
   readonly column: NewColumn
   readonly field: string
   readonly label: string
+  readonly order: readonly string[]
+  readonly hidden: readonly string[]
   readonly confirmed: boolean
 }
 /** What the server has by now. */
@@ -63,6 +76,11 @@ export interface Now {
   /** Those that were taken away, the last one first. */
   gone: readonly Archived[]
   isOutdated: boolean
+  layout: TableLayout
+  /** What the summary of another arrangement says besides. */
+  effect: Partial<ArrangeEffect>
+  /** How this person has the table on their own screen. */
+  own: Arrangement
   form: object | null
   /** Who is signed in. */
   person: string
@@ -86,6 +104,9 @@ export function server(first: Partial<Now>): {
       undo: null,
       gone: [],
       isOutdated: false,
+      layout: layoutOf(first.columns ?? LIFT_COLUMNS),
+      effect: {},
+      own: AS_DEFINED,
     },
     ...{ form: null, person: user.id },
     ...first,
@@ -183,11 +204,34 @@ export function server(first: Partial<Now>): {
         now.undo = { ...undoOf(id), is: 'restore', label }
         return done(id, 201, field)(body)
       }),
+      [ARRANGE]: forWhom((body) => {
+        const { id, baseVersionId, order, hidden, confirmed } = body as Asked
+        if (now.undo?.patchId === id) return done(id, 200, '')(body)
+        if (baseVersionId !== base()) return fail(409, 'definition_changed')(body)
+        const before = draftOf(now.layout).hidden
+        const named = (is: (path: string) => boolean): TableLayout['columns'] =>
+          now.layout.columns.filter(({ path }) => is(path))
+        const effect = arrangeEffect({
+          hidden: named((path) => hidden.includes(path) && !before.includes(path)),
+          shown: named((path) => !hidden.includes(path) && before.includes(path)),
+          ...now.effect,
+        })
+        if (!confirmed) return ok({ result: 'effect', effect })(body)
+        now.version += 1
+        now.layout = layoutAfter(now.layout, { order, hidden })
+        const { moved } = effect
+        const counts = { moved: moved.length, hidden: effect.hidden.length }
+        now.undo = {
+          ...{ ...undoOf(id), is: 'arrange', label: {} },
+          counts: { ...counts, shown: effect.shown.length },
+        }
+        return done(id, 201, '')(body)
+      }),
       [VIEW]: (body) =>
         ok({
           ...{ id: 'lift_list', stamp: stamp(), person: user.id, recordType: 'lift' },
           ...{ label: named('Asansör listesi'), edit: 'inline', lists: {}, filters: [], saved: [] },
-          ...{ sort: [], waits: null, form: now.form, arrangement: AS_DEFINED },
+          ...{ sort: [], waits: null, form: now.form, arrangement: now.own },
           ...{
             columns: now.columns.filter(({ path }) => isHere(path)).map(called),
             ...(now.mayDesign ? { design: true } : {}),
@@ -204,7 +248,7 @@ export function server(first: Partial<Now>): {
           ...{ ...DESIGN, baseVersionId: base(), isOutdated: now.isOutdated, undo: now.undo },
           archived: now.gone.length,
           places: [...DESIGN.places, ...now.columns.flatMap(placeOf)],
-          columns: listed(),
+          ...{ columns: listed(), layout: now.layout },
         })(body),
       [ADD]: forWhom((body) => {
         const { id, baseVersionId, column, confirmed } = body as Asked
@@ -229,7 +273,8 @@ export function server(first: Partial<Now>): {
           now.undo = null
           return done(id, 201, last?.field)(body)
         }
-        if (is === 'rename') now.names = {}
+        if (is === 'arrange') now.layout = layoutOf(now.columns)
+        else if (is === 'rename') now.names = {}
         else now.columns = LIFT_COLUMNS
         now.undo = null
         return done(id, 201, is === 'rename' ? 'load' : FIELD)(body)

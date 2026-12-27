@@ -7,7 +7,7 @@ import { DESIGN, GONE, no, undoOf, yes } from './test-design.ts'
 import { at, everywhere, LONG, opened, PAGE, settle, world, type World } from './test-run.ts'
 
 // Taking a column away and bringing it back (decision 0031, "6b-2'nin tarifi", Adım 7 and K31), without their looks:
-// they go the one way every change goes. The first part asks the same of all four.
+// they go the one way every change goes. The first part asks the same of all five.
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -102,6 +102,22 @@ const WAYS: Readonly<Record<Change['is'], Way>> = {
       answers: ({ restores }) => restores as ApiResult<never>[],
     },
     ...{ work: 'restoring', done: 'restored' },
+  },
+  arrange: {
+    to: async () => {
+      const one = await opened()
+      one.run.showLayout()
+      one.run.arrange({ is: 'move', place: { block: 'built' }, at: 0 })
+      one.run.arrange({ is: 'show', paths: ['load'], isShown: false })
+      one.run.next()
+      await settle()
+      return one
+    },
+    ...{
+      sent: ({ arranged }) => arranged,
+      answers: ({ arranges }) => arranges as ApiResult<never>[],
+    },
+    ...{ work: 'arranging', done: 'arranged' },
   },
 }
 const agreedTo = (sent: readonly Sent[]): readonly boolean[] => sent.map((one) => one.confirmed)

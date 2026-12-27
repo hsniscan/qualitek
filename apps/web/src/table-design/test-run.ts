@@ -6,16 +6,20 @@ import type {
   ColumnPage,
   RenamedColumn,
   ArchivedColumns,
+  ArrangedColumns,
   RenameEffect,
   StandingColumn,
   TableDesign,
 } from '../api/views-client.ts'
+import { AS_DEFINED, type Arrangement } from '../grid/columns/arrangement.ts'
 import type { Label } from '../grid/types.ts'
 import { named } from '../test/fixtures.ts'
 import { createDesignRun } from './design-run.ts'
 import type { DesignRun, DesignSeen } from './design-state.ts'
+import { draftOf, layoutAfter, movesIn } from './layout-draft.ts'
 import {
   applied,
+  arrangeEffect,
   DESIGN,
   EFFECT,
   GONE,
@@ -48,12 +52,23 @@ export interface AskedStanding {
   readonly label?: string
   readonly confirmed: boolean
 }
+export interface AskedLayout {
+  readonly id: string
+  readonly baseVersionId: string
+  readonly order: readonly string[]
+  readonly hidden: readonly string[]
+  readonly confirmed: boolean
+}
 export interface World {
   readonly run: DesignRun
   readonly added: Asked[]
   readonly renamed: AskedName[]
   readonly removed: AskedStanding[]
   readonly returned: AskedStanding[]
+  readonly arranged: AskedLayout[]
+  readonly arranges: ApiResult<ArrangedColumns>[]
+  /** How the person has the table on their own screen. */
+  readonly own: { arrangement: Arrangement }
   /** How often the list of those taken away was read. */
   readonly archiveReads: () => number
   /** Of which columns the page was asked for. */
@@ -107,15 +122,18 @@ export function world(at: string | null = 'load', before: readonly Archived[] = 
   const [pages, renames]: [World['pages'], World['renames']] = [[], []]
   const renamed: AskedName[] = []
   const asked: World['columns'][number][] = []
+  const [arranged, arranges]: [AskedLayout[], World['arranges']] = [[], []]
+  const own: World['own'] = { arrangement: AS_DEFINED }
   /** As the server has them. */
   let columns = DESIGN.columns
+  let { layout } = DESIGN
   const added: Asked[] = []
   const reverted: { readonly id: string; readonly patchId: string }[] = []
   const run = createDesignRun({
     read: () => {
       reads += 1
       return Promise.resolve(
-        designs.shift() ?? yes({ ...DESIGN, columns, undo, archived: gone.length }),
+        designs.shift() ?? yes({ ...DESIGN, columns, layout, undo, archived: gone.length }),
       )
     },
     add: (asked) => {
@@ -175,11 +193,33 @@ export function world(at: string | null = 'load', before: readonly Archived[] = 
       undo = { ...undoOf(id), is: 'restore', label }
       return Promise.resolve(yes({ result: 'applied', change: applied(id, { field }) }))
     },
+    arrange: (one) => {
+      arranged.push(one)
+      const told = arranges.shift()
+      if (told !== undefined) return Promise.resolve(told)
+      const { id, order, hidden, taken = [], confirmed } = one
+      const named = (paths: readonly string[]): TableDesign['layout']['columns'] =>
+        layout.columns.filter(({ path }) => paths.includes(path))
+      const moved = named([...movesIn(layout, { order, hidden, taken }).blocks])
+      const before = draftOf(layout).hidden
+      const effect = arrangeEffect({
+        moved: moved.map((column) => ({ ...column, after: null })),
+        hidden: named(hidden.filter((path) => !before.includes(path))),
+        shown: named(before.filter((path) => !hidden.includes(path))),
+      })
+      if (!confirmed) return Promise.resolve(yes({ result: 'effect', effect }))
+      layout = layoutAfter(layout, { order, hidden })
+      const { moved: m, hidden: h, shown } = effect
+      const counts = { moved: m.length, hidden: h.length, shown: shown.length }
+      undo = { ...undoOf(id), is: 'arrange', label: {}, counts }
+      return Promise.resolve(yes({ result: 'applied', change: applied(id, { field: '' }) }))
+    },
     revert: (asked) => {
       reverted.push(asked)
       const told = reverts.shift()
       if (told !== undefined) return Promise.resolve(told)
       const { is, was } = undo ?? {}
+      if (is === 'arrange') layout = DESIGN.layout
       if (is === 'rename')
         columns = columns.map((now) =>
           now.field === 'load' ? { ...now, label: was ?? now.label } : now,
@@ -190,6 +230,7 @@ export function world(at: string | null = 'load', before: readonly Archived[] = 
     },
     nameOf: ({ label }) => label['tr'] ?? '',
     columns: () => LIFT_COLUMNS,
+    arrangement: () => own.arrangement,
     at,
     onChanged: () => {
       changes += 1
@@ -201,6 +242,7 @@ export function world(at: string | null = 'load', before: readonly Archived[] = 
   return {
     ...{ run, added, reverted, designs, adds, reverts },
     ...{ renamed, columns: asked, pages, renames, removed, returned, archives, restores, lists },
+    ...{ arranged, arranges, own },
     archiveReads: () => archiveReads,
     ...{ changes: () => changes, reads: () => reads, others: () => others },
   }

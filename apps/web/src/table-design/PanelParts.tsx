@@ -6,11 +6,30 @@ import type { DesignMessageKey, SayDesign } from './messages-design.ts'
 
 // What stands around the pages of the panel, and in place of them once it is only read.
 
-/** What was typed is of the page, whatever is asked for from it: a new column, a name, another name for one that comes back. */
-const pageOf = ({ returning, column }: DesignSeen): 'restore' | 'rename' | 'add' =>
-  returning !== null ? 'restore' : column !== null ? 'rename' : 'add'
-const LOCKED = { add: 'locked', rename: 'name_locked', restore: 'restore_locked' } as const
+/**
+ * What was typed is of the page, whatever is asked for from it: a new column, a name, another name for one that comes
+ * back, another order of all of them.
+ */
+const pageOf = ({
+  returning,
+  column,
+  arranging,
+}: DesignSeen): 'restore' | 'rename' | 'arrange' | 'add' =>
+  returning !== null
+    ? 'restore'
+    : column !== null
+      ? 'rename'
+      : arranging !== null
+        ? 'arrange'
+        : 'add'
+const LOCKED = {
+  add: 'locked',
+  rename: 'name_locked',
+  restore: 'restore_locked',
+  arrange: 'locked_plain',
+} as const
 const NOT_DONE = {
+  arrange: 'layout_leave_title',
   add: 'leave_title',
   rename: 'name_leave_title',
   restore: 'restore_leave_title',
@@ -18,10 +37,12 @@ const NOT_DONE = {
 /** By what is asked for: the words on the button, while it is saved, and what nobody knows when they leave then. */
 const AGREE: Readonly<Record<Change['is'], DesignMessageKey>> = {
   ...{ add: 'agree', rename: 'name_agree', archive: 'archive_agree', restore: 'restore_agree' },
+  arrange: 'layout_agree',
 }
 const UNKNOWN: Readonly<Record<Change['is'], DesignMessageKey>> = {
   ...{ add: 'leave_unknown_add', rename: 'name_leave_unknown' },
   ...{ archive: 'archive_leave_unknown', restore: 'restore_leave_unknown' },
+  arrange: 'layout_leave_unknown',
 }
 
 interface LockedProps {
@@ -57,6 +78,8 @@ interface ButtonsProps {
   readonly onUnname: () => void
   readonly onLeave: () => void
   readonly onNext: (event: { readonly preventDefault: () => void }) => void
+  /** From the order of the columns to the summary. */
+  readonly onArranged: () => void
 }
 
 /** Under the page. For a moment after another one has come they take no press. */
@@ -75,6 +98,22 @@ export function Buttons(props: ButtonsProps): ReactElement {
       <button type="button" className="button-primary" aria-disabled={isShut} onClick={onDrop}>
         {say('back')}
       </button>
+    )
+  if (stage === 'layout')
+    return (
+      <>
+        <button type="button" className="button-secondary" aria-disabled={isShut} onClick={onDrop}>
+          {say('cancel')}
+        </button>
+        <button
+          type="button"
+          className="button-primary"
+          aria-disabled={isShut}
+          onClick={props.onArranged}
+        >
+          {say('next')}
+        </button>
+      </>
     )
   if (stage === 'form' || stage === 'column' || stage === 'name')
     return (
@@ -133,7 +172,9 @@ interface QuestionProps {
 export function Question({ seen, say, onLeave, onStay }: QuestionProps): ReactElement {
   const { isUnsettled, stage } = seen
   const unknown = stage === 'list' ? 'leave_unknown_undo' : UNKNOWN[kindOf(seen)]
-  const notDone = NOT_DONE[pageOf(seen)]
+  const page = pageOf(seen)
+  const notDone = NOT_DONE[page]
+  const what = page === 'arrange' ? 'layout_leave_text' : 'leave_text'
   return (
     <ConfirmDialog
       title={say(isUnsettled ? 'leave_unknown_title' : notDone)}
@@ -143,7 +184,7 @@ export function Question({ seen, say, onLeave, onStay }: QuestionProps): ReactEl
       onConfirm={onLeave}
       onCancel={onStay}
     >
-      <p>{say(isUnsettled ? unknown : 'leave_text')}</p>
+      <p>{say(isUnsettled ? unknown : what)}</p>
     </ConfirmDialog>
   )
 }

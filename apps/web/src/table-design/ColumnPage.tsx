@@ -5,7 +5,7 @@ import { idList } from '../people/parts.tsx'
 import type { ColumnSeen } from './design-state.ts'
 import { filledText, fixedTexts, rolesText, typeText } from './design-text.ts'
 import { sayDesign } from './messages-design.ts'
-import { RemovalPart } from './RemovalPart.tsx'
+import { RemovalPart, type RemovalPartProps } from './RemovalPart.tsx'
 
 export interface ColumnPageProps {
   readonly t: Translate
@@ -25,6 +25,8 @@ export interface ColumnPageProps {
   readonly onNext: () => void
   readonly onRead: () => void
   readonly onRemove: () => void
+  readonly hiding: RemovalPartProps['hiding']
+  readonly onHide: () => void
 }
 
 /** The page of one column: its name, to be changed, and what is good to know before that. */
@@ -116,6 +118,7 @@ export function ColumnPage(props: ColumnPageProps): ReactElement {
       )}
       <RemovalPart
         {...{ t, locale, column, onRemove: props.onRemove, onRead: props.onRead }}
+        {...{ hiding: props.hiding, onHide: props.onHide }}
         isShut={isBusy || isQuiet}
       />
     </form>

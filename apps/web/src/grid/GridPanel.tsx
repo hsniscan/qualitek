@@ -94,6 +94,8 @@ export interface GridPanelProps {
   readonly arrangement?: Arrangement
   /** Told of every change of it, to keep it. */
   readonly onArrange?: (arrangement: Arrangement) => void
+  /** Told of how the table stands on the screen: as it is drawn first, and after every change. */
+  readonly onArranged?: (arrangement: Arrangement) => void
   /** Tries again to keep the last change; null: it was kept. */
   readonly onKeepAgain?: (() => void) | null
   /** Undefined: this person writes nothing here, or what it takes is still on its way. */
@@ -125,7 +127,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   const { notice, written = 0 } = props
   const { sort = null, onSort, onClear = null, place, onPlace, onArrange, onKeepAgain } = props
   const { writes, onFind = null, newRow = null } = props
-  const { onDesign, leadTo = null, onLed } = props
+  const { onDesign, leadTo = null, onLed, onArranged } = props
   const { lists } = view
   const context = useMemo<CellContext>(() => ({ t, locale, lists }), [t, locale, lists])
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -139,6 +141,9 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     },
     [onArrange],
   )
+  useEffect(() => {
+    onArranged?.(arrangement)
+  }, [arrangement, onArranged])
   const columns = useMemo(
     () => arrangedColumns(view.columns, arrangement),
     [view.columns, arrangement],

@@ -10,6 +10,7 @@ import {
 } from 'react'
 import type { TableView } from '../api/views-client.ts'
 import type { CellContext } from '../grid/cell-value.ts'
+import type { Arrangement } from '../grid/columns/arrangement.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { useDesignPanel, type TableDesigner } from './use-design-panel.tsx'
@@ -17,7 +18,7 @@ import { useAddRecord, type AddRecord, type OpenedRecord } from './use-add-recor
 import { useOpenTarget, type OpenTarget } from './use-open-target.tsx'
 import { useRecordChange, type RecordChange } from './use-record-change.tsx'
 import type { TableClients } from './use-table.ts'
-import { useWhenRead } from './window-lock.ts'
+import { useLatest, useWhenRead } from './window-lock.ts'
 
 export interface TableWindowsProps {
   readonly t: Translate
@@ -61,6 +62,8 @@ export interface WindowsOfTable {
   readonly onOutdated: () => void
   /** What the table writes with, as soon as it does; null: it does no more. */
   readonly onWrites: (writes: CellWrites | null) => void
+  /** How the person has the table on their screen by now. It draws nothing anew, and keeps its identity. */
+  readonly onArranged: (arrangement: Arrangement) => void
 }
 
 const NEVER = (): (() => void) => () => undefined
@@ -101,8 +104,9 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
     ...{ context, records, projectId, person, table, writes },
     ...{ onOtherPerson, onSignInAgain, onOutdated },
   })
+  const { onArranged, arrangedNow } = useArrangedNow(view)
   const { window: designPanel, ...design } = useDesignPanel({
-    ...{ context, views: clients.views, projectId, person, table, timeZone },
+    ...{ context, views: clients.views, projectId, person, table, timeZone, arrangedNow },
     ...{ onRenew, onOtherPerson },
   })
   // As the table (WriteScreen.tsx): the session is somebody else's.
@@ -119,7 +123,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
       {children({
         ...{ context, added, outdated, onAdded, onOutdated, onWrites: setWrites, change },
         ...{ adding: adding.offer, openTarget: target.open, isTargetOpen: target.window !== null },
-        ...{ isAnyOpen, design },
+        ...{ isAnyOpen, design, onArranged },
       })}
       {halted === 'person_changed' ? null : (
         <>
@@ -131,6 +135,26 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
       )}
     </>
   )
+}
+
+/** Of a table that was read anew it is what came with it, until the table says otherwise. */
+function useArrangedNow(view: TableView): {
+  readonly onArranged: (arrangement: Arrangement) => void
+  readonly arrangedNow: () => Arrangement
+} {
+  const latest = useLatest(view)
+  const told = useRef<{ readonly of: TableView; readonly arrangement: Arrangement } | null>(null)
+  const onArranged = useCallback(
+    (arrangement: Arrangement) => {
+      told.current = { of: latest.current, arrangement }
+    },
+    [latest],
+  )
+  const arrangedNow = useCallback(() => {
+    const last = told.current
+    return last?.of === latest.current ? last.arrangement : latest.current.arrangement
+  }, [latest])
+  return { onArranged, arrangedNow }
 }
 
 function useCount(): readonly [number, () => void] {
