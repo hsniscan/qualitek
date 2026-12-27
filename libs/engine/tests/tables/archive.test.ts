@@ -221,6 +221,38 @@ describe('what another module adds to a table', () => {
       }
   })
 
+  it('stands where it stood also when it went twice, with each of its fields', () => {
+    const modules = ['m1', 'm2', 'm3', 'm4', 'm5']
+    const fields = modules.flatMap((module) => ['a', 'b'].map((one) => [module, module + one]))
+    const all = Object.keys(JOINTS['roles'] as object)
+    const base = change(
+      JOINTS,
+      ...modules.map((module, i) => ({
+        at: ['modules', module],
+        set: { label: named(module), package: 'base', order: 10 + i, requires: ['jobs'], menu: [] },
+      })),
+      ...all.map((id) => ({
+        at: ['roles', id, 'modules'],
+        set: [...(get(get(JOINTS['roles'], id), 'modules') as string[]), ...modules],
+      })),
+      ...fields.map(([module = '', id = '']) => ({
+        at: ['record_types', 'joint', 'fields', id],
+        set: { ...TEXT, module, label: named(id) },
+      })),
+      {
+        at: ['views', 'joints', 'extensions'],
+        set: modules.map((module) => ({ module, fields: [`${module}a`, `${module}b`] })),
+      },
+    )
+    expect(validateDefinition(base)).toEqual([])
+    const steps = '-m3a -m3b +m3a -m3a -m4b -m4a -m5a -m5b +m3a +m4a +m5a +m3b +m4b +m5b'.split(' ')
+    const end = steps.reduce(
+      (d, step) => (step.startsWith('+') ? returned : gone)(d, step.slice(1)),
+      base,
+    )
+    expectSameDefinition(end, base)
+  })
+
   it('keeps the column when the filter of another would go with it', () => {
     const base = extended({ module: 'site', fields: ['one'], filters: ['one', 'two'] })
     const place = { kind: 'screen', where: 'views.joints.extensions[0]' }
