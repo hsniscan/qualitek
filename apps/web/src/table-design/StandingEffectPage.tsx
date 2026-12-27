@@ -29,11 +29,13 @@ export function StandingEffectPage(props: StandingEffectPageProps): ReactElement
       <p>{say('ends_install')}</p>
     </div>
   ) : null
-  if (effect.kind === 'archive')
+  if (effect.kind === 'archive') {
+    // Nobody writes in a column the program works out, and nothing of it is counted.
+    const isWritten = column?.page?.filled !== null
     return (
       <div className="design-effect">
         <Part title={countedText(column, locale)}>
-          <p>{say('archive_kept')}</p>
+          {isWritten ? <p>{say('archive_kept')}</p> : null}
           {column?.page === null && !column.isReading ? (
             <button type="button" className="button-secondary" onClick={onRead}>
               {say('read_again')}
@@ -43,15 +45,18 @@ export function StandingEffectPage(props: StandingEffectPageProps): ReactElement
         <Part title={say('archive_where')}>
           <p>{goesFrom(effect, locale)}</p>
         </Part>
-        <Part title={say('archive_writing')}>
-          <p>{say('archive_writing_text')}</p>
-        </Part>
+        {isWritten ? (
+          <Part title={say('archive_writing')}>
+            <p>{say('archive_writing_text')}</p>
+          </Part>
+        ) : null}
         <Part title={say('archive_later')}>
           <p>{say('archive_later_text')}</p>
         </Part>
         {ends}
       </div>
     )
+  }
   const { label, sees, hidden, skipped } = effect
   return (
     <div className="design-effect">

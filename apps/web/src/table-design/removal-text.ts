@@ -67,6 +67,7 @@ export function countText(filled: number | null, locale: Locale): string {
   const say = sayDesign(locale)
   if (filled === null) return say('in_computed')
   if (filled === 0) return say('in_no_record')
+  if (filled === 1) return say('in_one_record')
   return say('in_records', { n: numberText(filled, locale, undefined) })
 }
 /** The same of the column whose page is still read. */
@@ -118,6 +119,7 @@ export function archivedText({ type, unit, filled }: ArchivedColumn, locale: Loc
   if (filled === null) return what === '' ? say('in_computed') : what
   if (what === '') return countText(filled, locale)
   if (filled === 0) return say('archived_empty', { type: what })
+  if (filled === 1) return say('archived_one', { type: what })
   return say('archived_filled', { type: what, n: numberText(filled, locale, undefined) })
 }
 /** Who took it away and when; only when, where they have no name here any more. */

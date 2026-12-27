@@ -1,7 +1,7 @@
 import type { ErrorCode } from '../api/contract.ts'
 import { askSurely } from '../modules/sure-request.ts'
 import type { Desk } from './design-desk.ts'
-import type { DesignRunOptions, Said, Undo } from './design-state.ts'
+import { withoutColumn, type DesignRunOptions, type Said, type Undo } from './design-state.ts'
 
 // Taking the last change of a table back (decision 0031, section 5): the one whose name was read beside the button, and
 // no other. Sent again after an answer that was lost, it is the same request.
@@ -43,13 +43,16 @@ export function createTakeBack(desk: Desk, { revert }: Pick<DesignRunOptions, 'r
       const { versionId, field } = outcome.data
       const { design, added } = seen()
       undoing = null
+      // Its row would open a page of a column that is not there.
+      const isGone = kind === 'add' || kind === 'restore'
+      const left = design && isGone ? withoutColumn(design, field) : design
       turnTo('list', {
         isUnsettled: false,
         done: { was: 'undone', kind, label, old, field, patchId },
         // The column whose name went back is still there.
         added: kind === 'add' && added === field ? null : added,
         from: null,
-        design: design && { ...design, baseVersionId: versionId, undo: null },
+        design: left && { ...left, baseVersionId: versionId, undo: null },
       })
       desk.changed()
       void desk.read()

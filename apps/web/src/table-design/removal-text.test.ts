@@ -3,7 +3,14 @@ import type { KeptBy } from '../api/contract.ts'
 import type { Label } from '../grid/types.ts'
 import { translator } from '../messages.ts'
 import { named } from '../test/fixtures.ts'
-import { archivedText, comesBackTo, goesFrom, keptLines, takenText } from './removal-text.ts'
+import {
+  archivedText,
+  comesBackTo,
+  countText,
+  goesFrom,
+  keptLines,
+  takenText,
+} from './removal-text.ts'
 import { GONE, standing } from './test-design.ts'
 
 // The sentences about a column that is taken away or comes back (decision 0031, "6b-2'nin tarifi", Adım 7).
@@ -105,12 +112,19 @@ describe('one that was taken away', () => {
   it.each([
     [{}, 'Metin, 312 kayıtta dolu'],
     [{ filled: 1248 }, 'Metin, 1.248 kayıtta dolu'],
+    [{ filled: 1 }, 'Metin, 1 kayıtta dolu'],
     [{ type: 'date', filled: 0 }, 'Tarih, boş'],
     [{ type: 'number', unit: 'kg' }, 'Sayı, kg, 312 kayıtta dolu'],
     [{ type: 'computed', filled: null }, 'Program hesaplar'],
     [{ type: 'unheard_of' }, '312 kayıtta dolu'],
   ])('%o', (part, text) => {
     expect(archivedText({ ...GONE, ...part }, 'tr')).toBe(text)
+  })
+
+  it('one record is not said as many', () => {
+    expect(countText(1, 'en')).toBe('Filled in in 1 record')
+    expect(countText(2, 'en')).toBe('Filled in in 2 records')
+    expect(archivedText({ ...GONE, filled: 1 }, 'en')).toMatch(/ in 1 record$/u)
   })
 
   it('by whom and when, or only when', () => {

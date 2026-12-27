@@ -15,6 +15,7 @@ import { createDesk, MOST_AGAIN } from './design-desk.ts'
 import {
   ARCHIVED,
   isOfName,
+  withoutColumn,
   type Change,
   type DesignRun,
   type DesignRunOptions,
@@ -71,13 +72,7 @@ function designAfter(
   // Where a column stands that was added or came back is only read.
   if (undo.is === 'add') return next
   if (undo.is === 'restore') return { ...next, archived: Math.max(0, design.archived - 1) }
-  if (undo.is === 'archive')
-    return {
-      ...next,
-      archived: design.archived + 1,
-      places: design.places.filter(({ after }) => after !== field),
-      columns: design.columns.filter((one) => one.field !== field),
-    }
+  if (undo.is === 'archive') return { ...withoutColumn(next, field), archived: design.archived + 1 }
   const { label } = undo
   return {
     ...next,

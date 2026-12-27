@@ -542,6 +542,31 @@ describe('what was done is taken back', () => {
     expect(changeOf(one.run.seen())).toMatchObject({ is: 'undone', kind, undo: null })
     expect(one.changes()).toBe(2)
   })
+
+  it('one that had come back is not in the list any more, before that is read', async () => {
+    const speed = { field: 'speed', place: 'speed', label: named('Hız') }
+    const one = await WAYS.restore.to()
+    const undo = undoOf('of-restore', false, 'Hız')
+    one.designs.push(
+      yes({
+        ...DESIGN,
+        columns: [...DESIGN.columns, speed],
+        undo: { ...undo, is: 'restore' as const },
+      }),
+    )
+    one.run.agree()
+    await settle()
+    const fields = (): unknown => one.run.seen().design?.columns.map(({ field }) => field)
+    expect(fields()).toContain('speed')
+    one.designs.push(new Promise(() => undefined))
+    one.reverts.push(
+      yes({ id: 'r', versionId: 'version-7', field: 'speed', at: '2026-12-26T10:00:00.000Z' }),
+    )
+    one.run.undo('of-restore')
+    await settle()
+    expect(one.run.seen().done).toMatchObject({ was: 'undone', kind: 'restore' })
+    expect(fields()).not.toContain('speed')
+  })
 })
 
 it('an answer that says it was done already ends it, whatever was asked', async () => {
