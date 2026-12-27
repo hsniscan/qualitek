@@ -346,6 +346,7 @@ Bugün rol değişikliğinde de olan kusurdur, bu yüzden önce ve ayrı çıkar
 - Kapanan sütunda aranan ad (`resolve` cevabı `unknown_field`) aynı kurala uyar; ayrılan hücrenin değeri sonraki yeni satıra gelmez.
 - **"Kod yazılmaz" denen yerde bir sayaç var** (`outdated`): yalnız kendiliğinden gelen değer kalktıysa listeye satır düşmez, tablo da yeniden okunmazdı; kişi her satırda kaydolmayan bir değer görürdü. Sayaç artınca tablo yeniden okunur.
 - Son yazılanı da listeden bırakılan satır, başlanmamış satır gibi kendiliğinden kalkar.
+- **Ayrılan hücre satırının numarasını da taşır** (`grid/write/row-number.ts`, denetimin bulgusu): tablo tam bu yüzden yeniden okunur ve kaydın sayfası gelene kadar numarasını kimse bilmez. Numara değiştikçe (yazılınca, geri alınınca, başkası değiştirince) yenilenir, sekme deposunda da durur. Yalnız numara hücresinin metnidir; bağlı kaydın adı (izometri) saklanmaz.
 
 ### Adım 2: ad değiştirme, hesap ve sunucu
 
@@ -705,6 +706,7 @@ Sütun türünü değiştirme; zorunluluk ve varsayılan; formül ve toplam; dos
 ## Bilinen sınırlar
 
 - Boş sütun geri alınırken başkası ona yazıyorsa hücresindeki metin "kaydedilmedi" listesine düşer; yeni satırda doldurduysa da öyle, satır onsuz kaydolur. Satıra kişi yalnız o sütunu yazdıysa satır kaydolmaz: başka bir hücreyi doldurur ya da satırdan vazgeçer.
+- Ayrılan hücrede **listeden seçilmiş** ad, tablo yeniden okununca "Listeden seçtiğiniz kayıt" olur ve kopyalanamaz: seçilen ad saklanmaz (karar 0024 §4), kapanan sütunun adını sunucu da söylemez. Elle yazılıp bulunan ad durur ve kopyalanır.
 - Yoldaki satıra yazılan yeni bağ, yanında kapanmış bir sütunu da değiştiriyorsa (karar 0024 §5.1) değişikliğin tümü reddedilir ve listeye düşer; ayrılma yalnız satırın açılışındadır.
 - Projeden bütünüyle çıkarılan kişide sayfa gider, açık pencere ve yazılan da; hiçbir şey söylenmez. Başka sayfaya geçince ve başka kişi oturum açınca da pencere gider: "Değiştir"de kaydedilmediği yalnız aynı tablo yeniden açılınca söylenir, eklemede ve hücreden açmada söylenmez.
 - Oturum başka kişiye geçmiş, ama hem kimliği soran istek hem tablonun okunması ağ hatası veriyorsa okunmuş değerli pencere kalır: başka kişi olduğunu kimse söyleyememiştir. Tablosu kapanmış, kilitli pencere de kimliği soran istek cevap alana kadar durur; içinde yalnız önceki kişinin yazdıkları vardır.
