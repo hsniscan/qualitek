@@ -67,6 +67,8 @@ export function refusalReply(refusal: TableRefusal): ProjectErrorReply {
       const fields = refusal.problems.map(({ at, rule }) => ({ field: at, rule }))
       return failureReply('validation_failed', { details: { fields } })
     }
+    case 'column_name_taken':
+      return failureReply('column_name_taken', { details: { takenIn: refusal.takenIn } })
     case 'table_full':
       return failureReply('table_full', { details: { limit: refusal.limit } })
     default:

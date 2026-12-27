@@ -8,7 +8,7 @@ import { entries, get, keys, strings } from '@qualitek/definition/json'
 import { labelOf, stepNames } from '../access/column-names.ts'
 import type { Label } from '../access/column-names.ts'
 import type { CompiledAccess } from '../access/types.ts'
-import type { TableColumn } from '../access/view-compile.ts'
+import type { CompiledTable, TableColumn } from '../access/view-compile.ts'
 import { groupColumns } from '../access/view-columns.ts'
 import { foldKey } from '../records/model/fold.ts'
 
@@ -39,13 +39,20 @@ export function readsField({ steps, place }: TableColumn, { type, field }: Field
   return isIt && last.item === null && last.index === null && place === null
 }
 
-/**
- * Every name one of the fields goes by, and every heading that stands over a column alone. `without`: a field that is given
- * another name, whose own names do not count.
- */
-function namesOf(
+/** What has a name already: a table that shows it over a column, or records whose tables do not. */
+export interface TakenIn {
+  readonly kind: 'table' | 'records'
+  /** What the table is called, or the kind of record. */
+  readonly label: Label
+}
+
+/** What stands over a column alone. */
+const headingsOf = ({ name, longName, label, top }: TableColumn): readonly Label[] =>
+  top === null ? [name, longName, label] : [name, longName]
+
+/** Every name one of the fields goes by. */
+function fieldNames(
   definition: JsonObject,
-  { tables }: CompiledAccess,
   type: string,
   without: FieldOf | null,
 ): readonly Label[] {
@@ -54,10 +61,6 @@ function namesOf(
   const groups = keys(get(def, 'field_groups')).flatMap((group) =>
     groupColumns(definition, type, group, null, null),
   )
-  const columns = [...tables.values()]
-    .filter(({ recordType }) => recordType === type)
-    .flatMap((table) => [...table.columns, ...table.others])
-    .filter((column) => without === null || !readsField(column, without))
   return [
     ...entries(get(def, 'fields')).flatMap(([id, field]) =>
       without?.type === type && without.field === id
@@ -65,24 +68,52 @@ function namesOf(
         : [labelOf(field), ...placeNames(field).map(({ full }) => full)],
     ),
     ...groups.flatMap(({ step }) => (step === undefined ? [] : [nameOf(step).full])),
-    ...columns.flatMap(({ name, longName, label, top }) =>
-      top === null ? [name, longName, label] : [name, longName],
-    ),
   ]
 }
 
-export function isNameTaken(
+export interface NameAsked {
+  /** Of the records whose tables are looked at. */
+  readonly type: string
+  readonly label: Label
+  /** The table somebody is at. */
+  readonly view: string
+  /** A field that is given another name: its own names do not count. */
+  readonly without?: FieldOf
+}
+
+/** Where the name is in use, as the person can find it: a table before what no table shows. Null: it is free. */
+export function takenIn(
   definition: JsonObject,
-  compiled: CompiledAccess,
-  type: string,
-  label: Label,
-  without: FieldOf | null = null,
-): boolean {
-  const names = namesOf(definition, compiled, type, without)
-  return Object.entries(label).some(([language, name]) => {
-    const wanted = looks(name)
-    return names.some(
-      (one) => Object.hasOwn(one, language) && looks(one[language] ?? '') === wanted,
+  { tables }: CompiledAccess,
+  { type, label, view, without }: NameAsked,
+): TakenIn | null {
+  const wanted = Object.entries(label).map(([language, name]) => [language, looks(name)] as const)
+  const isAmong = (names: readonly Label[]): boolean =>
+    names.some((one) =>
+      wanted.some(
+        ([language, name]) => Object.hasOwn(one, language) && looks(one[language] ?? '') === name,
+      ),
     )
-  })
+  const isUsedBy = (columns: readonly TableColumn[]): boolean =>
+    isAmong(
+      columns
+        .filter((column) => without === undefined || !readsField(column, without))
+        .flatMap(headingsOf),
+    )
+  const own = [...tables.values()].filter(({ recordType }) => recordType === type)
+  /** The one they are at, then one where the two would stand side by side. */
+  const nearness = ({ id, columns }: CompiledTable): number => {
+    if (id === view) return 2
+    return without !== undefined && columns.some((column) => readsField(column, without)) ? 1 : 0
+  }
+  const table = own
+    .toSorted((a, b) => nearness(b) - nearness(a))
+    .find(({ columns }) => isUsedBy(columns))
+  if (table !== undefined) return { kind: 'table', label: table.label }
+  const isUsed =
+    isAmong(fieldNames(definition, type, without ?? null)) ||
+    own.some(({ others }) => isUsedBy(others))
+  return isUsed
+    ? { kind: 'records', label: labelOf(get(get(definition, 'record_types'), type)) }
+    : null
 }

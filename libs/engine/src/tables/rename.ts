@@ -14,8 +14,8 @@ import { readersOf } from './effect.ts'
 import type { NamedRole } from './effect.ts'
 import { finish } from './finish.ts'
 import type { TablePatch } from './finish.ts'
-import { isNameTaken, namesIn, readsField } from './names.ts'
-import type { FieldOf } from './names.ts'
+import { namesIn, readsField, takenIn } from './names.ts'
+import type { FieldOf, TakenIn } from './names.ts'
 import { ownColumns } from './own-columns.ts'
 import { inlineTable } from './places.ts'
 import { refused } from './refusal.ts'
@@ -87,21 +87,23 @@ function ownColumn(
 }
 
 /**
- * Whether one of the tables would have two columns that look the same: asked of the records of the field, and of those
+ * Where two columns would look the same: asked of the records of the field, and of those
  * whose tables show it past a link, where it stands alone in the heading as well.
  */
-function isTaken(
+function takenBeside(
   definition: JsonObject,
   compiled: CompiledAccess,
   at: FieldOf,
-  label: Label,
-): boolean {
+  asked: { readonly label: Label; readonly view: string },
+): TakenIn | null {
   const beyond = [...compiled.tables.values()].flatMap(({ recordType, columns, others }) =>
     [...columns, ...others].some((column) => readsField(column, at)) ? [recordType] : [],
   )
-  return [...new Set([at.type, ...beyond])].some((type) =>
-    isNameTaken(definition, compiled, type, label, at),
-  )
+  for (const type of new Set([at.type, ...beyond])) {
+    const taken = takenIn(definition, compiled, { ...asked, type, without: at })
+    if (taken !== null) return taken
+  }
+  return null
 }
 
 /** The labels of the tables in which a name is another one. */
@@ -129,7 +131,8 @@ export function planRenameColumn(
   const label = namesIn(definition, name)
   const was = labelOf(def)
   if (jsonEqual({ ...was, ...label }, { ...was })) return invalid('label', 'same')
-  if (isTaken(definition, compiled, at, label)) return refused({ code: 'column_name_taken' })
+  const taken = takenBeside(definition, compiled, at, { label, view: asked.view })
+  if (taken !== null) return refused({ code: 'column_name_taken', takenIn: taken })
   const path = ['record_types', at.type, 'fields', at.field, 'label']
   const done = finish(definition, setIn(definition, path, label))
   if (!done.ok) return done

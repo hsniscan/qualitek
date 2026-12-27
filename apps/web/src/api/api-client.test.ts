@@ -116,6 +116,22 @@ describe('createApiClient.request', () => {
     })
   })
 
+  it('reads where a name is in use, and only of a name that is taken', async () => {
+    const takenIn = { kind: 'table', label: { tr: 'Kaynaklar', en: 'Welds' } }
+    const answered = async (code: string, details: object): Promise<unknown> => {
+      const fetchFn = (): Promise<Response> => Promise.resolve(failure(409, code, details))
+      const result = await createApiClient({ fetchFn }).request('POST', '/x', dataSchema, {})
+      return result.ok ? null : result.error
+    }
+    expect(await answered('column_name_taken', { takenIn })).toMatchObject({ takenIn })
+    for (const [code, details] of [
+      ['column_name_taken', {}],
+      ['column_name_taken', { takenIn: { ...takenIn, kind: 'elsewhere' } }],
+      ['column_in_use', { takenIn }],
+    ] as const)
+      expect(await answered(code, details)).not.toHaveProperty('takenIn')
+  })
+
   it('reads retryAfterSeconds from too_many_attempts', async () => {
     const client = createApiClient({
       fetchFn: () => Promise.resolve(failure(429, 'too_many_attempts', { retryAfterSeconds: 61 })),

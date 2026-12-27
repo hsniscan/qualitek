@@ -51,7 +51,7 @@ export async function isColumnUsed(
 
 /** What stands in rows of its own, not in the record, and what the program works out. */
 const NOT_COUNTED: ReadonlySet<string> = new Set(['computed', 'rollup', 'table', 'link'])
-/** A name in SQL is cut after this many bytes; a field may have one letter more. */
+/** A name in SQL is cut after this many letters (an id has none of two bytes); a field may have one letter more. */
 const LONGEST_NAME = 63
 
 export interface CountedField {
@@ -62,8 +62,9 @@ export interface CountedField {
 
 /**
  * How many records of the type that are not in the bin have a value in each of these fields, in their order; null: it is
- * not counted. Asked about the whole project, whatever the person may read: whoever is given the number may give
- * themselves that right. The records are read once for all fields: to look into each of them again for every field took
+ * not counted. Asked about the whole project, whatever the person may read: whoever may change the roles is told the name
+ * of every column on their page as well, and of what is written in one that is closed to them they learn this number and
+ * nothing more. No field is asked for twice. The records are read once for all fields: to look into each of them again for every field took
  * two to eight times as long (100,000 records, ten fields).
  */
 export async function filledCounts(

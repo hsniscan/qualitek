@@ -15,7 +15,7 @@ import { columnEffect } from './effect.ts'
 import type { ColumnEffect } from './effect.ts'
 import { finish } from './finish.ts'
 import type { TablePatch } from './finish.ts'
-import { isNameTaken, namesIn } from './names.ts'
+import { namesIn, takenIn } from './names.ts'
 import { isOutsideRole } from './outside-role.ts'
 import { inlineTable, placeOf, placesOf } from './places.ts'
 import { refused } from './refusal.ts'
@@ -106,8 +106,9 @@ export function planAddColumn(
   const place = placesOf(definition, table).find(({ after }) => after === column.after)
   if (place === undefined)
     return refused({ code: 'validation_failed', problems: [{ at: 'after', rule: 'enum' }] })
-  if (isNameTaken(definition, compiled, recordType, namesIn(definition, column.label)))
-    return refused({ code: 'column_name_taken' })
+  const label = namesIn(definition, column.label)
+  const taken = takenIn(definition, compiled, { type: recordType, label, view })
+  if (taken !== null) return refused({ code: 'column_name_taken', takenIn: taken })
   if (table.columns.length >= MAX_COLUMNS)
     return refused({ code: 'table_full', limit: MAX_COLUMNS })
 
