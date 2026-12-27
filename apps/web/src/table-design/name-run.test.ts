@@ -31,7 +31,7 @@ const FIELD = 'load'
 /** On the page of the load, called "Yük" till now. */
 async function onPage(given?: World): Promise<World> {
   const one = await opened(given)
-  one.run.show(FIELD, 'Yük')
+  one.run.show(FIELD)
   await settle()
   return one
 }
@@ -59,7 +59,7 @@ describe('the page of a column', () => {
   it('is there at once with its name, and what else it shows comes after', async () => {
     const one = await opened()
     one.pages.push(new Promise(() => undefined))
-    one.run.show(FIELD, 'Yük')
+    one.run.show(FIELD)
     expect(one.run.seen()).toMatchObject({
       stage: 'column',
       column: { given: 'Yük', name: 'Yük', page: null, isReading: true },
@@ -73,7 +73,7 @@ describe('the page of a column', () => {
     const one = await opened()
     let answer: (page: ApiResult<ColumnPage>) => void = () => undefined
     one.pages.push(new Promise((resolve) => (answer = resolve)))
-    one.run.show(FIELD, 'Yük')
+    one.run.show(FIELD)
     one.run.name('Ağırl')
     const { turn } = one.run.seen()
     answer(yes(PAGE))
@@ -85,7 +85,7 @@ describe('the page of a column', () => {
 
   it('of a column whose name cannot be changed asks nothing, and nothing can be typed or asked for', async () => {
     const one = await opened()
-    one.run.show('group:parts', 'Parçalar')
+    one.run.show('group:parts')
     one.run.name('Başka')
     one.run.next()
     await settle()
@@ -116,7 +116,7 @@ describe('the page of a column', () => {
     one.pages.push(no('definition_changed'))
     await opened(one)
     one.designs.push(yes(NEWER))
-    one.run.show(FIELD, 'Yük')
+    one.run.show(FIELD)
     await settle()
     expect(one.columns.map(({ baseVersionId }) => baseVersionId)).toEqual([
       ...['version-1', 'version-9'],
@@ -138,7 +138,7 @@ describe('the page of a column', () => {
     one.pages.push(no('definition_changed'))
     await opened(one)
     one.designs.push(yes(without(FIELD)))
-    one.run.show(FIELD, 'Yük')
+    one.run.show(FIELD)
     await settle()
     expect(at(one)).toEqual({ stage: 'list', work: null, said: { is: 'gone' } })
     expect(one.changes()).toBe(1)
@@ -148,9 +148,9 @@ describe('the page of a column', () => {
     const one = await opened()
     let answer: (page: ApiResult<ColumnPage>) => void = () => undefined
     one.pages.push(new Promise((resolve) => (answer = resolve)))
-    one.run.show(FIELD, 'Yük')
+    one.run.show(FIELD)
     one.run.drop()
-    one.run.show('group:parts', 'Parçalar')
+    one.run.show('group:parts')
     answer(yes(PAGE))
     await settle()
     expect(one.run.seen().column).toMatchObject({ of: { place: 'group:parts' }, page: null })
@@ -241,6 +241,7 @@ describe('another name', () => {
     const one = await onPage()
     one.run.name(name)
     one.run.next()
+    await settle()
     expect(at(one).said).toEqual({ is: 'wrong', wrong: { at: 'label', rule } })
     expect(one.renamed).toEqual([])
     one.run.name('Ağırlık')
@@ -310,7 +311,7 @@ describe('another name', () => {
     const one = await opened()
     let answer: (page: ApiResult<ColumnPage>) => void = () => undefined
     one.pages.push(new Promise((resolve) => (answer = resolve)))
-    one.run.show(FIELD, 'Yük')
+    one.run.show(FIELD)
     one.run.name('Ağırlık')
     one.run.next()
     await settle()
@@ -382,6 +383,119 @@ describe('somebody else has changed the definition', () => {
       said: { is: 'wrong', wrong: { at: 'label', rule: 'same' } },
     })
     expect(one.run.seen().column?.of.label).toEqual(everywhere('Ağırlık'))
+  })
+})
+
+describe('the column is called something else than its page says', () => {
+  /** Somebody else gives it another name, and this page has not heard of it. */
+  const renamedByOther = async (given?: World): Promise<World> => {
+    const one = await onPage(given)
+    one.designs.push(yes(calledNow('Tonaj')))
+    return one
+  }
+
+  it('"Devam" over a name nobody has touched: the page takes the name of now before it says so', async () => {
+    const one = await renamedByOther()
+    one.run.next()
+    await settle()
+    expect(one.run.seen().column).toMatchObject({ given: 'Tonaj', name: 'Tonaj' })
+    expect(one.run.seen().column?.of.label).toEqual(everywhere('Tonaj'))
+    expect(at(one)).toEqual({
+      ...{ stage: 'column', work: null },
+      said: { is: 'wrong', wrong: { at: 'label', rule: 'same' } },
+    })
+    expect(one.renamed).toEqual([])
+  })
+
+  it('a name that was typed stays, and is asked for though it is that of before', async () => {
+    const one = await renamedByOther()
+    one.run.name('Yük')
+    one.run.next()
+    await settle()
+    expect(one.renamed).toMatchObject([{ label: 'Yük', baseVersionId: 'version-9' }])
+    expect(at(one).stage).toBe('effect')
+  })
+
+  it('back from the summary the old name can be given again', async () => {
+    const one = await onPage()
+    one.run.name('Ağırlık')
+    one.renames.push(no('definition_changed'))
+    one.designs.push(yes(calledNow('Tonaj')))
+    one.run.next()
+    await settle()
+    one.run.back()
+    expect(one.run.seen().column).toMatchObject({ given: 'Tonaj', name: 'Ağırlık' })
+    one.run.name('Yük')
+    one.run.next()
+    await settle()
+    expect(one.renamed.at(-1)).toMatchObject({ label: 'Yük', baseVersionId: 'version-9' })
+    expect(at(one).stage).toBe('effect')
+  })
+
+  it('the table under it hears of it: the name of now stands there, and what is typed stays', async () => {
+    const one = await renamedByOther()
+    const { turn } = one.run.seen()
+    one.run.renewed()
+    await settle()
+    expect(one.run.seen()).toMatchObject({ turn, column: { given: 'Tonaj', name: 'Tonaj' } })
+    one.run.name('Ton')
+    one.designs.push(yes(calledNow('Kütle')))
+    one.run.renewed()
+    await settle()
+    expect(one.run.seen().column).toMatchObject({ given: 'Kütle', name: 'Ton' })
+  })
+
+  it('and it is gone: they are led back, and that is said', async () => {
+    const one = await onPage()
+    one.designs.push(yes(without(FIELD)))
+    one.run.next()
+    await settle()
+    expect(at(one)).toEqual({ stage: 'list', work: null, said: { is: 'gone' } })
+  })
+
+  it('what it is called by now cannot be read: that is said, and not that it is the same', async () => {
+    const one = await onPage()
+    one.designs.push(no('network_error'))
+    one.run.next()
+    await settle()
+    expect(at(one)).toMatchObject({ stage: 'column', said: { error: { code: 'network_error' } } })
+  })
+
+  /** It was taken back, and nobody has heard so. */
+  const undoLost = async (): Promise<World> => {
+    const one = await opened()
+    const undo = { ...undoOf('patch-1', false, 'Notice'), is: 'rename' as const, was: named('Yük') }
+    one.designs.push(yes({ ...calledNow('Notice'), undo }))
+    one.run.renewed()
+    await settle()
+    one.reverts.push(no('network_error'), no('network_error'))
+    one.run.undo('patch-1')
+    await settle(LONG)
+    expect(one.run.seen().isUnsettled).toBe(true)
+    one.designs.push(yes(NEWER))
+    return one
+  }
+
+  it('after an undo whose answer was lost the page of the column says what it is called', async () => {
+    const one = await undoLost()
+    const before = one.changes()
+    one.run.show(FIELD)
+    expect(one.run.seen().column?.name).toBe('Notice')
+    await settle()
+    expect(one.run.seen()).toMatchObject({
+      ...{ stage: 'column', column: { given: 'Yük', name: 'Yük' }, isUnsettled: false },
+      design: { baseVersionId: 'version-9', undo: null },
+    })
+    expect(one.changes()).toBe(before + 1)
+  })
+
+  it('and "Sütun ekle" reads the list as well', async () => {
+    const one = await undoLost()
+    const before = one.reads()
+    one.run.begin()
+    await settle()
+    expect([one.reads(), at(one).stage]).toEqual([before + 1, 'form'])
+    expect(one.run.seen().design?.baseVersionId).toBe('version-9')
   })
 })
 

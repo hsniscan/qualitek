@@ -228,7 +228,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
             />
           ) : stage === 'column' && column !== null ? (
             <ColumnPage
-              {...{ t, locale, column, id: formId }}
+              {...{ t, locale, column, columns, id: formId }}
               wrong={at === null ? null : text}
               isBusy={work !== null}
               onName={run.name}
@@ -247,8 +247,8 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               isQuiet={quiet.isOn}
               onAdd={pressed(run.begin)}
               onRead={run.open}
-              onShow={(place, name) => {
-                if (!quiet.isNow()) run.show(place, name)
+              onShow={(place) => {
+                if (!quiet.isNow()) run.show(place)
               }}
             />
           )}

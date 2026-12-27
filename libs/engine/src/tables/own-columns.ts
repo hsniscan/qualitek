@@ -4,11 +4,17 @@
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { arr, get, has, isString, strings } from '@qualitek/definition/json'
-import { labelOf } from '../access/column-names.ts'
 import type { Label } from '../access/column-names.ts'
 import type { CompiledAccess } from '../access/types.ts'
 import type { CompiledTable, TableColumn } from '../access/view-compile.ts'
 import { inlineTable, labelAt, placeOf } from './places.ts'
+
+/**
+ * Why the name of a column cannot be changed here: it is the heading over several columns; the same field stands in
+ * several columns, once for each place of a link or item of a group; it is of a linked record; or the program keeps it,
+ * and no field of the definition does.
+ */
+export type FixedName = 'heading' | 'repeated' | 'linked' | 'program'
 
 export interface DesignColumn {
   /** Null: its name cannot be changed here. */
@@ -20,7 +26,9 @@ export interface DesignColumn {
   readonly isKey?: true
   /** Added in the project. */
   readonly isCustom?: true
-  /** Of a column that shows a field of a linked record: what those records are called, when it is renamed there. */
+  /** With a null field, and only there. */
+  readonly why?: FixedName
+  /** Of a column that shows a field of a linked record: the table in which it is renamed, the first one of the menu. */
   readonly of?: Label
 }
 
@@ -48,6 +56,13 @@ function linkedField({ steps, place }: TableColumn): { type: string; field: stri
   return { type: last.type, field: last.path }
 }
 
+function whyFixed(place: string, column: TableColumn | undefined): FixedName {
+  if (column === undefined || place.startsWith('group:')) return 'heading'
+  const last = column.steps.at(-1)
+  if (column.place !== null || last?.item != null || last?.index != null) return 'repeated'
+  return column.steps.length > 1 ? 'linked' : 'program'
+}
+
 /** From the left, then what other modules have added. Null: as `not_found` of planAddColumn. */
 export function designColumns(
   definition: JsonObject,
@@ -57,13 +72,11 @@ export function designColumns(
   const table = inlineTable(compiled, view)
   if (table === null) return null
   const own = ownColumns(definition, table)
-  const isRenamedThere = ({ type, field }: { type: string; field: string }): boolean =>
-    [...compiled.tables.values()].some(
-      (one) =>
-        one.recordType === type &&
-        one.edit === 'inline' &&
-        ownColumns(definition, one).includes(field),
-    )
+  // those of the menu, in its order
+  const tables = [...compiled.tables.values()].filter(({ edit }) => edit === 'inline')
+  const renamedIn = ({ type, field }: { type: string; field: string }): Label | undefined =>
+    tables.find((one) => one.recordType === type && ownColumns(definition, one).includes(field))
+      ?.label
   const places = [...listed(definition, table).map(placeOf), ...added(definition, table)]
   return [...new Set(places)].flatMap((place): readonly DesignColumn[] => {
     const label = labelAt(definition, table, place)
@@ -72,11 +85,9 @@ export function designColumns(
     const column = table.columns.find(({ path }) => path === place)
     if (!own.includes(place)) {
       const linked = column === undefined ? null : linkedField(column)
-      const of =
-        linked !== null && isRenamedThere(linked)
-          ? labelOf(get(get(definition, 'record_types'), linked.type))
-          : null
-      return [{ field: null, place, label, ...(of === null ? {} : { of }) }]
+      const of = linked === null ? undefined : renamedIn(linked)
+      const why = whyFixed(place, column)
+      return [{ field: null, place, label, why, ...(of === undefined ? {} : { of }) }]
     }
     const isCustom = get(get(fieldsOf(definition, table.recordType), place), 'custom') === true
     return [

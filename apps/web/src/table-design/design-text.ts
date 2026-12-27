@@ -55,6 +55,35 @@ export function rowText(
   return isCustom === true ? say('of_project', { type }) : type
 }
 
+const WHY_KEYS = {
+  repeated: 'fixed_repeated',
+  linked: 'fixed_linked',
+  program: 'fixed_program',
+} as const
+/** Why a column has a name that cannot be changed here: what is so, and what follows or is behind it. */
+export function fixedTexts(
+  { place, why, of }: DesignColumn,
+  columns: readonly GridColumn[],
+  locale: Locale,
+): readonly [string, string | null] {
+  const say = sayDesign(locale)
+  if (of !== undefined) return [say('fixed'), say('fixed_of', { name: labelText(of, locale, '') })]
+  if (why === undefined) return [say('fixed'), null]
+  if (why !== 'heading') return [say('fixed'), say(WHY_KEYS[why])]
+  const n = columnsAt(place, columns).length
+  const what = n > 1 ? say('fixed_heading', { n: String(n) }) : say('fixed_heading_plain')
+  return [what, say('fixed_heading_text')]
+}
+
+/** The names of roles in one line, in the order of the page "Roller". */
+export function rolesText(roles: ColumnEffect['sees'], { t, locale }: Words): string {
+  const { compare } = new Intl.Collator(locale, { numeric: true })
+  return roles
+    .map(({ role, label }) => labelText(label, locale, role))
+    .toSorted(compare)
+    .join(t('list_separator'))
+}
+
 /** In how many records the column is filled in; `n` is told apart, to stand out in the sentence. */
 export function filledText(
   filled: number | null,
@@ -73,7 +102,10 @@ export function changeText({ is, kind, label, old }: ChangeShown, locale: Locale
   const name = labelText(label, locale, '')
   if (kind === 'add')
     return say(is === 'last' ? 'last' : is === 'undone' ? 'undone' : 'added', { name })
-  if (is === 'undone') return say('name_undone', { name })
+  if (is === 'undone')
+    return old === null
+      ? say('name_undone_plain')
+      : say('name_undone', { was: labelText(old, locale, '') })
   if (old === null) return say('last_renamed_plain', { name })
   return say(is === 'last' ? 'last_renamed' : 'renamed', { name, was: labelText(old, locale, '') })
 }

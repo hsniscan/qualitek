@@ -39,9 +39,11 @@ export type Said =
 export interface ColumnSeen {
   /** As the list has it. */
   readonly of: DesignColumn
-  /** What stood in the box at first: its name in their language. */
+  /** Its name in their language, as it was read last. */
   readonly given: string
   readonly name: string
+  /** They have typed in the box: what is there stays, whatever the column is called by then. */
+  readonly isTouched: boolean
   /** What is read for it once it is opened; null: not yet, or it could not be. */
   readonly page: ColumnPage | null
   readonly isReading: boolean
@@ -137,6 +139,8 @@ export interface DesignRunOptions {
     readonly id: string
     readonly patchId: string
   }) => Promise<ApiResult<AppliedColumn>>
+  /** The name of a column in the language of the person. */
+  readonly nameOf: (column: DesignColumn) => string
   /** The table by now. */
   readonly columns: () => readonly GridColumn[]
   /** The column they were at when they asked for it. */
@@ -154,8 +158,8 @@ export interface DesignRun {
   readonly open: () => void
   readonly begin: () => void
   readonly write: (part: Partial<ColumnDraft>) => void
-  /** Opens the page of a column. `given`: its name as they read it. */
-  readonly show: (place: string, given: string) => void
+  /** Opens the page of a column. */
+  readonly show: (place: string) => void
   /** What stands in the box of its name. */
   readonly name: (name: string) => void
   /** Reads what its page shows, after an error. */

@@ -16,8 +16,7 @@ export interface ColumnListProps {
   readonly isQuiet: boolean
   readonly onAdd: () => void
   readonly onRead: () => void
-  /** `name`: as it is read there. */
-  readonly onShow: (place: string, name: string) => void
+  readonly onShow: (place: string) => void
 }
 
 /** The first page: the way to add a column, and every column as everybody in the project has them, from the left. */
@@ -81,7 +80,7 @@ export function ColumnList(props: ColumnListProps): ReactElement {
                   data-place={place}
                   aria-disabled={isShut}
                   onClick={() => {
-                    onShow(place, name)
+                    onShow(place)
                   }}
                 >
                   {words}

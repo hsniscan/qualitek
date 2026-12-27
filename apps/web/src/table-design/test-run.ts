@@ -121,6 +121,7 @@ export function world(at: string | null = 'load'): World {
       const field = is === 'rename' ? { field: 'load' } : {}
       return Promise.resolve(yes(applied(asked.id, { versionId: 'version-3', ...field })))
     },
+    nameOf: ({ label }) => label['tr'] ?? '',
     columns: () => LIFT_COLUMNS,
     at,
     onChanged: () => {

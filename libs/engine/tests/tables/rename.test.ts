@@ -259,26 +259,50 @@ describe('the list of the columns', () => {
     )
     expect(designColumns(base, 'joints', compileAccess(base))).toEqual([
       { field: 'plan', place: 'plan', label: named('plan'), isKey: true },
-      { field: null, place: 'plan.zone', label: expect.anything() as object, of: named('plan') },
+      {
+        field: null,
+        place: 'plan.zone',
+        label: expect.anything() as object,
+        why: 'linked',
+        of: named('plans'),
+      },
       { field: 'joint_no', place: 'joint_no', label: named('joint_no'), isKey: true },
       { field: 'zone', place: 'zone', label: named('zone') },
       { field: FIELD, place: FIELD, label: both('Paint'), isCustom: true },
-      { field: null, place: 'hands[1]', label: expect.anything() as object },
+      { field: null, place: 'hands[1]', label: expect.anything() as object, why: 'repeated' },
       // the heading is the name of the place, and that changes nowhere yet
-      { field: null, place: 'hands[1].nick', label: expect.anything() as object },
+      { field: null, place: 'hands[1].nick', label: expect.anything() as object, why: 'repeated' },
       { field: 'size', place: 'size', label: named('size') },
       // no table of the plans has it as a column: its name changes nowhere
-      { field: null, place: 'plan.keeper', label: expect.anything() as object },
+      { field: null, place: 'plan.keeper', label: expect.anything() as object, why: 'linked' },
     ])
+  })
+
+  it('a column of a linked record is renamed in the first table of the menu that has it, and in none outside of it', () => {
+    const base = withColumns(['plan', 'plan.zone', 'joint_no'])
+    const other = { ...(get(get(base, 'views'), 'plans') as object), label: named('more_plans') }
+    const whereIn = (menu: readonly string[]): unknown => {
+      const now = change(
+        base,
+        { at: ['views', 'more_plans'], set: other },
+        { at: ['modules', 'papers', 'menu'], set: menu },
+      )
+      const at = designColumns(now, 'joints', compileAccess(now))
+      return at?.find(({ place }) => place === 'plan.zone')?.of ?? null
+    }
+    expect(whereIn(['plans', 'more_plans'])).toEqual(named('plans'))
+    expect(whereIn(['more_plans', 'plans'])).toEqual(named('more_plans'))
+    expect(whereIn(['more_plans'])).toEqual(named('more_plans'))
+    expect(whereIn([])).toBeNull()
   })
 
   it('a group is one of them; what is not there is none', () => {
     const base = withColumns(['joint_no', 'group:sides', 'gone', 'created_at'])
     const places = designColumns(base, 'joints', compileAccess(base))
-    expect(places?.map(({ field, place }) => [field, place])).toEqual([
-      ['joint_no', 'joint_no'],
-      [null, 'group:sides'],
-      [null, 'created_at'],
+    expect(places?.map(({ field, place, why }) => [field, place, why])).toEqual([
+      ['joint_no', 'joint_no', undefined],
+      [null, 'group:sides', 'heading'],
+      [null, 'created_at', 'program'],
     ])
     expect(designColumns(base, 'nowhere', compileAccess(base))).toBeNull()
   })
@@ -314,6 +338,18 @@ it('in the ready packages 243 columns have a name of their own', () => {
   expect([tables.length, own.length]).toEqual([25, 243])
   const listed = tables.flatMap(({ id }) => designColumns(real, id, compiled) ?? [])
   expect(listed.filter(({ field }) => field !== null)).toHaveLength(243)
+  const fixed = designColumns(real, 'weld_log_grid', compiled)?.filter(
+    ({ field }) => field === null,
+  )
+  expect(fixed?.map(({ place, why, of }) => [place, why, of?.['en']])).toEqual([
+    ['iso.revision', 'linked', 'Isometrics'],
+    ['group:sides', 'heading', undefined],
+    ...[0, 1, 2, 3].map((at) => [`welders[${String(at)}]`, 'repeated', undefined]),
+    ['inspection_state', 'program', undefined],
+    ['group:ndt', 'heading', undefined],
+    ['test_package.test_release_date', 'linked', undefined],
+    ['test_package.test_date', 'linked', undefined],
+  ])
   for (const [view = '', field = ''] of [own[0], own[120], own[242]].map((one) => one ?? [])) {
     const plan = planRenameColumn(real, { view, field, label: 'Zz name' }, compiled)
     expect(plan.ok, `${view} ${field}`).toBe(true)

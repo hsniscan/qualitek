@@ -1,9 +1,9 @@
 import { useId, type ReactElement } from 'react'
+import type { GridColumn } from '../grid/types.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { idList } from '../people/parts.tsx'
-import { labelText } from '../ui/show.ts'
 import type { ColumnSeen } from './design-state.ts'
-import { filledText, typeText } from './design-text.ts'
+import { filledText, fixedTexts, rolesText, typeText } from './design-text.ts'
 import { sayDesign } from './messages-design.ts'
 
 export interface ColumnPageProps {
@@ -12,6 +12,8 @@ export interface ColumnPageProps {
   /** Of the form, for the button that sends it from outside. */
   readonly id: string
   readonly column: ColumnSeen
+  /** Of the table. */
+  readonly columns: readonly GridColumn[]
   /** What is wrong with the name. */
   readonly wrong: string | null
   /** The answer to what was typed is on its way. */
@@ -23,22 +25,22 @@ export interface ColumnPageProps {
 
 /** The page of one column: its name, to be changed, and what is good to know before that. */
 export function ColumnPage(props: ColumnPageProps): ReactElement {
-  const { t, locale, id, column, wrong, isBusy, onName, onNext, onRead } = props
+  const { t, locale, id, column, columns, wrong, isBusy, onName, onNext, onRead } = props
   const { of, name, page } = column
   const say = sayDesign(locale)
   const own = useId()
   const part = (one: string): string => `${own}-${one}`
-  if (of.field === null)
+  if (of.field === null) {
+    const [what, more] = fixedTexts(of, columns, locale)
     return (
       <div className="design-pad">
         <p>
-          <b>{say('fixed')}</b>
+          <b>{what}</b>
         </p>
-        {of.of === undefined ? null : (
-          <p>{say('fixed_of', { name: labelText(of.of, locale, '') })}</p>
-        )}
+        {more === null ? null : <p>{more}</p>}
       </div>
     )
+  }
   const type = page === null ? '' : typeText(page, locale)
   return (
     <form
@@ -107,9 +109,7 @@ export function ColumnPage(props: ColumnPageProps): ReactElement {
             <p>
               {page.sees.length === 0
                 ? say('column_sees_none')
-                : page.sees
-                    .map(({ role, label }) => labelText(label, locale, role))
-                    .join(t('list_separator'))}
+                : rolesText(page.sees, { t, locale })}
             </p>
             <p className="field-hint">{say('column_sees_hint')}</p>
           </section>

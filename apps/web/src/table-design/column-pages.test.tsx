@@ -57,6 +57,9 @@ async function toEffect(...given: Parameters<typeof openPanel>): Promise<Site> {
 const names = (site: Site): readonly (readonly [string, boolean])[] =>
   sent(site, RENAME).map(({ label, confirmed }) => [label, confirmed])
 const question = (): string => all('.dialog[open]').at(-1)?.textContent ?? ''
+/** What the page of a column says that has no box. */
+const why = (): readonly string[] =>
+  all('.design-step .design-pad p').map(({ textContent }) => textContent)
 const boxes = (): readonly HTMLElement[] => all('dialog.filter-panel :is(input, select, textarea)')
 
 describe('the page of a column', () => {
@@ -85,7 +88,7 @@ describe('the page of a column', () => {
         ...['Ne yazılıyor', 'Sayı, kg'],
         'Sütunun türü sonradan değişmez. Başka tür gerekiyorsa yeni sütun ekleyin.',
       ],
-      [...['Kimler görüyor', 'Yönetici, Mühendis, İzleyen'], '“Roller” sayfasından değişir.'],
+      [...['Kimler görüyor', 'İzleyen, Mühendis, Yönetici'], '“Roller” sayfasından değişir.'],
     ])
   })
 
@@ -154,8 +157,9 @@ describe('a column whose name cannot be changed (K31)', () => {
     await pass(QUIET)
     expect(title()).toBe('Parçalar')
     expect(document.activeElement?.textContent).toBe('Parçalar')
-    expect(said()).toContain('Bu sütunun adı şimdilik değiştirilemez.')
-    expect(said()).not.toContain('tablosunda değişir')
+    expect(why()).toEqual([
+      ...['Bu, 2 sütunun ortak başlığı.', 'Ortak başlıkların adı şimdilik değiştirilemez.'],
+    ])
     expect(boxes()).toEqual([])
     expect([find('Devam'), find('Vazgeç')]).toEqual([undefined, undefined])
     expect(site.api.calls.length).toBe(before)
@@ -164,12 +168,31 @@ describe('a column whose name cannot be changed (K31)', () => {
     expect(document.activeElement).toBe(row('Parçalar'))
   })
 
-  it('of another table: it is said where its name changes', async () => {
+  const FIXED = 'Bu sütunun adı şimdilik değiştirilemez.'
+  it.each([
+    ['repeated', 'Aynı bilgi birkaç sütunda yer alıyor; bu, onlardan biri.'],
+    ['linked', 'Bilgisi başka bir kayıttan gelir.'],
+    ['program', 'Bu sütunu program doldurur.'],
+  ] as const)('says why: %s', async (reason, text) => {
     const columns = DESIGN.columns.map((one) =>
-      one.place === 'other' ? { ...one, of: named('Bina') } : one,
+      one.place === 'other' ? { ...one, why: reason } : one,
     )
     await openColumn('Başka bölümün sütunu', {}, { [DESIGNS]: ok({ ...DESIGN, columns }) })
-    expect(said()).toContain('Adı Bina tablosunda değişir.')
+    expect(why()).toEqual([FIXED, text])
+  })
+
+  it('a heading over columns that are not all seen says so without a number', async () => {
+    const one = { field: null, place: 'group:nowhere', label: named('Uzak'), why: 'heading' }
+    await openColumn('Uzak', {}, { [DESIGNS]: ok({ ...DESIGN, columns: [one] }) })
+    expect(why()[0]).toBe('Bu, birkaç sütunun ortak başlığı.')
+  })
+
+  it('of another table: it is said where its name changes', async () => {
+    const columns = DESIGN.columns.map((one) =>
+      one.place === 'other' ? { ...one, of: named('Binalar') } : one,
+    )
+    await openColumn('Başka bölümün sütunu', {}, { [DESIGNS]: ok({ ...DESIGN, columns }) })
+    expect(why()).toEqual([FIXED, 'Adı Binalar tablosunda değişir.'])
     await click(button('Geri dön'))
     expect(listed().at(-1)).toBe('Başka bölümün sütunu: Başka tablonun sütunu')
   })
@@ -230,6 +253,19 @@ describe('another name', () => {
     expect(title()).toBe('Yük')
   })
 
+  it('the column was renamed meanwhile: the page takes that name, and is not wrong about it', async () => {
+    const site = await openColumn()
+    Object.assign(site.now, { version: 2, names: { load: named('Tonaj') } })
+    await click(button('Devam'))
+    await pass(50)
+    expect([title(), nameBox().value]).toEqual(['Tonaj', 'Tonaj'])
+    expect(names(site)).toEqual([])
+    type(nameBox(), 'Yük')
+    await click(button('Devam'))
+    await pass(50)
+    expect(title()).toBe('Kaydetmeden önce')
+  })
+
   it.each([
     ['', 'Sütunun adını yazın.'],
     ['Yük', 'Sütunun adı zaten bu. Yeni bir ad yazın.'],
@@ -237,6 +273,7 @@ describe('another name', () => {
     const site = await openColumn()
     type(nameBox(), name)
     await click(button('Devam'))
+    await pass(10)
     expect(alert()).toBe(text)
     expect(nameBox().getAttribute('aria-invalid')).toBe('true')
     expect(document.activeElement).toBe(nameBox())
@@ -389,7 +426,7 @@ describe('the last change was another name', () => {
     await click(button('Geri al'))
     await pass(100)
     expect(sent(site, REVERT)).toMatchObject([{ patchId: 'patch-1' }])
-    expect(band()).toBe('Ağırlık adı geri alındı.Eski adı geri geldi.')
+    expect(band()).toBe('Sütunun adı yeniden Yük oldu.Herkesin tablosunda eski ad yazıyor.')
     expect(listed()[1]).toBe('Yük: Sayı, kg')
     expect(grid()?.querySelector('[aria-label="Yük"]')).not.toBeNull()
   })
