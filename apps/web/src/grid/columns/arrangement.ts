@@ -1,4 +1,7 @@
-import type { GridColumn, Label } from '../types.ts'
+import { arrangedBlocks, isFrozen, type ColumnBlock } from '@qualitek/engine/arrange'
+import type { GridColumn } from '../types.ts'
+
+export { arrangedBlocks }
 
 // What a person has arranged of a table on their own screen (decision 0021, section 2): which columns
 // are hidden, their order, which groups are open and low rows. The table itself, whom it is shown to
@@ -18,62 +21,7 @@ export interface Arrangement {
 
 export const AS_DEFINED: Arrangement = { hidden: [], order: [], open: [], dense: false }
 
-/** What is moved as one: a column, or the neighbours under one upper heading, which must not break. */
-export interface ColumnBlock {
-  readonly id: string
-  /** Null: a column that stands by itself. */
-  readonly group: Label | null
-  readonly columns: readonly GridColumn[]
-}
-
-const isFrozen = ({ frozen }: GridColumn): boolean => frozen === true
 const pathOf = ({ path }: GridColumn): string => path
-
-/** Neighbours with the same upper heading, as the definition has them. */
-function blocksOf(columns: readonly GridColumn[]): readonly ColumnBlock[] {
-  const blocks: ColumnBlock[] = []
-  let before: string | undefined
-  for (const column of columns.filter((one) => !isFrozen(one))) {
-    const { top, path } = column
-    const last = blocks.at(-1)
-    if (top !== undefined && last !== undefined && before === top.id) {
-      blocks[blocks.length - 1] = { ...last, columns: [...last.columns, column] }
-    } else {
-      blocks.push({ id: path, group: top?.label ?? null, columns: [column] })
-    }
-    before = top?.id
-  }
-  return blocks
-}
-
-/** Those with a place by it; each of the others after the one it follows in the definition. */
-function inOrder<T>(items: readonly T[], placeOf: (item: T) => number | undefined): readonly T[] {
-  const placed = items
-    .filter((item) => placeOf(item) !== undefined)
-    .toSorted((a, b) => (placeOf(a) ?? 0) - (placeOf(b) ?? 0))
-  return items.reduce((all, item, at) => {
-    if (placeOf(item) !== undefined) return all
-    const before = items[at - 1]
-    return all.toSpliced(before === undefined ? 0 : all.indexOf(before) + 1, 0, item)
-  }, placed)
-}
-
-/** Everything that can be moved and hidden, in the order of this person; what is hidden too. */
-export function arrangedBlocks(
-  columns: readonly GridColumn[],
-  { order }: Pick<Arrangement, 'order'>,
-): readonly ColumnBlock[] {
-  const places = new Map(order.map((path, at) => [path, at]))
-  const placeOf = ({ path }: GridColumn): number | undefined => places.get(path)
-  const blocks = blocksOf(columns).map((block) => ({
-    ...block,
-    columns: inOrder(block.columns, placeOf),
-  }))
-  return inOrder(blocks, (block) => {
-    const known = block.columns.flatMap((column) => placeOf(column) ?? [])
-    return known.length === 0 ? undefined : Math.min(...known)
-  })
-}
 
 /** The columns of the table as this person has it. The frozen ones are neither moved nor hidden. */
 export function arrangedColumns(
@@ -123,7 +71,7 @@ function swapped<T>(items: readonly T[], at: number, way: 1 | -1): readonly T[] 
 function withOrder(
   columns: readonly GridColumn[],
   arrangement: Arrangement,
-  blocks: readonly ColumnBlock[],
+  blocks: readonly ColumnBlock<GridColumn>[],
 ): Arrangement {
   const order = blocks.flatMap((block) => block.columns.map(pathOf))
   const defined = columns.filter((column) => !isFrozen(column)).map(pathOf)

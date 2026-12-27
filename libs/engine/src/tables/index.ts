@@ -23,6 +23,14 @@ export type { ColumnPlan } from './plan.ts'
 export { columnFacts, parseColumnName, planRenameColumn } from './rename.ts'
 export type { ColumnFacts, RenameColumn, RenameEffect, RenamePlan } from './rename.ts'
 export type { OwnColumn } from './own-columns.ts'
+export { neededColumns, planArrange } from './arrange.ts'
+export type {
+  ArrangeColumns,
+  ArrangeEffect,
+  ArrangePlan,
+  MovedColumn,
+  NamedColumn,
+} from './arrange.ts'
 export { planArchiveColumn } from './archive.ts'
 export type { ArchivePlan } from './archive.ts'
 export { archivedColumns, archivedCount, columnLabel } from './archived-columns.ts'

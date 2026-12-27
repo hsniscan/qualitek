@@ -41,6 +41,8 @@ export interface ViewColumn {
   /** What an empty cell says ('All'). */
   readonly emptyLabel?: Label
   readonly frozen?: true
+  /** It starts hidden for everybody, and is opened by whoever wants it (decision 0031, 6b-6). */
+  readonly hidden?: true
   /**
    * A part of the number people know the record by, whether this person writes it or not: rows that are pasted are
    * found by it (decision 0027 §2, §11). Every part is a column, or no column says this.
@@ -70,6 +72,11 @@ export interface ViewDefinition {
   readonly recordType: string
   readonly label: Label
   readonly edit: string
+  /**
+   * Which arrangement everybody has: how a person has arranged the table counts for as long as it is this one. Null:
+   * nobody has arranged it for all. What stands in the arrangement is not told: it can name what this person does not see.
+   */
+  readonly layout: string | null
   /** Its records have a number, which is what a search looks in; it is closed to nobody who has the table. */
   readonly search?: true
   /** Those of the view; of whoever adds rows also what a new record needs and the view does not list. */
@@ -105,7 +112,7 @@ export interface ViewDefinition {
  * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 17
+export const ANSWER_FORM = 18
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -193,7 +200,8 @@ function shownColumn(
   column: TableColumn,
   { isNumbered, sharesPlace }: How,
 ): ViewColumn {
-  const { path, top, type, unit, list, summary, emptyLabel, frozen, needs, inNumber } = column
+  const { path, top, type, unit, list, summary, emptyLabel, frozen, startsHidden } = column
+  const { needs, inNumber } = column
   const later = firstMissing([needs], person.runs)
   const mayAsk = later === null
   const asked = mayAsk && canAsk(person, path)
@@ -209,6 +217,7 @@ function shownColumn(
     ...(summary === null ? {} : { summary }),
     ...(emptyLabel === null ? {} : { emptyLabel }),
     ...(frozen ? { frozen } : {}),
+    ...(startsHidden ? { hidden: true } : {}),
     ...(isNumbered && inNumber !== null ? { key: true, keyPlace: inNumber.place } : {}),
     ...(isNumbered && inNumber?.optional === true ? { optional: true } : {}),
     ...(asked && !UNSORTED.includes(type) ? { sort: true } : {}),
@@ -292,6 +301,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     recordType: table.recordType,
     label: table.label,
     edit: table.edit,
+    layout: table.layout,
     ...(table.hasNumber ? { search: true } : {}),
     columns,
     ...(kept.length > 0 ? { others: kept } : {}),

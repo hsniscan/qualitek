@@ -8,13 +8,12 @@ import type { ArchivedPlace, JsonObject, JsonValue, Place } from '@qualitek/defi
 import { arr, entries, get, has, isObject, str, strings } from '@qualitek/definition/json'
 import { compileAccess } from '../access/index.ts'
 import type { CompiledAccess } from '../access/types.ts'
-import { archivedIn, ROLE_FIELD_LISTS, takenFrom } from './archived.ts'
+import { archivedIn, ROLE_FIELD_LISTS, sameAddress, takenFrom } from './archived.ts'
 import {
   columnLists,
   entriesOf,
   extensionAt,
   leadsTo,
-  sameAddress,
   valueAt,
   withEntries,
 } from './column-lists.ts'

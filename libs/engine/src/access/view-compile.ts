@@ -20,6 +20,7 @@ import type { Given } from './given.ts'
 import { groupColumns, listedColumns, optionsOf } from './view-columns.ts'
 import type { Listed, ListOption } from './view-columns.ts'
 import { fieldNeeds, ruleTables } from './readiness.ts'
+import { sharedColumns } from './shared-columns.ts'
 import type { Needs } from './readiness.ts'
 
 export interface TableColumn {
@@ -43,6 +44,8 @@ export interface TableColumn {
   /** Null outside a group that opens folded. */
   readonly summary: boolean | null
   readonly frozen: boolean
+  /** Hidden from nobody: whoever sees it opens it on their own screen (decision 0031, 6b-6). */
+  readonly startsHidden: boolean
   /** The part its value comes from. Of a path the last field: what is worked out leads to no other record. */
   readonly needs: Needs
   /** What an empty cell says ('All'); null: nothing. Not of a linked record, which may not be there at all. */
@@ -93,7 +96,12 @@ export interface CompiledTable {
   readonly edit: string
   /** The records have a key. No part of one can be hidden from a role (the validator refuses it). */
   readonly hasNumber: boolean
+  /** In the order everybody finds the table in. */
   readonly columns: readonly TableColumn[]
+  /** Their paths in the order the view is written in. */
+  readonly ready: readonly string[]
+  /** The id of the arrangement everybody has; null: nobody has arranged the table yet. */
+  readonly layout: string | null
   /** The fields of the filters and the order that are no column of the table. */
   readonly others: readonly TableColumn[]
   readonly filters: readonly string[]
@@ -162,6 +170,7 @@ function columnOf(
     list: last.options,
     summary,
     frozen,
+    startsHidden: false,
     needs: fieldNeeds(last, defOf(ctx.definition, steps.at(-1) ?? first)),
     emptyLabel: rest.length > 0 ? null : textOf(get(defOf(ctx.definition, first), 'empty_label')),
     inNumber: null,
@@ -366,7 +375,8 @@ function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
     const column = columnOf(ctx, type, one, frozen.includes(one.path))
     return column === null ? [] : [column]
   }
-  const columns = withNumber(ctx, type, listed.flatMap(made))
+  const written = withNumber(ctx, type, listed.flatMap(made))
+  const columns = sharedColumns(ctx.definition, { id, recordType: type }, written)
   const added = arr(get(view, 'extensions')).flatMap((one) => strings(get(one, 'filters')))
   const filters = [...new Set([...strings(get(view, 'filters')), ...added])]
   const sort = sortFields(view)
@@ -388,6 +398,8 @@ function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
     edit: isString(edit) ? edit : 'none',
     hasNumber: (ctx.model.recordTypes.get(type)?.key.length ?? 0) > 0,
     columns,
+    ready: written.map(({ path }) => path),
+    layout: str(get(get(view, 'layout'), 'id')) ?? null,
     others,
     filters,
     saved,

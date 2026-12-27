@@ -1,15 +1,10 @@
+import type { ColumnBlock } from '@qualitek/engine/arrange'
 import { useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
 import { ChevronDownIcon, SortDownIcon, SortUpIcon } from '../../ui/icons.tsx'
 import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
 import type { GridColumn } from '../types.ts'
-import {
-  arrangedBlocks,
-  moved,
-  withShown,
-  type Arrangement,
-  type ColumnBlock,
-} from './arrangement.ts'
+import { arrangedBlocks, moved, withShown, type Arrangement } from './arrangement.ts'
 import { ColumnName, PART, ShownBox, walk, whereabouts } from './column-row.tsx'
 
 export interface ColumnListProps {
@@ -46,7 +41,7 @@ export function ColumnList(props: ColumnListProps): ReactElement {
   useFocusInSight(listRef, arrangement.order)
 
   const nameOf = ({ name, path }: GridColumn): string => labelText(name, locale, path)
-  const nameOfBlock = ({ id, group, columns: inside }: ColumnBlock): string =>
+  const nameOfBlock = ({ id, group, columns: inside }: ColumnBlock<GridColumn>): string =>
     group !== null && inside.length > 1
       ? labelText(group, locale, id)
       : inside.map(nameOf).join(t('list_separator'))

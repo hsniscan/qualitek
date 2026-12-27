@@ -5,7 +5,7 @@
 import { setIn } from '@qualitek/definition'
 import type { AccessModel, JsonObject, JsonValue, Place } from '@qualitek/definition'
 import { arr, entries, get, isObject, str } from '@qualitek/definition/json'
-import { placeOf } from './places.ts'
+import { entryName } from '../access/view-columns.ts'
 
 /** What the page calls the place. An import has no name there. */
 export type ListUse = 'column' | 'filter' | 'form' | 'queue' | 'import'
@@ -98,7 +98,7 @@ export interface Entry {
 /** What stands in the list, in its order; that of an import has none. */
 export function entriesOf(definition: JsonObject, { place, use }: ColumnList): readonly Entry[] {
   const value = valueAt(definition, place)
-  if (use !== 'import') return arr(value).map((one) => ({ name: placeOf(one) }))
+  if (use !== 'import') return arr(value).map((one) => ({ name: entryName(one) }))
   return entries(value).map(([key, path]) => ({ key, name: str(path) ?? '' }))
 }
 
@@ -122,9 +122,6 @@ export function withEntries(
     const kept = entries(value).filter(([key, path]) => keeps({ key, name: str(path) ?? '' }))
     return setIn(definition, place, Object.fromEntries(kept))
   }
-  const kept = arr(value).filter((one) => keeps({ name: placeOf(one) }))
+  const kept = arr(value).filter((one) => keeps({ name: entryName(one) }))
   return setIn(definition, place, kept)
 }
-
-export const sameAddress = (a: Place, b: Place): boolean =>
-  a.length === b.length && a.every((one, i) => one === b[i])

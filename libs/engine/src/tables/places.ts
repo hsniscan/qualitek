@@ -3,13 +3,15 @@
  * names. A group is one of them; what other modules have added to the table is none.
  */
 import { jsonEqual } from '@qualitek/definition'
-import type { JsonObject, JsonValue } from '@qualitek/definition'
-import { arr, get, isString, str } from '@qualitek/definition/json'
+import type { JsonObject } from '@qualitek/definition'
+import { arr, get } from '@qualitek/definition/json'
 import { compileAccess } from '../access/index.ts'
 import { labelOf } from '../access/column-names.ts'
 import type { Label } from '../access/column-names.ts'
 import type { CompiledAccess } from '../access/types.ts'
-import type { CompiledTable } from '../access/view-compile.ts'
+import type { CompiledTable, TableColumn } from '../access/view-compile.ts'
+import { entryName } from '../access/view-columns.ts'
+import { inOrder } from '../arrange/blocks.ts'
 
 export interface ColumnPlace {
   /** What a request names it by: the column as the view writes it; 'group:<id>' for a group that opens folded. */
@@ -17,8 +19,25 @@ export interface ColumnPlace {
   readonly label: Label
 }
 
-export const placeOf = (column: JsonValue): string =>
-  isString(column) ? column : `group:${str(get(column, 'group')) ?? ''}`
+/**
+ * What the view lists, in the order of the table (decision 0031, 6b-6): a group where the first of its columns stands. One
+ * that is drawn nowhere stays behind what it follows.
+ */
+export function inTableOrder(
+  { columns }: CompiledTable,
+  places: readonly string[],
+): readonly string[] {
+  return inOrder(places, (place) => {
+    const [head, group = '', item] = place.split(':')
+    const isIt = ({ path, steps: [first, ...rest] }: TableColumn): boolean => {
+      if (head !== 'group') return path === place
+      if (rest.length > 0 || first == null || first.item === null) return false
+      return first.path.split('.')[0] === group && (item === undefined || first.item === item)
+    }
+    const at = columns.findIndex(isIt)
+    return at === -1 ? undefined : at
+  })
+}
 
 /** The table as it is compiled; null: there is none, or nothing is typed into its cells. */
 export function inlineTable(compiled: CompiledAccess, view: string): CompiledTable | null {
@@ -47,9 +66,9 @@ export function labelAt(
 }
 
 export function placesOf(definition: JsonObject, table: CompiledTable): readonly ColumnPlace[] {
-  const listed = arr(get(get(get(definition, 'views'), table.id), 'columns')).map(placeOf)
+  const listed = arr(get(get(get(definition, 'views'), table.id), 'columns')).map(entryName)
   return (
-    [...new Set(listed)]
+    inTableOrder(table, [...new Set(listed)])
       .map((after) => ({ after, label: labelAt(definition, table, after) }))
       // one that names what is not there is drawn nowhere
       .filter(({ label }) => Object.keys(label).length > 0)

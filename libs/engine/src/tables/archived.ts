@@ -1,7 +1,9 @@
 /** What the archive of a definition holds (decision 0031, "6b-2'nin tarifi", Adım 4). */
 import type { ArchivedField, ArchivedPlace, JsonObject, Place } from '@qualitek/definition'
 import { entries, get } from '@qualitek/definition/json'
-import { sameAddress } from './column-lists.ts'
+
+export const sameAddress = (a: Place, b: Place): boolean =>
+  a.length === b.length && a.every((one, i) => one === b[i])
 
 /** In the order the archive names them. */
 export const ROLE_FIELD_LISTS = ['hidden_fields', 'readonly_fields', 'visible_fields'] as const

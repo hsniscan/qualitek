@@ -227,6 +227,66 @@ describe('a column that was taken away', () => {
   )
 })
 
+describe('how a table is arranged for everybody', () => {
+  const ORDER = JOB_VIEW.columns.flatMap((one) =>
+    typeof one === 'string' && one !== 'job_no' ? [one] : [],
+  )
+  const arranged = (order: readonly string[], hidden: readonly string[]): FixtureOp => ({
+    at: ['views', 'job_table', 'layout'],
+    set: { id: '0123456789ab', order, hidden },
+  })
+  const MOVED = ['mood', ...ORDER.filter((path) => path !== 'mood')]
+  const closed = hiding({ job: ['cost'] })
+
+  it('is said by its id alone, and by the order and the mark of the columns the person sees', () => {
+    const view = shown(change(BASE, arranged(MOVED, ['note', 'cost'])))
+    expect(shown(BASE).layout).toBeNull()
+    expect(view.layout).toBe('0123456789ab')
+    expect(view.columns.slice(0, 2).map(({ path }) => path)).toEqual(['job_no', 'mood'])
+    expect(view.columns.flatMap(({ path, hidden }) => (hidden === true ? [path] : []))).toEqual([
+      ...['note', 'cost'],
+    ])
+  })
+
+  it('tells nothing of a name that is closed to the person or is no column any more (K41)', () => {
+    const naming = change(BASE, closed, arranged(['gone', ...MOVED], ['cost', 'gone', 'note']))
+    const never = change(
+      BASE,
+      closed,
+      arranged(
+        MOVED.filter((path) => path !== 'cost'),
+        ['note'],
+      ),
+    )
+    const [is, was] = [naming, never].map((definition) => JSON.stringify(shown(definition)))
+    expect(is).toBe(was)
+    expect(is).not.toMatch(/gone|"cost/u)
+    // whoever sees it is told, so there was something to say
+    expect(JSON.stringify(shown(change(BASE, arranged(MOVED, ['cost']))))).toContain('"cost"')
+  })
+
+  it('tells nothing of a column that was taken away, which keeps its name in it', () => {
+    const all = shown(JOINTS, ['writer'], { view: 'joints' }).columns.map(({ path }) => path)
+    const order = [
+      'span',
+      'zone',
+      ...all.filter((path) => !['span', 'zone', 'grade'].includes(path)),
+    ]
+    const joints = (names: readonly string[], hidden: readonly string[]): FixtureOp => ({
+      at: ['views', 'joints', 'layout'],
+      set: { id: '0123456789ab', order: names, hidden },
+    })
+    const base = change(JOINTS, joints(order, ['span']))
+    const away = gone(base, 'span')
+    const never = change(withoutField(away, 'span') as JsonObject, joints(order.slice(1), []))
+    const text = (definition: JsonObject): string =>
+      JSON.stringify(shown(definition, ['writer'], { view: 'joints' }))
+    expect(text(away)).toBe(text(never))
+    expect(text(away)).not.toContain('span')
+    expect(text(base)).toContain('span')
+  })
+})
+
 describe('a record type that is closed', () => {
   const readsNoDocs = { records: { job: ['read'], spot: ['read'], person: ['read'] } }
   const closed: FixtureOp = { at: ['roles', 'reader'], set: role(readsNoDocs) }
