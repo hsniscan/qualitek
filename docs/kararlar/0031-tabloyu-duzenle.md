@@ -366,6 +366,7 @@ Bugün rol değişikliğinde de olan kusurdur, bu yüzden önce ve ayrı çıkar
 - **`of` yalnız doğruysa yazılır:** o kayıt türünün, bu alanı kendi sütunu olarak taşıyan yazılan bir tablosu yoksa (hazır pakette `test_package.test_date`) konmaz; yoksa ekran adın değişmediği bir yeri gösterirdi. Yerin adıyla yazılan sütunda da yoktur.
 - **`tables`**, içinde herhangi bir başlığı değişen her tablodur; bağın adı değişince o bağdan geçen sütunları taşıyan tablo da sayılır.
 - **Proje bugün iki aynı görünen ad taşıyorsa** (weld log'un kendi "Zone" sütunu ve bağdan gelen "Zone"), alanın adını yalnız büyük küçük harfle değiştirmek de `column_name_taken` alır. Hazır paketlerde böyle bir sütun yoktur.
+- **`column_name_taken` adın nerede kullanıldığını söyler:** `details.takenIn` `{ kind: 'table' | 'records', label }`. `table`: o adı gösteren tablo (önce kişinin bulunduğu, sonra bu sütunu bağdan gösteren tablo); `records`: ad hiçbir tabloda sütun olmayan bir alanındır, `label` kayıt türünün adıdır. Eklemede de aynı işlevden (`takenIn`) gelir; web tipinde `ApiError.takenIn`. Bugünkü ekran onu okumaz, Adım 3 cümleyi ondan kurar.
 - `sees`, kaydı okuyan rollerden sütunu görenlerdir. `GET .../columns/:field` arşivli projede `project_archived` verir. Üç istek sınırı yazan üç rota ile sütun sayfasında ortaktır; `design` girmez.
 - **K26'nın birinci sırası ve eklemedeki ikizi** `db/tests/table-labels.test.ts` içindedir: `table-design.test.ts` 800 satırı aşmıştı ve değişmeden geçmesi istendi.
 - **Bugünkü ekran** ad değişikliğini bilmez; şerit onu "eklendi" diye anlatırdı. Adım 3'e kadar `changeOf` son değişiklik ad değişikliğiyse şeridi çizmez.
@@ -548,7 +549,7 @@ select count(*) filter (where x."noi_no" not in ('null'::jsonb, '[]'::jsonb))::i
 
 Ölçüldü (geçici veri tabanı, 103.000 kaynak, uygulama rolü ve satır güvenliği açık, ortanca): tek alan 0,3 saniye; satırlar 4 KB'a şişirilince 0,7 saniye; on alan birden, bu yazımla 0,4 ile 0,5 saniye. Alan başına ayrı `data -> alan` ya da `jsonb_each` 0,8 ile 3,6 saniye sürdü: satır her alan için yeniden açılıyor. Plan sıralı okumadır, var olan dizinler (`record_key_order_live`) yardım etmez.
 
-Alan kimlikleri `sql.id` ile yazılır. `computed`, `rollup` ve `table` türünde sayılmaz, `filled: null` döner. Yeni dizin gerekmez. Sayı kişinin kayıt yetkisine bakmaz: bu kişi o yetkiyi kendine verebilen kişidir.
+Alan kimlikleri `sql.id` ile yazılır. `computed`, `rollup` ve `table` türünde sayılmaz, `filled: null` döner. Yeni dizin gerekmez. Sayı kişinin kayıt yetkisine bakmaz: rolleri değiştirebilen kişi her sütunun adını "Roller" sayfasında zaten okur, kendisine kapalı sütunda yeni öğrendiği yalnız sayıdır (yönetici kendi rolünü değiştiremez; "Bilinen sınırlar"). Bir alan iki kez verilmez, sorgu düşerdi: Adım 6 listeyi arşivden kurarken alanları tekil tutar.
 
 | Kod | HTTP | Ne zaman |
 | --- | --- | --- |
@@ -681,6 +682,8 @@ Sütun türünü değiştirme; zorunluluk ve varsayılan; formül ve toplam; dos
 - "Yazıldı mı" sorusu, veri tabanı sunucusunun saati sütun eklendikten sonra bir dakikadan çok geri alınırsa o arada yazılanı görmeyebilir.
 - Baştan açılan rolde eklenmiş sütunların kutusu iç rol için de boş başlar; "Roller" açarken bunu sayar.
 - Dış kişi alanı görmez ama damga değiştiği için tablosu bir kez yenilenir.
+- Adım 3 ile Adım 7 arasında: sütun eklenir, adı değişir, ad geri alınırsa ekleme artık son değişiklik değildir ve "Geri al" çıkmaz; sütuna hiç yazılmamış olsa da Adım 7'deki "Sütunu kaldır" gelene kadar kaldırılamaz.
+- 6b-2: kendi rolünden bir sütun gizlenmiş yönetici, sütun sayfasında o sütunun kaç kayıtta dolu olduğunu görür; değerleri görmez.
 - 6b-2: kişisel düzen kaldırılan sütunun adını sonraki kaydında siler; sütun geri gelince kişinin gizlemesi gelmez. Arşivdeki alana dokunmuş eski bir işlem geri alınırsa o alan atlanır ve söylenir; işlemin başka değişikliği geri alındıysa sütun geri gelince de o alan için yeniden alınamaz, eski değer geçmişten elle yazılır.
 - 6b-2, bilinen ve kabul edilmiş (karar 143): bir iç rolden gizli tutulan paket sütunu kaldırılır ve o sırada yeni bir iç rol açılırsa, yeni rol geri gelen sütunu görür; "Roller"den kapatılır.
 - 6b-2: hesapta, kuralda ya da göstergede kullanılan alanın kaldırılmasını yalnız sunucu engeller, veri tabanı sormaz. Hatalı sunucu böyle bir alanı arşive koyabilir; değer durur, geri alınır ya da geri getirilir.

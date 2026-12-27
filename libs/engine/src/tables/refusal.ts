@@ -1,4 +1,6 @@
 /** Why a change of a table is refused (decision 0031 §5). The codes are those of the answer. */
+import type { TakenIn } from './names.ts'
+
 export type TableRefusal =
   /** The request is not a column, or the place it names is not one of the table. */
   | {
@@ -7,8 +9,8 @@ export type TableRefusal =
     }
   /** There is no such table, or nothing is typed into its cells. */
   | { readonly code: 'not_found' }
-  /** Another column of the same records looks the same. */
-  | { readonly code: 'column_name_taken' }
+  /** Another column of the same records looks the same, or one of a table that shows this one past a link. */
+  | { readonly code: 'column_name_taken'; readonly takenIn: TakenIn }
   | { readonly code: 'table_full'; readonly limit: number }
   /** Not valid by the rules of today before the change either: the project keeps what it was installed with. */
   | { readonly code: 'definition_outdated' }

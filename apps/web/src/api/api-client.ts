@@ -8,7 +8,9 @@ import {
   type ApiResult,
   type ErrorCode,
   type FieldError,
+  type TakenIn,
 } from './contract.ts'
+import { labelSchema } from './install-client.ts'
 import { installProblems } from './install-problems.ts'
 import { recordRefusal } from './record-refusals.ts'
 import { roleRefusal } from './role-refusals.ts'
@@ -23,6 +25,9 @@ const fieldDetailsSchema = z.object({
 })
 // already_member when accepting an invitation (decision 0013, section 12).
 const projectDetailsSchema = z.object({ projectId: z.guid() })
+const takenDetailsSchema = z.object({
+  takenIn: z.object({ kind: z.enum(['table', 'records']), label: labelSchema }),
+})
 const retryDetailsSchema = z.object({
   retryAfterSeconds: z.number().check(z.minimum(0)),
 })
@@ -91,6 +96,12 @@ function projectIdOf(details: unknown): string | null {
   return parsed.success ? parsed.data.projectId : null
 }
 
+function takenInOf(code: string, details: unknown): TakenIn | undefined {
+  if (code !== 'column_name_taken') return undefined
+  const parsed = takenDetailsSchema.safeParse(details)
+  return parsed.success ? parsed.data.takenIn : undefined
+}
+
 /** Whole seconds; the server says nothing else in it. */
 function retryAfterOf({ headers }: Response): number | null {
   const said = headers.get('retry-after')
@@ -102,6 +113,7 @@ function toApiError(code: string, details: unknown, response: Response): ApiResu
   const retry = retryDetailsSchema.safeParse(details)
   const refusal = roleRefusal(code, details)
   const ofRecord = recordRefusal(code, details)
+  const takenIn = takenInOf(code, details)
   return failure(code, {
     fields: code === 'validation_failed' ? fieldErrors(details) : [],
     retryAfterSeconds: retry.success ? retry.data.retryAfterSeconds : retryAfterOf(response),
@@ -109,6 +121,7 @@ function toApiError(code: string, details: unknown, response: Response): ApiResu
     ...(code === 'already_member' ? { projectId: projectIdOf(details) } : {}),
     ...(refusal === undefined ? {} : { roleRefusal: refusal }),
     ...(ofRecord === undefined ? {} : { recordRefusal: ofRecord }),
+    ...(takenIn === undefined ? {} : { takenIn }),
   })
 }
 

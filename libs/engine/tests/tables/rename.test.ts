@@ -148,6 +148,34 @@ describe('a name that is taken', () => {
     expect(answer(base, 'size', 'Part en')).toBe('column_name_taken')
   })
 
+  it('is told with the table it is in use in, near before far', () => {
+    const taken = (base: JsonObject, field: string, label: string, view: string): unknown => {
+      const plan = planRenameColumn(base, { view, field, label })
+      return plan.ok || plan.code !== 'column_name_taken' ? plan : plan.takenIn
+    }
+    const inTable = (name: string): object => ({ kind: 'table', label: named(name) })
+    expect(taken(PLANS, 'zone', 'size en', 'joints')).toEqual(inTable('joints'))
+    expect(taken(PLANS, 'zone', 'plan_no en', 'plans')).toEqual(inTable('plans'))
+    // the plans have no such column: the joints do, which show this one past the link
+    expect(taken(PLANS, 'zone', 'size en', 'plans')).toEqual(inTable('joints'))
+    // a field no table shows
+    expect(taken(PLANS, 'zone', 'grade en', 'joints')).toEqual({
+      ...{ kind: 'records', label: named('joint') },
+    })
+    // two tables of joints before and after it in the menu, of which one shows both
+    const more = (columns: readonly string[], label: string): object => ({
+      ...{ type: 'grid', module: 'jobs', label: named(label), record_type: 'joint', columns },
+    })
+    const three = change(
+      PLANS,
+      { at: ['views', 'first'], set: more(['joint_no', 'size'], 'first') },
+      { at: ['views', 'last'], set: more(['joint_no', 'size'], 'last') },
+      { at: ['modules', 'jobs', 'menu'], set: ['first', 'joints', 'last'] },
+    )
+    expect(taken(three, 'zone', 'size en', 'plans')).toEqual(inTable('joints'))
+    expect(taken(three, 'zone', 'size en', 'joints')).toEqual(inTable('joints'))
+  })
+
   it('not where the column goes by the name of a place', () => {
     const base = change(
       PLANS,
@@ -184,6 +212,8 @@ describe('what is refused', () => {
     // in one of the languages it is another one
     const two = change(JOINTS, { at: labelAt('joint', 'zone'), set: { tr: 'Bölge', en: 'Zone' } })
     expect(answer(two, 'zone', 'Zone')).toBe('renamed')
+    const other = change(JOINTS, { at: labelAt('joint', 'zone'), set: { tr: 'Zone', en: 'Area' } })
+    expect(answer(other, 'zone', 'Zone')).toBe('renamed')
   })
 
   it('a table that is none, or into whose cells nothing is typed', () => {

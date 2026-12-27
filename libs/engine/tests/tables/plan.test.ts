@@ -213,7 +213,7 @@ describe('the table', () => {
 })
 
 describe('its name', () => {
-  const TAKEN = { ok: false, code: 'column_name_taken' }
+  const TAKEN = { ok: false, code: 'column_name_taken', takenIn: expect.anything() as object }
   it.each([
     ['of a column', 'zone en'],
     ['of a column, with other letters and spaces', 'ZONE   en'],
@@ -230,6 +230,14 @@ describe('its name', () => {
       set: { type: 'text', label: named('secret') },
     })
     expect(refusal(base, { label })).toEqual(TAKEN)
+  })
+
+  it('says where it is in use: in a table that shows it, or on the records alone', () => {
+    const base = withColumns(['firm', 'zone'])
+    const inTable = { kind: 'table', label: named('joints') }
+    expect(refusal(base, { label: 'Zone EN' })).toEqual({ ...TAKEN, takenIn: inTable })
+    const onRecords = { kind: 'records', label: named('joint') }
+    expect(refusal(base, { label: 'remarks en' })).toEqual({ ...TAKEN, takenIn: onRecords })
   })
 
   it.each(['remarks en', 'left en, heat en', 'hands en 2'])(

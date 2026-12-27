@@ -364,6 +364,30 @@ describe('how many records have the column', () => {
       ['update record set deleted_at = now(), deleted_by = created_by where id = $1', [second]],
     ])
     expect(dataIn(await own.column('iso'))).toMatchObject({ filled: 1 })
+
+    // two links of one record, one of a record of another type by the same name, one that was removed
+    const [third, fourth] = [await newWeld(write, us), await newWeld(write, us)]
+    await asOwner(harness().db, [
+      [
+        `insert into record_link (account_id, project_id, from_id, field, to_id, position, created_by)
+         select account_id, project_id, from_id, field, to_id, 1, created_by from record_link
+          where from_id = $1 and field = 'iso'`,
+        [third],
+      ],
+      [
+        `insert into record_link (account_id, project_id, from_id, field, to_id, created_by)
+         select account_id, project_id, to_id, field, to_id, created_by from record_link
+          where from_id = $1 and field = 'iso' limit 1`,
+        [third],
+      ],
+      [
+        `update record_link set deleted_at = now(), deleted_by = created_by
+          where from_id = $1 and field = 'iso'`,
+        [fourth],
+      ],
+    ])
+    // by hand: the first weld and the third
+    expect(dataIn(await own.column('iso'))).toMatchObject({ filled: 2 })
   })
 
   it('is said with what the column is and who sees it, whoever of the two asks', async () => {
@@ -486,6 +510,20 @@ describe('what is refused', () => {
     // the weld log shows the revision of the isometric, under its name
     const taken = await own.sendName(await own.renaming('revision', 'Weld date'), 'iso_grid')
     expect(codeIn(taken)).toBe('409 column_name_taken')
+    const { views } = (await latest(still)) as { views: Record<string, { label: object }> }
+    const said = ([, body]: Answer): unknown => (body['error'] as { details: unknown }).details
+    const inLog = { takenIn: { kind: 'table', label: views[LOG]?.label } }
+    // not in the table they are at, and the answer says in which
+    expect(said(taken)).toEqual(inLog)
+    expect(said(await own.sendName(await own.renaming('noi_no', 'Weld no')))).toEqual(inLog)
+    expect(said(await own.send(await own.body({ ...PAINT, label: 'Weld no' })))).toEqual(inLog)
+    const { page, projectId, user } = still
+    const asked = await own.renaming('noi_no', 'Weld no')
+    const read = await page.renameColumn(projectId, LOG, {
+      ...{ id: randomUUID(), person: user.id, baseVersionId: String(asked['baseVersionId']) },
+      ...{ field: 'noi_no', label: 'Weld no', confirmed: false },
+    })
+    expect(read).toMatchObject({ ok: false, error: { code: 'column_name_taken', ...inLog } })
   })
 
   it('409: another definition by now, not the last change, the roles in between, an archived project', async () => {

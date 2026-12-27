@@ -236,6 +236,12 @@ export type InstallProblem =
     }
   | { readonly code: 'no_admin_role' | 'definition_too_large' | 'invalid_definition' }
 
+/** A table that shows a column of this name, or records that have one no table shows. */
+export interface TakenIn {
+  readonly kind: 'table' | 'records'
+  readonly label: Readonly<Record<string, string>>
+}
+
 export interface ApiError {
   readonly code: ErrorCode
   readonly fields: readonly FieldError[]
@@ -248,6 +254,8 @@ export interface ApiError {
   readonly roleRefusal?: RoleRefusal
   /** Only when a record was not written and the answer says more than its code. */
   readonly recordRefusal?: RecordRefusal
+  /** Only with column_name_taken: where the name is in use, when the server says it. */
+  readonly takenIn?: TakenIn
 }
 
 export type ApiResult<T> =
