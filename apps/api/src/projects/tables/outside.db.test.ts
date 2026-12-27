@@ -3,6 +3,7 @@
 // the same of everything that is worked out in memory. Each is asked for the column and for one that
 // never was: the two answers are the same letter by letter. On a real database, with the ready packages.
 import { randomUUID } from 'node:crypto'
+import type { JsonObject } from '@qualitek/definition'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadCatalog } from '../../packages/catalog.ts'
@@ -15,6 +16,8 @@ import {
   crewOf,
   dataIn,
   designer,
+  documentsOf,
+  forceDefinition,
   LOG,
   newWeld,
   readyPlace,
@@ -22,9 +25,14 @@ import {
   type Answer,
   type Change,
   type Crew,
+  type Layout,
 } from '../../test-support/table-projects.ts'
 
 let h: DbHarness | undefined
+const harness = (): DbHarness => {
+  if (h === undefined) throw new Error('harness not ready')
+  return h
+}
 let app: Hono
 let place: Place
 let crew: Crew
@@ -277,5 +285,68 @@ describe('somebody of another company', () => {
     for (const [who, person] of everybody)
       for (const field of columns)
         expect(await heard(person, field), `${who} ${field}`).toEqual(before.get(`${who} ${field}`))
+  })
+
+  /**
+   * K41 (6b-6). The arrangement for everybody names columns that are closed to them, and one that was taken away. The
+   * same arrangement without these names is put in its place: they hear the same.
+   */
+  it('hears of an arrangement nothing by which it names what is closed to them or taken away', async () => {
+    const own = designer(app, place, place)
+    const GONE = 'noi_no'
+    const { columns } = dataIn(await own.design())['layout'] as Layout
+    const paths = columns.flatMap(({ path, frozen }) => (frozen === true ? [] : [path]))
+    const names = [column.field, GONE, 'wps']
+    // the closed one first, the one that goes behind it: neither has a neighbour of before
+    const order = [...names, ...paths.filter((path) => !names.includes(path))]
+    await own.arrange({ order, hidden: names })
+    await own.archive(GONE)
+    const heard = async (person: Person): Promise<string> => {
+      const asked: readonly (readonly [string, object?])[] = [
+        [`/views/${LOG}`],
+        ['/views/fitup_submit_grid'],
+        [''],
+        ['/operations'],
+        ['/records/weld/query', { view: LOG, columns: ['weld_no', 'size_inch'] }],
+        [`/records/weld/${weld}`],
+        [`/records/weld/${weld}/history`],
+        ...Object.values(QUESTIONS).map(([at, body]) => [at, body(NEVER)] as const),
+      ]
+      const all: Answer[] = []
+      for (const [path, body] of asked) all.push(await as(person, path, body))
+      return JSON.stringify(all, (key, value: unknown) => (key === 'stamp' ? null : value))
+    }
+    const people = Object.values(outside)
+    const told = await Promise.all(people.map(heard))
+    const document = (await documentsOf(harness().db, place.projectId)).at(-1) as JsonObject
+    const views = document['views'] as Readonly<Record<string, JsonObject>>
+    const { id, ...lists } = views[LOG]?.['layout'] as Readonly<Record<string, string[]>>
+    expect(lists['order']).toEqual(expect.arrayContaining(names))
+    expect(lists['hidden']).toEqual(expect.arrayContaining(names))
+    const isOpen = (path: string): boolean => path !== column.field && path !== GONE
+    const without = {
+      ...{ id, order: lists['order']?.filter(isOpen), hidden: lists['hidden']?.filter(isOpen) },
+    }
+    await forceDefinition(harness().db, place, {
+      ...document,
+      views: { ...views, [LOG]: { ...views[LOG], layout: without } },
+    } as unknown as JsonObject)
+    expect(await Promise.all(people.map(heard))).toEqual(told)
+    for (const text of told) {
+      for (const name of [column.field, GONE, 'Coating', 'NOI no']) expect(text).not.toContain(name)
+      // Not vacuous: the one they do see starts hidden for them as well, and the table says which arrangement it is.
+      expect(text).toContain('"path":"wps"')
+      expect(text).toContain(`"layout":"${String(id)}"`)
+    }
+    // and whoever sees the closed one hears of it
+    expect(await heard(crew.builder)).toContain(column.field)
+  })
+
+  it('is not given the way to arrange the table', async () => {
+    const good = await designer(app, place, place).arranging({ hidden: [], confirmed: false })
+    for (const person of Object.values(outside)) {
+      const sent = { ...good, person: person.user.id }
+      expect(codeIn(await designer(app, place, person).sendLayout(sent))).toBe('403 forbidden')
+    }
   })
 })

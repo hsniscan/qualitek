@@ -35,6 +35,11 @@ export const ARCHIVE_HELPERS: Readonly<Record<string, string>> = {
   app_table_restored_field: 'p_before jsonb, p_after jsonb',
 }
 
+/** That of 0034 (the order of the columns for everybody); it is not for the application. */
+export const LAYOUT_HELPERS: Readonly<Record<string, string>> = {
+  app_table_arranged: 'p_before jsonb, p_after jsonb',
+}
+
 type Id = string | null
 
 export async function activateTable(
@@ -154,6 +159,13 @@ export function withLabel(
     },
   }
 }
+
+/** The table arranged for everybody, as planArrange of the engine writes it. */
+export const LAYOUT = { id: '3f9a0c71be24', order: ['area', 'number'], hidden: ['number'] }
+export const withLayout = (document: Document, layout: unknown = LAYOUT): Document => ({
+  ...document,
+  views: { ...document.views, [TABLE]: { ...document.views[TABLE], layout } },
+})
 
 export async function currentDocument(client: pg.ClientBase, projectId: string): Promise<Document> {
   const { rows } = await client.query<{ document: Document }>(

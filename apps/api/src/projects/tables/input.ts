@@ -1,5 +1,5 @@
-// The bodies of what changes the columns of a table, and what the pages ask (decision 0031). An intent and
-// no more: an id for the field, a path or a part of a definition is an unknown key, and that is refused.
+// The bodies of what changes a table, and what the pages ask (decision 0031). An intent and no more: an
+// id for the field or the arrangement, a place in the definition or a part of a definition is an unknown key, and that is refused.
 // The column itself is checked by the engine (parseNewColumn), after the limit of the person.
 import type { JsonValue } from '@qualitek/definition'
 import { parseId } from '../ids.ts'
@@ -48,6 +48,17 @@ export interface RestoreInput extends ArchiveInput {
   readonly label?: JsonValue
 }
 
+/** Which columns there are, and which of them can be moved or hidden, the engine asks (planArrange). */
+export interface LayoutInput extends Asking {
+  readonly id: string
+  readonly baseVersionId: string
+  /** The paths of all columns that can be moved. */
+  readonly order: readonly string[]
+  /** Those of them that start hidden. */
+  readonly hidden: readonly string[]
+  readonly confirmed: boolean
+}
+
 export interface ColumnParams extends DesignParams {
   readonly field: string
   readonly baseVersionId: string
@@ -87,7 +98,7 @@ export function columnParams(raw: RawParams): Validated<ColumnParams> {
   return { ok: true, value: { ...design.value, field: raw.path['field'] ?? '', baseVersionId } }
 }
 
-/** What every change of a column is asked with; `more`: what is left of the body, for the kind to look at. */
+/** What every change is asked with; `more`: what is left of the body, for the kind to look at. */
 function common(
   body: Record<string, unknown>,
 ): Validated<Omit<AddInput, 'column'> & { readonly more: Record<string, unknown> }> {
@@ -144,6 +155,19 @@ export function validateRestore(body: Record<string, unknown>): Validated<Restor
   const { label, ...strange } = others
   if (isStrange(strange)) return invalid('?')
   return { ok: true, value: label === undefined ? rest : { ...rest, label: jsonOf(label) } }
+}
+
+const isNames = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) && value.every((one) => typeof one === 'string')
+
+export function validateLayout(body: Record<string, unknown>): Validated<LayoutInput> {
+  const asked = common(body)
+  if (!asked.ok) return asked
+  const { more, ...rest } = asked.value
+  const { order, hidden, ...others } = more
+  if (!isNames(order)) return invalid('order')
+  if (!isNames(hidden)) return invalid('hidden')
+  return isStrange(others) ? invalid('?') : { ok: true, value: { ...rest, order, hidden } }
 }
 
 export function validateTableRevert(body: Record<string, unknown>): Validated<TableRevertInput> {

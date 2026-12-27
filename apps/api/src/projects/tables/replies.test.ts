@@ -40,6 +40,28 @@ describe('what a patch says', () => {
     )
   })
 
+  it('names a column where it is of one, and only there', () => {
+    const at = { view: 'sample_grid', type: 'sample' }
+    const layout = {
+      ...{ ...at, action: 'arrange_columns', asked: { order: ['number'], hidden: [] } },
+      counts: { moved: 1, hidden: 0, shown: 0 },
+    }
+    expect(tableOf({ ...PATCH, told: layout })).toEqual(layout)
+    expect(tableOf({ ...PATCH, told: { ...at, action: 'revert' } })).toEqual({
+      ...{ ...at, action: 'revert' },
+    })
+    const wrong = [
+      ...['add_column', 'rename_column', 'archive_column', 'restore_column'].map((action) => ({
+        ...{ ...at, action },
+      })),
+      { ...layout, counts: undefined },
+      { ...layout, asked: { order: ['number'] } },
+      { ...layout, view: undefined },
+    ]
+    for (const told of wrong)
+      expect(() => tableOf({ ...PATCH, told }), JSON.stringify(told)).toThrow(DatabaseContractError)
+  })
+
   it('can be taken back when it is applied on a version, and about a table', () => {
     expect(isAppliedChange(PATCH)).toBe(true)
     for (const over of [{ aboutTable: false }, { status: 'reverted' }, { baseId: null }])

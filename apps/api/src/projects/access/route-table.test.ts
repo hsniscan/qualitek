@@ -111,6 +111,7 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /views/:viewId/columns/archive': write('roles'),
   'GET /views/:viewId/archived-columns': read('roles'),
   'POST /views/:viewId/columns/restore': write('roles'),
+  'POST /views/:viewId/layout': write('roles'),
   'POST /views/:viewId/columns/revert': write('roles'),
   'GET /records/:type/:id': read('record read'),
   'GET /records/:type/:id/history': read('record read'),
@@ -405,6 +406,11 @@ const COLUMN = {
   column: { label: 'Paint', type: 'text', after: 'sample_no' },
 }
 
+const LAYOUT = {
+  ...{ id: INVITATION, person: USER.userId, baseVersionId: VERSION, confirmed: false },
+  ...{ order: ['sample_no'], hidden: [] },
+}
+
 const RENAME = { field: 'sample_no', label: 'Number', confirmed: false }
 
 const ONE_COLUMN = {
@@ -431,6 +437,7 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
   'POST /views/:viewId/columns/archive': [ONE_COLUMN, 'p.id = $2::uuid'],
   'GET /views/:viewId/archived-columns': [undefined, "'archive_column'"],
   'POST /views/:viewId/columns/restore': [ONE_COLUMN, 'p.id = $2::uuid'],
+  'POST /views/:viewId/layout': [LAYOUT, 'p.id = $2::uuid'],
   'POST /views/:viewId/columns/revert': [
     { id: PARTY, person: USER.userId, patchId: PARTY },
     'p.id = $2::uuid',
@@ -504,8 +511,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers thirty-nine routes and five people', () => {
-    expect(cases).toHaveLength(195)
+  it('covers forty routes and five people', () => {
+    expect(cases).toHaveLength(200)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

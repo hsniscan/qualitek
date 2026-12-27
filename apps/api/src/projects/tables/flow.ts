@@ -32,7 +32,7 @@ import {
   type TableEffect,
   type TableFailure,
 } from './outcomes.ts'
-import { activateTable, tableOf, type StoredTable } from './sql.ts'
+import { activateTable, fieldOf, tableOf, type StoredTable } from './sql.ts'
 
 /** The change, worked out before anybody waits for it. */
 export interface Prepared {
@@ -63,7 +63,7 @@ export interface TableWork {
   readonly action: StoredTable['action']
   /** The table in the address. */
   readonly view: string
-  /** The change that is taken back; null for one that changes a column. */
+  /** The change that is taken back; null for one that is made. */
   readonly revertsId: string | null
   /** Whether the stored patch is this very request; who sent it is asked beside it. */
   readonly isSame: (stored: StoredChange, told: StoredTable) => boolean
@@ -88,7 +88,7 @@ async function answerBefore(
   const { resultId: versionId, at } = stored
   const isMine = stored.decidedBy === scope.userId && told?.view === work.view
   if (!isMine || versionId === null || !work.isSame(stored, told)) return failureReply('conflict')
-  return replyOk(appliedData({ id, versionId, field: told.field, at }), 200)
+  return replyOk(appliedData({ id, versionId, field: fieldOf(told), at }), 200)
 }
 
 /** Everything that could have changed while the change was worked out, asked under the lock. */
@@ -127,7 +127,8 @@ async function write(
       logger.error('table change broken', { ...ids, reason: outcome })
     return failureReply(outcome)
   }
-  const { view, field } = told
+  const { view } = told
+  const field = fieldOf(told)
   const applied: Applied = { id, field, ...written }
   return replyOk(appliedData(applied), 201, () => {
     const ms = Math.round(performance.now() - startedAt)

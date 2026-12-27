@@ -175,6 +175,7 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/views/:viewId/archived-columns': ({ person }) =>
     `/views/weld_log_grid/archived-columns?person=${person}`,
   '/views/:viewId/columns/restore': () => '/views/weld_log_grid/columns/restore',
+  '/views/:viewId/layout': () => '/views/weld_log_grid/layout',
   '/views/:viewId/columns/revert': () => '/views/weld_log_grid/columns/revert',
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
   '/records/:type/query': () => '/records/weld/query',
@@ -265,8 +266,15 @@ describe('every route inside a deleted project', () => {
       ...openingBodies,
       '/install': { ...PROJECT_BODIES['/install'], packages: ['core'] },
       ...Object.fromEntries(
-        ['', '/rename', '/archive', '/restore', '/revert']
-          .map((end) => `/views/:viewId/columns${end}`)
+        [
+          'columns',
+          'columns/rename',
+          'columns/archive',
+          'columns/restore',
+          'columns/revert',
+          'layout',
+        ]
+          .map((end) => `/views/:viewId/${end}`)
           .map((path) => [path, { ...PROJECT_BODIES[path], person: place.user.id }]),
       ),
     }

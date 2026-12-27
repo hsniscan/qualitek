@@ -1,6 +1,6 @@
 // Changing a table of the project for everybody (decision 0031): what the panel shows when it opens, of one
 // column and of those that were taken away; adding a column, giving one another name, taking one away and
-// bringing it back; and taking the last change back. For whoever may change the roles; registered with
+// bringing it back; the order of the columns and which of them start hidden; and taking the last change back. For whoever may change the roles; registered with
 // projectRoute like every route inside a project.
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../../auth/routes.ts'
@@ -14,6 +14,7 @@ import { archivedColumnsHandler, archiveHandler, restoreHandler } from './archiv
 import {
   beforeAdd,
   beforeArchive,
+  beforeLayout,
   beforeReading,
   beforeRename,
   beforeRestore,
@@ -29,6 +30,7 @@ import {
   designParams,
   validateAdd,
   validateArchive,
+  validateLayout,
   validateRename,
   validateRestore,
   validateTableRevert,
@@ -36,10 +38,12 @@ import {
   type ArchiveInput,
   type ColumnParams,
   type DesignParams,
+  type LayoutInput,
   type RenameInput,
   type RestoreInput,
   type TableRevertInput,
 } from './input.ts'
+import { layoutHandler } from './layout.ts'
 import { columnHandler, renameHandler } from './rename.ts'
 
 /**
@@ -72,7 +76,7 @@ export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: 
     access: { kind: 'roles' },
     params: designParams,
     beforeScope: beforeReading,
-    handler: designHandler(),
+    handler: designHandler(scoped.reader),
   })
   const atOnce = createAtOnce(TABLE_REQUESTS_AT_ONCE)
   projectRoute<AddInput, EnteredColumn, Table, RolesAccess>(app, scoped, {
@@ -138,6 +142,17 @@ export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: 
     atOnce,
     beforeScope: beforeRestore(deps),
     handler: restoreHandler(deps.logger),
+  })
+  projectRoute<LayoutInput, Entered, Table, RolesAccess>(app, scoped, {
+    method: 'post',
+    path: '/views/:viewId/layout',
+    mode: 'write',
+    access: { kind: 'roles' },
+    params: viewParams,
+    validate: validateLayout,
+    atOnce,
+    beforeScope: beforeLayout(deps),
+    handler: layoutHandler(deps.logger, scoped.reader),
   })
   projectRoute<TableRevertInput, Entered, Table, RolesAccess>(app, scoped, {
     method: 'post',

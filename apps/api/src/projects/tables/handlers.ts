@@ -1,6 +1,6 @@
 // What the panel opens with, adding a column and taking a change back, inside the scope (decision 0031):
 // what each has of its own. The steps of those that write are in flow.ts, another name for a column in
-// rename.ts, a column that is taken away or comes back in archive.ts.
+// rename.ts, a column that is taken away or comes back in archive.ts, the order of the columns in layout.ts.
 import { randomBytes } from 'node:crypto'
 import { definitionPatch, jsonEqual, type JsonObject, type JsonValue } from '@qualitek/definition'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
@@ -11,18 +11,20 @@ import {
   designColumns,
   isOutdated,
   planAddColumn,
+  tableLayout,
   type Access,
   type NewColumn,
 } from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
 import { replyOk, type ProjectReply } from '../project-reply.ts'
+import type { AccessReader } from '../access/access-reader.ts'
 import { createRecent } from '../access/recent.ts'
-import { findChange, findWriter, readDocument } from '../roles/change-sql.ts'
+import { findChange, findWriter, readDocument, type StoredChange } from '../roles/change-sql.ts'
 import type { Entered, EnteredColumn } from './before-scope.ts'
 import { changeTable, type TableRequest } from './flow.ts'
 import type { AddInput, TableRevertInput } from './input.ts'
 import { failureReply } from './outcomes.ts'
-import { isAppliedChange, isColumnUsed, tableOf, type StoredTable } from './sql.ts'
+import { fieldOf, isAppliedChange, isColumnUsed, tableOf, type StoredTable } from './sql.ts'
 
 /** What the gate found out, with the table of the address. */
 export interface Asked {
@@ -41,14 +43,44 @@ const REMEMBERED = 1000
 
 /** What was done, as the panel names it; null: nothing it can take back. */
 const DONE: Readonly<
-  Record<StoredTable['action'], 'add' | 'rename' | 'archive' | 'restore' | null>
+  Record<StoredTable['action'], 'add' | 'rename' | 'archive' | 'restore' | 'arrange' | null>
 > = {
   ...{ add_column: 'add', rename_column: 'rename' },
-  ...{ archive_column: 'archive', restore_column: 'restore', revert: null },
+  ...{ archive_column: 'archive', restore_column: 'restore' },
+  ...{ arrange_columns: 'arrange', revert: null },
+}
+
+interface UndoAsked {
+  readonly definition: JsonObject
+  readonly view: string
+  /** The change that wrote the definition in force. */
+  readonly writer: StoredChange | undefined
+}
+
+/** The last change, for the panel to name and to take back; null: it is of another table, or no such change. */
+async function undoOf(
+  tx: ScopedDb,
+  projectId: string,
+  { definition, view, writer }: UndoAsked,
+): Promise<object | null> {
+  if (writer === undefined || !isAppliedChange(writer)) return null
+  const told = tableOf(writer)
+  const is = told === null ? null : DONE[told.action]
+  if (told === null || is === null || told.view !== view) return null
+  const change = { patchId: writer.id, is, at: writer.at.toISOString() }
+  // Everything but an added column goes back whatever was written: the values stay.
+  if (told.action === 'arrange_columns') return { ...change, counts: told.counts, isUsed: false }
+  if (told.action === 'revert') return null
+  return {
+    ...change,
+    label: columnLabel(definition, told),
+    isUsed: is === 'add' && (await isColumnUsed(tx, projectId, writer.id, told)),
+    ...(is === 'rename' ? { was: told.was ?? null } : {}),
+  }
 }
 
 /** Everything the panel needs when it opens; an archived project has none, as its tables have no button. */
-export const designHandler = () => {
+export const designHandler = ({ models }: Pick<AccessReader, 'models'>) => {
   const outdated = createRecent<boolean>(REMEMBERED)
   const passesNoChange = (versionId: string, definition: JsonObject): boolean => {
     const known = outdated.get(versionId)
@@ -70,24 +102,14 @@ export const designHandler = () => {
     const definition = await readDocument(tx, projectId, baseVersionId)
     const places = columnPlaces(definition, viewId, access.compiled)
     const columns = designColumns(definition, viewId, access.compiled)
-    if (places === null || columns === null) return failureReply('not_found')
+    const layout = tableLayout(definition, viewId, access.compiled, models(access))
+    if (places === null || columns === null || layout === null) return failureReply('not_found')
     const writer = await findWriter(tx, projectId, baseVersionId)
-    const told = writer === undefined || !isAppliedChange(writer) ? null : tableOf(writer)
-    const is = told === null ? null : DONE[told.action]
-    const undo =
-      writer === undefined || is === null || told?.view !== viewId
-        ? null
-        : {
-            ...{ patchId: writer.id, is },
-            label: columnLabel(definition, told),
-            at: writer.at.toISOString(),
-            // Everything but an added column goes back whatever was written into it: the values stay.
-            isUsed: is === 'add' && (await isColumnUsed(tx, projectId, writer.id, told)),
-            ...(is === 'rename' ? { was: told.was ?? null } : {}),
-          }
+    const undo = await undoOf(tx, projectId, { definition, view: viewId, writer })
     const isOld = passesNoChange(baseVersionId, definition)
     const archived = archivedCount(definition, viewId, access.compiled)
-    return replyOk({ baseVersionId, isOutdated: isOld, places, columns, archived, undo })
+    const told = { places, columns, archived, layout, undo }
+    return replyOk({ baseVersionId, isOutdated: isOld, ...told })
   }
 }
 
@@ -107,7 +129,10 @@ export const addHandler =
       view,
       revertsId: null,
       isSame: ({ status }, told) =>
-        status === 'applied' && told.column !== undefined && jsonEqual(told.column, asked),
+        status === 'applied' &&
+        told.action === 'add_column' &&
+        told.column !== undefined &&
+        jsonEqual(told.column, asked),
       stale: 'definition_changed',
       prepare: async () => {
         if (scope.definitionVersionId !== baseVersionId) return failureReply('definition_changed')
@@ -157,14 +182,15 @@ export const tableRevertHandler =
         }
         const definition = await readDocument(tx, projectId, undone.resultId)
         const previous = await readDocument(tx, projectId, undone.baseId)
-        const { type, field } = told
+        const { type } = told
+        const field = fieldOf(told)
         return {
           ok: true,
           baseId: undone.resultId,
           definition: previous,
           // The database keeps no order of keys.
           patch: definitionPatch(definition, previous, { order: 'any' }),
-          told: { action: 'revert', view, type, field },
+          told: { action: 'revert', view, type, ...(field === undefined ? {} : { field }) },
           effect: null,
         }
       },
