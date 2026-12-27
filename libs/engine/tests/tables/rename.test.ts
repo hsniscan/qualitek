@@ -271,7 +271,7 @@ describe('the list of the columns', () => {
       { field: FIELD, place: FIELD, label: both('Paint'), isCustom: true },
       { field: null, place: 'hands[1]', label: expect.anything() as object, why: 'repeated' },
       // the heading is the name of the place, and that changes nowhere yet
-      { field: null, place: 'hands[1].nick', label: expect.anything() as object, why: 'repeated' },
+      { field: null, place: 'hands[1].nick', label: expect.anything() as object, why: 'linked' },
       { field: 'size', place: 'size', label: named('size') },
       // no table of the plans has it as a column: its name changes nowhere
       { field: null, place: 'plan.keeper', label: expect.anything() as object, why: 'linked' },
