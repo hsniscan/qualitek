@@ -3,7 +3,7 @@
  * it. `where` is written by hand: what is said of the place when somebody wants to take the column away.
  */
 import type { FixtureOp } from '@qualitek/definition/testing'
-import { PLACE_CASES_OF_RULES } from './place-cases-rules.ts'
+import { MARKED, PLACE_CASES_OF_RULES } from './place-cases-rules.ts'
 import {
   count,
   DASHBOARD,
@@ -59,6 +59,8 @@ const calculated = (
 const half = (part: 'num' | 'den', of: object): object => ({
   ratio: { num: { count: '*' }, den: { count: '*' }, [part]: of },
 })
+const OTHERWISE = { otherwise: true, value: 0 }
+const SIZED = { field: 'size', gt: 1 }
 const METRIC_CASES: readonly PlaceCase[] = [
   {
     ...{ at: 'metrics/*/where', kind: 'metric', where: 'metrics.made.where.field', field: TEXT },
@@ -68,6 +70,17 @@ const METRIC_CASES: readonly PlaceCase[] = [
     ...{ at: 'metrics/*/formula', kind: 'metric', where: 'metrics.made.formula', field: NUMBER },
     ops: [metric({ ...count }), measured({ formula: { op: 'mul', args: [MARK, 2] } })],
   },
+  ...[
+    MARKED,
+    { op: 'add', args: [1, MARKED] },
+    { cases: [{ when: { all: [{ not: isSet }] }, value: 1 }, OTHERWISE] },
+    { cases: [{ when: { any: [SIZED, isSet] }, value: 1 }, OTHERWISE] },
+    { cases: [{ when: SIZED, value: MARKED }, OTHERWISE] },
+    { cases: [{ when: SIZED, value: { op: 'mul', args: [MARK, 2] } }, OTHERWISE] },
+  ].map((formula): PlaceCase => ({
+    ...{ at: 'metrics/*/formula', kind: 'metric', where: 'metrics.made.formula', field: NUMBER },
+    ops: [measured({ formula })],
+  })),
   {
     ...{ at: 'metrics/*/group_by/*', kind: 'metric', where: 'metrics.made.group_by', field: DATE },
     ops: [metric({ ...count, group_by: [`month:${MARK}`] })],
@@ -167,6 +180,13 @@ const REPORT_CASES: readonly PlaceCase[] = [
     'schedules/*/do/notify/to',
     'schedules.made.notify.to',
     [QUEUED, schedule({ notify: { queue: 'made_flow', to: `field:${MARK}`, message: label } })],
+    { type: 'user' },
+  ),
+  // told to nobody of a workflow: which records the field is of, nobody can say
+  reported(
+    'schedules/*/do/notify/to',
+    'schedules.made.notify.to',
+    [schedule({ notify: { to: `field:${MARK}`, message: label } })],
     { type: 'user' },
   ),
   reported('data_sources/*/fields/*', 'data_sources.made', [

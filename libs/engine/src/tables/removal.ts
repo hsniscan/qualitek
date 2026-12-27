@@ -5,7 +5,7 @@
  * asked here.
  */
 import { accessModel } from '@qualitek/definition'
-import type { JsonObject, JsonValue } from '@qualitek/definition'
+import type { FieldKey, JsonObject, JsonValue } from '@qualitek/definition'
 import { arr, entries, get, has, isString, str, strings } from '@qualitek/definition/json'
 import { leadsTo } from './column-lists.ts'
 import { kindOf } from './field-places.ts'
@@ -92,11 +92,23 @@ function recipients(definition: JsonObject, isIt: IsIt): readonly string[] {
   })
 }
 
+/** The fields a condition asks for of the record at hand; those of other records the validator looks for. */
+const askedIn = (condition: Maybe): readonly string[] => [
+  ...strings([get(condition, 'field') ?? null]),
+  ...[...arr(get(condition, 'all')), ...arr(get(condition, 'any')), get(condition, 'not')].flatMap(
+    (one) => (one === undefined ? [] : askedIn(one)),
+  ),
+]
+
 /** What an expression reads by its name; a text by itself in a case is the id of an option. */
 function namesIn(node: Maybe): readonly string[] {
   if (isString(node)) return [node]
-  const values = arr(get(node, 'cases')).map((one) => get(one, 'value'))
-  return [...arr(get(node, 'args')), ...values.filter((one) => !isString(one))].flatMap(namesIn)
+  const cases = arr(get(node, 'cases'))
+  const values = cases.map((one) => get(one, 'value')).filter((one) => !isString(one))
+  return [
+    ...cases.flatMap((one) => askedIn(get(one, 'when'))),
+    ...[...arr(get(node, 'args')), ...values].flatMap(namesIn),
+  ]
 }
 
 /** The formula of a metric is made of other metrics. A field in it is not looked for by the validator. */
@@ -116,6 +128,24 @@ export function usedUnseen(definition: JsonObject, at: FieldOf): readonly Remova
   return [dashboards, recipients, formulas]
     .flatMap((asked) => asked(definition, isIt))
     .map((where) => ({ kind: kindOf(definition, where), where }))
+}
+
+/**
+ * Every field that is worked out from this one, by itself or through another: what the rights of the roles go by. Asked
+ * when nothing else keeps the column, so that a use nobody else saw does not change who sees what.
+ */
+export function workedOutFrom(
+  definition: JsonObject,
+  { type, field }: FieldOf,
+): readonly RemovalPlace[] {
+  const { dependencies } = accessModel(definition)
+  const isIt = ([of, path]: FieldKey): boolean => of === type && path.split('.')[0] === field
+  return Object.entries(dependencies).flatMap(([of, all]) =>
+    Object.entries(all).flatMap(([path, { fields }]): RemovalPlace[] => {
+      if (!fields.some(isIt) || (of === type && path === field)) return []
+      return [{ kind: 'rule', where: `record_types.${of}.fields.${path}` }]
+    }),
+  )
 }
 
 /** What the validator says of the definition without the field: a place each. */

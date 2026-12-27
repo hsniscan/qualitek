@@ -4,9 +4,11 @@ import { definitionPatch, validateDefinition } from '@qualitek/definition'
 import type { JsonObject } from '@qualitek/definition'
 import { describe, expect, it } from 'vitest'
 import { planArchiveColumn, planRestoreColumn } from '../../src/index.ts'
+import { workedOutFrom } from '../../src/tables/removal.ts'
 import { BLOCKING_PLACES, CLEANED_PLACES, INNER_PLACES } from '../../src/tables/field-places.ts'
 import { change } from '../support.ts'
 import { CLEANED_CASES, PAST_A_LINK, PLACE_CASES } from './place-cases.ts'
+import { MARKED } from './place-cases-rules.ts'
 import { MARK, withMark } from './place-parts.ts'
 import { schemaPlaces } from './schema-places.ts'
 
@@ -170,6 +172,35 @@ describe('a place that keeps the column', () => {
     expect(planArchiveColumn(others, joints).ok).toBe(true)
   })
 
+  it('every field worked out from it is known, however deep it is read: the rights go by that', () => {
+    const other = (formula: object): object => ({
+      ...{ type: 'computed', label: { tr: 'Other', en: 'Other' }, formula },
+    })
+    const definition = withMark(
+      { type: 'text' },
+      {
+        at: ['record_types', 'joint', 'fields', 'other'],
+        set: other({ op: 'add', args: ['size', MARKED] }),
+      },
+      {
+        at: ['record_types', 'joint', 'fields', 'further'],
+        set: other({ op: 'mul', args: ['other', 2] }),
+      },
+    )
+    expect(workedOutFrom(definition, { type: 'joint', field: MARK })).toEqual([
+      { kind: 'rule', where: 'record_types.joint.fields.further' },
+      { kind: 'rule', where: 'record_types.joint.fields.other' },
+    ])
+    expect(workedOutFrom(definition, { type: 'hand', field: MARK })).toEqual([])
+    // of those that use it, only the one that names it is said
+    expect(placesOf(definition)).toEqual([
+      {
+        kind: 'rule',
+        where: 'record_types.joint.fields.other.formula.args[1].cases[0].when.field',
+      },
+    ])
+  })
+
   it('a value that begins like a reference is no place: a default names no field', () => {
     const other = { type: 'text', label: { tr: 'Other', en: 'Other' }, default: `this.${MARK}` }
     const definition = withMark(
@@ -195,6 +226,10 @@ describe('a list the column goes from', () => {
   }
   it.each(CLEANED_CASES.map((one) => [one.at, one] as const))('%s', (_at, { field, ops }) => {
     comesBack(withMark(field, ...ops))
+  })
+  it('that names it twice', () => {
+    const filters = [MARK, 'zone', MARK]
+    comesBack(withMark({ type: 'text' }, { at: ['views', 'joints', 'filters'], set: filters }))
   })
   it('past a link, in the table of other records', () => {
     comesBack(withMark({ type: 'text' }, ...PAST_A_LINK))
