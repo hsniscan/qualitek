@@ -32,7 +32,12 @@ export interface CellWrite extends FieldLimits {
   readonly within?: readonly string[]
   /** Part of the number people know the record by. */
   readonly key?: true
-  /** It says whose the record is, and with some owners others see it too. */
+  /**
+   * It says whose the record is (`party_field`). Any other company of the row, as one of a column that was added, does
+   * not: the page reads it here and never guesses it (decision 0031, K50).
+   */
+  readonly owner?: true
+  /** With `owner`: with some companies in it others see the record too. */
   readonly shares?: true
   /** The day of something that was done: the page warns of one that is still to come, and it is written all the same. */
   readonly happened?: true
@@ -135,6 +140,7 @@ export function cellWrite(writer: Writer, steps: readonly AccessStep[]): CellWri
     ...limitsOf(field),
     ...ofLink(writer, field),
     ...(model.key.some((part) => part.field === path) ? { key: true } : {}),
+    ...(path === type.partyField ? { owner: true } : {}),
     ...(path === type.partyField && type.sharedKinds.length > 0 ? { shares: true } : {}),
     ...(field.type === 'date' && field.happened === true ? { happened: true } : {}),
   }

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { JsonObject } from '@qualitek/definition'
 import type { FixtureOp } from '@qualitek/definition/testing'
-import { ENTRY, jointsOf, RECORDS } from './entry-fixture.ts'
+import { ENTRY, JOINT, JOINT_VIEW, jointsOf, RECORDS, writerWith } from './entry-fixture.ts'
 import { compileAccess, compileRecords, effectiveAccess, viewDefinition } from '../src/index.ts'
 import type { ViewDefinition } from '../src/index.ts'
 import { change, person, role } from './support.ts'
@@ -404,6 +404,39 @@ describe('deleting records', () => {
     const access = effectiveAccess(compileAccess(definition), person(['reader']))
     const applied = compileRecords(definition).appliedTables
     expect('bin' in (viewDefinition(access, 'job_table', { applied })?.view ?? {})).toBe(false)
+  })
+})
+
+describe('whose a record is', () => {
+  it('is said by no cell where the company is closed: the other one of the row is no owner', () => {
+    const { firm, ...others } = JOINT.fields
+    const joint = (set: object): FixtureOp => ({ at: ['record_types', 'joint'], set })
+    const fields = { ...others, firm: { ...firm, required: false } }
+    const open = joint({ ...JOINT, fields })
+    // as they would be written if the company did not exist
+    const but = (all: object, name: string): object =>
+      Object.fromEntries(Object.entries(all).filter(([key]) => key !== name))
+    const party_access = but(JOINT.party_access, 'shared')
+    const { new_row } = JOINT_VIEW
+    const view = {
+      ...JOINT_VIEW,
+      columns: JOINT_VIEW.columns.filter((path) => path !== 'firm'),
+      new_row: { ...new_row, carry: new_row.carry.filter((one) => one !== 'firm') },
+    }
+    const never = change(
+      ENTRY,
+      joint({ ...but(JOINT, 'party_field'), party_access, fields: others }),
+      {
+        at: ['views', 'joints'],
+        set: view,
+      },
+    )
+    const hidden = writerWith({ hidden_fields: { joint: ['firm'] } })
+    const answer = JSON.stringify(jointsOf(change(ENTRY, open, hidden)))
+    expect(answer).toBe(JSON.stringify(jointsOf(never)))
+    expect(answer).toContain('"field":"tester"')
+    expect(answer).not.toMatch(/"owner"|"shares"|firm/)
+    expect(JSON.stringify(jointsOf(change(ENTRY, open)))).toContain('"owner":true')
   })
 })
 

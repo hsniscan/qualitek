@@ -38,6 +38,8 @@ export interface CellWrite {
   readonly link?: true | undefined
   readonly many?: true | undefined
   readonly key?: true | undefined
+  /** It says whose the row is; another company in the row does not. */
+  readonly owner?: true | undefined
   readonly shares?: true | undefined
   /** The day of something that was done: one that is still to come is warned of, and kept all the same. */
   readonly happened?: true | undefined

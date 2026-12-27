@@ -31,6 +31,10 @@ const table = {
       write: { field: 'part', required: false, link: true, key: true, within: ['plan'] },
     },
     {
+      ...{ ...column, path: 'company', type: 'party' },
+      write: { field: 'company', required: false, owner: true, shares: true },
+    },
+    {
       ...{ ...column, path: 'hands[1]', type: 'link' },
       write: { field: 'hands', slot: 1, required: false, link: true, only: 'update' },
     },
@@ -104,7 +108,7 @@ describe('what a cell takes', () => {
   it('is all the reader and the queue of the cells ask for', async () => {
     const answer = await read(table)
     if (!answer.ok) throw new Error('refused')
-    const [, , size, part, hand] = answer.data.columns
+    const [, , size, part, , hand] = answer.data.columns
     // the types agree: a rule of a cell and its place are made of what the server says
     const rule = ({ type, unit, write }: TableColumn): CellRule | null => {
       if (write === undefined) return null

@@ -143,6 +143,8 @@ const writeSchema = z.object({
   link: z.optional(z.literal(true)),
   many: z.optional(z.literal(true)),
   key: z.optional(z.literal(true)),
+  /** It says whose the row is; left out by a server from before that was told, and then nobody guesses it. */
+  owner: z.optional(z.literal(true)),
   shares: z.optional(z.literal(true)),
   /** The day of something that was done: one that is still to come is warned of, and kept all the same. */
   happened: z.optional(z.literal(true)),

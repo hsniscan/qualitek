@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NearNumbers } from '../../api/records-client.ts'
 import type { ApiResult } from '../../api/contract.ts'
 import { installDialogDouble } from '../../test/dialog-double.ts'
+import { column } from '../../test/grid-fixtures.ts'
 import { all, cellAt, click, hand, passHold, press, query, setupGrid } from '../test-support.tsx'
+import type { CellWrite } from '../types.ts'
 import {
   add,
   at,
@@ -468,16 +470,55 @@ describe('the window', () => {
 })
 
 describe('whose the plot is', () => {
-  const plainOwner = (): ReturnType<typeof openingView> => {
+  /** With another company in the row, which somebody added to the table; `owner`: what the first one says of itself. */
+  const twoCompanies = (owner?: Partial<CellWrite>): ReturnType<typeof openingView> => {
     const view = openingView()
     const columns = view.columns.map((column) =>
-      column.path === 'owner' ? { ...column, write: { field: 'owner', required: true } } : column,
+      column.path === 'owner'
+        ? { ...column, write: { field: 'owner', required: false, ...owner } }
+        : column,
     )
-    return { ...view, columns }
+    const added = column('cutter', 'Kesen', 'party', {
+      write: { field: 'cutter', required: false },
+    })
+    return { ...view, columns: [...columns, added] }
   }
+  /** A new row with this company in the column, and the window its missing plot is opened in. */
+  const openWith = async (view: ReturnType<typeof openingView>, name: string): Promise<void> => {
+    await openTable({ view, added: new Map([['cutter', LISTS['owner'] ?? []]]) })
+    add()
+    typeAt(0, name, 'Orman A')
+    press('Tab')
+    typeAt(0, 'Bölge', 'B-9')
+    press('Tab')
+    await settle()
+    click(button(ASK) as HTMLElement)
+    await pass(0)
+    expect(dialog()).not.toBeNull()
+    expect(says(0, name)).toBe('Orman A')
+  }
+
+  it('is not the company of a column that was added, also when it is the only one (K50)', async () => {
+    const view = twoCompanies()
+    const columns = view.columns.filter(({ path }) => path !== 'owner')
+    await openWith({ ...view, columns }, 'Kesen')
+    expect(dialog()?.textContent).not.toContain('Satırdaki firma')
+  })
+
+  it('is not that one either beside the company of the row, which is empty', async () => {
+    await openWith(twoCompanies({ owner: true }), 'Kesen')
+    expect(dialog()?.textContent).not.toContain('Satırdaki firma')
+  })
+
+  it('is offered to nobody by an answer that does not say it, and the window opens all the same', async () => {
+    await openWith(twoCompanies(), 'Sahibi')
+    expect(dialog()?.textContent).not.toContain('Satırdaki firma')
+    expect(field('Bakan').value).toBe('')
+  })
+
   it.each([
     ['says who sees the row', openingView()],
-    ['is the only one of the row', plainOwner()],
+    ['is one of two in the row', twoCompanies({ owner: true })],
   ])('is left empty, with the company to be taken by a press that %s (Y6)', async (_what, view) => {
     const woods = await openTable({ view })
     add()
