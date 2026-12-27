@@ -182,6 +182,16 @@ describe('taking it away', () => {
     expect(parts()[0]?.[0]).toBe(text)
   })
 
+  it('of one the program works out says nothing of what is written', async () => {
+    await toRemoval({}, withRemoval({ filled: null }))
+    expect(parts().map(([heading]) => heading)).toEqual([
+      'Değerini program hesaplar',
+      'Nerelerden kalkar',
+      'Sonra fikriniz değişirse',
+    ])
+    expect(parts()[0]).toHaveLength(1)
+  })
+
   it('says what cannot be undone from then on', async () => {
     const effect = standing('archive', { endsInstallUndo: true })
     await toRemoval({}, { [ARCHIVE]: ok({ result: 'effect', effect }) })

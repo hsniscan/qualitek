@@ -34,6 +34,7 @@ export const removalTr = {
 
   archive_title: '{name} kaldırılsın mı?',
   in_records: '{n} kayıtta dolu',
+  in_one_record: '1 kayıtta dolu',
   in_no_record: 'Hiçbir kayıtta dolu değil',
   in_computed: 'Değerini program hesaplar',
   in_reading: 'Kaç kayıtta dolu olduğu okunuyor…',
@@ -60,6 +61,7 @@ export const removalTr = {
   archived_unread: 'Kaldırılmış sütunlar okunamadı.',
   archived_none: 'Kaldırılmış sütun yok.',
   archived_filled: '{type}, {n} kayıtta dolu',
+  archived_one: '{type}, 1 kayıtta dolu',
   archived_empty: '{type}, boş',
   archived_by: '{name} kaldırdı, {when}',
   bring_back: 'Geri getir',
@@ -142,6 +144,7 @@ export const removalEn: Readonly<Record<keyof typeof removalTr, string>> = {
 
   archive_title: 'Remove {name}?',
   in_records: 'Filled in in {n} records',
+  in_one_record: 'Filled in in 1 record',
   in_no_record: 'Not filled in in any record',
   in_computed: 'Worked out by the program',
   in_reading: 'Reading how many records have it filled in…',
@@ -168,6 +171,7 @@ export const removalEn: Readonly<Record<keyof typeof removalTr, string>> = {
   archived_unread: 'The removed columns could not be read.',
   archived_none: 'There are no removed columns.',
   archived_filled: '{type}, filled in in {n} records',
+  archived_one: '{type}, filled in in 1 record',
   archived_empty: '{type}, empty',
   archived_by: 'Removed by {name}, {when}',
   bring_back: 'Bring back',

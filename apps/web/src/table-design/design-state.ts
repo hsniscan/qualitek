@@ -147,6 +147,13 @@ export interface ChangeShown {
 
 const isSameLabel = (one: Undo['label'], other: Undo['label']): boolean =>
   Object.entries(one).every(([language, text]) => other[language] === text)
+/** The list without a column that is gone, until it is read anew. */
+export const withoutColumn = (design: TableDesign, field: string): TableDesign => ({
+  ...design,
+  places: design.places.filter(({ after }) => after !== field),
+  columns: design.columns.filter((one) => one.field !== field),
+})
+
 /** Among the columns of the same records no two have one name. */
 const removable = ({ columns, isOutdated }: TableDesign, { isUsed, label }: Undo): string | null =>
   isUsed && !isOutdated
