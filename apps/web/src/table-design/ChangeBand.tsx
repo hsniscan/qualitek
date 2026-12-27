@@ -25,7 +25,7 @@ export function ChangeBand(props: ChangeBandProps): ReactElement | null {
   const whyId = useId()
   const change = changeOf(seen)
   if (change === null) return null
-  const { is, undo, remove } = change
+  const { is, kind, undo, remove } = change
   const after = afterText(change, locale)
   const isUndoing = work === 'undoing'
   return (
@@ -34,11 +34,8 @@ export function ChangeBand(props: ChangeBandProps): ReactElement | null {
         <p>
           <b>{changeText(change, locale)}</b>
         </p>
-        {is === 'last' ? (
-          <p>{momentText(undo?.at ?? '', locale, timeZone)}</p>
-        ) : after === '' ? null : (
-          <p>{after}</p>
-        )}
+        {after === '' || (is === 'last' && kind !== 'arrange') ? null : <p>{after}</p>}
+        {is === 'last' ? <p>{momentText(undo?.at ?? '', locale, timeZone)}</p> : null}
         {undo?.isUsed === true ? (
           <p id={whyId}>{say(remove === null ? 'used' : 'used_remove')}</p>
         ) : null}

@@ -2,9 +2,11 @@ import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type {
   AppliedColumn,
   ArchivedColumns,
+  ArrangeEffect,
   ColumnEffect,
   StandingEffect,
   TableDesign,
+  TableLayout,
 } from '../api/views-client.ts'
 import type { GridColumn } from '../grid/types.ts'
 import { named } from '../test/fixtures.ts'
@@ -23,6 +25,20 @@ export const LIFT_COLUMNS: readonly GridColumn[] = [
   column('built', 'Yapıldı', { type: 'date' }),
   column('other', 'Başka bölümün sütunu'),
 ]
+/** What an arrangement for everybody is begun from, of a table nobody has arranged. */
+export const layoutOf = (
+  columns: readonly GridColumn[],
+  needed: readonly string[] = [],
+): TableLayout => ({
+  columns: columns.map(({ path, label, top, frozen }) => ({
+    ...{ path, label },
+    ...(top == null ? {} : { top: { id: top.id, label: top.label } }),
+    ...(frozen === true ? { frozen } : {}),
+    ...(needed.includes(path) ? { needed: true as const } : {}),
+  })),
+  hidden: [],
+  ready: columns.map(({ path }) => path),
+})
 export const DESIGN: TableDesign = {
   baseVersionId: 'version-1',
   isOutdated: false,
@@ -39,6 +55,7 @@ export const DESIGN: TableDesign = {
     { field: 'built', place: 'built', label: named('Yapıldı') },
     { field: null, place: 'other', label: named('Başka bölümün sütunu'), why: 'linked' },
   ],
+  layout: layoutOf(LIFT_COLUMNS),
   archived: 0,
   undo: null,
 }
@@ -61,6 +78,12 @@ export const standing = (
   ...{ kind, label: named('Yük'), tables: [named('Asansör listesi')], places: ['filter', 'form'] },
   sees: [role('a', 'Yönetici'), role('b', 'Mühendis')],
   ...{ hidden: [role('d', 'Taşeron')], skipped: 0, endsInstallUndo: false },
+  ...more,
+})
+/** Of another arrangement for everybody. */
+export const arrangeEffect = (more: Partial<ArrangeEffect> = {}): ArrangeEffect => ({
+  ...{ kind: 'arrange', table: named('Asansör listesi'), moved: [], hidden: [], shown: [] },
+  ...{ filledUnseen: [], endsInstallUndo: false },
   ...more,
 })
 export type Archived = ArchivedColumns['columns'][number]

@@ -14,6 +14,7 @@ import { AlertBox } from '../auth/FormAlert.tsx'
 import { cleared, FilterBar } from '../grid/filters/FilterBar.tsx'
 import { isNarrowed, nextSort } from '../grid/filters/query.ts'
 import { givenValues } from '../grid/filters/given-values.ts'
+import { ResetNote } from '../grid/columns/ResetNote.tsx'
 import { GridPanel, type NewRowProps } from '../grid/GridPanel.tsx'
 import { OpenRecord } from '../grid/open-record.ts'
 import type { WasInRef } from '../grid/use-return.ts'
@@ -27,7 +28,7 @@ import { labelText } from '../ui/show.ts'
 import { filterFields } from './kept-query.ts'
 import { createRowTap, type RowTap } from './row-tap.ts'
 import { TableWindows, type WindowsOfTable } from './TableWindows.tsx'
-import { useArrangement } from './use-arrangement.ts'
+import { useArrangement, type ArrangementOwner } from './use-arrangement.ts'
 import { useDeletedRecords } from './use-deleted-records.tsx'
 import { useKeptQuery } from './use-kept-query.ts'
 import { useRowActs } from './use-row-acts.tsx'
@@ -86,6 +87,8 @@ export function TableScreen(props: TableScreenProps): ReactElement {
   if (loaded.kind === 'ready' && loaded !== last) setLast(loaded)
   // Nothing that was read for the person before stays, not even while it is asked who this one is.
   if (loaded.kind === 'loading' && loaded.isOfOther === true && last !== null) setLast(null)
+  /** Said once: the table may be read anew before the server has kept that they know, or without its having done so. */
+  const [known, onKnown] = useState<string | null | undefined>(undefined)
   const [wasGone, setWasGone] = useState(isGone)
   if (isGone !== wasGone) {
     setWasGone(isGone)
@@ -132,7 +135,7 @@ export function TableScreen(props: TableScreenProps): ReactElement {
         loaded.kind === 'ready' && !isGone ? (
           <ReadyTable
             {...props}
-            {...{ loaded, tap, wasInRef, looseRef, windows }}
+            {...{ loaded, tap, wasInRef, looseRef, windows, known, onKnown }}
             about={description}
           />
         ) : (
@@ -147,7 +150,7 @@ type ReadyLoaded = Extract<LoadedTable, { readonly kind: 'ready' }>
 /** This person has the table no more. */
 const CLOSED: ReadonlySet<ErrorCode> = new Set(['not_found', 'forbidden'])
 
-interface ReadyTableProps extends TableScreenProps {
+interface ReadyTableProps extends TableScreenProps, Pick<ArrangementOwner, 'known' | 'onKnown'> {
   readonly about: string | null
   readonly loaded: ReadyLoaded
   readonly tap: RowTap
@@ -175,7 +178,12 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
     setClearings((times) => times + 1)
   }
   const { records, views, desk } = clients
-  const kept = useArrangement(views, { projectId, person, view, onOtherPerson })
+  const { known, onKnown } = props
+  const { onSeen, ...kept } = useArrangement(views, {
+    ...{ projectId, person, view, onOtherPerson, known, onKnown },
+  })
+  // Whoever has changed it here for everybody needs no telling.
+  const reset = onSeen === null || design.hasArranged ? null : <ResetNote {...{ t, onSeen }} />
   const writing = useTableWrites({
     ...{ desk, projectId, view, context, timeZone, tap },
     ask: reader.cellOptions,
@@ -256,9 +264,15 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         rowActs={rowActs.acts}
         beside={bin.button}
         {...{ ...kept, wasInRef, looseRef, newRow, history }}
+        onArranged={windows.onArranged}
         notice={
-          run === null ? null : (
-            <StandingStrip {...{ t, locale, run }} appliesTo={view.appliesTo ?? NO_TYPES} />
+          run === null ? (
+            reset
+          ) : (
+            <>
+              {reset}
+              <StandingStrip {...{ t, locale, run }} appliesTo={view.appliesTo ?? NO_TYPES} />
+            </>
           )
         }
         writes={writes ?? undefined}

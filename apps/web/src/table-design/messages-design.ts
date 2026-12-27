@@ -1,5 +1,6 @@
 import type { Locale } from '../messages.ts'
 import { columnEn, columnTr } from './messages-columns.ts'
+import { layoutEn, layoutTr } from './messages-layout.ts'
 import { removalEn, removalTr } from './messages-removal.ts'
 
 // Texts of "Tabloyu düzenle" (table-design/; decision 0031). They come with its panel, not with the first page. The
@@ -8,6 +9,7 @@ import { removalEn, removalTr } from './messages-removal.ts'
 export const designTr = {
   ...columnTr,
   ...removalTr,
+  ...layoutTr,
   title: 'Tabloyu düzenle',
   add_title: 'Sütun ekle',
   effect_title: 'Kaydetmeden önce',
@@ -130,6 +132,7 @@ export type DesignMessageKey = keyof typeof designTr
 export const designEn: Readonly<Record<DesignMessageKey, string>> = {
   ...columnEn,
   ...removalEn,
+  ...layoutEn,
   title: 'Edit the table',
   add_title: 'Add a column',
   effect_title: 'Before you save',

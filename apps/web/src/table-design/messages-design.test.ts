@@ -14,9 +14,13 @@ describe('the texts of "Tabloyu düzenle"', () => {
   })
 
   it('say on the last button that it is for everybody', () => {
-    for (const key of ['agree', 'name_agree', 'archive_agree', 'restore_agree'] as const) {
+    const KEYS = [
+      ...(['agree', 'name_agree', 'archive_agree', 'restore_agree', 'layout_agree'] as const),
+      ...(['hide_all', 'show_all'] as const),
+    ]
+    for (const key of KEYS) {
       expect(designTr[key]).toContain('Herkes için')
-      expect(designEn[key]).toContain('for everybody')
+      expect(designEn[key]).toContain('everybody')
     }
   })
 

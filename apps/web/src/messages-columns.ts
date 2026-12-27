@@ -7,7 +7,7 @@ export const columnsTr = {
   columns_done: 'Tabloya dön',
   columns_mine: 'Yalnız sizin ekranınız',
   columns_all: 'Projedeki herkes için',
-  columns_all_text: 'Bu tabloya yeni sütun ekleyin.',
+  columns_all_text: 'Sütunları ve ortak düzeni değiştirin.',
   columns_design: 'Tabloyu düzenle',
   columns_hint: 'Kutu sütunu gösterir ya da gizler. Ada basınca o sütuna gidilir.',
   columns_search: 'Sütun ara',
@@ -18,7 +18,8 @@ export const columnsTr = {
   columns_found_one: '{n} sütun bulundu. Enter ile gidilir: {name}',
   columns_nothing: 'Bu adla sütun yok.',
   columns_found_hidden: 'Bulunan sütun gizli. Gitmek için önce kutusunu işaretleyin.',
-  columns_is_hidden: 'gizli',
+  columns_hidden_all: 'herkes için gizli',
+  columns_hidden_mine: 'sizde gizli',
   columns_always: 'her zaman solda',
   columns_folded: 'kapalı grupta',
   columns_fixed: 'Her zaman solda duranlar: {names}',
@@ -28,12 +29,16 @@ export const columnsTr = {
   columns_place: '{name}: {n} içinde {at}. sırada',
   columns_some: '{n} / {all}',
   columns_dense: 'Sık satır',
-  columns_reset: 'Baştaki düzene dön',
-  columns_was_reset: 'Sütunlar baştaki düzende.',
+  columns_reset: 'Ortak düzene dön',
+  columns_was_reset: 'Sütunlar ortak düzende.',
   columns_hidden: '{n} sütun gizli',
   columns_hidden_sort: 'Gizli sütuna göre sıralı: {column}',
   columns_not_saved:
     'Sütun düzeniniz kaydedilemedi. Ekranınızda duruyor, ama sayfa yenilenince kaybolur.',
+  columns_changed: 'Bu tablonun ortak düzeni değişti.',
+  columns_changed_text:
+    'Kendi yaptığınız sıra ve gizlemeler kalktı. “Sütunlar” ile yine değiştirebilirsiniz.',
+  columns_changed_seen: 'Tamam',
 } as const
 
 export const columnsEn: Readonly<Record<keyof typeof columnsTr, string>> = {
@@ -41,7 +46,7 @@ export const columnsEn: Readonly<Record<keyof typeof columnsTr, string>> = {
   columns_done: 'Back to the table',
   columns_mine: 'Only your own screen',
   columns_all: 'For everybody in the project',
-  columns_all_text: 'Add a new column to this table.',
+  columns_all_text: 'Change the columns and the arrangement for everybody.',
   columns_design: 'Edit the table',
   columns_hint: 'The box shows or hides a column. Press its name to go to it.',
   columns_search: 'Find a column',
@@ -52,7 +57,8 @@ export const columnsEn: Readonly<Record<keyof typeof columnsTr, string>> = {
   columns_found_one: '{n} column found. Enter goes to {name}',
   columns_nothing: 'There is no column by this name.',
   columns_found_hidden: 'What was found is hidden. Tick its box first to go to it.',
-  columns_is_hidden: 'hidden',
+  columns_hidden_all: 'hidden for everybody',
+  columns_hidden_mine: 'hidden for you',
   columns_always: 'always at the left',
   columns_folded: 'in a folded group',
   columns_fixed: 'Always at the left: {names}',
@@ -62,10 +68,14 @@ export const columnsEn: Readonly<Record<keyof typeof columnsTr, string>> = {
   columns_place: '{name}: {at} of {n}',
   columns_some: '{n} / {all}',
   columns_dense: 'Low rows',
-  columns_reset: 'Back to the first arrangement',
-  columns_was_reset: 'The columns are as they were at first.',
+  columns_reset: 'Back to the arrangement for everybody',
+  columns_was_reset: 'The columns are as everybody has them.',
   columns_hidden: '{n} columns hidden',
   columns_hidden_sort: 'Sorted by a hidden column: {column}',
   columns_not_saved:
     'Your arrangement of the columns could not be saved. It stays on your screen, but is gone when the page is loaded again.',
+  columns_changed: 'The arrangement of this table for everybody has changed.',
+  columns_changed_text:
+    'The order and the hidden columns you had chosen yourself are gone. You can change them again with “Columns”.',
+  columns_changed_seen: 'OK',
 }

@@ -4,8 +4,8 @@ import type { CellContext } from '../grid/cell-value.ts'
 import type { GridColumn } from '../grid/types.ts'
 import { ChevronRightIcon, PlusIcon } from '../ui/icons.tsx'
 import { labelText } from '../ui/show.ts'
-import { ARCHIVED, type DesignSeen } from './design-state.ts'
-import { errorOf, rowText } from './design-text.ts'
+import { ARCHIVED, LAYOUT, type DesignSeen } from './design-state.ts'
+import { errorOf, isHiddenForAll, rowText } from './design-text.ts'
 import { sayDesign } from './messages-design.ts'
 
 export interface ColumnListProps {
@@ -18,11 +18,13 @@ export interface ColumnListProps {
   readonly onRead: () => void
   readonly onShow: (place: string) => void
   readonly onArchived: () => void
+  /** To the order of the columns. */
+  readonly onLayout: () => void
 }
 
 /** The first page: the way to add a column, and every column as everybody in the project has them, from the left. */
 export function ColumnList(props: ColumnListProps): ReactElement {
-  const { context, seen, columns, isQuiet, onAdd, onRead, onShow, onArchived } = props
+  const { context, seen, columns, isQuiet, onAdd, onRead, onShow, onArchived, onLayout } = props
   const { design, unread, added, work } = seen
   const { locale } = context
   const say = sayDesign(locale)
@@ -58,6 +60,15 @@ export function ColumnList(props: ColumnListProps): ReactElement {
               <PlusIcon />
               {say('add')}
             </button>
+            <button
+              type="button"
+              className="button-secondary"
+              data-place={LAYOUT}
+              aria-disabled={isShut}
+              onClick={onLayout}
+            >
+              {say('layout_title')}
+            </button>
             {design.archived === 0 ? null : (
               <button
                 type="button"
@@ -77,10 +88,17 @@ export function ColumnList(props: ColumnListProps): ReactElement {
           const { place, label } = column
           const name = labelText(label, locale, place)
           const text = rowText(column, columns, added, locale)
+          const isHidden = isHiddenForAll(column, design.layout)
           const words = (
             <span className="design-words">
               <span className="design-name">{name}</span>{' '}
-              {text === '' ? null : <span className="design-small">{text}</span>}
+              {text === '' && !isHidden ? null : (
+                <span className="design-small">
+                  {text}
+                  {text === '' || !isHidden ? null : context.t('list_separator')}
+                  {isHidden ? <b>{say('hidden_for_all')}</b> : null}
+                </span>
+              )}
             </span>
           )
           return (

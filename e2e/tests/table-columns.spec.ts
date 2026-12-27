@@ -188,16 +188,16 @@ test('the columns somebody hides and moves are theirs, on every computer, and no
       await page.setViewportSize(size)
       await button(page, 'Sütunlar').click()
       await expect(panel(page)).toBeInViewport({ ratio: 1 })
-      await expect(button(panel(page), 'Baştaki düzene dön')).toBeInViewport({ ratio: 1 })
+      await expect(button(panel(page), 'Ortak düzene dön')).toBeInViewport({ ratio: 1 })
       await page.keyboard.press('Escape')
     }
     await page.setViewportSize({ width: 1440, height: 900 })
   })
 
-  await test.step('back to the first arrangement', async () => {
+  await test.step('back to the arrangement for everybody', async () => {
     await button(page, 'Sütunlar').click()
     const kept = saved(page)
-    await button(panel(page), 'Baştaki düzene dön').click()
+    await button(panel(page), 'Ortak düzene dön').click()
     await kept
     expect(await firstColumns(page, 4)).toEqual(asDefined)
     await page.reload()

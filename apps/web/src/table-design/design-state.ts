@@ -3,27 +3,40 @@ import type {
   AddedColumn,
   AppliedColumn,
   ArchivedColumns,
+  ArrangedColumns,
+  ArrangeEffect,
   ColumnEffect,
   ColumnPage,
   DesignColumn,
+  LayoutColumn,
+  LayoutCounts,
   NewColumn,
   RenamedColumn,
   RenameEffect,
   StandingColumn,
   StandingEffect,
   TableDesign,
+  TableLayout,
 } from '../api/views-client.ts'
+import type { Arrangement } from '../grid/columns/arrangement.ts'
 import type { GridColumn } from '../grid/types.ts'
 import { isTyped, type ColumnDraft, type Wrong } from './column-draft.ts'
+import { draftOf, isSameDraft, type LayoutAct, type LayoutDraft } from './layout-draft.ts'
 
 // What "Tabloyu düzenle" knows and what is said of it (decision 0031); what it does is in design-run.ts.
 
-/** `archived`: the columns that were taken away; `name`: another name for one that comes back. */
-export type Stage = 'list' | 'form' | 'column' | 'archived' | 'name' | 'effect'
-export type Work = 'asking' | 'adding' | 'renaming' | 'archiving' | 'restoring' | 'undoing'
+/**
+ * `archived`: the columns that were taken away; `name`: another name for one that comes back; `layout`: the order of the
+ * columns, and which of them start hidden.
+ */
+export type Stage = 'list' | 'form' | 'column' | 'archived' | 'name' | 'layout' | 'effect'
+export type Work =
+  'asking' | 'adding' | 'renaming' | 'archiving' | 'restoring' | 'arranging' | 'undoing'
 
 /** In place of a column of the list: the way to those that were taken away. */
 export const ARCHIVED = 'page:archived'
+/** The same: the way to the order of the columns. */
+export const LAYOUT = 'page:layout'
 
 /** What is asked for, one thing at a time: the same one is asked for again under the same id. */
 export type Change =
@@ -32,6 +45,8 @@ export type Change =
   | { readonly is: 'archive'; readonly field: string }
   /** `label`: only where its own name is taken by now. */
   | { readonly is: 'restore'; readonly field: string; readonly label?: string }
+  /** Of the whole table: every column that can be moved, and those that start hidden. */
+  | ({ readonly is: 'arrange' } & LayoutDraft)
 
 export type Said =
   | { readonly is: 'wrong'; readonly wrong: Wrong }
@@ -52,6 +67,14 @@ export type Said =
   | { readonly is: 'gone' }
   /** The column they wanted back is not among those that were taken away any more. */
   | { readonly is: 'returned' }
+  /** Everybody has the table like that already. */
+  | { readonly is: 'as_it_is' }
+  /** What they have done would leave no column in the table. */
+  | { readonly is: 'last_shown' }
+  /** Hidden on their own screen, and in the table for everybody all the same: no new record can do without them. */
+  | { readonly is: 'opened'; readonly columns: readonly LayoutColumn[] }
+  /** The table has become another one under what they had arranged, which was carried over to it. */
+  | { readonly is: 'carried' }
 
 /** The column whose page they are on, or were before the summary. */
 export interface ColumnSeen {
@@ -87,15 +110,26 @@ export interface ReturningSeen {
   readonly isNaming: boolean
 }
 
+/** Another order for everybody, once somebody looks at it. */
+export interface ArrangingSeen {
+  /** The table it was begun from, or was carried over to. */
+  readonly layout: TableLayout
+  readonly draft: LayoutDraft
+  /** It was carried over, and they have not been told yet. */
+  readonly isCarried: boolean
+}
+
 export type Undo = NonNullable<TableDesign['undo']>
 
 export interface Done {
-  readonly was: 'added' | 'renamed' | 'archived' | 'restored' | 'undone'
+  readonly was: 'added' | 'renamed' | 'archived' | 'restored' | 'arranged' | 'undone'
   /** Of what kind it was, or that which was undone. */
   readonly kind: Undo['is']
   readonly label: Undo['label']
   /** Of another name: the one of before. */
   readonly old: Undo['label'] | null
+  /** Of another arrangement: of how many columns it was. */
+  readonly counts?: LayoutCounts | undefined
   readonly field: string
   readonly patchId: string
 }
@@ -111,12 +145,14 @@ export interface DesignSeen {
   readonly unread: ApiError | null
   readonly draft: ColumnDraft
   /** On the last page, and only there. */
-  readonly effect: ColumnEffect | RenameEffect | StandingEffect | null
+  readonly effect: ColumnEffect | RenameEffect | StandingEffect | ArrangeEffect | null
   /** Null: none is open. */
   readonly column: ColumnSeen | null
   /** Null: they are not looking at what was taken away. */
   readonly archive: ArchiveSeen | null
   readonly returning: ReturningSeen | null
+  /** Null: they are not at the order of the columns; also where one column is hidden from its own page. */
+  readonly arranging: ArrangingSeen | null
   /** The place in the list, or the column of those taken away, whose page they come back from. */
   readonly from: string | null
   readonly work: Work | null
@@ -139,6 +175,7 @@ export interface ChangeShown {
   readonly kind: Done['kind']
   readonly label: Done['label']
   readonly old: Done['old']
+  readonly counts?: Done['counts']
   /** What the button takes back; null: there is none. */
   readonly undo: Undo | null
   /** It cannot be taken back, for something is written in it: the place of the column, which can be taken away. */
@@ -169,13 +206,13 @@ export function changeOf({ design, done }: DesignSeen): ChangeShown | null {
   const undo = design?.undo ?? null
   if (design !== null && undo !== null) {
     const isOwn = done !== null && done.was !== 'undone' && done.patchId === undo.patchId
-    const { is: kind, label, was: old = null } = undo
+    const { is: kind, label, was: old = null, counts } = undo
     const remove = removable(design, undo)
-    return { is: isOwn ? done.was : 'last', kind, label, old, undo, remove }
+    return { is: isOwn ? done.was : 'last', kind, label, old, counts, undo, remove }
   }
   if (done === null) return null
-  const { was: is, kind, label, old } = done
-  return { is, kind, label, old, undo: null, remove: null }
+  const { was: is, kind, label, old, counts } = done
+  return { is, kind, label, old, counts, undo: null, remove: null }
 }
 
 /** Asked for once to hear what it would do, and once more to do it. */
@@ -204,6 +241,7 @@ export interface DesignRunOptions {
   readonly restore: (
     asked: AskedOf & { readonly field: string; readonly label?: string },
   ) => Promise<ApiResult<StandingColumn>>
+  readonly arrange: (asked: AskedOf & LayoutDraft) => Promise<ApiResult<ArrangedColumns>>
   readonly revert: (asked: {
     readonly id: string
     readonly patchId: string
@@ -212,6 +250,8 @@ export interface DesignRunOptions {
   readonly nameOf: (column: Pick<DesignColumn, 'label' | 'place'>) => string
   /** The table by now. */
   readonly columns: () => readonly GridColumn[]
+  /** How they have it on their own screen by now. */
+  readonly arrangement: () => Arrangement
   /** The column they were at when they asked for it. */
   readonly at: string | null
   /** The table is another one now, or may be. */
@@ -245,6 +285,12 @@ export interface DesignRun {
   readonly readArchived: () => void
   /** Asks what it would do to bring one back; for another name first, where its own is taken. */
   readonly bringBack: (field: string) => void
+  /** Opens the order of the columns. */
+  readonly showLayout: () => void
+  /** Changes what stands there, and nothing else before it is agreed to. */
+  readonly arrange: (act: LayoutAct) => void
+  /** Asks what it would do to hide the column whose page they are on for everybody, or to show it again. */
+  readonly turnForAll: () => void
   readonly agree: () => void
   /** From the summary to where it was asked for, and from the new name to the list of those taken away. */
   readonly back: () => void
@@ -263,9 +309,10 @@ export const isOfName = (effect: NonNullable<DesignSeen['effect']>): effect is R
   'kind' in effect && effect.kind === 'rename'
 
 /** What the page they are on is about, and what is on its way from it. */
-export function kindOf({ effect, column, returning }: DesignSeen): Change['is'] {
+export function kindOf({ effect, column, returning, arranging }: DesignSeen): Change['is'] {
   if (returning !== null) return 'restore'
   if (effect !== null && 'kind' in effect) return effect.kind
+  if (arranging !== null) return 'arrange'
   return column === null ? 'add' : 'rename'
 }
 
@@ -276,5 +323,9 @@ export function typedIn({ draft, column, returning }: DesignSeen): string {
   const name = box.name.trim()
   return name === box.given.trim() ? '' : name
 }
+/** They have arranged the columns otherwise than everybody has them. */
+export const isRearranged = ({ arranging }: DesignSeen): boolean =>
+  arranging !== null && !isSameDraft(arranging.draft, draftOf(arranging.layout))
 /** It does not go without a question. */
-export const isKept = (seen: DesignSeen): boolean => typedIn(seen) !== '' || seen.isUnsettled
+export const isKept = (seen: DesignSeen): boolean =>
+  typedIn(seen) !== '' || isRearranged(seen) || seen.isUnsettled
