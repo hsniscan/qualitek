@@ -32,17 +32,20 @@ export const EMPTY_DRAFT: ColumnDraft = {
 }
 
 export type Wrong =
-  | { readonly at: 'label'; readonly rule: 'empty' | 'long' | 'unseen' }
+  | { readonly at: 'label'; readonly rule: 'empty' | 'long' | 'unseen' | 'same' }
   | { readonly at: 'type'; readonly rule: 'none' }
 
-/** What is wrong with it, the first thing from the top; null: it can be asked for. */
-export function wrongIn({ label, type }: ColumnDraft): Wrong | null {
+/** What is wrong with a name; null: nothing. */
+export function wrongName(label: string): Wrong | null {
   const name = label.trim()
   if (name === '') return { at: 'label', rule: 'empty' }
   if (Array.from(name).length > MAX_LABEL) return { at: 'label', rule: 'long' }
   if (UNSEEN.test(name)) return { at: 'label', rule: 'unseen' }
-  return type === null ? { at: 'type', rule: 'none' } : null
+  return null
 }
+/** What is wrong with it, the first thing from the top; null: it can be asked for. */
+export const wrongIn = ({ label, type }: ColumnDraft): Wrong | null =>
+  wrongName(label) ?? (type === null ? { at: 'type', rule: 'none' } : null)
 
 /** Null: `wrongIn` says why. */
 export function columnOf(draft: ColumnDraft): NewColumn | null {

@@ -587,6 +587,20 @@ Alan kimlikleri `sql.id` ile yazılır. `computed`, `rollup` ve `table` türünd
 - Metinler `messages-design.ts` ve yeni `messages-columns.ts` içinde iki dildedir; `contract.ts`'teki yeni kodların cümlesi `design-text.ts`'tedir.
 - **Açık pencereler ad değişince kilitlenmez** (Adım 3): `window-lock.ts` içindeki `isSameForm` formun yalnız yazılarını (`label`, `help`, `emptyLabel`, `description`, cümle metni) saymaz; pencere yeni adla sürer. Yoksa bir başlık değişikliği, o sırada kayıt ekleyen herkesin penceresini kilitlerdi. Alan, sıra, kural ya da seçenek değişirse kilit bugünkü gibidir.
 
+**Adım 3 yazıldı (27 Aralık 2026).** `design-run.ts` bölündü: durum ve sözler `design-state.ts`, okuma ve yetkinin gitmesi `design-desk.ts`, geri alma `take-back.ts`, sütun sayfasının okunması `column-reading.ts`; sorma, onay ve belirsiz cevap tek akışta kaldı ve iki niyeti taşır (`Change`: `add`, `rename`). Adım 7 öteki ikisini oraya ekler. Sayfalar `ColumnList.tsx` ve `ColumnPage.tsx`, metinler `messages-columns.ts` içindedir. Tarifin sustuğu ya da koddan ayrıldığı yerler:
+
+- **Kaldırmadan hiç söz edilmez:** anahtar sütunun alt yazısı "Metin, kaydın numarasında"dır; ", kaldırılamaz" Adım 7'de eklenir.
+- **Liste tablonun bütün sütunlarını gösterir** (`design.columns`), başka modülün kattığını da. 6b-1'in listesi yalnız yanına sütun eklenebilen yerleri gösteriyordu.
+- **Adını değiştirmeden "Devam"** sunucuya gitmez: "Sütunun adı zaten bu. Yeni bir ad yazın." Aynı adı bu arada başkası verdiyse de bu yazar.
+- **Özet sayfası**, ad birden çok tabloda değişiyorsa o tabloları da sayar ("Yeni adın görüneceği tablolar"); sunucu bunu `tables` ile zaten söyler.
+- **Alınmış ad** nerede alındığını söyler (`takenIn`): "Weld log tablosunda bu adla bir sütun var." ya da "Weld kayıtlarında bu ad kullanılıyor, ama hiçbir tabloda sütun olarak durmuyor." Sütun eklerken de aynı cümle çıkar.
+- **Sayı okunamazsa** kutunun altında bu ve "Yeniden dene" yazar. O sırada bir istek yoldaysa sayfanın cevabı ona karışmaz; geri dönünce yeniden okunur.
+- **Eski paketle kurulmuş projede** satırların oku yoktur, sayfa açılmaz: yukarıdaki not nedenini söyler.
+- **Sütun bu arada kalktıysa** listeye dönülür, "Bu sütun artık tabloda yok." yazar ve arkadaki tablo da yeniden okunur; yazılmış ad kalmaz.
+- **6b-1'in üç cümlesi iki değişikliğe de uyacak biçimde değişti:** eski paket notunun sonu ("Tabloları düzenlemek için yeni bir proje açın."), `not_latest` ("Bu değişiklikten sonra projede başka bir değişiklik yapılmış.") ve cevabı kaybolan geri alma ("değişikliğin geri alınıp alınmadığı bilinmiyor").
+- **Tarayıcı testi** `e2e/tests/table-names.spec.ts` içindedir: bir kurulum en çok 10 kişi kaydeder, `table-design.spec.ts` doluydu. Telefondaki adımlar orada kaldı; ortak yardımcılar `e2e/src/table-design.ts`.
+- **Açık pencere** kilitlenmez ve yeni adları o anda yazar (`useFormNow`); hücreden açma penceresi de. Karşılaştırmada yalnız adı bilinen yerlerdeki, dil başına metin olan değer sayılmaz.
+
 ### Geçmiş, geri alma, süzgeç ve ötekiler
 
 | Konu | Kaldırılınca | Geri gelince |

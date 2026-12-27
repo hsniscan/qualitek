@@ -8,7 +8,7 @@ import type { CellWrite } from '../grid/types.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { MissingRecord } from '../grid/write/openings.ts'
 import type { Lane } from './request-lane.ts'
-import { useSending, useWindowLock, type TableNow } from './window-lock.ts'
+import { useFormNow, useSending, useWindowLock, type TableNow } from './window-lock.ts'
 
 export interface OpenTargetProps {
   readonly records: RecordsClient
@@ -62,6 +62,11 @@ export function useOpenTarget(props: OpenTargetProps): OpenTarget {
   const [asked, setAsked] = useState<Asked | null>(null)
   const now = view.columns.find(({ path }) => path === asked?.missing.column.path)?.write
   const lock = useWindowLock(asked, now?.opens === undefined ? null : now, table.isClosed)
+  const opens = useFormNow(asked?.missing.opens ?? null, now?.opens ?? null, lock)
+  const missing = useMemo(
+    () => (asked === null || opens === null ? null : { ...asked.missing, opens }),
+    [asked, opens],
+  )
   const send = useSending(table.whenRead, lock)
   /** Of the table that was there last: while it is read anew there is none. */
   const [last, setLast] = useState(writes)
@@ -143,11 +148,11 @@ export function useOpenTarget(props: OpenTargetProps): OpenTarget {
   return {
     open,
     window:
-      asked === null || last === null || Window === null ? null : (
+      asked === null || missing === null || last === null || Window === null ? null : (
         <Window
           {...{ context, projectId, person, near, options, resolve, client, lock, onClose }}
           writes={last}
-          missing={asked.missing}
+          missing={missing}
           records={asked.records}
         />
       ),

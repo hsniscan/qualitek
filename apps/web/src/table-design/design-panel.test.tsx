@@ -1,11 +1,6 @@
 import { act } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NewColumn, TableDesign } from '../api/views-client.ts'
-import { AS_DEFINED } from '../grid/columns/arrangement.ts'
-import { layOutGrids } from '../grid/test-support.tsx'
-import type { GridColumn } from '../grid/types.ts'
-import { at, openShell, withMenu } from '../shell/test-support.ts'
-import { menuModule, named, PROJECT_1 } from '../test/fixtures.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { named } from '../test/fixtures.ts'
 import { TARIFF } from '../test/form-fixtures.ts'
 import {
   choose,
@@ -15,227 +10,49 @@ import {
   hang,
   networkDown,
   ok,
-  setupDom,
   type,
   user,
-  type FakeApi,
   type Handler,
 } from '../test/harness.tsx'
-import './designing.ts'
-import { DESIGN, EFFECT, LIFT_COLUMNS, undoOf } from './test-design.ts'
+import { LIFT_COLUMNS, undoOf, EFFECT } from './test-design.ts'
+import {
+  ADD,
+  alert,
+  all,
+  band,
+  button,
+  comeBack,
+  confirmedOf,
+  DESIGNS,
+  escape,
+  fill,
+  find,
+  getContainer,
+  grid,
+  isShut,
+  labelled,
+  listed,
+  nameBox,
+  openPanel,
+  page,
+  panel,
+  pass,
+  press,
+  QUIET,
+  REVERT,
+  ROWS,
+  said,
+  sent,
+  server,
+  title,
+  toEffect,
+  under,
+  VIEW,
+  type Site,
+} from './test-panel.tsx'
 
 // "Tabloyu düzenle" over the page of a table (decision 0031, sections 2 to 6): the way to it, its three pages, what is
 // said of every refusal, and that what was typed is there after the table under it was read anew.
-
-const getContainer = setupDom()
-layOutGrids()
-
-const under = `/api/projects/${PROJECT_1}`
-const VIEW = `GET ${under}/views/lift_list`
-const DESIGNS = `GET ${under}/views/lift_list/design?person=${user.id}`
-const ADD = `POST ${under}/views/lift_list/columns`
-const REVERT = `POST ${under}/views/lift_list/columns/revert`
-const ROWS = `POST ${under}/records/lift/query`
-const COUNT = `POST ${under}/records/lift/count`
-const FIELD = 'field_0a1b2c3d4e5f'
-/** Longer than a press is not taken for. */
-const QUIET = 800
-
-interface Asked {
-  readonly id: string
-  readonly person: string
-  readonly baseVersionId: string
-  readonly column: NewColumn
-  readonly confirmed: boolean
-}
-/** What the server has by now. */
-interface Now {
-  version: number
-  mayDesign: boolean
-  columns: readonly object[]
-  undo: TableDesign['undo']
-  isOutdated: boolean
-  form: object | null
-  /** Who is signed in. */
-  person: string
-}
-
-/** Of a column that was added. */
-const placeOf = (column: object): TableDesign['places'] => {
-  const { path: after, label } = column as GridColumn
-  return after.startsWith('field_') ? [{ after, label }] : []
-}
-
-function server(first: Partial<Now>): {
-  readonly now: Now
-  readonly routes: Record<string, Handler>
-} {
-  const now: Now = {
-    ...{ version: 1, mayDesign: true, columns: LIFT_COLUMNS, undo: null, isOutdated: false },
-    ...{ form: null, person: user.id },
-    ...first,
-  }
-  const stamp = (): string => `stamp-${String(now.version)}`
-  const base = (): string => `version-${String(now.version)}`
-  /** Of a page that is somebody else's nothing is done. */
-  const forWhom =
-    (handler: Handler): Handler =>
-    (body) =>
-      (body as Asked).person === now.person ? handler(body) : fail(409, 'person_changed')(body)
-  const done = (id: string, status = 201): Handler =>
-    ok(
-      {
-        result: 'applied',
-        change: { id, versionId: base(), field: FIELD, at: '2026-12-26T10:00:00.000Z' },
-      },
-      status,
-    )
-  return {
-    now,
-    routes: {
-      [VIEW]: (body) =>
-        ok({
-          ...{ id: 'lift_list', stamp: stamp(), person: user.id, recordType: 'lift' },
-          ...{ label: named('Asansör listesi'), edit: 'inline', lists: {}, filters: [], saved: [] },
-          ...{ sort: [], waits: null, form: now.form, arrangement: AS_DEFINED },
-          ...{ columns: now.columns, ...(now.mayDesign ? { design: true } : {}) },
-        })(body),
-      [ROWS]: (body) =>
-        ok({
-          rows: [{ id: 'lift-1', version: 1, key: 'A1', closed: [], values: { lift_no: 'A1' } }],
-          ...{ hasMore: false, stamp: stamp() },
-        })(body),
-      [COUNT]: (body) => ok({ count: 1, stamp: stamp() })(body),
-      [DESIGNS]: (body) =>
-        ok({
-          ...{ ...DESIGN, baseVersionId: base(), isOutdated: now.isOutdated, undo: now.undo },
-          places: [...DESIGN.places, ...now.columns.flatMap(placeOf)],
-        })(body),
-      [ADD]: forWhom((body) => {
-        const { id, baseVersionId, column, confirmed } = body as Asked
-        if (now.undo?.patchId === id) return done(id, 200)(body)
-        if (baseVersionId !== base()) return fail(409, 'definition_changed')(body)
-        if (!confirmed) return ok({ result: 'effect', effect: EFFECT })(body)
-        now.version += 1
-        const label = named(column.label)
-        const added = { path: FIELD, label, name: label, type: column.type }
-        now.columns = [...LIFT_COLUMNS, added]
-        now.undo = undoOf(id, false, column.label)
-        return done(id)(body)
-      }),
-      [REVERT]: forWhom((body) => {
-        const { id, patchId } = body as { readonly id: string; readonly patchId: string }
-        if (patchId !== now.undo?.patchId) return fail(409, 'not_latest')(body)
-        now.version += 1
-        now.columns = LIFT_COLUMNS
-        now.undo = null
-        return done(id)(body)
-      }),
-    },
-  }
-}
-
-const pass = async (ms: number): Promise<void> => {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(ms)
-  })
-}
-beforeEach(() => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-})
-afterEach(() => {
-  vi.useRealTimers()
-})
-
-const all = (selector: string): readonly HTMLElement[] => [
-  ...document.querySelectorAll<HTMLElement>(selector),
-]
-const panel = (): HTMLElement | null => document.querySelector('dialog.filter-panel[open]')
-const title = (): string => panel()?.querySelector('h2')?.textContent ?? ''
-const said = (): string => panel()?.textContent ?? ''
-const alert = (): string =>
-  all('dialog.filter-panel [role="alert"]')
-    .map((one) => one.textContent)
-    .join('')
-const band = (): string => panel()?.querySelector('.design-band.is-done')?.textContent ?? ''
-const grid = (): HTMLElement | null => getContainer().querySelector('[role="grid"]')
-const find = (name: string): HTMLElement | undefined =>
-  all('button').findLast((one) => [one.textContent.trim(), one.ariaLabel].includes(name))
-const button = (name: string): HTMLElement => {
-  const found = find(name)
-  if (found === undefined) throw new Error(`no button "${name}"`)
-  return found
-}
-const isShut = (name: string): boolean => button(name).getAttribute('aria-disabled') === 'true'
-const labelled = (name: string): HTMLInputElement & HTMLSelectElement => {
-  const label = all('dialog.filter-panel label').find(
-    (one) => (one.querySelector('span')?.firstChild ?? one).textContent?.trim() === name,
-  ) as HTMLLabelElement | undefined
-  if (!label?.control) throw new Error(`no box "${name}"`)
-  return label.control as HTMLInputElement & HTMLSelectElement
-}
-const nameBox = (): HTMLInputElement => labelled('Sütunun adı')
-const press = (key: string): void => {
-  act(() => {
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
-    )
-  })
-}
-const escape = (): void => {
-  act(() => {
-    panel()?.dispatchEvent(new Event('cancel', { cancelable: true }))
-  })
-}
-
-interface Site {
-  readonly api: FakeApi
-  readonly now: Now
-}
-async function page(
-  first: Partial<Now> = {},
-  more: Readonly<Record<string, Handler>> = {},
-): Promise<Site> {
-  const { now, routes } = server(first)
-  const api = await openShell(
-    withMenu({
-      disciplines: [],
-      modules: [
-        menuModule('lifts', 'Asansörler', null, [
-          { id: 'lift_list', type: 'grid', label: named('Asansör listesi') },
-        ]),
-      ],
-    }),
-    { path: at('m/lifts'), routes: { ...routes, ...more } },
-  )
-  await act(() => vi.dynamicImportSettled())
-  await pass(200)
-  return { api, now }
-}
-async function openPanel(...given: Parameters<typeof page>): Promise<Site> {
-  const site = await page(...given)
-  await click(button('Sütunlar'))
-  await click(button('Tabloyu düzenle'))
-  await act(() => vi.dynamicImportSettled())
-  await pass(QUIET)
-  return site
-}
-async function fill(name = 'Boya', kind = 'Tarih'): Promise<void> {
-  await click(button('Sütun ekle'))
-  await pass(QUIET)
-  type(nameBox(), name)
-  await click(labelled(kind))
-}
-async function toEffect(...given: Parameters<typeof page>): Promise<Site> {
-  const site = await openPanel(...given)
-  await fill()
-  await click(button('Devam'))
-  await pass(QUIET)
-  return site
-}
-const sent = ({ api }: Site, route = ADD): readonly Asked[] =>
-  api.calledWith(route).map(({ body }) => body as Asked)
-const confirmedOf = (site: Site): readonly boolean[] => sent(site).map((one) => one.confirmed)
 
 describe('the way to it', () => {
   it('stands apart in "Sütunlar" for whoever may, under what is theirs alone', async () => {
@@ -260,11 +77,9 @@ describe('the way to it', () => {
     await openPanel()
     expect(title()).toBe('Tabloyu düzenle')
     expect(said()).toContain('Buradaki değişiklik herkesin tablosunu değiştirir.')
-    const listed = all('.design-list li').map((one) =>
-      [...one.children].map(({ textContent }) => textContent).join(': '),
-    )
-    expect(listed).toEqual([
-      ...['Asansör no: Metin', 'Yük: Sayı, kg', 'Parçalar: 2 sütun', 'Yapıldı: Tarih'],
+    expect(listed()).toEqual([
+      ...['Asansör no: Metin, kaydın numarasında', 'Yük: Sayı, kg', 'Parçalar: 2 sütun'],
+      ...['Yapıldı: Tarih', 'Başka bölümün sütunu: Metin'],
     ])
     expect(document.activeElement?.textContent).toBe('Tabloyu düzenle')
     // The box it was opened from is closed.
@@ -278,7 +93,7 @@ describe('the way to it', () => {
     api.routes.set(DESIGNS, server({}).routes[DESIGNS] as Handler)
     await click(button('Yeniden dene'))
     await pass(10)
-    expect(all('.design-list li')).toHaveLength(4)
+    expect(all('.design-list li')).toHaveLength(5)
   })
 
   it('says as it opens that a table of an old package cannot be changed (K15)', async () => {
@@ -604,7 +419,7 @@ describe('taking the last one back', () => {
 
   it.each([
     ['column_in_use', 'Bu sütuna bilgi yazılmış, bu yüzden geri alınamaz.'],
-    ['not_latest', 'Bu sütun eklendikten sonra projede başka bir değişiklik yapılmış.'],
+    ['not_latest', 'Bu değişiklikten sonra projede başka bir değişiklik yapılmış.'],
   ])('refused with %s: it says so, and shows what can be undone by now', async (code, text) => {
     const site = await openPanel({ undo: undoOf('patch-1') }, { [REVERT]: fail(409, code) })
     site.now.undo = null
@@ -615,12 +430,6 @@ describe('taking the last one back', () => {
   })
 })
 
-const comeBack = async (): Promise<void> => {
-  act(() => {
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
-  await pass(50)
-}
 const OF_OTHER = 'patch-of-somebody-else'
 /** Somebody else adds a column. */
 const theirs = ({ now }: Site): void => {

@@ -1,11 +1,12 @@
-import type { ColumnEffect, TableDesign } from '../api/views-client.ts'
+import type { ColumnEffect, DesignColumn, TableDesign } from '../api/views-client.ts'
 import { errorText } from '../auth/FormAlert.tsx'
-import type { ErrorCode } from '../api/contract.ts'
+import type { ApiError, ErrorCode } from '../api/contract.ts'
+import { numberText } from '../grid/cell-value.ts'
 import type { GridColumn } from '../grid/types.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import { columnsAt, isGroup, type ColumnDraft, type Wrong } from './column-draft.ts'
-import type { DesignSeen, Said } from './design-run.ts'
+import type { ChangeShown, DesignSeen, Said } from './design-state.ts'
 import { sayDesign, type DesignMessageKey } from './messages-design.ts'
 
 // The sentences of "Tabloyu düzenle" that are put together (decision 0031): what a column is, where it stands, and what
@@ -24,28 +25,63 @@ const TYPE_KEYS: Readonly<Record<string, DesignMessageKey>> = {
 }
 
 /** What is written in a column; nothing where there is no word for it. */
-function typeText({ type, unit }: Pick<GridColumn, 'type' | 'unit'>, locale: Locale): string {
+export function typeText(
+  { type, unit }: Pick<GridColumn, 'type' | 'unit'>,
+  locale: Locale,
+): string {
   const say = sayDesign(locale)
   const key = TYPE_KEYS[type]
   if (key === undefined) return ''
   return unit === undefined ? say(key) : say('type_with_unit', { type: say(key), unit })
 }
 
-/** Under the name of a place in the list. `added`: the column that was added a moment ago. */
-export function placeText(
-  after: string,
+/** Under the name of a column in the list. `added`: the one that was added a moment ago. */
+export function rowText(
+  { place, isKey, isCustom, of }: DesignColumn,
   columns: readonly GridColumn[],
   added: string | null,
   locale: Locale,
 ): string {
   const say = sayDesign(locale)
-  const those = columnsAt(after, columns)
-  if (isGroup(after))
+  if (of !== undefined) return say('of_other')
+  const those = columnsAt(place, columns)
+  if (isGroup(place))
     return those.length === 0 ? '' : say('columns_in', { n: String(those.length) })
   const [only] = those
   if (only === undefined) return ''
   const type = typeText(only, locale)
-  return after === added ? say('just_added', { type }) : type
+  if (place === added) return say('just_added', { type })
+  if (isKey === true) return say('in_number', { type })
+  return isCustom === true ? say('of_project', { type }) : type
+}
+
+/** In how many records the column is filled in; `n` is told apart, to stand out in the sentence. */
+export function filledText(
+  filled: number | null,
+  locale: Locale,
+): { readonly text: string; readonly n: string } {
+  const say = sayDesign(locale)
+  if (filled === null) return { text: say('filled_computed'), n: '' }
+  if (filled === 0) return { text: say('filled_none'), n: '' }
+  const key = filled === 1 ? 'filled_one' : 'filled_many'
+  return { text: say('filled'), n: say(key, { n: numberText(filled, locale, undefined) }) }
+}
+
+/** What was done, in a sentence. */
+export function changeText({ is, kind, label, old }: ChangeShown, locale: Locale): string {
+  const say = sayDesign(locale)
+  const name = labelText(label, locale, '')
+  if (kind === 'add')
+    return say(is === 'last' ? 'last' : is === 'undone' ? 'undone' : 'added', { name })
+  if (is === 'undone') return say('name_undone', { name })
+  if (old === null) return say('last_renamed_plain', { name })
+  return say(is === 'last' ? 'last_renamed' : 'renamed', { name, was: labelText(old, locale, '') })
+}
+/** And under it: how it is by now. */
+export function afterText({ is, kind }: ChangeShown, locale: Locale): string {
+  const say = sayDesign(locale)
+  if (kind === 'add') return say(is === 'undone' ? 'undone_text' : 'added_text')
+  return say(is === 'undone' ? 'name_undone_text' : 'renamed_text')
 }
 
 /** "Weld date sütununun sağında". */
@@ -79,6 +115,7 @@ export function whatText(draft: ColumnDraft, effect: ColumnEffect, locale: Local
 
 const WRONG_KEYS: Readonly<Record<Wrong['rule'], DesignMessageKey>> = {
   ...{ empty: 'name_empty', long: 'name_long', unseen: 'name_unseen', none: 'type_none' },
+  same: 'name_same',
 }
 const ERROR_KEYS: Readonly<Partial<Record<ErrorCode, DesignMessageKey>>> = {
   column_name_taken: 'name_taken',
@@ -90,24 +127,44 @@ const ERROR_KEYS: Readonly<Partial<Record<ErrorCode, DesignMessageKey>>> = {
   service_busy: 'busy',
 }
 
-export function errorOf(error: Parameters<typeof errorText>[1], { t, locale }: Words): string {
+/** Of a name that is taken: where it is, when the server says that. */
+function takenText({ takenIn }: ApiError, locale: Locale): string | null {
+  if (takenIn === undefined) return null
+  const key = takenIn.kind === 'table' ? 'taken_table' : 'taken_records'
+  return sayDesign(locale)(key, { name: labelText(takenIn.label, locale, '') })
+}
+
+/** `isOfName`: it was about the name of a column that is there. */
+export function errorOf(error: ApiError, { t, locale }: Words, isOfName = false): string {
+  if (error.code === 'column_name_taken') {
+    const text = takenText(error, locale)
+    if (text !== null) return text
+  }
+  if (isOfName && error.code === 'column_rejected') return sayDesign(locale)('name_rejected')
   const key = ERROR_KEYS[error.code]
   return key === undefined ? errorText(t, error) : sayDesign(locale)(key)
 }
 
-export function saidText(said: Said, words: Words): string {
+const UNKNOWN_KEYS = {
+  adding: 'add_unknown',
+  renaming: 'name_unknown',
+  undoing: 'undo_unknown',
+} as const
+
+/** `isOfName`: they are at the name of a column that is there. */
+export function saidText(said: Said, words: Words, isOfName = false): string {
   const say = sayDesign(words.locale)
   switch (said.is) {
     case 'wrong':
       return say(WRONG_KEYS[said.wrong.rule])
     case 'refused':
-      return errorOf(said.error, words)
+      return errorOf(said.error, words, isOfName)
     case 'unknown':
-      return say(said.by === 'adding' ? 'add_unknown' : 'undo_unknown')
+      return say(UNKNOWN_KEYS[said.by])
     case 'again':
-      return say('again')
     case 'moved':
-      return say('moved')
+    case 'gone':
+      return say(said.is)
   }
 }
 

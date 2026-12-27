@@ -8,7 +8,7 @@ import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import { comparedFields, otherRow } from './other-rows.ts'
 import { useOthers } from './use-others.ts'
-import { useSending, useWindowLock, type TableNow } from './window-lock.ts'
+import { useFormNow, useSending, useWindowLock, type TableNow } from './window-lock.ts'
 
 export interface AddRecordProps {
   readonly t: Translate
@@ -60,6 +60,7 @@ export function useAddRecord(props: AddRecordProps, onAdded: () => void): Adding
   const [opened, setOpened] = useState<{ readonly drawn: FormDefinition } | null>(null)
   const isOpen = opened !== null
   const lock = useWindowLock(opened, form, table.isClosed)
+  const drawn = useFormNow(opened?.drawn ?? null, form, lock)
   const send = useSending(table.whenRead, lock)
   const [hasFailed, setHasFailed] = useState(false)
   const actionRef = useRef<HTMLButtonElement>(null)
@@ -69,7 +70,7 @@ export function useAddRecord(props: AddRecordProps, onAdded: () => void): Adding
   const wasOpen = useRef(false)
   /** What was sent last and has no answer that says what became of it. */
   const sentLast = useRef<string | null>(null)
-  const own = lock === null && opened !== null ? opened.drawn : null
+  const own = lock === null ? drawn : null
   const [others, addOthers] = useOthers({ records, projectId, view }, own, isOpen)
 
   const hasForm = form !== null
@@ -96,9 +97,9 @@ export function useAddRecord(props: AddRecordProps, onAdded: () => void): Adding
     wasOpen.current = false
   }, [isOpen])
 
-  const open = (drawn: FormDefinition): void => {
+  const open = (ofNow: FormDefinition): void => {
     setHasFailed(false)
-    setOpened({ drawn })
+    setOpened({ drawn: ofNow })
     wasOpen.current = true
     if (Window !== null) return
     loadWindow().then(
@@ -151,20 +152,20 @@ export function useAddRecord(props: AddRecordProps, onAdded: () => void): Adding
   return {
     offer: form === null ? null : offerOf(form),
     window:
-      opened !== null && Window !== null ? (
-        <Window {...{ locale, form: opened.drawn, save, others, lock }} onClose={close} />
+      drawn !== null && Window !== null ? (
+        <Window {...{ locale, form: drawn, save, others, lock }} onClose={close} />
       ) : null,
   }
 
-  function offerOf(drawn: FormDefinition): AddRecord {
+  function offerOf(ofNow: FormDefinition): AddRecord {
     const button = {
       type: 'button',
       className: 'button-primary',
       onClick: () => {
-        open(drawn)
+        open(ofNow)
       },
     } as const
-    const words = labelText(drawn.label, locale, t('table_add'))
+    const words = labelText(ofNow.label, locale, t('table_add'))
     const action = (
       <>
         {hasFailed ? <p role="alert">{t('table_add_failed')}</p> : null}
