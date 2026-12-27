@@ -96,7 +96,7 @@ export const designTr = {
   keeps_changing:
     'Projede arka arkaya değişiklik kaydediliyor. Yazdıklarınız duruyor; biraz sonra yeniden deneyin.',
   not_latest:
-    'Bu değişiklikten sonra projede başka bir değişiklik yapılmış. Yalnız en son değişiklik geri alınabilir.',
+    'Geri alınmadı: siz bakarken projede başka bir değişiklik yapılmış. Yalnız en son değişiklik geri alınabilir.',
   archived: 'Bu proje arşivlendi. Arşivdeki projenin tabloları değiştirilemez.',
   add_unknown:
     'Sunucudan cevap alınamadı; sütunun eklenip eklenmediği bilinmiyor. Yeniden basın: aynı sütun ikinci kez eklenmez.',
@@ -219,7 +219,7 @@ export const designEn: Readonly<Record<DesignMessageKey, string>> = {
   keeps_changing:
     'Changes are being saved in the project one after another. What you typed is still here; try again in a moment.',
   not_latest:
-    'Something else was changed in the project after this change. Only the last change can be undone.',
+    'Nothing was undone: something else was changed in the project while you were looking. Only the last change can be undone.',
   archived: 'This project was archived. The tables of an archived project cannot be changed.',
   add_unknown:
     'The server did not answer; it is not known whether the column was added. Press again: the same column is not added twice.',

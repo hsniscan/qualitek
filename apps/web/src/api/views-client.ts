@@ -291,7 +291,12 @@ const designSchema = z.object({
       isKey: z.optional(z.literal(true)),
       /** Added in the project. */
       isCustom: z.optional(z.literal(true)),
-      /** Of a column of a linked record: the kind of record whose table renames it. */
+      /**
+       * With a null field, why: it is the heading over several columns, or one of several that show the same field; it
+       * is of a linked record; or the program keeps it.
+       */
+      why: z.optional(z.enum(['heading', 'repeated', 'linked', 'program'])),
+      /** Of a column of a linked record: the table that renames it, as the menu calls it. */
       of: z.optional(labelSchema),
     }),
   ),

@@ -78,6 +78,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     else set({ work: null, isWaiting: false, ...part })
     const { column } = seen()
     if (column?.page === null && !column.isReading && column.unread === null) readColumn()
+    if (column !== null && desk.isMissed()) void read()
   }
 
   const refused = (error: ApiError, by: Work, change: Change): void => {
@@ -127,8 +128,6 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       isGone()
       return false
     }
-    const { column } = seen()
-    set({ column: column && { ...column, of: now } })
     if (!Object.values(now.label).every((name) => name === change.label)) return true
     // Somebody else has given it that name meanwhile.
     toPage(change, { said: SAME_NAME })
@@ -200,10 +199,34 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       ? SAME_NAME
       : { is: 'rename', field: column.of.field, label }
   }
+  /** The name is that of the column, as far as this page has heard: it is asked what it is called by now. */
+  const askAnew = async (): Promise<void> => {
+    const now = await read()
+    if (now === null || seen().isShut) return
+    const { column, stage } = seen()
+    if (column === null || stage !== 'column') return
+    if (!now.ok) {
+      set({ work: null, isWaiting: false, said: { is: 'refused', by: 'asking', error: now.error } })
+      return
+    }
+    if (!now.data.columns.some(({ field }) => field === column.of.field)) {
+      isGone()
+      return
+    }
+    const what = described()
+    if (what?.is === 'rename') await ask(what, false)
+    else set({ work: null, isWaiting: false, said: what?.is === 'wrong' ? what : null })
+  }
+
   const next = (): void => {
     if (seen().work !== null) return
     const what = described()
     if (what === null) return
+    if (what === SAME_NAME) {
+      set({ work: 'asking', said: null })
+      void askAnew()
+      return
+    }
     if (what.is !== 'add' && what.is !== 'rename') {
       set({ said: what })
       return
@@ -244,6 +267,12 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     }
   }
 
+  /** Nobody knew what became of what was sent last: the table and the list say it. */
+  const lookAgain = (): void => {
+    desk.changed()
+    void read()
+  }
+
   return {
     seen,
     subscribe: desk.subscribe,
@@ -251,30 +280,34 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       void read()
     },
     begin: () => {
-      const { stage, work, design } = seen()
+      const { stage, work, design, isUnsettled: wasUnsettled } = seen()
       if (stage !== 'list' || work !== null || design === null || design.isOutdated) return
       const after = placeBeside(at, design.places, columns())
       const draft = { ...EMPTY_DRAFT, after }
       turnTo('form', { draft, from: null, done: null, isUnsettled: false })
+      if (wasUnsettled) lookAgain()
     },
     write: (part) => {
       const { stage, work, draft } = seen()
       if (stage !== 'form' || work !== null) return
       set({ draft: { ...draft, ...part }, said: null })
     },
-    show: (place, given) => {
-      const { stage, work, design } = seen()
+    show: (place) => {
+      const { stage, work, design, isUnsettled: wasUnsettled } = seen()
       if (stage !== 'list' || work !== null || design === null || design.isOutdated) return
       const of = design.columns.find((one) => one.place === place)
       if (of === undefined) return
-      const column = { of, given, name: given, page: null, isReading: false, unread: null }
+      const given = options.nameOf(of)
+      const unread = { page: null, isReading: false, unread: null }
+      const column = { of, given, name: given, isTouched: false, ...unread }
       turnTo('column', { column, from: place, done: null, isUnsettled: false })
+      if (wasUnsettled) lookAgain()
       readColumn()
     },
     name: (name) => {
       const { stage, work, column } = seen()
       if (stage !== 'column' || work !== null || column === null) return
-      set({ column: { ...column, name }, said: null })
+      set({ column: { ...column, name, isTouched: true }, said: null })
     },
     readColumn: () => {
       const { stage, column } = seen()
@@ -299,9 +332,8 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       asked = null
       turnTo('list', { draft: EMPTY_DRAFT, effect: null, column: null, isUnsettled: false })
       if (isShut) return
-      // The table and the list say whether it was done.
-      if (wasUnsettled) options.onChanged()
-      if (wasUnsettled || desk.isMissed()) void read()
+      if (wasUnsettled) lookAgain()
+      else if (desk.isMissed()) void read()
     },
     undo: takeBack.undo,
     renewed: desk.renewed,

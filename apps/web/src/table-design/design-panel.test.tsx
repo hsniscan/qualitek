@@ -146,7 +146,7 @@ describe('adding a column', () => {
         ...['Boya', 'Tarih. Asansör listesi tablosunda, Yük sütununun sağında durur.'],
         'Bütün kayıtlarda boş başlar; girilmiş hiçbir bilgi değişmez.',
       ],
-      ['Görür ve yazar', 'Yönetici, Mühendis'],
+      ['Görür ve yazar', 'Mühendis, Yönetici'],
       ['Görür, yazamaz', 'İzleyen'],
       [
         ...['Siz açmadıkça görmez', 'Taşeron'],
@@ -419,7 +419,7 @@ describe('taking the last one back', () => {
 
   it.each([
     ['column_in_use', 'Bu sütuna bilgi yazılmış, bu yüzden geri alınamaz.'],
-    ['not_latest', 'Bu değişiklikten sonra projede başka bir değişiklik yapılmış.'],
+    ['not_latest', 'Geri alınmadı: siz bakarken projede başka bir değişiklik yapılmış.'],
   ])('refused with %s: it says so, and shows what can be undone by now', async (code, text) => {
     const site = await openPanel({ undo: undoOf('patch-1') }, { [REVERT]: fail(409, code) })
     site.now.undo = null

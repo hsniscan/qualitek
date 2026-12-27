@@ -2,7 +2,7 @@ import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { TableDesign } from '../api/views-client.ts'
 import { askPatiently } from '../modules/patience.ts'
 import { EMPTY_DRAFT } from './column-draft.ts'
-import type { DesignRunOptions, DesignSeen, Stage } from './design-state.ts'
+import type { ColumnSeen, DesignRunOptions, DesignSeen, Stage } from './design-state.ts'
 
 // What the panel shows, and how it is read (decision 0031, section 5). Whoever may not change the table any more, or is
 // another person by now, is told at once, and with that goes everything that was read before.
@@ -53,7 +53,7 @@ export interface Desk {
 
 /** `wasRead`: with the last change there is by now, once it is shown. */
 export function createDesk(
-  { read: ask, onChanged, onOtherPerson }: DesignRunOptions,
+  { read: ask, nameOf, onChanged, onOtherPerson }: DesignRunOptions,
   wasRead: (last: string | null) => void,
 ): Desk {
   const listeners = new Set<() => void>()
@@ -102,12 +102,21 @@ export function createDesk(
     onOtherPerson()
   }
 
+  /** The page of a column by the name it has now; one that is gone stays as it was until something is asked of it. */
+  const columnBy = (design: TableDesign): ColumnSeen | null => {
+    const { column } = state
+    const of = design.columns.find(({ place }) => place === column?.of.place)
+    if (column === null || of === undefined) return column
+    const given = nameOf(of)
+    return { ...column, of, given, name: column.isTouched ? column.name : given }
+  }
   /** What was said of the change before the last one goes with it. */
   const show = (design: TableDesign): void => {
     const { done } = state
     const last = design.undo?.patchId ?? null
     const isStill = done === null || last === (done.was === 'undone' ? null : done.patchId)
-    set({ isReading: false, design, done: isStill ? done : null })
+    const column = columnBy(design)
+    set({ isReading: false, design, column, done: isStill ? done : null })
     wasRead(last)
   }
   const read = async (): Promise<ApiResult<TableDesign> | null> => {
@@ -164,7 +173,8 @@ export function createDesk(
       const isOwn = isOwnChange
       isOwnChange = false
       if (isOwn || state.isShut) return
-      if (state.stage === 'list' && state.work === null) void read()
+      const { stage, work } = state
+      if ((stage === 'list' || stage === 'column') && work === null) void read()
       else isMissed = true
     },
     stop: () => {

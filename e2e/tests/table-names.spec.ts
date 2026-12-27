@@ -66,7 +66,7 @@ test('a column is called something else for everybody, and one that cannot be sa
     await openPanel(page)
     await expect(panel(page)).toContainText('Son değişiklik: NOI no adı Notice no oldu.')
     await button(panel(page), 'Geri al').click()
-    await expect(panel(page)).toContainText('Eski adı geri geldi.')
+    await expect(panel(page)).toContainText('Sütunun adı yeniden NOI no oldu.')
     await expect(row(page, 'NOI no')).toHaveCount(1)
     await button(panel(page), 'Tabloya dön').click()
     await expect(panel(page)).toHaveCount(0)
@@ -92,14 +92,15 @@ test('a column is called something else for everybody, and one that cannot be sa
   })
 
   await test.step('a group, a place for a welder and a column of another table have a page that says why', async () => {
-    for (const [name, where] of [
-      ['Material', null],
-      ['Root, Welder 1', null],
-      ['Isometric, Revision', 'Adı Isometric tablosunda değişir.'],
+    for (const [name, why] of [
+      ['Material', 'Bu, 8 sütunun ortak başlığı.'],
+      ['Root, Welder 1', 'Aynı bilgi birkaç sütunda yer alıyor; bu, onlardan biri.'],
+      ['Isometric, Revision', 'Adı Isometrics tablosunda değişir.'],
+      ['Fit-up and weld inspection: şu anki hali', 'Bu sütunu program doldurur.'],
     ] as const) {
       await openColumn(name)
-      await expect(panel(page)).toContainText('Bu sütunun adı şimdilik değiştirilemez.')
-      if (where !== null) await expect(panel(page)).toContainText(where)
+      await expect(panel(page)).toContainText('adı şimdilik değiştirilemez.')
+      await expect(panel(page)).toContainText(why)
       await expect(panel(page).getByRole('textbox')).toHaveCount(0)
       await button(panel(page), 'Geri dön').click()
       await expect(row(page, name)).toBeFocused()

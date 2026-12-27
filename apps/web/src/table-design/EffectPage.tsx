@@ -3,7 +3,7 @@ import type { ColumnEffect, RenameEffect } from '../api/views-client.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import type { ColumnDraft } from './column-draft.ts'
-import { whatText } from './design-text.ts'
+import { rolesText, whatText } from './design-text.ts'
 import { sayDesign, type DesignMessageKey } from './messages-design.ts'
 
 export interface EffectPageProps {
@@ -28,9 +28,7 @@ export function EffectPage({ t, locale, draft, effect, hasForm }: EffectPageProp
     roles.length === 0 ? null : (
       <section className="design-part">
         <h3>{say(title)}</h3>
-        <p>
-          {roles.map(({ role, label }) => labelText(label, locale, role)).join(t('list_separator'))}
-        </p>
+        <p>{rolesText(roles, { t, locale })}</p>
         {more === null ? null : <p className="muted">{more}</p>}
       </section>
     )

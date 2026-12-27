@@ -29,9 +29,9 @@ export const DESIGN: TableDesign = {
   columns: [
     { field: 'lift_no', place: 'lift_no', label: named('Asansör no'), isKey: true },
     { field: 'load', place: 'load', label: named('Yük') },
-    { field: null, place: 'group:parts', label: named('Parçalar') },
+    { field: null, place: 'group:parts', label: named('Parçalar'), why: 'heading' },
     { field: 'built', place: 'built', label: named('Yapıldı') },
-    { field: null, place: 'other', label: named('Başka bölümün sütunu') },
+    { field: null, place: 'other', label: named('Başka bölümün sütunu'), why: 'linked' },
   ],
   undo: null,
 }

@@ -93,6 +93,39 @@ const OTHER: FormDefinition = {
   sections: TARIFF.sections.filter((_, index) => index !== 1),
 }
 
+/** The form with another rule, option or order of one field, and nothing gone. */
+const withField = (
+  path: string,
+  part: (rule: FormDefinition['sections'][number]['fields'][number]['rule']) => object,
+): FormDefinition => ({
+  ...TARIFF,
+  sections: TARIFF.sections.map((section) => ({
+    ...section,
+    fields: section.fields.map((field) =>
+      field.path === path ? { ...field, rule: { ...field.rule, ...part(field.rule) } } : field,
+    ),
+  })),
+})
+const NEW_OPTION = { id: 'crate', label: named('Sandık'), active: true }
+const ANOTHER_FORM: readonly (readonly [string, FormDefinition])[] = [
+  [
+    'has one more option',
+    withField('shapes', ({ options = [] }) => ({ options: [...options, NEW_OPTION] })),
+  ],
+  ['asks for a value it did not', withField('width_min', () => ({ required: true }))],
+  ['takes less', withField('width_min', () => ({ max: 12 }))],
+  [
+    'has its fields in another order',
+    {
+      ...TARIFF,
+      sections: TARIFF.sections.map((section) => ({
+        ...section,
+        fields: section.fields.toReversed(),
+      })),
+    },
+  ],
+]
+
 /** The same form in which everything is called something else: each text has a star behind it. */
 const STARRED = new Set(['label', 'help', 'emptyLabel', 'description', 'text', 'empty'])
 const starred = <T,>(form: T): T => {
@@ -579,6 +612,18 @@ describe.each(WINDOWS)('the window %s', (_name, one) => {
     expect(dialog()).toBeNull()
   })
 })
+
+describe.each([adding, changing].map((one) => [one.name, one] as const))(
+  'the window %s, over a form that is another one',
+  (_name, { opens }) => {
+    it.each(ANOTHER_FORM)('is only read once it %s (K20)', async (_what, form) => {
+      const { site, text } = await opens()
+      await changed(site, { form })
+      expect(alert()).toBe(CHANGED)
+      expect(texts()).toEqual([text])
+    })
+  },
+)
 
 describe('with nothing typed', () => {
   it('it says only that, and goes without a question', async () => {

@@ -3,6 +3,7 @@ import type { ViewsClient } from '../api/views-client.ts'
 import type { CellContext } from '../grid/cell-value.ts'
 import type { TableDesigning } from '../table-design/designing.ts'
 import type { DesignRun } from '../table-design/design-state.ts'
+import { labelText } from '../ui/show.ts'
 import { useLate } from '../ui/use-late.ts'
 import { useLatest, type TableNow } from './window-lock.ts'
 
@@ -55,7 +56,7 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
   const [leadTo, setLeadTo] = useState<string | null>(null)
   /** The session was somebody else's, and nobody could say whose it is, or it is theirs again. */
   const [isOfOther, setIsOfOther] = useState(false)
-  const latest = useLatest({ view, onRenew })
+  const latest = useLatest({ view, onRenew, locale: context.locale })
   const isHere = useRef(true)
   useEffect(() => {
     isHere.current = true
@@ -79,6 +80,7 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
       column: (what) => views.column(projectId, id, { ...what, person }),
       rename: (what) => views.renameColumn(projectId, id, { ...what, person }),
       revert: (what) => views.revertColumn(projectId, id, { ...what, person }),
+      nameOf: ({ label, place }) => labelText(label, latest.current.locale, place),
       columns: () => latest.current.view.columns,
       at: path,
       onChanged: () => {
