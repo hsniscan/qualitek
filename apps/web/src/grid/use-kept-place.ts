@@ -24,8 +24,9 @@ export interface KeptPlaceOptions {
 }
 
 /**
- * Begins where the page was left, once as many rows are known, unless somebody has scrolled, or has pressed a cell
- * or a key in the table by then: it must not go away under them. And tells where the table comes to rest, and where it is when the page is left (decision 0021, section 3).
+ * Begins where the page was left, once as many rows are known as are in sight there, unless somebody has scrolled, or
+ * has pressed a cell or a key in the table by then: it must not go away under them. And tells where the table comes to
+ * rest, and where it is when the page is left (decision 0021, section 3).
  */
 export function useKeptPlace(options: KeptPlaceOptions): void {
   const { scrollerRef, seen, rowHeight, place, onPlace } = options
@@ -37,10 +38,13 @@ export function useKeptPlace(options: KeptPlaceOptions): void {
   useLayoutEffect(() => {
     const [start, element] = [waiting.current, scrollerRef.current]
     if (start === null || element === null || stale || total === 0) return
-    // Not yet as long: the number says whether it ever will be.
-    if (total <= start.row && counted === null) return
+    // Not yet as long: the number says whether it ever will be. A screen of rows has to follow the first one as well,
+    // or the browser stops short of it and it is not come back to.
+    const top = rowTop(start.row, rowHeight)
+    const isTooShort = top > 0 && top + element.clientHeight > rowTop(total, rowHeight)
+    if (isTooShort && counted === null) return
     waiting.current = null
-    element.scrollTop = rowTop(Math.min(start.row, total - 1), rowHeight)
+    element.scrollTop = Math.min(top, rowTop(total - 1, rowHeight))
     element.scrollLeft = start.left
   }, [scrollerRef, total, counted, stale, rowHeight])
 

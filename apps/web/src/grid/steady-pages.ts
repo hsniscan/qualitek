@@ -186,11 +186,18 @@ export async function readPage(asked: SteadyPage): Promise<ReadPage | 'busy' | n
   return joined === undefined ? readAlone(asked) : joined
 }
 
+export interface PageAgain {
+  readonly rows: readonly GridRow[]
+  readonly isMoved: boolean
+  /** Of what was read, also around the page: the records this person has written. */
+  readonly own: readonly string[]
+}
+
 /** The rows of a page as they are now, for those that are there: null when they could not be read. */
 export async function readAgain(
   asked: SteadyPage,
   shown: readonly GridRow[],
-): Promise<{ readonly rows: readonly GridRow[]; readonly isMoved: boolean } | 'busy' | null> {
+): Promise<PageAgain | 'busy' | null> {
   const start = asked.page * PAGE_ROWS
   const first = Math.max(0, start - mostLeft(asked) - SPARE)
   const read = new Map<string, GridRow>()
@@ -201,5 +208,7 @@ export async function readAgain(
     for (const row of answer.rows) read.set(row.id, row)
     if (!answer.hasMore || steady.every((id) => read.has(id))) break
   }
-  return renewed(shown, [...read.values()], asked.written(), start - first)
+  const written = asked.written()
+  const own = [...read.keys()].filter((id) => written.has(id))
+  return { ...renewed(shown, [...read.values()], written, start - first), own }
 }

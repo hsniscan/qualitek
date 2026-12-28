@@ -13,6 +13,8 @@ test.use({ installationName: 'weld-log' })
 const [OURS, THEIRS] = ['Taşeron Bir', 'Taşeron İki']
 /** 23 drawings of ten welds, one to a company in turn. */
 const WELDS = 230
+/** The request for how many there are. */
+const COUNT = /\/records\/weld\/count$/
 
 const table = (page: Page, name = 'Weld log'): Locator =>
   page.getByRole('grid', { name, exact: true })
@@ -113,8 +115,20 @@ test('each person finds the welds that are theirs to see, and as many as are cou
     await expect
       .poll(() => own.evaluate(() => JSON.stringify(window.history.state)))
       .toMatch(/"row":[1-9]/)
+    // The rows come before their number: the place is in the last screen, longer than what is read by then.
+    let answer = (): void => undefined
+    const isCounted = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    await own.route(COUNT, async (route) => {
+      await isCounted
+      await route.continue()
+    })
     await own.reload()
+    await expect(table(own).locator('.grid-body > [data-row]').first()).toContainText('W')
+    answer()
     await expectRow(own, 109, [...numbersOf(219), THEIRS])
+    await own.unroute(COUNT)
     await expectTheirs()
     await toTheStart(own)
     await expectRow(own, 0, [...numbersOf(10), THEIRS])

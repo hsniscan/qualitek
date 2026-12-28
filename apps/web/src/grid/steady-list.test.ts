@@ -170,6 +170,25 @@ describe('a list that is written in', () => {
     expect(other.idsAt(0, 20)).toEqual(ids(0, 20))
   })
 
+  it('says that it has moved when a record is there that this person may have brought back, and is not on screen', async () => {
+    const list = listOf(20)
+    await list.look(0)
+    // The answer was lost: that it was written is all that is known of it.
+    list.write(5_000)
+    list.store.renew()
+    await list.rows.answer()
+    expect(list.store.seen().isMoved).toBe(false)
+    list.byOtherAtTop(5_000)
+    list.store.renew()
+    await list.rows.answer()
+    expect(list.store.seen().isMoved).toBe(true)
+    expect(list.idsAt(0, 20)).toEqual(ids(0, 20))
+    list.store.refresh()
+    await list.rows.answer()
+    expect(list.idsAt(0, 2)).toEqual([treeId(5_000), treeId(0)])
+    expect(list.store.seen().isMoved).toBe(false)
+  })
+
   it('that nobody has written in is read again as any other', async () => {
     const list = listOf(300)
     await list.look(0)
