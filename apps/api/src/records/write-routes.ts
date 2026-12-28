@@ -29,7 +29,7 @@ import type { RawParams } from '../projects/route-params.ts'
 import { fillApplyRoute, logMisfits } from './fill-routes.ts'
 import { withSets } from './row-can.ts'
 import { samePerson } from './same-person.ts'
-import { oneRecordParams, typeParams, type OneRecord, type OneType } from './routes.ts'
+import { oneRecordParams, typeParams, type OneRecord, type OneType } from './record-params.ts'
 import {
   recordWriteFunctions,
   type RecordWriteFunctions,

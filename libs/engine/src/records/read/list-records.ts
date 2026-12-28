@@ -91,7 +91,10 @@ export interface RecordCount {
 }
 
 /** The time at the project; null: the server or the database does not know its zone, and would not say which day it is. */
-async function clockOf(tx: ScopedDb, { at }: RecordReader): Promise<Clock | null> {
+export async function clockOf(
+  tx: ScopedDb,
+  { at }: Pick<RecordReader, 'at'>,
+): Promise<Clock | null> {
   const { rows } = await sql<{ timezone: string; known: boolean }>`
     select p.timezone, pg_input_is_valid('2000-01-01 00:00:00 ' || p.timezone, 'timestamptz') as known
       from project p where p.id = ${at.projectId}::uuid`.execute(tx)

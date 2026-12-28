@@ -711,6 +711,14 @@ Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. E
 }
 ```
 
+**Kayıt kartı.** `detail` görünümü bir kaydın kartını dizer (karar 0032 §1, §2). Yazılması gerekmez: yazılmamış türün kartı da açılır ve görünen her alan, bir bölümde yazılmış olsun olmasın, kartta bir kez yer alır.
+
+- `header`: numaranın altında duran alanlar; numaranın parçası olan ve henüz çalışmayan alan atlanır, en çok dördü yazılır. `header` yoksa türün `describe` alanları, o da yoksa türün menüdeki ilk tablosunun ilk alanları yazılır.
+- `sections`: bölümün `fields` listesi alan, bağdan geçen alan (`iso.revision`), alan grubu (`group:sides`) ya da **ona bağlı liste** taşır. Ona bağlı liste `tür.alan` biçimindedir: `weld.test_package`, bu kaydı `test_package` alanında gösteren kaynaklardır ve kendi sekmesi olur. `detail` yazılmamış türde, bu kaydı numarasının parçası olarak gösteren her tür kendi sekmesidir.
+- Dörtten çok öğesi ve kişinin gördüğü birden çok alanı olan grup kendi sekmesidir; adını bölümünden alır ve yalnız değeri olan satırları çizilir. `editable_by: []` yazan alan, programın başka bir değerin yanına yazdığı alandır ve satırı dolu saydırmaz.
+- Başka modülün eklediği alanlar (`extensions`) modülün adını taşıyan bölümdür. Bir türün iki `detail` görünümü varsa kimliği alfabede önce gelen okunur.
+- Hesaplanan, toplanan, durum ve adım alanları o parça çalışana kadar, dosya ve fotoğraf 5-7'ye kadar kartta yoktur. `visible_when` koşulu o kayıtta sağlanmayan alan çizilmez.
+
 **Bölümün açıklaması.** Görünüm isteğe bağlı bir `description` taşır: o bölümde ne görüldüğünü ve ne yapıldığını söyleyen bir ya da iki kısa cümle. Projenin bütün dillerinde yazılır, her dilde en çok 300 karakterdir ve boş olamaz.
 
 ```json

@@ -21,7 +21,7 @@ import {
 } from '../projects/project-route.ts'
 import type { RawParams } from '../projects/route-params.ts'
 import { recordFunctions, type RecordFunctions } from './record-functions.ts'
-import { TYPE } from './routes.ts'
+import { TYPE } from './record-params.ts'
 import { samePerson } from './same-person.ts'
 import { recordWriteFunctions, type RecordWriteFunctions } from './write-functions.ts'
 import { validateApply, type ApplyInput } from './write-input.ts'

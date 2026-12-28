@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./arrange": "./src/arrange/index.ts",
+    "./cards": "./src/cards/web.ts",
     "./records": "./src/records/model/web.ts"
   },
   "scripts": {

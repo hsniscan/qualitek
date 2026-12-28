@@ -7,15 +7,19 @@ import {
   fieldOptions,
   listRecords,
   nearNumbers,
+  readCardRecord,
   readHistory,
-  readRecord,
+  readLinked,
   resolveTexts,
   searchRecords,
+  type CardRecord,
   type FieldOptions,
   type FillsCount,
   type FoundRecords,
   tellOperations,
   type HistoryPage,
+  type LinkedGroup,
+  type LinkedPage,
   type ListGrants,
   type ListRefused,
   type ListRequest,
@@ -32,15 +36,23 @@ import {
   type ResolveRequest,
   type RowsRequest,
   type SearchRequest,
-  type SingleRecord,
   type ToldOperation,
 } from '@qualitek/engine'
 import { readStamp } from '../projects/access/view-stamp.ts'
 import type { RecordRouteDeps } from '../projects/project-route.ts'
 
 export interface RecordFunctions {
-  /** One record with every field the person sees; null when they do not see it or there is none. */
-  readonly one: (grant: RecordGrant<'read'>, id: string) => Promise<SingleRecord | null>
+  /**
+   * One record with every field the person sees, and which of them say nothing on it; null when they do not see it or
+   * there is none.
+   */
+  readonly one: (grant: RecordGrant<'read'>, id: string) => Promise<CardRecord | null>
+  /** The records that point to it, link by link; null as above. With a page the rest of one link. */
+  readonly linked: (
+    grant: RecordGrant<'read'>,
+    id: string,
+    page?: LinkedPage,
+  ) => Promise<readonly LinkedGroup[] | 'unknown_page' | null>
   /** A page of the records of the type; with a grant to delete, of those in the bin. */
   readonly list: (grants: ListGrants, request: ListRequest) => Promise<RecordPage | ListRefused>
   /** How many the same filter gives. */
@@ -86,7 +98,8 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
 ) => {
   const reader = { access, models, userId: scope.userId, at: { projectId: scope.projectId } }
   return {
-    one: (grant, id) => readRecord(tx, reader, grant, id),
+    one: (grant, id) => readCardRecord(tx, reader, grant, id),
+    linked: (grant, id, page) => readLinked(tx, reader, grant, id, page),
     list: (grants, request) => listRecords(tx, reader, grants, request),
     count: (grants, request) => countRecords(tx, reader, grants, request),
     options: (grant, request) => fieldOptions(tx, reader, grant, request),

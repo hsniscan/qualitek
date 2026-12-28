@@ -11,7 +11,7 @@ import { arr, entries, get, isObject, isString, str, strings } from '@qualitek/d
 import { isListable } from '../records/model/condition.ts'
 import type { Condition } from '../records/model/condition.ts'
 import { conditionReader } from '../records/model/read-as.ts'
-import { defOf, inOneLine, labelOf, stepNames, textOf } from './column-names.ts'
+import { defOf, inOneLine, labelOf, partDefOf, stepNames, textOf } from './column-names.ts'
 import type { Label, StepName, TopName } from './column-names.ts'
 import type { CompiledMenu, MenuProblem, ViewFault } from './menu-compile.ts'
 import { conditionPaths } from './menu-filter.ts'
@@ -120,7 +120,7 @@ export interface CompiledTable {
   readonly lists: ReadonlyMap<string, readonly ListOption[]>
 }
 
-interface Context {
+export interface Context {
   readonly definition: JsonObject
   readonly model: AccessModel
   readonly nameOf: (step: AccessStep) => StepName
@@ -128,7 +128,7 @@ interface Context {
   readonly conditionOf: ReturnType<typeof conditionReader>
 }
 
-const contextOf = (definition: JsonObject, model: AccessModel): Context => ({
+export const contextOf = (definition: JsonObject, model: AccessModel): Context => ({
   definition,
   model,
   nameOf: stepNames(definition),
@@ -137,7 +137,7 @@ const contextOf = (definition: JsonObject, model: AccessModel): Context => ({
 })
 
 /** Null: the path does not resolve. */
-function columnOf(
+export function columnOf(
   ctx: Context,
   type: string,
   { path, summary, step }: Listed,
@@ -174,6 +174,30 @@ function columnOf(
     needs: fieldNeeds(last, defOf(ctx.definition, steps.at(-1) ?? first)),
     emptyLabel: rest.length > 0 ? null : textOf(get(defOf(ctx.definition, first), 'empty_label')),
     inNumber: null,
+  }
+}
+
+/**
+ * The extra field of a link or the column of a table, 'crew.hours': no view names one, so no path of a view reads it.
+ * Null: there is none.
+ */
+export function innerColumn(
+  ctx: Context,
+  type: string,
+  field: string,
+  part: string,
+): TableColumn | null {
+  const step: AccessStep = { type, path: `${field}.${part}`, item: null, index: null }
+  const own = fieldAtStep(ctx.model, step)
+  if (own === undefined) return null
+  const def = partDefOf(ctx.definition, { type, field, part })
+  const label = labelOf(def)
+  return {
+    ...{ path: step.path, steps: [step], neverGiven: own.holds === 'unresolved', place: null },
+    ...{ label, name: label, longLabel: label, longName: label, top: null },
+    ...{ type: typeAtEnd(step.path, own), unit: own.unit, list: own.options, summary: null },
+    ...{ frozen: false, startsHidden: false, needs: fieldNeeds(own, def) },
+    ...{ emptyLabel: textOf(get(def, 'empty_label')), inNumber: null },
   }
 }
 
@@ -366,7 +390,7 @@ interface Made {
   readonly lost: readonly Lost[]
 }
 
-function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
+export function tableOf(ctx: Context, id: string, view: JsonValue): Made | null {
   const type = get(view, 'record_type')
   if (!isString(type) || !ctx.model.recordTypes.has(type)) return null
   const frozen = strings(get(view, 'frozen'))

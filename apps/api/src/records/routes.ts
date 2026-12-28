@@ -26,7 +26,9 @@ import {
   type ListInput,
   type OptionsInput,
 } from './input.ts'
+import { cardRoutes } from './card-routes.ts'
 import { replyRefused } from './outcomes.ts'
+import { oneRecordParams, typeParams, type OneRecord, type OneType } from './record-params.ts'
 import { recordFunctions, type RecordFunctions } from './record-functions.ts'
 import { withSets } from './row-can.ts'
 import { samePerson } from './same-person.ts'
@@ -36,31 +38,6 @@ import { samePerson } from './same-person.ts'
  * people kept another company waiting for 700 ms, three of each for 135 (decision 0019 §1).
  */
 export const READS_AT_ONCE = 3
-
-export interface OneType {
-  readonly type: string
-}
-export interface OneRecord extends OneType {
-  readonly id: string
-}
-
-/** As the schema writes an id. What no definition can hold is no question about this one. */
-export const TYPE = /^[a-z][a-z0-9_]{0,63}$/
-
-export function typeParams({ path }: RawParams): Validated<OneType> {
-  const type = path['type'] ?? ''
-  return TYPE.test(type)
-    ? { ok: true, value: { type } }
-    : { ok: false, fields: [{ field: 'type', rule: 'invalid' }] }
-}
-
-export function oneRecordParams({ path }: RawParams): Validated<OneRecord> {
-  const [type, id] = [path['type'] ?? '', parseId(path['id'])]
-  const isType = TYPE.test(type)
-  if (isType && id !== null) return { ok: true, value: { type, id } }
-  const wrong = [...(isType ? [] : ['type']), ...(id === null ? ['id'] : [])]
-  return { ok: false, fields: wrong.map((field) => ({ field, rule: 'invalid' })) }
-}
 
 /** What a handler of a list was given. */
 interface ListWork {
@@ -127,6 +104,7 @@ export function recordRoutes(
   }
   const deps = { ...scoped, records: recordFunctions }
   const reads = createAtOnce(READS_AT_ONCE)
+  cardRoutes(app, deps, reads)
   projectRoute<RecordFunctions, undefined, undefined, OneRecord, 'read'>(app, deps, {
     method: 'get',
     path: '/records/:type/:id',
@@ -136,7 +114,7 @@ export function recordRoutes(
     atOnce: reads,
     handler: async ({ records, grant, params }) => {
       const record = await records.one(grant, params.id)
-      return record === null ? replyNotFound : replyOk(record)
+      return record === null ? replyNotFound : replyOk({ ...record, stamp: await records.stamp() })
     },
   })
   projectRoute<RecordFunctions, undefined, undefined, OneRecord & OldestFirst, 'read'>(app, deps, {

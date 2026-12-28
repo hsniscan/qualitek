@@ -5,7 +5,8 @@ import { call } from '../test-support/fakes.ts'
 import { failure } from '../test-support/installs.ts'
 import { COOKIE, inProject, peopleFixture } from '../test-support/people.ts'
 import { SAMPLE_TYPE, sampleDefinition } from '../test-support/sample-definition.ts'
-import { oneRecordParams, READS_AT_ONCE } from './routes.ts'
+import { oneRecordParams } from './record-params.ts'
+import { READS_AT_ONCE } from './routes.ts'
 
 const ID = '0190a000-0000-7000-8000-0000000000aa'
 const read = (path: Readonly<Record<string, string>>): unknown =>

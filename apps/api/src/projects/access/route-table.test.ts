@@ -113,7 +113,9 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /views/:viewId/columns/restore': write('roles'),
   'POST /views/:viewId/layout': write('roles'),
   'POST /views/:viewId/columns/revert': write('roles'),
+  'GET /cards/:type': read('record read'),
   'GET /records/:type/:id': read('record read'),
+  'GET /records/:type/:id/linked': read('record read'),
   'GET /records/:type/:id/history': read('record read'),
   'GET /operations': read(
     'records with people',
@@ -418,8 +420,8 @@ const ONE_COLUMN = {
   ...{ field: 'sample_no', confirmed: false },
 }
 
-/** A good request for each row and the first statement of its handler. */
-const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> = {
+/** A good request for each row and the first statement of its handler; null: it answers from the definition alone. */
+const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | null]>> = {
   'GET ': [undefined, 'from "project"'],
   'POST /install': [INSTALL, 'app_project_install_lock'],
   'POST /install/revert': [REVERT, 'app_project_install_lock'],
@@ -442,7 +444,9 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string]>> 
     { id: PARTY, person: USER.userId, patchId: PARTY },
     'p.id = $2::uuid',
   ],
+  'GET /cards/:type': [undefined, null],
   'GET /records/:type/:id': [undefined, 'from record r'],
+  'GET /records/:type/:id/linked': [undefined, 'from record r'],
   'GET /records/:type/:id/history': [undefined, 'from record r'],
   'GET /operations': [undefined, 'with recursive near'],
   'POST /operations/:operationId/revert': [OPENING, CLAIMED],
@@ -511,8 +515,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers forty routes and five people', () => {
-    expect(cases).toHaveLength(200)
+  it('covers forty-two routes and five people', () => {
+    expect(cases).toHaveLength(210)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -533,7 +537,11 @@ describe('who gets through the gate', () => {
       cookie: COOKIE,
       ...(body === undefined ? {} : { body }),
     })
-    const work = f.statements.filter((s) => s.includes(first))
+    const work = f.statements.filter((s) => first !== null && s.includes(first))
+    if (allowed && first === null) {
+      expect(res.status).toBe(200)
+      return
+    }
     if (allowed) {
       expect(res.status).not.toBe(403)
       expect(work).toHaveLength(1)
