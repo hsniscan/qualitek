@@ -327,9 +327,9 @@ const without = (o: Readonly<Record<string, unknown>>, key: string): object =>
 const columnsOf = (v: Readonly<Record<string, unknown>>): readonly unknown[] =>
   (v['columns'] ?? []) as readonly unknown[]
 
-/** Every type of the schema but the four somebody may add. */
+/** Every type of the schema but those somebody may add; a choice says of which options (table-column-kinds.test.ts). */
 const NOT_OFFERED = [
-  ...['long_text', 'datetime', 'choice', 'link', 'user', 'party', 'file', 'photo', 'sequence'],
+  ...['long_text', 'datetime', 'choice', 'link', 'file', 'photo', 'sequence'],
   ...['computed', 'rollup', 'drawing', 'location', 'table', 'range', 'select', 'TEXT', ''],
 ]
 const LABEL = { tr: 'Boya', en: 'Paint' }

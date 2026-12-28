@@ -20,6 +20,7 @@ import {
   forceDefinition,
   LOG,
   newWeld,
+  PAINT,
   readyPlace,
   writer,
   type Answer,
@@ -340,6 +341,91 @@ describe('somebody of another company', () => {
     }
     // and whoever sees the closed one hears of it
     expect(await heard(crew.builder)).toContain(column.field)
+  })
+
+  /**
+   * K45 (6b-3). A column with options of its own, open to one of them: that one hears of it and of nothing else, the
+   * others hear what they heard before, of its list no more than of itself.
+   */
+  it('hears of a column that was opened to another company nothing, and of its own that alone', async () => {
+    const own = designer(app, place, place)
+    const both = await newWeld(writer(app, place, crew.builder), crew.us)
+    const TURN = { ...PAINT, label: 'Vardiya', type: 'choice', options: ['Gunduzcu', 'Gececi'] }
+    const paths: readonly (readonly [string, object?])[] = [
+      [`/views/${LOG}`],
+      ['/views/fitup_submit_grid'],
+      ['/views/ndt_log_grid'],
+      ['/records/weld/query', { view: LOG, columns: ['weld_no', 'size_inch'] }],
+      [`/records/weld/${both}`],
+      [`/records/weld/${both}/history`],
+      ['/operations'],
+      ['/record-search', { text: 'Gececi' }],
+      [''],
+    ]
+    const heard = async (person: Person): Promise<readonly Answer[]> => {
+      const all: Answer[] = []
+      for (const [path, body] of paths) all.push(await as(person, path, body))
+      // Of the table alone it is told that the definition is another one, and of the record that it was changed.
+      const moves = ['stamp', 'version', 'updated_at']
+      const text = JSON.stringify(all, (key, v: unknown) => (moves.includes(key) ? null : v))
+      return JSON.parse(text) as readonly Answer[]
+    }
+    const everybody = Object.entries(outside)
+    const before = new Map<string, readonly Answer[]>()
+    for (const [who, person] of everybody) before.set(who, await heard(person))
+
+    const asked = await own.body(TURN, { open: [{ role: 'client_qc', may: 'see' }] })
+    const { field, id, versionId } = (dataIn(await own.send(asked)) as { change: Change }).change
+    const document = (await documentsOf(harness().db, place.projectId)).at(-1) as JsonObject
+    const types = document['record_types'] as Readonly<Record<string, { fields: JsonObject }>>
+    const { options: list } = types['weld']?.fields[field] as { readonly options: string }
+    const write = writer(app, place, crew.builder)
+    const wrote = dataIn(await write.update('weld', both, 1, { [field]: 'option_2' })) as {
+      operationId: string
+    }
+    const words = [field, list, 'Vardiya', 'Gunduzcu', 'Gececi', 'option_2', id, versionId]
+    for (const [who, person] of everybody) {
+      if (who === 'client') continue
+      const now = await heard(person)
+      const text = JSON.stringify(now)
+      for (const word of [...words, wrote.operationId]) expect(text, who).not.toContain(word)
+      expect(now, who).toEqual(before.get(who))
+      for (const [path, body] of Object.values(QUESTIONS)) {
+        const answer = JSON.stringify(await as(person, path, body(field)))
+        const never = JSON.stringify(await as(person, path, body(NEVER)))
+        expect(answer.replaceAll(field, NEVER), who).toBe(never)
+      }
+    }
+
+    interface Told {
+      readonly columns: readonly { readonly path: string }[]
+      readonly filters: readonly string[]
+      readonly lists: Readonly<Record<string, unknown>>
+    }
+    const client = outside['client'] as Person
+    const now = await heard(client)
+    const [was, is] = [before.get('client')?.[0], now[0]].map(
+      (answer) => dataIn(answer as Answer) as unknown as Told,
+    ) as [Told, Told]
+    expect(is.columns.map(({ path }) => path)).toContain(field)
+    expect(JSON.stringify(is.lists[list])).toContain('Gececi')
+    // without it, the table it had before
+    const lists = Object.fromEntries(Object.entries(is.lists).filter(([id]) => id !== list))
+    expect({
+      ...is,
+      columns: is.columns.filter(({ path }) => path !== field),
+      filters: is.filters.filter((path) => path !== field),
+      lists,
+    }).toEqual(was)
+    expect(now[1]).toEqual(before.get('client')?.[1])
+    expect(now[2]).toEqual(before.get('client')?.[2])
+    expect(JSON.stringify(now[5])).toContain('Gececi')
+    // The list is called as the column was then; when that is called otherwise, the old name is told nobody.
+    await own.rename(field, 'Nobet')
+    const later = JSON.stringify(await heard(client))
+    expect(later).toContain('Nobet')
+    expect(later).not.toContain('Vardiya')
+    for (const word of [column.field, 'Paint', 'Coating']) expect(later).not.toContain(word)
   })
 
   it('is not given the way to arrange the table', async () => {

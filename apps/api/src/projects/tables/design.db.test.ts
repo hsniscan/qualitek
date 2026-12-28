@@ -93,7 +93,10 @@ describe('a column is asked about, added and taken back', () => {
     const { result, effect } = dataIn(asked) as { result: string; effect: Record<string, unknown> }
     expect(result).toBe('effect')
     expect(Object.keys(effect).toSorted()).toEqual(
-      ['table', 'after', 'sees', 'writes', 'hidden', 'isRuleTable', 'endsInstallUndo'].toSorted(),
+      [
+        ...['table', 'after', 'sees', 'writes', 'hidden', 'outside'],
+        ...['isRuleTable', 'endsInstallUndo'],
+      ].toSorted(),
     )
     expect(effect).toMatchObject({ isRuleTable: false, endsInstallUndo: true })
     const rolesIn = (list: string): readonly string[] =>
