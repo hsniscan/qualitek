@@ -202,7 +202,7 @@ async function loadRecords(client: Client, at: Loaded, version: string, user: st
 /** Fields of the ready packages; some of them are hidden from an NDT company. */
 const WELD_FIELDS = [
   ...['weld_no', 'area', 'weld_type', 'size_inch', 'weld_date', 'fitup_date', 'process', 'piping_class'],
-  ...['vt_date', 'position', 'thickness_mm', 'cancel_reason'],
+  ...['vt_date', 'location', 'thickness_mm', 'cancel_reason'],
 ]
 const REPORT_FIELDS = ['report_no', 'report_date', 'technician', 'report_file']
 const ISO_FIELDS = ['iso_no', 'revision', 'area', 'drawing']

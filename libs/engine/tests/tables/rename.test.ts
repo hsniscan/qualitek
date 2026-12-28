@@ -330,14 +330,14 @@ it('what the page says of a column', () => {
 })
 
 /** Counted by hand in the packages (decision 0031, Adım 2). */
-it('in the ready packages 243 columns have a name of their own', () => {
+it('in the ready packages 242 columns have a name of their own', () => {
   const real = readRealDefinition()
   const compiled = compileAccess(real)
   const tables = [...compiled.tables.values()].filter(({ edit }) => edit === 'inline')
   const own = tables.flatMap((table) => ownColumns(real, table).map((field) => [table.id, field]))
-  expect([tables.length, own.length]).toEqual([25, 243])
+  expect([tables.length, own.length]).toEqual([25, 242])
   const listed = tables.flatMap(({ id }) => designColumns(real, id, compiled) ?? [])
-  expect(listed.filter(({ field }) => field !== null)).toHaveLength(243)
+  expect(listed.filter(({ field }) => field !== null)).toHaveLength(242)
   const fixed = designColumns(real, 'weld_log_grid', compiled)?.filter(
     ({ field }) => field === null,
   )
@@ -350,7 +350,7 @@ it('in the ready packages 243 columns have a name of their own', () => {
     ['test_package.test_release_date', 'linked', undefined],
     ['test_package.test_date', 'linked', undefined],
   ])
-  for (const [view = '', field = ''] of [own[0], own[120], own[242]].map((one) => one ?? [])) {
+  for (const [view = '', field = ''] of [own[0], own[120], own[241]].map((one) => one ?? [])) {
     const plan = planRenameColumn(real, { view, field, label: 'Zz name' }, compiled)
     expect(plan.ok, `${view} ${field}`).toBe(true)
   }

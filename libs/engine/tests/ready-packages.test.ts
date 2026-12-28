@@ -14,12 +14,12 @@ const compiled = compileAccess(definition)
 const as = (role: string): Access => effectiveAccess(compiled, person([role]))
 
 describe('the versions', () => {
-  it('are the ones of decision 0020, of the places of the welders (0019 §2) of what each section is for (92) of the NDT rules (0023) of the new row and what its drawing gives it, the days of done work and who opens a drawing (0024)', () => {
+  it('are the ones of decision 0020, of the places of the welders (0019 §2) of what each section is for (92) of the NDT rules (0023) of the new row and what its drawing gives it, the days of done work and who opens a drawing (0024), and of a weld without a position (0032)', () => {
     const packages = Object.entries(at('project', 'packages')) as [string, JsonObject][]
     expect(Object.fromEntries(packages.map(([id, p]) => [id, p['version']]))).toEqual({
       core: '1.2.1',
       welding: '1.3.1',
-      piping: '1.6.0',
+      piping: '1.8.0',
     })
   })
 })
@@ -236,5 +236,63 @@ describe('fields that open only when every record is the company’s own', () =>
       return via.some((way) => 'whole' in way) ? [type] : []
     })
     expect(whole).toEqual(['spool'])
+  })
+})
+
+describe('the position is asked of a test, not of a weld (160, K9)', () => {
+  it('stands only in what the test and the qualification of a welder have', () => {
+    const named = Object.entries(definition).flatMap(([part, all]) => {
+      const entries: (readonly [string, unknown])[] = Array.isArray(all)
+        ? (all as { readonly id: string }[]).map((one) => [one.id, one])
+        : Object.entries(all as JsonObject)
+      return entries.flatMap(([id, one]) =>
+        /position|pozisyon/iu.test(JSON.stringify(one)) ? [`${part}.${id}`] : [],
+      )
+    })
+    expect(named.toSorted()).toEqual([
+      'option_lists.weld_positions',
+      'record_types.qualification',
+      'record_types.wpqt_request',
+      'rules.wpqt_create_qualification',
+      'views.qualification_grid',
+      'views.wpqt_grid',
+      'views.wpqt_request_form',
+    ])
+  })
+
+  it('the check of the welder still looks at the process and the material group', () => {
+    const rules = definition['rules'] as unknown as readonly JsonObject[]
+    const check = rules.find(({ id }) => id === 'check_scope_process')?.['check'] as JsonObject
+    const { all } = check['where'] as { readonly all: readonly JsonObject[] }
+    expect(all.map(({ field }) => field)).toEqual([
+      ...['welder', 'status', 'processes', 'material_groups'],
+    ])
+  })
+})
+
+describe('why a weld is radiographed (decision 0032)', () => {
+  it('has a colour where it is a penalty or the first work of a welder, and only there', () => {
+    const items = at('option_lists', 'rt_categories')['items'] as unknown as readonly JsonObject[]
+    expect(items.map(({ id, color }) => [id, color])).toEqual([
+      ['process', undefined],
+      ['welder_production', 'blue'],
+      ['penalty', 'orange'],
+      ['repair', undefined],
+    ])
+  })
+})
+
+describe('the card of a weld (decision 0032)', () => {
+  it('begins with where the weld is, and has its material before the NDT', () => {
+    const sections = at('views', 'weld_detail')['sections'] as unknown as readonly JsonObject[]
+    expect(sections.map(({ label, fields }) => [label, fields])).toEqual([
+      [{ tr: 'Yeri', en: 'Location' }, ['iso', 'line', 'spool', 'test_package', 'area', 'company']],
+      [
+        { tr: 'Fabrication', en: 'Fabrication' },
+        ['fitup_date', 'weld_date', 'wps', 'process', 'welders'],
+      ],
+      [{ tr: 'Material', en: 'Material' }, ['group:sides']],
+      [{ tr: 'NDT', en: 'NDT' }, ['group:ndt']],
+    ])
   })
 })

@@ -28,6 +28,7 @@
   --color-accent-hover: #2347a6; /* primary button under the pointer */
   --color-accent-subtle: #e8edfb;
   --color-selected: #edf2ff;
+  --color-accent-bg: #d9e4fd; /* a blue label: stands out on the selected row too */
   --color-ok: #17603c;
   --color-ok-bg: #dff3e8;
   --color-pending: #764600;

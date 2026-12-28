@@ -57,7 +57,7 @@ def z8_new_row_linked_field(d):
 
 
 def z9_new_row_not_a_column(d):
-    new_row(d, {"carry": ["position"]})
+    new_row(d, {"carry": ["scope"]})
     return "a new weld carries a field the table does not show"
 
 
@@ -183,7 +183,7 @@ def z32_new_row_from_twice(d):
 
 
 def z33_new_row_from_not_a_column(d):
-    given(d, {"field": "position", "from": "area"})
+    given(d, {"field": "scope", "from": "area"})
     return "a field the table does not show is given a value of the isometric"
 
 
@@ -238,7 +238,7 @@ CELL_ENTRY_EXPECT: dict[Callable, str] = {
     z6_describe_past_link: "record_types/welder/describe/0: 'company.name' does not match",
     z7_new_row_unknown_field: f"{ROW}.carry[1]: 'colour' is not a field of 'weld' (path 'colour')",
     z8_new_row_linked_field: f"{ROW}.carry[0]: 'iso.revision' is not a field of the record itself",
-    z9_new_row_not_a_column: f"{ROW}.carry[0]: 'position' is not in the view's columns",
+    z9_new_row_not_a_column: f"{ROW}.carry[0]: 'scope' is not in the view's columns",
     z10_new_row_not_typed: f"{ROW}.carry[0].with: 'rt.result' is not typed into a cell (rollup)",
     z11_new_row_engine_field: f"{ROW}.carry[0]: 'inspection_state' is not typed into a cell (_state)",
     z12_new_row_shares: "views.wps_grid.new_row.carry[0]: 'owner' decides who else sees the record and is not carried to the next one",
@@ -261,7 +261,7 @@ CELL_ENTRY_EXPECT: dict[Callable, str] = {
     z30_new_row_from_past_link: "views/weld_log_grid/new_row/carry/0/with/0:",
     z31_new_row_from_no_link: f"{ROW}.carry[0]: 'company' is not a link, so nothing is emptied with it",
     z32_new_row_from_twice: f"{ROW}.carry[1].with: 'area' is named twice",
-    z33_new_row_from_not_a_column: f"{ROW}.carry[0].with: 'position' is not in the view's columns",
+    z33_new_row_from_not_a_column: f"{ROW}.carry[0].with: 'scope' is not in the view's columns",
     z34_new_row_from_without_field: "views/weld_log_grid/new_row/carry/0/with/0:",
     z24_happened_with_time: "('happened' was unexpected)",
     z35_new_row_from_wider: f"{ROW}.carry[0].with: 'size_inch' cannot be given 'size_inch' of 'isometric': not the same max",

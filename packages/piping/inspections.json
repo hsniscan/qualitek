@@ -412,7 +412,6 @@
         "wps",
         "welders",
         "process",
-        "position",
         "vt_result",
         "inspection_state"
       ],
@@ -609,8 +608,7 @@
             "weld_date",
             "process",
             "wps",
-            "welders",
-            "position"
+            "welders"
           ]
         },
         {

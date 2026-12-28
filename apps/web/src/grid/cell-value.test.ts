@@ -68,11 +68,13 @@ describe('what a cell says', () => {
     expect(show(good, 'water.result')).toEqual(value('Kabul', { tone: 'ok' }))
     const row = tree(1, { care: { water: { result: 'bad' } } })
     expect(show(row, 'water.result')).toEqual(value('Ret', { tone: 'error' }))
-    const odd = {
-      ...context(),
-      lists: { results: [{ id: 'bad', label: { tr: 'Ret' }, color: 'mor' }] },
-    }
-    expect(cellView(row, treeColumn('water.result'), odd)).toEqual(value('Ret'))
+    const inColour = (color: string): CellView =>
+      cellView(row, treeColumn('water.result'), {
+        ...context(),
+        lists: { results: [{ id: 'bad', label: { tr: 'Ret' }, color }] },
+      })
+    expect(inColour('blue')).toEqual(value('Ret', { tone: 'accent' }))
+    expect(inColour('mor')).toEqual(value('Ret'))
   })
 
   it('does not mistake the name of something every object has for a value', () => {
