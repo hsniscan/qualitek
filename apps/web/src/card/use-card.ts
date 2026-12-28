@@ -120,6 +120,8 @@ export function useCard(
     const done = whole.current
     if (done?.reader === reader && done.cause === cause && (version ?? 0) <= done.version)
       return undefined
+    // What is on screen goes with this reading: whoever comes back before it has ended has that record read again.
+    whole.current = null
 
     const isNext = before.current !== null && before.current !== name
     before.current = name

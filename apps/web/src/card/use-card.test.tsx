@@ -1,7 +1,7 @@
 import { act, StrictMode, useState, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CardRecord } from '../api/card-schemas.ts'
+import type { CardRecord, LinkedRecords } from '../api/card-schemas.ts'
 import type { ApiResult } from '../api/contract.ts'
 import type { CardAt, CardReader } from './card-reader.ts'
 import {
@@ -175,6 +175,25 @@ describe('what is asked', () => {
 })
 
 describe('another record', () => {
+  it.each([
+    ['what points to it is still on its way', 'linked'],
+    ['it could not be read', 'record'],
+  ] as const)('leads back to the one before, also while %s', async (_name, what) => {
+    await draw({ reader: server.reader() })
+    const { record, linked } = server
+    const late = held<ApiResult<LinkedRecords>>()
+    if (what === 'linked')
+      server.linked = (type, id, ...more) => (id === '2' ? late.answer : linked(type, id, ...more))
+    else server.record = (type, id) => (id === '2' ? refused('unknown_error') : record(type, id))
+    await draw({ at: tree('2') })
+    await settle(NEXT_WAIT_MS)
+    expect(now).toMatchObject(what === 'linked' ? { record: { id: '2' } } : { problem: 'failed' })
+    await draw({ at: tree('1') })
+    late.give(refused('unknown_error'))
+    await settle(NEXT_WAIT_MS)
+    expect(now).toMatchObject({ record: { id: '1' }, linked: [], problem: null })
+  })
+
   it('never has a value of the one before, also when that comes late', async () => {
     const late = held<ApiResult<CardRecord>>()
     await draw({ reader: server.reader() })
