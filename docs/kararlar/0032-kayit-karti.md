@@ -29,7 +29,7 @@ Sıra ve sekmeler tek saf işlevden çıkar (`libs/engine/src/cards/`), ekran ka
 | **Bağlantılar** | "Bu kaydın bağlandıkları" (kendi bağları, türüne göre) ve "Bu kayda bağlananlar" (öteki bütün kümeler). Sekmedeki sayı ikisinin toplamıdır |
 | **Geçmiş** | Önceki numaralar ve değişiklikler |
 
-- **Başlık:** kaydın numarası; altında `header` alanlarından numarada geçmeyenler (en çok 4). `header` yoksa **özet alanları**. Numarası olmayan türde başlık türün adı ve ilk dolu bağın numarasıdır.
+- **Başlık:** kaydın numarası; altında `header` alanlarından numarada geçmeyenler (en çok 4). `header` yoksa ya da içindekilerin hiçbiri çizilmiyorsa **özet alanları**. Numarası olmayan türde başlık türün adı ve ilk dolu bağın numarasıdır.
 - **Özet alanları** (başlıkta ve bağlı listelerde): türün `describe` alanları; yoksa **menü sırasındaki** (modülün `order`'ı, sonra `menu` dizisi) ilk `grid` görünümünün, hiçbiri menüde değilse kimliği alfabede ilk olanın, kişinin gördüğü, numarada, bekleyen ve dosya olmayan ilk 4 sütunu. Önce kaydın kendi alanları alınır; bağ, firma ve bağlı yoldan okuyan sütun (`iso.revision`) yalnız 4 dolmazsa girer.
 - **Nesne anahtarlarının sırası hiçbir yerde kullanılmaz:** veri tabanı onu saklamaz. "Öteki bilgiler" o görünümün sütun sırasındadır, kalanlar kimliğe göre.
 - **"Bağlı olduğu kayıtlar":** bölümlerde yazılmamış tekil bağlar (numaranın parçası olanlar da) ve kaydın firması. Hepsi bölümlerdeyse kutu çizilmez. Türü okuyabilen kişide bağ basılınca açılır (düzen söyler); okuyamayanda ve firmada düz yazıdır.
