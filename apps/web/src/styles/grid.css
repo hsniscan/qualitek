@@ -373,7 +373,23 @@
   background: var(--color-selected);
 }
 
-.grid-cell.is-added[tabindex='0'] {
+/* The row whose card is open. It covers the line under it, which is therefore drawn again. */
+.grid-row.is-in-card {
+  border-bottom: var(--line);
+}
+
+.grid-row.is-in-card,
+.is-in-card > .grid-frozen,
+.grid-row.is-in-card .grid-cell.is-locked {
+  background-color: var(--color-selected);
+}
+
+.is-in-card > .grid-frozen {
+  border-bottom: 0;
+}
+
+.grid-cell.is-added[tabindex='0'],
+.is-in-card .grid-cell[tabindex='0'] {
   outline: 2px solid var(--focus-color);
   outline-offset: -2px;
 }
@@ -690,6 +706,45 @@
   /* Room for the two buttons and the beginning of what the cell says: with less it takes the next line. */
   .grid-now:not(:has(.grid-acts:empty)) {
     flex-basis: 290px;
+  }
+}
+
+/* Beside a card (record-card.css) there is no room for all of it in one line. What the cell says has the second for
+   itself and what was written; both lines keep their place, so that the table does not become lower with a word. */
+@media (width < 1760px) {
+  .content:has(> .record-card:not(.is-full)) .grid-status {
+    gap: 0 var(--space-3);
+    min-height: 84px;
+    align-content: flex-start;
+  }
+
+  .content:has(> .record-card:not(.is-full)) .grid-aside {
+    gap: 0;
+    white-space: nowrap;
+  }
+
+  .content:has(> .record-card:not(.is-full)) .grid-now {
+    order: 1;
+    min-height: var(--control-height);
+    flex-basis: 215px;
+  }
+
+  .content:has(> .record-card:not(.is-full)) .grid-status .button-quiet {
+    padding: 0 var(--space-1);
+  }
+
+  /* It gets what it needs, and leaves the buttons of the row and the beginning of the value; a text of it is cut. */
+  .content:has(> .record-card:not(.is-full)) .write-status {
+    order: 2;
+    gap: 0 var(--space-2);
+    max-width: calc(100% - 215px - var(--space-3));
+  }
+
+  .content:has(> .record-card:not(.is-full))
+    .write-status
+    > :is(.undo-said, .write-waits, .write-hint) {
+    flex: 1 1 60px;
+    min-width: 0;
   }
 }
 

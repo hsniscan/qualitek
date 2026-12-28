@@ -132,8 +132,8 @@ export function useTableCard(options: TableCardOptions): TableCard {
   const record = isHere ? at.id : null
   const isBeside = isHere && !isFull && Panel !== null
   const beside = useMemo<RowCard>(
-    () => ({ record, isBeside, onOpen, onRow, onKnown: setKnown }),
-    [record, isBeside, onOpen, onRow],
+    () => ({ record, isLinked, isBeside, onOpen, onRow, onKnown: setKnown }),
+    [record, isLinked, isBeside, onOpen, onRow],
   )
 
   const [names, setNames] = useState(NO_NAMES)

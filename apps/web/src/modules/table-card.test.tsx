@@ -68,6 +68,11 @@ const tab = (): string | undefined =>
 const path = (): string => window.location.pathname
 const cell = (row: number, column = 1): HTMLElement =>
   query(`.grid-body [data-row="${String(row)}"] [data-column="${String(column)}"]`)
+/** The rows told from the others because the card is about them. */
+const marked = (): readonly (string | undefined)[] =>
+  [...document.querySelectorAll<HTMLElement>('.grid-row.is-in-card')].map(
+    (row) => row.dataset['row'],
+  )
 const opener = (row: number): HTMLElement =>
   query(`.grid-body [data-row="${String(row)}"] .grid-card-open`)
 const press = async (key: string, held: KeyboardEventInit = {}): Promise<void> => {
@@ -106,8 +111,11 @@ const search = (): HTMLInputElement => query('.grid-tools input') as HTMLInputEl
 describe('beside the table (K5)', () => {
   it('the card goes with the row, and its tab stays; the focus is where they are', async () => {
     await openLifts(server)
+    await click(cell(4))
+    expect(marked()).toEqual([])
     await leads(opener(1))
     expect([title(), tab(), path()]).toEqual(['A1', 'Genel', cardAddress('lift', liftId(1))])
+    expect(marked()).toEqual(['1'])
     expect(card()?.nodeName).toBe('ASIDE')
     expect(document.activeElement).toBe(cell(1, 0))
     await click(inCard('Geçmiş'))
@@ -115,7 +123,7 @@ describe('beside the table (K5)', () => {
       cell(1, 0).focus()
     })
     await press('ArrowDown')
-    expect([title(), tab()]).toEqual(['A2', 'Geçmiş'])
+    expect([title(), tab(), marked()]).toEqual(['A2', 'Geçmiş', ['2']])
     expect(said()).toContain('eski 2')
     act(() => {
       inCard('Sonraki kayıt').focus()
@@ -320,9 +328,28 @@ describe('a record it is linked to (K7)', () => {
       // It is no row of the table: nothing leads up or down, and what the table writes is not written here.
       expect(card()?.querySelector('.record-place')).toBeNull()
       expect(cell(1, 0).tabIndex).toBe(0)
+      // Their row is the one it was opened from.
+      expect(marked()).toEqual(['1'])
       await way()
       expect([title(), path()]).toEqual(['A1', cardAddress('lift', liftId(1))])
     }
+  })
+
+  it('has nothing written into it from its history, also where it is a row of the table', async () => {
+    await openLifts(server)
+    await leads(opener(0))
+    await leads(inCard('Geçmiş'))
+    expect(card()?.querySelector('.history-write')).not.toBeNull()
+    await leads(inCard('Genel'))
+    await leads(inCard('H1'))
+    const lifts = [...(card()?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])]
+    await leads(lifts.find(({ textContent }) => textContent.startsWith('Asansör')) as HTMLElement)
+    await leads(inCard('A1'))
+    await leads(inCard('Geçmiş'))
+    expect(title()).toBe('A1')
+    expect(said()).toContain('eski 1')
+    expect(card()?.querySelector('.history-write')).toBeNull()
+    expect(card()?.querySelector('.record-place')).toBeNull()
   })
 
   it('is left by another row, and by another value in the same one it is not', async () => {

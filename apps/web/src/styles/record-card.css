@@ -124,6 +124,12 @@
   cursor: pointer;
 }
 
+/* For a finger. */
+.is-full :is(.record-act, .record-back) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 .record-act:hover {
   background: var(--color-subtle);
 }
@@ -345,6 +351,8 @@
 
 /* ---- Tables ---- */
 .record-table {
+  /* What is there for a screen reader alone is moved with it. */
+  position: relative;
   overflow-x: auto;
 }
 
@@ -374,6 +382,13 @@
   white-space: nowrap;
 }
 
+/* A long name in one line would push the values out of sight. */
+@container (width < 440px) {
+  .record-table tbody th {
+    white-space: normal;
+  }
+}
+
 .record-table.is-grid {
   margin: 0 var(--space-4) var(--space-4);
   border: var(--line);
@@ -400,7 +415,7 @@
   color: var(--color-text);
 }
 
-.record-table.is-grid tbody td {
+.record-table.is-grid tbody :is(td, td:first-child) {
   border-top: var(--line);
 }
 

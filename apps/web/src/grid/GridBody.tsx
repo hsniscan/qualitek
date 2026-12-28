@@ -27,6 +27,7 @@ export interface GridBodyProps {
   readonly marksLocked: boolean
   readonly editing: Editing
   readonly onCard: OpenCard | null
+  readonly inCard: string | null
 }
 
 /** The rows in the window, and the one somebody stands on wherever it is: the focus is in it. */
@@ -76,6 +77,7 @@ export function GridBody(props: GridBodyProps): ReactElement {
             top={rowTop(row, rowHeight, band)}
             marksLocked={marksLocked}
             onCard={props.onCard}
+            isInCard={record !== undefined && record.id === props.inCard}
             over={record === undefined ? null : (writes?.over(record) ?? null)}
             editing={isActive && editing.start !== null ? editing : null}
             waits={isActive ? (editing.waits?.text ?? null) : null}

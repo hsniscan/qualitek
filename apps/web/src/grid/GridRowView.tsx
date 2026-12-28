@@ -35,6 +35,8 @@ export interface GridRowViewProps {
   readonly waits: string | null
   /** As in GridProps. */
   readonly onCard: OpenCard | null
+  /** Its card is open beside the table. */
+  readonly isInCard: boolean
 }
 
 /** Behind a number that no record has and that can be opened. */
@@ -303,6 +305,7 @@ export const GridRowView = memo(function GridRowView(props: GridRowViewProps): R
         'grid-row',
         ...(over?.isGone === true ? [over.sign === null ? 'is-gone' : 'is-deleted'] : []),
         ...(record?.isNew === undefined ? [] : ['is-new']),
+        ...(props.isInCard ? ['is-in-card'] : []),
         ...(record === undefined ? ['is-coming'] : []),
       ].join(' ')}
       style={{ top, width: frozenWidth + scrollWidth }}

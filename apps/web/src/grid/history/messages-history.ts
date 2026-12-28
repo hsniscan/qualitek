@@ -1,13 +1,9 @@
 import type { Locale } from '../../messages.ts'
 
 // Texts of the history of a row (decision 0029, section 5). Not part of messages.ts, as messages-cells.ts: they come
-// with the panel, not with the first page.
+// with the card, not with the first page.
 
 export const historyTr = {
-  title: '{number} · Geçmiş',
-  title_plain: 'Geçmiş',
-  close: 'Geçmişi kapat',
-
   reading: 'Geçmiş okunuyor…',
   reading_older: 'Okunuyor…',
   unread: 'Geçmiş okunamadı.',
@@ -53,10 +49,6 @@ export const historyTr = {
 type HistoryMessageKey = keyof typeof historyTr
 
 export const historyEn: Readonly<Record<HistoryMessageKey, string>> = {
-  title: '{number} · History',
-  title_plain: 'History',
-  close: 'Close the history',
-
   reading: 'Reading the history…',
   reading_older: 'Reading…',
   unread: 'The history could not be read.',
