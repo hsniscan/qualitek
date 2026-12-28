@@ -33,6 +33,8 @@ export interface ListSeen {
   readonly total: number
   /** Null while it is being counted; false when it could not be. */
   readonly counted: number | null | false
+  /** Its end was read, so that `total` is the number whether it is counted or not. */
+  readonly isEndRead: boolean
   readonly rowAt: (row: number) => GridRow | undefined
   readonly placeOf: (id: string) => number | null
   /** These are the rows of the list before; the first ones of this list are on their way, and not failed. */
@@ -168,6 +170,7 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
           ? Math.max(counted, read, least)
           : read + (pages.size === 0 ? 0 : 1)),
       counted,
+      isEndRead: end !== null,
       rowAt: (row) => rowIn(pages, row),
       placeOf: (id) => placeOf(pages, id),
       stale: false,

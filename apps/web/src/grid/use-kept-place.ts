@@ -33,7 +33,7 @@ export function useKeptPlace(options: KeptPlaceOptions): void {
   const waiting = useRef<GridPlace | null>(
     place === undefined || (place.row === 0 && place.left === 0) ? null : place,
   )
-  const { total, counted, stale } = seen
+  const { total, counted, isEndRead, stale } = seen
 
   useLayoutEffect(() => {
     const [start, element] = [waiting.current, scrollerRef.current]
@@ -42,11 +42,11 @@ export function useKeptPlace(options: KeptPlaceOptions): void {
     // or the browser stops short of it and it is not come back to.
     const top = rowTop(start.row, rowHeight)
     const isTooShort = top > 0 && top + element.clientHeight > rowTop(total, rowHeight)
-    if (isTooShort && counted === null) return
+    if (isTooShort && counted === null && !isEndRead) return
     waiting.current = null
     element.scrollTop = Math.min(top, rowTop(total - 1, rowHeight))
     element.scrollLeft = start.left
-  }, [scrollerRef, total, counted, stale, rowHeight])
+  }, [scrollerRef, total, counted, isEndRead, stale, rowHeight])
 
   // Rows of another height: the first one in sight stays it. By where the table was scrolled to before
   // they were drawn, for one that has become shorter does not hold that place any more.

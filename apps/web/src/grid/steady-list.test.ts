@@ -21,6 +21,8 @@ interface Written {
   /** What happens between the question for a page and its answer. */
   during: (() => void) | null
   isWriting: boolean
+  /** The rows that were typed under the list. */
+  under: readonly GridRow[]
 }
 
 function listOf(total: number): Written {
@@ -55,11 +57,12 @@ function listOf(total: number): Written {
       saw: (some, at) => told.push([some.length, at]),
       changedSince: (at) => new Set(saved.flatMap(([id, when]) => (when > at ? [id] : []))),
       isWriting: () => all.isWriting,
+      newRows: () => all.under,
     },
   }
   const store = createRowStore(source)
   const all: Written = {
-    ...{ rows, source, store, told, during: null, isWriting: false },
+    ...{ rows, source, store, told, during: null, isWriting: false, under: [] },
     write: (...ns) => {
       leave(ns)
       turn += 1
@@ -186,6 +189,22 @@ describe('a list that is written in', () => {
     list.store.refresh()
     await list.rows.answer()
     expect(list.idsAt(0, 2)).toEqual([treeId(5_000), treeId(0)])
+    expect(list.store.seen().isMoved).toBe(false)
+  })
+
+  it('does not say so of what this person has written, where it stands in the list or under it', async () => {
+    const list = listOf(20)
+    await list.look(0)
+    // in the list, and still in it at the server
+    list.write(3)
+    list.byOtherAtTop(3)
+    // under the list, and now in it as well
+    list.write(5_000)
+    list.byOtherAtTop(5_000)
+    list.under = [{ ...tree(5_000), isNew: 'saved' }]
+    list.store.renew()
+    await list.rows.answer()
+    expect(list.idsAt(0, 20)).toEqual(ids(0, 20))
     expect(list.store.seen().isMoved).toBe(false)
   })
 
