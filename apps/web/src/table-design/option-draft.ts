@@ -38,6 +38,35 @@ export function withBox(
   return { options: options.toSpliced(place, 0, { id, name: '' }), id }
 }
 
+/** What was copied from several cells or lines, one name each. */
+export const linesOf = (text: string): readonly string[] =>
+  text.split(/[\r\n\t]+/u).flatMap((line) => (line.trim() === '' ? [] : [line.trim()]))
+
+/** One name to a box: from this one on into those that are empty, and into new ones under the last that was written. */
+export function withLines(
+  options: readonly OwnOption[],
+  id: string,
+  lines: readonly string[],
+): readonly OwnOption[] {
+  const start = options.findIndex((one) => one.id === id)
+  if (start === -1) return options
+  return lines.reduce<{ readonly all: readonly OwnOption[]; readonly at: number }>(
+    ({ all, at }, name) => {
+      const box = all[at]
+      if (box !== undefined && isBlank(box))
+        return { all: all.with(at, { ...box, name }), at: at + 1 }
+      if (all.length >= MAX_OPTIONS) return { all, at }
+      // Under a box that is written in already.
+      const place = at === start ? at + 1 : at
+      return {
+        all: all.toSpliced(place, 0, { id: crypto.randomUUID(), name }),
+        at: place + 1,
+      }
+    },
+    { all: options, at: start },
+  ).all
+}
+
 /** `at`: how many of the others stand before it. */
 export function movedTo(
   options: readonly OwnOption[],

@@ -124,6 +124,17 @@ describe('a ready list', () => {
     expect(said()).toContain('Seçenek listesi: Kabul, Ret. Asansör listesi tablosunda')
   })
 
+  it('that is chosen stays in sight whatever is looked for: the button takes it', async () => {
+    await form()
+    await click(button('Liste seçin'))
+    await pass(QUIET)
+    const [first] = all('.design-row input')
+    await click(first as HTMLElement)
+    const chosen = names()[0]
+    type(all('.lists-top input')[0] as HTMLInputElement, 'zzz')
+    expect(names()).toEqual([chosen])
+  })
+
   it('is asked for on its page as well, and "Geri dön" changes nothing', async () => {
     await form()
     await click(button('Liste seçin'))
@@ -145,6 +156,31 @@ describe('a ready list', () => {
 })
 
 describe('options of its own', () => {
+  const paste = (at: number, text: string): boolean => {
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.assign(event, { clipboardData: { getData: () => text } })
+    let isLeft = true
+    act(() => {
+      isLeft = box(at).dispatchEvent(event)
+    })
+    return isLeft
+  }
+  it('several cells that are pasted go one to a box, and nothing that was written goes', async () => {
+    await own('Day', '', 'Late')
+    paste(1, 'Night\r\nWeekend\r\n\r\n')
+    expect(written()).toEqual(['Day', 'Night', 'Weekend', 'Late'])
+    paste(0, 'Dawn\tDusk')
+    expect(written()).toEqual(['Day', 'Dawn', 'Dusk', 'Night', 'Weekend', 'Late'])
+    // One word is pasted as everywhere else.
+    expect(paste(0, 'Noon')).toBe(true)
+    // Never more than there can be.
+    paste(5, Array.from({ length: 40 }, (_, i) => `n${String(i)}`).join('\n'))
+    expect(written()).toHaveLength(30)
+    expect(written().slice(0, 7)).toEqual([
+      ...['Day', 'Dawn', 'Dusk', 'Night', 'Weekend', 'Late', 'n0'],
+    ])
+  })
+
   it('are written in boxes, and those nobody wrote in are not sent', async () => {
     const site = await own('Day', 'Night')
     await click(button('Seçenek ekle'))
@@ -267,7 +303,9 @@ describe('the roles of other companies', () => {
     const site = await summary()
     choose(right('Taşeron'), 'write')
     expect(all('.design-roles .is-open label').map((one) => one.textContent)).toEqual(['Taşeron'])
-    expect(notes()).toEqual(['Taşeron yalnız kendi firmasının kayıtlarında görür ve yazar.'])
+    expect(notes()).toEqual([
+      'Taşeron kendi firmasının kayıtlarında görür ve yazar; ona verilmiş kayıtlarda yalnız görür.',
+    ])
     expect(all('.design-about-role b').map((one) => one.textContent)).toEqual(['Taşeron'])
     choose(right('Taşeron'), 'see')
     expect(notes()).toEqual(['Taşeron kendi firmasına ait ya da ona verilmiş kayıtlarda görür.'])
@@ -298,7 +336,7 @@ describe('the roles of other companies', () => {
       'Firma',
       'write',
       [
-        'A yalnız kendi firmasının kayıtlarında görür ve yazar. | Firma seçerken projedeki bütün firmaların adını görür.',
+        'A kendi firmasının kayıtlarında görür ve yazar; ona verilmiş kayıtlarda yalnız görür. | Firma seçerken projedeki bütün firmaların adını görür.',
         'B kendisine atanan ve kendi açtığı kayıtlarda görür ve yazar. | Firma seçerken projedeki bütün firmaların adını görür.',
         'C: Firma seçerken projedeki bütün firmaların adını görür.',
       ],
@@ -315,7 +353,7 @@ describe('the roles of other companies', () => {
       'Kişi',
       'write',
       [
-        'A yalnız kendi firmasının kayıtlarında görür ve yazar. | Kişi seçerken yalnız kendi firmasının kişilerini görür.',
+        'A kendi firmasının kayıtlarında görür ve yazar; ona verilmiş kayıtlarda yalnız görür. | Kişi seçerken yalnız kendi firmasının kişilerini görür.',
         'B kendisine atanan ve kendi açtığı kayıtlarda görür ve yazar. | Kişi seçerken yalnız kendi firmasının kişilerini görür.',
       ],
     ],
@@ -323,7 +361,7 @@ describe('the roles of other companies', () => {
       'Tarih',
       'write',
       [
-        'A yalnız kendi firmasının kayıtlarında görür ve yazar.',
+        'A kendi firmasının kayıtlarında görür ve yazar; ona verilmiş kayıtlarda yalnız görür.',
         'B kendisine atanan ve kendi açtığı kayıtlarda görür ve yazar.',
       ],
     ],

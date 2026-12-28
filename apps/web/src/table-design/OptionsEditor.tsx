@@ -5,7 +5,15 @@ import type { FormWrong } from './ChoicePart.tsx'
 import type { Words } from './design-text.ts'
 import { GripIcon } from './layout-icons.tsx'
 import { sayDesign } from './messages-design.ts'
-import { isBlank, MAX_OPTIONS, movedTo, withBox, type OwnOption } from './option-draft.ts'
+import {
+  isBlank,
+  linesOf,
+  MAX_OPTIONS,
+  movedTo,
+  withBox,
+  withLines,
+  type OwnOption,
+} from './option-draft.ts'
 import { dragClass, ROW, useRowDrag } from './use-row-drag.ts'
 
 export interface OptionsEditorProps extends Words {
@@ -135,6 +143,13 @@ export function OptionsEditor(props: OptionsEditorProps): ReactElement {
                           one.id === id ? { id, name: event.target.value } : one,
                         ),
                       )
+                    }}
+                    onPaste={(event) => {
+                      // In one box several lines would run together.
+                      const lines = linesOf(event.clipboardData.getData('text/plain'))
+                      if (isBusy || lines.length < 2) return
+                      event.preventDefault()
+                      onWrite(withLines(options, id, lines))
                     }}
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter') return

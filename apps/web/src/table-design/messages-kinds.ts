@@ -50,7 +50,8 @@ export const kindTr = {
   gets_nothing: 'Görmez',
   gets_see: 'Görür',
   gets_write: 'Görür ve yazar',
-  own_write: '**{name}** yalnız kendi firmasının kayıtlarında görür ve yazar.',
+  own_write:
+    '**{name}** kendi firmasının kayıtlarında görür ve yazar; ona verilmiş kayıtlarda yalnız görür.',
   own_see: '**{name}** kendi firmasına ait ya da ona verilmiş kayıtlarda görür.',
   assigned_write: '**{name}** kendisine atanan ve kendi açtığı kayıtlarda görür ve yazar.',
   assigned_see: '**{name}** kendisine atanan ve kendi açtığı kayıtlarda görür.',
@@ -109,7 +110,8 @@ export const kindEn: Readonly<Record<keyof typeof kindTr, string>> = {
   gets_nothing: 'Does not see it',
   gets_see: 'Sees it',
   gets_write: 'Sees it and writes in it',
-  own_write: '**{name}** sees it and writes in it only in the records of its own company.',
+  own_write:
+    '**{name}** sees it and writes in it in the records of its own company; in those that were given to it, it only sees it.',
   own_see: '**{name}** sees it in the records that belong to its own company or were given to it.',
   assigned_write:
     '**{name}** sees it and writes in it in the records assigned to them and in those they opened.',
