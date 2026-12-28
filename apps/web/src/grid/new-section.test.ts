@@ -6,7 +6,16 @@ import type { ListSeen } from './row-store.ts'
 import type { GridRow } from './types.ts'
 
 const inList = (total: number): ListSeen => ({
-  ...{ list: 1, total, counted: total, stale: false, failed: false, old: false, readAt: 1 },
+  ...{
+    list: 1,
+    total,
+    counted: total,
+    isEndRead: true,
+    stale: false,
+    failed: false,
+    old: false,
+    readAt: 1,
+  },
   ...{ isMoved: false, since: 0 },
   rowAt: (row) => (row < total ? tree(row) : undefined),
   placeOf: (id) => {

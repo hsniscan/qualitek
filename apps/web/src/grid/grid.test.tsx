@@ -243,6 +243,16 @@ describe('the cell somebody stands on', () => {
     expect([scroller.scrollTop, scroller.scrollLeft]).toEqual([95 * 40, 30])
   })
 
+  it('does not wait for the number of a list that is read to its end', async () => {
+    const { rows } = await openGrid({
+      ...{ total: 60, panel: { place: { row: 55, left: 30 } } },
+      ...{ count: () => new Promise<number>(() => undefined), unanswered: true },
+    })
+    await act(() => rows.answerOne())
+    const scroller = query('.grid-scroller')
+    expect([scroller.scrollTop, scroller.scrollLeft]).toEqual([55 * 40, 30])
+  })
+
   it('is the one that is pressed, and none when a text is selected there', async () => {
     await openGrid()
     click(cellAt(1, 2))
