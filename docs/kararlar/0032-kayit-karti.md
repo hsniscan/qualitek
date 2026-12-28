@@ -84,7 +84,7 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 
 - `piping` yeni sürüm: weld'in `position` alanı, `weld_form` ile `weld_submit_grid` içindeki yeri ve `check_scope_process` kuralındaki pozisyon koşulu kalkar (kuralın, ayarının ve iletisinin adı da pozisyonu anmaz). Kaynakçı testinin ve yeterliliğin `position` ve `positions` alanları durur.
 - `weld_detail` bölümleri: "Yeri" (`iso`, `line`, `spool`, `test_package`, `area`, `company`), "Fabrication" (`fitup_date`, `weld_date`, `wps`, `process`, `welders`), "Material" (`group:sides`), "NDT" (`group:ndt`).
-- weld `describe` alır: `weld_type`, `size_inch`, `weld_date`, `wps`.
+- weld `describe` alır: `weld_type`, `size_inch`, `weld_date` (en çok üç alan yazılır, bağ alanı yazılamaz; bu yüzden `wps` yoktur). Paketin sürümü 1.8.0 olur.
 - `rt_categories` listesinde Penalty ve Welder production renk alır; weld log'un RT category sütunu renkli etiketle yazar (bugünkü `color`).
 - Kurulu projelerde tanım değişmez: onlarda Position ve renksiz etiket durur, "Yeri" yerine "Bağlı olduğu kayıtlar" çıkar. 7c gelince orada elle düzeltilir.
 
@@ -124,7 +124,7 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 - [ ] **K6** Bağlantı başka oturumda tabloyu ve kartı açar; girişten sonra da. Yetkisiz kişi hiçbir şey öğrenmez. Silinmiş kaydın bağlantısı tabloyu yeniden yeniden okutmaz.
 - [ ] **K7** Bağlı kayıt aynı kartta açılır, geri ok ve tarayıcının geri tuşu aynı yere döner; X her durumda tabloya döner, siteden çıkarmaz. Kart açıkken süzgeç yazılıp silindikten sonra da böyledir ve sonraki geri tuşu kart açmaz.
 - [ ] **K8** Geçmiş sekmesi bugünkü panelin yaptığı her şeyi yapar ("Eski değeri yaz" dahil) ve üç yerden açılır; her satır doğru kişiyi ve zamanı gösterir.
-- [ ] **K9** Hazır yeni projede Position kaynakta hiçbir yerde sorulmaz ve kaynakçı kontrolüne girmez; kaynakçı testinde durur.
+- [x] (Parça P; `ready-packages.test.ts`) **K9** Hazır yeni projede Position kaynakta hiçbir yerde sorulmaz ve kaynakçı kontrolüne girmez; kaynakçı testinde durur.
 - [ ] **K10** Klavye, 375 piksel telefon ve ekran okuyucu yolu. Kart 1, satırdan satıra geçiş 0,5 saniyenin altındadır.
 - [ ] **K11** NDT sekmesinde yalnız değeri olan yöntemler durur; bugün bu, oranı 0'dan büyük olanlardır. Oranı 0 olan ve kuralın söz etmediği yöntem, adı ve sayısı dahil, çizilmez. `piping` 1.3.0 ile kurulmuş projede de böyledir.
 
