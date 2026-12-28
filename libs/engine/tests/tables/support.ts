@@ -6,6 +6,7 @@ import { expect } from 'vitest'
 import { describedBy } from '../../src/access/describe.ts'
 import { createProjector } from '../../src/access/project.ts'
 import { rowMarks } from '../../src/access/row-marks.ts'
+import { cardOf } from '../../src/cards/index.ts'
 import {
   checkCreate,
   checkUpdate,
@@ -189,6 +190,7 @@ export function everythingToldTo(
     ]),
     forms: types.map((one) => formDefinition(access, models, one)),
     chosen: types.map((one) => describedBy(access, one)),
+    cards: types.map((one) => cardOf(access, one)),
     rights: types.map((one) => [
       one,
       ...RECORD_ACTIONS.map((action) => permits(access.record(one, action)?.permits)),

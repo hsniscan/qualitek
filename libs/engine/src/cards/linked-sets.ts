@@ -23,9 +23,10 @@ export function linkedSets(access: Access, type: string): readonly LinkedSet[] {
     return read === null || !isSeen ? [] : [{ ...linked, grant: read }]
   })
   return seen.map(({ typeLabel, fieldLabel, ...set }) => {
-    const isAlone = seen.filter((one) => one.type === set.type).length === 1
+    // One of its own kind needs the field as well: "Weld" on the card of a weld does not say that it is a repair.
+    const isPlain = set.type !== type && seen.filter((one) => one.type === set.type).length === 1
     const { type: from, field, isKeyPart, grant } = set
-    const label = isAlone ? typeLabel : inOneLine([typeLabel, fieldLabel])
+    const label = isPlain ? typeLabel : inOneLine([typeLabel, fieldLabel])
     return { type: from, field, label, isKeyPart, grant }
   })
 }

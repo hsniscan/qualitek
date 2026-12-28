@@ -11,6 +11,7 @@ import {
   planRenameColumn,
 } from '../../src/index.ts'
 import type { NewColumn, OutsideRole } from '../../src/index.ts'
+import type { CardDefinition } from '../../src/cards/index.ts'
 import { shuffled } from '../arrange/support.ts'
 import { random } from '../db/random-world.ts'
 import type { Random } from '../db/random-world.ts'
@@ -90,6 +91,15 @@ function outsider(next: Random): object {
   })
 }
 
+/**
+ * A card without what an added column brings beside itself: the box of the added ones, which is there for it alone, and
+ * a place among the first few fields under the number, which another one had.
+ */
+const besidesTheBox = (card: CardDefinition): object => ({
+  ...{ ...card, header: null },
+  tabs: card.tabs.map((tab) => ({ ...tab, boxes: tab.boxes.filter(({ id }) => id !== 'custom') })),
+})
+
 /** What was said, without what is said of the added column: the column itself, its name in a list, its own options. */
 function besidesTheField(text: string): unknown {
   const isOf = (node: unknown): boolean =>
@@ -104,7 +114,8 @@ function besidesTheField(text: string): unknown {
         .map(([key, value]) => [key, clean(value)]),
     )
   }
-  return clean(JSON.parse(text))
+  const told = clean(JSON.parse(text)) as { cards: readonly (CardDefinition | null)[] }
+  return { ...told, cards: told.cards.map((card) => card && besidesTheBox(card)) }
 }
 
 describe('roles at random on the made-up table', () => {

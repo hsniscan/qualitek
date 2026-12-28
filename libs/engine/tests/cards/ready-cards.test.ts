@@ -123,6 +123,14 @@ describe.each([
     }
   })
 
+  it('say of a record of the same kind what it is to this one', () => {
+    const [, weld] = cards(definition, owner).find(([type]) => type === 'weld') ?? []
+    const boxes = weld?.tabs.flatMap((tab) => tab.boxes) ?? []
+    expect(boxes.find(({ id }) => id === 'linked:weld.repair_of')?.label).toEqual({
+      ...{ tr: 'Weld, Repair of', en: 'Weld, Repair of' },
+    })
+  })
+
   it('name a record without a number by a link of it', () => {
     const unnumbered = cards(definition, owner).filter(
       ([type]) => compiled.types.get(type)?.key.length === 0,
