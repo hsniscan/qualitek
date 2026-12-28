@@ -11,7 +11,7 @@ import { useLate } from '../ui/use-late.ts'
 import type { CellContext } from './cell-value.ts'
 import type { GridNow } from './Grid.tsx'
 import { leadBack } from './lead.ts'
-import { historyAct, recordStoodOn, type MenuAt, type RowActs } from './row-acts.ts'
+import { cardAct, historyAct, recordStoodOn, type MenuAt, type RowActs } from './row-acts.ts'
 import type { RowMenu } from './row-menu/RowMenu.tsx'
 import { keepFocus } from './StatusRow.tsx'
 import type { GridRow } from './types.ts'
@@ -26,6 +26,8 @@ export interface RowMenuOptions {
   readonly acts: RowActs | undefined
   /** Null: this table tells of none. */
   readonly onHistory: ((record: GridRow) => void) | null
+  /** Null: no card is opened from this table. */
+  readonly onCard: ((record: GridRow) => void) | null
 }
 
 /** Asked for from the table: of this row, there. */
@@ -48,12 +50,12 @@ const loadMenu = (): Promise<typeof RowMenu> =>
  * now, and goes with it.
  */
 export function useRowMenu(options: RowMenuOptions): RowMenuAround {
-  const { context, writes, now, scrollerRef, acts, onHistory } = options
+  const { context, writes, now, scrollerRef, acts, onHistory, onCard } = options
   const { t } = context
   const [shown, setShown] = useState<{ readonly record: string; readonly at: MenuAt } | null>(null)
   const openerRef = useRef<HTMLButtonElement>(null)
 
-  const hasMenu = acts !== undefined || onHistory !== null
+  const hasMenu = acts !== undefined || onHistory !== null || onCard !== null
   const record = recordStoodOn(now, writes)
   // As it is known by now: what this person may do with it may have changed since it was read.
   const row = record === null ? null : (writes?.over(record)?.row ?? record)
@@ -92,6 +94,7 @@ export function useRowMenu(options: RowMenuOptions): RowMenuAround {
   const isApart = own.findIndex((act) => act.isApart === true)
   const at = isApart === -1 ? own.length : isApart
   const history = row === null || onHistory === null ? [] : [historyAct(context, onHistory, row)]
+  const card = row === null || onCard === null ? [] : [cardAct(context, onCard, row)]
   return {
     onRowMenu,
     button:
@@ -121,7 +124,7 @@ export function useRowMenu(options: RowMenuOptions): RowMenuAround {
         <Menu
           key={shown.record}
           {...{ openerRef, at: shown.at, number: row.key, name: t('grid_acts') }}
-          acts={[...own.slice(0, at), ...history, ...own.slice(at)]}
+          acts={[...card, ...own.slice(0, at), ...history, ...own.slice(at)]}
           onClose={close}
           onAct={(act) => {
             // The window it opens gives the focus back to where it was: to the cell.

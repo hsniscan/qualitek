@@ -136,7 +136,7 @@ function Body(
 
   const { locale } = user
   if (page.name === 'projectModule') {
-    const { moduleId, viewId } = page
+    const { moduleId, viewId, card } = page
     return (
       <ModulePage
         // One page per module: its heading takes the focus. Another tab is the same page.
@@ -148,6 +148,7 @@ function Body(
         person={user.id}
         module={openModule(view, moduleId)}
         viewId={viewId}
+        card={card}
         onRights={renew}
         onOtherPerson={props.onOtherPerson}
         timeZone={view.project.timezone}

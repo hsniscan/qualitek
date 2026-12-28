@@ -1,9 +1,11 @@
 import { memo, type CSSProperties, type ReactElement, type Ref } from 'react'
 import { cellUse } from './cell-use.ts'
 import { cellText, cellView, type CellContext } from './cell-value.ts'
-import { CheckIcon } from '../ui/icons.tsx'
+import { CheckIcon, OpenIcon } from '../ui/icons.tsx'
 import { CellContent } from './CellContent.tsx'
 import type { GridLayout, PlacedColumn } from './layout.ts'
+import { isStanding } from './row-acts.ts'
+import { keepFocus } from './StatusRow.tsx'
 import type { GridColumn, GridRow } from './types.ts'
 import type { Editing } from './use-editing.ts'
 import { TIP_ID, type CellOver, type GridWrites, type RowOver } from './writing.ts'
@@ -30,6 +32,8 @@ export interface GridRowViewProps {
   readonly editing: Editing | null
   /** Typed into the active cell, which cannot be opened yet. */
   readonly waits: string | null
+  /** As in GridProps. */
+  readonly onCard: ((record: GridRow) => void) | null
 }
 
 /** Behind a number that no record has and that can be opened. */
@@ -58,6 +62,9 @@ interface CellProps extends Pick<GridRowViewProps, 'writes' | 'marksLocked' | 'e
   readonly sign: string | null
   /** Of a cell that stands for several columns: what was typed into each. */
   readonly over: RowOver | null
+  /** Beside the number of the row; null: no card is opened from here. */
+  readonly onCard: (() => void) | null
+  readonly isActiveRow: boolean
 }
 
 /** The number a record was found by when that is no longer its own: the parts that are others now. */
@@ -155,7 +162,38 @@ function Cell(props: CellProps): ReactElement {
           </span>
         </>
       )}
+      {props.onCard === null || isOpen ? null : (
+        <CardButton t={t} onOpen={props.onCard} isShown={props.isActiveRow} />
+      )}
     </div>
+  )
+}
+
+/** For the mouse: seen in the row that is under it, and in the one they are in. A key and the menu do the same. */
+function CardButton({
+  t,
+  onOpen,
+  isShown,
+}: Pick<CellContext, 't'> & {
+  readonly onOpen: () => void
+  readonly isShown: boolean
+}): ReactElement {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      className={isShown ? 'grid-card-open is-shown' : 'grid-card-open'}
+      aria-label={t('grid_card')}
+      title={t('grid_card_hint')}
+      // The press chooses the cell it lies in, as any there (use-grid-press.ts): the focus belongs to that.
+      onMouseDown={keepFocus}
+      onClick={onOpen}
+      onDoubleClick={(event) => {
+        event.stopPropagation()
+      }}
+    >
+      <OpenIcon />
+    </button>
   )
 }
 
@@ -253,8 +291,9 @@ function Waiting({ context, layout, active, cellRef }: GridRowViewProps): ReactE
 
 export const GridRowView = memo(function GridRowView(props: GridRowViewProps): ReactElement {
   const { context, layout, record: read, row, top, active, cellRef, over } = props
-  const { writes, marksLocked, editing, waits } = props
+  const { writes, marksLocked, editing, waits, onCard } = props
   const record = over?.row ?? read
+  const hasCard = onCard !== null && read !== undefined && isStanding(read, writes)
   const { columns, frozenCount, frozenWidth, scrollWidth } = layout
   const cell = (at: number, before: number): ReactElement | null => {
     const column = columns[at]
@@ -265,6 +304,13 @@ export const GridRowView = memo(function GridRowView(props: GridRowViewProps): R
     const own = {
       ...{ context, record, column, at, before, active: at === active, cellRef, isNumber },
       sign: over?.sign ?? null,
+      onCard:
+        hasCard && isNumber
+          ? () => {
+              onCard(read)
+            }
+          : null,
+      isActiveRow: active !== null,
     }
     const written = { read, cover, over, writes, marksLocked, editing, waits }
     return <Cell key={column.id} {...own} {...written} />

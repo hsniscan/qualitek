@@ -61,6 +61,8 @@ export interface ColumnRequest {
   readonly edit?: EditStart
   /** Its row is still looked for: into the table, and on none of its cells yet. */
   readonly isLater?: true
+  /** A place in the list, for whoever goes through the rows from beside the table: the focus stays where it is. */
+  readonly row?: number
 }
 
 export interface GridProps {
@@ -99,6 +101,8 @@ export interface GridProps {
   readonly onRowPage?: ((record: string) => void) | undefined
   /** The menu of a row is asked for; left out: there is none, and that of the browser stays. */
   readonly onRowMenu?: ((record: GridRow | undefined, at: MenuAt) => void) | undefined
+  /** Opens the card of a row, and keeps its identity; null: there is none. */
+  readonly onCard?: ((record: GridRow) => void) | null
 }
 
 const NEVER = (): (() => void) => () => undefined
@@ -191,6 +195,7 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
         <GridBody
           {...{ context, layout, rowHeight, band, drawn, total, seen, active, cellRef }}
           {...{ writes, marksLocked, editing }}
+          onCard={props.onCard ?? null}
           unread={isUnread ? Math.max(0, room.height - HEAD_HEIGHT) : null}
         />
       </div>

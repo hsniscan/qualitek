@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { TableView } from '../api/views-client.ts'
 import type { TableQuery } from '../grid/filters/query.ts'
 import { currentState, keepInEntry, onEntryChange } from '../routing/routing.ts'
+import { entryNow, isBesideCard } from './card-place.ts'
 import {
   addressOf,
   keptState,
@@ -45,6 +46,9 @@ export function useKeptQuery(person: string, view: TableView): KeptQuery {
   const owner = useMemo<Owner>(() => ({ person, view: view.id }), [person, view.id])
   const [asked, setAsked] = useState<Asked>(() => readEntry(owner, view))
   const latest = useRef(asked)
+  /** Where the table stands by now: `asked.place` is only where it began. */
+  const placeNow = useRef(asked.place)
+  const entry = useRef(entryNow())
   /** What changes the entry is this page itself. */
   const isWriting = useRef(false)
 
@@ -54,6 +58,7 @@ export function useKeptQuery(person: string, view: TableView): KeptQuery {
       isWriting.current = true
       keepInEntry(addressOf(query), isBare(kept) ? null : keptState(owner, kept))
       isWriting.current = false
+      placeNow.current = { row, left }
     },
     [owner],
   )
@@ -64,13 +69,20 @@ export function useKeptQuery(person: string, view: TableView): KeptQuery {
     write(asked.query, asked.place)
   }, [asked, write])
 
-  // A link to the same table, or a step back to it: another page takes this one away before it is drawn.
+  // A link to the same table, or a step back to it: another page takes this one away before it is drawn. A card that
+  // comes or goes beside the table changes nothing of what is asked of it: the entry is told, and not read (decision
+  // 0032, section 4).
   useEffect(
     () =>
-      onEntryChange(() => {
-        if (!isWriting.current) setAsked(readEntry(owner, view))
+      onEntryChange((how) => {
+        if (isWriting.current) return
+        const before = entry.current
+        entry.current = entryNow()
+        if (how === 'card' || (how === 'step' && isBesideCard(before, entry.current)))
+          write(latest.current.query, placeNow.current)
+        else setAsked(readEntry(owner, view))
       }),
-    [owner, view],
+    [owner, view, write],
   )
 
   const onQuery = useCallback((query: TableQuery): void => {

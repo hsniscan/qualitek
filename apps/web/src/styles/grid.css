@@ -179,6 +179,35 @@
   outline-offset: -2px;
 }
 
+/* Opens the card of the row. A finger has the menu under the table for it. */
+.grid-card-open {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-inner);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  visibility: hidden;
+}
+
+.grid-row:hover .grid-card-open,
+.grid-card-open.is-shown {
+  visibility: visible;
+}
+
+@media (pointer: coarse) {
+  .grid-card-open {
+    display: none;
+  }
+}
+
 /* The place somebody stands on stays marked while they are elsewhere on the page. */
 .grid-cell[tabindex='0'] {
   background: var(--color-selected);

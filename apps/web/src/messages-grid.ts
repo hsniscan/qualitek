@@ -42,6 +42,8 @@ export const gridTr = {
 
   grid_history: 'Geçmiş',
   grid_history_failed: 'Geçmiş açılamadı. Bağlantınıza bakıp yeniden deneyin.',
+  grid_card: 'Kartı aç',
+  grid_card_hint: 'Kartı aç (Ctrl+Enter)',
   grid_acts: 'Satır işlemleri',
   grid_acts_failed: 'Satır işlemleri açılamadı. Bağlantınıza bakıp yeniden deneyin.',
   grid_change: 'Değiştir',
@@ -93,6 +95,8 @@ export const gridEn: Readonly<Record<keyof typeof gridTr, string>> = {
 
   grid_history: 'History',
   grid_history_failed: 'The history could not be opened. Check your connection and try again.',
+  grid_card: 'Open the card',
+  grid_card_hint: 'Open the card (Ctrl+Enter)',
   grid_acts: 'Row actions',
   grid_acts_failed: 'The row actions could not be opened. Check your connection and try again.',
   grid_change: 'Edit',

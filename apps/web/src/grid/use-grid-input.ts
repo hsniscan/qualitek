@@ -4,6 +4,7 @@ import { bandOver, sortedBy } from './GridHead.tsx'
 import {
   columnAside,
   HEADING,
+  isCardKey,
   isMenuKey,
   isOfBrowser,
   moveBy,
@@ -13,7 +14,7 @@ import {
 import { isInEditor, isLed, lead, writeOpen } from './lead.ts'
 import type { GridLayout, PlacedColumn } from './layout.ts'
 import type { RowsSeen } from './row-store.ts'
-import type { MenuAt } from './row-acts.ts'
+import { isStanding, type MenuAt } from './row-acts.ts'
 import { rowName } from './row-name.ts'
 import type { GridColumn, GridRow } from './types.ts'
 import { standsOn, type ActiveCells } from './use-active-cell.ts'
@@ -21,7 +22,7 @@ import type { Editing } from './use-editing.ts'
 import type { KeptFocus } from './use-kept-focus.ts'
 import { useGridPress, type GridPress } from './use-grid-press.ts'
 import { viewportOf, type InSight } from './use-viewport.ts'
-import type { Early } from './writing.ts'
+import type { Early, GridWrites } from './writing.ts'
 
 export interface GridInputOptions {
   readonly columns: readonly GridColumn[]
@@ -42,6 +43,9 @@ export interface GridInputOptions {
   readonly onEarly?: ((early: Early | null) => void) | undefined
   /** As in GridProps. */
   readonly onRowMenu?: ((record: GridRow | undefined, at: MenuAt) => void) | undefined
+  /** As in GridProps. */
+  readonly onCard?: ((record: GridRow) => void) | null
+  readonly writes?: GridWrites | undefined
 }
 
 export interface GridInput extends Pick<
@@ -102,6 +106,12 @@ export function useGridInput(options: GridInputOptions): GridInputs {
     if (request === null || request === answered.current) return
     answered.current = request
     const { path, record, edit = null, isLater = false } = request
+    if (request.row !== undefined) {
+      // Where the focus is they stay, and go on from there.
+      letGoBefore()
+      goTo(request.row, path, false)
+      return
+    }
     // One that has gone by now stands nowhere: they lose it.
     const row =
       record === undefined
@@ -173,6 +183,14 @@ export function useGridInput(options: GridInputOptions): GridInputs {
       if (onRowMenu === undefined || !isRow) return
       event.preventDefault()
       if (!event.repeat) onRowMenu(active.record, atCell())
+      return
+    }
+    if (isCardKey(event) && options.onCard != null && editing.waits === null) {
+      event.preventDefault()
+      const record = active === null || active.row === HEADING ? undefined : active.record
+      if (event.repeat || record === undefined || !isStanding(record, options.writes)) return
+      writeOpen()
+      options.onCard(record)
       return
     }
     if (editing.onKey(event)) {

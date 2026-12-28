@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react'
 import type { MenuModule, MenuView } from '../api/projects-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
-import { modulePath } from '../routing/routing.ts'
+import { modulePath, type CardAt } from '../routing/routing.ts'
 import { firstView } from '../shell/menu-model.ts'
 import { Disclosure } from '../ui/Disclosure.tsx'
 import { ClockIcon, InfoIcon } from '../ui/icons.tsx'
@@ -77,6 +77,8 @@ export interface ModulePageProps {
   readonly module: MenuModule | undefined
   /** The tab of the address; null for the one the module opens with. */
   readonly viewId: string | null
+  /** Beside the table; its address names the tab, also where that of the table did not. */
+  readonly card: CardAt | null
   /** As in TableScreenProps. */
   readonly onRights: TableOwner['onRights']
   readonly onOtherPerson: TableOwner['onOtherPerson']
@@ -93,10 +95,12 @@ interface Shown {
 
 /** One module: its name and tabs, and the view that is open. The definition says all of it. */
 export function ModulePage(props: ModulePageProps): ReactElement {
-  const { t, locale, clients, projectId, person, module, viewId, onRights, onOtherPerson } = props
+  const { t, locale, clients, projectId, person, module, card, onRights, onOtherPerson } = props
   const { timeZone, onSignInAgain } = props
   /** The tables that were open at this address: what is typed in a window over one outlives its place in the menu. */
-  const [shown, setShown] = useState<Shown>({ at: viewId, ids: [], open: null })
+  const [shown, setShown] = useState<Shown>({ at: props.viewId, ids: [], open: null })
+  // With a card over it they are where they were.
+  const viewId = card !== null && props.viewId === shown.open ? shown.at : props.viewId
   const before = shown.at === viewId ? shown : { at: viewId, ids: [], open: null }
   const find = (wanted: string | null): MenuView | undefined =>
     module?.views.find(({ id }) => id === wanted)
