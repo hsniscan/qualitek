@@ -333,10 +333,13 @@ describe('what the page of a column says of taking it away', () => {
       places: expect.arrayContaining([{ kind: 'link', labels: [label, label] }]) as [],
     })
     const { views } = (await latest(still)) as { views: Record<string, { label: object }> }
-    // by hand: the first cells of a new weld ask for it, and nothing else does
+    // by hand: the first cells of a new weld ask for it, and the card of an isometric shows it under the number
     expect(await removal('area', 'iso_grid')).toEqual({
       ...{ isAllowed: false },
-      places: [{ kind: 'screen', labels: [views[LOG]?.label], part: 'new_row' }],
+      places: [
+        { kind: 'screen', labels: [views[LOG]?.label], part: 'new_row' },
+        { kind: 'screen', labels: [views['isometric_detail']?.label] },
+      ],
     })
     // the only field of a part of the window in which a rule is added
     expect(await removal('note', RULES)).toMatchObject({

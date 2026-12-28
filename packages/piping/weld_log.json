@@ -3396,7 +3396,8 @@
         "weld_no",
         "weld_type",
         "size_inch",
-        "inspection_state"
+        "inspection_state",
+        "company"
       ],
       "sections": [
         {

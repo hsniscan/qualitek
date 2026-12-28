@@ -877,6 +877,41 @@
           ]
         }
       ]
+    },
+    "isometric_detail": {
+      "module": "isometrics",
+      "type": "detail",
+      "label": {
+        "tr": "Isometric card",
+        "en": "Isometric card"
+      },
+      "record_type": "isometric",
+      "header": [
+        "iso_no",
+        "revision",
+        "line",
+        "area"
+      ],
+      "sections": [
+        {
+          "label": {
+            "tr": "Welds",
+            "en": "Welds"
+          },
+          "fields": [
+            "weld.iso"
+          ]
+        },
+        {
+          "label": {
+            "tr": "Spools",
+            "en": "Spools"
+          },
+          "fields": [
+            "spool.iso"
+          ]
+        }
+      ]
     }
   }
 }

@@ -66,7 +66,7 @@ describe('1: a project installed with core, welding and piping', () => {
     const listed = [
       { id: 'core', version: '1.2.1' },
       { id: 'welding', version: '1.3.1' },
-      { id: 'piping', version: '1.8.0' },
+      { id: 'piping', version: '1.8.1' },
     ]
     const project = {
       id: own.projectId,

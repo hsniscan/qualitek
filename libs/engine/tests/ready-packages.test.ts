@@ -19,7 +19,7 @@ describe('the versions', () => {
     expect(Object.fromEntries(packages.map(([id, p]) => [id, p['version']]))).toEqual({
       core: '1.2.1',
       welding: '1.3.1',
-      piping: '1.8.0',
+      piping: '1.8.1',
     })
   })
 })

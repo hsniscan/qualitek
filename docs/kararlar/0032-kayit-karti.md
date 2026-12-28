@@ -85,6 +85,7 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 - `piping` yeni sürüm: weld'in `position` alanı, `weld_form` ile `weld_submit_grid` içindeki yeri ve `check_scope_process` kuralındaki pozisyon koşulu kalkar (kuralın, ayarının ve iletisinin adı da pozisyonu anmaz). Kaynakçı testinin ve yeterliliğin `position` ve `positions` alanları durur.
 - `weld_detail` bölümleri: "Yeri" (`iso`, `line`, `spool`, `test_package`, `area`, `company`), "Fabrication" (`fitup_date`, `weld_date`, `wps`, `process`, `welders`), "Material" (`group:sides`), "NDT" (`group:ndt`).
 - weld `describe` alır: `weld_type`, `size_inch`, `weld_date` (en çok üç alan yazılır, bağ alanı yazılamaz; bu yüzden `wps` yoktur). Paketin sürümü 1.8.0 olur.
+- `piping` 1.8.1: kaynağın başlığı firmayı da yazar (`weld_detail.header`); izometrinin `isometric_detail` görünümü vardır: başlıkta revizyon, Line ve Area, ardından "Welds" ve "Spools" sekmeleri.
 - `rt_categories` listesinde Penalty ve Welder production renk alır; weld log'un RT category sütunu renkli etiketle yazar (bugünkü `color`).
 - Kurulu projelerde tanım değişmez: onlarda Position ve renksiz etiket durur, "Yeri" yerine "Bağlı olduğu kayıtlar" çıkar. 7c gelince orada elle düzeltilir.
 
