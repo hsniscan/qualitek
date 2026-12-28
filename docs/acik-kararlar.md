@@ -280,6 +280,8 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 156. **Kartın içi** (28 Aralık 2026): Material ayrı sekme değil, Genel'dedir. Kaynakçılar weld log'daki gibi Root ve Cap altında Welder 1 ve Welder 2 olarak durur. Isometric, Line, Spool ve Test package Genel'dedir ve basılınca açılır. Kayıt: karar 0032.
 157. **Kartın taslak resimlerini onayladınız** (28 Aralık 2026). Kayıt: karar 0032.
 158. **Position kaynaktan bütünüyle kalkar** (28 Aralık 2026): kartta, formda ve kaynakçı kontrolünde olmaz, çünkü sahada ne bilinir ne izlenir. Kaynakçı testindeki Position durur. Yalnız bundan sonra açacağınız projelerde. Kayıt: karar 0032.
+159. **NDT sekmesi üç kutudur** (28 Aralık 2026): kaynağın kendi NDT'si, penalty ve welder production, aynı hatta hangi kaynakta ne yapıldığı. İstenmeyen yöntem hiç görünmez, talepsiz girilen görünür. Bu kaynakta yapılmamış yöntemde hattın durumu yazar: oran dolduysa "Tamamlandı 4 / 4", dolmadıysa "Sürüyor 3 / 4". Penalty ve production, weld log'da da renkli etiketle ayrılır. Kayıt: karar 0032 §6.
+160. **Bu üç kutu NDT girişiyle birlikte, dördüncü aşamada yapılır** (28 Aralık 2026). Talep, rapor ve sonuç bugün ekrandan girilemez; o zamana kadar kartta yalnız istenen yöntemler ve oranları görünür. 88. karar değişmedi. Kayıt: karar 0032 §6.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
