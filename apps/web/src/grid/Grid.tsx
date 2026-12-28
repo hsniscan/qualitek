@@ -104,6 +104,8 @@ export interface GridProps {
   readonly onRowMenu?: ((record: GridRow | undefined, at: MenuAt) => void) | undefined
   /** Opens the card of a row, and keeps its identity; null: there is none. */
   readonly onCard?: OpenCard | null
+  /** The record whose card is open beside the table; null: none is. */
+  readonly inCard?: string | null
 }
 
 const NEVER = (): (() => void) => () => undefined
@@ -197,6 +199,7 @@ export const Grid = memo(function Grid(props: GridProps): ReactElement {
           {...{ context, layout, rowHeight, band, drawn, total, seen, active, cellRef }}
           {...{ writes, marksLocked, editing }}
           onCard={props.onCard ?? null}
+          inCard={props.inCard ?? null}
           unread={isUnread ? Math.max(0, room.height - HEAD_HEIGHT) : null}
         />
       </div>

@@ -38,6 +38,8 @@ export interface KnownRow {
 export interface RowCard {
   /** The record in the card now, of whichever type; null: no card is open. */
   readonly record: string | null
+  /** That is one a row leads to, and the person is still in their row. */
+  readonly isLinked: boolean
   /** It takes a part of the room of the table, and does not lie over it. */
   readonly isBeside: boolean
   /** `isHistory`: at its history. `isLed`: whoever has opened it goes on in it; otherwise in the table. */

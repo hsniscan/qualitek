@@ -39,7 +39,7 @@ function Beside({ children }: { readonly children: (card: RowCard) => ReactNode 
   tell(setRecord, seen)
   return (
     <>
-      {children({ ...own, record, isBeside: record !== null })}
+      {children({ ...own, record, isLinked: false, isBeside: record !== null })}
       {record === null ? null : (
         <aside>
           <button type="button" id="up" onClick={() => seen?.onUp?.()} />

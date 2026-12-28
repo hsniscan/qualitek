@@ -28,6 +28,8 @@ export interface RowCardAround {
   /** Null: there is no card. Both keep their identity. */
   readonly onCard: OpenCard | null
   readonly onHistory: ((record: GridRow) => void) | null
+  /** The record whose row is told from the others, since the card is about it; null: none is. */
+  readonly inCard: string | null
 }
 
 /** Somebody types into a filter, or stands on one: what comes into the table meanwhile is not where they went. */
@@ -165,5 +167,9 @@ export function useRowCard(options: RowCardOptions): RowCardAround {
     wasOpen.current = isOpen
   }, [isOpen, isFocused, scrollerRef])
 
-  return card === undefined ? { onCard: null, onHistory: null } : { onCard, onHistory }
+  if (card === undefined) return { onCard: null, onHistory: null, inCard: null }
+  return {
+    ...{ onCard, onHistory },
+    inCard: isOpen && card.isLinked ? (recordStoodOn(now, writes)?.id ?? null) : id,
+  }
 }

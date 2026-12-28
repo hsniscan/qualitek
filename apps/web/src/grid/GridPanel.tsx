@@ -374,6 +374,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
             onRowPage={page.open}
             onRowMenu={menu.onRowMenu}
             onCard={card.onCard}
+            inCard={card.inCard}
           />
         </OpenHistory>
         <LaterNote {...{ context, layout, room, now }} />
