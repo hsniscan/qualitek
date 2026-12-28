@@ -90,6 +90,7 @@ describe('the columns of the ready tables that can be taken away', () => {
     expect(plan('iso_grid', 'area')).toMatchObject({
       places: [
         { kind: 'screen', where: 'views.weld_log_grid.new_row.carry[1].with', part: 'new_row' },
+        { kind: 'screen', where: 'views.isometric_detail.header' },
       ],
     })
   })

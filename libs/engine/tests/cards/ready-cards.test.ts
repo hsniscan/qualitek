@@ -145,6 +145,48 @@ describe.each([
   })
 })
 
+describe('the card of a weld and of an isometric', () => {
+  const card = (type: string): CardDefinition => {
+    const owner = person([], { accountOwner: true, isMember: false, partyId: null })
+    const found = cardOf(effectiveAccess(compileAccess(READY), owner), type)
+    if (found === null) throw new Error(`no card of ${type}`)
+    return found
+  }
+  const headerPaths = (type: string): readonly string[] =>
+    card(type).header.fields.map(({ path }) => path)
+
+  it('say under the number what tells it apart', () => {
+    expect(headerPaths('weld')).toEqual(['weld_type', 'size_inch', 'company'])
+    expect(headerPaths('isometric')).toEqual(['revision', 'line', 'area'])
+  })
+
+  it('has the welds and then the spools of an isometric, each in a tab', () => {
+    expect(card('isometric').tabs.map(({ id, label }) => [id, label])).toEqual([
+      ['general', null],
+      ['linked:weld.iso', { tr: 'Welds', en: 'Welds' }],
+      ['linked:spool.iso', { tr: 'Spools', en: 'Spools' }],
+      ['links', null],
+      ['history', null],
+    ])
+  })
+
+  it('keeps what an isometric belongs to and the rest of it in the first tab', () => {
+    const boxes = tabOf(card('isometric'), 'general')?.boxes ?? []
+    expect(
+      boxes.map((box) => [box.id, box.kind === 'facts' ? box.fields.map(({ path }) => path) : []]),
+    ).toEqual([
+      ['parents', ['line', 'fabrication_company']],
+      [
+        'rest',
+        [
+          ...['iso_no', 'revision', 'area', 'erection_company', 'uploaded_by'],
+          ...['fluid_code', 'piping_class', 'size_inch'],
+        ],
+      ],
+    ])
+  })
+})
+
 describe('the methods of a weld', () => {
   const box = (definition: JsonObject, role = 'qc_engineer'): GroupBox =>
     trials(cardOf(effectiveAccess(compileAccess(definition), person([role])), 'weld'))
