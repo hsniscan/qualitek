@@ -178,7 +178,7 @@ describe('a column is taken away and comes back', () => {
     const values = { noi_no: 'N-1', noi_date: '2026-12-01', [field]: 'red' }
     const weld = await newWeld(write, us, values)
     await newWeld(write, us)
-    dataIn(await write.update('weld', weld, 1, { noi_no: 'N-2', [field]: 'blue' }))
+    dataIn(await write.update('weld', weld, 1, { noi_no: 'N-2', [field]: 'teal' }))
     const at = `/records/weld/${weld}`
     const read = async (): Promise<string> =>
       JSON.stringify([
@@ -191,7 +191,7 @@ describe('a column is taken away and comes back', () => {
         ),
       ]).replaceAll(/"stamp":"[0-9a-f]+"/g, '"stamp":""')
     const [before, records] = [await read(), await versionsOf(place)]
-    for (const word of ['N-1', 'N-2', '2026-12-01', 'blue']) expect(before).toContain(word)
+    for (const word of ['N-1', 'N-2', '2026-12-01', 'teal']) expect(before).toContain(word)
 
     const gone = ['noi_no', 'noi_date', field]
     for (const one of gone) await own.archive(one)
@@ -201,7 +201,7 @@ describe('a column is taken away and comes back', () => {
       await ask(app, builder, place.projectId, `${at}/history`),
       await ask(app, builder, place.projectId, '/operations'),
     ])
-    for (const word of ['N-1', 'N-2', '2026-12-01', 'blue', ...gone])
+    for (const word of ['N-1', 'N-2', '2026-12-01', 'teal', ...gone])
       expect(seen).not.toContain(word)
     // whoever still has the old table on the screen writes into nothing
     const late = await write.update('weld', weld, 2, { noi_no: 'N-3' })
@@ -214,7 +214,7 @@ describe('a column is taken away and comes back', () => {
       'select data from record where id = $1',
       [weld],
     )
-    expect(row?.data).toMatchObject({ noi_no: 'N-2', noi_date: '2026-12-01', [field]: 'blue' })
+    expect(row?.data).toMatchObject({ noi_no: 'N-2', noi_date: '2026-12-01', [field]: 'teal' })
     dataIn(await write.update('weld', weld, 3, { size_inch: null }))
 
     expect((await listOf(own)).map((one) => [one.field, one.filled])).toEqual([
@@ -230,10 +230,10 @@ describe('a column is taken away and comes back', () => {
     expect(after[0].values).toMatchObject({
       noi_no: 'N-2',
       noi_date: '2026-12-01',
-      [field]: 'blue',
+      [field]: 'teal',
     })
     const history = JSON.stringify(after[1])
-    for (const word of ['N-1', 'N-2', 'red', 'blue']) expect(history).toContain(word)
+    for (const word of ['N-1', 'N-2', 'red', 'teal']) expect(history).toContain(word)
     const paths = await pathsFor(place, place)
     expect(paths.slice(paths.indexOf('noi_no'), paths.indexOf('noi_no') + 3)).toEqual([
       ...['noi_no', 'noi_date', 'noi_result'],
