@@ -284,17 +284,17 @@ Sıra (148. karar): 6b-6, 6b-3, sonra kayıt detayı (İş 7). 6b-4 ve 6b-5, 2. 
 
 ## İş 7: Kayıt kartı
 
-Oku: `docs/kararlar/ozet/0032.md`, sonra karar 0032. Üç parça: 7a okunan kart, 7b kartta düzeltme, 7c "Kartı düzenle". Aşağıdaki ölçütler ilk halidir; geçerlileri kararın içindedir.
+Oku: `docs/kararlar/ozet/0032.md`, sonra karar 0032. Üç parça: 7a okunan kart (bitti, 29 Aralık 2026; ölçütleri kararda işaretli), 7b kartta düzeltme (sırada), 7c "Kartı düzenle". Aşağıdaki ölçütler ilk halidir; geçerlileri kararın içindedir.
 
 - Tanımdaki `form` ve `detail` görünümlerinden üretilen ekranlar.
 - Bağlı kayıtlar iki yönde listelenir; önceki numaralar görünür.
 - Geçmiş zaman çizelgesi: kim, ne zaman, hangi alan, eski ve yeni değer; toplu işlemler tek satırda gruplanır.
 
 Kabul:
-- [ ] Tanıma yeni bir alan eklendiğinde kod değişmeden formda ve detayda görünür.
-- [ ] `visible_when` koşulu sağlanmayan alan gizlenir.
+- [ ] Tanıma yeni bir alan eklendiğinde kod değişmeden formda ve detayda görünür. (Kartta 7a ile sağlandı, düzeltmede 7b.)
+- [ ] `visible_when` koşulu sağlanmayan alan gizlenir. (Kartta 7a ile sağlandı, düzeltmede 7b.)
 - [ ] WPS ve PQR'ın sahibi formda ve detayda boş gelir; ana yüklenici seçilince ve sahip ona çevrilirken İş 6'daki uyarı ve onay burada da çıkar.
-- [ ] Geçmişteki her satır doğru kullanıcıyı ve zamanı gösterir.
+- [x] Geçmişteki her satır doğru kullanıcıyı ve zamanı gösterir. (7a, `e2e/tests/history.spec.ts`)
 
 ## İş 7b: Firma kalıbı
 
