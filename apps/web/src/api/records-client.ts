@@ -1,5 +1,14 @@
 import { z } from 'zod/mini'
 import type { ApiClient } from './api-client.ts'
+import {
+  cardRecordSchema,
+  cardSchema,
+  linkedSchema,
+  type CardLayout,
+  type CardRecord,
+  type LinkedAsked,
+  type LinkedRecords,
+} from './card-schemas.ts'
 import type { ApiResult } from './contract.ts'
 import { labelSchema } from './install-client.ts'
 import { recordFieldErrorSchema } from './record-refusals.ts'
@@ -457,6 +466,17 @@ export interface RecordsClient {
   ): Promise<ApiResult<AppliedFills>>
   /** not_found: this person does not see it, or there is none. */
   record(projectId: string, type: string, id: string): Promise<ApiResult<ReadRecord>>
+  /** How the records of a type are laid out on a card. not_found: this person reads none, or there is no such type. */
+  card(projectId: string, type: string): Promise<ApiResult<CardLayout>>
+  /** `record`, with what a card needs beside it. */
+  cardRecord(projectId: string, type: string, id: string): Promise<ApiResult<CardRecord>>
+  /** The records that point to one, or what comes after the last that was read of one of their groups. */
+  linkedRecords(
+    projectId: string,
+    type: string,
+    id: string,
+    asked?: LinkedAsked,
+  ): Promise<ApiResult<LinkedRecords>>
   records(projectId: string, type: string, asked: PageAsked): Promise<ApiResult<RecordPage>>
   recordCount(projectId: string, type: string, asked: RowsAsked): Promise<ApiResult<RecordCount>>
   options(projectId: string, type: string, asked: OptionsAsked): Promise<ApiResult<FieldOptions>>
@@ -561,6 +581,14 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
         asked.record === undefined ? long : {},
       ),
     record: (projectId, type, id) => api.request('GET', under(projectId, type, id), recordSchema),
+    card: (projectId, type) =>
+      api.request('GET', `/api/projects/${segment(projectId)}/cards/${segment(type)}`, cardSchema),
+    cardRecord: (projectId, type, id) =>
+      api.request('GET', under(projectId, type, id), cardRecordSchema),
+    linkedRecords: (projectId, type, id, asked) => {
+      const page = asked === undefined ? '' : `?${new URLSearchParams({ ...asked }).toString()}`
+      return api.request('GET', `${under(projectId, type, id, 'linked')}${page}`, linkedSchema)
+    },
     records: async (projectId, type, asked) =>
       mapped(
         await api.request('POST', under(projectId, type, 'query'), pageSchema, asked),

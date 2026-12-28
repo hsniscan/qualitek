@@ -1,0 +1,444 @@
+/* The card of a record (card/CardPanel.tsx; decision 0032): comes with it. */
+
+/* As wide as the table beside it lets it be; whether there is room for both the page says. */
+.record-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: clamp(480px, 46vw, 660px);
+  min-height: 0;
+  overflow: clip;
+  border: var(--line);
+  border-radius: var(--radius-page);
+  background: var(--color-page);
+  color: var(--color-text);
+}
+
+.record-card.is-full {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.record-card.is-full:not([open]) {
+  display: none;
+}
+
+/* ---- Head ---- */
+.record-head {
+  flex: none;
+  padding: var(--space-3) var(--space-5) 0;
+  background: var(--color-surface);
+}
+
+.record-head-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height);
+}
+
+.record-kind,
+.record-back {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-kind {
+  color: var(--color-text-2);
+}
+
+.record-back {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  color: var(--color-accent);
+}
+
+.record-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.record-back .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.record-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-right: calc(-1 * var(--space-2));
+  margin-left: auto;
+}
+
+.record-place {
+  margin-right: var(--space-2);
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.record-act {
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+.record-act:hover {
+  background: var(--color-subtle);
+}
+
+.record-act[aria-disabled='true'] {
+  background: transparent;
+  cursor: default;
+  opacity: 0.4;
+}
+
+.record-act .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Under its button, over the title: nothing moves when it comes. */
+.record-copy {
+  position: relative;
+}
+
+.record-copied {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  right: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-frame);
+  color: var(--color-frame-text);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.record-copied:empty {
+  display: none;
+}
+
+.record-head h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.record-summary {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-2);
+}
+
+.record-summary b {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---- Tabs ---- */
+.record-tabs {
+  display: flex;
+  flex: none;
+  gap: var(--space-5);
+  padding: var(--space-1) var(--space-5) 0;
+  overflow-x: auto;
+  border-bottom: var(--line);
+  background: var(--color-surface);
+}
+
+.record-tabs button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 3px 0 0;
+  border: solid transparent;
+  border-width: 0 0 3px;
+  background: transparent;
+  color: var(--color-text-2);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.record-tabs button:hover {
+  color: var(--color-text);
+}
+
+.record-tabs button[aria-selected='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.record-tabs button:focus-visible {
+  outline-offset: -3px;
+}
+
+.record-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral);
+  font-size: var(--text-xs);
+  line-height: 20px;
+  text-align: center;
+}
+
+.record-count.is-coming {
+  height: 20px;
+  background: transparent;
+}
+
+/* ---- Boxes ---- */
+.record-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+  container-type: inline-size;
+}
+
+.record-body:focus-visible {
+  outline-offset: -3px;
+}
+
+.record-box {
+  flex: none;
+  overflow: clip;
+  border: var(--line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.record-box-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.record-box-head h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.record-box-head .muted {
+  font-size: var(--text-sm);
+}
+
+.record-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-2);
+}
+
+/* The place of what is being read: as high as its text will be. */
+.record-coming {
+  display: inline-block;
+  min-width: 1px;
+  min-height: 1lh;
+  vertical-align: bottom;
+}
+
+.record-problem {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.record-problem p {
+  margin: 0;
+}
+
+.record-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: var(--space-1) var(--space-4) var(--space-4);
+}
+
+.record-facts:first-child {
+  padding-top: var(--space-4);
+}
+
+.record-facts .is-long {
+  grid-column: 1 / -1;
+}
+
+.record-facts dt {
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.record-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.record-facts .is-long dd {
+  white-space: pre-wrap;
+}
+
+@container (width < 440px) {
+  .record-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.record-through {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+/* ---- Tables ---- */
+.record-table {
+  overflow-x: auto;
+}
+
+.record-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.record-table :is(th, td) {
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--line);
+  font-weight: var(--weight-body);
+  text-align: left;
+}
+
+.record-table :is(th, td):first-child {
+  padding-left: var(--space-4);
+}
+
+.record-table thead :is(th, td) {
+  background: var(--color-subtle);
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.record-table tbody th {
+  white-space: nowrap;
+}
+
+.record-table.is-grid {
+  margin: 0 var(--space-4) var(--space-4);
+  border: var(--line);
+  border-radius: var(--radius-control);
+}
+
+.record-table.is-grid table {
+  table-layout: fixed;
+}
+
+.record-table.is-grid :is(th, td),
+.record-table.is-grid :is(th, td):first-child {
+  padding: var(--space-2);
+  border-top: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.record-table.is-grid :is(th, td) + :is(th, td) {
+  border-left: var(--line);
+}
+
+.record-table.is-grid thead th[scope='colgroup'] {
+  color: var(--color-text);
+}
+
+.record-table.is-grid tbody td {
+  border-top: var(--line);
+}
+
+/* ---- Linked records, line by line ---- */
+.record-lines,
+.record-numbers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.record-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--line);
+}
+
+.record-box-head + .record-lines > .record-line:first-child,
+.record-lines-part:nth-child(2) > .record-lines > .record-line:first-child {
+  border-top: 0;
+}
+
+.record-line-name {
+  display: grid;
+  flex: 1 1 0;
+  justify-items: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.record-line-name .muted {
+  font-size: var(--text-sm);
+}
+
+.record-line > .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-2);
+}
+
+.record-rest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) var(--space-2);
+}
+
+.record-numbers {
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+.record-numbers li {
+  color: var(--color-text-2);
+  text-decoration: line-through;
+}
+
+/* The history as it stands in a panel of its own has more room around it (grid-history.css). */
+.record-box .history {
+  padding: 0 var(--space-4) var(--space-4);
+}

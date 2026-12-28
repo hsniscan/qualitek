@@ -106,6 +106,11 @@ export const WarningIcon = (): ReactElement => (
 /** Three lines: the menu. */
 export const MenuIcon = (): ReactElement => <Icon path="M4 7h16M4 12h16M4 17h16" />
 
+/** Two links of a chain: the address of what is on screen. */
+export const ChainIcon = (): ReactElement => (
+  <Icon path="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+)
+
 /** An arrow turning back over a box: what was put away can come out again. */
 export const PutBackIcon = (): ReactElement => (
   <Icon path="M3 14v6h18v-6M9 3L5 7l4 4M5 7h8a4 4 0 0 1 4 4v5" />

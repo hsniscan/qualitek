@@ -411,3 +411,62 @@ describe('the history and the operations', () => {
     expect(result.ok ? null : result.error.code).toBe('unknown_error')
   })
 })
+
+// The three answers of a card (decision 0032).
+describe('a card', () => {
+  const CARD = {
+    ...{ type: 'sample_thing', label: { tr: 'Örnek' }, stamp: 's', person: ID },
+    header: { fields: [{ path: 'sample_no', label: {}, type: 'text' }], namedBy: ['sample_part'] },
+    lists: { colours: [{ id: 'red', label: { tr: 'Kırmızı' }, active: true }] },
+    tabs: [
+      {
+        ...{ id: 'general', label: null },
+        boxes: [
+          { kind: 'facts', id: 'rest', label: null, fields: [] },
+          { kind: 'history', id: 'history', label: null },
+        ],
+      },
+    ],
+  }
+  const RECORDS = `/api/projects/${PROJECT_1}/records/sample_thing/${ID}`
+  const GROUP = { type: 'other_thing', field: 'part', label: {}, columns: [], lists: {} }
+  const clientOf = (key: string, answer: unknown): RecordsClient => {
+    const { fetchFn } = fakeApi({ [key]: ok(answer) })
+    return createRecordsClient(createApiClient({ fetchFn }))
+  }
+
+  it('is asked for by the type', async () => {
+    const client = clientOf(`GET /api/projects/${PROJECT_1}/cards/sample_thing`, CARD)
+    expect(await client.card(PROJECT_1, 'sample_thing')).toEqual({ ok: true, data: CARD })
+  })
+
+  it('is no card with a box nobody knows here', async () => {
+    const tabs = [{ id: 'general', label: null, boxes: [{ kind: 'map', id: 'm', label: null }] }]
+    const client = clientOf(`GET /api/projects/${PROJECT_1}/cards/sample_thing`, { ...CARD, tabs })
+    expect((await client.card(PROJECT_1, 'sample_thing')).ok).toBe(false)
+  })
+
+  it('has the record with its stamp and what does not hold on it; without them it is none', async () => {
+    const whole = { ...record, stamp: 's', unmet: ['k1.reason'] }
+    const answer = await clientOf(`GET ${RECORDS}`, whole).cardRecord(PROJECT_1, 'sample_thing', ID)
+    expect(answer).toEqual({ ok: true, data: whole })
+    const without_ = clientOf(`GET ${RECORDS}`, record)
+    expect((await without_.cardRecord(PROJECT_1, 'sample_thing', ID)).ok).toBe(false)
+  })
+
+  it('has the records that point to it, and what comes after one of them', async () => {
+    const first = { stamp: 's', groups: [{ ...GROUP, count: 1000, isMore: true, hasMore: true }] }
+    const groups = [{ ...first.groups[0], records: [] }]
+    const all = { ...first, groups }
+    expect(
+      await clientOf(`GET ${RECORDS}/linked`, all).linkedRecords(PROJECT_1, 'sample_thing', ID),
+    ).toEqual({ ok: true, data: all })
+    const further = { stamp: 's', groups: [{ ...GROUP, hasMore: false, records: [] }] }
+    const page = { group: 'other_thing.part', after: ID }
+    const key = `GET ${RECORDS}/linked?group=other_thing.part&after=${ID}`
+    const client = clientOf(key, further)
+    expect(await client.linkedRecords(PROJECT_1, 'sample_thing', ID, page)).toEqual({
+      ...{ ok: true, data: further },
+    })
+  })
+})
