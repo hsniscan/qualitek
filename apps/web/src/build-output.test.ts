@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { build, type Rolldown } from 'vite'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { cardTr } from './card/messages-card.ts'
 import { historyTr } from './grid/history/messages-history.ts'
 import { pasteTr } from './grid/paste/messages-paste.ts'
 import { writeTr } from './grid/write/messages-write.ts'
@@ -51,12 +52,13 @@ describe('production build', () => {
   })
 
   // They come with the table (decision 0024): nobody waits for them on the first page.
-  it('loads neither what reads a cell nor the history, the menu or the deletion of a row, nor the deleted ones or the change of a table, with the first page', () => {
+  it('loads neither what reads a cell nor the card, the history, the menu or the deletion of a row, nor the deleted ones or the change of a table, with the first page', () => {
     const first = [...text('index.html').matchAll(/(?:src|href)="\/([^"]+\.js)"/g)].map(
       (match) => match[1] ?? '',
     )
     expect(first.length).toBeGreaterThan(0)
     for (const name of first) expect(text(name), name).not.toContain(writeTr.dash_is_not_empty)
+    for (const name of first) expect(text(name), name).not.toContain(cardTr.box_previous)
     for (const name of first) expect(text(name), name).not.toContain(historyTr.left_person)
     for (const name of first) expect(text(name), name).not.toContain(deleteTr.linked_hidden)
     for (const name of first) expect(text(name), name).not.toContain(binTr.target_deleted)
@@ -64,6 +66,7 @@ describe('production build', () => {
     for (const name of first) expect(text(name), name).not.toContain(designTr.undo_until)
     const all = named(/\.js$/).map(text).join('\n')
     for (const said of [
+      cardTr.box_previous,
       historyTr.left_person,
       deleteTr.linked_hidden,
       binTr.target_deleted,

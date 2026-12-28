@@ -484,6 +484,8 @@ describe('layout the browser alone can show, held to its rules', () => {
       '.cell-popup',
       '.dialog',
       '.popover',
+      // The approved picture has it: it lies over the end of the page, beside the table.
+      '.record-card:not(.is-full)',
     ])
   })
 

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { installDialogDouble } from '../test/dialog-double.ts'
 import { treeId } from '../test/grid-fixtures.ts'
 import './row-menu/RowMenu.tsx'
-import { besides, followed, known, opened, show, step } from './test-card.tsx'
+import { besides, followed, known, led, opened, show, step } from './test-card.tsx'
 import {
   all,
   answer,
@@ -13,6 +13,7 @@ import {
   openGrid,
   press,
   query,
+  resizeGrid,
   rowAt,
   scrollBy,
   setupGrid,
@@ -37,7 +38,7 @@ describe('a card is opened', () => {
   it('with the button of a row, which is chosen by the press', async () => {
     await openGrid(besides)
     const button = cardButton(3)
-    expect(button.title).toBe('Kartı aç (Ctrl+Enter)')
+    expect(button.getAttribute('aria-label')).toBe('Kartı aç')
     hand('pointerdown', button)
     hand('pointerup', button)
     click(button)
@@ -46,10 +47,7 @@ describe('a card is opened', () => {
   })
 
   it('with Ctrl and Enter, from the menu, and at the history', async () => {
-    await openGrid({
-      ...besides,
-      panel: { history: { ask: () => Promise.resolve({ kind: 'failed' }), timeZone: 'UTC' } },
-    })
+    await openGrid(besides)
     click(cellAt(2, 1))
     press('Enter', { ctrlKey: true })
     press('Enter')
@@ -61,7 +59,26 @@ describe('a card is opened', () => {
     click(items[0] as HTMLElement)
     click(query('.row-history'))
     expect(opened).toEqual([treeId(2), treeId(2), `${treeId(2)} history`])
-    expect(document.querySelector('dialog')).toBeNull()
+    // By its button alone they go on in the table.
+    click(cardButton(2))
+    expect(led).toEqual([true, true, true, false])
+  })
+
+  it('with a button that says what it is, and the key for it, while the mouse is on it', async () => {
+    await openGrid(besides)
+    const over = (type: string): void => {
+      act(() => {
+        // React hears of a pointer that enters by what it comes over.
+        cardButton(3).dispatchEvent(new MouseEvent(type, { bubbles: true }))
+      })
+    }
+    over('pointerover')
+    expect(query('.grid-frame > .grid-card-tip').textContent).toBe('Kartı aç (Ctrl+Enter)')
+    over('pointerout')
+    expect(all('.grid-card-tip')).toEqual([])
+    over('pointerover')
+    click(cardButton(3))
+    expect(all('.grid-card-tip')).toEqual([])
   })
 
   it('from nowhere without one: the table is what it was', async () => {
@@ -102,6 +119,21 @@ describe('the row somebody goes to', () => {
     expect(followed).toEqual([treeId(2), treeId(3)])
   })
 
+  it('is told again while the card is elsewhere: it may have gone back without them', async () => {
+    await openGrid(besides)
+    click(cellAt(2, 1))
+    show(treeId(2))
+    press('ArrowRight')
+    expect(followed).toEqual([treeId(2)])
+    show(treeId(7))
+    expect(followed).toEqual([treeId(2)])
+    click(cellAt(2, 2))
+    expect(followed).toEqual([treeId(2), `${treeId(2)} again`])
+    show(null)
+    press('ArrowLeft')
+    expect(followed).toHaveLength(2)
+  })
+
   it('is told when it is there', async () => {
     const { rows } = await openGrid(besides)
     click(cellAt(2, 1))
@@ -131,6 +163,23 @@ describe('the row somebody goes to', () => {
     await woods.list(3, (row) => row + 20)
     expect(known()).toBeNull()
     expect(followed).toEqual([treeId(4)])
+  })
+})
+
+describe('the room it takes', () => {
+  const isMerged = (): boolean => query('.grid-scroller').classList.contains('is-merged')
+
+  it('leaves the frozen columns apart, also until the table has it back; without a card they are one there', async () => {
+    await openGrid(besides)
+    show(treeId(2))
+    resizeGrid({ width: 480 })
+    expect(isMerged()).toBe(false)
+    show(null)
+    expect(isMerged()).toBe(false)
+    resizeGrid({ width: 1_000 })
+    expect(isMerged()).toBe(false)
+    resizeGrid({ width: 480 })
+    expect(isMerged()).toBe(true)
   })
 })
 

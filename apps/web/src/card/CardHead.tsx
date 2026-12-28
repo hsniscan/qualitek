@@ -29,6 +29,7 @@ export interface CardHeadProps {
   readonly title: string
   /** The whole address of the card. */
   readonly address: string
+  /** `label`: the number of the record it leads to; empty: not known here any more. */
   readonly back: { readonly label: string; readonly onBack: () => void } | null
   readonly steps: CardSteps | null
   readonly onClose: () => void
@@ -48,11 +49,11 @@ export function CardHead(props: CardHeadProps): ReactElement {
           <button
             type="button"
             className="button-quiet record-back"
-            aria-label={say('back', { name: back.label })}
+            aria-label={back.label === '' ? undefined : say('back', { name: back.label })}
             onClick={back.onBack}
           >
             <ChevronLeftIcon />
-            <span>{back.label}</span>
+            <span>{back.label === '' ? say('back_plain') : back.label}</span>
           </button>
         )}
         <div className="record-acts">

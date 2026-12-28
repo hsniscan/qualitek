@@ -31,8 +31,9 @@ import { LaterNote } from './LaterNote.tsx'
 import { foldedGroups, layoutOf, rowTop } from './layout.ts'
 import { writeOpen } from './lead.ts'
 import type { RowActs } from './row-acts.ts'
-import { OpenHistory, type RowHistory } from './row-history.ts'
+import { OpenHistory } from './row-history.ts'
 import type { RowCard } from './row-card.ts'
+import { RowHistoryButton } from './RowHistoryButton.tsx'
 import { newName } from './row-name.ts'
 import { createRowStore } from './row-store.ts'
 import { keepFocus, StatusRow } from './StatusRow.tsx'
@@ -41,7 +42,6 @@ import { NOTHING_TYPED, wayOf } from './typing.ts'
 import type { WasInRef } from './use-return.ts'
 import { useKeptPlace, type GridPlace } from './use-kept-place.ts'
 import { useRowCard } from './use-row-card.ts'
-import { useRowHistory } from './use-row-history.tsx'
 import { useRowHeight } from './use-row-height.ts'
 import { useRowMenu } from './use-row-menu.tsx'
 import { useRowPage } from './use-row-page.tsx'
@@ -110,9 +110,7 @@ export interface GridPanelProps {
   readonly looseRef?: RefObject<TypedEarly | null>
   /** Shows the record with this number, whatever the filters are; null: there is no search. */
   readonly onFind?: ((key: string) => void) | null
-  /** Left out: nothing is told of what was changed in a row. */
-  readonly history?: RowHistory
-  /** The card of a row, beside the table; it tells of the history then. Left out: none is opened from here. */
+  /** The card of a row, beside the table, with its history. Left out: none is opened from here. */
   readonly card?: RowCard | undefined
   /** What can be done with a row, beside looking at its history; left out: nothing. */
   readonly rowActs?: RowActs | undefined
@@ -121,6 +119,14 @@ export interface GridPanelProps {
   /** A column they are to be led to, once it is there; null: none. `onLed` is told then. */
   readonly leadTo?: string | null
   readonly onLed?: () => void
+}
+
+/** A card takes a part of the room; also when it is gone, until the table has heard how wide it is by that. */
+function useSharedRoom(isBeside: boolean, width: number): boolean {
+  const [sharedAt, setSharedAt] = useState<number | null>(null)
+  const now = isBeside || sharedAt === width ? width : null
+  if (now !== sharedAt) setSharedAt(now)
+  return now !== null
 }
 
 const NOTHING_GIVEN: NewRowProps['given'] = {}
@@ -164,9 +170,10 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   )
   // With its heading the mark on it is gone, and the rows would seem to be in no order.
   const sortedBy = hiddenColumns(view.columns, arrangement).find(({ path }) => path === sort?.path)
+  const isShared = useSharedRoom(props.card?.isBeside === true, room.width)
   const layout = useMemo(
-    () => layoutOf(columns, open, room.width, view.columns),
-    [columns, open, room.width, view.columns],
+    () => layoutOf(columns, open, room.width, view.columns, isShared),
+    [columns, open, room.width, view.columns, isShared],
   )
   const { rowHeight, canBeDense } = useRowHeight(layout.merged, arrangement.dense)
   const onToggle = useCallback(
@@ -259,19 +266,9 @@ export function GridPanel(props: GridPanelProps): ReactElement {
       setRequest({ path, record })
     },
   })
-  const history = useRowHistory({
-    onCard: card.onHistory,
-    ...{ history: props.history, context, writes, now, seen, scrollerRef },
-    onGone: store.renew,
-    onCell: (path, record, row) => {
-      onShow(path)
-      // It has left the list meanwhile: what was written is saved all the same, and they stay where they are.
-      if (row !== null) setRequest({ path, record })
-    },
-  })
   const menu = useRowMenu({
-    ...{ context, writes, now, scrollerRef, acts: props.rowActs, onHistory: history.open },
-    onCard: card.onCard,
+    ...{ context, writes, now, scrollerRef, acts: props.rowActs },
+    ...{ onHistory: card.onHistory, onCard: card.onCard },
   })
   const onChoose = (path: string): void => {
     const group = columns.find((column) => column.path === path)?.top?.id
@@ -358,7 +355,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         </div>
       )}
       <div className="grid-frame">
-        <OpenHistory value={history.open}>
+        <OpenHistory value={card.onHistory}>
           <Grid
             name={labelText(view.label, locale, view.id)}
             {...{ context, layout, room, rowHeight, store, scrollerRef, request, onToggle }}
@@ -432,13 +429,12 @@ export function GridPanel(props: GridPanelProps): ReactElement {
         writes={writes}
         acts={
           <>
-            {history.button}
+            <RowHistoryButton {...{ context, writes, now }} onHistory={card.onHistory} />
             {menu.button}
           </>
         }
         writing={writing.status}
       />
-      {history.panel}
       {menu.menu}
       {page.panel}
     </div>

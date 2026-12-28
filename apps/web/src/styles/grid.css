@@ -191,15 +191,40 @@
   padding: 0;
   transform: translateY(-50%);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-inner);
+  border-radius: var(--radius-tag);
   background: var(--color-surface);
   color: var(--color-accent);
   visibility: hidden;
 }
 
+.grid-card-open:hover {
+  border-color: var(--color-accent);
+}
+
 .grid-row:hover .grid-card-open,
 .grid-card-open.is-shown {
   visibility: visible;
+}
+
+/* Under its button. It waits a moment: the mouse only goes over most of them. */
+.grid-card-tip {
+  position: absolute;
+  z-index: 3;
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-control);
+  background: var(--color-frame);
+  color: var(--color-frame-text);
+  font-size: var(--text-xs);
+  line-height: 24px;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: grid-card-tip 0.1s 0.4s backwards;
+}
+
+@keyframes grid-card-tip {
+  from {
+    opacity: 0;
+  }
 }
 
 @media (pointer: coarse) {

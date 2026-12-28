@@ -11,12 +11,15 @@ import {
 import type { TableView } from '../api/views-client.ts'
 import type { CellContext } from '../grid/cell-value.ts'
 import type { Arrangement } from '../grid/columns/arrangement.ts'
+import type { RowCard } from '../grid/row-card.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { Locale, Translate } from '../messages.ts'
+import type { CardAt } from '../routing/routing.ts'
 import { useDesignPanel, type TableDesigner } from './use-design-panel.tsx'
 import { useAddRecord, type AddRecord, type OpenedRecord } from './use-add-record.tsx'
 import { useOpenTarget, type OpenTarget } from './use-open-target.tsx'
 import { useRecordChange, type RecordChange } from './use-record-change.tsx'
+import { useTableCard } from './use-table-card.tsx'
 import type { TableClients } from './use-table.ts'
 import { useLatest, useWhenRead } from './window-lock.ts'
 
@@ -25,6 +28,9 @@ export interface TableWindowsProps {
   readonly locale: Locale
   readonly clients: TableClients
   readonly projectId: string
+  /** As in TableScreenProps. */
+  readonly moduleId: string | null
+  readonly card: CardAt | null
   readonly person: string
   /** The table as it was read last. */
   readonly view: TableView
@@ -32,6 +38,8 @@ export interface TableWindowsProps {
   readonly isReading: boolean
   /** The server has said that this person has it no more. */
   readonly isClosed: boolean
+  /** It could not be read, for whichever reason. */
+  readonly isUnread: boolean
   /** Of the project. */
   readonly timeZone: string
   /** Reads the table anew: something was changed in it for everybody. */
@@ -53,6 +61,8 @@ export interface WindowsOfTable {
   readonly openTarget: OpenTarget['open']
   /** Changing the table itself, for everybody in the project. */
   readonly design: Omit<TableDesigner, 'window'>
+  /** The card beside it: no window, for the table goes on being used. */
+  readonly card: RowCard
   readonly isTargetOpen: boolean
   readonly isAnyOpen: boolean
   /** Other numbers: rows were added, or are older than what the server has said. */
@@ -80,6 +90,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
   const [writes, setWrites] = useState<CellWrites | null>(null)
   const [added, onAdded] = useCount()
   const [outdated, onOutdated] = useCount()
+  const [gone, onGone] = useCount()
   const whenRead = useWhenRead(isReading)
   const table = useMemo(() => ({ view, isClosed, whenRead }), [view, isClosed, whenRead])
   const context = useMemo<CellContext>(
@@ -112,6 +123,11 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
   // As the table (WriteScreen.tsx): the session is somebody else's.
   const store = writes?.store
   const halted = useSyncExternalStore(store?.subscribe ?? NEVER, () => store?.seen().halted ?? null)
+  const card = useTableCard({
+    ...{ t, locale, timeZone, clients, projectId, person, view, isReading, onRenew, onOtherPerson },
+    ...{ moduleId: props.moduleId, card: props.card, acted: added + outdated, onGone },
+    isAway: isClosed || props.isUnread || halted === 'person_changed',
+  })
   const isAnyOpen = (adding.window ?? target.window ?? change.window ?? designPanel) !== null
   const wasOpen = useRef(false)
   useEffect(() => {
@@ -121,10 +137,13 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
   return (
     <>
       {children({
-        ...{ context, added, outdated, onAdded, onOutdated, onWrites: setWrites, change },
+        ...{ context, added, onAdded, onOutdated, onWrites: setWrites, change },
+        // Of a record that is there no more the row goes, too.
+        ...{ outdated: outdated + gone, card: card.beside },
         ...{ adding: adding.offer, openTarget: target.open, isTargetOpen: target.window !== null },
         ...{ isAnyOpen, design, onArranged },
       })}
+      {card.panel}
       {halted === 'person_changed' ? null : (
         <>
           {adding.window}

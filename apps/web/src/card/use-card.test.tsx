@@ -30,6 +30,7 @@ interface Shown {
   readonly reader: CardReader | null
   readonly at: CardAt
   readonly version: number | null
+  readonly acted?: number
 }
 let shown: Shown
 /** Every record that was ever on the card, beside the one it was the card of. */
@@ -37,8 +38,8 @@ let seen: { readonly at: string; readonly record: string }[]
 
 const tree = (id: string): CardAt => ({ type: 'tree', id })
 
-function Card({ reader, at, version }: Shown): ReactElement | null {
-  const card = useCard(reader, at, version)
+function Card({ reader, at, version, acted }: Shown): ReactElement | null {
+  const card = useCard(reader, at, version, acted)
   // eslint-disable-next-line react-hooks/globals -- what is drawn is what the tests look at
   now = card
   if (card.record !== null) seen.push({ at: at.id, record: card.record.id })
@@ -119,6 +120,40 @@ describe('what is asked', () => {
     expect(newlyAsked()).toEqual([])
     await settle(1)
     expect(newlyAsked()).toEqual(['record 4', 'linked 4'])
+  })
+
+  it('is that alone also where the table tells of each row a moment after they are in it', async () => {
+    await draw({ reader: server.reader() })
+    newlyAsked()
+    for (const id of ['2', '3']) {
+      await draw({ at: tree(id), version: null })
+      await draw({ version: 1 })
+    }
+    expect(newlyAsked()).toEqual([])
+    await settle(NEXT_WAIT_MS)
+    expect(newlyAsked()).toEqual(['record 3', 'linked 3'])
+  })
+
+  it('is one that is gone no more, whatever the table knows of it, until the person does something', async () => {
+    let isThere = false
+    server.record = (_type, id) => (isThere ? given(treeRecord(id)) : refused('not_found'))
+    await draw({ reader: server.reader(), version: 1, acted: 0 })
+    expect(now.problem).toBe('gone')
+    newlyAsked()
+    await draw({ version: null })
+    expect([newlyAsked(), now.problem]).toEqual([[], 'gone'])
+    isThere = true
+    await draw({ acted: 1 })
+    expect(newlyAsked()).toEqual(['record 1', 'linked 1'])
+    expect(now).toMatchObject({ record: { id: '1' }, problem: null })
+    isThere = false
+    await draw({ acted: 2 })
+    expect(now).toMatchObject({ record: null, problem: 'gone' })
+  })
+
+  it('is nothing for an address in which no record can be called so', async () => {
+    await draw({ reader: server.reader(), at: { type: 'tree', id: '../x', isBad: true } })
+    expect([newlyAsked(), now.problem]).toEqual([[], 'gone'])
   })
 
   it('is asked again a little later of a server that is busy', async () => {

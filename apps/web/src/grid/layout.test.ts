@@ -138,6 +138,13 @@ describe('on a narrow screen', () => {
     expect(narrow.columns).toHaveLength(wide.columns.length - 2)
   })
 
+  it('beside a card they stay apart as long as another column can be read beside them', () => {
+    const beside = (room: number): boolean =>
+      layoutOf(TREE_COLUMNS, NONE, room, TREE_COLUMNS, true).merged
+    const { frozenWidth } = wide
+    expect([beside(frozenWidth + 100), beside(frozenWidth + 99)]).toEqual([false, true])
+  })
+
   it('one frozen column stays as it is, and nothing is merged before the width is known', () => {
     const one = [column('a', 'A', 'long_text', { frozen: true }), column('b', 'B')]
     expect(layoutOf(one, NONE, 300).merged).toBe(false)

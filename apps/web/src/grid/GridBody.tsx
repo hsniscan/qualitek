@@ -3,9 +3,9 @@ import type { CellContext } from './cell-value.ts'
 import { GridRowView } from './GridRowView.tsx'
 import { HEADING } from './keys.ts'
 import { rowTop, type BandAt, type GridLayout, type GridWindow } from './layout.ts'
+import type { OpenCard } from './row-card.ts'
 import { rowName } from './row-name.ts'
 import type { RowsSeen } from './row-store.ts'
-import type { GridRow } from './types.ts'
 import type { ActiveCell } from './use-active-cell.ts'
 import type { Editing } from './use-editing.ts'
 import type { GridWrites } from './writing.ts'
@@ -26,7 +26,7 @@ export interface GridBodyProps {
   /** Cells this person cannot write are told apart. */
   readonly marksLocked: boolean
   readonly editing: Editing
-  readonly onCard: ((record: GridRow) => void) | null
+  readonly onCard: OpenCard | null
 }
 
 /** The rows in the window, and the one somebody stands on wherever it is: the focus is in it. */

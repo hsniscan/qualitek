@@ -1,11 +1,12 @@
 import { memo, type CSSProperties, type ReactElement, type Ref } from 'react'
+import { CardButton } from './CardButton.tsx'
 import { cellUse } from './cell-use.ts'
 import { cellText, cellView, type CellContext } from './cell-value.ts'
-import { CheckIcon, OpenIcon } from '../ui/icons.tsx'
+import { CheckIcon } from '../ui/icons.tsx'
 import { CellContent } from './CellContent.tsx'
 import type { GridLayout, PlacedColumn } from './layout.ts'
 import { isStanding } from './row-acts.ts'
-import { keepFocus } from './StatusRow.tsx'
+import type { OpenCard } from './row-card.ts'
 import type { GridColumn, GridRow } from './types.ts'
 import type { Editing } from './use-editing.ts'
 import { TIP_ID, type CellOver, type GridWrites, type RowOver } from './writing.ts'
@@ -33,7 +34,7 @@ export interface GridRowViewProps {
   /** Typed into the active cell, which cannot be opened yet. */
   readonly waits: string | null
   /** As in GridProps. */
-  readonly onCard: ((record: GridRow) => void) | null
+  readonly onCard: OpenCard | null
 }
 
 /** Behind a number that no record has and that can be opened. */
@@ -169,34 +170,6 @@ function Cell(props: CellProps): ReactElement {
   )
 }
 
-/** For the mouse: seen in the row that is under it, and in the one they are in. A key and the menu do the same. */
-function CardButton({
-  t,
-  onOpen,
-  isShown,
-}: Pick<CellContext, 't'> & {
-  readonly onOpen: () => void
-  readonly isShown: boolean
-}): ReactElement {
-  return (
-    <button
-      type="button"
-      tabIndex={-1}
-      className={isShown ? 'grid-card-open is-shown' : 'grid-card-open'}
-      aria-label={t('grid_card')}
-      title={t('grid_card_hint')}
-      // The press chooses the cell it lies in, as any there (use-grid-press.ts): the focus belongs to that.
-      onMouseDown={keepFocus}
-      onClick={onOpen}
-      onDoubleClick={(event) => {
-        event.stopPropagation()
-      }}
-    >
-      <OpenIcon />
-    </button>
-  )
-}
-
 function Saved({ t }: Pick<CellContext, 't'>): ReactElement {
   return (
     <span className="grid-saved">
@@ -307,7 +280,7 @@ export const GridRowView = memo(function GridRowView(props: GridRowViewProps): R
       onCard:
         hasCard && isNumber
           ? () => {
-              onCard(read)
+              onCard(read, true)
             }
           : null,
       isActiveRow: active !== null,

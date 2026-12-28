@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
 import { column as columnOf } from '../../test/grid-fixtures.ts'
 // Loaded with the test: its first press need not wait for it.
-import '../history/HistoryPanel.tsx'
+import '../../card/CardPanel.tsx'
+import { card, cardBeside, closeCard, inCard } from '../../card/test-beside.tsx'
 import '../row-menu/RowMenu.tsx'
 import { change, field, operation, page } from '../history/test-history.ts'
 import { besides, known, opened, show, step } from '../test-card.tsx'
@@ -868,22 +869,27 @@ class Person {
     this.#past.text = `M${String(this.#tokens.length + 1).padStart(3, '0')}Z`
     this.#pressSheet(button)
     await settle()
-    const panel = document.querySelector<HTMLElement>('dialog.is-aside[open]')
-    if (panel?.contains(document.activeElement) !== true) this.#fail('the history has not opened')
+    if (card()?.contains(document.activeElement) !== true) this.#fail('the history has not opened')
     this.#waits = null
-    if (box() !== null) this.#fail('the cell is still open under the history')
+    if (box() !== null) this.#fail('the cell is still open beside the history')
     if (isLoose && this.#cell() !== null) this.#fail('still in the cell that waited')
     this.#look()
     await this.#happens()
     await settle()
-    const old = panel.querySelector<HTMLElement>('.history-write')
-    if (old !== null && this.#rollUndo(2) === 0) {
+    const old = card()?.querySelector<HTMLElement>('.history-write')
+    if (old != null && this.#rollUndo(2) === 0) {
       this.#writeOld(old)
       await settle()
       this.#look()
+      // They are in the table by now, and it stays: a letter is for their cell, and so is the next one.
+      const stands = document.activeElement
+      await closeCard()
+      if (document.activeElement !== stands) this.#fail('the card has taken them from their cell')
+      this.#look()
       return
     }
-    click(named(panel.querySelectorAll('button'), 'Geçmişi kapat') ?? document.body)
+    inCard('Kartı kapat').focus()
+    await closeCard()
     const back = this.#cell() ?? query('[role="grid"]')
     if (document.activeElement !== back) this.#fail('the history has not led them back')
     this.#look()
@@ -1026,8 +1032,7 @@ class Person {
     this.#tokens.push({ ...said, text, column: LAST, trees: [tree] })
     const before = this.#cell()
     click(button)
-    if (document.querySelector('dialog.is-aside[open]') !== null)
-      this.#fail('the history is still open')
+    if (card() === null) this.#fail('the card has gone with the old value')
     const cell = this.#cell()
     const row = this.#rowOf(cell)
     const isIn = this.#treeIn(row) === tree && Number(cell?.getAttribute('data-column')) === LAST
@@ -1313,10 +1318,10 @@ const NEW = 'only here'
 
 describe('typing goes whole to the cells it is for, or nowhere from where it was let go of', () => {
   it.each([
-    ...SEEDS.map((seed) => [seed, 'alone'] as const),
+    ...SEEDS.map((seed) => [seed, 'with the history on its card'] as const),
     ...SEEDS.map((seed) => [seed, 'with a card beside it'] as const),
   ])('whatever happens meanwhile (%i, the table %s)', async (seed, how) => {
-    const isBesideCard = how !== 'alone'
+    const isBesideCard = how === 'with a card beside it'
     const roll = dice(seed)
     const isKitThere = seed % 4 !== 0
     const order = Array.from({ length: TOTAL }, (_, row) => row)
@@ -1325,14 +1330,14 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
     const hasNewRow = seed > 16 && isKitThere
     const create = { label: {}, carry: [], preset: [] }
     const past = new Past()
+    const read = past.ask(() => woods)
     const woods: Woods = await openWoods({
       ...{ total: TOTAL, names: names.client, applied, writable },
       ...{ view: hasNewRow ? { ...VIEW, create } : VIEW },
       refusesNew: () => ({ code: 'key_taken' }),
       ...(isKitThere ? {} : { kitLater: true }),
-      ...(isBesideCard ? besides : {}),
+      ...(isBesideCard ? besides : cardBeside({ ask: read })),
       panel: {
-        history: { ask: past.ask(() => woods), timeZone: 'UTC' },
         ...{ wasInRef: { current: null }, looseRef: { current: null } },
       },
     })

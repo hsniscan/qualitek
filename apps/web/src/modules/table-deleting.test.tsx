@@ -160,11 +160,11 @@ afterEach(() => {
 
 describe('whom it is offered', () => {
   it.each([
-    ['whoever may delete the row', {}, true, ['Geçmiş', 'Sil']],
-    ['nobody where the row says no', {}, false, ['Geçmiş']],
+    ['whoever may delete the row', {}, true, ['Kartı aç', 'Geçmiş', 'Sil']],
+    ['nobody where the row says no', {}, false, ['Kartı aç', 'Geçmiş']],
     // the rights over the type, and a project that is no archive (`bin`)
-    ['nobody without the bin', { bin: undefined }, true, ['Geçmiş']],
-    ['nobody in a table that is only read', { edit: 'none' }, true, ['Geçmiş']],
+    ['nobody without the bin', { bin: undefined }, true, ['Kartı aç', 'Geçmiş']],
+    ['nobody in a table that is only read', { edit: 'none' }, true, ['Kartı aç', 'Geçmiş']],
   ])('%s', async (_name, more, canDelete, expected) => {
     await open({ [ROWS]: rows(canDelete) }, more)
     await click(cell(2))

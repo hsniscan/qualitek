@@ -56,9 +56,15 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
  * One record for the card, read beside the table (decision 0032, part B): how it is laid out, the record itself, and then
  * what points to it. `reader` null: the table is being read again, and nothing of the record stays. `version`: of the
  * record as the table knows it; a later one than the card has, and the record is read again while its values stay.
+ * `acted`: another number, and the person has done something to the records beside the card: this one may be gone.
  */
-export function useCard(reader: CardReader | null, at: CardAt, version: number | null): CardNow {
-  const { type, id } = at
+export function useCard(
+  reader: CardReader | null,
+  at: CardAt,
+  version: number | null,
+  acted = 0,
+): CardNow {
+  const { type, id, isBad = false } = at
   const [layouts, setLayouts] = useState(NO_LAYOUTS)
   const [kept, setKept] = useState<Kept>({
     ...{ reader: null, at, record: null, linked: null, problem: null },
@@ -74,7 +80,9 @@ export function useCard(reader: CardReader | null, at: CardAt, version: number |
   const again = useRef({ cause: '', version: 0, times: 0 })
   /** The last record that was asked for. */
   const before = useRef<string | null>(null)
-  /** All of it was read, and of which version. */
+  /** Until then nothing is read: they may be on their way to the next one. */
+  const calm = useRef(0)
+  /** All of it was read, or there is none, and of which version. */
   const whole = useRef<{ reader: CardReader; cause: string; version: number } | null>(null)
   /** The reading that is on screen or on its way: what was asked beside it goes with it. */
   const current = useRef<symbol | null>(null)
@@ -101,7 +109,7 @@ export function useCard(reader: CardReader | null, at: CardAt, version: number |
     if (reader === null) return undefined
     const mine: CardAt = { type, id }
     const name = `${type} ${id}`
-    const cause = `${name} ${String(turn)}`
+    const cause = `${name} ${String(turn)} ${String(acted)}`
     const last = again.current
     const known = last.cause === cause ? last.version : 0
     const isByPerson = last.cause !== cause || (version ?? 0) > known
@@ -115,6 +123,10 @@ export function useCard(reader: CardReader | null, at: CardAt, version: number |
 
     const isNext = before.current !== null && before.current !== name
     before.current = name
+    if (isNext) calm.current = Date.now() + NEXT_WAIT_MS
+    const answered = (of: number): void => {
+      whole.current = { reader, cause, version: of }
+    }
     let isOver = false
     const me = Symbol('card')
     current.current = me
@@ -129,14 +141,21 @@ export function useCard(reader: CardReader | null, at: CardAt, version: number |
       if (answer.kind === 'outdated') onOutdated(reader, mine)
       else {
         const problem = answer.kind === 'gone' ? 'gone' : 'failed'
+        if (problem === 'gone') answered(version ?? 0)
         setKept({ ...{ reader, at: mine, record: null, linked: null }, problem })
       }
       return false
     }
 
     const read = async (): Promise<void> => {
-      if (isNext) await wait(NEXT_WAIT_MS)
+      // Also when the table has told of the record meanwhile, by which this begins anew.
+      const left = calm.current - Date.now()
+      if (left > 0) await wait(left)
       if (isOver) return
+      if (isBad) {
+        setKept({ ...{ reader, at: mine, record: null, linked: null }, problem: 'gone' })
+        return
+      }
       const layout = await reader.layout(type, isWanted)
       if (!isRead(layout)) return
       if (layout.data.person !== reader.person) {
@@ -165,14 +184,14 @@ export function useCard(reader: CardReader | null, at: CardAt, version: number |
         setMore(NOT_MORE)
         setKept((old) => ({ ...old, linked: linked.data.groups }))
       }
-      whole.current = { reader, cause, version: record.data.version }
+      answered(record.data.version)
     }
     void read()
     return () => {
       isOver = true
       if (current.current === me) current.current = null
     }
-  }, [reader, type, id, version, turn, onOutdated])
+  }, [reader, type, id, isBad, version, turn, acted, onOutdated])
 
   const onRetry = useCallback(() => {
     // What was read of the record stays; what was said instead of it goes.

@@ -7,6 +7,8 @@ import { click, query } from './test-support.tsx'
 
 export const opened: string[] = []
 export const followed: string[] = []
+/** Whether they go on in the card, each time one was opened. */
+export const led: boolean[] = []
 let last: KnownRow | null = null
 let openAt: (record: string | null) => void = () => undefined
 /** What the table has told of the record in it. */
@@ -15,6 +17,7 @@ export const known = (): KnownRow | null => last
 beforeEach(() => {
   opened.length = 0
   followed.length = 0
+  led.length = 0
   last = null
 })
 
@@ -22,12 +25,13 @@ function Beside({ children }: { readonly children: (card: RowCard) => ReactNode 
   const [record, setRecord] = useState<string | null>(null)
   const [seen, setSeen] = useState<KnownRow | null>(null)
   const [own] = useState(() => ({
-    onOpen: ({ id }: { readonly id: string }, isHistory: boolean) => {
+    onOpen: ({ id }: { readonly id: string }, isHistory: boolean, isLed: boolean) => {
       opened.push(isHistory ? `${id} history` : id)
+      led.push(isLed)
       setRecord(id)
     },
-    onRow: ({ id }: { readonly id: string }) => {
-      followed.push(id)
+    onRow: ({ id }: { readonly id: string }, isAgain: boolean) => {
+      followed.push(isAgain ? `${id} again` : id)
       setRecord((before) => (before === null ? null : id))
     },
     onKnown: setSeen,
@@ -35,7 +39,7 @@ function Beside({ children }: { readonly children: (card: RowCard) => ReactNode 
   tell(setRecord, seen)
   return (
     <>
-      {children({ ...own, record })}
+      {children({ ...own, record, isBeside: record !== null })}
       {record === null ? null : (
         <aside>
           <button type="button" id="up" onClick={() => seen?.onUp?.()} />
