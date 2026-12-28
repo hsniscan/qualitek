@@ -4,6 +4,7 @@ import type {
   AddedColumn,
   AppliedColumn,
   ColumnPage,
+  OpenColumn,
   RenamedColumn,
   ArchivedColumns,
   ArrangedColumns,
@@ -37,6 +38,7 @@ export interface Asked {
   readonly baseVersionId: string
   readonly column: object
   readonly confirmed: boolean
+  readonly open?: readonly OpenColumn[]
 }
 export interface AskedName {
   readonly id: string

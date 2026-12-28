@@ -1,5 +1,6 @@
 import type { Locale } from '../messages.ts'
 import { columnEn, columnTr } from './messages-columns.ts'
+import { kindEn, kindTr } from './messages-kinds.ts'
 import { layoutEn, layoutTr } from './messages-layout.ts'
 import { removalEn, removalTr } from './messages-removal.ts'
 
@@ -10,6 +11,7 @@ export const designTr = {
   ...columnTr,
   ...removalTr,
   ...layoutTr,
+  ...kindTr,
   title: 'Tabloyu düzenle',
   add_title: 'Sütun ekle',
   effect_title: 'Kaydetmeden önce',
@@ -76,8 +78,6 @@ export const designTr = {
   effect_what: '{type}. {table} tablosunda, {place} durur.',
   effect_empty: 'Bütün kayıtlarda boş başlar; girilmiş hiçbir bilgi değişmez.',
   not_in_form: 'Kayıt ekleme penceresinde çıkmaz; tabloda, kendi hücresine yazılır.',
-  writes: 'Görür ve yazar',
-  sees: 'Görür, yazamaz',
   hidden: 'Siz açmadıkça görmez',
   hidden_text: 'Dış firmaların rolleri. Sonradan “Roller” sayfasından açabilirsiniz.',
   rule_table: 'Bu tabloda kurallar durur. Yeni sütun kuralın hesabına girmez, yalnız bilgidir.',
@@ -133,6 +133,7 @@ export const designEn: Readonly<Record<DesignMessageKey, string>> = {
   ...columnEn,
   ...removalEn,
   ...layoutEn,
+  ...kindEn,
   title: 'Edit the table',
   add_title: 'Add a column',
   effect_title: 'Before you save',
@@ -200,8 +201,6 @@ export const designEn: Readonly<Record<DesignMessageKey, string>> = {
   effect_empty: 'It starts empty in every record; nothing that was entered changes.',
   not_in_form:
     'It is not in the window a record is added in; it is filled in in the table, in its own cell.',
-  writes: 'See it and write in it',
-  sees: 'See it, but cannot write in it',
   hidden: 'Do not see it unless you open it',
   hidden_text: 'The roles of other companies. You can open it to them later on the “Roles” page.',
   rule_table:

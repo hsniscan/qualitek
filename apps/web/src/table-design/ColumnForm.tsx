@@ -1,7 +1,7 @@
 import { useId, type ReactElement } from 'react'
 import type { TableDesign } from '../api/views-client.ts'
-import type { Locale } from '../messages.ts'
 import { idList } from '../people/parts.tsx'
+import { ChoicePart, type FormWrong } from './ChoicePart.tsx'
 import {
   COLUMN_TYPES,
   COLUMN_UNITS,
@@ -9,34 +9,52 @@ import {
   type ColumnDraft,
   type Wrong,
 } from './column-draft.ts'
-import { besideText, decimalsText } from './design-text.ts'
+import { besideText, decimalsText, type ReadyList, type Words } from './design-text.ts'
 import { sayDesign } from './messages-design.ts'
+import { RadioCard } from './RadioCard.tsx'
 
 const TYPE_NAMES = {
   text: 'type_text',
   number: 'type_number',
   date: 'type_date',
   boolean: 'type_boolean',
+  choice: 'type_choice',
+  user: 'type_user',
+  party: 'type_party',
 } as const
-const TYPE_HINTS = { text: 'type_text_hint', number: 'type_number_hint' } as const
+const TYPE_HINTS = {
+  text: 'type_text_hint',
+  number: 'type_number_hint',
+  date: null,
+  boolean: null,
+  choice: 'type_choice_hint',
+  user: 'type_user_hint',
+  party: 'type_party_hint',
+} as const
 
-export interface ColumnFormProps {
-  readonly locale: Locale
+export interface ColumnFormProps extends Words {
   /** Of the form, for the button that sends it from outside. */
   readonly id: string
   readonly draft: ColumnDraft
   readonly places: TableDesign['places']
   /** What is wrong with one of the boxes. */
-  readonly wrong: { readonly at: Wrong['at']; readonly text: string } | null
+  readonly wrong: FormWrong | null
+  /** The ready lists a new column can take its options from. */
+  readonly lists: readonly ReadyList[]
   /** The answer to what was typed is on its way. */
   readonly isBusy: boolean
+  /** For a moment no press is taken that leads away. */
+  readonly isQuiet: boolean
   readonly onWrite: (part: Partial<ColumnDraft>) => void
+  /** To the page of these lists. */
+  readonly onLists: () => void
   readonly onNext: () => void
 }
 
 /** What the new column is called, what is written in it and where it stands. */
 export function ColumnForm(props: ColumnFormProps): ReactElement {
-  const { locale, id, draft, places, wrong, isBusy, onWrite, onNext } = props
+  const { t, locale, id, draft, places, lists, wrong, isBusy, onLists, onNext } = props
+  const { isQuiet, onWrite } = props
   const say = sayDesign(locale)
   const own = useId()
   const part = (name: string): string => `${own}-${name}`
@@ -90,27 +108,21 @@ export function ColumnForm(props: ColumnFormProps): ReactElement {
       >
         <legend>{say('type')}</legend>
         <div className="design-types">
-          {COLUMN_TYPES.map((type) => (
-            <label key={type} className={draft.type === type ? 'design-type is-on' : 'design-type'}>
-              <input
-                type="radio"
-                name={part('type')}
-                value={type}
-                checked={draft.type === type}
-                aria-disabled={isBusy}
-                aria-invalid={isWrong('type')}
-                onChange={() => {
+          {COLUMN_TYPES.map((type) => {
+            const hint = TYPE_HINTS[type]
+            return (
+              <RadioCard
+                key={type}
+                {...{ name: part('type'), value: type, isBusy, isWrong: isWrong('type') }}
+                text={say(TYPE_NAMES[type])}
+                hint={hint === null ? null : say(hint)}
+                isOn={draft.type === type}
+                onChoose={() => {
                   onWrite({ type })
                 }}
               />
-              <span>
-                {say(TYPE_NAMES[type])}
-                {type === 'text' || type === 'number' ? (
-                  <small>{say(TYPE_HINTS[type])}</small>
-                ) : null}
-              </span>
-            </label>
-          ))}
+            )
+          })}
         </div>
         {wrongAt('type')}
         <p id={part('type-hint')} className="field-hint">
@@ -156,6 +168,9 @@ export function ColumnForm(props: ColumnFormProps): ReactElement {
             </div>
           </div>
         </div>
+      ) : null}
+      {draft.type === 'choice' ? (
+        <ChoicePart {...{ t, locale, draft, lists, wrong, isBusy, isQuiet, onWrite, onLists }} />
       ) : null}
       {draft.type === 'date' ? (
         <div className="design-check">

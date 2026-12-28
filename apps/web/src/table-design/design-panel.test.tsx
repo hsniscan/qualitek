@@ -150,8 +150,8 @@ describe('adding a column', () => {
         ...['Boya', 'Tarih. Asansör listesi tablosunda, Yük sütununun sağında durur.'],
         'Bütün kayıtlarda boş başlar; girilmiş hiçbir bilgi değişmez.',
       ],
-      ['Görür ve yazar', 'Mühendis, Yönetici'],
-      ['Görür, yazamaz', 'İzleyen'],
+      ['Kendi firmanızda görür ve yazar', 'Mühendis, Yönetici'],
+      ['Kendi firmanızda görür, yazamaz', 'İzleyen'],
       [
         ...['Siz açmadıkça görmez', 'Taşeron'],
         'Dış firmaların rolleri. Sonradan “Roller” sayfasından açabilirsiniz.',

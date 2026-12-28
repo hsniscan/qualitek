@@ -2,12 +2,13 @@ import type { ColumnEffect, DesignColumn, TableDesign, TableLayout } from '../ap
 import { errorText } from '../auth/FormAlert.tsx'
 import type { ApiError, ErrorCode } from '../api/contract.ts'
 import { numberText } from '../grid/cell-value.ts'
-import type { GridColumn } from '../grid/types.ts'
+import type { GridColumn, Label } from '../grid/types.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import { columnsAt, isGroup, type ColumnDraft, type Wrong } from './column-draft.ts'
 import type { Change, ChangeShown, DesignSeen, Said } from './design-state.ts'
 import { sayDesign, type DesignMessageKey } from './messages-design.ts'
+import { writtenIn } from './option-draft.ts'
 
 // The sentences of "Tabloyu düzenle" that are put together (decision 0031): what a column is, where it stands, and what
 // came of a request. The general texts of a few codes speak of roles, or of a page; here they have their own.
@@ -82,7 +83,10 @@ export function fixedTexts(
 }
 
 /** The names of roles in one line, in the order of the page "Roller". */
-export function rolesText(roles: ColumnEffect['sees'], { t, locale }: Words): string {
+export function rolesText(
+  roles: readonly Readonly<ColumnEffect['sees'][number]>[],
+  { t, locale }: Words,
+): string {
   const { compare } = new Intl.Collator(locale, { numeric: true })
   return roles
     .map(({ role, label }) => labelText(label, locale, role))
@@ -158,25 +162,58 @@ const DECIMAL_KEYS = ['decimals_0', 'decimals_1', 'decimals_2', 'decimals_3'] as
 export const decimalsText = (decimals: number, locale: Locale): string =>
   sayDesign(locale)(DECIMAL_KEYS[decimals] ?? 'decimals_3')
 
+/** So many options of a list are said, and then how many there are besides. */
+const MOST_OPTIONS = 3
+/** "Porosity, Slag inclusion, Lack of fusion ve 5 seçenek daha". */
+export function optionsText(options: readonly Label[], { t, locale }: Words): string {
+  const names = options
+    .slice(0, MOST_OPTIONS)
+    .map((label) => labelText(label, locale, ''))
+    .join(t('list_separator'))
+  const n = options.length - MOST_OPTIONS
+  return n <= 0 ? names : sayDesign(locale)('options_more', { names, n: String(n) })
+}
+export type ReadyList = NonNullable<TableDesign['lists']>[number]
+/** What can be chosen in a new column: of a ready list the first ones, of what they wrote themselves every one. */
+function choicesText(draft: ColumnDraft, lists: readonly ReadyList[], words: Words): string {
+  if (draft.source === 'own') return writtenIn(draft.options).join(words.t('list_separator'))
+  return optionsText(lists.find(({ id }) => id === draft.list)?.options ?? [], words)
+}
+
 /** What the column is and where it will stand, in a sentence. */
-export function whatText(draft: ColumnDraft, effect: ColumnEffect, locale: Locale): string {
+export function whatText(
+  draft: ColumnDraft,
+  effect: ColumnEffect,
+  lists: readonly ReadyList[],
+  words: Words,
+): string {
+  const { locale } = words
   const say = sayDesign(locale)
   const { type, unit, decimals, after } = draft
   const isWhole = type === 'number' && decimals === 0
   const name = isWhole ? say('whole_number') : typeText({ type: type ?? '' }, locale)
-  const what = type === 'number' && unit !== '' ? say('type_with_unit', { type: name, unit }) : name
+  const options = type === 'choice' ? choicesText(draft, lists, words) : ''
+  const what =
+    type === 'number' && unit !== ''
+      ? say('type_with_unit', { type: name, unit })
+      : options === ''
+        ? name
+        : say('type_with_options', { type: name, options })
   const place = besideText({ after, label: effect.after }, locale)
   // English says it in the middle of a sentence.
   const inside = locale === 'en' ? place.charAt(0).toLowerCase() + place.slice(1) : place
-  return say('effect_what', {
+  const text = say('effect_what', {
     ...{ type: what, table: labelText(effect.table, locale, '') },
     place: inside,
   })
+  return type === 'party' ? `${text} ${say('party_only_said')}` : text
 }
 
 const WRONG_KEYS: Readonly<Record<Wrong['rule'], DesignMessageKey>> = {
   ...{ empty: 'name_empty', long: 'name_long', unseen: 'name_unseen', none: 'type_none' },
   same: 'name_same',
+  ...{ unlisted: 'list_none', lost: 'list_lost', few: 'options_few', refused: 'options_refused' },
+  ...{ option_long: 'option_long', option_unseen: 'option_unseen', option_same: 'option_same' },
 }
 const ERROR_KEYS: Readonly<Partial<Record<ErrorCode, DesignMessageKey>>> = {
   column_name_taken: 'name_taken',
@@ -254,6 +291,10 @@ export function saidText(said: Said, words: Words): string {
       return say('layout_name_first')
     case 'carried':
       return say('layout_carried')
+    case 'unopened': {
+      const text = say('unopened', { names: rolesText(said.roles, words) })
+      return said.isAgain ? `${say('again')} ${text}` : text
+    }
     case 'again':
     case 'moved':
     case 'gone':
@@ -263,7 +304,7 @@ export function saidText(said: Said, words: Words): string {
 }
 
 /** Beside which box it is said; null: over the buttons. */
-export function boxOf(said: Said | null): 'label' | 'type' | null {
+export function boxOf(said: Said | null): Wrong['at'] | null {
   if (said?.is === 'wrong') return said.wrong.at
   const isTaken = said?.is === 'refused' && said.error.code === 'column_name_taken'
   return isTaken ? 'label' : null

@@ -69,7 +69,7 @@ export async function addParty(
   owner: Visitor,
   { projectId }: Project,
   name: string,
-  kind: 'main_contractor' | 'subcontractor',
+  kind: 'main_contractor' | 'subcontractor' | 'client',
 ): Promise<string> {
   const id = randomUUID()
   await post(owner, `/api/projects/${projectId}/parties`, { id, name, kind })

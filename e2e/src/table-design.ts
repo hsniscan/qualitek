@@ -30,7 +30,7 @@ export interface Site {
   readonly owner: Visitor
   readonly project: Project
   readonly address: string
-  /** Somebody of the main contractor, or of a subcontractor, with the table before them. */
+  /** Somebody of the main contractor, of a subcontractor or of the client, with the table before them. */
   readonly joins: (name: string, role: string, party?: string, options?: object) => Promise<Page>
 }
 export async function site(
@@ -42,7 +42,7 @@ export async function site(
   const owner = await visitor(options)
   await register(owner, person(name))
   const project = await openProject(owner, { account: 'Örnek Montaj', project: 'Deneme Sahası' })
-  const parties: Readonly<Record<string, string>> = {
+  const parties: Record<string, string> = {
     ours: await addParty(owner, project, 'Ana Yüklenici', 'main_contractor'),
     theirs: await addParty(owner, project, 'Taşeron A', 'subcontractor'),
   }
@@ -55,6 +55,8 @@ export async function site(
   return {
     ...{ owner, project, address },
     joins: async (who, role, party = 'ours', size = WIDE) => {
+      if (party === 'client')
+        parties[party] ??= await addParty(owner, project, 'İşveren B', 'client')
       const [other, guest] = [await visitor(size), person(who)]
       await register(other, guest)
       const choice = { partyId: parties[party] ?? '', roleKeys: [role] }
@@ -83,5 +85,18 @@ export const next = async (page: Page): Promise<void> => {
   await expect(heading(page)).toHaveText('Kaydetmeden önce')
 }
 export const agree = (page: Page): Promise<void> => button(panel(page), 'Herkes için ekle').click()
+/** Of a column something is chosen in: its own options, one after the other with Enter. */
+export async function writeOptions(page: Page, options: readonly string[]): Promise<void> {
+  await panel(page).getByRole('radio', { name: 'Kendim yazacağım' }).check()
+  await panel(page).getByRole('textbox', { name: '1. seçenek' }).focus()
+  for (const [at, name] of options.entries()) {
+    if (at > 0) await page.keyboard.press('Enter')
+    await page.keyboard.type(name)
+  }
+}
+/** On the summary: what a role of another company gets of the new column. */
+export const openTo = async (page: Page, role: string, right: string): Promise<void> => {
+  await panel(page).getByRole('combobox', { name: role }).selectOption(right)
+}
 export const isAdded = (page: Page, name: string): Promise<void> =>
   expect(panel(page)).toContainText(`${name} eklendi.`)

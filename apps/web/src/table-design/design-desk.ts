@@ -21,12 +21,16 @@ const CLOSED: ReadonlySet<ErrorCode> = new Set([...(['forbidden', 'not_found'] a
 export const isClosing = (result: ApiResult<unknown>): boolean =>
   !result.ok && CLOSED.has(result.error.code)
 
+/** Where what they do is not disturbed: the table is read once there is nothing else to do. */
+const HELD: ReadonlySet<Stage> = new Set([...(['form', 'lists', 'name', 'effect'] as const)])
+
 /** All that was read with the rights of before. */
 const NOTHING_READ = {
   design: null,
   effect: null,
   archive: null,
   arranging: null,
+  open: [],
   done: null,
   added: null,
   unread: null,
@@ -71,6 +75,8 @@ export function createDesk(
     ...{ stage: 'list', turn: 0, design: null, isReading: true, unread: null },
     ...{
       draft: EMPTY_DRAFT,
+      picking: null,
+      open: [],
       effect: null,
       column: null,
       archive: null,
@@ -203,7 +209,7 @@ export function createDesk(
       isOwnChange = false
       if (isOwn || state.isShut) return false
       const { stage, work } = state
-      const isRead = stage !== 'form' && stage !== 'name' && stage !== 'effect'
+      const isRead = !HELD.has(stage)
       if (isRead && work === null) void read()
       else isMissed = true
       return true
