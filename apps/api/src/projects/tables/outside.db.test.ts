@@ -140,6 +140,8 @@ describe('somebody of another company', () => {
         ['/views/ndt_log_grid'],
         ['/records/weld/query', { view: LOG, columns: ['weld_no', 'size_inch'] }],
         [`/records/weld/${weld}`],
+        ['/cards/weld'],
+        [`/records/weld/${weld}/linked`],
         [`/records/weld/${weld}/history`],
         ['/operations'],
         ['/record-search', { text: SECRET }],
@@ -201,13 +203,20 @@ describe('somebody of another company', () => {
   /** Last: the others ask about the column under its first name (decision 0031, 6b-2, K30). */
   it('hears neither its new name nor its old one when it is called otherwise', async () => {
     const own = designer(app, place, place)
-    const paths = ['/views/weld_log_grid', `/records/weld/${weld}`, `/records/weld/${weld}/history`]
-    const heard = async (person: Person): Promise<string> =>
-      JSON.stringify(
-        await Promise.all([...paths, '/operations', ''].map((path) => as(person, path))),
-        // of the table alone it is told that the definition is another one
-        (key, value: unknown) => (key === 'stamp' ? null : value),
-      )
+    const paths = [
+      '/views/weld_log_grid',
+      '/cards/weld',
+      `/records/weld/${weld}`,
+      `/records/weld/${weld}/linked`,
+      `/records/weld/${weld}/history`,
+    ]
+    const heard = async (person: Person): Promise<string> => {
+      const answers: unknown[] = []
+      // one after the other: a person has only so many readings at a time
+      for (const path of [...paths, '/operations', '']) answers.push(await as(person, path))
+      // of the table alone it is told that the definition is another one
+      return JSON.stringify(answers, (key, value: unknown) => (key === 'stamp' ? null : value))
+    }
     const people = Object.values(outside)
     const before = await Promise.all(people.map(heard))
     const { id, versionId } = await own.rename(column.field, 'Coating')
@@ -234,6 +243,8 @@ describe('somebody of another company', () => {
       ['/views/fitup_submit_grid'],
       ['/records/weld/query', { view: LOG, columns: ['weld_no', 'size_inch'] }],
       [`/records/weld/${weld}`],
+      ['/cards/weld'],
+      [`/records/weld/${weld}/linked`],
       [`/records/weld/${weld}/history`],
       ['/operations'],
       ['/record-search', { text: WAS_OPEN }],
@@ -310,6 +321,8 @@ describe('somebody of another company', () => {
         ['/operations'],
         ['/records/weld/query', { view: LOG, columns: ['weld_no', 'size_inch'] }],
         [`/records/weld/${weld}`],
+        ['/cards/weld'],
+        [`/records/weld/${weld}/linked`],
         [`/records/weld/${weld}/history`],
         ...Object.values(QUESTIONS).map(([at, body]) => [at, body(NEVER)] as const),
       ]
@@ -357,6 +370,8 @@ describe('somebody of another company', () => {
       ['/views/ndt_log_grid'],
       ['/records/weld/query', { view: LOG, columns: ['weld_no', 'size_inch'] }],
       [`/records/weld/${both}`],
+      ['/cards/weld'],
+      [`/records/weld/${both}/linked`],
       [`/records/weld/${both}/history`],
       ['/operations'],
       ['/record-search', { text: 'Gececi' }],

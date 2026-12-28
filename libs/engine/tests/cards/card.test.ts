@@ -56,7 +56,7 @@ describe('the card of a type', () => {
       'linked:piece.asset: Pieces en': ['linked Pieces en: piece.asset'],
       'links: -': [
         'links -: doc helpers job places twin',
-        'linked asset en: asset.twin',
+        'linked asset en, twin en: asset.twin',
         'linked slip en: slip.of',
       ],
       'history: -': ['history -: '],
@@ -78,7 +78,7 @@ describe('the card of a type', () => {
       'linked:piece.asset: piece en': ['linked piece en: piece.asset'],
       'links: -': [
         'links -: doc helpers job places twin',
-        'linked asset en: asset.twin',
+        'linked asset en, twin en: asset.twin',
         'linked letter en, about en: letter.about',
         'linked letter en, copied en: letter.copied',
         'linked slip en: slip.of',
