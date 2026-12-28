@@ -6,6 +6,7 @@ import { accessModel, adminRoleKeys } from '@qualitek/definition'
 import type { AccessField, AccessModel, AccessRecordType } from '@qualitek/definition'
 import { arr, entries, get, keys, strings } from '@qualitek/definition/json'
 import type { JsonObject, JsonValue } from '@qualitek/definition'
+import { compileCards } from '../cards/compile.ts'
 import { innerPaths, pathsOf, visiblePaths } from './hiding.ts'
 import { labelOf } from './column-names.ts'
 import { compileForms } from './form-compile.ts'
@@ -190,6 +191,7 @@ export function compileAccess(source: JsonObject): CompiledAccess {
     menu,
     tables: views.tables,
     described: compileDescribed(definition, asked),
+    cards: compileCards(definition, asked, { menu, tables: views.tables }),
     forms: compileForms(definition, model),
     openings: compileOpenings(definition, model),
     past: pastFields(definition, model),

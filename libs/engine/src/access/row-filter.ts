@@ -160,6 +160,27 @@ export function coversRow(grant: Grant, alias: string, at: InProject): Condition
 }
 
 /**
+ * Whether the person sees the row and this field of it: what `shows` of its view says (row-view.ts), asked in the
+ * database, for a number of rows nobody reads. The permit that covers the row must show the field too, and a way with a
+ * `whole` that closes the field opens it only where the condition of that holds.
+ */
+export function showsField(grant: Grant, path: string, alias: string, at: InProject): Condition {
+  const asked = grant.permits.filter(({ visible }) => visible.has(path))
+  if (asked.some(({ reach }) => reach === 'all')) return ALWAYS
+  return either(
+    asked.flatMap(({ reach, partyId }) => {
+      if (reach === 'all' || partyId === null) return []
+      return reach.map((way) => {
+        const opened = opens(alias, way, partyId, at)
+        const whole = way.kind === 'via' ? way.whole : undefined
+        if (whole?.closes.has(path) !== true) return opened
+        return both(opened, holds(alias, whole, partyId, at))
+      })
+    }),
+  )
+}
+
+/**
  * `coversRow` of a record that may be deleted, of the type of the grant and in the project. Only the record asked for
  * may be: what a way goes through has to be live, links and records, so a deleted record whose links ended with it is
  * covered by no way of that kind.

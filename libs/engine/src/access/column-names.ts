@@ -186,7 +186,8 @@ export function stepNames(definition: JsonObject): (step: AccessStep) => StepNam
     const def = defOf(definition, step)
     const place = def !== undefined && step.index !== null && inPlace(def, step.path, step.index)
     if (place) return place
-    const words = OF_RECORD[step.path]
+    // a field may be called as something every object has
+    const words = Object.hasOwn(OF_RECORD, step.path) ? OF_RECORD[step.path] : undefined
     const engine = addedTo(step.type).get(step.path) ?? (words === undefined ? {} : both(words))
     const label = def === undefined ? engine : labelOf(def)
     return { label, full: label, top: null }

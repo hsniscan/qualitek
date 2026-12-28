@@ -131,14 +131,18 @@ export async function readRecords(
   }))
 }
 
-/** One record with every field; null when the person does not see it or there is none. */
+/**
+ * One record with every field; null when the person does not see it or there is none. `past`: paths past its links that
+ * are read with it.
+ */
 export async function readRecord(
   tx: ScopedDb,
   reader: RecordReader,
   grant: RecordGrant<'read'>,
   id: string,
+  past: readonly string[] = [],
 ): Promise<SingleRecord | null> {
-  const [record] = await readRecords(tx, reader, grant, [id])
+  const [record] = await readRecords(tx, reader, grant, [id], { past })
   if (record === undefined) return null
   const hasHistory = reader.models.types.get(grant.type)?.keyHistory === true
   return hasHistory

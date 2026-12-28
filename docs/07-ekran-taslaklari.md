@@ -18,7 +18,7 @@ Ekranlar tek tek çizim değil, bir sistemdir: bir kabuk, görünüm tipi başı
 | 0 | Temeller: renkler, yazı ölçeği, bileşenler | | Hepsi |
 | 1 | Weld log | `grid` | İş 6 |
 | 2 | Fit-up onayı (ret diyaloğu açık) | `queue` | Faz 2 |
-| 3 | Kaynak kartı | `detail` | İş 7 |
+| 3 | Kaynak kartı: sayfa değil, tablonun sağında açılan sekmeli kart (karar 0032) | `detail` | İş 7 |
 | 4 | Gösterge paneli | `dashboard` | Faz 2 |
 | 5 | Muayene planı (ITP) | `matrix` | Faz 2 |
 | 6 | Gözlem / NCR: aynı tablo şablonu ortak modülde, başka modülün eklediği sütunlarla | `grid` | İş 6 |
@@ -66,7 +66,7 @@ Ekranlar tanımdan çizilirken tanımın eksik ya da belirsiz kaldığı yerler.
 | 6 | Telefondaki fit-up formunda fotoğraf ve not alanı yok; yalnız rette fotoğraf var. Taslak ikisini de çizdi | Faz 2 | Açık |
 | 7 | Matris görünümü eksenlerini tanımlamıyor; satır, sütun ve hücre motorun varsayımı. Plan grubunda anılmayan rolün varsayılan noktayı koruyup korumadığı belirsiz | Faz 2 | Açık |
 | 8 | Panodaki sayı kartlarının dönemi yok; yalnız çizgi grafikler dönem taşıyor | Faz 2 | Açık |
-| 9 | Detay görünümünün başlığındaki altı alanın nasıl dizileceği tanımsız | İş 7 | Açık |
+| 9 | Detay görünümünün başlığındaki altı alanın nasıl dizileceği tanımsız | İş 7 | Kapandı: karar 0032 §2 (başlık numaradır; altında numarada geçmeyen en çok dört alan) |
 | 10 | NDT bağlantısı iki tarafta da duruyor (tanım şeması dokümanındaki "Değiştirilecek bir yapı"; İş 1'de düzeltilecek) | İş 1 | Kapandı: İş 1 (ilişki yalnız talep ve raporda; kaynaktaki yöntem alanları toplanan değer, eşitleme kuralları kaldırıldı) |
 | 11 | `fitup_form` görünümü `weld_log` modülüne ait, adımı ise Saha muayeneleri'nde | İş 1 | Kapandı: karar 0003, madde 5 (adım formu akışın modülüne aittir) |
 | 12 | Telefon formunun üstündeki kayıt özet kartının (anahtar, tip, çap, firma) tanımda karşılığı yok; form yalnız bölüm alanlarını taşıyor | Faz 2 | Açık |

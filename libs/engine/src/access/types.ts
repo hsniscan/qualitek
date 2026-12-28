@@ -1,5 +1,6 @@
 /** The words of the access layer (decision 0014 §1, §2, §6). Types only, apart from the list of actions. */
 import type { AccessStep, Holds } from '@qualitek/definition'
+import type { CompiledCard } from '../cards/types.ts'
 import type { Label } from './column-names.ts'
 import type { CompiledForm } from './form-compile.ts'
 import type { CompiledOpening } from './opening.ts'
@@ -210,6 +211,8 @@ export interface CompiledAccess {
   readonly tables: ReadonlyMap<string, CompiledTable>
   /** What tells two records of a type apart where one is chosen, by the type (describe.ts). */
   readonly described: ReadonlyMap<string, CompiledDescribe>
+  /** What the card of a record is made of, by its type (cards/card.ts). */
+  readonly cards: ReadonlyMap<string, CompiledCard>
   /** The forms records are added in, by their type (form-definition.ts). */
   readonly forms: ReadonlyMap<string, CompiledForm>
   /** What is asked for a record that is opened from the cell of a link, by its type (opening.ts). */

@@ -9,7 +9,8 @@
  * number that is not there is compared with 100,000 others, on data of its own (near.ts; half a minute), and only with
  * `--fills` the welds are counted that the rules would change (fills.ts; a minute and a half). With `--columns` it only
  * adds a column to the weld log and takes it back, gives one another name, and takes one away and brings it back
- * (columns.ts; two minutes). With `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
+ * (columns.ts; two minutes). With `--card` it only reads cards: what they are made of, the record and what points to it,
+ * a line with 5,000 welds among them (card.ts; a minute). With `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
  * world.ts. As the application role with row level security on; one connection; the data in memory; `jit` off, as in
  * every scope; timed at the client, the median of seven runs. Prints a table and ends with 1 when a line is over its
  * limit. Run it while nothing else uses the machine. Not part of CI.
@@ -20,6 +21,7 @@ import type { ScopedDb } from '../../db/src/query.ts'
 import { createScratchDatabase, withClient } from '../../db/src/testing/scratch.ts'
 import { readRecord, readRecords } from '../../libs/engine/src/index.ts'
 import type { Access, ReadFields } from '../../libs/engine/src/index.ts'
+import { cardLines } from './card.ts'
 import { columnsOverHttp } from './columns.ts'
 import { fillLines } from './fills.ts'
 import { changeOften, historyLines } from './history.ts'
@@ -39,8 +41,9 @@ const ONLY_UNDO = process.argv.includes('--undo')
 const ONLY_NEAR = process.argv.includes('--near')
 const ONLY_FILLS = process.argv.includes('--fills')
 const ONLY_COLUMNS = process.argv.includes('--columns')
+const ONLY_CARD = process.argv.includes('--card')
 /** With data that the others are not measured on. */
-const IS_APART = ONLY_NEAR || ONLY_FILLS || ONLY_COLUMNS
+const IS_APART = ONLY_NEAR || ONLY_FILLS || ONLY_COLUMNS || ONLY_CARD
 /** Milliseconds: a single record; what the links and the people add to the page of a list. */
 const LIMIT = { single: 300, people: 100, page: 750 }
 
@@ -144,6 +147,9 @@ try {
   if (ONLY_FILLS)
     for (const { name, limit, work } of await withClient(db.owner, (client) => fillLines(client, at)))
       results.push({ name: `Kurallar. ${name}`, limit, ...(await measure(work)) })
+  if (ONLY_CARD)
+    for (const { name, limit, work } of await withClient(db.owner, (client) => cardLines(client, at, reader)))
+      results.push({ name: `Kart. ${name}`, limit, ...(await measure(work)) })
   if (!IS_APART && !ONLY_NUMBERS && !ONLY_HISTORY && !ONLY_UNDO) {
     if (!ONLY_LISTS) await single()
     for (const { name, limit, work } of await inScope((tx) => listLines(tx, reader)))

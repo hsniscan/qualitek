@@ -6,8 +6,11 @@ import type { AccessStep } from '@qualitek/definition'
 import type { RecordGrant } from '../../access/grant.ts'
 import type { Access } from '../../access/types.ts'
 
-/** Paths as a view writes them ('weight', 'left.heat', 'box.box_no'), or all there is. */
-export type ReadFields = 'all' | readonly string[]
+/**
+ * Paths as a view writes them ('weight', 'left.heat', 'box.box_no'), or all there is; `past`: all there is, and past the
+ * links what these paths name.
+ */
+export type ReadFields = 'all' | readonly string[] | { readonly past: readonly string[] }
 
 export interface WantedField {
   /** Of a group: the fields of each item; null: all of them. */
@@ -50,20 +53,21 @@ export function wantedFields(
   { type, permits }: RecordGrant,
   fields: ReadFields,
 ): Wanted {
-  if (fields === 'all') {
-    const names = [...(compiled.types.get(type)?.fields.keys() ?? [])]
-    return new Map(
-      names
-        .filter((name) => permits.some(({ visible }) => visible.has(name)))
-        .map((name) => [name, WHOLE]),
-    )
-  }
-  const paths = fields.map((path) => {
+  const isAll = fields === 'all' || 'past' in fields
+  const asked = isAll ? (fields === 'all' ? [] : fields.past) : fields
+  const paths = asked.map((path) => {
     const steps = compiled.steps(type, path)
     // whoever takes paths from a request asks isShown first and answers unknown_field
     if (steps === undefined || steps.length === 0)
       throw new RangeError(`read records: no field '${path}' in '${type}'`)
     return steps
   })
-  return treeOf(paths)
+  const tree = treeOf(paths)
+  if (!isAll) return tree
+  const names = [...(compiled.types.get(type)?.fields.keys() ?? [])]
+  return new Map(
+    names
+      .filter((name) => permits.some(({ visible }) => visible.has(name)))
+      .map((name) => [name, { ...WHOLE, target: tree.get(name)?.target ?? null }]),
+  )
 }
