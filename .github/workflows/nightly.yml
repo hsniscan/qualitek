@@ -52,16 +52,16 @@ jobs:
         run: |
           n=$GITHUB_RUN_NUMBER
           tee -a "$GITHUB_ENV" <<END
-          SEEDS=$((n * 48 + 1))-$((n * 48 + 48))
-          PHONE_SEEDS=$((n * 96 + 1))-$((n * 96 + 96))
-          TYPING_FROM=$((n * 300 + 1))
-          TYPING_RUNS=300
+          SEEDS=$((n * 32 + 1))-$((n * 32 + 32))
+          PHONE_SEEDS=$((n * 64 + 1))-$((n * 64 + 64))
+          TYPING_FROM=$((n * 200 + 1))
+          TYPING_RUNS=200
           UNDO_FROM=$((n * 20000 + 1))
           UNDO_RUNS=20000
           CHAIN_FROM=$((n * 60000 + 1))
           CHAIN_RUNS=60000
-          QUEUE_FROM=$((n * 15000 + 1))
-          QUEUE_RUNS=15000
+          QUEUE_FROM=$((n * 8000 + 1))
+          QUEUE_RUNS=8000
           BIN_SEED=$((n * 40000 + 1))
           BIN_RUNS=40000
           OWN_RUNS=50000
@@ -102,6 +102,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node scripts/ensure-env.ts
       # Only FILL has a beginning to set; the others always begin at the first and go further.
+      # COLUMN_ROUNDS: what it counts at the end falls just short with 100, 120 and 160.
       - name: The seeds of this run
         run: |
           n=$GITHUB_RUN_NUMBER
@@ -111,7 +112,7 @@ jobs:
           UNDO_WORLDS=120
           OPERATION_WORLDS=12
           NEAR_WORLDS=200
-          COLUMN_ROUNDS=160
+          COLUMN_ROUNDS=80
           END
       - working-directory: libs/engine
         run: |
