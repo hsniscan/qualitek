@@ -5,7 +5,7 @@ import type { GridColumn, GridOption, GridRow } from './types.ts'
 // What a cell says, from the value as the server sent it (decision 0019, sections 1 and 2). The text
 // is the same for the eye, for a screen reader and for the line under the table.
 
-export type Tone = 'ok' | 'pending' | 'error' | 'neutral'
+export type Tone = 'ok' | 'pending' | 'error' | 'neutral' | 'accent'
 
 export type CellView =
   /** `says`: what leaving it empty means ("All"). */
@@ -124,6 +124,7 @@ const TONES: Readonly<Record<string, Tone>> = {
   amber: 'pending',
   gray: 'neutral',
   grey: 'neutral',
+  blue: 'accent',
 }
 
 const numbers = new Map<string, Intl.NumberFormat>()

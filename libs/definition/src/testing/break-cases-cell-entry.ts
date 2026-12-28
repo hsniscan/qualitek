@@ -95,8 +95,8 @@ const NEW_ROW_CASES: readonly DefinitionCase[] = [
   ),
   entryCase(
     ['z9_new_row_not_a_column', 'a new weld carries a field the table does not show'],
-    newRow({ carry: ['position'] }),
-    ['new_row_not_a_column', `${ROW}.carry[0]`, "'position' is not in the view's columns"],
+    newRow({ carry: ['scope'] }),
+    ['new_row_not_a_column', `${ROW}.carry[0]`, "'scope' is not in the view's columns"],
   ),
   entryCase(
     ['z10_new_row_not_typed', 'a new weld carries a result of its reports'],
@@ -276,8 +276,8 @@ const FROM_CASES: readonly DefinitionCase[] = [
       'z33_new_row_from_not_a_column',
       'a field the table does not show is given a value of the isometric',
     ],
-    given({ field: 'position', from: 'area' }),
-    ['new_row_not_a_column', GIVEN, "'position' is not in the view's columns"],
+    given({ field: 'scope', from: 'area' }),
+    ['new_row_not_a_column', GIVEN, "'scope' is not in the view's columns"],
   ),
   refusedShape('z34_new_row_from_without_field', 'a value of the isometric is given to nothing', {
     from: 'area',

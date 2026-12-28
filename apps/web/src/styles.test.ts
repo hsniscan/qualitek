@@ -49,6 +49,7 @@ const PALETTE: Readonly<Record<string, string>> = {
   'color-accent-hover': '#2347A6',
   'color-accent-subtle': '#E8EDFB',
   'color-selected': '#EDF2FF',
+  'color-accent-bg': '#D9E4FD',
   'color-ok': '#17603C',
   'color-ok-bg': '#DFF3E8',
   'color-pending': '#764600',
@@ -324,6 +325,12 @@ describe('colour tokens', () => {
       expect(values(`.tag-${tone}`, 'background')).toEqual([`var(--color-${tone}-bg)`])
     },
   )
+
+  it('has a blue label, for what is neither good nor bad', () => {
+    expect(values('.tag-accent', 'color')).toEqual(['var(--color-accent)'])
+    expect(values('.tag-accent', 'background')).toEqual(['var(--color-accent-bg)'])
+    expect(contrast(token('color-accent'), token('color-accent-bg'))).toBeGreaterThanOrEqual(4.5)
+  })
 })
 
 describe('layout the browser alone can show, held to its rules', () => {

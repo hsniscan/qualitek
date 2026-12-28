@@ -29,7 +29,7 @@ Yalnız aşağıdaki değerler kullanılır; hepsi `apps/web/src/styles.css` iç
 | Metin | `#141E33`, ikincil `#535F78` | |
 | Ayraç | `#E3E7F0` | Kart kenarı ve satır çizgisi; giriş alanında kullanılmaz |
 | Güçlü kenar | `#7C87A0` | Giriş alanı ve ikincil düğme kenarı (beyazda 3,6:1, başlık şeridinde 3,4:1) |
-| Vurgu | `#2A52BE`, üzerine gelince `#2347A6`, hafif `#E8EDFB`, seçili satır `#EDF2FF` | Birincil düğme, bağlantı, etkin sekme, odak halkası |
+| Vurgu | `#2A52BE`, üzerine gelince `#2347A6`, hafif `#E8EDFB`, seçili satır `#EDF2FF`, mavi etiketin zemini `#D9E4FD` | Birincil düğme, bağlantı, etkin sekme, odak halkası |
 | Tamam | `#17603C`, zemin `#DFF3E8` | |
 | Bekliyor | `#764600`, zemin `#FFEECB` | |
 | Ret ya da hata | `#A3242B`, zemin `#FCE4E4` | |

@@ -305,6 +305,7 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 | **4-1c Bağlantı tipleri ve tork** | §9; ayrıca VT ve NDT sütunları, eksik yöntemler (UT, MT), hata öğeleri; tamir, kesme ve yeniden kaynak satırları: tasarımı karar 0022'de (73 ile 88, 90 ve 91. kararlar) | `piping` **1.7.0** (1.4.0 yalnız NDT kurallarıdır, karar 0023; 1.5.0 yalnız yeni satır, karar 0024) | 4-1b, 5-0b |
 | **6-3d-2d Açma yetkisi** | Kalite mühendisi izometri ve spool açar; ikisine `describe` (129. karar, karar 0024 §10) | `piping` **1.5.2** | 4-1b |
 | **137 İzometriden gelen değer** | Yeni kaynakta Area ve Line izometriden gelir; alan ve yetki değişmez (karar 0024 §5.1) | `piping` **1.6.0** (4-1c bu yüzden 1.7.0 oldu) | 6-3d-2d |
+| **7a-P Position'sız kaynak** | Kaynağın `position` alanı ve kaynakçı kontrolündeki koşulu kalkar, kaynağın kartı dört bölümdür, RT category renkli etiket alır (160. karar, karar 0032) | `piping` **1.8.0** (alan kalktığı için ikinci basamak; 1.7.0 4-1c'ye ayrılmıştır) | 137 |
 
 - **Neden iki parça ve iki sürüm.** Karar 0019 §10 ikisini tek sürüme (1.2.0) koymuştu. Yetki sıkı denetim ister ve yaklaşık on beş gösterge değişikliğiyle aynı parçada denetlenirse biri ötekini gizler. Ana dala girmiş sürümün içeriği değişemediği için ikisi iki sürüm numarası alır; bunun bir bedeli yoktur. 1.3.0, sonradan araya giren 5-0b'nindir.
 - `requires` ana sürüme baktığı için değişmez (`"core": "1"`). Anahtarı değişen `wps` ve `pqr` türünün eski anahtarla yazılmış kaydı yoktur: kurulu projeler eski tanımla kalır ve hiçbirinde kayıt yoktur.

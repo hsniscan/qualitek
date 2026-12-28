@@ -147,6 +147,10 @@ describe('the packages', () => {
     expect(types['spool']?.['describe']).toEqual(['company'])
   })
 
+  it('tell two welds apart by their type, diameter and day', () => {
+    expect(types['weld']?.['describe']).toEqual(['weld_type', 'size_inch', 'weld_date'])
+  })
+
   it('take every diameter in thousandths of an inch: 1/8 is 0.125', () => {
     const inches = Object.entries(types).flatMap(([type, { fields }]) =>
       Object.entries(fields as Record<string, JsonObject>)

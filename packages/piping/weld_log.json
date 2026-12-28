@@ -269,7 +269,8 @@
             "tr": "Welder production RT",
             "en": "Welder production RT"
           },
-          "order": 2
+          "order": 2,
+          "color": "blue"
         },
         {
           "id": "penalty",
@@ -277,7 +278,8 @@
             "tr": "Penalty",
             "en": "Penalty"
           },
-          "order": 3
+          "order": 3,
+          "color": "orange"
         },
         {
           "id": "repair",
@@ -371,6 +373,11 @@
         "weld_no"
       ],
       "key_history": true,
+      "describe": [
+        "weld_type",
+        "size_inch",
+        "weld_date"
+      ],
       "party_field": "company",
       "party_access": {
         "assignable": [
@@ -517,14 +524,6 @@
               3.1416
             ]
           }
-        },
-        "position": {
-          "type": "choice",
-          "label": {
-            "tr": "Position",
-            "en": "Position"
-          },
-          "options": "weld_positions"
         },
         "process": {
           "type": "choice",
@@ -1790,8 +1789,8 @@
       "id": "check_scope_process",
       "module": "weld_log",
       "label": {
-        "tr": "Process, material group and position in scope",
-        "en": "Process, material group and position in scope"
+        "tr": "Process and material group in scope",
+        "en": "Process and material group in scope"
       },
       "on": [
         "step:welding:submit"
@@ -1817,10 +1816,6 @@
             {
               "field": "material_groups",
               "shares": "this.wps.material_group"
-            },
-            {
-              "field": "positions",
-              "contains": "this.position"
             }
           ]
         },
@@ -1830,8 +1825,8 @@
       },
       "else": "settings.check_mode_scope_process",
       "message": {
-        "tr": "Kaynakçının yeterliliği bu yöntem, malzeme grubu ya da pozisyonu kapsamıyor.",
-        "en": "Welder qualification does not cover this process, material group or position."
+        "tr": "Kaynakçının yeterliliği bu yöntemi ya da malzeme grubunu kapsamıyor.",
+        "en": "Welder qualification does not cover this process or material group."
       }
     },
     {
@@ -3406,6 +3401,20 @@
       "sections": [
         {
           "label": {
+            "tr": "Yeri",
+            "en": "Location"
+          },
+          "fields": [
+            "iso",
+            "line",
+            "spool",
+            "test_package",
+            "area",
+            "company"
+          ]
+        },
+        {
+          "label": {
             "tr": "Fabrication",
             "en": "Fabrication"
           },
@@ -3413,18 +3422,8 @@
             "fitup_date",
             "weld_date",
             "wps",
-            "welders",
             "process",
-            "position"
-          ]
-        },
-        {
-          "label": {
-            "tr": "NDT",
-            "en": "NDT"
-          },
-          "fields": [
-            "group:ndt"
+            "welders"
           ]
         },
         {
@@ -3434,6 +3433,15 @@
           },
           "fields": [
             "group:sides"
+          ]
+        },
+        {
+          "label": {
+            "tr": "NDT",
+            "en": "NDT"
+          },
+          "fields": [
+            "group:ndt"
           ]
         }
       ]
@@ -3882,8 +3890,8 @@
     "check_mode_scope_process": {
       "module": "weld_log",
       "label": {
-        "tr": "Check: process, material group, position in scope",
-        "en": "Check: process, material group, position in scope"
+        "tr": "Check: process and material group in scope",
+        "en": "Check: process and material group in scope"
       },
       "type": "choice",
       "options": "check_modes",

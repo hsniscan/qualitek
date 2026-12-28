@@ -1085,7 +1085,7 @@ Kaynakçı testi, talepten kaynakçı numarasının verilmesine kadar sekiz adı
 | --- | --- |
 | Kaynakçı aktif | Engeller |
 | Yeterlilik süresi dolmamış ve süreklilik bozulmamış | Engeller |
-| Yöntem, malzeme grubu ve pozisyon kapsam içinde | Engeller |
+| Yöntem ve malzeme grubu kapsam içinde | Engeller |
 | Kalınlık ve çap kapsam içinde | Engeller; mühendis gerekçeyle istisna açabilir |
 | WPS onaylı ve PQR’a bağlı | Engeller |
 | Yeterlilik bitişine 30 günden az kalmış | Uyarır |
