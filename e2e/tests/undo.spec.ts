@@ -443,7 +443,7 @@ test('the rates that a rule has written go back with the diameter, and only that
     await says(page, 1, VT, '%30')
     await (await cell(page, 1, VT)).click()
     await button(status(page), 'Geçmiş').click()
-    await button(page.getByRole('dialog'), `Eski değeri yaz: ${VT}, %50`).click()
+    await button(page.locator('.record-card'), `Eski değeri yaz: ${VT}, %50`).click()
     await says(page, 1, VT, '%50')
     await saved(page)
     await type('Diameter', small.replace(' in', ''))

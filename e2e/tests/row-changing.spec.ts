@@ -178,7 +178,9 @@ test('a rule is put right in its window, and one "Geri al" brings all of it back
     await expect(rowOf(page, 0)).toContainText('8 in')
     await button(page, 'Satır işlemleri').click()
     await page.getByRole('menuitem', { name: 'Geçmiş', exact: true }).click()
-    await expect(page.getByRole('dialog')).toContainText('Müşteri istedi')
+    await expect(page.locator('.record-card .history-block').first()).toContainText(
+      'Müşteri istedi',
+    )
   })
 })
 
