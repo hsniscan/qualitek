@@ -6,6 +6,8 @@ import { definitionPatch, jsonEqual, type JsonObject, type JsonValue } from '@qu
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import {
   archivedCount,
+  checkOpened,
+  choiceLists,
   columnLabel,
   columnPlaces,
   designColumns,
@@ -13,9 +15,9 @@ import {
   planAddColumn,
   tableLayout,
   type Access,
-  type ColumnEffect,
   type NewColumn,
   type NewIds,
+  type OpenColumn,
 } from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
 import { replyOk, type ProjectReply } from '../project-reply.ts'
@@ -44,6 +46,11 @@ const newIds = (): NewIds => ({
   field: `field_${randomBytes(6).toString('hex')}`,
   list: `list_${randomBytes(6).toString('hex')}`,
 })
+
+/** Both in the order of the roles (validateAdd). */
+const isSameOpen = (one: readonly OpenColumn[], other: readonly OpenColumn[]): boolean =>
+  one.length === other.length &&
+  one.every(({ role, may }, i) => other[i]?.role === role && other[i].may === may)
 
 /** Definitions of which it is remembered whether they pass the rules of today: a stored one never changes. */
 const REMEMBERED = 1000
@@ -115,7 +122,8 @@ export const designHandler = ({ models }: Pick<AccessReader, 'models'>) => {
     const undo = await undoOf(tx, projectId, { definition, view: viewId, writer })
     const isOld = passesNoChange(baseVersionId, definition)
     const archived = archivedCount(definition, viewId, access.compiled)
-    const told = { places, columns, archived, layout, undo }
+    const lists = choiceLists(definition, viewId, access.compiled) ?? []
+    const told = { places, columns, lists, archived, layout, undo }
     return replyOk({ baseVersionId, isOutdated: isOld, ...told })
   }
 }
@@ -125,7 +133,7 @@ export const addHandler =
   async (
     tx: ScopedDb,
     scope: ProjectScope,
-    { id, baseVersionId, confirmed }: AddInput,
+    { id, baseVersionId, open, confirmed }: AddInput,
     { tokenHash, startedAt, column }: EnteredColumn,
     { access, params: { viewId: view } }: Asked,
   ): Promise<ProjectReply> => {
@@ -139,25 +147,25 @@ export const addHandler =
         status === 'applied' &&
         told.action === 'add_column' &&
         told.column !== undefined &&
-        jsonEqual(told.column, asked),
+        jsonEqual(told.column, asked) &&
+        isSameOpen(told.open ?? [], open),
       stale: 'definition_changed',
       prepare: async () => {
         if (scope.definitionVersionId !== baseVersionId) return failureReply('definition_changed')
         const definition = await readDocument(tx, scope.projectId, baseVersionId)
-        const add = { view, column }
+        const add = { view, column, open }
         const plan = planAddColumn(definition, add, newIds(), personOf(scope), access.compiled)
         if (!plan.ok) return plan
-        // Nothing can be opened by a request yet, so the answer does not say what could be.
-        const effect: Omit<ColumnEffect, 'outside'> & { outside?: unknown } = { ...plan.effect }
-        delete effect.outside
         const type = access.compiled.tables.get(view)?.recordType ?? ''
+        const opened = open.length === 0 ? {} : { open: [...open] }
         return {
           ok: true,
           baseId: baseVersionId,
           definition: plan.definition,
           patch: plan.patch,
-          told: { action: 'add_column', view, type, field: plan.field, column: asked },
-          effect: effect as ColumnEffect,
+          told: { action: 'add_column', view, type, field: plan.field, column: asked, ...opened },
+          effect: plan.effect,
+          check: (person) => checkOpened(plan, person),
         }
       },
     })

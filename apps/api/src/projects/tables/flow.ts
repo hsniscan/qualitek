@@ -11,7 +11,7 @@
 // never into the log.
 import type { JsonObject } from '@qualitek/definition'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
-import type { TableRefused } from '@qualitek/engine'
+import type { AccessPerson, TableRefused } from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
 import type { Caller } from '../../people/project-people-sql.ts'
 import { isOk, replyOk, type ProjectErrorReply, type ProjectReply } from '../project-reply.ts'
@@ -20,6 +20,7 @@ import {
   findChange,
   findWriter,
   lockDefinition,
+  readPerson,
   writeChange,
   type StoredChange,
 } from '../roles/change-sql.ts'
@@ -44,6 +45,8 @@ export interface Prepared {
   readonly told: StoredTable
   /** Null when a change is taken back: that is not asked about first. */
   readonly effect: TableEffect | null
+  /** Whether the person, with the roles they have under the lock, may do it; left out: whoever gets there may. */
+  readonly check?: (person: AccessPerson) => TableRefused | null
 }
 
 /** One request inside its scope. */
@@ -91,13 +94,25 @@ async function answerBefore(
   return replyOk(appliedData({ id, versionId, field: fieldOf(told), at }), 200)
 }
 
+/** Problems of one refusal in the log: code and place of each. */
+const LOGGED_PROBLEMS = 20
+
+function refuse({ logger, scope, id }: TableRequest, refusal: TableRefused): ProjectErrorReply {
+  if (refusal.code === 'column_rejected') {
+    const { projectId } = scope
+    const problems = refusal.problems.slice(0, LOGGED_PROBLEMS)
+    logger.error('column rejected', { projectId, patchId: id, problems })
+  }
+  return refusalReply(refusal)
+}
+
 /** Everything that could have changed while the change was worked out, asked under the lock. */
 async function checkLocked(
   request: TableRequest,
   work: TableWork,
-  { baseId }: Prepared,
+  { baseId, check }: Prepared,
 ): Promise<ProjectReply | null> {
-  const { tx } = request
+  const { tx, scope } = request
   const lock = await lockDefinition(tx, callerOf(request))
   if (!lock.ok) return failureReply(lock.outcome)
   // Two clicks: neither found the other's patch before the lock, and both get the same answer.
@@ -106,7 +121,10 @@ async function checkLocked(
   if (lock.status !== 'active') return failureReply('project_archived')
   // Whether somebody has filled a column that is taken back while this request waited, the database asks
   // when it puts the change in force: under this lock, when nobody writes a record.
-  return lock.definitionId === baseId ? null : failureReply(work.stale)
+  if (lock.definitionId !== baseId) return failureReply(work.stale)
+  if (check === undefined) return null
+  const refusal = check(await readPerson(tx, scope, lock.level))
+  return refusal === null ? null : refuse(request, refusal)
 }
 
 async function write(
@@ -134,18 +152,6 @@ async function write(
     const ms = Math.round(performance.now() - startedAt)
     logger.info('table change', { ...ids, action: work.action, view, field, ms })
   })
-}
-
-/** Problems of one refusal in the log: code and place of each. */
-const LOGGED_PROBLEMS = 20
-
-function refuse({ logger, scope, id }: TableRequest, refusal: TableRefused): ProjectErrorReply {
-  if (refusal.code === 'column_rejected') {
-    const { projectId } = scope
-    const problems = refusal.problems.slice(0, LOGGED_PROBLEMS)
-    logger.error('column rejected', { projectId, patchId: id, problems })
-  }
-  return refusalReply(refusal)
 }
 
 async function decide(request: TableRequest, work: TableWork): Promise<ProjectReply> {

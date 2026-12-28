@@ -331,6 +331,10 @@ const designSchema = z.object({
       of: z.optional(labelSchema),
     }),
   ),
+  /** What the options of a new column can be taken from, in no order; left out: by a server of before. */
+  lists: z.optional(
+    z.array(z.object({ id: z.string(), label: labelSchema, options: z.array(labelSchema) })),
+  ),
   /** As everybody finds the table, and what of it can be changed. */
   layout: z._default(layoutSchema, { columns: [], hidden: [], ready: [] }),
   /** How many columns were taken away from these records and can come back, in whichever table that was. */
@@ -354,6 +358,18 @@ const designSchema = z.object({
   ),
 })
 const namedRolesSchema = z.array(z.object({ role: z.string(), label: labelSchema }))
+/** What a role outside the house can be given of a new column; 'write' is seeing it as well. */
+const columnRightSchema = z.enum(['see', 'write'])
+const outsideRoleSchema = z.object({
+  role: z.string(),
+  label: labelSchema,
+  /** On which records it sees it: those of its own company, those given to the person, or all. */
+  reach: z.enum(['own', 'assigned', 'all']),
+  /** What this person can open to it; empty: nothing. */
+  may: z.array(columnRightSchema),
+  /** What it has of the column as it was asked for. */
+  gets: z.enum(['see', 'write', 'nothing']),
+})
 const effectSchema = z.object({
   table: labelSchema,
   after: labelSchema,
@@ -361,6 +377,8 @@ const effectSchema = z.object({
   sees: namedRolesSchema,
   writes: namedRolesSchema,
   hidden: namedRolesSchema,
+  /** Those of the three lists that are not of the house; left out: by a server of before. */
+  outside: z.optional(z.array(outsideRoleSchema)),
   /** The rows are rules: they do not look at the new column. */
   isRuleTable: z.boolean(),
   /** From then on the installation of the packages cannot be taken back. */

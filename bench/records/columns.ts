@@ -6,7 +6,8 @@
  * What the database believes about its tables is what it believed before those welds were changed, as in the minutes after
  * a large import. Then another name for a column of the packages and for a link, with the page of each, which counts
  * the records that have it and asks whether it can be taken away. Then a column of the packages is taken away and comes
- * back, with the list of those that were, three of them (K32). Every run asks of a definition nobody has asked of before.
+ * back, with the list of those that were, three of them (K32). Then a column of thirty options of its own, open to every
+ * role outside the house that reads the welds (K53). Every run asks of a definition nobody has asked of before.
  */
 import { randomUUID } from 'node:crypto'
 import type { ScratchDatabase } from '../../db/src/testing/scratch.ts'
@@ -48,6 +49,7 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
     [
       ...['opened', 'asked', 'added', 'openedAgain', 'undone', 'page', 'linkPage', 'nameAsked', 'renamed', 'nameUndone'],
       ...['freePage', 'awayAsked', 'away', 'list', 'backAsked', 'back', 'backUndone'],
+      ...['kindAsked', 'kindAdded', 'kindUndone'],
     ].map((name): [string, number[]] => [name, []]),
   ) as Record<string, number[]>
   const timed = async (name: string, status: number, path: string, body?: object): Promise<unknown> => {
@@ -125,6 +127,16 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       const patchId = await move('back', 'restore', 'noi_date')
       await timed('backUndone', 201, '/columns/revert', { id: randomUUID(), patchId })
       await move('unmeasured', 'restore', 'noi_date')
+      const options = Array.from({ length: 30 }, (_v, n) => `Option ${String(n)}`)
+      const turn = { label: `Shift ${String(i)}`, type: 'choice', after: 'weld_no', options }
+      const kind = { id: randomUUID(), baseVersionId: await versionNow(), column: turn }
+      const asked = (await timed('kindAsked', 200, '/columns', { ...kind, confirmed: false })) as {
+        effect: { outside: readonly { role: string; may: readonly string[] }[] }
+      }
+      const open = asked.effect.outside.map(({ role, may }) => ({ role, may: may.at(-1) }))
+      if (open.length === 0 || open.some(({ may }) => may === undefined)) throw new Error('nothing can be opened')
+      await timed('kindAdded', 201, '/columns', { ...kind, open, confirmed: true })
+      await timed('kindUndone', 201, '/columns/revert', { id: randomUUID(), patchId: kind.id })
       await letTimePass()
     }
     const line = (name: string, of: string): Result => ({ name, ...middle(times[of] ?? []), limit: LIMIT })
@@ -147,6 +159,9 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       line('Sütun. Geri getirmenin etkisi', 'backAsked'),
       line('Sütun. Geri getirilmesi', 'back'),
       line('Sütun. Geri getirmenin geri alınması', 'backUndone'),
+      line('Sütun. Kendi listesiyle, etkisi', 'kindAsked'),
+      line('Sütun. Kendi listesiyle ve dış rollere açık, eklenmesi', 'kindAdded'),
+      line('Sütun. Kendi listesiyle, geri alınması', 'kindUndone'),
     ]
   } finally {
     await close()

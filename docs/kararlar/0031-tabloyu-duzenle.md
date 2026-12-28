@@ -953,6 +953,12 @@ Testler: `tables/column.test.ts`, `plan.test.ts`, `open.test.ts`, `outside-rando
 4. Taşeron olarak girin: kendi firmasının kaynaklarında Shift görünür ve yazılır. İşveren olarak girin: Shift yoktur.
 5. Aynı yolla "PWHT company" adında bir firma sütunu ekleyin; notta bütün firmaların adını göreceği yazar.
 
+### 6b-3'ün kodlanınca netleşenleri (Adım 1 ve 2)
+
+- Seçilebilen haklar her rol için ayrı tanım kurulmadan hesaplanır: verilebilenler, bütün dış rollerin **kapalı** olduğu tanımdan okunur. Rastgele turlarda sonuç "Roller"in cevabıyla bire birdir.
+- Göç, seçenek kimliğini `option_<sayı>` biçiminde ister. Kaydın firmaları ayrı bir tabloda değil, `record` satırının üç sütunundadır; K50 onlarla sınanır.
+- `open` boşsa saklanmaz ve onaysız istekte boş liste de reddedilir. Açılarak eklenen sütun için, aynı kimlikle `open` taşımayan istek `conflict` alır: cevabı kaybolan onay aynen yinelenir.
+
 ### 6b-3'ün bilinen sınırları
 
 - Kendi yazılan listeye sonradan seçenek eklenemez, adı değişmez (6b-4). Sütun boşken geri alınıp yeniden eklenir; doluysa kaldırılıp yenisi açılır.

@@ -15,6 +15,8 @@ const ofColumn = z.object({
   field: z.string(),
   /** Of add_column: the column as it was asked for, without the id it was given. */
   column: z.custom<JsonValue>((value) => value !== undefined).optional(),
+  /** Of add_column: the roles it was opened to, by their ids; left out: to none. */
+  open: z.array(z.object({ role: z.string(), may: z.enum(['see', 'write']) })).optional(),
   /** Of rename_column: the name as it was asked for; of restore_column where one was asked for. */
   label: z.string().optional(),
   /** Of rename_column: the name of before. */

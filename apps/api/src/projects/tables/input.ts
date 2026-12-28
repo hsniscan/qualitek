@@ -2,6 +2,7 @@
 // id for the field or the arrangement, a place in the definition or a part of a definition is an unknown key, and that is refused.
 // The column itself is checked by the engine (parseNewColumn), after the limit of the person.
 import type { JsonValue } from '@qualitek/definition'
+import type { OpenColumn } from '@qualitek/engine'
 import { parseId } from '../ids.ts'
 import type { Validated } from '../project-route.ts'
 import type { RawParams } from '../route-params.ts'
@@ -22,6 +23,11 @@ export interface AddInput extends Asking {
   readonly baseVersionId: string
   /** Not checked yet. */
   readonly column: JsonValue
+  /**
+   * The roles outside the house that get it too, by their ids, whatever the order they were sent in: the same choice
+   * is the same request. Which of them this person can open it to, the engine asks (planAddColumn).
+   */
+  readonly open: readonly OpenColumn[]
   /** False: only say what it would do. */
   readonly confirmed: boolean
 }
@@ -103,7 +109,7 @@ export function columnParams(raw: RawParams): Validated<ColumnParams> {
 /** What every change is asked with; `more`: what is left of the body, for the kind to look at. */
 function common(
   body: Record<string, unknown>,
-): Validated<Omit<AddInput, 'column'> & { readonly more: Record<string, unknown> }> {
+): Validated<Omit<AddInput, 'column' | 'open'> & { readonly more: Record<string, unknown> }> {
   const { id: sentId, person: sentPerson, baseVersionId: sentBase, confirmed, ...more } = body
   const [id, person, baseVersionId] = [parseId(sentId), parseId(sentPerson), parseId(sentBase)]
   if (id === null) return invalid('id')
@@ -115,12 +121,24 @@ function common(
 // A JSON body holds JSON values.
 const jsonOf = (value: unknown): JsonValue => (value ?? null) as JsonValue
 
+const isOpenColumn = (value: unknown): value is OpenColumn => {
+  if (typeof value !== 'object' || value === null) return false
+  const { role, may, ...others } = value as Record<string, unknown>
+  return typeof role === 'string' && (may === 'see' || may === 'write') && !isStrange(others)
+}
+const byRole = (one: OpenColumn, other: OpenColumn): number =>
+  one.role < other.role ? -1 : one.role > other.role ? 1 : 0
+
 export function validateAdd(body: Record<string, unknown>): Validated<AddInput> {
   const asked = common(body)
   if (!asked.ok) return asked
   const { more, ...rest } = asked.value
-  const { column, ...others } = more
-  return isStrange(others) ? invalid('?') : { ok: true, value: { ...rest, column: jsonOf(column) } }
+  const { column, open = [], ...others } = more
+  // Who can be chosen the answer to the question says, so the question itself chooses nobody.
+  if (!Array.isArray(open) || !open.every(isOpenColumn)) return invalid('open')
+  if (more['open'] !== undefined && !rest.confirmed) return invalid('open')
+  if (isStrange(others)) return invalid('?')
+  return { ok: true, value: { ...rest, column: jsonOf(column), open: open.toSorted(byRole) } }
 }
 
 /** Of one column; `others`: what is left of the body. */
