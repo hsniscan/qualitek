@@ -638,6 +638,55 @@ describe('the one that is there', () => {
   })
 })
 
+describe('the one that stood there before', () => {
+  it('is meant after all, while the row is on its way: what came along with it is there again', async () => {
+    let isLate = false
+    let answer = (): void => undefined
+    const woods = await openTable({
+      beforeNew: () =>
+        isLate
+          ? new Promise((resolve) => {
+              answer = resolve
+            })
+          : Promise.resolve(),
+    })
+    woods.server.answerNear = () => Promise.resolve({ ok: true, data: nearSame('b1', 'B-1') })
+    add()
+    typeAt(0, 'Bölge', 'B-1')
+    press('Tab')
+    press('Escape')
+    typeAt(0, 'Boy', '6')
+    press('Tab')
+    press('Escape')
+    typeAt(0, 'Ağaç no', 'W1')
+    press('Enter')
+    press('Escape')
+    await settle()
+    isLate = true
+    click(at(1, 'Ağaç no'))
+    press('Enter')
+    press('Enter')
+    await settle()
+    press('Escape')
+    expect(values(woods)[1]).toMatchObject({ tree_no: 'W2', plot_of: { id: 'b1' }, height: 6 })
+    typeAt(1, 'Bölge', 'B1')
+    press('Tab')
+    press('Escape')
+    await settle()
+    expect([says(1, 'Bölge'), says(1, 'Boy')]).toEqual(['B1?', ''])
+    click(button(ASK) as HTMLElement)
+    await pass(0)
+    press_('Var olanı kullan')
+    await settle()
+    // The row was sent with it, and nothing takes it out again.
+    expect([says(1, 'Bölge'), says(1, 'Boy')]).toEqual(['B-1', '6 m'])
+    answer()
+    await settle()
+    expect([says(1, 'Bölge'), says(1, 'Boy')]).toEqual(['B-1', '6 m'])
+    expect(woods.sent).toEqual([])
+  })
+})
+
 describe('somebody else was faster', () => {
   it('the rows are linked to theirs, and what was not used is said (key_taken)', async () => {
     const woods = await fourRows()

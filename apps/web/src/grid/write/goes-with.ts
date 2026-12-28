@@ -133,12 +133,13 @@ function insteadOf(one: Pending, { stays, ...spot }: Emptied): NewCell | null {
   return given ?? (stays === true ? null : { spot, text: '', value: null })
 }
 
+/** Another record than the one that stands there: with the same one everything beside it stays. */
+const isOther = ({ cells }: Pending): boolean =>
+  cells.some(({ bases, value }) => bases.some((base) => base !== plainOf(value)))
+
 /** What the write is sent with. `standing`: what is in the cell now, as far as anybody knows. */
 export function withEmptied(one: Pending, standing: (spot: CellSpot) => string): Pending['cells'] {
-  const isOther = one.cells.some(({ bases, value }) =>
-    bases.some((base) => base !== plainOf(value)),
-  )
-  if (one.empties === undefined || !isOther) return one.cells
+  if (one.empties === undefined || !isOther(one)) return one.cells
   return [
     ...one.cells,
     ...one.empties
@@ -182,6 +183,8 @@ export function emptiedBy(
   )
   const spot = by?.empties?.find((one) => spotKey(one) === key)
   if (by === undefined || spot === undefined) return undefined
+  // It is known by now which record was meant, and it is the one that stood there.
+  if (by.cells.every(({ value }) => value !== undefined) && !isOther(by)) return undefined
   // Nobody knows yet what it is given.
   const cell = insteadOf(by, by.phase === 'lookup' ? { ...spot, stays: undefined } : spot)
   return cell === null ? undefined : { by, cell }

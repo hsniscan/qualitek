@@ -102,6 +102,9 @@ const TEXTS: Readonly<Record<Name, readonly string[]>> = {
   Boy: ['8', '12', 'geniş'],
 }
 
+/** Of any other the server says whether there is such a record. */
+const READ_AT_ONCE: ReadonlySet<Name> = new Set(['Ağaç no', 'Tür', 'Boy'])
+
 function dice(seed: number): (sides: number) => number {
   let state = seed * 7919 + 17
   return (sides) => {
@@ -134,6 +137,8 @@ class Finger {
   readonly #taken = new Set<string>()
   /** What they have typed into it that stands there. */
   readonly #typed = new Map<string, Set<Name>>()
+  /** The last of it that could be read, of a field that is read at once: with a red text dropped that stands there. */
+  readonly #readable = new Map<string, string>()
   readonly #dropped = new Set<string>()
   readonly #requests = new Map<string, string>()
   readonly #saved = new Map<string, Opened['values']>()
@@ -361,7 +366,14 @@ class Finger {
     const now = this.#row()[name]
     const isDropped = end === 'Vazgeç'
     if (!isDropped && isTyped) this.#type(record, name)
-    if (isDropped && before.isRefused) this.#untype(record, name)
+    if (
+      !isDropped &&
+      !now.isRefused &&
+      READ_AT_ONCE.has(name) &&
+      this.#typed.get(record)?.has(name)
+    )
+      this.#readable.set(`${record} ${name}`, text)
+    if (isDropped && before.isRefused) this.#untype(record, name, now.text)
     // What could not be saved there goes with "Vazgeç" as well, unless it came along.
     const isGiven =
       this.#isGiving && name === 'Boy' && before.text === '' && !this.#typed.get(record)?.has(name)
@@ -374,8 +386,17 @@ class Finger {
     this.#begun.add(record)
     this.#typed.set(record, new Set([...(this.#typed.get(record) ?? []), name]))
   }
-  /** Red, and dropped: with nothing else in it the row is as good as new, and may go with the page. */
-  #untype(record: string, name: Name): void {
+  /**
+   * Red, and dropped. What they had typed there before it stands again, and is still theirs, whatever the plot says; else
+   * nothing of theirs does, and with nothing else in it the row is as good as new, and may go with the page.
+   */
+  #untype(record: string, name: Name, now: string): void {
+    const readable = this.#readable.get(`${record} ${name}`)
+    if (readable !== undefined && this.#gone?.has(FIELDS[name]) !== true) {
+      if (now !== readable)
+        this.#fail(`${name}: "${now}" stands there, and they had typed ${readable}`)
+      return
+    }
     const own = this.#typed.get(record)
     own?.delete(name)
     if (own?.size === 0 && !this.#taken.has(record)) this.#begun.delete(record)
