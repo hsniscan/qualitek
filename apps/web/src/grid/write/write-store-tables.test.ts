@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { firstOf, held, problemsOf, stored, type Answer } from './test-held.ts'
-import { failure, OTHER_VIEW, rowOfFields, settled, SPOTS, storeOn, VIEW } from './test-writes.ts'
+import { erase } from './test-window.ts'
+import {
+  failure,
+  OTHER_VIEW,
+  PERSON,
+  rowOfFields,
+  settled,
+  SPOTS,
+  storeOn,
+  VIEW,
+} from './test-writes.ts'
 
 // A record that is in two tables, and rights that change (decision 0024, section 4). Every table has its
 // own row of the record: it was read at another time and has other columns.
@@ -116,6 +126,58 @@ describe('the same record in another table', () => {
     expect(problemsOf(store)).toEqual([['r1', 'beside', 'N9']])
     expect(stored(server, 'r1', 'no')).toBe('r1')
   })
+
+  it('an undoing there changes nothing, for somebody else was faster: what they wrote is not written over here', async () => {
+    const { store, server, write, last, lastUndo, refresh, at } = await held({ material: 'M0' })
+    write('r1', 'size', 'B', OTHER_VIEW)
+    await last().answer()
+    refresh()
+    const asItIsShown = at('r1', 'material')
+    // the other table has no column for the second one
+    server.byOther('r1', { size: 'C', material: 'theirs' })
+    store.undo(OTHER_VIEW)
+    await lastUndo().answer()
+    store.write(asItIsShown, { text: 'mine', value: 'mine' })
+    await last().answer()
+    expect(stored(server, 'r1', 'material')).toBe('theirs')
+    expect(problemsOf(store)).toEqual([['r1', 'cell', 'mine']])
+  })
+
+  it.each(['undone', 'taken out of the bin'])(
+    'a record that is deleted there and %s, told late: what somebody else wrote since is not written over here',
+    async (how) => {
+      const all = await held({ material: 'M0' })
+      const { store, server, lastUndo, at } = all
+      const readBoth = (): void => {
+        for (const view of [VIEW, OTHER_VIEW]) store.saw(view, server.rows(view), store.turn())
+      }
+      all.write('r1', 'size', 'B', OTHER_VIEW)
+      await all.last().answer()
+      readBoth()
+      await erase(all, 'r1', { view: OTHER_VIEW })
+      const asked = store.turn()
+      const request = { requestId: 'q-back', person: PERSON, columns: OTHER_VIEW.columns }
+      // the server brings it back, and the answer is on its way
+      if (how === 'undone') {
+        store.undo(OTHER_VIEW)
+        await lastUndo().reach()
+      } else await server.bringBack('', '', 'r1', request)
+      readBoth()
+      const asItIsShown = at('r1', 'material')
+      server.byOther('r1', { material: 'theirs' })
+      if (how === 'undone') await lastUndo().answer()
+      else {
+        const told = await server.bringBack('', '', 'r1', request)
+        if (!told.ok) throw new Error('the same request has the same answer')
+        const { record: row } = told.data
+        store.restored({ view: OTHER_VIEW, record: 'r1', operation: 'q-back', row }, asked)
+      }
+      store.write(asItIsShown, { text: 'mine', value: 'mine' })
+      await all.last().answer()
+      expect(stored(server, 'r1', 'material')).toBe('theirs')
+      expect(problemsOf(store)).toEqual([['r1', 'cell', 'mine']])
+    },
+  )
 
   it('what waits since the page was loaded again is known in every table that is read', async () => {
     const all = await held({ size: 'A' })

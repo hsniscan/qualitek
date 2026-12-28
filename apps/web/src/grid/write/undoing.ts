@@ -413,7 +413,9 @@ function rowsAfter(
               .filter(({ record }) => record === one.record)
               .flatMap(({ cells }) => cells.map(({ spot }) => spot)),
           ])
-  return { ...own, rows: inTables(own.rows, { row, over: before, turn, end }, state.views) }
+  // Where nothing was undone the next version is somebody else's: another table has not seen what they wrote.
+  const over = isExact ? before : row.version
+  return { ...own, rows: inTables(own.rows, { row, over, turn, end }, state.views) }
 }
 
 function reverted(
