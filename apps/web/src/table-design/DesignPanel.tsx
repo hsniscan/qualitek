@@ -26,18 +26,22 @@ import {
   changeOf,
   isKept,
   isOfName,
+  LISTS,
   type DesignRun,
   type DesignSeen,
   type Stage,
 } from './design-state.ts'
+import type { Wrong } from './column-draft.ts'
 import { boxOf, changeText, saidText, workText } from './design-text.ts'
 import { EffectPage, NameEffectPage } from './EffectPage.tsx'
 import { LayoutEffectPage } from './LayoutEffectPage.tsx'
 import { LayoutPage } from './LayoutPage.tsx'
+import { ListsPage } from './ListsPage.tsx'
 import { sayDesign, type DesignMessageKey } from './messages-design.ts'
 import { NewNamePage } from './NewNamePage.tsx'
 import { Buttons, Locked, Question } from './PanelParts.tsx'
 import { StandingEffectPage } from './StandingEffectPage.tsx'
+import { ROW } from './use-row-drag.ts'
 
 export interface DesignPanelProps {
   readonly context: CellContext
@@ -65,6 +69,7 @@ function titleOf({ stage, column, effect }: DesignSeen, locale: Locale): string 
 }
 const TITLES: Readonly<Record<Stage, DesignMessageKey>> = {
   ...{ list: 'title', form: 'add_title', column: 'title', effect: 'effect_title' },
+  lists: 'lists_title',
   ...{ archived: 'archived_columns', name: 'new_name_title', layout: 'layout_title' },
 }
 
@@ -73,6 +78,20 @@ function hidingOf({ column, design }: DesignSeen): 'hide' | 'show' | null {
   const of = design?.layout.columns.find(({ path }) => path === column?.of.place)
   if (of === undefined || of.frozen === true || of.needed === true) return null
   return design?.layout.hidden.includes(of.path) === true ? 'show' : 'hide'
+}
+
+/** What is to be put right. `option`: the box of one option; null: whichever nobody has written in. */
+function boxIn(step: HTMLElement, at: Wrong['at'], option: string | null): HTMLElement | null {
+  if (at === 'label') return step.querySelector('input[type="text"]')
+  if (at === 'type') return step.querySelector('input[type="radio"]')
+  if (at === 'list') return step.querySelector(`[data-place="${LISTS}"]`)
+  const boxes = [...step.querySelectorAll<HTMLInputElement>(`[${ROW}] input`)]
+  const own = boxes.find((box) =>
+    option === null
+      ? box.value.trim() === ''
+      : box.closest(`[${ROW}]`)?.getAttribute(ROW) === option,
+  )
+  return own ?? step.querySelector('.option-add')
 }
 
 /** Where they want to go, and are asked first; `archived`: to those that were taken away. */
@@ -121,13 +140,15 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
     const step = stepRef.current
     const body = step?.closest('.filter-panel-body')
     if (body != null) body.scrollTop = 0
-    const { column: ofPage, returning: ofReturn, from } = run.seen()
+    const { stage: page, column: ofPage, returning: ofReturn, from } = run.seen()
     const opened = ofReturn ?? ofPage
     const box = step?.querySelector<HTMLInputElement>('input[type="text"]')
     // Back in the list they are where they left it.
     const rows = step?.querySelectorAll<HTMLElement>('[data-place]') ?? []
     const row = [...rows].find((one) => one.dataset['place'] === from)
-    ;(box ?? row ?? titleRef.current)?.focus()
+    // Among the ready lists a finger would find the keyboard over them.
+    const first = page === 'lists' ? null : from === LISTS ? (row ?? box) : (box ?? row)
+    ;(first ?? titleRef.current)?.focus()
     // Whoever opens a name mostly types another one.
     if (opened !== null && opened.name === opened.given) box?.select()
   }, [turn, isClosed, run])
@@ -137,12 +158,14 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
     const box = stepRef.current?.querySelector<HTMLInputElement>('input[type="text"]')
     if (untouched !== null && box != null && box === document.activeElement) box.select()
   }, [untouched])
-  const at = boxOf(said)
+  // On a page of its own there is no box beside which it could be said.
+  const at = stage === 'lists' ? null : boxOf(said)
+  const option = said?.is === 'wrong' && said.wrong.at === 'options' ? said.wrong.option : null
   useEffect(() => {
     if (at === null) return
     const step = stepRef.current
-    step?.querySelector<HTMLElement>(`input[type="${at === 'label' ? 'text' : 'radio'}"]`)?.focus()
-  }, [at, said])
+    if (step !== null) boxIn(step, at, option)?.focus()
+  }, [at, option, said])
 
   const isLeaving = isKept(seen)
   useEffect(() => {
@@ -262,11 +285,22 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
             <Locked {...{ seen, say }} />
           ) : stage === 'form' && design !== null ? (
             <ColumnForm
-              {...{ locale, draft, places: design.places, id: formId }}
-              wrong={at === null || text === null ? null : { at, text }}
+              {...{ t, locale, draft, places: design.places, id: formId }}
+              lists={design.lists ?? []}
+              wrong={at === null || text === null ? null : { at, option, text }}
               isBusy={work !== null}
               onWrite={run.write}
+              isQuiet={quiet.isOn}
+              onLists={pressed(run.showLists)}
               onNext={pressed(run.next)}
+            />
+          ) : stage === 'lists' && design !== null ? (
+            <ListsPage
+              {...{ t, locale, lists: design.lists ?? [], picked: seen.picking }}
+              isQuiet={quiet.isOn}
+              onPick={(list) => {
+                if (!quiet.isNow()) run.pickList(list)
+              }}
             />
           ) : stage === 'column' && column !== null ? (
             <ColumnPage
@@ -310,7 +344,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
             />
           ) : stage === 'effect' && effect !== null ? (
             !('kind' in effect) ? (
-              <EffectPage {...{ t, locale, draft, effect, hasForm }} />
+              <EffectPage {...{ t, locale, seen, effect, hasForm }} onOpen={run.openTo} />
             ) : effect.kind === 'arrange' ? (
               <LayoutEffectPage {...{ t, locale, effect, arranging }} />
             ) : isOfName(effect) ? (

@@ -1,6 +1,13 @@
 import { act } from 'react'
 import { afterEach, beforeEach, vi } from 'vitest'
-import type { ArrangeEffect, NewColumn, TableDesign, TableLayout } from '../api/views-client.ts'
+import type {
+  ArrangeEffect,
+  ColumnEffect,
+  NewColumn,
+  OpenColumn,
+  TableDesign,
+  TableLayout,
+} from '../api/views-client.ts'
 import { AS_DEFINED, type Arrangement } from '../grid/columns/arrangement.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
 import type { GridColumn, Label } from '../grid/types.ts'
@@ -65,6 +72,7 @@ export interface Asked {
   readonly hidden: readonly string[]
   readonly taken: readonly string[]
   readonly confirmed: boolean
+  readonly open?: readonly OpenColumn[]
 }
 /** What the server has by now. */
 export interface Now {
@@ -80,6 +88,10 @@ export interface Now {
   layout: TableLayout
   /** What the summary of another arrangement says besides. */
   effect: Partial<ArrangeEffect>
+  /** What the summary of a new column says. */
+  adding: ColumnEffect
+  /** The ready lists a new column can take its options from. */
+  lists: NonNullable<TableDesign['lists']>
   /** How this person has the table on their own screen. */
   own: Arrangement
   form: object | null
@@ -107,6 +119,8 @@ export function server(first: Partial<Now>): {
       isOutdated: false,
       layout: layoutOf(first.columns ?? LIFT_COLUMNS),
       effect: {},
+      adding: EFFECT,
+      lists: [],
       own: AS_DEFINED,
     },
     ...{ form: null, person: user.id },
@@ -249,13 +263,13 @@ export function server(first: Partial<Now>): {
           ...{ ...DESIGN, baseVersionId: base(), isOutdated: now.isOutdated, undo: now.undo },
           archived: now.gone.length,
           places: [...DESIGN.places, ...now.columns.flatMap(placeOf)],
-          ...{ columns: listed(), layout: now.layout },
+          ...{ columns: listed(), layout: now.layout, lists: now.lists },
         })(body),
       [ADD]: forWhom((body) => {
         const { id, baseVersionId, column, confirmed } = body as Asked
         if (now.undo?.patchId === id) return done(id, 200)(body)
         if (baseVersionId !== base()) return fail(409, 'definition_changed')(body)
-        if (!confirmed) return ok({ result: 'effect', effect: EFFECT })(body)
+        if (!confirmed) return ok({ result: 'effect', effect: now.adding })(body)
         now.version += 1
         const label = named(column.label)
         const added: GridColumn = { path: FIELD, label, name: label, type: column.type }

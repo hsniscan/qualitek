@@ -12,13 +12,21 @@ import { askPatiently } from '../modules/patience.ts'
 import { askSurely } from '../modules/sure-request.ts'
 import { AS_IT_IS, createArranging } from './arranging.ts'
 import { createArchiveReader } from './archive-reading.ts'
-import { columnOf, EMPTY_DRAFT, placeBeside, wrongIn, wrongName } from './column-draft.ts'
+import {
+  columnOf,
+  EMPTY_DRAFT,
+  placeBeside,
+  wrongIn,
+  wrongName,
+  wrongThere,
+} from './column-draft.ts'
 import { createColumnReader } from './column-reading.ts'
 import { createDesk, MOST_AGAIN } from './design-desk.ts'
 import {
   ARCHIVED,
   isOfName,
   isRearranged,
+  LISTS,
   withoutColumn,
   type Change,
   type DesignRun,
@@ -29,6 +37,7 @@ import {
   type Work,
 } from './design-state.ts'
 import { layoutAfter, movedPaths } from './layout-draft.ts'
+import { openedTo, rightsIn, stillOpen } from './opening.ts'
 import { createTakeBack } from './take-back.ts'
 
 // What "Tabloyu düzenle" does, without its looks (decision 0031, sections 2, 3 and 5). A change goes out twice: first to
@@ -149,9 +158,12 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
   const arranging = createArranging(desk, options, isGone, toPage)
 
   const refused = (error: ApiError, by: Work, change: Change): void => {
-    const said: Said = { is: 'refused', by, error, of: change.is }
-    const { stage, column, returning } = seen()
     const { code, keptBy: places = [] } = error
+    const wrong =
+      change.is === 'add' && code === 'validation_failed' ? wrongThere(change.column) : null
+    const said: Said =
+      wrong === null ? { is: 'refused', by, error, of: change.is } : { is: 'wrong', wrong }
+    const { stage, column, returning } = seen()
     const isTaken = code === 'column_name_taken'
     if (isTaken && change.is === 'restore' && returning !== null)
       set({ returning: { ...returning, isNaming: true } })
@@ -191,7 +203,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       is === 'arrange' && design !== null ? { moved: movedPaths(design.layout, change) } : {}
     asked = null
     turnTo('list', {
-      ...{ draft: EMPTY_DRAFT, effect: null, column: null, isUnsettled: false },
+      ...{ draft: EMPTY_DRAFT, open: [], effect: null, column: null, isUnsettled: false },
       ...{ archive: null, returning: null, arranging: null },
       done: { was: DONE[is], kind: is, label, old, counts, field, patchId, ...moved },
       added: is === 'add' ? field : isGoneNow ? null : added,
@@ -211,7 +223,11 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       const { order, hidden, taken = [] } = change
       return options.arrange({ ...what, order, hidden, taken })
     }
-    if (change.is === 'add') return options.add({ ...what, column: change.column })
+    if (change.is === 'add') {
+      const { column, open } = change
+      // What can be opened is only said by the answer to the first: it is not a part of that question.
+      return options.add({ ...what, column, ...(confirmed && open.length > 0 ? { open } : {}) })
+    }
     const { field } = change
     if (change.is === 'archive') return options.archive({ ...what, field })
     const { label } = change
@@ -242,9 +258,16 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     if (change.is === 'arrange') return arranging.now(change, design)
     if (change.is === 'restore') return isReturnable(change) ? change : null
     if (change.is === 'add') {
-      if (places.some(({ after }) => after === change.column.after)) return change
-      const draft = { ...seen().draft, after: placeBeside(at, places, columns()) }
-      turnTo('form', { effect: null, draft, said: { is: 'moved' } })
+      const { after, list } = change.column
+      if (!places.some((place) => place.after === after)) {
+        const draft = { ...seen().draft, after: placeBeside(at, places, columns()) }
+        turnTo('form', { effect: null, draft, said: { is: 'moved' } })
+        return null
+      }
+      if (list === undefined || design.lists?.some(({ id }) => id === list) === true) return change
+      const wrong = { at: 'list', rule: 'lost' } as const
+      const draft = { ...seen().draft, list: null }
+      turnTo('form', { effect: null, draft, said: { is: 'wrong', wrong } })
       return null
     }
     const now = all.find(({ field }) => field === change.field)
@@ -288,11 +311,25 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
           return
         }
         const { effect } = result.data
-        const { arranging: held } = seen()
+        const { arranging: held, open: wantedOpen } = seen()
+        const isOfNew = change.is === 'add' && !('kind' in effect)
+        const { open, lost } = stillOpen(wantedOpen, isOfNew ? (effect.outside ?? []) : [])
         const said: Said | null = held?.isCarried === true ? { is: 'carried' } : null
-        asked = { ...what, old: isOfName(effect) ? effect.was : null, counts: countsOf(effect) }
+        // Without what cannot be opened any more it is another request.
+        const less =
+          change.is === 'add' && lost.length > 0
+            ? { id: crypto.randomUUID(), change: { ...change, open: rightsIn(open) } }
+            : {}
+        const again: Said | null = isAgain ? { is: 'again' } : said
+        asked = {
+          ...what,
+          ...less,
+          old: isOfName(effect) ? effect.was : null,
+          counts: countsOf(effect),
+        }
         turnTo('effect', {
-          ...{ effect, said: isAgain ? { is: 'again' } : said },
+          ...{ effect, open },
+          said: lost.length === 0 ? again : { is: 'unopened', roles: lost, isAgain },
           arranging: held && { ...held, isCarried: false },
         })
         // The summary says in how many records it is filled in.
@@ -319,12 +356,12 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
 
   /** What is asked for on the page they are on; what is wrong with it is said there. */
   const described = (): Change | Wrong | null => {
-    const { stage, draft, column, returning, arranging: held } = seen()
+    const { stage, draft, open, column, returning, arranging: held } = seen()
     if (stage === 'layout' && held !== null) return { is: 'arrange', ...held.draft }
     if (stage === 'form') {
       const [wrong, asks] = [wrongIn(draft), columnOf(draft)]
       if (wrong !== null) return { is: 'wrong', wrong }
-      return asks === null ? null : { is: 'add', column: asks }
+      return asks === null ? null : { is: 'add', column: asks, open: rightsIn(open) }
     }
     if (stage === 'name' && returning !== null) {
       const { field } = returning.of
@@ -367,12 +404,23 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     else set({ work: null, isWaiting: false, said: what?.is === 'wrong' ? what : null })
   }
 
+  /** To the form, with the list they are at. */
+  const takeList = (): void => {
+    const { draft, picking: list } = seen()
+    if (list === null) set({ said: { is: 'wrong', wrong: { at: 'list', rule: 'unlisted' } } })
+    else turnTo('form', { draft: { ...draft, list }, picking: null, from: LISTS })
+  }
+
   const askFor = (change: Change): void => {
     set({ work: 'asking', said: null })
     void ask(change, false)
   }
   const next = (): void => {
     if (seen().work !== null) return
+    if (seen().stage === 'lists') {
+      takeList()
+      return
+    }
     const what = described()
     if (what === null) return
     if (what === SAME_NAME) {
@@ -388,6 +436,8 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       set({ said: AS_IT_IS })
       return
     }
+    // Back on the form they are at its top.
+    if (what.is === 'add') set({ from: null })
     askFor(what)
   }
 
@@ -412,6 +462,11 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       if (outcome.data.result === 'applied') finish(outcome.data.change, what)
     } else {
       set({ isUnsettled: false })
+      // The column is as it was when it was asked about: what cannot be opened any more the summary says anew.
+      if (change.is === 'add' && outcome.error.code === 'validation_failed') {
+        await ask(change, true)
+        return
+      }
       if (outcome.error.code !== 'definition_changed') {
         refused(outcome.error, by, change)
         return
@@ -467,6 +522,25 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       const { stage, work, draft } = seen()
       if (stage !== 'form' || work !== null) return
       set({ draft: { ...draft, ...part }, said: null })
+    },
+    showLists: () => {
+      const { stage, work, draft } = seen()
+      if (stage === 'form' && work === null) turnTo('lists', { picking: draft.list })
+    },
+    pickList: (picking) => {
+      const { stage, work } = seen()
+      if (stage === 'lists' && work === null) set({ picking, said: null })
+    },
+    openTo: (role, may) => {
+      const { stage, work, effect, open: before, isUnsettled } = seen()
+      // While it is on its way, or nobody knows whether it was done, another choice would be a second column.
+      if (stage !== 'effect' || work !== null || isUnsettled) return
+      if (asked?.change.is !== 'add' || effect === null || 'kind' in effect) return
+      const open = openedTo(before, effect.outside ?? [], role, may)
+      if (open === before) return
+      const change = { ...asked.change, open: rightsIn(open) }
+      asked = { ...asked, id: crypto.randomUUID(), change }
+      set({ open, said: null })
     },
     show,
     name: (name) => {
@@ -527,7 +601,8 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       const { stage, work, isUnsettled } = seen()
       // It may have been done: another name would be a second change.
       if (work !== null || isUnsettled) return
-      if (stage === 'name') {
+      if (stage === 'lists') turnTo('form', { picking: null, from: LISTS })
+      else if (stage === 'name') {
         turnTo('archived', { returning: null })
         if (desk.isMissed()) void readArchive()
       } else if (stage === 'effect' && asked !== null) toPage(asked.change)
@@ -537,7 +612,8 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       if (work !== null) return
       asked = null
       turnTo('list', {
-        ...{ draft: EMPTY_DRAFT, effect: null, column: null, isUnsettled: false },
+        ...{ draft: EMPTY_DRAFT, picking: null, open: [] },
+        ...{ effect: null, column: null, isUnsettled: false },
         ...{ archive: null, returning: null, arranging: null },
         from: archive === null ? from : ARCHIVED,
       })

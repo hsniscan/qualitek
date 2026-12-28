@@ -56,9 +56,12 @@ test('a column is added for everybody, filled in, and is not shown to another co
     )
     const part = (name: string): Locator =>
       panel(page).locator('.design-part').filter({ hasText: name })
-    await expect(part('Görür ve yazar')).toContainText('Kalite mühendisi')
-    await expect(part('Siz açmadıkça görmez')).toContainText('Taşeron kalite sorumlusu')
-    await expect(part('Siz açmadıkça görmez')).toContainText('Salt okunur')
+    await expect(part('Kendi firmanızda görür ve yazar')).toContainText('Kalite mühendisi')
+    // Nobody opens it to them here (table-kinds.spec.ts): it stays closed.
+    for (const role of ['Taşeron kalite sorumlusu', 'Salt okunur'])
+      await expect(
+        part('Dış firmaların rolleri').getByRole('combobox', { name: role }),
+      ).toHaveValue('')
     await expect(panel(page)).toContainText('paket kurulumu artık geri alınamaz')
     await expect(button(panel(page), 'Herkes için ekle')).toBeEnabled()
     await comeBackToTheTab(engineer)

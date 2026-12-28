@@ -10,7 +10,9 @@ import type {
   DesignColumn,
   LayoutColumn,
   LayoutCounts,
+  ColumnRight,
   NewColumn,
+  OpenColumn,
   RenamedColumn,
   RenameEffect,
   StandingColumn,
@@ -20,16 +22,17 @@ import type {
 } from '../api/views-client.ts'
 import type { Arrangement } from '../grid/columns/arrangement.ts'
 import type { GridColumn } from '../grid/types.ts'
-import { isTyped, type ColumnDraft, type Wrong } from './column-draft.ts'
+import { isTyped, typedText, type ColumnDraft, type Wrong } from './column-draft.ts'
 import { draftOf, isSameDraft, type LayoutAct, type LayoutDraft } from './layout-draft.ts'
+import type { OpenedRole } from './opening.ts'
 
 // What "Tabloyu düzenle" knows and what is said of it (decision 0031); what it does is in design-run.ts.
 
 /**
  * `archived`: the columns that were taken away; `name`: another name for one that comes back; `layout`: the order of the
- * columns, and which of them start hidden.
+ * columns, and which of them start hidden; `lists`: which ready list a new column takes its options from.
  */
-export type Stage = 'list' | 'form' | 'column' | 'archived' | 'name' | 'layout' | 'effect'
+export type Stage = 'list' | 'form' | 'lists' | 'column' | 'archived' | 'name' | 'layout' | 'effect'
 export type Work =
   'asking' | 'adding' | 'renaming' | 'archiving' | 'restoring' | 'arranging' | 'undoing'
 
@@ -37,10 +40,13 @@ export type Work =
 export const ARCHIVED = 'page:archived'
 /** The same: the way to the order of the columns. */
 export const LAYOUT = 'page:layout'
+/** The same on the form: the way to the ready lists. */
+export const LISTS = 'page:lists'
 
 /** What is asked for, one thing at a time: the same one is asked for again under the same id. */
 export type Change =
-  | { readonly is: 'add'; readonly column: NewColumn }
+  /** `open`: to which roles outside the house; it goes only with the agreement. */
+  | { readonly is: 'add'; readonly column: NewColumn; readonly open: readonly OpenColumn[] }
   | { readonly is: 'rename'; readonly field: string; readonly label: string }
   | { readonly is: 'archive'; readonly field: string }
   /** `label`: only where its own name is taken by now. */
@@ -61,6 +67,12 @@ export type Said =
   | { readonly is: 'unknown'; readonly by: Exclude<Work, 'asking'> }
   /** Something else was changed after they were shown the summary: it is another one. */
   | { readonly is: 'again' }
+  /** What they had opened to these roles cannot be given any more. `isAgain`: as with 'again'. */
+  | {
+      readonly is: 'unopened'
+      readonly roles: readonly Pick<OpenedRole, 'role' | 'label'>[]
+      readonly isAgain: boolean
+    }
   /** What it was to stand beside is not there any more. */
   | { readonly is: 'moved' }
   /** The column they had before them is not in the table any more. */
@@ -148,6 +160,10 @@ export interface DesignSeen {
   /** Why it could not be read. */
   readonly unread: ApiError | null
   readonly draft: ColumnDraft
+  /** The ready list they are at, on the page of these; null: none. */
+  readonly picking: string | null
+  /** The roles outside the house the new column is opened to; it stays while they go back to the form. */
+  readonly open: readonly OpenedRole[]
   /** On the last page, and only there. */
   readonly effect: ColumnEffect | RenameEffect | StandingEffect | ArrangeEffect | null
   /** Null: none is open. */
@@ -228,7 +244,9 @@ export interface AskedOf {
 
 export interface DesignRunOptions {
   readonly read: () => Promise<ApiResult<TableDesign>>
-  readonly add: (asked: AskedOf & { readonly column: NewColumn }) => Promise<ApiResult<AddedColumn>>
+  readonly add: (
+    asked: AskedOf & { readonly column: NewColumn; readonly open?: readonly OpenColumn[] },
+  ) => Promise<ApiResult<AddedColumn>>
   /** What the page of a column shows. */
   readonly column: (asked: {
     readonly baseVersionId: string
@@ -271,13 +289,18 @@ export interface DesignRun {
   readonly open: () => void
   readonly begin: () => void
   readonly write: (part: Partial<ColumnDraft>) => void
+  /** Opens the ready lists, from the form. */
+  readonly showLists: () => void
+  readonly pickList: (list: string) => void
+  /** On the summary of a new column: what a role outside the house gets of it; null: nothing. */
+  readonly openTo: (role: string, may: ColumnRight | null) => void
   /** Opens the page of a column. */
   readonly show: (place: string) => void
   /** What stands in the box of its name, or of the new one of a column that comes back. */
   readonly name: (name: string) => void
   /** Reads what its page shows, after an error. */
   readonly readColumn: () => void
-  /** Asks what it would do: the new column, or the new name. */
+  /** Asks what it would do: the new column, or the new name. From the ready lists: back to the form with the one they are at. */
   readonly next: () => void
   /** Asks what it would do to take away the column whose page they are on. */
   readonly remove: () => void
@@ -296,7 +319,7 @@ export interface DesignRun {
   /** Asks what it would do to hide the column whose page they are on for everybody, or to show it again. */
   readonly turnForAll: () => void
   readonly agree: () => void
-  /** From the summary to where it was asked for, and from the new name to the list of those taken away. */
+  /** From the summary to where it was asked for, from the ready lists to the form, and from the new name to the list. */
   readonly back: () => void
   /** Back to the list; what was typed is let go. */
   readonly drop: () => void
@@ -323,7 +346,7 @@ export function kindOf({ effect, column, returning, arranging }: DesignSeen): Ch
 /** What they typed on the page they are on and would be missed; empty: nothing. */
 export function typedIn({ draft, column, returning }: DesignSeen): string {
   const box = returning ?? column
-  if (box === null) return isTyped(draft) ? draft.label.trim() : ''
+  if (box === null) return typedText(draft)
   const name = box.name.trim()
   return name === box.given.trim() ? '' : name
 }
@@ -332,4 +355,8 @@ export const isRearranged = ({ arranging }: DesignSeen): boolean =>
   arranging !== null && !isSameDraft(arranging.draft, draftOf(arranging.layout))
 /** It does not go without a question. */
 export const isKept = (seen: DesignSeen): boolean =>
-  typedIn(seen) !== '' || isRearranged(seen) || seen.isUnsettled
+  typedIn(seen) !== '' ||
+  isTyped(seen.draft) ||
+  seen.open.length > 0 ||
+  isRearranged(seen) ||
+  seen.isUnsettled

@@ -70,6 +70,25 @@ export const EFFECT: ColumnEffect = {
   hidden: [role('d', 'Taşeron')],
   ...{ isRuleTable: false, endsInstallUndo: false },
 }
+/** With roles outside the house: one that writes, one that only reads, and one this person can give nothing. */
+export const OPENABLE: ColumnEffect = {
+  ...EFFECT,
+  hidden: [role('d', 'Taşeron'), role('e', 'İşveren'), role('f', 'Gözetim')],
+  outside: [
+    { ...role('f', 'Gözetim'), reach: 'assigned', may: [], gets: 'nothing' },
+    { ...role('d', 'Taşeron'), reach: 'own', may: ['see', 'write'], gets: 'nothing' },
+    { ...role('e', 'İşveren'), reach: 'all', may: ['see'], gets: 'nothing' },
+  ],
+}
+/** Ready lists a new column can take its options from, in no order. */
+export const READY_LISTS: NonNullable<TableDesign['lists']> = [
+  { id: 'wear', label: named('Yıpranma'), options: ['Az', 'Orta', 'Çok'].map(named) },
+  { id: 'answers', label: named('Cevaplar'), options: ['Kabul', 'Ret'].map(named) },
+  {
+    ...{ id: 'faults', label: named('Çizik türleri') },
+    options: ['Ezik', 'Pas', 'Kopuk', 'Işıksız', 'Gürültü'].map(named),
+  },
+]
 /** Of a column that is taken away, or comes back. */
 export const standing = (
   kind: StandingEffect['kind'],

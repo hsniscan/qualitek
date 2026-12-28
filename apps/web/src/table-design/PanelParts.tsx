@@ -78,7 +78,7 @@ interface ButtonsProps {
   readonly onUnname: () => void
   readonly onLeave: () => void
   readonly onNext: (event: { readonly preventDefault: () => void }) => void
-  /** From the order of the columns to the summary. */
+  /** From the order of the columns to the summary, and from the ready lists to the form. */
   readonly onArranged: () => void
 }
 
@@ -99,11 +99,16 @@ export function Buttons(props: ButtonsProps): ReactElement {
         {say('back')}
       </button>
     )
-  if (stage === 'layout')
+  if (stage === 'layout' || stage === 'lists')
     return (
       <>
-        <button type="button" className="button-secondary" aria-disabled={isShut} onClick={onDrop}>
-          {say('cancel')}
+        <button
+          type="button"
+          className="button-secondary"
+          aria-disabled={isShut}
+          onClick={stage === 'lists' ? onBack : onDrop}
+        >
+          {say(stage === 'lists' ? 'back' : 'cancel')}
         </button>
         <button
           type="button"
@@ -111,7 +116,7 @@ export function Buttons(props: ButtonsProps): ReactElement {
           aria-disabled={isShut}
           onClick={props.onArranged}
         >
-          {say('next')}
+          {say(stage === 'lists' ? 'lists_use' : 'next')}
         </button>
       </>
     )

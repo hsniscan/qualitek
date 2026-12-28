@@ -358,6 +358,156 @@ button.design-row {
   flex: none;
 }
 
+/* ---- What is chosen in a new column ---- */
+.lists-top p {
+  margin: 0 0 var(--space-2);
+  line-height: 21px;
+}
+
+label.design-row {
+  cursor: pointer;
+}
+
+label.design-row.is-on {
+  background: var(--color-selected);
+}
+
+label.design-row input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+/* The ready list that was chosen, with the way to another one. */
+.design-picked {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+}
+
+.design-picked > div {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.design-picked p {
+  margin: 0;
+}
+
+.design-picked .design-small {
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.design-picked .button-secondary {
+  flex: none;
+  padding: 0 var(--space-3);
+}
+
+.design-title {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+
+.option-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option-row {
+  position: relative;
+  padding-bottom: var(--space-2);
+  background: var(--color-surface);
+}
+
+.option-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.option-line .input-row {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.option-line .option-remove {
+  flex: none;
+}
+
+button.layout-grip {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+}
+
+.option-add {
+  padding: 0;
+}
+
+/* ---- What other companies get of a new column ---- */
+.design-roles {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.design-roles li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 42px;
+  margin-inline: calc(-1 * var(--space-2));
+  padding: 3px var(--space-2);
+  border-top: var(--line);
+}
+
+.design-roles li:first-child {
+  border-top: 0;
+}
+
+.design-roles li.is-open {
+  background: var(--color-selected);
+}
+
+.design-roles label {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-weight: var(--weight-body);
+  overflow-wrap: anywhere;
+}
+
+.design-roles .input-row,
+.design-closed {
+  flex: none;
+  width: 158px;
+}
+
+.design-roles select {
+  height: 34px;
+  font-size: var(--text-sm);
+}
+
+.design-closed {
+  padding-inline: var(--space-3);
+  color: var(--color-text-2);
+  font-size: var(--text-sm);
+}
+
+.design-about-role {
+  margin: var(--space-3) 0 0;
+}
+
 /* ---- The order of the columns for everybody ---- */
 .layout-top {
   padding-bottom: var(--space-2);
@@ -514,22 +664,22 @@ button.design-row {
   height: 16px;
 }
 
-.layout-list.is-dragging,
-.layout-list.is-dragging .layout-grip {
+:is(.layout-list, .option-list).is-dragging,
+:is(.layout-list, .option-list).is-dragging .layout-grip {
   cursor: grabbing;
   user-select: none;
   -webkit-user-select: none;
 }
 
 /* The row goes with the pointer, over the others, which stay where they are: the line shows where it goes. */
-.layout-row.is-dragged {
+:is(.layout-row, .option-row).is-dragged {
   z-index: 1;
   background: var(--color-accent-subtle);
   transform: translateY(var(--dragged, 0));
 }
 
-.layout-row.is-line-before::before,
-.layout-row.is-line-after::after {
+:is(.layout-row, .option-row).is-line-before::before,
+:is(.layout-row, .option-row).is-line-after::after {
   position: absolute;
   z-index: 2;
   right: 0;
@@ -539,16 +689,16 @@ button.design-row {
   content: '';
 }
 
-.layout-row.is-line-before::before {
+:is(.layout-row, .option-row).is-line-before::before {
   top: -2px;
 }
 
-.layout-row.is-line-after::after {
+:is(.layout-row, .option-row).is-line-after::after {
   bottom: -2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .layout-row.is-dragged {
+  :is(.layout-row, .option-row).is-dragged {
     transform: none;
   }
 }
@@ -631,6 +781,15 @@ button.design-row {
   .layout-line .layout-move {
     min-width: 44px;
   }
+
+  .option-line .option-remove {
+    width: 44px;
+    height: 44px;
+  }
+
+  .design-roles select {
+    height: 44px;
+  }
 }
 
 /* System colours replace backgrounds: the edge says which one is chosen. */
@@ -640,8 +799,8 @@ button.design-row {
     outline-offset: -2px;
   }
 
-  .layout-row.is-line-before::before,
-  .layout-row.is-line-after::after {
+  :is(.layout-row, .option-row).is-line-before::before,
+  :is(.layout-row, .option-row).is-line-after::after {
     background: Highlight;
     forced-color-adjust: none;
   }

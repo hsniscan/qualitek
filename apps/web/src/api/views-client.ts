@@ -509,7 +509,7 @@ export type ColumnEffect = z.infer<typeof effectSchema>
 export type AppliedColumn = z.infer<typeof appliedSchema>['change']
 export type AddedColumn = z.infer<typeof addedSchema>
 
-export type ColumnType = 'text' | 'number' | 'date' | 'boolean'
+export type ColumnType = 'text' | 'number' | 'date' | 'boolean' | 'choice' | 'user' | 'party'
 /** A column somebody asks for: what it is, and never what it is called by inside. */
 export interface NewColumn {
   readonly label: string
@@ -519,6 +519,15 @@ export interface NewColumn {
   readonly unit?: string
   readonly decimals?: number
   readonly happened?: true
+  /** Of 'choice', one of the two: a list of `lists`, or the names of its own options. */
+  readonly list?: string
+  readonly options?: readonly string[]
+}
+export type ColumnRight = z.infer<typeof columnRightSchema>
+/** What a role outside the house gets of a new column; one that is not named gets nothing. */
+export interface OpenColumn {
+  readonly role: string
+  readonly may: ColumnRight
 }
 
 export interface ViewsClient {
@@ -552,6 +561,8 @@ export interface ViewsClient {
       readonly baseVersionId: string
       readonly column: NewColumn
       readonly confirmed: boolean
+      /** Only with `confirmed`, and with one role at least: which can be opened the summary says. */
+      readonly open?: readonly OpenColumn[]
     },
   ): Promise<ApiResult<AddedColumn>>
   /**
