@@ -1,8 +1,9 @@
 name: CI
 
 # Every job runs next to the others and each test runs once; "All checks" says whether the whole run
-# is good. A pull request that changes nothing but text (docs/, *.md) only has its format checked:
-# main runs everything after every merge.
+# is good. A pull request that changes nothing but text (*.md at the top, in docs/ and in .claude/)
+# only has its format checked, and one that touches nothing the Python tools read goes without them.
+# main runs everything after every merge, and nightly.yml the random tests for longer.
 on:
   push:
     branches: [main]
@@ -22,21 +23,28 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.look.outputs.code }}
+      tools: ${{ steps.look.outputs.tools }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # Anything that is not plain text counts as code, and so does a comparison that fails.
+      # code: anything that is not plain text. tools: what check:py and check:parity read, and what
+      # they run on. Without a comparison (a push, or one that fails) both are true.
       - id: look
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           code=true
-          if [ -n "$BASE" ] && files=$(git diff --name-only "$BASE"...HEAD) && [ -n "$files" ]; then
-            if ! grep -qvE '^(docs/.*|[^/]*)\.md$' <<< "$files"; then code=false; fi
+          tools=true
+          text='^((docs|\.claude)/.*|[^/]*)\.md$'
+          read='^(schema|packages|tools|libs/definition|scripts|apps/api/src/test-support/published|\.github)/'
+          read+='|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc)$|(^|/)tsconfig[^/]*\.json$'
+          # --no-renames: a file moved out of one of these folders is named where it was as well.
+          if [ -n "$BASE" ] && files=$(git diff --no-renames --name-only "$BASE"...HEAD) && [ -n "$files" ]; then
+            if ! grep -qvE "$text" <<< "$files"; then code=false; fi
+            if [ "$code" = false ] || ! grep -qE "$read" <<< "$files"; then tools=false; fi
           fi
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "code=$code"
+          printf 'code=%s\ntools=%s\n' "$code" "$tools" | tee -a "$GITHUB_OUTPUT"
 
   format:
     name: Format
@@ -69,7 +77,7 @@ jobs:
       - run: pnpm run build
 
   unit:
-    name: Unit tests
+    name: Unit tests (libraries, scripts)
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -81,15 +89,48 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Those of the API run once, with its database tests, in the job below.
-      - run: pnpm -r --filter '!@qualitek/api' run test
+      # Those of the API run once, with its database tests, and those of the web app in the job below.
+      - run: pnpm -r --filter '!@qualitek/api' --filter '!@qualitek/web' run test
       - run: pnpm exec vitest run --dir scripts
 
-  database:
-    name: Database tests
+  web:
+    name: Web tests (${{ matrix.part }} of 2)
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The two longest random tests: main takes as many seeds as the tests themselves say, and
+      # nightly.yml many more.
+      - name: Fewer seeds in a pull request
+        if: github.event_name == 'pull_request'
+        run: printf 'SEEDS=4\nPHONE_SEEDS=4\n' >> "$GITHUB_ENV"
+      - run: pnpm --filter @qualitek/web run test --shard=${{ matrix.part }}/2
+
+  database:
+    name: Database tests (${{ matrix.part.name }})
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    # Side by side, each with a PostgreSQL of its own. Within a part the files run one after another:
+    # the application role is shared by the whole server.
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: db, run: '@qualitek/db run test:db' }
+          - { name: engine 1 of 2, run: '@qualitek/engine run test:db --shard=1/2' }
+          - { name: engine 2 of 2, run: '@qualitek/engine run test:db --shard=2/2' }
     services:
       # Credentials match .env.example, which test:db copies to .env (with a generated APP_SECRET).
       # The API tests set their own APP_ORIGIN and secret.
@@ -115,14 +156,19 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node scripts/ensure-env.ts
-      - run: pnpm --filter @qualitek/db run test:db
-      - run: pnpm --filter @qualitek/engine run test:db
+      - run: pnpm --filter ${{ matrix.part.run }}
 
   api:
-    name: API tests (unit, database, coverage)
+    name: API tests (${{ matrix.part }} of 2)
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Unit and database tests with coverage, in two parts like those above. The table of coverage each
+    # one prints is that of its own tests; no threshold hangs on it.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     services:
       # Credentials match .env.example, which test:db copies to .env (with a generated APP_SECRET).
       # The API tests set their own APP_ORIGIN and secret.
@@ -148,13 +194,43 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node scripts/ensure-env.ts
-      - run: pnpm --filter @qualitek/api run test:coverage
+      - run: pnpm --filter @qualitek/api run test:coverage --shard=${{ matrix.part }}/2
 
   definition:
-    name: Definition checks, parity, package lock
+    name: Definition checks, package lock
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check:definition
+      # The checkout above has only the last commit; check:packages compares the lock file with the
+      # one on main (decision 0012 §1). A pull request fetches main. On a push the pushed commit is
+      # main: fetching could bring a later one, and this commit would fail for rows it cannot have.
+      - name: Fetch main for the lock file comparison
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags --depth=1 origin main
+      - name: Compare a pushed main with itself
+        if: github.event_name == 'push'
+        run: git update-ref refs/remotes/origin/main "$GITHUB_SHA"
+      - run: pnpm run check:packages
+
+  python:
+    # The reference tools in Python, and the TypeScript library held against them.
+    name: Python tools (${{ matrix.check }})
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.tools == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ['check:py', 'check:parity']
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -167,19 +243,7 @@ jobs:
           python-version: '3.14'
       - run: python -m pip install jsonschema==4.26.0
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run check:py
-      - run: pnpm run check:definition
-      - run: pnpm run check:parity
-      # The checkout above has only the last commit; check:packages compares the lock file with the
-      # one on main (decision 0012 §1). A pull request fetches main. On a push the pushed commit is
-      # main: fetching could bring a later one, and this commit would fail for rows it cannot have.
-      - name: Fetch main for the lock file comparison
-        if: github.event_name == 'pull_request'
-        run: git fetch --no-tags --depth=1 origin main
-      - name: Compare a pushed main with itself
-        if: github.event_name == 'push'
-        run: git update-ref refs/remotes/origin/main "$GITHUB_SHA"
-      - run: pnpm run check:packages
+      - run: pnpm run ${{ matrix.check }}
 
   browser-tests:
     # The whole product in a real browser (decision 0016).
@@ -266,13 +330,30 @@ jobs:
     name: All checks
     runs-on: ubuntu-latest
     if: always()
-    needs: [changes, format, static, unit, database, api, definition, browser-tests, compose-smoke]
+    needs:
+      - changes
+      - format
+      - static
+      - unit
+      - web
+      - database
+      - api
+      - definition
+      - python
+      - browser-tests
+      - compose-smoke
     steps:
-      # A job may be skipped only where nothing but text changed.
+      # A job may be skipped only where nothing but text changed, and "python" also where nothing it
+      # reads did. "changes" and "format" never are.
       - env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -e '
-            .changes.outputs.code as $code
-            | all(.[]; .result == "success" or ($code == "false" and .result == "skipped"))
+            .changes.outputs as $changed
+            | to_entries
+            | all(.[];
+                .value.result == "success"
+                or (.value.result == "skipped" and (
+                  ($changed.code == "false" and .key != "changes" and .key != "format")
+                  or ($changed.tools == "false" and .key == "python"))))
           ' <<< "$NEEDS"

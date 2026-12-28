@@ -1,0 +1,124 @@
+name: Nightly
+
+# The random tests for longer than a pull request can wait for, and from other seeds every night. The
+# step "The seeds of this run" says which: set the same variables to have the same run again. A failed
+# test names its own seed. Nothing waits for this run, and nothing is merged because of it.
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+
+jobs:
+  changes:
+    name: Anything new on main
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.look.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Two hours more than a day: GitHub often starts a scheduled run late. By hand it always runs.
+      - id: look
+        run: |
+          new=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ -z "$(git log -1 --since='26 hours ago' --format=%h)" ]; then new=false; fi
+          echo "new=$new" | tee -a "$GITHUB_OUTPUT"
+
+  # In both jobs the numbers fit the time limits written in the tests, and each job takes about a
+  # quarter of an hour. The files are those that take a number from outside, so a new one comes along.
+  web:
+    name: Random tests of the web app
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.new == 'true'
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The number of the run moves them on. OWN_RUNS has no beginning to set: it is only longer.
+      - name: The seeds of this run
+        run: |
+          n=$GITHUB_RUN_NUMBER
+          tee -a "$GITHUB_ENV" <<END
+          SEEDS=$((n * 48 + 1))-$((n * 48 + 48))
+          PHONE_SEEDS=$((n * 96 + 1))-$((n * 96 + 96))
+          TYPING_FROM=$((n * 300 + 1))
+          TYPING_RUNS=300
+          UNDO_FROM=$((n * 20000 + 1))
+          UNDO_RUNS=20000
+          CHAIN_FROM=$((n * 60000 + 1))
+          CHAIN_RUNS=60000
+          QUEUE_FROM=$((n * 15000 + 1))
+          QUEUE_RUNS=15000
+          BIN_SEED=$((n * 40000 + 1))
+          BIN_RUNS=40000
+          OWN_RUNS=50000
+          END
+      - working-directory: apps/web
+        run: |
+          files=$(git grep -l "process.env\['" -- 'src/*.test.ts' 'src/*.test.tsx')
+          pnpm exec vitest run $files
+
+  engine:
+    name: Random tests of the engine
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.new == 'true'
+    timeout-minutes: 40
+    services:
+      # As in ci.yml: the credentials match .env.example.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: qualitek
+          POSTGRES_PASSWORD: change-me-local-only
+          POSTGRES_DB: qualitek
+        ports:
+          - 54320:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U qualitek -d qualitek"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/ensure-env.ts
+      # Only FILL has a beginning to set; the others always begin at the first and go further.
+      - name: The seeds of this run
+        run: |
+          n=$GITHUB_RUN_NUMBER
+          tee -a "$GITHUB_ENV" <<END
+          FILL_FROM=$((n * 200 + 1))
+          FILL_WORLDS=200
+          UNDO_WORLDS=120
+          OPERATION_WORLDS=12
+          NEAR_WORLDS=200
+          COLUMN_ROUNDS=160
+          END
+      - working-directory: libs/engine
+        run: |
+          files=$(git grep -l "process.env\['" -- 'tests/*.db.test.ts')
+          pnpm exec vitest run --config vitest.db.config.ts $files
+      - if: always()
+        working-directory: libs/engine
+        run: |
+          files=$(git grep -l "process.env\['" -- 'tests/*.test.ts' ':!*.db.test.ts')
+          pnpm exec vitest run $files
