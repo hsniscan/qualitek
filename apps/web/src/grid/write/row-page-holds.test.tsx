@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
 import { query, resizeGrid, setupGrid, text } from '../test-support.tsx'
 import type { GridColumn } from '../types.ts'
+import { giving, GIVING } from './test-given.ts'
 import { PLANTING } from './test-groups.tsx'
 import { openingView, type OpeningTable } from './test-opening.tsx'
 import {
@@ -96,6 +97,24 @@ describe('a field that is wrong keeps the row, though the record could do withou
     await settle()
     expect(values(woods)).toEqual([saved])
     expect(sign(0)).toBeUndefined()
+  })
+
+  it('dropped, what they had typed there before stands again, not what the drawing gives, and is saved', async () => {
+    const woods = await openPhone({ view: GIVING, added: giving() })
+    add()
+    fill('Bölge', 'C-1')
+    await settle()
+    fill('Ağaç no', 'W07')
+    expect(says('Boy')).toBe('12 m')
+    fill('Boy', '7')
+    fill('Boy', 'geniş')
+    openField('Boy')
+    expect(sheet()?.textContent).toContain('Eski değer duruyor: 7 m. “Vazgeç” ona döner.')
+    tap(sheet(), 'Vazgeç')
+    expect(says('Boy')).toBe('7 m')
+    tap(page(), 'Kaydet')
+    await settle()
+    expect(values(woods)).toMatchObject([{ plot_of: { id: 'c1' }, height: 7 }])
   })
 
   it.each(['with the page open', 'after "Kaydet"', 'after "Tabloda dursun"'])(

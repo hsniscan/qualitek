@@ -1,6 +1,7 @@
 import { isWeighty, spotKey, type CellSpot } from './cell-spot.ts'
 import { folded, isCarriedOnly, isDraft, type Draft } from './drafts.ts'
-import { isUnsure, listed } from './pending-fate.ts'
+import { unwritten } from './goes-with.ts'
+import { isUnsure, listed, withoutEmptying } from './pending-fate.ts'
 import {
   fresh,
   isTypedCell,
@@ -46,12 +47,31 @@ export interface CameApart {
 }
 
 /**
- * The opening of a record was refused. Null: no cell comes apart from it, and it is refused as ever; so also where
- * nothing the person has typed would be left in the row.
+ * Another drawing was typed into a row that was on its way, and what goes with it (goes-with.ts) was to be written in a
+ * column that is gone. Nobody has typed that: it goes without a word, and the drawing is written with the rest.
+ */
+function withoutGoneEmpties(
+  queue: Queue,
+  one: Pending,
+  unknown: NonNullable<Trouble['fields']>,
+): CameApart | null {
+  const isGone = (spot: CellSpot): boolean =>
+    mayComeApart({ spot }) && unknown.some((field) => isOf(spot, field))
+  if (one.request === null || one.empties?.some(isGone) !== true) return null
+  const { empties = [], ...rest } = unwritten(queue, one)
+  const left = empties.filter((spot) => !isGone(spot))
+  const bare: Pending = { ...rest, ...fresh, empties: left, phase: 'waiting' }
+  return { queue: withoutEmptying(queue, one, bare), apart: [] }
+}
+
+/**
+ * A write was refused. Null: no cell comes apart from it, and it is refused as ever; so also where nothing the person
+ * has typed would be left in a new row.
  */
 export function cameApart(queue: Queue, one: Pending, { fields }: Trouble): CameApart | null {
-  if (!isDraft(one) || one.request === null) return null
   const unknown = (fields ?? []).filter(({ code }) => code === CODE)
+  if (!isDraft(one)) return withoutGoneEmpties(queue, one, unknown)
+  if (one.request === null) return null
   const gone = one.cells.filter(({ spot }) => unknown.some((field) => isOf(spot, field)))
   const rest = one.cells.filter((cell) => !gone.includes(cell))
   const isLeft = one.draft.isAccepted === true || rest.some(isTypedCell)

@@ -508,6 +508,63 @@ describe('another drawing', () => {
     ])
   })
 
+  /** The server when these columns are gone. */
+  const without =
+    (gone: ReadonlySet<string>): NonNullable<WoodsOptions['refuses']> =>
+    (changes) => {
+      const fields = Object.keys(changes)
+        .filter((path) => gone.has(path))
+        .map((path) => ({ path, code: 'unknown_field' }))
+      return fields.length === 0 ? undefined : { code: 'unknown_field', recordRefusal: { fields } }
+    }
+
+  it.each([
+    ['gives something to', 'C-1', { height: 12, ...keeper('h1') }, keeper('h1'), 'H-1'],
+    ['empties', 'C-3', { height: null }, {}, ''],
+  ])(
+    'is written into a row that was on its way also when a column that it %s is taken away',
+    async (_what, plot, more, rest, guard) => {
+      const slow = slowly()
+      const gone = new Set<string>()
+      const woods = await first(
+        'C-2',
+        openGiving({
+          beforeNew: slow.wait,
+          refuses: without(gone),
+        }),
+      )
+      await away()
+      await put(0, 'Bölge', plot)
+      gone.add('height')
+      await slow.go()
+      const own = { plot_of: { id: plot === 'C-1' ? 'c1' : 'c3' } }
+      expect(woods.sent.map(({ changes }) => changes)).toEqual([
+        { ...own, ...more },
+        { ...own, ...rest },
+      ])
+      expect(new Set(woods.sent.map(({ requestId }) => requestId)).size).toBe(2)
+      // They have typed nothing into it: nothing is listed, and the row shows what the record has.
+      expect([lines(), shown()]).toEqual([[], [plot, '30 m', guard]])
+    },
+  )
+
+  it('keeps in the list what they have typed into a column that is then taken away', async () => {
+    const slow = slowly()
+    const gone = new Set<string>()
+    const woods = await first('C-2', openGiving({ beforeNew: slow.wait, refuses: without(gone) }))
+    await away()
+    await put(0, 'Bölge', 'C-1')
+    await put(0, 'Boy', '9')
+    gone.add('height')
+    await slow.go()
+    expect(woods.sent.map(({ changes }) => changes)).toEqual([
+      { plot_of: { id: 'c1' }, ...keeper('h1') },
+      { height: 9 },
+    ])
+    expect(lines()).toHaveLength(1)
+    expect(lines()[0]).toContain('9')
+  })
+
   it('changes nothing beside it once the row is saved', async () => {
     const woods = await first('C-1')
     await away()

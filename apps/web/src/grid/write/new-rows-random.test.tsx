@@ -192,6 +192,11 @@ class Planter {
   readonly #under = new Map<string, Shown>()
   /** What could be read there last: a text that cannot be is listed, and does not take back what waits. */
   readonly #readable = new Map<string, Shown>()
+  /**
+   * What they have typed into a cell and left there, one after the other. Each of them may be saved in its turn: a rule
+   * goes by what stood there when something else of the row was typed in between (decision 0030, 4a).
+   */
+  readonly #turns = new Map<string, string[]>()
   /** Of rows that are in the list by now. */
   readonly #last = new Map<string, Row>()
   #held: (() => void)[] = []
@@ -442,6 +447,26 @@ class Planter {
     if (name !== 'Boy' || plot === undefined || this.#typed.has(`${id} Boy`)) return false
     return this.#givenIn(textOf('Bölge', plot)) === textOf('Boy', height)
   }
+  /** It was typed and left there before what stands there now, which goes after it; and none that is older follows. */
+  #isInTurn(
+    id: string,
+    name: Name,
+    value: unknown,
+    later: readonly { changes: object }[],
+  ): boolean {
+    const turns = this.#turns.get(`${id} ${name}`) ?? []
+    const at = turns.indexOf(textOf(name, value))
+    if (at === -1) return false
+    turns.splice(0, at + 1)
+    const waits = this.#woods.writes.seen().cellAt(id, { field: FIELDS[name] })
+    const isWaiting = waits !== undefined && waits.text === turns.at(-1)
+    return isWaiting || later.some(({ changes }) => Object.hasOwn(changes, FIELDS[name]))
+  }
+  #noteTurn(cell: string, text: string, isOwn: boolean, isUndone: boolean): void {
+    const turns = this.#turns.get(cell) ?? []
+    if (!isOwn) this.#turns.delete(cell)
+    else if (turns.at(-1) !== text) this.#turns.set(cell, isUndone ? [text] : [...turns, text])
+  }
   #noteUnder(now: Screen): void {
     const before = new Map(this.#under)
     this.#under.clear()
@@ -461,6 +486,8 @@ class Planter {
     if (row !== null && done !== undefined) this.#meant.set(row, done)
     this.#noteUnder(now)
     const { opened, sent } = this.#woods
+    const laterOf = (id: string, at: number): typeof sent =>
+      sent.slice(at + 1).filter(({ record }) => record === id)
     for (const { id, requestId, values } of opened.slice(this.#openings)) {
       const body = JSON.stringify([id, values])
       const before = this.#requests.get(requestId)
@@ -474,7 +501,7 @@ class Planter {
       if (this.#dropped.has(id)) this.#fail(`${id} was opened, and was thrown away`)
     }
     this.#openings = opened.length
-    for (const { record, changes, requestId } of sent.slice(this.#changes)) {
+    for (const [i, { record, changes, requestId }] of sent.slice(this.#changes).entries()) {
       // The same once more, as it had no answer: it is what stood there when it was sent first.
       const body = JSON.stringify([record, changes])
       const before = this.#requests.get(requestId)
@@ -489,7 +516,8 @@ class Planter {
             this.#stoodUnder(record, name, value, now) ||
             this.#stoodReadable(record, name, value, now) ||
             this.#isTypedOver(record, name, changes, now) ||
-            this.#isOfPlot(record, name, changes))
+            this.#isOfPlot(record, name, changes) ||
+            this.#isInTurn(record, name, value, laterOf(record, this.#changes + i)))
         if (!isTheirs)
           this.#fail(`${field} of ${record} became ${JSON.stringify(value)}: that stood not there`)
       }
@@ -502,13 +530,14 @@ class Planter {
     if (!isUndone && !isLate) this.#checkOthers(row, now)
     for (const [id, cells] of now) {
       const typed = NAMES.filter((name) => {
-        const { text, isCarried, isOpen } = cells[name]
+        const { text, isCarried, isOpen, isRefused } = cells[name]
         const cell = `${id} ${name}`
         // Opened and nothing typed: what they had typed there before still stands in it.
         if (isOpen) return this.#typing === id || this.#typed.has(cell)
         const isOwn = !isCarried && text !== '' && text !== 'zorunlu'
         if (isOwn) this.#typed.add(cell)
         else this.#typed.delete(cell)
+        if (!isRefused) this.#noteTurn(cell, text, isOwn, isUndone || isLate)
         return isOwn
       })
       if (typed.length > 0 || this.#accepted.has(id)) this.#begun.add(id)
@@ -853,6 +882,7 @@ class Planter {
       .seen()
       .newRows.filter(({ openedAt }) => openedAt === null)
       .map(({ record }) => record)
+    const apart = this.#apart()
     this.#note(key === 'z' ? 'Geri al' : 'Yinele')
     this.counts.undone += 1
     press(key, { ctrlKey: true })
@@ -870,8 +900,30 @@ class Planter {
     this.#look(null, true)
     await settle()
     this.#look(null, true)
+    this.#noteApart(apart, key)
     // Else it would seldom come back: whatever is typed next takes that away.
     if (isDeleting && this.#rollUndo(2) === 0) await this.#undo('y')
+  }
+
+  /** The cells that are listed by themselves, as their columns are gone. */
+  #apart(): ReadonlySet<string> {
+    const { problems } = this.#woods.writes.seen()
+    return new Set(
+      problems.flatMap(({ record, cells }) =>
+        cells.flatMap(({ spot, isApart }) => {
+          const name = NAMES.find((one) => FIELDS[one] === spot.field)
+          return isApart === true && name !== undefined ? [`${record} ${name}`] : []
+        }),
+      ),
+    )
+  }
+  /** One press takes one of them back (decision 0024, section 5), or lists it again; also of a row that is in the list. */
+  #noteApart(before: ReadonlySet<string>, key: 'y' | 'z'): void {
+    const now = this.#apart()
+    const gone = [...before].filter((cell) => !now.has(cell))
+    if (gone.length > (key === 'z' ? 1 : 0)) this.#fail(`one press has taken ${gone.join()} back`)
+    for (const cell of gone) this.#typed.delete(cell)
+    for (const cell of now) this.#typed.add(cell)
   }
 
   /** It comes with the press or not at all, and a letter does not answer it. */

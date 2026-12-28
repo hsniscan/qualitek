@@ -152,7 +152,7 @@ export function stoodAlready(queue: Queue, one: Pending): Queue {
 }
 
 /** What would have been emptied with it (goes-with.ts) stands there still, also for what was typed there since. */
-const withoutEmptying = (queue: Queue, one: Pending, bare: Pending): Queue =>
+export const withoutEmptying = (queue: Queue, one: Pending, bare: Pending): Queue =>
   one.cells
     .filter(({ spot }) => !has(bare, one.record, spotKey(spot)))
     .reduce<Queue>((all, { spot, bases }) => {
