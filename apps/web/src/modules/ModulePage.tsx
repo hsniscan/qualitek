@@ -120,6 +120,8 @@ export function ModulePage(props: ModulePageProps): ReactElement {
       {...{ t, locale, clients, projectId, person, onRights, onOtherPerson }}
       {...{ timeZone, onSignInAgain }}
       viewId={id}
+      moduleId={module?.id ?? null}
+      card={id === view?.id ? card : null}
       isGone={id !== view?.id}
       description={id === view?.id ? description : null}
     />

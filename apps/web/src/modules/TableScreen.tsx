@@ -20,6 +20,7 @@ import { OpenRecord } from '../grid/open-record.ts'
 import type { WasInRef } from '../grid/use-return.ts'
 import type { TypedEarly } from '../grid/writing.ts'
 import type { Locale, Translate } from '../messages.ts'
+import type { CardAt } from '../routing/routing.ts'
 import { StandingStrip } from '../standing/StandingStrip.tsx'
 import { useStanding, useWrittenByRules } from '../standing/use-standing.ts'
 import { ClockIcon } from '../ui/icons.tsx'
@@ -44,6 +45,10 @@ export interface TableScreenProps {
   /** Who is signed in here. */
   readonly person: string
   readonly viewId: string
+  /** The section it is opened in; null: that is closed to them by now. */
+  readonly moduleId: string | null
+  /** Beside the table, by the address; null: none. */
+  readonly card: CardAt | null
   /** It was closed to them while it was open: only a window that somebody has typed in is left of it. */
   readonly isGone: boolean
   /** What the section is for; null when its package does not say. */
@@ -129,6 +134,7 @@ export function TableScreen(props: TableScreenProps): ReactElement {
       view={last.view}
       isReading={loaded.kind === 'loading' && !isGone}
       isClosed={isGone || (loaded.kind === 'error' && CLOSED.has(loaded.error.code))}
+      isUnread={loaded.kind === 'error'}
       {...{ onClosedEarly, onRenew }}
     >
       {(windows) =>
@@ -198,7 +204,6 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
           setClearings((times) => times + 1)
         }
       : null
-  const history = useMemo(() => ({ ask: reader.history, timeZone }), [reader, timeZone])
   const hasWindow = adding !== null
   const { kit, writes } = writing
   // Before anybody sees the table: whatever opens a window takes it.
@@ -266,7 +271,8 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         written={written + outdated}
         rowActs={rowActs.acts}
         beside={bin.button}
-        {...{ ...kept, wasInRef, looseRef, newRow, history }}
+        {...{ ...kept, wasInRef, looseRef, newRow }}
+        card={windows.card}
         onArranged={windows.onArranged}
         notice={
           run === null ? (

@@ -28,6 +28,8 @@ export interface CardPanelProps extends Pick<CardHeadProps, 'back' | 'steps' | '
   readonly isFull: boolean
   /** Another number each time the title is to take the focus; 0: the focus stays where it is. */
   readonly focus?: number
+  /** Another number each time the person has done something to the records beside the card: it is read again. */
+  readonly acted?: number
   /** Another record in this card. */
   readonly onOpen: (at: CardAt) => void
   /** The address of a card, from the root of the site. */
@@ -40,12 +42,26 @@ export interface CardPanelProps extends Pick<CardHeadProps, 'back' | 'steps' | '
   readonly isSaving: boolean
   /** What the record that was read is called. It must keep its identity. */
   readonly onNamed: (key: string) => void
+  /** There is no such record for this person. It too. */
+  readonly onGone?: () => void
 }
 
 /** All that is known of one record, in tabs beside the table (decision 0032). */
 export function CardPanel(props: CardPanelProps): ReactElement | null {
-  const { t, locale, at, reader, version, isFull, focus = 0, hrefOf, onOpen, onNamed } = props
-  const now = useCard(reader, at, version)
+  const {
+    t,
+    locale,
+    at,
+    reader,
+    version,
+    isFull,
+    focus = 0,
+    hrefOf,
+    onOpen,
+    onNamed,
+    onGone,
+  } = props
+  const now = useCard(reader, at, version, props.acted)
   const { layout, record, problem } = now
   const titleId = useId()
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -54,6 +70,10 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
   useEffect(() => {
     if (record !== null && title !== '') onNamed(title)
   }, [record, title, onNamed])
+  const isGone = problem === 'gone'
+  useEffect(() => {
+    if (isGone) onGone?.()
+  }, [isGone, onGone])
 
   useLayoutEffect(() => {
     if (isFull || focus > 0) titleRef.current?.focus()

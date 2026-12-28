@@ -16,6 +16,8 @@ const TALLEST_BODY = 15_000_000
 const FROZEN_SHARE = 0.45
 
 const MERGED_WIDTH = 140
+/** Of what stands beside the frozen columns: a column that can be read. */
+const MIN_REST = 100
 const NARROWEST = 72
 const WIDEST = 280
 
@@ -167,12 +169,15 @@ function bandsOf(
 /**
  * `room`: how wide the table is on screen; 0 while that is not known. `defined`: the columns before
  * somebody hid some. What is folded follows from those, so hiding a column never brings another one out.
+ * `isShared`: a card takes a part of the room. The frozen columns stay what they are then as long as another one has
+ * room beside them: in one they would be other rows, and a new row could not be typed into (decision 0032, section 3).
  */
 export function layoutOf(
   columns: readonly GridColumn[],
   open: ReadonlySet<string>,
   room: number,
   defined: readonly GridColumn[] = columns,
+  isShared = false,
 ): GridLayout {
   const folding = foldingGroups(columns, open)
   const folded = foldedGroups(defined, open)
@@ -189,7 +194,8 @@ export function layoutOf(
     shown.filter(({ frozen }) => frozen !== true),
     false,
   )
-  const merged = apart.length > 1 && room > 0 && widthOf(apart) > room * FROZEN_SHARE
+  const most = isShared ? room - MIN_REST : room * FROZEN_SHARE
+  const merged = apart.length > 1 && room > 0 && widthOf(apart) > most
   const held: readonly PlacedColumn[] = merged
     ? [
         {

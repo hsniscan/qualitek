@@ -3,12 +3,9 @@ import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { RecordHistory, RecordsClient } from '../api/records-client.ts'
 import { askPatiently } from '../modules/patience.ts'
 import type { Lane } from '../modules/request-lane.ts'
+import type { CardAt } from '../routing/routing.ts'
 
-/** A card: which record it is of. */
-export interface CardAt {
-  readonly type: string
-  readonly id: string
-}
+export type { CardAt } from '../routing/routing.ts'
 
 /**
  * What came of a question. `gone`: this person does not see the record, or there is none; the table need not be read

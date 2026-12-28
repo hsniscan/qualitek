@@ -4,7 +4,6 @@ import type { TableView } from '../api/views-client.ts'
 import { filterOf, type SortChoice, type TableQuery } from '../grid/filters/query.ts'
 import type { AskOptions } from '../grid/filters/types.ts'
 import type { AskCell } from '../grid/write/cell-names.ts'
-import type { AskHistory } from '../grid/row-history.ts'
 import type { GridRow, RowSource, RowWrites } from '../grid/types.ts'
 import type { AskDeleted } from '../record-acts/bin-list.ts'
 import { binQuery } from '../record-acts/bin-query.ts'
@@ -58,7 +57,6 @@ export interface TableReader {
   readonly options: AskOptions
   /** What a cell can be set to. */
   readonly cellOptions: AskCell
-  readonly history: AskHistory
   /** The records in the bin, those that were deleted last first. */
   readonly deleted: AskDeleted
 }
@@ -160,24 +158,6 @@ export function tableReader(options: TableReaderOptions): TableReader {
     return { options: found, hasMore, ...(describe === undefined ? {} : { describe }) }
   }
 
-  const history: AskHistory = async (record, before) => {
-    const page = before === undefined ? {} : { before }
-    const turn = { isWanted: isOpen, first: true }
-    const result = await askPatiently(
-      () => others.run(() => records.recordHistory(projectId, recordType, record, page), turn),
-      isOpen,
-    )
-    if (result === null) return never()
-    if (!result.ok) {
-      const { code } = result.error
-      // One record is closed to them: the rest of the table need not be.
-      if (code === 'not_found') return { kind: 'gone' }
-      if (code === 'forbidden') return outdated()
-      // They are not told any more of the change the last page ended with.
-      return { kind: code === 'validation_failed' && before !== undefined ? 'again' : 'failed' }
-    }
-    return result.data.stamp === stamp ? { kind: 'page', page: result.data } : outdated()
-  }
   const deleted: AskDeleted = async (asked) => {
     const page = binQuery(asked)
     const result = await answerOf(
@@ -190,5 +170,5 @@ export function tableReader(options: TableReaderOptions): TableReader {
     if (!result.ok) return result.error.code === 'service_busy' ? 'busy' : null
     return { rows: result.data.rows.map(rowOf), hasMore: result.data.hasMore }
   }
-  return { source, options: optionsOf, cellOptions: optionsOf, history, deleted }
+  return { source, options: optionsOf, cellOptions: optionsOf, deleted }
 }

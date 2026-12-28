@@ -4,7 +4,7 @@ import { HEADING } from './keys.ts'
 import { drawableRows, type GridLayout } from './layout.ts'
 import { leadBack } from './lead.ts'
 import { isStanding, recordStoodOn } from './row-acts.ts'
-import type { KnownRow, RowCard } from './row-card.ts'
+import type { KnownRow, OpenCard, RowCard } from './row-card.ts'
 import { newName } from './row-name.ts'
 import type { RowsSeen } from './row-store.ts'
 import type { GridRow } from './types.ts'
@@ -26,7 +26,7 @@ export interface RowCardOptions {
 
 export interface RowCardAround {
   /** Null: there is no card. Both keep their identity. */
-  readonly onCard: ((record: GridRow) => void) | null
+  readonly onCard: OpenCard | null
   readonly onHistory: ((record: GridRow) => void) | null
 }
 
@@ -63,17 +63,18 @@ export function useRowCard(options: RowCardOptions): RowCardAround {
   /** The last step was made from the card: it goes there, also when they stood on that row before. */
   const isLed = useRef(false)
 
-  const onCard = useCallback((record: GridRow) => {
-    latest.current.card?.onOpen(record, false)
+  const onCard = useCallback<OpenCard>((record, isBeside) => {
+    latest.current.card?.onOpen(record, false, isBeside !== true)
   }, [])
   const onHistory = useCallback((record: GridRow) => {
-    latest.current.card?.onOpen(record, true)
+    latest.current.card?.onOpen(record, true, true)
   }, [])
 
   // The rows may come and go as they like: only a move of the person is told (use-active-cell.ts). One to a row that is
   // still on its way is told once it is there, and one that is typed along once the cell is closed.
   const stood = useRef<{ readonly move: number; readonly id: string | null }>({ move: 0, id: null })
   const onRow = card?.onRow
+  const inCard = card?.record ?? null
   useEffect(() => {
     const active = now?.active ?? null
     if (onRow === undefined || active === null || active.move === stood.current.move) return
@@ -81,10 +82,13 @@ export function useRowCard(options: RowCardOptions): RowCardAround {
     const record = recordStoodOn(now, writes)
     const { id } = stood.current
     stood.current = { move: active.move, id: record?.id ?? id }
-    if (record === null || (record.id === id && !isLed.current)) return
+    if (record === null) return
+    // The card may have gone elsewhere without them, as with the back button: it comes to the row they go on in.
+    const isAgain = record.id === id && !isLed.current
+    if (isAgain && (inCard === null || inCard === record.id)) return
     isLed.current = false
-    onRow(record)
-  }, [now, writes, onRow])
+    onRow(record, isAgain)
+  }, [now, writes, onRow, inCard])
 
   const step = useCallback((way: 1 | -1): void => {
     const { now: here, card: own, layout, onRequest } = latest.current
@@ -121,6 +125,7 @@ export function useRowCard(options: RowCardOptions): RowCardAround {
     const looks = [...(over?.cells.values() ?? [])].map(({ look }) => look)
     return {
       ...{ id: row.id, place: place + 1, total, version: (over?.row ?? row).version },
+      isGone: over?.isGone === true,
       isSaving: looks.some((look) => look === 'saving' || look === 'waiting'),
       restoring:
         writes === undefined

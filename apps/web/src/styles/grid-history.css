@@ -1,11 +1,11 @@
-/* The history of a row (grid/history/HistoryPanel.tsx): comes with the panel. */
+/* The history of a row (grid/history/HistoryBody.tsx): comes with the card it is read in. */
 
 .history {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-4) var(--space-5);
+  padding: 0 var(--space-4) var(--space-4);
 }
 
 .history-list,

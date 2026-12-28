@@ -1,20 +1,42 @@
 /* The card of a record (card/CardPanel.tsx; decision 0032): comes with it. */
 
-/* As wide as the table beside it lets it be; whether there is room for both the page says. */
+/* As wide as the table beside it lets it be, which keeps 420 pixels; whether there is room for both the page says
+   (modules/use-full-card.ts). It is as high as the page, and the page makes room for it. */
+.content:has(> .record-card:not(.is-full)) {
+  --card-width: clamp(480px, calc(100% - 420px - var(--space-9) - var(--space-4)), 660px);
+
+  position: relative;
+  padding-right: calc(var(--card-width) + var(--space-4));
+}
+
+/* Also while the table is read anew and is not there. */
+.app-shell:has(.record-card) {
+  min-height: 100dvh;
+}
+
 .record-card {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
-  flex: none;
   flex-direction: column;
-  width: clamp(480px, 46vw, 660px);
-  min-height: 0;
+  width: var(--card-width);
+  max-width: none;
   overflow: clip;
-  border: var(--line);
   border-radius: var(--radius-page);
   background: var(--color-page);
   color: var(--color-text);
 }
 
+.record-card:not(.is-full) {
+  box-shadow: 0 0 24px color-mix(in srgb, var(--color-frame) 24%, transparent);
+}
+
 .record-card.is-full {
+  position: fixed;
+  inset: 0;
   width: 100vw;
   max-width: none;
   height: 100dvh;
@@ -140,7 +162,7 @@
 }
 
 .record-head h2 {
-  margin: 0;
+  margin: var(--space-2) 0 0;
   overflow-wrap: anywhere;
 }
 
@@ -159,7 +181,7 @@
   display: flex;
   flex: none;
   gap: var(--space-5);
-  padding: var(--space-1) var(--space-5) 0;
+  padding: var(--space-2) var(--space-5) 0;
   overflow-x: auto;
   border-bottom: var(--line);
   background: var(--color-surface);
@@ -438,7 +460,9 @@
   text-decoration: line-through;
 }
 
-/* The history as it stands in a panel of its own has more room around it (grid-history.css). */
-.record-box .history {
-  padding: 0 var(--space-4) var(--space-4);
+/* System colours replace the shadow: an edge takes over. */
+@media (forced-colors: active) {
+  .record-card {
+    border: 1px solid CanvasText;
+  }
 }

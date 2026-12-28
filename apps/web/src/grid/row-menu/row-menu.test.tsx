@@ -1,9 +1,8 @@
 import { act } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
-// Loaded with the test: their first press need not wait for them.
-import '../history/HistoryPanel.tsx'
 import type { RowActs } from '../row-acts.ts'
+import { besides, opened } from '../test-card.tsx'
 import {
   all,
   cellAt,
@@ -38,20 +37,16 @@ const done: string[] = []
 const one =
   (id: string, label: string, isApart?: true): RowActs =>
   (row) => [{ id, label, ...(isApart ? { isApart } : {}), run: () => done.push(`${id} ${row.id}`) }]
-const history = {
-  ask: (record: string) => {
-    done.push(`history ${record}`)
-    return Promise.resolve({ kind: 'failed' } as const)
-  },
-  timeZone: 'UTC',
-}
 const acts: RowActs = (row) => (row.can?.delete === true ? one('delete', 'Sil', true)(row) : [])
 beforeEach(() => {
   done.length = 0
 })
 
 async function open(options: WoodsOptions = {}): Promise<Woods> {
-  const woods = await openWoods({ ...options, panel: { history, rowActs: acts, ...options.panel } })
+  const woods = await openWoods({
+    ...{ ...besides, ...options },
+    panel: { rowActs: acts, ...options.panel },
+  })
   await act(() => vi.dynamicImportSettled())
   await settle()
   return woods
@@ -86,7 +81,7 @@ describe('the ways to it', () => {
     await open()
     click(at(1))
     expect(other(at(3))).toBe(false)
-    expect([number(), names()]).toEqual(['3', ['Geçmiş', 'Sil']])
+    expect([number(), names()]).toEqual(['3', ['Kartı aç', 'Geçmiş', 'Sil']])
     expect(document.activeElement).toBe(items()[0])
     expect(query('.grid-row[data-row="3"] [tabindex="0"]')).toBe(at(3))
   })
@@ -132,18 +127,18 @@ describe('the ways to it', () => {
   it('has what this person may do with that row, and nothing grey', async () => {
     await open({ canDelete: false })
     other(at(3))
-    expect(names()).toEqual(['Geçmiş'])
+    expect(names()).toEqual(['Kartı aç', 'Geçmiş'])
     expect(menu()?.querySelector('hr')).toBeNull()
   })
 
-  it('others stand before the history, and what cannot be mistaken stands apart', async () => {
+  it('others stand between the card and its history, and what cannot be mistaken stands apart', async () => {
     const both: RowActs = (row) => [
       ...one('change', 'Değiştir')(row),
       ...one('delete', 'Sil', true)(row),
     ]
     await open({ panel: { rowActs: both } })
     other(at(3))
-    expect(names()).toEqual(['Değiştir', 'Geçmiş', 'Sil'])
+    expect(names()).toEqual(['Kartı aç', 'Değiştir', 'Geçmiş', 'Sil'])
     expect(menu()?.querySelector('hr')?.nextElementSibling?.textContent).toBe('Sil')
   })
 })
@@ -271,13 +266,15 @@ describe('while it is open', () => {
     other(at(3))
     const now = (): string | null | undefined => document.activeElement?.textContent
     press('ArrowDown')
+    expect(now()).toBe('Geçmiş')
+    press('ArrowDown')
     expect(now()).toBe('Sil')
     press('ArrowDown')
-    expect(now()).toBe('Geçmiş')
+    expect(now()).toBe('Kartı aç')
     press('ArrowUp')
     expect(now()).toBe('Sil')
     press('Home')
-    expect(now()).toBe('Geçmiş')
+    expect(now()).toBe('Kartı aç')
     press('End')
     expect(now()).toBe('Sil')
     expect(press('Enter', { repeat: true }).defaultPrevented).toBe(true)
@@ -292,7 +289,7 @@ describe('it is of the record it was opened on', () => {
     woods.insertAbove(900)
     await woods.renew()
     expect(number()).toBe('3')
-    click(items()[1] ?? document.body)
+    click(items()[2] ?? document.body)
     expect(done).toEqual(['delete tree-3'])
     expect(menu()).toBeNull()
   })
@@ -327,10 +324,9 @@ describe('it is of the record it was opened on', () => {
   it('says what may be done as it is known by now', async () => {
     await open()
     other(at(3))
-    click(items()[0] ?? document.body)
+    click(items()[1] ?? document.body)
     await settle()
-    expect(done).toEqual(['history tree-3'])
-    expect(document.querySelector('dialog[open]')).not.toBeNull()
+    expect(opened).toEqual(['tree-3 history'])
   })
 })
 

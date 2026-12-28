@@ -1,10 +1,19 @@
 import { act } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PastChange, PastField } from '../../api/records-client.ts'
-import { installDialogDouble } from '../../test/dialog-double.ts'
-import type { AskHistory, HistoryAnswer } from '../row-history.ts'
-import { all, cellAt, click, hand, press, query, scrollBy, setupGrid } from '../test-support.tsx'
-import { GROUPS, openGroups } from '../write/test-groups.tsx'
+import type { PastChange, PastField } from '../api/records-client.ts'
+import { change, field, operation, page, uuid } from '../grid/history/test-history.ts'
+import type { AskHistory, HistoryAnswer } from '../grid/row-history.ts'
+import {
+  all,
+  cellAt,
+  click,
+  hand,
+  press,
+  query,
+  scrollBy,
+  setupGrid,
+} from '../grid/test-support.tsx'
+import { GROUPS, openGroups } from '../grid/write/test-groups.tsx'
 import {
   box,
   openWoods,
@@ -15,10 +24,12 @@ import {
   WOODS,
   type Woods,
   type WoodsOptions,
-} from '../write/test-table.tsx'
-import { change, field, operation, page, uuid } from './test-history.ts'
+} from '../grid/write/test-table.tsx'
+import { installDialogDouble } from '../test/dialog-double.ts'
+import { onScreen } from '../test/screen.ts'
+import { card, cardBeside, closes, pressHistory } from './test-beside.tsx'
 
-// "Write the old value" in the history of a row (decision 0029, section 5): where the button stands, and that what it
+// "Write the old value" in the history of a row, on its card (decision 0029, section 5): where the button stands, and that what it
 // writes is written like anything that was typed.
 
 setupGrid()
@@ -53,26 +64,17 @@ beforeEach(() => {
   // 4 → 3, and before that 9 → 4
   answer = history([HEIGHT], change('height', 4, 3), change('height', 9, 4))
 })
-const HISTORY = { history: { ask, timeZone: 'Europe/Istanbul' } }
-const open = (options: WoodsOptions = {}): Promise<Woods> =>
-  openWoods({ ...options, panel: { ...HISTORY, ...options.panel } })
+const BESIDE = cardBeside({ ask })
+const open = (options: WoodsOptions = {}): Promise<Woods> => openWoods({ ...options, ...BESIDE })
 
 const at = (row: number, name: string): HTMLElement => cellAt(row, placeOf(name))
 const says = (row: number, name: string): string => at(row, name).textContent.trim()
-const panel = (): HTMLElement | null => document.querySelector('dialog.is-aside[open]')
-const openPanel = async (row = 2, name = 'Boy'): Promise<void> => {
+const openHistory = async (row = 2, name = 'Boy'): Promise<void> => {
   click(at(row, name))
-  await pressOpener()
-}
-const pressOpener = async (): Promise<void> => {
-  const opener = all('.grid-status button').find((one) => one.textContent === 'Geçmiş')
-  hand('mousedown', opener ?? document.body)
-  click(opener ?? document.body)
-  await act(() => vi.dynamicImportSettled())
-  await settle()
+  await pressHistory()
 }
 const buttons = (): readonly HTMLElement[] => [
-  ...(panel()?.querySelectorAll<HTMLElement>('.history-write') ?? []),
+  ...(card()?.querySelectorAll<HTMLElement>('.history-write') ?? []),
 ]
 const names = (): readonly (string | null)[] =>
   buttons().map((one) => one.ariaLabel?.replace('Eski değeri yaz: ', '') ?? null)
@@ -99,7 +101,7 @@ describe('the button', () => {
       change('height', 9, 3),
     )
     await open({ values: () => ({ height: 3, note: 'x' }) })
-    await openPanel()
+    await openHistory()
     expect(names()).toEqual(['Boy, 4 m', 'Açıklama, boş', 'Boy, 9 m'])
     expect(buttons()[0]?.textContent).toBe('Eski değeri yaz')
   })
@@ -113,17 +115,17 @@ describe('the button', () => {
   ])('is not there for %s', async (_name, one, past) => {
     answer = history([one, HEIGHT], past, change('height', 4, 3))
     await open()
-    await openPanel()
+    await openHistory()
     expect(names()).toEqual(['Boy, 4 m'])
   })
 
   it('is not there where this person does not write, in this row or at all', async () => {
     await open({ writable: () => ['note'] })
-    await openPanel()
-    expect(panel()?.querySelectorAll('.history-line')).toHaveLength(2)
+    await openHistory()
+    expect(card()?.querySelectorAll('.history-line')).toHaveLength(2)
     expect(names()).toEqual([])
     await open({ panel: { writes: undefined } })
-    await openPanel()
+    await openHistory()
     expect(names()).toEqual([])
   })
 
@@ -136,8 +138,8 @@ describe('the button', () => {
       page: page([operation(2, [change('height', 9, 3)]), opened], { fields: [HEIGHT] }),
     }
     await open()
-    await openPanel()
-    const show = [...(panel()?.querySelectorAll('button') ?? [])].find(
+    await openHistory()
+    const show = [...(card()?.querySelectorAll('button') ?? [])].find(
       (one) => one.textContent === 'Göster',
     )
     click(show ?? document.body)
@@ -150,17 +152,17 @@ describe('the button', () => {
     })
     answer = { kind: 'page', page: half }
     await open()
-    await openPanel()
+    await openHistory()
     expect(names()).toEqual([])
   })
 })
 
 describe('pressed', () => {
-  it('it writes like any typing: the panel goes, they are in the cell, and Ctrl+Z takes it back', async () => {
+  it('it writes like any typing: the card stays, they are in the cell, and Ctrl+Z takes it back', async () => {
     const woods = await open()
-    await openPanel(2, 'Açıklama')
+    await openHistory(2, 'Açıklama')
     await pressOld('Boy, 9 m')
-    expect(panel()).toBeNull()
+    expect(card()).not.toBeNull()
     expect(standsAt()).toBe('A2 · Boy')
     expect(box()).toBeNull()
     expect(woods.sent.map(({ record, version, changes: own }) => [record, version, own])).toEqual([
@@ -181,7 +183,7 @@ describe('pressed', () => {
   it('an old value that was empty empties the cell', async () => {
     answer = history([HEIGHT], change('height', null, 3))
     const woods = await open()
-    await openPanel()
+    await openHistory()
     await pressOld('Boy, boş')
     expect(changes(woods)).toEqual([{ height: null }])
     expect(says(2, 'Boy')).toBe('')
@@ -195,7 +197,7 @@ describe('pressed', () => {
     )
     answer = history([HEIGHT], change('height', 9, 3), change('height', null, 9))
     await open({ view: { ...WOODS, columns } })
-    await openPanel()
+    await openHistory()
     expect(names()).toEqual(['Boy, 9 m'])
   })
 
@@ -208,7 +210,7 @@ describe('pressed', () => {
     )
     const woods = await open({ values: () => ({ planted: '2026-12-04', species: 'oak' }) })
     for (const name of ['Dikim tarihi, 03.12.2026', 'Tür, Çam', 'Açıklama, bir\n1,5']) {
-      await openPanel()
+      await openHistory()
       await pressOld(name)
     }
     expect(changes(woods)).toEqual([
@@ -221,7 +223,7 @@ describe('pressed', () => {
   it('a day that is still to come is warned of, as when it is typed', async () => {
     answer = history([PLANTED], change('planted', '2027-01-05', '2026-12-04'))
     await open({ values: () => ({ planted: '2026-12-04' }) })
-    await openPanel()
+    await openHistory()
     await pressOld('Dikim tarihi, 05.01.2027')
     expect(at(2, 'Dikim tarihi').className).toContain('is-warned')
   })
@@ -230,7 +232,7 @@ describe('pressed', () => {
     const woods = await open({
       refuses: () => ({ recordRefusal: { fields: [{ path: 'height', code: 'too_large' }] } }),
     })
-    await openPanel()
+    await openHistory()
     await pressOld('Boy, 9 m')
     expect(woods.sent).toHaveLength(1)
     expect(lines()).toHaveLength(1)
@@ -249,7 +251,7 @@ describe('pressed', () => {
     )
     const woods = await open({ view: { ...WOODS, columns } })
     expect(() => placeOf('Sulama, Tarih')).toThrow()
-    await openPanel()
+    await openHistory()
     await pressOld('Sulama, Tarih, 03.12.2026')
     expect(changes(woods)).toEqual([{ care: { water: { day: '2026-12-03' } } }])
     expect(standsAt()).toBe('A2 · Sulama, Tarih')
@@ -266,7 +268,7 @@ describe('pressed', () => {
       scrollBy({ top: i * 5_600 })
       await woods.answerRows()
     }
-    await pressOpener()
+    await pressHistory()
     await pressOld('Boy, 9 m')
     expect(woods.sent.map(({ record }) => record)).toEqual(['tree-2'])
     const column = document.activeElement?.getAttribute('data-column')
@@ -279,31 +281,48 @@ describe('pressed', () => {
     expect(woods.sent.map(({ record }) => record)).toEqual(['tree-2', 'tree-2'])
   }, 20_000)
 
-  it('in a row that has left the list it is written, and nobody is put into another one', async () => {
+  it('of a row that has left the list there is none: the table does not write there any more', async () => {
     const woods = await open()
-    await openPanel()
+    await openHistory()
     await woods.list(500, (row) => row + 10)
-    await pressOld('Boy, 9 m')
-    expect(woods.sent.map(({ record }) => record)).toEqual(['tree-2'])
-    expect(document.activeElement).toBe(query('[role="grid"]'))
+    await settle()
+    expect(card()?.querySelectorAll('.history-line')).toHaveLength(2)
+    expect(names()).toEqual([])
+  })
+
+  it('over the whole screen the card goes, and they are in the cell', async () => {
+    onScreen(1_100)
+    const woods = await open()
+    await openHistory(2, 'Açıklama')
+    expect(card()?.nodeName).toBe('DIALOG')
+    await closes(() => {
+      click(buttons()[1] ?? document.body)
+    })
+    expect(card()).toBeNull()
+    expect(standsAt()).toBe('A2 · Boy')
+    expect(changes(woods)).toEqual([{ height: 9 }])
+    press('5')
+    press('Enter')
+    await settle()
+    expect(changes(woods)).toEqual([{ height: 9 }, { height: 5 }])
   })
 })
 
 describe('somebody else', () => {
   it('has changed the cell since it was read here: they are asked', async () => {
     const woods = await open()
-    await openPanel()
+    await openHistory()
     woods.byOther(2, { height: 6 })
     await pressOld('Boy, 9 m')
     expect(lines()[0]?.textContent).toContain('Siz yazarken bir başkası burayı 6 m yaptı.')
     expect(woods.rowAtServer(2).values['height']).toBe(6)
   })
 
-  it('has changed it before the panel was opened, which tells of it: that is what is written over', async () => {
+  it('has changed it before the card was opened, which tells of it: that is what is written over', async () => {
     const woods = await open()
     woods.byOther(2, { height: 6 })
     answer = history([HEIGHT], change('height', 3, 6), change('height', 9, 3))
-    await openPanel()
+    await openHistory()
     // the row on screen is older: 3 is not there any more, and can be written again
     expect(names()).toEqual(['Boy, 3 m', 'Boy, 9 m'])
     await pressOld('Boy, 9 m')
@@ -317,7 +336,7 @@ describe('somebody else', () => {
       const woods = await open()
       woods.byOther(2, { height: 6 })
       answer = history([HEIGHT], change('height', 3, 6), change('height', 9, 3))
-      await openPanel()
+      await openHistory()
       woods.byOther(2, { height: 7 })
       await pressOld(name)
       expect(lines()[0]?.textContent).toContain('Siz yazarken bir başkası burayı 7 m yaptı.')
@@ -325,9 +344,9 @@ describe('somebody else', () => {
     },
   )
 
-  it('has changed it, and the rows are read again under the panel: so is the history', async () => {
+  it('has changed it, and the rows are read again beside the card: so is the history', async () => {
     const woods = await open()
-    await openPanel()
+    await openHistory()
     expect(asked).toBe(1)
     woods.byOther(2, { height: 9 })
     let give: (one: HistoryAnswer) => void = () => undefined
@@ -346,7 +365,7 @@ describe('somebody else', () => {
     }
     await settle()
     expect(woods.sent).toEqual([])
-    expect(panel()).not.toBeNull()
+    expect(card()).not.toBeNull()
     give(history([HEIGHT], change('height', 3, 9), change('height', 4, 3)))
     await settle()
     expect(names()).toEqual(['Boy, 3 m', 'Boy, 4 m'])
@@ -365,11 +384,11 @@ describe('somebody else', () => {
     woods.answer = { code: 'network_error' }
     click(at(2, 'Açıklama'))
     press('x')
-    await pressOpener()
+    await pressHistory()
     woods.byOther(2, { height: 6 })
     await woods.renew()
     answer = pageOf(1, older, {})
-    const more = [...(panel()?.querySelectorAll('button') ?? [])].find(
+    const more = [...(card()?.querySelectorAll('button') ?? [])].find(
       (one) => one.textContent === 'Daha eskiler',
     )
     click(more ?? document.body)
@@ -391,9 +410,9 @@ describe('an undoing of the cell', () => {
     press('z', { ctrlKey: true })
     await settle()
     expect(woods.undone).toHaveLength(1)
-    await openPanel()
+    await openHistory()
     expect(names()).toEqual(['Açıklama, eski'])
-    expect(panel()?.textContent).not.toContain('Bu hücrede kaydedilmemiş yazınız var')
+    expect(card()?.textContent).not.toContain('Bu hücrede kaydedilmemiş yazınız var')
   })
 })
 
@@ -402,11 +421,10 @@ describe('pressed twice', () => {
 
   it('the second press meets nothing where the button was, and only for a moment', async () => {
     const woods = await open()
-    await openPanel()
+    await openHistory()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       hand('click', buttons()[1] ?? document.body)
-      expect(panel()).toBeNull()
       expect(covers()).toHaveLength(1)
       expect(standsAt()).toBe('A2 · Boy')
       const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
@@ -428,7 +446,7 @@ describe('pressed twice', () => {
 
   it('with a key there is no such place: nothing lies under that', async () => {
     await open()
-    await openPanel()
+    await openHistory()
     await pressOld('Boy, 9 m')
     expect(covers()).toEqual([])
   })
@@ -453,9 +471,9 @@ describe('what was typed in the cell and is not saved', () => {
     const woods = await open()
     click(at(2, 'Boy'))
     press('x')
-    await pressOpener()
+    await pressHistory()
     expect(names()).toEqual([])
-    expect(panel()?.textContent).toContain('Bu hücrede kaydedilmemiş yazınız var')
+    expect(card()?.textContent).toContain('Bu hücrede kaydedilmemiş yazınız var')
     expect(woods.writes.seen().problems).toHaveLength(1)
   })
 
@@ -465,7 +483,7 @@ describe('what was typed in the cell and is not saved', () => {
     woods.answer = { code: 'network_error' }
     click(at(2, 'Boy'))
     press('8')
-    await pressOpener()
+    await pressHistory()
     expect(names()).toEqual(['Açıklama, eski'])
     await pressOld('Açıklama, eski')
     woods.answer = null
@@ -478,9 +496,8 @@ describe('what was typed in the cell and is not saved', () => {
     const woods = await open()
     click(at(2, 'Boy'))
     press('4')
-    next = [answer]
     answer = history([HEIGHT], change('height', 3, 4), change('height', 4, 3))
-    await pressOpener()
+    await pressHistory()
     expect(names()).toEqual(['Boy, 3 m'])
     await pressOld('Boy, 3 m')
     expect(changes(woods)).toEqual([{ height: 4 }, { height: 3 }])
@@ -497,12 +514,12 @@ describe('a name', () => {
   })
   const OWNER = field('owner', 'Sahibi', { type: 'party' })
   const openThem = (options: WoodsOptions = {}): ReturnType<typeof openGroups> =>
-    openGroups({ ...options, panel: HISTORY })
+    openGroups({ ...options, ...BESIDE })
 
   it('is written by its id: another one may be called the same', async () => {
     answer = history([guards(0)], change('guards', past('g9b', 'K-9'), null, { link: uuid(1) }))
     const woods = await openThem()
-    await openPanel(2, '1. bekçi')
+    await openHistory(2, '1. bekçi')
     await pressOld('1. bekçi, K-9')
     expect(changes(woods)).toEqual([{ guards: { set: [{ slot: 0, id: 'g9b' }] } }])
     expect(woods.asked.names).toEqual([])
@@ -520,7 +537,7 @@ describe('a name', () => {
       await woods.renew()
       const hidden = { guards: { items: [], hasHidden: true, hiddenSlots: [0] } }
       for (let i = 0; i < times; i += 1) woods.byOther(2, hidden)
-      await openPanel(2, '1. bekçi')
+      await openHistory(2, '1. bekçi')
       await pressOld('1. bekçi, K-014')
       expect(lines()).toHaveLength(1)
       expect(lines()[0]?.textContent).toContain(
@@ -541,15 +558,15 @@ describe('a name', () => {
       change('owner', { other: true }, null),
     )
     await openThem()
-    await openPanel(2, '1. bekçi')
-    expect(panel()?.querySelectorAll('.history-line')).toHaveLength(3)
+    await openHistory(2, '1. bekçi')
+    expect(card()?.querySelectorAll('.history-line')).toHaveLength(3)
     expect(names()).toEqual([])
   })
 
   it('of a company with which others see the record is asked about first', async () => {
     answer = history([OWNER], change('owner', { id: 'o2', name: 'Orman B' }, null))
     const woods = await openThem({ view: GROUPS })
-    await openPanel(2, 'Sahibi')
+    await openHistory(2, 'Sahibi')
     await pressOld('Sahibi, Orman B')
     expect(changes(woods)).toEqual([])
     expect(lines()[0]?.textContent).toContain('kaydı projedeki bütün taraflar görecek')
@@ -567,9 +584,9 @@ describe('a name', () => {
     press('Enter')
     press('Escape')
     await settle()
-    await openPanel(2, '1. bekçi')
+    await openHistory(2, '1. bekçi')
     expect(names()).toEqual([])
-    expect(panel()?.textContent).toContain('Bu hücrede kaydedilmemiş yazınız var')
+    expect(card()?.textContent).toContain('Bu hücrede kaydedilmemiş yazınız var')
     expect(woods.writes.seen().problems[0]?.cells[0]?.text).toBe('YOK')
   })
 })

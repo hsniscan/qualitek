@@ -224,9 +224,9 @@ const escape = (): void => {
 }
 
 describe('whom it is offered', () => {
-  it('whoever may write one of its boxes in the row, over the history', async () => {
+  it('whoever may write one of its boxes in the row, between the card and its history', async () => {
     await open(server().routes)
-    expect(await acts()).toEqual(['Değiştir', 'Geçmiş'])
+    expect(await acts()).toEqual(['Kartı aç', 'Değiştir', 'Geçmiş'])
   })
 
   it.each([
@@ -235,7 +235,7 @@ describe('whom it is offered', () => {
     ['only a field may be written that has no box in the window', { writable: ['code'] }, {}],
   ])('nobody where %s', async (_name, more, viewMore) => {
     await open(server(more).routes, viewMore)
-    expect(await acts()).toEqual(['Geçmiş'])
+    expect(await acts()).toEqual(['Kartı aç', 'Geçmiş'])
   })
 })
 
