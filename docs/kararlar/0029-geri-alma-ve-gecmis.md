@@ -154,7 +154,7 @@ Sunucunun kodları olduğu gibi kullanılır. Hepsi "Geri alınmadı." (yineleme
 
 ### 5. Satırın geçmişi
 
-**Nereden açılır.** Durum satırında etkin hücrenin yanındaki "Geçmiş" düğmesi ("WPS: WPS-01 · Geçmiş"); telefonda ayrıca hücre bölmesinin başlığında. Satır başına düğme ya da yeni sütun eklenmez: tablo zaten geniştir. Satırın sağ tık menüsünde de vardır (karar 0023, "NK-3" §1). Satırı gören herkes açar; yeni bir yetki yoktur. Kaydolmamış satırda düğme çizilmez. Düğme, etkin hücrenin `aria-hidden` yazısının (`StatusRow.tsx`) **dışında** durur, yoksa ekran okuyucu onu göremez.
+**Nereden açılır.** (29 Aralık 2026'dan beri ayrı panel yoktur: aynı yerler kaydın kartını Geçmiş sekmesinde açar, karar 0032 §3.) Durum satırında etkin hücrenin yanındaki "Geçmiş" düğmesi ("WPS: WPS-01 · Geçmiş"); telefonda ayrıca hücre bölmesinin başlığında. Satır başına düğme ya da yeni sütun eklenmez: tablo zaten geniştir. Satırın sağ tık menüsünde de vardır (karar 0023, "NK-3" §1). Satırı gören herkes açar; yeni bir yetki yoktur. Kaydolmamış satırda düğme çizilmez. Düğme, etkin hücrenin `aria-hidden` yazısının (`StatusRow.tsx`) **dışında** durur, yoksa ekran okuyucu onu göremez.
 
 **Nasıl okunur.** Sağdan açılan panel (`FullPanel`, geniş ekranda yanda; telefonda bütün ekran; resim 3 ve 4). En yeni üstte, işlem işlem:
 

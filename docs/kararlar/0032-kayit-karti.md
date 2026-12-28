@@ -1,6 +1,6 @@
 # Karar 0032: Kayıt kartı (İş 7)
 
-Durum: tarif denetlendi ve düzeltildi (28 Aralık 2026). İş 7'nin yerini tutar: "form ve kayıt detayı" sayfa değil, tablonun sağında açılan sekmeli bir karttır.
+Durum: 7a yazıldı (29 Aralık 2026), 7b ve 7c sırada. İş 7'nin yerini tutar: "form ve kayıt detayı" sayfa değil, tablonun sağında açılan sekmeli bir karttır.
 
 ## Bağlam
 
@@ -43,6 +43,7 @@ Sıra ve sekmeler tek saf işlevden çıkar (`libs/engine/src/cards/`), ekran ka
 ### 3. Sağdaki kart ve tablo
 
 - Kart tablonun yanında, onu daraltarak açılır; tablo kararmaz. Kişi başka bir satıra geçince kart o kayda geçer; geri tuşu, süzme ve yeniden okuma kartı değiştirmez. Kaydırma, süzme, hücreye yazma sürer.
+- Kartı açık olan kaydın satırı bütünüyle açık mavidir; bağlı kayıt açıkken kişinin durduğu satır mavi kalır. Etkin hücre ayrıca çerçevelidir.
 - Kart 480 ile 660 piksel arasıdır. Tabloya 420 piksel kalmıyorsa kart tam ekrandır; telefonda hep öyledir.
 - Açma: satırın sabit bölümündeki küçük düğme (fare üstündeyken ve etkin satırda), satır menüsünde "Kartı aç", Ctrl+Enter. Enter ve çift tıklama bugünkü gibi hücreyi düzeltir. Açık hücrede Ctrl+Enter önce hücreyi yazar, sonra kartı açar.
 - Yukarı ve aşağı düğmeleri tablonun o anki sırasında gezer, "12 / 1.248" yazar; odak kartta kalır. Kayıt tabloda yoksa (bağlantıyla gelindi, süzgece uymuyor, bağlı kayıt) ikisi de çizilmez.
@@ -117,28 +118,28 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 
 ### 7a'nın kabul ölçütleri
 
-- [ ] **K1** Tanıma eklenen, adı değişen, kaldırılan ve geri gelen sütun kod değişmeden kartta öyle görünür. §1'deki sayılmayanlar dışında görünen her alan kartta tam bir kez yer alır (hazır bütün türler ve rastgele tanımlar). Bekleyen alan hiçbir yerde "–" yazmaz. Anahtarları ters çevrilmiş tanım aynı kartı verir.
-- [ ] **K2** Kişinin görmediği alanın, kümenin ve kaydın adı, sayısı ya da varlığı, tablonun bugün verdiği işaret dışında (`closed`, `hasHidden`), hiçbir cevapta geçmez; görmediği kayıtla olmayan kayıt üç uçta da aynı cevabı alır. Bağlı sayısı yalnız gördüklerini sayar, `whole` alanı kapatan uydurma rolle ve iki rollü kişiyle de. Rol daralınca ya da oturum değişince eski değer ekranda kalmaz.
-- [ ] **K3** `visible_when` sağlanmayan alan çizilmez; koşul alanı kapalıysa da.
-- [ ] **K4** `detail` görünümü olmayan her hazır türün kartı açılır; numarasız dört türün başlığı vardır.
-- [ ] **K5** Kart açıkken tabloda gezilir, süzülür, yazılır; kart etkin satırı izler; yazılan değer kartta görünür. Kartı açmak, satır değiştirmek, bağlı kayda geçmek, kapatmak ve geri tuşu süzgeci, aramayı, sırayı, kaydırmayı ve etkin hücreyi değiştirmez; bekleyen yazışı sormaz ve silmez.
-- [ ] **K6** Bağlantı başka oturumda tabloyu ve kartı açar; girişten sonra da. Yetkisiz kişi hiçbir şey öğrenmez. Silinmiş kaydın bağlantısı tabloyu yeniden yeniden okutmaz.
-- [ ] **K7** Bağlı kayıt aynı kartta açılır, geri ok ve tarayıcının geri tuşu aynı yere döner; X her durumda tabloya döner, siteden çıkarmaz. Kart açıkken süzgeç yazılıp silindikten sonra da böyledir ve sonraki geri tuşu kart açmaz.
-- [ ] **K8** Geçmiş sekmesi bugünkü panelin yaptığı her şeyi yapar ("Eski değeri yaz" dahil) ve üç yerden açılır; her satır doğru kişiyi ve zamanı gösterir.
+- [x] (`engine/tests/cards/card.test.ts`, `card-random.test.ts`) **K1** Tanıma eklenen, adı değişen, kaldırılan ve geri gelen sütun kod değişmeden kartta öyle görünür. §1'deki sayılmayanlar dışında görünen her alan kartta tam bir kez yer alır (hazır bütün türler ve rastgele tanımlar). Bekleyen alan hiçbir yerde "–" yazmaz. Anahtarları ters çevrilmiş tanım aynı kartı verir.
+- [x] (`card-random.test.ts`, `api/src/records/card.db.test.ts`; son cümlesi `web/src/modules/table-card.test.tsx`) **K2** Kişinin görmediği alanın, kümenin ve kaydın adı, sayısı ya da varlığı, tablonun bugün verdiği işaret dışında (`closed`, `hasHidden`), hiçbir cevapta geçmez; görmediği kayıtla olmayan kayıt üç uçta da aynı cevabı alır. Bağlı sayısı yalnız gördüklerini sayar, `whole` alanı kapatan uydurma rolle ve iki rollü kişiyle de. Rol daralınca ya da oturum değişince eski değer ekranda kalmaz.
+- [x] (`cards/unmet.test.ts`, ekranda `card/card-lines.test.ts`) **K3** `visible_when` sağlanmayan alan çizilmez; koşul alanı kapalıysa da.
+- [x] (`ready-cards.test.ts`) **K4** `detail` görünümü olmayan her hazır türün kartı açılır; numarasız dört türün başlığı vardır.
+- [x] (`table-card.test.tsx`, `writing-random.test.tsx`, `e2e/tests/card.spec.ts`) **K5** Kart açıkken tabloda gezilir, süzülür, yazılır; kart etkin satırı izler; yazılan değer kartta görünür. Kartı açmak, satır değiştirmek, bağlı kayda geçmek, kapatmak ve geri tuşu süzgeci, aramayı, sırayı, kaydırmayı ve etkin hücreyi değiştirmez; bekleyen yazışı sormaz ve silmez.
+- [x] (`table-card.test.tsx`, `card.spec.ts`) **K6** Bağlantı başka oturumda tabloyu ve kartı açar; girişten sonra da. Yetkisiz kişi hiçbir şey öğrenmez. Silinmiş kaydın bağlantısı tabloyu yeniden yeniden okutmaz.
+- [x] (`table-card.test.tsx`, `use-card-place.test.tsx`, `card.spec.ts`) **K7** Bağlı kayıt aynı kartta açılır, geri ok ve tarayıcının geri tuşu aynı yere döner; X her durumda tabloya döner, siteden çıkarmaz. Kart açıkken süzgeç yazılıp silindikten sonra da böyledir ve sonraki geri tuşu kart açmaz.
+- [x] (`card/card-history.test.tsx`, `card/write-old.test.tsx`, `table-history.test.tsx`, `e2e/tests/history.spec.ts`) **K8** Geçmiş sekmesi bugünkü panelin yaptığı her şeyi yapar ("Eski değeri yaz" dahil) ve üç yerden açılır; her satır doğru kişiyi ve zamanı gösterir.
 - [x] (Parça P; `ready-packages.test.ts`) **K9** Hazır yeni projede Position kaynakta hiçbir yerde sorulmaz ve kaynakçı kontrolüne girmez; kaynakçı testinde durur.
-- [ ] **K10** Klavye, 375 piksel telefon ve ekran okuyucu yolu. Kart 1, satırdan satıra geçiş 0,5 saniyenin altındadır.
-- [ ] **K11** NDT sekmesinde yalnız değeri olan yöntemler durur; bugün bu, oranı 0'dan büyük olanlardır. Oranı 0 olan ve kuralın söz etmediği yöntem, adı ve sayısı dahil, çizilmez. `piping` 1.3.0 ile kurulmuş projede de böyledir.
+- [x] (`card.spec.ts`: kart 0,12, satırdan satıra 0,22 saniye, 1.200 kayıtla) **K10** Klavye, 375 piksel telefon ve ekran okuyucu yolu. Kart 1, satırdan satıra geçiş 0,5 saniyenin altındadır.
+- [x] (`ready-cards.test.ts`, `card.spec.ts`) **K11** NDT sekmesinde yalnız değeri olan yöntemler durur; bugün bu, oranı 0'dan büyük olanlardır. Oranı 0 olan ve kuralın söz etmediği yöntem, adı ve sayısı dahil, çizilmez. `piping` 1.3.0 ile kurulmuş projede de böyledir.
 
 **Bozma testleri:** bölümde olmayan alan düşerse K1; kaydın kendisi sorulmazsa, kapalı alanın kümesi söylenirse, sayı görünmeyeni sayarsa ve damga sorulmazsa K2; koşul sorulmazsa K3; geç gelen cevap yazılırsa, adımın durumu taşınmazsa ve kart ayrılmak sayılırsa K5; 404 tabloyu yeniden okutursa K6; geçmişe adım eklenmezse ve süzgeç yazan `card`'ı silerse K7; yan alan sayılırsa K11 düşmelidir.
 
 ### 7a'nın deneme senaryosu
 
-1. TEST-001'de weld log'u açın, bir satırın numarasının yanındaki düğmeye basın: kart sağda açılır.
+1. TEST-001'de weld log'u açın, fareyi bir satırın üstüne getirin ve numarasının yanında çıkan düğmeye basın: kart sağda açılır, satır maviye boyanır.
 2. Ok tuşuyla alttaki satırlara inin: kart onları izler. NDT sekmesine geçin, satır değiştirin: sekme NDT'de kalır ve yalnız istenen yöntemler ile oranları görünür.
-3. Genel'de Isometric'e basın: izometrinin kartı aynı yerde açılır, Weld sekmesinde kaynakları görünür; geri okuyla kaynağa dönün.
+3. Genel'de Isometric'e basın: izometrinin kartı aynı yerde açılır, "Weld" sekmesinde (yeni açılan projede adı "Welds") kaynakları görünür; geri okuyla kaynağa dönün.
 4. Zincir simgesine basın, bağlantıyı yeni sekmede açın: weld log o kartla gelir.
 5. Eklediğiniz sütunu "Ek alanlar"da görün.
-6. Yeni bir proje açın: kaynak formunda Position yoktur, RT category renkli etiketle yazar.
+6. Yeni bir proje açın: weld log'un sütunlarında ve yeni kaynak satırında Position yoktur; RT category'de Penalty ve Welder production renkli etiketle yazar.
 
 ## Bilinen sınırlar
 
@@ -146,7 +147,7 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 - Kart değer yazmaz (7b). İş 7'nin eski ölçütlerinden "WPS ve PQR'ın sahibi boş gelir, uyarı ve onay" yazma işi olduğu için 7b'ye geçer.
 - Önceki numaralarda tarih ve kişi yazmaz (resim 5'ten fark); değişiklik satırlarında yazar.
 - Ona bağlı listenin adı tekildir ("Weld"): tanımda çoğul ad yoktur.
-- Kart açıkken tablo daralır; süzgeç kutuları alt satıra inebilir.
+- Kart açıkken tablo daralır; süzgeç kutuları alt satıra inebilir. Tablonun altındaki yazı iki satır olur, hücrenin değeri kısalır; en dar pencerede "Geri al" ile "Yinele" yan yanayken ya da düğmeli bir soru varken üçüncü satır çıkabilir.
 - Bağlı kaydın kartından arkadaki tabloya satır seçilmez.
 - Bağlıların okunma süresi, görülmeyen bağların sayısıyla biraz uzar; kaydı görmeyen kişi zaten 404 alır.
 
