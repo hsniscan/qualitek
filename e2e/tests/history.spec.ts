@@ -3,6 +3,7 @@ import { expect, test } from '../src/fixtures.ts'
 import type { Installation } from '../src/installation.ts'
 import { lowTargetsOf, overflowOf } from '../src/layout.ts'
 import { person } from '../src/people.ts'
+import { anyCard, beside, over, tab } from '../src/record-card.ts'
 import {
   accept,
   addParty,
@@ -17,8 +18,8 @@ import type { Visitor } from '../src/visitor.ts'
 import { cell, cellBox, saved, says, status, typeAt } from '../src/weld-cells.ts'
 import { weldLog } from '../src/weld-log.ts'
 
-// The history of a row of the weld log (decision 0029, section 5): who has changed what, for whoever did it and for a
-// company that may not know who it was, with the real server and Chrome.
+// The history of a row of the weld log (decision 0029, section 5), which is a part of its card (decision 0032): who has
+// changed what, for whoever did it and for a company that may not know who it was, with the real server and Chrome.
 
 test.use({ installationName: 'history' })
 
@@ -68,8 +69,10 @@ async function log(
     },
   }
 }
-const panel = (page: Page): Locator => page.getByRole('dialog', { name: 'W01 · Geçmiş' })
-const blocks = (page: Page): Locator => panel(page).locator('.history-block')
+/** The whole number of the weld. */
+const WELD = 'ISO-00500 / W01'
+const panel = (page: Page): Locator => beside(page, WELD)
+const blocks = (page: Page): Locator => anyCard(page).locator('.history-block')
 const openHistory = async (page: Page, column: string): Promise<void> => {
   await (await cell(page, 0, column)).click()
   await button(status(page), 'Geçmiş').click()
@@ -77,7 +80,7 @@ const openHistory = async (page: Page, column: string): Promise<void> => {
 }
 /** The newest button that writes this once more. */
 const writeOld = (page: Page, name: string): Locator =>
-  button(panel(page), `Eski değeri yaz: ${name}`).first()
+  button(anyCard(page), `Eski değeri yaz: ${name}`).first()
 /** A line of the first operation: the field, and what became of what. */
 const line = (block: Locator, name: string): Locator =>
   block.locator('.history-line').filter({ hasText: name })
@@ -112,7 +115,9 @@ test('who changed what is read beside the table, and typing goes on in the same 
     const ms = performance.now() - pressed
     test.info().annotations.push({ type: 'ms', description: ms.toFixed(0) })
     expect(ms).toBeLessThan(1_000)
-    await expect(panel(page)).toContainText('ISO-00500')
+    await expect(panel(page)).toBeVisible()
+    await expect(tab(panel(page), 'Geçmiş')).toHaveAttribute('aria-selected', 'true')
+    await expect(panel(page).getByRole('heading', { level: 2, name: WELD })).toBeFocused()
     await expect(blocks(page)).toHaveCount(4)
     const [first, second, third, opening] = [0, 1, 2, 3].map((n) => blocks(page).nth(n)) as [
       Locator,
@@ -146,19 +151,34 @@ test('who changed what is read beside the table, and typing goes on in the same 
   await test.step('from an open cell: what stands in it is saved, and is in the history', async () => {
     await button(status(page), 'Geçmiş').click()
     await expect(line(blocks(page).first(), 'Diameter')).toContainText('8 in')
-    // beside the panel
-    await page.mouse.click(20, 450)
+    await says(page, 0, 'Diameter', '8 in')
+    // The table is used beside it, and what is written there is read in it.
+    await typeAt(page, 0, 'Diameter', '9')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Escape')
+    await expect(line(blocks(page).first(), 'Diameter')).toContainText('9 in')
+    await (await cell(page, 0, 'Diameter')).click()
+    await button(panel(page), 'Kartı kapat').click()
     await expect(panel(page)).toHaveCount(0)
     await expect(await cell(page, 0, 'Diameter')).toBeFocused()
-    await says(page, 0, 'Diameter', '8 in')
+  })
+
+  await test.step('from the menu of the row', async () => {
+    await (await cell(page, 0, 'Diameter')).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Geçmiş', exact: true }).click()
+    await expect(line(blocks(page).first(), 'Diameter')).toContainText('9 in')
+    await page.keyboard.press('Escape')
+    await expect(panel(page)).toHaveCount(0)
   })
 
   await test.step('with the keyboard alone', async () => {
     const opener = button(status(page), 'Geçmiş')
     await opener.focus()
     await page.keyboard.press('Enter')
-    await expect(button(panel(page), 'Geçmişi kapat')).toBeFocused()
+    await expect(panel(page).getByRole('heading', { level: 2 })).toBeFocused()
+    await button(panel(page), 'Kartı kapat').focus()
     await page.keyboard.press('Enter')
+    await expect(panel(page)).toHaveCount(0)
     await expect(await cell(page, 0, 'Diameter')).toBeFocused()
   })
 
@@ -168,9 +188,9 @@ test('who changed what is read beside the table, and typing goes on in the same 
     await says(other.page, 0, 'Weld no', 'W01')
     await (await cell(other.page, 0, 'Diameter')).click()
     await button(status(other.page), 'Geçmiş').click()
-    await expect(blocks(other.page)).toHaveCount(5)
+    await expect(blocks(other.page)).toHaveCount(6)
     await expect(blocks(other.page).first()).toContainText('Başka firmadan bir kişi')
-    await expect(line(blocks(other.page).first(), 'Diameter')).toContainText('8 in')
+    await expect(line(blocks(other.page).first(), 'Diameter')).toContainText('9 in')
     await expect(panel(other.page)).not.toContainText(NAME)
     expect(await panel(other.page).innerText()).not.toMatch(ID)
   })
@@ -195,10 +215,12 @@ test('an old value is written again like any other, and Ctrl+Z takes it back', a
     await expect(panel(page).locator('.history-write')).toHaveCount(1)
     const place = await writeOld(page, 'Diameter, 4 in').boundingBox()
     if (place === null) throw new Error('the button is not drawn')
-    // Pressed twice: the second press is for the button too, not for what lies under the panel.
+    // Pressed twice: the second press is for the button too, not for what comes in its place.
     await page.mouse.dblclick(place.x + place.width / 2, place.y + place.height / 2)
-    await expect(panel(page)).toHaveCount(0)
     await says(page, 0, 'Diameter', '4 in')
+    // The card stays, and has what was done.
+    await expect(blocks(page)).toHaveCount(3)
+    await expect(line(blocks(page).first(), 'Diameter')).toContainText('4 in')
     await expect(await cell(page, 0, 'Diameter')).toBeFocused()
     await saved(page)
     await page.keyboard.press('Control+z')
@@ -316,7 +338,7 @@ test('a welder of another company, whom they may not see, is not written over un
   await says(owner.page, 0, column, 'X-900')
 })
 
-test('while the panel is still on its way what is typed goes on into the open cell', async ({
+test('while the card is still on its way what is typed goes on into the open cell', async ({
   visitor,
   installation,
 }) => {
@@ -326,7 +348,7 @@ test('while the panel is still on its way what is typed goes on into the open ce
   const held = new Promise<void>((resolve) => {
     letGo = resolve
   })
-  const part = '**/assets/HistoryPanel-*.js'
+  const part = '**/assets/CardPanel-*.js'
   await page.route(part, async (route) => {
     await held
     await route.continue()
@@ -344,31 +366,30 @@ test('while the panel is still on its way what is typed goes on into the open ce
   letGo()
   await (await came).finished()
 
-  // Whoever typed on has gone on: it does not come over the cell.
+  // Whoever typed on has gone on: it comes beside the table, and takes neither the focus nor what stands in the cell.
+  await expect(panel(page)).toBeVisible()
   await expect(cellBox(page)).toBeFocused()
-  await page.keyboard.press('Enter')
+  await expect(cellBox(page)).toHaveValue('12')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Escape')
   await saved(page)
   await says(page, 0, 'Diameter', '12 in')
-  await expect(panel(page)).toHaveCount(0)
 
-  // Now it is there, and opens at once: with the one thing that was written.
-  await (await cell(page, 0, 'Diameter')).click()
-  await button(status(page), 'Geçmiş').click()
+  // With the one thing that was written.
   await expect(blocks(page)).toHaveCount(2)
   await expect(line(blocks(page).first(), 'Diameter')).toContainText('12 in')
 
-  await test.step('marking a text in it does not close it, wherever the mouse is let go of', async () => {
+  await test.step('neither marking a text in it nor a press beside it closes it', async () => {
     const who = await blocks(page).first().locator('.history-who').boundingBox()
     if (who === null) throw new Error('nobody is named')
     await page.mouse.move(who.x + who.width - 2, who.y + who.height / 2)
     await page.mouse.down()
-    await page.mouse.move(20, who.y + who.height / 2, { steps: 5 })
+    await page.mouse.move(400, who.y + who.height / 2, { steps: 5 })
     await page.mouse.up()
-    // A press beside it would have closed it by now.
+    await (await cell(page, 0, 'Weld no')).click()
     await button(blocks(page).last(), 'Göster').click()
+    await expect(line(blocks(page).last(), 'Weld type')).toContainText('BW')
     await expect(panel(page)).toHaveCount(1)
-    await page.mouse.click(20, 450)
-    await expect(panel(page)).toHaveCount(0)
   })
 })
 
@@ -396,18 +417,18 @@ test('on a phone it is opened from the sheet of a cell and covers the screen', a
   await expect(line(blocks(page).first(), 'Diameter')).toContainText('10 in')
   await expect(blocks(page).last()).toContainText('Başka firmadan bir kişi')
   await button(blocks(page).last(), 'Göster').tap()
-  const box = await panel(page).boundingBox()
+  const box = await over(page, WELD).boundingBox()
   expect(box).toEqual({ x: 0, y: 0, width: 390, height: 844 })
   expect(await overflowOf(page)).toEqual([])
-  const own = await panel(page).evaluate((one) => one.scrollWidth - one.clientWidth)
+  const own = await over(page, WELD).evaluate((one) => one.scrollWidth - one.clientWidth)
   expect(own).toBe(0)
   const low = await lowTargetsOf(page)
   expect(low.filter((text) => /Geçmiş|Göster|Gizle|kapat|eskiler|Eski değeri/.test(text))).toEqual(
     [],
   )
 
-  await button(panel(page), 'Geçmişi kapat').tap()
-  await expect(panel(page)).toHaveCount(0)
+  await button(over(page, WELD), 'Kartı kapat').tap()
+  await expect(anyCard(page)).toHaveCount(0)
   await expect(await cell(page, 0, 'Diameter')).toBeFocused()
   await says(page, 0, 'Diameter', '10 in')
 })

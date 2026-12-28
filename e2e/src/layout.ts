@@ -4,12 +4,12 @@ import type { Page } from '@playwright/test'
 
 /**
  * What reaches over the right edge, and by how much the page can be moved sideways. What a box that
- * scrolls by itself has in it, as the record table, is moved there and not with the page.
+ * scrolls by itself has in it, as the record table and one in the card of a record, is moved there and not with the page.
  */
 export const overflowOf = (page: Page): Promise<readonly string[]> =>
   page.evaluate(() => {
     const width = document.documentElement.clientWidth
-    const scrollers = [...document.querySelectorAll('.grid-scroller')]
+    const scrollers = [...document.querySelectorAll('.grid-scroller, .record-table')]
     const wide = [...document.querySelectorAll('main *, header *')].filter((element) => {
       if (scrollers.some((one) => one !== element && one.contains(element))) return false
       const { right, width: own } = element.getBoundingClientRect()
