@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { ACCOUNT_A, PROJECT_1 } from '../test/fixtures.ts'
 import {
+  cardPath,
   isProjectPage,
   matchPath,
   modulePath,
+  PATHS,
   projectSettingsPath,
   resolveRoute,
   safeNext,
+  withNext,
 } from './routing.ts'
 
 describe('matchPath', () => {
@@ -31,11 +34,17 @@ describe('resolveRoute when signed in', () => {
     [projectSettingsPath(PROJECT_1), { name: 'projectSettings', projectId: PROJECT_1 }],
     [
       modulePath(PROJECT_1, 'people'),
-      { name: 'projectModule', projectId: PROJECT_1, moduleId: 'people', viewId: null },
+      { name: 'projectModule', projectId: PROJECT_1, moduleId: 'people', viewId: null, card: null },
     ],
     [
       modulePath(PROJECT_1, 'people', 'list'),
-      { name: 'projectModule', projectId: PROJECT_1, moduleId: 'people', viewId: 'list' },
+      {
+        name: 'projectModule',
+        projectId: PROJECT_1,
+        moduleId: 'people',
+        viewId: 'list',
+        card: null,
+      },
     ],
   ])('%s renders its page in place', (path, page) => {
     expect(resolveRoute(path, 'signedIn')).toEqual({ page, redirect: null })
@@ -165,5 +174,44 @@ describe('safeNext', () => {
     '/register?next=/',
   ])('rejects %j', (value) => {
     expect(safeNext(value)).toBeNull()
+  })
+})
+
+describe('the card of a record beside a table', () => {
+  const table = modulePath(PROJECT_1, 'lifts', 'lift_list')
+  const of = (type: string, id: string): string => cardPath(table, { type, id })
+  const pageWith = (card: object): object => ({
+    ...{ name: 'projectModule', projectId: PROJECT_1, moduleId: 'lifts', viewId: 'lift_list' },
+    card,
+  })
+
+  it('has an address of ids alone, and is on the page of the table', () => {
+    const address = of('lift', ACCOUNT_A)
+    expect(address).toBe(`/projects/${PROJECT_1}/m/lifts/lift_list/r/lift/${ACCOUNT_A}`)
+    expect(resolveRoute(`${address}?sort=-load`, 'signedIn')).toEqual({
+      page: pageWith({ type: 'lift', id: ACCOUNT_A }),
+      redirect: null,
+    })
+  })
+
+  it.each([
+    ['lift', 'not-an-id'],
+    ['..%2Flift', ACCOUNT_A],
+  ])(
+    'of what no record can be called is said to be bad, over the same table: %s %s',
+    (type, id) => {
+      const { page } = resolveRoute(of(type, id), 'signedIn')
+      expect(page).toEqual(pageWith({ type, id, isBad: true }))
+    },
+  )
+
+  it('is come back to after signing in', () => {
+    const address = `${of('lift', ACCOUNT_A)}?sort=load`
+    const { redirect } = resolveRoute(address, 'signedOut')
+    expect(redirect).toBe(withNext(PATHS.login, address))
+    expect(resolveRoute(redirect ?? '', 'signedIn')).toEqual({
+      page: pageWith({ type: 'lift', id: ACCOUNT_A }),
+      redirect: address,
+    })
   })
 })

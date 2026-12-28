@@ -9,6 +9,7 @@ import {
   type TableQuery,
 } from '../grid/filters/query.ts'
 import type { GridColumn } from '../grid/types.ts'
+import { cardIn } from '../routing/routing.ts'
 
 // Where the question asked of a table is kept (decision 0021, section 3). An address is written to logs
 // and sent to others: it has ids of the definition alone, the order and the ready filter. What was typed
@@ -55,7 +56,10 @@ export function readKept(
   { person, view }: Owner,
 ): { readonly kept: Kept; readonly isForeign: boolean } {
   const parsed = stateSchema.safeParse(state)
-  if (!parsed.success) return { kept: NOTHING, isForeign: state !== null && state !== undefined }
+  if (!parsed.success) {
+    const isOfCard = cardIn(state) !== undefined && Object.keys(state as object).length === 1
+    return { kept: NOTHING, isForeign: state !== null && state !== undefined && !isOfCard }
+  }
   const { person: whose, view: of, ...kept } = parsed.data.table
   return whose === person && of === view
     ? { kept, isForeign: false }

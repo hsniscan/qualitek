@@ -41,6 +41,11 @@ export const PackageIcon = (): ReactElement => (
 /** An arrow turning back: undo. */
 export const UndoIcon = (): ReactElement => <Icon path="M9 5L4 10l5 5M4 10h11a5 5 0 0 1 0 10h-2" />
 
+/** Out of its frame: more of it, elsewhere on the page. */
+export const OpenIcon = (): ReactElement => (
+  <Icon path="M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4" />
+)
+
 /** An office block: a company account. */
 export const BuildingIcon = (): ReactElement => (
   <Icon path="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3" />

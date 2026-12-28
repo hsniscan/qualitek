@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react'
+import { isCardKey } from '../keys.ts'
 import { wayOf, type EditWay, type Typing } from '../typing.ts'
 import type { CellEditorProps, EditStart } from '../writing.ts'
 import type { ChosenName } from './cell-names.ts'
@@ -141,6 +142,11 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
     const { key, shiftKey, altKey, ctrlKey, metaKey } = event
     // To a column: the table opens the box for its name, and the cell is left like any other.
     if (ctrlKey && key.toLowerCase() === 'g') return
+    // The table writes the cell and opens the card of the row.
+    if (isCardKey(event) && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      return
+    }
     event.stopPropagation()
     if (event.nativeEvent.isComposing) return
     const go = (way: EditWay): void => {

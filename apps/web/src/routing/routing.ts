@@ -28,6 +28,9 @@ export const projectSettingsPath = (projectId: string): string =>
  */
 export const modulePath = (projectId: string, moduleId: string, viewId?: string): string =>
   [projectPath(projectId), 'm', moduleId, ...(viewId === undefined ? [] : [viewId])].join('/')
+/** The table of a tab with the card of one record beside it (decision 0032, section 4): ids alone, and no name. */
+export const cardPath = (table: string, { type, id: record }: CardAt): string =>
+  [table, 'r', type, record].join('/')
 export const accountPath = (accountId: string): string =>
   `/accounts/${encodeURIComponent(accountId)}`
 export const newProjectPath = (accountId: string): string =>
@@ -36,6 +39,14 @@ export const accountPeoplePath = (accountId: string): string => `${accountPath(a
 /** The sign-in or register address that comes back to `next` afterwards. */
 export const withNext = (path: string, next: string): string =>
   `${path}?next=${encodeURIComponent(next)}`
+
+/** The record a card is of. */
+export interface CardAt {
+  readonly type: string
+  readonly id: string
+  /** The address has it so, and no record can be called that: the server need not be asked. */
+  readonly isBad?: true
+}
 
 export type Page =
   | { readonly name: 'loading' }
@@ -52,6 +63,8 @@ export type Page =
       readonly moduleId: string
       /** Null: the tab the module opens with. */
       readonly viewId: string | null
+      /** Beside the table; null: none. It takes nothing of the page away and is no page of its own. */
+      readonly card: CardAt | null
     }
   | { readonly name: 'projectSettings'; readonly projectId: string }
   /** `inviting`: with the invitation form open. */
@@ -113,11 +126,20 @@ const inProject =
     return projectId === null ? { name: 'notFound', what: 'project' } : pageOf(projectId, params)
   }
 
-const modulePage = inProject((projectId, { moduleId = '', viewId = null }) => ({
+const TYPE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$/
+const cardAt = ({ type, id: record }: Readonly<Record<string, string>>): CardAt | null => {
+  if (type === undefined || record === undefined) return null
+  return TYPE.test(type) && UUID.test(record)
+    ? { type, id: record }
+    : { type, id: record, isBad: true }
+}
+
+const modulePage = inProject((projectId, params) => ({
   name: 'projectModule',
   projectId,
-  moduleId,
-  viewId,
+  moduleId: params['moduleId'] ?? '',
+  viewId: params['viewId'] ?? null,
+  card: cardAt(params),
 }))
 
 const SIGNED_IN_PAGES: readonly (readonly [string, PageOf])[] = [
@@ -144,6 +166,7 @@ const SIGNED_IN_PAGES: readonly (readonly [string, PageOf])[] = [
   ['/projects/:projectId', inProject((projectId) => ({ name: 'project', projectId }))],
   ['/projects/:projectId/m/:moduleId', modulePage],
   ['/projects/:projectId/m/:moduleId/:viewId', modulePage],
+  ['/projects/:projectId/m/:moduleId/:viewId/r/:type/:id', modulePage],
   [
     '/projects/:projectId/people',
     inProject((projectId) => ({ name: 'projectPeople', projectId, inviting: false })),
@@ -256,6 +279,8 @@ export function resolveRoute(
 const NAVIGATE_EVENT = 'qk:navigate'
 /** Told before the page moves on by itself: the entry of the history is still that of the page. */
 const LEAVING_EVENT = 'qk:leaving'
+/** A card was opened, changed or closed beside the table (`writeCard`). */
+const CARD_EVENT = 'qk:card'
 
 type Back = () => void
 /** Whoever keeps the page where it is, the last one first. */
@@ -281,7 +306,32 @@ function skipped(to: number | null): readonly string[] {
     .flatMap(({ url }) => (url === null ? [] : [url.slice(window.location.origin.length)]))
 }
 
+/** What is to be done where a step of the program itself (`stepBack`) has led; null: none is on its way. */
+let ownStep: { readonly then: (() => void) | null } | null = null
+
+/** Goes back over so many entries. A second press before the browser is there is none: it would lead further. */
+export function stepBack(entries: number, then: (() => void) | null = null): void {
+  if (ownStep !== null || entries < 1) return
+  ownStep = { then }
+  window.history.go(-entries)
+}
+
+const holdHere = (): void => {
+  const state = window.history.state as unknown
+  if (held !== null) held = { address: currentLocation(), state, at: placeNow() }
+}
+
 function takeBack(event: Event): void {
+  if (ownStep !== null) {
+    const { then } = ownStep
+    ownStep = null
+    holdHere()
+    if (then === null) return
+    // It writes the entry over and tells of that itself: nobody is to read what stood there.
+    event.stopImmediatePropagation()
+    then()
+    return
+  }
   const back = holders.at(-1)
   if (back === undefined || held === null) return
   event.stopImmediatePropagation()
@@ -304,10 +354,7 @@ function listenFirst(): void {
 export function holdBack(back: Back): () => void {
   listenFirst()
   if (holders.length === 0)
-    held = {
-      ...{ address: currentLocation(), state: window.history.state as unknown },
-      at: placeNow(),
-    }
+    held = { address: currentLocation(), state: window.history.state as unknown, at: placeNow() }
   const own: Back = () => {
     back()
   }
@@ -318,13 +365,22 @@ export function holdBack(back: Back): () => void {
   }
 }
 
-function subscribe(onChange: () => void): () => void {
+/** `step`: with the back or forward button. `card`: by `writeCard`. `address`: a link, or the query alone. */
+export type EntryChange = 'step' | 'card' | 'address'
+const CHANGES: Readonly<Record<string, EntryChange>> = {
+  popstate: 'step',
+  [CARD_EVENT]: 'card',
+  [NAVIGATE_EVENT]: 'address',
+}
+
+function subscribe(onChange: (how: EntryChange) => void): () => void {
   listenFirst()
-  window.addEventListener('popstate', onChange)
-  window.addEventListener(NAVIGATE_EVENT, onChange)
+  const heard = ({ type }: Event): void => {
+    onChange(CHANGES[type] ?? 'address')
+  }
+  for (const type of Object.keys(CHANGES)) window.addEventListener(type, heard)
   return () => {
-    window.removeEventListener('popstate', onChange)
-    window.removeEventListener(NAVIGATE_EVENT, onChange)
+    for (const type of Object.keys(CHANGES)) window.removeEventListener(type, heard)
   }
 }
 
@@ -384,12 +440,43 @@ function move(location: string, replace: boolean): void {
 /** What the page left in the entry of the history it is at. */
 export const currentState = (): unknown => window.history.state
 
+const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null
+/** What was left with the card in an entry; undefined: nothing. */
+export const cardIn = (state: unknown): unknown => (isObject(state) ? state['card'] : undefined)
+
+/**
+ * The one way a card is opened, changed and closed (decision 0032, section 4): `path` with the query as it stands.
+ * That leaves no page, so nobody is asked, and what the table keeps in the entry comes along.
+ */
+export function writeCard(
+  path: string,
+  card: object | null,
+  { replace }: { readonly replace: boolean },
+): void {
+  const before = currentState()
+  const others = Object.entries(isObject(before) ? before : {}).filter(([key]) => key !== 'card')
+  const state = Object.fromEntries(card === null ? others : [...others, ['card', card]])
+  const written = Object.keys(state).length === 0 ? null : state
+  const location = `${path}${window.location.search}`
+  try {
+    if (replace) window.history.replaceState(written, '', location)
+    else window.history.pushState(written, '', location)
+  } catch {
+    return
+  }
+  holdHere()
+  window.dispatchEvent(new Event(CARD_EVENT))
+}
+
 /**
  * Keeps something with the page in its own entry of the history, and what may be read by others in the
- * query of its address ("?sort=x", or nothing). No step for the back button.
+ * query of its address ("?sort=x", or nothing). No step for the back button. What the card keeps there stays.
  */
-export function keepInEntry(query: string, state: object | null): void {
+export function keepInEntry(query: string, own: object | null): void {
   const moves = window.location.search !== query
+  const card = cardIn(currentState())
+  const state = card === undefined ? own : { ...own, card }
   try {
     window.history.replaceState(state, '', `${window.location.pathname}${query}`)
   } catch {
@@ -401,7 +488,7 @@ export function keepInEntry(query: string, state: object | null): void {
 }
 
 /** Calls back whenever the entry of the history may be another one. */
-export function onEntryChange(listener: () => void): () => void {
+export function onEntryChange(listener: (how: EntryChange) => void): () => void {
   return subscribe(listener)
 }
 

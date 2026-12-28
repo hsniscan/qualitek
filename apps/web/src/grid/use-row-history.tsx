@@ -32,6 +32,8 @@ export interface RowHistoryOptions {
   readonly scrollerRef: RefObject<HTMLElement | null>
   /** The record is not there any more for this person: what is on screen is read again. */
   readonly onGone: () => void
+  /** The card of the row tells of it, and there is no panel; null: there is no card. */
+  readonly onCard: ((record: GridRow) => void) | null
 }
 
 export interface RowHistoryAround {
@@ -50,7 +52,7 @@ const loadPanel = (): Promise<typeof HistoryPanel> =>
  * come back to the cell they were in, and go on typing there.
  */
 export function useRowHistory(options: RowHistoryOptions): RowHistoryAround {
-  const { history, context, writes, now, seen, scrollerRef, onCell, onGone } = options
+  const { history, context, writes, now, seen, scrollerRef, onCell, onGone, onCard } = options
   const [shown, setShown] = useState<{ readonly record: GridRow; readonly number: string } | null>(
     null,
   )
@@ -59,10 +61,10 @@ export function useRowHistory(options: RowHistoryOptions): RowHistoryAround {
   }, [])
 
   const record = recordStoodOn(now, writes)
-  const isNear = history !== undefined && record !== null
+  const isNear = history !== undefined && record !== null && onCard === null
   const { part: Panel, hasFailed } = useLate(loadPanel, { isNear, isWanted: shown !== null }, close)
 
-  const open = (row: GridRow): void => {
+  const openPanel = (row: GridRow): void => {
     // An open cell stays open until the panel is there and takes the focus, by which it is written: whoever types on
     // meanwhile types into that cell (decision 0024, section 1).
     setShown({ record: row, number: writes?.over(row)?.row.key ?? row.key })
@@ -76,6 +78,7 @@ export function useRowHistory(options: RowHistoryOptions): RowHistoryAround {
     wasOpen.current = isOpen
   }, [isOpen, scrollerRef])
 
+  const open = onCard ?? openPanel
   if (history === undefined) return { open: null, button: null, panel: null }
   const { t } = context
   // As it is known by now: it may have been read again since the panel is there.
@@ -103,7 +106,7 @@ export function useRowHistory(options: RowHistoryOptions): RowHistoryAround {
           <button
             type="button"
             className="button-quiet row-history"
-            aria-haspopup="dialog"
+            aria-haspopup={onCard === null ? 'dialog' : undefined}
             onMouseDown={keepFocus}
             onClick={() => {
               open(record)

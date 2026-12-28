@@ -5,6 +5,7 @@ import { HEADING } from './keys.ts'
 import { rowTop, type BandAt, type GridLayout, type GridWindow } from './layout.ts'
 import { rowName } from './row-name.ts'
 import type { RowsSeen } from './row-store.ts'
+import type { GridRow } from './types.ts'
 import type { ActiveCell } from './use-active-cell.ts'
 import type { Editing } from './use-editing.ts'
 import type { GridWrites } from './writing.ts'
@@ -25,6 +26,7 @@ export interface GridBodyProps {
   /** Cells this person cannot write are told apart. */
   readonly marksLocked: boolean
   readonly editing: Editing
+  readonly onCard: ((record: GridRow) => void) | null
 }
 
 /** The rows in the window, and the one somebody stands on wherever it is: the focus is in it. */
@@ -73,6 +75,7 @@ export function GridBody(props: GridBodyProps): ReactElement {
             {...{ context, layout, firstColumn, endColumn, row, record, writes }}
             top={rowTop(row, rowHeight, band)}
             marksLocked={marksLocked}
+            onCard={props.onCard}
             over={record === undefined ? null : (writes?.over(record) ?? null)}
             editing={isActive && editing.start !== null ? editing : null}
             waits={isActive ? (editing.waits?.text ?? null) : null}

@@ -6,6 +6,7 @@ import { column as columnOf } from '../../test/grid-fixtures.ts'
 import '../history/HistoryPanel.tsx'
 import '../row-menu/RowMenu.tsx'
 import { change, field, operation, page } from '../history/test-history.ts'
+import { besides, known, opened, show, step } from '../test-card.tsx'
 import {
   all,
   click,
@@ -211,6 +212,7 @@ class Person {
   #end_: typeof LAST | typeof GUARD = GUARD
   /** They were in no cell of this table yet. */
   #isNew = false
+  #isBesideCard = false
   readonly #tokens: Token[] = []
   readonly #trail: string[] = []
   /** Which tree stands where, in every state this list has had; another list has its own. */
@@ -852,6 +854,10 @@ class Person {
    * open cell is written, what waited is let go of, and they are in the cell they were in, if that is still there.
    */
   async #history(): Promise<void> {
+    if (this.#isBesideCard) {
+      await this.#card()
+      return
+    }
     const named = (all_: Iterable<HTMLElement>, name: string): HTMLElement | undefined =>
       [...all_].find((one) => [one.ariaLabel, one.textContent].includes(name))
     const from = sheet()?.querySelectorAll('button') ?? all('.grid-status button')
@@ -880,6 +886,47 @@ class Person {
     click(named(panel.querySelectorAll('button'), 'Geçmişi kapat') ?? document.body)
     const back = this.#cell() ?? query('[role="grid"]')
     if (document.activeElement !== back) this.#fail('the history has not led them back')
+    this.#look()
+  }
+
+  /**
+   * The card of a row (decision 0032, section 3), with its button or with Ctrl and Enter, and from it to the rows
+   * beside: an open cell is written, what waited is let go of, and the focus stays in the card until it is closed.
+   */
+  async #card(): Promise<void> {
+    if (sheet() !== null || this.#isRefused) return
+    const buttons = all('.grid-card-open')
+    const button = buttons[this.#roll(buttons.length + 1)]
+    this.#note(button === undefined ? 'the card, by the key' : 'the card, by its button')
+    const { length } = opened
+    if (button === undefined) press('Enter', { ctrlKey: true })
+    else {
+      hand('pointerdown', button)
+      if (box() !== null) this.#fail('the cell is still open under the press')
+      hand('pointerup', button)
+      click(button)
+      this.#chose()
+      if (opened.length === length) this.#fail('the card has not opened')
+    }
+    this.#look()
+    await settle()
+    this.#look()
+    if (opened.length === length) return
+    if (box() !== null) this.#fail('the cell is still open beside the card')
+    for (let steps = this.#roll(4); steps > 0; steps -= 1) {
+      const way = this.#roll(3) === 0 ? 'up' : 'down'
+      const canGo = known()?.[way === 'up' ? 'onUp' : 'onDown'] != null
+      this.#note(`  ${way} from the card${canGo ? '' : ', and there is no such row'}`)
+      step(way)
+      if (canGo) this.#chose()
+      if (document.activeElement !== query(`#${way}`)) this.#fail('the focus has left the card')
+      this.#look()
+      await this.#happens()
+      this.#look()
+    }
+    show(null)
+    const back = this.#cell() ?? query('[role="grid"]')
+    if (document.activeElement !== back) this.#fail('the card has not led them back')
     this.#look()
   }
 
@@ -1158,6 +1205,11 @@ class Person {
     scrollBy({})
   }
 
+  /** The card of the page is there, and no panel of the history. */
+  besideCard(): void {
+    this.#isBesideCard = true
+  }
+
   /** Before that the focus is nowhere in the table. */
   async begin(): Promise<void> {
     this.#woods.listLater(TOTAL, (row) => this.#order[row] ?? row)
@@ -1260,7 +1312,11 @@ const STEPS = 25
 const NEW = 'only here'
 
 describe('typing goes whole to the cells it is for, or nowhere from where it was let go of', () => {
-  it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
+  it.each([
+    ...SEEDS.map((seed) => [seed, 'alone'] as const),
+    ...SEEDS.map((seed) => [seed, 'with a card beside it'] as const),
+  ])('whatever happens meanwhile (%i, the table %s)', async (seed, how) => {
+    const isBesideCard = how !== 'alone'
     const roll = dice(seed)
     const isKitThere = seed % 4 !== 0
     const order = Array.from({ length: TOTAL }, (_, row) => row)
@@ -1274,6 +1330,7 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       ...{ view: hasNewRow ? { ...VIEW, create } : VIEW },
       refusesNew: () => ({ code: 'key_taken' }),
       ...(isKitThere ? {} : { kitLater: true }),
+      ...(isBesideCard ? besides : {}),
       panel: {
         history: { ask: past.ask(() => woods), timeZone: 'UTC' },
         ...{ wasInRef: { current: null }, looseRef: { current: null } },
@@ -1299,6 +1356,7 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       isKitThere,
       hasNewRow ? create : undefined,
     )
+    if (isBesideCard) person.besideCard()
     await person.begin()
     for (let i = 0; i < STEPS; i += 1) await person.step()
     await person.finish()

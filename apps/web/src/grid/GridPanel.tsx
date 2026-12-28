@@ -32,6 +32,7 @@ import { foldedGroups, layoutOf, rowTop } from './layout.ts'
 import { writeOpen } from './lead.ts'
 import type { RowActs } from './row-acts.ts'
 import { OpenHistory, type RowHistory } from './row-history.ts'
+import type { RowCard } from './row-card.ts'
 import { newName } from './row-name.ts'
 import { createRowStore } from './row-store.ts'
 import { keepFocus, StatusRow } from './StatusRow.tsx'
@@ -39,6 +40,7 @@ import type { GridView, RowSource } from './types.ts'
 import { NOTHING_TYPED, wayOf } from './typing.ts'
 import type { WasInRef } from './use-return.ts'
 import { useKeptPlace, type GridPlace } from './use-kept-place.ts'
+import { useRowCard } from './use-row-card.ts'
 import { useRowHistory } from './use-row-history.tsx'
 import { useRowHeight } from './use-row-height.ts'
 import { useRowMenu } from './use-row-menu.tsx'
@@ -110,6 +112,8 @@ export interface GridPanelProps {
   readonly onFind?: ((key: string) => void) | null
   /** Left out: nothing is told of what was changed in a row. */
   readonly history?: RowHistory
+  /** The card of a row, beside the table; it tells of the history then. Left out: none is opened from here. */
+  readonly card?: RowCard | undefined
   /** What can be done with a row, beside looking at its history; left out: nothing. */
   readonly rowActs?: RowActs | undefined
   /** Changes the table for everybody; `path`: the column they are at. Left out: this person does not. */
@@ -247,7 +251,16 @@ export function GridPanel(props: GridPanelProps): ReactElement {
     onRequest: setRequest,
     onStep,
   })
+  const card = useRowCard({
+    ...{ card: props.card, writes, now, seen, layout, rowHeight, scrollerRef },
+    onRequest: setRequest,
+    onCell: (path, record) => {
+      onShow(path)
+      setRequest({ path, record })
+    },
+  })
   const history = useRowHistory({
+    onCard: card.onHistory,
     ...{ history: props.history, context, writes, now, seen, scrollerRef },
     onGone: store.renew,
     onCell: (path, record, row) => {
@@ -258,6 +271,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   })
   const menu = useRowMenu({
     ...{ context, writes, now, scrollerRef, acts: props.rowActs, onHistory: history.open },
+    onCard: card.onCard,
   })
   const onChoose = (path: string): void => {
     const group = columns.find((column) => column.path === path)?.top?.id
@@ -362,6 +376,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
             isPaged={page.isOpen}
             onRowPage={page.open}
             onRowMenu={menu.onRowMenu}
+            onCard={card.onCard}
           />
         </OpenHistory>
         <LaterNote {...{ context, layout, room, now }} />

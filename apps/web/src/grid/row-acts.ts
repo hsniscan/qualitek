@@ -34,9 +34,24 @@ export interface MenuAt {
  */
 export function recordStoodOn(now: GridNow | null, writes: GridWrites | undefined): GridRow | null {
   const record = now?.active?.row === HEADING ? undefined : now?.active?.record
-  if (record === undefined || record.isNew === 'draft') return null
-  return writes?.over(record)?.isGone === true ? null : record
+  return record !== undefined && isStanding(record, writes) ? record : null
 }
+
+/** It is a record, and there by all that is known here. */
+export const isStanding = (record: GridRow, writes: GridWrites | undefined): boolean =>
+  record.isNew !== 'draft' && writes?.over(record)?.isGone !== true
+
+export const cardAct = (
+  { t }: Pick<CellContext, 't'>,
+  open: (record: GridRow) => void,
+  record: GridRow,
+): RowAct => ({
+  id: 'card',
+  label: t('grid_card'),
+  run: () => {
+    open(record)
+  },
+})
 
 /** The act every table has that tells of what was changed. */
 export const historyAct = (

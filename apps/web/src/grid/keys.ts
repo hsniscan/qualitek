@@ -124,6 +124,10 @@ export function isOfBrowser(pressed: Pressed, isThird: boolean): boolean {
   return (ctrlKey || metaKey) && !/^([gyz]|Home|End|Arrow.+)$/i.test(key)
 }
 
+/** Opens the card of the row one stands in. */
+export const isCardKey = ({ key, shiftKey, ctrlKey, altKey, metaKey }: Pressed): boolean =>
+  key === 'Enter' && ctrlKey && !shiftKey && !altKey && !metaKey
+
 /** Asks for the menu of what one stands on, as everywhere in the system. */
 export const isMenuKey = ({ key, shiftKey, ctrlKey, altKey, metaKey }: Pressed): boolean =>
   !ctrlKey && !altKey && !metaKey && (key === 'ContextMenu' || (key === 'F10' && shiftKey))
