@@ -125,6 +125,23 @@ describe('what is chosen would be missed', () => {
 })
 
 describe('a role outside the house', () => {
+  it('has nothing of a column that was let go of when another one is added', async () => {
+    const one = await shown()
+    one.run.openTo('e', 'see')
+    expect(openIn(one)).toHaveLength(1)
+    one.run.drop()
+    expect(openIn(one)).toEqual([])
+    one.run.begin()
+    one.run.write({ label: 'Kaplama', type: 'text' })
+    one.adds.push(summary())
+    one.run.next()
+    await settle()
+    expect(openIn(one)).toEqual([])
+    one.run.agree()
+    await settle()
+    expect(one.added.at(-1)).not.toHaveProperty('open')
+  })
+
   it('gets nothing nobody has chosen', async () => {
     const one = await shown()
     one.run.agree()

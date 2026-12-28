@@ -85,7 +85,7 @@ test('a column with options of its own is opened to the subcontractor, and to no
     for (const box of await boxes.all()) await expect(box).toHaveValue('')
     await openTo(page, SUBCONTRACTOR_ROLE, 'Görür ve yazar')
     await expect(panel(page)).toContainText(
-      'Taşeron kalite sorumlusu yalnız kendi firmasının kayıtlarında görür ve yazar.',
+      'Taşeron kalite sorumlusu kendi firmasının kayıtlarında görür ve yazar; ona verilmiş kayıtlarda yalnız görür.',
     )
     // The client reads the records and changes none: it cannot be let write.
     const offered = panel(page).getByRole('combobox', { name: 'İşveren kalite' })

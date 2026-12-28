@@ -29,7 +29,10 @@ export function ListsPage(props: ListsPageProps): ReactElement {
       .toSorted((a, b) => compare(a.name, b.name))
   }, [lists, locale])
   const wanted = plain(query, locale)
-  const found = all.filter(({ words }) => words.some((word) => word.includes(wanted)))
+  // The chosen one is always in sight: the button takes it, whatever is looked for.
+  const found = all.filter(
+    ({ list, words }) => list.id === picked || words.some((word) => word.includes(wanted)),
+  )
   if (lists.length === 0) return <p className="design-pad">{say('lists_empty')}</p>
   return (
     <>
