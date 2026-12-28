@@ -81,7 +81,9 @@ export function outOfBin(
   const seen = isExact
     ? { ...known, rows: withRow(known.rows, { ...row, asked: turn }) }
     : read(known, row, turn)
-  const rows = inTables(seen.rows, { row, over: before, turn, end }, state.views)
+  // Where somebody else has written since, another table has not seen what: it stays at its own version.
+  const passed = isExact ? before : row.version
+  const rows = inTables(seen.rows, { row, over: passed, turn, end }, state.views)
   return withReturn({ ...seen, rows }, one, end)
 }
 

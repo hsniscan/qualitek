@@ -391,7 +391,7 @@ function world(seed: number): {
     const here = [...page.keys()]
     if (here.length === 0) return
     const [record, spot] = [oneOf(here), oneOf(spots())]
-    if (!isTold(record, spot)) return
+    if (!isThere(record) || !isTold(record, spot)) return
     write(
       record,
       spot,

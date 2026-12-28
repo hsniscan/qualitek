@@ -328,8 +328,10 @@ function world(
     if (value === textOf(before)) {
       // No step; whether it takes away what could be done again hangs on whether it had to be sent.
       if (couldRedo && !store.seen().undoIn(VIEW.id).canRedo) undone = []
-      if (last.has(cell)) isBlurred ||= done.at(-1)?.cell !== cell && waits()
       const own = done.findLast((one) => one.cell === cell)
+      // Behind an undoing in the record it waits as well, and is the first to be undone until its turn comes.
+      const isBehind = isUndoing && (heldAt.get(record) ?? 0) > (own?.at ?? 0)
+      if (last.has(cell)) isBlurred ||= (done.at(-1)?.cell !== cell || isBehind) && waits()
       // The same once more over one that was not sent: that is the last thing done now.
       if (own !== undefined && !isSent(own) && textOf(own.to) === value)
         done = [...done.filter((one) => one !== own), own]
@@ -348,6 +350,15 @@ function world(
     const isAlone = own !== undefined && !isPassed && !isSent(own)
     // What stands there with an undoing that waits nobody knows yet, where a rule has written: only what was drawn.
     if (isAlone && (textOf(own.from) === value) !== (own.over === value)) isBlurred = true
+    // So it is where the size has its answer since, and its undoing has not: under what they typed stands the rule's.
+    // Without a request of its own the first of the two is lost with the second, which changes nothing by then: a
+    // deviation that is known (decision 0030, 4a, the second one), and none of what stands there in the end.
+    const isUnsure = isAlone && isUndoing && hasRule && spot === 'material'
+    const under = (valueAt(rowNow(record).values, SPOTS[spot]) ?? null) as Value
+    if (isUnsure && (textOf(own.from) === value) !== (under === value)) {
+      count('typed over what goes back')
+      isBlurred = true
+    }
     const isOver = isAlone && own.to === before && textOf(own.from) !== value
     const ruled = ruledBy(record, spot, value, isOver ? own.ruled : undefined)
     if (isPassed && !isSent(own)) count('typed again behind others')
@@ -975,6 +986,10 @@ const FALLEN: readonly { readonly seed: number; readonly others: boolean }[] = [
   { seed: 19_162, others: false },
   // typed a number while the record was to go and come again, and a list had it before the answer: asked for nothing
   { seed: 202_247, others: false },
+  // typed the same once more while something else of the record was still to be undone, and pressed on it
+  { seed: 905_749, others: false },
+  // typed beside a size that was still to be undone, and emptied it again before that was sent: no step is left of it
+  { seed: 48_508, others: false },
 ]
 /** The longer it goes on, the likelier something happens after which less is known: every third one is short. */
 const stepsOf = (seed: number): number => (seed % 3 === 0 ? 12 : 40)
