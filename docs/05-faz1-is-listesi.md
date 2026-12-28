@@ -282,9 +282,9 @@ Sıra (148. karar): 6b-6, 6b-3, sonra kayıt detayı (İş 7). 6b-4 ve 6b-5, 2. 
 - [ ] Yerin adı ve grubu değişir, yeni yer hep sona eklenir; girilmiş kaynakçılar yerinde kalır. Dolu yer kaldırılamaz ve kaç kayıtta dolu olduğu söylenir.
 - [ ] Tekrarlanan gruba (örnek: bağlantının her tarafı) alan eklenir ve bütün öğelerde belirir.
 
-## İş 7: Form ve kayıt detayı
+## İş 7: Kayıt kartı
 
-Oku: ekran taslakları ("Kayıt detayı").
+Oku: `docs/kararlar/ozet/0032.md`, sonra karar 0032. Üç parça: 7a okunan kart, 7b kartta düzeltme, 7c "Kartı düzenle". Aşağıdaki ölçütler ilk halidir; geçerlileri kararın içindedir.
 
 - Tanımdaki `form` ve `detail` görünümlerinden üretilen ekranlar.
 - Bağlı kayıtlar iki yönde listelenir; önceki numaralar görünür.

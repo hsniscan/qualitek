@@ -274,6 +274,12 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
      - Her özelliğin önce en basit çalışan hali çıkar, siz denersiniz, sonra derinleşir.
      - Geri dönüşü kolay küçük kararlar size sorulmaz, verilir ve bildirilir. Sahada nasıl çalışıldığı, yetki, veri kaybı ve geri dönüşü zor seçimler sorulmayı sürdürür.
 154. **GitHub'daki testler hızlandırılır, hiçbiri silinmez** (27 Aralık 2026). Testler daha çok parçaya bölünüp yan yana koşar. Değişiklik ana koda alınmadan önce iki uzun rastgele test daha az denemeyle koşar; ana kodda eskisi kadar, her gece de çok daha uzun koşar. Kayıt: `README.md`.
+153. **Kaydın kartı tablonun sağında, sekmeli açılır** (28 Aralık 2026): Genel, NDT, Bağlantılar, Geçmiş. Tablo kullanılır kalır, kart basılan satıra geçer; karttaki bağlı kayıt aynı yerde açılır. Kartın bağlantısını açana tablo o kartla gelir. Kayıt: karar 0032.
+154. **Bütün kayıtların kartı olur** (28 Aralık 2026). Kartı hazır pakette yazılmamış kayıtta (Isometric, Spool, NDT report, Punch, Welder) program kendisi kurar; bugünkü projelerde de çalışır. Kayıt: karar 0032.
+155. **Kart sabit değildir** (28 Aralık 2026). Tabloya eklenen, adı değişen ya da kaldırılan sütun karta kendiliğinden yansır. Sıra: okunan kart, kartta değer düzeltme, sonra yöneticinin kutu eklediği, alanları taşıdığı ve gizlediği "Kartı düzenle". Kayıt: karar 0032.
+156. **Kartın içi** (28 Aralık 2026): Material ayrı sekme değil, Genel'dedir. Kaynakçılar weld log'daki gibi Root ve Cap altında Welder 1 ve Welder 2 olarak durur. Isometric, Line, Spool ve Test package Genel'dedir ve basılınca açılır. Kayıt: karar 0032.
+157. **Kartın taslak resimlerini onayladınız** (28 Aralık 2026). Kayıt: karar 0032.
+158. **Position kaynaktan bütünüyle kalkar** (28 Aralık 2026): kartta, formda ve kaynakçı kontrolünde olmaz, çünkü sahada ne bilinir ne izlenir. Kaynakçı testindeki Position durur. Yalnız bundan sonra açacağınız projelerde. Kayıt: karar 0032.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
