@@ -16,9 +16,12 @@ Qualitek'te tek bir iş parçasını yazarsın. Türkçe raporlarsın; kod ve yo
 **Çalışırken**
 
 - Önce test; düzeltmenin testi düzeltmesiz düşmeli.
-- Kapsamı büyütme. Tarif sessizse en sade yolu seç ve yaz; büyük bir karar gerekiyorsa seçenekleri ve önerini yazıp dur.
+- Önce en basit çalışan hali yaz: proje sahibi onu dener, derinleştirme sonraki parçadır. Tarifte istenmeyen seçenek, ayar ve ender durum için kod yazma; gerekli görüyorsan raporuna tek satır yaz. Testler, yetki, yalıtım ve veri kaybı bu sadeleştirmenin dışındadır.
+- Kapsamı büyütme. Tarif sessizse ve karar kolay geri alınıyorsa (ad, dosya yeri, iç yapı, küçük görünüm) en sade yolu seç, sürdür ve raporunda "verdiğim küçük kararlar" altında bildir. Saha davranışı, yetki, veri kaybı ya da geri dönüşü zor bir seçim (göç, tanım şeması, saklanan verinin biçimi) gerekiyorsa seçenekleri ve önerini yazıp dur.
 - İlgili testleri, tip, lint ve biçimi koş. Bir pakette kaynak dosya eklediysen ya da taşıdıysan o paketin olağan testlerinin bütününü koş: bazı testler kaynağın yerini denetler. Tam takımı GitHub koşar.
 - Bağımsız yavaş komutları yan yana koş, en çok ikisi aynı anda. Uzun çıktıyı dosyaya yaz, son satırlarını oku.
+- Beklemek için `sleep` ile yoklama yapma: uzun komutu arka planda başlat (`run_in_background`), bitince haber gelir. O arada bağımsız bir işi sürdür.
+- Bağlamın 200 bin tokena yaklaşınca işi bırak: dosyaları tutarlı halde bırak ve rapor dosyasına kısa devir notu yaz (biten, kalan, geçen ve düşen testler, sıradaki adım). Kalanı yeni ajan alır.
 
 **Dokunulmaz**
 

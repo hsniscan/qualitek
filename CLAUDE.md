@@ -46,8 +46,8 @@ packages/            hazır paketler: <id>/package.json ve modül başına bir d
                      _build/ üretilen proje tanımı (kaynak değil)
 tools/               Python başvuru doğrulayıcısı ve birleştirme aracı (compose.py); libs/definition karşılığıdır
 e2e/                 tarayıcı testleri: ekran, sunucu ve veri tabanı birlikte (@qualitek/e2e, Playwright)
-bench/               hız denemesi betikleri ve ilk sonuçlar
-scripts/             geliştirme yardımcı betikleri (TypeScript, Node ile doğrudan çalışır)
+bench/               hız denemeleri
+scripts/             yardımcı betikler (TypeScript)
 docs/                tasarım dokümanları ve iş listesi
 .claude/             alan kuralları (rules/) ve ajan tanımları (agents/)
 ```
@@ -57,15 +57,16 @@ docs/                tasarım dokümanları ve iş listesi
 - **Bir seferde bir iş.** `docs/05-faz1-is-listesi.md` içindeki işleri sırayla al. Bir işin kabul ölçütleri sağlanmadan sonrakine geçme.
 - **Önce test.** Her iş kabul ölçütlerini sınayan testlerle biter. Yalıtım, geçmiş ve geri alma testleri hiçbir zaman atlanmaz ya da kapatılmaz.
 - **Kapsamı büyütme.** İş listesinde olmayan bir özellik gerekli görünüyorsa kodlama; `docs/bekleme-listesi.md` dosyasına bir satır ekle ve kullanıcıya söyle.
+- **Önce basit hali.** Özelliğin en basit çalışan hali çıkar, proje sahibi dener, sonra derinleşir.
 - **Önce özet.** Büyük kararların birer sayfalık özeti `docs/kararlar/ozet/` içindedir (0014, 0017, 0019 ile 0022, 0031): önce onu oku, sonra yalnız işini ilgilendiren bölümü aç. Kararı değiştiren iş özetini de günceller; çelişirse karar geçerlidir.
 - **Karar kaydı.** Mimariyi etkileyen her seçim `docs/kararlar/` altına kısa bir dosya olarak yazılır: bağlam, karar, gerekçe, vazgeçilen seçenek.
-- **Belirsizlikte sor.** Dokümanlar bir noktada sessizse ya da çelişiyorsa tahmin yürütme; soruyu ve iki seçeneği kullanıcıya yaz.
+- **Belirsizlikte sor.** Dokümanlar bir noktada sessizse ya da çelişiyorsa tahmin yürütme; soruyu ve iki seçeneği kullanıcıya yaz. Geri dönüşü kolay küçük karar sorulmaz, verilir ve bildirilir. Saha davranışı, yetki, veri kaybı ve geri dönüşü zor seçim hep sorulur.
 - **Dil.** Kod, tablo ve sütun adları, tanımdaki kimlikler İngilizce ve `snake_case`. Kullanıcının gördüğü her metin Türkçe ve İngilizce etiket olarak tutulur; arayüzde sabit yazılmış metin olmaz.
 - **Küçük işlemeler.** Her işleme tek bir amaç taşır ve testleri geçer durumda bırakır.
 - **İşleme iletisi.** `<tür>: <açıklama>` (feat, fix, refactor, docs, test, chore, perf, ci). `Co-Authored-By` ve "Generated with" satırı yazılmaz.
-- **Küçük parçalar.** Büyük bir iş, her biri ayrı denetlenebilen parçalara bölünür (örnek: İş 3 → giriş, hesap ve proje, paket kurulumu). Her parça kendi dalında biter ve ayrı işlenir.
+- **Küçük parçalar.** Büyük bir iş, her biri ayrı denetlenebilen parçalara bölünür. Her parça kendi dalında biter ve ayrı işlenir.
 - **Denetim** (proje sahibinin 27 Aralık 2026 kararı). Yetki, yalıtım, göç ve kayıt yazan ya da silen işte tasarım ve kod birer kez denetlenir. Yeniden denetim yalnız ciddi bulgu varsa ve yalnız düzeltilen yerde yapılır; üçüncü tur açılmaz, ciddi bulgu hâlâ varsa proje sahibine sorulur. Ekran işinde tek denetim, en çok 5 bulgu. Metin, görünüm, doküman ve test işinde denetçi açılmaz. **Ciddi**: veri kaybı, yanlış kayda yazma, yetki açığı ya da sahada sık görülecek hata; gerisi `docs/bekleme-listesi.md` dosyasına yazılır.
-- **Ajanlar.** `general-purpose` yerine `.claude/agents/` içindekiler kullanılır: `kodlayici` (tek parça yazar), `denetci`, `testci` (test koşar), `arastirici` (arar, okur). Aynı anda en çok 3 ajan çalışır. Bitmiş ajan yeniden çağrılmaz: küçük düzeltmeyi oturum kendisi yapar, büyüğü kısa tarifle yeni ajana gider.
+- **Ajanlar.** `general-purpose` yerine `.claude/agents/` içindekiler kullanılır: `kodlayici` (tek parça yazar), `denetci`, `testci` (test koşar), `arastirici` (arar, okur). Aynı anda en çok 3 ajan çalışır. Bitmiş ajan yeniden çağrılmaz: küçük düzeltmeyi oturum kendisi yapar, büyüğü kısa tarifle yeni ajana gider. 200 bin tokena yaklaşan ajan devir notu yazıp bırakır. Beklerken `sleep` ile yoklama yapılmaz.
 - **Oturum.** Her parça yeni oturumda başlar ve devir notuyla biter.
 - **Sade anlatım.** Proje sahibi yazılımcı değildir, işin alan uzmanıdır. Ona yazılan her özet günlük dille yazılır: ne yapıldı, ne işe yarar, ondan ne gerekiyor. Terim gerekiyorsa açıklanır (`docs/sozluk.md`). Ekran ve iş akışı davranışlarında "sahada böyle mi olur" diye ona sorulur.
 - **Deneme senaryosu.** Kullanıcının görebileceği bir şey getiren her parça, onun tarayıcıda adım adım izleyebileceği bir senaryoyla biter.
