@@ -1,0 +1,225 @@
+import { rowsToDraw } from '@qualitek/engine/cards'
+import type {
+  CardBox,
+  CardLayout,
+  CardRecord,
+  CardTab,
+  LinkedGroup,
+  LinkedRecords,
+} from '../api/card-schemas.ts'
+import type { Label } from '../grid/types.ts'
+import { linksOf } from './card-links.ts'
+
+// What of a card is drawn on one record (decision 0032, sections 1 and 2). Which tabs, boxes and fields there are the
+// server has said; here it is only told what of them says nothing on this record, and how much stands in a tab.
+
+type BoxOf<K extends CardBox['kind']> = Extract<CardBox, { readonly kind: K }>
+export interface GroupLine {
+  readonly item: string
+  readonly label: Label
+  readonly short?: Label | undefined
+  /** Columns that are not there for this item. */
+  readonly without?: readonly string[] | undefined
+}
+
+/** The record as far as a card needs it. */
+export type RecordOnCard = Pick<
+  CardRecord,
+  'id' | 'version' | 'key' | 'values' | 'closed' | 'unmet'
+>
+
+/** A group with the rows of the record. `isClosed`: nothing of it is told, which is not that there is nothing. */
+export type DrawnGroup = Omit<BoxOf<'group'>, 'rows'> & {
+  readonly rows: readonly GroupLine[]
+  readonly isClosed: boolean
+}
+export type DrawnBox = Exclude<CardBox, BoxOf<'group'>> | DrawnGroup
+
+const own = (values: unknown, name: string): unknown =>
+  typeof values === 'object' && values !== null && Object.hasOwn(values, name)
+    ? (values as Record<string, unknown>)[name]
+    : undefined
+
+/** Of a place of a link the whole link. */
+const withoutPlace = (path: string): string => path.replace(/\[\d+\]$/, '')
+
+export const isUnmet = (unmet: readonly string[], path: string): boolean =>
+  unmet.includes(path) || unmet.includes(withoutPlace(path))
+
+const metFields = <F extends { readonly path: string }>(
+  fields: readonly F[],
+  unmet: readonly string[],
+): F[] => fields.filter(({ path }) => !isUnmet(unmet, path))
+
+/** The cell is there for the row: another item has the field, or its condition does not hold here. */
+export const hasCell = (
+  { item, without = [] }: GroupLine,
+  { path }: { readonly path: string },
+  unmet: readonly string[],
+): boolean => !without.includes(path) && !unmet.includes(`${item}.${path}`)
+
+/** zod says of a part that may be left out that it may also be undefined; in JSON it never is. */
+const asGroup = (box: BoxOf<'group'>): Parameters<typeof rowsToDraw>[0] =>
+  box as Parameters<typeof rowsToDraw>[0]
+
+/** A closed field may be what a row would be drawn for. */
+const isGroupClosed = (
+  { group, columns }: BoxOf<'group'>,
+  { closed }: Pick<RecordOnCard, 'closed'>,
+): boolean =>
+  closed.includes(group) ||
+  columns.some(({ path, aside }) => aside !== true && closed.includes(`${group}.${path}`))
+
+function drawnGroup(
+  box: BoxOf<'group'>,
+  record: RecordOnCard | null,
+  unmet: readonly string[],
+): readonly DrawnGroup[] {
+  // Before the record is read nobody knows which rows it has: those that always stand are drawn.
+  const chosen: readonly GroupLine[] =
+    record === null
+      ? box.onlyFilled === true
+        ? []
+        : box.rows
+      : rowsToDraw(asGroup(box), record.values, unmet)
+  const rows = chosen.filter((row) => box.columns.some((column) => hasCell(row, column, unmet)))
+  const columns = box.columns.filter((column) => rows.some((row) => hasCell(row, column, unmet)))
+  // A small one is a part of the first tab, which does without it; the other is a tab, which says so.
+  if (rows.length === 0 && box.onlyFilled !== true) return []
+  const isClosed = rows.length === 0 && record !== null && isGroupClosed(box, record)
+  return [{ ...box, columns, rows, isClosed }]
+}
+
+/**
+ * The boxes of a tab that say something on the record. `record` null: it is still being read. `unmet`: what of it is not
+ * drawn; meanwhile that of the record before, by which most of the card stays where it is.
+ */
+export function boxesToDraw(
+  { boxes }: CardTab,
+  record: RecordOnCard | null,
+  unmet: readonly string[],
+): readonly DrawnBox[] {
+  return boxes.flatMap((box): readonly DrawnBox[] => {
+    switch (box.kind) {
+      case 'group':
+        return drawnGroup(box, record, unmet)
+      case 'facts':
+      case 'links':
+      case 'places': {
+        const fields = metFields(box.fields, unmet)
+        return fields.length === 0 ? [] : [{ ...box, fields }]
+      }
+      case 'rows': {
+        const columns = isUnmet(unmet, box.field) ? [] : metFields(box.columns, unmet)
+        return columns.length === 0 ? [] : [{ ...box, columns }]
+      }
+      case 'linked':
+      case 'history':
+        return [box]
+    }
+  })
+}
+
+/** The tab in which the links of the record itself stand beside those that point to it. */
+export const LINKS_TAB = 'links'
+
+export interface TabCount {
+  readonly n: number
+  /** There are more: "1.000+". */
+  readonly isMore: boolean
+}
+
+type Linked = readonly LinkedGroup[]
+
+export const groupOfBox = (
+  { type, field }: BoxOf<'linked'>,
+  linked: Linked,
+): LinkedGroup | undefined => linked.find((one) => one.type === type && one.field === field)
+
+/** Of every record once in each field, however often it stands there: one welder at two places is one. */
+const ownCount = (box: CardBox, record: RecordOnCard): number =>
+  box.kind !== 'links'
+    ? 0
+    : box.fields
+        .filter(({ path }) => !isUnmet(record.unmet, path))
+        .reduce((sum, { path }) => sum + linksOf(record, path).found.length, 0)
+
+/**
+ * What stands beside the name of a tab. Null: nothing does, also where there is nothing in it. 'coming': it will be
+ * known. `linked` null: it is still being read; 'failed': nobody could say.
+ */
+export function tabCount(
+  tab: CardTab,
+  record: RecordOnCard | null,
+  linked: Linked | 'failed' | null,
+): TabCount | 'coming' | null {
+  const [first] = tab.boxes
+  const hasLinked = tab.boxes.some(({ kind }) => kind === 'linked')
+  const isCounted = tab.id === LINKS_TAB || hasLinked
+  if (!isCounted) {
+    if (first?.kind !== 'group' || first.onlyFilled !== true) return null
+    if (record === null) return 'coming'
+    const n = drawnGroup(first, record, record.unmet).reduce(
+      (sum, { rows }) => sum + rows.length,
+      0,
+    )
+    return n === 0 ? null : { n, isMore: false }
+  }
+  if (record === null || (hasLinked && linked === null)) return 'coming'
+  if (hasLinked && linked === 'failed') return null
+  const known = linked === null || linked === 'failed' ? [] : linked
+  const groups = tab.boxes.flatMap((box) =>
+    box.kind === 'linked' ? (groupOfBox(box, known) ?? []) : [],
+  )
+  const n =
+    tab.boxes.reduce((sum, box) => sum + ownCount(box, record), 0) +
+    groups.reduce((sum, { count, records }) => sum + (count ?? records.length), 0)
+  return n === 0 ? null : { n, isMore: groups.some(({ isMore }) => isMore === true) }
+}
+
+export const readsLinked = ({ tabs }: CardLayout): boolean =>
+  tabs.some(({ boxes }) => boxes.some(({ kind }) => kind === 'linked'))
+
+/** The tab that is open: the chosen one, or the first where there is no such tab on this card. */
+export const openTab = ({ tabs }: CardLayout, chosen: string): CardTab | undefined =>
+  tabs.find(({ id }) => id === chosen) ?? tabs[0]
+
+/** Of a type without a number: that of the first link that is there. */
+export function nameByLinks({ header }: CardLayout, record: RecordOnCard): string | null {
+  for (const path of header.namedBy ?? []) {
+    const name = linksOf(record, path).found.find((one) => one.name !== null)?.name
+    if (name !== undefined && name !== null) return name
+  }
+  return null
+}
+
+/** The name of a field of the record itself, where the card has it. */
+export function fieldLabel({ tabs }: CardLayout, field: string): Label | null {
+  const boxes = tabs.flatMap((tab) => tab.boxes)
+  const fields = boxes.flatMap((box) => ('fields' in box ? box.fields : []))
+  return fields.find(({ path }) => path === field)?.label ?? null
+}
+
+/** The groups with what was read after them in one. */
+export const withMore = (all: Linked, { groups }: LinkedRecords): Linked =>
+  all.map((one) => {
+    const more = groups.find(({ type, field }) => type === one.type && field === one.field)
+    if (more === undefined) return one
+    const known = new Set(one.records.map(({ id }) => id))
+    const come = more.records.filter(({ id }) => !known.has(id))
+    return { ...one, records: [...one.records, ...come], hasMore: more.hasMore }
+  })
+
+/** The rows of a table inside the record, by their keys. */
+export function rowsInside(
+  { values }: Pick<RecordOnCard, 'values'>,
+  field: string,
+): readonly { readonly row: string; readonly values: Readonly<Record<string, unknown>> }[] {
+  const rows = own(values, field)
+  if (!Array.isArray(rows)) return []
+  return (rows as readonly unknown[]).flatMap((one) => {
+    const [row, inside] = [own(one, 'row'), own(one, 'values')]
+    if (typeof row !== 'string' || typeof inside !== 'object' || inside === null) return []
+    return [{ row, values: inside as Readonly<Record<string, unknown>> }]
+  })
+}

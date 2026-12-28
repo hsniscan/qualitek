@@ -1,0 +1,112 @@
+import type { ReactElement } from 'react'
+import type { CardLayout, CardTab } from '../api/card-schemas.ts'
+import type { Restoring } from '../grid/history/HistoryBody.tsx'
+import { labelText } from '../ui/show.ts'
+import { Box, BoxNote } from './Box.tsx'
+import { boxesToDraw, fieldLabel, LINKS_TAB, type DrawnBox } from './card-lines.ts'
+import { CardHistory } from './CardHistory.tsx'
+import { Coming, Facts, Group, InnerRows, Places } from './FieldBoxes.tsx'
+import type { CardKit } from './kit.ts'
+import { LinkedLines, LinkedTable, Links } from './LinkBoxes.tsx'
+import type { CardMessageKey } from './messages-card.ts'
+import type { CardNow } from './use-card.ts'
+
+/** The names of the boxes that are the card's own, by their ids. */
+const OWN_BOXES: Readonly<Record<string, CardMessageKey>> = {
+  parents: 'box_parents',
+  rest: 'box_rest',
+  custom: 'box_custom',
+  own_links: 'box_own_links',
+}
+
+export interface CardBodyProps {
+  readonly kit: CardKit
+  readonly layout: CardLayout
+  readonly tab: CardTab
+  readonly now: CardNow
+  readonly timeZone: string
+  readonly restoring: Restoring | null
+  readonly version: number | null
+  readonly isSaving: boolean
+}
+
+/** What stands under one tab. */
+export function CardBody(props: CardBodyProps): ReactElement {
+  const { kit, layout, tab, now } = props
+  const { linked, more, onRetry } = now
+  const boxes = boxesToDraw(tab, now.record, now.unmet)
+  if (boxes.length === 0) return <BoxNote>{kit.say('no_info')}</BoxNote>
+  // One alone has the name of its tab, which says it.
+  const isAlone = tab.boxes.length === 1
+  const single = boxes.filter((box) => !(tab.id === LINKS_TAB && box.kind === 'linked'))
+  const pointing =
+    tab.id === LINKS_TAB ? boxes.flatMap((box) => (box.kind === 'linked' ? [box] : [])) : []
+  return (
+    <>
+      {single.map((box) => (
+        <OneBox key={box.id} {...props} {...{ box, isAlone }} />
+      ))}
+      {pointing.length === 0 ? null : (
+        <LinkedLines
+          {...{ kit, linked, more, onRetry }}
+          boxes={pointing}
+          // Only the fields of its own type have a name on this card.
+          fieldOf={({ type, field }) => {
+            const label = type === layout.type ? fieldLabel(layout, field) : null
+            return label === null ? null : labelText(label, kit.context.locale, '')
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+function OneBox(
+  props: CardBodyProps & { readonly box: DrawnBox; readonly isAlone: boolean },
+): ReactElement {
+  const { kit, box, isAlone, now, timeZone, restoring, version, isSaving } = props
+  const { record, unmet, linked, more, ask, onRetry } = now
+  if (box.kind === 'history')
+    return record === null ? (
+      <Box>
+        <Coming />
+      </Box>
+    ) : (
+      <CardHistory
+        {...{ kit, record, version, isSaving, restoring }}
+        history={{ ask, timeZone }}
+        onGone={onRetry}
+      />
+    )
+  const own = OWN_BOXES[box.id]
+  const name =
+    box.label === null
+      ? own === undefined
+        ? ''
+        : kit.say(own)
+      : labelText(box.label, kit.context.locale, '')
+  const about = own === 'box_custom' ? { about: kit.say('box_custom_about') } : {}
+  return (
+    <Box title={isAlone && box.label !== null ? '' : name} {...about}>
+      {box.kind === 'facts' ? (
+        <Facts {...{ kit, record }} fields={box.fields} />
+      ) : box.kind === 'places' ? (
+        <Places {...{ kit, record, box }} />
+      ) : box.kind === 'group' ? (
+        <Group {...{ kit, record, unmet, box }} />
+      ) : box.kind === 'rows' ? (
+        <InnerRows {...{ kit, record, box }} />
+      ) : box.kind === 'links' ? (
+        // Another record begins with a short list again.
+        <Links
+          key={record?.id}
+          {...{ kit, record }}
+          fields={box.fields}
+          isNamed={own === 'box_own_links'}
+        />
+      ) : (
+        <LinkedTable {...{ kit, linked, more, onRetry, box }} />
+      )}
+    </Box>
+  )
+}
