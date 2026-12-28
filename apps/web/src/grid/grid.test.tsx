@@ -225,6 +225,24 @@ describe('the cell somebody stands on', () => {
     },
   )
 
+  it('waits for the number where the rows that are read end within the screen it was left at', async () => {
+    const { promise: counted, resolve: say } = Promise.withResolvers<number>()
+    // The first hundred are read, and that there is one more: the browser could not go as far down as row 95.
+    const { rows } = await openGrid({
+      ...{ total: 110, count: () => counted, panel: { place: { row: 95, left: 30 } } },
+      unanswered: true,
+    })
+    await act(() => rows.answerOne())
+    expect(rowAt(0)).not.toBeNull()
+    const scroller = query('.grid-scroller')
+    expect([scroller.scrollTop, scroller.scrollLeft]).toEqual([0, 0])
+    await act(async () => {
+      say(110)
+      await counted
+    })
+    expect([scroller.scrollTop, scroller.scrollLeft]).toEqual([95 * 40, 30])
+  })
+
   it('is the one that is pressed, and none when a text is selected there', async () => {
     await openGrid()
     click(cellAt(1, 2))

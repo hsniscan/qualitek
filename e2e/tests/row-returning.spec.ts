@@ -258,8 +258,13 @@ test('whatever they do while it is on its way, they are told what became of it',
 
   await test.step('back in the browser, and the answer is lost: "Undo" does not take the older cell', async () => {
     guest.mayBeOffline()
-    // The server does it, and nobody is told; nor can the record be looked at.
+    // The server does it late, and nobody is told; nor can the record be looked at.
+    let answer = (): void => undefined
+    const isAsked = new Promise<void>((resolve) => {
+      answer = resolve
+    })
     await page.route(BACK, async (route) => {
+      await isAsked
       await route.fetch()
       await route.abort()
     })
@@ -269,11 +274,18 @@ test('whatever they do while it is on its way, they are told what became of it',
     await page.goBack()
     await expect(bin(page)).toBeHidden()
     await page.getByRole('link', { name: 'Weld log', exact: true }).first().click()
+    // The table is there before it: what they are told to look at has to be read once more.
+    const third = page.locator('.grid-body > [data-row="2"]')
+    await expect(third).toContainText('W05')
+    answer()
     await expect(status(page)).toContainText(
       'W03 kaydının geri gelip gelmediği bilinmiyor, tabloya bakın.',
     )
-    // and there it is
-    await expect(page.locator('.grid-body > [data-row="2"]')).toContainText('W03')
+    // Nothing moves under their hand: the line says that there are others, and there it is
+    await expect(status(page)).toContainText('Liste değişti')
+    await expect(third).toContainText('W05')
+    await button(page, 'Yenile').click()
+    await expect(third).toContainText('W03')
     await (await cell(page, 0, 'Diameter')).click()
     await page.keyboard.press('Control+z')
     await expect(status(page)).toContainText('bilinmiyor')

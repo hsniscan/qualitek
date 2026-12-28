@@ -268,7 +268,10 @@ export function createRowStore(source: RowSource, before?: RowsSeen): RowStore {
     }
     const old = new Set([...state.old].filter((other) => other !== page))
     const pages = new Map([...state.pages, [page, answer.rows]])
-    change({ pages, old, isMoved: state.isMoved || answer.isMoved })
+    // One that nobody could say was brought back (decision 0023, NK-3 §3) is there, and not on screen.
+    const returned = writes?.returnedSince?.(state.since) ?? []
+    const isMissing = (id: string): boolean => seen().placeOf(id) === null && !returned.includes(id)
+    change({ pages, old, isMoved: state.isMoved || answer.isMoved || answer.own.some(isMissing) })
   }
 
   function take(page: number, answer: ReadPage | 'busy' | null): void {
