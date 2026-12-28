@@ -6,7 +6,7 @@ Durum: tarif denetlendi ve düzeltildi (28 Aralık 2026). İş 7'nin yerini tuta
 
 Bir kaydın bütün bilgisi bugün hiçbir yerde birlikte görünmez: tabloda sütunlar yana kaydırılır, tabloda olmayan alan hiç okunmaz, bağlı kayıtlar bulunmaz. Tanımda `detail` görünümü vardır ama sunucu onu derlemez. Hazır paketlerde yalnız üç tür için yazılmıştır: weld, test package, welder.
 
-Proje sahibinin cevapları (`docs/acik-kararlar.md` 153 ile 160): kart sağda açılır, sekmelere bölünür, bağlantısı vardır; tablo kullanılır kalır; bağlı kayıt aynı yerde açılır; bütün kayıt türlerinin kartı vardır; değer düzeltme ikinci, "Kartı düzenle" üçüncü parçadır; Position kaynaktan kalkar; NDT sekmesinin üç kutusu NDT girişiyle birlikte 4. aşamada yapılır.
+Proje sahibinin cevapları (`docs/acik-kararlar.md` 155 ile 162): kart sağda açılır, sekmelere bölünür, bağlantısı vardır; tablo kullanılır kalır; bağlı kayıt aynı yerde açılır; bütün kayıt türlerinin kartı vardır; değer düzeltme ikinci, "Kartı düzenle" üçüncü parçadır; Position kaynaktan kalkar; NDT sekmesinin üç kutusu NDT girişiyle birlikte 4. aşamada yapılır.
 
 ## Karar
 
@@ -35,7 +35,7 @@ Sıra ve sekmeler tek saf işlevden çıkar (`libs/engine/src/cards/`), ekran ka
 - **"Bağlı olduğu kayıtlar":** bölümlerde yazılmamış tekil bağlar (numaranın parçası olanlar da) ve kaydın firması. Hepsi bölümlerdeyse kutu çizilmez. Türü okuyabilen kişide bağ basılınca açılır (düzen söyler); okuyamayanda ve firmada düz yazıdır.
 - **Sıralı yer** (`slots`) kendi kutusunda, tablodaki üst başlıklarıyla durur: Root ve Cap, altında Welder 1 ve Welder 2. Boş yer de görünür.
 - **Çoklu bağ** (raporun kaynakları) kendi kutusudur: ilk 5 ve "Gerisini göster".
-- **Grubun satırı:** kendi sekmesi olan grupta öğe, değerlerinden biri dolu ve 0'dan farklıysa çizilir. Yalnız programın yazdığı yan alan (`editable_by: []`, örnek `group_rule`) sayılmaz, çünkü "istenmiyor" diyen kural da numarasını yazar. Çizilmeyen satır için düğme ya da sayı yoktur (proje sahibinin kararı, 159). Hiç satır yoksa "Gösterilecek bilgi yok." yazar. Genel'deki küçük grubun bütün satırları durur. Satırların sırası listeninki, sütunların sırası tablonunkidir.
+- **Grubun satırı:** kendi sekmesi olan grupta öğe, değerlerinden biri dolu ve 0'dan farklıysa çizilir. Yalnız programın yazdığı yan alan (`editable_by: []`, örnek `group_rule`) sayılmaz, çünkü "istenmiyor" diyen kural da numarasını yazar. Çizilmeyen satır için düğme ya da sayı yoktur (proje sahibinin kararı, 161). Hiç satır yoksa "Gösterilecek bilgi yok." yazar. Genel'deki küçük grubun bütün satırları durur. Satırların sırası listeninki, sütunların sırası tablonunkidir.
 - Öteki boş alan "–" ile görünür: neyin girilmediği bilgidir.
 - `visible_when` sunucuda sorulur: kaydın cevabı koşulu sağlanmayan yolları söyler, koşulun kendisi gönderilmez. Koşul kişiye kapalı alana dayanıyorsa sağlanmamış sayılır.
 - Dosya ve fotoğraf alanı, 5-7 gelene kadar çizilmez. Gösterge kartları (`cards`) Faz 2'nindir. İş akışı adımları 4. aşamada gelir.
@@ -68,7 +68,7 @@ Sıra ve sekmeler tek saf işlevden çıkar (`libs/engine/src/cards/`), ekran ka
 
 ### 6. NDT sekmesinin üç kutusu (4. aşamada, NDT girişiyle)
 
-Proje sahibi resmi onayladı ve NDT girişiyle birlikte yapılmasını seçti (159, 160): talep, rapor ve kaynak başına sonuç bugün ekrandan girilemez, toplanan alanlar hesaplanmaz (88). 7a bunların yerine hiçbir şey çizmez. O gün yapılacak olan:
+Proje sahibi resmi onayladı ve NDT girişiyle birlikte yapılmasını seçti (161, 162): talep, rapor ve kaynak başına sonuç bugün ekrandan girilemez, toplanan alanlar hesaplanmaz (88). 7a bunların yerine hiçbir şey çizmez. O gün yapılacak olan:
 
 1. **Bu kaynağın NDT bilgisi.** Yalnız kapsamdaki (oranı 0'dan büyük) ya da girilmiş yöntemler. Talebi olmadan girilen de görünür ve "Kapsam dışı" yazar. Bu kaynakta yapılmamış yöntemin sonucu hatta bakılarak yazılır: gereken sayı dolduysa "Tamamlandı 4 / 4", dolmadıysa "Sürüyor 3 / 4". Sayı **hatta göredir**; kaynakta hat yazılı değilse izometriye göre. Yalnız Accepted sayılır.
 2. **Penalty ve Welder production.** Ayrı tablo, renkli etiketle: Request type, Method, Rejected weld, Request, Report, Result.
