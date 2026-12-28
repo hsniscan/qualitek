@@ -268,6 +268,12 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 150. **Firma sütununu taşerona yazmaya açarken program uyarır** (28 Aralık 2026): taşeron firma seçerken projedeki bütün firmaların adını görür. Karar sizindir. Kayıt: karar 0031.
 151. **Birkaç sütunu birden eklemek Excel dosyası yükleme işine kaldı** (28 Aralık 2026). Panelde sütunlar tek tek eklenir, "Geri al" hep tek sütun içindir. Kayıt: karar 0031.
 152. **Sütunu seçenek listesi, kişi ya da firma olarak ekleme ve taşerona açma ekranları** (28 Aralık 2026): yedi taslak resmi onayladınız. Kayıt: karar 0031.
+153. **Çalışma biçimine dört kural** (27 Aralık 2026). Kayıt: `CLAUDE.md`, "Çalışma biçimi".
+     - Uzun bir iş beklenirken durmadan "bitti mi" diye bakılmaz; iş bitince haber gelir.
+     - Uzun çalışan yardımcı (ajan) belleği dolmaya yaklaşınca kısa bir not bırakır, kalanı yenisi alır.
+     - Her özelliğin önce en basit çalışan hali çıkar, siz denersiniz, sonra derinleşir.
+     - Geri dönüşü kolay küçük kararlar size sorulmaz, verilir ve bildirilir. Sahada nasıl çalışıldığı, yetki, veri kaybı ve geri dönüşü zor seçimler sorulmayı sürdürür.
+154. **GitHub'daki testler hızlandırılır, hiçbiri silinmez** (27 Aralık 2026). Testler daha çok parçaya bölünüp yan yana koşar. Değişiklik ana koda alınmadan önce iki uzun rastgele test daha az denemeyle koşar; ana kodda eskisi kadar, her gece de çok daha uzun koşar. Kayıt: `README.md`.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
