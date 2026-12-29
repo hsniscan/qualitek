@@ -19,6 +19,8 @@ import {
   VIEW,
   type SpotName,
 } from './test-writes.ts'
+import { cardViewId, isOnPage } from './view-id.ts'
+import type { WriteView } from './write-state.ts'
 import type { WriteStore } from './write-store.ts'
 import type { SeenRow } from './writes-seen.ts'
 
@@ -53,11 +55,38 @@ interface Wanted {
 const cellOf = (record: string, spot: SpotName): string => `${record} ${spot}`
 const valueOf = (cell: string, value: Value): string => `${cell} ${JSON.stringify(value)}`
 
+/** Where they look and type: the table, or the card of one record before it (decision 0032, "7b'nin tarifi"). */
+interface Place {
+  readonly view: WriteView
+  readonly page: ReadonlyMap<string, SeenRow>
+}
+/** The card of one record: it is read by itself. */
+interface Card extends Place {
+  readonly record: string
+  /** When what it shows was asked for. */
+  readonly turn: number
+}
+/** Of a type that is in no table here. */
+const isLinked = (record: string): boolean => record.startsWith('l')
+const typeOf = (record: string): string => (isLinked(record) ? 'linked' : VIEW.type)
+/** The same object each time, as the cards make it: with all the columns, also those the table does not have. */
+const CARD_VIEWS = [VIEW, OTHER_VIEW].flatMap((table) =>
+  [VIEW.type, 'linked'].map((type) => ({ ...VIEW, id: cardViewId(table.id, type), type })),
+)
+const cardViewOf = (table: WriteView, record: string): WriteView => {
+  const found = CARD_VIEWS.find(({ id }) => id === cardViewId(table.id, typeOf(record)))
+  if (found === undefined) throw new Error('no such card')
+  return found
+}
+
 /** `broken`: the server fails every time, before it has written or after. */
 type Weather = 'good' | 'bad' | 'broken'
 
-/** One person at one tab, a server, and other people. */
-function world(seed: number): {
+/** One person at one tab, a server, and other people. `hasCard`: a card stands before the table now and then. */
+function world(
+  seed: number,
+  hasCard = false,
+): {
   readonly step: () => Promise<void>
   readonly finish: () => Promise<void>
   readonly counts: Record<string, number>
@@ -66,6 +95,7 @@ function world(seed: number): {
   /** Of its own: what else happens does not hang on it. */
   const undoRandom = randomOf(seed + 1_000_000)
   const windowRandom = randomOf(seed + 2_000_000)
+  const cardRandom = randomOf(seed + 3_000_000)
   const below = (n: number): number => Math.floor(random() * n)
   const oneOf = <T>(all: readonly T[]): T => all[below(all.length)] as T
   const server = createServer()
@@ -97,6 +127,7 @@ function world(seed: number): {
     readonly record: string
     readonly spot: SpotName
     readonly seen: string | null
+    readonly view: string
   } | null = null
   /** The open cell as the store has it: a table that was left may have forgotten it there. */
   let open: {
@@ -120,11 +151,14 @@ function world(seed: number): {
   const halves = new Map<string, string>()
   let serial = 0
   let openedHere: ReadonlySet<string> = new Set()
+  let card: Card | null = null
 
   for (let i = 0; i < 4; i += 1) {
     const id = `r${String(i)}`
     server.records.set(id, { version: 1, fields: { no: `N${String(i)}`, day: null, size: 'S' } })
   }
+  for (const id of hasCard ? ['l0', 'l1'] : [])
+    server.records.set(id, { version: 1, fields: { no: id, day: null, size: 'S' } })
 
   // --- the way to the server
   interface Flight {
@@ -147,6 +181,9 @@ function world(seed: number): {
     const flight = { record, isKey, isUndo, until: clock.now() + 20_000, isOver: false }
     flights.add(flight)
     return flight
+  }
+  const ofItsType = (type: string | undefined, record: string): void => {
+    if (type !== typeOf(record)) wrong.push(`${record} is written as a ${String(type)}`)
   }
   const travel = <T>(
     mine: number,
@@ -220,15 +257,19 @@ function world(seed: number): {
       },
       client: {
         updateRecord: (...asked) => {
+          ofItsType(asked[1], asked[2])
           const isKey = Object.hasOwn(asked[3].changes, 'no')
           const flight = begin(asked[2], isKey)
           return travel(mine, flight, () => server.update(...asked))
         },
         revertOperation: (...asked) => {
-          const flight = begin(asked[2].record?.id ?? '', false, true)
+          const { type, id = '' } = asked[2].record ?? {}
+          ofItsType(type, id)
+          const flight = begin(id, false, true)
           return travel(mine, flight, () => server.revert(...asked))
         },
         createRecord: (...asked) => {
+          ofItsType(asked[1], asked[2].id)
           const flight = begin(asked[2].id, false)
           return travel(mine, flight, () => server.create(...asked))
         },
@@ -243,7 +284,7 @@ function world(seed: number): {
   // --- the person
   const readAll = (): void => {
     const turn = store.turn()
-    const rows = server.rows(view)
+    const rows = server.rows(view).filter(({ id }) => !isLinked(id))
     const mine = life
     const [asked, then] = [view, look]
     clock.after(below(weather === 'good' ? 1 : 3000), () => {
@@ -260,24 +301,51 @@ function world(seed: number): {
     look += 1
     page = new Map()
     openedHere = new Set()
+    if (card !== null) card = { ...card, page: new Map() }
     readAll()
+    readCard()
+  }
+  /** Only the card: the table is not told, and may show something older. */
+  const readCard = (): void => {
+    if (card === null) return
+    const turn = store.turn()
+    const { view: asked, record } = card
+    const row = server.rows(asked).find(({ id }) => id === record)
+    const [mine, then] = [life, look]
+    clock.after(Math.floor(cardRandom() * (weather === 'good' ? 1 : 3000)), () => {
+      const isWanted = card?.view === asked && card.record === record && turn > card.turn
+      if (mine !== life || then !== look || !isWanted) return
+      card = { view: asked, record, turn, page: new Map(row === undefined ? [] : [[row.id, row]]) }
+      store.saw(asked, row === undefined ? [] : [row], turn)
+    })
+  }
+  const table = (): Place => ({ view, page })
+  /** Where the next thing is done; an open box stays where it is. */
+  const somewhere = (): Place => {
+    if (card === null) return table()
+    if (box !== null) return box.view === view.id ? table() : card
+    return card.page.size > 0 && cardRandom() < 0.5 ? card : table()
   }
   /** Of a record opened just now the draft is on screen, before any list has it. */
-  const rowNow = (record: string): SeenRow | undefined => {
+  const rowNow = (record: string, place = table()): SeenRow | undefined => {
     const row =
-      page.get(record) ?? (openedHere.has(record) ? { ...EMPTY_ROW, id: record } : undefined)
-    return row === undefined ? undefined : store.seen().rowOf(row, view.id)
+      place.page.get(record) ?? (openedHere.has(record) ? { ...EMPTY_ROW, id: record } : undefined)
+    return row === undefined ? undefined : store.seen().rowOf(row, place.view.id)
   }
-  const drawnAt = (record: string, spot: SpotName): string | null => {
+  const drawnAt = (record: string, spot: SpotName, place = table()): string | null => {
     const cell = store.seen().cellAt(record, SPOTS[spot])
     if (cell !== undefined && cell.state !== 'refused' && cell.state !== 'asked')
       return cell.value as string | null
-    const row = rowNow(record)
+    const row = rowNow(record, place)
     return row === undefined ? null : ((valueAt(row.values, SPOTS[spot]) ?? null) as string | null)
   }
-  const at = (record: string, spot: SpotName): Parameters<WriteStore['write']>[0] => {
-    const row = page.has(record) ? rowNow(record) : undefined
-    return { view, record, spot: SPOTS[spot], ...(row === undefined ? {} : { row }) }
+  const at = (
+    record: string,
+    spot: SpotName,
+    place = table(),
+  ): Parameters<WriteStore['write']>[0] => {
+    const row = place.page.has(record) ? rowNow(record, place) : undefined
+    return { view: place.view, record, spot: SPOTS[spot], ...(row === undefined ? {} : { row }) }
   }
   const intentOf = (cell: string, value: Value): TypedValue =>
     typed.get(valueOf(cell, value)) ?? { seen: new Set(), times: 0 }
@@ -315,8 +383,8 @@ function world(seed: number): {
     return value
   }
   /** Nothing is typed into a record of which they were told that it is closed to them, or deleted. */
-  const isThere = (record: string): boolean =>
-    (page.has(record) || openedHere.has(record)) &&
+  const isThere = (record: string, place = table()): boolean =>
+    (place.page.has(record) || (place.view === view && openedHere.has(record))) &&
     !store.seen().closed.has(record) &&
     !store.seen().deleted.has(record)
 
@@ -330,18 +398,30 @@ function world(seed: number): {
   const withoutHalves = (isMeant: (cell: string) => boolean): void => {
     for (const [text, cell] of halves) if (isMeant(cell)) halves.delete(text)
   }
-  const write = (record: string, spot: SpotName, seen: Value, given?: Value): void => {
+  const write = (
+    record: string,
+    spot: SpotName,
+    seen: Value,
+    given?: Value,
+    place = table(),
+  ): void => {
+    const stood = drawnAt(record, spot, place)
+    if (place.view !== view) count(isLinked(record) ? 'card: linked' : 'card: typed')
     const value = nextValue(record, spot, seen, given)
     const cell = cellOf(record, spot)
     withoutHalves((one) => one === cell)
     const isSame = open?.record === record && open.spot === spot
-    if (open !== null && open.view !== view.id) {
+    if (open !== null && open.view !== place.view.id) {
       count(isSame ? 'same box elsewhere' : 'box elsewhere')
       wasLeftOpen()
     } else if (isSame) open = null
     const before = store.seen().cellAt(record, SPOTS[spot])
-    store.write(at(record, spot), { text: value ?? '', value })
+    store.write(at(record, spot, place), { text: value ?? '', value })
     const now = store.seen().cellAt(record, SPOTS[spot])
+    // Another value than the one that is drawn is sent, whatever another view knows of the record.
+    const isPlain = before === undefined && box === null && place.page.has(record)
+    if (isPlain && stood === seen && value !== seen && now === undefined && !isHidden())
+      wrong.push(`${String(value)} over ${String(seen)} in ${cell} is not sent`)
     // The same once more while the first is on its way is nothing new.
     const isNew = before?.id !== now?.id || before?.since !== now?.since
     // What is drawn then may be a half text of another table, and what was typed no change.
@@ -359,46 +439,52 @@ function world(seed: number): {
     // Within the same moment nobody can say.
     else if (now?.since === clock.now()) order = []
   }
-  const spots = (): readonly SpotName[] =>
-    SPOT_NAMES.filter((name) => view.spots.includes(SPOTS[name]))
-  const isTold = (record: string, spot: SpotName): boolean =>
-    !page.has(record) || valueAt(rowNow(record)?.values ?? {}, SPOTS[spot]) !== undefined
-  const type = (given?: Value): void => {
-    const here = [...page.keys(), ...openedHere]
+  const isHidden = (): boolean => store.seen().halted === 'person_changed'
+  const spots = (place = table()): readonly SpotName[] =>
+    SPOT_NAMES.filter((name) => place.view.spots.includes(SPOTS[name]))
+  const isTold = (record: string, spot: SpotName, place = table()): boolean =>
+    !place.page.has(record) ||
+    valueAt(rowNow(record, place)?.values ?? {}, SPOTS[spot]) !== undefined
+  const type = (given?: Value, place = somewhere()): void => {
+    const here = [...place.page.keys(), ...(place.view === view ? openedHere : [])]
     if (here.length === 0) return
     // often the cell that is still open in the table they come from, and what stood in it there
     const same = box === null && open !== null && random() < 0.5 ? open : null
     const record = box?.record ?? same?.record ?? oneOf(here)
-    const spot = box?.spot ?? same?.spot ?? oneOf(spots())
-    if (same !== null && (!here.includes(record) || !spots().includes(spot))) return
-    if (!isThere(record) || !isTold(record, spot)) return
+    const spot = box?.spot ?? same?.spot ?? oneOf(spots(place))
+    if (same !== null && (!here.includes(record) || !spots(place).includes(spot))) return
+    if (!isThere(record, place) || !isTold(record, spot, place)) return
     const old = same !== null && random() < 0.5 ? same.seen : undefined
-    write(record, spot, box === null ? drawnAt(record, spot) : box.seen, given ?? old)
+    const seen = box === null ? drawnAt(record, spot, place) : box.seen
+    write(record, spot, seen, given ?? old, place)
     box = null
   }
-  const openBox = (record = oneOf([...page.keys()]), spot = oneOf(spots())): void => {
-    if (!page.has(record) || !isThere(record) || !isTold(record, spot)) return
-    box = { record, spot, seen: drawnAt(record, spot) }
+  const openBox = (
+    place = somewhere(),
+    record = oneOf([...place.page.keys()]),
+    spot = oneOf(spots(place)),
+  ): void => {
+    if (!place.page.has(record) || !isThere(record, place) || !isTold(record, spot, place)) return
+    box = { record, spot, seen: drawnAt(record, spot, place), view: place.view.id }
     wasLeftOpen()
-    store.open(at(record, spot))
+    store.open(at(record, spot, place))
     serial += 1
     const text = random() < 0.8 ? `half ${String(serial)}` : null
     if (text !== null) store.type(text)
-    open = { record, spot, seen: drawnAt(record, spot), view: view.id, text }
+    open = { record, spot, seen: drawnAt(record, spot, place), view: place.view.id, text }
   }
   /** A value is on its way, its cell is opened again, and then the record is closed to them. */
   const refusedInBox = async (): Promise<void> => {
-    const here = [...page.keys()]
+    const place = somewhere()
+    const here = [...place.page.keys()]
     if (here.length === 0) return
-    const [record, spot] = [oneOf(here), oneOf(spots())]
-    if (!isThere(record) || !isTold(record, spot)) return
-    write(
-      record,
-      spot,
-      box?.record === record && box.spot === spot ? box.seen : drawnAt(record, spot),
-    )
+    const [record, spot] = [oneOf(here), oneOf(spots(place))]
+    if (!isThere(record, place) || !isTold(record, spot, place)) return
+    const isInBox = box?.record === record && box.spot === spot
+    const seen = isInBox ? (box?.seen ?? null) : drawnAt(record, spot, place)
+    write(record, spot, seen, undefined, place)
     const value = lastTyped.get(cellOf(record, spot))?.value
-    openBox(record, spot)
+    openBox(place, record, spot)
     server.session.refusal = oneOf(['forbidden', 'not_found'])
     await clock.pass(800)
     server.session.refusal = null
@@ -429,14 +515,24 @@ function world(seed: number): {
     count(`problem ${trouble?.asks ?? trouble?.code ?? ''}`)
     // the buttons are not in the cell: it is left as it was
     if (box?.record === record) {
-      store.close(view.id)
+      store.close(box.view)
       box = null
       open = null
     }
+    // Of the card or of the table: the question is the same, and each says what stands there as it knows it.
+    const [answering = problem.view] = [view.id, card?.view.id]
+      .filter((id) => id !== problem.view && store.seen().typeOf(id ?? '') === problem.type)
+      .filter(() => cardRandom() < 0.5)
     if (trouble?.asks !== undefined && random() < 0.6) {
+      if (answering !== problem.view) count('card: answered beside')
       for (const { spot } of cells) {
         // what is written over is what stands there on the screen now
-        const row = store.seen().rowOf({ ...EMPTY_ROW, id: record }, problem.view)
+        const beside = answering === problem.view ? null : store.seen().known(record, answering)
+        // Without that column it says that it does not know what stands there.
+        const isKnown = beside !== null && valueAt(beside.values, spot) !== undefined
+        const row = isKnown
+          ? beside
+          : store.seen().rowOf({ ...EMPTY_ROW, id: record }, problem.view)
         const shown = valueAt(row.values, spot)
         // when nothing is, the store compares with what they saw first
         if (row.version > 0 && shown !== undefined)
@@ -444,7 +540,7 @@ function world(seed: number): {
       }
       store.insist(id)
       // A write of another table is a step of that one.
-      if (problem.view === view.id)
+      if (isOnPage(problem.view, view.id))
         order.push(...cells.map(({ spot }) => cellOf(record, spotOf(spot))))
       return
     }
@@ -453,7 +549,7 @@ function world(seed: number): {
       store.retry(id)
       const before = order
       // Of a text that could not be read nothing is tried again.
-      if (problem.view === view.id && cells.every(({ value }) => value !== undefined))
+      if (isOnPage(problem.view, view.id) && cells.every(({ value }) => value !== undefined))
         order = [...before, ...cells.map(({ spot }) => cellOf(record, spotOf(spot)))]
       // What was typed into a record is never older than its opening; also where the order was not known any more.
       if (problem.kind === 'create') {
@@ -504,6 +600,9 @@ function world(seed: number): {
     lastNotice = notice?.id ?? lastNotice
   }
   const press = (way: 'undo' | 'redo'): void => {
+    // On the page it is one order, wherever the key is pressed.
+    const pressedIn = card !== null && cardRandom() < 0.5 ? card.view : view
+    if (pressedIn !== view) count(`card: ${way}`)
     const typedInto = [...lastTyped.keys()].map((cell) => cell.split(' ')[0] ?? '')
     const cells = [...new Set([...server.records.keys(), ...openedHere, ...typedInto])].flatMap(
       (record) => SPOT_NAMES.map((spot) => ({ record, spot, cell: cellOf(record, spot) })),
@@ -521,7 +620,7 @@ function world(seed: number): {
     const move = isFirst && way === 'undo' && order.at(-1)?.endsWith(MOVED) === true
     const toldBefore = store.seen().undoIn(view.id).notice?.id
     const wasUndone = new Set([...store.seen().deleted.keys()].filter(store.seen().mayChange))
-    store[way](view)
+    store[way](pressedIn)
     // Of an opening they are asked first; here they say no (records are deleted in undo-random.test.ts).
     const { notice, question } = store.seen().undoIn(view.id)
     if (question !== null) {
@@ -635,7 +734,7 @@ function world(seed: number): {
     ...{ requestId: newId(), person: PERSON, columns: view.columns },
   })
   async function eraseInWindow(): Promise<void> {
-    const here = [...page.keys()].filter(isThere)
+    const here = [...page.keys()].filter((one) => isThere(one))
     const record = here[windowDice(here.length)]
     if (record === undefined) return
     const [mine, table] = [life, view]
@@ -684,7 +783,9 @@ function world(seed: number): {
     }
   }
   async function bringBackInWindow(): Promise<void> {
-    const gone = [...server.records].flatMap(([id, one]) => (one.isDeleted === true ? [id] : []))
+    const gone = [...server.records].flatMap(([id, one]) =>
+      one.isDeleted === true && !isLinked(id) ? [id] : [],
+    )
     const record = gone[windowDice(gone.length)]
     if (record === undefined) return
     const [mine, table, asked, frame] = [life, view, store.turn(), frameNow()]
@@ -728,7 +829,7 @@ function world(seed: number): {
     if (box === null && page.size > 0 && random() < 0.4) openBox()
     const luck = random()
     if (box !== null && luck < 0.3) {
-      store.close(view.id)
+      store.close(box.view)
       open = null
       // once a table may forget to say that it is gone, but not when the person comes back to it
     } else if (luck < 0.6 || (open !== null && open.view !== view.id)) {
@@ -736,6 +837,7 @@ function world(seed: number): {
       wasLeftOpen()
     }
     box = null
+    card = null
     view = view === VIEW ? OTHER_VIEW : VIEW
     order = []
     lookElsewhere()
@@ -754,9 +856,84 @@ function world(seed: number): {
     shownTurn = 0
     page = new Map()
     box = null
+    card = null
     openedHere = new Set()
     await settled()
     readAll()
+  }
+
+  const leaveEverything = (): void => {
+    count('all is left')
+    store.dropAll()
+    order = []
+    box = null
+    open = null
+    halves.clear()
+    leaveAll(() => true)
+  }
+
+  // --- the card before the table
+  const cardDice = <T>(all: readonly T[]): T => all[Math.floor(cardRandom() * all.length)] as T
+  /** What is in its box goes to the record it was opened on; where that is not known any more it is listed. */
+  const shutCard = (): void => {
+    if (card !== null && box?.view === card.view.id) {
+      const { record, spot, seen, view: id } = box
+      if (isThere(record, card) && isTold(record, spot, card) && cardRandom() < 0.7) {
+        count('card: written as it went')
+        write(record, spot, seen, undefined, card)
+      } else if (cardRandom() < 0.5) {
+        store.close(id)
+        open = null
+      } else {
+        store.leave(id)
+        wasLeftOpen()
+      }
+      box = null
+    }
+    card = null
+  }
+  const openCard = (): void => {
+    shutCard()
+    const record = cardDice([...page.keys(), 'l0', 'l1'])
+    card = { view: cardViewOf(view, record), record, page: new Map(), turn: 0 }
+    store.saw(card.view, [], store.turn())
+    count('card: opened')
+    readCard()
+  }
+  /**
+   * Somebody else changes a cell, and only one of the two views reads it. In the other one the new value is drawn by
+   * then, and there they put back what stood there before.
+   */
+  const putBackBeside = async (): Promise<void> => {
+    if (card === null || box !== null) return
+    const { record } = card
+    const isInCard = cardRandom() < 0.5
+    const spot = cardDice(spots(isInCard ? card : table()))
+    const place = (): Place => (isInCard && card !== null ? card : table())
+    if (!place().page.has(record)) return
+    const old = drawnAt(record, spot, place())
+    if (cardRandom() < 0.5) type(undefined, place())
+    await clock.pass(2000)
+    server.byOther(record, { [spot]: `o${newId()}` })
+    if (isInCard) readAll()
+    else readCard()
+    await clock.pass(3000)
+    if (!place().page.has(record)) return
+    const drawn = drawnAt(record, spot, place())
+    if (drawn === old || !isThere(record, place()) || !isTold(record, spot, place())) return
+    count('card: put back')
+    write(record, spot, drawn, old, place())
+  }
+  const inCard = async (): Promise<void> => {
+    const luck = cardRandom()
+    if (card === null || luck < 0.15) openCard()
+    else if (luck < 0.45) readCard()
+    else if (luck < 0.55) shutCard()
+    else if (luck < 0.85) await putBackBeside()
+    else if (luck < 0.9) {
+      leaveEverything()
+      press('undo')
+    }
   }
 
   /** What they saw may have been a value of their own that was refused afterwards: then what was before it. */
@@ -836,8 +1013,10 @@ function world(seed: number): {
     }
     for (const id of server.records.keys())
       for (const spot of server.closed) {
-        const { values } = rowOf({ ...EMPTY_ROW, id }, view.id)
-        expect(valueAt(values, SPOTS[spot]), `${spot} is closed`).toBeUndefined()
+        for (const { id: from } of [view, ...(card === null ? [] : [card.view])]) {
+          const { values } = rowOf({ ...EMPTY_ROW, id }, from)
+          expect(valueAt(values, SPOTS[spot]), `${spot} is closed`).toBeUndefined()
+        }
       }
   }
 
@@ -850,6 +1029,7 @@ function world(seed: number): {
     }
     if (undoRandom() < 0.06) await undoSome()
     if (windowRandom() < 0.05) await inWindow()
+    if (hasCard && cardRandom() < 0.25) await inCard()
     if (luck < 0.3) type()
     else if (luck < 0.36) openBox()
     else if (luck < 0.4) openRecord()
@@ -862,15 +1042,8 @@ function world(seed: number): {
     else if (luck < 0.757) changeRights()
     else if (luck < 0.78) changeTable()
     else if (luck < 0.79) await refusedInBox()
-    else if (luck < 0.792) {
-      count('all is left')
-      store.dropAll()
-      order = []
-      box = null
-      open = null
-      halves.clear()
-      leaveAll(() => true)
-    } else if (luck < 0.8) {
+    else if (luck < 0.792) leaveEverything()
+    else if (luck < 0.8) {
       weather = 'broken'
       await clock.pass(100_000)
       weather = 'bad'
@@ -891,6 +1064,7 @@ function world(seed: number): {
       store.wake()
       await clock.pass(1000)
       readAll()
+      readCard()
       await clock.pass(1000)
       settleProblem()
       const { waiting, problems } = store.seen()
@@ -901,14 +1075,24 @@ function world(seed: number): {
     await clock.pass(60_000)
     const { waiting, problems } = store.seen()
     expect([waiting, problems.length]).toEqual([0, 0])
+    expect(store.seen().undoIn(view.id).now, 'an undoing that never ends').toBeNull()
     for (let i = 0; i < 2; i += 1) {
       changeTable()
       await clock.pass(5000)
       for (const [record, { fields, isDeleted }] of server.records) {
         if (isDeleted === true) continue
         expect(store.seen().deleted.has(record), `${record} is drawn as deleted`).toBe(false)
-        for (const spot of spots())
-          if (!server.closed.has(spot)) expect(drawnAt(record, spot)).toBe(fields[spot] ?? null)
+        const places = isLinked(record) ? [] : [table()]
+        if (hasCard) {
+          const asked = cardViewOf(view, record)
+          const row = server.rows(asked).find(({ id }) => id === record)
+          store.saw(asked, row === undefined ? [] : [row], store.turn())
+          places.push({ view: asked, page: new Map(row === undefined ? [] : [[record, row]]) })
+        }
+        for (const place of places)
+          for (const spot of spots(place))
+            if (!server.closed.has(spot))
+              expect(drawnAt(record, spot, place)).toBe(fields[spot] ?? null)
       }
       check()
     }
@@ -921,26 +1105,31 @@ const MOVED = ' @'
 const EMPTY_ROW: SeenRow = { id: '', version: 0, key: null, closed: [], values: {} }
 
 /** More of them, from another number on: QUEUE_RUNS=20000 QUEUE_FROM=1000 */
-const RUNS = Number(process.env['QUEUE_RUNS'] ?? 500)
+const RUNS = { table: 500, card: 250 } as const
 const FROM = Number(process.env['QUEUE_FROM'] ?? 1)
 const STEPS = 90
 
+async function runAll(kind: keyof typeof RUNS, names: readonly string[]): Promise<void> {
+  const runs = Number(process.env['QUEUE_RUNS'] ?? RUNS[kind])
+  const all: Record<string, number> = {}
+  for (let seed = FROM; seed < FROM + runs; seed += 1) {
+    const { step, finish, counts } = world(seed, kind === 'card')
+    try {
+      for (let i = 0; i < STEPS; i += 1) await step()
+      await finish()
+    } catch (error) {
+      throw new Error(`seed ${String(seed)}`, { cause: error })
+    }
+    for (const [name, n] of Object.entries(counts)) all[name] = (all[name] ?? 0) + n
+  }
+  // it is worth nothing when nothing happened
+  if (runs < RUNS[kind]) return
+  for (const name of names) expect(all[name] ?? 0, name).toBeGreaterThan(5)
+}
+
 describe('whatever happens on the way', () => {
   it('every typed value is written once into its cell, or waits, or is listed', async () => {
-    const all: Record<string, number> = {}
-    for (let seed = FROM; seed < FROM + RUNS; seed += 1) {
-      const { step, finish, counts } = world(seed)
-      try {
-        for (let i = 0; i < STEPS; i += 1) await step()
-        await finish()
-      } catch (error) {
-        throw new Error(`seed ${String(seed)}`, { cause: error })
-      }
-      for (const [name, n] of Object.entries(counts)) all[name] = (all[name] ?? 0) + n
-    }
-    // it is worth nothing when nothing happened
-    if (RUNS < 500) return
-    for (const name of [
+    await runAll('table', [
       ...['typed', 'opened', 'lost', '500', 'answer lost', 'reload', 'person changed'],
       ...['problem cell', 'problem beside', 'problem again', 'problem pattern'],
       ...['problem record_gone', 'problem server_error', 'problem left_open'],
@@ -951,6 +1140,13 @@ describe('whatever happens on the way', () => {
       ...['window: held saving', 'window: held unsaved', 'window: version_conflict'],
       ...['undo of a deletion', 'undo of a return', 'not undone deletion_unsure'],
     ])
-      expect(all[name] ?? 0, name).toBeGreaterThan(5)
+  }, 1_200_000)
+
+  it('also with a card before the table, of the same record or of another type', async () => {
+    await runAll('card', [
+      ...['card: opened', 'card: typed', 'card: linked', 'card: put back'],
+      ...['card: answered beside', 'card: written as it went', 'card: undo', 'card: redo'],
+      ...['all is left', 'reload', 'other table', 'rights', 'box elsewhere', 'undo', 'redo'],
+    ])
   }, 1_200_000)
 })
