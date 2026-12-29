@@ -1,7 +1,10 @@
+import type { Label } from '../types.ts'
+import { spotKey } from './cell-spot.ts'
 import type { Pending, Queue } from './pending.ts'
 import type { Press, Step, Steps } from './steps.ts'
 import type { UndoCode } from './undo-codes.ts'
 import { wholeOf, type Notice, type NoticeCell } from './undo-notice.ts'
+import { isOnPage } from './view-id.ts'
 import type { WriteState } from './write-state.ts'
 
 // What every press comes to, whatever it is for (decision 0029, section 2): it is done with, or it falls and takes those
@@ -45,9 +48,11 @@ export function fallen(state: WriteState, press: Press, failure: Failure): Write
   const steps: Steps = {
     ...left,
     presses: [],
-    all: isCleared ? left.all.filter((one) => one.view !== press.view || !one.isUndone) : left.all,
+    all: isCleared
+      ? left.all.filter((one) => !isOnPage(one.view, press.view) || !one.isUndone)
+      : left.all,
   }
-  const { id, way, view, record } = press
+  const { id, way, view, record, headings } = press
   return {
     ...{ ...state, steps },
     queue: presses.reduce(withoutLine, state.queue),
@@ -56,6 +61,7 @@ export function fallen(state: WriteState, press: Press, failure: Failure): Write
       ...{ id, way, view, done, passedOver: presses.length - 1 },
       record: record === '' ? null : record,
       ...(step?.name === undefined ? {} : { name: step.name }),
+      ...(headings === undefined ? {} : { headings: headingsBy(press) }),
       ...wholeOf(step?.kind, isDone),
       ...(step?.of === undefined ? {} : { of: step.of }),
       stayed: { code, cells: cells ?? press.spots.map((spot) => ({ spot })) },
@@ -78,7 +84,20 @@ export const workedThrough = (
   },
 })
 
-export const noticeOf = (press: Press, done: readonly NoticeCell[]): Notice => {
-  const { id, way, view, record } = press
-  return { id, way, view, record, done, stayed: null, passedOver: 0 }
+/** What the columns are called by their spots: the notice may be read where there are none of them. */
+const headingsBy = ({ spots, headings = [] }: Press): ReadonlyMap<string, Label> =>
+  new Map(
+    spots.flatMap((spot, at) => {
+      const heading = headings[at]
+      return heading === undefined ? [] : [[spotKey(spot), heading] as const]
+    }),
+  )
+
+export const noticeOf = (press: Press, done: readonly NoticeCell[], name?: string): Notice => {
+  const { id, way, view, record, headings } = press
+  return {
+    ...{ id, way, view, record, done, stayed: null, passedOver: 0 },
+    ...(name === undefined ? {} : { name }),
+    ...(headings === undefined ? {} : { headings: headingsBy(press) }),
+  }
 }

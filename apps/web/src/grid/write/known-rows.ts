@@ -1,5 +1,6 @@
 import { valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
 import type { ReadRow } from './pending.ts'
+import { isOnPage } from './view-id.ts'
 
 // The records something was typed into, as they were read last (decision 0024, section 4). An answer that
 // comes late does not undo what a later one has shown. Each table has its own row of a record: it has
@@ -64,6 +65,26 @@ export const asNewest = (rows: KnownRows, row: ReadRow, tables: Tables): ReadRow
     .filter(({ version }) => version > row.version)
     .toSorted((a, b) => a.version - b.version)
     .reduce((next, newer) => broughtUp(next, newer, tables), row)
+
+/** The highest any view knows of it. */
+export const newestVersion = (rows: KnownRows, id: string, tables: Tables): number =>
+  Math.max(0, ...[...tables.keys()].map((view) => knownIn(rows, id, view)?.version ?? 0))
+
+/**
+ * The record as a view that does not know it can tell it: as another one on the same page has it, of the same type. It is
+ * read with the columns of the one that asks, and a column that the other has not is not told.
+ */
+export const knownBeside = (
+  rows: KnownRows,
+  id: string,
+  view: string,
+  tables: ReadonlyMap<string, { readonly type: string }>,
+): KnownRow | undefined =>
+  [...tables]
+    .filter(([other, { type }]) => isOnPage(other, view) && type === tables.get(view)?.type)
+    .flatMap(([other]) => knownIn(rows, id, other) ?? [])
+    .toSorted((a, b) => a.version - b.version)
+    .at(-1)
 
 export const withRow = (rows: KnownRows, row: KnownRow): KnownRows =>
   isNewer(row, knownIn(rows, row.id, row.view))

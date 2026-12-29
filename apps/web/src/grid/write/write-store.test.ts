@@ -792,7 +792,7 @@ describe('the store', () => {
     expect(problemsOf(store)).toEqual([])
     store.open(at('r2', 'day'))
     expect(problemsOf(store)).toEqual([['r1', 'left_open', 'ha']])
-    store.close()
+    store.close(VIEW.id)
     expect(store.seen().unsaved).toBe(1)
     // the same cell once more, without having been closed
     store.open(at('r2', 'day'))

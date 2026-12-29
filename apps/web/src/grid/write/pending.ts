@@ -135,8 +135,10 @@ export interface Pending {
   /** `revert`: of no cell of its own (`revert`). */
   readonly kind: 'create' | 'update' | 'revert'
   readonly record: string
-  /** The table it was typed in. */
+  /** The table it was typed in, or the card before one (view-id.ts). */
   readonly view: string
+  /** What the record was called then: it may be in no table that is looked at when this is told. */
+  readonly number?: string
   readonly cells: readonly PendingCell[]
   /** Of the record, when the bases stood there; null: it is only being opened, or was not read. */
   readonly version: number | null
@@ -420,11 +422,16 @@ const leftOpen = (one: Pending): Queue => {
   return one.isTouched === true ? [asLeftOpen(one)] : []
 }
 
-export const withoutOpen = (queue: Queue): Queue => queue.flatMap(leftOpen)
+/** Left out: whichever view it is in. */
+export const withoutOpen = (queue: Queue, view?: string): Queue =>
+  queue.flatMap((one) => (view === undefined || one.view === view ? leftOpen(one) : [one]))
 
 /** Something is done in this table: a cell that is still open in another one was left. */
 const withoutBoxElsewhere = (queue: Queue, view: string): Queue =>
   queue.flatMap((one) => (one.view === view ? [one] : leftOpen(one)))
+
+const numberOf = (row: ReadRow | null): Pick<Pending, 'number'> =>
+  row?.key == null || row.key === '' ? {} : { number: row.key }
 
 /** The cell is open: what stands in it now is what will be compared, however long that takes. */
 export function opened(
@@ -436,9 +443,11 @@ export function opened(
   const { bases, ...base } = baseOf(queue, at, row)
   const { record, view, spot } = at
   return [
+    // There is one in all the views together.
     ...withoutOpen(queue),
     {
       ...{ ...fresh, ...base, id, record, view, at: now, kind: 'update', phase: 'box' },
+      ...numberOf(row),
       cells: [{ spot, text: '', bases }],
     },
   ]
@@ -453,7 +462,8 @@ export const typedInto = (queue: Queue, text: string): Queue =>
   )
 
 /** Esc, or the cell was left as it was. */
-export const withoutBox = (queue: Queue): Queue => queue.filter(({ phase }) => phase !== 'box')
+export const withoutBox = (queue: Queue, view?: string): Queue =>
+  queue.filter((one) => one.phase !== 'box' || (view !== undefined && one.view !== view))
 
 export const withCells = (one: Pending, cells: readonly PendingCell[]): readonly Pending[] =>
   cells.length === 0 ? [] : [{ ...one, cells }]
@@ -557,7 +567,8 @@ function placed(
   if (isLookup) {
     // Behind everything: what is typed beside it before now says where it is looked for.
     const kept = instead?.cells[0]?.bases ?? bases
-    const one = { ...fresh, ...base, id, record, view, at: now, kind: 'update' } as const
+    const own = { id, record, view, ...numberOf(row) }
+    const one = { ...fresh, ...base, ...own, at: now, kind: 'update' } as const
     return [
       ...rest.filter((other) => other !== instead),
       { ...one, phase: 'lookup', cells: [{ ...cell, bases: kept }] },
@@ -591,6 +602,7 @@ function placed(
     ...rest,
     {
       ...{ ...fresh, ...base, ...asked, id, record, view, trouble, at: now, kind: 'update' },
+      ...numberOf(row),
       phase: trouble === null ? 'waiting' : 'listed',
       cells: [{ ...cell, bases }],
     },

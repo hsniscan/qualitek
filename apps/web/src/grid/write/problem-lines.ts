@@ -36,7 +36,7 @@ export const linesOf = (writes: CellWrites): readonly ProblemLine[] =>
         record: problem.record,
         cell,
       },
-      column: writes.columnAt(cell.spot),
+      column: writes.columnAt(cell.spot, problem.view),
     })),
   )
 

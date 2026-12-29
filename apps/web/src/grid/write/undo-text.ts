@@ -1,4 +1,6 @@
 import type { CellContext } from '../cell-value.ts'
+import { labelText } from '../../ui/show.ts'
+import { spotKey } from './cell-spot.ts'
 import { columnName, type CellWrites } from './cell-writes.ts'
 import { cellsText } from './messages-cells.ts'
 import { undoText, type UndoMessageKey } from './messages-undo.ts'
@@ -96,13 +98,13 @@ export function noticeText(
   const of = ([undo, redo]: OfWay): UndoMessageKey => (way === 'undo' ? undo : redo)
 
   const valueOf = (cell: NoticeCell, shown: Shown | undefined): string | null => {
-    const column = writes.columnAt(cell.spot)
+    const column = writes.columnAt(cell.spot, notice.view)
     if (shown === undefined || column === undefined) return null
     return writes.shownText(column, shown) ?? cellsText(locale, 'empty')
   }
   const changeText = (cell: NoticeCell): string => {
-    const column = writes.columnAt(cell.spot)
-    if (column === undefined) return ''
+    const column = writes.columnAt(cell.spot, notice.view)
+    if (column === undefined) return nameOf(cell)
     const [name, from, to] = [
       columnName(column, context),
       valueOf(cell, cell.from),
@@ -114,8 +116,9 @@ export function noticeText(
       : say('column_change', { column: name, from, to })
   }
   const nameOf = (cell: NoticeCell): string => {
-    const column = writes.columnAt(cell.spot)
-    return column === undefined ? '' : columnName(column, context)
+    const column = writes.columnAt(cell.spot, notice.view)
+    if (column !== undefined) return columnName(column, context)
+    return labelText(notice.headings?.get(spotKey(cell.spot)) ?? {}, locale, '')
   }
   const row = notice.record === null ? '' : numberOf(writes, notice.record, notice.name)
   const listOf = (texts: readonly string[]): string =>
@@ -124,7 +127,7 @@ export function noticeText(
   /** Null: what stands there now is not told, so nothing is said of it. */
   const insteadText = (cell: NoticeCell = NO_CELL): string | null => {
     const { instead } = notice
-    const column = writes.columnAt(cell.spot)
+    const column = writes.columnAt(cell.spot, notice.view)
     if (instead === undefined || cell.to === undefined || column === undefined) return null
     const value = writes.shownText(column, cell.to)
     const byRule = instead.isKnown && writes.isOfRule(column, cell.to)
@@ -155,7 +158,8 @@ export function noticeText(
   const changesText = (): readonly string[] => {
     const { done } = notice
     const isMany = done.length > MOST_CELLS
-    const isUnseen = done.length > 1 && done.some(({ spot }) => writes.columnAt(spot) === undefined)
+    const isUnseen =
+      done.length > 1 && done.some(({ spot }) => writes.columnAt(spot, notice.view) === undefined)
     return isMany || isUnseen ? [say('values', { n: done.length })] : done.map(changeText)
   }
   const placed = opening?.isDone === true ? openingText() : listOf([row, ...changesText()])
@@ -193,7 +197,7 @@ export function noticeText(
   /** Of one cell also what stands there now, when it is told. */
   const changedKey = (cells: readonly NoticeCell[]): UndoMessageKey => {
     const [cell, ...others] = cells
-    const column = cell === undefined ? undefined : writes.columnAt(cell.spot)
+    const column = cell === undefined ? undefined : writes.columnAt(cell.spot, notice.view)
     if (others.length > 0 || cell?.to === undefined || column === undefined)
       return of(REASONS.changed)
     return writes.shownText(column, cell.to) === null

@@ -42,6 +42,7 @@ import {
 import { settledBehind, versionBefore } from './undo-behind.ts'
 import { openingReverted } from './undo-opening.ts'
 import { failedNotice, fallen, lineOf, noticeOf, workedThrough, writeOf } from './undo-press.ts'
+import { isOnPage } from './view-id.ts'
 import {
   again,
   heard,
@@ -119,14 +120,14 @@ export function pressed(
 ): WriteState {
   const asked = questionIn(state.steps)
   // They have not answered yet; or they have gone to another table instead.
-  if (asked?.view === view) return state
+  if (asked !== undefined && isOnPage(asked.view, view)) return state
   const steps = withoutQuestion(state.steps)
   const coming = onItsWay(steps, view, way)
   if (coming !== undefined) {
-    const { record, name, wanted } = coming
+    const { record, name, wanted, view: own } = coming
     const did = wanted ?? 'return'
     const named = name === undefined ? {} : { name }
-    const notice = movedNotice({ id, view, record, ...named }, did, UNDER_WAY[did])
+    const notice = movedNotice({ id, view: own, record, ...named }, did, UNDER_WAY[did])
     return { ...state, steps, notice }
   }
   const step = nextStep(steps, view, way)
@@ -145,8 +146,12 @@ export function pressed(
   // Not of a row that is still being filled in: there is nothing to delete.
   const isAsked = deletes(step.kind, way) && own?.request !== null
   const press: Press = {
-    ...{ id, way, view, record, step: step.id, place, at: steps.count + 1 },
+    // The view of the step: its row and its columns are there, wherever on the page somebody has pressed.
+    ...{ id, way, view: step.view, record, step: step.id, place, at: steps.count + 1 },
     spots: cells.map(({ spot }) => spot),
+    ...(cells.some(({ heading }) => heading !== undefined)
+      ? { headings: cells.map(({ heading }) => heading) }
+      : {}),
     ...(isAsked ? { question: 'open' } : {}),
   }
   const next: WriteState = {
@@ -221,7 +226,7 @@ function takenOut(state: WriteState, press: Press, one: Pending): WriteState {
   ])
   const now = (spot: CellSpot): Shown | undefined => standing(next.queue, one.record, row, spot)
   const done = one.cells.map((cell) => cellFrom(cell.spot, { typed: cell }, now(cell.spot)))
-  return { ...next, notice: noticeOf(press, done) }
+  return { ...next, notice: noticeOf(press, done, one.number) }
 }
 
 /** With it others see the record: that was agreed to of the first time only. */
@@ -258,14 +263,20 @@ function putBack(state: WriteState, press: Press, left: Pending, now: number): W
       ? [...state.queue, one]
       : state.queue.map((other) => (other === line ? one : other))
   const next = workedThrough({ ...state, queue }, press, (step) => {
-    return [{ ...bare(step), isUndone: false, place: press.at }]
+    const name = left.number ?? step.name
+    return [
+      {
+        ...{ ...bare(step), isUndone: false, place: press.at },
+        ...(name === undefined ? {} : { name }),
+      },
+    ]
   })
   // The list says what is wrong with it.
   if (one.phase === 'listed') return next
   const row = knownIn(state.rows, one.record, press.view)
   const before = (spot: CellSpot): Shown | undefined => standing(state.queue, one.record, row, spot)
   const done = cells.map((cell) => cellFrom(cell.spot, before(cell.spot), { typed: cell }))
-  return { ...next, notice: noticeOf(press, done) }
+  return { ...next, notice: noticeOf(press, done, one.number) }
 }
 
 const isPressOfRecord = ({ steps }: WriteState, press: Press): boolean =>
@@ -502,13 +513,14 @@ function reverted(
       const to = inRow(row, only.spot)
       const instead = { wasEmptied: step.cells[0]?.value === '', isKnown: isRuled }
       const cell = { spot: only.spot, ...(to === undefined ? {} : { to }) }
-      return { ...noticeOf(press, [cell]), instead }
+      return { ...noticeOf(press, [cell], step.name), instead }
     }
-    return noticeOf(press, left)
+    return noticeOf(press, left, step.name)
   }
   const flipped = (last: Step): Step => {
     return {
       ...{ ...bare(last), operation: operationId, isUndone: press.way === 'undo', place: press.at },
+      ...(last.name === undefined || isOld ? {} : { name: last.name }),
       cells: last.cells
         .filter(({ spot }) => done.includes(spot))
         .map((cell) =>
@@ -639,15 +651,15 @@ export function undoSeen({ steps: all, notice }: WriteState, view: string): Undo
   return {
     canUndo: nextStep(steps, view, 'undo') !== undefined,
     canRedo: again !== undefined && again.kind !== 'rules',
-    now: steps.presses.find((one) => one.view === view)?.way ?? null,
-    notice: notice?.view === view ? notice : null,
+    now: steps.presses.find((one) => isOnPage(one.view, view))?.way ?? null,
+    notice: notice !== null && isOnPage(notice.view, view) ? notice : null,
     question: questionOf(all, view),
   }
 }
 function questionOf(steps: Steps, view: string): Question | null {
   const press = questionIn(steps)
   const step = steps.all.find(({ id }) => id === press?.step)
-  if (press?.view !== view || step === undefined) return null
+  if (press === undefined || step === undefined || !isOnPage(press.view, view)) return null
   const { record, name, canDelete, of, kind } = step
   return {
     ...{ id: press.id, record },

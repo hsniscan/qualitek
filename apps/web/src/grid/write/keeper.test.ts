@@ -129,6 +129,24 @@ describe('a page that is loaded again', () => {
     expect((await loadedAgain(all)).seen().unsaved).toBe(0)
   })
 
+  it('says of which record it was, also in a table that does not know it', async () => {
+    const { all } = silentRig()
+    const store = storeOn(all)
+    await settled()
+    store.refuse(
+      { view: VIEW, record: 'r1', spot: SPOTS.day, row: { ...row, key: 'N 7' } },
+      ...(['x', { code: 'program_error' }] as const),
+    )
+    store.refuse(
+      { view: VIEW, record: 'r2', spot: SPOTS.day },
+      ...(['y', { code: 'program_error' }] as const),
+    )
+    store.flush()
+    const next = await loadedAgain(all)
+    expect(next.seen().problems.map(({ number }) => number)).toEqual(['N 7', undefined])
+    expect(next.seen().unreadable).toBe(0)
+  })
+
   it('has no names in what it keeps', async () => {
     const { all, sent } = silentRig()
     const store = storeOn({

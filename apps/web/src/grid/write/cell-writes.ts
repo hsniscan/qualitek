@@ -105,7 +105,8 @@ export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> 
 
   /** The record as it was read last, also when it is in no list; null: it was not since the page is there. */
   readonly known: (record: string) => GridRow | null
-  readonly columnAt: (spot: CellSpot) => GridColumn | undefined
+  /** `view`: where the cell was typed in. Another type may have a field of the same name, which is another column. */
+  readonly columnAt: (spot: CellSpot, view: string) => GridColumn | undefined
   /** What stands in the cell for others; null: it is empty, undefined: nobody can say. */
   readonly standsIn: (record: string, column: GridColumn) => string | null | undefined
   /** Where a text could not be saved: what is there without it, also when that is not saved yet; null: nothing. */
@@ -123,8 +124,8 @@ export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> 
   readonly discard: (record: string) => void
   /** A new row that is no record yet, or of which nobody knows whether it is one. */
   readonly isUnsavedRow: (record: string) => boolean
-  /** What people would call it: of a new row the number that was typed. */
-  readonly nameOf: (record: string) => string
+  /** What people would call it: of a new row the number that was typed. `number`: for a record that is not known here. */
+  readonly nameOf: (record: string, number?: string) => string
   /** Of a new row the number that was typed; empty: none. */
   readonly numberIn: (record: string) => string
   /** As the table shows it, or as it was typed; null: it is empty. */
@@ -212,6 +213,15 @@ export interface CellWritesOptions {
   readonly newId?: () => string
 }
 
+/** The one box that is open in a store: the table and the card before it each have cells of their own. */
+interface OpenBox {
+  /** Null: it is not open any more. */
+  readonly isTouched: () => boolean | null
+  /** `isDropped`: with its text; otherwise the store has that already. */
+  readonly close: (isDropped: boolean) => void
+}
+const OPEN_BOX = new WeakMap<WriteStore, OpenBox>()
+
 interface Kept {
   readonly seen: WritesSeen
   readonly read: GridRow
@@ -234,6 +244,8 @@ const NOBODY = { version: -1, key: '', values: {}, closed: [] }
 export function createCellWrites(options: CellWritesOptions): CellWrites {
   const { store, view, columns, context, today, parts, create } = options
   const { locale } = context
+  // It is there from now on: what the card writes is told to a table that was read before, and nobody has typed into.
+  store.saw(view, [], store.turn())
   const written = columns.flatMap((column) => {
     const spot = spotOf(column)
     return spot === null ? [] : [{ column, spot, key: spotKey(spot) }]
@@ -273,9 +285,23 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   const ahead = new Map<string, string>()
   const kept = new Map<string, Kept>()
   let box: { readonly edit: EditStart; readonly draft: Draft } | null = null
+  /** For whichever cells of the store want to know what is open (`OPEN_BOX`). */
+  const mine: OpenBox = {
+    isTouched: () => box?.draft.isTouched ?? null,
+    close: (isDropped) => {
+      const edit = box?.edit
+      box = null
+      if (isDropped) store.close(view.id)
+      if (shut !== null && shut.edit === edit) shut.run()
+    },
+  }
   let shut: { readonly edit: EditStart; readonly run: () => void } | null = null
   let lastMark: { readonly notice: Notice; readonly mark: Mark | null } | null = null
 
+  const columnAt: CellWrites['columnAt'] = (spot, from) =>
+    from === view.id || store.seen().typeOf(from) === view.type
+      ? byKey.get(spotKey(spot))
+      : undefined
   const nameOf = (record: string, spot: CellSpot): string => `${record}|${spotKey(spot)}`
   const drawnAt = (row: GridRow, column: GridColumn): DrawnCell | undefined => {
     const spot = spotOf(column)
@@ -283,8 +309,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   }
   const asRead = (row: GridRow): GridRow => store.seen().rowOf(row, view.id)
   const known = (record: string): GridRow | null => {
-    const row = store.seen().rowOf({ ...NOBODY, id: record }, view.id)
-    return row.version < 0 ? null : row
+    const row = store.seen().known(record, view.id)
+    return row === null ? null : { ...row, key: row.key ?? '' }
   }
   /** A row under the list that is no record yet, as far as the queue knows by now. */
   const isDraftRow = (row: GridRow): boolean => row.isNew === 'draft' && known(row.id) === null
@@ -585,7 +611,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   const leave: CellWrites['leave'] = (edit) => {
     if (edit !== undefined && box?.edit !== edit) return
     box = null
-    store.leave()
+    store.leave(view.id)
   }
 
   function textOf(row: GridRow, column: GridColumn): string {
@@ -678,22 +704,20 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const isDeleted = opening?.isDone === true && isDeleting(notice)
     const number = opening === undefined || isDeleted || numberSpot === null ? [] : [numberSpot]
     const spots = [...[...done, ...(stayed?.cells ?? [])].map(({ spot }) => spot), ...number]
-    const [column] = spots.flatMap((spot) => byKey.get(spotKey(spot)) ?? [])
+    const [column] = spots.flatMap((spot) => columnAt(spot, notice.view) ?? [])
     const isThere =
       record !== null && of === undefined && column !== undefined && !NOWHERE.has(stayed?.code)
-    const mark = isThere ? { record, key: nameOfRow(record), path: column.path } : null
+    const mark = isThere ? { record, key: nameOfRow(record, notice.name), path: column.path } : null
     lastMark = { notice, mark }
     return mark
   }
   const step: CellWrites['step'] = (way) => {
-    const open = box
-    if (open !== null) {
-      const { isTouched } = open.draft
+    const open = OPEN_BOX.get(store)
+    const isTouched = open?.isTouched() ?? null
+    if (open !== undefined && isTouched !== null) {
       if (isTouched && way === 'redo') return 'box_open'
-      box = null
       // Not `cancel`: what could not be saved there before stays in the list.
-      store.close()
-      if (shut?.edit === open.edit) shut.run()
+      open.close(true)
       if (isTouched) return 'done'
     }
     store[way](view)
@@ -707,10 +731,10 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   }
   const numberIn = (record: string): string =>
     (numberSpot === null ? undefined : store.seen().cellAt(record, numberSpot)?.text) ?? ''
-  const nameOfRow = (record: string): string =>
+  const nameOfRow = (record: string, number = ''): string =>
     isUnsavedRow(record)
       ? cellsText(locale, 'new_row', { number: numberIn(record) }).trim()
-      : (known(record)?.key ?? '')
+      : (known(record)?.key ?? number)
 
   return {
     ...parts,
@@ -750,8 +774,12 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     draftOf: (edit) => (box?.edit === edit ? box.draft : null),
     open: (edit, row, column, draft) => {
       if (box?.edit === edit) return false
+      const before = OPEN_BOX.get(store)
       box = { edit, draft }
+      OPEN_BOX.set(store, mine)
       store.open(at(row, column))
+      // The store has listed its text: it is not to be typed into any more.
+      if (before !== mine) before?.close(false)
       if (draft.isTouched) store.type(draft.text)
       return true
     },
@@ -763,7 +791,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     leave,
     cancel: (row, column) => {
       box = null
-      store.close()
+      store.close(view.id)
       forget(row, column)
     },
     empty: (row, column) => {
@@ -780,7 +808,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       if (spot === null) return null
       return textIn({ ...NOBODY, id: '', values: withValueAt({}, spot, value) }, column)
     },
-    columnAt: (spot) => byKey.get(spotKey(spot)),
+    columnAt,
     standsUnder: (row, column) => {
       const spot = spotOf(column)
       const typed = spot === null ? undefined : store.seen().beneath(row.id, spot)

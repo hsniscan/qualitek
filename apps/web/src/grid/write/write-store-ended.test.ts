@@ -25,7 +25,7 @@ const everything = ({ store, at, write }: Held): void => {
   ])
   store.open(at('r3', 'day'))
   store.type('late')
-  store.leave()
+  store.leave('log')
 }
 
 describe('a queue that is over', () => {

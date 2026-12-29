@@ -1,3 +1,4 @@
+import type { Label } from '../types.ts'
 import type { CellSpot } from './cell-spot.ts'
 import type { PendingCell } from './pending.ts'
 import { deletes, type OtherType, type Step, type Way, type WindowDid } from './steps.ts'
@@ -23,7 +24,10 @@ export interface Notice {
   readonly view: string
   /** Null: the rights have changed since, and nothing is named any more. */
   readonly record: string | null
+  /** What the record is called, for a table that does not know it. */
   readonly name?: string
+  /** What the columns of its cells are called, by their spots, for a table that has none of them. */
+  readonly headings?: ReadonlyMap<string, Label>
   readonly done: readonly NoticeCell[]
   /**
    * It was undone, and what stands in the cell now is not what stood there before. `isKnown`: the undoing itself has

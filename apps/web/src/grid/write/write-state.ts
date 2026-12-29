@@ -31,7 +31,7 @@ import { pauseAfter } from './schedule.ts'
 
 // All that the store of the writes knows, and what an answer changes in it (decision 0024, section 4).
 
-/** A table something is typed into. */
+/** A table something is typed into, or the card of a record before one (view-id.ts). */
 export interface WriteView {
   readonly id: string
   /** The type of its records. */
@@ -292,10 +292,20 @@ export function again(state: WriteState, one: Pending, isFault: boolean, now: nu
   return { ...state, queue, silent, restUntil }
 }
 
-const clash = (state: WriteState, one: Pending, now: ReadRecord, turn: number): WriteState => {
-  const isOld = turn < state.forgottenAt
-  const seen = isOld ? state : read(state, rowFrom(now, one.view), turn)
-  return { ...heard(seen), queue: clashed(seen.queue, one, !isOld) }
+/** What the question says of the cell, and what "mine" is written over, is of this row, whichever view asks it. */
+function clash(
+  state: WriteState,
+  one: Pending,
+  now: ReadRecord,
+  { turn, end }: Pick<Answered, 'turn' | 'end'>,
+): WriteState {
+  if (turn < state.forgottenAt) return { ...heard(state), queue: clashed(state.queue, one, false) }
+  const row = rowFrom(now, one.view)
+  const seen = read(state, row, turn)
+  // Somebody else wrote it: of the rest of the row the others know nothing newer.
+  const told = { row, over: row.version, turn, end }
+  const rows = inTables(seen.rows, told, seen.views)
+  return { ...heard({ ...seen, rows }), queue: clashed(seen.queue, one, true) }
 }
 
 /** The server says itself when to come back; never at once. */
@@ -325,7 +335,7 @@ export function answered(
     case 'halt':
       return { ...state, halted: fate.code }
     case 'clash':
-      return clash(state, one, fate.now, turn)
+      return clash(state, one, fate.now, { turn, end })
     case 'gone': {
       const queue =
         one.kind === 'create'
