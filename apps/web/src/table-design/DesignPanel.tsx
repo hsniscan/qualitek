@@ -3,7 +3,6 @@ import {
   useId,
   useLayoutEffect,
   useRef,
-  useState,
   useSyncExternalStore,
   type ReactElement,
 } from 'react'
@@ -41,6 +40,7 @@ import { sayDesign, type DesignMessageKey } from './messages-design.ts'
 import { NewNamePage } from './NewNamePage.tsx'
 import { Buttons, Locked, Question } from './PanelParts.tsx'
 import { StandingEffectPage } from './StandingEffectPage.tsx'
+import { useLeaving } from './use-leaving.ts'
 import { ROW } from './use-row-drag.ts'
 
 export interface DesignPanelProps {
@@ -112,14 +112,11 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
   const formId = useId()
   const stepRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
-  /** The question; asked anew when the browser has closed the panel under it. */
-  const [asking, setAsking] = useState<{ readonly way: Way; readonly at: number } | null>(null)
   const quiet = useQuiet()
   const { begin: hush } = quiet
   useBackClosesIt()
 
   // Another page has come under the finger. What was pressed twice was pressed on the one before.
-  const isAsked = asking !== null
   const seenTurn = useRef(turn)
   useLayoutEffect(() => {
     if (seenTurn.current === turn) return
@@ -167,30 +164,14 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
     if (step !== null) boxIn(step, at, option)?.focus()
   }, [at, option, said])
 
-  const isLeaving = isKept(seen)
-  useEffect(() => {
-    if (!isLeaving && work === null) return undefined
-    const ask = (event: BeforeUnloadEvent): void => {
-      event.preventDefault()
-    }
-    window.addEventListener('beforeunload', ask)
-    return () => {
-      window.removeEventListener('beforeunload', ask)
-    }
-  }, [isLeaving, work])
-
-  /** What is being saved is waited for; what is only asked is not. */
-  const isSaving = work !== null && work !== 'asking'
-  const go = (way: Way): void => {
-    if (way === 'list') run.drop()
-    else if (way === 'archived') run.back()
-    else onClose()
-  }
-  const leave = (way: Way): void => {
-    if (isSaving) return
-    if (isLeaving) setAsking((last) => ({ way, at: (last?.at ?? 0) + 1 }))
-    else go(way)
-  }
+  const { asking, leave, ...answer } = useLeaving<Way>({
+    ...{ isKept: isKept(seen), work },
+    go: (way) => {
+      if (way === 'list') run.drop()
+      else if (way === 'archived') run.back()
+      else onClose()
+    },
+  })
   const pressed = (act: () => void) => (): void => {
     if (!quiet.isNow()) act()
   }
@@ -367,19 +348,9 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
           )}
         </div>
       </FullPanel>
-      {isAsked ? (
-        <Question
-          key={asking.at}
-          {...{ seen, say }}
-          onLeave={() => {
-            setAsking(null)
-            go(asking.way)
-          }}
-          onStay={() => {
-            setAsking(null)
-          }}
-        />
-      ) : null}
+      {asking === null ? null : (
+        <Question key={asking.at} {...{ seen, say }} onLeave={answer.go} onStay={answer.stay} />
+      )}
     </>
   )
 }

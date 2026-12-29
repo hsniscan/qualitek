@@ -2,6 +2,7 @@ import { z } from 'zod/mini'
 import type { FormDefinition, FormField } from '../form/types.ts'
 import type { OwnArrangement } from '../grid/columns/arrangement.ts'
 import type { ApiClient } from './api-client.ts'
+import { createCardDesignClient, type CardDesignClient } from './card-design-client.ts'
 import type { ApiResult } from './contract.ts'
 import { labelSchema } from './install-client.ts'
 import { keptBySchema } from './kept-by.ts'
@@ -531,6 +532,8 @@ export interface OpenColumn {
 }
 
 export interface ViewsClient {
+  /** How a card is arranged for everybody (decision 0032, 7c). */
+  readonly cards: CardDesignClient
   /** not_found: the table is not in the menu of this person, or there is none. */
   view(projectId: string, viewId: string): Promise<ApiResult<TableView>>
   /**
@@ -651,6 +654,7 @@ export function createViewsClient(api: ApiClient): ViewsClient {
   const at = (projectId: string, viewId: string): string =>
     `/api/projects/${segment(projectId)}/views/${segment(viewId)}`
   return {
+    cards: createCardDesignClient(api),
     view: (projectId, viewId) => api.request('GET', at(projectId, viewId), viewSchema),
     saveArrangement: (projectId, viewId, asked) =>
       api.request('POST', `${at(projectId, viewId)}/arrangement`, z.object({}), asked),

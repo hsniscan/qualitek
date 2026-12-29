@@ -1,7 +1,14 @@
 import { useEffect, useState, type ReactElement, type RefObject } from 'react'
 import type { CardLayout } from '../api/card-schemas.ts'
 import { copyToClipboard, type Copy } from '../ui/copy.ts'
-import { ChainIcon, ChevronLeftIcon, CloseIcon, SortDownIcon, SortUpIcon } from '../ui/icons.tsx'
+import {
+  ChainIcon,
+  ChevronLeftIcon,
+  CloseIcon,
+  SlidersIcon,
+  SortDownIcon,
+  SortUpIcon,
+} from '../ui/icons.tsx'
 import { labelText } from '../ui/show.ts'
 import { isUnmet, type RecordOnCard } from './card-lines.ts'
 import { viewOf, withShortNames } from './card-value.ts'
@@ -33,6 +40,8 @@ export interface CardHeadProps {
   /** `label`: the number of the record it leads to; empty: not known here any more. */
   readonly back: { readonly label: string; readonly onBack: () => void } | null
   readonly steps: CardSteps | null
+  /** Arranges the card for everybody; null: this person does not. */
+  readonly onDesign: (() => void) | null
   readonly onClose: () => void
 }
 
@@ -40,6 +49,7 @@ const COPY_SAID_MS = 4_000
 
 export function CardHead(props: CardHeadProps): ReactElement {
   const { kit, titleId, titleRef, layout, record, title, address, back, steps, onClose } = props
+  const { onDesign } = props
   const { say, context } = kit
   // The arrows go when the record is not in the list, or not yet again: whoever is on one of them stays in the card.
   const keptFocus = useKeptFocus(titleRef)
@@ -60,6 +70,17 @@ export function CardHead(props: CardHeadProps): ReactElement {
           </button>
         )}
         <div className="record-acts">
+          {onDesign === null ? null : (
+            <button
+              type="button"
+              className="button-secondary record-design"
+              title={say('design')}
+              onClick={onDesign}
+            >
+              <SlidersIcon />
+              <span>{say('design')}</span>
+            </button>
+          )}
           {steps === null ? null : <Steps {...{ kit, steps }} />}
           <CopyAddress key={address} {...{ kit, address }} />
           <button

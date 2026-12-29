@@ -53,6 +53,7 @@ export const cardTr = {
   copied: 'Bağlantı kopyalandı.',
   not_copied: 'Bağlantı kopyalanamadı.',
   close: 'Kartı kapat',
+  design: 'Kartı düzenle',
 } as const
 
 export type CardMessageKey = keyof typeof cardTr
@@ -107,6 +108,7 @@ export const cardEn: Readonly<Record<CardMessageKey, string>> = {
   copied: 'The link was copied.',
   not_copied: 'The link could not be copied.',
   close: 'Close the card',
+  design: 'Edit the card',
 }
 
 const MESSAGES = { tr: cardTr, en: cardEn } as const
