@@ -93,6 +93,14 @@ export function drawnName({ link, slot }: CellSpot, cell: Named, unnamed: string
   return { items: isEmpty ? [] : [item], hasHidden: false }
 }
 
+/** Of a cell with more links than a box takes: each of them, as it stands there, and those that come by name. */
+export function drawnLinks(value: unknown, { parts = [] }: Pick<DrawnCell, 'parts'>): unknown {
+  const stands = value as { readonly items?: readonly { readonly id?: unknown }[] } | undefined
+  const known = new Map((stands?.items ?? []).map((one) => [one.id, one]))
+  const items = parts.map(({ id = '', text }) => known.get(id) ?? { id, key: text, label: text })
+  return { ...stands, items }
+}
+
 /** What was typed there stands in the row, also where only the row was refused by it. */
 export const isInRow = ({ state, isOfRow }: Pick<DrawnCell, 'state' | 'isOfRow'>): boolean =>
   isOfRow === true || (state !== 'refused' && state !== 'asked')

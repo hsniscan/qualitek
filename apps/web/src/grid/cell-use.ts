@@ -13,16 +13,18 @@ export type CellUse =
   | 'later'
   /** This person may, but not here: several columns are drawn as one. */
   | 'not_yet'
-  /** They may, but there is more to it than a cell can take. */
+  /** They may, on the card of the record: there are more links than a cell can take. */
   | 'in_record'
+  /** They may, but nowhere yet: its links say something themselves. */
+  | 'apart'
 
 /** What there is an editor for (write/CellEditor.tsx). */
 const TYPED: ReadonlySet<string> = new Set([
   ...['text', 'long_text', 'number', 'range', 'date', 'boolean', 'choice'],
   ...['link', 'party', 'user'],
 ])
-/** More links than this are not changed in a cell (decision 0024, section 2). */
-const MOST_LINKS = 20
+/** More links than this are not changed in a cell but on the card of the record (decision 0024, section 2). */
+export const MOST_LINKS = 20
 
 type Links = {
   readonly items?: readonly unknown[]
@@ -42,11 +44,11 @@ function hidesOne(record: GridRow, column: GridColumn): boolean {
   return slot === undefined ? hasHidden && many !== true : hiddenSlots.includes(slot)
 }
 
-const hasTooMany = (record: GridRow | undefined, column: GridColumn): boolean =>
-  column.write?.through === true ||
-  (record !== undefined &&
-    column.write?.many === true &&
-    (linksOf(record, column).items?.length ?? 0) > MOST_LINKS)
+/** How many links stand in a cell with too many of them; null: it takes them. */
+export function tooMany(record: GridRow, column: GridColumn): number | null {
+  const count = column.write?.many === true ? (linksOf(record, column).items?.length ?? 0) : 0
+  return count > MOST_LINKS ? count : null
+}
 
 /** Rows with the same rights share one list: looked up, not gone through for every cell. */
 const kept = new WeakMap<readonly string[], ReadonlySet<string>>()
@@ -66,7 +68,8 @@ export function columnUse(record: GridRow | undefined, column: GridColumn): Cell
   const isLocked = (row: GridRow): boolean =>
     isClosed(row, column) || !mayWrite(row, write.field) || hidesOne(row, column)
   if (record !== undefined && isLocked(record)) return 'locked'
-  if (hasTooMany(record, column)) return 'in_record'
+  if (write.through === true) return 'apart'
+  if (record !== undefined && tooMany(record, column) !== null) return 'in_record'
   return TYPED.has(type) ? 'open' : 'not_yet'
 }
 

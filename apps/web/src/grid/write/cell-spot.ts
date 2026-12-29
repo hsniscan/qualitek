@@ -140,6 +140,23 @@ export function linkEdit(value: CellValue | null, stand: readonly StandingLink[]
   }
 }
 
+/**
+ * Of more links than a cell takes nobody has written the whole: only what they added to `before` and took from it is
+ * theirs. What somebody else has linked or taken away since stays so.
+ */
+export function ownLinkEdit(
+  value: CellValue | null,
+  before: readonly StandingLink[],
+  now: readonly StandingLink[],
+): LinkEdit {
+  const ids = new Set(idsOf(value))
+  const [was, stands] = [before, now].map((all) => new Set(all.map(({ id }) => id)))
+  return {
+    add: [...ids].filter((id) => was?.has(id) !== true && stands?.has(id) !== true),
+    remove: now.filter(({ id }) => was?.has(id) === true && !ids.has(id)).map(({ link }) => link),
+  }
+}
+
 export interface SpotValue {
   readonly spot: CellSpot
   /** Null: the cell is emptied. */

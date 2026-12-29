@@ -1,3 +1,4 @@
+import { MOST_LINKS } from '../cell-use.ts'
 import { cellView, isPlain, type CellContext } from '../cell-value.ts'
 import { labelText } from '../../ui/show.ts'
 import type { GridColumn } from '../types.ts'
@@ -148,7 +149,7 @@ const UNKNOWN: GridColumn = { path: '', label: {}, name: {}, type: 'text' }
 
 /** `now`: a sentence can take it in; `said`: some of it is only words about it. */
 type Standing =
-  | { readonly how: 'unknown' | 'empty' | 'closed' }
+  | { readonly how: 'unknown' | 'empty' | 'closed' | 'list' }
   | { readonly how: 'now' | 'said'; readonly value: string }
 
 function standingAt(writes: CellWrites, context: CellContext, at: ProblemCell): Standing {
@@ -160,6 +161,8 @@ function standingAt(writes: CellWrites, context: CellContext, at: ProblemCell): 
   if (row === null) return { how: 'now', value }
   const view = cellView(row, column, context)
   if (view.kind === 'closed') return { how: 'closed' }
+  // Both stay (`ownLinkEdit`), and nobody finds in a long list what is another one.
+  if ((at.cell.links ?? []).length > MOST_LINKS) return { how: 'list' }
   return { how: isPlain(view, context) ? 'now' : 'said', value }
 }
 

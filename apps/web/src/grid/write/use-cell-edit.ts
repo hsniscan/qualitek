@@ -18,7 +18,9 @@ import type { CellValue } from './read-cell.ts'
 export type Box = HTMLInputElement | HTMLTextAreaElement
 
 export interface CellEdit extends Pick<Draft, 'text' | 'isTouched' | 'picked'> {
-  readonly change: (text: string, more?: Pick<Draft, 'picked'>) => void
+  /** As in Draft; undefined: nothing was changed in the list yet. */
+  readonly links: Draft['change']
+  readonly change: (text: string, more?: Pick<Draft, 'picked' | 'change'>) => void
   /** Writes what was typed, or `chosen`, and goes on. Null: nothing moves. */
   readonly end: (way: EditWay | null, chosen?: CellValue | ChosenName, typing?: Typing) => void
   /** The same without going anywhere: said with a button, and so in sight of what the list suggests. */
@@ -54,7 +56,7 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
   const [draft, setDraft] = useState(
     () => writes.draftOf(start) ?? draftFrom(start, writes.textOf(record, column)),
   )
-  const { isTouched, mode, picked } = draft
+  const { isTouched, mode, picked, change: links } = draft
   // Of a new row something may come into the cell while it is open, as from the drawing: it is saved with that, and so
   // the box shows it for as long as nothing is typed there.
   const text =
@@ -83,6 +85,7 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
         ...{ text, isByKey },
         ...(chosen === undefined ? {} : { chosen }),
         ...(picked === undefined ? {} : { picked }),
+        ...(links === undefined ? {} : { change: links }),
       })
     }
     if ((way === 'below' || way === 'above') && start.ofRow === undefined)
@@ -193,7 +196,7 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
     end(null)
   }
   return {
-    ...{ text, isTouched, change, end, cancel, onKeyDown, onPasteOne, onBlur },
+    ...{ text, isTouched, links, change, end, cancel, onKeyDown, onPasteOne, onBlur },
     ...(picked === undefined ? {} : { picked }),
     save: () => {
       finish(null, true)

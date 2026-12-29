@@ -65,6 +65,9 @@ function useKeyboardRoom(sheet: RefObject<HTMLElement | null>): void {
 /** Longer than this the second of two touches is one of its own. */
 const TWO_TOUCHES_MS = 500
 
+/** A cell of the table, a field on the page of a new row, a value on the card of a record. */
+const PRESSED = '[role="gridcell"], [data-field], [data-value]'
+
 /**
  * Whoever touches a cell twice, on which they stood already, has opened the sheet with the first touch. The second one
  * meant the cell as well, and not what has come to lie over it: it presses nothing there, and does not close it.
@@ -81,7 +84,7 @@ function useSecondTouch(
     // With the arrows of the sheet somebody may go on as fast as they like.
     if (start.mode !== 'fix' || edit.isTouched) return false
     if (performance.now() - openedAt.current > TWO_TOUCHES_MS) return false
-    const cell = sheet.current?.closest('[role="gridcell"], [data-field]')?.getBoundingClientRect()
+    const cell = sheet.current?.closest(PRESSED)?.getBoundingClientRect()
     if (cell === undefined) return false
     const { left, right, top, bottom } = cell
     return clientX >= left && clientX < right && clientY >= top && clientY < bottom
@@ -138,6 +141,9 @@ export function EditSheet(props: EditSheetProps): ReactElement {
   const { context, column, record, start, edit, children, problem, list, how } = props
   const { locale } = context
   const { ofRow } = start
+  /** In the table its arrows go to cells; elsewhere to fields. */
+  const wayText = (way: 'before' | 'next'): string =>
+    ofRow === undefined && start.isInCard !== true ? cellsText(locale, way) : pageText(locale, way)
   const byEsc = useIsByEsc()
   useBackClosesIt()
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -242,14 +248,14 @@ export function EditSheet(props: EditSheetProps): ReactElement {
         </div>
         <div className="edit-sheet-foot" onPointerDown={keepFocus} onMouseDown={keepFocus}>
           {button(
-            ofRow === undefined ? cellsText(locale, 'before') : pageText(locale, 'before'),
+            wayText('before'),
             () => {
               edit.end('before')
             },
             <ChevronLeftIcon />,
           )}
           {button(
-            ofRow === undefined ? cellsText(locale, 'next') : pageText(locale, 'next'),
+            wayText('next'),
             () => {
               edit.end('next')
             },

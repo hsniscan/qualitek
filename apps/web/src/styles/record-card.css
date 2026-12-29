@@ -559,7 +559,7 @@
 }
 
 /* Between the name and the next row: those are as far apart as it is high (.record-facts). */
-.record-edit .cell-box {
+.record-edit > .cell-box {
   z-index: 3;
   top: -1px;
   left: 0;
@@ -573,17 +573,17 @@
   outline-offset: -2px;
 }
 
-.record-edit .cell-box[aria-invalid='true'] {
+.record-edit > .cell-box[aria-invalid='true'] {
   border-color: var(--color-error);
 }
 
-:is(td, .record-note) .record-edit .cell-box {
+:is(td, .record-note) .record-edit > .cell-box {
   top: -8px;
   height: calc(100% + 15px);
   min-height: 37px;
 }
 
-.record-edit .cell-box.is-long {
+.record-edit > .cell-box.is-long {
   min-height: 80px;
 }
 

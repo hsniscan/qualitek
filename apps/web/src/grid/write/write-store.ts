@@ -13,7 +13,15 @@ import {
   type Several,
   type There,
 } from './bin.ts'
-import { changesOf, linkEdit, linksAt, type CellSpot, type SpotValue } from './cell-spot.ts'
+import { MOST_LINKS } from '../cell-use.ts'
+import {
+  changesOf,
+  linkEdit,
+  linksAt,
+  ownLinkEdit,
+  type CellSpot,
+  type SpotValue,
+} from './cell-spot.ts'
 import {
   accepted,
   discarded,
@@ -576,7 +584,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       const { spot, value, links = [] } = cell
       if (spot.many !== true || spot.link !== true || value === undefined) return cell
       const isKnown = row !== null && isTold(row, [cell])
-      return { ...cell, edit: linkEdit(value, isKnown ? linksAt(row.values, spot) : links) }
+      const now = isKnown ? linksAt(row.values, spot) : links
+      const isList = links.length > MOST_LINKS
+      return { ...cell, edit: isList ? ownLinkEdit(value, links, now) : linkEdit(value, now) }
     })
   }
 

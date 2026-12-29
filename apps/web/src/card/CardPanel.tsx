@@ -8,6 +8,7 @@ import {
   type ReactElement,
 } from 'react'
 import type { Restoring } from '../grid/history/HistoryBody.tsx'
+import { OpenHistory } from '../grid/row-history.ts'
 import type { Label } from '../grid/types.ts'
 import type { ShownInCard } from '../grid/writing.ts'
 import type { Locale, Translate } from '../messages.ts'
@@ -70,6 +71,8 @@ export interface CardPanelProps extends Pick<CardHeadProps, 'back' | 'steps' | '
   readonly onGone?: () => void
 }
 
+/** The tab of every card that has a history (cards/). */
+const HISTORY = 'history'
 const NEVER = (): (() => void) => () => undefined
 const NO_TURN = (): number => 0
 const NOTHING = (): void => undefined
@@ -165,6 +168,19 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
     [t, locale, layout, hrefOf, onOpen, onFollowed, hand],
   )
 
+  const { onTab } = props
+  const hasHistory = layout?.tabs.some(({ id }) => id === HISTORY) === true
+  /** From the sheet of a value; null: the card has none to open. */
+  const onHistory = useMemo(
+    () =>
+      hasHistory
+        ? () => {
+            onTab(HISTORY)
+          }
+        : null,
+    [hasHistory, onTab],
+  )
+
   const onStep = (way: Way): void => {
     if (cells?.step(way) === 'box_open') hand?.onHint(null, 'box_open')
   }
@@ -184,12 +200,14 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
         onClose={props.onClose}
       />
       {problem === null ? (
-        <CardContent
-          {...props}
-          {...{ kit, now, tab, scrollRef, held, restoring }}
-          version={newest}
-          isSaving={props.isSaving || isOnWay(hand)}
-        />
+        <OpenHistory value={onHistory}>
+          <CardContent
+            {...props}
+            {...{ kit, now, tab, scrollRef, held, restoring }}
+            version={newest}
+            isSaving={props.isSaving || isOnWay(hand)}
+          />
+        </OpenHistory>
       ) : (
         <CardProblem
           {...{ kit, problem }}
