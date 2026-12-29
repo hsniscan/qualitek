@@ -521,6 +521,17 @@
   opacity: 0;
 }
 
+/* The name of its field stands close over it, and why it was not saved close under it. */
+.record-change:focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+
+/* Where the links take the whole line there is still room for it. */
+.record-facts .record-value:has(> .is-pencil) {
+  max-width: calc(100% - 26px);
+}
+
 .record-change.is-pencil {
   position: absolute;
   top: calc(50% - 12px);
@@ -541,9 +552,25 @@
   opacity: 1;
 }
 
+/* Under a list of links it stands alone: there is no value over which it would come. */
+.record-lines + .record-note .is-pencil .icon {
+  opacity: 1;
+}
+
 @media (hover: none) {
   .record-change .icon {
     opacity: 1;
+  }
+
+  /* As high as a finger needs it, over the name of the field and the room under the value. */
+  .record-change::after {
+    position: absolute;
+    inset: -8px 0;
+    content: '';
+  }
+
+  .record-change.is-pencil::after {
+    inset: -10px -10px -10px -2px;
   }
 }
 
@@ -593,6 +620,34 @@
 
 .record-box:has(.record-edit) {
   overflow: visible;
+}
+
+/* On a low screen the list gives way, and what is said under it stays (grid/write/CellPopup.tsx). */
+.record-card > .cell-list,
+.record-card > .cell-list > div[role='listbox'] {
+  display: flex;
+  flex-direction: column;
+}
+
+.record-card > .cell-list > *,
+.record-card > .cell-list .link-title {
+  flex: none;
+}
+
+.record-card > .cell-list > [role='listbox'],
+.record-card > .cell-list ul {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.record-card > .cell-list ul:has(> li) {
+  min-height: 36px;
+}
+
+/* Of the two, first the one that is long already. */
+.record-card > .cell-list .link-own:has(> li) {
+  flex-shrink: 4;
+  min-height: 72px;
 }
 
 /* How it is going with it. */
