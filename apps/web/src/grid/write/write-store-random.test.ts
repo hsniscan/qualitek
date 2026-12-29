@@ -496,6 +496,8 @@ function world(
     const record = `new${String(serial)}`
     const value = nextValue(record, 'size', null, `v${String(serial)}`)
     if (open !== null && open.view !== view.id) wasLeftOpen()
+    // The queue holds one box: what is opened in another view leaves it, also an empty one.
+    if (box !== null && box.view !== view.id) box = null
     store.create({ view, record }, [{ spot: SPOTS.size, text: value ?? '', value }])
     order.push(cellOf(record, 'size'))
     if (random() < 0.7) write(record, 'no', null)
