@@ -285,6 +285,15 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 163. **Yalnız okunan tablodan açılan kartta da değer değiştirilir** (29 Aralık 2026). NDT log ve Penalty welds gibi tabloların hücrelerine yazılmaz; oradan açılan kaynağın kartında kişi, weld log'da zaten değiştirebildiği değerleri (örneğin Weld date) değiştirir. Kayıt: karar 0032.
 164. **Kartta yazılan, eski değerin yerine geçer** (29 Aralık 2026). Değere basınca kutu, eski değer seçili açılır; yazmaya başlayınca eskisi silinir, tablodaki gibi. Yalnız bir harfini düzeltmek isteyen kutunun içine bir kez daha basar ya da ok tuşuna basar. Kayıt: karar 0032.
 165. **Birden çok değer tutan alanda ötekiler kalır** (29 Aralık 2026): NDT request'in kaynakları, kaynakçının WPS'leri, Welding process gibi alanlarda kutu, eskiler seçilmeden, imleç sonda açılır; listeden basılan yanlarına eklenir. Tek değerli alanda 164. karar geçerlidir. Kayıt: karar 0032.
+166. **"Kartı düzenle" ve resimleri onaylandı** (29 Aralık 2026). Kartın üstündeki düğmeye basılır, alanlar işaretlenir, "Taşı" ya da "Gizle" denir. Kaydetmeden önce özet çıkar, sonra geri alınabilir. Değişiklik projedeki herkesin kartını değiştirir. Düğmeyi yalnız rolleri düzenleyebilen kişi görür. Kayıt: karar 0032.
+     - İsteğiniz üzerine: yeni sekme açılır, bir sekmenin içinde istediğiniz kadar başlık olur; her bilginin hangi sekmede, hangi başlığın altında duracağını siz seçersiniz.
+     - Bugünkü başlıklar da (Yeri, Fabrication) düzenlenir: adı, sekmesi, sırası ve içindekiler. İçindekiler listeden işaretlenerek seçilir; işareti kalkan "Öteki bilgiler"e döner.
+167. **Karttan gizlenen alan kartta hiç görünmez** (29 Aralık 2026). Kartta "gizlenenleri göster" düğmesi yoktur. Bilgi silinmez, tabloda durur; hiçbir tabloda sütunu olmayan alan gizlenirken program bunu ayrıca söyler. Kimin neyi görebildiği değişmez. Kayıt: karar 0032.
+168. **Başlık kaldırılır, kapatılır ve katlanır** (29 Aralık 2026). Kayıt: karar 0032.
+     - *Kaldırınca* başlık gider, içindeki bilgiler "Öteki bilgiler"e döner; hiçbiri kaybolmaz.
+     - *Kapatınca* (yönetici, herkes için) başlık ve altındakiler kimsenin kartında görünmez; yeri ve içi durur, yeniden açılınca aynen gelir.
+     - *Katlayınca* (kartı okuyan kişi, okla) yalnız adı kalır; yalnız kendi ekranında olur, başkasını etkilemez. Kaydedilmemiş bir değer varsa katlı başlıkta da görünür.
+169. **Welders, Material ve NDT tabloları önce bütün olarak düzenlenir** (29 Aralık 2026): adı, sekmesi, sırası ve açık ya da kapalı oluşu. İçlerindeki sütunları gizlemek ve sıralamak sonraki ayrı bir parçadır. Kayıt: karar 0032.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
