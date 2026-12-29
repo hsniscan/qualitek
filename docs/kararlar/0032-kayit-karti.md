@@ -227,7 +227,7 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 
 ## 7c'nin tarifi: "Kartı düzenle"
 
-Kararlar 166 ile 169; on resim onaylandı. **Kart sekmelerden, sekme sıralı başlıklardan, başlık sıralı alanlardan oluşur**; yönetici üçünü de herkes için düzenler. Ekrandaki sözcük "kutu" değil "başlık"tır. Beş parça: A (gizle, taşı, yeni başlık), B (var olan başlık), C (sekmeler), D (sürükleme, telefon) sırayla; K (okuyanın katlaması) bağımsızdır, en küçüğüdür, araya girebilir. A'dan sonra yönetici işini görebilir. Göç ve yetki olduğu için bu tarif ve A'nın kodu birer kez denetlenir; ötekiler ekran işidir.
+Kararlar 166 ile 169; on resim onaylandı. **Kart sekmelerden, sekme sıralı başlıklardan, başlık sıralı alanlardan oluşur**; yönetici üçünü de herkes için düzenler. Ekrandaki sözcük "kutu" değil "başlık"tır. Beş parça: A (gizle, taşı, yeni başlık, yeni sekme), B (var olan başlık), C (var olan sekme), D (sürükleme, telefon) sırayla; K (okuyanın katlaması) bağımsızdır, en küçüğüdür, araya girebilir. A'dan sonra yönetici işini görebilir. Göç ve yetki olduğu için bu tarif ve A'nın kodu birer kez denetlenir; ötekiler ekran işidir.
 
 ### Düzen nerede durur
 
@@ -258,12 +258,12 @@ Kayıt türünün yeni ve isteğe bağlı bölümünde, `record_types.<tür>.car
 
 - `fields`, `detail` bölümünün diliyle yazılır: `weld_no`, `iso.revision`, `welders`, `group:sides`, `weld.iso` (ona bağlı liste). Bir başlıkta ya düz alanlar ya da **tek bir tablo** (sıralı yer, çoklu bağ, satır tablosu, grup, bağlı liste) durur. `label` yoksa başlığın adı içindekinin, tek başlıklı sekmenin adı başlığının adıdır; birden çok başlığı olan sekmenin adı hep yazılır.
 - Sabit kimlikler: `general`; `rest` ("Öteki bilgiler"), `custom` ("Ek alanlar"), `parents` ("Bağlı olduğu kayıtlar"). Ötekileri sunucu rastgele üretir.
-- **Hiçbir yerde yazmayan ad düşmez:** eklenmiş alan `custom`'a, gerisi `rest`'e, tablodaki sırasıyla girer (tabloysa `rest`'in altında kendi başlığıyla). Doğal yerindeki ad bu ikisine yazılmaz.
+- **Hiçbir yerde yazmayan ad düşmez:** eklenmiş alan `custom`'a, gerisi `rest`'e, tablodaki sırasıyla girer (tabloysa `rest`'in altında kendi başlığıyla). Doğal yerindeki ad bu ikisine yazılmaz. Bağlı liste bunun dışındadır: düzende adı yoksa Bağlantılar'da durur. Kendi alanı olmayan yol (`iso.revision`, grup hücresi) başlığı kalkınca `rest`'e adıyla yazılır, yoksa düşerdi.
 - Paket dosyası `card_layout` taşıyamaz (iki doğrulayıcı). Bölüm olduğu gibi hiçbir cevaba konmaz. Kartın başındaki alanlar (`header`) `detail`'de kalır.
 
 ### Kural
 
-- **İlk yazış** kişiye bağlı değildir: `readyLayout`, bugünkü düzeni türün **bütün** alanlarından kurar (henüz çalışmayan, dosya ve düzenleyene kapalı olan dahil). Genel: `parents`, bölümler (düz alanlar bir başlık, her tablo kendi başlığı), `rest`, kalan tablolar, `custom`. Sonra her büyük grup ve her bağlı liste birer sekme. İki bölüme bölünmüş grup iki başlıktır (`group:sides:side_1`). Kaydedilene kadar hiçbir şey yazılmaz.
+- **İlk yazış** kişiye bağlı değildir: `readyLayout`, bugünkü düzeni türün **bütün** alanlarından kurar (henüz çalışmayan, dosya ve düzenleyene kapalı olan dahil). Genel: `parents`, bölümler (düz alanlar bir başlık, her tablo kendi başlığı), `rest`, kalan tablolar, `custom`. Sonra her büyük grup ve her bağlı liste birer sekme. İki bölüme bölünmüş grup iki başlıktır (`group:sides:side_1`). Başlığın adı, bugün çizilenlere bakan ve her şeyi gören kişinin kartındaki addır; o gün çizilmeyen alan bu adı değiştirmez. Kaydedilene kadar hiçbir şey yazılmaz.
 - **Düzenlenen:** bütün başlıklar (adı, sekmesi, sırası, alanları, açıklığı) ve Genel dışındaki sekmeler (adı, sırası). **Sabit:** Genel adıyla ilk, Bağlantılar ve Geçmiş son sekmedir, bu ikisinin içi düzenlenmez; "Öteki bilgiler" ve "Ek alanlar" adlarıyla Genel'dedir, orada sıraları değişir.
 - **Kaldırma bilgi kaybettirmez.** Kalkan başlığın ve işareti kaldırılan alanın yeri "Öteki bilgiler"dir (eklenmiş sütununki "Ek alanlar"); kalkan sekmenin başlıkları adlarıyla Genel'in sonuna geçer. Tablo başlığı kaldırılmaz, kapatılır.
 - **Herkes için üç ayrı söz:**
@@ -271,17 +271,20 @@ Kayıt türünün yeni ve isteğe bağlı bölümünde, `record_types.<tür>.car
   - *Gizle* (tek alan, `hidden`): alan başlığından çıkar; geri getiren, hangi başlığa gideceğini seçer.
   - *Kaldır* (başlık): alanları kartta kalır, yalnız başlık gider.
 - "Öteki bilgiler" kaldırılamaz, **kapatılabilir**; "Ek alanlar" ikisi de olmaz (alanı tek tek gizlenir). Böylece sonradan eklenen sütun, "Öteki bilgiler" kapalıyken de kartta görünür. "Öteki bilgiler" kapalıyken bir başlık kaldırılırsa özet, içindekilerin kartta görünmeyeceğini yazar.
-- Kapalı başlıktaki ve gizlenen alan sekmelerde, kartın başındaki alanlarda ve "Bu kaydın bağlandıkları"nda, kapalı bağlı liste Bağlantılar'da da çizilmez. Kaydın numarası ve numarasız türde adı veren bağ (`namedBy`) değişmez. Geçmiş sekmesi değişikliklerini göstermeyi sürdürür (170. karar).
+- Kapalı başlıktaki ve gizlenen alan sekmelerde, kartın başındaki alanlarda ve "Bu kaydın bağlandıkları"nda, kapalı bağlı liste Bağlantılar'da da çizilmez. Yazılı baş alanları gizlendiği için boşalırsa yerine özet alanı gelmez. Kaydın numarası ve numarasız türde adı veren bağ (`namedBy`) değişmez; `namedBy` D4'ün tek istisnasıdır. Geçmiş sekmesi değişikliklerini göstermeyi sürdürür (170. karar).
 - **Bunlar yetki değildir.** Kaydın cevabı (`values`, `can`), tablo ve yazma denetimi değişmez. Düzenin cevabı kapalıyı ve gizliyi hiç anmaz; onları yalnız "Kartı düzenle"nin cevabı söyler.
-- **Düzenleyenin göremediği alan** adıyla da sayısıyla da söylenmez, yeri korunur. Henüz çizilmeyen alan ve kaldırılmış sütunun adı da öyledir: sunucu, söylemediği adı, başlığı ve sekmeyi eski solundakinin yanında tutar; içinde durduğu şey kalkarsa kaldırma kuralı işler.
-- **Boş başlık ve boş sekme kaydedilmez:** ekran "Boş; kaydedince kalkar" der. Sekmede kişinin göreceği bir şey yoksa sekme onda çizilmez. En çok 30 sekme, 100 başlık, 400 ad.
-- Düzen yazılınca sekmeyi yalnız `tabs` söyler. Dörtten çok öğeli grup nerede dursa yalnız dolu satırlarıyla çizilir (161). Sekmenin adındaki sayı, Genel dışında, içindeki dolu satırlarla bağlı kayıtların toplamıdır. Sekmenin tek başlığının adı, yalnız sekmeninkiyle aynıysa yazılmaz.
+- **Düzenleyenin göremediği alan** adıyla da sayısıyla da söylenmez, yeri korunur. Henüz çizilmeyen alan ve kaldırılmış sütunun adı da öyledir: sunucu, söylemediği adı önce **kabında** tutar (aynı başlık ya da `hidden`), başlığı da sekmesinde; "eski solundakinin yanı" yalnız o kabın içindeki sıradır. Solundaki gizlenince ya da taşınınca söylenmeyen ad onunla gitmez, `hidden` içine kendiliğinden girmez ve çıkmaz. Kabı kalkarsa kaldırma kuralı işler.
+- **Boş başlık ve boş sekme kaydedilmez:** ekran "Boş; kaydedince kalkar" der. `rest` ve `custom` bunun dışındadır: düzende hep vardır, boşken de, ve düzenleyene hep söylenir. Şema ve göç, ikisinin Genel'de birer kez durduğuna ve `custom`'ın `off` taşımadığına bakar. Sekmede kişinin göreceği bir şey yoksa sekme onda çizilmez.
+- **Sınır:** en çok 30 sekme, 100 başlık, 400 ad. Ret yalnız söylenenleri sayar. Belge sınırı aşılırsa önce bugün olmayan adların sonuncuları düşer; canlı ama görülmeyen ad düşmez. Göçün sınırı motorunkinden geniştir.
+- **Kimlik:** yazılmamış düzende başlığın ve sekmenin kimliği, o kişiye **söylenenlerin** kendi içindeki sırasıdır; sunucu `POST`'ta aynı hesabı yapar. Kalıcı kimlik ilk kayıtta üretilir.
+- **Bir şeyi iki ad anlatıyorsa dar olan alır** (hücre, öğe, bütün grup); başlıkların sırası kimin aldığını değiştirmez.
+- Düzen yazılınca sekmeyi yalnız `tabs` söyler. Yalnız dolu satırlarıyla çizilen grup (161), nerede dursa, dörtten çok öğesi **ve tanımda birden çok alanı** olandır; ölçü kişinin gördüğüne bakmaz. `ndt_rule` içindeki `rates` tek alanlıdır, bütün satırlarıyla kalır. Sekmenin adındaki sayı, Genel dışında, içindeki dolu satırlarla bağlı kayıtların toplamıdır. Sekmenin tek başlığının adı, yalnız sekmeninkiyle aynıysa yazılmaz.
 - **Sonradan değişen sütun:** eklenen "Ek alanlar"a girer; adı değişen değişir; kaldırılan kalkar, geri gelen eski başlığına ya da gizliliğine döner. Tablonun ortak sırası yalnız `rest` ve `custom` içini etkiler. Kurulu proje paketin yeni sürümüne geçmez; bir gün geçerse kural aynıdır.
 - **Kim:** rolleri değiştirebilen (`access: { kind: 'roles' }`), etkin projede, okuyabildiği türde. Düğmeyi kartın cevabındaki `design: true` söyler, ekran hesaplamaz.
 
-### Parça A: gizle, taşı, yeni başlık
+### Parça A: gizle, taşı, yeni başlık, yeni sekme
 
-Üç adım; ilk ikisinde ekran değişmez. Şema ve sunucu sekmeyi, adı ve kapatmayı baştan bilir; sonraki parçalar göç istemez.
+Dört adım; ilk üçünde ekran değişmez. A1 iki işlemedir: önce şema ve okunan düzen (D1 ile D3), sonra `planArrangeCard` (D4, D5, D8). Şema ve sunucu sekmeyi, adı ve kapatmayı baştan bilir; sonraki parçalar göç istemez.
 
 **Adım A1, şema ve hesap** (`schema/`, `docs/03`, `tools/`, `libs/definition/`, `libs/engine/src/cards/`)
 - `cards/layout.ts`: `readyLayout` ve düzenin okunması. `cardOf` içindeki `take`, `inTableOrder` ve başlık kuran işlevler aynen kullanılır; ikinci bir kart hesabı yazılmaz. `field-places.test.ts` yeni yeri "alan değildir" listesinde ister.
@@ -292,22 +295,24 @@ Kayıt türünün yeni ve isteğe bağlı bölümünde, `record_types.<tür>.car
 
 **Adım A2, göç ve rotalar** (`db/migrations/0036_card_layout.sql`, `apps/api/src/projects/tables/card-layout.ts`, `flow.ts`, `sql.ts`, `records/card-routes.ts`)
 - `app_card_arranged(önce, sonra)`: tek bir kayıt türünün yalnız `card_layout` bölümü başkaysa o türü verir; biçimine, sınırlara, ilk sekmenin `general` olduğuna ve kimliklerin tekliğine bakar. Adlarda proje dillerinin her birini arar; 60 harf sınırını koymaz, çünkü paketten gelen ad da yazılır. `app_definition_activate_table` (0034'teki hali) onu altıncı izinli fark sayar; geri almanın iki koşulu aynıdır. `about_table` yeter: yeni tablo ve sütun yoktur.
-- `GET /projects/:p/cards/:type/design`: `{ baseVersionId, isOutdated, tabs, hidden, undo }`.
-- `POST .../cards/:type/layout`: `{ id, person, baseVersionId, tabs: [{ id, label?, boxes: [{ id, label?, off?, fields }] }], hidden, confirmed }`; yeni sekme ve başlıkta `id: null`. `POST .../cards/:type/layout/revert`: `{ id, person, patchId }`. Akış `changeTable`, eylem `arrange_card`, istek sınırları tablonunkiyle ortaktır.
+- `GET /projects/:p/cards/:type/design?person=`: `{ baseVersionId, isOutdated, tabs, hidden, undo }`. `person` zorunludur (`samePerson`). `undo` yalnız `patchId` ve `at` taşır: sayılar yalnız kaydedenin kendi cevabındadır, yoksa görülmeyen alan sayıdan sezilir.
+- `POST .../cards/:type/layout`: `{ id, person, baseVersionId, tabs: [{ id, label?, boxes: [{ id, label?, off?, fields }] }], hidden, confirmed }`; yeni sekme ve başlıkta `id: null`. `POST .../cards/:type/layout/revert`: `{ id, person, patchId }`. Akış `changeTable`, eylem `arrange_card`, istek sınırları tablonunkiyle ortaktır. Yinelenen istek (`answerBefore`) türü de karşılaştırır.
 - `StoredTable`'ın yeri `view` ya da yalnız `type` olur. Kartın değişikliğini tablo paneli, tablonunkini kart "Geri al" diye sunmaz ve uygulamaz (404). `ANSWER_FORM` artar; üç rota `route-table.test.ts`'e, `design` cevabı `outside.db.test.ts`'e girer.
 
-**Adım A3, ekran** (`apps/web/src/card-design/`, `modules/use-card-design.tsx`, `card/`; resim 1, 2, 3, 7, 8)
+**Adım A3a, ortak akış ve taslak** (`table-design/`, `card-design/`)
 - **Akış kopyalanmaz.** `design-run.ts` içindeki "sor, özetle, onayla, cevabı kaybolursa aynı kimlikle yinele" bölümü `table-design/agreed-change.ts` dosyasına çıkar (davranış aynı kalır, testleri değişmez); `card-run.ts` onu kullanır. Taslağın hesabı saf `card-draft.ts` içindedir.
+
+**Adım A3b, ekran** (`apps/web/src/card-design/`, `modules/use-card-design.tsx`, `card/`; resim 1, 2, 3, 5'in ilk hali, 7, 8)
 - **Kartın yerinde, onun ölçüsünde** açılır: "Tabloyu düzenle"nin kabuğudur (`FullPanel`, `isAside`); tablo görünür ama o sırada kullanılmaz. Geri tuşu, Escape, X ve yanına basmak, taslak değiştiyse sorar. Alttaki kart yerinde kalır.
 - Sayfa: sekmeler, altlarında başlıklar; düz alan onay kutusudur, tabloda "Bütün olarak taşınır." yazar. En altta "Karttan gizlenenler": seçip "Taşı" demek onları geri getirir.
-- Seçilince altta "4 alan seçildi", "Gizle", "Taşı". **"4 alan hangi başlığın altına taşınsın?"** listesi sekmelere göre gruplanır: düz alan başlıkları, "şimdi burada" (basılırsa alanlar o başlığın sonuna geçer) ve "Genel'de yeni başlık…". Yeni başlık o sekmenin sonunda (Genel'de "Öteki bilgiler"in üstünde) açılır, adı sorulur. Ekran "Öteki bilgiler", "Geçmiş" gibi sabit adları da reddeder.
+- Seçilince altta "4 alan seçildi", "Gizle", "Taşı". **"4 alan hangi başlığın altına taşınsın?"** listesi sekmelere göre gruplanır: düz alan başlıkları, "şimdi burada" (basılırsa alanlar o başlığın sonuna geçer), her düzenlenebilir sekmede yeni başlık ("Genel'de yeni başlık…", "NDT'de yeni başlık…") ve "Yeni sekme…". Yeni başlık o sekmenin sonunda (Genel'de "Öteki bilgiler"in üstünde) açılır, adı sorulur; yeni sekmede sekmenin ve ilk başlığının adı sorulur. "Öteki bilgiler" ve "Ek alanlar" içinde sıra tablonunkidir, orada "şimdi burada" basılmaz. Ekran "Öteki bilgiler", "Geçmiş" gibi sabit adları da reddeder.
 - "Kaydetmeden önce": yeni başlık ve içi; "Kartta gizlenen 3 alan: … İçlerindeki bilgi silinmez, tabloda durur; gizlenen alana karttan yazılmaz."; "Hiçbir tabloda sütunu olmayanlar: VT report no, VT date. Ne tabloda ne kartta görünürler; bu ekrandan yeniden gösterebilirsiniz."; kimin kartı değişir; değişmeyenler; `endsInstallUndo` cümlesi. Türün adı cümlede çekilmez ("“Weld” kartını herkeste değiştirir"): çoğulu tanımda yoktur.
 - Kaydolunca kart şeritle döner ("Weld kartı herkes için değişti.", sayılar, "Geri al"); yeni sekme açıldıysa onda, yoksa durduğu sekmede. Kart kapanınca şerit gider; "Geri al", son değişiklik hâlâ buysa "Kartı düzenle"nin üstündedir.
-- Araya giren değişiklikte taslak yeni düzene taşınır, bu söylenir ve özet yeniden gösterilir.
+- Araya giren değişiklikte taslak yeni düzene taşınır, bu söylenir ve özet yeniden gösterilir. Başlık önce kimliğiyle, yoksa adı ve sekmesiyle aranır; bulunamazsa alan yerinde kalır ve bu söylenir. Düzenleyenin kendi yetkisi değişip istek `validation_failed` alırsa da taslak kalır ve düzen yeniden okunur.
 - **Yazışla birlikte (7b).** Aşağıda "gizlenen", kapalı başlıktaki alan için de geçerlidir:
   - Düğmeye basmak açık kutudakini yazar (sekme değiştirmek gibi).
   - Düzeni başkası değiştirirse açık kart damga yolundan yeniden okunur; açık kutunun metni yazılır ya da "Kaydedilmedi" listesine girer. Sekmesi kalmadıysa Genel açılır.
-  - Gizlenen alanda yolda olan yazış gider, Ctrl+Z onu geri alır. Reddedilen, listede adıyla ve düğmeleriyle durur; kartta çizilmez. "Kartta göster" kartı açar ve "Bu bilgi kartta gösterilmiyor." der.
+  - Gizlenen alanda yolda olan yazış gider, Ctrl+Z onu geri alır. Reddedilen, listede adıyla ve düğmeleriyle durur; kartta çizilmez. "Kartta göster" kartı açar ve "Bu bilgi kartta gösterilmiyor." der. Tabloda sütunu da yoksa satırda "Kopyala" ve "yeniden ara" vardır, çakışmada onunkinin değeri yazar. Uymayan öteki alan kartta yoksa ret onun adını ve tabloda düzeltileceğini söyler.
   - "Eski değeri yaz" gizlenen alanda yalnız tabloda sütunu varsa çıkar.
 
 ### Parça B: var olan başlık
@@ -320,7 +325,7 @@ Yalnız ekran (resim 2, 4, 6).
 
 ### Parça C: sekmeler
 
-Yalnız ekran (resim 5): "Sekme ekle" ve "Taşı" listesindeki "Yeni sekme…". "Sekmenin adı", "Sekmenin sırası", içinde ilk başlık (seçilen alanlarla), "Bu sekmeye başka başlık ekle", "Sekmeyi kaldır". Var olan sekmenin adının yanında da "Düzenle" vardır; Genel'de yoktur.
+Yalnız ekran (resim 5'in bütünü): alttaki "Sekme ekle" ve sekmenin sayfası. "Sekmenin adı", "Sekmenin sırası", içinde ilk başlık (seçilen alanlarla), "Bu sekmeye başka başlık ekle", "Sekmeyi kaldır". Var olan sekmenin adının yanında da "Düzenle" vardır; Genel'de yoktur.
 
 ### Parça D: sürükleme, telefon, tarayıcı
 
@@ -341,26 +346,26 @@ Yalnız ekran (`card/Box.tsx`, `card/folded-boxes.ts`; resim 10), yalnız o kiş
 - [ ] **D1** İlk yazış hiçbir şeyi oynatmaz: hazır bütün türlerde ve rastgele tanımlarda, her şeyi gören kişinin kartı `readyLayout` ile, kimlikler dışında, harfi harfine aynıdır. Ötekilerde her alan, tablo ve bağlı liste yine tam bir kezdir. `detail`'siz, iki `detail`'li ve `extensions`'lı tür ile `piping` 1.3.0 dahil. (A1)
 - [ ] **D2** Rastgele düzenlerde görünen her alan, tablo ve bağlı liste ya kartta bir kezdir, ya gizli ya kapalı başlıktadır. Kart, kişinin göremediği alan hiç yazılmamış gibidir; ötekilerin sırası değişmez. (A1)
 - [ ] **D3** Eklenen sütun, "Öteki bilgiler" kapalıyken de "Ek alanlar"dadır; adı değişen değişir; başlığa konmuş sütun kaldırılabilir, geri gelince eski başlığına ya da gizliliğine döner, arada düzen yeniden kaydedilse de. (A1)
-- [ ] **D4** Gizlenen ve kapalı başlıktaki alan kartın Geçmiş dışında hiçbir yerinde ve düzenin cevabında yoktur; kaydın cevabı, `can`, tablo ve yazma aynıdır. Yeniden açılan başlık yeri ve içiyle aynen gelir. (A1, A2)
+- [ ] **D4** Gizlenen ve kapalı başlıktaki alan kartın Geçmiş dışında hiçbir yerinde ve düzenin cevabında yoktur; kaydın cevabı, `can`, tablo ve yazma aynıdır. Yeniden açılan başlık yeri ve içiyle aynen gelir. Bu sürümden önce açılmış sekme, düzenlenmiş kartı okumayı sürdürür. (A1, A2)
 - [ ] **D5** Düzenleyenin göremediği alanın adı ve varlığı hiçbir cevapta, özette ve rette geçmez; kaydedince başkasının kartında yeri ve gizliliği aynıdır; başlığı ya da sekmesi kaldırılırsa kaybolmaz. (A1, A2)
-- [ ] **D6** Rolleri değiştiremeyen, türü okuyamayan, başka projedeki ve arşivli projedeki istek reddedilir. Onaysız istek yazmaz, aynı istek iki kez uygulanmaz, araya giren değişiklik `definition_changed` alır. (A2)
+- [ ] **D6** Rolleri değiştiremeyen, türü okuyamayan, başka projedeki ve arşivli projedeki istek reddedilir. Onaysız istek yazmaz, aynı istek iki kez uygulanmaz, araya giren değişiklik `definition_changed` alır. Bugünün kurallarından geçmeyen eski projede ekran bunu açılırken söyler (`isOutdated`). (A2, A3b)
 - [ ] **D7** Göç yalnız tek türün `card_layout` farkını geçirir; hiçbir kayıt, rol, görünüm ve başka türün kartı değişmez. "Geri al" önceki belgeyi harfi harfine getirir; araya başka tanım değişikliği girdiyse `not_latest`. (A2)
-- [ ] **D8** Özet gösterilmeden kayıt yoktur; özet yapılanın aynısını söyler: kapatılanı, gizleneni ve kaldırılanı ayrı, sütunu olmayan alanı ayrıca. (A1, A3, B)
-- [ ] **D9** Yazılan hiçbir değer düzen yüzünden kaybolmaz: kutu açıkken, yazış yoldayken ve reddedilmişken alan gizlenir ya da başlığı kapatılır; kendisi de başkası da yapar. (A3, B)
-- [ ] **D10** Taslak sorulmadan gitmez: Escape, geri tuşu, X, yanına basma, sayfayı kapatma, araya giren değişiklik, kaybolan cevap. (A3)
+- [ ] **D8** Özet gösterilmeden kayıt yoktur; özet yapılanın aynısını söyler: kapatılanı, gizleneni ve kaldırılanı ayrı, sütunu olmayan alanı ayrıca. (A1, A3b, B)
+- [ ] **D9** Yazılan hiçbir değer düzen yüzünden kaybolmaz: kutu açıkken, yazış yoldayken ve reddedilmişken alan gizlenir ya da başlığı kapatılır; kendisi de başkası da yapar. Reddedilen metin, tabloda sütunu olmasa da kopyalanabilir. (A3b, B)
+- [ ] **D10** Taslak sorulmadan gitmez: Escape, geri tuşu, X, yanına basma, sayfayı kapatma, araya giren değişiklik, iki yöneticinin ilk düzenlemesi, kendi yetkisinin değişmesi, kaybolan cevap. (A3b)
 - [ ] **D11** Alan işaretlenerek ya da taşınarak, başlık sekme ve sıra seçilerek istenen yere gider; bir sekmede birkaç başlık durur. Var olan başlık ve sekme de değişir, kaldırılınca bilgisi kaybolmaz. Aynı ad, boş ad, boş sekme ve sınır aşımı yerinde söylenir. (A1; ekranda B, C)
 - [ ] **D12** Sürükleme, listeler, klavye, telefon (375 piksel) ve ekran okuyucu aynı sonucu verir. (D)
 - [ ] **D13** 110 alanlı türde düzenleme 1 saniyede açılır, taslakta her basış 0,2, özet ve kaydetme 1 saniyenin altındadır. Düzenlenmiş türde de kartın düzeni 0,3 saniyenin altındadır (K10 korunur). (A2'de sunucu, D'de tarayıcı)
 - [ ] **D14** Katlama yalnız o kişinin o tarayıcısındadır, aynı bilgisayarda başkası girince görünmez; satır değişince ve sayfa yenilenince kalır. Katlı başlıkta bekleyen ve reddedilen değer görünür ve cevaplanır. (K)
 
-**Bozma testleri:** `readyLayout` yalnız görüleni yazarsa D1 ve D5; yazılmayan ad düşerse ya da kalkan sekmenin başlıkları atılırsa D2 ve D11; bugün olmayan ad yazılırken atılırsa ve "Ek alanlar" kapatılabilirse D3; kartın başındaki alanlar ya da `own_links` kapalıyı sormazsa D4; görülmeyen ad olmayandan başka ret alırsa D5; kapı `roles` yerine `record` olursa D6; göç işlevi `fields` farkına izin verirse ve geri alma üst belgeyi sormazsa D7; `withoutColumn` sorulmazsa ve `definition_changed` sonrası özet atlanırsa D8; panel açılırken kutudaki yazılmazsa D9; anahtarda kişi olmazsa ve `held` sorulmazsa D14 düşmelidir.
+**Bozma testleri:** `readyLayout` yalnız görüleni yazarsa D1 ve D5; dolu satır kuralı alan sayısını sormazsa D1; soldaki gizlenince söylenmeyen ad da gizlenirse D5; yazılmayan ad düşerse ya da kalkan sekmenin başlıkları atılırsa D2 ve D11; bugün olmayan ad yazılırken atılırsa ve "Ek alanlar" kapatılabilirse D3; kartın başındaki alanlar ya da `own_links` kapalıyı sormazsa D4; görülmeyen ad olmayandan başka ret alırsa D5; kapı `roles` yerine `record` olursa D6; göç işlevi `fields` farkına izin verirse ve geri alma üst belgeyi sormazsa D7; `withoutColumn` sorulmazsa ve `definition_changed` sonrası özet atlanırsa D8; panel açılırken kutudaki yazılmazsa D9; anahtarda kişi olmazsa ve `held` sorulmazsa D14 düşmelidir.
 
 ### 7c'nin deneme senaryosu
 
 1. TEST-001'de weld log'da bir kaynağın kartını açın, "Kartı düzenle"ye basın.
 2. (A) "Öteki bilgiler"de Weld type, Diameter, Wall thickness ve Piping class'ı seçin; "Taşı", "Genel'de yeni başlık…", adı "Ölçüler".
-3. NOI no, NOI date ve VT report no'yu seçip "Gizle"ye basın, "Devam" deyin: özet yeni başlığı, gizlenenleri ve VT report no'nun hiçbir tabloda sütunu olmadığını yazar. "Herkes için kaydet".
-4. Kartta "Ölçüler" görünür, gizlenenler yoktur; weld log'da NOI no sütunu durur. Taşeron kişisiyle girin: onda da böyledir ve "Kartı düzenle" düğmesi yoktur. "Geri al"a basın: kart eski haline döner.
+3. VT oranı, VT rule ve VT result'ı seçin; "Taşı", "Yeni sekme…", sekmenin adı "Kontrol", başlığın adı "Gözle kontrol". NOI no, NOI date ve VT report no'yu seçip "Gizle"ye basın, "Devam" deyin: özet yeni başlığı, gizlenenleri ve VT report no'nun hiçbir tabloda sütunu olmadığını yazar. "Herkes için kaydet".
+4. Kartta "Ölçüler" başlığı ve "Kontrol" sekmesi görünür, gizlenenler yoktur; weld log'da NOI no sütunu durur. Taşeron kişisiyle girin: onda da böyledir ve "Kartı düzenle" düğmesi yoktur. "Geri al"a basın: kart eski haline döner.
 5. (B) Material'i kapatıp kaydedin: kartta yoktur; yeniden açın, aynı yerine gelir. Fabrication'da "Düzenle"ye basıp WPS'in işaretini kaldırın: "Öteki bilgiler"e döner. Sonra başlığı kaldırın: gerisi de oraya geçer.
 6. (C) "Sekme ekle": adı "Ölçü ve kontrol", içinde "Ölçüler" ve "Gözle kontrol" başlıkları. Kaydedin: yeni sekme iki başlığıyla açılır.
 7. (D) Aynısını telefonda ve sürükleyerek yapın.
@@ -374,6 +379,7 @@ Yalnız ekran (`card/Box.tsx`, `card/folded-boxes.ts`; resim 10), yalnız o kiş
 - İlk yazıştan sonra, büyük grubun yalnız bir alanını gören kişide o grup Genel'de değil sekmededir; bir bölümün yalnız tablosunu gören kişide başlığın adı tablonunkidir.
 - Gizlenen alan, başka bir kaydın kartındaki bağlı listede özet olarak görünmeyi sürdürür.
 - Bir kart düzenlendikten sonra eski sunucuya dönülmez.
+- "Öteki bilgiler" kapalıyken ilerde çalışmaya başlayan alan (4. aşama) kartta görünmez; özet, kapatırken bunu söyler.
 
 ## Bilinen sınırlar
 
