@@ -3,7 +3,7 @@
 // the bin or was never there has one answer, and what is not seen is not counted.
 import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
-import type { CardDefinition, LinkedGroup } from '@qualitek/engine'
+import type { CardDefinition, CellWrite, LinkedGroup } from '@qualitek/engine'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { loadCatalog } from '../packages/catalog.ts'
 import { packagesDeps } from '../packages/setup.ts'
@@ -186,6 +186,52 @@ describe('what a card is made of', () => {
     const names = (body: unknown): string => JSON.stringify(body)
     expect(names(ownCard)).toMatch(/linked:penalty_assignment\.source_weld/)
     expect(names(labCard)).not.toMatch(/penalty_assignment|repair_of|noi_no|test_package/)
+  })
+})
+
+/** What is written into a field of the first tab, by its path; of a group that of its column. */
+const writesOn = ({ tabs }: CardDefinition): Readonly<Record<string, CellWrite>> =>
+  Object.fromEntries(
+    (tabs[0]?.boxes ?? []).flatMap((box) => {
+      const fields = box.kind === 'group' ? box.columns : 'fields' in box ? box.fields : []
+      return fields.flatMap(({ path, write }) => (write === undefined ? [] : [[path, write]]))
+    }),
+  )
+
+describe('what is written on a card', () => {
+  it('is what the person changes, as the table says it', async () => {
+    const mine = writesOn(await given<CardDefinition>(sub, 'cards/weld'))
+    expect(mine['weld_date']).toEqual({
+      ...{ field: 'weld_date', required: false, only: 'update', happened: true },
+    })
+    expect(mine['heat_no']).toMatchObject({ field: 'sides.heat_no' })
+    expect(mine['heat_no']).not.toHaveProperty('item')
+    expect(mine['welders[1]']).toMatchObject({ field: 'welders', slot: 1 })
+    // its own welds, which it gives to nobody else
+    expect(mine).not.toHaveProperty('company')
+    const looks = await said(lab, 'cards/weld')
+    expect(looks[0]).toBe(200)
+    expect(JSON.stringify(looks)).not.toContain('"write"')
+  })
+
+  it('is nothing in an archived project, and all of it again when it is brought back', async () => {
+    const before = await given<CardDefinition>(place, 'cards/weld')
+    expect(Object.keys(writesOn(before)).length).toBeGreaterThan(20)
+    const become = (status: string): Promise<unknown> =>
+      asOwner(harness().db, [
+        ['update project set status = $2 where id = $1', [place.projectId, status]],
+      ])
+    await become('archived')
+    try {
+      for (const type of ['weld', 'isometric', 'wps']) {
+        const [status, body] = await said(place, `cards/${type}`)
+        expect(status).toBe(200)
+        expect(JSON.stringify(body), type).not.toContain('"write"')
+      }
+    } finally {
+      await become('active')
+    }
+    expect(await given(place, 'cards/weld')).toEqual(before)
   })
 })
 
