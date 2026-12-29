@@ -8,10 +8,35 @@ import type { PackageFiles } from '@qualitek/definition/testing'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { rowsToDraw } from '../../src/cards/filled.ts'
-import { cardOf, compileAccess, effectiveAccess } from '../../src/index.ts'
+import {
+  cardOf,
+  checkUpdate,
+  compileAccess,
+  compileRecords,
+  effectiveAccess,
+  viewDefinition,
+} from '../../src/index.ts'
 import type { Access, CardDefinition, GroupBox } from '../../src/index.ts'
-import { person, readJson, readRealDefinition, ROOT } from '../support.ts'
-import { boxOf, cellsOn, tabOf, turned } from './card-fixture.ts'
+import {
+  person,
+  readJson,
+  readRealDefinition,
+  ROOT,
+  THEM,
+  US,
+  writeGrant,
+  writeTarget,
+} from '../support.ts'
+import {
+  boxOf,
+  cellsOn,
+  ofTable,
+  placeOf,
+  tabOf,
+  turned,
+  unwritten,
+  writesOn,
+} from './card-fixture.ts'
 
 const READY = readRealDefinition()
 /** As a project has it that was installed on the 23rd of December 2026. */
@@ -70,6 +95,49 @@ const cards = (definition: JsonObject, access: Access): readonly [string, CardDe
     return card === null ? [] : [[type, card]]
   })
 
+/** Nobody writes them, whatever their rights: the program does, or they are filled in elsewhere. */
+const NEVER_TYPED = ['sequence', 'table']
+const isNeverTyped = (definition: JsonObject, type: string, field: string): boolean => {
+  const [head = '', part] = field.split('.')
+  const def = get(get(definition, 'record_types'), type)
+  const own =
+    part === undefined
+      ? get(get(def, 'fields'), head)
+      : get(get(get(get(def, 'field_groups'), head), 'fields'), part)
+  return NEVER_TYPED.includes(get(own, 'type') as string)
+}
+/** The field of a place as a role names it: 'k1.reason' is the field 'reason' of the group with the item k1. */
+function fieldOf(definition: JsonObject, type: string, path: string): string {
+  const [item = '', part] = path.replace(/\[\d+\]$/u, '').split('.')
+  if (part === undefined) return item
+  const groups = entries(get(get(get(definition, 'record_types'), type), 'field_groups'))
+  const found = groups.find(([, one]) => {
+    const list = get(get(definition, 'option_lists'), get(one, 'repeat_over') as string)
+    const items = (get(list, 'items') as readonly JsonObject[]).map(({ id }) => id)
+    return items.includes(item) && get(get(one, 'fields'), part) !== undefined
+  })
+  return `${found?.[0] ?? '?'}.${part}`
+}
+const PARTIES = [US, THEM, null]
+const RECORDS = PARTIES.flatMap((owner) =>
+  PARTIES.flatMap((second) =>
+    [US, THEM].flatMap((creator) =>
+      [true, false].map((assigned) => ({ owner, second, creator, assigned })),
+    ),
+  ),
+)
+/** Whether the check of a write lets this person change the field of some record there can be. */
+function isChanged(access: Access, type: string, field: string): boolean {
+  if (writeGrant(access, type, 'update') === null) return false
+  const marks = (access.record(type, 'read')?.permits ?? []).map(() => true)
+  return RECORDS.some((parties) =>
+    [THEM, US].some((value) => {
+      const target = writeTarget(access, [type, 'update'], { marks, parties })
+      return checkUpdate(access, type, target, { [field]: value }).ok
+    }),
+  )
+}
+
 describe.each([
   ['as they are', READY],
   ['of piping 1.3.0', EARLY],
@@ -105,6 +173,49 @@ describe.each([
       }
     }
     expect(count).toBeGreaterThan(1000)
+  })
+
+  it('say of every field a role changes what it takes, once, and as the tables do', () => {
+    const models = compileRecords(definition)
+    const views = entries(get(definition, 'views')).filter(
+      ([, view]) => get(view, 'type') === 'grid',
+    )
+    const count = { typed: 0, inTable: 0, inNoTable: 0 }
+    for (const role of roles(definition)) {
+      const access = effectiveAccess(compiled, person([role]))
+      const tables = views.flatMap(([id]) => viewDefinition(access, id, { models })?.view ?? [])
+      for (const type of types(definition)) {
+        const card = cardOf(access, type, { models })
+        if (card === null) continue
+        const writes = writesOn(card)
+        const at = `${role}, ${type}`
+        const places = writes.map(([, write]) => placeOf(write))
+        expect(places, at).toEqual(writes.map(([path]) => path))
+        const mine = cellsOn(card).filter((path) => {
+          const field = fieldOf(definition, type, path)
+          return !isNeverTyped(definition, type, field) && isChanged(access, type, field)
+        })
+        expect([at, places.toSorted()]).toEqual([at, mine.toSorted()])
+        expect(JSON.stringify(unwritten(card)), at).not.toContain('"write"')
+        // the rest of the card is that of a project nobody writes in
+        expect(unwritten(card), at).toEqual(cardOf(access, type))
+
+        const on = new Map(writes)
+        const listed = new Set<string>()
+        for (const { columns } of tables.filter(({ recordType }) => recordType === type))
+          for (const { path, write } of columns) {
+            if (write === undefined || write.only === 'create') continue
+            expect([at, path, on.get(path)]).toEqual([at, path, ofTable(write)])
+            listed.add(path)
+          }
+        count.typed += places.length
+        count.inTable += listed.size
+        count.inNoTable += places.filter((path) => !listed.has(path)).length
+      }
+    }
+    expect(count.typed).toBeGreaterThan(900)
+    expect(count.inTable).toBeGreaterThan(500)
+    expect(count.inNoTable).toBeGreaterThan(50)
   })
 
   it('give the same cards from a definition whose keys are the other way round', () => {

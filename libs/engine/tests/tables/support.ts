@@ -190,7 +190,7 @@ export function everythingToldTo(
     ]),
     forms: types.map((one) => formDefinition(access, models, one)),
     chosen: types.map((one) => describedBy(access, one)),
-    cards: types.map((one) => cardOf(access, one)),
+    cards: types.map((one) => cardOf(access, one, { models })),
     rights: types.map((one) => [
       one,
       ...RECORD_ACTIONS.map((action) => permits(access.record(one, action)?.permits)),
