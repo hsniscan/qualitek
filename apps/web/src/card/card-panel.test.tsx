@@ -360,7 +360,7 @@ describe('a card the project has arranged', () => {
     fields: paths.map((path) => fieldOf(path, path)),
   })
 
-  it('has several boxes with their names in a tab; one alone is named where the tab says another thing', async () => {
+  const arrangedCard = (): void => {
     if (linkedBox === undefined) throw new Error('no nests')
     server.card = () =>
       given({
@@ -377,6 +377,10 @@ describe('a card the project has arranged', () => {
         ],
       })
     server.linked = () => given(linkedOf(linkedGroup('nest', 'tree', ['a'])))
+  }
+
+  it('has several boxes with their names in a tab; one alone is named where the tab says another thing', async () => {
+    arrangedCard()
     await show()
     await settle(NEXT_WAIT_MS)
     expect(tabs()).toEqual(['Genel', 'Bakım ve ölçü1', 'Boy', 'Boy', 'Geçmiş'])
@@ -388,6 +392,28 @@ describe('a card the project has arranged', () => {
       named.push(boxes())
     }
     expect(named).toEqual([['Bakım', 'Ölçüler'], [], ['Ölçü']])
+  })
+
+  it('folds each box that has its name, also one alone in its tab, and it stays so', async () => {
+    arrangedCard()
+    const arrows = (): readonly (string | null)[] =>
+      [...container.querySelectorAll('.record-fold')].map((one) =>
+        one.getAttribute('aria-expanded'),
+      )
+    await show({ tab: 'tab_1' })
+    await click(button('Ölçüler'))
+    expect(arrows()).toEqual(['true', 'false'])
+    expect(said(box('Ölçüler'))).toBe('Ölçüler')
+    expect(rows(box('Bakım')).length).toBeGreaterThan(1)
+    await show({ tab: 'tab_2' })
+    expect(arrows()).toEqual([])
+    await show({ tab: 'tab_3' })
+    expect(arrows()).toEqual(['true'])
+    expect(said(box('Ölçü'))).not.toBe('Ölçü')
+    await click(button('Ölçü'))
+    expect(said(box('Ölçü'))).toBe('Ölçü')
+    await show({ tab: 'tab_1' })
+    expect(arrows()).toEqual(['true', 'false'])
   })
 })
 

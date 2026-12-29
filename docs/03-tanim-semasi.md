@@ -744,7 +744,7 @@ Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. E
 - **Hiçbir yerde yazmayan ad düşmez:** projede eklenen alan `custom`'a, gerisi `rest`'e, tablodaki sırasıyla girer; yazılmamış bağlı liste Bağlantılar'dadır. Doğal yerindeki ad bu iki başlığa yazılmaz.
 - **Bugün olmayan ad hata değildir, bir şey söylemez.** Kaldırılan sütunun adı düzende kalır, sütun geri gelince yerini bulur.
 - Bir şeyi iki ad anlatıyorsa dar olan alır: hücre, öğe, bütün grup.
-- En çok 30 sekme, 100 başlık ve `hidden` ile birlikte 400 ad.
+- En çok 60 sekme, 200 başlık ve `hidden` ile birlikte 800 ad. Kartı düzenleyenin yazabileceği bundan azdır (30, 100, 400): göremediği yerler onunkilere sayılmadan saklanır.
 - Paket dosyasında yer alamaz: birleştirme (`tools/compose.py` ve TypeScript karşılığı) reddeder. Paketin düzeni `detail` görünümüdür.
 
 **Bölümün açıklaması.** Görünüm isteğe bağlı bir `description` taşır: o bölümde ne görüldüğünü ve ne yapıldığını söyleyen bir ya da iki kısa cümle. Projenin bütün dillerinde yazılır, her dilde en çok 300 karakterdir ve boş olamaz.

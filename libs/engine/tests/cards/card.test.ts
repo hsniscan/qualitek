@@ -35,7 +35,12 @@ const rows = (...items: string[]): string =>
 
 describe('the card of a type', () => {
   it('has the sections of its `detail` view, and what none of them names around them', () => {
-    expect(outline(card(CARDS))).toEqual({
+    const seen = card(CARDS)
+    expect(seen.tabs.map(({ id }) => id)).toEqual([
+      ...['general', 'group:trials', 'linked:letter.about', 'linked:letter.copied'],
+      ...['linked:piece.asset', 'links', 'history'],
+    ])
+    expect(outline(seen)).toEqual({
       'general: -': [
         'facts -: doc twin',
         'facts Where en: job keeper',

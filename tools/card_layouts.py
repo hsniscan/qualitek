@@ -11,8 +11,9 @@ from collections import Counter
 FIRST_TAB = "general"
 # what is named nowhere stands in one of the two
 OPEN_BOXES = ("rest", "custom")
-MOST_BOXES = 100
-MOST_NAMES = 400
+# more than one who arranges the card may write: what they cannot see is kept beside it
+MOST_BOXES = 200
+MOST_NAMES = 800
 
 
 def check_card_layouts(v) -> None:
