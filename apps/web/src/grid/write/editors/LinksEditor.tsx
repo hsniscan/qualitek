@@ -1,6 +1,7 @@
 import { foldKey } from '@qualitek/engine/records'
 import {
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -11,7 +12,15 @@ import type { CellEditorProps } from '../../writing.ts'
 import type { CellOption } from '../cell-names.ts'
 import { cellWrites, columnName } from '../cell-writes.ts'
 import { EditPlace } from '../EditPlace.tsx'
-import { changeText, nameKey, type LinkChange } from '../link-change.ts'
+import {
+  changeText,
+  knownBy,
+  nameKey,
+  NOTHING_SAID,
+  turned,
+  type LinkChange,
+  type ListDraft,
+} from '../link-change.ts'
 import { cellsText } from '../messages-cells.ts'
 import { useCellEdit, type Box } from '../use-cell-edit.ts'
 import { useFrame } from '../use-frame.ts'
@@ -37,12 +46,6 @@ const HEIGHTS = [36, 48] as const
 const DRAWN = 30
 const OVER = 8
 
-const without = <T extends { readonly name: string; readonly id?: string }>(
-  all: readonly T[],
-  { id, name }: Pick<Line, 'id' | 'name'>,
-): readonly T[] =>
-  all.filter((one) => (id === undefined || id === '' ? one.name !== name : one.id !== id))
-
 /**
  * A cell with more links than a box takes, on the card of its record (decision 0032, "Parça T"): the box finds one, to be
  * added or among those that are there, and every line says what a press does with it. Nothing goes before it is saved.
@@ -53,9 +56,10 @@ export function LinksEditor(props: CellEditorProps): ReactElement {
   const writes = cellWrites(props.writes)
   const { anchor: box, frame } = useFrame<HTMLInputElement>()
   const edit = useCellEdit(props, box)
-  const [atFirst] = useState(() => writes.changeOf(record, column))
-  const change = edit.links ?? atFirst
-  const [search, setSearch] = useState(change.typed)
+  const draft = edit.links ?? NOTHING_SAID
+  // Each time anew: what was on its way when the list was opened may have been refused since.
+  const change = writes.changeOf(record, column, draft)
+  const [search, setSearch] = useState(draft.typed)
   const [marked, setMarked] = useState<string | null>(null)
   const [first, setFirst] = useState(0)
   const ownRef = useRef<HTMLUListElement>(null)
@@ -81,22 +85,22 @@ export function LinksEditor(props: CellEditorProps): ReactElement {
   const keys = [...found.map(({ id }) => id), ...own.map(({ key }) => key)]
   const markedAt = marked === null ? -1 : keys.indexOf(marked)
 
-  const put = (next: LinkChange): void => {
-    edit.change(changeText(next), { change: next })
+  const put = (next: ListDraft): void => {
+    edit.change(changeText(writes.changeOf(record, column, next)), { change: next })
   }
+  useLayoutEffect(() => {
+    const said = knownBy(draft.said, stands)
+    if (said !== draft.said) put({ ...draft, said })
+  })
   /** What was typed to find it has done its work. */
   const add = ({ id, label }: CellOption): void => {
-    if (isOwn) put({ ...change, added: [{ id, name: label }, ...change.added], typed: '' })
+    if (isOwn) put({ said: [{ id, name: label, isThere: true }, ...draft.said], typed: '' })
   }
   const turn = (line: Line): void => {
-    const { id = '', name, isNew, isOut } = line
-    const next = isNew
-      ? { ...change, added: without(change.added, line) }
-      : {
-          ...change,
-          removed: isOut ? without(change.removed, line) : [...change.removed, { id, name }],
-        }
-    put({ ...next, typed: '' })
+    const { id = '', name, isOut } = line
+    const word = { ...(id === '' ? {} : { id }), name, isThere: isOut }
+    const changeOf = (next: ListDraft): LinkChange => writes.changeOf(record, column, next)
+    put({ said: turned(draft.said, word, stands, changeOf), typed: '' })
   }
   const press = (key: string): void => {
     const option = found.find(({ id }) => id === key)
@@ -271,7 +275,7 @@ export function LinksEditor(props: CellEditorProps): ReactElement {
           setMarked(null)
           setFirst(0)
           if (ownRef.current !== null) ownRef.current.scrollTop = 0
-          put({ ...change, typed: value.trim() })
+          put({ ...draft, typed: value.trim() })
         }}
         onKeyDown={onKeyDown}
         onPaste={edit.onPasteOne}

@@ -53,6 +53,17 @@ function followers(queue: Queue, one: Pending, spot: CellSpot): Queue {
   return first === -1 ? after : after.slice(0, first + 1)
 }
 
+/**
+ * Both are changes of one list, and the later one is listed already: it says from now on what the earlier one said
+ * (`ontoLinks`). Listed beside it, that would be written over the later one when it is tried again.
+ */
+const isSaidBy = (later: Pending | undefined, { spot, isChange }: PendingCell): boolean =>
+  isChange === true &&
+  later?.phase === 'listed' &&
+  later.cells.some(
+    (cell) => isAt(cell, spotKey(spot)) && cell.isChange === true && cell.links !== undefined,
+  )
+
 /** `under`: what was typed there before it and is not known to be written: a change of a list says that too. */
 const withBases = (
   one: Pending,
@@ -214,7 +225,9 @@ export function listed(
   const followed = one.cells.map((cell) => ({ cell, after: followers(queue, one, cell.spot) }))
   // A half text is not replaced by a value of another table: nobody has seen it in the list yet.
   const left = followed.filter(
-    ({ cell, after }) => cell.value === undefined || !hasValue(after.at(-1), cell.spot),
+    ({ cell, after }) =>
+      cell.value === undefined ||
+      !(hasValue(after.at(-1), cell.spot) || (!isUnsure && isSaidBy(after.at(-1), cell))),
   )
   const rebased = followed.reduce<Queue>((all, { cell, after }) => {
     return all.map((other) => {

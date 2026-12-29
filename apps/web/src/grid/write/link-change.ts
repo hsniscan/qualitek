@@ -23,7 +23,16 @@ export interface LinkChange {
   /** Still in the box, and nothing has been done with it: it is meant to be added. */
   readonly typed: string
 }
-export const NO_CHANGE: LinkChange = { added: [], removed: [], typed: '' }
+/** What was said of a link in the list last: it is to be there, or it is to go. */
+export interface LinkWord extends AddedOne {
+  readonly isThere: boolean
+}
+/** What the person has done in an open list, the newest first; `typed` is as in LinkChange. */
+export interface ListDraft {
+  readonly said: readonly LinkWord[]
+  readonly typed: string
+}
+export const NOTHING_SAID: ListDraft = { said: [], typed: '' }
 
 /** One that is itself still being looked up has only its name: of several of them none has an id. */
 export const nameKey = ({
@@ -53,49 +62,131 @@ export function linkedAt(
 export const changeText = ({ added, removed, typed }: LinkChange): string =>
   [
     ...added.map(({ name }) => `+ ${name}`),
-    ...(typed === '' ? [] : [`+ ${typed}`]),
+    ...(typed === '' || removed.some(({ name }) => isNamed(name, typed)) ? [] : [`+ ${typed}`]),
     ...removed.map(({ name }) => `− ${name}`),
   ].join(SEVERAL)
+
+/** The text of a change that says also what the one before it said, of which `text` says nothing itself. */
+export function textOfBoth(before: string, text: string): string {
+  const nameOf = (part: string): string => foldKey(part.replace(/^[+−-]\s+/u, ''))
+  const own = new Set(partsOf(text).map(nameOf))
+  const all = [...partsOf(text), ...partsOf(before).filter((part) => !own.has(nameOf(part)))]
+  const isIn = (part: string): boolean => part.startsWith('+')
+  return [...all.filter(isIn), ...all.filter((part) => !isIn(part))].join(SEVERAL)
+}
 
 const isNamed = (name: string | null, text: string): boolean =>
   name !== null && foldKey(name) === foldKey(text)
 
-/** What the text said, where only that is left of it. Of two with one name nobody can say which was meant to go. */
-export function changeIn(text: string, stands: readonly LinkedOne[]): LinkChange {
-  const parts = partsOf(text).map((part) => ({
-    isOut: /^[−-]\s/u.test(part),
-    name: part.replace(/^[+−-]\s+/u, ''),
-  }))
+type NamedOne = Pick<LinkedOne, 'name'> & { readonly id?: string }
+/** By its name only for as long as nobody has said whom one of the two means. */
+const isOne = ({ id = '', name }: NamedOne, other: NamedOne): boolean =>
+  id === '' || (other.id ?? '') === ''
+    ? other.name !== null && isNamed(name, other.name)
+    : id === other.id
+
+/** The word that holds: they stand with the newest first. Of two with one name nobody can say which was meant to go. */
+function wordOf(
+  words: ListDraft['said'],
+  one: LinkedOne,
+  stands: readonly LinkedOne[],
+): LinkWord | undefined {
+  const word = words.find((other) => isOne(other, one))
+  const isUnclear =
+    word?.isThere === false &&
+    (word.id ?? '') === '' &&
+    stands.filter((other) => isOne(other, word)).length > 1
+  return isUnclear ? undefined : word
+}
+
+/**
+ * What is to come and to go as the list is shown now: `stands` is what is linked there, `before` what was typed there
+ * and is not saved, and then what was said in the list since. It is asked for whenever something of that has changed:
+ * what was on its way when the list was opened may have been refused since.
+ */
+export function changeNow(
+  stands: readonly LinkedOne[],
+  before: readonly LinkWord[],
+  { said, typed }: ListDraft,
+): LinkChange {
+  const words = [...said, ...before]
+  // Typed in full it is wanted there, whatever an earlier write says of it.
+  const all = [...said, ...(typed === '' ? [] : [{ name: typed, isThere: true }]), ...before]
   return {
-    added: parts.flatMap(({ isOut, name }) =>
-      isOut || stands.some((one) => isNamed(one.name, name)) ? [] : [{ name }],
+    added: words.flatMap(({ isThere, ...one }, at) =>
+      isThere &&
+      words.findIndex((word) => isOne(word, one)) === at &&
+      !stands.some((other) => isOne(other, one))
+        ? [one]
+        : [],
     ),
-    removed: parts.flatMap(({ isOut, name }) => {
-      const [only, ...others] = isOut ? stands.filter((one) => isNamed(one.name, name)) : []
-      return only === undefined || others.length > 0 ? [] : [{ id: only.id, name }]
-    }),
-    typed: '',
+    removed: stands.flatMap((one) =>
+      wordOf(all, one, stands)?.isThere === false ? [{ id: one.id, name: one.name ?? '' }] : [],
+    ),
+    typed,
   }
 }
 
+/**
+ * What a change is made of: those that stood there for it. Not one that was said to be there: it seems to stand, and
+ * somebody may have taken it out by now.
+ */
+export const madeOver = (
+  stands: readonly LinkedOne[],
+  before: readonly LinkWord[],
+  { said }: ListDraft,
+): readonly StandingLink[] =>
+  stands.flatMap((one) =>
+    one.id === '' || wordOf([...said, ...before], one, stands)?.isThere === true
+      ? []
+      : [{ link: '', id: one.id }],
+  )
+
+/** A press on a line of the list. Pressed again, nothing was said of it: then it is as it was before. */
+export function turned(
+  said: ListDraft['said'],
+  word: LinkWord,
+  stands: readonly LinkedOne[],
+  changeOf: (draft: ListDraft) => LinkChange,
+): ListDraft['said'] {
+  const others = said.filter((one) => !isOne(one, word))
+  const { added, removed } = changeOf({ said: others, typed: '' })
+  const isIn = (all: readonly NamedOne[]): boolean => all.some((one) => isOne(one, word))
+  const isThere = isIn(added) || (isIn(stands) && !isIn(removed))
+  return isThere === word.isThere ? others : [word, ...others]
+}
+
+/** The server has said whom they mean: from now on they are known by that, whatever the record is called. */
+export function knownBy(said: ListDraft['said'], stands: readonly LinkedOne[]): ListDraft['said'] {
+  const known = said.map((word) => {
+    const { id = '' } = stands.find((one) => isOne(one, word)) ?? {}
+    return (word.id ?? '') !== '' || id === '' ? word : { ...word, id }
+  })
+  return known.every((word, at) => word === said[at]) ? said : known
+}
+
+/** What the text said, where only that is left of it. */
+export const wordsIn = (text: string): readonly LinkWord[] =>
+  partsOf(text).map((part) => ({
+    name: part.replace(/^[+−-]\s+/u, ''),
+    isThere: !/^[−-]\s/u.test(part),
+  }))
+
 /** The same of a write that was not saved: by the ids it was made with, and what stood there then. */
-export function changeOfWrite(
+export function wordsOfWrite(
   parts: readonly LookupPart[],
   before: readonly StandingLink[],
-  stands: readonly LinkedOne[],
-): LinkChange {
-  const [there, was] = [stands, before].map((all) => new Set(all.map(({ id }) => id)))
-  const meant = new Set(parts.map(({ id }) => id))
-  return {
-    added: parts.flatMap(({ text, id }) => {
-      if (id === undefined) return [{ name: text }]
-      return was?.has(id) === true || there?.has(id) === true ? [] : [{ name: text, id }]
+): readonly LinkWord[] {
+  const [was, meant] = [before, parts].map((all) => new Set(all.map(({ id }) => id)))
+  return [
+    ...parts.flatMap(({ text, id }) => {
+      if (id === undefined) return [{ name: text, isThere: true }]
+      return was?.has(id) === true ? [] : [{ name: text, id, isThere: true }]
     }),
-    removed: stands.flatMap(({ id, name }) =>
-      was?.has(id) === true && !meant.has(id) ? [{ id, name: name ?? '' }] : [],
+    ...before.flatMap(({ id }) =>
+      meant?.has(id) === true ? [] : [{ name: '', id, isThere: false }],
     ),
-    typed: '',
-  }
+  ]
 }
 
 /** Whom the cell names once the change is made; null: nothing changes, unless that `isSaid` too. */

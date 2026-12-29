@@ -36,13 +36,18 @@ import { editText } from './edit-text.ts'
 import type { Meanwhile } from './known-rows.ts'
 import { MISSING, type LookupPart } from './lookup.ts'
 import {
-  changeIn,
-  changeOfWrite,
+  changeNow,
+  changeText,
   linkedAt,
-  NO_CHANGE,
+  madeOver,
+  NOTHING_SAID,
   partsAfter,
   type LinkChange,
   type LinkedOne,
+  type LinkWord,
+  type ListDraft,
+  wordsIn,
+  wordsOfWrite,
 } from './link-change.ts'
 import { missingCells, type MissingCells } from './missing-cells.ts'
 import { cellsText } from './messages-cells.ts'
@@ -54,7 +59,7 @@ import type { UndoCode } from './undo-codes.ts'
 import { isDeleting, type Notice, type Shown } from './undo-notice.ts'
 import type { WriteView } from './write-state.ts'
 import type { CellAt, WriteStore } from './write-store.ts'
-import type { DrawnCell, NewRowSeen, SeenRow, WritesSeen } from './writes-seen.ts'
+import type { DrawnCell, NewRowSeen, Problem, SeenRow, WritesSeen } from './writes-seen.ts'
 
 // Between the cells of one table and the queue of its project (decision 0024): what a cell is opened with,
 // what is made of the text in it, and how a row looks while something of it waits. It knows no React.
@@ -65,8 +70,8 @@ export interface TypedText {
   readonly chosen?: CellValue | ChosenName
   /** Of a cell with several names: those of the text that were chosen from the list. */
   readonly picked?: readonly ChosenName[]
-  /** Of a cell with more links than a box takes: what comes and what goes; `text` says the same. */
-  readonly change?: LinkChange
+  /** Of a cell with more links than a box takes: what was done in its list; `text` is not read. */
+  readonly change?: ListDraft
   /** Ended with a key, in sight of what the list suggests; not by going elsewhere. */
   readonly isByKey: boolean
 }
@@ -82,7 +87,7 @@ export interface Draft {
   /** Of a cell with several names: those that were chosen from the list. */
   readonly picked?: readonly ChosenName[]
   /** As in TypedText. */
-  readonly change?: LinkChange
+  readonly change?: ListDraft
 }
 
 export interface News {
@@ -104,8 +109,8 @@ export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> 
   readonly linkedIn: (row: GridRow, column: GridColumn) => readonly LinkedOne[]
   /** Linked records are among them that this person does not see. */
   readonly hidesSome: (row: GridRow, column: GridColumn) => boolean
-  /** What was to come there and to go, where that could not be saved. */
-  readonly changeOf: (row: GridRow, column: GridColumn) => LinkChange
+  /** What is to come there and to go: what could not be saved, and what was done in the open list. */
+  readonly changeOf: (row: GridRow, column: GridColumn, draft?: ListDraft) => LinkChange
   /** What stands in the cell, with what waits to be saved. */
   readonly valueOf: (row: GridRow, column: GridColumn) => CellValue | null
   /** Rows of a list, and when they were asked for (`turn` of the store). */
@@ -311,7 +316,11 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   /** Days after today that were typed here, by record and spot. */
   const ahead = new Map<string, string>()
   const kept = new Map<string, Kept>()
-  let box: { readonly edit: EditStart; readonly draft: Draft } | null = null
+  let box: {
+    readonly edit: EditStart
+    readonly draft: Draft
+    readonly over: string | null
+  } | null = null
   /** For whichever cells of the store want to know what is open (`OPEN_BOX`). */
   const mine: OpenBox = {
     isTouched: () => box?.draft.isTouched ?? null,
@@ -580,33 +589,43 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const value = spot === null ? null : valueAt(asRead(row).values, spot)
     return (value as { readonly hasHidden?: boolean } | null | undefined)?.hasHidden === true
   }
-  const changeOf: CellWrites['changeOf'] = (row, column) => {
-    const cell = problemAt(row, column)
-    if (cell === null) return NO_CHANGE
-    const { links, parts = [], value, text } = cell
-    const stands = linkedIn(row, column)
-    return links === undefined || (parts.length === 0 && value !== null)
-      ? changeIn(text, stands)
-      : changeOfWrite(parts, links, stands)
+  /** All that was typed there and could not be saved, the last first: a list left open is listed behind another one. */
+  const problemsAt = (row: GridRow, column: GridColumn): Problem['cells'] => {
+    if (problemAt(row, column) === null) return []
+    const { spot } = at(row, column)
+    return store
+      .seen()
+      .problems.filter(({ record }) => record === row.id)
+      .flatMap(({ cells }) => cells.filter((cell) => spotKey(cell.spot) === spotKey(spot)))
+      .toReversed()
   }
+  const saidBefore = (problems: Problem['cells']): readonly LinkWord[] =>
+    problems.flatMap(({ links, parts = [], value, text }) =>
+      links === undefined || (parts.length === 0 && value !== null)
+        ? wordsIn(text)
+        : wordsOfWrite(parts, links),
+    )
+  const changeOf: CellWrites['changeOf'] = (row, column, draft = NOTHING_SAID) =>
+    changeNow(linkedIn(row, column), saidBefore(problemsAt(row, column)), draft)
   /**
    * What comes and what goes, and never the whole: the queue is told what it was made of (`links`), and sends only what
-   * differs from that (`ownLinkEdit`).
+   * differs from that (`ownLinkEdit`). What could not be saved before is a part of it: it leaves the list of problems.
    */
-  function commitChange(
-    row: GridRow,
-    column: GridColumn,
-    { text, change }: { readonly text: string; readonly change: LinkChange },
-  ): void {
-    const stands = linkedIn(row, column)
+  function commitChange(row: GridRow, column: GridColumn, draft: ListDraft): void {
+    const [stands, problems] = [linkedIn(row, column), problemsAt(row, column)]
+    const before = saidBefore(problems)
+    const change = changeNow(stands, before, draft)
+    const text = changeText(change)
     // Over one that may have been written also that nothing is to change is something to say.
-    const isUnsure = problemAt(row, column)?.isUnsure === true
+    const isUnsure = problems.some((one) => one.isUnsure === true)
     const parts = partsAfter(change, stands, isUnsure)
     if (parts === null) {
-      forget(row, column)
+      // Nothing is left of what was done in it: it is not to be listed as one that was left open.
+      store.close(view.id)
+      for (const { id } of problems) store.drop(id)
       return
     }
-    const links = stands.flatMap(({ id }) => (id === '' ? [] : [{ link: '', id }]))
+    const links = madeOver(stands, before, draft)
     const own = { isChange: true, links } as const
     if (parts.some((one) => one.id === undefined && !isAskable(one.text))) {
       store.refuse(at(row, column), text, { code: MISSING[lookupOf(column, []).of] }, own)
@@ -621,7 +640,10 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
         (look?.parts ?? []).filter((one) => one.text !== ''),
       )
       const named = new Set([...names, ...change.added].map(({ id }) => id))
-      const server = new Set(idsOnServer(row, column).filter((id) => !named.has(id)))
+      const made = new Set(links.map(({ id }) => id))
+      const server = new Set(
+        idsOnServer(row, column).filter((id) => made.has(id) && !named.has(id)),
+      )
       const kept = parts.map((one) =>
         one.id !== undefined && server.has(one.id) ? { ...one, text: '' } : one,
       )
@@ -641,7 +663,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const spot = spotOf(column)
     if (spot === null) return
     if (change !== undefined) {
-      commitChange(row, column, { text, change })
+      commitChange(row, column, change)
       return
     }
     // In a row that is still being filled in a cell may be empty, whatever it is.
@@ -908,7 +930,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     open: (edit, row, column, draft) => {
       if (box?.edit === edit) return false
       const before = OPEN_BOX.get(store)
-      box = { edit, draft }
+      box = { edit, draft, over: problemAt(row, column)?.id ?? null }
       OPEN_BOX.set(store, mine)
       store.open(at(row, column))
       // The store has listed its text: it is not to be typed into any more.
@@ -918,14 +940,17 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     },
     drafted: (edit, change) => {
       if (box?.edit !== edit) return
-      box = { edit, draft: { ...box.draft, ...change } }
+      box = { ...box, draft: { ...box.draft, ...change } }
       if (change.text !== undefined) store.type(change.text)
     },
     leave,
     cancel: (row, column) => {
+      const over = box?.over
       box = null
       store.close(view.id)
-      forget(row, column)
+      // An earlier change of a list that was refused while this one was open is not what they leave.
+      const problem = problemAt(row, column)
+      if (problem?.isChange !== true || problem.id === over) forget(row, column)
     },
     empty: (row, column) => {
       if (ruleFor(column).required && !isDraftRow(row)) return 'required'
