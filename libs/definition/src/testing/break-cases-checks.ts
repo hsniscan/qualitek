@@ -3,6 +3,7 @@ import { at, e, LABEL, list, savedFilter } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj } from './break-case-helpers.ts'
 import { okArchived } from './break-cases-archived.ts'
 import { okCustomList } from './break-cases-custom-lists.ts'
+import { okCardLayout } from './break-cases-card-layout.ts'
 import { okLayout } from './break-cases-layout.ts'
 import { okCellEntry, okNewRowFrom } from './break-cases-cell-entry.ts'
 import { okViewDescription } from './break-cases-descriptions.ts'
@@ -523,5 +524,10 @@ export const POSITIVE_CASES: readonly DefinitionCase[] = [
     id: 'ok_custom_list',
     description: 'weld has an added field with a list of its own',
     apply: okCustomList,
+  },
+  {
+    id: 'ok_card_layout',
+    description: 'weld names what it has and what it does not have, spool as much as there can be',
+    apply: okCardLayout,
   },
 ]

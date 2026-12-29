@@ -25,6 +25,7 @@ Exit code 0 when no errors, 1 otherwise.
 import argparse, json, os, re, sys
 
 from archived_fields import check_archived_fields
+from card_layouts import check_card_layouts
 from cell_entry import check_describe, check_new_row
 from engine_fields import ENGINE_FIELDS, RESERVED_NAMES, actor_fields
 from folded import check_folded
@@ -1503,6 +1504,7 @@ class Validator:
         self.check_option_lists()
         self.check_record_types()
         check_archived_fields(self)
+        check_card_layouts(self)
         check_party_access(self)
         self.check_derived_cycles()
         self.check_modules()

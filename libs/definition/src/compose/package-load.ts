@@ -271,7 +271,7 @@ function checkPackage(pid: string, pkg: JsonObject): DefinitionError[] {
           `${where}: 'custom' marks a ${what} added in a project; a package cannot carry it`,
         ),
       )
-  for (const [rt, r] of entries(pkg['record_types']))
+  for (const [rt, r] of entries(pkg['record_types'])) {
     if (has(r, 'archived_fields'))
       problems.push(
         packageProblem(
@@ -280,6 +280,15 @@ function checkPackage(pid: string, pkg: JsonObject): DefinitionError[] {
           `record_types.${rt}: 'archived_fields' holds fields removed in a project; a package cannot carry it`,
         ),
       )
+    if (has(r, 'card_layout'))
+      problems.push(
+        packageProblem(
+          'package.card_layout',
+          at,
+          `record_types.${rt}: 'card_layout' is how a card was arranged in a project; a package cannot carry it`,
+        ),
+      )
+  }
   for (const [vid, v] of entries(pkg['views']))
     if (has(v, 'layout'))
       problems.push(

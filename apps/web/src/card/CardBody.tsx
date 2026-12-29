@@ -46,7 +46,6 @@ export function CardBody(props: CardBodyProps): ReactElement {
   const { linked, more, onRetry } = now
   const boxes = boxesToDraw(tab, now.record, now.unmet, props.held)
   if (boxes.length === 0) return <BoxNote>{kit.say('no_info')}</BoxNote>
-  // One alone has the name of its tab, which says it.
   const isAlone = tab.boxes.length === 1
   const single = boxes.filter((box) => !(tab.id === LINKS_TAB && box.kind === 'linked'))
   const pointing =
@@ -82,7 +81,7 @@ function OneBox(
     readonly isChanged: boolean
   },
 ): ReactElement {
-  const { kit, box, isAlone, now, timeZone, restoring, version, isSaving } = props
+  const { kit, tab, box, isAlone, now, timeZone, restoring, version, isSaving } = props
   const { record, ask, onRetry } = now
   if (box.kind === 'history')
     return record === null ? (
@@ -103,13 +102,15 @@ function OneBox(
         ? ''
         : kit.say(own)
       : labelText(box.label, kit.context.locale, '')
+  // One alone that is called as its tab is: the tab says it.
+  const isSaid = isAlone && name === labelText(tab.label ?? {}, kit.context.locale, '')
   const said = [
     ...(own === 'box_custom' ? [kit.say('box_custom_about')] : []),
     ...(props.isChanged ? [kit.say('change_about')] : []),
   ]
   const about = said.length === 0 ? {} : { about: said.join(' · ') }
   const inside = <InBox {...{ kit, now, box }} />
-  if (name === '' || (isAlone && box.label !== null)) return <Box {...about}>{inside}</Box>
+  if (name === '' || isSaid) return <Box {...about}>{inside}</Box>
   const kept = heldIn(box, props.held)
   return (
     <NamedBox

@@ -293,6 +293,13 @@ Dört adım; ilk üçünde ekran değişmez. A1 iki işlemedir: önce şema ve o
   - Yazılan ad sütun adının kuralına uyar (1 ile 60 harf, `parseColumnName`) ve projenin bütün dillerine yazılır; değiştirilmeyen ad dilleriyle kalır. Yeni ad, söylenen sekmelerden ya da aynı sekmedeki başlıklardan biriyle aynı görünemez (`looks`).
   - Etki: yeni, kalkan, kapanan, açılan, adı ya da yeri değişen sekme ve başlıklar; taşınan, gizlenen, yeniden görünen alanlar; kapanan ve gizlenenlerden türün hiçbir tablosunda sütunu olmayanlar (`withoutColumn`). Hiçbir şey değişmiyorsa `same`.
 
+**A1'in ilk işlemesinin notları** (şema ve okunan düzen)
+- Kartın hesabı dörde bölündü, cevabı değişmedi: `cards/boxes.ts` (bir başlık neden yapılır), `cards/ready.ts` (düzenlenmemiş kart), `cards/layout.ts` (`readyLayout` ve yazılmış düzenin okunması), `cards/card.ts` (`cardOf`).
+- `readyLayout` kimlikleri sıra numarasıdır (`box_000000000001`): kalıcı kimliği kaydeden verir. `rest` ve `custom` içleri boş yazılır, tabloları kendi başlıklarıyla.
+- Denetim `tools/card_layouts.py` ve `validator/card-layouts.ts`: ilk sekme, iki sabit başlık, yinelenen başlık kimliği, `custom`'ın açıklığı, sabit adlar, kartın bütünündeki sınırlar.
+- "Ölçü kişinin gördüğüne bakmaz" kuralı, D2'nin "hiç yazılmamış gibidir" sözünün tek istisnasıdır: büyük grubun yalnız bir alanını gören kişinin cevabında o grup `onlyFilled` taşır.
+- Gizlenen bağdan geçip kartın başında duran değer (`doc.title`) ayrı bir addır, bağ gizlenince gitmez. Hazır türlerin başında böyle değer yoktur.
+
 **Adım A2, göç ve rotalar** (`db/migrations/0036_card_layout.sql`, `apps/api/src/projects/tables/card-layout.ts`, `flow.ts`, `sql.ts`, `records/card-routes.ts`)
 - `app_card_arranged(önce, sonra)`: tek bir kayıt türünün yalnız `card_layout` bölümü başkaysa o türü verir; biçimine, sınırlara, ilk sekmenin `general` olduğuna ve kimliklerin tekliğine bakar. Adlarda proje dillerinin her birini arar; 60 harf sınırını koymaz, çünkü paketten gelen ad da yazılır. `app_definition_activate_table` (0034'teki hali) onu altıncı izinli fark sayar; geri almanın iki koşulu aynıdır. `about_table` yeter: yeni tablo ve sütun yoktur.
 - `GET /projects/:p/cards/:type/design?person=`: `{ baseVersionId, isOutdated, tabs, hidden, undo }`. `person` zorunludur (`samePerson`). `undo` yalnız `patchId` ve `at` taşır: sayılar yalnız kaydedenin kendi cevabındadır, yoksa görülmeyen alan sayıdan sezilir.
@@ -343,9 +350,9 @@ Yalnız ekran (`card/Box.tsx`, `card/folded-boxes.ts`; resim 10), yalnız o kiş
 
 ### 7c'nin kabul ölçütleri
 
-- [ ] **D1** İlk yazış hiçbir şeyi oynatmaz: hazır bütün türlerde ve rastgele tanımlarda, her şeyi gören kişinin kartı `readyLayout` ile, kimlikler dışında, harfi harfine aynıdır. Ötekilerde her alan, tablo ve bağlı liste yine tam bir kezdir. `detail`'siz, iki `detail`'li ve `extensions`'lı tür ile `piping` 1.3.0 dahil. (A1)
-- [ ] **D2** Rastgele düzenlerde görünen her alan, tablo ve bağlı liste ya kartta bir kezdir, ya gizli ya kapalı başlıktadır. Kart, kişinin göremediği alan hiç yazılmamış gibidir; ötekilerin sırası değişmez. (A1)
-- [ ] **D3** Eklenen sütun, "Öteki bilgiler" kapalıyken de "Ek alanlar"dadır; adı değişen değişir; başlığa konmuş sütun kaldırılabilir, geri gelince eski başlığına ya da gizliliğine döner, arada düzen yeniden kaydedilse de. (A1)
+- [x] **D1** İlk yazış hiçbir şeyi oynatmaz: hazır bütün türlerde ve rastgele tanımlarda, her şeyi gören kişinin kartı `readyLayout` ile, kimlikler dışında, harfi harfine aynıdır. Ötekilerde her alan, tablo ve bağlı liste yine tam bir kezdir. `detail`'siz, iki `detail`'li ve `extensions`'lı tür ile `piping` 1.3.0 dahil. (A1)
+- [x] **D2** Rastgele düzenlerde görünen her alan, tablo ve bağlı liste ya kartta bir kezdir, ya gizli ya kapalı başlıktadır. Kart, kişinin göremediği alan hiç yazılmamış gibidir; ötekilerin sırası değişmez. (A1)
+- [ ] **D3** Eklenen sütun, "Öteki bilgiler" kapalıyken de "Ek alanlar"dadır; adı değişen değişir; başlığa konmuş sütun kaldırılabilir, geri gelince eski başlığına ya da gizliliğine döner, arada düzen yeniden kaydedilse de. (A1; yeniden kaydetme dışında sınandı, o `planArrangeCard` ile gelir)
 - [ ] **D4** Gizlenen ve kapalı başlıktaki alan kartın Geçmiş dışında hiçbir yerinde ve düzenin cevabında yoktur; kaydın cevabı, `can`, tablo ve yazma aynıdır. Yeniden açılan başlık yeri ve içiyle aynen gelir. Bu sürümden önce açılmış sekme, düzenlenmiş kartı okumayı sürdürür. (A1, A2)
 - [ ] **D5** Düzenleyenin göremediği alanın adı ve varlığı hiçbir cevapta, özette ve rette geçmez; kaydedince başkasının kartında yeri ve gizliliği aynıdır; başlığı ya da sekmesi kaldırılırsa kaybolmaz. (A1, A2)
 - [ ] **D6** Rolleri değiştiremeyen, türü okuyamayan, başka projedeki ve arşivli projedeki istek reddedilir. Onaysız istek yazmaz, aynı istek iki kez uygulanmaz, araya giren değişiklik `definition_changed` alır. Bugünün kurallarından geçmeyen eski projede ekran bunu açılırken söyler (`isOutdated`). (A2, A3b)

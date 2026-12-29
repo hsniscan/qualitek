@@ -184,6 +184,8 @@ export function hasPressed(box: DrawnBox, isPressed: (path: string) => boolean):
   return box.fields.some(({ path, write }) => write !== undefined && isPressed(path))
 }
 
+/** The tab with whatever stands in no other: it has no number. */
+const FIRST_TAB = 'general'
 /** The tab in which the links of the record itself stand beside those that point to it. */
 export const LINKS_TAB = 'links'
 
@@ -209,7 +211,7 @@ const ownCount = (box: CardBox, record: RecordOnCard): number =>
         .reduce((sum, { path }) => sum + linksOf(record, path).found.length, 0)
 
 /**
- * What stands beside the name of a tab. Null: nothing does, also where there is nothing in it. 'coming': it will be
+ * What stands beside the name of a tab: the filled rows of its long groups and the linked records in it. Null: nothing does, also where there is nothing in it. 'coming': it will be
  * known. `linked` null: it is still being read; 'failed': nobody could say.
  */
 export function tabCount(
@@ -217,26 +219,23 @@ export function tabCount(
   record: RecordOnCard | null,
   linked: Linked | 'failed' | null,
 ): TabCount | 'coming' | null {
-  const [first] = tab.boxes
+  const isOfLinks = tab.id === LINKS_TAB
+  const long = tab.boxes.flatMap((box) =>
+    box.kind === 'group' && box.onlyFilled === true ? [box] : [],
+  )
   const hasLinked = tab.boxes.some(({ kind }) => kind === 'linked')
-  const isCounted = tab.id === LINKS_TAB || hasLinked
-  if (!isCounted) {
-    if (first?.kind !== 'group' || first.onlyFilled !== true) return null
-    if (record === null) return 'coming'
-    const n = drawnGroup(first, record, record.unmet, NONE).reduce(
-      (sum, { rows }) => sum + rows.length,
-      0,
-    )
-    return n === 0 ? null : { n, isMore: false }
-  }
+  if (tab.id === FIRST_TAB || !(isOfLinks || hasLinked || long.length > 0)) return null
   if (record === null || (hasLinked && linked === null)) return 'coming'
   if (hasLinked && linked === 'failed') return null
   const known = linked === null || linked === 'failed' ? [] : linked
   const groups = tab.boxes.flatMap((box) =>
     box.kind === 'linked' ? (groupOfBox(box, known) ?? []) : [],
   )
+  const filled = long.flatMap((box) => drawnGroup(box, record, record.unmet, NONE))
+  const own = isOfLinks ? tab.boxes : []
   const n =
-    tab.boxes.reduce((sum, box) => sum + ownCount(box, record), 0) +
+    filled.reduce((sum, { rows }) => sum + rows.length, 0) +
+    own.reduce((sum, box) => sum + ownCount(box, record), 0) +
     groups.reduce((sum, { count, records }) => sum + (count ?? records.length), 0)
   return n === 0 ? null : { n, isMore: groups.some(({ isMore }) => isMore === true) }
 }

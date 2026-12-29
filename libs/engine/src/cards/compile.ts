@@ -16,6 +16,7 @@ import { compileCondition } from '../records/model/condition.ts'
 import type { Condition } from '../records/model/condition.ts'
 import { pathTypes } from '../records/model/read-as.ts'
 import type {
+  ArrangedCard,
   CardCondition,
   CardEntry,
   CardPart,
@@ -164,15 +165,16 @@ function entryOf(
   return column && { is: 'value', column }
 }
 
-type Written = Pick<CompiledCard, 'sections' | 'header'>
-const NOT_WRITTEN: Written = { sections: null, header: null }
+type OfView = Pick<CompiledCard, 'sections' | 'header'>
+type Written = Pick<CompiledCard, 'sections' | 'layout'>
+const NOT_WRITTEN: OfView = { sections: null, header: null }
 
 /** Of the first `detail` view of the type by id: nothing says which of two is meant. */
 function writtenCard(
   at: TypeAt,
   parts: readonly CardPart[],
   linkedBy: readonly LinkedField[],
-): Written {
+): OfView {
   const { ctx, type } = at
   const [view] = entries(get(ctx.definition, 'views'))
     .filter(([, one]) => get(one, 'type') === 'detail' && get(one, 'record_type') === type)
@@ -199,6 +201,41 @@ function writtenCard(
     ],
     header: has(view, 'header') ? header : null,
   }
+}
+
+/** How the project has arranged the card. Null: it has not. */
+function arrangedCard(
+  at: TypeAt,
+  parts: readonly CardPart[],
+  linkedBy: readonly LinkedField[],
+): ArrangedCard | null {
+  const written = get(at.def, 'card_layout')
+  if (written === undefined) return null
+  const entriesOf = (names: JsonValue | undefined): readonly CardEntry[] =>
+    strings(names).flatMap((one) => entryOf(at, parts, linkedBy, one) ?? [])
+  return {
+    tabs: arr(get(written, 'tabs')).map((tab) => ({
+      id: str(get(tab, 'id')) ?? '',
+      label: textOf(get(tab, 'label')),
+      boxes: arr(get(tab, 'boxes')).map((box) => ({
+        id: str(get(box, 'id')) ?? '',
+        label: textOf(get(box, 'label')),
+        isOff: get(box, 'off') === true,
+        entries: entriesOf(get(box, 'fields')),
+      })),
+    })),
+    hidden: entriesOf(get(written, 'hidden')),
+  }
+}
+
+/** The values past a link, and of single cells, that a card names. */
+export function valuesNamed({ sections, layout }: Written): readonly TableColumn[] {
+  const named = [
+    ...(sections ?? []).flatMap(({ entries: all }) => all),
+    ...(layout?.tabs ?? []).flatMap(({ boxes }) => boxes.flatMap(({ entries: all }) => all)),
+    ...(layout?.hidden ?? []),
+  ]
+  return named.flatMap((one) => (one.is === 'value' ? [one.column] : []))
 }
 
 // ----------------------------------------------------------------------------- when a field says something
@@ -285,15 +322,14 @@ export function compileCards(
       const { sections, header } = writtenCard(at, parts, linkedBy)
       const ofParts = parts.flatMap(({ columns, inner }) => [...columns, ...inner])
       const inTable = table?.columns ?? parts.flatMap(({ columns }) => columns)
-      const values = (sections ?? []).flatMap(({ entries: all }) =>
-        all.flatMap((one) => (one.is === 'value' ? [one.column] : [])),
-      )
+      const layout = arrangedCard(at, parts, linkedBy)
+      const values = valuesNamed({ sections, layout })
       const lists = new Set([
         ...[...ofParts, ...inTable, ...values, ...(header ?? [])].flatMap(({ list }) => list ?? []),
         ...parts.flatMap(({ kind, list }) => (kind === 'rows' && list !== undefined ? [list] : [])),
       ])
       const card: CompiledCard = {
-        ...{ parts, sections, header, table: inTable, linkedBy },
+        ...{ parts, sections, layout, header, table: inTable, linkedBy },
         conditions: conditionsOf(at, parts, settings),
         lists: new Map([...lists].map((list) => [list, optionsOf(definition, list)])),
       }

@@ -15,11 +15,14 @@ import type { CardField, CardPart, CompiledCard } from './types.ts'
 const FILES = ['file', 'photo']
 /** So many fields tell a record apart. */
 const FEW = 4
+const NONE: ReadonlySet<string> = new Set()
 
 export interface Reader {
   readonly access: Access
   readonly grant: RecordGrant<'read'>
   readonly runs: Runs
+  /** Everything there is counts as drawn: for writing the card down, never for a person. */
+  readonly isWhole?: true
 }
 
 /** Of a card that may be written on; `writer` null: this person writes no record of the type, or nobody does. */
@@ -39,8 +42,8 @@ export const isSeen = ({ access, grant }: Reader, { steps, neverGiven }: TableCo
 /** Seen, and with a value that somebody or something writes today. */
 export const isDrawn = (reader: Reader, column: TableColumn): boolean =>
   isSeen(reader, column) &&
-  firstMissing([column.needs], reader.runs) === null &&
-  !FILES.includes(column.type)
+  (reader.isWhole === true ||
+    (firstMissing([column.needs], reader.runs) === null && !FILES.includes(column.type)))
 
 /**
  * The fields in the order of the first table, as far as the person sees it: a column that is closed to them must not
@@ -124,15 +127,22 @@ export function summaryOf(reader: Reader): readonly TableColumn[] {
   return [...all.filter(isOwn), ...all.filter((column) => !isOwn(column))].slice(0, FEW)
 }
 
-/** What stands under the number of a card: what is written, or, when nothing of that is drawn, what tells it apart. */
-export function headerOf(reader: Reader): readonly TableColumn[] {
+/**
+ * What stands under the number of a card: what is written, or, when nothing of that is drawn, what tells it apart. What
+ * the project has closed on the card leaves its place empty (layout.ts): nothing nobody chose comes instead.
+ */
+export function headerOf(
+  reader: Reader,
+  closed: ReadonlySet<string> = NONE,
+): readonly TableColumn[] {
   const { compiled } = reader.access
   const { type } = reader.grant
   const key = compiled.types.get(type)?.key ?? []
   const beside = (columns: readonly TableColumn[]): readonly TableColumn[] =>
     columns.filter((column) => isDrawn(reader, column) && !isInNumber(column, key)).slice(0, FEW)
   const written = beside(compiled.cards.get(type)?.header ?? [])
-  return written.length > 0 ? written : beside(summaryOf(reader))
+  const all = written.length > 0 ? written : beside(summaryOf(reader))
+  return all.filter(({ path }) => !closed.has(path))
 }
 
 /** The option lists these columns name. */

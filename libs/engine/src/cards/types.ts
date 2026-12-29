@@ -157,6 +157,24 @@ export interface CardSection {
   readonly entries: readonly CardEntry[]
 }
 
+/** A box as the project has arranged it; `label` null: that of what is in it, or none. */
+export interface ArrangedBox {
+  readonly id: string
+  readonly label: Label | null
+  /** Neither it nor what is in it is on any card. */
+  readonly isOff: boolean
+  readonly entries: readonly CardEntry[]
+}
+/** `card_layout` of the type. A name that is not there today is left out. */
+export interface ArrangedCard {
+  readonly tabs: readonly {
+    readonly id: string
+    readonly label: Label | null
+    readonly boxes: readonly ArrangedBox[]
+  }[]
+  readonly hidden: readonly CardEntry[]
+}
+
 /** A link of another type that points to this one. */
 export interface LinkedField {
   readonly type: string
@@ -183,6 +201,8 @@ export interface CompiledCard {
   readonly parts: readonly CardPart[]
   /** Null: no `detail` view is written for the type. */
   readonly sections: readonly CardSection[] | null
+  /** Null: the project has not arranged the card, and it is made of the sections and the fields (ready.ts). */
+  readonly layout: ArrangedCard | null
   /** Null: none is written. */
   readonly header: readonly TableColumn[] | null
   /** The columns of the first table of the type; of a type without one its fields, by id. */

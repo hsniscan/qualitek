@@ -470,6 +470,7 @@ export const definitionSchema: JsonObject = {
           propertyNames: { $ref: '#/$defs/id' },
           additionalProperties: { $ref: '#/$defs/archived_field' },
         },
+        card_layout: { $ref: '#/$defs/card_layout' },
         measures: {
           type: 'object',
           propertyNames: { $ref: '#/$defs/id' },
@@ -1592,6 +1593,78 @@ export const definitionSchema: JsonObject = {
         },
       },
       unevaluatedProperties: false,
+    },
+    card_layout: {
+      description:
+        "How the card of the records of the type is arranged for everybody in the project (decision 0032, 7c): tabs, boxes in them, fields in those. Written by the program; a package cannot carry it. Left out: the card is worked out from the 'detail' view and the fields. A name that is not there says nothing and is no error; what is named nowhere stands in the box 'custom' when it was added in the project, else in 'rest'. It is no right: whoever may see a hidden field sees it in the tables.",
+      type: 'object',
+      required: ['tabs', 'hidden'],
+      properties: {
+        tabs: {
+          description:
+            "The first one is 'general', with the boxes 'rest' and 'custom' in it. The links and the history come after them and are not written.",
+          type: 'array',
+          maxItems: 30,
+          items: { $ref: '#/$defs/card_tab' },
+        },
+        hidden: { $ref: '#/$defs/card_names', description: 'They stand nowhere on the card.' },
+      },
+      additionalProperties: false,
+    },
+    card_tab: {
+      type: 'object',
+      required: ['id', 'boxes'],
+      properties: {
+        id: { type: 'string', pattern: '^(general|tab_[0-9a-f]{12})$' },
+        label: {
+          $ref: '#/$defs/label',
+          description: "Left out: the name of its one box. 'general' has none, the page says it.",
+        },
+        boxes: {
+          description: 'At most 100 on a card.',
+          type: 'array',
+          maxItems: 100,
+          items: { $ref: '#/$defs/card_box' },
+        },
+      },
+      additionalProperties: false,
+    },
+    card_box: {
+      description:
+        'Plain fields, or one table: the places of a link, a link that takes several, a table field, a group, a list of linked records.',
+      type: 'object',
+      required: ['id', 'fields'],
+      properties: {
+        id: {
+          description: "'rest', 'custom' and 'parents' are the card's own.",
+          type: 'string',
+          pattern: '^(rest|custom|parents|box_[0-9a-f]{12})$',
+        },
+        label: {
+          $ref: '#/$defs/label',
+          description:
+            "Left out: the name of the table in it. 'rest' and 'custom' have none, the page says them.",
+        },
+        off: {
+          description:
+            "Closed for everybody: neither the box nor what is in it is on any card. Not for 'custom'.",
+          const: true,
+        },
+        fields: {
+          $ref: '#/$defs/card_names',
+          description:
+            "In 'rest' and 'custom' only those that would not stand there by themselves.",
+        },
+      },
+      additionalProperties: false,
+    },
+    card_names: {
+      description:
+        "As a section of a 'detail' view writes them: note, iso.revision, group:sides, group:sides:side_1; weld.iso is the list of the records linked to this one by that field. At most 400 on a card, the hidden ones too.",
+      type: 'array',
+      maxItems: 400,
+      uniqueItems: true,
+      items: { $ref: '#/$defs/column' },
     },
     view_layout: {
       description:
