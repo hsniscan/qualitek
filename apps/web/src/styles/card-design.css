@@ -164,7 +164,7 @@
   content: '+ ' / '';
 }
 
-.card-arrange .button-quiet {
+:is(.card-arrange, .card-tab-box) .button-quiet {
   flex: none;
   min-height: 28px;
   padding: 0 var(--space-2);
@@ -264,6 +264,53 @@
   flex: 0 0 auto;
   margin-right: auto;
   color: var(--color-error);
+}
+
+/* ---- The page of one tab ---- */
+.card-tab-box {
+  gap: var(--space-3);
+  border: 2px solid var(--color-accent);
+}
+
+.card-tab-box .field {
+  min-width: 0;
+  margin: 0;
+}
+
+.card-tab-remove {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--space-2);
+}
+
+.card-tab-remove h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.card-tab-remove p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.card-first-box {
+  gap: var(--space-3);
+}
+
+/* What is in it stands in it, without an edge of its own around each. */
+.card-first-box .card-pick .card-box {
+  padding: 0;
+  border: 0;
+}
+
+.card-tab-box > .card-add::before {
+  content: '+ ' / '';
+}
+
+.filter-panel:has(.card-arrange) .filter-panel-foot > .card-new {
+  margin-right: auto;
 }
 
 /* ---- Where the chosen ones go ---- */
@@ -452,13 +499,17 @@
   .card-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .card-tab-box > .card-where-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (pointer: coarse) {
   .card-field,
   .card-where button,
   .card-switch,
-  .card-arrange .button-quiet {
+  :is(.card-arrange, .card-tab-box) .button-quiet {
     min-height: 44px;
   }
 

@@ -90,8 +90,7 @@ describe('the page of the card', () => {
     ])
       expect(said).toContain(text)
     expect(check('load').type).toBe('checkbox')
-    // What comes with the part after this one.
-    expect(has('Sekme ekle')).toBe(false)
+    expect(has('Sekme ekle')).toBe(true)
   })
   it('says how many are chosen, and hides them', async () => {
     await openSite()

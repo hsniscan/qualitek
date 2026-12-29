@@ -5,6 +5,7 @@ import {
   choose,
   designer,
   editBox,
+  editTab,
   field,
   headingsOf,
   intoNewBox,
@@ -65,7 +66,7 @@ test('a box, a tab and what is hidden: read first, saved for everybody, and take
     await expect(field(boxOf(page, 'Karttan gizlenenler'), 'VT report no')).toBeVisible()
     await toSummary(page)
     for (const text of [
-      'Kontrol sekmesi; içinde yeni başlık:Gözle kontrol: VT oranı, VT rule, VT result.',
+      'Kontrol, NDT sekmesinin yanında. İçinde yeni başlık:Gözle kontrol: VT oranı, VT rule, VT result.',
       'Ölçüler, Genel sekmesinde: Weld type, Diameter, Wall thickness, Piping class.',
       'Kartta gizlenen 3 alanNOI no, NOI date, VT report no.',
       'İçlerindeki bilgi silinmez, tabloda durur; gizlenen alana karttan yazılmaz.',
@@ -213,6 +214,88 @@ test('5: a box that is there is closed, opened, edited and removed for everybody
   })
 })
 
+test('6: a tab with two boxes is made, edited and removed for everybody', async ({
+  visitor,
+  installation,
+}) => {
+  const log = await cardLog(visitor, installation, { name: 'Derya Örnek' })
+  const { page } = log.owner
+  await openCard(page, log)
+  const before = await headingsOf(page)
+  const NAME = 'Ölçü ve kontrol'
+
+  await test.step('"Sekme ekle": its first box is on the page, the second one has its own', async () => {
+    await openDesigner(page)
+    await button(designer(page), 'Sekme ekle').click()
+    await expect(pageOf(page)).toHaveText('Yeni sekme')
+    await expect(designer(page).getByLabel('Sekmenin adı')).toBeFocused()
+    await nameIt(page, 'Sekmenin adı', NAME)
+    await designer(page)
+      .getByLabel('Sekmenin sırası')
+      .selectOption({ label: 'Genel sekmesinin yanında' })
+    await nameIt(page, 'İlk başlığın adı', 'Ölçüler')
+    await choose(page, SIZES)
+    await button(designer(page), 'Bu sekmeye başka başlık ekle').click()
+    await expect(pageOf(page)).toHaveText('Yeni başlık')
+    await nameIt(page, 'Başlığın adı', 'Gözle kontrol')
+    await choose(page, ['VT oranı', 'VT rule', 'VT result'])
+    await button(designer(page), 'Başlığı ekle').click()
+    await expect(boxOf(page, 'Gözle kontrol')).toContainText('VT oranı, VT rule, VT result')
+    await button(designer(page), 'Tamam').click()
+    await expect(designer(page).getByRole('heading', { name: `${NAME} sekmesi` })).toBeFocused()
+    await toSummary(page)
+    await expect(summary(page)).toContainText(
+      `${NAME}, Genel sekmesinin yanında. İçinde yeni başlık:Ölçüler: Weld type, Diameter, Wall thickness, Piping class.Gözle kontrol: VT oranı, VT rule, VT result.`,
+    )
+  })
+
+  await test.step('saved, the card opens on it, with both boxes', async () => {
+    await saveCard(page)
+    await expect(strip(page)).toContainText('1 sekme ve 2 başlık eklendi.')
+    await expect(tab(anyCard(page), NAME)).toHaveAttribute('aria-selected', 'true')
+    await expect(fact(cardSection(page, 'Ölçüler'), 'Diameter')).toHaveText('2 in')
+    await expect(fact(cardSection(page, 'Gözle kontrol'), 'VT result')).toHaveText('Accepted')
+    await expect(anyCard(page).getByRole('tab').nth(1)).toContainText(NAME)
+  })
+
+  await test.step('it takes another name and another place', async () => {
+    await openDesigner(page)
+    await editTab(page, NAME)
+    await nameIt(page, 'Sekmenin adı', 'Ölçü')
+    await designer(page)
+      .getByLabel('Sekmenin sırası')
+      .selectOption({ label: 'NDT sekmesinin yanında' })
+    await button(designer(page), 'Tamam').click()
+    await toSummary(page)
+    await expect(summary(page)).toContainText(`“${NAME}” sekmesinin yeni adı: “Ölçü”.`)
+    await expect(summary(page)).toContainText('“Ölçü” sekmesi NDT sekmesinin yanına geçer.')
+    await saveCard(page)
+    await expect(anyCard(page).getByRole('tab').nth(1)).toContainText('NDT')
+    await expect(anyCard(page).getByRole('tab').nth(2)).toContainText('Ölçü')
+  })
+
+  await test.step('removed, its boxes are the last ones of "Genel"', async () => {
+    await openDesigner(page)
+    await editTab(page, 'Ölçü')
+    await expect(designer(page)).toContainText(
+      'Kaldırırsanız başlıkları Genel sekmesine geçer; hiçbir bilgi silinmez.',
+    )
+    await button(designer(page), 'Sekmeyi kaldır').click()
+    await expect(boxOf(page, 'Ölçüler')).toBeFocused()
+    await toSummary(page)
+    await expect(summary(page)).toContainText(
+      'Kaldırılan sekmeÖlçü. Başlıkları Genel sekmesine geçer: Ölçüler, Gözle kontrol.',
+    )
+    await expect(summary(page)).not.toContainText('Yeri değişen')
+    await saveCard(page)
+    await expect(tab(anyCard(page), 'Ölçü')).toHaveCount(0)
+    await tab(anyCard(page), 'Genel').click()
+    await expect(fact(cardSection(page, 'Ölçüler'), 'Diameter')).toHaveText('2 in')
+    await expect(fact(cardSection(page, 'Gözle kontrol'), 'VT result')).toHaveText('Accepted')
+    expect(await headingsOf(page)).toEqual([...before, 'Ölçüler', 'Gözle kontrol'])
+  })
+})
+
 test('two arrange it at once, and an answer is lost: nothing goes, and nothing is done twice', async ({
   visitor,
   installation,
@@ -324,6 +407,24 @@ test('on a phone: a finger does it, and every way out asks before anything is lo
       await expect(button(designer(page), name)).toBeInViewport({ ratio: 1 })
     await button(designer(page), 'Vazgeç').tap()
     await expect(boxOf(page, 'Fabrication')).toBeFocused()
+  })
+
+  await test.step('so does the page of a tab, a new one and one that is there', async () => {
+    await expect(button(designer(page), 'Sekme ekle')).toBeInViewport({ ratio: 1 })
+    await button(designer(page), 'Sekme ekle').tap()
+    await expect(pageOf(page)).toHaveText('Yeni sekme')
+    await nameIt(page, 'Sekmenin adı', 'Ölçü ve kontrol')
+    await expect(button(designer(page), 'Bu sekmeye başka başlık ekle')).toBeEnabled()
+    await fits()
+    for (const name of ['Vazgeç', 'Tamam'])
+      await expect(button(designer(page), name)).toBeInViewport({ ratio: 1 })
+    await button(designer(page), 'Vazgeç').tap()
+    await confirm(page, 'Sekmede yaptıklarınız silinsin mi?', 'Sil ve dön')
+    await button(designer(page), 'Düzenle: NDT sekmesi').tap()
+    await expect(button(designer(page), 'Sekmeyi kaldır')).toBeEnabled()
+    await fits()
+    await button(designer(page), 'Vazgeç').tap()
+    await expect(designer(page).getByRole('heading', { name: 'NDT sekmesi' })).toBeFocused()
   })
 
   await test.step('with nothing arranged it closes at once', async () => {

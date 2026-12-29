@@ -1,8 +1,9 @@
-import { useId, type ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import type { CardDesign } from '../api/card-design-client.ts'
 import { fieldsIn, shownCard, type CardDraft, type Naming, type WrongNaming } from './card-draft.ts'
 import { namesText, tabText, type Words } from './card-text.ts'
 import { sayCardDesign } from './messages-card-design.ts'
+import { NameField } from './NameField.tsx'
 
 export interface NamePageProps extends Words {
   /** Of the form, for the button that sends it from outside. */
@@ -20,36 +21,17 @@ export interface NamePageProps extends Words {
 export function NamePage(props: NamePageProps): ReactElement {
   const { t, locale, id, design, draft, chosen, naming, wrong, onWrite, onMake } = props
   const say = sayCardDesign(locale)
-  const own = useId()
-  const part = (name: string): string => `${own}-${name}`
   const isTab = naming.tab === null
   const tab = shownCard(design, draft).tabs.find(({ key }) => key === naming.tab)
   const told = fieldsIn(design)
   const name = (at: WrongNaming['at'], label: string, value: string): ReactElement => (
-    <div className="field">
-      <label htmlFor={part(at)}>{label}</label>
-      <div className="input-row">
-        <input
-          id={part(at)}
-          data-name={at}
-          type="text"
-          autoComplete="off"
-          spellCheck={false}
-          aria-required
-          aria-invalid={wrong?.at === at}
-          aria-describedby={wrong?.at === at ? part('wrong') : undefined}
-          value={value}
-          onChange={(event) => {
-            onWrite({ [at === 'tab' ? 'tabName' : 'boxName']: event.target.value })
-          }}
-        />
-      </div>
-      {wrong?.at === at ? (
-        <p id={part('wrong')} role="alert" className="field-error">
-          {wrong.text}
-        </p>
-      ) : null}
-    </div>
+    <NameField
+      {...{ at, label, value }}
+      wrong={wrong?.at === at ? wrong.text : null}
+      onWrite={(next) => {
+        onWrite({ [at === 'tab' ? 'tabName' : 'boxName']: next })
+      }}
+    />
   )
   return (
     <form

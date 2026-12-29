@@ -57,6 +57,11 @@ export async function editBox(page: Page, box: string): Promise<void> {
   await button(designer(page), `Düzenle: ${box}`).click()
   await expect(pageOf(page)).toHaveText('Başlığı düzenle')
 }
+/** The page of a tab that is there already. */
+export async function editTab(page: Page, tab: string): Promise<void> {
+  await button(designer(page), `Düzenle: ${tab} sekmesi`).click()
+  await expect(pageOf(page)).toHaveText('Sekmeyi düzenle')
+}
 /** What is over each part of the card, from the top. */
 export const headingsOf = async (page: Page): Promise<readonly string[]> =>
   anyCard(page).getByRole('tabpanel').getByRole('heading').allTextContents()

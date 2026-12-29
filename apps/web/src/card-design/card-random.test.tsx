@@ -35,7 +35,7 @@ import {
 import { carriedDraft } from './card-carry.ts'
 import { boxText, countsText, tabText } from './card-text.ts'
 import { CardEffectPage } from './CardEffectPage.tsx'
-import { movedBoxes, movedTabs, withTheirMoves } from './moved-boxes.ts'
+import { movedBoxes, movedTabs, withTheirMoves, tabsDone, type TabsDone } from './moved-boxes.ts'
 import {
   besideTab,
   isBareTab,
@@ -222,10 +222,10 @@ function projectAt(next: Random): JsonObject {
 
 // ----------------------------------------------------------------------------- what the summary says of it
 /** What stands under each heading of the summary. */
-function summaryOf(effect: CardEffect): ReadonlyMap<string, readonly string[]> {
+function summaryOf(effect: CardEffect, done: TabsDone): ReadonlyMap<string, readonly string[]> {
   const page = document.createElement('div')
   page.innerHTML = renderToStaticMarkup(
-    <CardEffectPage t={translator('tr')} {...{ locale: 'tr' as const, effect }} />,
+    <CardEffectPage t={translator('tr')} {...{ locale: 'tr' as const, effect, done }} />,
   )
   return new Map(
     [...page.querySelectorAll('section')].map((part) => [
@@ -249,24 +249,47 @@ const under = (
 const isListed = (text: string, name: string): boolean =>
   `, ${text.replaceAll(/[.:]/gu, ',')},`.includes(`, ${name},`)
 
+/** The boxes that go to the first tab with the one they were in, which was removed. */
+const goneWith = (id: string, { boxes }: CardEffect, { removed }: TabsDone): readonly string[] =>
+  boxes.moved
+    .filter(({ from, tab }) => from.id === id && removed.has(id) && tab.id === 'general')
+    .map((box) => boxText(box.id, box, 'tr'))
+
 /** Whether each thing the engine says of a change is said to whoever reads the summary; every kind of it is here. */
 const SAID: {
   readonly [K in keyof Lists]: (
     one: Lists[K][number],
     parts: ReadonlyMap<string, readonly string[]>,
+    effect: CardEffect,
+    done: TabsDone,
   ) => boolean
 } = {
-  added: (tab, parts) =>
-    under(parts, ['Yeni sekme']).some((text) => text.startsWith(`${tabText(tab, 'tr')} sekmesi`)),
-  removed: (tab, parts) =>
-    under(parts, ['Kalkanlar']).some((text) => isListed(text, tabText(tab, 'tr'))),
+  added: (tab, parts, { tabs }, { beside }) => {
+    const after = beside[tabs.added.findIndex(({ id }) => id === tab.id)]
+    if (after === undefined) return false
+    return under(parts, ['Yeni sekme']).some((text) =>
+      text.startsWith(`${tabText(tab, 'tr')}, ${tabText(after, 'tr')} sekmesinin yanında.`),
+    )
+  },
+  // Each in one of the two ways: removed with its boxes, or gone because it is empty.
+  removed: (tab, parts, effect, done) => {
+    const own = goneWith(tab.id, effect, done).join(', ')
+    const isRemoved = under(parts, ['Kaldırılan sekme']).includes(
+      `${tabText(tab, 'tr')}. Başlıkları Genel sekmesine geçer: ${own}.`,
+    )
+    const isEmpty = under(parts, ['Kalkanlar']).some(
+      (text) =>
+        text.startsWith('Boş kaldığı için kalkan sekme') && isListed(text, tabText(tab, 'tr')),
+    )
+    return isRemoved === (own !== '') && isEmpty === (own === '')
+  },
   renamed: (tab, parts) =>
     under(parts, ['Adı değişenler']).includes(
       `“${tabText({ label: tab.was }, 'tr')}” sekmesinin yeni adı: “${tabText(tab, 'tr')}”.`,
     ),
   moved: (tab, parts) =>
     under(parts, ['Yeri değişen sekmeler']).includes(
-      `“${tabText(tab, 'tr')}” sekmesi yer değiştirir, ${tabText(tab.after ?? { label: null }, 'tr')} sekmesinin yanında durur.`,
+      `“${tabText(tab, 'tr')}” sekmesi ${tabText(tab.after ?? { label: null }, 'tr')} sekmesinin yanına geçer.`,
     ),
   'box added': (box, parts) =>
     under(parts, ['Yeni sekme', 'Yeni başlık']).some((text) =>
@@ -282,13 +305,24 @@ const SAID: {
         `${box.was === null && box.id !== 'parents' ? 'ad verilir' : 'başlığının yeni adı'}: “${boxText(box.id, box, 'tr')}”.`,
       ),
     ),
-  'box moved': (box, parts) =>
-    under(parts, ['Yeri değişen başlıklar']).some(
+  // Once: with the tab that was removed, or on its own.
+  'box moved': (box, parts, effect, done) => {
+    const name = boxText(box.id, box, 'tr')
+    const isOwn = under(parts, ['Yeri değişen başlıklar']).some(
       (text) =>
-        text.startsWith(`“${boxText(box.id, box, 'tr')}” başlığı ${tabText(box.tab, 'tr')} `) &&
+        text.startsWith(`“${name}” başlığı ${tabText(box.tab, 'tr')} `) &&
         text.includes(box.from.id === box.tab.id ? 'yer değiştirir' : 'geçer') &&
         text.includes(box.after === null ? 'en üstte' : boxText(box.after.id, box.after, 'tr')),
-    ),
+    )
+    if (!goneWith(box.from.id, effect, done).includes(name) || box.tab.id !== 'general')
+      return isOwn
+    // Another one may be called the same: a table is called after its field.
+    const isAlone =
+      effect.boxes.moved.filter((one) => boxText(one.id, one, 'tr') === name).length < 2
+    return (
+      !(isOwn && isAlone) && under(parts, ['Kaldırılan sekme']).some((text) => isListed(text, name))
+    )
+  },
   'box closed': (box, parts) =>
     under(parts, ['Herkes için kapatılan']).some(
       (text) =>
@@ -337,6 +371,7 @@ describe('the summary of drafts at random (D8)', () => {
       const next = random(913)
       const newId = newIds()
       const count = new Map<string, number>()
+      const goes = { removed: 0, empty: 0 }
       for (let round = 0; round < ROUNDS * 4; round += 1) {
         let definition = projectAt(next)
         for (const called of ['ilk', 'sonra']) {
@@ -348,14 +383,22 @@ describe('the summary of drafts at random (D8)', () => {
           if (!plan.ok) continue
           definition = plan.definition
           const effect = { ...plan.effect, endsInstallUndo: false } as unknown as CardEffect
-          const parts = summaryOf(effect)
+          const done = tabsDone(design, draft, effect)
+          const parts = summaryOf(effect, done)
+          for (const { id } of effect.tabs.removed)
+            goes[goneWith(id, effect, done).length > 0 ? 'removed' : 'empty'] += 1
           for (const [kind, all] of Object.entries(listsOf(effect))) {
             const isSaid = SAID[kind as keyof Lists] as
-              ((one: unknown, parts: ReadonlyMap<string, readonly string[]>) => boolean) | undefined
+              | ((
+                  one: unknown,
+                  parts: ReadonlyMap<string, readonly string[]>,
+                  ...of: readonly [CardEffect, TabsDone]
+                ) => boolean)
+              | undefined
             expect(isSaid, `${at}: ${kind} has no words`).not.toBeUndefined()
             for (const one of all as readonly unknown[]) {
               const what = `${at}: ${kind} ${JSON.stringify(one)} in ${JSON.stringify([...parts])}`
-              expect(isSaid?.(one, parts), what).toBe(true)
+              expect(isSaid?.(one, parts, effect, done), what).toBe(true)
             }
             count.set(kind, (count.get(kind) ?? 0) + all.length)
           }
@@ -364,6 +407,7 @@ describe('the summary of drafts at random (D8)', () => {
       }
       // Each of them has come, so each was asked about.
       for (const kind of Object.keys(SAID)) expect(count.get(kind), kind).toBeGreaterThan(0)
+      for (const n of Object.values(goes)) expect(n).toBeGreaterThan(0)
     },
     LONGEST * 2,
   )

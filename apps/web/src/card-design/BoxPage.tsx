@@ -1,12 +1,13 @@
-import { useId, type ReactElement, type ReactNode } from 'react'
+import { useId, type ReactElement } from 'react'
 import type { CardDesign } from '../api/card-design-client.ts'
 import type { Locale } from '../messages.ts'
-import { besideIn, groupsFor, type Editing, type EditingPart } from './box-draft.ts'
+import { besideIn, type Editing, type EditingPart } from './box-draft.ts'
 import { BoxSwitch } from './BoxSwitch.tsx'
-import { GENERAL, shownCard, type CardDraft } from './card-draft.ts'
+import { shownCard, type CardDraft } from './card-draft.ts'
 import { boxText, placeText, tabText } from './card-text.ts'
-import { FieldList } from './FieldList.tsx'
-import { sayCardDesign, sayCount } from './messages-card-design.ts'
+import { FieldPick } from './FieldPick.tsx'
+import { sayCardDesign } from './messages-card-design.ts'
+import { NameField } from './NameField.tsx'
 
 export interface BoxPageProps {
   readonly locale: Locale
@@ -37,16 +38,10 @@ export function BoxPage(props: BoxPageProps): ReactElement {
   const shown = new Map(tabs.flatMap(({ boxes }) => boxes.map((box) => [box.key, box])))
   const textOf = (box: string): string => boxText(box, shown.get(box) ?? { label: null }, locale)
   const isTable = key !== null && shown.get(key)?.isTable === true
-  const row = (
-    at: string,
-    label: string,
-    control: (own: string) => ReactElement,
-    said: ReactNode = null,
-  ): ReactElement => (
+  const row = (at: string, label: string, control: (own: string) => ReactElement): ReactElement => (
     <div className="field">
       <label htmlFor={part(at)}>{label}</label>
       <div className="input-row">{control(part(at))}</div>
-      {said}
     </div>
   )
   return (
@@ -60,31 +55,12 @@ export function BoxPage(props: BoxPageProps): ReactElement {
       }}
     >
       <div className="card-box card-page-box">
-        {row(
-          'box',
-          say('box_name'),
-          (own) => (
-            <input
-              id={own}
-              data-name="box"
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              aria-required
-              aria-invalid={wrong !== null}
-              aria-describedby={wrong === null ? undefined : part('wrong')}
-              value={name}
-              onChange={(event) => {
-                onChange({ name: event.target.value })
-              }}
-            />
-          ),
-          wrong === null ? null : (
-            <p id={part('wrong')} role="alert" className="field-error">
-              {wrong}
-            </p>
-          ),
-        )}
+        <NameField
+          {...{ at: 'box', label: say('box_name'), value: name, wrong }}
+          onWrite={(next) => {
+            onChange({ name: next })
+          }}
+        />
         <div className="card-where-fields">
           {row('tab', say('in_tab'), (own) => (
             <select
@@ -132,39 +108,12 @@ export function BoxPage(props: BoxPageProps): ReactElement {
       {isTable ? (
         <p className="card-table-text">{say('table_page')}</p>
       ) : (
-        <section className="card-pick" inert={isQuiet} aria-labelledby={part('pick')}>
-          <div className="card-tab-head">
-            <h3 id={part('pick')}>{say('pick')}</h3>
-            <span className="card-about">{sayCount(locale, 'picked', fields.length)}</span>
-          </div>
-          {groupsFor(design, draft, key).map((group, n) => {
-            const { box } = group
-            const place = tabs.find((one) => one.key === group.tab)
-            const about = [
-              ...(box !== null && box.key === key ? [say('here_now')] : []),
-              ...(place === undefined || place.key === GENERAL
-                ? []
-                : [say('tab', { name: tabText(place, locale) })]),
-              ...(box?.isOff === true ? [say('off')] : []),
-            ].join(', ')
-            return (
-              <section key={box?.key ?? 'hidden'} className="card-box" aria-labelledby={part(n)}>
-                <div className="card-box-name">
-                  <h4 id={part(n)}>{box === null ? say('hidden') : textOf(box.key)}</h4>
-                  {about === '' ? null : <span className="card-about">{about}</span>}
-                </div>
-                <FieldList
-                  {...{ locale, fields: group.fields, chosen: fields }}
-                  onChoose={(one, isIn) => {
-                    onChange({
-                      fields: isIn ? [...fields, one] : fields.filter((other) => other !== one),
-                    })
-                  }}
-                />
-              </section>
-            )
-          })}
-        </section>
+        <FieldPick
+          {...{ locale, design, draft, isQuiet, box: key, chosen: fields }}
+          onChange={(next) => {
+            onChange({ fields: next })
+          }}
+        />
       )}
     </form>
   )
