@@ -6,6 +6,7 @@ import {
   useRef,
   useSyncExternalStore,
   type ReactElement,
+  type ReactNode,
 } from 'react'
 import type { Restoring } from '../grid/history/HistoryBody.tsx'
 import { OpenHistory } from '../grid/row-history.ts'
@@ -28,7 +29,21 @@ import type { Way } from '../grid/write/steps.ts'
 import { useCardHand, type CardHand } from './use-card-hand.ts'
 import { useCard, type CardNow } from './use-card.ts'
 import { useFollowed } from './use-followed.ts'
+import { useStandingTab, type NewTab } from './use-standing-tab.ts'
 import '../styles/record-card.css'
+
+/** Arranging the card for everybody, and what became of it last (modules/use-card-design.tsx). */
+export interface CardDesigning {
+  /** `label`: what a record of the type is called. */
+  readonly onOpen: (type: string, label: Label) => void
+  /** The type whose cards `strip`, `said` and `newTab` are about; null: any. */
+  readonly of: string | null
+  readonly strip: ReactNode
+  /** The same for a screen reader. */
+  readonly said: string
+  /** The tab that was made; null: none. */
+  readonly newTab: NewTab | null
+}
 
 export interface CardPanelProps extends Pick<CardHeadProps, 'back' | 'steps' | 'onClose'> {
   readonly t: Translate
@@ -68,6 +83,7 @@ export interface CardPanelProps extends Pick<CardHeadProps, 'back' | 'steps' | '
   readonly onAimed?: () => void
   /** What the records of its type are called. */
   readonly onTyped?: ((type: string, label: Label) => void) | undefined
+  readonly design?: CardDesigning | null
   /** There is no such record for this person. It too. */
   readonly onGone?: () => void
 }
@@ -106,6 +122,10 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
   const read = useCard(reader, at, newest, props.acted, store?.turn ?? NO_TURN)
   const { layout, problem } = read
   const tab = layout === null ? undefined : openTab(layout, props.tab)
+  const { design = null } = props
+  /** Of these cards, and not of those of another type that are followed to from them. */
+  const arranged = design !== null && (design.of ?? at.type) === at.type ? design : null
+  useStandingTab(layout, props.tab, arranged?.newTab ?? null, props.onTab, locale)
   const scrollRef = useRef<HTMLDivElement>(null)
   const { cells, hand, record, held } = useCardHand({
     ...{ writing, layout, turn: read.asked, tab: tab?.id ?? '', panelRef: scrollRef },
@@ -203,6 +223,13 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
         title={problem === null ? title : typeName(now, locale)}
         address={new URL(hrefOf(at), window.location.origin).href}
         steps={props.steps}
+        onDesign={
+          design === null || layout?.design !== true || problem !== null
+            ? null
+            : () => {
+                design.onOpen(layout.type, layout.label)
+              }
+        }
         onClose={props.onClose}
       />
       {problem === null ? (
@@ -210,6 +237,7 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
           <CardContent
             {...props}
             {...{ kit, now, tab, scrollRef, held, restoring }}
+            strip={arranged?.strip ?? null}
             version={newest}
             isSaving={props.isSaving || isOnWay(hand)}
           />
@@ -228,6 +256,9 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
         {savedNames.length === 0
           ? ''
           : cardText(locale, 'said_saved', { names: savedNames.join(t('list_separator')) })}
+      </p>
+      <p role="status" className="visually-hidden">
+        {arranged?.said ?? ''}
       </p>
       {isFull && cells !== null ? (
         <div className="record-foot">

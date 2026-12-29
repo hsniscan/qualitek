@@ -11,7 +11,7 @@ import {
 import type { TableView } from '../api/views-client.ts'
 import { createCardWriting, savedInCards } from '../card/card-writing.ts'
 import { createCardReader, type CardReader } from '../card/card-reader.ts'
-import type { CardPanel, CardPanelProps } from '../card/CardPanel.tsx'
+import type { CardDesigning, CardPanel, CardPanelProps } from '../card/CardPanel.tsx'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { WriteKit } from '../grid/write/kit.ts'
 import type { KnownRow, RowCard } from '../grid/row-card.ts'
@@ -50,6 +50,8 @@ export interface TableCardOptions {
   /** What the table writes with: the card writes into the same queue. Null: nobody writes here, or not yet. */
   readonly writes?: CellWrites | null
   readonly kit?: WriteKit | null
+  /** Arranging the card for everybody; null: nobody does. */
+  readonly design?: CardDesigning | null
   /** A record the table has is there no more for this person. */
   readonly onGone: () => void
 }
@@ -260,7 +262,7 @@ export function useTableCard(options: TableCardOptions): TableCard {
           onNamed,
           writing,
           onWritable,
-          ...{ aim, onAimed, onTyped },
+          ...{ aim, onAimed, onTyped, design: options.design ?? null },
         }}
         acted={turn}
         onTab={setTab}

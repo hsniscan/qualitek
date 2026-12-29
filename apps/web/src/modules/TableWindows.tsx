@@ -15,6 +15,7 @@ import type { RowCard } from '../grid/row-card.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { Locale, Translate } from '../messages.ts'
 import type { CardAt } from '../routing/routing.ts'
+import { useCardDesign } from './use-card-design.tsx'
 import { useDesignPanel, type TableDesigner } from './use-design-panel.tsx'
 import { useAddRecord, type AddRecord, type OpenedRecord } from './use-add-record.tsx'
 import { useOpenTarget, type OpenTarget } from './use-open-target.tsx'
@@ -123,16 +124,21 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
     ...{ context, views: clients.views, projectId, person, table, timeZone, arrangedNow },
     ...{ onRenew, onOtherPerson },
   })
+  const cardDesign = useCardDesign({
+    ...{ context, cards: clients.views.cards, projectId, person, table, timeZone },
+    ...{ isCardOpen: props.card !== null, onRenew, onOtherPerson },
+  })
   // As the table (WriteScreen.tsx): the session is somebody else's.
   const store = writes?.store
   const halted = useSyncExternalStore(store?.subscribe ?? NEVER, () => store?.seen().halted ?? null)
   const card = useTableCard({
     ...{ t, locale, timeZone, clients, projectId, person, view, isReading, onRenew, onOtherPerson },
     ...{ moduleId: props.moduleId, card: props.card, acted: added + outdated, onGone },
-    ...{ writes, kit },
+    ...{ writes, kit, design: cardDesign.offer },
     isAway: isClosed || props.isUnread || halted === 'person_changed',
   })
-  const isAnyOpen = (adding.window ?? target.window ?? change.window ?? designPanel) !== null
+  const isAnyOpen =
+    (adding.window ?? target.window ?? change.window ?? designPanel ?? cardDesign.window) !== null
   const wasOpen = useRef(false)
   useEffect(() => {
     if (wasOpen.current && !isAnyOpen && isReading) onClosedEarly()
@@ -158,6 +164,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
           {target.window}
           {change.window}
           {designPanel}
+          {cardDesign.window}
         </>
       )}
     </>

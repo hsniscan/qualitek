@@ -1,4 +1,4 @@
-import { useId, type ReactElement, type RefObject } from 'react'
+import { useId, type ReactElement, type ReactNode, type RefObject } from 'react'
 import type { CardTab } from '../api/card-schemas.ts'
 import type { Locale } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
@@ -29,6 +29,8 @@ export interface CardContentProps extends Pick<
   /** Undefined: it is not known yet which there are. */
   readonly tab: CardTab | undefined
   readonly scrollRef: RefObject<HTMLDivElement | null>
+  /** What was changed about the card a moment ago; over everything in it. */
+  readonly strip: ReactNode
 }
 
 /** The tabs of the card and what stands under the one that is open. */
@@ -41,6 +43,7 @@ export function CardContent(props: CardContentProps): ReactElement {
   if (layout === null || tab === undefined)
     return (
       <div className="record-body" aria-busy="true">
+        {props.strip}
         <Box>
           <Coming />
         </Box>
@@ -71,6 +74,7 @@ export function CardContent(props: CardContentProps): ReactElement {
         className="record-body"
         {...keptFocus}
       >
+        {props.strip}
         {now.isStale ? (
           <div role="alert" className="record-stale">
             <p>{kit.say('not_renewed')}</p>
