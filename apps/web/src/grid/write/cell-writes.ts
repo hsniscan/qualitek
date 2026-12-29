@@ -206,7 +206,13 @@ export interface CellWritesOptions {
   readonly ask: AskCell
   readonly parts: Pick<
     GridWrites,
-    'CellEditor' | 'CellTip' | 'WriteStatus' | 'ProblemList' | 'NewRowsBand' | 'NewRowPage'
+    | 'CellEditor'
+    | 'CellTip'
+    | 'WriteStatus'
+    | 'ProblemList'
+    | 'NewRowsBand'
+    | 'NewRowPage'
+    | 'ValueWhy'
   >
   /** Left out: this person adds no row. */
   readonly create?: GridCreate | undefined

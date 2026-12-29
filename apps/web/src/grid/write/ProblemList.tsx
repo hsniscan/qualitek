@@ -12,6 +12,7 @@ import { isNamed } from './cell-names.ts'
 import { cellsText } from './messages-cells.ts'
 import { openText } from './messages-open.ts'
 import type { MissingWaited } from './openings.ts'
+import { isOfCard } from './view-id.ts'
 import {
   allNotSaved,
   answersOf,
@@ -32,6 +33,8 @@ interface LineProps {
   readonly name: string
   /** Null: there is no way to the cell. */
   readonly onGoTo: (() => void) | null
+  /** That way leads to the card it was written on. */
+  readonly isOnCard?: boolean
   /** To the record that has the number; null: it is not seen, or there is no way to it. */
   readonly onHolder: (() => void) | null
 }
@@ -58,7 +61,13 @@ function CopyButton({
 }
 
 /** What can be done about one cell. */
-function Actions({ writes, context, line, onGoTo, onHolder }: LineProps): ReactElement {
+export function Actions(
+  props: LineProps & {
+    /** It stands at the value itself, and is told when one of its buttons was pressed. */
+    readonly onAnswered?: () => void
+  },
+): ReactElement {
+  const { writes, context, line, onGoTo, onHolder, onAnswered } = props
   const { locale } = context
   const { problem, cell } = line
   const { store } = writes
@@ -68,7 +77,10 @@ function Actions({ writes, context, line, onGoTo, onHolder }: LineProps): ReactE
     <button
       type="button"
       className={isMain ? 'button-secondary is-main' : 'button-secondary'}
-      onClick={onClick}
+      onClick={() => {
+        onClick()
+        onAnswered?.()
+      }}
     >
       {label}
     </button>
@@ -79,14 +91,20 @@ function Actions({ writes, context, line, onGoTo, onHolder }: LineProps): ReactE
   // Left alone, the row would be saved with what came along from the one before, and nobody would have looked at it:
   // the person goes to the cell, or leaves the row.
   // But for a cell whose column is gone: the row goes without it, and nobody can do anything else about it.
+  const isUnreached = onGoTo === null && onAnswered === undefined
   const isInNewRow = writes.isUnsavedRow(problem.record) && cell.isApart !== true
   const goToCell =
     onGoTo === null ? null : (
       // What waits for the cell they are in is let go of by the way there, and said after it.
       <span onMouseDown={keepFocus}>
-        {button(cellsText(locale, 'go'), onGoTo, remedy === 'cell')}
+        {button(
+          cellsText(locale, props.isOnCard === true ? 'show_card' : 'go'),
+          onGoTo,
+          remedy === 'cell',
+        )}
       </span>
     )
+  const isShown = props.isOnCard === true && remedy !== 'gone'
   const discard = button(cellsText(locale, 'discard_row'), () => {
     store.discard(problem.record)
   })
@@ -94,7 +112,8 @@ function Actions({ writes, context, line, onGoTo, onHolder }: LineProps): ReactE
     const { theirs, mine } = answersOf(writes, context, line)
     return (
       <>
-        {isInNewRow ? goToCell : button(theirs, drop)}
+        {isShown || isInNewRow ? goToCell : null}
+        {isInNewRow ? null : button(theirs, drop)}
         {button(
           mine,
           () => {
@@ -138,11 +157,11 @@ function Actions({ writes, context, line, onGoTo, onHolder }: LineProps): ReactE
             true,
           )
         : null}
-      {remedy === 'cell' || remedy === 'seek' || isInNewRow ? goToCell : null}
+      {remedy === 'cell' || remedy === 'seek' || isInNewRow || isShown ? goToCell : null}
       {onHolder === null ? null : (
         <span onMouseDown={keepFocus}>{button(cellsText(locale, 'go_taken'), onHolder)}</span>
       )}
-      {(remedy === 'gone' || onGoTo === null || cell.isApart === true) && copied !== '' ? (
+      {(remedy === 'gone' || isUnreached || cell.isApart === true) && copied !== '' ? (
         <CopyButton context={context} text={copied} />
       ) : null}
       {isInNewRow ? discard : button(cellsText(locale, 'drop'), drop)}
@@ -248,7 +267,7 @@ function MissingLine({
  * away since (decision 0024, section 4).
  */
 export function ProblemList(props: ProblemListProps): ReactElement | null {
-  const { context, store, onGoTo, canFind, onClose } = props
+  const { context, store, onGoTo, onShow, typeName, canFind, onClose } = props
   const { locale } = context
   const writes = cellWrites(props.writes)
   const titleId = useId()
@@ -322,12 +341,18 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
           <MissingLine key={one.key} {...{ writes, context }} missing={one} onGoTo={toFirst(one)} />
         ))}
         {lines.map((line) => {
-          const name = writes.nameOf(line.record, line.problem.number)
+          const number = writes.nameOf(line.record, line.problem.number)
+          const { view, type } = line.problem
+          const isOnCard = isOfCard(view) && onShow !== null && type !== undefined
+          const name = number !== '' || type === undefined ? number : (typeName(type) ?? '')
+          const show = (): void => {
+            if (type !== undefined) onShow?.({ type, record: line.record, spot: line.cell.spot })
+          }
           return (
             <Line
               key={line.key}
-              {...{ writes, context, line, name }}
-              onGoTo={goTo(line.record, line.column?.path, name)}
+              {...{ writes, context, line, name, isOnCard }}
+              onGoTo={isOnCard ? show : goTo(line.record, line.column?.path, number)}
               onHolder={toHolder(line)}
             />
           )

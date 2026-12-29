@@ -68,6 +68,7 @@ export const cellsTr = {
   next: 'Sonraki hücre',
 
   go: 'Hücreye git',
+  show_card: 'Kartta göster',
   drop: 'Vazgeç',
   retry: 'Yeniden dene',
   copy: 'Metni kopyala',
@@ -198,6 +199,7 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   before: 'Previous cell',
   next: 'Next cell',
 
+  show_card: 'Show on the card',
   go: 'Go to cell',
   drop: 'Discard',
   retry: 'Try again',

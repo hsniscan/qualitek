@@ -11,6 +11,7 @@ import type { CellContext } from './cell-value.ts'
 import type { ColumnRequest, GridNow } from './Grid.tsx'
 import { HEADING } from './keys.ts'
 import type { GridLayout } from './layout.ts'
+import type { RowCard } from './row-card.ts'
 import type { RowStore } from './row-store.ts'
 import { labelText } from '../ui/show.ts'
 import type { GridColumn } from './types.ts'
@@ -45,6 +46,8 @@ export interface WritingOptions {
   /** The list of what was not saved. */
   readonly isListOpen: boolean
   readonly onListOpen: (isOpen: boolean) => void
+  /** The card beside the table: what was written on one is shown there. */
+  readonly card: Pick<RowCard, 'onShow' | 'typeName'> | undefined
   /** Opens the page of a new row, at this field. */
   readonly onPage: (record: string, path: string) => void
   /** As in GridPanelProps. */
@@ -62,6 +65,7 @@ export interface WritingAround {
 
 const NEVER = (): (() => void) => () => undefined
 const NOTHING = (): null => null
+const NO_NAME = NOTHING
 
 interface Aim {
   readonly record: string
@@ -166,6 +170,8 @@ export function useWriting(options: WritingOptions): WritingAround {
     list: isListOpen ? (
       <ProblemList
         {...{ writes, context, store, onGoTo }}
+        onShow={options.card?.onShow ?? null}
+        typeName={options.card?.typeName ?? NO_NAME}
         canFind={onFind !== null}
         onClose={onClose}
       />

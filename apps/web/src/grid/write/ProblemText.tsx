@@ -14,6 +14,8 @@ interface ProblemTextProps extends CellTipProps {
   readonly isSheet?: boolean
   /** On the page of a new row: there is no table under it. */
   readonly isOnPage?: boolean
+  /** On the card of a record, beside the buttons that answer it. */
+  readonly isInCard?: boolean
 }
 
 /** What is wrong with what was typed, how it is written right, and what stands there still. */
@@ -29,10 +31,11 @@ export function ProblemText(props: ProblemTextProps): ReactElement | null {
     .find(({ waiting }) =>
       waiting.some((one) => one.record === record.id && one.path === column.path),
     )
-  const { isOnPage = false } = props
+  const { isOnPage = false, isInCard = false } = props
   const tipOpen = (button: string): string =>
     isOnPage ? pageText(locale, 'tip_open', { button }) : openText(locale, 'tip_open', { button })
-  if (missing !== undefined) {
+  // No record is opened from there: only that there is none is said.
+  if (missing !== undefined && !isInCard) {
     const { opens, number } = missing
     const type = labelText(opens.label, locale, opens.type)
     return (
@@ -48,12 +51,12 @@ export function ProblemText(props: ProblemTextProps): ReactElement | null {
   // The other questions say themselves what stands there. This one would hide that somebody has changed it.
   const isShared = problem.trouble?.asks === 'shares'
   // There is no Esc on a phone.
-  const way = props.isSheet === true ? '_sheet' : isByFinger() ? '_touch' : ''
+  const way = props.isSheet === true || isInCard ? '_sheet' : isByFinger() ? '_touch' : ''
   return (
     <>
       <p className="cell-problem">{text}</p>
       {example === null ? null : <p>{example}</p>}
-      {isAsked ? (
+      {isAsked && !isInCard ? (
         <p>
           {isOnPage
             ? pageText(locale, 'decide')

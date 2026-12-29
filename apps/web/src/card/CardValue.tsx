@@ -3,6 +3,7 @@ import type { CardField } from '../api/card-schemas.ts'
 import { CellContent } from '../grid/CellContent.tsx'
 import { cellText, type CellView } from '../grid/cell-value.ts'
 import { labelText } from '../ui/show.ts'
+import { apartColumn } from './card-columns.ts'
 import { linksOf, type LinkedHere } from './card-links.ts'
 import type { CardAt } from './card-reader.ts'
 import { throughView, viewOf, type ValuesOnCard } from './card-value.ts'
@@ -125,6 +126,7 @@ export function CardValue(props: CardValueProps): ReactElement {
       {...{ kit, path: field.path }}
       text={cellText(view, kit.context) ?? kit.say('empty')}
       hasLinks={field.opens !== undefined && view.kind === 'value'}
+      apart={apartColumn(field)}
     >
       <PlainValue {...props} />
     </WrittenValue>

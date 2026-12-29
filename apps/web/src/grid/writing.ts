@@ -3,6 +3,7 @@ import type { CellUse } from './cell-use.ts'
 import type { CellContext } from './cell-value.ts'
 import type { GridLayout } from './layout.ts'
 import type { RowStore } from './row-store.ts'
+import type { CellSpot } from './write/cell-spot.ts'
 import type { Way } from './write/steps.ts'
 import type { GridColumn, GridCreate, GridRow } from './types.ts'
 import { isTyped, typingText, type EditWay, type Typing } from './typing.ts'
@@ -28,6 +29,8 @@ export interface EditStart extends Typing {
   readonly isOnward?: true
   /** Opened on the page of a new row: what that row is called there. Enter says nothing of the row, its buttons do. */
   readonly ofRow?: string
+  /** Opened on the card of a record: what is wrong is answered beside it. */
+  readonly isInCard?: true
 }
 
 export interface CellOver {
@@ -79,6 +82,15 @@ export interface OpenTipProps extends CellTipProps {
   readonly isSheet: boolean
 }
 
+/** A value on the card of a record. */
+export interface ValueWhyProps extends CellTipProps {
+  readonly hint: Hint | null
+  /** Its box is open over it. */
+  readonly isOpen: boolean
+  /** A button was pressed that goes with what it said. */
+  readonly onAnswered: () => void
+}
+
 /** Why nothing happened: said under the table until the person goes on. */
 export type Hint = Exclude<CellUse, 'open'> | 'required' | 'one_cell' | 'box_open'
 
@@ -128,6 +140,8 @@ export interface WriteStatusProps {
   readonly onGoTo: ProblemListProps['onGoTo'] | null
   /** That cell is not in sight. */
   readonly isMarkAside: boolean
+  /** On the card of a record, over the whole screen: the question before a deletion is that of the table. */
+  readonly isInCard?: true
   /** To a cell; null: there is none. */
   readonly wayTo: (at: Mark) => (() => void) | null
 }
@@ -144,6 +158,13 @@ export interface PastCell {
 /** `held`: something was typed there that is not saved; it is not written over unseen. */
 export type RestoreUse = 'open' | 'held'
 
+/** A value on the card of a record, whether the table has that or not. */
+export interface ShownInCard {
+  readonly type: string
+  readonly record: string
+  readonly spot: CellSpot
+}
+
 /** A cell that is spoken of under the table. */
 export interface Mark {
   readonly record: string
@@ -158,6 +179,10 @@ export interface ProblemListProps {
   readonly store: RowStore
   /** `key`: its number, to look for it by when it is not in the list as it is now. */
   readonly onGoTo: (at: Mark) => void
+  /** Shows a value on the card it was written on; null: no card is opened here. */
+  readonly onShow: ((at: ShownInCard) => void) | null
+  /** What the records of a type are called; null: it is not known here. */
+  readonly typeName: (type: string) => string | null
   /** Whether a record can be looked for by its number. */
   readonly canFind: boolean
   readonly onClose: () => void
@@ -235,6 +260,8 @@ export interface GridWrites {
   readonly CellTip: ComponentType<OpenTipProps>
   readonly WriteStatus: ComponentType<WriteStatusProps>
   readonly ProblemList: ComponentType<ProblemListProps>
+  /** What there is to say of a value on the card of a record, under it. */
+  readonly ValueWhy: ComponentType<ValueWhyProps>
   /** Over the new rows. */
   readonly NewRowsBand: ComponentType<{ readonly context: CellContext }>
   /** A new row on a narrow screen (decision 0024, section 10.7). */

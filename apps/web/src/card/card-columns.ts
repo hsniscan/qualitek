@@ -13,9 +13,10 @@ function under(over: Label, label: Label): Label {
 }
 
 type Written = CardField & { readonly write: CellWrite }
+const hasWrite = (field: CardField): field is Written => field.write !== undefined
 /** What the links say themselves is not changed here. */
 const isWritten = (field: CardField): field is Written =>
-  field.write !== undefined && field.write.through !== true
+  hasWrite(field) && field.write.through !== true
 
 const columnsIn = (box: CardBox): readonly GridColumn[] => {
   switch (box.kind) {
@@ -48,6 +49,10 @@ const columnsIn = (box: CardBox): readonly GridColumn[] => {
 /** Every value of the card this person may write on some record. */
 export const writtenColumns = ({ tabs }: Pick<CardLayout, 'tabs'>): readonly GridColumn[] =>
   tabs.flatMap(({ boxes }) => boxes.flatMap(columnsIn))
+
+/** A field that this person writes elsewhere, for its links say something themselves: as a column of its own. */
+export const apartColumn = (field: CardField): GridColumn | null =>
+  field.write?.through === true ? { ...columnOf(field, null), write: field.write } : null
 
 /** The record of a card as a row of a table. */
 export const asRow = ({ id, version, key, values, closed, can }: CardRecord): GridRow => ({

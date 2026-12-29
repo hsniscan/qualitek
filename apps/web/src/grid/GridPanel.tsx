@@ -254,7 +254,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   const writing = useWriting({
     ...{ writes, context, columns: view.columns, layout, store, now, onShow, onFind },
     ...{ isListOpen, onListOpen: setIsListOpen, onPage: page.open },
-    looseRef: props.looseRef,
+    ...{ looseRef: props.looseRef, card: props.card },
     onRequest: setRequest,
     onStep,
   })
