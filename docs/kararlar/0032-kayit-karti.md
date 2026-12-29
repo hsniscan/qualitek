@@ -1,6 +1,6 @@
 # Karar 0032: Kayıt kartı (İş 7)
 
-Durum: 7a yazıldı (29 Aralık 2026), 7b ve 7c sırada. İş 7'nin yerini tutar: "form ve kayıt detayı" sayfa değil, tablonun sağında açılan sekmeli bir karttır.
+Durum: 7a yazıldı (29 Aralık 2026), 7b yazılıyor, 7c sırada. İş 7'nin yerini tutar: "form ve kayıt detayı" sayfa değil, tablonun sağında açılan sekmeli bir karttır.
 
 ## Bağlam
 
@@ -140,6 +140,67 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 4. Zincir simgesine basın, bağlantıyı yeni sekmede açın: weld log o kartla gelir.
 5. Eklediğiniz sütunu "Ek alanlar"da görün.
 6. Yeni bir proje açın: weld log'un sütunlarında ve yeni kaynak satırında Position yoktur; RT category'de Penalty ve Welder production renkli etiketle yazar.
+
+## 7b'nin tarifi: kartta düzeltme
+
+Üç parça, sırayla: K (sunucu ve kuyruk), Y (kartta yazma), T (telefon, çok bağlı alan, tarayıcı). Kayıt yazan iş olduğu için bu tarif ve kod birer kez denetlenir.
+
+### Kural
+
+- **Kart kuyruğun bir "görünümü"dür.** Kart aynı `WriteStore`'a, kendi sütunlarıyla kurulmuş bir `CellWrites` (`createCellWrites`) ile yazar. İstek, bekleme, çakışma, ret ve saklama kodu tektir; ekranda ikinci bir istek yolu yoktur. Kaydın tabloda, süzgeçte ya da tablonun türünde olması gerekmez: sunucu yazarken görünümü sormaz.
+- **Neyin yazılabildiğini sunucu söyler.** Kartın düzenindeki alan, tablonun sütunuyla aynı işlevden (`cellWrite`) gelen `write` tanımını taşır; yalnız yeni kayıtta yazılan (`only: 'create'`) alanda ve bağdan okunan alanda yoktur. Bir kayıtta yazılıp yazılamadığını kaydın kendi `can.writable`, `closed` ve kapalı bağı söyler; kararı tablodaki işlev (`columnUse`) verir. Bu yine yalnız ipucudur: yazmayı sunucu denetler.
+- **Kart görünümünün kimliği** `<tablo>|card|<tür>` biçimindedir: hangi tablonun önünde ve hangi türün kartı olduğu ondan okunur, hiçbir tablonun kimliğiyle çakışmaz. İki tür aynı kimliği paylaşmaz, yoksa yazış yanlış türe giderdi.
+- **Ctrl+Z sayfanındır.** Sayfa, görünümün kimliğinden hesaplanır (`pageOf`: `|card|` öncesi) ve **hiçbir yerde ayrıca saklanmaz**, böylece bir adım onu yitiremez. "Son yapılan" sayfaya göre aranır; satırı, istek türünü ve sütunlarını bulan her yer görünümün kendisini kullanır. Böylece kartta ve tabloda yapılanlar tek sıradadır; hiçbiri atlanmaz. Bağlı kayıtta kartta yapılan da o sıradadır. Başka tabloya geçince o tablonun sırası başlar (bugünkü gibi).
+
+### Parça K: sunucu ve kuyruk
+
+- `cards/`: `CardField.write` yalnız `facts`, `places`, `group` ve alanın kendi `links` kutusunda gelir; başlıkta, `own_links`'te ("Bu kaydın bağlandıkları"), `linked`, `rows` ve `through` alanlarında hiç gelmez: aynı alan kartta tek yerde yazılır ve bütün kaynakçıları gösteren satır 1. kaynakçının yerine yazmaz. Grup sütununda `write` öğesiz gelir (öğeyi satır verir), sıralı yerin her alanında `slot` ile. Arşivlenmiş projede ve kayıt modeli hazır olmayan türde hiç gelmez. `opens` (hücreden kayıt açma) kartta gelmez. `ANSWER_FORM` artar. Kapalı alanın `write`'ı da hiçbir cevapta geçmez.
+- **Sayfaya göre süzen yerler** `pageOf` ile karşılaştırır: `nextStep`, `onItsWay`, `withTyping` ve `typedIn`, `withoutRedo`, `settledSteps`, `fallen`, `pressed`, `questionOf`, `undoSeen`, `rules-step`. **Görünümle kalanlar:** `Pending` ('revert' dahil; onun görünümü adımınkidir, basılan sayfanınki değil), `OpenedRow`, `isBackIn`, `returnedSince`, `withRights`, `versionBefore`, `reread`, `knownIn`, `reversalOf`, `rowFrom`.
+- **Kartın okuduğu her kayıt** `store.saw(kart görünümü, [kayıt], turn)` ile girer; `turn` istekten önce alınır. Cevapsız kalan geri alma da böyle çözülür.
+- **Yazılan, öteki görünümde de hemen görünür**, kayıt orada kuyruğun bildiği bir satır olmasa da: `rowOf` daha yeni sürümü bilen öteki görünümlere bakar. Hücre, eski değere bir an bile dönmez. Yazılmayan sütunlar (kuraldan, bağdan okunan) için liste, kart görünümünde kaydolan her işlemden (yazış, geri alma, yineleme) sonra bir kez `renew` ile yenilenir; satırlar oynamaz, etkin hücre değişmez.
+- **Çakışmada** sunucunun verdiği satır, kaydı bilen bütün görünümlere işlenir: "onunki" diye gösterilen değer ile "benimki"nin üstüne yazdığı değer hep aynı satırdandır.
+- **Depoda tek açık kutu vardır.** `leave` ve `close` görünümle çağrılır ve yalnız o görünümün kutusuna dokunur; "Geri al" ve "Yinele" kutu hangi görünümde olursa olsun önce ona sorar.
+- **Bildirim, işaret ve liste satırı** sütununu ve kaydını kendi görünümünden bulur (iki türde aynı adlı alan vardır: `line`, `area`). Kaydın numarası yazışla ve adımla birlikte taşınır; bilinmiyorsa türün adı yazar.
+
+### Parça Y: kartta yazma
+
+- **Değere basınca** yerinde kutu açılır, tablonun düzenleyicisidir (`CellEditor`). Yazılabilen değer klavyede bir düğmedir; üstüne gelince mavi zemin ve kalem çıkar, dokunmatik ekranda kalem hep durur. İlk kutunun başlığının yanında "Değiştirmek için değere basın" yazar; kişi o kayıtta hiçbir şey yazamıyorsa yazmaz.
+- **Bağlı kaydın adına basmak kartını açar** (158. karar). Bağı değiştirmek için yanındaki kaleme basılır. Boş bağda kalem yerine değerin kendisi basılır.
+- **Tuşlar:** Enter yazar ve odağı aynı değerde bırakır; Tab ve Shift+Tab yazar ve sonraki yazılabilen değeri açar (kutu sırasıyla, sekmenin içinde; sonda kalır); Escape yazılanı bırakır ve kartı kapatmaz; kutu kapalıyken Escape kartı kapatır. Kutudan başka yere basmak yazar. Ctrl+Z ve Ctrl+Y kart odaktayken de çalışır.
+- **Hali** değerin yanındadır: kaydedilirken işaret, kaydolunca 2 saniye "Kaydedildi", bekliyorsa "Bekliyor". Reddedilen metin değerin yerinde kırmızı durur, altında nedeni ve tablodaki düğmeler (`ProblemText`): başkası değiştirdiyse "onunki / benimki", ana yüklenici seçildiyse "bütün taşeronlar görecek" onayı. Kart kapansa da listede kalır.
+- **Kart yazarken değişirse:** açık kutu, kaydın yeniden okunmasıyla kapanmaz ve metnini yitirmez. Yeniden okuma başarısızsa eldeki kayıt kalır ve üstünde "Yenilenemedi" notu çıkar. Kutusu açık ya da bekleyen, reddedilen metni olan alan ve grup satırı, koşulu düşse ya da değeri boşalsa da çizilir. Kutu başka bir nedenle sökülürse metni hemen "Kaydedilmedi" listesine girer. Kart başka kayda geçerse, sekme değişirse ya da kapanırsa kutudaki yazılır (tablodan ayrılmak gibi). Yetki ya da tanım değişip tablo yeniden kurulursa metin "Kaydedilmedi" listesindedir.
+- Bir alan yazılınca koşulu değişen alanlar (`unmet`) kendiliğinden gelir ya da gider: kart yazılan sürümle yeniden okunur.
+- **Geri al bildirimi** kart tam ekranken kartın içindedir; tablonun altındaki satır orada örtülüdür.
+- **"Kaydedilmedi" listesi** kartta yazılanı da gösterir: kaydın numarası, alanın adı, nedeni; "Kartta göster" kaydın kartını o alanın sekmesinde açar.
+- **"Eski değeri yaz"** artık bağlı kayıtta, süzgece uymayan kayıtta ve tabloda sütunu olmayan alanda da çalışır.
+- Kart başlığındaki özet ve bağlı kayıt listelerinin satırları düzeltilmez; satır içi tablo (`rows`), dosya ve ek alanı olan bağ (`through`) da. Rol, tür ve alan adı ekranda geçmez.
+
+### Parça T: telefon, çok bağlı alan, tarayıcı
+
+- Dokunarak basılınca kutu tablonun bölmesinde açılır (`EditSheet`), tam ekran kartın üstünde. Geri tuşu önce bölmeyi kapatır.
+- **20'den çok bağı olan alan kartta düzeltilir** (karar 0024 §3'ün sözü): kalem, bağları tek tek gösteren bir liste açar; her birinin yanında "Çıkar", üstünde arayıp ekleme. Kaydedilen yalnız eklenen ve çıkarılandır (`add`, `remove`); görülmeyen bağ yerinde kalır ve kaç tane olduğu söylenmez, yalnız "size açık olmayan bağlar var" yazar.
+- Tarayıcı testleri, hız ve ekran görüntüleri.
+
+### 7b'nin kabul ölçütleri
+
+- [ ] **Y1** Hazır bütün türlerde ve uydurma pakette, tabloda yazılabilen her alan kartta da yazılabilir; tabloda sütunu olmayan, kişinin yazabildiği alan da. Kişinin yazamadığı alanda düğme, kalem ve `write` yoktur; kapalı alanın adı cevapta geçmez. Aynı alan kartta yalnız bir yerde yazılır. Arşivlenmiş projede hiçbiri yazılmaz.
+- [ ] **Y2** Kartta yazılan değer sunucuda tek işlem ve alan başına bir değişiklik satırı olur; tabloda aynı satırda hemen görünür. Tabloda olmayan kayıtta (bağlı, süzgeç dışı, bağlantıyla gelinen) da böyledir. Liste yenilenene kadar da eski değer görünmez (`renew` bekletilerek).
+- [ ] **Y3** Ctrl+Z kartta ve tabloda yapılanları tersine tek sırayla geri alır, Ctrl+Y yineler; hiçbir adım atlanmaz, hiçbir kayıt sorulmadan silinmez (rastgele dizilerle: iki tür, iki sayfa, ad araması, tam ekran). Sayfa yenilenince eski adımlar bugünkü gibi yoktur; sonra yapılanlar atlanmaz.
+- [ ] **Y4** Yazılan her değer ya kayıtlıdır, ya bekler, ya kişiye gösterilir: kart kapanınca, satır değişince, bağlı kayda geçince, sekme değişince, kart yeniden okununca, bağlantı kopunca, ikinci kutu açıkken okuma başarısız olunca ve çıkışta (rastgele dizilerle).
+- [ ] **Y5** Başkası aynı alanı değiştirdiyse sorulmadan ezilmez; soru ve iki düğmesi karttadır. Çakışma tabloda doğup kartta, kartta doğup tabloda cevaplanınca da gösterilen değer ezilen değerdir. Kart açıkken tabloda aynı hücreye yazılırsa iki yazış sırayla gider.
+- [ ] **Y6** Kartta yazılan hiçbir değer başka kayda gitmez: kutu açıldığı kaydındır, kart o arada başka kayda geçse de.
+- [ ] **Y7** Koşulu değişen alan yazıştan sonra gelir ya da gider; açık kutu ya da reddedilen metin varken alan ve grup satırı kalkmaz.
+- [ ] **Y8** WPS ve PQR'ın sahibi kartta boşsa boş görünür; ana yüklenici seçilince ve sahip ona çevrilirken uyarı ve onay çıkar, onaysız yazılmaz.
+- [ ] **Y9** "Eski değeri yaz" tabloda olmayan kayıtta ve sütunda çalışır.
+- [ ] **Y10** Klavye, 375 piksel telefon ve ekran okuyucu yolu. Basıştan kutunun açılmasına 0,1, Enter'dan kapanmasına 0,2 saniyenin altında.
+- [ ] **Y11** 20'den çok bağı olan alanda ekleme ve çıkarma ötekilere ve görülmeyen bağa dokunmaz.
+
+**Bozma testleri:** `write` hak sorulmadan gelirse Y1; adım sayfa yerine görünümle aranırsa ve iki tür aynı görünüm kimliğini alırsa Y3; çakışma satırı öteki görünüme işlenmezse Y5; okuma hatası eldeki kaydı silerse Y4; `own_links` yazılabilir gelirse Y1; kutu ayrılırken yazılmazsa Y4; kutunun kaydı yerine kartın o anki kaydı kullanılırsa Y6; onay sorulmazsa Y8; bütün bağlar `replace` ile gönderilirse Y11 düşmelidir.
+
+### 7b'nin bilinen sınırları
+
+- Kartta olmayan izometri ya da spool açılmaz ("bu numarada kayıt yok" yazar); o, tablodadır.
+- Bağlı kayıt düzeltilince arkadaki tablo bir kez yenilenir, kendiliğinden süzülmez.
 
 ## Bilinen sınırlar
 
