@@ -354,7 +354,7 @@ describe('values of every kind', () => {
     expect(sent).toEqual([{ owner: 'main' }])
   })
 
-  it('says of more than twenty links, and of links with fields of their own, why they are not changed', async () => {
+  it('opens a list for more than twenty links, and says of links with fields of their own why they are not changed', async () => {
     const items = Array.from({ length: 21 }, (_, n) => ({
       link: `l${String(n)}`,
       id: `r${String(n)}`,
@@ -362,8 +362,9 @@ describe('values of every kind', () => {
       label: `R${String(n)}`,
     }))
     await openCard(server, rich({ crew: { items, hasHidden: false } }).routes)
-    await click(button(`crew: ${items.map(({ key }) => key).join(', ')}, değiştir`))
-    expect(card().textContent).toContain('20’den çok kayıt var')
+    await click(button('crew: 21 kayıt, değiştir'))
+    expect(card().querySelectorAll('.link-own [role="option"]')).toHaveLength(21)
+    await press('Escape')
     await click(button('bound: boş, değiştir'))
     expect(card().textContent).toContain('ek bilgi de duruyor')
     expect(card().querySelector('.record-edit')).toBeNull()
