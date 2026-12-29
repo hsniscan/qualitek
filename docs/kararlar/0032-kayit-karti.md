@@ -1,6 +1,6 @@
 # Karar 0032: Kayıt kartı (İş 7)
 
-Durum: 7a yazıldı (29 Aralık 2026), 7b yazıldı (29 Aralık 2026), 7c'nin tarifi yazıldı (29 Aralık 2026). İş 7'nin yerini tutar: "form ve kayıt detayı" sayfa değil, tablonun sağında açılan sekmeli bir karttır.
+Durum: 7a yazıldı (29 Aralık 2026), 7b yazıldı (29 Aralık 2026), 7c'nin tarifi (29 Aralık 2026) ve ondan Parça K (okuyanın katlaması) yazıldı. İş 7'nin yerini tutar: "form ve kayıt detayı" sayfa değil, tablonun sağında açılan sekmeli bir karttır.
 
 ## Bağlam
 
@@ -356,7 +356,7 @@ Yalnız ekran (`card/Box.tsx`, `card/folded-boxes.ts`; resim 10), yalnız o kiş
 - [ ] **D11** Alan işaretlenerek ya da taşınarak, başlık sekme ve sıra seçilerek istenen yere gider; bir sekmede birkaç başlık durur. Var olan başlık ve sekme de değişir, kaldırılınca bilgisi kaybolmaz. Aynı ad, boş ad, boş sekme ve sınır aşımı yerinde söylenir. (A1; ekranda B, C)
 - [ ] **D12** Sürükleme, listeler, klavye, telefon (375 piksel) ve ekran okuyucu aynı sonucu verir. (D)
 - [ ] **D13** 110 alanlı türde düzenleme 1 saniyede açılır, taslakta her basış 0,2, özet ve kaydetme 1 saniyenin altındadır. Düzenlenmiş türde de kartın düzeni 0,3 saniyenin altındadır (K10 korunur). (A2'de sunucu, D'de tarayıcı)
-- [ ] **D14** Katlama yalnız o kişinin o tarayıcısındadır, aynı bilgisayarda başkası girince görünmez; satır değişince ve sayfa yenilenince kalır. Katlı başlıkta bekleyen ve reddedilen değer görünür ve cevaplanır. (K)
+- [x] **D14** Katlama yalnız o kişinin o tarayıcısındadır, aynı bilgisayarda başkası girince görünmez; satır değişince ve sayfa yenilenince kalır. Katlı başlıkta bekleyen ve reddedilen değer görünür ve cevaplanır. (K: `card/folded-boxes.test.ts`, `card/card-panel.test.tsx` "a box that is folded", `card/card-lines.test.ts` "what stays of a folded box", `modules/table-card-folded.test.tsx`; tarayıcıda `e2e/tests/card.spec.ts`)
 
 **Bozma testleri:** `readyLayout` yalnız görüleni yazarsa D1 ve D5; dolu satır kuralı alan sayısını sormazsa D1; soldaki gizlenince söylenmeyen ad da gizlenirse D5; yazılmayan ad düşerse ya da kalkan sekmenin başlıkları atılırsa D2 ve D11; bugün olmayan ad yazılırken atılırsa ve "Ek alanlar" kapatılabilirse D3; kartın başındaki alanlar ya da `own_links` kapalıyı sormazsa D4; görülmeyen ad olmayandan başka ret alırsa D5; kapı `roles` yerine `record` olursa D6; göç işlevi `fields` farkına izin verirse ve geri alma üst belgeyi sormazsa D7; `withoutColumn` sorulmazsa ve `definition_changed` sonrası özet atlanırsa D8; panel açılırken kutudaki yazılmazsa D9; anahtarda kişi olmazsa ve `held` sorulmazsa D14 düşmelidir.
 

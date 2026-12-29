@@ -143,6 +143,39 @@ export function boxesToDraw(
   })
 }
 
+/**
+ * What stays of a box that is folded: the values that wait for this person, where they are written; null: nothing. A
+ * value may stand in another box too, where nobody can answer it.
+ */
+export function heldIn(box: DrawnBox, held: ReadonlySet<string>): DrawnBox | null {
+  switch (box.kind) {
+    case 'facts':
+    case 'links':
+    case 'places': {
+      const fields = box.fields.filter(({ path, write }) => write !== undefined && held.has(path))
+      return fields.length === 0 ? null : { ...box, fields }
+    }
+    case 'group': {
+      const rows = box.rows.map((row) => ({
+        ...row,
+        without: box.columns
+          .filter(({ path, write }) => write === undefined || !held.has(`${row.item}.${path}`))
+          .map(({ path }) => path),
+      }))
+      const columns = box.columns.filter(({ path }) =>
+        rows.some(({ without }) => !without.includes(path)),
+      )
+      if (columns.length === 0) return null
+      const own = rows.filter(({ without }) => without.length < box.columns.length)
+      return { ...box, columns, rows: own }
+    }
+    case 'rows':
+    case 'linked':
+    case 'history':
+      return null
+  }
+}
+
 /** Whether one of the values of the box is pressed to be changed. */
 export function hasPressed(box: DrawnBox, isPressed: (path: string) => boolean): boolean {
   if (box.kind === 'group')
@@ -211,18 +244,27 @@ export function tabCount(
 export const readsLinked = ({ tabs }: CardLayout): boolean =>
   tabs.some(({ boxes }) => boxes.some(({ kind }) => kind === 'linked'))
 
-/** The tab with the value: of a cell of a group the path is `<item>.<path>`. */
-export const tabWith = ({ tabs }: CardLayout, path: string): CardTab | undefined =>
-  tabs.find(({ boxes }) =>
-    boxes.some((box) => {
-      if (box.kind === 'group')
-        return box.rows.some(({ item }) =>
-          box.columns.some((column) => `${item}.${column.path}` === path),
-        )
-      if (box.kind !== 'facts' && box.kind !== 'places' && box.kind !== 'links') return false
-      return box.fields.some((field) => field.path === path && field.write !== undefined)
-    }),
-  )
+/** The value is written in the box: of a cell of a group the path is `<item>.<path>`. */
+function isWrittenIn(box: CardBox, path: string): boolean {
+  if (box.kind === 'group')
+    return box.rows.some(({ item }) =>
+      box.columns.some((column) => `${item}.${column.path}` === path),
+    )
+  if (box.kind !== 'facts' && box.kind !== 'places' && box.kind !== 'links') return false
+  return box.fields.some((field) => field.path === path && field.write !== undefined)
+}
+
+/** Where the value is written; undefined: nowhere on this card. */
+export function placeWith(
+  { tabs }: CardLayout,
+  path: string,
+): { readonly tab: string; readonly box: string } | undefined {
+  for (const tab of tabs) {
+    const box = tab.boxes.find((one) => isWrittenIn(one, path))
+    if (box !== undefined) return { tab: tab.id, box: box.id }
+  }
+  return undefined
+}
 
 /** The tab that is open: the chosen one, or the first where there is no such tab on this card. */
 export const openTab = ({ tabs }: CardLayout, chosen: string): CardTab | undefined =>

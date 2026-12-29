@@ -1,34 +1,50 @@
 import { useId, type ReactElement, type ReactNode } from 'react'
+import { ChevronDownIcon } from '../ui/icons.tsx'
+import type { Fold } from './folded-boxes.ts'
 
 export interface BoxProps {
-  /** Left out or empty: the box has no name of its own, or the tab has said it. */
-  readonly title?: string
   /** Beside the title. */
   readonly about?: string
   readonly children: ReactNode
 }
 
-/** A white box of the card with its heading. */
-export function Box({ title = '', about, children }: BoxProps): ReactElement {
+/** A white box of the card without a name of its own: it needs none, or the tab has said it. */
+export function Box({ about, children }: BoxProps): ReactElement {
+  return (
+    <div className="record-box">
+      {about === undefined ? null : (
+        <div className="record-box-head">
+          <span className="muted">{about}</span>
+        </div>
+      )}
+      {children}
+    </div>
+  )
+}
+
+export interface NamedBoxProps extends BoxProps {
+  readonly title: string
+  readonly fold: Fold
+  /** What is drawn under the name also while it is folded: values that wait for this person. */
+  readonly stays?: ReactNode
+}
+
+/** One with its heading, which is pressed to fold it: only the name is left. */
+export function NamedBox({ title, about, fold, stays, children }: NamedBoxProps): ReactElement {
   const headingId = useId()
-  if (title === '')
-    return (
-      <div className="record-box">
-        {about === undefined ? null : (
-          <div className="record-box-head">
-            <span className="muted">{about}</span>
-          </div>
-        )}
-        {children}
-      </div>
-    )
+  const { isFolded, onTurn } = fold
   return (
     <section className="record-box" aria-labelledby={headingId}>
-      <div className="record-box-head">
-        <h3 id={headingId}>{title}</h3>
-        {about === undefined ? null : <span className="muted">{about}</span>}
+      <div className="record-box-head is-named">
+        <h3 id={headingId}>
+          <button type="button" className="record-fold" aria-expanded={!isFolded} onClick={onTurn}>
+            {title}
+            <ChevronDownIcon />
+          </button>
+        </h3>
+        {about === undefined || isFolded ? null : <span className="muted">{about}</span>}
       </div>
-      {children}
+      {isFolded ? stays : children}
     </section>
   )
 }

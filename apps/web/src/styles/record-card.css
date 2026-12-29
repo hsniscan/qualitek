@@ -280,6 +280,58 @@
   font-size: var(--text-sm);
 }
 
+/* All of it is pressed to fold the box, as high as a finger needs it; the arrow stands at its end. */
+.record-box-head.is-named {
+  position: relative;
+  padding-block: 0;
+  padding-right: calc(var(--space-4) + 28px);
+}
+
+.record-box-head.is-named .muted {
+  padding-bottom: var(--space-2);
+}
+
+.record-fold {
+  min-height: 44px;
+  margin-inline: calc(-1 * var(--space-2));
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.record-fold::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+  content: '';
+}
+
+/* The box would cut off what stands out of it. */
+.record-fold:focus-visible {
+  outline-offset: -3px;
+}
+
+.record-fold .icon {
+  position: absolute;
+  top: 14px;
+  right: var(--space-4);
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-2);
+}
+
+.record-fold:hover .icon {
+  color: var(--color-text);
+}
+
+.record-fold[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+
 .record-note {
   margin: 0;
   padding: var(--space-3) var(--space-4);

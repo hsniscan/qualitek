@@ -226,6 +226,26 @@ test('beside the table: it goes with the row, and the table is used as before', 
     await expect(page.locator('.grid-body [data-row="30"]')).toBeVisible()
     await says(page, 30, 'Diameter', '16 in')
   })
+
+  await test.step('a box they have folded has only its name, in the next row and after a reload (D14)', async () => {
+    await pressCardButton(page, 30)
+    const [name, rest] = ['Fabrication', 'Öteki bilgiler']
+    const facts = (title: string): Locator =>
+      anyCard(page).getByRole('region', { name: title, exact: true }).locator('.record-facts')
+    await expect(facts(name)).toBeVisible()
+    // With the arrow, at the other end of its heading.
+    const head = anyCard(page).locator('.record-box-head').filter({ hasText: name })
+    await head.click({ position: { x: ((await head.boundingBox())?.width ?? 0) - 24, y: 22 } })
+    await expect(button(anyCard(page), name)).toBeFocused()
+    await button(anyCard(page), 'Sonraki kayıt').click()
+    await expect(fact(beside(page, second), 'Isometric')).toBeVisible()
+    await expect(facts(name)).toHaveCount(0)
+    await page.reload()
+    await expect(fact(beside(page, second), 'Isometric')).toBeVisible()
+    await expect(facts(rest)).toBeVisible()
+    await expect(facts(name)).toHaveCount(0)
+    await expect(button(anyCard(page), name)).toHaveAttribute('aria-expanded', 'false')
+  })
 })
 
 test('a linked record is opened in the same card, and every way back leads where they were', async ({

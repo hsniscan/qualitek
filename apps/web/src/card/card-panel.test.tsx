@@ -52,6 +52,7 @@ const show = async (more: Partial<CardPanelProps> = {}): Promise<void> => {
 
 beforeEach(() => {
   vi.useFakeTimers()
+  window.localStorage.clear()
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -283,6 +284,64 @@ describe('the tab of a group with many rows', () => {
     server.record = () => given(treeRecord('1', { care: undefined }, { closed: ['care'] }))
     await show({ reader: server.reader() })
     expect(said(query('[role="tabpanel"]'))).toBe('KapalıGörmeye yetkiniz yok')
+  })
+})
+
+describe('a box that is folded (D14)', () => {
+  const isFolded = (title: string): boolean =>
+    box(title).querySelector('.record-fold')?.getAttribute('aria-expanded') === 'false'
+  const NAMES = [
+    ...['Bağlı olduğu kayıtlar', 'Bakıcılar', 'Yönler', 'Halkalar', 'Kuşlar'],
+    ...['Öteki bilgiler', 'Ek alanlar'],
+  ]
+
+  it('has only its name, whatever stands in it; whoever pressed it stays on it', async () => {
+    await show()
+    expect(boxes()).toEqual(NAMES)
+    for (const name of NAMES) {
+      expect(isFolded(name)).toBe(false)
+      await click(button(name))
+      expect(document.activeElement).toBe(button(name))
+      expect(said(box(name))).toBe(name)
+    }
+    expect(boxes()).toEqual(NAMES)
+    await click(button('Yönler'))
+    expect(rows(box('Yönler')).length).toBeGreaterThan(1)
+    expect(said(box('Halkalar'))).toBe('Halkalar')
+  })
+
+  it('is so on the next record, on a page that is opened later, and in the other tabs', async () => {
+    server.linked = () => given(linkedOf(linkedGroup('tree', 'graft_of', ['t9'])))
+    await show()
+    await click(button('Yönler'))
+    await show({ at: tree('2') })
+    await settle(NEXT_WAIT_MS)
+    expect(said(box('Yönler'))).toBe('Yönler')
+    await show({ tab: 'links' })
+    await click(button('Bu kayda bağlananlar'))
+    expect(said(box('Bu kayda bağlananlar'))).toBe('Bu kayda bağlananlar')
+    await show({ tab: 'history' })
+    await click(button('Değişiklikler'))
+    expect(said(box('Değişiklikler'))).toBe('Değişiklikler')
+    act(() => {
+      root.unmount()
+    })
+    root = createRoot(container)
+    await show()
+    expect(isFolded('Değişiklikler')).toBe(true)
+    await show({ tab: 'general' })
+    expect(NAMES.filter(isFolded)).toEqual(['Yönler'])
+  })
+
+  it('is not for the next person at the same computer', async () => {
+    await show()
+    await click(button('Yönler'))
+    server.card = () => given({ ...TREE_CARD, person: 'person-2' })
+    await show({ reader: { ...server.reader(), person: 'person-2' } })
+    expect(NAMES.filter(isFolded)).toEqual([])
+    server.card = () => given(TREE_CARD)
+    await show({ reader: server.reader() })
+    expect(NAMES.filter(isFolded)).toEqual(['Yönler'])
   })
 })
 

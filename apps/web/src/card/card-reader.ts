@@ -27,6 +27,7 @@ type IsWanted = () => boolean
 export interface CardReader {
   /** Who is signed in on this page. */
   readonly person: string
+  readonly projectId: string
   readonly layout: (type: string, isWanted: IsWanted) => Asked<CardLayout>
   readonly record: (at: CardAt, isWanted: IsWanted) => Asked<CardRecord>
   readonly linked: (at: CardAt, isWanted: IsWanted, page?: LinkedAsked) => Asked<LinkedRecords>
@@ -41,13 +42,12 @@ export interface CardReader {
 
 export interface CardReaderOptions extends Pick<
   CardReader,
-  'person' | 'onOutdated' | 'onOtherPerson'
+  'person' | 'projectId' | 'onOutdated' | 'onOtherPerson'
 > {
   readonly records: Pick<
     RecordsClient,
     'card' | 'cardRecord' | 'linkedRecords' | 'recordHistory' | 'options'
   >
-  readonly projectId: string
   /** Of the definition the table on screen is drawn from. */
   readonly stamp: string
   /** The place of all questions but lists (session/write-desk.ts). */
@@ -80,7 +80,7 @@ export function createCardReader(options: CardReaderOptions): CardReader {
   }
 
   return {
-    ...{ person, onOutdated, onOtherPerson },
+    ...{ person, projectId, onOutdated, onOtherPerson },
     layout: (type, isWanted) => {
       const known = layouts.get(type)
       if (known !== undefined) return Promise.resolve({ kind: 'read', data: known })
