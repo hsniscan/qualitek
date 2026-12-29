@@ -16,7 +16,7 @@ import {
   tie,
   WIDE,
 } from '../src/record-card.ts'
-import { deleteRecord, register } from '../src/requests.ts'
+import { addParty, addRecord, deleteRecord, register } from '../src/requests.ts'
 import { button, expectPath, link, signIn } from '../src/screens.ts'
 import { cell, cellBox, saved, says, status, table, typeAt } from '../src/weld-cells.ts'
 import { numbersOf } from '../src/weld-log.ts'
@@ -444,4 +444,33 @@ test('on a phone it has the whole screen, and the back button closes it', async 
     await expect(table(page)).toBeVisible()
     await says(page, 0, 'Diameter', '2 in')
   })
+})
+
+test('the owner of a WPS is written on its card, and the main contractor is asked about first', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner, project, address } = await cardLog(visitor, installation, { name: 'Pelin Örnek' })
+  const { page } = owner
+  await addParty(owner, project, 'Ana Yüklenici', 'main_contractor')
+  const company = await addParty(owner, project, 'Taşeron C', 'subcontractor')
+  const wps = await addRecord(owner, project, 'wps', {
+    ...{ wps_no: 'WPS-07', owner: company, process: ['gtaw'], status: 'approved' },
+  })
+  await page.goto(`${address}/weld_log_grid/r/wps/${wps}`)
+  const card = anyCard(page)
+  const value = fact(card, 'Sahibi').locator('.record-change')
+  await expect(value).toHaveText('Taşeron C')
+  await value.click()
+  await page.keyboard.press('Control+A')
+  await page.keyboard.type('Ana Yüklenici')
+  await page.keyboard.press('Enter')
+  await expect(card.locator('.record-refused')).toHaveText('Ana Yüklenici')
+  await page.reload()
+  await expect(value).toBeVisible()
+  await expect(card.locator('.record-refused')).toHaveText('Ana Yüklenici')
+  await button(card, 'Bütün taraflar görsün').click()
+  await expect(card.locator('.record-refused')).toHaveCount(0)
+  await page.reload()
+  await expect(value).toHaveText('Ana Yüklenici')
 })
