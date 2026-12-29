@@ -578,8 +578,9 @@
 }
 
 :is(td, .record-note) .record-edit .cell-box {
-  top: -9px;
-  height: calc(100% + 18px);
+  top: -8px;
+  height: calc(100% + 15px);
+  min-height: 37px;
 }
 
 .record-edit .cell-box.is-long {
@@ -599,7 +600,7 @@
   position: absolute;
   z-index: 2;
   top: 0;
-  left: calc(100% + var(--space-2));
+  left: calc(100% + var(--space-3));
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -610,6 +611,16 @@
   font-weight: var(--weight-semibold);
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* It stands where the pencil would. */
+.record-change:has(+ .record-sign) {
+  margin-right: calc(-1 * var(--space-2));
+  padding-right: var(--space-2);
+}
+
+.record-change:has(+ .record-sign) .icon {
+  display: none;
 }
 
 .record-sign .icon {

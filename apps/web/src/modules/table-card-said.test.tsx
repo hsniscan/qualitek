@@ -524,6 +524,32 @@ describe('over the whole screen', () => {
     expect(foot()).toContain('Geri alındı')
     expect(value('note')?.textContent).toContain('not 0')
   })
+
+  it('asks over the card before a press on it deletes the record, once', async () => {
+    onScreen(WIDE)
+    await openCard(server)
+    const cell = document.querySelector<HTMLElement>('.grid-body [data-row="0"] [data-column="1"]')
+    await click(cell as HTMLElement)
+    await click(button('Satır işlemleri', document))
+    await click(button('Sil', document))
+    // Such a button takes no press at first.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1000)))
+    await click(button('Kaydı sil', document))
+    await later()
+    await click(button('Geri al, Ctrl+Z', document))
+    await later()
+    // It is heard of with whatever is drawn next.
+    onScreen(700)
+    await click(card().querySelectorAll<HTMLElement>('[role="tab"]')[1] as HTMLElement)
+    await later()
+    expect(card().tagName).toBe('DIALOG')
+    await click(button('Yinele, Ctrl+Y', card()))
+    await later()
+    const open = [...document.querySelectorAll('dialog[open]:not(.record-card)')]
+    expect(open).toHaveLength(1)
+    expect(open[0]?.textContent).toContain('silinsin mi')
+    expect(server.gone.has(0)).toBe(false)
+  })
 })
 
 describe('before a table nobody writes in', () => {
