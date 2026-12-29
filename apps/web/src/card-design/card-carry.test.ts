@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { named } from '../test/fixtures.ts'
 import type { CardDesign } from '../api/card-design-client.ts'
+import {
+  withEdited,
+  withName,
+  withOff,
+  withoutBox,
+  withPlaced,
+  withShifted,
+  type Editing,
+} from './box-draft.ts'
 import { carriedDraft } from './card-carry.ts'
 import {
   draftOf,
@@ -191,5 +200,106 @@ describe('a draft on a card that has become another one', () => {
       return one.id === now(PLACE) ? box(one.id, 'Yeri', ['shaft', 'floor', 'hall', 'load']) : one
     })
     expect(isMoved(later, carriedDraft(DESIGN, later, draft).draft)).toBe(false)
+  })
+})
+
+describe('what was done to a box as a whole', () => {
+  const [CHECKS, DOORS] = [nth('tab', 1), nth('box', 3)]
+  const renamed = (name: string, draft = START): CardDraft => withName(draft, MAKING, name)
+  const boxIn = (draft: CardDraft, key: string): CardDraft['tabs'][number]['boxes'][number] => {
+    const found = draft.tabs.flatMap(({ boxes }) => boxes).find((one) => one.key === key)
+    if (found === undefined) throw new Error(`no ${key}`)
+    return found
+  }
+  /** Somebody else has hidden a field: it is another card, and the first one that was arranged. */
+  const HIDDEN = {
+    ...withBoxes(NOW, (one) => (one.id === 'rest' ? box('rest', null, ['load', 'speed']) : one)),
+    hidden: [...DESIGN.hidden, ...(DESIGN.tabs[0]?.boxes[3]?.fields.slice(2) ?? [])],
+  }
+  const labels = (all: readonly { readonly label: unknown }[]): unknown =>
+    all.map(({ label }) => label)
+
+  it('goes over: its name, that it is closed, and where it stands; the rest is as they have it', () => {
+    const mine = withPlaced(withOff(renamed('İmalat'), DOORS, true), MAKING, CHECKS, null)
+    const { draft, lost, lostBoxes } = carriedDraft(DESIGN, HIDDEN, withShifted(mine, 'rest', -1))
+    expect([lost, lostBoxes]).toEqual([[], []])
+    expect(shape(draft)).toEqual([
+      [
+        'general',
+        `${now(PLACE)}: hall shaft floor`,
+        'rest: load speed',
+        `${now(DOORS)}: doors`,
+        'custom: paint',
+      ],
+      [now(CHECKS), 'İmalat: built maker', `${now(nth('box', 4))}: checks`],
+      'hidden: old_no colour',
+    ])
+    expect([DOORS, MAKING].map((key) => boxIn(draft, now(key)).isOff)).toEqual([true, false])
+  })
+  it('is removed there too, with what has come into it since', () => {
+    const later = withBoxes(NOW, (one) =>
+      one.id === now(MAKING) ? box(one.id, 'Yapım', ['built', 'maker', 'new_one']) : one,
+    )
+    const { draft } = carriedDraft(DESIGN, later, withoutBox(DESIGN, START, MAKING))
+    expect(draft.tabs[0]?.boxes.map(({ key }) => key)).not.toContain(now(MAKING))
+    expect(boxIn(draft, 'rest').fields.toSorted()).toEqual([
+      ...['built', 'colour', 'load', 'maker', 'new_one', 'speed'],
+    ])
+  })
+  it('a new one may be called what one was called that they have removed', () => {
+    const editing: Editing = {
+      ...{ key: null, called: null, name: 'Yapım', tab: 'general', after: PLACE, isOff: true },
+      ...{ fields: ['load'], isTouched: true },
+    }
+    const mine = withEdited(DESIGN, withoutBox(DESIGN, START, MAKING), editing).draft
+    const { draft } = carriedDraft(DESIGN, HIDDEN, mine)
+    const made = draft.tabs[0]?.boxes[1]
+    expect(made).toMatchObject({ id: null, name: 'Yapım', isOff: true, fields: ['load'] })
+    expect(boxIn(draft, 'rest').fields).toEqual(['speed', 'built', 'maker'])
+  })
+  it('is told of where the box is gone, or cannot be called so any more', () => {
+    const gone = withBoxes(HIDDEN, (one) => {
+      if (one.id === now(MAKING)) return null
+      return one.id === 'rest' ? box('rest', null, ['load', 'speed', 'built', 'maker']) : one
+    })
+    const lost = carriedDraft(DESIGN, gone, renamed('İmalat'))
+    expect([labels(lost.lostBoxes), isMoved(gone, lost.draft)]).toEqual([[named('Yapım')], false])
+    const same = withBoxes(HIDDEN, (one) =>
+      one.id === now(PLACE) ? { ...one, label: named('İmalat') } : one,
+    )
+    const { draft, lostBoxes } = carriedDraft(DESIGN, same, renamed('İmalat'))
+    expect([boxIn(draft, now(MAKING)).name, labels(lostBoxes)]).toEqual([null, [named('Yapım')]])
+  })
+  it('is no change where somebody else has called it so in every language', () => {
+    const same = withBoxes(HIDDEN, (one) =>
+      one.id === now(MAKING) ? { ...one, label: { tr: 'İmalat', en: 'İmalat' } } : one,
+    )
+    // It is found by what is called so before: by its id.
+    const from = withBoxes(NOW, (one) => one)
+    const { draft } = carriedDraft(from, same, withName(draftOf(from), now(MAKING), 'İmalat'))
+    expect(isMoved(same, draft)).toBe(false)
+  })
+  it('is nothing any more once all of it is there: the answer was lost', () => {
+    const mine = withPlaced(renamed('İmalat'), MAKING, CHECKS, null)
+    const [general, checks] = NOW.tabs
+    if (general === undefined || checks === undefined) throw new Error('no tabs')
+    const made = box('box_beef', null, ['built', 'maker'])
+    const later = {
+      ...NOW,
+      tabs: [
+        { ...general, boxes: general.boxes.filter(({ id }) => id !== now(MAKING)) },
+        { ...checks, boxes: [{ ...made, label: { tr: 'İmalat', en: 'İmalat' } }, ...checks.boxes] },
+      ],
+    }
+    const { draft, lostBoxes } = carriedDraft(DESIGN, later, mine)
+    expect([isMoved(later, draft), lostBoxes]).toEqual([false, []])
+  })
+  it('keeps a new one that nothing is in yet', () => {
+    const editing: Editing = {
+      ...{ key: null, called: null, name: 'Boş', tab: 'general', after: null, isOff: false },
+      ...{ fields: [], isTouched: true },
+    }
+    const { draft } = carriedDraft(DESIGN, HIDDEN, withEdited(DESIGN, START, editing).draft)
+    expect(draft.tabs[0]?.boxes[0]).toMatchObject({ name: 'Boş', fields: [] })
   })
 })

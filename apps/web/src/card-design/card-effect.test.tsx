@@ -108,6 +108,90 @@ describe('the summary', () => {
     )
     expect(all).toContain('kalkan başlık: Gözle kontrol.|Boş kaldığı için kalkan sekme: Kontrol.')
   })
+  it('says of a box that is closed that its place and what is in it stay, and tells it from hiding', () => {
+    const all = said({
+      boxes: { ...boxes, closed: [{ ...PLACE, off: true }], opened: [NEW] },
+      fields: { ...fields, hidden: [field('load')] },
+      withoutColumn: [field('hall'), field('load')],
+    })
+    expect(all.slice(0, 5)).toEqual([
+      'Herkes için kapatılan başlık',
+      'Yeri. Başlık da altındakiler de kimsenin kartında görünmez. Yeri ve içi durur; “Kartı düzenle”den açınca aynen gelir.',
+      // Each where it is said why nobody sees it.
+      'Hiçbir tabloda sütunu olmayanlar: Alan hall. Ne tabloda ne kartta görünürler; bu ekrandan yeniden gösterebilirsiniz.',
+      ...[
+        'Herkes için açılan başlık',
+        'Ölçüler. Görme yetkisi olan herkesin kartında yeniden görünür.',
+      ],
+    ])
+    expect(all).toContain('Kartta gizlenen 1 alan')
+    expect(all.join(' ')).toContain('Hiçbir tabloda sütunu olmayanlar: Alan load.')
+    expect(all.join(' ')).not.toContain('sonradan gelen')
+  })
+  it('says of "Öteki bilgiler" that what comes to it later is not on the card either', () => {
+    expect(said({ boxes: { ...boxes, closed: [{ ...REST, off: true }] } })[1]).toContain(
+      '“Öteki bilgiler” kapalıyken bu başlığa sonradan gelen alanlar da kartta görünmez.',
+    )
+  })
+  it('says of a box that is removed where what was in it goes, and whether anybody sees it there', () => {
+    const [custom, off] = [
+      { ...REST, id: 'custom' },
+      { ...REST, off: true as const },
+    ]
+    const gone = (to: typeof REST): readonly string[] =>
+      said({
+        boxes: { ...boxes, removed: [PLACE] },
+        fields: {
+          ...fields,
+          moved: [
+            ...['hall', 'shaft'].map((name) => ({ ...field(name), from: PLACE, to })),
+            { ...field('paint'), from: PLACE, to: custom },
+          ],
+        },
+      })
+    expect(gone(REST).slice(0, 2)).toEqual([
+      'Kaldırılan başlık',
+      'Yeri. İçindeki 2 bilgi “Öteki bilgiler”e geçer. İçindeki 1 eklenmiş sütun “Ek alanlar”a geçer.',
+    ])
+    expect(gone(off)[1]).toContain(
+      '“Öteki bilgiler” herkes için kapalı: oraya geçenler kimsenin kartında görünmez.',
+    )
+  })
+  it('says what is called otherwise, a tab that is called after its box as well', () => {
+    const all = said({
+      tabs: { ...tabs, renamed: [{ ...NEW_TAB, was: named('Muayene') }] },
+      boxes: {
+        ...boxes,
+        renamed: [
+          { ...PLACE, was: named('Konum') },
+          { ...NEW, was: null },
+        ],
+      },
+    })
+    expect(all.slice(0, 4)).toEqual([
+      ...['Adı değişenler', '“Konum” başlığının yeni adı: “Yeri”.'],
+      ...[
+        'Adı olmayan bir başlığa ad verilir: “Ölçüler”.',
+        '“Muayene” sekmesinin yeni adı: “Kontrol”.',
+      ],
+    ])
+  })
+  it('says where a box goes: to another tab, or elsewhere in its own', () => {
+    const all = said({
+      boxes: {
+        ...boxes,
+        moved: [
+          { ...FIRST, from: GENERAL, after: null },
+          { ...PLACE, from: GENERAL, after: REST },
+        ],
+      },
+    })
+    expect(all.slice(0, 3)).toEqual([
+      'Yeri değişen başlıklar',
+      '“Gözle kontrol” başlığı Kontrol sekmesine geçer, en üstte durur.',
+      '“Yeri” başlığı Genel sekmesinde yer değiştirir, “Öteki bilgiler” başlığının altında durur.',
+    ])
+  })
   it('says it in English too', () => {
     const all = said({ fields: { ...fields, hidden: [field('load')] } }, 'en')
     expect(all[0]).toBe('1 field hidden from the card')
@@ -133,6 +217,21 @@ describe('the texts', () => {
     )
     expect(countsText(effect, 'en')).toContain('2 sections added, 1 field moved')
     expect(countsText(EFFECT, 'tr')).toBe('')
+  })
+  it('count each thing that was done to a box, and a new one that is closed only as new', () => {
+    const off = { ...PLACE, off: true as const }
+    const effect: CardEffect = {
+      ...EFFECT,
+      tabs: { ...tabs, removed: [NEW_TAB], renamed: [{ ...NEW_TAB, was: null }] },
+      boxes: {
+        ...{ added: [{ ...NEW, off: true }], removed: [FIRST], opened: [REST] },
+        ...{ closed: [off, { ...NEW, off: true }], renamed: [{ ...PLACE, was: null }] },
+        moved: [{ ...PLACE, from: GENERAL, after: null }],
+      },
+    }
+    expect(countsText(effect, 'tr')).toBe(
+      '1 başlık eklendi, 1 sekme kalktı, 1 başlık kaldırıldı, 1 başlık kapatıldı, 1 başlık açıldı, 1 başlığın adı değişti, 1 sekmenin adı değişti, 1 başlığın yeri değişti.',
+    )
   })
   it('have the same places to fill in in both languages', () => {
     const holes = (text: string): readonly string[] => (text.match(/\{\w+\}/g) ?? []).toSorted()

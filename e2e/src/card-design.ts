@@ -49,6 +49,17 @@ export async function intoNewBox(page: Page, names: readonly string[], box: stri
   await button(designer(page), 'Tamam').click()
   await expect(boxOf(page, box)).toBeVisible()
 }
+/** Whether a box is on the card of anybody; on the page of the box as well. */
+export const onCard = (page: Page, box: string): Locator =>
+  designer(page).getByRole('switch', { name: `${box} başlığı kartta görünsün`, exact: true })
+/** The page of a box that is there already. */
+export async function editBox(page: Page, box: string): Promise<void> {
+  await button(designer(page), `Düzenle: ${box}`).click()
+  await expect(pageOf(page)).toHaveText('Başlığı düzenle')
+}
+/** What is over each part of the card, from the top. */
+export const headingsOf = async (page: Page): Promise<readonly string[]> =>
+  anyCard(page).getByRole('tabpanel').getByRole('heading').allTextContents()
 export async function toSummary(page: Page): Promise<void> {
   await button(designer(page), 'Devam').click()
   await expect(pageOf(page)).toHaveText('Kaydetmeden önce')

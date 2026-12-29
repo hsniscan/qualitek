@@ -25,6 +25,13 @@ function byBox<T extends { readonly to: Box }>(
   }))
 }
 
+/** What is on the card no more because its box was removed: where it goes. */
+function goneFrom(box: Box, moved: readonly Moved[]): Readonly<Record<'rest' | 'custom', number>> {
+  const to = (id: string): number =>
+    moved.filter((one) => one.from.id === box.id && one.to.id === id).length
+  return { rest: to('rest'), custom: to('custom') }
+}
+
 /** What the card will be like, and for whom: read before it is saved (decision 0032, D8). */
 export function CardEffectPage({ effect, ...words }: Words & { effect: CardEffect }): ReactElement {
   const { locale } = words
@@ -43,6 +50,7 @@ export function CardEffectPage({ effect, ...words }: Words & { effect: CardEffec
       {`: ${names(arriving.filter(({ to }) => to.id === box.id))}.`}
     </p>
   )
+  const nameOf = (box: Pick<Box, 'id' | 'label'>): string => boxText(box.id, box, locale)
   const newTabs = new Set(tabs.added.map(({ id }) => id))
   const newBoxes = new Set(boxes.added.map(({ id }) => id))
   const alone = boxes.added.filter(({ tab }) => !newTabs.has(tab.id))
@@ -56,11 +64,22 @@ export function CardEffectPage({ effect, ...words }: Words & { effect: CardEffec
     })),
   ]
   const closed = byBox([
-    ...fields.moved.filter(({ from, to }) => to.off === true && from.off !== true),
+    ...fields.moved.filter(
+      ({ from, to }) => to.off === true && from.off !== true && from.id !== to.id,
+    ),
     ...fields.shown.filter(({ to }) => to.off === true),
   ])
   const shown = fields.shown.filter(({ to }) => to.off !== true)
-  const opened = fields.moved.filter(({ from, to }) => from.off === true && to.off !== true)
+  const opened = fields.moved.filter(
+    ({ from, to }) => from.off === true && to.off !== true && from.id !== to.id,
+  )
+  // What was in it goes back among the rest; the others have gone empty by moving what was in them.
+  const isRemoved = (box: Box): boolean => {
+    const { rest, custom } = goneFrom(box, fields.moved)
+    return rest + custom > 0
+  }
+  const removed = boxes.removed.filter(isRemoved)
+  const emptied = boxes.removed.filter((box) => !isRemoved(box))
   // Of what is on the card no more: hidden, or in a box that is closed.
   const hiddenNames = new Set(fields.hidden.map(({ name }) => name))
   const unseen = (isHidden: boolean): ReactElement | null => {
@@ -78,7 +97,11 @@ export function CardEffectPage({ effect, ...words }: Words & { effect: CardEffec
             <div key={tab.id} className="card-new-tab">
               <p>
                 <b>{tabText(tab, locale)}</b>
-                {say('effect_tab_text')}
+                {say(
+                  boxes.added.some((box) => box.tab.id === tab.id)
+                    ? 'effect_tab_text'
+                    : 'effect_tab_only',
+                )}
               </p>
               {boxes.added.filter((box) => box.tab.id === tab.id).map((box) => newBox(box))}
             </div>
@@ -88,6 +111,82 @@ export function CardEffectPage({ effect, ...words }: Words & { effect: CardEffec
       {alone.length === 0 ? null : (
         <Part title={say('effect_box')}>
           {alone.map((box) => newBox(box, say('effect_box_in', params(box))))}
+        </Part>
+      )}
+      {boxes.closed.length === 0 ? null : (
+        <Part title={say('effect_box_off')}>
+          {boxes.closed.map((box) => (
+            <p key={box.id}>
+              <b>{nameOf(box)}</b>. {say('effect_box_off_text')}
+              {box.id === 'rest' ? ` ${say('effect_rest_off')}` : ''}
+            </p>
+          ))}
+          {unseen(false)}
+        </Part>
+      )}
+      {boxes.opened.length === 0 ? null : (
+        <Part title={say('effect_box_on')}>
+          {boxes.opened.map((box) => (
+            <p key={box.id}>
+              <b>{nameOf(box)}</b>. {say('effect_box_on_text')}
+            </p>
+          ))}
+        </Part>
+      )}
+      {removed.length === 0 ? null : (
+        <Part title={say('effect_box_gone')}>
+          {removed.map((box) => {
+            const { rest, custom } = goneFrom(box, fields.moved)
+            const isUnseen = fields.moved.some(
+              ({ from, to }) => from.id === box.id && to.id === 'rest' && to.off === true,
+            )
+            return (
+              <p key={box.id}>
+                <b>{nameOf(box)}</b>.
+                {rest === 0 ? '' : ` ${sayCount(locale, 'effect_gone_rest', rest)}`}
+                {custom === 0 ? '' : ` ${sayCount(locale, 'effect_gone_custom', custom)}`}
+                {isUnseen ? ` ${say('effect_gone_unseen')}` : ''}
+              </p>
+            )
+          })}
+        </Part>
+      )}
+      {boxes.renamed.length + tabs.renamed.length === 0 ? null : (
+        <Part title={say('effect_renamed')}>
+          {boxes.renamed.map((box) => (
+            <p key={box.id}>
+              {say(
+                box.was === null && box.id !== 'parents' ? 'effect_box_named' : 'effect_box_name',
+                {
+                  was: boxText(box.id, { label: box.was }, locale),
+                  name: nameOf(box),
+                },
+              )}
+            </p>
+          ))}
+          {tabs.renamed.map((tab) => (
+            <p key={tab.id}>
+              {say('effect_tab_name', {
+                was: tabText({ label: tab.was }, locale),
+                name: tabText(tab, locale),
+              })}
+            </p>
+          ))}
+        </Part>
+      )}
+      {boxes.moved.length === 0 ? null : (
+        <Part title={say('effect_placed')}>
+          {boxes.moved.map((box) => (
+            <p key={box.id}>
+              {say(box.from.id === box.tab.id ? 'effect_box_within' : 'effect_box_to', {
+                ...params(box),
+                place:
+                  box.after === null
+                    ? say('effect_place_first')
+                    : say('effect_place_under', { name: nameOf(box.after) }),
+              })}
+            </p>
+          ))}
         </Part>
       )}
       {moves.length === 0 ? null : (
@@ -128,7 +227,7 @@ export function CardEffectPage({ effect, ...words }: Words & { effect: CardEffec
               {names(own)}. {say('effect_closed_text', params(box))}
             </p>
           ))}
-          {unseen(false)}
+          {boxes.closed.length === 0 ? unseen(false) : null}
         </Part>
       )}
       {opened.length === 0 ? null : (
@@ -138,14 +237,12 @@ export function CardEffectPage({ effect, ...words }: Words & { effect: CardEffec
           </p>
         </Part>
       )}
-      {tabs.removed.length + boxes.removed.length === 0 ? null : (
+      {tabs.removed.length + emptied.length === 0 ? null : (
         <Part title={say('effect_removed')}>
-          {boxes.removed.length === 0 ? null : (
+          {emptied.length === 0 ? null : (
             <p>
               {say('effect_removed_boxes', {
-                names: boxes.removed
-                  .map((box) => boxText(box.id, box, locale))
-                  .join(words.t('list_separator')),
+                names: emptied.map(nameOf).join(words.t('list_separator')),
               })}
             </p>
           )}

@@ -37,7 +37,7 @@ export type Arrangeable = Pick<CardDesign, 'tabs' | 'hidden'>
 type Label = DesignField['label']
 
 export const GENERAL = 'general'
-const REST = 'rest'
+export const REST = 'rest'
 /** The two that are always there, and whose order is that of the table. */
 export const isOpenBox = (key: string): boolean => key === REST || key === 'custom'
 
@@ -194,6 +194,20 @@ export function namesOf(
   return Object.values(told.find((one) => one.id === id)?.label ?? {}).map(looks)
 }
 
+/** What is wrong with a name that is given; `others`: what everything beside it is called. */
+export function wrongAmong(
+  at: WrongNaming['at'],
+  name: string,
+  others: readonly (readonly string[])[],
+): WrongNaming | null {
+  const wrong = wrongName(name)
+  if (wrong?.at === 'label') return { at, rule: wrong.rule }
+  if (FIXED.has(looks(name))) return { at, rule: 'fixed' }
+  return others.some((all) => all.includes(looks(name))) ? { at, rule: 'same' } : null
+}
+/** How many boxes are asked for: what is empty by then is not. */
+export const boxCount = (draft: CardDraft): number => boxesIn({ tabs: keptOf(draft) }).length
+
 /** With a new box in which the chosen ones are, and with a tab for it where that is new too; `wrongIn`: whether it can be. */
 export const withNew = (
   design: Arrangeable,
@@ -216,42 +230,41 @@ export function wrongIn(
   naming: Naming,
 ): WrongNaming | null {
   const { tab: key, tabName, boxName } = naming
-  const wrongAt = (
-    at: WrongNaming['at'],
-    name: string,
-    others: readonly (readonly string[])[],
-  ): WrongNaming | null => {
-    const wrong = wrongName(name)
-    if (wrong?.at === 'label') return { at, rule: wrong.rule }
-    if (FIXED.has(looks(name))) return { at, rule: 'fixed' }
-    return others.some((all) => all.includes(looks(name))) ? { at, rule: 'same' } : null
-  }
   const tabs = draft.tabs.map((tab) => namesOf(design.tabs, tab))
   const beside = draft.tabs.find((tab) => tab.key === key)?.boxes ?? []
   const boxes = beside.map((box) => namesOf(boxesIn(design), box))
   const wrong =
-    (key === null ? wrongAt('tab', tabName, tabs) : null) ?? wrongAt('box', boxName, boxes)
+    (key === null ? wrongAmong('tab', tabName, tabs) : null) ?? wrongAmong('box', boxName, boxes)
   if (wrong !== null) return wrong
-  // What is empty by then is not asked for.
-  const next = shownCard(design, withNew(design, draft, names, naming)).tabs.filter(
-    ({ isEmpty }) => !isEmpty,
-  )
-  if (key === null && next.length > MOST_TABS) return { at: 'tab', rule: 'many' }
-  const count = boxesIn({ tabs: next }).filter(({ isEmpty }) => !isEmpty).length
-  return count > MOST_BOXES ? { at: 'box', rule: 'many' } : null
+  const next = withNew(design, draft, names, naming)
+  if (key === null && keptOf(next).length > MOST_TABS) return { at: 'tab', rule: 'many' }
+  return boxCount(next) > MOST_BOXES ? { at: 'box', rule: 'many' } : null
 }
 
 // ----------------------------------------------------------------------------- what is asked for
+/** What is saved of it: what nothing is in goes, but for the first tab and the two that are always there. */
+export const keptOf = ({ tabs }: Pick<CardDraft, 'tabs'>): readonly DraftTab[] =>
+  tabs
+    .map((tab) => ({
+      ...tab,
+      boxes: tab.boxes.filter(({ key, fields }) => isOpenBox(key) || fields.length > 0),
+    }))
+    .filter(({ key, boxes }) => key === GENERAL || boxes.length > 0)
+/** The fields of a box as they are saved: where the order is that of the table, it is none of the draft. */
+export const orderIn = ({ key, fields }: DraftBox): readonly string[] =>
+  isOpenBox(key) ? fields.toSorted() : fields
+
 /** Whether anything would be another for anybody: a box nothing is in is no change, nor is an order the table has. */
 export function isMoved(design: Arrangeable, draft: CardDraft): boolean {
-  const before = draftOf(design)
-  const was = placesIn(before)
-  if ([...placesIn(draft)].some(([name, key]) => was.get(name) !== key)) return true
-  const boxes = boxesIn(before)
-  return boxesIn(draft).some(({ key, fields }) => {
-    const own = boxes.find((box) => box.key === key)?.fields ?? []
-    return !isOpenBox(key) && fields.some((name, at) => own[at] !== name)
-  })
+  const told = (one: CardDraft): string =>
+    JSON.stringify([
+      keptOf(one).map((tab) => [
+        ...[tab.key, tab.name],
+        tab.boxes.map((box) => [box.key, box.name, box.isOff, orderIn(box)]),
+      ]),
+      one.hidden.toSorted(),
+    ])
+  return told(draftOf(design)) !== told(draft)
 }
 
 export const requestOf = ({ tabs, hidden }: CardDraft): CardRequest => ({

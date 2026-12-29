@@ -3,7 +3,7 @@ import type { CardDesign, DesignField } from '../api/card-design-client.ts'
 import { askPatiently } from '../modules/patience.ts'
 import type { AgreedDesk } from '../table-design/agreed-change.ts'
 import { isClosing } from '../table-design/design-desk.ts'
-import { carriedDraft } from './card-carry.ts'
+import { carriedDraft, type LostBox } from './card-carry.ts'
 import { chosenOf, draftOf, fieldsIn, isMoved } from './card-draft.ts'
 import type { CardRunOptions, CardSeen, Stage } from './card-state.ts'
 
@@ -11,11 +11,11 @@ import type { CardRunOptions, CardSeen, Stage } from './card-state.ts'
 // What is read anew never takes away what they have arranged: that is carried over to it.
 
 /** Where what they do is not disturbed: the card is read once there is nothing else to do. */
-const HELD: ReadonlySet<Stage> = new Set([...(['where', 'name', 'effect'] as const)])
+const HELD: ReadonlySet<Stage> = new Set([...(['where', 'name', 'box', 'effect'] as const)])
 
 const NOTHING_READ = {
-  ...{ design: null, draft: null, chosen: [], naming: null, effect: null, carried: null },
-  ...{ unread: null, done: null },
+  ...{ design: null, draft: null, chosen: [], naming: null, editing: null, effect: null },
+  ...{ carried: null, unread: null, done: null },
 } as const
 
 export interface CardDesk extends AgreedDesk {
@@ -85,16 +85,17 @@ export function createCardDesk(
     const { design: was, draft, stage, work, said } = state
     if (was === null || draft === null || !isMoved(was, draft)) return { draft: draftOf(design) }
     if (isSameCard(was, design)) return {}
-    const { draft: next, lost: now } = carriedDraft(was, design, draft)
+    const { draft: next, ...now } = carriedDraft(was, design, draft)
     const told = fieldsIn(design)
-    const names = new Set([...(state.carried ?? []), ...now].map(({ name }) => name))
+    const names = new Set([...(state.carried?.lost ?? []), ...now.lost].map(({ name }) => name))
     const lost: readonly DesignField[] = [...names].flatMap((name) => told.get(name) ?? [])
+    const lostBoxes: readonly LostBox[] = [...(state.carried?.lostBoxes ?? []), ...now.lostBoxes]
     // Where they wait it is said with what comes next.
     const isTold = stage === 'card' && work === null
     return {
       draft: next,
-      carried: isTold ? null : lost,
-      said: isTold ? { is: 'carried', lost, isAgain: false } : said,
+      carried: isTold ? null : { lost, lostBoxes },
+      said: isTold ? { is: 'carried', lost, lostBoxes, isAgain: false } : said,
     }
   }
   const show = (design: CardDesign): void => {
@@ -152,7 +153,7 @@ export function createCardDesk(
       set({ isReading: false })
     },
     toCard: (part = {}) => {
-      turnTo('card', { naming: null, effect: null, ...part })
+      turnTo('card', { naming: null, editing: null, effect: null, ...part })
       catchUp()
     },
     changed: () => {

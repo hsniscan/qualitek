@@ -51,7 +51,7 @@
 }
 
 .card-tab-head h3,
-.card-box-head h4 {
+.card-box-name h4 {
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -61,7 +61,7 @@
   font-weight: var(--weight-bold);
 }
 
-.card-box-head h4 {
+.card-box-name h4 {
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
 }
@@ -134,6 +134,136 @@
 .card-field span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* The name of a box and what is said of it, and what can be done with it at the end of the line. */
+.card-box-head {
+  flex-wrap: nowrap;
+  align-items: center;
+  min-height: 28px;
+}
+
+.card-box-name {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+}
+
+.card-box.is-faint h4 {
+  color: var(--color-text-2);
+}
+
+.card-tab-head .card-add {
+  margin-left: auto;
+}
+
+.card-tab-head .card-add::before {
+  content: '+ ' / '';
+}
+
+.card-arrange .button-quiet {
+  flex: none;
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.card-steps {
+  display: flex;
+  flex: none;
+}
+
+.card-steps .columns-button {
+  height: 28px;
+}
+
+.card-switch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.card-switch i {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: var(--radius-control);
+  background: var(--color-border-strong);
+}
+
+.card-switch i::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  content: '';
+}
+
+.card-switch[aria-checked='true'] i {
+  background: var(--color-accent);
+}
+
+.card-switch[aria-checked='true'] i::after {
+  right: 3px;
+  left: auto;
+}
+
+/* ---- The page of one box ---- */
+.card-page,
+.card-pick {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.card-page {
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.card-page-box {
+  gap: var(--space-3);
+}
+
+.card-page-box .field {
+  min-width: 0;
+  margin: 0;
+}
+
+.card-where-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-2);
+}
+
+.card-page-off {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.card-page-off p {
+  margin: 0;
+}
+
+.filter-panel:has(.card-page) .filter-panel-foot > .card-remove {
+  flex: 0 0 auto;
+  margin-right: auto;
+  color: var(--color-error);
 }
 
 /* ---- Where the chosen ones go ---- */
@@ -326,8 +456,15 @@
 
 @media (pointer: coarse) {
   .card-field,
-  .card-where button {
+  .card-where button,
+  .card-switch,
+  .card-arrange .button-quiet {
     min-height: 44px;
+  }
+
+  .card-steps .columns-button {
+    width: 44px;
+    height: 44px;
   }
 }
 
@@ -337,13 +474,23 @@
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+
+  .card-switch i {
+    border: 1px solid CanvasText;
+  }
+
+  .card-switch i::after {
+    background: CanvasText;
+  }
 }
 
 /* The two ways on stand at the end; only what saves takes the whole line. */
-.filter-panel.is-aside:has(:is(.card-arrange, .card-naming)) .filter-panel-foot {
+.filter-panel.is-aside:has(:is(.card-arrange, .card-naming, .card-page)) .filter-panel-foot {
   justify-content: flex-end;
 }
 
-.filter-panel.is-aside:has(:is(.card-arrange, .card-naming)) .filter-panel-foot > .button-primary {
+.filter-panel.is-aside:has(:is(.card-arrange, .card-naming, .card-page))
+  .filter-panel-foot
+  > .button-primary {
   flex: 0 0 auto;
 }

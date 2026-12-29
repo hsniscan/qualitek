@@ -78,19 +78,20 @@ describe('the page of the card', () => {
     })
     await openPanel()
     expect(boxes()).toEqual([
-      ...['Yeri: hall shaft floor', 'Yapım: built maker', 'Alan doors: '],
+      // What is in a closed one is not drawn: it is on nobody's card.
+      ...['Yeri: hall shaft floor', 'Yapım: ', 'Alan doors: '],
       ...['Öteki bilgiler: load speed colour', 'Ek alanlar: paint', 'Alan checks: ', ': old_no'],
     ])
     const said = words(panel())
     for (const text of [
-      ...['Genel sekmesi', 'Kontrol sekmesi', 'Yapımherkes için kapalı'],
+      ...['Genel sekmesi', 'Kontrol sekmesi', 'Yapım2 alan, herkes için kapalı'],
       ...['Alan doorstablo', 'Bütün olarak taşınır.', 'Karttan gizlenenler'],
       ...['3 alan, hiçbir başlığa konmayanlar', 'Projede eklenen sütunlar'],
     ])
       expect(said).toContain(text)
     expect(check('load').type).toBe('checkbox')
-    // What comes with the parts after this one.
-    for (const name of ['Düzenle', 'Başlık ekle', 'Sekme ekle']) expect(has(name)).toBe(false)
+    // What comes with the part after this one.
+    expect(has('Sekme ekle')).toBe(false)
   })
   it('says how many are chosen, and hides them', async () => {
     await openSite()

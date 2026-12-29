@@ -29,6 +29,11 @@ export const boxText = (key: string, { label }: Named, locale: Locale): string =
   if (label !== null) return labelText(label, locale, '')
   return isOwn(key) ? cardText(locale, OWN_BOXES[key]) : sayCardDesign(locale)('unnamed')
 }
+/** Where a box stands in its tab. `under`: what the one over it is called; null: there is none. */
+export const placeText = (under: string | null, locale: Locale): string => {
+  const say = sayCardDesign(locale)
+  return under === null ? say('place_first') : say('place_under', { name: under })
+}
 /** In one line. */
 export const namesText = (
   all: readonly { readonly label: Label }[],
@@ -72,7 +77,13 @@ export function saidText(said: Said, words: Words): string {
     case 'carried': {
       const lost =
         said.lost.length === 0 ? [] : [say('lost', { names: namesText(said.lost, words) })]
-      return [say('carried'), ...lost, ...(said.isAgain ? [say('again')] : [])].join(' ')
+      const names = said.lostBoxes.map((box) => boxText(box.key, box, words.locale))
+      const boxes =
+        names.length === 0
+          ? []
+          : [say('lost_boxes', { names: [...new Set(names)].join(words.t('list_separator')) })]
+      const again = said.isAgain ? [say('again')] : []
+      return [say('carried'), ...lost, ...boxes, ...again].join(' ')
     }
     case 'again':
     case 'as_it_is':
@@ -98,6 +109,8 @@ export function countsText({ tabs, boxes, fields }: CardEffect, locale: Locale):
   const added = new Set(boxes.added.map(({ id }) => id))
   const isBoth = newTabs > 0 && newBoxes > 0
   const both = { tabs: newTabs.toLocaleString(locale), boxes: newBoxes.toLocaleString(locale) }
+  // A new one that is closed is a new one.
+  const off = boxes.closed.filter(({ id }) => !added.has(id))
   const counts = [
     ...(isBoth
       ? []
@@ -105,6 +118,13 @@ export function countsText({ tabs, boxes, fields }: CardEffect, locale: Locale):
           ['count_tabs', newTabs],
           ['count_boxes', newBoxes],
         ] as const)),
+    ['count_tabs_gone', tabs.removed.length],
+    ['count_boxes_gone', boxes.removed.length],
+    ['count_off', off.length],
+    ['count_on', boxes.opened.length],
+    ['count_names', boxes.renamed.length],
+    ['count_tab_names', tabs.renamed.length],
+    ['count_placed', boxes.moved.length],
     ['count_moved', fields.moved.filter(({ to }) => !added.has(to.id)).length],
     ['count_hidden', fields.hidden.length],
     ['count_shown', fields.shown.length],

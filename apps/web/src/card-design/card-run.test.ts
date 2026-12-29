@@ -100,6 +100,73 @@ describe('arranging', () => {
     expect(one.asked).toEqual([])
   })
 
+  it('closes a box, and lets go of what was chosen in it', async () => {
+    const one = await opened()
+    one.run.choose(['hall', 'load'], true)
+    one.run.turnOff(nth('box', 1), true)
+    expect(one.run.seen().chosen).toEqual(['load'])
+    expect(isChanged(one.run.seen())).toBe(true)
+    one.run.turnOff(nth('box', 1), false)
+    one.run.turnOff('custom', true)
+    expect(isChanged(one.run.seen())).toBe(false)
+  })
+
+  it('goes to the page of a box and back: with what was changed there, or without it', async () => {
+    const one = await opened()
+    const { run } = one
+    const [PLACE, was] = [nth('box', 1), { name: 'Yeri', called: 'Yeri' }]
+    run.edit('rest', was)
+    run.edit('box_that_is_gone', was)
+    run.editNew('tab_that_is_gone')
+    expect(run.seen().stage).toBe('card')
+    run.edit(PLACE, was)
+    expect(run.seen()).toMatchObject({
+      stage: 'box',
+      editing: { fields: ['hall', 'shaft', 'floor'] },
+    })
+    expect(isChanged(run.seen())).toBe(false)
+    run.change({ name: 'Yapım' })
+    expect(isChanged(run.seen())).toBe(true)
+    run.keep()
+    expect([run.seen().stage, said(one)]).toEqual([
+      'box',
+      { is: 'wrong', wrong: { at: 'box', rule: 'same' } },
+    ])
+    run.back()
+    expect([run.seen().editing, isChanged(run.seen())]).toEqual([null, false])
+    run.edit(PLACE, was)
+    run.change({ isOff: true })
+    run.keep()
+    run.next()
+    await settle()
+    expect(one.asked[0]?.tabs[0]?.boxes[0]).toEqual({
+      ...{ id: PLACE, off: true, fields: ['hall', 'shaft', 'floor'] },
+    })
+  })
+
+  it('removes a box, but neither a table nor one that is always there', async () => {
+    const one = await opened()
+    const { run } = one
+    run.edit(nth('box', 3), { name: 'Alan doors', called: 'Alan doors' })
+    run.remove()
+    expect(run.seen().stage).toBe('box')
+    run.back()
+    run.edit(nth('box', 1), { name: 'Yeri', called: 'Yeri' })
+    run.remove()
+    expect([run.seen().stage, placeOf(one, 'hall')]).toEqual(['card', 'rest'])
+  })
+
+  it('does not read the card anew under the page of a box, but once that is left', async () => {
+    const one = await opened()
+    one.run.edit(nth('box', 1), { name: 'Yeri', called: 'Yeri' })
+    one.run.renewed()
+    await settle()
+    expect(one.counts.reads).toBe(1)
+    one.run.back()
+    await settle()
+    expect(one.counts.reads).toBe(2)
+  })
+
   it('is left alone where the project is of before the rules of today', async () => {
     const one = await opened(world({ ...DESIGN, isOutdated: true }))
     one.run.choose(['load'], true)
@@ -214,7 +281,7 @@ describe('a card that somebody else has changed meanwhile', () => {
     expect(one.asked.map(({ confirmed }) => confirmed)).toEqual([false, true, false])
     expect(one.run.seen()).toMatchObject({
       ...{ stage: 'effect', work: null },
-      said: { is: 'carried', lost: [], isAgain: true },
+      said: { is: 'carried', lost: [], lostBoxes: [], isAgain: true },
     })
     const [first, , last] = one.asked
     expect(last?.baseVersionId).toBe('version-2')
@@ -258,7 +325,7 @@ describe('a card that somebody else has changed meanwhile', () => {
     one.run.next()
     await settle()
     const lost = [DESIGN.tabs[0]?.boxes[3]?.fields[0]]
-    expect(said(one)).toEqual({ is: 'carried', lost, isAgain: false })
+    expect(said(one)).toEqual({ is: 'carried', lost, lostBoxes: [], isAgain: false })
     expect([placeOf(one, 'load'), placeOf(one, 'hall')]).toEqual(['rest', null])
   })
 
@@ -269,7 +336,7 @@ describe('a card that somebody else has changed meanwhile', () => {
     one.server.design = LATER
     one.run.renewed()
     await settle()
-    expect(said(one)).toEqual({ is: 'carried', lost: [], isAgain: false })
+    expect(said(one)).toEqual({ is: 'carried', lost: [], lostBoxes: [], isAgain: false })
     expect([made(one), one.run.seen().chosen]).toEqual([['load', 'speed'], ['colour']])
   })
 
@@ -353,7 +420,7 @@ describe('rights that have become others', () => {
     expect(made(one)).toEqual(['speed'])
     expect(one.run.seen()).toMatchObject({
       ...{ stage: 'effect', work: null },
-      said: { is: 'carried', lost: [], isAgain: work === 'saving' },
+      said: { is: 'carried', lost: [], lostBoxes: [], isAgain: work === 'saving' },
     })
   })
 

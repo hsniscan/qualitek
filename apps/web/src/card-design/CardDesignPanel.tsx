@@ -19,10 +19,20 @@ import { labelText } from '../ui/show.ts'
 import '../styles/table-design.css'
 import '../styles/card-design.css'
 import { ArrangePage } from './ArrangePage.tsx'
+import { canRemove } from './box-draft.ts'
+import { BoxPage } from './BoxPage.tsx'
 import { CardEffectPage } from './CardEffectPage.tsx'
-import { boxesIn } from './card-draft.ts'
+import { boxesIn, shownCard } from './card-draft.ts'
 import { isChanged, type CardRun, type CardSeen } from './card-state.ts'
-import { doneText, saidText, workText, type Words } from './card-text.ts'
+import {
+  boxText,
+  doneText,
+  placeText,
+  saidText,
+  tabText,
+  workText,
+  type Words,
+} from './card-text.ts'
 import { LastChange } from './LastChange.tsx'
 import { sayCardDesign, sayCount } from './messages-card-design.ts'
 import { NamePage } from './NamePage.tsx'
@@ -46,7 +56,7 @@ export interface CardDesignPanelProps extends Words {
 export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
   const { t, locale, timeZone, run, label, onClose } = props
   const seen = useSyncExternalStore(run.subscribe, run.seen)
-  const { stage, turn, design, draft, chosen, naming, effect, work, said, unread } = seen
+  const { stage, turn, design, draft, chosen, naming, editing, effect, work, said, unread } = seen
   const isClosed = props.isClosed || seen.isShut
   const isOutdated = design?.isOutdated === true
   const say = sayCardDesign(locale)
@@ -56,6 +66,7 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
   const moveRef = useRef<HTMLButtonElement>(null)
   /** What was done on this page last, for a screen reader: the fields have gone from where they were. */
   const [told, setTold] = useState('')
+  const isNewBox = editing !== null && editing.key === null
   const quiet = useQuiet()
   const { begin: hush } = quiet
   useBackClosesIt()
@@ -90,10 +101,12 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
     if (stage === 'where') return
     const step = stepRef.current
     const target = box === null ? null : step?.querySelector<HTMLElement>(`[data-box="${box}"]`)
-    const first = target ?? step?.querySelector<HTMLElement>('input[type="text"]')
+    // Of a box that is there everything can be changed: no keyboard of a phone comes over it.
+    const isOld = run.seen().editing?.key != null
+    const first = target ?? (isOld ? null : step?.querySelector<HTMLElement>('input[type="text"]'))
     if (first == null) titleRef.current?.focus({ preventScroll: true })
     else first.focus()
-  }, [turn, stage, isClosed])
+  }, [turn, stage, isClosed, run])
   const wrongAt = said?.is === 'wrong' ? said.wrong.at : null
   useEffect(() => {
     if (wrongAt !== null)
@@ -127,7 +140,48 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
     setTold(sayCount(locale, 'was_moved', n))
   }
 
+  /** What the page calls a box. */
+  const nameOf = (key: string, from = run.seen().draft): string => {
+    const all = design === null || from === null ? [] : boxesIn(shownCard(design, from))
+    return boxText(key, all.find((one) => one.key === key) ?? { label: null }, locale)
+  }
+  const edit = (key: string, now: string): void => {
+    // It has no name to be written over: they give it one, or leave it so.
+    const own = design === null ? undefined : boxesIn(design).find(({ id }) => id === key)
+    const isNamed = own === undefined || own.label !== null || key === 'parents'
+    leaveCard(() => {
+      run.edit(key, {
+        name: isNamed || now !== say('unnamed') ? now : '',
+        called: isNamed && own !== undefined ? boxText(key, own, locale) : '',
+      })
+    })
+  }
+  const shift = (key: string, way: -1 | 1, now: string): void => {
+    run.shift(key, way)
+    const tab = run.seen().draft?.tabs.find(({ boxes }) => boxes.some((one) => one.key === key))
+    const over = tab?.boxes[tab.boxes.findIndex((one) => one.key === key) - 1]
+    const place = placeText(over === undefined ? null : nameOf(over.key), locale)
+    setTold(say('was_placed', { name: now, place }))
+  }
+  /** Back to the card, where the box is that they came from. */
+  const backToBox = (): void => {
+    landing.current = editing?.key ?? null
+    run.back()
+  }
+
   const name = labelText(label, locale, '')
+  const editedTab =
+    editing === null || design === null || draft === null
+      ? undefined
+      : shownCard(design, draft).tabs.find(({ key }) => key === editing.tab)
+  const title =
+    isClosed || (stage !== 'effect' && stage !== 'box')
+      ? 'title'
+      : stage === 'effect'
+        ? 'effect_title'
+        : isNewBox
+          ? 'new_title'
+          : 'edit_title'
   const wrong = said?.is === 'wrong' ? { at: said.wrong.at, text: saidText(said, props) } : null
   const text = said === null || wrong !== null ? null : saidText(said, props)
   const busy = workText(seen, locale)
@@ -156,9 +210,13 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
       <FullPanel
         isAside
         isAskedFirst
-        title={say(stage === 'effect' && !isClosed ? 'effect_title' : 'title')}
+        title={say(title)}
         titleRef={titleRef}
-        about={say('about', { name })}
+        about={
+          editedTab === undefined
+            ? say('about', { name })
+            : say('about_tab', { name, tab: tabText(editedTab, locale) })
+        }
         closeLabel={say('close')}
         onClose={onLeave}
         bands={
@@ -207,6 +265,40 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
                   }}
                 >
                   {say('make')}
+                </button>
+              </>
+            ) : stage === 'box' && editing !== null ? (
+              <>
+                {editing.key !== null && canRemove(design, draft, editing.key) ? (
+                  <button
+                    type="button"
+                    className="button-secondary card-remove"
+                    aria-disabled={isShut}
+                    onClick={pressed(() => {
+                      const gone = nameOf(editing.key ?? '')
+                      run.remove()
+                      setTold(say('was_removed', { name: gone }))
+                    })}
+                  >
+                    {say('remove')}
+                  </button>
+                ) : null}
+                {isNewBox && editing.fields.length > 0 ? (
+                  <b className="card-chosen">
+                    {sayCount(locale, 'picked_foot', editing.fields.length)}
+                  </b>
+                ) : null}
+                {button('secondary', say('cancel'), backToBox)}
+                <button
+                  type="submit"
+                  form={formId}
+                  className="button-primary"
+                  aria-disabled={isShut}
+                  onClick={(event) => {
+                    if (quiet.isNow()) event.preventDefault()
+                  }}
+                >
+                  {say(isNewBox ? 'add' : 'make')}
                 </button>
               </>
             ) : chosen.length === 0 ? (
@@ -305,13 +397,49 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
                     land(run.make)
                   })}
                 />
+              ) : stage === 'box' && editing !== null ? (
+                <BoxPage
+                  {...{ locale, design, draft, editing }}
+                  id={formId}
+                  wrong={wrong?.text ?? null}
+                  isQuiet={quiet.isOn}
+                  onChange={(part) => {
+                    // What was pressed twice was pressed on the card. What is typed at once, or chosen from a list
+                    // that had to be opened first, is meant for this page.
+                    const isPressed = part.isOff !== undefined || part.fields !== undefined
+                    if (!isPressed || !quiet.isNow()) run.change(part)
+                  }}
+                  onKeep={pressed(() => {
+                    const before = new Set(boxesIn(draft).map(({ key }) => key))
+                    run.keep()
+                    const now = run.seen()
+                    if (now.stage !== 'card' || now.draft === null) return
+                    const made = boxesIn(now.draft).find(({ key }) => !before.has(key))
+                    landing.current = editing.key ?? made?.key ?? null
+                  })}
+                />
               ) : (
                 <ArrangePage
                   {...{ locale, design, draft, chosen }}
                   isAsking={stage === 'where'}
+                  isQuiet={quiet.isOn}
                   onChoose={(one, isChosen) => {
                     setTold('')
                     run.choose([one], isChosen)
+                  }}
+                  onOff={(key, isOff) => {
+                    setTold('')
+                    run.turnOff(key, isOff)
+                  }}
+                  onShift={shift}
+                  onEdit={(key, now) => {
+                    if (!quiet.isNow()) edit(key, now)
+                  }}
+                  onNew={(tab) => {
+                    if (quiet.isNow()) return
+                    leaveCard(() => {
+                      run.editNew(tab)
+                    })
                   }}
                 />
               )}

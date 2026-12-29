@@ -1,4 +1,7 @@
+import { fewestMoved } from '@qualitek/engine/arrange'
 import type { DesignBox, DesignField, DesignTab } from '../api/card-design-client.ts'
+import { looks } from '../table-design/option-draft.ts'
+import { lastPlace, withName, withOff, withoutBox, withPlaced } from './box-draft.ts'
 import {
   boxesIn,
   draftOf,
@@ -6,7 +9,9 @@ import {
   GENERAL,
   isOpenBox,
   isTable,
+  keptOf,
   namesOf,
+  orderIn,
   placesIn,
   withBox,
   withHidden,
@@ -19,12 +24,21 @@ import {
 } from './card-draft.ts'
 
 // What somebody has arranged, on the card as it is by now (decision 0032, 7c). Only what they have moved is moved there
-// too: everything else stands where everybody has it by now, what has come as well as what somebody else has moved.
+// too: everything else stands where everybody has it by now, what has come as well as what somebody else has moved. A box
+// is carried over in the same way: what they call it, whether it is closed, and where they have put it.
 
-export interface Carried {
-  readonly draft: CardDraft
+export interface LostBox {
+  readonly key: string
+  readonly label: DesignField['label'] | null
+}
+export interface Lost {
   /** What they had moved to where nothing can be moved any more: it stands where everybody has it. */
   readonly lost: readonly DesignField[]
+  /** What they had changed as a whole and is gone, or cannot be called so any more. */
+  readonly lostBoxes: readonly LostBox[]
+}
+export interface Carried extends Lost {
+  readonly draft: CardDraft
 }
 
 /**
@@ -94,11 +108,59 @@ const isAtEnd = (now: Arrangeable, key: string, names: readonly string[]): boole
   return last.length === names.length && last.every(({ name }, at) => name === names[at])
 }
 
+/** It is as they want it: the answer to what they asked for was lost, or somebody else has done the same. */
+function isThereAlready(now: Arrangeable, draft: CardDraft): boolean {
+  const [mine, theirs] = [keptOf(draft), keptOf(draftOf(now))]
+  const shape = (tabs: readonly DraftTab[], hidden: readonly string[]): string =>
+    JSON.stringify([
+      tabs.map(({ boxes }) =>
+        boxes.map((box) => [isOpenBox(box.key) ? box.key : null, box.isOff, orderIn(box)]),
+      ),
+      hidden.toSorted(),
+    ])
+  if (shape(mine, draft.hidden) !== shape(theirs, draftOf(now).hidden)) return false
+  const isCalled = (told: Told, one: DraftBox | DraftTab, other?: DraftBox | DraftTab): boolean => {
+    if (one.name === null) return true
+    const names = Object.values(told.find(({ id }) => id === other?.key)?.label ?? {})
+    return names.length > 0 && names.every((name) => name === one.name)
+  }
+  return mine.every((tab, n) => {
+    const same = theirs[n]
+    return (
+      isCalled(now.tabs, tab, same) &&
+      tab.boxes.every((box, m) => isCalled(boxesIn(now), box, same?.boxes[m]))
+    )
+  })
+}
+
+/** The boxes they have put into another tab, or elsewhere in their own: as few as it can be. */
+function movedBoxes(start: CardDraft, draft: CardDraft): ReadonlySet<string> {
+  return new Set(
+    keptOf(draft).flatMap((tab) => {
+      const old = start.tabs.find(({ key }) => key === tab.key)?.boxes.map(({ key }) => key) ?? []
+      const all = tab.boxes.filter(({ id }) => id !== null).map(({ key }) => key)
+      const stayed = all.filter((key) => old.includes(key))
+      const come = all.filter((key) => !old.includes(key))
+      return [
+        ...come,
+        ...fewestMoved(
+          old.filter((key) => stayed.includes(key)),
+          stayed,
+        ),
+      ]
+    }),
+  )
+}
+
 export function carriedDraft(was: Arrangeable, now: Arrangeable, draft: CardDraft): Carried {
+  if (isThereAlready(now, draft)) return { draft: draftOf(now), lost: [], lostBoxes: [] }
   const told = fieldsIn(now)
-  const [before, places] = [placesIn(draftOf(was)), placesIn(draftOf(now))]
+  const start = draftOf(was)
+  const [before, places] = [placesIn(start), placesIn(draftOf(now))]
+  const moved = movedBoxes(start, draft)
   let next = draftOf(now)
   const lost: DesignField[] = []
+  const lostBoxes: LostBox[] = []
 
   /** The new tab is there by now, also when somebody else has made one of the same name; one that is gone is not. */
   const tabOf = ({ key, id, name }: DraftTab): string => {
@@ -108,6 +170,18 @@ export function carriedDraft(was: Arrangeable, now: Arrangeable, draft: CardDraf
     if (same !== undefined) return same.key
     next = withTab(next, { key, id, name, boxes: [] })
     return key
+  }
+  /** What each of theirs is by now. */
+  const homes = new Map<string, string>()
+  /** Behind the nearest of what it stands behind here that is there as well. */
+  const place = (key: string, tab: DraftTab, box: DraftBox): void => {
+    const home = tabOf(tab)
+    const there = next.tabs.find((one) => one.key === home)?.boxes.map((one) => one.key) ?? []
+    const lefts = tab.boxes.slice(0, tab.boxes.indexOf(box)).toReversed()
+    const left = lefts.map((one) => homes.get(one.key) ?? '').find((one) => there.includes(one))
+    const isSameTab = tab.id !== null && tabNow(was, now, tab.id) !== undefined
+    const isFirst = lefts.length === 0 && isSameTab
+    next = withPlaced(next, key, home, left ?? (isFirst ? null : lastPlace(next, home, key)))
   }
   /** Null: there is no such box any more, or none that takes a field. */
   const boxOf = (tab: DraftTab, box: DraftBox): string | null => {
@@ -122,14 +196,45 @@ export function carriedDraft(was: Arrangeable, now: Arrangeable, draft: CardDraf
       ?.boxes.find((one) => namesOf(boxesIn(now), one).includes(called))
     if (same !== undefined) return isTable(now, same) ? null : same.key
     next = withBox(next, key, { ...box, fields: [] })
+    place(box.key, tab, box)
     return box.key
   }
+  /** What they have done to the box as a whole. */
+  const carryBox = (tab: DraftTab, box: DraftBox): void => {
+    const own = boxesIn(start).find(({ key }) => key === box.key)
+    if (box.id === null || own === undefined) return
+    const same = boxNow(was, now, box.id)
+    if (same !== undefined) homes.set(box.key, same.id)
+    // Nothing is left in it: it goes, whatever it is called.
+    if (box.fields.length === 0 && !isOpenBox(box.key)) return
+    const isSwitched = box.isOff !== own.isOff
+    if (!isSwitched && box.name === null && !moved.has(box.key)) return
+    if (same === undefined) {
+      const label = boxesIn(was).find(({ id }) => id === box.id)?.label ?? null
+      lostBoxes.push({ key: box.key, label })
+      return
+    }
+    if (isSwitched) next = withOff(next, same.id, box.isOff)
+    if (moved.has(box.key)) place(same.id, tab, box)
+    const isCalledSo = Object.values(same.label ?? {}).every((name) => name === box.name)
+    if (box.name !== null && (same.label === null || !isCalledSo))
+      next = withName(next, same.id, box.name)
+  }
 
+  // First: a new one may be called what one is called that they have removed.
+  const left = new Set(boxesIn(draft).map(({ key }) => key))
+  for (const { id } of boxesIn(was)) {
+    const same = left.has(id) ? undefined : boxNow(was, now, id)
+    if (same !== undefined) next = withoutBox(now, next, same.id)
+  }
   for (const tab of draft.tabs)
     for (const box of tab.boxes) {
+      carryBox(tab, box)
       const names = putInto(was, box).filter((name) => told.has(name))
-      if (names.length === 0) continue
+      // One they have made and not filled yet is kept for them.
+      if (names.length === 0 && (box.id !== null || box.fields.length > 0)) continue
       const key = boxOf(tab, box)
+      if (key !== null) homes.set(box.key, key)
       // Somebody else has put it there as well: then it stands where they have it.
       const isThere = (name: string): boolean =>
         places.get(name) === key && before.get(name) !== box.key
@@ -141,5 +246,18 @@ export function carriedDraft(was: Arrangeable, now: Arrangeable, draft: CardDraf
     }
   const hidden = draft.hidden.filter((name) => before.get(name) !== null)
   for (const name of hidden) next = withHidden(now, next, [name])
-  return { draft: next, lost }
+
+  // Something beside it has been given the same name meanwhile: it keeps the one everybody knows.
+  for (const { key: tab, boxes } of next.tabs)
+    for (const { key, id, name } of boxes) {
+      if (id === null || name === null) continue
+      const others = boxesIn({ tabs: next.tabs.filter((one) => one.key === tab) })
+      const isTaken = others.some(
+        (one) => one.key !== key && namesOf(boxesIn(now), one).includes(looks(name)),
+      )
+      if (!isTaken) continue
+      next = withName(next, key, null)
+      lostBoxes.push({ key, label: boxesIn(now).find((one) => one.id === key)?.label ?? null })
+    }
+  return { draft: next, lost, lostBoxes }
 }

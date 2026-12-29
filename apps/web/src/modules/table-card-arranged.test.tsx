@@ -157,6 +157,138 @@ describe('the person hides a value themselves', () => {
   })
 })
 
+describe('the person closes the box of a value themselves, or removes it', () => {
+  const CARD = cardOf('lift')
+  const ARRANGE = `POST ${CARD.slice('GET '.length)}/layout`
+  const named = (tr: string): { tr: string; en: string } => ({ tr, en: tr })
+  const panel = (): HTMLElement => {
+    const found = document.querySelector<HTMLElement>('.filter-panel')
+    if (found === null) throw new Error('no panel')
+    return found
+  }
+  const go = async (label: string): Promise<void> => {
+    await act(() => new Promise((resolve) => setTimeout(resolve, 900)))
+    await click(buttonIn(label, panel()))
+    await later()
+  }
+  const [SWITCH, EDIT] = ['Gizliler başlığı kartta görünsün', 'Düzenle: Gizliler']
+  const SECRETS: Tab = {
+    id: 'general',
+    boxes: [
+      { id: 'own', label: 'Gizliler', fields: ['secret'] },
+      { id: 'rest', label: 'Öteki bilgiler', fields: ['note'] },
+    ],
+  }
+  /** What they press, and what the card is by then. */
+  const WAYS = [
+    ['closes it', [SWITCH], GENERAL('note')],
+    [
+      'removes it, with "Öteki bilgiler" closed',
+      ['Öteki bilgiler başlığı kartta görünsün', EDIT, 'Başlığı kaldır'],
+      { id: 'general', boxes: [] },
+    ],
+  ] as const satisfies readonly (readonly [string, readonly string[], Tab])[]
+  const REMOVED: Tab = GENERAL('note', 'secret')
+
+  interface Asked {
+    readonly id: string
+    readonly confirmed: boolean
+    readonly tabs: readonly { readonly boxes: readonly { readonly id: string; off?: true }[] }[]
+  }
+  /** The card with the secret in a box of its own, and a server that arranges it as they ask. */
+  const site = async (
+    then: Tab,
+    more:
+      Readonly<Record<string, Handler>> | ((lift: ArrangedCard) => Record<string, Handler>) = {},
+  ): Promise<{ readonly lift: ArrangedCard; readonly asked: Asked[] }> => {
+    const lift = new ArrangedCard(server, [SECRETS])
+    const own = { id: 'own', label: named('Gizliler'), fields: [field('secret')] }
+    const boxes = [own, { id: 'rest', label: null, fields: [field('note')] }]
+    const design = { ...DESIGN, tabs: [{ id: 'general', label: null, boxes }], hidden: [] }
+    const asked: Asked[] = []
+    await lift.open({
+      [`${CARD}/design?person=${user.id}`]: ok(design),
+      [ARRANGE]: (body) => {
+        const one = body as Asked
+        asked.push(one)
+        if (!one.confirmed) return ok({ result: 'effect', effect: EFFECT })(undefined)
+        lift.arrange(then)
+        return ok({ result: 'applied', change: applied(one.id) })(undefined)
+      },
+      ...(typeof more === 'function' ? more(lift) : more),
+    })
+    return { lift, asked }
+  }
+  const arrange = async (presses: readonly string[]): Promise<void> => {
+    await click(buttonIn('Kartı düzenle'))
+    await later()
+    for (const label of [...presses, 'Devam', 'Herkes için kaydet']) await go(label)
+    for (let i = 0; i < 3; i += 1) await later()
+    expect(document.querySelector('.filter-panel')).toBeNull()
+  }
+
+  it.each(WAYS)(
+    '%s with its box open: what is typed is written first',
+    async (_, presses, then) => {
+      const { lift, asked } = await site(then)
+      await opened('secret')
+      typeInto('yeni')
+      await arrange(presses)
+      expect(asked).toHaveLength(2)
+      expect(isOffCard()).toBe(true)
+      expect(lift.values['secret']).toBe('yeni')
+      expect(isAllSaved()).toBe(true)
+    },
+  )
+
+  it.each(WAYS)(
+    '%s while it is on its way: it is written all the same',
+    async (_, presses, then) => {
+      const { handler, release } = gate()
+      let isHeld = true
+      const { lift } = await site(then, (one) => ({
+        [UPDATE]: (body) => (isHeld ? handler(body) : one.update(body)),
+      }))
+      await write('secret', 'yolda')
+      await arrange(presses)
+      expect(isOffCard()).toBe(true)
+      expect(lift.values['secret']).toBe('gizli 0')
+      isHeld = false
+      await release(lift.update)
+      await later()
+      expect(lift.values['secret']).toBe('yolda')
+      expect(isAllSaved()).toBe(true)
+    },
+  )
+
+  it.each(WAYS)('%s after it was refused: it stays in the list', async (_, presses, then) => {
+    const { asked } = await site(then, { [UPDATE]: REFUSED })
+    await write('secret', 'reddedilen')
+    await arrange(presses)
+    const boxes = asked.at(-1)?.tabs[0]?.boxes ?? []
+    expect(boxes.some(({ off }) => off === true)).toBe(true)
+    expect(isOffCard()).toBe(true)
+    const list = await listed()
+    expect(list.textContent).toContain('Sır')
+    expect(list.textContent).toContain('reddedilen')
+    expect(hasIn(COPY, list)).toBe(true)
+    await click(buttonIn(SHOW, list))
+    await later()
+    const said = [...card().querySelectorAll('[role="alert"]')].map((one) => one.textContent)
+    expect(said).toContain(NOT_SHOWN)
+  })
+
+  it('removes it: the value goes among the rest, and a refused text stays under it there', async () => {
+    const { asked } = await site(REMOVED, { [UPDATE]: REFUSED })
+    await write('secret', 'reddedilen')
+    await arrange([EDIT, 'Başlığı kaldır'])
+    expect(asked.at(-1)?.tabs[0]?.boxes).toEqual([{ id: 'rest', fields: ['note', 'secret'] }])
+    expect(value('secret')).not.toBeNull()
+    expect(refusedOnCard()).toBe('reddedilen')
+    expect((await listed()).textContent).toContain('reddedilen')
+  })
+})
+
 describe('somebody else arranges the card', () => {
   it.each([
     ['is hidden', GENERAL('note')],
