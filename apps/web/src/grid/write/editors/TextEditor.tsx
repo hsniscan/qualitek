@@ -40,8 +40,8 @@ export function TextEditor(props: CellEditorProps): ReactElement {
 
 /** Keeps the wide box of a long text inside the table: it grows to the side and the way where there is room. */
 function keepInside(element: HTMLTextAreaElement): void {
-  const cell = element.closest('.grid-cell')
-  const scroller = element.closest('.grid-scroller')
+  const cell = element.closest('.grid-cell, .record-edit')
+  const scroller = element.closest('.grid-scroller, .record-body')
   if (cell === null || scroller === null) return
   element.style.height = 'auto'
   element.style.height = `${String(element.scrollHeight + 4)}px`

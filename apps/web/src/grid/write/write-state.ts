@@ -46,6 +46,8 @@ export interface WriteView {
 export interface SavedWrite {
   readonly operation: string
   readonly record: string
+  /** Where it was done; left out of what a window did. */
+  readonly view?: string
   readonly spots: readonly CellSpot[]
   readonly at: number
   /** When its answer came, counted with the questions of the lists: one asked for before may not have it. */
@@ -258,7 +260,10 @@ function wrote(
         },
       ]
     : []
-  const done = { operation: operationId ?? '', record: one.record, spots, at: now, turn: end }
+  const done = {
+    ...{ operation: operationId ?? '', record: one.record, view: one.view },
+    ...{ spots, at: now, turn: end },
+  }
   return {
     ...{ ...heard(seen), savedAt: now },
     queue: row === null ? gone(queue, one.record, 'record_gone') : queue,
