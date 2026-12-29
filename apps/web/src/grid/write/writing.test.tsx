@@ -450,7 +450,7 @@ describe('cells that cannot be written', () => {
     expect(woods.sent).toHaveLength(0)
   })
 
-  it('one that has more to say than a cell can take is not grey, and says where it is changed', async () => {
+  it('one whose links say something themselves is not grey, and says why it is not changed', async () => {
     await openWoods({ writable: () => ['owner', 'height'] })
     const cell = at(2, 'Sahibi')
     expect(cell.className).not.toContain('is-locked')
@@ -459,7 +459,7 @@ describe('cells that cannot be written', () => {
     press('K')
     expect(box()).toBeNull()
     expect(text('.write-hint')).toBe(
-      'Bu hücre kaydın kendi sayfasından değiştirilir; o sayfa henüz yok.',
+      'Bu hücredeki kayıtların yanında ek bilgi de duruyor. Böyle bir hücre henüz değiştirilemiyor.',
     )
   })
 

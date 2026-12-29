@@ -6,8 +6,14 @@ import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../../web/src/api/contract.ts'
 import type { ReadRecord, RecordsClient } from '../../../web/src/api/records-client.ts'
-import type { CellSpot } from '../../../web/src/grid/write/cell-spot.ts'
+import { linksAt, type CellSpot } from '../../../web/src/grid/write/cell-spot.ts'
 import { NOTHING_KEPT } from '../../../web/src/grid/write/keeper.ts'
+import {
+  changeText,
+  linkedAt,
+  partsAfter,
+  type LinkChange,
+} from '../../../web/src/grid/write/link-change.ts'
 import type { Lookup } from '../../../web/src/grid/write/lookup.ts'
 import { createWriteStore, type WriteStore } from '../../../web/src/grid/write/write-store.ts'
 import { loadCatalog } from '../packages/catalog.ts'
@@ -411,6 +417,102 @@ const linksOf = async (id: string): Promise<readonly { readonly id: string }[]> 
   const { welders } = (await read(id)).values
   return (welders as { readonly items: readonly { readonly id: string }[] }).items
 }
+
+describe('a field with more links than a box takes (decision 0032, Y11)', () => {
+  const SPOT = { field: 'qualified_wps', link: true, many: true } as const satisfies CellSpot
+  const CARD = { id: 'log|card|welder', type: 'welder', spots: [SPOT], columns: ['qualified_wps'] }
+  const adding = async (type: string, values: object): Promise<string> => {
+    const [id, requestId] = [randomUUID(), randomUUID()]
+    const frame = { requestId, person: builder.user.id, id, values }
+    dataOf(await builder.page.createRecord(place.projectId, type, frame))
+    return id
+  }
+  const readWelder = async (id: string): Promise<ReadRecord> =>
+    dataOf(await builder.page.record(place.projectId, 'welder', id))
+  /** Each link by its own id: one that is taken out and put in again is another one. */
+  const linksIn = ({ values }: ReadRecord): readonly string[] =>
+    linksAt(values, SPOT)
+      .map(({ link, id }) => `${link} ${id}`)
+      .toSorted()
+
+  it('only what was added and taken out goes to the server, and what another person did since stays', async () => {
+    const wps: string[] = []
+    // One after another: of one person the server takes only a few at a time.
+    for (let n = 0; n < 28; n += 1)
+      wps.push(
+        await adding('wps', {
+          ...{ wps_no: `WPS-${String(n)}`, owner: us, process: ['gtaw'], status: 'draft' },
+        }),
+      )
+    const [mine = '', theirs = '', typed = '', ...linked] = wps
+    const id = await adding('welder', {
+      ...{ welder_no: 'K-25', name: 'Ad', company: us },
+      qualified_wps: { add: linked.map((to) => ({ id: to })) },
+    })
+    const then = await readWelder(id)
+    expect(linksIn(then)).toHaveLength(25)
+    const sent: unknown[] = []
+    const store = storeOf(builder, {
+      createRecord: (...asked) => builder.page.createRecord(...asked),
+      updateRecord: (...asked) => {
+        sent.push(asked[3].changes)
+        return builder.page.updateRecord(...asked)
+      },
+      resolve: (...asked) => builder.page.resolve(...asked),
+      options: (...asked) => builder.page.options(...asked),
+    })
+    const [out, theirsOut] = linkedAt(then.values, SPOT)
+    if (out === undefined || theirsOut === undefined) throw new Error('nothing is linked')
+
+    // Somebody else puts one in and takes one out while the list is open.
+    const linkOf = (to: string): string =>
+      linksAt(then.values, SPOT).find((one) => one.id === to)?.link ?? ''
+    dataOf(
+      await builder.page.updateRecord(place.projectId, 'welder', id, {
+        ...{ requestId: randomUUID(), person: builder.user.id, version: then.version },
+        changes: { qualified_wps: { add: [{ id: theirs }], remove: [linkOf(theirsOut.id)] } },
+      }),
+    )
+
+    // As its number is shown: whoever types it in full means that one.
+    const chosen = dataOf(
+      await builder.page.options(place.projectId, 'welder', {
+        ...{ field: 'qualified_wps', for: 'write', ids: [typed] },
+      }),
+    )
+    const change: LinkChange = {
+      added: [{ id: mine, name: 'WPS-0' }],
+      removed: [{ id: out.id, name: out.name ?? '' }],
+      typed: chosen.options[0]?.label ?? '',
+    }
+    const parts = partsAfter(change, linkedAt(then.values, SPOT)) ?? []
+    store.lookUp(
+      { view: CARD, record: id, spot: SPOT, row: then },
+      { text: changeText(change), look: { path: 'qualified_wps', of: 'link', parts } },
+    )
+    await isDone(store)
+    const [asked] = store.seen().problems
+    expect(asked?.trouble).toMatchObject({ code: 'version_conflict', asks: 'cell' })
+    store.insist(asked?.id ?? '')
+    await isDone(store)
+    expect(store.seen().problems).toEqual([])
+    for (const changes of sent) {
+      expect(changes).toMatchObject({ qualified_wps: { remove: [linkOf(out.id)] } })
+      expect(JSON.stringify(changes)).not.toContain('replace')
+    }
+
+    const now = await readWelder(id)
+    const gone = new Set([out.id, theirsOut.id].map((to) => `${linkOf(to)} ${to}`))
+    const stayed = linksIn(then).filter((one) => !gone.has(one))
+    expect(linksIn(now)).toEqual(expect.arrayContaining([...stayed]))
+    expect(new Set(linkedAt(now.values, SPOT).map((one) => one.id))).toEqual(
+      new Set([
+        ...linked.filter((to) => to !== out.id && to !== theirsOut.id),
+        ...[mine, theirs, typed],
+      ]),
+    )
+  })
+})
 
 describe('a number that waits while the welder it means is changed', () => {
   const ROOT = { field: 'welders', link: true, slot: 0 } as const satisfies CellSpot

@@ -36,3 +36,10 @@ it('more than twenty records are not changed in a cell', () => {
   const used = [20, 21].map((n) => columnUse(row({ items: items(n), hasHidden: false }), several))
   expect(used).toEqual(['open', 'in_record'])
 })
+
+it('a link that says something itself is changed nowhere yet, however few there are', () => {
+  const several = link({ many: true, through: true })
+  const used = [0, 21].map((n) => columnUse(row({ items: items(n), hasHidden: false }), several))
+  expect(used).toEqual(['apart', 'apart'])
+  expect(columnUse(undefined, several)).toBe('apart')
+})
