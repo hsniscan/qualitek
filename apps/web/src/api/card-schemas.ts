@@ -1,7 +1,7 @@
 import { z } from 'zod/mini'
 import { labelSchema } from './install-client.ts'
 import { recordSchema } from './record-schemas.ts'
-import { optionSchema } from './views-client.ts'
+import { optionSchema, writeSchema } from './views-client.ts'
 
 // The card of a record (decision 0032): how the records of a type are laid out for this person, one of them, and the
 // records that point to it. What is closed to them is in none of the three, and nothing says so.
@@ -26,22 +26,28 @@ const plainField = {
 }
 const through = z.optional(z.array(z.object(plainField)))
 const fieldSchema = z.object({ ...plainField, through })
-export type CardField = z.infer<typeof fieldSchema>
+/**
+ * In the box of its own field: what is taken there, as in a table; left out where this person writes nothing. Of a
+ * column of a group it names no item: the row is one.
+ */
+const write = z.optional(writeSchema)
+const ownFieldSchema = z.object({ ...plainField, through, write })
+export type CardField = z.infer<typeof ownFieldSchema>
 
 /** `label` null: a box of the card itself, which the page has the words for. */
 const box = { id: z.string(), label: z.nullable(labelSchema) }
 const boxSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('facts'), ...box, fields: z.array(fieldSchema) }),
+  z.object({ kind: z.literal('facts'), ...box, fields: z.array(ownFieldSchema) }),
   /** The numbered places of a link, the empty ones too. */
   z.object({
     ...{ kind: z.literal('places'), ...box, field: z.string() },
-    ...{ fields: z.array(fieldSchema), through },
+    ...{ fields: z.array(ownFieldSchema), through },
   }),
   /** A row for each item; the cell of one is `<item>.<path>`. */
   z.object({
     ...{ kind: z.literal('group'), ...box, group: z.string() },
     /** `aside`: the program writes it beside another value. */
-    columns: z.array(z.object({ ...plainField, aside: z.optional(z.literal(true)) })),
+    columns: z.array(z.object({ ...plainField, write, aside: z.optional(z.literal(true)) })),
     rows: z.array(
       z.object({
         ...{ item: z.string(), label: labelSchema, short: z.optional(labelSchema) },
@@ -57,7 +63,7 @@ const boxSchema = z.discriminatedUnion('kind', [
     ...{ kind: z.literal('rows'), ...box, field: z.string() },
     ...{ columns: z.array(fieldSchema), list: z.optional(z.string()) },
   }),
-  z.object({ kind: z.literal('links'), ...box, fields: z.array(fieldSchema) }),
+  z.object({ kind: z.literal('links'), ...box, fields: z.array(ownFieldSchema) }),
   /** The records of `type` whose `field` points to this one: one of the groups of the linked ones. */
   z.object({ kind: z.literal('linked'), ...box, type: z.string(), field: z.string() }),
   z.object({ kind: z.literal('history'), ...box }),

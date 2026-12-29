@@ -132,10 +132,10 @@ const opensSchema = z.object({
 })
 
 /**
- * What a cell takes, of a column this person types into (decision 0024, section 7). A hint: what may be
- * written in one row its `can` says, and the server decides when it is written.
+ * What a cell takes, of a column this person types into (decision 0024, section 7) and of a field of a card. A hint:
+ * what may be written in one row its `can` says, and the server decides when it is written.
  */
-const writeSchema = z.object({
+export const writeSchema = z.object({
   /** Where a request writes it (grid/write/cell-spot.ts). */
   field: z.string(),
   item: z.optional(z.string()),
