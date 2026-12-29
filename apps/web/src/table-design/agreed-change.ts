@@ -61,6 +61,8 @@ export interface AgreedChangeOptions<Change, Effect, Done> {
   readonly refused: (error: ApiError, change: Change, isAgreed: boolean) => void
   /** Refused after it was agreed to, for a reason that another summary says. */
   readonly isShownAnew: (error: ApiError, change: Change) => boolean
+  /** Refused for what it is made to is something else by now: that is read anew. Left out: definition_changed alone. */
+  readonly isReadAnew?: (error: ApiError) => boolean
   /** No answer came: it may have been done. */
   readonly unknown: (change: Change) => void
 }
@@ -86,6 +88,7 @@ export function createAgreedChange<Change, Effect, Done>({
   finish,
   refused,
   isShownAnew,
+  isReadAnew = ({ code }) => code === 'definition_changed',
   unknown,
 }: AgreedChangeOptions<Change, Effect, Done>): AgreedChange<Change> {
   interface Asked extends Request<Change> {
@@ -131,7 +134,7 @@ export function createAgreedChange<Change, Effect, Done>({
         desk.leave()
         return
       }
-      if (error.code !== 'definition_changed' || left === 0) {
+      if (!isReadAnew(error) || left === 0) {
         refused(error, change, false)
         return
       }
@@ -170,7 +173,7 @@ export function createAgreedChange<Change, Effect, Done>({
         await ask(change, true)
         return
       }
-      if (error.code !== 'definition_changed') {
+      if (!isReadAnew(error)) {
         refused(error, change, true)
         return
       }
