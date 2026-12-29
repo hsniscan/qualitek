@@ -102,8 +102,13 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
     onEnd(null)
   }
 
-  /** Typing writes over what stands there: come to with Tab or Enter, and on a card always (decision 164). */
-  const isOver = start.isInCard === true || (start.mode === 'type' && start.typed === null)
+  /**
+   * On a card typing writes over what stands there (decision 164), but where that is several: they would all be gone
+   * with the first letter, unasked (165).
+   */
+  const isOnCard = start.isInCard === true && column.write?.many !== true
+  /** The same in the table, come to with Tab or Enter. */
+  const isOver = isOnCard || (start.mode === 'type' && start.typed === null)
   /** Opened once, with the value that stands there then: that is what is compared, however long it takes. */
   const begin = (): (() => void) => {
     const isNew = writes.open(start, record, column, draft)
@@ -131,8 +136,8 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
     if (shown.current === text) return
     shown.current = text
     // As when it was opened: the first letter goes over what stands there.
-    if (!isTouched && (mode === 'type' || start.isInCard === true)) box.current?.select()
-  }, [text, isTouched, mode, start, box])
+    if (!isTouched && (mode === 'type' || isOnCard)) box.current?.select()
+  }, [text, isTouched, mode, isOnCard, box])
 
   // Closed from elsewhere: nothing is written, and what could not be saved in the cell before stays in the list.
   useLayoutEffect(() => {

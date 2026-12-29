@@ -182,6 +182,17 @@ const openList = async (): Promise<void> => {
   await later()
 }
 
+describe('a value with several links, as few as a box takes', () => {
+  it('begins behind them, so that typing takes none of them away (165)', async () => {
+    doors.linked = upTo(3)
+    await openDoors()
+    await click(value('doors') as HTMLElement)
+    const { value: text, selectionStart, selectionEnd } = box()
+    expect(text).toBe('K-001; K-002; K-003')
+    expect([selectionStart, selectionEnd]).toEqual([text.length, text.length])
+  })
+})
+
 describe('a field with 25 links on the card (Y11)', () => {
   it('its pencil opens a list with each of them, and tells of those that are not seen without a number', async () => {
     await openDoors()
