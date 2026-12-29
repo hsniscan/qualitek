@@ -5,17 +5,18 @@ import type {
   CardDesign,
   CardEffect,
   CardRequest,
-  DesignField,
 } from '../api/card-design-client.ts'
+import type { Editing, EditingPart } from './box-draft.ts'
+import type { Lost } from './card-carry.ts'
 import { isMoved, type CardDraft, type Naming, type WrongNaming } from './card-draft.ts'
 
 // What "Kartı düzenle" knows and what is said of it (decision 0032, 7c); what it does is in card-run.ts.
 
 /**
- * `where`: which box the chosen ones go to; `name`: what a new box is called, and a new tab with it; `effect`: what it
- * does, before it is saved; `done`: it is saved, and the page of it is closed.
+ * `where`: which box the chosen ones go to; `name`: what a new box is called, and a new tab with it; `box`: everything
+ * about one box, new or not; `effect`: what it does, before it is saved; `done`: it is saved, and the page of it is closed.
  */
-export type Stage = 'card' | 'where' | 'name' | 'effect' | 'done'
+export type Stage = 'card' | 'where' | 'name' | 'box' | 'effect' | 'done'
 export type Work = 'asking' | 'saving' | 'undoing'
 
 export type Said =
@@ -26,10 +27,10 @@ export type Said =
   /** Something else was changed after they were shown the summary: it is another one. */
   | { readonly is: 'again' }
   /**
-   * The card has become another one under what they had arranged, which was carried over to it. `lost`: what could not be
-   * put where they wanted it, and stands where everybody has it. `isAgain`: as with 'again'.
+   * The card has become another one under what they had arranged, which was carried over to it, but for what is lost.
+   * `isAgain`: as with 'again'.
    */
-  | { readonly is: 'carried'; readonly lost: readonly DesignField[]; readonly isAgain: boolean }
+  | ({ readonly is: 'carried'; readonly isAgain: boolean } & Lost)
   /** Everybody has the card like that already. */
   | { readonly is: 'as_it_is' }
 
@@ -57,10 +58,12 @@ export interface CardSeen {
   readonly chosen: readonly string[]
   /** On the page of a new name, and only there. */
   readonly naming: Naming | null
+  /** On the page of a box, and only there. */
+  readonly editing: Editing | null
   /** On the summary, and only there. */
   readonly effect: CardEffect | null
   /** It was carried over, and they have not been told yet: what was lost on the way. */
-  readonly carried: readonly DesignField[] | null
+  readonly carried: Lost | null
   readonly work: Work | null
   /** The server is taken up with somebody else's change: it is asked again by itself. */
   readonly isWaiting: boolean
@@ -73,8 +76,9 @@ export interface CardSeen {
 }
 
 /** Something was arranged or typed that would be missed. */
-export const isChanged = ({ design, draft, naming }: CardSeen): boolean =>
+export const isChanged = ({ design, draft, naming, editing }: CardSeen): boolean =>
   (design !== null && draft !== null && isMoved(design, draft)) ||
+  editing?.isTouched === true ||
   (naming !== null && `${naming.tabName}${naming.boxName}`.trim() !== '')
 
 export interface CardRunOptions {
@@ -115,6 +119,19 @@ export interface CardRun {
   readonly write: (part: Partial<Pick<Naming, 'tabName' | 'boxName'>>) => void
   /** Makes it, with what is chosen in it. */
   readonly make: () => void
+  /** Closes the box for everybody, or opens it. */
+  readonly turnOff: (box: string, isOff: boolean) => void
+  /** One up or one down in its tab. */
+  readonly shift: (box: string, way: -1 | 1) => void
+  /** Everything about a box. `name`: what the page calls it now; `called`: what it calls that of the design. */
+  readonly edit: (box: string, by: { readonly name: string; readonly called: string }) => void
+  /** The same for a new one in this tab; what is chosen is to be in it. */
+  readonly editNew: (tab: string) => void
+  readonly change: (part: EditingPart) => void
+  /** The box is as the page has it. */
+  readonly keep: () => void
+  /** The box goes; what is in it stays on the card. */
+  readonly remove: () => void
   /** Asks what it would do. */
   readonly next: () => void
   readonly agree: () => void

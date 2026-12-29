@@ -1,7 +1,19 @@
 import type { AppliedCard, CardDesign, CardEffect, CardRequest } from '../api/card-design-client.ts'
 import { createAgreedChange } from '../table-design/agreed-change.ts'
+import {
+  canRemove,
+  editingOf,
+  editingWith,
+  newEditing,
+  withEdited,
+  withOff,
+  withoutBox,
+  withShifted,
+  wrongEditing,
+} from './box-draft.ts'
 import { createCardDesk } from './card-desk.ts'
 import {
+  boxesIn,
   chosenOf,
   isMoved,
   requestOf,
@@ -47,15 +59,15 @@ export function createCardRun(options: CardRunOptions): CardRun {
       if (isMoved(design, draft))
         return { change: requestOf(draft), baseVersionId: design.baseVersionId }
       // Nothing is left of it on the card as it is by now.
-      const isLost = carried !== null && carried.length > 0
-      const said = isLost ? ({ is: 'carried', lost: carried, isAgain: false } as const) : AS_IT_IS
+      const isLost = carried !== null && carried.lost.length + carried.lostBoxes.length > 0
+      const said = isLost ? ({ is: 'carried', ...carried, isAgain: false } as const) : AS_IT_IS
       toCard({ said, carried: null })
       return null
     },
     show: (_, effect, isAgain) => {
       const { carried } = seen()
       const again = isAgain ? ({ is: 'again' } as const) : null
-      const said = carried === null ? again : ({ is: 'carried', lost: carried, isAgain } as const)
+      const said = carried === null ? again : ({ is: 'carried', ...carried, isAgain } as const)
       turnTo('effect', { effect, said, carried: null })
     },
     finish: ({ id: patchId }, { tabs }, effect) => {
@@ -81,6 +93,14 @@ export function createCardRun(options: CardRunOptions): CardRun {
       set({ work: null, isWaiting: false, isUnsettled: true, said })
     },
   })
+
+  /** Where they were on their way to a box. */
+  const toBox = (editing: CardSeen['editing']): void => {
+    if (editing === null) return
+    // What they see of the card stays what it is.
+    desk.giveUpReading()
+    turnTo('box', { editing })
+  }
 
   return {
     seen,
@@ -137,6 +157,52 @@ export function createCardRun(options: CardRunOptions): CardRun {
       if (wrong !== null) set({ said: { is: 'wrong', wrong } })
       else toCard({ draft: withNew(design, draft, chosen, naming), chosen: [] })
     },
+    turnOff: (key, isOff) => {
+      const now = at('card')
+      if (now === null) return
+      const draft = withOff(now.draft, key, isOff)
+      // What is in a closed one is not on the page any more: nobody sees that it is chosen.
+      const own = boxesIn(draft).find((box) => box.key === key)?.fields ?? []
+      const chosen = isOff ? now.chosen.filter((name) => !own.includes(name)) : now.chosen
+      set({ draft, chosen, said: null })
+    },
+    shift: (key, way) => {
+      const now = at('card')
+      if (now !== null) set({ draft: withShifted(now.draft, key, way), said: null })
+    },
+    edit: (key, by) => {
+      const now = at('card')
+      if (now !== null) toBox(editingOf(now.design, now.draft, key, by))
+    },
+    editNew: (tab) => {
+      const now = at('card')
+      if (now !== null) toBox(newEditing(now.draft, tab, now.chosen))
+    },
+    change: (part) => {
+      const now = at('box')
+      if (now === null || now.editing === null) return
+      set({ editing: editingWith(now.draft, now.editing, part), said: null })
+    },
+    keep: () => {
+      const now = at('box')
+      if (now === null || now.editing === null) return
+      const { design, draft, chosen, editing } = now
+      const wrong = wrongEditing(design, draft, editing)
+      if (wrong !== null) {
+        set({ said: { is: 'wrong', wrong } })
+        return
+      }
+      const next = withEdited(design, draft, editing)
+      const shut = boxesIn(next.draft).flatMap(({ isOff, fields }) => (isOff ? fields : []))
+      const left = editing.key === null ? [] : chosen.filter((name) => !shut.includes(name))
+      toCard({ draft: next.draft, chosen: left })
+    },
+    remove: () => {
+      const now = at('box')
+      const key = now?.editing?.key ?? null
+      if (now === null || key === null || !canRemove(now.design, now.draft, key)) return
+      toCard({ draft: withoutBox(now.design, now.draft, key) })
+    },
     next: () => {
       const now = at('card')
       if (now === null) return
@@ -161,7 +227,7 @@ export function createCardRun(options: CardRunOptions): CardRun {
       // It may have been done: another one would be a second change.
       if (work !== null || isUnsettled) return
       if (stage === 'name') turnTo('where', { naming: null })
-      else if (stage === 'where' || stage === 'effect') toCard()
+      else if (stage === 'where' || stage === 'box' || stage === 'effect') toCard()
     },
     undo: takeBack.undo,
     renewed: desk.renewed,
