@@ -153,6 +153,8 @@ export interface GridRow {
         readonly writable: readonly string[]
       }
     | undefined
+  /** Fields in which a change of a list waits, or was not saved (`isChange`): no box can take it. */
+  readonly inRecord?: readonly string[]
   /** The number it was found by, in its parts, when that is one it had before. */
   readonly oldKey?: readonly (string | { readonly other: true })[]
   /** It stands under the list: `draft` is no record yet, `saved` was opened there, `deleted` too (row-name.ts). */

@@ -1,5 +1,5 @@
 import { cellText, cellView, type CellContext } from '../cell-value.ts'
-import { MOST_LINKS, tooMany } from '../cell-use.ts'
+import { tooMany } from '../cell-use.ts'
 import { labelText } from '../../ui/show.ts'
 import { rowName } from '../row-name.ts'
 import type { GridColumn, GridCreate, GridRow } from '../types.ts'
@@ -458,8 +458,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const isValue = ({ value }: DrawnCell): boolean => value !== undefined
     const values = drawn.reduce((all, { column, spot, cell }) => {
       if (LOOKS[cell.state] === 'refused') return all
-      if ((cell.links ?? []).length > MOST_LINKS)
-        return withValueAt(all, spot, drawnLinks(valueAt(all, spot), cell))
+      if (cell.isChange === true)
+        return withValueAt(all, spot, drawnLinks(valueAt(all, spot), seen.typedInto(read.id, spot)))
       if (isNamed(column)) return withValueAt(all, spot, drawnName(spot, cell, unnamed))
       return isValue(cell) ? withValueAt(all, spot, cell.value ?? null) : all
     }, known.values)
@@ -477,16 +477,20 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
         cell.state === 'draft' && cell.isCarried !== true ? [column.path] : [],
       ),
     )
+    const inRecord = drawn.flatMap(({ spot, cell }) => (cell.isChange === true ? [spot.field] : []))
     const cells = new Map<string, CellOver>([...signs, ...own.filter(([path]) => !plain.has(path))])
     const sign = isDeleted ? cellsText(locale, 'deleted_sign') : heldSign(read.id, seen, cells)
     return {
-      over: { ...{ row: { ...read, ...known, values }, cells, isGone }, sign },
+      over: {
+        ...{ cells, isGone, sign },
+        row: { ...read, ...known, values, ...(inRecord.length === 0 ? {} : { inRecord }) },
+      },
       values: known.values,
       made: JSON.stringify([
         ...[known.version, known.key, isGone, sign, [...cells]],
         drawn.map(({ cell }) => [
           ...[plainOf(cell.value), cell.text, cell.shown, cell.isChosen],
-          cell.isCarried,
+          ...[cell.isCarried, cell.isChange],
         ]),
       ]),
     }
@@ -555,12 +559,21 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     }
     const last = picked.at(-1)
     if (last !== undefined) lastChosen.set(column.path, last.id)
-    lookUp(lookupParts(texts, [...namesAt(asRead(row).values, spot), ...picked]))
+    const there = namesAt(asRead(row).values, spot)
+    // Of one that waits there it is known whom it names, also when somebody else has taken that one out since.
+    const waiting = (drawnAt(row, column)?.parts ?? []).flatMap(({ id, text: name }) =>
+      id === undefined || there.some((one) => one.id === id) ? [] : [{ id, name }],
+    )
+    lookUp(lookupParts(texts, [...there, ...waiting, ...picked]))
   }
 
   const linkedIn: CellWrites['linkedIn'] = (row, column) => {
     const spot = spotOf(column)
-    return spot === null ? [] : linkedAt((over(row)?.row ?? asRead(row)).values, spot)
+    if (spot === null) return []
+    const { values } = asRead(row)
+    const typed = store.seen().typedInto(row.id, spot)
+    if (typed.length === 0) return linkedAt(values, spot)
+    return linkedAt(withValueAt(values, spot, drawnLinks(valueAt(values, spot), typed)), spot)
   }
   const hidesSome: CellWrites['hidesSome'] = (row, column) => {
     const spot = spotOf(column)
@@ -576,32 +589,47 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       ? changeIn(text, stands)
       : changeOfWrite(parts, links, stands)
   }
-  /** What comes and what goes, and never the whole: that is only told to the queue, which sends the two (`ownLinkEdit`). */
+  /**
+   * What comes and what goes, and never the whole: the queue is told what it was made of (`links`), and sends only what
+   * differs from that (`ownLinkEdit`).
+   */
   function commitChange(
     row: GridRow,
     column: GridColumn,
     { text, change }: { readonly text: string; readonly change: LinkChange },
   ): void {
-    const parts = partsAfter(change, linkedIn(row, column))
+    const stands = linkedIn(row, column)
+    // Over one that may have been written also that nothing is to change is something to say.
+    const isUnsure = problemAt(row, column)?.isUnsure === true
+    const parts = partsAfter(change, stands, isUnsure)
     if (parts === null) {
       forget(row, column)
       return
     }
+    const links = stands.flatMap(({ id }) => (id === '' ? [] : [{ link: '', id }]))
+    const own = { isChange: true, links } as const
     if (parts.some((one) => one.id === undefined && !isAskable(one.text))) {
-      store.refuse(at(row, column), text, { code: MISSING[lookupOf(column, []).of] })
+      store.refuse(at(row, column), text, { code: MISSING[lookupOf(column, []).of] }, own)
       return
     }
     if (parts.length > 0) {
-      // What stands there is known by its id: its name is not kept.
-      const server = new Set(idsOnServer(row, column))
+      // What stands there is known by its id: its name is not kept. Not of one that was typed: it may not stand there
+      // when this is drawn, as when it was taken out on the way and put back.
+      const place = at(row, column)
+      const typed = store.seen().typedInto(row.id, place.spot)
+      const names = typed.flatMap(({ look }) =>
+        (look?.parts ?? []).filter((one) => one.text !== ''),
+      )
+      const named = new Set([...names, ...change.added].map(({ id }) => id))
+      const server = new Set(idsOnServer(row, column).filter((id) => !named.has(id)))
       const kept = parts.map((one) =>
         one.id !== undefined && server.has(one.id) ? { ...one, text: '' } : one,
       )
-      store.lookUp(at(row, column), { text, look: lookupOf(column, kept) })
+      store.lookUp(place, { text, look: lookupOf(column, kept), ...own })
       return
     }
-    if (ruleFor(column).required) store.refuse(at(row, column), text, { code: 'required' })
-    else store.write(at(row, column), { text, value: null })
+    if (ruleFor(column).required) store.refuse(at(row, column), text, { code: 'required' }, own)
+    else store.write(at(row, column), { text, value: null, ...own })
   }
   const idsOnServer = (row: GridRow, column: GridColumn): readonly string[] => {
     const spot = spotOf(column)
@@ -705,7 +733,9 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
 
   function textOf(row: GridRow, column: GridColumn): string {
     const spot = spotOf(column)
-    const cell = drawnAt(row, column)
+    const typed = drawnAt(row, column)
+    // What comes and what goes is no text of a box: written from there it would be the whole list.
+    const cell = typed?.isChange === true ? undefined : typed
     if (spot === null || !isNamed(column))
       return problemAt(row, column)?.text ?? editText(valueOf(row, column), ruleFor(column), locale)
     if (cell?.value === null) return ''

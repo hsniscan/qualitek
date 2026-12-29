@@ -1,6 +1,7 @@
 import { FIELD_CODES } from '@qualitek/engine/records'
 import { z } from 'zod/mini'
 import { WRITES_KEPT } from '../../session/writes-kept.ts'
+import { MOST_LINKS } from '../cell-use.ts'
 import { READER_CODES } from './cell-rule.ts'
 import { typedCells } from './drafts.ts'
 import type { Lookup, LookupPart } from './lookup.ts'
@@ -119,6 +120,7 @@ const pending = z.object({
       look: z.optional(look),
       beside: z.optional(z.record(z.string(), z.string())),
       links: z.optional(z.array(z.object({ link: z.string(), id: z.string() }))),
+      isChange: z.optional(z.boolean()),
       edit: z.optional(z.object({ add: z.array(z.string()), remove: z.array(z.string()) })),
       bases: z.array(z.string()),
       isCarried: z.optional(z.literal(true)),
@@ -164,6 +166,10 @@ const kept = z.object({
 /** Only what may stay at this computer: no names, and nothing that is true of this moment only. */
 const forStorage = (one: Pending): object => ({
   ...withoutNames(one),
+  // Said of each with several links, also that it is none: without it the number of them would tell (`fromStorage`).
+  cells: withoutNames(one).cells.map((cell) =>
+    cell.links === undefined ? cell : { ...cell, isChange: cell.isChange === true },
+  ),
   ...{ tries: undefined, faults: undefined, notBefore: undefined },
   // A page that is loaded again reads its rows again.
   isRowOlder: undefined,
@@ -210,7 +216,7 @@ function fromStorage(raw: unknown): readonly Pending[] | null {
     ...(number === undefined ? {} : { number }),
     ...(draft === undefined ? {} : { draft: draftFrom(draft) }),
     ...(empties === undefined ? {} : { empties }),
-    cells: cells.map(({ value: typed, look: name, links, edit, ...cell }) => ({
+    cells: cells.map(({ value: typed, look: name, links, isChange, edit, ...cell }) => ({
       ...{ spot: cell.spot, text: cell.text, bases: cell.bases },
       ...(cell.heading === undefined ? {} : { heading: cell.heading }),
       ...(cell.row === undefined ? {} : { row: cell.row }),
@@ -222,6 +228,8 @@ function fromStorage(raw: unknown): readonly Pending[] | null {
       ...(typed === undefined ? {} : { value: typed }),
       ...(name === undefined ? {} : { look: lookFrom(name) }),
       ...(links === undefined ? {} : { links }),
+      // An earlier version of the page did not say it: with so many links there was no other way to type it.
+      ...((isChange ?? (links ?? []).length > MOST_LINKS) ? { isChange: true as const } : {}),
       ...(edit === undefined ? {} : { edit }),
     })),
     trouble: said === null ? null : withoutHolder(said),

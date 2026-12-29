@@ -4,6 +4,7 @@ import type { GridColumn, GridRow } from '../types.ts'
 import { linksAt, valueAt, type CellSpot } from './cell-spot.ts'
 import type { Gives } from './given.ts'
 import type { LookedUp, Lookup, LookupPart } from './lookup.ts'
+import type { PendingCell } from './pending.ts'
 import type { DrawnCell, WritesSeen } from './writes-seen.ts'
 
 // Cells that name a record, a company or a person (decision 0024, section 3): what is written in them, what a
@@ -93,12 +94,36 @@ export function drawnName({ link, slot }: CellSpot, cell: Named, unnamed: string
   return { items: isEmpty ? [] : [item], hasHidden: false }
 }
 
-/** Of a cell with more links than a box takes: each of them, as it stands there, and those that come by name. */
-export function drawnLinks(value: unknown, { parts = [] }: Pick<DrawnCell, 'parts'>): unknown {
-  const stands = value as { readonly items?: readonly { readonly id?: unknown }[] } | undefined
-  const known = new Map((stands?.items ?? []).map((one) => [one.id, one]))
-  const items = parts.map(({ id = '', text }) => known.get(id) ?? { id, key: text, label: text })
-  return { ...stands, items }
+type Item = { readonly id?: unknown; readonly key?: unknown; readonly label?: unknown }
+/** What one write makes of the links that stand there. */
+function linksAfter(
+  items: readonly Item[],
+  { value, look, links = [], isChange }: PendingCell,
+): readonly Item[] {
+  const parts = value === null ? [] : (look?.parts ?? [])
+  const known = new Map(items.map((one) => [one.id, one]))
+  const drawn = ({ id = '', text }: LookupPart): Item =>
+    known.get(id) ?? { ...{ id, key: text, label: text } }
+  if (isChange !== true) return parts.map(drawn)
+  const [stood, meant] = [links, parts].map((all) => new Set<unknown>(all.map(({ id }) => id)))
+  const stay = items.filter(({ id }) => stood?.has(id) !== true || meant?.has(id) === true)
+  // One that was typed and is not looked up yet may have been linked by somebody else since: it stands there once.
+  const isNamedThere = (text: string): boolean =>
+    stay.some(({ key, label }) =>
+      [key, label].some((name) => typeof name === 'string' && foldKey(name) === foldKey(text)),
+    )
+  const come = parts.filter(({ id, text }) =>
+    id === undefined ? !isNamedThere(text) : stood?.has(id) !== true && !known.has(id),
+  )
+  return [...stay, ...come.map(drawn)]
+}
+/**
+ * Of a cell that names several: each of them, with what this person has typed there and is not saved, one after the
+ * other. A change of a list is done to what stands there by now: somebody else may have linked another one since.
+ */
+export function drawnLinks(value: unknown, typed: readonly PendingCell[]): unknown {
+  const stands = value as { readonly items?: readonly Item[] } | undefined
+  return { ...stands, items: typed.reduce(linksAfter, stands?.items ?? []) }
 }
 
 /** What was typed there stands in the row, also where only the row was refused by it. */

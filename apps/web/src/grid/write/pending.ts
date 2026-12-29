@@ -2,14 +2,20 @@ import type { RecordFieldError } from '../../api/record-refusals.ts'
 import type { RecordCan } from '../../api/record-schemas.ts'
 import type { Label } from '../types.ts'
 import {
+  beneathBoth,
+  beneathTaken,
+  idsInPlain,
+  idsOf,
   isBeside,
   isWeighty,
   linksAt,
+  ownLinkEdit,
   plainOf,
   spotKey,
   valueAt,
   type CellSpot,
   type LinkEdit,
+  type MadeOf,
   type SpotValue,
   type StandingLink,
 } from './cell-spot.ts'
@@ -48,6 +54,12 @@ export interface PendingCell {
   readonly beside?: Beside
   /** Of a cell with several links: those that stood there when it was typed, by their ids. */
   readonly links?: readonly StandingLink[]
+  /**
+   * It was made in the list of a cell with more links than a box takes, and is no whole: only what differs from `links`
+   * is the person's, and they are then what was shown to them there, with their own that was not saved yet. Said when it
+   * is typed, for the number of links may be another one by the time it is sent. `text` is never the text of a box.
+   */
+  readonly isChange?: true
   /** Of the same once it was sent: what the request says of them. */
   readonly edit?: LinkEdit
   /**
@@ -188,11 +200,12 @@ export type Queue = readonly Pending[]
 /** Without what linked records, people and parties are called: only what was typed, and ids. */
 export const withoutNames = (one: Pending): Pending => ({
   ...one,
-  cells: one.cells.map(({ spot, text, bases, value, look, links, edit, ...carried }) => ({
+  cells: one.cells.map(({ spot, text, bases, value, look, links, isChange, edit, ...carried }) => ({
     ...{ spot, text, bases, ...withoutShown(carried) },
     ...(value === undefined ? {} : { value }),
     ...(look === undefined ? {} : { look: withoutGivenNames(look) }),
     ...(links === undefined ? {} : { links }),
+    ...(isChange === undefined ? {} : { isChange }),
     ...(edit === undefined ? {} : { edit }),
   })),
   trouble: one.trouble === null ? null : withoutHolder(one.trouble),
@@ -479,6 +492,60 @@ const withoutListed = (queue: Queue, record: string, key: string): Queue =>
       : [one],
   )
 
+/** Whom a cell with several links names, as far as that is known. */
+const meantIn = ({ value, look }: Omit<PendingCell, 'bases'>): readonly string[] =>
+  value === undefined ? (look?.parts ?? []).flatMap(({ id }) => id ?? []) : idsOf(value)
+
+/**
+ * What stood there for whoever typed it: of all that a box had in it that is said by `bases`. Where nobody knows which
+ * of them it was, whatever was typed is a word of the person: one that is named was to come, any other to go.
+ */
+function linksUnder(under: PendingCell): readonly StandingLink[] | undefined {
+  if (under.isChange === true) return under.links
+  if (under.value === undefined && under.look === undefined) return undefined
+  const [meant, stood] = [
+    new Set(meantIn(under)),
+    under.bases.map((one) => new Set(idsInPlain(one))),
+  ]
+  return [...new Set(stood.flatMap((one) => [...one]))]
+    .filter((id) => !meant.has(id) || stood.every((one) => one.has(id)))
+    .map((id) => ({ link: '', id }))
+}
+
+const madeOf = (cell: NewCell, before: readonly StandingLink[]): MadeOf => ({
+  before,
+  meant: meantIn(cell),
+})
+
+/** A change of a list says what `under` said too, as if that had never been written. */
+export function ontoLinks<C extends NewCell>(cell: C, under: PendingCell | undefined): C {
+  const stood = under === undefined ? undefined : linksUnder(under)
+  if (cell.isChange !== true || cell.links === undefined || under === undefined) return cell
+  if (stood === undefined) return cell
+  return { ...cell, links: beneathBoth(madeOf(under, stood), madeOf(cell, cell.links)) }
+}
+
+/**
+ * The same over one that was given up without an answer and is in the list: the box began with that, and what is not in
+ * it any more the person has taken back. It may have been written.
+ */
+function overUnsure<C extends NewCell>(cell: C, queue: Queue, record: string): C {
+  const key = spotKey(cell.spot)
+  const unsure = queue.findLast((one) => one.phase === 'listed' && has(one, record, key))
+  const before = unsure?.cells.find((one) => isAt(one, key))
+  const stood = before === undefined ? undefined : linksUnder(before)
+  if (cell.isChange !== true || cell.links === undefined || unsure?.request == null) return cell
+  if (before === undefined || stood === undefined) return cell
+  return { ...cell, links: beneathTaken(madeOf(before, stood), madeOf(cell, cell.links)) }
+}
+
+/** What stands there now is what the change of a list was to make of it. */
+export const isDoneBy = (cell: PendingCell, row: ReadRow): boolean => {
+  const { spot, value = null, links = [] } = cell
+  const { add, remove } = ownLinkEdit(value, links, linksAt(row.values, spot))
+  return add.length + remove.length === 0
+}
+
 /** A value takes the place of what was typed there before and is not on its way yet. */
 const replaced = (one: Pending, cell: Omit<PendingCell, 'bases'>, now: number): Pending => {
   const key = spotKey(cell.spot)
@@ -487,11 +554,12 @@ const replaced = (one: Pending, cell: Omit<PendingCell, 'bases'>, now: number): 
   return {
     ...{ ...one, at: now, clashes: 0 },
     ...(one.phase === 'lookup' ? { phase: 'waiting' } : {}),
-    cells: [...others, { ...cell, bases: before?.bases ?? [''] }],
+    cells: [...others, { ...ontoLinks(cell, before), bases: before?.bases ?? [''] }],
   }
 }
 
-export type Typed = Pick<PendingCell, 'text' | 'value' | 'shown' | 'look'>
+/** `links`: of a change (`isChange`), what was shown there when it was made. */
+export type Typed = Pick<PendingCell, 'text' | 'value' | 'shown' | 'look' | 'isChange' | 'links'>
 
 type Put = NewWrite & { readonly trouble?: Trouble | null }
 /** Something was typed into a cell. `trouble`: it could not be read; then it is only listed. */
@@ -523,11 +591,14 @@ function placed(
       ? baseOf(queue, at, row)
       : { near: box.near, version: box.version, bases: boxCell.bases }
   const isMany = spot.many === true && spot.link === true && row !== null
-  const cell = {
-    ...{ spot, ...typed },
-    ...(heading === undefined ? {} : { heading }),
-    ...(isMany ? { links: linksAt(row.values, spot) } : {}),
-  }
+  const cell = overUnsure(
+    {
+      ...{ spot, ...(isMany ? { links: linksAt(row.values, spot) } : {}), ...typed },
+      ...(heading === undefined ? {} : { heading }),
+    },
+    queue,
+    record,
+  )
   const isLookup = typed.look !== undefined && typed.value === undefined && trouble === null
   const others = queue.filter((one) => !isBox(one))
   const draft = draftIn(others, record)
@@ -566,12 +637,15 @@ function placed(
   const isNamed = spot.link === true || instead?.cells[0]?.look !== undefined
   if (isLookup) {
     // Behind everything: what is typed beside it before now says where it is looked for.
-    const kept = instead?.cells[0]?.bases ?? bases
+    const [under] = instead?.cells ?? []
+    const kept = under?.bases ?? bases
     const own = { id, record, view, ...numberOf(row) }
-    const one = { ...fresh, ...base, ...own, at: now, kind: 'update' } as const
+    // With the version of when those stood there: a page that is loaded again has nothing else to compare them by.
+    const from = instead === null ? {} : { version: instead.version }
+    const one = { ...fresh, ...base, ...from, ...own, at: now, kind: 'update' } as const
     return [
       ...rest.filter((other) => other !== instead),
-      { ...one, phase: 'lookup', cells: [{ ...cell, bases: kept }] },
+      { ...one, phase: 'lookup', cells: [{ ...ontoLinks(cell, under), bases: kept }] },
     ]
   }
   if (trouble === null) {
@@ -688,15 +762,18 @@ export function decide(one: Pending, row: ReadRow | null, changes: readonly OwnC
   // Nothing newer is known: the server compares, by the version the person saw.
   const seen = (version ?? 0) + (isRowOlder ? 1 : 0)
   const isKnown = row !== null && row.version >= seen
-  const compared = { is: 'send', version: version ?? NEVER_YET } as const
+  // Of a change to a list the server is told which links go: those of a record that is not known nobody can name.
+  const isList = cells.some(({ isChange }) => isChange === true)
+  const compared = { is: 'send', version: isList ? NEVER_YET : (version ?? NEVER_YET) } as const
   // Said twice to be another one, as by a server that was set back to a backup: sent once more it is refused again.
   if (!isKnown) return clashes > 1 ? { is: 'ask', asks: 'again' } : compared
   if (!isTold(row, cells)) return clashes === 0 ? compared : { is: 'closed' }
-  const isMine = (cell: PendingCell): boolean => plainIn(row, cell.spot) === plainOf(cell.value)
+  const isMine = (cell: PendingCell): boolean =>
+    cell.isChange === true ? isDoneBy(cell, row) : plainIn(row, cell.spot) === plainOf(cell.value)
   // As it was before, or as the server has just said it is. What was read earlier does not say that much:
   // the server may have another value since, or one of this person's own of which nobody knows.
-  const isAsBefore = ({ bases, value }: PendingCell): boolean =>
-    bases.length === 1 && bases[0] === plainOf(value)
+  const isAsBefore = ({ bases, value, isChange, spot }: PendingCell): boolean =>
+    bases.length === 1 && bases[0] === (isChange === true ? plainIn(row, spot) : plainOf(value))
   if (cells.every(isMine) && (clashes > 0 || cells.every(isAsBefore))) return { is: 'drop' }
   // Of the version in which they have seen something newer they have not seen the rest.
   const from = row.version > seen ? version : seen
