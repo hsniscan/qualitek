@@ -81,7 +81,7 @@ Metinden değere çeviren tek bir saf işlev vardır: `readCell(metin, sütun, d
 | Evet / hayır | Aynı liste | `e`, `h`, `1`, `0` |
 | Bağ, taraf, kişi | §3 | |
 | Aralık | `1-5`, `1 ile 5` | |
-| Çoklu bağ (sırasız) | Kutuda seçilenler ve arama | 20'den çok bağı ya da ek alanı olan hücre burada düzenlenmez, kaydın kendi ekranındadır (İş 7). `replace` değil `add` ve `remove` gönderilir |
+| Çoklu bağ (sırasız) | Kutuda seçilenler ve arama | 20'den çok bağı olan hücre burada düzenlenmez, kaydın kartında düzeltilir (karar 0032, 7b Parça T); ek alanı olan henüz hiçbir yerde değiştirilmez. `replace` değil `add` ve `remove` gönderilir |
 | Dosya, fotoğraf | Yazılamaz | Durum satırı: "Dosya yükleme henüz yok" |
 
 - Okunan değer hemen kendi biçimiyle görünür (`7.11` yazılınca hücrede "7,11 mm" durur): yanlış okuma gözden kaçmaz.
@@ -1075,7 +1075,7 @@ Kişi izometri, spool, WPS, kaynakçı, firma ve kişi hücrelerine numarayı ya
 - **Birden çok bulununca** sayı söylenmez (sunucu saymaz): "yazdığınıza birden çok kayıt uyuyor. Listeden seçin." Kişi hücredeyken liste zaten açıktır; geçtiyse hücre işaretlidir, dönünce liste yazdığıyla süzülmüş açılır.
 - **`elsewhere` iletisi** izometriyi sütunun adıyla söyler: "Bu numara başka bir kaydın altında; satırdaki Isometric ile uyuşmuyor." Sütun adına ek getirilmez.
 - **Çoklu bağda** (`pqrs`, `qualified_wps`) numaralar `;` ile yazılır, kutudaki metin esastır (seçim hücresindeki gibi). Kutudaki metin olduğu gibi saklanır: içinde kişinin dokunmadığı numaralar da olabilir. Biri bulunamazsa hiçbiri yazılmaz. İstek `add` ve `remove` gönderir; gövde yola çıkarken donar.
-- **Ek alanı olan ya da 20'den çok bağı olan hücre** açılmaz: "Bu hücre kaydın kendi sayfasından değiştirilir; o sayfa henüz yok."
+- **20'den çok bağı olan hücre** tabloda açılmaz: "Bu hücre kaydın kartından değiştirilir." Kartta düzeltilir (karar 0032, 7b Parça T). **Ek alanı olan hücre** de açılmaz ve kartta da düzeltilmez: "Bu hücredeki kayıtların yanında ek bilgi de duruyor. Böyle bir hücre henüz değiştirilemiyor."
 - **Kaydı başkalarına açan firma** (`shares`) yazılınca sorulur, onaylanınca gider. "Bütün taraflar görsün" yalnız bunu onaylar: firmayı arada başkası değiştirmişse o ayrıca sorulur. Soru dururken hücrenin kutusu duran değeri de yazar; hücreye yeniden yazan kişi neyin üstüne yazdığını görür. Soru 6-3d'nin ölçütündeydi; firma hücresi burada açıldığı için var olan kayıttaki yarısı buraya alındı.
 - **Bölmede** kutudan odağın çıkması yazmaz (telefonda klavyeyi kapatmak budur); düğmeler, listeye dokunmak, bölmenin dışına dokunmak ve geri tuşu (6-3d-2c'den beri) yazar, "Vazgeç" ve Esc yazmaz. Bölme `<dialog>` ile açılır; klavyenin kapladığı yer `visualViewport` ile ölçülür.
 - **Az yerde** (klavye açık, yatay telefon, hatalı hücre) bölmenin düğmeleri yerinde kalır, üstü parmakla kaydırılır.

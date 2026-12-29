@@ -179,7 +179,13 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 ### Parça T: telefon, çok bağlı alan, tarayıcı
 
 - Dokunarak basılınca kutu tablonun bölmesinde açılır (`EditSheet`), tam ekran kartın üstünde. Geri tuşu önce bölmeyi kapatır.
+  - Fareyle basılan yerinde, parmakla basılan her genişlikte bölmede açılır (`pressedBy`). Ekran okuyucunun basışı dokunmatik ekranda bölmeyi açar.
+  - Bölmenin okları kartın değerlerini Tab'ın sırasıyla gezer; sonda bölme kapanır. Bölme kapanınca odak aynı değerdedir. "Geçmiş" düğmesi kutudakini yazar ve kartın Geçmiş sekmesini açar.
 - **20'den çok bağı olan alan kartta düzeltilir** (karar 0024 §3'ün sözü): kalem, bağları tek tek gösteren bir liste açar; her birinin yanında "Çıkar", üstünde arayıp ekleme. Kaydedilen yalnız eklenen ve çıkarılandır (`add`, `remove`); görülmeyen bağ yerinde kalır ve kaç tane olduğu söylenmez, yalnız "size açık olmayan bağlar var" yazar.
+  - Kutu (`grid/write/editors/LinksEditor.tsx`) hem ekleneceği arar hem bağlı olanları süzer. "Çıkar"a basılan satır çizili durur ve "Geri koy" der; kaydedilene kadar hiçbir şey gitmez. Uzun listenin yalnız görünen satırları çizilir. Kutuda kalan yazı eklenmek istenmiş sayılır ve sunucuda aranır, bulunamazsa söylenir.
+  - Değişikliğin metni "+ W-030; − W-002" biçimindedir (`grid/write/link-change.ts`): "Kaydedilmedi" listesinde ve düğmelerde bütün liste değil bu yazar. Kuyruğun saklanan biçimi değişmedi.
+  - Aynı listeyi arada başkası değiştirdiyse sorulur. "Benimki yazılsın" denince onun eklediği ve çıkardığı da kalır: 20'den çok bağda istek yalnız kişinin kendi değişikliğidir (`ownLinkEdit`). Tablodaki kısa hücrede bugünkü gibi yazılan metnin bütünü geçerlidir.
+  - Ek alanı olan bağ (`through`) burada da düzeltilmez.
 - Tarayıcı testleri, hız ve ekran görüntüleri.
 
 ### 7b'nin kabul ölçütleri
@@ -193,8 +199,8 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 - [x] **Y7** Koşulu değişen alan yazıştan sonra gelir ya da gider; açık kutu ya da reddedilen metin varken alan ve grup satırı kalkmaz. (`table-card-writing.test.tsx`, `table-card-said.test.tsx`)
 - [x] **Y8** WPS ve PQR'ın sahibi kartta boşsa boş görünür; ana yüklenici seçilince ve sahip ona çevrilirken uyarı ve onay çıkar, onaysız yazılmaz. (boş sahip ve onay `table-card-said.test.tsx`; hazır pakette ana yükleniciye çevirme `card.spec.ts`)
 - [x] **Y9** "Eski değeri yaz" tabloda olmayan kayıtta ve sütunda çalışır. (`table-card-said.test.tsx`)
-- [ ] **Y10** Klavye, 375 piksel telefon ve ekran okuyucu yolu. Basıştan kutunun açılmasına 0,1, Enter'dan kapanmasına 0,2 saniyenin altında.
-- [ ] **Y11** 20'den çok bağı olan alanda ekleme ve çıkarma ötekilere ve görülmeyen bağa dokunmaz.
+- [ ] **Y10** Klavye, 375 piksel telefon ve ekran okuyucu yolu. Basıştan kutunun açılmasına 0,1, Enter'dan kapanmasına 0,2 saniyenin altında. (telefon ve ekran okuyucu `table-card-touch.test.tsx`; tarayıcı ve hız Parça T'nin ikinci yarısında)
+- [ ] **Y11** 20'den çok bağı olan alanda ekleme ve çıkarma ötekilere ve görülmeyen bağa dokunmaz. (`table-card-links.test.tsx`, `link-change.test.ts`; gerçek sunucuyla `write-queue.db.test.ts`; tarayıcı Parça T'nin ikinci yarısında)
 
 **Bozma testleri:** `write` hak sorulmadan gelirse Y1; adım sayfa yerine görünümle aranırsa ve iki tür aynı görünüm kimliğini alırsa Y3; çakışma satırı öteki görünüme işlenmezse Y5; okuma hatası eldeki kaydı silerse Y4; `own_links` yazılabilir gelirse Y1; kutu ayrılırken yazılmazsa Y4; kutunun kaydı yerine kartın o anki kaydı kullanılırsa Y6; onay sorulmazsa Y8; bütün bağlar `replace` ile gönderilirse Y11 düşmelidir.
 
