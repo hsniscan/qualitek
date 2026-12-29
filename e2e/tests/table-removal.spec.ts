@@ -144,7 +144,10 @@ test('a column is renamed, taken away and brought back, with what was written in
     await isAdded(page, 'Paint note')
     await close(page)
     await typeAt(page, 0, 'Paint note', 'red')
+    // What the status says may still be of the write before: the panel is opened once this one is in the column.
+    const written = page.waitForResponse((answer) => answer.url().endsWith('/update'))
     await page.keyboard.press('Enter')
+    expect((await written).ok()).toBe(true)
     await saved(page)
     await openPanel(page)
     await expect(button(panel(page), 'Geri al')).toHaveCount(0)
