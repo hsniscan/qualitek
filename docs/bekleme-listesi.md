@@ -147,3 +147,6 @@
 | Katlı başlıkta, uyarıyla kaydolan değerin (`warningAt`) uyarısı görünmüyor; başlık açılınca duruyor | 7c Parça K'nın denetimi, 29 Aralık 2026 (karar 0032): değer kayıtlıdır |
 | Katlı başlıkta kaydolan değer hemen kayboluyor; 2 saniye "Kaydedildi" ile dursun. Aynı satıra tabloda yazılınca katlı başlık kısa süre açılıp kapanıyor | 7c Parça K'nın denetimi, 29 Aralık 2026 (karar 0032): değer kayıtlıdır |
 | "Değiştirmek için değere basın" ilk açık başlığın yanında yazsın; bugün ilk başlık katlıysa hiçbir yerde yazmıyor | 7c Parça K'nın denetimi, 29 Aralık 2026 (karar 0032): denendi |
+| Sıralı bağın tek bir yeri (`welders[0]`) karttan kapatılınca bağın bütünü "Bu kaydın bağlandıkları"ndan düşüyor (`closedNames`, `cards/layout.ts`) | 7c Adım A1'in denetimi, 29 Aralık 2026 (karar 0032): hazır pakette böyle düzen yok |
+| Genel'deki tek adlı başlığın adı düzenlenmemiş kartta da yazılıyor (7a'da sekme söylüyordu) | 7c Adım A1'in denetimi, 29 Aralık 2026 (karar 0032): hazır rollerde böyle kart yok |
+| Kart ilk düzenlenince "Bölüm · Tablo" biçimindeki ad kaydediliyor; bölümün yalnız tablosunu gören kişi de bu adı görüyor | 7c Adım A1'in denetimi, 29 Aralık 2026 (karar 0032): koddan okundu, denenmedi |
