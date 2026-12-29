@@ -102,6 +102,8 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
     onEnd(null)
   }
 
+  /** Typing writes over what stands there: come to with Tab or Enter, and on a card always (decision 164). */
+  const isOver = start.isInCard === true || (start.mode === 'type' && start.typed === null)
   /** Opened once, with the value that stands there then: that is what is compared, however long it takes. */
   const begin = (): (() => void) => {
     const isNew = writes.open(start, record, column, draft)
@@ -109,8 +111,7 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
     const caret = writes.draftOf(start)?.caret ?? null
     element?.focus({ preventScroll: true })
     if (caret !== null) element?.setSelectionRange(...caret)
-    // Come to with Tab or Enter: typing writes over what stands there.
-    else if (start.mode === 'type' && start.typed === null) element?.select()
+    else if (isOver) element?.select()
     else element?.setSelectionRange(element.value.length, element.value.length)
     // What was typed before it was there, and went on from here.
     if (isNew && start.onward !== null) {
@@ -130,8 +131,8 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
     if (shown.current === text) return
     shown.current = text
     // As when it was opened: the first letter goes over what stands there.
-    if (!isTouched && mode === 'type') box.current?.select()
-  }, [text, isTouched, mode, box])
+    if (!isTouched && (mode === 'type' || start.isInCard === true)) box.current?.select()
+  }, [text, isTouched, mode, start, box])
 
   // Closed from elsewhere: nothing is written, and what could not be saved in the cell before stays in the list.
   useLayoutEffect(() => {
