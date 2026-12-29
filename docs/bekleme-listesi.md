@@ -152,3 +152,4 @@
 | Kart ilk düzenlenince "Bölüm · Tablo" biçimindeki ad kaydediliyor; bölümün yalnız tablosunu gören kişi de bu adı görüyor | 7c Adım A1'in denetimi, 29 Aralık 2026 (karar 0032): koddan okundu, denenmedi |
 | Kart ilk kez düzenlenmeden önce büyük grubun yeri ve bölüm başlığının adı, düzenleyenin göremediği bir alan olduğunu dolaylı sezdirebilir (rastgele 60 turda 11 ve 4) | 7c Adım A1'in ikinci denetimi, 29 Aralık 2026 (karar 0032): alanın adı ve değeri geçmez |
 | Hazır düzeni 30 sekmeyi, 100 başlığı ya da 400 adı aşan tür, azaltılmadan kaydedilemez | 7c Adım A1'in ikinci denetimi, 29 Aralık 2026 (karar 0032): koddan okundu; hazır paketlerin en büyüğü 35 addır |
+| Test: tarayıcı testinin sunucusu boş diye seçtiği kapıyı o arada başkası alabiliyor ("Port ... is already in use"), bütün dosya kırmızı oluyor (`e2e/src/servers.ts`, `twoFreePorts`). Öneri: bu hatada yeni kapıyla bir kez daha açılsın | Ana dalın koşusu, 29 Aralık 2026: ürün hatası değildir |

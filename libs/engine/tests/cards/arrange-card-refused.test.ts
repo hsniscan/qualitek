@@ -35,6 +35,8 @@ const invalid = (at: string, rule: string): unknown => ({
   ...{ ok: false, code: 'validation_failed', problems: [{ at, rule }] },
 })
 
+const WRITTEN_TABS = layoutIn(WRITTEN).tabs.length
+
 describe('a request is refused', () => {
   const definition = without('mass', 'doc', 'ends')
   const by = arranger(definition)
@@ -159,6 +161,19 @@ describe('a request is refused', () => {
     expect(named('a'.repeat(61))).toEqual(invalid(at, 'maxLength'))
     expect(named(` ${'a'.repeat(60)} `)).toMatchObject({ ok: true })
     expect(named('a\u200bb')).toEqual(invalid(at, 'pattern'))
+    // also of what would be dropped for being empty: what was asked for is kept as it was asked
+    const dropped = (label: string): unknown =>
+      refusalOf((draft) => {
+        hide(draft, 'day')
+        draft.tabs.push({ id: null, label: 'Mine', boxes: [{ id: null, label, fields: [] }] })
+      })
+    const last = `tabs/${String(WRITTEN_TABS)}/boxes/0/label`
+    for (const [label, rule] of [
+      ['a'.repeat(42_000), 'maxLength'],
+      ['a\u0000', 'pattern'],
+      ['a\ud800', 'pattern'],
+    ] as const)
+      expect(dropped(label)).toEqual(invalid(last, rule))
     const add = (tab: string | undefined, box: string | undefined): unknown =>
       refusalOf((draft) => {
         const inside = {
