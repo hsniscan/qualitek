@@ -75,6 +75,8 @@ test('beside the table: it goes with the row, and the table is used as before', 
   const order = page.getByRole('columnheader', { name: 'Weld no', exact: true })
   await order.click()
   await expect(order).toHaveAttribute('aria-sort', 'ascending')
+  // The arrow is there at once; the table begins at its top again when the list has come.
+  await says(page, 1, 'Weld no', 'W01')
   await cell(page, 0, 'Diameter')
   await scrollTo(page, 25)
   await (await cell(page, 30, 'Diameter')).click()
