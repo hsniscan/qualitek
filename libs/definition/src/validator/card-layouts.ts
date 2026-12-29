@@ -13,8 +13,9 @@ import type { State } from './state.ts'
 const FIRST_TAB = 'general'
 /** What is named nowhere stands in one of the two. */
 const OPEN_BOXES = ['rest', 'custom']
-const MOST_BOXES = 100
-const MOST_NAMES = 400
+/** More than one who arranges the card may write: what they cannot see is kept beside it. */
+const MOST_BOXES = 200
+const MOST_NAMES = 800
 
 function idProblems(boxes: readonly CardBox[]): readonly string[] {
   const byId = Map.groupBy(boxes, ({ id }) => id)

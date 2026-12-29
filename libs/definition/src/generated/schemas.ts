@@ -1602,9 +1602,9 @@ export const definitionSchema: JsonObject = {
       properties: {
         tabs: {
           description:
-            "The first one is 'general', with the boxes 'rest' and 'custom' in it. The links and the history come after them and are not written.",
+            "The first one is 'general', with the boxes 'rest' and 'custom' in it. The links and the history come after them and are not written. As with the boxes and the names, more fits here than one who arranges the card may write: what they cannot see is kept beside it.",
           type: 'array',
-          maxItems: 30,
+          maxItems: 60,
           items: { $ref: '#/$defs/card_tab' },
         },
         hidden: { $ref: '#/$defs/card_names', description: 'They stand nowhere on the card.' },
@@ -1621,9 +1621,9 @@ export const definitionSchema: JsonObject = {
           description: "Left out: the name of its one box. 'general' has none, the page says it.",
         },
         boxes: {
-          description: 'At most 100 on a card.',
+          description: 'At most 200 on a card.',
           type: 'array',
-          maxItems: 100,
+          maxItems: 200,
           items: { $ref: '#/$defs/card_box' },
         },
       },
@@ -1660,9 +1660,9 @@ export const definitionSchema: JsonObject = {
     },
     card_names: {
       description:
-        "As a section of a 'detail' view writes them: note, iso.revision, group:sides, group:sides:side_1; weld.iso is the list of the records linked to this one by that field. At most 400 on a card, the hidden ones too.",
+        "As a section of a 'detail' view writes them: note, iso.revision, group:sides, group:sides:side_1; weld.iso is the list of the records linked to this one by that field. At most 800 on a card, the hidden ones too.",
       type: 'array',
-      maxItems: 400,
+      maxItems: 800,
       uniqueItems: true,
       items: { $ref: '#/$defs/column' },
     },

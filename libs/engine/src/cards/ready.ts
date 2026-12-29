@@ -16,23 +16,14 @@ import {
   takeEntry,
 } from './boxes.ts'
 import type { Content, Shared } from './boxes.ts'
-import { isSeen } from './fields.ts'
-import type { Reader } from './fields.ts'
 import type { LinkedSet } from './linked-sets.ts'
 import type { CardBox, CardEntry, CardPart, CardSection, CardTab } from './types.ts'
-
-/** Whether the group is a tab. What waits for a part of the program counts: that it comes one day moves nothing. */
-const isBig = (reader: Reader, part: CardPart): boolean =>
-  isLong(
-    part,
-    part.columns.filter((column) => isSeen(reader, column)),
-  )
 
 function sectionBoxes(shared: Shared, { label, entries }: CardSection): CardBox[] {
   const contents = entries.map((entry): Content => {
     const part = partFor(shared.card, entry)
     // a cell of a big group stays in its tab
-    const isElsewhere = part !== undefined && isBig(shared.reader, part)
+    const isElsewhere = part !== undefined && isLong(shared.reader, part)
     return entryContent(shared, entry, isElsewhere ? [] : takeEntry(shared, entry))
   })
   return headed('section', label, joined(contents))
@@ -40,7 +31,7 @@ function sectionBoxes(shared: Shared, { label, entries }: CardSection): CardBox[
 
 /** What no section has: what the record belongs to stands before them, the rest after. */
 function restBoxes({ reader, card, take }: Shared): Pick<ReadyCard, 'before' | 'rest' | 'custom'> {
-  const small = card.parts.filter((part) => !isBig(reader, part))
+  const small = card.parts.filter((part) => !isLong(reader, part))
   const boxes = (id: string, parts: readonly CardPart[]): readonly CardBox[] =>
     headed(id, null, joined(parts.map((part) => contentOf(reader, part, take(part)))))
   const own = small.filter(({ isCustom }) => !isCustom)
@@ -73,7 +64,7 @@ function sectionOf(
 
 function groupTabs(shared: Shared): readonly CardTab[] {
   const { reader, card, take } = shared
-  const big = card.parts.filter((part) => isBig(reader, part))
+  const big = card.parts.filter((part) => isLong(reader, part))
   const inSections = (card.sections ?? []).flatMap(({ entries }) =>
     entries.flatMap((entry) => (entry.is === 'part' ? [entry.name] : [])),
   )

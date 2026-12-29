@@ -110,17 +110,8 @@ export function arrangedTabs(shared: Shared, { tabs, hidden }: ArrangedCard): Dr
     box.id === 'rest' || box.id === 'custom'
       ? openContent(box)
       : joined(box.entries.map((entry) => entryContent(shared, entry, columnsOf(entry))))
-  const isLongOne = (group: string): boolean => {
-    const part = card.parts.find(({ name }) => name === group)
-    // however much of it this person sees
-    return (
-      part !== undefined &&
-      isLong(
-        part,
-        part.columns.filter(({ neverGiven }) => !neverGiven),
-      )
-    )
-  }
+  const isLongOne = (group: string): boolean =>
+    card.parts.some((part) => part.name === group && isLong(reader, part))
   const drawn = (box: ArrangedBox): readonly CardBox[] => {
     const lists = box.entries.flatMap((entry) => {
       const set = setOf(entry)

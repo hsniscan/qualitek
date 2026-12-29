@@ -6,7 +6,7 @@ import type { CellWrite } from '../access/cell-write.ts'
 import { inOneLine } from '../access/column-names.ts'
 import type { Label } from '../access/column-names.ts'
 import type { TableColumn } from '../access/view-compile.ts'
-import { cardField, inTableOrder, isDrawn, ownField, writeOf } from './fields.ts'
+import { cardField, inTableOrder, isDrawn, isSeen, ownField, writeOf } from './fields.ts'
 import type { CardReader, Reader } from './fields.ts'
 import { linkedSets } from './linked-sets.ts'
 import type { LinkedSet } from './linked-sets.ts'
@@ -203,11 +203,15 @@ export function headed(id: string, label: Label | null, { facts, own }: Content)
   }))
 }
 
-/** Whether a group with these columns is long: of one that is, only the rows with something in them are drawn. */
-export const isLong = ({ kind, items }: CardPart, columns: readonly TableColumn[]): boolean =>
+/**
+ * Whether the group is long: of one that is, only the rows with something in them are drawn. The fields count that the
+ * person sees, or the answer would tell of one that is closed to them. What waits for a part of the program counts too:
+ * that it comes one day moves nothing.
+ */
+export const isLong = (reader: Reader, { kind, items, columns }: CardPart): boolean =>
   kind === 'group' &&
   items.length > SMALL_GROUP &&
-  new Set(columns.map(({ steps }) => steps[0]?.path)).size > 1
+  new Set(columns.filter((one) => isSeen(reader, one)).map(({ steps }) => steps[0]?.path)).size > 1
 
 /** By which a list of linked records is known, whatever the box is called it stands in. */
 export const linkedId = ({ type, field }: Pick<LinkedSet, 'type' | 'field'>): string =>

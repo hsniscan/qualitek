@@ -30,8 +30,7 @@ export const arrange = (
   definition: JsonObject,
   layout: CardLayout | null,
   type = 'asset',
-): JsonObject =>
-  change(definition, { at: ['record_types', type, 'card_layout'], set: layout as unknown })
+): JsonObject => change(definition, { at: ['record_types', type, 'card_layout'], set: layout })
 
 /** Written down as it stands by itself. */
 export function readyOf(definition: JsonObject, type = 'asset'): CardLayout {

@@ -211,8 +211,9 @@ const ownCount = (box: CardBox, record: RecordOnCard): number =>
         .reduce((sum, { path }) => sum + linksOf(record, path).found.length, 0)
 
 /**
- * What stands beside the name of a tab: the filled rows of its long groups and the linked records in it. Null: nothing does, also where there is nothing in it. 'coming': it will be
- * known. `linked` null: it is still being read; 'failed': nobody could say.
+ * What stands beside the name of a tab: the filled rows of its long groups and the linked records in it. Null: nothing
+ * does, also where there is nothing in it. 'coming': it will be known. `linked` null: it is still being read; 'failed':
+ * nobody could say.
  */
 export function tabCount(
   tab: CardTab,

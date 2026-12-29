@@ -88,13 +88,16 @@ describe('an arranged card', () => {
     ])
   })
 
-  it('draws of a long group only the filled rows wherever it stands, however much of it is seen', () => {
+  it('draws of a long group only the filled rows wherever it stands, and every row of it to who sees one field', () => {
     const where = arranged([general(box(1, ['group:trials']), box(2, ['group:ends']))])
-    const some = change(where, hidingFields({ asset: ['trials.by_rule', 'trials.outcome'] }))
-    for (const one of [card(where), card(some)]) {
-      expect(boxOf(one, 'group', 'box_000000000001').onlyFilled).toBe(true)
-      expect(boxOf(one, 'group', 'box_000000000002').onlyFilled).toBeUndefined()
+    const marks = (...closed: readonly string[]): readonly unknown[] => {
+      const seen = card(change(where, hidingFields({ asset: closed })))
+      return [1, 2].map((n) => boxOf(seen, 'group', box(n, []).id).onlyFilled)
     }
+    expect(marks()).toEqual([true, undefined])
+    expect(marks('trials.outcome')).toEqual([true, undefined])
+    // or the mark would tell of the fields that are closed
+    expect(marks('trials.by_rule', 'trials.outcome')).toEqual([undefined, undefined])
   })
 
   it('gives a thing two names tell of to the narrower, whichever stands first', () => {
@@ -204,6 +207,13 @@ describe('what is hidden or stands in a box that is off', () => {
     expect(tabOf(seen, 'links')?.boxes.length).toBeGreaterThan(3)
   })
 
+  it('is hidden also when a box still has its name', () => {
+    const names = ['mass', 'letter.about', 'group:trials']
+    const boxes = names.map((name, n) => box(1 + n, [name]))
+    const seen = card(arranged([general(...boxes)], names))
+    expect(seen).toEqual(card(arranged([general()], names)))
+  })
+
   it('stands as it stood when the box is open again', () => {
     const inside = ['day', 'mass', 'gone']
     const open = card(arranged([general(box(1, inside), box(2, ['shade']))]))
@@ -223,10 +233,10 @@ describe('what is hidden or stands in a box that is off', () => {
       return reader === null ? [] : pastLinks(reader).toSorted()
     }
     for (const [, layout] of WAYS) expect(read(arrange(CARDS, layout))).toEqual(read(CARDS))
-    // a value only the arrangement names is read as well
-    expect(read(arranged([general(box(1, ['twin.mass']))]))).toEqual([
-      ...[...read(CARDS), 'twin.mass'].toSorted(),
-    ])
+    // a value only the arrangement names is read as well, wherever it names it
+    const more = [...read(CARDS), 'twin.mass'].toSorted()
+    expect(read(arranged([general(box(1, ['twin.mass']))]))).toEqual(more)
+    expect(read(arranged([general()], ['twin.mass']))).toEqual(more)
     const [is, was] = [WAYS[0]?.[1], null].map((layout) => {
       const { types, tables } = compileAccess(layout ? arrange(CARDS, layout) : CARDS)
       return { types, tables: [...tables.values()].map(({ columns }) => columns) }
@@ -319,17 +329,6 @@ function boxFor(cell: string, layout: CardLayout, fields: readonly Field[]): Wri
   return home === undefined || home.off === true ? null : home
 }
 
-/**
- * Whether a group is long is asked of the definition, not of what the person sees of it (decision 0032, 7c): of the one
- * field of it they see, that mark alone is another than if there were no more.
- */
-function measured(one: CardDefinition, open: readonly Field[]): unknown {
-  if (open.filter(({ holder }) => holder === 'big').length > 1) return one
-  return JSON.parse(
-    JSON.stringify(one, (key, value: unknown) => (key === 'onlyFilled' ? undefined : value)),
-  )
-}
-
 it('at random, each value stands once in the box that names it, or nowhere when that is closed', () => {
   const next = random(736)
   const count = { cells: 0, away: 0, moved: 0, lists: 0 }
@@ -346,7 +345,7 @@ it('at random, each value stands once in the box that names it, or nowhere when 
     const whole = change(seenBy(fields), hidingFields(inRole(closed)))
     const seen = typedCard(whole)
     // what is closed to the person was never written, letter by letter
-    expect(measured(seen, open), at).toEqual(measured(typedCard(seenBy(open)), open))
+    expect(seen, at).toEqual(typedCard(seenBy(open)))
     expect(typedCard(turned(whole) as JsonObject), `${at}, turned`).toEqual(seen)
 
     const places = shownOf(open).map((cell) => [cell, boxFor(cell, layout, fields)] as const)

@@ -26,7 +26,7 @@ const tab = (n: number, boxes: readonly Obj[] = [], more: Obj = {}): Obj => ({
 function lay(d: Obj, tabs: readonly Obj[], hidden: readonly string[] = [], type = 'weld'): void {
   at(d, `record_types.${type}`)['card_layout'] = { tabs: [...tabs], hidden: [...hidden] }
 }
-const names = many(401, (n) => `field_${String(n)}`)
+const names = many(801, (n) => `field_${String(n)}`)
 
 interface Told {
   readonly id: string
@@ -180,30 +180,30 @@ export const CARD_LAYOUT_CASES: readonly DefinitionCase[] = [
   ),
   byCheck(
     {
-      ...{ id: 'cl17_card_too_many_boxes', description: 'the tabs have 101 boxes together' },
+      ...{ id: 'cl17_card_too_many_boxes', description: 'the tabs have 201 boxes together' },
       tabs: [
-        general(...many(60, (n) => box(n))),
+        general(...many(120, (n) => box(n))),
         tab(
           1,
-          many(39, (n) => box(60 + n)),
+          many(79, (n) => box(120 + n)),
         ),
       ],
     },
-    ['card_layout_size', '101 boxes; a card has at most 100'],
+    ['card_layout_size', '201 boxes; a card has at most 200'],
   ),
   byCheck(
     {
       id: 'cl18_card_too_many_names',
-      description: 'the boxes and what is hidden have 401 names together',
-      tabs: [general(box(1, names.slice(0, 200)), box(2, names.slice(200, 400)))],
-      hidden: names.slice(400),
+      description: 'the boxes and what is hidden have 801 names together',
+      tabs: [general(box(1, names.slice(0, 400)), box(2, names.slice(400, 800)))],
+      hidden: names.slice(800),
     },
-    ['card_layout_size', '401 names; a card has at most 400'],
+    ['card_layout_size', '801 names; a card has at most 800'],
   ),
   bySchema(
     {
-      ...{ id: 'cl19_card_too_many_tabs', description: 'a card has 31 tabs' },
-      tabs: [general(), ...many(30, (n) => tab(n))],
+      ...{ id: 'cl19_card_too_many_tabs', description: 'a card has 61 tabs' },
+      tabs: [general(), ...many(60, (n) => tab(n))],
     },
     ['maxItems', '/tabs', "[{'id': 'general', "],
   ),
@@ -221,8 +221,8 @@ export const okCardLayout = (d: Obj): void => {
   const tests = [box(4, ['group:ndt']), box(5, ['noi_no', 'side_1.heat_no'], { label: LABEL })]
   const hidden = ['welders', 'gone_too', 'ndt_request.welds']
   lay(d, [general(...first), tab(1, tests, { label: LABEL })], hidden)
-  const boxes = many(98, (n) => box(n, names.slice(n * 4, n * 4 + 4)))
-  const tabs = many(29, (n) => tab(n, boxes.slice(n * 4, n * 4 + 4)))
+  const boxes = many(198, (n) => box(n, names.slice(n * 4, n * 4 + 4)))
+  const tabs = many(59, (n) => tab(n, boxes.slice(n * 4, n * 4 + 4)))
   const open = generalOf([openBox('rest', { off: true }), openBox('custom')])
-  lay(d, [open, ...tabs], names.slice(392, 400), 'spool')
+  lay(d, [open, ...tabs], names.slice(792, 800), 'spool')
 }

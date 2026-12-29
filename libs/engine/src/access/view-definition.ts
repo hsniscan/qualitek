@@ -108,8 +108,9 @@ export interface ViewDefinition {
 }
 
 /**
- * The form of what a person is shown of a table and of a card: its definition, its rows and their number. One more whenever the same
- * definition and the same rights give another answer than before (another field in it, another rule of who sees what).
+ * The form of what a person is shown of a table and of a card: its definition, its rows and their number. One more
+ * whenever the same definition and the same rights give another answer than before (another field in it, another rule of
+ * who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
 export const ANSWER_FORM = 22

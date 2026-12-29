@@ -114,19 +114,19 @@ def cl16_card_general_label(d):
 
 
 def cl17_card_too_many_boxes(d):
-    lay(d, general(*[box(n) for n in range(60)]), tab(1, *[box(n) for n in range(60, 99)]))
-    return "the tabs have 101 boxes together"
+    lay(d, general(*[box(n) for n in range(120)]), tab(1, *[box(n) for n in range(120, 199)]))
+    return "the tabs have 201 boxes together"
 
 
 def cl18_card_too_many_names(d):
-    names = [f"field_{n}" for n in range(401)]
-    lay(d, general(box(1, *names[:200]), box(2, *names[200:400])), hidden=names[400:])
-    return "the boxes and what is hidden have 401 names together"
+    names = [f"field_{n}" for n in range(801)]
+    lay(d, general(box(1, *names[:400]), box(2, *names[400:800])), hidden=names[800:])
+    return "the boxes and what is hidden have 801 names together"
 
 
 def cl19_card_too_many_tabs(d):
-    lay(d, general(), *[tab(n) for n in range(30)])
-    return "a card has 31 tabs"
+    lay(d, general(), *[tab(n) for n in range(60)])
+    return "a card has 61 tabs"
 
 
 def ok_card_layout(d):  # positive: names the type does not have say nothing
@@ -135,10 +135,10 @@ def ok_card_layout(d):  # positive: names the type does not have say nothing
     where = box(1, "iso", "iso.revision", "gone", "gone.name", label=LABEL)
     sides = box(2, "group:sides:side_1", off=True)
     lay(d, general(parents, where, sides, box(3, "group:gone"), box(6)), ndt, hidden=["welders", "gone_too", "ndt_request.welds"])
-    most = [f"field_{n}" for n in range(400)]
-    boxes = [box(n, *most[n * 4:n * 4 + 4]) for n in range(98)]
+    most = [f"field_{n}" for n in range(800)]
+    boxes = [box(n, *most[n * 4:n * 4 + 4]) for n in range(198)]
     lay(d, {"id": "general", "boxes": [open_box("rest", off=True), open_box("custom")]},
-        *[tab(n, *boxes[n * 4:n * 4 + 4]) for n in range(29)], hidden=most[392:], rt="spool")
+        *[tab(n, *boxes[n * 4:n * 4 + 4]) for n in range(59)], hidden=most[792:], rt="spool")
     return "weld names what it has and what it does not have, spool as much as there can be"
 
 
@@ -159,7 +159,7 @@ CARD_LAYOUT_EXPECT: dict[Callable, str] = {
     cl14_card_custom_off: "record_types.weld.card_layout: the box 'custom' cannot be off",
     cl15_card_rest_label: "record_types.weld.card_layout: 'rest' cannot have a label",
     cl16_card_general_label: "record_types.weld.card_layout: 'general' cannot have a label",
-    cl17_card_too_many_boxes: "record_types.weld.card_layout: 101 boxes; a card has at most 100",
-    cl18_card_too_many_names: "record_types.weld.card_layout: 401 names; a card has at most 400",
+    cl17_card_too_many_boxes: "record_types.weld.card_layout: 201 boxes; a card has at most 200",
+    cl18_card_too_many_names: "record_types.weld.card_layout: 801 names; a card has at most 800",
     cl19_card_too_many_tabs: "record_types/weld/card_layout/tabs: [{'id': 'general', ",
 }
