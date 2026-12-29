@@ -4,14 +4,14 @@ import { askPatiently } from '../modules/patience.ts'
 import type { AgreedDesk } from '../table-design/agreed-change.ts'
 import { isClosing } from '../table-design/design-desk.ts'
 import { carriedDraft, type LostBox } from './card-carry.ts'
-import { chosenOf, draftOf, fieldsIn, isMoved } from './card-draft.ts'
+import { draftOf, fieldsIn, isMoved, stillChosen } from './card-draft.ts'
 import type { CardRunOptions, CardSeen, Stage } from './card-state.ts'
 
 // What the page of a card shows, and how it is read (decision 0032, 7c); as that of a table (table-design/design-desk.ts).
 // What is read anew never takes away what they have arranged: that is carried over to it.
 
 /** Where what they do is not disturbed: the card is read once there is nothing else to do. */
-const HELD: ReadonlySet<Stage> = new Set([...(['where', 'name', 'box', 'effect'] as const)])
+export const HELD: ReadonlySet<Stage> = new Set([...(['where', 'name', 'box', 'effect'] as const)])
 
 const NOTHING_READ = {
   ...{ design: null, draft: null, chosen: [], naming: null, editing: null, effect: null },
@@ -101,7 +101,7 @@ export function createCardDesk(
   const show = (design: CardDesign): void => {
     const next = { ...state, ...carried(design), design, isReading: false }
     const { draft, chosen } = next
-    set({ ...next, chosen: draft === null ? [] : chosenOf(design, draft, chosen) })
+    set({ ...next, chosen: draft === null ? [] : stillChosen(design, draft, chosen) })
     wasRead(design.undo?.patchId ?? null)
   }
   const read = async (): Promise<ApiResult<CardDesign> | null> => {

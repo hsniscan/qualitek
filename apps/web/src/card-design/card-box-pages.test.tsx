@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { named } from '../test/fixtures.ts'
-import { choose as pick, click, input, select } from '../test/harness.tsx'
+import { choose as pick, click, fail, input, ok, select } from '../test/harness.tsx'
 import { DESIGN, EFFECT, field, nth } from './test-card-design.ts'
 import {
   alerts,
@@ -9,6 +9,7 @@ import {
   card,
   check,
   choose,
+  DESIGNS,
   escape,
   has,
   later,
@@ -285,6 +286,57 @@ describe('removing a box', () => {
   })
 })
 
+describe('a box that goes with what was chosen in it', () => {
+  it('leaves nothing chosen that nobody sees: "Devam" is there', async () => {
+    await opened()
+    await click(buttonIn(SWITCH('Öteki bilgiler')))
+    await choose('built', 'maker')
+    await press('Düzenle: Yapım')
+    await press('Başlığı kaldır')
+    expect(foot()).not.toContain('seçildi')
+    expect([has('Devam'), has('Gizle')]).toEqual([true, false])
+  })
+})
+
+describe('the summary of a box that went one up', () => {
+  it('says that one, and not the one it went past', async () => {
+    const general = { id: 'general', label: null }
+    const rest = { id: 'rest', label: null, tab: general }
+    // As the server has it, which is not told what was pressed.
+    const moved = [
+      { id: 'box_a', label: named('Alan doors'), tab: general, from: general, after: rest },
+    ]
+    const site = await opened({ effect: { boxes: { ...EFFECT.boxes, moved } } })
+    await click(buttonIn('Bir yukarı: Öteki bilgiler'))
+    expect((await requested(site)).map((one) => (one as { id: string }).id)).toEqual([
+      ...[PLACE, MAKING, 'rest', DOORS, 'custom'],
+    ])
+    const said =
+      '“Öteki bilgiler” başlığı Genel sekmesinde yer değiştirir, “Yapım” başlığının altında durur.'
+    expect(words(panel())).toContain(said)
+    expect(words(panel())).not.toContain('Alan doors')
+    await press('Herkes için kaydet')
+    expect(words(card()?.querySelector('.card-saved') ?? null)).toContain('1 başlığın yeri değişti')
+  })
+})
+
+describe('a card that could not be read anew', () => {
+  it('is not read again from the page of a box, but from the card', async () => {
+    const { api, now } = await opened()
+    await click(buttonIn(SWITCH('Yeri')))
+    now.design = { ...DESIGN, baseVersionId: 'version-9' }
+    api.routes.set(DESIGNS, fail(500, 'internal_error'))
+    await press('Devam')
+    expect(alerts()).toContain('Kartın düzeni okunamadı.')
+    await press('Düzenle: Yapım')
+    expect([alerts(), has('Yeniden dene')]).toEqual(['', false])
+    await press('Vazgeç')
+    api.routes.set(DESIGNS, ok(now.design))
+    await press('Yeniden dene')
+    expect([alerts(), isOpen('Yeri')]).toEqual(['', false])
+  })
+})
+
 describe('"Başlık ekle"', () => {
   it('has the same page, with what was chosen in it, over "Öteki bilgiler"', async () => {
     const site = await opened()
@@ -318,6 +370,25 @@ describe('"Başlık ekle"', () => {
 })
 
 describe('somebody else changes the card meanwhile', () => {
+  it('a new one that is closed meets an open one of its name: that is said', async () => {
+    const { now } = await opened()
+    await choose('load')
+    await press('Başlık ekle: Genel sekmesi')
+    write('Başlığın adı', 'Ölçüler')
+    await click(buttonIn(SWITCH('Ölçüler')))
+    await press('Başlığı ekle')
+    const [general, checks] = DESIGN.tabs
+    if (general === undefined || checks === undefined) throw new Error('no tabs')
+    const theirs = { id: 'box_beef', label: named('Ölçüler'), fields: [field('key')] }
+    now.design = {
+      ...{ ...DESIGN, baseVersionId: 'version-9' },
+      tabs: [{ ...general, boxes: [theirs, ...general.boxes] }, checks],
+    }
+    await press('Devam')
+    expect(alerts()).toContain('adında bir başlık bu arada karta eklenmiş.')
+    expect(alerts()).toContain('orada olduğu gibi açık ya da kapalı kalır: Ölçüler.')
+    expect(alerts()).not.toContain('taşınamadı')
+  })
   it('what was done to a box goes over, and one that is gone is named', async () => {
     const { now } = await opened()
     await click(buttonIn(SWITCH('Yeri')))

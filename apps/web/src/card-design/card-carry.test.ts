@@ -10,7 +10,7 @@ import {
   withShifted,
   type Editing,
 } from './box-draft.ts'
-import { carriedDraft } from './card-carry.ts'
+import { carriedDraft, type Carried } from './card-carry.ts'
 import {
   draftOf,
   fieldsIn,
@@ -220,8 +220,12 @@ describe('what was done to a box as a whole', () => {
     all.map(({ label }) => label)
 
   it('goes over: its name, that it is closed, and where it stands; the rest is as they have it', () => {
-    const mine = withPlaced(withOff(renamed('İmalat'), DOORS, true), MAKING, CHECKS, null)
-    const { draft, lost, lostBoxes } = carriedDraft(DESIGN, HIDDEN, withShifted(mine, 'rest', -1))
+    const mine = withPlaced(DESIGN, withOff(renamed('İmalat'), DOORS, true), MAKING, CHECKS, null)
+    const { draft, lost, lostBoxes } = carriedDraft(
+      DESIGN,
+      HIDDEN,
+      withShifted(DESIGN, mine, 'rest', -1),
+    )
     expect([lost, lostBoxes]).toEqual([[], []])
     expect(shape(draft)).toEqual([
       [
@@ -245,6 +249,136 @@ describe('what was done to a box as a whole', () => {
     expect(boxIn(draft, 'rest').fields.toSorted()).toEqual([
       ...['built', 'colour', 'load', 'maker', 'new_one', 'speed'],
     ])
+  })
+  it('leaves what was in it where somebody else has put it since, or has hidden it', () => {
+    const later = {
+      ...withBoxes(NOW, (one) => {
+        if (one.id === now(MAKING)) return box(one.id, 'Yapım', ['new_one'])
+        return one.id === now(PLACE)
+          ? box(one.id, 'Yeri', ['hall', 'shaft', 'floor', 'maker'])
+          : one
+      }),
+      hidden: [...DESIGN.hidden, ...(DESIGN.tabs[0]?.boxes[1]?.fields.slice(0, 1) ?? [])],
+    }
+    const mine = withoutBox(DESIGN, START, MAKING)
+    const { draft, lost, lostBoxes } = carriedDraft(DESIGN, later, mine)
+    expect(['built', 'maker', 'new_one'].map((name) => keyOf(draft, name))).toEqual([
+      ...[null, now(PLACE), 'rest'],
+    ])
+    expect([lost, lostBoxes]).toEqual([[], []])
+    // What they had put elsewhere themselves before that goes there.
+    const own = withoutBox(DESIGN, withMoved(DESIGN, START, ['built', 'maker'], PLACE), MAKING)
+    expect(keyOf(carriedDraft(DESIGN, later, own).draft, 'built')).toBe(now(PLACE))
+    // An added column is no other: it would go to its own.
+    const [paint] = DESIGN.tabs[0]?.boxes[4]?.fields ?? []
+    if (paint === undefined) throw new Error('no paint')
+    const from = withBoxes(NOW, (one) => {
+      if (one.id === now(MAKING)) return { ...one, fields: [...one.fields, paint] }
+      return one.id === 'custom' ? { ...one, fields: [] } : one
+    })
+    const hidden = {
+      ...withBoxes(from, (one) =>
+        one.id === now(MAKING) ? { ...one, fields: one.fields.slice(0, 2) } : one,
+      ),
+      hidden: [...DESIGN.hidden, paint],
+    }
+    const without = withoutBox(from, draftOf(from), now(MAKING))
+    expect(keyOf(without, 'paint')).toBe('custom')
+    expect(keyOf(carriedDraft(from, hidden, without).draft, 'paint')).toBeNull()
+  })
+  it('says of one they have removed that it is gone, or called otherwise, where the rest has not got all', () => {
+    const later = withBoxes(NOW, (one) =>
+      one.id === now(MAKING) ? { ...one, label: named('İmalat') } : one,
+    )
+    const mine = withoutBox(DESIGN, START, MAKING)
+    const { draft, lostBoxes } = carriedDraft(DESIGN, later, mine)
+    expect([keyOf(draft, 'built'), labels(lostBoxes)]).toEqual([now(MAKING), [named('Yapım')]])
+    // Somebody else has removed it as well.
+    const gone = withBoxes(HIDDEN, (one) => {
+      if (one.id === now(MAKING)) return null
+      return one.id === 'rest' ? box('rest', null, ['load', 'speed', 'built', 'maker']) : one
+    })
+    expect(carriedDraft(DESIGN, gone, mine).lostBoxes).toEqual([])
+  })
+  it('goes one up past another, and leaves that one where somebody else has put it since', () => {
+    const mine = withShifted(DESIGN, START, MAKING, -1)
+    const there = withTabs(NOW, (tab) => {
+      const [place, ...others] = tab.boxes
+      if (place === undefined) return tab
+      return tab.id === 'general'
+        ? { ...tab, boxes: others }
+        : { ...tab, boxes: [...tab.boxes, box(now(PLACE), 'Yeri', ['hall', 'shaft', 'floor'])] }
+    })
+    const { draft } = carriedDraft(DESIGN, there, mine)
+    expect(draft.tabs.map(({ boxes }) => boxes.map(({ key }) => key).slice(0, 2))).toEqual([
+      [now(MAKING), now(DOORS)],
+      [now(nth('box', 4)), now(PLACE)],
+    ])
+    const gone = withBoxes(NOW, (one) => {
+      if (one.id === now(PLACE)) return null
+      return one.id === 'rest'
+        ? box('rest', null, ['load', 'speed', 'colour', 'hall', 'shaft', 'floor'])
+        : one
+    })
+    expect(carriedDraft(DESIGN, gone, mine).lostBoxes).toEqual([])
+  })
+  it('a new one may be called what one was called that they have renamed, or put elsewhere', () => {
+    const editing: Editing = {
+      ...{ key: null, called: null, name: 'Yapım', tab: 'general', after: null, isOff: false },
+      ...{ fields: ['load'], isTouched: true },
+    }
+    for (const first of [renamed('İmalat'), withPlaced(DESIGN, START, MAKING, CHECKS, null)]) {
+      const mine = withEdited(DESIGN, first, editing).draft
+      const { draft, lostBoxes } = carriedDraft(DESIGN, HIDDEN, mine)
+      expect(draft.tabs[0]?.boxes[0]).toMatchObject({ id: null, name: 'Yapım', fields: ['load'] })
+      expect([boxIn(draft, now(MAKING)).fields, lostBoxes]).toEqual([['built', 'maker'], []])
+    }
+  })
+  it('stands under a new one it was put under, and new tabs stand as they have them', () => {
+    const added = (draft: CardDraft, name: string, tab: string): CardDraft =>
+      withEdited(DESIGN, draft, {
+        ...{ key: null, called: null, name, tab, after: null, isOff: false },
+        ...{ fields: [name === 'Bir' ? 'load' : 'speed'], isTouched: true },
+      }).draft
+    const one = added(withPlaced(DESIGN, START, DOORS, 'general', null), 'Bir', 'general')
+    const names = ({ tabs }: CardDraft): unknown =>
+      tabs.map(({ boxes }) => boxes.map(({ key, name }) => name ?? key))
+    expect(names(carriedDraft(DESIGN, HIDDEN, one).draft)).toMatchObject([
+      ['Bir', now(DOORS), now(PLACE), now(MAKING), 'rest', 'custom'],
+      [now(nth('box', 4))],
+    ])
+    const first = make(['load'], { tab: null, tabName: 'İlk', boxName: 'Bir' })
+    const both = make(['speed'], { tab: null, tabName: 'Son', boxName: 'İki' }, first)
+    const last = withPlaced(DESIGN, both, DOORS, both.tabs[3]?.key ?? '', null)
+    const under = withPlaced(
+      DESIGN,
+      last,
+      both.tabs[3]?.boxes[0]?.key ?? '',
+      last.tabs[3]?.key ?? '',
+      null,
+    )
+    const { draft } = carriedDraft(DESIGN, HIDDEN, under)
+    expect(draft.tabs.map(({ name }) => name)).toEqual([null, null, 'İlk', 'Son'])
+    expect(names(draft)).toMatchObject([{}, {}, ['Bir'], ['İki', now(DOORS)]])
+  })
+  it('is told of where a new one meets one of its name that is not closed as it was', () => {
+    const met = (isOff: boolean, off?: true): Carried => {
+      const editing: Editing = {
+        ...{ key: null, called: null, name: 'Ölçüler', tab: 'general', after: null, isOff },
+        ...{ fields: ['load'], isTouched: true },
+      }
+      const later = withTabs(NOW, (tab) =>
+        tab.id === 'general'
+          ? { ...tab, boxes: [box('box_beef', 'Ölçüler', ['key'], off && { off }), ...tab.boxes] }
+          : tab,
+      )
+      return carriedDraft(DESIGN, later, withEdited(DESIGN, START, editing).draft)
+    }
+    for (const { draft, lostBoxes } of [met(true), met(false, true)]) {
+      expect(boxIn(draft, 'box_beef').fields).toEqual(['key', 'load'])
+      expect(lostBoxes).toMatchObject([{ label: { name: 'Ölçüler' }, isMet: true }])
+    }
+    expect([met(false), met(true, true)].map(({ lostBoxes }) => lostBoxes)).toEqual([[], []])
   })
   it('a new one may be called what one was called that they have removed', () => {
     const editing: Editing = {
@@ -280,7 +414,7 @@ describe('what was done to a box as a whole', () => {
     expect(isMoved(same, draft)).toBe(false)
   })
   it('is nothing any more once all of it is there: the answer was lost', () => {
-    const mine = withPlaced(renamed('İmalat'), MAKING, CHECKS, null)
+    const mine = withPlaced(DESIGN, renamed('İmalat'), MAKING, CHECKS, null)
     const [general, checks] = NOW.tabs
     if (general === undefined || checks === undefined) throw new Error('no tabs')
     const made = box('box_beef', null, ['built', 'maker'])

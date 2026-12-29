@@ -198,6 +198,8 @@ export const cardDesignTr = {
   lost: 'Şunlar istediğiniz yere konamadı, şimdiki yerinde duruyor: {names}.',
   lost_boxes:
     'Şu başlıklar artık yok ya da istediğiniz adı alamıyor; onlara yaptığınız taşınamadı: {names}.',
+  lost_switch:
+    'Eklediğiniz başlığın adında bir başlık bu arada karta eklenmiş. Seçtikleriniz onun altına kondu; başlık sizin seçtiğiniz gibi değil, orada olduğu gibi açık ya da kapalı kalır: {names}.',
   waiting: 'Şu anda başka bir değişiklik kaydediliyor; bitmesi bekleniyor…',
   busy: 'Şu anda başka bir değişiklik kaydediliyor. Sizinki kaydedilmedi; biraz sonra yeniden deneyin.',
   keeps_changing:
@@ -428,6 +430,8 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   lost: 'These could not be put where you wanted them, and are where they stand now: {names}.',
   lost_boxes:
     'These sections are gone, or cannot have the name you gave them; what you did to them was not carried over: {names}.',
+  lost_switch:
+    'A section with the name of the one you added has come to the card meanwhile. What you chose was put in it; it stays open or closed as it is there, not as you chose: {names}.',
   waiting: 'Another change is being saved right now; waiting for it…',
   busy: 'Another change is being saved right now. Yours was not saved; try again in a moment.',
   keeps_changing:

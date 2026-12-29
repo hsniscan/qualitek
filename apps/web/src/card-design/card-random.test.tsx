@@ -35,6 +35,7 @@ import {
 import { carriedDraft } from './card-carry.ts'
 import { boxText, countsText, tabText } from './card-text.ts'
 import { CardEffectPage } from './CardEffectPage.tsx'
+import { movedBoxes, withTheirMoves } from './moved-boxes.ts'
 import {
   boxesIn,
   draftOf,
@@ -56,8 +57,10 @@ import {
 // Drafts drawn at random, over the engine that plans what they ask for: no name is lost or stands twice, and what is asked
 // for is what comes of it.
 
-/** More of them: CARD_ROUNDS=150, with --testTimeout=170000. */
+/** More of them: CARD_ROUNDS=150. */
 const ROUNDS = Number(process.env['CARD_ROUNDS'] ?? 15)
+/** Half a minute for the usual ones. */
+const LONGEST = ROUNDS * 2_000
 
 /** As the page reads it. */
 const designOf = (definition: JsonObject): Arrangeable =>
@@ -73,7 +76,7 @@ function withBoxDone(
   const { key, isOff, id } = pick(next, boxesIn(draft))
   const way = next()
   if (way < 0.3) return withOff(draft, key, !isOff)
-  if (isOpenBox(key)) return withShifted(draft, key, next() < 0.5 ? 1 : -1)
+  if (isOpenBox(key)) return withShifted(design, draft, key, next() < 0.5 ? 1 : -1)
   if (way < 0.45 && canRemove(design, draft, key)) return withoutBox(design, draft, key)
   const own = shownCard(design, draft)
     .tabs.flatMap(({ boxes }) => boxes)
@@ -143,6 +146,8 @@ function arranged(next: Random, design: Arrangeable, called: string): CardDraft 
   return draft
 }
 
+const isIn = (draft: CardDraft, key: string): boolean =>
+  boxesIn(draft).some((box) => box.key === key)
 const expectEachOnce = (design: Arrangeable, draft: CardDraft, at: string): void => {
   const all = [...boxesIn(draft).flatMap(({ fields }) => fields), ...draft.hidden]
   expect(all.toSorted(), at).toEqual([...fieldsIn(design).keys()].toSorted())
@@ -275,127 +280,268 @@ const listsOf = ({ tabs, boxes, fields, withoutColumn }: CardEffect): Lists =>
   }) as Lists
 
 describe('the summary of drafts at random (D8)', () => {
-  it('says everything the engine says of them', () => {
-    const next = random(913)
-    const newId = newIds()
-    const count = new Map<string, number>()
-    for (let round = 0; round < ROUNDS * 2; round += 1) {
-      let definition = projectAt(next)
-      for (const called of ['ilk', 'sonra']) {
-        const at = `round ${String(round)}, ${called}`
-        const by = arranger(definition)
-        const design = designOf(definition)
-        const draft = arranged(next, design, called)
-        const plan = planOf(definition, { type: 'asset', ...requestOf(draft) }, by, newId)
-        if (!plan.ok) continue
-        definition = plan.definition
-        const effect = { ...plan.effect, endsInstallUndo: false } as unknown as CardEffect
-        const parts = summaryOf(effect)
-        for (const [kind, all] of Object.entries(listsOf(effect))) {
-          const isSaid = SAID[kind as keyof Lists] as
-            ((one: unknown, parts: ReadonlyMap<string, readonly string[]>) => boolean) | null
-          expect(isSaid, `${at}: ${kind} has no words`).not.toBeUndefined()
-          for (const one of all as readonly unknown[]) {
-            const what = `${at}: ${kind} ${JSON.stringify(one)} in ${JSON.stringify([...parts])}`
-            expect(isSaid?.(one, parts), what).toBe(true)
+  it(
+    'says everything the engine says of them',
+    () => {
+      const next = random(913)
+      const newId = newIds()
+      const count = new Map<string, number>()
+      for (let round = 0; round < ROUNDS * 2; round += 1) {
+        let definition = projectAt(next)
+        for (const called of ['ilk', 'sonra']) {
+          const at = `round ${String(round)}, ${called}`
+          const by = arranger(definition)
+          const design = designOf(definition)
+          const draft = arranged(next, design, called)
+          const plan = planOf(definition, { type: 'asset', ...requestOf(draft) }, by, newId)
+          if (!plan.ok) continue
+          definition = plan.definition
+          const effect = { ...plan.effect, endsInstallUndo: false } as unknown as CardEffect
+          const parts = summaryOf(effect)
+          for (const [kind, all] of Object.entries(listsOf(effect))) {
+            const isSaid = SAID[kind as keyof Lists] as
+              ((one: unknown, parts: ReadonlyMap<string, readonly string[]>) => boolean) | null
+            expect(isSaid, `${at}: ${kind} has no words`).not.toBeUndefined()
+            for (const one of all as readonly unknown[]) {
+              const what = `${at}: ${kind} ${JSON.stringify(one)} in ${JSON.stringify([...parts])}`
+              expect(isSaid?.(one, parts), what).toBe(true)
+            }
+            count.set(kind, (count.get(kind) ?? 0) + all.length)
           }
-          count.set(kind, (count.get(kind) ?? 0) + all.length)
+          expect(countsText(effect, 'tr'), at).not.toBe('')
         }
-        expect(countsText(effect, 'tr'), at).not.toBe('')
       }
-    }
-    // Each of them has come, so each was asked about; but for the one that nothing on the page does.
-    for (const kind of Object.keys(SAID))
-      if (kind === 'moved') expect(count.get(kind), kind).toBe(0)
-      else expect(count.get(kind), kind).toBeGreaterThan(0)
-  }, 60_000)
+      // Each of them has come, so each was asked about; but for the one that nothing on the page does.
+      for (const kind of Object.keys(SAID))
+        if (kind === 'moved') expect(count.get(kind), kind).toBe(0)
+        else expect(count.get(kind), kind).toBeGreaterThan(0)
+    },
+    LONGEST * 2,
+  )
+})
+
+/** The boxes that move, in the words of the page: each has another id once it is saved. */
+const movesIn = ({ boxes }: CardEffect): readonly string[] =>
+  boxes.moved.map((box) =>
+    JSON.stringify([
+      ...[boxText(box.id, box, 'tr'), box.off === true, tabText(box.tab, 'tr')],
+      ...[tabText(box.from, 'tr'), box.after && boxText(box.after.id, box.after, 'tr')],
+    ]),
+  )
+/** As the server has it: it does not know what they took hold of. */
+const withoutMarks = (draft: CardDraft): CardDraft => ({
+  ...draft,
+  tabs: draft.tabs.map((tab) => ({
+    ...tab,
+    boxes: tab.boxes.map((box) => ({ ...box, isTaken: false })),
+  })),
+})
+
+describe('the boxes that move in the summary (D8)', () => {
+  it.each(['who sees all of it', 'to whom some of it is closed'])(
+    'are as many as the engine says, and the same where nobody took hold of any: for one %s',
+    (whom) => {
+      const next = random(whom === 'who sees all of it' ? 914 : 915)
+      const newId = newIds()
+      const count = { moved: 0, others: 0, single: 0 }
+      for (let round = 0; round < ROUNDS * 2; round += 1) {
+        const project = projectAt(next)
+        let definition = whom === 'who sees all of it' ? closing(project, {}) : project
+        for (const called of ['ilk', 'sonra']) {
+          const at = `round ${String(round)}, ${called}`
+          const by = arranger(definition)
+          const design = designOf(definition)
+          const start = draftOf(design)
+          const one = pick(next, boxesIn(start)).key
+          const isOne = next() < 0.4
+          let draft = isOne ? start : arranged(next, design, called)
+          for (let i = 0; i < (isOne ? 1 : 3); i += 1) {
+            const key = isOne ? one : pick(next, boxesIn(draft)).key
+            const up = next() < 0.7 ? -1 : 1
+            draft = withShifted(design, draft, key, up)
+          }
+          const plan = planOf(definition, { type: 'asset', ...requestOf(draft) }, by, newId)
+          if (!plan.ok) continue
+          definition = plan.definition
+          const effect = { ...plan.effect, endsInstallUndo: false } as unknown as CardEffect
+          expect(movesIn(withTheirMoves(design, withoutMarks(draft), effect)), at).toEqual(
+            movesIn(effect),
+          )
+          expect(movedBoxes(design, draft).size, at).toBe(effect.boxes.moved.length)
+          const mine = withTheirMoves(design, draft, effect)
+          // Nothing else of the summary is another one.
+          expect({ ...mine, boxes: { ...mine.boxes, moved: [] } }, at).toEqual({
+            ...effect,
+            boxes: { ...effect.boxes, moved: [] },
+          })
+          const isOther = movesIn(mine).join() !== movesIn(effect).join()
+          count.moved += effect.boxes.moved.length
+          if (isOther) count.others += 1
+          if (!isOne) continue
+          count.single += 1
+          expect(
+            mine.boxes.moved.map(({ id }) => id),
+            at,
+          ).toEqual([one])
+        }
+      }
+      expect(count.moved).toBeGreaterThan(ROUNDS)
+      expect(count.others).toBeGreaterThan(0)
+      expect(count.single).toBeGreaterThan(0)
+    },
+    LONGEST * 2,
+  )
 })
 
 describe('drafts at random', () => {
-  it('are what the engine plans, and no name is lost or stands twice', () => {
-    const next = random(911)
-    const newId = newIds()
-    const count = { saved: 0, same: 0 }
-    for (let round = 0; round < ROUNDS; round += 1) {
-      let definition = projectAt(next)
-      // the first one on a card that nobody has arranged, the second on that
-      for (const called of ['ilk', 'sonra']) {
-        const at = `round ${String(round)}, ${called}`
-        const by = arranger(definition)
-        const design = designOf(definition)
-        const draft = arranged(next, design, called)
-        expectEachOnce(design, draft, at)
-        const plan = planOf(definition, { type: 'asset', ...requestOf(draft) }, by, newId)
-        if (!isMoved(design, draft)) {
-          expect(plan, at).toMatchObject({ problems: [{ at: '$', rule: 'same' }] })
-          count.same += 1
-          continue
+  it(
+    'are what the engine plans, and no name is lost or stands twice',
+    () => {
+      const next = random(911)
+      const newId = newIds()
+      const count = { saved: 0, same: 0 }
+      for (let round = 0; round < ROUNDS; round += 1) {
+        let definition = projectAt(next)
+        // the first one on a card that nobody has arranged, the second on that
+        for (const called of ['ilk', 'sonra']) {
+          const at = `round ${String(round)}, ${called}`
+          const by = arranger(definition)
+          const design = designOf(definition)
+          const draft = arranged(next, design, called)
+          expectEachOnce(design, draft, at)
+          const plan = planOf(definition, { type: 'asset', ...requestOf(draft) }, by, newId)
+          if (!isMoved(design, draft)) {
+            expect(plan, at).toMatchObject({ problems: [{ at: '$', rule: 'same' }] })
+            count.same += 1
+            continue
+          }
+          if (!plan.ok) throw new Error(`${at}: ${JSON.stringify(plan)}`)
+          count.saved += 1
+          definition = plan.definition
+          const after = designOf(definition)
+          expect(shape(draftOf(after)), at).toEqual(shape(draft))
+
+          // the answer was lost: on the card as it is by now there is nothing left to do
+          const again = carriedDraft(design, after, draft)
+          expect(again.lost, at).toEqual([])
+          expect(isMoved(after, again.draft), at).toBe(false)
         }
-        if (!plan.ok) throw new Error(`${at}: ${JSON.stringify(plan)}`)
-        count.saved += 1
-        definition = plan.definition
-        const after = designOf(definition)
-        expect(shape(draftOf(after)), at).toEqual(shape(draft))
-
-        // the answer was lost: on the card as it is by now there is nothing left to do
-        const again = carriedDraft(design, after, draft)
-        expect(again.lost, at).toEqual([])
-        expect(isMoved(after, again.draft), at).toBe(false)
       }
-    }
-    expect(count.saved).toBeGreaterThan(ROUNDS)
-  }, 30_000)
+      expect(count.saved).toBeGreaterThan(ROUNDS)
+    },
+    LONGEST,
+  )
 
-  it('go over to the card somebody else has arranged: what they left alone is as that one has it', () => {
-    const next = random(912)
-    const newId = newIds()
-    const count = { carried: 0, lost: 0, gone: 0 }
-    for (let round = 0; round < ROUNDS; round += 1) {
-      const at = `round ${String(round)}`
-      let definition = projectAt(next)
-      const was = designOf(definition)
-      const draft = arranged(next, was, 'benim')
-      const other = arranged(next, was, next() < 0.3 ? 'benim' : 'onun')
-      const theirs = planOf(
-        definition,
-        { type: 'asset', ...requestOf(other) },
-        arranger(definition),
-        newId,
-      )
-      if (theirs.ok) ({ definition } = theirs)
-      // and some more was closed to them, or less
-      if (next() < 0.4) definition = closing(definition, { asset: ['f1', 'f4'] })
-      const by = arranger(definition)
-      const now = designOf(definition)
-      const { draft: carried, lost, lostBoxes } = carriedDraft(was, now, draft)
-      expectEachOnce(now, carried, at)
-      const [before, mine, them, is] = [draftOf(was), draft, draftOf(now), carried].map(placesIn)
-      if (!before || !mine || !them || !is) throw new Error('no places')
-      for (const [name, place] of is) {
-        const isLost = lost.some((field) => field.name === name)
-        const isTouched = mine.has(name) && mine.get(name) !== before.get(name)
-        // It went with its box, and has come into that since.
-        const isInRemoved = !boxesIn(draft).some(({ key }) => key === before.get(name))
-        if (isInRemoved && !isTouched) continue
-        if (isLost)
-          expect([isTouched || before.has(name), place], `${at}, ${name}`).toEqual([
-            true,
-            them.get(name),
-          ])
-        else if (!isTouched && !boxesIn(draft).some(({ fields }) => fields.includes(name)))
-          expect(place, `${at}, ${name}`).toBe(them.get(name))
-        else if (mine.get(name) === null && isTouched) expect(place, `${at}, ${name}`).toBeNull()
+  it(
+    'go over to the card somebody else has arranged: what they left alone is as that one has it',
+    () => {
+      const next = random(912)
+      const newId = newIds()
+      const count = { carried: 0, lost: 0, gone: 0 }
+      for (let round = 0; round < ROUNDS * 2; round += 1) {
+        const at = `round ${String(round)}`
+        let definition = projectAt(next)
+        const was = designOf(definition)
+        const draft = arranged(next, was, 'benim')
+        const other = arranged(next, was, next() < 0.3 ? 'benim' : 'onun')
+        const theirs = planOf(
+          definition,
+          { type: 'asset', ...requestOf(other) },
+          arranger(definition),
+          newId,
+        )
+        if (theirs.ok) ({ definition } = theirs)
+        // and some more was closed to them, or less
+        if (next() < 0.4) definition = closing(definition, { asset: ['f1', 'f4'] })
+        const by = arranger(definition)
+        const now = designOf(definition)
+        const { draft: carried, lost, lostBoxes } = carriedDraft(was, now, draft)
+        expectEachOnce(now, carried, at)
+        const [before, mine, them, is] = [draftOf(was), draft, draftOf(now), carried].map(placesIn)
+        const put = placesIn(theirs.ok ? other : draftOf(was))
+        const isRemoved = (key: string | null | undefined): boolean =>
+          key != null && isIn(draftOf(was), key) && !isIn(draft, key)
+        if (!before || !mine || !them || !is) throw new Error('no places')
+        for (const [name, place] of is) {
+          const isLost = lost.some((field) => field.name === name)
+          const isTouched = mine.has(name) && mine.get(name) !== before.get(name)
+          // It went with its box, out of which somebody else had taken it.
+          const old = before.get(name)
+          const isWithBox = isRemoved(old) && isOpenBox(mine.get(name) ?? '')
+          if (isWithBox && put.get(name) !== old && !isRemoved(put.get(name))) {
+            expect(place, `${at}, ${name}`).toBe(them.get(name))
+            continue
+          }
+          // It went with its box, and has come into that since.
+          const isInRemoved = !boxesIn(draft).some(({ key }) => key === before.get(name))
+          if (isInRemoved && !isTouched) continue
+          if (isLost)
+            expect([isTouched || before.has(name), place], `${at}, ${name}`).toEqual([
+              true,
+              them.get(name),
+            ])
+          else if (!isTouched && !boxesIn(draft).some(({ fields }) => fields.includes(name)))
+            expect(place, `${at}, ${name}`).toBe(them.get(name))
+          else if (mine.get(name) === null && isTouched) expect(place, `${at}, ${name}`).toBeNull()
+        }
+        count.lost += lost.length + lostBoxes.length
+        count.gone += [...before.keys()].filter((name) => !is.has(name)).length
+        const plan = planOf(definition, { type: 'asset', ...requestOf(carried) }, by, newId)
+        if (isMoved(now, carried)) {
+          if (!plan.ok) throw new Error(`${at}: ${JSON.stringify(plan)}`)
+          count.carried += 1
+        } else expect(plan, at).toMatchObject({ problems: [{ at: '$', rule: 'same' }] })
       }
-      count.lost += lost.length + lostBoxes.length
-      count.gone += [...before.keys()].filter((name) => !is.has(name)).length
-      const plan = planOf(definition, { type: 'asset', ...requestOf(carried) }, by, newId)
-      if (isMoved(now, carried)) {
-        if (!plan.ok) throw new Error(`${at}: ${JSON.stringify(plan)}`)
-        count.carried += 1
-      } else expect(plan, at).toMatchObject({ problems: [{ at: '$', rule: 'same' }] })
-    }
-    expect(count.carried).toBeGreaterThan(ROUNDS * 0.5)
-    expect(count.lost).toBeGreaterThan(0)
-    expect(count.gone).toBeGreaterThan(0)
-  }, 30_000)
+      expect(count.carried).toBeGreaterThan(ROUNDS)
+      expect(count.lost).toBeGreaterThan(0)
+      expect(count.gone).toBeGreaterThan(0)
+    },
+    LONGEST,
+  )
+
+  it(
+    'remove a box, and leave what somebody else has taken out of it meanwhile where that one has it',
+    () => {
+      const next = random(916)
+      const newId = newIds()
+      const count = { hidden: 0, moved: 0, left: 0 }
+      for (let round = 0; round < ROUNDS * 2; round += 1) {
+        let definition = projectAt(next)
+        // the first one on a card that nobody has arranged, the second on that
+        for (const called of ['ilk', 'sonra']) {
+          const at = `round ${String(round)}, ${called}`
+          const by = arranger(definition)
+          const was = designOf(definition)
+          const start = draftOf(was)
+          const removable = boxesIn(start).filter(({ key }) => canRemove(was, start, key))
+          if (removable.length === 0) continue
+          const { key, fields } = pick(next, removable)
+          const some = shuffled(next, fields).slice(0, 1 + Math.floor(next() * fields.length))
+          const targets = targetsOf(was, start, some)
+            .flatMap(({ boxes }) => boxes)
+            .filter((box) => box.key !== key)
+          const isHidden = next() < 0.5
+          const other = isHidden
+            ? withHidden(was, start, some)
+            : withMoved(was, start, some, pick(next, targets).key)
+          const theirs = planOf(definition, { type: 'asset', ...requestOf(other) }, by, newId)
+          if (!theirs.ok) throw new Error(`${at}: ${JSON.stringify(theirs)}`)
+          ;({ definition } = theirs)
+          const now = designOf(definition)
+          const { draft, lost } = carriedDraft(was, now, withoutBox(was, start, key))
+          expectEachOnce(now, draft, at)
+          expect(lost, at).toEqual([])
+          const [them, is] = [placesIn(draftOf(now)), placesIn(draft)]
+          for (const name of some) expect(is.get(name), `${at}, ${name}`).toBe(them.get(name))
+          const left = fields.filter((name) => !some.includes(name))
+          for (const name of left)
+            expect(isOpenBox(is.get(name) ?? ''), `${at}, ${name}`).toBe(true)
+          count[isHidden ? 'hidden' : 'moved'] += 1
+          count.left += left.length
+        }
+      }
+      for (const n of Object.values(count)) expect(n).toBeGreaterThan(0)
+    },
+    LONGEST,
+  )
 })

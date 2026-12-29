@@ -21,6 +21,8 @@ export interface DraftBox {
   readonly name: string | null
   readonly isOff: boolean
   readonly fields: readonly string[]
+  /** They put it where it stands (moved-boxes.ts); it is no change by itself, and no request says it. */
+  readonly isTaken?: boolean
 }
 export interface DraftTab {
   readonly key: string
@@ -84,6 +86,15 @@ export function chosenOf(
   return [...placesIn(draft).keys()].filter(
     (name) => names.includes(name) && fields.has(name) && fields.get(name)?.table !== true,
   )
+}
+/** Of what was chosen what still is: in a box that is closed nobody would see it. */
+export function stillChosen(
+  design: Arrangeable,
+  draft: CardDraft,
+  names: readonly string[],
+): readonly string[] {
+  const shut = boxesIn(draft).flatMap(({ isOff, fields }) => (isOff ? fields : []))
+  return chosenOf(design, draft, names).filter((name) => !shut.includes(name))
 }
 /** Holds a table, and takes nothing else. */
 export const isTable = (design: Arrangeable, { fields }: Pick<DraftBox, 'fields'>): boolean => {

@@ -159,3 +159,4 @@
 | Yeni başlığın sekmesi o arada başkasınca kaldırıldıysa başlık Genel'de açılıyor; taslak taşınırken bu adıyla söylenmiyor, özet yazıyor | 7c Adım A3'ün ekran denetimi, 29 Aralık 2026 (karar 0032): denendi |
 | "Taşı" listesi açıkken "Gizle"ye basılırsa bir şey gizlenmiyor ama ekran okuyucuya "1 alan gizlendi." deniyor | 7c Adım A3'ün ekran denetimi, 29 Aralık 2026 (karar 0032): fareyle ulaşılmıyor; Parça D'de bakılmalı |
 | Test boşluğu (kod doğru): konamayan alanın düzenleme sayfasında söylenmesi, özet açıkken düzenin okunmaması, kaybolan cevaptan sonra kapatınca kartın yeniden okunması | 7c Adım A3'ün ekran denetimi, 29 Aralık 2026 (karar 0032) |
+| Kartı düzenle: üç komşu tek tek aynı başlığın üstüne alınırsa özet, oynatılan üçünü değil o tek başlığı yer değiştirmiş yazar | 7c Parça B'nin düzeltmesi, 29 Aralık 2026 (karar 0032): sıra doğru kaydedilir; özet en az sayıda başlığı söyler |

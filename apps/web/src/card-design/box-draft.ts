@@ -17,6 +17,7 @@ import {
   type DraftBox,
   type WrongNaming,
 } from './card-draft.ts'
+import { withTaken } from './moved-boxes.ts'
 
 // What somebody does to a box as a whole (decision 0032, 7c, Parça B): what it is called, which tab it is in and where
 // there, whether it is closed for everybody, what is in it, and whether it is there at all.
@@ -44,6 +45,7 @@ function placeOf(draft: CardDraft, key: string): string | null {
 // ----------------------------------------------------------------------------- what is done to it
 /** Into this tab, under that box; `after` null: as its first one. */
 export function withPlaced(
+  design: Arrangeable,
   draft: CardDraft,
   key: string,
   tab: string,
@@ -51,14 +53,12 @@ export function withPlaced(
 ): CardDraft {
   const box = boxOf(draft, key)
   if (box === undefined || !draft.tabs.some((one) => one.key === tab)) return draft
-  return {
-    ...draft,
-    tabs: draft.tabs.map((one) => {
-      const others = one.boxes.filter((other) => other.key !== key)
-      const at = others.findIndex((other) => other.key === after) + 1
-      return { ...one, boxes: one.key === tab ? others.toSpliced(at, 0, box) : others }
-    }),
-  }
+  const tabs = draft.tabs.map((one) => {
+    const others = one.boxes.filter((other) => other.key !== key)
+    const at = others.findIndex((other) => other.key === after) + 1
+    return { ...one, boxes: one.key === tab ? others.toSpliced(at, 0, box) : others }
+  })
+  return withTaken(design, { ...draft, tabs }, key)
 }
 const withPart = (draft: CardDraft, key: string, part: Partial<DraftBox>): CardDraft => ({
   ...draft,
@@ -75,13 +75,18 @@ export const withOff = (draft: CardDraft, key: string, isOff: boolean): CardDraf
   key === 'custom' ? draft : withPart(draft, key, { isOff })
 
 /** One up or one down in its tab; as it is where there is nothing to go past. */
-export function withShifted(draft: CardDraft, key: string, way: -1 | 1): CardDraft {
+export function withShifted(
+  design: Arrangeable,
+  draft: CardDraft,
+  key: string,
+  way: -1 | 1,
+): CardDraft {
   const tab = tabWith(draft, key)
   if (tab === undefined) return draft
   const at = tab.boxes.findIndex((box) => box.key === key)
   if (tab.boxes[at + way] === undefined) return draft
   const after = way === 1 ? tab.boxes[at + 1] : tab.boxes[at - 2]
-  return withPlaced(draft, key, tab.key, after?.key ?? null)
+  return withPlaced(design, draft, key, tab.key, after?.key ?? null)
 }
 
 /** Back among the rest, or among the columns of the project. */
@@ -164,14 +169,15 @@ export function editingWith(draft: CardDraft, editing: Editing, part: EditingPar
 const nameIn = ({ name, called }: Editing): string | null =>
   name.trim() === called ? null : name.trim()
 
-/** The draft with the box as the page has it, and the key of that. */
+/** The draft with the box as the page has it, and the key of that; as it is where there is no such box any more. */
 export function withEdited(
   design: Arrangeable,
   draft: CardDraft,
   editing: Editing,
 ): { readonly draft: CardDraft; readonly key: string } {
   const { tab, after, isOff, fields } = editing
-  const own = editing.key === null ? null : (boxOf(draft, editing.key) ?? null)
+  const own = editing.key === null ? null : boxOf(draft, editing.key)
+  if (own === undefined) return { draft, key: editing.key ?? '' }
   const box = { ...(own ?? newBox('')), name: nameIn(editing), isOff }
   const { key } = box
   const there =
@@ -183,7 +189,7 @@ export function withEdited(
           ),
         }
       : withPart(draft, key, box)
-  const placed = withPlaced(there, key, tab, after)
+  const placed = withPlaced(design, there, key, tab, after)
   const before = chosenOf(design, draft, box.fields)
   const come = fields.filter((name) => !before.includes(name))
   const gone = before.filter((name) => !fields.includes(name))
