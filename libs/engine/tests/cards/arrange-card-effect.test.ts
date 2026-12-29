@@ -154,6 +154,9 @@ describe('what is done to boxes', () => {
       put(draft, id('box', 2), 'day')
     }, start)
     expect(effect.withoutColumn).toEqual([field('day')])
+    // the page says that it is on nobody's card there
+    expect(effect.fields.moved).toMatchObject([{ name: 'day', to: { ...LOOK, off: true } }])
+    expect(effect.fields.moved[0]?.from).not.toHaveProperty('off')
     // what was off the card before is told of when it is hidden, and not for being there
     const hidden = effectOf((draft) => {
       hide(draft, 'reason')

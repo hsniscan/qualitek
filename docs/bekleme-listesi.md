@@ -150,3 +150,5 @@
 | Sıralı bağın tek bir yeri (`welders[0]`) karttan kapatılınca bağın bütünü "Bu kaydın bağlandıkları"ndan düşüyor (`closedNames`, `cards/layout.ts`) | 7c Adım A1'in denetimi, 29 Aralık 2026 (karar 0032): hazır pakette böyle düzen yok |
 | Genel'deki tek adlı başlığın adı düzenlenmemiş kartta da yazılıyor (7a'da sekme söylüyordu) | 7c Adım A1'in denetimi, 29 Aralık 2026 (karar 0032): hazır rollerde böyle kart yok |
 | Kart ilk düzenlenince "Bölüm · Tablo" biçimindeki ad kaydediliyor; bölümün yalnız tablosunu gören kişi de bu adı görüyor | 7c Adım A1'in denetimi, 29 Aralık 2026 (karar 0032): koddan okundu, denenmedi |
+| Kart ilk kez düzenlenmeden önce büyük grubun yeri ve bölüm başlığının adı, düzenleyenin göremediği bir alan olduğunu dolaylı sezdirebilir (rastgele 60 turda 11 ve 4) | 7c Adım A1'in ikinci denetimi, 29 Aralık 2026 (karar 0032): alanın adı ve değeri geçmez |
+| Hazır düzeni 30 sekmeyi, 100 başlığı ya da 400 adı aşan tür, azaltılmadan kaydedilemez | 7c Adım A1'in ikinci denetimi, 29 Aralık 2026 (karar 0032): koddan okundu; hazır paketlerin en büyüğü 35 addır |

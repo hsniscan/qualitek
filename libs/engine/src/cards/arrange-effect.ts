@@ -20,6 +20,8 @@ export interface NamedBox {
   /** Null: the page has the word for it ('rest', 'custom', 'parents'), or it has none. */
   readonly label: Label | null
   readonly tab: NamedTab
+  /** It is on nobody's card, nor what is in it. */
+  readonly off?: true
 }
 export interface NamedField {
   readonly name: string
@@ -78,7 +80,11 @@ interface PlacedBox {
 const boxesOf = ({ tabs }: Told): readonly PlacedBox[] =>
   tabs.flatMap((tab) =>
     tab.boxes.map((box) => ({
-      ...{ box, tab, named: { id: box.id, label: box.label, tab: namedTab(tab) } },
+      ...{ box, tab },
+      named: {
+        ...{ id: box.id, label: box.label, tab: namedTab(tab) },
+        ...(box.isOff ? { off: true as const } : {}),
+      },
     })),
   )
 

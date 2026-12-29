@@ -386,6 +386,7 @@ Yalnız ekran (`card/Box.tsx`, `card/folded-boxes.ts`; resim 10), yalnız o kiş
 - İlk yazıştan sonra, büyük grubun yalnız bir alanını gören kişide o grup Genel'de değil sekmededir; bir bölümün yalnız tablosunu gören kişide başlığın adı tablonunkidir.
 - Gizlenen alan, başka bir kaydın kartındaki bağlı listede özet olarak görünmeyi sürdürür.
 - Bir kart düzenlendikten sonra eski sunucuya dönülmez.
+- Düzenleyenin göremediği alan, başlığı kaldırılınca "Öteki bilgiler"e döner. Kaldırılan başlık kapalıysa o alan, yetkisi olanların kartında yeniden görünür; "Öteki bilgiler" kapalıysa kartlarından kalkar. Özet bunu söylemez, söyleseydi göremediğini sezerdi. Yetki değişmez, değer tabloda durur.
 - "Öteki bilgiler" kapalıyken ilerde çalışmaya başlayan alan (4. aşama) kartta görünmez; özet, kapatırken bunu söyler.
 
 ## Bilinen sınırlar
