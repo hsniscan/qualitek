@@ -40,6 +40,12 @@ export const LAYOUT_HELPERS: Readonly<Record<string, string>> = {
   app_table_arranged: 'p_before jsonb, p_after jsonb',
 }
 
+/** Those of 0036 (how the card of a type is arranged for everybody); none of them is for the application. */
+export const CARD_HELPERS: Readonly<Record<string, string>> = {
+  app_card_arranged: 'p_before jsonb, p_after jsonb',
+  app_card_label_fits: 'p_label jsonb, p_languages jsonb',
+}
+
 type Id = string | null
 
 export async function activateTable(
@@ -166,6 +172,34 @@ export const withLayout = (document: Document, layout: unknown = LAYOUT): Docume
   ...document,
   views: { ...document.views, [TABLE]: { ...document.views[TABLE], layout } },
 })
+
+/** The card of a type arranged for everybody, as planArrangeCard of the engine writes it. */
+export const CARD: Part = {
+  tabs: [
+    {
+      id: 'general',
+      boxes: [
+        { id: 'box_3f9a0c71be24', label: { tr: 'Yeri', en: 'Location' }, fields: ['number'] },
+        { id: 'box_7c6b5a493827', fields: ['group:places'], off: true },
+        { id: 'rest', fields: [] },
+        { id: 'custom', fields: [] },
+      ],
+    },
+    {
+      id: 'tab_a1b2c3d4e5f6',
+      boxes: [{ id: 'box_0d1e2f3a4b5c', fields: ['other_record.sample'] }],
+    },
+  ],
+  hidden: ['note'],
+}
+export function withCard(document: Document, card: unknown = CARD, type = TYPE): Document {
+  const def = document.record_types[type]
+  if (def === undefined) throw new Error('no type')
+  return {
+    ...document,
+    record_types: { ...document.record_types, [type]: { ...def, card_layout: card } },
+  }
+}
 
 export async function currentDocument(client: pg.ClientBase, projectId: string): Promise<Document> {
   const { rows } = await client.query<{ document: Document }>(
