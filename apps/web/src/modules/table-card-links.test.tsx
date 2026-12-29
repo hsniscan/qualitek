@@ -42,17 +42,25 @@ interface Doors {
   version: number
   /** Answers no write before it is told to. */
   isHeld: boolean
+  /** Nor whom a number means. */
+  isAskHeld: boolean
   refuses: string | null
+  isDown: boolean
 }
 let server: LiftServer
 let doors: Doors
 /** Writes that wait for their answer. */
 let waiting: (() => void)[]
+let asking: (() => void)[]
 beforeEach(() => {
   waiting = []
+  asking = []
   onScreen(WIDE)
   server = liftServer()
-  doors = { ...{ hasHidden: true, version: 1, isHeld: false, refuses: null }, linked: upTo(25) }
+  doors = {
+    ...{ hasHidden: true, version: 1, refuses: null, linked: upTo(25) },
+    ...{ isHeld: false, isAskHeld: false, isDown: false },
+  }
 })
 const upTo = (n: number): number[] => Array.from({ length: n }, (_, at) => at + 1)
 const linked = (): object => ({
@@ -91,7 +99,11 @@ const routes = (): Record<string, Handler> => ({
     return data
   }),
   [READ]: async (body) => ok(await record(body))(undefined),
-  [OPTIONS]: (body) => {
+  [OPTIONS]: async (body) => {
+    if (doors.isAskHeld && (body as { readonly resolve?: unknown }).resolve !== undefined)
+      await new Promise<void>((go) => {
+        asking.push(go)
+      })
     const { search = '', resolve } = body as {
       readonly search?: string
       readonly resolve?: readonly { readonly text: string }[]
@@ -99,7 +111,8 @@ const routes = (): Record<string, Handler> => ({
     if (resolve !== undefined)
       return ok({
         resolved: resolve.map(({ text }) => {
-          const n = upTo(60).find((one) => doorName(one) === text.toUpperCase())
+          // As with the real one the text need not be what the record is called.
+          const n = upTo(60).find((one) => doorName(one) === text.toUpperCase().replace('K ', 'K-'))
           return n === undefined ? { missing: true } : { id: doorId(n) }
         }),
         stamp: server.stamp,
@@ -116,6 +129,7 @@ const routes = (): Record<string, Handler> => ({
         waiting.push(go)
       })
     const { changes, version } = body as { readonly changes: Json; readonly version: number }
+    if (doors.isDown) return fail(500, 'internal_error')(body)
     if (doors.refuses !== null)
       return fail(400, 'validation_failed', {
         fields: [{ path: 'doors', code: doors.refuses }],
@@ -258,6 +272,7 @@ describe('a field with 25 links on the card (Y11)', () => {
     await search('K-003')
     await press('Enter')
     expect(asked(api, UPDATE)).toBe(1)
+    expect(refusedText()).toBeUndefined()
     await openList()
     await search('K-999')
     await press('Enter')
@@ -511,6 +526,229 @@ describe('two numbers nobody has looked up yet', () => {
     expect(sent(api)).toEqual([{ add: [{ id: doorId(45) }], remove: [] }])
   })
 })
+
+const DESK = ['at a desk', WIDE, false] as const
+const FINGER = ['with a finger', 375, true] as const
+/** Enter, or the button of the sheet. */
+const saveList = async (): Promise<void> => {
+  const sheet = document.querySelector('dialog.edit-sheet')
+  if (sheet === null) {
+    await press('Enter')
+    return
+  }
+  // Held for a moment after it was drawn.
+  await later()
+  await click(buttonIn(sheet, 'Kaydet'))
+  await later()
+}
+const answerNumbers = async (): Promise<void> => {
+  for (const go of asking.splice(0)) go()
+  await later()
+  await later()
+}
+const refusedText = (): string | null | undefined =>
+  card().querySelector('.record-refused')?.textContent
+const why = (): string => card().querySelector('[data-why="doors"]')?.textContent ?? ''
+
+describe.each([DESK, FINGER])(
+  'the change before is not saved while the list is open again, %s',
+  (_name, width, isTouch) => {
+    // It is one editor: with a finger each of them once.
+    const touched = isTouch ? [true] : [false, true]
+    beforeEach(() => {
+      onScreen(width, isTouch)
+    })
+
+    it.each(touched)(
+      'a wrong number: what was said with it stands in the list, and is asked again with the next one (touched before: %s)',
+      async (isTouched) => {
+        doors.isAskHeld = true
+        const api = await openDoors()
+        await openList()
+        await click(line('K-007'))
+        await search('K-031')
+        await click(line('K-031'))
+        await search('K-099')
+        await saveList()
+        await openList()
+        if (isTouched) await click(line('K-008'))
+        await answerNumbers()
+        expect(why()).toContain('bu numarada kayıt yok')
+        expect(line('K-007').className).toContain('is-out')
+        expect(namesIn('own')).toEqual(expect.arrayContaining(['K-031', 'K-099']))
+        if (!isTouched) await click(line('K-008'))
+        expect(line('K-008').className).toContain('is-out')
+        expect(popup().querySelector('[role="status"]')?.textContent).toBe(
+          'Eklenecek: 2. Çıkarılacak: 2.',
+        )
+        await saveList()
+        await answerNumbers()
+        expect(sent(api)).toEqual([])
+        expect(refusedText()).toBe('+ K-031; + K-099; − K-007; − K-008')
+        expect(why()).toContain('bu numarada kayıt yok')
+        doors.isAskHeld = false
+        await openList()
+        await click(line('K-099'))
+        await saveList()
+        expect(sent(api)).toEqual([{ add: [{ id: doorId(31) }], remove: ['link-7', 'link-8'] }])
+      },
+    )
+
+    it('what they say the other way in the open list is what holds', async () => {
+      doors.isAskHeld = true
+      const api = await openDoors()
+      await openList()
+      await click(line('K-007'))
+      await click(line('K-006'))
+      await search('K-031')
+      await click(line('K-031'))
+      await search('K-099')
+      await saveList()
+      await openList()
+      await click(line('K-031'))
+      await click(line('K-099'))
+      await search('K-007')
+      await answerNumbers()
+      await saveList()
+      expect(sent(api)).toEqual([{ add: [], remove: ['link-6'] }])
+      expect(refusedText()).toBeUndefined()
+    })
+
+    it.each(isTouch ? ['k 031'] : ['K-031', 'k 031'])(
+      'one that is taken out while it is looked up stays out once it is found (typed %s)',
+      async (typed) => {
+        doors.isAskHeld = true
+        doors.isHeld = true
+        await openDoors()
+        await openList()
+        await search(typed)
+        await saveList()
+        await openList()
+        await click(line(typed))
+        await answerNumbers()
+        await letThrough()
+        expect(numbers()).toContain(31)
+        expect(line('K-031').className).toContain('is-out')
+        expect(popup().querySelector('[role="status"]')?.textContent).toBe(
+          'Eklenecek: 0. Çıkarılacak: 1.',
+        )
+        await saveList()
+        await letThrough()
+        expect(numbers()).toEqual(upTo(25))
+      },
+    )
+
+    it.each(touched)(
+      'refused by the server: the next change says it too (touched before: %s)',
+      async (isTouched) => {
+        doors.isHeld = true
+        const api = await openDoors()
+        await openList()
+        await click(line('K-007'))
+        await search('K-031')
+        await click(line('K-031'))
+        await saveList()
+        await openList()
+        if (isTouched) await click(line('K-008'))
+        doors.refuses = 'link_not_found'
+        await letThrough()
+        expect(line('K-007').className).toContain('is-out')
+        if (!isTouched) await click(line('K-008'))
+        doors.refuses = null
+        doors.isHeld = false
+        await saveList()
+        expect(sent(api).at(-1)).toEqual({
+          ...{ add: [{ id: doorId(31) }], remove: ['link-7', 'link-8'] },
+        })
+        expect(refusedText()).toBeUndefined()
+      },
+    )
+
+    it.each(touched)(
+      'changed by somebody else: the question is of both changes (touched before: %s)',
+      async (isTouched) => {
+        doors.isHeld = true
+        await openDoors()
+        await openList()
+        await click(line('K-007'))
+        await search('K-031')
+        await click(line('K-031'))
+        await saveList()
+        await openList()
+        if (isTouched) await click(line('K-008'))
+        doors.linked = [...upTo(25).filter((n) => n !== 3), 50]
+        doors.version += 1
+        await letThrough()
+        expect(line('K-007').className).toContain('is-out')
+        expect(namesIn('own')).toContain('K-050')
+        if (!isTouched) await click(line('K-008'))
+        await saveList()
+        expect(why()).toContain('bir başkası bu listeyi değiştirdi')
+        doors.isHeld = false
+        const mine = buttonIn(
+          card().querySelector('[data-why="doors"]') as HTMLElement,
+          '+ K-031; − K-007; − K-008 yazılsın',
+        )
+        await click(mine)
+        await later()
+        expect(numbers()).toEqual([...upTo(25).filter((n) => ![3, 7, 8].includes(n)), ...[31, 50]])
+      },
+    )
+
+    it.each(touched.map((one) => [one, one]))(
+      'given up after errors of the server: the next change says it too (touched before: %s, written all the same: %s)',
+      async (isTouched, isWritten) => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        // With some that are not seen nobody can say who has written it: it would be asked.
+        doors.hasHidden = !isWritten
+        doors.isDown = true
+        await openDoors()
+        await openList()
+        await click(line('K-007'))
+        await search('K-031')
+        await click(line('K-031'))
+        await saveList()
+        await openList()
+        if (isTouched) await click(line('K-008'))
+        for (let n = 0; n < 12 && why() === ''; n += 1) {
+          await act(() => vi.advanceTimersByTimeAsync(20_000))
+          await later()
+        }
+        vi.useRealTimers()
+        expect(why()).not.toBe('')
+        expect(line('K-007').className).toContain('is-out')
+        expect(namesIn('own')).toContain('K-031')
+        if (!isTouched) await click(line('K-008'))
+        doors.isDown = false
+        if (isWritten) change({ add: [{ id: doorId(31) }], remove: ['link-7'] })
+        await saveList()
+        expect(numbers()).toEqual([...upTo(25).filter((n) => ![7, 8].includes(n)), 31])
+        expect(refusedText()).toBeUndefined()
+      },
+    )
+
+    it('left without a word, or untouched, what was not saved stays where it is told', async () => {
+      doors.isHeld = true
+      doors.refuses = 'link_not_found'
+      const api = await openDoors()
+      await openList()
+      await click(line('K-007'))
+      await saveList()
+      await openList()
+      await click(line('K-008'))
+      await letThrough()
+      if (isTouch)
+        await click(buttonIn(document.querySelector('dialog.edit-sheet') as HTMLElement, 'Vazgeç'))
+      else await press('Escape')
+      await later()
+      expect(refusedText()).toBe('− K-007')
+      await openList()
+      await saveList()
+      expect(refusedText()).toBe('− K-007')
+      expect(asked(api, UPDATE)).toBe(1)
+    })
+  },
+)
 
 describe('a thousand links', () => {
   it('what is typed is looked for from the top of the list, wherever that was scrolled to', async () => {

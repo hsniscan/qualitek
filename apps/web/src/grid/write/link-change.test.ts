@@ -2,12 +2,19 @@ import { describe, expect, it } from 'vitest'
 import type { CellContext } from '../cell-value.ts'
 import { linkEdit, ownLinkEdit, type CellSpot } from './cell-spot.ts'
 import {
-  changeIn,
-  changeOfWrite,
+  changeNow,
   changeText,
+  knownBy,
   linkedAt,
+  NOTHING_SAID,
   partsAfter,
+  textOfBoth,
+  turned,
+  wordsIn,
+  wordsOfWrite,
   type LinkChange,
+  type LinkedOne,
+  type ListDraft,
 } from './link-change.ts'
 import { hintText } from './WriteStatus.tsx'
 
@@ -41,6 +48,9 @@ describe('what is linked there', () => {
   })
 })
 
+const read = (text: string, stands: readonly LinkedOne[]): LinkChange =>
+  changeNow(stands, wordsIn(text), NOTHING_SAID)
+
 describe('the change', () => {
   it('that comes to nothing is none', () => {
     expect(partsAfter(change({}), STANDS)).toBeNull()
@@ -59,10 +69,10 @@ describe('the change', () => {
       typed: 'K-8',
     })
     expect(changeText(made)).toBe('+ K-9; + K-8; − K-2')
-    expect(changeIn(changeText(made), STANDS)).toEqual(
+    expect(read(changeText(made), STANDS)).toEqual(
       change({ added: [{ name: 'K-9' }, { name: 'K-8' }], removed: [{ id: 'b', name: 'K-2' }] }),
     )
-    expect(changeIn('− K-2', [...STANDS, { id: 'd', name: 'K-2' }])).toEqual(change({}))
+    expect(read('− K-2', [...STANDS, { id: 'd', name: 'K-2' }])).toEqual(change({}))
   })
 
   it('is known by the ids of a write that was not saved, whatever stands there by now', () => {
@@ -73,8 +83,42 @@ describe('the change', () => {
       { text: 'K-9', id: 'x' },
     ]
     const now = [...STANDS, { id: 'e', name: 'K-5' }]
-    expect(changeOfWrite(parts, before, now)).toEqual(
+    expect(changeNow(now, wordsOfWrite(parts, before), NOTHING_SAID)).toEqual(
       change({ added: [{ name: 'K-9', id: 'x' }], removed: [{ id: 'b', name: 'K-2' }] }),
+    )
+  })
+
+  it('has what was not saved before, but for what is said the other way in the open list', () => {
+    const before = wordsIn('+ K-8; + K-9; − K-1; − K-2')
+    const changeOf = (draft: ListDraft): LinkChange => changeNow(STANDS, before, draft)
+    const press = (said: ListDraft['said'], name: string, isThere: boolean): ListDraft['said'] =>
+      turned(said, { name, isThere }, STANDS, changeOf)
+    const back = press([], 'K-1', true)
+    const both = press(back, 'K-9', false)
+    expect(changeText(changeOf({ said: both, typed: '' }))).toBe('+ K-8; − K-2')
+    // Pressed once more nothing is said of it.
+    expect(press(press([], 'K-1', true), 'K-1', false)).toEqual([])
+    // Typed in full it is wanted there, but for one that was taken out in this list.
+    expect(changeText(changeOf({ said: [], typed: 'k-2' }))).toBe('+ K-8; + K-9; + k-2; − K-1')
+    expect(partsAfter(changeOf({ said: [], typed: 'k-2' }), STANDS)?.map(({ id }) => id)).toEqual([
+      ...['b', 'c', undefined, undefined],
+    ])
+    const out = [{ id: 'c', name: 'K-3', isThere: false }]
+    expect(changeOf({ said: out, typed: '' }).removed).toHaveLength(3)
+  })
+
+  it('of a name that was found is of the record from then on, whatever that is called', () => {
+    const said = [{ name: 'k 7', isThere: false }]
+    expect(knownBy(said, STANDS)).toBe(said)
+    const known = knownBy(said, [...STANDS, { id: 'z', name: 'K 7' }])
+    expect(changeNow([{ id: 'z', name: 'K-7' }], [], { said: known, typed: '' }).removed).toEqual([
+      { id: 'z', name: 'K-7' },
+    ])
+  })
+
+  it('put over one that was not saved is told with that', () => {
+    expect(textOfBoth('+ K-8; + K-9; − K-1', '+ K-1; − K-8; − K-2')).toBe(
+      '+ K-1; + K-9; − K-8; − K-2',
     )
   })
 })

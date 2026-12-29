@@ -209,6 +209,7 @@ export async function namedRig(
     calls: Call<Asked, Answer>[],
     asked: Asked,
     work: () => ApiResult<Answer>,
+    told: (result: ApiResult<Answer>) => void = () => undefined,
   ): Promise<ApiResult<Answer>> =>
     new Promise((resolve) => {
       const call: Call<Asked, Answer> = {
@@ -217,7 +218,10 @@ export async function namedRig(
           work()
         },
         answer: async (result) => {
-          if (pending.has(call)) resolve(result ?? work())
+          if (pending.has(call)) {
+            if (result !== undefined) told(result)
+            resolve(result ?? work())
+          }
           pending.delete(call)
           await settled()
         },
@@ -319,7 +323,16 @@ export async function namedRig(
     client: {
       createRecord: () => Promise.reject(new Error('not here')),
       updateRecord: (_project, _type, id, asked) =>
-        held(writes, { ...asked, id }, () => write(id, asked)),
+        held(
+          writes,
+          { ...asked, id },
+          () => write(id, asked),
+          // Refused once it is refused each time: another try of the same request may still be on its way.
+          (result) => {
+            if (!result.ok && result.error.code === 'validation_failed')
+              done.set(asked.requestId, result)
+          },
+        ),
       revertOperation: (_project, operation, asked) =>
         held(undos, { ...asked, operation }, () => undone(operation, asked.requestId)),
       resolve: (_project, _type, asked) => held(names, asked, () => resolved(asked)),
