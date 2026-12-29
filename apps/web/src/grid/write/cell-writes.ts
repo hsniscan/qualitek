@@ -1,4 +1,5 @@
 import { cellText, cellView, type CellContext } from '../cell-value.ts'
+import { MOST_LINKS, tooMany } from '../cell-use.ts'
 import { labelText } from '../../ui/show.ts'
 import { rowName } from '../row-name.ts'
 import type { GridColumn, GridCreate, GridRow } from '../types.ts'
@@ -12,6 +13,7 @@ import type {
   RowOver,
 } from '../writing.ts'
 import {
+  drawnLinks,
   drawnName,
   isAskable,
   isChosenName,
@@ -33,6 +35,15 @@ import { plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-sp
 import { editText } from './edit-text.ts'
 import type { Meanwhile } from './known-rows.ts'
 import { MISSING, type LookupPart } from './lookup.ts'
+import {
+  changeIn,
+  changeOfWrite,
+  linkedAt,
+  NO_CHANGE,
+  partsAfter,
+  type LinkChange,
+  type LinkedOne,
+} from './link-change.ts'
 import { missingCells, type MissingCells } from './missing-cells.ts'
 import { cellsText } from './messages-cells.ts'
 import { newRowsOf } from './new-rows.ts'
@@ -54,6 +65,8 @@ export interface TypedText {
   readonly chosen?: CellValue | ChosenName
   /** Of a cell with several names: those of the text that were chosen from the list. */
   readonly picked?: readonly ChosenName[]
+  /** Of a cell with more links than a box takes: what comes and what goes; `text` says the same. */
+  readonly change?: LinkChange
   /** Ended with a key, in sight of what the list suggests; not by going elsewhere. */
   readonly isByKey: boolean
 }
@@ -68,6 +81,8 @@ export interface Draft {
   readonly caret: readonly [number, number] | null
   /** Of a cell with several names: those that were chosen from the list. */
   readonly picked?: readonly ChosenName[]
+  /** As in TypedText. */
+  readonly change?: LinkChange
 }
 
 export interface News {
@@ -85,6 +100,12 @@ export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> 
   readonly ruleOf: (column: GridColumn) => CellRule
   /** What the box begins with. */
   readonly textOf: (row: GridRow, column: GridColumn) => string
+  /** Every record that is linked there, with what waits to be saved. */
+  readonly linkedIn: (row: GridRow, column: GridColumn) => readonly LinkedOne[]
+  /** Linked records are among them that this person does not see. */
+  readonly hidesSome: (row: GridRow, column: GridColumn) => boolean
+  /** What was to come there and to go, where that could not be saved. */
+  readonly changeOf: (row: GridRow, column: GridColumn) => LinkChange
   /** What stands in the cell, with what waits to be saved. */
   readonly valueOf: (row: GridRow, column: GridColumn) => CellValue | null
   /** Rows of a list, and when they were asked for (`turn` of the store). */
@@ -337,8 +358,13 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     return (found?.code as 'party_missing' | 'file_missing' | undefined) ?? null
   }
 
-  const textIn = (row: GridRow, column: GridColumn): string | null =>
+  const wholeText = (row: GridRow, column: GridColumn): string | null =>
     cellText(cellView(row, column, context), context)
+  /** As a sentence can take it in: of a long list how many there are. */
+  const textIn = (row: GridRow, column: GridColumn): string | null => {
+    const count = tooMany(row, column)
+    return count === null ? wholeText(row, column) : cellsText(locale, 'links_in', { n: count })
+  }
 
   const news = new WeakMap<Meanwhile, readonly News[]>()
   function newsOf(record: string): readonly News[] {
@@ -352,9 +378,10 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const found = columns.flatMap((column) => {
       const spot = spotOf(column)
       const value = textIn(now, column)
+      const isSame = wholeText(now, column) === wholeText(then, column)
       const isMine = spot !== null && mine.has(spotKey(spot))
       const isClosed = cellView(now, column, context).kind === 'closed'
-      return isMine || value === textIn(then, column) ? [] : [{ column, value, isClosed }]
+      return isMine || isSame ? [] : [{ column, value, isClosed }]
     })
     news.set(said, found)
     return found
@@ -431,6 +458,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const isValue = ({ value }: DrawnCell): boolean => value !== undefined
     const values = drawn.reduce((all, { column, spot, cell }) => {
       if (LOOKS[cell.state] === 'refused') return all
+      if ((cell.links ?? []).length > MOST_LINKS)
+        return withValueAt(all, spot, drawnLinks(valueAt(all, spot), cell))
       if (isNamed(column)) return withValueAt(all, spot, drawnName(spot, cell, unnamed))
       return isValue(cell) ? withValueAt(all, spot, cell.value ?? null) : all
     }, known.values)
@@ -529,10 +558,64 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     lookUp(lookupParts(texts, [...namesAt(asRead(row).values, spot), ...picked]))
   }
 
+  const linkedIn: CellWrites['linkedIn'] = (row, column) => {
+    const spot = spotOf(column)
+    return spot === null ? [] : linkedAt((over(row)?.row ?? asRead(row)).values, spot)
+  }
+  const hidesSome: CellWrites['hidesSome'] = (row, column) => {
+    const spot = spotOf(column)
+    const value = spot === null ? null : valueAt(asRead(row).values, spot)
+    return (value as { readonly hasHidden?: boolean } | null | undefined)?.hasHidden === true
+  }
+  const changeOf: CellWrites['changeOf'] = (row, column) => {
+    const cell = problemAt(row, column)
+    if (cell === null) return NO_CHANGE
+    const { links, parts = [], value, text } = cell
+    const stands = linkedIn(row, column)
+    return links === undefined || (parts.length === 0 && value !== null)
+      ? changeIn(text, stands)
+      : changeOfWrite(parts, links, stands)
+  }
+  /** What comes and what goes, and never the whole: that is only told to the queue, which sends the two (`ownLinkEdit`). */
+  function commitChange(
+    row: GridRow,
+    column: GridColumn,
+    { text, change }: { readonly text: string; readonly change: LinkChange },
+  ): void {
+    const parts = partsAfter(change, linkedIn(row, column))
+    if (parts === null) {
+      forget(row, column)
+      return
+    }
+    if (parts.some((one) => one.id === undefined && !isAskable(one.text))) {
+      store.refuse(at(row, column), text, { code: MISSING[lookupOf(column, []).of] })
+      return
+    }
+    if (parts.length > 0) {
+      // What stands there is known by its id: its name is not kept.
+      const server = new Set(idsOnServer(row, column))
+      const kept = parts.map((one) =>
+        one.id !== undefined && server.has(one.id) ? { ...one, text: '' } : one,
+      )
+      store.lookUp(at(row, column), { text, look: lookupOf(column, kept) })
+      return
+    }
+    if (ruleFor(column).required) store.refuse(at(row, column), text, { code: 'required' })
+    else store.write(at(row, column), { text, value: null })
+  }
+  const idsOnServer = (row: GridRow, column: GridColumn): readonly string[] => {
+    const spot = spotOf(column)
+    return spot === null ? [] : linkedAt(asRead(row).values, spot).map(({ id }) => id)
+  }
+
   function commit(row: GridRow, column: GridColumn, typed: TypedText): void {
-    const { text, chosen, isByKey } = typed
+    const { text, chosen, isByKey, change } = typed
     const spot = spotOf(column)
     if (spot === null) return
+    if (change !== undefined) {
+      commitChange(row, column, { text, change })
+      return
+    }
     // In a row that is still being filled in a cell may be empty, whatever it is.
     if (isDraftRow(row) && text.trim() === '' && chosen === undefined) {
       store.write(at(row, column), { text: '', value: null })
@@ -762,7 +845,21 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     nameOf: nameOfRow,
     isUnsavedRow,
     known,
-    ...{ textOf, typedIn, ask, beside, groundOf, numberIn, shownText, isOfRule, marked, step },
+    ...{
+      textOf,
+      linkedIn,
+      hidesSome,
+      changeOf,
+      typedIn,
+      ask,
+      beside,
+      groundOf,
+      numberIn,
+      shownText,
+      isOfRule,
+      marked,
+      step,
+    },
     ...{ restorable, restore },
     ...{ missing: asked.missing, missingIn: asked.missingIn, companyOf: asked.companyOf },
     ...{ seek: asked.seek, seekAgain: asked.seekAgain },

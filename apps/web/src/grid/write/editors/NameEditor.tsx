@@ -267,7 +267,7 @@ export function NameEditor(props: CellEditorProps): ReactElement {
 }
 
 /** Why there is nothing to choose from, or not all of it. */
-function ListNote({
+export function ListNote({
   list,
   locale,
   ground,

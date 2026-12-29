@@ -349,6 +349,62 @@
   color: var(--color-text-2);
 }
 
+/* More links than a box takes: what can be added, and every one that is there, with what a press does to it. */
+.link-title,
+.cell-list .link-changed {
+  margin: 0;
+  padding: var(--space-1) 10px;
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+.link-changed:empty {
+  display: none;
+}
+
+.cell-list .link-found {
+  max-height: 148px;
+}
+
+.cell-list .link-own {
+  max-height: 216px;
+}
+
+.cell-list:has(.link-act) {
+  width: 340px;
+}
+
+.cell-list li[role='presentation'] {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  cursor: default;
+}
+
+.link-own li > b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-act {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-accent);
+  font-weight: var(--weight-semibold);
+}
+
+.link-own .is-out > b {
+  color: var(--color-text-2);
+  text-decoration: line-through;
+}
+
+.link-own .is-new > b {
+  color: var(--color-accent);
+}
+
 .cell-list-foot {
   margin-top: var(--space-1);
   padding: var(--space-2) 10px 2px;
@@ -502,8 +558,22 @@
   overflow: visible;
 }
 
+.edit-sheet .cell-list:has(.link-act) {
+  width: auto;
+}
+
+/* A thousand lines are moved in their own window, and only those in it are drawn. */
+.edit-sheet .cell-list .link-own {
+  max-height: min(40dvh, 336px);
+  overflow-y: auto;
+}
+
 .edit-sheet .cell-list li {
   min-height: 48px;
+}
+
+.edit-sheet .cell-list li[role='presentation'] {
+  min-height: 0;
 }
 
 .edit-sheet .option-about > span {

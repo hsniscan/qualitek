@@ -16,11 +16,10 @@ export const cardTr = {
   box_custom_about: 'Projede eklenen sütunlar',
   change_about: 'Değiştirmek için değere basın',
   change_value: '{name}: {value}, değiştir',
+  linked_count: '{n} kayıt',
   saved: 'Kaydedildi',
   waits: 'Bekliyor',
   said_saved: '{names}: kaydedildi',
-  not_here_many:
-    'Burada 20’den çok kayıt var. Bu kadar çok kaydı olan alan karttan henüz değiştirilemiyor.',
   not_here_through:
     'Bu alandaki kayıtların yanında ek bilgi de duruyor. Böyle bir alan karttan henüz değiştirilemiyor.',
   not_renewed: 'Yenilenemedi. Gördüğünüz değerler eski olabilir.',
@@ -71,11 +70,10 @@ export const cardEn: Readonly<Record<CardMessageKey, string>> = {
   box_custom_about: 'Columns added in this project',
   change_about: 'Press a value to change it',
   change_value: '{name}: {value}, change',
+  linked_count: 'records: {n}',
   saved: 'Saved',
   waits: 'Waiting',
   said_saved: '{names}: saved',
-  not_here_many:
-    'There are more than 20 records here. A field with so many cannot be changed on the card yet.',
   not_here_through:
     'The records in this field carry details of their own. Such a field cannot be changed on the card yet.',
   not_renewed: 'Could not be refreshed. The values you see may be old.',

@@ -31,6 +31,8 @@ export interface EditStart extends Typing {
   readonly ofRow?: string
   /** Opened on the card of a record: what is wrong is answered beside it. */
   readonly isInCard?: true
+  /** More links than a box takes: they stand in a list, each with what takes it away. */
+  readonly isList?: true
 }
 
 export interface CellOver {

@@ -26,7 +26,8 @@ export interface CardHand {
   readonly columnOf: (path: string) => GridColumn | null
   /** The value whose box is open, on this record. */
   readonly open: { readonly path: string; readonly start: EditStart; readonly row: GridRow } | null
-  readonly onOpen: (path: string) => void
+  /** `isSheet`: with a finger. */
+  readonly onOpen: (path: string, isSheet: boolean) => void
   /** What is drawn over it while something of it waits, or was not saved; null: nothing. */
   readonly lookOf: (path: string) => CellOver | null
   /** Written here a moment ago. */
@@ -40,10 +41,9 @@ export interface CardHand {
   readonly onEnd: (way: EditWay | null) => void
 }
 
-/** `many`, `through`: more than a box can take. */
 export interface ValueHint {
   readonly path: string
-  readonly hint: Hint | 'many' | 'through'
+  readonly hint: Hint
 }
 
 export interface CardWritten {
@@ -77,11 +77,12 @@ const NONE: ReadonlySet<string> = new Set()
 function settle({ cells, column, row, start }: Edit): void {
   const draft = cells.draftOf(start)
   if (draft === null) return
-  const { text, isTouched, picked } = draft
+  const { text, isTouched, picked, change } = draft
   if (isTouched && cells.known(row.id) !== null)
     cells.commit(row, column, {
       ...{ text, isByKey: false },
       ...(picked === undefined ? {} : { picked }),
+      ...(change === undefined ? {} : { change }),
     })
   cells.leave(start)
 }
@@ -152,14 +153,18 @@ export function useCardHand({
     (path: string): GridColumn | null => {
       const column = cells?.columns.find((one) => one.path === path)
       if (column === undefined || row === null) return null
-      return columnUse(row, column) === 'open' ? column : null
+      return ['open', 'in_record'].includes(columnUse(row, column)) ? column : null
     },
     [cells, row],
   )
-  const onOpen = (path: string): void => {
+  const openAt = (path: string, sheet: Pick<EditStart, 'isSheet' | 'isOnward'>): void => {
     const column = columnOf(path)
     if (cells === null || row === null || column === null) return
-    const start: EditStart = { ...NOTHING_TYPED, mode: 'fix', run: path, isInCard: true }
+    const list = columnUse(row, column) === 'in_record' ? ({ isList: true } as const) : {}
+    const start: EditStart = {
+      ...{ ...NOTHING_TYPED, mode: 'fix', run: path, isInCard: true },
+      ...{ ...sheet, ...list },
+    }
     setHint(null)
     const next = { ...{ cells, column, row, start, place } }
     current.current = next
@@ -167,6 +172,7 @@ export function useCardHand({
   }
   const onEnd = (way: EditWay | null): void => {
     const path = current.current?.column.path
+    const isSheet = current.current?.start.isSheet === true
     current.current = null
     setEdit(null)
     setHint(null)
@@ -177,12 +183,12 @@ export function useCardHand({
       const paths = valuesIn(panel).flatMap(({ dataset }) => dataset['value'] ?? [])
       const beside = paths[paths.indexOf(path) + (way === 'next' ? 1 : -1)]
       if (beside !== undefined) {
-        onOpen(beside)
+        openAt(beside, isSheet ? { isSheet, isOnward: true } : {})
         return
       }
     }
-    // Pressed elsewhere they have gone already.
-    if (way !== null || isInBox) setFocus({ path })
+    // Pressed elsewhere they have gone already. A sheet has the screen to itself, also with its keyboard put away.
+    if (way !== null || isInBox || isSheet) setFocus({ path })
   }
 
   const saved = useSavedValues(cells, row?.id ?? null)
@@ -197,7 +203,10 @@ export function useCardHand({
   return {
     cells,
     hand: {
-      ...{ cells, row, columnOf, onOpen, onEnd, saved },
+      ...{ cells, row, columnOf, onEnd, saved },
+      onOpen: (path, isSheet) => {
+        openAt(path, isSheet ? { isSheet } : {})
+      },
       lookOf: (path) => drawn?.cells.get(path) ?? null,
       hint: hint?.place === place ? hint : null,
       onHint: (path, said) => {

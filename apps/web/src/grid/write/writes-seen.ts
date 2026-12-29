@@ -54,7 +54,7 @@ export type SeenRow = Omit<ReadRow, 'view'>
 /** What is drawn over the value that was read. */
 export interface DrawnCell extends Pick<
   PendingCell,
-  'text' | 'value' | 'shown' | 'beside' | 'heading' | 'row'
+  'text' | 'value' | 'shown' | 'beside' | 'heading' | 'row' | 'links'
 > {
   /** The write, for `retry`, `insist` and `drop`. */
   readonly id: string
@@ -76,6 +76,8 @@ export interface DrawnCell extends Pick<
   readonly isOfRow?: true
   /** Of a text the server is still to look up. */
   readonly look?: Lookup
+  /** With `links`: whom a cell with several names. */
+  readonly parts?: Lookup['parts']
   /** Of a linked record: what it gives to a new row, as far as that is known. */
   readonly gives?: Gives
   /** Of a name the server knows no record of. */
@@ -205,7 +207,7 @@ const drawn = (
   state: WriteState,
   held: ReadonlySet<string>,
 ): DrawnCell => {
-  const { text, value, shown, look, heading, row } = cell
+  const { text, value, shown, look, heading, row, links } = cell
   const { id, at, trouble, tries } = one
   const gives = look?.parts[0]?.gives
   const { beside } = one.kind === 'create' ? cell : foundBeside(cell, groundsOf(one))
@@ -224,6 +226,7 @@ const drawn = (
     ...(row === undefined ? {} : { row }),
     ...(isApart(one) ? { isApart: true } : {}),
     ...(look === undefined || value !== undefined ? {} : { look }),
+    ...(links === undefined ? {} : { links, parts: look?.parts ?? [] }),
     ...(gives === undefined ? {} : { gives }),
     ...(isAsBefore(one, cell, state) ? { isAsBefore: true } : {}),
     ...(isNotFound(one) ? { notFound: notFoundIn(state, one) } : {}),

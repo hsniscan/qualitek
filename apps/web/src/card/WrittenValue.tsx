@@ -1,6 +1,8 @@
-import type { ReactElement, ReactNode } from 'react'
-import { columnUse } from '../grid/cell-use.ts'
+import { useRef, type ReactElement, type ReactNode } from 'react'
+import { isByFinger } from '../grid/by-finger.ts'
+import { columnUse, tooMany } from '../grid/cell-use.ts'
 import type { GridColumn } from '../grid/types.ts'
+import { pressedBy } from '../grid/use-press.ts'
 import { labelText } from '../ui/show.ts'
 import { CheckIcon, ClockIcon, PencilIcon } from '../ui/icons.tsx'
 import type { CardKit } from './kit.ts'
@@ -28,7 +30,6 @@ export function WrittenValue(props: WrittenValueProps): ReactElement {
   const isOpen = open?.path === path && own !== undefined
   const { CellEditor, ValueWhy } = hand.cells
   const hint = hand.hint?.path === path ? hand.hint.hint : null
-  const isAside = hint === 'many' || hint === 'through'
   return (
     <>
       {isOpen ? (
@@ -52,9 +53,9 @@ export function WrittenValue(props: WrittenValueProps): ReactElement {
       ) : (
         <Pressed {...props} {...{ hand, own }} />
       )}
-      {isAside ? (
+      {hint === 'apart' ? (
         <span role="alert" className="record-why cell-problem">
-          {kit.say(hint === 'many' ? 'not_here_many' : 'not_here_through')}
+          {kit.say('not_here_through')}
         </span>
       ) : own === undefined ? null : (
         <ValueWhy
@@ -74,6 +75,8 @@ function Pressed(
   props: WrittenValueProps & { readonly hand: CardHand; readonly own: GridColumn | undefined },
 ): ReactElement {
   const { kit, path, hasLinks, apart, hand, own } = props
+  /** Of the press the click belongs to; null: it comes from a program that reads the page aloud. */
+  const by = useRef<ReturnType<typeof pressedBy> | 'key' | null>(null)
   const column = own ?? apart
   const look = hand.lookOf(path)
   const isRefused = look?.text !== undefined
@@ -84,9 +87,9 @@ function Pressed(
     props.children
   )
   const use = column === null ? 'locked' : columnUse(hand.row, column)
-  const isMany = use === 'in_record'
+  const isApart = use === 'apart'
   const sign = <Sign {...{ kit }} look={look?.look} isSaved={hand.saved.has(path)} />
-  if (column === null || (use !== 'open' && !isMany))
+  if (column === null || (use !== 'open' && use !== 'in_record' && !isApart))
     return (
       <span className="record-value">
         {children}
@@ -94,18 +97,29 @@ function Pressed(
       </span>
     )
   const name = labelText(column.name, kit.context.locale, path)
-  const said = kit.say('change_value', { name, value: isRefused ? (look.text ?? '') : props.text })
+  const count = tooMany(hand.row, column)
+  // Nobody listens to a thousand numbers.
+  const text = count === null ? props.text : kit.say('linked_count', { n: String(count) })
+  const said = kit.say('change_value', { name, value: isRefused ? (look.text ?? '') : text })
   const isPencil = hasLinks && !isRefused
   const button = (
     <button
       type="button"
       className={isPencil ? 'record-change is-pencil' : 'record-change'}
       // Tab goes to those that open.
-      data-value={isMany ? undefined : path}
+      data-value={isApart ? undefined : path}
       aria-label={said}
+      onPointerDown={(event) => {
+        by.current = pressedBy(event)
+      }}
+      onKeyDown={() => {
+        by.current = 'key'
+      }}
       onClick={() => {
-        if (isMany) hand.onHint(path, own === undefined ? 'through' : 'many')
-        else hand.onOpen(path)
+        const isFinger = by.current === null ? isByFinger() : by.current === 'touch'
+        by.current = null
+        if (isApart) hand.onHint(path, 'apart')
+        else hand.onOpen(path, isFinger)
       }}
     >
       {isPencil ? null : <span>{children}</span>}

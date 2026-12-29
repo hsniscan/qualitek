@@ -37,7 +37,9 @@ export const cellsTr = {
 
   held_up: '{n} hücre, bağlı olduğu hücre düzeltilince kaydedilecek',
   waits_for: '{ground} belli olunca aranacak.',
-  in_record: 'Bu hücre kaydın kendi sayfasından değiştirilir; o sayfa henüz yok.',
+  in_record: 'Bu hücre kaydın kartından değiştirilir.',
+  apart:
+    'Bu hücredeki kayıtların yanında ek bilgi de duruyor. Böyle bir hücre henüz değiştirilemiyor.',
   chosen_unnamed: 'Listeden seçtiğiniz kayıt',
   mismatch_named: '{other}: {value}, yazdığınız {ground} altında değil. {other} boşaltılsın mı?',
   mismatch_unnamed: '{other}, yazdığınız {ground} ile uyuşmuyor. {other} boşaltılsın mı?',
@@ -63,6 +65,19 @@ export const cellsTr = {
   list_more: 'Listede yer almayanlar var: biraz daha yazın.',
   shares_note: 'bütün taraflar görür',
 
+  links_in: '{n} kayıt',
+  links_found: 'Eklenebilecekler',
+  links_there: 'Bağlı olanlar',
+  links_hidden: 'Size açık olmayan bağlar var.',
+  links_changed: 'Eklenecek: {added}. Çıkarılacak: {removed}.',
+  link_add: 'Ekle',
+  link_out: 'Çıkar',
+  link_back: 'Geri koy',
+  how_links:
+    'Eklemek ya da bulmak için numarayı yazın. ↓ ile gidin, boşluk tuşu ekler ya da çıkarır, Enter kaydeder.',
+  how_links_touch:
+    'Eklemek ya da bulmak için numarayı yazın, sonra satıra dokunun. “Kaydet” deyince kaydolur.',
+
   save: 'Kaydet',
   before: 'Önceki hücre',
   next: 'Sonraki hücre',
@@ -79,6 +94,8 @@ export const cellsTr = {
   theirs_said: 'Siz yazarken bir başkası burayı değiştirdi. Şimdi yazan: {value}.',
   theirs_closed: 'Siz yazarken bir başkası burayı değiştirdi. Şimdiki değeri görmeye yetkiniz yok.',
   theirs_empty: 'Siz yazarken bir başkası burayı boşalttı.',
+  theirs_list:
+    'Siz yazarken bir başkası bu listeyi değiştirdi. Sizinki yazılırsa onun yaptığı da kalır.',
   theirs_unknown:
     'Siz yazarken bir başkası burayı değiştirdi. Şimdiki değer burada gösterilemiyor.',
   beside: 'Siz yazarken bir başkası bu satırda, yazdığınızla ilgili bir bilgiyi değiştirdi.',
@@ -169,7 +186,8 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
 
   held_up: 'Cells that are saved once the cell they depend on is corrected: {n}',
   waits_for: 'Looked up once the {ground} is known.',
-  in_record: 'This cell is changed on the page of its record, which is not there yet.',
+  in_record: 'This cell is changed on the card of its record.',
+  apart: 'The records in this cell carry details of their own. Such a cell cannot be changed yet.',
   chosen_unnamed: 'The record you chose from the list',
   mismatch_named: '{other}: {value} does not belong to the {ground} you typed. Empty {other}?',
   mismatch_unnamed: '{other} does not fit the {ground} you typed. Empty {other}?',
@@ -195,6 +213,17 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   list_more: 'There are more than are shown: type a little more.',
   shares_note: 'every party sees it',
 
+  links_in: 'records: {n}',
+  links_found: 'Can be added',
+  links_there: 'Linked now',
+  links_hidden: 'There are links that are not open to you.',
+  links_changed: 'To be added: {added}. To be taken out: {removed}.',
+  link_add: 'Add',
+  link_out: 'Take out',
+  link_back: 'Put back',
+  how_links: 'Type a number to add or to find it. Go with ↓, Space adds or takes out, Enter saves.',
+  how_links_touch: 'Type a number to add or to find it, then touch the line. “Save” saves it.',
+
   save: 'Save',
   before: 'Previous cell',
   next: 'Next cell',
@@ -212,6 +241,8 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   theirs_closed:
     'While you were typing someone else changed this. You may not see what stands there now.',
   theirs_empty: 'While you were typing someone else emptied this.',
+  theirs_list:
+    'Somebody else has changed this list while you were typing. With yours written, theirs stays too.',
   theirs_unknown:
     'While you were typing someone else changed this. What stands there now cannot be shown here.',
   beside: 'While you were typing someone else changed something in this row that goes with it.',

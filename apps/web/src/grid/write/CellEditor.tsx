@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import type { CellEditorProps } from '../writing.ts'
 import { ListEditor } from './editors/ListEditor.tsx'
+import { LinksEditor } from './editors/LinksEditor.tsx'
 import { NameEditor } from './editors/NameEditor.tsx'
 import { LongTextEditor, TextEditor } from './editors/TextEditor.tsx'
 
@@ -17,6 +18,7 @@ export function CellEditor(props: CellEditorProps): ReactElement {
 
 /** By the kind of its value; cell-use.ts says which are opened at all. */
 function EditorOf(props: CellEditorProps): ReactElement {
+  if (props.start.isList === true) return <LinksEditor {...props} />
   switch (props.column.type) {
     case 'choice':
     case 'boolean':
