@@ -621,6 +621,7 @@
 
 /* Under the rows and not over them: the cell it leads to is never behind it. */
 .problem-list {
+  container-type: inline-size;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -709,7 +710,8 @@
   color: var(--color-accent);
 }
 
-@media (width >= 900px) {
+/* A card beside the table leaves it less. */
+@container (width >= 780px) {
   .problem-line {
     display: grid;
     grid-template-columns: 210px 190px 150px minmax(0, 1fr) auto;
