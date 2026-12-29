@@ -1,4 +1,3 @@
-import { fewestMoved } from '@qualitek/engine/arrange'
 import type { DesignBox, DesignField, DesignTab } from '../api/card-design-client.ts'
 import { looks } from '../table-design/option-draft.ts'
 import { lastPlace, withName, withOff, withoutBox, withPlaced } from './box-draft.ts'
@@ -13,6 +12,7 @@ import {
   namesOf,
   orderIn,
   placesIn,
+  REST,
   withBox,
   withHidden,
   withMoved,
@@ -22,6 +22,7 @@ import {
   type DraftBox,
   type DraftTab,
 } from './card-draft.ts'
+import { movedBoxes } from './moved-boxes.ts'
 
 // What somebody has arranged, on the card as it is by now (decision 0032, 7c). Only what they have moved is moved there
 // too: everything else stands where everybody has it by now, what has come as well as what somebody else has moved. A box
@@ -30,6 +31,8 @@ import {
 export interface LostBox {
   readonly key: string
   readonly label: DesignField['label'] | null
+  /** A new one that went into one of its name, which is closed where this was not, or the other way round. */
+  readonly isMet?: true
 }
 export interface Lost {
   /** What they had moved to where nothing can be moved any more: it stands where everybody has it. */
@@ -133,31 +136,12 @@ function isThereAlready(now: Arrangeable, draft: CardDraft): boolean {
   })
 }
 
-/** The boxes they have put into another tab, or elsewhere in their own: as few as it can be. */
-function movedBoxes(start: CardDraft, draft: CardDraft): ReadonlySet<string> {
-  return new Set(
-    keptOf(draft).flatMap((tab) => {
-      const old = start.tabs.find(({ key }) => key === tab.key)?.boxes.map(({ key }) => key) ?? []
-      const all = tab.boxes.filter(({ id }) => id !== null).map(({ key }) => key)
-      const stayed = all.filter((key) => old.includes(key))
-      const come = all.filter((key) => !old.includes(key))
-      return [
-        ...come,
-        ...fewestMoved(
-          old.filter((key) => stayed.includes(key)),
-          stayed,
-        ),
-      ]
-    }),
-  )
-}
-
 export function carriedDraft(was: Arrangeable, now: Arrangeable, draft: CardDraft): Carried {
   if (isThereAlready(now, draft)) return { draft: draftOf(now), lost: [], lostBoxes: [] }
   const told = fieldsIn(now)
   const start = draftOf(was)
   const [before, places] = [placesIn(start), placesIn(draftOf(now))]
-  const moved = movedBoxes(start, draft)
+  const moved = movedBoxes(was, draft)
   let next = draftOf(now)
   const lost: DesignField[] = []
   const lostBoxes: LostBox[] = []
@@ -179,9 +163,10 @@ export function carriedDraft(was: Arrangeable, now: Arrangeable, draft: CardDraf
     const there = next.tabs.find((one) => one.key === home)?.boxes.map((one) => one.key) ?? []
     const lefts = tab.boxes.slice(0, tab.boxes.indexOf(box)).toReversed()
     const left = lefts.map((one) => homes.get(one.key) ?? '').find((one) => there.includes(one))
-    const isSameTab = tab.id !== null && tabNow(was, now, tab.id) !== undefined
-    const isFirst = lefts.length === 0 && isSameTab
-    next = withPlaced(next, key, home, left ?? (isFirst ? null : lastPlace(next, home, key)))
+    const isSameTab = tab.id === null ? home === tab.key : tabNow(was, now, tab.id) !== undefined
+    // New ones come once every other is in its place.
+    const isFirst = lefts.every(({ id }) => id === null) && isSameTab
+    next = withPlaced(now, next, key, home, left ?? (isFirst ? null : lastPlace(next, home, key)))
   }
   /** Null: there is no such box any more, or none that takes a field. */
   const boxOf = (tab: DraftTab, box: DraftBox): string | null => {
@@ -222,31 +207,26 @@ export function carriedDraft(was: Arrangeable, now: Arrangeable, draft: CardDraf
   }
 
   // First: a new one may be called what one is called that they have removed.
-  const left = new Set(boxesIn(draft).map(({ key }) => key))
-  for (const { id } of boxesIn(was)) {
-    const same = left.has(id) ? undefined : boxNow(was, now, id)
+  const mine = placesIn(draft)
+  /** What went with its box, and somebody else has put elsewhere by now: they never touched it by itself. */
+  const elsewhere = new Set<string>()
+  for (const { id, label, fields } of boxesIn(was)) {
+    if (boxesIn(draft).some(({ key }) => key === id)) continue
+    const same = boxNow(was, now, id)
     if (same !== undefined) next = withoutBox(now, next, same.id)
+    const others = fields
+      .map(({ name }) => name)
+      .filter((name) => isOpenBox(mine.get(name) ?? ''))
+      .filter((name) => same === undefined || places.get(name) !== same.id)
+    for (const name of others) elsewhere.add(name)
+    // It is gone, or it is called something else and is still there: nobody can tell.
+    if (same === undefined && others.some((name) => !isOpenBox(places.get(name) ?? REST)))
+      lostBoxes.push({ key: id, label })
   }
-  for (const tab of draft.tabs)
-    for (const box of tab.boxes) {
-      carryBox(tab, box)
-      const names = putInto(was, box).filter((name) => told.has(name))
-      // One they have made and not filled yet is kept for them.
-      if (names.length === 0 && (box.id !== null || box.fields.length > 0)) continue
-      const key = boxOf(tab, box)
-      if (key !== null) homes.set(box.key, key)
-      // Somebody else has put it there as well: then it stands where they have it.
-      const isThere = (name: string): boolean =>
-        places.get(name) === key && before.get(name) !== box.key
-      if (key === null) lost.push(...names.flatMap((name) => told.get(name) ?? []))
-      else if (!isAtEnd(now, key, names)) {
-        // One by one: they go in the order they have here, and not in that of the card.
-        for (const name of names) if (!isThere(name)) next = withMoved(now, next, [name], key)
-      }
-    }
-  const hidden = draft.hidden.filter((name) => before.get(name) !== null)
-  for (const name of hidden) next = withHidden(now, next, [name])
 
+  // Then all that was there, and what it is called: a new one may be called what one of these was called before.
+  const all = draft.tabs.flatMap((tab) => tab.boxes.map((box) => ({ tab, box })))
+  for (const { tab, box } of all) carryBox(tab, box)
   // Something beside it has been given the same name meanwhile: it keeps the one everybody knows.
   for (const { key: tab, boxes } of next.tabs)
     for (const { key, id, name } of boxes) {
@@ -259,5 +239,35 @@ export function carriedDraft(was: Arrangeable, now: Arrangeable, draft: CardDraf
       next = withName(next, key, null)
       lostBoxes.push({ key, label: boxesIn(now).find((one) => one.id === key)?.label ?? null })
     }
-  return { draft: next, lost, lostBoxes }
+
+  for (const { tab, box } of all) {
+    const names = putInto(was, box).filter((name) => told.has(name) && !elsewhere.has(name))
+    // One they have made and not filled yet is kept for them.
+    if (names.length === 0 && (box.id !== null || box.fields.length > 0)) continue
+    const key = boxOf(tab, box)
+    if (key !== null) homes.set(box.key, key)
+    const into = boxesIn(next).find((one) => one.key === key)
+    if (box.id === null && names.length > 0 && into !== undefined && into.isOff !== box.isOff)
+      lostBoxes.push({ key: box.key, label: { name: box.name ?? '' }, isMet: true })
+    // Somebody else has put it there as well: then it stands where they have it.
+    const isThere = (name: string): boolean =>
+      places.get(name) === key && before.get(name) !== box.key
+    if (key === null) lost.push(...names.flatMap((name) => told.get(name) ?? []))
+    else if (!isAtEnd(now, key, names)) {
+      // One by one: they go in the order they have here, and not in that of the card.
+      for (const name of names) if (!isThere(name)) next = withMoved(now, next, [name], key)
+    }
+  }
+  const hidden = draft.hidden.filter((name) => before.get(name) !== null)
+  for (const name of hidden) next = withHidden(now, next, [name])
+
+  // The new tabs stand as they have them, whichever of them was needed first.
+  const placeOf = ({ key }: DraftTab): number => draft.tabs.findIndex((tab) => tab.key === key)
+  const tabs = [
+    ...next.tabs.filter(({ id }) => id !== null),
+    ...next.tabs
+      .filter(({ id }) => id === null)
+      .toSorted((one, other) => placeOf(one) - placeOf(other)),
+  ]
+  return { draft: { ...next, tabs }, lost, lostBoxes }
 }

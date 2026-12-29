@@ -73,18 +73,18 @@ describe('closing a box', () => {
 
 describe('putting it elsewhere', () => {
   it('goes one up and one down in its tab, and stops at both ends', () => {
-    const up = withShifted(START, 'rest', -1)
+    const up = withShifted(DESIGN, START, 'rest', -1)
     expect(keysIn(up)).toEqual([PLACE, MAKING, 'rest', DOORS, 'custom'])
-    expect([isMoved(DESIGN, up), isMoved(DESIGN, withShifted(up, 'rest', 1))]).toEqual([
+    expect([isMoved(DESIGN, up), isMoved(DESIGN, withShifted(DESIGN, up, 'rest', 1))]).toEqual([
       true,
       false,
     ])
-    expect(keysIn(withShifted(START, 'rest', 1)).slice(-2)).toEqual(['custom', 'rest'])
-    expect(withShifted(START, 'custom', 1)).toBe(START)
-    const top = withPlaced(START, 'rest', 'general', null)
+    expect(keysIn(withShifted(DESIGN, START, 'rest', 1)).slice(-2)).toEqual(['custom', 'rest'])
+    expect(withShifted(DESIGN, START, 'custom', 1)).toBe(START)
+    const top = withPlaced(DESIGN, START, 'rest', 'general', null)
     expect(keysIn(top)[0]).toBe('rest')
-    expect(withShifted(top, 'rest', -1)).toBe(top)
-    expect(keysIn(withShifted(top, PLACE, -1))[0]).toBe(PLACE)
+    expect(withShifted(DESIGN, top, 'rest', -1)).toBe(top)
+    expect(keysIn(withShifted(DESIGN, top, PLACE, -1))[0]).toBe(PLACE)
   })
   it('takes another tab: there it is the last one until they say; back in its own it is where it was', () => {
     const own = page(MAKING, 'Yapım')
@@ -101,7 +101,9 @@ describe('putting it elsewhere', () => {
   })
   it('is above "Öteki bilgiler" when it is new in the first tab', () => {
     expect(lastPlace(START, 'general', null)).toBe(DOORS)
-    expect(lastPlace(withPlaced(START, 'rest', 'general', null), 'general', null)).toBeNull()
+    expect(
+      lastPlace(withPlaced(DESIGN, START, 'rest', 'general', null), 'general', null),
+    ).toBeNull()
   })
   it('takes a table with its box', () => {
     const next = done(page(DOORS, 'Alan doors', { tab: CHECKS }))
@@ -193,6 +195,10 @@ describe('a new one', () => {
       ...{ id: null, label: 'Ölçüler', off: true, fields: ['load'] },
     })
     expect(newEditing(START, 'no_tab', [])).toBeNull()
+  })
+  it('is never what a box that is gone by now becomes', () => {
+    const later = withoutBox(DESIGN, START, MAKING)
+    expect(done(page(MAKING, 'Yapım', { name: 'İmalat', fields: ['load'] }), later)).toBe(later)
   })
   it('may be made before anything is in it: that is no change yet, and it says that it goes', () => {
     const { draft, key } = withEdited(DESIGN, START, fresh({ name: 'Ölçüler' }))

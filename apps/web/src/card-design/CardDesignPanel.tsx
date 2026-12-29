@@ -366,7 +366,7 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
             </div>
           ) : (
             <>
-              {unread === null || stage === 'effect' ? null : (
+              {unread === null || (stage !== 'card' && stage !== 'where') ? null : (
                 <div className="design-pad">
                   <AlertBox lines={[say('unread')]} />
                   <button type="button" className="button-secondary" onClick={run.open}>

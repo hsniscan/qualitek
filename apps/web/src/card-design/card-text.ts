@@ -77,11 +77,15 @@ export function saidText(said: Said, words: Words): string {
     case 'carried': {
       const lost =
         said.lost.length === 0 ? [] : [say('lost', { names: namesText(said.lost, words) })]
-      const names = said.lostBoxes.map((box) => boxText(box.key, box, words.locale))
-      const boxes =
-        names.length === 0
+      const boxes = (['lost_boxes', 'lost_switch'] as const).flatMap((key) => {
+        const those = said.lostBoxes.filter(
+          ({ isMet }) => (isMet === true) === (key === 'lost_switch'),
+        )
+        const names = new Set(those.map((box) => boxText(box.key, box, words.locale)))
+        return names.size === 0
           ? []
-          : [say('lost_boxes', { names: [...new Set(names)].join(words.t('list_separator')) })]
+          : [say(key, { names: [...names].join(words.t('list_separator')) })]
+      })
       const again = said.isAgain ? [say('again')] : []
       return [say('carried'), ...lost, ...boxes, ...again].join(' ')
     }

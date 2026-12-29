@@ -156,6 +156,80 @@ describe('arranging', () => {
     expect([run.seen().stage, placeOf(one, 'hall')]).toEqual(['card', 'rest'])
   })
 
+  it('lets go of what is chosen and comes to stand in a closed box, whatever was done', async () => {
+    const [PLACE, was] = [nth('box', 1), { name: 'Yeri', called: 'Yeri' }]
+    const kept = await opened()
+    kept.run.choose(['hall', 'load', 'colour'], true)
+    kept.run.edit(PLACE, was)
+    kept.run.change({ isOff: true, fields: ['hall', 'shaft', 'floor', 'load'] })
+    kept.run.keep()
+    expect(kept.run.seen().chosen).toEqual(['colour'])
+    const removed = await opened()
+    removed.run.turnOff('rest', true)
+    removed.run.choose(['hall', 'built'], true)
+    removed.run.edit(PLACE, was)
+    removed.run.remove()
+    expect(removed.run.seen().chosen).toEqual(['built'])
+    const read = await opened()
+    read.run.choose(['hall', 'built'], true)
+    read.server.design = {
+      ...LATER,
+      tabs: LATER.tabs.map((tab) => ({
+        ...tab,
+        boxes: tab.boxes.map((one, n) =>
+          tab.id === 'general' && n === 0 ? { ...one, off: true as const } : one,
+        ),
+      })),
+    }
+    read.run.renewed()
+    await settle()
+    expect(read.run.seen().chosen).toEqual(['built'])
+  })
+
+  it('does not take the box away from under them while an answer is on its way', async () => {
+    const one = await opened()
+    let answer = (): void => undefined
+    one.designs.push(
+      new Promise((resolve) => {
+        answer = () => {
+          resolve(yes(LATER))
+        }
+      }),
+    )
+    one.run.renewed()
+    await settle()
+    one.run.edit(nth('box', 1), { name: 'Yeri', called: 'Yeri' })
+    answer()
+    await settle()
+    expect(one.run.seen()).toMatchObject({ stage: 'box', design: { baseVersionId: 'version-1' } })
+    one.server.design = LATER
+    one.run.back()
+    await settle()
+    expect(one.run.seen().design).toBe(LATER)
+  })
+
+  it('reads nothing again at the page of a box, though it could not be read before', async () => {
+    const one = await opened()
+    one.designs.push(no('internal_error'))
+    one.run.renewed()
+    await settle()
+    expect(one.run.seen().unread).toMatchObject({ code: 'internal_error' })
+    one.server.design = LATER
+    one.run.edit(nth('box', 2), { name: 'Yapım', called: 'Yapım' })
+    one.run.change({ fields: ['built', 'maker', 'speed'] })
+    one.run.open()
+    await settle()
+    expect([one.counts.reads, one.run.seen().design]).toEqual([2, DESIGN])
+    one.run.keep()
+    expect(placeOf(one, 'speed')).toBe(nth('box', 2))
+    one.run.open()
+    await settle()
+    expect([one.run.seen().design, placeOf(one, 'speed')]).toEqual([
+      LATER,
+      LATER.tabs[0]?.boxes[1]?.id,
+    ])
+  })
+
   it('does not read the card anew under the page of a box, but once that is left', async () => {
     const one = await opened()
     one.run.edit(nth('box', 1), { name: 'Yeri', called: 'Yeri' })

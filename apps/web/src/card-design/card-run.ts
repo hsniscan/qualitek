@@ -11,12 +11,12 @@ import {
   withShifted,
   wrongEditing,
 } from './box-draft.ts'
-import { createCardDesk } from './card-desk.ts'
+import { createCardDesk, HELD } from './card-desk.ts'
 import {
-  boxesIn,
   chosenOf,
   isMoved,
   requestOf,
+  stillChosen,
   withHidden,
   withMoved,
   withNew,
@@ -25,6 +25,7 @@ import {
 } from './card-draft.ts'
 import type { CardRun, CardRunOptions, CardSeen, Stage } from './card-state.ts'
 import { createCardUndo } from './card-undo.ts'
+import { withTheirMoves } from './moved-boxes.ts'
 
 // What "Kartı düzenle" does, without its looks (decision 0032, 7c). It is arranged here alone until somebody asks what it
 // would do; asking, reading that and agreeing to it is the way of every change for everybody (table-design/agreed-change.ts).
@@ -64,8 +65,9 @@ export function createCardRun(options: CardRunOptions): CardRun {
       toCard({ said, carried: null })
       return null
     },
-    show: (_, effect, isAgain) => {
-      const { carried } = seen()
+    show: (_, told, isAgain) => {
+      const { design, draft, carried } = seen()
+      const effect = design && draft ? withTheirMoves(design, draft, told) : told
       const again = isAgain ? ({ is: 'again' } as const) : null
       const said = carried === null ? again : ({ is: 'carried', ...carried, isAgain } as const)
       turnTo('effect', { effect, said, carried: null })
@@ -107,7 +109,8 @@ export function createCardRun(options: CardRunOptions): CardRun {
     subscribe: desk.subscribe,
     open: () => {
       const { stage, work, isShut } = seen()
-      if (isShut || work !== null) return
+      // The box they are at may be another one by then.
+      if (isShut || work !== null || HELD.has(stage)) return
       if (stage === 'done') turnTo('card', { done: null, isUnsettled: false })
       void read()
     },
@@ -161,14 +164,11 @@ export function createCardRun(options: CardRunOptions): CardRun {
       const now = at('card')
       if (now === null) return
       const draft = withOff(now.draft, key, isOff)
-      // What is in a closed one is not on the page any more: nobody sees that it is chosen.
-      const own = boxesIn(draft).find((box) => box.key === key)?.fields ?? []
-      const chosen = isOff ? now.chosen.filter((name) => !own.includes(name)) : now.chosen
-      set({ draft, chosen, said: null })
+      set({ draft, chosen: stillChosen(now.design, draft, now.chosen), said: null })
     },
     shift: (key, way) => {
       const now = at('card')
-      if (now !== null) set({ draft: withShifted(now.draft, key, way), said: null })
+      if (now !== null) set({ draft: withShifted(now.design, now.draft, key, way), said: null })
     },
     edit: (key, by) => {
       const now = at('card')
@@ -193,15 +193,15 @@ export function createCardRun(options: CardRunOptions): CardRun {
         return
       }
       const next = withEdited(design, draft, editing)
-      const shut = boxesIn(next.draft).flatMap(({ isOff, fields }) => (isOff ? fields : []))
-      const left = editing.key === null ? [] : chosen.filter((name) => !shut.includes(name))
+      const left = editing.key === null ? [] : stillChosen(design, next.draft, chosen)
       toCard({ draft: next.draft, chosen: left })
     },
     remove: () => {
       const now = at('box')
       const key = now?.editing?.key ?? null
       if (now === null || key === null || !canRemove(now.design, now.draft, key)) return
-      toCard({ draft: withoutBox(now.design, now.draft, key) })
+      const draft = withoutBox(now.design, now.draft, key)
+      toCard({ draft, chosen: stillChosen(now.design, draft, now.chosen) })
     },
     next: () => {
       const now = at('card')
