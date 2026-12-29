@@ -174,6 +174,18 @@ export function CardEffectPage({ effect, ...words }: Words & { effect: CardEffec
           ))}
         </Part>
       )}
+      {tabs.moved.length === 0 ? null : (
+        <Part title={say('effect_tabs_placed')}>
+          {tabs.moved.map((tab) => (
+            <p key={tab.id}>
+              {say('effect_tab_placed', {
+                tab: tabText(tab, locale),
+                after: tabText(tab.after ?? { label: null }, locale),
+              })}
+            </p>
+          ))}
+        </Part>
+      )}
       {boxes.moved.length === 0 ? null : (
         <Part title={say('effect_placed')}>
           {boxes.moved.map((box) => (

@@ -9,18 +9,24 @@ import type {
 import type { Editing, EditingPart } from './box-draft.ts'
 import type { Lost } from './card-carry.ts'
 import { isMoved, type CardDraft, type Naming, type WrongNaming } from './card-draft.ts'
+import type { NamedBox, TabEditing, TabEditingPart } from './tab-draft.ts'
 
 // What "Kartı düzenle" knows and what is said of it (decision 0032, 7c); what it does is in card-run.ts.
 
 /**
  * `where`: which box the chosen ones go to; `name`: what a new box is called, and a new tab with it; `box`: everything
- * about one box, new or not; `effect`: what it does, before it is saved; `done`: it is saved, and the page of it is closed.
+ * about one box, new or not; `tab`: everything about one tab, new or not; `effect`: what it does, before it is saved;
+ * `done`: it is saved, and the page of it is closed.
  */
-export type Stage = 'card' | 'where' | 'name' | 'box' | 'effect' | 'done'
+export type Stage = 'card' | 'where' | 'name' | 'box' | 'tab' | 'effect' | 'done'
 export type Work = 'asking' | 'saving' | 'undoing'
 
 export type Said =
   | { readonly is: 'wrong'; readonly wrong: WrongNaming }
+  /** Nothing is in the tab of this page: it would not be kept. */
+  | { readonly is: 'bare' }
+  /** The tab cannot be removed: there are boxes of these names in the first one already. */
+  | { readonly is: 'met'; readonly boxes: readonly NamedBox[] }
   | { readonly is: 'refused'; readonly by: Work; readonly error: ApiError }
   /** No answer came: it may have been done. The same request can be sent again, and is still done once. */
   | { readonly is: 'unknown'; readonly by: 'saving' | 'undoing' }
@@ -60,6 +66,8 @@ export interface CardSeen {
   readonly naming: Naming | null
   /** On the page of a box, and only there. */
   readonly editing: Editing | null
+  /** On the page of a tab, and on that of a box that was opened from there: which is where they go back to. */
+  readonly tab: TabEditing | null
   /** On the summary, and only there. */
   readonly effect: CardEffect | null
   /** It was carried over, and they have not been told yet: what was lost on the way. */
@@ -76,10 +84,16 @@ export interface CardSeen {
 }
 
 /** Something was arranged or typed that would be missed. */
-export const isChanged = ({ design, draft, naming, editing }: CardSeen): boolean =>
+export const isChanged = ({ design, draft, naming, editing, tab }: CardSeen): boolean =>
   (design !== null && draft !== null && isMoved(design, draft)) ||
   editing?.isTouched === true ||
+  tab?.isTouched === true ||
   (naming !== null && `${naming.tabName}${naming.boxName}`.trim() !== '')
+
+/** What stands on one of these pages, where something can be done with it; null: not now. */
+export type At = (
+  ...pages: readonly Stage[]
+) => (CardSeen & { readonly design: CardDesign; readonly draft: CardDraft }) | null
 
 export interface CardRunOptions {
   readonly read: () => Promise<ApiResult<CardDesign>>
@@ -119,11 +133,14 @@ export interface CardRun {
   readonly write: (part: Partial<Pick<Naming, 'tabName' | 'boxName'>>) => void
   /** Makes it, with what is chosen in it. */
   readonly make: () => void
-  /** Closes the box for everybody, or opens it. */
+  /** Closes the box for everybody, or opens it: on the card, and on the page of its tab. */
   readonly turnOff: (box: string, isOff: boolean) => void
   /** One up or one down in its tab. */
   readonly shift: (box: string, way: -1 | 1) => void
-  /** Everything about a box. `name`: what the page calls it now; `called`: what it calls that of the design. */
+  /**
+   * Everything about a box, from the card or from the page of its tab. `name`: what the page calls it now; `called`: what
+   * it calls that of the design.
+   */
   readonly edit: (box: string, by: { readonly name: string; readonly called: string }) => void
   /** The same for a new one in this tab; what is chosen is to be in it. */
   readonly editNew: (tab: string) => void
@@ -132,10 +149,21 @@ export interface CardRun {
   readonly keep: () => void
   /** The box goes; what is in it stays on the card. */
   readonly remove: () => void
+  /** Everything about a tab, but for the first one; `by`: as for a box. */
+  readonly editTab: (tab: string, by: { readonly name: string; readonly called: string }) => void
+  /** The same for a new one; what is chosen is to be in its first box. */
+  readonly newTab: () => void
+  readonly changeTab: (part: TabEditingPart) => void
+  /** From the page of a tab to that of another box for it. The tab is as the page has it by then; or it is said why not. */
+  readonly addBox: () => void
+  /** The tab is as the page has it, with what was done to its boxes from there. */
+  readonly keepTab: () => void
+  /** The tab goes; its boxes go to the end of the first one. */
+  readonly removeTab: () => void
   /** Asks what it would do. */
   readonly next: () => void
   readonly agree: () => void
-  /** To the page before. */
+  /** To the page before. From that of a tab: as all of it was when that was opened. */
   readonly back: () => void
   /** Takes the last one back. `patchId`: of the change they read of; any other is left alone. */
   readonly undo: (patchId: string) => void

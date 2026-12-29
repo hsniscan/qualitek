@@ -23,7 +23,24 @@ import {
   type CardDraft,
   type Naming,
 } from './card-draft.ts'
-import { box, DESIGN, nth, saved, shape, tableBox } from './test-card-design.ts'
+import {
+  withoutTab,
+  withTabEdited,
+  withTabName,
+  withTabPlaced,
+  type TabEditing,
+} from './tab-draft.ts'
+import {
+  box,
+  DESIGN,
+  MOTOR,
+  nth,
+  PAPERS,
+  saved,
+  shape,
+  tableBox,
+  TABS,
+} from './test-card-design.ts'
 
 // What was arranged on a card that has become another one meanwhile.
 
@@ -435,5 +452,171 @@ describe('what was done to a box as a whole', () => {
     }
     const { draft } = carriedDraft(DESIGN, HIDDEN, withEdited(DESIGN, START, editing).draft)
     expect(draft.tabs[0]?.boxes[0]).toMatchObject({ name: 'Boş', fields: [] })
+  })
+})
+
+describe('what was done to a tab', () => {
+  const CHECKS = nth('tab', 1)
+  const BEGIN = draftOf(TABS)
+  /** Somebody else has hidden a field: it is another card. */
+  const hiding = (design: CardDesign): CardDesign => ({
+    ...withBoxes(design, (one) => (one.id === 'rest' ? box('rest', null, ['load', 'speed']) : one)),
+    hidden: [...DESIGN.hidden, ...(DESIGN.tabs[0]?.boxes[3]?.fields.slice(2) ?? [])],
+  })
+  const LATER = hiding(saved(TABS))
+  const names = ({ tabs }: CardDraft): unknown => tabs.map(({ key, name }) => name ?? key)
+  const labels = (all: readonly { readonly label: unknown }[]): unknown =>
+    all.map(({ label }) => label)
+  const generalOf = (draft: CardDraft): unknown => draft.tabs[0]?.boxes.map(({ key }) => key)
+
+  it('goes over: its name, and where it stands beside what somebody else has added', () => {
+    const more = { id: 'tab_beef', label: named('Araya giren'), boxes: [box('b1', 'A', ['key'])] }
+    const later = { ...LATER, tabs: LATER.tabs.toSpliced(2, 0, more) }
+    const mine = withTabName(withTabPlaced(TABS, BEGIN, PAPERS, CHECKS), MOTOR, 'Makine')
+    const { draft, lostTabs } = carriedDraft(TABS, later, mine)
+    expect([names(draft), lostTabs]).toEqual([
+      ['general', now(CHECKS), now(PAPERS), 'tab_beef', 'Makine'],
+      [],
+    ])
+    expect(draft.tabs.map(({ isTaken }) => isTaken === true)).toEqual([
+      ...[false, false, true, false, false],
+    ])
+    // Where somebody else has put another one, that stays.
+    const theirs = { ...LATER, tabs: [0, 3, 1, 2].flatMap((n) => LATER.tabs[n] ?? []) }
+    const { draft: both } = carriedDraft(TABS, theirs, withTabName(BEGIN, MOTOR, 'Makine'))
+    expect(names(both)).toEqual(['general', now(PAPERS), now(CHECKS), 'Makine'])
+  })
+  it('a new one stands where they have put it', () => {
+    const editing: TabEditing = {
+      ...{ key: null, called: null, name: 'Yük', after: CHECKS, isTouched: true },
+      ...{ first: { name: 'Ölçüler', fields: ['load'] }, from: { draft: BEGIN, chosen: [] } },
+    }
+    const mine = withTabEdited(TABS, BEGIN, editing).draft
+    expect(names(carriedDraft(TABS, LATER, mine).draft)).toEqual([
+      ...['general', now(CHECKS), 'Yük', now(MOTOR), now(PAPERS)],
+    ])
+    // It may be called what one was called that they have removed.
+    const gone = withoutTab(BEGIN, MOTOR)
+    const again = withTabEdited(TABS, gone, { ...editing, name: 'Motor' }).draft
+    const { draft } = carriedDraft(TABS, LATER, again)
+    expect(names(draft)).toEqual(['general', now(CHECKS), 'Motor', now(PAPERS)])
+    expect(draft.tabs[2]).toMatchObject({
+      id: null,
+      boxes: [{ name: 'Ölçüler', fields: ['load'] }],
+    })
+  })
+  it('is removed there too, with what has come into it since: all of it is in the first one', () => {
+    const later = withTabs(LATER, (tab) =>
+      tab.id === now(MOTOR)
+        ? { ...tab, label: named('Makine'), boxes: [box('b1', 'Yağ', ['oil']), ...tab.boxes] }
+        : tab,
+    )
+    const { draft, lost, lostBoxes, lostTabs } = carriedDraft(
+      ...([LATER, hiding(later), withoutTab(draftOf(LATER), now(MOTOR))] as const),
+    )
+    expect(names(draft)).toEqual(['general', now(CHECKS), now(PAPERS)])
+    expect(draft.tabs[0]?.boxes.slice(-3)).toMatchObject([
+      ...[{ key: now(nth('box', 5)) }, { key: now(nth('box', 6)), isOff: true }, { key: 'b1' }],
+    ])
+    expect([lost, lostBoxes, lostTabs]).toEqual([[], [], []])
+  })
+  it('leaves a box of one they have removed where somebody else has put it since', () => {
+    const [power, heat] = [now(nth('box', 5)), now(nth('box', 6))]
+    const later = withTabs(LATER, (tab) => {
+      if (tab.id === now(MOTOR)) return { ...tab, boxes: tab.boxes.slice(1) }
+      return tab.id === now(PAPERS)
+        ? { ...tab, boxes: [...tab.boxes, box(power, 'Güç', ['power', 'volts'])] }
+        : tab
+    })
+    const { draft, lostBoxes, lostTabs } = carriedDraft(TABS, later, withoutTab(BEGIN, MOTOR))
+    expect(names(draft)).toEqual(['general', now(CHECKS), now(PAPERS)])
+    expect(draft.tabs[2]?.boxes.map(({ key }) => key)).toEqual([now(nth('box', 7)), power])
+    expect(generalOf(draft)).toContain(heat)
+    // Nobody had arranged the card before, so it is not found there: nothing of it is lost for that.
+    expect([lostBoxes, lostTabs]).toEqual([[], []])
+    // On a card that was arranged before it is found there, and stays there all the same.
+    const mine = withoutTab(draftOf(LATER), now(MOTOR))
+    const found = carriedDraft(LATER, { ...later, hidden: DESIGN.hidden }, mine)
+    expect(found.draft.tabs[2]?.boxes.map(({ key }) => key)).toEqual([now(nth('box', 7)), power])
+    expect([found.lostBoxes, found.lostTabs]).toEqual([[], []])
+  })
+  it('that both have removed is no loss: its boxes are found in the first one', () => {
+    const [, , motor] = LATER.tabs
+    const later = withTabs(LATER, (tab) => {
+      if (tab.id === now(MOTOR)) return null
+      return tab.id === 'general' ? { ...tab, boxes: [...tab.boxes, ...(motor?.boxes ?? [])] } : tab
+    })
+    const { draft, lost, lostBoxes, lostTabs } = carriedDraft(
+      ...([TABS, later, withoutTab(BEGIN, MOTOR)] as const),
+    )
+    expect([lost, lostBoxes, lostTabs, isMoved(later, draft)]).toEqual([[], [], [], false])
+    // And one they had named in it before is named there.
+    const mine = withoutTab(withName(BEGIN, nth('box', 5), 'Elektrik'), MOTOR)
+    const { draft: other } = carriedDraft(TABS, later, mine)
+    expect(other.tabs[0]?.boxes.at(-2)).toMatchObject({ id: now(nth('box', 5)), name: 'Elektrik' })
+  })
+  it('is told of where somebody else has removed the tab: its name, or its place', () => {
+    const later = withTabs(LATER, (tab) => {
+      if (tab.id === now(PAPERS)) return null
+      return tab.id === 'general'
+        ? { ...tab, boxes: [...tab.boxes, box(now(nth('box', 7)), 'Rapor', ['report'])] }
+        : tab
+    })
+    const [name, place] = [
+      withTabName(BEGIN, PAPERS, 'Evrak'),
+      withTabPlaced(TABS, BEGIN, PAPERS, 'general'),
+    ]
+    for (const mine of [name, place, withTabPlaced(TABS, name, PAPERS, 'general')]) {
+      const { draft, lostBoxes, lostTabs } = carriedDraft(TABS, later, mine)
+      expect([labels(lostTabs), lostBoxes]).toEqual([[named('Belge')], []])
+      expect(isMoved(later, draft)).toBe(false)
+    }
+  })
+  it('is told of where it cannot be called so any more: it keeps the name everybody knows', () => {
+    const later = withTabs(LATER, (tab) =>
+      tab.id === now(MOTOR) ? { ...tab, label: named('Evrak') } : tab,
+    )
+    const { draft, lostTabs } = carriedDraft(TABS, later, withTabName(BEGIN, PAPERS, 'Evrak'))
+    expect([names(draft), labels(lostTabs)]).toEqual([
+      [...['general', now(CHECKS), now(MOTOR), now(PAPERS)]],
+      [named('Belge')],
+    ])
+    // Another one was to have the name that this one keeps now.
+    const two = withTabName(withTabName(BEGIN, PAPERS, 'Evrak'), CHECKS, 'Belge')
+    const both = carriedDraft(TABS, later, two)
+    expect(names(both.draft)).toEqual(['general', now(CHECKS), now(MOTOR), now(PAPERS)])
+    expect(labels(both.lostTabs)).toEqual([named('Belge'), named('Kontrol')])
+  })
+  it('says of one they have removed that it is still there, called otherwise, where nobody can tell', () => {
+    const later = withTabs(LATER, (tab) =>
+      tab.id === now(MOTOR) ? { ...tab, label: named('Makine') } : tab,
+    )
+    const { draft, lostBoxes, lostTabs } = carriedDraft(TABS, later, withoutTab(BEGIN, MOTOR))
+    expect([labels(lostTabs), lostBoxes]).toEqual([[named('Motor')], []])
+    expect(isMoved(later, draft)).toBe(false)
+  })
+  it('is nothing any more once all of it is there: the answer was lost', () => {
+    const [general, checks, motor, papers] = saved(TABS).tabs
+    if (!general || !checks || !motor || !papers) throw new Error('no tabs')
+    const later = {
+      ...saved(TABS),
+      tabs: [
+        { ...general, boxes: [...general.boxes, ...motor.boxes] },
+        { ...papers, label: { tr: 'Evrak', en: 'Evrak' } },
+        checks,
+      ],
+    }
+    const mine = withTabPlaced(
+      ...([
+        TABS,
+        withTabName(withoutTab(BEGIN, MOTOR), PAPERS, 'Evrak'),
+        PAPERS,
+        'general',
+      ] as const),
+    )
+    const { draft, lostTabs } = carriedDraft(TABS, later, mine)
+    expect([isMoved(later, draft), lostTabs]).toEqual([false, []])
+    const other = withTabs(later, (tab) => (tab.id === papers.id ? papers : tab))
+    expect(names(carriedDraft(TABS, other, mine).draft)).toEqual(['general', 'Evrak', checks.id])
   })
 })

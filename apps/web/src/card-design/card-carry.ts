@@ -22,11 +22,12 @@ import {
   type DraftBox,
   type DraftTab,
 } from './card-draft.ts'
-import { movedBoxes } from './moved-boxes.ts'
+import { movedBoxes, movedTabs } from './moved-boxes.ts'
+import { withoutTab, withTabName, withTabPlaced } from './tab-draft.ts'
 
 // What somebody has arranged, on the card as it is by now (decision 0032, 7c). Only what they have moved is moved there
 // too: everything else stands where everybody has it by now, what has come as well as what somebody else has moved. A box
-// is carried over in the same way: what they call it, whether it is closed, and where they have put it.
+// is carried over in the same way: what they call it, whether it is closed, and where they have put it; so is a tab.
 
 export interface LostBox {
   readonly key: string
@@ -34,11 +35,14 @@ export interface LostBox {
   /** A new one that went into one of its name, which is closed where this was not, or the other way round. */
   readonly isMet?: true
 }
+export type LostTab = Pick<LostBox, 'key' | 'label'>
 export interface Lost {
   /** What they had moved to where nothing can be moved any more: it stands where everybody has it. */
   readonly lost: readonly DesignField[]
   /** What they had changed as a whole and is gone, or cannot be called so any more. */
   readonly lostBoxes: readonly LostBox[]
+  /** The same for tabs. */
+  readonly lostTabs: readonly LostTab[]
 }
 export interface Carried extends Lost {
   readonly draft: CardDraft
@@ -76,14 +80,16 @@ function boxNow(was: Arrangeable, now: Arrangeable, id: string): DesignBox | und
   const own = isNumber(id) ? undefined : all.find((box) => box.id === id)
   if (own !== undefined) return own
   const inTab = was.tabs.find(({ boxes }) => boxes.some((box) => box.id === id))
-  const tab = inTab && tabNow(was, now, inTab.id)
+  const ownTab = inTab && tabNow(was, now, inTab.id)
   const before = inTab?.boxes.find((box) => box.id === id)
   const isIt = (box: DesignBox): boolean => shares(box, before)
+  // The boxes of a tab that was removed are in the first one.
+  const tab = ownTab ?? { boxes: now.tabs[0]?.boxes.filter(isIt) ?? [] }
   const isSame = (box: DesignBox): boolean =>
     before?.label == null
       ? box.label === null && !isOpenBox(box.id) && isIt(box)
       : isCalledSame(boxesIn(was), id, all, box.id)
-  const same = (tab?.boxes ?? []).filter(isSame)
+  const same = tab.boxes.filter(isSame)
   return same.find(isIt) ?? same[0]
 }
 
@@ -136,13 +142,68 @@ function isThereAlready(now: Arrangeable, draft: CardDraft): boolean {
   })
 }
 
+/** The key of the tab each name is in. */
+const tabsIn = ({ tabs }: CardDraft): ReadonlyMap<string, string> =>
+  new Map(
+    tabs.flatMap(({ key, boxes }) =>
+      boxes.flatMap(({ fields }) => fields.map((name) => [name, key] as const)),
+    ),
+  )
+
+/**
+ * The card as it is by now with what they have done to its tabs, but for where these stand: removed, or called otherwise.
+ * First of all: what was in a tab that goes is in the first one by then, and its name is free.
+ */
+function withTheirTabs(
+  was: Arrangeable,
+  now: Arrangeable,
+  draft: CardDraft,
+): { readonly draft: CardDraft; readonly lostTabs: readonly LostTab[] } {
+  let next = draftOf(now)
+  const lostTabs: LostTab[] = []
+  const [mine, theirs] = [tabsIn(draft), tabsIn(next)]
+  for (const { id, label, boxes } of was.tabs) {
+    if (draft.tabs.some(({ key }) => key === id)) continue
+    const same = tabNow(was, now, id)
+    // With all that has come into it since.
+    if (same !== undefined) next = withoutTab(next, same.id)
+    // It is gone, or it is called something else and is still there: nobody can tell.
+    const isStill = boxes
+      .flatMap(({ fields }) => fields)
+      .some(({ name }) => mine.get(name) === GENERAL && (theirs.get(name) ?? GENERAL) !== GENERAL)
+    if (same === undefined && isNumber(id) && isStill) lostTabs.push({ key: id, label })
+  }
+
+  for (const { key, id, name } of keptOf(draft)) {
+    if (id === null || name === null) continue
+    const same = tabNow(was, now, id)
+    const label = was.tabs.find((tab) => tab.id === id)?.label ?? null
+    if (same === undefined) lostTabs.push({ key, label })
+    else if (!Object.values(same.label ?? {}).every((one) => one === name))
+      next = withTabName(next, same.id, name)
+  }
+  // Another one has been given the same name meanwhile: it keeps the one everybody knows, which one more may have wanted.
+  const isMet = ({ key, id, name }: DraftTab): boolean =>
+    id !== null &&
+    name !== null &&
+    next.tabs.some((one) => one.key !== key && namesOf(now.tabs, one).includes(looks(name)))
+  for (let met = next.tabs.find(isMet); met !== undefined; met = next.tabs.find(isMet)) {
+    const { key } = met
+    next = withTabName(next, key, null)
+    lostTabs.push({ key, label: now.tabs.find(({ id }) => id === key)?.label ?? null })
+  }
+  return { draft: next, lostTabs }
+}
+
 export function carriedDraft(was: Arrangeable, now: Arrangeable, draft: CardDraft): Carried {
-  if (isThereAlready(now, draft)) return { draft: draftOf(now), lost: [], lostBoxes: [] }
+  if (isThereAlready(now, draft))
+    return { draft: draftOf(now), lost: [], lostBoxes: [], lostTabs: [] }
   const told = fieldsIn(now)
   const start = draftOf(was)
   const [before, places] = [placesIn(start), placesIn(draftOf(now))]
   const moved = movedBoxes(was, draft)
-  let next = draftOf(now)
+  const tabs = withTheirTabs(was, now, draft)
+  let next = tabs.draft
   const lost: DesignField[] = []
   const lostBoxes: LostBox[] = []
 
@@ -193,14 +254,19 @@ export function carriedDraft(was: Arrangeable, now: Arrangeable, draft: CardDraf
     // Nothing is left in it: it goes, whatever it is called.
     if (box.fields.length === 0 && !isOpenBox(box.key)) return
     const isSwitched = box.isOff !== own.isOff
-    if (!isSwitched && box.name === null && !moved.has(box.key)) return
+    const isChanged = isSwitched || box.name !== null
+    // It went with its tab: they never touched it by itself, and somebody else may have put it elsewhere by now.
+    const oldTab = was.tabs.find(({ boxes }) => boxes.some(({ id }) => id === box.id))?.id
+    const isWithTab = tab.key === GENERAL && !draft.tabs.some(({ key }) => key === oldTab)
+    if (!isChanged && (!moved.has(box.key) || (isWithTab && same === undefined))) return
     if (same === undefined) {
       const label = boxesIn(was).find(({ id }) => id === box.id)?.label ?? null
       lostBoxes.push({ key: box.key, label })
       return
     }
     if (isSwitched) next = withOff(next, same.id, box.isOff)
-    if (moved.has(box.key)) place(same.id, tab, box)
+    const isInFirst = next.tabs[0]?.boxes.some(({ key }) => key === same.id) === true
+    if (moved.has(box.key) && (!isWithTab || isInFirst)) place(same.id, tab, box)
     const isCalledSo = Object.values(same.label ?? {}).every((name) => name === box.name)
     if (box.name !== null && (same.label === null || !isCalledSo))
       next = withName(next, same.id, box.name)
@@ -261,13 +327,25 @@ export function carriedDraft(was: Arrangeable, now: Arrangeable, draft: CardDraf
   const hidden = draft.hidden.filter((name) => before.get(name) !== null)
   for (const name of hidden) next = withHidden(now, next, [name])
 
-  // The new tabs stand as they have them, whichever of them was needed first.
-  const placeOf = ({ key }: DraftTab): number => draft.tabs.findIndex((tab) => tab.key === key)
-  const tabs = [
-    ...next.tabs.filter(({ id }) => id !== null),
-    ...next.tabs
-      .filter(({ id }) => id === null)
-      .toSorted((one, other) => placeOf(one) - placeOf(other)),
-  ]
-  return { draft: { ...next, tabs }, lost, lostBoxes }
+  // At last where the tabs stand: a new one, and one they have put elsewhere, to the right of what it stands beside here.
+  const put = new Set(movedTabs(was, draft).map(({ key }) => key))
+  const lostTabs = [...tabs.lostTabs]
+  let left = GENERAL
+  for (const { key: own, id, name } of draft.tabs) {
+    const key = id === null ? own : tabNow(was, now, id)?.id
+    const label = was.tabs.find((tab) => tab.id === id)?.label ?? null
+    if (key === undefined && put.has(own) && !lostTabs.some((one) => one.key === own))
+      lostTabs.push({ key: own, label })
+    // A new one may have gone into one of its name.
+    const called = namesOf([], { id, name })
+    const at = next.tabs.find(
+      (tab) =>
+        tab.key === key ||
+        (id === null && namesOf(now.tabs, tab).some((one) => called.includes(one))),
+    )?.key
+    if (at === undefined) continue
+    if ((id === null && at === own) || put.has(own)) next = withTabPlaced(now, next, at, left)
+    left = at
+  }
+  return { draft: next, lost, lostBoxes, lostTabs }
 }

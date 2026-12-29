@@ -56,6 +56,22 @@ export const DESIGN: CardDesign = {
   hidden: [field('old_no')],
   undo: null,
 }
+/** With two more tabs: "Motor" with two boxes of fields, and "Belge" with one. */
+export const [MOTOR, PAPERS] = [nth('tab', 2), nth('tab', 3)]
+export const TABS: CardDesign = {
+  ...DESIGN,
+  tabs: [
+    ...DESIGN.tabs,
+    {
+      ...{ id: MOTOR, label: named('Motor') },
+      boxes: [
+        box(nth('box', 5), 'Güç', ['power', 'volts']),
+        box(nth('box', 6), 'Isı', ['heat'], { off: true }),
+      ],
+    },
+    { id: PAPERS, label: named('Belge'), boxes: [box(nth('box', 7), 'Rapor', ['report'])] },
+  ],
+}
 /** The same once somebody has saved: everything has an id of its own. */
 export const saved = (design: CardDesign, version = 'version-2'): CardDesign => ({
   ...{ ...design, baseVersionId: version },

@@ -7,10 +7,11 @@ import {
   shownCard,
   type Arrangeable,
   type CardDraft,
+  type DraftTab,
 } from './card-draft.ts'
 
-// Which boxes somebody has put elsewhere (decision 0032, 7c, Parça B). Of two neighbours that changed places either may be
-// the one: it is the one they took hold of, which the draft remembers (`isTaken`) and a request does not say.
+// Which boxes and tabs somebody has put elsewhere (decision 0032, 7c, Parça B and C). Of two neighbours that changed places
+// either may be the one: it is the one they took hold of, which the draft remembers (`isTaken`) and a request does not say.
 
 /** What changed places among the keys that are in both orders: as few as it can be, those of `taken` first. */
 export const movedAmong = (
@@ -58,6 +59,29 @@ export const withTaken = (design: Arrangeable, draft: CardDraft, key: string): C
   })),
 })
 
+/** The same for a tab. */
+export const withTabTaken = (design: Arrangeable, draft: CardDraft, key: string): CardDraft => {
+  const was = design.tabs.map(({ id }) => id)
+  const now = draft.tabs.map((tab) => tab.key)
+  return {
+    ...draft,
+    tabs: draft.tabs.map((tab) => {
+      const wasTaken = tab.isTaken === true
+      const isTaken =
+        (wasTaken || tab.key === key) && was.includes(tab.key) && isElsewhere(was, now, tab.key)
+      return isTaken === wasTaken ? tab : { ...tab, isTaken }
+    }),
+  }
+}
+/** The tabs they have put elsewhere, in the order they stand in now. */
+export const movedTabs = (design: Arrangeable, draft: CardDraft): readonly DraftTab[] => {
+  const tabs = keptOf(draft)
+  const taken = tabs.flatMap(({ key, isTaken }) => (isTaken === true ? [key] : []))
+  const [was, now] = [design.tabs.map(({ id }) => id), tabs.map(({ key }) => key)]
+  const moved = movedAmong(was, now, taken)
+  return tabs.filter(({ key }) => moved.includes(key))
+}
+
 /** Those they have put into another tab, or elsewhere in their own. */
 export function movedBoxes(design: Arrangeable, draft: CardDraft): ReadonlySet<string> {
   const start = draftOf(design)
@@ -71,15 +95,42 @@ export function movedBoxes(design: Arrangeable, draft: CardDraft): ReadonlySet<s
   )
 }
 
+type Told = CardEffect['tabs']['moved'][number]
+type Shown = ReturnType<typeof shownCard>['tabs'][number]
+
+/** The tabs that move, as withTheirMoves has it. */
+function tabMoves(design: Arrangeable, draft: CardDraft, { tabs }: CardEffect): Told[] {
+  const moved = movedTabs(design, draft).map(({ key }) => key)
+  if (moved.length !== tabs.moved.length) return tabs.moved
+  const shown = shownCard(design, { ...draft, tabs: keptOf(draft) }).tabs
+  const named = ({ key, label }: Shown): Omit<Told, 'after'> => {
+    // It may be called after its box, which was given another name: that the server says.
+    const was = design.tabs.find(({ id }) => id === key)?.label ?? null
+    const isIt = (one: { readonly was: unknown }): boolean =>
+      was !== null && JSON.stringify(one.was) === JSON.stringify(was)
+    return { id: key, label: tabs.renamed.find(isIt)?.label ?? label }
+  }
+  return shown.flatMap((tab, at) => {
+    const left = shown[at - 1]
+    if (!moved.includes(tab.key)) return []
+    return [{ ...named(tab), after: left === undefined ? null : named(left) }]
+  })
+}
+
 /**
- * The summary of what was asked for, in which the boxes that move are those they took hold of: the server knows only that
- * two have changed places. There are as many in every tab, or else it is left as the server has it.
+ * The summary of what was asked for, in which the boxes and tabs that move are those they took hold of: the server knows
+ * only that two have changed places. There are as many of them, or else it is left as the server has it.
  */
 export function withTheirMoves(
   design: Arrangeable,
   draft: CardDraft,
-  effect: CardEffect,
+  told: CardEffect,
 ): CardEffect {
+  if (told.tabs.moved.length === 0) return withTheirBoxes(design, draft, told)
+  const tabs = { ...told.tabs, moved: tabMoves(design, draft, told) }
+  return withTheirBoxes(design, draft, { ...told, tabs })
+}
+function withTheirBoxes(design: Arrangeable, draft: CardDraft, effect: CardEffect): CardEffect {
   const moved = movedBoxes(design, draft)
   const { tabs } = shownCard(design, { ...draft, tabs: keptOf(draft) })
   const theirs = tabs.flatMap(({ boxes }) =>
