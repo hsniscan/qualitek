@@ -291,9 +291,9 @@ Oku: `docs/kararlar/ozet/0032.md`, sonra karar 0032. Üç parça: 7a okunan kart
 - Geçmiş zaman çizelgesi: kim, ne zaman, hangi alan, eski ve yeni değer; toplu işlemler tek satırda gruplanır.
 
 Kabul:
-- [ ] Tanıma yeni bir alan eklendiğinde kod değişmeden formda ve detayda görünür. (Kartta 7a ile sağlandı, düzeltmede 7b.)
-- [ ] `visible_when` koşulu sağlanmayan alan gizlenir. (Kartta 7a ile sağlandı, düzeltmede 7b.)
-- [ ] WPS ve PQR'ın sahibi formda ve detayda boş gelir; ana yüklenici seçilince ve sahip ona çevrilirken İş 6'daki uyarı ve onay burada da çıkar.
+- [x] Tanıma yeni bir alan eklendiğinde kod değişmeden formda ve detayda görünür. (Kartta 7a, düzeltmede 7b; karar 0032 K1, Y1.)
+- [x] `visible_when` koşulu sağlanmayan alan gizlenir. (Kartta 7a, düzeltmede 7b; karar 0032 K3, Y7.)
+- [x] WPS ve PQR'ın sahibi formda ve detayda boş gelir; ana yüklenici seçilince ve sahip ona çevrilirken İş 6'daki uyarı ve onay burada da çıkar. (7b; karar 0032 Y8.)
 - [x] Geçmişteki her satır doğru kullanıcıyı ve zamanı gösterir. (7a, `e2e/tests/history.spec.ts`)
 
 ## İş 7b: Firma kalıbı
