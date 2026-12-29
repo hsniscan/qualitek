@@ -211,6 +211,19 @@ export function tabCount(
 export const readsLinked = ({ tabs }: CardLayout): boolean =>
   tabs.some(({ boxes }) => boxes.some(({ kind }) => kind === 'linked'))
 
+/** The tab with the value: of a cell of a group the path is `<item>.<path>`. */
+export const tabWith = ({ tabs }: CardLayout, path: string): CardTab | undefined =>
+  tabs.find(({ boxes }) =>
+    boxes.some((box) => {
+      if (box.kind === 'group')
+        return box.rows.some(({ item }) =>
+          box.columns.some((column) => `${item}.${column.path}` === path),
+        )
+      if (box.kind !== 'facts' && box.kind !== 'places' && box.kind !== 'links') return false
+      return box.fields.some((field) => field.path === path && field.write !== undefined)
+    }),
+  )
+
 /** The tab that is open: the chosen one, or the first where there is no such tab on this card. */
 export const openTab = ({ tabs }: CardLayout, chosen: string): CardTab | undefined =>
   tabs.find(({ id }) => id === chosen) ?? tabs[0]

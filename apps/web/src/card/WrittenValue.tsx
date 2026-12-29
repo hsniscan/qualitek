@@ -1,7 +1,10 @@
 import type { ReactElement, ReactNode } from 'react'
+import { columnUse } from '../grid/cell-use.ts'
+import type { GridColumn } from '../grid/types.ts'
 import { labelText } from '../ui/show.ts'
-import { PencilIcon } from '../ui/icons.tsx'
+import { CheckIcon, ClockIcon, PencilIcon } from '../ui/icons.tsx'
 import type { CardKit } from './kit.ts'
+import type { CardHand } from './use-card-hand.ts'
 
 export interface WrittenValueProps {
   readonly kit: CardKit
@@ -10,20 +13,25 @@ export interface WrittenValueProps {
   readonly text: string
   /** There is something of its own to press in it: it is changed with the pencil beside it. */
   readonly hasLinks: boolean
+  /** Written by this person, and not here: its links say something themselves. */
+  readonly apart: GridColumn | null
   readonly children: ReactNode
 }
 
 /** A value of the card that is pressed to be changed, where this person writes it on this record; otherwise as it is. */
 export function WrittenValue(props: WrittenValueProps): ReactElement {
-  const { kit, path, text, hasLinks, children } = props
+  const { kit, path, children } = props
   const { hand } = kit
-  const column = hand?.columnOf(path) ?? null
   if (hand === null) return <>{children}</>
-  if (hand.open?.path === path) {
-    const { CellEditor } = hand.cells
-    const own = hand.cells.columns.find((one) => one.path === path)
-    if (own !== undefined)
-      return (
+  const own = hand.cells.columns.find((one) => one.path === path)
+  const { open } = hand
+  const isOpen = open?.path === path && own !== undefined
+  const { CellEditor, ValueWhy } = hand.cells
+  const hint = hand.hint?.path === path ? hand.hint.hint : null
+  const isAside = hint === 'many' || hint === 'through'
+  return (
+    <>
+      {isOpen ? (
         <span className="record-edit" data-value={path}>
           {/* Its place stays as it was: what is pressed next does not move away. */}
           <span className="record-edit-under" aria-hidden="true">
@@ -33,43 +41,103 @@ export function WrittenValue(props: WrittenValueProps): ReactElement {
             writes={hand.cells}
             context={kit.context}
             column={own}
-            record={hand.open.row}
-            start={hand.open.start}
+            record={open.row}
+            start={open.start}
             onEnd={hand.onEnd}
-            onHint={() => undefined}
+            onHint={(said) => {
+              hand.onHint(path, said)
+            }}
           />
         </span>
-      )
-  }
-  if (column === null) return <>{children}</>
-  const name = labelText(column.name, kit.context.locale, path)
-  const onClick = (): void => {
-    hand.onOpen(path)
-  }
-  const said = kit.say('change_value', { name, value: text })
-  return hasLinks ? (
-    <span className="record-linked">
-      <span>{children}</span>
-      <button
-        type="button"
-        className="record-change is-pencil"
-        data-value={path}
-        aria-label={said}
-        onClick={onClick}
-      >
-        <PencilIcon />
-      </button>
-    </span>
+      ) : (
+        <Pressed {...props} {...{ hand, own }} />
+      )}
+      {isAside ? (
+        <span role="alert" className="record-why cell-problem">
+          {kit.say(hint === 'many' ? 'not_here_many' : 'not_here_through')}
+        </span>
+      ) : own === undefined ? null : (
+        <ValueWhy
+          {...{ context: kit.context, column: own, record: hand.row, hint, isOpen }}
+          writes={hand.cells}
+          onAnswered={() => {
+            hand.onFocus(path)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/** As it stands there, with how it is going with what was typed. */
+function Pressed(
+  props: WrittenValueProps & { readonly hand: CardHand; readonly own: GridColumn | undefined },
+): ReactElement {
+  const { kit, path, hasLinks, apart, hand, own } = props
+  const column = own ?? apart
+  const look = hand.lookOf(path)
+  const isRefused = look?.text !== undefined
+  // A text that was not saved stands there instead of the value.
+  const children = isRefused ? (
+    <span className="record-refused">{look.text === '' ? '–' : look.text}</span>
   ) : (
+    props.children
+  )
+  const use = column === null ? 'locked' : columnUse(hand.row, column)
+  const isMany = use === 'in_record'
+  const sign = <Sign {...{ kit }} look={look?.look} isSaved={hand.saved.has(path)} />
+  if (column === null || (use !== 'open' && !isMany))
+    return (
+      <span className="record-value">
+        {children}
+        {sign}
+      </span>
+    )
+  const name = labelText(column.name, kit.context.locale, path)
+  const said = kit.say('change_value', { name, value: isRefused ? (look.text ?? '') : props.text })
+  const isPencil = hasLinks && !isRefused
+  const button = (
     <button
       type="button"
-      className="record-change"
-      data-value={path}
+      className={isPencil ? 'record-change is-pencil' : 'record-change'}
+      // Tab goes to those that open.
+      data-value={isMany ? undefined : path}
       aria-label={said}
-      onClick={onClick}
+      onClick={() => {
+        if (isMany) hand.onHint(path, own === undefined ? 'through' : 'many')
+        else hand.onOpen(path)
+      }}
     >
-      <span>{children}</span>
+      {isPencil ? null : <span>{children}</span>}
       <PencilIcon />
     </button>
+  )
+  return (
+    <span className="record-value">
+      {isPencil ? children : null}
+      {button}
+      {sign}
+    </span>
+  )
+}
+
+/** For the eye: what is told to the others stands once on the card (CardPanel.tsx), or under the table. */
+function Sign({
+  kit,
+  look,
+  isSaved,
+}: {
+  readonly kit: CardKit
+  readonly look: string | undefined
+  readonly isSaved: boolean
+}): ReactElement | null {
+  if (look === 'saving') return <span className="record-sign is-saving" aria-hidden="true" />
+  if (look !== 'waiting' && !isSaved) return null
+  const isWaiting = look === 'waiting'
+  return (
+    <span className={isWaiting ? 'record-sign is-waiting' : 'record-sign'} aria-hidden="true">
+      {isWaiting ? <ClockIcon /> : <CheckIcon />}
+      <span>{kit.say(isWaiting ? 'waits' : 'saved')}</span>
+    </span>
   )
 }

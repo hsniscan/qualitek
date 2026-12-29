@@ -12,6 +12,8 @@ import { createPortal } from 'react-dom'
 // in it, where the edge would cut it off.
 
 const GAP = 4
+/** Between the list and the edge of the card. */
+const EDGE = 16
 
 // A cell is one of the table, or a value of the card of a record (card/WrittenValue.tsx).
 const CELL = '.grid-cell, .record-edit'
@@ -31,7 +33,12 @@ export interface CellPopupProps {
 function place(popup: HTMLElement, cell: Element, frame: HTMLElement): void {
   const scroller = cell.closest(SCROLLER)
   if (scroller === null) return
-  const [at, around, seen] = [cell, frame, scroller].map((one) => one.getBoundingClientRect())
+  // On a card the box is larger than the place of its value.
+  const box = cell.querySelector('.cell-box') ?? cell
+  const isOnCard = frame.matches('.record-card')
+  const [at, around, seen] = [isOnCard ? box : cell, frame, scroller].map((one) =>
+    one.getBoundingClientRect(),
+  )
   if (at === undefined || around === undefined || seen === undefined) return
   const { offsetWidth: width, offsetHeight: height } = popup
   const isAway =
@@ -39,11 +46,9 @@ function place(popup: HTMLElement, cell: Element, frame: HTMLElement): void {
   const below = at.bottom + GAP
   const above = at.top - GAP - height
   // The card cuts off what goes past its edge.
-  const end = frame.matches('.record-card')
-    ? Math.min(window.innerHeight, around.bottom)
-    : window.innerHeight
+  const end = isOnCard ? Math.min(window.innerHeight, around.bottom) : window.innerHeight
   const isBelow = below + height <= end || above < 0
-  const left = Math.min(at.left, around.right - width)
+  const left = Math.min(at.left, around.right - width - (isOnCard ? EDGE : 0))
   popup.style.visibility = isAway ? 'hidden' : 'visible'
   popup.style.top = `${String((isBelow ? below : above) - around.top)}px`
   popup.style.left = `${String(Math.max(0, left - around.left))}px`

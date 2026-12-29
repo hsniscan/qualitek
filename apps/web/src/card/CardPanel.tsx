@@ -8,6 +8,8 @@ import {
   type ReactElement,
 } from 'react'
 import type { Restoring } from '../grid/history/HistoryBody.tsx'
+import type { Label } from '../grid/types.ts'
+import type { ShownInCard } from '../grid/writing.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import { writtenColumns } from './card-columns.ts'
@@ -15,11 +17,13 @@ import { nameByLinks, openTab, unmetWithout } from './card-lines.ts'
 import type { CardAt, CardReader } from './card-reader.ts'
 import { CardContent, CardProblem } from './CardContent.tsx'
 import { CardHead, type CardHeadProps } from './CardHead.tsx'
+import { useAim } from './use-aim.ts'
 import { CardShell } from './CardShell.tsx'
 import type { CardKit } from './kit.ts'
 import { cardText } from './messages-card.ts'
 import type { CardWriting } from './card-writing.ts'
-import { useCardHand } from './use-card-hand.ts'
+import type { Way } from '../grid/write/steps.ts'
+import { useCardHand, type CardHand } from './use-card-hand.ts'
 import { useCard, type CardNow } from './use-card.ts'
 import { useFollowed } from './use-followed.ts'
 import '../styles/record-card.css'
@@ -45,7 +49,7 @@ export interface CardPanelProps extends Pick<CardHeadProps, 'back' | 'steps' | '
   readonly onOpen: (at: CardAt) => void
   /** The address of a card, from the root of the site. */
   readonly hrefOf: (at: CardAt) => string
-  /** Null: not a row of the table, or this person writes nothing there. */
+  /** By the table, which then has them in its cell. Null: not a row of it, or nobody writes there; the card does it itself. */
   readonly restoring: Restoring | null
   /** Of the record as the table knows it: a later one, and the card is read again. Null: it has no such row. */
   readonly version: number | null
@@ -57,12 +61,19 @@ export interface CardPanelProps extends Pick<CardHeadProps, 'back' | 'steps' | '
   readonly writing?: CardWriting | null
   /** The card has a value this person may change. It must keep its identity. */
   readonly onWritable?: (() => void) | undefined
+  /** A value to be shown on the card of its record, with the focus on it; `onAimed` is told when it was. */
+  readonly aim?: ShownInCard | null
+  readonly onAimed?: () => void
+  /** What the records of its type are called. */
+  readonly onTyped?: ((type: string, label: Label) => void) | undefined
   /** There is no such record for this person. It too. */
   readonly onGone?: () => void
 }
 
 const NEVER = (): (() => void) => () => undefined
 const NO_TURN = (): number => 0
+const NOTHING = (): void => undefined
+const NO_WAY = (): null => null
 
 /** All that is known of one record, in tabs beside the table (decision 0032). */
 export function CardPanel(props: CardPanelProps): ReactElement | null {
@@ -102,6 +113,15 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
   useEffect(() => {
     if (isWritable) onWritable?.()
   }, [isWritable, onWritable])
+  const { onTyped } = props
+  useEffect(() => {
+    if (layout !== null) onTyped?.(layout.type, layout.label)
+  }, [layout, onTyped])
+  const onGoTo = useAim({ ...props, cells, hand, layout, openTab: tab?.id }, scrollRef)
+  const restoring = useMemo(
+    () => restoringIn(props.restoring, hand, onGoTo),
+    [props.restoring, hand, onGoTo],
+  )
   const own = read.record
   const titleId = useId()
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -145,16 +165,17 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
     [t, locale, layout, hrefOf, onOpen, onFollowed, hand],
   )
 
+  const onStep = (way: Way): void => {
+    if (cells?.step(way) === 'box_open') hand?.onHint(null, 'box_open')
+  }
+  const savedNames = [...(hand?.saved ?? [])].map((path) =>
+    labelText(cells?.columns.find((one) => one.path === path)?.name ?? {}, locale, ''),
+  )
+
   // Nothing on it is for this person.
   if (problem === 'other') return null
   return (
-    <CardShell
-      {...{ isFull, titleId }}
-      onClose={props.onClose}
-      onStep={(way) => {
-        cells?.step(way)
-      }}
-    >
+    <CardShell {...{ isFull, titleId }} onClose={props.onClose} onStep={onStep}>
       <CardHead
         {...{ kit, titleId, titleRef, layout, record, back }}
         title={problem === null ? title : typeName(now, locale)}
@@ -163,7 +184,12 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
         onClose={props.onClose}
       />
       {problem === null ? (
-        <CardContent {...props} {...{ kit, now, tab, scrollRef, held }} version={newest} />
+        <CardContent
+          {...props}
+          {...{ kit, now, tab, scrollRef, held, restoring }}
+          version={newest}
+          isSaving={props.isSaving || isOnWay(hand)}
+        />
       ) : (
         <CardProblem
           {...{ kit, problem }}
@@ -174,8 +200,59 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
           }}
         />
       )}
+      <p role="status" className="visually-hidden">
+        {savedNames.length === 0
+          ? ''
+          : cardText(locale, 'said_saved', { names: savedNames.join(t('list_separator')) })}
+      </p>
+      {isFull && cells !== null ? (
+        <div className="record-foot">
+          <cells.WriteStatus
+            {...{ context: kit.context, writes: cells, onStep }}
+            active={null}
+            hint={null}
+            isListOpen={false}
+            // The list is under the table, which the card lies over.
+            onList={props.onClose}
+            // It is told of by the line under the table.
+            onOutdated={NOTHING}
+            onGoTo={null}
+            isMarkAside={false}
+            wayTo={NO_WAY}
+            isInCard
+          />
+        </div>
+      ) : null}
     </CardShell>
   )
+}
+
+/** Something that was typed in it, on this card or in the table, has not come to its end. */
+const isOnWay = (hand: CardHand | null): boolean =>
+  hand !== null &&
+  [...(hand.cells.over(hand.row)?.cells.values() ?? [])].some(
+    ({ look }) => look === 'saving' || look === 'waiting',
+  )
+
+/** Where the table cannot write it, the card does: of a linked record, of one no filter lets in, of a field without a column. */
+function restoringIn(
+  table: Restoring | null,
+  hand: CardHand | null,
+  onGoTo: (path: string) => void,
+): Restoring | null {
+  if (hand === null) return table
+  const { cells, row } = hand
+  return {
+    use: (past) => table?.use(past) ?? cells.restorable(row, past),
+    write: (past) => {
+      if (table?.use(past) != null) {
+        table.write(past)
+        return
+      }
+      const path = cells.restore(row, past)
+      if (path !== null) onGoTo(path)
+    },
+  }
 }
 
 const typeName = ({ layout }: CardNow, locale: Locale): string =>

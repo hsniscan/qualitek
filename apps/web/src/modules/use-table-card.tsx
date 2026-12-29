@@ -15,8 +15,11 @@ import type { CardPanel, CardPanelProps } from '../card/CardPanel.tsx'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { WriteKit } from '../grid/write/kit.ts'
 import type { KnownRow, RowCard } from '../grid/row-card.ts'
+import type { Label } from '../grid/types.ts'
+import type { ShownInCard } from '../grid/writing.ts'
 import type { Locale, Translate } from '../messages.ts'
 import type { CardAt } from '../routing/routing.ts'
+import { labelText } from '../ui/show.ts'
 import { useLate } from '../ui/use-late.ts'
 import { useCardPlace } from './use-card-place.ts'
 import { useFullCard } from './use-full-card.ts'
@@ -73,6 +76,7 @@ interface Names {
   readonly of: CardReader | null
   readonly byRecord: ReadonlyMap<string, string>
 }
+const NO_TYPES: ReadonlyMap<string, Label> = new Map()
 const NO_NAMES: Names = { of: null, byRecord: new Map() }
 
 /** The card beside a table (decision 0032, sections 3 and 4): where it is, what it reads with, and what it knows of its row. */
@@ -170,11 +174,36 @@ export function useTableCard(options: TableCardOptions): TableCard {
     },
     [latest, follow],
   )
+  /** A value that was not saved, on its way to be shown. */
+  const [aim, setAim] = useState<ShownInCard | null>(null)
+  const onAimed = useCallback(() => {
+    setAim(null)
+  }, [])
+  const onShow = useCallback<RowCard['onShow']>(
+    (shown) => {
+      isPressed.current = true
+      setHasGoneOn(false)
+      setAim(shown)
+      open({ type: shown.type, id: shown.record })
+    },
+    [open],
+  )
+  const [types, setTypes] = useState<ReadonlyMap<string, Label>>(NO_TYPES)
+  const onTyped = useCallback((type: string, label: Label) => {
+    setTypes((all) => (all.get(type) === label ? all : new Map(all).set(type, label)))
+  }, [])
+  const typeName = useCallback<RowCard['typeName']>(
+    (type) => {
+      const label = types.get(type)
+      return label === undefined ? null : labelText(label, locale, '')
+    },
+    [types, locale],
+  )
   const record = isHere ? at.id : null
   const isBeside = isHere && !isFull && Panel !== null
   const beside = useMemo<RowCard>(
-    () => ({ record, isLinked, isBeside, onOpen, onRow, onKnown: setKnown }),
-    [record, isLinked, isBeside, onOpen, onRow],
+    () => ({ record, isLinked, isBeside, onOpen, onRow, onKnown: setKnown, onShow, typeName }),
+    [record, isLinked, isBeside, onOpen, onRow, onShow, typeName],
   )
 
   const [names, setNames] = useState(NO_NAMES)
@@ -231,6 +260,7 @@ export function useTableCard(options: TableCardOptions): TableCard {
           onNamed,
           writing,
           onWritable,
+          ...{ aim, onAimed, onTyped },
         }}
         acted={turn}
         onTab={setTab}

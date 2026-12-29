@@ -35,6 +35,8 @@ function Beside({ children }: { readonly children: (card: RowCard) => ReactNode 
       setRecord((before) => (before === null ? null : id))
     },
     onKnown: setSeen,
+    onShow: () => undefined,
+    typeName: () => null,
   }))
   tell(setRecord, seen)
   return (

@@ -30,6 +30,7 @@ export function EditPlace({ of, edit, children, list }: EditPlaceProps): ReactEl
     <ProblemText
       {...{ writes, context, column, record, isSheet }}
       isOnPage={start.ofRow !== undefined}
+      isInCard={start.isInCard === true}
     />
   ) : null
   if (isSheet) {

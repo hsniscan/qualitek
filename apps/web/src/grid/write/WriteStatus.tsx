@@ -33,7 +33,7 @@ function useLasting(is: boolean): boolean {
   return is && isLong
 }
 
-function hintText(hint: Hint, { t, locale }: CellContext): string {
+export function hintText(hint: Hint, { t, locale }: CellContext): string {
   switch (hint) {
     case 'later':
       return t('grid_later_text')
@@ -224,7 +224,7 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
         <NewsNote writes={writes} context={context} />
       </span>
       <UndoStatus {...props} writes={writes} />
-      <UndoQuestion {...{ writes, context }} />
+      {props.isInCard === true ? null : <UndoQuestion {...{ writes, context }} />}
       {isSaving ? <span>{cellsText(locale, 'saving', { n: waiting })}</span> : null}
       {time !== null && !isSaving && !isWaiting && !isUndoSaid ? (
         <span className="write-saved">{cellsText(locale, 'saved', { time })}</span>

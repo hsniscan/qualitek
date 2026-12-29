@@ -8,6 +8,8 @@ const CARD = '|card|'
 /** Of each type its own: a write of one type is never to go to a record of another. */
 export const cardViewId = (table: string, type: string): string => `${table}${CARD}${type}`
 
+export const isOfCard = (view: string): boolean => view.includes(CARD)
+
 /** The table that the view is, or stands before. */
 export const pageOf = (view: string): string => view.split(CARD, 1)[0] ?? view
 

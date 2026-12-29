@@ -6,6 +6,7 @@ import { linksOf } from './card-links.ts'
 import { groupOfBox, isUnmet, type RecordOnCard } from './card-lines.ts'
 import { throughView, viewOf, withShortNames } from './card-value.ts'
 import { Box, BoxNote } from './Box.tsx'
+import { apartColumn } from './card-columns.ts'
 import { CardValue, EmptyMark, RecordLink } from './CardValue.tsx'
 import { Coming } from './FieldBoxes.tsx'
 import type { CardKit } from './kit.ts'
@@ -59,15 +60,17 @@ export function Links({
   const changing =
     first?.write === undefined || isNamed ? null : (
       <WrittenValue
-        {...{ kit, path: first.path, hasLinks: lines.length > 0 }}
+        {...{ kit, path: first.path, hasLinks: lines.length > 0, apart: apartColumn(first) }}
         text={cellText(viewOf(record, first, kit.context), kit.context) ?? kit.say('empty')}
       >
         {lines.length > 0 ? null : <EmptyMark kit={kit} />}
       </WrittenValue>
     )
   if (lines.length === 0)
-    return (
-      <BoxNote>{isNamed ? kit.say('no_records') : (changing ?? <EmptyMark kit={kit} />)}</BoxNote>
+    return changing === null ? (
+      <BoxNote>{isNamed ? kit.say('no_records') : <EmptyMark kit={kit} />}</BoxNote>
+    ) : (
+      <div className="record-note">{changing}</div>
     )
   // Every link of the record is told in the tab that is there for it; a long one alone is cut short.
   const isCut = !isNamed && !isWhole && lines.length > FIRST

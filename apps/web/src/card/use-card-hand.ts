@@ -12,9 +12,10 @@ import { columnUse } from '../grid/cell-use.ts'
 import type { GridColumn, GridRow } from '../grid/types.ts'
 import { NOTHING_TYPED, type EditWay } from '../grid/typing.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
-import type { EditStart } from '../grid/writing.ts'
+import type { CellOver, EditStart, Hint } from '../grid/writing.ts'
 import { asRow } from './card-columns.ts'
 import type { CardWriting } from './card-writing.ts'
+import { useSavedValues } from './use-saved-values.ts'
 
 /** With what the values of the card are changed. */
 export interface CardHand {
@@ -26,7 +27,23 @@ export interface CardHand {
   /** The value whose box is open, on this record. */
   readonly open: { readonly path: string; readonly start: EditStart; readonly row: GridRow } | null
   readonly onOpen: (path: string) => void
+  /** What is drawn over it while something of it waits, or was not saved; null: nothing. */
+  readonly lookOf: (path: string) => CellOver | null
+  /** Written here a moment ago. */
+  readonly saved: ReadonlySet<string>
+  /** Why nothing happened there, until they go on. */
+  readonly hint: ValueHint | null
+  /** `path` null: of the box that is open. */
+  readonly onHint: (path: string | null, hint: ValueHint['hint']) => void
+  /** The focus goes to it. */
+  readonly onFocus: (path: string) => void
   readonly onEnd: (way: EditWay | null) => void
+}
+
+/** `many`, `through`: more than a box can take. */
+export interface ValueHint {
+  readonly path: string
+  readonly hint: Hint | 'many' | 'through'
 }
 
 export interface CardWritten {
@@ -112,6 +129,7 @@ export function useCardHand({
 
   const place = row === null || cells === null ? '' : `${cells.view.id} ${row.id} ${tab}`
   const [edit, setEdit] = useState<Edit | null>(null)
+  const [hint, setHint] = useState<(ValueHint & { readonly place: string }) | null>(null)
   const [focus, setFocus] = useState<{ readonly path: string } | null>(null)
   if (edit !== null && (edit.place !== place || edit.cells !== cells)) setEdit(null)
   const current = useRef<Edit | null>(null)
@@ -141,7 +159,8 @@ export function useCardHand({
   const onOpen = (path: string): void => {
     const column = columnOf(path)
     if (cells === null || row === null || column === null) return
-    const start: EditStart = { ...NOTHING_TYPED, mode: 'fix', run: path }
+    const start: EditStart = { ...NOTHING_TYPED, mode: 'fix', run: path, isInCard: true }
+    setHint(null)
     const next = { ...{ cells, column, row, start, place } }
     current.current = next
     setEdit(next)
@@ -150,6 +169,7 @@ export function useCardHand({
     const path = current.current?.column.path
     current.current = null
     setEdit(null)
+    setHint(null)
     if (path === undefined) return
     const panel = panelRef.current
     const isInBox = document.activeElement?.matches('.record-edit [data-editor]') === true
@@ -165,9 +185,11 @@ export function useCardHand({
     if (way !== null || isInBox) setFocus({ path })
   }
 
+  const saved = useSavedValues(cells, row?.id ?? null)
   if (cells === null || row === null || read === null || seen === null)
     return { cells, hand: null, record: read, held: NONE }
-  const over = cells.over(row)?.row ?? row
+  const drawn = cells.over(row)
+  const over = drawn?.row ?? row
   const open = edit?.place === place ? edit : null
   const waiting = seen.unsettled.has(row.id)
     ? cells.columns.filter(({ write }) => write !== undefined && seen.cellAt(row.id, write))
@@ -175,7 +197,16 @@ export function useCardHand({
   return {
     cells,
     hand: {
-      ...{ cells, row, columnOf, onOpen, onEnd },
+      ...{ cells, row, columnOf, onOpen, onEnd, saved },
+      lookOf: (path) => drawn?.cells.get(path) ?? null,
+      hint: hint?.place === place ? hint : null,
+      onHint: (path, said) => {
+        const at = path ?? open?.column.path
+        if (at !== undefined) setHint({ path: at, hint: said, place })
+      },
+      onFocus: (path) => {
+        setFocus({ path })
+      },
       open: open === null ? null : { path: open.column.path, start: open.start, row: open.row },
     },
     record: { ...read, version: over.version, values: { ...over.values } },

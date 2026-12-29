@@ -5,6 +5,7 @@ import { LeavingTable, SigningOut } from './LeavingQuestions.tsx'
 import { NewRowPage } from './NewRowPage.tsx'
 import { NewRowsBand } from './NewRowsBand.tsx'
 import { ProblemList } from './ProblemList.tsx'
+import { ValueWhy } from './ValueWhy.tsx'
 import { UnsavedStrip } from './UnsavedStrip.tsx'
 import { OtherSession, WriteNotes } from './WriteNotes.tsx'
 import { WriteStatus } from './WriteStatus.tsx'
@@ -15,7 +16,7 @@ import { writeStoresOf } from './write-stores.ts'
 
 export const writeKit = {
   ...{ writeStoresOf, createCellWrites, dayIn, spotOf },
-  parts: { CellEditor, CellTip, WriteStatus, ProblemList, NewRowsBand, NewRowPage },
+  parts: { CellEditor, CellTip, WriteStatus, ProblemList, NewRowsBand, NewRowPage, ValueWhy },
   ...{ WriteNotes, OtherSession, LeavingTable, SigningOut, UnsavedStrip },
 } as const
 

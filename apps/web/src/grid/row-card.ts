@@ -1,5 +1,5 @@
 import type { GridRow } from './types.ts'
-import type { PastCell, RestoreUse } from './writing.ts'
+import type { PastCell, RestoreUse, ShownInCard } from './writing.ts'
 
 // What the table and the card beside it know of each other (decision 0032, section 3). The card stands outside of the
 // table and is drawn by whoever opens that: the table opens it, says when the person goes to another row, and tells
@@ -51,4 +51,8 @@ export interface RowCard {
   readonly onRow: (record: GridRow, isAgain: boolean) => void
   /** Whenever what the table knows of `record` is something else; null: it is not in the table. */
   readonly onKnown: (known: KnownRow | null) => void
+  /** To a value that was written on a card and not saved, on the card of its record; the focus goes there. */
+  readonly onShow: (at: ShownInCard) => void
+  /** What the records of a type are called, as far as a card of one was opened here; null: it is not known. */
+  readonly typeName: (type: string) => string | null
 }

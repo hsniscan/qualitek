@@ -21,6 +21,7 @@ export interface ProblemCell {
 
 export interface ProblemLine extends ProblemCell {
   readonly key: string
+  readonly cell: Problem['cells'][number]
   readonly problem: Problem
 }
 
