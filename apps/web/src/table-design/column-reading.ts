@@ -1,5 +1,6 @@
 import { askPatiently } from '../modules/patience.ts'
-import { isClosing, MOST_AGAIN, type Desk } from './design-desk.ts'
+import { MOST_AGAIN } from './agreed-change.ts'
+import { isClosing, type Desk } from './design-desk.ts'
 import type { ColumnSeen, DesignRunOptions } from './design-state.ts'
 
 // What the page of a column shows besides its name (decision 0031, "6b-2'nin tarifi", Adım 3): it comes after the page,

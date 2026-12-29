@@ -14,8 +14,6 @@ import { carriedDraft, draftOf, isOtherLayout } from './layout-draft.ts'
 // What the panel shows, and how it is read (decision 0031, section 5). Whoever may not change the table any more, or is
 // another person by now, is told at once, and with that goes everything that was read before.
 
-/** So often in a row it is another definition by the time it is asked for; then it is said. */
-export const MOST_AGAIN = 3
 /** They have the table no more, or may not change it. */
 const CLOSED: ReadonlySet<ErrorCode> = new Set([...(['forbidden', 'not_found'] as const)])
 export const isClosing = (result: ApiResult<unknown>): boolean =>
