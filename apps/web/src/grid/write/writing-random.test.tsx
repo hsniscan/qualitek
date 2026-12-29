@@ -912,6 +912,8 @@ class Person {
       hand('pointerup', button)
       click(button)
       this.#chose()
+      // The press has let go of what waited for its cell, and that is said.
+      this.#waits = null
       if (opened.length === length) this.#fail('the card has not opened')
     }
     this.#look()
