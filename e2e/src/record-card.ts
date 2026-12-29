@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type { Installation } from './installation.ts'
 import { person, type Person } from './people.ts'
 import type { MadeRecords } from './records.ts'
@@ -38,6 +38,18 @@ export const fact = (scope: Locator, name: string): Locator =>
     .locator('.record-facts > div')
     .filter({ has: scope.page().locator('dt').getByText(name, { exact: true }) })
     .locator('dd')
+/** What is pressed to change the value of a field: the value itself, or the pencil beside the links in it. */
+export const toChange = (scope: Page | Locator, name: string): Locator =>
+  scope.getByRole('button', { name: new RegExp(`^${name}: .*, değiştir$`) })
+/** The box that is open on the card, in its place or in the sheet over it. */
+export const cardBox = (page: Page): Locator => anyCard(page).locator('.cell-box')
+/** Writes it over what stands there, and stays on the value. */
+export async function writeOnCard(page: Page, name: string, text: string): Promise<void> {
+  await toChange(anyCard(page), name).click()
+  await cardBox(page).fill(text)
+  await page.keyboard.press('Enter')
+  await expect(cardBox(page)).toHaveCount(0)
+}
 /** Told from the others because the card is about it. */
 export const rowInCard = (page: Page): Locator => page.locator('.grid-row.is-in-card')
 
@@ -58,7 +70,7 @@ export interface CardLog {
   /** The address of the card of a weld. */
   readonly cardOf: (weld: string) => string
   /** Somebody of a company of the project; the record log is not open yet. */
-  readonly joins: (visitor: Visitor, who: Person, company: string) => Promise<void>
+  readonly joins: (visitor: Visitor, who: Person, company: string, role?: string) => Promise<void>
 }
 
 /** Drawings of ten welds, one to "Taşeron A" and one to "Taşeron B" in turn; no weld is to be examined with UT. */
@@ -94,10 +106,10 @@ export async function cardLog(
     ...{ owner, project, made, address },
     weld: (n) => ids[n] ?? '',
     cardOf: (weld) => `${address}/weld_log_grid/r/weld/${weld}`,
-    joins: async (other, who, company) => {
+    joins: async (other, who, company, role = 'subcon_quality') => {
       await register(other, who)
       const partyId = parties[company as keyof typeof parties]
-      const choice = { partyId, roleKeys: ['subcon_quality'] }
+      const choice = { partyId, roleKeys: [role] }
       await accept(other, await invite(owner, project, who.email, choice))
     },
   }

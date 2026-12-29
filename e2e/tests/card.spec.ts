@@ -222,6 +222,8 @@ test('beside the table: it goes with the row, and the table is used as before', 
     await owner.context.setOffline(false)
     await saved(page)
     await page.reload()
+    // It opens where it was left. Before that the column would be looked for by its name, which leads to the top.
+    await expect(page.locator('.grid-body [data-row="30"]')).toBeVisible()
     await says(page, 30, 'Diameter', '16 in')
   })
 })
