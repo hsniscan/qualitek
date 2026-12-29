@@ -91,7 +91,8 @@ export function Actions(
   // Left alone, the row would be saved with what came along from the one before, and nobody would have looked at it:
   // the person goes to the cell, or leaves the row.
   // But for a cell whose column is gone: the row goes without it, and nobody can do anything else about it.
-  const isUnreached = onGoTo === null && onAnswered === undefined
+  // On the card it was typed on it may not be shown any more, and nobody here knows whether it is.
+  const isUnreached = (onGoTo === null || line.isElsewhere) && onAnswered === undefined
   const isInNewRow = writes.isUnsavedRow(problem.record) && cell.isApart !== true
   const goToCell =
     onGoTo === null ? null : (
@@ -140,7 +141,8 @@ export function Actions(
         ? button(
             openText(locale, 'seek'),
             () => {
-              if (line.column !== undefined) writes.seekAgain(problem, cell, line.column)
+              if (line.column === undefined) store.retry(problem.id)
+              else writes.seekAgain(problem, cell, line.column)
             },
             true,
           )
@@ -169,12 +171,13 @@ export function Actions(
   )
 }
 
-function Line(props: LineProps): ReactElement {
-  const { writes, context, line, name } = props
+function Line(
+  props: LineProps & { readonly unnamed: 'column_gone' | 'column_unnamed' },
+): ReactElement {
+  const { writes, context, line, name, unnamed } = props
   const { locale } = context
-  const { column, cell, problem } = line
+  const { column, cell } = line
   const heading = headingOf(line, context)
-  const unnamed = problem.view === writes.view.id ? 'column_gone' : 'column_unnamed'
   const { text, example } = reasonOf(writes, context, line)
   const isName = column !== undefined && isNamed(column)
   const isNumber = cell.isChosen === true || (isName && cell.value !== null)
@@ -303,9 +306,11 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
   }
   const toFirst = ({ waiting: [first] }: MissingWaited): (() => void) | null =>
     first === undefined ? null : goTo(first.record, first.path, writes.nameOf(first.record))
-  const toHolder = ({ column, cell: { trouble } }: ProblemLine): (() => void) | null => {
+  const toHolder = (line: ProblemLine): (() => void) | null => {
+    const { isElsewhere, column } = line
+    const { trouble } = line.cell
     const holder = trouble?.code === 'key_taken' ? trouble.holder : undefined
-    if (holder === undefined || column === undefined) return null
+    if (holder === undefined || column === undefined || isElsewhere) return null
     const { id: record, key } = holder
     if (seen.placeOf(record) === null && (!canFind || key === null)) return null
     return () => {
@@ -348,11 +353,14 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
           const show = (): void => {
             if (type !== undefined) onShow?.({ type, record: line.record, spot: line.cell.spot })
           }
+          const path = line.isElsewhere ? undefined : line.column?.path
           return (
             <Line
               key={line.key}
-              {...{ writes, context, line, name, isOnCard }}
-              onGoTo={isOnCard ? show : goTo(line.record, line.column?.path, number)}
+              {...{ context, line, name, isOnCard }}
+              writes={line.by}
+              unnamed={view === writes.view.id ? 'column_gone' : 'column_unnamed'}
+              onGoTo={isOnCard ? show : goTo(line.record, path, number)}
               onHolder={toHolder(line)}
             />
           )

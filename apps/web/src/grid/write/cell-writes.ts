@@ -49,6 +49,7 @@ import {
   wordsIn,
   wordsOfWrite,
 } from './link-change.ts'
+import { remember } from './made-cells.ts'
 import { missingCells, type MissingCells } from './missing-cells.ts'
 import { cellsText } from './messages-cells.ts'
 import { newRowsOf } from './new-rows.ts'
@@ -877,7 +878,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       ? cellsText(locale, 'new_row', { number: numberIn(record) }).trim()
       : (known(record)?.key ?? number)
 
-  return {
+  const cells: CellWrites = {
     ...parts,
     newRows: newRows.rows,
     addRow: (shown, given) => {
@@ -977,6 +978,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     },
     standsIn,
   }
+  remember(cells, [...byKey.keys()])
+  return cells
 }
 
 export const columnName = ({ name, path }: GridColumn, { locale }: CellContext): string =>

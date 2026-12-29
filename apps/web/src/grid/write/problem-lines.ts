@@ -4,6 +4,7 @@ import type { GridColumn } from '../types.ts'
 import { isNamed } from './cell-names.ts'
 import { spotKey } from './cell-spot.ts'
 import { columnName, ruleOf, type CellWrites } from './cell-writes.ts'
+import { cardCellsAt, tableCellsOf } from './made-cells.ts'
 import { cellsText } from './messages-cells.ts'
 import { openText } from './messages-open.ts'
 import type { MissingWaited } from './openings.ts'
@@ -23,22 +24,33 @@ export interface ProblemLine extends ProblemCell {
   readonly key: string
   readonly cell: Problem['cells'][number]
   readonly problem: Problem
+  /** Of the cells the column is one of: these, or those of the card it was typed on. */
+  readonly by: CellWrites
+  /** These have no such column: there is no cell here to go to. */
+  readonly isElsewhere: boolean
 }
 
 export const linesOf = (writes: CellWrites): readonly ProblemLine[] =>
   writes.seen().problems.flatMap((problem) =>
-    problem.cells.map((cell, at) => ({
-      ...{
-        key:
-          cell.isOfRow === true
-            ? `${problem.id} ${spotKey(cell.spot)}`
-            : `${problem.id} ${String(at)}`,
-        problem,
-        record: problem.record,
-        cell,
-      },
-      column: writes.columnAt(cell.spot, problem.view),
-    })),
+    problem.cells.map((cell, at) => {
+      const own = writes.columnAt(cell.spot, problem.view)
+      const by =
+        (own === undefined ? cardCellsAt(writes.store, problem.view, cell.spot) : undefined) ??
+        writes
+      return {
+        ...{
+          key:
+            cell.isOfRow === true
+              ? `${problem.id} ${spotKey(cell.spot)}`
+              : `${problem.id} ${String(at)}`,
+          problem,
+          record: problem.record,
+          cell,
+        },
+        ...{ by, isElsewhere: own === undefined },
+        column: own ?? by.columnAt(cell.spot, problem.view),
+      }
+    }),
   )
 
 /** What the column of the cell is called; also of one that is gone by now. Empty: nobody knows. */
@@ -112,7 +124,7 @@ export function remedyOf(writes: CellWrites, at: ProblemCell): Remedy {
   const { trouble } = at.cell
   if (trouble?.asks !== undefined) return 'asked'
   if (misfits(writes, at).length > 0) return 'empty'
-  if (at.cell.notFound !== undefined && at.column !== undefined) return 'seek'
+  if (at.cell.notFound !== undefined) return 'seek'
   if (at.cell.isOfRow === true)
     return trouble !== null && ROW_AGAIN.has(trouble.code) ? 'again' : 'cell'
   if (trouble !== null && GONE.has(trouble.code)) return 'gone'
@@ -142,6 +154,25 @@ export function misfits(
     }),
   )
   return found.every((one) => one !== undefined) ? found : []
+}
+
+/**
+ * Those of them that the card does not show, by the columns of the table before which it stands: nothing is emptied that
+ * the person does not see, and there they do. Empty: nothing of the kind, or the table has no column for one.
+ */
+function misfitsInTable(
+  writes: CellWrites,
+  { column, cell: { trouble } }: ProblemCell,
+): readonly GridColumn[] {
+  const table = trouble?.code === 'link_mismatch' ? tableCellsOf(writes) : undefined
+  const hasField =
+    (field: string) =>
+    ({ write }: GridColumn): boolean =>
+      write?.field === field
+  const others = [...new Set((trouble?.fields ?? []).map(({ path }) => path))].filter(
+    (path) => path !== column?.write?.field && !writes.columns.some(hasField(path)),
+  )
+  return others.flatMap((path) => table?.columns.find(hasField(path)) ?? [])
 }
 
 const UNKNOWN: GridColumn = { path: '', label: {}, name: {}, type: 'text' }
@@ -215,6 +246,12 @@ export function reasonOf(writes: CellWrites, context: CellContext, at: ProblemCe
   const key = trouble?.code === 'key_taken' ? (trouble.holder?.key ?? null) : null
   if (key !== null) return { text: cellsText(context.locale, 'taken_by', { key }), example: null }
   if (others.length > 0) return { text: misfitText(writes, context, at, others), example: null }
+  const hidden = misfitsInTable(writes, at)
+  if (hidden.length > 0) {
+    const other = hidden.map((one) => columnName(one, context)).join(context.t('list_separator'))
+    const said = { other, ground: columnName(column, context) }
+    return { text: cellsText(context.locale, 'mismatch_in_table', said), example: null }
+  }
   return refusalText(trouble?.code ?? 'program_error', {
     ...{ locale: context.locale, rule: ruleOf(column, context) },
     ...{ target: columnName(column, context), ground: writes.groundOf(column) },

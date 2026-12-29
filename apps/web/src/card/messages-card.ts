@@ -22,6 +22,7 @@ export const cardTr = {
   said_saved: '{names}: kaydedildi',
   not_here_through:
     'Bu alandaki kayıtların yanında ek bilgi de duruyor. Böyle bir alan karttan henüz değiştirilemiyor.',
+  not_shown_here: 'Bu bilgi kartta gösterilmiyor.',
   not_renewed: 'Yenilenemedi. Gördüğünüz değerler eski olabilir.',
   box_own_links: 'Bu kaydın bağlandıkları',
   box_linked: 'Bu kayda bağlananlar',
@@ -77,6 +78,7 @@ export const cardEn: Readonly<Record<CardMessageKey, string>> = {
   said_saved: '{names}: saved',
   not_here_through:
     'The records in this field carry details of their own. Such a field cannot be changed on the card yet.',
+  not_shown_here: 'This is not shown on the card.',
   not_renewed: 'Could not be refreshed. The values you see may be old.',
   box_own_links: 'Records this one links to',
   box_linked: 'Records that link to this one',

@@ -18,6 +18,7 @@ import {
   linkEdit,
   linksAt,
   ownLinkEdit,
+  spotKey,
   type CellSpot,
   type SpotValue,
 } from './cell-spot.ts'
@@ -115,6 +116,7 @@ import {
   workedOff,
 } from './undoing.ts'
 import { changedInWindow, type ChangedInWindow } from './window-change.ts'
+import { isOfCard } from './view-id.ts'
 import { seenOf, type SeenRow, type WritesSeen } from './writes-seen.ts'
 
 // Sends what is typed into cells, one write after the other, and loses none (decision 0024, section 4).
@@ -405,10 +407,32 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     return turn
   }
 
-  const withView = (view: WriteView): WriteState =>
-    state.views.get(view.id) === view
+  /** Of a view that keeps more than it was given: which that was. */
+  const madeOf = new WeakMap<WriteView, WriteView>()
+  /**
+   * A card that was arranged anew keeps the columns it had (decision 0032, 7c): of a value that is hidden while it is on
+   * its way the answer is to say what stands there, or nobody could tell what somebody else has made of it.
+   */
+  function joined(before: WriteView | undefined, view: WriteView): WriteView {
+    if (before?.type !== view.type || !isOfCard(view.id)) return view
+    const keys = new Set(view.spots.map(spotKey))
+    const spots = before.spots.filter((spot) => !keys.has(spotKey(spot)))
+    const columns = before.columns.filter((path) => !view.columns.includes(path))
+    if (spots.length + columns.length === 0) return view
+    const both = {
+      ...view,
+      columns: [...view.columns, ...columns],
+      spots: [...view.spots, ...spots],
+    }
+    madeOf.set(both, madeOf.get(view) ?? view)
+    return both
+  }
+  const withView = (view: WriteView): WriteState => {
+    const before = state.views.get(view.id)
+    return before === view || (before !== undefined && madeOf.get(before) === view)
       ? state
-      : { ...state, views: new Map([...state.views, [view.id, view]]) }
+      : { ...state, views: new Map([...state.views, [view.id, joined(before, view)]]) }
+  }
 
   /** The table and the row the person looks at. */
   function lookAt({ view, record, row, spot }: CellAt): ReadRow | null {
@@ -722,7 +746,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     change({
       ...state,
       queue: [...leftFor(queue, state.standing), ...state.queue],
-      views: new Map([...views, ...state.views]),
+      views: new Map([
+        ...views,
+        ...[...state.views].map(([id, view]) => [id, joined(views.get(id), view)] as const),
+      ]),
     })
     if (isEnded()) keeper.close()
     else pump()

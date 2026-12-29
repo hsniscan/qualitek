@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type RefObject } from 'react'
 import type { CardLayout } from '../api/card-schemas.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { ShownInCard } from '../grid/writing.ts'
-import { placeWith } from './card-lines.ts'
+import { isShownOn, placeWith } from './card-lines.ts'
 import type { CardAt } from './card-reader.ts'
 import type { FoldedBoxes } from './folded-boxes.ts'
 import type { CardHand } from './use-card-hand.ts'
@@ -20,13 +20,18 @@ export interface AimOptions {
   readonly folded: FoldedBoxes
 }
 
-/** Leads to a value: its tab and its box are opened, it is in sight and has the focus. The answer does the same from inside. */
-export function useAim(
-  options: AimOptions,
-  panelRef: RefObject<HTMLElement | null>,
-): (path: string) => void {
+export interface Aimed {
+  /** Leads there from inside the card. */
+  readonly onGoTo: (path: string) => void
+  /** They were led to a value of this record that has no place on the card, and it has none still. */
+  readonly isMissed: boolean
+}
+
+/** Leads to a value: its tab and its box are opened, it is in sight and has the focus. */
+export function useAim(options: AimOptions, panelRef: RefObject<HTMLElement | null>): Aimed {
   const { at, aim = null, onAimed, onTab, cells, hand, layout, openTab, folded } = options
   const [own, setOwn] = useState<{ readonly id: string; readonly path: string } | null>(null)
+  const [missed, setMissed] = useState<ShownInCard | null>(null)
   const isAimed = aim !== null && aim.type === at.type && aim.record === at.id
   const isReady = cells !== null && hand !== null && layout !== null
   const path = !isReady
@@ -44,7 +49,11 @@ export function useAim(
   const isFolded = box !== undefined && folded.ids.includes(box)
   const onFocus = hand?.onFocus
   useEffect(() => {
-    if (isLost) onAimed?.()
+    if (isLost) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- only now it is known what is drawn, here and below
+      setMissed(aim)
+      onAimed?.()
+    }
     if (path === undefined || onFocus === undefined) return
     if (tab !== undefined && tab !== openTab) {
       onTab(tab)
@@ -54,8 +63,8 @@ export function useAim(
       onFold(box, false)
       return
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- only now it is drawn
     setOwn(null)
+    setMissed(null)
     onAimed?.()
     onFocus(path)
     const places = panelRef.current?.querySelectorAll<HTMLElement>('[data-why], [data-value]') ?? []
@@ -64,13 +73,19 @@ export function useAim(
     )
     // Not in a browser that lays nothing out.
     found?.scrollIntoView?.({ block: 'nearest' })
-  }, [isLost, path, tab, box, isFolded, onFold, openTab, onTab, onAimed, onFocus, panelRef])
+  }, [isLost, aim, path, tab, box, isFolded, onFold, openTab, onTab, onAimed, onFocus, panelRef])
 
   const { id } = at
-  return useCallback(
+  const onGoTo = useCallback(
     (to: string) => {
       setOwn({ id, path: to })
     },
     [id],
   )
+  const isMissed =
+    missed?.type === at.type &&
+    missed.record === id &&
+    layout !== null &&
+    !isShownOn(layout, missed.spot)
+  return { onGoTo, isMissed }
 }

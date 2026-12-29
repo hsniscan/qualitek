@@ -41,6 +41,8 @@ export interface CardHand {
   /** The focus goes to it. */
   readonly onFocus: (path: string) => void
   readonly onEnd: (way: EditWay | null) => void
+  /** They go elsewhere: what is in the box that is open is written, as with another tab. */
+  readonly onLeave: () => void
 }
 
 export interface ValueHint {
@@ -201,6 +203,15 @@ export function useCardHand({
     if (way !== null || isInBox || isSheet) setFocus({ path })
   }
 
+  const onLeave = (): void => {
+    const last = current.current
+    if (last === null) return
+    current.current = null
+    settle(last)
+    setEdit(null)
+    setHint(null)
+  }
+
   const saved = useSavedValues(cells, row?.id ?? null)
   if (cells === null || row === null || read === null || seen === null)
     return { cells, hand: null, record: read, held: NONE }
@@ -213,7 +224,7 @@ export function useCardHand({
   return {
     cells,
     hand: {
-      ...{ cells, row, columnOf, openedAs, onEnd, saved },
+      ...{ cells, row, columnOf, openedAs, onEnd, onLeave, saved },
       onOpen: (path, isSheet) => {
         openAt(path, isSheet ? { isSheet } : {})
       },

@@ -4,7 +4,14 @@ import { installDialogDouble } from '../../test/dialog-double.ts'
 import { column as columnOf } from '../../test/grid-fixtures.ts'
 // Loaded with the test: its first press need not wait for it.
 import '../../card/CardPanel.tsx'
-import { card, cardBeside, closeCard, inCard, treeInCard } from '../../card/test-beside.tsx'
+import {
+  arrangeCard,
+  card,
+  cardBeside,
+  closeCard,
+  inCard,
+  treeInCard,
+} from '../../card/test-beside.tsx'
 import { NEXT_WAIT_MS } from '../../card/use-card.ts'
 import '../row-menu/RowMenu.tsx'
 import { change, field, operation, page } from '../history/test-history.ts'
@@ -210,7 +217,11 @@ const CARD_WAYS = [
 const inCards = new Map<string, number>()
 
 /** How often "Hücreye git" was pressed twice, and in the middle of a text, and a sheet by the touch that opened it. */
-const total = { goneTwice: 0, goneAgain: 0, held: 0, renewed: 0, renewedInText: 0 }
+const total = {
+  ...{ goneTwice: 0, goneAgain: 0, held: 0, renewed: 0, renewedInText: 0 },
+  /** How often a value was hidden from the card while a text of it was in a box, on its way or listed. */
+  hidden: 0,
+}
 
 class Person {
   readonly #woods: Woods
@@ -223,6 +234,8 @@ class Person {
   readonly #rollView: (sides: number) => number
   /** Of its own as well: what is done in the card. */
   readonly #rollCard: (sides: number) => number
+  /** Of its own as well: how the card is arranged by then. */
+  readonly #rollArranged: (sides: number) => number
   /** Of the columns there are now, the last to write in. */
   #end_: typeof LAST | typeof GUARD = GUARD
   /** They were in no cell of this table yet. */
@@ -264,6 +277,7 @@ class Person {
     rollAgain: (sides: number) => number,
     rollView: (sides: number) => number,
     rollCard: (sides: number) => number,
+    rollArranged: (sides: number) => number,
     order: number[],
     isKitThere: boolean,
     create: GridView['create'],
@@ -277,6 +291,7 @@ class Person {
     this.#rollAgain = rollAgain
     this.#rollView = rollView
     this.#rollCard = rollCard
+    this.#rollArranged = rollArranged
     this.#orders = [order]
     this.#everyOrder = [order]
     this.#isKitThere = isKitThere
@@ -1265,6 +1280,7 @@ class Person {
     this.#woods.tableGoes()
     if (this.#rollView(2) === 0) await this.#names.answer()
     this.#check()
+    this.#arranged()
     this.#woods.tableComes(this.#create === undefined ? next : { ...next, create: this.#create })
     this.#end_ = next.columns.some(({ path }) => path === 'guard') ? GUARD : LAST
     this.#place = null
@@ -1284,6 +1300,27 @@ class Person {
     this.#look()
     // Whoever was elsewhere goes on with a press.
     if (!wasIn && !isInText && !isInCard) await this.#click()
+  }
+
+  /**
+   * It was the card that somebody has arranged anew (decision 0032, 7c): some values have no place on it by now. What was
+   * typed into them is where it was: `#isKept` and the end ask for it as for any other.
+   */
+  #arranged(): void {
+    if (!this.#isBesideCard || this.#rollArranged(2) === 0) return
+    const hidden = ['note', 'last', 'bark'].filter(() => this.#rollArranged(2) === 0)
+    this.#note(`the card is arranged without ${hidden.join(', ') || 'nothing'}`)
+    const { cellAt } = this.#woods.writes.seen()
+    const isTyped = this.#tokens.some(
+      ({ isInCard, trees, column, text }) =>
+        isInCard === true &&
+        hidden.includes(FIELD[column] ?? '') &&
+        (box()?.value === text ||
+          this.#listed().includes(text) ||
+          cellAt(`tree-${String(trees[0])}`, { field: FIELD[column] ?? '' })?.text === text),
+    )
+    if (isTyped) total.hidden += 1
+    arrangeCard(hidden)
   }
 
   /** What nobody in the table has asked for. */
@@ -1527,6 +1564,7 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       dice(seed + 900),
       dice(seed + 1_300),
       dice(seed + 1_700),
+      dice(seed + 2_100),
       order,
       isKitThere,
       hasNewRow ? create : undefined,

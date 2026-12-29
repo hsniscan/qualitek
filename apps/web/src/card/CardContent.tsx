@@ -31,6 +31,8 @@ export interface CardContentProps extends Pick<
   readonly scrollRef: RefObject<HTMLDivElement | null>
   /** What was changed about the card a moment ago; over everything in it. */
   readonly strip: ReactNode
+  /** What they were led to has no place on the card. */
+  readonly isMissed: boolean
 }
 
 /** The tabs of the card and what stands under the one that is open. */
@@ -75,6 +77,11 @@ export function CardContent(props: CardContentProps): ReactElement {
         {...keptFocus}
       >
         {props.strip}
+        {props.isMissed ? (
+          <p role="alert" className="record-stale">
+            {kit.say('not_shown_here')}
+          </p>
+        ) : null}
         {now.isStale ? (
           <div role="alert" className="record-stale">
             <p>{kit.say('not_renewed')}</p>
