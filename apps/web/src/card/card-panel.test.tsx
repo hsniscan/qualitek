@@ -165,6 +165,20 @@ describe('the head', () => {
     expect(said(query('.record-place'))).toBe('13')
   })
 
+  it('the arrows go while the list is read again: whoever was on one stays in the card, and nobody is fetched', async () => {
+    const steps = { place: 12, total: 1248, onUp: null, onDown: vi.fn() }
+    await show({ steps })
+    await click(button('Sonraki kayıt'))
+    await show({ steps: null })
+    expect(document.activeElement).toBe(query('h2'))
+    await show({ steps })
+    act(() => {
+      query('h2').blur()
+    })
+    await show({ steps: null })
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it('copies the whole address, and says so', async () => {
     const writeText = vi.fn(() => Promise.resolve())
     vi.stubGlobal('navigator', { clipboard: { writeText } })

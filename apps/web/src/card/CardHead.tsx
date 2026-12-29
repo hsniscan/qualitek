@@ -7,6 +7,7 @@ import { isUnmet, type RecordOnCard } from './card-lines.ts'
 import { viewOf, withShortNames } from './card-value.ts'
 import { ViewText } from './CardValue.tsx'
 import type { CardKit } from './kit.ts'
+import { useKeptFocus } from './use-kept-focus.ts'
 
 /** From row to row of the table, in the order it has now. */
 export interface CardSteps {
@@ -40,8 +41,10 @@ const COPY_SAID_MS = 4_000
 export function CardHead(props: CardHeadProps): ReactElement {
   const { kit, titleId, titleRef, layout, record, title, address, back, steps, onClose } = props
   const { say, context } = kit
+  // The arrows go when the record is not in the list, or not yet again: whoever is on one of them stays in the card.
+  const keptFocus = useKeptFocus(titleRef)
   return (
-    <div className="record-head">
+    <div className="record-head" {...keptFocus}>
       <div className="record-head-row">
         {back === null ? (
           <span className="record-kind">{labelText(layout?.label ?? {}, context.locale, '')}</span>
