@@ -194,6 +194,8 @@ const readAgain = async (): Promise<void> => {
 const openList = async (): Promise<void> => {
   await click(value('doors') as HTMLElement)
   await later()
+  // A sheet takes no press for a moment after it was drawn (use-quiet.ts).
+  while (document.querySelector('dialog.edit-sheet [aria-disabled="true"]') !== null) await later()
 }
 
 describe('a value with several links, as few as a box takes', () => {
