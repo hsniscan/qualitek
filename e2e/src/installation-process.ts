@@ -5,7 +5,7 @@ import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createScratchDatabase, type ScratchDatabase } from '@qualitek/db/testing'
 import { DATABASE_DIR, WEB_BUILD_VARIABLE } from './paths.ts'
-import { writeRecords, type MadeRecords } from './records.ts'
+import { archive, writeRecords, type MadeRecords } from './records.ts'
 import { startApi, startWeb, stop, twoFreePorts, untilReady, type Server } from './servers.ts'
 
 /** What the installation says to the worker that started it. */
@@ -16,7 +16,11 @@ export type InstallationMessage =
   | { readonly kind: 'written'; readonly error: string | null }
 
 /** What the worker asks of it. */
-export type InstallationRequest = 'close' | { readonly records: MadeRecords }
+export type InstallationRequest =
+  | 'close'
+  | { readonly records: MadeRecords }
+  /** The id of the project that is archived: the server has no request for it yet. */
+  | { readonly archived: string }
 
 const label = process.argv[2] ?? 'installation'
 /** Empty: the ready packages. */
@@ -73,15 +77,19 @@ process.on('disconnect', () => void close(0))
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
-async function write(records: MadeRecords): Promise<string | null> {
+async function write(request: Exclude<InstallationRequest, 'close'>): Promise<string | null> {
   if (database === undefined) return 'the installation has no database'
-  return writeRecords(database, records).then(() => null, messageOf)
+  const done =
+    'records' in request
+      ? writeRecords(database, request.records)
+      : archive(database, request.archived)
+  return done.then(() => null, messageOf)
 }
 
 process.on('message', (request: InstallationRequest) => {
   if (request === 'close') void close(0)
   else {
-    void write(request.records).then((error) => {
+    void write(request).then((error) => {
       say({ kind: 'written', error })
     })
   }

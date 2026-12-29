@@ -9,6 +9,8 @@ export interface Installation {
   readonly origin: string
   /** Puts made-up records into a project; one call after the other. */
   readonly addRecords: (records: MadeRecords) => Promise<void>
+  /** Somebody archives the project; one call after the other too. */
+  readonly archive: (projectId: string) => Promise<void>
   readonly close: () => Promise<void>
 }
 
@@ -48,6 +50,14 @@ export async function openInstallation(
   const send = (request: InstallationRequest): void => {
     child.send(request)
   }
+  const written = async (request: InstallationRequest): Promise<void> => {
+    const answer = nextMessage()
+    send(request)
+    const said = await answer
+    if (said.kind === 'written' && said.error === null) return
+    const why = said.kind === 'written' ? said.error : said.kind === 'failed' && said.message
+    throw new Error(`It was not written: ${String(why)}`)
+  }
   const message = await nextMessage()
   if (message.kind !== 'ready') {
     await ended
@@ -55,14 +65,8 @@ export async function openInstallation(
   }
   return {
     origin: message.origin,
-    addRecords: async (records) => {
-      const answer = nextMessage()
-      send({ records })
-      const said = await answer
-      if (said.kind === 'written' && said.error === null) return
-      const why = said.kind === 'written' ? said.error : said.kind === 'failed' && said.message
-      throw new Error(`The records were not written: ${String(why)}`)
-    },
+    addRecords: (records) => written({ records }),
+    archive: (projectId) => written({ archived: projectId }),
     close: async () => {
       if (child.connected) send('close')
       const code = await ended

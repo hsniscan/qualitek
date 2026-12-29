@@ -60,3 +60,13 @@ export async function writeRecords(
     await owner.end()
   }
 }
+
+/** Nothing is written in the project any more, and all of it is still read. */
+export async function archive(database: ScratchDatabase, projectId: string): Promise<void> {
+  const owner = await database.owner()
+  try {
+    await owner.query(`update project set status = 'archived' where id = $1`, [projectId])
+  } finally {
+    await owner.end()
+  }
+}
