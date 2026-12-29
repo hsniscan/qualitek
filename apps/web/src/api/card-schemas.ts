@@ -86,6 +86,8 @@ export const cardSchema = z.object({
   ...stamped,
   /** Whose rights they are: not always those of the person the page was opened by. */
   person: z.string(),
+  /** This person can arrange the card for everybody; left out: they cannot. */
+  design: z.optional(z.literal(true)),
 })
 export type CardLayout = z.infer<typeof cardSchema>
 
