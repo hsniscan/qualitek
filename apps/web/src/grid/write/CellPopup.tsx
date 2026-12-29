@@ -40,14 +40,20 @@ function place(popup: HTMLElement, cell: Element, frame: HTMLElement): void {
     one.getBoundingClientRect(),
   )
   if (at === undefined || around === undefined || seen === undefined) return
+  // The card cuts off what goes past its edge.
+  const end = isOnCard ? Math.min(window.innerHeight, around.bottom) : window.innerHeight
+  const [under, over] = [end - at.bottom - GAP, at.top - GAP]
+  // A list is no higher than the larger of the two; what is in it gives way (record-card.css).
+  if (isOnCard) {
+    const room = Math.max(under, over - Math.max(0, around.top)) - EDGE / 2
+    popup.style.maxHeight = `${String(room)}px`
+  }
   const { offsetWidth: width, offsetHeight: height } = popup
   const isAway =
     at.bottom <= seen.top || at.top >= seen.bottom || at.right <= seen.left || at.left >= seen.right
   const below = at.bottom + GAP
-  const above = at.top - GAP - height
-  // The card cuts off what goes past its edge.
-  const end = isOnCard ? Math.min(window.innerHeight, around.bottom) : window.innerHeight
-  const isBelow = below + height <= end || above < 0
+  const above = over - height
+  const isBelow = height <= under || above < 0
   const left = Math.min(at.left, around.right - width - (isOnCard ? EDGE : 0))
   popup.style.visibility = isAway ? 'hidden' : 'visible'
   popup.style.top = `${String((isBelow ? below : above) - around.top)}px`
