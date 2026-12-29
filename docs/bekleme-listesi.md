@@ -136,3 +136,5 @@
 | Test boşluğu: geri tuşunu tutan bir pencere açıkken kart X ile kapatılınca adımın yeniden tutulması (`routing.ts`, `takeBack` içindeki `holdHere`) hiçbir testle korunmuyor | Kartın ekran denetimi, 29 Aralık 2026 (karar 0032): davranış doğru |
 | Tabloda 20'den çok bağı olan hücrede "kaydın kendi sayfasından değiştirilir; o sayfa henüz yok" yazıyor; kart artık var, cümle Parça T'de kartı göstersin | Kartta yazma, 29 Aralık 2026 (karar 0032, 7b Parça T) |
 | Bulunmayan numara kartta yazıldıysa, sütunu tabloda da varsa "Kaydedilmedi" listesindeki soru satırı "Kartta göster" değil "Hücreye git" der | Kartta yazma, 29 Aralık 2026 (karar 0032): satır tabloda yoksa düğme hiç çıkmaz |
+| Kartta doğan çakışma, o alanın sütunu olmayan tablonun listesinden de cevaplanabiliyor; onunkinin ne yazdığı orada görünmüyor | 7b'nin kod denetimi, 29 Aralık 2026 (karar 0032): değer kişiye sorularak yazılır |
+| Hak değişince "Kaydedilmedi" listesindeki satırın kayıt numarası (`Pending.number`) silinmiyor; eskiden boş kalırdı | 7b'nin kod denetimi, 29 Aralık 2026 (karar 0032): koddan okundu, kişi numarayı yazarken görüyordu |
