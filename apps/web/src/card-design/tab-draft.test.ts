@@ -13,7 +13,7 @@ import {
   withMoved,
   type CardDraft,
 } from './card-draft.ts'
-import { movedTabs, withTheirMoves } from './moved-boxes.ts'
+import { movedTabs, tabsDone, withTheirMoves } from './moved-boxes.ts'
 import {
   besideTab,
   isBareTab,
@@ -116,6 +116,20 @@ describe('the summary', () => {
     const renamed = [{ id: 'x', label: named('Muayene'), was: named('Kontrol') }]
     const both = withTheirMoves(TABS, given, { ...told, tabs: { ...told.tabs, renamed } })
     expect(both.tabs.moved).toMatchObject([{ label: named('Muayene') }])
+  })
+  it('tells a tab they removed from one that is empty, and says what a new one stands beside', () => {
+    const nothing = tabsDone(TABS, START, EFFECT)
+    expect([nothing.removed.size, nothing.beside]).toEqual([0, []])
+    const empty = withMoved(TABS, withoutTab(START, MOTOR), ['report'], 'rest')
+    const first = { name: 'Ölçüler', fields: ['load'] }
+    const added = done(fresh({ name: 'Ölçü', first }, empty), empty)
+    // The empty one is not there once it is saved: nothing stands beside it.
+    expect(tabsDone(TABS, added, EFFECT)).toEqual({
+      ...{ removed: new Set([MOTOR]), beside: [expect.objectContaining({ id: CHECKS })] },
+    })
+    const renamed = [{ id: 'x', label: named('Muayene'), was: named('Kontrol') }]
+    const effect = { ...EFFECT, tabs: { ...EFFECT.tabs, renamed } }
+    expect(tabsDone(TABS, added, effect).beside).toEqual([{ id: CHECKS, label: named('Muayene') }])
   })
   it('is left as the server has it where that counts otherwise', () => {
     expect(withTheirMoves(TABS, START, told)).toEqual(told)

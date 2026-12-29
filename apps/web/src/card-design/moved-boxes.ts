@@ -98,18 +98,44 @@ export function movedBoxes(design: Arrangeable, draft: CardDraft): ReadonlySet<s
 type Told = CardEffect['tabs']['moved'][number]
 type Shown = ReturnType<typeof shownCard>['tabs'][number]
 
+/** What a tab is called by then. It may be called after its box, which was given another name: that the server says. */
+const calledBy =
+  (design: Arrangeable, renamed: CardEffect['tabs']['renamed']) =>
+  ({ key, label }: Shown): Omit<Told, 'after'> => {
+    const was = design.tabs.find(({ id }) => id === key)?.label ?? null
+    const isIt = (one: { readonly was: unknown }): boolean =>
+      was !== null && JSON.stringify(one.was) === JSON.stringify(was)
+    return { id: key, label: renamed.find(isIt)?.label ?? label }
+  }
+
+/** What the summary says of tabs and the server does not know. */
+export interface TabsDone {
+  /** They removed these; any other that goes is one nothing is left in. By the id it has in the design. */
+  readonly removed: ReadonlySet<string>
+  /** What each of the new ones stands to the right of, in the order they stand in. */
+  readonly beside: readonly Pick<Told, 'label'>[]
+}
+export function tabsDone(design: Arrangeable, draft: CardDraft, { tabs }: CardEffect): TabsDone {
+  const named = calledBy(design, tabs.renamed)
+  const shown = shownCard(design, { ...draft, tabs: keptOf(draft) }).tabs
+  return {
+    // One that is empty is still in the draft: it goes when that is saved.
+    removed: new Set(
+      design.tabs.flatMap(({ id }) => (draft.tabs.some(({ key }) => key === id) ? [] : [id])),
+    ),
+    beside: shown.flatMap((tab, at) => {
+      const left = shown[at - 1]
+      return tab.isNew && left !== undefined ? [named(left)] : []
+    }),
+  }
+}
+
 /** The tabs that move, as withTheirMoves has it. */
 function tabMoves(design: Arrangeable, draft: CardDraft, { tabs }: CardEffect): Told[] {
   const moved = movedTabs(design, draft).map(({ key }) => key)
   if (moved.length !== tabs.moved.length) return tabs.moved
   const shown = shownCard(design, { ...draft, tabs: keptOf(draft) }).tabs
-  const named = ({ key, label }: Shown): Omit<Told, 'after'> => {
-    // It may be called after its box, which was given another name: that the server says.
-    const was = design.tabs.find(({ id }) => id === key)?.label ?? null
-    const isIt = (one: { readonly was: unknown }): boolean =>
-      was !== null && JSON.stringify(one.was) === JSON.stringify(was)
-    return { id: key, label: tabs.renamed.find(isIt)?.label ?? label }
-  }
+  const named = calledBy(design, tabs.renamed)
   return shown.flatMap((tab, at) => {
     const left = shown[at - 1]
     if (!moved.includes(tab.key)) return []

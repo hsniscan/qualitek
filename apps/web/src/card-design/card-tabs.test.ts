@@ -234,14 +234,13 @@ describe('what is said of a tab', () => {
   const words = { t: translator('tr'), locale: 'tr' as const }
   it('names the boxes it cannot be removed for, and the tabs that were lost on the way', () => {
     const boxes = [{ key: 'box_a', label: named('Yeri') }]
-    expect(saidText({ is: 'met', boxes }, words)).toContain('aynı adda başlık var: Yeri.')
+    expect(saidText({ is: 'met', boxes }, words)).toContain('bu adda bir başlık var: Yeri.')
     const lostTabs = ['Motor', 'Motor', 'Belge'].map((name) => ({ key: name, label: named(name) }))
     const text = saidText(
       { is: 'carried', lost: [], lostBoxes: [], lostTabs, isAgain: false },
       words,
     )
-    expect(text).toContain('Şu sekmeler artık yok')
-    expect(text).toContain('taşınamadı: Motor, Belge.')
-    expect(saidText({ is: 'bare' }, words)).toContain('Bu sekmede hiçbir bilgi yok')
+    expect(text).toContain('Şu sekmelerde yaptığınız yeni karta taşınamadı: Motor, Belge.')
+    expect(saidText({ is: 'bare' }, words)).toContain('Bu sekme boş.')
   })
 })

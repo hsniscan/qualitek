@@ -6,6 +6,7 @@ import { named } from '../test/fixtures.ts'
 import { CardEffectPage } from './CardEffectPage.tsx'
 import { countsText } from './card-text.ts'
 import { cardDesignEn, cardDesignTr } from './messages-card-design.ts'
+import type { TabsDone } from './moved-boxes.ts'
 import { EFFECT, field } from './test-card-design.ts'
 
 // The summary says what is done, and nothing else (decision 0032, D8).
@@ -18,11 +19,16 @@ const NEW = { id: 'new', label: named('Ölçüler'), tab: GENERAL }
 const FIRST = { id: 'first', label: named('Gözle kontrol'), tab: NEW_TAB }
 const { tabs, boxes, fields } = EFFECT
 
-const said = (more: Partial<CardEffect>, locale: 'tr' | 'en' = 'tr'): readonly string[] => {
+const NOTHING_DONE: TabsDone = { removed: new Set(), beside: [] }
+const said = (
+  more: Partial<CardEffect>,
+  locale: 'tr' | 'en' = 'tr',
+  done: TabsDone = NOTHING_DONE,
+): readonly string[] => {
   const page = document.createElement('div')
   const effect = { ...EFFECT, ...more }
   page.innerHTML = renderToStaticMarkup(
-    <CardEffectPage t={translator(locale)} {...{ locale, effect }} />,
+    <CardEffectPage t={translator(locale)} {...{ locale, effect, done }} />,
   )
   return [...page.querySelectorAll('h3, p')].map(({ textContent }) => textContent)
 }
@@ -37,7 +43,7 @@ describe('the summary', () => {
     expect(said({ endsInstallUndo: true }).at(-1)).toContain('paket kurulumu artık geri alınamaz')
   })
   it('tells of new tabs and boxes with what goes into them', () => {
-    const all = said({
+    const change = {
       tabs: { ...tabs, added: [NEW_TAB] },
       boxes: { ...boxes, added: [NEW, FIRST] },
       fields: {
@@ -48,12 +54,46 @@ describe('the summary', () => {
         ],
         shown: [{ ...field('old_no'), to: NEW }],
       },
-    })
+    }
+    const done = { ...NOTHING_DONE, beside: [{ label: named('Belge') }] }
+    const all = said(change, 'tr', done)
     expect(all.slice(0, 5)).toEqual([
-      ...['Yeni sekme', 'Kontrol sekmesi; içinde yeni başlık:', 'Gözle kontrol: Alan rate.'],
+      'Yeni sekme',
+      ...['Kontrol, Belge sekmesinin yanında. İçinde yeni başlık:', 'Gözle kontrol: Alan rate.'],
       ...['Yeni başlık', 'Ölçüler, Genel sekmesinde: Alan load, Alan old_no.'],
     ])
     expect(all).not.toContain('Yeri değişen alanlar')
+    // With what was there already in it: that is told where boxes move.
+    const only = said({ tabs: change.tabs }, 'tr', done)
+    expect(only[1]).toBe('Kontrol, Belge sekmesinin yanında.')
+    expect(said({ tabs: change.tabs }, 'en', done)[1]).toBe(
+      'Kontrol (en), next to the tab Belge (en).',
+    )
+  })
+  it('names the boxes of a tab that was removed with it, and not once more; and tells it from an empty one', () => {
+    const papers = { id: 'papers', label: named('Belge') }
+    const change = {
+      tabs: { ...tabs, removed: [NEW_TAB, papers] },
+      boxes: {
+        ...boxes,
+        moved: [
+          { ...FIRST, tab: GENERAL, from: NEW_TAB, after: REST },
+          { ...NEW, tab: GENERAL, from: NEW_TAB, after: FIRST },
+          { ...PLACE, from: papers, after: null },
+        ],
+      },
+    }
+    const all = said(change, 'tr', { ...NOTHING_DONE, removed: new Set(['new-tab']) })
+    expect(all.slice(0, 6)).toEqual([
+      ...['Kaldırılan sekme', 'Kontrol. Başlıkları Genel sekmesine geçer: Gözle kontrol, Ölçüler.'],
+      ...['Yeri değişen başlıklar', '“Yeri” başlığı Genel sekmesine geçer, en üstte durur.'],
+      ...['Kalkanlar', 'Boş kaldığı için kalkan sekme: Belge.'],
+    ])
+    // Its boxes were put elsewhere one by one: nothing was left in it when it was removed.
+    const elsewhere = { ...change, boxes }
+    expect(said(elsewhere, 'tr', { ...NOTHING_DONE, removed: new Set(['new-tab']) })[1]).toBe(
+      'Boş kaldığı için kalkan sekme: Kontrol, Belge.',
+    )
   })
   it('tells apart what is hidden, and what then has no column anywhere', () => {
     const hidden = [field('load'), field('speed'), field('vt_no')]
@@ -198,11 +238,8 @@ describe('the summary', () => {
       { id: 'papers', label: named('Belge'), after: NEW_TAB },
     ]
     expect(said({ tabs: { ...tabs, moved } }).slice(0, 3)).toEqual([
-      ...[
-        'Yeri değişen sekmeler',
-        '“Kontrol” sekmesi yer değiştirir, Genel sekmesinin yanında durur.',
-      ],
-      '“Belge” sekmesi yer değiştirir, Kontrol sekmesinin yanında durur.',
+      ...['Yeri değişen sekmeler', '“Kontrol” sekmesi Genel sekmesinin yanına geçer.'],
+      '“Belge” sekmesi Kontrol sekmesinin yanına geçer.',
     ])
     const effect = { ...EFFECT, tabs: { ...tabs, moved } }
     expect(countsText(effect, 'tr')).toBe('2 sekmenin yeri değişti.')
