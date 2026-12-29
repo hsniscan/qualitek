@@ -3,12 +3,16 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { change, field, operation, page } from '../grid/history/test-history.ts'
 import { translator } from '../messages.ts'
+import type { CardLayout } from '../api/card-schemas.ts'
+import { both } from '../test/grid-fixtures.ts'
 import { installDialogDouble } from '../test/dialog-double.ts'
 import type { CardAt } from './card-reader.ts'
 import { CardPanel, type CardPanelProps } from './CardPanel.tsx'
 import {
+  CARE,
   cardServer,
   cell,
+  fieldOf,
   given,
   held,
   linkedGroup,
@@ -342,6 +346,48 @@ describe('a box that is folded (D14)', () => {
     server.card = () => given(TREE_CARD)
     await show({ reader: server.reader() })
     expect(NAMES.filter(isFolded)).toEqual(['Yönler'])
+  })
+})
+
+describe('a card the project has arranged', () => {
+  const linkedBox = TREE_CARD.tabs[2]?.boxes[0]
+  const facts = (
+    id: string,
+    label: string,
+    ...paths: string[]
+  ): CardLayout['tabs'][number]['boxes'][number] => ({
+    ...{ kind: 'facts', id, label: both(label) },
+    fields: paths.map((path) => fieldOf(path, path)),
+  })
+
+  it('has several boxes with their names in a tab; one alone is named where the tab says another thing', async () => {
+    if (linkedBox === undefined) throw new Error('no nests')
+    server.card = () =>
+      given({
+        ...TREE_CARD,
+        tabs: [
+          { id: 'general', label: null, boxes: [facts('box_1', 'Yeri', 'note'), linkedBox] },
+          {
+            ...{ id: 'tab_1', label: both('Bakım ve ölçü') },
+            boxes: [CARE, facts('box_2', 'Ölçüler', 'height')],
+          },
+          { id: 'tab_2', label: both('Boy'), boxes: [facts('box_3', 'Boy', 'height')] },
+          { id: 'tab_3', label: both('Boy'), boxes: [facts('box_4', 'Ölçü', 'height')] },
+          { id: 'history', label: null, boxes: [] },
+        ],
+      })
+    server.linked = () => given(linkedOf(linkedGroup('nest', 'tree', ['a'])))
+    await show()
+    await settle(NEXT_WAIT_MS)
+    expect(tabs()).toEqual(['Genel', 'Bakım ve ölçü1', 'Boy', 'Boy', 'Geçmiş'])
+    expect(boxes()).toEqual(['Yeri', 'Yuva'])
+    expect(rows(box('Yuva'))[1]?.[0]).toBe('no a')
+    const named: (readonly string[])[] = []
+    for (const tab of ['tab_1', 'tab_2', 'tab_3']) {
+      await show({ tab })
+      named.push(boxes())
+    }
+    expect(named).toEqual([['Bakım', 'Ölçüler'], [], ['Ölçü']])
   })
 })
 

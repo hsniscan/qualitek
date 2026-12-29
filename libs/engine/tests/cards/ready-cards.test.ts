@@ -3,10 +3,6 @@
 import { describe, expect, it } from 'vitest'
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { entries, get } from '@qualitek/definition/json'
-import { composeFixture } from '@qualitek/definition/testing'
-import type { PackageFiles } from '@qualitek/definition/testing'
-import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { rowsToDraw } from '../../src/cards/filled.ts'
 import {
   cardOf,
@@ -17,16 +13,8 @@ import {
   viewDefinition,
 } from '../../src/index.ts'
 import type { Access, CardDefinition, GroupBox } from '../../src/index.ts'
-import {
-  person,
-  readJson,
-  readRealDefinition,
-  ROOT,
-  THEM,
-  US,
-  writeGrant,
-  writeTarget,
-} from '../support.ts'
+import { person, readRealDefinition, THEM, US, writeGrant, writeTarget } from '../support.ts'
+import { EARLY } from './early.ts'
 import {
   boxOf,
   cellsOn,
@@ -39,19 +27,6 @@ import {
 } from './card-fixture.ts'
 
 const READY = readRealDefinition()
-/** As a project has it that was installed on the 23rd of December 2026. */
-const EARLY = ((): JsonObject => {
-  const folder = ['apps', 'api', 'src', 'test-support', 'published', 'piping-1.3.0']
-  const files = (...path: string[]): Record<string, unknown> =>
-    Object.fromEntries(
-      readdirSync(join(ROOT, ...path)).map((name) => [name, readJson(...path, name)]),
-    )
-  const packages = {
-    ...{ core: files('packages', 'core'), welding: files('packages', 'welding') },
-    piping: files(...folder),
-  } as unknown as PackageFiles
-  return composeFixture(packages, ['core', 'welding', 'piping'])
-})()
 const types = (definition: JsonObject): readonly string[] =>
   entries(get(definition, 'record_types')).map(([id]) => id)
 const roles = (definition: JsonObject): readonly string[] =>

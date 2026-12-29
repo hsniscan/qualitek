@@ -219,6 +219,7 @@ export type RecordType = {
   readonly field_groups?: Readonly<Record<string, FieldGroup>>
   /** Fields that were taken away in the project (decision 0031 §9), each with where it stood, so that it can be brought back. The values stay in the records. Nothing else reads this part: to the project the field is not there. Written by the program; a package cannot carry it. */
   readonly archived_fields?: Readonly<Record<string, ArchivedField>>
+  readonly card_layout?: CardLayout
   readonly measures?: Readonly<Record<string, number | Id>>
 }
 
@@ -732,6 +733,37 @@ export type ViewGrid = ViewCommon & {
   /** PROPOSED: manual rules offered on selected rows */
   readonly actions?: IdList
 }
+
+/** How the card of the records of the type is arranged for everybody in the project (decision 0032, 7c): tabs, boxes in them, fields in those. Written by the program; a package cannot carry it. Left out: the card is worked out from the 'detail' view and the fields. A name that is not there says nothing and is no error; what is named nowhere stands in the box 'custom' when it was added in the project, else in 'rest'. It is no right: whoever may see a hidden field sees it in the tables. */
+export type CardLayout = {
+  /** The first one is 'general', with the boxes 'rest' and 'custom' in it. The links and the history come after them and are not written. */
+  readonly tabs: readonly CardTab[]
+  /** They stand nowhere on the card. */
+  readonly hidden: CardNames
+}
+
+export type CardTab = {
+  readonly id: string
+  /** Left out: the name of its one box. 'general' has none, the page says it. */
+  readonly label?: Label
+  /** At most 100 on a card. */
+  readonly boxes: readonly CardBox[]
+}
+
+/** Plain fields, or one table: the places of a link, a link that takes several, a table field, a group, a list of linked records. */
+export type CardBox = {
+  /** 'rest', 'custom' and 'parents' are the card's own. */
+  readonly id: string
+  /** Left out: the name of the table in it. 'rest' and 'custom' have none, the page says them. */
+  readonly label?: Label
+  /** Closed for everybody: neither the box nor what is in it is on any card. Not for 'custom'. */
+  readonly off?: true
+  /** In 'rest' and 'custom' only those that would not stand there by themselves. */
+  readonly fields: CardNames
+}
+
+/** As a section of a 'detail' view writes them: note, iso.revision, group:sides, group:sides:side_1; weld.iso is the list of the records linked to this one by that field. At most 400 on a card, the hidden ones too. */
+export type CardNames = readonly Column[]
 
 /** How the columns of the table are arranged for everybody in the project (decision 0031, 6b-6). It is written by the program, and a package cannot carry it: there 'columns' is the order. It hides nothing from anybody: a column that starts hidden is opened by whoever may see it. */
 export type ViewLayout = {

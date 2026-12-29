@@ -482,6 +482,31 @@ export const COMPOSE_CASES: readonly ComposeCase[] = [
     ],
   },
   {
+    id: 'card_layout_in_package',
+    packages: {
+      a: {
+        'package.json': A['package.json'],
+        'ma.json': moduleFile('a', 'ma', {
+          record_types: {
+            // only a name: nothing is arranged
+            card_layout: {
+              ...{ label: L, module: 'ma' },
+              fields: { card_layout: { type: 'text', label: L } },
+            },
+            tb: {
+              ...{ label: L, module: 'ma', fields: { f1: { type: 'text', label: L } } },
+              card_layout: { tabs: [], hidden: [] },
+            },
+          },
+        }),
+      },
+    },
+    requested: ['a'],
+    problems: [
+      "package 'a': record_types.tb: 'card_layout' is how a card was arranged in a project; a package cannot carry it",
+    ],
+  },
+  {
     id: 'cycle',
     packages: {
       a: { ...A, 'package.json': header('a', { b: '1' }, { roles: { r1: ROLE } }) },

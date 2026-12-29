@@ -9,6 +9,7 @@ import type { DefinitionCase, Obj, PackageCase, RawCase } from './break-case-hel
 import { LIMIT_CASES, POSITIVE_CASES, ROLLUP_CASES } from './break-cases-checks.ts'
 import { OWNERSHIP_CASES, VIEW_CASES } from './break-cases-ownership.ts'
 import { ARCHIVED_CASES } from './break-cases-archived.ts'
+import { CARD_LAYOUT_CASES } from './break-cases-card-layout.ts'
 import { CELL_ENTRY_CASES } from './break-cases-cell-entry.ts'
 import { CUSTOM_LIST_CASES } from './break-cases-custom-lists.ts'
 import { DESCRIPTION_CASES } from './break-cases-descriptions.ts'
@@ -39,6 +40,7 @@ export const DEFINITION_CASES: readonly DefinitionCase[] = [
   ...ARCHIVED_CASES,
   ...LAYOUT_CASES,
   ...CUSTOM_LIST_CASES,
+  ...CARD_LAYOUT_CASES,
 ]
 
 // ----------------------------------------------------------------------------- raw-file cases

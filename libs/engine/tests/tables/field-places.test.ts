@@ -94,6 +94,11 @@ const NO_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'how a table is arranged for everybody': [
     ...every('views:grid/*/layout', 'id', 'order/*', 'hidden/*'),
   ],
+  // the same of a card (decision 0032, 7c): what a box names is no field when nothing is called so
+  'how a card is arranged for everybody': [
+    ...every('record_types/*/card_layout', 'hidden/*', 'tabs/*/id', 'tabs/*/boxes/*/id'),
+    'record_types/*/card_layout/tabs/*/boxes/*/fields/*',
+  ],
   'values and texts': [
     ...every('field', 'accept/*', 'default', 'pattern', 'type', 'unit'),
     ...['imports/*/columns/{keys}', 'metrics/*/unit', 'scene/ground/image'],

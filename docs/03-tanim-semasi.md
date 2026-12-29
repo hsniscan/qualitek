@@ -720,6 +720,33 @@ Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. E
 - Hesaplanan, toplanan, durum ve adım alanları o parça çalışana kadar, dosya ve fotoğraf 5-7'ye kadar kartta yoktur. `visible_when` koşulu o kayıtta sağlanmayan alan çizilmez.
 - Neyin düzeltilebildiği `detail` görünümünde yazılmaz: kişinin rolünden ve alanın tanımından (`editable_by`) gelir, tablonun hücresindeki hesabın aynısıdır. Tablosu olmayan ya da tabloda sütunu bulunmayan alan da kartta düzeltilebilir. Kartın cevabında alan, tablodaki sütun gibi `write` taşır; aynı alan yalnız kendi kutusunda taşır, başlıkta ve "Bu kaydın bağlandıkları" kutusunda taşımaz. Arşivlenmiş projede hiçbiri yoktur.
 
+**Kartın ortak düzeni.** Kayıt türü isteğe bağlı `card_layout` taşır: projedeki herkes için kartın sekmeleri, başlıkları ve başlıkların altındaki bilgiler (karar 0032, "7c'nin tarifi"). Kartı düzenleyen kişi kaydedince program yazar; yazılmamışsa kart `detail` görünümünden ve alanlardan kurulur.
+
+```json
+"card_layout": {
+  "tabs": [
+    { "id": "general", "boxes": [
+      { "id": "box_3f9a0c71be24", "label": { "tr": "Yeri", "en": "Location" }, "fields": ["iso", "line"] },
+      { "id": "box_7c6b5a493827", "fields": ["group:sides"], "off": true },
+      { "id": "rest", "fields": [] },
+      { "id": "custom", "fields": [] }
+    ] },
+    { "id": "tab_a1b2c3d4e5f6", "boxes": [{ "id": "box_0d1e2f3a4b5c", "fields": ["group:ndt"] }] }
+  ],
+  "hidden": ["noi_no", "noi_date"]
+}
+```
+
+- İlk sekme `general`'dır (Genel) ve `rest` ("Öteki bilgiler") ile `custom` ("Ek alanlar") başlıklarını birer kez taşır; bu üçünün `label`'ı olmaz, adlarını ekran yazar. `parents` "Bağlı olduğu kayıtlar" başlığıdır. Öteki kimlikler `tab_` ya da `box_` ve 12 onaltılık hanedir. Bir başlık kimliği kartta bir kez geçer. Bağlantılar ve Geçmiş burada yazılmaz, hep sondadır.
+- `fields`, `detail` bölümünün diliyle yazılır (`iso.revision`, `group:sides:side_1`, ona bağlı liste `weld.iso`). Bir başlıkta ya düz alanlar ya da tek bir tablo durur: sıralı yer, çoklu bağ, satır tablosu, grup ya da bağlı liste.
+- `label` yazılmamışsa tablonun başlığı tablonun adını, tek başlıklı sekme başlığının adını alır.
+- `off: true` başlığı ve içindekileri herkesin kartından kaldırır, yerleri durur; `custom` kapatılamaz. `hidden` tek tek gizlenenlerdir. İkisi de yetki değildir: alan tabloda, kaydın cevabında ve yazmada değişmez.
+- **Hiçbir yerde yazmayan ad düşmez:** projede eklenen alan `custom`'a, gerisi `rest`'e, tablodaki sırasıyla girer; yazılmamış bağlı liste Bağlantılar'dadır. Doğal yerindeki ad bu iki başlığa yazılmaz.
+- **Bugün olmayan ad hata değildir, bir şey söylemez.** Kaldırılan sütunun adı düzende kalır, sütun geri gelince yerini bulur.
+- Bir şeyi iki ad anlatıyorsa dar olan alır: hücre, öğe, bütün grup.
+- En çok 30 sekme, 100 başlık ve `hidden` ile birlikte 400 ad.
+- Paket dosyasında yer alamaz: birleştirme (`tools/compose.py` ve TypeScript karşılığı) reddeder. Paketin düzeni `detail` görünümüdür.
+
 **Bölümün açıklaması.** Görünüm isteğe bağlı bir `description` taşır: o bölümde ne görüldüğünü ve ne yapıldığını söyleyen bir ya da iki kısa cümle. Projenin bütün dillerinde yazılır, her dilde en çok 300 karakterdir ve boş olamaz.
 
 ```json

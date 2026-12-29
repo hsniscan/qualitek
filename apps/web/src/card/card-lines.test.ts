@@ -12,6 +12,7 @@ import {
 import { linksOf } from './card-links.ts'
 import { viewOf } from './card-value.ts'
 import { cardEn, cardTr } from './messages-card.ts'
+import { both } from '../test/grid-fixtures.ts'
 import {
   CARE,
   cell,
@@ -119,6 +120,19 @@ describe('the number beside a tab', () => {
     expect(tabCount(tabOf('links'), record, linked)).toEqual({ n: 4, isMore: false })
     const unmet = treeRecord('1', {}, { unmet: ['keepers'] })
     expect(tabCount(tabOf('links'), unmet, linked)).toEqual({ n: 3, isMore: false })
+  })
+
+  it('is, of a tab the project has arranged, that of all its filled rows and lists together', () => {
+    const [nest] = tabOf('linked:nest.tree').boxes
+    if (nest === undefined) throw new Error('no nests')
+    const own = { id: 'tab_1', label: both('Bakım ve yuva') }
+    const linked = [linkedGroup('nest', 'tree', ['a', 'b'])]
+    const mixed = { ...own, boxes: [...GENERAL.boxes, CARE, nest] }
+    expect(tabCount(mixed, record, linked)).toEqual({ n: 3, isMore: false })
+    expect(tabCount(mixed, record, null)).toBe('coming')
+    expect(tabCount({ ...own, boxes: GENERAL.boxes }, record, linked)).toBeNull()
+    // the first tab has everything else in it
+    expect(tabCount({ ...mixed, id: 'general', label: null }, record, linked)).toBeNull()
   })
 
   it('is not there where nothing is counted', () => {

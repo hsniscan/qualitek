@@ -95,7 +95,7 @@ describe('case list', () => {
     const [py, tables] = [source('break_tests.py'), source('break_rule_table.py')]
     const [lists, entry] = [source('break_lists.py'), source('break_cell_entry.py')]
     const [archived, layout] = [source('break_archived.py'), source('break_layout.py')]
-    const custom = source('break_custom_lists.py')
+    const [custom, cards] = [source('break_custom_lists.py'), source('break_card_layout.py')]
     const block = (name: string, text = py): string => {
       const start = text.indexOf(`${name}:`)
       return text.slice(start, text.indexOf('\n}', start))
@@ -108,6 +108,7 @@ describe('case list', () => {
       block('ARCHIVED_EXPECT', archived),
       block('LAYOUT_EXPECT', layout),
       block('CUSTOM_LIST_EXPECT', custom),
+      block('CARD_LAYOUT_EXPECT', cards),
     ].join('\n')
     const defIds = [...definition.matchAll(/(?:^ {4}|, )(\w+): f?"/gm)].map((m) => m[1])
     const rawIds = [...block('RAW_EXPECT').matchAll(/^ {4}"(\w+)": /gm)].map((m) => m[1])
