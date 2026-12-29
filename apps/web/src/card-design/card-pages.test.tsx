@@ -100,7 +100,11 @@ describe('the page of the card', () => {
     expect(foot()).toContain('2 alan seçildi')
     expect(has('Devam')).toBe(false)
     await press('Gizle')
-    expect(foot()).toContain('2 alan gizlendi.')
+    expect(foot()).toContain(
+      '2 alan gizlendi. Şimdi sayfanın sonunda, “Karttan gizlenenler” altında.',
+    )
+    // They go on at the field that came behind the last one.
+    expect(document.activeElement).toBe(check('speed'))
     expect(has('Devam')).toBe(true)
     expect(boxes()[0]).toBe('Yeri: shaft floor')
     expect(boxes().at(-1)).toBe(': old_no hall load')
@@ -109,7 +113,30 @@ describe('the page of the card', () => {
     expect(buttonIn('Gizle').getAttribute('aria-disabled')).toBe('true')
     await goTo('Yapım')
     expect(boxes()[1]).toBe('Yapım: built maker hall')
+    expect(foot()).toContain('1 alan taşındı. Şimdi Genel sekmesinde, Yapım başlığının altında.')
+    expect(document.activeElement).toBe(check('load'))
+  })
+  it('goes on at the field before them where none comes behind, and at the box where none is left', async () => {
+    await openSite()
+    await openPanel()
+    await choose('paint', 'old_no')
+    await goTo('Yeri')
+    expect(document.activeElement).toBe(check('colour'))
+    const all = ['hall', 'shaft', 'floor', 'paint', 'old_no', 'built', 'maker', 'load', 'speed']
+    await choose(...all, 'colour')
+    await goTo('Yapım')
     expect(document.activeElement?.getAttribute('data-box')).toBe(DESIGN.tabs[0]?.boxes[1]?.id)
+  })
+  it('says nothing of hiding while it is asked where they go', async () => {
+    await openSite()
+    await openPanel()
+    await choose('load')
+    await press('Taşı')
+    expect(buttonIn('Gizle').getAttribute('aria-disabled')).toBe('true')
+    await press('Gizle')
+    expect(words(panel()?.querySelector('.filter-panel-foot') ?? null)).not.toContain('gizlendi')
+    expect(item('Yeri')).toBeDefined()
+    expect(boxes().at(-1)).toBe(': old_no')
   })
   it('takes the second press on "Gizle" for nothing else', async () => {
     await openSite()
@@ -215,6 +242,9 @@ describe('a new box, and a new tab', () => {
     await press('Tamam')
     expect(boxes().slice(3, 5)).toEqual(['Ölçüler: load speed', 'Öteki bilgiler: colour'])
     expect(words(document.activeElement)).toContain('Ölçüler')
+    expect(words(panel())).toContain(
+      '2 alan taşındı. Şimdi Genel sekmesinde, Ölçüler başlığının altında.',
+    )
   })
   it('refuses a name beside its box: none, one that is there, and those of the card itself', async () => {
     await openSite()

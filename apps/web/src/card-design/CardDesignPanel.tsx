@@ -19,27 +19,19 @@ import { labelText } from '../ui/show.ts'
 import '../styles/table-design.css'
 import '../styles/card-design.css'
 import { ArrangePage } from './ArrangePage.tsx'
-import { canRemove } from './box-draft.ts'
+import type { Place } from './box-draft.ts'
 import { BoxPage } from './BoxPage.tsx'
+import { CardDesignFoot } from './CardDesignFoot.tsx'
 import { CardEffectPage } from './CardEffectPage.tsx'
-import { boxesIn, shownCard } from './card-draft.ts'
-import { isChanged, type CardRun, type CardSeen } from './card-state.ts'
-import {
-  boxText,
-  doneText,
-  placeText,
-  saidText,
-  tabText,
-  workText,
-  type Words,
-} from './card-text.ts'
+import { boxesIn, shownCard, type CardDraft } from './card-draft.ts'
+import { isChanged, type CardRun } from './card-state.ts'
+import { boxText, doneText, saidText, tabText, workText, type Words } from './card-text.ts'
 import { tabsDone } from './moved-boxes.ts'
 import { LastChange } from './LastChange.tsx'
 import { sayCardDesign, sayCount } from './messages-card-design.ts'
 import { NamePage } from './NamePage.tsx'
 import { isNewTab, isTabChanged } from './tab-draft.ts'
 import { TabPage } from './TabPage.tsx'
-import { WhereList } from './WhereList.tsx'
 
 export interface CardDesignPanelProps extends Words {
   /** Of the project. */
@@ -50,6 +42,13 @@ export interface CardDesignPanelProps extends Words {
   /** They have the table no more. */
   readonly isClosed: boolean
   readonly onClose: () => void
+}
+
+/** The focus goes there, and the page no further than it has to. */
+function lookAt(field: HTMLElement): void {
+  field.focus({ preventScroll: true })
+  // Missing where nothing is laid out.
+  if (typeof field.scrollIntoView === 'function') field.scrollIntoView({ block: 'nearest' })
 }
 
 /**
@@ -85,6 +84,8 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
 
   /** Where the fields have gone to: they look there next. */
   const landing = useRef<string | null>(null)
+  /** Where they go on after fields have gone from where they were: at the one that came behind them. */
+  const goOn = useRef<HTMLElement | null>(null)
   /** How far down they were on the card, and on the page of a tab, when they left it. */
   const depth = useRef({ card: 0, tab: 0 })
   /** "Sekmeyi kaldır" stands on the page itself: a second press on it is none on what of the card lies there now. */
@@ -98,8 +99,11 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
     const scroller = body()
     const box = landing.current
     landing.current = null
+    const field = goOn.current
+    goOn.current = null
     if (stage === 'card' && before === 'where' && box === null) {
-      moveRef.current?.focus({ preventScroll: true })
+      if (field === null) moveRef.current?.focus({ preventScroll: true })
+      else lookAt(field)
       return
     }
     const isBack =
@@ -135,24 +139,60 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
     if (stage === 'where' && !isClosed) run.back()
     else leave(null)
   }
-  const pressed = (act: () => void) => (): void => {
-    if (!quiet.isNow()) act()
-  }
   const leavePage = (act: () => void): void => {
     depth.current[stage === 'tab' ? 'tab' : 'card'] = body()?.scrollTop ?? 0
     setTold('')
     setIsStill(false)
     act()
   }
-  /** After they were moved the fields are looked at where they have gone to. */
-  const land = (act: () => void): void => {
+  /** The field that comes behind the last of those that are chosen; or the last one before them that is not. */
+  const nextField = (): HTMLElement | null => {
+    const all = [
+      ...(stepRef.current?.querySelectorAll<HTMLInputElement>('.card-field input') ?? []),
+    ]
+    const last = all.findLastIndex(({ checked }) => checked)
+    return all[last + 1] ?? all.findLast(({ checked }) => !checked) ?? null
+  }
+  /** Says how many have gone, and where they are now. */
+  const tellMoved = (n: number, key: string, now: CardDraft): void => {
+    if (design === null) return
+    const tab = shownCard(design, now).tabs.find(({ boxes }) =>
+      boxes.some((one) => one.key === key),
+    )
+    if (tab === undefined) return
+    const where = { tab: tabText(tab, locale), box: nameOf(key, now) }
+    setTold(sayCount(locale, 'was_moved', n, where))
+  }
+  /** Into a box that is there: they go on where they were. */
+  const move = (key: string): void => {
+    const n = chosen.length
+    goOn.current = nextField()
+    if (goOn.current === null) landing.current = key
+    run.move(key)
+    const now = run.seen()
+    if (now.stage === 'card' && now.draft !== null) tellMoved(n, key, now.draft)
+    else [goOn.current, landing.current] = [null, null]
+  }
+  /** Into a new one, which they look at next. */
+  const make = (): void => {
     const n = chosen.length
     const before = new Set(draft === null ? [] : boxesIn(draft).map(({ key }) => key))
-    act()
+    run.make()
     const now = run.seen()
     if (now.stage !== 'card' || now.draft === null) return
-    landing.current ??= boxesIn(now.draft).find(({ key }) => !before.has(key))?.key ?? null
-    setTold(sayCount(locale, 'was_moved', n))
+    const made = boxesIn(now.draft).find(({ key }) => !before.has(key))?.key ?? null
+    landing.current = made
+    if (made !== null) tellMoved(n, made, now.draft)
+  }
+  const hide = (): void => {
+    const n = chosen.length
+    const field = nextField()
+    run.hide()
+    // The buttons under the finger are others now.
+    hush()
+    if (field === null) titleRef.current?.focus({ preventScroll: true })
+    else lookAt(field)
+    setTold(sayCount(locale, 'was_hidden', n))
   }
 
   /** What the page calls a box. */
@@ -171,12 +211,17 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
       })
     })
   }
-  const shift = (key: string, way: -1 | 1, now: string): void => {
-    run.shift(key, way)
-    const tab = run.seen().draft?.tabs.find(({ boxes }) => boxes.some((one) => one.key === key))
-    const over = tab?.boxes[tab.boxes.findIndex((one) => one.key === key) - 1]
-    const place = placeText(over === undefined ? null : nameOf(over.key), locale)
-    setTold(say('was_placed', { name: now, place }))
+  const put = (key: string, place: Place): boolean => {
+    run.put(key, place)
+    const { draft: now } = run.seen()
+    const tab =
+      now === draft || now === null || design === null
+        ? undefined
+        : shownCard(design, now).tabs.find((one) => one.key === place.tab)
+    const at = { at: String(place.at + 1), n: String(tab?.boxes.length) }
+    const name = nameOf(key, now)
+    setTold(tab === undefined ? '' : say('was_put', { name, tab: tabText(tab, locale), ...at }))
+    return tab !== undefined
   }
   const editTab = (key: string, now: string): void => {
     const own = design?.tabs.find(({ id }) => id === key)
@@ -234,42 +279,14 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
           : isNewBox
             ? 'new_title'
             : 'edit_title'
-  const wrong = said?.is === 'wrong' ? { at: said.wrong.at, text: saidText(said, props) } : null
+  // Of a box that cannot be put into a tab the card says it: there is no place to write a name in.
+  const wrong =
+    said?.is === 'wrong' && stage !== 'card'
+      ? { at: said.wrong.at, text: saidText(said, props) }
+      : null
   const text = said === null || wrong !== null ? null : saidText(said, props)
   const busy = workText(seen, locale)
-  const isShut = quiet.isOn || work !== null
   const isPlain = isClosed || isOutdated || design === null || draft === null
-  const button = (
-    kind: 'primary' | 'secondary',
-    words: string,
-    onClick: () => void,
-    isOff = false,
-  ): ReactElement => (
-    <button
-      type="button"
-      className={kind === 'primary' ? 'button-primary' : 'button-secondary'}
-      aria-disabled={isShut || isOff}
-      onClick={pressed(() => {
-        if (!isOff) onClick()
-      })}
-    >
-      {words}
-    </button>
-  )
-  /** Sends the page they write on. */
-  const submit = (words: string): ReactElement => (
-    <button
-      type="submit"
-      form={formId}
-      className="button-primary"
-      aria-disabled={isShut}
-      onClick={(event) => {
-        if (quiet.isNow()) event.preventDefault()
-      }}
-    >
-      {words}
-    </button>
-  )
 
   return (
     <>
@@ -306,121 +323,25 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
           </>
         }
         foot={
-          <>
-            {isClosed ? null : <AlertBox lines={text === null ? [] : [text]} />}
-            <p role="status" className={busy === null ? 'visually-hidden' : 'design-busy'}>
-              {busy ?? (told === '' ? doneText(seen, label, locale) : told)}
-            </p>
-            {isPlain ? (
-              button('primary', say('close'), onLeave)
-            ) : stage === 'effect' ? (
-              <>
-                {button('secondary', say('back'), run.back, seen.isUnsettled)}
-                {button('primary', agreeText(seen, say), run.agree)}
-              </>
-            ) : stage === 'name' ? (
-              <>
-                {button('secondary', say('cancel'), run.back)}
-                {submit(say('make'))}
-              </>
-            ) : stage === 'box' && editing !== null ? (
-              <>
-                {editing.key !== null && canRemove(design, draft, editing.key) ? (
-                  <button
-                    type="button"
-                    className="button-secondary card-remove"
-                    aria-disabled={isShut}
-                    onClick={pressed(() => {
-                      const gone = nameOf(editing.key ?? '')
-                      run.remove()
-                      setTold(say('was_removed', { name: gone }))
-                    })}
-                  >
-                    {say('remove')}
-                  </button>
-                ) : null}
-                {isNewBox && editing.fields.length > 0 ? (
-                  <b className="card-chosen">
-                    {sayCount(locale, 'picked_foot', editing.fields.length)}
-                  </b>
-                ) : null}
-                {button('secondary', say('cancel'), backToBox)}
-                {submit(say(isNewBox ? 'add' : 'make'))}
-              </>
-            ) : stage === 'tab' && tab !== null ? (
-              <>
-                {button('secondary', say('cancel'), () => {
-                  if (isTabChanged(tab, draft)) setIsTabAsked(true)
-                  else backToCard()
-                })}
-                {submit(say('make'))}
-              </>
-            ) : chosen.length === 0 ? (
-              <>
-                <button
-                  type="button"
-                  className="button-secondary card-new"
-                  aria-disabled={isShut}
-                  onClick={pressed(() => {
-                    leavePage(run.newTab)
-                  })}
-                >
-                  {say('add_tab')}
-                </button>
-                {button('secondary', say('cancel'), onLeave)}
-                {button('primary', say('next'), () => {
-                  leavePage(run.next)
-                })}
-              </>
-            ) : (
-              <>
-                <b className="card-chosen">{sayCount(locale, 'chosen', chosen.length)}</b>
-                {button(
-                  'secondary',
-                  say('hide'),
-                  () => {
-                    const n = chosen.length
-                    run.hide()
-                    // The buttons under the finger are others now.
-                    hush()
-                    titleRef.current?.focus({ preventScroll: true })
-                    setTold(sayCount(locale, 'was_hidden', n))
-                  },
-                  chosen.every((one) => draft.hidden.includes(one)),
-                )}
-                <button
-                  ref={moveRef}
-                  type="button"
-                  className="button-primary"
-                  aria-haspopup="menu"
-                  aria-expanded={stage === 'where'}
-                  aria-disabled={isShut}
-                  onClick={pressed(() => {
-                    leavePage(run.where)
-                  })}
-                >
-                  {say('move')}
-                </button>
-              </>
-            )}
-            {stage === 'where' && !isPlain ? (
-              <WhereList
-                {...{ locale, design, draft, chosen }}
-                isQuiet={quiet.isOn}
-                onMove={(key) => {
-                  if (quiet.isNow()) return
-                  landing.current = key
-                  land(() => {
-                    run.move(key)
-                  })
-                }}
-                onNew={(tab) => {
-                  if (!quiet.isNow()) run.nameNew(tab)
-                }}
-                onClose={run.back}
-              />
-            ) : null}
-          </>
+          <CardDesignFoot
+            {...{ t, locale, run, seen, quiet, isClosed, isPlain, isNewBox, formId, moveRef, text }}
+            onLeave={onLeave}
+            told={busy ?? (told === '' ? doneText(seen, label, locale) : told)}
+            isBusy={busy !== null}
+            onLeavePage={leavePage}
+            onRemove={() => {
+              const gone = nameOf(editing?.key ?? '')
+              run.remove()
+              setTold(say('was_removed', { name: gone }))
+            }}
+            onBackToBox={backToBox}
+            onBackFromTab={() => {
+              if (tab !== null && draft !== null && isTabChanged(tab, draft)) setIsTabAsked(true)
+              else backToCard()
+            }}
+            onHide={hide}
+            onMove={move}
+          />
         }
       >
         <div ref={stepRef} className="design-step card-step">
@@ -457,9 +378,9 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
                   {...{ t, locale, design, draft, chosen, naming, wrong }}
                   id={formId}
                   onWrite={run.write}
-                  onMake={pressed(() => {
-                    land(run.make)
-                  })}
+                  onMake={() => {
+                    if (!quiet.isNow()) make()
+                  }}
                 />
               ) : stage === 'box' && editing !== null ? (
                 <BoxPage
@@ -473,14 +394,15 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
                     const isPressed = part.isOff !== undefined || part.fields !== undefined
                     if (!isPressed || !quiet.isNow()) run.change(part)
                   }}
-                  onKeep={pressed(() => {
+                  onKeep={() => {
+                    if (quiet.isNow()) return
                     const before = new Set(boxesIn(draft).map(({ key }) => key))
                     run.keep()
                     const now = run.seen()
                     if (now.stage === 'box' || now.draft === null) return
                     const made = boxesIn(now.draft).find(({ key }) => !before.has(key))
                     landing.current = editing.key ?? made?.key ?? null
-                  })}
+                  }}
                 />
               ) : stage === 'tab' && tab !== null ? (
                 <TabPage
@@ -491,16 +413,19 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
                     // As on the page of a box.
                     if (part.first?.fields === undefined || !quiet.isNow()) run.changeTab(part)
                   }}
-                  onKeep={pressed(keepTab)}
-                  onAdd={pressed(() => {
-                    leavePage(run.addBox)
-                  })}
+                  onKeep={() => {
+                    if (!quiet.isNow()) keepTab()
+                  }}
+                  onAdd={() => {
+                    if (!quiet.isNow()) leavePage(run.addBox)
+                  }}
                   onRemove={(called) => {
                     if (!quiet.isNow()) removeTab(called)
                   }}
                   onOff={(key, isOff) => {
                     if (!quiet.isNow()) run.turnOff(key, isOff)
                   }}
+                  onPut={put}
                   onEdit={(key, now) => {
                     if (!quiet.isNow()) edit(key, now)
                   }}
@@ -519,7 +444,7 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
                     setTold('')
                     run.turnOff(key, isOff)
                   }}
-                  onShift={shift}
+                  onPut={put}
                   onEdit={(key, now) => {
                     if (!quiet.isNow()) edit(key, now)
                   }}
@@ -576,8 +501,3 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
     </>
   )
 }
-
-const agreeText = (
-  { work, isUnsettled }: CardSeen,
-  say: ReturnType<typeof sayCardDesign>,
-): string => say(work === 'saving' ? 'saving' : isUnsettled ? 'again_button' : 'agree')

@@ -84,6 +84,7 @@ afterEach(() => {
   })
   container.remove()
   vi.useRealTimers()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -457,6 +458,31 @@ describe('the tabs', () => {
     expect(all('[role="tab"][tabindex="0"]')).toHaveLength(1)
     const panel = query('[role="tabpanel"]')
     expect(panel.getAttribute('aria-labelledby')).toBe(document.activeElement?.id)
+  })
+
+  it('have the open one in sight, also one that was just made, and stay where somebody has put them', async () => {
+    // Nothing is laid out here: each is 100 wide, in a row of 150.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const row = this.closest('.record-tabs')
+      if (row === null) return new DOMRect()
+      if (this === row) return new DOMRect(20, 0, 150, 44)
+      const at = [...row.children].indexOf(this)
+      return new DOMRect(20 + at * 100 - row.scrollLeft, 0, 100, 44)
+    })
+    await show()
+    const row = query('.record-tabs')
+    const last = row.children.length - 1
+    expect(row.scrollLeft).toBe(0)
+    await show({ tab: 'history' })
+    expect(row.scrollLeft).toBe(last * 100 - 50 + 32)
+    row.scrollLeft = 0
+    await show()
+    expect(row.scrollLeft).toBe(0)
+    row.scrollLeft = 200
+    await show({ tab: 'general' })
+    expect(row.scrollLeft).toBeLessThanOrEqual(0)
   })
 })
 

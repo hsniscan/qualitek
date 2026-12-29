@@ -98,20 +98,21 @@ describe('the switch of a box', () => {
 describe('"Bir yukarı" and "Bir aşağı"', () => {
   it('put the two that are always there elsewhere in the tab, and keep the focus', async () => {
     const site = await opened()
-    const down = buttonIn('Bir aşağı: Öteki bilgiler')
+    await click(buttonIn('Öteki bilgiler başlığını taşı'))
+    const down = buttonIn('Bir aşağı')
     down.focus()
     await click(down)
     expect(boxes().slice(3, 5)).toEqual(['Ek alanlar: paint', 'Öteki bilgiler: load speed colour'])
-    expect(foot()).toContain('Öteki bilgiler: Ek alanlar başlığının altında.')
-    const again = buttonIn('Bir aşağı: Öteki bilgiler')
+    expect(foot()).toContain('Öteki bilgiler, Genel sekmesinde 5 / 5.')
+    const again = buttonIn('Bir aşağı')
     expect(document.activeElement).toBe(again)
     // It is the last one by now: nothing is done, and the focus is not lost.
     expect(again.getAttribute('aria-disabled')).toBe('true')
     await click(again)
     expect(boxes()[4]).toContain('Öteki bilgiler')
-    for (let i = 0; i < 4; i += 1) await click(buttonIn('Bir yukarı: Öteki bilgiler'))
-    expect(foot()).toContain('Öteki bilgiler: En üstte.')
-    expect(has('Bir yukarı: Yapım')).toBe(false)
+    for (let i = 0; i < 4; i += 1) await click(buttonIn('Bir yukarı'))
+    expect(foot()).toContain('Öteki bilgiler, Genel sekmesinde 1 / 5.')
+    expect(buttonIn('Bir yukarı').getAttribute('aria-disabled')).toBe('true')
     const asked = await requested(site)
     expect(asked.map((one) => (one as { id: string }).id)).toEqual([
       ...['rest', PLACE, MAKING, DOORS, 'custom'],
@@ -307,7 +308,8 @@ describe('the summary of a box that went one up', () => {
       { id: 'box_a', label: named('Alan doors'), tab: general, from: general, after: rest },
     ]
     const site = await opened({ effect: { boxes: { ...EFFECT.boxes, moved } } })
-    await click(buttonIn('Bir yukarı: Öteki bilgiler'))
+    await click(buttonIn('Öteki bilgiler başlığını taşı'))
+    await click(buttonIn('Bir yukarı'))
     expect((await requested(site)).map((one) => (one as { id: string }).id)).toEqual([
       ...[PLACE, MAKING, 'rest', DOORS, 'custom'],
     ])

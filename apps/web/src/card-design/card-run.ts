@@ -8,8 +8,9 @@ import {
   withEdited,
   withOff,
   withoutBox,
-  withShifted,
+  withPut,
   wrongEditing,
+  wrongPut,
 } from './box-draft.ts'
 import { createCardDesk, HELD } from './card-desk.ts'
 import {
@@ -172,9 +173,13 @@ export function createCardRun(options: CardRunOptions): CardRun {
       const draft = withOff(now.draft, key, isOff)
       set({ draft, chosen: stillChosen(now.design, draft, now.chosen), said: null })
     },
-    shift: (key, way) => {
-      const now = at('card')
-      if (now !== null) set({ draft: withShifted(now.design, now.draft, key, way), said: null })
+    put: (key, place) => {
+      const now = at('card', 'tab')
+      if (now === null) return
+      const { design, draft } = now
+      const wrong = wrongPut(design, draft, key, place)
+      if (wrong !== null) set({ said: { is: 'wrong', wrong } })
+      else set({ draft: withPut(design, draft, key, place), said: null })
     },
     edit: (key, by) => {
       const now = at('card', 'tab')

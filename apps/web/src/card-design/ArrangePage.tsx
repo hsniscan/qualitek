@@ -1,19 +1,14 @@
-import { useId, type ReactElement } from 'react'
+import { useId, useMemo, type ReactElement } from 'react'
 import type { CardDesign, DesignField } from '../api/card-design-client.ts'
 import type { Locale } from '../messages.ts'
-import { SortDownIcon, SortUpIcon } from '../ui/icons.tsx'
+import { LIST } from '../table-design/use-row-drag.ts'
 import { BoxCard } from './BoxCard.tsx'
-import {
-  GENERAL,
-  isOpenBox,
-  shownCard,
-  type CardDraft,
-  type ShownBox,
-  type ShownTab,
-} from './card-draft.ts'
+import type { Place } from './box-draft.ts'
+import { GENERAL, shownCard, type CardDraft } from './card-draft.ts'
 import { boxText, tabText } from './card-text.ts'
 import { FieldList } from './FieldList.tsx'
 import { sayCardDesign } from './messages-card-design.ts'
+import { useBoxPlaces } from './use-box-places.ts'
 
 export interface ArrangePageProps {
   readonly locale: Locale
@@ -28,8 +23,9 @@ export interface ArrangePageProps {
   readonly isStill: boolean
   readonly onChoose: (name: string, isChosen: boolean) => void
   readonly onOff: (box: string, isOff: boolean) => void
+  /** Says whether it was done. */
+  readonly onPut: (box: string, place: Place) => boolean
   /** `name`: what the page calls it. */
-  readonly onShift: (box: string, way: -1 | 1, name: string) => void
   readonly onEdit: (box: string, name: string) => void
   readonly onNew: (tab: string) => void
   readonly onEditTab: (tab: string, name: string) => void
@@ -38,9 +34,12 @@ export interface ArrangePageProps {
 /** The card as it is arranged here: its tabs, the boxes in them and their fields, and what is on nobody's card. */
 export function ArrangePage(props: ArrangePageProps): ReactElement {
   const { locale, design, draft, chosen, isAsking, isQuiet, isStill } = props
-  const { onChoose, onOff, onShift, onEdit, onNew, onEditTab } = props
+  const { onChoose, onOff, onPut, onEdit, onNew, onEditTab } = props
   const say = sayCardDesign(locale)
-  const card = shownCard(design, draft)
+  const card = useMemo(() => shownCard(design, draft), [design, draft])
+  const { rootRef, isDragging, placeOf, lineIn } = useBoxPlaces({
+    ...{ tabs: card.tabs, isShut: isQuiet || isAsking, onPut },
+  })
   const id = useId()
   const part = (name: string | number): string => `${id}-${String(name)}`
   const fields = (all: readonly DesignField[]): ReactElement => (
@@ -48,35 +47,18 @@ export function ArrangePage(props: ArrangePageProps): ReactElement {
       <FieldList {...{ locale, chosen, onChoose }} fields={all} />
     </div>
   )
-  /** These two have no page of their own: they are put elsewhere here. */
-  const steps = (tab: ShownTab, at: number, { key }: ShownBox, name: string): ReactElement => (
-    <span className="card-steps">
-      {([-1, 1] as const).map((way) => {
-        const isAtEnd = tab.boxes[at + way] === undefined
-        const words = say(way === 1 ? 'down' : 'up', { name })
-        return (
-          <button
-            key={way}
-            type="button"
-            className="columns-button"
-            aria-label={words}
-            title={words}
-            // Not `disabled`: whoever has just moved it here keeps the focus.
-            aria-disabled={isAtEnd}
-            onClick={() => {
-              if (!isAtEnd) onShift(key, way, name)
-            }}
-          >
-            {way === 1 ? <SortDownIcon /> : <SortUpIcon />}
-          </button>
-        )
-      })}
-    </span>
-  )
   return (
-    <div className="card-arrange" inert={isAsking}>
+    <div
+      ref={rootRef}
+      className={isDragging ? 'card-arrange is-dragging' : 'card-arrange'}
+      inert={isAsking}
+    >
       {card.tabs.map((tab, at) => (
-        <section key={tab.key} aria-labelledby={part(at)}>
+        <section
+          key={tab.key}
+          {...{ [LIST]: tab.key, className: `card-tab${lineIn(tab.key)}` }}
+          aria-labelledby={part(at)}
+        >
           <div className="card-tab-head">
             <h3 id={part(at)} data-tab={tab.key} tabIndex={-1}>
               {say('tab', { name: tabText(tab, locale) })}
@@ -114,7 +96,7 @@ export function ArrangePage(props: ArrangePageProps): ReactElement {
                 key={box.key}
                 {...{ locale, box, isQuiet, isStill }}
                 nameId={part(`${String(at)}-${String(n)}`)}
-                steps={isOpenBox(box.key) ? steps(tab, n, box, name) : undefined}
+                place={placeOf(box.key)}
                 onOff={(isOff) => {
                   onOff(box.key, isOff)
                 }}

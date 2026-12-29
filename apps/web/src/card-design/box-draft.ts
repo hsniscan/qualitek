@@ -75,20 +75,44 @@ export const withName = (draft: CardDraft, key: string, name: string | null): Ca
 export const withOff = (draft: CardDraft, key: string, isOff: boolean): CardDraft =>
   key === 'custom' ? draft : withPart(draft, key, { isOff })
 
-/** One up or one down in its tab; as it is where there is nothing to go past. */
-export function withShifted(
+/** A place in a tab. */
+export interface Place {
+  readonly tab: string
+  /** How many of the others there stand over it. */
+  readonly at: number
+}
+interface Ordered {
+  readonly key: string
+}
+/** The two that are always there are in the first tab, and stay in it. */
+const mayGo = (draft: CardDraft, key: string, tab: string): boolean =>
+  !isOpenBox(key) || tabWith(draft, key)?.key === tab
+
+/**
+ * One up or one down from where it is among these tabs, and past the end of its own into the one beside that; null: there
+ * is nothing to go past.
+ */
+export function nextPlace(
+  tabs: readonly (Ordered & { readonly boxes: readonly Ordered[] })[],
+  key: string,
+  way: -1 | 1,
+): Place | null {
+  const n = tabs.findIndex(({ boxes }) => boxes.some((box) => box.key === key))
+  const [tab, beside] = [tabs[n], isOpenBox(key) ? undefined : tabs[n + way]]
+  if (tab === undefined) return null
+  const at = tab.boxes.findIndex((box) => box.key === key) + way
+  if (tab.boxes[at] !== undefined) return { tab: tab.key, at }
+  return beside === undefined ? null : { tab: beside.key, at: way === 1 ? 0 : beside.boxes.length }
+}
+export const withPut = (
   design: Arrangeable,
   draft: CardDraft,
   key: string,
-  way: -1 | 1,
-): CardDraft {
-  const tab = tabWith(draft, key)
-  if (tab === undefined) return draft
-  const at = tab.boxes.findIndex((box) => box.key === key)
-  if (tab.boxes[at + way] === undefined) return draft
-  const after = way === 1 ? tab.boxes[at + 1] : tab.boxes[at - 2]
-  return withPlaced(design, draft, key, tab.key, after?.key ?? null)
-}
+  { tab, at }: Place,
+): CardDraft =>
+  mayGo(draft, key, tab)
+    ? withPlaced(design, draft, key, tab, besideIn(draft, tab, key)[at - 1]?.key ?? null)
+    : draft
 
 /** Back among the rest, or among the columns of the project. */
 function withHome(design: Arrangeable, draft: CardDraft, names: readonly string[]): CardDraft {
@@ -222,6 +246,18 @@ export function wrongEditing(
   const [before, after] = [draft, withEdited(design, draft, editing).draft].map(boxCount)
   if (before === undefined || after === undefined) return null
   return after > MOST_BOXES && after > before ? { at: 'box', rule: 'many' } : null
+}
+
+/** The same for a box that is put into this tab from its place: as its page has it, where the name is left as it is. */
+export function wrongPut(
+  design: Arrangeable,
+  draft: CardDraft,
+  key: string,
+  { tab }: Place,
+): WrongNaming | null {
+  if (tabWith(draft, key)?.key === tab) return null
+  const page = editingOf(design, draft, key, { name: boxOf(draft, key)?.name ?? '', called: '' })
+  return page && wrongEditing(design, draft, editingWith(draft, page, { tab }))
 }
 
 /** The boxes with what can be chosen in them, as the page of one lists them: its own first, then the rest, then the others. */

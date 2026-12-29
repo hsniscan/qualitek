@@ -1,6 +1,7 @@
-import { useId, type ReactElement } from 'react'
+import { useId, useMemo, type ReactElement } from 'react'
 import type { CardDesign } from '../api/card-design-client.ts'
 import type { Locale } from '../messages.ts'
+import type { Place } from './box-draft.ts'
 import { BoxCard } from './BoxCard.tsx'
 import { shownCard, type CardDraft, type WrongNaming } from './card-draft.ts'
 import { namesText, tabText, type Words } from './card-text.ts'
@@ -8,6 +9,7 @@ import { FieldPick } from './FieldPick.tsx'
 import { sayCardDesign } from './messages-card-design.ts'
 import { NameField } from './NameField.tsx'
 import { besideTab, isNewTab, type TabEditing, type TabEditingPart } from './tab-draft.ts'
+import { useBoxPlaces } from './use-box-places.ts'
 
 export interface TabPageProps extends Words {
   /** Of the form, for the button that sends it from outside. */
@@ -24,18 +26,22 @@ export interface TabPageProps extends Words {
   /** `name`: what the page calls it. */
   readonly onRemove: (name: string) => void
   readonly onOff: (box: string, isOff: boolean) => void
+  /** Elsewhere in this tab; says whether it was done. */
+  readonly onPut: (box: string, place: Place) => boolean
   readonly onEdit: (box: string, name: string) => void
 }
 
 /** Everything about one tab, new or not: what it is called, where it stands, and the boxes in it. */
 export function TabPage(props: TabPageProps): ReactElement {
   const { t, locale, id, design, draft, tab, wrong, isQuiet } = props
-  const { onChange, onKeep, onAdd, onRemove, onOff, onEdit } = props
+  const { onChange, onKeep, onAdd, onRemove, onOff, onPut, onEdit } = props
   const say = sayCardDesign(locale)
   const own = useId()
   const part = (name: string | number): string => `${own}-${String(name)}`
-  const { tabs } = shownCard(design, draft)
+  const { tabs } = useMemo(() => shownCard(design, draft), [design, draft])
   const shown = tabs.find(({ key }) => key === tab.key)
+  const alone = useMemo(() => (shown === undefined ? [] : [shown]), [shown])
+  const { rootRef, isDragging, placeOf } = useBoxPlaces({ tabs: alone, isShut: isQuiet, onPut })
   const wrongAt = (at: WrongNaming['at']): string | null => (wrong?.at === at ? wrong.text : null)
   return (
     <form
@@ -47,7 +53,10 @@ export function TabPage(props: TabPageProps): ReactElement {
         onKeep()
       }}
     >
-      <div className="card-box card-tab-box">
+      <div
+        ref={rootRef}
+        className={isDragging ? 'card-box card-tab-box is-dragging' : 'card-box card-tab-box'}
+      >
         {shown === undefined || isNewTab(tab) ? null : (
           <Removal {...{ locale, isQuiet, onRemove }} name={tabText(shown, locale)} />
         )}
@@ -101,6 +110,7 @@ export function TabPage(props: TabPageProps): ReactElement {
             key={box.key}
             {...{ locale, box, isQuiet, isStill: isQuiet }}
             nameId={part(n)}
+            place={placeOf(box.key)}
             onOff={(isOff) => {
               onOff(box.key, isOff)
             }}

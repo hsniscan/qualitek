@@ -171,13 +171,43 @@
   font-size: var(--text-sm);
 }
 
-.card-steps {
-  display: flex;
-  flex: none;
+.card-box-head .layout-grip {
+  margin-left: -8px;
 }
 
-.card-steps .columns-button {
-  height: 28px;
+/* ---- Put elsewhere (table-design.css has the line, and how it goes with the pointer) ---- */
+.card-box,
+.card-tab {
+  position: relative;
+}
+
+/* What is dragged past the end makes the page no longer: it would scroll on for ever. */
+:is(.card-arrange, .card-tab-box).is-dragging {
+  overflow: clip;
+}
+
+/* Its name alone goes with the pointer: the whole of it would lie over the places it can go to. */
+.card-box.is-dragged[style*='--dragged'] {
+  border-color: transparent;
+  background: transparent;
+}
+
+.card-box.is-dragged[style*='--dragged'] > :not(.card-box-head) {
+  visibility: hidden;
+}
+
+.card-box.is-dragged > .card-box-head {
+  border-radius: var(--radius-tag);
+  background: var(--color-accent-subtle);
+}
+
+/* In the middle of the gap between two of them. */
+.card-box.is-line-before::before {
+  top: calc((var(--space-3) + 5px) / -2);
+}
+
+:is(.card-box, .card-tab).is-line-after::after {
+  bottom: calc((var(--space-3) + 5px) / -2);
 }
 
 .card-switch {
@@ -340,10 +370,12 @@
   bottom: calc(100% - var(--space-1));
   left: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: min(320px, calc(100% - 2 * var(--space-4)));
   max-height: min(70dvh, 480px);
   padding: var(--space-2);
   overflow-y: auto;
+  overflow-wrap: anywhere;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control);
   background: var(--color-surface);
@@ -377,7 +409,6 @@
   color: inherit;
   font: inherit;
   text-align: start;
-  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -513,9 +544,13 @@
     min-height: 44px;
   }
 
-  .card-steps .columns-button {
-    width: 44px;
-    height: 44px;
+  .card-box-head {
+    min-height: 44px;
+  }
+
+  .card-box-head .layout-grip {
+    margin-right: calc(-1 * var(--space-2));
+    margin-left: calc(-1 * var(--space-3));
   }
 }
 

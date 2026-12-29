@@ -29,8 +29,9 @@ import {
   withEdited,
   withOff,
   withoutBox,
-  withShifted,
+  withPut,
   wrongEditing,
+  wrongPut,
 } from './box-draft.ts'
 import { carriedDraft } from './card-carry.ts'
 import { boxText, countsText, tabText } from './card-text.ts'
@@ -48,6 +49,7 @@ import {
   withTabPlaced,
   wrongTab,
 } from './tab-draft.ts'
+import { withShifted } from './test-card-design.ts'
 import {
   boxesIn,
   draftOf,
@@ -78,6 +80,33 @@ const LONGEST = ROUNDS * 2_000
 const designOf = (definition: JsonObject): Arrangeable =>
   engineDesign(definition, { by: arranger(definition) }) as unknown as Arrangeable
 
+type By = Parameters<typeof editingOf>[3]
+/** Dragged to some place on the card: as from its own page with "Hangi sekmede" and "Sırası", if it has one (D12). */
+function withDragged(
+  next: Random,
+  design: Arrangeable,
+  draft: CardDraft,
+  key: string,
+  by: By,
+): CardDraft {
+  const { key: tab, boxes } = pick(next, draft.tabs)
+  const beside = besideIn(draft, tab, key)
+  const at = Math.floor(next() * (beside.length + 1))
+  const wrong = wrongPut(design, draft, key, { tab, at })
+  const put = withPut(design, draft, key, { tab, at })
+  const page = editingOf(design, draft, key, by)
+  if (page === null) {
+    if (boxes.every((box) => box.key !== key)) expect(put).toBe(draft)
+    return put
+  }
+  const after = beside[at - 1]?.key ?? null
+  const edited = editingWith(draft, editingWith(draft, page, { tab }), { after })
+  expect(wrong).toEqual(page.tab === tab ? null : wrongEditing(design, draft, edited))
+  if (wrong !== null) return draft
+  expect(put).toEqual(withEdited(design, draft, edited).draft)
+  return put
+}
+
 /** Something they do to a box as a whole. `called`: a name nothing has yet. */
 function withBoxDone(
   next: Random,
@@ -88,7 +117,10 @@ function withBoxDone(
   const { key, isOff, id } = pick(next, boxesIn(draft))
   const way = next()
   if (way < 0.3) return withOff(draft, key, !isOff)
-  if (isOpenBox(key)) return withShifted(design, draft, key, next() < 0.5 ? 1 : -1)
+  if (isOpenBox(key))
+    return next() < 0.3
+      ? withDragged(next, design, draft, key, { name: '', called: '' })
+      : withShifted(design, draft, key, next() < 0.5 ? 1 : -1)
   if (way < 0.45 && canRemove(design, draft, key)) return withoutBox(design, draft, key)
   const own = shownCard(design, draft)
     .tabs.flatMap(({ boxes }) => boxes)
@@ -96,6 +128,7 @@ function withBoxDone(
   const now = boxText(key, own ?? { label: null }, 'tr')
   const told = boxesIn(design).find((box) => box.id === id)
   const was = { name: now, called: told === undefined ? '' : boxText(key, told, 'tr') }
+  if (way > 0.8) return withDragged(next, design, draft, key, was)
   const isNew = next() < 0.2
   const page = isNew
     ? newEditing(draft, pick(next, draft.tabs).key, [])
