@@ -8,11 +8,10 @@ import {
   withName,
   withoutBox,
   withPlaced,
-  withShifted,
 } from './box-draft.ts'
 import { boxesIn, draftOf, isMoved, requestOf, type CardDraft } from './card-draft.ts'
 import { isElsewhere, movedAmong, movedBoxes, withTheirMoves } from './moved-boxes.ts'
-import { DESIGN, EFFECT, nth } from './test-card-design.ts'
+import { DESIGN, EFFECT, nth, withShifted } from './test-card-design.ts'
 
 // Of two boxes that changed places, the one that somebody took hold of (decision 0032, D8).
 

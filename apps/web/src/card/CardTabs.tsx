@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactElement } from 'react'
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactElement } from 'react'
 import type { Locale } from '../messages.ts'
 import type { TabCount } from './card-lines.ts'
 
@@ -30,9 +30,22 @@ function placeAfter(key: string, at: number, length: number): number | null {
 const countText = ({ n, isMore }: TabCount, locale: Locale): string =>
   `${n.toLocaleString(locale)}${isMore ? '+' : ''}`
 
+/** So much of what is beside the open tab is seen: that there is more. */
+const BESIDE = 32
+
 export function CardTabs(props: CardTabsProps): ReactElement {
   const { locale, label, tabs, active, idOf, onTab } = props
   const rowRef = useRef<HTMLDivElement>(null)
+  // The one that is open is in sight, whoever has opened it: a tab that was just made is the last of the row.
+  const names = tabs.map(({ name }) => name).join('\n')
+  useLayoutEffect(() => {
+    const row = rowRef.current
+    const tab = row?.querySelector('[aria-selected="true"]')
+    if (row == null || tab == null) return
+    const [all, own] = [row.getBoundingClientRect(), tab.getBoundingClientRect()]
+    if (own.left < all.left) row.scrollLeft -= all.left - own.left + BESIDE
+    else if (own.right > all.right) row.scrollLeft += own.right - all.right + BESIDE
+  }, [active, names])
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
     const at = tabs.findIndex(({ id }) => id === active)

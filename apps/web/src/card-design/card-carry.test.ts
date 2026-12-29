@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { named } from '../test/fixtures.ts'
 import type { CardDesign } from '../api/card-design-client.ts'
-import {
-  withEdited,
-  withName,
-  withOff,
-  withoutBox,
-  withPlaced,
-  withShifted,
-  type Editing,
-} from './box-draft.ts'
+import { withEdited, withName, withOff, withoutBox, withPlaced, type Editing } from './box-draft.ts'
 import { carriedDraft, type Carried } from './card-carry.ts'
 import {
   draftOf,
@@ -40,6 +32,7 @@ import {
   shape,
   tableBox,
   TABS,
+  withShifted,
 } from './test-card-design.ts'
 
 // What was arranged on a card that has become another one meanwhile.

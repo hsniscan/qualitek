@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect } from './fixtures.ts'
 import { anyCard, fact, type CardLog } from './record-card.ts'
 import { button } from './screens.ts'
+import type { Pointer } from './table-layout.ts'
 
 // "Kartı düzenle" over the card of a weld (decision 0032, 7c), as the tests of it find it on the page.
 
@@ -73,4 +74,65 @@ export async function saveCard(page: Page): Promise<void> {
   await button(designer(page), 'Herkes için kaydet').click()
   await expect(designer(page)).toHaveCount(0)
   await expect(strip(page)).toContainText('Weld kartı herkes için değişti.')
+}
+
+export const grip = (page: Page, box: string): Locator =>
+  designer(page).getByRole('button', { name: `${box} başlığını taşı`, exact: true })
+/** The headings of a tab in the order they stand in on the page, by the name of the tab. */
+export const inTab = (page: Page, name: string): Promise<readonly string[]> =>
+  designer(page)
+    .getByRole('region', { name: `${name} sekmesi`, exact: true })
+    .getByRole('heading', { level: 4 })
+    .allTextContents()
+interface Rect {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+const rectOf = async (one: Locator): Promise<Rect> => {
+  const rect = await one.boundingBox()
+  if (rect === null) throw new Error('not on the page')
+  return rect
+}
+/** Holds a box by its grip until the page has moved on by itself so far that the other one is seen, and goes right over it. */
+export async function holdOver(
+  page: Page,
+  pointer: Pointer,
+  box: string,
+  other: string,
+): Promise<void> {
+  const body = designer(page).locator('.filter-panel-body')
+  await grip(page, box).scrollIntoViewIfNeeded()
+  const [at, all, there] = [
+    await rectOf(grip(page, box)),
+    await rectOf(body),
+    await rectOf(boxOf(page, other)),
+  ]
+  const x = at.x + at.width / 2
+  await pointer.down(x, at.y + at.height / 2)
+  await pointer.move(x, there.y > at.y ? all.y + all.height - 6 : all.y + 6)
+  const topOf = async (): Promise<number> => (await rectOf(boxOf(page, other))).y
+  // Clear of both edges: there the page would go on moving.
+  await expect.poll(topOf).toBeGreaterThan(all.y + 70)
+  await expect.poll(topOf).toBeLessThan(all.y + all.height - 90)
+  await pointer.move(x, all.y + all.height / 2)
+  await pointer.move(x, (await topOf()) + 4)
+  await expect(boxOf(page, box)).toHaveClass(/is-dragged/)
+  await expect(boxOf(page, other)).toHaveClass(/is-line-before/)
+}
+/** Lets go of it. What is on the page stays where it was, but for the room that the box takes and leaves. */
+export async function letGo(
+  page: Page,
+  pointer: Pointer,
+  box: string,
+  other: string,
+): Promise<void> {
+  const [own, before] = [await rectOf(boxOf(page, box)), await rectOf(boxOf(page, other))]
+  await pointer.up()
+  await expect(boxOf(page, box)).not.toHaveClass(/is-dragged/)
+  await expect(grip(page, box)).toBeFocused()
+  await expect(grip(page, box)).toBeInViewport({ ratio: 1 })
+  const { y } = await rectOf(boxOf(page, other))
+  expect(Math.abs(y - before.y)).toBeLessThan(own.height + 60)
 }

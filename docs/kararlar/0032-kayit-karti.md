@@ -349,6 +349,7 @@ Yalnız ekran (resim 5'in bütünü): alttaki "Sekme ekle" ve sekmenin sayfası.
 - Tutamaçtan sürükleme (`use-row-drag.ts`): başlık, sekmesinde ve sekmeler arasında; sonucu "Hangi sekmede" ve "Sırası" ile aynıdır. Tutamaç klavyede düğmedir, ok tuşları taşır.
 - 375 pikselde iki sütun (resim 9), alt düğmeler hep görünür, dokunma yeri en az 44 piksel. Taşıma ve gizleme sesli söylenir, odak sıradaki alanda kalır.
 - `e2e/tests/card-design.spec.ts` ve hız (`bench/records/run.ts --card`).
+- **Yazıldı (birinci adım: tutamaç, klavye, telefon).** Tutamaç her başlıktadır, "Öteki bilgiler" ve "Ek alanlar" dahil; bu ikisi Genel'den çıkmaz. Sürükleme `use-row-drag.ts` (sekmeler `data-list`, sabit başlık `data-stays`), üç yolun ortak yanı `use-box-places.ts`, yerin hesabı `nextPlace`, `withPut`, `wrongPut` (`box-draft.ts`) içindedir; aynı adı `wrongEditing` söyler ve başlık yerinde kalır. Ok, sekmenin ucunda komşu sekmeye geçer. Tutamaca basınca "Bir yukarı", "Bir aşağı" çıkar. Sekmenin sayfasında başlık yalnız o sekmede taşınır. Gizlenen ve taşınan alandan sonra odak, son seçilenin ardındaki alandadır ve nereye gittiği söylenir; yeni başlık yapılınca odak o başlıktadır. Kalan: üç yolun tarayıcıda karşılaştırılması ve hız.
 
 ### Parça K: okuyanın katlaması
 

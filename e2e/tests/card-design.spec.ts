@@ -7,8 +7,12 @@ import {
   editBox,
   editTab,
   field,
+  grip,
   headingsOf,
+  holdOver,
+  inTab,
   intoNewBox,
+  letGo,
   moveTo,
   nameIt,
   onCard,
@@ -27,6 +31,7 @@ import { person } from '../src/people.ts'
 import { anyCard, cardLog, fact, PHONE, tab } from '../src/record-card.ts'
 import { accept, addParty, invite, register } from '../src/requests.ts'
 import { button, comeBackToTheTab, confirm } from '../src/screens.ts'
+import { fingerOf, mouseOf } from '../src/table-layout.ts'
 import { cell, status } from '../src/weld-cells.ts'
 
 // The card of a weld arranged for everybody (decision 0032, "7c'nin tarifi": D4, D6, D8, D10 and D11), with the real server
@@ -296,6 +301,64 @@ test('6: a tab with two boxes is made, edited and removed for everybody', async 
   })
 })
 
+test('7: a box is dragged into another tab with the mouse, and everybody has it there', async ({
+  visitor,
+  installation,
+}) => {
+  const log = await cardLog(visitor, installation, { name: 'Ece Örnek' })
+  const { page } = log.owner
+  await openCard(page, log)
+  await openDesigner(page)
+  const mouse = mouseOf(page)
+  const before = await inTab(page, 'NDT')
+
+  await test.step('Escape lets go of it, and closes nothing', async () => {
+    const body = designer(page).locator('.filter-panel-body')
+    const height = (): Promise<number> => body.evaluate((one) => one.scrollHeight)
+    const all = await height()
+    await holdOver(page, mouse, 'Fabrication', 'NDT')
+    // What is dragged past the end makes the page no longer: it would scroll on for ever.
+    expect(await height()).toBe(all)
+    await page.keyboard.press('Escape')
+    await expect(boxOf(page, 'Fabrication')).not.toHaveClass(/is-dragged/)
+    await mouse.up()
+    expect(await inTab(page, 'NDT')).toEqual(before)
+    await expect(button(designer(page), 'Bir yukarı')).toHaveCount(0)
+  })
+
+  await test.step('it goes where the line was, and the page stays where it is', async () => {
+    await holdOver(page, mouse, 'Fabrication', 'NDT')
+    await letGo(page, mouse, 'Fabrication', 'NDT')
+    expect(await inTab(page, 'NDT')).toEqual(['Fabrication', ...before])
+    await expect(designer(page)).toContainText('Fabrication, NDT sekmesinde 1 / 2.')
+    // The end of a drag is no press on the grip.
+    await expect(button(designer(page), 'Bir yukarı')).toHaveCount(0)
+  })
+
+  await test.step('"Öteki bilgiler" stays in its own tab', async () => {
+    const rest = await grip(page, REST).boundingBox()
+    const there = await boxOf(page, 'NDT').boundingBox()
+    if (rest === null || there === null) throw new Error('not on the page')
+    await mouse.down(rest.x + 8, rest.y + rest.height / 2)
+    await mouse.move(rest.x + 8, there.y + there.height - 4)
+    await expect(boxOf(page, 'NDT')).not.toHaveClass(/is-line/)
+    await mouse.up()
+    expect((await inTab(page, 'Genel')).at(-1)).toBe(REST)
+    expect(await inTab(page, 'NDT')).toEqual(['Fabrication', ...before])
+  })
+
+  await test.step('saved, it is in that tab', async () => {
+    await toSummary(page)
+    await expect(summary(page)).toContainText(
+      '“Fabrication” başlığı NDT sekmesine geçer, en üstte durur.',
+    )
+    await saveCard(page)
+    await expect(cardSection(page, 'Fabrication')).toHaveCount(0)
+    await tab(anyCard(page), 'NDT').click()
+    await expect(cardSection(page, 'Fabrication')).toBeVisible()
+  })
+})
+
 test('two arrange it at once, and an answer is lost: nothing goes, and nothing is done twice', async ({
   visitor,
   installation,
@@ -397,6 +460,37 @@ test('on a phone: a finger does it, and every way out asks before anything is lo
   await expect(fact(anyCard(page), 'Isometric')).toHaveText('ISO-01001')
   await openDesigner(page)
   await fits()
+
+  await test.step('a finger drags a box by its grip into another tab, and scrolls the page anywhere else', async () => {
+    const finger = await fingerOf(page)
+    const body = designer(page).locator('.filter-panel-body')
+    const down = (): Promise<number> => body.evaluate((one) => one.scrollTop)
+    const name = await boxOf(page, 'Fabrication').getByRole('heading').boundingBox()
+    if (name === null) throw new Error('not on the page')
+    const x = name.x + name.width / 2
+    await finger.down(x, name.y + 4)
+    await finger.move(x, name.y - 160)
+    await finger.up()
+    await expect.poll(down).toBeGreaterThan(60)
+    await expect(boxOf(page, 'Fabrication')).not.toHaveClass(/is-dragged/)
+
+    await holdOver(page, finger, 'Fabrication', 'NDT')
+    await letGo(page, finger, 'Fabrication', 'NDT')
+    expect((await inTab(page, 'NDT'))[0]).toBe('Fabrication')
+    await fits()
+    // Without dragging, back to where it was.
+    await grip(page, 'Fabrication').tap()
+    await expect(button(designer(page), 'Bir yukarı')).toBeInViewport({ ratio: 1 })
+    await fits()
+    for (const at of [7, 6, 5, 4, 3]) {
+      await button(designer(page), 'Bir yukarı').tap()
+      await expect(designer(page)).toContainText(`Fabrication, Genel sekmesinde ${String(at)} / 7.`)
+    }
+    await expect(button(designer(page), 'Bir yukarı')).toBeInViewport({ ratio: 1 })
+    await grip(page, 'Fabrication').tap()
+    for (const words of ['Sekme ekle', 'Vazgeç', 'Devam'])
+      await expect(button(designer(page), words)).toBeInViewport({ ratio: 1 })
+  })
 
   await test.step('the page of a box fits too, and "Vazgeç" leads back to the box', async () => {
     await button(designer(page), 'Düzenle: Fabrication').tap()

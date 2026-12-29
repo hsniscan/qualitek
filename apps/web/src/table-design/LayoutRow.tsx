@@ -1,8 +1,9 @@
 import { useId, type PointerEvent, type ReactElement, type ReactNode } from 'react'
 import { ShownBox } from '../grid/columns/column-row.tsx'
-import { ChevronDownIcon, SortDownIcon, SortUpIcon } from '../ui/icons.tsx'
+import { ChevronDownIcon } from '../ui/icons.tsx'
 import { GripIcon, LockIcon } from './layout-icons.tsx'
 import type { SayDesign } from './messages-design.ts'
+import { StepButtons } from './StepButtons.tsx'
 import { ROW } from './use-row-drag.ts'
 
 /** Where a row stands, and how it is put elsewhere. */
@@ -46,24 +47,6 @@ export function LayoutRow(props: LayoutRowProps): ReactElement {
   const { name, detail, shown, onShown, isChanged, fold, children } = props
   const own = useId()
   const last = places.length - 1
-  const step = (way: 1 | -1): ReactElement => {
-    const to = at + way
-    const isAtEnd = to < 0 || to > last
-    return (
-      <button
-        type="button"
-        className="button-secondary"
-        // Not `disabled`: whoever has just moved it here keeps the focus.
-        aria-disabled={isAtEnd || isBusy}
-        onClick={() => {
-          if (!isAtEnd) onMove(to)
-        }}
-      >
-        {way === 1 ? <SortDownIcon /> : <SortUpIcon />}
-        {say(way === 1 ? 'layout_down' : 'layout_up')}
-      </button>
-    )
-  }
   const className = `layout-row${isChanged ? ' is-changed' : ''}${dragged}`
   return (
     <li {...{ [ROW]: row, className }}>
@@ -125,10 +108,13 @@ export function LayoutRow(props: LayoutRowProps): ReactElement {
               </select>
             </div>
           </div>
-          <div className="layout-steps">
-            {step(-1)}
-            {step(1)}
-          </div>
+          <StepButtons
+            {...{ up: say('layout_up'), down: say('layout_down') }}
+            canStep={(way) => !isBusy && at + way >= 0 && at + way <= last}
+            onStep={(way) => {
+              onMove(at + way)
+            }}
+          />
         </div>
       ) : null}
       {children}

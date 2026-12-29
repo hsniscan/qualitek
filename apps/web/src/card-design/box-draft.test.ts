@@ -7,12 +7,14 @@ import {
   groupsFor,
   lastPlace,
   newEditing,
+  nextPlace,
   withEdited,
   withOff,
   withoutBox,
   withPlaced,
-  withShifted,
+  withPut,
   wrongEditing,
+  wrongPut,
   type Editing,
   type EditingPart,
 } from './box-draft.ts'
@@ -26,7 +28,7 @@ import {
   withNew,
   type CardDraft,
 } from './card-draft.ts'
-import { box, DESIGN, nth, shape } from './test-card-design.ts'
+import { box, DESIGN, MOTOR, nth, PAPERS, shape, TABS, withShifted } from './test-card-design.ts'
 
 // What is done to a box as a whole: D11, for the boxes.
 
@@ -85,6 +87,49 @@ describe('putting it elsewhere', () => {
     expect(keysIn(top)[0]).toBe('rest')
     expect(withShifted(DESIGN, top, 'rest', -1)).toBe(top)
     expect(keysIn(withShifted(DESIGN, top, PLACE, -1))[0]).toBe(PLACE)
+  })
+  it('goes past the end of its tab into the one beside it, and all the way back', () => {
+    let draft = draftOf(TABS)
+    const at: string[] = []
+    const go = (way: -1 | 1): void => {
+      for (;;) {
+        const place = nextPlace(draft.tabs, MAKING, way)
+        if (place === null) return
+        draft = withPut(TABS, draft, MAKING, place)
+        at.push(`${place.tab === 'general' ? 'g' : place.tab.slice(-1)}${String(place.at)}`)
+      }
+    }
+    go(1)
+    // Under each of its own tab, and over and under each of the others.
+    expect(at).toEqual([...['g2', 'g3', 'g4', '10', '11', '20', '21', '22', '30', '31']])
+    expect(keysIn(draft, PAPERS)).toEqual([nth('box', 7), MAKING])
+    at.length = 0
+    go(-1)
+    expect(at).toEqual([...['30', '22', '21', '20', '11', '10', 'g4', 'g3', 'g2', 'g1', 'g0']])
+    expect(isMoved(TABS, withPut(TABS, draft, MAKING, { tab: 'general', at: 1 }))).toBe(false)
+  })
+  it('keeps the two that are always there in the first tab', () => {
+    const start = draftOf(TABS)
+    expect(nextPlace(start.tabs, 'custom', 1)).toBeNull()
+    expect(nextPlace(start.tabs, 'rest', 1)).toEqual({ tab: 'general', at: 4 })
+    expect(nextPlace(start.tabs, 'no_box', 1)).toBeNull()
+    for (const key of ['rest', 'custom'])
+      expect(withPut(TABS, start, key, { tab: MOTOR, at: 0 })).toBe(start)
+    expect(keysIn(withPut(TABS, start, 'custom', { tab: 'general', at: 0 }))[0]).toBe('custom')
+  })
+  it('is refused beside one of its name, as from its own page, and never in its own tab', () => {
+    const [there, here] = [
+      { tab: CHECKS, at: 0 },
+      { tab: 'general', at: 0 },
+    ]
+    const same = withEdited(DESIGN, START, page(CHECK_BOX, 'Alan checks', { name: 'Yapım' })).draft
+    expect(wrongPut(DESIGN, START, MAKING, there)).toBeNull()
+    expect(wrongPut(DESIGN, same, MAKING, there)).toEqual({ at: 'box', rule: 'same' })
+    expect(wrongPut(DESIGN, same, CHECK_BOX, here)).toEqual({ at: 'box', rule: 'same' })
+    // With the name it was given here, which the other one has not.
+    const named = withEdited(DESIGN, same, page(MAKING, 'Yapım', { name: 'Üretim' }, same)).draft
+    expect(wrongPut(DESIGN, named, MAKING, there)).toBeNull()
+    expect(wrongPut(DESIGN, same, MAKING, here)).toBeNull()
   })
   it('takes another tab: there it is the last one until they say; back in its own it is where it was', () => {
     const own = page(MAKING, 'Yapım')

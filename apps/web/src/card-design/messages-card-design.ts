@@ -38,8 +38,10 @@ export const cardDesignTr = {
   add_box_name: 'Başlık ekle: {name} sekmesi',
   edit_tab_name: 'Düzenle: {name} sekmesi',
   add_tab: 'Sekme ekle',
-  up: 'Bir yukarı: {name}',
-  down: 'Bir aşağı: {name}',
+  move_box: '{name} başlığını taşı',
+  move_hint: 'Sürükleyin, basın ya da yukarı ve aşağı ok tuşlarını kullanın.',
+  up: 'Bir yukarı',
+  down: 'Bir aşağı',
   hidden: 'Karttan gizlenenler',
   hidden_text: 'Geri getirmek için seçip “Taşı”ya basın.',
 
@@ -47,10 +49,10 @@ export const cardDesignTr = {
   chosen: '{n} alan seçildi',
   hide: 'Gizle',
   move: 'Taşı',
-  was_moved_one: '{n} alan taşındı.',
-  was_moved: '{n} alan taşındı.',
-  was_hidden_one: '{n} alan gizlendi.',
-  was_hidden: '{n} alan gizlendi.',
+  was_moved_one: '{n} alan taşındı. Şimdi {tab} sekmesinde, {box} başlığının altında.',
+  was_moved: '{n} alan taşındı. Şimdi {tab} sekmesinde, {box} başlığının altında.',
+  was_hidden_one: '{n} alan gizlendi. Şimdi sayfanın sonunda, “Karttan gizlenenler” altında.',
+  was_hidden: '{n} alan gizlendi. Şimdi sayfanın sonunda, “Karttan gizlenenler” altında.',
   cancel: 'Vazgeç',
   next: 'Devam',
   where_one: '{n} alan hangi başlığın altına taşınsın?',
@@ -87,7 +89,7 @@ export const cardDesignTr = {
   remove: 'Başlığı kaldır',
   add: 'Başlığı ekle',
   was_removed: 'Başlık kaldırıldı: {name}.',
-  was_placed: '{name}: {place}.',
+  was_put: '{name}, {tab} sekmesinde {at} / {n}.',
 
   edit_tab_title: 'Sekmeyi düzenle',
   tab_place: 'Sekmenin sırası',
@@ -292,8 +294,10 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   add_box_name: 'Add a section: tab {name}',
   edit_tab_name: 'Edit: tab {name}',
   add_tab: 'Add a tab',
-  up: 'Up: {name}',
-  down: 'Down: {name}',
+  move_box: 'Move the section {name}',
+  move_hint: 'Drag it, press it, or use the up and down arrow keys.',
+  up: 'One up',
+  down: 'One down',
   hidden: 'Hidden from the card',
   hidden_text: 'To bring one back, choose it and press “Move”.',
 
@@ -301,10 +305,12 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   chosen: '{n} fields chosen',
   hide: 'Hide',
   move: 'Move',
-  was_moved_one: '{n} field was moved.',
-  was_moved: '{n} fields were moved.',
-  was_hidden_one: '{n} field was hidden.',
-  was_hidden: '{n} fields were hidden.',
+  was_moved_one: '{n} field was moved. It is now in the {tab} tab, under {box}.',
+  was_moved: '{n} fields were moved. They are now in the {tab} tab, under {box}.',
+  was_hidden_one:
+    '{n} field was hidden. It is now at the end of the page, under “Hidden from the card”.',
+  was_hidden:
+    '{n} fields were hidden. They are now at the end of the page, under “Hidden from the card”.',
   cancel: 'Cancel',
   next: 'Continue',
   where_one: 'Under which section shall {n} field go?',
@@ -342,7 +348,7 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   remove: 'Remove the section',
   add: 'Add the section',
   was_removed: 'Section removed: {name}.',
-  was_placed: '{name}: {place}.',
+  was_put: '{name}, {at} of {n} in the {tab} tab.',
 
   edit_tab_title: 'Edit the tab',
   tab_place: 'Place of the tab',
@@ -531,5 +537,10 @@ type Counted = {
   [Key in CardDesignMessageKey]: `${Key}_one` extends CardDesignMessageKey ? Key : never
 }[CardDesignMessageKey]
 /** With how many there are of it, in the words for that. */
-export const sayCount = (locale: Locale, key: Counted, n: number): string =>
-  sayCardDesign(locale)(n === 1 ? `${key}_one` : key, { n: n.toLocaleString(locale) })
+export const sayCount = (
+  locale: Locale,
+  key: Counted,
+  n: number,
+  params: Readonly<Record<string, string>> = {},
+): string =>
+  sayCardDesign(locale)(n === 1 ? `${key}_one` : key, { ...params, n: n.toLocaleString(locale) })

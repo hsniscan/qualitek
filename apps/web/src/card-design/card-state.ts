@@ -6,7 +6,7 @@ import type {
   CardEffect,
   CardRequest,
 } from '../api/card-design-client.ts'
-import type { Editing, EditingPart } from './box-draft.ts'
+import type { Editing, EditingPart, Place } from './box-draft.ts'
 import type { Lost } from './card-carry.ts'
 import { isMoved, type CardDraft, type Naming, type WrongNaming } from './card-draft.ts'
 import type { NamedBox, TabEditing, TabEditingPart } from './tab-draft.ts'
@@ -135,8 +135,8 @@ export interface CardRun {
   readonly make: () => void
   /** Closes the box for everybody, or opens it: on the card, and on the page of its tab. */
   readonly turnOff: (box: string, isOff: boolean) => void
-  /** One up or one down in its tab. */
-  readonly shift: (box: string, way: -1 | 1) => void
+  /** To another place on the card, or in the tab whose page this is; or it is said why not. */
+  readonly put: (box: string, place: Place) => void
   /**
    * Everything about a box, from the card or from the page of its tab. `name`: what the page calls it now; `called`: what
    * it calls that of the design.

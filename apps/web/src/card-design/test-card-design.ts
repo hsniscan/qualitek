@@ -10,7 +10,8 @@ import type {
 } from '../api/card-design-client.ts'
 import { named } from '../test/fixtures.ts'
 import { yes } from '../table-design/test-design.ts'
-import type { CardDraft } from './card-draft.ts'
+import { nextPlace, withPut } from './box-draft.ts'
+import type { Arrangeable, CardDraft } from './card-draft.ts'
 import { createCardRun } from './card-run.ts'
 import type { CardRun } from './card-state.ts'
 
@@ -57,7 +58,8 @@ export const DESIGN: CardDesign = {
   undo: null,
 }
 /** With two more tabs: "Motor" with two boxes of fields, and "Belge" with one. */
-export const [MOTOR, PAPERS] = [nth('tab', 2), nth('tab', 3)]
+export const [CHECKS, MOTOR, PAPERS] = [nth('tab', 1), nth('tab', 2), nth('tab', 3)]
+export const [POWER, HEAT] = [nth('box', 5), nth('box', 6)]
 export const TABS: CardDesign = {
   ...DESIGN,
   tabs: [
@@ -88,6 +90,17 @@ export const shape = ({ tabs, hidden }: CardDraft): unknown => [
   ]),
   `hidden: ${hidden.join(' ')}`,
 ]
+/** One up or one down in its tab; as it is where there is nothing to go past. */
+export function withShifted(
+  design: Arrangeable,
+  draft: CardDraft,
+  key: string,
+  way: -1 | 1,
+): CardDraft {
+  const own = draft.tabs.filter(({ boxes }) => boxes.some((one) => one.key === key))
+  const place = nextPlace(own, key, way)
+  return place === null ? draft : withPut(design, draft, key, place)
+}
 
 const NOTHING = { added: [], removed: [], renamed: [], moved: [] }
 export const EFFECT: CardEffect = {
