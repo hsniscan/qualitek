@@ -156,6 +156,21 @@ function labelsProblem(tabs: readonly AskedTab[], { isTable }: CardNames): Refus
   return problems.find((one) => one !== null) ?? null
 }
 
+/** Also of what is dropped for being empty: what was asked for is kept as it was asked. */
+function droppedProblem({ tabs }: ArrangeCard): Refused | null {
+  const given = tabs.flatMap(({ label, boxes }, i) => [
+    { at: `tabs/${String(i)}/label`, label },
+    ...boxes.map((box, j) => ({
+      ...{ at: `tabs/${String(i)}/boxes/${String(j)}/label`, label: box.label },
+    })),
+  ])
+  for (const { at, label } of given) {
+    const wrong = label === undefined ? null : labelProblem(label.trim())
+    if (wrong !== null) return invalid(at, wrong)
+  }
+  return null
+}
+
 /** What is wrong with it by itself, or null; whether a name is in use takenProblem says. */
 export const requestProblem = (
   told: Told,
@@ -166,7 +181,8 @@ export const requestProblem = (
   namesProblem(told, request) ??
   tableProblem(told, request) ??
   sizeProblem(asked, request.hidden) ??
-  labelsProblem(asked, names)
+  labelsProblem(asked, names) ??
+  droppedProblem(request)
 
 /** Whether something beside it looks the same in one of the languages. */
 const isTaken = (label: Label, others: readonly (Label | null)[]): boolean =>

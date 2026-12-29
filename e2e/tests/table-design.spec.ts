@@ -20,6 +20,7 @@ import {
   isAdded,
 } from '../src/table-design.ts'
 import { cell, cellBox, saved, says, status, table, typeAt } from '../src/weld-cells.ts'
+import { gate } from '../src/weld-writing.ts'
 
 // "Tabloyu düzenle" (decision 0031): the manager of a project adds a column for everybody, without a line of code, and
 // takes one back that is still empty. With the real server and Chrome. Ten people register here, as many as one
@@ -154,9 +155,14 @@ test('a column is added for everybody, filled in, and is not shown to another co
 
   await test.step('the engineer fills it in as well, what they were typing when it came among it', async () => {
     await typeAt(engineer, 1, 'Weld date', '7.12.2026')
+    // They hear of the new columns as they press the key, never before: a cell that is still open when the table is drawn
+    // anew goes to the list of what was not saved, with its text.
+    const heard = gate()
+    await engineer.route('**/api/projects/*', heard.hold)
     await comeBackToTheTab(engineer)
     await engineer.keyboard.press('Enter')
-    // Drawn anew before the key was pressed, it begins at its first columns again: the new ones are counted, not seen.
+    heard.open()
+    // Drawn anew it begins at its first columns again: the new ones are counted, not seen.
     await expect(engineer.locator('.grid-status')).toContainText('/ 61 sütun')
     await saved(engineer)
     await says(engineer, 1, 'Weld date', '07.12.2026')

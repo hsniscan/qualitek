@@ -753,6 +753,28 @@ describe('one request is done once', () => {
     expect((await become('read_only')).map(codeIn)).toEqual(['403 forbidden'])
     expect(layoutIn(await latest(place))).toBeUndefined()
   })
+
+  it('also before it is taken back', async () => {
+    const place = await readyPlace(app)
+    const { planner } = await plannersOf(place)
+    const own = cardDesigner(app, place, planner)
+    const { id } = await own.arrange((draft) => {
+      hide(draft, 'noi_date')
+    })
+    const written = layoutIn(await latest(place))
+    const answers = await whileWaiting(
+      harness().db,
+      place.projectId,
+      () => [own.revert(id)],
+      (client) =>
+        client.query(
+          `update project_member set role_keys = '{clerk}' where project_id = $1 and user_id = $2`,
+          [place.projectId, planner.user.id],
+        ),
+    )
+    expect(answers.map(codeIn)).toEqual(['404 not_found'])
+    expect(layoutIn(await latest(place))).toEqual(written)
+  })
 })
 
 it('the log says who arranged which card, never what is on it nor what it is called', () => {
