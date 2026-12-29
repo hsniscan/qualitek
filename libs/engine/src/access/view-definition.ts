@@ -113,7 +113,7 @@ export interface ViewDefinition {
  * who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 22
+export const ANSWER_FORM = 23
 
 /** A table of the menu of this person. */
 export interface OfferedTable {

@@ -5,7 +5,7 @@ import { DatabaseContractError } from '../../people/rows.ts'
 import { scriptedDb } from '../../test-support/scripted-db.ts'
 import type { StoredChange } from '../roles/change-sql.ts'
 import { FAILURE_ANSWERS, refusalReply } from './outcomes.ts'
-import { activateTable, isAppliedChange, tableOf } from './sql.ts'
+import { activateTable, fieldOf, isAppliedChange, isOf, tableOf, type StoredTable } from './sql.ts'
 
 describe('a refusal', () => {
   it('of the validator is 422 and does not say why: nothing the person typed is wrong', () => {
@@ -57,9 +57,31 @@ describe('what a patch says', () => {
       { ...layout, counts: undefined },
       { ...layout, asked: { order: ['number'] } },
       { ...layout, view: undefined },
+      { action: 'arrange_card', type: 'sample' },
+      { action: 'arrange_card', asked: { tabs: [], hidden: [] } },
     ]
     for (const told of wrong)
       expect(() => tableOf({ ...PATCH, told }), JSON.stringify(told)).toThrow(DatabaseContractError)
+  })
+
+  it('is of one table or of one card, never of both, though both are of one type', () => {
+    const [view, card] = [{ view: 'sample_grid' }, { card: 'sample' }]
+    const ofCard = { action: 'arrange_card', type: 'sample', asked: { tabs: [], hidden: [] } }
+    const told = (what: object): StoredTable =>
+      tableOf({ ...PATCH, told: what }) as unknown as StoredTable
+    const all = [
+      told(ofCard),
+      told({ action: 'revert', type: 'sample' }),
+      told(PATCH.told as object),
+      told({ action: 'revert', type: 'sample', ...view }),
+    ]
+    expect(all.map((one) => isOf(one, card))).toEqual([true, true, false, false])
+    expect(all.map((one) => isOf(one, view))).toEqual([false, false, true, true])
+    for (const one of all) {
+      expect(isOf(one, { card: 'other' })).toBe(false)
+      expect(isOf(one, { view: 'other_grid' })).toBe(false)
+    }
+    expect(all.map(fieldOf)).toEqual([undefined, undefined, 'field_0123456789ab', undefined])
   })
 
   it('can be taken back when it is applied on a version, and about a table', () => {

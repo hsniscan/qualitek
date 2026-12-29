@@ -6,7 +6,7 @@ import { expect } from 'vitest'
 import { describedBy } from '../../src/access/describe.ts'
 import { createProjector } from '../../src/access/project.ts'
 import { rowMarks } from '../../src/access/row-marks.ts'
-import { cardOf } from '../../src/cards/index.ts'
+import { cardDesign, cardOf } from '../../src/cards/index.ts'
 import {
   checkCreate,
   checkUpdate,
@@ -182,6 +182,9 @@ export function everythingToldTo(
     path: field,
     slots: [],
   }))
+  // a field stands on the card of its own type, and by a link on that of another: each design compiles a card anew
+  const isNear = (one: string): boolean =>
+    one === type || JSON.stringify(get(get(definition, 'record_types'), one)).includes(`"${type}"`)
   return JSON.stringify({
     menu: menuOf(access, []),
     views: views.map((id) => [
@@ -191,6 +194,7 @@ export function everythingToldTo(
     forms: types.map((one) => formDefinition(access, models, one)),
     chosen: types.map((one) => describedBy(access, one)),
     cards: types.map((one) => cardOf(access, one, { models })),
+    cardDesigns: types.filter(isNear).map((one) => cardDesign(definition, access, one)),
     rights: types.map((one) => [
       one,
       ...RECORD_ACTIONS.map((action) => permits(access.record(one, action)?.permits)),

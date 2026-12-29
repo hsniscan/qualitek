@@ -1,6 +1,6 @@
 // The SQL that only a change of a table has (decision 0031 §5, §7); what it shares with a change of the
 // roles is in roles/change-sql.ts.
-import type { JsonValue } from '@qualitek/definition'
+import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { sql, type ScopedDb } from '@qualitek/db/query'
 import { z } from 'zod'
 import type { Caller } from '../../people/project-people-sql.ts'
@@ -31,15 +31,43 @@ const ofLayout = z.object({
   /** Of the columns: how many were moved, hidden from the start, and shown again. */
   counts: z.object({ moved: z.number(), hidden: z.number(), shown: z.number() }),
 })
-/** `field`: of the change that was taken back; left out when that was of no one column. */
-const ofRevert = z.object({ action: z.literal('revert'), ...at, field: z.string().optional() })
-const told = z.discriminatedUnion('action', [ofColumn, ofLayout, ofRevert])
-/** What a change of a table says about itself in `impact`. */
+/** Of the card of a type (decision 0032, 7c): it is of no table, so it names none. */
+const ofCard = z.object({
+  action: z.literal('arrange_card'),
+  type: z.string(),
+  /** As it was asked for, without the ids it was given: names its sender was told, and no other. */
+  asked: z.custom<JsonObject>((value) => typeof value === 'object' && value !== null),
+})
+/**
+ * `field`: of the change that was taken back; left out when that was of no one column. `view`: left out when it was of a
+ * card.
+ */
+const ofRevert = z.object({
+  ...{ action: z.literal('revert'), type: z.string() },
+  ...{ view: z.string().optional(), field: z.string().optional() },
+})
+const told = z.discriminatedUnion('action', [ofColumn, ofLayout, ofCard, ofRevert])
+/** What a change of a table or of a card says about itself in `impact`. */
 export type StoredTable = z.output<typeof told>
+
+/** What a change belongs to: one table, or the card of one type. */
+export type ChangePlace =
+  | { readonly view: string; readonly card?: never }
+  | { readonly card: string; readonly view?: never }
+
+/** The table it is of; undefined: it is of a card. */
+export const viewOf = (change: StoredTable): string | undefined =>
+  change.action === 'arrange_card' ? undefined : change.view
+
+/** Whether it was made there: what is of the card is never of a table of the same type, nor the other way round. */
+export const isOf = (change: StoredTable, { view, card }: ChangePlace): boolean =>
+  card === undefined
+    ? viewOf(change) === view
+    : viewOf(change) === undefined && change.type === card
 
 /** The one column it is about; undefined: of none, or of many. */
 export const fieldOf = (change: StoredTable): string | undefined =>
-  change.action === 'arrange_columns' ? undefined : change.field
+  change.action === 'arrange_columns' || change.action === 'arrange_card' ? undefined : change.field
 
 /** Null: the patch is not about a table. */
 export const tableOf = (patch: StoredChange): StoredTable | null =>

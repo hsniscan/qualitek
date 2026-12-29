@@ -304,6 +304,42 @@ describe('how much there can be', () => {
     expect(planOf(over, more)).toEqual(invalid('fields', 'maxItems'))
   })
 
+  it('keeps the whole within what a definition takes: the last names of nothing go, and nobody is refused for them', () => {
+    const live = names(0, 390)
+    const gone = Array.from({ length: 410 }, (_, n) => `gone_${String(n)}`)
+    const alone = gone.slice(0, 197).map((name, n) => box(n + 2, [name], { label: named(name) }))
+    const layout = {
+      tabs: [general(box(1, live, { label: named('Live') }), ...alone)],
+      hidden: gone.slice(197),
+    }
+    const inside = (tabs: typeof layout.tabs): readonly string[] =>
+      tabs.flatMap(({ boxes }) => boxes.flatMap(({ fields }) => fields))
+    // as full as it can be, of what the arranger is told nothing of
+    const size = [layout.tabs[0]?.boxes.length, inside(layout.tabs).length + layout.hidden.length]
+    expect(size).toEqual([DOCUMENT_LIMITS.boxes, DOCUMENT_LIMITS.names])
+    const definition = closing(arrange(wide(390), layout), { asset: live })
+    const by = arranger(definition)
+    const plan = edited(
+      definition,
+      (draft) => {
+        draft.tabs[0]?.boxes.unshift({ id: null, label: 'New', fields: take(draft, 'day', 'note') })
+      },
+      by,
+    )
+    const { tabs, hidden } = layoutIn(plan.definition)
+    const kept = [...inside(tabs as typeof layout.tabs), ...hidden]
+    expect(tabs.flatMap(({ boxes }) => boxes)).toHaveLength(DOCUMENT_LIMITS.boxes)
+    expect(kept).toHaveLength(DOCUMENT_LIMITS.names)
+    // Six boxes more than there were: the new one, and one for each table, which was written nowhere before. So the last
+    // six with a name of nothing go, and then the last of the hidden ones; no field that is only closed to them.
+    const tables = ['group:ends', 'group:trials', 'helpers', 'places', 'log']
+    const left = gone.filter((_, n) => (n < 191 || n > 196) && n !== 409)
+    expect(kept.toSorted()).toEqual([...live, 'day', 'note', ...tables, ...left].toSorted())
+    // and whoever asked hears of what they did alone
+    expect(JSON.stringify(plan.effect)).not.toMatch(/gone_|"w\d|Live/u)
+    expect(plan.effect).toMatchObject({ boxes: { removed: [] }, fields: { hidden: [] } })
+  })
+
   it('lets go of the last names of nothing first, and never of what is only closed to somebody', () => {
     const LIVE = new Set(['a', 'b', 'c', 'd'])
     const entryOf = (name: string): { is: 'part'; name: string; only: null } | undefined =>

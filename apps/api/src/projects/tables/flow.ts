@@ -1,5 +1,5 @@
-// What every change of a table and taking it back have in common (decision 0031, "Adım 3"), step by step, as in
-// roles/flow.ts:
+// What every change of a table or of a card and taking it back have in common (decision 0031, "Adım 3"; 0032, 7c), step
+// by step, as in roles/flow.ts:
 //   1. a request that was done before is answered as it was then, before anything else is asked;
 //   2. without a lock the change is worked out: the validator takes a fifth of a second for a large
 //      definition, and nobody waits for this transaction meanwhile;
@@ -33,7 +33,15 @@ import {
   type TableEffect,
   type TableFailure,
 } from './outcomes.ts'
-import { activateTable, fieldOf, tableOf, type StoredTable } from './sql.ts'
+import {
+  activateTable,
+  fieldOf,
+  isOf,
+  tableOf,
+  viewOf,
+  type ChangePlace,
+  type StoredTable,
+} from './sql.ts'
 
 /** The change, worked out before anybody waits for it. */
 export interface Prepared {
@@ -61,11 +69,9 @@ export interface TableRequest {
   readonly confirmed: boolean
 }
 
-/** What tells the kinds of request apart. */
-export interface TableWork {
+/** What tells the kinds of request apart; with the table or the card in the address. */
+export type TableWork = ChangePlace & {
   readonly action: StoredTable['action']
-  /** The table in the address. */
-  readonly view: string
   /** The change that is taken back; null for one that is made. */
   readonly revertsId: string | null
   /** Whether the stored patch is this very request; who sent it is asked beside it. */
@@ -89,8 +95,9 @@ async function answerBefore(
   if (stored === undefined) return null
   const told = tableOf(stored)
   const { resultId: versionId, at } = stored
-  const isMine = stored.decidedBy === scope.userId && told?.view === work.view
-  if (!isMine || versionId === null || !work.isSame(stored, told)) return failureReply('conflict')
+  if (told === null || versionId === null) return failureReply('conflict')
+  const isMine = stored.decidedBy === scope.userId && isOf(told, work)
+  if (!isMine || !work.isSame(stored, told)) return failureReply('conflict')
   return replyOk(appliedData({ id, versionId, field: fieldOf(told), at }), 200)
 }
 
@@ -145,12 +152,11 @@ async function write(
       logger.error('table change broken', { ...ids, reason: outcome })
     return failureReply(outcome)
   }
-  const { view } = told
-  const field = fieldOf(told)
+  const [view, field] = [viewOf(told), fieldOf(told)]
   const applied: Applied = { id, field, ...written }
   return replyOk(appliedData(applied), 201, () => {
     const ms = Math.round(performance.now() - startedAt)
-    logger.info('table change', { ...ids, action: work.action, view, field, ms })
+    logger.info('table change', { ...ids, action: work.action, view, card: work.card, field, ms })
   })
 }
 
@@ -177,11 +183,11 @@ export async function changeTable(request: TableRequest, work: TableWork): Promi
   const reply = await decide(request, work)
   if (!isOk(reply)) {
     const { userId, projectId } = request.scope
-    const { action, view } = work
+    const { action, view, card } = work
     const { code } = reply
     request.logger.warn('table change refused', {
       ...{ userId, projectId, patchId: request.id },
-      ...{ action, view, code },
+      ...{ action, view, card, code },
     })
   }
   return reply

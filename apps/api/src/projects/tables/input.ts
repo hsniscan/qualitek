@@ -2,14 +2,15 @@
 // id for the field or the arrangement, a place in the definition or a part of a definition is an unknown key, and that is refused.
 // The column itself is checked by the engine (parseNewColumn), after the limit of the person.
 import type { JsonValue } from '@qualitek/definition'
-import type { OpenColumn } from '@qualitek/engine'
+import { CARD_LIMITS, type OpenColumn } from '@qualitek/engine'
+import { typeParams, type OneType } from '../../records/record-params.ts'
 import { parseId } from '../ids.ts'
 import type { Validated } from '../project-route.ts'
 import type { RawParams } from '../route-params.ts'
 import { viewParams } from '../views/routes.ts'
 
 /** For whom the page asks (decision 0024 §4): another tab may have signed in as somebody else. */
-interface Asking {
+export interface Asking {
   readonly person: string
 }
 export interface DesignParams extends Asking {
@@ -67,6 +68,30 @@ export interface LayoutInput extends Asking {
   readonly confirmed: boolean
 }
 
+/** A box of the card; what else is wrong with it than its shape the engine says (planArrangeCard). */
+interface CardBoxInput {
+  /** Null: a new one. */
+  readonly id: string | null
+  readonly label?: string
+  /** Only written where it is closed: left out and false are the same request. */
+  readonly off?: true
+  readonly fields: readonly string[]
+}
+interface CardTabInput {
+  readonly id: string | null
+  readonly label?: string
+  readonly boxes: readonly CardBoxInput[]
+}
+/** The whole card of a type as it shall be. */
+export interface CardLayoutInput extends Asking {
+  readonly id: string
+  readonly baseVersionId: string
+  readonly tabs: readonly CardTabInput[]
+  readonly hidden: readonly string[]
+  readonly confirmed: boolean
+}
+export type CardDesignParams = OneType & Asking
+
 export interface ColumnParams extends DesignParams {
   readonly field: string
   readonly baseVersionId: string
@@ -85,14 +110,23 @@ const invalid = (field: string): Validated<never> => ({
 /** What the key is called is not repeated: it may be anything. */
 const isStrange = (others: object): boolean => Object.keys(others).length > 0
 
+function askedBy<T>({ query }: RawParams, what: T): Validated<T & Asking> {
+  const { person: [sent, ...again] = [], ...others } = query
+  const person = parseId(sent)
+  if (person === null || again.length > 0) return invalid('person')
+  return isStrange(others) ? invalid('?') : { ok: true, value: { ...what, person } }
+}
+
 /** `?person=<id>`, once, and nothing else: a GET has no body to say it in. */
 export function designParams(raw: RawParams): Validated<DesignParams> {
   const table = viewParams(raw)
-  if (!table.ok) return table
-  const { person: [sent, ...again] = [], ...others } = raw.query
-  const person = parseId(sent)
-  if (person === null || again.length > 0) return invalid('person')
-  return isStrange(others) ? invalid('?') : { ok: true, value: { ...table.value, person } }
+  return table.ok ? askedBy(raw, table.value) : table
+}
+
+/** The same of a card. */
+export function cardDesignParams(raw: RawParams): Validated<CardDesignParams> {
+  const type = typeParams(raw)
+  return type.ok ? askedBy(raw, type.value) : type
 }
 
 /** `?person=<id>&baseVersionId=<id>`, each once: whose column it is, and of which definition the page speaks. */
@@ -189,6 +223,62 @@ export function validateLayout(body: Record<string, unknown>): Validated<LayoutI
   if (!isNames(hidden)) return invalid('hidden')
   if (!isNames(taken)) return invalid('taken')
   return isStrange(others) ? invalid('?') : { ok: true, value: { ...rest, order, hidden, taken } }
+}
+
+/**
+ * More than the engine lets through (CARD_LIMITS), so that whoever has too much of something hears from it of what; what
+ * is empty goes before it counts.
+ */
+const MOST = {
+  tabs: 2 * CARD_LIMITS.tabs,
+  boxes: 2 * CARD_LIMITS.boxes,
+  fields: 2 * CARD_LIMITS.fields,
+} as const
+
+/** The list with each of it read; null when one cannot be, or there are too many. */
+function eachOf<T>(value: unknown, most: number, read: (one: unknown) => T | null): T[] | null {
+  if (!Array.isArray(value) || value.length > most) return null
+  const all = value.map(read)
+  return all.some((one) => one === null) ? null : (all as T[])
+}
+/** The id, the name and what else is in it; null: it is no tab and no box. */
+function partOf(value: unknown): {
+  readonly head: Pick<CardBoxInput, 'id' | 'label'>
+  readonly more: Record<string, unknown>
+} | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { id, label, ...more } = value as Record<string, unknown>
+  if (typeof id !== 'string' && id !== null) return null
+  if (label === undefined) return { head: { id }, more }
+  return typeof label === 'string' ? { head: { id, label }, more } : null
+}
+const isFew = (names: readonly string[]): boolean => names.length <= MOST.fields
+
+function cardBox(value: unknown): CardBoxInput | null {
+  const part = partOf(value)
+  if (part === null) return null
+  const { off = false, fields, ...others } = part.more
+  if (typeof off !== 'boolean' || !isNames(fields) || !isFew(fields) || isStrange(others))
+    return null
+  return { ...part.head, ...(off ? { off } : {}), fields }
+}
+function cardTab(value: unknown): CardTabInput | null {
+  const part = partOf(value)
+  if (part === null) return null
+  const { boxes: sent, ...others } = part.more
+  const boxes = eachOf(sent, MOST.boxes, cardBox)
+  return boxes === null || isStrange(others) ? null : { ...part.head, boxes }
+}
+
+export function validateCardLayout(body: Record<string, unknown>): Validated<CardLayoutInput> {
+  const asked = common(body)
+  if (!asked.ok) return asked
+  const { more, ...rest } = asked.value
+  const { tabs: sent, hidden, ...others } = more
+  const tabs = eachOf(sent, MOST.tabs, cardTab)
+  if (tabs === null) return invalid('tabs')
+  if (!isNames(hidden) || !isFew(hidden)) return invalid('hidden')
+  return isStrange(others) ? invalid('?') : { ok: true, value: { ...rest, tabs, hidden } }
 }
 
 export function validateTableRevert(body: Record<string, unknown>): Validated<TableRevertInput> {
