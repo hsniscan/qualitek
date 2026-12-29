@@ -284,7 +284,7 @@ Sıra (148. karar): 6b-6, 6b-3, sonra kayıt detayı (İş 7). 6b-4 ve 6b-5, 2. 
 
 ## İş 7: Kayıt kartı
 
-Oku: `docs/kararlar/ozet/0032.md`, sonra karar 0032. Üç parça: 7a okunan kart (bitti, 29 Aralık 2026; ölçütleri kararda işaretli), 7b kartta düzeltme (sırada), 7c "Kartı düzenle". Aşağıdaki ölçütler ilk halidir; geçerlileri kararın içindedir.
+Oku: `docs/kararlar/ozet/0032.md`, sonra karar 0032. Üç parça: 7a okunan kart (bitti, 29 Aralık 2026; ölçütleri kararda işaretli), 7b kartta düzeltme (bitti, 29 Aralık 2026; ölçütleri kararda işaretli), 7c "Kartı düzenle". Aşağıdaki ölçütler ilk halidir; geçerlileri kararın içindedir.
 
 - Tanımdaki `form` ve `detail` görünümlerinden üretilen ekranlar.
 - Bağlı kayıtlar iki yönde listelenir; önceki numaralar görünür.
