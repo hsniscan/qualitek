@@ -183,8 +183,8 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
   - Bölmenin okları kartın değerlerini Tab'ın sırasıyla gezer; sonda bölme kapanır. Bölme kapanınca odak aynı değerdedir. "Geçmiş" düğmesi kutudakini yazar ve kartın Geçmiş sekmesini açar.
 - **20'den çok bağı olan alan kartta düzeltilir** (karar 0024 §3'ün sözü): kalem, bağları tek tek gösteren bir liste açar; her birinin yanında "Çıkar", üstünde arayıp ekleme. Kaydedilen yalnız eklenen ve çıkarılandır (`add`, `remove`); görülmeyen bağ yerinde kalır ve kaç tane olduğu söylenmez, yalnız "size açık olmayan bağlar var" yazar.
   - Kutu (`grid/write/editors/LinksEditor.tsx`) hem ekleneceği arar hem bağlı olanları süzer. "Çıkar"a basılan satır çizili durur ve "Geri koy" der; kaydedilene kadar hiçbir şey gitmez. Uzun listenin yalnız görünen satırları çizilir. Kutuda kalan yazı eklenmek istenmiş sayılır ve sunucuda aranır, bulunamazsa söylenir.
-  - Değişikliğin metni "+ W-030; − W-002" biçimindedir (`grid/write/link-change.ts`): "Kaydedilmedi" listesinde ve düğmelerde bütün liste değil bu yazar. Kuyruğun saklanan biçimi değişmedi.
-  - Aynı listeyi arada başkası değiştirdiyse sorulur. "Benimki yazılsın" denince onun eklediği ve çıkardığı da kalır: 20'den çok bağda istek yalnız kişinin kendi değişikliğidir (`ownLinkEdit`). Tablodaki kısa hücrede bugünkü gibi yazılan metnin bütünü geçerlidir.
+  - Değişikliğin metni "+ W-030; − W-002" biçimindedir (`grid/write/link-change.ts`): "Kaydedilmedi" listesinde ve düğmelerde bütün liste değil bu yazar. Yazışın listenin değişikliği olduğu yazıldığı anda işaretlenir (`isChange`) ve onunla saklanır: bağ sayısı sonra 20'ye inse de değer yine listede açılır, metin düz kutuya girmez.
+  - Aynı listeyi arada başkası değiştirdiyse sorulur. "Benimki yazılsın" denince onun eklediği ve çıkardığı da kalır: listeden yazılanda istek yalnız kişinin kendi değişikliğidir (`ownLinkEdit`). Tablodaki kısa hücrede bugünkü gibi yazılan metnin bütünü geçerlidir.
   - Ek alanı olan bağ (`through`) burada da düzeltilmez.
 - Tarayıcı testleri, hız ve ekran görüntüleri.
 
