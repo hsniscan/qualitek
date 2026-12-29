@@ -294,6 +294,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
      - *Kapatınca* (yönetici, herkes için) başlık ve altındakiler kimsenin kartında görünmez; yeri ve içi durur, yeniden açılınca aynen gelir.
      - *Katlayınca* (kartı okuyan kişi, okla) yalnız adı kalır; yalnız kendi ekranında olur, başkasını etkilemez. Kaydedilmemiş bir değer varsa katlı başlıkta da görünür.
 169. **Welders, Material ve NDT tabloları önce bütün olarak düzenlenir** (29 Aralık 2026): adı, sekmesi, sırası ve açık ya da kapalı oluşu. İçlerindeki sütunları gizlemek ve sıralamak sonraki ayrı bir parçadır. Kayıt: karar 0032.
+170. **Karttan gizlenen bilginin eski değişiklikleri Geçmiş sekmesinde görünür** (29 Aralık 2026): Geçmiş, kimin neyi değiştirdiğinin kaydıdır ve eksiksiz durur. Kayıt: karar 0032.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
