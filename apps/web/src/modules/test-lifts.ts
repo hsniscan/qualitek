@@ -8,7 +8,7 @@ import { flush, ok, user, type FakeApi, type Handler } from '../test/harness.tsx
 // Lifts of a few halls, and the server that has them: a table with cards beside it, as a part of the site (decision
 // 0032). The program has never heard of either.
 
-const under = `/api/projects/${PROJECT_1}`
+export const under = `/api/projects/${PROJECT_1}`
 export const TABLE = at('m/lifts/lift_list')
 export const [VIEW, ROWS, COUNT] = [
   `GET ${under}/views/lift_list`,

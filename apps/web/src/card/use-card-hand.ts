@@ -1,0 +1,184 @@
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react'
+import type { CardLayout, CardRecord } from '../api/card-schemas.ts'
+import { columnUse } from '../grid/cell-use.ts'
+import type { GridColumn, GridRow } from '../grid/types.ts'
+import { NOTHING_TYPED, type EditWay } from '../grid/typing.ts'
+import type { CellWrites } from '../grid/write/cell-writes.ts'
+import type { EditStart } from '../grid/writing.ts'
+import { asRow } from './card-columns.ts'
+import type { CardWriting } from './card-writing.ts'
+
+/** With what the values of the card are changed. */
+export interface CardHand {
+  readonly cells: CellWrites
+  /** As it was read. */
+  readonly row: GridRow
+  /** By the path of the value; null: this person does not write it on this record. */
+  readonly columnOf: (path: string) => GridColumn | null
+  /** The value whose box is open, on this record. */
+  readonly open: { readonly path: string; readonly start: EditStart; readonly row: GridRow } | null
+  readonly onOpen: (path: string) => void
+  readonly onEnd: (way: EditWay | null) => void
+}
+
+export interface CardWritten {
+  /** What the values of the type are written with, also before the record is read; null: nobody writes here yet. */
+  readonly cells: CellWrites | null
+  readonly hand: CardHand | null
+  /** With what waits to be saved. */
+  readonly record: CardRecord | null
+  /** Values that are drawn whatever their condition says: their box is open, or a text in them is not saved. */
+  readonly held: ReadonlySet<string>
+}
+
+interface Edit {
+  readonly cells: CellWrites
+  readonly column: GridColumn
+  /** Of the record it was opened on, whatever the card shows by the time it is written. */
+  readonly row: GridRow
+  readonly start: EditStart
+  /** Of the card: the record and the tab. In another one it is over. */
+  readonly place: string
+}
+
+const NEVER = (): (() => void) => () => undefined
+const NOTHING = (): null => null
+const NONE: ReadonlySet<string> = new Set()
+
+/**
+ * Writes what is in the box of the edit, as whoever goes elsewhere does. With the rights changed nothing is known of the
+ * record any more, and it is listed instead: they have not seen what it would be written over.
+ */
+function settle({ cells, column, row, start }: Edit): void {
+  const draft = cells.draftOf(start)
+  if (draft === null) return
+  const { text, isTouched, picked } = draft
+  if (isTouched && cells.known(row.id) !== null)
+    cells.commit(row, column, {
+      ...{ text, isByKey: false },
+      ...(picked === undefined ? {} : { picked }),
+    })
+  cells.leave(start)
+}
+
+/** All the values that can be pressed, in the order they stand in on the open tab. */
+const valuesIn = (panel: HTMLElement | null): readonly HTMLElement[] => [
+  ...(panel?.querySelectorAll<HTMLElement>('[data-value]') ?? []),
+]
+
+/**
+ * Changing the values of the card (decision 0032, "Parça Y"). One box at a time; what is in it goes to the record it was
+ * opened on, also when the card goes on to another one, to another tab, or away.
+ */
+export function useCardHand({
+  writing,
+  layout,
+  read,
+  turn,
+  tab,
+  panelRef,
+}: {
+  readonly writing: CardWriting | null
+  readonly layout: CardLayout | null
+  readonly read: CardRecord | null
+  /** Of the queue, before the record was asked for. */
+  readonly turn: number
+  readonly tab: string
+  readonly panelRef: RefObject<HTMLElement | null>
+}): CardWritten {
+  const [made, setMade] = useState<{ of: CardWriting; type: string; cells: CellWrites } | null>(
+    null,
+  )
+  useLayoutEffect(() => {
+    if (writing === null || layout === null) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- made only now: it tells the queue of the view
+    setMade({ of: writing, type: layout.type, cells: writing.cellsOf(layout) })
+  }, [writing, layout])
+  const cells =
+    made !== null && made.of === writing && made.type === layout?.type ? made.cells : null
+  const seen = useSyncExternalStore(cells?.subscribe ?? NEVER, cells?.seen ?? NOTHING)
+  const row = useMemo(() => (read === null ? null : asRow(read)), [read])
+  useLayoutEffect(() => {
+    if (cells !== null && row !== null) cells.saw([row], turn)
+  }, [cells, row, turn])
+
+  const place = row === null || cells === null ? '' : `${cells.view.id} ${row.id} ${tab}`
+  const [edit, setEdit] = useState<Edit | null>(null)
+  const [focus, setFocus] = useState<{ readonly path: string } | null>(null)
+  if (edit !== null && (edit.place !== place || edit.cells !== cells)) setEdit(null)
+  const current = useRef<Edit | null>(null)
+  useLayoutEffect(
+    () => () => {
+      const last = current.current
+      current.current = null
+      if (last !== null) settle(last)
+    },
+    [place, cells],
+  )
+  useLayoutEffect(() => {
+    if (focus === null) return
+    valuesIn(panelRef.current)
+      .find(({ dataset }) => dataset['value'] === focus.path)
+      ?.focus()
+  }, [focus, panelRef])
+
+  const columnOf = useCallback(
+    (path: string): GridColumn | null => {
+      const column = cells?.columns.find((one) => one.path === path)
+      if (column === undefined || row === null) return null
+      return columnUse(row, column) === 'open' ? column : null
+    },
+    [cells, row],
+  )
+  const onOpen = (path: string): void => {
+    const column = columnOf(path)
+    if (cells === null || row === null || column === null) return
+    const start: EditStart = { ...NOTHING_TYPED, mode: 'fix', run: path }
+    const next = { ...{ cells, column, row, start, place } }
+    current.current = next
+    setEdit(next)
+  }
+  const onEnd = (way: EditWay | null): void => {
+    const path = current.current?.column.path
+    current.current = null
+    setEdit(null)
+    if (path === undefined) return
+    const panel = panelRef.current
+    const isInBox = document.activeElement?.matches('.record-edit [data-editor]') === true
+    if (way === 'next' || way === 'before') {
+      const paths = valuesIn(panel).flatMap(({ dataset }) => dataset['value'] ?? [])
+      const beside = paths[paths.indexOf(path) + (way === 'next' ? 1 : -1)]
+      if (beside !== undefined) {
+        onOpen(beside)
+        return
+      }
+    }
+    // Pressed elsewhere they have gone already.
+    if (way !== null || isInBox) setFocus({ path })
+  }
+
+  if (cells === null || row === null || read === null || seen === null)
+    return { cells, hand: null, record: read, held: NONE }
+  const over = cells.over(row)?.row ?? row
+  const open = edit?.place === place ? edit : null
+  const waiting = seen.unsettled.has(row.id)
+    ? cells.columns.filter(({ write }) => write !== undefined && seen.cellAt(row.id, write))
+    : []
+  return {
+    cells,
+    hand: {
+      ...{ cells, row, columnOf, onOpen, onEnd },
+      open: open === null ? null : { path: open.column.path, start: open.start, row: open.row },
+    },
+    record: { ...read, version: over.version, values: { ...over.values } },
+    held: new Set([...waiting, ...(open === null ? [] : [open.column])].map(({ path }) => path)),
+  }
+}

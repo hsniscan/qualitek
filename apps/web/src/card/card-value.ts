@@ -16,7 +16,7 @@ const rowOf = ({ values, closed }: ValuesOnCard): GridRow => ({
 })
 
 /** As the table names a cell of a group: by an upper heading "group.item". */
-function columnOf(field: CardField, group: string | null): GridColumn {
+export function columnOf(field: CardField, group: string | null): GridColumn {
   const { path, label, type, unit, list, emptyLabel } = field
   const top = group === null ? {} : { top: { id: `${group}.${path.split('.')[0] ?? ''}`, label } }
   return { ...{ path, label, name: label, type, unit, list, emptyLabel }, ...top }

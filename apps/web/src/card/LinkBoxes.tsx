@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import type { CardBox, CardField, LinkedGroup } from '../api/card-schemas.ts'
+import { cellText } from '../grid/cell-value.ts'
 import { labelText } from '../ui/show.ts'
 import { linksOf } from './card-links.ts'
 import { groupOfBox, isUnmet, type RecordOnCard } from './card-lines.ts'
@@ -8,6 +9,7 @@ import { Box, BoxNote } from './Box.tsx'
 import { CardValue, EmptyMark, RecordLink } from './CardValue.tsx'
 import { Coming } from './FieldBoxes.tsx'
 import type { CardKit } from './kit.ts'
+import { WrittenValue } from './WrittenValue.tsx'
 import { ClosedLine, RecordLine } from './RecordLine.tsx'
 import type { More } from './use-card.ts'
 
@@ -52,13 +54,27 @@ export function Links({
       ...(isClosed ? [<ClosedLine key={path} {...{ kit, what }} />] : []),
     ]
   })
+  const [first] = fields
+  // In the box of its own field alone what it takes is said.
+  const changing =
+    first?.write === undefined || isNamed ? null : (
+      <WrittenValue
+        {...{ kit, path: first.path, hasLinks: lines.length > 0 }}
+        text={cellText(viewOf(record, first, kit.context), kit.context) ?? kit.say('empty')}
+      >
+        {lines.length > 0 ? null : <EmptyMark kit={kit} />}
+      </WrittenValue>
+    )
   if (lines.length === 0)
-    return <BoxNote>{isNamed ? kit.say('no_records') : <EmptyMark kit={kit} />}</BoxNote>
+    return (
+      <BoxNote>{isNamed ? kit.say('no_records') : (changing ?? <EmptyMark kit={kit} />)}</BoxNote>
+    )
   // Every link of the record is told in the tab that is there for it; a long one alone is cut short.
   const isCut = !isNamed && !isWhole && lines.length > FIRST
   return (
     <>
       <ul className="record-lines">{isCut ? lines.slice(0, FIRST) : lines}</ul>
+      {changing === null ? null : <div className="record-note">{changing}</div>}
       {isCut ? (
         <button
           type="button"

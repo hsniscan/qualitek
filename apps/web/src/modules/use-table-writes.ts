@@ -19,6 +19,8 @@ export interface TableWritesOptions {
   readonly tap: RowTap
   /** What a cell can be set to; the same for as long as the view is. */
   readonly ask: AskCell
+  /** A value is changed in the card beside it: what is said of the queue is said here, also by a table nobody writes in. */
+  readonly isCardWritten: boolean
 }
 
 export interface TableWrites {
@@ -40,11 +42,12 @@ const OF_PROJECT: ReadonlySet<string> = new Set([
 /** Writing in this table (decision 0024): over the one queue of its project, which goes on without it. */
 export function useTableWrites(options: TableWritesOptions): TableWrites {
   const { desk, projectId, view, context, timeZone, tap, ask } = options
+  const { isCardWritten } = options
   const { kit, stores, hasFailed } = useSyncExternalStore(desk.subscribe, desk.seen)
   // Also by whoever only adds rows to it, or deletes some: the queue is what undoes that.
   const isOpenHere = useMemo(
-    () => isWritten(view.columns) || view.create !== undefined || canBin(view),
-    [view],
+    () => isCardWritten || isWritten(view.columns) || view.create !== undefined || canBin(view),
+    [view, isCardWritten],
   )
   const [writes, setWrites] = useState<CellWrites | null>(null)
 

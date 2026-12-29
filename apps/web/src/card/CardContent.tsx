@@ -20,7 +20,7 @@ const OWN_TABS: Readonly<Record<string, CardMessageKey>> = {
 
 export interface CardContentProps extends Pick<
   CardBodyProps,
-  'timeZone' | 'restoring' | 'version' | 'isSaving'
+  'timeZone' | 'restoring' | 'version' | 'isSaving' | 'held'
 > {
   readonly locale: Locale
   readonly onTab: (id: string) => void
@@ -71,7 +71,18 @@ export function CardContent(props: CardContentProps): ReactElement {
         className="record-body"
         {...keptFocus}
       >
-        <CardBody {...{ kit, layout, tab, now, timeZone, restoring, version, isSaving }} />
+        {now.isStale ? (
+          <div role="alert" className="record-stale">
+            <p>{kit.say('not_renewed')}</p>
+            <button type="button" className="button-secondary" onClick={now.onRetry}>
+              {kit.say('retry')}
+            </button>
+          </div>
+        ) : null}
+        <CardBody
+          {...{ kit, layout, tab, now, timeZone, restoring, version, isSaving }}
+          held={props.held}
+        />
       </div>
     </>
   )

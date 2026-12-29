@@ -1,7 +1,19 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+} from 'react'
 import type { TableView } from '../api/views-client.ts'
+import { createCardWriting, savedInCards } from '../card/card-writing.ts'
 import { createCardReader, type CardReader } from '../card/card-reader.ts'
 import type { CardPanel, CardPanelProps } from '../card/CardPanel.tsx'
+import type { CellWrites } from '../grid/write/cell-writes.ts'
+import type { WriteKit } from '../grid/write/kit.ts'
 import type { KnownRow, RowCard } from '../grid/row-card.ts'
 import type { Locale, Translate } from '../messages.ts'
 import type { CardAt } from '../routing/routing.ts'
@@ -32,6 +44,9 @@ export interface TableCardOptions {
   /** Reads the table anew. It keeps its identity, as the next two. */
   readonly onRenew: () => void
   readonly onOtherPerson: () => Promise<void>
+  /** What the table writes with: the card writes into the same queue. Null: nobody writes here, or not yet. */
+  readonly writes?: CellWrites | null
+  readonly kit?: WriteKit | null
   /** A record the table has is there no more for this person. */
   readonly onGone: () => void
 }
@@ -40,8 +55,13 @@ export interface TableCard {
   /** For the table. */
   readonly beside: RowCard
   readonly panel: ReactElement | null
+  /** A card with a value this person may change has been open here: the queue is needed, whatever the table takes. */
+  readonly isWritten: boolean
+  /** Another number: something was saved in a card, and the rows of the table may show others now. */
+  readonly saved: number
 }
 
+const NEVER = (): (() => void) => () => undefined
 const GENERAL = 'general'
 const HISTORY = 'history'
 const loadPanel = (): Promise<typeof CardPanel> =>
@@ -82,6 +102,27 @@ export function useTableCard(options: TableCardOptions): TableCard {
           }),
     [records, projectId, person, view, desk, isReading, onRenew, onOtherPerson],
   )
+
+  const { writes = null, kit = null } = options
+  const store = writes?.store
+  const writing = useMemo(
+    () =>
+      store === undefined || kit === null || reader === null
+        ? null
+        : createCardWriting({ kit, store, reader, table: view.id, timeZone, t, locale }),
+    [store, kit, reader, view.id, timeZone, t, locale],
+  )
+  useEffect(
+    () => () => {
+      writing?.stop()
+    },
+    [writing],
+  )
+  const [isWritten, setIsWritten] = useState(false)
+  const onWritable = useCallback(() => {
+    setIsWritten(true)
+  }, [])
+  const saved = useSavedInCards(store, view.id)
 
   /** Another number for each time whoever opens it goes on in the card; 0: they go on in the table. */
   const [focus, setFocus] = useState(0)
@@ -160,24 +201,37 @@ export function useTableCard(options: TableCardOptions): TableCard {
   // Said over the table, which is all there is.
   if (hasFailed && !isAway && Panel === null)
     return {
-      beside,
+      ...{ beside, isWritten, saved },
       panel: (
         <p role="alert" className="table-note">
           {t('grid_card_failed')}
         </p>
       ),
     }
-  if (!isHere || Panel === null) return { beside, panel: null }
+  if (!isHere || Panel === null) return { beside, isWritten, saved, panel: null }
   const row = known?.id === at.id ? known : null
   // What the table says of its row is read again here: that it is deleted, and that this was undone.
   const turn = acted + (row?.isGone === true ? 1 : 0)
   const own = isLinked ? null : row
   const label = from === null || names.of !== reader ? undefined : names.byRecord.get(nameOf(from))
   return {
-    beside,
+    ...{ beside, isWritten, saved },
     panel: (
       <Panel
-        {...{ t, locale, timeZone, at, reader, tab, isFull, focus, hrefOf, onNamed }}
+        {...{
+          t,
+          locale,
+          timeZone,
+          at,
+          reader,
+          tab,
+          isFull,
+          focus,
+          hrefOf,
+          onNamed,
+          writing,
+          onWritable,
+        }}
         acted={turn}
         onTab={setTab}
         back={from === null ? null : { label: label ?? '', onBack: back }}
@@ -192,6 +246,17 @@ export function useTableCard(options: TableCardOptions): TableCard {
       />
     ),
   }
+}
+
+/** Goes on with everything that is saved in a card: written, undone or done again; also when the card has gone by then. */
+function useSavedInCards(store: CellWrites['store'] | undefined, table: string): number {
+  const last = useSyncExternalStore(store?.subscribe ?? NEVER, () => savedInCards(store, table))
+  const [told, setTold] = useState({ store, last, times: 0 })
+  if (told.store !== store || told.last !== last) {
+    const isNew = told.store === store && last !== ''
+    setTold({ store, last, times: told.times + (isNew ? 1 : 0) })
+  }
+  return told.times
 }
 
 /** `onWritten`: the card lies over the table, in which the value is written and can be taken back. */

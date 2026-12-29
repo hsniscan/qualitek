@@ -14,6 +14,10 @@ export interface CardNow {
   readonly layout: CardLayout | null
   /** Null: it is being read. That of another record is never here. */
   readonly record: CardRecord | null
+  /** Of the queue of writes, before the record was asked for. */
+  readonly asked: number
+  /** It could not be read again: what is on screen may be old. */
+  readonly isStale: boolean
   /** What is not drawn; while the record is read that of the one before. */
   readonly unmet: readonly string[]
   readonly linked: readonly LinkedGroup[] | 'failed' | null
@@ -36,6 +40,8 @@ interface Kept {
   readonly reader: CardReader | null
   readonly at: CardAt
   readonly record: CardRecord | null
+  readonly asked?: number
+  readonly isStale?: boolean
   readonly linked: readonly LinkedGroup[] | 'failed' | null
   readonly problem: CardNow['problem']
 }
@@ -45,6 +51,7 @@ interface Layouts {
 }
 
 const NO_LAYOUTS: Layouts = { of: null, byType: new Map() }
+const NO_TURN = (): number => 0
 const NOT_MORE = { reading: null, failed: null }
 
 const isSame = (a: CardAt, b: CardAt): boolean => a.type === b.type && a.id === b.id
@@ -63,6 +70,8 @@ export function useCard(
   at: CardAt,
   version: number | null,
   acted = 0,
+  /** Of the queue of writes; it must keep its identity. */
+  turnNow: () => number = NO_TURN,
 ): CardNow {
   const { type, id, isBad = false } = at
   const [layouts, setLayouts] = useState(NO_LAYOUTS)
@@ -144,7 +153,16 @@ export function useCard(
       else {
         const problem = answer.kind === 'gone' ? 'gone' : 'failed'
         if (problem === 'gone') answered(version ?? 0)
-        setKept({ ...{ reader, at: mine, record: null, linked: null }, problem })
+        const none: Kept = { ...{ reader, at: mine, record: null, linked: null }, problem }
+        // What was read before stays: somebody may be typing in it.
+        setKept((old): Kept =>
+          problem === 'failed' &&
+          old.reader === reader &&
+          isSame(old.at, mine) &&
+          old.record !== null
+            ? { ...old, isStale: true }
+            : none,
+        )
       }
       return false
     }
@@ -169,10 +187,11 @@ export function useCard(
         of: reader,
         byType: new Map(of === reader ? byType : []).set(type, layout.data),
       }))
+      const asked = turnNow()
       const record = await reader.record(mine, isWanted)
       if (!isRead(record)) return
       setKept((old) => ({
-        ...{ reader, at: mine, record: record.data, problem: null },
+        ...{ reader, at: mine, record: record.data, asked, problem: null },
         // What was read of it before stays until the answer.
         linked: old.reader === reader && isSame(old.at, mine) ? old.linked : null,
       }))
@@ -193,7 +212,7 @@ export function useCard(
       isOver = true
       if (current.current === me) current.current = null
     }
-  }, [reader, type, id, isBad, version, turn, acted, onOutdated])
+  }, [reader, type, id, isBad, version, turn, acted, onOutdated, turnNow])
 
   const onRetry = useCallback(() => {
     // What was read of the record stays; what was said instead of it goes.
@@ -249,6 +268,8 @@ export function useCard(
   return {
     layout: layout ?? null,
     record: isMine ? kept.record : null,
+    asked: kept.asked ?? 0,
+    isStale: isMine && kept.isStale === true,
     unmet: kept.at.type === type ? (kept.record?.unmet ?? []) : [],
     linked: isMine ? kept.linked : null,
     problem: isMine ? kept.problem : null,

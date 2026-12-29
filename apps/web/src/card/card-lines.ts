@@ -35,6 +35,7 @@ export type DrawnGroup = Omit<BoxOf<'group'>, 'rows'> & {
 }
 export type DrawnBox = Exclude<CardBox, BoxOf<'group'>> | DrawnGroup
 
+const NONE: ReadonlySet<string> = new Set()
 const own = (values: unknown, name: string): unknown =>
   typeof values === 'object' && values !== null && Object.hasOwn(values, name)
     ? (values as Record<string, unknown>)[name]
@@ -70,10 +71,30 @@ const isGroupClosed = (
   closed.includes(group) ||
   columns.some(({ path, aside }) => aside !== true && closed.includes(`${group}.${path}`))
 
+/** With the rows a text is in that is not saved yet, empty as they are without it. */
+function withHeld(
+  { rows, columns }: BoxOf<'group'>,
+  filled: readonly GroupLine[],
+  held: ReadonlySet<string>,
+): readonly GroupLine[] {
+  if (held.size === 0) return filled
+  const own = new Set(filled.map(({ item }) => item))
+  return rows.filter(
+    ({ item }) => own.has(item) || columns.some(({ path }) => held.has(`${item}.${path}`)),
+  )
+}
+
+/** Without those of values that are drawn whatever their condition says. */
+export function unmetWithout(unmet: readonly string[], held: ReadonlySet<string>): string[] {
+  const all = new Set([...held].flatMap((path) => [path, withoutPlace(path)]))
+  return unmet.filter((path) => !all.has(path))
+}
+
 function drawnGroup(
   box: BoxOf<'group'>,
   record: RecordOnCard | null,
   unmet: readonly string[],
+  held: ReadonlySet<string>,
 ): readonly DrawnGroup[] {
   // Before the record is read nobody knows which rows it has: those that always stand are drawn.
   const chosen: readonly GroupLine[] =
@@ -81,7 +102,7 @@ function drawnGroup(
       ? box.onlyFilled === true
         ? []
         : box.rows
-      : rowsToDraw(asGroup(box), record.values, unmet)
+      : withHeld(box, rowsToDraw(asGroup(box), record.values, unmet), held)
   const rows = chosen.filter((row) => box.columns.some((column) => hasCell(row, column, unmet)))
   const columns = box.columns.filter((column) => rows.some((row) => hasCell(row, column, unmet)))
   // A small one is a part of the first tab, which does without it; the other is a tab, which says so.
@@ -98,11 +119,13 @@ export function boxesToDraw(
   { boxes }: CardTab,
   record: RecordOnCard | null,
   unmet: readonly string[],
+  /** Values somebody is writing, or that are not saved: they are drawn all the same. */
+  held: ReadonlySet<string> = NONE,
 ): readonly DrawnBox[] {
   return boxes.flatMap((box): readonly DrawnBox[] => {
     switch (box.kind) {
       case 'group':
-        return drawnGroup(box, record, unmet)
+        return drawnGroup(box, record, unmet, held)
       case 'facts':
       case 'links':
       case 'places': {
@@ -118,6 +141,14 @@ export function boxesToDraw(
         return [box]
     }
   })
+}
+
+/** Whether one of the values of the box is pressed to be changed. */
+export function hasPressed(box: DrawnBox, isPressed: (path: string) => boolean): boolean {
+  if (box.kind === 'group')
+    return box.rows.some(({ item }) => box.columns.some(({ path }) => isPressed(`${item}.${path}`)))
+  if (box.kind !== 'facts' && box.kind !== 'places' && box.kind !== 'links') return false
+  return box.fields.some(({ path, write }) => write !== undefined && isPressed(path))
 }
 
 /** The tab in which the links of the record itself stand beside those that point to it. */
@@ -159,7 +190,7 @@ export function tabCount(
   if (!isCounted) {
     if (first?.kind !== 'group' || first.onlyFilled !== true) return null
     if (record === null) return 'coming'
-    const n = drawnGroup(first, record, record.unmet).reduce(
+    const n = drawnGroup(first, record, record.unmet, NONE).reduce(
       (sum, { rows }) => sum + rows.length,
       0,
     )

@@ -7,11 +7,11 @@ import type {
   LinkedRecords,
 } from '../api/card-schemas.ts'
 import type { ApiError, ApiResult, ErrorCode } from '../api/contract.ts'
-import type { RecordHistory, RecordsClient } from '../api/records-client.ts'
+import type { RecordHistory } from '../api/records-client.ts'
 import { page } from '../grid/history/test-history.ts'
 import { createLane } from '../modules/request-lane.ts'
 import { both } from '../test/grid-fixtures.ts'
-import { createCardReader, type CardReader } from './card-reader.ts'
+import { createCardReader, type CardReaderOptions, type CardReader } from './card-reader.ts'
 
 // Cards as the server gives them, of made-up trees in groves: a tree has two keepers at the root and two at the crown, a
 // few branches, and is cared for in many ways of which most are not asked for.
@@ -244,7 +244,8 @@ export function cardServer(onOutdated: () => void = () => undefined, atOnce = 1)
   const asked: string[] = []
   const lane = createLane(atOnce)
   let [outdated, others] = [0, 0]
-  const records: Pick<RecordsClient, 'card' | 'cardRecord' | 'linkedRecords' | 'recordHistory'> = {
+  const records: CardReaderOptions['records'] = {
+    options: () => Promise.resolve(refused('internal_error')),
     card: async (_project, type) => {
       asked.push(`card ${type}`)
       return server.card(type)
