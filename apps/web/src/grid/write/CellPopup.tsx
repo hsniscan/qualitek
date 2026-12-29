@@ -13,10 +13,15 @@ import { createPortal } from 'react-dom'
 
 const GAP = 4
 
+// A cell is one of the table, or a value of the card of a record (card/WrittenValue.tsx).
+const CELL = '.grid-cell, .record-edit'
+const SCROLLER = '.grid-scroller, .record-body'
+const FRAME = '.grid-frame, .record-card'
+
 export interface CellPopupProps {
   /** An element in the cell. */
   readonly anchor: RefObject<HTMLElement | null>
-  /** The frame of the table; null: the cell is not on the page yet. */
+  /** The frame of the table or the card; null: the cell is not on the page yet. */
   readonly frame: HTMLElement | null
   readonly className: string
   readonly children: ReactNode
@@ -24,7 +29,7 @@ export interface CellPopupProps {
 
 /** Under the cell, or over it where there is no room; away while the cell is out of sight. */
 function place(popup: HTMLElement, cell: Element, frame: HTMLElement): void {
-  const scroller = cell.closest('.grid-scroller')
+  const scroller = cell.closest(SCROLLER)
   if (scroller === null) return
   const [at, around, seen] = [cell, frame, scroller].map((one) => one.getBoundingClientRect())
   if (at === undefined || around === undefined || seen === undefined) return
@@ -33,7 +38,11 @@ function place(popup: HTMLElement, cell: Element, frame: HTMLElement): void {
     at.bottom <= seen.top || at.top >= seen.bottom || at.right <= seen.left || at.left >= seen.right
   const below = at.bottom + GAP
   const above = at.top - GAP - height
-  const isBelow = below + height <= window.innerHeight || above < 0
+  // The card cuts off what goes past its edge.
+  const end = frame.matches('.record-card')
+    ? Math.min(window.innerHeight, around.bottom)
+    : window.innerHeight
+  const isBelow = below + height <= end || above < 0
   const left = Math.min(at.left, around.right - width)
   popup.style.visibility = isAway ? 'hidden' : 'visible'
   popup.style.top = `${String((isBelow ? below : above) - around.top)}px`
@@ -48,9 +57,9 @@ export function CellPopup(props: CellPopupProps): ReactElement | null {
   const { anchor, frame, className, children } = props
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const cell = anchor.current?.closest('.grid-cell')
+    const cell = anchor.current?.closest(CELL)
     if (cell == null || frame === null) return undefined
-    const scroller = cell.closest('.grid-scroller')
+    const scroller = cell.closest(SCROLLER)
     const follow = (): void => {
       if (ref.current !== null) place(ref.current, cell, frame)
     }
@@ -79,4 +88,4 @@ export function CellPopup(props: CellPopupProps): ReactElement | null {
 }
 
 export const frameOf = (element: Element | null): HTMLElement | null =>
-  element?.closest<HTMLElement>('.grid-frame') ?? null
+  element?.closest<HTMLElement>(FRAME) ?? null

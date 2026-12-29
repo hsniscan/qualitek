@@ -476,7 +476,8 @@ function reverted(
   const seen =
     row === null ? known : rowsAfter(known, one, row, { before, isExact, ours, turn, end })
   const saved = {
-    ...{ operation: operationId ?? '', record: one.record, spots: done, at: now, turn: end },
+    ...{ operation: operationId ?? '', record: one.record, view: one.view },
+    ...{ spots: done, at: now, turn: end },
   }
   // The server reads the row while it still holds it: what it has then is of this undoing. When the answer comes only
   // the second time, somebody else may have been there since.
