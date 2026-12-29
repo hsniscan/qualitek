@@ -153,3 +153,9 @@
 | Kart ilk kez düzenlenmeden önce büyük grubun yeri ve bölüm başlığının adı, düzenleyenin göremediği bir alan olduğunu dolaylı sezdirebilir (rastgele 60 turda 11 ve 4) | 7c Adım A1'in ikinci denetimi, 29 Aralık 2026 (karar 0032): alanın adı ve değeri geçmez |
 | Hazır düzeni 30 sekmeyi, 100 başlığı ya da 400 adı aşan tür, azaltılmadan kaydedilemez | 7c Adım A1'in ikinci denetimi, 29 Aralık 2026 (karar 0032): koddan okundu; hazır paketlerin en büyüğü 35 addır |
 | Test: tarayıcı testinin sunucusu boş diye seçtiği kapıyı o arada başkası alabiliyor ("Port ... is already in use"), bütün dosya kırmızı oluyor (`e2e/src/servers.ts`, `twoFreePorts`). Öneri: bu hatada yeni kapıyla bir kez daha açılsın | Ana dalın koşusu, 29 Aralık 2026: ürün hatası değildir |
+| Kartta "Bu bilgi kartta gösterilmiyor." yazısı, satır "Vazgeç" ile bırakılınca kalkmıyor (`card/use-aim.ts`, `missed`) | 7c Adım A3'ün yazış denetimi, 29 Aralık 2026 (karar 0032): denendi |
+| Kart düzenlenip yeni sekme açılınca sekme şeridi ona kaymıyor; telefonda ya da çok sekmede ekran dışında kalabilir | 7c Adım A3'ün ekran denetimi, 29 Aralık 2026 (karar 0032): koddan okundu; Parça D'de bakılmalı |
+| "Taşı" listesinde boşluksuz 60 harflik ad sağdan kesiliyor | 7c Adım A3'ün ekran denetimi, 29 Aralık 2026 (karar 0032): Chrome'da görüldü |
+| Yeni başlığın sekmesi o arada başkasınca kaldırıldıysa başlık Genel'de açılıyor; taslak taşınırken bu adıyla söylenmiyor, özet yazıyor | 7c Adım A3'ün ekran denetimi, 29 Aralık 2026 (karar 0032): denendi |
+| "Taşı" listesi açıkken "Gizle"ye basılırsa bir şey gizlenmiyor ama ekran okuyucuya "1 alan gizlendi." deniyor | 7c Adım A3'ün ekran denetimi, 29 Aralık 2026 (karar 0032): fareyle ulaşılmıyor; Parça D'de bakılmalı |
+| Test boşluğu (kod doğru): konamayan alanın düzenleme sayfasında söylenmesi, özet açıkken düzenin okunmaması, kaybolan cevaptan sonra kapatınca kartın yeniden okunması | 7c Adım A3'ün ekran denetimi, 29 Aralık 2026 (karar 0032) |

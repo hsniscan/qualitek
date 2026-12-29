@@ -31,7 +31,7 @@ import {
   type ChosenName,
 } from './cell-names.ts'
 import type { CellRule } from './cell-rule.ts'
-import { plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
+import { isToldOf, plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
 import { editText } from './edit-text.ts'
 import type { Meanwhile } from './known-rows.ts'
 import { MISSING, type LookupPart } from './lookup.ts'
@@ -827,9 +827,13 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   }
   const standsIn: CellWrites['standsIn'] = (record, column) => {
     const row = known(record)
-    if (row !== null) return textIn(row, column)
-    // Of a new row the value under the text that could not be read.
     const spot = spotOf(column)
+    if (row !== null) {
+      const text = textIn(row, column)
+      // As the table beside the card has the row, which need not have the column: that is not an empty cell.
+      return text === null && spot !== null && !isToldOf(row.values, spot) ? undefined : text
+    }
+    // Of a new row the value under the text that could not be read.
     const one = store.seen().newRows.find((other) => other.record === record)
     if (spot === null || one === undefined) return undefined
     const cell = one.cells.find((other) => spotKey(other.spot) === spotKey(spot))
