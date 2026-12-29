@@ -110,7 +110,7 @@ test('a value is written on the card: in the table at once, and still there afte
 
   await test.step('on with Tab, and in a group; Escape leaves only the box', async () => {
     await toChange(card, 'Fit-up date').click()
-    await page.keyboard.press('Control+a')
+    // What stood there is written over.
     await page.keyboard.type('4.12.2026')
     await page.keyboard.press('Tab')
     await expect(cardBox(page)).toHaveAttribute('aria-label', 'Weld date')
@@ -119,7 +119,6 @@ test('a value is written on the card: in the table at once, and still there afte
     await expect(toChange(card, 'Fit-up date')).toHaveText('04.12.2026')
     const heat = card.locator('tr', { hasText: 'Side 1' }).getByRole('button', { name: 'H-0000' })
     await heat.click()
-    await page.keyboard.press('Control+a')
     await page.keyboard.type('H-0777')
     await page.keyboard.press('Enter')
     await expect(card.locator('tr', { hasText: 'Side 1' })).toContainText('H-0777')

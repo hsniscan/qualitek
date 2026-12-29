@@ -138,6 +138,18 @@ describe('a value of the card is pressed and written', () => {
     expect(box().value).toBe('ilk')
   })
 
+  it('begins with what stands there marked, so that typing writes over it (164)', async () => {
+    await openCard(server)
+    await opened('note')
+    expect([box().selectionStart, box().selectionEnd]).toEqual([0, 'not 0'.length])
+    await press('Tab')
+    expect([box().selectionStart, box().selectionEnd]).toEqual([0, 'gizli 0'.length])
+    // The arrows stay in the box: whoever wants only a letter of it goes there.
+    await press('ArrowLeft')
+    expect(box().value).toBe('gizli 0')
+    await press('Escape')
+  })
+
   it('writes when something else is pressed', async () => {
     await openCard(server)
     await opened('note')
