@@ -488,7 +488,11 @@ describe('a field with more links than a box takes (decision 0032, Y11)', () => 
     const parts = partsAfter(change, linkedAt(then.values, SPOT)) ?? []
     store.lookUp(
       { view: CARD, record: id, spot: SPOT, row: then },
-      { text: changeText(change), look: { path: 'qualified_wps', of: 'link', parts } },
+      {
+        text: changeText(change),
+        look: { path: 'qualified_wps', of: 'link', parts },
+        ...{ isChange: true, links: linksAt(then.values, SPOT) },
+      },
     )
     await isDone(store)
     const [asked] = store.seen().problems

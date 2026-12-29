@@ -62,7 +62,7 @@ export const DIRECTORY = {
 type Listed = keyof typeof DIRECTORY
 const isListed = (field: string): field is Listed => Object.hasOwn(DIRECTORY, field)
 const nameOf = (field: Listed, id: string): string =>
-  (DIRECTORY[field] as readonly One[]).find((other) => other.id === id)?.name ?? '?'
+  (DIRECTORY[field] as readonly One[]).find((other) => other.id === id)?.name ?? id
 
 export interface Things {
   readonly drawing?: string | null
@@ -142,6 +142,8 @@ function applied(fields: Things, { drawing, part, makers, tags, ...plain }: Chan
 export interface Call<Asked, Answer> {
   readonly asked: Asked
   readonly answer: (result?: ApiResult<Answer>) => Promise<void>
+  /** The server does it, and nobody is told. */
+  readonly reach: () => void
 }
 export interface NamedRig extends Rig {
   readonly store: WriteStore
@@ -179,6 +181,9 @@ export interface NamedRig extends Rig {
   readonly again: () => Promise<NamedRig>
 }
 
+/** What the server has answered to each request: also when the page that sent it was loaded again. */
+const DONE = new WeakMap<NamedRig['records'], Map<string, ApiResult<WroteRecord>>>()
+
 export async function namedRig(
   fields: Things = {},
   before?: Pick<
@@ -197,7 +202,8 @@ export async function namedRig(
     ...(DIRECTORY[field] as readonly One[]),
     ...(added.get(field) ?? []),
   ]
-  const done = new Map<string, ApiResult<WroteRecord>>()
+  const done = DONE.get(records) ?? new Map<string, ApiResult<WroteRecord>>()
+  DONE.set(records, done)
   const pending = new Set<unknown>()
   const held = <Asked, Answer>(
     calls: Call<Asked, Answer>[],
@@ -207,6 +213,9 @@ export async function namedRig(
     new Promise((resolve) => {
       const call: Call<Asked, Answer> = {
         asked,
+        reach: () => {
+          work()
+        },
         answer: async (result) => {
           if (pending.has(call)) resolve(result ?? work())
           pending.delete(call)
