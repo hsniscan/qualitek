@@ -283,6 +283,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 161. **NDT sekmesi üç kutudur** (28 Aralık 2026): kaynağın kendi NDT'si, penalty ve welder production, aynı hatta hangi kaynakta ne yapıldığı. İstenmeyen yöntem hiç görünmez, talepsiz girilen görünür. Bu kaynakta yapılmamış yöntemde hattın durumu yazar: oran dolduysa "Tamamlandı 4 / 4", dolmadıysa "Sürüyor 3 / 4". Penalty ve production, weld log'da da renkli etiketle ayrılır. Kayıt: karar 0032 §6.
 162. **Bu üç kutu NDT girişiyle birlikte, dördüncü aşamada yapılır** (28 Aralık 2026). Talep, rapor ve sonuç bugün ekrandan girilemez; o zamana kadar kartta yalnız istenen yöntemler ve oranları görünür. 88. karar değişmedi. Kayıt: karar 0032 §6.
 163. **Yalnız okunan tablodan açılan kartta da değer değiştirilir** (29 Aralık 2026). NDT log ve Penalty welds gibi tabloların hücrelerine yazılmaz; oradan açılan kaynağın kartında kişi, weld log'da zaten değiştirebildiği değerleri (örneğin Weld date) değiştirir. Kayıt: karar 0032.
+164. **Kartta yazılan, eski değerin yerine geçer** (29 Aralık 2026). Değere basınca kutu, eski değer seçili açılır; yazmaya başlayınca eskisi silinir, tablodaki gibi. Yalnız bir harfini düzeltmek isteyen kutunun içine bir kez daha basar ya da ok tuşuna basar. Kayıt: karar 0032.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

@@ -1,6 +1,6 @@
 # Karar 0032: Kayıt kartı (İş 7)
 
-Durum: 7a yazıldı (29 Aralık 2026), 7b yazılıyor, 7c sırada. İş 7'nin yerini tutar: "form ve kayıt detayı" sayfa değil, tablonun sağında açılan sekmeli bir karttır.
+Durum: 7a yazıldı (29 Aralık 2026), 7b yazıldı (29 Aralık 2026), 7c sırada. İş 7'nin yerini tutar: "form ve kayıt detayı" sayfa değil, tablonun sağında açılan sekmeli bir karttır.
 
 ## Bağlam
 
@@ -165,7 +165,7 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 
 ### Parça Y: kartta yazma
 
-- **Değere basınca** yerinde kutu açılır, tablonun düzenleyicisidir (`CellEditor`). Yazılabilen değer klavyede bir düğmedir; üstüne gelince mavi zemin ve kalem çıkar, dokunmatik ekranda kalem hep durur. İlk kutunun başlığının yanında "Değiştirmek için değere basın" yazar; kişi o kayıtta hiçbir şey yazamıyorsa yazmaz.
+- **Değere basınca** yerinde kutu açılır, tablonun düzenleyicisidir (`CellEditor`). Yazılabilen değer klavyede bir düğmedir; üstüne gelince mavi zemin ve kalem çıkar, dokunmatik ekranda kalem hep durur. İlk kutunun başlığının yanında "Değiştirmek için değere basın" yazar; kişi o kayıtta hiçbir şey yazamıyorsa yazmaz. Kutu eski değer seçili açılır: yazılan onun yerine geçer, ok tuşları kutunun içinde kalır (164. karar).
 - **Bağlı kaydın adına basmak kartını açar** (158. karar). Bağı değiştirmek için yanındaki kaleme basılır. Boş bağda kalem yerine değerin kendisi basılır.
 - **Tuşlar:** Enter yazar ve odağı aynı değerde bırakır; Tab ve Shift+Tab yazar ve sonraki yazılabilen değeri açar (kutu sırasıyla, sekmenin içinde; sonda kalır); Escape yazılanı bırakır ve kartı kapatmaz; kutu kapalıyken Escape kartı kapatır. Kutudan başka yere basmak yazar. Ctrl+Z ve Ctrl+Y kart odaktayken de çalışır.
 - **Hali** değerin yanındadır: kaydedilirken işaret, kaydolunca 2 saniye "Kaydedildi", bekliyorsa "Bekliyor". Reddedilen metin değerin yerinde kırmızı durur, altında nedeni ve tablodaki düğmeler (`ProblemText`): başkası değiştirdiyse "onunki / benimki", ana yüklenici seçildiyse "bütün taşeronlar görecek" onayı. Kart kapansa da listede kalır.
@@ -192,8 +192,8 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 
 - [x] **Y1** Hazır bütün türlerde ve uydurma pakette, tabloda yazılabilen her alan kartta da yazılabilir; tabloda sütunu olmayan, kişinin yazabildiği alan da. Kişinin yazamadığı alanda düğme, kalem ve `write` yoktur; kapalı alanın adı cevapta geçmez. Aynı alan kartta yalnız bir yerde yazılır. Arşivlenmiş projede hiçbiri yazılmaz. (hazır türler `ready-cards.test.ts`, uydurma tür `card-writes.test.ts`, sunucu `card.db.test.ts`, ekran `table-card-writing.test.tsx`; yalnız okuyan kişi, arşivli proje ve NDT log'un önündeki kart `card-writing.spec.ts`)
 - [x] **Y2** Kartta yazılan değer sunucuda tek işlem ve alan başına bir değişiklik satırı olur; tabloda aynı satırda hemen görünür. Tabloda olmayan kayıtta (bağlı, süzgeç dışı, bağlantıyla gelinen) da böyledir. Liste yenilenene kadar da eski değer görünmez (`renew` bekletilerek). (`table-card-writing.test.tsx`, `write-store-card.test.ts`, `card-writing.spec.ts`)
-- [ ] **Y3** Ctrl+Z kartta ve tabloda yapılanları tersine tek sırayla geri alır, Ctrl+Y yineler; hiçbir adım atlanmaz, hiçbir kayıt sorulmadan silinmez (rastgele dizilerle: iki tür, iki sayfa, ad araması, tam ekran). Sayfa yenilenince eski adımlar bugünkü gibi yoktur; sonra yapılanlar atlanmaz. (tarayıcı: tablo, kart ve bağlı kayıt tek sırada, `card-writing.spec.ts`)
-- [ ] **Y4** Yazılan her değer ya kayıtlıdır, ya bekler, ya kişiye gösterilir: kart kapanınca, satır değişince, bağlı kayda geçince, sekme değişince, kart yeniden okununca, bağlantı kopunca, ikinci kutu açıkken okuma başarısız olunca ve çıkışta (rastgele dizilerle). (tarayıcı: bağlantı kesikken yazıp kartı kapatma, `card-writing.spec.ts`)
+- [x] **Y3** Ctrl+Z kartta ve tabloda yapılanları tersine tek sırayla geri alır, Ctrl+Y yineler; hiçbir adım atlanmaz, hiçbir kayıt sorulmadan silinmez (rastgele dizilerle: iki tür, iki sayfa, ad araması, tam ekran). Sayfa yenilenince eski adımlar bugünkü gibi yoktur; sonra yapılanlar atlanmaz. (tarayıcı: tablo, kart ve bağlı kayıt tek sırada, `card-writing.spec.ts`; rastgele diziler `write-store-random.test.ts`, `writing-random.test.tsx`)
+- [x] **Y4** Yazılan her değer ya kayıtlıdır, ya bekler, ya kişiye gösterilir: kart kapanınca, satır değişince, bağlı kayda geçince, sekme değişince, kart yeniden okununca, bağlantı kopunca, ikinci kutu açıkken okuma başarısız olunca ve çıkışta (rastgele dizilerle). (tarayıcı: bağlantı kesikken yazıp kartı kapatma, `card-writing.spec.ts`; rastgele diziler `writing-random.test.tsx`, çok bağlı alanda `write-store-links-random.test.ts`)
 - [x] **Y5** Başkası aynı alanı değiştirdiyse sorulmadan ezilmez; soru ve iki düğmesi karttadır. Çakışma tabloda doğup kartta, kartta doğup tabloda cevaplanınca da gösterilen değer ezilen değerdir. Kart açıkken tabloda aynı hücreye yazılırsa iki yazış sırayla gider. (`table-card-said.test.tsx`, `write-store-card.test.ts`, `card-writing.spec.ts`)
 - [x] **Y6** Kartta yazılan hiçbir değer başka kayda gitmez: kutu açıldığı kaydındır, kart o arada başka kayda geçse de. (`table-card-writing.test.tsx`)
 - [x] **Y7** Koşulu değişen alan yazıştan sonra gelir ya da gider; açık kutu ya da reddedilen metin varken alan ve grup satırı kalkmaz. (`table-card-writing.test.tsx`, `table-card-said.test.tsx`, `card-writing.spec.ts`)
