@@ -90,7 +90,7 @@ export function CardEffectPage(
     done.removed.has(from.id) && tab.id === GENERAL
   const goneTabs = tabs.removed.flatMap((tab) => {
     const own = boxes.moved.filter((box) => box.from.id === tab.id && isWithTab(box))
-    return own.length === 0 ? [] : [{ tab, own }]
+    return own.length > 0 || done.removed.has(tab.id) ? [{ tab, own }] : []
   })
   const emptyTabs = tabs.removed.filter(({ id }) => goneTabs.every(({ tab }) => tab.id !== id))
   const placed = boxes.moved.filter((box) => !isWithTab(box))
@@ -153,8 +153,10 @@ export function CardEffectPage(
         <Part title={say('effect_tab_gone')}>
           {goneTabs.map(({ tab, own }) => (
             <p key={tab.id}>
-              <b>{tabText(tab, locale)}</b>.{' '}
-              {say('effect_tab_gone_text', { names: listed(own.map(nameOf)) })}
+              <b>{tabText(tab, locale)}</b>.
+              {own.length === 0
+                ? ''
+                : ` ${say('effect_tab_gone_text', { names: listed(own.map(nameOf)) })}`}
             </p>
           ))}
         </Part>

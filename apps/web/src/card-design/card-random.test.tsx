@@ -271,17 +271,18 @@ const SAID: {
       text.startsWith(`${tabText(tab, 'tr')}, ${tabText(after, 'tr')} sekmesinin yanında.`),
     )
   },
-  // Each in one of the two ways: removed with its boxes, or gone because it is empty.
+  // Each in one of the two ways: they have removed it, and its boxes with it, or it goes because it is empty.
   removed: (tab, parts, effect, done) => {
     const own = goneWith(tab.id, effect, done).join(', ')
+    const isTheirs = done.removed.has(tab.id)
     const isRemoved = under(parts, ['Kaldırılan sekme']).includes(
-      `${tabText(tab, 'tr')}. Başlıkları Genel sekmesine geçer: ${own}.`,
+      `${tabText(tab, 'tr')}.${own === '' ? '' : ` Başlıkları Genel sekmesine geçer: ${own}.`}`,
     )
     const isEmpty = under(parts, ['Kalkanlar']).some(
       (text) =>
         text.startsWith('Boş kaldığı için kalkan sekme') && isListed(text, tabText(tab, 'tr')),
     )
-    return isRemoved === (own !== '') && isEmpty === (own === '')
+    return isRemoved === isTheirs && isEmpty === !isTheirs
   },
   renamed: (tab, parts) =>
     under(parts, ['Adı değişenler']).includes(
@@ -386,7 +387,7 @@ describe('the summary of drafts at random (D8)', () => {
           const done = tabsDone(design, draft, effect)
           const parts = summaryOf(effect, done)
           for (const { id } of effect.tabs.removed)
-            goes[goneWith(id, effect, done).length > 0 ? 'removed' : 'empty'] += 1
+            goes[done.removed.has(id) ? 'removed' : 'empty'] += 1
           for (const [kind, all] of Object.entries(listsOf(effect))) {
             const isSaid = SAID[kind as keyof Lists] as
               | ((

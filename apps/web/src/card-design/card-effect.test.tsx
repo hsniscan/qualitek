@@ -15,6 +15,7 @@ const GENERAL = { id: 'general', label: null }
 const REST = { id: 'rest', label: null, tab: GENERAL }
 const PLACE = { id: 'place', label: named('Yeri'), tab: GENERAL }
 const NEW_TAB = { id: 'new-tab', label: named('Kontrol') }
+const PAPERS = { id: 'papers', label: named('Belge') }
 const NEW = { id: 'new', label: named('Ölçüler'), tab: GENERAL }
 const FIRST = { id: 'first', label: named('Gözle kontrol'), tab: NEW_TAB }
 const { tabs, boxes, fields } = EFFECT
@@ -71,15 +72,14 @@ describe('the summary', () => {
     )
   })
   it('names the boxes of a tab that was removed with it, and not once more; and tells it from an empty one', () => {
-    const papers = { id: 'papers', label: named('Belge') }
     const change = {
-      tabs: { ...tabs, removed: [NEW_TAB, papers] },
+      tabs: { ...tabs, removed: [NEW_TAB, PAPERS] },
       boxes: {
         ...boxes,
         moved: [
           { ...FIRST, tab: GENERAL, from: NEW_TAB, after: REST },
           { ...NEW, tab: GENERAL, from: NEW_TAB, after: FIRST },
-          { ...PLACE, from: papers, after: null },
+          { ...PLACE, from: PAPERS, after: null },
         ],
       },
     }
@@ -89,11 +89,15 @@ describe('the summary', () => {
       ...['Yeri değişen başlıklar', '“Yeri” başlığı Genel sekmesine geçer, en üstte durur.'],
       ...['Kalkanlar', 'Boş kaldığı için kalkan sekme: Belge.'],
     ])
-    // Its boxes were put elsewhere one by one: nothing was left in it when it was removed.
-    const elsewhere = { ...change, boxes }
-    expect(said(elsewhere, 'tr', { ...NOTHING_DONE, removed: new Set(['new-tab']) })[1]).toBe(
-      'Boş kaldığı için kalkan sekme: Kontrol, Belge.',
-    )
+    // Its box was put into another tab afterwards: they have removed it all the same, and that is told on its own.
+    const moved = [
+      { ...FIRST, tab: { id: 'power', label: named('Güç') }, from: NEW_TAB, after: null },
+    ]
+    const elsewhere = { ...change, boxes: { ...boxes, moved } }
+    const other = said(elsewhere, 'tr', { ...NOTHING_DONE, removed: new Set(['new-tab']) })
+    expect(other.slice(0, 3)).toEqual(['Kaldırılan sekme', 'Kontrol.', 'Yeri değişen başlıklar'])
+    expect(other[3]).toContain('Gözle kontrol')
+    expect(other[5]).toBe('Boş kaldığı için kalkan sekme: Belge.')
   })
   it('tells apart what is hidden, and what then has no column anywhere', () => {
     const hidden = [field('load'), field('speed'), field('vt_no')]

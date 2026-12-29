@@ -140,7 +140,7 @@ describe('"Sekme ekle"', () => {
       'Başlığın adını yazın.',
     )
     expect(await wrong('İlk başlığın adı', 'Ölçüler')).toBe(
-      'Bu sekme boş. Başlıklarından birinde en az bir bilgi seçin.',
+      'Bu sekmede hiç bilgi yok. Bir başlık ekleyin ya da başlıklarından birinde bilgi seçin.',
     )
     await choose('load')
     expect(alerts()).toBe('')
@@ -253,15 +253,29 @@ describe('the page of a tab that is there', () => {
       boxes: [{ id: POWER, label: 'Elektrik', fields: ['power'] }],
     })
   })
-  it('with nothing left in it is not kept: that is said', async () => {
+  it('with nothing left in its box is not kept: that is said', async () => {
+    await opened()
+    await press(EDIT('Belge'))
+    await press('Düzenle: Rapor')
+    await click(check('report'))
+    await press('Tamam')
+    await press('Tamam')
+    expect([pageTitle(), alerts()]).toEqual([
+      ...[
+        'Sekmeyi düzenle',
+        'Bu sekmede hiç bilgi yok. Bir başlık ekleyin ya da başlıklarından birinde bilgi seçin.',
+      ],
+    ])
+  })
+  it('with no box left is as they want it: the card says that it goes', async () => {
     await opened()
     await press(EDIT('Belge'))
     await press('Düzenle: Rapor')
     await press('Başlığı kaldır')
     await press('Tamam')
-    expect([pageTitle(), alerts()]).toEqual([
-      ...['Sekmeyi düzenle', 'Bu sekme boş. Başlıklarından birinde en az bir bilgi seçin.'],
-    ])
+    expect([pageTitle(), alerts()]).toEqual(['Kartı düzenle', ''])
+    const tabs = [...(panel()?.querySelectorAll('.card-tab-head') ?? [])].map(words)
+    expect(tabs.find((one) => one.includes('Belge sekmesi'))).toContain('Boş; kaydedince kalkar')
   })
   it('takes the second press on "Düzenle" for nothing on the page', async () => {
     await opened()
@@ -293,6 +307,17 @@ describe('"Vazgeç" on the page of a tab', () => {
     expect([question(), pageTitle()]).toEqual([null, 'Kartı düzenle'])
     expect([heads(), boxes()]).toEqual(before)
     expect([isOpen('Yeri'), focused()]).toEqual([false, 'Motor sekmesi'])
+  })
+  it('takes the second press on "Sil ve dön" for nothing on the card', async () => {
+    await opened()
+    await press(EDIT('Motor'))
+    write('Sekmenin adı', 'Makine')
+    await press('Vazgeç')
+    await click(buttonIn('Sil ve dön', question()))
+    expect(pageTitle()).toBe('Kartı düzenle')
+    expect(buttonIn(SWITCH('Yeri')).closest('[inert]')).not.toBeNull()
+    await later()
+    expect(buttonIn(SWITCH('Yeri')).closest('[inert]')).toBeNull()
   })
   it('asks where only a box was changed, too', async () => {
     await opened()

@@ -1,4 +1,4 @@
-import { newEditing } from './box-draft.ts'
+import { besideIn, newEditing } from './box-draft.ts'
 import type { CardDesk } from './card-desk.ts'
 import { stillChosen } from './card-draft.ts'
 import type { At, CardRun, CardSeen } from './card-state.ts'
@@ -70,8 +70,10 @@ export function createCardTabs(
     keepTab: () => {
       const now = settled()
       if (now === null) return
-      const { design, draft, chosen, key } = now
-      if (isBareTab(draft, key)) set({ said: { is: 'bare' } })
+      const { design, draft, tab, chosen, key } = now
+      // All its boxes were put elsewhere from here: the card says of it that it goes, and there is nothing to choose in.
+      const hasGone = tab !== null && !isNewTab(tab) && besideIn(draft, key, null).length === 0
+      if (isBareTab(draft, key) && !hasGone) set({ said: { is: 'bare' } })
       else toCard({ draft, chosen: stillChosen(design, draft, chosen) })
     },
     removeTab: () => {

@@ -170,6 +170,28 @@ describe('the page of a tab', () => {
     run.removeTab()
     expect(tabs(one)).toEqual(['general', nth('tab', 1), MOTOR])
   })
+  it('is left alone where all its boxes were put elsewhere from there: the card says that it goes', async () => {
+    const one = await start()
+    const { run } = one
+    run.editTab(nth('tab', 3), { name: 'Belge', called: 'Belge' })
+    run.edit(nth('box', 7), { name: 'Rapor', called: 'Rapor' })
+    run.change({ tab: 'general' })
+    run.keep()
+    run.keepTab()
+    expect([run.seen().stage, said(one)]).toEqual(['card', null])
+    expect(isChanged(run.seen())).toBe(true)
+    // Of a new one nothing would be left to see.
+    run.newTab()
+    run.changeTab({ name: 'Boş', first: { name: 'İlk', fields: ['load'] } })
+    run.addBox()
+    run.back()
+    const first = run.seen().draft?.tabs.at(-1)?.boxes[0]?.key ?? ''
+    run.edit(first, { name: 'İlk', called: '' })
+    run.change({ tab: 'general' })
+    run.keep()
+    run.keepTab()
+    expect([run.seen().stage, said(one)]).toEqual(['tab', { is: 'bare' }])
+  })
   it('removes one, but not where a box of it would meet another of its name', async () => {
     const one = await start()
     const { run } = one
@@ -241,6 +263,6 @@ describe('what is said of a tab', () => {
       words,
     )
     expect(text).toContain('Şu sekmelerde yaptığınız yeni karta taşınamadı: Motor, Belge.')
-    expect(saidText({ is: 'bare' }, words)).toContain('Bu sekme boş.')
+    expect(saidText({ is: 'bare' }, words)).toContain('Bu sekmede hiç bilgi yok.')
   })
 })
