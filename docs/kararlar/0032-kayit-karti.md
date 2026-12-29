@@ -204,6 +204,17 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 
 **Bozma testleri:** `write` hak sorulmadan gelirse Y1; adım sayfa yerine görünümle aranırsa ve iki tür aynı görünüm kimliğini alırsa Y3; çakışma satırı öteki görünüme işlenmezse Y5; okuma hatası eldeki kaydı silerse Y4; `own_links` yazılabilir gelirse Y1; kutu ayrılırken yazılmazsa Y4; kutunun kaydı yerine kartın o anki kaydı kullanılırsa Y6; onay sorulmazsa Y8; bütün bağlar `replace` ile gönderilirse Y11 düşmelidir.
 
+### 7b'nin deneme senaryosu
+
+1. TEST-001'de weld log'da bir kaynağın kartını açın, Weld date'e basın: kutu, tarih seçili açılır. Yeni tarihi yazıp Enter'a basın: yanında "Kaydedildi" yazar, tablodaki satır da hemen değişir.
+2. Tab ile sonraki değere geçin, bir şey yazıp Escape'e basın: yazdığınız bırakılır, kart açık kalır.
+3. Ctrl+Z'ye basın: kartta yazdığınız geri gelir. Sonra tabloda bir hücreye, ardından kartta bir değere yazın ve iki kez Ctrl+Z'ye basın: sondan başlayarak ikisi de geri alınır.
+4. WPS'in yanındaki kaleme basıp başka bir WPS seçin; WPS'in adına basınca ise kartı açılır.
+5. Isometric'e basın, açılan kartta bir değeri düzeltin, geri okuyla kaynağa dönün.
+6. NDT log'dan bir kaynağın kartını açıp Weld date'i değiştirin: tablo salt okunur, kart yazılır (163).
+7. Diameter'a harf yazın: yazdığınız kırmızı durur, altında nedeni yazar; hiçbir şey kaydolmaz.
+8. Telefonda bir değere dokunun: altta bölme açılır; telefonun geri tuşu önce bölmeyi, sonra kartı kapatır.
+
 ### 7b'nin bilinen sınırları
 
 - "Eski değeri yaz", tablonun yazabildiği hücrede eskisi gibi kişiyi o hücreye götürür; bağlı kayıtta, süzgece uymayan kayıtta ve sütunu olmayan alanda kart yazar ve değerin sekmesini açar.
