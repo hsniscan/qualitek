@@ -245,6 +245,22 @@ describe('what is typed over is what is drawn there', () => {
     expect(problemsOf(store)).toEqual([])
   })
 
+  it('a new value over what the other one has shown is written, and nobody is asked', async () => {
+    const one = await held({ size: 'S' })
+    const { store, server } = one
+    const cells = cellsOn(one, VIEW)
+    cellsOn(one, CARD)
+    const old = rowIn(one)
+    cells.commit(old, column('day'), { text: 'D2', isByKey: true })
+    await one.last().answer()
+    server.byOther('r1', { size: 'X' })
+    store.saw(CARD, server.rows(), store.turn())
+    cells.commit(old, column('size'), { text: 'Q', isByKey: true })
+    await answerAll(one)
+    expect(problemsOf(store)).toEqual([])
+    expect(stored(server, 'r1', 'size')).toBe('Q')
+  })
+
   it('a value of somebody else that nobody was shown is still asked about', async () => {
     const one = await held({ size: 'S' })
     const { store, server } = one
