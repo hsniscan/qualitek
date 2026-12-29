@@ -4,10 +4,10 @@ import { installDialogDouble } from '../../test/dialog-double.ts'
 import { column as columnOf } from '../../test/grid-fixtures.ts'
 // Loaded with the test: its first press need not wait for it.
 import '../../card/CardPanel.tsx'
-import { card, cardBeside, closeCard, inCard } from '../../card/test-beside.tsx'
+import { card, cardBeside, closeCard, inCard, treeInCard } from '../../card/test-beside.tsx'
+import { NEXT_WAIT_MS } from '../../card/use-card.ts'
 import '../row-menu/RowMenu.tsx'
 import { change, field, operation, page } from '../history/test-history.ts'
-import { besides, known, opened, show, step } from '../test-card.tsx'
 import {
   all,
   click,
@@ -79,7 +79,8 @@ const LATER: readonly GridView[] = [
 const NOTE = 1
 const LAST = 2
 const GUARD = 3
-const FIELD = ['', 'note', 'last', 'guard'] as const
+/** The last is in no column: it is written in the card only. */
+const FIELD = ['', 'note', 'last', 'guard', 'bark'] as const
 const SPACING = 28
 /** So many cells wait at most (typing.ts); what is typed behind them is not taken. */
 const MOST_CELLS = 21
@@ -87,7 +88,7 @@ const MOST_CELLS = 21
 const isLocked = (tree: number | null, column: number): boolean =>
   column === NOTE && tree !== null && tree % 3 === 1
 const writable = (tree: number): readonly string[] =>
-  isLocked(tree, NOTE) ? ['last', 'guard'] : ['note', 'last', 'guard']
+  isLocked(tree, NOTE) ? ['last', 'guard', 'bark'] : ['note', 'last', 'guard', 'bark']
 
 /** There is a guard for every text, also for half of one: whoever looks that up writes a wrong one. */
 const guard = (text: string): { readonly id: string; readonly label: string } => ({
@@ -161,6 +162,10 @@ interface Token {
   isBroken: boolean
   isDone: boolean
   isDropped: boolean
+  /** Typed in the card: what is said over the table is not about it. */
+  readonly isInCard?: true
+  /** Left in the card with Esc: it goes nowhere at all. */
+  isLeft?: true
 }
 interface Place {
   readonly row: number
@@ -197,6 +202,13 @@ function dice(seed: number): (sides: number) => number {
   }
 }
 
+/** What somebody does with a box that is open in the card. */
+const CARD_WAYS = [
+  ...['Enter', 'Tab', 'Escape', 'row', 'tab', 'link', 'close', 'anew', 'beside'],
+] as const
+/** How often each of them was done with a text in the box, in the runs together. */
+const inCards = new Map<string, number>()
+
 /** How often "Hücreye git" was pressed twice, and in the middle of a text, and a sheet by the touch that opened it. */
 const total = { goneTwice: 0, goneAgain: 0, held: 0, renewed: 0, renewedInText: 0 }
 
@@ -209,6 +221,8 @@ class Person {
   readonly #rollAgain: (sides: number) => number
   /** Of its own as well: when the table is read anew, and as what. */
   readonly #rollView: (sides: number) => number
+  /** Of its own as well: what is done in the card. */
+  readonly #rollCard: (sides: number) => number
   /** Of the columns there are now, the last to write in. */
   #end_: typeof LAST | typeof GUARD = GUARD
   /** They were in no cell of this table yet. */
@@ -249,6 +263,7 @@ class Person {
     rollUndo: (sides: number) => number,
     rollAgain: (sides: number) => number,
     rollView: (sides: number) => number,
+    rollCard: (sides: number) => number,
     order: number[],
     isKitThere: boolean,
     create: GridView['create'],
@@ -261,6 +276,7 @@ class Person {
     this.#rollUndo = rollUndo
     this.#rollAgain = rollAgain
     this.#rollView = rollView
+    this.#rollCard = rollCard
     this.#orders = [order]
     this.#everyOrder = [order]
     this.#isKitThere = isKitThere
@@ -396,6 +412,10 @@ class Person {
     return tokens.every((one) => one?.column === last?.column) ? last : undefined
   }
   #check(): void {
+    const left = this.#tokens.filter(({ isLeft }) => isLeft === true)
+    const known = left.length === 0 ? '' : JSON.stringify([this.#woods.sent, this.#listed()])
+    for (const { text } of left)
+      if (known.includes(text)) this.#fail(`${text} was left with Esc, and is saved or listed`)
     for (const asked of this.#names.texts) {
       const token = this.#last(asked)
       if (token?.column !== GUARD) this.#fail(`${asked} was looked up: nobody typed that there`)
@@ -904,7 +924,6 @@ class Person {
     const buttons = all('.grid-card-open')
     const button = buttons[this.#roll(buttons.length + 1)]
     this.#note(button === undefined ? 'the card, by the key' : 'the card, by its button')
-    const { length } = opened
     if (button === undefined) press('Enter', { ctrlKey: true })
     else {
       hand('pointerdown', button)
@@ -914,28 +933,176 @@ class Person {
       this.#chose()
       // The press has let go of what waited for its cell, and that is said.
       this.#waits = null
-      if (opened.length === length) this.#fail('the card has not opened')
     }
     this.#look()
     await settle()
     this.#look()
-    if (opened.length === length) return
+    if (card() === null) {
+      if (button !== undefined) this.#fail('the card has not opened')
+      return
+    }
     if (box() !== null) this.#fail('the cell is still open beside the card')
-    for (let steps = this.#roll(4); steps > 0; steps -= 1) {
-      const way = this.#roll(3) === 0 ? 'up' : 'down'
-      const canGo = known()?.[way === 'up' ? 'onUp' : 'onDown'] != null
-      this.#note(`  ${way} from the card${canGo ? '' : ', and there is no such row'}`)
-      step(way)
-      if (canGo) this.#chose()
-      if (document.activeElement !== query(`#${way}`)) this.#fail('the focus has left the card')
-      this.#look()
-      await this.#happens()
+    // Most of the time what writing takes has come by then.
+    if (!this.#isKitThere && this.#rollCard(4) > 0) {
+      await this.#one(4)
+      await settle()
       this.#look()
     }
-    show(null)
+    for (let steps = this.#roll(4); steps > 0 && card() !== null; steps -= 1) {
+      await this.#writeInCard()
+      if (card() !== null && this.#rollCard(2) === 0) await this.#stepInCard()
+      this.#look()
+      await this.#one(this.#roll(13))
+      await settle()
+      this.#look()
+    }
+    if (card() !== null) {
+      const button_ = inCard('Kartı kapat')
+      act(() => {
+        button_.focus()
+      })
+      await closeCard()
+    }
+    if (this.#isNew && this.#cell() !== null) this.#chose()
     const back = this.#cell() ?? query('[role="grid"]')
     if (document.activeElement !== back) this.#fail('the card has not led them back')
     this.#look()
+  }
+  /** To the row beside, if the card is of a row of the table. */
+  async #stepInCard(isFocused = true): Promise<void> {
+    const name = this.#rollCard(3) === 0 ? 'Önceki kayıt' : 'Sonraki kayıt'
+    const button = card()?.querySelector<HTMLElement>(`button[aria-label="${name}"]`)
+    if (button == null) return
+    const canGo = button.ariaDisabled !== 'true'
+    this.#note(`  ${name}${canGo ? '' : ', and there is no such row'}`)
+    if (isFocused)
+      act(() => {
+        button.focus()
+      })
+    click(button)
+    if (canGo) this.#chose()
+    await settle()
+    if (isFocused && card()?.contains(document.activeElement) !== true)
+      this.#fail('the focus has left the card')
+  }
+  /**
+   * A value of the card is pressed and typed over (decision 0032, "Parça Y"), and then they do anything at all: what they
+   * have typed is at the server in the tree the card showed them, or waits, or is listed; unless they left it with Esc.
+   */
+  async #writeInCard(): Promise<void> {
+    // The record they have gone on to is read a moment later.
+    act(() => {
+      vi.advanceTimersByTime(NEXT_WAIT_MS)
+    })
+    await settle()
+    const values = [...(card()?.querySelectorAll<HTMLElement>('button[data-value]') ?? [])]
+    const button = values[this.#rollCard(Math.max(1, values.length))]
+    // Read again, or nobody writes for now.
+    if (button === undefined) return
+    const { value: path = '' } = button.dataset
+    act(() => {
+      button.focus()
+    })
+    click(button)
+    if (card()?.contains(box()) !== true) this.#fail(`the value ${path} has not opened`)
+    await this.#typeInCard(path)
+  }
+  async #typeInCard(path: string): Promise<void> {
+    const tree = treeInCard()
+    const column = FIELD.findIndex((one) => one === path)
+    if (tree === null || column < 0) this.#fail(`${path} is open on no tree`)
+    const text = `M${String(this.#tokens.length + 1).padStart(3, '0')}Z`
+    const token: Token = {
+      ...{ text, trees: [tree], column, said: [], isInCard: true },
+      ...{ isBroken: false, isDone: true, isDropped: false },
+    }
+    this.#tokens.push(token)
+    this.#note(`  ${text} in the card, for ${path} of tree ${String(tree)}`)
+    if (this.#rollCard(5) === 0) {
+      const other = (['note', 'last', 'bark'] as const)[this.#rollCard(3)] ?? 'note'
+      this.#note(`  somebody else writes ${other} there`)
+      this.#woods.byOther(tree, { [other]: `other ${text.slice(1, -1)}` })
+    }
+    typeInto(text)
+    if (this.#rollCard(2) === 0) {
+      await this.#one(this.#roll(13))
+      await settle()
+      this.#look()
+      const own = card()?.contains(box()) === true ? box() : null
+      if (own === null) {
+        this.#note('  its box has gone')
+        this.#isKept(token)
+        return
+      }
+      if (own.value !== text) this.#fail(`${text} has gone from its box`)
+    }
+    const way = CARD_WAYS[this.#rollCard(CARD_WAYS.length)] ?? 'Enter'
+    this.#note(`  ${way}`)
+    inCards.set(way, (inCards.get(way) ?? 0) + 1)
+    if (way === 'Escape') [token.isDropped, token.isLeft] = [true, true]
+    await this.#leaveBox(way)
+    await settle()
+    if (way !== 'Escape') this.#isKept(token)
+    this.#look()
+    // Tab has led on to the next value.
+    const next = card()?.querySelector<HTMLElement>('.record-edit')?.dataset['value']
+    if (next !== undefined) await this.#typeInCard(next)
+    else if (this.#rollCard(6) === 0) await this.#undo()
+  }
+  async #leaveBox(way: (typeof CARD_WAYS)[number]): Promise<void> {
+    // Half of the presses leave the focus in the box, as a screen reader does it: nothing but the card writes it then.
+    const isFocused = this.#rollCard(2) === 0
+    const pressed = (element: HTMLElement | null | undefined): void => {
+      if (element == null) return
+      if (isFocused)
+        act(() => {
+          element.focus()
+        })
+      click(element)
+    }
+    if (way === 'Enter' || way === 'Tab' || way === 'Escape') {
+      press(way)
+      await settle()
+      if (card()?.contains(document.activeElement) !== true)
+        this.#fail(`${way} has led out of the card`)
+    } else if (way === 'row') {
+      const rows = [
+        ...query('.grid-body').querySelectorAll<HTMLElement>(':scope > [data-row]:not(.is-new)'),
+      ]
+      const row = this.#rowOf(rows[this.#rollCard(Math.max(1, rows.length))] ?? null)
+      if (row >= 0) await this.#press(row, LAST, 'mouse')
+    } else if (way === 'tab') {
+      const tabs = (): HTMLElement[] => [
+        ...(card()?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
+      ]
+      pressed(tabs().at(-1))
+      await settle()
+      if (box() !== null) this.#fail('the box is open on another tab')
+      pressed(tabs()[0])
+    } else if (way === 'link') pressed(card()?.querySelector<HTMLElement>('a.record-link'))
+    else if (way === 'close') await closeCard()
+    else if (way === 'anew') await this.#renewed(false, true)
+    else {
+      await this.#stepInCard(isFocused)
+      // A linked record has no row beside it, nor has the last one, and the card waits for one that is on its way.
+      if (card()?.contains(box()) !== true) return
+      this.#note('  still in the box: Enter')
+      press('Enter')
+    }
+  }
+  /** The texts of the cells that were not saved. */
+  #listed(): readonly string[] {
+    const { problems } = this.#woods.writes.seen()
+    return problems.flatMap(({ cells }) => cells.map(({ text }) => text))
+  }
+  /** At the server in this tree, waiting for it, or listed. */
+  #isKept({ text, trees, column }: Token): void {
+    const { cellAt } = this.#woods.writes.seen()
+    const field = FIELD[column] ?? ''
+    const isSaved = this.#woods.rowAtServer(trees[0] ?? -1).values[field] === text
+    const isWaiting = cellAt(`tree-${String(trees[0])}`, { field })?.text === text
+    if (!isSaved && !isWaiting && !this.#listed().includes(text))
+      this.#fail(`${text} of the card is nowhere`)
   }
 
   /**
@@ -1088,7 +1255,7 @@ class Person {
    * Somebody else has changed the rights, or a column (decision 0031, section 6): the table goes, whatever the person is
    * doing in it, and another one comes in its place. They are in no cell of that.
    */
-  async #renewed(isInText = false): Promise<void> {
+  async #renewed(isInText = false, isInCard = false): Promise<void> {
     const next = LATER[this.#rollView(LATER.length)] ?? VIEW
     this.#note(`the table is read anew, with ${String(next.columns.length)} columns`)
     total[isInText ? 'renewedInText' : 'renewed'] += 1
@@ -1116,7 +1283,7 @@ class Person {
     if (this.#create !== undefined) scrollBy({ top: 0 })
     this.#look()
     // Whoever was elsewhere goes on with a press.
-    if (!wasIn && !isInText) await this.#click()
+    if (!wasIn && !isInText && !isInCard) await this.#click()
   }
 
   /** What nobody in the table has asked for. */
@@ -1230,6 +1397,7 @@ class Person {
     if (isPutRight === 0) await this.#loseAndGo()
     else if (isPutRight < 3) await this.#go()
     if (this.#rollUndo(8) === 0) await this.#menu()
+    if (this.#isBesideCard && this.#rollCard(6) === 0) await this.#card()
     const what = this.#roll(30)
     if (what > 27) await this.#history()
     else if (what === 20) await this.#go()
@@ -1282,9 +1450,7 @@ class Person {
     await settle()
     this.#check()
     const saved = this.#woods.sent.flatMap(({ changes }) => Object.values(changes).map(textOf))
-    const listed = this.#woods.writes
-      .seen()
-      .problems.flatMap(({ cells }) => cells.map(({ text }) => text))
+    const listed = this.#listed()
     for (const [i, token] of this.#tokens.entries()) {
       const { text, trees, column, said } = token
       const isOver = this.#tokens
@@ -1298,9 +1464,10 @@ class Person {
         isOver ||
         open.includes(text) ||
         listed.some((one) => one !== '' && (text.startsWith(one) || one.includes(text))) ||
-        said.some(
-          (one) => one.includes(text) || /“[^”]*M|Hiçbir hücrede|alınm|yükleniyordu/.test(one),
-        )
+        (token.isInCard !== true &&
+          said.some(
+            (one) => one.includes(text) || /“[^”]*M|Hiçbir hücrede|alınm|yükleniyordu/.test(one),
+          ))
       if (!isKnown) this.#fail(`${text} is nowhere, and nothing was said`)
     }
   }
@@ -1338,7 +1505,7 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       ...{ view: hasNewRow ? { ...VIEW, create } : VIEW },
       refusesNew: () => ({ code: 'key_taken' }),
       ...(isKitThere ? {} : { kitLater: true }),
-      ...(isBesideCard ? besides : cardBeside({ ask: read })),
+      ...cardBeside({ ask: read, ...(isBesideCard ? { rowOf: (n) => woods.rowAtServer(n) } : {}) }),
       panel: {
         ...{ wasInRef: { current: null }, looseRef: { current: null } },
       },
@@ -1359,6 +1526,7 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       dice(seed + 500),
       dice(seed + 900),
       dice(seed + 1_300),
+      dice(seed + 1_700),
       order,
       isKitThere,
       hasNewRow ? create : undefined,
@@ -1380,4 +1548,7 @@ describe('typing goes whole to the cells it is for, or nowhere from where it was
       if (Object.values(total).includes(0)) throw new Error(JSON.stringify(total))
     },
   )
+  it.skipIf(RUNS < 24)('and a box of the card was left in every way there is', () => {
+    expect(CARD_WAYS.filter((way) => !inCards.has(way))).toEqual([])
+  })
 })
