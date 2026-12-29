@@ -718,6 +718,7 @@ Görünüm, kullanıcının gördüğü bir ekrandır ve sekiz tipten biridir. E
 - Dörtten çok öğesi ve kişinin gördüğü birden çok alanı olan grup kendi sekmesidir; adını bölümünden alır ve yalnız değeri olan satırları çizilir. `editable_by: []` yazan alan, programın başka bir değerin yanına yazdığı alandır ve satırı dolu saydırmaz.
 - Başka modülün eklediği alanlar (`extensions`) modülün adını taşıyan bölümdür. Bir türün iki `detail` görünümü varsa kimliği alfabede önce gelen okunur.
 - Hesaplanan, toplanan, durum ve adım alanları o parça çalışana kadar, dosya ve fotoğraf 5-7'ye kadar kartta yoktur. `visible_when` koşulu o kayıtta sağlanmayan alan çizilmez.
+- Neyin düzeltilebildiği `detail` görünümünde yazılmaz: kişinin rolünden ve alanın tanımından (`editable_by`) gelir, tablonun hücresindeki hesabın aynısıdır. Tablosu olmayan ya da tabloda sütunu bulunmayan alan da kartta düzeltilebilir. Kartın cevabında alan, tablodaki sütun gibi `write` taşır; aynı alan yalnız kendi kutusunda taşır, başlıkta ve "Bu kaydın bağlandıkları" kutusunda taşımaz. Arşivlenmiş projede hiçbiri yoktur.
 
 **Bölümün açıklaması.** Görünüm isteğe bağlı bir `description` taşır: o bölümde ne görüldüğünü ve ne yapıldığını söyleyen bir ya da iki kısa cümle. Projenin bütün dillerinde yazılır, her dilde en çok 300 karakterdir ve boş olamaz.
 

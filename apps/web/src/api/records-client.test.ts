@@ -440,6 +440,32 @@ describe('a card', () => {
     expect(await client.card(PROJECT_1, 'sample_thing')).toEqual({ ok: true, data: CARD })
   })
 
+  it('says what is written into a field as a table does, and only in the box of the field', async () => {
+    const write = { field: 'sample_part', slot: 1, link: true, required: false, within: ['area'] }
+    const field = { path: 'sample_part[1]', label: {}, type: 'link' }
+    const typed = { ...field, write }
+    const boxesOf = (own: object, other: object): readonly object[] => {
+      const box = (id: string): object => ({ id, label: null })
+      return [
+        { kind: 'facts', ...box('rest'), fields: [own] },
+        { kind: 'places', ...box('p'), field: 'sample_part', fields: [own], through: [other] },
+        { kind: 'links', ...box('l'), fields: [{ ...own, through: [other] }] },
+        { kind: 'group', ...box('g'), group: 'ends', columns: [own], rows: [] },
+        { kind: 'rows', ...box('r'), field: 'log', columns: [other] },
+      ]
+    }
+    const cardWith = (own: object, other: object): object => ({
+      ...CARD,
+      header: { fields: [other] },
+      tabs: [{ id: 'general', label: null, boxes: boxesOf(own, other) }],
+    })
+    const url = `GET /api/projects/${PROJECT_1}/cards/sample_thing`
+    const told = await clientOf(url, cardWith(typed, typed)).card(PROJECT_1, 'sample_thing')
+    expect(told).toEqual({ ok: true, data: cardWith(typed, field) })
+    const wrong = cardWith({ ...field, write: { field: 'sample_part' } }, field)
+    expect((await clientOf(url, wrong).card(PROJECT_1, 'sample_thing')).ok).toBe(false)
+  })
+
   it('is no card with a box nobody knows here', async () => {
     const tabs = [{ id: 'general', label: null, boxes: [{ kind: 'map', id: 'm', label: null }] }]
     const client = clientOf(`GET /api/projects/${PROJECT_1}/cards/sample_thing`, { ...CARD, tabs })
