@@ -8,8 +8,7 @@ import type {
   StandingColumn,
   TableDesign,
 } from '../api/views-client.ts'
-import { askPatiently } from '../modules/patience.ts'
-import { askSurely } from '../modules/sure-request.ts'
+import { createAgreedChange, type Request } from './agreed-change.ts'
 import { AS_IT_IS, createArranging } from './arranging.ts'
 import { createArchiveReader } from './archive-reading.ts'
 import {
@@ -21,7 +20,7 @@ import {
   wrongThere,
 } from './column-draft.ts'
 import { createColumnReader } from './column-reading.ts'
-import { createDesk, MOST_AGAIN } from './design-desk.ts'
+import { createDesk } from './design-desk.ts'
 import {
   ARCHIVED,
   isOfName,
@@ -40,26 +39,13 @@ import { layoutAfter, movedPaths } from './layout-draft.ts'
 import { openedTo, rightsIn, stillOpen } from './opening.ts'
 import { createTakeBack } from './take-back.ts'
 
-// What "Tabloyu düzenle" does, without its looks (decision 0031, sections 2, 3 and 5). A change goes out twice: first to
-// ask what it does, then, once the person has read that, to be done. Nothing is written by the first. What is agreed to
-// is what was read: a definition that has become another one meanwhile brings them back to the summary, never past it.
-// It is one and the same way for every kind of change.
+// What "Tabloyu düzenle" does, without its looks (decision 0031, sections 2, 3 and 5). Every kind of change goes one and
+// the same way: it is asked what it does, that is read, and it is agreed to (agreed-change.ts). Here is what a change of a
+// table is, and what is shown of it.
 
 type Label = Readonly<Record<string, string>>
 
-/** What was asked about, and is agreed to: sent again as it is, it is the same request. */
-interface Asked {
-  readonly id: string
-  readonly baseVersionId: string
-  readonly change: Change
-  /** Of another name: the one of before, as the summary has it. */
-  readonly old: Label | null
-  /** Of another arrangement: of how many columns it is, as the summary has it. */
-  readonly counts: LayoutCounts | undefined
-}
-const isSame = (one: Change, other: Change): boolean =>
-  JSON.stringify(one) === JSON.stringify(other)
-
+type Effect = NonNullable<DesignSeen['effect']>
 type Wrong = Extract<Said, { readonly is: 'wrong' }>
 const SAME_NAME: Wrong = { is: 'wrong', wrong: { at: 'label', rule: 'same' } }
 /** What is on its way once it was agreed to, and what was done then. */
@@ -77,8 +63,9 @@ const DONE = {
   restore: 'restored',
   arrange: 'arranged',
 } as const
-const countsOf = (effect: NonNullable<DesignSeen['effect']>): LayoutCounts | undefined => {
-  if (!('kind' in effect) || effect.kind !== 'arrange') return undefined
+/** Of another arrangement: of how many columns it is, as the summary has it. */
+const countsOf = (effect: Effect | null): LayoutCounts | undefined => {
+  if (effect === null || !('kind' in effect) || effect.kind !== 'arrange') return undefined
   const { moved, hidden, shown } = effect
   return { moved: moved.length, hidden: hidden.length, shown: shown.length }
 }
@@ -111,7 +98,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
   const desk = createDesk(options, (last) => {
     takeBack.wasRead(last)
   })
-  const { seen, set, turnTo, isOpen, read, shut, leave, watched } = desk
+  const { seen, set, turnTo, read } = desk
   const takeBack = createTakeBack(desk, options)
   /** They are led back to the list, which has been read by then, and the table under it is read as well. */
   const isGone = (): void => {
@@ -121,7 +108,6 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
   }
   const readColumn = createColumnReader(desk, options, isGone)
   const readArchive = createArchiveReader(desk, options)
-  let asked: Asked | null = null
 
   /** The page a change is described on. */
   const pageOf = ({ is }: Change): Stage => {
@@ -189,19 +175,18 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       : everywhere(change.label)
   }
 
-  const finish = (
-    done: AppliedColumn,
-    { change, old, counts }: Pick<Asked, 'change' | 'old' | 'counts'>,
-  ): void => {
+  const finish = (done: AppliedColumn, change: Change, effect: Effect | null): void => {
     const { id: patchId, field, at: when } = done
     const { design, added, from } = seen()
     const { is } = change
     const label = labelOf(change)
+    // Of another name: the one of before, as the summary has it.
+    const old = effect !== null && isOfName(effect) ? effect.was : null
+    const counts = countsOf(effect)
     const undo = { patchId, is, label, was: old, counts, at: when, isUsed: false }
     const isGoneNow = is === 'archive' && added === field
     const moved =
       is === 'arrange' && design !== null ? { moved: movedPaths(design.layout, change) } : {}
-    asked = null
     turnTo('list', {
       ...{ draft: EMPTY_DRAFT, open: [], effect: null, column: null, isUnsettled: false },
       ...{ archive: null, returning: null, arranging: null },
@@ -215,7 +200,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
   }
 
   const send = (
-    { id, baseVersionId, change }: Omit<Asked, 'old' | 'counts'>,
+    { id, baseVersionId, change }: Request<Change>,
     confirmed: boolean,
   ): Promise<ApiResult<AddedColumn | RenamedColumn | StandingColumn | ArrangedColumns>> => {
     const what = { id, baseVersionId, confirmed }
@@ -282,77 +267,41 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     return null
   }
 
-  /** What it does, of the definition as it is by now. `isAgain`: they were shown another summary before. */
-  const ask = async (wanted: Change, isAgain: boolean): Promise<void> => {
-    let change = wanted
-    let id = asked !== null && isSame(asked.change, change) ? asked.id : crypto.randomUUID()
-    for (let left = MOST_AGAIN; ; left -= 1) {
-      const { design } = seen()
-      const now = design && changeNow(change, design)
-      if (now === null) return
-      if (!isSame(now, change)) id = crypto.randomUUID()
-      change = now
-      const baseVersionId = versionOf(change)
-      if (baseVersionId === null) return
-      const what = { id, baseVersionId, change }
-      const result = await askPatiently(
-        watched(() => send(what, false)),
-        isOpen,
-      )
-      if (result === null) return
-      if (desk.isRefusedAll()) {
-        shut()
-        return
-      }
-      if (result.ok) {
-        // It was done after all, by a request whose answer was lost.
-        if (result.data.result === 'applied') {
-          finish(result.data.change, { change, old: asked?.old ?? null, counts: asked?.counts })
-          return
-        }
-        const { effect } = result.data
-        const { arranging: held, open: wantedOpen } = seen()
-        const isOfNew = change.is === 'add' && !('kind' in effect)
-        const { open, lost } = stillOpen(wantedOpen, isOfNew ? (effect.outside ?? []) : [])
-        const said: Said | null = held?.isCarried === true ? { is: 'carried' } : null
-        // Without what cannot be opened any more it is another request.
-        const less =
-          change.is === 'add' && lost.length > 0
-            ? { id: crypto.randomUUID(), change: { ...change, open: rightsIn(open) } }
-            : {}
-        const again: Said | null = isAgain ? { is: 'again' } : said
-        asked = {
-          ...what,
-          ...less,
-          old: isOfName(effect) ? effect.was : null,
-          counts: countsOf(effect),
-        }
-        turnTo('effect', {
-          ...{ effect, open },
-          said: lost.length === 0 ? again : { is: 'unopened', roles: lost, isAgain },
-          arranging: held && { ...held, isCarried: false },
-        })
-        // The summary says in how many records it is filled in.
-        if (change.is === 'archive') fillPage()
-        return
-      }
-      const { error } = result
-      if (error.code === 'person_changed') {
-        leave()
-        return
-      }
-      if (error.code !== 'definition_changed' || left === 0) {
-        refused(error, 'asking', change)
-        return
-      }
-      const read = await readFor(change)
-      if (read === null) return
-      if (!read.ok) {
-        refused(read.error, 'asking', change)
-        return
-      }
-    }
+  const showEffect = (change: Change, effect: Effect, isAgain: boolean): void => {
+    const { arranging: held, open: wantedOpen } = seen()
+    const isOfNew = change.is === 'add' && !('kind' in effect)
+    const { open, lost } = stillOpen(wantedOpen, isOfNew ? (effect.outside ?? []) : [])
+    const said: Said | null = held?.isCarried === true ? { is: 'carried' } : null
+    // Without what cannot be opened any more it is another request.
+    if (change.is === 'add' && lost.length > 0) agreed.amend({ ...change, open: rightsIn(open) })
+    const again: Said | null = isAgain ? { is: 'again' } : said
+    turnTo('effect', {
+      ...{ effect, open },
+      said: lost.length === 0 ? again : { is: 'unopened', roles: lost, isAgain },
+      arranging: held && { ...held, isCarried: false },
+    })
+    // The summary says in how many records it is filled in.
+    if (change.is === 'archive') fillPage()
   }
+
+  const agreed = createAgreedChange<Change, Effect, AppliedColumn>({
+    ...{ desk, send, finish, read: readFor, show: showEffect },
+    now: (wanted) => {
+      const { design } = seen()
+      const change = design && changeNow(wanted, design)
+      const baseVersionId = change && versionOf(change)
+      return change === null || baseVersionId === null ? null : { change, baseVersionId }
+    },
+    refused: (error, change, isAgreed) => {
+      refused(error, isAgreed ? SAVING[change.is] : 'asking', change)
+    },
+    // The column is as it was when it was asked about: what cannot be opened any more the summary says anew.
+    isShownAnew: ({ code }, { is }) => is === 'add' && code === 'validation_failed',
+    unknown: ({ is }) => {
+      const said: Said = { is: 'unknown', by: SAVING[is] }
+      set({ work: null, isWaiting: false, isUnsettled: true, said })
+    },
+  })
 
   /** What is asked for on the page they are on; what is wrong with it is said there. */
   const described = (): Change | Wrong | null => {
@@ -400,7 +349,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       return
     }
     const what = described()
-    if (what?.is === 'rename') await ask(what, false)
+    if (what?.is === 'rename') await agreed.ask(what)
     else set({ work: null, isWaiting: false, said: what?.is === 'wrong' ? what : null })
   }
 
@@ -413,7 +362,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
 
   const askFor = (change: Change): void => {
     set({ work: 'asking', said: null })
-    void ask(change, false)
+    void agreed.ask(change)
   }
   const next = (): void => {
     if (seen().work !== null) return
@@ -439,43 +388,6 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     // Back on the form they are at its top.
     if (what.is === 'add') set({ from: null })
     askFor(what)
-  }
-
-  const save = async (what: Asked): Promise<void> => {
-    const { change } = what
-    const by = SAVING[change.is]
-    const outcome = await askSurely(
-      watched(() => send(what, true)),
-      seen().isUnsettled,
-    )
-    if (!isOpen()) return
-    if (desk.isRefusedAll()) {
-      shut(outcome.is === 'unknown')
-    } else if (outcome.is === 'unknown') {
-      const said: Said = { is: 'unknown', by }
-      set({ work: null, isWaiting: false, isUnsettled: true, said })
-    } else if (outcome.is === 'session') {
-      set({ work: null, isWaiting: false, isUnsettled: outcome.mayBeDone })
-      // That nobody is signed in whoever draws the page has heard as well.
-      if (outcome.whose === 'other') leave()
-    } else if (outcome.is === 'done') {
-      if (outcome.data.result === 'applied') finish(outcome.data.change, what)
-    } else {
-      set({ isUnsettled: false })
-      // The column is as it was when it was asked about: what cannot be opened any more the summary says anew.
-      if (change.is === 'add' && outcome.error.code === 'validation_failed') {
-        await ask(change, true)
-        return
-      }
-      if (outcome.error.code !== 'definition_changed') {
-        refused(outcome.error, by, change)
-        return
-      }
-      const now = await readFor(change)
-      if (now === null) return
-      if (now.ok) await ask(change, true)
-      else refused(now.error, by, change)
-    }
   }
 
   /** Nobody knew what became of what was sent last: the table and the list say it. */
@@ -535,11 +447,11 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       const { stage, work, effect, open: before, isUnsettled } = seen()
       // While it is on its way, or nobody knows whether it was done, another choice would be a second column.
       if (stage !== 'effect' || work !== null || isUnsettled) return
-      if (asked?.change.is !== 'add' || effect === null || 'kind' in effect) return
+      const change = agreed.change()
+      if (change?.is !== 'add' || effect === null || 'kind' in effect) return
       const open = openedTo(before, effect.outside ?? [], role, may)
       if (open === before) return
-      const change = { ...asked.change, open: rightsIn(open) }
-      asked = { ...asked, id: crypto.randomUUID(), change }
+      agreed.amend({ ...change, open: rightsIn(open) })
       set({ open, said: null })
     },
     show,
@@ -593,24 +505,26 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     next,
     agree: () => {
       const { stage, work, isShut } = seen()
-      if (stage !== 'effect' || work !== null || isShut || asked === null) return
-      set({ work: SAVING[asked.change.is], said: null })
-      void save(asked)
+      const change = agreed.change()
+      if (stage !== 'effect' || work !== null || isShut || change === null) return
+      set({ work: SAVING[change.is], said: null })
+      void agreed.agree()
     },
     back: () => {
       const { stage, work, isUnsettled } = seen()
+      const change = agreed.change()
       // It may have been done: another name would be a second change.
       if (work !== null || isUnsettled) return
       if (stage === 'lists') turnTo('form', { picking: null, from: LISTS })
       else if (stage === 'name') {
         turnTo('archived', { returning: null })
         if (desk.isMissed()) void readArchive()
-      } else if (stage === 'effect' && asked !== null) toPage(asked.change)
+      } else if (stage === 'effect' && change !== null) toPage(change)
     },
     drop: () => {
       const { work, isUnsettled: wasUnsettled, isShut, archive, design, from } = seen()
       if (work !== null) return
-      asked = null
+      agreed.forget()
       turnTo('list', {
         ...{ draft: EMPTY_DRAFT, picking: null, open: [] },
         ...{ effect: null, column: null, isUnsettled: false },
