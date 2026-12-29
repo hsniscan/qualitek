@@ -159,6 +159,22 @@ describe('where they go', () => {
     await click(item('Öteki bilgiler'))
     expect(panel()?.querySelector('[role="menu"]')).not.toBeNull()
   })
+  it('takes the second press on "Taşı" for nothing else, and shows that it does', async () => {
+    await openSite()
+    await openPanel()
+    await choose('load')
+    await click(buttonIn('Taşı'))
+    // What lies over the button by now.
+    await click(panel()?.querySelector<HTMLElement>('.card-where-behind') ?? document.body)
+    expect(item('Yapım').getAttribute('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(item('Yeri'))
+    await click(item('Yapım'))
+    expect(boxes()[1]).toBe('Yapım: built maker')
+    await later()
+    expect(item('Yapım').getAttribute('aria-disabled')).toBe('false')
+    await click(item('Yapım'))
+    expect(boxes()[1]).toBe('Yapım: built maker load')
+  })
   it('is gone through with the keyboard, and closed without closing the panel', async () => {
     await openSite()
     await openPanel()

@@ -10,6 +10,8 @@ export interface WhereListProps {
   readonly design: CardDesign
   readonly draft: CardDraft
   readonly chosen: readonly string[]
+  /** For a moment nothing is taken: the list has come to lie where something else was pressed. */
+  readonly isQuiet: boolean
   readonly onMove: (box: string) => void
   /** Into a new box of this tab; null: of a new one. */
   readonly onNew: (tab: string | null) => void
@@ -26,13 +28,13 @@ function placeAfter(key: string, at: number, length: number): number | null {
 
 /** "4 alan hangi başlığın altına taşınsın?": every box that takes them, tab by tab, a new one in each, and a new tab. */
 export function WhereList(props: WhereListProps): ReactElement {
-  const { locale, design, draft, chosen, onMove, onNew, onClose } = props
+  const { locale, design, draft, chosen, isQuiet, onMove, onNew, onClose } = props
   const say = sayCardDesign(locale)
   const id = useId()
   const part = (name: string | number): string => `${id}-${String(name)}`
   const listRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>('button:not([aria-disabled="true"])')?.focus()
+    listRef.current?.querySelector<HTMLElement>('button:not(.is-here)')?.focus()
   }, [])
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Tab') {
@@ -50,7 +52,12 @@ export function WhereList(props: WhereListProps): ReactElement {
   return (
     <>
       {/* A press anywhere else closes the list, and does nothing else. */}
-      <div className="card-where-behind" onClick={onClose} />
+      <div
+        className="card-where-behind"
+        onClick={() => {
+          if (!isQuiet) onClose()
+        }}
+      />
       <div
         ref={listRef}
         role="menu"
@@ -73,7 +80,8 @@ export function WhereList(props: WhereListProps): ReactElement {
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
-                aria-disabled={!box.takes}
+                className={box.takes ? undefined : 'is-here'}
+                aria-disabled={isQuiet || !box.takes}
                 onClick={() => {
                   if (box.takes) onMove(box.key)
                 }}
@@ -94,6 +102,7 @@ export function WhereList(props: WhereListProps): ReactElement {
               role="menuitem"
               tabIndex={-1}
               className="is-new"
+              aria-disabled={isQuiet}
               onClick={() => {
                 onNew(tab.key)
               }}
@@ -109,6 +118,7 @@ export function WhereList(props: WhereListProps): ReactElement {
           role="menuitem"
           tabIndex={-1}
           className="is-new is-tab"
+          aria-disabled={isQuiet}
           onClick={() => {
             onNew(null)
           }}
