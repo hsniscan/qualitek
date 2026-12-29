@@ -184,6 +184,20 @@ describe('its name', () => {
     const own = page(PLACE, 'Yeri', { tab: CHECKS }, draft)
     expect(wrongEditing(DESIGN, draft, own)).toEqual({ at: 'box', rule: 'same' })
   })
+  it('is refused where it comes beside one that is called so by everybody, and not where it stays', () => {
+    const tabs = DESIGN.tabs.map((tab) => ({
+      ...tab,
+      boxes: tab.boxes.map((one) =>
+        one.id === CHECK_BOX ? { ...one, label: named('Yeri') } : one,
+      ),
+    }))
+    const design = { ...DESIGN, tabs }
+    const wrong = (part: EditingPart): unknown =>
+      wrongEditing(design, START, page(PLACE, 'Yeri', part))
+    expect(wrong({ tab: CHECKS })).toEqual({ at: 'box', rule: 'same' })
+    expect(wrong({ tab: CHECKS, name: 'Konum' })).toBeNull()
+    expect(wrong({ isOff: true })).toBeNull()
+  })
 })
 
 describe('a new one', () => {

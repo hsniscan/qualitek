@@ -207,6 +207,8 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
     setIsTabAsked(false)
     setTold('')
     landing.current = tab?.key ?? null
+    // As below "Sekmeyi kaldır": what of the card lies under the button now is not meant.
+    setIsStill(true)
     run.back()
   }
   /** Back to where the box is that they came from. */

@@ -211,9 +211,12 @@ export function wrongEditing(
     const wrong = wrongAmong('box', name, others)
     if (wrong !== null) return wrong
   } else {
-    // It keeps its name; one beside it that was given the same here cannot.
+    // It keeps its name; one beside it that was given the same here cannot, nor can it come beside one that has it.
     const own = namesOf(told, { id: editing.key, name })
-    const given = beside.filter((box) => box.name !== null).flatMap((box) => namesOf(told, box))
+    const isComing = editing.key !== null && tabWith(draft, editing.key)?.key !== editing.tab
+    const given = beside
+      .filter((box) => isComing || box.name !== null)
+      .flatMap((box) => namesOf(told, box))
     if (given.some((one) => own.includes(one))) return { at: 'box', rule: 'same' }
   }
   const [before, after] = [draft, withEdited(design, draft, editing).draft].map(boxCount)

@@ -110,7 +110,8 @@ export const cardDesignTr = {
   name_fixed: 'Bu ad kartın kendi bölümlerinden birinin adı. Başka bir ad verin.',
   tab_many: 'Kartta en çok 30 sekme olabilir. Yeni sekme yerine var olan birini kullanın.',
   box_many: 'Kartta en çok 100 başlık olabilir. Alanları var olan bir başlığa taşıyın.',
-  tab_bare: 'Bu sekme boş. Başlıklarından birinde en az bir bilgi seçin.',
+  tab_bare:
+    'Bu sekmede hiç bilgi yok. Bir başlık ekleyin ya da başlıklarından birinde bilgi seçin.',
   tab_met:
     'Sekme kaldırılmadı. Genel sekmesinde de bu adda bir başlık var: {names}. Önce birinin adını değiştirin.',
 
@@ -364,7 +365,7 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   name_fixed: 'A part of the card itself is called that. Choose another name.',
   tab_many: 'A card can have at most 30 tabs. Use one that is there instead of a new one.',
   box_many: 'A card can have at most 100 sections. Move the fields to one that is there.',
-  tab_bare: 'This tab is empty. Choose at least one field for one of its sections.',
+  tab_bare: 'There is nothing in this tab. Add a section, or choose a field for one it has.',
   tab_met:
     'The tab was not removed. The tab General has a section of that name too: {names}. Rename one of the two first.',
 
