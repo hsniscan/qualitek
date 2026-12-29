@@ -51,11 +51,16 @@ const rules = (page: Page): Locator => page.getByRole('grid', { name: 'NDT rules
 const topOf = async (page: Page): Promise<number> => (await rules(page).boundingBox())?.y ?? 0
 
 const WIDTHS = [390, 768, 1024, 1440] as const
+/** As in use-small-screen.ts: below it the filters are behind one button. */
+const SMALL = 700
 /** Where the rows begin at each width: what is said over them must not move them. */
 async function topsOf(page: Page): Promise<readonly number[]> {
   const tops: number[] = []
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 })
+    // The bar over the rows takes its other form, of another height, only after the page has become that wide.
+    const bar = page.locator('.grid-filters')
+    await expect(bar).toHaveClass(width < SMALL ? /is-small/ : /is-whole/)
     tops.push(await topOf(page))
   }
   await page.setViewportSize(WIDE.viewport)
