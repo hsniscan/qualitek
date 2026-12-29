@@ -164,7 +164,7 @@
   left: auto;
   display: grid;
   width: min(320px, calc(100% - 2 * var(--space-4)));
-  max-height: min(60dvh, 480px);
+  max-height: min(70dvh, 480px);
   padding: var(--space-2);
   overflow-y: auto;
   border: 1px solid var(--color-border-strong);
@@ -208,8 +208,29 @@
   color: var(--color-accent);
 }
 
+/* The sign is for the eye alone: the words say it already. */
+.card-where button.is-new::before {
+  flex: none;
+  content: '+' / '';
+}
+
+.card-where button.is-new {
+  justify-content: flex-start;
+}
+
+/* It stands apart from the headings of the tab over it. */
 .card-where button.is-tab {
-  margin-top: var(--space-2);
+  position: relative;
+  margin-top: var(--space-4);
+}
+
+.card-where button.is-tab::after {
+  position: absolute;
+  top: calc(-1 * var(--space-2));
+  right: 0;
+  left: 0;
+  border-top: var(--line);
+  content: '';
 }
 
 .card-where small {
@@ -254,6 +275,15 @@
 
 .card-new-tab + .card-new-tab {
   margin-top: var(--space-3);
+}
+
+/* ---- What comes of it ---- */
+.card-step > .design-effect {
+  margin: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: var(--line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
 }
 
 /* ---- On the card, once it was saved ---- */

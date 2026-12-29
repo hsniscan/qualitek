@@ -250,6 +250,7 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
             {stage === 'where' && !isPlain ? (
               <WhereList
                 {...{ locale, design, draft, chosen }}
+                isQuiet={quiet.isOn}
                 onMove={(key) => {
                   if (quiet.isNow()) return
                   landing.current = key

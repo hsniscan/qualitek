@@ -125,7 +125,7 @@
 }
 
 /* For a finger. */
-.is-full :is(.record-act, .record-back) {
+.is-full :is(.record-act, .record-back, .record-design) {
   min-width: 44px;
   min-height: 44px;
 }
