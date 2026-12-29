@@ -148,6 +148,28 @@ describe('the card is arranged anew, and does not show a value any more (7c, D9)
     await answerAll(one)
     expect(stored(one.server, 'r1', 'day')).toBe('mine')
   })
+
+  it('and where only the table knows the record, what it has no column for is not said to be empty', async () => {
+    const one = await held({ day: 'D1' })
+    const small: WriteView = {
+      ...VIEW,
+      columns: VIEW.columns.filter((path) => path !== 'day'),
+      spots: VIEW.spots.filter(({ field }) => field !== SPOTS.day.field),
+    }
+    one.write('r1', 'size', 'B', small)
+    await one.last().answer()
+    // The card is there for another record.
+    one.write('r2', 'size', 'C', CARD)
+    const card = cellsOn(one, CARD)
+    expect(card.standsIn('r1', column('size'))).toBe('B')
+    expect(card.standsIn('r1', column('day'))).toBeUndefined()
+    // An empty one is told as such.
+    const other = await held()
+    other.write('r1', 'size', 'B', VIEW)
+    await other.last().answer()
+    other.write('r2', 'size', 'C', CARD)
+    expect(cellsOn(other, CARD).standsIn('r1', column('day'))).toBeNull()
+  })
 })
 
 describe('Ctrl+Z is of the page (Y3)', () => {

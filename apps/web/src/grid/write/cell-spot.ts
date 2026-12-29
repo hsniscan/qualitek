@@ -58,6 +58,10 @@ export function valueAt(values: Values, { field, item, slot }: CellSpot): unknow
   }
 }
 
+/** Whether anything is said of the field or the group it is in; of an empty group nothing is said of its cells. */
+export const isToldOf = (values: Values, { field, item }: CellSpot): boolean =>
+  own(values, item === undefined ? field : inGroup(field)[0]) !== undefined
+
 /** The values with `value` in the spot, as `valueAt` gave it of another answer; null empties it. */
 export function withValueAt(
   values: Values,
