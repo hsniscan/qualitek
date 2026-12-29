@@ -106,6 +106,8 @@ const GIVING: GridView = {
     ...{ next: 'tree_no', preset: [] },
   },
 }
+/** Heights that are typed go up to this; those of the plots lie over it. */
+const MOST_TYPED = 199
 /** By what it is called; B-2 says nothing, and B-9 what was typed when it was opened. */
 const TALL: Readonly<Record<string, number>> = { 'B-1': 501 }
 const tallIn = (one: Option | undefined): number | undefined =>
@@ -534,7 +536,8 @@ class Planter {
         const cell = `${id} ${name}`
         // Opened and nothing typed: what they had typed there before still stands in it.
         if (isOpen) return this.#typing === id || this.#typed.has(cell)
-        const isOwn = !isCarried && text !== '' && text !== 'zorunlu'
+        const isOwn =
+          !isCarried && text !== '' && text !== 'zorunlu' && !this.#isHeightOfPlot(name, text)
         if (isOwn) this.#typed.add(cell)
         else this.#typed.delete(cell)
         if (!isRefused) this.#noteTurn(cell, text, isOwn, isUndone || isLate)
@@ -663,6 +666,10 @@ class Planter {
     const tall = this.#world === 'giving' ? tallIn(one) : undefined
     return tall === undefined ? null : String(tall)
   }
+  /** A height that only a plot says: once the row is on its way or saved, nothing in it tells that nobody typed it. */
+  #isHeightOfPlot(name: Name, text: string): boolean {
+    return this.#world === 'giving' && name === 'Boy' && Number(text) > MOST_TYPED
+  }
   /** Nobody has typed there, and nobody knew it, or it is by now what the plot of the row says. */
   #isGiven(id: string, row: Row, [was, is]: readonly string[]): boolean {
     if (this.#world !== 'giving' || this.#typed.has(`${id} Boy`)) return false
@@ -712,7 +719,7 @@ class Planter {
       case 'Tür':
         return ['Meşe', 'Çam', 'Kaya'][this.#roll(9)] ?? 'Çam'
       case 'Boy':
-        return this.#roll(8) === 0 ? 'uzun' : String(1 + (this.#serial % 199))
+        return this.#roll(8) === 0 ? 'uzun' : String(1 + (this.#serial % MOST_TYPED))
       case 'Bölge':
         return ['B-1', 'B-2', 'B-9'][this.#roll(7) % 3] ?? 'B-1'
       case 'Parsel':
