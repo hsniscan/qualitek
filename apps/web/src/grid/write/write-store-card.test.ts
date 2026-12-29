@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ReadRecord } from '../../api/records-client.ts'
+import { columnUse } from '../cell-use.ts'
 import type { CellContext } from '../cell-value.ts'
 import type { GridColumn, GridRow } from '../types.ts'
 import type { EditStart } from '../writing.ts'
 import { createCellWrites, type CellWrites } from './cell-writes.ts'
 import { knownIn, withRow, type KnownRow, type KnownRows } from './known-rows.ts'
+import { changeText, NO_CHANGE } from './link-change.ts'
 import { put } from './pending.ts'
 import { linesOf, headingOf, answersOf } from './problem-lines.ts'
+import { NAMED, NAMED_VIEW, namedRig, rowOfThings, type NamedRig } from './test-names.ts'
 import { answerAll, firstOf, held, problemsOf, stored, type Held } from './test-held.ts'
 import { failure, OTHER_VIEW, rowOfFields, SPOTS, VIEW, type SpotName } from './test-writes.ts'
 import { noticeText } from './undo-text.ts'
@@ -402,5 +405,202 @@ describe('two views with cells of their own in one store', () => {
     await one.lastUndo().answer()
     expect(table.marked()).toMatchObject({ record: 'r1', path: 'size' })
     expect(table.over(rowIn(one))?.cells.get('size')).toMatchObject({ look: 'undone' })
+  })
+})
+
+describe('a change of a list with more links than a box takes', () => {
+  const TAGS: GridColumn = {
+    ...{ path: 'tags', label: label('Tags'), name: label('Tags'), type: 'link' },
+    write: { ...NAMED.tags, required: false },
+  }
+  const tags = (n: number): string[] =>
+    Array.from({ length: n }, (_, at) => `t${String(at + 1).padStart(2, '0')}`)
+  const without = (n: number, ...out: readonly string[]): string[] =>
+    tags(n).filter((id) => !out.includes(id))
+  interface Linked {
+    page: NamedRig
+    readonly cells: () => CellWrites
+    readonly row: () => GridRow
+    /** What is done in the list, and saved. */
+    readonly change: (out: readonly string[], add?: readonly string[]) => void
+    readonly there: () => readonly string[]
+    readonly sent: () => unknown
+  }
+  async function linked(n: number): Promise<Linked> {
+    let made: { readonly of: NamedRig; readonly cells: CellWrites } | null = null
+    const one: Linked = {
+      page: await namedRig({ tags: tags(n) }),
+      cells: () => {
+        if (made?.of !== one.page)
+          made = { of: one.page, cells: cellsOn(one.page, NAMED_VIEW, [TAGS]) }
+        return made.cells
+      },
+      row: () => {
+        const stored = one.page.records.get('r1') ?? { version: 0, fields: {} }
+        const can = { delete: true, assign: true, writable: ['tags'] }
+        return { ...rowOfThings('r1', stored), key: 'r1', can }
+      },
+      change: (out, add = []) => {
+        const change = {
+          ...NO_CHANGE,
+          added: add.map((id) => ({ id, name: id })),
+          removed: out.map((id) => ({ id, name: id })),
+        }
+        const typed = { text: changeText(change), change, isByKey: true }
+        one.cells().commit(one.row(), TAGS, typed)
+      },
+      there: () => (one.page.records.get('r1')?.fields.tags ?? []).toSorted(),
+      sent: () => (one.page.writes.at(-1)?.asked.changes as { tags: unknown }).tags,
+    }
+    one.page.refresh()
+    return one
+  }
+  const openedAs = (one: Linked): string =>
+    columnUse(one.cells().over(one.row())?.row ?? one.row(), TAGS)
+  const LOST = failure('network_error')
+  const REFUSED = failure('validation_failed', {
+    recordRefusal: { fields: [{ path: 'tags', code: 'link_not_found' }] },
+  })
+
+  it('is no text of a box while it waits or was refused, though the links fit one by now', async () => {
+    const one = await linked(21)
+    one.change(['t07'])
+    expect(openedAs(one)).toBe('in_record')
+    one.change(['t08'])
+    await one.page.writes[0]?.answer()
+    expect(one.there()).toHaveLength(20)
+    expect(openedAs(one)).toBe('in_record')
+    expect(one.cells().textOf(one.row(), TAGS)).not.toMatch(/[+−]/u)
+    expect(one.cells().linkedIn(one.row(), TAGS)).toHaveLength(19)
+    await one.page.writes[1]?.answer(REFUSED)
+    expect(one.page.state('r1', 'tags')).toBe('refused')
+    expect(openedAs(one)).toBe('in_record')
+    expect(one.cells().textOf(one.row(), TAGS)).not.toMatch(/[+−]/u)
+    expect(one.cells().changeOf(one.row(), TAGS).removed).toEqual([{ id: 't08', name: 't08' }])
+    one.cells().forget(one.row(), TAGS)
+    expect(openedAs(one)).toBe('open')
+  })
+
+  it('what is put right on the way is sent, whatever becomes of the first answer', async () => {
+    const answers: Readonly<Record<string, (one: Linked) => Promise<void>>> = {
+      saved: async ({ page }) => page.writes[0]?.answer(),
+      'saved, and somebody else was there since': async ({ page }) => {
+        page.writes[0]?.reach()
+        page.byOther('r1', { tags: [...without(25, 't03', 't07'), 't31', 't50'] })
+        await page.writes[0]?.answer(LOST)
+      },
+      'lost, and sent again': async ({ page }) => {
+        page.writes[0]?.reach()
+        await page.writes[0]?.answer(LOST)
+      },
+      'never there, and sent again': async ({ page }) => page.writes[0]?.answer(LOST),
+      refused: async ({ page }) => page.writes[0]?.answer(REFUSED),
+      'given up, though it was written': async ({ page }) => {
+        page.writes[0]?.reach()
+        for (let n = 0; n < 5; n += 1) {
+          await page.writes.at(-1)?.answer(failure('internal_error'))
+          await page.clock.pass(60_000)
+        }
+      },
+      'lost with the page': async (one) => {
+        one.page.writes[0]?.reach()
+        one.page = await one.page.again()
+      },
+    }
+    for (const [name, answer] of Object.entries(answers)) {
+      const one = await linked(25)
+      one.change(['t07'], ['t31'])
+      one.change(['t31'], ['t07'])
+      await answer(one)
+      for (let n = 0; n < 4; n += 1) {
+        await one.page.answerAll()
+        await one.page.clock.pass(60_000)
+        for (const { id, trouble } of one.page.store.seen().problems) {
+          expect(trouble?.asks, name).toBe('cell')
+          one.page.store.insist(id)
+        }
+      }
+      const isOther = name.includes('somebody')
+      expect(one.there(), name).toEqual(isOther ? [...without(25, 't03'), 't50'] : tags(25))
+      expect(one.page.store.seen().unsaved, name).toBe(0)
+    }
+  })
+
+  it('goes on from what was undone, or done again, while it waited', async () => {
+    const one = await linked(25)
+    one.change(['t07'], ['t31'])
+    await one.page.writes[0]?.answer()
+    one.page.store.undo(NAMED_VIEW)
+    one.change(['t08'])
+    await one.page.answerAll()
+    expect(one.there()).toEqual(without(25, 't08'))
+    const other = await linked(25)
+    other.change(['t07'])
+    await other.page.writes[0]?.answer()
+    other.change([], ['t07'])
+    other.page.store.undo(NAMED_VIEW)
+    other.page.store.redo(NAMED_VIEW)
+    await other.page.answerAll()
+    expect(other.there()).toEqual(tags(25))
+  })
+
+  it('stays one when the page is loaded again, and one that was kept before it was told is known by its links', async () => {
+    for (const isOld of [false, true]) {
+      const one = await linked(21)
+      one.change(['t07'])
+      await one.page.writes[0]?.answer(REFUSED)
+      one.page.byOther('r1', { tags: tags(20) })
+      const { page } = one
+      page.store.flush()
+      if (isOld)
+        for (let n = 0; n < page.storage.length; n += 1) {
+          const key = page.storage.key(n) ?? ''
+          const text = page.storage.getItem(key) ?? ''
+          page.storage.setItem(key, text.replaceAll(/,"isChange":(?:true|false)/gu, ''))
+        }
+      page.locks.releaseAll()
+      one.page = await namedRig({}, page)
+      expect(one.page.state('r1', 'tags')).toBe('refused')
+      expect(openedAs(one)).toBe('in_record')
+      expect(one.cells().changeOf(one.row(), TAGS).removed).toEqual([{ id: 't07', name: 't07' }])
+    }
+  })
+
+  it('all that was typed into a box is asked about when there is one more by then, also after a new page', async () => {
+    for (const isNew of [false, true]) {
+      const one = await linked(20)
+      const text = without(20, 't07').join('; ')
+      one.cells().commit(one.row(), TAGS, { text, isByKey: true })
+      one.page.byOther('r1', { tags: tags(21) })
+      if (isNew) one.page = await one.page.again()
+      await one.page.answerAll()
+      await one.page.clock.pass(60_000)
+      await one.page.answerAll()
+      expect(one.there()).toEqual(tags(21))
+      const [asked] = one.page.store.seen().problems
+      expect(asked?.trouble?.asks).toBe('cell')
+      expect(asked?.cells[0]?.isChange).toBeUndefined()
+    }
+  })
+
+  it('typed once more over a newer row it is asked about too, though a new page has read no row', async () => {
+    const one = await linked(20)
+    const type = (...more: readonly string[]): void => {
+      one
+        .cells()
+        .commit(one.row(), TAGS, { text: [...tags(20), ...more].join('; '), isByKey: true })
+    }
+    type('t23')
+    one.page.byOther('r1', { tags: without(20, 't17') })
+    one.page.refresh()
+    type('t23', 't24')
+    one.page = await one.page.again()
+    one.page.added.set(
+      'tags',
+      ['t23', 't24'].map((id) => ({ id, name: id })),
+    )
+    await one.page.answerAll()
+    expect(one.there()).toEqual(without(20, 't17'))
+    expect(one.page.store.seen().problems[0]?.trouble?.asks).toBe('cell')
   })
 })

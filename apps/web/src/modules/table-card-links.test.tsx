@@ -46,7 +46,10 @@ interface Doors {
 }
 let server: LiftServer
 let doors: Doors
+/** Writes that wait for their answer. */
+let waiting: (() => void)[]
 beforeEach(() => {
+  waiting = []
   onScreen(WIDE)
   server = liftServer()
   doors = { ...{ hasHidden: true, version: 1, isHeld: false, refuses: null }, linked: upTo(25) }
@@ -108,7 +111,10 @@ const routes = (): Record<string, Handler> => ({
     })(undefined)
   },
   [UPDATE]: async (body) => {
-    if (doors.isHeld) return new Promise(() => undefined)
+    if (doors.isHeld)
+      await new Promise<void>((go) => {
+        waiting.push(go)
+      })
     const { changes, version } = body as { readonly changes: Json; readonly version: number }
     if (doors.refuses !== null)
       return fail(400, 'validation_failed', {
@@ -146,6 +152,28 @@ const line = (name: string): HTMLElement => {
 }
 const search = async (text: string): Promise<void> => {
   typeInto(text)
+  await later()
+  await later()
+}
+/** The write that has waited longest gets its answer. */
+const letThrough = async (): Promise<void> => {
+  waiting.shift()?.()
+  await later()
+  await later()
+}
+/** The numbers the server has linked by now. */
+const numbers = (): readonly number[] => doors.linked.toSorted((a, b) => a - b)
+const buttonIn = (within: ParentNode, text: string): HTMLElement => {
+  const found = [...within.querySelectorAll('button')].find((one) => one.textContent.includes(text))
+  if (found === undefined) throw new Error(`no button ${text}`)
+  return found
+}
+/** The card is closed, and opened again with what stands there by now. */
+const readAgain = async (): Promise<void> => {
+  await click(card().querySelector('[aria-label="Kartı kapat"]') as HTMLElement)
+  await later()
+  await click(document.querySelector('.grid-status .write-problems') as HTMLElement)
+  await click(buttonIn(document.querySelector('.problem-list') as HTMLElement, 'Kartta göster'))
   await later()
   await later()
 }
@@ -334,7 +362,160 @@ describe('somebody else has changed the same list meanwhile', () => {
   })
 })
 
+describe('a change of the list stays one, however many are linked by then', () => {
+  it('a refused one is opened as the list, though only twenty are left', async () => {
+    doors.linked = upTo(21)
+    const api = await openDoors()
+    await openList()
+    await click(line('K-007'))
+    await search('K-099')
+    await press('Enter')
+    expect(card().querySelector('.record-refused')?.textContent).toBe('+ K-099; − K-007')
+    doors.linked = upTo(20)
+    doors.version = 2
+    await readAgain()
+    await openList()
+    expect(box().value).toBe('')
+    expect(lines('own')).toHaveLength(21)
+    expect(line('K-007').className).toContain('is-out')
+    await click(line('K-099'))
+    await search('K-009')
+    await press('Enter')
+    expect(sent(api)).toEqual([{ add: [], remove: ['link-7'] }])
+    expect(numbers()).toEqual(upTo(20).filter((n) => n !== 7))
+  })
+
+  it('one that waits is opened as the list too, and what comes after it is added to it', async () => {
+    doors.linked = upTo(21)
+    doors.isHeld = true
+    const api = await openDoors()
+    await openList()
+    await click(line('K-007'))
+    await press('Enter')
+    await openList()
+    await click(line('K-008'))
+    await press('Enter')
+    await letThrough()
+    expect(asked(api, UPDATE)).toBe(2)
+    await openList()
+    expect(box().value).toBe('')
+    expect(namesIn('own')).toHaveLength(19)
+    await search('K-031')
+    await press('Enter')
+    await letThrough()
+    await letThrough()
+    expect(numbers()).toEqual([...upTo(21).filter((n) => n !== 7 && n !== 8), 31])
+  })
+
+  it('and with mine written what somebody else has added stays', async () => {
+    doors.linked = upTo(21)
+    doors.isHeld = true
+    const api = await openDoors()
+    await openList()
+    await click(line('K-007'))
+    await press('Enter')
+    await openList()
+    await click(line('K-008'))
+    await letThrough()
+    doors.isHeld = false
+    doors.linked = [...doors.linked, 50]
+    doors.version += 1
+    await press('Enter')
+    const why = card().querySelector('[data-why="doors"]') as HTMLElement
+    expect(why.textContent).toContain('bir başkası bu listeyi değiştirdi')
+    await click(buttonIn(why, '− K-008 yazılsın'))
+    await later()
+    expect(sent(api).at(-1)).toEqual({ add: [], remove: ['link-8'] })
+    expect(numbers()).toEqual([...upTo(21).filter((n) => n !== 7 && n !== 8), 50])
+  })
+})
+
+describe('put right while the first change is on its way', () => {
+  beforeEach(() => {
+    doors.isHeld = true
+  })
+  it.each(['pressed', 'typed'] as const)('what was taken out is put back (%s)', async (how) => {
+    const api = await openDoors()
+    await openList()
+    await click(line('K-007'))
+    await press('Enter')
+    await openList()
+    await search('K-007')
+    if (how === 'pressed') await click(line('K-007'))
+    await press('Enter')
+    await letThrough()
+    await letThrough()
+    expect(sent(api).at(-1)).toEqual({ add: [{ id: doorId(7) }], remove: [] })
+    expect(numbers()).toEqual(upTo(25))
+  })
+
+  it('what was added is taken out', async () => {
+    const api = await openDoors()
+    await openList()
+    await search('K-031')
+    await click(line('K-031'))
+    await press('Enter')
+    await openList()
+    await click(line('K-031'))
+    await press('Enter')
+    await letThrough()
+    await letThrough()
+    expect(sent(api).at(-1)).toEqual({ add: [], remove: ['link-31'] })
+    expect(numbers()).toEqual(upTo(25))
+  })
+})
+
+describe('two numbers nobody has looked up yet', () => {
+  it('are two: with one taken out the other one stays', async () => {
+    const answers: (() => void)[] = []
+    const { [OPTIONS]: options, ...others } = routes()
+    const api = await openCard(server, {
+      ...others,
+      [OPTIONS]: async (body) => {
+        if ((body as { readonly resolve?: unknown }).resolve !== undefined)
+          await new Promise<void>((go) => {
+            answers.push(go)
+          })
+        return (options as Handler)(body)
+      },
+    })
+    for (const name of ['K-044', 'K-045']) {
+      await openList()
+      await search(name)
+      await press('Enter')
+    }
+    await openList()
+    const own = (name: string): HTMLElement =>
+      lines('own').find((one) => one.querySelector('b')?.textContent === name) as HTMLElement
+    await click(own('K-044'))
+    expect(own('K-044').className).toContain('is-out')
+    expect(own('K-045').className).not.toContain('is-out')
+    await press('Enter')
+    for (let n = 0; n < 4; n += 1) {
+      answers.splice(0).forEach((go) => {
+        go()
+      })
+      await later()
+    }
+    expect(sent(api)).toEqual([{ add: [{ id: doorId(45) }], remove: [] }])
+  })
+})
+
 describe('a thousand links', () => {
+  it('what is typed is looked for from the top of the list, wherever that was scrolled to', async () => {
+    doors.linked = upTo(999)
+    await openDoors()
+    await openList()
+    const list = popup().querySelector('.link-own') as HTMLElement
+    act(() => {
+      list.scrollTop = 500 * 36
+      list.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    await search('K')
+    expect(namesIn('own')).toContain('K-001')
+    expect((popup().querySelector('.link-own') as HTMLElement).scrollTop).toBe(0)
+  })
+
   it('only those in sight are drawn, and one of them is found by its number', async () => {
     doors.linked = upTo(999)
     const api = await openDoors()
