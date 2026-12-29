@@ -33,6 +33,11 @@ export const PROJECT_BODIES: Readonly<Record<string, object>> = {
     ...{ order: ['number'], hidden: [] },
   },
   '/views/:viewId/columns/revert': { id: INVITATION, person: USER.userId, patchId: PARTY },
+  '/cards/:type/layout': {
+    ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
+    ...{ tabs: [], hidden: [] },
+  },
+  '/cards/:type/layout/revert': { id: INVITATION, person: USER.userId, patchId: PARTY },
 }
 
 /** The routes that are a POST but only read: what is asked for does not belong in an address. */

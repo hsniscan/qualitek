@@ -102,9 +102,12 @@ const besidesTheBox = (card: CardDefinition): object => ({
 
 /** What was said, without what is said of the added column: the column itself, its name in a list, its own options. */
 function besidesTheField(text: string): unknown {
-  const isOf = (node: unknown): boolean =>
-    node === FIELD ||
-    (typeof node === 'object' && (node as { path?: unknown } | null)?.path === FIELD)
+  // a column of a table and a field of a card by its path, one that a card is arranged with by its name
+  const isOf = (node: unknown): boolean => {
+    if (typeof node !== 'object' || node === null) return node === FIELD
+    const { path, name } = node as { readonly path?: unknown; readonly name?: unknown }
+    return path === FIELD || name === FIELD
+  }
   const clean = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.filter((one) => !isOf(one)).map(clean)
     if (typeof node !== 'object' || node === null) return node

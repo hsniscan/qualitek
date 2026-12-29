@@ -4,12 +4,14 @@
 import { parseColumnName, parseNewColumn, type NewColumn } from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
 import type { RateLimiter } from '../../packages/rate-limit.ts'
+import type { OneType } from '../../records/record-params.ts'
 import { samePerson } from '../../records/same-person.ts'
 import type { BeforeScope } from '../project-route.ts'
 import type {
   AddInput,
   ArchiveInput,
-  DesignParams,
+  Asking,
+  CardLayoutInput,
   LayoutInput,
   RenameInput,
   RestoreInput,
@@ -44,7 +46,7 @@ interface Table {
 }
 
 /** Of those that only read; none is counted. */
-export const beforeReading = <P extends DesignParams>({
+export const beforeReading = <P extends Asking>({
   userId,
   params,
 }: Parameters<BeforeScope<undefined, undefined, P>>[0]): ReturnType<
@@ -53,10 +55,7 @@ export const beforeReading = <P extends DesignParams>({
 
 /** None says anything about the project. What somebody else's page sends is not counted for this person. */
 const enter =
-  <I extends AddInput | ArchiveInput | LayoutInput | TableRevertInput>({
-    limiter,
-    logger,
-  }: EnterDeps): BeforeScope<I, Entered, Table> =>
+  <I extends Asking, P = Table>({ limiter, logger }: EnterDeps): BeforeScope<I, Entered, P> =>
   async ({ tokenHash, userId, input }) => {
     const asked = await samePerson({ userId, input })
     if (!asked.ok) return asked
@@ -74,6 +73,14 @@ const enter =
 
 export const beforeTableRevert = (deps: EnterDeps): BeforeScope<TableRevertInput, Entered, Table> =>
   enter(deps)
+
+/** Names are not looked at here, as those of a column are: the engine does that with everything else on the card. */
+export const beforeCardLayout = (deps: EnterDeps): BeforeScope<CardLayoutInput, Entered, OneType> =>
+  enter(deps)
+
+export const beforeCardRevert = (
+  deps: EnterDeps,
+): BeforeScope<TableRevertInput, Entered, OneType> => enter(deps)
 
 export const beforeLayout = (deps: EnterDeps): BeforeScope<LayoutInput, Entered, Table> =>
   enter(deps)

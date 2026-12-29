@@ -3,12 +3,13 @@
 // the same of everything that is worked out in memory. Each is asked for the column and for one that
 // never was: the two answers are the same letter by letter. On a real database, with the ready packages.
 import { randomUUID } from 'node:crypto'
-import type { JsonObject } from '@qualitek/definition'
+import type { CardLayout, JsonObject } from '@qualitek/definition'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadCatalog } from '../../packages/catalog.ts'
 import { packagesDeps } from '../../packages/setup.ts'
 import { createDbHarness, type DbHarness } from '../../test-support/db-harness.ts'
+import { boxOf, cardDesigner, hide, intoNewBox } from '../../test-support/card-projects.ts'
 import { newMember, newParty, type Person, type Place } from '../../test-support/people-db.ts'
 import {
   ask,
@@ -441,6 +442,79 @@ describe('somebody of another company', () => {
     expect(later).toContain('Nobet')
     expect(later).not.toContain('Vardiya')
     for (const word of [column.field, 'Paint', 'Coating']) expect(later).not.toContain(word)
+  })
+
+  /**
+   * Decision 0032, 7c. The arrangement of a card for everybody names what is closed to them and what was taken away, in a
+   * box of its own, among others and hidden. The same arrangement without these names is put in its place: they hear the
+   * same.
+   */
+  it('hears of the card everybody has nothing by which it names what is closed to them or taken away', async () => {
+    const own = cardDesigner(app, place, place)
+    const GONE = ['noi_date', 'noi_result']
+    const hidden = await designer(app, place, place).add({ ...PAINT, label: 'Astar' })
+    const [TITLE, BESIDE] = ['Kapali', 'Yaninda']
+    await own.arrange((draft) => {
+      intoNewBox(draft, BESIDE, 'thickness_mm', 'noi_result')
+      intoNewBox(draft, TITLE, column.field, 'noi_date')
+      hide(draft, hidden.field, 'cancel_reason')
+      boxOf(draft, 'group:sides').off = true
+    })
+    for (const field of GONE) await designer(app, place, place).archive(field)
+    const heard = async (person: Person): Promise<string> => {
+      const all: Answer[] = []
+      for (const path of ['/cards/weld', '/cards/isometric', `/views/${LOG}`, '/operations', ''])
+        all.push(await as(person, path))
+      all.push(await as(person, `/records/weld/${weld}`))
+      return JSON.stringify(all, (key, value: unknown) => (key === 'stamp' ? null : value))
+    }
+    const people = Object.values(outside)
+    const told = await Promise.all(people.map(heard))
+    const document = (await documentsOf(harness().db, place.projectId)).at(-1) as JsonObject
+    const types = document['record_types'] as Readonly<Record<string, JsonObject>>
+    const layout = types['weld']?.['card_layout'] as unknown as CardLayout
+    const names = [column.field, hidden.field, ...GONE]
+    // it does hold them
+    for (const name of names) expect(JSON.stringify(layout)).toContain(`"${name}"`)
+    const isOpen = (name: string): boolean => !names.includes(name)
+    const without = {
+      tabs: layout.tabs.map((tab) => ({
+        ...tab,
+        boxes: tab.boxes
+          .map((box) => ({ ...box, fields: box.fields.filter(isOpen) }))
+          .filter(({ id, fields }) => ['rest', 'custom'].includes(id) || fields.length > 0),
+      })),
+      hidden: layout.hidden.filter(isOpen),
+    }
+    await forceDefinition(harness().db, place, {
+      ...document,
+      record_types: { ...types, weld: { ...types['weld'], card_layout: without } },
+    })
+    expect(await Promise.all(people.map(heard))).toEqual(told)
+    for (const text of told) {
+      for (const word of [...names, TITLE, 'Coating', 'Astar', 'NOI date', '"design"'])
+        expect(text, word).not.toContain(word)
+      expect(text).toContain(`"${BESIDE}"`)
+    }
+    // the box that is closed is not said to be there, but to who arranges the card; what was taken away is not to them
+    const design = JSON.stringify(await own.sendDesign())
+    expect(design).toContain('"off":true')
+    expect(design).toContain(column.field)
+    for (const name of GONE) expect(design, name).not.toContain(name)
+  })
+
+  it('is not given the way to arrange a card, nor what is on that of everybody', async () => {
+    const good = await cardDesigner(app, place, place).arranging(() => undefined)
+    for (const person of Object.values(outside)) {
+      const own = cardDesigner(app, place, person)
+      const sent = { ...good, person: person.user.id }
+      const never = await own.sendDesign('no_such_type')
+      expect(codeIn(never)).toBe('403 forbidden')
+      expect(await own.sendDesign()).toEqual(never)
+      for (const confirmed of [false, true])
+        expect(await own.send({ ...sent, confirmed })).toEqual(never)
+      expect(await own.revert(column.id)).toEqual(never)
+    }
   })
 
   it('is not given the way to arrange the table', async () => {

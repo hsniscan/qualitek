@@ -3,6 +3,7 @@
 // what the handler finds itself. FAILURE_ANSWERS must have a line for each and no other: a missing or a
 // spare one does not compile.
 import type {
+  ArrangeCardEffect,
   ArrangeEffect,
   ColumnEffect,
   NotRemovable,
@@ -87,7 +88,8 @@ export function refusalReply(refusal: TableRefusal): ProjectErrorReply {
 }
 
 /** What a change would do, as the engine says it. */
-export type TableEffect = ColumnEffect | RenameEffect | StandingEffect | ArrangeEffect
+export type TableEffect =
+  ColumnEffect | RenameEffect | StandingEffect | ArrangeEffect | ArrangeCardEffect
 /** 200 without an agreement. Nothing is written. */
 export const effectData = (effect: TableEffect, endsInstallUndo: boolean): object => ({
   result: 'effect',
@@ -99,7 +101,7 @@ export interface Applied {
   readonly versionId: string
   /**
    * The column that was added, renamed, taken away, brought back, or of the change that was taken back; undefined, and
-   * not in the answer: the change is of the whole table.
+   * not in the answer: the change is of the whole table or of a card.
    */
   readonly field: string | undefined
   readonly at: Date

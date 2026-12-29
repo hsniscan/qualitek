@@ -26,10 +26,18 @@ import { createRecent } from '../access/recent.ts'
 import { findChange, findWriter, readDocument, type StoredChange } from '../roles/change-sql.ts'
 import { personOf } from '../roles/person.ts'
 import type { Entered, EnteredColumn } from './before-scope.ts'
-import { changeTable, type TableRequest } from './flow.ts'
+import { changeTable, type Prepared, type TableRequest } from './flow.ts'
 import type { AddInput, TableRevertInput } from './input.ts'
 import { failureReply } from './outcomes.ts'
-import { fieldOf, isAppliedChange, isColumnUsed, tableOf, type StoredTable } from './sql.ts'
+import {
+  fieldOf,
+  isAppliedChange,
+  isColumnUsed,
+  isOf,
+  tableOf,
+  type ChangePlace,
+  type StoredTable,
+} from './sql.ts'
 
 /** What the gate found out, with the table of the address. */
 export interface Asked {
@@ -61,7 +69,8 @@ const DONE: Readonly<
 > = {
   ...{ add_column: 'add', rename_column: 'rename' },
   ...{ archive_column: 'archive', restore_column: 'restore' },
-  ...{ arrange_columns: 'arrange', revert: null },
+  // a card says itself what can be taken back of it (card-layout.ts)
+  ...{ arrange_columns: 'arrange', arrange_card: null, revert: null },
 }
 
 interface UndoAsked {
@@ -80,11 +89,11 @@ async function undoOf(
   if (writer === undefined || !isAppliedChange(writer)) return null
   const told = tableOf(writer)
   const is = told === null ? null : DONE[told.action]
-  if (told === null || is === null || told.view !== view) return null
+  if (told === null || is === null || !isOf(told, { view })) return null
   const change = { patchId: writer.id, is, at: writer.at.toISOString() }
   // Everything but an added column goes back whatever was written: the values stay.
   if (told.action === 'arrange_columns') return { ...change, counts: told.counts, isUsed: false }
-  if (told.action === 'revert') return null
+  if (told.action === 'arrange_card' || told.action === 'revert') return null
   return {
     ...change,
     label: columnLabel(definition, told),
@@ -93,17 +102,23 @@ async function undoOf(
   }
 }
 
-/** Everything the panel needs when it opens; an archived project has none, as its tables have no button. */
-export const designHandler = ({ models }: Pick<AccessReader, 'models'>) => {
+/** Whether a stored definition takes no change any more, by the rules of today. */
+export type PassesNoChange = (versionId: string, definition: JsonObject) => boolean
+export const rememberOutdated = (): PassesNoChange => {
   const outdated = createRecent<boolean>(REMEMBERED)
-  const passesNoChange = (versionId: string, definition: JsonObject): boolean => {
+  return (versionId, definition) => {
     const known = outdated.get(versionId)
     if (known !== undefined) return known
     const now = isOutdated(definition)
     outdated.set(versionId, now)
     return now
   }
-  return async (
+}
+
+/** Everything the panel needs when it opens; an archived project has none, as its tables have no button. */
+export const designHandler =
+  ({ models }: Pick<AccessReader, 'models'>, passesNoChange: PassesNoChange) =>
+  async (
     tx: ScopedDb,
     { projectId, projectStatus, definitionVersionId: baseVersionId }: ProjectScope,
     _input: undefined,
@@ -126,7 +141,6 @@ export const designHandler = ({ models }: Pick<AccessReader, 'models'>) => {
     const told = { places, columns, lists, archived, layout, undo }
     return replyOk({ baseVersionId, isOutdated: isOld, ...told })
   }
-}
 
 export const addHandler =
   (logger: Logger) =>
@@ -171,6 +185,53 @@ export const addHandler =
     })
   }
 
+/** Takes a change of the table or of the card in the address back. */
+export const takeBack = (
+  request: TableRequest,
+  { patchId, ...place }: ChangePlace & { readonly patchId: string },
+  check?: Prepared['check'],
+): Promise<ProjectReply> => {
+  const { tx, scope } = request
+  const { projectId, definitionVersionId } = scope
+  return changeTable(request, {
+    ...place,
+    action: 'revert',
+    revertsId: patchId,
+    isSame: ({ status, revertsId }) => status === 'reverted' && revertsId === patchId,
+    stale: 'not_latest',
+    prepare: async () => {
+      const undone = await findChange(tx, projectId, patchId)
+      const told = undone === undefined ? null : tableOf(undone)
+      // One of another table is not in this one, nor is one of a card.
+      if (undone === undefined || (told !== null && !isOf(told, place))) {
+        return failureReply('not_found')
+      }
+      // Only what wrote the definition in force: anything since would be lost with it.
+      if (told === null || !isAppliedChange(undone) || undone.resultId !== definitionVersionId) {
+        return failureReply('not_latest')
+      }
+      const definition = await readDocument(tx, projectId, undone.resultId)
+      const previous = await readDocument(tx, projectId, undone.baseId)
+      const field = fieldOf(told)
+      const { view } = place
+      return {
+        ok: true,
+        baseId: undone.resultId,
+        definition: previous,
+        // The database keeps no order of keys.
+        patch: definitionPatch(definition, previous, { order: 'any' }),
+        told: {
+          ...{ action: 'revert', type: told.type },
+          ...(view === undefined ? {} : { view }),
+          ...(field === undefined ? {} : { field }),
+        },
+        effect: null,
+        ...(check === undefined ? {} : { check }),
+      }
+    },
+  })
+}
+
 export const tableRevertHandler =
   (logger: Logger) =>
   async (
@@ -179,39 +240,5 @@ export const tableRevertHandler =
     { id, patchId }: TableRevertInput,
     { tokenHash, startedAt }: Entered,
     { params: { viewId: view } }: Asked,
-  ): Promise<ProjectReply> => {
-    const { projectId, definitionVersionId } = scope
-    const request: TableRequest = { tx, scope, tokenHash, logger, startedAt, id, confirmed: true }
-    return changeTable(request, {
-      action: 'revert',
-      view,
-      revertsId: patchId,
-      isSame: ({ status, revertsId }) => status === 'reverted' && revertsId === patchId,
-      stale: 'not_latest',
-      prepare: async () => {
-        const undone = await findChange(tx, projectId, patchId)
-        const told = undone === undefined ? null : tableOf(undone)
-        // One of another table is not in this one.
-        if (undone === undefined || (told !== null && told.view !== view)) {
-          return failureReply('not_found')
-        }
-        // Only what wrote the definition in force: anything since would be lost with it.
-        if (told === null || !isAppliedChange(undone) || undone.resultId !== definitionVersionId) {
-          return failureReply('not_latest')
-        }
-        const definition = await readDocument(tx, projectId, undone.resultId)
-        const previous = await readDocument(tx, projectId, undone.baseId)
-        const { type } = told
-        const field = fieldOf(told)
-        return {
-          ok: true,
-          baseId: undone.resultId,
-          definition: previous,
-          // The database keeps no order of keys.
-          patch: definitionPatch(definition, previous, { order: 'any' }),
-          told: { action: 'revert', view, type, ...(field === undefined ? {} : { field }) },
-          effect: null,
-        }
-      },
-    })
-  }
+  ): Promise<ProjectReply> =>
+    takeBack({ tx, scope, tokenHash, logger, startedAt, id, confirmed: true }, { view, patchId })

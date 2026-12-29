@@ -62,13 +62,12 @@ export function cardRoutes(
     // `person`: another tab may have signed in as somebody else, as in the answer of a table
     handler: async ({ records, access, scope: { userId, projectStatus }, params: { type } }) => {
       // as of a table (askView): nothing is written in an archived project, so no field says that it takes something
-      const card = cardOf(
-        access,
-        type,
-        projectStatus === 'active' ? { models: deps.reader.models(access) } : {},
-      )
+      const isActive = projectStatus === 'active'
+      const card = cardOf(access, type, isActive ? { models: deps.reader.models(access) } : {})
       if (card === null) return replyNotFound
-      return replyOk({ ...card, stamp: await records.stamp(), person: userId })
+      // what the gate asks of whoever arranges it for everybody (`roles`)
+      const design = isActive && access.manageRoles ? { design: true as const } : {}
+      return replyOk({ ...card, ...design, stamp: await records.stamp(), person: userId })
     },
   })
   projectRoute<RecordFunctions, undefined, undefined, OneLinked, 'read'>(app, deps, {

@@ -1,7 +1,8 @@
 // Changing a table of the project for everybody (decision 0031): what the panel shows when it opens, of one
 // column and of those that were taken away; adding a column, giving one another name, taking one away and
-// bringing it back; the order of the columns and which of them start hidden; and taking the last change back. For whoever may change the roles; registered with
-// projectRoute like every route inside a project.
+// bringing it back; the order of the columns and which of them start hidden; and taking the last change back. The same of
+// the card of a type (decision 0032, 7c): what it is begun from, arranging it, taking that back. For whoever may change the
+// roles; registered with projectRoute like every route inside a project.
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../../auth/routes.ts'
 import type { Logger } from '../../logger.ts'
@@ -9,11 +10,14 @@ import { createRateLimiter, type RateLimiter } from '../../packages/rate-limit.t
 import type { RolesAccess } from '../access/route-access.ts'
 import { createAtOnce } from '../at-once.ts'
 import { projectRoute, type ProjectRouteDeps } from '../project-route.ts'
+import { typeParams, type OneType } from '../../records/record-params.ts'
 import { viewParams } from '../views/routes.ts'
 import { archivedColumnsHandler, archiveHandler, restoreHandler } from './archive.ts'
 import {
   beforeAdd,
   beforeArchive,
+  beforeCardLayout,
+  beforeCardRevert,
   beforeLayout,
   beforeReading,
   beforeRename,
@@ -24,18 +28,23 @@ import {
   type EnteredName,
   type EnteredReturn,
 } from './before-scope.ts'
-import { addHandler, designHandler, tableRevertHandler } from './handlers.ts'
+import { cardDesignHandler, cardLayoutHandler, cardRevertHandler } from './card-layout.ts'
+import { addHandler, designHandler, rememberOutdated, tableRevertHandler } from './handlers.ts'
 import {
+  cardDesignParams,
   columnParams,
   designParams,
   validateAdd,
   validateArchive,
+  validateCardLayout,
   validateLayout,
   validateRename,
   validateRestore,
   validateTableRevert,
   type AddInput,
   type ArchiveInput,
+  type CardDesignParams,
+  type CardLayoutInput,
   type ColumnParams,
   type DesignParams,
   type LayoutInput,
@@ -69,6 +78,7 @@ interface Table {
 }
 
 export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: TablesDeps): void {
+  const passesNoChange = rememberOutdated()
   projectRoute<undefined, undefined, DesignParams, RolesAccess>(app, scoped, {
     method: 'get',
     path: '/views/:viewId/design',
@@ -76,7 +86,7 @@ export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: 
     access: { kind: 'roles' },
     params: designParams,
     beforeScope: beforeReading,
-    handler: designHandler(scoped.reader),
+    handler: designHandler(scoped.reader, passesNoChange),
   })
   const atOnce = createAtOnce(TABLE_REQUESTS_AT_ONCE)
   projectRoute<AddInput, EnteredColumn, Table, RolesAccess>(app, scoped, {
@@ -164,5 +174,36 @@ export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: 
     atOnce,
     beforeScope: beforeTableRevert(deps),
     handler: tableRevertHandler(deps.logger),
+  })
+  projectRoute<undefined, undefined, CardDesignParams, RolesAccess>(app, scoped, {
+    method: 'get',
+    path: '/cards/:type/design',
+    mode: 'read',
+    access: { kind: 'roles' },
+    params: cardDesignParams,
+    beforeScope: beforeReading,
+    handler: cardDesignHandler(passesNoChange),
+  })
+  projectRoute<CardLayoutInput, Entered, OneType, RolesAccess>(app, scoped, {
+    method: 'post',
+    path: '/cards/:type/layout',
+    mode: 'write',
+    access: { kind: 'roles' },
+    params: typeParams,
+    validate: validateCardLayout,
+    atOnce,
+    beforeScope: beforeCardLayout(deps),
+    handler: cardLayoutHandler(deps.logger),
+  })
+  projectRoute<TableRevertInput, Entered, OneType, RolesAccess>(app, scoped, {
+    method: 'post',
+    path: '/cards/:type/layout/revert',
+    mode: 'write',
+    access: { kind: 'roles' },
+    params: typeParams,
+    validate: validateTableRevert,
+    atOnce,
+    beforeScope: beforeCardRevert(deps),
+    handler: cardRevertHandler(deps.logger),
   })
 }

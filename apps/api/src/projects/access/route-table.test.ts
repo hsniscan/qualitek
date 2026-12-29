@@ -114,6 +114,9 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /views/:viewId/layout': write('roles'),
   'POST /views/:viewId/columns/revert': write('roles'),
   'GET /cards/:type': read('record read'),
+  'GET /cards/:type/design': read('roles'),
+  'POST /cards/:type/layout': write('roles'),
+  'POST /cards/:type/layout/revert': write('roles'),
   'GET /records/:type/:id': read('record read'),
   'GET /records/:type/:id/linked': read('record read'),
   'GET /records/:type/:id/history': read('record read'),
@@ -413,6 +416,11 @@ const LAYOUT = {
   ...{ order: ['sample_no'], hidden: [] },
 }
 
+const CARD_LAYOUT = {
+  ...{ id: INVITATION, person: USER.userId, baseVersionId: VERSION, confirmed: false },
+  ...{ tabs: [], hidden: [] },
+}
+
 const RENAME = { field: 'sample_no', label: 'Number', confirmed: false }
 
 const ONE_COLUMN = {
@@ -445,6 +453,12 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
     'p.id = $2::uuid',
   ],
   'GET /cards/:type': [undefined, null],
+  'GET /cards/:type/design': [undefined, 'p.result_version_id = $2::uuid'],
+  'POST /cards/:type/layout': [CARD_LAYOUT, 'p.id = $2::uuid'],
+  'POST /cards/:type/layout/revert': [
+    { id: PARTY, person: USER.userId, patchId: PARTY },
+    'p.id = $2::uuid',
+  ],
   'GET /records/:type/:id': [undefined, 'from record r'],
   'GET /records/:type/:id/linked': [undefined, 'from record r'],
   'GET /records/:type/:id/history': [undefined, 'from record r'],
@@ -515,8 +529,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers forty-two routes and five people', () => {
-    expect(cases).toHaveLength(210)
+  it('covers forty-five routes and five people', () => {
+    expect(cases).toHaveLength(225)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

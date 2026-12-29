@@ -178,6 +178,9 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/views/:viewId/layout': () => '/views/weld_log_grid/layout',
   '/views/:viewId/columns/revert': () => '/views/weld_log_grid/columns/revert',
   '/cards/:type': () => '/cards/weld',
+  '/cards/:type/design': ({ person }) => `/cards/weld/design?person=${person}`,
+  '/cards/:type/layout': () => '/cards/weld/layout',
+  '/cards/:type/layout/revert': () => '/cards/weld/layout/revert',
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
   '/records/:type/:id/linked': ({ weldId }) => `/records/weld/${weldId}/linked`,
   '/records/:type/query': () => '/records/weld/query',
@@ -269,14 +272,11 @@ describe('every route inside a deleted project', () => {
       '/install': { ...PROJECT_BODIES['/install'], packages: ['core'] },
       ...Object.fromEntries(
         [
-          'columns',
-          'columns/rename',
-          'columns/archive',
-          'columns/restore',
-          'columns/revert',
-          'layout',
+          ...['columns', 'columns/rename', 'columns/archive', 'columns/restore'],
+          ...['columns/revert', 'layout'],
         ]
           .map((end) => `/views/:viewId/${end}`)
+          .concat('/cards/:type/layout', '/cards/:type/layout/revert')
           .map((path) => [path, { ...PROJECT_BODIES[path], person: place.user.id }]),
       ),
     }
