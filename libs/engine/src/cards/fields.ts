@@ -1,4 +1,6 @@
 /** Which columns the card draws for a person, and what it says of each (decision 0032 §1). */
+import { cellWrite } from '../access/cell-write.ts'
+import type { CellWrite, Writer } from '../access/cell-write.ts'
 import { fieldAt } from '../access/fields.ts'
 import type { RecordGrant } from '../access/grant.ts'
 import { showsSteps } from '../access/query.ts'
@@ -18,6 +20,11 @@ export interface Reader {
   readonly access: Access
   readonly grant: RecordGrant<'read'>
   readonly runs: Runs
+}
+
+/** Of a card that may be written on; `writer` null: this person writes no record of the type, or nobody does. */
+export interface CardReader extends Reader {
+  readonly writer: Writer | null
 }
 
 /** Null: this person reads no record of the type, or there is no such type. */
@@ -74,6 +81,22 @@ export function cardField(
     ...(emptyLabel === null ? {} : { emptyLabel }),
     ...(opens === undefined ? {} : { opens }),
   }
+}
+
+/** What a record that is there takes in the column; what only a new one does is not for a card. */
+export function writeOf({ writer }: CardReader, { steps }: TableColumn): CellWrite | undefined {
+  const write = writer === null ? undefined : cellWrite(writer, steps)
+  return write?.only === 'create' ? undefined : write
+}
+
+/** The field in the box it is written in: at one place of the card, whatever else names it. */
+export function ownField(
+  reader: CardReader,
+  column: TableColumn,
+  label?: CardField['label'],
+): CardField {
+  const write = writeOf(reader, column)
+  return { ...cardField(reader, column, label), ...(write === undefined ? {} : { write }) }
 }
 
 /** A field of the record itself, and not whom or what it belongs to. */

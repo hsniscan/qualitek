@@ -3,6 +3,7 @@
  * is what one person is given of it; the compiled card is what of it depends on nobody.
  */
 import type { AccessStep } from '@qualitek/definition'
+import type { CellWrite } from '../access/cell-write.ts'
 import type { Label, TopName } from '../access/column-names.ts'
 import type { Needs } from '../access/readiness.ts'
 import type { TableColumn } from '../access/view-compile.ts'
@@ -26,9 +27,15 @@ export interface CardField {
   readonly opens?: string
   /** What each link carries; 'crew.hours'. */
   readonly through?: readonly CardField[]
+  /**
+   * What is taken here, as the column of a table says it, of a record that is there; left out when this person writes
+   * nothing. Only where the value stands in a box of its own field ('facts', 'places', 'links', 'group'), so that a
+   * place is written at one spot of the card: never in the header, in 'own_links', in a table or beside a link.
+   */
+  readonly write?: CellWrite
 }
 
-/** A field of a group: the cell of a row is `<item>.<path>`. */
+/** A field of a group: the cell of a row is `<item>.<path>`; its `write` leaves the item to the row. */
 export interface GroupColumn extends CardField {
   /** The program writes it beside another value: by itself it does not say that there is something in the row. */
   readonly aside?: true

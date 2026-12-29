@@ -3,13 +3,26 @@
  * stands in them. It says nothing of a record: the rows of a group, the fields whose condition does not hold and the
  * linked records come with the record. What is closed to the person is not there, and nothing says that it is missing.
  */
+import { writerOf } from '../access/cell-write.ts'
+import type { CellWrite } from '../access/cell-write.ts'
 import { inOneLine } from '../access/column-names.ts'
 import type { Label } from '../access/column-names.ts'
 import type { Runs } from '../access/readiness.ts'
 import type { Access } from '../access/types.ts'
 import type { TableColumn } from '../access/view-compile.ts'
-import { cardField, headerOf, inTableOrder, isDrawn, isSeen, listsOf, readerOf } from './fields.ts'
-import type { Reader } from './fields.ts'
+import type { CompiledRecords } from '../records/model/types.ts'
+import {
+  cardField,
+  headerOf,
+  inTableOrder,
+  isDrawn,
+  isSeen,
+  listsOf,
+  ownField,
+  readerOf,
+  writeOf,
+} from './fields.ts'
+import type { CardReader, Reader } from './fields.ts'
 import { linkedSets } from './linked-sets.ts'
 import type { LinkedSet } from './linked-sets.ts'
 import type {
@@ -38,9 +51,26 @@ interface Content {
 const inner = (reader: Reader, { inner: all }: CardPart): readonly CardField[] =>
   all.filter((column) => isDrawn(reader, column)).map((column) => cardField(reader, column))
 
+/**
+ * Of the cells of one field of a group. They take the same, but for an item that is out of use, which no new record
+ * has: one of an item in use speaks for the column.
+ */
+function columnWrite(
+  reader: CardReader,
+  cells: readonly TableColumn[],
+): Omit<CellWrite, 'item'> | undefined {
+  const all = cells.flatMap((cell) => writeOf(reader, cell) ?? [])
+  const found = all.find(({ only }) => only === undefined) ?? all[0]
+  if (found === undefined) return undefined
+  return Object.fromEntries(Object.entries(found).filter(([name]) => name !== 'item')) as Omit<
+    CellWrite,
+    'item'
+  >
+}
+
 /** `cells`: those of the group that stand here. */
 function groupBox(
-  reader: Reader,
+  reader: CardReader,
   { name, label, items, order, aside }: CardPart,
   cells: readonly TableColumn[],
 ): GroupBox {
@@ -51,7 +81,14 @@ function groupBox(
   const columns = parts.flatMap((part) => {
     const cell = first.get(part)
     if (cell === undefined) return []
-    const field = { ...cardField(reader, cell, cell.label), path: part }
+    const write = columnWrite(
+      reader,
+      cells.filter((one) => partOf(one) === part),
+    )
+    const field = {
+      ...{ ...cardField(reader, cell, cell.label), path: part },
+      ...(write === undefined ? {} : { write }),
+    }
     return [aside.has(part) ? { ...field, aside: true as const } : field]
   })
   const rows = items.flatMap(({ id, label: called, short }) => {
@@ -69,13 +106,13 @@ function groupBox(
   return { kind: 'group', id: `group:${name}`, label, group: name, columns, rows }
 }
 
-function contentOf(reader: Reader, part: CardPart, columns: readonly TableColumn[]): Content {
+function contentOf(reader: CardReader, part: CardPart, columns: readonly TableColumn[]): Content {
   const { name, kind, label, list } = part
   if (columns.length === 0) return { facts: [], own: [] }
   if (kind === 'group') return { facts: [], own: [groupBox(reader, part, columns)] }
   const through = kind === 'rows' ? [] : inner(reader, part)
   const more = through.length === 0 ? {} : { through }
-  const fields = columns.map((column) => cardField(reader, column))
+  const fields = columns.map((column) => ownField(reader, column))
   if (kind === 'fact') return { facts: fields.map((field) => ({ ...field, ...more })), own: [] }
   const box = { id: `${kind}:${name}`, label }
   if (kind === 'links')
@@ -85,7 +122,7 @@ function contentOf(reader: Reader, part: CardPart, columns: readonly TableColumn
     }
   if (kind === 'places') {
     const places = columns.map((column) => {
-      const field = cardField(reader, column, column.label)
+      const field = ownField(reader, column, column.label)
       return column.top === null ? field : { ...field, top: column.top }
     })
     return { facts: [], own: [{ kind, ...box, field: name, fields: places, ...more }] }
@@ -126,7 +163,7 @@ function columnsLeft(
 }
 
 interface Shared {
-  readonly reader: Reader
+  readonly reader: CardReader
   readonly card: CompiledCard
   readonly take: ReturnType<typeof columnsLeft>
   readonly sets: readonly LinkedSet[]
@@ -150,7 +187,7 @@ function sectionBoxes(shared: Shared, { label, entries }: CardSection, id: strin
       // a cell of a big group stays in its tab
       if (part !== undefined && isBig(reader, part)) return { facts: [], own: [] }
       const left = take(part ?? { ...NO_PART, columns: [column] }, [column.path])
-      return { facts: left.map((one) => cardField(reader, one)), own: [] }
+      return { facts: left.map((one) => ownField(reader, one)), own: [] }
     }),
   )
   if (facts.length > 0) return [{ kind: 'facts', id, label, fields: facts }, ...own]
@@ -307,11 +344,20 @@ function listsIn(box: CardBox): readonly string[] {
   }
 }
 
-/** Null: this person reads no record of the type, or there is no such type. */
-export function cardOf(access: Access, type: string, runs?: Runs): CardDefinition | null {
-  const reader = readerOf(access, type, runs)
+/**
+ * Null: this person reads no record of the type, or there is no such type. `models`: the record types as they are
+ * written, left out where nothing is, as in an archived project: then no field says that it takes something.
+ */
+export function cardOf(
+  access: Access,
+  type: string,
+  { runs, models }: { readonly runs?: Runs; readonly models?: CompiledRecords } = {},
+): CardDefinition | null {
+  const read = readerOf(access, type, runs)
   const compiled = access.compiled.cards.get(type)
-  if (reader === null || compiled === undefined) return null
+  if (read === null || compiled === undefined) return null
+  const writer = models === undefined ? null : writerOf(access, models, type)
+  const reader: CardReader = { ...read, writer }
   const card = { ...compiled, parts: inTableOrder(reader, compiled) }
   const shared: Shared = {
     ...{ reader, card, take: columnsLeft(reader), sets: linkedSets(access, type) },

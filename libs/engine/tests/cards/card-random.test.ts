@@ -7,7 +7,21 @@ import { random } from '../db/random-world.ts'
 import type { Random } from '../db/random-world.ts'
 import { change } from '../support.ts'
 import { named } from '../view-fixture.ts'
-import { card, cellsOn, hidingFields, PLAIN, turned } from './card-fixture.ts'
+import {
+  accessTo,
+  card,
+  cellsOn,
+  hidingFields,
+  ofTable,
+  placeOf,
+  PLAIN,
+  readsAll,
+  turned,
+  typedCard,
+  unwritten,
+  writesOn,
+} from './card-fixture.ts'
+import { compileRecords, viewDefinition } from '../../src/index.ts'
 
 const ROUNDS = 200
 const FIELDS = {
@@ -135,6 +149,7 @@ function definitionWith(fields: readonly Field[], written: Written): JsonObject 
       set,
     })),
     { at: ['views', 'asset_table', 'columns'], set: there(table) },
+    { at: ['views', 'asset_table', 'edit'], set: 'inline' },
     ...(header === null && sections === null
       ? []
       : [
@@ -162,6 +177,17 @@ const shownOf = (fields: readonly Field[]): readonly string[] =>
     return set['slots'] === true ? [`${name}[0]`, `${name}[1]`] : [name]
   })
 
+/** The names a role has for these fields, by the type they are in. */
+const inRole = (fields: readonly Field[]): Readonly<Record<string, readonly string[]>> =>
+  Object.fromEntries(
+    [...Map.groupBy(fields, ({ holder }) => (isGroup(holder) ? 'asset' : holder))].map(
+      ([type, some]) => [
+        type,
+        some.map(({ holder, name }) => (isGroup(holder) ? `${holder}.${name}` : name)),
+      ],
+    ),
+  )
+
 it('a card with fields closed at random is the one of a definition without them, each field once', () => {
   const next = random(732)
   const count = { cells: 0, closed: 0, linked: 0 }
@@ -170,14 +196,7 @@ it('a card with fields closed at random is the one of a definition without them,
     const written = writtenAt(next, fields)
     const closed = fields.filter(() => next() < 0.3)
     const open = fields.filter((field) => !closed.includes(field))
-    const hidden = Object.fromEntries(
-      [...Map.groupBy(closed, ({ holder }) => (isGroup(holder) ? 'asset' : holder))].map(
-        ([type, some]) => [
-          type,
-          some.map(({ holder, name }) => (isGroup(holder) ? `${holder}.${name}` : name)),
-        ],
-      ),
-    )
+    const hidden = inRole(closed)
     const whole = definitionWith(fields, written)
     const seen = card(change(whole, hidingFields(hidden)))
     expect(seen, `round ${String(round)}`).toEqual(card(definitionWith(open, written)))
@@ -195,4 +214,55 @@ it('a card with fields closed at random is the one of a definition without them,
   expect(count.cells).toBeGreaterThan(2000)
   expect(count.closed).toBeGreaterThan(500)
   expect(count.linked).toBeGreaterThan(400)
+})
+
+const OPEN = { job: ['read'], person: ['read'], doc: ['read'], piece: ['read'], slip: ['read'] }
+/** Its other fields, which no round changes; the two groups have others here. */
+const DRAWN_ANEW = /^(?:f\d(?:\[\d\])?|[ts]\d\.[bc]\d)$/u
+
+it('says of every place what its table says, once, and only where the person changes it', () => {
+  const next = random(734)
+  const count = { typed: 0, kept: 0, inTable: 0 }
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const at = `round ${String(round)}`
+    const fields = fieldsOf(next)
+    const written = writtenAt(next, fields)
+    const closed = fields.filter(() => next() < 0.2)
+    const open = fields.filter((field) => !closed.includes(field))
+    const kept = open.filter(() => next() < 0.3)
+    const actions = ['read', ...(next() < 0.5 ? ['create'] : []), 'update']
+    const rights = {
+      records: { ...OPEN, letter: ['read'], asset: actions },
+      readonly_fields: inRole(kept),
+    }
+    const whole = change(
+      definitionWith(fields, written),
+      readsAll({ ...rights, hidden_fields: inRole(closed) }),
+    )
+    const seen = typedCard(whole)
+    expect(seen, at).toEqual(typedCard(change(definitionWith(open, written), readsAll(rights))))
+
+    const writes = writesOn(seen)
+    const places = writes.map(([, write]) => placeOf(write))
+    expect(places, at).toEqual(writes.map(([path]) => path))
+    expect(new Set(places).size, at).toBe(places.length)
+    const mine = open.filter((field) => !kept.includes(field))
+    expect(places.filter((path) => DRAWN_ANEW.test(path)).toSorted(), at).toEqual(
+      shownOf(mine).toSorted(),
+    )
+    expect(JSON.stringify(unwritten(seen)), at).not.toContain('"write"')
+
+    const on = new Map(writes)
+    const table = viewDefinition(accessTo(whole), 'asset_table', { models: compileRecords(whole) })
+    for (const { path, write } of table?.view.columns ?? []) {
+      if (write === undefined || write.only === 'create') continue
+      expect([path, on.get(path)], at).toEqual([path, ofTable(write)])
+      count.inTable += 1
+    }
+    count.typed += places.length
+    count.kept += kept.length
+  }
+  expect(count.typed).toBeGreaterThan(2000)
+  expect(count.kept).toBeGreaterThan(500)
+  expect(count.inTable).toBeGreaterThan(400)
 })

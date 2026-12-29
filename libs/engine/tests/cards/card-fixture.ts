@@ -4,8 +4,15 @@
  */
 import type { JsonObject } from '@qualitek/definition'
 import type { FixtureOp } from '@qualitek/definition/testing'
-import { cardOf, compileAccess, effectiveAccess } from '../../src/index.ts'
-import type { Access, AccessPerson, CardBox, CardDefinition, CardTab } from '../../src/index.ts'
+import { cardOf, compileAccess, compileRecords, effectiveAccess } from '../../src/index.ts'
+import type {
+  Access,
+  AccessPerson,
+  CardBox,
+  CardDefinition,
+  CardTab,
+  CellWrite,
+} from '../../src/index.ts'
 import type { Runs } from '../../src/access/readiness.ts'
 import { change, person, role } from '../support.ts'
 import { BASE, named } from '../view-fixture.ts'
@@ -164,7 +171,17 @@ export const accessTo = (
 
 /** For a test that is about what is on it. */
 export function card(definition: JsonObject, id = 'asset', runs?: Runs): CardDefinition {
-  const found = cardOf(accessTo(definition), id, runs)
+  const found = cardOf(accessTo(definition), id, runs === undefined ? {} : { runs })
+  if (found === null) throw new Error(`no card of ${id}`)
+  return found
+}
+
+/** The same as it is written on. */
+export function typedCard(
+  definition: JsonObject,
+  { id = 'asset', roles }: { readonly id?: string; readonly roles?: readonly string[] } = {},
+): CardDefinition {
+  const found = cardOf(accessTo(definition, roles), id, { models: compileRecords(definition) })
   if (found === null) throw new Error(`no card of ${id}`)
   return found
 }
@@ -207,6 +224,55 @@ export const cellsOn = ({ tabs }: CardDefinition): readonly string[] =>
   tabs
     .filter(({ id }) => id !== 'links')
     .flatMap(({ boxes }) => boxes.filter(({ kind }) => kind !== 'linked').flatMap(inBox))
+
+const lastOf = (path: string): string => path.split('.').at(-1) ?? ''
+/** The place a request writes, as a view calls it: 'note', 'crew[0]', 'k1.reason'. */
+export const placeOf = ({ field, item, slot }: CellWrite): string =>
+  item === undefined
+    ? `${field}${slot === undefined ? '' : `[${String(slot)}]`}`
+    : `${item}.${lastOf(field)}`
+
+const without = (all: object, name: string): object =>
+  Object.fromEntries(Object.entries(all).filter(([own]) => own !== name))
+/** What a table says of a cell, but for the record that can be opened from it: that is not for a card. */
+export const ofTable = (write: object): object => without(write, 'opens')
+
+const WRITTEN_IN = ['facts', 'places', 'links', 'group']
+/** What the card says is written on it, box after box: where it stands, and what it takes there. */
+export const writesOn = ({ tabs }: CardDefinition): readonly (readonly [string, CellWrite])[] =>
+  tabs
+    .flatMap(({ boxes }) => boxes)
+    .filter(({ id }) => id !== 'own_links')
+    .flatMap((box) => {
+      if (box.kind === 'group')
+        return box.rows.flatMap(({ item, without = [] }) =>
+          box.columns.flatMap(({ path, write }) =>
+            write === undefined || without.includes(path)
+              ? []
+              : [[`${item}.${path}`, { ...write, item }] as const],
+          ),
+        )
+      if (box.kind !== 'facts' && box.kind !== 'places' && box.kind !== 'links') return []
+      return box.fields.flatMap(({ path, write }) =>
+        write === undefined ? [] : [[path, write] as const],
+      )
+    })
+
+/** The card without what `writesOn` finds: nowhere else does it say that something is written. */
+export function unwritten(card: CardDefinition): unknown {
+  const bare = (field: object): object => without(field, 'write')
+  return {
+    ...card,
+    tabs: card.tabs.map((tab) => ({
+      ...tab,
+      boxes: tab.boxes.map((box) => {
+        if (!WRITTEN_IN.includes(box.kind) || box.id === 'own_links') return box
+        if (box.kind === 'group') return { ...box, columns: box.columns.map(bare) }
+        return 'fields' in box ? { ...box, fields: box.fields.map(bare) } : box
+      }),
+    })),
+  }
+}
 
 /** The same with every object written from its last key to its first. */
 export function turned(value: unknown): unknown {
