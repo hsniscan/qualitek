@@ -322,17 +322,12 @@ test('a welder of another company, whom they may not see, is not written over un
   await says(owner.page, 0, column, 'K-014')
   await write(owner.page, 'X-900')
 
-  // Their row is older, and the history calls what stands there nothing.
+  // Their row is older, and the history calls what stands there nothing. The card has read the record, and by that the
+  // table knows of the welder: there is no button that would put another one in that place.
   await says(guest.page, 0, column, 'K-014')
   await openHistory(guest.page, 'Diameter')
   await expect(line(blocks(guest.page).first(), column)).toContainText('boş')
-  await expect(panel(guest.page)).not.toContainText('X-900')
-  guest.expectRefusal('409 POST /api/projects/:id/records/weld/:id/update')
-  await writeOld(guest.page, `${column}, K-014`).click()
-  const problems = guest.page.locator('.write-problems')
-  await expect(problems).toHaveText('1 hücre kaydedilmedi')
-  await problems.click()
-  await expect(guest.page.locator('.problem-line')).toContainText('Siz yazarken bir başkası')
+  await expect(writeOld(guest.page, `${column}, K-014`)).toHaveCount(0)
   await expect(guest.page.locator('body')).not.toContainText('X-900')
   await owner.page.reload()
   await says(owner.page, 0, column, 'X-900')

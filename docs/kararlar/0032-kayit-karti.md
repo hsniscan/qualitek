@@ -149,6 +149,7 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 
 - **Kart kuyruğun bir "görünümü"dür.** Kart aynı `WriteStore`'a, kendi sütunlarıyla kurulmuş bir `CellWrites` (`createCellWrites`) ile yazar. İstek, bekleme, çakışma, ret ve saklama kodu tektir; ekranda ikinci bir istek yolu yoktur. Kaydın tabloda, süzgeçte ya da tablonun türünde olması gerekmez: sunucu yazarken görünümü sormaz.
 - **Neyin yazılabildiğini sunucu söyler.** Kartın düzenindeki alan, tablonun sütunuyla aynı işlevden (`cellWrite`) gelen `write` tanımını taşır; yalnız yeni kayıtta yazılan (`only: 'create'`) alanda ve bağdan okunan alanda yoktur. Bir kayıtta yazılıp yazılamadığını kaydın kendi `can.writable`, `closed` ve kapalı bağı söyler; kararı tablodaki işlev (`columnUse`) verir. Bu yine yalnız ipucudur: yazmayı sunucu denetler.
+- **Yalnız okunan tablonun önündeki kartta da düzeltilir** (proje sahibinin 29 Aralık 2026 kararı, 163. karar). NDT log, Penalty welds gibi tabloların hücrelerine yazılmaz; oradan açılan kartta kişi, weld log'da zaten değiştirebildiği değerleri değiştirir. Ölçü yalnız kişinin yetkisidir, tablonun `edit` ayarı değildir. Kaydetme hali, geri alma ve ayrılma sorusu o tablonun altında çıkar.
 - **Kart görünümünün kimliği** `<tablo>|card|<tür>` biçimindedir: hangi tablonun önünde ve hangi türün kartı olduğu ondan okunur, hiçbir tablonun kimliğiyle çakışmaz. İki tür aynı kimliği paylaşmaz, yoksa yazış yanlış türe giderdi.
 - **Ctrl+Z sayfanındır.** Sayfa, görünümün kimliğinden hesaplanır (`pageOf`: `|card|` öncesi) ve **hiçbir yerde ayrıca saklanmaz**, böylece bir adım onu yitiremez. "Son yapılan" sayfaya göre aranır; satırı, istek türünü ve sütunlarını bulan her yer görünümün kendisini kullanır. Böylece kartta ve tabloda yapılanlar tek sıradadır; hiçbiri atlanmaz. Bağlı kayıtta kartta yapılan da o sıradadır. Başka tabloya geçince o tablonun sırası başlar (bugünkü gibi).
 
@@ -187,11 +188,11 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 - [ ] **Y2** Kartta yazılan değer sunucuda tek işlem ve alan başına bir değişiklik satırı olur; tabloda aynı satırda hemen görünür. Tabloda olmayan kayıtta (bağlı, süzgeç dışı, bağlantıyla gelinen) da böyledir. Liste yenilenene kadar da eski değer görünmez (`renew` bekletilerek).
 - [ ] **Y3** Ctrl+Z kartta ve tabloda yapılanları tersine tek sırayla geri alır, Ctrl+Y yineler; hiçbir adım atlanmaz, hiçbir kayıt sorulmadan silinmez (rastgele dizilerle: iki tür, iki sayfa, ad araması, tam ekran). Sayfa yenilenince eski adımlar bugünkü gibi yoktur; sonra yapılanlar atlanmaz.
 - [ ] **Y4** Yazılan her değer ya kayıtlıdır, ya bekler, ya kişiye gösterilir: kart kapanınca, satır değişince, bağlı kayda geçince, sekme değişince, kart yeniden okununca, bağlantı kopunca, ikinci kutu açıkken okuma başarısız olunca ve çıkışta (rastgele dizilerle).
-- [ ] **Y5** Başkası aynı alanı değiştirdiyse sorulmadan ezilmez; soru ve iki düğmesi karttadır. Çakışma tabloda doğup kartta, kartta doğup tabloda cevaplanınca da gösterilen değer ezilen değerdir. Kart açıkken tabloda aynı hücreye yazılırsa iki yazış sırayla gider.
-- [ ] **Y6** Kartta yazılan hiçbir değer başka kayda gitmez: kutu açıldığı kaydındır, kart o arada başka kayda geçse de.
-- [ ] **Y7** Koşulu değişen alan yazıştan sonra gelir ya da gider; açık kutu ya da reddedilen metin varken alan ve grup satırı kalkmaz.
-- [ ] **Y8** WPS ve PQR'ın sahibi kartta boşsa boş görünür; ana yüklenici seçilince ve sahip ona çevrilirken uyarı ve onay çıkar, onaysız yazılmaz.
-- [ ] **Y9** "Eski değeri yaz" tabloda olmayan kayıtta ve sütunda çalışır.
+- [x] **Y5** Başkası aynı alanı değiştirdiyse sorulmadan ezilmez; soru ve iki düğmesi karttadır. Çakışma tabloda doğup kartta, kartta doğup tabloda cevaplanınca da gösterilen değer ezilen değerdir. Kart açıkken tabloda aynı hücreye yazılırsa iki yazış sırayla gider. (`table-card-said.test.tsx`, `write-store-card.test.ts`)
+- [x] **Y6** Kartta yazılan hiçbir değer başka kayda gitmez: kutu açıldığı kaydındır, kart o arada başka kayda geçse de. (`table-card-writing.test.tsx`)
+- [x] **Y7** Koşulu değişen alan yazıştan sonra gelir ya da gider; açık kutu ya da reddedilen metin varken alan ve grup satırı kalkmaz. (`table-card-writing.test.tsx`, `table-card-said.test.tsx`)
+- [x] **Y8** WPS ve PQR'ın sahibi kartta boşsa boş görünür; ana yüklenici seçilince ve sahip ona çevrilirken uyarı ve onay çıkar, onaysız yazılmaz. (boş sahip ve onay `table-card-said.test.tsx`; hazır pakette ana yükleniciye çevirme `card.spec.ts`)
+- [x] **Y9** "Eski değeri yaz" tabloda olmayan kayıtta ve sütunda çalışır. (`table-card-said.test.tsx`)
 - [ ] **Y10** Klavye, 375 piksel telefon ve ekran okuyucu yolu. Basıştan kutunun açılmasına 0,1, Enter'dan kapanmasına 0,2 saniyenin altında.
 - [ ] **Y11** 20'den çok bağı olan alanda ekleme ve çıkarma ötekilere ve görülmeyen bağa dokunmaz.
 
@@ -199,6 +200,10 @@ O işin tarifinde cevaplanacaklar: gereken sayı kaynakların hepsinden mi, ayn�
 
 ### 7b'nin bilinen sınırları
 
+- "Eski değeri yaz", tablonun yazabildiği hücrede eskisi gibi kişiyi o hücreye götürür; bağlı kayıtta, süzgece uymayan kayıtta ve sütunu olmayan alanda kart yazar ve değerin sekmesini açar.
+- Kart tam ekranken "… hücre kaydedilmedi" yazısına basmak kartı kapatır; liste tablonun altındadır.
+- Kartın türü bu sayfada hiç açılmadıysa (sayfa yenilenince) listede tür adı yerine "Bu listede görünmeyen kayıt" yazar.
+- Kendi sekmesi olan büyük grubun (NDT gibi) yalnız dolu satırları çizilir (161): boş satıra ilk değer karttan yazılmaz.
 - Kartta olmayan izometri ya da spool açılmaz ("bu numarada kayıt yok" yazar); o, tablodadır.
 - Bağlı kayıt düzeltilince arkadaki tablo bir kez yenilenir, kendiliğinden süzülmez.
 
