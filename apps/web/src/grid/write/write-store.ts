@@ -70,7 +70,7 @@ import { ruled, rulesAsked, rulesGoing, rulesNotGoing, type RulesNews } from './
 import { withRowNumbers } from './row-number.ts'
 import { AT_ONCE, nextToGo } from './schedule.ts'
 import { linkingSeen, movedOn, soughtAgain, type Linking, type Seeking } from './sought.ts'
-import { asNewest, knownIn } from './known-rows.ts'
+import { asNewest, knownIn, withRow } from './known-rows.ts'
 import type { Label } from '../types.ts'
 import {
   answered,
@@ -156,10 +156,10 @@ export interface WriteStore {
   /** The cell is opened: what stands there now is what the new value is compared with. */
   readonly open: (at: CellAt) => void
   readonly type: (text: string) => void
-  /** Esc: what was typed there is not wanted. */
-  readonly close: () => void
-  /** The table goes from the screen: a text in the open cell is not thrown away, it is listed. */
-  readonly leave: () => void
+  /** Esc: what was typed there is not wanted. Of the box of this view only: another one may have been opened since. */
+  readonly close: (view: string) => void
+  /** The view goes from the screen: a text in its open cell is not thrown away, it is listed. */
+  readonly leave: (view: string) => void
   readonly write: (at: CellAt, typed: Typed & { readonly value: SpotValue['value'] }) => void
   /**
    * The text names a record, a company or a person: the server is asked whom it means, and then that is written.
@@ -407,13 +407,19 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     state = row === undefined ? next : read(next, { ...row, view: view.id }, 0)
     return rowIn(record, view.id)
   }
+  /** As the view was told it: what is typed is compared with what was shown there, not with what another one knows. */
   function rowIn(record: string, view: string): ReadRow | null {
     return knownIn(state.rows, record, view) ?? null
   }
-  /** The row a write is of, as its table shows it. */
+  /** The row a write is of, as it is shown now, whichever view asks about it (`rowOf`). */
   function rowOfWrite(id: string): ReadRow | null {
     const one = state.queue.find((other) => other.id === id)
-    return one === undefined ? null : rowIn(one.record, one.view)
+    const known = one === undefined ? undefined : knownIn(state.rows, one.record, one.view)
+    if (known === undefined) return null
+    const row = asNewest(state.rows, known, state.views)
+    // The person has decided over that: when its turn comes it is compared with the same row.
+    if (row !== known) state = { ...state, rows: withRow(state.rows, { ...known, ...row }) }
+    return row
   }
   const typedAt = ({ record, spot, view, heading, stood }: CellAt): TypedAt => ({
     ...{ record, spot, view: view.id, spots: view.spots },
@@ -717,6 +723,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     turn: nextTurn,
     saw: (view, rows, asked) => {
       if (asked < state.forgottenAt) return
+      // Also when nothing of it is known here: what another view writes is to be told to it.
+      state = withView(view)
       const ids = new Set([
         ...[...state.rows.values()].map(({ id }) => id),
         ...state.queue.map(({ record }) => record),
@@ -728,12 +736,11 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       ])
       const known = rows.filter(({ id }) => ids.has(id))
       if (known.length === 0) return
-      const next = withView(view)
       const told = (all: WriteState, row: SeenRow): WriteState => {
         const now = asNewest(all.rows, { ...row, view: view.id }, all.views)
         return found(reread(read(all, now, asked), now, asked), row.id, asked)
       }
-      change(known.reduce(told, next))
+      change(known.reduce(told, state))
     },
     changedSince: (since) =>
       new Set([
@@ -755,11 +762,11 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       state = { ...state, queue: typedInto(state.queue, text) }
       snapshot = seenOf(state, unreadable)
     }),
-    close: untilEnd(() => {
-      change({ ...state, queue: withoutBox(state.queue) })
+    close: untilEnd((view) => {
+      change({ ...state, queue: withoutBox(state.queue, view) })
     }),
-    leave: untilEnd(() => {
-      change({ ...state, queue: withoutOpen(state.queue) })
+    leave: untilEnd((view) => {
+      change({ ...state, queue: withoutOpen(state.queue, view) })
     }),
     write: untilEnd((at, value) => {
       const row = lookAt(at)

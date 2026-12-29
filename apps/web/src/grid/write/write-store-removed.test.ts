@@ -81,7 +81,7 @@ describe('whether a window may delete the record now', () => {
     expect(heldFrom(one)).toBeNull()
     one.store.type('x')
     expect(heldFrom(one)).toBe('unsaved')
-    one.store.close()
+    one.store.close(VIEW.id)
     one.store.create({ view: VIEW, record: 'new' }, [{ spot: SPOTS.no, text: 'bad', value: 'bad' }])
     expect(heldFrom(one, 'new')).toBe('saving')
     await one.last().answer()

@@ -3,6 +3,7 @@ import { isBegun, isCarriedOnly, isDraft } from './drafts.ts'
 import { knownIn, type KnownRows } from './known-rows.ts'
 import type { Label } from '../types.ts'
 import { has, withoutBox, withoutNames, type Pending, type Queue } from './pending.ts'
+import { isOnPage, pageOf } from './view-id.ts'
 
 // What a person has done in the tables of a project since the page was opened, for it to be undone and done again
 // (decision 0029, sections 1 and 2): one step for each write. Its order is that of the typing and not of the answers,
@@ -16,6 +17,8 @@ export interface StepCell {
   readonly value: string
   /** What may have stood there before. */
   readonly bases: readonly string[]
+  /** What its column was called: it is told by that where there is no such column (cell-writes.ts). */
+  readonly heading?: Label
 }
 
 /** A record of another type than those of the table: it is in none of its rows. */
@@ -45,6 +48,7 @@ export interface Step {
    * table (rules-step.ts).
    */
   readonly kind: 'cell' | WholeKind | 'unsure' | 'rules'
+  /** Its row, its columns and its type are found there; what was done last is looked for on its page (view-id.ts). */
   readonly view: string
   readonly record: string
   /** When it was typed, undone or done again last, counted. Another number: it is not the same step any more. */
@@ -58,7 +62,7 @@ export interface Step {
   readonly left?: Pending
   /** Was asked to be undone, and nobody knows what came of it: it is asked again with the same id. */
   readonly request?: string
-  /** What the record is called, of one that no table has shown yet. */
+  /** What the record is called, for a table that does not know it. */
   readonly name?: string
   /**
    * Of the record itself: whether this person may delete it. Whoever may not takes their own opening back, and does not
@@ -85,9 +89,12 @@ export interface Step {
 export interface Press {
   readonly id: string
   readonly way: Way
+  /** That of the step, and not where somebody has pressed: only its page is the same. */
   readonly view: string
   readonly record: string
   readonly spots: readonly CellSpot[]
+  /** What the columns of `spots` are called, in their order. */
+  readonly headings?: readonly (Label | undefined)[]
   readonly step: string
   /** That of the step when it was pressed. */
   readonly place: number
@@ -148,7 +155,7 @@ export interface Steps {
   readonly all: readonly Step[]
   /** In their order; the first is being worked off. */
   readonly presses: readonly Press[]
-  /** By table: when something was typed there last. What was undone before that is not done again. */
+  /** By page: when something was typed there last. What was undone before that is not done again. */
   readonly typedAt: ReadonlyMap<string, number>
   readonly count: number
 }
@@ -157,7 +164,7 @@ export const NO_STEPS: Steps = { all: [], presses: [], typedAt: new Map(), count
 /** Of all tables together; the oldest is forgotten. */
 export const MOST_STEPS = 1000
 
-export const typedIn = ({ typedAt }: Steps, view: string): number => typedAt.get(view) ?? 0
+export const typedIn = ({ typedAt }: Steps, view: string): number => typedAt.get(pageOf(view)) ?? 0
 const isBound = ({ presses }: Steps, { id }: Step): boolean =>
   presses.some(({ step }) => step === id)
 
@@ -170,7 +177,7 @@ function placeOf(all: readonly Step[], step: Step): number {
 
 /** Without this step, which cannot be done again; what lies under it would come in the wrong order. */
 export const withoutRedo = (all: readonly Step[], one: Step): readonly Step[] =>
-  all.filter((other) => other.id !== one.id && (other.view !== one.view || !other.isUndone))
+  all.filter((other) => other.id !== one.id && (!isOnPage(other.view, one.view) || !other.isUndone))
 
 /** As if every press that waits had been worked off. */
 export const asIfDone = (steps: Steps): readonly Step[] =>
@@ -192,7 +199,7 @@ export const asIfDone = (steps: Steps): readonly Step[] =>
 const undoneAt = ({ isUndone, place, rules }: Step): number | null =>
   isUndone ? place : (rules?.since ?? null)
 
-/** What is undone next in the table, or done again; `all`: as `asIfDone` has them. */
+/** What is undone next on the page, or done again; `all`: as `asIfDone` has them. */
 export function nextStep(
   steps: Steps,
   view: string,
@@ -200,7 +207,7 @@ export function nextStep(
   all: readonly Step[] = asIfDone(steps),
 ): Step | undefined {
   const since = typedIn(steps, view)
-  const own = all.filter((one) => one.view === view)
+  const own = all.filter((one) => isOnPage(one.view, view))
   // In the order they were undone: the record first, and then what was in it.
   if (way === 'redo')
     return own
@@ -220,11 +227,11 @@ export function onItsWay(steps: Steps, view: string, way: Way): Step | undefined
   return one?.isUnderWay === true ? one : undefined
 }
 
-/** Something was typed in the table: what was undone there before is not done again. */
+/** Something was typed on the page: what was undone there before is not done again. */
 export const withTyping = (steps: Steps, view: string): Steps => ({
   ...steps,
   count: steps.count + 1,
-  typedAt: new Map([...steps.typedAt, [view, steps.count + 1]]),
+  typedAt: new Map([...steps.typedAt, [pageOf(view), steps.count + 1]]),
 })
 
 const asTyped = (steps: Steps, one: Pending, view: string, place = steps.count): Steps => {
@@ -234,6 +241,7 @@ const asTyped = (steps: Steps, one: Pending, view: string, place = steps.count):
   const step: Step = {
     ...(before ?? { id: one.id, kind, record, isUndone: false, operation: null, cells: [] }),
     ...{ view, place },
+    ...(one.number === undefined ? {} : { name: one.number }),
   }
   return { ...steps, all: [...steps.all.filter((other) => other !== before), step] }
 }
@@ -474,7 +482,10 @@ export const savedStep = (steps: Steps, one: Pending, operation: string | null):
     if (operation === null) return []
     const cells =
       step.kind === 'cell'
-        ? one.cells.map(({ spot, value, bases }) => ({ spot, value: plainOf(value), bases }))
+        ? one.cells.map(({ spot, value, bases, heading }) => ({
+            ...{ spot, value: plainOf(value), bases },
+            ...(heading === undefined ? {} : { heading }),
+          }))
         : []
     return [{ ...step, operation, cells }]
   }),

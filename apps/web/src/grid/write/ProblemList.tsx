@@ -322,7 +322,7 @@ export function ProblemList(props: ProblemListProps): ReactElement | null {
           <MissingLine key={one.key} {...{ writes, context }} missing={one} onGoTo={toFirst(one)} />
         ))}
         {lines.map((line) => {
-          const name = writes.nameOf(line.record)
+          const name = writes.nameOf(line.record, line.problem.number)
           return (
             <Line
               key={line.key}

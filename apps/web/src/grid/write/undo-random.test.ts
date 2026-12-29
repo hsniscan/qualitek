@@ -17,7 +17,9 @@ import {
   VIEW,
   type SpotName,
 } from './test-writes.ts'
+import { cardViewId } from './view-id.ts'
 import { asCells, asChanges } from './test-window.ts'
+import type { WriteView } from './write-state.ts'
 import type { WriteStore } from './write-store.ts'
 import type { SeenRow } from './writes-seen.ts'
 
@@ -64,6 +66,10 @@ interface Done extends Change {
   /** It has gone to the server once its value has gone so often. */
   readonly sentWith?: number
 }
+/** The card before the table (decision 0032): what is done there is in one order with what is done in the table. */
+const CARD: WriteView = { ...VIEW, id: cardViewId(VIEW.id, VIEW.type) }
+/** That of a linked record. */
+const LINKED: WriteView = { ...VIEW, id: cardViewId(VIEW.id, 'linked'), type: 'linked' }
 const CELLS: readonly SpotName[] = ['day', 'size', 'no', 'material']
 const OTHERS: ReadonlySet<string> = new Set(['somebody else', ruleOf('somebody else')])
 const RULED = 'of '
@@ -177,6 +183,9 @@ function world(
       client: {
         updateRecord: (...asked) => {
           const isAgain = requests.has(asked[3].requestId)
+          expect(asked[1], 'it goes to a record of its own type').toBe(
+            asked[2] === 'r2' ? LINKED.type : VIEW.type,
+          )
           requests.add(asked[3].requestId)
           for (const [spot, value] of isAgain ? [] : Object.entries(fieldsIn(asked[3].changes)))
             sent.set(
@@ -196,6 +205,14 @@ function world(
       },
     }),
   )
+
+  // Another order of its own: what the world does goes on as without the cards.
+  const hands = randomOf(seed ^ 0x5bd1e995)
+  /** Where something is typed into the record; one of them is only ever opened from another record. */
+  const placeOf = (record: string): WriteView =>
+    record === 'r2' ? LINKED : hands() < 0.4 ? CARD : VIEW
+  /** Where the keys are pressed. */
+  const pressedIn = (): WriteView => [VIEW, VIEW, CARD, LINKED][Math.floor(hands() * 4)] ?? VIEW
 
   // --- by hand
   const values = new Map<string, Value>()
@@ -223,12 +240,17 @@ function world(
   let page: ReadonlyMap<string, SeenRow> = new Map(
     server.rows().map((row) => [row.id, row] as const),
   )
+  store.saw(VIEW, server.rows(), store.turn())
   const rowNow = (record: string): SeenRow => {
     const blank = { id: record, version: -1, key: null, closed: [], values: {} }
     const row = store.seen().rowOf(page.get(record) ?? blank, VIEW.id)
     // Read by nobody since the rights have changed: the list that comes then has it.
     if (row.version < 0) return server.rows().find(({ id }) => id === record) ?? row
     return row
+  }
+  /** After what was done in the card the list is asked for once more: a window goes by the row it finds there. */
+  const renewed = (record: string): void => {
+    if (!others && !store.seen().unsettled.has(record)) store.saw(VIEW, server.rows(), store.turn())
   }
   const drawn = (record: string, spot: SpotName): Value => {
     if (isStillToGo(record, spot))
@@ -309,7 +331,7 @@ function world(
     const sentWith = sentAs(cell, value) + 1 + ahead
     const couldRedo = store.seen().undoIn(VIEW.id).canRedo
     store.write(
-      { view: VIEW, record, spot: SPOTS[spot], row: rowNow(record) },
+      { view: placeOf(record), record, spot: SPOTS[spot], row: rowNow(record) },
       { text: value ?? '', value },
     )
     if (value !== now || wasUndoing || (isRuled && !others)) {
@@ -417,7 +439,7 @@ function world(
     const coming = done.at(-1)
     if (coming?.isComing === true && (way === 'undo' || one === undefined)) {
       const before = store.seen()
-      store[way](VIEW)
+      store[way](pressedIn())
       const { question, notice, canUndo } = store.seen().undoIn(VIEW.id)
       if (question !== null) {
         expect(isBlurred, 'asked instead of told that it is on its way').toBe(true)
@@ -440,7 +462,7 @@ function world(
     for (const { cell } of one?.also ?? []) pressedAfter.add(cell)
     if (one?.ruled !== undefined) pressedAfter.add(one.ruled.cell)
     if (isBlurred) pressedAnywhere()
-    if (!isDeleting) store[way](VIEW)
+    if (!isDeleting) store[way](pressedIn())
     turns += 1
     if (waits()) heldAt.set(record, turns)
     // Where less is known it may be another step than the one that is thought of here.
@@ -471,7 +493,7 @@ function world(
   /** The question comes at once, and only "yes" does anything. */
   const agrees = (record: string, way: 'undo' | 'redo'): boolean => {
     const before = server.moves.length
-    store[way](VIEW)
+    store[way](pressedIn())
     const { question } = store.seen().undoIn(VIEW.id)
     expect(server.moves).toHaveLength(before)
     // Another step than the one that is thought of here was undone, or done again.
@@ -561,6 +583,7 @@ function world(
       return !isDrawn && !store.seen().isUndoing(record, SPOTS[spot])
     })
     expect(isSettled, `${record} is not settled`).toBe(true)
+    renewed(record)
     let { version } = rowNow(record)
     for (let presses = 0; presses < 2; presses += 1) {
       const asked = store.turn()
@@ -607,6 +630,7 @@ function world(
     }
     const spots = CELLS.filter((spot) => spot === 'day' || (spot !== 'material' && changes() < 0.5))
     const wanted = spots.map((spot) => [spot, `w${String((serial += 1))}`] as const)
+    renewed(record)
     let { version } = rowNow(record)
     let before = new Map(spots.map((spot) => [spot, drawn(record, spot)] as const))
     for (let presses = 0; presses < 2; presses += 1) {

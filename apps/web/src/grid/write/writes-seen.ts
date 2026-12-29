@@ -16,7 +16,15 @@ import { foundBeside } from './found-beside.ts'
 import { isAwaited, type Gives } from './given.ts'
 import { emptiedBy } from './goes-with.ts'
 import { isApart } from './gone-cells.ts'
-import { knownIn, type KnownRow, type Meanwhile } from './known-rows.ts'
+import {
+  asNewest,
+  knownBeside,
+  knownIn,
+  newestVersion,
+  type KnownRow,
+  type Meanwhile,
+} from './known-rows.ts'
+import { ownSince } from './own-changes.ts'
 import { groundsOf, heldUp, isSameBeside, type Beside, type Lookup } from './lookup.ts'
 import { lastOf } from './pending-fate.ts'
 import {
@@ -82,7 +90,10 @@ export interface NotFound {
 }
 
 /** A write that was not saved and will not be by itself. */
-export interface Problem extends Pick<Pending, 'id' | 'kind' | 'record' | 'view' | 'trouble'> {
+export interface Problem extends Pick<
+  Pending,
+  'id' | 'kind' | 'record' | 'view' | 'number' | 'trouble'
+> {
   readonly cells: readonly (DrawnCell & { readonly spot: CellSpot })[]
   /** Of the record, as far as its table is known. */
   readonly type: string | undefined
@@ -119,6 +130,10 @@ export interface WritesSeen {
   readonly beneath: (record: string, spot: CellSpot) => PendingCell | undefined
   /** The row as it is known now: an older answer does not undo what a write has shown. */
   readonly rowOf: <R extends SeenRow>(row: R, view: string) => R
+  /** As it was read last, in the view or in another one of its type on the page; null: in none. */
+  readonly known: (record: string, view: string) => SeenRow | null
+  /** The type of the records of a view; undefined: nobody has used it yet. */
+  readonly typeOf: (view: string) => string | undefined
   /** Whatever the table shows now: a row that a filter has taken away is still here. */
   readonly problems: readonly Problem[]
   /** In the order they were begun in, of every table. */
@@ -321,7 +336,11 @@ function problemOf(
   held: ReadonlySet<string>,
 ): Problem | null {
   const { id, kind, record, view, trouble, phase, cells } = one
-  const said = { id, kind, record, view, trouble, type: state.views.get(view)?.type }
+  const number = one.number === undefined ? {} : { number: one.number }
+  const said = {
+    ...{ id, kind, record, view, ...number, trouble },
+    type: state.views.get(view)?.type,
+  }
   if (kind === 'revert') return null
   // What came along is nobody's yet in a row that will go again without a word.
   if (row?.isBegun === false && isCarriedOnly(one)) return null
@@ -396,6 +415,12 @@ function heldFrom(
   return all.includes('saving') || isMovedNow(steps, record) ? 'saving' : null
 }
 
+function asKnown<R extends SeenRow>(row: R, known: KnownRow): R {
+  const { version, values, closed, key, can } = known
+  const now = { version, values, closed, ...(can === undefined ? {} : { can }) }
+  return { ...row, ...now, key: key ?? row.key }
+}
+
 export function seenOf(state: WriteState, unreadable: number): WritesSeen {
   const { queue, rows, halted, savedAt, saved, meanwhile, warnings, silent, steps } = state
   const { deleted } = state
@@ -417,19 +442,37 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
   )
   const touched = ofPhase('box').filter(({ isTouched }) => isTouched === true)
   const half = shown.queue.filter((one) => isStuck(shown.queue, one))
+  const rowOf: WritesSeen['rowOf'] = (row, view) => {
+    if (isOther) return row
+    const known = knownIn(rows, row.id, view)
+    const own = known === undefined || known.version < row.version ? row : asKnown(row, known)
+    // Written in another view, where this one has no row to be told of it (known-rows.ts).
+    const { id, version, key, closed: hidden, values } = own
+    const now = { id, version, key, closed: hidden, values, view }
+    const newest = asNewest(rows, now, state.views)
+    if (newest === now) return own
+    const told = { ...own, values: newest.values }
+    // With nobody else in between it is that version, and not only what was written: a window goes by it.
+    const last = newestVersion(rows, id, state.views)
+    const isOwn =
+      last > version && ownSince(state.own, { record: id, from: version, to: last }) !== null
+    return isOwn ? { ...told, version: last } : told
+  }
   return {
     unsettled: new Set(
       shown.queue.flatMap(({ phase, record }) => (phase === 'box' ? [] : [record])),
     ),
     cellAt: (record, spot) => drawnAt(shown, states, held, record, spot),
     beneath: (record, spot) => beneathIn(shown.queue, record, spotKey(spot)),
-    rowOf: (row, view) => {
-      const known = knownIn(rows, row.id, view)
-      if (isOther || known === undefined || known.version < row.version) return row
-      const { version, values, closed: hidden, key, can } = known
-      const now = { version, values, closed: hidden, ...(can === undefined ? {} : { can }) }
-      return { ...row, ...now, key: key ?? row.key }
+    rowOf,
+    known: (record, view) => {
+      if (isOther) return null
+      const row = knownIn(rows, record, view) ?? knownBeside(rows, record, view, state.views)
+      if (row === undefined) return null
+      const { id, version, key, closed: hidden, can, values } = row
+      return rowOf({ id, version, key, closed: hidden, can, values }, view)
     },
+    typeOf: (view) => state.views.get(view)?.type,
     problems: shown.queue.flatMap(
       (one) => problemOf(one, states.get(one.record), shown, held) ?? [],
     ),

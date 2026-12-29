@@ -429,7 +429,7 @@ function world(seed: number): {
     count(`problem ${trouble?.asks ?? trouble?.code ?? ''}`)
     // the buttons are not in the cell: it is left as it was
     if (box?.record === record) {
-      store.close()
+      store.close(view.id)
       box = null
       open = null
     }
@@ -728,11 +728,11 @@ function world(seed: number): {
     if (box === null && page.size > 0 && random() < 0.4) openBox()
     const luck = random()
     if (box !== null && luck < 0.3) {
-      store.close()
+      store.close(view.id)
       open = null
       // once a table may forget to say that it is gone, but not when the person comes back to it
     } else if (luck < 0.6 || (open !== null && open.view !== view.id)) {
-      store.leave()
+      store.leave(open?.view ?? view.id)
       wasLeftOpen()
     }
     box = null

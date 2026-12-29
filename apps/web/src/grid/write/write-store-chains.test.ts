@@ -12,6 +12,8 @@ import {
 } from './test-held.ts'
 import { answer, bringBack, erase, goes, isDeleted, seesDeleted } from './test-window.ts'
 import { failure, OTHER_VIEW, SPOTS, VIEW } from './test-writes.ts'
+import { cardViewId } from './view-id.ts'
+import type { WriteView } from './write-state.ts'
 import { isDeleting } from './undo-notice.ts'
 
 // The same record is opened, deleted and brought back, one after the other, by this person and by others, and all of it
@@ -248,6 +250,8 @@ function randomOf(seed: number): (n: number) => number {
   }
 }
 
+const CARD: WriteView = { ...VIEW, id: cardViewId(VIEW.id, VIEW.type) }
+
 /** One record through nine of them. Every other one was opened by this person. */
 async function chain(seed: number, doings: readonly Doing[]): Promise<void> {
   const below = randomOf(seed)
@@ -318,7 +322,9 @@ async function chain(seed: number, doings: readonly Doing[]): Promise<void> {
       await bringBack(one, id, isUnsure)
       did(before)
     } else if (doing === 'write' && isShown) {
-      await saved(one, id, 'day', `v${String(i)}`)
+      // In the card before the table as often as in it: the order of the two is one (decision 0032).
+      one.write(id, 'day', `v${String(i)}`, (seed + i) % 2 === 0 ? VIEW : CARD)
+      await one.last().answer()
       did(before)
     } else if (doing === 'their delete' && !isGone) {
       server.remove(id)
