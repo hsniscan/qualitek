@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { translator } from '../messages.ts'
-import { boxesToDraw, fieldLabel, nameByLinks, openTab, tabCount, withMore } from './card-lines.ts'
+import {
+  boxesToDraw,
+  fieldLabel,
+  heldIn,
+  nameByLinks,
+  openTab,
+  tabCount,
+  withMore,
+} from './card-lines.ts'
 import { linksOf } from './card-links.ts'
 import { viewOf } from './card-value.ts'
 import { cardEn, cardTr } from './messages-card.ts'
@@ -13,6 +21,7 @@ import {
   linkedGroup,
   linkedOf,
   linkTo,
+  SIDES,
   TREE_CARD,
   treeRecord,
 } from './test-card.ts'
@@ -174,6 +183,43 @@ describe('a value', () => {
     delete closed.values['sides']
     expect(viewOf(closed, field, context)).toEqual({ kind: 'closed' })
     expect(viewOf(closed, field, context, 'sides')).toEqual({ kind: 'closed' })
+  })
+})
+
+describe('what stays of a folded box', () => {
+  const WRITE = { write: { field: 'x', required: false } }
+  const facts = {
+    ...{ kind: 'facts' as const, id: 'rest', label: null },
+    fields: [fieldOf('kind', 'Tür', 'text', WRITE), fieldOf('note', 'Açıklama')],
+  }
+
+  it('is what waits for the person, and only where it is written', () => {
+    expect(heldIn(facts, new Set())).toBeNull()
+    // it stands here only to be read
+    expect(heldIn(facts, new Set(['note']))).toBeNull()
+    expect(heldIn(facts, new Set(['kind', 'note']))).toEqual({
+      ...facts,
+      fields: facts.fields.slice(0, 1),
+    })
+    const [box] = boxesToDraw(tabOf('links'), treeRecord('1'), [])
+    expect(box === undefined ? null : heldIn(box, new Set(['grove']))).toBeNull()
+  })
+
+  it('is the single cell of a group, and not all that cross in it', () => {
+    const [north, south] = SIDES.rows
+    const columns = SIDES.columns.map((column) => ({ ...column, ...WRITE }))
+    const box = { ...SIDES, columns, isClosed: false }
+    expect(heldIn(box, new Set(['north.moss']))).toEqual({
+      ...{ ...box, columns: columns.slice(1) },
+      rows: [{ ...north, without: ['bark'] }],
+    })
+    expect(heldIn(box, new Set(['north.moss', 'south.bark']))).toEqual({
+      ...box,
+      rows: [
+        { ...north, without: ['bark'] },
+        { ...south, without: ['moss'] },
+      ],
+    })
   })
 })
 

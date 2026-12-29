@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react'
 import { HistoryBody, type HistoryBodyProps } from '../grid/history/HistoryBody.tsx'
-import { Box } from './Box.tsx'
+import { NamedBox } from './Box.tsx'
 import type { RecordOnCard } from './card-lines.ts'
+import { foldOf } from './folded-boxes.ts'
 import type { CardKit } from './kit.ts'
 
 /** An earlier number in one line; a part of it may be a company that is not told. */
@@ -16,7 +17,7 @@ export interface CardHistoryProps extends Omit<HistoryBodyProps, 'context' | 're
 
 /** The numbers the record had, and under them what was changed in it, by whom and when. */
 export function CardHistory({ kit, record, version, ...body }: CardHistoryProps): ReactElement {
-  const { context, say } = kit
+  const { context, say, folded } = kit
   const { previousKeys = [] } = record
   const numbers = previousKeys.map((parts) =>
     parts
@@ -26,15 +27,15 @@ export function CardHistory({ kit, record, version, ...body }: CardHistoryProps)
   return (
     <>
       {numbers.length === 0 ? null : (
-        <Box title={say('box_previous')}>
+        <NamedBox title={say('box_previous')} fold={foldOf(folded, 'previous')}>
           <ul className="record-numbers">
             {numbers.map((number, at) => (
               <li key={`${String(at)} ${number}`}>{number}</li>
             ))}
           </ul>
-        </Box>
+        </NamedBox>
       )}
-      <Box title={say('box_changes')}>
+      <NamedBox title={say('box_changes')} fold={foldOf(folded, 'changes')}>
         <HistoryBody
           key={record.id}
           {...{ ...body, context }}
@@ -42,7 +43,7 @@ export function CardHistory({ kit, record, version, ...body }: CardHistoryProps)
           // Whoever knows of the later one: the table by what was written in it, the card by what it has read.
           version={Math.max(version ?? 0, record.version)}
         />
-      </Box>
+      </NamedBox>
     </>
   )
 }

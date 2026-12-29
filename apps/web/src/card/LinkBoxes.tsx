@@ -5,10 +5,11 @@ import { labelText } from '../ui/show.ts'
 import { linksOf } from './card-links.ts'
 import { groupOfBox, isUnmet, type RecordOnCard } from './card-lines.ts'
 import { throughView, viewOf, withShortNames } from './card-value.ts'
-import { Box, BoxNote } from './Box.tsx'
+import { BoxNote, NamedBox } from './Box.tsx'
 import { apartColumn } from './card-columns.ts'
 import { CardValue, EmptyMark, RecordLink } from './CardValue.tsx'
 import { Coming } from './FieldBoxes.tsx'
+import { foldOf } from './folded-boxes.ts'
 import type { CardKit } from './kit.ts'
 import { WrittenValue } from './WrittenValue.tsx'
 import { ClosedLine, RecordLine } from './RecordLine.tsx'
@@ -170,22 +171,23 @@ export function LinkedLines(
   },
 ): ReactElement {
   const { kit, linked, boxes, more, fieldOf } = props
-  const title = kit.say('box_linked')
+  // One box for all of them, whose ids are of the lists in it.
+  const named = { title: kit.say('box_linked'), fold: foldOf(kit.folded, 'linked') }
   if (linked === null || linked === 'failed')
     return (
-      <Box title={title}>
+      <NamedBox {...named}>
         <LinkedState {...props} />
-      </Box>
+      </NamedBox>
     )
   const groups = boxes.flatMap((box) => groupOfBox(box, linked) ?? [])
   if (groups.length === 0)
     return (
-      <Box title={title}>
+      <NamedBox {...named}>
         <BoxNote>{kit.say('no_records')}</BoxNote>
-      </Box>
+      </NamedBox>
     )
   return (
-    <Box title={title}>
+    <NamedBox {...named}>
       {groups.map((group) => {
         const context = { ...kit.context, lists: group.lists }
         const field = fieldOf(group)
@@ -207,7 +209,7 @@ export function LinkedLines(
           </div>
         )
       })}
-    </Box>
+    </NamedBox>
   )
 }
 

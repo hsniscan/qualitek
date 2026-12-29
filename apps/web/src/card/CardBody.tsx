@@ -2,10 +2,18 @@ import type { ReactElement } from 'react'
 import type { CardLayout, CardTab } from '../api/card-schemas.ts'
 import type { Restoring } from '../grid/history/HistoryBody.tsx'
 import { labelText } from '../ui/show.ts'
-import { Box, BoxNote } from './Box.tsx'
-import { boxesToDraw, fieldLabel, hasPressed, LINKS_TAB, type DrawnBox } from './card-lines.ts'
+import { Box, BoxNote, NamedBox } from './Box.tsx'
+import {
+  boxesToDraw,
+  fieldLabel,
+  hasPressed,
+  heldIn,
+  LINKS_TAB,
+  type DrawnBox,
+} from './card-lines.ts'
 import { CardHistory } from './CardHistory.tsx'
 import { Coming, Facts, Group, InnerRows, Places } from './FieldBoxes.tsx'
+import { foldOf } from './folded-boxes.ts'
 import type { CardKit } from './kit.ts'
 import { LinkedLines, LinkedTable, Links } from './LinkBoxes.tsx'
 import type { CardMessageKey } from './messages-card.ts'
@@ -75,7 +83,7 @@ function OneBox(
   },
 ): ReactElement {
   const { kit, box, isAlone, now, timeZone, restoring, version, isSaving } = props
-  const { record, unmet, linked, more, ask, onRetry } = now
+  const { record, ask, onRetry } = now
   if (box.kind === 'history')
     return record === null ? (
       <Box>
@@ -100,27 +108,48 @@ function OneBox(
     ...(props.isChanged ? [kit.say('change_about')] : []),
   ]
   const about = said.length === 0 ? {} : { about: said.join(' · ') }
+  const inside = <InBox {...{ kit, now, box }} />
+  if (name === '' || (isAlone && box.label !== null)) return <Box {...about}>{inside}</Box>
+  const kept = heldIn(box, props.held)
   return (
-    <Box title={isAlone && box.label !== null ? '' : name} {...about}>
-      {box.kind === 'facts' ? (
-        <Facts {...{ kit, record }} fields={box.fields} />
-      ) : box.kind === 'places' ? (
-        <Places {...{ kit, record, box }} />
-      ) : box.kind === 'group' ? (
-        <Group {...{ kit, record, unmet, box }} />
-      ) : box.kind === 'rows' ? (
-        <InnerRows {...{ kit, record, box }} />
-      ) : box.kind === 'links' ? (
-        // Another record begins with a short list again.
+    <NamedBox
+      {...{ title: name, ...about }}
+      fold={foldOf(kit.folded, box.id)}
+      stays={kept === null ? null : <InBox {...{ kit, now, box: kept }} />}
+    >
+      {inside}
+    </NamedBox>
+  )
+}
+
+function InBox({
+  kit,
+  now,
+  box,
+}: Pick<CardBodyProps, 'kit' | 'now'> & { readonly box: DrawnBox }): ReactElement | null {
+  const { record, unmet, linked, more, onRetry } = now
+  switch (box.kind) {
+    case 'facts':
+      return <Facts {...{ kit, record }} fields={box.fields} />
+    case 'places':
+      return <Places {...{ kit, record, box }} />
+    case 'group':
+      return <Group {...{ kit, record, unmet, box }} />
+    case 'rows':
+      return <InnerRows {...{ kit, record, box }} />
+    case 'links':
+      // Another record begins with a short list again.
+      return (
         <Links
           key={record?.id}
           {...{ kit, record }}
           fields={box.fields}
-          isNamed={own === 'box_own_links'}
+          isNamed={box.id === 'own_links'}
         />
-      ) : (
-        <LinkedTable {...{ kit, linked, more, onRetry, box }} />
-      )}
-    </Box>
-  )
+      )
+    case 'linked':
+      return <LinkedTable {...{ kit, linked, more, onRetry, box }} />
+    case 'history':
+      return null
+  }
 }

@@ -1,5 +1,6 @@
 import type { CellContext } from '../grid/cell-value.ts'
 import type { CardAt } from './card-reader.ts'
+import type { FoldedBoxes } from './folded-boxes.ts'
 import type { CardMessageKey } from './messages-card.ts'
 import type { CardHand } from './use-card-hand.ts'
 
@@ -13,4 +14,5 @@ export interface CardKit {
   readonly hrefOf: (at: CardAt) => string
   /** With what its values are changed; null: nobody does here, or not yet. */
   readonly hand: CardHand | null
+  readonly folded: FoldedBoxes
 }

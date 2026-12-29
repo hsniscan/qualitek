@@ -18,6 +18,7 @@ import { nameByLinks, openTab, unmetWithout } from './card-lines.ts'
 import type { CardAt, CardReader } from './card-reader.ts'
 import { CardContent, CardProblem } from './CardContent.tsx'
 import { CardHead, type CardHeadProps } from './CardHead.tsx'
+import { foldedName, useFoldedBoxes } from './folded-boxes.ts'
 import { useAim } from './use-aim.ts'
 import { CardShell } from './CardShell.tsx'
 import type { CardKit } from './kit.ts'
@@ -120,7 +121,12 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
   useEffect(() => {
     if (layout !== null) onTyped?.(layout.type, layout.label)
   }, [layout, onTyped])
-  const onGoTo = useAim({ ...props, cells, hand, layout, openTab: tab?.id }, scrollRef)
+  const folded = useFoldedBoxes(
+    reader === null || layout === null
+      ? null
+      : foldedName(reader.person, reader.projectId, layout.type),
+  )
+  const onGoTo = useAim({ ...props, cells, hand, layout, folded, openTab: tab?.id }, scrollRef)
   const restoring = useMemo(
     () => restoringIn(props.restoring, hand, onGoTo),
     [props.restoring, hand, onGoTo],
@@ -159,13 +165,13 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
     () => ({
       context: { t, locale, lists: layout?.lists ?? {} },
       say: (key, params) => cardText(locale, key, params),
-      ...{ hrefOf, hand },
+      ...{ hrefOf, hand, folded },
       onOpen: (to) => {
         onFollowed()
         onOpen(to)
       },
     }),
-    [t, locale, layout, hrefOf, onOpen, onFollowed, hand],
+    [t, locale, layout, hrefOf, onOpen, onFollowed, hand, folded],
   )
 
   const { onTab } = props
