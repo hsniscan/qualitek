@@ -84,6 +84,8 @@ export const inTab = (page: Page, name: string): Promise<readonly string[]> =>
     .getByRole('region', { name: `${name} sekmesi`, exact: true })
     .getByRole('heading', { level: 4 })
     .allTextContents()
+/** Of what is seen, for `toBeInViewport`: scrolled to by itself it may lack a part of a pixel. */
+export const WHOLE = 0.98
 interface Rect {
   readonly x: number
   readonly y: number
@@ -103,19 +105,31 @@ export async function holdOver(
   other: string,
 ): Promise<void> {
   const body = designer(page).locator('.filter-panel-body')
+  // For a moment after the page has come nothing on it is taken hold of.
+  await expect(grip(page, box)).toBeEnabled()
   await grip(page, box).scrollIntoViewIfNeeded()
   const [at, all, there] = [
     await rectOf(grip(page, box)),
     await rectOf(body),
     await rectOf(boxOf(page, other)),
   ]
-  const x = at.x + at.width / 2
+  const [x, isDown] = [at.x + at.width / 2, there.y > at.y]
   await pointer.down(x, at.y + at.height / 2)
-  await pointer.move(x, there.y > at.y ? all.y + all.height - 6 : all.y + 6)
+  await pointer.move(x, isDown ? all.y + all.height - 6 : all.y + 6)
   const topOf = async (): Promise<number> => (await rectOf(boxOf(page, other))).y
-  // Clear of both edges: there the page would go on moving.
-  await expect.poll(topOf).toBeGreaterThan(all.y + 70)
-  await expect.poll(topOf).toBeLessThan(all.y + all.height - 90)
+  const isAtTheEnd = (): Promise<boolean> =>
+    body.evaluate(
+      (one, down) =>
+        down ? one.scrollTop + one.clientHeight >= one.scrollHeight - 1 : one.scrollTop === 0,
+      isDown,
+    )
+  // Clear of both edges: there the page would go on moving, but where it is at its end. Looked at often: it soon goes
+  // past one in the middle of it.
+  const isClear = async (): Promise<boolean> => {
+    const top = await topOf()
+    return (top > all.y + 70 && top < all.y + all.height - 90) || (await isAtTheEnd())
+  }
+  await expect.poll(isClear, { intervals: [20] }).toBe(true)
   await pointer.move(x, all.y + all.height / 2)
   await pointer.move(x, (await topOf()) + 4)
   await expect(boxOf(page, box)).toHaveClass(/is-dragged/)
@@ -132,7 +146,57 @@ export async function letGo(
   await pointer.up()
   await expect(boxOf(page, box)).not.toHaveClass(/is-dragged/)
   await expect(grip(page, box)).toBeFocused()
-  await expect(grip(page, box)).toBeInViewport({ ratio: 1 })
+  await expect(grip(page, box)).toBeInViewport({ ratio: WHOLE })
   const { y } = await rectOf(boxOf(page, other))
   expect(Math.abs(y - before.y)).toBeLessThan(own.height + 60)
 }
+
+/** What the server calls neither by a name of the project nor by one that it keeps for itself. */
+const OWN_WORDS: Readonly<Record<string, string>> = {
+  ...{ general: 'Genel', parents: 'Bağlı olduğu kayıtlar' },
+  ...{ rest: 'Öteki bilgiler', custom: 'Ek alanlar' },
+}
+interface Told {
+  readonly id: string
+  readonly label: { readonly tr: string } | null
+}
+interface ToldField {
+  readonly name: string
+}
+export interface StoredCard {
+  readonly tabs: readonly (Told & {
+    readonly boxes: readonly (Told & {
+      readonly off?: true
+      readonly fields: readonly ToldField[]
+    })[]
+  })[]
+  readonly hidden: readonly ToldField[]
+}
+/** The card of a weld as the server has it for everybody, read from it and from no page. */
+export async function storedCard({ owner, project }: CardLog): Promise<StoredCard> {
+  const { origin } = new URL(owner.page.url())
+  const read = async (path: string): Promise<unknown> => {
+    const response = await owner.context.request.get(`${origin}${path}`)
+    return ((await response.json()) as { readonly data: unknown }).data
+  }
+  const { user } = (await read('/api/auth/me')) as { readonly user: { readonly id: string } }
+  const at = `/api/projects/${project.projectId}/cards/weld/design?person=${user.id}`
+  const { tabs, hidden } = (await read(at)) as StoredCard
+  return { tabs, hidden }
+}
+const wordOf = ({ id, label }: Told): string => label?.tr ?? OWN_WORDS[id] ?? '?'
+/** The headings of each tab, in their order. */
+export const headingsIn = ({ tabs }: StoredCard): Readonly<Record<string, readonly string[]>> =>
+  Object.fromEntries(tabs.map((tab) => [wordOf(tab), tab.boxes.map(wordOf)]))
+/** What each heading has under it and whether it is closed, wherever it stands. */
+export const insideOf = ({ tabs, hidden }: StoredCard): Readonly<Record<string, object>> => ({
+  ...Object.fromEntries(
+    tabs.flatMap(({ boxes }) =>
+      boxes.map((box) => [
+        wordOf(box),
+        { isOff: box.off === true, fields: box.fields.map(({ name }) => name) },
+      ]),
+    ),
+  ),
+  hidden,
+})
