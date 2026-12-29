@@ -402,10 +402,17 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       : { ...state, views: new Map([...state.views, [view.id, view]]) }
 
   /** The table and the row the person looks at. */
-  function lookAt({ view, record, row }: CellAt): ReadRow | null {
+  function lookAt({ view, record, row, spot }: CellAt): ReadRow | null {
     const next = withView(view)
     state = row === undefined ? next : read(next, { ...row, view: view.id }, 0)
-    return rowIn(record, view.id)
+    const known = knownIn(state.rows, record, view.id)
+    if (row === undefined || known === undefined) return known ?? null
+    // `rowOf` draws the cell of a newer row of another view: that is what they type over.
+    const now = asNewest(state.rows, known, state.views)
+    if (now === known || plainIn(now, spot) !== plainIn({ ...row, view: view.id }, spot))
+      return known
+    state = { ...state, rows: withRow(state.rows, { ...known, ...now }) }
+    return now
   }
   /** As the view was told it: what is typed is compared with what was shown there, not with what another one knows. */
   function rowIn(record: string, view: string): ReadRow | null {
@@ -894,10 +901,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     flush: keep,
     dropAll: () => {
       isLeft = !isReady
-      const { saved, savedAt, forgottenAt, deleted, own, outdated } = state
+      const { saved, savedAt, forgottenAt, deleted, own, outdated, views } = state
       const halted = isEnded() ? 'ended' : null
       const steps = writtenSteps(state.steps)
-      const kept = { saved, savedAt, forgottenAt, deleted, own, outdated }
+      const kept = { saved, savedAt, forgottenAt, deleted, own, outdated, views }
       change({ ...NOTHING, ...kept, halted, steps })
       keeper.forget()
     },

@@ -7,7 +7,7 @@ import { createCellWrites, type CellWrites } from './cell-writes.ts'
 import { knownIn, withRow, type KnownRow, type KnownRows } from './known-rows.ts'
 import { put } from './pending.ts'
 import { linesOf, headingOf, answersOf } from './problem-lines.ts'
-import { firstOf, held, problemsOf, stored, type Held } from './test-held.ts'
+import { answerAll, firstOf, held, problemsOf, stored, type Held } from './test-held.ts'
 import { failure, OTHER_VIEW, rowOfFields, SPOTS, VIEW, type SpotName } from './test-writes.ts'
 import { noticeText } from './undo-text.ts'
 import { cardViewId, pageOf } from './view-id.ts'
@@ -218,6 +218,64 @@ describe('a question is of one row, whichever view asks it (Y5)', () => {
     if (one.calls.length > length) await one.last().answer()
     expect(problemsOf(store)).toEqual([])
     expect(stored(server, 'r1', 'size')).toBe('B')
+  })
+})
+
+describe('what is typed over is what is drawn there', () => {
+  // They see in one of the two that somebody else has changed it, and put it right in the other.
+  it.each([
+    ['the table', CARD, VIEW],
+    ['the card', VIEW, CARD],
+  ])('the value that stood there before is written in %s', async (_name, reading, typing) => {
+    const one = await held({ size: 'S' })
+    const { store, server } = one
+    const cells = cellsOn(one, typing)
+    cellsOn(one, reading)
+    const old = rowIn(one)
+    // With something of their own written, that view keeps the row as it was then.
+    cells.commit(old, column('day'), { text: 'D2', isByKey: true })
+    await one.last().answer()
+    server.byOther('r1', { size: 'X' })
+    store.saw(reading, server.rows(), store.turn())
+    expect(cells.over(old)?.row.values['size']).toBe('X')
+    cells.commit(old, column('size'), { text: 'S', isByKey: true })
+    // The server says that it was changed meanwhile; what they saw is what stands there, and it goes once more.
+    await answerAll(one)
+    expect(stored(server, 'r1', 'size')).toBe('S')
+    expect(problemsOf(store)).toEqual([])
+  })
+
+  it('a value of somebody else that nobody was shown is still asked about', async () => {
+    const one = await held({ size: 'S' })
+    const { store, server } = one
+    const cells = cellsOn(one, VIEW)
+    cellsOn(one, CARD)
+    const old = rowIn(one)
+    cells.commit(old, column('day'), { text: 'D2', isByKey: true })
+    await one.last().answer()
+    server.byOther('r1', { size: 'X' })
+    cells.commit(old, column('size'), { text: 'B', isByKey: true })
+    await one.last().answer()
+    expect(problemsOf(store)).toEqual([['r1', 'cell', 'B']])
+    expect(stored(server, 'r1', 'size')).toBe('X')
+  })
+})
+
+describe('after "Bırak" the writes of a card are undone like those of a table', () => {
+  it.each([
+    ['the table', VIEW],
+    ['the card', CARD],
+  ])('of %s', async (_name, view) => {
+    const one = await held({ size: 'A' })
+    one.write('r1', 'size', 'B', view)
+    await one.last().answer()
+    one.store.dropAll()
+    one.store.undo(VIEW)
+    await one.lastUndo().answer()
+    expect(stored(one.server, 'r1', 'size')).toBe('A')
+    one.write('r1', 'day', 'D9', VIEW)
+    await one.last().answer()
+    expect(stored(one.server, 'r1', 'day')).toBe('D9')
   })
 })
 
