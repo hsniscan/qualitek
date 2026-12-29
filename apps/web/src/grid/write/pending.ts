@@ -22,6 +22,7 @@ import {
 import { draftIn, groundsAt, groundsIn, putInDraft } from './drafts.ts'
 import { withWhatGoes } from './goes-with.ts'
 import { foundTogether } from './found-beside.ts'
+import { textOfBoth } from './link-change.ts'
 import type { Beside, Lookup } from './lookup.ts'
 import { isOwnThere, ownSince, type OwnChange } from './own-changes.ts'
 import type { CellValue } from './read-cell.ts'
@@ -522,7 +523,10 @@ export function ontoLinks<C extends NewCell>(cell: C, under: PendingCell | undef
   const stood = under === undefined ? undefined : linksUnder(under)
   if (cell.isChange !== true || cell.links === undefined || under === undefined) return cell
   if (stood === undefined) return cell
-  return { ...cell, links: beneathBoth(madeOf(under, stood), madeOf(cell, cell.links)) }
+  const links = beneathBoth(madeOf(under, stood), madeOf(cell, cell.links))
+  // It is told, and asked about, by all that it does.
+  const text = under.isChange === true ? textOfBoth(under.text, cell.text) : cell.text
+  return { ...cell, links, text }
 }
 
 /**
