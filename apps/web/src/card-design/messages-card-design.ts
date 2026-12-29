@@ -96,6 +96,9 @@ export const cardDesignTr = {
   name_fixed: 'Bu ad kartın kendi bölümlerinden birinin adı. Başka bir ad verin.',
   tab_many: 'Kartta en çok 30 sekme olabilir. Alanları var olan bir sekmeye taşıyın.',
   box_many: 'Kartta en çok 100 başlık olabilir. Alanları var olan bir başlığa taşıyın.',
+  tab_bare: 'Bu sekmede hiçbir bilgi yok. Bir başlığın altında en az bir bilgi seçin.',
+  tab_met:
+    'Sekme kaldırılmadı: Genel sekmesinde aynı adda başlık var: {names}. Önce ikisinden birinin adını değiştirin.',
 
   asking: 'Özet hazırlanıyor…',
   effect_tab: 'Yeni sekme',
@@ -126,6 +129,8 @@ export const cardDesignTr = {
   effect_box_within: '“{box}” başlığı {tab} sekmesinde yer değiştirir, {place}.',
   effect_place_first: 'en üstte durur',
   effect_place_under: '“{name}” başlığının altında durur',
+  effect_tabs_placed: 'Yeri değişen sekmeler',
+  effect_tab_placed: '“{tab}” sekmesi yer değiştirir, {after} sekmesinin yanında durur.',
   effect_moved: 'Yeri değişen alanlar',
   effect_moved_to: '“{box}” başlığına ({tab} sekmesi):',
   effect_moved_in: '“{box}” başlığının içinde ({tab} sekmesi):',
@@ -182,6 +187,8 @@ export const cardDesignTr = {
   count_tab_names: '{n} sekmenin adı değişti',
   count_placed_one: '{n} başlığın yeri değişti',
   count_placed: '{n} başlığın yeri değişti',
+  count_tabs_placed_one: '{n} sekmenin yeri değişti',
+  count_tabs_placed: '{n} sekmenin yeri değişti',
   count_moved_one: '{n} alan taşındı',
   count_moved: '{n} alan taşındı',
   count_hidden_one: '{n} alan karttan gizlendi',
@@ -198,6 +205,8 @@ export const cardDesignTr = {
   lost: 'Şunlar istediğiniz yere konamadı, şimdiki yerinde duruyor: {names}.',
   lost_boxes:
     'Şu başlıklar artık yok ya da istediğiniz adı alamıyor; onlara yaptığınız taşınamadı: {names}.',
+  lost_tabs:
+    'Şu sekmeler artık yok ya da istediğiniz adı alamıyor; onlara yaptığınız taşınamadı: {names}.',
   lost_switch:
     'Eklediğiniz başlığın adında bir başlık bu arada karta eklenmiş. Seçtikleriniz onun altına kondu; başlık sizin seçtiğiniz gibi değil, orada olduğu gibi açık ya da kapalı kalır: {names}.',
   waiting: 'Şu anda başka bir değişiklik kaydediliyor; bitmesi bekleniyor…',
@@ -325,6 +334,9 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   name_fixed: 'A part of the card itself is called that. Choose another name.',
   tab_many: 'A card can have at most 30 tabs. Move the fields to one that is there.',
   box_many: 'A card can have at most 100 sections. Move the fields to one that is there.',
+  tab_bare: 'There is nothing in this tab. Choose at least one field for a section in it.',
+  tab_met:
+    'The tab was not removed: the first tab already has a section with one of these names: {names}. Rename one of the two first.',
 
   asking: 'Preparing the summary…',
   effect_tab: 'New tab',
@@ -355,6 +367,8 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   effect_box_within: 'The section “{box}” changes places in the tab {tab}, {place}.',
   effect_place_first: 'at the top',
   effect_place_under: 'under “{name}”',
+  effect_tabs_placed: 'Tabs that move',
+  effect_tab_placed: 'The tab “{tab}” changes places, it stands next to the tab {after}.',
   effect_moved: 'Fields that move',
   effect_moved_to: 'To the section “{box}” (tab {tab}):',
   effect_moved_in: 'Within the section “{box}” (tab {tab}):',
@@ -414,6 +428,8 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   count_tab_names: '{n} tabs renamed',
   count_placed_one: '{n} section put elsewhere',
   count_placed: '{n} sections put elsewhere',
+  count_tabs_placed_one: '{n} tab put elsewhere',
+  count_tabs_placed: '{n} tabs put elsewhere',
   count_moved_one: '{n} field moved',
   count_moved: '{n} fields moved',
   count_hidden_one: '{n} field hidden from the card',
@@ -430,6 +446,8 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   lost: 'These could not be put where you wanted them, and are where they stand now: {names}.',
   lost_boxes:
     'These sections are gone, or cannot have the name you gave them; what you did to them was not carried over: {names}.',
+  lost_tabs:
+    'These tabs are gone, or cannot have the name you gave them; what you did to them was not carried over: {names}.',
   lost_switch:
     'A section with the name of the one you added has come to the card meanwhile. What you chose was put in it; it stays open or closed as it is there, not as you chose: {names}.',
   waiting: 'Another change is being saved right now; waiting for it…',

@@ -86,9 +86,20 @@ export function saidText(said: Said, words: Words): string {
           ? []
           : [say(key, { names: [...names].join(words.t('list_separator')) })]
       })
+      const gone = new Set(said.lostTabs.map((tab) => tabText(tab, words.locale)))
+      const tabs =
+        gone.size === 0
+          ? []
+          : [say('lost_tabs', { names: [...gone].join(words.t('list_separator')) })]
       const again = said.isAgain ? [say('again')] : []
-      return [say('carried'), ...lost, ...boxes, ...again].join(' ')
+      return [say('carried'), ...lost, ...boxes, ...tabs, ...again].join(' ')
     }
+    case 'met': {
+      const labelled = said.boxes.map((box) => boxText(box.key, box, words.locale))
+      return say('tab_met', { names: labelled.join(words.t('list_separator')) })
+    }
+    case 'bare':
+      return say('tab_bare')
     case 'again':
     case 'as_it_is':
       return say(said.is)
@@ -128,6 +139,7 @@ export function countsText({ tabs, boxes, fields }: CardEffect, locale: Locale):
     ['count_on', boxes.opened.length],
     ['count_names', boxes.renamed.length],
     ['count_tab_names', tabs.renamed.length],
+    ['count_tabs_placed', tabs.moved.length],
     ['count_placed', boxes.moved.length],
     ['count_moved', fields.moved.filter(({ to }) => !added.has(to.id)).length],
     ['count_hidden', fields.hidden.length],

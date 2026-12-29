@@ -355,7 +355,7 @@ describe('a card that somebody else has changed meanwhile', () => {
     expect(one.asked.map(({ confirmed }) => confirmed)).toEqual([false, true, false])
     expect(one.run.seen()).toMatchObject({
       ...{ stage: 'effect', work: null },
-      said: { is: 'carried', lost: [], lostBoxes: [], isAgain: true },
+      said: { is: 'carried', lost: [], lostBoxes: [], lostTabs: [], isAgain: true },
     })
     const [first, , last] = one.asked
     expect(last?.baseVersionId).toBe('version-2')
@@ -399,7 +399,7 @@ describe('a card that somebody else has changed meanwhile', () => {
     one.run.next()
     await settle()
     const lost = [DESIGN.tabs[0]?.boxes[3]?.fields[0]]
-    expect(said(one)).toEqual({ is: 'carried', lost, lostBoxes: [], isAgain: false })
+    expect(said(one)).toEqual({ is: 'carried', lost, lostBoxes: [], lostTabs: [], isAgain: false })
     expect([placeOf(one, 'load'), placeOf(one, 'hall')]).toEqual(['rest', null])
   })
 
@@ -410,7 +410,13 @@ describe('a card that somebody else has changed meanwhile', () => {
     one.server.design = LATER
     one.run.renewed()
     await settle()
-    expect(said(one)).toEqual({ is: 'carried', lost: [], lostBoxes: [], isAgain: false })
+    expect(said(one)).toEqual({
+      is: 'carried',
+      lost: [],
+      lostBoxes: [],
+      lostTabs: [],
+      isAgain: false,
+    })
     expect([made(one), one.run.seen().chosen]).toEqual([['load', 'speed'], ['colour']])
   })
 
@@ -494,7 +500,7 @@ describe('rights that have become others', () => {
     expect(made(one)).toEqual(['speed'])
     expect(one.run.seen()).toMatchObject({
       ...{ stage: 'effect', work: null },
-      said: { is: 'carried', lost: [], lostBoxes: [], isAgain: work === 'saving' },
+      said: { is: 'carried', lost: [], lostBoxes: [], lostTabs: [], isAgain: work === 'saving' },
     })
   })
 

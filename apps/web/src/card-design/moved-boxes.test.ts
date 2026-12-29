@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { CardEffect } from '../api/card-design-client.ts'
 import { named } from '../test/fixtures.ts'
-import { withName, withoutBox, withPlaced, withShifted } from './box-draft.ts'
+import {
+  editingOf,
+  editingWith,
+  withEdited,
+  withName,
+  withoutBox,
+  withPlaced,
+  withShifted,
+} from './box-draft.ts'
 import { boxesIn, draftOf, isMoved, requestOf, type CardDraft } from './card-draft.ts'
 import { isElsewhere, movedAmong, movedBoxes, withTheirMoves } from './moved-boxes.ts'
 import { DESIGN, EFFECT, nth } from './test-card-design.ts'
@@ -31,6 +39,19 @@ describe('what they took hold of', () => {
     expect(taken(up(up(START, 'rest'), DOORS))).toEqual([])
     const away = withPlaced(DESIGN, START, MAKING, CHECKS, null)
     expect(taken(withPlaced(DESIGN, away, MAKING, 'general', PLACE))).toEqual([])
+  })
+  it('is not another one that is only given a name', () => {
+    for (const [mine, other, next] of [
+      ...[
+        [MAKING, PLACE, up(START, MAKING)] as const,
+        [PLACE, MAKING, down(START, PLACE)] as const,
+      ],
+    ]) {
+      const page = editingOf(DESIGN, next, other, { name: 'Adı', called: 'Adı' })
+      if (page === null) throw new Error('no page')
+      const named = editingWith(next, page, { name: 'Yeni ad' })
+      expect(moved(withEdited(DESIGN, next, named).draft)).toEqual([mine])
+    }
   })
   it('is in no request, and is no change by itself', () => {
     const next = up(START, 'rest')

@@ -43,7 +43,7 @@ function placeOf(draft: CardDraft, key: string): string | null {
 }
 
 // ----------------------------------------------------------------------------- what is done to it
-/** Into this tab, under that box; `after` null: as its first one. */
+/** Into this tab, under that box; `after` null: as its first one. Where it is there already nobody has moved it. */
 export function withPlaced(
   design: Arrangeable,
   draft: CardDraft,
@@ -53,6 +53,7 @@ export function withPlaced(
 ): CardDraft {
   const box = boxOf(draft, key)
   if (box === undefined || !draft.tabs.some((one) => one.key === tab)) return draft
+  if (tabWith(draft, key)?.key === tab && placeOf(draft, key) === after) return draft
   const tabs = draft.tabs.map((one) => {
     const others = one.boxes.filter((other) => other.key !== key)
     const at = others.findIndex((other) => other.key === after) + 1

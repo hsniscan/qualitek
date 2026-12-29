@@ -3,7 +3,7 @@ import type { CardDesign, DesignField } from '../api/card-design-client.ts'
 import { askPatiently } from '../modules/patience.ts'
 import type { AgreedDesk } from '../table-design/agreed-change.ts'
 import { isClosing } from '../table-design/design-desk.ts'
-import { carriedDraft, type LostBox } from './card-carry.ts'
+import { carriedDraft, type LostBox, type LostTab } from './card-carry.ts'
 import { draftOf, fieldsIn, isMoved, stillChosen } from './card-draft.ts'
 import type { CardRunOptions, CardSeen, Stage } from './card-state.ts'
 
@@ -11,11 +11,13 @@ import type { CardRunOptions, CardSeen, Stage } from './card-state.ts'
 // What is read anew never takes away what they have arranged: that is carried over to it.
 
 /** Where what they do is not disturbed: the card is read once there is nothing else to do. */
-export const HELD: ReadonlySet<Stage> = new Set([...(['where', 'name', 'box', 'effect'] as const)])
+export const HELD: ReadonlySet<Stage> = new Set([
+  ...(['where', 'name', 'box', 'tab', 'effect'] as const),
+])
 
 const NOTHING_READ = {
-  ...{ design: null, draft: null, chosen: [], naming: null, editing: null, effect: null },
-  ...{ carried: null, unread: null, done: null },
+  ...{ design: null, draft: null, chosen: [], naming: null, editing: null, tab: null },
+  ...{ effect: null, carried: null, unread: null, done: null },
 } as const
 
 export interface CardDesk extends AgreedDesk {
@@ -91,11 +93,12 @@ export function createCardDesk(
     const lost: readonly DesignField[] = [...names].flatMap((name) => told.get(name) ?? [])
     const lostBoxes: readonly LostBox[] = [...(state.carried?.lostBoxes ?? []), ...now.lostBoxes]
     // Where they wait it is said with what comes next.
+    const lostTabs: readonly LostTab[] = [...(state.carried?.lostTabs ?? []), ...now.lostTabs]
     const isTold = stage === 'card' && work === null
     return {
       draft: next,
-      carried: isTold ? null : { lost, lostBoxes },
-      said: isTold ? { is: 'carried', lost, lostBoxes, isAgain: false } : said,
+      carried: isTold ? null : { lost, lostBoxes, lostTabs },
+      said: isTold ? { is: 'carried', lost, lostBoxes, lostTabs, isAgain: false } : said,
     }
   }
   const show = (design: CardDesign): void => {
@@ -153,7 +156,7 @@ export function createCardDesk(
       set({ isReading: false })
     },
     toCard: (part = {}) => {
-      turnTo('card', { naming: null, editing: null, effect: null, ...part })
+      turnTo('card', { naming: null, editing: null, tab: null, effect: null, ...part })
       catchUp()
     },
     changed: () => {

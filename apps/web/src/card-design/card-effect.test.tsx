@@ -192,6 +192,24 @@ describe('the summary', () => {
       '“Yeri” başlığı Genel sekmesinde yer değiştirir, “Öteki bilgiler” başlığının altında durur.',
     ])
   })
+  it('says where a tab goes', () => {
+    const moved = [
+      { ...NEW_TAB, after: GENERAL },
+      { id: 'papers', label: named('Belge'), after: NEW_TAB },
+    ]
+    expect(said({ tabs: { ...tabs, moved } }).slice(0, 3)).toEqual([
+      ...[
+        'Yeri değişen sekmeler',
+        '“Kontrol” sekmesi yer değiştirir, Genel sekmesinin yanında durur.',
+      ],
+      '“Belge” sekmesi yer değiştirir, Kontrol sekmesinin yanında durur.',
+    ])
+    const effect = { ...EFFECT, tabs: { ...tabs, moved } }
+    expect(countsText(effect, 'tr')).toBe('2 sekmenin yeri değişti.')
+    expect(countsText({ ...effect, tabs: { ...tabs, moved: moved.slice(1) } }, 'en')).toBe(
+      '1 tab put elsewhere.',
+    )
+  })
   it('says it in English too', () => {
     const all = said({ fields: { ...fields, hidden: [field('load')] } }, 'en')
     expect(all[0]).toBe('1 field hidden from the card')

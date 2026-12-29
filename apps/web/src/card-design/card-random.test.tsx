@@ -35,7 +35,19 @@ import {
 import { carriedDraft } from './card-carry.ts'
 import { boxText, countsText, tabText } from './card-text.ts'
 import { CardEffectPage } from './CardEffectPage.tsx'
-import { movedBoxes, withTheirMoves } from './moved-boxes.ts'
+import { movedBoxes, movedTabs, withTheirMoves } from './moved-boxes.ts'
+import {
+  besideTab,
+  isBareTab,
+  metBoxes,
+  newTabEditing,
+  tabEditingOf,
+  tabEditingWith,
+  withoutTab,
+  withTabEdited,
+  withTabPlaced,
+  wrongTab,
+} from './tab-draft.ts'
 import {
   boxesIn,
   draftOf,
@@ -112,6 +124,37 @@ function withBoxDone(
     : draft
 }
 
+/** Something they do on the page of a tab, and to the boxes from there. `called`: as above. */
+function withTabDone(
+  next: Random,
+  design: Arrangeable,
+  start: CardDraft,
+  called: string,
+): CardDraft {
+  const others = besideTab(start, 'general')
+  const tab = others.length === 0 || next() < 0.3 ? null : pick(next, others)
+  let draft = start
+  if (tab !== null && next() < 0.4) draft = withBoxDone(next, design, draft, `${called} içi`)
+  if (tab !== null && next() < 0.3)
+    return metBoxes(design, draft, tab.key).length > 0 ? start : withoutTab(draft, tab.key)
+  const plain = [...fieldsIn(design).values()].filter(({ table }) => table !== true)
+  const some = shuffled(next, plain).slice(0, 1 + Math.floor(next() * 3))
+  const from = { draft, chosen: some.map(({ name }) => name) }
+  const words = (label: Parameters<typeof tabText>[0]['label']): string => tabText({ label }, 'tr')
+  const own = tab && shownCard(design, draft).tabs.find(({ key }) => key === tab.key)
+  const told = design.tabs.find(({ id }) => id === tab?.id)
+  const by = { name: words(own?.label ?? null), called: words(told?.label ?? null) }
+  let editing = tab === null ? newTabEditing(from) : tabEditingOf(from, tab.key, by)
+  if (editing === null) throw new Error('no page')
+  if (tab === null) editing = tabEditingWith(editing, { first: { name: `${called} başlığı` } })
+  if (tab === null || next() < 0.5) editing = tabEditingWith(editing, { name: called })
+  if (next() < 0.6)
+    editing = tabEditingWith(editing, { after: pick(next, besideTab(draft, editing.key)).key })
+  if (wrongTab(design, draft, editing) !== null) return start
+  const done = withTabEdited(design, draft, editing)
+  return isBareTab(done.draft, done.key) ? start : done.draft
+}
+
 /** Some of what the page lets them do, one after the other. */
 function arranged(next: Random, design: Arrangeable, called: string): CardDraft {
   let draft = draftOf(design)
@@ -119,6 +162,10 @@ function arranged(next: Random, design: Arrangeable, called: string): CardDraft 
   for (let i = 0; i < 1 + Math.floor(next() * 5); i += 1) {
     if (next() < 0.5) {
       draft = withBoxDone(next, design, draft, `${called} ad ${String(i)}`)
+      continue
+    }
+    if (next() < 0.4) {
+      draft = withTabDone(next, design, draft, `${called} sekme ${String(i)}`)
       continue
     }
     const some = shuffled(next, names).slice(0, 1 + Math.floor(next() * 4))
@@ -204,8 +251,10 @@ const isListed = (text: string, name: string): boolean =>
 
 /** Whether each thing the engine says of a change is said to whoever reads the summary; every kind of it is here. */
 const SAID: {
-  readonly [K in keyof Lists]:
-    ((one: Lists[K][number], parts: ReadonlyMap<string, readonly string[]>) => boolean) | null
+  readonly [K in keyof Lists]: (
+    one: Lists[K][number],
+    parts: ReadonlyMap<string, readonly string[]>,
+  ) => boolean
 } = {
   added: (tab, parts) =>
     under(parts, ['Yeni sekme']).some((text) => text.startsWith(`${tabText(tab, 'tr')} sekmesi`)),
@@ -215,8 +264,10 @@ const SAID: {
     under(parts, ['Adı değişenler']).includes(
       `“${tabText({ label: tab.was }, 'tr')}” sekmesinin yeni adı: “${tabText(tab, 'tr')}”.`,
     ),
-  // Nothing on the page does it (Parça C): the test says that it never comes.
-  moved: null,
+  moved: (tab, parts) =>
+    under(parts, ['Yeri değişen sekmeler']).includes(
+      `“${tabText(tab, 'tr')}” sekmesi yer değiştirir, ${tabText(tab.after ?? { label: null }, 'tr')} sekmesinin yanında durur.`,
+    ),
   'box added': (box, parts) =>
     under(parts, ['Yeni sekme', 'Yeni başlık']).some((text) =>
       text.startsWith(boxText(box.id, box, 'tr')),
@@ -286,7 +337,7 @@ describe('the summary of drafts at random (D8)', () => {
       const next = random(913)
       const newId = newIds()
       const count = new Map<string, number>()
-      for (let round = 0; round < ROUNDS * 2; round += 1) {
+      for (let round = 0; round < ROUNDS * 4; round += 1) {
         let definition = projectAt(next)
         for (const called of ['ilk', 'sonra']) {
           const at = `round ${String(round)}, ${called}`
@@ -300,7 +351,7 @@ describe('the summary of drafts at random (D8)', () => {
           const parts = summaryOf(effect)
           for (const [kind, all] of Object.entries(listsOf(effect))) {
             const isSaid = SAID[kind as keyof Lists] as
-              ((one: unknown, parts: ReadonlyMap<string, readonly string[]>) => boolean) | null
+              ((one: unknown, parts: ReadonlyMap<string, readonly string[]>) => boolean) | undefined
             expect(isSaid, `${at}: ${kind} has no words`).not.toBeUndefined()
             for (const one of all as readonly unknown[]) {
               const what = `${at}: ${kind} ${JSON.stringify(one)} in ${JSON.stringify([...parts])}`
@@ -311,10 +362,8 @@ describe('the summary of drafts at random (D8)', () => {
           expect(countsText(effect, 'tr'), at).not.toBe('')
         }
       }
-      // Each of them has come, so each was asked about; but for the one that nothing on the page does.
-      for (const kind of Object.keys(SAID))
-        if (kind === 'moved') expect(count.get(kind), kind).toBe(0)
-        else expect(count.get(kind), kind).toBeGreaterThan(0)
+      // Each of them has come, so each was asked about.
+      for (const kind of Object.keys(SAID)) expect(count.get(kind), kind).toBeGreaterThan(0)
     },
     LONGEST * 2,
   )
@@ -328,11 +377,16 @@ const movesIn = ({ boxes }: CardEffect): readonly string[] =>
       ...[tabText(box.from, 'tr'), box.after && boxText(box.after.id, box.after, 'tr')],
     ]),
   )
+/** The same for the tabs. */
+const tabMovesIn = ({ tabs }: CardEffect): readonly string[] =>
+  tabs.moved.map((tab) =>
+    JSON.stringify([tabText(tab, 'tr'), tabText(tab.after ?? { label: null }, 'tr')]),
+  )
 /** As the server has it: it does not know what they took hold of. */
 const withoutMarks = (draft: CardDraft): CardDraft => ({
   ...draft,
   tabs: draft.tabs.map((tab) => ({
-    ...tab,
+    ...{ ...tab, isTaken: false },
     boxes: tab.boxes.map((box) => ({ ...box, isTaken: false })),
   })),
 })
@@ -369,11 +423,12 @@ describe('the boxes that move in the summary (D8)', () => {
           )
           expect(movedBoxes(design, draft).size, at).toBe(effect.boxes.moved.length)
           const mine = withTheirMoves(design, draft, effect)
-          // Nothing else of the summary is another one.
-          expect({ ...mine, boxes: { ...mine.boxes, moved: [] } }, at).toEqual({
-            ...effect,
-            boxes: { ...effect.boxes, moved: [] },
+          // Nothing else of the summary is another one, but for the tabs that move.
+          const others = ({ tabs, boxes, ...more }: CardEffect): unknown => ({
+            ...more,
+            ...{ tabs: { ...tabs, moved: [] }, boxes: { ...boxes, moved: [] } },
           })
+          expect(others(mine), at).toEqual(others(effect))
           const isOther = movesIn(mine).join() !== movesIn(effect).join()
           count.moved += effect.boxes.moved.length
           if (isOther) count.others += 1
@@ -393,7 +448,105 @@ describe('the boxes that move in the summary (D8)', () => {
   )
 })
 
+describe('the tabs that move in the summary (D8)', () => {
+  it(
+    'are as many as the engine says, the same where nobody took hold of any, and the one they moved',
+    () => {
+      const next = random(917)
+      const newId = newIds()
+      const count = { moved: 0, others: 0, single: 0 }
+      for (let round = 0; round < ROUNDS * 2; round += 1) {
+        let definition = projectAt(next)
+        for (const called of ['ilk', 'sonra', 'üçüncü']) {
+          const at = `round ${String(round)}, ${called}`
+          const by = arranger(definition)
+          const design = designOf(definition)
+          const start = draftOf(design)
+          const isOne = next() < 0.4 && start.tabs.length > 2
+          let draft = isOne ? start : arranged(next, design, called)
+          const one = pick(next, start.tabs.slice(1).length > 0 ? start.tabs.slice(1) : start.tabs)
+          for (let i = 0; i < (isOne ? 1 : 2); i += 1) {
+            const { key } = isOne ? one : pick(next, draft.tabs)
+            const beside = pick(
+              next,
+              besideTab(draft, key).length > 0 ? besideTab(draft, key) : draft.tabs,
+            )
+            draft = withTabPlaced(design, draft, key, beside.key)
+          }
+          const plan = planOf(definition, { type: 'asset', ...requestOf(draft) }, by, newId)
+          if (!plan.ok) continue
+          definition = plan.definition
+          const effect = { ...plan.effect, endsInstallUndo: false } as unknown as CardEffect
+          expect(tabMovesIn(withTheirMoves(design, withoutMarks(draft), effect)), at).toEqual(
+            tabMovesIn(effect),
+          )
+          expect(movedTabs(design, draft).length, at).toBe(effect.tabs.moved.length)
+          const mine = withTheirMoves(design, draft, effect)
+          count.moved += effect.tabs.moved.length
+          if (tabMovesIn(mine).join() !== tabMovesIn(effect).join()) count.others += 1
+          if (!isOne) continue
+          count.single += 1
+          expect(
+            mine.tabs.moved.map(({ id }) => id),
+            at,
+          ).toEqual([one.key])
+        }
+      }
+      for (const n of Object.values(count)) expect(n).toBeGreaterThan(0)
+    },
+    LONGEST * 2,
+  )
+})
+
 describe('drafts at random', () => {
+  it(
+    'remove a tab: its boxes stand where the engine puts them, at the end of the first one',
+    () => {
+      const next = random(918)
+      const newId = newIds()
+      const count = { removed: 0, untold: 0, closed: 0 }
+      for (let round = 0; round < ROUNDS * 2; round += 1) {
+        let definition = projectAt(next)
+        for (const called of ['ilk', 'sonra']) {
+          const at = `round ${String(round)}, ${called}`
+          const design = designOf(definition)
+          const before = arranged(next, design, called)
+          const others = besideTab(before, 'general')
+          if (others.length === 0) continue
+          const { key } = pick(next, others)
+          if (metBoxes(design, before, key).length > 0) continue
+          const names = (draft: CardDraft, n: number): readonly (readonly string[])[] =>
+            (draft.tabs[n]?.boxes ?? []).map(({ fields }) => fields).filter((all) => all.length > 0)
+          const going = names(
+            before,
+            before.tabs.findIndex((tab) => tab.key === key),
+          )
+          const draft = withoutTab(before, key)
+          expectEachOnce(design, draft, at)
+          const by = arranger(definition)
+          const all = draftOf(designOf(closing(definition, {})))
+          const plan = planOf(definition, { type: 'asset', ...requestOf(draft) }, by, newId)
+          if (!plan.ok) continue
+          definition = plan.definition
+          const after = draftOf(designOf(definition))
+          expect(shape(after), at).toEqual(shape(draft))
+          if (going.length === 0) continue
+          expect(names(after, 0).slice(-going.length), at).toEqual(going)
+          // What nobody told them of in it is there as well, for those who see it.
+          const whole = draftOf(designOf(closing(definition, {})))
+          expect([...placesIn(whole).keys()].toSorted(), at).toEqual(
+            [...placesIn(all).keys()].toSorted(),
+          )
+          count.removed += 1
+          count.closed += draft.tabs[0]?.boxes.some(({ isOff }) => isOff) === true ? 1 : 0
+          count.untold += placesIn(whole).size > placesIn(after).size ? 1 : 0
+        }
+      }
+      for (const n of Object.values(count)) expect(n).toBeGreaterThan(0)
+    },
+    LONGEST,
+  )
+
   it(
     'are what the engine plans, and no name is lost or stands twice',
     () => {
@@ -455,7 +608,7 @@ describe('drafts at random', () => {
         if (next() < 0.4) definition = closing(definition, { asset: ['f1', 'f4'] })
         const by = arranger(definition)
         const now = designOf(definition)
-        const { draft: carried, lost, lostBoxes } = carriedDraft(was, now, draft)
+        const { draft: carried, lost, lostBoxes, lostTabs } = carriedDraft(was, now, draft)
         expectEachOnce(now, carried, at)
         const [before, mine, them, is] = [draftOf(was), draft, draftOf(now), carried].map(placesIn)
         const put = placesIn(theirs.ok ? other : draftOf(was))
@@ -484,7 +637,7 @@ describe('drafts at random', () => {
             expect(place, `${at}, ${name}`).toBe(them.get(name))
           else if (mine.get(name) === null && isTouched) expect(place, `${at}, ${name}`).toBeNull()
         }
-        count.lost += lost.length + lostBoxes.length
+        count.lost += lost.length + lostBoxes.length + lostTabs.length
         count.gone += [...before.keys()].filter((name) => !is.has(name)).length
         const plan = planOf(definition, { type: 'asset', ...requestOf(carried) }, by, newId)
         if (isMoved(now, carried)) {

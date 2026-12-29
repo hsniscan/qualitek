@@ -29,6 +29,8 @@ export interface DraftTab {
   readonly id: string | null
   readonly name: string | null
   readonly boxes: readonly DraftBox[]
+  /** As that of a box. */
+  readonly isTaken?: boolean
 }
 export interface CardDraft {
   readonly tabs: readonly DraftTab[]
@@ -265,18 +267,21 @@ export const keptOf = ({ tabs }: Pick<CardDraft, 'tabs'>): readonly DraftTab[] =
 export const orderIn = ({ key, fields }: DraftBox): readonly string[] =>
   isOpenBox(key) ? fields.toSorted() : fields
 
-/** Whether anything would be another for anybody: a box nothing is in is no change, nor is an order the table has. */
-export function isMoved(design: Arrangeable, draft: CardDraft): boolean {
-  const told = (one: CardDraft): string =>
+/** Whether both would be the same for everybody: a box nothing is in is no change, nor is an order the table has. */
+export function isSameDraft(one: CardDraft, other: CardDraft): boolean {
+  const told = (draft: CardDraft): string =>
     JSON.stringify([
-      keptOf(one).map((tab) => [
+      keptOf(draft).map((tab) => [
         ...[tab.key, tab.name],
         tab.boxes.map((box) => [box.key, box.name, box.isOff, orderIn(box)]),
       ]),
-      one.hidden.toSorted(),
+      draft.hidden.toSorted(),
     ])
-  return told(draftOf(design)) !== told(draft)
+  return told(one) === told(other)
 }
+/** Whether anything would be another for anybody. */
+export const isMoved = (design: Arrangeable, draft: CardDraft): boolean =>
+  !isSameDraft(draftOf(design), draft)
 
 export const requestOf = ({ tabs, hidden }: CardDraft): CardRequest => ({
   tabs: tabs.map(({ id, name, boxes }) => ({
