@@ -481,3 +481,107 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* ---- Changing a value (card/WrittenValue.tsx) ---- */
+.record-change {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100% + 2 * var(--space-2));
+  margin: -4px calc(-1 * var(--space-2));
+  padding: 4px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  overflow-wrap: anywhere;
+  white-space: inherit;
+  cursor: pointer;
+}
+
+.record-change .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-accent);
+  opacity: 0;
+}
+
+.record-linked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+
+.record-change.is-pencil {
+  margin: -4px 0;
+}
+
+.record-change:hover,
+.record-change:focus-visible {
+  background: var(--color-accent-subtle);
+}
+
+.record-change:is(:hover, :focus-visible) .icon,
+:is(dd, td, .record-note):hover > .record-linked .icon {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .record-change .icon {
+    opacity: 1;
+  }
+}
+
+/* The box lies over the place of the value, which stays as high as it was: what is pressed next does not move away. */
+.record-edit {
+  position: relative;
+  display: block;
+  min-height: 1lh;
+}
+
+.record-edit-under {
+  visibility: hidden;
+}
+
+.record-edit .cell-box {
+  z-index: 3;
+  top: -9px;
+  left: calc(-1 * var(--space-3));
+  width: calc(100% + var(--space-4));
+  min-width: 0;
+  max-width: none;
+  height: calc(100% + 18px);
+  min-height: 40px;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-control);
+  outline-offset: -2px;
+}
+
+.record-edit .cell-box.is-long {
+  min-height: 80px;
+}
+
+.record-box:has(.record-edit) {
+  overflow: visible;
+}
+
+.record-stale {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.record-stale p {
+  margin: 0;
+}

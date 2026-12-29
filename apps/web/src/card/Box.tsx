@@ -11,7 +11,17 @@ export interface BoxProps {
 /** A white box of the card with its heading. */
 export function Box({ title = '', about, children }: BoxProps): ReactElement {
   const headingId = useId()
-  if (title === '') return <div className="record-box">{children}</div>
+  if (title === '')
+    return (
+      <div className="record-box">
+        {about === undefined ? null : (
+          <div className="record-box-head">
+            <span className="muted">{about}</span>
+          </div>
+        )}
+        {children}
+      </div>
+    )
   return (
     <section className="record-box" aria-labelledby={headingId}>
       <div className="record-box-head">

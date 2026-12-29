@@ -21,6 +21,9 @@ function Icon({ path }: { readonly path: string }): ReactElement {
   )
 }
 
+/** What can be changed. */
+export const PencilIcon = (): ReactElement => <Icon path="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" />
+
 /** Something new. */
 export const PlusIcon = (): ReactElement => <Icon path="M12 5v14M5 12h14" />
 

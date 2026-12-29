@@ -3,7 +3,7 @@ import type { CardLayout, CardTab } from '../api/card-schemas.ts'
 import type { Restoring } from '../grid/history/HistoryBody.tsx'
 import { labelText } from '../ui/show.ts'
 import { Box, BoxNote } from './Box.tsx'
-import { boxesToDraw, fieldLabel, LINKS_TAB, type DrawnBox } from './card-lines.ts'
+import { boxesToDraw, fieldLabel, hasPressed, LINKS_TAB, type DrawnBox } from './card-lines.ts'
 import { CardHistory } from './CardHistory.tsx'
 import { Coming, Facts, Group, InnerRows, Places } from './FieldBoxes.tsx'
 import type { CardKit } from './kit.ts'
@@ -24,6 +24,8 @@ export interface CardBodyProps {
   readonly layout: CardLayout
   readonly tab: CardTab
   readonly now: CardNow
+  /** Values that are drawn whatever their condition says. */
+  readonly held: ReadonlySet<string>
   readonly timeZone: string
   readonly restoring: Restoring | null
   readonly version: number | null
@@ -34,17 +36,20 @@ export interface CardBodyProps {
 export function CardBody(props: CardBodyProps): ReactElement {
   const { kit, layout, tab, now } = props
   const { linked, more, onRetry } = now
-  const boxes = boxesToDraw(tab, now.record, now.unmet)
+  const boxes = boxesToDraw(tab, now.record, now.unmet, props.held)
   if (boxes.length === 0) return <BoxNote>{kit.say('no_info')}</BoxNote>
   // One alone has the name of its tab, which says it.
   const isAlone = tab.boxes.length === 1
   const single = boxes.filter((box) => !(tab.id === LINKS_TAB && box.kind === 'linked'))
   const pointing =
     tab.id === LINKS_TAB ? boxes.flatMap((box) => (box.kind === 'linked' ? [box] : [])) : []
+  const { hand } = kit
+  const isChanged =
+    hand !== null && boxes.some((box) => hasPressed(box, (path) => hand.columnOf(path) !== null))
   return (
     <>
-      {single.map((box) => (
-        <OneBox key={box.id} {...props} {...{ box, isAlone }} />
+      {single.map((box, at) => (
+        <OneBox key={box.id} {...props} {...{ box, isAlone }} isChanged={isChanged && at === 0} />
       ))}
       {pointing.length === 0 ? null : (
         <LinkedLines
@@ -62,7 +67,12 @@ export function CardBody(props: CardBodyProps): ReactElement {
 }
 
 function OneBox(
-  props: CardBodyProps & { readonly box: DrawnBox; readonly isAlone: boolean },
+  props: CardBodyProps & {
+    readonly box: DrawnBox
+    readonly isAlone: boolean
+    /** It says how a value of the tab is changed. */
+    readonly isChanged: boolean
+  },
 ): ReactElement {
   const { kit, box, isAlone, now, timeZone, restoring, version, isSaving } = props
   const { record, unmet, linked, more, ask, onRetry } = now
@@ -85,7 +95,11 @@ function OneBox(
         ? ''
         : kit.say(own)
       : labelText(box.label, kit.context.locale, '')
-  const about = own === 'box_custom' ? { about: kit.say('box_custom_about') } : {}
+  const said = [
+    ...(own === 'box_custom' ? [kit.say('box_custom_about')] : []),
+    ...(props.isChanged ? [kit.say('change_about')] : []),
+  ]
+  const about = said.length === 0 ? {} : { about: said.join(' · ') }
   return (
     <Box title={isAlone && box.label !== null ? '' : name} {...about}>
       {box.kind === 'facts' ? (

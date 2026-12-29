@@ -1,6 +1,11 @@
 import type { CardLayout, CardRecord, LinkedAsked, LinkedRecords } from '../api/card-schemas.ts'
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
-import type { RecordHistory, RecordsClient } from '../api/records-client.ts'
+import type {
+  FieldOptions,
+  OptionsAsked,
+  RecordHistory,
+  RecordsClient,
+} from '../api/records-client.ts'
 import { askPatiently } from '../modules/patience.ts'
 import type { Lane } from '../modules/request-lane.ts'
 import type { CardAt } from '../routing/routing.ts'
@@ -26,6 +31,8 @@ export interface CardReader {
   readonly record: (at: CardAt, isWanted: IsWanted) => Asked<CardRecord>
   readonly linked: (at: CardAt, isWanted: IsWanted, page?: LinkedAsked) => Asked<LinkedRecords>
   readonly history: (at: CardAt, isWanted: IsWanted, before?: string) => Asked<RecordHistory>
+  /** What a field of a record of the type can be set to. */
+  readonly options: (type: string, asked: OptionsAsked, isWanted: IsWanted) => Asked<FieldOptions>
   /** The rights or the definition have changed: the table is read again, and this reader with it. */
   readonly onOutdated: () => void
   /** The answers are for somebody else. */
@@ -36,7 +43,10 @@ export interface CardReaderOptions extends Pick<
   CardReader,
   'person' | 'onOutdated' | 'onOtherPerson'
 > {
-  readonly records: Pick<RecordsClient, 'card' | 'cardRecord' | 'linkedRecords' | 'recordHistory'>
+  readonly records: Pick<
+    RecordsClient,
+    'card' | 'cardRecord' | 'linkedRecords' | 'recordHistory' | 'options'
+  >
   readonly projectId: string
   /** Of the definition the table on screen is drawn from. */
   readonly stamp: string
@@ -87,6 +97,8 @@ export function createCardReader(options: CardReaderOptions): CardReader {
       ask(() => records.cardRecord(projectId, type, id), isWanted),
     linked: ({ type, id }, isWanted, page) =>
       ask(() => records.linkedRecords(projectId, type, id, page), isWanted, page !== undefined),
+    options: (type, asked, isWanted) =>
+      ask(() => records.options(projectId, type, asked), isWanted),
     history: ({ type, id }, isWanted, before) =>
       ask(
         () => records.recordHistory(projectId, type, id, before === undefined ? {} : { before }),

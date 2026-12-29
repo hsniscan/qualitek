@@ -63,6 +63,8 @@ export interface WindowsOfTable {
   readonly design: Omit<TableDesigner, 'window'>
   /** The card beside it: no window, for the table goes on being used. */
   readonly card: RowCard
+  /** Values are changed in it: the queue is there, also where nobody writes into the table. */
+  readonly isCardWritten: boolean
   readonly isTargetOpen: boolean
   readonly isAnyOpen: boolean
   /** Other numbers: rows were added, or are older than what the server has said. */
@@ -87,6 +89,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
   const { t, locale, clients, projectId, person, view, isReading, isClosed, children } = props
   const { onOtherPerson, onSignInAgain, onClosedEarly, timeZone, onRenew } = props
   const { records, desk } = clients
+  const { kit } = useSyncExternalStore(desk.subscribe, desk.seen)
   const [writes, setWrites] = useState<CellWrites | null>(null)
   const [added, onAdded] = useCount()
   const [outdated, onOutdated] = useCount()
@@ -126,6 +129,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
   const card = useTableCard({
     ...{ t, locale, timeZone, clients, projectId, person, view, isReading, onRenew, onOtherPerson },
     ...{ moduleId: props.moduleId, card: props.card, acted: added + outdated, onGone },
+    ...{ writes, kit },
     isAway: isClosed || props.isUnread || halted === 'person_changed',
   })
   const isAnyOpen = (adding.window ?? target.window ?? change.window ?? designPanel) !== null
@@ -139,7 +143,11 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
       {children({
         ...{ context, added, onAdded, onOutdated, onWrites: setWrites, change },
         // Of a record that is there no more the row goes, too.
-        ...{ outdated: outdated + gone, card: card.beside },
+        ...{
+          outdated: outdated + gone + card.saved,
+          card: card.beside,
+          isCardWritten: card.isWritten,
+        },
         ...{ adding: adding.offer, openTarget: target.open, isTargetOpen: target.window !== null },
         ...{ isAnyOpen, design, onArranged },
       })}

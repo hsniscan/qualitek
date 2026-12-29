@@ -1,12 +1,13 @@
 import type { MouseEvent, ReactElement, ReactNode } from 'react'
 import type { CardField } from '../api/card-schemas.ts'
 import { CellContent } from '../grid/CellContent.tsx'
-import type { CellView } from '../grid/cell-value.ts'
+import { cellText, type CellView } from '../grid/cell-value.ts'
 import { labelText } from '../ui/show.ts'
 import { linksOf, type LinkedHere } from './card-links.ts'
 import type { CardAt } from './card-reader.ts'
 import { throughView, viewOf, type ValuesOnCard } from './card-value.ts'
 import type { CardKit } from './kit.ts'
+import { WrittenValue } from './WrittenValue.tsx'
 
 /** What the browser does with a link of its own: another tab, another window. */
 const isForBrowser = (event: MouseEvent): boolean =>
@@ -48,7 +49,8 @@ export function LinkName({
   readonly opens: string | undefined
 }): ReactElement {
   const text = name ?? kit.context.t('grid_unshown')
-  if (opens === undefined) return <>{text}</>
+  // One that is still being looked up or saved has no card to open.
+  if (opens === undefined || id === '') return <>{text}</>
   return (
     <RecordLink kit={kit} at={{ type: opens, id }}>
       {text}
@@ -113,8 +115,24 @@ export interface CardValueProps {
 }
 
 /** A value of the record. Records it links to can be opened, where this person has a card of them. */
-export function CardValue({ kit, record, field, group }: CardValueProps): ReactElement {
+export function CardValue(props: CardValueProps): ReactElement {
+  const { kit, record, field, group } = props
   if (record === null) return <span className="record-coming" />
+  if (kit.hand === null || field.write === undefined) return <PlainValue {...props} />
+  const view = viewOf(record, field, kit.context, group)
+  return (
+    <WrittenValue
+      {...{ kit, path: field.path }}
+      text={cellText(view, kit.context) ?? kit.say('empty')}
+      hasLinks={field.opens !== undefined && view.kind === 'value'}
+    >
+      <PlainValue {...props} />
+    </WrittenValue>
+  )
+}
+
+function PlainValue({ kit, record, field, group }: CardValueProps): ReactElement | null {
+  if (record === null) return null
   const view = viewOf(record, field, kit.context, group)
   const { opens, through } = field
   if (view.kind !== 'value' || (opens === undefined && through === undefined))

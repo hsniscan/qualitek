@@ -1,14 +1,25 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactElement } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type ReactElement,
+} from 'react'
 import type { Restoring } from '../grid/history/HistoryBody.tsx'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
-import { nameByLinks, openTab } from './card-lines.ts'
+import { writtenColumns } from './card-columns.ts'
+import { nameByLinks, openTab, unmetWithout } from './card-lines.ts'
 import type { CardAt, CardReader } from './card-reader.ts'
 import { CardContent, CardProblem } from './CardContent.tsx'
 import { CardHead, type CardHeadProps } from './CardHead.tsx'
 import { CardShell } from './CardShell.tsx'
 import type { CardKit } from './kit.ts'
 import { cardText } from './messages-card.ts'
+import type { CardWriting } from './card-writing.ts'
+import { useCardHand } from './use-card-hand.ts'
 import { useCard, type CardNow } from './use-card.ts'
 import { useFollowed } from './use-followed.ts'
 import '../styles/record-card.css'
@@ -42,9 +53,16 @@ export interface CardPanelProps extends Pick<CardHeadProps, 'back' | 'steps' | '
   readonly isSaving: boolean
   /** What the record that was read is called. It must keep its identity. */
   readonly onNamed: (key: string) => void
+  /** The queue its values are written into; null: not there yet, or nobody writes before this table. */
+  readonly writing?: CardWriting | null
+  /** The card has a value this person may change. It must keep its identity. */
+  readonly onWritable?: (() => void) | undefined
   /** There is no such record for this person. It too. */
   readonly onGone?: () => void
 }
+
+const NEVER = (): (() => void) => () => undefined
+const NO_TURN = (): number => 0
 
 /** All that is known of one record, in tabs beside the table (decision 0032). */
 export function CardPanel(props: CardPanelProps): ReactElement | null {
@@ -60,16 +78,38 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
     onOpen,
     onNamed,
     onGone,
+    writing = null,
+    onWritable,
   } = props
-  const now = useCard(reader, at, version, props.acted)
-  const { layout, record, problem } = now
+  const store = writing?.store
+  // Written here or in the table: either way the card is read again.
+  const known = useSyncExternalStore(
+    store?.subscribe ?? NEVER,
+    () => writing?.versionOf(at) ?? null,
+  )
+  const newest = known === null ? version : Math.max(known, version ?? 0)
+  const read = useCard(reader, at, newest, props.acted, store?.turn ?? NO_TURN)
+  const { layout, problem } = read
+  const tab = layout === null ? undefined : openTab(layout, props.tab)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const { cells, hand, record, held } = useCardHand({
+    ...{ writing, layout, turn: read.asked, tab: tab?.id ?? '', panelRef: scrollRef },
+    read: read.record,
+  })
+  const unmet = unmetWithout(read.unmet, held)
+  const now = { ...read, unmet, record: record === null ? null : { ...record, unmet } }
+  const isWritable = useMemo(() => layout !== null && writtenColumns(layout).length > 0, [layout])
+  useEffect(() => {
+    if (isWritable) onWritable?.()
+  }, [isWritable, onWritable])
+  const own = read.record
   const titleId = useId()
   const titleRef = useRef<HTMLHeadingElement>(null)
   const title = titleOf(now, locale)
 
   useEffect(() => {
-    if (record !== null && title !== '') onNamed(title)
-  }, [record, title, onNamed])
+    if (own !== null && title !== '') onNamed(title)
+  }, [own, title, onNamed])
   const isGone = problem === 'gone'
   useEffect(() => {
     if (isGone) onGone?.()
@@ -79,7 +119,7 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
     if (isFull || focus > 0) titleRef.current?.focus()
   }, [isFull, focus])
 
-  const { onFollowed, scrollRef } = useFollowed(at, titleRef)
+  const onFollowed = useFollowed(at, titleRef, scrollRef)
   const { onBack } = props.back ?? {}
   const back =
     props.back === null || onBack === undefined
@@ -96,20 +136,25 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
     () => ({
       context: { t, locale, lists: layout?.lists ?? {} },
       say: (key, params) => cardText(locale, key, params),
-      hrefOf,
+      ...{ hrefOf, hand },
       onOpen: (to) => {
         onFollowed()
         onOpen(to)
       },
     }),
-    [t, locale, layout, hrefOf, onOpen, onFollowed],
+    [t, locale, layout, hrefOf, onOpen, onFollowed, hand],
   )
 
   // Nothing on it is for this person.
   if (problem === 'other') return null
-  const tab = layout === null ? undefined : openTab(layout, props.tab)
   return (
-    <CardShell {...{ isFull, titleId }} onClose={props.onClose}>
+    <CardShell
+      {...{ isFull, titleId }}
+      onClose={props.onClose}
+      onStep={(way) => {
+        cells?.step(way)
+      }}
+    >
       <CardHead
         {...{ kit, titleId, titleRef, layout, record, back }}
         title={problem === null ? title : typeName(now, locale)}
@@ -118,7 +163,7 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
         onClose={props.onClose}
       />
       {problem === null ? (
-        <CardContent {...props} {...{ kit, now, tab, scrollRef }} />
+        <CardContent {...props} {...{ kit, now, tab, scrollRef, held }} version={newest} />
       ) : (
         <CardProblem
           {...{ kit, problem }}

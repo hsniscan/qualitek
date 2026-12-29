@@ -8,8 +8,8 @@ import type { CardAt } from './card-reader.ts'
 export function useFollowed(
   { type, id }: CardAt,
   titleRef: RefObject<HTMLHeadingElement | null>,
-): { readonly onFollowed: () => void; readonly scrollRef: RefObject<HTMLDivElement | null> } {
-  const scrollRef = useRef<HTMLDivElement>(null)
+  scrollRef: RefObject<HTMLDivElement | null>,
+): () => void {
   const isFollowed = useRef(false)
   const onFollowed = useCallback(() => {
     isFollowed.current = true
@@ -22,6 +22,6 @@ export function useFollowed(
     const focused = document.activeElement
     const isElsewhere = focused !== null && focused !== document.body
     if (!isElsewhere || title?.closest('.record-card')?.contains(focused) === true) title?.focus()
-  }, [type, id, titleRef])
-  return { onFollowed, scrollRef }
+  }, [type, id, titleRef, scrollRef])
+  return onFollowed
 }

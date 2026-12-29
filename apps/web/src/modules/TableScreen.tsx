@@ -196,6 +196,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   const writing = useTableWrites({
     ...{ desk, projectId, view, context, timeZone, tap },
     ask: reader.cellOptions,
+    isCardWritten: windows.isCardWritten,
   })
   const onFind =
     view.search === true
