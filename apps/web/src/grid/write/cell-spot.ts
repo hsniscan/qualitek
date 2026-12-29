@@ -108,6 +108,12 @@ export function plainOf(value: unknown): string {
   return JSON.stringify(names.map((name) => [name, plainOf(value[name])]))
 }
 
+/** Whom the plain value of a cell with several links names. */
+export function idsInPlain(plain: string): readonly string[] {
+  const all = plain.startsWith('[') ? (JSON.parse(plain) as readonly string[]) : [plain]
+  return all.filter((one) => one.startsWith('"')).map((one) => JSON.parse(one) as string)
+}
+
 /** One in a list is as good as that one: a spot always has the same of the two. */
 const listed = (all: readonly string[]): string =>
   all.length > 1 ? JSON.stringify(all) : (all[0] ?? EMPTY)
@@ -157,6 +163,39 @@ export function ownLinkEdit(
   }
 }
 
+/** A change of a list: whom it named in the end, and who stood there for whoever made it. */
+export interface MadeOf {
+  readonly before: readonly StandingLink[]
+  readonly meant: readonly string[]
+}
+const setsOf = ({ before, meant }: MadeOf): readonly [ReadonlySet<string>, ReadonlySet<string>] => [
+  new Set(before.map(({ id }) => id)),
+  new Set(meant),
+]
+const asLinks = (ids: Iterable<string>): readonly StandingLink[] =>
+  [...ids].map((id) => ({ link: '', id }))
+
+/**
+ * What stood there for a change that says also what the one before it said, of which nobody knows any more that it
+ * stands. Of a link that both have touched the later one says what becomes of it.
+ */
+export function beneathBoth(first: MadeOf, then: MadeOf): readonly StandingLink[] {
+  const [[stood, came], [stands, meant]] = [setsOf(first), setsOf(then)]
+  const isNew = (id: string): boolean => !stands.has(id) || (came.has(id) && !stood.has(id))
+  const [stay, go] = [
+    [...meant].filter((id) => !isNew(id)),
+    [...stands, ...[...stood].filter((id) => !came.has(id))].filter((id) => !meant.has(id)),
+  ]
+  return asLinks(new Set([...stay, ...go]))
+}
+/** The same where `then` began with what `first` said: what it does not say any more was taken back, and is a word too. */
+export function beneathTaken(first: MadeOf, then: MadeOf): readonly StandingLink[] {
+  const [[stood, came], [stands, meant]] = [setsOf(first), setsOf(then)]
+  const isBack = (id: string): boolean => stood.has(id) && !came.has(id) && meant.has(id)
+  const out = [...came].filter((id) => !stood.has(id) && !meant.has(id))
+  return asLinks(new Set([...[...stands].filter((id) => !isBack(id)), ...out]))
+}
+
 export interface SpotValue {
   readonly spot: CellSpot
   /** Null: the cell is emptied. */
@@ -165,7 +204,7 @@ export interface SpotValue {
   readonly edit?: LinkEdit | undefined
 }
 
-const idsOf = (value: CellValue | null): readonly string[] =>
+export const idsOf = (value: CellValue | null): readonly string[] =>
   [value].flat().filter((one) => typeof one === 'string')
 
 /** As a request has it. */

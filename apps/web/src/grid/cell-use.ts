@@ -50,6 +50,10 @@ export function tooMany(record: GridRow, column: GridColumn): number | null {
   return count > MOST_LINKS ? count : null
 }
 
+/** Of what was typed there and is not saved the count says nothing: it may have been typed when there were more. */
+const isOfRecord = (record: GridRow, column: GridColumn): boolean =>
+  tooMany(record, column) !== null || record.inRecord?.includes(column.write?.field ?? '') === true
+
 /** Rows with the same rights share one list: looked up, not gone through for every cell. */
 const kept = new WeakMap<readonly string[], ReadonlySet<string>>()
 function mayWrite({ can }: GridRow, field: string): boolean {
@@ -69,7 +73,7 @@ export function columnUse(record: GridRow | undefined, column: GridColumn): Cell
     isClosed(row, column) || !mayWrite(row, write.field) || hidesOne(row, column)
   if (record !== undefined && isLocked(record)) return 'locked'
   if (write.through === true) return 'apart'
-  if (record !== undefined && tooMany(record, column) !== null) return 'in_record'
+  if (record !== undefined && isOfRecord(record, column)) return 'in_record'
   return TYPED.has(type) ? 'open' : 'not_yet'
 }
 

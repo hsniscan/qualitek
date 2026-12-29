@@ -1,4 +1,4 @@
-import { plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
+import { linksAt, plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
 import { folded, isDraft } from './drafts.ts'
 import { unwritten } from './goes-with.ts'
 import { holdersOf } from './lookup.ts'
@@ -7,6 +7,7 @@ import {
   isAt,
   isLive,
   isTold,
+  ontoLinks,
   plainIn,
   withCells,
   type Pending,
@@ -52,9 +53,30 @@ function followers(queue: Queue, one: Pending, spot: CellSpot): Queue {
   return first === -1 ? after : after.slice(0, first + 1)
 }
 
-const withBases = (one: Pending, spot: CellSpot, bases: readonly string[]): Pending => ({
+/** `under`: what was typed there before it and is not known to be written: a change of a list says that too. */
+const withBases = (
+  one: Pending,
+  spot: CellSpot,
+  bases: readonly string[],
+  under?: PendingCell,
+): Pending => ({
   ...one,
-  cells: one.cells.map((cell) => (isAt(cell, spotKey(spot)) ? { ...cell, bases } : cell)),
+  cells: one.cells.map((cell) =>
+    isAt(cell, spotKey(spot)) ? { ...ontoLinks(cell, under), bases } : cell,
+  ),
+})
+
+/**
+ * All that a box had in it is sent as what differs from what stands there: where the row is not known, by these. Not a
+ * change of a list, which goes by what was shown when it was made.
+ */
+const withLinksOf = (one: Pending, spot: CellSpot, row: ReadRow | null): Pending => ({
+  ...one,
+  cells: one.cells.map((cell) =>
+    row === null || cell.links === undefined || cell.isChange === true || !isAt(cell, spotKey(spot))
+      ? cell
+      : { ...cell, links: linksAt(row.values, spot) },
+  ),
 })
 
 /** What stands beside a cell, once these are there. */
@@ -116,7 +138,10 @@ export function confirmed(queue: Queue, one: Pending, row: ReadRow | null): Queu
   const rebased = one.cells.reduce<Queue>((all, { spot }) => {
     const next = new Set(followers(queue, one, spot).map(({ id }) => id))
     const bases = [plains.get(spotKey(spot)) ?? '']
-    return all.map((other) => (next.has(other.id) ? withBases(other, spot, bases) : other))
+    const stands = isExact && isTold(row, [{ spot, text: '', bases }]) ? row : null
+    return all.map((other) =>
+      next.has(other.id) ? withLinksOf(withBases(other, spot, bases), spot, stands) : other,
+    )
   }, queue)
   const beside = isExact ? besideAnswer(rebased, one, row, before) : null
   return rebased
@@ -200,7 +225,7 @@ export function listed(
         isKnown || cell.value === undefined ? cell.bases : [plainOf(cell.value), ...cell.bases]
       const version = Math.min(other.version ?? Infinity, one.version ?? Infinity)
       return {
-        ...withBases(other, cell.spot, bases),
+        ...withBases(other, cell.spot, bases, cell),
         version: Number.isFinite(version) ? version : null,
         // Nothing was emptied by this one: that is left to what was typed after it.
         ...(isKnown && (other.empties ?? []).length === 0 && one.empties !== undefined

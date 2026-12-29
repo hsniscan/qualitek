@@ -1,6 +1,6 @@
 import { useRef, type ReactElement, type ReactNode } from 'react'
 import { isByFinger } from '../grid/by-finger.ts'
-import { columnUse, tooMany } from '../grid/cell-use.ts'
+import { tooMany } from '../grid/cell-use.ts'
 import type { GridColumn } from '../grid/types.ts'
 import { pressedBy } from '../grid/use-press.ts'
 import { labelText } from '../ui/show.ts'
@@ -86,7 +86,7 @@ function Pressed(
   ) : (
     props.children
   )
-  const use = column === null ? 'locked' : columnUse(hand.row, column)
+  const use = column === null ? 'locked' : hand.openedAs(column)
   const isApart = use === 'apart'
   const sign = <Sign {...{ kit }} look={look?.look} isSaved={hand.saved.has(path)} />
   if (column === null || (use !== 'open' && use !== 'in_record' && !isApart))

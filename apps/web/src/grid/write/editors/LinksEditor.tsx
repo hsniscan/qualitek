@@ -11,7 +11,7 @@ import type { CellEditorProps } from '../../writing.ts'
 import type { CellOption } from '../cell-names.ts'
 import { cellWrites, columnName } from '../cell-writes.ts'
 import { EditPlace } from '../EditPlace.tsx'
-import { changeText, type LinkChange } from '../link-change.ts'
+import { changeText, nameKey, type LinkChange } from '../link-change.ts'
 import { cellsText } from '../messages-cells.ts'
 import { useCellEdit, type Box } from '../use-cell-edit.ts'
 import { useFrame } from '../use-frame.ts'
@@ -23,6 +23,7 @@ import { useCellList } from './use-cell-list.ts'
 interface Line {
   readonly key: string
   readonly name: string
+  /** Not there, or empty: the server is still to say whom the name means. */
   readonly id?: string
   /** It goes. */
   readonly isOut: boolean
@@ -39,7 +40,8 @@ const OVER = 8
 const without = <T extends { readonly name: string; readonly id?: string }>(
   all: readonly T[],
   { id, name }: Pick<Line, 'id' | 'name'>,
-): readonly T[] => all.filter((one) => (id === undefined ? one.name !== name : one.id !== id))
+): readonly T[] =>
+  all.filter((one) => (id === undefined || id === '' ? one.name !== name : one.id !== id))
 
 /**
  * A cell with more links than a box takes, on the card of its record (decision 0032, "Parça T"): the box finds one, to be
@@ -63,11 +65,12 @@ export function LinksEditor(props: CellEditorProps): ReactElement {
   const asked = search.trim()
   const { list, isOwn } = useCellList(props, asked)
   const stands = writes.linkedIn(record, column)
-  const out = new Set(change.removed.map(({ id }) => id))
+  const out = new Set(change.removed.map(nameKey))
   const lines = [
-    ...change.added.map((one) => ({ ...one, key: one.id ?? `+${one.name}`, isNew: true })),
+    ...change.added.map((one) => ({ ...one, key: nameKey(one), isNew: true })),
     ...stands.map(({ id, name }) => ({
-      ...{ id, key: id, name: name ?? context.t('grid_unshown'), isNew: false },
+      ...{ id, key: nameKey({ id, name }), isNew: false },
+      name: name ?? context.t('grid_unshown'),
     })),
   ].map((one): Line => ({ ...one, isOut: !one.isNew && out.has(one.key) }))
   const own = lines.filter(({ name }) => foldKey(name).includes(foldKey(asked)))
@@ -267,6 +270,7 @@ export function LinksEditor(props: CellEditorProps): ReactElement {
           setSearch(value)
           setMarked(null)
           setFirst(0)
+          if (ownRef.current !== null) ownRef.current.scrollTop = 0
           put({ ...change, typed: value.trim() })
         }}
         onKeyDown={onKeyDown}

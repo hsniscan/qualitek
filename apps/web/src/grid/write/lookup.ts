@@ -171,8 +171,19 @@ export type Said = { readonly id: string; readonly gives: Gives } | { readonly c
 
 const change = (queue: Queue, one: Pending, look: Lookup): Queue =>
   queue.map((other) =>
-    other === one ? { ...one, cells: one.cells.map((cell) => ({ ...cell, look })) } : other,
+    other === one
+      ? { ...one, cells: one.cells.map((cell) => ({ ...withoutTyped(cell, look), look })) }
+      : other,
   )
+
+/** Of a change to a list: whoever types a number in full wants it there, also one that an earlier change took out. */
+function withoutTyped(cell: PendingCell, { parts }: Lookup): PendingCell {
+  const { isChange, links, look: before } = cell
+  if (isChange !== true || links === undefined) return cell
+  const known = new Set(before?.parts.map(({ id }) => id))
+  const typed = new Set(parts.flatMap(({ id }) => (id === undefined || known.has(id) ? [] : [id])))
+  return { ...cell, links: links.filter(({ id }) => !typed.has(id)) }
+}
 
 const askedAnew = (queue: Queue, one: Pending): Queue =>
   queue.map((other) => (other === one ? withoutSeeking(one) : other))

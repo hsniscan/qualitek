@@ -13,7 +13,6 @@ import {
   type Several,
   type There,
 } from './bin.ts'
-import { MOST_LINKS } from '../cell-use.ts'
 import {
   changesOf,
   linkEdit,
@@ -173,12 +172,14 @@ export interface WriteStore {
    * The text names a record, a company or a person: the server is asked whom it means, and then that is written.
    * It waits for the cell that says among which records it is looked for.
    */
-  readonly lookUp: (
+  readonly lookUp: (at: CellAt, typed: Omit<Typed, 'value'> & { readonly look: Lookup }) => void
+  /** The text could not be read as a value: it is listed and never sent. `change`: of a list, and no text of a box. */
+  readonly refuse: (
     at: CellAt,
-    typed: Pick<Typed, 'text' | 'shown'> & { readonly look: Lookup },
+    text: string,
+    trouble: Trouble,
+    change?: Pick<Typed, 'isChange' | 'links'>,
   ) => void
-  /** The text could not be read as a value: it is listed and never sent. */
-  readonly refuse: (at: CellAt, text: string, trouble: Trouble) => void
   readonly create: (
     at: Pick<CellAt, 'view' | 'record'>,
     cells: readonly (Typed & SpotValue)[],
@@ -581,12 +582,15 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     if (one.kind === 'create') return toBeSent(state.queue, one)
     const all = withEmptied(one, (spot) => (row === null ? '' : plainIn(row, spot)))
     return all.map((cell) => {
-      const { spot, value, links = [] } = cell
+      const { spot, value, links = [], isChange = false } = cell
       if (spot.many !== true || spot.link !== true || value === undefined) return cell
       const isKnown = row !== null && isTold(row, [cell])
-      const now = isKnown ? linksAt(row.values, spot) : links
-      const isList = links.length > MOST_LINKS
-      return { ...cell, edit: isList ? ownLinkEdit(value, links, now) : linkEdit(value, now) }
+      if (isChange) {
+        // Not known: the server refuses it and says what stands there (`decide`).
+        const now = isKnown ? linksAt(row.values, spot) : []
+        return { ...cell, edit: ownLinkEdit(value, links, now) }
+      }
+      return { ...cell, edit: linkEdit(value, isKnown ? linksAt(row.values, spot) : links) }
     })
   }
 
@@ -793,9 +797,12 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       const row = lookAt(at)
       typedInCell(put(state.queue, typedAt(at), name, row, fresh()), at)
     }),
-    refuse: untilEnd((at, text, trouble) => {
+    refuse: untilEnd((at, text, trouble, change_ = {}) => {
       const row = lookAt(at)
-      typedInCell(put(state.queue, typedAt(at), { text }, row, { ...fresh(), trouble }), at)
+      typedInCell(
+        put(state.queue, typedAt(at), { ...change_, text }, row, { ...fresh(), trouble }),
+        at,
+      )
     }),
     create: untilEnd(({ view, record }, cells) => {
       state = withView(view)

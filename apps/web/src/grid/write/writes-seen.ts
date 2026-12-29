@@ -54,7 +54,7 @@ export type SeenRow = Omit<ReadRow, 'view'>
 /** What is drawn over the value that was read. */
 export interface DrawnCell extends Pick<
   PendingCell,
-  'text' | 'value' | 'shown' | 'beside' | 'heading' | 'row' | 'links'
+  'text' | 'value' | 'shown' | 'beside' | 'heading' | 'row' | 'links' | 'isChange'
 > {
   /** The write, for `retry`, `insist` and `drop`. */
   readonly id: string
@@ -74,6 +74,8 @@ export interface DrawnCell extends Pick<
   readonly isApart?: true
   /** It is the row that is not saved, by what is said of this cell: `id` is of all of it. */
   readonly isOfRow?: true
+  /** It was sent and given up without an answer: it may be written. */
+  readonly isUnsure?: true
   /** Of a text the server is still to look up. */
   readonly look?: Lookup
   /** With `links`: whom a cell with several names. */
@@ -130,6 +132,8 @@ export interface WritesSeen {
   readonly cellAt: (record: string, spot: CellSpot) => DrawnCell | undefined
   /** What was typed there before the last text, and is still to be saved: with that text gone it stands there. */
   readonly beneath: (record: string, spot: CellSpot) => PendingCell | undefined
+  /** All that was typed there and is still to be saved, one after the other. */
+  readonly typedInto: (record: string, spot: CellSpot) => readonly PendingCell[]
   /** The row as it is known now: an older answer does not undo what a write has shown. */
   readonly rowOf: <R extends SeenRow>(row: R, view: string) => R
   /** As it was read last, in the view or in another one of its type on the page; null: in none. */
@@ -207,7 +211,7 @@ const drawn = (
   state: WriteState,
   held: ReadonlySet<string>,
 ): DrawnCell => {
-  const { text, value, shown, look, heading, row, links } = cell
+  const { text, value, shown, look, heading, row, links, isChange } = cell
   const { id, at, trouble, tries } = one
   const gives = look?.parts[0]?.gives
   const { beside } = one.kind === 'create' ? cell : foundBeside(cell, groundsOf(one))
@@ -227,6 +231,8 @@ const drawn = (
     ...(isApart(one) ? { isApart: true } : {}),
     ...(look === undefined || value !== undefined ? {} : { look }),
     ...(links === undefined ? {} : { links, parts: look?.parts ?? [] }),
+    ...(isChange === undefined ? {} : { isChange }),
+    ...(one.phase === 'listed' && one.request !== null ? { isUnsure: true } : {}),
     ...(gives === undefined ? {} : { gives }),
     ...(isAsBefore(one, cell, state) ? { isAsBefore: true } : {}),
     ...(isNotFound(one) ? { notFound: notFoundIn(state, one) } : {}),
@@ -324,6 +330,11 @@ function drawnAt(
   const said = drawn(one, cell, state, held)
   return { ...said, state: one.phase === 'listed' ? said.state : 'draft', isCarried: true }
 }
+
+const typedInto = (queue: Queue, record: string, key: string): readonly PendingCell[] =>
+  queue
+    .filter((one) => one.kind === 'update' && one.record === record && isOnItsWay(one))
+    .flatMap(({ cells }) => cells.filter((cell) => isAt(cell, key)))
 
 function beneathIn(queue: Queue, record: string, key: string): PendingCell | undefined {
   const waiting = queue.filter(
@@ -467,6 +478,7 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     ),
     cellAt: (record, spot) => drawnAt(shown, states, held, record, spot),
     beneath: (record, spot) => beneathIn(shown.queue, record, spotKey(spot)),
+    typedInto: (record, spot) => typedInto(shown.queue, record, spotKey(spot)),
     rowOf,
     known: (record, view) => {
       if (isOther) return null

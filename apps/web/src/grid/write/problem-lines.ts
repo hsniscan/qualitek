@@ -1,4 +1,3 @@
-import { MOST_LINKS } from '../cell-use.ts'
 import { cellView, isPlain, type CellContext } from '../cell-value.ts'
 import { labelText } from '../../ui/show.ts'
 import type { GridColumn } from '../types.ts'
@@ -162,7 +161,7 @@ function standingAt(writes: CellWrites, context: CellContext, at: ProblemCell): 
   const view = cellView(row, column, context)
   if (view.kind === 'closed') return { how: 'closed' }
   // Both stay (`ownLinkEdit`), and nobody finds in a long list what is another one.
-  if ((at.cell.links ?? []).length > MOST_LINKS) return { how: 'list' }
+  if (at.cell.isChange === true) return { how: 'list' }
   return { how: isPlain(view, context) ? 'now' : 'said', value }
 }
 

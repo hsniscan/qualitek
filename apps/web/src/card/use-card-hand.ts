@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import type { CardLayout, CardRecord } from '../api/card-schemas.ts'
-import { columnUse } from '../grid/cell-use.ts'
+import { columnUse, type CellUse } from '../grid/cell-use.ts'
 import type { GridColumn, GridRow } from '../grid/types.ts'
 import { NOTHING_TYPED, type EditWay } from '../grid/typing.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
@@ -24,6 +24,8 @@ export interface CardHand {
   readonly row: GridRow
   /** By the path of the value; null: this person does not write it on this record. */
   readonly columnOf: (path: string) => GridColumn | null
+  /** Whether and how it is changed, by what stands there and what was typed over it. */
+  readonly openedAs: (column: GridColumn) => CellUse
   /** The value whose box is open, on this record. */
   readonly open: { readonly path: string; readonly start: EditStart; readonly row: GridRow } | null
   /** `isSheet`: with a finger. */
@@ -149,18 +151,26 @@ export function useCardHand({
       ?.focus()
   }, [focus, panelRef])
 
+  const inRecord = row === null ? undefined : cells?.over(row)?.row.inRecord
+  const openedAs = useCallback(
+    (column: GridColumn): CellUse =>
+      row === null
+        ? 'locked'
+        : columnUse(inRecord === undefined ? row : { ...row, inRecord }, column),
+    [row, inRecord],
+  )
   const columnOf = useCallback(
     (path: string): GridColumn | null => {
       const column = cells?.columns.find((one) => one.path === path)
-      if (column === undefined || row === null) return null
-      return ['open', 'in_record'].includes(columnUse(row, column)) ? column : null
+      if (column === undefined) return null
+      return ['open', 'in_record'].includes(openedAs(column)) ? column : null
     },
-    [cells, row],
+    [cells, openedAs],
   )
   const openAt = (path: string, sheet: Pick<EditStart, 'isSheet' | 'isOnward'>): void => {
     const column = columnOf(path)
     if (cells === null || row === null || column === null) return
-    const list = columnUse(row, column) === 'in_record' ? ({ isList: true } as const) : {}
+    const list = openedAs(column) === 'in_record' ? ({ isList: true } as const) : {}
     const start: EditStart = {
       ...{ ...NOTHING_TYPED, mode: 'fix', run: path, isInCard: true },
       ...{ ...sheet, ...list },
@@ -203,7 +213,7 @@ export function useCardHand({
   return {
     cells,
     hand: {
-      ...{ cells, row, columnOf, onEnd, saved },
+      ...{ cells, row, columnOf, openedAs, onEnd, saved },
       onOpen: (path, isSheet) => {
         openAt(path, isSheet ? { isSheet } : {})
       },

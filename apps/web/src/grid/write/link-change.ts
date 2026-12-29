@@ -25,6 +25,15 @@ export interface LinkChange {
 }
 export const NO_CHANGE: LinkChange = { added: [], removed: [], typed: '' }
 
+/** One that is itself still being looked up has only its name: of several of them none has an id. */
+export const nameKey = ({
+  id = '',
+  name,
+}: {
+  readonly id?: string
+  readonly name: string | null
+}): string => (id === '' ? `+${name ?? ''}` : id)
+
 const textIn = (one: Readonly<Record<string, unknown>>, name: string): string | null =>
   typeof one[name] === 'string' ? one[name] : null
 
@@ -89,21 +98,21 @@ export function changeOfWrite(
   }
 }
 
-/** Whom the cell names once the change is made; null: nothing changes. */
+/** Whom the cell names once the change is made; null: nothing changes, unless that `isSaid` too. */
 export function partsAfter(
   { added, removed, typed }: LinkChange,
   stands: readonly LinkedOne[],
+  isSaid = false,
 ): readonly LookupPart[] | null {
   const there = new Set(stands.map(({ id }) => id))
-  const out = new Set(removed.map(({ id }) => id))
+  const out = new Set(removed.map(nameKey))
   const isKnown = [...stands, ...added].some(({ name }) => isNamed(name, typed))
   const come = [...added, ...(typed === '' || isKnown ? [] : [{ name: typed }])].filter(
     (one: AddedOne) => one.id === undefined || !there.has(one.id),
   )
-  const stay = stands.filter(({ id }) => !out.has(id))
-  if (come.length === 0 && stay.length === stands.length) return null
+  const stay = stands.filter((one) => !out.has(nameKey(one)))
+  if (!isSaid && come.length === 0 && stay.length === stands.length) return null
   return [
-    // One that is itself still being looked up has only its name.
     ...stay.map(({ id, name }) => ({ text: name ?? '', ...(id === '' ? {} : { id }) })),
     ...come.map(({ name, id }) => ({ text: name, ...(id === undefined ? {} : { id }) })),
   ]
