@@ -8,10 +8,19 @@ import { createCellWrites, type CellWrites } from './cell-writes.ts'
 import { knownIn, withRow, type KnownRow, type KnownRows } from './known-rows.ts'
 import { NOTHING_SAID, type ListDraft } from './link-change.ts'
 import { put } from './pending.ts'
-import { linesOf, headingOf, answersOf } from './problem-lines.ts'
+import { linesOf, headingOf, answersOf, reasonOf, remedyOf } from './problem-lines.ts'
 import { NAMED, NAMED_VIEW, namedRig, rowOfThings, type NamedRig } from './test-names.ts'
 import { answerAll, firstOf, held, problemsOf, stored, type Held } from './test-held.ts'
-import { failure, OTHER_VIEW, rowOfFields, SPOTS, VIEW, type SpotName } from './test-writes.ts'
+import {
+  failure,
+  OTHER_VIEW,
+  rowOfFields,
+  settled,
+  SPOTS,
+  storeOn,
+  VIEW,
+  type SpotName,
+} from './test-writes.ts'
 import { noticeText } from './undo-text.ts'
 import { cardViewId, pageOf } from './view-id.ts'
 import { answered, NOTHING, type WriteState, type WriteView } from './write-state.ts'
@@ -86,6 +95,58 @@ describe('what was written in the card is seen in the table (Y2)', () => {
     const shown = JSON.stringify(one.store.seen().rowOf(row, OTHER_VIEW.id))
     expect(shown).not.toContain('SECRET')
     expect(shown).not.toContain('HIDDEN')
+  })
+})
+
+describe('the card is arranged anew, and does not show a value any more (7c, D9)', () => {
+  const LESS: WriteView = {
+    ...CARD,
+    columns: CARD.columns.filter((path) => path !== 'day'),
+    spots: CARD.spots.filter(({ field }) => field !== SPOTS.day.field),
+  }
+  const [WITHOUT, TABLE] = [
+    [column('no'), column('size')],
+    [column('no'), column('size')],
+  ]
+
+  it('what waits for it is still sent with it, and undone with it, and so is what a page had kept', async () => {
+    const one = await held({ day: 'D1' })
+    cellsOn(one, CARD)
+    one.write('r1', 'size', 'B', CARD)
+    one.write('r1', 'day', 'D2', CARD)
+    cellsOn(one, LESS, WITHOUT)
+    await one.last().answer()
+    expect(one.last().changes).toEqual({ day: 'D2' })
+    expect(one.last().columns).toContain('day')
+    // The page is loaded again before the answer, and the card is there before what was kept is read.
+    one.store.stop()
+    const next = storeOn(one)
+    cellsOn({ store: next }, LESS, WITHOUT)
+    await settled()
+    await one.last().answer()
+    expect(one.last().columns).toContain('day')
+    expect(stored(one.server, 'r1', 'day')).toBe('D2')
+    expect(next.seen().problems).toEqual([])
+  })
+
+  it('a question about it has what stands there, where the table has no column for it', async () => {
+    const one = await held({ day: 'D1' })
+    const table = cellsOn(one, VIEW, TABLE)
+    cellsOn(one, CARD)
+    one.write('r1', 'day', 'mine', CARD)
+    cellsOn(one, LESS, WITHOUT)
+    one.server.byOther('r1', { day: 'theirs' })
+    await one.last().answer()
+    const [line] = linesOf(table)
+    if (line === undefined) throw new Error('nothing is listed')
+    expect([line.isElsewhere, remedyOf(line.by, line)]).toEqual([true, 'asked'])
+    expect(reasonOf(line.by, context, line).text).toContain('theirs')
+    const { theirs, mine } = answersOf(line.by, context, line)
+    expect(theirs).toContain('theirs')
+    expect(mine).toContain('mine')
+    one.store.insist(line.problem.id)
+    await answerAll(one)
+    expect(stored(one.server, 'r1', 'day')).toBe('mine')
   })
 })
 
@@ -392,7 +453,9 @@ describe('two views with cells of their own in one store', () => {
     )
     const [line] = linesOf(table)
     if (line === undefined) throw new Error('nothing is listed')
-    expect([line.column, headingOf(line, context)]).toEqual([undefined, 'Linked size'])
+    expect(table.columnAt(line.cell.spot, line.problem.view)).toBeUndefined()
+    expect([line.isElsewhere, line.by]).toEqual([true, card])
+    expect(headingOf(line, context)).toBe('Linked size')
     expect([line.problem.number, line.problem.type]).toEqual(['r2', 'linked'])
   })
 

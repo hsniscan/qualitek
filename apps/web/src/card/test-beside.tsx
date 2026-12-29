@@ -1,4 +1,11 @@
-import { act, cloneElement, useMemo, useReducer, type ReactElement } from 'react'
+import {
+  act,
+  cloneElement,
+  useMemo,
+  useReducer,
+  useSyncExternalStore,
+  type ReactElement,
+} from 'react'
 import { beforeEach, vi } from 'vitest'
 import type { ApiResult } from '../api/contract.ts'
 import type { RecordHistory } from '../api/records-client.ts'
@@ -52,6 +59,44 @@ const WRITTEN = {
         },
   ),
 }
+/** How the card is arranged for everybody by now (decision 0032, 7c): each time with other boxes. */
+let arranged: { readonly times: number; readonly hidden: readonly string[] } = {
+  times: 0,
+  hidden: [],
+}
+let onArranged = (): void => undefined
+const arrangement = {
+  subscribe: (listener: () => void) => {
+    onArranged = listener
+    return () => {
+      onArranged = () => undefined
+    }
+  },
+  now: () => arranged,
+}
+/** Somebody hides these values, and shows all the others. The table is read anew for it, which the test does. */
+export const arrangeCard = (hidden: readonly string[]): void => {
+  act(() => {
+    arranged = { times: arranged.times + 1, hidden }
+    onArranged()
+  })
+}
+const stampNow = (): string =>
+  arranged.times === 0 ? STAMP : `${STAMP}, arranged ${String(arranged.times)}`
+const writtenNow = (): object => ({
+  ...{ ...WRITTEN, stamp: stampNow() },
+  tabs: WRITTEN.tabs.map((tab) => ({
+    ...tab,
+    boxes: tab.boxes.map((box) =>
+      'fields' in box
+        ? {
+            ...{ ...box, id: `${box.id} ${String(arranged.times)}` },
+            fields: box.fields.filter(({ path }) => !arranged.hidden.includes(path)),
+          }
+        : box,
+    ),
+  })),
+})
 const numberOf = (record: string): number => Number(record.replace('tree-', ''))
 /** The tree of the table, as its card reads it. */
 const cardOf = ({ id, version, key, values, can }: GridRow): ReturnType<typeof treeRecord> => {
@@ -59,7 +104,7 @@ const cardOf = ({ id, version, key, values, can }: GridRow): ReturnType<typeof t
   const next = numberOf(id) + 7
   const neighbour = cell(linkTo(`tree-${String(next)}`, String(next)))
   const more = {
-    ...{ key, version, stamp: STAMP },
+    ...{ key, version, stamp: stampNow() },
     ...(can === undefined ? {} : { can: { ...can, writable: [...can.writable] } }),
   }
   return treeRecord(id, { note, last, bark, neighbour }, more)
@@ -69,7 +114,7 @@ const first = (): number => 1
 const nothing = (): void => undefined
 
 const answerOf = (answer: HistoryAnswer): ApiResult<RecordHistory> => {
-  if (answer.kind === 'page') return given({ ...answer.page, stamp: STAMP })
+  if (answer.kind === 'page') return given({ ...answer.page, stamp: stampNow() })
   if (answer.kind === 'failed') return refused('internal_error')
   return refused(answer.kind === 'gone' ? 'not_found' : 'validation_failed')
 }
@@ -78,6 +123,7 @@ const answerOf = (answer: HistoryAnswer): ApiResult<RecordHistory> => {
 export const read: string[] = []
 beforeEach(() => {
   read.length = 0
+  arranged = { times: 0, hidden: [] }
   onScreen(WIDE)
   window.history.replaceState(null, '', TABLE)
 })
@@ -108,7 +154,7 @@ function Beside({
       ({
         desk: { asking: createLane(1) },
         records: {
-          card: () => Promise.resolve(given(rowOf === undefined ? LAYOUT : WRITTEN)),
+          card: () => Promise.resolve(given(rowOf === undefined ? LAYOUT : writtenNow())),
           cardRecord: (_project: string, _type: string, record: string) => {
             read.push(record)
             if (rowOf !== undefined) return Promise.resolve(given(cardOf(rowOf(numberOf(record)))))
@@ -120,7 +166,7 @@ function Beside({
                 : given(treeRecord(record, {}, { key, version, stamp: STAMP })),
             )
           },
-          linkedRecords: () => Promise.resolve(given({ groups: [], stamp: STAMP })),
+          linkedRecords: () => Promise.resolve(given({ groups: [], stamp: stampNow() })),
           recordHistory: async (
             _project: string,
             _type: string,
@@ -132,12 +178,15 @@ function Beside({
     [ask, versionOf, rowOf],
   )
   const { writes = null } = panel.props
+  const now = useSyncExternalStore(arrangement.subscribe, arrangement.now)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- another reading of the table for each arrangement
+  const view = useMemo(() => ({ ...VIEW, stamp: stampNow() }), [now])
   const { beside, panel: own } = useTableCard({
     ...(rowOf === undefined || writes === null
       ? {}
       : { writes: cellWrites(writes), kit: writeKit }),
     ...{ t: T, locale: 'tr', timeZone: 'Europe/Istanbul', clients, card },
-    ...{ projectId: 'p', moduleId: 'trees', person: PERSON, view: VIEW, acted: 0, onGone },
+    ...{ projectId: 'p', moduleId: 'trees', person: PERSON, view, acted: 0, onGone },
     ...{ isReading: false, isAway: false, onRenew: nothing, onOtherPerson: nobody },
   })
   return (

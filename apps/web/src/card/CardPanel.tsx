@@ -146,7 +146,8 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
       ? null
       : foldedName(reader.person, reader.projectId, layout.type),
   )
-  const onGoTo = useAim({ ...props, cells, hand, layout, folded, openTab: tab?.id }, scrollRef)
+  const aimed = useAim({ ...props, cells, hand, layout, folded, openTab: tab?.id }, scrollRef)
+  const { onGoTo, isMissed } = aimed
   const restoring = useMemo(
     () => restoringIn(props.restoring, hand, onGoTo),
     [props.restoring, hand, onGoTo],
@@ -227,6 +228,7 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
           design === null || layout?.design !== true || problem !== null
             ? null
             : () => {
+                hand?.onLeave()
                 design.onOpen(layout.type, layout.label)
               }
         }
@@ -236,7 +238,7 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
         <OpenHistory value={onHistory}>
           <CardContent
             {...props}
-            {...{ kit, now, tab, scrollRef, held, restoring }}
+            {...{ kit, now, tab, scrollRef, held, restoring, isMissed }}
             strip={arranged?.strip ?? null}
             version={newest}
             isSaving={props.isSaving || isOnWay(hand)}

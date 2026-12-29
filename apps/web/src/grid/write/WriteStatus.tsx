@@ -97,7 +97,7 @@ function useNewProblem(
     if (fresh === undefined) setTold({ ...told, keys, isOutdated: false })
     else {
       const column = headingOf(fresh, context)
-      const { text: reason } = reasonOf(writes, context, fresh)
+      const { text: reason } = reasonOf(fresh.by, context, fresh)
       setTold({
         ...{ keys, which: fresh.key },
         text: notSavedText(context.locale, column, reason),

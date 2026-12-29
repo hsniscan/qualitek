@@ -8,6 +8,7 @@ import type {
   LinkedRecords,
 } from '../api/card-schemas.ts'
 import type { Label } from '../grid/types.ts'
+import type { CellSpot } from '../grid/write/cell-spot.ts'
 import { linksOf } from './card-links.ts'
 
 // What of a card is drawn on one record (decision 0032, sections 1 and 2). Which tabs, boxes and fields there are the
@@ -265,6 +266,21 @@ export function placeWith(
   }
   return undefined
 }
+
+/** The value has a place on this card, whether this person writes it there or not, and whatever its condition says. */
+export const isShownOn = ({ tabs }: CardLayout, { field, item }: CellSpot): boolean =>
+  tabs.some(({ boxes }) =>
+    boxes.some((box) => {
+      if (box.kind === 'group')
+        return box.columns.some(
+          ({ path }) =>
+            `${box.group}.${path}` === field &&
+            box.rows.some((row) => row.item === item && row.without?.includes(path) !== true),
+        )
+      if (box.kind !== 'facts' && box.kind !== 'places' && box.kind !== 'links') return false
+      return box.fields.some(({ path }) => withoutPlace(path) === field)
+    }),
+  )
 
 /** The tab that is open: the chosen one, or the first where there is no such tab on this card. */
 export const openTab = ({ tabs }: CardLayout, chosen: string): CardTab | undefined =>

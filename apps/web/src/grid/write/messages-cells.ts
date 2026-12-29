@@ -43,6 +43,8 @@ export const cellsTr = {
   chosen_unnamed: 'Listeden seçtiğiniz kayıt',
   mismatch_named: '{other}: {value}, yazdığınız {ground} altında değil. {other} boşaltılsın mı?',
   mismatch_unnamed: '{other}, yazdığınız {ground} ile uyuşmuyor. {other} boşaltılsın mı?',
+  mismatch_in_table:
+    '{other}, yazdığınız {ground} ile uyuşmuyor. {other} kartta gösterilmiyor; tabloda düzeltin.',
   empty_it: 'Boşalt',
   share_it: 'Bütün taraflar görsün',
 
@@ -191,6 +193,8 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   chosen_unnamed: 'The record you chose from the list',
   mismatch_named: '{other}: {value} does not belong to the {ground} you typed. Empty {other}?',
   mismatch_unnamed: '{other} does not fit the {ground} you typed. Empty {other}?',
+  mismatch_in_table:
+    '{other} does not fit the {ground} you typed. {other} is not shown on the card; put it right in the table.',
   empty_it: 'Empty it',
   share_it: 'Let every party see it',
 
