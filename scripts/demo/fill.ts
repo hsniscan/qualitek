@@ -1,8 +1,8 @@
 /**
- * Writes the sample weld log into a project (decision 0019, "Görünen sonuç öne alınır"), with the functions the server
- * writes with: the person's session, the turn of the project, the rights, the history. Nothing here writes a record by
- * SQL. The owner of the database is asked only for what has no function: which project and person it is about, and a
- * session of an hour in the name of that person, which ends with the work.
+ * Writes the sample of packages/_samples/ into a project (decisions 0026 §5 and 0019, "Görünen sonuç öne alınır"), with
+ * the functions the server writes with: the person's session, the turn of the project, the rights, the history. Nothing
+ * here writes a record by SQL. The owner of the database is asked only for what has no function: which project and
+ * person it is about, and a session of an hour in the name of that person, which ends with the work.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
 import { runInProjectScope, sql } from '../../db/src/query.ts'
@@ -17,17 +17,17 @@ import {
 } from '../../libs/engine/src/index.ts'
 import type { Access, CompiledRecords, Wrote, RecordModel } from '../../libs/engine/src/index.ts'
 import type { JsonObject } from '../../libs/definition/src/index.ts'
+import { sampleRecords } from '../../apps/api/src/demo/sample.ts'
+import type { ReadyRecord, Sample } from '../../apps/api/src/demo/sample.ts'
 import { DemoRefused } from './options.ts'
 import type { DemoOptions } from './options.ts'
-import { DEMO_PARTIES, demoWeldLog } from './weld-log.ts'
-import type { DemoParties, DemoRecord, Values } from './weld-log.ts'
 
 /** What the owner of the database does here; a pg client. */
 export interface Owner {
   readonly query: (text: string, values: unknown[]) => Promise<{ rows: unknown[] }>
 }
 
-const TYPES = ['wps', 'welder', 'line', 'isometric', 'spool', 'weld'] as const
+type Values = ReadyRecord['values']
 /** Records of one request: far below what one may carry, so that the others in the project wait for no more. */
 const CHUNK = 400
 
@@ -37,11 +37,13 @@ interface Project {
   readonly document: JsonObject
   readonly name: string
   readonly account: string
+  readonly created_at: Date
+  readonly timezone: string
 }
 
 async function findProject(owner: Owner, code: string): Promise<Project> {
   const { rows } = await owner.query(
-    `select p.id, p.account_id, p.name, a.name as account, v.document
+    `select p.id, p.account_id, p.name, p.created_at, p.timezone, a.name as account, v.document
        from project p join account a on a.id = p.account_id
                       join definition_version v on v.id = p.current_definition_id
       where (p.code = upper($1) or p.id::text = lower($1)) and p.status = 'active'`,
@@ -85,22 +87,22 @@ async function findWriter(
 
 type Rights = (member: Member) => Access
 const opensAll =
-  (rights: Rights) =>
+  (rights: Rights, types: readonly string[]) =>
   (member: Member): boolean =>
-    TYPES.every(
+    types.every(
       (type) =>
         rights(member)
           .record(type, 'create')
           ?.permits.some(({ reach }) => reach === 'all') === true,
     )
 
-/** The parties of the log; those that are there from before are used again. */
+/** The parties of the sample, name -> id; those that are there from before are used again. */
 async function addParties(
   db: Kysely<Database>,
   owner: Owner,
   { id: projectId }: Project,
-  token: Buffer,
-): Promise<DemoParties> {
+  { token, parties }: { readonly token: Buffer; readonly parties: Sample['parties'] },
+): Promise<ReadonlyMap<string, string>> {
   const party = async (name: string, kind: string): Promise<string> => {
     const there = await owner.query('select id from party where project_id = $1 and name = $2', [
       projectId,
@@ -117,16 +119,9 @@ async function addParties(
     if (outcome !== 'created') throw new DemoRefused(`Taraf eklenemedi / party: ${String(outcome)}`)
     return id
   }
-  const main = await party(DEMO_PARTIES.main, 'main_contractor')
-  const [a, b, c] = DEMO_PARTIES.subcontractors
-  return {
-    main,
-    subcontractors: [
-      await party(a, 'subcontractor'),
-      await party(b, 'subcontractor'),
-      await party(c, 'subcontractor'),
-    ],
-  }
+  const ids = new Map<string, string>()
+  for (const { name, kind } of parties) ids.set(name, await party(name, kind))
+  return ids
 }
 
 /**
@@ -153,11 +148,10 @@ export function fitted(
       })
       return [[name, Object.fromEntries(items)]]
     }
-    if (field.type === 'link' && field.many) {
-      const ids = value as readonly string[]
-      return field.slots
-        ? [[name, { set: ids.map((id, slot) => ({ slot, id })) }]]
-        : [[name, { replace: [...new Set(ids)].map((id) => ({ id })) }]]
+    // the places of a link came with a later version of the package
+    if (field.type === 'link' && field.many && !field.slots) {
+      const ids = (value as { readonly set: readonly { readonly id: string }[] }).set
+      return [[name, { replace: [...new Set(ids.map(({ id }) => id))].map((id) => ({ id })) }]]
     }
     if (field.type === 'choice') {
       const all = Array.isArray(value) ? value : [value]
@@ -205,7 +199,7 @@ export async function opened(
 async function writeAll(
   { db, project, models, rights, member, token }: Work,
   type: string,
-  records: readonly DemoRecord[],
+  records: readonly ReadyRecord[],
 ): Promise<number> {
   const userId = member.user_id
   const model = models.types.get(type)
@@ -256,7 +250,7 @@ export async function fillWithDemo(
   owner: Owner,
   db: Kysely<Database>,
   { code, confirmed }: DemoOptions,
-  today: Date,
+  sample: Sample,
 ): Promise<Filled> {
   const project = await findProject(owner, code)
   const compiled = compileAccess(project.document)
@@ -275,7 +269,8 @@ export async function fillWithDemo(
   )
   if (welds.length > 0)
     throw new DemoRefused('Projede kaynak kaydı var, örnek veri eklenmedi / the project has welds')
-  const member = await findWriter(owner, project, opensAll(rights))
+  const types = [...new Set(sample.records.map(({ type }) => type))]
+  const member = await findWriter(owner, project, opensAll(rights, types))
   if (!confirmed)
     throw new DemoRefused(
       `${titleOf(project)}\nBu projeye silinemeyen 3.000'den çok uydurma kayıt yazılacak. Doğru projeyse komutun sonuna --yes ekleyin / add --yes to write`,
@@ -286,11 +281,17 @@ export async function fillWithDemo(
     [member.user_id, token],
   )
   try {
-    const parties = await addParties(db, owner, project, token)
+    const parties = await addParties(db, owner, project, { token, parties: sample.parties })
     const work = { db, project, models, rights, member, token }
     const written: Record<string, number> = {}
-    for (const { type, records } of demoWeldLog(project.id, parties, today))
-      written[type] = await writeAll(work, type, records)
+    const { id, created_at: openedAt, timezone: timeZone } = project
+    const records = sampleRecords(sample, { id, openedAt, timeZone, parties })
+    for (const type of types)
+      written[type] = await writeAll(
+        work,
+        type,
+        records.filter((record) => record.type === type),
+      )
     return { project: titleOf(project), written }
   } finally {
     await owner.query('update app_session set revoked_at = now() where token_hash = $1', [token])

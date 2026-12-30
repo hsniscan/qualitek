@@ -36,7 +36,10 @@ async function main(): Promise<void> {
     process.stderr.write(`${packages.message}\n`)
     process.exit(1)
   }
-  logger.info('package catalog ready', { sets: packages.checked })
+  logger.info('package catalog ready', {
+    sets: packages.checked,
+    sample: packages.sample?.mark ?? null,
+  })
 
   // The one shared pool (decision 0010 §10), injected into everything that reads the database.
   const database = createDatabase(

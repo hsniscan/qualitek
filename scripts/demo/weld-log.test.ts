@@ -1,45 +1,46 @@
-// The writer leaves out what the version of a project has no place for, so a field the package renamed would be lost
-// without a word (fitted, fill.ts). Every name of the sample is therefore looked up in the ready packages.
+// The sample is made by a program and read from a file: the two must say the same. The script leaves out what the
+// version of a project has no place for, so a field the package renamed would be lost without a word (fitted, fill.ts):
+// every name of the sample is therefore looked up in the ready packages.
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import type { JsonObject } from '../../libs/definition/src/index.ts'
 import { compileRecords } from '../../libs/engine/src/index.ts'
 import { readRealDefinition } from '../../libs/engine/tests/support.ts'
 import { valueAt } from '../../libs/engine/src/records/model/fills.ts'
-import { demoWeldLog } from './weld-log.ts'
+import { fitted } from './fill.ts'
+import { sampleText, weldLogSample } from './weld-log.ts'
 
 const models = compileRecords(readRealDefinition())
-const party = '00000000-0000-4000-8000-000000000000'
-const parties = { main: party, subcontractors: [party, party, party] } as const
-const steps = demoWeldLog(party, parties, new Date('2026-12-23T09:00:00Z'))
+const { records } = weldLogSample()
+
+it('is what the file says; after a change of it: node scripts/demo-sample.ts, with a higher VERSION', () => {
+  const file = new URL('../../packages/_samples/weld_log.json', import.meta.url)
+  // compared here: a difference of two megabytes is nothing to print
+  expect(readFileSync(file, 'utf8') === sampleText(weldLogSample())).toBe(true)
+})
+
+it('has a line for every record', () => {
+  const lines = sampleText(weldLogSample()).split('\n')
+  expect(lines.filter((line) => line.startsWith('    {"type":'))).toHaveLength(records.length)
+  expect(records).toHaveLength(3 + 36 + 12 + 40 + 120 + 3000)
+})
 
 it('names only fields the ready packages have', () => {
-  const unknown = new Set<string>()
-  for (const { type, records } of steps) {
-    const fields = models.types.get(type)?.fields
-    for (const { values } of records)
-      for (const [name, value] of Object.entries(values)) {
-        const field = fields?.get(name)
-        if (field === undefined) unknown.add(`${type}.${name}`)
-        if (field?.type !== 'group') continue
-        for (const [item, parts] of Object.entries(value as Record<string, object>))
-          for (const part of Object.keys(parts))
-            if (field.items.get(item)?.fields.has(part) !== true)
-              unknown.add(`${type}.${name}.${item}.${part}`)
-      }
-  }
-  expect([...unknown]).toEqual([])
+  const lost = records.filter(({ type, values }) => {
+    const model = models.types.get(type)
+    if (model === undefined) return true
+    return JSON.stringify(fitted(model, () => true, values)) !== JSON.stringify(values)
+  })
+  expect(lost.slice(0, 3)).toEqual([])
 })
 
 // a rate it wrote would be the person's, and no rule would ever write over it (decision 0030)
 it('leaves what the rules give to the rules: no rate and no number of a rule', () => {
-  const said = steps.flatMap(({ type, records }) => {
-    const ruled = (models.fills.get(type) ?? []).flatMap(({ pairs }) =>
-      pairs.flatMap(({ parts }) => parts.map(({ place }) => place)),
-    )
-    return records.flatMap(({ values }) =>
-      ruled.filter((place) => valueAt(values as JsonObject, place) !== null),
-    )
-  })
+  const said = records.flatMap(({ type, values }) =>
+    (models.fills.get(type) ?? [])
+      .flatMap(({ pairs }) => pairs.flatMap(({ parts }) => parts.map(({ place }) => place)))
+      .filter((place) => valueAt(values as JsonObject, place) !== null),
+  )
   expect(models.fills.get('weld')?.length).toBe(1)
   expect(said).toEqual([])
 })

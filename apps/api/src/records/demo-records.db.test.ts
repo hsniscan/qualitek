@@ -6,7 +6,7 @@ import type { Hono } from 'hono'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { fillWithDemo, opened, type Filled } from '../../../../scripts/demo/fill.ts'
 import { DemoRefused } from '../../../../scripts/demo/options.ts'
-import { demoWeldLog } from '../../../../scripts/demo/weld-log.ts'
+import { readSample, sampleRecords } from '../demo/sample.ts'
 import { loadCatalog } from '../packages/catalog.ts'
 import { packagesDeps } from '../packages/setup.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
@@ -31,10 +31,25 @@ afterAll(async () => {
   await h?.close()
 })
 
-const TODAY = new Date('2026-12-23T09:00:00Z')
+const sample = readSample(loadCatalog())
+if (sample === null) throw new Error('no sample')
+/** What the reader gives for the project as it is there, with these parties. */
+async function readFor(
+  projectId: string,
+  parties: ReadonlyMap<string, string>,
+): Promise<ReturnType<typeof sampleRecords>> {
+  const [opened] = await query<{ at: Date; zone: string }>(
+    harness().db,
+    'select created_at as at, timezone as zone from project where id = $1',
+    [projectId],
+  )
+  if (opened === undefined || sample === null) throw new Error('no project')
+  const project = { id: projectId, openedAt: opened.at, timeZone: opened.zone, parties }
+  return sampleRecords(sample, project)
+}
 const fill = (code: string, confirmed = true): Promise<Filled> =>
   withClient(harness().db.owner, (owner) =>
-    fillWithDemo(owner, harness().kysely, { code, confirmed }, TODAY),
+    fillWithDemo(owner, harness().kysely, { code, confirmed }, sample),
   )
 const recordsOf = (projectId: string): Promise<readonly object[]> =>
   query(harness().db, 'select id from record where project_id = $1', [projectId])
@@ -71,11 +86,10 @@ it('only an id that is taken is told as a run that was cut off; any other failur
 it('where a run was cut off the next one says so, and that the project cannot be filled', async () => {
   const half = await ownedProject(app)
   await installed(app, half, ['core', 'welding', 'piping'])
-  const [party, person] = [randomUUID(), half.user.id]
-  const parties = { main: party, subcontractors: [party, party, party] } as const
-  const [first] = demoWeldLog(half.projectId, parties, TODAY)
+  const parties = new Map(sample.parties.map(({ name }) => [name, randomUUID()]))
+  const [first] = await readFor(half.projectId, parties)
   const body = {
-    ...{ requestId: randomUUID(), person, id: first?.records[0]?.id },
+    ...{ requestId: randomUUID(), person: half.user.id, id: first?.id },
     values: { line_no: 'L-1' },
   }
   const path = `/api/projects/${half.projectId}/records/line/create`
@@ -91,15 +105,26 @@ it('three subcontractors, forty drawings and three thousand welds, all through t
   })
   const asked = <T extends object>(text: string): Promise<readonly T[]> =>
     query<T>(harness().db, text, [own.projectId])
+  // the records are those the server's reader gives, their days counted from when the project was opened
+  const parties = await asked<{ id: string; name: string }>(
+    'select id, name from party where project_id = $1',
+  )
+  const read = await readFor(own.projectId, new Map(parties.map(({ id, name }) => [name, id])))
+  const stored = await asked<{ id: string; day: string | null }>(
+    `select id, data ->> 'weld_date' as day from record where project_id = $1`,
+  )
+  expect(new Map(stored.map(({ id, day }) => [id, day]))).toEqual(
+    new Map(read.map(({ id, values }) => [id, values['weld_date'] ?? null])),
+  )
   const [weld] = await asked<{ id: string }>(
     `select id from record where project_id = $1 and type = 'weld' and data ? 'weld_date'
         and data ->> 'location' = 'shop' order by key limit 1`,
   )
   const { page } = personOf(app, own.user)
-  const read = await page.record(own.projectId, 'weld', weld?.id ?? '')
-  if (!read.ok) throw new Error(read.error.code)
-  expect(read.data.key).toMatch(/^PG-10\d\d-\d\d \/ SP0\d \/ W\d\d$/u)
-  expect(read.data.values).toMatchObject({ welders: { hasHidden: false }, wps: { items: [{}] } })
+  const shown = await page.record(own.projectId, 'weld', weld?.id ?? '')
+  if (!shown.ok) throw new Error(shown.error.code)
+  expect(shown.data.key).toMatch(/^PG-10\d\d-\d\d \/ SP0\d \/ W\d\d$/u)
+  expect(shown.data.values).toMatchObject({ welders: { hasHidden: false }, wps: { items: [{}] } })
   // at every stage: some are not welded, a few were refused
   const stages = await asked(
     `select count(*) filter (where data ? 'weld_date')::int > 2000 as many_welded,

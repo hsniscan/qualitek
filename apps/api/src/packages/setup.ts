@@ -1,6 +1,7 @@
 // Everything the package routes need, built once at startup (decision 0012 §1, §3): the catalog,
 // the cache filled by the startup check and the per-person request limit. Handed to createApp;
 // tests build their own.
+import { readSample, type Sample } from '../demo/sample.ts'
 import { loadCatalog, CatalogError, requiredClosure, type PackageCatalog } from './catalog.ts'
 import { createInstallCache, type InstallCache } from './install-cache.ts'
 import { computeInstall, type InstallOutcome } from './install-compute.ts'
@@ -61,14 +62,20 @@ export function checkCatalog(deps: PackagesDeps): readonly CheckedSet[] {
 }
 
 export type PackagesStartup =
-  | { readonly ok: true; readonly deps: PackagesDeps; readonly checked: readonly CheckedSet[] }
+  | {
+      readonly ok: true
+      readonly deps: PackagesDeps
+      readonly checked: readonly CheckedSet[]
+      /** What a trial project is filled with; null when the folder has none. */
+      readonly sample: Sample | null
+    }
   | { readonly ok: false; readonly message: string }
 
-/** Loads the catalog and runs the startup check; `dir` is PACKAGES_DIR when it is set. */
+/** Loads the catalog and the sample and runs the startup check; `dir` is PACKAGES_DIR when it is set. */
 export function preparePackages(dir?: string): PackagesStartup {
   try {
     const deps = packagesDeps(loadCatalog(dir))
-    return { ok: true, deps, checked: checkCatalog(deps) }
+    return { ok: true, deps, checked: checkCatalog(deps), sample: readSample(deps.catalog, dir) }
   } catch (error) {
     if (error instanceof CatalogError) return { ok: false, message: error.message }
     throw error

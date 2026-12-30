@@ -243,7 +243,7 @@ En yavaş 400 kayıtlık parça 0,6 saniyedir. 200'lük parça bütünü değiş
 | --- | --- | --- | --- |
 | **S-1 Çöp kutusu** (kodlandı) | Göç (§2), işlevler, rotalar, silme penceresi, "Silinen projeler", üyelerin notu | 0027'nin birleşmesi (aynı işlevleri yeniden yazar) | **Sıkı** |
 | **S-2 Hesap kapatma** | Göç (§6), firma hesabı sayfası | S-1 | **Sıkı** |
-| **S-3 Örnek veri** | `packages/_samples/weld_log.json`, üretimi, okuyucusu ve testleri; `demo:records` onu okur. Dosyalar: `packages/_samples/`, `scripts/demo*`, `apps/api/src/demo/sample*` | Yok | Yok (test ve veri) |
+| **S-3 Örnek veri** (kodlandı) | `packages/_samples/weld_log.json`, üretimi, okuyucusu ve testleri; `demo:records` onu okur. Dosyalar: `packages/_samples/`, `scripts/demo*`, `apps/api/src/demo/sample*` | Yok | Yok (test ve veri) |
 | **S-4a İşaret ve sınır** | Göç: `demo_sample`, `demo_ready_at`, işaretin değişmezliği, tek canlı deneme dizini, üç yeni işlev ve §5 tablosundaki değişiklikler. Dosyalar: `db/`, `apps/api` içindeki sonuç tabloları | S-1 | **Sıkı** (yetki, sınır) |
 | **S-4b Açma rotası** | İki rota, doldurma, sunucu başına tek yer, `canOpenDemo`. Dosyalar: `apps/api/src/demo/`, `projects/routes.ts`, `projects/install/` (işleyici rotadan ayrılır) | S-3, S-4a | **Sıkı** (kayıt yazar) |
 | **S-4c Kalıcı silme, yalnız deneme** | Göç: §4.1'in engelleri, dizinler, `app_project_purge_step`; sunucudaki zamanlayıcı; `CLAUDE.md` 4. kuralın eki. Dosyalar: `db/`, `apps/api/src/demo/purge*`, `main.ts` | S-4a | **En sıkı** |
@@ -274,9 +274,11 @@ S-5 bu cümleye silinmesinin üstünden 30 gün geçmiş olağan projeyi ekler.
 - [ ] Projesi kalan hesap kapanmaz. Kapatan kişi yeni hesap açar. 30 gün içinde geri döner; açanın sınırı doluysa reddedilir. İki isteğin yarışı sınırı aşmaz. Son sahip satırı değişmez.
 
 **S-3**
-- [ ] Sunucunun okuyucusu ve betik aynı dosyadan aynı kayıtları çıkarır; dosya üreticinin çıktısıyla aynıdır. Okuyucunun kodunda kayıt türü, alan ya da örnek adı geçmez.
-- [ ] Geçerli paketlerle kurulan projeye bütün kayıtlar reddedilmeden yazılır. En yeni tarih projenin saat diliminde açılış gününü geçmez; bir yıl sonra açılan projede de öyledir.
-- [ ] `packages/_samples/` varken katalog bugünkü paketleri okur; bozuk örnek dosyasıyla sunucu açılmaz.
+- [x] Sunucunun okuyucusu ve betik aynı dosyadan aynı kayıtları çıkarır; dosya üreticinin çıktısıyla aynıdır. Okuyucunun kodunda kayıt türü, alan ya da örnek adı geçmez.
+- [x] Geçerli paketlerle kurulan projeye bütün kayıtlar reddedilmeden yazılır. En yeni tarih projenin saat diliminde açılış gününü geçmez; bir yıl sonra açılan projede de öyledir.
+- [x] `packages/_samples/` varken katalog bugünkü paketleri okur; bozuk örnek dosyasıyla sunucu açılmaz.
+
+Kanıtı (30 Aralık 2026): okuyucu `apps/api/src/demo/sample.ts`, biçimi ve bozuk dosyalar `sample.test.ts`, bütün kayıtların iki açılış gününde yazılması `sample.db.test.ts`, betiğin aynı kayıtları yazması `records/demo-records.db.test.ts`, dosyanın üreticiyle aynı olması `scripts/demo/weld-log.test.ts`. Dosyayı `node scripts/demo-sample.ts` yazar. `_samples` klasörü hiç yoksa (`PACKAGES_DIR` başka paketleri gösterirken) sunucu örneksiz açılır. Betik de günleri projenin açılış gününden sayar: eski bir projeyi doldurunca tarihler o güne göredir.
 
 **S-4a**
 - [ ] Sahip olmayan, başka hesabın sahibi ve oturumsuz kişi açamaz, baştan başlatamaz, silemez. Hesabın ikinci sahibi üçünü de yapar.
