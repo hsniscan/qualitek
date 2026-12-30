@@ -4,6 +4,7 @@ import type { Translate } from '../messages.ts'
 import { ActionButton } from '../people/parts.tsx'
 import { shownProjects, splitArchived } from '../projects/project-lists.ts'
 import { ProjectTags } from '../projects/ProjectTags.tsx'
+import { isUnfilled } from '../projects/use-demo.ts'
 import { ACCOUNT_PROJECTS_HEADING, projectNameId } from '../projects/use-project-trash.ts'
 import { followLink, newProjectPath, projectInvitePath, projectPath } from '../routing/routing.ts'
 import { Collapsed } from '../ui/Collapsed.tsx'
@@ -18,9 +19,9 @@ interface RowProps {
   readonly onDelete: (project: ProjectSummary) => void
 }
 
-/** The one thing to do next; an archived project has none. */
+/** The one thing to do next; an archived project has none, and nobody is invited into the demo project. */
 function NextStep({ t, project }: Omit<RowProps, 'onDelete'>): ReactElement | null {
-  if (project.status === 'archived') return null
+  if (project.status === 'archived' || project.isDemo) return null
   const about = projectNameId(project.id)
   return project.setupPending ? (
     <LinkButton kind="quiet" href={projectPath(project.id)} about={about}>
@@ -37,14 +38,20 @@ function ProjectItem({ t, project, onDelete }: RowProps): ReactElement {
   const { id, name, code } = project
   return (
     <li className="account-project">
-      <a
-        id={projectNameId(id)}
-        className="account-project-name"
-        href={projectPath(id)}
-        onClick={followLink}
-      >
-        {name}
-      </a>{' '}
+      {isUnfilled(project) ? (
+        <span id={projectNameId(id)} className="account-project-name">
+          {name}
+        </span>
+      ) : (
+        <a
+          id={projectNameId(id)}
+          className="account-project-name"
+          href={projectPath(id)}
+          onClick={followLink}
+        >
+          {name}
+        </a>
+      )}{' '}
       {code === null ? null : <span className="project-detail">{code}</span>}{' '}
       <ProjectTags t={t} project={project} />{' '}
       <span className="account-project-action">

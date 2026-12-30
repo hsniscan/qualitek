@@ -25,6 +25,8 @@ export interface AccountsStore {
    * meanwhile. If it cannot be read, the page says so: what it shows is known to be out of date.
    */
   readonly refresh: () => Promise<void>
+  /** Reads the list again without a sign; a failure leaves it as it is. */
+  readonly renew: () => void
   /** Forgets the list; the next ensure() loads it again. */
   readonly invalidate: () => void
 }
@@ -95,5 +97,5 @@ export function useAccounts(client: ProjectsClient): AccountsStore {
   }, [client, update])
   useTabReturn(renew)
 
-  return { state, ensure, reload, refresh, invalidate }
+  return { state, ensure, reload, refresh, renew, invalidate }
 }

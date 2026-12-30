@@ -31,8 +31,8 @@ const COMMON = {
 const DELETE_REFUSALS: Refusals<(typeof DELETE_FAILURES)[number]> = {
   ...COMMON,
   name_mismatch: conflict('name_mismatch'),
-  // The page offers a demo project another way; a word of its own comes with that page (S-4d).
-  demo_project: replyForbidden,
+  // A demo project is deleted its own way (demo/routes.ts).
+  demo_project: conflict('demo_project'),
 }
 const RESTORE_REFUSALS: Refusals<(typeof RESTORE_FAILURES)[number]> = {
   ...COMMON,

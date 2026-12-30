@@ -5,7 +5,7 @@ import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createScratchDatabase, type ScratchDatabase } from '@qualitek/db/testing'
 import { DATABASE_DIR, WEB_BUILD_VARIABLE } from './paths.ts'
-import { archive, writeRecords, type MadeRecords } from './records.ts'
+import { archive, cutDemo, writeRecords, type CutDemo, type MadeRecords } from './records.ts'
 import { startApi, startWeb, stop, twoFreePorts, untilReady, type Server } from './servers.ts'
 
 /** What the installation says to the worker that started it. */
@@ -21,6 +21,8 @@ export type InstallationRequest =
   | { readonly records: MadeRecords }
   /** The id of the project that is archived: the server has no request for it yet. */
   | { readonly archived: string }
+  /** A server that is stopped while it fills a demo project leaves this behind. */
+  | { readonly cut: CutDemo }
 
 const label = process.argv[2] ?? 'installation'
 /** Empty: the ready packages. */
@@ -82,7 +84,9 @@ async function write(request: Exclude<InstallationRequest, 'close'>): Promise<st
   const done =
     'records' in request
       ? writeRecords(database, request.records)
-      : archive(database, request.archived)
+      : 'cut' in request
+        ? cutDemo(database, request.cut)
+        : archive(database, request.archived)
   return done.then(() => null, messageOf)
 }
 

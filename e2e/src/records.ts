@@ -70,3 +70,24 @@ export async function archive(database: ScratchDatabase, projectId: string): Pro
     await owner.end()
   }
 }
+
+export interface CutDemo {
+  readonly id: string
+  readonly name: string
+  /** A project of the same company account. */
+  readonly beside: string
+}
+
+export async function cutDemo(database: ScratchDatabase, demo: CutDemo): Promise<void> {
+  const owner = await database.owner()
+  try {
+    await owner.query(
+      `insert into project (id, account_id, name, timezone, created_by, created_at, demo_sample)
+       select $1, account_id, $2, timezone, created_by, now() - interval '2 minutes', 'weld_log.1'
+       from project where id = $3`,
+      [demo.id, demo.name, demo.beside],
+    )
+  } finally {
+    await owner.end()
+  }
+}

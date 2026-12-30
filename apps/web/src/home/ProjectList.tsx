@@ -5,6 +5,7 @@ import { markProjectsLoaded } from '../perf.ts'
 import { DeletedProjects } from '../projects/DeletedProjects.tsx'
 import { groupAccounts } from '../projects/project-lists.ts'
 import { DELETED_HEADING, type ProjectTrash } from '../projects/use-project-trash.ts'
+import type { DemoOpening } from '../projects/use-demo.ts'
 import { followLink, PATHS } from '../routing/routing.ts'
 import { AccountSection } from './AccountSection.tsx'
 import { countProjects, projectFinder } from './find-projects.ts'
@@ -60,6 +61,7 @@ export interface ProjectListProps extends AccountList {
   readonly t: Translate
   readonly locale: Locale
   readonly trash: ProjectTrash
+  readonly demo: DemoOpening
   /** What is searched for; kept outside, so that it is still there after a look at a project. */
   readonly query: string
   readonly onQuery: (query: string) => void
@@ -76,6 +78,7 @@ export function ProjectList({
   canCreateAccount,
   deletedProjects,
   trash,
+  demo,
   query,
   onQuery,
 }: ProjectListProps): ReactElement {
@@ -113,6 +116,7 @@ export function ProjectList({
               account={account}
               main={account === main}
               searching={searching}
+              demo={demo}
             />
           ))}
         </Group>

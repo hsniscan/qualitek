@@ -6,6 +6,7 @@ import { inviteEn, inviteTr } from './messages-invite.ts'
 import { peopleEn, peopleTr } from './messages-people.ts'
 import { projectEn, projectTr } from './messages-project.ts'
 import { rolesEn, rolesTr } from './messages-roles.ts'
+import { demoEn, demoTr } from './messages-demo.ts'
 import { selectionEn, selectionTr } from './messages-selection.ts'
 
 // Every text the user sees lives here, in Turkish and English. Components never hard-code text.
@@ -247,6 +248,12 @@ const tr = {
     'Bu firma hesabında kısa sürede çok proje silindiği için şimdi yeni proje açılamıyor. {days} gün sonra yeniden deneyin ya da silinen bir projeyi geri açın.',
   error_trash_full_other:
     'Bu firma hesabında kısa sürede çok proje silindiği için şimdi yeni proje açılamıyor. {days} gün sonra yeniden deneyin ya da silinen bir projeyi geri açın.',
+  error_demo_project:
+    'Bu, deneme projesidir: kişi davet edilemez, silmesi firma hesabı sayfasından yapılır.',
+  error_demo_unavailable: 'Deneme projesi şu anda açılamıyor.',
+  error_demo_cleaning: 'Önceki deneme projeleriniz siliniyor. Birkaç dakika sonra yeniden deneyin.',
+  error_demo_sample_changed:
+    'Bu deneme projesi tamamlanamadı. Yeniden denerseniz yerine yenisi açılır.',
   error_unknown_field:
     'Tabloda artık kullanılamayan bir alan var. Sayfayı yenileyip yeniden deneyin.',
   error_not_sortable: 'Bu alana göre sıralama yapılamaz.',
@@ -332,6 +339,7 @@ const tr = {
   ...inviteTr,
   ...rolesTr,
   ...selectionTr,
+  ...demoTr,
   ...projectTr,
   ...gridTr,
   ...filtersTr,
@@ -581,6 +589,12 @@ const en: Readonly<Record<MessageKey, string>> = {
     'Many projects were deleted in this company account in a short time, so no new one can be created now. Try again in {days} day, or restore a deleted project.',
   error_trash_full_other:
     'Many projects were deleted in this company account in a short time, so no new one can be created now. Try again in {days} days, or restore a deleted project.',
+  error_demo_project:
+    'This is the demo project: nobody can be invited into it, and it is deleted from the page of the company account.',
+  error_demo_unavailable: 'No demo project can be opened at the moment.',
+  error_demo_cleaning: 'Your earlier demo projects are being deleted. Try again in a few minutes.',
+  error_demo_sample_changed:
+    'This demo project could not be finished. If you try again, a new one is opened in its place.',
   error_unknown_field:
     'The table has a field that can no longer be used. Reload the page and try again.',
   error_not_sortable: 'The table cannot be sorted by this field.',
@@ -667,6 +681,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...inviteEn,
   ...rolesEn,
   ...selectionEn,
+  ...demoEn,
   ...projectEn,
   ...gridEn,
   ...filtersEn,

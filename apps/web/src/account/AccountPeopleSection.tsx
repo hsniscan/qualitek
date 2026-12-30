@@ -61,7 +61,9 @@ export function AccountPeopleSection(props: AccountPeopleSectionProps): ReactEle
 
 /** Where the way to invite somebody stands on this page, if it is there at all. */
 const hasInviteLink = (account: Account): boolean =>
-  shownProjects(account).some(({ status, setupPending }) => status === 'active' && !setupPending)
+  shownProjects(account).some(
+    ({ status, setupPending, isDemo }) => status === 'active' && !setupPending && !isDemo,
+  )
 
 function People({
   t,

@@ -318,7 +318,7 @@ describe('a demo project', () => {
       ],
     ])
     const { page, accountId } = own
-    const refused = { ok: false, error: { code: 'forbidden' } }
+    const refused = { ok: false, error: { code: 'demo_project' } }
     expect(await page.deleteProject(accountId, demo, name)).toMatchObject(refused)
     const invitation = {
       id: randomUUID(),

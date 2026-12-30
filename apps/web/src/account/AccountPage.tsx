@@ -11,6 +11,7 @@ import { DeletedProjects, TrashMessages } from '../projects/DeletedProjects.tsx'
 import { ACCOUNT_STATUS } from '../projects/labels.ts'
 import { useAccount } from '../projects/use-account.ts'
 import type { AccountsStore } from '../projects/use-accounts.ts'
+import { isUnfilled, useDemoWatch } from '../projects/use-demo.ts'
 import {
   DELETED_HEADING,
   useProjectTrash,
@@ -22,6 +23,7 @@ import { LoadError, PageHeader, Placeholder, StatusTag } from '../ui/parts.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
 import { AccountPeopleSection } from './AccountPeopleSection.tsx'
 import { AccountProjects } from './AccountProjects.tsx'
+import { DeleteDemoDialog } from './DeleteDemoDialog.tsx'
 import { DeleteProjectDialog } from './DeleteProjectDialog.tsx'
 
 /** A malformed id, a missing company account and one this person does not own look the same. */
@@ -52,7 +54,7 @@ export interface AccountPageProps {
  */
 export function AccountPage(props: AccountPageProps): ReactElement {
   const { t, store, accountId } = props
-  const { state, reload, invalidate } = store
+  const { state, reload, renew, invalidate } = store
   const account = useAccount(store, accountId)
   // The list still says "owner", but the server does not: ownership ended while they were here.
   const [closed, setClosed] = useState(false)
@@ -69,6 +71,8 @@ export function AccountPage(props: AccountPageProps): ReactElement {
   }, [])
   const { locale } = props.user
   const trash = useProjectTrash({ t, locale, client: props.projects, store, onChanged })
+
+  useDemoWatch(owned?.projects.some(isUnfilled) === true, renew)
 
   if (state.kind === 'error') {
     // Also after a project was deleted or opened again: what was here is known to be out of date.
@@ -156,7 +160,18 @@ function OwnedAccount(props: OwnedAccountProps): ReactElement {
           <DeletedProjects {...{ t, locale, trash }} projects={deleted} withAccount={false} />
         </SectionCard>
       )}
-      {asked === null ? null : (
+      {asked === null ? null : asked.isDemo ? (
+        <DeleteDemoDialog
+          t={t}
+          pending={trash.action.pending}
+          onConfirm={() => {
+            trash.removeDemo(account.id, asked)
+          }}
+          onCancel={() => {
+            ask(null)
+          }}
+        />
+      ) : (
         <DeleteProjectDialog
           key={asked.id}
           t={t}

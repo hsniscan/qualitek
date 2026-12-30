@@ -27,6 +27,14 @@ export const PencilIcon = (): ReactElement => <Icon path="M4 20l1-4L16 5l3 3L8 1
 /** Something new. */
 export const PlusIcon = (): ReactElement => <Icon path="M12 5v14M5 12h14" />
 
+/** Something to try out. */
+export const FlaskIcon = (): ReactElement => (
+  <Icon path="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8" />
+)
+
+/** From the beginning again. */
+export const RestartIcon = (): ReactElement => <Icon path="M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5" />
+
 /** Less of it. */
 export const MinusIcon = (): ReactElement => <Icon path="M5 12h14" />
 

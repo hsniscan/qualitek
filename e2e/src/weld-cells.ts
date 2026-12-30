@@ -35,8 +35,12 @@ export async function typeAt(page: Page, row: number, column: string, text: stri
   await (await cell(page, row, column)).click()
   await page.keyboard.type(text)
 }
-export const says = async (page: Page, row: number, column: string, text: string): Promise<void> =>
-  expect(await cell(page, row, column)).toHaveText(text)
+export const says = async (
+  page: Page,
+  row: number,
+  column: string,
+  text: string | RegExp,
+): Promise<void> => expect(await cell(page, row, column)).toHaveText(text)
 
 /** As in a project whose definition offers it: the ready weld log has no filter by the drawing. */
 export async function offerFilterByDrawing(page: Page): Promise<void> {

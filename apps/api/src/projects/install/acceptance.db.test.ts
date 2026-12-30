@@ -78,6 +78,8 @@ describe('1: a project installed with core, welding and piping', () => {
       status: 'active',
       setupPending: false,
       createdAt: expect.any(String) as string,
+      isDemo: false,
+      demoReady: false,
       packages: listed.map((p) => ({ ...p, label: real.catalog.byId.get(p.id)?.label })),
       remainingInstalls: 4,
     }

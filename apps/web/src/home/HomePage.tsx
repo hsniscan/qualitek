@@ -1,11 +1,15 @@
 import { useEffect, type ReactElement } from 'react'
 import type { AuthUser } from '../api/auth-client.ts'
+import type { ProjectsClient } from '../api/projects-client.ts'
+import { FormAlert } from '../auth/FormAlert.tsx'
 import type { HealthState } from '../health-client.ts'
 import type { Translate } from '../messages.ts'
 import { TrashMessages } from '../projects/DeletedProjects.tsx'
 import { groupAccounts } from '../projects/project-lists.ts'
 import type { AccountsStore } from '../projects/use-accounts.ts'
+import { DEMO_WORDING, isUnfilled, useDemoOpening, useDemoWatch } from '../projects/use-demo.ts'
 import { useProjectTrash, type TrashClient } from '../projects/use-project-trash.ts'
+import { navigate, projectPath } from '../routing/routing.ts'
 import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
 import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
 import { FirstVisit } from './FirstVisit.tsx'
@@ -18,11 +22,15 @@ export interface HomePageProps {
   /** The person signed in; their locale is the interface language. */
   readonly user: AuthUser
   readonly store: AccountsStore
-  readonly client: TrashClient
+  readonly client: TrashClient & Pick<ProjectsClient, 'openDemo'>
   /** What is searched for in the list; it outlives this page. */
   readonly query: string
   readonly onQuery: (query: string) => void
   readonly loadHealth: () => Promise<HealthState>
+}
+
+const enter = (projectId: string): void => {
+  navigate(projectPath(projectId))
 }
 
 /**
@@ -33,13 +41,18 @@ export interface HomePageProps {
 export function HomePage(props: HomePageProps): ReactElement {
   const { t, user, store, client, query, onQuery, loadHealth } = props
   const { locale } = user
-  const { state, ensure, reload } = store
+  const { state, ensure, reload, renew } = store
 
   useEffect(() => {
     ensure()
   }, [ensure, state.kind])
 
   const trash = useProjectTrash({ t, locale, client, store })
+  const demo = useDemoOpening({ client, store, locale, onOpened: enter })
+  useDemoWatch(
+    state.kind === 'ready' && state.accounts.some(({ projects }) => projects.some(isUnfilled)),
+    renew,
+  )
 
   const { own, shared } = groupAccounts(state.kind === 'ready' ? state.accounts : [])
   const first =
@@ -61,6 +74,7 @@ export function HomePage(props: HomePageProps): ReactElement {
         canCreateAccount={canCreateAccount}
         deletedProjects={deletedProjects}
         trash={trash}
+        demo={demo}
         query={query}
         onQuery={onQuery}
       />
@@ -73,6 +87,12 @@ export function HomePage(props: HomePageProps): ReactElement {
       <PageHeader title={heading} />
       {first ? <p className="people-of">{t('welcome_hint')}</p> : null}
       <TrashMessages t={t} trash={trash} />
+      <FormAlert
+        t={t}
+        error={demo.action.error}
+        alertRef={demo.action.alertRef}
+        wording={DEMO_WORDING}
+      />
       <div {...focusKept}>{body}</div>
       <details className="system-details">
         <summary>{t('health_heading')}</summary>
