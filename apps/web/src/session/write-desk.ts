@@ -44,6 +44,8 @@ export interface WriteDesk {
   /** Told when another tab has signed out: whoever hears it asks the server who is there now. */
   readonly onOver: (ask: () => void) => () => void
   readonly show: (project: string | null) => void
+  /** The project is deleted for good, and they have agreed to it: nothing that waits for it is left; others go on. */
+  readonly drop: (project: string) => void
   /** One question at a time beside the lists: what was typed is looked up in the place of the box of options. */
   readonly asking: Lane
   /** The rules that are put to the records that stand: that goes on as well, whatever page they are on. */
@@ -202,6 +204,9 @@ export function createWriteDesk({ client, load }: WriteDeskOptions): WriteDesk {
     },
     show: (project) => {
       if (seen.shown !== project) change({ shown: project })
+    },
+    drop: (project) => {
+      seen.stores?.of(project).dropAll()
     },
     loose: () => loose(),
     watchLoose: (asked) => {

@@ -8,12 +8,12 @@ import { useDemoLate } from './use-demo.ts'
 /** Of the demo project: sample data, or not there yet. */
 function DemoTag({
   t,
-  project: { demoReady, createdAt },
+  project: { demoReady },
 }: {
   readonly t: Translate
   readonly project: ProjectSummary
 }): ReactElement {
-  const isLate = useDemoLate(createdAt)
+  const isLate = useDemoLate()
   if (demoReady) return <StatusTag tone="pending">{t('demo_tag')}</StatusTag>
   return isLate ? (
     <StatusTag tone="error">{t('demo_failed_tag')}</StatusTag>

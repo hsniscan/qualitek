@@ -18,6 +18,7 @@ import {
   type ProjectTrash,
   type TrashClient,
 } from '../projects/use-project-trash.ts'
+import type { WriteDesk } from '../session/write-desk.ts'
 import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
 import { LoadError, PageHeader, Placeholder, StatusTag } from '../ui/parts.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
@@ -44,6 +45,7 @@ export interface AccountPageProps {
   readonly client: AccountPeopleClient
   readonly projects: TrashClient
   readonly store: AccountsStore
+  readonly desk: Pick<WriteDesk, 'drop'>
   readonly accountId: string
 }
 
@@ -53,7 +55,7 @@ export interface AccountPageProps {
  * account: App gives it a key.
  */
 export function AccountPage(props: AccountPageProps): ReactElement {
-  const { t, store, accountId } = props
+  const { t, store, desk, accountId } = props
   const { state, reload, renew, invalidate } = store
   const account = useAccount(store, accountId)
   // The list still says "owner", but the server does not: ownership ended while they were here.
@@ -70,7 +72,7 @@ export function AccountPage(props: AccountPageProps): ReactElement {
     renewPeopleRef.current()
   }, [])
   const { locale } = props.user
-  const trash = useProjectTrash({ t, locale, client: props.projects, store, onChanged })
+  const trash = useProjectTrash({ t, locale, client: props.projects, store, desk, onChanged })
 
   useDemoWatch(owned?.projects.some(isUnfilled) === true, renew)
 

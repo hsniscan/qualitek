@@ -4,6 +4,7 @@ import type { ErrorWording } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
 import { usePageAction, type PageAction } from '../people/use-page-action.ts'
 import { usePageVoice, type PageVoice } from '../people/use-page-voice.ts'
+import type { WriteDesk } from '../session/write-desk.ts'
 import { formatMoment } from '../ui/show.ts'
 import type { AccountsStore } from './use-accounts.ts'
 
@@ -28,6 +29,7 @@ export interface ProjectTrashOptions {
   readonly locale: Locale
   readonly client: TrashClient
   readonly store: AccountsStore
+  readonly desk: Pick<WriteDesk, 'drop'>
   /** Whatever else on the page names the projects. */
   readonly onChanged?: () => void
 }
@@ -42,7 +44,7 @@ export const projectNameId = (projectId: string): string => `project-${projectId
 
 /** Deleting a project and opening it again, from any page that lists them (decision 0026). */
 export function useProjectTrash(options: ProjectTrashOptions): ProjectTrash {
-  const { t, locale, client, store, onChanged } = options
+  const { t, locale, client, store, desk, onChanged } = options
   const voice = usePageVoice()
   const action = usePageAction()
   const [asked, ask] = useState<ProjectSummary | null>(null)
@@ -80,7 +82,10 @@ export function useProjectTrash(options: ProjectTrashOptions): ProjectTrash {
         const result = await client.deleteDemo(accountId, project.id)
         // Somebody else, or the same request before its answer was lost, has deleted it.
         const isGone = result.ok || result.error.code === 'not_found'
-        if (isGone) await changed()
+        if (isGone) {
+          desk.drop(project.id)
+          await changed()
+        }
         ask(null)
         if (!isGone) return result
         say({ text: t('demo_delete_done'), shown: true })
@@ -88,7 +93,7 @@ export function useProjectTrash(options: ProjectTrashOptions): ProjectTrash {
         return { ok: true, data: null }
       })
     },
-    [client, changed, run, say, focusOn, t],
+    [client, desk, changed, run, say, focusOn, t],
   )
 
   const restore = useCallback<ProjectTrash['restore']>(

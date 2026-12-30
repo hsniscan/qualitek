@@ -64,11 +64,26 @@ export function DemoRestartDialog(props: DemoRestartDialogProps): ReactElement {
   )
 }
 
+/** The project is gone, and whether another has taken its place nobody could say: that, and not that it is missing. */
+export function DemoUnanswered({
+  t,
+  opening,
+}: Pick<DemoBannerProps, 't' | 'opening'>): ReactElement {
+  const { error, alertRef } = opening.action
+  return (
+    <>
+      <PageHeader title={t('project_label')} />
+      <FormAlert t={t} error={error} alertRef={alertRef} wording={DEMO_WORDING} />
+      <BackLink t={t} />
+    </>
+  )
+}
+
 /** In place of every page of one that is not full: what is there must not be taken for all of it. */
 export function DemoUnfilled({ t, view, opening }: Omit<DemoBannerProps, 'onAsk'>): ReactElement {
-  const { id, name, accountId, createdAt } = view.project
+  const { id, name, accountId } = view.project
   const { action, open } = opening
-  const isLate = useDemoLate(createdAt) && !action.pending
+  const isLate = useDemoLate() && !action.pending
   return (
     <>
       <PageHeader title={name} />

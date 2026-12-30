@@ -14,7 +14,7 @@ import {
   link,
   row,
 } from '../src/screens.ts'
-import { saved, says, status, typeAt } from '../src/weld-cells.ts'
+import { problems, saved, says, status, typeAt } from '../src/weld-cells.ts'
 
 // The demo project from beginning to end (decision 0026, section 5), as the scenario there tells it: the real server
 // writes its 3,000 welds.
@@ -32,6 +32,14 @@ const HEAT = 'Side 1, Heat no'
 const MADE_UP = /^H\d{6}$/
 /** Some four seconds here (decision 0026, section 5), in the program at most a minute. */
 const FILLED = { timeout: 60_000 }
+
+/** Whether the browser would ask before the page is left. */
+const holdsThePage = (page: Page): Promise<boolean> =>
+  page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  })
 
 const idIn = (page: Page): string => /\/projects\/([^/]+)/.exec(page.url())?.[1] ?? ''
 
@@ -67,6 +75,13 @@ test('opened, written in, started again, deleted', async ({ visitor }) => {
     await says(page, 0, HEAT, 'H-DENEME')
   })
 
+  await test.step('one that is not taken stays in its cell, and holds the page', async () => {
+    await typeAt(page, 1, 'Diameter', 'x')
+    await page.keyboard.press('Enter')
+    await expect(problems(page, 1)).toBeVisible()
+    expect(await holdsThePage(page)).toBe(true)
+  })
+
   await test.step('started again: another project, and what was changed is as it was', async () => {
     await button(page, RESTART).click()
     const dialog = page.getByRole('dialog', { name: QUESTION })
@@ -81,6 +96,9 @@ test('opened, written in, started again, deleted', async ({ visitor }) => {
     await expect(status(page)).toContainText('3.000 kayıt', FILLED)
     expect(idIn(page)).not.toBe(first)
     await says(page, 0, HEAT, MADE_UP)
+    // What was left there was agreed to: nothing is said of it here, nor asked when the page is left.
+    expect(await holdsThePage(page)).toBe(false)
+    await expect(page.locator('.unsaved-strip')).toHaveCount(0)
   })
 
   await test.step('nobody can be invited, and the page says why', async () => {
@@ -126,14 +144,21 @@ test('one that was cut off is not opened, and "Yeniden dene" puts another in its
   const { projectId } = await openProject(owner, { account: 'Örnek Yapı', project: 'Güney Sahası' })
   const cut = randomUUID()
   await installation.cutDemo({ id: cut, name: NAME, beside: projectId })
+  /** The minute is counted by the page (`useDemoLate`). */
+  const aMinuteLater = (): Promise<void> => page.clock.fastForward(60_000)
+  await page.clock.install()
 
   await page.goto(`/projects/${cut}/settings`)
   await expectPage(page, NAME)
+  await expect(page.getByText('Örnek kayıtlar yazılıyor')).toBeVisible()
+  await aMinuteLater()
   await expect(page.getByText('Deneme projesi hazırlanamadı.')).toBeVisible()
   await expect(button(page, 'Yeniden dene')).toBeVisible()
 
   await page.goto('/')
   const unfilled = row(card(page, 'Örnek Yapı'), NAME)
+  await expect(unfilled).toContainText('Hazırlanıyor')
+  await aMinuteLater()
   await expect(unfilled).toContainText('Deneme projesi hazırlanamadı.')
   await expect(unfilled.getByRole('link')).toHaveCount(0)
   expect(await overflowOf(page)).toEqual([])

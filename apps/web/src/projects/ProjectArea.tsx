@@ -21,12 +21,12 @@ import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
 import { requestHeadingFocus } from '../ui/page-heading.tsx'
 import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
-import { DemoBanner, DemoRestartDialog, DemoUnfilled } from './DemoBanner.tsx'
+import { DemoBanner, DemoRestartDialog, DemoUnanswered, DemoUnfilled } from './DemoBanner.tsx'
 import { ProjectNotFound } from './ProjectNotFound.tsx'
 import { ProjectSettingsPage } from './ProjectSettingsPage.tsx'
 import { ProjectStartPage } from './ProjectStartPage.tsx'
 import type { AccountsStore } from './use-accounts.ts'
-import { isUnfilled, useDemoOpening, useDemoWatch } from './use-demo.ts'
+import { isUnfilled, useDemoOpening, useDemoWatch, type DemoOpening } from './use-demo.ts'
 import { useProject, type ProjectStore } from './use-project.ts'
 import type { Arrival } from './use-setup.ts'
 
@@ -93,10 +93,20 @@ function useDiscipline(view: ProjectView | null, page: ProjectPage): string | nu
 }
 
 /** It was open a moment ago: the focus went with the page, and goes on from here. */
-function ProjectClosed({ t }: { readonly t: Translate }): ReactElement {
+function ProjectClosed({
+  t,
+  opening,
+}: {
+  readonly t: Translate
+  readonly opening: DemoOpening
+}): ReactElement {
   // A layout effect: it runs before the heading looks whether the focus is asked for.
   useLayoutEffect(requestHeadingFocus, [])
-  return <ProjectNotFound t={t} />
+  return opening.isUnanswered ? (
+    <DemoUnanswered t={t} opening={opening} />
+  ) : (
+    <ProjectNotFound t={t} />
+  )
 }
 
 /** The page in the shell, once it is known what the project is. */
@@ -208,6 +218,7 @@ export function ProjectArea(props: ProjectAreaProps): ReactElement {
   const opening = useDemoOpening({
     client: projects,
     store,
+    desk: props.desk,
     locale: user.locale,
     onOpened: goOn,
     // Before the answer is shown: an open dialog would keep the focus away from it.
@@ -224,7 +235,7 @@ export function ProjectArea(props: ProjectAreaProps): ReactElement {
     return (
       <SelectionFrame t={t} user={user} onSignOut={onSignOut}>
         {props.unsaved}
-        {wasRead ? <ProjectClosed t={t} /> : <ProjectNotFound t={t} />}
+        {wasRead ? <ProjectClosed t={t} opening={opening} /> : <ProjectNotFound t={t} />}
       </SelectionFrame>
     )
   }
