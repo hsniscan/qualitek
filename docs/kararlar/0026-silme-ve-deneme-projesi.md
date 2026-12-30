@@ -95,6 +95,13 @@ Yani bütünü yaklaşık 4 dakika; 200.000 kayıtta 5 ile 6 dakika beklenir. So
 
 ### 5. Deneme projesi
 
+**Proje sahibinin 30 Aralık 2026 kararları (173-176); aşağıdaki metinle çelişirse bunlar geçerlidir:**
+
+- Ekranın taslağı onaylandı: "Projelerim"de firma hesabının kartında "Deneme projesi aç", projenin içinde sarı şerit ve "Baştan başlat", listede "Örnek veri" etiketi.
+- Yaklaşık **3.000 kaynak** (300 değil). "En çok 5 saniye" ölçütü bu sayı için ölçülmedi: S-3'te ölçülür, sınır ve beklerken ekranın ne söyleyeceği S-4'ün tasarımında yazılır.
+- "Baştan başlat"a hesabın her sahibi basar.
+- Silinen ya da baştan başlatılan deneme projesi **yaklaşık 10 dakika içinde kalıcı silinir**, geri açılmaz, "Silinen projeler"de görünmez. Bugün kalıcı silen kod yoktur: S-5'in yalnız deneme projesini silen kısmı S-4 ile birlikte yapılır, tasarımı S-5 gibi ayrıca ve sıkı denetlenir. Olağan projenin 30 günü ve S-5'i değişmez.
+
 - **İşaret** `project.demo_sample` sütunudur: boşsa olağan proje, doluysa deneme projesi ve hangi örnek verinin hangi sürümüyle açıldığı (`weld_log.1`). Açılırken bir kez yazılır; olağan proje denemeye, deneme olağan projeye dönmez. Sınırdan düşmenin yolu bu yüzden açılmaz.
 - **Kaç tane:** firma hesabı başına bir canlı deneme projesi. Kişi başına değil: projeyi zaten yalnız hesap sahibi açar. Hesabı olmayan kişi önce firma hesabı açar; hesap yanlışsa §6 ile kapatır.
 - **Davet yok.** Baştan başlatınca başkasının yazdığı da silinirdi. Davet açma işlevi `demo_project` ile reddeder; ekran düğme yerine nedenini yazar. Örnek firmalar ve welder'lar uydurma satırlardır, gerçek kullanıcı değildir. Hesabın öteki sahipleri projeyi görür.
