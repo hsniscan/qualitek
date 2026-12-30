@@ -61,7 +61,7 @@ export async function changedStep(
 
 /** At most \`rows\` rows in a step. */
 export const smallSteps = (client: pg.ClientBase, name: string, rows: number): Promise<string> =>
-  changedStep(client, name, [[':= 5000;', `:= ${String(rows)};`]])
+  changedStep(client, name, [[':= 2500;', `:= ${String(rows)};`]])
 
 /**
  * What the row of seedTenant for every table leaves out: a chain of three in every table that points

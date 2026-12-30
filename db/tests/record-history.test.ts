@@ -680,8 +680,6 @@ describe('the order of the changes', () => {
     expect(rows.map(({ def }) => def.replace(/ INDEX .* USING btree /, ' '))).toEqual([
       'CREATE (operation_id)',
       'CREATE UNIQUE (id)',
-      // For the removal of a project (0038).
-      'CREATE (project_id, id)',
       'CREATE UNIQUE (record_id, seq)',
     ])
   })
