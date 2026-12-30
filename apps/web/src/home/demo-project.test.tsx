@@ -70,7 +70,7 @@ const minutesAgo = (n: number): string => new Date(Date.now() - n * 60_000).toIS
 const listed = (...projects: readonly ProjectFixture[]): AccountFixture =>
   account({ projects, canOpenDemo: !projects.some(({ isDemo }) => isDemo) })
 const list = (one: AccountFixture): Handler =>
-  ok({ canCreateAccount: false, accounts: [one], deletedProjects: [] })
+  ok({ canCreateAccount: false, closedAccounts: [], accounts: [one], deletedProjects: [] })
 const opened = (project = demo()): Handler =>
   ok({ project: { ...project, accountId: ACCOUNT_A } }, 201)
 const inside = (project = demo()): ProjectAnswer => {

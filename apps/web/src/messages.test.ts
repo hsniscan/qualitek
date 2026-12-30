@@ -133,7 +133,7 @@ describe('wording for company accounts and projects', () => {
   // the main contractor of a project is called "Ana firma" there: a party, no account
   it('never says "firma" on its own in Turkish: always "Firma hesabı"', () => {
     for (const label of visible(messages.tr)) {
-      const rest = label.replace(/firma hesab|ana firma/gi, '')
+      const rest = label.replace(/firma hesa[bp]|ana firma/gi, '')
       expect(rest, label).not.toMatch(/firma/i)
     }
   })

@@ -379,7 +379,12 @@ describe('giving up one’s own place', () => {
       { projects: 1, invitations: 0 },
     ],
   ] as const
-  const emptyHome = ok({ canCreateAccount: true, deletedProjects: [], accounts: [] })
+  const emptyHome = ok({
+    canCreateAccount: true,
+    closedAccounts: [],
+    deletedProjects: [],
+    accounts: [],
+  })
 
   it.each(kinds)('%s: warns, then goes home with a fresh list', async (label, key, self, data) => {
     const api = await open(list(me, partner), { [key]: ok(data) })

@@ -70,7 +70,7 @@ const firm = (overrides: Partial<AccountFixture> = {}): AccountFixture =>
 const list = (
   accounts: readonly AccountFixture[],
   ...deletedProjects: readonly DeletedProjectFixture[]
-): Handler => ok({ canCreateAccount: false, accounts, deletedProjects })
+): Handler => ok({ canCreateAccount: false, closedAccounts: [], accounts, deletedProjects })
 const gone = deletedProject({ id: PROJECT_1, name: NAME, code: 'KZ-01' })
 
 const inProject = (partyId: string | null, active = true): AccountPersonProject[] => [

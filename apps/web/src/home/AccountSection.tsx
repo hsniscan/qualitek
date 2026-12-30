@@ -1,8 +1,9 @@
-import { memo, type ReactElement } from 'react'
+import { memo, useRef, type ReactElement } from 'react'
 import type { Account, ProjectSummary } from '../api/projects-client.ts'
 import type { Translate } from '../messages.ts'
 import { ACCOUNT_STATUS } from '../projects/labels.ts'
 import { shownProjects, splitArchived } from '../projects/project-lists.ts'
+import { accountHeadingId } from '../projects/use-account-closing.ts'
 import { accountPath, newProjectPath } from '../routing/routing.ts'
 import { Collapsed } from '../ui/Collapsed.tsx'
 import { BuildingIcon, PlusIcon } from '../ui/icons.tsx'
@@ -66,14 +67,16 @@ export const AccountSection = memo(function AccountSection(
   const { t, account, main = false, searching = false, demo } = props
   const isOpening = demo.pendingIn === account.id
   const status = ACCOUNT_STATUS[account.status]
-  const headingId = `account-${account.id}`
+  // Takes the focus when the account has been opened again.
+  const heading = useRef<HTMLHeadingElement>(null)
   return (
     <SectionCard
       header="strip"
       level={3}
       className="account-card"
       data-account={account.id}
-      headingId={headingId}
+      headingId={accountHeadingId(account.id)}
+      headingRef={heading}
       title={account.name}
       aside={
         <>

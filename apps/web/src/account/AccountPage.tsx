@@ -9,6 +9,12 @@ import { markAccountLoaded } from '../perf.ts'
 import { BackLink } from '../projects/BackLink.tsx'
 import { DeletedProjects, TrashMessages } from '../projects/DeletedProjects.tsx'
 import { ACCOUNT_STATUS } from '../projects/labels.ts'
+import {
+  useAccountClosing,
+  type AccountClosed,
+  type AccountClosing,
+  type CloseClient,
+} from '../projects/use-account-closing.ts'
 import { useAccount } from '../projects/use-account.ts'
 import type { AccountsStore } from '../projects/use-accounts.ts'
 import { isUnfilled, useDemoWatch } from '../projects/use-demo.ts'
@@ -24,6 +30,8 @@ import { LoadError, PageHeader, Placeholder, StatusTag } from '../ui/parts.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
 import { AccountPeopleSection } from './AccountPeopleSection.tsx'
 import { AccountProjects } from './AccountProjects.tsx'
+import { CloseAccountDialog } from './CloseAccountDialog.tsx'
+import { CloseAccountSection } from './CloseAccountSection.tsx'
 import { DeleteDemoDialog } from './DeleteDemoDialog.tsx'
 import { DeleteProjectDialog } from './DeleteProjectDialog.tsx'
 
@@ -43,10 +51,11 @@ export interface AccountPageProps {
   /** The person signed in; their locale is the interface language. */
   readonly user: AuthUser
   readonly client: AccountPeopleClient
-  readonly projects: TrashClient
+  readonly projects: TrashClient & CloseClient
   readonly store: AccountsStore
   readonly desk: Pick<WriteDesk, 'drop'>
   readonly accountId: string
+  readonly onAccountClosed: (account: AccountClosed) => void
 }
 
 /**
@@ -74,6 +83,14 @@ export function AccountPage(props: AccountPageProps): ReactElement {
   const { locale } = props.user
   const trash = useProjectTrash({ t, locale, client: props.projects, store, desk, onChanged })
 
+  const closing = useAccountClosing({
+    client: props.projects,
+    store,
+    voice: trash.voice,
+    action: trash.action,
+    onClosed: props.onAccountClosed,
+  })
+
   useDemoWatch(owned?.projects.some(isUnfilled) === true, renew)
 
   if (state.kind === 'error') {
@@ -86,11 +103,26 @@ export function AccountPage(props: AccountPageProps): ReactElement {
       </>
     )
   }
+  // By another owner meanwhile, or by the person themselves when the answer was lost.
+  const gone =
+    state.kind === 'ready' ? state.closedAccounts.find(({ id }) => id === accountId) : undefined
+  if (gone !== undefined) {
+    return (
+      <>
+        <PageHeader title={gone.name} />
+        <AlertBox lines={[t('account_page_closed')]} />
+        <BackLink t={t} />
+      </>
+    )
+  }
   if (owned !== null) {
     const all = state.kind === 'ready' ? state.deletedProjects : []
     const deleted = all.filter((project) => project.accountId === accountId)
     return (
-      <OwnedAccount {...props} {...{ account: owned, deleted, onClosed, trash, renewPeopleRef }} />
+      <OwnedAccount
+        {...props}
+        {...{ account: owned, deleted, onClosed, trash, closing, renewPeopleRef }}
+      />
     )
   }
   if (closed || account !== undefined) return <AccountNotFound t={t} />
@@ -107,12 +139,13 @@ interface OwnedAccountProps extends AccountPageProps {
   readonly deleted: readonly DeletedProject[]
   readonly onClosed: () => void
   readonly trash: ProjectTrash
+  readonly closing: AccountClosing
   /** Set here to what reads the people again. */
   readonly renewPeopleRef: RefObject<() => void>
 }
 
 function OwnedAccount(props: OwnedAccountProps): ReactElement {
-  const { t, user, client, account, deleted, onClosed, trash, renewPeopleRef } = props
+  const { t, user, client, account, deleted, onClosed, trash, closing, renewPeopleRef } = props
   const { locale } = user
   const status = ACCOUNT_STATUS[account.status]
   const load = useCallback(() => client.accountPeople(account.id), [client, account.id])
@@ -162,6 +195,30 @@ function OwnedAccount(props: OwnedAccountProps): ReactElement {
           <DeletedProjects {...{ t, locale, trash }} projects={deleted} withAccount={false} />
         </SectionCard>
       )}
+      {account.status === 'active' ? (
+        <CloseAccountSection
+          t={t}
+          projectCount={account.projects.length}
+          pending={trash.action.pending}
+          onClose={() => {
+            closing.ask(true)
+          }}
+        />
+      ) : null}
+      {closing.isAsked ? (
+        <CloseAccountDialog
+          t={t}
+          name={account.name}
+          withDeleted={deleted.length > 0}
+          pending={trash.action.pending}
+          onConfirm={(written) => {
+            closing.close(account, written)
+          }}
+          onCancel={() => {
+            closing.ask(false)
+          }}
+        />
+      ) : null}
       {asked === null ? null : asked.isDemo ? (
         <DeleteDemoDialog
           t={t}

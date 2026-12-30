@@ -109,13 +109,24 @@ const deletedProjectSchema = z.object({
   canRestore: z.boolean(),
 })
 
+/** Decision 0026, section 6: told to its owners only, while it can still be opened again. */
+const closedAccountSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  reopenUntil: z.string(),
+})
+
 const listSchema = z.object({
   accounts: z.array(accountSchema),
   canCreateAccount: z.boolean(),
   /** The one that goes first comes first. */
   deletedProjects: z.array(deletedProjectSchema),
+  /** In the same order. */
+  closedAccounts: z.array(closedAccountSchema),
 })
 const deletedSchema = z.object({ restoreUntil: z.string() })
+const closedSchema = z.object({ reopenUntil: z.string() })
+const reopenedSchema = z.object({})
 const restoredSchema = z.object({ codeDropped: z.boolean() })
 const demoDataSchema = z.object({
   project: z.object({ ...projectFields, ...demoFields, accountId: z.string() }),
@@ -142,6 +153,9 @@ const projectDataSchema = z
 export type ProjectSummary = z.infer<typeof projectSummarySchema>
 export type Account = z.infer<typeof accountSchema>
 export type DeletedProject = z.infer<typeof deletedProjectSchema>
+export type ClosedAccount = z.infer<typeof closedAccountSchema>
+/** Until when the company account can be opened again. */
+export type Closing = z.infer<typeof closedSchema>
 /** Until when it can be opened again. */
 export type Deletion = z.infer<typeof deletedSchema>
 /** Whether it came back without its code, which another project has by now. */
@@ -151,6 +165,7 @@ export interface AccountList {
   readonly accounts: readonly Account[]
   readonly canCreateAccount: boolean
   readonly deletedProjects: readonly DeletedProject[]
+  readonly closedAccounts: readonly ClosedAccount[]
 }
 export type AccountRole = z.infer<typeof accountSchema>['role']
 export type CreatedProject = z.infer<typeof createdProjectSchema>
@@ -202,6 +217,9 @@ export const DEMO_TIMEOUT_MS = 60_000
 export interface ProjectsClient extends InstallClient {
   list(): Promise<ApiResult<AccountList>>
   createAccount(input: CreateAccountInput): Promise<ApiResult<Account>>
+  /** `name`: what the person wrote; the server compares it with the name of the account. */
+  closeAccount(accountId: string, name: string): Promise<ApiResult<Closing>>
+  reopenAccount(accountId: string): Promise<ApiResult<unknown>>
   createProject(accountId: string, input: CreateProjectInput): Promise<ApiResult<CreatedProject>>
   /** `name`: what the person wrote; the server compares it with the name of the project. */
   deleteProject(accountId: string, projectId: string, name: string): Promise<ApiResult<Deletion>>
@@ -227,6 +245,10 @@ export function createProjectsClient(api: ApiClient): ProjectsClient {
     list: () => api.request('GET', '/api/projects', listSchema),
     createAccount: async (input) =>
       pick(await api.request('POST', '/api/accounts', accountDataSchema, input), 'account'),
+    closeAccount: (accountId, name) =>
+      api.request('POST', `/api/accounts/${segment(accountId)}/close`, closedSchema, { name }),
+    reopenAccount: (accountId) =>
+      api.request('POST', `/api/accounts/${segment(accountId)}/reopen`, reopenedSchema, {}),
     createProject: async (accountId, input) =>
       pick(
         await api.request(

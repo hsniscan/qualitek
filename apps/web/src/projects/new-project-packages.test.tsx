@@ -62,7 +62,12 @@ async function openForm(
 ): Promise<FakeApi> {
   const api = fakeApi({
     'GET /api/auth/me': ok({ user: { ...user, locale } }),
-    'GET /api/projects': ok({ canCreateAccount: true, deletedProjects: [], accounts: [account()] }),
+    'GET /api/projects': ok({
+      canCreateAccount: true,
+      closedAccounts: [],
+      deletedProjects: [],
+      accounts: [account()],
+    }),
     [CREATE]: ok({ project: projectDetail({ setupPending: true }) }, 201),
     [INSTALL]: installed,
     [PROJECT]: ok(installedAnswer()),
@@ -305,6 +310,7 @@ describe('creating the project and installing its packages', () => {
       [PROJECT]: ok(pendingAnswer()),
       'GET /api/projects': ok({
         canCreateAccount: true,
+        closedAccounts: [],
         deletedProjects: [],
         accounts: [account({ projects: [projectSummary()] })],
       }),
@@ -338,6 +344,7 @@ describe('creating the project and installing its packages', () => {
       'GET /api/projects',
       ok({
         canCreateAccount: true,
+        closedAccounts: [],
         deletedProjects: [],
         accounts: [account({ projects: [projectSummary()] })],
       }),

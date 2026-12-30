@@ -33,7 +33,7 @@ const tr = messages.tr
 const getContainer = setupDom()
 
 const list = (accounts: readonly AccountFixture[], canCreateAccount = true): Handler =>
-  ok({ canCreateAccount, deletedProjects: [], accounts })
+  ok({ canCreateAccount, closedAccounts: [], deletedProjects: [], accounts })
 
 async function openHome(projects: Handler, locale: Locale = 'tr'): Promise<FakeApi> {
   const me = ok({ user: { ...user, locale } })

@@ -4,7 +4,7 @@ import type { RoleRefusal } from './role-refusals.ts'
 // The HTTP contract shared with apps/api: auth (decision 0010, section 8), company accounts and
 // projects (decision 0011, section 6), package installation (decision 0012, section 7), people and
 // invitations (decision 0013, section 12), roles (decision 0014, section 15), deleted projects
-// (decision 0026). Lists, not prose: the messages test iterates them so
+// and closed company accounts (decision 0026). Lists, not prose: the messages test iterates them so
 // every code and every field/rule pair the server can send has a label in tr and en. The shape of
 // each answer is next to the client that reads it (*-client.ts).
 
@@ -58,6 +58,12 @@ export const SERVER_ERROR_CODES = [
   'name_mismatch',
   'project_restore_expired',
   'trash_full',
+  // Closing a company account and opening it again (section 6).
+  'account_projects_left',
+  'account_reopen_limit',
+  'account_reopen_creator_limit',
+  'account_reopen_expired',
+  'closed_accounts_full',
   // The demo project (section 5).
   'demo_project',
   'demo_unavailable',

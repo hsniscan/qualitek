@@ -48,7 +48,12 @@ async function open(
 ): Promise<FakeApi> {
   const api = fakeApi({
     'GET /api/auth/me': ok({ user: { ...user, locale } }),
-    'GET /api/projects': ok({ canCreateAccount: true, deletedProjects: [], accounts: [account()] }),
+    'GET /api/projects': ok({
+      canCreateAccount: true,
+      closedAccounts: [],
+      deletedProjects: [],
+      accounts: [account()],
+    }),
     [PROJECT]: answer,
     ...routes,
   })

@@ -107,7 +107,12 @@ export function fakeApi(overrides: Readonly<Record<string, Handler>> = {}): Fake
       'GET /api/auth/options': ok({ registrationEnabled: true }),
       'GET /api/auth/me': fail(401, 'not_authenticated'),
       'GET /api/health': ok(healthReport),
-      'GET /api/projects': ok({ canCreateAccount: true, deletedProjects: [], accounts: [] }),
+      'GET /api/projects': ok({
+        canCreateAccount: true,
+        closedAccounts: [],
+        deletedProjects: [],
+        accounts: [],
+      }),
       'GET /api/packages': ok({ packages: CATALOG }),
       ...overrides,
     }),

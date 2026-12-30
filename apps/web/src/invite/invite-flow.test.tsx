@@ -111,7 +111,12 @@ describe('from the link to the project', () => {
   it('loads the project list again, which was loaded before the invitation', async () => {
     const api = memberApi({
       ...accepted,
-      'GET /api/projects': ok({ canCreateAccount: true, deletedProjects: [], accounts: [] }),
+      'GET /api/projects': ok({
+        canCreateAccount: true,
+        closedAccounts: [],
+        deletedProjects: [],
+        accounts: [],
+      }),
     })
     startAt(`/invite#${INVITE_TOKEN}`)
     await mountApp(api, { path: '/' })
@@ -120,7 +125,7 @@ describe('from the link to the project', () => {
     const joined = account({ name: 'Yeni Gelinen Hesap', projects: [projectSummary()] })
     api.routes.set(
       'GET /api/projects',
-      ok({ canCreateAccount: true, deletedProjects: [], accounts: [joined] }),
+      ok({ canCreateAccount: true, closedAccounts: [], deletedProjects: [], accounts: [joined] }),
     )
     await click(button(tr.invite_page_accept))
     await go('/')
