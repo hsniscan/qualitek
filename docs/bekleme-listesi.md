@@ -176,3 +176,5 @@
 | Test: `options.db.test.ts`, kural satırı sorusunun yalnız kapanacak seçeneklere ve kilitten sonra sorulduğunu ayrıca sınamıyor | 6b-4 B'nin ikinci denetimi, 30 Aralık 2026 (karar 0031): bugünkü kod ikisinde de doğrudur |
 | Çok seçenekli hücre yarım yazılmışken başkası seçeneklerin adını değiştirirse, listeden işaretleyince eski adlı değer düşer; iki ad yer değiştirdiyse öteki seçenek yazılır (`editors/list-options.ts`) | 6b-4 C'nin denetimi, 30 Aralık 2026 (karar 0031): çok dar bir an, geçmişten geri alınır |
 | Seçeneğin kapatılamama nedeni alanın kendi varsayılanıysa "Kurallar: Durum" gibi yazar; varsayılan olduğu anlaşılmaz | 6b-4 C'nin denetimi, 30 Aralık 2026 (karar 0031) |
+| "Sütunlar" menüsü açılınca sayfa yatay kayıyor ve sol menünün bir bölümü görünmüyor (1440 ve daha dar pencerede) | 31 Aralık 2026'da görüldü, eskiden beri var |
+| Side 1 / Side 2 gibi gruba eklenen sütunun adını değiştirmek, seçeneklerini düzenlemek, doluyken kaldırıp geri getirmek | Karar 183, 31 Aralık 2026 (karar 0031, "6b-5'in tarifi") |
