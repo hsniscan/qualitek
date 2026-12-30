@@ -13,6 +13,7 @@ import type {
   Asking,
   CardLayoutInput,
   LayoutInput,
+  OptionsInput,
   RenameInput,
   RestoreInput,
   TableRevertInput,
@@ -83,6 +84,10 @@ export const beforeCardRevert = (
 ): BeforeScope<TableRevertInput, Entered, OneType> => enter(deps)
 
 export const beforeLayout = (deps: EnterDeps): BeforeScope<LayoutInput, Entered, Table> =>
+  enter(deps)
+
+/** The names are looked at by the engine, with everything else that is asked of the list. */
+export const beforeOptions = (deps: EnterDeps): BeforeScope<OptionsInput, Entered, Table> =>
   enter(deps)
 
 export const beforeAdd =

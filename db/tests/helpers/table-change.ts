@@ -46,6 +46,14 @@ export const CARD_HELPERS: Readonly<Record<string, string>> = {
   app_card_label_fits: 'p_label jsonb, p_languages jsonb',
 }
 
+/** Those of 0040 (the options of a list); the first alone is for the application. */
+export const OPTION_FUNCTIONS: Readonly<Record<string, string>> = {
+  app_option_is_written: 'p_project_id uuid, p_options text[], p_since timestamp with time zone',
+}
+export const OPTION_HELPERS: Readonly<Record<string, string>> = {
+  app_table_options_edited: 'p_before jsonb, p_after jsonb',
+}
+
 type Id = string | null
 
 export async function activateTable(

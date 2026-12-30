@@ -111,6 +111,7 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /views/:viewId/columns/archive': write('roles'),
   'GET /views/:viewId/archived-columns': read('roles'),
   'POST /views/:viewId/columns/restore': write('roles'),
+  'POST /views/:viewId/columns/options': write('roles'),
   'POST /views/:viewId/layout': write('roles'),
   'POST /views/:viewId/columns/revert': write('roles'),
   'GET /cards/:type': read('record read'),
@@ -452,6 +453,10 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
   'POST /views/:viewId/columns/archive': [ONE_COLUMN, 'p.id = $2::uuid'],
   'GET /views/:viewId/archived-columns': [undefined, "'archive_column'"],
   'POST /views/:viewId/columns/restore': [ONE_COLUMN, 'p.id = $2::uuid'],
+  'POST /views/:viewId/columns/options': [
+    { ...ONE_COLUMN, names: [], added: ['North'], closed: [], opened: [] },
+    'p.id = $2::uuid',
+  ],
   'POST /views/:viewId/layout': [LAYOUT, 'p.id = $2::uuid'],
   'POST /views/:viewId/columns/revert': [
     { id: PARTY, person: USER.userId, patchId: PARTY },
@@ -534,8 +539,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers forty-five routes and five people', () => {
-    expect(cases).toHaveLength(225)
+  it('covers forty-six routes and five people', () => {
+    expect(cases).toHaveLength(230)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

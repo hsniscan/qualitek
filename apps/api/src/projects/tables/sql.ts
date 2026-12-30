@@ -31,6 +31,21 @@ const ofLayout = z.object({
   /** Of the columns: how many were moved, hidden from the start, and shown again. */
   counts: z.object({ moved: z.number(), hidden: z.number(), shown: z.number() }),
 })
+/** Of the options of the list the column shows (6b-4). */
+const ofOptions = z.object({
+  action: z.literal('edit_options'),
+  ...at,
+  field: z.string(),
+  /** As it was asked for, by the ids but for those that are added, which are in their order and have none yet. */
+  asked: z.object({
+    names: z.array(z.object({ option: z.string(), label: z.string() })),
+    ...{ added: paths, closed: paths, opened: paths },
+  }),
+  /** Of the options: how many are other ones afterwards. */
+  counts: z.object({
+    ...{ renamed: z.number(), added: z.number(), closed: z.number(), opened: z.number() },
+  }),
+})
 /** Of the card of a type (decision 0032, 7c): it is of no table, so it names none. */
 const ofCard = z.object({
   action: z.literal('arrange_card'),
@@ -46,7 +61,7 @@ const ofRevert = z.object({
   ...{ action: z.literal('revert'), type: z.string() },
   ...{ view: z.string().optional(), field: z.string().optional() },
 })
-const told = z.discriminatedUnion('action', [ofColumn, ofLayout, ofCard, ofRevert])
+const told = z.discriminatedUnion('action', [ofColumn, ofLayout, ofOptions, ofCard, ofRevert])
 /** What a change of a table or of a card says about itself in `impact`. */
 export type StoredTable = z.output<typeof told>
 
@@ -93,6 +108,21 @@ export async function isColumnUsed(
       from definition_patch p
      where p.project_id = ${projectId}::uuid and p.id = ${patchId}::uuid`.execute(tx)
   const fn = 'app_column_is_written'
+  return readRow(fn, z.object({ used: z.boolean() }), onlyRow(fn, rows)).used
+}
+
+/** Whether one of these options was ever written into a record, as isColumnUsed asks it of a column. */
+export async function isOptionUsed(
+  tx: ScopedDb,
+  projectId: string,
+  patchId: string,
+  options: readonly string[],
+): Promise<boolean> {
+  const { rows } = await sql`
+    select public.app_option_is_written(p.project_id, ${options}::text[], p.decided_at) as used
+      from definition_patch p
+     where p.project_id = ${projectId}::uuid and p.id = ${patchId}::uuid`.execute(tx)
+  const fn = 'app_option_is_written'
   return readRow(fn, z.object({ used: z.boolean() }), onlyRow(fn, rows)).used
 }
 

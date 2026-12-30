@@ -1051,8 +1051,8 @@ Testler: `tables/options.test.ts`, `option-places.test.ts`, `option-counts.test.
 
 | Rota | Gövde ya da cevap |
 | --- | --- |
-| `GET .../views/:viewId/columns/:field?person&baseVersionId` (var olan) | `choice` sütunda ek olarak `options: { onlyNames, limit, items: [{ id, label, isOpen, keptBy }], tables, ruleTables }`. Yeni okuma rotası açılmaz. `optionUses` sürüm başına saklanır (tek koşu bütün listeleri verir); kural satırı sorusu saklanmaz |
-| `POST .../views/:viewId/columns/options` | `{ id, person, baseVersionId, field, names: [{ option, label }], added: [label], closed: [option], opened: [option], confirmed }`. Dört liste de hep vardır, boş olabilir; her biri en çok 200 öğedir. Bilinmeyen anahtar 400 |
+| `GET .../views/:viewId/columns/:field?person&baseVersionId` (var olan) | `choice` sütunda ek olarak `options: { onlyNames, limit, items: [{ id, label, isOpen, keptBy }], tables, ruleTables }`. `keptBy` öğesi sütununkiyle aynıdır (`kind`, `labels`, `part`); kural tablosunun satırları `{ kind: 'rule_rows', labels, rows }` olarak gelir. Yeni okuma rotası açılmaz. `optionUses` sürüm başına saklanır (tek koşu bütün listeleri verir); kural satırı sorusu saklanmaz |
+| `POST .../views/:viewId/columns/options` | `{ id, person, baseVersionId, field, names: [{ option, label }], added: [label], closed: [option], opened: [option], confirmed }`. Dört liste de hep vardır, boş olabilir; her biri en çok 200 öğedir. Bilinmeyen anahtar 400. Gövde sınırı bu rotada 128 KB'dir (`OPTIONS_BODY_LIMIT_BYTES`): olağan 8 KB ile kırk uzun ad birlikte kaydedilemezdi |
 | Aynı rota, onaysız | `effect: { kind: 'options', renamed: [{ was, label, filled, usedIn, losesShort }], added: [label], closed: [{ label, filled }], opened: [label], onlyNames, tables, ruleTables, endsInstallUndo }` |
 | Aynı rota, onaylı | 201 `applied` (yinelenen istekte 200) |
 | `POST .../columns/revert` (var olan) | Değişmez |

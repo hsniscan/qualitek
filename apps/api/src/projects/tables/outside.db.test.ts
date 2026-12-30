@@ -196,6 +196,11 @@ describe('somebody of another company', () => {
         expect(codeIn(await own.sendName(sent))).toBe('403 forbidden')
         for (const way of ['sendArchive', 'sendRestore'] as const)
           expect(codeIn(await own[way]({ ...asked, confirmed: false }))).toBe('403 forbidden')
+        const options = { names: [], added: ['Yeni'], closed: ['bw'], opened: [] }
+        for (const confirmed of [false, true])
+          expect(codeIn(await own.sendOptions({ ...asked, ...options, confirmed }))).toBe(
+            '403 forbidden',
+          )
       }
       expect(codeIn(await own.archived())).toBe('403 forbidden')
     }
@@ -442,6 +447,79 @@ describe('somebody of another company', () => {
     expect(later).toContain('Nobet')
     expect(later).not.toContain('Vardiya')
     for (const word of [column.field, 'Paint', 'Coating']) expect(later).not.toContain(word)
+  })
+
+  /**
+   * K65 (6b-4). The options of a column that is closed to them, all four changes at once: they hear what they heard. Of
+   * a list they do see the new names, and that one is closed: it stands in records they read.
+   */
+  it('hears of the options of a closed column nothing, and of those of its own what they are', async () => {
+    const own = designer(app, place, place)
+    const [TURN, SEEN] = ['Nobetci', 'weld_type']
+    const shift = await own.add({
+      ...PAINT,
+      label: TURN,
+      type: 'choice',
+      options: ['Sabahci', 'Aksamci'],
+    })
+    const write = writer(app, place, crew.builder)
+    const one = await newWeld(write, crew.us, { [shift.field]: 'option_1' })
+    const paths: readonly (readonly [string, object?])[] = [
+      [`/views/${LOG}`],
+      ['/views/fitup_submit_grid'],
+      ['/views/ndt_log_grid'],
+      ['/records/weld/query', { view: LOG, columns: ['weld_no', 'size_inch'] }],
+      [`/records/weld/${one}`],
+      ['/cards/weld'],
+      [`/records/weld/${one}/linked`],
+      [`/records/weld/${one}/history`],
+      ['/operations'],
+      ['/record-search', { text: 'Sabahci' }],
+      [''],
+      ...Object.values(QUESTIONS).map(([path, body]) => [path, body(NEVER)] as const),
+    ]
+    const heard = async (person: Person): Promise<string> => {
+      const all: Answer[] = []
+      for (const [path, body] of paths) all.push(await as(person, path, body))
+      return JSON.stringify(all, (key, v: unknown) => (key === 'stamp' ? null : v))
+    }
+    const everybody = Object.entries(outside)
+    const before = new Map<string, string>()
+    for (const [who, person] of everybody) before.set(who, await heard(person))
+    const { id, versionId } = await own.edit(shift.field, {
+      names: [{ option: 'option_1', label: 'Erkenci' }],
+      ...{ added: ['Tatilci'], closed: ['option_2'] },
+    })
+    const document = (await documentsOf(harness().db, place.projectId)).at(-1) as JsonObject
+    const types = document['record_types'] as Readonly<Record<string, { fields: JsonObject }>>
+    const { options: list } = types['weld']?.fields[shift.field] as { readonly options: string }
+    const words = [shift.field, list, id, versionId, TURN]
+    const lists = document['option_lists'] as Readonly<Record<string, { items: { id: string }[] }>>
+    // of those of before the ids are the same in every list that was written here
+    words.push('Sabahci', 'Erkenci', 'Aksamci', 'Tatilci', lists[list]?.items.at(-1)?.id ?? '')
+    for (const [who, person] of everybody) {
+      const now = await heard(person)
+      expect(now, who).toBe(before.get(who))
+      for (const word of words) expect(now, `${who} ${word}`).not.toContain(word)
+      for (const [path, body] of Object.values(QUESTIONS)) {
+        const answer = JSON.stringify(await as(person, path, body(shift.field)))
+        const never = JSON.stringify(await as(person, path, body(NEVER)))
+        expect(answer.replaceAll(shift.field, NEVER), who).toBe(never)
+      }
+    }
+    // Not vacuous: whoever sees the column hears all of it.
+    expect(await heard(crew.builder)).toContain('Erkenci')
+
+    await own.edit(SEEN, { names: [{ option: 'fw', label: 'Kose' }], closed: ['sw'] })
+    for (const [who, person] of everybody) {
+      const view = dataIn(await as(person, `/views/${LOG}`)) as {
+        readonly lists: Readonly<Record<string, unknown>>
+      }
+      const text = JSON.stringify(view.lists)
+      expect(text, who).toContain('Kose')
+      expect(text, who).toContain('"active":false')
+      expect(text, who).not.toMatch(/keptBy|usedIn|filled/)
+    }
   })
 
   /**

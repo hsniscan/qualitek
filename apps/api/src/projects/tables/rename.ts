@@ -10,14 +10,15 @@ import type { EnteredName } from './before-scope.ts'
 import { changeTable, type TableRequest } from './flow.ts'
 import type { Asked } from './handlers.ts'
 import type { ColumnParams, RenameInput } from './input.ts'
+import { optionsPart, type UsesOf } from './options.ts'
 import { failureReply, refusalReply } from './outcomes.ts'
 import { createRemoval } from './removal.ts'
 
 /**
  * One column, of the definition the page speaks of: what it is, who sees it, how many records have it and whether it
- * can be taken away.
+ * can be taken away. Of one that takes an option also what can be done with those.
  */
-export const columnHandler = (logger: Logger) => {
+export const columnHandler = (logger: Logger, usesOf: UsesOf) => {
   const removalOf = createRemoval(logger)
   return async (
     tx: ScopedDb,
@@ -44,9 +45,12 @@ export const columnHandler = (logger: Logger) => {
         }),
       ),
     ])
+    const place = { projectId, versionId: baseVersionId, definition, compiled, view, field }
+    const options = type === 'choice' ? await optionsPart(tx, usesOf, place) : undefined
     return replyOk({
       ...{ field, label, type, ...(unit === undefined ? {} : { unit }) },
       ...{ isCustom, sees, filled, removal },
+      ...(options === undefined ? {} : { options }),
     })
   }
 }

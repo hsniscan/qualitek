@@ -28,6 +28,10 @@ export const PROJECT_BODIES: Readonly<Record<string, object>> = {
     ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
     ...{ field: 'number', label: 'Paint' },
   },
+  '/views/:viewId/columns/options': {
+    ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
+    ...{ field: 'number', names: [], added: ['North'], closed: [], opened: [] },
+  },
   '/views/:viewId/layout': {
     ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
     ...{ order: ['number'], hidden: [] },

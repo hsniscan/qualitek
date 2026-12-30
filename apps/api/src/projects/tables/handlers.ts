@@ -1,8 +1,10 @@
 // What the panel opens with, adding a column and taking a change back, inside the scope (decision 0031):
 // what each has of its own. The steps of those that write are in flow.ts, another name for a column in
-// rename.ts, a column that is taken away or comes back in archive.ts, the order of the columns in layout.ts.
+// rename.ts, a column that is taken away or comes back in archive.ts, the order of the columns in layout.ts, the
+// options of a list in options.ts.
 import { randomBytes } from 'node:crypto'
 import { definitionPatch, jsonEqual, type JsonObject, type JsonValue } from '@qualitek/definition'
+import { arr, get, str } from '@qualitek/definition/json'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import {
   archivedCount,
@@ -34,6 +36,7 @@ import {
   isAppliedChange,
   isColumnUsed,
   isOf,
+  isOptionUsed,
   tableOf,
   type ChangePlace,
   type StoredTable,
@@ -65,10 +68,13 @@ const REMEMBERED = 1000
 
 /** What was done, as the panel names it; null: nothing it can take back. */
 const DONE: Readonly<
-  Record<StoredTable['action'], 'add' | 'rename' | 'archive' | 'restore' | 'arrange' | null>
+  Record<
+    StoredTable['action'],
+    'add' | 'rename' | 'archive' | 'restore' | 'arrange' | 'options' | null
+  >
 > = {
   ...{ add_column: 'add', rename_column: 'rename' },
-  ...{ archive_column: 'archive', restore_column: 'restore' },
+  ...{ archive_column: 'archive', restore_column: 'restore', edit_options: 'options' },
   // a card says itself what can be taken back of it (card-layout.ts)
   ...{ arrange_columns: 'arrange', arrange_card: null, revert: null },
 }
@@ -78,6 +84,18 @@ interface UndoAsked {
   readonly view: string
   /** The change that wrote the definition in force. */
   readonly writer: StoredChange | undefined
+}
+
+/** The ids of the last options of the list a column shows: those that are added stand behind all others. */
+function lastOptions(
+  definition: JsonObject,
+  { type, field }: { readonly type: string; readonly field: string },
+  count: number,
+): readonly string[] {
+  const fields = get(get(get(definition, 'record_types'), type), 'fields')
+  const list = str(get(get(fields, field), 'options')) ?? ''
+  const items = arr(get(get(get(definition, 'option_lists'), list), 'items'))
+  return items.slice(items.length - count).flatMap((one) => str(get(one, 'id')) ?? [])
 }
 
 /** The last change, for the panel to name and to take back; null: it is of another table, or no such change. */
@@ -91,12 +109,18 @@ async function undoOf(
   const is = told === null ? null : DONE[told.action]
   if (told === null || is === null || !isOf(told, { view })) return null
   const change = { patchId: writer.id, is, at: writer.at.toISOString() }
-  // Everything but an added column goes back whatever was written: the values stay.
+  // Everything but an added column and an added option goes back whatever was written: the values stay.
   if (told.action === 'arrange_columns') return { ...change, counts: told.counts, isUsed: false }
   if (told.action === 'arrange_card' || told.action === 'revert') return null
+  const label = columnLabel(definition, told)
+  if (told.action === 'edit_options') {
+    const added = lastOptions(definition, told, told.counts.added)
+    const isUsed = added.length > 0 && (await isOptionUsed(tx, projectId, writer.id, added))
+    return { ...change, label, isUsed }
+  }
   return {
     ...change,
-    label: columnLabel(definition, told),
+    label,
     isUsed: is === 'add' && (await isColumnUsed(tx, projectId, writer.id, told)),
     ...(is === 'rename' ? { was: told.was ?? null } : {}),
   }

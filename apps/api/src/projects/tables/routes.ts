@@ -1,6 +1,6 @@
 // Changing a table of the project for everybody (decision 0031): what the panel shows when it opens, of one
 // column and of those that were taken away; adding a column, giving one another name, taking one away and
-// bringing it back; the order of the columns and which of them start hidden; and taking the last change back. The same of
+// bringing it back; the options of the list a column shows; the order of the columns and which of them start hidden; and taking the last change back. The same of
 // the card of a type (decision 0032, 7c): what it is begun from, arranging it, taking that back. For whoever may change the
 // roles; registered with projectRoute like every route inside a project.
 import type { Hono } from 'hono'
@@ -19,6 +19,7 @@ import {
   beforeCardLayout,
   beforeCardRevert,
   beforeLayout,
+  beforeOptions,
   beforeReading,
   beforeRename,
   beforeRestore,
@@ -38,6 +39,7 @@ import {
   validateArchive,
   validateCardLayout,
   validateLayout,
+  validateOptions,
   validateRename,
   validateRestore,
   validateTableRevert,
@@ -48,11 +50,13 @@ import {
   type ColumnParams,
   type DesignParams,
   type LayoutInput,
+  type OptionsInput,
   type RenameInput,
   type RestoreInput,
   type TableRevertInput,
 } from './input.ts'
 import { layoutHandler } from './layout.ts'
+import { optionsHandler, rememberOptionUses } from './options.ts'
 import { columnHandler, renameHandler } from './rename.ts'
 
 /**
@@ -79,6 +83,7 @@ interface Table {
 
 export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: TablesDeps): void {
   const passesNoChange = rememberOutdated()
+  const usesOf = rememberOptionUses()
   projectRoute<undefined, undefined, DesignParams, RolesAccess>(app, scoped, {
     method: 'get',
     path: '/views/:viewId/design',
@@ -108,7 +113,7 @@ export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: 
     params: columnParams,
     atOnce,
     beforeScope: beforeReading,
-    handler: columnHandler(deps.logger),
+    handler: columnHandler(deps.logger, usesOf),
   })
   projectRoute<RenameInput, EnteredName, Table, RolesAccess>(app, scoped, {
     method: 'post',
@@ -152,6 +157,17 @@ export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: 
     atOnce,
     beforeScope: beforeRestore(deps),
     handler: restoreHandler(deps.logger),
+  })
+  projectRoute<OptionsInput, Entered, Table, RolesAccess>(app, scoped, {
+    method: 'post',
+    path: '/views/:viewId/columns/options',
+    mode: 'write',
+    access: { kind: 'roles' },
+    params: viewParams,
+    validate: validateOptions,
+    atOnce,
+    beforeScope: beforeOptions(deps),
+    handler: optionsHandler(deps.logger, usesOf),
   })
   projectRoute<LayoutInput, Entered, Table, RolesAccess>(app, scoped, {
     method: 'post',
