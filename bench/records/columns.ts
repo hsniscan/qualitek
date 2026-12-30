@@ -7,7 +7,9 @@
  * a large import. Then another name for a column of the packages and for a link, with the page of each, which counts
  * the records that have it and asks whether it can be taken away. Then a column of the packages is taken away and comes
  * back, with the list of those that were, three of them (K32). Then a column of thirty options of its own, open to every
- * role outside the house that reads the welds (K53). Every run asks of a definition nobody has asked of before.
+ * role outside the house that reads the welds (K53). Then the options of lists (6b-4, K72), all of them given another name
+ * at once, for each is counted then: two hundred areas, which records of four types have, and three lists that stand beside
+ * a link or in the rows of a table of 100,000 records. Every run asks of a definition nobody has asked of before.
  */
 import { randomUUID } from 'node:crypto'
 import type { ScratchDatabase } from '../../db/src/testing/scratch.ts'
@@ -21,9 +23,48 @@ import { ask, middle } from './undo.ts'
 import type { Result } from './undo.ts'
 import type { World } from './world.ts'
 
+type Client = Awaited<ReturnType<ScratchDatabase['owner']>>
+
 const LIMIT = 1000
 const CHANGED = 10_000
 const VALUES = 10
+const AREAS = 200
+/** The column each list is changed from. */
+const LISTS = [
+  { name: 'areas', title: '200 seçenek, dört tablo', view: 'weld_log_grid', field: 'area' },
+  { name: 'results', title: 'acc_rej: 100.000 bağın ek alanında', view: 'weld_submit_grid', field: 'vt_result' },
+  { name: 'tests', title: 'pass_fail: 100.000 tablo satırında', view: 'wpqt_grid', field: 'decision' },
+] as const
+
+/** Records that have the options: an area in each of four types, a result beside 100,000 links and in 100,000 rows. */
+async function fillLists(client: Client, at: World, areas: readonly string[]): Promise<void> {
+  await client.query(
+    `update record set data = data || jsonb_build_object('area', ($2::text[])[1 + abs(hashtext(key)) % cardinality($2::text[])])
+      where project_id = $1 and type in ('weld', 'isometric', 'line', 'ncr')`,
+    [at.projectId, areas],
+  )
+  await client.query(
+    `insert into record_link (account_id, project_id, from_id, field, to_id, position, created_by)
+     select account_id, project_id, from_id, field, to_id, position + 100, created_by from record_link
+      where project_id = $1 and field = 'welds'
+        and from_id in (select id from record where project_id = $1 and type = 'ndt_report') limit 30000`,
+    [at.projectId],
+  )
+  const { rowCount } = await client.query(
+    `update record_link l set through = jsonb_build_object('result', case when hashtext(l.id::text) % 10 = 0 then 'rej' else 'acc' end,
+                                                         'film_no', 'F-' || l.position)
+       from record r where r.id = l.from_id and r.type = 'ndt_report' and l.project_id = $1 and l.field = 'welds'`,
+    [at.projectId],
+  )
+  if (rowCount !== 100_000) throw new Error(`${String(rowCount)} links with a result`)
+  await client.query(
+    `insert into record_row (account_id, project_id, record_id, field, row_key, position, data, created_by)
+     select r.account_id, r.project_id, r.id, 'test_results', n::text, n,
+            jsonb_build_object('test', 'T' || n, 'result', case when n % 10 = 0 then 'fail' else 'pass' end), r.created_by
+       from record r, generate_series(1, 1000) n where r.project_id = $1 and r.type = 'pqr'`,
+    [at.projectId],
+  )
+}
 
 export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: number): Promise<readonly Result[]> {
   const harness = await createDbHarness(db)
@@ -50,6 +91,7 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       ...['opened', 'asked', 'added', 'openedAgain', 'undone', 'page', 'linkPage', 'nameAsked', 'renamed', 'nameUndone'],
       ...['freePage', 'awayAsked', 'away', 'list', 'backAsked', 'back', 'backUndone'],
       ...['kindAsked', 'kindAdded', 'kindUndone'],
+      ...LISTS.flatMap(({ name }) => ['Page', 'Asked', 'Saved', 'Undone'].map((step) => `${name}${step}`)),
     ].map((name): [string, number[]] => [name, []]),
   ) as Record<string, number[]>
   const timed = async (name: string, status: number, path: string, body?: object): Promise<unknown> => {
@@ -58,6 +100,38 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
     times[name]?.push(performance.now() - start)
     if (answer.status !== status) throw new Error(`${name}: ${String(answer.status)}`)
     return answer.data
+  }
+  /** The same of another table. */
+  const timedIn = async (table: string, name: string, status: number, path: string, body?: object): Promise<unknown> => {
+    const start = performance.now()
+    const url = `/api/projects/${at.projectId}/views/${table}${path}`
+    const answer = await ask(address, me, url, body === undefined ? undefined : { person: me.id, ...body })
+    times[name]?.push(performance.now() - start)
+    if (answer.status !== status) throw new Error(`${name}: ${String(answer.status)}`)
+    return answer.data
+  }
+  /** Every option of the list is given another name, one is added, and all of it is taken back. */
+  const editOptions = async (run: number): Promise<void> => {
+    for (const { name, view: table, field } of LISTS) {
+      const baseVersionId = await versionNow()
+      const query = `?person=${me.id}&baseVersionId=${baseVersionId}`
+      const page = (await timedIn(table, `${name}Page`, 200, `/columns/${field}${query}`)) as {
+        options: { items: readonly { id: string }[] }
+      }
+      const { items } = page.options
+      const names = items.map(({ id }, i) => ({ option: id, label: `${name} ${String(run)} ${String(i)}` }))
+      const added = items.length < AREAS ? [`${name} more ${String(run)}`] : []
+      const sent = { id: randomUUID(), baseVersionId, field, names, added, closed: [], opened: [] }
+      const { effect } = (await timedIn(table, `${name}Asked`, 200, '/columns/options', { ...sent, confirmed: false })) as {
+        effect: { renamed: readonly { filled: number }[] }
+      }
+      if (effect.renamed.length !== items.length) throw new Error(`${name}: not all have another name`)
+      if (effect.renamed.every(({ filled }) => filled === 0)) throw new Error(`${name}: no record has an option`)
+      await timedIn(table, `${name}Saved`, 201, '/columns/options', { ...sent, confirmed: true })
+      // whether an option that was added is written anywhere is asked of all that was changed since
+      if (name === 'results') await changeMany(run)
+      await timedIn(table, `${name}Undone`, 201, '/columns/revert', { id: randomUUID(), patchId: sent.id })
+    }
   }
   const versionNow = async (): Promise<string> =>
     ((await timed('unmeasured', 200, design)) as { baseVersionId: string }).baseVersionId
@@ -87,15 +161,33 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
         [at.accountId, at.projectId, at.me, operation, CHANGED, VALUES, (run % 8) * CHANGED],
       )
     })
-  /** So that the next run looks at its own: the question goes a minute back. */
+  /**
+   * So that the next run looks at its own: the question goes a minute back. And more is changed here than a project may
+   * in a day, so the changes of before are of yesterday; a decided one is frozen everywhere but in this throwaway database.
+   */
   const letTimePass = (): Promise<unknown> =>
-    withClient(db.owner, (client) =>
-      client.query(`update record set updated_at = updated_at - interval '1 hour' where updated_at > now() - interval '1 hour'`),
-    )
+    withClient(db.owner, async (client) => {
+      await client.query(
+        `update record set updated_at = updated_at - interval '1 hour' where updated_at > now() - interval '1 hour'`,
+      )
+      await client.query('alter table definition_patch disable trigger definition_patch_frozen_when_decided')
+      await client.query(`update definition_patch set created_at = created_at - interval '1 day' where base_version_id is not null`)
+      await client.query('alter table definition_patch enable always trigger definition_patch_frozen_when_decided')
+    })
   try {
     // the records of the bench were written a moment ago, all of them
     await letTimePass()
-    await withClient(db.owner, (client) => client.query('vacuum analyze record'))
+    const base = { baseVersionId: await versionNow(), field: 'area', names: [], closed: [], opened: [] }
+    const added = Array.from({ length: AREAS - 3 }, (_v, n) => `Area ${String(n + 4)}`)
+    await timed('unmeasured', 201, '/columns/options', { ...base, id: randomUUID(), added, confirmed: true })
+    const page = (await timed('unmeasured', 200, `/columns/area?person=${me.id}&baseVersionId=${await versionNow()}`)) as {
+      options: { items: readonly { id: string }[] }
+    }
+    const areas = page.options.items.map(({ id }) => id)
+    await withClient(db.owner, async (client) => {
+      await fillLists(client, at, areas)
+      await client.query('vacuum analyze record, record_link, record_row')
+    })
     for (const field of ['noi_no', 'noi_result']) await move('unmeasured', 'archive', field)
     for (let i = 0; i < runs; i += 1) {
       const { baseVersionId } = (await timed('opened', 200, design)) as { baseVersionId: string }
@@ -138,6 +230,8 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       await timed('kindAdded', 201, '/columns', { ...kind, open, confirmed: true })
       await timed('kindUndone', 201, '/columns/revert', { id: randomUUID(), patchId: kind.id })
       await letTimePass()
+      await editOptions(i)
+      await letTimePass()
     }
     const line = (name: string, of: string): Result => ({ name, ...middle(times[of] ?? []), limit: LIMIT })
     const since = `${String(CHANGED)} kayıt değişmişken`
@@ -162,6 +256,12 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       line('Sütun. Kendi listesiyle, etkisi', 'kindAsked'),
       line('Sütun. Kendi listesiyle ve dış rollere açık, eklenmesi', 'kindAdded'),
       line('Sütun. Kendi listesiyle, geri alınması', 'kindUndone'),
+      ...LISTS.flatMap(({ name, title }) => [
+        line(`Seçenek. ${title}, sayfası`, `${name}Page`),
+        line(`Seçenek. ${title}, özeti`, `${name}Asked`),
+        line(`Seçenek. ${title}, kaydı`, `${name}Saved`),
+        line(`Seçenek. ${title}, geri alınması${name === 'results' ? `, ${since}` : ''}`, `${name}Undone`),
+      ]),
     ]
   } finally {
     await close()

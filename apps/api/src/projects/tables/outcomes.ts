@@ -8,13 +8,16 @@ import type {
   ColumnEffect,
   NotClosable,
   NotRemovable,
+  OptionsEffect,
   RenameEffect,
   StandingEffect,
   TableRefusal,
   TableRefusalCode,
 } from '@qualitek/engine'
 import type { ProjectErrorReply } from '../project-reply.ts'
+import type { Label } from '../roles/labels.ts'
 import type { FailureOf } from '../roles/outcomes.ts'
+import type { KeptBy } from './removal.ts'
 
 /** What app_definition_activate_table answers besides what the lock has answered already. */
 export const ACTIVATE_FAILURES = [
@@ -22,6 +25,7 @@ export const ACTIVATE_FAILURES = [
   'not_found',
   'forbidden',
   'column_in_use',
+  'option_in_use',
   // A fault of this server or of the database, never of the person who asks.
   'invalid_patch',
 ] as const
@@ -62,6 +66,7 @@ export const FAILURE_ANSWERS: Readonly<Record<TableFailure, Answer>> = {
   table_full: answer(409, 'table_full'),
   column_not_removable: answer(409, 'column_not_removable'),
   column_in_use: answer(409, 'column_in_use'),
+  option_in_use: answer(409, 'option_in_use'),
   option_name_taken: answer(409, 'option_name_taken'),
   option_not_closable: answer(409, 'option_not_closable'),
   options_full: answer(409, 'options_full'),
@@ -97,9 +102,25 @@ export function refusalReply(refusal: TableRefusal): ProjectErrorReply {
   }
 }
 
+/** Of the options of a list (options.ts): the engine's, with the numbers of the records and the names of the places. */
+export interface OptionsTold extends Pick<
+  OptionsEffect,
+  'kind' | 'added' | 'onlyNames' | 'tables' | 'ruleTables'
+> {
+  readonly renamed: readonly {
+    readonly was: Label
+    readonly label: Label
+    readonly filled: number
+    readonly usedIn: readonly KeptBy[]
+    readonly losesShort?: Label
+  }[]
+  readonly closed: readonly { readonly label: Label; readonly filled: number }[]
+  readonly opened: readonly Label[]
+}
+
 /** What a change would do, as the engine says it. */
 export type TableEffect =
-  ColumnEffect | RenameEffect | StandingEffect | ArrangeEffect | ArrangeCardEffect
+  ColumnEffect | RenameEffect | StandingEffect | ArrangeEffect | ArrangeCardEffect | OptionsTold
 /** 200 without an agreement. Nothing is written. */
 export const effectData = (effect: TableEffect, endsInstallUndo: boolean): object => ({
   result: 'effect',
@@ -110,8 +131,8 @@ export interface Applied {
   readonly id: string
   readonly versionId: string
   /**
-   * The column that was added, renamed, taken away, brought back, or of the change that was taken back; undefined, and
-   * not in the answer: the change is of the whole table or of a card.
+   * The column that was added, renamed, taken away, brought back, whose options were changed, or of the change that was
+   * taken back; undefined, and not in the answer: the change is of the whole table or of a card.
    */
   readonly field: string | undefined
   readonly at: Date

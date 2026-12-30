@@ -2,7 +2,7 @@
 // id for the field or the arrangement, a place in the definition or a part of a definition is an unknown key, and that is refused.
 // The column itself is checked by the engine (parseNewColumn), after the limit of the person.
 import type { JsonValue } from '@qualitek/definition'
-import { CARD_LIMITS, type OpenColumn } from '@qualitek/engine'
+import { CARD_LIMITS, MAX_LISTED, type EditOptions, type OpenColumn } from '@qualitek/engine'
 import { typeParams, type OneType } from '../../records/record-params.ts'
 import { parseId } from '../ids.ts'
 import type { Validated } from '../project-route.ts'
@@ -65,6 +65,16 @@ export interface LayoutInput extends Asking {
   readonly hidden: readonly string[]
   /** Which of them the person took hold of: for the words of the summary, never kept. */
   readonly taken: readonly string[]
+  readonly confirmed: boolean
+}
+
+/**
+ * What is done with the options of the list the column shows. The list is not named: which one it is the definition
+ * says, and no id is taken for an option that is added.
+ */
+export interface OptionsInput extends Asking, Omit<EditOptions, 'view'> {
+  readonly id: string
+  readonly baseVersionId: string
   readonly confirmed: boolean
 }
 
@@ -223,6 +233,46 @@ export function validateLayout(body: Record<string, unknown>): Validated<LayoutI
   if (!isNames(hidden)) return invalid('hidden')
   if (!isNames(taken)) return invalid('taken')
   return isStrange(others) ? invalid('?') : { ok: true, value: { ...rest, order, hidden, taken } }
+}
+
+const isListed = (value: unknown): value is readonly unknown[] =>
+  Array.isArray(value) && value.length <= MAX_LISTED
+
+/** Every name without what stands around it, so that the same names are the same request. */
+function namesOf(all: readonly unknown[], at: string): Validated<readonly string[]> {
+  const fields = all.flatMap((one, i) =>
+    typeof one === 'string' ? [] : [{ field: `${at}.${String(i)}`, rule: 'type' }],
+  )
+  if (fields.length > 0) return { ok: false, fields }
+  return { ok: true, value: all.filter((one) => typeof one === 'string').map((one) => one.trim()) }
+}
+const isNamed = (
+  value: unknown,
+): value is { readonly option: string; readonly label?: unknown } => {
+  if (typeof value !== 'object' || value === null) return false
+  const { option, ...others } = value as Record<string, unknown>
+  return typeof option === 'string' && Object.keys(others).every((key) => key === 'label')
+}
+
+export function validateOptions(body: Record<string, unknown>): Validated<OptionsInput> {
+  const asked = named(body)
+  if (!asked.ok) return asked
+  const { others, ...rest } = asked.value
+  const { names: sent, added: sentNew, closed, opened, ...strange } = others
+  if (!isListed(sent) || !sent.every(isNamed)) return invalid('names')
+  if (!isListed(sentNew)) return invalid('added')
+  if (!isListed(closed) || !isNames(closed)) return invalid('closed')
+  if (!isListed(opened) || !isNames(opened)) return invalid('opened')
+  if (isStrange(strange)) return invalid('?')
+  const labels = namesOf(
+    sent.map(({ label }) => label),
+    'names',
+  )
+  if (!labels.ok) return labels
+  const added = namesOf(sentNew, 'added')
+  if (!added.ok) return added
+  const names = sent.map(({ option }, i) => ({ option, label: labels.value[i] ?? '' }))
+  return { ok: true, value: { ...rest, names, added: added.value, closed, opened } }
 }
 
 /**

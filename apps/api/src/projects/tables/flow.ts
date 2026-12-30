@@ -51,10 +51,12 @@ export interface Prepared {
   readonly definition: JsonObject
   readonly patch: unknown
   readonly told: StoredTable
-  /** Null when a change is taken back: that is not asked about first. */
+  /** Null when nobody asks for it: a change that is taken back, and one that is agreed to where it takes counting. */
   readonly effect: TableEffect | null
   /** Whether the person, with the roles they have under the lock, may do it; left out: whoever gets there may. */
   readonly check?: (person: AccessPerson) => TableRefused | null
+  /** What the records say against it, asked under the lock: nobody writes one meanwhile. Left out: nothing. */
+  readonly checkRecords?: () => Promise<ProjectErrorReply | null>
 }
 
 /** One request inside its scope. */
@@ -117,7 +119,7 @@ function refuse({ logger, scope, id }: TableRequest, refusal: TableRefused): Pro
 async function checkLocked(
   request: TableRequest,
   work: TableWork,
-  { baseId, check }: Prepared,
+  { baseId, check, checkRecords }: Prepared,
 ): Promise<ProjectReply | null> {
   const { tx, scope } = request
   const lock = await lockDefinition(tx, callerOf(request))
@@ -129,9 +131,9 @@ async function checkLocked(
   // Whether somebody has filled a column that is taken back while this request waited, the database asks
   // when it puts the change in force: under this lock, when nobody writes a record.
   if (lock.definitionId !== baseId) return failureReply(work.stale)
-  if (check === undefined) return null
-  const refusal = check(await readPerson(tx, scope, lock.level))
-  return refusal === null ? null : refuse(request, refusal)
+  const refusal = check === undefined ? null : check(await readPerson(tx, scope, lock.level))
+  if (refusal !== null) return refuse(request, refusal)
+  return checkRecords === undefined ? null : checkRecords()
 }
 
 async function write(

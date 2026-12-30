@@ -60,7 +60,17 @@ describe('what a patch says', () => {
     expect(tableOf({ ...PATCH, told: { ...at, action: 'revert' } })).toEqual({
       ...{ ...at, action: 'revert' },
     })
+    const options = {
+      ...{ ...at, action: 'edit_options', field: 'kind' },
+      asked: { names: [{ option: 'a', label: 'A' }], added: ['B'], closed: [], opened: ['c'] },
+      counts: { renamed: 1, added: 1, closed: 0, opened: 1 },
+    }
+    expect(tableOf({ ...PATCH, told: options })).toEqual(options)
     const wrong = [
+      { ...options, field: undefined },
+      { ...options, asked: { ...options.asked, names: ['a'] } },
+      { ...options, asked: { ...options.asked, closed: undefined } },
+      { ...options, counts: { ...options.counts, opened: undefined } },
       ...['add_column', 'rename_column', 'archive_column', 'restore_column'].map((action) => ({
         ...{ ...at, action },
       })),
@@ -83,15 +93,22 @@ describe('what a patch says', () => {
       told(ofCard),
       told({ action: 'revert', type: 'sample' }),
       told(PATCH.told as object),
+      told({
+        ...{ ...view, action: 'edit_options', type: 'sample', field: 'kind' },
+        asked: { names: [], added: [], closed: ['a'], opened: [] },
+        counts: { renamed: 0, added: 0, closed: 1, opened: 0 },
+      }),
       told({ action: 'revert', type: 'sample', ...view }),
     ]
-    expect(all.map((one) => isOf(one, card))).toEqual([true, true, false, false])
-    expect(all.map((one) => isOf(one, view))).toEqual([false, false, true, true])
+    expect(all.map((one) => isOf(one, card))).toEqual([true, true, false, false, false])
+    expect(all.map((one) => isOf(one, view))).toEqual([false, false, true, true, true])
     for (const one of all) {
       expect(isOf(one, { card: 'other' })).toBe(false)
       expect(isOf(one, { view: 'other_grid' })).toBe(false)
     }
-    expect(all.map(fieldOf)).toEqual([undefined, undefined, 'field_0123456789ab', undefined])
+    expect(all.map(fieldOf)).toEqual([
+      ...[undefined, undefined, 'field_0123456789ab', 'kind', undefined],
+    ])
   })
 
   it('can be taken back when it is applied on a version, and about a table', () => {
@@ -108,6 +125,7 @@ describe('the function that puts a change in force', () => {
   }
   it('answers in the words that are listed', async () => {
     expect(await answered([{ outcome: 'column_in_use' }])).toBe('column_in_use')
+    expect(await answered([{ outcome: 'option_in_use' }])).toBe('option_in_use')
     await expect(answered([{ outcome: 'done' }])).rejects.toThrow(DatabaseContractError)
     await expect(answered([])).rejects.toThrow(DatabaseContractError)
   })

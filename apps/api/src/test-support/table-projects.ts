@@ -120,6 +120,11 @@ export interface Designer {
   /** Those that must go through. */
   readonly archive: (field: string, view?: string) => Promise<Change>
   readonly restore: (field: string, over?: object, view?: string) => Promise<Change>
+  /** What the options of the list a column shows are changed with; what `what` leaves out is empty. */
+  readonly editing: (field: string, what: object, over?: object) => Promise<Asked>
+  readonly sendOptions: (body: object, view?: string) => Promise<Answer>
+  /** One that must go through. */
+  readonly edit: (field: string, what: object, view?: string) => Promise<Change>
   /** The arrangement for everybody: what the table has now, but for what `over` says. */
   readonly arranging: (over?: object, view?: string) => Promise<Asked>
   readonly sendLayout: (body: object, view?: string) => Promise<Answer>
@@ -154,6 +159,10 @@ export function designer(
     at(`/views/${view}/columns/archive`, sent)
   const sendRestore: Designer['sendRestore'] = (sent, view = LOG) =>
     at(`/views/${view}/columns/restore`, sent)
+  const editing: Designer['editing'] = (field, what, over = {}) =>
+    asked({ field, names: [], added: [], closed: [], opened: [], ...what }, over)
+  const sendOptions: Designer['sendOptions'] = (sent, view = LOG) =>
+    at(`/views/${view}/columns/options`, sent)
   const arranging: Designer['arranging'] = async (over = {}, view = LOG) => {
     const { columns, hidden } = dataIn(await design(view))['layout'] as Layout
     const order = columns.flatMap(({ path, frozen }) => (frozen === true ? [] : [path]))
@@ -177,6 +186,10 @@ export function designer(
       dataIn(await sendArchive(await moving(field), view))['change'] as Change,
     restore: async (field, over, view) =>
       dataIn(await sendRestore(await moving(field, over), view))['change'] as Change,
+    editing,
+    sendOptions,
+    edit: async (field, what, view) =>
+      dataIn(await sendOptions(await editing(field, what), view))['change'] as Change,
     arranging,
     sendLayout,
     arrange: async (over, view) =>
