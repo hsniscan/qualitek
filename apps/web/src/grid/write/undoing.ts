@@ -480,8 +480,8 @@ function reverted(
     ...{ spots: done, at: now, turn: end },
   }
   // The server reads the row while it still holds it: what it has then is of this undoing. When the answer comes only
-  // the second time, somebody else may have been there since.
-  const isMade = operationId !== null && replayed !== true && done.length > 0
+  // the second time, somebody else may have been there since, unless it is the very next version.
+  const isMade = operationId !== null && (replayed !== true || isExact) && done.length > 0
   const own =
     row !== null && isMade
       ? withOwnChange(state.own, {

@@ -333,11 +333,13 @@ class Finger {
     touch(numberCell(this.#one(rows)))
     this.#trail.push(`a touch on a row: ${this.#record() ?? 'none'}`)
   }
-  fill(): void {
+  fill(
+    name = this.#one(NAMES),
+    text = this.#one(TEXTS[name]),
+    end = this.#one(['Tamam', 'Tamam', 'twice', 'beside', 'back', 'Vazgeç', 'next'] as const),
+  ): void {
     const record = this.#record()
     if (record === null) return
-    const name = this.#one(NAMES)
-    const text = this.#one(TEXTS[name])
     const before = this.#row()[name]
     clockOfPage.later()
     openField(name)
@@ -345,7 +347,6 @@ class Finger {
     // The same text once more is none, as far as a box can tell.
     const isTyped = box()?.value !== text
     typeInto(text)
-    const end = this.#one(['Tamam', 'Tamam', 'twice', 'beside', 'back', 'Vazgeç', 'next'] as const)
     this.#trail.push(`${record}: ${name} ${text}, ${end}`)
     if (end === 'back') {
       const how = this.#one(BACK_WAYS)
@@ -381,6 +382,27 @@ class Finger {
     if (isDropped && isGiven && now.text === String(this.#tallOf(this.#row()['Bölge'].text))) return
     if (isDropped ? !before.isRefused && now.text !== before.text : now.text !== text)
       this.#fail(`${name}: "${now.text}" stands there`)
+  }
+  /** Two rows with one number: by chance they come together too seldom. */
+  async sameTwice(): Promise<void> {
+    for (let row = 0; row < 2; row += 1) {
+      this.add()
+      this.#look()
+      for (const [name, text] of [
+        ['Bölge', 'B-1'],
+        ['Ağaç no', 'W01'],
+        ['Tür', 'Meşe'],
+      ] as const) {
+        this.fill(name, text, 'Tamam')
+        await settle()
+        this.#look()
+      }
+      this.save()
+      this.#look()
+      await settle()
+      this.#look()
+    }
+    if (this.counts.taken === 0) this.#fail('nobody has said that the number is taken')
   }
   #type(record: string, name: Name): void {
     this.#begun.add(record)
@@ -617,14 +639,20 @@ describe('a row on the page of a phone is saved as it was seen, once, or it is s
   const total = {
     ...{ saved: 0, twice: 0, back: 0, loaded: 0, dropped: 0, stayed: 0, linked: 0, taken: 0 },
   }
-  it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
+  const run = async (seed: number, begin: (finger: Finger) => Promise<void>): Promise<void> => {
     const finger = new Finger(dice(seed))
     await finger.open()
+    await begin(finger)
     for (let i = 0; i < STEPS; i += 1) await finger.step()
     await finger.finish()
     for (const name of Object.keys(total) as (keyof typeof total)[])
       total[name] += finger.counts[name]
-  })
+  }
+  it.each(SEEDS)('whatever happens meanwhile (%i)', (seed) => run(seed, () => Promise.resolve()))
+  it.each(SEEDS.filter((_, i) => i % 4 === 0))(
+    'whatever happens after a number was taken (%i)',
+    (seed) => run(seed, (finger) => finger.sameTwice()),
+  )
   // A few of them alone need not come across everything.
   it.skipIf(SEEDS.length < 16)('and all of that has happened', () => {
     if (total.saved < SEEDS.length || Object.values(total).includes(0))

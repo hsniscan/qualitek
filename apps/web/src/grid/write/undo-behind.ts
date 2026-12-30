@@ -14,6 +14,8 @@ export const versionBefore = (
   Math.max(
     knownIn(state.rows, record, view)?.version ?? 0,
     ...state.queue.filter((one) => one.record === record).map(({ version }) => version ?? 0),
+    // After the rights have changed no row is known, but what they have written themselves is.
+    ...state.own.filter((one) => one.record === record).map(({ version }) => version),
   )
 
 /** What was typed behind an undoing, once it has its answer. `isExact`: nobody else has written meanwhile. */
