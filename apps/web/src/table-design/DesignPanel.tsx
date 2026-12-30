@@ -154,10 +154,10 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
       page === 'lists' || page === 'options' ? null : from === LISTS ? (row ?? box) : (box ?? row)
     ;(first ?? titleRef.current)?.focus()
     // Whoever opens a name mostly types another one.
-    if (opened !== null && opened.name === opened.given) box?.select()
+    if (page !== 'options' && opened !== null && opened.name === opened.given) box?.select()
   }, [turn, isClosed, run])
   // Somebody else has given it another name: who was about to type over the old one types over this one.
-  const untouched = column === null || column.isTouched ? null : column.given
+  const untouched = column === null || column.isTouched || stage === 'options' ? null : column.given
   useEffect(() => {
     const box = stepRef.current?.querySelector<HTMLInputElement>('input[type="text"]')
     if (untouched !== null && box != null && box === document.activeElement) box.select()

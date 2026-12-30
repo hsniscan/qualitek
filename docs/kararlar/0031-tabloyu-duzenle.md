@@ -1097,8 +1097,8 @@ Dosyalar: `OptionsPart.tsx` (sütun sayfasındaki kutu), `OptionsPage.tsx`, `Opt
 | **Yalnız ad** | "Kapat" ve "Seçenek ekle" çizilmez: "Bu listenin her seçeneği için ayrı bilgi tutuluyor. Burada yalnız adları değişir." / "Separate information is kept for each option of this list. Only the names can be changed here." |
 | **Kural uyarısı** | Listenin `ruleTables` değeri boş değilse her yeni satırın altında ve özette bir kez: "Yeni seçeneği yalnız bütün seçeneklere uyan kurallar kapsar. Başka kural gerekiyorsa “NDT rules” tablosuna satır ekleyin." / "Only rules that apply to every option cover the new one. If it needs another rule, add a row to “NDT rules”." |
 | **Özet** | "Adı değişenler" / "Renamed": "Area 01 → Tank sahası", "1.204 kayıtta yeni adıyla okunur." / "1,204 records will show the new name."; "Eklenen" / "Added"; "Kapanan" / "Turned off": "810 kayıtta yazılı, orada okunmaya devam eder. Yeni kayıtta seçilemez. İstediğiniz zaman yeniden açabilirsiniz." / "810 records use it and will still show it. New records cannot use it. You can turn it on again at any time."; "Açılan" / "Turned on": "Yeni kayıtta yeniden seçilebilir." / "New records can use it again."; "Değişen tablolar" / "Tables that change"; "Girilmiş hiçbir bilgi silinmez." / "Nothing that was entered is deleted." Adı değişen seçenek bir kuralda, göstergede ya da süzgeçte anılıyorsa: "Şurada da kullanılıyor: …" / "Also used in: …"; kısa adı varsa "Kısa adı (RT) kalkar." / "Its short name (RT) goes." Yalnız adı değişen listede sayı yerine "Sütun başlıklarında yeni adıyla okunur." / "Column headings will show the new name." Sayı 0 ise "Hiçbir kayıtta yazılı değil." / "No record uses it." Boş bölüm çizilmez |
-| **Düğmeler** | "Vazgeç", "Devam"; özette "Geri dön", "Herkes için kaydet" / "Save for everyone" |
-| **Şerit** | "“Area” sütununun seçenekleri değişti." / "The options of “Area” were changed." ve "Geri al"; eklenen seçenek kullanılmışsa düğme yerine `option_in_use` cümlesi. Geri alınınca "“Area” sütununun seçenekleri eski haline döndü." / "The options of “Area” are as they were." |
+| **Düğmeler** | "Vazgeç", "Devam"; özette "Geri dön", "Herkes için kaydet" / "Save for everybody" |
+| **Şerit** | "“Area” sütununun seçenekleri değişti." / "The options of “Area” were changed." ve "Geri al"; eklenen seçenek kullanılmışsa düğme yerine `option_in_use` cümlesi. Açılan seçenek o arada bir kural satırına yazıldıysa (`undo.isKept`, geri almada `option_not_closable`) düğme yerine "Açtığınız seçenek kural tablosunda kullanılıyor, bu yüzden geri alınamaz." / "The option you turned on is used in a rule table, so this cannot be undone."; ikisi birdense eklenenin cümlesi yazılır. Geri alınınca "“Area” sütununun seçenekleri eski haline döndü." / "The options of “Area” are as they were." |
 
 Tanım bu arada değiştiyse özet yenilenir; taslakta artık bulunmayan seçenek düşer ve söylenir. Yazılan kaybolmaz, kapatırken sorulur (`isKept`). Kişinin gördüğü ad ekranın dilindekidir; kutuya dokunulmadıysa öteki dildeki ad değişmez.
 
@@ -1121,25 +1121,25 @@ Testler: `options-draft.test.ts`, `options-run.test.ts`, `options-pages.test.tsx
 
 ### 6b-4'ün kabul ölçütleri
 
-- [ ] **K54** Ad değişir, seçenek eklenir, kapatılır ve açılır; dördü tek kaydetmede birlikte gider. Onaysız istek hiçbir şey yazmaz; aynı istek iki kez uygulanmaz.
-- [ ] **K55** Yeni seçenek hücrede, formda ve süzgeçte listenin sonundadır; kapatılıp açılan yerine döner.
-- [ ] **K56** Kapalı seçenek eski kayıtta adıyla okunur, kaydın başka alanı düzenlenince kalır; yeni kayıtta, başka hücrede ve elle atılmış istekte seçilemez.
-- [ ] **K57** Seçeneğin anıldığı her yer türü için bir ret testi vardır; ret bütün yerleri adıyla söyler. Kural tablosunda kuralın aradığı alanda yazılı seçenek kapatılamaz, onay beklerken yazılsa da (karar 180). Şemaya yeni yer girince test düşer.
-- [ ] **K58** Başka listedeki aynı kimlik ve aynı adlı alan seçeneğin kapatılmasını engellemez.
-- [ ] **K59** Liste kullanan bütün tablolarda birlikte değişir; özet bu tabloları ve her seçenek için doğru kayıt sayısını yazar (çok seçenekli, grup, bağ ve tablo içindeki alan; iki alanda duran kayıt bir kez).
-- [ ] **K60** Üstünde alan grubu ya da sabit satırlı tablo kurulu listenin yalnız adları değişir; ötekiler sunucuda ve veri tabanında reddedilir.
-- [ ] **K61** Son açık seçenek kapatılamaz; 200 sınırı yalnız eklemeyi durdurur.
-- [ ] **K62** Açık ya da kapalı bir seçenekle aynı görünen ad reddedilir; iki ad aynı kaydetmede yer değiştirebilir. "Butt weld (BW)" varken "BW" ve "Butt weld" eklenemez. Dokunulmayan seçeneğin iki dildeki adı değişmez; adı değişenin `short` değeri kalmaz.
-- [ ] **K63** Kendi yazılan liste aynı yoldan düzenlenir, adı hiçbir cevapta geçmez, seçilecek listelerde yine çıkmaz.
-- [ ] **K64** Kural tablosunda kullanılan listeye eklenince uyarı satırın altında ve özette görünür.
-- [ ] **K65** Sütunu görmeyen rol değişiklikten hiçbir cevapta haber almaz. Rolleri değiştiremeyen kişi iki rotada da reddedilir.
-- [ ] **K66** Özetten sonra tanım değiştiyse kaydedilmez, özet yenilenir ve yazılan durur.
-- [ ] **K67** Geri alma, eklenen seçenek hiç yazılmadıysa dört değişikliği birlikte alır; yazıldıysa `option_in_use` (değer silinse, kayıt çöpte olsa, bağın ek alanında dursa da; geri alma beklerken yazılırsa da).
-- [ ] **K68** Göç işlevi tarifin dışındaki her farkı `invalid_patch` ile geri çevirir: iki liste, silinen ya da yeri değişen öğe, değişen kimlik, `color` ya da `order`, ortaya eklenen öğe, listenin adı, başka bölümde fark.
-- [ ] **K69** `settings.` ile başlayan varsayılanı iki doğrulayıcı da reddeder; hazır ve yayımlanmış bütün paketler geçmeyi sürdürür.
-- [ ] **K70** Açık pencere kilitlenmez ve yeni seçenekleri gösterir; kapalı seçenek yeni satıra taşınmaz.
-- [ ] **K71** Hiçbir kayıt, rol, hak ve başka liste değişmez.
-- [ ] **K72** Ekran klavyeyle ve telefonda (375) kullanılır; basınca panel 0,2 saniyede tepki verir; sayfanın cevabı, özet ve kaydetme 1 saniyenin altındadır (100.000 kayıt).
+- [x] **K54** Ad değişir, seçenek eklenir, kapatılır ve açılır; dördü tek kaydetmede birlikte gider. Onaysız istek hiçbir şey yazmaz; aynı istek iki kez uygulanmaz. (`options.db.test.ts`, `db/tests/table-options.test.ts`, `options-run.test.ts`, `e2e/tests/table-options.spec.ts`)
+- [x] **K55** Yeni seçenek hücrede, formda ve süzgeçte listenin sonundadır; kapatılıp açılan yerine döner. (hücre ve süzgeç `e2e/tests/table-options.spec.ts`; form `modules/table-renewed.test.tsx`)
+- [x] **K56** Kapalı seçenek eski kayıtta adıyla okunur, kaydın başka alanı düzenlenince kalır; yeni kayıtta, başka hücrede ve elle atılmış istekte seçilemez. (`options.db.test.ts`, `e2e/tests/table-options.spec.ts`)
+- [x] **K57** Seçeneğin anıldığı her yer türü için bir ret testi vardır; ret bütün yerleri adıyla söyler. Kural tablosunda kuralın aradığı alanda yazılı seçenek kapatılamaz, onay beklerken yazılsa da (karar 180). Şemaya yeni yer girince test düşer. (`tests/tables/option-places.test.ts`, `options.db.test.ts`)
+- [x] **K58** Başka listedeki aynı kimlik ve aynı adlı alan seçeneğin kapatılmasını engellemez. (motorun `tests/tables/option-places.test.ts` ve `options.test.ts` testleri)
+- [x] **K59** Liste kullanan bütün tablolarda birlikte değişir; özet bu tabloları ve her seçenek için doğru kayıt sayısını yazar (çok seçenekli, grup, bağ ve tablo içindeki alan; iki alanda duran kayıt bir kez). (`options.db.test.ts`, `e2e/tests/table-options.spec.ts`)
+- [x] **K60** Üstünde alan grubu ya da sabit satırlı tablo kurulu listenin yalnız adları değişir; ötekiler sunucuda ve veri tabanında reddedilir. (`tests/tables/options.test.ts`, `options.db.test.ts`, `db/tests/table-options.test.ts`)
+- [x] **K61** Son açık seçenek kapatılamaz; 200 sınırı yalnız eklemeyi durdurur. (`tests/tables/options.test.ts`, `options.db.test.ts`, `db/tests/table-options.test.ts`)
+- [x] **K62** Açık ya da kapalı bir seçenekle aynı görünen ad reddedilir; iki ad aynı kaydetmede yer değiştirebilir. "Butt weld (BW)" varken "BW" ve "Butt weld" eklenemez. Dokunulmayan seçeneğin iki dildeki adı değişmez; adı değişenin `short` değeri kalmaz. (`tests/tables/options.test.ts`, `ready-options.test.ts`)
+- [x] **K63** Kendi yazılan liste aynı yoldan düzenlenir, adı hiçbir cevapta geçmez, seçilecek listelerde yine çıkmaz. (`tests/tables/options.test.ts`, `options.db.test.ts`)
+- [x] **K64** Kural tablosunda kullanılan listeye eklenince uyarı satırın altında ve özette görünür. (`options-pages.test.tsx`; satırın altı ayrıca `e2e/tests/table-options.spec.ts`)
+- [x] **K65** Sütunu görmeyen rol değişiklikten hiçbir cevapta haber almaz. Rolleri değiştiremeyen kişi iki rotada da reddedilir. (`outside.db.test.ts`, `options.db.test.ts`)
+- [x] **K66** Özetten sonra tanım değiştiyse kaydedilmez, özet yenilenir ve yazılan durur. (`options.db.test.ts`, `options-run.test.ts`)
+- [x] **K67** Geri alma, eklenen seçenek hiç yazılmadıysa dört değişikliği birlikte alır; yazıldıysa `option_in_use` (değer silinse, kayıt çöpte olsa, bağın ek alanında dursa da; geri alma beklerken yazılırsa da). (`options.db.test.ts`, `db/tests/table-options.test.ts`)
+- [x] **K68** Göç işlevi tarifin dışındaki her farkı `invalid_patch` ile geri çevirir: iki liste, silinen ya da yeri değişen öğe, değişen kimlik, `color` ya da `order`, ortaya eklenen öğe, listenin adı, başka bölümde fark. (`db/tests/table-options.test.ts`)
+- [x] **K69** `settings.` ile başlayan varsayılanı iki doğrulayıcı da reddeder; hazır ve yayımlanmış bütün paketler geçmeyi sürdürür. (`tools/break_tests.py`, `check:packages`)
+- [x] **K70** Açık pencere kilitlenmez ve yeni seçenekleri gösterir; kapalı seçenek yeni satıra taşınmaz. (`modules/window-lock.test.tsx`, `table-renewed.test.tsx`, `new-rows-given.test.tsx`)
+- [x] **K71** Hiçbir kayıt, rol, hak ve başka liste değişmez. (`options.db.test.ts`, `db/tests/table-options.test.ts`)
+- [x] **K72** Ekran klavyeyle ve telefonda (375) kullanılır; basınca panel 0,2 saniyede tepki verir; sayfanın cevabı, özet ve kaydetme 1 saniyenin altındadır (100.000 kayıt). (`e2e/tests/table-options.spec.ts`; basınca tepki en çok 24 ms, 193 seçenekle, 30 Aralık 2026; 100.000 kayıtta sunucu en çok 475 ms, `bench/records --columns`)
 
 **Bozma testleri:** `contains` ya da `settings.` değeri toplanmazsa K57; kullanım yazı aramasıyla bulunursa K58; kural satırı kilit altında sorulmazsa K57; ad kısa adla karşılaştırılmazsa K62; sayım alan başına toplanırsa K59; göç `repeat_over` sormazsa K60; kapalı ad karşılaştırmadan çıkarsa ve `short` silinmezse K62; `active` yalnız `false` yapılıp kullanım sorulmazsa K57; `app_option_is_written` yalnız kaydın bugünkü değerine bakarsa K67; `options` pencere karşılaştırmasına girerse K70; `asked` aynılıktan çıkarsa K54 düşmelidir.
 
@@ -1160,6 +1160,10 @@ Taslaktan ya da §9'un ilk halinden ayrılan yerler:
 - "Kapatılamaz, aynı iki kural kullanıyor" kısaltması yapılmaz; her satır kendi yerlerini yazar.
 - Taslaktaki Weld type tabloları örnekti; gerçek liste beş tablodadır (Weld log, Fit-up inspection, Weld inspection, Extracted welds, NDT rules). Butt weld'i iki kuraldan başka bir gösterge de kullanır.
 - "Yeni liste" 6b-3'te sütun eklerken yapıldı, burada ayrıca yoktur.
+- Kullanıldığı yerler sütun kaldırmadaki gibi alt alta listelenir, tek cümlede değil.
+- Son açık seçenek "Kapat"a basınca değil "Devam"a basınca söylenir: kişi önce kapatıp sonra yenisini yazabilir.
+- Sayfa açılınca hiçbir kutu seçilmez: seçilseydi ilk tuş ilk seçeneğin adının üstüne yazardı.
+- Birden çok satır yapıştırılınca yeni seçeneğin kutusunda her satır ayrı seçenek olur; var olan seçeneğin kutusuna yalnız ilk satır yazılır.
 
 ### 6b-4'ün bilinen sınırları
 

@@ -69,6 +69,7 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Kişisel düzen | personal arrangement | Kişinin yalnız kendi ekranında yaptığı sıra ve gizleme. Ortak düzenin üstüne kurulur; başkasının ekranını etkilemez. |
 | Herkes için gizle | hide for everybody | Sütun herkesin tablosunda gizli başlar. İsteyen "Sütunlar"dan kendi ekranında açar; içindeki bilgi silinmez. |
 | Kaldırılmış sütun | removed (archived) column | Her ekrandan kalkmış, bilgisi arşivde duran sütun. Yönetici geri getirebilir. |
+| Kapalı seçenek | option turned off | Listeden silinmemiş ama artık seçilemeyen seçenek. Eski kayıtlarda adıyla okunur, yeni kayıtta sunulmaz; yönetici "Seçenekleri düzenle"den yeniden açabilir. |
 
 ## Kişiler ve davet
 

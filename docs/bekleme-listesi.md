@@ -173,3 +173,4 @@
 | Proje listesi beş ayrı okumayla kurulur: tam o anda kapanan ya da geri açılan firma hesabı bir an iki listede de görünmeyebilir; liste yeniden okununca düzelir | S-2a'nın denetimi, 30 Aralık 2026 (karar 0026 §6) |
 | Kapalı hesabın kişi listesini ve olay geçmişini sunucu, adresi bilen sahibine 30 günden sonra da verir (ekran göstermez). S-5'te hesabın adı gizlenirken kapatılmalı | S-2a, 30 Aralık 2026 |
 | Seçeneği yalnız dolaylı anan yer (`options` taşımayan hesaplanan alana bakan koşul, `match` içindeki hesaplanan satır alanı) kapatmayı engellemez; hesaplanan alanlar çalışmaya başlayınca ele alınmalı | 6b-4 A'nın denetimi, 30 Aralık 2026 (karar 0031): hazır pakette böyle bir yer yok |
+| Test: `options.db.test.ts`, kural satırı sorusunun yalnız kapanacak seçeneklere ve kilitten sonra sorulduğunu ayrıca sınamıyor | 6b-4 B'nin ikinci denetimi, 30 Aralık 2026 (karar 0031): bugünkü kod ikisinde de doğrudur |
