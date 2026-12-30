@@ -192,7 +192,7 @@ En yavaş 400 kayıtlık parça 0,6 saniyedir. 200'lük parça bütünü değiş
 
 **Kodlanırken belli olanlar (S-4b).** Gövde `{ id, timezone, locale: 'tr' | 'en', replaces? }`; cevap `{ project }`, içinde `isDemo` ve `demoReady` vardır. Yenisi 201, yineleme ve zaten açık olan deneme projesi 200 alır. `demo_exists` hata değildir: var olan projeyi, hazır olsun olmasın, döndürür ve içine yazmaz. Retler: `demo_unavailable` (sunucuda örnek yok), `demo_cleaning`, `demo_sample_changed`, `conflict` (doldururken başkası baştan başlattı ya da sildi de budur), `account_inactive` 409; `service_busy` 503. Kaydı reddedilen örnek 500 verir. Web bu kodları S-4d'de tanır.
 
-Yarım kalan açma, sunucudaki örneğin sürümü değiştikten sonra yinelenirse yeni örnekle tamamlanmaz: hiçbir şey yazılmaz, `demo_sample_changed` döner, çıkışı "Yeniden dene"dir. Yazan her işlem (`demo/fill.ts`, `runStep`) işareti projenin kilidi altında okur; bu arada hazır olan projede çakışma çıkmaz. Doldurma, üyelik ve kurulum değişikliklerinin üç yerinden birini almaz: kendi tek yeri vardır ve en çok bir bağlantı kullanır (karar 0018 §3).
+Yarım kalan açma, sunucudaki örneğin sürümü değiştikten sonra yinelenirse yeni örnekle tamamlanmaz: hiçbir şey yazılmaz, `demo_sample_changed` döner, çıkışı "Yeniden dene"dir. Yazan her işlem (`demo/fill.ts`, `runStep`) işareti projenin kilidi altında okur; bu arada hazır olan projede çakışma çıkmaz. Doldurma, üyelik ve kurulum değişikliklerinin üç yerinden birini almaz: kendi tek yeri vardır ve en çok bir bağlantı kullanır. Kayıt yazan her parça ayrıca toplu yazmanın dört yerinden birini ister ve bitince bırakır; 5 saniyede yer gelmezse istek 503 alır, yinelenince kalanı yazar (karar 0018 §4). Yarım projede biri elle bir tarafı değiştirdiyse ya da örnektekiyle aynı adlı taraf eklediyse cevap yine `demo_sample_changed` olur. Doldururken oturum kapanırsa 401, hesap askıya alınırsa `account_inactive` döner.
 
 `canCreateProject` da değişmez: bugün yalnız sahipliğe ve hesabın durumuna bakar, proje saymaz. Yanına `canOpenDemo` gelir (sahip, etkin hesap, canlı deneme projesi yok); ekran düğmeyi ona göre gösterir. Kilit sırası §2'dekiyle aynıdır (hesap, projenin sırası, proje satırı); üç yeni işlev `lock-paths.ts`'e ve `project-deleted-paths.test.ts` listesine girer.
 
@@ -320,6 +320,7 @@ Süre (30 Aralık 2026, istek baştan sona, 3.211 kayıt, geliştirme bilgisayar
 **S-4d**
 - [ ] Tarayıcıda: düğme, bekleme, dolu weld log, bir hücreyi değiştirme, "Baştan başlat" ve değişikliğin yok olması, silme. Yarım kalan proje açılmaz, "Yeniden dene" onu değiştirir.
 - [ ] Davet sayfasında düğme yerine neden yazar. Bütün metinler Türkçe ve İngilizcedir.
+- [ ] Birkaç firma aynı anda açarsa sıranın sonundaki 20 saniye bekleyip `service_busy` alır: ekran "birazdan yeniden deneyin" der ve yeniden denenebilir.
 
 **Deneme senaryosu (S-4d ile, proje sahibi izler)**
 1. "Projelerim"de firma hesabınızın kartında "Deneme projesi aç"a basın. Birkaç saniye sonra Weld log'da 3.000 kaynak görünür; tarihler bugüne yakındır.

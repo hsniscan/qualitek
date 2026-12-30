@@ -232,6 +232,22 @@ describe('createChangeSlots', () => {
     await expect(quick(slots, 'b', 'you')).resolves.toBe('in')
   })
 
+  it('a queue in front of the slots: inside it one slot after the other, never the other way round', async () => {
+    const [queue, slots] = [createChangeSlots({ slots: 1, outer: true }), createChangeSlots()]
+    const me = { key: 'a', person: 'me' }
+    const both = queue.run(me, async () => [
+      await quick(slots, 'a', 'me'),
+      await quick(slots, 'a', 'me'),
+    ])
+    await expect(both).resolves.toEqual(['in', 'in'])
+    const nested = [
+      queue.run(me, () => quick(queue, 'b', 'you')),
+      slots.run(me, () => quick(queue, 'b', 'you')),
+      queue.run(me, () => slots.run(me, () => quick(slots, 'b', 'you'))),
+    ]
+    for (const one of nested) await expect(one).rejects.toBeInstanceOf(NestedSlotError)
+  })
+
   it('has the limits that were decided', () => {
     expect(CHANGE_SLOTS).toEqual({ slots: 3, queuePerPerson: 20, waitMs: 5000 })
   })

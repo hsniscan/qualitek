@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { tokenHashFromCookie } from '../auth/session-token.ts'
 import { packagesDeps } from '../packages/setup.ts'
 import { createAccessReader } from '../projects/access/access-reader.ts'
+import { ChangesBusyError, createChangeSlots, type ChangeSlots } from '../projects/change-slots.ts'
 import type { StoredProject } from '../projects/project-store.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
 import {
@@ -21,14 +22,15 @@ import {
   type Watched,
 } from '../test-support/demo-projects.ts'
 import { call, captureLogger, silentLogger } from '../test-support/fakes.ts'
+import { BATCH_SLOTS } from '../records/write-routes.ts'
 import { installed, joinAccount } from '../test-support/installs.ts'
 import type { PartyKind } from '../people/views.ts'
 import { dataOf, personOf, query } from '../test-support/people-db.ts'
-import { listProjects, newProject, registerUser } from '../test-support/projects.ts'
+import { asOwner, listProjects, newProject, registerUser } from '../test-support/projects.ts'
 import { designer } from '../test-support/table-projects.ts'
 import { untilWaiting } from '../test-support/waiting.ts'
 import { fillSteps, runStep, type FillDeps } from './fill.ts'
-import type { Sample } from './sample.ts'
+import { idInProject, sampleRecords, type Sample } from './sample.ts'
 
 const PACKAGES = ['core', 'welding', 'piping'] as const
 const small = smallSample()
@@ -38,17 +40,24 @@ const STEPS = 7
 let h: DbHarness
 let app: Hono
 const packages = packagesDeps(catalog)
+const allBatches = createChangeSlots(BATCH_SLOTS)
 
 /** Another server on the same database. */
 const server = (
   { store, runScope }: Partial<Watched> = {},
   sample: Sample = small,
   logger = silentLogger,
+  batchPlaces: ChangeSlots = createChangeSlots(BATCH_SLOTS),
 ): Hono =>
   h.app({
     packages,
     logger,
-    projects: { store: store ?? h.projectStore, runScope: runScope ?? h.runScope, sample },
+    projects: {
+      store: store ?? h.projectStore,
+      runScope: runScope ?? h.runScope,
+      sample,
+      batchPlaces,
+    },
   }).app
 
 beforeAll(async () => {
@@ -69,6 +78,16 @@ const markOf = async (id: string): Promise<{ ready: boolean; deleted: boolean } 
       [id],
     )
   )[0]
+
+/** Opens one that is cut off once that transaction has committed. */
+async function cutAfter(owner: Owner, step: number): Promise<string> {
+  const id = randomUUID()
+  const cut = watched(own(), {
+    after: (at) => (at === step ? Promise.reject(new Error('cut')) : Promise.resolve()),
+  })
+  expect(await postDemo(server(cut), owner, id)).toMatchObject({ status: 500 })
+  return id
+}
 
 const listed = async (owner: Owner): Promise<object | undefined> =>
   (await listProjects(app, owner.user)).find(({ id }) => id === owner.accountId)
@@ -91,7 +110,7 @@ describe('nothing is written into an ordinary project', () => {
   it('by any step, whoever calls it', async () => {
     const { logger, text } = captureLogger()
     const reader = createAccessReader({ logger })
-    const deps: FillDeps = { ...own(), reader, packages, logger }
+    const deps: FillDeps = { ...own(), reader, packages, logger, allBatches }
     for (const { owner, project } of await ordinary()) {
       const { id: userId, cookie } = owner.user
       const tokenHash = tokenHashFromCookie(cookie.split('=')[1])
@@ -286,6 +305,174 @@ describe('what does not become a ready project', () => {
   })
 })
 
+describe('what a step answers is heard', () => {
+  it.each([
+    ['setup_pending', 500, 'internal_error'],
+    ['account_inactive', 409, 'account_inactive'],
+  ] as const)('the last one, that it is not ready: %s', async (outcome, status, code) => {
+    const owner = await newOwner(app)
+    const id = randomUUID()
+    const store = { ...h.projectStore, markDemoReady: () => Promise.resolve(outcome) }
+    expect(await postDemo(server({ store }), owner, id)).toMatchObject({ status, code })
+    expect(await markOf(id)).toEqual({ ready: false, deleted: false })
+  })
+
+  it('the installation, when somebody installed the packages by hand', async () => {
+    const owner = await newOwner(app)
+    const id = await cutAfter(owner, 1)
+    await installed(app, { ...owner, projectId: id }, PACKAGES)
+    const { logger, text } = captureLogger()
+    const again = await postDemo(server({}, small, logger), owner, id)
+    expect(again).toMatchObject({ status: 500, code: 'internal_error' })
+    expect(text()).toContain('already_installed')
+    expect(await countsOf(h.db, id)).toMatchObject({ party: 0, record: 0 })
+    expect(await markOf(id)).toEqual({ ready: false, deleted: false })
+  })
+
+  it.each(['changed', 'added'] as const)(
+    'the parties, when somebody %s one by hand: starting again is the way out',
+    async (what) => {
+      const owner = await newOwner(app)
+      const [party] = small.parties
+      if (party === undefined) throw new Error('no party')
+      const { page } = personOf(app, owner.user)
+      const id = await cutAfter(owner, what === 'changed' ? 3 : 2)
+      if (what === 'changed') {
+        const partyId = idInProject(id, `$party ${party.name}`)
+        await dataOf(page.updateParty(id, { partyId, name: 'Yeni Ad', kind: party.kind }))
+      } else await dataOf(page.addParty(id, { id: randomUUID(), ...party }))
+      const { logger, text } = captureLogger()
+      const before = await countsOf(h.db, id)
+      const again = await postDemo(server({}, small, logger), owner, id)
+      expect(again).toMatchObject({ status: 409, code: 'demo_sample_changed' })
+      expect(text()).not.toContain('"error"')
+      expect(await countsOf(h.db, id)).toEqual(before)
+      expect(await markOf(id)).toEqual({ ready: false, deleted: false })
+      const restarted = await postDemo(app, owner, randomUUID(), id)
+      expect(restarted).toMatchObject({ status: 201, project: { demoReady: true } })
+    },
+  )
+
+  it('a scope nobody gets into: the session ended, or the account was suspended', async () => {
+    const ends: readonly (readonly [
+      string,
+      (owner: Owner) => readonly [string, unknown[]],
+      object,
+    ])[] = [
+      [
+        'session',
+        ({ user }) => ['update app_session set revoked_at = now() where user_id = $1', [user.id]],
+        { status: 401, code: 'not_authenticated' },
+      ],
+      [
+        'account',
+        ({ accountId }) => ["update account set status = 'suspended' where id = $1", [accountId]],
+        { status: 409, code: 'account_inactive' },
+      ],
+    ]
+    for (const [what, statement, answer] of ends) {
+      const owner = await newOwner(app)
+      const id = randomUUID()
+      const wrapped = watched(own(), {
+        after: async (step) => {
+          if (step === 4) await asOwner(h.db, [statement(owner)])
+        },
+      })
+      expect(await postDemo(server(wrapped), owner, id), what).toMatchObject(answer)
+      expect(await countsOf(h.db, id), what).toMatchObject({ record: 400 })
+      expect(await markOf(id), what).toEqual({ ready: false, deleted: false })
+    }
+  })
+})
+
+it('days are counted from the opening, however late the request is repeated', async () => {
+  const owner = await newOwner(app)
+  const id = await cutAfter(owner, 3)
+  const openedAt = new Date(Date.now() - 40 * 86_400_000)
+  await asOwner(h.db, [['update project set created_at = $2 where id = $1', [id, openedAt]]])
+  expect(await postDemo(app, owner, id)).toMatchObject({
+    status: 200,
+    project: { demoReady: true },
+  })
+  const parties = new Map(
+    small.parties.map(({ name }) => [name, idInProject(id, `$party ${name}`)]),
+  )
+  const at = { id, openedAt, timeZone: 'Europe/Istanbul', parties }
+  const days = new Map(
+    sampleRecords(small, at).flatMap(({ id: record, values }) =>
+      Object.entries(values)
+        .filter(([, value]) => typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value))
+        .map(([field, value]) => [`${record} ${field}`, value] as const),
+    ),
+  )
+  const rows = await query<{ id: string; data: Record<string, unknown> }>(
+    h.db,
+    'select id, data from record where project_id = $1',
+    [id],
+  )
+  const stored = new Map(
+    rows.flatMap(({ id: record, data }) =>
+      Object.entries(data).map(([field, value]) => [`${record} ${field}`, value] as const),
+    ),
+  )
+  expect(days.size).toBeGreaterThan(100)
+  expect(new Map([...days.keys()].map((key) => [key, stored.get(key)]))).toEqual(days)
+})
+
+describe('the places of whatever writes many records', () => {
+  /** Lets `free` changes in, one after the other, and refuses the next. */
+  function counted(free: number): { places: ChangeSlots; log: string[]; holder: () => boolean } {
+    const slots = createChangeSlots(BATCH_SLOTS)
+    const log: string[] = []
+    let held = false
+    const run: ChangeSlots['run'] = (of, change) => {
+      if (log.length === free) return Promise.reject(new ChangesBusyError('refused by the test'))
+      log.push(of.person)
+      return slots.run(of, async () => {
+        held = true
+        try {
+          return await change()
+        } finally {
+          held = false
+        }
+      })
+    }
+    return { places: { run }, log, holder: () => held }
+  }
+
+  it('a part of the records has one while it is written, and nothing else has', async () => {
+    const owner = await newOwner(app)
+    const { places, log, holder } = counted(100)
+    const during: boolean[] = []
+    const wrapped = watched(own(), { inside: () => during.push(holder()) })
+    const opened = await postDemo(server(wrapped, small, silentLogger, places), owner)
+    expect(opened).toMatchObject({ status: 201, project: { demoReady: true } })
+    // install and parties, then the three parts
+    expect(during).toEqual([false, false, true, true, true])
+    expect(log).toEqual([owner.user.id, owner.user.id, owner.user.id])
+  })
+
+  it('none comes: 503, what was written stays, and the same request writes the rest', async () => {
+    const owner = await newOwner(app)
+    const id = randomUUID()
+    const { places } = counted(1)
+    const busy = server({}, small, silentLogger, places)
+    expect(await postDemo(busy, owner, id)).toMatchObject({ status: 503, code: 'service_busy' })
+    expect(await countsOf(h.db, id)).toMatchObject({ record: 400 })
+    expect(await markOf(id)).toEqual({ ready: false, deleted: false })
+    // they are the very places of the requests that write many
+    const body = { requestId: randomUUID(), person: owner.user.id }
+    const items = [{ op: 'create', id: randomUUID(), values: {} }]
+    const path = `/api/projects/${id}/records/weld/batch`
+    const batch = await call(busy, path, { body: { ...body, items }, cookie: owner.user.cookie })
+    expect(batch.status).toBe(503)
+    expect(await postDemo(server(), owner, id)).toMatchObject({
+      ...{ status: 200, project: { demoReady: true } },
+    })
+    expect(await countsOf(h.db, id)).toMatchObject({ record: 1000 })
+  })
+})
+
 describe('a demo project that is ready', () => {
   it('is answered as it is when the request comes late', async () => {
     const owner = await newOwner(app)
@@ -340,7 +527,7 @@ describe('a demo project that is ready', () => {
     const tokenHash = tokenHashFromCookie(owner.user.cookie.split('=')[1])
     if (tokenHash === null) throw new Error('no session')
     const reader = createAccessReader({ logger: silentLogger })
-    const deps: FillDeps = { ...own(), reader, packages, logger: silentLogger }
+    const deps: FillDeps = { ...own(), reader, packages, logger: silentLogger, allBatches }
     const filling = { tokenHash, userId: owner.user.id, sample: small, project }
     const parties = fillSteps(deps, filling).find(({ name }) => name === 'parties')
     if (parties === undefined) throw new Error('no step')

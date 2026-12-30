@@ -10,6 +10,7 @@ import {
   RECORD_BODY_LIMIT_BYTES,
   RECORD_OPTIONS_BODY_LIMIT_BYTES,
 } from '../guards.ts'
+import { ChangesBusyError, createChangeSlots } from '../projects/change-slots.ts'
 import type { ScopeRunner } from '../projects/project-route.ts'
 import {
   call,
@@ -273,6 +274,19 @@ describe('requests at the same time', () => {
     expect(inside()).toBe(5)
     for (let i = 0; i < 5; i += 1) letOut()
     expect((await fifth).status).toBe(404)
+  })
+
+  it('a person may have two waiting, their request and a part of their demo project; not a third', async () => {
+    const places = createChangeSlots(BATCH_SLOTS)
+    const gate = Promise.withResolvers<undefined>()
+    const others = batchers.map(({ id }) => places.run({ key: id, person: id }, () => gate.promise))
+    const mine = (): Promise<string> =>
+      places.run({ key: late.id, person: late.id }, () => Promise.resolve('in'))
+    const two = [mine(), mine()]
+    await expect(mine()).rejects.toBeInstanceOf(ChangesBusyError)
+    gate.resolve(undefined)
+    await Promise.all(others)
+    expect(await Promise.all(two)).toEqual(['in', 'in'])
   })
 
   it('one that waits too long is told so, and has written nothing', async () => {

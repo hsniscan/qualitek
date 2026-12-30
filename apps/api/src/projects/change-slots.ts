@@ -16,7 +16,9 @@
 // for all people together: it would be one more queue that a few of them can fill for the rest.
 //
 // A slot is asked for once and never inside a project scope: whoever has one waits only for the
-// database, and nobody in the database waits for a slot, so the two cannot wait for each other.
+// database, and nobody in the database waits for a slot, so the two cannot wait for each other. The one
+// exception is a queue whose holder has no connection while it waits for a slot (`outer`): that order
+// is never turned round either, because whoever has a slot cannot ask for a place in the queue.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { insideProjectScope } from '@qualitek/db/query'
 
@@ -26,6 +28,8 @@ export interface ChangeSlotLimits {
   /** Changes of one person that may wait, all keys together; one more is refused at once. */
   readonly queuePerPerson: number
   readonly waitMs: number
+  /** A queue in front of the slots: whoever is let in may ask for slots, one after the other. */
+  readonly outer?: true
 }
 
 export const CHANGE_SLOTS: ChangeSlotLimits = { slots: 3, queuePerPerson: 20, waitMs: 5000 }
@@ -55,7 +59,7 @@ export class NestedSlotError extends Error {
   }
 }
 
-const inSlot = new AsyncLocalStorage<true>()
+const holding = new AsyncLocalStorage<'outer' | 'slot'>()
 
 interface Waiter extends ChangeOf {
   /** How many had been let in when it came. */
@@ -64,7 +68,7 @@ interface Waiter extends ChangeOf {
 }
 
 export function createChangeSlots(limits: Partial<ChangeSlotLimits> = {}): ChangeSlots {
-  const { slots, queuePerPerson, waitMs } = { ...CHANGE_SLOTS, ...limits }
+  const { slots, queuePerPerson, waitMs, outer = false } = { ...CHANGE_SLOTS, ...limits }
   let running: readonly ChangeOf[] = []
   /** Oldest first. */
   let waiting: readonly Waiter[] = []
@@ -136,10 +140,12 @@ export function createChangeSlots(limits: Partial<ChangeSlotLimits> = {}): Chang
 
   return {
     run: async (of, change) => {
-      if (inSlot.getStore() !== undefined || insideProjectScope()) throw new NestedSlotError()
+      const has = holding.getStore()
+      const nested = has === 'slot' || (has === 'outer' && outer)
+      if (nested || insideProjectScope()) throw new NestedSlotError()
       const leave = await enter(of)
       try {
-        return await inSlot.run(true, change)
+        return await holding.run(outer ? 'outer' : 'slot', change)
       } finally {
         leave()
       }

@@ -107,6 +107,22 @@ describe('opening', () => {
     expect(await send(app, PATH, BODY)).toEqual([REFUSED[outcome] ?? 409, outcome])
   })
 
+  it.each(['owner', 'project_manager', 'member', null] as const)(
+    'is offered in the list to an owner only: %s',
+    async (role) => {
+      const { app } = appWith({
+        canCreateAccount: () => Promise.resolve(true),
+        myAccounts: () => Promise.resolve([{ id: ACCOUNT, name: 'Firma', status: 'active', role }]),
+        myProjects: () => Promise.resolve([]),
+        myDeletedProjects: () => Promise.resolve([]),
+      })
+      const res = await call(app, '/api/projects', { cookie: COOKIE })
+      expect(await res.json()).toMatchObject({
+        data: { accounts: [{ role, canOpenDemo: role === 'owner' }] },
+      })
+    },
+  )
+
   it('says so when the server has no sample, and the list offers nothing', async () => {
     const lists: Partial<ProjectStore> = {
       canCreateAccount: () => Promise.resolve(true),

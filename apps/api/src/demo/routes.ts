@@ -22,9 +22,15 @@ import type { Sample } from './sample.ts'
 
 /**
  * One demo project at a time in this server; the next one waits here, without a connection. A person has one more
- * waiting for a request that is sent again and one for another tab.
+ * waiting for a request that is sent again and one for another tab. Inside it every part of the records asks for a place
+ * of those that write many (decision 0018 §4).
  */
-export const DEMO_PLACE: ChangeSlotLimits = { slots: 1, queuePerPerson: 2, waitMs: 20_000 }
+export const DEMO_PLACE: ChangeSlotLimits = {
+  slots: 1,
+  queuePerPerson: 2,
+  waitMs: 20_000,
+  outer: true,
+}
 
 export interface DemoDeps extends FillDeps {
   readonly session: ReturnType<typeof requireSession>
@@ -110,6 +116,12 @@ export function demoRoutes(app: Hono<AuthEnv>, deps: DemoDeps): void {
       // Somebody else's request opened the one that exists, and it fills it.
       if (outcome !== 'demo_exists' && !demoReady) {
         const stopped = await fillDemo(deps, { tokenHash, userId, sample, project })
+        if (stopped?.code === 'conflict') {
+          // A scope says only that nobody gets in; the account says why. As its own old project it is never opened.
+          const at = { tokenHash, accountId, ...input, replaces: input.id, sample: sample.mark }
+          const why = await store.openDemo(at)
+          return sendError(c, 'project' in why ? stopped : REFUSALS[why.outcome])
+        }
         if (stopped !== null) return sendError(c, stopped)
         const ms = Math.round(performance.now() - startedAt)
         logger.info('demo project filled', { userId, projectId: project.id, ms })
