@@ -6,15 +6,19 @@ import { placesIn } from './card-draft.ts'
 import { isChanged } from './card-state.ts'
 import {
   arrangeSome,
+  CHECKS,
   box,
   DESIGN,
   EFFECT,
   LONG,
+  MOTOR,
   nth,
   opened,
+  PAPERS,
   saved,
   settle,
   summed,
+  TABS,
   world,
   type World,
 } from './test-card-design.ts'
@@ -98,6 +102,30 @@ describe('arranging', () => {
     run.hide()
     expect([placeOf(one, 'load'), placeOf(one, 'hall')]).toEqual([null, nth('box', 1)])
     expect(one.asked).toEqual([])
+  })
+
+  it('puts a tab beside another one, and says of a box that cannot be in one where it is not', async () => {
+    const one = await opened(world(TABS))
+    const { run } = one
+    const keys = (): readonly string[] => run.seen().draft?.tabs.map(({ key }) => key) ?? []
+    run.putTab(PAPERS, 'general')
+    expect(keys()).toEqual(['general', PAPERS, CHECKS, MOTOR])
+    run.putTab('general', MOTOR)
+    run.putTab(PAPERS, 'tab_that_is_gone')
+    expect(keys()).toEqual(['general', PAPERS, CHECKS, MOTOR])
+    run.edit(nth('box', 7), { name: 'Rapor', called: 'Rapor' })
+    run.change({ name: 'Yeri' })
+    run.keep()
+    run.put(nth('box', 7), { tab: 'general', at: 0 })
+    expect(said(one)).toMatchObject({
+      ...{ is: 'not_put', box: { label: { name: 'Yeri' } }, tab: { label: null } },
+    })
+    run.putTab(PAPERS, MOTOR)
+    expect([said(one), isChanged(run.seen())]).toEqual([null, true])
+    // Not while it is asked what it would do.
+    run.next()
+    run.putTab(PAPERS, 'general')
+    expect(keys()).toEqual(['general', CHECKS, MOTOR, PAPERS])
   })
 
   it('closes a box, and lets go of what was chosen in it', async () => {

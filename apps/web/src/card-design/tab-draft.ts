@@ -49,6 +49,17 @@ export function withTabPlaced(
   if (placeOf(draft, key) === after) return draft
   return withTabTaken(design, { ...draft, tabs: others.toSpliced(at + 1, 0, tab) }, key)
 }
+interface Keyed {
+  readonly key: string
+}
+/** What it stands to the right of with so many of the others before it, the first one not counted; null: there is none. */
+export const besideAt = (tabs: readonly Keyed[], key: string, at: number): string | null =>
+  tabs.filter((tab) => tab.key !== key)[at]?.key ?? null
+/** What it stands to the right of once it is one up or one down; null: there is nothing to go past, or it is the first one. */
+export function nextBeside(tabs: readonly Keyed[], key: string, way: -1 | 1): string | null {
+  const at = tabs.findIndex((tab) => tab.key === key)
+  return at === -1 || key === GENERAL ? null : besideAt(tabs, key, at - 1 + way)
+}
 /** `name` null: what the design calls it. */
 export const withTabName = (draft: CardDraft, key: string, name: string | null): CardDraft => ({
   ...draft,

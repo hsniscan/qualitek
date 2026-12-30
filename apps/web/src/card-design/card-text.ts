@@ -68,6 +68,13 @@ export function saidText(said: Said, words: Words): string {
   switch (said.is) {
     case 'wrong':
       return say(WRONG_KEYS[said.wrong.at][said.wrong.rule])
+    case 'not_put': {
+      const names = {
+        name: boxText(said.box.key, said.box, words.locale),
+        tab: tabText(said.tab, words.locale),
+      }
+      return say('box_not_put', names)
+    }
     case 'refused': {
       const key = ERROR_KEYS[said.error.code]
       return key === undefined ? errorText(words.t, said.error) : say(key)

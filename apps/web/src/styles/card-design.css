@@ -50,6 +50,23 @@
   gap: 0 var(--space-2);
 }
 
+/* The grip stays beside the name however long that is: what can be done with it goes under it then. */
+.card-tab-head {
+  align-items: center;
+}
+
+.card-tab-name {
+  display: flex;
+  align-items: center;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card-tab-head h3 {
+  min-width: 0;
+}
+
 .card-tab-head h3,
 .card-box-name h4 {
   margin: 0;
@@ -171,8 +188,12 @@
   font-size: var(--text-sm);
 }
 
-.card-box-head .layout-grip {
+:is(.card-box-head, .card-tab-name) .layout-grip {
   margin-left: -8px;
+}
+
+.card-tab-name .layout-grip {
+  min-height: 28px;
 }
 
 /* ---- Put elsewhere (table-design.css has the line, and how it goes with the pointer) ---- */
@@ -192,11 +213,17 @@
   background: transparent;
 }
 
-.card-box.is-dragged[style*='--dragged'] > :not(.card-box-head) {
+.card-tab.is-dragged[style*='--dragged'] {
+  background: transparent;
+}
+
+.card-box.is-dragged[style*='--dragged'] > :not(.card-box-head),
+.card-tab.is-dragged[style*='--dragged'] > :not(.card-tab-head) {
   visibility: hidden;
 }
 
-.card-box.is-dragged > .card-box-head {
+.card-box.is-dragged > .card-box-head,
+.card-tab.is-dragged > .card-tab-head {
   border-radius: var(--radius-tag);
   background: var(--color-accent-subtle);
 }
@@ -204,6 +231,10 @@
 /* In the middle of the gap between two of them. */
 .card-box.is-line-before::before {
   top: calc((var(--space-3) + 5px) / -2);
+}
+
+.card-tab.is-line-before::before {
+  top: calc((var(--space-5) + 3px) / -2);
 }
 
 :is(.card-box, .card-tab).is-line-after::after {
@@ -544,11 +575,12 @@
     min-height: 44px;
   }
 
-  .card-box-head {
+  .card-box-head,
+  .card-tab-name .layout-grip {
     min-height: 44px;
   }
 
-  .card-box-head .layout-grip {
+  :is(.card-box-head, .card-tab-name) .layout-grip {
     margin-right: calc(-1 * var(--space-2));
     margin-left: calc(-1 * var(--space-3));
   }

@@ -11,6 +11,7 @@ import {
   escape,
   has,
   item,
+  later,
   openPanel,
   openSite,
   pageTitle,
@@ -26,6 +27,9 @@ import {
 vi.setConfig({ testTimeout: 30_000 })
 
 const GRIP = (name: string): string => `${name} başlığını taşı`
+const TAB_GRIP = (name: string): string => `${name} sekmesini taşı`
+const NOT_PUT = (name: string, tab: string): string =>
+  `“${name}” ${tab} sekmesine konmadı: orada bu adda bir başlık var. Önce birinin adını değiştirin.`
 const MAKING = nth('box', 2)
 const foot = (): string => words(panel()?.querySelector('.filter-panel-foot') ?? null)
 const opened = async (given: Partial<Site['now']> = {}): Promise<Site> => {
@@ -59,6 +63,8 @@ const requested = async ({ asked }: Site): Promise<ReadonlyMap<string | null, un
 /** Where everything is, as nothing is laid out here: each tab a heading of 40 and boxes of 100, 20 between two of them. */
 const HEAD = 40
 const BOX = 100
+const heightOf = (tab: Element): number =>
+  HEAD + tab.querySelectorAll(':scope > .card-box').length * BOX
 const topOf = (one: Element): number | null => {
   const scroller = panel()?.querySelector('.filter-panel-body')
   let y = 100 - (scroller?.scrollTop ?? 0)
@@ -85,7 +91,7 @@ beforeEach(() => {
     }
     const top = topOf(this)
     if (top === null) return new DOMRect()
-    return new DOMRect(0, top, 400, this.classList.contains('card-box') ? BOX : 0)
+    return new DOMRect(0, top, 400, this.classList.contains('card-box') ? BOX : heightOf(this))
   })
 })
 const pointer = async (type: string, target: EventTarget, clientY: number): Promise<void> => {
@@ -197,7 +203,7 @@ describe('dragging a box by its grip', () => {
     await hold('Yapım', MAKING)
     await pointer('pointerup', document, middle(CHECKS))
     expect(tabs()).toEqual(before)
-    expect(alerts()).toBe('Bu sekmede bu adda bir başlık var. Başka bir ad verin.')
+    expect(alerts()).toBe(NOT_PUT('Yapım', 'Kontrol'))
     expect(foot()).not.toContain('sekmesinde 1 /')
     // Another tab takes it, and nothing is said of the other one any more.
     await hold('Yapım', MAKING)
@@ -286,7 +292,7 @@ describe('the arrow keys on the grip', () => {
     grip.focus()
     await key('ArrowUp')
     expect(tabs()).toEqual(before)
-    expect(alerts()).toBe('Bu sekmede bu adda bir başlık var. Başka bir ad verin.')
+    expect(alerts()).toBe(NOT_PUT('Güç', 'Kontrol'))
     expect(document.activeElement).toBe(grip)
   })
 })
@@ -323,6 +329,166 @@ describe('the two buttons under a box', () => {
   })
 })
 
+/** The middle of a tab. */
+const inside = (key: string): number => {
+  const tab = panel()?.querySelector(`.card-tab[data-list="${key}"]`) ?? document.body
+  return (topOf(tab) ?? 0) + heightOf(tab) / 2
+}
+const holdTab = async (name: string, key: string): Promise<void> => {
+  const tab = panel()?.querySelector(`.card-tab[data-list="${key}"]`) ?? document.body
+  await pointer('pointerdown', buttonIn(TAB_GRIP(name)), (topOf(tab) ?? 0) + 5)
+}
+const order = (): string =>
+  tabs()
+    .map((tab) => tab.split(':')[0])
+    .join(' ')
+
+describe('a tab with all its boxes', () => {
+  it('is dragged by its grip, never before the first one, and is where the line was', async () => {
+    const site = await opened()
+    // The first one has nothing to be held by.
+    expect(has(TAB_GRIP('Genel'))).toBe(false)
+    await holdTab('Belge', PAPERS)
+    const seen: string[] = []
+    for (const [at, by] of [
+      ...([
+        [PAPERS, 1],
+        [MOTOR, 1],
+        [MOTOR, -1],
+        [CHECKS, 1],
+        [CHECKS, -1],
+      ] as const),
+      ...([
+        ['general', 1],
+        ['general', -200],
+        ['general', -900],
+      ] as const),
+    ]) {
+      await pointer('pointermove', document, inside(at) + by)
+      seen.push(line())
+    }
+    const FIRST = 'before Kontrol sekmesi'
+    expect(seen).toEqual([
+      ...['', '', 'before Motor sekmesi', 'before Motor sekmesi', FIRST, FIRST, FIRST, FIRST],
+    ])
+    expect([...(panel()?.querySelectorAll('.is-dragged') ?? [])].map((one) => one.tagName)).toEqual(
+      ['SECTION'],
+    )
+    expect(tabs()).toEqual(AS_IT_WAS)
+    await pointer('pointerup', document, inside('general'))
+    expect(tabs()).toEqual([AS_IT_WAS[0], AS_IT_WAS[3], AS_IT_WAS[1], AS_IT_WAS[2]])
+    expect(foot()).toContain('Belge sekmesi, 2 / 4.')
+    expect(document.activeElement).toBe(buttonIn(TAB_GRIP('Belge')))
+    expect(panel()?.querySelectorAll('.is-dragged, .is-dragging')).toHaveLength(0)
+    expect([...(await requested(site)).keys()]).toEqual(['general', PAPERS, CHECKS, MOTOR])
+  })
+  it('is the same from its own page, with "Sekmenin sırası" (D12)', async () => {
+    const site = await opened()
+    await holdTab('Kontrol', CHECKS)
+    await pointer('pointermove', document, inside(PAPERS) + 1)
+    expect(line()).toBe('after Belge sekmesi')
+    await pointer('pointerup', document, inside(PAPERS) + 1)
+    expect(order()).toBe('Genel Motor Belge Kontrol')
+    await press('Devam')
+    await press('Geri dön')
+    await press('Düzenle: Kontrol sekmesi')
+    const place = panel()?.querySelector('select')
+    expect(place?.selectedOptions[0]?.text).toBe('Belge sekmesinin yanında')
+    await press('Tamam')
+    await press('Devam')
+    const [dragged, again] = site.asked().map((one) => JSON.stringify([one.tabs, one.hidden]))
+    expect(again).toBe(dragged)
+  })
+  it('goes one place with an arrow key on the grip, and the focus stays there', async () => {
+    await opened()
+    const grip = buttonIn(TAB_GRIP('Motor'))
+    grip.focus()
+    const seen: string[] = []
+    for (const what of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown'] as const) {
+      await key(what)
+      seen.push(`${order()}, ${/Motor sekmesi, (.*?)\./u.exec(foot())?.[1] ?? ''}`)
+      expect(document.activeElement).toBe(buttonIn(TAB_GRIP('Motor')))
+    }
+    expect(seen).toEqual([
+      ...['Genel Motor Kontrol Belge, 2 / 4', 'Genel Motor Kontrol Belge, 2 / 4'],
+      ...['Genel Kontrol Motor Belge, 3 / 4', 'Genel Kontrol Belge Motor, 4 / 4'],
+      'Genel Kontrol Belge Motor, 4 / 4',
+    ])
+  })
+  it('has the two buttons after a press on the grip, and no box has them then', async () => {
+    await opened()
+    await click(buttonIn(GRIP('Isı')))
+    const grip = buttonIn(TAB_GRIP('Belge'))
+    await click(grip)
+    expect(panel()?.querySelectorAll('.layout-steps')).toHaveLength(1)
+    expect([grip, buttonIn(GRIP('Isı'))].map((one) => one.getAttribute('aria-expanded'))).toEqual([
+      ...['true', 'false'],
+    ])
+    expect(isShut('Bir aşağı')).toBe(true)
+    buttonIn('Bir yukarı').focus()
+    await click(buttonIn('Bir yukarı'))
+    expect(document.activeElement).toBe(buttonIn('Bir yukarı'))
+    await click(buttonIn('Bir yukarı'))
+    expect(order()).toBe('Genel Belge Kontrol Motor')
+    expect(isShut('Bir yukarı')).toBe(true)
+    await click(buttonIn(TAB_GRIP('Belge')))
+    expect(has('Bir yukarı')).toBe(false)
+  })
+  it('is let go of with Escape, and with it under one finger no box goes with another', async () => {
+    await opened()
+    await holdTab('Belge', PAPERS)
+    await pointer('pointermove', document, inside(CHECKS) - 1)
+    await hold('Yapım', MAKING)
+    await pointer('pointermove', document, inside(CHECKS) - 2)
+    expect(panel()?.querySelectorAll('.is-dragged')).toHaveLength(1)
+    act(() => {
+      const init = { key: 'Escape', bubbles: true, cancelable: true }
+      document.body.dispatchEvent(new KeyboardEvent('keydown', init))
+    })
+    expect(panel()?.querySelectorAll('.is-dragged')).toHaveLength(0)
+    await pointer('pointerup', document, inside(CHECKS) - 1)
+    expect(tabs()).toEqual(AS_IT_WAS)
+    expect(pageTitle()).toBe('Kartı düzenle')
+  })
+  it('is told from a box that has the same id', async () => {
+    const [general, , ...others] = TABS.tabs
+    if (general === undefined) throw new Error('no tabs')
+    const same = { id: 'same', label: named('Aynı') }
+    const twin = { ...same, boxes: [box('same', 'Aynı', ['a']), box(nth('box', 9), 'Alt', ['b'])] }
+    await opened({ design: { ...TABS, tabs: [general, twin, ...others] } })
+    buttonIn(GRIP('Aynı')).focus()
+    await key('ArrowDown')
+    expect(tabs()[1]).toBe('Aynı: Alt Aynı')
+    expect(document.activeElement).toBe(buttonIn(GRIP('Aynı')))
+    buttonIn(TAB_GRIP('Aynı')).focus()
+    await key('ArrowDown')
+    expect(order()).toBe('Genel Motor Aynı Belge')
+    expect(document.activeElement).toBe(buttonIn(TAB_GRIP('Aynı')))
+  })
+  it('stays where it is for the moment after the page has come', async () => {
+    await opened()
+    await press('Düzenle: Belge sekmesi')
+    await click(buttonIn('Vazgeç'))
+    expect(pageTitle()).toBe('Kartı düzenle')
+    buttonIn(TAB_GRIP('Belge')).focus()
+    await key('ArrowUp')
+    expect(tabs()).toEqual(AS_IT_WAS)
+    await later()
+    await key('ArrowUp')
+    expect(order()).toBe('Genel Kontrol Belge Motor')
+  })
+  it('stays where it is while it is asked where the fields go', async () => {
+    await opened()
+    await choose('power')
+    await press('Taşı')
+    await holdTab('Belge', PAPERS)
+    expect(panel()?.querySelectorAll('.is-dragged')).toHaveLength(0)
+    buttonIn(TAB_GRIP('Belge')).focus()
+    await key('ArrowUp')
+    expect(tabs()).toEqual(AS_IT_WAS)
+  })
+})
+
 describe('on the page of a tab', () => {
   it('its boxes are put elsewhere within it, and "Vazgeç" takes that back', async () => {
     const site = await opened()
@@ -330,6 +496,7 @@ describe('on the page of a tab', () => {
     const names = (): readonly string[] =>
       [...(panel()?.querySelectorAll('h4') ?? [])].map((one) => words(one))
     expect(names()).toEqual(['Güç', 'Isı'])
+    expect(has(TAB_GRIP('Motor'))).toBe(false)
     await pointer('pointerdown', buttonIn(GRIP('Güç')), 250)
     await pointer('pointermove', document, 900)
     expect(line()).toBe('after Isı')

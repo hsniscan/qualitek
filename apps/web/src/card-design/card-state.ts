@@ -6,6 +6,7 @@ import type {
   CardEffect,
   CardRequest,
 } from '../api/card-design-client.ts'
+import type { Label } from '../grid/types.ts'
 import type { Editing, EditingPart, Place } from './box-draft.ts'
 import type { Lost } from './card-carry.ts'
 import { isMoved, type CardDraft, type Naming, type WrongNaming } from './card-draft.ts'
@@ -23,6 +24,12 @@ export type Work = 'asking' | 'saving' | 'undoing'
 
 export type Said =
   | { readonly is: 'wrong'; readonly wrong: WrongNaming }
+  /** The box stays where it is: there is one of its name in that tab. */
+  | {
+      readonly is: 'not_put'
+      readonly box: NamedBox
+      readonly tab: { readonly label: Label | null }
+    }
   /** Nothing is in the tab of this page: it would not be kept. */
   | { readonly is: 'bare' }
   /** The tab cannot be removed: there are boxes of these names in the first one already. */
@@ -137,6 +144,8 @@ export interface CardRun {
   readonly turnOff: (box: string, isOff: boolean) => void
   /** To another place on the card, or in the tab whose page this is; or it is said why not. */
   readonly put: (box: string, place: Place) => void
+  /** A tab with all that is in it: to the right of that one. */
+  readonly putTab: (tab: string, after: string) => void
   /**
    * Everything about a box, from the card or from the page of its tab. `name`: what the page calls it now; `called`: what
    * it calls that of the design.

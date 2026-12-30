@@ -39,6 +39,7 @@ export const cardDesignTr = {
   edit_tab_name: 'Düzenle: {name} sekmesi',
   add_tab: 'Sekme ekle',
   move_box: '{name} başlığını taşı',
+  move_tab: '{name} sekmesini taşı',
   move_hint: 'Sürükleyin, basın ya da yukarı ve aşağı ok tuşlarını kullanın.',
   up: 'Bir yukarı',
   down: 'Bir aşağı',
@@ -90,6 +91,7 @@ export const cardDesignTr = {
   add: 'Başlığı ekle',
   was_removed: 'Başlık kaldırıldı: {name}.',
   was_put: '{name}, {tab} sekmesinde {at} / {n}.',
+  was_put_tab: '{name} sekmesi, {at} / {n}.',
 
   edit_tab_title: 'Sekmeyi düzenle',
   tab_place: 'Sekmenin sırası',
@@ -109,6 +111,8 @@ export const cardDesignTr = {
   name_unseen: 'Adın içinde görünmeyen bir harf var. Adı silip elle yazın.',
   tab_same: 'Kartta bu adda bir sekme var. Başka bir ad verin.',
   box_same: 'Bu sekmede bu adda bir başlık var. Başka bir ad verin.',
+  box_not_put:
+    '“{name}” {tab} sekmesine konmadı: orada bu adda bir başlık var. Önce birinin adını değiştirin.',
   name_fixed: 'Bu ad kartın kendi bölümlerinden birinin adı. Başka bir ad verin.',
   tab_many: 'Kartta en çok 30 sekme olabilir. Yeni sekme yerine var olan birini kullanın.',
   box_many: 'Kartta en çok 100 başlık olabilir. Alanları var olan bir başlığa taşıyın.',
@@ -295,6 +299,7 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   edit_tab_name: 'Edit: tab {name}',
   add_tab: 'Add a tab',
   move_box: 'Move the section {name}',
+  move_tab: 'Move the tab {name}',
   move_hint: 'Drag it, press it, or use the up and down arrow keys.',
   up: 'One up',
   down: 'One down',
@@ -349,6 +354,7 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   add: 'Add the section',
   was_removed: 'Section removed: {name}.',
   was_put: '{name}, {at} of {n} in the {tab} tab.',
+  was_put_tab: 'Tab {name}, {at} of {n}.',
 
   edit_tab_title: 'Edit the tab',
   tab_place: 'Place of the tab',
@@ -368,6 +374,8 @@ export const cardDesignEn: Readonly<Record<CardDesignMessageKey, string>> = {
   name_unseen: 'There is a letter in the name that cannot be seen. Delete the name and type it.',
   tab_same: 'The card already has a tab of that name. Choose another name.',
   box_same: 'This tab already has a section of that name. Choose another name.',
+  box_not_put:
+    '“{name}” was not put in the {tab} tab: there is a section of that name there. Rename one of them first.',
   name_fixed: 'A part of the card itself is called that. Choose another name.',
   tab_many: 'A card can have at most 30 tabs. Use one that is there instead of a new one.',
   box_many: 'A card can have at most 100 sections. Move the fields to one that is there.',
