@@ -113,10 +113,15 @@ function rewritten(
   const tabLabel = (tab: AskedTab, old: WholeTab | undefined): Label | null => {
     const label = labelOf(tab, old)
     if (label !== null || tab.told === undefined || tab.key === 'general') return label
-    // it had the name of its one box: with others in it that has to be written
+    // it had the name of its one box: with others in it, or with another name on that, its own has to be written
     const inside = tab.told.boxes.map(({ key }) => key)
+    const isCalledSo = (box: AskedBox): boolean => {
+      const was = oldBoxes.get(box.key)
+      return jsonEqual(labelOf(box, was), was?.label ?? null)
+    }
     const isAsBefore =
-      inside.length === tab.boxes.length && tab.boxes.every(({ key }) => inside.includes(key))
+      inside.length === tab.boxes.length &&
+      tab.boxes.every((box) => inside.includes(box.key) && isCalledSo(box))
     return isAsBefore ? null : tab.told.label
   }
   const tabOf = (tab: AskedTab): WholeTab => {
