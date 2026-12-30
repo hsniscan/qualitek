@@ -18,6 +18,7 @@ import {
   expectInDraft,
   expectInTable,
   fingerOf,
+  holdAtTheEnd,
   holdAtTheTop,
   mouseOf,
   openLayout,
@@ -215,6 +216,30 @@ test('the mouse, the keyboard and the ready arrangement: the same order each way
     await expect(place(page, 'Cancellation reason')).not.toHaveClass(/is-dragged/)
     await mouse.up()
     await expect(heading(page)).toHaveText('Sıra ve görünüm')
+    await expectInDraft(page, READY)
+  })
+
+  await test.step('held at the lower end the list ends there: the page does not grow', async () => {
+    const mouse = mouseOf(page)
+    const body = scroller(page)
+    const [most, height] = await body.evaluate((one) => [
+      ...[one.scrollHeight - one.clientHeight, one.scrollHeight],
+    ])
+    if (most === undefined || height === undefined) throw new Error('no size')
+    await holdAtTheEnd(page, mouse, 'Diameter')
+    const at = (): Promise<number> => body.evaluate((one) => one.scrollTop)
+    await expect.poll(at).toBeGreaterThanOrEqual(most - 1)
+    // Held there for a while, counted in what is drawn.
+    const held = await body.evaluate(async (one) => {
+      for (let n = 0; n < 60; n += 1) await new Promise(requestAnimationFrame)
+      return [one.scrollTop, one.scrollHeight]
+    })
+    expect(held[0]).toBeLessThanOrEqual(most + 1)
+    // The row itself hangs over the end by no more than it is high.
+    expect(held[1]).toBeLessThanOrEqual(height + 60)
+    await page.keyboard.press('Escape')
+    await mouse.up()
+    await expect.poll(() => body.evaluate((one) => one.scrollHeight)).toBe(height)
     await expectInDraft(page, READY)
   })
 

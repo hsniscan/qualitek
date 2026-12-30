@@ -54,6 +54,8 @@ export function useRowDrag(onDrop: (row: string, at: number, list: string | null
     const { pointerId, clientY: startY } = event
     const scroller = own.closest('.filter-panel-body')
     const startTop = scroller?.scrollTop ?? 0
+    /** As far as it can be scrolled now: what is dragged past the end makes the page longer, which would go on for ever. */
+    const most = scroller === null ? 0 : scroller.scrollHeight - scroller.clientHeight
     // Missing where nothing is laid out.
     if (typeof grip.setPointerCapture === 'function') grip.setPointerCapture(pointerId)
     let y = startY
@@ -95,7 +97,7 @@ export function useRowDrag(onDrop: (row: string, at: number, list: string | null
       const over = y < top + EDGE ? y - top - EDGE : Math.max(0, y - bottom + EDGE)
       const before = scroller.scrollTop
       const step = Math.min(1, Math.abs(over) / EDGE) * FASTEST
-      scroller.scrollTop += Math.sign(over) * Math.ceil(step)
+      scroller.scrollTop = Math.min(most, before + Math.sign(over) * Math.ceil(step))
       if (scroller.scrollTop === before) return
       look()
       frame = requestAnimationFrame(roll)
