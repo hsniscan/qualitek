@@ -83,6 +83,8 @@ describe('acceptance (İş 3, first criterion as reworded in 0011)', () => {
       status: 'active',
       has_definition: false,
       created_at: expect.any(Date) as Date,
+      is_demo: false,
+      demo_ready: false,
     })
   })
 

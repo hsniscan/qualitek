@@ -304,6 +304,43 @@ describe('every route inside a deleted project', () => {
   })
 })
 
+// Opened by the database function here: the route that opens one is part S-4b.
+describe('a demo project', () => {
+  it('is not deleted with its name, takes no invitation and is not opened again', async () => {
+    const own = await peopledProject(app)
+    const demo = randomUUID()
+    const name = 'Deneme Projesi'
+    await asOwner(harness().db, [
+      [
+        `insert into project (id, account_id, name, timezone, created_by, demo_sample)
+         values ($1, $2, $3, 'Europe/Istanbul', $4, 'sample_log.1')`,
+        [demo, own.accountId, name, own.user.id],
+      ],
+    ])
+    const { page, accountId } = own
+    const refused = { ok: false, error: { code: 'forbidden' } }
+    expect(await page.deleteProject(accountId, demo, name)).toMatchObject(refused)
+    const invitation = {
+      id: randomUUID(),
+      email: 'davetli@example.com',
+      roleKeys: ['sample_viewer'],
+      partyId: randomUUID(),
+    }
+    expect(await page.invite(demo, invitation)).toMatchObject(refused)
+    expect((await listed(own)).open.toSorted()).toEqual([own.projectId, demo].toSorted())
+
+    await asOwner(harness().db, [
+      ['update project set deleted_at = now(), deleted_by = created_by where id = $1', [demo]],
+    ])
+    expect(await page.deleteProject(accountId, demo, name)).toMatchObject(refused)
+    expect(await page.restoreProject(accountId, demo)).toMatchObject({
+      ok: false,
+      error: { code: 'project_restore_expired' },
+    })
+    expect(await listed(own)).toEqual({ open: [own.projectId], deleted: [] })
+  })
+})
+
 describe('around a deleted project', () => {
   it('its invitation waits, and works once it is open again', async () => {
     const place = await peopledProject(app)

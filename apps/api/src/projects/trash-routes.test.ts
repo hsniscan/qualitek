@@ -78,6 +78,7 @@ describe('deleting', () => {
     forbidden: [403, 'forbidden'],
     account_inactive: [409, 'account_inactive'],
     name_mismatch: [409, 'name_mismatch'],
+    demo_project: [403, 'forbidden'],
   } as const
   it.each(DELETE_FAILURES)('%s', async (outcome) => {
     const { app, lines } = appWith({ deleteProject: () => Promise.resolve({ outcome }) })

@@ -23,13 +23,14 @@ import {
 } from './helpers/install.ts'
 import { invitationAccept, membership, registered, sent } from './helpers/invitations.ts'
 import type { Sent } from './helpers/invitations.ts'
-import { gate, openLane } from './helpers/lock-paths.ts'
-import type { Gate, Lane } from './helpers/lock-paths.ts'
-import { addSecondOwner, newFirm, untilWaiting } from './helpers/membership.ts'
+import { openLane } from './helpers/lock-paths.ts'
+import type { Lane } from './helpers/lock-paths.ts'
+import { addSecondOwner, newFirm } from './helpers/membership.ts'
 import type { Firm } from './helpers/membership.ts'
 import { ROLES, installedFirm, memberOf, newParty, partyAdd } from './helpers/people.ts'
 import { memberRow, personRemove } from './helpers/people-members.ts'
-import { runInProjectScope } from '../src/scope.ts'
+import { call, inScope, raceOn } from './helpers/races.ts'
+import type { Act } from './helpers/races.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -51,70 +52,8 @@ afterAll(async () => {
   await teardown([app, owner], db)
 })
 
-/** Runs in one transaction of the lane and stays open at the gate, once its work is done. */
-type Act = (lane: Lane, hold: () => Promise<void>) => Promise<unknown>
-
-const call =
-  (work: (client: pg.ClientBase) => Promise<unknown>): Act =>
-  (lane, hold) =>
-    lane.kysely.transaction().execute(async () => {
-      const answer = await work(lane.client)
-      await hold()
-      return answer
-    })
-
-/** Inside the scope of the project, as a route of it; 'no access' when none opens. */
-const inScope =
-  (
-    at: Firm,
-    lock: { readonly projectLock?: 'share' },
-    work: (client: pg.ClientBase, definition: string | null) => Promise<unknown>,
-  ): Act =>
-  async (lane, hold) => {
-    const { token, id } = at.boss
-    const request = {
-      tokenHash: token,
-      userId: id,
-      projectId: at.projectId,
-      mode: 'write',
-    } as const
-    const done = await runInProjectScope(
-      lane.kysely,
-      { ...request, ...lock },
-      async (_tx, scope) => {
-        const answer = await work(lane.client, scope.locked?.definitionVersionId ?? null)
-        await hold()
-        return answer
-      },
-      { limitMs: 60_000, queueAfterMs: 0 },
-    )
-    return done === null ? 'no access' : done.value
-  }
-
-const nothing = (): Promise<void> => Promise.resolve()
-
-/** `first` has done its work and is open; `second` waits for a lock it holds; then `first` ends. */
-async function race(first: Act, second: Act): Promise<readonly [unknown, unknown]> {
-  const [one, two] = lanes
-  const [ready, end]: readonly [Gate, Gate] = [gate(), gate()]
-  const before = first(one, async () => {
-    ready.open()
-    await end.opened
-  })
-  try {
-    // Also ends when `first` fails before it is ready.
-    await Promise.race([ready.opened, before])
-    const after = second(two, nothing)
-    try {
-      await untilWaiting(owner, two.pid)
-    } finally {
-      end.open()
-    }
-    return [await before, await after]
-  } finally {
-    end.open()
-  }
-}
+const race = (first: Act, second: Act): Promise<readonly [unknown, unknown]> =>
+  raceOn(owner, lanes, first, second)
 
 const deleting = (at: Firm, by: User = at.boss): Act =>
   call((c) => projectDelete(c, by.token, at.accountId, at.projectId).then((r) => r.outcome))

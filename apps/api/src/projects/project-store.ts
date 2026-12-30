@@ -56,7 +56,8 @@ export const TRASH_FAILURES = [
   'forbidden',
   'account_inactive',
 ] as const
-export const DELETE_FAILURES = [...TRASH_FAILURES, 'name_mismatch'] as const
+/** demo_project: a demo project is deleted by its own way, for good (0037). */
+export const DELETE_FAILURES = [...TRASH_FAILURES, 'name_mismatch', 'demo_project'] as const
 export const RESTORE_FAILURES = [...TRASH_FAILURES, 'expired', 'limit_reached'] as const
 
 export type ProjectDeleteResult =

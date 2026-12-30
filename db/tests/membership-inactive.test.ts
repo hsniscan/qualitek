@@ -12,10 +12,14 @@ import {
   addProjectMember,
   canCreateAccount,
   deletedAgo,
+  demoDelete,
+  demoOpen,
+  demoReady,
   myAccounts,
   myDeletedProjects,
   myProjectIds,
   myProjects,
+  newDemo,
   newProject,
   newUserWithSession,
   projectAccess,
@@ -111,6 +115,11 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_project_delete: async (p, s) =>
     (await projectDelete(app, p.token, s.accountId, s.other, 'Öteki Proje')).outcome,
   app_project_restore: (p, s) => projectRestore(app, p.token, s.accountId, s.deleted),
+  app_demo_project_open: async (p, s) => (await demoOpen(app, p.token, s.accountId)).outcome,
+  app_demo_project_ready: async (p, s) =>
+    demoReady(app, p.token, s.accountId, await newDemo(app, s.boss, s.accountId)),
+  app_demo_project_delete: async (p, s) =>
+    demoDelete(app, p.token, s.accountId, await newDemo(app, s.boss, s.accountId)),
   app_project_access: async (p, s) => [
     await projectAccess(app, p.token, s.shared),
     await projectAccess(app, p.token, s.other),
@@ -316,6 +325,9 @@ describe('an ended ownership counts in no function', () => {
       app_my_deleted_projects: [],
       app_project_delete: 'not_found',
       app_project_restore: { outcome: 'not_found', code_dropped: null },
+      app_demo_project_open: 'not_found',
+      app_demo_project_ready: 'not_found',
+      app_demo_project_delete: { outcome: 'not_found' },
       app_project_access: [[], []],
       app_project_install_lock: [
         { outcome: 'not_found', ...none },
@@ -353,6 +365,9 @@ describe('an ended ownership counts in no function', () => {
       app_my_deleted_projects: [{ project_id: scene.deleted, can_restore: false }],
       app_project_delete: 'not_found',
       app_project_restore: { outcome: 'not_found' },
+      app_demo_project_open: 'not_found',
+      app_demo_project_ready: 'not_found',
+      app_demo_project_delete: { outcome: 'not_found' },
       app_project_access: [[{ account_role: null, is_member: true }], []],
       app_install_set_definition: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
       app_project_install_roles: [{ outcome: 'not_found' }, { outcome: 'not_found' }],
@@ -385,6 +400,9 @@ describe('an ended ownership counts in no function', () => {
       app_my_deleted_projects: [{ project_id: scene.deleted, can_restore: true }],
       app_project_delete: 'deleted',
       app_project_restore: { outcome: 'restored', code_dropped: false },
+      app_demo_project_open: 'created',
+      app_demo_project_ready: 'setup_pending',
+      app_demo_project_delete: { outcome: 'deleted', changed: true },
       app_project_access: [[{ account_role: 'owner' }], [{ account_role: 'owner' }]],
       app_project_install_lock: [{ outcome: 'locked' }, { outcome: 'locked' }],
       // Past the check of the person; the patch does not exist.

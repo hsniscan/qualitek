@@ -129,6 +129,10 @@ const OWN_ANSWER: Readonly<Record<string, string>> = {
   app_project_create: 'Counts the open projects; the id of a deleted one is a conflict.',
   app_project_delete: 'Asked again it answers the same.',
   app_project_restore: 'Opens it.',
+  app_demo_project_open:
+    'Opens another; a deleted one it is given is no hindrance (project-demo.test.ts).',
+  app_demo_project_ready: 'A deleted demo project is one that never was (project-demo.test.ts).',
+  app_demo_project_delete: 'Asked again it answers the same (project-demo.test.ts).',
   app_invitation_preview: 'The link is kept for when the project is opened: unavailable, not gone.',
   app_invitation_accept: 'As its page says; and no project id for somebody who used the link.',
   app_account_owner_add: 'Who works only in a deleted project works in none.',

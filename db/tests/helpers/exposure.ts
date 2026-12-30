@@ -43,6 +43,15 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_my_deleted_projects(p_token_hash bytea)':
     'Oturumdaki kişinin silinmiş projeleri, geri açılabildikleri sürece: hesap sahibine ve etkin ' +
     'üyeye; silen kişiyi söylemez, yazmaz (karar 0026).',
+  'app_demo_project_open(p_token_hash bytea, p_account_id uuid, p_project_id uuid, p_old_project_id uuid, p_name text, p_timezone text, p_sample text)':
+    'Deneme projesini açar ya da baştan başlatır: yalnız etkin hesabın sahibi, hesapta tek canlı ' +
+    'deneme projesi, hesap satırının kilidi altında; olağan projeyi silmez (karar 0026 §5).',
+  'app_demo_project_ready(p_token_hash bytea, p_account_id uuid, p_project_id uuid)':
+    'Deneme projesini dolmuş işaretler: yalnız etkin hesabın sahibi, kurulumdan sonra; olağan ' +
+    'projede not_found (karar 0026 §5).',
+  'app_demo_project_delete(p_token_hash bytea, p_account_id uuid, p_project_id uuid)':
+    'Deneme projesini ad sormadan siler: yalnız etkin hesabın sahibi; olağan projede not_found ' +
+    '(karar 0026 §5).',
   'app_my_accounts(p_token_hash bytea)':
     'Oturumdaki kişinin hesapları: üyelikleri ve görebildiği projelerin hesapları (karar 0011).',
   'app_my_projects(p_token_hash bytea)':
