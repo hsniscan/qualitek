@@ -37,7 +37,7 @@ export interface ArrangeCardEffect {
   readonly tabs: {
     readonly added: readonly NamedTab[]
     readonly removed: readonly NamedTab[]
-    /** Also one that has the name of its only box, which was given another. */
+    /** Only one that was given a name: with another name on its only box it keeps its own. */
     readonly renamed: readonly Renamed<NamedTab>[]
     /** As few as it can be; `after`: what it stands to the right of. */
     readonly moved: readonly (NamedTab & { readonly after: NamedTab | null })[]

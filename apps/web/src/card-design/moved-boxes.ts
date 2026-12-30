@@ -98,7 +98,7 @@ export function movedBoxes(design: Arrangeable, draft: CardDraft): ReadonlySet<s
 type Told = CardEffect['tabs']['moved'][number]
 type Shown = ReturnType<typeof shownCard>['tabs'][number]
 
-/** What a tab is called by then. It may be called after its box, which was given another name: that the server says. */
+/** What a tab is called by then, as the server says it of one that is given another name. */
 const calledBy =
   (design: Arrangeable, renamed: CardEffect['tabs']['renamed']) =>
   ({ key, label }: Shown): Omit<Told, 'after'> => {
