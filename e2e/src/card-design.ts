@@ -97,26 +97,33 @@ const rectOf = async (one: Locator): Promise<Rect> => {
   if (rect === null) throw new Error('not on the page')
   return rect
 }
-/** Holds a box by its grip until the page has moved on by itself so far that the other one is seen, and goes right over it. */
-export async function holdOver(
-  page: Page,
-  pointer: Pointer,
-  box: string,
-  other: string,
-): Promise<void> {
+/** What is held, and by what. */
+interface Held {
+  readonly item: Locator
+  readonly grip: Locator
+}
+const heldBox = (page: Page, box: string): Held => ({
+  item: boxOf(page, box),
+  grip: grip(page, box),
+})
+/** A tab with all its boxes, on the page of the card. */
+export const tabOf = (page: Page, name: string): Locator => boxOf(page, `${name} sekmesi`)
+export const tabGrip = (page: Page, name: string): Locator =>
+  designer(page).getByRole('button', { name: `${name} sekmesini taşı`, exact: true })
+const heldTab = (page: Page, name: string): Held => ({
+  ...{ item: tabOf(page, name), grip: tabGrip(page, name) },
+})
+/** Holds it by its grip until the page has moved on by itself so far that the other one is seen, and goes right over it. */
+async function carryOver(page: Page, pointer: Pointer, held: Held, other: Locator): Promise<void> {
   const body = designer(page).locator('.filter-panel-body')
   // For a moment after the page has come nothing on it is taken hold of.
-  await expect(grip(page, box)).toBeEnabled()
-  await grip(page, box).scrollIntoViewIfNeeded()
-  const [at, all, there] = [
-    await rectOf(grip(page, box)),
-    await rectOf(body),
-    await rectOf(boxOf(page, other)),
-  ]
+  await expect(held.grip).toBeEnabled()
+  await held.grip.scrollIntoViewIfNeeded()
+  const [at, all, there] = [await rectOf(held.grip), await rectOf(body), await rectOf(other)]
   const [x, isDown] = [at.x + at.width / 2, there.y > at.y]
   await pointer.down(x, at.y + at.height / 2)
   await pointer.move(x, isDown ? all.y + all.height - 6 : all.y + 6)
-  const topOf = async (): Promise<number> => (await rectOf(boxOf(page, other))).y
+  const topOf = async (): Promise<number> => (await rectOf(other)).y
   const isAtTheEnd = (): Promise<boolean> =>
     body.evaluate(
       (one, down) =>
@@ -132,9 +139,18 @@ export async function holdOver(
   await expect.poll(isClear, { intervals: [20] }).toBe(true)
   await pointer.move(x, all.y + all.height / 2)
   await pointer.move(x, (await topOf()) + 4)
-  await expect(boxOf(page, box)).toHaveClass(/is-dragged/)
-  await expect(boxOf(page, other)).toHaveClass(/is-line-before/)
+  await expect(held.item).toHaveClass(/is-dragged/)
+  await expect(other).toHaveClass(/is-line-before/)
 }
+async function isLetGo(page: Page, pointer: Pointer, held: Held): Promise<void> {
+  await pointer.up()
+  await expect(held.item).not.toHaveClass(/is-dragged/)
+  await expect(held.grip).toBeFocused()
+  await expect(held.grip).toBeInViewport({ ratio: WHOLE })
+}
+/** A box, over another one. */
+export const holdOver = (page: Page, pointer: Pointer, box: string, other: string): Promise<void> =>
+  carryOver(page, pointer, heldBox(page, box), boxOf(page, other))
 /** Lets go of it. What is on the page stays where it was, but for the room that the box takes and leaves. */
 export async function letGo(
   page: Page,
@@ -143,12 +159,45 @@ export async function letGo(
   other: string,
 ): Promise<void> {
   const [own, before] = [await rectOf(boxOf(page, box)), await rectOf(boxOf(page, other))]
-  await pointer.up()
-  await expect(boxOf(page, box)).not.toHaveClass(/is-dragged/)
-  await expect(grip(page, box)).toBeFocused()
-  await expect(grip(page, box)).toBeInViewport({ ratio: WHOLE })
+  await isLetGo(page, pointer, heldBox(page, box))
   const { y } = await rectOf(boxOf(page, other))
   expect(Math.abs(y - before.y)).toBeLessThan(own.height + 60)
+}
+/** A tab, to the left of another one. */
+export async function dragTab(
+  page: Page,
+  pointer: Pointer,
+  name: string,
+  other: string,
+): Promise<void> {
+  await carryOver(page, pointer, heldTab(page, name), tabOf(page, other))
+  await isLetGo(page, pointer, heldTab(page, name))
+}
+/** The tabs in the order they stand in on the page. */
+export const tabsOf = (page: Page): Promise<readonly string[]> =>
+  designer(page)
+    .getByRole('heading', { level: 3, name: / sekmesi$/u })
+    .allTextContents()
+    .then((all) => all.map((one) => one.replace(/ sekmesi$/u, '')))
+/** Nothing runs out of "Kartı düzenle", and a finger can hit everything on it; what lies under it is not looked at. */
+export async function fits(page: Page): Promise<void> {
+  const wide = await designer(page).evaluate((panel) => {
+    const { right } = panel.getBoundingClientRect()
+    const over = [...panel.querySelectorAll('*')].filter(
+      (one) => one.getBoundingClientRect().right > right + 1,
+    )
+    const moves = [panel, ...panel.querySelectorAll('.filter-panel-body')].filter(
+      (one) => one.scrollWidth > one.clientWidth,
+    )
+    return [...over, ...moves].map((one) => `${one.tagName} ${one.textContent.slice(0, 40)}`)
+  })
+  expect(wide).toEqual([])
+  const low = await designer(page)
+    .locator('button, select, input[type="text"], label:has(input)')
+    .evaluateAll((all) =>
+      all.filter((one) => one.getBoundingClientRect().height < 44).map((one) => one.textContent),
+    )
+  expect(low).toEqual([])
 }
 
 /** What the server calls neither by a name of the project nor by one that it keeps for itself. */

@@ -223,6 +223,16 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
     setTold(tab === undefined ? '' : say('was_put', { name, tab: tabText(tab, locale), ...at }))
     return tab !== undefined
   }
+  const putTab = (key: string, after: string): boolean => {
+    run.putTab(key, after)
+    const { draft: now } = run.seen()
+    const tabs = now === draft || now === null || !design ? [] : shownCard(design, now).tabs
+    const at = tabs.findIndex((one) => one.key === key)
+    const tab = tabs[at]
+    const place = { at: String(at + 1), n: String(tabs.length) }
+    setTold(tab === undefined ? '' : say('was_put_tab', { name: tabText(tab, locale), ...place }))
+    return tab !== undefined
+  }
   const editTab = (key: string, now: string): void => {
     const own = design?.tabs.find(({ id }) => id === key)
     leavePage(() => {
@@ -279,7 +289,6 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
           : isNewBox
             ? 'new_title'
             : 'edit_title'
-  // Of a box that cannot be put into a tab the card says it: there is no place to write a name in.
   const wrong =
     said?.is === 'wrong' && stage !== 'card'
       ? { at: said.wrong.at, text: saidText(said, props) }
@@ -445,6 +454,7 @@ export function CardDesignPanel(props: CardDesignPanelProps): ReactElement {
                     run.turnOff(key, isOff)
                   }}
                   onPut={put}
+                  onPutTab={putTab}
                   onEdit={(key, now) => {
                     if (!quiet.isNow()) edit(key, now)
                   }}

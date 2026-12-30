@@ -38,10 +38,12 @@ import { boxText, countsText, tabText } from './card-text.ts'
 import { CardEffectPage } from './CardEffectPage.tsx'
 import { movedBoxes, movedTabs, withTheirMoves, tabsDone, type TabsDone } from './moved-boxes.ts'
 import {
+  besideAt,
   besideTab,
   isBareTab,
   metBoxes,
   newTabEditing,
+  nextBeside,
   tabEditingOf,
   tabEditingWith,
   withoutTab,
@@ -157,6 +159,41 @@ function withBoxDone(
     : draft
 }
 
+/** Dragged to some place, or one up or down: as from its own page with "Sekmenin sırası" (D12). */
+function withTabCarried(
+  next: Random,
+  design: Arrangeable,
+  draft: CardDraft,
+  key: string,
+): CardDraft {
+  const keys = draft.tabs.map((tab) => tab.key)
+  const own = keys.indexOf(key)
+  const others = keys.filter((one) => one !== key)
+  const isDragged = next() < 0.5
+  const way = next() < 0.5 ? 1 : -1
+  /** Among all of them: the first one is never gone past. */
+  const to = isDragged ? 1 + Math.floor(next() * others.length) : own + way
+  const after = isDragged ? besideAt(draft.tabs, key, to - 1) : nextBeside(draft.tabs, key, way)
+  if (to < 1 || to > others.length) {
+    expect(after).toBeNull()
+    return draft
+  }
+  if (after === null) throw new Error('no place')
+  const put = withTabPlaced(design, draft, key, after)
+  expect(put.tabs.map((tab) => tab.key)).toEqual(others.toSpliced(to, 0, key))
+  const words = (all: Arrangeable['tabs'], is: string): string =>
+    tabText({ label: all.find(({ id }) => id === is)?.label ?? null }, 'tr')
+  const now = shownCard(design, draft).tabs.map((tab) => ({ ...tab, id: tab.key }))
+  const by = {
+    name: words(now as unknown as Arrangeable['tabs'], key),
+    called: words(design.tabs, key),
+  }
+  const page = tabEditingOf({ draft, chosen: [] }, key, by)
+  if (page === null) throw new Error('no page')
+  expect(withTabEdited(design, draft, tabEditingWith(page, { after })).draft).toEqual(put)
+  return put
+}
+
 /** Something they do on the page of a tab, and to the boxes from there. `called`: as above. */
 function withTabDone(
   next: Random,
@@ -166,6 +203,7 @@ function withTabDone(
 ): CardDraft {
   const others = besideTab(start, 'general')
   const tab = others.length === 0 || next() < 0.3 ? null : pick(next, others)
+  if (tab !== null && next() < 0.3) return withTabCarried(next, design, start, tab.key)
   let draft = start
   if (tab !== null && next() < 0.4) draft = withBoxDone(next, design, draft, `${called} içi`)
   if (tab !== null && next() < 0.3)

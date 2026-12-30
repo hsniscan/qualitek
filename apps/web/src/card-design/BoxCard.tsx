@@ -7,7 +7,7 @@ import { BoxSwitch } from './BoxSwitch.tsx'
 import { isOpenBox, type ShownBox } from './card-draft.ts'
 import { boxText } from './card-text.ts'
 import { sayCardDesign, sayCount } from './messages-card-design.ts'
-import type { BoxPlace } from './use-box-places.ts'
+import type { Moving } from './use-box-places.ts'
 
 export interface BoxCardProps {
   readonly locale: Locale
@@ -21,7 +21,7 @@ export interface BoxCardProps {
   readonly onOff: (isOff: boolean) => void
   /** `name`: what the page calls it. */
   readonly onEdit: (name: string) => void
-  readonly place: BoxPlace
+  readonly place: Moving
   /** What stands in it, where it is open and is no table. */
   readonly children: ReactNode
 }
@@ -58,7 +58,7 @@ export function BoxCard(props: BoxCardProps): ReactElement {
       aria-labelledby={nameId}
     >
       <div className="card-box-head" inert={isStill}>
-        <BoxGrip {...{ name, place, isQuiet }} words={say} />
+        <Grip {...{ locale, place, isQuiet }} label={say('move_box', { name })} />
         <div className="card-box-name">
           <h4 id={nameId}>{name}</h4>
           {said === '' ? null : <span className="card-about">{said}</span>}
@@ -78,16 +78,7 @@ export function BoxCard(props: BoxCardProps): ReactElement {
           </button>
         )}
       </div>
-      {place.isOpen ? (
-        <div role="group" aria-label={say('move_box', { name })}>
-          <StepButtons
-            {...{ up: say('up'), down: say('down'), canStep: place.canStep }}
-            onStep={(way) => {
-              place.onStep(way, way)
-            }}
-          />
-        </div>
-      ) : null}
+      <Steps {...{ locale, place }} label={say('move_box', { name })} />
       {box.isOff ? null : box.isTable ? (
         <p className="card-table-text">{say('table_text')}</p>
       ) : box.fields.length === 0 ? null : (
@@ -100,21 +91,39 @@ export function BoxCard(props: BoxCardProps): ReactElement {
 /** So far a finger goes that only meant to press. */
 const SLACK = 6
 
-interface BoxGripProps {
-  readonly name: string
-  readonly place: BoxPlace
-  readonly isQuiet: boolean
-  readonly words: ReturnType<typeof sayCardDesign>
+interface StepsProps {
+  readonly locale: Locale
+  /** What it does, and to which one. */
+  readonly label: string
+  readonly place: Moving
 }
-/** What a box is dragged by; the arrow keys on it move it as well, and a press asks for the two buttons. */
-function BoxGrip({ name, place, isQuiet, words }: BoxGripProps): ReactElement {
+interface GripProps extends StepsProps {
+  readonly isQuiet: boolean
+}
+/** The two buttons under the name of a box or a tab, once they were asked for. */
+export function Steps({ locale, label, place }: StepsProps): ReactElement | null {
+  const say = sayCardDesign(locale)
+  if (!place.isOpen) return null
+  return (
+    <div role="group" aria-label={label}>
+      <StepButtons
+        {...{ up: say('up'), down: say('down'), canStep: place.canStep }}
+        onStep={(way) => {
+          place.onStep(way, way)
+        }}
+      />
+    </div>
+  )
+}
+/** What a box or a tab is dragged by; the arrow keys on it move it as well, and a press asks for the two buttons. */
+export function Grip({ locale, label, place, isQuiet }: GripProps): ReactElement {
   const downAt = useRef(0)
   return (
     <button
       type="button"
       className="layout-grip"
-      aria-label={words('move_box', { name })}
-      title={words('move_hint')}
+      aria-label={label}
+      title={sayCardDesign(locale)('move_hint')}
       aria-expanded={place.isOpen}
       aria-disabled={isQuiet}
       onPointerDown={(event) => {

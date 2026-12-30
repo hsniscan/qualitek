@@ -21,6 +21,7 @@ import {
   isTabChanged,
   metBoxes,
   newTabEditing,
+  nextBeside,
   tabEditingOf,
   tabEditingWith,
   withoutTab,
@@ -230,6 +231,22 @@ describe('what a tab cannot be', () => {
     expect(wrong(fresh({ name: 'Yük', first }, draftOf(wide)), draftOf(wide), wide)).toEqual({
       ...{ at: 'box', rule: 'many' },
     })
+  })
+})
+
+describe('one up or one down', () => {
+  it('is beside another one; the first tab stays, and nothing comes before it', () => {
+    const next = (key: string): readonly unknown[] =>
+      ([-1, 1] as const).map((way) => nextBeside(START.tabs, key, way))
+    expect([CHECKS, MOTOR, PAPERS].map(next)).toEqual([
+      [null, MOTOR],
+      ['general', PAPERS],
+      [CHECKS, null],
+    ])
+    expect([next('general'), next('tab_that_is_gone')]).toEqual([
+      [null, null],
+      [null, null],
+    ])
   })
 })
 

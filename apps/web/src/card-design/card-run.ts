@@ -17,6 +17,7 @@ import {
   chosenOf,
   isMoved,
   requestOf,
+  shownCard,
   stillChosen,
   withHidden,
   withMoved,
@@ -27,7 +28,7 @@ import type { At, CardRun, CardRunOptions, CardSeen } from './card-state.ts'
 import { createCardTabs } from './card-tabs.ts'
 import { createCardUndo } from './card-undo.ts'
 import { withTheirMoves } from './moved-boxes.ts'
-import { withTabEdited, wrongTab } from './tab-draft.ts'
+import { withTabEdited, withTabPlaced, wrongTab } from './tab-draft.ts'
 
 // What "Kartı düzenle" does, without its looks (decision 0032, 7c). It is arranged here alone until somebody asks what it
 // would do; asking, reading that and agreeing to it is the way of every change for everybody (table-design/agreed-change.ts).
@@ -178,8 +179,21 @@ export function createCardRun(options: CardRunOptions): CardRun {
       if (now === null) return
       const { design, draft } = now
       const wrong = wrongPut(design, draft, key, place)
-      if (wrong !== null) set({ said: { is: 'wrong', wrong } })
-      else set({ draft: withPut(design, draft, key, place), said: null })
+      if (wrong === null) {
+        set({ draft: withPut(design, draft, key, place), said: null })
+        return
+      }
+      // There is no place to write a name in here: it is said of which box, and of which tab.
+      const { tabs } = shownCard(design, draft)
+      const box = tabs.flatMap(({ boxes }) => boxes).find((one) => one.key === key)
+      const tab = tabs.find((one) => one.key === place.tab)
+      const isNamed = wrong.rule === 'same' && box !== undefined && tab !== undefined
+      set({ said: isNamed ? { is: 'not_put', box, tab } : { is: 'wrong', wrong } })
+    },
+    putTab: (key, after) => {
+      const now = at('card')
+      if (now === null) return
+      set({ draft: withTabPlaced(now.design, now.draft, key, after), said: null })
     },
     edit: (key, by) => {
       const now = at('card', 'tab')

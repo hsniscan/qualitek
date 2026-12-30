@@ -7,6 +7,7 @@ import {
   editBox,
   editTab,
   field,
+  fits as fitsIn,
   grip,
   headingsOf,
   holdOver,
@@ -440,17 +441,10 @@ test('on a phone: a finger does it, and every way out asks before anything is lo
   const log = await cardLog(visitor, installation, { name: 'Umut Örnek', options: PHONE })
   const { page } = log.owner
   log.owner.mayBeBusy()
-  /** Nothing runs out of the page, and a finger can hit everything on it. */
+  /** Nor is anything of the site under it wider than the page. */
   const fits = async (): Promise<void> => {
     await expect.poll(() => overflowOf(page), { timeout: 2_000 }).toEqual([])
-    const inside = await designer(page).evaluate((one) => one.scrollWidth - one.clientWidth)
-    expect(inside).toBe(0)
-    const low = await designer(page)
-      .locator('button, select, input[type="text"], label:has(input)')
-      .evaluateAll((all) =>
-        all.filter((one) => one.getBoundingClientRect().height < 44).map((one) => one.textContent),
-      )
-    expect(low).toEqual([])
+    await fitsIn(page)
   }
   // From the table: closing the card, and a step back, lead there.
   await page.goto(log.address)
