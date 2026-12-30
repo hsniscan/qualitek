@@ -2,8 +2,14 @@
  * @qualitek/definition: the project definition library. Pure and browser-safe; file access lives in
  * '@qualitek/definition/node'. Python reference: tools/validate.py, tools/ownership.py, tools/compose.py.
  */
-export { validateDefinition, crossReferenceErrors, SKIPPED_MESSAGE } from './validate.ts'
+export {
+  validateDefinition,
+  crossReferenceErrors,
+  optionUses,
+  SKIPPED_MESSAGE,
+} from './validate.ts'
 export type { ValidateOptions } from './validate.ts'
+export type { OptionUse } from './validator/state.ts'
 export { visibilityDependencies } from './validator/visibility.ts'
 export type { FieldDependencies, FieldKey, VisibilityDependencies } from './validator/visibility.ts'
 export { placeNames } from './place-names.ts'

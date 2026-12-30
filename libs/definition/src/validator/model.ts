@@ -133,6 +133,7 @@ export function createState(d: JsonObject, options: ValidateOptions = {}): State
     errors: [] as DefinitionError[],
     dep: new Map(),
     notes: [],
+    optionUses: [],
   }
   buildModel(v)
   return v

@@ -6,6 +6,7 @@ import { checkCondition, checkRecipients, checkSetting, checkValue } from './con
 import { checkItemLists, checkPrefer, checkRow, checkWritten } from './lookup-writes.ts'
 import { checkLookup } from './lookups.ts'
 import { isActor, optionIds } from './model.ts'
+import { noteFieldOptions, noteOptions } from './option-uses.ts'
 import { tryResolve } from './resolve.ts'
 import type { Resolved } from './resolve.ts'
 import { but, depKey, err } from './state.ts'
@@ -151,6 +152,7 @@ function checkSet(
   const lctx =
     get(first, 'type') === 'link' && truthy(through) ? but(ctx, { link: obj(through) }) : ctx
   checkValue(v, `${wa}.to`, get(a, 'to'), lctx, res ? res.fdef : null)
+  noteFieldOptions(v, `${wa}.to`, get(a, 'to'), res?.fdef)
   const to = { path, field: res?.fdef ?? undefined, repeats: true }
   checkWritten(v, `${wa}.to`, get(a, 'to'), ctx.lookup, to)
   checkRow(v, wa, a, rt, ctx.lookup, (at, other) => target(at, other, at))
@@ -189,6 +191,7 @@ function checkCreate(v: State, wa: string, a: JsonObject, rt: string, ctx: Ctx):
   for (const [k, val] of entries(get(a, 'values'))) {
     const res = tryResolve(v, `${wa}.values`, crt, k)
     checkValue(v, `${wa}.values.${k}`, val, ctx, res ? res.fdef : null)
+    noteFieldOptions(v, `${wa}.values.${k}`, val, res?.fdef)
     const to = { path: k, field: res?.fdef ?? undefined, repeats: false }
     checkWritten(v, `${wa}.values.${k}`, val, ctx.lookup, to)
   }
@@ -256,6 +259,7 @@ function checkTask(v: State, wa: string, a: JsonObject, ctx: Ctx): void {
   for (const [k, val] of entries(get(task, 'values'))) {
     const res = tryResolve(v, `${wa}.task.values`, trt, k)
     checkValue(v, `${wa}.task.values.${k}`, val, ctx, res ? res.fdef : null)
+    noteFieldOptions(v, `${wa}.task.values.${k}`, val, res?.fdef)
     const to = { path: k, field: res?.fdef ?? undefined, repeats: false }
     checkWritten(v, `${wa}.task.values.${k}`, val, ctx.lookup, to)
   }
@@ -270,6 +274,8 @@ function checkCheck(v: State, w: string, r: JsonObject, rt: string, ctx: Ctx): v
   const s = Object.hasOwn(v.settings, name) ? v.settings[name] : undefined
   if (!truthy(s)) return
   const ids = optionIds(v, get(s, 'options'))
+  // the setting has to offer both, whichever it is set to
+  noteOptions(v, `${w}.else`, ['block', 'warn'], get(s, 'options'))
   if (get(s, 'type') !== 'choice' || !ids.has('block') || !ids.has('warn')) {
     err(
       v,

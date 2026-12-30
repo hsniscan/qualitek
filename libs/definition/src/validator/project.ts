@@ -4,6 +4,7 @@ import { arr, entries, get, has, isString, obj } from '../json/value.ts'
 import type { JsonValue } from '../json/value.ts'
 import { checkCondition, checkRecipients, checkRoleList, checkSetting } from './conditions.ts'
 import { optionIds } from './model.ts'
+import { noteOptions } from './option-uses.ts'
 import { checkRoleFields } from './role-fields.ts'
 import { err } from './state.ts'
 import type { State } from './state.ts'
@@ -27,6 +28,7 @@ export function checkProject(v: State): void {
   for (const [k, s] of entries(v.settings)) {
     if (get(s, 'type') !== 'choice') continue
     const options = get(s, 'options')
+    noteOptions(v, `project.settings.${k}`, get(s, 'value'), options)
     if (!(isString(options) && has(v.options, options))) {
       err(
         v,

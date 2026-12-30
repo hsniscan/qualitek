@@ -1,4 +1,5 @@
 /** Why a change of a table is refused (decision 0031 §5). The codes are those of the answer. */
+import type { Label } from '../access/column-names.ts'
 import type { RemovalKind } from './field-places.ts'
 import type { TakenIn } from './names.ts'
 
@@ -24,6 +25,17 @@ export type TableRefusal =
   /** Another column of the same records looks the same, or one of a table that shows this one past a link. */
   | { readonly code: 'column_name_taken'; readonly takenIn: TakenIn }
   | { readonly code: 'table_full'; readonly limit: number }
+  /** Another option of the list would be taken for this one, or this one for it. */
+  | {
+      readonly code: 'option_name_taken'
+      /** Which of the names that were sent, as `problems` says it. */
+      readonly at: string
+      /** The other one can be chosen; one that cannot is turned on again rather than added once more. */
+      readonly isOpen: boolean
+      /** What the other one is called. */
+      readonly like: Label
+    }
+  | { readonly code: 'options_full'; readonly limit: number }
   /** Not valid by the rules of today before the change either: the project keeps what it was installed with. */
   | { readonly code: 'definition_outdated' }
   /** The definition would not be valid. For the log: code and place alone. */
@@ -40,6 +52,13 @@ export interface NotRemovable {
   readonly ok: false
   readonly code: 'column_not_removable'
   readonly places: readonly RemovalPlace[]
+}
+
+/** Of options that are to be closed: the project names them. All of them, with all that names each. */
+export interface NotClosable {
+  readonly ok: false
+  readonly code: 'option_not_closable'
+  readonly options: readonly { readonly option: string; readonly places: readonly RemovalPlace[] }[]
 }
 
 export const refused = (refusal: TableRefusal): Refused => ({ ok: false, ...refusal })

@@ -1,16 +1,10 @@
-import { cleanText, foldKey } from '@qualitek/engine/records'
+import { cleanText, foldKey, optionNameParts } from '@qualitek/engine/records'
 import type { CellOption } from './cell-rule.ts'
 
 // Which option of a list a text means (decision 0024, section 2). Compared as the numbers of records are
 // (foldKey): no case, one letter i, one dash.
 
 const written = (text: string): string => foldKey(cleanText(text).replace(/ {2,}/gu, ' '))
-
-/** Of "Alın kaynağı (BW)" also "Alın kaynağı" and "BW": people type the short one. */
-function partsOf(label: string): readonly string[] {
-  const [, outside, inside] = /^(.+?) ?\(([^()]+)\)$/u.exec(label) ?? []
-  return outside === undefined || inside === undefined ? [] : [outside, inside]
-}
 
 const labels = ({ label }: CellOption): readonly string[] => Object.values(label)
 
@@ -19,7 +13,7 @@ const NAMED: readonly ((option: CellOption, text: string) => boolean)[] = [
   (option, text) => labels(option).some((label) => written(label) === text),
   (option, text) =>
     labels(option)
-      .flatMap(partsOf)
+      .flatMap(optionNameParts)
       .some((part) => written(part) === text),
   ({ id }, text) => written(id) === text,
 ]
@@ -57,7 +51,7 @@ export function optionsBeginning(
     (option) =>
       option.active &&
       labels(option)
-        .flatMap((label) => [label, ...partsOf(label)])
+        .flatMap((label) => [label, ...optionNameParts(label)])
         .some((label) => written(label).startsWith(wanted)),
   )
 }

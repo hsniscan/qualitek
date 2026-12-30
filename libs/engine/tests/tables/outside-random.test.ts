@@ -8,6 +8,7 @@ import {
   compileAccess,
   isOutdated,
   isOutsideRole,
+  planEditOptions,
   planRenameColumn,
 } from '../../src/index.ts'
 import type { NewColumn, OutsideRole } from '../../src/index.ts'
@@ -158,6 +159,39 @@ describe('roles at random on the made-up table', () => {
     }
     expect(compared).toBeGreaterThan(ROUNDS)
     expect(refused).toBeLessThan(ROUNDS / 2)
+  }, 120_000)
+
+  it('are told nothing of the options of a column they do not see, whatever becomes of them', () => {
+    const [next, layouts] = [random(631), random(632)]
+    let compared = 0
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const base = change(
+        arranged(JOINTS, layouts),
+        ...['one', 'two'].map((id) => ({ at: ['roles', id], set: outsider(next) })),
+      )
+      if (isOutdated(base)) continue
+      const at = `round ${String(round)}: ${JSON.stringify(get(base['roles'], 'one'))}`
+      const column = { type: 'choice' as const, options: ['SECRET day', 'SECRET night'] }
+      const [first, id] = [added(base, column).definition, 'option_0123456789ab']
+      const asked = {
+        names: [{ option: 'option_1', label: 'SECRET dawn' }],
+        added: ['SECRET dusk'],
+      }
+      const other = planEditOptions(
+        first,
+        { view: 'joints', field: FIELD, ...asked, closed: ['option_2'], opened: [] },
+        [id],
+      )
+      if (!other.ok) throw new Error(at)
+      const [without, edited] = [compiled(base), compiled(other.definition)]
+      for (const roles of [['one'], ['two'], ['one', 'two']]) {
+        const say = (one: typeof without): string =>
+          everythingToldTo(one, roles, 'joint', { zone: 'north', [FIELD]: id })
+        expect(say(edited), at).toBe(say(without))
+        compared += 1
+      }
+    }
+    expect(compared).toBeGreaterThan(ROUNDS)
   }, 120_000)
 
   it('are told of that column and of nothing else where it is opened to one of them', () => {

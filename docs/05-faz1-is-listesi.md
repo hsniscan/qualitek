@@ -276,7 +276,7 @@ Sıra (148. karar): 6b-6, 6b-3, sonra kayıt detayı (İş 7). 6b-4 ve 6b-5, 2. 
 
 **6b-4: seçenek listeleri**
 - [ ] Madde eklenir, adı değişir, kapatılır, açılır; kapalı seçenek eski kayıtta okunur, yeni kayıtta sunulmaz. Başka yerde anılan seçenek kapatılamaz.
-- [ ] Doğrulayıcının kabul ettiği her varsayılanla kayıt açılabilir: `settings.` ile başlayan varsayılanı doğrulayıcı reddeder (karar 0019, "Bilinen sınırlar").
+- [ ] `settings.` ile başlayan varsayılanı doğrulayıcı iki dilde de reddeder; eskiden geçer ve o türde kayıt açılamazdı (karar 0019, "Bilinen sınırlar").
 
 **6b-5: kaynakçı yerleri ve alan grubu** (70. ve 135. karar)
 - [ ] Yerin adı ve grubu değişir, yeni yer hep sona eklenir; girilmiş kaynakçılar yerinde kalır. Dolu yer kaldırılamaz ve kaç kayıtta dolu olduğu söylenir.

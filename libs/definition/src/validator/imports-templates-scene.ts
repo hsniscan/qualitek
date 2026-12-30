@@ -4,6 +4,7 @@ import { arr, entries, get, has, isString, obj } from '../json/value.ts'
 import type { JsonObject, JsonValue } from '../json/value.ts'
 import { checkCondition, checkRoleList, checkValue } from './conditions.ts'
 import { isActor } from './model.ts'
+import { noteFieldOptions } from './option-uses.ts'
 import { tryResolve } from './resolve.ts'
 import type { RtArg } from './resolve.ts'
 import { err } from './state.ts'
@@ -194,6 +195,7 @@ function checkSceneLayer(v: State, l: JsonObject): void {
     for (const op of ['is', 'is_not', 'in']) {
       if (!has(s, op)) continue
       checkValue(v, `${w}.scale`, get(s, op), { this: rt }, fdef)
+      noteFieldOptions(v, `${w}.scale`, get(s, op), fdef)
       checkValueTypes(v, `${w}.scale`, op, get(s, op), fdef, { this: rt })
     }
   }

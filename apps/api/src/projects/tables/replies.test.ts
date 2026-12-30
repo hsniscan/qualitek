@@ -15,6 +15,16 @@ describe('a refusal', () => {
     })
   })
 
+  it('of a name another option has says which one, and whether it can be chosen', () => {
+    const more = { at: 'added.0', isOpen: false, like: { tr: 'Eski', en: 'Old' } }
+    expect(refusalReply({ code: 'option_name_taken', ...more })).toEqual({
+      ...{ ok: false, status: 409, code: 'option_name_taken', details: more },
+    })
+    expect(refusalReply({ code: 'options_full', limit: 200 })).toEqual({
+      ...{ ok: false, status: 409, code: 'options_full', details: { limit: 200 } },
+    })
+  })
+
   it('that is a fault of the server is 500, and the page is not told which', () => {
     expect(FAILURE_ANSWERS.invalid_patch).toEqual({ status: 500, code: 'internal_error' })
   })

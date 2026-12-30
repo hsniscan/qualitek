@@ -30,6 +30,8 @@ export type { CardRecord } from './records/read/card-record.ts'
 export { LINKED, readLinked } from './records/read/linked.ts'
 export type { LinkedGroup, LinkedPage, LinkedRow } from './records/read/linked.ts'
 export { filledCount, filledCounts } from './records/read/filled-counts.ts'
+export { optionCounts, ruleRows } from './records/read/option-counts.ts'
+export type { RuleRows } from './records/read/option-counts.ts'
 export { countRecords, listRecords } from './records/read/list-records.ts'
 export type {
   ListedRecord,

@@ -39,6 +39,14 @@ export interface Note {
 /** Key of a derived field in the dependency graph: record type and field key ('group.field' inside a group). */
 export type DepKey = string
 
+/** An option that something other than a record names. */
+export interface OptionUse {
+  /** As the validator says a place. */
+  readonly where: string
+  readonly list: string
+  readonly option: string
+}
+
 export interface State {
   readonly d: JsonObject
   readonly langs: JsonValue
@@ -56,6 +64,8 @@ export interface State {
   readonly errors: DefinitionError[]
   readonly dep: Map<DepKey, Set<DepKey>>
   readonly notes: Note[]
+  /** Not among the notes: those are what the ownership checks go by. */
+  readonly optionUses: OptionUse[]
 }
 
 export function depKey(rt: string, key: string): DepKey {
