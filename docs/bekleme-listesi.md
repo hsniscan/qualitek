@@ -170,3 +170,5 @@
 | Geride yalnız her adımı hata veren silinmiş deneme projesi kalırsa "gecikti" satırı yazılmaz ve hata satırlarında proje kimliği yoktur (`apps/api/src/demo/purge.ts`). S-5'te sayı ve kimlik ayrı okunmalı | S-4c'nin denetimi, 30 Aralık 2026 (karar 0026 §4.1): dakikada 11 hata satırı yine yazılır |
 | Kendine bağlı tabloda 2.500 satırdan uzun halka (`record.parent_id`) kalıcı silmeyi hatada bırakır; veri kaybolmaz. S-5'te ele alınmalı | S-4c'nin denetimi, 30 Aralık 2026: bugün üst kayıt yazan kod yoktur |
 | Yaklaşık 1024x768 pencerede hücre açılınca sayfada kaydırma çubuğu çıkıyor; deneme projesinin sarı şeridi üç satıra iniyor ve ekran kayıyor | S-4d senaryosunda görüldü, 30 Aralık 2026 |
+| Proje listesi beş ayrı okumayla kurulur: tam o anda kapanan ya da geri açılan firma hesabı bir an iki listede de görünmeyebilir; liste yeniden okununca düzelir | S-2a'nın denetimi, 30 Aralık 2026 (karar 0026 §6) |
+| Kapalı hesabın kişi listesini ve olay geçmişini sunucu, adresi bilen sahibine 30 günden sonra da verir (ekran göstermez). S-5'te hesabın adı gizlenirken kapatılmalı | S-2a, 30 Aralık 2026 |

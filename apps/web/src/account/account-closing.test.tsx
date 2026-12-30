@@ -12,7 +12,7 @@ import {
   said,
 } from '../people/test-support.ts'
 import { reopenMoment } from '../projects/use-account-closing.ts'
-import { accountPath, PATHS } from '../routing/routing.ts'
+import { accountPath, accountPeoplePath, PATHS } from '../routing/routing.ts'
 import { comeBackToTheTab } from '../shell/test-support.ts'
 import {
   ACCOUNT_A,
@@ -286,6 +286,36 @@ describe('closing a company account', () => {
     expect(alertText()).toBe(tr.account_page_closed)
     expect(link(tr.back_to_projects)?.getAttribute('href')).toBe(PATHS.home)
   })
+
+  it('and right away when the answer to the person was lost', async () => {
+    const api = await openPage()
+    api.routes.set(CLOSE, networkDown)
+    await ask()
+    write(WRITTEN)
+    api.routes.set(LIST, allClosed)
+    await click(confirmButton())
+    expect(focusedAlertText()).toBe(tr.account_page_closed)
+    const back = link(tr.back_to_projects)
+    if (back === undefined) throw new Error('no way back')
+    await click(back)
+    expect(words(closedPart())).toContain(WRITTEN)
+    expect(page()).not.toContain('Yeni proje')
+  })
+
+  it('with its question open: the focus goes to what is said', async () => {
+    const api = await openPage()
+    await ask()
+    api.routes.set(LIST, allClosed)
+    await comeBackToTheTab()
+    expect(dialog()).toBeNull()
+    expect(focusedAlertText()).toBe(tr.account_page_closed)
+  })
+
+  it('the page of its people says so too, with nobody on it to be changed', async () => {
+    await open(allClosed, accountPeoplePath(ACCOUNT_A))
+    expect(alertText()).toBe(tr.account_page_closed)
+    expect(getContainer().querySelectorAll('main button')).toHaveLength(0)
+  })
 })
 
 describe('the closed accounts', () => {
@@ -303,6 +333,40 @@ describe('the closed accounts', () => {
     await openHome({ closed: [shut] })
     expect(link(tr.account_create)).toBeUndefined()
     expect(page()).toContain(tr.account_limit_note)
+  })
+
+  it('beside an open one nobody reads that there is none', async () => {
+    await openHome({ accounts: [account({ id: ACCOUNT_B })], closed: [shut], canCreate: true })
+    expect(page()).not.toContain(tr.closed_accounts_only)
+    expect(link(tr.selection_account_create)).toBeDefined()
+  })
+
+  it('a search leaves them out, and closing one ends the search', async () => {
+    const many = account({
+      id: ACCOUNT_B,
+      name: 'Büyük Firma',
+      projects: Array.from({ length: 11 }, (_, n) =>
+        projectSummary({ id: `project-${String(n)}`, name: `Saha ${String(n)}` }),
+      ),
+    })
+    const busy = account({ name: NAME, projects: [projectSummary({ name: 'Örnek Saha' })] })
+    const api = await openHome({ accounts: [busy, many], closed: [closedAccount({ id: 'old' })] })
+    type(input(tr.selection_search_label), 'örnek')
+    await flush()
+    expect(page()).not.toContain(tr.closed_accounts_heading)
+    const there = getContainer().querySelector<HTMLAnchorElement>(
+      `a[href="${accountPath(ACCOUNT_A)}"]`,
+    )
+    if (there === null) throw new Error('no way to the account')
+    await click(there)
+    api.routes.set(LIST, list({ accounts: [firm, many] }))
+    await comeBackToTheTab()
+    await ask()
+    write(WRITTEN)
+    api.routes.set(LIST, list({ accounts: [many], closed: [shut] }))
+    await click(confirmButton())
+    expect(input(tr.selection_search_label).value).toBe('')
+    expect(words(closedPart())).toContain(WRITTEN)
   })
 
   it('are not there when there are none', async () => {

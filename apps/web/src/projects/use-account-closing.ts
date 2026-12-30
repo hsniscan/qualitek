@@ -39,7 +39,7 @@ export interface AccountClosing {
 
 export interface AccountClosingOptions extends PageParts {
   readonly client: CloseClient
-  readonly store: Pick<AccountsStore, 'refresh' | 'invalidate'>
+  readonly store: Pick<AccountsStore, 'refresh' | 'renew' | 'invalidate'>
   readonly onClosed: (account: AccountClosed) => void
 }
 
@@ -55,7 +55,7 @@ export function useAccountClosing(options: AccountClosingOptions): AccountClosin
   }, [])
   const { say } = voice
   const { run } = action
-  const { refresh, invalidate } = store
+  const { refresh, renew, invalidate } = store
   const close = useCallback<AccountClosing['close']>(
     ({ id, name }, written) => {
       say(null)
@@ -65,14 +65,18 @@ export function useAccountClosing(options: AccountClosingOptions): AccountClosin
         if (!result.ok && result.error.code === 'account_projects_left') await refresh()
         // Before the answer is shown: an open dialog would keep focus away from it.
         ask(false)
-        if (!result.ok) return result
+        if (!result.ok) {
+          // The answer may be all that was lost: then the list knows that the account is closed.
+          if (result.error.code !== 'account_projects_left') renew()
+          return result
+        }
         onClosed({ name, reopenUntil: result.data.reopenUntil })
         invalidate()
         if (isHere.current) navigate(PATHS.home)
         return result
       })
     },
-    [client, refresh, invalidate, run, say, onClosed],
+    [client, refresh, renew, invalidate, run, say, onClosed],
   )
   return { isAsked, ask, close }
 }

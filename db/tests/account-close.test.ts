@@ -294,6 +294,18 @@ describe('creating an account', () => {
     expect(await canCreateAccount(app, boss.token)).toBe(true)
     expect((await accountCreate(app, boss.token)).outcome).toBe('created')
   })
+
+  it('closed_full is about who created them, not about who closed them', async () => {
+    const boss = await newUserWithSession(app)
+    const closer = await newUserWithSession(app)
+    for (let i = 0; i < CLOSED_WAITING; i += 1) {
+      const id = await accountRow(owner, boss.id)
+      await closedAgo(owner, id, '1 hour')
+      await owner.query('update account set closed_by = $2 where id = $1', [id, closer.id])
+    }
+    expect((await accountCreate(app, closer.token)).outcome).toBe('created')
+    expect((await accountCreate(app, boss.token)).outcome).toBe('closed_full')
+  })
 })
 
 describe('the rules at the top of 0008', () => {

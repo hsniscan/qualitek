@@ -21,7 +21,7 @@ import { email } from './helpers/auth.ts'
 import { invitationAccept, registered, sent } from './helpers/invitations.ts'
 import { openLane } from './helpers/lock-paths.ts'
 import type { Lane } from './helpers/lock-paths.ts'
-import { addSecondOwner, newFirm, ownerRemove } from './helpers/membership.ts'
+import { addSecondOwner, newFirm, ownerRemove, untilWaiting } from './helpers/membership.ts'
 import type { Firm } from './helpers/membership.ts'
 import { installedFirm, newParty } from './helpers/people.ts'
 import { call, raceOn } from './helpers/races.ts'
@@ -219,6 +219,27 @@ describe('opening again, and', () => {
       ['reopened', true],
       ['reopened', false],
     ])
+  })
+
+  it('whoever asks is taken out meanwhile: asked again under the lock', async () => {
+    const { boss, second, id } = await closed()
+    const [, waiter] = lanes
+    const holder = await db.owner()
+    await holder.query('begin')
+    await holder.query('select 1 from app_user where id = $1 for no key update', [boss.id])
+    const asked = accountReopen(waiter.client, second.token, id)
+    try {
+      await untilWaiting(owner, waiter.pid)
+      await owner.query(
+        `update account_member set active = false, ended_at = now(), ended_by = $3
+          where account_id = $1 and user_id = $2`,
+        [id, second.id, boss.id],
+      )
+    } finally {
+      await holder.query('rollback')
+      await holder.end()
+    }
+    expect((await asked).outcome).toBe('not_found')
   })
 
   it('who does not own it holds up nobody: neither the creator nor the account', async () => {

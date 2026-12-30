@@ -1,6 +1,6 @@
 # 0026: Proje silme, deneme projesi ve firma hesabını kapatma
 
-Durum: tasarımı denetlendi, bulgular işlendi (23 Aralık 2026). **S-1 kodlandı** (göç `0028_project_trash.sql`), **S-4a kodlandı** (30 Aralık 2026, göç `0037_demo_project.sql`; sıkı denetimi bekliyor), **S-2a kodlandı** (30 Aralık 2026, göç `0039_account_close.sql`: veri tabanı ve sunucu; sıkı denetimi ve ekranı, S-2b, bekliyor). Deneme projesi (§5) ve onun kalıcı silinmesi (§4.1) 30 Aralık 2026'da ölçülüp yeniden tasarlandı; bu tasarım aynı gün denetlendi, bulguları işlendi.
+Durum: tasarımı denetlendi, bulgular işlendi (23 Aralık 2026). **S-1 kodlandı** (göç `0028_project_trash.sql`), **S-4a kodlandı** (30 Aralık 2026, göç `0037_demo_project.sql`; sıkı denetimi bekliyor), **S-2a kodlandı** (30 Aralık 2026, göç `0039_account_close.sql`: veri tabanı ve sunucu), **S-2b kodlandı** (30 Aralık 2026, ekran); ikisinin denetiminde ciddi bulgu yok. Deneme projesi (§5) ve onun kalıcı silinmesi (§4.1) 30 Aralık 2026'da ölçülüp yeniden tasarlandı; bu tasarım aynı gün denetlendi, bulguları işlendi.
 
 ## Bağlam
 
@@ -282,7 +282,7 @@ Yarım kalan açma, sunucudaki örneğin sürümü değiştikten sonra yinelenir
 | --- | --- | --- | --- |
 | **S-1 Çöp kutusu** (kodlandı) | Göç (§2), işlevler, rotalar, silme penceresi, "Silinen projeler", üyelerin notu | 0027'nin birleşmesi (aynı işlevleri yeniden yazar) | **Sıkı** |
 | **S-2a Hesap kapatma, veri tabanı ve sunucu** (kodlandı) | Göç `0039` (§6), iki rota (`/close`, `/reopen`), `GET /api/projects` içinde `closedAccounts`. Dosyalar: `db/`, `apps/api/src/projects/account-close-routes.ts` | S-1 | **Sıkı** |
-| **S-2b Hesap kapatma, ekran** | Firma hesabı sayfası, "Projelerim"de kapalı hesap | S-2a | Ekran denetimi (en çok 5 bulgu) |
+| **S-2b Hesap kapatma, ekran** (kodlandı) | Firma hesabı sayfası, "Projelerim"de kapalı hesap | S-2a | Ekran denetimi (en çok 5 bulgu) |
 | **S-3 Örnek veri** (kodlandı) | `packages/_samples/weld_log.json`, üretimi, okuyucusu ve testleri; `demo:records` onu okur. Dosyalar: `packages/_samples/`, `scripts/demo*`, `apps/api/src/demo/sample*` | Yok | Yok (test ve veri) |
 | **S-4a İşaret ve sınır** (kodlandı) | Göç: `demo_sample`, `demo_ready_at`, işaretin değişmezliği, tek canlı deneme dizini, üç yeni işlev ve §5 tablosundaki değişiklikler. Dosyalar: `db/`, `apps/api` içindeki sonuç tabloları | S-1 | **Sıkı** (yetki, sınır) |
 | **S-4b Açma rotası** (kodlandı) | İki rota, doldurma, sunucu başına tek yer, `canOpenDemo`. Dosyalar: `apps/api/src/demo/`, `projects/routes.ts`, `projects/install/` (işleyici rotadan ayrılır) | S-3, S-4a | **Sıkı** (kayıt yazar) |
@@ -311,7 +311,16 @@ S-5 bu cümleye silinmesinin üstünden 30 gün geçmiş olağan projeyi ekler.
 - [x] Taşeron notu görür, projeyi açamaz; tek projesi silinen taşeron da karşılama ekranı yerine notu görür. Projeden daha önce çıkarılmış kişi notu görmez.
 
 **S-2**
-- [ ] Projesi kalan hesap kapanmaz. Kapatan kişi yeni hesap açar. 30 gün içinde geri döner; açanın sınırı doluysa reddedilir. İki isteğin yarışı sınırı aşmaz. Son sahip satırı değişmez.
+- [x] Projesi kalan hesap kapanmaz. Kapatan kişi yeni hesap açar. 30 gün içinde geri döner; açanın sınırı doluysa reddedilir. İki isteğin yarışı sınırı aşmaz. Son sahip satırı değişmez.
+
+Kanıtı (30 Aralık 2026): `db/tests/account-close.test.ts`, `account-close-races.test.ts` (iki bağlantı, iki sıra), `account-close-migration.test.ts`; `apps/api/src/projects/account-close.db.test.ts`; `apps/web/src/account/account-closing.test.tsx`; `e2e/tests/account-close.spec.ts` (gerçek sunucu).
+
+**Deneme senaryosu (S-2, proje sahibi izler)**
+1. "Firma hesabı" sayfasının sonunda "Firma hesabını kapat" bölümüne bakın: projeniz varken düğme yoktur, önce kaç projenin silineceği yazar.
+2. Projeleri silin. Aynı gün "Hesabı kapat" düğmesi çıkar; hesabın adını yazıp onaylayın.
+3. "Projelerim"de "Kapanan firma hesapları" bölümü ve son gün görünür. Silinen projenin yanında düğme yoktur: önce hesabın geri açılması gerektiği yazar.
+4. Yeni bir firma hesabı açın, sonra eskisine "Geri aç" deyin: önce yenisini kapatmanız gerektiği yazar.
+5. Yenisini kapatın, eskisini geri açın. Hesap kişileriyle döner; silinen projeyi ayrıca geri açın.
 
 **S-3**
 - [x] Sunucunun okuyucusu ve betik aynı dosyadan aynı kayıtları çıkarır; dosya üreticinin çıktısıyla aynıdır. Okuyucunun kodunda kayıt türü, alan ya da örnek adı geçmez.

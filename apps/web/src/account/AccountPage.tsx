@@ -28,6 +28,7 @@ import type { WriteDesk } from '../session/write-desk.ts'
 import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
 import { LoadError, PageHeader, Placeholder, StatusTag } from '../ui/parts.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
+import { AccountClosedNote } from './AccountClosedNote.tsx'
 import { AccountPeopleSection } from './AccountPeopleSection.tsx'
 import { AccountProjects } from './AccountProjects.tsx'
 import { CloseAccountDialog } from './CloseAccountDialog.tsx'
@@ -103,18 +104,9 @@ export function AccountPage(props: AccountPageProps): ReactElement {
       </>
     )
   }
-  // By another owner meanwhile, or by the person themselves when the answer was lost.
   const gone =
     state.kind === 'ready' ? state.closedAccounts.find(({ id }) => id === accountId) : undefined
-  if (gone !== undefined) {
-    return (
-      <>
-        <PageHeader title={gone.name} />
-        <AlertBox lines={[t('account_page_closed')]} />
-        <BackLink t={t} />
-      </>
-    )
-  }
+  if (gone !== undefined) return <AccountClosedNote t={t} name={gone.name} />
   if (owned !== null) {
     const all = state.kind === 'ready' ? state.deletedProjects : []
     const deleted = all.filter((project) => project.accountId === accountId)
