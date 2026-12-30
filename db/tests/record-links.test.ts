@@ -120,6 +120,9 @@ describe('record_link soft delete (D1)', () => {
     expect(r.rows.map((row) => row.indexname)).toEqual([
       'record_link_from_field',
       'record_link_id_from_id_project_id_key',
+      // For the removal of a project (0038): deleted links too.
+      'record_link_project_from',
+      'record_link_project_to',
       'record_link_to_field',
     ])
     const directions = r.rows.filter((row) => row.indexname.endsWith('_field'))

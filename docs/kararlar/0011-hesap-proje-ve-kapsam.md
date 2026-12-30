@@ -74,6 +74,7 @@ Yeni hesabın ve projenin kimliğini istemci üretir ve isteğe koyar (form baş
   | Projeyi silme ve geri açma (proje rotası değil, karar 0026) | `for no key update` | Tekil | `for no key update` | `app_project_trash_lock` |
   | Deneme projesini açma (proje rotası değil, karar 0026 §5) | `for no key update` | Baştan başlatılıyorsa eskisinin, tekil | Baştan başlatılıyorsa eskisi, `for no key update` | `app_demo_project_open` |
   | Deneme projesini hazır işaretleme ve silme (proje rotası değil) | `for no key update` | Tekil | `for no key update` | `app_project_trash_lock` |
+  | Silinmiş deneme projesini temizleme (sunucunun zamanlayıcısı, karar 0026 §4.1) | Almaz | Tekil, beklemeden dener | `for update skip locked` | `app_project_purge_step` |
 
   Sütunlar kilitlerin sırasıdır: hesap, projenin sırası, proje satırı, altındaki satırlar. Doğruluk satır kilitlerine dayanır; danışma kilidi yalnız sırayı verir, onu unutan bir yol yarış açmaz ama yük altında bekler (karar 0018 §1). Kayıt yazmayan bu yollar, bağlantı havuzunun yalnız bir payını kullanır (karar 0018 §3).
 

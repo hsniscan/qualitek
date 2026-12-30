@@ -3,7 +3,7 @@
 // (INSTALL_TABLE_CLASSES) against the database catalog and against the list the migrations promise
 // (db/tests/helpers/install-classes.ts). Every value is made up (rule 9).
 import { randomUUID } from 'node:crypto'
-import { withClient } from '@qualitek/db/testing'
+import { deleteBehindGuard, withClient } from '@qualitek/db/testing'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -389,7 +389,7 @@ describe('what stops the undo, table by table', () => {
     const own = await ownedProject(app)
     const installId = await installed(app, own, ['base'])
     await withClient(harness().db.owner, (owner) =>
-      owner.query('delete from operation where project_id = $1', [own.projectId]),
+      deleteBehindGuard(owner, 'operation', 'project_id = $1', [own.projectId]),
     )
     expect((await viewProject(app, own.user, own.projectId)).install?.canRevert).toBe(false)
     const res = await postRevert(app, own.user, own.projectId, installId)

@@ -4,6 +4,7 @@ import { createPgAuthStore } from './auth/auth-store.ts'
 import { argon2idHasher, createPasswords } from './auth/password.ts'
 import { createDatabase } from './database.ts'
 import { dbErrorContext } from './db-error.ts'
+import { createPgPurgeStep, startDemoPurge } from './demo/purge.ts'
 import { parseEnv } from './env.ts'
 import { createLogger } from './logger.ts'
 import { preparePackages } from './packages/setup.ts'
@@ -100,8 +101,11 @@ async function main(): Promise<void> {
     process.exit(1)
   })
 
+  const stopDemoPurge = startDemoPurge(createPgPurgeStep(database.pool), logger)
+
   const shutdown = (signal: string): void => {
     logger.info('api shutting down', { signal })
+    stopDemoPurge()
     server.close()
     database.close().then(
       () => process.exit(0),

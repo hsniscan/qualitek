@@ -35,6 +35,7 @@ import { PEOPLE_FUNCTIONS } from './helpers/people.ts'
 import { RECORD_FUNCTIONS } from './helpers/records.ts'
 import { TABLE_CHANGE_FUNCTIONS } from './helpers/table-change.ts'
 import { TURN_FUNCTIONS } from './helpers/turns.ts'
+import { PURGE_FUNCTIONS } from './helpers/purge.ts'
 import { VIEW_FUNCTIONS } from './helpers/view-preference.ts'
 import {
   APP_OBJECT_ALLOWLIST,
@@ -212,7 +213,7 @@ describe('catalog (group 7)', () => {
     }
   })
 
-  it('the application can execute exactly the six auth functions, these six, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023, the three of 0026, the two of 0029, the two of 0031 and the label rule', async () => {
+  it('the application can execute exactly the six auth functions, these six, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023, the three of 0026, the two of 0029, the two of 0031, the one of 0038 and the label rule', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -230,6 +231,7 @@ describe('catalog (group 7)', () => {
       ...Object.entries(PEOPLE_FUNCTIONS).map(([n, a]) => signature(n, a)),
       ...Object.entries(TURN_FUNCTIONS).map(([n, a]) => signature(n, a)),
       ...Object.entries(VIEW_FUNCTIONS).map(([n, a]) => signature(n, a)),
+      ...Object.entries(PURGE_FUNCTIONS).map(([n, a]) => signature(n, a)),
       ...Object.entries(RECORD_FUNCTIONS).map(([n, a]) => signature(n, a)),
       ...Object.entries(TABLE_CHANGE_FUNCTIONS).map(([n, a]) => signature(n, a)),
       LABEL_FUNCTION,
@@ -409,7 +411,8 @@ describe('catalog (group 7)', () => {
         project:
           'id uuid, account_id uuid, name text, code text, timezone text, current_definition_id uuid, ' +
           'status text, trash_days int, created_at timestamptz, created_by uuid, ' +
-          'deleted_at timestamptz, deleted_by uuid, demo_sample text, demo_ready_at timestamptz',
+          'deleted_at timestamptz, deleted_by uuid, demo_sample text, demo_ready_at timestamptz, ' +
+          'purge_started_at timestamptz',
         account_member:
           'id uuid, account_id uuid, user_id uuid, account_role text, created_at timestamptz, created_by uuid',
         project_member:

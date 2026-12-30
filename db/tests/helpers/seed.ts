@@ -270,11 +270,15 @@ async function seedAccount(
  * Seeds one project with at least one valid row in every project-scoped table. Without
  * `sameAccountAs`, the project gets a new account with one user, one membership and a private
  * package; with it, the project is a second project inside that tenant's account (same user,
- * same package). Runs as the owner (setup the application role is not meant to do), inside a
+ * same package); with `demoSample` it is a demo project (0037). Runs as the owner (setup the application role is not meant to do), inside a
  * transaction whose session settings match the tenant, so it works whether or not the owner
  * bypasses row level security.
  */
-export async function seedTenant(owner: pg.ClientBase, sameAccountAs?: Tenant): Promise<Tenant> {
+export async function seedTenant(
+  owner: pg.ClientBase,
+  sameAccountAs?: Tenant,
+  demoSample?: string,
+): Promise<Tenant> {
   const accountId = sameAccountAs?.accountId ?? randomUUID()
   const projectId = randomUUID()
   await owner.query('begin')
@@ -291,6 +295,7 @@ export async function seedTenant(owner: pg.ClientBase, sameAccountAs?: Tenant): 
       account_id: accountId,
       name: 'Test Project',
       created_by: userId,
+      ...(demoSample === undefined ? {} : { demo_sample: demoSample }),
     })
 
     const rows: Record<string, string> = {}

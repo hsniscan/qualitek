@@ -80,7 +80,19 @@ describe('catalog', () => {
       enabled: 'A',
     })
     const written = 'INSERT OR UPDATE'
+    // Those of every project table (0038).
+    const guards = (table: string): readonly object[] => [
+      {
+        def: `CREATE TRIGGER project_rows_delete_guard AFTER DELETE ON public.${table} REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION project_rows_delete_guard()`,
+        enabled: 'A',
+      },
+      {
+        def: `CREATE TRIGGER project_rows_truncate_guard BEFORE TRUNCATE ON public.${table} FOR EACH STATEMENT EXECUTE FUNCTION project_rows_truncate_guard()`,
+        enabled: 'A',
+      },
+    ]
     expect(r.rows).toEqual([
+      ...guards('step_instance'),
       trigger(
         'step_instance',
         'step_instance_decided_party_kind',
@@ -100,6 +112,7 @@ describe('catalog', () => {
         'UPDATE',
         `qualitek_write_once('submitted_at')`,
       ),
+      ...guards('step_point'),
       trigger(
         'step_point',
         'step_point_frozen_when_closed',

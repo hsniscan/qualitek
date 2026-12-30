@@ -61,7 +61,7 @@ import { activateTable } from './helpers/table-change.ts'
 import { preferenceRead, preferenceWrite } from './helpers/view-preference.ts'
 import { runInProjectScope } from '../src/scope.ts'
 import type { ScopeRequest } from '../src/scope.ts'
-import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
+import { createScratchDatabase, deleteBehindGuard, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
 let db: ScratchDatabase
@@ -146,6 +146,7 @@ const NOT_ITS_PLACE: Readonly<Record<string, string>> = {
   app_account_events: 'What the owners did in the account; names no project.',
   app_account_owner_remove: 'The account row only; the projects are not looked at.',
   app_project_lock_key: 'Arithmetic on the id it is given; reads no table.',
+  app_project_purge_step: 'Takes no project; an ordinary deleted one is never its work (0038).',
   app_lock_records: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_column_is_written: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_project_person_names: 'Runs inside the scope of a project; no scope opens (tested below).',
@@ -293,7 +294,7 @@ describe('the functions with an answer of their own', () => {
     const open = await newProject(app, boss, accountId, { name: 'Açık Proje' })
     await addProjectMember(owner, open, s.member.id)
     expect((await add()).outcome).toBe('added')
-    await owner.query('delete from project_member where project_id = $1', [open])
+    await deleteBehindGuard(owner, 'project_member', 'project_id = $1', [open])
     await deletedAgo(owner, open, '800 hours')
   })
 

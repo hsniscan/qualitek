@@ -118,7 +118,7 @@ Yani bütünü yaklaşık 4 dakika; 200.000 kayıtta 5 ile 6 dakika beklenir. So
 
 **Sonradan eklenen tablo unutulmaz.** (1) `qualitek_project_isolation` bekçiyi de kurar; bekçisi olmayan proje tablosunu katalog testi bulur. (2) Her proje tablosuna satır konmuş proje (`seed.ts`) silinir ve katalogdaki her proje tablosunda sıfır satır aranır; listeye yazılmayan tablo testi düşürür. (3) Test atlansa bile kalan satırın yabancı anahtarı proje satırının silinmesini engeller: iş hata verir, veri sessizce kaybolmaz.
 
-**Dizinler.** Biçimleri `(project_id, <bağ sütunu>)`: hem projenin satırlarını hem yabancı anahtar denetimini tek dizin karşılar. `record_link` (`from_id` ve `to_id`), `record_assignment`, `record_row`, `record_key_history`, `state_history` (`record_id`), `step_instance` (`operation_id`), `record` (`parent_id`, yalnız dolu olanlar), `step_point (project_id)`. `record_change (project_id)`: satırları işlemleri üzerinden bulunur, ama proje satırı silinirken yabancı anahtar denetimi dizin yoksa bütün firmaların değişikliklerini tarar (3 milyon satırda 0,2 saniye, dizinle 1 ms).
+**Dizinler.** Biçimleri `(project_id, <bağ sütunu>)`: hem projenin satırlarını hem yabancı anahtar denetimini tek dizin karşılar. `record_link` (`from_id` ve `to_id`), `record_row`, `record_key_history`, `state_history` (`record_id`), `step_instance` (`operation_id`), `record` (`parent_id`, yalnız dolu olanlar), `step_point (project_id)`. `record_assignment (project_id, id)` ve `record_change (project_id, id)`: `record_id` ile başlasalar ya da onu taşısalar okuma sorguları kendi dizinleri yerine bunları seçiyordu (`libs/engine/tests/db/plans.db.test.ts`). `record_change` satırları işlemleri üzerinden bulunur, ama proje satırı silinirken yabancı anahtar denetimi dizin yoksa bütün firmaların değişikliklerini tarar (3 milyon satırda 0,2 saniye, dizinle 1 ms).
 
 **Süre (30 Aralık 2026, geçici veri tabanı, bekçi tetikleyicileri açık).** Yeni açılmış deneme projesinde 3.211 kayıt, 16.478 bağ, 83.982 değişiklik ve 18 işlem vardır. Bütün satırları tek işlemde, tablo tablo silindi; parçalara bölmek yalnız büyümüş proje içindir.
 
@@ -128,7 +128,19 @@ Yani bütünü yaklaşık 4 dakika; 200.000 kayıtta 5 ile 6 dakika beklenir. So
 | Dizinlerle, yanında 148.000 kayıtlı başka proje (6 tur) | 0,7 / 0,8 sn | 0,3 sn |
 | Dizinsiz (iki durumda da) | bitmedi: kayıtların silinmesi 90 saniyede kesildi | |
 
-İlk dokuz dizinin kurulması 148.000 kayıtlık veri tabanında 1,2 saniye sürdü. Ölçülmeyen: kayıt yazmayı ne kadar yavaşlattıkları ve parçalı silmenin kendisi (S-4c'nin ölçütü).
+İlk dokuz dizinin kurulması 148.000 kayıtlık veri tabanında 1,2 saniye sürdü. 
+
+**Kodlanan işlevle ölçüm (30 Aralık 2026) ve açık sorun.** Uygulama rolü ve sunucunun bağlantı havuzuyla, makinede başka işler de çalışırken. `record_change` dizininin üç biçimi denendi; hiçbiri iki ölçütü birden sağlamadı:
+
+| `record_change` dizini | İstatistiği toplanmamış yeni veri tabanında | Okuma sorguları |
+| --- | --- | --- |
+| `(project_id)` | 2. silmenin bir adımı 5 saniyelik sınıra takıldı | Sınanmadı |
+| `(project_id, record_id)` | Örnek veri 0,2 ile 0,8 sn; 12.000 işlem eklenmiş projede iki koşunun birinde bir adım sınıra takıldı | Bir engine plan testi düştü: kaydın geçmişi yanlış dizinden okunuyor |
+| `(project_id, id)` (**göçteki**) | İki ayrı silmede bir adım sınıra takıldı; `analyze` sonrası bitti (en yavaş 0,7 sn) | Plan testleri geçiyor |
+
+Neden: silinen bağ için yabancı anahtar denetimi, istatistik yokken projenin yeni silinmiş bütün değişikliklerini tarıyor. Takılan adım geri alınır ve yeniden denenir; veri kaybı yoktur, silme gecikir.
+
+Yanında 100.000 kaynaklı proje varken ölçüm yalnız ikinci biçimle tamamlandı: 16 silmede bütünü 1,0 ile 3,3 saniye, en yavaş adım ilk silmede 2,3, ötekilerde en çok 0,46 saniye. On dizin örneğin yazılmasını ortanca 4,1 saniyeden 4,8 saniyeye çıkardı (4'er tur, yaklaşık %16). **Göçteki biçimle büyük veri ölçümü tamamlanamadı:** 100.000 kaynağın yüklenmesi 6 dakika yerine 20 dakikadan uzun sürdü ve kesildi; nedeni araştırılmadı.
 
 **Dosyalar ve kalıntı.** Dosya deposu bugün yoktur; geldiğinde deneme projesinin dosyaları da satırlardan önce silinir ve bu ölçüt o parçaya yazılır. Deneme projesi için `purged_project` satırı yazılmaz: veri uydurmadır, günlükteki `demo project purged` satırı yeter.
 
@@ -252,7 +264,7 @@ Yarım kalan açma, sunucudaki örneğin sürümü değiştikten sonra yinelenir
 | **S-3 Örnek veri** (kodlandı) | `packages/_samples/weld_log.json`, üretimi, okuyucusu ve testleri; `demo:records` onu okur. Dosyalar: `packages/_samples/`, `scripts/demo*`, `apps/api/src/demo/sample*` | Yok | Yok (test ve veri) |
 | **S-4a İşaret ve sınır** (kodlandı) | Göç: `demo_sample`, `demo_ready_at`, işaretin değişmezliği, tek canlı deneme dizini, üç yeni işlev ve §5 tablosundaki değişiklikler. Dosyalar: `db/`, `apps/api` içindeki sonuç tabloları | S-1 | **Sıkı** (yetki, sınır) |
 | **S-4b Açma rotası** (kodlandı) | İki rota, doldurma, sunucu başına tek yer, `canOpenDemo`. Dosyalar: `apps/api/src/demo/`, `projects/routes.ts`, `projects/install/` (işleyici rotadan ayrılır) | S-3, S-4a | **Sıkı** (kayıt yazar) |
-| **S-4c Kalıcı silme, yalnız deneme** | Göç: §4.1'in engelleri, dizinler, `app_project_purge_step`; sunucudaki zamanlayıcı; `CLAUDE.md` 4. kuralın eki. Dosyalar: `db/`, `apps/api/src/demo/purge*`, `main.ts` | S-4a | **En sıkı** |
+| **S-4c Kalıcı silme, yalnız deneme** (kodlandı) | Göç: §4.1'in engelleri, dizinler, `app_project_purge_step`; sunucudaki zamanlayıcı; `CLAUDE.md` 4. kuralın eki. Dosyalar: `db/`, `apps/api/src/demo/purge*`, `main.ts` | S-4a | **En sıkı** |
 | **S-4d Ekran** | "Deneme projesi aç", bekleme, sarı şerit, "Baştan başlat", "Örnek veri" etiketi, silme onayı, davet yerine neden, deneme senaryosu. Dosyalar: `apps/web/`, `e2e/` | S-4b; S-4c birleşmeden ana dala girmez | Ekran denetimi (en çok 5 bulgu) |
 | **S-5 Kalıcı silme, olağan proje** | §4'ün §4.1'de olmayan kısmı: 720 saatlik `CHECK`, `purged_project`, büyük proje ölçümü, kapalı hesabın adı | S-4c | **En sıkı:** tasarımı ayrıca denetlenir |
 
@@ -310,12 +322,14 @@ Kanıtı (30 Aralık 2026): `apps/api/src/demo/open.db.test.ts` (olağan projeye
 Süre (30 Aralık 2026, istek baştan sona, 3.211 kayıt, geliştirme bilgisayarı boşta, 9 tur): ortanca 4,2, en yavaş 4,7 saniye. Son iki turda başka firma proje listesini ara vermeden okudu: 1.376 okumanın hiçbiri düşmedi, en yavaşı 0,06 saniye sürdü.
 
 **S-4c**
-- [ ] Tablo sahibi bile olağan projede `purge_started_at` yazamaz (silinmiş olsa da), var olan projenin `demo_sample`'ını değiştiremez ve olağan projenin hiçbir tablodaki tek satırını silemez; bu son ölçüt, `delete` ve `truncate` ile, katalogdaki her proje tablosunda sınanır. `record_change` güncellemesi her durumda reddedilir.
-- [ ] Koşulu bozulmuş bir işlev (testte bilerek bütün projeleri silmeye kalkan) hata alır ve hiçbir satır eksilmez.
-- [ ] Her proje tablosuna satır konmuş üç proje: silinmiş deneme, silinmiş olağan, canlı deneme. İş bitince ilkinin sıfır satırı kalır, öteki ikisinin hiçbir satırı değişmez. Listeye yazılmamış tablo testi düşürür.
-- [ ] Her adımdan sonra kesilip sürdürülür; iki sunucu birlikte çalışır; araya giren firma hesabından çıkarma işi bozmaz; hata veren proje ötekileri durdurmaz ve 10 dakikayı aştırmaz. Geciken proje günlüğe yazılır. Katalogda kendi tablosuna bağlı her proje tablosu silme sırasında öyle tanınır.
-- [ ] Uygulama rolünün hiçbir tabloda `DELETE` yetkisi yoktur; işlev parametre almaz.
-- [ ] 100.000 kaynaklı başka bir proje varken tek adım 1 saniyeyi, bütün silme 1 dakikayı geçmez. Sunucunun zamanlayıcısıyla silinen proje 10 dakikadan önce biter. Yeni dizinlerin kayıt yazmayı yavaşlatması ölçülür ve yazılır.
+- [x] Tablo sahibi bile olağan projede `purge_started_at` yazamaz (silinmiş olsa da), var olan projenin `demo_sample`'ını değiştiremez ve olağan projenin hiçbir tablodaki tek satırını silemez; bu son ölçüt, `delete` ve `truncate` ile, katalogdaki her proje tablosunda sınanır. `record_change` güncellemesi her durumda reddedilir.
+- [x] Koşulu bozulmuş bir işlev (testte bilerek bütün projeleri silmeye kalkan) hata alır ve hiçbir satır eksilmez.
+- [x] Her proje tablosuna satır konmuş üç proje: silinmiş deneme, silinmiş olağan, canlı deneme. İş bitince ilkinin sıfır satırı kalır, öteki ikisinin hiçbir satırı değişmez. Listeye yazılmamış tablo testi düşürür.
+- [x] Her adımdan sonra kesilip sürdürülür; iki sunucu birlikte çalışır; araya giren firma hesabından çıkarma işi bozmaz; hata veren proje ötekileri durdurmaz ve 10 dakikayı aştırmaz. Geciken proje günlüğe yazılır. Katalogda kendi tablosuna bağlı her proje tablosu silme sırasında öyle tanınır.
+- [x] Uygulama rolünün hiçbir tabloda `DELETE` yetkisi yoktur; işlev parametre almaz.
+- [ ] 100.000 kaynaklı başka bir proje varken tek adım 1 saniyeyi, bütün silme 1 dakikayı geçmez. Sunucunun zamanlayıcısıyla silinen proje 10 dakikadan önce biter. Yeni dizinlerin kayıt yazmayı yavaşlatması ölçülür ve yazılır. *Göçteki dizin biçimiyle sağlanmadı; §4.1'deki açık soruna bakın.*
+
+Kanıtı: `db/tests/project-purge-guard.test.ts`, `db/tests/project-purge.test.ts`, `apps/api/src/demo/purge.test.ts`, `purge.db.test.ts`.
 
 **S-4d**
 - [ ] Tarayıcıda: düğme, bekleme, dolu weld log, bir hücreyi değiştirme, "Baştan başlat" ve değişikliğin yok olması, silme. Yarım kalan proje açılmaz, "Yeniden dene" onu değiştirir.

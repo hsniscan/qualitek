@@ -52,6 +52,9 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_demo_project_delete(p_token_hash bytea, p_account_id uuid, p_project_id uuid)':
     'Deneme projesini ad sormadan siler: yalnız etkin hesabın sahibi; olağan projede not_found ' +
     '(karar 0026 §5).',
+  'app_project_purge_step()':
+    'Silinmiş deneme projesinin satırlarını parça parça kalıcı siler: parametre almaz, projeyi kendi ' +
+    'bulur; olağan projenin satırını veri tabanı sildirmez (karar 0026 §4.1).',
   'app_my_accounts(p_token_hash bytea)':
     'Oturumdaki kişinin hesapları: üyelikleri ve görebildiği projelerin hesapları (karar 0011).',
   'app_my_projects(p_token_hash bytea)':
