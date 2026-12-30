@@ -188,6 +188,9 @@ describe('the rows', () => {
     box(1).setSelectionRange(0, 5)
     paste(1, 'Kıyı\nİskele')
     expect(written()).toEqual(['Kuzey', 'Kıyı', 'Batı', 'Merkez', 'Liman'])
+    expect(said()).toContain('Yapıştırdığınızın yalnız ilk satırı yazıldı.')
+    type(box(1), 'Kıyıda')
+    expect(said()).not.toContain('yalnız ilk satırı')
     // One word is pasted as everywhere else.
     expect(paste(1, 'Kıyı')).toBe(true)
   })
@@ -199,6 +202,10 @@ describe('the rows', () => {
     expect(boxes()).toHaveLength(8)
     await go('Devam')
     expect(alert()).toBe('Bir listede en çok 6 seçenek olabilir.')
+    // Beside the focus, under a list of any length.
+    const list = all('.option-list')[0]
+    expect(list?.nextElementSibling?.textContent).toBe('Bir listede en çok 6 seçenek olabilir.')
+    expect(document.activeElement).toBe(list?.nextElementSibling?.nextElementSibling)
     expect(sent(site, OPTIONED)).toEqual([])
   })
 

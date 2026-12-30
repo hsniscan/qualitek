@@ -93,7 +93,7 @@ function boxIn(step: HTMLElement, at: Wrong['at'], option: string | null): HTMLE
       ? box.value.trim() === ''
       : box.closest(`[${ROW}]`)?.getAttribute(ROW) === option,
   )
-  return own ?? step.querySelector('.option-add')
+  return own ?? step.querySelector('.option-add, .options-wrong:last-child')
 }
 
 /**

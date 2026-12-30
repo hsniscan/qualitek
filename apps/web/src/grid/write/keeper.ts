@@ -60,7 +60,7 @@ const spot = z.object({
   gives: z.optional(
     z.array(
       z.object({
-        ...{ spot: z.object(place), from: z.string() },
+        ...{ spot: z.object(place), from: z.string(), open: z.optional(z.array(z.string())) },
         look: z.optional(z.object({ path: z.string(), of: LOOKED_UP })),
       }),
     ),
