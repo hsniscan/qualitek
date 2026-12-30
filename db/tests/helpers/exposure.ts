@@ -43,6 +43,15 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_my_deleted_projects(p_token_hash bytea)':
     'Oturumdaki kişinin silinmiş projeleri, geri açılabildikleri sürece: hesap sahibine ve etkin ' +
     'üyeye; silen kişiyi söylemez, yazmaz (karar 0026).',
+  'app_account_close(p_token_hash bytea, p_account_id uuid, p_name text)':
+    'Firma hesabını kapatır: yalnız sahibi, hesabın adını yazarak, içinde silinmemiş proje yokken; ' +
+    'yalnız hesap satırını yazar (karar 0026).',
+  'app_account_reopen(p_token_hash bytea, p_account_id uuid)':
+    'Kapatılan firma hesabını geri açar: yalnız sahibi, 720 saat içinde, açan kişinin sınırı kilit ' +
+    'altında (karar 0026).',
+  'app_my_closed_accounts(p_token_hash bytea)':
+    'Oturumdaki kişinin sahibi olduğu kapalı firma hesapları, geri açılabildikleri sürece; kapatan ' +
+    'kişiyi söylemez, yazmaz (karar 0026).',
   'app_demo_project_open(p_token_hash bytea, p_account_id uuid, p_project_id uuid, p_old_project_id uuid, p_name text, p_timezone text, p_sample text)':
     'Deneme projesini açar ya da baştan başlatır: yalnız etkin hesabın sahibi, hesapta tek canlı ' +
     'deneme projesi, hesap satırının kilidi altında; olağan projeyi silmez (karar 0026 §5).',

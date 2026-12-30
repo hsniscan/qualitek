@@ -235,11 +235,18 @@ describe('app_account_create', () => {
     expect(await count('account where created_by = $1', [user.id])).toBe(ACCOUNTS_PER_USER + 2)
   })
 
-  it('every account the user created counts, whatever its status', async () => {
+  it('every account the user created counts, suspended or closed by us; one its owner closed does not', async () => {
     const user = await newUserWithSession(app)
     await fillAccounts(user, ACCOUNTS_PER_USER)
+    await owner.query(`update account set status = 'suspended' where created_by = $1`, [user.id])
+    expect((await accountCreate(app, user.token)).outcome).toBe('limit_reached')
     await owner.query(`update account set status = 'closed' where created_by = $1`, [user.id])
     expect((await accountCreate(app, user.token)).outcome).toBe('limit_reached')
+    await owner.query(
+      'update account set closed_at = now(), closed_by = created_by where created_by = $1',
+      [user.id],
+    )
+    expect((await accountCreate(app, user.token)).outcome).toBe('created')
   })
 
   it('a replay needs the creator to be a member still; otherwise conflict, revealing nothing', async () => {

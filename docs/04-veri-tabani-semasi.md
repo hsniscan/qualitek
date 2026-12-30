@@ -38,7 +38,7 @@ Platform tabloları hesapları, kullanıcıları ve projeleri tutar. Bir kullan�
 
 | Tablo | Sütunlar | Not |
 | --- | --- | --- |
-| `account` | `name`, `billing_email`, `country`, `status` | Müşteri firma; bakiyenin sahibi |
+| `account` | `name`, `billing_email`, `country`, `status`, `closed_at`, `closed_by` | Müşteri firma; bakiyenin sahibi. Sahibi kapatınca `status` `closed` olur, `closed_at` ve `closed_by` dolar; 720 saat içinde geri açılır ve ikisi boşalır (0039, karar 0026 §6). `closed_at` boş olan kapalı hesabı biz kapattık: sahibi onu göremez, geri açamaz |
 | `app_user` | `email`, `display_name`, `locale`, `password_hash`, `mfa_secret`, `last_login_at` | Kişi; hesaptan bağımsızdır |
 | `app_session` | `user_id`, `token_hash`, `expires_at`, `last_seen_at`, `revoked_at` | Giriş oturumu; anahtarın yalnız SHA-256 özeti durur, çıkış `revoked_at` yazar |
 | `auth_throttle` | `key_hash`, `window_started_at`, `attempts` | Kayıt ve yanlış giriş sayaçları; anahtar amaçla birlikte yeniden özetlenir |
@@ -67,11 +67,14 @@ Deneme sayaçları (`auth_throttle`); e-postaya bağlı anahtarları veri taban�
 
 **Hesap ve proje işlevleri.** Firma hesabı ve proje açma, listeleme ve projeye girme sorusu altı `SECURITY DEFINER` işlevle yapılır (göç `0008_accounts_projects.sql`; `app_account_can_create` `0025_one_account_per_user.sql`; ayrıntı `docs/kararlar/0011-hesap-proje-ve-kapsam.md`). Hepsi oturum özetini alır, kullanıcıyı kendisi bulur; geçersiz girdi `QK010` ile reddedilir:
 
-- `app_account_create(p_token_hash, p_account_id, p_name)`: hesabı ve sahibin üyelik satırını açar; kişi başına en çok 1 hesap (göç `0025_one_account_per_user.sql`, sayı uygulamaya kapalı `app_account_cap` işlevinde; 0010'da 3'tü; kişiye özel sınır `app_user.account_cap`, 0027); açtığı her hesap sayılır, ortak sahiplik sayılmaz; aynı kimlikle tekrar `replayed` ya da `conflict`.
+- `app_account_create(p_token_hash, p_account_id, p_name)`: hesabı ve sahibin üyelik satırını açar; kişi başına en çok 1 hesap (göç `0025_one_account_per_user.sql`, sayı uygulamaya kapalı `app_account_cap` işlevinde; 0010'da 3'tü; kişiye özel sınır `app_user.account_cap`, 0027); açtığı her hesap sayılır (sahibinin kapattığı sayılmaz, bizim kapattığımız sayılır), ortak sahiplik sayılmaz; aynı kimlikle tekrar `replayed` ya da `conflict` (kapalı hesabın kimliği hep `conflict`). Açtıklarından son 720 saatte kapatılmış 5 hesap varsa `closed_full` (0039).
 - `app_account_can_create(p_token_hash)`: kişi şimdi hesap açabilir mi, evet ya da hayır; yalnız ekran için, yazmaz ve kilit almaz (karar 0017 §8).
 - `app_project_create(p_token_hash, p_project_id, p_account_id, p_name, p_code, p_timezone)`: yalnız etkin hesabın sahibi; hesap başına en çok 10 proje (0010; önce 200'dü; hesabı açan kişiye özel sınır `app_user.project_cap`, 0027); açanı rolsüz proje üyesi yapar.
-- `app_my_accounts(p_token_hash)`: kişinin üyesi olduğu hesaplar ve görebildiği projelerin hesapları.
+- `app_my_accounts(p_token_hash)`: kişinin üyesi olduğu hesaplar ve görebildiği projelerin hesapları; kapalı hesap yoktur (0039).
 - `app_my_projects(p_token_hash)`: görünürlük kuralına göre projeler (hesap sahibi bütün projeleri, öteki kişi etkin üyesi olduklarını; hesap etkin olmalı).
+- `app_account_close(p_token_hash, p_account_id, p_name)` (0039, karar 0026 §6): etkin hesabı sahibi kapatır (`closed`, `reopen_until`, `changed`). Silinmemiş proje varsa `projects_left`, ad tutmazsa `name_mismatch`, bizim kapattığımız ya da askıdaki hesapta `account_inactive`. Yinelenen istek aynı cevabı alır, `changed` `false` olur.
+- `app_account_reopen(p_token_hash, p_account_id)`: sahibi 720 saat içinde geri açar (`reopened`, `changed`); süre dolduysa `expired`; hesabı açan kişinin sınırı doluysa, isteyen kendisiyse `limit_reached`, başkasıysa `creator_limit_reached`. Önce açan kişinin satırını, sonra hesabı kilitler.
+- `app_my_closed_accounts(p_token_hash)`: kişinin sahibi olduğu ve geri açabileceği kapalı hesaplar, süresi ilk dolan önce.
 - `app_project_access(p_token_hash, p_project_id)`: kapsam sorusu; erişim yoksa satır yok. Rolleri ve geçerli tanımın sürümünü (`current_definition_id`) tek satırda verir (karar 0014 §11).
 
 **Deneme projesi işlevleri** (göç `0037_demo_project.sql`, karar 0026 §5). Üçünü de yalnız etkin hesabın sahibi çalıştırır; proje adı sorulmadığı için üçü de olağan projeye dokunmaz:
@@ -95,10 +98,10 @@ Hesap ve proje adı `qualitek_label_ok(ad, 120)` kuralına uyar ve kenarında AS
 **Hesap sahipliği.** Bir firma hesabının birden çok sahibi olabilir ve her zaman en az bir etkin sahibi vardır (göçler `0011_account_membership.sql` ve `0012_account_owners.sql`, ayrıntı `docs/kararlar/0013-davet-ve-uyelik.md` §8). Son etkin sahibi götüren her deyimi, tablo sahibi için de, `account_member_last_owner` tetikleyicisi `QK014` ile reddeder. Üç `SECURITY DEFINER` işlev vardır; ikisi yazar ve hesap satırının kilidi altında, yalnız `READ COMMITTED` işlemde çalışır (`QK012`). Yazanların ortak sonuçları: `not_authenticated`, `not_found` (hesap yok ya da kişi hesabın etkin üyesi değil) ve `forbidden` (üye ama sahip değil):
 
 - `app_account_owner_add(p_token_hash, p_account_id, p_user_id)`: hesabın en az bir projesinde etkin üye olan kişiyi sahip yapar (`added`, tekrarda da); kişinin eski hesap üyeliği satırı varsa o satır kullanılır. Hesap etkin değilse `account_inactive`; kişi hiçbir projede etkin üye değilse ya da firma hesabından çıkarılmışsa ve bir sahip geri almadıysa (0015) `person_not_found`.
-- `app_account_owner_remove(p_token_hash, p_account_id, p_user_id)`: sahipliği bitirir (`removed`), kişinin projelerdeki üyelikleri kalır; hesap askıda ya da kapalıyken de çalışır. Başka etkin sahip yoksa `last_owner`; kişi etkin sahip değilse `person_not_found`.
+- `app_account_owner_remove(p_token_hash, p_account_id, p_user_id)`: sahipliği bitirir (`removed`), kişinin projelerdeki üyelikleri kalır; hesap askıdayken de çalışır, kapalıyken `account_inactive` (0039). Başka etkin sahip yoksa `last_owner`; kişi etkin sahip değilse `person_not_found`.
 - `app_account_events(p_token_hash, p_account_id)`: hesabın son 50 üyelik olayı, yeniden eskiye; yalnız etkin sahibe, başkasına satır yok.
 
-**Firma hesabının kişileri** (göç `0015_people_members.sql`, karar 0013 §1, §9). İki `SECURITY DEFINER` işlev, yalnız etkin sahip için ve hesap askıda ya da kapalıyken de çalışır:
+**Firma hesabının kişileri** (göç `0015_people_members.sql`, karar 0013 §1, §9). İki `SECURITY DEFINER` işlev, yalnız etkin sahip için ve hesap askıdayken de çalışır; kapalı hesapta kişi çıkarılamaz (`account_inactive`, 0039):
 
 - `app_account_people(p_token_hash, p_account_id)`: hesapta ya da projelerinden birinde satırı olan herkes, ayrılmış olanlar da: `user_id`, `display_name`, `email`, `is_owner`, `active`, `person_removed`, `open_invitations` (çıkarılırsa geri çekilecek davet sayısı), `projects` (JSON dizi: proje, etkinlik, taraf, etiketli roller, `sole_manager`: projede yönetici rolü işleyen tek etkin üye bu kişi mi). Yazmaz, kilit almaz; başkasına satır yok.
 - `app_account_person_remove(p_token_hash, p_account_id, p_user_id)`: kişiyi firma hesabından çıkarır (`removed`, biten üyelik ve geri çekilen davet sayısı). Hesap üyeliği ve bu hesabın bütün projelerindeki üyelikleri (arşivli olanlar da) pasif olur, ona yapılmış ve onun yaptığı kapanmamış davetler geri çekilir; başka hesaplara dokunulmaz. Hesap satırını `for no key update`, sonra bir şeyin kapandığı projeleri kimlik sırasıyla `for no key update` kilitler. `person_removed` olayı (etkin sahipte önce `owner_removed`) ve aynı `event_id` ile projelerin işlem satırları yazılır. Öteki sonuçlar: `last_owner`, `person_not_found`.

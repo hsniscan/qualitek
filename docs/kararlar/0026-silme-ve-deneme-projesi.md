@@ -1,6 +1,6 @@
 # 0026: Proje silme, deneme projesi ve firma hesabını kapatma
 
-Durum: tasarımı denetlendi, bulgular işlendi (23 Aralık 2026). **S-1 kodlandı** (göç `0028_project_trash.sql`), **S-4a kodlandı** (30 Aralık 2026, göç `0037_demo_project.sql`; sıkı denetimi bekliyor); öteki parçaların kodu yok. Deneme projesi (§5) ve onun kalıcı silinmesi (§4.1) 30 Aralık 2026'da ölçülüp yeniden tasarlandı; bu tasarım aynı gün denetlendi, bulguları işlendi.
+Durum: tasarımı denetlendi, bulgular işlendi (23 Aralık 2026). **S-1 kodlandı** (göç `0028_project_trash.sql`), **S-4a kodlandı** (30 Aralık 2026, göç `0037_demo_project.sql`; sıkı denetimi bekliyor), **S-2a kodlandı** (30 Aralık 2026, göç `0039_account_close.sql`: veri tabanı ve sunucu; sıkı denetimi ve ekranı, S-2b, bekliyor). Deneme projesi (§5) ve onun kalıcı silinmesi (§4.1) 30 Aralık 2026'da ölçülüp yeniden tasarlandı; bu tasarım aynı gün denetlendi, bulguları işlendi.
 
 ## Bağlam
 
@@ -247,9 +247,9 @@ Yarım kalan açma, sunucudaki örneğin sürümü değiştikten sonra yinelenir
 ### 6. Firma hesabını kapatma
 
 - `app_account_close`: herhangi bir etkin sahip, hesabın adını yazarak; hesap `active` olmalı (askıdaki hesabı sahibi kapatamaz). Canlı proje varsa, deneme projesi dahil, `projects_left`. Çöpteki proje engel değildir; kendi 30 günü sürer.
-- `status = 'closed'`, `closed_at`, `closed_by` yazılır. Üyelik satırlarına dokunulmaz; bu yüzden son sahip kuralı (`QK014`) hiç devreye girmez ve geri dönecek kişi bellidir. Kapalı hesapta sahip eklenip çıkarılamaz.
-- **Sınır:** `app_account_create` ve `app_account_can_create` kapalı hesabı saymaz. Kişi başına kapalı ama 30 günü dolmamış en çok 5 hesap olabilir; aşan yeni hesap açamaz.
-- **Geri dönme** `app_account_reopen`: 30 gün içinde, herhangi bir sahip. Hesabı **açan kişinin** sınırı doluysa (yeni hesap açmışsa) `limit_reached`: "Önce yeni hesabınızı kapatın." İki hesabı birden istiyorsa hakkını 0027 ile biz artırırız. Kilit: önce açan kişinin satırı, sonra hesap; hesap açmanın sırasıyla aynıdır.
+- `status = 'closed'`, `closed_at`, `closed_by` yazılır. Üyelik satırlarına dokunulmaz; bu yüzden son sahip kuralı (`QK014`) hiç devreye girmez ve geri dönecek kişi bellidir. Kapalı hesapta hiçbir şey yazılmaz: sahip eklenip çıkarılamaz, kişi çıkarılamaz (`account_inactive`; son ikisi 0039'a kadar kapalı hesapta da çalışıyordu, askıda yine çalışır). İşlev, silinmiş projesi olan hesabı kapatır; hesabın ve projenin süreleri yan yana sayılır.
+- **Sınır:** `app_account_create` ve `app_account_can_create` sahibinin kapattığı hesabı saymaz; bizim elle kapattığımız (`closed_at` boş) sayılır, yoksa dışarıda bıraktığımız kişi hemen yenisini açardı. Kişi başına kapalı ama 30 günü dolmamış en çok 5 hesap olabilir; aşan yeni hesap açamaz (`closed_full`; bunu yalnız `app_account_create` söyler, `app_account_can_create` sormaz: ekran onun hayırını "en çok bir hesap" diye açıklar). Kapalı hesabın kimliğiyle yinelenen hesap açma isteği `conflict` alır: `replayed` kapalı hesabı açık gibi gösterirdi.
+- **Geri dönme** `app_account_reopen`: 30 gün içinde, herhangi bir sahip. Hesabı **açan kişinin** sınırı doluysa (yeni hesap açmışsa) `limit_reached`: "Önce yeni hesabınızı kapatın." İsteyen, hesabı açan kişi değilse `creator_limit_reached` alır: yeri ancak açan kişi açabilir. İki hesabı birden istiyorsa hakkını 0027 ile biz artırırız. Kilit: önce açan kişinin satırı, sonra hesap; hesap açmanın sırasıyla aynıdır. Sahiplik ikisinden önce de sorulur; sahip olmayan kimsenin satırını tutmaz. `closed_at` boş olan kapalı hesabı biz kapattık: sahibi görmez, geri açamaz (`account_inactive`).
 - Hesap geri açılınca çöpteki projeler kendiliğinden dönmez; süresi kalan ayrıca geri açılır.
 - **30 gün dolunca** geri dönülemez ve hesap listeden kalkar. Günlük iş hesabın adını ve fatura e-postasını nötr bir değerle değiştirir. Satır, üyelikler ve üyelik geçmişi (`account_member_event`, yalnız ekleme alır) kalır.
 
@@ -281,7 +281,8 @@ Yarım kalan açma, sunucudaki örneğin sürümü değiştikten sonra yinelenir
 | Parça | İçerik | Neyi bekler | Denetim |
 | --- | --- | --- | --- |
 | **S-1 Çöp kutusu** (kodlandı) | Göç (§2), işlevler, rotalar, silme penceresi, "Silinen projeler", üyelerin notu | 0027'nin birleşmesi (aynı işlevleri yeniden yazar) | **Sıkı** |
-| **S-2 Hesap kapatma** | Göç (§6), firma hesabı sayfası | S-1 | **Sıkı** |
+| **S-2a Hesap kapatma, veri tabanı ve sunucu** (kodlandı) | Göç `0039` (§6), iki rota (`/close`, `/reopen`), `GET /api/projects` içinde `closedAccounts`. Dosyalar: `db/`, `apps/api/src/projects/account-close-routes.ts` | S-1 | **Sıkı** |
+| **S-2b Hesap kapatma, ekran** | Firma hesabı sayfası, "Projelerim"de kapalı hesap | S-2a | Ekran denetimi (en çok 5 bulgu) |
 | **S-3 Örnek veri** (kodlandı) | `packages/_samples/weld_log.json`, üretimi, okuyucusu ve testleri; `demo:records` onu okur. Dosyalar: `packages/_samples/`, `scripts/demo*`, `apps/api/src/demo/sample*` | Yok | Yok (test ve veri) |
 | **S-4a İşaret ve sınır** (kodlandı) | Göç: `demo_sample`, `demo_ready_at`, işaretin değişmezliği, tek canlı deneme dizini, üç yeni işlev ve §5 tablosundaki değişiklikler. Dosyalar: `db/`, `apps/api` içindeki sonuç tabloları | S-1 | **Sıkı** (yetki, sınır) |
 | **S-4b Açma rotası** (kodlandı) | İki rota, doldurma, sunucu başına tek yer, `canOpenDemo`. Dosyalar: `apps/api/src/demo/`, `projects/routes.ts`, `projects/install/` (işleyici rotadan ayrılır) | S-3, S-4a | **Sıkı** (kayıt yazar) |

@@ -299,7 +299,7 @@ describe('catalog (group 7)', () => {
         where pronamespace = 'public'::regnamespace and proname = any($1::text[])`,
       [[...Object.keys(ACCOUNT_FUNCTIONS), ...Object.keys(ACCOUNT_HELPERS), 'qualitek_label_ok']],
     )
-    expect(r.rows).toHaveLength(20)
+    expect(r.rows).toHaveLength(26)
   })
 
   it('the writers are VOLATILE, the readers STABLE', async () => {
@@ -318,6 +318,9 @@ describe('catalog (group 7)', () => {
       app_project_delete: 'v',
       app_project_restore: 'v',
       app_my_deleted_projects: 's',
+      app_account_close: 'v',
+      app_account_reopen: 'v',
+      app_my_closed_accounts: 's',
       app_demo_project_open: 'v',
       app_demo_project_ready: 'v',
       app_demo_project_delete: 'v',
@@ -369,6 +372,10 @@ describe('catalog (group 7)', () => {
       ],
       app_project_delete: ['outcome', 'restore_until', 'changed'],
       app_project_restore: ['outcome', 'code_dropped', 'changed'],
+      app_account_close: ['outcome', 'reopen_until', 'changed'],
+      app_account_reopen: ['outcome', 'changed'],
+      // Not who closed it.
+      app_my_closed_accounts: ['account_id', 'name', 'reopen_until'],
       // Not who deleted it, nor how many people were in it.
       app_my_deleted_projects: [
         'project_id',

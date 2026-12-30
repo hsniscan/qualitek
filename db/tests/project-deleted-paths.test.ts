@@ -127,6 +127,7 @@ const OWN_ANSWER: Readonly<Record<string, string>> = {
   app_my_accounts: 'A list: the account is not in it for whoever saw it through the project only.',
   app_my_deleted_projects: 'The one place that shows it (project-delete.test.ts).',
   app_project_create: 'Counts the open projects; the id of a deleted one is a conflict.',
+  app_account_close: 'A deleted project is no hindrance (account-close.test.ts).',
   app_project_delete: 'Asked again it answers the same.',
   app_project_restore: 'Opens it.',
   app_demo_project_open:
@@ -143,6 +144,8 @@ const OWN_ANSWER: Readonly<Record<string, string>> = {
 const NOT_ITS_PLACE: Readonly<Record<string, string>> = {
   app_account_create: 'Accounts only.',
   app_account_can_create: 'Accounts only.',
+  app_account_reopen: 'Accounts only; deleted projects stay deleted (account-close.test.ts).',
+  app_my_closed_accounts: 'Accounts only.',
   app_account_events: 'What the owners did in the account; names no project.',
   app_account_owner_remove: 'The account row only; the projects are not looked at.',
   app_project_lock_key: 'Arithmetic on the id it is given; reads no table.',

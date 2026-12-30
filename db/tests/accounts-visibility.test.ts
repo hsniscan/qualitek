@@ -156,7 +156,7 @@ describe('visibility (decision 0011 §1)', () => {
     }
   })
 
-  it('a suspended or closed account hides its projects from everyone; the account stays listed', async () => {
+  it('a suspended or closed account hides its projects from everyone; only a suspended one stays listed', async () => {
     await addProjectMember(owner, p1, u2.id)
     for (const status of ['suspended', 'closed'] as const) {
       await setAccountStatus(owner, a1, status)
@@ -170,10 +170,13 @@ describe('visibility (decision 0011 §1)', () => {
         ] as const) {
           expect(await projectAccess(app, user.token, project)).toEqual([])
         }
-        expect(await myAccounts(app, u1.token)).toEqual([
-          { account_id: a1, name: 'Birinci Firma', status, account_role: 'owner' },
-        ])
-        expect(await accountsOf(u3)).toEqual({ [a1]: 'project_manager' })
+        const isListed = status === 'suspended'
+        expect(await myAccounts(app, u1.token)).toEqual(
+          isListed
+            ? [{ account_id: a1, name: 'Birinci Firma', status, account_role: 'owner' }]
+            : [],
+        )
+        expect(await accountsOf(u3)).toEqual(isListed ? { [a1]: 'project_manager' } : {})
         // A project-only member has no account membership: the account is not listed for them.
         expect(await accountsOf(u2)).toEqual({ [a2]: 'owner' })
       } finally {

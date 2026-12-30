@@ -49,6 +49,8 @@ const LOCKING: Readonly<Record<string, Row>> = {
   }),
   '/api/accounts/:accountId/projects/:projectId/delete': onAccount({ name: 'Proje' }),
   '/api/accounts/:accountId/projects/:projectId/restore': onAccount({}),
+  '/api/accounts/:accountId/close': onAccount({ name: 'Firma' }),
+  '/api/accounts/:accountId/reopen': onAccount({}),
   '/api/accounts/:accountId/demo/:projectId/delete': onAccount({}),
   '/api/accounts': byPerson({ id: PARTY, name: 'Yeni Firma' }),
   '/api/invitations/accept': byPerson({ token: TOKEN }),

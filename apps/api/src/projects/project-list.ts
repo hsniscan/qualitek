@@ -1,7 +1,13 @@
 // The list of company accounts and projects as GET /api/projects answers it (decision 0011 §6).
 import type { AccountRole } from '@qualitek/db/query'
 import { isAccountOwner } from './account-owner.ts'
-import type { AccountStatus, MyAccount, MyDeletedProject, MyProject } from './project-store.ts'
+import type {
+  AccountStatus,
+  MyAccount,
+  MyClosedAccount,
+  MyDeletedProject,
+  MyProject,
+} from './project-store.ts'
 
 /** For the page only: the database functions decide again. */
 export const canCreateProject = (role: AccountRole | null, status: AccountStatus): boolean =>
@@ -35,12 +41,16 @@ export function projectList(
   accounts: readonly MyAccount[],
   projects: readonly MyProject[],
   deleted: readonly MyDeletedProject[],
+  closed: readonly MyClosedAccount[],
   {
     canCreateAccount,
     hasSample,
   }: { readonly canCreateAccount: boolean; readonly hasSample: boolean },
 ): object {
-  const byAccount = new Map<string, MyProject[]>(accounts.map((a) => [a.id, []]))
+  // One closed between the two calls is a closed one.
+  const shut = new Set(closed.map(({ id }) => id))
+  const open = accounts.filter(({ id }) => !shut.has(id))
+  const byAccount = new Map<string, MyProject[]>(open.map((a) => [a.id, []]))
   // A project whose account is missing from the first answer (a change between the two calls)
   // is left out rather than shown without its account.
   // One deleted between the two calls is a deleted one.
@@ -50,7 +60,7 @@ export function projectList(
   }
   return {
     canCreateAccount,
-    accounts: accounts.map((a) => {
+    accounts: open.map((a) => {
       const own = byAccount.get(a.id) ?? []
       const mayCreate = canCreateProject(a.role, a.status)
       return {
@@ -65,5 +75,10 @@ export function projectList(
       }
     }),
     deletedProjects: deleted.map(deletedItem),
+    closedAccounts: closed.map(({ id, name, reopenUntil }) => ({
+      id,
+      name,
+      reopenUntil: reopenUntil.toISOString(),
+    })),
   }
 }

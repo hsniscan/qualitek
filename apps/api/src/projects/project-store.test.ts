@@ -300,6 +300,34 @@ describe('deleting, opening again and the list of the deleted', () => {
     await expect(store.restoreProject(args)).rejects.toThrow('app_project_restore')
   })
 
+  it('closes an account and opens it again with parameters only (0039)', async () => {
+    const closing = fakeDb([{ outcome: 'closed', reopen_until: until, changed: true }])
+    const account = { tokenHash: KEY, accountId: A }
+    const name = ' Firma  Bir '
+    await expect(createPgProjectStore(closing).closeAccount({ ...account, name })).resolves.toEqual(
+      { outcome: 'closed', reopenUntil: until, changed: true },
+    )
+    const opening = fakeDb([{ outcome: 'reopened', changed: false }])
+    await expect(createPgProjectStore(opening).reopenAccount(account)).resolves.toEqual({
+      outcome: 'reopened',
+      changed: false,
+    })
+    expect([...closing.calls, ...opening.calls].map(({ values }) => values)).toEqual([
+      [KEY, A, name],
+      [KEY, A],
+    ])
+    for (const rows of [
+      [],
+      [{ outcome: 'gone' }],
+      [{ outcome: 'closed' }],
+      [{ outcome: 'reopened' }],
+    ]) {
+      const store = createPgProjectStore(fakeDb(rows))
+      await expect(store.closeAccount({ ...account, name })).rejects.toThrow('app_account_close')
+      await expect(store.reopenAccount(account)).rejects.toThrow('app_account_reopen')
+    }
+  })
+
   it('maps the deleted projects in the order of the database; a malformed row throws', async () => {
     const row = {
       project_id: P,

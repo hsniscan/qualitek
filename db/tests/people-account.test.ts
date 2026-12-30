@@ -309,14 +309,21 @@ describe('app_account_person_remove', () => {
     expect(revoked?.detail['event_id']).toBe(events[0]?.event_id)
   })
 
-  it('works while the account is suspended or closed', async () => {
+  it('works while the account is suspended; in a closed one nothing is written (0039)', async () => {
     const at = await installedFirm(app)
-    for (const status of ['suspended', 'closed'] as const) {
-      const person = await memberOf(app, owner, at, { roles: ['viewer'] })
-      await setAccountStatus(owner, at.accountId, status)
-      expect(await remove(at.boss, at, person), status).toEqual(removed(1, 0))
-      expect(await remove(at.boss, at, at.boss), status).toEqual(refused('last_owner'))
+    const [person, other] = [
+      await memberOf(app, owner, at, { roles: ['viewer'] }),
+      await memberOf(app, owner, at, { roles: ['viewer'] }),
+    ]
+    await setAccountStatus(owner, at.accountId, 'suspended')
+    expect(await remove(at.boss, at, person)).toEqual(removed(1, 0))
+    expect(await remove(at.boss, at, at.boss)).toEqual(refused('last_owner'))
+    await setAccountStatus(owner, at.accountId, 'closed')
+    const before = await snapshot(owner, at.accountId)
+    for (const someone of [other, at.boss, person]) {
+      expect(await remove(at.boss, at, someone)).toEqual(refused('account_inactive'))
     }
+    expect(await snapshot(owner, at.accountId)).toEqual(before)
   })
 
   it('person_not_found alike for everybody without a row here', async () => {
