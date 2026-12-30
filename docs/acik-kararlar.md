@@ -301,6 +301,10 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 174. **Deneme projesi yaklaşık 3.000 kaynakla açılır** (30 Aralık 2026); 300 kaynak önerilmişti. Kayıt: karar 0026 §5.
 175. **"Baştan başlat"a firma hesabının her sahibi basabilir** (30 Aralık 2026), önce onay sorulur. Kayıt: karar 0026 §5.
 176. **Silinen deneme projesi bir ay beklemez** (30 Aralık 2026): yaklaşık 10 dakika içinde kalıcı silinir, geri açılmaz. Öteki projelerde 30 gün sürer. Kayıt: karar 0026 §5.
+177. **"Seçenekleri düzenle" ekranı onaylandı** (30 Aralık 2026): "Tabloyu düzenle"de sütunun sayfasından açılır. Seçeneğin adı değişir, yeni seçenek eklenir, seçenek kapatılır ve yeniden açılır. Kapatılan silinmez: eski kayıtta okunur, yeni kayıtta seçilemez. Liste birkaç tabloda kullanılıyorsa hepsinde birlikte değişir. Kayıt: karar 0031.
+178. **Yeni seçenek listenin sonuna eklenir** (30 Aralık 2026); seçenekler sürüklenip sıralanmaz. Kayıt: karar 0031.
+179. **Kapalı seçenek bağlı kayıttan da taşınmaz** (30 Aralık 2026): kapatılmış bölgedeki izometriye yeni kaynak eklenince Area boş gelir, kişi seçer. Kayıt: karar 0031, "6b-4'ün tarifi".
+180. **NDT rules'ta yazılı seçenek kapatılamaz** (30 Aralık 2026): kuralın aradığı piping class, fluid code ya da weld type önce kural satırından kaldırılır, sonra kapatılır. Yoksa yeni kaynağın NDT oranı uyarısız düşerdi. Kayıt: karar 0031, "6b-4'ün tarifi".
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
