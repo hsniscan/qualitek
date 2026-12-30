@@ -31,7 +31,7 @@ export function createColumnReader(
       const result = await askPatiently(() => ask({ baseVersionId, field }), isWanted)
       if (result === null) return
       if (result.ok) {
-        put({ page: result.data, isReading: false })
+        put({ page: result.data, readWith: baseVersionId, isReading: false })
         return
       }
       const { stage, work } = seen()

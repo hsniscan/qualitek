@@ -69,6 +69,8 @@ export const formTr = {
   change_other_person: 'Bu tarayıcıda başka biri oturum açmış olabilir. Hiçbir şey kaydedilmedi.',
   mark_new: 'değişti, önce {value} idi',
   mark_new_empty: 'değişti, önce boştu',
+  option_renamed: 'Bu seçeneğin adı değişti: {was} → {name}',
+  option_undone: 'Seçtiğiniz seçenek geri alındı.',
   mark_other: 'Şimdi kayıtta: {value}',
   mark_other_end: 'şimdi kayıtta {value}',
 
@@ -162,6 +164,8 @@ export const formEn: Readonly<Record<FormMessageKey, string>> = {
   change_other_person: 'Somebody else may have signed in in this browser. Nothing was saved.',
   mark_new: 'changed, it was {value} before',
   mark_new_empty: 'changed, it was empty before',
+  option_renamed: 'This option has a new name: {was} → {name}',
+  option_undone: 'The option you chose was taken back.',
   mark_other: 'In the record now: {value}',
   mark_other_end: 'in the record now {value}',
 

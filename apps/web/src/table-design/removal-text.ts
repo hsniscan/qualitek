@@ -41,6 +41,11 @@ export function keptLines(
   const kinds = KEPT_KINDS.flatMap((kind) => {
     const those = here.filter((one) => one.kind === kind)
     if (those.length === 0) return []
+    // The rows of each rule table are a line of their own.
+    if (kind === 'rule_rows')
+      return those.map((one) =>
+        say('kept_rule_rows', { name: keptName(one, locale), n: String(one.rows ?? 0) }),
+      )
     const heading = say(`kept_${kind}`)
     // What the column is itself has no name beside it.
     if (kind === 'identity' || kind === 'link' || kind === 'required') return [heading]
@@ -60,6 +65,20 @@ export function keptLines(
     return name === '' ? say('kept_archived_plain') : say('kept_archived', { name })
   })
   return { kinds, archived: [...new Set(archived)] }
+}
+
+/** The same of an option, whose place is also in a column that was taken away: a line for each. */
+export function usedLines(places: readonly KeptBy[], { t, locale }: Words): readonly string[] {
+  const { kinds } = keptLines(
+    places.filter(({ part }) => part !== 'archived'),
+    { t, locale },
+  )
+  const archived = places
+    .filter(({ part }) => part === 'archived')
+    .map(({ labels }) => labelText(labels.at(-1) ?? {}, locale, ''))
+  if (archived.length === 0) return kinds
+  const name = [...new Set(archived)].join(t('list_separator'))
+  return [...kinds, sayDesign(locale)('kept_option_archived', { name })]
 }
 
 /** In how many records a column is filled in, over the summary. */

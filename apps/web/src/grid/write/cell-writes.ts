@@ -30,7 +30,7 @@ import {
   type CellOptions,
   type ChosenName,
 } from './cell-names.ts'
-import type { CellRule } from './cell-rule.ts'
+import { openIn, type CellRule } from './cell-rule.ts'
 import { isToldOf, plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
 import { editText } from './edit-text.ts'
 import type { Meanwhile } from './known-rows.ts'
@@ -293,7 +293,14 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       const own = target === undefined ? null : spotOf(target)
       if (target === undefined || own === null) return []
       const { of } = lookupOf(target, [])
-      return [{ spot: own, from, ...(isNamed(target) ? { look: { path, of } } : {}) }]
+      const open = openIn(ruleFor(target))
+      return [
+        {
+          ...{ spot: own, from },
+          ...(isNamed(target) ? { look: { path, of } } : {}),
+          ...(open === undefined ? {} : { open }),
+        },
+      ]
     })
     return { ...spot, gives: given }
   }

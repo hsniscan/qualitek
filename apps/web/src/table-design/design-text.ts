@@ -112,6 +112,7 @@ const CHANGE_KEYS = {
   archive: ['last_archived', 'archive_undone', 'column_archived'],
   restore: ['last_restored', 'restore_undone', 'column_restored'],
   arrange: ['arranged', 'arrange_undone', 'arranged'],
+  options: ['options_last', 'options_undone', 'options_changed'],
 } as const
 /** What was done, in a sentence. */
 export function changeText({ is, kind, label, old }: ChangeShown, locale: Locale): string {
@@ -143,6 +144,7 @@ function countsText(counts: ChangeShown['counts'], locale: Locale): string {
 export function afterText({ is, kind, counts }: ChangeShown, locale: Locale): string {
   const say = sayDesign(locale)
   if (kind === 'arrange') return is === 'undone' ? '' : countsText(counts, locale)
+  if (kind === 'options') return ''
   if (kind === 'add') return say(is === 'undone' ? 'undone_text' : 'added_text')
   if (kind === 'rename') return say(is === 'undone' ? 'name_undone_text' : 'renamed_text')
   if (is === 'undone') return ''
@@ -165,12 +167,16 @@ export const decimalsText = (decimals: number, locale: Locale): string =>
 /** So many options of a list are said, and then how many there are besides. */
 const MOST_OPTIONS = 3
 /** "Porosity, Slag inclusion, Lack of fusion ve 5 seçenek daha". */
-export function optionsText(options: readonly Label[], { t, locale }: Words): string {
+export function optionsText(
+  options: readonly Label[],
+  { t, locale }: Words,
+  most = MOST_OPTIONS,
+): string {
   const names = options
-    .slice(0, MOST_OPTIONS)
+    .slice(0, most)
     .map((label) => labelText(label, locale, ''))
     .join(t('list_separator'))
-  const n = options.length - MOST_OPTIONS
+  const n = options.length - most
   return n <= 0 ? names : sayDesign(locale)('options_more', { names, n: String(n) })
 }
 export type ReadyList = NonNullable<TableDesign['lists']>[number]
@@ -242,6 +248,7 @@ const OWN_KEYS: Readonly<
     ...{ column_rejected: 'restore_rejected', table_full: 'restore_full' },
     definition_changed: 'keeps_changing_plain',
   },
+  options: { definition_changed: 'keeps_changing_plain', column_rejected: 'options_refused' },
   arrange: {
     ...{ validation_failed: 'layout_rejected', definition_changed: 'keeps_changing_plain' },
   },
@@ -265,8 +272,17 @@ const UNKNOWN_KEYS = {
   archiving: 'archive_unknown',
   restoring: 'restore_unknown',
   arranging: 'layout_unknown',
+  saving_options: 'options_unknown',
   undoing: 'undo_unknown',
 } as const
+
+const OPTION_KEYS: Readonly<
+  Record<Extract<Said, { readonly is: 'option' }>['rule'], DesignMessageKey>
+> = {
+  ...{ empty: 'options_empty', long: 'option_long', unseen: 'option_unseen' },
+  ...{ last: 'options_last_open', full: 'options_limit' },
+  ...{ same: 'options_same', refused: 'options_refused' },
+}
 
 export function saidText(said: Said, words: Words): string {
   const say = sayDesign(words.locale)
@@ -274,6 +290,9 @@ export function saidText(said: Said, words: Words): string {
     case 'wrong':
       return say(WRONG_KEYS[said.wrong.rule])
     case 'refused':
+      // Taking a change back would turn off what a rule table has by now.
+      if (said.by === 'undoing' && said.error.code === 'option_not_closable')
+        return say('options_undo_kept')
       return errorOf(said.error, words, said.of)
     case 'unknown':
       return say(UNKNOWN_KEYS[said.by])
@@ -295,6 +314,18 @@ export function saidText(said: Said, words: Words): string {
       const text = say('unopened', { names: rolesText(said.roles, words) })
       return said.isAgain ? `${say('again')} ${text}` : text
     }
+    case 'option':
+      return say(OPTION_KEYS[said.rule], { n: String(said.limit ?? '') })
+    case 'option_taken':
+      return say(said.isOpen ? 'options_taken' : 'options_taken_closed', {
+        name: labelText(said.like, words.locale, ''),
+      })
+    case 'option_kept':
+      return say('options_kept_now', { names: said.names.join(words.t('list_separator')) })
+    case 'option_lost': {
+      const text = say('options_lost', { names: said.names.join(words.t('list_separator')) })
+      return said.isAgain ? `${say('again')} ${text}` : text
+    }
     case 'again':
     case 'moved':
     case 'gone':
@@ -306,6 +337,7 @@ export function saidText(said: Said, words: Words): string {
 /** Beside which box it is said; null: over the buttons. */
 export function boxOf(said: Said | null): Wrong['at'] | null {
   if (said?.is === 'wrong') return said.wrong.at
+  if (said?.is === 'option' || said?.is === 'option_taken') return 'options'
   const isTaken = said?.is === 'refused' && said.error.code === 'column_name_taken'
   return isTaken ? 'label' : null
 }

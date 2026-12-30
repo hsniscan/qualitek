@@ -15,6 +15,8 @@ export interface GivenSpot {
   readonly from: string
   /** Of a cell that names a record, a company or a person. */
   readonly look?: Pick<Lookup, 'path' | 'of'> | undefined
+  /** Of a cell with options: those that can be chosen. */
+  readonly open?: readonly string[] | undefined
 }
 export interface GivenValue {
   readonly value: CellValue
@@ -56,13 +58,36 @@ export const isAwaited = (queue: Queue, record: string, key: string): boolean =>
       ),
   )
 
+const isIds = (value: CellValue | null): value is readonly string[] => Array.isArray(value)
+/** Without the options that cannot be chosen any more; null: nothing is left. `open` undefined: it has none. */
+export function openOnly(
+  value: CellValue | null,
+  open: readonly string[] | undefined,
+): CellValue | null {
+  if (open === undefined) return value
+  if (typeof value === 'string') return open.includes(value) ? value : null
+  if (!isIds(value)) return value
+  const left = value.filter((id) => open.includes(id))
+  return left.length === 0 ? null : left
+}
+
+/** The record has an option there that is turned off: the cell stays empty, and the person chooses (decision 179). */
+export function givesClosed(cell: NewCell, key: string): boolean {
+  const given = cell.spot.gives?.find(({ spot }) => spotKey(spot) === key)
+  const found = given === undefined ? undefined : cell.look?.parts[0]?.gives?.[given.from]
+  if (given === undefined || found === undefined || plainOf(found.value) === '') return false
+  return openOnly(found.value, given.open) === null
+}
+
 /** What the record in `cell` gives to the spot; null: nothing, or it is not known. */
 export function givenTo(cell: NewCell, key: string): NewCell | null {
   const given = cell.spot.gives?.find(({ spot }) => spotKey(spot) === key)
   const found = given === undefined ? undefined : cell.look?.parts[0]?.gives?.[given.from]
   if (given === undefined || found === undefined || plainOf(found.value) === '') return null
-  const { spot, look } = given
-  const { value, shown } = found
+  const { spot, look, open } = given
+  const { shown } = found
+  const value = openOnly(found.value, open)
+  if (value === null) return null
   if (look === undefined)
     return { spot, value, text: typeof value === 'object' ? '' : String(value) }
   const parts = [{ text: '', id: typeof value === 'string' ? value : '' }]

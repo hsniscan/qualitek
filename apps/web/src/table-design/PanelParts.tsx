@@ -14,22 +14,27 @@ const pageOf = ({
   returning,
   column,
   arranging,
-}: DesignSeen): 'restore' | 'rename' | 'arrange' | 'add' =>
+  options,
+}: DesignSeen): 'restore' | 'options' | 'rename' | 'arrange' | 'add' =>
   returning !== null
     ? 'restore'
-    : column !== null
-      ? 'rename'
-      : arranging !== null
-        ? 'arrange'
-        : 'add'
+    : options !== null
+      ? 'options'
+      : column !== null
+        ? 'rename'
+        : arranging !== null
+          ? 'arrange'
+          : 'add'
 const LOCKED = {
   add: 'locked',
   rename: 'name_locked',
   restore: 'restore_locked',
   arrange: 'locked_plain',
+  options: 'options_locked',
 } as const
 const NOT_DONE = {
   arrange: 'layout_leave_title',
+  options: 'options_leave_title',
   add: 'leave_title',
   rename: 'name_leave_title',
   restore: 'restore_leave_title',
@@ -38,11 +43,13 @@ const NOT_DONE = {
 const AGREE: Readonly<Record<Change['is'], DesignMessageKey>> = {
   ...{ add: 'agree', rename: 'name_agree', archive: 'archive_agree', restore: 'restore_agree' },
   arrange: 'layout_agree',
+  options: 'options_agree',
 }
 const UNKNOWN: Readonly<Record<Change['is'], DesignMessageKey>> = {
   ...{ add: 'leave_unknown_add', rename: 'name_leave_unknown' },
   ...{ archive: 'archive_leave_unknown', restore: 'restore_leave_unknown' },
   arrange: 'layout_leave_unknown',
+  options: 'options_leave_unknown',
 }
 
 interface LockedProps {
@@ -74,6 +81,8 @@ interface ButtonsProps {
   readonly onAgree: () => void
   /** To the list. */
   readonly onDrop: () => void
+  /** From the options of a column to its page. */
+  readonly onUnoption: () => void
   /** From the new name of a column that comes back to where it was chosen. */
   readonly onUnname: () => void
   readonly onLeave: () => void
@@ -120,14 +129,16 @@ export function Buttons(props: ButtonsProps): ReactElement {
         </button>
       </>
     )
-  if (stage === 'form' || stage === 'column' || stage === 'name')
+  if (stage === 'form' || stage === 'column' || stage === 'name' || stage === 'options')
     return (
       <>
         <button
           type="button"
           className="button-secondary"
           aria-disabled={isShut}
-          onClick={stage === 'name' ? props.onUnname : onDrop}
+          onClick={
+            stage === 'name' ? props.onUnname : stage === 'options' ? props.onUnoption : onDrop
+          }
         >
           {say('cancel')}
         </button>
@@ -179,7 +190,12 @@ export function Question({ seen, say, onLeave, onStay }: QuestionProps): ReactEl
   const unknown = stage === 'list' ? 'leave_unknown_undo' : UNKNOWN[kindOf(seen)]
   const page = pageOf(seen)
   const notDone = NOT_DONE[page]
-  const what = page === 'arrange' ? 'layout_leave_text' : 'leave_text'
+  const what =
+    page === 'arrange'
+      ? 'layout_leave_text'
+      : page === 'options'
+        ? 'options_leave_text'
+        : 'leave_text'
   return (
     <ConfirmDialog
       title={say(isUnsettled ? 'leave_unknown_title' : notDone)}

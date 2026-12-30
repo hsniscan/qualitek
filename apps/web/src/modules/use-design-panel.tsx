@@ -93,6 +93,7 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
       archived: () => views.archivedColumns(projectId, id, person),
       restore: (what) => views.restoreColumn(projectId, id, { ...what, person }),
       arrange: (what) => views.arrangeColumns(projectId, id, { ...what, person }),
+      options: (what) => views.changeOptions(projectId, id, { ...what, person }),
       revert: (what) => views.revertColumn(projectId, id, { ...what, person }),
       nameOf: ({ label, place }) => labelText(label, latest.current.locale, place),
       columns: () => latest.current.view.columns,

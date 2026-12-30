@@ -4,6 +4,8 @@ import type {
   ArchivedColumns,
   ArrangeEffect,
   ColumnEffect,
+  ColumnOptions,
+  OptionsEffect,
   StandingEffect,
   TableDesign,
   TableLayout,
@@ -103,6 +105,24 @@ export const standing = (
 export const arrangeEffect = (more: Partial<ArrangeEffect> = {}): ArrangeEffect => ({
   ...{ kind: 'arrange', table: named('Asansör listesi'), moved: [], hidden: [], shown: [] },
   ...{ filledUnseen: [], endsInstallUndo: false },
+  ...more,
+})
+/** The options of a column, which two tables use: one that is kept by a rule, one that is free, and one turned off. */
+export const OPTIONS: ColumnOptions = {
+  ...{ onlyNames: false, limit: 200, ruleTables: [] },
+  tables: [named('Asansör listesi'), named('Bakım')],
+  items: [
+    {
+      ...{ id: 'north', label: named('Kuzey'), isOpen: true },
+      keptBy: [{ kind: 'rule_rows', labels: [named('Bakım kuralları')], rows: 3 }],
+    },
+    { id: 'south', label: named('Güney'), isOpen: true, keptBy: [] },
+    { id: 'east', label: named('Doğu'), isOpen: false, keptBy: [] },
+  ],
+}
+export const optionsEffect = (more: Partial<OptionsEffect> = {}): OptionsEffect => ({
+  ...{ kind: 'options', renamed: [], added: [], closed: [], opened: [], onlyNames: false },
+  ...{ tables: OPTIONS.tables, ruleTables: [], endsInstallUndo: false },
   ...more,
 })
 export type Archived = ArchivedColumns['columns'][number]

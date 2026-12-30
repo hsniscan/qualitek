@@ -37,10 +37,16 @@ export function ChangeBand(props: ChangeBandProps): ReactElement | null {
         {after === '' || (is === 'last' && kind !== 'arrange') ? null : <p>{after}</p>}
         {is === 'last' ? <p>{momentText(undo?.at ?? '', locale, timeZone)}</p> : null}
         {undo?.isUsed === true ? (
-          <p id={whyId}>{say(remove === null ? 'used' : 'used_remove')}</p>
+          <p id={whyId}>
+            {say(kind === 'options' ? 'options_used' : remove === null ? 'used' : 'used_remove')}
+          </p>
+        ) : undo?.isKept === true ? (
+          <p>{say('options_undo_kept')}</p>
         ) : null}
       </div>
-      {undo === null ? null : remove !== null ? (
+      {undo === null ||
+      (kind === 'options' && undo.isUsed) ||
+      undo.isKept === true ? null : remove !== null ? (
         <button
           type="button"
           className="button-secondary"

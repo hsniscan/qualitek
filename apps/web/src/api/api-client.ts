@@ -14,6 +14,7 @@ import {
 import { labelSchema } from './install-client.ts'
 import { keptBySchema } from './kept-by.ts'
 import { installProblems } from './install-problems.ts'
+import { optionRefusal } from './option-refusal.ts'
 import { recordRefusal } from './record-refusals.ts'
 import { roleRefusal } from './role-refusals.ts'
 
@@ -124,6 +125,7 @@ function toApiError(code: string, details: unknown, response: Response): ApiResu
   const ofRecord = recordRefusal(code, details)
   const takenIn = takenInOf(code, details)
   const keptBy = keptByOf(code, details)
+  const ofOption = optionRefusal(code, details)
   return failure(code, {
     fields: code === 'validation_failed' ? fieldErrors(details) : [],
     retryAfterSeconds: retry.success ? retry.data.retryAfterSeconds : retryAfterOf(response),
@@ -133,6 +135,7 @@ function toApiError(code: string, details: unknown, response: Response): ApiResu
     ...(ofRecord === undefined ? {} : { recordRefusal: ofRecord }),
     ...(takenIn === undefined ? {} : { takenIn }),
     ...(keptBy === undefined ? {} : { keptBy }),
+    ...(ofOption === undefined ? {} : { optionRefusal: ofOption }),
   })
 }
 

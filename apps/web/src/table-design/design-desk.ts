@@ -20,7 +20,9 @@ export const isClosing = (result: ApiResult<unknown>): boolean =>
   !result.ok && CLOSED.has(result.error.code)
 
 /** Where what they do is not disturbed: the table is read once there is nothing else to do. */
-const HELD: ReadonlySet<Stage> = new Set([...(['form', 'lists', 'name', 'effect'] as const)])
+const HELD: ReadonlySet<Stage> = new Set([
+  ...(['form', 'lists', 'options', 'name', 'effect'] as const),
+])
 
 /** All that was read with the rights of before. */
 const NOTHING_READ = {
@@ -80,6 +82,7 @@ export function createDesk(
       archive: null,
       returning: null,
       arranging: null,
+      options: null,
       from: null,
       work: null,
       isWaiting: false,
@@ -114,7 +117,7 @@ export function createDesk(
   }
   const leave = (): void => {
     if (isOver) return
-    set({ ...NOTHING_READ, column: null, returning: null })
+    set({ ...NOTHING_READ, column: null, returning: null, options: null })
     isOver = true
     onOtherPerson()
   }

@@ -7,6 +7,7 @@ import { Chips, NumberBox, OptionList, TextBox, type ControlProps } from './cont
 import { keyOf, sectionOfOne } from './draft.ts'
 import { partId } from './ids.ts'
 import { formText } from './messages-form.ts'
+import { useOptionNews } from './option-news.ts'
 import type { Mark } from './over-record.ts'
 import { problemText } from './problem-text.ts'
 import type { FormField, FormSection, Label } from './types.ts'
@@ -293,6 +294,7 @@ function FieldBlock({
   const { locale } = shared
   const { kind, field } = block
   const { problem, mark, lacks, ...control } = controlOf(shared, field)
+  const news = useOptionNews(field, control.entry, locale)
   const isEmpty = (control.entry ?? []).length === 0
   const help = kind === 'chips' ? chipsHelp(field, isEmpty, locale) : field.help
   // Two of them share a line.
@@ -309,6 +311,7 @@ function FieldBlock({
       help === undefined ? null : partId(id, 'help'),
       problem === null ? null : partId(id, 'wrong'),
       mark === null ? null : partId(id, 'mark'),
+      news === null ? null : partId(id, 'news'),
       lacks,
     ),
     invalid: problem !== null || lacks !== null,
@@ -340,6 +343,11 @@ function FieldBlock({
       {kind === 'closed' ? <p className="form-help">{formText(locale, 'not_here')}</p> : null}
       {problem === null ? null : <Wrong id={partId(id, 'wrong')}>{problem}</Wrong>}
       {mark === null ? null : <Marked id={partId(id, 'mark')} {...{ mark, locale }} />}
+      {news === null ? null : (
+        <p id={partId(id, 'news')} role="status" className="form-mark">
+          {news}
+        </p>
+      )}
     </div>
   )
 }

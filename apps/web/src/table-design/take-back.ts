@@ -7,7 +7,9 @@ import { withoutColumn, type DesignRunOptions, type Said, type Undo } from './de
 // no other. Sent again after an answer that was lost, it is the same request.
 
 /** Refusals after which what can be taken back is another thing than what the panel shows. */
-const LOOK_AGAIN: ReadonlySet<ErrorCode> = new Set([...(['column_in_use', 'not_latest'] as const)])
+const LOOK_AGAIN: ReadonlySet<ErrorCode> = new Set([
+  ...(['column_in_use', 'option_in_use', 'option_not_closable', 'not_latest'] as const),
+])
 
 /** Of the change that is taken back: one id, however often it is sent. */
 interface Undoing {
@@ -81,7 +83,7 @@ export function createTakeBack(desk: Desk, { revert }: Pick<DesignRunOptions, 'r
       const { stage, work, design } = seen()
       const undo = design?.undo ?? null
       if (stage !== 'list' || work !== null) return
-      if (undo === null || undo.isUsed || undo.patchId !== patchId) return
+      if (undo === null || undo.isUsed || undo.isKept === true || undo.patchId !== patchId) return
       const now =
         undoing?.patchId === patchId ? undoing : { patchId, id: crypto.randomUUID(), isLost: false }
       undoing = now
