@@ -199,9 +199,11 @@ const idOf = (node: JsonValue): string => str(get(node, 'id')) ?? ''
 
 /** What people write for an option of this name. */
 const namesOf = (name: string): readonly string[] => [name, ...optionNameParts(name)].map(looks)
+const shortsOf = (node: JsonObject): readonly string[] =>
+  Object.values(textOf(get(node, 'short')) ?? {}).map(looks)
 const allNames = (node: JsonObject): readonly string[] => [
   ...Object.values(labelOf(node)).flatMap(namesOf),
-  ...Object.values(textOf(get(node, 'short')) ?? {}).map(looks),
+  ...shortsOf(node),
 ]
 
 /**
@@ -210,8 +212,10 @@ const allNames = (node: JsonObject): readonly string[] => [
  */
 function isTakenBy(name: string, { id, node, was, given }: Item, isAdded: boolean): boolean {
   if (allNames(node).includes(looks(name))) return true
+  const said = namesOf(name)
+  if (shortsOf(node).some((short) => said.includes(short))) return true
   const own = looks(id)
-  if (!namesOf(name).includes(own)) return false
+  if (!said.includes(own)) return false
   // the other one gives the name away: two names may change places
   const isGivenAway = given !== null && was !== null && allNames(was).includes(own)
   return isAdded || !isGivenAway

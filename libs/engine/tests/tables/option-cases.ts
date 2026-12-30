@@ -148,6 +148,22 @@ const CONDITIONS: readonly OptionCase[] = [
       ),
     ],
   },
+  // in the formula of a metric, whose conditions are about the records it counts
+  {
+    ...{ at: 'condition/{operator}', kind: 'metric', field: HUE },
+    where: 'metrics.worked.formula.cases[0].when.is',
+    ops: [
+      put(['metrics', 'worked'], {
+        ...{ label, module: 'jobs', record_type: 'joint' },
+        formula: {
+          cases: [
+            { when: { field: MARK, is: OPTION }, value: 2 },
+            { otherwise: true, value: 1 },
+          ],
+        },
+      }),
+    ],
+  },
   {
     ...{ at: 'condition/{operator}', kind: 'rule', field: HUE },
     where: 'project.groupings.made.groups[0].when.is',

@@ -227,6 +227,9 @@ describe('a name another option has', () => {
   it('its short name, when that stands nowhere else', () => {
     const items = [{ id: 'x1', label: both('Other'), short: both('Oth') }, ...TYPES]
     expect(answer(withItems(items), { added: ['OTH'] })).toBe('option_name_taken added.0 Other')
+    expect(answer(withItems(items), { added: ['Something (oth)'] })).toBe(
+      'option_name_taken added.0 Other',
+    )
   })
 
   it('its own parts are its own', () => {
