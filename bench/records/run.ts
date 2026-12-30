@@ -10,7 +10,8 @@
  * `--fills` the welds are counted that the rules would change (fills.ts; a minute and a half). With `--columns` it only
  * adds a column to the weld log and takes it back, gives one another name, and takes one away and brings it back
  * (columns.ts; two minutes). With `--card` it only reads cards: what they are made of, the record and what points to it,
- * a line with 5,000 welds among them (card.ts; a minute). With `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
+ * a line with 5,000 welds among them, and the card of a weld of 110 fields that was arranged for everybody (card.ts; a
+ * minute). With `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
  * world.ts. As the application role with row level security on; one connection; the data in memory; `jit` off, as in
  * every scope; timed at the client, the median of seven runs. Prints a table and ends with 1 when a line is over its
  * limit. Run it while nothing else uses the machine. Not part of CI.
@@ -66,16 +67,16 @@ try {
                        set_config('jit', 'off', true)`.execute(tx)
       return work(tx as ScopedDb)
     })
-  const measure = async (work: (tx: ScopedDb) => Promise<unknown>): Promise<{ ms: number; worst: number }> => {
+  const measure = async (work: (tx: ScopedDb) => Promise<unknown>, runs = RUNS): Promise<{ ms: number; worst: number }> => {
     const times: number[] = []
-    for (let i = 0; i < RUNS; i += 1)
+    for (let i = 0; i < runs; i += 1)
       await inScope(async (tx) => {
         const start = performance.now()
         await work(tx)
         times.push(performance.now() - start)
       })
     times.sort((a, b) => a - b)
-    return { ms: times[Math.floor(RUNS / 2)] ?? 0, worst: times.at(-1) ?? 0 }
+    return { ms: times[Math.floor(runs / 2)] ?? 0, worst: times.at(-1) ?? 0 }
   }
   /** Records of the party: spread all over the project, or as the list gives them, one isometric after the other. */
   const idsOf = async (type: string, party: string, column: string, n: number, order = 'md5(key)'): Promise<string[]> =>
@@ -106,7 +107,7 @@ try {
     results.push({ name: `${name}: Weld log'un bütün sütunları, kişilerle`, ...whole, limit: LIMIT.page })
   }
 
-  const [sub, lab, both, wide] = [WHO.sub, WHO.lab, WHO.both, WHO.wide].map(accessOf) as [Access, Access, Access, Access]
+  const [sub, lab, both, wide] = [WHO.sub, WHO.lab, WHO.both, WHO.wide].map((who) => accessOf(who)) as [Access, Access, Access, Access]
   const single = async (): Promise<void> => {
     const own = await idsOf('weld', PARTY.sub1, 'party_id', PAGE)
     // the numbers of the welds of one isometric are 5,000 apart (load.ts)
@@ -148,8 +149,8 @@ try {
     for (const { name, limit, work } of await withClient(db.owner, (client) => fillLines(client, at)))
       results.push({ name: `Kurallar. ${name}`, limit, ...(await measure(work)) })
   if (ONLY_CARD)
-    for (const { name, limit, work } of await withClient(db.owner, (client) => cardLines(client, at, reader)))
-      results.push({ name: `Kart. ${name}`, limit, ...(await measure(work)) })
+    for (const { name, limit, runs, work } of await withClient(db.owner, (client) => cardLines(client, at, reader)))
+      results.push({ name: `Kart. ${name}`, limit, ...(await measure(work, runs)) })
   if (!IS_APART && !ONLY_NUMBERS && !ONLY_HISTORY && !ONLY_UNDO) {
     if (!ONLY_LISTS) await single()
     for (const { name, limit, work } of await inScope((tx) => listLines(tx, reader)))
