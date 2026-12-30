@@ -122,7 +122,8 @@ export function projectRoutes(
   app.get('/api/projects', session, async (c) => {
     const tokenHash = c.get('tokenHash')
     // Asked first: an account created in between is then in the list beside a stale "yes", which the
-    // creation refuses, and never missing from the list beside a "no".
+    // creation refuses, and never missing from the list beside a "no". One that is closed or opened
+    // again in between may be in neither list, or beside a stale "no", until the list is read again.
     const canCreateAccount = await store.canCreateAccount(tokenHash)
     const accounts = await store.myAccounts(tokenHash)
     const projects = await store.myProjects(tokenHash)

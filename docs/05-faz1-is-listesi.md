@@ -138,7 +138,7 @@ Oku: `docs/kararlar/0017-secim-sayfasi-ve-proje-kabugu.md`. İş 4 ile iç içe 
 Oku: `docs/kararlar/0026-silme-ve-deneme-projesi.md`. Kabul ölçütleri oradadır ve burada yinelenmez.
 
 - [ ] **S-1 Çöp kutusu:** hesap sahibi projeyi siler, 30 gün içinde geri açar. Sıkı denetim, göç var. Kodlandı (23 Aralık 2026, göç `0028_project_trash.sql`); tarafsız denetimi bekliyor.
-- [ ] **S-2 Firma hesabını kapatma** ve 30 gün içinde geri dönme. Sıkı denetim, göç var. S-1'den sonra.
+- [x] **S-2 Firma hesabını kapatma** ve 30 gün içinde geri dönme (karar 0026 §6): S-2a veri tabanı ve sunucu (göç `0039_account_close.sql`), S-2b ekran. Kodlandı (30 Aralık 2026); denetimleri yapıldı.
 - [x] **S-3 Örnek veri** (`packages/_samples/weld_log.json`, 3.000 kaynak); `scripts/demo-records.ts` onu okur. Kodlandı (30 Aralık 2026); ekranda görünen bir şey getirmez, düğmesi S-4 iledir.
 - [x] **S-4 Deneme projesi** ve "Baştan başlat" (kararlar 173-176; tasarımı karar 0026 §4.1 ve §5): S-4a işaret ve sınır (göç), S-4b açma rotası, S-4c yalnız deneme projesini kalıcı silen iş (göç; en sıkı denetim), S-4d ekran. S-4c birleşmeden ekran ana dala girmez. **S-4a kodlandı** (30 Aralık 2026, göç `0037_demo_project.sql`). **S-4b kodlandı** (30 Aralık 2026, `apps/api/src/demo/`). **S-4c kodlandı** (30 Aralık 2026, göç `0038_demo_project_purge.sql`). **S-4d kodlandı** (30 Aralık 2026, `apps/web/src/projects/use-demo.ts`). Dört parçanın denetimi yapıldı.
 - [ ] **S-5 Kalıcı silme:** ayrı tasarım denetimi ister. Üretimdeki ilk silmeden sonra 30 gün içinde yetişmelidir. `CLAUDE.md` 4. kuralının istisnası S-4c ile yazılır, bu parça onu olağan projeye genişletir.

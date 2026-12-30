@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { AccountClosedNote } from '../account/AccountClosedNote.tsx'
 import type { AccountPeopleClient } from '../api/account-people-client.ts'
 import type { AuthUser } from '../api/auth-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
@@ -85,6 +86,10 @@ export function AccountPeoplePage(props: AccountPeoplePageProps): ReactElement {
   }, [ensure, state.kind])
   const account =
     state.kind === 'ready' ? (state.accounts.find(({ id }) => id === accountId) ?? null) : null
+  // The server still tells its owners who is in it, but nobody can be changed there.
+  const gone =
+    state.kind === 'ready' ? state.closedAccounts.find(({ id }) => id === accountId) : undefined
+  if (gone !== undefined) return <AccountClosedNote t={t} name={gone.name} />
 
   let body: ReactElement
   if (notOwner) body = <NotOwnerNow t={t} />
