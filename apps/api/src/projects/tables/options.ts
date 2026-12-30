@@ -4,6 +4,7 @@
 // Nothing is written into any record, and no name of an option into the log.
 import { randomBytes } from 'node:crypto'
 import { jsonEqual, optionUses, type JsonObject, type OptionUse } from '@qualitek/definition'
+import { arr, get, str } from '@qualitek/definition/json'
 import type { ProjectScope, ScopedDb } from '@qualitek/db/query'
 import {
   lookedUpFields,
@@ -94,6 +95,36 @@ export async function optionsPart(
       ...{ id, label, isOpen, keptBy: kept[i]?.keptBy ?? [] },
     })),
   }
+}
+
+export interface OptionsBack extends OwnColumn {
+  readonly projectId: string
+  readonly compiled: CompiledAccess
+  /** In force, and the one it goes back to. */
+  readonly definition: JsonObject
+  readonly previous: JsonObject
+}
+
+/**
+ * Taking a change back closes what it opened, and an option may have come into a row of a rule table since (decision
+ * 180): null, or the same refusal as to closing it. Where the project itself names one is not asked: it did so before.
+ */
+export async function keptFromGoingBack(
+  tx: ScopedDb,
+  { projectId, compiled, definition, previous, view, field }: OptionsBack,
+): Promise<ProjectErrorReply | null> {
+  const facts = optionFacts(definition, { view, field }, compiled, [])
+  if (!facts.ok) return null
+  const before = arr(get(get(get(previous, 'option_lists'), facts.list), 'items'))
+  const wasClosed = new Set(
+    before.filter((one) => get(one, 'active') === false).map((one) => str(get(one, 'id'))),
+  )
+  const ids = facts.items
+    .filter(({ id, isOpen }) => isOpen && wasClosed.has(id))
+    .map(({ id }) => id)
+  const all = await keptOptions(tx, projectId, definition, facts, ids)
+  const options = all.filter(({ keptBy: kept }) => kept.length > 0)
+  return options.length === 0 ? null : failureReply('option_not_closable', { details: { options } })
 }
 
 /**

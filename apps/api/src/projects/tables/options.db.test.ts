@@ -542,6 +542,47 @@ describe('an option the project needs is not closed', () => {
     expect(await latest(place)).toEqual(untouched)
   })
 
+  /** Decision 180: taking back that it was opened would close it as well. */
+  it('nor by taking back that it was opened, once a rule looks it up; before that it is', async () => {
+    const at = await working()
+    const { place, own } = at
+    await own.edit('piping_class', { closed: ['pc_02'] })
+    const { id } = await own.edit('piping_class', { opened: ['pc_02'] })
+    expect(await undoIn(own)).toMatchObject({ is: 'options', isUsed: false, isKept: false })
+    const rule = await ruleOf(at, { piping_classes: ['pc_02'] })
+    const opened = await latest(place)
+    expect(await undoIn(own)).toMatchObject({ is: 'options', isUsed: false, isKept: true })
+    expect(keptIn(await own.revert(id))).toMatchObject([
+      { option: 'pc_02', keptBy: [{ kind: 'rule_rows', rows: 1 }] },
+    ])
+    expect(await latest(place)).toEqual(opened)
+    await asOwner(harness().db, [
+      ['update record set deleted_at = now(), deleted_by = created_by where id = $1', [rule]],
+    ])
+    expect(await undoIn(own)).toMatchObject({ isKept: false })
+    expect((await own.revert(id))[0]).toBe(201)
+    expect((await itemsOf(place, 'piping_classes')).find((one) => one['id'] === 'pc_02')).toEqual(
+      expect.objectContaining({ active: false }),
+    )
+  })
+
+  it('nor when the rule is written while taking it back was worked out, before the lock', async () => {
+    const at = await working()
+    const { place, own } = at
+    await own.edit('piping_class', { closed: ['pc_02'] })
+    const { id } = await own.edit('piping_class', { opened: ['pc_02'] })
+    const opened = await latest(place)
+    let wrote = false
+    const server = pausing('select document from definition_version', async () => {
+      await ruleOf(at, { piping_classes: ['pc_02'] })
+      wrote = true
+    })
+    const answer = await designer(server, place, place).revert(id)
+    expect(wrote).toBe(true)
+    expect(keptIn(answer)).toMatchObject([{ option: 'pc_02' }])
+    expect(await latest(place)).toEqual(opened)
+  })
+
   /** K67. */
   it('and one that was added is not taken back when it was written meanwhile', async () => {
     const { place, own, crew: people, write } = await working()

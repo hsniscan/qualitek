@@ -1074,7 +1074,7 @@ Testler: `tables/options.test.ts`, `option-places.test.ts`, `option-counts.test.
 | `option_in_use` | 409 | Geri alırken eklenen seçenek kullanılmış | "Eklediğiniz seçenek kullanılmış, bu yüzden geri alınmadı. İsterseniz seçeneği kapatın." |
 | Var olanlar | | `definition_changed`, `definition_outdated`, `not_latest`, `project_archived`, `conflict`, `person_changed`, `table_change_limit_reached`, `column_rejected`, `invalid_patch` | Bugünkü cümleleri |
 
-**Geri alma:** yalnız geçerli sürümü yazan değişiklikse ve eklenen seçeneklerden hiçbiri bir kayda **bir kez bile** yazılmadıysa (sonradan silinse ya da kayıt çöpte olsa da). Ad, kapatma ve açma verisiz geri döner; birlikte kaydedilenler birlikte geri alınır, parçası alınmaz. Paket kurulumunu geri alma yolu, bu değişiklik ilkse kapanır; özet bugünkü cümleyle söyler (`endsInstallUndo`).
+**Geri alma:** yalnız geçerli sürümü yazan değişiklikse ve eklenen seçeneklerden hiçbiri bir kayda **bir kez bile** yazılmadıysa (sonradan silinse ya da kayıt çöpte olsa da). Değişikliğin **açtığı** seçenek o arada bir kural tablosunun satırına yazıldıysa da geri alınmaz: geri almak onu kapatırdı (karar 180); kilit altında sorulur, `option_not_closable` gelir, panelde `undo.isKept` doğrudur. Bunun dışında ad, kapatma ve açma verisiz geri döner; birlikte kaydedilenler birlikte geri alınır, parçası alınmaz. Paket kurulumunu geri alma yolu, bu değişiklik ilkse kapanır; özet bugünkü cümleyle söyler (`endsInstallUndo`).
 
 **Dış role sızma:** yeni bilgiler (`options`, etki, sayılar, tablo adları, kapalı seçenekler) yalnız `roles` türündeki rotalardadır. Dış rol, gördüğü sütunun seçeneklerini bugünkü gibi adlarıyla ve `active` değeriyle okur; kapatılan seçenek süzgeçte ve eski kayıtta gerekli olduğu için onda da vardır. Sütunu görmeyen rol seçenekten, eklenen addan ve listeden hiçbir cevapta haber almaz (`outside.db.test.ts`).
 
@@ -1166,7 +1166,7 @@ Taslaktan ya da §9'un ilk halinden ayrılan yerler:
 - Sütunu olmayan listeler (ret nedenleri, kontrol ayarları) buradan düzenlenemez.
 - Ad değişince iki dilde aynı yazılır; pakette iki dilde ayrı olan ad eşitlenir. Kısa adı olan seçenek formda da uzun adıyla görünür.
 - Yanlış eklenip kullanılmış seçenek silinemez, kapatılır; kapalı da 200 sınırına sayılır.
-- Çöpteki kural satırı seçeneğin kapatılmasını engellemez; satır sonradan geri alınırsa kapalı seçeneği arar ve yeni kayıt o seçeneği taşımadığı için genel satıra düşer.
+- Çöpteki kural satırı seçeneğin kapatılmasını engellemez; satır (ya da satırdaki bir değişikliğin geri alınması) sonradan geri dönerse kapalı seçeneği arar ve yeni kayıt o seçeneği taşımadığı için genel satıra düşer.
 - Kapalı seçeneği **veren** kural satırı değeri sessizce yazmaz (`checkValue`); hazır kurallar yalnız sayı verir.
 - Koşulda `alan.label` ile seçeneğin **adına** bakan yer, ad değişince tutmaz olur; hazır pakette yoktur.
 - Yayımdan önce açılmış sekmede panel, seçenek değişikliğinin cevabını okuyamaz; sayfa yenilenince düzelir.
