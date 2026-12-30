@@ -136,7 +136,7 @@ Her parça kendi tarifini kodlanmadan önce alır; buradakiler bağlayıcı sın
 
 **6b-4: seçenek listeleri** (177 ile 180; "6b-4'ün tarifi"). Seçenek adı, ekleme (hep sona), kapatma (`active: false`), açma; silme ve sıralama yok. Kapalı seçenek yeni kayıtta sunulmaz, eskisinde okunur. Liste ortaktır, etki kullanan bütün tabloları sayar. Seçeneği anan yerleri (`default`, hazır süzgeç, gösterge koşulu, `only_for`, kural, akış, şablon) doğrulayıcı söyler, şemaya yenisi girerse test düşer; anılan ve kural tablosunun satırında aranan seçenek kapatılamaz, yeri söylenir. Kural tablosunda kullanılan listeye eklenince, yeni seçeneği yalnız bütün seçeneklere uyan kuralların kapsadığı yazılır. Üstünde alan grubu kurulu liste (NDT yöntemleri) yalnız ad değişikliğine açıktır. `settings.` ile başlayan varsayılanı doğrulayıcı bu parçada reddeder; bugün geçip türü yazılamaz yapar. Yeni liste kurmak 6b-3'te sütun eklerken geldi.
 
-**6b-5: kaynakçı yerleri ve alan grubu** (70, 135). Yerin adı ve üst başlığı değişir; yeni yer **hep sona** eklenir (`max` ile `slot_labels` birlikte, en çok 12), tablodaki sırasını `columns` verir. Yalnız son yer ve ancak hiçbir kayıtta (çöptekiler dahil) dolu değilse kalkar. Dolu yerin adı değişirse "312 kayıtta bu yerdeki kaynakçı artık Fill altında görünür" yazar. İçinde hesaplanan ya da kuralın yazdığı alan olmayan gruba (Side 1, Side 2) alan eklenir, bütün öğelerde belirir.
+**6b-5: kaynakçı yerleri ve alan grubu** (70, 135, 181 ile 183; "6b-5'in tarifi"). Yerin adı ve üst başlığı değişir; yeni yer **hep sona** eklenir (`max` ile `slot_labels` birlikte, en çok 12), tablodaki sırasını `columns` verir. Yalnız son yer ve ancak hiçbir kayda **bir kez bile** yazılmadıysa kalkar (tarifle sıkılaştı). Dolu yerin adı değişirse "312 kayıtta bu yerdeki kaynakçı artık Fill altında görünür" yazar. İçinde hesaplanan ya da kuralın yazdığı alan olmayan gruba (Side 1, Side 2) alan eklenir, bütün öğelerde belirir.
 
 ## Öteki işlere etkisi
 
@@ -1176,6 +1176,131 @@ Taslaktan ya da §9'un ilk halinden ayrılan yerler:
 - Yayımdan önce açılmış sekmede panel, seçenek değişikliğinin cevabını okuyamaz; sayfa yenilenince düzelir.
 - `today` yazılmış ya da türüne uymayan varsayılan (sayı alanında metin gibi) doğrulayıcıdan yine geçer ve o türü yazılamaz yapar (karar 0019). Bu parça yalnız `settings.` yazımını kapatır.
 - İlk seçenek değişikliğinden sonra eski sunucuya dönülmez: eski sunucu `edit_options` eylemini okuyamaz.
+
+## 6b-5'in tarifi (31 Aralık 2026)
+
+Proje sahibi yedi taslak resmi onayladı (kararlar 181 ile 183). Üç parça, her biri ayrı PR: A motor ve doğrulayıcı, B göç ve sunucu, C ekran. A ile B'de ekranda bir şey değişmez. Girilmiş kaynakçılara en yakın iş budur: A ile B'nin tasarımı ve kodu birer kez, C bir kez denetlenir. Motor yalnız "yer" (`slots` taşıyan bağ) ve "grup" (`field_groups`) bilir; kaynakçı ve taraf paketin sözcüğüdür (kural 1).
+
+### 6b-5 ne yapar
+
+- **Yerler:** `slots` taşıyan alanın yerlerinin üst başlığı ve adı değişir, sona yeni yer eklenir, son yer hiç yazılmadıysa kalkar. Tek kaydetme, tek geri alma.
+- **Grup:** tekrarlanan gruba alan eklenir, grubun her öğesinde belirir.
+- **Olmayanlar:** yerlerin numarasını değiştirmek, iki yeri birleştirmek, aradaki yeri kaldırmak, bağlı değerleri başka yere taşımak, düz alana yer vermek ya da yerleri kaldırmak (docs/03), grup öğesinin adı (seçenek listesidir), gruba eklenen alanın adını değiştirmek, seçeneklerini düzenlemek ve doluyken kaldırmak (karar 183; bekleme listesi), yeni yer için içe aktarma başlığı.
+
+### Yerin kimliği numarasıdır
+
+- Bağ `record_link.position` ile bir numarada durur, geçmiş ve geri alma da o numarayla konuşur. **Hiçbir değişiklik numarayı değiştirmez ve hiçbir bağa yazmaz.** Tablodaki sıra `columns`, başlık `slot_labels` işidir.
+- **Bir kez yazılmış yer kalkmaz**, sonradan boşaltılsa ve kayıt çöpte olsa da. Kalksa numarası sonra eklenen yere geçerdi: geçmiş eski kaynakçıyı yeni başlığın altında gösterir, eski işlemin geri alınması onu oraya yazardı. Karar 135'in "dolu yer kalkmaz" sözünden sıkıdır, onu kapsar.
+- Yerli bağ başka yere taşınmaz: `slotsSet` eskisini kapatır, yenisini açar. Bu yüzden "bu yere yazıldı mı" sorusu, silinmiş bağları da sayarak `record_link` üzerinden kesin sorulur; geçmiş taranmaz. Bir test, yerli bağın `position` değerinin hiçbir yazmada ve geri almada değişmediğini korur.
+- Kalkan yerin adı ortak düzenin (`layout.order`, `layout.hidden`) içinden de silinir: kalırsa aynı numarayla sonra eklenen yer gizli doğardı. Kişisel düzende kalabilir (bilinen sınır).
+
+### Ad ve üst başlık
+
+- Ad `labelProblem` ölçütünden geçer ve zorunludur. Üst başlık boş olabilir (yer tek satır başlık taşır), doluysa aynı ölçütten geçer. İkisi projenin bütün dillerine yazılır; dokunulmayan yer gönderilmez, iki dildeki adları olduğu gibi durur.
+- Yazılan üst başlık, sonuçta kalan başka bir yerin başlığıyla herhangi bir dilde aynı görünüyorsa (`looks`) o yerin **iki dildeki başlığı birlikte** alınır. Yoksa Türkçede aynı, İngilizcede farklı iki başlık olur ve `slot_groups_differ` kaydetmeyi reddederdi. Aynı kaydetmede birkaç yerin başlığı aynı yazıldıysa hepsi aynı değeri alır; karşılaştırma, bu istekte **değişmeyen** yerlerin başlıklarıyladır.
+- `slot_labels` yazılmamış alanda ilk değişiklik bütün yerlerin bugünkü adını (`placeNames`) yazar.
+- Sonuçtaki birleşik adlar ("Root, Welder 1") her dilde birbirinden farklı görünür ve kayıt türünün öteki sütunlarıyla `takenBeside` gibi karşılaştırılır. İki yerin adı aynı kaydetmede yer değiştirebilir.
+- **`slot_group_split` kalkar** (iki doğrulayıcıda da): aynı başlıklı yerlerin numarası yan yana olmak zorunda değildir. Yoksa yeni yer hep sona geldiği için Root'a üçüncü kaynakçı eklenemezdi. Tablo üst başlığı zaten yan yana duran **sütunlara** çizer; aynı grup araya başka sütun girince iki kez yazılır. Kuralın koruduğu başka bir yer olup olmadığı `column-names.ts` (`top.id`) ve başlık çizen kodda denetlenir, docs/03 güncellenir. `slot_groups_differ` komşu yerler yerine **bütün yer çiftlerine** bakar.
+
+### Sıra
+
+- Yeni yerin sütunu, kişinin seçtiği sütunun sağına yazılır (`columns`), yalnız durulan tabloda. Kart, yerleri türün ilk tablosundaki sütun sırasıyla gösterir (`cards/compile.ts`; gruptaki `namesInTable` gibi), tabloda olmayan yer numara sırasıyla sona gelir. Yerleri bir arada çizen başka ekran varsa (form) aynı sıraya uyar.
+- Grubun alanlarının sırası kimliktendir (`groupColumns`, saklanan tanımda anahtar sırası yoktur); `field_…` kimlikli yeni alan ortaya düşerdi. `field_common` yeni bir `order` (tam sayı, en az 1) alır: yalnız `custom` taşıyan ve grubun içinde duran alanda yazılabilir, başka yerde iki doğrulayıcı reddeder (`order_not_in_group`), pakette `custom` gibi yazılamaz. `groupColumns` önce bugünkülerini, sonra `order` taşıyanları sırasıyla verir. Yeni alan gruptaki en büyüğünden bir fazlasını alır. Ortak düzeni yazılmış tabloda da her öğenin sonunda belirir.
+
+### Kim görür, kim yazar
+
+- **Yeni yer:** yetki alanın bütünündedir (docs/03); yeni bir hak doğmaz, hiçbir rol değişmez. Dış rol da bugün gördüğü bağın yeni yerini görür; özet bunu söyler.
+- **Gruba eklenen alan** §4 ve 6b-3 gibidir: dış rolde gizli başlar, eklerken açılabilir. Rol listelerine `grup.alan` yazılır. Rol listesinde grubun bütünü yazılıysa ne olduğu `effective.ts` ile aynı okunur: iç rolün `visible_fields` listesi grubun kendisini taşıyorsa alan ayrıca yazılmaz; dış rolde `hidden_fields` satırı yine yazılır.
+
+### Hangi gruba alan eklenir
+
+- Grubun içinde `computed` ya da `rollup` alan, programın yazdığı ya da bir kuralın yazdığı (`do.set` ve kuraldan dolan) alan varsa eklenemez (`group_not_open`): NDT grubu böyledir. Side 1 ile Side 2'nin grubu açıktır. Ölçüt motorda tek işlevdedir ve hazır paketlerdeki bütün gruplar için beklenen cevap testte elle yazılıdır.
+- Yedi tür de açıktır, ad ve tür kuralları `parseNewColumn` ile aynıdır, `after` istenmez. Ad, grubun öteki alanlarıyla ve birleşik adlarla ("Side 1, Certificate no") karşılaştırılır.
+- Grubu gösteren **her** tabloda ve formda belirir; 180 sütun sınırı bu tabloların hepsinde sorulur. Durulan tablonun `filters` listesine öğe başına bir yol eklenir (`side_1.field_…`).
+
+### Parça A: doğrulayıcı ve hesap (yaklaşık 700 satır)
+
+- Şema (`order`), üretilen tipler, iki doğrulayıcı, bozma örnekleri, docs/03; `slot_group_split` örnekleri artık geçen örnektir.
+- `tables/slot-places.ts`: `placeFacts(definition, { view, field }, compiled)` (`limit`, `items`: numara, başlık, ad, sütunu bu tabloda var mı, kaldırılmasını engelleyen yerler) ve `planEditPlaces(definition, asked, compiled)`. `asked`: `{ view, field, names: [{ place, group, label }], added: [{ group, label, after }], removesLast }`. Yama, ters yama, tanım, etki; sonu `finish`.
+  - Ekleme `max` ile `slot_labels`'ı birlikte büyütür, en çok 12 (`MAX_PLACES`; `places_full`). 12'yi aşmış hazır tanımda ad değişir, ekleme reddedilir. `after` durulan tablonun var olan sütunudur; aynı sütunun sağına birkaç yer gönderildiyse istekteki sırayla dizilir.
+  - Kaldırma yalnız son yerde ve en az iki yer varken; aynı istekte ekleme varsa reddedilir. Son yer `columns`, `extensions.*.fields`, `imports.*.columns` ve `layout` içinden silinir (hazır pakette "WELDER 4" başlığı onu anar); başka bir yerde (dondurma, sıralama, kırılım, şablon, form, matris, bekleyen iş) anılıyorsa `place_not_removable` yerin adıyla söyler (`keptBy`). Görünen son sütun kalkamaz. İçe aktarma başlığı silindiyse etki bunu söyler.
+- `tables/group-field.ts`: `groupFacts` ve `planAddGroupField`; tür, liste, rol ve açma hesabı `column.ts`, `choice-lists.ts` ve `open.ts` işlevleridir, kopyalanmaz.
+- `designColumns` yerli sütunda alanı (`places: 'welders'`), grup başlığında grubu ve açık olup olmadığını söyler. `ownColumns` değişmez.
+- `records/read/place-counts.ts`: `placeCounts` (yer başına dolu kayıt; çöptekiler sayılmaz) ve `placesWritten` (bir kez bile yazılmış yerler; çöpteki kayıt ve silinmiş bağ dahil).
+- Ret tipleri ve `outcomes.ts` satırları bu parçadadır, yoksa sunucu derlenmez.
+
+### Parça B: göç ve sunucu (yaklaşık 800 satır)
+
+**Göç `0041_places_and_group_fields.sql`** (tablo açmaz, kayıt değiştirmez; gerekirse yalnız dizin):
+
+- `app_table_places_edited(önce, sonra)`: tek türün tek `slots` alanında yalnız `max` ve `slot_labels` farklıdır. Alanın türü, hedefi, `slots`, `many`, `through` ve adı aynıdır. `max` = ad sayısı. Büyüdüyse (en çok 12) o alanın yalnız yeni numaraları birer kez aynı türün tek bir tablosunun `columns` listesine girmiştir; ötekilerin sırası aynıdır. Bir küçüldüyse yalnız eski son numara (`alan[n]`, tam eşitlik) `columns`, `extensions.*.fields`, `imports.*.columns` ve `layout` içinden çıkmıştır. Hem büyüyüp hem küçülemez. Her ad `app_table_label_fits` ölçütünden geçer; adı değişmeyen yerin değeri birebir aynıdır (ad listesi hiç yoksa ilk yazım serbesttir). Başka her fark satır döndürmez.
+- `app_place_is_written(p_project_id, p_type, p_field, p_places int[])`: o numaralarda, silinmiş olsa da, bir bağ var mı (`record_link`, kaydın türüyle). Güvenlik biçimi `app_column_is_written` gibidir.
+- `app_table_added_field` gruptaki alanı da tanır ve `type` ile **yolu** (`alan` ya da `grup.alan`) döndürür: rol listelerinde bu yol aranır; grupta `columns` değişmez, `filters` öğe başına en çok bir yol alır, alan `order` taşır. Grubun kapalı olduğu (`group_not_open`) veri tabanında sorulmaz, sunucunundur; ama hesaplanan alan içeren gruba ekleme reddedilir.
+- `app_definition_activate_table`: sekizinci izinli fark. **Kaldırma uygulanırken** ve **eklemenin geri alınmasında** kalkan numaralar yazılmışsa `place_in_use`. Gruptaki alanın geri alınması `column_in_use` ile sorulur; `record_change.path` grupta `grup.alan` yazar (`change-path.ts`), bunu bir test korur.
+
+**Rotalar** (`roles`, `person`, `atOnce`; akış `flow.ts`):
+
+| Rota | Gövde ya da cevap |
+| --- | --- |
+| `GET .../columns/:field` (var olan) | Yerli alanda ek olarak `places: { limit, items: [{ place, group, label, filled, isWritten, keptBy }] }` |
+| `POST .../views/:viewId/columns/places` | `{ id, person, baseVersionId, field, names, added, removesLast, confirmed }`; bilinmeyen anahtar 400 |
+| Onaysız | `effect: { kind: 'places', renamed: [{ was, name, filled }], added: [{ name, after }], removed: { name, imports } ya da null, sees, writes, tables, endsInstallUndo }` |
+| `POST .../views/:viewId/groups/:group/fields` | Sütun eklemenin gövdesi, `after` yok; `open` yalnız onayda. Etki `added` gibi, ek olarak `names` (öğe başına birleşik ad) ve `tables` |
+| `POST .../columns/revert` | Değişmez |
+
+- **`impact`:** `{ action: 'edit_places', view, type, field, asked, counts }` ve `add_column` (yol `grup.alan`). Yazılan adlar günlüğe girmez. Yeni eylemin yazılacağı yerler 6b-4'teki listedir.
+- **Yarış:** kaldırma, özetten sonra yere yazıldıysa kilit altında yeniden sorulur ve `place_in_use` gelir (kilit altında kimse kayıt yazamaz). Eski tanımla yola çıkan yazma, kalkan numarada `slot_out_of_range` alır. Ad değişirken yazılan kaynakçı numarasındaki yerde kalır.
+- **Retler:** `validation_failed` (`names.0.label`, `added.1.group` … `minLength`, `maxLength`, `pattern`, `enum`; `places`: `same`, `last`, `twice`), `column_name_taken`, `places_full`, `place_not_removable`, `place_in_use`, `group_not_open`, `table_full` ve var olanlar.
+- **Geri alma:** eklenen yer ya da alan bir kez bile yazılmadıysa bütünü geri döner; yazıldıysa ret gelir ve ad da geri alınmaz (parçası alınmaz). Kaldırmanın geri alınması yeri, adı, sütunu ve içe aktarma başlığını geri koyar.
+- **Dış role sızma:** yeni bilgiler yalnız `roles` rotalarındadır. Gruptaki kapalı alan hiçbir cevapta geçmez: `outside.db.test.ts` hiç olmayan alanla karşılaştırır; `outside-random.test.ts` grup alanı da ekler.
+- **Hız** (100.000 kayıt, 200.000 bağ): sayfa, özet, kaydetme 1 saniyenin altında (`bench/records --columns`).
+
+### Parça C: ekran (yaklaşık 700 satır)
+
+Taslak resimler geçerlidir. Panelin metni motorundur: "kaynak" yerine "kayıt" yazar, kaynakçıya özel cümle kurulmaz. Akış `design-run.ts` içindeki tek akıştır; dosyalar `PlacesPage.tsx`, `PlacesEffectPage.tsx`, `places-draft.ts`, `messages-places.ts`; grup için `ColumnForm.tsx` ile haklar sayfası yeniden kullanılır.
+
+| Yer | İçinde |
+| --- | --- |
+| **Liste** | "Root, Welder 1" gibi her satır aynı sayfayı açar: alanın adı ve "yerler". Grup başlığı "Side 1 ve Side 2'ye sütun ekle" düğmeli sayfayı açar; kapalı grupta "Bu gruba sütun eklenemez: içinde programın yazdığı bilgiler var." |
+| **Yer satırı** | "Üst başlık" ve "Adı" kutuları; altında "2.399 kayıtta dolu" ya da "Hiçbir kayıtta dolu değil". Satırlar tablodaki sıradadır. Var olan başlıklar kutuya öneri olarak gelir |
+| **Yeni yer** | "Yer ekle"; "Tablodaki yeri" (varsayılan: aynı başlıklı son sütunun, yoksa son yerin sağı; kişi seçtiyse başlık değişince oynamaz); "Çıkar" |
+| **Kaldır** | Yalnız son numaralı yerde. Dolu: "Kaldırılamaz: 412 kayıtta dolu."; yalnız geçmişte: "Kaldırılamaz: buraya daha önce yazılmış, geçmişte duruyor."; anılan: yerin adı. Yanında "Sıra ve görünüm"den gizleme önerisi |
+| **Özet** | Adı değişenler: "Root, Welder 1 → Fill, Welder 1: 2.399 kayıtta bu yere yazılanlar artık yeni adın altında görünür."; yalnız üst başlığı aynı değişen yerler tek satırda. Eklenen, kaldırılan, kim görür ve yazar, "Buraya yazılan, öteki yerlere yazılanlar gibi sayılır.", "Girilmiş hiçbir bilgi silinmez ve yer değiştirmez." |
+
+- **Açık pencere:** yalnız adlar değiştiyse kilitlenmez ve yeni adı yazar (`TEXTS`); yer eklenip kalktıysa formu değişen pencere bugünkü gibi kilitlenir. Penceredeyken bir yerin adı değiştiyse yanında "Bu yerin adı değişti: Root, Welder 2 → Fill, Welder 1" yazar: iki ad yer değiştirdiyse kişi yanlış yere sessizce kaydetmez. Hücreden yazma kuyruğu numarayla yazar; ad değişince kuyruk boşalmaz.
+- Kişisel düzen, süzgeç ve sıralama numarayla durduğu için ad değişince bozulmaz.
+
+### 6b-5'in kabul ölçütleri
+
+- [ ] **K73** Yerin adı ve üst başlığı değişir; hiçbir kaydın verisi, bağı, `position` değeri, sürüm numarası ve geçmişi değişmez.
+- [ ] **K74** Özet, değişen her yer için doğru kayıt sayısını yazar; çöptekiler sayılmaz.
+- [ ] **K75** Yeni yer sona eklenir, seçilen sütunun sağında ve kartta aynı sırada görünür, bütün kayıtlarda boştur; "Root" yazılınca Root'un üçüncü sütunu olur. Birkaç yer tek kaydetmede eklenir. Hücreden, yapıştırarak ve karttan yazılır.
+- [ ] **K76** 12 sınırı yalnız eklemeyi durdurur; 180 sütun sınırı sorulur.
+- [ ] **K77** Yalnız son yer ve yalnız hiç yazılmadıysa kalkar: dolu, boşaltılmış, çöpteki kayıtta duran ve özetten sonra yazılan yer kalkmaz (sunucuda ve veri tabanında). Kalkıp yeniden eklenen yer görünür ve boş doğar.
+- [ ] **K78** Yerin anıldığı her yer türü ya temizlenir ya kaldırmayı adıyla engeller; içe aktarma başlığı geri almada döner.
+- [ ] **K79** Aynı görünen iki birleşik ad reddedilir; iki ad yer değiştirebilir. Dokunulmayan yerin iki dildeki adı değişmez; var olan başlık yazılınca iki dili birlikte gelir.
+- [ ] **K80** Yeni yere yazılan, bağı okuyan toplamlarda, süzgeçte, kırılımda ve kurallarda öteki yerler gibi sayılır (karar 182).
+- [ ] **K81** Side 1 ile Side 2'ye tek işlemde alan eklenir, ikisinde de son sütundur, ayrı ayrı yazılır, süzülür ve kartta görünür; art arda eklenenler ekleme sırasında durur.
+- [ ] **K82** İçinde programın yazdığı alan olan gruba eklenemez (sunucuda; hazır paketlerin bütün grupları testte).
+- [ ] **K83** Gruptaki yeni alan dış role hiçbir cevapta söylenmez; açılınca yalnız açılan rol görür ya da yazar. Yeni yer hiçbir rolün hakkını değiştirmez.
+- [ ] **K84** Göç, tarifin dışındaki her farkı `invalid_patch` ile geri çevirir: numara değiştiren ad listesi, ortadan kalkan yer, iki alan, değişen hedef, başka tablonun sütunu, rol listesinde fazlası.
+- [ ] **K85** Geri alma yazılmamışsa hepsini geri alır, yazılmışsa hiçbirini; onay beklerken yazılsa da. Aynı istek iki kez uygulanmaz; özetten sonra tanım değiştiyse kaydedilmez ve yazılan durur.
+- [ ] **K86** Rolleri değiştiremeyen kişi bütün rotalarda reddedilir.
+- [ ] **K87** Ad değişince açık pencere ve yazma kuyruğu bozulmaz, değişen yer adı pencerede söylenir.
+- [ ] **K88** Klavyeyle ve telefonda (375) kullanılır; panel 0,2 saniyede tepki verir, sayfa, özet ve kaydetme 1 saniyenin altındadır.
+
+**Bozma testleri:** `placesWritten` silinmiş bağları ya da çöpteki kaydı saymazsa K77; kaldırma kilit altında sorulmazsa K77; `layout` temizlenmezse K77; başlık iki dilde birlikte alınmazsa K79; `order` okunmazsa K81; rol listesine yol yerine alan adı yazılırsa K83; göç yalnız ad sayısına bakarsa K84.
+
+### 6b-5'in deneme senaryosu
+
+Deneme projesinde, "Tabloyu düzenle": 1) "Root, Welder 1"e basın, iki Root'u "Root / Hot pass" yapın; özet 2.399 kayıt der; kaydedin. 2) "Yer ekle" ile Fill, Welder 1'i "Root / Hot pass, Welder 2"nin sağına ekleyin, bir kaynağa K-003 yazın. 3) Aynı sayfada Fill'in kaldırılamadığını görün. 4) Yazdığınızı silin: yine kalkmaz, nedeni yazar. 5) "Material"dan "Certificate no" ekleyin, Side 1 ve Side 2'ye ayrı değer yazın. 6) Kartta aynı sırayı görün.
+
+### 6b-5'in bilinen sınırları
+
+- Kişisel düzeninde kalkan numarayı gizlemiş kişide, aynı numarayla sonra eklenen yer gizli başlayabilir; "Sütunlar"dan açılır.
+- Gruba eklenen alanın adı değişmez, seçenekleri düzenlenmez ve doluyken kaldırılmaz; herkes için gizlenir (karar 183).
+- Yeni yer yalnız durulan tabloya eklenir; yerleri tek tek yazan başka tablo ya da form onu göstermez (hazır pakette yoktur).
+- İlk yer değişikliğinden sonra eski sunucuya dönülmez.
 
 ## Parçalar
 

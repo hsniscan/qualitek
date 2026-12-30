@@ -305,6 +305,9 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 178. **Yeni seçenek listenin sonuna eklenir** (30 Aralık 2026); seçenekler sürüklenip sıralanmaz. Kayıt: karar 0031.
 179. **Kapalı seçenek bağlı kayıttan da taşınmaz** (30 Aralık 2026): kapatılmış bölgedeki izometriye yeni kaynak eklenince Area boş gelir, kişi seçer. Kayıt: karar 0031, "6b-4'ün tarifi".
 180. **NDT rules'ta yazılı seçenek kapatılamaz** (30 Aralık 2026): kuralın aradığı piping class, fluid code ya da weld type önce kural satırından kaldırılır, sonra kapatılır. Yoksa yeni kaynağın NDT oranı uyarısız düşerdi. Kayıt: karar 0031, "6b-4'ün tarifi".
+181. **"Welder yerleri" ve Side 1 / Side 2'ye sütun ekleme ekranı onaylandı** (31 Aralık 2026): yerin üst başlığı ve adı değişir, yeni yer (Fill gibi) eklenir ve tablodaki yeri seçilir, kaydetmeden önce özet çıkar. İçine kaynakçı yazılmış yer kaldırılamaz. Kayıt: karar 0031, "6b-5'in tarifi".
+182. **Yeni yere yazılan kaynakçı, Root ve Cap'teki gibi sayılır** (31 Aralık 2026): sertifika uyarısı, kaynak sayısı, ret oranı, ilk üretim kaynakları ve ceza kaynağı onun için de işler. Kayıt: karar 0031.
+183. **Side 1 / Side 2'ye eklenen sütun dolduktan sonra yalnız gizlenir** (31 Aralık 2026): boşken eklemesi geri alınır; kaldırıp geri getirmek bekleme listesindedir. Kayıt: karar 0031.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
