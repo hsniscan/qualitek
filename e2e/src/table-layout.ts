@@ -135,14 +135,25 @@ const boxOf = async (
   return box
 }
 export const scroller = (page: Page): Locator => panel(page).locator('.filter-panel-body')
-/** Takes hold of a row and goes with it to the upper edge of the list, which then moves on by itself. */
-export async function holdAtTheTop(page: Page, pointer: Pointer, name: string): Promise<void> {
+async function holdAt(
+  page: Page,
+  pointer: Pointer,
+  name: string,
+  edge: 'top' | 'end',
+): Promise<void> {
   await place(page, name).scrollIntoViewIfNeeded()
   const grip = await boxOf(place(page, name).locator('.layout-grip').first())
   const x = grip.x + grip.width / 2
   await pointer.down(x, grip.y + grip.height / 2)
-  await pointer.move(x, (await boxOf(scroller(page))).y + 6)
+  const { y, height } = await boxOf(scroller(page))
+  await pointer.move(x, edge === 'top' ? y + 6 : y + height - 6)
 }
+/** Takes hold of a row and goes with it to the upper edge of the list, which then moves on by itself. */
+export const holdAtTheTop = (page: Page, pointer: Pointer, name: string): Promise<void> =>
+  holdAt(page, pointer, name, 'top')
+/** The same at the lower edge. */
+export const holdAtTheEnd = (page: Page, pointer: Pointer, name: string): Promise<void> =>
+  holdAt(page, pointer, name, 'end')
 /** Drags a row until it stands right under another one that is above it. */
 export async function dragUnder(
   page: Page,
