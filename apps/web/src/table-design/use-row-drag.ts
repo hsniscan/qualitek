@@ -113,6 +113,7 @@ export function useRowDrag(onDrop: (row: string, at: number, list: string | null
       document.removeEventListener('pointerup', onUp)
       document.removeEventListener('pointercancel', onCancel)
       document.removeEventListener('keydown', onKey, true)
+      scroller?.removeEventListener('scroll', look)
       cancelAnimationFrame(frame)
       item.style.removeProperty('--dragged')
       letGo.current = null
@@ -141,6 +142,8 @@ export function useRowDrag(onDrop: (row: string, at: number, list: string | null
     document.addEventListener('pointerup', onUp)
     document.addEventListener('pointercancel', onCancel)
     document.addEventListener('keydown', onKey, true)
+    // The wheel moves the page under a pointer that is still.
+    scroller?.addEventListener('scroll', look)
     letGo.current = () => {
       end(false)
     }
