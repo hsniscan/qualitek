@@ -38,7 +38,7 @@ import {
   writeChange,
 } from './helpers/role-change.ts'
 import type { Changed, Removal } from './helpers/role-change.ts'
-import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
+import { createScratchDatabase, deleteBehindGuard, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
 let db: ScratchDatabase
@@ -246,7 +246,7 @@ describe('whom a manager may move is what app_member_touchable says', () => {
           : ['forbidden', await ids(at, early, both)],
       )
       expect((await removed(manager, at, 'viewer', 'client_qc')).outcome).toBe(told.problem)
-      await owner.query('delete from project_member where id = any($1::uuid[])', [
+      await deleteBehindGuard(owner, 'project_member', 'id = any($1::uuid[])', [
         await ids(at, early),
       ])
       const next = await asked(manager, at, 'viewer', 'client_qc')

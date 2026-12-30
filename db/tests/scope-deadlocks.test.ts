@@ -269,6 +269,8 @@ describe('what each path holds', () => {
     // that keeps nobody waiting (view-preference.test.ts).
     const others = [
       ...['app_account_create', 'app_invitation_preview', 'app_view_preference_write'],
+      // Waits for no lock: a project somebody holds is passed over (project-purge.test.ts).
+      'app_project_purge_step',
     ]
     const r = await owner.query<{ name: string }>(
       `select p.proname as name from pg_proc p

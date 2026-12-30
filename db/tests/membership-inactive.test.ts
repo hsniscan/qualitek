@@ -189,6 +189,9 @@ const WITHOUT_SESSION: Readonly<Record<string, string>> = {
   app_project_person_names:
     'The names of the people of the project the scope is in; the record functions are given no ' +
     'session (decision 0014 §11, 0019 §7).',
+  app_project_purge_step:
+    'The server asks it, for nobody: it takes no argument and removes deleted demo projects only ' +
+    '(decision 0026 §4.1).',
   app_project_lock_key: 'Arithmetic on the id it is given; reads no table (decision 0018 §1).',
   app_column_is_written:
     'Asks the history of the project the scope is in, under row level security, as the caller; the ' +

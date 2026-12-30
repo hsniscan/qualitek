@@ -129,7 +129,7 @@ it('names a record, a party and who assigned it', async () => {
   })
 })
 
-it('both indexes cover live rows only', async () => {
+it('both indexes for reading cover live rows only', async () => {
   const { rows } = await owner.query<{ def: string }>(
     `select indexdef as def from pg_indexes
       where tablename = 'record_assignment' and indexname <> 'record_assignment_pkey' order by indexname`,
@@ -137,5 +137,7 @@ it('both indexes cover live rows only', async () => {
   expect(rows.map(({ def }) => def)).toEqual([
     'CREATE UNIQUE INDEX record_assignment_live ON public.record_assignment USING btree (record_id, party_id) WHERE (deleted_at IS NULL)',
     'CREATE INDEX record_assignment_party ON public.record_assignment USING btree (project_id, party_id) WHERE (deleted_at IS NULL)',
+    // For the removal of a project (0038): ended ones too.
+    'CREATE INDEX record_assignment_project ON public.record_assignment USING btree (project_id, id)',
   ])
 })

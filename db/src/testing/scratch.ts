@@ -144,6 +144,40 @@ export async function withClient<T>(
 }
 
 /**
+ * Runs `body` with one trigger of the table switched off, as the owner and in one transaction, and
+ * switches it on again. For a setting a test needs and the database refuses, such as a row of an
+ * ordinary project that is gone (0038).
+ */
+export async function withoutTrigger(
+  owner: pg.ClientBase,
+  table: string,
+  trigger: string,
+  body: () => Promise<unknown>,
+): Promise<void> {
+  await owner.query('begin')
+  try {
+    await owner.query(`alter table ${table} disable trigger ${trigger}`)
+    await body()
+    await owner.query(`alter table ${table} enable always trigger ${trigger}`)
+    await owner.query('commit')
+  } catch (error) {
+    await owner.query('rollback')
+    throw error
+  }
+}
+
+/** Deletes rows of a project that is not being purged. */
+export const deleteBehindGuard = (
+  owner: pg.ClientBase,
+  table: string,
+  where: string,
+  values: readonly unknown[],
+): Promise<void> =>
+  withoutTrigger(owner, table, 'project_rows_delete_guard', () =>
+    owner.query(`delete from ${table} where ${where}`, [...values]),
+  )
+
+/**
  * afterAll body for a test file: closes the clients and drops the scratch database. Each is
  * optional because beforeAll may have failed before creating it (for example when PostgreSQL is
  * unreachable); then only what exists is closed, and the run fails with beforeAll's own message
