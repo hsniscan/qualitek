@@ -364,6 +364,45 @@ describe('the rights or the definition have changed under it (decision 0031, sec
     expect(one.run.seen().stage).toBe('sent')
   })
 
+  // Found once by change-random.test.ts (163005): the window before was closed on its way, and had its answer just when
+  // they pressed here.
+  it.each([
+    ['while it is sent', 'sent'],
+    ['once nobody knows what became of it', 'open'],
+  ] as const)(
+    'read before they pressed and there only %s, their own value is not told as somebody else’s',
+    async (_when, stage) => {
+      const one = await changing()
+      const from = { view: VIEW, record: 'r1', request: 'before' }
+      one.store.changed({ ...from, became: { is: 'under_way' } }, one.store.turn())
+      expect(one.run.seen().held).toBe('saving')
+      let come = (): void => undefined
+      one.reads.push(
+        new Promise<ApiResult<ReadRecord>>((resolve) => {
+          come = () => {
+            resolve(readOf(one, 'r1'))
+          }
+        }) as never,
+      )
+      one.store.changed({ ...from, became: { is: 'not_changed' } }, one.store.turn())
+      expect(one.run.seen().held).toBeNull()
+      const isSent = stage === 'sent'
+      one.answers.push(
+        'lost after it was done',
+        isSent ? (new Promise(() => undefined) as never) : LOST,
+      )
+      if (!isSent) one.answers.push(LOST, LOST, LOST)
+      await pass(HOLD_MS)
+      one.reads.push(LOST, LOST, LOST)
+      one.press({ day: 'MINE' })
+      await pass(isSent ? 0 : 60_000)
+      expect([stored(one.server, 'r1', 'day'), one.run.seen().stage]).toEqual(['MINE', stage])
+      come()
+      await pass(0)
+      expect(one.run.seen()).toMatchObject({ stage, was: null, record: { version: 1 } })
+    },
+  )
+
   it('what was sent without an answer is not told as somebody else’s', async () => {
     const one = await changing()
     one.answers.push('lost after it was done', LOST, LOST, LOST)

@@ -136,6 +136,13 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   const hasLeft = (): boolean => isLeft
   let rows: 'same' | 'older' = 'same'
   let reading = 0
+  let isReadingAnew = false
+  /** They press "Save": what was asked for before may have that in it already, or be older than its answer. */
+  const readLater = (): void => {
+    reading += 1
+    isStale ||= isReadingAnew
+    isReadingAnew = false
+  }
 
   const change = (next: Partial<ChangeSeen>): void => {
     seen = { ...seen, ...next }
@@ -182,14 +189,12 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   async function look(isAnew = false): Promise<void> {
     reading += 1
     const mine = reading
+    isReadingAnew = isAnew
     const isWanted = (): boolean => !isOver && mine === reading
     const asked = store.turn()
     const result = await askPatiently(read, isWanted)
     if (!isWanted()) return
-    if (isAnew && seen.stage === 'sent') {
-      isStale = true
-      return
-    }
+    isReadingAnew = false
     if (result?.ok === true) {
       const { record: before } = seen
       if (isAnew) {
@@ -370,6 +375,7 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
     const { stage, record: over } = seen
     if (isOver || stage !== 'open' || over === null || heldNow() !== null)
       return { ok: false, code: 'service_busy' }
+    readLater()
     change({ stage: 'sent' })
     const before = lost
     if (before !== null) {
