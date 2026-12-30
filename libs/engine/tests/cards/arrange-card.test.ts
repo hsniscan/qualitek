@@ -280,16 +280,32 @@ describe('what becomes of a request', () => {
     expect(cellsOn(seen)).not.toContain('extra')
   })
 
-  it('leaves a tab with one box the name of that box, also when the box gets another', () => {
+  it('leaves a tab with one box the name it has when the box gets another', () => {
     const plan = edited(WRITTEN, (draft) => {
       boxWith(draft, 'letter.about').label = 'Papers'
     })
-    const { tabs } = layoutIn(plan.definition)
-    expect(tabs[2]?.label).toBeUndefined()
-    expect(designOf(plan.definition).tabs[2]?.label).toEqual({ tr: 'Papers', en: 'Papers' })
-    expect(plan.effect.tabs.renamed.map(({ label, was }) => [label?.['en'], was?.['en']])).toEqual([
-      ['Papers', 'letter en, about en'],
-    ])
+    const called = { tr: 'letter tr, about tr', en: 'letter en, about en' }
+    expect(layoutIn(plan.definition).tabs[2]?.label).toEqual(called)
+    const tab = designOf(plan.definition).tabs[2]
+    expect([tab?.label, tab?.boxes[0]?.label]).toEqual([called, { tr: 'Papers', en: 'Papers' }])
+    expect(plan.effect.tabs.renamed).toEqual([])
+    // Nothing is written of a tab whose box keeps its name.
+    const other = edited(WRITTEN, (draft) => {
+      hide(draft, 'mass')
+    })
+    expect(layoutIn(other.definition).tabs[2]?.label).toBeUndefined()
+  })
+  it('may call another tab what the one box of a tab is called now', () => {
+    const plan = edited(WRITTEN, (draft) => {
+      boxWith(draft, 'letter.about').label = 'Papers'
+      draft.tabs.push({
+        ...{ id: null, label: 'Papers' },
+        boxes: [{ id: null, label: 'In it', fields: take(draft, 'mass') }],
+      })
+    })
+    expect(designOf(plan.definition).tabs.map(({ label }) => label?.['en'])).toEqual(
+      expect.arrayContaining(['letter en, about en', 'Papers']),
+    )
   })
 
   it('changes a name in every language, and none that was not given another', () => {
