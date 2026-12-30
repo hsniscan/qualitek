@@ -1,13 +1,13 @@
 # 0026: Proje silme, deneme projesi ve firma hesabını kapatma
 
-Durum: tasarımı denetlendi, bulgular işlendi (23 Aralık 2026). **S-1 kodlandı** (göç `0028_project_trash.sql`); öteki parçaların kodu yok.
+Durum: tasarımı denetlendi, bulgular işlendi (23 Aralık 2026). **S-1 kodlandı** (göç `0028_project_trash.sql`); öteki parçaların kodu yok. Deneme projesi (§5) ve onun kalıcı silinmesi (§4.1) 30 Aralık 2026'da ölçülüp yeniden tasarlandı; bu tasarım denetlenmedi.
 
 ## Bağlam
 
 Bugün hiçbir proje ya da firma hesabı silinemiyor. Deneme için açılan proje sonsuza kadar kalıyor, 10 proje sınırından düşmüyor; yanlış hesap açan kişi yenisini açamıyor. Proje sahibinin kararları (23 Aralık 2026):
 
 1. **Proje silme:** yalnız hesap sahibi, projenin adını yazarak. Proje listelerden ve sınırdan düşer, 30 gün içinde geri açılır, sonra kalıcı silinir.
-2. **Deneme projesi:** tek düğmeyle uydurma weld log'la dolu proje. Sınıra sayılmaz, istendiği zaman silinir ya da baştan başlatılır.
+2. **Deneme projesi:** tek düğmeyle uydurma weld log'la dolu proje. Sınıra sayılmaz, istendiği zaman silinir ya da baştan başlatılır; silinen yaklaşık 10 dakikada kalıcı gider (karar 176).
 3. **Firma hesabını kapatma:** projesi kalmayınca sahibi kapatır ve yeni hesap açabilir; 30 gün içinde geri dönebilir.
 
 **Bugün olanlar:** proje sınırı durumu ne olursa olsun her satırı sayar, hesap sınırı da öyle (0010, 0025; kişiye özel sayılarla 0027). `account.status` içinde `closed` vardır ama hiçbir yol yazmaz. Uygulama rolünün hiçbir proje tablosunda silme yetkisi yoktur; `record_change` satırını tablo sahibi de silemez (`QK001`). `job` tablosu yalnız `docs/04`'te vardır, göçü yoktur. Projeyi görünür kılan soru iki yerdedir: `app_can_see_project` ve onun birleştirmeyle yazılmış eşi `app_my_projects`.
@@ -16,22 +16,24 @@ Bugün hiçbir proje ya da firma hesabı silinemiyor. Deneme için açılan proj
 
 ### 1. Silmek iki ayrı iştir
 
+Tablo olağan projeyi anlatır. Deneme projesinin çöp kutusu yoktur: silinince gizlenir ve hemen kalıcı silinmeye başlar (§4.1).
+
 | | Çöp kutusu | Kalıcı silme |
 | --- | --- | --- |
 | Ne yapar | Projeyi gizler; hiçbir satır silinmez | Projenin bütün satırlarını siler |
 | Kim başlatır | Hesap sahibi | Kendiliğinden, süre dolunca |
 | Geri dönüş | 30 gün | Yok |
-| Ne zaman yazılır | Hemen (S-1) | Üretimdeki ilk silmeden sonra 30 gün içinde yetişir (S-5) |
+| Ne zaman yazılır | Hemen (S-1) | Üretimdeki ilk silmeden sonra 30 gün içinde yetişir (S-5); deneme projesi için S-4 ile birlikte |
 
 ### 2. Çöp kutusu
 
-- `project` tablosuna `deleted_at` ve `deleted_by` eklenir; ikisi birlikte dolar, birlikte boşalır (`purge_started_at` S-5'te gelir). `status` kullanılmaz: arşivli proje geri açılınca yine arşivli olmalıdır ve web bilmediği durumu bütün liste için hata sayar. Uygulama rolü iki sütunu da güncelleyemez. `project.trash_days` kayıtların çöp kutusu içindir; bu iş onu okumaz. Ekranda da "çöp kutusu" denmez, "Silinen projeler" denir.
+- `project` tablosuna `deleted_at` ve `deleted_by` eklenir; ikisi birlikte dolar, birlikte boşalır (`purge_started_at` S-4c'de gelir). `status` kullanılmaz: arşivli proje geri açılınca yine arşivli olmalıdır ve web bilmediği durumu bütün liste için hata sayar. Uygulama rolü iki sütunu da güncelleyemez. `project.trash_days` kayıtların çöp kutusu içindir; bu iş onu okumaz. Ekranda da "çöp kutusu" denmez, "Silinen projeler" denir.
 - **Süre** 720 saattir ve yalnız `app_project_restore_until` yardımcısında yazar: liste, geri açma, sınır ve ileride S-5 onu sorar. Ekran bu anı projenin saat diliminde gün **ve saat** olarak yazar; yalnız gün yazılsaydı sahip o gün akşam geri açamazdı.
 - **Silme** `app_project_delete(oturum, firma hesabı, proje, yazılan ad)`: etkin firma hesabının sahibi; ad kilit altında karşılaştırılır, tutmazsa `name_mismatch`. İki taraf da önce NFC'ye çevrilir, her boşluk dizisi (bölünmez boşluk dahil) tek boşluğa iner, kenarlar kırpılır; harf büyüklüğü korunur. Yoksa Excel'den yapıştırılmış, çift boşluklu bir ad ekranda görüldüğü gibi yazılınca hiç tutmazdı. Ekran düğmeyi aynı kuralla açar. Aynı hesapta aynı adlı iki proje olabildiği için pencere kodu ve açılış gününü de gösterir. Tekrar gönderilen istek aynı cevabı alır.
 - **Geri açma** `app_project_restore`: herhangi bir etkin sahip, süre dolmadan (dolmuşsa `expired`). Sınır doluysa `limit_reached`: "Önce başka bir projeyi silin." Kod bu arada başka projeye verildiyse proje **kodsuz** açılır ve ekran bunu söyler.
 - **Aynı kod** silme anında serbest kalır: `project_account_code_key` dizini de `app_project_create` içindeki ön soru da yalnız silinmemiş satırlara bakar. Proje açma, silinmiş bir projenin kimliğiyle yinelenirse `conflict` alır.
 - **İz.** Geri açma `deleted_at` ve `deleted_by` sütunlarını boşaltır; kimin silip kimin açtığını sunucu günlüğü söyler (`project deleted`, `project restored`; kişi, hesap ve proje kimliğiyle). Satır yalnız bir şey değiştiğinde yazılır: silinmiş projeyi yeniden silen ya da açık projeyi yeniden açan istek aynı cevabı alır, günlüğe düşmez (iki işlev `changed` döndürür).
-- **Sınır:** `app_project_create` yalnız silinmemiş (S-4'ten sonra: ve deneme olmayan) projeleri sayar; sayı yine `app_project_cap`'ten gelir (0027). Aç-sil döngüsü çöp biriktirmesin diye bir firma hesabında **son 720 saatte silinmiş** proje sayısı `greatest(20, app_project_cap(hesap))` olunca yeni proje `trash_full` alır; deneme projesi bu sayıya girmez. Süresi geçmiş proje sayılmaz: S-5 gecikse de hesap kilitlenmez. Cevap, yolun ne kadar sonra açılacağını taşır; ekran onu ve öteki yolu söyler ("{n} gün sonra açabilir ya da silinen bir projeyi geri açabilirsiniz"). Silme hiçbir zaman bu yüzden reddedilmez.
+- **Sınır:** `app_project_create` yalnız silinmemiş (S-4a'dan sonra: ve deneme olmayan) projeleri sayar; sayı yine `app_project_cap`'ten gelir (0027). Aç-sil döngüsü çöp biriktirmesin diye bir firma hesabında **son 720 saatte silinmiş** proje sayısı `greatest(20, app_project_cap(hesap))` olunca yeni proje `trash_full` alır; deneme projesi bu sayıya girmez. Süresi geçmiş proje sayılmaz: S-5 gecikse de hesap kilitlenmez. Cevap, yolun ne kadar sonra açılacağını taşır; ekran onu ve öteki yolu söyler ("{n} gün sonra açabilir ya da silinen bir projeyi geri açabilirsiniz"). Silme hiçbir zaman bu yüzden reddedilmez.
 - **Kilit** (karar 0011 §4, 0018): hesap satırı `for no key update` (geri açma saydığı için; ikisi aynı yolu kullanır), projenin sırası tekil, proje satırı `for no key update`. İki işlev `lock-paths.ts`'e girer. Rota `/api/accounts/:accountId/projects/:projectId/delete` ve `/restore` olur: silinmiş projenin kapsamı açılamaz. Yer anahtarı firma hesabıdır.
 
 **Silinince kim ne yaşar**
@@ -60,7 +62,7 @@ Unutulan bir yol silinmiş projeyi açık bırakır. Bunu tek test arar (`db/tes
 
 ### 3. Öteki firmalar silmeyi nasıl öğrenir
 
-Projede taşeronlar da veri girmiştir. Üyeler 30 gün boyunca proje listesinin altında bir satır görür: projenin ve firma hesabının adı, "Hesap sahibi sildi" ve kalıcı silinme günü. Silme günlük bir işle yapılacağı için "o gün" değil "o günden sonra" denir. Proje açılmaz, silen kişinin adı yazmaz. Sahip aynı satırda ve firma hesabının sayfasında "Geri aç" düğmesini görür.
+Projede taşeronlar da veri girmiştir. Üyeler 30 gün boyunca proje listesinin altında bir satır görür: projenin ve firma hesabının adı, "Hesap sahibi sildi" ve kalıcı silinme günü. Silme zamanlanmış bir işle yapılacağı için "o gün" değil "o günden sonra" denir. Proje açılmaz, silen kişinin adı yazmaz. Sahip aynı satırda ve firma hesabının sayfasında "Geri aç" düğmesini görür.
 
 Tek projesi silinen taşeronun hesabı da projesi de kalmaz; karşılama ekranı ("Nasıl başlıyorsunuz?") ona **açılmaz**, not proje listesinde durur.
 
@@ -70,13 +72,15 @@ Silme penceresi sahibe önceden söyler: kaç kişi ve kaç firma var (proje sah
 
 ### 4. Kalıcı silme ve 4. kural
 
+Bu bölüm olağan projenin silinmesidir (S-5). Deneme projesi için gereken en küçük kısmı önce yazılır (§4.1); orada kurulan korumaları S-5 yeniden yazmaz, yalnız genişletir.
+
 4. kural **tek kaydın geçmişini** korur: kimse bir satırı ya da izini aradan çıkaramaz. İstisna projenin bütünüdür; bir parçasını silen yol yoktur. İstisnayı veri tabanı kendisi tutar:
 
-- **Erken silinemez.** `project` üzerinde bir `CHECK`: `purge_started_at` yalnız `deleted_at` doluyken ve ondan en az 720 saat sonra yazılabilir (deneme projesinde hemen). Tablo sahibi de atlayamaz.
-- **Geçmiş yalnız bu durumda silinir.** `record_change` üzerindeki güncelleme yasağı aynen kalır. Silme yasağı, silinen satırların **hepsinin** projesinde `purge_started_at` dolu mu diye bakan bir deyim tetikleyicisine döner (`enable always`); değilse `QK001`. Koşul bir satırdır, oturum ayarı değildir: ayarı uygulama rolü de yazabilirdi.
+- **Erken silinemez.** `project` üzerinde bir `CHECK`: `purge_started_at` yalnız `deleted_at` doluyken ve ondan en az 720 saat sonra yazılabilir (deneme projesinde hemen; S-4c yalnız bu ikinci yarıyı yazar). Tablo sahibi de atlayamaz.
+- **Geçmiş yalnız bu durumda silinir.** `record_change` üzerindeki güncelleme yasağı aynen kalır. Silme yasağı, silinen satırların **hepsinin** projesinde `purge_started_at` dolu mu diye bakan bir deyim tetikleyicisine döner (`enable always`); değilse `QK001`. Bu tetikleyici S-4c ile bütün proje tablolarına gelir (§4.1). Koşul bir satırdır, oturum ayarı değildir: ayarı uygulama rolü de yazabilirdi.
 - **Uygulama rolü yine silemez.** Hiçbir tabloda `DELETE` yetkisi almaz. Yalnız `app_project_purge_step()` işlevini çalıştırabilir. İşlev **parametre almaz**: süresi dolmuş projeyi kendisi bulur. Ele geçirilmiş bir sunucu bile onunla ancak zaten silinecek olanı siler.
-- **Parça parça.** Her çağrı tek işlemdir ve en çok birkaç bin satır siler. Sıra: iş akışı satırları, işlemler ve değişiklikleri, bağlar, kayıtlar ve öteki alt satırları, sonra davetler, üyeler, taraflar, tanım sürümleri, en son proje satırı. İlk çağrı `purge_started_at`'i yazar ve geri açmayı kapatır (`app_project_restore` S-5'te onu da sorar). Temizliği başlamış projede firma hesabından çıkarma satır yazmaz ya da her tur baştaki tablolara yeniden bakar; yoksa araya giren işlem satırı son silmeyi düşürürdü. Yarıda kesilirse sonraki çağrı başlamış projeden sürer; iki sunucu aynı projeyi aynı anda silmez (sıra kilidi denemeyle, satır `skip locked`).
-- **Kim çalıştırır.** `job` tablosunu beklemeye gerek yok: sunucu günde bir kez, parçalar arasında durarak çağırır, bir bağlantıdan fazlasını kullanmaz. Süresi 7 günden fazla geçmiş proje kaldıysa `error` günlüğü yazar. `job` gelince (İş 8) işlev aynı kalır.
+- **Parça parça.** Her çağrı tek işlemdir ve en çok birkaç bin satır siler. Sıra §4.1'dedir: değişiklikler, bağlar ve öteki alt satırlar, kayıtlar, işlemler, sonra kişiler, taraflar ve tanım sürümleri, en son proje satırı. İlk çağrı `purge_started_at`'i yazar ve geri açmayı kapatır (`app_project_restore` S-5'te onu da sorar). Her çağrı baştaki tablolara yeniden bakar; yoksa firma hesabından çıkarmanın araya giren işlem satırı son silmeyi düşürürdü. Yarıda kesilirse sonraki çağrı başlamış projeden sürer; iki sunucu aynı projeyi aynı anda silmez (sıra kilidi denemeyle, satır `skip locked`).
+- **Kim çalıştırır.** `job` tablosunu beklemeye gerek yok: sunucu dakikada bir (§4.1), parçalar arasında durarak çağırır, bir bağlantıdan fazlasını kullanmaz. Süresi 7 günden fazla geçmiş proje kaldıysa `error` günlüğü yazar. `job` gelince (İş 8) işlev aynı kalır.
 - **Dosyalar.** Dosya deposu geldiğinde (parça 5-7) proje satırı silinmeden önce projenin dosyaları da silinir; bu ölçüt o parçaya yazılır.
 
 **Süre (ölçüldü).** Geçici veri tabanında, `bench/access`'in uydurma projesiyle: 148.150 kayıt, 907.840 bağ, 1.019.800 değişiklik, 50.000 işlem. Bellekteki veri, tek bağlantı, makinede başka işler de çalışıyordu; yeni tetikleyici ölçüme girmedi.
@@ -87,31 +91,119 @@ Silme penceresi sahibe önceden söyler: kaç kişi ve kaç firma var (proje sah
 | Eksik dizinlerle, önce işlemler ve değişiklikler | Değişikliklerin hepsi 9 saniye, tek parça en çok 0,07 saniye |
 | Sonra kayıtlar ve bağları (500 kayıtlık parça) | 230 saniye; tek parça en çok **6,1 saniye**, çünkü bir kayda on binlerce bağ gelebiliyor |
 
-Yani bütünü yaklaşık 4 dakika; 200.000 kayıtta 5 ile 6 dakika beklenir. Sonuçları: (1) S-5 göçü şu dizinleri ekler: `record_link (from_id)` ve `(to_id)`, `record (parent_id)`, `record_assignment`, `record_row`, `record_key_history` ve `state_history (record_id)`, `step_instance (operation_id)`; bugünkülerin çoğu yalnız silinmemiş satırları kapsar. Yazmayı ne kadar yavaşlattıkları S-5'te ölçülür. (2) Bağlar kayıtlardan önce, kendi sayılı parçalarıyla silinir; sunucunun 5 saniyelik deyim sınırına ancak böyle sığar.
+Yani bütünü yaklaşık 4 dakika; 200.000 kayıtta 5 ile 6 dakika beklenir. Sonuçları: (1) Eksik dizinler gerekir; bugünkülerin çoğu yalnız silinmemiş satırları kapsar. Listesi §4.1'dedir ve S-4c göçüyle gelir. Yazmayı ne kadar yavaşlattıkları orada ölçülür. (2) Bağlar kayıtlardan önce, kendi sayılı parçalarıyla silinir; sunucunun 5 saniyelik deyim sınırına ancak böyle sığar.
 
 **Geriye ne kalır.** `purged_project` tablosunda bir satır: projenin ve firma hesabının kimliği, açıldığı, silindiği ve temizlendiği gün, kayıt ve değişiklik sayısı. Proje adı, kod ve kişi yazmaz; uygulama rolü okuyamaz. Destek sorusuna ("projem nerede") bu kadarı yeter. Kişilerin kullanıcı hesapları silinmez.
 
 **Yedekler.** Veri tabanı yedeğinin içinden tek proje silinemez: veri, yedeğin saklama süresi dolunca oradan da düşer (öneri: en çok 30 gün; süreyi yedek kurulumu belirler). Ekran ve sözleşme "kalıcı silinir, yedeklerden en geç 30 gün sonra düşer" der. Eski yedekten dönülürse, silinmiş işaretli projeyi günlük iş yeniden temizler; yedek, silme isteğinden eskiyse istek de kaybolmuştur ve elle yinelenir (geri dönüş kılavuzuna yazılır). Müşterinin indirdiği paket kendisinindir.
 
+### 4.1. En küçük parça: deneme projesinin kalıcı silinmesi (S-4c)
+
+**Olağan projenin tek satırı silinemez; bunu silen işlev değil, veri tabanı sağlar.** Beş engel üst üste durur ve hepsi tablo sahibine de uygulanır (`enable always`). Söz `delete` ve `truncate` içindir; tablo sahibi (yalnız göçlerin kullandığı hesap) bir satırı başka yoldan yine bozabilir, uygulama rolü hiçbirini yapamaz:
+
+1. **İşaret değişmez.** `project.demo_sample` yalnız satır açılırken yazılır. Satır tetikleyicisi sonradan her değişikliği reddeder: olağan proje denemeye dönmez.
+2. **Temizlik yalnız denemede başlar.** `CHECK`: `purge_started_at` doluysa `deleted_at` ve `demo_sample` da doludur. Aynı satır tetikleyicisi `purge_started_at`'i satır açılırken kabul etmez; sonra yalnız `now()` olarak ve bir kez yazdırır. Silinmiş deneme projesinin `deleted_at` ve `deleted_by` sütunları da donar.
+3. **Her tabloda silme bekçisi.** Proje verisi taşıyan **her** tabloda, `delete`ten sonra ve deyim başına çalışan tek bir ortak tetikleyici vardır: silinen satırlardan birinin projesinde `purge_started_at` boşsa ya da proje satırı bulunamıyorsa bütün deyim reddedilir. `project` tablosunda aynı soruyu satırın kendisi için soran bir tetikleyici durur. Yani işlevde `where` koşulu unutulsa bile silme geri alınır. Aynı tablolarda `truncate` her zaman yasaktır.
+4. **Geçmiş.** `record_change` üzerindeki güncelleme ve `truncate` yasağı olduğu gibi kalır; yalnız silme yasağı ortak bekçiye geçer, hata kodu yine `QK001` olur. `ledger_entry` bugün yoktur: geldiğinde aynı bekçiyi alır.
+5. **Uygulama rolü silemez.** Hiçbir tabloda `DELETE` yetkisi almaz; yalnız **parametresiz** `app_project_purge_step()` işlevini çalıştırır. İşlev projeyi kendisi seçer: `demo_sample` ve `deleted_at` dolu olan. Hangi projenin silineceği dışarıdan söylenemez.
+
+**Bir adım ne yapar.** Her çağrı tek işlemdir:
+
+- Uygun bir proje seçer. Projenin sırasını beklemeden dener, satırını `for update skip locked` ile alır; alamazsa ötekine geçer. İki sunucu böylece aynı projede çalışmaz. Seçim rastgeledir: hep hata veren bir proje ötekilerin önünü kapatmaz.
+- İlk çağrıda `purge_started_at`'i yazar.
+- Listenin **ilk dolu** tablosundan en çok 5.000 satır siler ve döner. Liste: `record_change`, `step_point`, `state_history`, `step_instance`, `record_assignment`, `record_row`, `record_key_history`, `record_link`, `record`, `operation`, `sequence_counter`, `view_preference`, `invitation`, `project_member`, `party`, sonra geçerli tanım boşaltılıp `definition_patch`, `definition_version`, en son `project`. Kendi tablosuna bağlı satırlarda (`operation`, `record`, `step_instance`, `definition_patch`, `definition_version`) önce bağlanan, sonra bağlanılan silinir.
+- `more`, `purged` ya da `idle` döndürür; yanında işlediği projenin kimliğini ve silineli 30 dakika geçmiş proje sayısını verir (uygulama rolü bu projeleri kendisi göremez, günlük bunlarla yazılır). Kaldığı yeri ayrıca yazmaz: her çağrı listeye baştan bakar. Kesilen iş bu yüzden kaldığı yerden sürer; araya giren firma hesabından çıkarma satırı da sonraki çağrıda silinir.
+
+**Zamanlama.** Her sunucu dakikada bir `idle` cevabını alana kadar çağırır, çağrılar arasında kısa süre durur ve tek bağlantı kullanır. Bekleme süresi konmaz: temizlik silmeden en geç bir dakika sonra başlar, saniyeler içinde biter; 10 dakika üst sınırdır. Sunucu kapalıysa açılınca sürer. Silineli 30 dakika geçmiş proje kaldıysa `error` günlüğü yazılır. Hata veren adım geri alınır ve günlüğe düşer; döngü aynı dakikada sürer, dakikada en çok 10 hatadan sonra bir sonraki dakikayı bekler. Böylece hatalı bir proje ötekileri geciktirmez. `job` tablosu gerekmez.
+
+**Sonradan eklenen tablo unutulmaz.** (1) `qualitek_project_isolation` bekçiyi de kurar; bekçisi olmayan proje tablosunu katalog testi bulur. (2) Her proje tablosuna satır konmuş proje (`seed.ts`) silinir ve katalogdaki her proje tablosunda sıfır satır aranır; listeye yazılmayan tablo testi düşürür. (3) Test atlansa bile kalan satırın yabancı anahtarı proje satırının silinmesini engeller: iş hata verir, veri sessizce kaybolmaz.
+
+**Dizinler.** Biçimleri `(project_id, <bağ sütunu>)`: hem projenin satırlarını hem yabancı anahtar denetimini tek dizin karşılar. `record_link` (`from_id` ve `to_id`), `record_assignment`, `record_row`, `record_key_history`, `state_history` (`record_id`), `step_instance` (`operation_id`), `record` (`parent_id`, yalnız dolu olanlar), `step_point (project_id)`. `record_change (project_id)`: satırları işlemleri üzerinden bulunur, ama proje satırı silinirken yabancı anahtar denetimi dizin yoksa bütün firmaların değişikliklerini tarar (3 milyon satırda 0,2 saniye, dizinle 1 ms).
+
+**Süre (30 Aralık 2026, geçici veri tabanı, bekçi tetikleyicileri açık).** Yeni açılmış deneme projesinde 3.211 kayıt, 16.478 bağ, 83.982 değişiklik ve 18 işlem vardır. Bütün satırları tek işlemde, tablo tablo silindi; parçalara bölmek yalnız büyümüş proje içindir.
+
+| Durum | Bütünü (ortanca / en yavaş) | En yavaş tek deyim |
+| --- | --- | --- |
+| Dizinlerle, yalnız deneme projeleri (6 tur) | 0,6 / 0,6 sn | 0,2 sn |
+| Dizinlerle, yanında 148.000 kayıtlı başka proje (6 tur) | 0,7 / 0,8 sn | 0,3 sn |
+| Dizinsiz (iki durumda da) | bitmedi: kayıtların silinmesi 90 saniyede kesildi | |
+
+İlk dokuz dizinin kurulması 148.000 kayıtlık veri tabanında 1,2 saniye sürdü. Ölçülmeyen: kayıt yazmayı ne kadar yavaşlattıkları ve parçalı silmenin kendisi (S-4c'nin ölçütü).
+
+**Dosyalar ve kalıntı.** Dosya deposu bugün yoktur; geldiğinde deneme projesinin dosyaları da satırlardan önce silinir ve bu ölçüt o parçaya yazılır. Deneme projesi için `purged_project` satırı yazılmaz: veri uydurmadır, günlükteki `demo project purged` satırı yeter.
+
+**S-5'e yol.** S-5 yalnız şunları değiştirir: 2. engeldeki `CHECK` "ya da silinmesinin üstünden 720 saat geçmiş" olur, işlevin seçme koşulu aynı biçimde genişler, geri açma temizliğin başlayıp başlamadığını sorar. Bekçi, sıra, dizinler ve zamanlayıcı aynı kalır.
+
 ### 5. Deneme projesi
 
-**Proje sahibinin 30 Aralık 2026 kararları (173-176); aşağıdaki metinle çelişirse bunlar geçerlidir:**
+**Proje sahibinin 30 Aralık 2026 kararları (173-176):**
 
 - Ekranın taslağı onaylandı: "Projelerim"de firma hesabının kartında "Deneme projesi aç", projenin içinde sarı şerit ve "Baştan başlat", listede "Örnek veri" etiketi.
-- Yaklaşık **3.000 kaynak** (300 değil). "En çok 5 saniye" ölçütü bu sayı için ölçülmedi: S-3'te ölçülür, sınır ve beklerken ekranın ne söyleyeceği S-4'ün tasarımında yazılır.
+- Yaklaşık **3.000 kaynak**.
 - "Baştan başlat"a hesabın her sahibi basar.
-- Silinen ya da baştan başlatılan deneme projesi **yaklaşık 10 dakika içinde kalıcı silinir**, geri açılmaz, "Silinen projeler"de görünmez. Bugün kalıcı silen kod yoktur: S-5'in yalnız deneme projesini silen kısmı S-4 ile birlikte yapılır, tasarımı S-5 gibi ayrıca ve sıkı denetlenir. Olağan projenin 30 günü ve S-5'i değişmez.
+- Silinen ya da baştan başlatılan deneme projesi **yaklaşık 10 dakika içinde kalıcı silinir** (§4.1), geri açılmaz, "Silinen projeler"de görünmez. Olağan projenin 30 günü değişmez.
 
-- **İşaret** `project.demo_sample` sütunudur: boşsa olağan proje, doluysa deneme projesi ve hangi örnek verinin hangi sürümüyle açıldığı (`weld_log.1`). Açılırken bir kez yazılır; olağan proje denemeye, deneme olağan projeye dönmez. Sınırdan düşmenin yolu bu yüzden açılmaz.
-- **Kaç tane:** firma hesabı başına bir canlı deneme projesi. Kişi başına değil: projeyi zaten yalnız hesap sahibi açar. Hesabı olmayan kişi önce firma hesabı açar; hesap yanlışsa §6 ile kapatır.
-- **Davet yok.** Baştan başlatınca başkasının yazdığı da silinirdi. Davet açma işlevi `demo_project` ile reddeder; ekran düğme yerine nedenini yazar. Örnek firmalar ve welder'lar uydurma satırlardır, gerçek kullanıcı değildir. Hesabın öteki sahipleri projeyi görür.
-- **Silme ve "Baştan başlat"** ad istemez, bir onay sorar ("Yaptığınız değişiklikler silinir"), geri dönüşü yoktur. Baştan başlat = eskiyi sil, yenisini aç; adres değişir. Eski satırları kalıcı silme işi sıradaki turda temizler.
-- **Örnek veri** `packages/samples/weld_log/1.json` dosyasıdır: paketler, taraflar, sonra kayıtlar (yaklaşık 12 isometric, 40 spool, 300 weld, 8 welder, 4 WPS). Kod dosyanın biçimini bilir, içindeki türleri bilmez (kural 1). Tamamı uydurmadır, gerçek weld log'dan türetilmez (kural 9). Paket sürümü artınca bir test dosyayı yeni sürümle kurup yazar. Yeni örnek sürümü var olan deneme projesini değiştirmez; "Baştan başlat" en yenisini getirir.
-- **Doldurma** kayıt yazıcısının kendisiyle yapılır, doğrudan SQL ile değil. Sunucu tek istekte sırayla projeyi açar, paketleri kurar, tarafları ve kayıtları yazar. Kimlikler proje kimliğinden türetilir; yarıda kalan istek yinelenince kaldığı yerden sürer.
+**Ölçüm (30 Aralık 2026).** Bugünkü örnek veri (3.000 weld, 120 spool, 40 isometric, 36 welder, 12 line, 3 WPS; toplam 3.211 kayıt), geçici veri tabanı, kayıt yazıcısının kendisi, 400 kayıtlık parçalar:
+
+| Adım | Ortanca | En yavaş |
+| --- | --- | --- |
+| Projeyi açma | 0,01 sn | 0,1 sn |
+| Paket kurulumu | 0,04 sn | 0,26 sn (sunucunun ilk kurulumu) |
+| Dört taraf | 0,01 sn | 0,02 sn |
+| Tanımı derleme ve örneği hazırlama | 0,05 sn | 0,06 sn |
+| Kayıtlar | 4,0 sn | 4,2 sn |
+| **Bütünü** (7 tur) | **4,2 sn** | **4,3 sn** |
+| Yanında 148.000 kayıtlı başka proje varken (3 tur) | 4,2 sn | 4,5 sn |
+
+En yavaş 400 kayıtlık parça 0,6 saniyedir. 200'lük parça bütünü değiştirmez (4,2 sn). Bu sırada sunucunun öteki istekleri bir seferde en çok 0,08 saniye bekledi. Ölçüm tek kişiyle, geliştirme bilgisayarında yapıldı; üretim sunucusu daha yavaş olabilir.
+
+**Seçilen yol: tek istek.** Sınırlara sığıyor: en yavaş parça bütün deyimleriyle 0,6 saniye (deyim sınırı 5), istek 4,5 saniye (sınır 30). Arka plan işi, `job` tablosu ve ilerleme sorgusu yazılmaz. Süre 15 saniyeyi geçerse bu seçim yeniden açılır.
+
+- **Rotalar.** `POST /api/accounts/:accountId/demo` (gövde: istemcinin ürettiği proje kimliği, saat dilimi, dil ve baştan başlatılıyorsa eski projenin kimliği) ve `POST /api/accounts/:accountId/demo/:projectId/delete`. "Aç" ile "Baştan başlat" aynı rotadır.
+- **Sıra.** (1) Tek veri tabanı işleminde eskiyi siler ve yenisini açar, (2) paketleri kurar, (3) tarafları ekler, (4) kayıtları parça parça yazar, (5) projeyi "hazır" işaretler. Hepsi bugünkü kapılardan geçer: kurulum `installHandler`, taraf `app_party_add`, kayıt `writeRecords`; hepsi isteyen kişinin adınadır ve geçmişte öyle görünür.
+- **Yarıda kalan ve yinelenen istek.** Kurulumun, tarafların, kayıtların ve her parçanın istek kimliği proje kimliğinden türetilir. Aynı kişinin yinelediği istek biten adımları "zaten yapıldı" diye geçer, kalanı yazar: eksik ya da çift kayıt olmaz. Aynı istek iki kez birden gelirse ikisi aynı kayıtları yazamaz; ikisi de aynı projeyle döner.
+- **Örnek veri yalnız deneme projesine yazılır.** Açma işlevi "yinelendi" cevabını yalnız şu proje için verir: aynı hesap, aynı açan kişi, `demo_sample` dolu, silinmemiş. İstekteki yeni kimlik var olan başka herhangi bir projeninkiyse (olağan proje, silinmiş deneme, başka hesabın ya da başka sahibin projesi, yenisi eskisiyle aynı) cevap `conflict`'tir ve eski proje de silinmez. Ayrıca doldurmanın **her** işlemi, kurulum ve taraf ekleme dahil, yazmadan önce kendi kapsamında projenin deneme olduğunu ve hazır olmadığını sorar; değilse yazmadan durur. Yani bu yoldan olağan projeye tek satır yazılamaz.
+- **Reddedilen kayıt.** `writeRecords` bir kaydı reddederse ya da yinelemede eksik kayıt bildirirse o parça geri alınır, proje hazır işaretlenmez ve hata günlüğe düşer.
+- **Hazır projede geç yineleme.** `demo_ready_at` doluysa hiçbir adım koşmaz, proje döner: kişi arada bir sütunu ya da tarafı değiştirmiş olabilir.
+- **Aynı anda iki açma.** Farklı kimlikle gelen ikinci istek (iki sekme, iki sahip) `demo_exists` alır ve var olan projeye gider. Bunu hesap satırının kilidi ve hesap başına bir canlı deneme projesine izin veren benzersiz dizin sağlar.
+- **Dolmamış proje dolu görünmez.** `project.demo_ready_at` yalnız son adımda yazılır. O ana kadar listede "Hazırlanıyor" yazar ve satır tıklanmaz; adresini elle yazan da aynı metni görür. Açılalı bir dakikayı geçmiş ve hazır olmamış projede metin "Deneme projesi hazırlanamadı" olur, tek düğme "Yeniden dene"dir: baştan başlatır. Sunucu bu işarete yetki sorusu sormaz, yalnız bildirir.
+- **Beklerken.** Düğme "Hazırlanıyor" olur, altında "Örnek kayıtlar yazılıyor, birkaç saniye sürer" yazar. Bitince proje kendiliğinden açılır. Web bu istekte 60 saniye bekler; bağlantı koparsa aynı kimlikle bir kez yineler. Sayfa kapatılırsa sunucu işi bitirir.
+- **Sunucuyu korumak.** Bir sunucu aynı anda tek deneme projesi doldurur. Sıradaki istek bellekte, bağlantı tutmadan en çok 20 saniye bekler, sonra `service_busy` (503) alır. Yer, ilk veri tabanı adımından önce istenir.
+
+**İşaret.** `project.demo_sample` boşsa olağan proje, doluysa deneme projesi ve hangi örneğin hangi sürümüyle açıldığıdır (`weld_log.1`). Yalnız açılırken yazılır (§4.1, 1. engel). Uygulama rolü üç yeni sütunu (`demo_sample`, `demo_ready_at`, `purge_started_at`) okur, yazamaz.
+
+**Hangi işlev nasıl değişir**
+
+| İşlev | Deneme projesinde |
+| --- | --- |
+| `app_demo_project_open` (yeni) | Etkin hesabın sahibi. Eskiyi siler ve yenisini açar, ikisi bir arada ya olur ya olmaz. Proje sınırını ve `trash_full`'ü sormaz. Yineleme en önce sorulur (koşulu yukarıda). Eski kimlik var olan ama bu hesabın deneme projesi olmayan bir projeyse `not_found`; silinmişse ya da kalıcı silindiği için hiç yoksa yalnız yenisini açar, canlı bir deneme projesi varsa `demo_exists`. Hesapta temizlenmeyi bekleyen 3 deneme projesi varsa `demo_cleaning`: "Birkaç dakika sonra yeniden deneyin" |
+| `app_demo_project_ready` (yeni) | Sahip; tanımı kurulmuş deneme projesini hazır işaretler, yinelenince aynı cevap |
+| `app_demo_project_delete` (yeni) | Sahip; ad istemez. Olağan projede `not_found`: ad sormadan silmenin yolu olamaz. Kalıcı silinmişte de `not_found`; ekran yinelenen silmede bunu "silinmiş" sayar |
+| `app_project_delete` | `demo_project`: "30 gün" sözü veren yoldan silinmez |
+| `app_project_restore` | Silinmiş deneme projesinde `expired`; sayımı deneme projesini saymaz |
+| `app_project_create` | Sınır ve `trash_full` sayımı deneme projesini saymaz; deneme projesinin kimliğiyle gelen istek `conflict` |
+| `app_my_projects` | İki sütun daha: deneme mi, hazır mı |
+| `app_my_deleted_projects`, `app_account_people` | Silinmiş deneme projesini vermez |
+| `app_invitation_create` | `demo_project`; ekran düğme yerine nedenini yazar |
+| `app_can_see_project` ve proje içindeki öteki yollar | Değişmez: roller, tablo düzeni ve kayıtlar olağan projedeki gibidir |
+| `app_account_person_remove`, `app_account_owner_add` | Değişmez |
+
+`canCreateProject` da değişmez: bugün yalnız sahipliğe ve hesabın durumuna bakar, proje saymaz. Yanına `canOpenDemo` gelir (sahip, etkin hesap, canlı deneme projesi yok); ekran düğmeyi ona göre gösterir. Kilit sırası §2'dekiyle aynıdır (hesap, projenin sırası, proje satırı); üç yeni işlev `lock-paths.ts`'e ve `project-deleted-paths.test.ts` listesine girer.
+
+- **Kod.** `DENEME`; hesapta bu kod başka projedeyse deneme projesi kodsuz açılır.
+- **Davet yok.** Baştan başlatınca başkasının yazdığı da silinirdi. Örnek firmalar ve welder'lar uydurma satırlardır, gerçek kullanıcı değildir. Hesabın öteki sahipleri projeyi görür.
+- **Silme ve "Baştan başlat"** bir onay sorar, geri dönüşü yoktur. Baştan başlatınca adres değişir. O sırada içeride olan öteki sahip, silinmiş projedeki bugünkü sayfayı görür. Yalnız silme, firma hesabı sayfasında öteki projelerin silindiği yerdedir.
 - **Baştan bilinen eksik:** NDT sonuç sütunları Faz 2'ye kadar boştur; ekran bunu söyler.
 - İleride firmalar arası welder performansı hesaplanırsa (karar 0025) deneme projeleri sayılmaz.
 
-**Yazıcı (5-4a) bitmeden** yapılabilenler: çöp kutusu, hesap kapatma ve örnek dosyanın kendisi (değerleri `checkWrite` ile bugün denetlenebilir). Boş deneme projesi açan bir düğme yapılmaz; kişiye bir şey göstermez. 5-4a'nın `scripts/demo-records.ts` betiği aynı dosyayı okur, böylece proje sahibinin kendi deneme projesi düğmeden önce dolar.
+**Örnek verinin yeri ve biçimi.** `packages/_samples/weld_log.json`. Alt çizgiyle başlayan klasörü katalog paket saymaz; `packages/samples/` sunucunun açılmasını engellerdi. Dosyada sürüm, projenin iki dildeki adı, kurulacak paketler, taraflar ve sırayla kayıtlar durur; her kayıt bir satırdır.
+
+- Değerler kayıt yazıcısının aldığı biçimdedir. Üç özel yazım vardır ve değerin içinde her yerde geçebilir: `{"$record": "<ad>"}` başka kaydın kimliği, `{"$party": "<ad>"}` tarafın kimliği, `{"$day": -12}` projenin açıldığı günden 12 gün önce. Okuyan kod yalnız bunları çözer; tür ve alan adı bilmez (kural 1). Hangi örneğin açılacağı da kodda yazmaz: klasördeki tek dosya okunur.
+- Gün, projenin açılış anından ve saat diliminden hesaplanır: örnek eskimez, gece yarısını geçen yinelenen istek aynı tarihi yazar, gelecek tarih çıkmaz.
+- Dosya elle yazılmaz: bugünkü üretici (`scripts/demo/weld-log.ts`) onu üretir, bir test dosyanın üreticiyle aynı olduğunu denetler. Betik (`pnpm demo:records`) de düğme de bu dosyayı okur.
+- Tamamı uydurmadır, gerçek weld log'dan türetilmez (kural 9). Bir test dosyayı geçerli paketlerle kurup yazar; tek kayıt reddedilirse düşer. Paket sürümünü artıran iş bozulan örneği aynı işte düzeltir.
+- İçerik değişince sürüm artar; eski dosya saklanmaz. Var olan deneme projesi değişmez, "Baştan başlat" en yenisini getirir.
+- Sunucu dosyayı açılışta bir kez okur ve biçimini denetler; bozuksa, paketlerde olduğu gibi, açılmaz.
 
 ### 6. Firma hesabını kapatma
 
@@ -138,6 +230,10 @@ Yani bütünü yaklaşık 4 dakika; 200.000 kayıtta 5 ile 6 dakika beklenir. So
 | `status = 'deleted'` | Önceki durumu unutur; eski web sayfası listeyi okuyamaz |
 | Projeyi hemen kalıcı silmek | Yanlış silmenin dönüşü olmaz |
 | Kalıcı silme yerine adları gizlemek | "Kalıcı silinir" sözü tutulmaz, yer de boşalmaz |
+| Deneme projesini arka plan işiyle (`job` tablosu) doldurmak | Doldurma tek isteğe sığıyor (§5, ölçüm); tablo, işçi ve ilerleme sorgusu bugün gereksiz |
+| Bütün doldurmayı tek işlemde yapmak | Hızlandırmıyor (3,9'a karşı 4,2 sn); projenin sırasını saniyelerce tutar. Türetilen istek kimlikleri aynı güvenceyi parça parça verir |
+| Hazır doldurulmuş bir projeyi SQL ile kopyalamak | İkinci bir yazma yolu; geçmiş, bağ ve kimlikleri elle yeniden kurar |
+| Yalnız `record_change` için silme engeli | İşlevdeki bir koşul hatası olağan projenin kaydını, bağını ya da üyesini silebilirdi |
 | Yazıcıdan önce örnek veriyi SQL ile eklemek | İkinci bir yazma yolu; geçmişi ve anahtarı eksik kayıt |
 | Deneme projesine 30 günlük çöp kutusu | Uydurma veri için gereksiz; baştan başlatmayı ağırlaştırır |
 
@@ -147,17 +243,22 @@ Yani bütünü yaklaşık 4 dakika; 200.000 kayıtta 5 ile 6 dakika beklenir. So
 | --- | --- | --- | --- |
 | **S-1 Çöp kutusu** (kodlandı) | Göç (§2), işlevler, rotalar, silme penceresi, "Silinen projeler", üyelerin notu | 0027'nin birleşmesi (aynı işlevleri yeniden yazar) | **Sıkı** |
 | **S-2 Hesap kapatma** | Göç (§6), firma hesabı sayfası | S-1 | **Sıkı** |
-| **S-3 Örnek veri** | `packages/samples/`, biçimi, testi; `demo-records` onu okur | 5-4a (yazılması bekleyebilir, sınanması bekler) | Olağan |
-| **S-4 Deneme projesi** | `demo_sample`, açma ve baştan başlatma, davet reddi, düğme | S-1, S-3, 5-4a; tablo ekranı (6-1c) olmadan veri görünmez | Göçü ve sınırı **sıkı**, ekranı olağan |
-| **S-5 Kalıcı silme** | §4, dizinler, `purged_project`, günlük iş, kapalı hesabın adı | S-1 | **En sıkı:** tasarımı ayrıca denetlenir |
+| **S-3 Örnek veri** | `packages/_samples/weld_log.json`, üretimi, okuyucusu ve testleri; `demo:records` onu okur. Dosyalar: `packages/_samples/`, `scripts/demo*`, `apps/api/src/demo/sample*` | Yok | Yok (test ve veri) |
+| **S-4a İşaret ve sınır** | Göç: `demo_sample`, `demo_ready_at`, işaretin değişmezliği, tek canlı deneme dizini, üç yeni işlev ve §5 tablosundaki değişiklikler. Dosyalar: `db/`, `apps/api` içindeki sonuç tabloları | S-1 | **Sıkı** (yetki, sınır) |
+| **S-4b Açma rotası** | İki rota, doldurma, sunucu başına tek yer, `canOpenDemo`. Dosyalar: `apps/api/src/demo/`, `projects/routes.ts`, `projects/install/` (işleyici rotadan ayrılır) | S-3, S-4a | **Sıkı** (kayıt yazar) |
+| **S-4c Kalıcı silme, yalnız deneme** | Göç: §4.1'in engelleri, dizinler, `app_project_purge_step`; sunucudaki zamanlayıcı; `CLAUDE.md` 4. kuralın eki. Dosyalar: `db/`, `apps/api/src/demo/purge*`, `main.ts` | S-4a | **En sıkı** |
+| **S-4d Ekran** | "Deneme projesi aç", bekleme, sarı şerit, "Baştan başlat", "Örnek veri" etiketi, silme onayı, davet yerine neden, deneme senaryosu. Dosyalar: `apps/web/`, `e2e/` | S-4b; S-4c birleşmeden ana dala girmez | Ekran denetimi (en çok 5 bulgu) |
+| **S-5 Kalıcı silme, olağan proje** | §4'ün §4.1'de olmayan kısmı: 720 saatlik `CHECK`, `purged_project`, büyük proje ölçümü, kapalı hesabın adı | S-4c | **En sıkı:** tasarımı ayrıca denetlenir |
 
-**En erken ekranda:** S-1; İş 5'i beklemez, sıradaki göç olarak başlayabilir. Deneme projesi tablo ekranıyla (6-1c) aynı günlerde gelir. S-5'in son günü üretimdeki ilk silmeden 30 gün sonrasıdır; o güne kadar yazılmazsa veri durur, kaybolmaz, ama verilen söz tutulmamış olur.
+**En erken ekranda:** S-1; İş 5'i beklemez, sıradaki göç olarak başlayabilir. S-5'in son günü üretimdeki ilk silmeden 30 gün sonrasıdır; o güne kadar yazılmazsa veri durur, kaybolmaz, ama verilen söz tutulmamış olur.
 
 S-1 ve S-5 ile güncellenecek dokümanlar: `docs/04` (`project` sütunları, silme satırı, `purged_project`), `docs/01` ("hiçbir şey gerçekten kaybolmaz" cümlesi), karar 0011 §1 ve §4, 0017 §8.
 
-**`CLAUDE.md` 4. kuralının sonuna önerilen ek** (S-5 ile yazılır):
+**`CLAUDE.md` 4. kuralının sonuna önerilen ek** (S-4c ile yazılır):
 
-> Tek istisna projenin bütünüdür: silinmesinin üstünden 30 gün geçmiş proje (deneme projesi hemen) bütün satırlarıyla, yalnız `app_project_purge_step` işleviyle kalıcı silinir. Uygulama rolünün hiçbir proje tablosunda silme yetkisi yoktur (karar 0026).
+> Tek istisna silinmiş deneme projesinin bütünüdür (`demo_sample` dolu): bütün satırlarıyla, yalnız `app_project_purge_step` işleviyle kalıcı silinir. Uygulama rolünün hiçbir proje tablosunda silme yetkisi yoktur (karar 0026 §4.1).
+
+S-5 bu cümleye silinmesinin üstünden 30 gün geçmiş olağan projeyi ekler.
 
 ## Kabul ölçütleri
 
@@ -172,12 +273,50 @@ S-1 ve S-5 ile güncellenecek dokümanlar: `docs/04` (`project` sütunları, sil
 **S-2**
 - [ ] Projesi kalan hesap kapanmaz. Kapatan kişi yeni hesap açar. 30 gün içinde geri döner; açanın sınırı doluysa reddedilir. İki isteğin yarışı sınırı aşmaz. Son sahip satırı değişmez.
 
-**S-4**
-- [ ] Tek düğmeyle dolu proje en çok 5 saniyede açılır; yarıda kesilen istek yinelenince eksik ya da çift kayıt kalmaz.
-- [ ] Sınıra sayılmaz; ikincisi açılmaz; gerçek kişi davet edilemez; yaratıldıktan sonra işareti hiçbir yol değiştirmez.
+**S-3**
+- [ ] Sunucunun okuyucusu ve betik aynı dosyadan aynı kayıtları çıkarır; dosya üreticinin çıktısıyla aynıdır. Okuyucunun kodunda kayıt türü, alan ya da örnek adı geçmez.
+- [ ] Geçerli paketlerle kurulan projeye bütün kayıtlar reddedilmeden yazılır. En yeni tarih projenin saat diliminde açılış gününü geçmez; bir yıl sonra açılan projede de öyledir.
+- [ ] `packages/_samples/` varken katalog bugünkü paketleri okur; bozuk örnek dosyasıyla sunucu açılmaz.
+
+**S-4a**
+- [ ] Sahip olmayan, başka hesabın sahibi ve oturumsuz kişi açamaz, baştan başlatamaz, silemez. Hesabın ikinci sahibi üçünü de yapar.
+- [ ] 10 projesi olan sahip deneme projesi açar; deneme projesi olan sahip 10 olağan proje açar. Silinmiş 20 deneme projesi `trash_full` yaptırmaz.
+- [ ] Yeni kimlik olağan projenin, silinmiş denemenin, başka hesabın ya da başka sahibin projesininkiyse ya da eski kimlikle aynıysa `conflict`; eski proje silinmez, hiçbir tabloda satır sayısı değişmez.
+- [ ] Eskisi kalıcı silindikten sonra yinelenen "Baştan başlat" yenisini açar ya da `demo_exists` alır.
+- [ ] İşareti ne uygulama rolü ne tablo sahibi değiştirebilir. `app_demo_project_delete` ve `app_demo_project_open` olağan projeyi, kimliği verilse de silmez; `app_project_delete` deneme projesini silmez.
+- [ ] Silinen deneme projesi "Silinen projeler"de ve hesabın kişilerinde çıkmaz, geri açılmaz. Davet açılamaz.
+- [ ] Yarışlar iki bağlantıda, iki sırayla: iki açma, iki "Baştan başlat", açma ile olağan proje açma, "Baştan başlat" ile kayıt yazma, kurulum ve kişiyi çıkarma. Kilitlenme olmaz, tek canlı deneme projesi kalır, sınır aşılmaz, silinen projeye kayıt girmez.
+
+**S-4b**
+- [ ] Doldurma her adımdan ve her parçadan sonra kesilir, aynı istek yinelenir: kayıt, bağ ve işlem sayısı kesintisiz açılanla aynıdır. Aynı istek iki kez birden gönderilince de öyledir.
+- [ ] Olağan projenin kimliğiyle, işlevin cevabı bilerek "yinelendi" diye bozulmuşken bile kurulum, taraf ve kayıt adımlarının hiçbiri yazmaz.
+- [ ] Bir kaydı bozulmuş örnekle proje hazır olmaz. Hazır projede geç yineleme, arada sütun ve taraf değişmişken de projeyi döndürür, hiçbir şey yazmaz.
+- [ ] Doldurma bitmeden proje hazır görünmez. Doldurma sırasında başka sahip baştan başlatırsa ilk istek hatasız durur ve yarım proje silinenlerdendir.
+- [ ] Geliştirme makinesinde açılış ortanca 6, en yavaş 10 saniyeyi geçmez (ölçülen: §5). Doldurma sürerken başka firmanın küçük bir okuması düşmez.
+- [ ] Sunucu başına ikinci doldurma sırasını bağlantı tutmadan bekler, süresi dolunca 503 alır.
+
+**S-4c**
+- [ ] Tablo sahibi bile olağan projede `purge_started_at` yazamaz (silinmiş olsa da), var olan projenin `demo_sample`'ını değiştiremez ve olağan projenin hiçbir tablodaki tek satırını silemez; bu son ölçüt, `delete` ve `truncate` ile, katalogdaki her proje tablosunda sınanır. `record_change` güncellemesi her durumda reddedilir.
+- [ ] Koşulu bozulmuş bir işlev (testte bilerek bütün projeleri silmeye kalkan) hata alır ve hiçbir satır eksilmez.
+- [ ] Her proje tablosuna satır konmuş üç proje: silinmiş deneme, silinmiş olağan, canlı deneme. İş bitince ilkinin sıfır satırı kalır, öteki ikisinin hiçbir satırı değişmez. Listeye yazılmamış tablo testi düşürür.
+- [ ] Her adımdan sonra kesilip sürdürülür; iki sunucu birlikte çalışır; araya giren firma hesabından çıkarma işi bozmaz; hata veren proje ötekileri durdurmaz ve 10 dakikayı aştırmaz. Geciken proje günlüğe yazılır. Katalogda kendi tablosuna bağlı her proje tablosu silme sırasında öyle tanınır.
+- [ ] Uygulama rolünün hiçbir tabloda `DELETE` yetkisi yoktur; işlev parametre almaz.
+- [ ] 100.000 kaynaklı başka bir proje varken tek adım 1 saniyeyi, bütün silme 1 dakikayı geçmez. Sunucunun zamanlayıcısıyla silinen proje 10 dakikadan önce biter. Yeni dizinlerin kayıt yazmayı yavaşlatması ölçülür ve yazılır.
+
+**S-4d**
+- [ ] Tarayıcıda: düğme, bekleme, dolu weld log, bir hücreyi değiştirme, "Baştan başlat" ve değişikliğin yok olması, silme. Yarım kalan proje açılmaz, "Yeniden dene" onu değiştirir.
+- [ ] Davet sayfasında düğme yerine neden yazar. Bütün metinler Türkçe ve İngilizcedir.
+
+**Deneme senaryosu (S-4d ile, proje sahibi izler)**
+1. "Projelerim"de firma hesabınızın kartında "Deneme projesi aç"a basın. Birkaç saniye sonra Weld log'da 3.000 kaynak görünür; tarihler bugüne yakındır.
+2. Bir kaynağın değerini değiştirin, bir satırı silin.
+3. Sarı şeritteki "Baştan başlat"a basın ve onaylayın. Proje yeniden açılır; değiştirdiğiniz değer eski halindedir, sildiğiniz satır geri gelmiştir.
+4. "Projelerim"e dönün: tek deneme projesi vardır, "Örnek veri" etiketi taşır; "Silinen projeler"de eskisi yoktur. "Yeni proje" hâlâ çalışır.
+5. Projede kişi davet etmeyi deneyin: neden olmadığı yazar.
+6. "Firma hesabı"ndan deneme projesini silin: yalnız onay sorar. Öteki projeleriniz yerindedir ve düğme geri gelir.
 
 **S-5**
-- [ ] Tablo sahibi bile 720 saatten önce `purge_started_at` yazamaz ve başka projenin tek bir `record_change` satırını silemez; güncelleme her zaman reddedilir.
+- [ ] Tablo sahibi bile olağan projede 720 saatten önce `purge_started_at` yazamaz ve başka projenin tek bir `record_change` satırını silemez; güncelleme her zaman reddedilir.
 - [ ] Her proje tablosuna satır konmuş iki projeden (`seed.ts`) biri silinir: katalogdaki her proje tablosunda onun sıfır satırı kalır, ötekinin hiçbir satırı değişmez. Sonradan eklenen tablo silme sırasına yazılmazsa bu test düşer.
 - [ ] Her parçadan sonra kesilip sürdürülür; iki sunucu birlikte çalışır; başlamış silmede geri açma reddedilir.
 - [ ] 200.000 kayıtlı projede tek parça 1 saniyeyi geçmez, bütünü 15 dakikada biter ve başka firmanın okuması düşmez.
@@ -193,9 +332,18 @@ S-1 ve S-5 ile güncellenecek dokümanlar: `docs/04` (`project` sütunları, sil
 ## Denetimden sonraki parçalara kalanlar
 
 - **S-2:** geri dönmeyi isteyen sahip hesabı açan kişi değilse "önce yeni hesabınızı kapatın" ona yazılmaz; ayrı bir sonuç gerekir. `app_account_close` da hesap satırını `for no key update` kilitler, sahipliği ve "canlı proje yok" sorusunu kilitten sonra yineler. Kapalı hesapta sahip çıkarmaya dokunmamak yeter; son sahip tetikleyicisi geri dönecek birini zaten korur.
-- **S-5:** `CHECK` iki sütunu birbiriyle karşılaştırır, saatle değil; geri tarihli bir `deleted_at` onu geçer. Satır tetikleyicisi gerekir: `purge_started_at` yalnız `now()` olarak ve bir kez yazılır, `deleted_at` yalnız boştan `now()`'a ve geri boşa gider, temizlik başlayınca ikisi de donar.
+- **S-4c:** satır tetikleyicisi (§4.1) `purge_started_at` için kuralı baştan yazar.
+- **S-5:** 720 saatlik `CHECK` iki sütunu birbiriyle karşılaştırır, saatle değil; geri tarihli bir `deleted_at` onu geçer. Tetikleyiciye bir kural daha gerekir: `deleted_at` yalnız boştan `now()`'a ve geri boşa gider. `app_project_restore` temizliği başlamış projeyi geri açmaz.
 
 ## Proje sahibinin cevapları (23 Aralık 2026)
 
 1. Silinen projedeki taşeronlar 30 gün boyunca listelerinde "hesap sahibi sildi" notunu ve kalıcı silinme gününü görür; proje açılmaz (§3).
 2. Deneme projesine başka kişi davet edilemez.
+
+## Proje sahibine sorulacak
+
+Yok: 173-176 bu parçaların saha davranışını ve veri kaybını kapsıyor. Tasarımda verilen, sonradan kolay değişen küçük kararlar:
+
+- Silinen deneme projesinin temizliği 10 dakika beklemez, bir dakika içinde başlar.
+- Silinmeyi bekleyen 3 deneme projesi varken yenisi açılmaz (birkaç dakika sonra açılır).
+- `DENEME` kodu hesapta doluysa deneme projesi kodsuz açılır.
