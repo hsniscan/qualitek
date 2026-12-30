@@ -275,8 +275,8 @@ Sıra (148. karar): 6b-6, 6b-3, sonra kayıt detayı (İş 7). 6b-4 ve 6b-5, 2. 
 - [ ] Ekleyen her dış rol için görme ve yazmayı seçer; tek kaydetmede birkaç sütun eklenir.
 
 **6b-4: seçenek listeleri**
-- [ ] Madde eklenir, adı değişir, kapatılır, açılır; kapalı seçenek eski kayıtta okunur, yeni kayıtta sunulmaz. Başka yerde anılan seçenek kapatılamaz.
-- [ ] `settings.` ile başlayan varsayılanı doğrulayıcı iki dilde de reddeder; eskiden geçer ve o türde kayıt açılamazdı (karar 0019, "Bilinen sınırlar").
+- [x] Madde eklenir, adı değişir, kapatılır, açılır; kapalı seçenek eski kayıtta okunur, yeni kayıtta sunulmaz. Başka yerde anılan seçenek kapatılamaz. (Karar 0031 K54 ile K57, `e2e/tests/table-options.spec.ts`)
+- [x] `settings.` ile başlayan varsayılanı doğrulayıcı iki dilde de reddeder; eskiden geçer ve o türde kayıt açılamazdı (karar 0019, "Bilinen sınırlar"; karar 0031 K69).
 
 **6b-5: kaynakçı yerleri ve alan grubu** (70. ve 135. karar)
 - [ ] Yerin adı ve grubu değişir, yeni yer hep sona eklenir; girilmiş kaynakçılar yerinde kalır. Dolu yer kaldırılamaz ve kaç kayıtta dolu olduğu söylenir.

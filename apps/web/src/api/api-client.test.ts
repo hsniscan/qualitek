@@ -151,6 +151,35 @@ describe('createApiClient.request', () => {
       expect(await answered(code, details)).not.toHaveProperty('keptBy')
   })
 
+  it('reads why other options were refused, and only of the refusals that say it', async () => {
+    const answered = async (code: string, details: object): Promise<unknown> => {
+      const fetchFn = (): Promise<Response> => Promise.resolve(failure(409, code, details))
+      const result = await createApiClient({ fetchFn }).request('POST', '/x', dataSchema, {})
+      return result.ok ? null : result.error
+    }
+    const taken = { at: 'added.1', isOpen: false, like: { tr: 'Kuzey', en: 'North' } }
+    const keptBy = [{ kind: 'rule_rows', labels: [{ tr: 'Kurallar', en: 'Rules' }], rows: 3 }]
+    const kept = { options: [{ option: 'north', keptBy }] }
+    for (const [code, details, is] of [
+      ['option_name_taken', taken, 'taken'],
+      ['option_not_closable', kept, 'kept'],
+      ['options_full', { limit: 200 }, 'full'],
+    ] as const)
+      expect(await answered(code, details)).toMatchObject({
+        ...{ code, optionRefusal: { is, ...details } },
+      })
+    for (const [code, details] of [
+      ['option_name_taken', { ...taken, like: 'Kuzey' }],
+      ['option_not_closable', { options: [{ option: 'north' }] }],
+      ['options_full', {}],
+      ['option_in_use', taken],
+    ] as const) {
+      const error = await answered(code, details)
+      expect(error).toMatchObject({ code })
+      expect(error).not.toHaveProperty('optionRefusal')
+    }
+  })
+
   it('reads retryAfterSeconds from too_many_attempts', async () => {
     const client = createApiClient({
       fetchFn: () => Promise.resolve(failure(429, 'too_many_attempts', { retryAfterSeconds: 61 })),

@@ -47,6 +47,7 @@ export function withLines(
   options: readonly OwnOption[],
   id: string,
   lines: readonly string[],
+  max = MAX_OPTIONS,
 ): readonly OwnOption[] {
   const start = options.findIndex((one) => one.id === id)
   if (start === -1) return options
@@ -55,7 +56,7 @@ export function withLines(
       const box = all[at]
       if (box !== undefined && isBlank(box))
         return { all: all.with(at, { ...box, name }), at: at + 1 }
-      if (all.length >= MAX_OPTIONS) return { all, at }
+      if (all.length >= max) return { all, at }
       // Under a box that is written in already.
       const place = at === start ? at + 1 : at
       return {

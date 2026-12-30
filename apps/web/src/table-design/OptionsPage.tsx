@@ -4,7 +4,7 @@ import { idList } from '../people/parts.tsx'
 import { labelText } from '../ui/show.ts'
 import type { Words } from './design-text.ts'
 import { sayDesign } from './messages-design.ts'
-import { isBlank } from './option-draft.ts'
+import { isBlank, linesOf, withLines } from './option-draft.ts'
 import { isOpenIn, turned, withName, type ListOption, type OptionsDraft } from './options-draft.ts'
 import { Bold } from './OptionsPart.tsx'
 import { nameOf as nameIn, usedLines } from './removal-text.ts'
@@ -30,7 +30,7 @@ const AGAIN_MS = 400
 /** "Seçenekleri düzenle": the options of a list, in every table that uses it (decision 0031, 6b-4). */
 export function OptionsPage(props: OptionsPageProps): ReactElement {
   const { t, locale, id: formId, options, draft, wrong, isBusy, isQuiet, onWrite, onNext } = props
-  const { onlyNames, items, tables, ruleTables } = options
+  const { onlyNames, items, tables, ruleTables, limit } = options
   const say = sayDesign(locale)
   const own = useId()
   const part = (name: string): string => `${own}-${name}`
@@ -92,6 +92,8 @@ export function OptionsPage(props: OptionsPageProps): ReactElement {
     label: string,
     value: string,
     onName: (name: string) => void,
+    /** Null: it is the name of one option, and only the first of several lines goes in it. */
+    onLines: ((lines: readonly string[]) => void) | null,
     button: ReactNode,
     more: { readonly id: string; readonly text: ReactNode } | null,
   ): ReactElement => {
@@ -111,6 +113,20 @@ export function OptionsPage(props: OptionsPageProps): ReactElement {
               value={value}
               onChange={(event) => {
                 onName(event.target.value)
+              }}
+              onPaste={(event) => {
+                // In one box several lines would run together.
+                const lines = linesOf(event.clipboardData.getData('text/plain'))
+                const [first] = lines
+                if (isBusy || first === undefined || lines.length < 2) return
+                event.preventDefault()
+                if (onLines !== null) {
+                  onLines(lines)
+                  return
+                }
+                const { selectionStart, selectionEnd } = event.currentTarget
+                const [from, to] = [selectionStart ?? value.length, selectionEnd ?? value.length]
+                onName(value.slice(0, from) + first + value.slice(to))
               }}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' || onlyNames) return
@@ -144,6 +160,7 @@ export function OptionsPage(props: OptionsPageProps): ReactElement {
       (typed) => {
         onWrite((now) => withName(now, item, typed, nameOf))
       },
+      null,
       onlyNames ? null : (
         <button
           type="button"
@@ -232,6 +249,9 @@ export function OptionsPage(props: OptionsPageProps): ReactElement {
                   ...now,
                   added: now.added.map((one) => (one.id === id ? { id, name: typed } : one)),
                 }))
+              },
+              (lines) => {
+                onWrite((now) => ({ ...now, added: withLines(now.added, id, lines, limit) }))
               },
               <button
                 type="button"
