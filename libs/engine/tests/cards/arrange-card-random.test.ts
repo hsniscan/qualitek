@@ -93,8 +93,9 @@ const settled = (value: unknown): unknown =>
 
 it('at random, what somebody does not see stays where it was, and nothing says that it is there', () => {
   const next = random(737)
+  const naming = random(739)
   const newId = newIds()
-  const count = { saved: 0, same: 0, untold: 0, homeless: 0, gone: 0, later: 0 }
+  const count = { saved: 0, same: 0, untold: 0, homeless: 0, gone: 0, later: 0, called: 0 }
   for (let round = 0; round < ROUNDS; round += 1) {
     const at = `round ${String(round)}`
     const fields = fieldsOf(next)
@@ -117,6 +118,12 @@ it('at random, what somebody does not see stays where it was, and nothing says t
     const design = designOf(definition, { by })
     const draft = draftOf(design)
     doSome(next, draft, design)
+    // the only box of a tab is given a name now and then: the tab may have none of its own
+    for (const { id, boxes } of draft.tabs) {
+      const [box, ...others] = boxes
+      if (id === 'general' || box === undefined || others.length > 0) continue
+      if (box.id !== null && !isOpen(box.id) && naming() < 0.5) box.label = `alone ${box.id}`
+    }
     const plan = planOf(definition, draft, by, newId)
 
     // the answer is the one of a definition that never had what is closed to them
@@ -139,6 +146,15 @@ it('at random, what somebody does not see stays where it was, and nothing says t
     const after = designOf(plan.definition, { by: arranger(plan.definition) })
     expect(shapeOf(draftOf(after).tabs), at).toEqual(shapeOf(draft.tabs))
     expect(after.hidden.map(({ name }) => name).toSorted(), at).toEqual(draft.hidden.toSorted())
+    // a tab is called what it was, whatever its boxes are called now, unless it was given a name
+    const isThere = (one: DraftCard['tabs'][number]): boolean => shapeOf([one]).length > 0
+    const tabsAfter = draftOf(after).tabs.flatMap((one, i) => (isThere(one) ? [after.tabs[i]] : []))
+    for (const [i, { id, label }] of draft.tabs.filter(isThere).entries()) {
+      if (id === null || label !== undefined) continue
+      count.called += 1
+      const own = design.tabs.find((one) => one.id === id)
+      expect(tabsAfter[i]?.label, `${at}, ${id}`).toEqual(own?.label)
+    }
     // every name is written once, and it can be taken back
     const now = layoutIn(plan.definition)
     const names = [
@@ -222,6 +238,7 @@ it('at random, what somebody does not see stays where it was, and nothing says t
   expect(count.homeless).toBeGreaterThan(ROUNDS * 0.05)
   expect(count.later).toBeGreaterThan(ROUNDS * 0.05)
   expect(count.gone).toBeGreaterThan(ROUNDS * 0.2)
+  expect(count.called).toBeGreaterThan(ROUNDS)
 })
 
 it('at random, the first arrangement is as if the ready card had been written before', () => {
