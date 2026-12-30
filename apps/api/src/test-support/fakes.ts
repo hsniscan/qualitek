@@ -80,6 +80,9 @@ export function scriptedProjectStore(over: Partial<ProjectStore> = {}): ProjectS
     myDeletedProjects: unexpected('myDeletedProjects'),
     deleteProject: unexpected('deleteProject'),
     restoreProject: unexpected('restoreProject'),
+    openDemo: unexpected('openDemo'),
+    markDemoReady: unexpected('markDemoReady'),
+    deleteDemo: unexpected('deleteDemo'),
     canCreateAccount: unexpected('canCreateAccount'),
     ...over,
   }
@@ -153,6 +156,7 @@ export function testAuthDeps(options: TestAppOptions = {}): AuthDeps {
 export const testProjectsDeps = (over: Partial<ProjectsDeps> = {}): ProjectsDeps => ({
   store: scriptedProjectStore(),
   runScope: unexpectedScope,
+  sample: null,
   ...over,
 })
 

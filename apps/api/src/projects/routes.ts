@@ -1,12 +1,13 @@
 // Company accounts and projects (decision 0011 §6): the project list, account and project
 // creation, reading one project, and what is registered from other files: deleting it and opening it
-// again (trash-routes.ts), installing its packages (install/), its roles (roles/), its people (people/)
-// and its records (records/). Every route needs a session.
+// again (trash-routes.ts), the demo project (demo/), installing its packages (install/), its roles
+// (roles/), its people (people/) and its records (records/). Every route needs a session.
 import { Hono, type Context } from 'hono'
-import type { AccountRole } from '@qualitek/db/query'
 import type { AuthStore } from '../auth/auth-store.ts'
 import { requireSession, type AuthEnv } from '../auth/routes.ts'
 import { cookieSettings } from '../auth/session-token.ts'
+import { DEMO_PLACE, demoRoutes } from '../demo/routes.ts'
+import type { Sample } from '../demo/sample.ts'
 import { fail, ok } from '../envelope.ts'
 import { withFieldErrors } from '../field-errors.ts'
 import type { Logger } from '../logger.ts'
@@ -19,19 +20,11 @@ import { projectPeopleRoutes } from '../people/project-routes.ts'
 import { readJsonObject } from '../request-body.ts'
 import { createAccessReader } from './access/access-reader.ts'
 import type { ProjectAccess } from './access/route-access.ts'
-import { isAccountOwner } from './account-owner.ts'
-import type { ChangeSlots } from './change-slots.ts'
+import { createChangeSlots, type ChangeSlots } from './change-slots.ts'
 import { parseId } from './ids.ts'
 import { installRoutes } from './install/routes.ts'
-import type {
-  AccountStatus,
-  MyAccount,
-  MyDeletedProject,
-  MyProject,
-  ProjectStore,
-  StoredAccount,
-  StoredProject,
-} from './project-store.ts'
+import { canCreateProject, projectList } from './project-list.ts'
+import type { ProjectStore, StoredAccount, StoredProject } from './project-store.ts'
 import { projectRoute, type ScopeRunner } from './project-route.ts'
 import { readProject, type BeforeRead } from './project-view.ts'
 import type { RateLimiter } from '../packages/rate-limit.ts'
@@ -46,6 +39,10 @@ export interface ProjectsDeps {
   readonly store: ProjectStore
   /** runInProjectScope on the application's Kysely instance. */
   readonly runScope: ScopeRunner
+  /** What a demo project is filled with (decision 0026 §5); null: none can be opened. */
+  readonly sample: Sample | null
+  /** Where demo projects wait to be filled, one after the other; the application makes its own when left out. */
+  readonly demoPlace?: ChangeSlots
   /** The requests one person may send to change roles; the application makes its own when left out. */
   readonly roleLimiter?: RateLimiter
   /** Of changes of the tables. */
@@ -60,66 +57,14 @@ interface RouteContext {
   readonly changes: ChangeSlots
 }
 
-const canCreateProject = (role: AccountRole | null, status: AccountStatus): boolean =>
-  isAccountOwner(role) && status === 'active'
-
-const projectListItem = (p: MyProject): object => ({
-  id: p.id,
-  name: p.name,
-  code: p.code,
-  timezone: p.timezone,
-  status: p.status,
-  setupPending: !p.hasDefinition,
-  createdAt: p.createdAt.toISOString(),
-})
-
-const deletedItem = (p: MyDeletedProject): object => ({
-  id: p.id,
-  accountId: p.accountId,
-  accountName: p.accountName,
-  name: p.name,
-  code: p.code,
-  timezone: p.timezone,
-  restoreUntil: p.restoreUntil.toISOString(),
-  canRestore: p.canRestore,
-})
-
-/** Accounts in the database's order, each with its projects in the database's order. */
-function projectList(
-  accounts: readonly MyAccount[],
-  projects: readonly MyProject[],
-  deleted: readonly MyDeletedProject[],
-  canCreateAccount: boolean,
-): object {
-  const byAccount = new Map<string, MyProject[]>(accounts.map((a) => [a.id, []]))
-  // A project whose account is missing from the first answer (a change between the two calls)
-  // is left out rather than shown without its account.
-  // One deleted between the two calls is a deleted one.
-  const gone = new Set(deleted.map(({ id }) => id))
-  for (const project of projects) {
-    if (!gone.has(project.id)) byAccount.get(project.accountId)?.push(project)
-  }
-  return {
-    canCreateAccount,
-    accounts: accounts.map((a) => ({
-      id: a.id,
-      name: a.name,
-      status: a.status,
-      role: a.role,
-      canCreateProject: canCreateProject(a.role, a.status),
-      projects: (byAccount.get(a.id) ?? []).map(projectListItem),
-    })),
-    deletedProjects: deleted.map(deletedItem),
-  }
-}
-
-const createdAccount = (a: StoredAccount): object => ({
+const createdAccount = (a: StoredAccount, hasSample: boolean): object => ({
   account: {
     id: a.id,
     name: a.name,
     status: a.status,
     role: 'owner',
     canCreateProject: canCreateProject('owner', a.status),
+    canOpenDemo: canCreateProject('owner', a.status) && hasSample,
     projects: [],
   },
 })
@@ -165,7 +110,8 @@ export function projectRoutes(
   logger: Logger,
 ): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
-  const { store } = deps
+  const { store, sample } = deps
+  const hasSample = sample !== null
   const { changes } = context
   const cookie = cookieSettings(context.appOrigin)
   const session = requireSession(context.sessions, cookie)
@@ -178,7 +124,7 @@ export function projectRoutes(
     const accounts = await store.myAccounts(tokenHash)
     const projects = await store.myProjects(tokenHash)
     const deleted = await store.myDeletedProjects(tokenHash)
-    return c.json(ok(projectList(accounts, projects, deleted, canCreateAccount)))
+    return c.json(ok(projectList(accounts, projects, deleted, { canCreateAccount, hasSample })))
   })
 
   app.post('/api/accounts', session, async (c) => {
@@ -198,7 +144,10 @@ export function projectRoutes(
       case 'created':
       case 'replayed':
         logger.info(`account ${result.outcome}`, { userId, accountId: result.account.id })
-        return c.json(ok(createdAccount(result.account)), result.outcome === 'created' ? 201 : 200)
+        return c.json(
+          ok(createdAccount(result.account, hasSample)),
+          result.outcome === 'created' ? 201 : 200,
+        )
       case 'not_authenticated':
         return c.json(fail('not_authenticated'), 401)
       case 'conflict':
@@ -255,6 +204,10 @@ export function projectRoutes(
 
   const reader = createAccessReader({ logger })
   const scoped = { sessions: context.sessions, cookie, runScope: deps.runScope, changes, reader }
+
+  const fill = { store, runScope: deps.runScope, reader, packages: context.packages, logger }
+  const place = deps.demoPlace ?? createChangeSlots(DEMO_PLACE)
+  demoRoutes(app, { ...fill, session, changes, sample, place })
 
   projectRoute<undefined, BeforeRead, undefined, ProjectAccess>(app, scoped, {
     method: 'get',

@@ -1,6 +1,6 @@
 // The account and project functions (0008_accounts_projects.sql, app_account_can_create of 0025, the
-// deletion of 0028) that run outside a project scope, called with parameterised queries only. Each call is its own autocommit statement on the
-// shared pool, never part of a wider transaction: the writing functions refuse to run outside
+// deletion of 0028, the demo project of 0037) that run outside a project scope, called with
+// parameterised queries only. Each call is its own autocommit statement on the shared pool, never part of a wider transaction: the writing functions refuse to run outside
 // READ COMMITTED (QK012) and must not join a caller's transaction. A row that breaks a function's
 // contract throws (the request then answers 500), never guessed into a result.
 import {
@@ -69,6 +69,25 @@ export type ProjectRestoreResult =
   | { readonly outcome: 'restored'; readonly codeDropped: boolean; readonly changed: boolean }
   | { readonly outcome: (typeof RESTORE_FAILURES)[number] }
 
+/** Of the demo project (0037); nothing was written. */
+export const DEMO_OPEN_FAILURES = [...TRASH_FAILURES, 'conflict', 'demo_cleaning'] as const
+export const DEMO_READY_OUTCOMES = [...TRASH_FAILURES, 'setup_pending', 'ready'] as const
+
+export type DemoOpenResult =
+  | {
+      /** demo_exists: another one is open in the account, and it is the project given here. */
+      readonly outcome: 'created' | 'replayed' | 'demo_exists'
+      readonly project: StoredProject
+      readonly demoReady: boolean
+      /** Whether this call deleted the one before. */
+      readonly replaced: boolean
+    }
+  | { readonly outcome: (typeof DEMO_OPEN_FAILURES)[number] }
+
+export type DemoDeleteResult =
+  | { readonly outcome: 'deleted'; readonly changed: boolean }
+  | { readonly outcome: (typeof TRASH_FAILURES)[number] }
+
 export interface MyAccount {
   readonly id: string
   readonly name: string
@@ -86,6 +105,9 @@ export interface MyProject {
   readonly status: ProjectStatus
   readonly hasDefinition: boolean
   readonly createdAt: Date
+  readonly isDemo: boolean
+  /** False while it is being filled; of an ordinary project always. */
+  readonly demoReady: boolean
 }
 
 /** A deleted project the person is told about while it can still be opened again. */
@@ -116,6 +138,13 @@ export interface ProjectCreateArgs {
   readonly timezone: string
 }
 
+export interface DemoOpenArgs extends Omit<ProjectCreateArgs, 'code'> {
+  /** The demo project this one takes the place of. */
+  readonly replaces: string | null
+  /** Which sample and which version of it. */
+  readonly sample: string
+}
+
 export interface ProjectTrashArgs {
   readonly tokenHash: Buffer
   readonly accountId: string
@@ -132,6 +161,11 @@ export interface ProjectStore {
   readonly createProject: (args: ProjectCreateArgs) => Promise<ProjectCreateResult>
   readonly deleteProject: (args: ProjectDeleteArgs) => Promise<ProjectDeleteResult>
   readonly restoreProject: (args: ProjectTrashArgs) => Promise<ProjectRestoreResult>
+  /** Deletes the one before and opens the new one, both or neither. */
+  readonly openDemo: (args: DemoOpenArgs) => Promise<DemoOpenResult>
+  /** Never inside a project scope: it locks the account first. */
+  readonly markDemoReady: (args: ProjectTrashArgs) => Promise<(typeof DEMO_READY_OUTCOMES)[number]>
+  readonly deleteDemo: (args: ProjectTrashArgs) => Promise<DemoDeleteResult>
   /** Ordered by name, then id, as the database orders them. Empty for an invalid session. */
   readonly myAccounts: (tokenHash: Buffer) => Promise<readonly MyAccount[]>
   /** Ordered by name, then id, as the database orders them. Empty for an invalid session. */
@@ -275,6 +309,36 @@ function projectDeleteResult(row: Row): ProjectDeleteResult {
   }
 }
 
+function demoOpenResult(row: Row, args: DemoOpenArgs): DemoOpenResult {
+  const fn = 'app_demo_project_open'
+  const r = reader(fn, row)
+  const failure = DEMO_OPEN_FAILURES.find((outcome) => outcome === row['outcome'])
+  if (failure !== undefined) return { outcome: failure }
+  const outcome = r.oneOf('outcome', [...STORED, 'demo_exists'])
+  const id = r.id('project_id')
+  return {
+    outcome,
+    project: {
+      id: outcome === 'demo_exists' ? id : sameId(id, args.id, fn),
+      accountId: args.accountId,
+      name: r.text('name'),
+      code: r.nullableText('code'),
+      timezone: r.text('timezone'),
+      status: r.oneOf('status', PROJECT_STATUSES),
+      createdAt: r.time('created_at'),
+    },
+    demoReady: r.flag('demo_ready'),
+    replaced: r.flag('replaced'),
+  }
+}
+
+function demoDeleteResult(row: Row): DemoDeleteResult {
+  const r = reader('app_demo_project_delete', row)
+  const failure = TRASH_FAILURES.find((outcome) => outcome === row['outcome'])
+  if (failure !== undefined) return { outcome: failure }
+  return { outcome: r.oneOf('outcome', ['deleted']), changed: r.flag('changed') }
+}
+
 function projectRestoreResult(row: Row): ProjectRestoreResult {
   const r = reader('app_project_restore', row)
   const failure = RESTORE_FAILURES.find((outcome) => outcome === row['outcome'])
@@ -321,6 +385,8 @@ function myProject(row: Row): MyProject {
     status: r.oneOf('status', PROJECT_STATUSES),
     hasDefinition: r.flag('has_definition'),
     createdAt: r.time('created_at'),
+    isDemo: r.flag('is_demo'),
+    demoReady: r.flag('demo_ready'),
   }
 }
 
@@ -359,6 +425,33 @@ export function createPgProjectStore(db: Queryable): ProjectStore {
       return projectRestoreResult(single(rows, 'app_project_restore'))
     },
 
+    openDemo: async (args) => {
+      const { tokenHash, accountId, id, replaces, name, timezone, sample } = args
+      const { rows } = await db.query<Row>(
+        'select outcome, project_id, name, code, timezone, status, created_at, demo_ready, ' +
+          'replaced from public.app_demo_project_open($1, $2, $3, $4, $5, $6, $7)',
+        [tokenHash, accountId, id, replaces, name, timezone, sample],
+      )
+      return demoOpenResult(single(rows, 'app_demo_project_open'), args)
+    },
+
+    markDemoReady: async ({ tokenHash, accountId, projectId }) => {
+      const fn = 'app_demo_project_ready'
+      const { rows } = await db.query<Row>(
+        'select outcome from public.app_demo_project_ready($1, $2, $3)',
+        [tokenHash, accountId, projectId],
+      )
+      return reader(fn, single(rows, fn)).oneOf('outcome', DEMO_READY_OUTCOMES)
+    },
+
+    deleteDemo: async ({ tokenHash, accountId, projectId }) => {
+      const { rows } = await db.query<Row>(
+        'select outcome, changed from public.app_demo_project_delete($1, $2, $3)',
+        [tokenHash, accountId, projectId],
+      )
+      return demoDeleteResult(single(rows, 'app_demo_project_delete'))
+    },
+
     myAccounts: async (tokenHash) => {
       const { rows } = await db.query<Row>(
         'select account_id, name, status, account_role from public.app_my_accounts($1)',
@@ -369,8 +462,8 @@ export function createPgProjectStore(db: Queryable): ProjectStore {
 
     myProjects: async (tokenHash) => {
       const { rows } = await db.query<Row>(
-        'select project_id, account_id, name, code, timezone, status, has_definition, created_at ' +
-          'from public.app_my_projects($1)',
+        'select project_id, account_id, name, code, timezone, status, has_definition, ' +
+          'created_at, is_demo, demo_ready from public.app_my_projects($1)',
         [tokenHash],
       )
       return rows.map(myProject)

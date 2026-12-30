@@ -200,6 +200,8 @@ describe('myAccounts and myProjects', () => {
         status: 'archived',
         has_definition: false,
         created_at: AT,
+        is_demo: true,
+        demo_ready: true,
       },
     ])
     await expect(createPgProjectStore(projects).myProjects(KEY)).resolves.toEqual([
@@ -212,11 +214,13 @@ describe('myAccounts and myProjects', () => {
         status: 'archived',
         hasDefinition: false,
         createdAt: AT,
+        isDemo: true,
+        demoReady: true,
       },
     ])
     expect(projects.calls[0]?.text).toBe(
-      'select project_id, account_id, name, code, timezone, status, has_definition, created_at ' +
-        'from public.app_my_projects($1)',
+      'select project_id, account_id, name, code, timezone, status, has_definition, ' +
+        'created_at, is_demo, demo_ready from public.app_my_projects($1)',
     )
   })
 
@@ -344,6 +348,43 @@ describe('canCreateAccount', () => {
   ])('throws on %s, never guesses', async (_label, rows) => {
     await expect(createPgProjectStore(fakeDb(rows)).canCreateAccount(KEY)).rejects.toThrow(
       'app_account_can_create',
+    )
+  })
+})
+
+describe('the demo project', () => {
+  const row = {
+    ...{ outcome: 'created', project_id: P, name: 'Deneme', code: 'DENEME', timezone: 'UTC' },
+    ...{ status: 'active', created_at: AT, demo_ready: false, replaced: true },
+  }
+  const args = {
+    ...{ tokenHash: KEY, id: P, accountId: A, name: 'Deneme', timezone: 'UTC' },
+    ...{ replaces: null, sample: 'made_up.1' },
+  }
+
+  it('is read as the database says, and the one that exists has its own id', async () => {
+    const other = { ...row, outcome: 'demo_exists', project_id: A }
+    const open = (one: object): Promise<unknown> =>
+      createPgProjectStore(fakeDb([one])).openDemo(args)
+    await expect(open(row)).resolves.toMatchObject({
+      ...{ outcome: 'created', demoReady: false, replaced: true, project: { id: P } },
+    })
+    await expect(open(other)).resolves.toMatchObject({ project: { id: A, accountId: A } })
+    await expect(open({ ...other, outcome: 'replayed' })).rejects.toThrow('another id')
+    await expect(open({ outcome: 'demo_cleaning' })).resolves.toEqual({ outcome: 'demo_cleaning' })
+    await expect(open({ outcome: 'elsewhere' })).rejects.toThrow('app_demo_project_open')
+  })
+
+  it('is ready or deleted only when the database says so', async () => {
+    const at = { tokenHash: KEY, accountId: A, projectId: P }
+    const store = (one: object): ReturnType<typeof createPgProjectStore> =>
+      createPgProjectStore(fakeDb([one]))
+    await expect(store({ outcome: 'setup_pending' }).markDemoReady(at)).resolves.toBe(
+      'setup_pending',
+    )
+    await expect(store({ outcome: 'locked' }).markDemoReady(at)).rejects.toThrow('malformed')
+    await expect(store({ outcome: 'deleted', changed: null }).deleteDemo(at)).rejects.toThrow(
+      'changed',
     )
   })
 })

@@ -169,6 +169,9 @@ const OUTSIDE: Readonly<Record<string, string>> = {
   'POST /api/accounts/:accountId/projects': BY_FUNCTION,
   'POST /api/accounts/:accountId/projects/:projectId/delete': BY_FUNCTION,
   'POST /api/accounts/:accountId/projects/:projectId/restore': BY_FUNCTION,
+  'POST /api/accounts/:accountId/demo':
+    'Its function asks who is calling; what is written into the project goes through its scope.',
+  'POST /api/accounts/:accountId/demo/:projectId/delete': BY_FUNCTION,
 }
 
 /**

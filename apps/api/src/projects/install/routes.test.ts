@@ -185,6 +185,8 @@ function fixture(options: Options = {}): Fixture {
             status: 'active' as const,
             hasDefinition: options.hasDefinition === true,
             createdAt: AT,
+            isDemo: false,
+            demoReady: false,
           }
           return Promise.resolve(options.visible === false ? [] : [project])
         },

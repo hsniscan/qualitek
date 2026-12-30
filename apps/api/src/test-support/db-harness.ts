@@ -89,7 +89,7 @@ export async function createDbHarness(scratch?: ScratchDatabase): Promise<DbHarn
           registrationEnabled: true,
           ...options.auth,
         },
-        projects: { store: projectStore, runScope, ...options.projects },
+        projects: { store: projectStore, runScope, sample: null, ...options.projects },
         people: { ...peopleStore, ...options.people },
         packages: options.packages ?? testPackagesDeps(),
         ...(options.changes === undefined ? {} : { changes: options.changes }),

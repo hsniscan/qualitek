@@ -76,6 +76,18 @@ function recorder(over: Partial<ProjectStore> = {}): { store: ProjectStore; rec:
       rec.calls.push('restoreProject')
       return inner.restoreProject(args)
     },
+    openDemo: (args) => {
+      rec.calls.push('openDemo')
+      return inner.openDemo(args)
+    },
+    markDemoReady: (args) => {
+      rec.calls.push('markDemoReady')
+      return inner.markDemoReady(args)
+    },
+    deleteDemo: (args) => {
+      rec.calls.push('deleteDemo')
+      return inner.deleteDemo(args)
+    },
     canCreateAccount: (hash) => {
       rec.calls.push('canCreateAccount')
       return inner.canCreateAccount(hash)
@@ -121,6 +133,8 @@ describe('every route needs a session', () => {
     ['POST', `/api/accounts/${A1}/projects`, projectBody],
     ['POST', `/api/accounts/${A1}/projects/${P1}/delete`, { name: 'Proje Bir' }],
     ['POST', `/api/accounts/${A1}/projects/${P1}/restore`, {}],
+    ['POST', `/api/accounts/${A1}/demo`, { id: P1, timezone: 'UTC', locale: 'tr' }],
+    ['POST', `/api/accounts/${A1}/demo/${P1}/delete`, {}],
     ['GET', `/api/projects/${P1}`, undefined],
     ['POST', `/api/projects/${P1}/install`, installBody],
     ['POST', `/api/projects/${P1}/install/revert`, revertBody],
@@ -161,6 +175,8 @@ describe('GET /api/projects', () => {
             status: 'archived',
             hasDefinition: true,
             createdAt: AT,
+            isDemo: false,
+            demoReady: false,
           },
           {
             id: P1,
@@ -171,6 +187,8 @@ describe('GET /api/projects', () => {
             status: 'active',
             hasDefinition: false,
             createdAt: AT,
+            isDemo: false,
+            demoReady: false,
           },
           // Deleted between the two calls: it is in the list of the deleted ones only.
           {
@@ -182,6 +200,8 @@ describe('GET /api/projects', () => {
             status: 'active',
             hasDefinition: true,
             createdAt: AT,
+            isDemo: false,
+            demoReady: false,
           },
         ]),
       myDeletedProjects: () =>
@@ -212,6 +232,7 @@ describe('GET /api/projects', () => {
             status: 'suspended',
             role: 'owner',
             canCreateProject: false,
+            canOpenDemo: false,
             projects: [],
           },
           {
@@ -220,6 +241,7 @@ describe('GET /api/projects', () => {
             status: 'active',
             role: null,
             canCreateProject: false,
+            canOpenDemo: false,
             projects: [
               {
                 id: P2,
@@ -229,6 +251,8 @@ describe('GET /api/projects', () => {
                 status: 'archived',
                 setupPending: false,
                 createdAt: '2026-12-21T10:00:00.000Z',
+                isDemo: false,
+                demoReady: false,
               },
             ],
           },
@@ -327,6 +351,7 @@ describe('POST /api/accounts', () => {
           status: 'active',
           role: 'owner',
           canCreateProject: true,
+          canOpenDemo: false,
           projects: [],
         },
       },
@@ -474,7 +499,8 @@ describe('POST /api/accounts/:accountId/projects', () => {
         Promise.resolve(
           outcome === 'replayed' ? { outcome, project: stored } : { outcome: outcome },
         ),
-      myProjects: () => Promise.resolve([{ ...stored, hasDefinition: false }]),
+      myProjects: () =>
+        Promise.resolve([{ ...stored, hasDefinition: false, isDemo: false, demoReady: false }]),
     })
     const res = await call(app, `/api/accounts/${A1}/projects`, {
       body: projectBody,

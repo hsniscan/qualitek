@@ -73,6 +73,8 @@ describe('acceptance (İş 3, first criterion): two users, two accounts, three p
       status: 'active',
       setupPending: true,
       createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/) as string,
+      isDemo: false,
+      demoReady: false,
     })
 
     const foreign = await getProject(app, u1, p3)
@@ -210,6 +212,7 @@ describe('creating accounts and projects', () => {
         status: 'active',
         role: 'owner',
         canCreateProject: true,
+        canOpenDemo: false,
         projects: [],
       },
     })

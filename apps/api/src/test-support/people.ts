@@ -150,6 +150,8 @@ const listedProject = {
   status: 'active',
   hasDefinition: true,
   createdAt: AT,
+  isDemo: false,
+  demoReady: false,
 } as const
 
 export interface PeopleFixture {
