@@ -12,7 +12,16 @@ import { runInProjectScope } from '../../src/scope.ts'
 import type { ProjectScope } from '../../src/scope.ts'
 import type { ScratchDatabase } from '../../src/testing/scratch.ts'
 import type { Kysely } from 'kysely'
-import { addProjectMember, projectCreate, projectDelete, projectRestore } from './accounts.ts'
+import {
+  addProjectMember,
+  demoDelete,
+  demoOpen,
+  demoReady,
+  newDemo,
+  projectCreate,
+  projectDelete,
+  projectRestore,
+} from './accounts.ts'
 import type { User } from './accounts.ts'
 import {
   install,
@@ -70,6 +79,8 @@ export interface LockScene {
   readonly guest: User
   readonly toAccept: Sent
   readonly toRevoke: Sent
+  /** The demo project of the account, installed; `at` is an ordinary one. */
+  readonly demo: string
 }
 
 export async function lockScene(app: pg.ClientBase, owner: pg.ClientBase): Promise<LockScene> {
@@ -78,7 +89,10 @@ export async function lockScene(app: pg.ClientBase, owner: pg.ClientBase): Promi
   const party = await newParty(app, at, 'client')
   const person = await memberOf(app, owner, at, { roles: ['viewer'], partyId: party })
   const toAccept = await sent(owner, at, { partyId: party })
+  const demo = await newDemo(app, at.boss, at.accountId)
+  await install(app, at.boss, { ...at, projectId: demo }, withTable(ROLES))
   return {
+    demo,
     at,
     rows,
     party,
@@ -108,6 +122,19 @@ export async function inSecondProject(
   return { ...s, at, party, member: await memberId(owner, at.projectId, s.person) }
 }
 
+/** The same people in the demo project of the account. */
+export async function inDemoProject(
+  app: pg.ClientBase,
+  owner: pg.ClientBase,
+  s: LockScene,
+): Promise<LockScene> {
+  const at = { ...s.at, projectId: s.demo }
+  const party = await newParty(app, at, 'client')
+  await addProjectMember(owner, at.projectId, s.person.id, ['viewer'])
+  await addProjectMember(owner, at.projectId, s.manager.id, ['lead'])
+  return { ...s, at, party, member: await memberId(owner, at.projectId, s.person) }
+}
+
 /** The strongest lock another connection would meet on a row. */
 export type RowLock = 'none' | 'key share' | 'share' | 'no key update' | 'update'
 
@@ -131,6 +158,8 @@ export interface LockPath {
   readonly turn: Turn
   /** On the second project of the account the person is in (inSecondProject), with its turn. */
   readonly secondProject?: RowLock
+  /** On the demo project of the account, with its turn. */
+  readonly demoProject?: RowLock
 }
 
 const people = (name: string, outcome: string, act: LockPath['act']): LockPath => ({
@@ -151,6 +180,11 @@ const onAccount = (name: string, outcome: string, act: LockPath['act']): LockPat
   account: 'no key update',
   project: 'none',
   turn: 'none',
+})
+
+const onDemo = (name: string, outcome: string, act: LockPath['act']): LockPath => ({
+  ...onAccount(name, outcome, act),
+  demoProject: 'no key update',
 })
 
 export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
@@ -406,6 +440,18 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
     project: 'no key update',
     turn: 'exclusive',
   },
+  'the demo project is started over': onDemo(
+    'app_demo_project_open',
+    'created',
+    (c, { at, demo }) =>
+      demoOpen(c, at.boss.token, at.accountId, { old: demo }).then((r) => r.outcome),
+  ),
+  'the demo project is ready': onDemo('app_demo_project_ready', 'ready', (c, { at, demo }) =>
+    demoReady(c, at.boss.token, at.accountId, demo),
+  ),
+  'the demo project is deleted': onDemo('app_demo_project_delete', 'deleted', (c, { at, demo }) =>
+    demoDelete(c, at.boss.token, at.accountId, demo).then((r) => r.outcome),
+  ),
 }
 
 /** One connection of the application role and the Kysely instance whose scopes run on it. */

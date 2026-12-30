@@ -40,6 +40,8 @@ export const TABLE_COLUMNS = {
     created_by: { type: 'uuid', nullable: false },
     deleted_at: { type: 'timestamp with time zone', nullable: true },
     deleted_by: { type: 'uuid', nullable: true },
+    demo_sample: { type: 'text', nullable: true },
+    demo_ready_at: { type: 'timestamp with time zone', nullable: true },
   },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, ColumnSpec>>>>
 

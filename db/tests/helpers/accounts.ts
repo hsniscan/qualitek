@@ -6,8 +6,8 @@ import type pg from 'pg'
 import { key32, register } from './auth.ts'
 
 /**
- * The five functions of 0008, the one of 0025 and the three of 0028 the application role may run, with
- * their identity arguments.
+ * The five functions of 0008, the one of 0025 and the three each of 0028 and 0037 the application role
+ * may run, with their identity arguments.
  */
 export const ACCOUNT_FUNCTIONS: Readonly<Record<string, string>> = {
   app_account_create: 'p_token_hash bytea, p_account_id uuid, p_name text',
@@ -21,6 +21,11 @@ export const ACCOUNT_FUNCTIONS: Readonly<Record<string, string>> = {
   app_project_delete: 'p_token_hash bytea, p_account_id uuid, p_project_id uuid, p_name text',
   app_project_restore: 'p_token_hash bytea, p_account_id uuid, p_project_id uuid',
   app_my_deleted_projects: 'p_token_hash bytea',
+  app_demo_project_open:
+    'p_token_hash bytea, p_account_id uuid, p_project_id uuid, p_old_project_id uuid, p_name text, ' +
+    'p_timezone text, p_sample text',
+  app_demo_project_ready: 'p_token_hash bytea, p_account_id uuid, p_project_id uuid',
+  app_demo_project_delete: 'p_token_hash bytea, p_account_id uuid, p_project_id uuid',
 }
 
 /** Private helpers of 0008, 0027 and 0028: neither the application nor PUBLIC may run them. */
@@ -256,6 +261,8 @@ export interface MyProject {
   readonly status: string
   readonly has_definition: boolean
   readonly created_at: Date
+  readonly is_demo: boolean
+  readonly demo_ready: boolean
 }
 
 export async function myProjects(
@@ -428,4 +435,126 @@ export async function deletedAgo(
     `update project set deleted_at = now() - $2::interval, deleted_by = created_by where id = $1`,
     [projectId, ago],
   )
+}
+
+/** The mark of a demo project and the only code it may have (0037). */
+export const DEMO_SAMPLE = 'sample_log.1'
+export const DEMO_CODE = 'DENEME'
+/** Deleted demo projects an account may have before their rows are removed. */
+export const DEMOS_WAITING = 3
+/** The mark of a project was changed (0037). */
+export const DEMO_MARK_FIXED = 'QK021'
+
+export interface DemoArgs {
+  readonly id?: string | null
+  /** The demo project to delete in the same step. */
+  readonly old?: string | null
+  readonly name?: string | null
+  readonly timezone?: string | null
+  readonly sample?: string | null
+}
+
+export interface DemoResult {
+  readonly outcome: string
+  readonly project_id: string | null
+  readonly name: string | null
+  readonly code: string | null
+  readonly timezone: string | null
+  readonly status: string | null
+  readonly created_at: Date | null
+  readonly demo_ready: boolean | null
+  readonly replaced: boolean | null
+}
+
+export async function demoOpen(
+  client: pg.ClientBase,
+  token: Buffer | null,
+  accountId: string | null,
+  a: DemoArgs = {},
+): Promise<DemoResult> {
+  const r = await client.query<DemoResult>(
+    'select * from app_demo_project_open($1, $2, $3, $4, $5, $6, $7)',
+    [
+      token,
+      accountId,
+      a.id === undefined ? randomUUID() : a.id,
+      a.old ?? null,
+      a.name === undefined ? 'Deneme Projesi' : a.name,
+      a.timezone === undefined ? 'Europe/Istanbul' : a.timezone,
+      a.sample === undefined ? DEMO_SAMPLE : a.sample,
+    ],
+  )
+  const row = r.rows[0]
+  if (r.rows.length !== 1 || row === undefined)
+    throw new Error('app_demo_project_open: not one row')
+  return row
+}
+
+/** Opens the demo project of the account and returns its id; fails the test if it is not opened. */
+export async function newDemo(
+  client: pg.ClientBase,
+  user: User,
+  accountId: string,
+  a: DemoArgs = {},
+): Promise<string> {
+  const r = await demoOpen(client, user.token, accountId, a)
+  if (r.outcome !== 'created' || r.project_id === null) throw new Error(`demo: ${r.outcome}`)
+  return r.project_id
+}
+
+/** A demo project written by the owner of the tables: open, or deleted this long ago. */
+export async function demoRow(
+  owner: pg.ClientBase,
+  userId: string,
+  accountId: string,
+  ago: string | null = null,
+): Promise<string> {
+  const id = randomUUID()
+  await owner.query(
+    `insert into project (id, account_id, name, timezone, created_by, demo_sample, deleted_at,
+                          deleted_by)
+     values ($1, $2, 'Deneme Projesi', 'Europe/Istanbul', $3, $4, now() - $5::interval,
+             case when $5 is not null then $3::uuid end)`,
+    [id, accountId, userId, DEMO_SAMPLE, ago],
+  )
+  return id
+}
+
+export async function demoReady(
+  client: pg.ClientBase,
+  token: Buffer | null,
+  accountId: string | null,
+  projectId: string | null,
+): Promise<string> {
+  const r = await client.query<{ outcome: string }>(
+    'select * from app_demo_project_ready($1, $2, $3)',
+    [token, accountId, projectId],
+  )
+  const row = r.rows[0]
+  if (r.rows.length !== 1 || row === undefined)
+    throw new Error('app_demo_project_ready: not one row')
+  return row.outcome
+}
+
+export interface DemoDeletion {
+  readonly outcome: string
+  readonly changed: boolean | null
+}
+
+export async function demoDelete(
+  client: pg.ClientBase,
+  token: Buffer | null,
+  accountId: string | null,
+  projectId: string | null,
+): Promise<DemoDeletion> {
+  const r = await client.query<DemoDeletion>('select * from app_demo_project_delete($1, $2, $3)', [
+    token,
+    accountId,
+    projectId,
+  ])
+  const row = r.rows[0]
+  if (r.rows.length !== 1 || row === undefined) {
+    throw new Error('app_demo_project_delete: not one row')
+  }
+  return row
 }

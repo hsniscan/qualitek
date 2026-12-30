@@ -13,6 +13,7 @@ import { pointAt } from './helpers/install.ts'
 import {
   LOCK_PATHS,
   gate,
+  inDemoProject,
   inSecondProject,
   lockScene,
   openLane,
@@ -31,6 +32,8 @@ let lanes: readonly [Lane, Lane] | undefined
 let scene: LockScene
 /** The same people in another project of the same account. */
 let second: LockScene
+/** And in its demo project. */
+let demo: LockScene
 
 const lane = (i: 0 | 1): Lane => {
   if (lanes === undefined) throw new Error('lanes not ready')
@@ -44,6 +47,8 @@ beforeAll(async () => {
   const app = await db.app()
   scene = await lockScene(app, owner)
   second = await inSecondProject(app, owner, scene)
+  // Of another account: taking a person out of the first one locks two projects, not three.
+  demo = await inDemoProject(app, owner, await lockScene(app, owner))
   await app.end()
   lanes = [await openLane(db), await openLane(db)]
 })
@@ -161,7 +166,13 @@ async function behind(stop: Stop, id: string, first: Step, next: Step): Promise<
 
 /** The locks of a path, as one word: paths with the same word are of one kind. */
 const kindOf = (path: LockPath): string =>
-  [path.account, path.turn, path.project, path.secondProject ?? 'none'].join(' / ')
+  [
+    path.account,
+    path.turn,
+    path.project,
+    path.secondProject ?? 'none',
+    path.demoProject ?? 'none',
+  ].join(' / ')
 
 /** The first path of every kind. */
 const KINDS: ReadonlySet<LockPath> = new Set(
@@ -197,9 +208,14 @@ const heldOn = async (table: 'account' | 'project', id: string): Promise<RowLock
 }
 
 /** The turns a path has, by project; one that has none has no other advisory lock either. */
-const turnsBy = (turn: Turn, inSecond: Turn = 'none'): Readonly<Record<string, Turn>> => ({
+const turnsBy = (
+  turn: Turn,
+  inSecond: Turn = 'none',
+  inDemo: Turn = 'none',
+): Readonly<Record<string, Turn>> => ({
   ...(turn === 'none' ? {} : { [scene.at.projectId]: turn }),
   ...(inSecond === 'none' ? {} : { [second.at.projectId]: inSecond }),
+  ...(inDemo === 'none' ? {} : { [scene.demo]: inDemo }),
 })
 
 describe('what each path holds', () => {
@@ -207,22 +223,34 @@ describe('what each path holds', () => {
     await heldOn('account', scene.at.accountId),
     await heldOn('project', scene.at.projectId),
     await heldOn('project', second.at.projectId),
+    await heldOn('project', scene.demo),
   ]
   const turns = (): Promise<Readonly<Record<string, string>>> =>
-    turnsOf(owner, lane(0).pid, [scene.at.projectId, second.at.projectId])
+    turnsOf(owner, lane(0).pid, [scene.at.projectId, second.at.projectId, scene.demo])
 
   it.each(PATHS)('%s', async (_name, path) => {
     const w = start(lane(0), here(path))
     await w.standsAt('act')
     // Only a route that writes records comes to its handler with the project locked.
-    expect(await held()).toEqual(['none', path.scope === 'record' ? 'share' : 'none', 'none'])
+    expect(await held()).toEqual([
+      'none',
+      path.scope === 'record' ? 'share' : 'none',
+      'none',
+      'none',
+    ])
     expect(await turns()).toEqual(turnsBy(path.scope === 'record' ? 'shared' : 'none'))
     w.act.open()
     await w.standsAt('end')
-    expect(await held()).toEqual([path.account, path.project, path.secondProject ?? 'none'])
+    expect(await held()).toEqual([
+      path.account,
+      path.project,
+      path.secondProject ?? 'none',
+      path.demoProject ?? 'none',
+    ])
     // The turn of every project whose row is locked, and no other.
     const inSecond = path.secondProject === undefined ? 'none' : path.turn
-    expect(await turns()).toEqual(turnsBy(path.turn, inSecond))
+    const inDemo = path.demoProject === undefined ? 'none' : 'exclusive'
+    expect(await turns()).toEqual(turnsBy(path.turn, inSecond, inDemo))
     w.end.open()
     expect(await w.result).toBe(path.outcome)
     // It ends with the transaction: the next request on this connection does not have it.
@@ -302,8 +330,9 @@ describe('waiting for the project, a path holds nothing below it', () => {
 describe('no deadlock', () => {
   it('the pairs hold every path with every kind of locking, in both orders', () => {
     // The table of decision 0011 §4 has five: a record, people and installations, taking a person
-    // out of the account, deleting a project and opening it again, and the account alone.
-    expect(KINDS.size).toBe(5)
+    // out of the account, deleting a project and opening it again, and the account alone; and the
+    // sixth is what is done to the demo project of the account (0037), which is another row.
+    expect(KINDS.size).toBe(6)
     for (const [name, path] of PATHS) {
       for (const kind of KINDS) {
         for (const [first, next] of [
@@ -355,6 +384,63 @@ describe('taking a person out of an account, which locks two projects', () => {
       }
     }
   })
+})
+
+// Everywhere above, what runs beside them is in an ordinary project of the account. Here it is in the
+// demo project that is started over, finished or deleted.
+describe('the demo project itself', () => {
+  const ON_DEMO = PATHS.filter(([, path]) => path.demoProject !== undefined)
+  const inIt = [
+    'a record is written',
+    'packages are installed',
+    'a member is taken out',
+    'a person is taken out of the account',
+    ...ON_DEMO.map(([name]) => name),
+  ]
+
+  it.each(ON_DEMO)(
+    '%s: waiting for the turn, it does not hold the project row',
+    async (_n, path) => {
+      await holder.query('begin')
+      await holder.query(STOP.turn, [demo.demo])
+      const w = start(lane(0), { path, at: demo })
+      w.act.open()
+      await w.standsAt('end')
+      const free = await holder.query('select 1 from project where id = $1 for update nowait', [
+        demo.demo,
+      ])
+      expect(free.rowCount).toBe(1)
+      await holder.query('rollback')
+      w.end.open()
+      expect(await w.result).toBe(path.outcome)
+    },
+  )
+
+  it.each(ON_DEMO.flatMap(([name]) => inIt.map((other) => [name, other] as const)))(
+    '%s, and %s, in either order',
+    async (name, other) => {
+      const [path, beside] = [LOCK_PATHS[name], LOCK_PATHS[other]]
+      if (path === undefined || beside === undefined) throw new Error('no such path')
+      const [a, b] = [
+        { path, at: demo },
+        { path: beside, at: demo },
+      ]
+      for (const [first, next] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        const both = [first.path.outcome, next.path.outcome]
+        expect(await sideBySide(first, next)).toEqual(both)
+        for (const [stop, id] of [
+          ['account', demo.at.accountId],
+          ['turn', demo.demo],
+          ['project', demo.demo],
+        ] as const) {
+          expect(await behind(stop, id, first, next), stop).toEqual(both)
+        }
+      }
+    },
+  )
 })
 
 // The scene above has a definition and members, so the two package paths end in a refusal there.

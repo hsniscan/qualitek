@@ -297,7 +297,7 @@ describe('catalog (group 7)', () => {
         where pronamespace = 'public'::regnamespace and proname = any($1::text[])`,
       [[...Object.keys(ACCOUNT_FUNCTIONS), ...Object.keys(ACCOUNT_HELPERS), 'qualitek_label_ok']],
     )
-    expect(r.rows).toHaveLength(17)
+    expect(r.rows).toHaveLength(20)
   })
 
   it('the writers are VOLATILE, the readers STABLE', async () => {
@@ -316,6 +316,9 @@ describe('catalog (group 7)', () => {
       app_project_delete: 'v',
       app_project_restore: 'v',
       app_my_deleted_projects: 's',
+      app_demo_project_open: 'v',
+      app_demo_project_ready: 'v',
+      app_demo_project_delete: 'v',
     })
   })
 
@@ -349,6 +352,8 @@ describe('catalog (group 7)', () => {
         'status',
         'has_definition',
         'created_at',
+        'is_demo',
+        'demo_ready',
       ],
       app_project_access: [
         'account_id',
@@ -373,6 +378,19 @@ describe('catalog (group 7)', () => {
         'restore_until',
         'can_restore',
       ],
+      app_demo_project_open: [
+        'outcome',
+        'project_id',
+        'name',
+        'code',
+        'timezone',
+        'status',
+        'created_at',
+        'demo_ready',
+        'replaced',
+      ],
+      app_demo_project_ready: ['outcome'],
+      app_demo_project_delete: ['outcome', 'changed'],
       // One boolean, no columns.
       app_account_can_create: [],
     })
@@ -391,7 +409,7 @@ describe('catalog (group 7)', () => {
         project:
           'id uuid, account_id uuid, name text, code text, timezone text, current_definition_id uuid, ' +
           'status text, trash_days int, created_at timestamptz, created_by uuid, ' +
-          'deleted_at timestamptz, deleted_by uuid',
+          'deleted_at timestamptz, deleted_by uuid, demo_sample text, demo_ready_at timestamptz',
         account_member:
           'id uuid, account_id uuid, user_id uuid, account_role text, created_at timestamptz, created_by uuid',
         project_member:
@@ -545,6 +563,7 @@ describe('app_my_projects returns exactly the predicate app_can_see_project (no 
           'account_member_user_idx',
           'project_account_code_key',
           'project_account_idx',
+          'project_live_demo_key',
           'project_member_user_idx',
         ],
       ],
@@ -554,6 +573,7 @@ describe('app_my_projects returns exactly the predicate app_can_see_project (no 
       'CREATE INDEX account_member_user_idx ON public.account_member USING btree (user_id)',
       'CREATE UNIQUE INDEX project_account_code_key ON public.project USING btree (account_id, code) WHERE ((code IS NOT NULL) AND (deleted_at IS NULL))',
       'CREATE INDEX project_account_idx ON public.project USING btree (account_id)',
+      'CREATE UNIQUE INDEX project_live_demo_key ON public.project USING btree (account_id) WHERE ((demo_sample IS NOT NULL) AND (deleted_at IS NULL))',
       'CREATE INDEX project_member_user_idx ON public.project_member USING btree (user_id) WHERE active',
     ])
   })
