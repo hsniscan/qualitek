@@ -17,6 +17,7 @@ import {
   planAddColumn,
   tableLayout,
   type Access,
+  type CompiledAccess,
   type NewColumn,
   type NewIds,
   type OpenColumn,
@@ -30,6 +31,7 @@ import { personOf } from '../roles/person.ts'
 import type { Entered, EnteredColumn } from './before-scope.ts'
 import { changeTable, type Prepared, type TableRequest } from './flow.ts'
 import type { AddInput, TableRevertInput } from './input.ts'
+import { keptFromGoingBack } from './options.ts'
 import { failureReply } from './outcomes.ts'
 import {
   fieldOf,
@@ -81,6 +83,7 @@ const DONE: Readonly<
 
 interface UndoAsked {
   readonly definition: JsonObject
+  readonly compiled: CompiledAccess
   readonly view: string
   /** The change that wrote the definition in force. */
   readonly writer: StoredChange | undefined
@@ -102,7 +105,7 @@ function lastOptions(
 async function undoOf(
   tx: ScopedDb,
   projectId: string,
-  { definition, view, writer }: UndoAsked,
+  { definition, compiled, view, writer }: UndoAsked,
 ): Promise<object | null> {
   if (writer === undefined || !isAppliedChange(writer)) return null
   const told = tableOf(writer)
@@ -116,7 +119,13 @@ async function undoOf(
   if (told.action === 'edit_options') {
     const added = lastOptions(definition, told, told.counts.added)
     const isUsed = added.length > 0 && (await isOptionUsed(tx, projectId, writer.id, added))
-    return { ...change, label, isUsed }
+    const isKept =
+      told.counts.opened > 0 &&
+      (await keptFromGoingBack(tx, {
+        ...{ projectId, compiled, definition, view, field: told.field },
+        previous: await readDocument(tx, projectId, writer.baseId),
+      })) !== null
+    return { ...change, label, isUsed, isKept }
   }
   return {
     ...change,
@@ -158,7 +167,9 @@ export const designHandler =
     const layout = tableLayout(definition, viewId, access.compiled, models(access))
     if (places === null || columns === null || layout === null) return failureReply('not_found')
     const writer = await findWriter(tx, projectId, baseVersionId)
-    const undo = await undoOf(tx, projectId, { definition, view: viewId, writer })
+    const undo = await undoOf(tx, projectId, {
+      ...{ definition, compiled: access.compiled, view: viewId, writer },
+    })
     const isOld = passesNoChange(baseVersionId, definition)
     const archived = archivedCount(definition, viewId, access.compiled)
     const lists = choiceLists(definition, viewId, access.compiled) ?? []
@@ -214,6 +225,7 @@ export const takeBack = (
   request: TableRequest,
   { patchId, ...place }: ChangePlace & { readonly patchId: string },
   check?: Prepared['check'],
+  compiled?: CompiledAccess,
 ): Promise<ProjectReply> => {
   const { tx, scope } = request
   const { projectId, definitionVersionId } = scope
@@ -251,6 +263,14 @@ export const takeBack = (
         },
         effect: null,
         ...(check === undefined ? {} : { check }),
+        ...(told.action !== 'edit_options' || compiled === undefined || view === undefined
+          ? {}
+          : {
+              checkRecords: () =>
+                keptFromGoingBack(tx, {
+                  ...{ projectId, compiled, definition, previous, view, field: told.field },
+                }),
+            }),
       }
     },
   })
@@ -263,6 +283,11 @@ export const tableRevertHandler =
     scope: ProjectScope,
     { id, patchId }: TableRevertInput,
     { tokenHash, startedAt }: Entered,
-    { params: { viewId: view } }: Asked,
+    { access: { compiled }, params: { viewId: view } }: Asked,
   ): Promise<ProjectReply> =>
-    takeBack({ tx, scope, tokenHash, logger, startedAt, id, confirmed: true }, { view, patchId })
+    takeBack(
+      { tx, scope, tokenHash, logger, startedAt, id, confirmed: true },
+      { view, patchId },
+      undefined,
+      compiled,
+    )
