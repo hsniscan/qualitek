@@ -35,6 +35,12 @@ function listsNaming(role: JsonValue, type: string, right: ColumnRight | undefin
   ]
 }
 
+/** Whether the lists of the role name the whole group of a field that is in one: 'sides' of 'sides.heat'. */
+const namesGroup = (list: JsonValue | undefined, type: string, field: string): boolean => {
+  const [group = '', part] = field.split('.')
+  return part !== undefined && strings(get(list, type)).includes(group)
+}
+
 /** The definition with the field written into its roles; `opened` says nothing of the house. */
 export function withRoles(
   definition: JsonObject,
@@ -43,14 +49,17 @@ export function withRoles(
 ): JsonObject {
   return entries(get(definition, 'roles')).reduce(
     (d, [id, role]) =>
-      listsNaming(role, type, opened.get(id)).reduce(
-        (all, list) =>
-          setIn(all, ['roles', id, list], {
-            ...(get(role, list) as JsonObject | undefined),
-            [type]: [...strings(get(get(role, list), type)), field],
-          }),
-        d,
-      ),
+      listsNaming(role, type, opened.get(id))
+        // a role that is shown the group is shown what is added to it
+        .filter((list) => list !== 'visible_fields' || !namesGroup(get(role, list), type, field))
+        .reduce(
+          (all, list) =>
+            setIn(all, ['roles', id, list], {
+              ...(get(role, list) as JsonObject | undefined),
+              [type]: [...strings(get(get(role, list), type)), field],
+            }),
+          d,
+        ),
     definition,
   )
 }
@@ -118,7 +127,8 @@ export function mayOpen(
   return new Map(
     readersOf(wide.definition, wide.compiled, at)
       .filter(({ role: { role } }) => isOutsideRole(wide.rightsOf(role).role))
-      .map(({ role: { role }, writes }) => [role, rights(role, writes)]),
+      // one the whole group is hidden from would not see it, whatever is opened
+      .map(({ role: { role }, sees, writes }) => [role, sees ? rights(role, writes) : []]),
   )
 }
 

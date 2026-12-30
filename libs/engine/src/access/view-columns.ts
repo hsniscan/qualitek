@@ -42,10 +42,23 @@ export function optionsOf(definition: JsonObject, list: string | undefined): rea
     })
 }
 
+const orderIn = (field: JsonValue | undefined): number => {
+  const order = get(field, 'order')
+  return typeof order === 'number' ? order : 0
+}
+
 /**
- * The columns of a group: item after item in the order of their list. The fields of a group have no order of their own
- * (the keys of a stored definition have none), so those of the summary come first as they are written, then the others
- * by id.
+ * The names of the fields of a group (`fields`): the keys of a stored definition have no order, so those it came with
+ * are by id, and those that were added in the project follow as they were added (decision 0031, 6b-5).
+ */
+export const groupFields = (fields: JsonValue | undefined): readonly string[] =>
+  entries(fields)
+    .toSorted(([a, one], [b, other]) => orderIn(one) - orderIn(other) || byText(a, b))
+    .map(([name]) => name)
+
+/**
+ * The columns of a group: item after item in the order of their list; those of the summary first as they are written,
+ * then the others in the order of groupFields.
  */
 export function groupColumns(
   definition: JsonObject,
@@ -59,8 +72,8 @@ export function groupColumns(
   const items = optionsOf(definition, isString(over) ? over : undefined).map(({ id }) => id)
   const fields = new Map(entries(get(get(def, group), 'fields')))
   const first = (summary ?? []).filter((name) => fields.has(name))
-  const rest = [...fields.keys()].filter((name) => !first.includes(name))
-  const names = [...first, ...rest.toSorted(byText)]
+  const rest = groupFields(get(get(def, group), 'fields')).filter((name) => !first.includes(name))
+  const names = [...first, ...rest]
   const isFor = (name: string, item: string): boolean => {
     const onlyFor = strings(get(fields.get(name), 'only_for'))
     return onlyFor.length === 0 || onlyFor.includes(item)

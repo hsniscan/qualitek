@@ -31,17 +31,14 @@ function checkSlotLabels(v: State, where: string, f: JsonObject): void {
     err(v, where, 'slot_labels_count', message)
   }
   for (const lang of arr(v.langs).filter(isString)) {
-    const groups = names.map(({ group }) => group?.[lang])
-    // a heading over two places that do not touch would stand twice, or over a place of another group
-    for (const group of repeated(groups.filter((g, i) => i === 0 || g !== groups[i - 1]))) {
-      const message = `the places of group '${group}' are not side by side`
-      err(v, `${where}.slot_labels`, 'slot_group_split', message)
-    }
     for (const name of repeated(names.map(({ full }) => full[lang])))
       err(v, `${where}.slot_labels`, 'slot_labels_same_name', `two places are called '${name}'`)
   }
-  names.slice(1).forEach((name, i) => {
-    checkSameGroups(v, `${where}.slot_labels`, i + 1, [names[i], name])
+  // any two may come to stand side by side: a new place has the last number, whatever group it is in
+  names.forEach((left, i) => {
+    names.slice(i + 1).forEach((right, j) => {
+      checkSameGroups(v, `${where}.slot_labels`, [i + 1, i + j + 2], [left, right])
+    })
   })
 }
 
@@ -49,16 +46,16 @@ function checkSlotLabels(v: State, where: string, f: JsonObject): void {
 function checkSameGroups(
   v: State,
   where: string,
-  place: number,
-  pair: readonly (PlaceName | undefined)[],
+  places: readonly [number, number],
+  pair: readonly [PlaceName, PlaceName],
 ): void {
   const langs = arr(v.langs).filter(isString)
-  const [left, right] = pair.map((name) => name?.group ?? {}) as [PlaceText, PlaceText]
+  const [left, right] = pair.map((name) => name.group ?? {}) as [PlaceText, PlaceText]
   if (langs.some((lang) => left[lang] === undefined || right[lang] === undefined)) return
   const one = langs.find((lang) => left[lang] === right[lang])
   const two = langs.find((lang) => left[lang] !== right[lang])
   if (one === undefined || two === undefined) return
-  const message = `places ${String(place)} and ${String(place + 1)} are in one group in '${one}' and in two in '${two}'`
+  const message = `places ${places.join(' and ')} are in one group in '${one}' and in two in '${two}'`
   err(v, where, 'slot_groups_differ', message)
 }
 

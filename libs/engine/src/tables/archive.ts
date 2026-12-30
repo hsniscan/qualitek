@@ -38,7 +38,7 @@ export interface ArchivePlan extends TablePatch {
 }
 
 /** A list with the entries that lead to the field. */
-interface Hit {
+export interface Hit {
   readonly list: ColumnList
   readonly entries: readonly Entry[]
   readonly isIt: (entry: Entry) => boolean
@@ -137,8 +137,7 @@ interface TakenOut {
   readonly kept: readonly RemovalPlace[]
 }
 /** Out of every list it can leave; where it cannot it stays, so that only that is wrong there. */
-function takenOut(definition: JsonObject, at: FieldOf): TakenOut {
-  const hits = hitsOf(definition, at)
+export function takenOut(definition: JsonObject, hits: readonly Hit[]): TakenOut {
   const asked = hits.map((hit) => ({ hit, why: keptIn(definition, hits, hit) }))
   const goes = asked.flatMap(({ hit, why }) => (why === null ? [hit] : []))
   const cut = goes.reduce(
@@ -199,7 +198,7 @@ function withArchive(definition: JsonObject, at: FieldOf, out: TakenOut): JsonOb
  * Each place once: the first says what is particular about it. What is wrong with a role then follows from one of the
  * others: nobody can do anything about it there.
  */
-function once(places: readonly RemovalPlace[]): readonly RemovalPlace[] {
+export function once(places: readonly RemovalPlace[]): readonly RemovalPlace[] {
   const each = places.filter(({ where }, i) => places.findIndex((one) => one.where === where) === i)
   const uses = each.filter(({ where }) => !where.startsWith('roles.'))
   return uses.length > 0 ? uses : each
@@ -214,7 +213,7 @@ export function planArchiveColumn(
   const found = ownColumn(definition, asked, compiled)
   if (!found.ok) return found
   const { at } = found
-  const out = takenOut(definition, at)
+  const out = takenOut(definition, hitsOf(definition, at))
   const done = finish(definition, withArchive(definition, at, out))
   if (!done.ok && done.code !== 'column_rejected') return done
   // that it cannot be in the archive is said of the field itself

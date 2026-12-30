@@ -102,14 +102,19 @@ export function entriesOf(definition: JsonObject, { place, use }: ColumnList): r
   return entries(value).map(([key, path]) => ({ key, name: str(path) ?? '' }))
 }
 
-/** Whether the path leads to the field, or through it to what it is called. */
+/** Whether the path leads to the field, or through it to what it is called; with an index: to that place of it. */
 export const leadsTo = (
   { steps }: Pick<AccessModel, 'steps'>,
   type: string,
   path: string,
-  at: { readonly type: string; readonly field: string },
+  at: { readonly type: string; readonly field: string; readonly index?: number },
 ): boolean =>
-  steps(type, path)?.some((step) => step.type === at.type && step.path === at.field) === true
+  steps(type, path)?.some(
+    (step) =>
+      step.type === at.type &&
+      step.path === at.field &&
+      (at.index === undefined || step.index === at.index),
+  ) === true
 
 /** The definition with the entries of the list that `keeps` says yes to. */
 export function withEntries(

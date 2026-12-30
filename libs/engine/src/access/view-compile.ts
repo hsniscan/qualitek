@@ -46,6 +46,8 @@ export interface TableColumn {
   readonly frozen: boolean
   /** Hidden from nobody: whoever sees it opens it on their own screen (decision 0031, 6b-6). */
   readonly startsHidden: boolean
+  /** As of Arrangeable: a field that was added to a group. */
+  readonly comesLast: boolean
   /** The part its value comes from. Of a path the last field: what is worked out leads to no other record. */
   readonly needs: Needs
   /** What an empty cell says ('All'); null: nothing. Not of a linked record, which may not be there at all. */
@@ -171,6 +173,7 @@ export function columnOf(
     summary,
     frozen,
     startsHidden: false,
+    comesLast: first.item !== null && get(defOf(ctx.definition, first), 'order') !== undefined,
     needs: fieldNeeds(last, defOf(ctx.definition, steps.at(-1) ?? first)),
     emptyLabel: rest.length > 0 ? null : textOf(get(defOf(ctx.definition, first), 'empty_label')),
     inNumber: null,
@@ -196,7 +199,7 @@ export function innerColumn(
     ...{ path: step.path, steps: [step], neverGiven: own.holds === 'unresolved', place: null },
     ...{ label, name: label, longLabel: label, longName: label, top: null },
     ...{ type: typeAtEnd(step.path, own), unit: own.unit, list: own.options, summary: null },
-    ...{ frozen: false, startsHidden: false, needs: fieldNeeds(own, def) },
+    ...{ frozen: false, startsHidden: false, comesLast: false, needs: fieldNeeds(own, def) },
     ...{ emptyLabel: textOf(get(def, 'empty_label')), inNumber: null },
   }
 }

@@ -4,7 +4,7 @@
  */
 import { schemaProblems } from '@qualitek/definition'
 import type { JsonObject, JsonValue } from '@qualitek/definition'
-import { get, isObject, isString } from '@qualitek/definition/json'
+import { get, has, isObject, isString } from '@qualitek/definition/json'
 import { looks } from './names.ts'
 import { invalid, refused } from './refusal.ts'
 import type { Refused } from './refusal.ts'
@@ -35,6 +35,10 @@ export type NewColumn =
     })
   /** A person of the project, or a party: neither says anything of whose the record is. */
   | (Wanted & { readonly type: 'user' | 'party' })
+
+type Placeless<C> = C extends unknown ? Omit<C, 'after'> : never
+/** Of a field of a group: it goes behind the others, wherever the group stands (group-field.ts). */
+export type WithoutPlace = Placeless<NewColumn>
 
 export interface AddColumn {
   /** The table it is added to. */
@@ -141,4 +145,15 @@ export function parseNewColumn(
   if (column.options === undefined) return { ok: true, column: { ...column, label } }
   const own = parseOptions(column.options)
   return own.ok ? { ok: true, column: { ...column, label, options: own.options } } : own
+}
+
+/** The same of a field that is added to a group, which has no place to say. */
+export function parseGroupField(
+  input: JsonValue,
+): { readonly ok: true; readonly column: WithoutPlace } | Refused {
+  if (has(input, 'after')) return invalid('$', 'additionalProperties')
+  const parsed = parseNewColumn(isObject(input) ? { ...input, after: '' } : input)
+  if (!parsed.ok) return parsed
+  const own = Object.entries(parsed.column).filter(([key]) => key !== 'after')
+  return { ok: true, column: Object.fromEntries(own) as unknown as WithoutPlace }
 }

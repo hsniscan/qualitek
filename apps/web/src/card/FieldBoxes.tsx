@@ -85,8 +85,9 @@ export function Places({
       <thead>
         {headings.every(({ name }) => name === '') ? null : (
           <tr>
-            {headings.map(({ id, name, span }) => (
-              <th key={id} scope="colgroup" colSpan={span}>
+            {headings.map(({ id, name, span }, at) => (
+              // the places of one group may stand apart: the same heading is there twice then
+              <th key={`${id} ${String(at)}`} scope="colgroup" colSpan={span}>
                 {name}
               </th>
             ))}

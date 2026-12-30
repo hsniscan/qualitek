@@ -8,6 +8,7 @@ import type { Label } from '../access/column-names.ts'
 import type { CompiledAccess } from '../access/types.ts'
 import type { CompiledTable, TableColumn } from '../access/view-compile.ts'
 import { entryName } from '../access/view-columns.ts'
+import { isGroupOpen } from './group-field.ts'
 import type { FieldOf } from './names.ts'
 import { inlineTable, inTableOrder, labelAt } from './places.ts'
 import { invalid, refused } from './refusal.ts'
@@ -34,6 +35,10 @@ export interface DesignColumn {
   readonly why?: FixedName
   /** Of a column that shows a field of a linked record: the table in which it is renamed, the first one of the menu. */
   readonly of?: Label
+  /** Of a place of a link of its own records: the field, whose places are changed together (planEditPlaces). */
+  readonly places?: string
+  /** Of the heading of a group: whether a field can be added to it (planAddGroupField). */
+  readonly group?: { readonly id: string; readonly isOpen: boolean }
 }
 
 const fieldsOf = (definition: JsonObject, type: string): JsonValue | undefined =>
@@ -58,6 +63,13 @@ function linkedField({ steps, place }: TableColumn): { type: string; field: stri
   const last = steps.at(-1)
   if (steps.length < 2 || place !== null || last?.item !== null || last.index !== null) return null
   return { type: last.type, field: last.path }
+}
+
+/** Of a column that is a place of a link of the table's own records: the field. */
+export function slotField({ recordType }: CompiledTable, { steps }: TableColumn): string | null {
+  const [step, ...beyond] = steps
+  const isIt = step?.type === recordType && step.index !== null && beyond.length === 0
+  return isIt ? step.path : null
 }
 
 function whyFixed(place: string, column: TableColumn | undefined): FixedName {
@@ -93,7 +105,18 @@ export function designColumns(
       const linked = column === undefined ? null : linkedField(column)
       const of = linked === null ? undefined : renamedIn(linked)
       const why = whyFixed(place, column)
-      return [{ field: null, place, label, why, ...(of === undefined ? {} : { of }) }]
+      const slots = column === undefined ? null : slotField(table, column)
+      const [head, group] = place.split(':')
+      return [
+        {
+          ...{ field: null, place, label, why },
+          ...(of === undefined ? {} : { of }),
+          ...(slots === null ? {} : { places: slots }),
+          ...(head !== 'group' || group === undefined
+            ? {}
+            : { group: { id: group, isOpen: isGroupOpen(definition, table.recordType, group) } }),
+        },
+      ]
     }
     const isCustom = get(get(fieldsOf(definition, table.recordType), place), 'custom') === true
     return [

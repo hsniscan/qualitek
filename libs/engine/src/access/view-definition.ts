@@ -43,6 +43,8 @@ export interface ViewColumn {
   readonly frozen?: true
   /** It starts hidden for everybody, and is opened by whoever wants it (decision 0031, 6b-6). */
   readonly hidden?: true
+  /** Where a person's own order does not name it, it is the last under its heading (decision 0031, 6b-5). */
+  readonly comesLast?: true
   /**
    * A part of the number people know the record by, whether this person writes it or not: rows that are pasted are
    * found by it (decision 0027 §2, §11). Every part is a column, or no column says this.
@@ -202,7 +204,7 @@ function shownColumn(
   { isNumbered, sharesPlace }: How,
 ): ViewColumn {
   const { path, top, type, unit, list, summary, emptyLabel, frozen, startsHidden } = column
-  const { needs, inNumber } = column
+  const { comesLast, needs, inNumber } = column
   const later = firstMissing([needs], person.runs)
   const mayAsk = later === null
   const asked = mayAsk && canAsk(person, path)
@@ -219,6 +221,7 @@ function shownColumn(
     ...(emptyLabel === null ? {} : { emptyLabel }),
     ...(frozen ? { frozen } : {}),
     ...(startsHidden ? { hidden: true } : {}),
+    ...(comesLast ? { comesLast } : {}),
     ...(isNumbered && inNumber !== null ? { key: true, keyPlace: inNumber.place } : {}),
     ...(isNumbered && inNumber?.optional === true ? { optional: true } : {}),
     ...(asked && !UNSORTED.includes(type) ? { sort: true } : {}),

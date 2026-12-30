@@ -6,6 +6,7 @@
 import { setIn } from '@qualitek/definition'
 import type { JsonObject } from '@qualitek/definition'
 import { get, strings } from '@qualitek/definition/json'
+import { inOneLine } from '../access/column-names.ts'
 import type { Label } from '../access/column-names.ts'
 import { isAlwaysNeeded, modelField } from '../access/field-rules.ts'
 import { compileAccess } from '../access/index.ts'
@@ -176,8 +177,19 @@ function movedIn(
   labelOf: (path: string) => Label,
   taken: readonly string[],
 ): readonly MovedColumn[] {
-  const nameOf = ({ id, group, columns }: ColumnBlock<TableColumn>): Label =>
-    group !== null && columns.length > 1 ? group : labelOf(id)
+  const isGroup = ({ group, columns }: ColumnBlock<TableColumn>): boolean =>
+    group !== null && columns.length > 1
+  const topOf = ({ columns: [first] }: ColumnBlock<TableColumn>): string | undefined =>
+    first?.top?.id
+  /** Two that stand apart under one heading are told apart by what is in them. */
+  const nameOf = (block: ColumnBlock<TableColumn>): Label => {
+    const { id, group, columns } = block
+    if (group === null || !isGroup(block)) return labelOf(id)
+    const isAlone = after.every(
+      (one) => one.id === id || !isGroup(one) || topOf(one) !== topOf(block),
+    )
+    return isAlone ? group : inOneLine([group, ...columns.map(({ label }) => label)])
+  }
   const ids = (blocks: readonly ColumnBlock<TableColumn>[]): readonly string[] =>
     blocks.map(({ id }) => id)
   const moved = new Set(fewestMoved(ids(before), ids(after), taken))

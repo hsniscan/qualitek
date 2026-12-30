@@ -3,7 +3,7 @@
  * there were on the day it was saved. One that was added since stands to the right of what it was put beside; what was
  * taken away since keeps its place, so that nothing beside it moves and it finds its place again.
  */
-import { blocksOf, inOrder, isFrozen, placesIn } from './blocks.ts'
+import { blocksOf, inOrder, isFrozen, placesIn, underHeading } from './blocks.ts'
 import type { Arrangeable, ColumnBlock } from './blocks.ts'
 
 /** One entry of the lists a view is written with, from the left. */
@@ -46,7 +46,7 @@ export function sharedOrder(
   )
   const blocks = blocksOf(items).map((block) => ({
     ...block,
-    columns: inOrder(block.columns, placeOf),
+    columns: underHeading(block.columns, placeOf),
   }))
   const entryOf = new Map(items.map(({ path, entry }) => [path, entry]))
 

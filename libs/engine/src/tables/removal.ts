@@ -119,12 +119,16 @@ const formulas = (definition: JsonObject, isIt: IsIt): readonly string[] =>
     return isRead ? [`metrics.${id}.formula`] : []
   })
 
-/** What the validator does not say when the field is gone. */
-export function usedUnseen(definition: JsonObject, at: FieldOf): readonly RemovalPlace[] {
+/** What the validator does not say when the field is gone, or with an index that place of it. */
+export function usedUnseen(
+  definition: JsonObject,
+  at: FieldOf & { readonly index?: number },
+): readonly RemovalPlace[] {
   const model = accessModel(definition)
+  const name = at.index === undefined ? at.field : `${at.field}[${String(at.index)}]`
   const isIt: IsIt = (type, path) =>
     // of records nobody can tell, the name alone has to do
-    type === '' ? path.split('.').includes(at.field) : leadsTo(model, type, path, at)
+    type === '' ? path.split('.').includes(name) : leadsTo(model, type, path, at)
   return [dashboards, recipients, formulas]
     .flatMap((asked) => asked(definition, isIt))
     .map((where) => ({ kind: kindOf(definition, where), where }))

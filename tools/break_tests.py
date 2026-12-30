@@ -18,7 +18,7 @@ from access_tests import run_access_cases
 from break_archived import ARCHIVED_EXPECT, ok_archived
 from break_card_layout import CARD_LAYOUT_EXPECT, ok_card_layout
 from break_cell_entry import CELL_ENTRY_EXPECT, ok_cell_entry, ok_new_row_from
-from break_custom_lists import CUSTOM_LIST_EXPECT, ok_custom_list
+from break_custom_lists import CUSTOM_LIST_EXPECT, ok_custom_list, ok_group_order
 from break_layout import LAYOUT_EXPECT, ok_layout
 from break_lists import LIST_EXPECT, ok_list_filters
 from break_rule_table import RULE_TABLE_EXPECT, ok_rule_table
@@ -626,7 +626,7 @@ def l21_slot_group_language(d):
     return "the group of the first place of weld.welders has no Turkish name"
 
 
-def l22_slot_group_split(d):
+def ok_slot_group_apart(d):  # positive: a new place has the last number, whatever group it is in
     root = {"group": {"tr": "Kok", "en": "Root"}}
     d["record_types"]["weld"]["fields"]["welders"]["slot_labels"] = [
         {**(root if i in (0, 2) else {}), **n} for i, n in enumerate(names_of(1, 2, 3, 4))]
@@ -657,7 +657,7 @@ def l26_slot_labels_same_name_in_english(d):
     return "the first and the last place of weld.welders have the same name, only in English"
 
 
-def l27_slot_group_split_in_english(d):
+def l27_slot_groups_differ_apart(d):
     groups = [{"tr": "A", "en": "Root"}, {"tr": "B", "en": "Fill"}, {"tr": "C", "en": "Root"}, {"tr": "D", "en": "Cap"}]
     d["record_types"]["weld"]["fields"]["welders"]["slot_labels"] = [
         {"group": g, **n} for g, n in zip(groups, names_of(1, 2, 3, 4))]
@@ -740,9 +740,9 @@ def ok_sod_members(d):  # positive: the same step with two qc engineers
     return "punch raise with two qc engineers and one member in every other role"
 
 
-POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots, ok_places, ok_view_description, ok_rule_table,
+POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots, ok_places, ok_slot_group_apart, ok_view_description, ok_rule_table,
             ok_list_filters, ok_cell_entry, ok_new_row_from, ok_archived, ok_layout,
-            ok_custom_list, ok_card_layout]
+            ok_custom_list, ok_group_order, ok_card_layout]
 
 DEF_EXPECT: dict[Callable, str] = {
     b1: "textt", b2: "piping_klass", b3: "no existing role can approve", b4: "cyclic rollup", b5: "weld_log_grid_v2",
@@ -840,7 +840,6 @@ DEF_EXPECT: dict[Callable, str] = {
     l18_slot_labels_count: "record_types.weld.fields.welders: 'slot_labels' has 3 names for 4 places",
     l19_slot_labels_language: "$.record_types.weld.fields.welders.slot_labels[1].label: missing label language(s) ['en']",
     l21_slot_group_language: "$.record_types.weld.fields.welders.slot_labels[0].group: missing label language(s) ['tr']",
-    l22_slot_group_split: "record_types.weld.fields.welders.slot_labels: the places of group 'Kok' are not side by side",
     l23_slot_labels_same_name: "record_types.weld.fields.welders.slot_labels: two places are called 'Kok, 2. sira'",
     m1_view_description_too_long: "views/weld_log_grid/description/tr:",
     m2_view_description_language: "$.views.weld_log_grid.description: missing label language(s) ['en']",
@@ -848,7 +847,7 @@ DEF_EXPECT: dict[Callable, str] = {
     l24_place_of_reverse_hop: "views.iso_grid.columns: index [0] used on 'weld' which is not a many-link",
     l25_place_of_children: "views.task_grid.columns: index [0] used on 'children' which is not a many-link",
     l26_slot_labels_same_name_in_english: "record_types.weld.fields.welders.slot_labels: two places are called 'Place 1'",
-    l27_slot_group_split_in_english: "record_types.weld.fields.welders.slot_labels: the places of group 'Root' are not side by side",
+    l27_slot_groups_differ_apart: "record_types.weld.fields.welders.slot_labels: places 1 and 3 are in one group in 'en' and in two in 'tr'",
     l28_slot_groups_differ: "record_types.weld.fields.welders.slot_labels: places 2 and 3 are in one group in 'en' and in two in 'tr'",
     l29_import_place_twice: "imports.subcon_weld_update.columns: place 'welders[0]' is listed twice",
     l30_import_place_beside_whole: "imports.subcon_weld_update.columns: 'welders' is listed both as a whole and by place ('welders[0]')",

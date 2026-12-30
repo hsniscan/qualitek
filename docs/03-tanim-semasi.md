@@ -230,7 +230,7 @@ Kayıt türü bir tablodur; alanları aşağıdaki tiplerden biridir (tasarım s
 
 Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visible_when` (koşul), `editable_by` (roller), `help`, `empty_label`. `default` sabit bir değerdir: `settings.` ile başlayan varsayılanı doğrulayıcı reddeder (`default_is_setting`).
 
-**Projede eklenen alan.** `"custom": true`, alanın bir paketten gelmediğini, tabloyu düzenleyen kişinin eklediğini söyler (karar 0031 §3). Program yazar. Paket dosyasında yer alamaz: birleştirme (`tools/compose.py` ve TypeScript karşılığı) reddeder. Baştan açılan rolde böyle alan gizli başlar.
+**Projede eklenen alan.** `"custom": true`, alanın bir paketten gelmediğini, tabloyu düzenleyen kişinin eklediğini söyler (karar 0031 §3). Program yazar. Paket dosyasında yer alamaz: birleştirme (`tools/compose.py` ve TypeScript karşılığı) reddeder. Baştan açılan rolde böyle alan gizli başlar. Alan grubuna eklenen alan ayrıca `"order": 1` gibi bir sıra taşır (6b-5): grubun kendi alanlarından sonra, küçük sayı önce gelir. `order` yalnız `custom` alanda ve yalnız alan grubunun içinde yazılır.
 
 **Kaldırılan alan.** Tabloyu düzenleyen kişi bir sütunu kaldırınca alan `fields` içinden türün `archived_fields` bölümüne taşınır (karar 0031 §9). Kayıtlardaki değerleri yerinde kalır; program için alan artık yoktur: yetki, görünüm, menü ve kayıt modeli bu bölümü okumaz. Bölüm yalnız geri getirmek içindir:
 
@@ -368,7 +368,7 @@ Doğrulayıcının kuralları (iki dilde aynı):
 | `alan[i]` içinde `i`, `max` değerinden küçüktür | Olmayan yer |
 | Alan grubunun öğesi, `children` ve ters geçiş yer numarası almaz (`rt[0].result`, `weld[0].iso`) | Orada sayılacak bağlantı yoktur |
 | `slot_labels` yalnız `slots` ile yazılır, sayısı `max` kadardır, iki yer aynı adı taşımaz | Adsız ya da ayırt edilemeyen yer |
-| `slot_labels` içinde aynı `group` yan yana durur; yan yana iki yer ya bütün dillerde aynı gruptadır ya hiçbirinde | Araya başka yer girince başlık bölünürdü; "Kök" ile "Kapak"ın ikisi de İngilizcede "Root" olsaydı dört sütun tek başlık altında toplanırdı |
+| `slot_labels` içinde herhangi iki yer ya bütün dillerde aynı gruptadır ya hiçbirinde; aynı grubun yerleri yan yana numaralı olmak zorunda değildir | "Kök" ile "Kapak"ın ikisi de İngilizcede "Root" olsaydı dört sütun tek başlık altında toplanırdı; projede eklenen yer hep son numarayı alır, "Kök"e üçüncü yer başka türlü eklenemezdi |
 
 **Bağın hücresi.** Bir bağ, hedefini anahtarıyla gösterir ve yazılan metin hedefin anahtarında aranır (karar 0019). Bu yüzden bir türün anahtarı sahada söylenen numara olmalıdır: kaynakçının anahtarı `welder_no` alanıdır ve hücrede "K-014" yazar. `welders[0]` bağın kendisidir, hücresi yazılır; ötesini okuyan sütun (`welders[0].name`) yalnız okunur.
 

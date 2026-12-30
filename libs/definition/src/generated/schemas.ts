@@ -762,6 +762,12 @@ export const definitionSchema: JsonObject = {
           description:
             'The field was added in the project and came with no package (decision 0031 §3): a role made from nothing does not see it at first. A package cannot carry it.',
         },
+        order: {
+          type: 'integer',
+          minimum: 1,
+          description:
+            "The place of a field that was added in the project to a field group (decision 0031, 6b-5): after the fields the group came with, the smallest first. Only beside 'custom' and only inside a field group.",
+        },
         required: { type: 'boolean' },
         default: {},
         visible_when: { $ref: '#/$defs/condition' },
@@ -814,7 +820,7 @@ export const definitionSchema: JsonObject = {
     },
     slot_label: {
       description:
-        "The name of one place. With 'group' the heading of its column has two lines, the group over the name; where there is one line both are written ('Root, Welder 1'). The places of a group stand side by side.",
+        "The name of one place. With 'group' the heading of its column has two lines, the group over the name; where there is one line both are written ('Root, Welder 1'). The places of a group need not stand side by side; two places are in one group in every language or in none.",
       type: 'object',
       required: ['label'],
       properties: { group: { $ref: '#/$defs/label' }, label: { $ref: '#/$defs/label' } },

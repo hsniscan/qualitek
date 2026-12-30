@@ -44,6 +44,11 @@ export function checkField(
   }
   checkRoleList(v, `${where}.editable_by`, get(f, 'editable_by'))
   checkOnlyFor(v, where, f, group)
+  if (has(f, 'order') && (group === undefined || get(f, 'custom') !== true)) {
+    const message =
+      "'order' is only for a field added in the project ('custom') inside a field group"
+    err(v, where, 'order_not_in_group', message)
+  }
   if (truthy(get(f, 'visible_when'))) {
     if (group !== undefined)
       checkGroupCondition(v, `${where}.visible_when`, get(f, 'visible_when'), rt, group)

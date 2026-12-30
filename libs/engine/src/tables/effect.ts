@@ -28,10 +28,9 @@ export interface OutsideRole extends NamedRole {
   readonly gets: ColumnRight | 'nothing'
 }
 
-export interface ColumnEffect {
+/** Who gets a field that is added, and what reads the table. */
+export interface AddedEffect {
   readonly table: Label
-  /** What it stands to the right of. */
-  readonly after: Label
   /** Of the roles that read these records, by what becomes of the column. Whoever writes it sees it too. */
   readonly sees: readonly NamedRole[]
   readonly writes: readonly NamedRole[]
@@ -40,6 +39,10 @@ export interface ColumnEffect {
   readonly outside: readonly OutsideRole[]
   /** Rules read the rows of this table: they do not look at the new column. */
   readonly isRuleTable: boolean
+}
+export interface ColumnEffect extends AddedEffect {
+  /** What it stands to the right of. */
+  readonly after: Label
 }
 
 export interface Reader {
@@ -65,7 +68,7 @@ export const readersOf = (
 
 interface Added {
   readonly table: CompiledTable
-  readonly after: Label
+  /** As the lists of the roles name it: of one in a group with the group. */
   readonly field: string
   readonly compiled: CompiledAccess
   /** What the person can give a role (mayOpen). */
@@ -73,10 +76,10 @@ interface Added {
 }
 
 /** `definition`: with the column; `compiled` is of it. */
-export function columnEffect(
+export function addedEffect(
   definition: JsonObject,
-  { table, after, field, compiled, mayOf }: Added,
-): ColumnEffect {
+  { table, field, compiled, mayOf }: Added,
+): AddedEffect {
   const readers = readersOf(definition, compiled, { type: table.recordType, field })
   const those = (is: (one: Reader) => boolean): readonly NamedRole[] =>
     readers.filter(is).map(({ role }) => role)
@@ -89,7 +92,6 @@ export function columnEffect(
   })
   return {
     table: table.label,
-    after,
     sees: those(({ sees }) => sees),
     writes: those(({ writes }) => writes),
     hidden: those(({ sees }) => !sees),

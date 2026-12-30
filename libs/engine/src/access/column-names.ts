@@ -3,7 +3,7 @@
  * where the column stands alone. The names are those of the definition; for the fields the engine adds, which have none
  * there, the words are kept here in both languages.
  */
-import { placeNames } from '@qualitek/definition'
+import { jsonEqual, placeNames } from '@qualitek/definition'
 import type { AccessStep, JsonObject, JsonValue } from '@qualitek/definition'
 import { arr, entries, get, isString, str } from '@qualitek/definition/json'
 
@@ -174,11 +174,8 @@ export function stepNames(definition: JsonObject): (step: AccessStep) => StepNam
     if (place === undefined) return null
     const { group, label, full } = place
     if (group === null) return { label, full, top: null }
-    // all places of a group stand side by side, so the first of them stands for it
-    const same = JSON.stringify(entries(group))
-    const first = places.findIndex(
-      (one) => one.group && JSON.stringify(entries(one.group)) === same,
-    )
+    // the first place of the group stands for it, wherever the others are
+    const first = places.findIndex((one) => one.group !== null && jsonEqual(one.group, group))
     return { label, full, top: { id: `${field}#${String(first)}`, label: group } }
   }
   return (step) => {

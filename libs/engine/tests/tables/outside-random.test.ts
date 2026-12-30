@@ -8,10 +8,11 @@ import {
   compileAccess,
   isOutdated,
   isOutsideRole,
+  planAddGroupField,
   planEditOptions,
   planRenameColumn,
 } from '../../src/index.ts'
-import type { NewColumn, OutsideRole } from '../../src/index.ts'
+import type { NewColumn, OutsideRole, WithoutPlace } from '../../src/index.ts'
 import type { CardDefinition } from '../../src/cards/index.ts'
 import { shuffled } from '../arrange/support.ts'
 import { random } from '../db/random-world.ts'
@@ -21,13 +22,16 @@ import { named } from '../view-fixture.ts'
 import {
   accessOf,
   added,
+  COLUMN,
   compiled,
   everythingToldTo,
   FIELD,
   gone,
+  idsOf,
   JOINTS,
   LIST,
   OTHER_FIELD,
+  OWNER,
   returned,
   withoutField,
 } from './support.ts'
@@ -159,6 +163,49 @@ describe('roles at random on the made-up table', () => {
     }
     expect(compared).toBeGreaterThan(ROUNDS)
     expect(refused).toBeLessThan(ROUNDS / 2)
+  }, 120_000)
+
+  it('are told nothing of a field that is added to a group (6b-5)', () => {
+    const [next, layouts] = [random(650), random(651)]
+    let compared = 0
+    for (let round = 0; round < ROUNDS; round += 1) {
+      // now and then the whole group stands in the lists of the role
+      const withGroup = (one: object): object => {
+        const list = pick(next, ['visible_fields', 'hidden_fields', 'readonly_fields', 'none'])
+        const fields = (one as Record<string, { joint?: readonly string[] } | undefined>)[list]
+        if (fields?.joint === undefined) return one
+        return { ...one, [list]: { joint: [...fields.joint, 'sides'] } }
+      }
+      const base = change(
+        arranged(JOINTS, layouts),
+        ...['one', 'two'].map((id) => ({ at: ['roles', id], set: withGroup(outsider(next)) })),
+      )
+      if (isOutdated(base)) continue
+      const at = `round ${String(round)}: ${JSON.stringify(get(base['roles'], 'one'))}`
+      const { label } = COLUMN
+      const column = { label, ...pick(next, COLUMNS) } as WithoutPlace
+      const plan = planAddGroupField(
+        base,
+        { view: 'joints', group: 'sides', column },
+        idsOf(FIELD),
+        OWNER,
+      )
+      if (!plan.ok) throw new Error(`${at} ${plan.code}`)
+      const [without, other] = [compiled(base), compiled(plan.definition)]
+      const values = { zone: 'north', 'sides.heat': 'H1', [`sides.${FIELD}`]: 'SECRET' }
+      const sides = { left: { heat: 'H1', [FIELD]: 'SECRET' } }
+      /** A group is written field by field (askedOf); that it can be written as one says nothing to anybody. */
+      const say = (one: typeof without, roles: readonly string[]): readonly unknown[] => {
+        const told = everythingToldTo(one, roles, 'joint', values)
+        const read = JSON.parse(everythingToldTo(one, roles, 'joint', { sides })) as JsonObject
+        return [told.replaceAll(/(?<="writable":\[[^\]]*)"sides",/gu, ''), read['record']]
+      }
+      for (const roles of [['one'], ['two'], ['one', 'two']]) {
+        expect(say(other, roles), at).toEqual(say(without, roles))
+        compared += 1
+      }
+    }
+    expect(compared).toBeGreaterThan(ROUNDS)
   }, 120_000)
 
   it('are told nothing of the options of a column they do not see, whatever becomes of them', () => {
