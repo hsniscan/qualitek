@@ -14,7 +14,7 @@ import {
 import type { AuthEnv } from '../auth/routes.ts'
 import type { Logger } from '../logger.ts'
 import { createAtOnce } from '../projects/at-once.ts'
-import { createChangeSlots, type ChangeSlotLimits } from '../projects/change-slots.ts'
+import type { ChangeSlotLimits, ChangeSlots } from '../projects/change-slots.ts'
 import { parseId } from '../projects/ids.ts'
 import {
   projectRoute,
@@ -63,9 +63,10 @@ export const BATCHES_AT_ONCE = 1
 /**
  * Requests of all people together that write many, of the ten connections of the pool; the others wait
  * in memory (decision 0018 §4). Ten of them left no connection for the other companies. Whatever else
- * writes many takes one of these too. One of a person waits, because no more than one gets here.
+ * writes many takes one of these too. Two of a person may wait: the one request that gets here and a part of
+ * the demo project they open (decision 0026 §5).
  */
-export const BATCH_SLOTS: ChangeSlotLimits = { slots: 4, queuePerPerson: 1, waitMs: 5000 }
+export const BATCH_SLOTS: ChangeSlotLimits = { slots: 4, queuePerPerson: 2, waitMs: 5000 }
 
 type Written = Extract<Wrote, { readonly outcome: 'written' }>
 type Replayed = Extract<Wrote, { readonly outcome: 'replayed' }>
@@ -289,11 +290,10 @@ function operationParams({ path }: RawParams): Validated<OneOperation> {
 export function recordWriteRoutes(
   app: Hono<AuthEnv>,
   scoped: ProjectRouteDeps,
-  { logger }: { readonly logger: Logger },
+  { logger, allBatches }: { readonly logger: Logger; readonly allBatches: ChangeSlots },
 ): void {
   const deps = { ...scoped, records: recordWriteFunctions }
   const [writes, batches] = [createAtOnce(WRITES_AT_ONCE), createAtOnce(BATCHES_AT_ONCE)]
-  const allBatches = createChangeSlots(BATCH_SLOTS)
   fillApplyRoute(app, scoped, { logger, atOnce: batches, inAll: allBatches })
 
   projectRoute<RecordWriteFunctions, WriteInput, undefined, OneType, 'create'>(app, deps, {

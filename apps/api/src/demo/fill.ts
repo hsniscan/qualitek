@@ -14,6 +14,7 @@ import type { Logger } from '../logger.ts'
 import type { PackagesDeps } from '../packages/setup.ts'
 import { addParty } from '../people/project-people-sql.ts'
 import type { AccessReader } from '../projects/access/access-reader.ts'
+import type { ChangeSlots } from '../projects/change-slots.ts'
 import { askGate } from '../projects/access/gate.ts'
 import { installHandler } from '../projects/install/install-handler.ts'
 import { lockProject } from '../projects/install/install-sql.ts'
@@ -31,6 +32,8 @@ export interface FillDeps {
   readonly reader: AccessReader
   readonly packages: PackagesDeps
   readonly logger: Logger
+  /** The places of whatever writes many records (decision 0018 §4). */
+  readonly allBatches: ChangeSlots
 }
 
 /** Which project is filled, with what and by whom. */
@@ -59,7 +62,7 @@ class FillStopped extends Error {
 const conflict = (code: string): ProjectErrorReply => ({ ok: false, status: 409, code })
 /** Somebody else started the demo project again, or deleted it: as when its id is sent once more. */
 const GONE = conflict('conflict')
-/** The server has another version of the sample by now: only starting again fills this project. */
+/** The server has another version of the sample by now, or somebody changed a party: only starting again fills this project. */
 const SAMPLE_CHANGED = conflict('demo_sample_changed')
 
 /** What is no fault of the server; anything else is one and goes to the log. */
@@ -124,7 +127,10 @@ const partiesStep = (
     const caller = { tokenHash, projectId: project.id }
     for (const { name, kind } of sample.parties) {
       const added = await addParty(tx, caller, { id: ids.get(name) ?? '', name, kind })
-      if (!added.ok) throw stop(added.outcome)
+      if (added.ok) continue
+      if (added.outcome === 'conflict' || added.outcome === 'name_taken')
+        throw new FillStopped(SAMPLE_CHANGED)
+      throw stop(added.outcome)
     }
     return done
   },
@@ -191,14 +197,22 @@ async function askProject(tx: ScopedDb, { project, sample }: Filling, stop: Stop
 }
 type State = 'ready' | 'open'
 
-/** One transaction. The mark is read under a lock that also keeps the project from being made ready meanwhile. */
+interface Ran {
+  readonly state: State
+  readonly committed?: Committed | undefined
+}
+
+/**
+ * One transaction. The mark is read under a lock that also keeps the project from being made ready meanwhile. A part of
+ * the records has a place of those that write many while it lasts, asked for before the connection.
+ */
 export async function runStep(deps: FillDeps, filling: Filling, step: FillStep): Promise<State> {
   const { tokenHash, userId, project } = filling
   const stop = stopIn(deps.logger, filling, step.name)
   const lock = step.records ? ({ projectLock: 'share' } as const) : {}
-  const ran = await deps.runScope(
-    { tokenHash, userId, projectId: project.id, mode: 'write', ...lock },
-    async (tx, scope) => {
+  const request = { tokenHash, userId, projectId: project.id, mode: 'write', ...lock } as const
+  const inScope = (): Promise<{ readonly value: Ran } | null> =>
+    deps.runScope(request, async (tx, scope) => {
       if (!step.records) {
         const locked = await lockProject(tx, tokenHash, project.id)
         if (!locked.locked) throw stop(locked.outcome)
@@ -206,8 +220,10 @@ export async function runStep(deps: FillDeps, filling: Filling, step: FillStep):
       const state = await askProject(tx, filling, stop)
       if (state === 'ready') return { state }
       return { state, committed: await step.write(tx, scope, stop) }
-    },
-  )
+    })
+  const ran = await (step.records
+    ? deps.allBatches.run({ key: userId, person: userId }, inScope)
+    : inScope())
   if (ran === null) throw stop('not_found')
   ran.value.committed?.()
   return ran.value.state

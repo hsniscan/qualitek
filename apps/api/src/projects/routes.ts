@@ -14,7 +14,7 @@ import type { Logger } from '../logger.ts'
 import type { PackagesDeps } from '../packages/setup.ts'
 import { fillCountRoute } from '../records/fill-routes.ts'
 import { recordRoutes } from '../records/routes.ts'
-import { recordWriteRoutes } from '../records/write-routes.ts'
+import { BATCH_SLOTS, recordWriteRoutes } from '../records/write-routes.ts'
 import type { PeopleStore } from '../people/people-store.ts'
 import { projectPeopleRoutes } from '../people/project-routes.ts'
 import { readJsonObject } from '../request-body.ts'
@@ -43,6 +43,8 @@ export interface ProjectsDeps {
   readonly sample: Sample | null
   /** Where demo projects wait to be filled, one after the other; the application makes its own when left out. */
   readonly demoPlace?: ChangeSlots
+  /** The places of whatever writes many records; the application makes its own when left out. */
+  readonly batchPlaces?: ChangeSlots
   /** The requests one person may send to change roles; the application makes its own when left out. */
   readonly roleLimiter?: RateLimiter
   /** Of changes of the tables. */
@@ -205,7 +207,9 @@ export function projectRoutes(
   const reader = createAccessReader({ logger })
   const scoped = { sessions: context.sessions, cookie, runScope: deps.runScope, changes, reader }
 
-  const fill = { store, runScope: deps.runScope, reader, packages: context.packages, logger }
+  const allBatches = deps.batchPlaces ?? createChangeSlots(BATCH_SLOTS)
+  const { runScope } = deps
+  const fill = { store, runScope, reader, packages: context.packages, logger, allBatches }
   const place = deps.demoPlace ?? createChangeSlots(DEMO_PLACE)
   demoRoutes(app, { ...fill, session, changes, sample, place })
 
@@ -226,7 +230,7 @@ export function projectRoutes(
   viewRoutes(app, scoped)
   recordRoutes(app, scoped, { logger })
   fillCountRoute(app, scoped)
-  recordWriteRoutes(app, scoped, { logger })
+  recordWriteRoutes(app, scoped, { logger, allBatches })
   roleRoutes(app, scoped, { limiter: deps.roleLimiter ?? createRoleLimiter(), logger })
   tableRoutes(app, scoped, { limiter: deps.tableLimiter ?? createTableLimiter(), logger })
   return app
