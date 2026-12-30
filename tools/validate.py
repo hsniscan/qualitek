@@ -92,6 +92,11 @@ def is_empty_default(x):
     return x == [] or x == {} or (isinstance(x, str) and BLANK.fullmatch(x) is not None)
 
 
+def is_setting_default(f):
+    d = f.get("default")
+    return isinstance(d, str) and d.startswith("settings.")
+
+
 class Validator:
     def __init__(self, d, role_members=None):
         self.d = d
@@ -531,7 +536,7 @@ class Validator:
         if t == "choice":
             if f.get("options") not in self.options:
                 self.err(where, f"unknown option list '{f.get('options')}'")
-            elif "default" in f and f["default"] not in self.option_ids(f["options"]):
+            elif "default" in f and not is_setting_default(f) and f["default"] not in self.option_ids(f["options"]):
                 self.err(where, f"default '{f['default']}' is not in option list '{f['options']}'")
         elif t == "link":
             if f.get("to") not in self.rts:
@@ -575,8 +580,9 @@ class Validator:
                     self.check_setting(f"{where}.tolerance", tol[k])
             if tol.get("column") and tol["column"] not in f.get("columns", {}):
                 self.err(where, f"tolerance column '{tol['column']}' is not a column")
-        if "default" in f and isinstance(f["default"], str) and f["default"].startswith("settings."):
-            self.check_setting(where, f["default"])
+        if is_setting_default(f):
+            # the engine begins a record with a fixed value alone: with any other no record of the type could be written
+            self.err(where, f"default '{f['default']}' is a setting; a default is a fixed value")
 
     def check_slots(self, where, f, nested):
         """Ordered places of a link (decision 0019 section 2): their number is 'max', and a path names one as field[i]."""

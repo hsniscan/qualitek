@@ -408,6 +408,16 @@ def v7_number_for_choice(d):
     return "weld_log_grid saved filter compares vt_result (choice) with the number 1"
 
 
+def v9_default_setting(d):  # decision 0031, 6b-4: the engine runs a fixed default alone
+    d["record_types"]["weld"]["fields"]["size_inch"]["default"] = "settings.no_such_setting"
+    return "weld.size_inch begins with a setting"
+
+
+def v10_default_setting_choice(d):
+    d["record_types"]["weld"]["fields"]["weld_type"]["default"] = "settings.no_such_setting"
+    return "the choice weld.weld_type begins with a setting"
+
+
 def a1_role_module(d):  # known limit b: a role acting on a workflow reaches its module and records
     d["roles"]["subcon_quality"]["modules"].remove("inspections")
     return "subcon_quality submits weld_inspection steps but loses module inspections"
@@ -793,6 +803,8 @@ DEF_EXPECT: dict[Callable, str] = {
     v5_setting_type: "setting of type 'text_list' does not match the field's type (number) with 'gte'",
     v6_field_ref_type: "'this.size_inch' is a number field; it does not match the field's type (date)",
     v7_number_for_choice: "number value does not match the field's type (choice)",
+    v9_default_setting: "record_types.weld.fields.size_inch: default 'settings.no_such_setting' is a setting; a default is a fixed value",
+    v10_default_setting_choice: "record_types.weld.fields.weld_type: default 'settings.no_such_setting' is a setting; a default is a fixed value",
     a1_role_module: "workflows.weld_inspection.steps.fitup.submit_roles: role 'subcon_quality' submits step 'fitup' of workflow 'weld_inspection' but has no access to module 'inspections'",
     a2_role_record: "workflows.punch_closure.steps.close.approve_roles: role 'client_qc' approves step 'close' of workflow 'punch_closure' but has no 'read' permission on record type 'punch_item'",
     a3_editable_by: "record_types.weld.fields.cancel_flag.editable_by: role 'client_qc' may edit field 'weld.cancel_flag' but has no 'update' permission on record type 'weld'",

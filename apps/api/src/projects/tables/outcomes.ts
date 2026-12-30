@@ -6,6 +6,7 @@ import type {
   ArrangeCardEffect,
   ArrangeEffect,
   ColumnEffect,
+  NotClosable,
   NotRemovable,
   RenameEffect,
   StandingEffect,
@@ -41,6 +42,7 @@ export type TableFailure =
   | FailureOf<'app_definition_lock'>
   | TableRefusalCode
   | NotRemovable['code']
+  | NotClosable['code']
   | OwnFailure
 
 type Answer = Pick<ProjectErrorReply, 'status' | 'code'>
@@ -60,6 +62,9 @@ export const FAILURE_ANSWERS: Readonly<Record<TableFailure, Answer>> = {
   table_full: answer(409, 'table_full'),
   column_not_removable: answer(409, 'column_not_removable'),
   column_in_use: answer(409, 'column_in_use'),
+  option_name_taken: answer(409, 'option_name_taken'),
+  option_not_closable: answer(409, 'option_not_closable'),
+  options_full: answer(409, 'options_full'),
   column_rejected: answer(422, 'column_rejected'),
   table_change_limit_reached: answer(429, 'table_change_limit_reached'),
   // Told apart in the log alone.
@@ -81,7 +86,12 @@ export function refusalReply(refusal: TableRefusal): ProjectErrorReply {
     case 'column_name_taken':
       return failureReply('column_name_taken', { details: { takenIn: refusal.takenIn } })
     case 'table_full':
-      return failureReply('table_full', { details: { limit: refusal.limit } })
+    case 'options_full':
+      return failureReply(refusal.code, { details: { limit: refusal.limit } })
+    case 'option_name_taken': {
+      const { at, isOpen, like } = refusal
+      return failureReply('option_name_taken', { details: { at, isOpen, like } })
+    }
     default:
       return failureReply(refusal.code)
   }

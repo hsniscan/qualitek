@@ -6,6 +6,7 @@ import { listOfStrings, pyStr, repr, sortedStrings, truthy } from '../json/py.ts
 import { arr, entries, get, has, isArray, isObject, isString, obj } from '../json/value.ts'
 import type { JsonObject, JsonValue, Maybe } from '../json/value.ts'
 import { optionIds } from './model.ts'
+import { noteFieldOptions } from './option-uses.ts'
 import { GROUP_ITEM, resolve, ResolveError, quietResolve, tryResolve } from './resolve.ts'
 import type { RtArg } from './resolve.ts'
 import { valueDef } from './rollups.ts'
@@ -259,6 +260,7 @@ function checkFieldCondition(
   }
   const vctx = truthy(itemRt) ? but(ctx, { item: itemRt }) : ctx
   const val = get(c, op)
+  noteFieldOptions(v, `${where}.${op}`, val, fdef)
   if (op === 'is' || op === 'in') {
     for (const lit of isArray(val) ? val : [val]) {
       if (isString(lit)) note(v, `${where}.${op}`, ['literal', pyStr(targetRt), fieldPath, lit])
@@ -299,6 +301,7 @@ export function checkGroupCondition(
     const f = valueDef(v, rt, obj(group.fields[field]))
     for (const op of OPS) {
       if (!has(c, op)) continue
+      noteFieldOptions(v, `${where}.${op}`, get(c, op), f)
       checkValue(v, `${where}.${op}`, get(c, op), { this: rt }, LITERAL_OPS.has(op) ? f : null)
       checkValueTypes(v, `${where}.${op}`, op, get(c, op), f, { this: rt })
     }

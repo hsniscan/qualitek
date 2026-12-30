@@ -346,6 +346,30 @@ export const LIMIT_CASES: readonly DefinitionCase[] = [
     ),
   },
   {
+    id: 'v9_default_setting',
+    description: 'weld.size_inch begins with a setting',
+    apply: (d) => {
+      at(d, 'record_types.weld.fields.size_inch')['default'] = 'settings.no_such_setting'
+    },
+    expect: e(
+      'default_is_setting',
+      'record_types.weld.fields.size_inch',
+      "default 'settings.no_such_setting' is a setting; a default is a fixed value",
+    ),
+  },
+  {
+    id: 'v10_default_setting_choice',
+    description: 'the choice weld.weld_type begins with a setting',
+    apply: (d) => {
+      at(d, 'record_types.weld.fields.weld_type')['default'] = 'settings.no_such_setting'
+    },
+    expect: e(
+      'default_is_setting',
+      'record_types.weld.fields.weld_type',
+      "default 'settings.no_such_setting' is a setting; a default is a fixed value",
+    ),
+  },
+  {
     id: 'a1_role_module',
     description: 'subcon_quality submits weld_inspection steps but loses module inspections',
     apply: (d) => {

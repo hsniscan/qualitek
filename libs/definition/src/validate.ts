@@ -17,6 +17,7 @@ import { checkLabels } from './validator/expressions.ts'
 import { checkMetrics } from './validator/metrics.ts'
 import { createState } from './validator/model.ts'
 import type { ValidateOptions } from './validator/model.ts'
+import { knownOptions } from './validator/option-uses.ts'
 import { checkPartyAccess, checkRoleScopes } from './validator/party-access.ts'
 import {
   checkDataSources,
@@ -29,6 +30,7 @@ import {
 import { checkRoleAccess, checkSeparationOfDuty } from './validator/role-access.ts'
 import { roleMembersOptionError } from './validator/role-members.ts'
 import { checkRules } from './validator/rules.ts'
+import type { OptionUse, State } from './validator/state.ts'
 import { checkViews } from './validator/views.ts'
 import { checkWorkflows } from './validator/workflows.ts'
 
@@ -37,10 +39,22 @@ export type { ValidateOptions }
 export const SKIPPED_MESSAGE = 'cross-reference checks skipped until the schema errors are fixed'
 
 /** Cross-reference, limit and ownership errors of a schema-valid definition object. */
-export function crossReferenceErrors(
+export const crossReferenceErrors = (
   d: Readonly<Record<string, JsonValue>>,
   options: ValidateOptions = {},
-): DefinitionError[] {
+): DefinitionError[] => [...checked(d, options).errors]
+
+/**
+ * Every place of a schema-valid definition that names an option: a condition, a rule, a default, a setting. An option of
+ * another list with the same id is another one. Asked once for all lists; what is wrong with the definition is not said.
+ */
+export function optionUses(d: Readonly<Record<string, JsonValue>>): readonly OptionUse[] {
+  const v = checked(d, {})
+  const known = knownOptions(v)
+  return v.optionUses.filter(({ list, option }) => known.get(list)?.has(option) === true)
+}
+
+function checked(d: Readonly<Record<string, JsonValue>>, options: ValidateOptions): State {
   const v = createState(d, options)
   checkProject(v)
   checkOptionLists(v)
@@ -65,7 +79,7 @@ export function crossReferenceErrors(
   checkRoleScopes(v)
   checkLabels(v, v.d)
   checkOwnership(v)
-  return [...v.errors]
+  return v
 }
 
 /**

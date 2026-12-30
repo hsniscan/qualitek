@@ -47,7 +47,19 @@ export type { RestoreColumn, RestorePlan } from './restore.ts'
 export type { StandingEffect } from './standing-effect.ts'
 export { roleSeesField } from './field-seen.ts'
 export type { RemovalKind } from './field-places.ts'
+export { lookedUpFields, optionFields } from './option-fields.ts'
+export type { OptionField } from './option-fields.ts'
+export { MAX_LISTED, optionFacts, planEditOptions } from './options.ts'
 export type {
+  EditOptions,
+  OptionFact,
+  OptionFacts,
+  OptionsEffect,
+  OptionsPlan,
+  RuleTable,
+} from './options.ts'
+export type {
+  NotClosable,
   NotRemovable,
   Refused as TableRefused,
   RemovalPlace,

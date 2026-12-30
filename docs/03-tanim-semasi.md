@@ -228,7 +228,7 @@ Kayıt türü bir tablodur; alanları aşağıdaki tiplerden biridir (tasarım s
 | `drawing` | Çizim alanı (kaynak ağzı, paso) | İlk sürümde yok; tip ayrılmıştır |
 | `location` | Plan ya da 3D sahnede konum | İlk sürümde yok; tip ayrılmıştır |
 
-Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visible_when` (koşul), `editable_by` (roller), `help`, `empty_label`.
+Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visible_when` (koşul), `editable_by` (roller), `help`, `empty_label`. `default` sabit bir değerdir: `settings.` ile başlayan varsayılanı doğrulayıcı reddeder (`default_is_setting`).
 
 **Projede eklenen alan.** `"custom": true`, alanın bir paketten gelmediğini, tabloyu düzenleyen kişinin eklediğini söyler (karar 0031 §3). Program yazar. Paket dosyasında yer alamaz: birleştirme (`tools/compose.py` ve TypeScript karşılığı) reddeder. Baştan açılan rolde böyle alan gizli başlar.
 

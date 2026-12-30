@@ -6,6 +6,7 @@ import { checkDescribe } from './cell-entry.ts'
 import { checkCondition, checkGroupCondition, checkRoleList, checkSetting } from './conditions.ts'
 import { checkExpression } from './expressions.ts'
 import { BUILTIN_RECORD_TYPES, optionIds, RESERVED_NAMES } from './model.ts'
+import { caseValues, noteOptions } from './option-uses.ts'
 import { checkRollup } from './rollups.ts'
 import { checkSlots } from './slots.ts'
 import { depKey, err, parseDepKey } from './state.ts'
@@ -54,8 +55,16 @@ export function checkField(
   else if (t === 'computed') checkComputed(v, where, fname, f, rt, group)
   else if (t === 'rollup') checkRollup(v, where, fname, f, rt, group?.name)
   else if (t === 'table') checkTable(v, where, f, rt)
-  const dflt = get(f, 'default')
-  if (isString(dflt) && dflt.startsWith('settings.')) checkSetting(v, where, dflt)
+  if (isSettingDefault(f)) {
+    // the engine begins a record with a fixed value alone: with any other no record of the type could be written
+    const message = `default '${pyStr(get(f, 'default'))}' is a setting; a default is a fixed value`
+    err(v, where, 'default_is_setting', message)
+  }
+}
+
+function isSettingDefault(f: JsonObject): boolean {
+  const written = get(f, 'default')
+  return isString(written) && written.startsWith('settings.')
 }
 
 /** No field list and no dependency map can name what is inside such a field, so it could not be hidden. */
@@ -70,6 +79,7 @@ function checkNotContainer(v: State, where: string, f: JsonObject): void {
 function checkOnlyFor(v: State, where: string, f: JsonObject, group: NamedGroup | undefined): void {
   const onlyFor = get(f, 'only_for')
   if (group !== undefined && truthy(onlyFor)) {
+    noteOptions(v, `${where}.only_for`, onlyFor, group.over)
     const bad = sortedStrings(arr(onlyFor).map(pyStr), true).filter((x) => !group.items.has(x))
     if (bad.length > 0) {
       err(
@@ -91,10 +101,12 @@ function checkOnlyFor(v: State, where: string, f: JsonObject, group: NamedGroup 
 
 function checkChoice(v: State, where: string, f: JsonObject): void {
   const options = get(f, 'options')
+  if (!isSettingDefault(f)) noteOptions(v, where, get(f, 'default'), options)
   if (!knownList(v, options)) {
     err(v, where, 'unknown_option_list', `unknown option list '${pyStr(options)}'`)
   } else if (
     has(f, 'default') &&
+    !isSettingDefault(f) &&
     !(isString(get(f, 'default')) && optionIds(v, options).has(pyStr(get(f, 'default'))))
   ) {
     err(
@@ -136,6 +148,7 @@ function checkComputed(
   }
   v.dep.set(depKey(rt, group !== undefined ? `${group.name}.${fname}` : fname), deps)
   const options = get(f, 'options')
+  noteOptions(v, `${where}.formula`, [...caseValues(get(f, 'formula'))], options)
   if (truthy(options) && !knownList(v, options)) {
     err(v, where, 'unknown_option_list', `unknown option list '${pyStr(options)}'`)
   } else if (truthy(options) && isObject(get(f, 'formula'))) {
