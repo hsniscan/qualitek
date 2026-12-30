@@ -55,7 +55,7 @@ export function checkMetrics(v: State): void {
         checkCondition(v, `${w}.variants[${String(i)}].when`, get(x, 'when'), rt, { this: rt })
       checkCalc(v, `${w}.variants[${String(i)}]`, x, rt)
     })
-    if (has(m, 'formula')) checkFormula(v, w, mid, obj(m))
+    if (has(m, 'formula')) checkFormula(v, w, mid, obj(m), rt)
     checkGroupBy(v, w, obj(m), rt, groupings)
     const t = get(m, 'target')
     if (truthy(t) && isString(get(t, 'value')))
@@ -65,7 +65,10 @@ export function checkMetrics(v: State): void {
   }
 }
 
-function checkFormula(v: State, w: string, mid: string, m: JsonObject): void {
+function checkFormula(v: State, w: string, mid: string, m: JsonObject, rt: string): void {
+  // What its conditions compare with was never asked, and is no error now: only the options they name are kept.
+  const apart: State = { ...v, errors: [], notes: [], dep: new Map() }
+  checkExpression(apart, `${w}.formula`, get(m, 'formula'), rt)
   const own = new Set(strings(get(m, 'group_by')))
   for (const ref of checkExpression(v, `${w}.formula`, get(m, 'formula'), undefined)) {
     const other = isString(ref) && has(v.metrics, ref) ? v.metrics[ref] : undefined
