@@ -18,7 +18,7 @@ export interface ProjectRowProps {
 
 /** A demo project that is not full yet leads nowhere; cut off, it can only be opened anew (decision 0026, section 5). */
 function UnfilledRow({ t, project, detail, onAgain }: ProjectRowProps): ReactElement {
-  const isLate = useDemoLate(project.createdAt)
+  const isLate = useDemoLate()
   const nameId = `unfilled-${project.id}`
   return (
     <li className="project-row project-unfilled">

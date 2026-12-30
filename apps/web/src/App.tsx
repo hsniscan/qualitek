@@ -398,6 +398,7 @@ function SelectionPage(props: SelectionPageProps): ReactElement {
           client={people}
           projects={projects}
           store={store}
+          desk={props.desk}
           accountId={page.accountId}
         />
       )
@@ -424,6 +425,10 @@ function SelectionPage(props: SelectionPageProps): ReactElement {
     case 'notFound':
       return <NotFound t={t} what={page.what} />
     default:
-      return <HomePage {...{ t, user, store, client: projects, query, onQuery, loadHealth }} />
+      return (
+        <HomePage
+          {...{ t, user, store, desk: props.desk, client: projects, query, onQuery, loadHealth }}
+        />
+      )
   }
 }

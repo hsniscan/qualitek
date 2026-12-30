@@ -10,6 +10,7 @@ import type { AccountsStore } from '../projects/use-accounts.ts'
 import { DEMO_WORDING, isUnfilled, useDemoOpening, useDemoWatch } from '../projects/use-demo.ts'
 import { useProjectTrash, type TrashClient } from '../projects/use-project-trash.ts'
 import { navigate, projectPath } from '../routing/routing.ts'
+import type { WriteDesk } from '../session/write-desk.ts'
 import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
 import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
 import { FirstVisit } from './FirstVisit.tsx'
@@ -22,6 +23,7 @@ export interface HomePageProps {
   /** The person signed in; their locale is the interface language. */
   readonly user: AuthUser
   readonly store: AccountsStore
+  readonly desk: Pick<WriteDesk, 'drop'>
   readonly client: TrashClient & Pick<ProjectsClient, 'openDemo'>
   /** What is searched for in the list; it outlives this page. */
   readonly query: string
@@ -39,7 +41,7 @@ const enter = (projectId: string): void => {
  * deleted: they are told so (decision 0026, section 3).
  */
 export function HomePage(props: HomePageProps): ReactElement {
-  const { t, user, store, client, query, onQuery, loadHealth } = props
+  const { t, user, store, desk, client, query, onQuery, loadHealth } = props
   const { locale } = user
   const { state, ensure, reload, renew } = store
 
@@ -47,8 +49,8 @@ export function HomePage(props: HomePageProps): ReactElement {
     ensure()
   }, [ensure, state.kind])
 
-  const trash = useProjectTrash({ t, locale, client, store })
-  const demo = useDemoOpening({ client, store, locale, onOpened: enter })
+  const trash = useProjectTrash({ t, locale, client, store, desk })
+  const demo = useDemoOpening({ client, store, desk, locale, onOpened: enter })
   useDemoWatch(
     state.kind === 'ready' && state.accounts.some(({ projects }) => projects.some(isUnfilled)),
     renew,

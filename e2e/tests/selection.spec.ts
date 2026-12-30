@@ -163,18 +163,19 @@ test('a project is chosen with the keyboard alone, in the order it is read', asy
   await page.goto('/')
   await expect(card(page, 'Davet edildiğim projeler')).toBeVisible()
 
-  expect(await tabThrough(page, 9)).toEqual([
+  expect(await tabThrough(page, 10)).toEqual([
     'Qualitek',
     'Çıkış yap',
     'Firma hesabı',
     'Yeni proje',
     OWN.project,
+    'Deneme projesi aç',
     'Numune Depolama Sahası',
     'Davet bağlantısını aç',
     'Ayrıntı',
     'Sistem durumu',
   ])
-  for (let back = 0; back < 6; back += 1) await page.keyboard.press('Shift+Tab')
+  for (let back = 0; back < 7; back += 1) await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Enter')
   await expect(heading(page, OWN.account)).toBeFocused()
 
