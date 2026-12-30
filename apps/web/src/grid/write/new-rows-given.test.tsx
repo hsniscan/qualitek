@@ -704,6 +704,33 @@ describe('an option that is turned off (decision 179)', () => {
     expect(values(woods)).toEqual([{ tree_no: 'T-1', plot_of: { id: 'c2' } }])
   })
 
+  it('takes nothing away that was typed there before the drawing', async () => {
+    const woods = await openGiving({ view: TURNED_OFF, added })
+    add()
+    typeInto('T-1')
+    press('Tab')
+    await put(0, 'Tür', 'Meşe')
+    await put(0, 'Bölge', 'C-2')
+    expect(says(0, 'Tür')).toBe('Meşe')
+    await away()
+    expect(values(woods)).toEqual([{ tree_no: 'T-1', plot_of: { id: 'c2' }, species: 'oak' }])
+  })
+
+  it('is not given either when the page was loaded again meanwhile', async () => {
+    const tab = { tab: { storage: createStorage(), locks: createLocks() } }
+    const never = (): Promise<void> => new Promise(() => undefined)
+    const woods = await first(
+      'C-2',
+      openGiving({ ...tab, view: TURNED_OFF, added, beforeNames: never }),
+    )
+    window.dispatchEvent(new Event('pagehide'))
+    woods.stores.stop()
+    tab.tab.locks.releaseAll()
+    const after = await openGiving({ ...tab, view: TURNED_OFF, added })
+    await settle()
+    expect(values(after)).toEqual([{ tree_no: 'T-1', plot_of: { id: 'c2' } }])
+  })
+
   it('nor is another left there that the row before had been given by hand', async () => {
     await first('C-2', openGiving({ view: TURNED_OFF, added }))
     await put(0, 'Tür', 'Meşe')

@@ -20,6 +20,8 @@ export const optionTr = {
   options_told_closed: '{name} kapalı seçeneklere geçti.',
   options_told_opened: '{name} yeniden seçilebilir.',
 
+  options_first_line: 'Yapıştırdığınızın yalnız ilk satırı yazıldı.',
+
   options_empty: 'Seçeneğin adını yazın.',
   options_same: 'Bir şey değiştirmediniz.',
   options_last_open: 'En az bir seçenek açık kalmalıdır.',
@@ -89,6 +91,8 @@ export const optionEn: Readonly<Record<keyof typeof optionTr, string>> = {
     'Only rules that apply to every option cover the new one. If it needs another rule, add a row to “{tables}”.',
   options_told_closed: '{name} is now among the options turned off.',
   options_told_opened: '{name} can be chosen again.',
+
+  options_first_line: 'Only the first line of what you pasted was written.',
 
   options_empty: 'Type the name of the option.',
   options_same: 'You have not changed anything.',

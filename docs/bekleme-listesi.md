@@ -174,3 +174,5 @@
 | Kapalı hesabın kişi listesini ve olay geçmişini sunucu, adresi bilen sahibine 30 günden sonra da verir (ekran göstermez). S-5'te hesabın adı gizlenirken kapatılmalı | S-2a, 30 Aralık 2026 |
 | Seçeneği yalnız dolaylı anan yer (`options` taşımayan hesaplanan alana bakan koşul, `match` içindeki hesaplanan satır alanı) kapatmayı engellemez; hesaplanan alanlar çalışmaya başlayınca ele alınmalı | 6b-4 A'nın denetimi, 30 Aralık 2026 (karar 0031): hazır pakette böyle bir yer yok |
 | Test: `options.db.test.ts`, kural satırı sorusunun yalnız kapanacak seçeneklere ve kilitten sonra sorulduğunu ayrıca sınamıyor | 6b-4 B'nin ikinci denetimi, 30 Aralık 2026 (karar 0031): bugünkü kod ikisinde de doğrudur |
+| Çok seçenekli hücre yarım yazılmışken başkası seçeneklerin adını değiştirirse, listeden işaretleyince eski adlı değer düşer; iki ad yer değiştirdiyse öteki seçenek yazılır (`editors/list-options.ts`) | 6b-4 C'nin denetimi, 30 Aralık 2026 (karar 0031): çok dar bir an, geçmişten geri alınır |
+| Seçeneğin kapatılamama nedeni alanın kendi varsayılanıysa "Kurallar: Durum" gibi yazar; varsayılan olduğu anlaşılmaz | 6b-4 C'nin denetimi, 30 Aralık 2026 (karar 0031) |

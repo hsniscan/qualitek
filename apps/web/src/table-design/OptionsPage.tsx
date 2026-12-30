@@ -40,6 +40,8 @@ export function OptionsPage(props: OptionsPageProps): ReactElement {
   const turnedAt = useRef(Number.NEGATIVE_INFINITY)
   /** Read out: whoever sees the rows sees where it went. */
   const [told, setTold] = useState('')
+  /** Several lines were pasted into its name, and one is there. */
+  const [cut, setCut] = useState<string | null>(null)
   useLayoutEffect(() => {
     const to = next.current
     next.current = null
@@ -112,6 +114,7 @@ export function OptionsPage(props: OptionsPageProps): ReactElement {
               aria-describedby={idList(isWrong ? part('wrong') : null, more?.id ?? null)}
               value={value}
               onChange={(event) => {
+                setCut(null)
                 onName(event.target.value)
               }}
               onPaste={(event) => {
@@ -124,6 +127,7 @@ export function OptionsPage(props: OptionsPageProps): ReactElement {
                   onLines(lines)
                   return
                 }
+                setCut(id)
                 const { selectionStart, selectionEnd } = event.currentTarget
                 const [from, to] = [selectionStart ?? value.length, selectionEnd ?? value.length]
                 onName(value.slice(0, from) + first + value.slice(to))
@@ -141,6 +145,11 @@ export function OptionsPage(props: OptionsPageProps): ReactElement {
         {isWrong ? (
           <p id={part('wrong')} role="alert" className="field-error">
             {wrong.text}
+          </p>
+        ) : null}
+        {cut === id ? (
+          <p role="status" className="field-hint">
+            {say('options_first_line')}
           </p>
         ) : null}
         {more?.text}
@@ -231,11 +240,6 @@ export function OptionsPage(props: OptionsPageProps): ReactElement {
           {say('options')}
         </span>
         {onlyNames ? <p className="field-hint">{say('options_only_names')}</p> : null}
-        {wrong !== null && wrong.option === null ? (
-          <p role="alert" className="field-error">
-            {wrong.text}
-          </p>
-        ) : null}
         <ul className="option-list options-edit">
           {open.map(openRow)}
           {draft.added.map(({ id, name }, at) => {
@@ -279,6 +283,12 @@ export function OptionsPage(props: OptionsPageProps): ReactElement {
             )
           })}
         </ul>
+        {/* Under the list, where the focus goes: over a long one nobody would see it. */}
+        {wrong !== null && wrong.option === null ? (
+          <p role="alert" tabIndex={-1} className="field-error options-wrong">
+            {wrong.text}
+          </p>
+        ) : null}
         {onlyNames ? null : (
           <>
             <button
