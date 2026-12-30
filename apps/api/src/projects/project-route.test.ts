@@ -516,6 +516,8 @@ describe('GET /api/projects/:projectId through the new signature', () => {
       installs: 0,
       install_id: null,
       install_created_at: null,
+      demo_sample: 'sample.1',
+      demo_ready_at: null,
     })
     const runScope: ScopeRunner = async (_request, fn) => {
       opened += 1
@@ -548,6 +550,8 @@ describe('GET /api/projects/:projectId through the new signature', () => {
           status: 'active',
           setupPending: true,
           createdAt: '2026-12-21T10:00:00.000Z',
+          isDemo: true,
+          demoReady: false,
           packages: [],
           remainingInstalls: 5,
         },

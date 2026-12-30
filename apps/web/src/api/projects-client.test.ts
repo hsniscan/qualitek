@@ -8,7 +8,7 @@ import {
   installedAnswer,
   projectSummary,
 } from '../test/fixtures.ts'
-import { fail, fakeApi, ok, type FakeApi } from '../test/harness.tsx'
+import { fail, fakeApi, networkDown, ok, type FakeApi } from '../test/harness.tsx'
 import { createApiClient } from './api-client.ts'
 import { createProjectsClient, type ProjectsClient } from './projects-client.ts'
 
@@ -78,13 +78,37 @@ describe('projects client', () => {
   })
 
   it('posts a new project under its account', async () => {
-    const project = { ...projectSummary(), accountId: ACCOUNT_A }
+    // The answer does not say whether it is a demo project: this way opens none.
+    const { id, name, code, timezone, status, setupPending, createdAt } = projectSummary()
+    const facts = { id, name, code, timezone, status, setupPending, createdAt }
+    const project = { ...facts, accountId: ACCOUNT_A }
     const key = `POST /api/accounts/${ACCOUNT_A}/projects`
     const { api, client } = clientFor({ [key]: ok({ project }) })
     const input = { id: PROJECT_1, name: 'Kuzey', code: null, timezone: 'UTC' }
 
     expect(await client.createProject(ACCOUNT_A, input)).toEqual({ ok: true, data: project })
     expect(api.calledWith(key)[0]?.body).toEqual(input)
+  })
+
+  it('waits for the demo project longer than for anything else, and asks twice at most', async () => {
+    const key = `POST /api/accounts/${ACCOUNT_A}/demo`
+    const project = { ...projectSummary({ isDemo: true, demoReady: true }), accountId: ACCOUNT_A }
+    const slow = fakeApi({
+      [key]: async (body) => {
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        return ok({ project })(body)
+      },
+    })
+    const input = { id: PROJECT_1, timezone: 'UTC', locale: 'tr' } as const
+    const patient = createProjectsClient(createApiClient({ fetchFn: slow.fetchFn, timeoutMs: 10 }))
+    expect(await patient.openDemo(ACCOUNT_A, input)).toEqual({ ok: true, data: project })
+    expect(slow.calledWith(key)).toHaveLength(1)
+
+    const { api, client } = clientFor({ [key]: networkDown })
+    expect(await client.openDemo(ACCOUNT_A, input)).toMatchObject({
+      error: { code: 'network_error' },
+    })
+    expect(api.calledWith(key).map(({ body }) => body)).toEqual([input, input])
   })
 
   it('reads one project with its access', async () => {

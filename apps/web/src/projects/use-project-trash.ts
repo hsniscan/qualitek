@@ -8,7 +8,7 @@ import { formatMoment } from '../ui/show.ts'
 import type { AccountsStore } from './use-accounts.ts'
 
 /** What the two actions need; the list is read again after each of them. */
-export type TrashClient = Pick<ProjectsClient, 'deleteProject' | 'restoreProject'>
+export type TrashClient = Pick<ProjectsClient, 'deleteProject' | 'restoreProject' | 'deleteDemo'>
 
 export interface ProjectTrash {
   readonly voice: PageVoice
@@ -18,6 +18,8 @@ export interface ProjectTrash {
   readonly ask: (project: ProjectSummary | null) => void
   /** `written`: the name as the person wrote it. */
   readonly remove: (accountId: string, project: ProjectSummary, written: string) => void
+  /** For good: the demo project cannot be opened again. */
+  readonly removeDemo: (accountId: string, project: ProjectSummary) => void
   readonly restore: (project: DeletedProject) => void
 }
 
@@ -71,6 +73,24 @@ export function useProjectTrash(options: ProjectTrashOptions): ProjectTrash {
     [client, changed, locale, run, say, focusOn, t],
   )
 
+  const removeDemo = useCallback<ProjectTrash['removeDemo']>(
+    (accountId, project) => {
+      say(null)
+      void run(async () => {
+        const result = await client.deleteDemo(accountId, project.id)
+        // Somebody else, or the same request before its answer was lost, has deleted it.
+        const isGone = result.ok || result.error.code === 'not_found'
+        if (isGone) await changed()
+        ask(null)
+        if (!isGone) return result
+        say({ text: t('demo_delete_done'), shown: true })
+        focusOn(ACCOUNT_PROJECTS_HEADING)
+        return { ok: true, data: null }
+      })
+    },
+    [client, changed, run, say, focusOn, t],
+  )
+
   const restore = useCallback<ProjectTrash['restore']>(
     (project) => {
       say(null)
@@ -94,5 +114,5 @@ export function useProjectTrash(options: ProjectTrashOptions): ProjectTrash {
     [client, changed, run, say, focusOn, t],
   )
 
-  return { voice, action, asked, ask, remove, restore }
+  return { voice, action, asked, ask, remove, removeDemo, restore }
 }

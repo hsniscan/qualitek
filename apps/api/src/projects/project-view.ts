@@ -34,6 +34,9 @@ export interface ProjectView {
   readonly status: ProjectStatus
   readonly setupPending: boolean
   readonly createdAt: string
+  /** Of the demo project (decision 0026 §5): the page says so on every page, and does not open one that is half full. */
+  readonly isDemo: boolean
+  readonly demoReady: boolean
   readonly packages: readonly ViewedPackage[]
   /** How many more times packages can be installed; answered to everyone, installed or not. */
   readonly remainingInstalls: number
@@ -99,6 +102,8 @@ export async function readProjectState(
       'status',
       'current_definition_id',
       'created_at',
+      'demo_sample',
+      'demo_ready_at',
       sql`(select v.document -> 'project' -> 'packages' from definition_version v
         where v.project_id = project.id and v.id = project.current_definition_id)`.as('packages'),
       sql<number>`(select count(*)::int from definition_patch c
@@ -121,6 +126,8 @@ export async function readProjectState(
       status: projectStatusOf(row.status),
       setupPending: row.current_definition_id === null,
       createdAt: row.created_at.toISOString(),
+      isDemo: row.demo_sample !== null,
+      demoReady: row.demo_ready_at !== null,
       packages: packageList(row.packages, catalog),
       remainingInstalls: Math.max(0, INSTALL_LIMIT - row.installs),
     },

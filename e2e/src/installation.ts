@@ -2,7 +2,7 @@
 import { fork } from 'node:child_process'
 import { join } from 'node:path'
 import type { InstallationMessage, InstallationRequest } from './installation-process.ts'
-import type { MadeRecords } from './records.ts'
+import type { CutDemo, MadeRecords } from './records.ts'
 
 export interface Installation {
   /** The address a person opens. */
@@ -11,6 +11,8 @@ export interface Installation {
   readonly addRecords: (records: MadeRecords) => Promise<void>
   /** Somebody archives the project; one call after the other too. */
   readonly archive: (projectId: string) => Promise<void>
+  /** Another project beside this one: a demo project whose filling was cut off two minutes ago. */
+  readonly cutDemo: (demo: CutDemo) => Promise<void>
   readonly close: () => Promise<void>
 }
 
@@ -67,6 +69,7 @@ export async function openInstallation(
     origin: message.origin,
     addRecords: (records) => written({ records }),
     archive: (projectId) => written({ archived: projectId }),
+    cutDemo: (cut) => written({ cut }),
     close: async () => {
       if (child.connected) send('close')
       const code = await ended

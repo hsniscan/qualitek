@@ -58,6 +58,11 @@ export const SERVER_ERROR_CODES = [
   'name_mismatch',
   'project_restore_expired',
   'trash_full',
+  // The demo project (section 5).
+  'demo_project',
+  'demo_unavailable',
+  'demo_cleaning',
+  'demo_sample_changed',
   // Asking for records (decision 0019, section 1).
   'unknown_field',
   'not_sortable',

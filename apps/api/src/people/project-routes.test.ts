@@ -495,7 +495,7 @@ const REFUSALS: readonly (readonly [
       ...COMMON,
       ...ROLE_CHECK,
       ...PERSON_REMOVED,
-      demo_project: [403, failure('forbidden')],
+      demo_project: [409, failure('demo_project')],
       ...conflicts(
         'conflict',
         'already_member',

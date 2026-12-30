@@ -21,10 +21,12 @@ import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
 import { requestHeadingFocus } from '../ui/page-heading.tsx'
 import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
+import { DemoBanner, DemoRestartDialog, DemoUnfilled } from './DemoBanner.tsx'
 import { ProjectNotFound } from './ProjectNotFound.tsx'
 import { ProjectSettingsPage } from './ProjectSettingsPage.tsx'
 import { ProjectStartPage } from './ProjectStartPage.tsx'
 import type { AccountsStore } from './use-accounts.ts'
+import { isUnfilled, useDemoOpening, useDemoWatch } from './use-demo.ts'
 import { useProject, type ProjectStore } from './use-project.ts'
 import type { Arrival } from './use-setup.ts'
 
@@ -55,6 +57,8 @@ const openModule = (view: ProjectView | null, moduleId: string): MenuModule | un
 
 /** What the tab is called: the same short thing as the heading of the page. */
 function titleOf({ t, user, page }: ProjectAreaProps, view: ProjectView | null): string {
+  // Whatever page was asked for, this is what stands there.
+  if (view !== null && isUnfilled(view.project)) return view.project.name
   switch (page.name) {
     case 'projectPeople':
       return t('project_people_heading')
@@ -168,6 +172,10 @@ function Body(
   )
 }
 
+const goOn = (projectId: string): void => {
+  moveOn(projectPath(projectId))
+}
+
 /**
  * Everything inside one project: its record, its menu and the page. One per project: App gives it a
  * key, so another project never starts with what belongs to this one.
@@ -196,11 +204,34 @@ export function ProjectArea(props: ProjectAreaProps): ReactElement {
     if (gone) invalidate()
   }, [gone, invalidate])
 
-  if (gone) {
+  const [isAsked, setIsAsked] = useState(false)
+  const opening = useDemoOpening({
+    client: projects,
+    store,
+    locale: user.locale,
+    onOpened: goOn,
+    // Before the answer is shown: an open dialog would keep the focus away from it.
+    onFailed: () => {
+      setIsAsked(false)
+    },
+  })
+  const accountId = view?.project.accountId
+  const isWaiting = view !== null && isUnfilled(view.project)
+  useDemoWatch(isWaiting, record.renew)
+
+  // While another takes its place the project is gone already, and the new one is on its way.
+  if (gone && !opening.action.pending) {
     return (
       <SelectionFrame t={t} user={user} onSignOut={onSignOut}>
         {props.unsaved}
         {wasRead ? <ProjectClosed t={t} /> : <ProjectNotFound t={t} />}
+      </SelectionFrame>
+    )
+  }
+  if (isWaiting) {
+    return (
+      <SelectionFrame t={t} user={user} onSignOut={onSignOut}>
+        <DemoUnfilled t={t} view={view} opening={opening} />
       </SelectionFrame>
     )
   }
@@ -214,7 +245,32 @@ export function ProjectArea(props: ProjectAreaProps): ReactElement {
       page={page}
       discipline={discipline}
       onSignOut={onSignOut}
+      banner={
+        view?.project.isDemo === true ? (
+          <DemoBanner
+            t={t}
+            view={view}
+            opening={opening}
+            onAsk={() => {
+              setIsAsked(true)
+            }}
+          />
+        ) : null
+      }
     >
+      {isAsked ? (
+        <DemoRestartDialog
+          t={t}
+          pending={opening.action.pending}
+          onConfirm={() => {
+            // Known by now: the banner that asks has been shown.
+            if (accountId !== undefined) opening.open(accountId, page.projectId)
+          }}
+          onCancel={() => {
+            setIsAsked(false)
+          }}
+        />
+      ) : null}
       {props.unsaved}
       <Body {...props} record={record} view={view} />
     </ProjectShell>

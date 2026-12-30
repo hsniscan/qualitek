@@ -9,6 +9,8 @@ import { BuildingIcon, PlusIcon } from '../ui/icons.tsx'
 import { LinkButton, StatusTag } from '../ui/parts.tsx'
 import { RowList } from '../ui/rows.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
+import type { DemoOpening } from '../projects/use-demo.ts'
+import { DemoOffer } from './DemoOffer.tsx'
 import { ProjectRow } from './ProjectRow.tsx'
 
 export interface AccountSectionProps {
@@ -18,18 +20,28 @@ export interface AccountSectionProps {
   readonly main?: boolean
   /** Only what matches is here: every row is in sight, the archived ones too. */
   readonly searching?: boolean
+  readonly demo: DemoOpening
 }
 
 const itself = (project: ProjectSummary): ProjectSummary => project
 
-function AccountBody({ t, account, searching = false }: AccountSectionProps): ReactElement {
+function AccountBody({ t, account, searching = false, demo }: AccountSectionProps): ReactElement {
   if (account.status !== 'active') return <p className="card-note">{t('account_inactive')}</p>
   const projects = shownProjects(account)
   if (projects.length === 0) return <p className="card-note">{t('account_projects_empty')}</p>
+  const onAgain = ({ id }: ProjectSummary): void => {
+    demo.open(account.id, id)
+  }
   const rows = (list: readonly ProjectSummary[]): ReactElement => (
     <RowList>
       {list.map((project) => (
-        <ProjectRow key={project.id} t={t} project={project} detail={project.code} />
+        <ProjectRow
+          key={project.id}
+          t={t}
+          project={project}
+          detail={project.code}
+          onAgain={onAgain}
+        />
       ))}
     </RowList>
   )
@@ -51,7 +63,8 @@ function AccountBody({ t, account, searching = false }: AccountSectionProps): Re
 export const AccountSection = memo(function AccountSection(
   props: AccountSectionProps,
 ): ReactElement {
-  const { t, account, main = false } = props
+  const { t, account, main = false, searching = false, demo } = props
+  const isOpening = demo.pendingIn === account.id
   const status = ACCOUNT_STATUS[account.status]
   const headingId = `account-${account.id}`
   return (
@@ -88,6 +101,16 @@ export const AccountSection = memo(function AccountSection(
       }
     >
       <AccountBody {...props} />
+      {account.canOpenDemo && !searching ? (
+        <DemoOffer
+          t={t}
+          accountId={account.id}
+          pending={isOpening}
+          onOpen={() => {
+            demo.open(account.id)
+          }}
+        />
+      ) : null}
     </SectionCard>
   )
 })

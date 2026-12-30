@@ -27,18 +27,23 @@ const projectFields = {
   createdAt: z.string(),
 }
 
-const projectSummarySchema = z.object(projectFields)
+/** Decision 0026, section 5: a demo project is let into only once it is full. */
+const demoFields = { isDemo: z.boolean(), demoReady: z.boolean() }
+
+const projectSummarySchema = z.object({ ...projectFields, ...demoFields })
 const accountSchema = z.object({
   id: z.string(),
   name: z.string(),
   status: z.enum(ACCOUNT_STATUSES),
   role: z.nullable(z.enum(ACCOUNT_ROLES)),
   canCreateProject: z.boolean(),
+  canOpenDemo: z.boolean(),
   projects: z.array(projectSummarySchema),
 })
 const createdProjectSchema = z.object({ ...projectFields, accountId: z.string() })
 const projectDetailSchema = z.object({
   ...projectFields,
+  ...demoFields,
   accountId: z.string(),
   accountName: z.string(),
   /** Installed packages in the server's order; empty while setup is pending. */
@@ -112,6 +117,10 @@ const listSchema = z.object({
 })
 const deletedSchema = z.object({ restoreUntil: z.string() })
 const restoredSchema = z.object({ codeDropped: z.boolean() })
+const demoDataSchema = z.object({
+  project: z.object({ ...projectFields, ...demoFields, accountId: z.string() }),
+})
+const deletedDemoSchema = z.object({})
 const accountDataSchema = z.object({ account: accountSchema })
 const createdProjectDataSchema = z.object({ project: createdProjectSchema })
 const projectDataSchema = z
@@ -145,6 +154,7 @@ export interface AccountList {
 }
 export type AccountRole = z.infer<typeof accountSchema>['role']
 export type CreatedProject = z.infer<typeof createdProjectSchema>
+export type OpenedDemo = z.infer<typeof demoDataSchema>['project']
 export type ProjectView = z.infer<typeof projectDataSchema>
 
 type Label = Readonly<Record<string, string>>
@@ -177,6 +187,18 @@ export interface CreateProjectInput {
   readonly timezone: string
 }
 
+export interface DemoOpenInput {
+  readonly id: string
+  readonly timezone: string
+  /** The language its name is written in. */
+  readonly locale: 'tr' | 'en'
+  /** The demo project whose place it takes. */
+  readonly replaces?: string
+}
+
+/** The records are written within the request. */
+export const DEMO_TIMEOUT_MS = 60_000
+
 export interface ProjectsClient extends InstallClient {
   list(): Promise<ApiResult<AccountList>>
   createAccount(input: CreateAccountInput): Promise<ApiResult<Account>>
@@ -184,6 +206,9 @@ export interface ProjectsClient extends InstallClient {
   /** `name`: what the person wrote; the server compares it with the name of the project. */
   deleteProject(accountId: string, projectId: string, name: string): Promise<ApiResult<Deletion>>
   restoreProject(accountId: string, projectId: string): Promise<ApiResult<Restoration>>
+  /** The demo project, full; the one that is there already, full or not. A lost answer is asked for once more. */
+  openDemo(accountId: string, input: DemoOpenInput): Promise<ApiResult<OpenedDemo>>
+  deleteDemo(accountId: string, projectId: string): Promise<ApiResult<unknown>>
   get(projectId: string): Promise<ApiResult<ProjectView>>
   /**
    * Tells of every request inside the project that was refused in a way that may mean that the
@@ -216,6 +241,24 @@ export function createProjectsClient(api: ApiClient): ProjectsClient {
       api.request('POST', `${inAccount(accountId, projectId)}/delete`, deletedSchema, { name }),
     restoreProject: (accountId, projectId) =>
       api.request('POST', `${inAccount(accountId, projectId)}/restore`, restoredSchema, {}),
+    openDemo: async (accountId, input) => {
+      const ask = (): Promise<ApiResult<z.infer<typeof demoDataSchema>>> =>
+        api.request('POST', `/api/accounts/${segment(accountId)}/demo`, demoDataSchema, input, {
+          timeoutMs: DEMO_TIMEOUT_MS,
+        })
+      const first = await ask()
+      return pick(
+        !first.ok && first.error.code === 'network_error' ? await ask() : first,
+        'project',
+      )
+    },
+    deleteDemo: (accountId, projectId) =>
+      api.request(
+        'POST',
+        `/api/accounts/${segment(accountId)}/demo/${segment(projectId)}/delete`,
+        deletedDemoSchema,
+        {},
+      ),
     get: (projectId) =>
       api.request('GET', `/api/projects/${segment(projectId)}`, projectDataSchema),
     onRefused: (projectId, listener) =>

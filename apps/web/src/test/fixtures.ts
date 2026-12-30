@@ -16,6 +16,8 @@ export interface ProjectFixture {
   readonly status: 'active' | 'archived'
   readonly setupPending: boolean
   readonly createdAt: string
+  readonly isDemo: boolean
+  readonly demoReady: boolean
 }
 
 export interface AccountFixture {
@@ -24,6 +26,7 @@ export interface AccountFixture {
   readonly status: 'active' | 'suspended' | 'closed'
   readonly role: 'owner' | 'project_manager' | 'member' | null
   readonly canCreateProject: boolean
+  readonly canOpenDemo: boolean
   readonly projects: readonly ProjectFixture[]
 }
 
@@ -35,6 +38,8 @@ export const projectSummary = (overrides: Partial<ProjectFixture> = {}): Project
   status: 'active',
   setupPending: false,
   createdAt: '2026-12-01T08:00:00.000Z',
+  isDemo: false,
+  demoReady: false,
   ...overrides,
 })
 
@@ -44,6 +49,7 @@ export const account = (overrides: Partial<AccountFixture> = {}): AccountFixture
   status: 'active',
   role: 'owner',
   canCreateProject: true,
+  canOpenDemo: false,
   projects: [],
   ...overrides,
 })

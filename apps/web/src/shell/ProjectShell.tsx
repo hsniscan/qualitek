@@ -22,6 +22,8 @@ export interface ProjectShellProps {
   readonly page: ProjectPage
   /** The line of work the menu shows, if the project has any. */
   readonly discipline: string | null
+  /** Over the page, on every page of the project. */
+  readonly banner: ReactNode
   readonly onSignOut: () => Promise<SignOutAnswer>
   readonly children: ReactNode
 }
@@ -45,7 +47,7 @@ function Where({ t, user, view, discipline }: ProjectShellProps): ReactElement |
  * a narrow screen a row with the button that opens it, and the page.
  */
 export function ProjectShell(props: ProjectShellProps): ReactElement {
-  const { t, view, onSignOut, children, ...rest } = props
+  const { t, view, onSignOut, banner, children, ...rest } = props
   const signOut = useSignOut(onSignOut)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => {
@@ -84,6 +86,7 @@ export function ProjectShell(props: ProjectShellProps): ReactElement {
         {view?.project.status === 'archived' ? (
           <p className="archived-strip">{t('menu_project_archived')}</p>
         ) : null}
+        {banner}
         {children}
       </main>
     </div>

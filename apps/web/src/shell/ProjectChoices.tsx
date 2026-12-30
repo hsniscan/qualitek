@@ -13,6 +13,7 @@ import { useSearchOffered } from '../home/use-search-offered.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { groupAccounts, shownProjects, splitArchived } from '../projects/project-lists.ts'
 import { ProjectTags } from '../projects/ProjectTags.tsx'
+import { isUnfilled } from '../projects/use-demo.ts'
 import type { AccountsStore } from '../projects/use-accounts.ts'
 import { followLink, PATHS, projectPath } from '../routing/routing.ts'
 import { CheckIcon, ChevronRightIcon } from '../ui/icons.tsx'
@@ -72,7 +73,7 @@ function Group({
                     </>
                   )}
                 </span>
-                {project.status === 'archived' || project.setupPending ? (
+                {project.status === 'archived' || project.setupPending || isUnfilled(project) ? (
                   <>
                     {' '}
                     <ProjectTags t={t} project={project} />

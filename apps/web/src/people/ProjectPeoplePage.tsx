@@ -38,7 +38,7 @@ function useInvitingAddress(
   project: ProjectView['project'] | null,
   { editor, open, close }: Pick<ProjectPeopleActions, 'editor' | 'open' | 'close'>,
 ): void {
-  const blocked = project !== null && blockedKey(project) !== null
+  const blocked = project !== null && (project.isDemo || blockedKey(project) !== null)
   const due = inviting && project !== null && !blocked
   useEffect(() => {
     if (due) open('invite')
@@ -95,7 +95,7 @@ export function ProjectPeoplePage(props: ProjectPeoplePageProps): ReactElement {
       <PageHeader
         title={t('project_people_heading')}
         action={
-          data !== null && actions.editor !== 'invite' ? (
+          data !== null && !data.project.isDemo && actions.editor !== 'invite' ? (
             <ActionButton
               // One blue button at a time: the link that has to be copied comes first.
               kind={shownLink(data, actions) === null ? 'primary' : 'secondary'}
@@ -111,6 +111,7 @@ export function ProjectPeoplePage(props: ProjectPeoplePageProps): ReactElement {
           ) : null
         }
       />
+      {project?.isDemo === true ? <p className="people-blocked">{t('demo_not_invited')}</p> : null}
       <Announcement said={actions.voice.said} />
       {body}
     </>

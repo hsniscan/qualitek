@@ -127,8 +127,8 @@ export const FAILURE_ANSWERS: Readonly<Record<Failure, Answer>> = {
   party_mismatch: refusedField('partyId', 'party_mismatch'),
   not_authenticated: { status: 401, code: 'not_authenticated' },
   forbidden: { status: 403, code: 'forbidden' },
-  // Nobody is invited into a demo project; a word of its own comes with its page (S-4d).
-  demo_project: { status: 403, code: 'forbidden' },
+  // Nobody is invited into a demo project (decision 0026 §5).
+  demo_project: { status: 409, code: 'demo_project' },
   role_not_allowed: { status: 403, code: 'role_not_allowed' },
   person_removed: { status: 403, code: 'person_removed' },
   email_mismatch: { status: 403, code: 'invitation_email_mismatch' },
