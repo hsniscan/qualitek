@@ -190,6 +190,10 @@ En yavaş 400 kayıtlık parça 0,6 saniyedir. 200'lük parça bütünü değiş
 
 **Kodlanırken belli olanlar (S-4a, göç 0037).** `app_demo_project_open(oturum özeti, hesap, yeni kimlik, eski kimlik, ad, saat dilimi, örnek)`: örneğin adını ve iki dilden hangisinin yazılacağını sunucu verir. Sonuçlar `created`, `replayed`, `demo_exists` (üçü projenin satırıyla ve `demo_ready` ile gelir; `replaced` eskisini bu çağrının sildiğini söyler), `conflict`, `not_found`, `demo_cleaning`, `account_inactive` ve ortak retler. `app_demo_project_ready` tanımı kurulmamış projede `setup_pending` verir; önce hesap satırını kilitlediği için projeyi kilitlemiş bir kapsamın içinden **çağrılmaz**. Aynı kimlik o anda başka hesapta kullanılırsa ikinci istek `conflict` alır ve eskisinin silinmesi de geri alınır. İşareti değiştirmek `QK021` verir. `app_my_projects` sütunları `is_demo` ve `demo_ready`; sunucu bunları S-4b'de okur. Sunucu `demo_project` sonucunu şimdilik 403 `forbidden` olarak verir, kendi kodu ve metni ekranla (S-4d) gelir.
 
+**Kodlanırken belli olanlar (S-4b).** Gövde `{ id, timezone, locale: 'tr' | 'en', replaces? }`; cevap `{ project }`, içinde `isDemo` ve `demoReady` vardır. Yenisi 201, yineleme ve zaten açık olan deneme projesi 200 alır. `demo_exists` hata değildir: var olan projeyi, hazır olsun olmasın, döndürür ve içine yazmaz. Retler: `demo_unavailable` (sunucuda örnek yok), `demo_cleaning`, `demo_sample_changed`, `conflict` (doldururken başkası baştan başlattı ya da sildi de budur), `account_inactive` 409; `service_busy` 503. Kaydı reddedilen örnek 500 verir. Web bu kodları S-4d'de tanır.
+
+Yarım kalan açma, sunucudaki örneğin sürümü değiştikten sonra yinelenirse yeni örnekle tamamlanmaz: hiçbir şey yazılmaz, `demo_sample_changed` döner, çıkışı "Yeniden dene"dir. Yazan her işlem (`demo/fill.ts`, `runStep`) işareti projenin kilidi altında okur; bu arada hazır olan projede çakışma çıkmaz. Doldurma, üyelik ve kurulum değişikliklerinin üç yerinden birini almaz: kendi tek yeri vardır ve en çok bir bağlantı kullanır (karar 0018 §3).
+
 `canCreateProject` da değişmez: bugün yalnız sahipliğe ve hesabın durumuna bakar, proje saymaz. Yanına `canOpenDemo` gelir (sahip, etkin hesap, canlı deneme projesi yok); ekran düğmeyi ona göre gösterir. Kilit sırası §2'dekiyle aynıdır (hesap, projenin sırası, proje satırı); üç yeni işlev `lock-paths.ts`'e ve `project-deleted-paths.test.ts` listesine girer.
 
 - **Kod.** `DENEME`; hesapta bu kod başka projedeyse deneme projesi kodsuz açılır.
@@ -247,7 +251,7 @@ En yavaş 400 kayıtlık parça 0,6 saniyedir. 200'lük parça bütünü değiş
 | **S-2 Hesap kapatma** | Göç (§6), firma hesabı sayfası | S-1 | **Sıkı** |
 | **S-3 Örnek veri** (kodlandı) | `packages/_samples/weld_log.json`, üretimi, okuyucusu ve testleri; `demo:records` onu okur. Dosyalar: `packages/_samples/`, `scripts/demo*`, `apps/api/src/demo/sample*` | Yok | Yok (test ve veri) |
 | **S-4a İşaret ve sınır** (kodlandı) | Göç: `demo_sample`, `demo_ready_at`, işaretin değişmezliği, tek canlı deneme dizini, üç yeni işlev ve §5 tablosundaki değişiklikler. Dosyalar: `db/`, `apps/api` içindeki sonuç tabloları | S-1 | **Sıkı** (yetki, sınır) |
-| **S-4b Açma rotası** | İki rota, doldurma, sunucu başına tek yer, `canOpenDemo`. Dosyalar: `apps/api/src/demo/`, `projects/routes.ts`, `projects/install/` (işleyici rotadan ayrılır) | S-3, S-4a | **Sıkı** (kayıt yazar) |
+| **S-4b Açma rotası** (kodlandı) | İki rota, doldurma, sunucu başına tek yer, `canOpenDemo`. Dosyalar: `apps/api/src/demo/`, `projects/routes.ts`, `projects/install/` (işleyici rotadan ayrılır) | S-3, S-4a | **Sıkı** (kayıt yazar) |
 | **S-4c Kalıcı silme, yalnız deneme** | Göç: §4.1'in engelleri, dizinler, `app_project_purge_step`; sunucudaki zamanlayıcı; `CLAUDE.md` 4. kuralın eki. Dosyalar: `db/`, `apps/api/src/demo/purge*`, `main.ts` | S-4a | **En sıkı** |
 | **S-4d Ekran** | "Deneme projesi aç", bekleme, sarı şerit, "Baştan başlat", "Örnek veri" etiketi, silme onayı, davet yerine neden, deneme senaryosu. Dosyalar: `apps/web/`, `e2e/` | S-4b; S-4c birleşmeden ana dala girmez | Ekran denetimi (en çok 5 bulgu) |
 | **S-5 Kalıcı silme, olağan proje** | §4'ün §4.1'de olmayan kısmı: 720 saatlik `CHECK`, `purged_project`, büyük proje ölçümü, kapalı hesabın adı | S-4c | **En sıkı:** tasarımı ayrıca denetlenir |
@@ -294,12 +298,16 @@ Kanıt: `db/tests/project-demo.test.ts` (tek bağlantı), `project-demo-races.te
 - [x] Yarışlar iki bağlantıda, iki sırayla: iki açma, iki "Baştan başlat", açma ile olağan proje açma, "Baştan başlat" ile kayıt yazma, kurulum ve kişiyi çıkarma. Kilitlenme olmaz, tek canlı deneme projesi kalır, sınır aşılmaz, silinen projeye kayıt girmez.
 
 **S-4b**
-- [ ] Doldurma her adımdan ve her parçadan sonra kesilir, aynı istek yinelenir: kayıt, bağ ve işlem sayısı kesintisiz açılanla aynıdır. Aynı istek iki kez birden gönderilince de öyledir.
-- [ ] Olağan projenin kimliğiyle, işlevin cevabı bilerek "yinelendi" diye bozulmuşken bile kurulum, taraf ve kayıt adımlarının hiçbiri yazmaz.
-- [ ] Bir kaydı bozulmuş örnekle proje hazır olmaz. Hazır projede geç yineleme, arada sütun ve taraf değişmişken de projeyi döndürür, hiçbir şey yazmaz.
-- [ ] Doldurma bitmeden proje hazır görünmez. Doldurma sırasında başka sahip baştan başlatırsa ilk istek hatasız durur ve yarım proje silinenlerdendir.
-- [ ] Geliştirme makinesinde açılış ortanca 6, en yavaş 10 saniyeyi geçmez (ölçülen: §5). Doldurma sürerken başka firmanın küçük bir okuması düşmez.
-- [ ] Sunucu başına ikinci doldurma sırasını bağlantı tutmadan bekler, süresi dolunca 503 alır.
+- [x] Doldurma her adımdan ve her parçadan sonra kesilir, aynı istek yinelenir: kayıt, bağ ve işlem sayısı kesintisiz açılanla aynıdır. Aynı istek iki kez birden gönderilince de öyledir.
+- [x] Olağan projenin kimliğiyle, işlevin cevabı bilerek "yinelendi" diye bozulmuşken bile kurulum, taraf ve kayıt adımlarının hiçbiri yazmaz.
+- [x] Bir kaydı bozulmuş örnekle proje hazır olmaz. Hazır projede geç yineleme, arada sütun ve taraf değişmişken de projeyi döndürür, hiçbir şey yazmaz.
+- [x] Doldurma bitmeden proje hazır görünmez. Doldurma sırasında başka sahip baştan başlatırsa ilk istek hatasız durur ve yarım proje silinenlerdendir.
+- [x] Geliştirme makinesinde açılış ortanca 6, en yavaş 10 saniyeyi geçmez (ölçülen: §5). Doldurma sürerken başka firmanın küçük bir okuması düşmez.
+- [x] Sunucu başına ikinci doldurma sırasını bağlantı tutmadan bekler, süresi dolunca 503 alır.
+
+Kanıtı (30 Aralık 2026): `apps/api/src/demo/open.db.test.ts` (olağan projeye yazılmaması, kesilip yinelenen ve aynı anda gelen istek, bozuk ve sürümü değişen örnek, baştan başlatma, geç yineleme, başka firmanın okuması) ve `routes.test.ts` (yanıtlar, sıra, 503). Süre ölçümü aşağıdadır.
+
+Süre (30 Aralık 2026, istek baştan sona, 3.211 kayıt, geliştirme bilgisayarı boşta, 9 tur): ortanca 4,2, en yavaş 4,7 saniye. Son iki turda başka firma proje listesini ara vermeden okudu: 1.376 okumanın hiçbiri düşmedi, en yavaşı 0,06 saniye sürdü.
 
 **S-4c**
 - [ ] Tablo sahibi bile olağan projede `purge_started_at` yazamaz (silinmiş olsa da), var olan projenin `demo_sample`'ını değiştiremez ve olağan projenin hiçbir tablodaki tek satırını silemez; bu son ölçüt, `delete` ve `truncate` ile, katalogdaki her proje tablosunda sınanır. `record_change` güncellemesi her durumda reddedilir.

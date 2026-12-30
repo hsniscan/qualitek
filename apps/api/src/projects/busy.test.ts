@@ -49,6 +49,7 @@ const LOCKING: Readonly<Record<string, Row>> = {
   }),
   '/api/accounts/:accountId/projects/:projectId/delete': onAccount({ name: 'Proje' }),
   '/api/accounts/:accountId/projects/:projectId/restore': onAccount({}),
+  '/api/accounts/:accountId/demo/:projectId/delete': onAccount({}),
   '/api/accounts': byPerson({ id: PARTY, name: 'Yeni Firma' }),
   '/api/invitations/accept': byPerson({ token: TOKEN }),
 }
@@ -66,6 +67,8 @@ const OTHERS = [
   '/api/projects/:projectId/records/:type/:id/restore',
   '/api/projects/:projectId/operations/:operationId/revert',
   '/api/projects/:projectId/fills/:table/apply',
+  // It locks both, in a place of its own: one demo project at a time, one connection (decision 0026 §5).
+  '/api/accounts/:accountId/demo',
   '/api/auth/register',
   '/api/auth/login',
   '/api/auth/logout',

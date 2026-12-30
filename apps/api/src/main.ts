@@ -69,6 +69,7 @@ async function main(): Promise<void> {
     },
     projects: {
       store: createPgProjectStore(database.pool),
+      sample: packages.sample,
       runScope: (request, fn) =>
         runInProjectScope(kysely, request, fn, {
           // Every write locks in one order (decision 0019 §4): two that wait for each other are a mistake.
