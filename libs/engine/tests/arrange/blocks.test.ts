@@ -49,6 +49,21 @@ describe('the blocks of a table', () => {
     expect(blocks[0]?.id).toBe('cut.day')
   })
 
+  it('end with what was added to the group, where no order names it', () => {
+    const added = ['a', 'b'].map((name) => ({ ...one(`cut.${name}`, 'cut'), comesLast: true }))
+    const columns = COLUMNS.toSpliced(5, 0, ...added)
+    const inside = (order: readonly string[]): readonly string[] =>
+      pathsOf(arrangedBlocks(columns, { order })[1]?.columns ?? [])
+    // behind the last one that is named, not behind the one it follows as it is written
+    expect(inside(['kind', 'cut.why', 'cut.by', 'cut.day'])).toEqual([
+      ...['cut.why', 'cut.by', 'cut.day', 'cut.a', 'cut.b'],
+    ])
+    // named, it stands where it was put; the other one is still the last
+    expect(inside(['kind', 'cut.a', 'cut.why', 'cut.by', 'cut.day'])).toEqual([
+      ...['cut.a', 'cut.why', 'cut.by', 'cut.day', 'cut.b'],
+    ])
+  })
+
   it('stay whole in 2.000 orders at random, with every column once', () => {
     const next = randomFrom(6)
     for (let round = 0; round < 2000; round += 1) {

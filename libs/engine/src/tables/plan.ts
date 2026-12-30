@@ -5,7 +5,7 @@
  */
 import { setIn } from '@qualitek/definition'
 import type { JsonObject, JsonValue } from '@qualitek/definition'
-import { arr, get, has, strings } from '@qualitek/definition/json'
+import { arr, entries, get, has, strings } from '@qualitek/definition/json'
 import { compileAccess } from '../access/index.ts'
 import type { AccessPerson } from '../access/index.ts'
 import type { CompiledAccess } from '../access/types.ts'
@@ -13,12 +13,13 @@ import type { CompiledTable } from '../access/view-compile.ts'
 import { entryName } from '../access/view-columns.ts'
 import { roleVersion } from '../roles/rights.ts'
 import { listsFor, ownList } from './choice-lists.ts'
-import type { AddColumn, NewColumn } from './column.ts'
-import { columnEffect } from './effect.ts'
-import type { ColumnEffect } from './effect.ts'
+import type { AddColumn, NewColumn, OpenColumn, WithoutPlace } from './column.ts'
+import { addedEffect } from './effect.ts'
+import type { AddedEffect, ColumnEffect } from './effect.ts'
 import { finish } from './finish.ts'
 import type { TablePatch } from './finish.ts'
 import { namesIn, takenIn } from './names.ts'
+import type { FieldOf } from './names.ts'
 import { checkOpened, mayOpen, openedIn, openingOf, withRoles } from './open.ts'
 import type { Opening } from './open.ts'
 import { inlineTable, placesOf } from './places.ts'
@@ -47,7 +48,7 @@ export interface ColumnPlan extends TablePatch {
 }
 
 /** What the field says besides its name, by its type. */
-function ownParts(column: NewColumn, list: string): JsonObject {
+function ownParts(column: WithoutPlace, list: string): JsonObject {
   switch (column.type) {
     case 'number': {
       const { unit, decimals } = column
@@ -65,6 +66,21 @@ function ownParts(column: NewColumn, list: string): JsonObject {
   }
 }
 
+/** The field as the definition has it, and the list that is written for it alone. */
+export function fieldNode(
+  definition: JsonObject,
+  table: CompiledTable,
+  column: WithoutPlace,
+  { list }: NewIds,
+): { readonly node: JsonObject; readonly own: JsonObject | null } {
+  const { type, label } = column
+  const options = type === 'choice' ? column.options : undefined
+  return {
+    node: { type, label: namesIn(definition, label), custom: true, ...ownParts(column, list) },
+    own: options === undefined ? null : ownList(definition, table, { label, options }),
+  }
+}
+
 /** Everything but the roles. */
 function withColumn(
   definition: JsonObject,
@@ -76,36 +92,84 @@ function withColumn(
   const at = get(get(definition, 'views'), view)
   const columns = arr(get(at, 'columns'))
   const place = columns.findIndex((one) => entryName(one) === column.after) + 1
-  const label = namesIn(definition, column.label)
-  const field = { type: column.type, label, custom: true, ...ownParts(column, ids.list) }
-  const options = column.type === 'choice' ? column.options : undefined
+  const { node, own } = fieldNode(definition, table, column, ids)
   const added: readonly (readonly [readonly string[], JsonValue])[] = [
-    [['record_types', recordType, 'fields', ids.field], field],
+    [['record_types', recordType, 'fields', ids.field], node],
     [['views', view, 'columns'], columns.toSpliced(place, 0, ids.field)],
     [
       ['views', view, 'filters'],
       [...strings(get(at, 'filters')), ids.field],
     ],
-    ...(options === undefined
-      ? []
-      : [
-          [
-            ['option_lists', ids.list],
-            ownList(definition, table, { label: column.label, options }),
-          ] as const,
-        ]),
+    ...(own === null ? [] : [[['option_lists', ids.list], own] as const]),
   ]
   return added.reduce((d, [path, value]) => setIn(d, path, value), definition)
 }
 
 /** One in the archive counts: its values are still in the records. */
-function checkIds(definition: JsonObject, recordType: string, { field, list }: NewIds): void {
+export function checkIds(
+  definition: JsonObject,
+  recordType: string,
+  { field, list }: NewIds,
+): void {
   const type = get(get(definition, 'record_types'), recordType)
-  const isKnown = ['fields', 'archived_fields'].some((part) => has(get(type, part), field))
+  const isKnown =
+    ['fields', 'archived_fields'].some((part) => has(get(type, part), field)) ||
+    entries(get(type, 'field_groups')).some(([, group]) => has(get(group, 'fields'), field))
   if (!FIELD_ID.test(field) || isKnown)
     throw new RangeError(`'${field}' cannot be the id of a new field`)
   if (!LIST_ID.test(list) || has(get(definition, 'option_lists'), list))
     throw new RangeError(`'${list}' cannot be the id of a new option list`)
+}
+
+interface Given extends TablePatch {
+  readonly opening: Opening
+  readonly effect: AddedEffect
+  readonly compiled: CompiledAccess
+}
+/** The end that a column and a field of a group have in common: `without` has it, and no role names it yet. */
+export function givenTo(
+  definition: JsonObject,
+  without: JsonObject,
+  {
+    table,
+    at,
+    open,
+  }: {
+    readonly table: CompiledTable
+    readonly at: FieldOf
+    readonly open: readonly OpenColumn[]
+  },
+  person: AccessPerson,
+): Given | Refused {
+  const asked = openedIn(definition, open)
+  if (!asked.ok) return asked
+  const { opened } = asked
+  const done = finish(definition, withRoles(without, at, opened))
+  if (!done.ok) return done
+  const after = roleVersion(done.definition)
+  const { compiled } = after
+  // where nothing is opened, that is the definition with everything closed
+  const closed = opened.size === 0 ? { closed: after } : {}
+  const opening = openingOf(without, { at, opened, ...closed })
+  const may = mayOpen(opening, person)
+  const no = checkOpened({ opening }, person)
+  if (no !== null) return no
+  const effect = addedEffect(done.definition, {
+    ...{ table, field: at.field, compiled },
+    mayOf: (role) => may.get(role) ?? [],
+  })
+  return { ...done, opening, effect, compiled }
+}
+
+/** What the definition offers for a list the column names; null: nothing is wrong with it. */
+export function listProblem(
+  definition: JsonObject,
+  table: CompiledTable,
+  column: WithoutPlace,
+): Refused | null {
+  const list = column.type === 'choice' ? column.list : undefined
+  const isKnown = list === undefined || listsFor(definition, table).some(({ id }) => id === list)
+  return isKnown ? null : invalid('list', 'enum')
 }
 
 /**
@@ -126,32 +190,22 @@ export function planAddColumn(
   checkIds(definition, recordType, ids)
   const place = placesOf(definition, table).find(({ after }) => after === column.after)
   if (place === undefined) return invalid('after', 'enum')
-  const list = column.type === 'choice' ? column.list : undefined
-  if (list !== undefined && !listsFor(definition, table).some(({ id }) => id === list))
-    return invalid('list', 'enum')
+  const wrong = listProblem(definition, table, column)
+  if (wrong !== null) return wrong
   const label = namesIn(definition, column.label)
   const taken = takenIn(definition, compiled, { type: recordType, label, view })
   if (taken !== null) return refused({ code: 'column_name_taken', takenIn: taken })
   if (table.columns.length >= MAX_COLUMNS)
     return refused({ code: 'table_full', limit: MAX_COLUMNS })
-  const asked = openedIn(definition, open)
-  if (!asked.ok) return asked
-
-  const { opened } = asked
-  const at = { type: recordType, field }
   const without = withColumn(definition, table, column, ids)
-  const done = finish(definition, withRoles(without, at, opened))
+  const done = givenTo(
+    definition,
+    without,
+    { table, at: { type: recordType, field }, open },
+    person,
+  )
   if (!done.ok) return done
-  const after = roleVersion(done.definition)
-  // where nothing is opened, that is the definition with everything closed
-  const closed = opened.size === 0 ? { closed: after } : {}
-  const opening = openingOf(without, { at, opened, ...closed })
-  const may = mayOpen(opening, person)
-  const no = checkOpened({ opening }, person)
-  if (no !== null) return no
-  const effect = columnEffect(done.definition, {
-    ...{ table, after: place.label, field, compiled: after.compiled },
-    mayOf: (role) => may.get(role) ?? [],
-  })
-  return { ...done, field, effect, opening }
+  const { patch, inverse, opening } = done
+  const effect = { ...done.effect, after: place.label }
+  return { ok: true, patch, inverse, definition: done.definition, field, effect, opening }
 }

@@ -2,7 +2,7 @@ import { Fragment, type ReactElement, type ReactNode } from 'react'
 import type { ArrangeEffect } from '../api/views-client.ts'
 import type { ArrangingSeen } from './design-state.ts'
 import type { Words } from './design-text.ts'
-import { blocksIn, isBesideGroup, isGroup } from './layout-draft.ts'
+import { blocksIn, headingOf, isBesideGroup, isGroup } from './layout-draft.ts'
 import { sayDesign } from './messages-design.ts'
 import { nameOf } from './removal-text.ts'
 
@@ -40,9 +40,10 @@ export function LayoutEffectPage(props: LayoutEffectPageProps): ReactElement {
   const names = (all: ArrangeEffect['hidden']): ReactElement => {
     const paths = new Set(all.map(({ path }) => path))
     const blocks = arranging === null ? [] : blocksIn(arranging.layout, arranging.draft)
-    const groups = blocks.filter(isGroup).flatMap(({ id, group, columns }) => {
+    const groups = blocks.filter(isGroup).flatMap((block) => {
+      const { id, columns } = block
       const own = columns.filter(({ path }) => paths.has(path))
-      const heading = group === null ? '' : nameOf(group, locale)
+      const heading = headingOf(block, blocks, (label) => nameOf(label, locale))
       const text =
         own.length === columns.length
           ? `, ${say('columns_in', { n: String(own.length) })}`

@@ -256,23 +256,6 @@ const NAMES_OF_PLACES: readonly DefinitionCase[] = [
     ),
   },
   {
-    id: 'l22_slot_group_split',
-    description:
-      'group Root has the first and the third place of weld.welders, with another place between them',
-    apply: (d) => {
-      const names = namesOf(1, 2, 3, 4)
-      nameWelders(
-        d,
-        names.map((name, i) => (i === 0 || i === 2 ? { ...ROOT, ...name } : name)),
-      )
-    },
-    expect: e(
-      'slot_group_split',
-      `${WELD}.welders.slot_labels`,
-      `${WELD}.welders.slot_labels: the places of group 'Kok' are not side by side`,
-    ),
-  },
-  {
     id: 'l23_slot_labels_same_name',
     description:
       'the second and the last place of weld.welders have the same name in the same group',
@@ -305,6 +288,14 @@ const NAMES_OF_PLACES: readonly DefinitionCase[] = [
     ),
   },
 ]
+
+/** Positive: a new place has the last number, whatever group it is in. */
+export const okSlotGroupApart = (d: Obj): void => {
+  nameWelders(
+    d,
+    namesOf(1, 2, 3, 4).map((name, i) => (i === 0 || i === 2 ? { ...ROOT, ...name } : name)),
+  )
+}
 
 const IMPORT = 'imports.subcon_weld_update.columns'
 const LABELS = `${WELD}.welders.slot_labels`
@@ -344,7 +335,7 @@ const AUDITED: readonly DefinitionCase[] = [
     expect: e('slot_labels_same_name', LABELS, `${LABELS}: two places are called 'Place 1'`),
   },
   {
-    id: 'l27_slot_group_split_in_english',
+    id: 'l27_slot_groups_differ_apart',
     description:
       'two groups of weld.welders have the same name in English, with another group between them',
     apply: (d) => {
@@ -357,9 +348,9 @@ const AUDITED: readonly DefinitionCase[] = [
       )
     },
     expect: e(
-      'slot_group_split',
+      'slot_groups_differ',
       LABELS,
-      `${LABELS}: the places of group 'Root' are not side by side`,
+      `${LABELS}: places 1 and 3 are in one group in 'en' and in two in 'tr'`,
     ),
   },
   {

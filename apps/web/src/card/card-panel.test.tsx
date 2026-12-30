@@ -226,6 +226,28 @@ describe('the first tab', () => {
     expect(container.textContent).not.toMatch(/\bnull\b|undefined|grove-1|keeper-1/)
   })
 
+  it('writes a heading twice whose places stand apart (decision 0031, 6b-5)', async () => {
+    const complaint = vi.spyOn(console, 'error')
+    const tabs_ = TREE_CARD.tabs.map((tab) => ({
+      ...tab,
+      boxes: tab.boxes.map((one) =>
+        one.kind === 'places'
+          ? {
+              ...one,
+              fields: one.fields.toSpliced(3, 0, ...one.fields.slice(1, 2)).toSpliced(1, 1),
+            }
+          : one,
+      ),
+    }))
+    server.card = () => given({ ...TREE_CARD, tabs: tabs_ })
+    await show()
+    expect(rows(box('Bakıcılar')).slice(0, 2)).toEqual([
+      ['Alt', 'Üst', 'Alt'],
+      ['1. bakıcı', '1. bakıcı', '2. bakıcı'],
+    ])
+    expect(complaint).not.toHaveBeenCalled()
+  })
+
   it('leaves out a field whose condition does not hold, and its box with it', async () => {
     server.record = () => given(treeRecord('1', {}, { unmet: ['felled_why', 'graft_of'] }))
     await show()

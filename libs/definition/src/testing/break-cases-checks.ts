@@ -2,13 +2,13 @@
 import { at, e, LABEL, list, savedFilter } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj } from './break-case-helpers.ts'
 import { okArchived } from './break-cases-archived.ts'
-import { okCustomList } from './break-cases-custom-lists.ts'
+import { okCustomList, okGroupOrder } from './break-cases-custom-lists.ts'
 import { okCardLayout } from './break-cases-card-layout.ts'
 import { okLayout } from './break-cases-layout.ts'
 import { okCellEntry, okNewRowFrom } from './break-cases-cell-entry.ts'
 import { okViewDescription } from './break-cases-descriptions.ts'
 import { okListFilters } from './break-cases-lists.ts'
-import { okPlaces } from './break-cases-places.ts'
+import { okPlaces, okSlotGroupApart } from './break-cases-places.ts'
 import { okRuleTable } from './break-cases-readings.ts'
 import { okSlots } from './break-cases-slots.ts'
 
@@ -548,6 +548,16 @@ export const POSITIVE_CASES: readonly DefinitionCase[] = [
     id: 'ok_custom_list',
     description: 'weld has an added field with a list of its own',
     apply: okCustomList,
+  },
+  {
+    id: 'ok_group_order',
+    description: 'the sides of a weld have an added field with its place',
+    apply: okGroupOrder,
+  },
+  {
+    id: 'ok_slot_group_apart',
+    description: 'group Root has the first and the third place of weld.welders',
+    apply: okSlotGroupApart,
   },
   {
     id: 'ok_card_layout',

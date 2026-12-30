@@ -7,7 +7,7 @@ import {
 } from '@qualitek/engine/arrange'
 import type { LayoutColumn, TableLayout } from '../api/views-client.ts'
 import type { Arrangement } from '../grid/columns/arrangement.ts'
-import type { GridColumn } from '../grid/types.ts'
+import type { GridColumn, Label } from '../grid/types.ts'
 
 // What somebody has arranged for everybody and not saved yet (decision 0031, 6b-6, Adım 3): the order of the columns and
 // which of them start hidden. Which columns stand together, where a new one goes and what counts as moved is worked out
@@ -83,6 +83,25 @@ export const blocksIn = (layout: TableLayout, { order }: LayoutDraft): readonly 
 /** Several columns under one heading: they are moved as one. */
 export const isGroup = ({ group, columns }: LayoutBlock): boolean =>
   group !== null && columns.length > 1
+/** What several columns are called by. Two blocks that stand apart under one heading say what is in them, as the server does. */
+export function headingOf(
+  block: LayoutBlock,
+  blocks: readonly LayoutBlock[],
+  textOf: (label: Label) => string,
+): string {
+  const heading = textOf(block.group ?? {})
+  const topOf = ({ columns: [first] }: LayoutBlock): string | undefined => first?.top?.id
+  const isAlone = blocks.every(
+    (one) => one.id === block.id || !isGroup(one) || topOf(one) !== topOf(block),
+  )
+  if (isAlone) return heading
+  const above = `${heading}, `
+  const names = block.columns.map(({ label }) => textOf(label))
+  return [
+    heading,
+    ...names.map((name) => (name.startsWith(above) ? name.slice(above.length) : name)),
+  ].join(', ')
+}
 
 const put = <T>(items: readonly T[], from: number, at: number): readonly T[] => {
   const item = items[from]

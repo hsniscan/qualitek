@@ -10,6 +10,8 @@ export interface Arrangeable {
   readonly top?: { readonly id: string; readonly label: Label } | null | undefined
   /** Stays at the left: it is neither moved nor hidden. */
   readonly frozen?: boolean | undefined
+  /** Added to a group in the project: where no order names it, it is the last under its heading (6b-5). */
+  readonly comesLast?: boolean | undefined
 }
 
 /** What is moved as one: a column, or the neighbours under one upper heading, which must not break. */
@@ -68,6 +70,17 @@ export function placesIn(order: readonly string[]): (column: Arrangeable) => num
   return ({ path }) => places.get(path)
 }
 
+/** The columns under one heading, of the shared order and of a person's own. */
+export const underHeading = <C extends Arrangeable>(
+  columns: readonly C[],
+  placeOf: (column: Arrangeable) => number | undefined,
+): readonly C[] =>
+  inOrder(columns, placeOf, (all, column, at) => {
+    const before = columns[at - 1]
+    if (column.comesLast === true) return all.length
+    return before === undefined ? 0 : all.indexOf(before) + 1
+  })
+
 /** Everything that can be moved and hidden, in the order asked for; empty: as the columns are given. */
 export function arrangedBlocks<C extends Arrangeable>(
   columns: readonly C[],
@@ -76,7 +89,7 @@ export function arrangedBlocks<C extends Arrangeable>(
   const placeOf = placesIn(order)
   const blocks = blocksOf(columns).map((block) => ({
     ...block,
-    columns: inOrder(block.columns, placeOf),
+    columns: underHeading(block.columns, placeOf),
   }))
   return inOrder(blocks, (block) => {
     const known = block.columns.flatMap((column) => placeOf(column) ?? [])

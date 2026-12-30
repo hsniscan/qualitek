@@ -11,7 +11,7 @@ import type { CompiledMenu } from '../access/menu-compile.ts'
 import type { Needs } from '../access/readiness.ts'
 import { columnOf, contextOf, innerColumn, tableOf } from '../access/view-compile.ts'
 import type { CompiledTable, Context, TableColumn } from '../access/view-compile.ts'
-import { groupColumns, optionsOf } from '../access/view-columns.ts'
+import { groupColumns, groupFields, optionsOf } from '../access/view-columns.ts'
 import { compileCondition } from '../records/model/condition.ts'
 import type { Condition } from '../records/model/condition.ts'
 import { pathTypes } from '../records/model/read-as.ts'
@@ -65,6 +65,20 @@ function namesInTable({ table }: TypeAt, group: string): readonly string[] {
   return [...new Set(names)]
 }
 
+/** Before the others in the order the table has them, then by their number: any number of them may be columns of it. */
+function placesInTable({ table, type }: TypeAt, places: readonly TableColumn[]): typeof places {
+  const at = new Map<string, number>(
+    (table?.columns ?? []).flatMap(({ steps: [step, ...rest] }, i) =>
+      step?.type === type && step.index !== null && rest.length === 0
+        ? [[`${step.path}[${String(step.index)}]`, i] as const]
+        : [],
+    ),
+  )
+  const placeOf = ({ path }: TableColumn): number =>
+    at.get(path) ?? at.size + (table?.columns.length ?? 0)
+  return places.toSorted((a, b) => placeOf(a) - placeOf(b))
+}
+
 function groupPart(at: TypeAt, field: AccessField, def: JsonValue | undefined): CardPart {
   const { ctx, type } = at
   const { path: name } = field
@@ -79,10 +93,7 @@ function groupPart(at: TypeAt, field: AccessField, def: JsonValue | undefined): 
     ...{ name, kind: 'group', label: labelOf(def), inner: [], list },
     columns: cells.flatMap((cell) => columnOf(ctx, type, cell, false) ?? []),
     items: optionsOf(ctx.definition, list),
-    order: [
-      ...first,
-      ...[...field.inner.keys()].filter((part) => !first.includes(part)).toSorted(byText),
-    ],
+    order: [...first, ...groupFields(get(def, 'fields')).filter((part) => !first.includes(part))],
     aside: new Set([...field.inner.keys()].filter(isAside)),
     ...{ isCustom: false, isParent: false },
   }
@@ -108,7 +119,7 @@ function fieldPart(at: TypeAt, field: AccessField): CardPart | null {
   )
   return {
     ...{ name, kind, label: own.name, items: [], order: [], aside: new Set() },
-    columns: kind === 'places' ? places : [own],
+    columns: kind === 'places' ? placesInTable(at, places) : [own],
     inner: [...field.inner.keys()]
       .toSorted(byText)
       .flatMap((part) => innerColumn(ctx, type, name, part) ?? []),

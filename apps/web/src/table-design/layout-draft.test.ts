@@ -7,6 +7,7 @@ import {
   carriedDraft,
   draftAfter,
   draftOf,
+  headingOf,
   isBesideGroup,
   isOtherLayout,
   layoutAfter,
@@ -105,6 +106,21 @@ describe('the order of the columns for everybody', () => {
     expect(movedPaths(LAYOUT, move(WATER, 0))).toEqual(['water.day', 'water.by'])
     expect(movedPaths(LAYOUT, move(CUT, 0, START, 'cut.by'))).toEqual(['cut.by'])
     expect(movedPaths(LAYOUT, START)).toEqual([])
+  })
+
+  it('two blocks that stand apart under one heading say what is in them', () => {
+    const [cut, more] = [under('cut', 'day', 'by'), under('cut', 'why', 'how')]
+    const split = layoutOf([...cut, column('height'), ...more, column('owner')], [])
+    const blocks = blocksIn(split, draftOf(split))
+    const names = (all: typeof blocks): readonly string[] =>
+      all
+        .filter(({ columns }) => columns.length > 1)
+        .map((block) => headingOf(block, all, (label) => label['tr'] ?? ''))
+    expect(names(blocks)).toEqual(['cut, cut.day, cut.by', 'cut, cut.why, cut.how'])
+    // one alone has its heading, also beside a single column of the same
+    expect(names(blocks.slice(0, 2))).toEqual(['cut'])
+    const alone = layoutOf([...cut, column('height'), ...more.slice(0, 1)], [])
+    expect(names(blocksIn(alone, draftOf(alone)))).toEqual(['cut'])
   })
 
   it('a heading takes its columns along, and none of them leaves it', () => {

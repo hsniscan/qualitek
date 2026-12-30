@@ -60,7 +60,7 @@ export function parseColumnName(
 }
 
 /** The labels of the tables in which a name is another one. */
-function changedTables(before: CompiledAccess, after: CompiledAccess): readonly Label[] {
+export function changedTables(before: CompiledAccess, after: CompiledAccess): readonly Label[] {
   const namesOf = ({ tables }: CompiledAccess, view: string): string =>
     JSON.stringify(
       tables

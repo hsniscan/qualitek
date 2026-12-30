@@ -32,6 +32,8 @@ export type { LinkedGroup, LinkedPage, LinkedRow } from './records/read/linked.t
 export { filledCount, filledCounts } from './records/read/filled-counts.ts'
 export { optionCounts, ruleRows } from './records/read/option-counts.ts'
 export type { RuleRows } from './records/read/option-counts.ts'
+export { placeCounts, placesWritten } from './records/read/place-counts.ts'
+export type { SlotField } from './records/read/place-counts.ts'
 export { countRecords, listRecords } from './records/read/list-records.ts'
 export type {
   ListedRecord,

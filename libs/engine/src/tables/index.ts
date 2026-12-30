@@ -9,9 +9,10 @@ export {
   MAX_DECIMALS,
   MAX_OPTIONS,
   MIN_OPTIONS,
+  parseGroupField,
   parseNewColumn,
 } from './column.ts'
-export type { AddColumn, ColumnRight, NewColumn, OpenColumn } from './column.ts'
+export type { AddColumn, ColumnRight, NewColumn, OpenColumn, WithoutPlace } from './column.ts'
 export { choiceLists } from './choice-lists.ts'
 export type { ChoiceList } from './choice-lists.ts'
 export type { ColumnEffect, NamedRole, OutsideRole } from './effect.ts'
@@ -47,6 +48,16 @@ export type { RestoreColumn, RestorePlan } from './restore.ts'
 export type { StandingEffect } from './standing-effect.ts'
 export { roleSeesField } from './field-seen.ts'
 export type { RemovalKind } from './field-places.ts'
+export { groupFacts, isGroupOpen, planAddGroupField } from './group-field.ts'
+export type {
+  AddGroupField,
+  GroupFacts,
+  GroupFieldEffect,
+  GroupFieldPlan,
+  GroupOf,
+} from './group-field.ts'
+export { MAX_PLACES, placeFacts, planEditPlaces } from './slot-places.ts'
+export type { EditPlaces, PlaceFact, PlaceFacts, PlacesEffect, PlacesPlan } from './slot-places.ts'
 export { lookedUpFields, optionFields } from './option-fields.ts'
 export type { OptionField } from './option-fields.ts'
 export { MAX_LISTED, optionFacts, planEditOptions } from './options.ts'
@@ -61,6 +72,7 @@ export type {
 export type {
   NotClosable,
   NotRemovable,
+  PlaceNotRemovable,
   Refused as TableRefused,
   RemovalPlace,
   TableRefusal,

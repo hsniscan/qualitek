@@ -187,6 +187,8 @@ const columnSchema = z.object({
   frozen: z.optional(z.boolean()),
   /** It starts hidden for everybody (decision 0031, 6b-6). */
   hidden: z.optional(z.literal(true)),
+  /** Added to a group: where a person's own order does not name it, it is the last under its heading. */
+  comesLast: z.optional(z.literal(true)),
   /**
    * A part of the number people know the record by, whoever writes it: what is pasted finds its row by it
    * (decision 0027, section 11). Either every part is a column, or none is said to be one.

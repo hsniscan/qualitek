@@ -9,6 +9,7 @@ import type {
   NotClosable,
   NotRemovable,
   OptionsEffect,
+  PlaceNotRemovable,
   RenameEffect,
   StandingEffect,
   TableRefusal,
@@ -47,6 +48,7 @@ export type TableFailure =
   | TableRefusalCode
   | NotRemovable['code']
   | NotClosable['code']
+  | PlaceNotRemovable['code']
   | OwnFailure
 
 type Answer = Pick<ProjectErrorReply, 'status' | 'code'>
@@ -70,6 +72,9 @@ export const FAILURE_ANSWERS: Readonly<Record<TableFailure, Answer>> = {
   option_name_taken: answer(409, 'option_name_taken'),
   option_not_closable: answer(409, 'option_not_closable'),
   options_full: answer(409, 'options_full'),
+  places_full: answer(409, 'places_full'),
+  place_not_removable: answer(409, 'place_not_removable'),
+  group_not_open: answer(409, 'group_not_open'),
   column_rejected: answer(422, 'column_rejected'),
   table_change_limit_reached: answer(429, 'table_change_limit_reached'),
   // Told apart in the log alone.
@@ -89,9 +94,15 @@ export function refusalReply(refusal: TableRefusal): ProjectErrorReply {
       return failureReply('validation_failed', { details: { fields } })
     }
     case 'column_name_taken':
-      return failureReply('column_name_taken', { details: { takenIn: refusal.takenIn } })
+      return failureReply('column_name_taken', {
+        details: {
+          takenIn: refusal.takenIn,
+          ...(refusal.at === undefined ? {} : { at: refusal.at }),
+        },
+      })
     case 'table_full':
     case 'options_full':
+    case 'places_full':
       return failureReply(refusal.code, { details: { limit: refusal.limit } })
     case 'option_name_taken': {
       const { at, isOpen, like } = refusal

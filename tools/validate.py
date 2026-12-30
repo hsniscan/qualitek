@@ -23,6 +23,7 @@ Usage: python3 validate.py <definition.json> [--schema <schema.json>] [--role-me
 Exit code 0 when no errors, 1 otherwise.
 """
 import argparse, json, os, re, sys
+from itertools import combinations
 
 from archived_fields import check_archived_fields
 from card_layouts import check_card_layouts
@@ -526,6 +527,8 @@ class Validator:
                 self.err(f"{where}.only_for", f"not items of '{group['over']}': {sorted(bad)}")
         elif f.get("only_for"):
             self.err(f"{where}.only_for", "only_for is only meaningful inside a field group")
+        if "order" in f and (group is None or f.get("custom") is not True):
+            self.err(where, "'order' is only for a field added in the project ('custom') inside a field group")
         if f.get("visible_when"):
             vrt = rt
             if group is not None:
@@ -594,28 +597,25 @@ class Validator:
             self.err(where, "'slots' is only for a link field of the record type itself, not inside a field group, a table or a link's 'through'")
 
     def check_slot_labels(self, where, f):
-        """One name for each place, none twice; the places of a group stand side by side. The one-line name of a
+        """One name for each place, none twice; two are in one group in every language or in none. The one-line name of a
         place, group and label joined by a comma, is made by libs/definition/src/place-names.ts."""
         names = f["slot_labels"]
         if len(names) != f["max"]:
             self.err(where, f"'slot_labels' has {len(names)} names for {f['max']} places")
         for lang in self.langs:
             groups = [n.get("group", {}).get(lang) for n in names]
-            runs = [g for i, g in enumerate(groups) if i == 0 or g != groups[i - 1]]
-            for g in repeated(runs):
-                self.err(f"{where}.slot_labels", f"the places of group '{g}' are not side by side")
             full = [", ".join(x for x in (g, n["label"].get(lang)) if x is not None) if lang in n["label"] else None
                     for g, n in zip(groups, names)]
             for name in repeated(full):
                 self.err(f"{where}.slot_labels", f"two places are called '{name}'")
-        for i in range(1, len(names)):
-            pair = [n.get("group") for n in names[i - 1:i + 1]]
+        for i, j in combinations(range(len(names)), 2):  # any two may come to stand side by side
+            pair = [names[i].get("group"), names[j].get("group")]
             if any(g is None or any(lang not in g for lang in self.langs) for g in pair):
                 continue
             one = [lang for lang in self.langs if pair[0][lang] == pair[1][lang]]
             two = [lang for lang in self.langs if lang not in one]
             if one and two:
-                self.err(f"{where}.slot_labels", f"places {i} and {i + 1} are in one group in '{one[0]}' and in two in '{two[0]}'")
+                self.err(f"{where}.slot_labels", f"places {i + 1} and {j + 1} are in one group in '{one[0]}' and in two in '{two[0]}'")
 
     def check_group_condition(self, where, c, rt, group):
         """Conditions inside a field group: bare names refer to sibling group fields."""

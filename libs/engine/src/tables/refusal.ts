@@ -23,7 +23,12 @@ export type TableRefusal =
   /** There is no such table, or nothing is typed into its cells. */
   | { readonly code: 'not_found' }
   /** Another column of the same records looks the same, or one of a table that shows this one past a link. */
-  | { readonly code: 'column_name_taken'; readonly takenIn: TakenIn }
+  | {
+      readonly code: 'column_name_taken'
+      readonly takenIn: TakenIn
+      /** Of places, where several names are sent: which of them, as `problems` says it. */
+      readonly at?: string
+    }
   | { readonly code: 'table_full'; readonly limit: number }
   /** Another option of the list would be taken for this one, or this one for it. */
   | {
@@ -36,6 +41,10 @@ export type TableRefusal =
       readonly like: Label
     }
   | { readonly code: 'options_full'; readonly limit: number }
+  /** The link would have more places than a table can be read with. */
+  | { readonly code: 'places_full'; readonly limit: number }
+  /** The program or a rule writes something in the group, or rules read it. */
+  | { readonly code: 'group_not_open' }
   /** Not valid by the rules of today before the change either: the project keeps what it was installed with. */
   | { readonly code: 'definition_outdated' }
   /** The definition would not be valid. For the log: code and place alone. */
@@ -51,6 +60,13 @@ export type Refused = { readonly ok: false } & TableRefusal
 export interface NotRemovable {
   readonly ok: false
   readonly code: 'column_not_removable'
+  readonly places: readonly RemovalPlace[]
+}
+
+/** Of the last place of a link that is to be taken away: as of a column. */
+export interface PlaceNotRemovable {
+  readonly ok: false
+  readonly code: 'place_not_removable'
   readonly places: readonly RemovalPlace[]
 }
 

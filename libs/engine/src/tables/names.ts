@@ -31,6 +31,10 @@ export interface FieldOf {
   readonly type: string
   readonly field: string
 }
+/** `places`: what is asked about are the places of a link, not the field as a whole. */
+export interface NamedField extends FieldOf {
+  readonly places?: true
+}
 
 /** Whether the column shows the field under its own name, past a link or not; a place of a link goes by the place's. */
 export function readsField({ steps, place }: TableColumn, { type, field }: FieldOf): boolean {
@@ -38,6 +42,13 @@ export function readsField({ steps, place }: TableColumn, { type, field }: Field
   const isIt = last?.type === type && last.path === field
   return isIt && last.item === null && last.index === null && place === null
 }
+
+/** Whether the column shows a place of the link, or something past one: past another link too, and named by the place. */
+export const readsPlace = ({ steps }: TableColumn, { type, field }: FieldOf): boolean =>
+  steps.some((step) => step.type === type && step.path === field && step.index !== null)
+
+const readsNamed = (column: TableColumn, at: NamedField): boolean =>
+  at.places === true ? readsPlace(column, at) : readsField(column, at)
 
 /** What has a name already: a table that shows it over a column, or records whose tables do not. */
 export interface TakenIn {
@@ -54,7 +65,7 @@ const headingsOf = ({ name, longName, label, top }: TableColumn): readonly Label
 function fieldNames(
   definition: JsonObject,
   type: string,
-  without: FieldOf | null,
+  without: NamedField | null,
 ): readonly Label[] {
   const def = get(get(definition, 'record_types'), type)
   const nameOf = stepNames(definition)
@@ -64,7 +75,9 @@ function fieldNames(
   return [
     ...entries(get(def, 'fields')).flatMap(([id, field]) =>
       without?.type === type && without.field === id
-        ? []
+        ? without.places === true
+          ? [labelOf(field)]
+          : []
         : [labelOf(field), ...placeNames(field).map(({ full }) => full)],
     ),
     ...groups.flatMap(({ step }) => (step === undefined ? [] : [nameOf(step).full])),
@@ -78,7 +91,7 @@ export interface NameAsked {
   /** The table somebody is at. */
   readonly view: string
   /** A field that is given another name: its own names do not count. */
-  readonly without?: FieldOf
+  readonly without?: NamedField
 }
 
 /** Where the name is in use, as the person can find it: a table before what no table shows. Null: it is free. */
@@ -97,14 +110,14 @@ export function takenIn(
   const isUsedBy = (columns: readonly TableColumn[]): boolean =>
     isAmong(
       columns
-        .filter((column) => without === undefined || !readsField(column, without))
+        .filter((column) => without === undefined || !readsNamed(column, without))
         .flatMap(headingsOf),
     )
   const own = [...tables.values()].filter(({ recordType }) => recordType === type)
   /** The one they are at, then one where the two would stand side by side. */
   const nearness = ({ id, columns }: CompiledTable): number => {
     if (id === view) return 2
-    return without !== undefined && columns.some((column) => readsField(column, without)) ? 1 : 0
+    return without !== undefined && columns.some((column) => readsNamed(column, without)) ? 1 : 0
   }
   const table = own
     .toSorted((a, b) => nearness(b) - nearness(a))
@@ -125,11 +138,11 @@ export function takenIn(
 export function takenBeside(
   definition: JsonObject,
   compiled: CompiledAccess,
-  at: FieldOf,
+  at: NamedField,
   asked: { readonly label: Label; readonly view: string },
 ): TakenIn | null {
   const beyond = [...compiled.tables.values()].flatMap(({ recordType, columns, others }) =>
-    [...columns, ...others].some((column) => readsField(column, at)) ? [recordType] : [],
+    [...columns, ...others].some((column) => readsNamed(column, at)) ? [recordType] : [],
   )
   for (const type of new Set([at.type, ...beyond])) {
     const taken = takenIn(definition, compiled, { ...asked, type, without: at })

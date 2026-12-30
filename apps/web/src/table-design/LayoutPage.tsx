@@ -7,6 +7,7 @@ import type { ArrangingSeen } from './design-state.ts'
 import {
   blocksIn,
   draftOf,
+  headingOf,
   isGroup,
   movesIn,
   type LayoutAct,
@@ -59,8 +60,10 @@ export function LayoutPage({ context, arranging, isBusy, onAct }: LayoutPageProp
 
   const nameOf = ({ label, path }: LayoutColumn): string => labelText(label, locale, path)
   const nameOfBlock = (block: LayoutBlock): string => {
-    const { id, group, columns } = block
-    return isGroup(block) ? labelText(group ?? {}, locale, id) : columns.map(nameOf).join('')
+    const { id, columns } = block
+    return isGroup(block)
+      ? headingOf(block, blocks, (label) => labelText(label, locale, id))
+      : columns.map(nameOf).join('')
   }
   const placeText = (name: string, isOfGroup: boolean): string =>
     say(isOfGroup ? 'beside_group' : 'beside', { name })
