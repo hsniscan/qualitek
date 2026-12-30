@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import type { ScratchDatabase } from '../../db/src/testing/scratch.ts'
 import { compileAccess, compileRecords, effectiveAccess } from '../../libs/engine/src/index.ts'
-import type { Access } from '../../libs/engine/src/index.ts'
+import type { Access, CompiledAccess } from '../../libs/engine/src/index.ts'
 import { readRealDefinition } from '../../libs/engine/tests/support.ts'
 import { load, PARTY } from '../access/load.ts'
 import type { Loaded } from '../access/load.ts'
@@ -16,7 +16,7 @@ export { PARTY }
 type Client = Awaited<ReturnType<ScratchDatabase['owner']>>
 
 const PEOPLE = 300
-const definition = readRealDefinition()
+export const definition = readRealDefinition()
 const compiled = compileAccess(definition)
 export const models = compileRecords(definition)
 
@@ -27,8 +27,9 @@ export const WHO = {
   both: { roleKeys: ['ndt_contractor', 'third_party'], partyId: PARTY.labBig },
   wide: { roleKeys: ['qc_engineer'], partyId: PARTY.main },
 } as const
-export const accessOf = (who: (typeof WHO)[keyof typeof WHO]): Access =>
-  effectiveAccess(compiled, { accountOwner: false, isMember: true, people: null, ...who })
+/** `by`: another definition than that of the ready packages. */
+export const accessOf = (who: (typeof WHO)[keyof typeof WHO], by: CompiledAccess = compiled): Access =>
+  effectiveAccess(by, { accountOwner: false, isMember: true, people: null, ...who })
 
 interface View {
   readonly columns: readonly (string | { readonly group: string })[]

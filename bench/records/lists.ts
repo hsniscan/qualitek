@@ -12,6 +12,8 @@ const PAGE = 200
 export interface Line {
   readonly name: string
   readonly limit: number
+  /** Left out: as often as every other line. */
+  readonly runs?: number
   readonly work: (tx: ScopedDb) => Promise<unknown>
 }
 
