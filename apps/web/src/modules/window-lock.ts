@@ -33,8 +33,17 @@ const isText = (value: unknown): boolean =>
   value !== null &&
   !Array.isArray(value) &&
   Object.values(value).every((one) => typeof one === 'string')
+/**
+ * The options of a field, and their names in the sentence of the form (decision 0031, 6b-4): one that was added or turned
+ * off meanwhile takes nothing from what was typed, and the server refuses one that cannot be chosen any more. The names
+ * of the fields a text needs are plain ones, and count.
+ */
+const isOptions = (key: string, value: unknown): boolean =>
+  (key === 'options' || key === 'names') &&
+  Array.isArray(value) &&
+  value.every((one) => typeof one === 'object' && one !== null && 'id' in one)
 const withoutTexts = (key: string, value: unknown): unknown =>
-  TEXTS.has(key) && isText(value) ? undefined : inOrder(key, value)
+  (TEXTS.has(key) && isText(value)) || isOptions(key, value) ? undefined : inOrder(key, value)
 
 const isAlike = (
   one: unknown,

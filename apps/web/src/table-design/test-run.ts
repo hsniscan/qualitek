@@ -8,6 +8,8 @@ import type {
   RenamedColumn,
   ArchivedColumns,
   ArrangedColumns,
+  OptionsAsked,
+  OptionsChanged,
   RenameEffect,
   StandingColumn,
   TableDesign,
@@ -25,6 +27,7 @@ import {
   EFFECT,
   GONE,
   LIFT_COLUMNS,
+  optionsEffect,
   standing,
   undoOf,
   yes,
@@ -61,7 +64,15 @@ export interface AskedLayout {
   readonly hidden: readonly string[]
   readonly confirmed: boolean
 }
+export interface AskedOptions extends OptionsAsked {
+  readonly id: string
+  readonly baseVersionId: string
+  readonly field: string
+  readonly confirmed: boolean
+}
 export interface World {
+  readonly optioned: AskedOptions[]
+  readonly optionings: ApiResult<OptionsChanged>[]
   readonly run: DesignRun
   readonly added: Asked[]
   readonly renamed: AskedName[]
@@ -125,6 +136,7 @@ export function world(at: string | null = 'load', before: readonly Archived[] = 
   const renamed: AskedName[] = []
   const asked: World['columns'][number][] = []
   const [arranged, arranges]: [AskedLayout[], World['arranges']] = [[], []]
+  const [optioned, optionings]: [AskedOptions[], World['optionings']] = [[], []]
   const own: World['own'] = { arrangement: AS_DEFINED }
   /** As the server has them. */
   let columns = DESIGN.columns
@@ -216,6 +228,15 @@ export function world(at: string | null = 'load', before: readonly Archived[] = 
       undo = { ...undoOf(id), is: 'arrange', label: {}, counts }
       return Promise.resolve(yes({ result: 'applied', change: applied(id, { field: '' }) }))
     },
+    options: (one) => {
+      optioned.push(one)
+      const told = optionings.shift()
+      if (told !== undefined) return Promise.resolve(told)
+      const { id, field, confirmed } = one
+      if (!confirmed) return Promise.resolve(yes({ result: 'effect', effect: optionsEffect() }))
+      undo = { ...undoOf(id), is: 'options', label: named('Yük') }
+      return Promise.resolve(yes({ result: 'applied', change: applied(id, { field }) }))
+    },
     revert: (asked) => {
       reverted.push(asked)
       const told = reverts.shift()
@@ -244,7 +265,7 @@ export function world(at: string | null = 'load', before: readonly Archived[] = 
   return {
     ...{ run, added, reverted, designs, adds, reverts },
     ...{ renamed, columns: asked, pages, renames, removed, returned, archives, restores, lists },
-    ...{ arranged, arranges, own },
+    ...{ arranged, arranges, own, optioned, optionings },
     archiveReads: () => archiveReads,
     ...{ changes: () => changes, reads: () => reads, others: () => others },
   }

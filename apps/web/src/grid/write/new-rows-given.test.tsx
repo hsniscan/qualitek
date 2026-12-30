@@ -666,3 +666,63 @@ it('is nothing in a table whose definition does not say so: as it was', async ()
   expect(button('Yeni Ağaç')).toBeDefined()
   expect(query('.grid')).toBeDefined()
 })
+
+describe('an option that is turned off (decision 179)', () => {
+  /** Pine can be chosen no more, and a drawing gives the kind of tree. */
+  const TURNED_OFF: GridView = {
+    ...GIVING,
+    lists: {
+      ...GIVING.lists,
+      species: (GIVING.lists['species'] ?? []).map((one) => ({
+        ...one,
+        active: one.id !== 'pine',
+      })),
+    },
+    create: {
+      ...{ label: {}, preset: [], next: 'tree_no' },
+      carry: [
+        { path: 'plot_of', with: ['species'], gives: [{ path: 'species', from: 'kind' }] },
+        { path: 'height' },
+      ],
+    },
+  }
+  const added = new Map([
+    ...giving(),
+    [
+      'plot_of',
+      [
+        { id: 'c1', label: 'C-1', gives: { kind: 'oak' } },
+        { id: 'c2', label: 'C-2', gives: { kind: 'pine' } },
+      ],
+    ],
+  ])
+
+  it('is not given by a drawing: the cell stays empty, and the row is saved without it', async () => {
+    const woods = await first('C-2', openGiving({ view: TURNED_OFF, added }))
+    expect(says(0, 'Tür')).toBe('')
+    await away()
+    expect(values(woods)).toEqual([{ tree_no: 'T-1', plot_of: { id: 'c2' } }])
+  })
+
+  it('nor is another left there that the row before had been given by hand', async () => {
+    await first('C-2', openGiving({ view: TURNED_OFF, added }))
+    await put(0, 'Tür', 'Meşe')
+    await next()
+    expect([says(0, 'Tür'), says(1, 'Tür')]).toEqual(['Meşe', ''])
+  })
+
+  it('does not come along from the row before, and one that is on does', async () => {
+    const carry = [{ path: 'species' }, { path: 'height' }]
+    const view = { ...TURNED_OFF, create: { ...TURNED_OFF.create, label: {}, preset: [], carry } }
+    // The last row of the list was a pine.
+    const woods = await openGiving({ view, values: () => ({ species: 'pine', height: 3 }) })
+    add()
+    expect([says(-1, 'Tür'), says(0, 'Tür')]).toEqual(['Çam', ''])
+    typeInto('T-1')
+    press('Tab')
+    await put(0, 'Tür', 'Meşe')
+    add()
+    expect(says(1, 'Tür')).toBe('Meşe')
+    expect(woods.sent.length).toBeLessThan(2)
+  })
+})

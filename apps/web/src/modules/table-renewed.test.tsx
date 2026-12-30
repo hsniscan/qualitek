@@ -107,11 +107,9 @@ const withField = (
   })),
 })
 const NEW_OPTION = { id: 'crate', label: named('Sandık'), active: true }
+/** Options come and go while somebody types (decision 0031, K70): the form asks for the same. */
+const ONE_MORE = withField('shapes', ({ options = [] }) => ({ options: [...options, NEW_OPTION] }))
 const ANOTHER_FORM: readonly (readonly [string, FormDefinition])[] = [
-  [
-    'has one more option',
-    withField('shapes', ({ options = [] }) => ({ options: [...options, NEW_OPTION] })),
-  ],
   ['asks for a value it did not', withField('width_min', () => ({ required: true }))],
   ['takes less', withField('width_min', () => ({ max: 12 }))],
   [
@@ -621,6 +619,15 @@ describe.each([adding, changing].map((one) => [one.name, one] as const))(
       await changed(site, { form })
       expect(alert()).toBe(CHANGED)
       expect(texts()).toEqual([text])
+    })
+
+    it('goes on with one more option in it, which can be chosen (0031, K70)', async () => {
+      const { site, typed } = await opens()
+      const element = typed()
+      await changed(site, { form: ONE_MORE })
+      expect(alert()).toBe('')
+      expect(element.isConnected).toBe(true)
+      expect(said()).toContain(NEW_OPTION.label.tr)
     })
   },
 )

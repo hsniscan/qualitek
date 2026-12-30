@@ -30,6 +30,10 @@ export interface CellRule {
   readonly options?: readonly CellOption[]
 }
 
+/** The options of a column that can be chosen; undefined: it has none. */
+export const openIn = ({ options }: CellRule): readonly string[] | undefined =>
+  options?.flatMap(({ id, active }) => (active ? [id] : []))
+
 /** What only the page refuses: the server never sees such a text. */
 export const READER_CODES = [
   'dash_is_not_empty',

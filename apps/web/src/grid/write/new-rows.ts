@@ -3,11 +3,11 @@ import type { CellContext } from '../cell-value.ts'
 import type { GridColumn, GridCreate, GridRow } from '../types.ts'
 import type { AddedRow } from '../writing.ts'
 import { drawnName, isNamed, lookupOf, namesAt } from './cell-names.ts'
-import type { CellRule } from './cell-rule.ts'
+import { openIn, type CellRule } from './cell-rule.ts'
 import { plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
 import { editText } from './edit-text.ts'
 import { besideIn } from './found-beside.ts'
-import type { Gives } from './given.ts'
+import { openOnly, type Gives } from './given.ts'
 import { isGoneFrom } from './gone-cells.ts'
 import type { Beside } from './lookup.ts'
 import { nextNumber } from './next-number.ts'
@@ -160,6 +160,10 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
     return { spot, text: '', value, look, ...shown, ...found, ...along }
   }
 
+  /** Without the options that are turned off: they are not carried on, and the cell stays empty (decision 179). */
+  const stillOpen = (column: GridColumn, value: CellValue | null): CellValue | null =>
+    openOnly(value, openIn(ruleOf(column)))
+
   /**
    * What stands in a cell of the row before. Also what is wrong there, with why: left out, it would be missing in a row
    * that is saved, and nobody would be told.
@@ -178,6 +182,7 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       const trouble = wrongIn(cell)
       // Its column is gone: it is not wanted in the next row either.
       if (isGoneFrom(cell, spot)) return null
+      if (trouble?.code === 'inactive_option') return null
       if (value === undefined) {
         if (look === undefined && trouble === null) return null
         const named = {
@@ -190,7 +195,9 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       if (value === null || !isUsed(value)) return null
       const name = shown ?? (isChosen === true ? undefined : text)
       const { beside, gives } = cell
-      return { cell: cellOf(column, spot, value, { on, name, beside, gives }), trouble }
+      const open = stillOpen(column, value)
+      if (open === null) return null
+      return { cell: cellOf(column, spot, open, { on, name, beside, gives }), trouble }
     }
     if (row.isNew === 'draft') return null
     if (isNamed(column)) {
@@ -207,9 +214,9 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
             trouble: null,
           }
     }
-    const value = valueAt(row.values, spot)
-    return isUsed(value)
-      ? { cell: cellOf(column, spot, value as CellValue, { on }), trouble: null }
+    const value = stillOpen(column, (valueAt(row.values, spot) ?? null) as CellValue | null)
+    return value !== null && isUsed(value)
+      ? { cell: cellOf(column, spot, value, { on }), trouble: null }
       : null
   }
 
@@ -250,6 +257,7 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       const column = comesAlong(path) ? typed.find((one) => one.path === path) : undefined
       const spot = column === undefined ? null : spotOf(column)
       if (column === undefined || spot === null || !isUsed(value)) return all
+      if (stillOpen(column, value as CellValue) === null) return all
       const key = spotKey(spot)
       if (plainIn(all, key) === plainOf(value)) return all
       const stays = (at: string, { on }: NewCell): boolean => at !== key && on !== key

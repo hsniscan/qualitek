@@ -5,6 +5,7 @@ import { idList } from '../people/parts.tsx'
 import type { ColumnSeen } from './design-state.ts'
 import { filledText, fixedTexts, rolesText, typeText } from './design-text.ts'
 import { sayDesign } from './messages-design.ts'
+import { OptionsPart } from './OptionsPart.tsx'
 import { RemovalPart, type RemovalPartProps } from './RemovalPart.tsx'
 
 export interface ColumnPageProps {
@@ -27,6 +28,7 @@ export interface ColumnPageProps {
   readonly onRemove: () => void
   readonly hiding: RemovalPartProps['hiding']
   readonly onHide: () => void
+  readonly onOptions: () => void
 }
 
 /** The page of one column: its name, to be changed, and what is good to know before that. */
@@ -104,6 +106,12 @@ export function ColumnPage(props: ColumnPageProps): ReactElement {
               <p>{type}</p>
               <p className="field-hint">{say('column_type_hint')}</p>
             </section>
+          )}
+          {page.options === undefined ? null : (
+            <OptionsPart
+              {...{ t, locale, options: page.options, onEdit: props.onOptions }}
+              isShut={isBusy || isQuiet}
+            />
           )}
           <section className="design-about">
             <h3>{say('column_sees')}</h3>

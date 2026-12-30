@@ -3,11 +3,11 @@ import type { ApiError, ApiResult } from '../api/contract.ts'
 import type { AddedColumn, ArchivedColumns, ColumnPage } from '../api/views-client.ts'
 import { named } from '../test/fixtures.ts'
 import { ARCHIVED, changeOf, isKept, typedIn, type Change } from './design-state.ts'
-import { DESIGN, GONE, no, undoOf, yes } from './test-design.ts'
+import { DESIGN, GONE, no, OPTIONS, undoOf, yes } from './test-design.ts'
 import { at, everywhere, LONG, opened, PAGE, settle, world, type World } from './test-run.ts'
 
 // Taking a column away and bringing it back (decision 0031, "6b-2'nin tarifi", Adım 7 and K31), without their looks:
-// they go the one way every change goes. The first part asks the same of all five.
+// they go the one way every change goes. The first part asks the same of all six.
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -64,6 +64,22 @@ interface Way {
 }
 /** One and the same way for every kind of change. */
 const WAYS: Readonly<Record<Change['is'], Way>> = {
+  options: {
+    to: async () => {
+      const given = world()
+      const page = yes({ ...PAGE, type: 'choice', options: OPTIONS })
+      given.pages.push(...Array.from({ length: 9 }, () => page))
+      const one = await onPage(given)
+      one.run.showOptions()
+      one.run.writeOptions((draft) => ({ ...draft, closed: ['south'] }))
+      one.run.next()
+      await settle()
+      return one
+    },
+    sent: ({ optioned }) => optioned,
+    answers: ({ optionings }) => optionings as ApiResult<never>[],
+    ...{ work: 'saving_options', done: 'options_changed' },
+  },
   add: {
     to: async () => {
       const one = await opened()

@@ -345,7 +345,7 @@ const designSchema = z.object({
     z.object({
       patchId: z.string(),
       /** What was done. */
-      is: z.enum(['add', 'rename', 'archive', 'restore', 'arrange']),
+      is: z.enum(['add', 'rename', 'archive', 'restore', 'arrange', 'options']),
       /** The column, as it is called now, or was when it was taken away; no name with 'arrange', which is of many. */
       label: z._default(labelSchema, {}),
       /** With 'rename': as it was called before. */
@@ -353,8 +353,10 @@ const designSchema = z.object({
       /** With 'arrange': of how many columns. */
       counts: z.optional(layoutCountsSchema),
       at: z.string(),
-      /** Something was written into one that was added, once at least: it cannot be taken back. */
+      /** Something was written into the column, or an option was used, that was added: it cannot be taken back. */
       isUsed: z.boolean(),
+      /** An option that was turned on is in a rule table by now, and undoing would turn it off; left out: no. */
+      isKept: z.optional(z.boolean()),
     }),
   ),
 })
@@ -400,6 +402,46 @@ const addedSchema = z.union([
   appliedSchema,
 ])
 
+/** The options of a column somebody can change (decision 0031, 6b-4); in every table that uses the list. */
+const columnOptionsSchema = z.object({
+  /** Something is kept for each option: only their names can be changed. */
+  onlyNames: z.boolean(),
+  /** So many options a list can have, those that are turned off among them. */
+  limit: z.number(),
+  tables: z.array(labelSchema),
+  /** The rule tables that look things up by the list. */
+  ruleTables: z.array(z.object({ label: labelSchema })),
+  /** In their order. `keptBy`: why it cannot be turned off; also of one that is off already. */
+  items: z.array(
+    z.object({
+      ...{ id: z.string(), label: labelSchema },
+      ...{ isOpen: z.boolean(), keptBy: z.array(keptBySchema) },
+    }),
+  ),
+})
+const optionsEffectSchema = z.object({
+  kind: z.literal('options'),
+  renamed: z.array(
+    z.object({
+      ...{ was: labelSchema, label: labelSchema, filled: z.number() },
+      usedIn: z.array(keptBySchema),
+      /** The short name that goes with the old one. */
+      losesShort: z.optional(labelSchema),
+    }),
+  ),
+  added: z.array(labelSchema),
+  closed: z.array(z.object({ label: labelSchema, filled: z.number() })),
+  opened: z.array(labelSchema),
+  onlyNames: z.boolean(),
+  tables: z.array(labelSchema),
+  ruleTables: z.array(z.object({ label: labelSchema })),
+  endsInstallUndo: z.boolean(),
+})
+const optionsChangedSchema = z.union([
+  z.object({ result: z.literal('effect'), effect: optionsEffectSchema }),
+  appliedSchema,
+])
+
 /** What the page of one column shows. */
 const columnPageSchema = z.object({
   field: z.string(),
@@ -413,6 +455,8 @@ const columnPageSchema = z.object({
   filled: z.nullable(z.number()),
   /** Whether it can be taken away; if not, all that keeps it. */
   removal: z.object({ isAllowed: z.boolean(), places: z.array(keptBySchema) }),
+  /** Left out: nothing is chosen from a list here, or not by anybody. */
+  options: z.optional(columnOptionsSchema),
 })
 const renameEffectSchema = z.object({
   kind: z.literal('rename'),
@@ -501,6 +545,9 @@ export type LayoutCounts = z.infer<typeof layoutCountsSchema>
 export type ArrangeEffect = z.infer<typeof arrangeEffectSchema>
 export type ArrangedColumns = z.infer<typeof arrangedSchema>
 export type ColumnPage = z.infer<typeof columnPageSchema>
+export type ColumnOptions = z.infer<typeof columnOptionsSchema>
+export type OptionsEffect = z.infer<typeof optionsEffectSchema>
+export type OptionsChanged = z.infer<typeof optionsChangedSchema>
 export type RenameEffect = z.infer<typeof renameEffectSchema>
 export type RenamedColumn = z.infer<typeof renamedSchema>
 export type StandingEffect = z.infer<typeof standingEffectSchema>
@@ -529,6 +576,15 @@ export type ColumnRight = z.infer<typeof columnRightSchema>
 export interface OpenColumn {
   readonly role: string
   readonly may: ColumnRight
+}
+
+/** What is changed of the options of a list, all at once; each part may be empty. */
+export interface OptionsAsked {
+  readonly names: readonly { readonly option: string; readonly label: string }[]
+  /** At the end of the list, in this order. */
+  readonly added: readonly string[]
+  readonly closed: readonly string[]
+  readonly opened: readonly string[]
 }
 
 export interface ViewsClient {
@@ -640,6 +696,21 @@ export interface ViewsClient {
       readonly confirmed: boolean
     },
   ): Promise<ApiResult<ArrangedColumns>>
+  /**
+   * Other options for the list a column takes its values from, in every table that uses it; `confirmed` and `id` as for
+   * addColumn. What an ApiError says besides is in its `optionRefusal`.
+   */
+  changeOptions(
+    projectId: string,
+    viewId: string,
+    asked: OptionsAsked & {
+      readonly id: string
+      readonly person: string
+      readonly baseVersionId: string
+      readonly field: string
+      readonly confirmed: boolean
+    },
+  ): Promise<ApiResult<OptionsChanged>>
   /** Takes the last change back, whatever it was; `patchId`: that change. */
   revertColumn(
     projectId: string,
@@ -681,6 +752,8 @@ export function createViewsClient(api: ApiClient): ViewsClient {
       api.request('POST', `${at(projectId, viewId)}/columns/restore`, standingSchema, asked),
     arrangeColumns: (projectId, viewId, asked) =>
       api.request('POST', `${at(projectId, viewId)}/layout`, arrangedSchema, asked),
+    changeOptions: (projectId, viewId, asked) =>
+      api.request('POST', `${at(projectId, viewId)}/columns/options`, optionsChangedSchema, asked),
     revertColumn: async (projectId, viewId, asked) => {
       const path = `${at(projectId, viewId)}/columns/revert`
       const result = await api.request('POST', path, appliedSchema, asked)

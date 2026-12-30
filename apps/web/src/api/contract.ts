@@ -101,6 +101,11 @@ export const SERVER_ERROR_CODES = [
   'column_not_removable',
   'column_rejected',
   'table_change_limit_reached',
+  // Changing the options of a list (decision 0031, 6b-4).
+  'option_name_taken',
+  'option_not_closable',
+  'options_full',
+  'option_in_use',
   // Changing the roles; party_not_allowed and field_read_only come with writing records as well.
   'invalid_change',
   'role_unknown',
@@ -263,6 +268,8 @@ export const KEPT_KINDS = [
   'metric',
   'report',
   'screen',
+  // only of an option: the rows of a rule table that are looked up by it
+  'rule_rows',
 ] as const
 export interface KeptBy {
   readonly kind: (typeof KEPT_KINDS)[number]
@@ -270,7 +277,24 @@ export interface KeptBy {
   readonly labels: readonly Readonly<Record<string, string>>[]
   /** The row a table begins with, the only field of a part of a form, a column that was taken away itself. */
   readonly part?: 'new_row' | 'section' | 'archived' | undefined
+  /** With rule_rows: how many. */
+  readonly rows?: number | undefined
 }
+
+/** Why the options of a list were not changed (decision 0031, 6b-4). */
+export type OptionRefusal =
+  /** `at`: which of the names that were sent, `names.0` or `added.1`; `like`: the option it is mistaken for. */
+  | {
+      readonly is: 'taken'
+      readonly at: string
+      readonly isOpen: boolean
+      readonly like: Readonly<Record<string, string>>
+    }
+  | {
+      readonly is: 'kept'
+      readonly options: readonly { readonly option: string; readonly keptBy: readonly KeptBy[] }[]
+    }
+  | { readonly is: 'full'; readonly limit: number }
 
 export interface ApiError {
   readonly code: ErrorCode
@@ -288,6 +312,8 @@ export interface ApiError {
   readonly takenIn?: TakenIn
   /** Only with column_not_removable: everything that keeps the column. */
   readonly keptBy?: readonly KeptBy[]
+  /** Only with option_name_taken, option_not_closable and options_full. */
+  readonly optionRefusal?: OptionRefusal
 }
 
 export type ApiResult<T> =

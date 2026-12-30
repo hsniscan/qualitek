@@ -36,6 +36,8 @@ import { EffectPage, NameEffectPage } from './EffectPage.tsx'
 import { LayoutEffectPage } from './LayoutEffectPage.tsx'
 import { LayoutPage } from './LayoutPage.tsx'
 import { ListsPage } from './ListsPage.tsx'
+import { OptionsEffectPage } from './OptionsEffectPage.tsx'
+import { OptionsPage } from './OptionsPage.tsx'
 import { sayDesign, type DesignMessageKey } from './messages-design.ts'
 import { NewNamePage } from './NewNamePage.tsx'
 import { Buttons, Locked, Question } from './PanelParts.tsx'
@@ -69,7 +71,7 @@ function titleOf({ stage, column, effect }: DesignSeen, locale: Locale): string 
 }
 const TITLES: Readonly<Record<Stage, DesignMessageKey>> = {
   ...{ list: 'title', form: 'add_title', column: 'title', effect: 'effect_title' },
-  lists: 'lists_title',
+  ...{ lists: 'lists_title', options: 'options_edit' },
   ...{ archived: 'archived_columns', name: 'new_name_title', layout: 'layout_title' },
 }
 
@@ -94,8 +96,11 @@ function boxIn(step: HTMLElement, at: Wrong['at'], option: string | null): HTMLE
   return own ?? step.querySelector('.option-add')
 }
 
-/** Where they want to go, and are asked first; `archived`: to those that were taken away. */
-type Way = 'list' | 'archived' | 'table'
+/**
+ * Where they want to go, and are asked first; `archived`: to those that were taken away; `options`: from the page of a
+ * column, and `column`: back to that.
+ */
+type Way = 'list' | 'archived' | 'options' | 'column' | 'table'
 
 /**
  * "Tabloyu düzenle": the columns of a table, one that is added, renamed, taken away or brought back, and what that does
@@ -144,7 +149,9 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
     const rows = step?.querySelectorAll<HTMLElement>('[data-place]') ?? []
     const row = [...rows].find((one) => one.dataset['place'] === from)
     // Among the ready lists a finger would find the keyboard over them.
-    const first = page === 'lists' ? null : from === LISTS ? (row ?? box) : (box ?? row)
+    // Nor is the first of many names the one they came to change.
+    const first =
+      page === 'lists' || page === 'options' ? null : from === LISTS ? (row ?? box) : (box ?? row)
     ;(first ?? titleRef.current)?.focus()
     // Whoever opens a name mostly types another one.
     if (opened !== null && opened.name === opened.given) box?.select()
@@ -157,7 +164,12 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
   }, [untouched])
   // On a page of its own there is no box beside which it could be said.
   const at = stage === 'lists' ? null : boxOf(said)
-  const option = said?.is === 'wrong' && said.wrong.at === 'options' ? said.wrong.option : null
+  const option =
+    said?.is === 'option' || said?.is === 'option_taken'
+      ? said.option
+      : said?.is === 'wrong' && said.wrong.at === 'options'
+        ? said.wrong.option
+        : null
   useEffect(() => {
     if (at === null) return
     const step = stepRef.current
@@ -168,7 +180,8 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
     ...{ isKept: isKept(seen), work },
     go: (way) => {
       if (way === 'list') run.drop()
-      else if (way === 'archived') run.back()
+      else if (way === 'archived' || way === 'column') run.back()
+      else if (way === 'options') run.showOptions()
       else onClose()
     },
   })
@@ -180,6 +193,18 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
   const isDeep = !isClosed && stage !== 'list'
   const text = said === null ? null : saidText(said, { t, locale })
   const busy = workText(seen, locale)
+  // The options are left for the page they were opened from, and their summary for them.
+  const isOfOptions = seen.options !== null && column !== null
+  const backTo = !isOfOptions
+    ? say('title')
+    : stage === 'options'
+      ? labelText(column.of.label, locale, column.of.place)
+      : say('options_edit')
+  const goBack = (): void => {
+    if (!isOfOptions) leave('list')
+    else if (stage === 'options') leave('column')
+    else pressed(run.back)()
+  }
   return (
     <>
       <FullPanel
@@ -199,11 +224,11 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               className="design-back"
               aria-disabled={work !== null}
               onClick={() => {
-                if (work === null) leave('list')
+                if (work === null) goBack()
               }}
             >
               <ChevronLeftIcon />
-              {say('title')}
+              {backTo}
             </button>
           ) : null
         }
@@ -246,6 +271,9 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               onAgree={pressed(run.agree)}
               onDrop={pressed(() => {
                 leave('list')
+              })}
+              onUnoption={pressed(() => {
+                leave('column')
               })}
               onUnname={pressed(() => {
                 leave('archived')
@@ -294,7 +322,22 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               onRead={run.readColumn}
               hiding={hidingOf(seen)}
               onHide={pressed(run.turnForAll)}
+              onOptions={pressed(() => {
+                leave('options')
+              })}
               onRemove={pressed(run.remove)}
+            />
+          ) : stage === 'options' &&
+            seen.options !== null &&
+            column?.page?.options !== undefined ? (
+            <OptionsPage
+              {...{ t, locale, id: formId, options: column.page.options }}
+              draft={seen.options.draft}
+              wrong={at === null || text === null ? null : { option, text }}
+              isBusy={work !== null}
+              isQuiet={quiet.isOn}
+              onWrite={run.writeOptions}
+              onNext={pressed(run.next)}
             />
           ) : stage === 'layout' && arranging !== null ? (
             <LayoutPage
@@ -328,6 +371,8 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               <EffectPage {...{ t, locale, seen, effect, hasForm }} onOpen={run.openTo} />
             ) : effect.kind === 'arrange' ? (
               <LayoutEffectPage {...{ t, locale, effect, arranging }} />
+            ) : effect.kind === 'options' ? (
+              <OptionsEffectPage {...{ t, locale, effect }} />
             ) : isOfName(effect) ? (
               <NameEffectPage {...{ t, locale, effect }} />
             ) : (

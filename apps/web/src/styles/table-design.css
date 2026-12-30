@@ -805,3 +805,47 @@ button.layout-grip {
     forced-color-adjust: none;
   }
 }
+
+/* The options of a list (decision 0031, 6b-4). */
+.options-part {
+  margin: 0 0 var(--space-5);
+}
+
+.options-part h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.option-turn {
+  flex: none;
+  min-width: 72px;
+}
+
+.option-turn[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
+.option-closed {
+  flex: 1;
+  min-width: 0;
+  padding-inline-start: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.option-kept p {
+  margin: 0;
+}
+
+.option-kept ul {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.options-one + .options-one {
+  margin-top: var(--space-3);
+}
+
+.options-one p {
+  overflow-wrap: anywhere;
+}

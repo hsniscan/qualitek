@@ -1,7 +1,7 @@
 import { foldKey } from '@qualitek/engine/records'
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
 import { foundBeside } from './found-beside.ts'
-import { givenTo } from './given.ts'
+import { givenTo, givesClosed } from './given.ts'
 import { isApart } from './gone-cells.ts'
 import { besideOf, groundsOf } from './lookup.ts'
 import {
@@ -251,6 +251,12 @@ export function folded(queue: Queue): Queue {
   }, queue)
 }
 
+/** What came along to the cell goes. */
+const withoutCell = (queue: Queue, one: Draft, key: string): Queue =>
+  queue.map((other) =>
+    other === one ? { ...one, cells: one.cells.filter((cell) => !isAt(cell, key)) } : other,
+  )
+
 /**
  * What the linked record has takes its place in the row, also over what the row before had there; where the person has
  * typed something, or has emptied the cell, that stays. Where the record has nothing all stays as it is.
@@ -261,6 +267,9 @@ function withGiven(queue: Queue, record: string, link: PendingCell): Queue {
     const key = spotKey(spot)
     const [one, cell] = [draftIn(all, record), givenTo(link, key)]
     const stands = one?.cells.find((other) => isAt(other, key))
+    // What the row before had there is not what this record has.
+    if (one !== undefined && stands !== undefined && !isOwn(stands) && givesClosed(link, key))
+      return withoutCell(all, one, key)
     if (one === undefined || cell === null || (stands !== undefined && isOwn(stands))) return all
     // What was wrong there in the row before is not wanted either.
     const rest = all.filter((other) => !(isCarriedOnly(other) && has(other, record, key)))

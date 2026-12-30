@@ -210,6 +210,12 @@ const tr = {
   error_column_in_use: 'Bu sütuna bilgi yazılmış, bu yüzden geri alınmadı.',
   error_column_not_removable:
     'Bu sütun kaldırılamaz: program onu başka yerlerde kullanıyor. Hiçbir şey değişmedi.',
+  error_option_name_taken: 'Bu ad listede zaten var. Başka bir ad yazın.',
+  error_option_not_closable:
+    'Bu seçenek kapatılamaz: program onu başka yerlerde kullanıyor. Hiçbir şey değişmedi.',
+  error_options_full: 'Bu listede en çok sayıda seçenek var; yenisi eklenemez.',
+  error_option_in_use:
+    'Eklediğiniz seçenek kullanılmış, bu yüzden geri alınmadı. İsterseniz seçeneği kapatın.',
   error_column_rejected: 'Sütun bu haliyle eklenemiyor. Hiçbir şey değişmedi.',
   error_table_change_limit_reached:
     'Bu projede bir günde yapılabilecek tablo değişikliği sayısına ulaşıldı. Yarın yeniden deneyin. Son değişikliği yine geri alabilirsiniz.',
@@ -551,6 +557,12 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_column_in_use: 'Something was written into this column, so it was not undone.',
   error_column_not_removable:
     'This column cannot be removed: the program uses it elsewhere. Nothing was changed.',
+  error_option_name_taken: 'The list already has that name. Type another one.',
+  error_option_not_closable:
+    'This option cannot be turned off: the program uses it elsewhere. Nothing was changed.',
+  error_options_full: 'This list has the most options it can have; no more can be added.',
+  error_option_in_use:
+    'The option you added has been used, so it was not undone. You can turn the option off instead.',
   error_column_rejected: 'The column cannot be added like this. Nothing was changed.',
   error_table_change_limit_reached:
     'This project has reached the number of table changes for one day. Try again tomorrow. You can still undo the last change.',
