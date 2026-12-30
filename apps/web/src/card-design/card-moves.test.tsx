@@ -172,6 +172,22 @@ describe('dragging a box by its grip', () => {
     const [dragged, again] = site.asked().map((one) => JSON.stringify([one.tabs, one.hidden]))
     expect(again).toBe(dragged)
   })
+  it('shows the place under a pointer that is still while the wheel moves the page', async () => {
+    await opened()
+    await hold('Yapım', MAKING)
+    const at = middle(nth('box', 1)) + 1
+    await pointer('pointermove', document, at)
+    expect(line()).toBe('')
+    const scroller = panel()?.querySelector('.filter-panel-body')
+    if (scroller == null) throw new Error('no page')
+    act(() => {
+      scroller.scrollTop = middle(HEAT) - 1 - at
+      scroller.dispatchEvent(new Event('scroll'))
+    })
+    expect(line()).toBe('before Isı')
+    await pointer('pointerup', document, at)
+    expect(tabs()[2]).toBe('Motor: Güç Yapım Isı')
+  })
   it('keeps "Öteki bilgiler" and "Ek alanlar" in the first tab: no line comes in another', async () => {
     await opened()
     await hold('Öteki bilgiler', 'rest')
