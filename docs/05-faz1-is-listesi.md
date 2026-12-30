@@ -139,9 +139,9 @@ Oku: `docs/kararlar/0026-silme-ve-deneme-projesi.md`. Kabul ölçütleri oradad�
 
 - [ ] **S-1 Çöp kutusu:** hesap sahibi projeyi siler, 30 gün içinde geri açar. Sıkı denetim, göç var. Kodlandı (23 Aralık 2026, göç `0028_project_trash.sql`); tarafsız denetimi bekliyor.
 - [ ] **S-2 Firma hesabını kapatma** ve 30 gün içinde geri dönme. Sıkı denetim, göç var. S-1'den sonra.
-- [ ] **S-3 Örnek veri** (`packages/samples/`); `scripts/demo-records.ts` onu okur. 5-4a ile.
-- [ ] **S-4 Deneme projesi** ve "Baştan başlat". S-1, S-3 ve 5-4a'dan sonra; veri 6-1c'nin tablosunda görünür.
-- [ ] **S-5 Kalıcı silme:** ayrı tasarım denetimi ister. Üretimdeki ilk silmeden sonra 30 gün içinde yetişmelidir. `CLAUDE.md` 4. kuralının istisnası bu parçayla yazılır.
+- [ ] **S-3 Örnek veri** (`packages/_samples/weld_log.json`, yaklaşık 3.000 kaynak); `scripts/demo-records.ts` onu okur.
+- [ ] **S-4 Deneme projesi** ve "Baştan başlat" (kararlar 173-176; tasarımı karar 0026 §4.1 ve §5): S-4a işaret ve sınır (göç), S-4b açma rotası, S-4c yalnız deneme projesini kalıcı silen iş (göç; en sıkı denetim), S-4d ekran. S-4c birleşmeden ekran ana dala girmez.
+- [ ] **S-5 Kalıcı silme:** ayrı tasarım denetimi ister. Üretimdeki ilk silmeden sonra 30 gün içinde yetişmelidir. `CLAUDE.md` 4. kuralının istisnası S-4c ile yazılır, bu parça onu olağan projeye genişletir.
 
 ## İş 5: Kayıt çekirdeği
 
