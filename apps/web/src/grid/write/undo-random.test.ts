@@ -1014,6 +1014,10 @@ const FALLEN: readonly { readonly seed: number; readonly others: boolean }[] = [
   { seed: 905_749, others: false },
   // typed beside a size that was still to be undone, and emptied it again before that was sent: no step is left of it
   { seed: 48_508, others: false },
+  // typed a number in the table, whose list was from before an undoing in the card that was answered the second time
+  { seed: 89_112, others: false },
+  // the same, where the rights had changed before the undoing was sent, and no row was known
+  { seed: 90_491, others: false },
 ]
 /** The longer it goes on, the likelier something happens after which less is known: every third one is short. */
 const stepsOf = (seed: number): number => (seed % 3 === 0 ? 12 : 40)

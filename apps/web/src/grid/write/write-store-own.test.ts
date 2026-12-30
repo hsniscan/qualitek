@@ -28,6 +28,7 @@ import {
   VIEW,
   type SpotName,
 } from './test-writes.ts'
+import { cardViewId } from './view-id.ts'
 import type { WriteView } from './write-state.ts'
 import type { CellAt } from './write-store.ts'
 import type { SeenRow } from './writes-seen.ts'
@@ -199,6 +200,40 @@ describe('only this person has written: they are not asked', () => {
     expect([problemsOf(one.store), stored(one.server, 'r1', 'no')]).toEqual([[], 'N2'])
   })
 
+  // Found once by undo-random.test.ts (89112): written and undone in the card, and the list of the table is from before.
+  it('it was undone in the card, the first answer to that was lost, and the table is not read again', async () => {
+    const card = { ...VIEW, id: cardViewId(VIEW.id, VIEW.type) }
+    const one = await held(FIELDS)
+    const row = one.at('r1', 'no')
+    one.write('r1', 'day', 'D1', card)
+    await one.last().answer()
+    one.store.undo(card)
+    await one.lastUndo().reach()
+    await one.lastUndo().answer(failure('network_error'))
+    await one.clock.pass(5000)
+    await one.lastUndo().answer()
+    one.store.write(row, { text: 'N2', value: 'N2' })
+    await answerAll(one)
+    expect([problemsOf(one.store), stored(one.server, 'r1', 'no')]).toEqual([[], 'N2'])
+  })
+
+  // Found once by the same (90491): the write has its answer after the rights have changed, and no row is known by then.
+  it('it was undone after the rights had changed, and the first answer to that was lost', async () => {
+    const one = await held(FIELDS)
+    one.write('r1', 'day', 'D1')
+    undo(one)
+    one.store.forgetRead()
+    await one.last().answer()
+    const row = one.at('r1', 'no')
+    await one.lastUndo().reach()
+    await one.lastUndo().answer(failure('network_error'))
+    one.store.write(row, { text: 'N2', value: 'N2' })
+    await one.clock.pass(5000)
+    await one.lastUndo().answer()
+    await answerAll(one)
+    expect([problemsOf(one.store), stored(one.server, 'r1', 'no')]).toEqual([[], 'N2'])
+  })
+
   it('it was changed in a window', async () => {
     const one = await held(FIELDS)
     const { store, server } = one
@@ -313,6 +348,24 @@ describe('somebody else was there too: they are asked, and nothing is written ov
     undo(one)
     await one.lastUndo().answer()
     await asksOver(one)
+  })
+
+  it('it was undone in the card, and they have written before the answer came the second time', async () => {
+    const card = { ...VIEW, id: cardViewId(VIEW.id, VIEW.type) }
+    const one = await held(FIELDS)
+    const row = one.at('r1', 'no')
+    one.write('r1', 'day', 'D1', card)
+    await one.last().answer()
+    one.store.undo(card)
+    await one.lastUndo().reach()
+    await one.lastUndo().answer(failure('network_error'))
+    one.server.byOther('r1', { size: 'THEIRS' })
+    await one.clock.pass(5000)
+    await one.lastUndo().answer()
+    one.store.write(row, { text: 'N2', value: 'N2' })
+    await answerAll(one)
+    expect(problemsOf(one.store)).toEqual([['r1', 'beside', 'N2']])
+    expect(stored(one.server, 'r1', 'no')).toBe('r1')
   })
 
   /** The day was undone at the server, which has failed each time: nobody knows, and the list shows what came of it. */
