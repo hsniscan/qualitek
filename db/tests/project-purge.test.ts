@@ -81,7 +81,7 @@ async function others(): Promise<unknown> {
 }
 
 describe('three projects with rows in every table', () => {
-  it.each([1, 2, 5000])(
+  it.each([1, 2, 2500])(
     'the deleted demo project is gone and the others are as they were (%i rows a step)',
     async (rows) => {
       const s = await scene()
@@ -89,11 +89,11 @@ describe('three projects with rows in every table', () => {
       const start = await countsOf(owner, s.gone.projectId)
       expect(Object.values(start).every((n) => n > 0)).toBe(true)
       const name =
-        rows === 5000 ? undefined : await smallSteps(owner, `step_of_${String(rows)}`, rows)
+        rows === 2500 ? undefined : await smallSteps(owner, `step_of_${String(rows)}`, rows)
       const steps: Step[] = []
       let left = start
       while (steps.at(-1)?.outcome !== 'purged') {
-        const step = await purgeStep(rows === 5000 ? app : owner, name)
+        const step = await purgeStep(rows === 2500 ? app : owner, name)
         expect(step).toMatchObject({ project_id: s.gone.projectId, late: 0 })
         const now = await countsOf(owner, s.gone.projectId)
         // One table a step, no more rows than allowed, and never a step without progress.
@@ -176,6 +176,8 @@ describe('a step whose conditions were broken on purpose', () => {
     const s = await scene()
     const order = await deletedTables(owner)
     expect(order.toSorted()).toEqual([...tables, 'project'].toSorted())
+    // Two tables are found through another one; the project stands in the condition on that.
+    const through: Readonly<Record<string, string>> = { record_change: 'o', record_assignment: 'r' }
     for (const table of order) {
       const one = `from public.${table} as t where t.project_id = v_id limit c_rows`
       const self = `from public.${table} as t\n     where t.project_id = v_id\n       and (`
@@ -189,9 +191,14 @@ describe('a step whose conditions were broken on purpose', () => {
               'delete from public.project as p where p.id = v_id',
               'delete from public.project',
             ] as const)
-          : has(self)
-            ? ([self, `from public.${table} as t\n     where (`] as const)
-            : ([one, `from public.${table} as t limit c_rows`] as const)
+          : through[table] !== undefined
+            ? ([
+                `     where ${through[table]}.project_id = v_id limit c_rows);`,
+                '     limit c_rows);',
+              ] as const)
+            : has(self)
+              ? ([self, `from public.${table} as t\n     where (`] as const)
+              : ([one, `from public.${table} as t limit c_rows`] as const)
       // A row something still points at is refused by its foreign key before the guard is asked;
       // without foreign keys the guard is alone.
       expect([PG.appendOnly, PG.foreignKeyViolation], table).toContain(await broken(s, [change]))

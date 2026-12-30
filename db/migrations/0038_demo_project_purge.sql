@@ -7,7 +7,7 @@
 -- still has no DELETE. It may run app_project_purge_step(), which takes no argument and finds its
 -- project itself.
 --
--- Order: this migration first, then the server. It creates ten indexes and a trigger on every project
+-- Order: this migration first, then the server. It creates eleven indexes and a trigger on every project
 -- table: it waits for open writes and holds up new ones while it runs.
 
 -- 1. When the removal began: only in a deleted demo project, once, and at that very moment.
@@ -168,21 +168,32 @@ create trigger record_change_no_update
 alter table record_change enable always trigger record_change_no_update;
 
 -- 4. Without these every deleted row makes PostgreSQL read whole tables, of all companies, to see that
--- nothing points at it. (project_id, <column>) finds the rows of the project as well.
+-- nothing points at it. (project_id, <column>) finds the rows of the project as well. Each index
+-- answers the whole question of a foreign key: beside one that starts with the project, an older one
+-- with the column alone looks no better while the table has no statistics, and every deleted row then
+-- reads all rows of the project, deleted ones too.
 create index record_link_project_from on record_link (project_id, from_id);
 create index record_link_project_to on record_link (project_id, to_id);
--- Without record_id: the live assignments of a record are still read through record_assignment_live.
-create index record_assignment_project on record_assignment (project_id, id);
 create index record_row_project_record on record_row (project_id, record_id);
 create index record_key_history_project_record on record_key_history (project_id, record_id);
+create index record_key_history_project_operation on record_key_history (project_id, operation_id);
 create index state_history_project_record on state_history (project_id, record_id);
+create index step_instance_project_record on step_instance (project_id, record_id);
 create index step_instance_project_operation on step_instance (project_id, operation_id);
 create index record_project_parent on record (project_id, parent_id) where parent_id is not null;
-create index step_point_project on step_point (project_id);
--- Not with record_id: the history of a record would be read through it instead of in its own order.
--- Open (decision 0026 §4.1): before the table has statistics, a step can still look for the changes of
--- one link in all changes of the project, just deleted ones too, and run into the statement timeout.
-create index record_change_project on record_change (project_id, id);
+create index step_point_project_step on step_point (project_id, step_instance_id);
+-- Whether a record is given to a party is asked of its live rows (0024). Where a record has one row the
+-- new index looks as good for that, and PostgreSQL takes the one that was created last: so the old one
+-- is created again, as it was.
+create index record_assignment_record on record_assignment (record_id);
+drop index record_assignment_live;
+create unique index record_assignment_live on record_assignment (record_id, party_id)
+  where deleted_at is null;
+-- record_change needs no index: record_change_record_seq answers for a link and for a record,
+-- record_change_operation for an operation, and the step finds the changes through the operations. Only
+-- the deletion of the project row itself reads the whole table, of all companies: 0.3 s for 3 million
+-- changes, so the 5 s a statement may take are reached at some 50 million (decision 0026 §4.1). The
+-- far shorter record_assignment is read as a whole there too, and once for each party.
 
 -- 5. One step, in one transaction: at most c_rows rows of the first table that still has any, or in the
 -- end the project itself. It keeps no note of how far it came. Every call looks from the top, so an
@@ -202,11 +213,24 @@ language plpgsql volatile security definer
 set search_path = ''
 as $fn$
 declare
-  c_rows constant pg_catalog.int4 := 5000;
+  c_rows constant pg_catalog.int4 := 2500;
   v_try pg_catalog.uuid;
   v_id pg_catalog.uuid;
   v_all pg_catalog.bool;
+  v_ids pg_catalog.uuid[];
 begin
+  -- How PostgreSQL finds the rows, for the questions of the foreign keys too. With a wrong plan every
+  -- deleted row reads all rows of the project, and the step runs into the statement timeout:
+  --   A connection keeps the plans it once made. One made while a table was nearly empty stays until
+  --   something analyzes the table: 32 s for 5,000 operations. So every step plans anew.
+  --   The statistics do not know a new project and take it for empty. To find its rows that is right:
+  --   any index that starts with the project will do. For the foreign keys it is not, they need the
+  --   index with their column; so the rows are found first, and deleted with a plan for any project.
+  -- The settings end with the transaction.
+  discard plans;
+  set local enable_seqscan = off;
+  set local plan_cache_mode = force_custom_plan;
+
   -- At random: one project that always fails does not stand in front of the others. The project's turn
   -- (0023) is tried and not waited for, its row skipped when held: two servers never share one.
   for v_try in select p.id from public.project as p
@@ -235,83 +259,167 @@ begin
   -- What points at a row goes before it. In a table that points at itself, the rows nothing points at
   -- go first; v_all: what is left fits in one statement, which may take both ends together.
 
-  delete from public.record_change as d where d.id in (
-    select t.id from public.record_change as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  -- Through its operations: a change is always of the project its operation is of (0006). One
+  -- operation after the other; the limit inside keeps PostgreSQL from joining the two in another way.
+  v_ids := array(
+    select t.id from public.operation as o
+     cross join lateral (select c.id from public.record_change as c
+                          where c.operation_id = o.id limit c_rows) as t
+     where o.project_id = v_id limit c_rows);
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.record_change as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
-  delete from public.step_point as d where d.id in (
+  v_ids := array(
     select t.id from public.step_point as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.step_point as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
-  delete from public.state_history as d where d.id in (
+  v_ids := array(
     select t.id from public.state_history as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.state_history as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
   v_all := (select pg_catalog.count(*) from (
               select 1 from public.step_instance as t where t.project_id = v_id limit c_rows + 1) as few) <= c_rows;
-  delete from public.step_instance as d where d.id in (
+  v_ids := array(
     select t.id from public.step_instance as t
      where t.project_id = v_id
        and (v_all or not exists (select 1 from public.step_instance as c
                                   where c.project_id = v_id and c.revokes_step_instance_id = t.id))
      limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.step_instance as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
-  delete from public.record_assignment as d where d.id in (
-    select t.id from public.record_assignment as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  -- Through its records, in the same way.
+  v_ids := array(
+    select t.id from public.record as r
+     cross join lateral (select a.id from public.record_assignment as a
+                          where a.record_id = r.id limit c_rows) as t
+     where r.project_id = v_id limit c_rows);
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.record_assignment as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
-  delete from public.record_row as d where d.id in (
+  v_ids := array(
     select t.id from public.record_row as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.record_row as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
-  delete from public.record_key_history as d where d.id in (
+  v_ids := array(
     select t.id from public.record_key_history as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.record_key_history as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
-  delete from public.record_link as d where d.id in (
+  v_ids := array(
     select t.id from public.record_link as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.record_link as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
   v_all := (select pg_catalog.count(*) from (
               select 1 from public.record as t where t.project_id = v_id limit c_rows + 1) as few) <= c_rows;
-  delete from public.record as d where d.id in (
+  v_ids := array(
     select t.id from public.record as t
      where t.project_id = v_id
        and (v_all or not exists (select 1 from public.record as c
                                   where c.project_id = v_id and c.parent_id = t.id))
      limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.record as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
   v_all := (select pg_catalog.count(*) from (
               select 1 from public.operation as t where t.project_id = v_id limit c_rows + 1) as few) <= c_rows;
-  delete from public.operation as d where d.id in (
+  v_ids := array(
     select t.id from public.operation as t
      where t.project_id = v_id
        and (v_all or not exists (select 1 from public.operation as c
                                   where c.project_id = v_id and c.reverts_operation_id = t.id))
      limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.operation as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
-  delete from public.sequence_counter as d where d.id in (
+  v_ids := array(
     select t.id from public.sequence_counter as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.sequence_counter as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
-  delete from public.view_preference as d where d.id in (
+  v_ids := array(
     select t.id from public.view_preference as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.view_preference as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
-  delete from public.invitation as d where d.id in (
+  v_ids := array(
     select t.id from public.invitation as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.invitation as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
-  delete from public.project_member as d where d.id in (
+  v_ids := array(
     select t.id from public.project_member as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.project_member as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
-  delete from public.party as d where d.id in (
+  v_ids := array(
     select t.id from public.party as t where t.project_id = v_id limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.party as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
   -- The project points at one of its own versions.
   update public.project as p set current_definition_id = null
@@ -319,23 +427,33 @@ begin
 
   v_all := (select pg_catalog.count(*) from (
               select 1 from public.definition_patch as t where t.project_id = v_id limit c_rows + 1) as few) <= c_rows;
-  delete from public.definition_patch as d where d.id in (
+  v_ids := array(
     select t.id from public.definition_patch as t
      where t.project_id = v_id
        and (v_all or not exists (select 1 from public.definition_patch as c
                                   where c.project_id = v_id and c.reverts_patch_id = t.id))
      limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.definition_patch as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
   v_all := (select pg_catalog.count(*) from (
               select 1 from public.definition_version as t where t.project_id = v_id limit c_rows + 1) as few) <= c_rows;
-  delete from public.definition_version as d where d.id in (
+  v_ids := array(
     select t.id from public.definition_version as t
      where t.project_id = v_id
        and (v_all or not exists (select 1 from public.definition_version as c
                                   where c.project_id = v_id and c.parent_id = t.id))
      limit c_rows);
-  if found then return next; return; end if;
+  if pg_catalog.cardinality(v_ids) > 0 then
+    set local plan_cache_mode = force_generic_plan;
+    delete from public.definition_version as d where d.id = any (v_ids);
+    return next;
+    return;
+  end if;
 
   delete from public.project as p where p.id = v_id;
   outcome := 'purged';

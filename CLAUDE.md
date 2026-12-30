@@ -2,7 +2,7 @@
 
 İnşaat ve endüstriyel projeler için ayarlanabilir kalite yönetim platformu. Müşteri hesap açar, proje oluşturur; her projenin kayıt tabloları, muayene adımları, raporları ve 3D görünümü bir **proje tanımından** okunur. İlk hazır paket boru ve kaynaktır.
 
-Bu dosya, bu depoda çalışan her oturumun uyması gereken kuralları tutar. Ayrıntı `docs/` altındadır; bir işe başlamadan önce ilgili dokümanı oku.
+Bu dosya, bu depodaki her oturumun uyacağı kuralları tutar. Ayrıntı `docs/` altındadır; işe başlamadan önce ilgili dokümanı oku.
 
 ## Değişmez kurallar
 
@@ -83,4 +83,4 @@ Ayrıntılı kurallar `.claude/rules/` altındadır; o alandan bir dosya okununc
 
 ## Bitti sayılma ölçütü
 
-Bir iş şu dördü sağlandığında biter: kabul ölçütlerinin her biri için geçen bir test var; bütün test takımı geçiyor; ilgili doküman güncel; kullanıcıya nasıl deneyeceği iki üç satırla anlatıldı.
+Bir iş şu dördüyle biter: kabul ölçütlerinin her biri için geçen bir test var; bütün test takımı geçiyor; ilgili doküman güncel; kullanıcıya nasıl deneyeceği iki üç satırla anlatıldı.
