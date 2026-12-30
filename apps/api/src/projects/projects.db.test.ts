@@ -192,9 +192,8 @@ describe('visibility', () => {
     expect(await suspended.json()).toEqual(failure('not_found'))
 
     await asOwner(harness().db, [["update account set status = 'closed' where id = $1", [a1]]])
-    expect(await listProjects(app, owner)).toEqual([
-      expect.objectContaining({ id: a1, status: 'closed', canCreateProject: false, projects: [] }),
-    ])
+    // Closed by hand: nobody is told, its owner neither (decision 0026 §6).
+    expect(await projectList(app, owner)).toMatchObject({ accounts: [], closedAccounts: [] })
     expect((await getProject(app, owner, p1)).status).toBe(404)
   })
 })
@@ -290,6 +289,7 @@ describe('creating accounts and projects', () => {
       canCreateAccount: true,
       accounts: [],
       deletedProjects: [],
+      closedAccounts: [],
     })
 
     // Two forms at once: one account is made, and the other form is told why there is no second.

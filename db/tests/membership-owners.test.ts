@@ -300,14 +300,24 @@ describe('app_account_owner_remove', () => {
     expect([await stateOf(at), await stateOf(elsewhere)]).toEqual(before)
   })
 
-  it('works while the account is suspended or closed; the last owner stays there too', async () => {
+  it('works while the account is suspended; the last owner stays there too', async () => {
     const at = await firm()
-    for (const status of ['suspended', 'closed'] as const) {
-      const second = await addSecondOwner(app, owner, at.accountId)
-      await setAccountStatus(owner, at.accountId, status)
-      expect(await remove(at.boss, at, second), status).toBe('removed')
-      expect(await remove(at.boss, at, at.boss), status).toBe('last_owner')
+    const second = await addSecondOwner(app, owner, at.accountId)
+    await setAccountStatus(owner, at.accountId, 'suspended')
+    expect(await remove(at.boss, at, second)).toBe('removed')
+    expect(await remove(at.boss, at, at.boss)).toBe('last_owner')
+  })
+
+  it('account_inactive in a closed account, only for its owner; nothing changes (0039)', async () => {
+    const at = await firm()
+    const second = await addSecondOwner(app, owner, at.accountId)
+    await setAccountStatus(owner, at.accountId, 'closed')
+    const before = await stateOf(at)
+    for (const person of [second, at.boss]) {
+      expect(await remove(at.boss, at, person)).toBe('account_inactive')
     }
+    expect(await remove(await newUserWithSession(app), at, second)).toBe('not_found')
+    expect(await stateOf(at)).toEqual(before)
   })
 
   it('handing over: add the new owner, then leave', async () => {

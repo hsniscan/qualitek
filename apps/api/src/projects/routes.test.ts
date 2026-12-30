@@ -68,6 +68,18 @@ function recorder(over: Partial<ProjectStore> = {}): { store: ProjectStore; rec:
       rec.calls.push('myDeletedProjects')
       return inner.myDeletedProjects(hash)
     },
+    myClosedAccounts: (hash) => {
+      rec.calls.push('myClosedAccounts')
+      return inner.myClosedAccounts(hash)
+    },
+    closeAccount: (args) => {
+      rec.calls.push('closeAccount')
+      return inner.closeAccount(args)
+    },
+    reopenAccount: (args) => {
+      rec.calls.push('reopenAccount')
+      return inner.reopenAccount(args)
+    },
     deleteProject: (args) => {
       rec.calls.push('deleteProject')
       return inner.deleteProject(args)
@@ -133,6 +145,8 @@ describe('every route needs a session', () => {
     ['POST', `/api/accounts/${A1}/projects`, projectBody],
     ['POST', `/api/accounts/${A1}/projects/${P1}/delete`, { name: 'Proje Bir' }],
     ['POST', `/api/accounts/${A1}/projects/${P1}/restore`, {}],
+    ['POST', `/api/accounts/${A1}/close`, { name: 'Alfa' }],
+    ['POST', `/api/accounts/${A1}/reopen`, {}],
     ['POST', `/api/accounts/${A1}/demo`, { id: P1, timezone: 'UTC', locale: 'tr' }],
     ['POST', `/api/accounts/${A1}/demo/${P1}/delete`, {}],
     ['GET', `/api/projects/${P1}`, undefined],
@@ -217,6 +231,7 @@ describe('GET /api/projects', () => {
             canRestore: false,
           },
         ]),
+      myClosedAccounts: () => Promise.resolve([{ id: P3, name: 'Kapanan', reopenUntil: AT }]),
     })
     const res = await call(app, '/api/projects', { cookie: COOKIE })
     expect(res.status).toBe(200)
@@ -269,9 +284,16 @@ describe('GET /api/projects', () => {
             canRestore: false,
           },
         ],
+        closedAccounts: [{ id: P3, name: 'Kapanan', reopenUntil: '2026-12-21T10:00:00.000Z' }],
       },
     })
-    expect(rec.calls).toEqual(['canCreateAccount', 'myAccounts', 'myProjects', 'myDeletedProjects'])
+    expect(rec.calls).toEqual([
+      'canCreateAccount',
+      'myAccounts',
+      'myProjects',
+      'myDeletedProjects',
+      'myClosedAccounts',
+    ])
   })
 
   it.each([true, false])(
@@ -286,6 +308,7 @@ describe('GET /api/projects', () => {
         myAccounts: () => Promise.resolve([]),
         myProjects: () => Promise.resolve([]),
         myDeletedProjects: () => Promise.resolve([]),
+        myClosedAccounts: () => Promise.resolve([]),
       })
       const res = await call(app, '/api/projects', { cookie: COOKIE })
       expect(await json(res)).toMatchObject({ data: { canCreateAccount: answer, accounts: [] } })
@@ -309,6 +332,7 @@ describe('GET /api/projects', () => {
         myAccounts: store.myAccounts,
         myProjects: () => Promise.resolve([]),
         myDeletedProjects: () => Promise.resolve([]),
+        myClosedAccounts: () => Promise.resolve([]),
       })
       const res = await call(app, '/api/projects', { cookie: COOKIE })
       expect(res.status).toBe(500)
@@ -322,6 +346,7 @@ describe('GET /api/projects', () => {
       myAccounts: () => Promise.resolve([{ id: A1, name: 'A', status: 'active', role: 'owner' }]),
       myProjects: () => Promise.resolve([]),
       myDeletedProjects: () => Promise.resolve([]),
+      myClosedAccounts: () => Promise.resolve([]),
     })
     const body = (await json(await call(app, '/api/projects', { cookie: COOKIE }))) as {
       data: { accounts: { canCreateProject: boolean }[] }
@@ -525,6 +550,7 @@ describe('POST /api/accounts/:accountId/projects', () => {
       createProject: () => Promise.resolve({ outcome: 'replayed', project: stored }),
       myProjects: () => Promise.resolve([]),
       myDeletedProjects: () => Promise.resolve([]),
+      myClosedAccounts: () => Promise.resolve([]),
     })
     const res = await call(app, `/api/accounts/${A1}/projects`, {
       body: projectBody,
@@ -698,6 +724,8 @@ describe('guards and headers on the new routes', () => {
     ['POST', `/api/accounts/${A1}/projects`, projectBody],
     ['POST', `/api/accounts/${A1}/projects/${P1}/delete`, { name: 'Proje Bir' }],
     ['POST', `/api/accounts/${A1}/projects/${P1}/restore`, {}],
+    ['POST', `/api/accounts/${A1}/close`, { name: 'Alfa' }],
+    ['POST', `/api/accounts/${A1}/reopen`, {}],
     ['GET', `/api/projects/${P1}`, undefined],
     ['POST', `/api/projects/${P1}/install`, installBody],
     ['POST', `/api/projects/${P1}/install/revert`, revertBody],
@@ -711,10 +739,13 @@ describe('guards and headers on the new routes', () => {
         myAccounts: () => Promise.resolve([]),
         myProjects: () => Promise.resolve([]),
         myDeletedProjects: () => Promise.resolve([]),
+        myClosedAccounts: () => Promise.resolve([]),
         createAccount: () => Promise.resolve({ outcome: 'conflict' }),
         createProject: () => Promise.resolve({ outcome: 'conflict' }),
         deleteProject: () => Promise.resolve({ outcome: 'forbidden' }),
         restoreProject: () => Promise.resolve({ outcome: 'forbidden' }),
+        closeAccount: () => Promise.resolve({ outcome: 'forbidden' }),
+        reopenAccount: () => Promise.resolve({ outcome: 'forbidden' }),
       })
       const res = await call(app, path, {
         method,

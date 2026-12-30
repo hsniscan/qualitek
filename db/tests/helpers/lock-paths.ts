@@ -13,6 +13,8 @@ import type { ProjectScope } from '../../src/scope.ts'
 import type { ScratchDatabase } from '../../src/testing/scratch.ts'
 import type { Kysely } from 'kysely'
 import {
+  accountClose,
+  accountReopen,
   addProjectMember,
   demoDelete,
   demoOpen,
@@ -419,6 +421,14 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
   ),
   'an owner is removed': onAccount('app_account_owner_remove', 'removed', (c, s) =>
     ownerRemove(c, s.at.boss.token, s.at.accountId, s.secondOwner.id).then((r) => r.outcome),
+  ),
+  // The projects of the scene are left: refused under the lock, which is the whole of what it holds.
+  'the account is closed': onAccount('app_account_close', 'projects_left', (c, s) =>
+    accountClose(c, s.at.boss.token, s.at.accountId).then((r) => r.outcome),
+  ),
+  // Open already: answered under both of its locks, the creator's row and the account.
+  'the account is opened again': onAccount('app_account_reopen', 'reopened', (c, s) =>
+    accountReopen(c, s.at.boss.token, s.at.accountId).then((r) => r.outcome),
   ),
   'a project is opened': onAccount('app_project_create', 'created', (c, s) =>
     projectCreate(c, s.at.boss.token, s.at.accountId).then((r) => r.outcome),

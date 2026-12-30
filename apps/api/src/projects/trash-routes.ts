@@ -17,11 +17,12 @@ import {
 } from './project-reply.ts'
 import type { ProjectStore, DELETE_FAILURES, RESTORE_FAILURES } from './project-store.ts'
 
-type Refusals<T extends string> = Readonly<Record<T, ProjectErrorReply>>
+export type Refusals<T extends string> = Readonly<Record<T, ProjectErrorReply>>
 
-const conflict = (code: string): ProjectErrorReply => ({ ok: false, status: 409, code })
+export const conflict = (code: string): ProjectErrorReply => ({ ok: false, status: 409, code })
 
-const COMMON = {
+/** What every one of these functions may answer to somebody who may not (TRASH_FAILURES). */
+export const COMMON = {
   not_authenticated: { ok: false, status: 401, code: 'not_authenticated' },
   not_found: replyNotFound,
   forbidden: replyForbidden,
@@ -44,7 +45,7 @@ const RESTORE_REFUSALS: Refusals<(typeof RESTORE_FAILURES)[number]> = {
 const WRITTEN_MAX = 1000
 
 /** What the person wrote, untouched. PostgreSQL text takes neither NUL nor half a character. */
-const writtenName = z.object({
+export const writtenName = z.object({
   name: z
     .string()
     .max(WRITTEN_MAX)

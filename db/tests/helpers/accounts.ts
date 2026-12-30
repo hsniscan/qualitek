@@ -21,6 +21,9 @@ export const ACCOUNT_FUNCTIONS: Readonly<Record<string, string>> = {
   app_project_delete: 'p_token_hash bytea, p_account_id uuid, p_project_id uuid, p_name text',
   app_project_restore: 'p_token_hash bytea, p_account_id uuid, p_project_id uuid',
   app_my_deleted_projects: 'p_token_hash bytea',
+  app_account_close: 'p_token_hash bytea, p_account_id uuid, p_name text',
+  app_account_reopen: 'p_token_hash bytea, p_account_id uuid',
+  app_my_closed_accounts: 'p_token_hash bytea',
   app_demo_project_open:
     'p_token_hash bytea, p_account_id uuid, p_project_id uuid, p_old_project_id uuid, p_name text, ' +
     'p_timezone text, p_sample text',
@@ -28,7 +31,7 @@ export const ACCOUNT_FUNCTIONS: Readonly<Record<string, string>> = {
   app_demo_project_delete: 'p_token_hash bytea, p_account_id uuid, p_project_id uuid',
 }
 
-/** Private helpers of 0008, 0027 and 0028: neither the application nor PUBLIC may run them. */
+/** Private helpers of 0008, 0027, 0028 and 0039: neither the application nor PUBLIC may run them. */
 export const ACCOUNT_HELPERS: Readonly<Record<string, string>> = {
   app_session_user_id: 'p_token_hash bytea',
   app_can_see_project: 'p_user uuid, p_project_id uuid',
@@ -36,6 +39,9 @@ export const ACCOUNT_HELPERS: Readonly<Record<string, string>> = {
   app_project_cap: 'p_account uuid',
   app_project_restore_until: 'p_deleted_at timestamp with time zone',
   app_name_as_read: 'p_name text',
+  app_account_reopen_until: 'p_closed_at timestamp with time zone',
+  app_account_cap_reached: 'p_user uuid',
+  app_account_create_refusal: 'p_user uuid',
   app_project_trash_lock: 'p_token_hash bytea, p_account_id uuid, p_project_id uuid',
 }
 
@@ -434,6 +440,75 @@ export async function deletedAgo(
   await owner.query(
     `update project set deleted_at = now() - $2::interval, deleted_by = created_by where id = $1`,
     [projectId, ago],
+  )
+}
+
+export interface Closing {
+  readonly outcome: string
+  readonly reopen_until: Date | null
+  readonly changed: boolean | null
+}
+
+/** Closes a company account; the name of newAccount when none is given. */
+export async function accountClose(
+  client: pg.ClientBase,
+  token: Buffer | null,
+  accountId: string | null,
+  name: string | null = 'Örnek Firma Hesabı',
+): Promise<Closing> {
+  const r = await client.query<Closing>('select * from app_account_close($1, $2, $3)', [
+    token,
+    accountId,
+    name,
+  ])
+  const row = r.rows[0]
+  if (r.rows.length !== 1 || row === undefined) throw new Error('app_account_close: not one row')
+  return row
+}
+
+export interface Reopening {
+  readonly outcome: string
+  readonly changed: boolean | null
+}
+
+export async function accountReopen(
+  client: pg.ClientBase,
+  token: Buffer | null,
+  accountId: string | null,
+): Promise<Reopening> {
+  const r = await client.query<Reopening>('select * from app_account_reopen($1, $2)', [
+    token,
+    accountId,
+  ])
+  const row = r.rows[0]
+  if (r.rows.length !== 1 || row === undefined) throw new Error('app_account_reopen: not one row')
+  return row
+}
+
+export interface ClosedAccount {
+  readonly account_id: string
+  readonly name: string
+  readonly reopen_until: Date
+}
+
+export async function myClosedAccounts(
+  client: pg.ClientBase,
+  token: Buffer | null,
+): Promise<readonly ClosedAccount[]> {
+  return (await client.query<ClosedAccount>('select * from app_my_closed_accounts($1)', [token]))
+    .rows
+}
+
+/** Closed by its creator this long ago, written by the owner of the tables. */
+export async function closedAgo(
+  owner: pg.ClientBase,
+  accountId: string,
+  ago: string,
+): Promise<void> {
+  await owner.query(
+    `update account set status = 'closed', closed_at = now() - $2::interval, closed_by = created_by
+      where id = $1`,
+    [accountId, ago],
   )
 }
 

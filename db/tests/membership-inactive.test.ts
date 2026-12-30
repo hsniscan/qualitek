@@ -8,14 +8,18 @@ import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
+  accountClose,
   accountCreate,
+  accountReopen,
   addProjectMember,
   canCreateAccount,
+  closedAgo,
   deletedAgo,
   demoDelete,
   demoOpen,
   demoReady,
   myAccounts,
+  myClosedAccounts,
   myDeletedProjects,
   myProjectIds,
   myProjects,
@@ -111,6 +115,20 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_account_can_create: (p) => canCreateAccount(app, p.token),
   app_my_accounts: (p) => myAccounts(app, p.token),
   app_my_projects: (p) => myProjects(app, p.token),
+  app_account_close: async (p, s) => (await accountClose(app, p.token, s.accountId)).outcome,
+  app_account_reopen: async (p, s) => (await accountReopen(app, p.token, s.accountId)).outcome,
+  // Closed for the question only: everything else is asked of the open account.
+  app_my_closed_accounts: async (p, s) => {
+    await closedAgo(owner, s.accountId, '1 hour')
+    try {
+      return await myClosedAccounts(app, p.token)
+    } finally {
+      await owner.query(
+        `update account set status = 'active', closed_at = null, closed_by = null where id = $1`,
+        [s.accountId],
+      )
+    }
+  },
   app_my_deleted_projects: (p) => myDeletedProjects(app, p.token),
   app_project_delete: async (p, s) =>
     (await projectDelete(app, p.token, s.accountId, s.other, 'Öteki Proje')).outcome,
@@ -325,6 +343,9 @@ describe('an ended ownership counts in no function', () => {
       app_project_create: 'not_found',
       app_my_accounts: [],
       app_my_projects: [],
+      app_account_close: 'not_found',
+      app_account_reopen: 'not_found',
+      app_my_closed_accounts: [],
       app_my_deleted_projects: [],
       app_project_delete: 'not_found',
       app_project_restore: { outcome: 'not_found', code_dropped: null },
@@ -365,6 +386,9 @@ describe('an ended ownership counts in no function', () => {
       app_project_create: 'not_found',
       app_my_accounts: [{ account_id: scene.accountId, account_role: null }],
       app_my_projects: [{ project_id: scene.shared }],
+      app_account_close: 'not_found',
+      app_account_reopen: 'not_found',
+      app_my_closed_accounts: [],
       app_my_deleted_projects: [{ project_id: scene.deleted, can_restore: false }],
       app_project_delete: 'not_found',
       app_project_restore: { outcome: 'not_found' },
@@ -400,6 +424,9 @@ describe('an ended ownership counts in no function', () => {
     expect(after.boss).toMatchObject({
       app_project_create: 'created',
       app_my_accounts: [{ account_id: scene.accountId, account_role: 'owner' }],
+      app_account_close: 'projects_left',
+      app_account_reopen: 'reopened',
+      app_my_closed_accounts: [{ account_id: scene.accountId }],
       app_my_deleted_projects: [{ project_id: scene.deleted, can_restore: true }],
       app_project_delete: 'deleted',
       app_project_restore: { outcome: 'restored', code_dropped: false },

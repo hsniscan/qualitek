@@ -115,6 +115,7 @@ describe('opening', () => {
         myAccounts: () => Promise.resolve([{ id: ACCOUNT, name: 'Firma', status: 'active', role }]),
         myProjects: () => Promise.resolve([]),
         myDeletedProjects: () => Promise.resolve([]),
+        myClosedAccounts: () => Promise.resolve([]),
       })
       const res = await call(app, '/api/projects', { cookie: COOKIE })
       expect(await res.json()).toMatchObject({
@@ -130,6 +131,7 @@ describe('opening', () => {
         Promise.resolve([{ id: ACCOUNT, name: 'Firma', status: 'active', role: 'owner' }]),
       myProjects: () => Promise.resolve([]),
       myDeletedProjects: () => Promise.resolve([]),
+      myClosedAccounts: () => Promise.resolve([]),
     }
     const offered = async (app: Hono): Promise<unknown> => {
       const res = await call(app, '/api/projects', { cookie: COOKIE })

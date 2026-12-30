@@ -1,6 +1,6 @@
 // Company accounts and projects (decision 0011 §6): the project list, account and project
 // creation, reading one project, and what is registered from other files: deleting it and opening it
-// again (trash-routes.ts), the demo project (demo/), installing its packages (install/), its roles
+// again (trash-routes.ts), closing the account (account-close-routes.ts), the demo project (demo/), installing its packages (install/), its roles
 // (roles/), its people (people/) and its records (records/). Every route needs a session.
 import { Hono, type Context } from 'hono'
 import type { AuthStore } from '../auth/auth-store.ts'
@@ -20,6 +20,7 @@ import { projectPeopleRoutes } from '../people/project-routes.ts'
 import { readJsonObject } from '../request-body.ts'
 import { createAccessReader } from './access/access-reader.ts'
 import type { ProjectAccess } from './access/route-access.ts'
+import { accountCloseRoutes } from './account-close-routes.ts'
 import { createChangeSlots, type ChangeSlots } from './change-slots.ts'
 import { parseId } from './ids.ts'
 import { installRoutes } from './install/routes.ts'
@@ -126,7 +127,9 @@ export function projectRoutes(
     const accounts = await store.myAccounts(tokenHash)
     const projects = await store.myProjects(tokenHash)
     const deleted = await store.myDeletedProjects(tokenHash)
-    return c.json(ok(projectList(accounts, projects, deleted, { canCreateAccount, hasSample })))
+    const closed = await store.myClosedAccounts(tokenHash)
+    const rights = { canCreateAccount, hasSample }
+    return c.json(ok(projectList(accounts, projects, deleted, closed, rights)))
   })
 
   app.post('/api/accounts', session, async (c) => {
@@ -155,6 +158,8 @@ export function projectRoutes(
       case 'conflict':
       case 'limit_reached':
         return c.json(fail(result.outcome), 409)
+      case 'closed_full':
+        return c.json(fail('closed_accounts_full'), 409)
     }
   })
 
@@ -202,6 +207,7 @@ export function projectRoutes(
     }
   })
 
+  accountCloseRoutes(app, { store, changes, session, logger })
   projectTrashRoutes(app, { store, changes, session, logger })
 
   const reader = createAccessReader({ logger })

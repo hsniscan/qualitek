@@ -91,13 +91,14 @@ export const OUTCOMES = {
     success: ['added'],
     failure: [...COMMON, 'account_inactive', 'person_not_found'],
   },
+  // account_inactive: only in a closed account, for both.
   app_account_owner_remove: {
     success: ['removed'],
-    failure: [...COMMON, 'last_owner', 'person_not_found'],
+    failure: [...COMMON, 'account_inactive', 'last_owner', 'person_not_found'],
   },
   app_account_person_remove: {
     success: ['removed'],
-    failure: [...COMMON, 'last_owner', 'person_not_found'],
+    failure: [...COMMON, 'account_inactive', 'last_owner', 'person_not_found'],
   },
 } as const
 

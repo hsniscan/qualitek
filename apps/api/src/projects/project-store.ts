@@ -1,5 +1,5 @@
 // The account and project functions (0008_accounts_projects.sql, app_account_can_create of 0025, the
-// deletion of 0028, the demo project of 0037) that run outside a project scope, called with
+// deletion of 0028, the demo project of 0037, closing an account of 0039) that run outside a project scope, called with
 // parameterised queries only. Each call is its own autocommit statement on the shared pool, never part of a wider transaction: the writing functions refuse to run outside
 // READ COMMITTED (QK012) and must not join a caller's transaction. A row that breaks a function's
 // contract throws (the request then answers 500), never guessed into a result.
@@ -33,7 +33,8 @@ export interface StoredProject {
 
 export type AccountCreateResult =
   | { readonly outcome: 'created' | 'replayed'; readonly account: StoredAccount }
-  | { readonly outcome: 'conflict' | 'limit_reached' | 'not_authenticated' }
+  /** closed_full: too many accounts of this person were closed lately. */
+  | { readonly outcome: (typeof ACCOUNT_FAILURES)[number] }
 
 export type ProjectCreateResult =
   | { readonly outcome: 'created' | 'replayed'; readonly project: StoredProject }
@@ -68,6 +69,25 @@ export type ProjectRestoreResult =
   /** `changed`: false when it was open already. `codeDropped`: its code belongs to another project by now, so it is open without one. */
   | { readonly outcome: 'restored'; readonly codeDropped: boolean; readonly changed: boolean }
   | { readonly outcome: (typeof RESTORE_FAILURES)[number] }
+
+/** Of closing a company account and opening it again (0039); nothing was written. */
+export const CLOSE_FAILURES = [...TRASH_FAILURES, 'projects_left', 'name_mismatch'] as const
+/** limit_reached: of the caller, who created it; creator_limit_reached: of somebody else, who did. */
+export const REOPEN_FAILURES = [
+  ...TRASH_FAILURES,
+  'expired',
+  'limit_reached',
+  'creator_limit_reached',
+] as const
+
+export type AccountCloseResult =
+  | { readonly outcome: 'closed'; readonly reopenUntil: Date; readonly changed: boolean }
+  | { readonly outcome: (typeof CLOSE_FAILURES)[number] }
+
+export type AccountReopenResult =
+  /** `changed`: false when it was open already. */
+  | { readonly outcome: 'reopened'; readonly changed: boolean }
+  | { readonly outcome: (typeof REOPEN_FAILURES)[number] }
 
 /** Of the demo project (0037); nothing was written. */
 export const DEMO_OPEN_FAILURES = [...TRASH_FAILURES, 'conflict', 'demo_cleaning'] as const
@@ -123,6 +143,23 @@ export interface MyDeletedProject {
   readonly canRestore: boolean
 }
 
+/** A closed account its owner can still open again. */
+export interface MyClosedAccount {
+  readonly id: string
+  readonly name: string
+  readonly reopenUntil: Date
+}
+
+export interface AccountArgs {
+  readonly tokenHash: Buffer
+  readonly accountId: string
+}
+
+export interface AccountCloseArgs extends AccountArgs {
+  /** The name of the account as the person wrote it; the database compares. */
+  readonly name: string
+}
+
 export interface AccountCreateArgs {
   readonly tokenHash: Buffer
   readonly id: string
@@ -158,6 +195,8 @@ export interface ProjectDeleteArgs extends ProjectTrashArgs {
 
 export interface ProjectStore {
   readonly createAccount: (args: AccountCreateArgs) => Promise<AccountCreateResult>
+  readonly closeAccount: (args: AccountCloseArgs) => Promise<AccountCloseResult>
+  readonly reopenAccount: (args: AccountArgs) => Promise<AccountReopenResult>
   readonly createProject: (args: ProjectCreateArgs) => Promise<ProjectCreateResult>
   readonly deleteProject: (args: ProjectDeleteArgs) => Promise<ProjectDeleteResult>
   readonly restoreProject: (args: ProjectTrashArgs) => Promise<ProjectRestoreResult>
@@ -166,12 +205,14 @@ export interface ProjectStore {
   /** Never inside a project scope: it locks the account first. */
   readonly markDemoReady: (args: ProjectTrashArgs) => Promise<(typeof DEMO_READY_OUTCOMES)[number]>
   readonly deleteDemo: (args: ProjectTrashArgs) => Promise<DemoDeleteResult>
-  /** Ordered by name, then id, as the database orders them. Empty for an invalid session. */
+  /** Without the closed ones. Ordered by name, then id, as the database orders them. Empty for an invalid session. */
   readonly myAccounts: (tokenHash: Buffer) => Promise<readonly MyAccount[]>
   /** Ordered by name, then id, as the database orders them. Empty for an invalid session. */
   readonly myProjects: (tokenHash: Buffer) => Promise<readonly MyProject[]>
   /** The one that goes first comes first. Empty for an invalid session. */
   readonly myDeletedProjects: (tokenHash: Buffer) => Promise<readonly MyDeletedProject[]>
+  /** The one that goes first comes first. Empty for an invalid session. */
+  readonly myClosedAccounts: (tokenHash: Buffer) => Promise<readonly MyClosedAccount[]>
   /** For the page only: createAccount decides again. False for an invalid session. */
   readonly canCreateAccount: (tokenHash: Buffer) => Promise<boolean>
 }
@@ -246,7 +287,7 @@ function sameId(id: string, expected: string, fn: string): string {
   return id
 }
 
-const ACCOUNT_FAILURES = ['conflict', 'limit_reached', 'not_authenticated'] as const
+const ACCOUNT_FAILURES = ['conflict', 'limit_reached', 'closed_full', 'not_authenticated'] as const
 const PROJECT_FAILURES = [
   'conflict',
   'code_taken',
@@ -307,6 +348,29 @@ function projectDeleteResult(row: Row): ProjectDeleteResult {
     restoreUntil: r.time('restore_until'),
     changed: r.flag('changed'),
   }
+}
+
+function accountCloseResult(row: Row): AccountCloseResult {
+  const r = reader('app_account_close', row)
+  const failure = CLOSE_FAILURES.find((outcome) => outcome === row['outcome'])
+  if (failure !== undefined) return { outcome: failure }
+  return {
+    outcome: r.oneOf('outcome', ['closed']),
+    reopenUntil: r.time('reopen_until'),
+    changed: r.flag('changed'),
+  }
+}
+
+function accountReopenResult(row: Row): AccountReopenResult {
+  const r = reader('app_account_reopen', row)
+  const failure = REOPEN_FAILURES.find((outcome) => outcome === row['outcome'])
+  if (failure !== undefined) return { outcome: failure }
+  return { outcome: r.oneOf('outcome', ['reopened']), changed: r.flag('changed') }
+}
+
+function myClosedAccount(row: Row): MyClosedAccount {
+  const r = reader('app_my_closed_accounts', row)
+  return { id: r.id('account_id'), name: r.text('name'), reopenUntil: r.time('reopen_until') }
 }
 
 function demoOpenResult(row: Row, args: DemoOpenArgs): DemoOpenResult {
@@ -400,6 +464,22 @@ export function createPgProjectStore(db: Queryable): ProjectStore {
       return accountCreateResult(single(rows, 'app_account_create'), args)
     },
 
+    closeAccount: async ({ tokenHash, accountId, name }) => {
+      const { rows } = await db.query<Row>(
+        'select outcome, reopen_until, changed from public.app_account_close($1, $2, $3)',
+        [tokenHash, accountId, name],
+      )
+      return accountCloseResult(single(rows, 'app_account_close'))
+    },
+
+    reopenAccount: async ({ tokenHash, accountId }) => {
+      const { rows } = await db.query<Row>(
+        'select outcome, changed from public.app_account_reopen($1, $2)',
+        [tokenHash, accountId],
+      )
+      return accountReopenResult(single(rows, 'app_account_reopen'))
+    },
+
     createProject: async (args) => {
       const { rows } = await db.query<Row>(
         'select outcome, project_id, name, code, timezone, status, created_at, retry_after_seconds ' +
@@ -476,6 +556,14 @@ export function createPgProjectStore(db: Queryable): ProjectStore {
         [tokenHash],
       )
       return rows.map(myDeletedProject)
+    },
+
+    myClosedAccounts: async (tokenHash) => {
+      const { rows } = await db.query<Row>(
+        'select account_id, name, reopen_until from public.app_my_closed_accounts($1)',
+        [tokenHash],
+      )
+      return rows.map(myClosedAccount)
     },
 
     canCreateAccount: async (tokenHash) => {
