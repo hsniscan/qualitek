@@ -51,7 +51,12 @@ interface Body {
 async function openForm(answer: Handler, accounts = [account()]): Promise<FakeApi> {
   const api = fakeApi({
     'GET /api/auth/me': ok({ user }),
-    'GET /api/projects': ok({ canCreateAccount: true, deletedProjects: [], accounts }),
+    'GET /api/projects': ok({
+      canCreateAccount: true,
+      closedAccounts: [],
+      deletedProjects: [],
+      accounts,
+    }),
     [CREATE]: answer,
     [`POST /api/projects/${PROJECT_1}/install`]: ok(
       { install: { id: INSTALL_1 }, project: { id: PROJECT_1 } },

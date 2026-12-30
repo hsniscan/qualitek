@@ -68,7 +68,12 @@ describe('create company account page', () => {
     const api = await openForm(ok({ account: account() }, 201))
     api.routes.set(
       'GET /api/projects',
-      ok({ canCreateAccount: true, deletedProjects: [], accounts: [account()] }),
+      ok({
+        canCreateAccount: true,
+        closedAccounts: [],
+        deletedProjects: [],
+        accounts: [account()],
+      }),
     )
 
     type(input(tr.account_name_label), 'Örnek Yapı')
@@ -154,7 +159,7 @@ describe('create company account page', () => {
       return api
     }
     const none = (accounts: readonly unknown[]): Handler =>
-      ok({ canCreateAccount: false, deletedProjects: [], accounts })
+      ok({ canCreateAccount: false, closedAccounts: [], deletedProjects: [], accounts })
     const fill = async (): Promise<void> => {
       type(input(tr.account_name_label), 'Örnek Yapı')
       await submit(form())
@@ -182,7 +187,9 @@ describe('create company account page', () => {
       expect(heading()).toBe(tr.account_create)
       expect(form()).toBeNull()
       expect(getContainer().querySelector('.form-placeholder[aria-busy="true"]')).not.toBeNull()
-      await held.release(ok({ canCreateAccount: true, deletedProjects: [], accounts: [] }))
+      await held.release(
+        ok({ canCreateAccount: true, closedAccounts: [], deletedProjects: [], accounts: [] }),
+      )
       expect(form()).not.toBeNull()
     })
 
@@ -197,7 +204,12 @@ describe('create company account page', () => {
     it('does not ask again what the home page already knows', async () => {
       const api = fakeApi({
         'GET /api/auth/me': ok({ user }),
-        [LIST]: ok({ canCreateAccount: true, deletedProjects: [], accounts: [] }),
+        [LIST]: ok({
+          canCreateAccount: true,
+          closedAccounts: [],
+          deletedProjects: [],
+          accounts: [],
+        }),
       })
       await mountApp(api, { path: '/' })
       const create = link(tr.account_create)
@@ -215,7 +227,7 @@ describe('create company account page', () => {
       'keeps the form when %s although the account was made, and finds it with the same id',
       async (_what, lost) => {
         const api = await open(
-          ok({ canCreateAccount: true, deletedProjects: [], accounts: [] }),
+          ok({ canCreateAccount: true, closedAccounts: [], deletedProjects: [], accounts: [] }),
           lost,
         )
         // The account exists now: asked again, the list would close the form.
@@ -240,7 +252,7 @@ describe('create company account page', () => {
       ['a refusal at the limit', fail(409, 'limit_reached')],
     ])('reads the list again at home after %s', async (_what, answer) => {
       const api = await open(
-        ok({ canCreateAccount: true, deletedProjects: [], accounts: [] }),
+        ok({ canCreateAccount: true, closedAccounts: [], deletedProjects: [], accounts: [] }),
         answer,
       )
       await fill()
@@ -257,7 +269,7 @@ describe('create company account page', () => {
     it('reads the list again for somebody who left before the account was made', async () => {
       const held = gate()
       const api = await open(
-        ok({ canCreateAccount: true, deletedProjects: [], accounts: [] }),
+        ok({ canCreateAccount: true, closedAccounts: [], deletedProjects: [], accounts: [] }),
         held.handler,
       )
       await fill()

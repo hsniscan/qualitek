@@ -37,7 +37,7 @@ const RESTORE = `POST /api/accounts/${ACCOUNT_A}/projects/${PROJECT_2}/restore`
 const list = (
   accounts: readonly AccountFixture[],
   ...deletedProjects: readonly DeletedProjectFixture[]
-): Handler => ok({ canCreateAccount: true, accounts, deletedProjects })
+): Handler => ok({ canCreateAccount: true, closedAccounts: [], accounts, deletedProjects })
 /** Somebody else's, as a subcontractor sees it. */
 const theirs = deletedProject({
   accountId: ACCOUNT_B,

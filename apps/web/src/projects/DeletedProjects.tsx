@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import type { DeletedProject } from '../api/projects-client.ts'
+import type { ClosedAccount, DeletedProject } from '../api/projects-client.ts'
 import { FormAlert } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
 import { ActionButton, Announcement } from '../people/parts.tsx'
@@ -30,6 +30,8 @@ export interface DeletedProjectsProps {
   readonly projects: readonly DeletedProject[]
   /** On the page of one company account its name need not be on every row. */
   readonly withAccount: boolean
+  /** A project comes back only into an account that is open. */
+  readonly closedAccounts?: readonly ClosedAccount[]
   readonly trash: ProjectTrash
 }
 
@@ -38,15 +40,21 @@ export interface DeletedProjectsProps {
  * again; whoever worked in one reads what became of it. Nothing here leads into the project.
  */
 export function DeletedProjects(props: DeletedProjectsProps): ReactElement {
-  const { t, projects } = props
+  const { t, projects, closedAccounts = [] } = props
+  const closed = new Set(closedAccounts.map(({ id }) => id))
   return (
     <>
       <RowList className="deleted-projects">
         {projects.map((project) => (
-          <Row key={project.id} {...props} project={project} />
+          <Row
+            key={project.id}
+            {...props}
+            project={project}
+            isAccountClosed={closed.has(project.accountId)}
+          />
         ))}
       </RowList>
-      {projects.some(({ canRestore }) => canRestore) ? (
+      {projects.some(({ canRestore, accountId }) => canRestore && !closed.has(accountId)) ? (
         <p className="card-note">{t('deleted_projects_note')}</p>
       ) : null}
     </>
@@ -59,8 +67,15 @@ function Row({
   withAccount,
   trash,
   project,
-}: DeletedProjectsProps & { readonly project: DeletedProject }): ReactElement {
-  const { id, name, code, accountName, timezone, restoreUntil, canRestore } = project
+  isAccountClosed,
+}: DeletedProjectsProps & {
+  readonly project: DeletedProject
+  /** One of the person's own. */
+  readonly isAccountClosed: boolean
+}): ReactElement {
+  const { id, name, code, accountName, timezone, restoreUntil } = project
+  const canRestore = project.canRestore && !isAccountClosed
+  const when = formatMoment(restoreUntil, locale, timezone)
   const nameId = `deleted-${id}-name`
   return (
     <ItemRow
@@ -74,9 +89,11 @@ function Row({
         <>
           {withAccount ? <span className="deleted-account">{accountName}</span> : null}{' '}
           <span>
-            {canRestore
-              ? t('deleted_project_until', { when: formatMoment(restoreUntil, locale, timezone) })
-              : t('deleted_project_by_owner', { day: formatDay(restoreUntil, locale, timezone) })}
+            {isAccountClosed
+              ? t('deleted_project_account_closed', { when })
+              : canRestore
+                ? t('deleted_project_until', { when })
+                : t('deleted_project_by_owner', { day: formatDay(restoreUntil, locale, timezone) })}
           </span>
         </>
       }

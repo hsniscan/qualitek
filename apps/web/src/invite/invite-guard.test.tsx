@@ -60,6 +60,7 @@ async function open(way: Way, extra: Readonly<Record<string, Handler>> = {}): Pr
   const api = memberApi({
     'GET /api/projects': ok({
       canCreateAccount: true,
+      closedAccounts: [],
       deletedProjects: [],
       accounts: [account({ projects: [projectSummary()] })],
     }),

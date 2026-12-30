@@ -53,6 +53,7 @@ const signedIn = (locale: Locale = 'tr', extra: Readonly<Record<string, Handler>
     'GET /api/auth/me': ok({ user: { ...user, locale } }),
     'GET /api/projects': ok({
       canCreateAccount: true,
+      closedAccounts: [],
       deletedProjects: [],
       accounts: [account({ projects: [projectSummary()] })],
     }),

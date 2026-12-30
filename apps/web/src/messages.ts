@@ -1,4 +1,5 @@
 import type { ErrorCode, FieldRule, FormField } from './api/contract.ts'
+import { closingEn, closingTr } from './messages-closing.ts'
 import { columnsEn, columnsTr } from './messages-columns.ts'
 import { filtersEn, filtersTr } from './messages-filters.ts'
 import { gridEn, gridTr } from './messages-grid.ts'
@@ -239,7 +240,7 @@ const tr = {
     'Rol bu haliyle kaydedilemiyor: bir adımda görevli olan rolün o adımdaki kaydı görmesi gerekir ya da rolün alanları birbiriyle uyuşmuyor.',
   error_role_change_limit_reached:
     'Bu projede bir günde yapılabilecek rol değişikliği sayısına ulaşıldı. Yarın yeniden deneyin. Son değişikliği yine geri alabilirsiniz.',
-  error_name_mismatch: 'Yazdığınız ad projenin adıyla aynı değil. Proje silinmedi.',
+  error_name_mismatch: 'Yazdığınız ad ekrandaki adla aynı değil. Hiçbir şey değişmedi.',
   error_project_restore_expired:
     'Bu projeyi geri açma süresi doldu; kalıcı olarak silinecek ya da silindi.',
   error_trash_full:
@@ -339,6 +340,7 @@ const tr = {
   ...inviteTr,
   ...rolesTr,
   ...selectionTr,
+  ...closingTr,
   ...demoTr,
   ...projectTr,
   ...gridTr,
@@ -579,8 +581,7 @@ const en: Readonly<Record<MessageKey, string>> = {
     'The role cannot be saved like this: a role with a duty in a step must see the record of that step, or the fields of the role do not go together.',
   error_role_change_limit_reached:
     'This project has reached the number of role changes for one day. Try again tomorrow. You can still undo the last change.',
-  error_name_mismatch:
-    'What you typed is not the name of the project. The project was not deleted.',
+  error_name_mismatch: 'What you typed is not the same as the name shown. Nothing was changed.',
   error_project_restore_expired:
     'The time to restore this project has passed; it will be or has been deleted for good.',
   error_trash_full:
@@ -681,6 +682,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...inviteEn,
   ...rolesEn,
   ...selectionEn,
+  ...closingEn,
   ...demoEn,
   ...projectEn,
   ...gridEn,

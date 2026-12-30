@@ -43,7 +43,7 @@ const LIST = 'GET /api/projects'
 const PEOPLE = `GET /api/accounts/${ACCOUNT_A}/people`
 
 const list = (...accounts: readonly AccountFixture[]): Handler =>
-  ok({ canCreateAccount: false, deletedProjects: [], accounts })
+  ok({ canCreateAccount: false, closedAccounts: [], deletedProjects: [], accounts })
 const full = account({
   name: 'Örnek Montaj',
   projects: [
@@ -80,7 +80,7 @@ const personRows = (): readonly string[] =>
   )
 
 describe('the page of a company account', () => {
-  it.each(['tr', 'en'] as const)('names it and has its two parts, in %s', async (locale) => {
+  it.each(['tr', 'en'] as const)('names it and has its three parts, in %s', async (locale) => {
     await open({ locale })
     const words = messages[locale]
 
@@ -89,7 +89,11 @@ describe('the page of a company account', () => {
     expect(text()).toContain(words.account_page_owner)
     expect(link(words.back_to_projects)?.getAttribute('href')).toBe('/')
     const parts = [...getContainer().querySelectorAll('h2')].map((one) => one.textContent)
-    expect(parts).toEqual([words.account_page_projects_heading, words.account_page_people_heading])
+    expect(parts).toEqual([
+      words.account_page_projects_heading,
+      words.account_page_people_heading,
+      words.account_close_heading,
+    ])
   })
 
   it('is one press from "Projelerim", with focus on its name and no second look at the list', async () => {

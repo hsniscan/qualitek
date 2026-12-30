@@ -32,6 +32,7 @@ import { CreateAccountPage } from './projects/CreateAccountPage.tsx'
 import { CreateBlocked, NewProjectPage } from './projects/NewProjectPage.tsx'
 import { ProjectArea } from './projects/ProjectArea.tsx'
 import { ProjectNotFound } from './projects/ProjectNotFound.tsx'
+import type { AccountClosed } from './projects/use-account-closing.ts'
 import { useAccounts, type AccountsStore } from './projects/use-accounts.ts'
 import type { Arrival } from './projects/use-setup.ts'
 import {
@@ -299,6 +300,15 @@ function SignedIn(props: SignedInProps): ReactElement {
     setArrival(null)
   }, [])
   const [query, setQuery] = useState('')
+  const [closed, setClosed] = useState<AccountClosed | null>(null)
+  const forgetClosed = useCallback(() => {
+    setClosed(null)
+  }, [])
+  const onAccountClosed = useCallback((account: AccountClosed) => {
+    setClosed(account)
+    // A search leaves out the closed accounts.
+    setQuery('')
+  }, [])
   const from = usePageBefore(page)
   // The pages of one project have its menu around them; everywhere else a project is still to be
   // chosen (decision 0017, section 1).
@@ -322,6 +332,8 @@ function SignedIn(props: SignedInProps): ReactElement {
             {...{ page, store, from, query, onSignOut }}
             onArrive={setArrival}
             onQuery={setQuery}
+            {...{ closed, onAccountClosed }}
+            onClosedSaid={forgetClosed}
           />
         </SelectionFrame>
       )}
@@ -363,6 +375,9 @@ interface SelectionPageProps extends Omit<SignedInProps, 'page'> {
   readonly from: Page | null
   readonly query: string
   readonly onQuery: (query: string) => void
+  readonly closed: AccountClosed | null
+  readonly onAccountClosed: (account: AccountClosed) => void
+  readonly onClosedSaid: () => void
 }
 
 /** The pages before a project is chosen. */
@@ -400,6 +415,7 @@ function SelectionPage(props: SelectionPageProps): ReactElement {
           store={store}
           desk={props.desk}
           accountId={page.accountId}
+          onAccountClosed={props.onAccountClosed}
         />
       )
     case 'accountPeople':
@@ -428,6 +444,8 @@ function SelectionPage(props: SelectionPageProps): ReactElement {
       return (
         <HomePage
           {...{ t, user, store, desk: props.desk, client: projects, query, onQuery, loadHealth }}
+          closed={props.closed}
+          onClosedSaid={props.onClosedSaid}
         />
       )
   }

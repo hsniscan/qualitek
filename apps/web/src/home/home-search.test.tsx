@@ -56,7 +56,12 @@ async function openHome(
 ): Promise<FakeApi> {
   const api = fakeApi({
     'GET /api/auth/me': ok({ user }),
-    'GET /api/projects': ok({ canCreateAccount: true, deletedProjects, accounts }),
+    'GET /api/projects': ok({
+      canCreateAccount: true,
+      closedAccounts: [],
+      deletedProjects,
+      accounts,
+    }),
   })
   await mountApp(api, { path: '/' })
   return api
@@ -153,7 +158,7 @@ describe('what was searched for', () => {
     await search('liman')
     api.routes.set(
       'GET /api/projects',
-      ok({ canCreateAccount: true, deletedProjects: [], accounts: [own(3)] }),
+      ok({ canCreateAccount: true, closedAccounts: [], deletedProjects: [], accounts: [own(3)] }),
     )
     // Creating an account reads the list again.
     api.routes.set('POST /api/accounts', ok({ account: own(3) }))
@@ -189,7 +194,9 @@ describe('a list of thousands', () => {
     const held = gate()
     const api = fakeApi({ 'GET /api/auth/me': ok({ user }), 'GET /api/projects': held.handler })
     await mountApp(api, { path: '/' })
-    await held.release(ok({ canCreateAccount: false, deletedProjects: [], accounts: many }))
+    await held.release(
+      ok({ canCreateAccount: false, closedAccounts: [], deletedProjects: [], accounts: many }),
+    )
     expect(rowsOf(getContainer())).toHaveLength(4000)
     await search('proje 19-199')
     expect(rowsOf(getContainer())).toHaveLength(1)

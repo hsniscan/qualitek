@@ -37,6 +37,7 @@ const signedIn = (extra: Readonly<Record<string, Handler>> = {}): FakeApi =>
     'GET /api/auth/me': ok({ user }),
     'GET /api/projects': ok({
       canCreateAccount: true,
+      closedAccounts: [],
       deletedProjects: [],
       accounts: [account({ projects: [projectSummary()] })],
     }),

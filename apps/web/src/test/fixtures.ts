@@ -79,6 +79,21 @@ export const deletedProject = (
   ...overrides,
 })
 
+export interface ClosedAccountFixture {
+  readonly id: string
+  readonly name: string
+  readonly reopenUntil: string
+}
+
+export const closedAccount = (
+  overrides: Partial<ClosedAccountFixture> = {},
+): ClosedAccountFixture => ({
+  id: ACCOUNT_A,
+  name: 'Örnek Yapı',
+  reopenUntil: '2027-01-29T11:20:00.000Z',
+  ...overrides,
+})
+
 export interface InstalledPackageFixture {
   readonly id: string
   readonly version: string

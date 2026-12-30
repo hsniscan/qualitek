@@ -124,7 +124,12 @@ export async function openAccountPeople(options: OpenAccountOptions): Promise<Fa
   const accounts = [account({ projects: [projectSummary()], ...options.account })]
   const api = fakeApi({
     'GET /api/auth/me': ok({ user: { ...user, locale: options.locale ?? 'tr' } }),
-    'GET /api/projects': ok({ canCreateAccount: true, deletedProjects: [], accounts }),
+    'GET /api/projects': ok({
+      canCreateAccount: true,
+      closedAccounts: [],
+      deletedProjects: [],
+      accounts,
+    }),
     [ACCOUNT_PEOPLE]: ok(options.people),
     ...options.routes,
   })
