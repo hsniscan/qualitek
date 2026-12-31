@@ -45,7 +45,10 @@ export interface ImportMapping {
   readonly why: readonly (NotMapped | null)[]
   /** The file has the heading more than once, and the heading over it does not tell them apart: each is asked about. */
   readonly twice: readonly boolean[]
-  /** Known by a name of the entry, but under a heading that other columns of the table have: each is asked about. */
+  /**
+   * Several columns of the table are called so, or it is known by a name of the entry but under a heading that other
+   * columns have: each is asked about.
+   */
   readonly elsewhere: readonly boolean[]
   readonly notInSheet: readonly string[]
   readonly answers: Answers
@@ -134,13 +137,17 @@ export function mapHeadings(
   const elsewhere = headings.map((heading, at) => {
     const [one, other] = [full[at], plain[at]]
     if (twice[at] === true || (one !== undefined && 'path' in one)) return false
-    return other !== undefined && isElsewhere(heading, other)
+    // One that several columns of the table are called as well: left alone, its values would go nowhere unnoticed.
+    const isShared = other !== undefined && 'why' in other && other.why === 'twice_in_table'
+    return other !== undefined && (isShared || isElsewhere(heading, other))
   })
   const found = headings.map((_, at) => {
     if (twice[at] === true) return { why: 'twice_in_sheet' as const }
     const [one, other] = [full[at], plain[at]]
     if (one !== undefined && 'path' in one) return one
-    return elsewhere[at] === true ? NOT_UNDER_OWN : (other ?? { why: 'no_heading' as const })
+    const isShared = other !== undefined && 'why' in other && other.why === 'twice_in_table'
+    if (elsewhere[at] === true && !isShared) return NOT_UNDER_OWN
+    return other ?? { why: 'no_heading' as const }
   })
   const fits = headings.map((_, at): Fits => {
     const [one, other] = [full[at], plain[at]]

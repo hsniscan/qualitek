@@ -243,3 +243,11 @@
 | Yükleme: "Zaten var olabilir" grubunda "Hepsini işaretle" bütün satırları ayrı kayıt olarak açar (ekran uyarıyor) | 8-4a yeniden denetimi, 1 Ocak 2027; 8-4c'de sorulan seçeneklerle birlikte ele alınır |
 | Yükleme sürdürülürken hat eşlemesi kaldırılıp yerine isometric eşlenirse ortak bağ kalmaz, var olan kayıt önerilmez (seyrek) | 8-4a yeniden denetimi, 1 Ocak 2027 |
 | `GET /records/:type/texts` 100.000 kayıtta 1,3-2 sn (iki izinli kişi, paylaşımlı makine): boş makinede yeniden ölçülsün, 1 sn aşılırsa metinli kayıtlara kısmi dizin denensin | Uymayan metin listesinin denetimi, 1 Ocak 2027 (karar 0034 §4a) |
+| Firma: kapalı firma başka türle yeniden açılınca çöpteki kaydının firması da tür değiştirir; firmalar sayfası aynı değişikliği reddediyor | 8-4b denetimi, 1 Ocak 2027 (karar 0034 §4) |
+| Şüpheli değer: `has_doubt` 100.000 kayıtta yaklaşık 2 sn; tarihin SQL'de okunması (`read/stored-sql.ts`) sadeleşirse 30.000 kayıtta 272 -> 186 ms, eşitlik testleri geçti. Boş makinede ölçülsün | 8-11a/b denetimi, 1 Ocak 2027 (karar 0034 §4c) |
+| Şüpheli değer: karşılaştırmadaki "yalnız dosyada sütunu olan kural" şartının testi yok; çalışmayan `warn` kuralı hiçbir yerde söylenmiyor; sütun istenmeyen okumada saat sorgusu atlanabilir | 8-11a/b denetimi, 1 Ocak 2027 |
+| Şüpheli değer: weld'in NDT `report_date` alanları işaretlenmiyor, 8-3'te ele alınsın | 8-11a/b denetimi, 1 Ocak 2027 |
+| Saklanan eşleme: gizli satır ortadaysa değişmemiş belge sürümü artırır (kapalı satırın varlığı sezilir, yolu çıkmaz); en kötü halde liste 8 sn (50 x 187 KB); silme ve sayı sınırı yok; başında boşluk olan kimlik saklanıyor | 8-5a denetimi, 1 Ocak 2027 (karar 0034 §6) |
+| Saklanan eşleme: hem bütün firmalar hem kendi firması rolü olan kişi, bağdan geçen yolda yalnız dar rolünün gösterdiği alanın başka firmadan gelen yazımını okuyabiliyor | 8-5a denetimi, 1 Ocak 2027: ad ya da kayıt çıkmaz, seyrek rol düzeni |
+| Saklanan eşleme: tabloda iki sütunun adı takas edilirse adıyla kendiliğinden eşlenmiş sütun eski yerine gitmeye devam eder, sorulmaz | 8-5b denetimi, 1 Ocak 2027 (karar 0034 §6): karar yalnız kaynakçı yeri için yeniden sormayı istiyor |
+| Saklanan eşleme: tarih sırası cevabı iki sıraya da uyan yeni tarihlerde (`04/05/2026`) sorulmadan geçerli sayılır ve karşılaştırmada hangi sırayla okunduğu yazmaz | 8-5b denetimi, 1 Ocak 2027 (karar 0034 §6) |
