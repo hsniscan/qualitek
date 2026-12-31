@@ -52,7 +52,13 @@ test('the button of the deleted records takes no filter from the bar', async ({
   await page.goto(at('weld_log'))
   await expectPage(page, 'Weld log')
   await expect(button(page, 'Silinenler')).toBeEnabled()
-  /** As many filters in as many lines as if it were not there; where it has its word. */
+  const split: number[] = []
+  const fieldsIn = (filters: readonly string[]): readonly string[] =>
+    filters.filter((name) => name !== 'Diğer süzgeçler')
+  /**
+   * As many filters in as many lines as if it were not there; where it has its word. Where not even its icon has room
+   * beside "Excel yükle", the filters have a line of their own: none of them goes, and the word is there.
+   */
   const wordsAt = async (what: string): Promise<readonly number[]> => {
     const words: number[] = []
     for (const width of [...PHONES, ...WIDTHS]) {
@@ -64,7 +70,11 @@ test('the button of the deleted records takes no filter from the bar', async ({
       await style.evaluate((one) => {
         ;(one as Element).remove()
       })
-      expect(now, at).toEqual({ filters, height: least })
+      if (what === 'a filter' && now.height > least) {
+        expect(now.filters, at).toEqual(expect.arrayContaining([...fieldsIn(filters)]))
+        expect(isWord, at).toBe(true)
+        split.push(width)
+      } else expect(now, at).toEqual({ filters, height: least })
       // what it was does not hang on where it comes from
       expect(await barOf(page), at).toEqual({ isWord, ...now })
       expect(await overflowOf(page), at).toEqual([])
@@ -72,10 +82,22 @@ test('the button of the deleted records takes no filter from the bar', async ({
     }
     return words
   }
-  expect(await wordsAt('no filter')).toEqual([1024, 1366, 1600, 1920])
+  expect(await wordsAt('no filter')).toEqual([1024, 1920])
+  await test.step('what a file is uploaded with is written out at every width', async () => {
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height })
+      await barOf(page)
+      const word = await button(page, 'Excel yükle').evaluate((one) => {
+        const range = document.createRange()
+        range.selectNodeContents(one)
+        return range.getBoundingClientRect().width
+      })
+      expect(word, `at ${String(width)}`).toBeGreaterThan(50)
+    }
+  })
   await test.step('with its icon it is still called so, and says it under the mouse', async () => {
     await page.setViewportSize({ width: 1440, height })
-    await expect(button(page, 'Weld date')).toBeVisible()
+    await expect(button(page, 'Area')).toBeVisible()
     await expect(button(page, 'Silinenler')).toHaveAttribute('title', 'Silinenler')
     await expect(button(page, 'Silinenler').locator('.icon')).toBeVisible()
   })
@@ -86,6 +108,7 @@ test('the button of the deleted records takes no filter from the bar', async ({
     await page.getByRole('checkbox').first().check()
     await page.keyboard.press('Escape')
     await wordsAt('a filter')
+    expect(split).toEqual([1366])
   })
 
   await test.step('where there are no filters the word stays', async () => {
