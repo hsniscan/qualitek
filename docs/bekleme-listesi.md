@@ -202,3 +202,9 @@
 | Excel'de kaynakçının firma numarasıyla (014) yazılması, geçici numara ve deneme numarası (T001) denetimi | Karar 0034 §4, 31 Aralık 2026: karar 0025'in K-2 parçasını bekler |
 | Yüklenen yanlış NDT sonucunu tek kayıtta boşaltma ya da düzeltme | Karar 0034, "Bilinen sınırlar", 31 Aralık 2026: bugün doğru dosya yüklenir ya da yükleme geri alınır |
 | Excel'deki tamir satırlarını (W04R1) aslına bağlama | Karar 0022 §11: `derive` ile gelir; o güne kadar ayrı kaynaktır (karar 0034) |
+| Taşeron dolu VT sonucunu **tabloda elle** bugünkü gibi onaysız değiştirebiliyor; onay yalnız dosyayla gelende var. Aynı kural tabloya da gelsin mi, proje sahibine sorulacak | 205. karar, 31 Aralık 2026 (karar 0034 §7): soru yalnız dosya içindi, tablonun davranışı kendiliğinden değiştirilmedi. 8-9 gösterilirken sorulur |
+| Düzeltme önerisinde sütunun kendi yazım örüntüsünden öğrenme (heat no, rapor no, çap) | Karar 0034 §4b, 31 Aralık 2026: ilk hal yalnız tam tarihi, seçim listesini ve bilinen numarayı tanır; ötekiler her sütuna benzer |
+| "Kontrol edin" işaretini "baktım, doğru" diyerek kaldırma | Karar 0034 §4c, 31 Aralık 2026: işaret okurken hesaplanır; onayı saklamak ayrı kayıt ister |
+| NDT tarihi kaynak tarihinden önceyse sarı işaret | Karar 0034 §4c, 31 Aralık 2026: yöntem grubunun alanları 8-3 ile okunur olur; ilk üç kural VT, weld ve fit-up tarihleriyle çaptır |
+| Uymayan metni genel aramada bulma; yüklenen NDT alanındaki metni elle düzeltme | Karar 0034, "Bilinen sınırlar", 31 Aralık 2026: `has_text` süzgeci ve listeler yeter; NDT için doğru dosya yüklenir |
+| **4. aşama:** `update:<toplanan alan>` kuralı gösterilen değerle çalışsın, yüklenmiş değeri ilk kez karşılayan rapor tetiklemesin; "Karşılaştırılamadı" listesi | Karar 0034 §5, 31 Aralık 2026 (tasarım denetimi 2, C3 ve K12): bugün kod yok; yoksa geriye dönük rapor geçmiş ret için kendiliğinden ek çekim atardı |

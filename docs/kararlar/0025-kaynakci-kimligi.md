@@ -97,6 +97,8 @@ Firması ve firma numarasıyla açılır (Atölye A, 014); adı, kimliği, serti
 - **Yarış:** koşulun okuduğu alanı (`status`) değiştiren yazma kaynakçıyı `for update` ile kilitler ve bağlara kilitten sonra bakar; bağı yazan `for key share` alır ve durumu kilitten sonra okur (§5'teki sıra). Olağan alan yazmasının kilidi (`for no key update`) yetmez: ikisi birbirini beklemez, ikisi de geçerdi.
 - **Excel'de "aday" kutusu yoktur.** Weld log yüklemesi aday açmaz: programdaki adayın numarası ya da deneme numarası kalıbına uyan tanınmayan numara geçen satır "deneme numarası, welder no yazın" diye sorunlu gösterilir, öteki satırlar yüklenir. Kalıp firmanın gerçek numaralarıyla çakışıyorsa proje ayarından değiştirilir. Eski aday listesi "Welder candidates" sayfasından yüklenir; orada her satır adaydır.
 
+  > **Değişti (31 Aralık 2026, karar 0034 §4a).** Proje sahibi: dosyadaki bütün bilgiler yazılır. Deneme numaralı satır artık yazılır; numara kaynakçıya bağlanmaz, hücrede uymayan metin olarak kırmızı durur ve "Tanımsızlar" listesine girer. Aday yine açılmaz. §3'teki "onaylanmazsa satırları sorunlu kalır" sözü de böyle okunur.
+
 **İki kaydın birleştirilmesi.** Kimlik gelince kişinin zaten K-014 olduğu anlaşılabilir. "Kayıtları birleştir", **kimliği boş** kaydı (geçici numaralı, T001'li ya da listeden yüklenmiş) ötekine katar:
 
 1. Ona giden bütün canlı bağlar (kaynak, test, yeterlilik, dönem) aynı sırada ötekine geçer; ikisini de gösteren sırasız bağ bir kez kalır.

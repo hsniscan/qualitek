@@ -322,9 +322,9 @@ Kabul (tamamı karar 0033'te, F1 ile F19):
 
 ## İş 8: Excel içe ve dışa aktarma
 
-Oku: `docs/kararlar/ozet/0034.md`, sonra `docs/kararlar/0034-excel-yukleme.md` (tarif, parçalar, X1 ile X34); `docs/02-gereksinim-listesi.md` (WL-4 ila WL-7).
+Oku: `docs/kararlar/ozet/0034.md`, sonra `docs/kararlar/0034-excel-yukleme.md` (tarif, parçalar, X1 ile X46) ve `docs/kararlar/0034-ek-sozlesme.md` (tipler, hata kodları, dosyaların sahibi); `docs/02-gereksinim-listesi.md` (WL-4 ila WL-7).
 
-Parçalar: 8-1a okuyucu, 8-1b yazma hattı ve geri alma, 8-1c karşılaştırma, 8-1d "Son işlemler", 8-1e ekran (ilk denenen hal); 8-2 paket ve şema; 8-3 NDT sonuçları; 8-4 olmayanları açma; 8-5 saklanan eşleme; 8-6 sorunlu satırlar dosyası; 8-7 öteki listeler; 8-8 tek dosyayla kurulum ölçümü; 8-9 taşeronun NDT önerisi; 6-6 dışa aktarma; 8b yeni sütun açma. Her ölçütün sonunda parçası ve karşılığı yazar.
+Parçalar: 8-1s sözleşme (önce); 8-1a okuyucu, 8-1b yazma hattı ve geri alma, 8-1c karşılaştırma, 8-1d "Son işlemler", 8-1f uymayan metnin çekirdeği, 8-2 paket ve şema; 8-1e ekran (ilk denenen hal), 8-11 "Kontrol edin"; 8-1g kırmızı hücre ve listeleri, 8-3 NDT sonuçları, 8-4 olmayanları açma, 8-5 saklanan eşleme, 8-6 sorunlu satırlar dosyası, 8-10 düzeltme önerileri; 8-7 öteki listeler, 8-9 taşeronun önerileri, 8-12 toplu bağlama; 8-8 tek dosyayla kurulum ölçümü; 6-6 dışa aktarma; 8b yeni sütun açma. Dalgalar kararın "Parçalar" bölümündedir. Her ölçütün sonunda parçası ve karşılığı yazar.
 
 - Dışa aktarma: tablodaki süzülmüş kayıtlar Excel'e. Parça 6-6 olarak yapılır (karar 0021); ölçütleri aşağıda "(6-6)" ile başlar.
 - İçe aktarma dört aşamada: yükle, analiz et, sonucu göster, onayla yaz. Satırlar yeni, değişen, değişmeyen ve sorunlu olarak ayrılır; sorunlu satırlar nedeniyle birlikte ayrı Excel olarak geri verilir.
@@ -334,7 +334,7 @@ Parçalar: 8-1a okuyucu, 8-1b yazma hattı ve geri alma, 8-1c karşılaştırma,
 - Aynı numaralı iki WPS (62. karar): dosyada yalnız numara yazıyorsa ve birden çok görünen WPS uyuyorsa program seçmez; adayları gösterir, kişi kaynağın firmasına göre bir kez seçer ve seçim saklanır (karar 0020 §2). PQR için de öyle.
 - WPS ya da PQR yüklemesinde sahip, dosyada sütunu yoksa bütün satırlar için bir kez seçilir; seçilmeden yazılmaz. Seçilen ana yükleniciyse "Bu belgeleri bütün taşeronlar görecek" onayı istenir. Var olan belgenin sahibini ana yükleniciye çeviren satırlar analiz ekranında ayrıca sayılır (karar 0020 §3).
 - Değer eşlemesi: dosyadaki yazım ("Acc.", "ACC.", "ACCEPTED") seçenekle bir kez eşlenir ve sonraki yüklemeler için saklanır. Yüzdenin 25 ve 0,25 yazımı ayırt edilir; `-` ve `N/A` gibi boş yerine yazılan değerlerin ne sayılacağı sorulur.
-- Program projenin ortasında da alınabilir: ilk dosyada firmalar, kaynakçılar, hatlar, izometriler ve spool'lar henüz programda yoktur. Önizleme tanınmayanları tür tür listeler ve **tek onayla** açar; onaylanmayanın satırları sorunlu kalır. Bugün `weld_log_import` kaynak tarihi, WPS, kaynakçı, VT ve NDT sütunlarını taşımaz: 8-2 onları tek dosyada okunur yapar.
+- Program projenin ortasında da alınabilir: ilk dosyada firmalar, kaynakçılar, hatlar, izometriler ve spool'lar henüz programda yoktur. Önizleme tanınmayanları tür tür listeler ve **tek onayla** açar; onaylanmayanın satırı yine yazılır, numarası hücrede kırmızı durur (200. karar). Yalnız numaranın parçası (isometric, spool) ve firma açılmazsa satır yazılmaz. Bugün `weld_log_import` kaynak tarihi, WPS, kaynakçı, VT ve NDT sütunlarını taşımaz: 8-2 onları tek dosyada okunur yapar.
 - Dosyadaki NDT sonuçları da alınır (192. karar); rapor nosuz ya da tarihsiz olan "Raporu eksik" diye listelenir. Eşleme projede saklanır, tanınan dosyada yeniden sorulmaz (190. karar).
 - Firma projede kişisi olmadan da taraf olarak bulunur; atölye ya da taşeron sonradan davet edilince kayıtları baştan ona bağlıdır.
 
@@ -342,7 +342,7 @@ Kabul:
 - [ ] 5.000 satırlık dosya yüklenir; satır sayıları analiz ekranıyla ve veri tabanıyla tutar. (8-1b, 8-1e; X3)
 - [ ] 100.000 satır ve 100 sütunluk uydurma dosyayla ilk yükleme yapılır (incelenen gerçek düzenlerden biri 70.000 satırı geçiyor). Süre ve bellek ölçülür; proje bu sırada başkalarının kayıt girmesine kapanmaz. (8-1a, 8-8; X2, X33)
 - [ ] Dosyada yinelenen kaynak numarası sorunlu satır olarak gösterilir, sessizce üstüne yazılmaz. (8-1e; X16)
-- [ ] Hatalı hücre (`#N/A`, sınır dışı tarih, tarih yerine metin) satır ve sütunuyla söylenir; öteki satırlar yüklenir. (8-1a, 8-1e; X1, X17)
+- [ ] Hatalı hücre (`#N/A`, sınır dışı tarih, tarih yerine metin) satır ve sütunuyla söylenir; öteki satırlar yüklenir. Sütununa uymayan yazı hücrede kırmızı durur, orana ve sayıma girmez. (8-1a, 8-1e, 8-1f, 8-1g; X1, X17, X38 ile X42)
 - [ ] Aynı dosya ikinci kez yüklendiğinde hepsi "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz. (8-1c, 8-1e; X15)
 - [ ] Sorunlu satırlar dosyası her satır için nedeni içerir. (8-6; X31)
 - [ ] Taşeron kullanıcısı başka firmanın kaydını içe aktarmayla değiştiremez. (8-1b; X12)
@@ -358,12 +358,16 @@ Kabul:
 - [ ] Tanınmayan firma satır sayısıyla listelenir; kişi **türünü kendisi seçip** (program önermez) taraf olarak açar ya da var olan bir tarafla eşler. Tarafı yalnız kişi yönetimi yetkisi olan açar (karar 0013). Yükleme geri alınınca, onunla açılmış ve başka yerde kullanılmayan firma kapanır ve seçim kutularında çıkmaz; geri alınan kayıtlar kullanım sayılmaz. Aynı dosya yeniden yüklenince kapanan firma yeniden açılır, adı "kullanılıyor" denmez. (8-4; X26)
 - [ ] Aynı firmanın iki yazımı ("ABC Boru", "ABC BORU LTD.") kendiliğinden birleştirilmez: harf ve boşluk farkı eşit sayılır, ötesi benzer adla önerilir, kişi bir kez eşler ve eşleme sonraki yüklemeler için saklanır. (8-4 önerir, 8-5 saklar; X26, X28)
 - [ ] Firma kayıtları yüklendikten **sonra** davet edilen taşeron kişisi, ilk girişinde o güne kadarki kendi kaynaklarını ve kaynakçılarını listede, sayıda ve aramada görür; başka firmanınkini görmez. (8-4; X26)
-- [ ] Tanınmayan kaynakçı firması, dosyadaki numarası, kaynak sayısı ve ilk ile son kaynak tarihiyle listelenir: yıllara yayılan bir "014" iki kişi olabilir. Sütun "proje numarası" ise o numarayla, "firma numarası" ise geçici numarayla bir kez açılır (karar 0025 §3). Weld log yüklemesi aday açmaz: programdaki adayın numarasını ya da deneme numarası kalıbına (proje ayarı) uyan tanınmayan bir numarayı taşıyan satır nedeniyle sorunlu gösterilir ve yazılmaz; öteki satırlar yüklenir. (8-4; X25. Firma numarası, geçici numara ve deneme numarası yarısı karar 0025'in K-2 parçasını bekler)
+- [ ] Tanınmayan kaynakçı firması, dosyadaki numarası, kaynak sayısı ve ilk ile son kaynak tarihiyle listelenir: yıllara yayılan bir "014" iki kişi olabilir. Sütun "proje numarası" ise o numarayla, "firma numarası" ise geçici numarayla bir kez açılır (karar 0025 §3). Weld log yüklemesi aday açmaz: programdaki adayın numarasını ya da deneme numarası kalıbına (proje ayarı) uyan tanınmayan bir numarayı taşıyan satır yazılır, numara kırmızı metin olarak kalır (31 Aralık 2026'da değişti, karar 0034 §4a). (8-4; X25. Firma numarası, geçici numara ve deneme numarası yarısı karar 0025'in K-2 parçasını bekler)
 - [ ] Kaynakçısı, kaynak tarihi ve WPS'i dolu 30.000 satırlık weld log, içinde yalnız kod listeleri ve firmalar olan bir projeye tek dosyayla, hem proje yöneticisi hem kaynak mühendisi rolüyle yüklenir; kaynak, kaynakçı ve firma sayıları dosyayla tutar. (8-8; X33)
 - [ ] Tanınan dosyada eşleme sorulmaz, yalnız yeni ya da değişen sütun ve yazım sorulur; iki firmanın düzeni yan yana yaşar. (8-5; X28 ile X30)
 - [ ] NDT sonuçları yüklenir, hücreden değiştirilemez, hiçbir kuralı tetiklemez; "Raporu eksik" ve "Yüklenen retler" listelenir. (8-3; X23, X24)
 - [ ] Birden çok kaynakçılı hücre onayla bölünür; isometric'siz dosyada hat numarası onun yerine geçer. (8-4; X27)
-- [ ] Taşeronun NDT değeri yalnız boş alana ve ana firmanın onayıyla yazılır. (8-9; X34)
+- [ ] Taşeronun NDT değeri yalnız boş alana ve ana firmanın onayıyla yazılır; boş VT sonucunu doğrudan yazar, dolusunu değiştirmesi onay bekler. (8-9; X34)
+- [ ] Yanlış sütundaki değerler için öneri çıkar, onaysız hiçbir değer yer değiştirmez, dolu hücre ezilmez. (8-10; X43, X44)
+- [ ] Mantığı şüpheli değer yazılır, sarı işaretlenir ve "Kontrol edin" listesindedir. (8-11; X45)
+- [ ] Silinmiş kayıt dosyada varsa ayrı grupta ve işaretsiz gelir. (8-1c, 8-1e; X37)
+- [ ] WPS sonradan girilince kırmızı hücreler onayla topluca bağlanır, kendiliğinden bağlanmaz. (8-12; X41, X46)
 - [ ] (6-6) Gidiş dönüş: dışa aktarılan weld log hiç değiştirilmeden yüklenince bütün satırlar "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz; ana firma ve taşeron rolüyle, geçici numaralı kaynakçı, boş kaynakçı sırası, 0,75 inç, tarih ve seçim değerleriyle ayrı ayrı sınanır.
 - [ ] (6-6) Dosya her satırda kaydın kimliğini taşır, ama kimlik **yalnız satırdaki numara o kaydın bugünkü ya da eski numarasıysa** geçerlidir; değilse satır "yeni mi, numarası mı değişti" diye önizlemede sorulur, kendiliğinden yazılmaz. Excel'de satırı kopyalayıp numarasını değiştiren kişi (W07'den W08) var olan kaynağı ezmez; iki satırda aynı kimlik varsa numarası tutan güncellenir, öteki sorulur. Dışa aktarmadan sonra numarası değişmiş ya da yer değiştirmiş kaynaklar doğru bulunur.
 - [ ] (6-6) Dosyadaki kimlik kişiye görünmeyen kayda aitse cevap olmayanla aynıdır; silinmiş kayda aitse satır sorulur, yeniden açılmaz. Kimliklerin çoğu bu projede yoksa bir kez "bu dosya başka bir projeden" uyarısı çıkar.
