@@ -33,6 +33,7 @@ const REASONS: Readonly<Record<Exclude<UndoCode, Whole>, OfWay>> = {
   not_revertible: ['not_revertible', 'not_revertible_redo'],
   program_error: both('program_error'),
   write_unknown: both('write_unknown'),
+  place_renamed: ['place_renamed', 'place_renamed_redo'],
   no_longer: ['no_longer', 'no_longer_redo'],
 }
 /** Of a whole record that was to be deleted: the same code says something else. */

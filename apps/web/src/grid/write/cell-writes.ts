@@ -2,7 +2,7 @@ import { cellText, cellView, type CellContext } from '../cell-value.ts'
 import { tooMany } from '../cell-use.ts'
 import { labelText } from '../../ui/show.ts'
 import { rowName } from '../row-name.ts'
-import type { GridColumn, GridCreate, GridRow } from '../types.ts'
+import type { GridColumn, GridCreate, GridRow, Label } from '../types.ts'
 import type {
   CellOver,
   EditMode,
@@ -54,6 +54,7 @@ import { missingCells, type MissingCells } from './missing-cells.ts'
 import { cellsText } from './messages-cells.ts'
 import { newRowsOf } from './new-rows.ts'
 import { oldValue, restoreUse, stoodThere, type RestoreAt } from './old-values.ts'
+import type { ProblemCell } from './problem-lines.ts'
 import { readCell, type CellValue } from './read-cell.ts'
 import type { RefusalCode } from './refusal-text.ts'
 import type { UndoCode } from './undo-codes.ts'
@@ -119,6 +120,8 @@ export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> 
   /** The day it is in the project. */
   readonly today: () => string
   readonly isOpen: () => boolean
+  /** "Mine is to be written", or: into the place as it is called now. */
+  readonly insist: (line: Pick<ProblemCell, 'record' | 'column' | 'cell'>) => void
 
   /** What is in the box of this edit; null: it was not opened yet, or is over. */
   readonly draftOf: (edit: EditStart) => Draft | null
@@ -275,8 +278,15 @@ const NOWHERE: ReadonlySet<UndoCode | undefined> = new Set(['record_deleted', 'n
 const NOBODY = { version: -1, key: '', values: {}, closed: [] }
 
 export function createCellWrites(options: CellWritesOptions): CellWrites {
-  const { store, view, columns, context, today, parts, create } = options
+  const { store, columns, context, today, parts, create } = options
   const { locale } = context
+  const names = Object.fromEntries(
+    columns.flatMap((column): [string, Label][] => {
+      const spot = spotOf(column)
+      return spot?.slot === undefined ? [] : [[spotKey(spot), column.name]]
+    }),
+  )
+  const view = Object.keys(names).length === 0 ? options.view : { ...options.view, names }
   // It is there from now on: what the card writes is told to a table that was read before, and nobody has typed into.
   store.saw(view, [], store.turn())
   const written = columns.flatMap((column) => {
@@ -710,6 +720,24 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     else refuse(read.kind === 'refused' ? read.code : 'not_supported')
   }
 
+  const insist: CellWrites['insist'] = ({ record, column, cell }) => {
+    const { id, trouble, value, look, text } = cell
+    const isText = trouble?.asks === 'place' && value === undefined && look === undefined
+    if (!isText || column === undefined) {
+      store.insist(id)
+      return
+    }
+    // Its box went away before anybody had read what was in it: that is done now, as if it was typed there.
+    const row = draftRow(record)?.row ?? known(record)
+    const spot = spotIn(column)
+    if (row !== null) commit(row, column, { text, isByKey: false })
+    else if (spot !== null && isNamed(column))
+      store.lookUp(
+        { view, record, spot, heading: column.name },
+        { text, look: lookupOf(column, [{ text: text.trim() }]) },
+      )
+  }
+
   function restoreAt(read: GridRow, past: PastCell): RestoreAt | null {
     const column = byKey.get(spotKey(past))
     const spot = column === undefined ? null : spotOf(column)
@@ -924,7 +952,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       marked,
       step,
     },
-    ...{ restorable, restore },
+    ...{ restorable, restore, insist },
     ...{ missing: asked.missing, missingIn: asked.missingIn, companyOf: asked.companyOf },
     ...{ seek: asked.seek, seekAgain: asked.seekAgain },
     onShut: (edit, run) => {

@@ -114,11 +114,12 @@ export function Actions(
     return (
       <>
         {isShown || isInNewRow ? goToCell : null}
-        {isInNewRow ? null : button(theirs, drop)}
+        {/* Nothing lies under a place that is asked about: with it gone the row is as they see it. */}
+        {isInNewRow && cell.trouble?.asks !== 'place' ? null : button(theirs, drop)}
         {button(
           mine,
           () => {
-            store.insist(problem.id)
+            writes.insist(line)
           },
           true,
         )}
@@ -130,7 +131,7 @@ export function Actions(
     <>
       {remedy === 'again'
         ? button(
-            cellsText(locale, 'retry'),
+            cellsText(locale, cell.trouble?.code === 'place_renamed' ? 'place_save' : 'retry'),
             () => {
               store.retry(problem.id)
             },

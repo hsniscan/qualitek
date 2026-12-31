@@ -11,6 +11,7 @@ import {
   withoutNames,
   type DraftInfo,
   type Pending,
+  type PendingCell,
   type Queue,
 } from './pending.ts'
 import { WRITE_CODES } from './refusal-text.ts'
@@ -92,7 +93,7 @@ const look = z.object({
 const PROBLEM_CODES = [...FIELD_CODES, ...READER_CODES, ...WRITE_CODES] as const
 const trouble = z.object({
   code: z.enum(PROBLEM_CODES),
-  asks: z.optional(z.enum(['cell', 'beside', 'again', 'shares'])),
+  asks: z.optional(z.enum(['cell', 'beside', 'again', 'shares', 'place'])),
   fields: z.optional(
     z.array(
       z.object({
@@ -203,6 +204,16 @@ const draftFrom = ({
   ...(isOfPage === undefined ? {} : { isOfPage }),
 })
 
+/** An earlier version of the page may not have said what a place was called: nobody can say that it still is. */
+const headingFrom = ({
+  spot: { slot },
+  heading,
+  value: typed,
+}: z.infer<typeof pending>['cells'][number]): Pick<PendingCell, 'heading'> => {
+  if (heading !== undefined) return { heading }
+  return slot === undefined || typed === null ? {} : { heading: {} }
+}
+
 /** What was sent and what waits goes on; the cell that was open is listed with its text. */
 function fromStorage(raw: unknown): readonly Pending[] | null {
   const read = pending.safeParse(raw)
@@ -218,7 +229,7 @@ function fromStorage(raw: unknown): readonly Pending[] | null {
     ...(empties === undefined ? {} : { empties }),
     cells: cells.map(({ value: typed, look: name, links, isChange, edit, ...cell }) => ({
       ...{ spot: cell.spot, text: cell.text, bases: cell.bases },
-      ...(cell.heading === undefined ? {} : { heading: cell.heading }),
+      ...headingFrom({ ...cell, value: typed }),
       ...(cell.row === undefined ? {} : { row: cell.row }),
       ...(cell.beside === undefined ? {} : { beside: cell.beside }),
       ...(cell.isCarried === undefined ? {} : { isCarried: cell.isCarried }),

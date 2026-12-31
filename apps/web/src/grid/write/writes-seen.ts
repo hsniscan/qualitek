@@ -41,6 +41,8 @@ import {
   type ReadRow,
   type Trouble,
 } from './pending.ts'
+import { renamedTo } from './renamed-places.ts'
+import type { Label } from '../types.ts'
 import { pressesIn, undoSeen, type UndoSeen } from './undoing.ts'
 import { isBroughtBack, isMovedNow, NO_STEPS, type Steps, type WindowDid } from './steps.ts'
 import { besideNow, isNotFound, linkingSeen, type LinkingSeen } from './sought.ts'
@@ -82,6 +84,8 @@ export interface DrawnCell extends Pick<
   readonly parts?: Lookup['parts']
   /** Of a linked record: what it gives to a new row, as far as that is known. */
   readonly gives?: Gives
+  /** What its place is called now, where that is another name than the one it was typed under. */
+  readonly renamedTo?: Label
   /** Of a name the server knows no record of. */
   readonly notFound?: NotFound
   readonly trouble: Trouble | null
@@ -215,6 +219,7 @@ const drawn = (
   const { id, at, trouble, tries } = one
   const gives = look?.parts[0]?.gives
   const { beside } = one.kind === 'create' ? cell : foundBeside(cell, groundsOf(one))
+  const place = renamedTo(state.names, state.views.get(one.view)?.type, cell)
   const isHeldUp = held.has(id)
   const isHeld =
     isHeldUp || state.halted !== null || (state.silent > 0 && one.phase !== 'listed') || tries > 0
@@ -228,6 +233,7 @@ const drawn = (
     ...(isHeldUp ? { isHeldUp } : {}),
     ...(heading === undefined ? {} : { heading }),
     ...(row === undefined ? {} : { row }),
+    ...(place === undefined ? {} : { renamedTo: place }),
     ...(isApart(one) ? { isApart: true } : {}),
     ...(look === undefined || value !== undefined ? {} : { look }),
     ...(links === undefined ? {} : { links, parts: look?.parts ?? [] }),

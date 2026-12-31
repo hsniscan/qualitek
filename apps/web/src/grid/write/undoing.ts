@@ -39,6 +39,7 @@ import {
   type NoticeCell,
   type Shown,
 } from './undo-notice.ts'
+import { renamedTo } from './renamed-places.ts'
 import { settledBehind, versionBefore } from './undo-behind.ts'
 import { openingReverted } from './undo-opening.ts'
 import { failedNotice, fallen, lineOf, noticeOf, workedThrough, writeOf } from './undo-press.ts'
@@ -330,6 +331,10 @@ function workedOn(state: WriteState, press: Press, now: number): WriteState {
   if (step.operation === null) return fall('no_longer')
   const { operation } = step
   const line = lineOf(queue, press)
+  // It would write there under a name nobody has typed it under. One that has gone already only its answer ends.
+  const type = state.views.get(step.view)?.type
+  const isRenamed = step.cells.some((cell) => renamedTo(state.names, type, cell) !== undefined)
+  if (isRenamed && line?.phase !== 'sent') return fall('place_renamed')
   if (line === undefined) return { ...state, queue: inLine(state, press, now, operation) }
   if (line.revert === undefined || line.revert.operation !== null) return state
   // Written by now, it says itself what it has replaced.

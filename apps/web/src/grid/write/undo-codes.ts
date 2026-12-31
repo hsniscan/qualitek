@@ -79,6 +79,8 @@ export const UNDO_CODES = [
   'rules_before',
   'rules_refused',
   'rules_nothing_done',
+  // A place is called something else than when it was typed (renamed-places.ts).
+  'place_renamed',
   'no_longer',
   'box_open',
   'none',

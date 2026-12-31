@@ -116,7 +116,9 @@ const GONE: ReadonlySet<RefusalCode> = new Set(['record_gone', 'forbidden'])
 const AGAIN: ReadonlySet<RefusalCode> = new Set(['server_error', 'ground_left', 'lookup_closed'])
 
 /** Of a new row: what the server had against it may be over. */
-const ROW_AGAIN: ReadonlySet<RefusalCode> = new Set(['forbidden', 'program_error', 'server_error'])
+const ROW_AGAIN: ReadonlySet<RefusalCode> = new Set([
+  ...(['forbidden', 'program_error', 'server_error', 'place_renamed'] as const),
+])
 
 /** `seek`: somebody may have opened a record with that number since. */
 export type Remedy = 'gone' | 'again' | 'asked' | 'empty' | 'seek' | 'cell'
@@ -225,7 +227,41 @@ function misfitText(
     : cellsText(locale, 'mismatch_unnamed', said)
 }
 
+/** "Root, Welder 1 → Cap, Welder 1"; where both read the same in the language of the person, in one where they do not. */
+function placeText(
+  { heading = {}, renamedTo: now = {} }: DrawnCell,
+  { locale }: CellContext,
+): string {
+  const other = Object.keys(now).find(
+    (one) => heading[one] !== undefined && heading[one] !== now[one],
+  )
+  if (other === undefined)
+    return cellsText(locale, 'place_unsure', { now: labelText(now, locale, '') })
+  const [was, is] = [heading, now].map((name) => labelText(name, locale, ''))
+  const names = was === is ? { was: heading[other], now: now[other] } : { was, now: is }
+  return cellsText(locale, 'place_renamed', { was: names.was ?? '', now: names.now ?? '' })
+}
+
 export function reasonOf(writes: CellWrites, context: CellContext, at: ProblemCell): Refusal {
+  const { cell } = at
+  const { locale } = context
+  if (cell.trouble?.code !== 'place_renamed') {
+    const said = saidOf(writes, context, at)
+    // Wrong as well, and to be typed anew: that is done in the cell as it is called now.
+    return cell.renamedTo === undefined
+      ? said
+      : { ...said, text: `${placeText(cell, context)} ${said.text}` }
+  }
+  const text =
+    cell.renamedTo === undefined ? cellsText(locale, 'place_with') : placeText(cell, context)
+  const isUnsure = cell.isUnsure === true || cell.isOfRow === true
+  return {
+    text: isUnsure ? `${text} ${cellsText(locale, 'place_row_unsure')}` : text,
+    example: null,
+  }
+}
+
+function saidOf(writes: CellWrites, context: CellContext, at: ProblemCell): Refusal {
   const { column = UNKNOWN, cell } = at
   const { trouble } = cell
   const isShared = trouble?.asks === 'shares'
@@ -266,6 +302,8 @@ export function answersOf(
 ): { readonly theirs: string; readonly mine: string } {
   const { locale } = context
   const { column, cell } = at
+  if (cell.trouble?.asks === 'place')
+    return { theirs: cellsText(locale, 'place_drop'), mine: cellsText(locale, 'place_save') }
   if (cell.trouble?.asks === 'shares')
     return { theirs: cellsText(locale, 'drop'), mine: cellsText(locale, 'share_it') }
   const now = cell.trouble?.asks === 'cell' ? standingAt(writes, context, at) : null

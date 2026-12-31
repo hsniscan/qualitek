@@ -15,7 +15,11 @@ import {
 // 0024, section 5): the server refuses the row for it, and has written nothing. Only that cell comes apart from the row
 // and is listed by itself, with what they typed; the row goes once more with all the rest. Plain data and functions.
 
-const CODE = 'unknown_field'
+/** The column is not there; or the last place of a link was taken away. */
+const CODES = ['unknown_field', 'slot_out_of_range'] as const
+type GoneCode = (typeof CODES)[number]
+const goneCode = (code: string | undefined): GoneCode | undefined =>
+  CODES.find((one) => one === code)
 
 /**
  * Not where it says what the number of the record is, or whose it is: without that another record would be opened than
@@ -24,7 +28,7 @@ const CODE = 'unknown_field'
 const mayComeApart = ({ spot }: Pick<PendingCell, 'spot'>): boolean => !isWeighty(spot)
 /** The column of the cell is gone, by what is said of it. */
 export const isGoneFrom = ({ trouble }: Pick<Pending, 'trouble'>, spot: CellSpot): boolean =>
-  trouble?.code === CODE && mayComeApart({ spot })
+  goneCode(trouble?.code) !== undefined && mayComeApart({ spot })
 
 /** A cell without its column, by itself: no row waits for it. */
 export const isApart = ({ kind, phase, trouble, cells }: Pending): boolean =>
@@ -32,13 +36,26 @@ export const isApart = ({ kind, phase, trouble, cells }: Pending): boolean =>
   phase === 'listed' &&
   cells.every(({ spot }) => isGoneFrom({ trouble }, spot))
 
+/** Places of the field in the order the request has them (`ask`, write-store.ts): the answer counts in that. */
+const placesSent = ({ kind, cells }: Pending, field: string): readonly PendingCell[] =>
+  cells.filter(
+    ({ spot, value = null, isFixed, isPreset }) =>
+      spot.field === field &&
+      spot.slot !== undefined &&
+      isFixed !== true &&
+      isPreset !== true &&
+      !(kind === 'create' && value === null),
+  )
 /** The answer names the field; or, where all of a group is gone, the group and perhaps its item. */
 const isOf = (
-  { field, item }: CellSpot,
-  one: { readonly path: string; readonly item?: string | undefined },
+  { field, item, slot }: CellSpot,
+  one: NonNullable<Trouble['fields']>[number],
+  sent: Pending,
 ): boolean =>
   (field === one.path || field.startsWith(`${one.path}.`)) &&
-  (one.item === undefined || one.item === item)
+  (one.item === undefined || one.item === item) &&
+  (one.code !== 'slot_out_of_range' ||
+    (one.index !== undefined && placesSent(sent, one.path)[one.index]?.spot.slot === slot))
 
 export interface CameApart {
   readonly queue: Queue
@@ -56,7 +73,7 @@ function withoutGoneEmpties(
   unknown: NonNullable<Trouble['fields']>,
 ): CameApart | null {
   const isGone = (spot: CellSpot): boolean =>
-    mayComeApart({ spot }) && unknown.some((field) => isOf(spot, field))
+    mayComeApart({ spot }) && unknown.some((field) => isOf(spot, field, one))
   if (one.request === null || one.empties?.some(isGone) !== true) return null
   const { empties = [], ...rest } = unwritten(queue, one)
   const left = empties.filter((spot) => !isGone(spot))
@@ -69,10 +86,12 @@ function withoutGoneEmpties(
  * has typed would be left in a new row.
  */
 export function cameApart(queue: Queue, one: Pending, { fields }: Trouble): CameApart | null {
-  const unknown = (fields ?? []).filter(({ code }) => code === CODE)
+  const unknown = (fields ?? []).filter(({ code }) => goneCode(code) !== undefined)
   if (!isDraft(one)) return withoutGoneEmpties(queue, one, unknown)
   if (one.request === null) return null
-  const gone = one.cells.filter(({ spot }) => unknown.some((field) => isOf(spot, field)))
+  const codeAt = (spot: CellSpot): GoneCode =>
+    goneCode(unknown.find((field) => isOf(spot, field, one))?.code) ?? 'unknown_field'
+  const gone = one.cells.filter(({ spot }) => unknown.some((field) => isOf(spot, field, one)))
   const rest = one.cells.filter((cell) => !gone.includes(cell))
   const isLeft = one.draft.isAccepted === true || rest.some(isTypedCell)
   if (gone.length === 0 || !gone.every(mayComeApart) || !isLeft) return null
@@ -99,7 +118,7 @@ export function cameApart(queue: Queue, one: Pending, { fields }: Trouble): Came
   }
   // Something else may have been typed there since: only that is listed, once it is refused itself.
   const all = typed.reduce<Queue>(
-    (now, cell) => listed(now, cell, { code: CODE }),
+    (now, cell) => listed(now, cell, { code: codeAt(cell.cells[0]?.spot ?? { field: '' }) }),
     swapped(queue, one, [left, ...typed]),
   )
   const ids = new Set(typed.map(({ id }) => id))

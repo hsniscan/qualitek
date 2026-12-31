@@ -103,9 +103,10 @@ export interface DraftInfo {
 
 /**
  * Why the person is asked: the cell was changed, or what belongs to it, or the record once more; `shares`: with
- * this company others will see the record.
+ * this company others will see the record; `place`: it is called something else than when this was typed
+ * (renamed-places.ts).
  */
-export type Asks = 'cell' | 'beside' | 'again' | 'shares'
+export type Asks = 'cell' | 'beside' | 'again' | 'shares' | 'place'
 
 export interface Trouble {
   readonly code: RefusalCode
@@ -456,13 +457,15 @@ export function opened(
 ): Queue {
   const { bases, ...base } = baseOf(queue, at, row)
   const { record, view, spot } = at
+  // Of a place it is asked about when that is called something else by the time the text is read.
+  const { heading } = spot.slot === undefined ? {} : at
   return [
     // There is one in all the views together.
     ...withoutOpen(queue),
     {
       ...{ ...fresh, ...base, id, record, view, at: now, kind: 'update', phase: 'box' },
       ...numberOf(row),
-      cells: [{ spot, text: '', bases }],
+      cells: [{ spot, text: '', bases, ...(heading === undefined ? {} : { heading }) }],
     },
   ]
 }
