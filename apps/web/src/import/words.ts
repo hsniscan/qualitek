@@ -1,15 +1,19 @@
 import { IMPORT_LIMITS } from '@qualitek/engine/records'
 import { errorText } from '../auth/FormAlert.tsx'
 import type { ErrorCode } from '../api/contract.ts'
+import { IMPORT_ROW_CODES } from '../api/imports-schema.ts'
 import { cellText, cellView, dayText, type CellContext } from '../grid/cell-value.ts'
 import type { PasteCode } from '../grid/paste/read-block.ts'
 import { cellProblemText } from '../grid/paste/problem-text.ts'
+import { isRefusalCode, refusalText } from '../grid/write/refusal-text.ts'
 import type { CellRule } from '../grid/write/cell-rule.ts'
+import { labelText } from '../ui/show.ts'
 import { errorKey, type Locale, type MessageKey } from '../messages.ts'
-import type { ChangedCell } from './groups.ts'
+import type { ChangedCell, OwnRefusal } from './groups.ts'
 import type { RefusalCode } from './read/contract.ts'
 import type { Reason } from './session.ts'
-import type { LeftCode } from './sheet-work.ts'
+import type { LeftCode, Refused } from './sheet-work.ts'
+import type { ImportTarget } from './targets.ts'
 import type { ImportTable } from './entry.ts'
 
 // What the window of an upload says of each code (decision 0034 §8 of its contract). A new code does not compile before
@@ -92,6 +96,40 @@ export function leftText(code: LeftCode, rule: CellRule | undefined, { t, locale
   return rule === undefined
     ? t('import_cell_unfit')
     : cellProblemText(code as CellRuleCode, rule, locale)
+}
+
+const ROW_CODES: ReadonlySet<string> = new Set(IMPORT_ROW_CODES)
+const rowText = (code: Refused['code'], t: Words['t']): string =>
+  t(`import_row_${code satisfies (typeof IMPORT_ROW_CODES)[number] | OwnRefusal['code']}`)
+
+/** Why nothing of a row is written: each cell that is wrong, by its name, with what is wrong with it. */
+export function refusedText(
+  { code, fields }: Refused,
+  targets: readonly ImportTarget[],
+  { t, locale }: Words,
+): string {
+  const whole = rowText(code, t)
+  const named = fields.map((field) => {
+    // The server names the field; which of its places it was is not said.
+    const own = targets.filter(({ path }) => path === field.path)
+    const [target, ...more] =
+      own.length > 0 ? own : targets.filter(({ spot }) => spot?.field === field.path)
+    const name = target === undefined || more.length > 0 ? '' : labelText(target.name, locale, '')
+    const wrong = field.code
+    if (wrong === null || wrong === code) return { name, why: whole }
+    if (wrong === 'link_not_found') return { name, why: t('import_field_link_not_found') }
+    if (ROW_CODES.has(wrong)) return { name, why: rowText(wrong as Refused['code'], t) }
+    if (target === undefined || !isRefusalCode(wrong)) return { name, why: whole }
+    const { text, example } = refusalText(wrong, { locale, rule: target.rule, target: '' })
+    return { name, why: example === null ? text : `${text} ${example}` }
+  })
+  if (named.length === 0) return whole
+  return [...Map.groupBy(named, ({ why }) => why)]
+    .map(([why, all]) => {
+      const names = [...new Set(all.map(({ name }) => name))].filter((name) => name !== '')
+      return names.length === 0 ? why : t('import_row_why', { why, names: names.join('; ') })
+    })
+    .join(' ')
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string'

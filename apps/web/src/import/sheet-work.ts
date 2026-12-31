@@ -17,8 +17,10 @@ import {
   GROUPS,
   isTickedAtFirst,
   writable,
+  type Answer,
   type ChangedCell,
   type Group,
+  type OwnRefusal,
   type RowAnswer,
 } from './groups.ts'
 import {
@@ -114,6 +116,26 @@ export interface ManyAsked {
   /** The answer so far, as of `given`. */
   readonly chosen: string | null
 }
+/** Why nothing of a row is written; `code` of a field is null where it has none of its own. */
+export interface Refused {
+  readonly code: Answer<'refused'>['code'] | OwnRefusal['code']
+  readonly fields: readonly { readonly path: string; readonly code: string | null }[]
+}
+export const refusedOf = (answer: RowAnswer): Refused | null => {
+  if (answer.is === 'refused') return { code: answer.code, fields: answer.fields }
+  if (answer.is !== 'own') return null
+  return { code: answer.code, fields: answer.paths.map((path) => ({ path, code: null })) }
+}
+export type RefusedSum = Refused & { readonly count: number }
+/** Each reason once, the one with the most rows first. */
+export function sumsOf(all: readonly Refused[]): readonly RefusedSum[] {
+  const sums = Map.groupBy(all, ({ code, fields }) =>
+    JSON.stringify([code, fields.map((field) => [field.path, field.code])]),
+  )
+  return [...sums.values()]
+    .flatMap(([one, ...more]) => (one === undefined ? [] : [{ ...one, count: more.length + 1 }]))
+    .toSorted((a, b) => b.count - a.count)
+}
 export interface ComparedView {
   readonly groups: Readonly<Record<Group, { readonly count: number; readonly ticked: number }>>
   /** By group and path, without those in `since`. `empty`: nothing stands there today. */
@@ -127,6 +149,8 @@ export interface ComparedView {
   /** Cells this upload has written and somebody has changed since: each is ticked by itself, or not at all. */
   readonly since: number
   readonly left: number
+  /** Of the group `refused`. */
+  readonly refusals: readonly RefusedSum[]
   readonly required: readonly RequiredAsked[]
   readonly many: readonly ManyAsked[]
   /** Records that will be written. */
@@ -165,11 +189,15 @@ export interface NextRequest {
   readonly text: string
   readonly rows: number
 }
+export type RefusedRow = ChunkResponse['refused'][number] & { readonly key: readonly string[] }
 export interface WrittenView {
   readonly written: number
   readonly unchanged: number
-  /** `version_conflict`: somebody changed the record since it was compared, and nothing of the row was written. */
-  readonly refused: ChunkResponse['refused']
+  /**
+   * `version_conflict`: somebody changed the record since it was compared, and nothing of the row was written. `key`:
+   * its number, as in RowView.
+   */
+  readonly refused: readonly RefusedRow[]
 }
 
 interface Question extends Omit<ManyAsked, 'count' | 'company' | 'chosen'> {
@@ -271,7 +299,7 @@ export class SheetWork {
   #toWrite: readonly number[] = []
   #at = 0
   #writing: readonly number[] = []
-  #written: { written: number; unchanged: number; refused: ChunkResponse['refused'][number][] } = {
+  #written: { written: number; unchanged: number; refused: RefusedRow[] } = {
     ...{ written: 0, unchanged: 0, refused: [] },
   }
 
@@ -719,6 +747,7 @@ export class SheetWork {
     const companies = new Set<string | null>()
     const owner = this.#targets.find(({ isOwner }) => isOwner)?.path
     let left = 0
+    const refused: Refused[] = []
     this.#answers.forEach((answer, index) => {
       if (answer === undefined) return
       const group = groupOf(answer)
@@ -726,6 +755,8 @@ export class SheetWork {
       groups[group].count += 1
       if (isTicked) groups[group].ticked += 1
       left += this.#leftCount(index)
+      const wrong = group === 'refused' ? refusedOf(answer) : null
+      if (wrong !== null) refused.push(wrong)
       if (answer.is === 'differs' && (group === 'differs' || group === 'former')) {
         for (const cell of writable(answer.cells)) {
           if (cell.changedSince) {
@@ -750,7 +781,7 @@ export class SheetWork {
     const asked = [...this.#questions.values()].filter(({ rows }) => rows.size > 0)
     for (const { of } of asked) if (of !== null) companies.add(of)
     return {
-      ...{ groups, since, left },
+      ...{ groups, since, left, refusals: sumsOf(refused) },
       many: asked.map(({ key, path, text, ids, rows, chosen, of, company }) => ({
         ...{ key, path, text, ids, chosen, count: rows.size },
         company: of === null || companies.size < 2 ? null : company,
@@ -854,6 +885,10 @@ export class SheetWork {
   }
 
   // ------------------------------------------------------------------------- what the page shows
+  #keyOf(index: number): readonly string[] {
+    const parts = this.#read().parts.get(this.#data[index]?.number ?? 0) ?? {}
+    return Object.values(parts).map(({ text }) => text)
+  }
   /** The rows of a group, a window of them. */
   list(group: Group, from: number, count: number): readonly RowView[] {
     const found: RowView[] = []
@@ -864,10 +899,9 @@ export class SheetWork {
       if (at <= from) continue
       if (found.length === count) break
       const cells = answer.is === 'differs' ? writable(answer.cells) : []
-      const own = this.#read().parts.get(this.#data[index]?.number ?? 0) ?? {}
       found.push({
         ...{ index, row: this.#data[index]?.number ?? 0, group, answer },
-        key: Object.values(own).map(({ text }) => text),
+        key: this.#keyOf(index),
         isTicked: this.#isTicked(index, group),
         tickedCells: cells
           .filter((cell) => this.#isCellTicked(index, group, cell))
@@ -892,7 +926,7 @@ export class SheetWork {
         const row = this.#data[index]?.number ?? 0
         found.push({
           ...{ index, row, cell, keyNow: answer.formerKey === null ? null : answer.key },
-          key: Object.values(this.#read().parts.get(row) ?? {}).map(({ text }) => text),
+          key: this.#keyOf(index),
           text: this.#cells(index).find(({ column }) => column.path === cell.path)?.text ?? '',
           isTicked: this.#isCellTicked(index, group, cell),
         })
@@ -982,11 +1016,13 @@ export class SheetWork {
     return { text, rows: rows.length }
   }
   chunkWritten({ written, unchanged, refused }: ChunkResponse): WrittenView {
+    const byRow = new Map(this.#writing.map((index) => [this.#data[index]?.number, index]))
     this.#at += this.#writing.length
     this.#writing = []
     this.#written.written += written.length
     this.#written.unchanged += unchanged.length
-    this.#written.refused.push(...refused)
+    for (const one of refused)
+      this.#written.refused.push({ ...one, key: this.#keyOf(byRow.get(one.row) ?? -1) })
     return this.#written
   }
 

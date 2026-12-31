@@ -83,6 +83,20 @@ const tick = async (label: string): Promise<void> => {
   })
   await settle()
 }
+const unfold = async (within: string, summary: string): Promise<void> => {
+  const part = [...dialog().querySelectorAll('section')].find(
+    (one) => one.querySelector('h3')?.textContent === within,
+  )
+  const folded = [...(part?.querySelectorAll('details') ?? [])].find(
+    (one) => one.querySelector('summary')?.textContent === summary,
+  )
+  if (folded === undefined) throw new Error(`nothing folded in ${within}`)
+  act(() => {
+    folded.open = true
+    folded.dispatchEvent(new Event('toggle'))
+  })
+  await settle()
+}
 const pick = async (label: string, value: string): Promise<void> => {
   const boxes = [...dialog().querySelectorAll('select')]
   const box = boxes.find(
@@ -224,6 +238,28 @@ describe('the window of an upload', () => {
     expect(said()).not.toMatch(/sonraki sürüm|ileride|yakında/iu)
   })
 
+  it('says of what the server did not take which cell it is, why, how often, and in which record', async () => {
+    const server = fakeServer({
+      refuses: (row) =>
+        row === 2
+          ? null
+          : row === 3
+            ? [{ path: 'height', code: 'too_large' }]
+            : [{ path: 'kind', code: 'required' }],
+    })
+    await toCompared(server, [HEADINGS, ...trees(4)])
+    await press('4 kaydı yaz')
+    const part = 'Arada değişenler ve yazılamayanlar (3)'
+    expect(said()).toContain(part)
+    expect(said()).toContain('2 satır: Kind tr: Zorunlu bir hücre boş.')
+    expect(said()).toContain('1 satır: Height tr: ')
+    expect(said()).not.toContain('Bir değer sütununa uymuyor.')
+    await unfold(part, 'Satırları göster')
+    const rows = [...dialog().querySelectorAll(`table[aria-label="${part}"] tbody tr`)]
+    expect(rows[1]?.textContent).toContain('T3 F-1')
+    expect(rows[1]?.textContent).toContain('Kind tr: Zorunlu bir hücre boş.')
+  })
+
   it('asks for every heading that comes twice, and for a value new records need', async () => {
     const server = fakeServer()
     await open(server, [
@@ -346,6 +382,9 @@ describe('the window of an upload', () => {
   it('draws only the rows in sight of a long list', async () => {
     const server = fakeServer()
     await toCompared(server, [HEADINGS, ...trees(3000).map((row) => row.with(0, 'F-9'))])
+    expect(said()).toContain('3.000 satır: Numaranın bir parçası okunamadı ya da programda yok.')
+    expect(dialog().querySelector('table[aria-label="Sorunlu satırlar (3.000)"]')).toBeNull()
+    await unfold('Sorunlu satırlar (3.000)', 'Satırları göster')
     const list = dialog().querySelector('table[aria-label="Sorunlu satırlar (3.000)"]')
     expect(list?.getAttribute('aria-rowcount')).toBe('3001')
     expect(list?.querySelectorAll('tbody tr').length).toBeLessThan(60)

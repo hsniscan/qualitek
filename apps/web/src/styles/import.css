@@ -177,6 +177,11 @@
   margin-bottom: var(--space-2);
 }
 
+.import-reasons {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}
+
 .import-more {
   margin-top: var(--space-3);
 }
