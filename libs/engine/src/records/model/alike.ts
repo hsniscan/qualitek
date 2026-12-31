@@ -31,6 +31,9 @@ const digitsIn = (pieces: readonly string[]): readonly string[] =>
 const wholeOf = (pieces: readonly string[]): string =>
   pieces.map((piece) => (DIGIT.test(piece) ? ` ${piece} ` : piece)).join('')
 
+/** What two numbers have in common only when they are one, however each is written; '' of one without any letter. */
+export const sameNumber = (text: string): string => wholeOf(piecesOf(text))
+
 /** As it is written, capitals and signs too: 'ISO-01013' is 'ISO-99999'. */
 const shapeOf = (text: string): string => text.replace(/\d/gu, '9')
 

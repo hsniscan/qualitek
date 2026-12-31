@@ -3,6 +3,7 @@ import type { JsonValue } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
+import { CREATED } from '../../access/marks-of-change.ts'
 import { inProject } from '../../access/sql-parts.ts'
 import { rolePathOf } from '../model/change-path.ts'
 import { ownField } from '../model/paths.ts'
@@ -57,4 +58,19 @@ export async function changedSince(
     })
     return at.at(-1)?.isOwn === false && at.some(({ isOwn }) => isOwn)
   }
+}
+
+/** Of these the records the operation opened. */
+export async function openedIn(
+  tx: ScopedDb,
+  { at }: RecordWriter,
+  operationId: string,
+  ids: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set()
+  const { rows } = await sql<{ id: string }>`
+    select c.record_id as id from record_change c
+     where c.record_id = any (${ids}::uuid[]) and ${inProject('c', at)} and c.path = ${CREATED}
+       and c.operation_id = ${operationId}::uuid`.execute(tx)
+  return new Set(rows.map(({ id }) => id))
 }

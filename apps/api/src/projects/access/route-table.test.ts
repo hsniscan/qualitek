@@ -143,6 +143,7 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /records/:type/count': read('record read'),
   'POST /records/:type/options': read('record read'),
   'POST /records/:type/import/compare': read('record read'),
+  'POST /records/:type/import/opens': read('record read'),
   'POST /record-search': read(
     'records',
     'A number does not say of which type it is; the handler gives the grant of each type the person reads.',
@@ -389,8 +390,8 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
 }
 
 const SEARCH = 'POST /record-search'
-/** Reads, and is refused without the right to import: whoever may write here has it. */
-const COMPARE = 'POST /records/:type/import/compare'
+/** Read, and are refused without the right to import: whoever may write here has it. */
+const COMPARE = ['POST /records/:type/import/compare', 'POST /records/:type/import/opens']
 /** For whoever changes every record of the project the rules are for (decision 0030 §5). */
 const RULING = ['GET /fills/:table', 'POST /fills/:table/apply']
 /** An upload that is not there is not found, whoever asks: without a row nothing says which right it takes. */
@@ -399,7 +400,7 @@ const UPLOADS = /^(?:GET|POST) \/imports\//
 const mayAsk = (route: string, access: string, person: Person): boolean => {
   let asked = access
   if (route === SEARCH) asked = 'record read'
-  if (route === COMPARE) asked = 'record import'
+  if (COMPARE.includes(route)) asked = 'record import'
   if (RULING.includes(route)) asked = 'record delete'
   if (UPLOADS.test(route)) asked = 'records with people'
   return ALLOWED[asked]?.includes(person) === true
@@ -534,6 +535,7 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
     },
     "-> 'imports' ->",
   ],
+  'POST /records/:type/import/opens': [{ importId: 'samples', opens: [] }, "-> 'imports' ->"],
   'POST /record-search': [{ text: '1' }, 'from record r'],
   'POST /records/:type/create': [{ ...OPENING, ...NEW_RECORD }, CLAIMED],
   'POST /records/:type/batch': [{ ...OPENING, items: [{ op: 'create', ...NEW_RECORD }] }, CLAIMED],
@@ -610,8 +612,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers fifty-eight routes and five people', () => {
-    expect(cases).toHaveLength(290)
+  it('covers fifty-nine routes and five people', () => {
+    expect(cases).toHaveLength(295)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

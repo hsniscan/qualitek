@@ -19,7 +19,8 @@ import { clockIn } from '../write/write-records.ts'
 import { writeRows } from '../write/write-rows.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { ChunkRequest, ChunkResponse, ImportRow, RefusedRow } from './contract.ts'
-import { importMode, moveRun, takeRun, viewOfRun } from './run.ts'
+import { entryOf, mayOpenType, typesToOpen } from './entry.ts'
+import { moveRun, takeRun, viewOfRun } from './run.ts'
 import type { StoredRun } from './run.ts'
 
 export interface ChunkAsked extends ChunkRequest {
@@ -69,12 +70,11 @@ function isTooLarge(rows: readonly ImportRow[]): boolean {
 /** What only an upload refuses; null: the writer is asked. */
 function refusedHere(
   { id, row, type, op }: ImportRow,
-  { run, opens }: { readonly run: StoredRun; readonly opens: boolean },
+  { run, opens }: { readonly run: StoredRun; readonly opens: ReadonlySet<string> },
 ): RefusedRow | null {
-  // the types an upload may open beside its own come with decision 0034 §4
-  return type !== run.type || (op === 'create' && !opens)
-    ? { id, row, code: 'no_create', fields: [] }
-    : null
+  // of another type records are only opened (contract §2, rule 1)
+  const isTaken = op === 'create' ? opens.has(type) : type === run.type
+  return isTaken ? null : { id, row, code: 'no_create', fields: [] }
 }
 
 /** The one place that gives the writer texts that do not fit their fields (§4a). */
@@ -149,9 +149,10 @@ export async function writeChunk(
   if (clock === null) return { outcome: 'time_zone_unknown' }
 
   const writer = { ...everything, access: importingAccess(everything.access, run.type) }
-  const opens =
-    writer.access.record(run.type, 'create') !== null &&
-    (await importMode(tx, writer, run)) !== 'update'
+  const entry = await entryOf(tx, writer, run.type, run.importId)
+  if (entry === null) throw new Error('import: the entry of the upload is gone')
+  const types = [run.type, ...typesToOpen(writer, run.type, entry)]
+  const opens = new Set(types.filter((type) => mayOpenType(writer.access, entry, type)))
   const early = rows.flatMap((row) => refusedHere(row, { run, opens }) ?? [])
   const isEarly = new Set(early.map(({ id }) => id))
   const lineOf = new Map(rows.map(({ id, row }) => [id, row]))

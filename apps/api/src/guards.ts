@@ -46,7 +46,7 @@ export const OPTIONS_BODY_LIMIT_BYTES = 128 * 1024
  */
 export const IMPORT_BODY_LIMIT_BYTES = IMPORT_LIMITS.chunk.bytes
 const IMPORT_CHUNK_PATH = /^\/api\/projects\/[^/]+\/imports\/[^/]+\/chunks\/[^/]+$/
-const IMPORT_COMPARE_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/import\/compare$/
+const IMPORT_ASK_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/import\/(?:compare|opens)$/
 const RECORD_PATH = /^\/api\/projects\/[^/]+\/records\//
 const RECORD_SEARCH_PATH = /^\/api\/projects\/[^/]+\/record-search$/
 const RECORD_BATCH_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/batch$/
@@ -171,7 +171,7 @@ export const apiBodyLimit = (): MiddlewareHandler => {
   const recordSearch = limitWhenRead(RECORD_BODY_LIMIT_BYTES)
   const limitOf = (path: string): MiddlewareHandler => {
     if (RECORD_BATCH_PATH.test(path)) return recordBatch
-    if (IMPORT_CHUNK_PATH.test(path) || IMPORT_COMPARE_PATH.test(path)) return importRows
+    if (IMPORT_CHUNK_PATH.test(path) || IMPORT_ASK_PATH.test(path)) return importRows
     if (RECORD_OPTIONS_PATH.test(path)) return recordOptions
     if (RECORD_SEARCH_PATH.test(path)) return recordSearch
     if (RECORD_PATH.test(path)) return record

@@ -281,6 +281,41 @@ export interface CompareResponse {
   readonly rows: readonly CompareAnswer[]
 }
 
+// ----------------------------------------------------------------------------- what is not there yet
+/** POST /records/:type/import/opens. Only reads. */
+export interface OpensRequest {
+  readonly importId: string
+  readonly opens: readonly {
+    readonly type: string
+    readonly id: string
+    /** As of a comparison: a part that is a link has the id of a record, or of another one that is opened. */
+    readonly key: Readonly<Record<string, JsonValue>>
+    /** What all rows of the file say of it; links and companies by their id. */
+    readonly values: Readonly<Record<string, JsonValue>>
+  }[]
+}
+export interface OpensResponse {
+  /** What the links of `open` point to, each after those its own records point to. */
+  readonly types: readonly {
+    readonly type: string
+    readonly canOpen: boolean
+    /** Where `canOpen` is false the roles that may; null: the person does not see the roles, or there is no need. */
+    readonly roles: readonly { readonly tr: string; readonly en: string }[] | null
+  }[]
+  /** In the order of the request. */
+  readonly opens: readonly {
+    readonly id: string
+    /** Records the person sees that are written almost the same, on the same record or company; at most 5. */
+    readonly similar: readonly { readonly id: string; readonly key: string }[]
+    /** Others of the list that are; at most 5. */
+    readonly like: readonly string[]
+    /** Fields that are empty and may not be. */
+    readonly required: readonly string[]
+    /** Why it could not be written, apart from `required`. */
+    readonly code: string | null
+  }[]
+}
+
 // ----------------------------------------------------------------------------- values that stand in a wrong column
 export interface Move {
   readonly from: string

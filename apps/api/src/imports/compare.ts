@@ -7,8 +7,8 @@ import {
   type Compared,
   type CompareParts,
   type CompareRequest,
+  type RecordWriter,
 } from '@qualitek/engine'
-import { createAtOnce } from '../projects/at-once.ts'
 import { replyForbidden, replyNotFound, replyOk } from '../projects/project-reply.ts'
 import type { ProjectErrorReply } from '../projects/project-reply.ts'
 import { projectRoute, type RecordRouteDeps } from '../projects/project-route.ts'
@@ -16,7 +16,7 @@ import { typeParams } from '../records/record-params.ts'
 import { validateCompare } from './compare-input.ts'
 import type { ImportRoute } from './routes.ts'
 
-/** Of one person. A chunk and an undoing are counted on their own (contract §2, rule 9). */
+/** Of one person, with the question what may be opened. A chunk and an undoing are counted on their own (contract §2, rule 9). */
 export const COMPARES_AT_ONCE = 1
 
 /** What the other parts of the upload bring (contract §7, "Bağlantılar"). */
@@ -29,29 +29,28 @@ const PARTS: CompareParts = {
 interface CompareFunctions {
   readonly compare: (type: string, request: CompareRequest) => Promise<Compared>
 }
-const functions: RecordRouteDeps<CompareFunctions>['records'] = (
-  tx,
-  scope,
-  { access, models },
-) => ({
-  compare: (type, request) => {
-    const { accountId, projectId, userId, partyId, definitionVersionId } = scope
-    // the rights were worked out from a definition, so there is one
-    if (definitionVersionId === null) throw new Error('imports: no definition')
-    const at = { accountId, projectId }
-    const reader = { access, models, at, userId, partyId, definitionVersionId }
-    return compareRows(tx, reader, { type, file: request }, PARTS)
-  },
+type Bound = Parameters<RecordRouteDeps<unknown>['records']>
+/** Whoever asks, as the engine reads for them: a route that only reads has no lock of the project. */
+export function readerOf(scope: Bound[1], { access, models }: Bound[2]): RecordWriter {
+  const { accountId, projectId, userId, partyId, definitionVersionId } = scope
+  // the rights were worked out from a definition, so there is one
+  if (definitionVersionId === null) throw new Error('imports: no definition')
+  const at = { accountId, projectId }
+  return { access, models, at, userId, partyId, definitionVersionId }
+}
+const functions: RecordRouteDeps<CompareFunctions>['records'] = (tx, scope, rights) => ({
+  compare: (type, request) =>
+    compareRows(tx, readerOf(scope, rights), { type, file: request }, PARTS),
 })
 
 const INVALID: ProjectErrorReply = { ok: false, status: 400, code: 'invalid_request' }
-const REFUSED = {
+export const REFUSED = {
   not_found: replyNotFound,
   forbidden: replyForbidden,
   invalid_request: INVALID,
 } as const
 
-export const compareRoute: ImportRoute = (app, scoped) => {
+export const compareRoute: ImportRoute = (app, scoped, { asksAtOnce }) => {
   projectRoute<CompareFunctions, CompareRequest, undefined, { readonly type: string }>(
     app,
     { ...scoped, records: functions },
@@ -63,7 +62,7 @@ export const compareRoute: ImportRoute = (app, scoped) => {
       access: { kind: 'record', action: 'read', type: ({ params }) => params.type },
       params: typeParams,
       validate: validateCompare,
-      atOnce: createAtOnce(COMPARES_AT_ONCE),
+      atOnce: asksAtOnce,
       handler: async ({ records, input, params }) => {
         const compared = await records.compare(params.type, input)
         return compared.ok ? replyOk({ rows: compared.rows }) : REFUSED[compared.code]

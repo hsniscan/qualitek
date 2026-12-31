@@ -111,7 +111,8 @@ export interface UndoResponse {
 
 **Kurallar**
 
-1. **Hak.** Kapı: `record` türü, `import` eylemi. Yüklemenin **ana türünde** `create` ve `update`, `import` ile **aynı izin satırından** istenir (0014 §2 yarım yetkileri birleştirmez); yazılan alanın `editable_by` rolü de o satırın rolüdür. Satırın türü ana tür değilse yalnız `create` satırı ve yalnız girişin `open` listesindeki bir bağın hedef türü kabul edilir; onda `create` hakkı yeter. Başka tür ve başka işlem `no_create` alır. **8-4 birleşene kadar ana tür dışındaki her satır reddedilir.** `imports` girişi `mode: "update"` ise `create` satırı `no_create` ile reddedilir. Geri alma: `records` rotalarının geri alma hakkı; `import` hakkı istenmez ve bu hakkı olmayana cevapta dosya adı null'dur. Kimin başlatabileceği kural 10'dadır.
+1. **Hak.** Kapı: `record` türü, `import` eylemi. Yüklemenin **ana türünde** `create` ve `update`, `import` ile **aynı izin satırından** istenir (0014 §2 yarım yetkileri birleştirmez); yazılan alanın `editable_by` rolü de o satırın rolüdür. Satırın türü ana tür değilse yalnız `create` satırı ve yalnız girişin `open` listesindeki bir bağın hedef türü kabul edilir; onda `create` hakkı yeter. Başka tür ve başka işlem `no_create` alır. Bağı kişiye kapalı olan tür listede yokmuş gibidir. `imports` girişi `mode: "update"` ise açılan türlerinki de dahil her `create` satırı `no_create` ile reddedilir. Geri alma: `records` rotalarının geri alma hakkı; `import` hakkı istenmez ve bu hakkı olmayana cevapta dosya adı null'dur. Kimin başlatabileceği kural 10'dadır.
+   - **Açılanların yazılması** (8-4a). Açılan kayıt olağan `create` satırıdır, `type` değeri ana tür değildir; gövde biçimi aynıdır. Ekran açılanları bağ sırasıyla ilk parçalara koyar (aynı parçada ona bağlı satır da yazılabilir). Açılan reddedilirse ona bağlı satır olağan bağ hatasıyla (`link_not_found`) reddedilir, parça durmaz. `planned` ve `opened` açılanları da sayar. Geri alınca onlar da gider; araya giren başka bir işin kullandığı ya da değiştirdiği kayıt yerinde kalır ve `skipped` içinde söylenir.
    - Süzmeyi 8-1b'nin `access/import-rights.ts` dosyası yapar: `importingAccess(access, type)` ana türün `create` ve `update` izinlerini, aynı rolde `import` izni olanlara daraltan bir `Access` verir. Roller izinler indirgenmeden seçilir (`access.importing`): `import` vermeyen geniş bir ikinci rol, dar rolün yükleme hakkını ne siler ne genişletir. Yazıcıya o geçirilir, yazıcının dosyaları değişmez. 8-1c aynı işlevi çağırır.
 2. **Kimin yüklemesi.** Parça, `stop` ve sürdürme yalnız `created_by` kişisinindir; saklı cevap dönmeden **önce** sorulur. Başkasının yüklemesi 404'tür; `PUT` başkasının `runId` değeriyle gelirse de öyledir. `stop`, durum `stopped` ise aynı cevabı yineler, başka durumda `not_resumable` verir.
 3. **Sıra ve kilit.** Projenin sırası (paylaşımlı), `import_run` satırı (`for no key update`), işlem satırı, kayıtlar. Parça `import_run` satırını `nowait` alır, alamazsa 503. Geri alma en çok `undoWaitMs` bekler (`lock_timeout`): karar 0018'in "bağlantı tutarak beklenmez" kuralının tek istisnası budur. Kilitten sonra `status` sorulur: parça yalnız `writing` iken yazılır.
@@ -197,6 +198,38 @@ export type CompareAnswer = Common & (
 - `binned` istisnası: kaydı bir yüklemenin geri alınması sildiyse cevap `new` olur. Çöpü görmeyene de `new` denir.
 - `changedSince`: hücrenin son `record_change` satırı bu yüklemenin ve onun `revert` işlemlerinin dışındaysa ve bu yükleme o yere daha önce yazdıysa.
 
+- **Yerine geçenin altında aranan bağ** (8-4a): kaydın yer tutan bağı artık başkaysa (gerçek isometric), satırın yer tutucu altında bulunan bağı (hattın spool'u) o kayda yazılmaz: kendi numarası aynıysa fark sayılmaz, değilse `kept` içinde söylenir.
+- **Sürdürmede** bu yüklemenin **açtığı** kayıt `similar` adayı olmaz: o, dosyanın başka bir satırıdır. Yüklemenin yalnız değiştirdiği kayıt aday kalır; olmasaydı satırı "yeni" çıkar ve kaynak ikinci kez açılırdı.
+
+### Açılacakları sorma (8-4a)
+
+`POST /records/:type/import/opens`, yalnız okur. Kapı, gövde sınırı (2 MiB) ve yer karşılaştırmayla ortaktır: bir kişinin ikisinden aynı anda tek isteği yürür.
+
+```ts
+interface OpensRequest {
+  importId: string
+  /** `key`, `id`: compare'deki `opens` gibi. `values`: satırların hepsinde aynı olan öteki değerler (bağ ve firma kimlikle).
+      Boş liste yalnız `types` sorar. */
+  opens: { type: string; id: string; key: Record<string, JsonValue>; values: Record<string, JsonValue> }[]
+}
+interface OpensResponse {
+  /** Girişin `open` listesindeki her bağın hedef türü, bağ yönünde sıralı (önce üstteki). Kişiye kapalı bağ yoktur. */
+  types: { type: string; canOpen: boolean; roles: { tr: string; en: string }[] | null }[]
+  opens: {
+    id: string
+    similar: { id: string; key: string }[]   // aynı üst kayıtta yazımı benzer, kişinin gördüğü kayıtlar; en çok 5
+    like: string[]                           // listede yazımı benzer olan öteki açılanlar; en çok 5
+    required: string[]                       // zorunlu olup boş kalan alanlar
+    code: string | null                      // `required` dışında yazılamayacaksa nedeni: ilk yanlış alanın kodu ya da `no_create`
+  }[]
+}
+```
+
+- `roles`: `canOpen` false iken o türü açabilen rollerin adı; yalnız "Roller" ekranını açabilen kişiye (`manageRoles`). Ötekine, `canOpen` true iken ve giriş `mode: "update"` ise null.
+- Kişinin görmediği kayıt, bağ ve firma yokmuş gibidir: `similar` söylemez, `code` olmayan kimlikle aynıdır.
+- Bilinmeyen tür, `open` dışındaki tür ve iki kez geçen `id`: 400. Ana türde `import` yoksa 403.
+- Yazmayı bağlamaz: son sözü parçayı yazan yol söyler.
+
 ## 4. Düzeltme önerisi ve eşleme belgesi
 
 ```ts
@@ -247,7 +280,7 @@ export interface MappingDocument {
 | 413 | `payload_too_large` | Parçayı ikiye böler; numara hiç yazılmamış olduğu için aynıdır |
 | 429, 503, ağ hatası, cevapsız istek | bugünkü zarf kodları | **Aynı baytları aynı numarayla** 0,5, 1, 2, 5 sn sonra yineler; sonra "yarım kaldı" |
 
-Gövde sınırı (`guards.ts`): `/imports/:runId/chunks/:part` ve `/records/:type/import/compare` 2 MiB (okununca sayılır); eşleme belgesi (8-5) 300 KiB, girişini 8-5 ekler; ötekiler olağan 8 KB.
+Gövde sınırı (`guards.ts`): `/imports/:runId/chunks/:part` ile `/records/:type/import/compare` ve `/records/:type/import/opens` 2 MiB (okununca sayılır); eşleme belgesi (8-5) 300 KiB, girişini 8-5 ekler; ötekiler olağan 8 KB.
 
 ## 6. Uymayan metnin ortak biçimi
 
