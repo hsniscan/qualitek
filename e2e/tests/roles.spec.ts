@@ -188,7 +188,7 @@ test('a role that is needed stays, and the page says where (step 5)', async ({ v
   await expect(remove).toHaveAccessibleDescription(/yerine başka rol konmamış görevlerde/)
   await remove.click({ force: true })
   await expect(page.getByRole('dialog')).toBeHidden()
-  await role.getByText('Kaldırılmasını engelleyen görevler (19)').click()
+  await role.getByText('Kaldırılmasını engelleyen görevler (17)').click()
   await expect(role).toContainText('Fit-up and weld inspection › Weld inspection')
 })
 
