@@ -119,8 +119,8 @@ export interface ImportSession {
   compare(): Promise<void>
   /** One value for a field that new rows need and have empty. False: the field does not take it. */
   fillRequired(path: string, text: string): Promise<boolean>
-  /** Which of several records a text of the file means. */
-  choose(path: string, text: string, id: string): Promise<void>
+  /** Which of several records a text of the file means: `key` of the question (`ManyAsked`). */
+  choose(key: string, id: string): Promise<void>
   tick(part: TickedPart, isTicked: boolean): Promise<void>
   /** Windows of the lists: only what is drawn is asked for. */
   list(group: Group, from: number, count: number): Promise<readonly RowView[]>
@@ -271,7 +271,8 @@ export function createImportSession({
       }
       await held().compared(answer.data.rows)
       done += next.rows
-      set({ progress: { done, total } })
+      // A row whose question was answered before is asked about once more.
+      set({ progress: { done, total: Math.max(done, total) } })
     }
     set({ phase: 'compared', compared: await held().settle(), progress: null })
   }
@@ -452,10 +453,10 @@ export function createImportSession({
       })
       return isTaken
     },
-    choose: (path: string, text: string, id: string) =>
+    choose: (key: string, id: string) =>
       act(['compared'], async () => {
-        const one = state.compared?.many.find((each) => each.path === path && each.text === text)
-        await held().choose(path, text, id)
+        const one = state.compared?.many.find((each) => each.key === key)
+        await held().choose(key, id)
         await compareRest(one?.count ?? 0)
       }),
     tick: (part: TickedPart, isTicked: boolean) =>

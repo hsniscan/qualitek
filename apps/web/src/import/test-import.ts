@@ -40,6 +40,10 @@ export const COLUMNS: readonly TableColumn[] = [
       write: { field: 'keepers', slot: 0, link: true, many: true, required: false },
     },
   }),
+  // Whose tree it is.
+  column('owner', 'Owner', {
+    ...{ type: 'party', write: { field: 'owner', owner: true, required: false } },
+  }),
   column('north.report', 'Report no', {
     ...{ name: { tr: 'North, Report no', en: 'North, Report no' } },
     write: { field: 'sides.report', item: 'north', required: false },
@@ -101,14 +105,18 @@ interface Part {
 export type Trouble = 'lost' | 'cut' | ErrorCode
 const FORESTS: Readonly<Record<string, string>> = { 'f-1': 'forest-1', 'f-2': 'forest-2' }
 const KEEPERS: Readonly<Record<string, string>> = { ann: 'keeper-1' }
+const OWNERS: Readonly<Record<string, string>> = { 'north co': 'owner-1', 'south co': 'owner-2' }
 
 /** `trouble` is asked before each request; `lost`: it is done and the answer never comes, `cut`: it never arrives. */
 export function fakeServer({
   trouble = () => null,
   most = 400,
+  several = () => [],
 }: {
   trouble?: (what: string, part: number) => Trouble | null
   most?: number
+  /** The records a text names, where it names several. */
+  several?: (path: string, text: string, row: number) => readonly string[]
 } = {}): FakeServer {
   const trees = new Map<string, Tree>()
   const parts: Part[] = []
@@ -131,7 +139,7 @@ export function fakeServer({
   const idOf = (cell: { ref?: string; value?: unknown } | undefined): string | undefined =>
     cell?.ref === undefined
       ? (cell?.value as string | undefined)
-      : (FORESTS[cell.ref.toLowerCase()] ?? KEEPERS[cell.ref.toLowerCase()])
+      : [FORESTS, KEEPERS, OWNERS].map((all) => all[cell.ref?.toLowerCase() ?? '']).find(Boolean)
   const numberOf = ({ data }: Pick<Tree, 'data'>): string =>
     `${String(data.forest)} ${String(data.tree).toLowerCase()}`
 
@@ -142,13 +150,19 @@ export function fakeServer({
     const links: Record<string, string> = {}
     const lost: Record<string, string> = {}
     const values: Record<string, unknown> = {}
+    const many: { path: string; text: string; ids: string[] }[] = []
     for (const [path, cell] of Object.entries(row.cells)) {
+      const ids = cell.ref === undefined ? [] : several(path, cell.ref, row.row)
+      if (cell.ref !== undefined && ids.length > 0) {
+        many.push({ path, text: cell.ref, ids: [...ids] })
+        continue
+      }
       const id = cell.ref === undefined ? undefined : idOf(cell)
       if (cell.ref === undefined) values[path] = cell.value
       else if (id === undefined) lost[path] = cell.ref
       else values[path] = links[path] = id
     }
-    const base = { row: row.row, links, texts: lost, many: [], kept: [], doubts: [] }
+    const base = { row: row.row, links, texts: lost, many, kept: [], doubts: [] }
     if (lost.forest !== undefined)
       return { ...base, texts: {}, is: 'refused', code: 'key_text', fields: [] }
     const tree = [...trees.values()].find((one) => numberOf(one) === numberOf({ data: values }))

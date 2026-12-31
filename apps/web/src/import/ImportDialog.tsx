@@ -145,6 +145,18 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     if (body != null) body.scrollTop = 0
     titleRef.current?.focus()
   }, [heading])
+  const [answered, setAnswered] = useState(0)
+  const onAnswered = (): void => {
+    if (session.state().phase === 'compared') setAnswered((count) => count + 1)
+  }
+  // What was answered is off the screen while the rows are asked about once more: the next question, or the heading.
+  useEffect(() => {
+    if (answered === 0) return
+    const next = dialogRef.current?.querySelector<HTMLElement>(
+      '.import-asked.is-open :is(select, input)',
+    )
+    ;(next ?? titleRef.current)?.focus()
+  }, [answered])
   const hasQuestions = (state.questions?.questions.length ?? 0) > 0
   useEffect(() => {
     if (!hasQuestions) return
@@ -369,7 +381,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
           </>
         ) : null}
         {phase === 'compared' && compared !== null ? (
-          <ComparedStep {...{ ...list, compared }} />
+          <ComparedStep {...{ ...list, compared, onAnswered }} />
         ) : null}
         {screen === 'end' ? (
           isUndoAsked ? (
