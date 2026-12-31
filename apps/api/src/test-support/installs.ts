@@ -41,6 +41,7 @@ export interface ProjectAnswer {
     readonly createdAt: string
     readonly remainingInstalls: number
     readonly canRevert: boolean
+    readonly fromTemplate?: true
   } | null
 }
 

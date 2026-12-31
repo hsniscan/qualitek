@@ -261,6 +261,8 @@ it('is undone like packages and uses up one of the five; packages or a template 
     const id = await start(turn)
     const { install } = await viewProject(app, place.user, projectId)
     expect(install).toMatchObject({ id, remainingInstalls: 5 - turn, canRevert: true })
+    // The page asks about the template, or about the packages.
+    expect(install?.fromTemplate).toBe(turn % 2 === 1 ? true : undefined)
     expect(await settled(postRevert(app, place.user, projectId, id))).toBe('201')
     const rows = await projectRows(harness().db, projectId)
     expect(rows.currentDefinitionId).toBeNull()
