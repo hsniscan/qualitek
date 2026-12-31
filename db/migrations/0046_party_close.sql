@@ -29,8 +29,10 @@ as $fn$
     -- a field that is neither of the two is only in the document. Which fields may name a party the
     -- definition says, those that were taken away and may come back included; so each record is read once,
     -- however many the parties are. Inside a group or a table the names are looked for at any depth.
+    -- Materialized: a project the statistics do not know yet would have its definition read with each record.
     select v.id::pg_catalog.uuid
-      from (select dt.key as type, df.key as field,
+      from (with places as materialized (
+            select dt.key as type, df.key as field,
                    coalesce(df.value ->> 'type', df.value #>> '{field,type}') is distinct from 'party' as is_deep
               from public.project as pr
               join public.definition_version as dv
@@ -41,7 +43,8 @@ as $fn$
                 union all select * from pg_catalog.jsonb_each(dt.value -> 'field_groups')
                 union all select * from pg_catalog.jsonb_each(dt.value -> 'archived_fields')) as df
              where pr.id = p_project_id
-               and pg_catalog.jsonb_path_exists(df.value, '$.** ? (@.type == "party")')) as pl
+               and pg_catalog.jsonb_path_exists(df.value, '$.** ? (@.type == "party")'))
+            select * from places) as pl
       join public.record as rc
         on rc.project_id = p_project_id and rc.type = pl.type and rc.deleted_at is null
            and rc.data operator(pg_catalog.?) pl.field
