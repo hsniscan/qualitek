@@ -27,8 +27,8 @@ export type PartUndone =
   | { readonly outcome: 'undone'; readonly response: UndoResponse }
   | { readonly outcome: Refused | 'chunk_out_of_order' | 'time_zone_unknown' }
 
-/** Parts one request asks for the rights to: 2,000 records at most. */
-const CHECKED_AT_ONCE = 5
+/** Parts one request asks for the rights to: 1,200 records at most. */
+const CHECKED_AT_ONCE = 3
 
 interface StoredPart {
   readonly part: number
@@ -108,20 +108,18 @@ async function countChangedSince(
   { part, records, own }: StoredPart & { readonly own: readonly string[] },
 ): Promise<number> {
   const { rows } = await sql<{ count: number }>`
-    select count(*)::int as count from unnest(${records}::uuid[]) r (id)
-     where not exists (
+    select count(distinct s.record_id)::int as count from record_change s
+     where s.record_id = any (${records}::uuid[]) and ${inProject('s', at)} and s.operation_id <> all (${own}::uuid[])
+       and not exists (
              select 1 from import_chunk b
               where b.run_id = ${run.id}::uuid and ${inProject('b', at)} and b.part > ${part}
-                and b.undone_at is null and r.id = any (b.record_ids))
+                and b.undone_at is null and s.record_id = any (b.record_ids))
        and exists (
              select 1 from record_change c
-              where c.record_id = r.id and ${inProject('c', at)} and c.operation_id = ${run.operationId}::uuid
-                and exists (
-                  select 1 from record_change s
-                   where s.record_id = r.id and ${inProject('s', at)} and s.seq > c.seq
-                     and s.operation_id <> all (${own}::uuid[])
-                     and (c.path = '@created' or (s.path = c.path and s.item is not distinct from c.item
-                          and s.link_id is not distinct from c.link_id))))`.execute(tx)
+              where c.record_id = s.record_id and ${inProject('c', at)} and c.operation_id = ${run.operationId}::uuid
+                and c.seq < s.seq
+                and (c.path = '@created' or (s.path = c.path and s.item is not distinct from c.item
+                     and s.link_id is not distinct from c.link_id)))`.execute(tx)
   return rows[0]?.count ?? 0
 }
 
