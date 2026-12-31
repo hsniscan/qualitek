@@ -7,7 +7,6 @@ import { usableEntry } from '../import/entry.ts'
 import type { ImportDialog } from '../import/ImportDialog.tsx'
 import type { WorkSetup } from '../import/sheet-work.ts'
 import type { Locale, Translate } from '../messages.ts'
-import { UploadIcon } from '../ui/icons.tsx'
 import { labelText } from '../ui/show.ts'
 import { useLate } from '../ui/use-late.ts'
 
@@ -71,15 +70,13 @@ export function useImport(props: ImportProps): ImportOffer {
     button: isOffered ? (
       <button
         type="button"
-        className="button-secondary gives-word"
-        title={t('import_open')}
+        className="button-secondary"
         aria-haspopup="dialog"
         onClick={() => {
           setIsAsked(true)
         }}
       >
-        <UploadIcon />
-        <span>{t('import_open')}</span>
+        {t('import_open')}
       </button>
     ) : null,
     note: hasFailed ? (

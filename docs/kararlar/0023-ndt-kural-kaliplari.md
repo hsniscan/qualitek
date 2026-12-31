@@ -19,16 +19,16 @@ Bu bölüm 1.3.0'ı anlatır; 1.4.0 §4'tedir. Boru paketi 1.3.0'da sayfa ve tab
 
 Satırın solunda **hangi kaynaklar**, sağında **her yöntemin oranı** durur. Her yöntemin oranı böylece her kuralda bulunur.
 
-| Alan (ekranda) | Zorunlu | 1.3.0'da | Not |
-| --- | --- | --- | --- |
-| Kural no | Kendiliğinden | Yok | `NDT-001`. Weld log'daki kural sütununda bu yazar. `K-001` seçilmedi: kaynakçı numarasıyla (`K-014`) karışır |
-| Weld type | | Tek seçim | Çok seçim |
-| Diameter: en az, en çok | | Yok | İnç, iki uç da dahil. LET'te **branşın** çapı |
-| Wall thickness: en az, en çok | | Yok | mm |
-| Piping class | | Zorunlu, tek | Çok seçim, isteğe bağlı |
-| Fluid | | Zorunlu, tek | Çok seçim, isteğe bağlı |
-| NDT oranı: VT, MT/PT, RT, UT, PAUT; altında PMI, ferrit, ısıl işlem, sertlik | En az biri | Tek yöntem ve yüzde | 0 ile 100 |
-| Not | | Var | |
+| Alan (ekranda)                                                               | Zorunlu       | 1.3.0'da            | Not                                                                                                          |
+| ---------------------------------------------------------------------------- | ------------- | ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Kural no                                                                     | Kendiliğinden | Yok                 | `NDT-001`. Weld log'daki kural sütununda bu yazar. `K-001` seçilmedi: kaynakçı numarasıyla (`K-014`) karışır |
+| Weld type                                                                    |               | Tek seçim           | Çok seçim                                                                                                    |
+| Diameter: en az, en çok                                                      |               | Yok                 | İnç, iki uç da dahil. LET'te **branşın** çapı                                                                |
+| Wall thickness: en az, en çok                                                |               | Yok                 | mm                                                                                                           |
+| Piping class                                                                 |               | Zorunlu, tek        | Çok seçim, isteğe bağlı                                                                                      |
+| Fluid                                                                        |               | Zorunlu, tek        | Çok seçim, isteğe bağlı                                                                                      |
+| NDT oranı: VT, MT/PT, RT, UT, PAUT; altında PMI, ferrit, ısıl işlem, sertlik | En az biri    | Tek yöntem ve yüzde | 0 ile 100                                                                                                    |
+| Not                                                                          |               | Var                 |                                                                                                              |
 
 - **Boş ölçüt "hepsi" demektir.** Dolu ölçütün kaynaktaki karşılığı boşsa kural uymaz: çapı yazılmamış kaynağa çap kuralı uygulanmaz.
 - **Boş oran** "bu kural o yöntem için bir şey söylemez", **0** "NDT istenmiyor" demektir.
@@ -102,12 +102,12 @@ Taslak resimler: boş sayfa, ekleme penceresi, dolu sayfa, telefon (`ndt-kural-t
 
 ## En erken ne zaman açılır
 
-| Parça | İçerik | Beklediği |
-| --- | --- | --- |
-| **NK-1 Tanım** | §4: şema, iki doğrulayıcı; `piping` 1.4.0 (yalnız kurallar) | Yok; 4-1c 1.7.0'a kaldı |
-| **NK-2 Sayfa ve ekleme** | Boş ve dolu sayfa, ekleme penceresi, cümle, telefon | NK-1, 6-1c-1 (o da 5-3b ve 5-4a'yı bekler); 6-3a'dan yalnız "bu alanı kim yazar" bilgisi (S1) |
-| **NK-3 Değiştirme, silme, geri alma** (tasarımı aşağıda) | Satır menüsü; aynı pencere dolu açılır; dört parça: 3a-1 silmenin altı, 3a-2 sil, 3b silinenler, 3c değiştir | NK-2, 5-4b; geri alma 5-5 |
-| **NK-4 Oranı kaynağa yaz** (karar 0030; yazıldı) | Aşağıda; üç parça: 4a yazınca dolar, 4b say ve uygula, 4c şerit | NK-1, 6-1c-1, 5-4b, 5-5; NK-3'ü beklemez |
+| Parça                                                    | İçerik                                                                                                       | Beklediği                                                                                     |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| **NK-1 Tanım**                                           | §4: şema, iki doğrulayıcı; `piping` 1.4.0 (yalnız kurallar)                                                  | Yok; 4-1c 1.7.0'a kaldı                                                                       |
+| **NK-2 Sayfa ve ekleme**                                 | Boş ve dolu sayfa, ekleme penceresi, cümle, telefon                                                          | NK-1, 6-1c-1 (o da 5-3b ve 5-4a'yı bekler); 6-3a'dan yalnız "bu alanı kim yazar" bilgisi (S1) |
+| **NK-3 Değiştirme, silme, geri alma** (tasarımı aşağıda) | Satır menüsü; aynı pencere dolu açılır; dört parça: 3a-1 silmenin altı, 3a-2 sil, 3b silinenler, 3c değiştir | NK-2, 5-4b; geri alma 5-5                                                                     |
+| **NK-4 Oranı kaynağa yaz** (karar 0030; yazıldı)         | Aşağıda; üç parça: 4a yazınca dolar, 4b say ve uygula, 4c şerit                                              | NK-1, 6-1c-1, 5-4b, 5-5; NK-3'ü beklemez                                                      |
 
 - **En erken: 6-1c-1 biter bitmez.** 6-3'ün hücreye yazması, kuyruğu, kaynakçı araması ve çakışma ekranı **beklenmez**: kuralın bütün alanları seçim, sayı ve nottur, bağ yoktur. Kayıt 5-4a'nın açma rotasıyla yazılır.
 - **Bugün öne alınabilecek en küçük parça:** NK-1 ile NK-2'nin penceresi (sahte sunucuyla). İkisi de İş 5'i beklemez.
@@ -123,11 +123,11 @@ Bölüm geneldir: silme ve menü bütün kayıt tablolarına gelir, motorda ve w
 
 ### 1. Satır menüsü
 
-| Yol | Nasıl |
-| --- | --- |
-| Fare | Hücreye sağ tık: hücre bugünkü gibi seçilir, tarayıcının menüsü yerine satırınki açılır |
-| Klavye | Etkin hücrede Shift+F10 ya da menü tuşu |
-| Düğme | Durum satırında "Geçmiş"in yanında "Satır işlemleri"; telefonda tek yol budur |
+| Yol    | Nasıl                                                                                   |
+| ------ | --------------------------------------------------------------------------------------- |
+| Fare   | Hücreye sağ tık: hücre bugünkü gibi seçilir, tarayıcının menüsü yerine satırınki açılır |
+| Klavye | Etkin hücrede Shift+F10 ya da menü tuşu                                                 |
+| Düğme  | Durum satırında "Geçmiş"in yanında "Satır işlemleri"; telefonda tek yol budur           |
 
 - **Maddeler:** "Değiştir", "Geçmiş", ayrı duran "Sil". Yetkisi olmayanda madde hiç çizilmez, gri durmaz. "Değiştir" kişinin ekleme penceresi (`view.form`) varsa ve bu satırda pencerenin en az bir alanını yazabiliyorsa (`can.writable`) çıkar; "Sil" `can.delete` ve görünümün `bin` işareti (§7) varsa. Arşivdeki projede ikisi de yoktur: `can.delete` projenin durumuna bakmaz. Weld log'un ekleme penceresi yoktur: orada "Geçmiş" ve "Sil" görünür.
 - Menünün başında satırın numarası yazar: yanlış satırda açılan menü orada fark edilir.
@@ -157,11 +157,11 @@ Bölüm geneldir: silme ve menü bütün kayıt tablolarına gelir, motorda ve w
 
 **Duran oranlar.** Karar 0030 geçerlidir, yeniden açılmaz: silmek hiçbir kaynağı değiştirmez. Kaynakta eski oran ve artık olmayan kuralın numarası (NDT-003) durur, şerit farkı sayar ve "Uygula" deyince:
 
-| Kaynakta | "Uygula" sonrası |
-| --- | --- |
-| Başka kural da uyuyor | O kuralın oranı ve numarası |
-| Hiçbir kural uymuyor | Oran ve numara boşalır; VT %100'e döner |
-| Oranı kişi yazmış | Değişmez |
+| Kaynakta              | "Uygula" sonrası                        |
+| --------------------- | --------------------------------------- |
+| Başka kural da uyuyor | O kuralın oranı ve numarası             |
+| Hiçbir kural uymuyor  | Oran ve numara boşalır; VT %100'e döner |
+| Oranı kişi yazmış     | Değişmez                                |
 
 Kural silinmişken ölçütü değişen kaynak da aynı hesaptan geçer. Silinen kuralın numarası yeniden verilmez (karar 0019 §2), yani kaynaktaki NDT-003 başka bir kuralı göstermez.
 
@@ -211,13 +211,13 @@ Ekleme penceresi (`RecordFormDialog`) dolu açılır (resim 2). Ayrı bir form y
 
 **Hücreden yazmak kalır.** Farkları:
 
-| | Hücre | Pencere |
-| --- | --- | --- |
-| Ne kadar | Bir değer, hemen kaydolur | Bütün kural, bir kez kaydolur |
-| Ters aralık, hiç oranı olmayan kural | Kaydolur, satırda uyarı | Kaydolmaz |
-| Ortak kural sözü, cümle | Yok | Var |
-| Araya başkası girince | Yalnız o hücre değişmişse sorulur | Kuralın herhangi bir yeri değişmişse sorulur |
-| Şeridin sayısı | Her değerden sonra yeniden | Bir kez |
+|                                      | Hücre                             | Pencere                                      |
+| ------------------------------------ | --------------------------------- | -------------------------------------------- |
+| Ne kadar                             | Bir değer, hemen kaydolur         | Bütün kural, bir kez kaydolur                |
+| Ters aralık, hiç oranı olmayan kural | Kaydolur, satırda uyarı           | Kaydolmaz                                    |
+| Ortak kural sözü, cümle              | Yok                               | Var                                          |
+| Araya başkası girince                | Yalnız o hücre değişmişse sorulur | Kuralın herhangi bir yeri değişmişse sorulur |
+| Şeridin sayısı                       | Her değerden sonra yeniden        | Bir kez                                      |
 
 ### 5. Weld log ve bağlı kayıtlar
 
@@ -225,12 +225,12 @@ Ekleme penceresi (`RecordFormDialog`) dolu açılır (resim 2). Ayrı bir form y
 
 **Bağlı kaydı olan silinemez** (karar 0019 §4). Hazır pakette:
 
-| Silinen | Onu tutan |
-| --- | --- |
-| Isometric | Spool, weld, punch, NCR, çizimden okunan taslak |
-| Spool | Weld |
-| Weld | NDT request, NDT report, penalty, tamiri olan kaynak, çizimden okunan taslak |
-| NDT rule | Hiçbiri: kaynaktaki kural numarası bağ değil metindir |
+| Silinen   | Onu tutan                                                                    |
+| --------- | ---------------------------------------------------------------------------- |
+| Isometric | Spool, weld, punch, NCR, çizimden okunan taslak                              |
+| Spool     | Weld                                                                         |
+| Weld      | NDT request, NDT report, penalty, tamiri olan kaynak, çizimden okunan taslak |
+| NDT rule  | Hiçbiri: kaynaktaki kural numarası bağ değil metindir                        |
 
 Aynı pencerede söylenir, "Kaydı sil" kalkar:
 
@@ -253,34 +253,34 @@ Aynı pencerede söylenir, "Kaydı sil" kalkar:
 
 Göç, yeni tablo, yeni rota ve paket sürümü yoktur.
 
-| # | Eksik | Neden | Parça |
-| --- | --- | --- | --- |
-| 1 | Rota 17'nin cevabında tür başına `used: [{ id, records }]`: canlı kural satırının kimliği ve değerini ondan almış kayıt sayısı (0 olan yazılmaz). Bir kayıt, kaç değeri gelmiş olursa olsun, kural başına bir kez sayılır. Yalnız kullanımda olan yöntemler sayılır ("Uygula" ötekilere dokunmaz); numara, eşin numara alanından eşlenir | Tarama her kaydın numaralarını zaten okur: ikinci bir sorgu ve bekleme olmaz, soru açılınca sayı eldedir. Hak rota 17'ninkidir. 10.000'i aşan taramada (`tooMany`) yoktur | 3a-1 |
-| 2 | `record_linked` ayrıntısında bağlayan türün adı (`label`) | Ekran kimlik gösteremez, başka türün adını bilmez. Yalnız kişinin gördüğü bağlayanların türü söylenir | 3a-1 |
-| 3 | Görünümün cevabında `bin: true`: türde silme yetkisi ve etkin proje (`ANSWER_FORM` artar) | "Sil" ve "Silinenler" | 3a-1 |
-| 4 | Görünümün `form` cevabında `elsewhere`: formun, kişinin gördüğü ama pencerede yeri olmayan alanları (`path`, `item`). Görmediği alan burada da yoktur (`form-hidden.test.ts`) | "Görünmeyen bilgi de var" sözü | 3c |
+| #   | Eksik                                                                                                                                                                                                                                                                                                                                    | Neden                                                                                                                                                                     | Parça |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| 1   | Rota 17'nin cevabında tür başına `used: [{ id, records }]`: canlı kural satırının kimliği ve değerini ondan almış kayıt sayısı (0 olan yazılmaz). Bir kayıt, kaç değeri gelmiş olursa olsun, kural başına bir kez sayılır. Yalnız kullanımda olan yöntemler sayılır ("Uygula" ötekilere dokunmaz); numara, eşin numara alanından eşlenir | Tarama her kaydın numaralarını zaten okur: ikinci bir sorgu ve bekleme olmaz, soru açılınca sayı eldedir. Hak rota 17'ninkidir. 10.000'i aşan taramada (`tooMany`) yoktur | 3a-1  |
+| 2   | `record_linked` ayrıntısında bağlayan türün adı (`label`)                                                                                                                                                                                                                                                                                | Ekran kimlik gösteremez, başka türün adını bilmez. Yalnız kişinin gördüğü bağlayanların türü söylenir                                                                     | 3a-1  |
+| 3   | Görünümün cevabında `bin: true`: türde silme yetkisi ve etkin proje (`ANSWER_FORM` artar)                                                                                                                                                                                                                                                | "Sil" ve "Silinenler"                                                                                                                                                     | 3a-1  |
+| 4   | Görünümün `form` cevabında `elsewhere`: formun, kişinin gördüğü ama pencerede yeri olmayan alanları (`path`, `item`). Görmediği alan burada da yoktur (`form-hidden.test.ts`)                                                                                                                                                            | "Görünmeyen bilgi de var" sözü                                                                                                                                            | 3c    |
 
 "Silinenler" sunucudan başka bir şey istemez: rota 1 bugün `updated_at` ile sıralar. Dizin gerekmez; denetçi 103.000 kaynak ve 3.000 silinmişte son 50'yi 35 ile 48 ms ölçtü. Değiştirme penceresinde rota 3 ve 8 yeter; çakışmada `columns` pencerenin alanlarını taşır.
 
 ### 8. Seçenekler
 
-| Nokta | Seçenekler | Öneri |
-| --- | --- | --- |
-| Menünün yeri | Sağ tık ve durum satırında düğme; ya da her satırda "⋯" sütunu | İlki. Tablo zaten geniş; sütun her satırda yer yer (karar 0029 §5) |
-| "Kaç kayıt" sayısı | Rota 17'nin taramasından; ya da silmeden önce ayrı sorgu | İlki. Ayrı sorgu 100.000 kaynakta saniyeler sürer ve tek sayma yerini bekler |
-| Silmenin isteği | Pencereden; ya da kuyruktan | Pencereden: ret, soruyu soran yerde okunur |
-| Silerken oranı da yenilemek | Şeride bırakmak; ya da soruda "hemen uygula" kutusu | Şerit. Kutu iki işlemi tek düğmeye bağlardı, geri alınca hangisinin döndüğü belirsiz kalırdı |
-| Pencerede çakışma | Göstermek ve yeniden bastırmak; ya da çakışmayan alanları birleştirmek | Göstermek |
-| Sahayla ilgili üç nokta | `docs/acik-kararlar.md` | Oradadır |
+| Nokta                       | Seçenekler                                                             | Öneri                                                                                        |
+| --------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Menünün yeri                | Sağ tık ve durum satırında düğme; ya da her satırda "⋯" sütunu         | İlki. Tablo zaten geniş; sütun her satırda yer yer (karar 0029 §5)                           |
+| "Kaç kayıt" sayısı          | Rota 17'nin taramasından; ya da silmeden önce ayrı sorgu               | İlki. Ayrı sorgu 100.000 kaynakta saniyeler sürer ve tek sayma yerini bekler                 |
+| Silmenin isteği             | Pencereden; ya da kuyruktan                                            | Pencereden: ret, soruyu soran yerde okunur                                                   |
+| Silerken oranı da yenilemek | Şeride bırakmak; ya da soruda "hemen uygula" kutusu                    | Şerit. Kutu iki işlemi tek düğmeye bağlardı, geri alınca hangisinin döndüğü belirsiz kalırdı |
+| Pencerede çakışma           | Göstermek ve yeniden bastırmak; ya da çakışmayan alanları birleştirmek | Göstermek                                                                                    |
+| Sahayla ilgili üç nokta     | `docs/acik-kararlar.md`                                                | Oradadır                                                                                     |
 
 ### 9. Parçalar
 
-| Parça | İçerik | Satır (kod + test) | Beklediği |
-| --- | --- | --- | --- |
-| **NK-3a-1** Silmenin altı | Sunucu 1 ile 3; kuyrukta silme ve geri getirme adımları, geri alması, rastgele testler. Ekranda bir şey görünmez | 500 + 900 | Yok |
-| **NK-3a-2** Sil | Menü (§1), düğme kuralı, soru ve retleri (§2), bağlı kayıt (§5), telefon, tarayıcı testi | 650 + 1.050 | 3a-1 |
-| **NK-3b** Silinenler | Pencere, geri getirme (§3) | 400 + 600 | 3a-2 |
-| **NK-3c** Değiştir | Dolu pencere, çakışma, adımı (§4), sunucu 4 | 650 + 1.250 | 3a-2 |
+| Parça                     | İçerik                                                                                                           | Satır (kod + test) | Beklediği |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------ | --------- |
+| **NK-3a-1** Silmenin altı | Sunucu 1 ile 3; kuyrukta silme ve geri getirme adımları, geri alması, rastgele testler. Ekranda bir şey görünmez | 500 + 900          | Yok       |
+| **NK-3a-2** Sil           | Menü (§1), düğme kuralı, soru ve retleri (§2), bağlı kayıt (§5), telefon, tarayıcı testi                         | 650 + 1.050        | 3a-1      |
+| **NK-3b** Silinenler      | Pencere, geri getirme (§3)                                                                                       | 400 + 600          | 3a-2      |
+| **NK-3c** Değiştir        | Dolu pencere, çakışma, adımı (§4), sunucu 4                                                                      | 650 + 1.250        | 3a-2      |
 
 Toplam 6.000 satır. İlk tahmin düşüktü: 6-4a-2 ve NK-4c yaklaşık 2.100'er, 6-4b 3.300 satır tuttu.
 
@@ -294,24 +294,24 @@ Toplam 6.000 satır. İlk tahmin düşüktü: 6-4a-2 ve NK-4c yaklaşık 2.100'e
 
 "3a" yazan ölçüt 3a-1 ile 3a-2 birlikte bitince sağlanır.
 
-| No | Ölçüt | Parça |
-| --- | --- | --- |
-| K1 | Sağ tık, Shift+F10 ve düğme aynı menüyü aynı kayda, bir kez açar; silme yetkisi olmayan rolde "Sil", penceresi olmayan tabloda "Değiştir", arşivdeki projede ikisi de yoktur | 3a-2 |
-| K2 | Hiçbir yol (menü, yineleme, basılı tuş, çift basış) sormadan ya da iki kez silmez; Esc ve "Vazgeç" hiçbir şey değiştirmez. Uyarı geldikten sonraki 0,8 saniyede gelen basış silmez, kaydetmez ve süreyi uzatır; "Vazgeç" her an, ilk basışta kapatır | 3a |
-| K3 | Sorudaki sayı, o kuraldan değer almış kaynakların elle sayılan adedidir. Kural ekle, "Uygula", hemen sil dizisinde "0" denmez, genel cümle yazar. Uygulama hakkı olmayana sayı söylenmez | 3a |
-| K4 | Kural silinince hiçbir kaynak değişmez; şerit sayar; "Uygula" kalan kuralın oranını yazar, kuralı kalmayanda boşaltır, VT'yi %100 yapar, elle yazılana dokunmaz | 3a |
-| K5 | "Geri al" kuralı aynı numarayla getirir; uygulama yapılmamışsa şerit kaybolur; yapılmışsa iki yol da (önce uygulamayı sonra silmeyi geri almak; silmeyi geri alıp yeniden "Uygula" demek) kaynakları ilk oranlarına ve NDT-003'e döndürür (silmeden önce şeridi boş olan projede) | 3a |
-| K6 | Bağlı kaydı olan izometri, spool ve kaynak silinmez; görülen bağlayanlar tür adı ve numarasıyla, görülmeyen yalnız "var" diye söylenir. Test, hangi türün neyi tuttuğunu paketten okur | 3a-2 |
-| K7 | Satırda bekleyen yazı ya da geri alma varken basış silmez ve sonradan da işlemez; kaydedilmemiş değer varken silinmez; hiçbir yazılan değer sessizce kaybolmaz | 3a |
-| K8 | Kayıt okunduktan sonra değişmişse ilk basış silmez, ne değiştiğini gösterir: kuralda yeni cümle, cümlesi olmayan türde değişen sütunlar | 3a-2 |
-| K9 | Menü açıkken ve kapanınca basılan harf, seçili olandan başka hücreye gitmez | 3a-2 |
-| K10 | Başka oturumda silinen kayıt "Silinenler"de görünür ve geri gelir; silme yetkisi olmayana düğme çıkmaz, istek 403 alır. Geri getirmenin ardından Ctrl+Z daha eski hücreye dokunmaz, kaydı yeniden silmeyi sorar; kural geri gelince şerit yeniden sayar | 3b |
-| K11 | Pencere, kendi alanlarının bütün değerleriyle açılır (gizlenmiş sütun, not, katlı bölüm dahil); pencerede yeri olmayan dolu alan varsa söylenir ve değişmez; yalnız değişen alanlar gider, boşaltılan alan boşalır | 3c |
-| K12 | Araya giren değişiklikte ilk "Kaydet" yazmaz; iki değer de görünür; ikinci "Kaydet" görüleni yazar | 3c |
-| K13 | Pencereden üç alan değiştirmek tek Ctrl+Z ile döner; geçmişte tek işlemdir | 3c |
-| K14 | Pencere açıkken kayıt silinmişse yazılanlar durur, "Kaydet" kapanır. Cevabı kaybolan kayıttan sonra değer değiştirilip basılınca kişiye kendi yazdığı "başkası değiştirdi" diye gösterilmez | 3c |
-| K15 | Silme, geri getirme ve değiştirmede başka kişiyle açılmış oturum oturum yoluna gider, 503 kendiliğinden yinelenir, 403 ve arşiv nedeniyle söylenir; hiçbirinde "silindi" ya da "kaydedildi" denmez | Hepsi |
-| K16 | 390, 768, 1024 ve 1440 pikselde taşma yoktur; web ve motor kodunda tür adı geçmez (`rule-one.test.ts`) | Hepsi |
+| No  | Ölçüt                                                                                                                                                                                                                                                                             | Parça |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| K1  | Sağ tık, Shift+F10 ve düğme aynı menüyü aynı kayda, bir kez açar; silme yetkisi olmayan rolde "Sil", penceresi olmayan tabloda "Değiştir", arşivdeki projede ikisi de yoktur                                                                                                      | 3a-2  |
+| K2  | Hiçbir yol (menü, yineleme, basılı tuş, çift basış) sormadan ya da iki kez silmez; Esc ve "Vazgeç" hiçbir şey değiştirmez. Uyarı geldikten sonraki 0,8 saniyede gelen basış silmez, kaydetmez ve süreyi uzatır; "Vazgeç" her an, ilk basışta kapatır                              | 3a    |
+| K3  | Sorudaki sayı, o kuraldan değer almış kaynakların elle sayılan adedidir. Kural ekle, "Uygula", hemen sil dizisinde "0" denmez, genel cümle yazar. Uygulama hakkı olmayana sayı söylenmez                                                                                          | 3a    |
+| K4  | Kural silinince hiçbir kaynak değişmez; şerit sayar; "Uygula" kalan kuralın oranını yazar, kuralı kalmayanda boşaltır, VT'yi %100 yapar, elle yazılana dokunmaz                                                                                                                   | 3a    |
+| K5  | "Geri al" kuralı aynı numarayla getirir; uygulama yapılmamışsa şerit kaybolur; yapılmışsa iki yol da (önce uygulamayı sonra silmeyi geri almak; silmeyi geri alıp yeniden "Uygula" demek) kaynakları ilk oranlarına ve NDT-003'e döndürür (silmeden önce şeridi boş olan projede) | 3a    |
+| K6  | Bağlı kaydı olan izometri, spool ve kaynak silinmez; görülen bağlayanlar tür adı ve numarasıyla, görülmeyen yalnız "var" diye söylenir. Test, hangi türün neyi tuttuğunu paketten okur                                                                                            | 3a-2  |
+| K7  | Satırda bekleyen yazı ya da geri alma varken basış silmez ve sonradan da işlemez; kaydedilmemiş değer varken silinmez; hiçbir yazılan değer sessizce kaybolmaz                                                                                                                    | 3a    |
+| K8  | Kayıt okunduktan sonra değişmişse ilk basış silmez, ne değiştiğini gösterir: kuralda yeni cümle, cümlesi olmayan türde değişen sütunlar                                                                                                                                           | 3a-2  |
+| K9  | Menü açıkken ve kapanınca basılan harf, seçili olandan başka hücreye gitmez                                                                                                                                                                                                       | 3a-2  |
+| K10 | Başka oturumda silinen kayıt "Silinenler"de görünür ve geri gelir; silme yetkisi olmayana düğme çıkmaz, istek 403 alır. Geri getirmenin ardından Ctrl+Z daha eski hücreye dokunmaz, kaydı yeniden silmeyi sorar; kural geri gelince şerit yeniden sayar                           | 3b    |
+| K11 | Pencere, kendi alanlarının bütün değerleriyle açılır (gizlenmiş sütun, not, katlı bölüm dahil); pencerede yeri olmayan dolu alan varsa söylenir ve değişmez; yalnız değişen alanlar gider, boşaltılan alan boşalır                                                                | 3c    |
+| K12 | Araya giren değişiklikte ilk "Kaydet" yazmaz; iki değer de görünür; ikinci "Kaydet" görüleni yazar                                                                                                                                                                                | 3c    |
+| K13 | Pencereden üç alan değiştirmek tek Ctrl+Z ile döner; geçmişte tek işlemdir                                                                                                                                                                                                        | 3c    |
+| K14 | Pencere açıkken kayıt silinmişse yazılanlar durur, "Kaydet" kapanır. Cevabı kaybolan kayıttan sonra değer değiştirilip basılınca kişiye kendi yazdığı "başkası değiştirdi" diye gösterilmez                                                                                       | 3c    |
+| K15 | Silme, geri getirme ve değiştirmede başka kişiyle açılmış oturum oturum yoluna gider, 503 kendiliğinden yinelenir, 403 ve arşiv nedeniyle söylenir; hiçbirinde "silindi" ya da "kaydedildi" denmez                                                                                | Hepsi |
+| K16 | 390, 768, 1024 ve 1440 pikselde taşma yoktur; web ve motor kodunda tür adı geçmez (`rule-one.test.ts`)                                                                                                                                                                            | Hepsi |
 
 **Süre** (karar 0009): menü ve soru 0,2 sn; silmenin sonucu 0,5 sn; pencerenin dolması 0,5 sn. `used` rota 17'yi 100.000 kaynakta en çok yüzde 5 yavaşlatır (`bench/records/run.ts`).
 
@@ -347,24 +347,24 @@ Her biri en az bir testi düşürmelidir: soru atlanır; yineleme sormadan siler
 
 Ekranda bir şey görünmez; menüyü ve soruyu 3a-2 getirir. Göç, rota ve paket sürümü yok.
 
-| Yer | İçerik |
-| --- | --- |
-| `records/write/standing-fills.ts`, `model/fills.ts` (`rowsByNumber`) | `used`: numara, eşin numara alanından eşlenir; aynı numarayı iki satır taşırsa ikisi de sayılır |
-| `records/read/linkers.ts`, `access/view-definition.ts` | Bağlayanın `label` alanı; `bin` (`ANSWER_FORM` 15). Türü yazılamayan (`ready: false`) tabloda `bin` gelmez |
-| `apps/web/src/grid/write/bin.ts` | Pencerenin silmesi ve geri getirmesi: satır, liste, adım; saf |
-| `standing/standing-run.ts` (`used`) | Sayı, bilinmiyorsa `null` |
+| Yer                                                                  | İçerik                                                                                                     |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `records/write/standing-fills.ts`, `model/fills.ts` (`rowsByNumber`) | `used`: numara, eşin numara alanından eşlenir; aynı numarayı iki satır taşırsa ikisi de sayılır            |
+| `records/read/linkers.ts`, `access/view-definition.ts`               | Bağlayanın `label` alanı; `bin` (`ANSWER_FORM` 15). Türü yazılamayan (`ready: false`) tabloda `bin` gelmez |
+| `apps/web/src/grid/write/bin.ts`                                     | Pencerenin silmesi ve geri getirmesi: satır, liste, adım; saf                                              |
+| `standing/standing-run.ts` (`used`)                                  | Sayı, bilinmiyorsa `null`                                                                                  |
 
 **3a-2 ve 3b'nin çağıracakları**
 
-| Ne | Ne zaman |
-| --- | --- |
-| `seen().heldFrom(kayıt)` | Düğme açılmadan: `saving` "Son yazdığınız kaydediliyor", `unsaved` "kaydedilmemiş değer var", `null` silinebilir |
-| `seen().rowOf(satır, tablo)` | İsteğin sürümü ve sorunun cümlesi; çakışmada cevaptaki kaydın sürümü daha yenidir, o kullanılır |
-| `store.turn()` | İstekten hemen önce; aşağıdaki ikisine verilir |
-| `store.removed({ view, record, operation, name }, asked)` | Silindi. Sonucu bilinmeden kapatılınca `operation: null` |
-| `store.restored({ ..., row }, asked)` | Geri getirildi (3b); bilinmiyorsa yine `null` |
-| `store.foundDeleted(kayıt)` | 409 `record_deleted` ya da 404: satır soluklaşır, adım olmaz; şerit yeniden sayar, liste bir sonraki okunuşunda yenilenir |
-| `run.seen().used?.get(kimlik)` | Sayı; yoksa genel cümle |
+| Ne                                                        | Ne zaman                                                                                                                  |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `seen().heldFrom(kayıt)`                                  | Düğme açılmadan: `saving` "Son yazdığınız kaydediliyor", `unsaved` "kaydedilmemiş değer var", `null` silinebilir          |
+| `seen().rowOf(satır, tablo)`                              | İsteğin sürümü ve sorunun cümlesi; çakışmada cevaptaki kaydın sürümü daha yenidir, o kullanılır                           |
+| `store.turn()`                                            | İstekten hemen önce; aşağıdaki ikisine verilir                                                                            |
+| `store.removed({ view, record, operation, name }, asked)` | Silindi. Sonucu bilinmeden kapatılınca `operation: null`                                                                  |
+| `store.restored({ ..., row }, asked)`                     | Geri getirildi (3b); bilinmiyorsa yine `null`                                                                             |
+| `store.foundDeleted(kayıt)`                               | 409 `record_deleted` ya da 404: satır soluklaşır, adım olmaz; şerit yeniden sayar, liste bir sonraki okunuşunda yenilenir |
+| `run.seen().used?.get(kimlik)`                            | Sayı; yoksa genel cümle                                                                                                   |
 
 **Kararın sustuğu yerde seçilenler**
 
@@ -390,24 +390,24 @@ Testler: motorda `fills-random` (elle hesap `usedByHand`; silinen ve geri gelen 
 
 Silme ekrandadır: menü, soru, retler, telefon. Sunucuda, göçte ve pakette değişiklik yok. "Değiştir" 3c'ye kadar hiç çizilmez; menü onu "Geçmiş"in üstüne alır.
 
-| Yer | İçerik |
-| --- | --- |
-| `grid/use-row-menu.tsx`, `grid/row-menu/RowMenu.tsx`, `grid/row-acts.ts` | Menü. Tür bilmez; işleri `GridPanel`in `rowActs` özelliğinden alır |
-| `modules/use-row-acts.tsx` | Hangi iş, hangi pencere (`canBin`: `bin` var ve tablo `edit: none` değil) |
-| `record-acts/deletion-run.ts` | Bir silme sorusu ve sonu; React bilmez |
-| `record-acts/DeleteQuestion.tsx`, `question-text.ts`, `messages-delete.ts` | Pencere ve sözleri |
-| `modules/sure-request.ts` | Pencereden giden isteğin ortak yolu; 3b ve 3c de onu çağırır |
-| `ui/hold.ts` | Düğme kuralı: `HOLD_MS`, `createHold`, pencereler için `useHold`. Şerit de bunu kullanır |
-| `ui/use-late.ts` | Tabloyla yüklenen parça; gelmeden bir tuşa basan vazgeçmiş sayılır. Geçmiş paneli de bunu kullanır |
+| Yer                                                                        | İçerik                                                                                             |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `grid/use-row-menu.tsx`, `grid/row-menu/RowMenu.tsx`, `grid/row-acts.ts`   | Menü. Tür bilmez; işleri `GridPanel`in `rowActs` özelliğinden alır                                 |
+| `modules/use-row-acts.tsx`                                                 | Hangi iş, hangi pencere (`canBin`: `bin` var ve tablo `edit: none` değil)                          |
+| `record-acts/deletion-run.ts`                                              | Bir silme sorusu ve sonu; React bilmez                                                             |
+| `record-acts/DeleteQuestion.tsx`, `question-text.ts`, `messages-delete.ts` | Pencere ve sözleri                                                                                 |
+| `modules/sure-request.ts`                                                  | Pencereden giden isteğin ortak yolu; 3b ve 3c de onu çağırır                                       |
+| `ui/hold.ts`                                                               | Düğme kuralı: `HOLD_MS`, `createHold`, pencereler için `useHold`. Şerit de bunu kullanır           |
+| `ui/use-late.ts`                                                           | Tabloyla yüklenen parça; gelmeden bir tuşa basan vazgeçmiş sayılır. Geçmiş paneli de bunu kullanır |
 
 **3b ve 3c'nin çağıracakları**
 
-| Ne | Ne verir |
-| --- | --- |
-| `askSurely(send, wasLost)` | `done`, `refused` (nedeniyle), `unknown` ya da `session`. `send` her seferinde aynı istektir. 503 üç kez, cevapsız kalan bir kez kendiliğinden yinelenir. Cevabı kaybolmuş istekten sonra gelen 403, 404, arşiv ve 503 "yapılmadı" demez: sunucu onları isteği daha önce yapıp yapmadığına bakmadan söyler |
-| `ConfirmDialog`un `held` ve `isCancelHeld` özellikleri | Onay düğmesi basış almadan önce sorar. Öteki düğme ve Esc hemen kapatır; `isCancelHeld` verilirse o da süreyi bekler. `pending` iken tarayıcı pencereyi kapatırsa pencere hemen yeniden açılır |
-| `store.removed` (`request`, `found`), `notRemoved` | Aynı `request` ile yeniden söylenen aynı adımdır: yeni bir adım açılmaz, yeri değişmez |
-| `RowAct` | Menüye yeni madde; `isApart` olan çizginin altında durur |
+| Ne                                                     | Ne verir                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `askSurely(send, wasLost)`                             | `done`, `refused` (nedeniyle), `unknown` ya da `session`. `send` her seferinde aynı istektir. 503 üç kez, cevapsız kalan bir kez kendiliğinden yinelenir. Cevabı kaybolmuş istekten sonra gelen 403, 404, arşiv ve 503 "yapılmadı" demez: sunucu onları isteği daha önce yapıp yapmadığına bakmadan söyler |
+| `ConfirmDialog`un `held` ve `isCancelHeld` özellikleri | Onay düğmesi basış almadan önce sorar. Öteki düğme ve Esc hemen kapatır; `isCancelHeld` verilirse o da süreyi bekler. `pending` iken tarayıcı pencereyi kapatırsa pencere hemen yeniden açılır                                                                                                             |
+| `store.removed` (`request`, `found`), `notRemoved`     | Aynı `request` ile yeniden söylenen aynı adımdır: yeni bir adım açılmaz, yeri değişmez                                                                                                                                                                                                                     |
+| `RowAct`                                               | Menüye yeni madde; `isApart` olan çizginin altında durur                                                                                                                                                                                                                                                   |
 
 **Kararın sustuğu yerde seçilenler**
 
@@ -429,12 +429,12 @@ Silme ekrandadır: menü, soru, retler, telefon. Sunucuda, göçte ve pakette de
 
 **Cevabı gelmeyen silme.** İki kez cevapsız kalınca o tek kayıt okunur (en çok 5 saniye beklenir):
 
-| Kayıt | Ne yapılır | Kişiye | Ctrl+Z |
-| --- | --- | --- | --- |
-| Yok | Aynı istek bir kez daha sorulur: artık bir şey silemez, cevabı silenin kim olduğunu söyler | "silindi" ya da "zaten silinmiş" | Kişi sildiyse geri getirir. O da cevapsızsa "zaten silinmiş" der, eskiye geçmez |
-| Duruyor, sürümü aynı | İstek geç işlenebilir | "henüz silinmedi", "Yeniden dene" (aynı istek) | "bilinmiyor" der, eskiye geçmez |
-| Duruyor, sürümü başka | Aynı istek bir kez daha sorulur | Başkası değiştirmişse olağan uyarı; silinip geri getirilmişse belirsiz | Belirsizse eskiye geçmez |
-| Okunamadı | Yok | "Silinip silinmediği bilinmiyor" | "bilinmiyor" der, eskiye geçmez |
+| Kayıt                 | Ne yapılır                                                                                 | Kişiye                                                                 | Ctrl+Z                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Yok                   | Aynı istek bir kez daha sorulur: artık bir şey silemez, cevabı silenin kim olduğunu söyler | "silindi" ya da "zaten silinmiş"                                       | Kişi sildiyse geri getirir. O da cevapsızsa "zaten silinmiş" der, eskiye geçmez |
+| Duruyor, sürümü aynı  | İstek geç işlenebilir                                                                      | "henüz silinmedi", "Yeniden dene" (aynı istek)                         | "bilinmiyor" der, eskiye geçmez                                                 |
+| Duruyor, sürümü başka | Aynı istek bir kez daha sorulur                                                            | Başkası değiştirmişse olağan uyarı; silinip geri getirilmişse belirsiz | Belirsizse eskiye geçmez                                                        |
+| Okunamadı             | Yok                                                                                        | "Silinip silinmediği bilinmiyor"                                       | "bilinmiyor" der, eskiye geçmez                                                 |
 
 **Silme yoldayken sayfadan ayrılınca** (geri tuşu, yetki ya da tanım değişince tablonun yeniden okunması) kuyruğa o anda **yolda** olan bir adım yazılır (`isUnderWay`) ve tablonun altında "W04 siliniyor…" der: dönen kişi cevaptan önce kaç kez Ctrl+Z ya da Ctrl+Y derse desin yalnız bu söz söylenir, adım düşmez ve daha eski değişikliğine dokunulmaz. Cevap gelince **aynı adım** kesinleşir (silindi), kalkar (reddedildi: "W04 silinmedi. Nedenini görmek için yeniden silmeyi deneyin.") ya da belirsiz kalır. Sözü tablonun altındaki satırda durur.
 
@@ -448,13 +448,13 @@ Testler: `record-acts/*.test.ts`, `grid/row-menu/row-menu.test.tsx`, `modules/ta
 
 "Silinenler" ekrandadır. Sunucuda, göçte ve pakette değişiklik yok. Görünüşü proje sahibi resimden onayladı (26 Aralık 2026).
 
-| Yer | İçerik |
-| --- | --- |
-| `modules/use-deleted-records.tsx` | Düğme ("Sütunlar" ile ekleme düğmesinin arasında) ve pencere; `canBin` ile çıkar |
-| `record-acts/bin-list.ts`, `bin-query.ts` | Çöptekilerin listesi, sayfa sayfa; sorusunun biçimi |
-| `record-acts/restoring-run.ts` | Geri getirme ve sonu; React bilmez |
-| `record-acts/DeletedPanel.tsx`, `bin-text.ts`, `messages-bin.ts` | Pencere ve sözleri |
-| `record-acts/telling-text.ts` | Cümlesi olmayan türde aynı numaralı iki kaydı ayıran satır |
+| Yer                                                              | İçerik                                                                           |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `modules/use-deleted-records.tsx`                                | Düğme ("Sütunlar" ile ekleme düğmesinin arasında) ve pencere; `canBin` ile çıkar |
+| `record-acts/bin-list.ts`, `bin-query.ts`                        | Çöptekilerin listesi, sayfa sayfa; sorusunun biçimi                              |
+| `record-acts/restoring-run.ts`                                   | Geri getirme ve sonu; React bilmez                                               |
+| `record-acts/DeletedPanel.tsx`, `bin-text.ts`, `messages-bin.ts` | Pencere ve sözleri                                                               |
+| `record-acts/telling-text.ts`                                    | Cümlesi olmayan türde aynı numaralı iki kaydı ayıran satır                       |
 
 **Kim sildi, ne zaman.** `updated_by` ve `updated_at` çöpteki kayıtta hep silen kişi ve silindiği andır: silme ikisini de aynı deyimde yazar, çöpteki kaydı değiştiren başka yol yoktur (düzenleme, kuralın uygulanması ve eski bir işlemin geri alınması çöptekine dokunmaz; bağlı olduğu kaydın numarası değişince yalnız `key` yazılır). `records-change.db.test.ts` sınar.
 
@@ -477,7 +477,7 @@ Testler: `record-acts/*.test.ts`, `grid/row-menu/row-menu.test.tsx`, `modules/ta
 - **İstek yoldayken sayfa sökülürse** (tarayıcının geri tuşu, yetkinin değişmesi) pencere kapatılmış gibidir: sonuç ne olursa olsun tablonun altındaki satırda yazar: "geri geldi", "geri getirilemedi" (`store.notReturned`, kod `not_returned`), "bu arada geri getirilmiş" (`returned_before`), "henüz geri gelmedi" ya da "bilinmiyor". Giriş sayfası gösterilmez. Ctrl+Z eski hücreye geçmez.
 - **Her açılış ayrı bir penceredir.** Kapatılmış pencerenin isteği sürerken yenisi açılabilir.
 - **Aynı anda silinmiş 50'den çok kayıtta** sonraki sayfa bir öncekinin son kaydından başlar; o kayıt artık orada değilse baştan okunur, hiçbiri atlanmaz.
-- **Yazı bir süzgecin yerini almaz.** Geniş ekranda "Silinenler" yazısı yüzünden bir süzgeç "Diğer süzgeçler"in içine geçecekse yazının yerine telefondaki simge çizilir (`gives-word`, adı ve üstüne gelince çıkan sözü "Silinenler" kalır). Kararı süzgeç satırı verir (`filters/ends-look.ts`): süzgeçler düğme hiç yokmuş gibi seçilir, simgenin yerini arama kutusu daralarak verir (en az 128 piksel). Hesap, o an yazının mı simgenin mi çizildiğinden bağımsızdır, bu yüzden titremez. Süzgeci olmayan tabloda yazı kalır. **Dar telefonda** (388 pikselden dar; süzgeç seçiliyse 412'den) simge arama kutusunun yanında durur: düğmelerin satırına sığmıyor, üçüncü satır açıyordu.
+- **Yazı bir süzgecin yerini almaz.** Geniş ekranda "Silinenler" yazısı yüzünden bir süzgeç "Diğer süzgeçler"in içine geçecekse yazının yerine telefondaki simge çizilir (`gives-word`, adı ve üstüne gelince çıkan sözü "Silinenler" kalır). Kararı süzgeç satırı verir (`filters/ends-look.ts`): süzgeçler düğme hiç yokmuş gibi seçilir, simgenin yerini arama kutusu daralarak verir (en az 128 piksel). Hesap, o an yazının mı simgenin mi çizildiğinden bağımsızdır, bu yüzden titremez. Süzgeci olmayan tabloda yazı kalır. "Excel yükle"nin simgesi yoktur, her genişlikte yazılıdır (8-1e, 31 Aralık 2026): yer yetmezse önce "Silinenler" simgeye düşer, simge de sığmazsa süzgeçler ikinci sıraya iner. **Dar telefonda** (388 pikselden dar; süzgeç seçiliyse 412'den) simge arama kutusunun yanında durur: düğmelerin satırına sığmıyor, üçüncü satır açıyordu.
 - **Tablonun altındaki satır:** hücrenin yazısı hep tek satırdır, sığmayan kısalır (bütünü üstüne gelince; okuyucu hücrenin kendisini okur). Uzun söz geniş ekranda en çok iki satırdır; telefonda üstüne gelinemediği için kesilmez.
 - **Telefonda** "Süzgeçler" düğmesi olan tabloda "Silinenler"in yazısı yerine geri dönen oklu bir kutu simgesi durur (çöp kutusu "seçili satırı sil" sanılırdı): yazıyla düğmeler ikinci satıra taşıyor, "Satır işlemleri" ekranın dışında kalıyordu. Ekran okuyucu adını söyler. Yazının sığdığı tabloda ("NDT rules") yazı durur.
 
@@ -492,12 +492,12 @@ Testler: `record-acts/bin-list.test.ts`, `restoring-run.test.ts`, `restoring-ran
 
 **Weld log'da görünen süzgeç düğmesi** ("Hazır süzgeçler" ve "Diğer süzgeçler" dahil; gerçek Chrome, sol menü açık):
 
-| Genişlik | 1024 | 1280 | 1366 | 1440 | 1600 | 1920 |
-| --- | --- | --- | --- | --- | --- | --- |
-| "Silinenler" yokken (ana kod) | 5, iki satır | 4 | 4 | 5 | 6 | 6 |
-| Yazı hep dursaydı | 5, iki satır | 3 | 4 | 4 | 6 | 6 |
-| Şimdi | 5, iki satır | 4 | 4 | 5 | 6 | 6 |
-| "Silinenler" | yazı | simge | yazı | simge | yazı | yazı |
+| Genişlik                      | 1024         | 1280  | 1366 | 1440  | 1600 | 1920 |
+| ----------------------------- | ------------ | ----- | ---- | ----- | ---- | ---- |
+| "Silinenler" yokken (ana kod) | 5, iki satır | 4     | 4    | 5     | 6    | 6    |
+| Yazı hep dursaydı             | 5, iki satır | 3     | 4    | 4     | 6    | 6    |
+| Şimdi                         | 5, iki satır | 4     | 4    | 5     | 6    | 6    |
+| "Silinenler"                  | yazı         | simge | yazı | simge | yazı | yazı |
 
 **Süre** (gerçek Chrome, kendi kurulumu, 5.000 kaynak, 200 silinmiş; dokuz ölçümün ortancası ve en uzunu): pencere 39 ve 48 ms, geri getirme 90 ve 99 ms (sınır 500), sonraki sayfa 45 ms (tek ölçüm).
 
@@ -505,15 +505,15 @@ Testler: `record-acts/bin-list.test.ts`, `restoring-run.test.ts`, `restoring-ran
 
 "Değiştir" ekrandadır. Sunucuda yalnız `form` cevabına `elsewhere` eklendi (`ANSWER_FORM` 16); göç, rota ve paket değişikliği yok.
 
-| Yer | İçerik |
-| --- | --- |
-| `libs/engine/src/access/form-definition.ts` | `elsewhere`: formun, kişinin gördüğü ama yeni kayıtta yazamadığı alanları ile kullanımdan kalkmış yöntemin alanı. Boşsa cevapta yoktur |
-| `apps/web/src/form/over-record.ts` | Kaydın üstündeki pencere: kutularda ne durur, hangisi yazılır, ne işaretlenir. Saf |
-| `form/draft.ts` (`readDraft`) | Kayıtla karşılaştırır: yalnız değişen okunur, denetlenir ve gider; cümle, ters aralık ve "en az bir oran" kaydın bütününe bakar |
-| `form/change-run.ts` | Okuma, kaydetme, çakışma, cevapsız kalma, sayfadan ayrılma; React ve alan bilmez |
-| `form/ChangeRecordDialog.tsx`, `RecordFormDialog.tsx` (`changing`) | Aynı pencere; ikinci bir form yoktur |
-| `modules/use-record-change.tsx` | Madde, pencere ve isteği; kodu tabloyla ayrı parça yüklenir (`form/changing.ts`) |
-| `grid/write/window-change.ts`, `store.changed` | Kuyruğa tek kapı: yolda, yazıldı, kaydedilmedi, bilinmiyor |
+| Yer                                                                | İçerik                                                                                                                                 |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `libs/engine/src/access/form-definition.ts`                        | `elsewhere`: formun, kişinin gördüğü ama yeni kayıtta yazamadığı alanları ile kullanımdan kalkmış yöntemin alanı. Boşsa cevapta yoktur |
+| `apps/web/src/form/over-record.ts`                                 | Kaydın üstündeki pencere: kutularda ne durur, hangisi yazılır, ne işaretlenir. Saf                                                     |
+| `form/draft.ts` (`readDraft`)                                      | Kayıtla karşılaştırır: yalnız değişen okunur, denetlenir ve gider; cümle, ters aralık ve "en az bir oran" kaydın bütününe bakar        |
+| `form/change-run.ts`                                               | Okuma, kaydetme, çakışma, cevapsız kalma, sayfadan ayrılma; React ve alan bilmez                                                       |
+| `form/ChangeRecordDialog.tsx`, `RecordFormDialog.tsx` (`changing`) | Aynı pencere; ikinci bir form yoktur                                                                                                   |
+| `modules/use-record-change.tsx`                                    | Madde, pencere ve isteği; kodu tabloyla ayrı parça yüklenir (`form/changing.ts`)                                                       |
+| `grid/write/window-change.ts`, `store.changed`                     | Kuyruğa tek kapı: yolda, yazıldı, kaydedilmedi, bilinmiyor                                                                             |
 
 **Kararın sustuğu yerde seçilenler**
 
@@ -550,11 +550,11 @@ Testler: `form/over-record.test.ts`, `form/change-run.test.ts`, `form/change-ran
 
 **Evet. Kaynak seçimini de Faz 2'nin bütün kural motorunu da beklemez.** Sütun "bu kaynak hangi gruba girer, grubun oranı kaç" der; bunun için kaynağın alanları ve kural tablosu yeter. "Hangi 10 kaynak çekilecek" ve "grubun açığı kaç" sayım ister ve sırasında kalır.
 
-| Yol | Bedeli | |
-| --- | --- | --- |
-| **A. Arama kuralını öne almak (NK-4)** | Bir sıkı parça: eşleşme, yazıcıya bağlanması, önizleme. Faz 2 motorunun ilk dilimidir, sonra atılmaz | **Öneri** |
-| B. Oranı saklamadan, okurken hesaplamak | En ucuzu. Ama Excel'den gelen ve elle yazılan oranla çelişir, süzülmez, geçmişi olmaz; kural değişince eski kaynakların oranı habersiz değişir | Hayır |
-| C. Faz 2'yi beklemek | Ek iş yok. Kural yazan kişi sonucunu Faz 2'ye kadar görmez | |
+| Yol                                     | Bedeli                                                                                                                                         |           |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| **A. Arama kuralını öne almak (NK-4)**  | Bir sıkı parça: eşleşme, yazıcıya bağlanması, önizleme. Faz 2 motorunun ilk dilimidir, sonra atılmaz                                           | **Öneri** |
+| B. Oranı saklamadan, okurken hesaplamak | En ucuzu. Ama Excel'den gelen ve elle yazılan oranla çelişir, süzülmez, geçmişi olmaz; kural değişince eski kaynakların oranı habersiz değişir | Hayır     |
+| C. Faz 2'yi beklemek                    | Ek iş yok. Kural yazan kişi sonucunu Faz 2'ye kadar görmez                                                                                     |           |
 
 **NK-4 ne yapar** (nasıl yaptığı, geri alma ve ölçütleri karar 0030'dadır; ayrıntıda o geçerlidir):
 
@@ -574,18 +574,18 @@ Testler: `form/over-record.test.ts`, `form/change-run.test.ts`, `form/change-ran
 
 Her biri bir testle ve bir bozmayla kapanır.
 
-| No | Ölçüt | Parça |
-| --- | --- | --- |
-| N1 | Yeni projede kural tablosu boştur; hiçbir ekranda hazır kural ya da standart adı yoktur | NK-2 |
-| N2 | Yalnız tip ve RT %10 yazılmış kural kaydolur, boş seçimler "Hepsi" görünür; hiç oranı olmayan kural pencereden kaydolmaz | NK-2 |
-| N3 | Yazma yetkisi olmayana "Kural ekle" çıkmaz; doğrudan istek 403 alır | NK-2 |
-| N4 | Cümle, ölçütlerin her birleşiminde iki dilde doğru okunur; motor ve web kodunda NDT ya da kaynak sözü geçmez | NK-2 |
-| N5 | Çift basış ikinci kural açmaz; iki kural aynı numarayı almaz | NK-2 |
-| N6 | Boş ölçüt herkese uyar; kaynakta boş olan, dolu ölçüte uymaz; aralığın iki ucu dahildir; LET'te branşın çapına bakılır | NK-4 |
-| N7 | Her yöntemin yükseği geçer, grup numarası onu veren kuraldır; boş oran başkasını ezmez, 0 bir orandır | NK-4 |
-| N8 | Elle yazılmış oran değişmez, VT'de de; varsayılan VT oranı elle yazılmış sayılmaz; kişi oranı değiştirince kural numarası boşalır; uygulama tek işlemdir, geri alınınca oran ve kural numarası birlikte döner | NK-4 |
-| N9 | Dar kapsamlı rol, uygulamadan öteki firmanın kaynak sayısını öğrenemez | NK-4 |
-| N10 | Kişiye kapalı alanın yolu ve adı form cevabında hiçbir yerde geçmez: bölümlerde, `ranges` ve `oneOf` içinde yoktur; cümle böyle bir alanı söyleyebiliyorsa sunucu `sentence: null` gönderir | NK-2, sunucu |
+| No  | Ölçüt                                                                                                                                                                                                         | Parça        |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| N1  | Yeni projede kural tablosu boştur; hiçbir ekranda hazır kural ya da standart adı yoktur                                                                                                                       | NK-2         |
+| N2  | Yalnız tip ve RT %10 yazılmış kural kaydolur, boş seçimler "Hepsi" görünür; hiç oranı olmayan kural pencereden kaydolmaz                                                                                      | NK-2         |
+| N3  | Yazma yetkisi olmayana "Kural ekle" çıkmaz; doğrudan istek 403 alır                                                                                                                                           | NK-2         |
+| N4  | Cümle, ölçütlerin her birleşiminde iki dilde doğru okunur; motor ve web kodunda NDT ya da kaynak sözü geçmez                                                                                                  | NK-2         |
+| N5  | Çift basış ikinci kural açmaz; iki kural aynı numarayı almaz                                                                                                                                                  | NK-2         |
+| N6  | Boş ölçüt herkese uyar; kaynakta boş olan, dolu ölçüte uymaz; aralığın iki ucu dahildir; LET'te branşın çapına bakılır                                                                                        | NK-4         |
+| N7  | Her yöntemin yükseği geçer, grup numarası onu veren kuraldır; boş oran başkasını ezmez, 0 bir orandır                                                                                                         | NK-4         |
+| N8  | Elle yazılmış oran değişmez, VT'de de; varsayılan VT oranı elle yazılmış sayılmaz; kişi oranı değiştirince kural numarası boşalır; uygulama tek işlemdir, geri alınınca oran ve kural numarası birlikte döner | NK-4         |
+| N9  | Dar kapsamlı rol, uygulamadan öteki firmanın kaynak sayısını öğrenemez                                                                                                                                        | NK-4         |
+| N10 | Kişiye kapalı alanın yolu ve adı form cevabında hiçbir yerde geçmez: bölümlerde, `ranges` ve `oneOf` içinde yoktur; cümle böyle bir alanı söyleyebiliyorsa sunucu `sentence: null` gönderir                   | NK-2, sunucu |
 
 ## Cevaplanan sorular
 
@@ -598,12 +598,12 @@ Proje sahibi taslak resimlere baktı ve 23 Aralık 2026'da "şu an için uygun" 
 
 ## Vazgeçilen seçenekler
 
-| Seçenek | Neden değil |
-| --- | --- |
-| Yöntem başına bir satır | Aynı ölçütler beş kez yazılır; biri değişince ötekiler unutulur |
-| Elle yazılan kurala onay adımı | Yazan zaten yetkili kişidir; istenen sadelikti |
-| Basınç sınıfı ölçütü | Araştırılan üç standartta oranı belirlemiyor; proje sahibi de zorunlu görmedi |
-| Aralıkta alt ucu hariç tutmak | "2 inç ve üstü" yazılamazdı |
+| Seçenek                                         | Neden değil                                                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Yöntem başına bir satır                         | Aynı ölçütler beş kez yazılır; biri değişince ötekiler unutulur                                                |
+| Elle yazılan kurala onay adımı                  | Yazan zaten yetkili kişidir; istenen sadelikti                                                                 |
+| Basınç sınıfı ölçütü                            | Araştırılan üç standartta oranı belirlemiyor; proje sahibi de zorunlu görmedi                                  |
+| Aralıkta alt ucu hariç tutmak                   | "2 inç ve üstü" yazılamazdı                                                                                    |
 | Düşük oranı ya da ayrıntılı kuralı üstün tutmak | Yazılmış yüksek oran sessizce delinirdi. Bedeli: genelin altına inen istisna yazılamaz, genel kural daraltılır |
 
 ## Sonraya: standartlardan hazır kurallar
@@ -620,11 +620,11 @@ O gün yeniden ele alınacaklar:
 
 **Flanş basınç sınıfı (150, 300, 600) üç standartta da NDT oranını belirlemez.**
 
-| Standart | Oranı belirleyen |
-| --- | --- |
+| Standart   | Oranı belirleyen                                                                                                                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ASME B31.3 | **Akışkan hizmeti sınıfı.** Sınıfı akışkanın tehlikesi, basınç ve sıcaklık sınırları ve işletmecinin kararı verir. Basınç sınıfı tek yerde geçer: Class 2500 değerini aşan basınç "yüksek basınç" sayılabilir |
-| ASME B31.1 | **Tasarım sıcaklığı ve basıncı**, sonra çap ve et kalınlığı |
-| EN 13480-5 | **Boru kategorisi (I, II, III) ve malzeme grubu**, sonra kaynak tipi ve et kalınlığı. Kategoriyi akışkan grubu, basınç ve çap verir |
+| ASME B31.1 | **Tasarım sıcaklığı ve basıncı**, sonra çap ve et kalınlığı                                                                                                                                                   |
+| EN 13480-5 | **Boru kategorisi (I, II, III) ve malzeme grubu**, sonra kaynak tipi ve et kalınlığı. Kategoriyi akışkan grubu, basınç ve çap verir                                                                           |
 
 Bu yüzden basınç sınıfı kural ölçütü **olmaz**. Boru sınıfının kodu onu çoğu projede zaten taşır; isteyen firma sütunu İş 6b ile ekler.
 
@@ -634,35 +634,35 @@ Bu yüzden basınç sınıfı kural ölçütü **olmaz**. Boru sınıfının kod
 
 **ASME B31.3** (kaynaklar 2022 baskısını anlatıyor; 2024 baskısı da yayımlandı)
 
-| Madde | Hizmet sınıfı | Kaynak tipi | Muayene | Oran | Güven |
-| --- | --- | --- | --- | --- | --- |
-| 341.4.1 | Olağan (Normal) | Alın, oluk | Hacimsel | %5 | A |
-| 341.4.1 | Olağan | Ötekiler | Ek NDT yok, gözle muayene | %0 | A |
-| 341.4.2 | D sınıfı | Hepsi | Ek NDT yok, gözle muayene | %0 | A |
-| 341.4.3 | Ağır çevrimli | Alın, oluk | Hacimsel | %100 | A |
-| 341.4.3 | Ağır çevrimli | Soket, branş | Yüzey | %100 | B |
-| K341.4 | Yüksek basınç | Alın, oluk | Hacimsel | %100 | B |
-| M341.4 | M sınıfı (çok zehirli) | Alın, oluk, branş | Hacimsel | %20 ya da %100 | **C** |
-| 341.4.3 | Ağır çevrimli | Köşe | Yüzey | %100 | **C** |
-| K341.4 | Yüksek basınç | Soket, köşe, branş | Yüzey | %100 | **C** |
-| 341.4.4 | Yüksek sıcaklık (P-No. 4 ve 5) | Soket, branş | Yüzey | %100 | **C** |
+| Madde   | Hizmet sınıfı                  | Kaynak tipi        | Muayene                   | Oran           | Güven |
+| ------- | ------------------------------ | ------------------ | ------------------------- | -------------- | ----- |
+| 341.4.1 | Olağan (Normal)                | Alın, oluk         | Hacimsel                  | %5             | A     |
+| 341.4.1 | Olağan                         | Ötekiler           | Ek NDT yok, gözle muayene | %0             | A     |
+| 341.4.2 | D sınıfı                       | Hepsi              | Ek NDT yok, gözle muayene | %0             | A     |
+| 341.4.3 | Ağır çevrimli                  | Alın, oluk         | Hacimsel                  | %100           | A     |
+| 341.4.3 | Ağır çevrimli                  | Soket, branş       | Yüzey                     | %100           | B     |
+| K341.4  | Yüksek basınç                  | Alın, oluk         | Hacimsel                  | %100           | B     |
+| M341.4  | M sınıfı (çok zehirli)         | Alın, oluk, branş  | Hacimsel                  | %20 ya da %100 | **C** |
+| 341.4.3 | Ağır çevrimli                  | Köşe               | Yüzey                     | %100           | **C** |
+| K341.4  | Yüksek basınç                  | Soket, köşe, branş | Yüzey                     | %100           | **C** |
+| 341.4.4 | Yüksek sıcaklık (P-No. 4 ve 5) | Soket, branş       | Yüzey                     | %100           | **C** |
 
 M sınıfında maddeyi numarasıyla anan üç kaynak %20, B31.3 ile EN'i karşılaştıran rapor ve bir rehber %100 diyor. %20 daha olası görünüyor, ama doğrulanmadı.
 
 **ASME B31.1**, Tablo 136.4 (yeni baskılarda 136.4.1-1). Ayrıntılı kaynak 2007 baskısını anlatıyor ve yeni baskıların aynı olduğunu söylüyor; 2014 ve 2016 alıntıları uyuyor.
 
-| İşletme | Kaynak tipi | Çap ve kalınlık | Muayene | Oran | Güven |
-| --- | --- | --- | --- | --- | --- |
-| 750°F (399°C) üstü, her basınç | Alın, oluk | 2 inçten büyük | Hacimsel | %100 | A |
-| 750°F üstü | Soket, köşe | Hepsi | Yüzey | %100 | B |
-| 750°F üstü | Branş | 4 inç ve altı | Yüzey | %100 | B |
-| 350 ile 750°F arası ve 1025 psi (71 bar) üstü | Alın, oluk | 2 inçten büyük **ve** 19 mm'den kalın | Hacimsel | %100 | B |
-| 350 ile 750°F arası ve 1025 psi üstü | Alın, oluk, branş | 19 mm ve altı | Ek NDT yok | %0 | B |
-| 350 ile 750°F arası ve 1025 psi üstü | Soket, köşe | Hepsi | Ek NDT yok | %0 | B |
-| Öteki koşullar | Hepsi | Hepsi | Ek NDT yok, gözle muayene | %0 | A |
-| 750°F üstü | Alın | 2 inç ve altı | Yüzey | %100 | **C** |
-| 750°F üstü | Branş | 4 inçten büyük | Hacimsel | %100 | **C** |
-| 350 ile 750°F arası ve 1025 psi üstü | Branş | 19 mm'den kalın | Hacimsel ya da yüzey | %100 | **C** |
+| İşletme                                       | Kaynak tipi       | Çap ve kalınlık                       | Muayene                   | Oran | Güven |
+| --------------------------------------------- | ----------------- | ------------------------------------- | ------------------------- | ---- | ----- |
+| 750°F (399°C) üstü, her basınç                | Alın, oluk        | 2 inçten büyük                        | Hacimsel                  | %100 | A     |
+| 750°F üstü                                    | Soket, köşe       | Hepsi                                 | Yüzey                     | %100 | B     |
+| 750°F üstü                                    | Branş             | 4 inç ve altı                         | Yüzey                     | %100 | B     |
+| 350 ile 750°F arası ve 1025 psi (71 bar) üstü | Alın, oluk        | 2 inçten büyük **ve** 19 mm'den kalın | Hacimsel                  | %100 | B     |
+| 350 ile 750°F arası ve 1025 psi üstü          | Alın, oluk, branş | 19 mm ve altı                         | Ek NDT yok                | %0   | B     |
+| 350 ile 750°F arası ve 1025 psi üstü          | Soket, köşe       | Hepsi                                 | Ek NDT yok                | %0   | B     |
+| Öteki koşullar                                | Hepsi             | Hepsi                                 | Ek NDT yok, gözle muayene | %0   | A     |
+| 750°F üstü                                    | Alın              | 2 inç ve altı                         | Yüzey                     | %100 | **C** |
+| 750°F üstü                                    | Branş             | 4 inçten büyük                        | Hacimsel                  | %100 | **C** |
+| 350 ile 750°F arası ve 1025 psi üstü          | Branş             | 19 mm'den kalın                       | Hacimsel ya da yüzey      | %100 | **C** |
 
 Orta aralıkta kalınlık sınırı için iki sayı dolaşıyor: baskı yılını yazan kaynaklar 19 mm (3/4 inç), baskı yazmayan ve eski olanlar 1 1/8 inç. Yeni ve daha sıkı olan 19 mm alındı.
 
@@ -670,26 +670,26 @@ Orta aralıkta kalınlık sınırı için iki sayı dolaşıyor: baskı yılın�
 
 Malzeme grupları (CEN ISO/TR 15608) üç kümeye ayrılır: **1** = 1.1, 1.2, 8.1; **2** = 1.3 ile 1.5, 2.x, 4.x, 5.1, 5.2, 8.2, 8.3, 9.x, 10.x; **3** = 3.x, 5.3, 5.4, 6.x, 7.x.
 
-| Küme | Kategori | Kaynak tipi | Koşul | Muayene | Oran | Güven |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | I, II | Çevre alın | | Hacimsel | %5 | A |
-| 1 | III | Çevre alın | | Hacimsel | %10 | A |
-| 1 | I, II | Soket, köşe, branş | | Ek NDT yok | %0 | A |
-| 1 | III | Soket, köşe, branş | | Yüzey | %10 | A |
-| 2 | I, II, III | Çevre alın | | Hacimsel | %10 | A |
-| 2 | I, II, III | Çevre alın | 30 mm ve altı | Yüzey | %5 | A |
-| 2 | I, II, III | Çevre alın | 30 mm üstü | Yüzey | %10 | A |
-| 2 | III | Branş | | Yüzey | %10 | A |
-| 2 | III | Soket, köşe | | Yüzey | %25 | A |
-| 1, 2 | III | Branş | 100 DN üstü ve 15 mm üstü | Hacimsel | %10 | A |
-| 3 | I, II, III | Çevre alın | | Hacimsel | %25 | A |
-| 3 | I | Çevre alın | 30 mm ve altı | Yüzey | %10 | A |
-| 3 | I | Çevre alın | 30 mm üstü | Yüzey | %25 | A |
-| 3 | II | Çevre alın | | Yüzey | %25 | A |
-| 3 | I, II | Soket, köşe, branş | | Yüzey | %25 | A |
-| 3 | III | Hepsi | | Yüzey | %100 | A |
-| 3 | I, II | Branş | 100 DN üstü ve 15 mm üstü | Hacimsel | %25 | A |
-| 3 | III | Branş | 100 DN üstü ve 15 mm üstü | Hacimsel | %100 | A |
+| Küme | Kategori   | Kaynak tipi        | Koşul                     | Muayene    | Oran | Güven |
+| ---- | ---------- | ------------------ | ------------------------- | ---------- | ---- | ----- |
+| 1    | I, II      | Çevre alın         |                           | Hacimsel   | %5   | A     |
+| 1    | III        | Çevre alın         |                           | Hacimsel   | %10  | A     |
+| 1    | I, II      | Soket, köşe, branş |                           | Ek NDT yok | %0   | A     |
+| 1    | III        | Soket, köşe, branş |                           | Yüzey      | %10  | A     |
+| 2    | I, II, III | Çevre alın         |                           | Hacimsel   | %10  | A     |
+| 2    | I, II, III | Çevre alın         | 30 mm ve altı             | Yüzey      | %5   | A     |
+| 2    | I, II, III | Çevre alın         | 30 mm üstü                | Yüzey      | %10  | A     |
+| 2    | III        | Branş              |                           | Yüzey      | %10  | A     |
+| 2    | III        | Soket, köşe        |                           | Yüzey      | %25  | A     |
+| 1, 2 | III        | Branş              | 100 DN üstü ve 15 mm üstü | Hacimsel   | %10  | A     |
+| 3    | I, II, III | Çevre alın         |                           | Hacimsel   | %25  | A     |
+| 3    | I          | Çevre alın         | 30 mm ve altı             | Yüzey      | %10  | A     |
+| 3    | I          | Çevre alın         | 30 mm üstü                | Yüzey      | %25  | A     |
+| 3    | II         | Çevre alın         |                           | Yüzey      | %25  | A     |
+| 3    | I, II      | Soket, köşe, branş |                           | Yüzey      | %25  | A     |
+| 3    | III        | Hepsi              |                           | Yüzey      | %100 | A     |
+| 3    | I, II      | Branş              | 100 DN üstü ve 15 mm üstü | Hacimsel   | %25  | A     |
+| 3    | III        | Branş              | 100 DN üstü ve 15 mm üstü | Hacimsel   | %100 | A     |
 
 Tabloda olup kalıba girmeyenler, nedeniyle "bakılacak" listesinde durur:
 
@@ -764,12 +764,12 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
 - **İki standart birlikte eklenebilir** (aynı projede hem B31.1 hem B31.3 hattı olur): sınıfları ayrı olduğu için çakışmazlar.
 - **Var olan kurallarla:**
 
-| Durum | Ne olur |
-| --- | --- |
-| Aynı kalıp satırı projede duruyor | İşaretsiz gelir, "zaten var" yazar; ikinci kez eklenmez |
-| Kişi onu değiştirmiş | İşaretsiz gelir, "değiştirmişsiniz: %5 yerine %10" yazar. Seçerse **yalnız o satır** kalıptaki haline döner |
-| Kişi onu silmiş | İşaretsiz gelir, "silmişsiniz" yazar |
-| Ölçütleri ve yöntemi aynı, elle yazılmış bir kural var | İşaretli gelir ama uyarır: ikisi de uyar, yüksek oran geçer |
+| Durum                                                  | Ne olur                                                                                                     |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Aynı kalıp satırı projede duruyor                      | İşaretsiz gelir, "zaten var" yazar; ikinci kez eklenmez                                                     |
+| Kişi onu değiştirmiş                                   | İşaretsiz gelir, "değiştirmişsiniz: %5 yerine %10" yazar. Seçerse **yalnız o satır** kalıptaki haline döner |
+| Kişi onu silmiş                                        | İşaretsiz gelir, "silmişsiniz" yazar                                                                        |
+| Ölçütleri ve yöntemi aynı, elle yazılmış bir kural var | İşaretli gelir ama uyarır: ikisi de uyar, yüksek oran geçer                                                 |
 
 - **Satırın kökeni görünür.** `preset_item` alanını motor yazar, kimse değiştiremez. Sayfada üç hal: "ASME B31.3 (2022)", "ASME B31.3 (2022), değiştirildi", "Firmanın kuralı". "Değiştirildi" saklanmaz; satır, tanımdaki kalıpla karşılaştırılarak bulunur. Kopyalanan satır firmanın kuralıdır.
 
@@ -787,19 +787,19 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
 
 "4-1c-e" ve "6-7" yazan yerler o günkü parçaların eski adlarıdır.
 
-| No | Ölçüt | Parça |
-| --- | --- | --- |
-| K1 | Kalıptan ekleme `create` yetkisi ister; yetkisi olmayan 403 alır ve kalıbın içeriğini de görmez | 6-7 |
-| K2 | Kalıp satırı elle eklenen satırla aynı denetimlerden geçer; `editable_by` ve gizli alan atlanmaz | 6-7 |
-| K3 | Ekleme tek işlemdir: biri hatalıysa hiçbiri yazılmaz; tek adımda bütünüyle geri alınır; çift basış ikinci takım eklemez | 6-7 |
-| K4 | `preset_item` istekte yazılamaz: tekli, toplu, içe aktarma, kopyalama | 6-7 |
-| K5 | "Gözden geçirildi" satır değişince kalkar; geri almada değer ile işaret birlikte döner; yetkisiz kişi işaretleyemez | 6-7 |
-| K5a | Onaylanmamış kural hiçbir kaynağa oran vermez; ona uyan kaynakta onaylı genel kuralın oranı da yazılmaz, "Kural onay bekliyor" görünür | Faz 2 |
-| K6 | "Kalıptaki haline döndür" yalnız seçilen satırı değiştirir | 6-7 |
-| K7 | Yeni paket sürümü ya da yeni baskı kurulu projedeki hiçbir kuralı değiştirmez | 4-1c-e |
-| K8 | Kalıpların her satırı bu karardaki tabloyla elle karşılaştırılır (standart, ölçüt, yöntem, oran); güveni C olan hiçbir oran kalıpta yoktur ve hepsi `open_points` içindedir | 4-1c-e |
-| K9 | Aynı kaynağa uyan iki kalıp satırı yoktur (yöntem başına), her sınıf, küme, tip, çap ve kalınlık birleşiminde | 4-1c-e |
-| K10 | Motor kodunda standart adı, "ndt" ya da "rule" geçmez; uydurma türle çalışır | 6-7 |
+| No  | Ölçüt                                                                                                                                                                       | Parça  |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| K1  | Kalıptan ekleme `create` yetkisi ister; yetkisi olmayan 403 alır ve kalıbın içeriğini de görmez                                                                             | 6-7    |
+| K2  | Kalıp satırı elle eklenen satırla aynı denetimlerden geçer; `editable_by` ve gizli alan atlanmaz                                                                            | 6-7    |
+| K3  | Ekleme tek işlemdir: biri hatalıysa hiçbiri yazılmaz; tek adımda bütünüyle geri alınır; çift basış ikinci takım eklemez                                                     | 6-7    |
+| K4  | `preset_item` istekte yazılamaz: tekli, toplu, içe aktarma, kopyalama                                                                                                       | 6-7    |
+| K5  | "Gözden geçirildi" satır değişince kalkar; geri almada değer ile işaret birlikte döner; yetkisiz kişi işaretleyemez                                                         | 6-7    |
+| K5a | Onaylanmamış kural hiçbir kaynağa oran vermez; ona uyan kaynakta onaylı genel kuralın oranı da yazılmaz, "Kural onay bekliyor" görünür                                      | Faz 2  |
+| K6  | "Kalıptaki haline döndür" yalnız seçilen satırı değiştirir                                                                                                                  | 6-7    |
+| K7  | Yeni paket sürümü ya da yeni baskı kurulu projedeki hiçbir kuralı değiştirmez                                                                                               | 4-1c-e |
+| K8  | Kalıpların her satırı bu karardaki tabloyla elle karşılaştırılır (standart, ölçüt, yöntem, oran); güveni C olan hiçbir oran kalıpta yoktur ve hepsi `open_points` içindedir | 4-1c-e |
+| K9  | Aynı kaynağa uyan iki kalıp satırı yoktur (yöntem başına), her sınıf, küme, tip, çap ve kalınlık birleşiminde                                                               | 4-1c-e |
+| K10 | Motor kodunda standart adı, "ndt" ya da "rule" geçmez; uydurma türle çalışır                                                                                                | 6-7    |
 
 ### O gün sorulacak
 
@@ -811,14 +811,14 @@ Motorda standart adı, "NDT" ya da "kural" sözü geçmez. Bir kayıt türü **h
 
 ### Orada vazgeçilenler
 
-| Seçenek | Neden değil |
-| --- | --- |
-| Tasarım sıcaklığı ve basıncını ayrı ölçüt yapmak | Kaynak başına iki sayı daha girilirdi; satır bir bakışta okunmazdı. Mühendis hattın sınıfını zaten seçiyor |
-| Basınç sınıfını ölçüt yapmak | Hiçbir standartta oranı belirlemiyor |
-| Kalıbı proje kurulurken kendiliğinden eklemek | Kişi görmeden oran girmiş olurdu; yanlış standartla başlayan projede silmek gerekirdi |
-| Kalıptan gelen satırı kilitlemek | Proje sahibi tersini istedi: silinir, değiştirilir |
-| Doğrulanamayan satıra düşük ya da yüksek bir oran koymak | Programın yazdığı sayı standart sanılır |
-| Kalıbı Excel dosyası olarak vermek | Köken, yeniden ekleme ve geri alma kaybolurdu |
+| Seçenek                                                  | Neden değil                                                                                                |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Tasarım sıcaklığı ve basıncını ayrı ölçüt yapmak         | Kaynak başına iki sayı daha girilirdi; satır bir bakışta okunmazdı. Mühendis hattın sınıfını zaten seçiyor |
+| Basınç sınıfını ölçüt yapmak                             | Hiçbir standartta oranı belirlemiyor                                                                       |
+| Kalıbı proje kurulurken kendiliğinden eklemek            | Kişi görmeden oran girmiş olurdu; yanlış standartla başlayan projede silmek gerekirdi                      |
+| Kalıptan gelen satırı kilitlemek                         | Proje sahibi tersini istedi: silinir, değiştirilir                                                         |
+| Doğrulanamayan satıra düşük ya da yüksek bir oran koymak | Programın yazdığı sayı standart sanılır                                                                    |
+| Kalıbı Excel dosyası olarak vermek                       | Köken, yeniden ekleme ve geri alma kaybolurdu                                                              |
 
 ### Orada bilinen sınırlar
 
