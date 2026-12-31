@@ -57,13 +57,38 @@ describe('the heading and where the columns go', () => {
     expect(mapping.isReady).toBe(true)
   })
 
+  it('asks about a further name of the entry that stands under the heading of other columns', async () => {
+    const rows = (over: string): readonly (Cells | null)[] => [
+      ['Forest', 'Tree no', over, null],
+      [null, null, 'Mt.', 'Kind'],
+      ['F-1', 'T1', 3, 'Oak'],
+    ]
+    const { work, mapping } = await workOn(...rows('South'))
+    expect(mapping.columns[2]).toMatchObject({
+      path: null,
+      why: 'under_another',
+      isElsewhere: true,
+    })
+    expect(mapping).toMatchObject({ isReady: false, open: [2] })
+    expect(work.setColumn(2, 'height')).toMatchObject({ isReady: true, open: [] })
+    // A heading the table does not have says nothing against it.
+    const { mapping: other } = await workOn(...rows('Measured'))
+    expect(other.columns[2]).toMatchObject({ path: 'height', isElsewhere: false })
+    expect(other.isReady).toBe(true)
+    // Its own one is no other.
+    const own = new SheetWork(bookOf(rows('South')))
+    const entry = { ...SETUP.entry, columns: { 'TREE NUMBER': 'tree', 'MT.': 'south.report' } }
+    await own.openFile(FILE, { ...SETUP, entry })
+    expect((await own.readSheet(0)).columns[2]?.path).toBe('south.report')
+  })
+
   it('asks about every column of a heading that comes twice, with its first values', async () => {
     const { work, mapping } = await workOn(
       ['Forest', 'Tree no', 'Report no', 'Report no'],
       ['F-1', 'T1', 'R-1', null],
       ['F-1', 'T2', 'R-3', 'R-4'],
     )
-    expect(mapping).toMatchObject({ isReady: false, openTwice: [2, 3] })
+    expect(mapping).toMatchObject({ isReady: false, open: [2, 3] })
     expect(mapping.columns[2]).toMatchObject({ path: null, samples: ['R-1', 'R-3'] })
     expect(work.setColumn(2, 'north.report').isReady).toBe(false)
     expect(work.setColumn(3, null).isReady).toBe(true)

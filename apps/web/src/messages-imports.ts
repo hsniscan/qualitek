@@ -68,6 +68,9 @@ export const importsTr = {
   import_twice:
     'Bu başlıklar birden çok kez geçiyor. Her birinin yerini ilk değerlerine bakıp onaylayın.',
   import_twice_open: 'Birden çok kez geçen her başlığın yerini seçin.',
+  import_elsewhere:
+    'Bu başlıklar dosyada başka bir üst başlığın altında duruyor. Her birinin yerini ilk değerlerine bakıp seçin.',
+  import_elsewhere_open: 'Başka bir üst başlığın altında duran her başlığın yerini seçin.',
   import_number_missing: 'Satırların hangi kayıt olduğu belli değil. Şu sütunları seçin: {names}.',
   import_number_not_said: 'Şu sütunu seçin ya da dosyada olmadığını işaretleyin: {names}.',
   import_asks: 'Dosyada {n} soru var. Aşağıda cevaplayıp yeniden “Karşılaştır”a basın.',
@@ -294,6 +297,9 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_twice:
     'These headings appear more than once. Check the first values and confirm where each one goes.',
   import_twice_open: 'Choose where each heading that appears more than once goes.',
+  import_elsewhere:
+    'In the file these headings stand under another upper heading. Check the first values and choose where each one goes.',
+  import_elsewhere_open: 'Choose where each heading under another upper heading goes.',
   import_number_missing: 'It is not clear which record a row is. Choose these columns: {names}.',
   import_number_not_said: 'Choose this column, or mark that the file does not have it: {names}.',
   import_asks: 'The file raises {n} questions. Answer them below and press “Compare” again.',

@@ -1,6 +1,6 @@
 import type { TableColumn } from '../api/views-client.ts'
 import { targetsOf } from '../grid/paste/targets.ts'
-import type { PasteTarget } from '../grid/paste/headings.ts'
+import { written, type PasteTarget } from '../grid/paste/headings.ts'
 import type { CellSpot } from '../grid/write/cell-spot.ts'
 import type { Label } from '../grid/write/cell-rule.ts'
 import type { ImportEntry, ImportTable } from './entry.ts'
@@ -16,6 +16,12 @@ export interface ImportTarget extends PasteTarget {
   readonly only: 'create' | 'update' | null
   /** It says whose the record is. */
   readonly isOwner: boolean
+  /** Its names in the entry: they do not say under which heading of the table it stands. */
+  readonly entryNames: ReadonlySet<string>
+  /** What stands over it in the table, in every way it is written. */
+  readonly uppers: ReadonlySet<string>
+  /** `name` without those of the entry. */
+  readonly ownName: Label
 }
 
 function spotOf({ write }: TableColumn): CellSpot | null {
@@ -30,6 +36,16 @@ function spotOf({ write }: TableColumn): CellSpot | null {
   }
 }
 
+function uppersOf({ label, name, top }: TableColumn): ReadonlySet<string> {
+  const said = [top?.label, top?.short].flatMap((one) => Object.values(one ?? {}))
+  // By itself a column is called by both: "RT, Report no".
+  const inNames = Object.entries(name).flatMap(([locale, whole]) => {
+    const end = `, ${(label as Label)[locale] ?? ''}`
+    return whole.length > end.length && whole.endsWith(end) ? [whole.slice(0, -end.length)] : []
+  })
+  return new Set([...said, ...inNames].map(written))
+}
+
 export function importTargets(
   { columns, others = [], lists }: ImportTable,
   entry: ImportEntry,
@@ -39,7 +55,8 @@ export function importTargets(
   const headings = Map.groupBy(Object.entries(entry.columns), ([, path]) => path)
   return targetsOf({ columns: all, lists: { ...lists } }).map((target, at) => {
     const column = all[at] as TableColumn
-    const known = (headings.get(target.path) ?? []).map(([text], i) => [`file_${String(i)}`, text])
+    const own = headings.get(target.path) ?? []
+    const known = own.map(([text], i) => [`file_${String(i)}`, text])
     return {
       ...target,
       name: { ...target.name, ...(Object.fromEntries(known) as Label) },
@@ -47,6 +64,9 @@ export function importTargets(
       heading: column.write?.slot === undefined ? null : column.name,
       only: column.write?.only ?? null,
       isOwner: column.write?.owner === true,
+      entryNames: new Set(own.map(([text]) => written(text))),
+      uppers: uppersOf(column),
+      ownName: column.name,
     }
   })
 }

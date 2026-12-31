@@ -224,7 +224,7 @@ Numara alanı toplanan türün anahtarını, tarih alanı `order_by` alanını o
 
 ### 6. Eşleme
 
-**Hedef sütunlar** görünümün sütunları ile `imports` girişinin yollarıdır; her biri `isShown` ve yazma hakkıyla sorulur. "Tabloyu düzenle" ile eklenen sütun ve kaynakçı yeri bu yüzden kendiliğinden listededir. `imports.columns` yalnız **başlık sözlüğüdür:** sütunun bugünkü adı ile sözlükteki başlık birlikte tanınır.
+**Hedef sütunlar** görünümün sütunları ile `imports` girişinin yollarıdır; her biri `isShown` ve yazma hakkıyla sorulur. "Tabloyu düzenle" ile eklenen sütun ve kaynakçı yeri bu yüzden kendiliğinden listededir. `imports.columns` yalnız **başlık sözlüğüdür:** sütunun bugünkü adı ile sözlükteki başlık birlikte tanınır. Sözlükteki başlık, dosyada tablonun başka sütunlarına ait bir üst başlığın altındaysa kendiliğinden eşlenmez, sorulur.
 
 **Paket** (`piping` 1.9.0): `weld_log_import` başlıklarına fit-up ve weld tarihi, WPS, dört kaynakçı yeri, iki heat no, RT kategorisi, oranlar, VT (rapor no, tarih, sonuç) ve yöntem başına NDT (request, rapor no, tarih, teknik, sonuç, hata tipi, boyu, ayrıntısı, film no) girer. Bu NDT alanları `importable` olur; `editable_by` proje yöneticisi, kalite mühendisi ve kaynak mühendisidir. Kaynak mühendisine `weld`, `spool`, `isometric`, `line` türlerinde `create` ve `import` verilir (0025 §3). VT alanlarına `replace_by` (§7), `rules` içine §4c'nin üç kuralı, saklı süzgeçlere "Raporu eksik" ile "Yüklenen retler" girer. `approval_roles` paketten kalkar, **şemada kalır ve okunmaz**: şemadan silinseydi kurulu projelerin ve firma şablonlarının tanımı geçersiz olurdu. `welding` 1.4.0: kaynakçıda `name` ve `status` zorunlu olmaktan çıkar, `status` varsayılanı kalkar (0025'te kararlıydı).
 
