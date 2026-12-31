@@ -131,4 +131,10 @@ describe('one that was taken away', () => {
     expect(takenText(GONE, 'tr', 'Europe/Istanbul')).toBe('Can Deneme kaldırdı, 26.12.2026 14:20')
     expect(takenText({ ...GONE, by: null }, 'tr', 'Europe/Istanbul')).toBe('26.12.2026 14:20')
   })
+
+  it('of one that came with the template: that, for nobody took it away here', () => {
+    const came = { ...GONE, at: null, by: null }
+    expect(takenText(came, 'tr', 'Europe/Istanbul')).toBe('Şablonla geldi')
+    expect(takenText(came, 'en', 'Europe/Istanbul')).toBe('Came with the template')
+  })
 })

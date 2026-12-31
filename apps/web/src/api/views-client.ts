@@ -589,7 +589,8 @@ const archivedColumnsSchema = z.object({
       unit: z.optional(z.string()),
       /** As on the page of a column. */
       filled: z.nullable(z.number()),
-      at: z.string(),
+      /** Null: it was taken away in the project the template was saved from, and came with it. */
+      at: z.nullable(z.string()),
       /** Who took it away; null: they have no name here any more. */
       by: z.nullable(z.string()),
       /** Another column is called that by now: it comes back under another name. */

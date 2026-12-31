@@ -141,8 +141,12 @@ export function archivedText({ type, unit, filled }: ArchivedColumn, locale: Loc
   if (filled === 1) return say('archived_one', { type: what })
   return say('archived_filled', { type: what, n: numberText(filled, locale, undefined) })
 }
-/** Who took it away and when; only when, where they have no name here any more. */
+/**
+ * Who took it away and when; only when, where they have no name here any more. One that came with the template says
+ * that instead.
+ */
 export function takenText({ by, at }: ArchivedColumn, locale: Locale, timeZone: string): string {
+  if (at === null) return sayDesign(locale)('archived_with_template')
   const when = momentText(at, locale, timeZone)
   return by === null ? when : sayDesign(locale)('archived_by', { name: by, when })
 }
