@@ -10,14 +10,26 @@ export class BodyTooLargeError extends Error {
  * nothing): those get 400 invalid_request. The text is never logged. Throws BodyTooLargeError.
  */
 export async function readJsonObject(c: Context): Promise<Record<string, unknown> | null> {
+  return (await readJsonBody(c))?.value ?? null
+}
+
+export interface JsonBody {
+  readonly value: Record<string, unknown>
+  /** As they were sent: what a request is known by when it comes again (imports/digest.ts). */
+  readonly raw: Uint8Array
+}
+
+export async function readJsonBody(c: Context): Promise<JsonBody | null> {
   let value: unknown
+  let raw: Uint8Array
   try {
-    value = JSON.parse(await c.req.text())
+    raw = new Uint8Array(await c.req.arrayBuffer())
+    value = JSON.parse(new TextDecoder().decode(raw))
   } catch (error) {
     if (error instanceof BodyTooLargeError) throw error
     return null
   }
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
+    ? { value: value as Record<string, unknown>, raw }
     : null
 }

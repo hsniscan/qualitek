@@ -83,6 +83,9 @@ const writeRecords = (access: string, reason?: string): Row => ({
 const FILLS =
   'The rules of a table are for several types; the engine asks for the rights to all of them.'
 
+const UPLOAD =
+  'Of which type an upload is only its row says; the engine asks whose it is and for the rights to what it wrote.'
+
 const INSIDE: Readonly<Record<string, Row>> = {
   'GET ': read(
     'project',
@@ -151,6 +154,12 @@ const INSIDE: Readonly<Record<string, Row>> = {
     'records',
     'One request may open, change and delete; the handler asks for the right of each.',
   ),
+  'PUT /imports/:runId': writeRecords('record import'),
+  'GET /imports/:runId': read('records', UPLOAD),
+  'POST /imports/:runId/stop': writeRecords('records', UPLOAD),
+  'POST /imports/:runId/chunks/:part': writeRecords('records', UPLOAD),
+  'POST /imports/:runId/undo/check': writeRecords('records with people', UPLOAD),
+  'POST /imports/:runId/undo': writeRecords('records with people', UPLOAD),
 }
 
 const BY_FUNCTION = 'Works outside any project; its database function asks who is calling.'
@@ -368,6 +377,7 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
   'record create': ['narrow member', 'manager', 'manager of the roles'],
   'record update': ['narrow member', 'manager', 'manager of the roles'],
   'record delete': ['manager', 'manager of the roles'],
+  'record import': ['manager', 'manager of the roles'],
   // no gate: its handler refuses
   records: ['narrow member', 'manager', 'manager of the roles'],
   // nor here: whoever is told of nothing is given nothing, and is told that there is no such operation
@@ -380,10 +390,18 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
 const SEARCH = 'POST /record-search'
 /** For whoever changes every record of the project the rules are for (decision 0030 §5). */
 const RULING = ['GET /fills/:table', 'POST /fills/:table/apply']
+/** An upload that is not there is not found, whoever asks: without a row nothing says which right it takes. */
+const UPLOADS = /^(?:GET|POST) \/imports\//
 /** The search is a route without a gate as well, but it reads: for everyone who reads a type of record. */
 const mayAsk = (route: string, access: string, person: Person): boolean =>
   ALLOWED[
-    route === SEARCH ? 'record read' : RULING.includes(route) ? 'record delete' : access
+    route === SEARCH
+      ? 'record read'
+      : RULING.includes(route)
+        ? 'record delete'
+        : UPLOADS.test(route)
+          ? 'records with people'
+          : access
   ]?.includes(person) === true
 
 /** What a refusal says: a table the person does not have, or a type they do not read, does not exist. */
@@ -395,7 +413,12 @@ const refusalOf = (access: string, person: Person): readonly [number, string] =>
 /** The sample roles, of which the managers do everything with records and the narrow one does not delete them. */
 const WRITERS: JsonObject = Object.fromEntries(
   Object.entries(SAMPLE_ROLES).map(([id, role]) => {
-    const actions = ['read', 'create', 'update', ...(id === 'sample_worker' ? [] : ['delete'])]
+    const actions = [
+      'read',
+      'create',
+      'update',
+      ...(id === 'sample_worker' ? [] : ['delete', 'import']),
+    ]
     const isWriter = id !== 'sample_client'
     const records = Object.fromEntries(
       [SAMPLE_TYPE, SAMPLE_RULES, SAMPLE_RULED].map((type) => [type, actions]),
@@ -411,6 +434,10 @@ const ROLE_CHANGE = {
   baseVersionId: VERSION,
   change: { kind: 'remove', role: 'sample_worker' },
   confirmed: null,
+}
+const UPLOADED = {
+  ...{ person: USER.userId, type: SAMPLE_TYPE, importId: 'sample_import', mappingId: null },
+  ...{ fileName: 'sample.xlsx', fileHash: 'a'.repeat(64), fileRows: 1 },
 }
 const NEW_RECORD = { id: INVITATION, values: { sample_no: '1' } }
 const OPENING = { requestId: PARTY, person: USER.userId }
@@ -505,6 +532,15 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
   'POST /records/:type/:id/update': [{ ...OPENING, version: 1, changes: {} }, CLAIMED],
   'POST /records/:type/:id/delete': [{ ...OPENING, version: 1 }, CLAIMED],
   'POST /records/:type/:id/restore': [OPENING, CLAIMED],
+  'PUT /imports/:runId': [UPLOADED, 'from import_run i'],
+  'GET /imports/:runId': [undefined, 'from import_run i'],
+  'POST /imports/:runId/stop': [{ person: USER.userId }, 'for no key update nowait'],
+  'POST /imports/:runId/chunks/:part': [
+    { person: USER.userId, planned: 0, rows: [], last: true },
+    'for no key update nowait',
+  ],
+  'POST /imports/:runId/undo/check': [{ person: USER.userId, before: null }, 'from import_run i'],
+  'POST /imports/:runId/undo': [{ person: USER.userId, part: 0 }, 'for no key update'],
   'POST /roles/change': [ROLE_CHANGE, `p.id = $2::uuid`],
   'POST /roles/revert': [{ ...ROLE_REVERT, id: PARTY }, `p.id = $2::uuid`],
   'GET /templates': [undefined, 'app_project_templates'],
@@ -550,6 +586,9 @@ function fixtureOf(person: Person): PeopleFixture {
       // the request came before, so a route that writes records answers at once
       { when: /pg_try_advisory_xact_lock/, rows: [{ taken: true, time_zone: 'UTC' }] },
       { when: /set_config\('jit'/, rows: [] },
+      { when: /lock_timeout/, rows: [] },
+      { when: /import_run/, rows: [] },
+      { when: /array\['imports'/, rows: [] },
       { when: /with recursive near/, rows: [] },
       { when: /o\.request_id = /, rows: [{ id: PARTY, reverts: INVITATION, records: [] }] },
       ...Object.values(WRITES).map(({ fn }) => answering(fn, 'not_found')),
@@ -563,8 +602,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers fifty-one routes and five people', () => {
-    expect(cases).toHaveLength(255)
+  it('covers fifty-seven routes and five people', () => {
+    expect(cases).toHaveLength(285)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -574,6 +613,8 @@ describe('who gets through the gate', () => {
     const f = fixtureOf(person)
     const address = path
       .replace(':viewId', SAMPLE_VIEW)
+      .replace(':runId', INVITATION)
+      .replace(':part', '1')
       .replace(':type', SAMPLE_TYPE)
       .replace(':table', SAMPLE_RULES)
       .replace(':id', INVITATION)
