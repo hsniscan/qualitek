@@ -58,6 +58,22 @@ const table = {
   appliesTo: [label],
   form: TARIFF,
   layout: '3f9a0c71be24',
+  imports: {
+    entries: [
+      {
+        ...{ id: 'sample_file', label, mode: 'upsert', match: ['sample_no'] },
+        ...{ columns: { 'SAMPLE NO': 'sample_no', RESULT: 'k2.result' } },
+        ...{ submits: false, isNumbered: false },
+      },
+    ],
+    rights: { canCreate: false, canUpdate: true },
+    others: [
+      {
+        ...{ ...column, path: 'k2.result', type: 'choice', list: 'results' },
+        write: { field: 'checks.result', item: 'k2', required: false },
+      },
+    ],
+  },
   arrangement: { hidden: ['k1.result'], order: [], open: ['checks.k1'], dense: true },
 }
 
@@ -77,11 +93,17 @@ describe('a table', () => {
     ['whole', table],
     ['without what is only there when it is needed', { ...without('others'), waits: null }],
     ['without a column', { ...table, columns: [] }],
+    ['that no file is uploaded into', { ...table, imports: null }],
     ['that nothing is added to', { ...table, form: null }],
     ['with a form that says no sentence', { ...table, form: { ...TARIFF, sentence: null } }],
   ])('is read as it was sent: %s', async (_name, sent) => {
     const result = await read(sent)
     expect(result.ok ? result.data : result.error).toEqual(sent)
+  })
+
+  it('of a server from before has no entry for a file', async () => {
+    const result = await read(without('imports'))
+    expect(result.ok && result.data.imports).toBeNull()
   })
 
   it.each<[string, unknown]>([

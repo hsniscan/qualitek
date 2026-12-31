@@ -22,6 +22,8 @@ import type { Runs } from './readiness.ts'
 import type { Access, Permit } from './types.ts'
 import type { CompiledTable, SavedFilter, TableColumn } from './view-compile.ts'
 import type { ListOption } from './view-columns.ts'
+import { offeredImports } from './view-imports.ts'
+import type { OfferedImports } from './view-imports.ts'
 
 export interface ViewColumn {
   readonly path: string
@@ -69,6 +71,12 @@ export interface ViewCreate extends TableCreate {
   readonly label: Label
 }
 
+/** What the page uploads a file with (decision 0034 §1). */
+export interface ViewImports extends Pick<OfferedImports, 'entries' | 'rights'> {
+  /** What the entries name and the table does not show, as its columns are; the options are in `lists` too. */
+  readonly others: readonly ViewColumn[]
+}
+
 export interface ViewDefinition {
   readonly id: string
   readonly recordType: string
@@ -107,6 +115,8 @@ export interface ViewDefinition {
   readonly design?: true
   /** How a row is added under the table; left out when this person adds none (new-row.ts). */
   readonly create?: ViewCreate
+  /** Null: this person uploads nothing here, or the view has no entry for it; so in an archived project. */
+  readonly imports: ViewImports | null
 }
 
 /**
@@ -115,7 +125,7 @@ export interface ViewDefinition {
  * who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 24
+export const ANSWER_FORM = 25
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -149,6 +159,7 @@ interface Person {
   readonly putsRules?: boolean
   readonly deletes?: boolean
   readonly designs?: boolean
+  readonly uploads?: boolean
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -292,8 +303,17 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
   const filters = table.filters.filter((path) => known.get(path)?.filter === true)
   const used = new Set([...filters, ...sort.map(({ path }) => path)])
   const kept = others.filter(({ path }) => used.has(path))
+  const uploads =
+    person.uploads === true
+      ? offeredImports(person.access, table.recordType, table.imports, isShown)
+      : null
+  const inTable = new Set(columns.map(({ path }) => path))
+  const besides = shownColumns(
+    person,
+    uploads?.columns.filter(({ path }) => !inTable.has(path)) ?? [],
+  )
   // in the order of what the person sees: that of all columns would tell of a hidden one before them
-  const lists = new Set([...columns, ...kept].flatMap(({ list }) => list ?? []))
+  const lists = new Set([...columns, ...kept, ...besides].flatMap(({ list }) => list ?? []))
   const saved = table.saved.filter((one) => isOffered(person, one))
   const waits = waitsOf(person, table)
   const tellsTargets = waits === 'rules' || waits === 'standing'
@@ -319,6 +339,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     ...(person.deletes === true ? { bin: true } : {}),
     ...(person.designs === true ? { design: true } : {}),
     ...(newRow === null ? {} : { create: { label: table.recordLabel, ...newRow.create } }),
+    imports: uploads && { entries: uploads.entries, rights: uploads.rights, others: besides },
   }
 }
 
@@ -372,6 +393,9 @@ export function viewDefinition(
   const deletes = isWritten && access.record(table.recordType, 'delete') !== null
   // where a form is filled in instead, nobody could write into a column that no form has
   const designs = isTyped && access.manageRoles
-  const person: Person = { access, grant, runs, applied, writer, putsRules, deletes, designs }
+  const person: Person = {
+    ...{ access, grant, runs, applied, writer },
+    ...{ putsRules, deletes, designs, uploads: isWritten },
+  }
   return { view: definitionOf(person, table), grant }
 }

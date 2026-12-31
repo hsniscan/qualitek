@@ -1,0 +1,101 @@
+/**
+ * The entries a file is uploaded into a table with (decision 0034 §1, §6): read once per version, then told to one person
+ * as far as they see what the entry names. A path the definition does not have any more is as one that is closed.
+ */
+import type { JsonObject, JsonValue } from '@qualitek/definition'
+import { entries, get, isString, strings } from '@qualitek/definition/json'
+import { labelOf } from './column-names.ts'
+import type { Label } from './column-names.ts'
+import { importingAccess } from './import-rights.ts'
+import type { Access } from './types.ts'
+import type { TableColumn } from './view-compile.ts'
+
+const MODES = ['insert', 'update', 'upsert'] as const
+
+export interface ImportEntry {
+  readonly id: string
+  readonly label: Label
+  readonly mode: (typeof MODES)[number]
+  /** The fields a row finds its record by; whoever does not see all of them is not told of the entry. */
+  readonly match: readonly string[]
+  /** Heading of a file -> path; only of what the person sees. */
+  readonly columns: Readonly<Record<string, string>>
+  /** It sends the records to a step afterwards. */
+  readonly submits: boolean
+  /** The program gives a part of `match`: every upload would open each row anew. */
+  readonly isNumbered: boolean
+}
+
+/** Of one version, for nobody in particular. */
+export interface CompiledImports {
+  readonly entries: readonly ImportEntry[]
+  /** Every field the entries name, each once; those of the table too. */
+  readonly columns: readonly TableColumn[]
+}
+
+/** `resolve`: the columns of these paths, without those that are not there. */
+export function compileImports(
+  definition: JsonObject,
+  type: string,
+  view: JsonValue,
+  resolve: (paths: readonly string[]) => readonly TableColumn[],
+): CompiledImports {
+  const named = strings(get(view, 'imports')).flatMap((id) => {
+    const def = get(get(definition, 'imports'), id)
+    const mode = MODES.find((one) => one === get(def, 'mode'))
+    // a path of another type would name another field
+    if (def === undefined || mode === undefined || get(def, 'record_type') !== type) return []
+    const headings = entries(get(def, 'columns')).flatMap(([heading, path]) =>
+      isString(path) ? [[heading, path] as const] : [],
+    )
+    return [{ id, def, mode, headings, match: strings(get(def, 'match')) }]
+  })
+  const paths = named.flatMap(({ match, headings }) => [...match, ...headings.map(([, p]) => p)])
+  const columns = resolve([...new Set(paths)])
+  const counted = new Set(columns.filter((one) => one.type === 'sequence').map(({ path }) => path))
+  return {
+    entries: named.map(({ id, def, mode, headings, match }) => ({
+      ...{ id, label: labelOf(def), mode, match, columns: Object.fromEntries(headings) },
+      submits: get(def, 'submit_step') !== undefined,
+      isNumbered: match.some((path) => counted.has(path)),
+    })),
+    columns,
+  }
+}
+
+export interface OfferedImports {
+  readonly entries: readonly ImportEntry[]
+  /** By importingAccess: `import` together with this one in one permit. */
+  readonly rights: { readonly canCreate: boolean; readonly canUpdate: boolean }
+  /** What the entries that are offered name and the person sees. */
+  readonly columns: readonly TableColumn[]
+}
+
+/** `isShown`: of this person. Null: they upload nothing here, or there is no entry they are told of. */
+export function offeredImports(
+  access: Access,
+  type: string,
+  { entries: all, columns }: CompiledImports,
+  isShown: (column: TableColumn) => boolean,
+): OfferedImports | null {
+  if (all.length === 0 || access.record(type, 'import') === null) return null
+  const seen = new Map(columns.filter(isShown).map((column) => [column.path, column]))
+  const told = all
+    .filter(({ match }) => match.every((path) => seen.has(path)))
+    .map((entry) => ({
+      ...entry,
+      columns: Object.fromEntries(Object.entries(entry.columns).filter(([, p]) => seen.has(p))),
+    }))
+  if (told.length === 0) return null
+  const own = importingAccess(access, type)
+  // in the order of these entries: that of all would tell of one that is left out
+  const used = new Set(told.flatMap((entry) => [...entry.match, ...Object.values(entry.columns)]))
+  return {
+    entries: told,
+    rights: {
+      canCreate: own.record(type, 'create') !== null,
+      canUpdate: own.record(type, 'update') !== null,
+    },
+    columns: [...used].flatMap((path) => seen.get(path) ?? []),
+  }
+}

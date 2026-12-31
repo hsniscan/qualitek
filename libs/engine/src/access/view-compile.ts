@@ -19,6 +19,8 @@ import { fieldAtStep, typeAtEnd } from './path-type.ts'
 import type { Given } from './given.ts'
 import { groupColumns, listedColumns, optionsOf } from './view-columns.ts'
 import type { Listed, ListOption } from './view-columns.ts'
+import { compileImports } from './view-imports.ts'
+import type { CompiledImports } from './view-imports.ts'
 import { fieldNeeds, ruleTables } from './readiness.ts'
 import { sharedColumns } from './shared-columns.ts'
 import type { Needs } from './readiness.ts'
@@ -114,6 +116,8 @@ export interface CompiledTable {
   readonly newRow: NewRowRule
   /** The fields of the record a new one needs a value of that are no column. */
   readonly needed: readonly TableColumn[]
+  /** What a file is uploaded with. */
+  readonly imports: CompiledImports
   /** The parts its own filter leans on. */
   readonly needs: readonly Needs[]
   /** The records rules fill in from the rows of this table, with their names; null: no rule reads it. */
@@ -413,7 +417,16 @@ export function tableOf(ctx: Context, id: string, view: JsonValue): Made | null 
     .flatMap((path) => made({ path, summary: null }))
   const known = new Set([...columns, ...others].map(({ path }) => path))
   const needed = withNumber(ctx, type, neededFields(ctx, type, columns))
-  const lists = new Set([...columns, ...others, ...needed].flatMap(({ list }) => list ?? []))
+  const imports = compileImports(ctx.definition, type, view, (paths) =>
+    withNumber(
+      ctx,
+      type,
+      paths.flatMap((path) => made({ path, summary: null })),
+    ),
+  )
+  const lists = new Set(
+    [...columns, ...others, ...needed, ...imports.columns].flatMap(({ list }) => list ?? []),
+  )
   const where = get(view, 'where')
   const edit = get(view, 'edit')
   const { saved, unreadable } = savedFilters(ctx, type, view)
@@ -434,6 +447,7 @@ export function tableOf(ctx: Context, id: string, view: JsonValue): Made | null 
     isFiltered: where !== undefined,
     newRow: newRowRule(view),
     needed,
+    imports,
     needs: where === undefined ? [] : needsOf(fieldsAt(ctx, type, conditionPaths(where) ?? [])),
     appliesTo:
       ctx.tables.get(type)?.map((target) => ({

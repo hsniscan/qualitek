@@ -145,6 +145,7 @@ describe('a table', () => {
       newMember(app, harness().db, own, { roleKeys: [role], partyId })
     const inspector = await member('qc_inspector', main)
     const sub = await member('subcon_quality', subcontractor)
+    const engineer = await member('qc_engineer', main)
     const table = await tableOf(inspector, TABLE, own)
     const write = (of: TableView, path: string): unknown =>
       of.columns.find((column) => column.path === path)?.write
@@ -176,6 +177,18 @@ describe('a table', () => {
     })
     expect(write(theirs, 'company')).toBeUndefined()
     expect(theirs).not.toHaveProperty('create')
+    // a file is uploaded with the first entry that fits: a subcontractor opens no weld (decision 0034 §1)
+    expect(table.imports).toBeNull()
+    expect(theirs.imports?.entries.map(({ id }) => id)).toEqual([
+      ...['weld_log_import', 'subcon_weld_update'],
+    ])
+    expect(theirs.imports).toMatchObject({
+      rights: { canCreate: false, canUpdate: true },
+      others: [],
+    })
+    expect((await tableOf(engineer, TABLE, own)).imports?.rights).toEqual({
+      ...{ canCreate: true, canUpdate: true },
+    })
 
     await asOwner(harness().db, [
       [`update project set status = 'archived' where id = $1`, [own.projectId]],
@@ -184,6 +197,7 @@ describe('a table', () => {
     expect(kept.columns).toHaveLength(105)
     expect(kept.columns.filter((column) => column.write !== undefined)).toEqual([])
     expect(kept).not.toHaveProperty('create')
+    expect((await tableOf(sub, TABLE, own)).imports).toBeNull()
   })
 
   it.each([
