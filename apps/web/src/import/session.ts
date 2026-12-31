@@ -334,25 +334,34 @@ export function createImportSession({
       let run: ImportRunView = begun
       hasWritten = true
       const { rows } = await held().startWriting()
-      const first = run.opened + run.changed
+      // Whoever uploads is always told the numbers.
+      const first = (run.opened ?? 0) + (run.changed ?? 0)
       const total = first + rows
       let done = first
       let most: number = IMPORT_LIMITS.chunk.records
+      let renamed = 0
       set({ progress: { done, total }, written: null })
       for (;;) {
         const next = await held().nextChunk(person, total, most)
-        const { id, lastPart }: ImportRunView = run
-        const answer = await repeated(
-          () => client.writeChunk(projectId, id, lastPart + 1, next.text),
-          wait,
-        )
+        const id: string = run.id
+        const part: number = (run.lastPart ?? 0) + 1
+        const answer = await repeated(() => client.writeChunk(projectId, id, part, next.text), wait)
         if (!answer.ok) {
           const { code } = answer.error
           if (code === 'payload_too_large' && next.rows > 1) {
             most = Math.ceil(next.rows / 2)
             continue
           }
-          if (code === 'chunk_taken' || code === 'chunk_out_of_order') await readAgain(code)
+          if (code === 'id_taken' && renamed !== part) {
+            // Every asking makes new ids. Only where the part is not there, though: else the ids are its own.
+            const there = await repeated(() => client.run(projectId, id), wait)
+            if (there.ok && there.data.status === 'writing' && there.data.lastPart === part - 1) {
+              renamed = part
+              continue
+            }
+          }
+          if (code === 'id_taken' || code === 'chunk_taken' || code === 'chunk_out_of_order')
+            await readAgain(code)
           else ended(code)
           return
         }
@@ -391,16 +400,17 @@ export function createImportSession({
     act(UNDONE_FROM, async () => {
       if (state.run === null) return
       const answer = await checkUndo(tools, state.run.id)
-      if (!answer.ok) set({ reason: answer.error.code })
-      else if (!answer.data.ok) set({ reason: 'undo_refused', undo: null })
-      else set({ reason: null, undo: { ...answer.data, skipped: [] } })
+      const isRefused = answer.ok ? !answer.data.ok : answer.error.code === 'forbidden'
+      if (isRefused) set({ reason: 'undo_refused', undo: null })
+      else if (answer.ok) set({ reason: null, undo: { ...answer.data, skipped: [] } })
+      else set({ reason: answer.error.code, undo: null })
     })
   const undo = (): Promise<void> =>
     act(UNDONE_FROM, async () => {
       const { run, undo: asked, phase } = state
       if (run === null || asked === null) return
       const { changedSince } = asked
-      const total = run.lastPart
+      const total = run.lastPart ?? 0
       set({ phase: 'undoing', reason: null, progress: { done: 0, total } })
       const answer = await undoRun(tools, run, (undone) => {
         const progress = { done: total - (undone.run.nextUndo ?? 0), total }

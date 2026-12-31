@@ -223,9 +223,9 @@ export function fakeServer({
       ...run,
       ...{ lastPart: part, nextUndo: part, planned: body.planned },
       status: body.last ? 'done' : 'writing',
-      opened: run.opened + made.length,
-      changed: run.changed + written.length - made.length,
-      refused: run.refused + refused.length,
+      opened: (run.opened ?? 0) + made.length,
+      changed: (run.changed ?? 0) + written.length - made.length,
+      refused: (run.refused ?? 0) + refused.length,
     }
     const data = {
       ...{ part, replayed: false, written, unchanged: [], refused, kept: [], proposed: 0, run },
