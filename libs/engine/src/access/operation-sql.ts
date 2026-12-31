@@ -19,6 +19,8 @@ import type { Access, PeopleLevel } from './types.ts'
 
 /** `revert` is asked apart: what it undoes decides. */
 const RECORD_KINDS = ['edit', 'bulk_edit', 'import', 'rule_apply']
+/** Those that write many records at once: the list of the page has them alone (decision 0029 §6). */
+const BULK_KINDS = ['bulk_edit', 'import', 'rule_apply']
 
 export interface Viewer {
   readonly access: Access
@@ -67,13 +69,25 @@ export const hasTarget = (target: Stage['target']): Condition =>
 export const isTold = ({ told, target }: Stage, operation: Fragment): Condition =>
   sql<boolean>`exists (select 1 ${told(operation)} and ${hasTarget(target)})`
 
-/** An operation on the definition is undone on the screen of the roles, and what it is about decides who sees it. */
-export const undoesDefinition = (alias: string, at: InProject): Condition => {
+const undoesOneOf = (alias: string, kinds: readonly string[], at: InProject): Condition => {
   const o = sql.id(alias)
   return sql<boolean>`(${o}.kind = 'revert' and exists (
     select 1 from operation b
-     where b.id = ${o}.reverts_operation_id and ${inProject('b', at)} and b.kind = 'definition_change'))`
+     where b.id = ${o}.reverts_operation_id and ${inProject('b', at)} and b.kind = any(${[...kinds]}::text[])))`
 }
+
+/** An operation on the definition is undone on the screen of the roles, and what it is about decides who sees it. */
+export const undoesDefinition = (alias: string, at: InProject): Condition =>
+  undoesOneOf(alias, ['definition_change'], at)
+
+/** An import, or the undoing of one. It is undone part by part, and what was undone is not done again (0034 §2). */
+export const isOfImport = (alias: string, at: InProject): Condition =>
+  sql<boolean>`(${sql.id(alias)}.kind = 'import' or ${undoesOneOf(alias, ['import'], at)})`
+
+/** An operation on many records at once, or the undoing of one. */
+export const isBulk = (alias: string, at: InProject): Condition =>
+  sql<boolean>`(${sql.id(alias)}.kind = any(${[...BULK_KINDS]}::text[])
+    or ${undoesOneOf(alias, BULK_KINDS, at)})`
 
 /** The operations of this alias the person sees; `changed` is asked of those on records only. */
 export function shown(
@@ -114,7 +128,7 @@ export const counted = (
          (select back.id from operation back
            where back.id = p.reverts_operation_id and ${inProject('back', at)}
              and ${shown(viewer, 'back', isTold(stage, sql`back.id`), at)}) as reverts_shown,
-         ${undoesDefinition('p', at)} as of_definition,
+         ${undoesDefinition('p', at)} as of_definition, ${isOfImport('p', at)} as of_import,
          exists (select 1 from operation u where u.reverts_operation_id = p.id and ${inProject('u', at)}) as undone,
          (select count(*)::int from (
             select c.record_id, bool_or(c.link_id is null) as plain,

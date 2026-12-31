@@ -229,7 +229,10 @@ export function toldByHand(
         o.kind === 'membership' ? person.seesPeople : isDefinition ? definition : records > 0
       if (!isShown) return null
       const isNamed = everybody || o.actor === person.userId || o.party === person.me
-      const isFixed = isDefinition || o.kind === 'membership'
+      // an import goes back part by part, and its upload says when it is gone (decision 0034, contract §2)
+      const isImport =
+        o.kind === 'import' || (o.reverts !== undefined && kindOf.get(o.reverts) === 'import')
+      const isFixed = isDefinition || isImport || o.kind === 'membership'
       return {
         ...{ id: o.id, records, actor: isNamed ? o.actor : 'other' },
         state: isFixed ? 'not_revertible' : undone.has(o.id) ? 'reverted' : 'open',

@@ -16,6 +16,8 @@ import { changeFilter, targetFilter } from './change-filter.ts'
 import {
   changesOf,
   counted,
+  isBulk,
+  isOfImport,
   isTold,
   operations,
   shown,
@@ -64,9 +66,14 @@ export interface OperationPage {
   readonly limit: number
   /** The id of the last operation of the page before. */
   readonly before?: string | undefined
+  /** Only what was written into many records at once, and its undoing: without the writing of single cells. */
+  readonly bulk?: boolean | undefined
 }
 
-/** `not_revertible`: on people or on the definition, which are taken back elsewhere or not at all. */
+/**
+ * `not_revertible`: on people or on the definition, which are taken back elsewhere or not at all; and an import with
+ * its undoing. That one was undone is said by its upload alone: half undone, it has a `revert` as well (0034 §2).
+ */
 export type OperationState = 'open' | 'reverted' | 'not_revertible'
 
 export interface ListedOperation {
@@ -97,6 +104,7 @@ interface OperationRow {
   readonly reverts_shown: string | null
   readonly detail: unknown
   readonly of_definition: boolean
+  readonly of_import: boolean
   readonly undone: boolean
   readonly closed: boolean
   readonly record_count: number
@@ -105,6 +113,10 @@ interface OperationRow {
 
 const older = (than: string | undefined): Condition =>
   than === undefined ? sql<boolean>`true` : sql<boolean>`o.id < ${than}::uuid`
+
+/** The operations `o` the page is taken from. */
+const inPage = ({ before, bulk }: Omit<OperationPage, 'limit'>, at: InProject): Condition =>
+  bulk === true ? both(older(before), isBulk('o', at)) : older(before)
 
 /** Each change is asked with the record `x` it is about, from the record outwards. */
 function asked({ access }: Viewer, keys: readonly string[], at: InProject): Stage {
@@ -122,14 +134,14 @@ function asked({ access }: Viewer, keys: readonly string[], at: InProject): Stag
 /** The newest operations, back to `since`. */
 function newest(
   viewer: OperationViewer,
-  { limit, before }: OperationPage,
+  { limit, ...page }: OperationPage,
   { since, keys }: { readonly since: string; readonly keys: readonly string[] },
   at: InProject,
 ): Fragment {
   const stage = asked(viewer, keys, at)
-  const range = both(older(before), sql<boolean>`o.id >= ${since}::uuid`)
-  const page = operations(both(range, shown(viewer, 'o', isTold(stage, sql`o.id`), at)), limit, at)
-  return counted(page, viewer, stage, at)
+  const range = both(inPage(page, at), sql<boolean>`o.id >= ${since}::uuid`)
+  const told = both(range, shown(viewer, 'o', isTold(stage, sql`o.id`), at))
+  return counted(operations(told, limit, at), viewer, stage, at)
 }
 
 /**
@@ -138,13 +150,13 @@ function newest(
  */
 function rest(
   viewer: OperationViewer,
-  { limit, before }: OperationPage,
+  { limit, ...asking }: OperationPage,
   { keys, limits }: { readonly keys: readonly string[]; readonly limits: Limits },
   at: InProject,
 ): Fragment {
   const sets = operationSets(viewer.access, { keys, limits }, at)
   const arm = (gate: readonly Condition[], changed: Condition): Fragment =>
-    operations(both(...gate, older(before), shown(viewer, 'o', changed, at)), limit, at)
+    operations(both(...gate, inPage(asking, at), shown(viewer, 'o', changed, at)), limit, at)
   if (sets === null)
     return counted(arm([], NEVER), viewer, { told: NOTHING, target: () => NEVER }, at)
   const { queries, isSmall, fetched, stage } = sets
@@ -171,15 +183,16 @@ interface Newest {
 /** Walks from the newest operation and stops at the first with which there are too many changes to ask. */
 async function newestOf(
   tx: ScopedDb,
-  before: string | undefined,
+  { before, bulk }: OperationPage,
   { oneByOne, changes: most }: Limits,
   at: InProject,
 ): Promise<Newest> {
+  const kinds = inPage({ bulk }, at)
   const step = (than: Condition): Fragment => sql`
     select o.id, (select count(*) from (
                     select 1 from record_change c where ${inProject('c', at)} and c.operation_id = o.id
                      limit ${most + 1}) c) as changes
-      from (select o.id from operation o where ${inProject('o', at)} and ${than} order by o.id desc limit 1) o`
+      from (select o.id from operation o where ${both(inProject('o', at), than, kinds)} order by o.id desc limit 1) o`
   const rows = await rowsOf<{ id: string; fits: boolean }>(
     tx,
     sql`with recursive near (n, id, changes) as (
@@ -197,8 +210,9 @@ async function newestOf(
   }
 }
 
-function stateOf({ kind, of_definition, undone }: OperationRow): OperationState {
-  if (kind === 'membership' || kind === 'definition_change' || of_definition)
+type Stated = Pick<OperationRow, 'kind' | 'of_definition' | 'of_import' | 'undone'>
+function stateOf({ kind, of_definition, of_import, undone }: Stated): OperationState {
+  if (kind === 'membership' || kind === 'definition_change' || of_definition || of_import)
     return 'not_revertible'
   return undone ? 'reverted' : 'open'
 }
@@ -237,13 +251,13 @@ export async function askOperations(
   // Compiling these large statements takes longer than running them; ends with the transaction.
   await sql`select pg_catalog.set_config('jit', 'off', true)`.execute(tx)
   const keys = toldKeys(viewer.access)
-  const { since, hasOlder } = await newestOf(tx, page.before, limits, at)
+  const { since, hasOlder } = await newestOf(tx, page, limits, at)
   const found =
     since === null ? [] : await rowsOf<OperationRow>(tx, newest(viewer, page, { since, keys }, at))
   const give = listed(actorFor({ ...viewer, seesPeople: viewer.people !== null }))
   const limit = page.limit - found.length
   if (!hasOlder || limit <= 0) return found.map(give)
-  const next = { limit, before: since ?? page.before }
+  const next = { ...page, limit, before: since ?? page.before }
   const more = await rowsOf<OperationRow>(tx, rest(viewer, next, { keys, limits }, at))
   return [...found, ...more].map(give)
 }
@@ -283,6 +297,7 @@ export async function findOperation(
   const [row] = await rowsOf<OperationRow>(
     tx,
     sql`select o.kind, o.actor_id, o.record_count, ${undoesDefinition('o', at)} as of_definition,
+               ${isOfImport('o', at)} as of_import,
                exists (select 1 from operation u where u.reverts_operation_id = o.id and ${inProject('u', at)}) as undone
           from operation o where o.id = ${id}::uuid and ${inProject('o', at)} and (${isShown} or ${isUndone})`,
   )
