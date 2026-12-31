@@ -89,6 +89,8 @@ export type { ChunkAsked, ChunkWritten } from './records/import/write.ts'
 export { checkUndoRun, undoRun } from './records/import/undo.ts'
 export type { PartUndone, UndoChecked } from './records/import/undo.ts'
 export { importingAccess } from './access/import-rights.ts'
+export { compareRows } from './records/import/compare.ts'
+export type { Compared, CompareAsked, CompareParts } from './records/import/compare.ts'
 export { IMPORT_LIMITS } from './records/model/import-limits.ts'
 
 export const LIBRARY_NAME = '@qualitek/engine'

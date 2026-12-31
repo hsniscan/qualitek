@@ -1,0 +1,209 @@
+/** One row of a file beside the record it is, cell by cell (decision 0034 §3, §4a, §7). Pure. */
+import type { JsonObject, JsonValue } from '@qualitek/definition'
+import { isObject } from '@qualitek/definition/json'
+import type { Access } from '../../access/types.ts'
+import { checkUpdate } from '../../access/write.ts'
+import { plainNumber } from '../model/numbers.ts'
+import { ownField } from '../model/paths.ts'
+import type { FoundField } from '../model/paths.ts'
+import type { LinkField, RecordModel } from '../model/types.ts'
+import { mayHoldText, textsOf, textToKeep } from '../model/texts.ts'
+import { checkValue, isEmpty, sameValue } from '../model/values.ts'
+import type { Standing } from '../write/standing.ts'
+import type { RecordWriter } from '../write/writer.ts'
+import type { FileRow } from './compare-rows.ts'
+import type { Cell, ChangedCell, ImportFieldError, MayReplace, Side } from './contract.ts'
+
+/** Whether the person sees the field on any record. */
+export const seesPath = (access: Access, type: string, path: string): boolean =>
+  access.record(type, 'read')?.permits.some(({ visible }) => visible.has(path)) === true
+
+/** What a cell says once its links are looked up and its value is read. */
+export type Said =
+  | { readonly is: 'empty' }
+  | { readonly is: 'value'; readonly value: JsonValue }
+  /** `keep`: as it is kept; null: not even as a text. */
+  | { readonly is: 'text'; readonly text: string; readonly keep: string | null }
+  | { readonly is: 'many'; readonly text: string }
+  | { readonly is: 'wrong'; readonly error: ImportFieldError }
+
+const rawText = (value: JsonValue): string => {
+  if (typeof value === 'string') return value
+  return typeof value === 'number' ? plainNumber(value) : JSON.stringify(value)
+}
+
+export const groupHas = (model: RecordModel, item: string): string | null =>
+  [...model.fields].find(([, field]) => field.type === 'group' && field.items.has(item))?.[0] ??
+  null
+
+/** What stands in a field that is no link. */
+export function storedAt(
+  model: RecordModel,
+  data: JsonObject,
+  path: string,
+  { item }: FoundField,
+): JsonValue | undefined {
+  if (item === null) return data[path]
+  const group = data[groupHas(model, item) ?? '']
+  const parts = isObject(group) ? group[item] : undefined
+  return isObject(parts) ? parts[path.slice(item.length + 1)] : undefined
+}
+
+export function saidBy(
+  model: RecordModel,
+  row: FileRow,
+  path: string,
+  cell: Cell,
+  now: JsonValue | undefined,
+): Said {
+  const found = ownField(model, path)
+  if (found === null) return { is: 'wrong', error: { path, code: 'unknown_field' } }
+  const { field } = found
+  const unfit = (text: string): Said => ({
+    ...{ is: 'text', text },
+    keep: mayHoldText(model, path) ? textToKeep(text) : null,
+  })
+  if ('text' in cell) return unfit(cell.text)
+  if (field.type === 'link' || field.type === 'party') {
+    const [id, many, lost] = [row.links.get(path), row.many.get(path), row.lost.get(path)]
+    if (id !== undefined) return { is: 'value', value: id }
+    if (many !== undefined) return { is: 'many', text: many.text }
+    const code = field.type === 'link' ? 'link_not_found' : 'party_unknown'
+    if (lost === null || (lost !== undefined && field.type === 'party'))
+      return { is: 'wrong', error: { path, code } }
+    return lost === undefined ? { is: 'empty' } : unfit(lost)
+  }
+  if ('ref' in cell) return { is: 'wrong', error: { path, code: 'wrong_type' } }
+  if (isEmpty(cell.value)) return { is: 'empty' }
+  if (field.type === 'closed') return { is: 'value', value: cell.value }
+  if (field.type === 'table' || field.type === 'group')
+    return { is: 'wrong', error: { path, code: 'not_supported' } }
+  const read = checkValue(field, cell.value, now)
+  if ('code' in read) return unfit(rawText(cell.value))
+  return read.value === null ? { is: 'empty' } : { is: 'value', value: read.value }
+}
+
+export interface RowNow {
+  readonly model: RecordModel
+  readonly standing: Standing
+  readonly mayReplace: MayReplace
+  /** The record was found by its number of today: the parts of it say the same, however they are written. */
+  readonly byNumber: boolean
+}
+export interface CellsCompared {
+  readonly cells: readonly Omit<ChangedCell, 'changedSince'>[]
+  readonly locked: readonly string[]
+  readonly kept: readonly { readonly path: string; readonly text: string }[]
+  readonly texts: Readonly<Record<string, string>>
+  readonly wrong: readonly ImportFieldError[]
+  /** Something is written otherwise, and the person may not change the record at all. */
+  readonly isShut: boolean
+}
+
+interface Place {
+  readonly value: JsonValue | null
+  /** A link the person does not see. */
+  readonly isHidden: boolean
+}
+
+function linkedAt(
+  { links }: Standing,
+  name: string,
+  field: LinkField,
+  index: number | null,
+): Place {
+  const all = (links ?? []).filter((link) => link.field === name)
+  const here = index === null ? all : all.filter(({ position }) => position === index)
+  const seen = here.filter(({ isSeen }) => isSeen).map(({ target }) => target)
+  const isHidden = seen.length < here.length
+  if (field.many && index === null)
+    return { value: seen.length === 0 ? null : seen, isHidden: false }
+  return { value: seen[0] ?? null, isHidden }
+}
+
+const isThere = (now: JsonValue | null, next: JsonValue): boolean =>
+  sameValue(now, next) || (Array.isArray(now) && now.includes(next))
+
+export function compareCells(
+  { access }: RecordWriter,
+  row: FileRow,
+  { model, standing, mayReplace, byNumber }: RowNow,
+): CellsCompared {
+  const { data, view, targets } = standing
+  const cells: Omit<ChangedCell, 'changedSince'>[] = []
+  const locked: string[] = []
+  const kept: { path: string; text: string }[] = []
+  const texts: Record<string, string> = {}
+  const wrong: ImportFieldError[] = []
+  let isShut = false
+  const inKey = new Set(model.key.map(({ field }) => field))
+  const textsNow = textsOf(data)
+  for (const [path, cell] of row.cells) {
+    if (row.stoodIn.has(path) || (byNumber && inKey.has(path))) continue
+    const found = ownField(model, path)
+    // closed to the person on every record: answered as no field at all
+    if (found === null || !seesPath(access, model.id, found.field.path)) {
+      wrong.push({ path, code: 'unknown_field' })
+      continue
+    }
+    const { field, index } = found
+    // seen on other records: that it is closed here is said whatever stands there
+    if (!view.shows(field.path)) {
+      locked.push(path)
+      continue
+    }
+    const place: Place =
+      field.type === 'link'
+        ? linkedAt(standing, found.item === null ? field.path : path, field, index)
+        : { value: storedAt(model, data, path, found) ?? null, isHidden: false }
+    const said = saidBy(model, row, path, cell, place.value ?? undefined)
+    if (said.is === 'empty') continue
+    if (said.is === 'wrong') {
+      wrong.push(said.error)
+      continue
+    }
+    const text = textsNow[path]
+    const now: Side =
+      place.value !== null ? { value: place.value } : text === undefined ? null : { text }
+    if (said.is === 'many') {
+      const ids = row.many.get(path)?.ids ?? []
+      // it is one of them already: there is nothing to ask
+      if (typeof place.value === 'string' && ids.includes(place.value)) row.many.delete(path)
+      continue
+    }
+    let next: Side
+    if (said.is === 'text') {
+      if (said.keep === null || place.value !== null || place.isHidden) {
+        kept.push({ path, text: said.text })
+        continue
+      }
+      if (text === said.keep) continue
+      next = { text: said.keep }
+    } else {
+      if (place.value !== null && isThere(place.value, said.value)) continue
+      if (place.isHidden) {
+        locked.push(path)
+        continue
+      }
+      next = { value: said.value }
+    }
+    const asked = 'value' in next ? next.value : null
+    const rights =
+      targets.update === null
+        ? null
+        : checkUpdate(access, model.id, targets.update, { [field.path]: asked })
+    if (rights === null || (!rights.ok && rights.code === 'forbidden')) isShut = true
+    const isFull = place.value !== null && !(field.type === 'link' && field.many && index === null)
+    const mayWrite =
+      field.type !== 'closed' &&
+      rights?.ok === true &&
+      (!isFull || mayReplace(access, model.id, field.path))
+    if (!mayWrite) {
+      locked.push(path)
+      continue
+    }
+    if ('text' in next) texts[path] = next.text
+    cells.push({ path, now, next, wasEmpty: now === null, approval: null })
+  }
+  return { cells, locked, kept, texts, wrong, isShut }
+}
