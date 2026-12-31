@@ -37,6 +37,8 @@ export const IMPORT_DEFINITION: JsonObject = change(
         ...{ crate_no: f('text', { required: true }), owner: f('party') },
         ...{ words: f('text'), note: f('text'), shelf: f('link', { to: 'box' }) },
         inside: f('link', { to: 'crate' }),
+        packed: f('date'),
+        size: f('number'),
       },
     },
   },
@@ -64,6 +66,10 @@ export const IMPORT_DEFINITION: JsonObject = change(
       party_scope: 'own',
       records: { crate: ['read', 'update', 'import'], box: ['read'] },
     }),
+  },
+  {
+    at: ['roles', 'blind_loader'],
+    set: role({ records: { crate: every, box: ['read'] }, hidden_fields: { crate: ['packed'] } }),
   },
   { at: ['roles', 'half_import'], set: role({ records: { crate: ['read', 'import'] } }) },
   {

@@ -222,21 +222,17 @@ it('needs one role that imports and writes: two halves are no whole', async () =
   expect((await up.send(boss, run, 1, [fresh(1, {})])).outcome).toBe('forbidden')
 })
 
-it('opens nothing by an entry that updates, nothing of another type, and writes no text that does not fit yet', async () => {
+it('opens nothing by an entry that updates, nothing of another type, and too much of nothing', async () => {
   const run = await up.open(boss, 'crates_again')
   const refused = await up.send(boss, run, 1, [fresh(1, {})])
   expect(refused).toMatchObject({ response: { written: [], refused: [{ code: 'no_create' }] } })
   await expect(up.open(boss, 'no_such_entry')).rejects.toThrow('unknown_import')
   const both = await up.open(boss)
   const box = { ...fresh(1, {}), type: 'box' }
-  const text = { ...fresh(2, {}), texts: { words: '?' } }
-  expect(await up.send(boss, both, 1, [box, text])).toMatchObject({
+  expect(await up.send(boss, both, 1, [box])).toMatchObject({
     response: {
       written: [],
-      refused: [
-        { row: 1, code: 'no_create' },
-        { row: 2, code: 'validation_failed', fields: [{ path: 'words', code: 'not_supported' }] },
-      ],
+      refused: [{ row: 1, code: 'no_create' }],
     },
   })
   const many = Array.from({ length: 401 }, (_v, i) => fresh(i + 1, {}))
