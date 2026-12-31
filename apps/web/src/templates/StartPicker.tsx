@@ -64,9 +64,9 @@ export function StartPicker(props: StartPickerProps): ReactElement {
         />
       ) : loaded.kind === 'ready' ? (
         <TemplateField {...props} list={loaded.data} />
-      ) : (
+      ) : loaded.kind === 'loading' ? (
         <Placeholder t={t} className="templates-placeholder" />
-      )}
+      ) : null}
     </>
   )
 }

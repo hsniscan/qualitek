@@ -185,6 +185,30 @@ describe('a template that was not applied', () => {
     expect(said()).toBe(tr.template_applied)
   })
 
+  it('stays chosen when the templates cannot be read, and is sent once they are', async () => {
+    const api = await open(NEW_PROJECT, { [APPLY]: networkDown })
+    api.routes.set(OF_ACCOUNT, networkDown)
+    await create(api, ok(pendingAnswer()))
+    expect(document.body.textContent).toContain(tr.templates_unread)
+    expect(radio('template').checked).toBe(true)
+    expect(packageBoxes()).toBe(0)
+    expect(button(tr.template_apply).disabled).toBe(true)
+    await submit(form())
+    expect(api.calledWith(INSTALL)).toHaveLength(0)
+    // The packages are there for whoever chooses them, and the way back too.
+    await click(radio('packages'))
+    expect(packageBoxes()).toBe(3)
+    expect(button(tr.install_submit).disabled).toBe(false)
+    await click(radio('template'))
+    api.routes.set(OF_ACCOUNT, ONE)
+    await click(button(tr.retry))
+    expect(select(tr.template_label).value).toBe(TEMPLATE_1)
+    api.routes.set(APPLY, done)
+    await click(button(tr.template_apply))
+    const [lost, again] = bodies(api, APPLY)
+    expect(again).toEqual(lost)
+  })
+
   it('was applied after all when only its answer was lost', async () => {
     const api = await open(NEW_PROJECT, { [APPLY]: networkDown })
     await create(api, (body) =>
@@ -234,6 +258,18 @@ describe('a project that waits for its setup', () => {
     expect(alertText()).toBe(tr.error_template_gone)
     expect(select(tr.template_label).options).toHaveLength(2)
     expect(select(tr.template_label).value).toBe('')
+  })
+
+  it('does not choose another one in place of the only one, which was chosen by itself', async () => {
+    const api = await open(PAGE, { [APPLY]: fail(409, 'template_gone') })
+    await click(radio('template'))
+    expect(select(tr.template_label).value).toBe(TEMPLATE_1)
+    api.routes.set(OF_ACCOUNT, ok({ templates: [secondTemplate] }))
+    await click(button(tr.template_apply))
+    expect(alertText()).toBe(tr.error_template_gone)
+    expect(select(tr.template_label).value).toBe('')
+    await click(button(tr.template_apply))
+    expect(api.calledWith(APPLY)).toHaveLength(1)
   })
 
   it('does not ask for the templates where nothing can be chosen', async () => {
