@@ -273,6 +273,13 @@ class Planter {
   readonly #guards: Guard[] = []
   /** Cells of what came along, which stand empty while that is looked up once more. */
   readonly #blank = new Set<string>()
+  /** By row: which plot is known to be in it last. */
+  readonly #plots = new Map<string, unknown>()
+  /**
+   * By row: the height that came along with a plot of which only the id was known, until they typed a plot over it. It
+   * goes until that one is known, and stands there again if it was the same (goes-with.ts, drafts.ts).
+   */
+  readonly #heights = new Map<string, { readonly text: string; readonly plot: string }>()
   /** What the server has seen that must not be. */
   readonly #wrong: string[] = []
 
@@ -754,6 +761,28 @@ class Planter {
     if (!isOwn) this.#turns.delete(cell)
     else if (turns.at(-1) !== text) this.#turns.set(cell, isUndone ? [text] : [...turns, text])
   }
+  /** Before `#noteUnder`: what stood in the plot until its box was opened is still known then. */
+  #noteHeight(row: string | null, now: Screen): void {
+    const { cellAt } = this.#woods.writes.seen()
+    const [was, is] = [this.#before.get(row ?? '')?.Boy, now.get(row ?? '')?.Boy]
+    if (row !== null && is !== undefined) {
+      const isUnnamed = this.#under.get(`${row} Bölge`)?.text === UNNAMED
+      const isTyped = cellAt(row, { field: 'plot_of' })?.value === undefined
+      const plot = labelIn('plot_of', this.#plots.get(row))
+      if (is.text !== '') this.#heights.delete(row)
+      else if (was?.isCarried === true && was.text !== '' && isUnnamed && isTyped)
+        this.#heights.set(row, { text: was.text, plot })
+    }
+    for (const id of now.keys()) {
+      const value = cellAt(id, { field: 'plot_of' })?.value
+      if (typeof value === 'string') this.#plots.set(id, value)
+    }
+  }
+  /** The plot they have typed is the one that was there: what came along with it is there again, and nothing else. */
+  #isSamePlot(id: string, height: string, plot: string): boolean {
+    const gone = this.#heights.get(id)
+    return gone !== undefined && gone.text === height && gone.plot === plot
+  }
   #noteUnder(now: Screen): void {
     const before = new Map(this.#under)
     this.#under.clear()
@@ -772,6 +801,7 @@ class Planter {
     const now = this.#screen()
     const done = row === null ? undefined : now.get(row)
     if (row !== null && done !== undefined) this.#meant.set(row, done)
+    this.#noteHeight(row, now)
     this.#noteUnder(now)
     const { opened, sent } = this.#woods
     const laterOf = (id: string, at: number): typeof sent =>
@@ -922,6 +952,8 @@ class Planter {
       if (name === 'Boy' && tall !== null) this.counts.over += 1
       // Seen while it was looked up once more.
       if (said === '' && this.#blank.has(`${id} ${name}`)) continue
+      const plot = textOf('Bölge', values['plot_of'])
+      if (name === 'Boy' && said === '' && this.#isSamePlot(id, sentText, plot)) continue
       if (said !== sentText)
         this.#fail(
           `${id} was meant with ${name} ${said}, and opened with ${JSON.stringify(values)}`,
@@ -947,6 +979,8 @@ class Planter {
         if (this.#isGone(name) && !this.#typed.has(`${id} ${name}`)) continue
         const isByRule = this.#isByRule(name, texts) && !this.#typed.has(`${id} ${name}`)
         if (name === 'Boy' && this.#isGiven(id, is, texts)) continue
+        if (name === 'Boy' && texts[0] === '' && this.#isSamePlot(id, is.Boy.text, is.Bölge.text))
+          continue
         // Read again, the table looks up once more what only came along: nothing stands there until it is known.
         const isLookedUp = was[name].isCarried && is[name].text === ''
         if (this.#rollPlaces !== null && isLookedUp) this.#blank.add(`${id} ${name}`)
