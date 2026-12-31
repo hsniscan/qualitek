@@ -1106,3 +1106,42 @@ it('the rights changed, and the answer was lost: what somebody else has written 
     [['r1', 'cell', 'MINE']],
   ])
 })
+
+// Decision 0029, section 1: a press never passes over the last that was done.
+describe('the last that was done, whatever was tried again or left meanwhile', () => {
+  it('what is left out of a row on its way does not make the rest of the row newer', async () => {
+    const one = await held({ day: 'D0' })
+    one.store.create({ view: VIEW, record: 'n1' }, [{ spot: SPOTS.size, text: 'S1', value: 'S1' }])
+    const opening = one.last()
+    one.store.write({ view: VIEW, record: 'n1', spot: SPOTS.heat }, { text: 'H1', value: 'H1' })
+    one.write('r2', 'heat', 'H2')
+    one.store.refuse({ view: VIEW, record: 'n1', spot: SPOTS.day }, 'soon', {
+      code: 'invalid_date',
+    })
+    one.store.drop(one.store.seen().problems[0]?.id ?? '')
+    await opening.answer()
+    for (const call of one.calls) if (call !== opening) await call.answer()
+    expect(one.store.seen()).toMatchObject({ unsaved: 0 })
+    undo(one)
+    expect(one.store.seen().undoIn(VIEW.id).question).toBeNull()
+    expect(one.lastUndo().record?.id).toBe('r2')
+  })
+
+  it('a write typed over in another table and tried again there is a step of that table', async () => {
+    const one = await held({ day: 'D0' })
+    one.write('r1', 'size', 'S1')
+    const first = one.last()
+    one.write('r1', 'day', 'D1')
+    one.write('r2', 'day', 'D8', OTHER_VIEW)
+    await one.last().answer()
+    one.write('r1', 'day', 'D2', OTHER_VIEW)
+    expect(one.store.seen().undoIn(OTHER_VIEW.id).canUndo).toBe(true)
+    await first.answer()
+    await one.last().answer(failure('validation_failed'))
+    one.store.retry(firstOf(one.store))
+    await one.last().answer()
+    expect([stored(one.server, 'r1', 'day'), stored(one.server, 'r2', 'day')]).toEqual(['D2', 'D8'])
+    one.store.undo(OTHER_VIEW)
+    expect(one.lastUndo().record?.id).toBe('r1')
+  })
+})
