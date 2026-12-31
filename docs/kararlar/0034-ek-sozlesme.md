@@ -117,7 +117,7 @@ export interface UndoResponse {
 3. **Sıra ve kilit.** Projenin sırası (paylaşımlı), `import_run` satırı (`for no key update`), işlem satırı, kayıtlar. Parça `import_run` satırını `nowait` alır, alamazsa 503. Geri alma en çok `undoWaitMs` bekler (`lock_timeout`): karar 0018'in "bağlantı tutarak beklenmez" kuralının tek istisnası budur. Kilitten sonra `status` sorulur: parça yalnız `writing` iken yazılır.
 4. **İşlemi ilk yazan parça açar.** `operation_id` boşsa `openOperation`, doluysa `resumeOperation`. Kişi, `actor_party_id` ve `definition_version_id` her parçada `import_run` satırıyla karşılaştırılır; ilk parçaları bütünüyle reddedilen yükleme de böyle denetlenir.
 5. **Yineleme.** Özet, istemcinin gönderdiği ham gövdenin SHA-256 değeridir ve sunucuda hesaplanır. `(runId, part)` yazılmış ve özet aynıysa saklı cevap (`replayed: true`), farklıysa `chunk_taken`; `part` sıradaki değilse `chunk_out_of_order`.
-6. **Sayılar.** `opened`, `changed`, `refused`, `texts` parça satırlarının toplamıdır, parçayla aynı veri tabanı işleminde yazılır. `last: true` durumu `done` yapar; yazılacak satır kalmadıysa boş `rows` ile gönderilir. `first_seq` ve `last_seq` hiç değişiklik yazmayan parçada boştur; onun geri alınması yalnız `undone_at` doldurur. Aralığı yazıcı vermez: 8-1b aynı veri tabanı işleminde `operation_id` ve `seq >` önceki son değer ile okur.
+6. **Sayılar.** `opened`, `changed`, `refused`, `texts` parça satırlarının toplamıdır, parçayla aynı veri tabanı işleminde yazılır. `last: true` durumu `done` yapar; yazılacak satır kalmadıysa boş `rows` ile gönderilir. `first_seq` ve `last_seq` hiç değişiklik yazmayan parçada boştur; onun geri alınması yalnız `undone_at` doldurur. `texts` yazılan kayıtlara gönderilen metinlerin sayısından `kept` çıkarılarak bulunur; parçanınki saklı cevabın yanında durur (`import_chunk.reply`), cevapta yalnız yüklemenin toplamı (`run.texts`) vardır. Aralığı yazıcı vermez: 8-1b aynı veri tabanı işleminde `operation_id` ve `seq >` önceki son değer ile okur.
 7. **Geri alınan parça** `part` ile adlanır ve **önce o sorulur:** geri alınmışsa ve `undone_by` isteyen kişiyse, yükleme `undone` olsa da saklı cevap (`import_chunk.undo_reply`) döner. **Başka kişiye** `skipped` boş, `replayed: true` döner: saklı cevap, geri alanın görebildiği kayıt ve alan adlarını taşır. Yükleme `undone` iken geri alınmamış parça istenirse ve `undo/check` için `already_undone`; başka parça sıradaysa `chunk_out_of_order`. İlk istek durumu `undoing`, son parça `undone` yapar. Hiç parçası olmayan yükleme `part: 0` ile doğrudan `undone` olur.
 8. **"Geri alındı" yalnız `import_run.status = 'undone'` demektir;** `revert` işleminin varlığından okunmaz. Hedefi `import` olan `revert` işlemi geri alınamaz.
 9. **Yer.** `atOnce` parça, geri alma ve karşılaştırma için ayrı ayrı 1'dir; parça ve geri alma `BATCH_SLOTS` içinden geçer (`inAll`).
@@ -264,7 +264,7 @@ export function textKeyOf(model: RecordModel, place: TextPlace): string | null
 export function textToKeep(raw: string): string | null
 ```
 
-- Bir satır metin tutamayan alana `texts` gönderirse, ve 8-1f birleşene kadar her `texts`, satırı `validation_failed` ile, `fields: [{ path, code: 'not_supported' }]` taşıyarak reddeder.
+- Bir satır metin tutamayan alana `texts` gönderirse ya da kişi alanı görmüyorsa, satırı `validation_failed` ile, `fields: [{ path, code: 'not_supported' }]` taşıyarak reddeder.
 - Okuma cevaplarında satırın `texts: Record<string, string>` alanı; `values` içinde o yer boştur. Sarı işaret için `doubts: { path, rule }[]`.
 - Liste: `GET /records/:type/texts` -> `{ groups: { path, kind: 'undefined' | 'unfit', text, party, count }[], more: boolean }`. `undefined`: alan bağdır; `unfit`: ötekiler. Süzgeç sözcüğü `has_text` (alan verilmezse her alan).
 
@@ -298,7 +298,7 @@ Aynı dalgada iki parça aynı dosyaya yazmaz. Yollar `libs/engine/src/` altınd
 | `MayReplace = (access, type, path) => boolean`: kişi bu alandaki **dolu** değeri onaysız değiştirebilir mi (`replace_by`) | 8-1f | 8-1c; o güne kadar hep evet |
 | `mayHoldText`, `textPlace` | 8-1s | 8-1c, 8-1f |
 
-8-1b `texts` taşıyan satırı 8-1f'ye kadar `not_supported` ile reddeder. 8-1d, §2'nin 8. kuralını kendi dosyalarında uygular.
+`texts` 8-1f'nin düzeltme turunda bağlandı: parça metinleri yazıcıya verir. 8-1d, §2'nin 8. kuralını kendi dosyalarında uygular.
 
 ## 8. Ekran metinleri
 
