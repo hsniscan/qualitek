@@ -1,6 +1,6 @@
 # Karar 0033: Firma şablonu (İş 7b)
 
-Durum: tarif (31 Aralık 2026), kodlanmadı. Proje sahibinin 56 ve 186 ile 189 arasındaki kararlarını uygular (`docs/acik-kararlar.md`). Dört ekranın taslağı onaylandı.
+Durum: tarif (31 Aralık 2026), tasarımı denetlendi (ciddi bulgu yok, küçükleri işlendi), kodlanmadı. Proje sahibinin 56 ve 186 ile 189 arasındaki kararlarını uygular (`docs/acik-kararlar.md`). Dört ekranın taslağı onaylandı.
 
 ## Bağlam
 
@@ -35,11 +35,12 @@ Belge **veri tabanında**, projenin o anki geçerli tanımından kopyalanır; is
 | `project.lists.*.emails` | Alan çıkar; listenin adı ve rolleri kalır |
 | `data_sources[].location` | Alan çıkar |
 | `scene.origin`, `scene.ground` | Alan çıkar |
+| `views.*.image` (`view_plan`) | Alan çıkar |
 
 - Proje kodu, saat dilimi ve durum tanımda değildir; şablona zaten girmez.
-- **Bilerek kalanlar:** diller, `project.settings` (kabul sınırı gibi düzen değerleri), `project.groupings`, zamanlanmış işlerin saatleri, `templates.*.file` (bugün yalnız paketin dosya adı). Müşterinin kendi belge dosyası gelince (Faz 2) son satır yeniden karara bağlanır.
+- **Bilerek kalanlar:** diller, `project.settings` (kabul sınırı gibi düzen değerleri; `client_hold_piping_classes` müşteriye özel olabilir, bugün ayar ekranı yok, o ekran gelince yeniden karara bağlanır), `project.groupings`, zamanlanmış işlerin saatleri, `templates.*.file` (bugün yalnız paketin dosya adı). Müşterinin kendi belge dosyası gelince (Faz 2) son satır yeniden karara bağlanır.
 - Etiket, seçenek ve rol metinleri kişinin yazdığıdır, ayıklanamaz; kaydederken uyarı çıkar.
-- Bu tablo tek yerde uygulanır: `app_template_document(jsonb)`. Bir test `project`, `party`, `recipient_list`, `data_source` ve `scene` parçalarının şemadaki bütün anahtarlarını elle yazılmış "kalır / çıkar" listesiyle karşılaştırır; şemaya giren yeni anahtar sınıflanmadan test geçmez.
+- Bu tablo tek yerde uygulanır: `app_template_document(jsonb)`. Bir test `project`, `party`, `recipient_list`, `data_source`, `scene` ve görünüm (`view_plan` dahil) parçalarının şemadaki ve `project.settings` parçasının paketlerdeki bütün anahtarlarını elle yazılmış "kalır / çıkar" listesiyle karşılaştırır; şemaya giren yeni anahtar sınıflanmadan test geçmez.
 
 ### 3. Kaydetme
 
@@ -47,7 +48,7 @@ Belge **veri tabanında**, projenin o anki geçerli tanımından kopyalanır; is
 2. Belge doğrulayıcıdan geçer, içinde en az bir yönetici rolü vardır (`adminRoleKeys`) ve 2 MB'yi aşmaz (`MAX_DEFINITION_BYTES`). Geçmezse 422 `template_rejected`: uygulanamayacak şablon hiç saklanmaz.
 3. `app_template_save` hesap satırını kilitler, yetkiyi yeniden sorar, geçerli sürüm denetlenenden farklıysa `state_changed` döner, belgeyi **kendisi** yeniden kopyalar ve yazar.
 
-- Kimlik istemcidendir. Aynı kişi, proje ve ad ile tekrar gelen istek 200 alır; aynı kimliğin başka kullanımı `conflict` alır.
+- Kimlik istemcidendir. Aynı kişi ve proje ile, kaydedilirken yazılan adla tekrar gelen istek 200 alır (ilk ad satırda ayrı durur: `saved_name`); aynı kimliğin başka kullanımı `conflict` alır. Kimlik, ad ve sınırdan **önce** sorulur; ad bu arada değişmiş ya da şablon kaldırılmışsa da istek ilk kaydettiği şablonun bugünkü halini 200 ile alır.
 - Aynı adlı canlı şablon hesapta varsa reddedilir (`app_name_as_read` ile karşılaştırılır; büyük küçük harf ayrı sayılır). Üstüne yazma yoktur: sahip eskisini kaldırır ya da kişi başka ad yazar.
 - Hesap başına en çok 20 canlı, kaldırılanlarla birlikte 100 şablon; iki sayı yalnız `app_template_refusal` içindedir. Kaldırılan satır silinmediği için (kural 4) ikinci sınır gerekir.
 - Kaydetmek projeye hiçbir şey yazmaz. Bu yüzden `operation` satırı yoktur; kim ve ne zaman şablonun satırındadır, ad değiştirme ve kaldırma ayrıca günlüğe yazılır.
@@ -56,7 +57,7 @@ Belge **veri tabanında**, projenin o anki geçerli tanımından kopyalanır; is
 
 Yeni proje bugünkü gibi iki istekle açılır: önce proje, sonra şablon. Şablon projeye **kopyalanır**; şablonun adı değişse ya da şablon kaldırılsa proje değişmez.
 
-**Tabanı boş yama yazılır.** Yeni sürümün `source` değeri `template` olur, yaması kurulumdaki gibi `installPatch(definition)` ile üretilir ve yanına tek `operation` satırı konur. `impact`, yamanın olağan etkisi, `rolesGranted` ve `template: { id, name }` taşır; `packages` **taşımaz**. Gerekçesi:
+**Tabanı boş yama yazılır.** Yeni sürümün `source` değeri `template` olur, yaması `definitionPatch(EMPTY_INSTALL_BASE, belge, { order: 'any' })` ile üretilir (`jsonb`den gelen belgenin kök anahtar sırası başkadır, `installPatch` onda hata atar) ve yanına tek `operation` satırı konur. `impact`, yamanın olağan etkisi, `rolesGranted` ve `template: { id, name }` taşır; `packages` **taşımaz**. Gerekçesi:
 
 - Kurulum hakkı (`countInstalls`, `remainingInstalls`), "Kurulumu geri al" düğmesi (`project-view.ts`), geri almanın tetikleyicisi ve kilidi hep "tabanı boş, uygulanmış yama"yı arar. Yama yazılınca bunların hiçbiri değişmez ve yanlış seçilen şablon tek düğmeyle geri alınır.
 - Yama yazılmasaydı sahip yanlış şablondan ancak projeyi silerek dönebilirdi, uygulama kurulum hakkından düşmezdi ve yinelenen isteğin tanınacağı satır olmazdı.
@@ -77,13 +78,13 @@ Yeni proje bugünkü gibi iki istekle açılır: önce proje, sonra şablon. Şa
 | `isRepeat` (`install-handler.ts`) | `impact.packages` boş okunduğu için şablon yamasının kimliğiyle gelen paket kurulumu `conflict` alır. Şablonun yinelenmesi `impact.template.id` ile tanınır |
 | "Roller" ve "Tabloyu düzenle"nin geri alması | Değişmez: ikisi de tabanı dolu yama ister |
 
-**Uygulama sırası.** Kapsamdan önce: kurulumun istek sınırı, sahiplik, `app_template_for_project` ile belge, doğrulayıcı, yönetici rolü, boyut, `installPatch` ve `replay`. Hesap şablon kimliğiyle bellekte tutulur (belge değişmez), yetki her istekte yeniden sorulur. Kapsam içinde: `lockProject`, yineleme, hak, sürüm, yama, `operation`, `app_template_set_definition`, `app_project_install_roles`. `activated` ve `granted` dışındaki her cevap her şeyi geri alır.
+**Uygulama sırası.** Kapsamdan önce: kurulumun istek sınırı, sahiplik, `app_template_for_project` ile belge, doğrulayıcı, yönetici rolü, boyut, yama ve `replay`. **Tanımı olan projede kararı kapsam verir** (`before-scope.ts` gibi): cevabı kaybolan uygulama, şablon sonradan kaldırılmış olsa da kendi sonucunu alır, `template_gone` almaz. Hesap şablon kimliğiyle, sayıca ve boyutça sınırlı bir bellekte tutulur (belge değişmez), yetki her istekte yeniden sorulur. Kapsam içinde: `lockProject`, yineleme, hak, sürüm, yama, `operation`, `app_template_set_definition`, `app_project_install_roles`. `activated` ve `granted` dışındaki her cevap her şeyi geri alır.
 
 ### 5. Kaldırılmış sütunlar
 
 Arşiv şablonda kalır: yönetici kaldırılmış sütunu yeni projede de geri getirebilir. Ama `apps/api/src/projects/tables/archive.ts`, arşivdeki her sütun için bu projenin yamasını arar ve bulamazsa hata atar (`DatabaseContractError`); şablonla açılan projede "Kaldırılmış sütunlar" 500 verirdi. Düzeltme:
 
-- Projede `source = 'template'` olan bir sürüm varsa yamasız sütun `at: null, by: null` ile döner ve listenin sonunda, belgedeki sırasıyla durur. Yoksa bugünkü hata kalır: o durumda gerçekten bozuk veri vardır.
+- Projenin **geçerli** ilk kurulumu (geri alınmamış, tabanı boş yaması) `source = 'template'` ise yamasız sütun `at: null, by: null` ile döner ve listenin sonunda, belgedeki sırasıyla durur. Yoksa bugünkü hata kalır: o durumda gerçekten bozuk veri vardır.
 - Ekran tarih ve kişi yerine "Şablonla geldi" yazar. Sütun bu projede geri getirilip yeniden kaldırılırsa olağan satırına döner.
 
 ### 6. Sınır halleri
@@ -99,7 +100,7 @@ Arşiv şablonda kalır: yönetici kaldırılmış sütunu yeni projede de geri 
 
 ## Veri tabanı (göç `0042_account_templates.sql`)
 
-`account_template`: `id`, `account_id` (→ `account`), `name` (`qualitek_label_ok`, 120), `document` jsonb, `schema_version`, `source_project_id`, `source_project_name`, `created_at`, `created_by` (→ `app_user`), `deleted_at`, `deleted_by` (→ `app_user`; ikisi birlikte dolar). Dizin: `(account_id, created_at desc)`, `(source_project_id)`.
+`account_template`: `id`, `account_id` (→ `account`), `name` (`qualitek_label_ok`, 120), `document` jsonb, `schema_version`, `saved_name`, `source_project_id`, `source_project_name`, `created_at`, `created_by` (→ `app_user`), `deleted_at`, `deleted_by` (→ `app_user`; ikisi birlikte dolar). Dizin: `(account_id, created_at desc)`, `(source_project_id)`.
 
 - **Projeye ve tanım sürümüne yabancı anahtar yoktur.** Olsaydı deneme projesinin kalıcı silinmesi (karar 0026 §4.1) düşerdi. Kaynağın adı kaydederken yazılır, sonra değişmez.
 - **`project_id` taşımaz; yalıtım muafiyeti** `account_member_event` örneğiyledir: uygulama rolünün tabloda hiçbir yetkisi yoktur, yalnız aşağıdaki işlevler okur ve yazar. `package` örnek alınmaz: uygulama rolü onu doğrudan okuyup yazabilir.
@@ -112,7 +113,7 @@ Uygulamaya açılan sekiz işlev 0008'in kurallarıyla yazılır (`security defi
 | `app_template_draft(token, project)` | Yönetici: ayıklanmış belge, şema sürümü, geçerli sürümün kimliği |
 | `app_template_save(token, project, template, name, definition)` | §3. Hesap satırını `for no key update` kilitler, proje satırını kilitlemez: rol ve üyelik değiştiren her yol hesabı kilitlediği için bu yeter |
 | `app_project_templates(token, project)` | Yönetici: canlı, `source_project_id` bu proje **ve** `account_id` projenin hesabı olanlar. Proje kimliği istemciden geldiği için ikinci koşul şarttır |
-| `app_account_templates(token, account)` | Sahip: hepsi; paket adları belgeden, belgenin kendisi yok |
+| `app_account_templates(token, account)` | Sahip: hepsi; paket adları belgeden, belgenin kendisi yok. Kaydedenin adını da bu işlev verir, `changerNames`in koşuluyla (o proje kapsamı ister) |
 | `app_template_rename`, `app_template_remove` `(token, account, template, …)` | Sahip; `app_account_owner_lock` ile. Kaldırılmışı yeniden kaldırmak aynı cevabı verir |
 | `app_template_for_project(token, project, template)` | Projenin hesabının sahibi: o hesabın canlı şablonunun belgesi |
 | `app_template_set_definition(token, project, patch, template)` | `app_project_install_owner` ile iki kilit; sonra 0018'in kurulum koşullarının hepsi, kaynak `template`; proje deneme projesi değil; **sürümün belgesi, `project.name` dışında, bu hesabın canlı şablonunun belgesine eşit** ve adı projenin adı. Değilse `template_gone` ya da `invalid_install`; hiçbir şey değişmez |
@@ -174,6 +175,7 @@ Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 
 | Seçenek | Firma şablonu: Daha önce kurup kaydettiğiniz düzen. | Company template: A setup you saved before. |
 | Şablon seçilince | {project} projesinden, {date}. Paketler: {packages}. | From the project {project}, {date}. Packages: {packages}. |
 | Şablon seçilince | Proje boş açılır: kayıt, kişi ve firma gelmez. Şablon sonradan değişse de bu proje değişmez. | The project starts empty: no records, people or companies. It does not change if the template changes later. |
+| Geri alma metinleri | Şablonla açılan projede "paket" yerine "şablon" der: Şablonun kurulumu geri alınsın mı? Proje yeniden paket ya da şablon seçmeyi bekler. | Undo the template setup? The project waits for packages or a template again. |
 | Uygulandı | Şablon uygulandı. Projenin bölümleri menüde. | The template was applied. The project's sections are in the menu. |
 | Arşiv listesi | Şablonla geldi | Came with the template |
 | `template_name_taken` | Firma hesabında bu adda bir şablon var. Başka bir ad yazın. | The company account already has a template with this name. Enter another name. |
@@ -188,7 +190,7 @@ Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 
 
 **Şema dosyası değişmez.** Belgenin yeni bir yeri yoktur; `schema/`, `libs/definition/` ve `packages/` bu işte değişmez.
 
-- **Parça A, göç ve sunucu** (yetki, yalıtım, göç: bir tasarım, bir kod denetimi). Yazılır: `db/migrations/0042_account_templates.sql`, `apps/api/src/projects/templates/` (rotalar, SQL, hesap, retler). Değişir: `projects/install/` (yalnız ortak SQL ve `table-classes.ts`), `projects/tables/archive.ts`, `projects/routes.ts`, yukarıdaki test listeleri; webde yalnız arşiv cevabının şeması ile "Şablonla geldi" metni. Belgeler: `docs/04`, `db/migrations/README.md`, `.claude/rules/veritabani.md`, karar 0012 ve 0014 §14'e birer not.
+- **Parça A, göç ve sunucu** (yetki, yalıtım, göç: bir tasarım, bir kod denetimi). İki PR: **A1** göç `0042` (tablo, kaydetme, iki liste, ad, kaldırma) ve rotaları; **A2** göç `0043_template_install.sql` (kaynak kısıtı, tetikleyici, rol verme, `app_template_for_project`, `app_template_set_definition`), uygulama rotası ve arşiv düzeltmesi. Kurulumda ayrıca `install/routes.ts` (`atOnce` ortak olur), `before-scope.ts` ve `install-handler.ts` değişir. Yazılır: `db/migrations/0042_account_templates.sql`, `apps/api/src/projects/templates/` (rotalar, SQL, hesap, retler). Değişir: `projects/install/` (yalnız ortak SQL ve `table-classes.ts`), `projects/tables/archive.ts`, `projects/routes.ts`, yukarıdaki test listeleri; webde yalnız arşiv cevabının şeması ile "Şablonla geldi" metni. Belgeler: `docs/04`, `db/migrations/README.md`, `.claude/rules/veritabani.md`, karar 0012 ve 0014 §14'e birer not.
 - **Parça B, ekran** (tek denetim, en çok 5 bulgu; A işlendikten sonra). `apps/web/src/templates/` (kart, pencere, liste, seçim), `api/templates-client.ts`, `api/contract.ts`, `messages-templates.ts`; bağlanan yerler `projects/NewProjectPage.tsx`, `ProjectSetup.tsx`, `use-setup.ts`, `ProjectStartPage.tsx`, `ProjectSettingsPage.tsx`, `account/AccountPage.tsx`; `e2e/tests/templates.spec.ts`. Sunucuya dokunmaz.
 
 ## Kabul ölçütleri
@@ -202,7 +204,7 @@ Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 
 - [ ] **F7** Belge istekten alınmaz; şablonla aynı olmayan bir sürümü geçerli yapma denemesi ve başka hesabın şablonunu söyleyen deneme `app_template_set_definition` tarafından reddedilir. (A)
 - [ ] **F8** Adı değişen ya da kaldırılan şablonla açılmış projenin tanımı değişmez; kaldırılan satır tabloda durur, silinemez. (A)
 - [ ] **F9** Aynı ad, 21. canlı ve 101. toplam şablon kendi koduyla reddedilir; aynı anda gelen iki kaydetme sınırı aşamaz ve aynı adı iki kez alamaz. (A)
-- [ ] **F10** Kaydetme ve uygulama aynı kimlikle yinelenince ikinci satır oluşmaz. Şablon yamasının kimliğiyle paket kurulumu `conflict` alır. (A)
+- [ ] **F10** Kaydetme ve uygulama aynı kimlikle yinelenince ikinci satır oluşmaz. Şablon yamasının kimliğiyle paket kurulumu `conflict` alır. Uygulamanın cevabı kaybolup şablon kaldırıldıktan sonra yinelenen istek de 200 alır. (A)
 - [ ] **F11** Doğrulayıcıdan geçmeyen, yönetici rolü olmayan ya da çok büyük şablon ne kaydedilir ne uygulanır; proje tanımsız kalır ve neden söylenir. (A, B)
 - [ ] **F12** Uygulama tek işlemdir, bir kurulum hakkı düşer ve "Kurulumu geri al" ile döner; sonra paket ya da şablon yeniden seçilebilir. Paket kurulumunun bugünkü testleri değişmeden geçer. (A)
 - [ ] **F13** Kaldırılmış sütunu olan projeden açılan projede arşiv listesi açılır, sütun geri getirilir, bu geri alınır; şablonsuz projede yaması eksik sütun bugünkü gibi hatadır. (A)
@@ -211,9 +213,11 @@ Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 
 - [ ] **F16** Şablonu olmayan hesapta yeni proje formu ve kurulum sayfası bugünküyle aynıdır. (B)
 - [ ] **F17** Şablonla açma yarıda kalırsa proje durur, "Kurulum bekliyor" sayfası nedeni ve şablonu seçili gösterir, yeniden deneme ikinci proje açmaz. (B)
 - [ ] **F18** Kart ve düğme yalnız yapabilene çizilir; her metin iki dildedir; pencere ve seçim klavyeyle kullanılır, 375 pikselde taşmaz. (B)
-- [ ] **F19** Üç hazır paket büyüklüğünde bir şablonla kurulum (bellekte hesaplanmış) ortanca 500 ms'nin altındadır; "Proje ayarları" 1 saniye hedefini tutar (karar 0009). (A, B)
+- [ ] **F19** Üç hazır paket büyüklüğünde bir şablonla kurulum (hem ilk hesap hem bellekten) ortanca 500 ms'nin altındadır; "Proje ayarları" 1 saniye hedefini tutar (karar 0009). (A, B)
 
-**Bozma testleri:** `account_id` koşulu `app_project_templates` içinden, belge eşitliği `app_template_set_definition` içinden, `for no key update` `app_template_save` içinden kalkınca F4, F7 ve F9 ayrı ayrı düşer.
+**Ek sınamalar (denetimden):** projesi geri açılan yönetici listeyi yeniden görür; taraf isteyen rolü tarafsız taşıyan yönetici göremez; beşinci hak şablonla kullanılınca altıncı reddedilir; eski sunucu yeni göçle paket kurar.
+
+**Bozma testleri:** kilit altındaki ikinci yetki sorusu, `app_template_for_project` sahipliği ve deneme projesi koşulu kalkınca kendi testleri düşer. `account_id` koşulu `app_project_templates` içinden, belge eşitliği `app_template_set_definition` içinden, `for no key update` `app_template_save` içinden kalkınca F4, F7 ve F9 ayrı ayrı düşer.
 
 ## Deneme senaryosu (proje sahibine)
 
@@ -237,6 +241,7 @@ Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 
 
 - Sahip olmayan yönetici, listesinde görmediği bir şablonun adını yazarsa "bu adda şablon var" cevabını alır; adın var olduğunu öğrenir, başka hiçbir şey öğrenmez. 20 sınırı da böyledir.
 - Yöneticinin kaydettiği şablondaki roller, yetkileriyle birlikte yeni projeye gelir. Kimseye kendiliğinden verilmez; sahip "Roller"den bakar.
-- Kaldırılan şablon ekrandan geri getirilemez.
+- Kaldırılan şablon ekrandan geri getirilemez. Üstüne yazma olmadığı için her yenileme toplam 100 hakkından birini kullanır; bir yönetici 20 canlı yeri doldurabilir, sahip kaldırarak yer açar.
+- Ad değişikliğinin izi yalnız günlüktedir.
 - Eski paket sürümüyle kaydedilen şablon eski sürümle açılır (karar 0020).
 - Kapatılan hesabın 30 gün sonraki temizliği (karar 0026 §6) ve olağan projenin kalıcı silinmesi (S-5) yazılırken şablondaki kaynak proje adı ve belge de ele alınır.
