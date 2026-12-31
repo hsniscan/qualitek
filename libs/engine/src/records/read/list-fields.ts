@@ -39,6 +39,8 @@ export interface ListFields {
   readonly of: (path: string) => AskedField | null
   /** The values to compare; null: no record has one that is shown. */
   readonly stored: (asked: AskedField) => Values | null
+  /** The texts of the record that do not fit their fields (`$text`); null in most records. */
+  readonly texts: () => (row: string) => Fragment
   /** The values to put in order. */
   readonly ordered: (asked: AskedField) => Values | null
   /**
@@ -119,6 +121,14 @@ export function listFields(reader: RecordReader, grant: RecordGrant<'read'>): Li
     },
     stored: valuesIn('stored', (field, people) => storedIn(field, people)),
     ordered: valuesIn('ordered', orderIn),
+    texts: () => {
+      const inData = (row: string): Fragment => sql`(${column(row, 'data')} -> '$text')`
+      const own = values.get('texts') ?? {
+        ...{ name: `value_${String(values.size)}`, value: inData('r'), reads: 1 },
+      }
+      values.set('texts', own)
+      return (row) => (areWorkedOutFirst() ? column(row, own.name) : inData(row))
+    },
     rows: (covered, asked) =>
       areWorkedOutFirst()
         ? sql`${withValues(covered, [...values.values()])} where ${asked()}`

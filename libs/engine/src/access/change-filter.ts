@@ -4,6 +4,7 @@
  * the history either. One exception stands in the decision: a link to a deleted record, for whoever could see that one.
  *
  *   a field, a part of a group, a table row or a cell: the record is seen, and the field on this record;
+ *   a text that does not fit its field (decision 0034 §4a): the field, as its values;
  *   a link and its extra fields: the linked record as well. Otherwise a report that also gets the welds of a competitor
  *     would tell when that happened;
  *   @created: whoever sees the field that says when the record was opened;
@@ -15,6 +16,7 @@
  * database refuses any other (record_change_belongs, 0026).
  */
 import { sql } from '@qualitek/db/query'
+import { textPath } from '../records/model/change-path.ts'
 import { assignmentFilter } from './assignments.ts'
 import { requireGrant } from './grant.ts'
 import type { RecordGrant } from './grant.ts'
@@ -53,7 +55,7 @@ function armOf(grant: RecordGrant<'read'>, reach: Reach): ChangeArm {
   const open: string[] = [DELETED]
   const closable = new Map<string, { paths: string[]; closing: ReadonlySet<Way> }>()
   for (const field of new Set(grant.permits.flatMap(({ visible }) => [...visible]))) {
-    const paths = [field, ...markOf(field)]
+    const paths = [field, textPath(field), ...markOf(field)]
     const closing = ways.filter((way) => closes(way, field))
     if (closing.length === 0) {
       open.push(...paths)

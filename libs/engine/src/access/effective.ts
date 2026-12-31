@@ -193,6 +193,7 @@ export function effectiveAccess(compiled: CompiledAccess, person: AccessPerson):
     ]),
     ...grantsOf(compiled, person, active),
     ignoredRoles: ignored,
+    roles: new Set(active.map(([id]) => id)),
     compiled,
   })
 }

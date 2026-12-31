@@ -40,7 +40,8 @@ export async function filledCounts(
     : sql.raw('')
   const numbers = counted.map((field, i) => {
     const value = isShort ? sql`x.${sql.id(field)}` : sql`(r.data -> ${field}::text)`
-    const isFilled = sql`${value} not in ('null'::jsonb, '[]'::jsonb)`
+    const isFilled = sql`(${value} not in ('null'::jsonb, '[]'::jsonb)
+      or coalesce(r.data -> '$text' ? ${field}::text, false))`
     return sql`count(*) filter (where ${isFilled})::int as ${sql.id(`n${String(i)}`)}`
   })
   const { rows } = await sql<Record<string, number>>`
@@ -64,6 +65,16 @@ export async function filledCount(
       from record_link l join record r on r.id = l.from_id and r.project_id = l.project_id
      where l.project_id = ${projectId}::uuid and l.field = ${one.field} and l.deleted_at is null
        and r.type = ${type} and r.deleted_at is null`
+  // a text may stand in one place of the field and a link in another: records, not places, are counted
+  const texts = sql<{ filled: number }>`
+    select count(*)::int as filled from record r
+     where r.project_id = ${projectId}::uuid and r.type = ${type} and r.deleted_at is null and r.data ? '$text'
+       and exists (select from jsonb_object_keys(r.data -> '$text') as t(name)
+                    where t.name = ${one.field} or starts_with(t.name, ${`${one.field}[`}))
+       and not exists (select from record_link l
+                        where l.from_id = r.id and l.project_id = r.project_id and l.field = ${one.field}
+                          and l.deleted_at is null)`
   const { rows } = await readOnce(tx, () => query.execute(tx))
-  return rows[0]?.filled ?? 0
+  const { rows: beside } = await readOnce(tx, () => texts.execute(tx))
+  return (rows[0]?.filled ?? 0) + (beside[0]?.filled ?? 0)
 }

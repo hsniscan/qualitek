@@ -6,6 +6,8 @@
  * is translated (people-of-records.ts), and what comes out is what the projection lets through (access/project.ts).
  */
 import type { ScopedDb } from '@qualitek/db/query'
+import type { JsonObject } from '@qualitek/definition'
+import { isObject } from '@qualitek/definition/json'
 import type { RecordGrant } from '../../access/grant.ts'
 import { tellPeople } from '../../access/people-of-records.ts'
 import type { PersonAsked } from '../../access/people-of-records.ts'
@@ -13,6 +15,8 @@ import { createProjector } from '../../access/project.ts'
 import type { RowValues } from '../../access/project.ts'
 import type { RowCan } from '../../access/row-rights.ts'
 import { Told } from '../../access/told.ts'
+import { standingPlace, TEXTS, textsOf } from '../model/texts.ts'
+import type { RecordModel } from '../model/types.ts'
 import { loadRecords } from './load.ts'
 import type { MarkedRecord, RecordReader } from './load.ts'
 import { openToWriting } from './open-to-writing.ts'
@@ -37,6 +41,11 @@ export interface ReadRecord {
   readonly values: RowValues
   /** Fields left out on this record only, because records of others are in them too. */
   readonly closed: readonly string[]
+  /**
+   * Texts that do not fit their fields, by path as `$text` has it (decision 0034 §4a); left out when there are none.
+   * In `values` such a place is empty.
+   */
+  readonly texts?: Readonly<Record<string, string>>
   /** What the person may do with it; not said of a record in the bin, which whoever sees it there may bring back. */
   readonly can?: RowCan
 }
@@ -44,6 +53,27 @@ export interface ReadRecord {
 export interface SingleRecord extends ReadRecord {
   /** The keys it had before, the newest first; only of a type that shows them (key_history). */
   readonly previousKeys?: readonly OldKey[]
+}
+
+/** Of the texts only those of fields that are in the answer: whoever does not see the field is told of none. */
+function shownTexts(
+  model: RecordModel | undefined,
+  data: JsonObject,
+  values: Readonly<Record<string, unknown>>,
+): Pick<ReadRecord, 'texts'> {
+  if (model === undefined || !Object.hasOwn(data, TEXTS)) return {}
+  const isShown = (key: string): boolean => {
+    const place = standingPlace(model, key)
+    if (place === null) return false
+    const [name = '', part] = place.path.split('.')
+    if (!Object.hasOwn(values, name)) return false
+    if (part === undefined) return true
+    const items = values[name]
+    const parts = isObject(items) && place.item !== null ? items[place.item] : undefined
+    return isObject(parts) && Object.hasOwn(parts, part)
+  }
+  const shown = Object.entries(textsOf(data)).filter(([key]) => isShown(key))
+  return shown.length === 0 ? {} : { texts: Object.fromEntries(shown) }
 }
 
 /** Who and which parties the values name: they are made once only to find that out. */
@@ -117,7 +147,9 @@ export async function readRecords(
   const projected = loaded.flatMap(({ record, marks, can }) => {
     const { id, version, key } = record.stored
     const row = project({ id, version, key, values: recordValues(record, { models, tell }) }, marks)
-    return row === null ? [] : [{ ...row, ...(can === null ? {} : { can: open(can) }) }]
+    if (row === null) return []
+    const texts = shownTexts(models.types.get(type), record.stored.data, row.values)
+    return [{ ...row, ...texts, ...(can === null ? {} : { can: open(can) }) }]
   })
   const inKeys = projected.flatMap(({ key, values }) => [
     ...partiesInKey(key),

@@ -1,0 +1,62 @@
+/**
+ * Who may put another value where one stands, or empty the place (decision 0034 §7, `replace_by`). Asked by the one
+ * writer of records, so the table, the form, a write of many and an import are all closed at once, and by whoever undoes
+ * what somebody else has done. An empty place is written by whoever may write the field; so is one with a text in it
+ * that does not fit.
+ */
+import type { JsonObject, JsonValue } from '@qualitek/definition'
+import { entries, get, has, isObject, strings } from '@qualitek/definition/json'
+import type { MayReplace } from '../records/import/contract.ts'
+import { refuseFields } from './refusal.ts'
+import type { Refusal } from './refusal.ts'
+
+type ReplaceBy = ReadonlyMap<string, readonly string[]>
+
+/** Where a field has fields of its own: a group, a table, a link with extra fields. */
+const INNER = ['fields', 'columns', 'through'] as const
+
+/** Record type -> path as in a role's field list -> the roles. */
+export function compileReplaceBy(definition: JsonObject): ReadonlyMap<string, ReplaceBy> {
+  const own = (
+    path: string,
+    field: JsonValue,
+  ): readonly (readonly [string, readonly string[]])[] =>
+    has(field, 'replace_by') ? [[path, strings(get(field, 'replace_by'))]] : []
+  const found = entries(get(definition, 'record_types')).map(([type, def]) => {
+    const fields = entries(get(def, 'fields')).flatMap(([name, field]) => [
+      ...own(name, field),
+      ...INNER.flatMap((inner) =>
+        entries(get(field, inner)).flatMap(([part, value]) =>
+          isObject(value) ? own(`${name}.${part}`, value) : [],
+        ),
+      ),
+    ])
+    return [type, new Map(fields)] as const
+  })
+  return new Map(found.filter(([, fields]) => fields.size > 0))
+}
+
+/**
+ * Whether the person may replace what stands there without anybody's yes. Being the owner of the account gives nothing
+ * here, as it gives no right to write a record.
+ */
+export const mayReplace: MayReplace = (access, type, path) => {
+  const fields = access.compiled.replaceBy.get(type)
+  if (fields === undefined) return true
+  const [name = ''] = path.split('.')
+  const asked = [...new Set([name, path])].flatMap((one) => {
+    const roles = fields.get(one)
+    return roles === undefined ? [] : [roles]
+  })
+  return asked.every((roles) => roles.some((role) => access.roles.has(role)))
+}
+
+/** `paths`: those where something stands that the write ends or makes something else of; null: it may. */
+export function notReplaced(
+  access: Parameters<MayReplace>[0],
+  type: string,
+  paths: readonly string[],
+): Refusal | null {
+  const closed = [...new Set(paths)].filter((path) => !mayReplace(access, type, path)).sort()
+  return refuseFields(closed.map((path) => ({ path, code: 'field_read_only' as const })))
+}

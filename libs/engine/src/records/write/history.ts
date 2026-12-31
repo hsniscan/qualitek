@@ -5,6 +5,8 @@
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
+import { standingPlace, textChange, TEXTS, textsOf } from '../model/texts.ts'
+import type { RecordModel } from '../model/types.ts'
 import { writeChange } from '../model/change-path.ts'
 import type { ChangeColumns, ChangePlace } from '../model/change-path.ts'
 import type { Assignment, AssignmentPlan } from './assign-records.ts'
@@ -30,10 +32,28 @@ interface Added {
   readonly byEngine: boolean
 }
 
+/** The texts that come, go or are others afterwards (decision 0034 §4a). */
+function textsChanged(
+  model: RecordModel,
+  before: JsonObject,
+  next: JsonValue | null,
+): readonly Added[] {
+  const [old, value] = [textsOf(before), textsOf(next === null ? {} : { [TEXTS]: next })]
+  return [...new Set([...Object.keys(old), ...Object.keys(value)])].flatMap((key): Added[] => {
+    const [was, is] = [ownValue(old, key), ownValue(value, key)]
+    if (was === is) return []
+    const place = standingPlace(model, key)
+    // only a value that is written there takes a text away, so the field is there
+    if (place === null) throw new Error('records: a text of no field')
+    return [{ place: textChange(place), before: was, value: is, byEngine: false }]
+  })
+}
+
 function valuesOf({ model, write, numbers }: NewRecord): readonly Added[] {
   const filled = new Set(write.filled.map(({ path, item }) => `${path} ${item ?? ''}`))
   const plain = Object.entries(write.data).flatMap(([field, value]): Added[] => {
     if (value === null) return []
+    if (field === TEXTS) return [...textsChanged(model, {}, value)]
     if (model.fields.get(field)?.type !== 'group')
       return [{ place: { at: 'field', field }, value, byEngine: filled.has(`${field} `) }]
     return Object.entries(isObject(value) ? value : {}).flatMap(([groupItem, parts]) =>
@@ -115,6 +135,7 @@ const inner = (value: JsonValue | null | undefined): JsonObject => (isObject(val
 function fieldsChanged({ model, now, write }: UpdatedRow): readonly Added[] {
   const filled = new Set(write.filled.map(({ path, item }) => `${path} ${item ?? ''}`))
   return Object.entries(write.data).flatMap(([field, value]): readonly Added[] => {
+    if (field === TEXTS) return textsChanged(model, now.data, value)
     const before = ownValue(now.data, field)
     if (model.fields.get(field)?.type !== 'group')
       return [{ place: { at: 'field', field }, before, value, byEngine: filled.has(`${field} `) }]

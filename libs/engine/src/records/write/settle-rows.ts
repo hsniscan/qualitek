@@ -103,7 +103,10 @@ function settledChange(
 ): UpdatedRow | RowRefused {
   const links = planLinks(open.links, now.links ?? [])
   const answers: Answers = { ...namesOf(writer, model.id, known), ...linksIn(links) }
-  const settled = settleWrite(open, { rights, answers })
+  // a link the person does not see keeps its place too
+  const holdsLink = (name: string, slot: number | null): boolean =>
+    links.after.some((link) => link.field === name && (slot === null || link.position === slot))
+  const settled = settleWrite(open, { rights, answers, holdsLink })
   if (!settled.ok) return refusedValues(id, settled)
   const { write } = settled
   return {

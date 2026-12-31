@@ -215,6 +215,10 @@ describe('what stands beside a path, and its values', () => {
     ['brought back', ['@deleted'], 'true', 'false'],
     ['given to a party', ['@assigned_party', GIVEN], null, PARTY_VALUE],
     ['the assignment ended', ['@assigned_party', ENDED], PARTY_VALUE, null],
+    // texts that do not fit their fields (decision 0034 §4a)
+    ['a text in a field', ['@text.day'], null, '"A"'],
+    ['a text in a slot goes', ['@text.crew', '1'], '"A"', null],
+    ['a text in a group', ['@text.tests.share', 'k1'], '"A"', '"B"'],
     ['a link added', ['crew', null, 'link'], null, LINK_VALUE],
     ['a link gone', ['crew', null, 'gone'], LINK_VALUE, null],
     ['a link brought back', ['crew', null, 'link'], null, linkValue({ position: 7 })],
@@ -252,6 +256,9 @@ describe('what stands beside a path, and its values', () => {
     ['given, and nobody knows which one', ['@assigned_party'], null, PARTY_VALUE, PLACE],
     ['given, named by the party', ['@assigned_party', 'firm'], null, PARTY_VALUE, PLACE],
     ['given from one to another', ['@assigned_party', ROW], PARTY_VALUE, `"${ROW}"`, PLACE],
+    ['a text in a group without its item', ['@text.tests.share'], null, '"A"', PLACE],
+    ['a text of a table row', ['@text.readings', ROW], null, '"A"', PLACE],
+    ['a text that is a number', ['@text.day'], null, '1', PLACE],
     ['given to a number', ['@assigned_party', ROW], null, '5', WHOM],
     ['given to a name', ['@assigned_party', ROW], null, '"Firma"', WHOM],
     ['given to a list', ['@assigned_party', ROW], `["${PARTY}"]`, null, WHOM],
@@ -681,6 +688,8 @@ describe('the order of the changes', () => {
       'CREATE (operation_id)',
       'CREATE UNIQUE (id)',
       'CREATE UNIQUE (record_id, seq)',
+      // only the few rows of texts that do not fit (0045); every other change writes nothing into it
+      "CREATE (project_id, record_type, path, item) WHERE (path ~~ '@text.%'::text)",
     ])
   })
 })

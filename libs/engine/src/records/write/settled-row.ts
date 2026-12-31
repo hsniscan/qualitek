@@ -12,10 +12,12 @@ interface Named {
   readonly id: string
 }
 
+/** `texts`: those that do not fit their fields, by path (decision 0034 §4a). Only an import gives any. */
 export interface NewRow extends Named {
   readonly op?: 'create'
   /** From outside: the values as the request has them. */
   readonly values: unknown
+  readonly texts?: Readonly<Record<string, string>>
 }
 export interface ChangedRow extends Named {
   readonly op: 'update'
@@ -23,6 +25,7 @@ export interface ChangedRow extends Named {
   readonly version: number
   /** From outside, as `values`. */
   readonly changes: unknown
+  readonly texts?: Readonly<Record<string, string>>
 }
 export interface DeletedRow extends Named {
   readonly op: 'delete'

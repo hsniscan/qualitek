@@ -124,6 +124,8 @@ export interface Access {
     <A extends SeeAction>(type: string, action: A): ReferenceGrant<A> | null
   }
   readonly ignoredRoles: readonly IgnoredRole[]
+  /** The roles of the person that count. */
+  readonly roles: ReadonlySet<string>
   /** For the other parts of the layer. */
   readonly compiled: CompiledAccess
 }
@@ -219,5 +221,7 @@ export interface CompiledAccess {
   readonly openings: ReadonlyMap<string, CompiledOpening>
   /** What the places the history of a record speaks of are called (past-fields.ts). */
   readonly past: PastNames
+  /** Record type -> path -> the roles that may replace what stands there (replace.ts). */
+  readonly replaceBy: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>
   readonly problems: readonly AccessProblem[]
 }

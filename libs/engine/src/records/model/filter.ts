@@ -138,19 +138,43 @@ function readField(
   return { filter: { op: known, path, as, to }, linked: found.linked ? 1 : 0, count: 1 }
 }
 
+/** `{ has_text: path }`, or `{ has_text: true }` for every field of the record the person may ask about. */
+function readHasText(
+  raw: Readonly<Record<string, unknown>>,
+  fieldOf: (path: string) => FilterField | null,
+  own: readonly string[],
+): Read {
+  const { has_text: asked, ...rest } = raw
+  if (Object.keys(rest).length > 0) return INVALID
+  // a text stands on the record itself, never behind a link; `crew[1]` is one place of `crew`
+  const isOpen = (path: string): boolean => {
+    const found = fieldOf(path)
+    const isOwn = own.includes(path) || own.includes(path.split('[')[0] ?? '')
+    return found !== null && found.closed !== true && isOwn && !isWhole(found.field)
+  }
+  if (asked === true)
+    return { filter: { op: 'has_text', paths: own.filter(isOpen) }, linked: 0, count: 1 }
+  if (typeof asked !== 'string') return INVALID
+  if (asked.length > LIMITS.path || fieldOf(asked) === null) return { code: 'unknown_field' }
+  if (!isOpen(asked)) return { code: 'not_filterable', path: asked }
+  return { filter: { op: 'has_text', paths: [asked] }, linked: 0, count: 1 }
+}
+
 function readPart(
   raw: unknown,
   fieldOf: (path: string) => FilterField | null,
   depth: number,
+  own: readonly string[],
 ): Read {
   if (!isObject(raw) || depth > LIMITS.filter.depth) return INVALID
   const op = (['all', 'any', 'not'] as const).find((one) => Object.hasOwn(raw, one))
-  if (op === undefined) return readField(raw, fieldOf)
+  if (op === undefined)
+    return Object.hasOwn(raw, 'has_text') ? readHasText(raw, fieldOf, own) : readField(raw, fieldOf)
   const inner = raw[op]
   const list: readonly unknown[] = op === 'not' ? [inner] : isArray(inner) ? inner : []
   const tooMany = list.length === 0 || list.length > LIMITS.filter.conditions
   if (Object.keys(raw).length !== 1 || tooMany) return INVALID
-  const read = list.map((one) => readPart(one, fieldOf, depth + 1))
+  const read = list.map((one) => readPart(one, fieldOf, depth + 1, own))
   const wrong = read.find((one) => 'code' in one)
   if (wrong !== undefined) return wrong
   const parts = read.filter((one) => 'filter' in one)
@@ -164,13 +188,17 @@ function readPart(
   }
 }
 
-/** `timeZone`: `project.timezone`; who asks for a day means one on the site. */
+/**
+ * `timeZone`: `project.timezone`; who asks for a day means one on the site. `own`: the paths of the fields of the record,
+ * for the question whether a text stands in any of them (`placesOf`, texts.ts).
+ */
 export function readFilter(
   raw: unknown,
   fieldOf: (path: string) => FilterField | null,
   timeZone: string,
+  own: readonly string[] = [],
 ): ReadFilter {
-  const read = readPart(raw, fieldOf, 1)
+  const read = readPart(raw, fieldOf, 1, own)
   if ('code' in read) return { ok: false, ...read }
   const { conditions, linked } = LIMITS.filter
   if (read.count > conditions || read.linked > linked) return { ok: false, code: 'invalid_filter' }

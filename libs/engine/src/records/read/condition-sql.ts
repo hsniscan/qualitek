@@ -23,6 +23,8 @@ type Known = Extract<Operand, { is: 'fixed' | 'day' }>
 export interface ConditionFields {
   /** The values of the field a path names; null: no record has any that is shown. */
   readonly valuesOf: (path: string) => ValueQuery<unknown> | null
+  /** The texts that do not fit their fields, of a row; asked for before anything is written of the statement. */
+  readonly texts: () => (row: string) => Fragment
   /** That of the project: a day is one there. */
   readonly timeZone: string
 }
@@ -154,6 +156,14 @@ export function conditionSql(c: Condition, fields: ConditionFields): (row: strin
   switch (c.op) {
     case 'unknown':
       throw new Error('condition: unknown in the filter of a person')
+    case 'has_text': {
+      const texts = fields.texts()
+      // `crew` asks for every place of the link, `crew[1]` for one
+      return (row) => sql<boolean>`(${texts(row)} is not null and exists (
+        select from jsonb_object_keys(${texts(row)}) as t(name)
+         where t.name = any (${[...c.paths]}::text[])
+            or split_part(t.name, '[', 1) = any (${[...c.paths]}::text[])))`
+    }
     case 'not': {
       const inner = conditionSql(c.of, fields)
       return (row) => sql<boolean>`not (${inner(row)})`
@@ -175,6 +185,7 @@ export function conditionSql(c: Condition, fields: ConditionFields): (row: strin
 export function onDay(c: Condition, today: string): Condition {
   switch (c.op) {
     case 'unknown':
+    case 'has_text':
       return c
     case 'not':
       return { op: 'not', of: onDay(c.of, today) }
@@ -193,6 +204,7 @@ export function onDay(c: Condition, today: string): Condition {
 export function asksDay(c: Condition): boolean {
   switch (c.op) {
     case 'unknown':
+    case 'has_text':
       return false
     case 'not':
       return asksDay(c.of)

@@ -4,6 +4,7 @@
  * so a writer that takes one cannot be given a request with a question left.
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
+import { get, obj } from '@qualitek/definition/json'
 import type { Changes } from '../../access/changes.ts'
 import type { CreateCheck } from '../../access/create.ts'
 import type { WriteCheck } from '../../access/write.ts'
@@ -18,7 +19,10 @@ import type { Question } from './questions.ts'
 import { recordReader } from './reader.ts'
 import type { Section } from './sections.ts'
 import type { TableChange } from './tables.ts'
+import { linksGiven, settleTexts } from './text-plan.ts'
+import type { HoldsLink, Texts } from './text-plan.ts'
 import type { RecordModel } from './types.ts'
+import { sameValue } from './values.ts'
 
 interface Checked {
   readonly model: RecordModel
@@ -31,6 +35,8 @@ interface Checked {
   readonly links: ReadonlyMap<string, LinkChange>
   readonly tables: ReadonlyMap<string, TableChange>
   readonly asked: Changes
+  /** Texts that do not fit their fields, which an import leaves there. */
+  readonly wanted: Texts
   readonly questions: readonly Question[]
   readonly missing: readonly Missing[]
   readonly count: number
@@ -45,6 +51,9 @@ const placesIn = ({ fields, item }: Section, values: Data): readonly Place[] =>
     path: fields.get(name)?.path ?? name,
     ...(item === null ? {} : { item }),
   }))
+
+export const writtenPlaces = (sections: readonly Section[]): readonly Place[] =>
+  sections.flatMap((section) => placesIn(section, section.parts.written))
 
 /** The party field when a new record has nothing in it: the rights may still fill it in. */
 const awaitedOf = ({ model, isNew, after }: Checked): string | null =>
@@ -85,6 +94,8 @@ export interface WriteAnswers {
   /** What checkCreate or checkUpdate said, as it is: whoever was refused cannot go on. */
   readonly rights: Extract<CreateCheck | WriteCheck, { readonly ok: true }>
   readonly answers: Answers
+  /** Of a record that is there: every link it will have, those the person does not see too. */
+  readonly holdsLink?: HoldsLink
 }
 
 export class OpenWrite {
@@ -107,6 +118,20 @@ export class OpenWrite {
     this.count = checked.count
   }
 
+  /** The paths of plain fields and of groups where a value stands and the request says another one, or none. */
+  get replaced(): readonly string[] {
+    const { sections, before } = this.#checked
+    return sections.flatMap(({ group, item, fields, parts: { written } }) => {
+      const now = group === null || item === null ? before : obj(get(obj(get(before, group)), item))
+      return Object.entries(written).flatMap(([name, value]) => {
+        const stands = get(now, name) ?? null
+        return stands === null || sameValue(stands, value ?? undefined)
+          ? []
+          : [fields.get(name)?.path ?? name]
+      })
+    })
+  }
+
   /** Required fields that are missing whatever the answers are. */
   missingNow(): readonly Problem[] {
     const awaited = awaitedOf(this.#checked)
@@ -114,7 +139,7 @@ export class OpenWrite {
     return required(askedFor(this.#checked, own, awaited))
   }
 
-  settled({ rights, answers }: WriteAnswers): Settled {
+  settled({ rights, answers, holdsLink }: WriteAnswers): Settled {
     const owner = 'owner' in rights ? rights.owner : null
     // the function of a kind takes the questions of that kind, which the compiler does not see through the name
     const holds = (question: Question): unknown =>
@@ -131,15 +156,21 @@ export class OpenWrite {
     ]
     if (problems.length > 0) return refusal(problems)
     const files = askedFor(checked, missing, null).filter(({ isFile }) => isFile)
+    const { model, sections, links, wanted } = checked
+    const texts = settleTexts({
+      ...{ model, after: checked.after, links, wanted, said: writtenPlaces(sections) },
+      holdsLink: holdsLink ?? linksGiven(links),
+    })
     return {
       ok: true,
       write: new SettledWrite({
-        data: changedKeys(checked.before, checked.after),
+        data: changedKeys(checked.before, texts.after),
+        keptFrom: texts.kept,
         filled: [
           ...checked.sections.flatMap((section) => placesIn(section, section.parts.filled)),
           ...Object.keys(party).map((path) => ({ path })),
         ],
-        said: checked.sections.flatMap((section) => placesIn(section, section.parts.written)),
+        said: writtenPlaces(checked.sections),
         links: checked.links,
         tables: checked.tables,
         missingFiles: checked.isNew
@@ -161,6 +192,8 @@ interface Written {
   readonly tables: ReadonlyMap<string, TableChange>
   /** Required files a new record does not have: a warning, not an error, until files can be sent (5-7). */
   readonly missingFiles: readonly string[]
+  /** Paths of texts that were not written: a value stands there, or a link the person may not see. */
+  readonly keptFrom?: readonly string[]
 }
 
 export class SettledWrite implements Written {
@@ -171,14 +204,16 @@ export class SettledWrite implements Written {
   readonly links: ReadonlyMap<string, LinkChange>
   readonly tables: ReadonlyMap<string, TableChange>
   readonly missingFiles: readonly string[]
+  readonly keptFrom: readonly string[]
 
-  constructor({ data, filled, said, links, tables, missingFiles }: Written) {
+  constructor({ data, filled, said, links, tables, missingFiles, keptFrom = [] }: Written) {
     this.#data = data
     this.filled = filled
     this.said = said
     this.links = links
     this.tables = tables
     this.missingFiles = missingFiles
+    this.keptFrom = keptFrom
   }
 
   get data(): Data {
@@ -187,10 +222,10 @@ export class SettledWrite implements Written {
 
   /** The same write with what the engine adds to it (fill-records.ts): `after` as it leaves `data`, `places` of its own. */
   alsoFilled(before: JsonObject, after: JsonObject, places: readonly Place[]): SettledWrite {
-    const { said, links, tables, missingFiles } = this
+    const { said, links, tables, missingFiles, keptFrom } = this
     const filled = [...this.filled, ...places]
     const data = changedKeys(before, after)
-    return new SettledWrite({ data, filled, said, links, tables, missingFiles })
+    return new SettledWrite({ data, filled, said, links, tables, missingFiles, keptFrom })
   }
 }
 

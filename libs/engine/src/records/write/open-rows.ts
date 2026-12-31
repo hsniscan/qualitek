@@ -1,6 +1,8 @@
 /** Each record of a request by itself (decision 0019 §4 step 6): may it be written, and does the request say it right. */
+import type { JsonObject } from '@qualitek/definition'
 import { checkCreate } from '../../access/create.ts'
 import type { CreateCheck } from '../../access/create.ts'
+import { notReplaced } from '../../access/replace.ts'
 import { checkRecordAction, checkUpdate } from '../../access/write.ts'
 import type { WriteCheck } from '../../access/write.ts'
 import { checkWrite } from '../model/check.ts'
@@ -9,11 +11,15 @@ import type { Clock } from '../model/clock.ts'
 import type { LinkNow, VisibleLinks } from '../model/links.ts'
 import type { OpenWrite } from '../model/settle.ts'
 import type { AllRows } from '../model/tables.ts'
+import { sameValue } from '../model/values.ts'
 import type { RecordModel } from '../model/types.ts'
+import { planLinks } from './link-plan.ts'
 import { refusedValues, RowRefused } from './refused.ts'
 import type { RowCode } from './refused.ts'
+import { ownValue } from './settled-row.ts'
 import type { ChangedRow, DeletedRow, NewRow, RequestRow, RestoredRow } from './settled-row.ts'
 import type { Standing } from './standing.ts'
+import { planTables } from './table-plan.ts'
 import type { RecordWriter } from './writer.ts'
 
 /** Checked as far as the request itself goes: nothing of it was compared with the database. */
@@ -68,13 +74,13 @@ export function modelFor(writer: RecordWriter, row: RequestRow): RecordModel | R
 export function openNew(
   { access }: RecordWriter,
   model: RecordModel,
-  { id, type, values }: NewRow,
+  { id, type, values, texts }: NewRow,
   clock: Clock,
 ): OpenNew | RowRefused {
   const read = access.record(type, 'read')
   const sees = (path: string): boolean =>
     read?.permits.some(({ visible }) => visible.has(path)) === true
-  const checked = checkWrite({ model, id, raw: values, now: null, sees, clock })
+  const checked = checkWrite({ model, id, raw: values, texts, now: null, sees, clock })
   if (!checked.ok) return refusedValues(id, checked)
   const rights = checkCreate(access, type, checked.open.asked)
   if (!rights.ok) return new RowRefused(id, rights)
@@ -106,23 +112,47 @@ function recordNow(model: RecordModel, { data, links, rows }: Standing): RecordN
   }
 }
 
+/** The paths where something stands that the request ends or makes something else of. */
+function replacedBy(open: OpenWrite, { links, rows }: Standing): readonly string[] {
+  const linked = planLinks(open.links, links ?? [])
+  const cells = planTables(open.tables, rows ?? [])
+  const other = (name: string, before: JsonObject, after: JsonObject): readonly string[] =>
+    Object.entries(before).flatMap(([part, value]) =>
+      sameValue(value, ownValue(after, part) ?? undefined) ? [] : [`${name}.${part}`],
+    )
+  return [
+    ...open.replaced,
+    ...[...linked.ended, ...cells.ended].map(({ field }) => field),
+    ...linked.edited.flatMap(({ link, position, through }) => [
+      ...(link.position === position ? [] : [link.field]),
+      ...other(link.field, link.through, through),
+    ]),
+    ...cells.edited.flatMap(({ row, data }) => other(row.field, row.data, data)),
+  ]
+}
+
 export function openChange(
   { access }: RecordWriter,
   model: RecordModel,
   row: ChangedRow,
   { now, clock }: { readonly now: Standing | undefined; readonly clock: Clock },
 ): OpenChange | RowRefused {
-  const { id, type, version, changes } = row
+  const { id, type, version, changes, texts } = row
   if (now === undefined) return no(id, 'not_found')
   if (now.inBin) return no(id, 'record_deleted')
   if (now.version !== version) return no(id, 'version_conflict')
   const sees = now.view.shows
-  const checked = checkWrite({ model, id, raw: changes, now: recordNow(model, now), sees, clock })
+  const checked = checkWrite({
+    ...{ model, id, raw: changes, texts, sees, clock },
+    now: recordNow(model, now),
+  })
   if (!checked.ok) return refusedValues(id, checked)
   const { open } = checked
   if (now.targets.update === null) return no(id, 'forbidden')
   const rights = checkUpdate(access, type, now.targets.update, open.asked)
   if (!rights.ok) return new RowRefused(id, rights)
+  const stays = notReplaced(access, type, replacedBy(open, now))
+  if (stays !== null) return new RowRefused(id, stays)
   return { op: 'update', id, model, open, now, row, rights }
 }
 

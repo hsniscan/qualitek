@@ -19,10 +19,13 @@ import type { Missing } from './parts.ts'
 import type { Question } from './questions.ts'
 import { namedFields, readSections } from './sections.ts'
 import type { Json, Section } from './sections.ts'
-import { OpenWrite } from './settle.ts'
+import { OpenWrite, writtenPlaces } from './settle.ts'
 import { sizeOf } from './size.ts'
 import { checkTable, tablePaths } from './tables.ts'
 import type { AllRows, CheckedTable } from './tables.ts'
+import { hasTextAt, readTexts, settleTexts } from './text-plan.ts'
+import type { Texts } from './text-plan.ts'
+import { textsOf } from './texts.ts'
 import type { LinkField, RecordModel, TableField } from './types.ts'
 
 /** A record as it stands. Of each link and table field the request names there must be an entry, also an empty one. */
@@ -39,6 +42,11 @@ export interface WriteRequest {
   readonly id: string
   /** `values` of a new record, `changes` of one that is there; from outside. */
   readonly raw: unknown
+  /**
+   * Texts that do not fit their fields, by path (decision 0034 §4a). Only an import has any: whatever else reads a
+   * request does not take them from it, and in `raw` they are a field nobody knows.
+   */
+  readonly texts?: Readonly<Record<string, string>> | undefined
   /** Null: the record is new. */
   readonly now: RecordNow | null
   /** Whether the person sees a field, by its path; one that is not seen is answered like one that is not there. */
@@ -93,7 +101,11 @@ function notNamed({ model, now, sees }: WriteRequest, raw: Json): readonly Missi
 }
 
 /** Path in a role's list -> what is written there; one value stands for a path several items write. */
-function askedOf(sections: readonly Section[], { links, tables }: Containers): Changes {
+function askedOf(
+  sections: readonly Section[],
+  { links, tables }: Containers,
+  texts: readonly (readonly [string, string])[],
+): Changes {
   const parts: readonly (readonly [string, unknown])[] = sections.flatMap(
     ({ fields, parts: { written } }) =>
       Object.entries(written).map(
@@ -104,13 +116,23 @@ function askedOf(sections: readonly Section[], { links, tables }: Containers): C
   const cells = tables.flatMap(([, field, { change }]) =>
     change === null ? [] : tablePaths(field, change).map((path) => [path, change] as const),
   )
-  return Object.fromEntries<unknown>([...parts, ...linked, ...cells])
+  return Object.fromEntries<unknown>([...texts, ...parts, ...linked, ...cells])
 }
 
 const changesOf = <T>(
   all: readonly (readonly [string, unknown, { readonly change: T | null }])[],
 ): ReadonlyMap<string, T> =>
   new Map(all.flatMap(([name, , { change }]) => (change === null ? [] : [[name, change] as const])))
+
+/** No default where a text will stand: a rate that could not be read would count as the default. */
+const withoutPresets = (sections: readonly Section[], texts: Texts): readonly Section[] =>
+  sections.map((section) => {
+    const { item, parts } = section
+    const filled = Object.entries(parts.filled).filter(
+      ([name]) => !Object.hasOwn(texts, item === null ? name : `${item}.${name}`),
+    )
+    return { ...section, parts: { ...parts, filled: Object.fromEntries(filled) } }
+  })
 
 /** Everything that is wrong before a question is answered: what is refused, and what is missing for sure. */
 export function checkWrite(request: WriteRequest): CheckedWrite {
@@ -119,20 +141,34 @@ export function checkWrite(request: WriteRequest): CheckedWrite {
   const count = sizeOf(raw)
   if (count === null) return refusal([errorAt({ path: '' }, 'too_many')])
   if (!isObject(raw)) return refusal([errorAt({ path: '' }, 'wrong_type')])
-  const { sections, problems } = readSections(request, raw)
+  const read = readSections(request, raw)
+  const brought = readTexts(request)
+  const sections = withoutPresets(read.sections, brought.texts)
+  const problems = [...read.problems, ...brought.problems]
   const containers = readContainers(request, raw)
   const parts = [
     ...sections.map((section) => section.parts),
     ...[...containers.links, ...containers.tables].map(([, , part]) => part),
   ]
-  const questions: readonly Question[] = parts.flatMap((part) => part.questions)
   const before = now?.data ?? {}
+  const after = dataAfter(before, sections)
+  const links = changesOf(containers.links)
+  // whether a link the person does not see stands there is only known when the links are read (settleWrite)
+  const texts = settleTexts({
+    ...{ model, after, links, wanted: brought.texts, holdsLink: () => false },
+    said: writtenPlaces(sections),
+  })
+  // as long as a text stands there, a required field is not empty
+  const isEmpty = ({ place }: Missing): boolean => !hasTextAt(textsOf(texts.after), place)
+  const questions: readonly Question[] = parts
+    .flatMap((part) => part.questions)
+    .map((question) => ({ ...question, missing: question.missing.filter(isEmpty) }))
   const open = new OpenWrite({
-    ...{ model, clock, before, count, questions, sections },
-    ...{ isNew: now === null, asked: askedOf(sections, containers) },
-    ...{ links: changesOf(containers.links), tables: changesOf(containers.tables) },
-    after: dataAfter(before, sections),
-    missing: [...parts.flatMap((part) => part.missing), ...notNamed(request, raw)],
+    ...{ model, clock, before, questions, sections, wanted: brought.texts },
+    ...{ after, count: count + brought.paths.length },
+    ...{ isNew: now === null, asked: askedOf(sections, containers, brought.paths) },
+    ...{ links, tables: changesOf(containers.tables) },
+    missing: [...parts.flatMap((part) => part.missing), ...notNamed(request, raw)].filter(isEmpty),
     wrong: problems,
     brokenLinks: containers.links.flatMap(([name, , { change }]) =>
       change === null ? [name] : [],

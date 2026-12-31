@@ -5,6 +5,7 @@
 import type { JsonObject } from '@qualitek/definition'
 import type { ScopedDb } from '@qualitek/db/query'
 import { writerOfDefault } from '../model/fill-history.ts'
+import { TEXTS, textsOf } from '../model/texts.ts'
 import { filledPair, giver, valueAt } from '../model/fills.ts'
 import type { Fill, FillPair, Given, Owner, PairValues } from '../model/fills.ts'
 import { breather } from './breath.ts'
@@ -119,6 +120,15 @@ export async function outcomesOf<T extends Looked>(
     const owner = ownerFor(turn, given)
     return { ...turn, rule, given, owner, next: filledPair(turn.pair, turn.now, owner, given) }
   })
+}
+
+/** Whether a text stands where the rule would write: it is not written over (decision 0034 §4a). */
+export function isUnderText({ parts }: FillPair, data: JsonObject): boolean {
+  if (!Object.hasOwn(data, TEXTS)) return false
+  const texts = textsOf(data)
+  return parts.some(({ place }) =>
+    Object.hasOwn(texts, place.at === 'group' ? `${place.groupItem}.${place.part}` : place.field),
+  )
 }
 
 /** Each of them once: it is the rule that is wrong, not the record. */

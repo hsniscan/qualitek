@@ -38,8 +38,11 @@ const asked = <K extends Question['of']>(rows: readonly OpenRow[], kind: K): rea
 
 const namesField = ({ row, model }: Named, type: 'link' | 'table'): boolean =>
   row.op === 'update' &&
-  isObject(row.changes) &&
-  Object.keys(row.changes).some((name) => model.fields.get(name)?.type === type)
+  // a text of a link asks whether one stands there: `wps`, or `welders[1]`
+  [
+    ...(isObject(row.changes) ? Object.keys(row.changes) : []),
+    ...Object.keys(row.texts ?? {}).map((path) => path.split('[')[0] ?? ''),
+  ].some((name) => model.fields.get(name)?.type === type)
 
 type Locks = LocksAsked['records']
 
