@@ -46,7 +46,7 @@ export interface CompareParts {
 }
 export interface CompareAsked {
   readonly type: string
-  readonly request: CompareRequest
+  readonly file: CompareRequest
 }
 export type Compared =
   | ({ readonly ok: true } & CompareResponse)
@@ -218,7 +218,7 @@ function answerThere(
 export async function compareRows(
   tx: ScopedDb,
   whole: RecordWriter,
-  { type, request }: CompareAsked,
+  { type, file }: CompareAsked,
   parts: CompareParts,
 ): Promise<Compared> {
   const writer = { ...whole, access: parts.importingAccess(whole.access, type) }
@@ -226,13 +226,13 @@ export async function compareRows(
   const [grant, model] = [access.record(type, 'read'), models.types.get(type)]
   if (grant === null || model === undefined) return { ok: false, code: 'not_found' }
   if (access.record(type, 'import') === null) return { ok: false, code: 'forbidden' }
-  const entry = await entryOf(tx, writer, type, request.importId)
-  if (entry === null || !isStandIn(request.standIn, entry) || !model.ready)
+  const entry = await entryOf(tx, writer, type, file.importId)
+  if (entry === null || !isStandIn(file.standIn, entry) || !model.ready)
     return { ok: false, code: 'invalid_request' }
-  const operation = request.runId === null ? null : await parts.operationOf(tx, request.runId)
+  const operation = file.runId === null ? null : await parts.operationOf(tx, file.runId)
   if (operation === undefined) return { ok: false, code: 'not_found' }
 
-  const found = await findLinks(tx, writer, grant, model, request)
+  const found = await findLinks(tx, writer, grant, model, file)
   const answers = new Map<FileRow, CompareAnswer>()
   const numbered: { row: FileRow; number: Numbered }[] = []
   for (const row of found.rows) {

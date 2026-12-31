@@ -90,17 +90,36 @@ const NOTHING_AROUND = { before: [], after: [] }
 const isAlike = (a: string, b: string): boolean =>
   alike(a, [{ number: b }], NOTHING_AROUND).same.length > 0
 
+interface Read {
+  readonly fold: string
+  readonly sieve: string
+}
+/** Each text is read once: a row stands beside hundreds of records, and most rows beside the same ones. */
+function reading(): (text: string) => Read {
+  const known = new Map<string, Read>()
+  return (text) => {
+    const before = known.get(text)
+    if (before !== undefined) return before
+    const read = { fold: foldKey(text), sieve: JSON.stringify(sieveOf(text)) }
+    known.set(text, read)
+    return read
+  }
+}
+
 /** How the parts that are no link agree; null: it is another number. */
 function agreement(
-  model: RecordModel,
+  names: readonly string[],
+  read: (text: string) => Read,
   { values }: Numbered,
   { parts }: Candidate,
 ): 'equal' | 'alike' | null {
   let says: 'equal' | 'alike' = 'equal'
-  for (const name of valuesOf(model)) {
+  for (const name of names) {
     const [ours, theirs] = [textOf(values.get(name)), textOf(parts[name])]
-    if (foldKey(ours) === foldKey(theirs)) continue
-    if (ours === '' || theirs === '' || !isAlike(ours, theirs)) return null
+    const [own, other] = [read(ours), read(theirs)]
+    if (own.fold === other.fold) continue
+    if (ours === '' || theirs === '' || own.sieve !== other.sieve) return null
+    if (!isAlike(ours, theirs)) return null
     says = 'alike'
   }
   return says
@@ -155,12 +174,13 @@ export async function findSimilar(
   const looseBy = Map.groupBy(loose, ({ parts }) =>
     JSON.stringify(sieveOf(textOf(parts[own ?? '']))),
   )
+  const [names, read] = [valuesOf(model), reading()]
   const meant = rows.map(({ row, number }, n) => {
     const beside = pointsTo(row).flatMap((anchor) => near.get(anchor) ?? [])
     const all = [...beside, ...(looseBy.get(JSON.stringify(sieveOf(numbers[n] ?? ''))) ?? [])]
     const agreed = new Map(
       all.flatMap((one) => {
-        const how = agreement(model, number, one)
+        const how = agreement(names, read, number, one)
         return how === null ? [] : [[one.id, how] as const]
       }),
     )
