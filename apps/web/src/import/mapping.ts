@@ -10,6 +10,7 @@ import {
   type NotMapped,
 } from '../grid/paste/headings.ts'
 import { keyState, mapColumn, type KeyState, type Mapping } from '../grid/paste/mapping.ts'
+import { visible } from '../grid/write/read-cell.ts'
 import { shownText } from './file-cell.ts'
 import type { SheetRow } from './read/contract.ts'
 import type { Recalled } from './mapping-recall.ts'
@@ -29,9 +30,15 @@ export interface HeadingPlace {
   readonly rows: HeadingRows
 }
 
+/** How many columns of the table have the name: a heading that `several` have does not say by itself which one it is. */
+export type Fits = 'none' | 'one' | 'several'
+
 export interface ImportMapping {
   readonly place: HeadingPlace
   readonly headings: readonly Heading[]
+  /** What the row over a heading of one row says of each column, up to the next text; empty: nothing. */
+  readonly over: readonly string[]
+  readonly fits: readonly Fits[]
   readonly mapping: Mapping
   /** Where the person said it: also that a column goes nowhere. */
   readonly said: readonly boolean[]
@@ -87,6 +94,17 @@ export function headingsAt(
   return headingsOf(block, count) ?? Array.from({ length: width }, () => ({ name: '', above: '' }))
 }
 
+/** A group may be named there though its row was not taken for a part of the heading. */
+function overIn(
+  rows: readonly SheetRow[],
+  width: number,
+  { first, rows: count }: HeadingPlace,
+): readonly string[] {
+  const upper = count === 1 && first > 0 ? texts(rows.slice(first - 1, first), width)[0] : undefined
+  let over = ''
+  return Array.from({ length: width }, (_, at) => (over = visible(upper?.[at] ?? '') || over))
+}
+
 export function mapHeadings(
   rows: readonly SheetRow[],
   width: number,
@@ -124,11 +142,18 @@ export function mapHeadings(
     if (one !== undefined && 'path' in one) return one
     return elsewhere[at] === true ? NOT_UNDER_OWN : (other ?? { why: 'no_heading' as const })
   })
+  const fits = headings.map((_, at): Fits => {
+    const [one, other] = [full[at], plain[at]]
+    if (one !== undefined && 'path' in one) return 'one'
+    const why = other !== undefined && 'why' in other ? other.why : null
+    if (why === 'twice_in_table') return 'several'
+    return why === 'no_such_column' ? 'none' : 'one'
+  })
   const paths = found.map((one) => ('path' in one ? one.path : null))
   const uses = Map.groupBy(paths, (path) => path)
   const isFree = (path: string | null): boolean => (uses.get(path)?.length ?? 0) === 1
   return {
-    ...{ place, headings, twice, elsewhere },
+    ...{ place, headings, twice, elsewhere, fits, over: overIn(rows, width, place) },
     mapping: paths.map((path) => (path !== null && isFree(path) ? path : null)),
     said: headings.map(() => false),
     why: found.map((one) => {

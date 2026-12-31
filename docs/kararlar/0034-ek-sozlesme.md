@@ -259,7 +259,9 @@ export interface MappingDocument {
   form: 1
   header_rows: 1 | 2
   columns: { group: string; name: string; nth: number
-             // Yalnız yinelenen başlıkta dolu: dosyada bir kez geçen en yakın başlık ve kaç sütun ötede olduğu
+             // `group`: üst başlık. `header_rows` 1 ise yalnız yinelenen ya da adı belirsiz başlıkta, üstteki satırın metni
+             // Yalnız yinelenen ya da adı belirsiz başlıkta dolu: dosyada bir kez geçen, adı belirsiz olmayan en yakın
+             // başlık ve kaç sütun ötede olduğu
              left: string | null; left_gap: number | null
              right: string | null; right_gap: number | null
              path: string | null; place: string | null; origin: Origin }[]

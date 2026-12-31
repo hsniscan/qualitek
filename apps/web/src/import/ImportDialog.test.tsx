@@ -545,6 +545,11 @@ describe('a file that was here before (8-5)', () => {
     await give()
     expect(title()).toBe('Karşılaştırma')
     expect(said()).toContain('Bu dosya tanındı: trees.xlsx.')
+    const seen = dialog().querySelector('.import-seen')
+    expect(seen?.closest('details')?.open).toBe(true)
+    expect([...(seen?.children ?? [])].map(({ textContent }) => textContent)).toContainEqual(
+      expect.stringMatching(/^Tall → Height tr: \d/u),
+    )
     await press('Eşlemeyi düzelt')
     expect(title()).toBe('Hangi sütun nereye yazılsın?')
     expect(document.activeElement).toBe(dialog().querySelector('h2'))
@@ -563,7 +568,9 @@ describe('a file that was here before (8-5)', () => {
     await open(server, [[...HEAD, 'Bark'], ...trees(2).map((row) => [...row, 'x'])])
     await give()
     expect(title()).toBe('Hangi sütun nereye yazılsın?')
-    expect(said()).toContain('Dosyada 1 yeni sütun ya da yazım var.')
+    expect(said()).toContain(
+      'Dosyada yeni olan ya da yerinden emin olunamayan 1 sütun ya da yazım var.',
+    )
     expect(tables()).toEqual([['Bark']])
     await press('Eşlemeyi düzelt')
     expect(tables()).toEqual([[...HEAD, 'Bark']])
@@ -625,6 +632,20 @@ describe('a file that was here before (8-5)', () => {
     await press(name ?? '')
     expect(title()).toBe('Karşılaştırma')
     expect(said()).toContain('Bu dosya tanındı: other.xlsx.')
+  })
+
+  it('keeps the focus in the window when none of several mappings is the one', async () => {
+    const server = fakeServer()
+    await before(server)
+    const [one] = [...server.kept.values()]
+    if (one === undefined) throw new Error('nothing kept')
+    server.kept.set('other', { ...one, id: 'other', name: 'other.xlsx' })
+    await open(server, [HEAD, ...trees(2)])
+    await give()
+    button('Hiçbiri, yeniden eşleyeceğim').focus()
+    await press('Hiçbiri, yeniden eşleyeceğim')
+    expect(tables()).toEqual([HEAD])
+    expect(document.activeElement).toBe(dialog().querySelector('h2'))
   })
 
   it('goes on where the mapping is not kept, and says so', async () => {

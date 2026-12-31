@@ -1,35 +1,88 @@
 import { written, type Heading } from '../grid/paste/headings.ts'
 import type { MappingDocument } from '../api/imports-schema.ts'
+import type { ImportMapping } from './mapping.ts'
+import type { ImportTarget } from './targets.ts'
 
-// By what a column of a file is known again in the next one (decision 0034 §6): its heading with the one over it, and
-// where the file has that more than once, the nearest headings beside it that it has once, and how far away they are.
+// By what a column of a file is known again in the next one (decision 0034 §6): its heading with the one over it. Where
+// the file has that more than once, or several columns of the table may be meant by it, also the nearest headings
+// beside it that say by themselves what they are, how far away they are, and the text over a heading of one row.
 
 export type SavedColumn = MappingDocument['columns'][number]
 export type Identity = Pick<
   SavedColumn,
   'group' | 'name' | 'nth' | 'left' | 'left_gap' | 'right' | 'right_gap'
->
+> & {
+  /** The heading with the one over it (`pairOf`). */
+  readonly pair: string
+  /** Its name says not which column of the table it is. */
+  readonly isVague: boolean
+}
 
 /** Empty: the column has no heading. */
 export const pairOf = (group: string, name: string): string =>
   written(name) === '' ? '' : JSON.stringify([written(group), written(name)])
+/** Over a heading of one row the `group` is what stood there, and no part of the heading. */
+export const pairIn = (
+  { header_rows: rows }: Pick<MappingDocument, 'header_rows'>,
+  { group, name }: Pick<SavedColumn, 'group' | 'name'>,
+): string => pairOf(rows === 2 ? group : '', name)
 
-export function identitiesOf(headings: readonly Heading[]): readonly Identity[] {
+export interface FileHeading extends Heading {
+  /** Of a heading of one row: what stands over it. */
+  readonly over: string
+  readonly isVague: boolean
+}
+
+/**
+ * `pathOf`: where the column went. A heading the table does not know is as vague as the name of the column the person
+ * has chosen for it.
+ */
+export function fileHeadings(
+  { headings, over, fits }: Pick<ImportMapping, 'headings' | 'over' | 'fits'>,
+  targets: readonly ImportTarget[],
+  pathOf: (at: number) => string | null,
+): readonly FileHeading[] {
+  const labels = targets.flatMap(({ path, label }) =>
+    [...new Set(Object.values(label).map(written))].map((text) => ({ path, text })),
+  )
+  const shared = new Set(
+    [...Map.groupBy(labels, ({ text }) => text).values()].flatMap((all) =>
+      all.length > 1 ? all.map(({ path }) => path) : [],
+    ),
+  )
+  return headings.map((heading, at) => ({
+    ...heading,
+    over: over[at] ?? '',
+    isVague: fits[at] === 'several' || (fits[at] === 'none' && shared.has(pathOf(at) ?? '')),
+  }))
+}
+
+export function identitiesOf(headings: readonly FileHeading[]): readonly Identity[] {
   const pairs = headings.map(({ name, above }) => pairOf(above, name))
   const count = Map.groupBy(pairs, (pair) => pair)
   const isOnce = (pair: string): boolean => pair !== '' && count.get(pair)?.length === 1
   const passed = new Map<string, number>()
-  return headings.map(({ name, above }, at) => {
+  return headings.map(({ name, above, over, isVague }, at) => {
     const pair = pairs[at] ?? ''
     const nth = passed.get(pair) ?? 0
     passed.set(pair, nth + 1)
-    const own = { group: above, name, nth }
-    if (pair === '' || isOnce(pair))
+    const own = { pair, isVague, group: above, name, nth }
+    if (pair === '' || (isOnce(pair) && !isVague))
       return { ...own, left: null, left_gap: null, right: null, right_gap: null }
-    const left = pairs.findLastIndex((one, i) => i < at && isOnce(one))
-    const right = pairs.findIndex((one, i) => i > at && isOnce(one))
+    // The same name under another upper heading: these tell them apart, and only what is under its own stands beside it.
+    const isGrouped =
+      isOnce(pair) &&
+      headings.some(
+        (one) => written(one.name) === written(name) && written(one.above) !== written(above),
+      )
+    const isBeside = (one: string, i: number): boolean =>
+      isOnce(one) &&
+      headings[i]?.isVague === false &&
+      (!isGrouped || written(headings[i].above) === written(above))
+    const left = pairs.findLastIndex((one, i) => i < at && isBeside(one, i))
+    const right = pairs.findIndex((one, i) => i > at && isBeside(one, i))
     return {
-      ...own,
+      ...{ ...own, group: above === '' ? over : above },
       ...{ left: pairs[left] ?? null, left_gap: left === -1 ? null : at - left },
       ...{ right: pairs[right] ?? null, right_gap: right === -1 ? null : right - at },
     }
@@ -45,9 +98,9 @@ export async function headerHash(headings: readonly Heading[]): Promise<string |
   return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-type Beside = Pick<Identity, 'left' | 'left_gap' | 'right' | 'right_gap'>
-export const spotOf = ({ left, left_gap, right, right_gap }: Beside): string =>
-  JSON.stringify([left, left_gap, right, right_gap])
+type Beside = Pick<SavedColumn, 'group' | 'left' | 'left_gap' | 'right' | 'right_gap'>
+export const spotOf = ({ group, left, left_gap, right, right_gap }: Beside): string =>
+  JSON.stringify([written(group), left, left_gap, right, right_gap])
 
 /**
  * The headings that come more than once, in this file or in the one before, and are asked about: none where each is
@@ -55,12 +108,10 @@ export const spotOf = ({ left, left_gap, right, right_gap }: Beside): string =>
  * asked about every time: two blocks that change places leave the heading as it was, to the byte.
  */
 export function repeatsToAsk(
-  before: readonly SavedColumn[],
+  old: ReadonlyMap<string, readonly SavedColumn[]>,
   now: readonly Identity[],
 ): ReadonlySet<string> {
-  const byPair = <T extends Identity>(all: readonly T[]): Map<string, T[]> =>
-    Map.groupBy(all, ({ group, name }) => pairOf(group, name))
-  const [old, own] = [byPair(before), byPair(now)]
+  const own = Map.groupBy(now, ({ pair }) => pair)
   const repeated = new Set(
     [...old, ...own].flatMap(([pair, all]) => (pair !== '' && all.length > 1 ? [pair] : [])),
   )

@@ -3,8 +3,10 @@ import type { Answers } from '../grid/paste/answers.ts'
 import { canTake } from '../grid/paste/headings.ts'
 import { answersOf, notInSheetOf, placeOf } from './mapping-document.ts'
 import {
+  fileHeadings,
   headerHash,
   identitiesOf,
+  pairIn,
   pairOf,
   repeatsToAsk,
   spotOf,
@@ -27,7 +29,10 @@ export interface Last {
 export interface Recalled {
   /** The mapping has no such column, or its heading means something by now. */
   readonly news: readonly boolean[]
-  /** It went to a column that is gone, or to a place that is called otherwise now: it is asked about. */
+  /**
+   * It is asked about: it went to a column that is gone, or to a place that is called otherwise now; or its name says
+   * not which column it is, and another thing stands beside or over it.
+   */
   readonly again: readonly boolean[]
   readonly last: readonly (Last | null)[]
   /** Taken over: an answer counts where its question is still the same. */
@@ -53,10 +58,9 @@ const placesIn = (rows: number): readonly HeadingPlace[] =>
     ...(first + 1 < rows ? [{ first, rows: 2 as const }] : []),
   ])
 
-const pairsOf = (all: readonly Pick<Identity, 'group' | 'name'>[]): Map<string, number> => {
+const pairsOf = (all: readonly string[]): Map<string, number> => {
   const count = new Map<string, number>()
-  for (const { group, name } of all) {
-    const pair = pairOf(group, name)
+  for (const pair of all) {
     if (pair !== '') count.set(pair, (count.get(pair) ?? 0) + 1)
   }
   return count
@@ -71,11 +75,13 @@ export async function recognise(
   at: HeadingPlace | null,
 ): Promise<Recognised | null> {
   if (saved.length === 0) return null
-  const all = saved.map((one) => ({ one, pairs: pairsOf(one.document.columns) }))
+  const all = saved.map((one) => {
+    const { document } = one
+    return { one, pairs: pairsOf(document.columns.map((column) => pairIn(document, column))) }
+  })
   const places = (at === null ? placesIn(rows.length) : [at]).flatMap((place) => {
     const headings = place.rows === 0 ? [] : headingsAt(rows, width, place)
-    const names = headings.map(({ name, above }) => ({ name, group: above }))
-    const pairs = pairsOf(names)
+    const pairs = pairsOf(headings.map(({ name, above }) => pairOf(above, name)))
     return pairs.size === 0 ? [] : [{ place, headings, pairs }]
   })
   for (const { place, headings } of places) {
@@ -102,10 +108,10 @@ export async function recognise(
 
 // ----------------------------------------------------------------------------- what it says
 /** Somebody to whom a column is closed may have left a second row for it, that it goes nowhere. */
-function columnsOf({ columns }: MappingDocument): readonly SavedColumn[] {
+function columnsOf(document: MappingDocument): readonly SavedColumn[] {
   const rows = new Map<string, SavedColumn>()
-  for (const one of columns) {
-    const key = JSON.stringify([pairOf(one.group, one.name), one.nth])
+  for (const one of document.columns) {
+    const key = JSON.stringify([pairIn(document, one), one.nth])
     if ((rows.get(key)?.path ?? null) === null) rows.set(key, one)
   }
   return [...rows.values()]
@@ -142,9 +148,13 @@ export function recall(
   hasData: (at: number) => boolean,
 ): ImportMapping {
   const before = columnsOf(document)
-  const now = identitiesOf(found.headings)
-  const toAsk = repeatsToAsk(before, now)
-  const byPair = Map.groupBy(before, ({ group, name }) => pairOf(group, name))
+  const byPair = Map.groupBy(before, (one) => pairIn(document, one))
+  const pathOf = (at: number): string | null => {
+    const { name = '', above = '' } = found.headings[at] ?? {}
+    return byPair.get(pairOf(above, name))?.[0]?.path ?? null
+  }
+  const now = identitiesOf(fileHeadings(found, targets, pathOf))
+  const toAsk = repeatsToAsk(byPair, now)
   const open = new Map(targets.filter(canTake).map((target) => [target.path, target]))
   const uses = Map.groupBy(before, ({ path }) => path)
   const isStill = ({ path, place }: SavedColumn): boolean => {
@@ -159,16 +169,18 @@ export function recall(
     unnamedBefore.length !== unnamed.filter(Boolean).length
 
   const said = now.map((own, at): Said => {
-    const pair = pairOf(own.group, own.name)
+    const { pair } = own
     if (pair === '')
       return unnamed[at] === true && areUnnamedNew ? { is: 'new' } : { is: 'unknown' }
     const all = byPair.get(pair) ?? []
     if (toAsk.has(pair)) return { is: 'open', last: lastOf(own, all) }
-    const one = all.find((each) => spotOf(each) === spotOf(own))
+    const same = all.find((each) => spotOf(each) === spotOf(own))
+    const one = same ?? all[0]
     if (one === undefined || one.origin === 'suggested') return { is: 'new' }
     const { path, place, origin } = one
-    if (path === null)
-      return origin === 'person' ? { is: 'kept', path, isSaid: true } : { is: 'unknown' }
+    if (path === null && origin !== 'person') return { is: 'unknown' }
+    if (same === undefined && own.isVague) return { is: 'again', last: { path, place } }
+    if (path === null) return { is: 'kept', path, isSaid: true }
     return isStill(one)
       ? { is: 'kept', path, isSaid: origin === 'person' }
       : { is: 'again', last: { path, place } }
