@@ -267,6 +267,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       {design.note}
       {rowActs.note}
       {bin.note}
+      {windows.importing.note}
       <WaitsNote {...{ t, locale, view }} canAdd={adding !== null} />
       {isLost ? (
         <p role="status" className="table-note">
@@ -281,7 +282,12 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         // Either is read again where it stands: nothing on screen moves.
         written={written + outdated}
         rowActs={rowActs.acts}
-        beside={bin.button}
+        beside={
+          <>
+            {bin.button}
+            {windows.importing.button}
+          </>
+        }
         {...{ ...kept, wasInRef, looseRef, pageKeeper, newRow }}
         card={windows.card}
         onArranged={windows.onArranged}

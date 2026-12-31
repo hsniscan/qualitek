@@ -18,6 +18,7 @@ import type { CardAt } from '../routing/routing.ts'
 import { useCardDesign } from './use-card-design.tsx'
 import { useDesignPanel, type TableDesigner } from './use-design-panel.tsx'
 import { useAddRecord, type AddRecord, type OpenedRecord } from './use-add-record.tsx'
+import { useImport, type ImportOffer } from './use-import.tsx'
 import { useOpenTarget, type OpenTarget } from './use-open-target.tsx'
 import { useRecordChange, type RecordChange } from './use-record-change.tsx'
 import { useTableCard } from './use-table-card.tsx'
@@ -59,6 +60,8 @@ export interface WindowsOfTable {
   /** Null: this person adds none in a window. */
   readonly adding: AddRecord | null
   readonly change: Pick<RecordChange, 'actOf' | 'note'>
+  /** Records from a file. */
+  readonly importing: Pick<ImportOffer, 'button' | 'note'>
   readonly openTarget: OpenTarget['open']
   /** Changing the table itself, for everybody in the project. */
   readonly design: Omit<TableDesigner, 'window'>
@@ -137,8 +140,17 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
     ...{ writes, kit, design: cardDesign.offer },
     isAway: isClosed || props.isUnread || halted === 'person_changed',
   })
+  const importing = useImport({
+    ...{ t, locale, records, projectId, person, view, timeZone },
+    onWritten: onAdded,
+  })
   const isAnyOpen =
-    (adding.window ?? target.window ?? change.window ?? designPanel ?? cardDesign.window) !== null
+    (importing.window ??
+      adding.window ??
+      target.window ??
+      change.window ??
+      designPanel ??
+      cardDesign.window) !== null
   const wasOpen = useRef(false)
   useEffect(() => {
     if (wasOpen.current && !isAnyOpen && isReading) onClosedEarly()
@@ -155,11 +167,12 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
           isCardWritten: card.isWritten,
         },
         ...{ adding: adding.offer, openTarget: target.open, isTargetOpen: target.window !== null },
-        ...{ isAnyOpen, design, onArranged },
+        ...{ isAnyOpen, design, onArranged, importing },
       })}
       {card.panel}
       {halted === 'person_changed' ? null : (
         <>
+          {importing.window}
           {adding.window}
           {target.window}
           {change.window}

@@ -1,0 +1,638 @@
+import { IMPORT_LIMITS } from '@qualitek/engine/records'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
+import type { ImportRunView } from '../api/imports-schema.ts'
+import type { RecordsClient } from '../api/records-client.ts'
+import type { Locale, MessageKey, Translate } from '../messages.ts'
+import '../styles/grid-paste.css'
+import '../styles/import.css'
+import { labelText } from '../ui/show.ts'
+import { ColumnsStep } from './ColumnsStep.tsx'
+import { ComparedStep, CountChips, LeftList, RefusedList, type AskNames } from './ComparedStep.tsx'
+import { ProgressLine } from './ProgressLine.tsx'
+import { createImportSession, type ImportState, type Phase } from './session.ts'
+import type { WorkSetup } from './sheet-work.ts'
+import { importTargets } from './targets.ts'
+import { WindowTable } from './WindowTable.tsx'
+import { countText, reasonText } from './words.ts'
+import type { RemoteWork } from './work-port.ts'
+
+export interface ImportDialogProps {
+  readonly t: Translate
+  readonly locale: Locale
+  readonly records: Pick<RecordsClient, 'imports' | 'options'>
+  readonly projectId: string
+  readonly person: string
+  /** As the table was when the window was opened: it stays so. */
+  readonly setup: WorkSetup
+  /** What the table is called. */
+  readonly title: string
+  /** An upload that was left half done. */
+  readonly resume?: ImportRunView | undefined
+  /** `hasWritten`: records are there that the table on screen may not have. */
+  readonly onClose: (hasWritten: boolean) => void
+  readonly connect?: (() => RemoteWork) | undefined
+}
+
+type Screen = 'choose' | 'sheets' | 'columns' | 'busy' | 'compared' | 'end'
+const SCREENS: Readonly<Record<Phase, Screen>> = {
+  choose: 'choose',
+  refused: 'choose',
+  reading: 'busy',
+  sheets: 'sheets',
+  mapping: 'columns',
+  questions: 'columns',
+  comparing: 'busy',
+  compared: 'compared',
+  writing: 'busy',
+  interrupted: 'end',
+  stopped: 'end',
+  left: 'end',
+  done: 'end',
+  undoing: 'busy',
+  undone: 'end',
+}
+const TITLES: Readonly<Record<Phase, MessageKey>> = {
+  choose: 'import_open',
+  refused: 'import_open',
+  reading: 'import_open',
+  sheets: 'import_sheets_title',
+  mapping: 'import_mapping_title',
+  questions: 'import_mapping_title',
+  comparing: 'import_compared_title',
+  compared: 'import_compared_title',
+  writing: 'import_writing_title',
+  interrupted: 'import_interrupted_title',
+  stopped: 'import_stopped_title',
+  left: 'import_left_title',
+  done: 'import_done_title',
+  undoing: 'import_undoing_title',
+  undone: 'import_undone_title',
+}
+const LOOKS: Readonly<Record<Screen, string>> = {
+  choose: 'dialog paste-dialog import-dialog',
+  sheets: 'dialog paste-dialog import-dialog',
+  busy: 'dialog paste-dialog import-dialog',
+  end: 'dialog paste-dialog import-dialog',
+  columns: 'dialog paste-dialog paste-questions import-dialog',
+  compared: 'dialog paste-dialog paste-wide import-dialog',
+}
+const UNDER_WAY: ReadonlySet<Phase> = new Set(['writing', 'undoing'])
+
+const nameAsker =
+  (records: ImportDialogProps['records'], projectId: string, type: string): AskNames =>
+  async (field, ids) => {
+    const answer = await records.options(projectId, type, { field, for: 'write', ids })
+    const options = answer.ok ? answer.data.options : []
+    return new Map(options.map((option) => [option.id, option.label]))
+  }
+
+/** "Excel yükle": one upload, from the choosing of the file to its undoing (decision 0034 §1). */
+export function ImportDialog(props: ImportDialogProps): ReactElement {
+  const { t, locale, records, projectId, person, title, resume, onClose, connect } = props
+  const [setup] = useState(props.setup)
+  const [session] = useState(() =>
+    createImportSession({
+      ...{ client: records.imports, projectId, person, setup, resume },
+      ...(connect === undefined ? {} : { connect }),
+    }),
+  )
+  const [askNames] = useState(() => nameAsker(records, projectId, setup.table.recordType))
+  const state = useSyncExternalStore(session.subscribe, session.state)
+  const { phase, reason, mapping, compared, run, progress } = state
+  const screen = SCREENS[phase]
+  const targets = useMemo(() => importTargets(setup.table, setup.entry), [setup])
+  const nameOf = (path: string): string =>
+    labelText(targets.find((one) => one.path === path)?.name ?? {}, locale, path)
+  const n = (count: number): string => countText(count, locale)
+
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const titleId = useId()
+  /** What was open when somebody wanted to go on; forgotten with the next answer. */
+  const [pressedOn, setPressedOn] = useState<object | null>(null)
+  const isPressed = pressedOn !== null && pressedOn === (state.questions ?? mapping)
+  const [isStopping, setIsStopping] = useState(false)
+  const [isUndoAsked, setIsUndoAsked] = useState(false)
+  if (isStopping && phase !== 'writing') setIsStopping(false)
+  if (isUndoAsked && screen !== 'end') setIsUndoAsked(false)
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    dialog?.showModal()
+    return () => {
+      dialog?.close()
+    }
+  }, [])
+  useEffect(
+    () => () => {
+      session.close()
+    },
+    [session],
+  )
+  const heading = isUndoAsked ? 'import_undo_title' : TITLES[phase]
+  useEffect(() => {
+    const body = dialogRef.current?.querySelector('.paste-body')
+    if (body != null) body.scrollTop = 0
+    titleRef.current?.focus()
+  }, [heading])
+  const hasQuestions = (state.questions?.questions.length ?? 0) > 0
+  useEffect(() => {
+    if (!hasQuestions) return
+    dialogRef.current?.querySelector<HTMLElement>('.import-questions input')?.focus()
+  }, [hasQuestions])
+  const isUnderWay = UNDER_WAY.has(phase)
+  useEffect(() => {
+    if (!isUnderWay) return undefined
+    const ask = (event: BeforeUnloadEvent): void => {
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', ask)
+    return () => {
+      window.removeEventListener('beforeunload', ask)
+    }
+  }, [isUnderWay])
+
+  const close = (): void => {
+    onClose((run?.lastPart ?? 0) > 0)
+  }
+  const goOn = async (): Promise<void> => {
+    const stay = (): void => {
+      const { questions, mapping: open } = session.state()
+      setPressedOn(questions ?? open)
+    }
+    if (session.state().phase === 'mapping') {
+      if (session.state().mapping?.isReady !== true) {
+        stay()
+        return
+      }
+      await session.toQuestions()
+      // They are drawn under the columns, and answered first.
+      if (session.state().questions?.questions.length !== 0) return
+    }
+    await session.acceptMarked()
+    if (session.state().questions?.isReady === true) await session.compare()
+    else stay()
+  }
+
+  const hasLists =
+    phase === 'done' &&
+    compared !== null &&
+    compared.left + compared.groups.refused.count + (state.written?.refused.length ?? 0) > 0
+  const said = reasonText(reason, { t, locale })
+  const open = isPressed ? openText(state, nameOf, t) : null
+  const list = { t, locale, session, state, targets, nameOf, askNames, table: setup.table }
+  const secondary = (label: MessageKey, onClick: () => void): ReactElement => (
+    <button type="button" className="button-secondary" onClick={onClick}>
+      {t(label)}
+    </button>
+  )
+  const primary = (text: string, onClick: () => void, isClosed = false): ReactElement => (
+    <button type="button" className="button-primary" disabled={isClosed} onClick={onClick}>
+      {text}
+    </button>
+  )
+  const askUndo = (): void => {
+    void session.askUndo().then(() => {
+      if (session.state().undo !== null) setIsUndoAsked(true)
+    })
+  }
+
+  const foot = ((): ReactNode => {
+    if (isUndoAsked)
+      return (
+        <>
+          {secondary('import_cancel', () => {
+            setIsUndoAsked(false)
+          })}
+          {primary(t('import_undo'), () => {
+            void session.undo()
+          })}
+        </>
+      )
+    switch (phase) {
+      case 'mapping':
+      case 'questions':
+        return (
+          <>
+            {secondary('import_cancel', close)}
+            {primary(t('import_compare'), () => {
+              void goOn()
+            })}
+          </>
+        )
+      case 'compared': {
+        const count = compared?.toWrite ?? 0
+        const isLast = count === 0 && run !== null
+        return (
+          <>
+            {secondary('import_back', () => {
+              void session.toQuestions()
+            })}
+            {primary(
+              isLast ? t('import_finish') : t('import_write', { n: n(count) }),
+              () => {
+                void session.write()
+              },
+              count === 0 && !isLast,
+            )}
+          </>
+        )
+      }
+      case 'reading':
+      case 'comparing':
+        return secondary('import_cancel', () => {
+          session.cancel()
+        })
+      case 'writing':
+        return isStopping
+          ? null
+          : secondary('import_stop_here', () => {
+              setIsStopping(true)
+              session.cancel()
+            })
+      case 'undoing':
+        return null
+      case 'interrupted':
+        return (
+          <>
+            {secondary('import_leave', () => {
+              void session.leave()
+            })}
+            {secondary('import_undo', askUndo)}
+            {primary(t('import_resume'), () => {
+              void session.resume()
+            })}
+          </>
+        )
+      case 'stopped':
+      case 'left':
+      case 'done':
+        return (
+          <>
+            {(run?.lastPart ?? 0) > 0 ? secondary('import_undo', askUndo) : null}
+            {primary(t('import_to_table'), close)}
+          </>
+        )
+      case 'undone':
+        return primary(t('import_to_table'), close)
+      default:
+        return secondary('import_cancel', close)
+    }
+  })()
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className={LOOKS[hasLists ? 'columns' : screen]}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault()
+        // A way out of the question, and of a comparison; never of a writing.
+        if (isUndoAsked) setIsUndoAsked(false)
+        else if (phase === 'comparing' || phase === 'reading') session.cancel()
+        else if (!isUnderWay) close()
+      }}
+      onClose={({ currentTarget: dialog }) => {
+        if (dialog.open) return
+        // The browser closes it all the same when Escape is pressed twice.
+        if (isUnderWay) dialog.showModal()
+        else close()
+      }}
+      // A file that misses the box would take the place of the page.
+      onDragOver={(event) => {
+        event.preventDefault()
+      }}
+      onDrop={(event) => {
+        event.preventDefault()
+      }}
+    >
+      <header className="paste-head">
+        <h2 id={titleId} ref={titleRef} tabIndex={-1}>
+          {t(heading)}
+        </h2>
+        <p>
+          <Facts {...{ t, state, title, n }} />
+        </p>
+      </header>
+      <div className="paste-body">
+        {screen === 'choose' ? (
+          <ChooseStep
+            {...{ t, n, resume }}
+            opens={setup.entry.mode !== 'update'}
+            onFile={(file) => {
+              void session.chooseFile(file)
+            }}
+          />
+        ) : null}
+        {phase === 'sheets' ? (
+          <ul className="import-sheets">
+            {state.sheets.map(({ name, hidden }, at) =>
+              hidden ? null : (
+                <li key={at}>
+                  <button
+                    type="button"
+                    className="button-secondary"
+                    onClick={() => {
+                      void session.chooseSheet(at)
+                    }}
+                  >
+                    {name}
+                  </button>
+                </li>
+              ),
+            )}
+          </ul>
+        ) : null}
+        {screen === 'columns' && mapping !== null ? (
+          <ColumnsStep {...{ ...list, mapping, isPressed }} />
+        ) : null}
+        {screen === 'busy' ? (
+          <>
+            <ProgressLine
+              // Another count: it is said at once.
+              key={phase}
+              text={busyText(phase, progress, t, n)}
+              done={progress?.done ?? 0}
+              total={progress?.total ?? null}
+            />
+            {isStopping ? <p>{t('import_stopping')}</p> : null}
+          </>
+        ) : null}
+        {phase === 'compared' && compared !== null ? (
+          <ComparedStep {...{ ...list, compared }} />
+        ) : null}
+        {screen === 'end' ? (
+          isUndoAsked ? (
+            <>
+              <p>{t('import_undo_all')}</p>
+              {(state.undo?.changedSince ?? 0) === 0 ? null : (
+                <p>{t('import_undo_changed', { n: n(state.undo?.changedSince ?? 0) })}</p>
+              )}
+            </>
+          ) : (
+            <>
+              <End {...{ t, locale, n, state }} />
+              {(phase === 'done' || phase === 'stopped') && compared !== null ? (
+                <>
+                  <Conflicts {...{ t, state, n }} />
+                  <RefusedList {...{ ...list, compared }} />
+                  <LeftList {...{ ...list, compared }} />
+                </>
+              ) : null}
+            </>
+          )
+        ) : null}
+      </div>
+      <footer className="paste-foot">
+        <div role="alert" className="alert paste-alert">
+          {open ?? said}
+        </div>
+        {foot}
+      </footer>
+    </dialog>
+  )
+}
+
+type Count = (count: number) => string
+
+/** What is not said yet, when somebody wants to go on. */
+function openText(state: ImportState, nameOf: (path: string) => string, t: Translate): string {
+  const { mapping, questions } = state
+  if (questions !== null) return t('import_not_answered')
+  if (mapping === null || mapping.key.kind === 'ready') return t('import_twice_open')
+  if (mapping.key.kind === 'no_key') return t('import_number_missing', { names: '' })
+  const names = mapping.key.paths.map(nameOf).join('; ')
+  return t(mapping.key.kind === 'missing' ? 'import_number_missing' : 'import_number_not_said', {
+    names,
+  })
+}
+
+function Facts({
+  t,
+  state,
+  title,
+  n,
+}: {
+  readonly t: Translate
+  readonly state: ImportState
+  readonly title: string
+  readonly n: Count
+}): ReactElement {
+  const { phase, fileName, mapping, run, sheets, sheet } = state
+  const file = fileName ?? run?.fileName ?? null
+  if (file === null || phase === 'choose' || phase === 'refused')
+    return (
+      <>
+        {title}. {t('import_nothing_written')}
+      </>
+    )
+  const rows = n(mapping?.dataRows ?? 0)
+  if (phase === 'mapping' || phase === 'questions') {
+    const columns = n(mapping?.columns.filter(({ samples }) => samples.length > 0).length ?? 0)
+    const name = sheet === null ? '' : (sheets[sheet]?.name ?? '')
+    const hidden = mapping?.hiddenRows ?? 0
+    return (
+      <>
+        {t('import_file_facts', { file, sheet: name, rows, columns })}
+        {hidden === 0 ? null : ` ${t('import_hidden_rows', { n: n(hidden) })}`}
+      </>
+    )
+  }
+  if (phase === 'compared')
+    return <>{t(run === null ? 'import_compared_facts' : 'import_goes_on_facts', { file, rows })}</>
+  return <>{file}</>
+}
+
+function busyText(phase: Phase, progress: ImportState['progress'], t: Translate, n: Count): string {
+  const done = n(progress?.done ?? 0)
+  const total = progress?.total ?? null
+  if (phase === 'reading') return t('import_reading', { n: done })
+  if (phase === 'writing' && total === null) return t('import_opening')
+  const key =
+    phase === 'comparing'
+      ? 'import_comparing'
+      : phase === 'writing'
+        ? 'import_writing'
+        : 'import_undoing'
+  return t(key, { n: done, m: n(total ?? 0) })
+}
+
+function ChooseStep({
+  t,
+  n,
+  resume,
+  opens,
+  onFile,
+}: {
+  readonly t: Translate
+  readonly n: Count
+  readonly resume: ImportRunView | undefined
+  readonly opens: boolean
+  readonly onFile: (file: File) => void
+}): ReactElement {
+  const input = useRef<HTMLInputElement>(null)
+  const [isOver, setIsOver] = useState(false)
+  return (
+    <>
+      {resume === undefined ? null : <p>{t('import_interrupted_file', reached(resume, n))}</p>}
+      <div
+        className={isOver ? 'import-drop is-over' : 'import-drop'}
+        onDragEnter={() => {
+          setIsOver(true)
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsOver(false)
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          setIsOver(false)
+          const [file] = event.dataTransfer.files
+          if (file !== undefined) onFile(file)
+        }}
+      >
+        <strong>{t('import_drop')}</strong>
+        <span>{t('import_drop_limit', { most: n(IMPORT_LIMITS.fileRows) })}</span>
+        <button
+          type="button"
+          className="button-secondary"
+          onClick={() => {
+            input.current?.click()
+          }}
+        >
+          {t('import_choose_file')}
+        </button>
+        <input
+          ref={input}
+          type="file"
+          hidden
+          accept=".xlsx"
+          aria-label={t('import_choose_file')}
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            // The same file can be chosen again.
+            event.target.value = ''
+            if (file !== undefined) onFile(file)
+          }}
+        />
+      </div>
+      <ul className="import-does">
+        <li>{t(opens ? 'import_does_open' : 'import_does_not_open')}</li>
+        <li>{t('import_does_skip')}</li>
+        <li>{t('import_does_change')}</li>
+      </ul>
+      <p className="paste-help">{t('import_can_undo')}</p>
+    </>
+  )
+}
+
+const reached = (
+  { opened, changed, planned }: ImportRunView,
+  n: Count,
+): { readonly n: string; readonly m: string } => ({
+  n: n((opened ?? 0) + (changed ?? 0)),
+  m: n(planned ?? 0),
+})
+
+/** What came of it. */
+function End({
+  t,
+  locale,
+  n,
+  state,
+}: {
+  readonly t: Translate
+  readonly locale: Locale
+  readonly n: Count
+  readonly state: ImportState
+}): ReactElement {
+  const { phase, run, undo, compared, written, mapping } = state
+  if (phase === 'undone') {
+    const kept = undo?.skipped.length ?? 0
+    return (
+      <>
+        <p>{t('import_undone')}</p>
+        {kept === 0 ? null : <p>{t('import_undone_kept', { n: n(kept) })}</p>}
+      </>
+    )
+  }
+  if (phase === 'interrupted')
+    return (
+      <>
+        <p>{t('import_interrupted', run === null ? { n: 0, m: 0 } : reached(run, n))}</p>
+        <p className="paste-help">{t('import_leave_help')}</p>
+      </>
+    )
+  const [opened, changed] = [run?.opened ?? 0, run?.changed ?? 0]
+  if (phase === 'done' && compared !== null) {
+    const { groups } = compared
+    const refused = groups.refused.count + (written?.refused.length ?? 0)
+    const unticked = (['new', 'similar', 'binned'] as const).reduce(
+      (sum, group) => sum + groups[group].count - groups[group].ticked,
+      0,
+    )
+    const rest = opened + changed + refused + unticked + groups.repeated.count
+    return (
+      <>
+        <CountChips
+          locale={locale}
+          chips={[
+            { n: opened, text: t('import_n_opened') },
+            { n: changed, text: t('import_n_changed') },
+            { n: Math.max(0, (mapping?.dataRows ?? 0) - rest), text: t('import_n_kept') },
+            ...(unticked === 0 ? [] : [{ n: unticked, text: t('import_n_unticked') }]),
+            { n: refused, text: t('import_n_not_written'), isWrong: true },
+          ]}
+        />
+        <p>{t('import_undo_help')}</p>
+      </>
+    )
+  }
+  return (
+    <>
+      <p>{phase === 'left' ? t('import_left_so') : null}</p>
+      {run === null ? null : <p>{t('import_stopped', reached(run, n))}</p>}
+    </>
+  )
+}
+
+/** Rows the server did not take while it was written: somebody was there before. */
+function Conflicts({
+  t,
+  state: { written },
+  n,
+}: {
+  readonly t: Translate
+  readonly state: ImportState
+  readonly n: Count
+}): ReactElement | null {
+  const refused = written?.refused ?? []
+  if (refused.length === 0) return null
+  const label = t('import_conflicts', { n: n(refused.length) })
+  return (
+    <section className="import-part">
+      <h3>{label}</h3>
+      <WindowTable
+        {...{ label, count: refused.length }}
+        version={refused.length}
+        load={(from, count) => Promise.resolve(refused.slice(from, from + count))}
+        rowKey={({ row }: { readonly row: number }) => String(row)}
+        head={[
+          { id: 'row', name: t('import_row') },
+          { id: 'why', name: t('import_why') },
+        ]}
+        cells={({ row, code }) => [row, t(rowWhy(code))]}
+      />
+    </section>
+  )
+}
+const rowWhy = (code: string): MessageKey => `import_row_${code}` as MessageKey

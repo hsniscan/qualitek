@@ -102,9 +102,9 @@ function nameOf(name: string): string {
 
 /** The actions; each is ignored outside its phases and while another one is under way. */
 export interface ImportSession {
-  state(): ImportState
+  readonly state: () => ImportState
   /** Told after every change; returns what ends it. */
-  subscribe(listener: () => void): () => void
+  readonly subscribe: (listener: () => void) => () => void
   chooseFile(file: File): Promise<void>
   chooseSheet(sheet: number): Promise<void>
   setHeading(place: HeadingPlace): Promise<void>
