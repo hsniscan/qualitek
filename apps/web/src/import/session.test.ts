@@ -61,7 +61,7 @@ describe('an upload from the file to the last part', () => {
     const { session, toCompared } = sessionOf([HEADINGS, ...trees(3)], server)
     await toCompared()
     expect(session.state().compared?.changes).toEqual([
-      { path: 'height', count: 2, empty: 0, ticked: 2 },
+      { group: 'differs', path: 'height', count: 2, empty: 0, ticked: 2 },
     ])
     const [first] = await session.list('differs', 0, 10)
     await session.tick({ index: first?.index ?? -1, path: 'height' }, false)
