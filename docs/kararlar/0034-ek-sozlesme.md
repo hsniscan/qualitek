@@ -270,6 +270,24 @@ export interface MappingDocument {
 }
 ```
 
+### Saklanan eşlemenin rotaları (8-5a)
+
+```ts
+interface MappingView { id: string; name: string; sheetName: string | null; headerHash: string
+                        usedAt: string; version: number; document: MappingDocument }
+// GET /records/:type/import/mappings -> { mappings: MappingView[] }, en son kullanılan önce, en çok 50
+// PUT /records/:type/import/mappings/:mappingId
+//     { person, name, sheetName, headerHash, version: number | null, document } -> MappingView
+```
+
+- **Hak:** türde `import`; yoksa 403, tür okunmuyorsa 404. **Taraf:** `import` hakkı bütün firmalarıysa `party_id` boş, değilse kişinin tarafı. İki hakkı da olan yalnız ortak eşlemeleri görür ve onlarda yalnız bütün firmalara açık rolünün gösterdiği alanları okur. Öteki tarafın, başka türün ya da projenin eşlemesi 404'tür; yüklemeyi açarken adı verilirse `unknown_mapping`.
+- `version: null` yeni açar; dolu ise değiştirir, uymuyorsa 409 `version_conflict`. Saklananla aynı içerik her zaman kabul edilir ve sürümü artırmaz; sürüm de uyuyorsa yalnız `usedAt` yenilenir.
+- **Kişiye söylenmeyen satır** (kapalı alanın yolu; `values.to` ya da `answers.answer` içinde görmediği kayıt ya da firma) cevapta yoktur, kaydederken yerinde kalır. Gönderilen belgede böyle satır varsa saklanmaz; cevap nedenini söylemez, istemci cevaptaki belgeyi geçerli sayar. Dosyada olup belgede satırı olmayan sütun **yeniden sorulur**.
+- **Tanımda artık olmayan yol:** sütun satırı, türün bütün alanlarını gören kişiye söylenir (ekran yeniden sorar); ötekine kapalı alan gibidir, yoksa ikisi cevaptan ayırt edilirdi. O yolun yazımı, cevabı ve düzeltmesi kimseye söylenmez, saklı kalır.
+- Aynı soruya iki kişi ayrı cevap verdiyse ve kişi ikisini de görüyorsa ikisi de söylenmez, yeniden sorulur; yalnız "yazılmasın" (`path: null`) bir yere yol verir.
+- **Biçim:** bilinmeyen ad, iki kez geçen sütun (`group`, `name`, `nth`), `left` ile `left_gap`ten yalnız birinin dolu olması 400'dür. `headerHash` 64 küçük onaltılık hane (SHA-256), `to` tek değer ya da tek değerlerin listesidir. Belge 256 KiB, gövde 300 KiB'yi geçerse 413; görmediği satırlarla birlikte 512 KiB'yi geçerse de 413.
+- Eşleme kayıt değil ayardır: `operation` ve `record_change` satırı açmaz.
+
 ## 5. Hata kodları ve istemci
 
 | Cevap | Kod | İstemci |
@@ -286,7 +304,7 @@ export interface MappingDocument {
 | 413 | `payload_too_large` | Parçayı ikiye böler; numara hiç yazılmamış olduğu için aynıdır |
 | 429, 503, ağ hatası, cevapsız istek | bugünkü zarf kodları | **Aynı baytları aynı numarayla** 0,5, 1, 2, 5 sn sonra yineler; sonra "yarım kaldı" |
 
-Gövde sınırı (`guards.ts`): `/imports/:runId/chunks/:part` ile `/records/:type/import/compare` ve `/records/:type/import/opens` 2 MiB (okununca sayılır); eşleme belgesi (8-5) 300 KiB, girişini 8-5 ekler; ötekiler olağan 8 KB.
+Gövde sınırı (`guards.ts`): `/imports/:runId/chunks/:part` ile `/records/:type/import/compare` ve `/records/:type/import/opens` 2 MiB (okununca sayılır); `/records/:type/import/mappings/:mappingId` 300 KiB; ötekiler olağan 8 KB.
 
 ## 6. Uymayan metnin ortak biçimi
 

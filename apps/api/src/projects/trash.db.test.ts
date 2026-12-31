@@ -197,6 +197,9 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/records/:type/query': () => '/records/weld/query',
   '/records/:type/import/compare': () => '/records/weld/import/compare',
   '/records/:type/import/opens': () => '/records/weld/import/opens',
+  '/records/:type/import/mappings': () => '/records/weld/import/mappings',
+  '/records/:type/import/mappings/:mappingId': ({ runId }) =>
+    `/records/weld/import/mappings/${runId}`,
   '/records/:type/count': () => '/records/weld/count',
   '/records/:type/options': () => '/records/weld/options',
   '/records/:type/create': () => '/records/weld/create',
@@ -279,6 +282,11 @@ describe('every route inside a deleted project', () => {
       '/imports/:runId': {
         ...{ person: place.user.id, type: 'weld', importId: 'weld_log_import', mappingId: null },
         ...{ fileName: 'sample.xlsx', fileHash: 'a'.repeat(64), fileRows: 1 },
+      },
+      '/records/:type/import/mappings/:mappingId': {
+        ...{ person: place.user.id, name: 'sample.xlsx', sheetName: null, version: null },
+        headerHash: 'a'.repeat(64),
+        document: { form: 1, header_rows: 1, columns: [], values: [], answers: [], fixes: [] },
       },
       '/imports/:runId/stop': { person: place.user.id },
       '/imports/:runId/chunks/:part': { person: place.user.id, planned: 0, rows: [], last: true },

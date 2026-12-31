@@ -2,7 +2,12 @@
 // routes behind it.
 import { Hono } from 'hono'
 import { expect, it } from 'vitest'
-import { API_BODY_LIMIT_BYTES, apiBodyLimit, IMPORT_BODY_LIMIT_BYTES } from '../guards.ts'
+import {
+  API_BODY_LIMIT_BYTES,
+  apiBodyLimit,
+  IMPORT_BODY_LIMIT_BYTES,
+  MAPPING_BODY_LIMIT_BYTES,
+} from '../guards.ts'
 import { BodyTooLargeError } from '../request-body.ts'
 
 const PROJECT = '/api/projects/p'
@@ -25,6 +30,7 @@ it.each([
   ['a chunk', '/imports/r/chunks/3', IMPORT_BODY_LIMIT_BYTES],
   ['rows to compare', '/records/thing/import/compare', IMPORT_BODY_LIMIT_BYTES],
   ['what is to be opened', '/records/thing/import/opens', IMPORT_BODY_LIMIT_BYTES],
+  ['a mapping', '/records/thing/import/mappings/m', MAPPING_BODY_LIMIT_BYTES],
   ['an undoing', '/imports/r/undo', API_BODY_LIMIT_BYTES],
   ['an upload that stops', '/imports/r/stop', API_BODY_LIMIT_BYTES],
 ])('%s: has room to its limit, and no further', async (_name, path, limit) => {

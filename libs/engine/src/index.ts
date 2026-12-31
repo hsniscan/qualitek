@@ -88,6 +88,13 @@ export { writeChunk } from './records/import/write.ts'
 export type { ChunkAsked, ChunkWritten } from './records/import/write.ts'
 export { checkUndoRun, undoRun } from './records/import/undo.ts'
 export type { PartUndone, UndoChecked } from './records/import/undo.ts'
+export { MAPPING_LIMITS, readMappings, saveMapping } from './records/import/mapping.ts'
+export type {
+  MappingRequest,
+  MappingSaved,
+  MappingsRead,
+  MappingView,
+} from './records/import/mapping.ts'
 export { importingAccess } from './access/import-rights.ts'
 export { mayReplace } from './access/replace.ts'
 export { compareRows } from './records/import/compare.ts'
