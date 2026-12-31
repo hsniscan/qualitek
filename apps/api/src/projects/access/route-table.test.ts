@@ -89,6 +89,7 @@ const INSIDE: Readonly<Record<string, Row>> = {
     'The summary every member may see: name, state, packages, and what this person may do.',
   ),
   'POST /install': write('account_owner'),
+  'POST /install/template': write('account_owner'),
   'POST /install/revert': write('account_owner'),
   'GET /people': read('people manager'),
   'POST /parties': write('people manager'),
@@ -445,6 +446,10 @@ const ONE_COLUMN = {
 const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | null]>> = {
   'GET ': [undefined, 'from "project"'],
   'POST /install': [INSTALL, 'app_project_install_lock'],
+  'POST /install/template': [
+    { id: INSTALL.id, templateId: INSTALL.id },
+    'app_project_install_lock',
+  ],
   'POST /install/revert': [REVERT, 'app_project_install_lock'],
   'GET /people': [undefined, 'app_project_roles'],
   'GET /roles': [undefined, 'p.result_version_id = $2::uuid'],
@@ -558,8 +563,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers fifty routes and five people', () => {
-    expect(cases).toHaveLength(250)
+  it('covers fifty-one routes and five people', () => {
+    expect(cases).toHaveLength(255)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

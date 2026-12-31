@@ -20,6 +20,13 @@ export const SAVE_FAILURES = [
 export const RENAME_FAILURES = [...ACCOUNT, 'template_gone', 'template_name_taken'] as const
 export const REMOVE_FAILURES = [...ACCOUNT, 'template_gone'] as const
 
+export const FOR_PROJECT_FAILURES = [
+  'not_authenticated',
+  'not_found',
+  'forbidden',
+  'template_gone',
+] as const
+
 export type TemplateFailure =
   | (typeof SAVE_FAILURES)[number]
   | (typeof RENAME_FAILURES)[number]

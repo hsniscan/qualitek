@@ -154,7 +154,7 @@ export interface NamedInstall {
  * the database keeps project names between 1 and 120 characters, so the name cannot make a valid
  * definition invalid. Null when the patch does not have exactly one operation on the name.
  */
-export function withProjectName(entry: InstallEntry, name: string): NamedInstall | null {
+export function withProjectName(entry: NamedInstall, name: string): NamedInstall | null {
   const { definition, patch } = entry
   if (patch.ops.filter((op) => op.path === NAME_PATH).length !== 1) return null
   return {

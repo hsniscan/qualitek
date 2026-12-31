@@ -13,6 +13,11 @@ export interface InstallInput {
   readonly packages: readonly string[]
 }
 
+export interface TemplateInstallInput {
+  readonly id: string
+  readonly templateId: string
+}
+
 export interface RevertInput {
   readonly id: string
   readonly installId: string
@@ -53,6 +58,21 @@ export const validateInstall =
       ],
     }
   }
+
+export function validateTemplateInstall(
+  body: Record<string, unknown>,
+): Validated<TemplateInstallInput> {
+  const id = parseId(body['id'])
+  const templateId = parseId(body['templateId'])
+  if (id !== null && templateId !== null) return { ok: true, value: { id, templateId } }
+  return {
+    ok: false,
+    fields: [
+      ...(id === null ? [invalid('id')] : []),
+      ...(templateId === null ? [invalid('templateId')] : []),
+    ],
+  }
+}
 
 export function validateRevert(body: Record<string, unknown>): Validated<RevertInput> {
   const id = parseId(body['id'])

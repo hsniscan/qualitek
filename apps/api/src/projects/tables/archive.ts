@@ -21,7 +21,7 @@ import type { Asked } from './handlers.ts'
 import type { ArchiveInput, RestoreInput } from './input.ts'
 import { failureReply } from './outcomes.ts'
 import { keptBy, loggedPlaces } from './removal.ts'
-import { takenAway } from './sql.ts'
+import { startedWithTemplate, takenAway } from './sql.ts'
 
 export const archiveHandler =
   (logger: Logger) =>
@@ -130,16 +130,22 @@ export const archivedColumnsHandler = () => {
       { access, userId },
       gone.map(({ by }) => by),
     )
+    // What was taken away in the project that the template of this one was saved from has no change here
+    // (decision 0033 §5). In any other project a column without one is broken data.
+    const isGone = ({ field }: { readonly field: string }): boolean =>
+      gone.some((change) => change.field === field)
+    if (!columns.every(isGone) && !(await startedWithTemplate(tx, projectId)))
+      throw new DatabaseContractError('definition_patch', 'no change for a column of the archive')
     // Each field is in the archive once, so none is asked for twice.
     const counts = await filledCounts(tx, projectId, type, columns)
     const all = columns.map((column, i) => {
       const last = gone.findIndex(({ field }) => field === column.field)
       const change = gone[last]
-      if (change === undefined)
-        throw new DatabaseContractError('definition_patch', 'no change for a column of the archive')
-      const by = names.get(change.by) ?? null
-      const told = { ...column, filled: counts[i] ?? null, at: change.at.toISOString(), by }
-      return { last, told }
+      const at = change?.at.toISOString() ?? null
+      const by = change === undefined ? null : (names.get(change.by) ?? null)
+      const told = { ...column, filled: counts[i] ?? null, at, by }
+      // Those that came with the template stand last, as the definition has them.
+      return { last: change === undefined ? gone.length : last, told }
     })
     return replyOk({
       baseVersionId,
