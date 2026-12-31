@@ -1,4 +1,5 @@
 // POST /records/:type/import/compare over the real definition (decision 0034 §3): who may ask, and what is refused.
+import { randomUUID } from 'node:crypto'
 import type { JsonObject } from '@qualitek/definition'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -7,6 +8,7 @@ import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
 import { call, captureLogger } from '../test-support/fakes.ts'
 import { installed, ownedProject } from '../test-support/installs.ts'
 import {
+  dataOf,
   newMember,
   newParty,
   personOf,
@@ -15,13 +17,32 @@ import {
 } from '../test-support/people-db.ts'
 import { definitionPackages } from '../test-support/role-projects.ts'
 
+const SHEET_LIST = {
+  ...{ label: { tr: 'x', en: 'x' }, record_type: 'isometric', mode: 'upsert' },
+  match: ['iso_no'],
+}
 /** The quality engineer of a subcontractor, who here also loads a list of welds. */
 function withLoader(definition: JsonObject): JsonObject {
   const roles = definition['roles'] as Record<string, JsonObject>
   const quality = roles['subcon_quality'] as JsonObject
   const rights = ['read', 'create', 'update', 'import']
   const records = { ...(quality['records'] as JsonObject), weld: rights }
-  return { ...definition, roles: { ...roles, loader: { ...quality, records } } }
+  const half = (...weld: string[]): JsonObject => ({
+    ...{ ...quality, records: { ...(quality['records'] as JsonObject), weld } },
+  })
+  // half of an upload each
+  const halves = {
+    half_import: half('read', 'import'),
+    half_write: half('read', 'create', 'update'),
+  }
+  // lists of another type too
+  const sheets = { ...quality, records: { ...records, isometric: rights } }
+  const imports = {
+    ...(definition['imports'] as JsonObject),
+    sheet_list: { ...SHEET_LIST, columns: [] },
+  }
+  const added = { loader: { ...quality, records }, sheet_loader: sheets, ...halves }
+  return { ...definition, imports, roles: { ...roles, ...added } }
 }
 
 let h: DbHarness | undefined
@@ -29,6 +50,9 @@ let app: Hono
 let place: Place
 let loader: Person
 let reader: Person
+let second: Person
+let halves: Person
+const [isometric, weld] = [randomUUID(), randomUUID()]
 beforeAll(async () => {
   h = await createDbHarness()
   const packages = definitionPackages(withLoader(readRealDefinition()))
@@ -39,6 +63,24 @@ beforeAll(async () => {
   const partyId = await newParty(place, 'subcontractor')
   loader = await newMember(app, h.db, place, { roleKeys: ['loader'], partyId })
   reader = await newMember(app, h.db, place, { roleKeys: ['read_only'], partyId })
+  second = await newMember(app, h.db, place, { roleKeys: ['sheet_loader'], partyId })
+  halves = await newMember(app, h.db, place, { roleKeys: ['half_import', 'half_write'], partyId })
+  const staff = await newMember(app, h.db, place, {
+    ...{ roleKeys: ['project_manager'], partyId: await newParty(place, 'main_contractor') },
+  })
+  const by = (id: string): { requestId: string; person: string; id: string } => ({
+    ...{ requestId: randomUUID(), person: staff.user.id, id },
+  })
+  await dataOf(
+    staff.page.createRecord(place.projectId, 'isometric', {
+      ...{
+        ...by(isometric),
+        values: { iso_no: 'ISO-90001', revision: '0', erection_company: partyId },
+      },
+    }),
+  )
+  const values = { company: partyId, iso: { id: isometric }, weld_no: 'W01', weld_type: 'bw' }
+  await dataOf(staff.page.createRecord(place.projectId, 'weld', { ...by(weld), values }))
 })
 afterAll(async () => {
   await h?.close()
@@ -88,4 +130,92 @@ it.each([
   ['too many rows', { ...ASKED, rows: Array.from({ length: 401 }, () => ASKED.rows[0]) }, 400],
 ])('refuses %s', async (_name, body, status) => {
   expect((await send(loader, body))[0]).toBe(status)
+})
+
+const cellsOf = (weldNo: string, more: object = {}): object => ({
+  ...{ iso: { ref: 'ISO-90001' }, weld_no: { value: weldNo }, ...more },
+})
+const asked = (runId: string | null, ...cells: object[]): object => ({
+  ...{ ...ASKED, runId, rows: cells.map((one, n) => ({ row: n + 1, as: null, cells: one })) },
+})
+const rowsOf = ([status, body]: [number, unknown]): unknown => {
+  expect(status).toBe(200)
+  return (body as { data: { rows: unknown } }).data.rows
+}
+
+it('says that a row may be written only where one role has the whole of an upload', async () => {
+  const file = asked(
+    null,
+    cellsOf('W01', { size_inch: { value: 4 } }),
+    cellsOf('W50', { weld_type: { value: 'bw' } }),
+  )
+  expect(rowsOf(await send(loader, file))).toMatchObject([
+    { is: 'differs', id: weld, cells: [{ path: 'size_inch' }] },
+    { is: 'new' },
+  ])
+  expect(rowsOf(await send(halves, file))).toMatchObject([
+    { is: 'refused', code: 'closed' },
+    { is: 'refused', code: 'no_create' },
+  ])
+})
+
+it('goes on with an upload of the person only, and says what was changed since', async () => {
+  const run = randomUUID()
+  const upload = async (path: string, body: object, method = 'POST'): Promise<void> => {
+    const address = `/api/projects/${place.projectId}/imports/${path}`
+    const res = await call(app, address, { method, cookie: loader.user.cookie, body })
+    expect(res.status).toBe(200)
+  }
+  const person = loader.user.id
+  await upload(
+    run,
+    {
+      ...{ person, type: 'weld', importId: 'weld_log_import', mappingId: null },
+      ...{ fileName: 'list.xlsx', fileHash: 'b'.repeat(64), fileRows: 1 },
+    },
+    'PUT',
+  )
+  const file = asked(run, cellsOf('W01', { size_inch: { value: 6 }, thickness_mm: { value: 9 } }))
+  // no part is written yet
+  const cells = (size: boolean): object => [
+    {
+      is: 'differs',
+      cells: [
+        { path: 'size_inch', changedSince: size },
+        { path: 'thickness_mm', changedSince: false },
+      ],
+    },
+  ]
+  expect(rowsOf(await send(loader, file))).toMatchObject(cells(false))
+  const row = { op: 'update', id: weld, type: 'weld', row: 1, version: 1 }
+  await upload(`${run}/chunks/1`, {
+    ...{ person, planned: 1, last: false, rows: [{ ...row, changes: { size_inch: 6 } }] },
+  })
+  await dataOf(
+    second.page.updateRecord(place.projectId, 'weld', weld, {
+      ...{ requestId: randomUUID(), person: second.user.id, version: 2 },
+      changes: { size_inch: 8 },
+    }),
+  )
+  expect(rowsOf(await send(loader, file))).toMatchObject(cells(true))
+  // of somebody else, or of another type, it is none
+  expect((await send(second, file))[0]).toBe(404)
+  const type = 'isometric'
+  const own = randomUUID()
+  const address = `/api/projects/${place.projectId}/imports/${own}`
+  const opened = await call(app, address, {
+    ...{ method: 'PUT', cookie: second.user.cookie },
+    body: {
+      ...{ person: second.user.id, type: 'weld', importId: 'weld_log_import', mappingId: null },
+      ...{ fileName: 'list.xlsx', fileHash: 'c'.repeat(64), fileRows: 1 },
+    },
+  })
+  expect(opened.status).toBe(200)
+  const sheets = {
+    ...{ ...ASKED, importId: 'sheet_list' },
+    rows: [{ row: 1, as: null, cells: { iso_no: { value: 'ISO-90001' } } }],
+  }
+  expect((await send(second, sheets, type))[0]).toBe(200)
+  expect((await send(second, { ...sheets, runId: own }, type))[0]).toBe(404)
+  expect((await send(second, { ...asked(own, cellsOf('W01')) }))[0]).toBe(200)
 })
