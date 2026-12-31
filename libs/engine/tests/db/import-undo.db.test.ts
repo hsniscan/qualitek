@@ -1,9 +1,27 @@
 // Undoing an upload part by part (decision 0034 §2; X6 to X10, X14).
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
-import { IMPORT_LIMITS, importRunsOf, undoOperation } from '../../src/index.ts'
+import {
+  compileAccess,
+  compileRecords,
+  effectiveAccess,
+  IMPORT_LIMITS,
+  importRunsOf,
+  undoOperation,
+  undoRun,
+  writeChunk,
+} from '../../src/index.ts'
 import type { ImportRow } from '../../src/index.ts'
-import { brokenAfter, fresh, next, openImportDatabase, uploadsOf } from './import-world.ts'
+import { change } from '../support.ts'
+import {
+  brokenAfter,
+  fresh,
+  IMPORT_DEFINITION,
+  newVersion,
+  next,
+  openImportDatabase,
+  uploadsOf,
+} from './import-world.ts'
 import type { Uploads } from './import-world.ts'
 import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
 
@@ -148,13 +166,164 @@ it('is finished by somebody else in an operation of their own, who is not told w
   expect(await up.look(boss, run)).toMatchObject({ status: 'undone' })
 })
 
+it('is begun only by who uploads and by who may undo it for every company', async () => {
+  const [ours, theirs] = [fresh(1, { owner: at.us }), fresh(2, { owner: at.them })]
+  await up.send(boss, await up.open(boss), 1, [ours, theirs], { last: true })
+  const sub = await db.person(at, ['near_loader'], at.us)
+  const run = await up.open(boss)
+  await up.send(boss, run, 1, [next(theirs.id, 1, { words: '2' })])
+  await up.send(boss, run, 2, [next(ours.id, 1, { words: '2' })])
+  // every record of the last part is theirs to change, and the undoing would end the upload of somebody else
+  expect(await up.look(sub, run)).toMatchObject({ canUndo: false })
+  expect(await up.check(sub, run)).toEqual({ outcome: 'forbidden' })
+  expect(await up.undo(sub, run, 2)).toEqual({ outcome: 'forbidden' })
+  expect(await wordsOf(ours.id)).toBe('2')
+  expect(await up.look(boss, run)).toMatchObject({ status: 'writing', nextUndo: 2 })
+  await up.send(boss, run, 3, [], { last: true })
+  expect(await up.look(boss, run)).toMatchObject({ status: 'done', lastPart: 3 })
+  // nor do they go on with one that has begun, not even over a part that wrote nothing or one that is undone
+  const other = await up.open(boss)
+  await up.send(boss, other, 1, [next(ours.id, 2, { words: '3' })])
+  await up.send(boss, other, 2, [next(ours.id, 1, {})])
+  await up.send(boss, other, 3, [], { last: true })
+  await up.undo(boss, other, 3)
+  for (const part of [2, 3]) expect((await up.undo(sub, other, part)).outcome).toBe('forbidden')
+  expect(await up.look(boss, other)).toMatchObject({ status: 'undoing', nextUndo: 2 })
+  // it only changed records: who may not delete undoes it as well, and not one that opened some
+  const filler = await db.person(at, ['filler'])
+  expect(await up.look(filler, run)).toMatchObject({ canUndo: true })
+  await up.undoAll(boss, other)
+  expect((await up.undoAll(filler, run)).at(-1)).toMatchObject({
+    response: { run: { status: 'undone' } },
+  })
+  const opening = await up.open(boss)
+  await up.send(boss, opening, 1, [fresh(3, {})])
+  expect(await up.look(filler, opening)).toMatchObject({ canUndo: false })
+  expect((await up.undo(filler, opening, 1)).outcome).toBe('forbidden')
+})
+
+it('of a subcontractor is theirs to undo', async () => {
+  const ours = fresh(1, { owner: at.us })
+  await up.send(boss, await up.open(boss), 1, [ours], { last: true })
+  const sub = await db.person(at, ['near_loader'], at.us)
+  const run = await up.open(sub)
+  await up.send(sub, run, 1, [next(ours.id, 1, { words: 'mine' })])
+  await up.send(sub, run, 2, [], { last: true })
+  expect(await up.look(sub, run)).toMatchObject({ canUndo: true, nextUndo: 2, changed: 1 })
+  expect(await up.check(sub, run)).toMatchObject({ response: { ok: true } })
+  expect(await up.undoAll(sub, run)).toMatchObject([
+    { response: { reverted: 0 } },
+    { response: { reverted: 1, run: { status: 'undone' } } },
+  ])
+  expect(await wordsOf(ours.id)).toBeNull()
+  const empty = await up.open(sub)
+  expect(await up.undo(sub, empty, 0)).toMatchObject({ response: { run: { status: 'undone' } } })
+})
+
+it('goes on by another version of the definition, in an operation of its own', async () => {
+  const old = await crateBefore('1')
+  const run = await up.open(boss)
+  await up.send(boss, run, 1, [fresh(1, {}), next(old, 1, { words: '2' })])
+  await up.send(boss, run, 2, [fresh(2, {}), next(old, 2, { words: '3' })])
+  await up.send(boss, run, 3, [fresh(3, {})])
+  await up.undo(boss, run, 3)
+  await newVersion(db, at)
+  expect(await up.undoAll(boss, run)).toMatchObject([
+    { response: { skipped: [] } },
+    { response: { skipped: [], run: { status: 'undone' } } },
+  ])
+  expect((await reverts()).map(({ part }) => part)).toEqual([0, 1])
+  const live = (await up.crates()).filter(({ deleted }) => !deleted)
+  expect(live.map(({ id, data }) => [id, data['words']])).toEqual([[old, '1']])
+  expect(await brokenAfter(db, at)).toEqual([])
+})
+
+it('says which field the new version has no more, and takes back the others', async () => {
+  const old = await crateBefore('1')
+  const run = await up.open(boss)
+  await up.send(boss, run, 1, [next(old, 1, { words: '2', note: 'n' })])
+  await up.send(boss, run, 2, [fresh(2, {})])
+  await up.undo(boss, run, 2)
+  const without = change(IMPORT_DEFINITION, {
+    at: ['record_types', 'crate', 'fields', 'words'],
+    remove: true,
+  })
+  await newVersion(db, at, without)
+  const person = { accountOwner: false, isMember: true, roleKeys: ['loader'], partyId: at.us }
+  const access = effectiveAccess(compileAccess(without), { ...person, people: null })
+  const undone = await db.write(at, boss, (tx, writer) =>
+    undoRun(
+      tx,
+      { ...writer, access, models: compileRecords(without) },
+      { id: run, person: boss.userId, part: 1 },
+    ),
+  )
+  expect(undone).toMatchObject({
+    response: { reverted: 1, skipped: [{ id: old, code: 'field_gone' }] },
+  })
+  const now = (await up.crates()).find(({ id }) => id === old)
+  expect(now?.data['note'] ?? null).toBeNull()
+})
+
+it.each([
+  ['a part', 'are taken out', 'active = false'],
+  ['a part', 'lose their role', `role_keys = '{half_write}'`],
+  ['an undoing', 'are taken out', 'active = false'],
+  ['an undoing', 'lose their role', `role_keys = '{half_import}'`],
+])('is finished by somebody else when during %s they %s', async (during, _what, set) => {
+  const run = await up.open(boss)
+  await up.send(boss, run, 1, [fresh(1, {})])
+  await up.send(boss, run, 2, [fresh(2, {})])
+  const admin = await db.another()
+  const [isIn, mayEnd] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
+  const working = db.write(at, boss, async (tx, writer) => {
+    const { outcome } =
+      during === 'a part'
+        ? await writeChunk(tx, writer, {
+            ...{ runId: run, part: 3, rows: [fresh(3, {})], last: false, digest: '3' },
+            ...{ person: boss.userId, planned: 3 },
+          })
+        : await undoRun(tx, writer, { id: run, person: boss.userId, part: 2 })
+    isIn.resolve(undefined)
+    await mayEnd.promise
+    return outcome
+  })
+  await isIn.promise
+  // as every function that changes the people of a project does it
+  let isOut = false
+  const removing = (async () => {
+    await admin.query('begin')
+    await admin.query('select pg_advisory_xact_lock(app_project_lock_key($1))', [at.projectId])
+    await admin.query(`update project_member set ${set} where user_id = $1`, [boss.userId])
+    await admin.query('commit')
+    isOut = true
+  })()
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  expect(isOut).toBe(false)
+  mayEnd.resolve(undefined)
+  expect(await working).toBe(during === 'a part' ? 'written' : 'undone')
+  await removing
+  const after = (
+    during === 'a part' ? up.send(boss, run, 4, [fresh(4, {})]) : up.undo(boss, run, 1)
+  ).then(
+    ({ outcome }) => outcome,
+    (error: unknown) => (error instanceof Error ? error.message : ''),
+  )
+  expect(await after).toBe(set === 'active = false' ? 'no access' : 'forbidden')
+  const other = await db.person(at, ['loader'])
+  const all = await up.undoAll(other, run)
+  expect(all.every(({ outcome }) => outcome === 'undone')).toBe(true)
+  expect(await up.look(other, run)).toMatchObject({ status: 'undone' })
+  expect((await up.crates()).every(({ deleted }) => deleted)).toBe(true)
+})
+
 it('does not begin for whoever may not undo one record of it, however they ask', async () => {
   const run = await up.open(boss)
   const [ours, theirs] = [fresh(1, { owner: at.us }), fresh(2, { owner: at.them })]
   await up.send(boss, run, 1, [ours, theirs])
   await up.send(boss, run, 2, [], { last: true })
   const sub = await db.person(at, ['near_loader'], at.us)
-  expect(await up.check(sub, run)).toMatchObject({ response: { ok: false, changedSince: 0 } })
+  expect((await up.check(sub, run)).outcome).toBe('forbidden')
   // the last part wrote nothing: to undo it would keep the upload from going on
   expect((await up.undo(sub, run, 2)).outcome).toBe('forbidden')
   expect(await up.look(boss, run)).toMatchObject({ status: 'done', nextUndo: 2 })

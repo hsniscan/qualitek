@@ -29,8 +29,10 @@ let app: Hono
 let place: Place
 let builder: Person
 let second: Person
+let sub: Person
 let isometric = ''
 let company = ''
+let elsewhere = ''
 const { logger } = captureLogger()
 
 beforeAll(async () => {
@@ -40,11 +42,13 @@ beforeAll(async () => {
   await installed(app, own, ['core', 'welding', 'piping'])
   place = { ...own, page: personOf(app, own.user).page }
   company = await newParty(place, 'subcontractor')
+  elsewhere = await newParty(place, 'subcontractor')
   const staff = await newParty(place, 'main_contractor')
   const member = (): Promise<Person> =>
     newMember(app, (h as DbHarness).db, place, { roleKeys: ['project_manager'], partyId: staff })
   builder = await member()
   second = await member()
+  sub = await newMember(app, h.db, place, { roleKeys: ['subcon_quality'], partyId: company })
   isometric = randomUUID()
   const made = await builder.page.createRecord(place.projectId, 'isometric', {
     ...{ requestId: randomUUID(), person: builder.user.id, id: isometric },
@@ -79,9 +83,9 @@ const file = (person: Person): object => ({
   ...{ person: person.user.id, type: 'weld', importId: 'weld_log_import', mappingId: null },
   ...{ fileName: 'list.xlsx', fileHash: 'b'.repeat(64), fileRows: 3 },
 })
-const weld = (row: number): object => ({
-  ...{ op: 'create', id: randomUUID(), type: 'weld', row },
-  values: { company, iso: { id: isometric }, weld_no: `W${String(row)}`, weld_type: 'bw' },
+const weld = (row: number, of = company, id: string = randomUUID()): object => ({
+  ...{ op: 'create', id, type: 'weld', row },
+  values: { company: of, iso: { id: isometric }, weld_no: `W${String(row)}`, weld_type: 'bw' },
 })
 const chunk = (person: Person, rows: readonly object[], last = false): object => ({
   ...{ person: person.user.id, planned: 3, rows, last },
@@ -129,6 +133,39 @@ it('is opened, written, given again and undone in the words of the page', async 
   expect(await ask(second, run)).toMatchObject({ data: { status: 'undone', canUndo: false } })
   expect(await ask(second, `${run}/undo`, { person, part: 3 })).toMatchObject({
     ...{ status: 409, code: 'already_undone' },
+  })
+})
+
+it('is not ended by a subcontractor who sees a part of it, and tells them no number', async () => {
+  const before = randomUUID()
+  await ask(builder, before, file(builder), 'PUT')
+  const [ours, theirs] = [randomUUID(), randomUUID()]
+  const rows = [weld(21, company, ours), weld(22, elsewhere, theirs)]
+  await ask(builder, `${before}/chunks/1`, chunk(builder, rows, true))
+  const run = randomUUID()
+  await ask(builder, run, file(builder), 'PUT')
+  for (const [i, id] of [theirs, ours].entries()) {
+    const row = { op: 'update', id, type: 'weld', row: i + 1, version: 1 }
+    const changes = { weld_type: 'sw' }
+    const sent = await ask(builder, `${run}/chunks/${String(i + 1)}`, {
+      ...chunk(builder, [{ ...row, changes }]),
+    })
+    expect(sent).toMatchObject({ data: { run: { changed: i + 1 } } })
+  }
+  expect(importRunSchema.parse((await ask(sub, run)).data)).toMatchObject({
+    ...{ status: 'writing', canUndo: false, fileName: null, planned: null, changed: null },
+    ...{ lastPart: null, nextUndo: null },
+  })
+  const person = sub.user.id
+  const no = { status: 403, code: 'forbidden' }
+  expect(await ask(sub, `${run}/undo/check`, { person, before: null })).toMatchObject(no)
+  expect(await ask(sub, `${run}/undo`, { person, part: 2 })).toMatchObject(no)
+  // an id that is there already: nothing of the part is written, and its number is free
+  expect(
+    await ask(builder, `${run}/chunks/3`, chunk(builder, [weld(23, company, ours), weld(24)])),
+  ).toMatchObject({ status: 409, code: 'id_taken' })
+  expect(await ask(builder, `${run}/chunks/3`, chunk(builder, [weld(23)], true))).toMatchObject({
+    data: { replayed: false, run: { status: 'done', opened: 1, changed: 2 } },
   })
 })
 

@@ -1,6 +1,14 @@
 // Writing the parts of an upload (decision 0034 §2; X4 to X6, X11, X12, X14, X18, X36).
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
-import { brokenAfter, fresh, next, openImportDatabase, uploadsOf } from './import-world.ts'
+import { writeChunk } from '../../src/index.ts'
+import {
+  brokenAfter,
+  fresh,
+  newVersion,
+  next,
+  openImportDatabase,
+  uploadsOf,
+} from './import-world.ts'
 import type { Uploads } from './import-world.ts'
 import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
 
@@ -73,6 +81,26 @@ it('gives the answer of a part that comes again, one after the other and at the 
   expect(await up.crates()).toHaveLength(1)
 })
 
+it('leaves nothing of a part whose transaction is lost after everything was written, and takes it again', async () => {
+  const run = await up.open(boss)
+  const row = fresh(1, {})
+  const lost = db.write(at, boss, async (tx, writer) => {
+    const { outcome } = await writeChunk(tx, writer, {
+      ...{ runId: run, part: 1, rows: [row], last: false, digest: '1' },
+      ...{ person: boss.userId, planned: 1 },
+    })
+    throw new Error(`lost: ${outcome}`)
+  })
+  await expect(lost).rejects.toThrow('lost: written')
+  expect(await up.look(boss, run)).toMatchObject({ lastPart: 0, opened: 0, nextUndo: null })
+  expect(await count(`import_chunk where project_id = $1`)).toBe(0)
+  expect(await operations()).toBe(0)
+  expect(await up.crates()).toEqual([])
+  expect(await up.send(boss, run, 1, [row])).toMatchObject({ response: { replayed: false } })
+  expect(await up.look(boss, run)).toMatchObject({ lastPart: 1, opened: 1 })
+  expect(await up.crates()).toHaveLength(1)
+})
+
 it('goes on after a part that was refused as a whole, and asks its person, company and version all the same', async () => {
   const run = await up.open(boss)
   const bad = { ...fresh(4, {}), values: {} }
@@ -91,14 +119,7 @@ it('goes on after a part that was refused as a whole, and asks its person, compa
   // nor is what was answered before given again
   expect((await up.send(boss, run, 1, [bad])).outcome).toBe('party_changed')
   await move(at.us)
-  await db.owner.query(
-    `with v as (insert into definition_version (account_id, project_id, version_no, schema_version, document, source,
-                                                created_by, parent_id)
-       select account_id, project_id, 2, schema_version, document, source, created_by, id
-         from definition_version where id = $1 returning id)
-     update project set current_definition_id = (select id from v) where id = $2`,
-    [at.versionId, at.projectId],
-  )
+  await newVersion(db, at)
   expect((await up.send(boss, run, 2, [fresh(1, {})])).outcome).toBe('definition_changed')
   expect(await up.stop(boss, run)).toBe('stopped')
   expect(await up.stop(boss, run)).toBe('stopped')
@@ -122,8 +143,24 @@ it('is nobody else’s: neither its parts nor their answers nor its end', async 
   await expect(there.open(stranger, 'crates', run)).rejects.toThrow('not_found')
   expect(await there.look(stranger, run)).toBeNull()
   expect(await up.look(other, run)).toMatchObject({ fileName: 'list.xlsx', fileHash: null })
+  // they may undo it: the numbers are theirs to know, the name is not
   const narrow = await db.person(at, ['half_write'])
-  expect(await up.look(narrow, run)).toMatchObject({ fileName: null, canResume: false })
+  expect(await up.look(narrow, run)).toMatchObject({
+    ...{ fileName: null, canResume: false, canUndo: true, opened: 1, lastPart: 1, nextUndo: 1 },
+  })
+})
+
+it('tells no number to who is not told the name and may not undo it', async () => {
+  const run = await up.open(boss)
+  const rows = [fresh(1, { owner: at.us }), fresh(2, { owner: at.them })]
+  await up.send(boss, run, 1, rows, { last: true })
+  const sub = await db.person(at, ['near_loader'], at.us)
+  expect(await up.look(sub, run)).toEqual({
+    ...{ id: run, type: 'crate', status: 'done', isStale: false },
+    ...{ canResume: false, canUndo: false, fileName: null, fileHash: null },
+    ...{ planned: null, opened: null, changed: null, refused: null, texts: null },
+    ...{ lastPart: null, nextUndo: null },
+  })
 })
 
 it('says that it was left when no part came for two minutes', async () => {
