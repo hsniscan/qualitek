@@ -196,3 +196,9 @@
 | Firma şablonunun içini yeni düzenle değiştirmek, kaldırılanı geri getirmek, eski paket sürümünü yükselterek açmak | İş 7b'nin tarifi, 31 Aralık 2026 (karar 0033): önce basit hali; bugün eskisi kaldırılıp yenisi kaydedilir |
 | Firma şablonu, küçükler: kaydetmenin cevabı kaybolup proje arşivlenirse yineleme 200 yerine `project_archived` alır; kapalı hesapta listeleme `not_found`, ad değiştirme `account_inactive` der; ayıklama testi şemanın kök, `template` ve `schedule` anahtarlarını sınıflamaz | A1'in kod denetimi, 31 Aralık 2026 (karar 0033) |
 | Geri alınmış şablon uygulaması yinelenirken şablon da kaldırılmışsa `install_reverted` yerine `template_gone` döner | A2'nin kod denetimi, 31 Aralık 2026 (karar 0033): zararsız |
+| Firma şablonu listesinde kaynak projenin adı "projesi" ile bitince "Deneme projesi projesinden" yazıyor | Sitede görüldü, 31 Aralık 2026 (karar 0033) |
+| **5. aşama:** Excel eşlemesini yapay zekâ önersin, kişi onaylasın | 191. karar, 31 Aralık 2026 (karar 0034 §6): eşlemenin saklandığı belge `origin: "suggested"` değerine yer bırakır |
+| **4. aşama:** NDT raporu gelince yüklenen sonuçla karşılaştırma ve "Yüklenen sonuç rapordan farklı" listesi; karşılanmamış eski retler ve ek çekim seçimi | 193 ve 195. kararlar, 31 Aralık 2026 (karar 0034 §5): raporlar ve ek çekimi atayan motor o aşamadadır. Bir retin karşılandığının nasıl anlaşılacağı orada proje sahibine sorulur |
+| Excel'de kaynakçının firma numarasıyla (014) yazılması, geçici numara ve deneme numarası (T001) denetimi | Karar 0034 §4, 31 Aralık 2026: karar 0025'in K-2 parçasını bekler |
+| Yüklenen yanlış NDT sonucunu tek kayıtta boşaltma ya da düzeltme | Karar 0034, "Bilinen sınırlar", 31 Aralık 2026: bugün doğru dosya yüklenir ya da yükleme geri alınır |
+| Excel'deki tamir satırlarını (W04R1) aslına bağlama | Karar 0022 §11: `derive` ile gelir; o güne kadar ayrı kaynaktır (karar 0034) |

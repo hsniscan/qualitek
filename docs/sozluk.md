@@ -65,6 +65,9 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Doğrulayıcı | validator | Kural kitabını okuyup hatalarını bulan parça. Hatalı bir tanım projeye uygulanmaz. |
 | İş akışı | workflow | Bir kaydın geçtiği adımlar: gönderim, onay, ret. |
 | Rol | role | Bir kişinin projede neleri yapabileceğini belirleyen yetki seti. |
+| Yükleme | upload (import) | Excel dosyasındaki satırların programa alınması. Olmayan eklenir, aynı olan atlanır, farklı olan onayla değişir; bütün olarak geri alınabilir. Ekranda "içe aktarma" denmez. |
+| Eşleme | matching (mapping) | Dosyadaki hangi sütunun ve yazımın programda neye karşılık geldiği. Projede saklanır, sonraki yüklemede yeniden sorulmaz. |
+| Yüklenen sonuç | loaded value | NDT raporu programa girilmeden, Excel'den gelen sonuç. Rapor gelince onunla karşılaştırılır. |
 | Toplanan değer | rollup | Başka kayıtlardan kendiliğinden hesaplanan alan (örneğin kaynağın son RT sonucu). |
 | Ortak düzen | shared layout | Bir tablonun projedeki herkes için sütun sırası ve hangi sütunların gizli başladığı. Yönetici değiştirir, değişince herkes ona geçer. Yetki değildir. |
 | Kişisel düzen | personal arrangement | Kişinin yalnız kendi ekranında yaptığı sıra ve gizleme. Ortak düzenin üstüne kurulur; başkasının ekranını etkilemez. |
