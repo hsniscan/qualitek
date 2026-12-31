@@ -2,7 +2,7 @@
 // their own limits.
 import { describe, expect, it } from 'vitest'
 import { countingCompute, fakeEntry } from '../test-support/packages.ts'
-import { createInstallCache, READY_LIMIT_BYTES, REFUSED_LIMIT } from './install-cache.ts'
+import { createInstallCache, lruPart, READY_LIMIT_BYTES, REFUSED_LIMIT } from './install-cache.ts'
 import type { InstallOutcome } from './install-compute.ts'
 
 const MIB = 1024 * 1024
@@ -85,5 +85,16 @@ describe('createInstallCache', () => {
     expect(cache.peek(['fault'])).toBeDefined()
     expect(cache.peek(['good'])).toBeDefined()
     expect(sets).toHaveLength(258)
+  })
+})
+
+describe('lruPart', () => {
+  it('weighs a value once, however often it is written again', () => {
+    const part = lruPart<number>(10, (value) => value)
+    part.set('a', 4)
+    for (let i = 0; i < 20; i += 1) part.set('b', 5)
+    expect([part.get('a'), part.get('b')]).toEqual([4, 5])
+    part.set('c', 6)
+    expect([part.get('a'), part.get('b'), part.get('c')]).toEqual([undefined, undefined, 6])
   })
 })

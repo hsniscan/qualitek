@@ -43,6 +43,10 @@ export function lruPart<V>(limit: number, weigh: (value: V) => number): Part<V> 
       return value
     },
     set: (key, value) => {
+      // Two requests may have worked it out at the same time: it is there once, and weighs once.
+      const before = values.get(key)
+      if (before !== undefined) total -= weigh(before)
+      values.delete(key)
       values.set(key, value)
       total += weigh(value)
       for (const [oldest, old] of values) {
