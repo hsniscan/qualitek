@@ -227,18 +227,29 @@ test('on the page of a new row at a phone the place is asked about at its foot',
   await rowPage.locator('.row-page-more').tap()
   await fill(ROOT, 'K-014')
   await expect(field(ROOT)).toContainText('K-014')
-  phone.expectRefusal(CREATE)
   await swap(owner, project, false)
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  const row = page.locator('.grid-row.is-new [data-column="0"]').last()
+  // the table is read again under the page, which stays with what was typed: nothing goes without "Kaydet" (decision 184)
+  await expect(field(CAP)).toContainText('K-014')
+  await expect(rowPage).toBeVisible()
+  await expect(field('Weld no')).toContainText('W50')
+  expect(await weldsNamed(page, projectId, 'W50')).toEqual([])
+  await look()
+  // it is asked at the foot, by its name, whether "Öteki alanlar" is open or not
+  await expect(rowPage).toContainText(`${CAP}: Bu yerin adı değişti: ${ROOT} → ${CAP}.`)
+  // left like that, the row waits in the table, and the page asks the same when they are back
+  await button(rowPage, 'Kapat').tap()
+  await look()
+  await button(page.locator('dialog.row-question'), 'Tabloda dursun').tap()
+  await expect(rowPage).toHaveCount(0)
   await expect(page.locator('.write-problems')).toHaveText('1 satır kaydedilmedi')
+  const row = page.locator('.grid-row.is-new [data-column="0"]').last()
   await page.locator('.grid-scroller').evaluate((one) => {
     one.scrollTop = one.scrollHeight
   })
   await expect(row).toContainText(`Bekliyor: ${CAP}`)
   await row.tap()
   await look()
-  // the field is one of "Öteki alanlar": it is asked at the foot, by its name, whether that is open or not
   await expect(rowPage).toContainText(`${CAP}: Bu yerin adı değişti: ${ROOT} → ${CAP}.`)
   await rowPage.locator('.row-page-more').tap()
   await field(CAP).scrollIntoViewIfNeeded()

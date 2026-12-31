@@ -642,7 +642,7 @@ Kod: `grid/use-row-page.tsx` (hangi satırın sayfası açık; yazma parçası y
 
 - Gerçek telefonda denenmedi. Tarayıcı testleri Chrome'un telefon boyutunda ve dokunuşla koşar; Android'in geri tuşu olay gönderilerek taklit edilir.
 - Alanların sırası tablonunkidir (Firma, Area, Line, Weld type...); resimdeki sıra biraz farklıydı.
-- Yetki ya da tanım değişip tablo baştan okunursa sayfa kapanır; satır tablonun kuralına uyar (bütünse kaydolur, eksikse durur).
+- Yetki ya da tanım değişip tablo baştan okunursa sayfa tabloyla birlikte bir an gider, okununca aynı satırda, aynı alanda geri gelir; satır arada gönderilmez, yalnız "Kaydet" ile gider (184. karar, 31 Aralık 2026; önce sayfa kapanıyor, bütün satır kendiliğinden kaydoluyordu). O sırada açık olan kutu kapanır, yarım yazı alanında kırmızı durur. Kişi başka ekrana geçerse, tablo ona kapanırsa ya da ekleme yetkisi kalkarsa sayfa kapanır ve satır tablonun kuralına uyar (bütünse gönderilir, eksikse durur).
 - Sayfada "Geri al" yoktur, tablonun altındadır.
 - Tablo sitenin ilk sayfasıysa (yer iminden) geri tuşu siteden çıkarır; kaydedilmemiş yazı varken tarayıcı önce sorar.
 - Eğik değer sayfada ekran okuyucuya "hazır geldi" diye söylenir; geniş ekrandaki tabloda yalnız bandın cümlesi vardır, hücre hücre söylenmez.

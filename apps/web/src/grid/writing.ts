@@ -208,8 +208,15 @@ export interface NewRowPageProps {
   readonly columns: readonly GridColumn[]
   readonly create: GridCreate
   readonly record: string
-  /** The field that is marked. */
+  /** The field that is marked, and whether those that are folded at first are open. */
   readonly path: string
+  readonly isMoreOpen: boolean
+  /** Told of where they are on it: drawn anew it begins there. */
+  readonly onPlace: (place: {
+    readonly record: string
+    readonly path: string
+    readonly isMoreOpen: boolean
+  }) => void
   /** Those that stand under the list now. */
   readonly rows: () => readonly GridRow[]
   /** A window lies over it. */

@@ -308,6 +308,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 181. **"Welder yerleri" ve Side 1 / Side 2'ye sütun ekleme ekranı onaylandı** (31 Aralık 2026): yerin üst başlığı ve adı değişir, yeni yer (Fill gibi) eklenir ve tablodaki yeri seçilir, kaydetmeden önce özet çıkar. İçine kaynakçı yazılmış yer kaldırılamaz. Kayıt: karar 0031, "6b-5'in tarifi".
 182. **Yeni yere yazılan kaynakçı, Root ve Cap'teki gibi sayılır** (31 Aralık 2026): sertifika uyarısı, kaynak sayısı, ret oranı, ilk üretim kaynakları ve ceza kaynağı onun için de işler. Kayıt: karar 0031.
 183. **Side 1 / Side 2'ye eklenen sütun dolduktan sonra yalnız gizlenir** (31 Aralık 2026): boşken eklemesi geri alınır; kaldırıp geri getirmek bekleme listesindedir. Kayıt: karar 0031.
+184. **Telefonda yeni kayıt sayfası, tablo değişirse açık kalır** (31 Aralık 2026): satır doldurulurken yönetici tabloyu değiştirirse yazılanlar durur, satır yalnız kişi "Kaydet"e basınca gider. Kayıt: karar 0024, §10.14.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

@@ -44,7 +44,7 @@ import { useKeptPlace, type GridPlace } from './use-kept-place.ts'
 import { useRowCard } from './use-row-card.ts'
 import { useRowHeight } from './use-row-height.ts'
 import { useRowMenu } from './use-row-menu.tsx'
-import { useRowPage } from './use-row-page.tsx'
+import { useRowPage, type RowPageKeeper } from './use-row-page.tsx'
 import { useRoom, viewportOf } from './use-viewport.ts'
 import { useWriting } from './use-writing.tsx'
 import type { Way } from './write/steps.ts'
@@ -106,6 +106,8 @@ export interface GridPanelProps {
   readonly isWriteComing?: boolean
   /** As in GridProps. */
   readonly wasInRef?: WasInRef
+  /** As in RowPageOptions. */
+  readonly pageKeeper?: RowPageKeeper
   /** What was typed here and is in no cell, for whoever lets the person go from here. */
   readonly looseRef?: RefObject<TypedEarly | null>
   /** Shows the record with this number, whatever the filters are; null: there is no search. */
@@ -239,7 +241,7 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   const [isListOpen, setIsListOpen] = useState(false)
   const page = useRowPage({
     ...{ writes, context, view, store, given: newRow?.given ?? NOTHING_GIVEN },
-    isCovered: props.isCovered === true,
+    ...{ isCovered: props.isCovered === true, keeper: props.pageKeeper },
     onShown: (record) => {
       const { newRows, listed, placeOf } = store.seen()
       const [row, scroller] = [placeOf(newName(record)), scrollerRef.current]

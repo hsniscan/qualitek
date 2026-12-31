@@ -18,6 +18,7 @@ import { ResetNote } from '../grid/columns/ResetNote.tsx'
 import { GridPanel, type NewRowProps } from '../grid/GridPanel.tsx'
 import { OpenRecord } from '../grid/open-record.ts'
 import type { WasInRef } from '../grid/use-return.ts'
+import { useRowPageKeeper, type RowPageKeeper } from '../grid/use-row-page.tsx'
 import type { TypedEarly } from '../grid/writing.ts'
 import type { Locale, Translate } from '../messages.ts'
 import type { CardAt } from '../routing/routing.ts'
@@ -87,6 +88,7 @@ export function TableScreen(props: TableScreenProps): ReactElement {
   }, [desk, projectId, onRights])
   const owner = { person, onRights: onOther, onOtherPerson }
   const { loaded, retry } = useTable(clients, owner, projectId, viewId, tap, desk.asking)
+  const pageKeeper = useRowPageKeeper(!isGone && !isOver && canStillAdd(loaded))
   /** The windows over it are drawn from that while it is read anew. */
   const [last, setLast] = useState<ReadyLoaded | null>(null)
   if (loaded.kind === 'ready' && loaded !== last) setLast(loaded)
@@ -141,7 +143,7 @@ export function TableScreen(props: TableScreenProps): ReactElement {
         loaded.kind === 'ready' && !isGone ? (
           <ReadyTable
             {...props}
-            {...{ loaded, tap, wasInRef, looseRef, windows, known, onKnown }}
+            {...{ loaded, tap, wasInRef, looseRef, pageKeeper, windows, known, onKnown }}
             about={description}
           />
         ) : (
@@ -156,6 +158,12 @@ type ReadyLoaded = Extract<LoadedTable, { readonly kind: 'ready' }>
 /** This person has the table no more. */
 const CLOSED: ReadonlySet<ErrorCode> = new Set(['not_found', 'forbidden'])
 
+/** They may add a row to it, or it is still to be read whether they may. */
+function canStillAdd(loaded: LoadedTable): boolean {
+  if (loaded.kind === 'loading') return loaded.isOfOther !== true
+  return loaded.kind === 'ready' ? loaded.view.create !== undefined : !CLOSED.has(loaded.error.code)
+}
+
 interface ReadyTableProps extends TableScreenProps, Pick<ArrangementOwner, 'known' | 'onKnown'> {
   readonly about: string | null
   readonly loaded: ReadyLoaded
@@ -164,13 +172,15 @@ interface ReadyTableProps extends TableScreenProps, Pick<ArrangementOwner, 'know
   readonly wasInRef: WasInRef
   /** What was typed in it and is in no cell; also of the one before. */
   readonly looseRef: RefObject<TypedEarly | null>
+  /** The page of a new row that is open over it: it comes back with the table. */
+  readonly pageKeeper: RowPageKeeper
   /** Those somebody types a record in: they outlive this table. */
   readonly windows: WindowsOfTable
 }
 
 function ReadyTable(props: ReadyTableProps): ReactElement {
   const { t, locale, clients, projectId, person, about, loaded, onOtherPerson } = props
-  const { timeZone, tap, wasInRef, looseRef, onSignInAgain, windows } = props
+  const { timeZone, tap, wasInRef, looseRef, pageKeeper, onSignInAgain, windows } = props
   const { view, reader } = loaded
   const { query, place, isLost, onQuery, onPlace } = useKeptQuery(person, view)
   const source = useMemo(() => reader.source(query), [reader, query])
@@ -272,7 +282,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         written={written + outdated}
         rowActs={rowActs.acts}
         beside={bin.button}
-        {...{ ...kept, wasInRef, looseRef, newRow }}
+        {...{ ...kept, wasInRef, looseRef, pageKeeper, newRow }}
         card={windows.card}
         onArranged={windows.onArranged}
         notice={
