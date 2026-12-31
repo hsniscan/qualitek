@@ -45,8 +45,11 @@ export const OPTIONS_BODY_LIMIT_BYTES = 128 * 1024
  * writes many records.
  */
 export const IMPORT_BODY_LIMIT_BYTES = IMPORT_LIMITS.chunk.bytes
+/** Largest body of a mapping that is kept (decision 0034 §6): the document, 256 KiB, and what is said beside it. */
+export const MAPPING_BODY_LIMIT_BYTES = 300 * 1024
 const IMPORT_CHUNK_PATH = /^\/api\/projects\/[^/]+\/imports\/[^/]+\/chunks\/[^/]+$/
 const IMPORT_ASK_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/import\/(?:compare|opens)$/
+const MAPPING_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/import\/mappings\/[^/]+$/
 const RECORD_PATH = /^\/api\/projects\/[^/]+\/records\//
 const RECORD_SEARCH_PATH = /^\/api\/projects\/[^/]+\/record-search$/
 const RECORD_BATCH_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/batch$/
@@ -167,11 +170,13 @@ export const apiBodyLimit = (): MiddlewareHandler => {
   const options = limitTo(OPTIONS_BODY_LIMIT_BYTES)
   const recordBatch = limitWhenRead(RECORD_BATCH_BODY_LIMIT_BYTES)
   const importRows = limitWhenRead(IMPORT_BODY_LIMIT_BYTES)
+  const mapping = limitWhenRead(MAPPING_BODY_LIMIT_BYTES)
   const recordOptions = limitWhenRead(RECORD_OPTIONS_BODY_LIMIT_BYTES)
   const recordSearch = limitWhenRead(RECORD_BODY_LIMIT_BYTES)
   const limitOf = (path: string): MiddlewareHandler => {
     if (RECORD_BATCH_PATH.test(path)) return recordBatch
     if (IMPORT_CHUNK_PATH.test(path) || IMPORT_ASK_PATH.test(path)) return importRows
+    if (MAPPING_PATH.test(path)) return mapping
     if (RECORD_OPTIONS_PATH.test(path)) return recordOptions
     if (RECORD_SEARCH_PATH.test(path)) return recordSearch
     if (RECORD_PATH.test(path)) return record

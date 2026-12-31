@@ -144,6 +144,8 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /records/:type/options': read('record read'),
   'POST /records/:type/import/compare': read('record read'),
   'POST /records/:type/import/opens': read('record read'),
+  'GET /records/:type/import/mappings': read('record read'),
+  'PUT /records/:type/import/mappings/:mappingId': writeRecords('record import'),
   'POST /record-search': read(
     'records',
     'A number does not say of which type it is; the handler gives the grant of each type the person reads.',
@@ -392,8 +394,12 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
 }
 
 const SEARCH = 'POST /record-search'
-/** Read, and are refused without the right to import: whoever may write here has it. */
-const COMPARE = ['POST /records/:type/import/compare', 'POST /records/:type/import/opens']
+/** They read, and are refused without the right to import: whoever may write here has it. */
+const FOR_IMPORT = [
+  'POST /records/:type/import/compare',
+  'POST /records/:type/import/opens',
+  'GET /records/:type/import/mappings',
+]
 /** For whoever changes every record of the project the rules are for (decision 0030 §5). */
 const RULING = ['GET /fills/:table', 'POST /fills/:table/apply']
 /** An upload that is not there is not found, whoever asks: without a row nothing says which right it takes. */
@@ -402,7 +408,7 @@ const UPLOADS = /^(?:GET|POST) \/imports\/(?!.*\/parties$)/
 const mayAsk = (route: string, access: string, person: Person): boolean => {
   let asked = access
   if (route === SEARCH) asked = 'record read'
-  if (COMPARE.includes(route)) asked = 'record import'
+  if (FOR_IMPORT.includes(route)) asked = 'record import'
   if (RULING.includes(route)) asked = 'record delete'
   if (UPLOADS.test(route)) asked = 'records with people'
   return ALLOWED[asked]?.includes(person) === true
@@ -442,6 +448,11 @@ const ROLE_CHANGE = {
 const UPLOADED = {
   ...{ person: USER.userId, type: SAMPLE_TYPE, importId: 'sample_import', mappingId: null },
   ...{ fileName: 'sample.xlsx', fileHash: 'a'.repeat(64), fileRows: 1 },
+}
+const MAPPED = {
+  ...{ person: USER.userId, name: 'sample.xlsx', sheetName: null, headerHash: 'a'.repeat(64) },
+  ...{ version: null },
+  document: { form: 1, header_rows: 1, columns: [], values: [], answers: [], fixes: [] },
 }
 const NEW_RECORD = { id: INVITATION, values: { sample_no: '1' } }
 const OPENING = { requestId: PARTY, person: USER.userId }
@@ -538,6 +549,8 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
     "-> 'imports' ->",
   ],
   'POST /records/:type/import/opens': [{ importId: 'samples', opens: [] }, "-> 'imports' ->"],
+  'GET /records/:type/import/mappings': [undefined, 'from import_mapping m'],
+  'PUT /records/:type/import/mappings/:mappingId': [MAPPED, 'octet_length'],
   'POST /record-search': [{ text: '1' }, 'from record r'],
   'POST /records/:type/create': [{ ...OPENING, ...NEW_RECORD }, CLAIMED],
   'POST /records/:type/batch': [{ ...OPENING, items: [{ op: 'create', ...NEW_RECORD }] }, CLAIMED],
@@ -604,6 +617,9 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /set_config\('jit'/, rows: [] },
       { when: /lock_timeout/, rows: [] },
       { when: /import_run/, rows: [] },
+      // taken in another project: neither written nor found
+      { when: /octet_length/, rows: [{ fits: true }] },
+      { when: /import_mapping/, rows: [] },
       { when: /array\['imports'/, rows: [] },
       { when: /with recursive near/, rows: [] },
       { when: /o\.request_id = /, rows: [{ id: PARTY, reverts: INVITATION, records: [] }] },
@@ -632,6 +648,7 @@ describe('who gets through the gate', () => {
       .replace(':viewId', SAMPLE_VIEW)
       .replace(':runId', INVITATION)
       .replace(':part', '1')
+      .replace(':mappingId', INVITATION)
       .replace(':type', SAMPLE_TYPE)
       .replace(':table', SAMPLE_RULES)
       .replace(':id', INVITATION)

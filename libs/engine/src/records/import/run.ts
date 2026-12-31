@@ -15,6 +15,7 @@ import { restarting } from '../write/restart.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import { mayMove } from './contract.ts'
 import type { ImportRunsOf, ImportRunView, RunRequest, RunStatus } from './contract.ts'
+import { hasMapping } from './mapping.ts'
 
 /** A row of import_run, with what its parts say of the undoing. */
 export interface StoredRun {
@@ -201,20 +202,6 @@ async function importMode(
      where v.id = ${versionId}::uuid and ${inProject('v', at)}
        and v.document #>> array['imports', ${importId}::text, 'record_type'] = ${type}`.execute(tx)
   return rows[0]?.mode ?? null
-}
-
-/** A mapping of the person's company, or of everybody. */
-async function hasMapping(
-  tx: ScopedDb,
-  writer: RecordWriter,
-  id: string,
-  type: string,
-): Promise<boolean> {
-  const { rows } = await sql`
-    select 1 from import_mapping m
-     where m.id = ${id}::uuid and ${inProject('m', writer.at)} and m.record_type = ${type} and m.deleted_at is null
-       and (m.party_id is null or m.party_id = ${writer.partyId}::uuid)`.execute(tx)
-  return rows.length > 0
 }
 
 /** Opens an upload; the same request again finds it as it is by now. Writes no record. */

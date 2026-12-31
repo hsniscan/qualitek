@@ -72,6 +72,7 @@ const OTHERS = [
   '/api/projects/:projectId/operations/:operationId/revert',
   '/api/projects/:projectId/fills/:table/apply',
   '/api/projects/:projectId/imports/:runId',
+  '/api/projects/:projectId/records/:type/import/mappings/:mappingId',
   '/api/projects/:projectId/imports/:runId/stop',
   '/api/projects/:projectId/imports/:runId/chunks/:part',
   '/api/projects/:projectId/imports/:runId/undo/check',

@@ -123,10 +123,11 @@ const stream = (
   body: ReadableStream<Uint8Array>,
   { cookie, ...headers }: Readonly<Record<string, string>> = {},
   path = BATCH,
+  method = 'POST',
 ): Promise<Response> =>
   Promise.resolve(
     app.request(path, {
-      ...{ method: 'POST', body, duplex: 'half' },
+      ...{ method, body, duplex: 'half' },
       headers: {
         ...{ 'content-type': 'application/json', origin: TEST_ORIGIN, host: TEST_HOST },
         ...(cookie === undefined ? {} : { cookie }),
@@ -152,6 +153,13 @@ describe('the body of a part of an upload', () => {
     letOut()
     expect((await first).status).toBe(404)
   })
+})
+
+it('the body of a mapping that is kept is not read for whoever is not signed in', async () => {
+  const { body, read } = pieces(MIB)
+  const path = `${PROJECT}/records/thing/import/mappings/${randomUUID()}`
+  expect((await stream(limitsApp().app, body, {}, path, 'PUT')).status).toBe(401)
+  expect(read()).toBe(0)
 })
 
 describe('the body of a request that writes many', () => {

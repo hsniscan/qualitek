@@ -6,6 +6,7 @@ import type { Logger } from '../logger.ts'
 import { createAtOnce, type AtOnce } from '../projects/at-once.ts'
 import type { ChangeSlots } from '../projects/change-slots.ts'
 import type { ProjectRouteDeps } from '../projects/project-route.ts'
+import { mappingRoutes } from './mapping-routes.ts'
 import { runRoutes } from './run-routes.ts'
 import { partyRoutes } from './party-routes.ts'
 import { undoRoutes } from './undo-routes.ts'
@@ -29,6 +30,7 @@ export type ImportRoute = (
 const ROUTES: readonly ImportRoute[] = [
   compareRoute,
   opensRoute,
+  mappingRoutes,
   runRoutes,
   partyRoutes,
   undoRoutes,
