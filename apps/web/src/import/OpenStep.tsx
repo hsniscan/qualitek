@@ -317,28 +317,31 @@ function OpenRows(
         ) : (
           row.companies.map(({ text }) => text).join(', ')
         ),
-        row.isAlike && canOpen && row.code === null ? (
-          <SameOrNot key="note" {...{ t, session, row }} />
-        ) : row.code === null || !canOpen ? (
-          ''
-        ) : (
-          codeText(row.code, t)
-        ),
+        <Note key="note" {...{ t, session, row, canOpen }} />,
       ]}
     />
   )
 }
 
-/** One that is written almost like another: is it that one? Unanswered it is not opened. */
-function SameOrNot({
-  t,
-  session,
-  row,
-}: {
+interface NoteProps {
   readonly t: Translate
   readonly session: ImportSession
   readonly row: OpenRowView
-}): ReactElement {
+}
+function Note({ canOpen, ...props }: NoteProps & { readonly canOpen: boolean }): ReactElement {
+  const { t, row } = props
+  if (!canOpen) return <></>
+  if (row.code !== null) return <>{codeText(row.code, t)}</>
+  return (
+    <>
+      {row.isSeveral ? <span className="import-open">{t('import_opens_several')}</span> : null}
+      {row.isAlike ? <SameOrNot {...props} /> : null}
+    </>
+  )
+}
+
+/** One that is written almost like another: is it that one? Unanswered it is not opened. */
+function SameOrNot({ t, session, row }: NoteProps): ReactElement {
   const { id, text, said, similar, like } = row
   const value = said === null ? '' : typeof said === 'string' ? said : said.same
   return (

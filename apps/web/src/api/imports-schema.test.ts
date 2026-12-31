@@ -3,6 +3,7 @@ import type { z } from 'zod/mini'
 import * as engine from '../../../../libs/engine/src/index.ts'
 import { messages } from '../messages.ts'
 import { SERVER_ERROR_CODES } from './contract.ts'
+import type { TableView } from './views-client.ts'
 import {
   chunkSchema,
   compareSchema,
@@ -10,6 +11,8 @@ import {
   IMPORT_ROW_CODES,
   importRunSchema,
   mappingDocumentSchema,
+  savedMappingSchema,
+  opensSchema,
   undoCheckSchema,
   undoSchema,
 } from './imports-schema.ts'
@@ -47,6 +50,14 @@ describe('the contract of an upload', () => {
     expectTypeOf<z.infer<typeof undoSchema>>().branded.toEqualTypeOf<Answer<engine.UndoResponse>>()
     expectTypeOf<z.infer<typeof compareSchema>>().branded.toEqualTypeOf<
       Answer<engine.CompareResponse>
+    >()
+    // Which records an entry opens is in the answer of the table (its contract, §9).
+    expectTypeOf<NonNullable<TableView['imports']>['entries']>().branded.toEqualTypeOf<
+      Read<NonNullable<engine.ViewDefinition['imports']>['entries']>
+    >()
+    expectTypeOf<z.infer<typeof opensSchema>>().toEqualTypeOf<Read<engine.OpensResponse>>()
+    expectTypeOf<z.infer<typeof savedMappingSchema>>().branded.toEqualTypeOf<
+      Read<engine.MappingView>
     >()
     expectTypeOf<z.infer<typeof mappingDocumentSchema>>().branded.toEqualTypeOf<
       Read<engine.MappingDocument>
@@ -119,6 +130,21 @@ describe('the contract of an upload', () => {
       ],
     }
     expect(mappingDocumentSchema.parse(mapping)).toEqual(mapping)
+    const view: engine.MappingView = {
+      ...{ id: 'm', name: 'list.xlsx', sheetName: null, headerHash: 'h' },
+      ...{ usedAt: '2027-01-01T00:00:00.000Z', version: 1, document: mapping },
+    }
+    expect(savedMappingSchema.parse(view)).toEqual(view)
+    const opens: engine.OpensResponse = {
+      types: [{ type: 'box', canOpen: false, roles: [{ tr: 'A', en: 'B' }] }],
+      opens: [
+        {
+          ...{ id: 'a', similar: [{ id: 'b', key: 'B-1' }], like: ['c'] },
+          ...{ required: ['day'], code: null },
+        },
+      ],
+    }
+    expect(opensSchema.parse(opens)).toEqual(opens)
     expect(importRunSchema.parse(run)).toEqual(run)
     expect(chunkSchema.parse(chunk)).toEqual(chunk)
     expect(undoSchema.parse(undone)).toEqual(undone)

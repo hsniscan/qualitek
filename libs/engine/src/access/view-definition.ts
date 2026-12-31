@@ -125,7 +125,7 @@ export interface ViewDefinition {
  * who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 25
+export const ANSWER_FORM = 26
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -159,7 +159,8 @@ interface Person {
   readonly putsRules?: boolean
   readonly deletes?: boolean
   readonly designs?: boolean
-  readonly uploads?: boolean
+  /** The record types as they are written; left out where no file is uploaded. */
+  readonly uploads?: CompiledRecords
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -304,9 +305,14 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
   const used = new Set([...filters, ...sort.map(({ path }) => path)])
   const kept = others.filter(({ path }) => used.has(path))
   const uploads =
-    person.uploads === true
-      ? offeredImports(person.access, table.recordType, table.imports, isShown)
-      : null
+    person.uploads === undefined
+      ? null
+      : offeredImports(
+          { access: person.access, models: person.uploads },
+          table.recordType,
+          table.imports,
+          isShown,
+        )
   const inTable = new Set(columns.map(({ path }) => path))
   const besides = shownColumns(
     person,
@@ -395,7 +401,8 @@ export function viewDefinition(
   const designs = isTyped && access.manageRoles
   const person: Person = {
     ...{ access, grant, runs, applied, writer },
-    ...{ putsRules, deletes, designs, uploads: isWritten },
+    ...{ putsRules, deletes, designs },
+    ...(isWritten ? { uploads: models } : {}),
   }
   return { view: definitionOf(person, table), grant }
 }

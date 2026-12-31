@@ -115,6 +115,8 @@ it('is refused in any other form', async () => {
     { document: { ...document, columns: [{ ...column, origin: 'machine' }] } },
     { document: { ...document, columns: [{ ...column, name: 'a\u0000' }] } },
     { document: { ...document, values: [{ ...document.values[0], to: { a: 1 } }] } },
+    // one text that means two things
+    { document: { ...document, values: [...document.values, { ...document.values[0], to: 'x' }] } },
     { headerHash: 'short' },
     { name: '' },
     { version: 0 },

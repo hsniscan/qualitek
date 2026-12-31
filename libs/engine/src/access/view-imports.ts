@@ -9,6 +9,9 @@ import type { Label } from './column-names.ts'
 import { importingAccess } from './import-rights.ts'
 import type { Access } from './types.ts'
 import type { TableColumn } from './view-compile.ts'
+import { compileOpens, opensOfEntry } from './view-opens.ts'
+import type { CompiledOpens, EntryOpens } from './view-opens.ts'
+import type { CompiledRecords } from '../records/model/types.ts'
 
 const MODES = ['insert', 'update', 'upsert'] as const
 
@@ -24,11 +27,14 @@ export interface ImportEntry {
   readonly submits: boolean
   /** The program gives a part of `match`: every upload would open each row anew. */
   readonly isNumbered: boolean
+  /** What the file may open besides; left out: nothing. */
+  readonly open?: EntryOpens
 }
+type CompiledEntry = Omit<ImportEntry, 'open'> & { readonly opens: CompiledOpens }
 
 /** Of one version, for nobody in particular. */
 export interface CompiledImports {
-  readonly entries: readonly ImportEntry[]
+  readonly entries: readonly CompiledEntry[]
   /** Every field the entries name, each once; those of the table too. */
   readonly columns: readonly TableColumn[]
 }
@@ -58,6 +64,7 @@ export function compileImports(
       ...{ id, label: labelOf(def), mode, match, columns: Object.fromEntries(headings) },
       submits: get(def, 'submit_step') !== undefined,
       isNumbered: match.some((path) => counted.has(path)),
+      opens: compileOpens(definition, type, def),
     })),
     columns,
   }
@@ -73,21 +80,25 @@ export interface OfferedImports {
 
 /** `isShown`: of this person. Null: they upload nothing here, or there is no entry they are told of. */
 export function offeredImports(
-  access: Access,
+  { access, models }: { readonly access: Access; readonly models: CompiledRecords },
   type: string,
   { entries: all, columns }: CompiledImports,
   isShown: (column: TableColumn) => boolean,
 ): OfferedImports | null {
   if (all.length === 0 || access.record(type, 'import') === null) return null
+  const own = importingAccess(access, type)
   const seen = new Map(columns.filter(isShown).map((column) => [column.path, column]))
   const told = all
     .filter(({ match }) => match.every((path) => seen.has(path)))
-    .map((entry) => ({
-      ...entry,
-      columns: Object.fromEntries(Object.entries(entry.columns).filter(([, p]) => seen.has(p))),
-    }))
+    .map(({ opens, ...entry }): ImportEntry => {
+      const open = opensOfEntry(own, models, type, opens)
+      return {
+        ...entry,
+        columns: Object.fromEntries(Object.entries(entry.columns).filter(([, p]) => seen.has(p))),
+        ...(open === undefined ? {} : { open }),
+      }
+    })
   if (told.length === 0) return null
-  const own = importingAccess(access, type)
   // in the order of these entries: that of all would tell of one that is left out
   const used = new Set(told.flatMap((entry) => [...entry.match, ...Object.values(entry.columns)]))
   return {

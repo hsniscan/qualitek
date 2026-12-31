@@ -501,6 +501,19 @@ describe('the answers', () => {
     expect(await next(['b', 'a'], 'one')).toBe('b')
     expect(await next(['a', 'b'], 'two')).toBeNull()
     expect(await next(['a', 'b', 'c'], 'one')).toBeNull()
+    // The same text of another company is another record: the answers say which, and no value does.
+    const more = rows('2026-04-03', '2026-04-04')
+    const { work: two } = await openWith(more)
+    two.startCompare()
+    two.nextCompare(null, 400)
+    two.compared([
+      manyOf(2, 'keepers[0]', 'Ann', ['a', 'b'], 'one'),
+      manyOf(3, 'keepers[0]', 'Ann', ['a', 'b'], 'two'),
+    ])
+    for (const [i, id] of ['a', 'b'].entries()) two.choose(two.settle().many[i]?.key ?? '', id)
+    const both = (await keep(two)).document
+    expect(both.answers.map(({ answer }) => answer)).toEqual(['a', 'b'])
+    expect(both.values).toEqual([])
     // The record is not open to this person.
     expect(await next(['a'], 'one')).toBeNull()
     expect(await next(['a', 'b'], null)).toBeNull()
@@ -568,8 +581,8 @@ describe('keeping over what somebody else has left', () => {
     }
     const merged = mergedOver(before, before, mine)
     expect(merged.answers).toEqual([which('two', 'i'), answer('a', 's', 'day'), which('one', 'j')])
-    // The other company still means the first one by it.
-    expect(merged.values).toEqual([value('i'), value('j')])
+    // The other company still means the first one by it: only the answers say which is meant.
+    expect(merged.values).toEqual([])
   })
 })
 
