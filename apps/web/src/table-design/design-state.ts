@@ -288,8 +288,11 @@ export interface DesignSeen {
   readonly said: Said | null
   /** What was done here last, for as long as nothing else has become the last change of the project. */
   readonly done: Done | null
-  /** The column that was added here last and was not taken back here. */
-  readonly added: string | null
+  /**
+   * What was added here last and was not taken back here: a column, one in a group (`group.field`), or places of a link
+   * by the paths the table has them under.
+   */
+  readonly added: readonly string[]
   /** Nobody knows whether what was sent last was done. */
   readonly isUnsettled: boolean
   /** The server has said that they may change the table no more: nothing is left here that was read before. */

@@ -346,7 +346,7 @@ describe('a column is taken away', () => {
     const one = await WAYS.add.to()
     one.run.agree()
     await settle()
-    const added = one.run.seen().added ?? ''
+    const added = one.run.seen().added[0] ?? ''
     const place = { field: added, place: added, label: everywhere('Boya'), isCustom: true } as const
     one.designs.push(yes({ ...DESIGN, columns: [...DESIGN.columns, place] }))
     one.run.renewed()
@@ -356,7 +356,7 @@ describe('a column is taken away', () => {
     await settle()
     one.run.agree()
     await settle()
-    expect(one.run.seen()).toMatchObject({ added: null, done: { was: 'archived', field: added } })
+    expect(one.run.seen()).toMatchObject({ added: [], done: { was: 'archived', field: added } })
   })
 })
 

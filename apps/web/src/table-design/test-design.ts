@@ -179,8 +179,11 @@ export const placesEffect = (more: Partial<PlacesEffect> = {}): PlacesEffect => 
   ...{ tables: [named('Asansör listesi')], endsInstallUndo: false },
   ...more,
 })
+/** As the server says it: of no column it stands beside. */
 export const groupEffect = (more: Partial<GroupEffect> = {}): GroupEffect => ({
-  ...{ ...OPENABLE, kind: 'group_field', group: named('Parçalar') },
+  ...{ kind: 'group_field', group: named('Parçalar'), table: OPENABLE.table },
+  ...{ sees: OPENABLE.sees, writes: OPENABLE.writes, hidden: OPENABLE.hidden },
+  ...{ outside: OPENABLE.outside, isRuleTable: false, endsInstallUndo: false },
   names: [named('Kapı, Belge'), named('Kabin, Belge')],
   tables: [named('Asansör listesi')],
   ...more,

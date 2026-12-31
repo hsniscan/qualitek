@@ -48,16 +48,10 @@ export function EffectPage(props: EffectPageProps): ReactElement {
   return (
     <div className="design-effect">
       <section className="design-part">
-        {inGroup === null ? (
+        {'kind' in effect ? (
           <>
-            <h3>{draft.label.trim()}</h3>
-            <p>{whatText(draft, effect, lists, { t, locale })}</p>
-            <p>{say('effect_empty')}</p>
-          </>
-        ) : (
-          <>
-            <h3>{say('group_added', { n: String(inGroup.names.length) })}</h3>
-            {inGroup.names.map((label) => {
+            <h3>{say('group_added', { n: String(effect.names.length) })}</h3>
+            {effect.names.map((label) => {
               const name = labelText(label, locale, '')
               return (
                 <p key={name}>
@@ -67,6 +61,12 @@ export function EffectPage(props: EffectPageProps): ReactElement {
             })}
             <p>{say('group_empty', { type: kindText(draft, lists, { t, locale }) })}</p>
             {draft.type === 'party' ? <p>{say('party_only_said')}</p> : null}
+          </>
+        ) : (
+          <>
+            <h3>{draft.label.trim()}</h3>
+            <p>{whatText(draft, effect, lists, { t, locale })}</p>
+            <p>{say('effect_empty')}</p>
           </>
         )}
         {hasForm ? <p>{say('not_in_form')}</p> : null}

@@ -43,6 +43,7 @@ import {
 import { layoutAfter, movedPaths } from './layout-draft.ts'
 import { createOptioning, type OptionSaid } from './optioning.ts'
 import { openedTo, rightsIn, stillOpen } from './opening.ts'
+import { newPaths } from './places-draft.ts'
 import { createPlacing, EMPTY_PLACES, type PlaceSaid } from './placing.ts'
 import { createTakeBack } from './take-back.ts'
 
@@ -212,14 +213,15 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
 
   const finish = (done: AppliedColumn, change: Change, effect: Effect | null): void => {
     const { id: patchId, field, at: when } = done
-    const { design, added, from } = seen()
+    const { design, added, from, column } = seen()
     const { is } = change
     const label = labelOf(change)
     // Of another name: the one of before, as the summary has it.
     const old = effect !== null && isOfName(effect) ? effect.was : null
     const counts = countsOf(effect)
     const undo = { patchId, is, label, was: old, counts, at: when, isUsed: false }
-    const isGoneNow = is === 'archive' && added === field
+    const isGoneNow = is === 'archive' && added.includes(field)
+    const places = change.is === 'places' ? newPaths(change, column?.page?.places?.items ?? []) : []
     const moved =
       is === 'arrange' && design !== null ? { moved: movedPaths(design.layout, change) } : {}
     turnTo('list', {
@@ -227,7 +229,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       ...{ archive: null, returning: null, arranging: null, options: null },
       ...{ places: null, group: null },
       done: { was: DONE[is], kind: is, label, old, counts, field, patchId, ...moved },
-      added: is === 'add' ? field : isGoneNow ? null : added,
+      added: is === 'add' ? [field] : places.length > 0 ? places : isGoneNow ? [] : added,
       from: is === 'rename' || is === 'options' || is === 'places' ? from : null,
       design: design && designAfter(design, done, undo, change),
     })

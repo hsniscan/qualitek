@@ -1,6 +1,7 @@
 // The places of a link in the records (decision 0031, 6b-5): the number of a link never becomes another one, whatever is
 // written, deleted, brought back and undone, so what was once written into a place is known for good; and how many records
 // fill each. What is counted by hand here is what the test itself wrote, never what the SQL finds.
+import { sql } from '@qualitek/db/query'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { placeCounts, placesWritten } from '../../src/index.ts'
 import { randomFrom } from '../records/random.ts'
@@ -162,4 +163,40 @@ describe('what stands in the places of a link', () => {
     }
     for (const [what, times] of Object.entries(did)) expect(times, what).toBeGreaterThan(10)
   }, 240_000)
+})
+
+describe('a project whose records have just been written', () => {
+  /** 3,000 records with something in the first two places, as the demo project gets them: all at once, by the owner. */
+  const fill = async ({ projectId }: WriteProject): Promise<void> => {
+    await db.owner.query(
+      `insert into record (id, account_id, project_id, type, key, data, definition_version_id, created_by, updated_by)
+       select gen_random_uuid(), p.account_id, p.id, made.type, made.type || n, '{}', p.current_definition_id,
+              p.created_by, p.created_by
+         from project p, (values ('thing', 3000), ('person', 1)) made (type, many), generate_series(1, made.many) n
+        where p.id = $1`,
+      [projectId],
+    )
+    await db.owner.query(
+      `insert into record_link (account_id, project_id, from_id, field, to_id, position, created_by)
+       select r.account_id, r.project_id, r.id, $2, o.id, place, r.created_by
+         from record r join record o on o.project_id = r.project_id and o.type = 'person', generate_series(0, 1) place
+        where r.project_id = $1 and r.type = 'thing'`,
+      [projectId, PLACES.field],
+    )
+  }
+
+  it('is counted at once, though the database knows only the project before it', async () => {
+    const before = await db.project()
+    await fill(before)
+    await db.owner.query('analyze record, record_link')
+    await fill(at)
+    const [filled, ever] = await asked(async (tx) => {
+      // It took six seconds for each of the two.
+      await sql`set local statement_timeout = 2000`.execute(tx)
+      const place = [tx, at.projectId, PLACES] as const
+      return [await placeCounts(...place, ALL.length), await placesWritten(...place, ALL)] as const
+    })
+    expect(filled).toEqual([3000, 3000, 0, 0])
+    expect(ever).toEqual([0, 1])
+  })
 })

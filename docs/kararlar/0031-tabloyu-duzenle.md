@@ -1248,7 +1248,7 @@ Proje sahibi yedi taslak resmi onayladı (kararlar 181 ile 183). Üç parça, he
 | `POST .../views/:viewId/groups/:group/fields` | Sütun eklemenin gövdesi, `after` yok; `open` yalnız onayda. Etki `added` gibi, ek olarak `names` (öğe başına birleşik ad) ve `tables` |
 | `POST .../columns/revert` | Değişmez |
 
-- **`impact`:** `{ action: 'edit_places', view, type, field, asked, counts }` ve `add_column` (yol `grup.alan`). Panelin geri alma satırında (`undo.is`) `places` ve `add`. Yazılan adlar günlüğe girmez. Yeni eylemin yazılacağı yerler 6b-4'teki listedir.
+- **`impact`:** `{ action: 'edit_places', view, type, field, asked, counts }` ve `add_column` (yol `grup.alan`). Panelin geri alma satırında (`undo.is`) `places` ve `add`. Gruba eklenen alanda satır `isInGroup: true` taşır: panel dolu sütunu adından bulup "Sütunu kaldır" önerir, aynı adlı düz bir sütun varsa yanlış sütunu gösterirdi; grup alanı doluyken kaldırılmaz (karar 183), yalnız gizlenir. Yazılan adlar günlüğe girmez. Yeni eylemin yazılacağı yerler 6b-4'teki listedir.
 - **Yarış:** kaldırma, özetten sonra yere yazıldıysa kilit altında yeniden sorulur ve `place_in_use` gelir (kilit altında kimse kayıt yazamaz). Eski tanımla yola çıkan yazma, kalkan numarada `slot_out_of_range` alır. Ad değişirken yazılan kaynakçı numarasındaki yerde kalır.
 - **Retler:** `validation_failed` (`names.0.label`, `added.1.group` … `minLength`, `maxLength`, `pattern`, `enum`; `places`: `same`, `last`, `twice`), `column_name_taken`, `places_full`, `place_not_removable`, `place_in_use`, `group_not_open`, `table_full` ve var olanlar.
 - **Geri alma:** eklenen yer ya da alan bir kez bile yazılmadıysa bütünü geri döner; yazıldıysa ret gelir ve ad da geri alınmaz (parçası alınmaz). Kaldırmanın geri alınması yeri, adı, sütunu ve içe aktarma başlığını geri koyar.
@@ -1274,24 +1274,31 @@ Taslak resimler geçerlidir. Panelin metni motorundur: "kaynak" yerine "kayıt" 
 
 ### 6b-5'in kabul ölçütleri
 
-- [ ] **K73** Yerin adı ve üst başlığı değişir; hiçbir kaydın verisi, bağı, `position` değeri, sürüm numarası ve geçmişi değişmez.
-- [ ] **K74** Özet, değişen her yer için doğru kayıt sayısını yazar; çöptekiler sayılmaz. Adlar listede kaydırılırsa her dolu yer özette satır satır görünür; yeri değişen öteki sütunlar söylenir.
-- [ ] **K75** Yeni yer sona eklenir, seçilen sütunun sağında (blok onu başka yere götürüyorsa özet gerçek yerini söyler) ve kartta aynı sırada görünür, bütün kayıtlarda boştur; "Root" yazılınca Root'un üçüncü sütunu olur. Birkaç yer tek kaydetmede eklenir. Hücreden, yapıştırarak ve karttan yazılır.
-- [ ] **K76** 12 sınırı yalnız eklemeyi durdurur; 180 sütun sınırı sorulur.
-- [ ] **K77** Yalnız son yer ve yalnız hiç yazılmadıysa kalkar: dolu, boşaltılmış, çöpteki kayıtta duran ve özetten sonra yazılan yer kalkmaz (sunucuda ve veri tabanında). Kalkıp yeniden eklenen yer görünür ve boş doğar.
-- [ ] **K78** Yerin anıldığı her yer türü ya temizlenir ya kaldırmayı adıyla engeller; içe aktarma başlığı geri almada döner.
-- [ ] **K79** Aynı görünen iki birleşik ad reddedilir; iki ad yer değiştirebilir. Dokunulmayan yerin iki dildeki adı değişmez; var olan başlık yazılınca iki dili birlikte gelir.
-- [ ] **K80** Yeni yere yazılan, bağı okuyan toplamlarda, süzgeçte, kırılımda ve kurallarda öteki yerler gibi sayılır (karar 182).
-- [ ] **K81** Side 1 ile Side 2'ye tek işlemde alan eklenir, ikisinde de son sütundur (sütunları yeniden dizilmiş tabloda da), ayrı ayrı yazılır, süzülür ve kartta görünür; art arda eklenenler ekleme sırasında durur.
-- [ ] **K82** İçinde programın yazdığı alan olan gruba eklenemez (sunucuda; hazır paketlerin bütün grupları testte).
-- [ ] **K83** Gruptaki yeni alan dış role hiçbir cevapta söylenmez; açılınca yalnız açılan rol görür ya da yazar. Yeni yer hiçbir rolün hakkını değiştirmez.
-- [ ] **K84** Göç, tarifin dışındaki her farkı `invalid_patch` ile geri çevirir: ortadan kalkan yer, başka türün tablosundan çıkan sütun, iki alan, değişen hedef, başka tablonun sütunu, rol listesinde fazlası.
-- [ ] **K85** Geri alma yazılmamışsa hepsini geri alır, yazılmışsa hiçbirini; onay beklerken yazılsa da. Aynı istek iki kez uygulanmaz; özetten sonra tanım değiştiyse kaydedilmez ve yazılan durur.
-- [ ] **K86** Rolleri değiştiremeyen kişi bütün rotalarda reddedilir.
-- [x] **K87** Ad değişince açık pencere kilitlenmez; adı değişen yere yazılmış bekleyen değer sorulmadan kaydolmaz (hücre, yeni satır, liste, kart); kalkan yere yazılmış değer satırın geri kalanını tutmaz. (`renamed-places.test.ts`, `renamed-places-list.test.tsx`, `table-card-places.test.tsx`, `links.test.ts`, `places.db.test.ts`, `cell-places.spec.ts` hücre, yeni satır ve telefon sayfası; rastgele dizilerle `write-store-random.test.ts` ve `new-rows-random.test.tsx`; pencere `table-renewed.test.tsx`, sütun adıyla: formda yer kutusu yoktur)
-- [ ] **K88** Klavyeyle ve telefonda (375) kullanılır; panel 0,2 saniyede tepki verir, sayfa, özet ve kaydetme 1 saniyenin altındadır.
+- [x] **K73** Yerin adı ve üst başlığı değişir; hiçbir kaydın verisi, bağı, `position` değeri, sürüm numarası ve geçmişi değişmez. (`tests/tables/slot-places.test.ts`, `places.db.test.ts`, `tests/db/slot-places.db.test.ts`)
+- [x] **K74** Özet, değişen her yer için doğru kayıt sayısını yazar; çöptekiler sayılmaz. Adlar listede kaydırılırsa her dolu yer özette satır satır görünür; yeri değişen öteki sütunlar söylenir. (`tests/tables/slot-places.test.ts`, `places.db.test.ts`, `tests/db/slot-places.db.test.ts`, `places-pages.test.tsx`, `e2e/tests/table-places.spec.ts`)
+- [ ] **K75** Yeni yer sona eklenir, seçilen sütunun sağında (blok onu başka yere götürüyorsa özet gerçek yerini söyler) ve kartta aynı sırada görünür, bütün kayıtlarda boştur; "Root" yazılınca Root'un üçüncü sütunu olur. Birkaç yer tek kaydetmede eklenir. Hücreden, yapıştırarak ve karttan yazılır. (Yapıştırma dışında sınandı: `tests/tables/slot-places.test.ts`, `ready-places.test.ts`, `places.db.test.ts`, `e2e/tests/table-places.spec.ts`. Yapıştırarak yazma programda henüz açık değildir.)
+- [x] **K76** 12 sınırı yalnız eklemeyi durdurur; 180 sütun sınırı sorulur. (`tests/tables/slot-places.test.ts`, `places.db.test.ts`, `places-pages.test.tsx`)
+- [x] **K77** Yalnız son yer ve yalnız hiç yazılmadıysa kalkar: dolu, boşaltılmış, çöpteki kayıtta duran ve özetten sonra yazılan yer kalkmaz (sunucuda ve veri tabanında). Kalkıp yeniden eklenen yer görünür ve boş doğar. (`places.db.test.ts`, `db/tests/table-places.test.ts`, `places-run.test.ts`, `e2e/tests/table-places.spec.ts`)
+- [x] **K78** Yerin anıldığı her yer türü ya temizlenir ya kaldırmayı adıyla engeller; içe aktarma başlığı geri almada döner. (`tests/tables/slot-places.test.ts`, `places.db.test.ts`)
+- [x] **K79** Aynı görünen iki birleşik ad reddedilir; iki ad yer değiştirebilir. Dokunulmayan yerin iki dildeki adı değişmez; var olan başlık yazılınca iki dili birlikte gelir. (`tests/tables/slot-places.test.ts`; istekte yalnız değişen kutu: `places-run.test.ts`)
+- [ ] **K80** Yeni yere yazılan, bağı okuyan toplamlarda, süzgeçte, kırılımda ve kurallarda öteki yerler gibi sayılır (karar 182). (Süzgeç ve bağlı kayıtların sayısı sınandı: `tests/tables/slot-places.test.ts`, `places.db.test.ts`. Toplam, kırılım ve kural yeni yerle ayrıca sınanmadı.)
+- [x] **K81** Side 1 ile Side 2'ye tek işlemde alan eklenir, ikisinde de son sütundur (sütunları yeniden dizilmiş tabloda da), ayrı ayrı yazılır, süzülür ve kartta görünür; art arda eklenenler ekleme sırasında durur. (`tests/tables/group-field.test.ts`, `group-field.db.test.ts`, `e2e/tests/table-places.spec.ts`)
+- [x] **K82** İçinde programın yazdığı alan olan gruba eklenemez (sunucuda; hazır paketlerin bütün grupları testte). (`tests/tables/group-field.test.ts`, `ready-places.test.ts`, `group-field.db.test.ts`)
+- [x] **K83** Gruptaki yeni alan dış role hiçbir cevapta söylenmez; açılınca yalnız açılan rol görür ya da yazar. Yeni yer hiçbir rolün hakkını değiştirmez. (`outside.db.test.ts`, `outside-random.test.ts`, `group-field.db.test.ts`, `ready-places.test.ts`)
+- [x] **K84** Göç, tarifin dışındaki her farkı `invalid_patch` ile geri çevirir: ortadan kalkan yer, başka türün tablosundan çıkan sütun, iki alan, değişen hedef, başka tablonun sütunu, rol listesinde fazlası. (`db/tests/table-places.test.ts`, `table-group-fields.test.ts`)
+- [x] **K85** Geri alma yazılmamışsa hepsini geri alır, yazılmışsa hiçbirini; onay beklerken yazılsa da. Aynı istek iki kez uygulanmaz; özetten sonra tanım değiştiyse kaydedilmez ve yazılan durur. (`places.db.test.ts`, `group-field.db.test.ts`, `places-run.test.ts`, `e2e/tests/table-places.spec.ts`)
+- [x] **K86** Rolleri değiştiremeyen kişi bütün rotalarda reddedilir. (`places.db.test.ts`, `group-field.db.test.ts`, `db/tests/table-places.test.ts`)
+- [x] **K87** Ad değişince açık pencere kilitlenmez; adı değişen yere yazılmış bekleyen değer sorulmadan kaydolmaz (hücre, yeni satır, liste, kart); kalkan yere yazılmış değer satırın geri kalanını tutmaz. (`renamed-places.test.ts`, `renamed-places-list.test.tsx`, `table-card-places.test.tsx`, `links.test.ts`, `places.db.test.ts`, `cell-places.spec.ts` hücre, yeni satır ve telefon sayfası; rastgele dizilerle `write-store-random.test.ts` ve `new-rows-random.test.tsx`; pencere `modules/window-lock.test.tsx` ve `table-renewed.test.tsx`, sütun adıyla: formda yer kutusu yoktur)
+- [x] **K88** Klavyeyle ve telefonda (375) kullanılır; panel 0,2 saniyede tepki verir, sayfa, özet ve kaydetme 1 saniyenin altındadır. (`e2e/tests/table-places.spec.ts`; 31 Aralık 2026, 3.000 kaynaklı deneme projesi: basınca ilk tepki en çok 11 ms, özet en çok 281 ms, kaydetme 260 ms; 100.000 kayıtta sunucu en çok 775 ms, `bench/records --columns`)
 
 **Bozma testleri:** `placesWritten` silinmiş bağları ya da çöpteki kaydı saymazsa K77; kaldırma kilit altında sorulmazsa K77; `layout` temizlenmezse K77; başlık iki dilde birlikte alınmazsa K79; `order` okunmazsa K81; rol listesine yol yerine alan adı yazılırsa K83; göç yalnız ad sayısına bakarsa K84.
+
+### 6b-5'in kodlanınca netleşenleri (Parça C)
+
+- Grup alanının özeti `after` taşımaz: birkaç yerde birden belirdiği için solunda tek bir sütun yoktur.
+- Eklenen yer ve grup alanı da düz sütun gibi tabloda işaretlenir; panel kapanınca ilkine gidilir (`modules/columns-added.ts`).
+- Yerlerin iki sayısı (`placeCounts`, `placesWritten`) sorulurken iç içe tarama kapatılır (`enable_nestloop`): kayıtları yeni yazılmış projede (deneme projesi) veri tabanı kayıtları az sanıyor, soru 3.000 kayıtta 6 saniye sürüyor ve sayfa açılmıyordu.
+- Hazır paketlerde yer soran pencere yoktur (kaynak yeni satırda yazılır), bu yüzden yer eklemek bugün hiçbir pencereyi kilitlemez. Yerin hücresinden açılan "yeni kaynakçı" penceresi ad değişince sürer, yer kalkarsa yazılanlar yalnız okunur.
 
 ### 6b-5'in deneme senaryosu
 

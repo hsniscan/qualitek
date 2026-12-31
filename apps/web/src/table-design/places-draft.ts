@@ -42,6 +42,14 @@ export interface PlacesNow {
 }
 
 const pathOf = (field: string, place: number): string => `${field}[${String(place)}]`
+/** Of those that were added: a new place gets the next number (the server's `planEditPlaces`). */
+export function newPaths(
+  { field, added }: Pick<PlacesAsked, 'added'> & { readonly field: string },
+  items: readonly LinkPlace[],
+): readonly string[] {
+  const first = Math.max(-1, ...items.map(({ place }) => place)) + 1
+  return added.map((_, i) => pathOf(field, first + i))
+}
 /** From the left, as the table has them; those it does not show behind, by their number. */
 export function inTable({ field, items, columns }: PlacesNow): readonly LinkPlace[] {
   const at = ({ place }: LinkPlace): number => {

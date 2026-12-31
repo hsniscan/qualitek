@@ -40,7 +40,7 @@ export function typeText(
 export function rowText(
   { place, isKey, isCustom, of }: DesignColumn,
   columns: readonly GridColumn[],
-  added: string | null,
+  added: readonly string[],
   locale: Locale,
 ): string {
   const say = sayDesign(locale)
@@ -51,7 +51,7 @@ export function rowText(
   const [only] = those
   if (only === undefined) return ''
   const type = typeText(only, locale)
-  if (place === added) return say('just_added', { type })
+  if (added.includes(place)) return say('just_added', { type })
   if (isKey === true) return say('in_number', { type })
   return isCustom === true ? say('of_project', { type }) : type
 }

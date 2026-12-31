@@ -32,7 +32,7 @@ const NOTHING_READ = {
   arranging: null,
   open: [],
   done: null,
-  added: null,
+  added: [],
   unread: null,
 } as const
 
@@ -91,7 +91,7 @@ export function createDesk(
       said: null,
       done: null,
     },
-    ...{ added: null, isUnsettled: false, isShut: false },
+    ...{ added: [], isUnsettled: false, isShut: false },
   }
   let isOver = false
   let reads = 0

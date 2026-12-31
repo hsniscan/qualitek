@@ -279,8 +279,9 @@ Sıra (148. karar): 6b-6, 6b-3, sonra kayıt detayı (İş 7). 6b-4 ve 6b-5, 2. 
 - [x] `settings.` ile başlayan varsayılanı doğrulayıcı iki dilde de reddeder; eskiden geçer ve o türde kayıt açılamazdı (karar 0019, "Bilinen sınırlar"; karar 0031 K69).
 
 **6b-5: kaynakçı yerleri ve alan grubu** (70. ve 135. karar)
-- [ ] Yerin adı ve grubu değişir, yeni yer hep sona eklenir; girilmiş kaynakçılar yerinde kalır. Dolu yer kaldırılamaz ve kaç kayıtta dolu olduğu söylenir.
-- [ ] Tekrarlanan gruba (örnek: bağlantının her tarafı) alan eklenir ve bütün öğelerde belirir.
+- [x] Yerin adı ve grubu değişir, yeni yer hep sona eklenir; girilmiş kaynakçılar yerinde kalır. Dolu yer kaldırılamaz ve kaç kayıtta dolu olduğu söylenir. (Karar 0031 K73 ile K79, `e2e/tests/table-places.spec.ts`)
+- [ ] Yerin adı değişirken kaydedilmeyi bekleyen değer sorulmadan yeni adın altına yazılmaz. (Karar 0031 K87; ayrı parça)
+- [x] Tekrarlanan gruba (örnek: bağlantının her tarafı) alan eklenir ve bütün öğelerde belirir. (Karar 0031 K81 ile K83, `e2e/tests/table-places.spec.ts`)
 
 ## İş 7: Kayıt kartı
 
