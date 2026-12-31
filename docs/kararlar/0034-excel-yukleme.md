@@ -260,6 +260,7 @@ Numara alanı toplanan türün anahtarını, tarih alanı `order_by` alanını o
   | `replace_by: [roller]`, kişi o rollerde değil (VT tarihi, rapor no, sonucu; 205. karar) | Doğrudan yazılır | Öneri |
 
   Yeri uymayan metin tutuyorsa boş sayılır.
+- **VT'nin `replace_by` rolleri** (211. karar): proje yöneticisi, kalite mühendisi, inspector ve kaynak mühendisi. Dolu VT rapor no'sunu, tarihini ve sonucunu bunlar değiştirir, gelen öneriyi de bunlar onaylar. İmalat ve saha mühendisi listede yoktur: taşeron gibi boş yeri doğrudan yazar, dolu yerdeki değişikliği onay bekler.
 - **`replace_by` her yazma yolunda sorulur** (209. karar): yükleme, hücre, form, kart, toplu yama ve yapıştırma. Dolu değeri değiştirmek gibi **boşaltmak** da onay ister. Değeri aynı bırakan yazma sorulmaz. Kişinin kendi yazdığını, araya başka değişiklik girmeden geri alması (Ctrl+Z) onay istemez: hücre onun yazmasından önceki haline döner.
 - **Hangi parçada, o güne kadar ne olur:**
 
@@ -373,7 +374,7 @@ Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir. Dalga 1'in 
 - Hızlı kurulum 8-1g, 8-3, 8-4 ve 8-5 ile tamamlanır; 8-1e, bağları hazır olan projede (deneme projesi) işe yarar.
 - **Gerçek proje:** karar 0025, K-1 ile K-3'ün ilk gerçek projeden önce bitmesini ister ve bugün yazılmamıştır. Bu kararda değişmez.
 
-**8-2'nin doğrulayıcı kuralları** (iki doğrulayıcıda aynı): `open` elemanı türün kendi bağıdır, girişte eşlenmiştir, döngü yoktur; `stand_in` anahtarı ve değeri bağdır, anahtar numaranın parçasıdır, değer türün alanıdır; anahtarın hedefi `open` içindedir, iki hedefin numarası tek parçalı metindir; `replace_by` bilinen rollerdir, boş değildir, `importable` ile birlikte yazılmaz.
+**8-2'nin doğrulayıcı kuralları** (iki doğrulayıcıda aynı): `open` elemanı türün kendi bağıdır, girişte eşlenmiştir, döngü yoktur; `stand_in` anahtarı ve değeri bağdır, anahtar numaranın parçasıdır, değer türün başka bir bağıdır (`stand_in_itself`); anahtarın hedefi `open` içindedir, iki hedefin numarası tek parçalı metindir; `replace_by` bilinen rollerdir, boş değildir, `importable` ile birlikte yazılmaz.
 
 ## Kabul ölçütleri
 

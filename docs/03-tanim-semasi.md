@@ -926,7 +926,7 @@ Ctrl+D yalnızca bir örnektir; ilke, Excel’de alışılmış her veri girişi
 
 - `open` öğesi türün kendi bağıdır (`open_not_link`), girişte bir sütuna eşlenmiştir (`open_not_mapped`; `welders[0]` sütunu `welders` için yeter) ve türün kendisini göstermez (`open_itself`).
 - Açılan kayıt, bağlı olduğu kayıttan sonra açılır; açılan türler birbirine halka halinde bağlıysa sıra kurulamaz (`open_cycle`). Türün kendine olan bağı sırayı bozmaz.
-- `stand_in` içinde ikisi de türün bağıdır (`stand_in_not_link`). Yeri tutulan, numaranın parçasıdır (`stand_in_not_in_key`) ve `open` içindedir (`stand_in_not_opened`). İki türün numarası da tek metin alanıdır (`stand_in_number`): biri ötekinin yerine ancak öyle yazılabilir.
+- `stand_in` içinde ikisi de türün bağıdır (`stand_in_not_link`) ve birbirinden farklıdır (`stand_in_itself`). Yeri tutulan, numaranın parçasıdır (`stand_in_not_in_key`) ve `open` içindedir (`stand_in_not_opened`). İki türün numarası da tek metin alanıdır (`stand_in_number`): biri ötekinin yerine ancak öyle yazılabilir.
 
 Yüklemenin adımları karar 0034'tedir. İlk tasarımı şuydu: yükle, analiz et, sonucu göster, onayla yaz. Analiz satırları yeni, değişen, değişmeyen ve sorunlu diye ayırır; sorunlu satırlar nedeniyle birlikte ayrı bir Excel olarak geri verilir. Yükleme kaydı dosyayı, yükleyeni, onaylayanı ve satır sayılarını tutar; yükleme bütün olarak geri alınabilir (WL-5, SI-7).
 
