@@ -60,18 +60,28 @@ const dateCell = (moment: string): DateCell => ({ date: moment.replace('T00:00:0
 export function isoCell(value: string): CellValue {
   const [, day, time] = /^(\d{4}-\d\d-\d\d)?T?(\d\d:\d\d:\d\d)?(?:\.\d+)?Z?$/.exec(value) ?? []
   if (day !== undefined) return dateCell(time === undefined ? day : `${day}T${time}`)
-  return time?.replace(/:00$/, '') ?? value
+  return time?.replace(/:00$/, '') ?? cellText(value)
 }
 
-/** `_x000D_` is how Excel writes a character that XML may not carry. */
-export function cellText(raw: string): string | null {
+/**
+ * `_x000D_` is how Excel writes a character that XML may not carry. Control characters are left out,
+ * because the database takes no NUL and nobody sees the others; lines and tabs stay.
+ */
+export function cleanText(raw: string): string {
   const text = raw.includes('_x')
-    ? raw
-        .replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) =>
-          String.fromCharCode(Number.parseInt(hex, 16)),
-        )
-        .replace(/\r\n?/g, '\n')
+    ? raw.replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) =>
+        String.fromCharCode(Number.parseInt(hex, 16)),
+      )
     : raw
+  if (!/[^\P{Cc}\t\n]/u.test(text)) return text.toWellFormed()
+  return text
+    .replace(/\r\n?|\v|\f/g, '\n')
+    .replace(/[^\P{Cc}\t\n]/gu, '')
+    .toWellFormed()
+}
+
+export function cellText(raw: string): string | null {
+  const text = cleanText(raw)
   return text.trim() === '' ? null : text
 }
 
