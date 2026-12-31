@@ -1,5 +1,5 @@
 // The SQL of installing packages and undoing an installation, inside the project scope (decision
-// 0012 §3 C, §5). Every statement names the project as well as relying on the row rules. Times that
+// 0012 §3 C, §5) or starting it with a company template (decision 0033 §4). Every statement names the project as well as relying on the row rules. Times that
 // decide something (decided_at) are written with now() in SQL: the database accepts nothing else.
 import { sql, type ProjectScope, type ScopedDb } from '@qualitek/db/query'
 
@@ -63,6 +63,8 @@ export interface StoredPatch {
   readonly revertsId: string | null
   /** Ids in impact.packages; empty for a patch that is not an installation. */
   readonly packageIds: readonly string[]
+  /** The company template the project was started with; null for anything else. */
+  readonly templateId: string | null
   /** Whether a revert row points at this patch. */
   readonly reverted: boolean
 }
@@ -84,6 +86,7 @@ export async function findPatch(
            array(select e.value ->> 'id'
                    from jsonb_array_elements(coalesce(p.impact -> 'packages', '[]'::jsonb)) e
                 ) as "packageIds",
+           p.impact #>> '{template,id}' as "templateId",
            exists (select 1 from definition_patch r
                     where r.project_id = p.project_id and r.reverts_patch_id = p.id) as reverted
       from definition_patch p
@@ -100,17 +103,21 @@ export async function countInstalls(tx: ScopedDb, projectId: string): Promise<nu
   return single(rows, 'count').n
 }
 
+/** Where the definition of a new project comes from. */
+export type InstallSource = 'package_install' | 'template'
+
 /** The new version's id; its number is one more than the project's highest. */
 export async function insertVersion(
   tx: ScopedDb,
   scope: ProjectScope,
   definition: Readonly<Record<string, unknown>>,
+  source: InstallSource,
 ): Promise<string> {
   const { rows } = await sql<{ readonly id: string }>`
     insert into definition_version
       (account_id, project_id, version_no, schema_version, document, source, created_by)
     select ${scope.accountId}::uuid, ${scope.projectId}::uuid, coalesce(max(version_no), 0) + 1,
-           ${String(definition['schema_version'])}, ${json(definition)}::jsonb, 'package_install',
+           ${String(definition['schema_version'])}, ${json(definition)}::jsonb, ${source},
            ${scope.userId}::uuid
       from definition_version where project_id = ${scope.projectId}::uuid
     returning id`.execute(tx)
@@ -216,6 +223,20 @@ export async function setDefinition(
     select outcome from public.app_install_set_definition(
              ${tokenHash}, ${projectId}::uuid, ${patchId}::uuid)`.execute(tx)
   return single(rows, 'app_install_set_definition').outcome
+}
+
+/** The same for the definition of a company template: the database compares the two documents. */
+export async function setTemplateDefinition(
+  tx: ScopedDb,
+  tokenHash: Buffer,
+  projectId: string,
+  patchId: string,
+  templateId: string,
+): Promise<string> {
+  const { rows } = await sql<{ readonly outcome: string }>`
+    select outcome from public.app_template_set_definition(
+             ${tokenHash}, ${projectId}::uuid, ${patchId}::uuid, ${templateId}::uuid)`.execute(tx)
+  return single(rows, 'app_template_set_definition').outcome
 }
 
 /** Memberships, active or not, that carry a role: what app_project_uninstall_roles will empty. */

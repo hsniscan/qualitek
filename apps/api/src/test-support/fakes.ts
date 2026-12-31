@@ -83,6 +83,7 @@ export function scriptedProjectStore(over: Partial<ProjectStore> = {}): ProjectS
     reopenAccount: unexpected('reopenAccount'),
     deleteProject: unexpected('deleteProject'),
     restoreProject: unexpected('restoreProject'),
+    templateForProject: unexpected('templateForProject'),
     accountTemplates: unexpected('accountTemplates'),
     renameTemplate: unexpected('renameTemplate'),
     removeTemplate: unexpected('removeTemplate'),

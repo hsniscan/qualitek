@@ -7,6 +7,7 @@ export type ConflictCode =
   | 'already_installed'
   | 'already_reverted'
   | 'conflict'
+  | 'demo_project'
   | 'install_in_use'
   | 'install_limit_reached'
   | 'install_not_current'
@@ -15,6 +16,7 @@ export type ConflictCode =
   | 'project_archived'
   | 'revert_limit_reached'
   | 'state_changed'
+  | 'template_gone'
 
 export const conflict = (code: ConflictCode): ProjectErrorReply => ({
   ok: false,
@@ -47,7 +49,7 @@ export function replyBroken(
   return { ok: false, status: 500, code: 'internal_error' }
 }
 
-/** The answer to an outcome of the four database functions other than the one hoped for. */
+/** The answer to an outcome of the database functions other than the one hoped for. */
 export function outcomeReply(logger: Logger, actor: Actor, outcome: string): ProjectErrorReply {
   switch (outcome) {
     case 'not_authenticated':
@@ -60,6 +62,9 @@ export function outcomeReply(logger: Logger, actor: Actor, outcome: string): Pro
       return conflict('member_inactive')
     case 'in_use':
       return conflict('install_in_use')
+    case 'demo_project':
+    case 'template_gone':
+      return conflict(outcome)
     default:
       // no_admin_role, invalid_install, invalid_revert, or a word this version does not know.
       return replyBroken(logger, actor, outcome)

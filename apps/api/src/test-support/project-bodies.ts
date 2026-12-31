@@ -5,6 +5,7 @@ import { INVITATION, PARTY, USER, WRITES } from './people.ts'
 export const PROJECT_BODIES: Readonly<Record<string, object>> = {
   ...Object.fromEntries(Object.values(WRITES).map(({ path, body }) => [path, body])),
   '/install': { id: INVITATION, packages: ['base'] },
+  '/install/template': { id: INVITATION, templateId: PARTY },
   '/install/revert': { id: INVITATION, installId: PARTY },
   '/templates': { id: INVITATION, name: 'Örnek Şablon' },
   // Asking for the effect and confirming it are the same route: both need a slot.

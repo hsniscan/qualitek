@@ -1,16 +1,12 @@
 // The template functions of 0042 that a project calls, inside its scope (decision 0033). Each finds the
 // person from the session hash and asks their rights itself. The document is only ever read here: what
 // is saved is copied by the database.
-import type { JsonObject } from '@qualitek/definition'
 import { sql, type ScopedDb } from '@qualitek/db/query'
 import { z } from 'zod'
 import type { Caller } from '../../people/project-people-sql.ts'
 import { onlyRow, readRow, readRows, time, uuid } from '../../people/rows.ts'
 import { DRAFT_FAILURES, SAVE_FAILURES } from './outcomes.ts'
-
-const object = z.custom<JsonObject>(
-  (value) => typeof value === 'object' && value !== null && !Array.isArray(value),
-)
+import { jsonObject } from './store.ts'
 
 /** A template as the project it was saved from shows it. */
 const ownTemplate = z.object({
@@ -23,7 +19,7 @@ export type OwnTemplate = z.output<typeof ownTemplate>
 
 const draftRow = z.discriminatedUnion('outcome', [
   z.object({ outcome: z.enum(DRAFT_FAILURES) }),
-  z.object({ outcome: z.literal('ready'), document: object, definition_version_id: uuid }),
+  z.object({ outcome: z.literal('ready'), document: jsonObject, definition_version_id: uuid }),
 ])
 export type TemplateDraft = z.output<typeof draftRow>
 

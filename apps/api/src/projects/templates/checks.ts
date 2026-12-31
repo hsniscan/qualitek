@@ -14,6 +14,21 @@ export interface TemplateCheck {
   readonly logged: readonly LoggedProblem[]
 }
 
+/** What is asked beyond the validator, and how large the definition is. */
+export function checkStart(document: JsonObject): {
+  readonly adminRoles: readonly string[]
+  readonly sizeBytes: number
+  readonly problems: readonly TemplateProblem[]
+} {
+  const adminRoles = adminRoleKeys(document)
+  const sizeBytes = Buffer.byteLength(writeJson(document), 'utf8')
+  const problems = [
+    ...(adminRoles.length === 0 ? [{ code: 'no_admin_role' as const }] : []),
+    ...(sizeBytes > MAX_DEFINITION_BYTES ? [{ code: 'definition_too_large' as const }] : []),
+  ]
+  return { adminRoles, sizeBytes, problems }
+}
+
 export function checkTemplate(document: JsonObject): TemplateCheck {
   const errors = validateDefinition(document).filter(({ kind }) => kind !== 'info')
   if (errors.length > 0) {
@@ -22,12 +37,5 @@ export function checkTemplate(document: JsonObject): TemplateCheck {
       logged: errors.slice(0, MAX_LOGGED_PROBLEMS).map(({ code, where }) => ({ code, where })),
     }
   }
-  const tooLarge = Buffer.byteLength(writeJson(document), 'utf8') > MAX_DEFINITION_BYTES
-  return {
-    problems: [
-      ...(adminRoleKeys(document).length === 0 ? [{ code: 'no_admin_role' as const }] : []),
-      ...(tooLarge ? [{ code: 'definition_too_large' as const }] : []),
-    ],
-    logged: [],
-  }
+  return { problems: checkStart(document).problems, logged: [] }
 }

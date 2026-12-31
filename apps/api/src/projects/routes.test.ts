@@ -88,6 +88,10 @@ function recorder(over: Partial<ProjectStore> = {}): { store: ProjectStore; rec:
       rec.calls.push('restoreProject')
       return inner.restoreProject(args)
     },
+    templateForProject: (args) => {
+      rec.calls.push('templateForProject')
+      return inner.templateForProject(args)
+    },
     accountTemplates: (args) => {
       rec.calls.push('accountTemplates')
       return inner.accountTemplates(args)
@@ -163,6 +167,7 @@ describe('every route needs a session', () => {
     ['POST', `/api/accounts/${A1}/demo/${P1}/delete`, {}],
     ['GET', `/api/projects/${P1}`, undefined],
     ['POST', `/api/projects/${P1}/install`, installBody],
+    ['POST', `/api/projects/${P1}/install/template`, { id: P1, templateId: P1 }],
     ['POST', `/api/projects/${P1}/install/revert`, revertBody],
     ['GET', '/api/packages', undefined],
   ])('%s %s answers 401 and calls nothing', async (method, path, body) => {
@@ -740,6 +745,7 @@ describe('guards and headers on the new routes', () => {
     ['POST', `/api/accounts/${A1}/reopen`, {}],
     ['GET', `/api/projects/${P1}`, undefined],
     ['POST', `/api/projects/${P1}/install`, installBody],
+    ['POST', `/api/projects/${P1}/install/template`, { id: P1, templateId: P1 }],
     ['POST', `/api/projects/${P1}/install/revert`, revertBody],
     ['GET', '/api/packages', undefined],
   ] as const

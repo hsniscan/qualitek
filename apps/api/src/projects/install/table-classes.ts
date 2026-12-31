@@ -29,7 +29,7 @@ type StopCondition = (project: RawBuilder<unknown>) => RawBuilder<unknown>
 const root: InstallTableClass = { kind: 'root' }
 const under = (parent: string): InstallTableClass => ({ kind: 'dependent', parent })
 
-/** A definition_patch row that installs packages or undoes an installation. */
+/** A definition_patch row that installs packages or a company template, or undoes either. */
 const isInstallPatch = (alias: 't' | 'p'): RawBuilder<unknown> => sql`
   (${sql.ref(`${alias}.base_version_id`)} is null and ${sql.ref(`${alias}.status`)} = 'applied'
    or ${sql.ref(`${alias}.status`)} = 'reverted'
@@ -40,7 +40,10 @@ export const INSTALL_TABLE_CLASSES: Readonly<Record<string, InstallTableClass>> 
   party: root,
   invitation: root,
   sequence_counter: root,
-  definition_version: { kind: 'written', stops: () => sql`t.source <> 'package_install'` },
+  definition_version: {
+    kind: 'written',
+    stops: () => sql`t.source not in ('package_install', 'template')`,
+  },
   // Also a patch that does not have exactly one operation of its own (rule 5): the undo has to point
   // at the installation's one operation, so without it neither `canRevert` nor the undo says yes.
   definition_patch: {

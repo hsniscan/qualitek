@@ -40,7 +40,7 @@ type EnterResult =
   | { readonly ok: false; readonly reply: ProjectErrorReply }
 
 /** The limit first, so its answer says nothing about the project; then visibility and ownership. */
-async function enter(
+export async function enter(
   { store, packages, logger }: InstallDeps,
   { tokenHash, userId, projectId }: Actor & { readonly tokenHash: Buffer },
 ): Promise<EnterResult> {

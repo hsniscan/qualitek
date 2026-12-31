@@ -2,6 +2,7 @@
 // installing the repository's packages, and reading an installed project whose undo check runs next
 // to another project with 200,000 operations and changes. Also that the queries of that check on the
 // tables 0009 gave an index read only the project's own rows.
+import { randomUUID } from 'node:crypto'
 import { cpus } from 'node:os'
 import { sql, type ScopedDb } from '@qualitek/db/query'
 import { withClient } from '@qualitek/db/testing'
@@ -17,10 +18,12 @@ import {
   installed,
   ownedProject,
   postInstall,
+  retire,
   reverted,
   viewProject,
   type OwnedProject,
 } from '../../test-support/installs.ts'
+import { call } from '../../test-support/fakes.ts'
 import { newProject } from '../../test-support/projects.ts'
 import { stopQueries } from './table-classes.ts'
 
@@ -139,6 +142,55 @@ describe('installing (decision 0012 §10)', () => {
       },
     )
     expectWithin(measured, 500)
+  })
+})
+
+describe('starting a project with a company template of the same size (decision 0033, F19)', () => {
+  it('within 500 ms, the first time it is worked out and from what is remembered', async () => {
+    const plenty = (): PackagesDeps['limiter'] =>
+      createRateLimiter({ now: () => performance.now(), limit: 1000 })
+    const packages = { ...real, limiter: plenty() }
+    const { app } = harness().app({ packages, projects: { templateLimiter: plenty() } })
+    const own = await ownedProject(app)
+    await installed(app, own, ALL)
+    const { cookie } = own.user
+    let count = 0
+    const template = async (): Promise<string> => {
+      count += 1
+      const [id, name] = [randomUUID(), `Şablon ${String(count)}`]
+      const body = { id, name }
+      const res = await call(app, `/api/projects/${own.projectId}/templates`, { cookie, body })
+      expect(res.status).toBe(201)
+      return id
+    }
+    /** Of the account there are at most twenty at a time. */
+    const removed = async (id: string): Promise<void> => {
+      const path = `/api/accounts/${own.accountId}/templates/${id}/remove`
+      expect((await call(app, path, { cookie, body: {} })).status).toBe(200)
+    }
+    const start = async (templateId: string): Promise<number> => {
+      const name = `Şablonla ${String((count += 1))}`
+      await retire(harness().db, own)
+      const projectId = await newProject(app, own.user, own.accountId, name)
+      return timed(async () => {
+        const body = { id: randomUUID(), templateId }
+        const res = await call(app, `/api/projects/${projectId}/install/template`, { cookie, body })
+        expect(res.status).toBe(201)
+        await res.arrayBuffer()
+      })
+    }
+    const first = await fastestFive('POST .../install/template (worked out)', 500, async () => {
+      const id = await template()
+      const ms = await start(id)
+      await removed(id)
+      return ms
+    })
+    const known = await template()
+    const again = await fastestFive('POST .../install/template (remembered)', 500, () =>
+      start(known),
+    )
+    expectWithin(first, 500)
+    expectWithin(again, 500)
   })
 })
 

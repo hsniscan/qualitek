@@ -179,6 +179,20 @@ export async function takenAway(
   return readRows('definition_patch', taken, rows)
 }
 
+/** Whether the definition of the project began as a company template: its installation in force. */
+export async function startedWithTemplate(tx: ScopedDb, projectId: string): Promise<boolean> {
+  const { rows } = await sql`
+    select exists (
+      select 1 from definition_patch p
+        join definition_version v on v.project_id = p.project_id and v.id = p.result_version_id
+       where p.project_id = ${projectId}::uuid and p.base_version_id is null
+         and p.status = 'applied' and v.source = 'template'
+         and not exists (select 1 from definition_patch r
+                          where r.project_id = p.project_id and r.reverts_patch_id = p.id)
+    ) as started`.execute(tx)
+  return readRow('definition_patch', z.object({ started: z.boolean() }), rows[0]).started
+}
+
 const activated = z.object({ outcome: z.enum(['activated', ...ACTIVATE_FAILURES]) })
 
 /** Puts the change in force; the last write. */

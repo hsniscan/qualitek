@@ -80,6 +80,16 @@ export async function installed(
   return id
 }
 
+/** Makes room in the account: every project but this one is long deleted, as the database owner writes it. */
+export const retire = (db: ScratchDatabase, keep: OwnedProject): Promise<void> =>
+  asOwner(db, [
+    [
+      `update project set deleted_at = now() - interval '900 hours', deleted_by = created_by
+        where account_id = $1 and id <> $2 and deleted_at is null`,
+      [keep.accountId, keep.projectId],
+    ],
+  ])
+
 /** Undoes an installation and returns the undo's id; throws unless 201. */
 export async function reverted(
   app: Hono,

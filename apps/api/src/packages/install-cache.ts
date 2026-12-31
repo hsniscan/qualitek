@@ -26,12 +26,12 @@ export interface InstallCacheOptions {
 const keyOf = (ids: readonly string[]): string => ids.join(',')
 
 /** A Map in use order: a value that is read or written moves to the end, the front goes first. */
-interface Part<V> {
+export interface Part<V> {
   readonly get: (key: string) => V | undefined
   readonly set: (key: string, value: V) => void
 }
 
-function lruPart<V>(limit: number, weigh: (value: V) => number): Part<V> {
+export function lruPart<V>(limit: number, weigh: (value: V) => number): Part<V> {
   const values = new Map<string, V>()
   let total = 0
   return {
