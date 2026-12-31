@@ -2,6 +2,7 @@ import type { RecentOperation, RecentRun } from '../api/operations-client.ts'
 import type { RevertedOperation } from '../api/records-client.ts'
 import type { Locale, MessageKey, Translate } from '../messages.ts'
 import type { Tone } from '../ui/parts.tsx'
+import { formatMoment } from '../ui/show.ts'
 
 // What a row of "Son işlemler" says. Whether an upload was undone is read from the upload alone (decision 0034 §2).
 
@@ -52,6 +53,19 @@ export function countsText({ records, import: run }: RecentOperation, texts: Tex
   if (ofRun !== null) return ofRun.join(t('list_separator'))
   if (records === 1) return t('operation_records_one')
   return t('operation_records_other', { n: records.toLocaleString(locale) })
+}
+
+/** Who did it, when, and with how many records: the same words in its row and where it is asked to be undone. */
+export function operationFacts(
+  operation: RecentOperation,
+  { timeZone, ...texts }: Texts & { readonly timeZone: string },
+): string {
+  const { t, locale } = texts
+  return [
+    actorName(operation, t),
+    formatMoment(operation.at, locale, timeZone),
+    countsText(operation, texts),
+  ].join(t('list_separator'))
 }
 
 const RUN_STATUS = {

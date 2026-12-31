@@ -46,6 +46,9 @@ export type RecentOperation = z.infer<typeof operationSchema>
 export type RecentRun = z.infer<typeof runSchema>
 export type RecentPage = z.infer<typeof pageSchema>
 
+/** Of each operation its records are counted, which takes the time of the page: a large one has thousands. */
+const PAGE = 20
+
 export interface OperationsClient {
   /** The newest first; `before`: the `next` of the page before. */
   recentOperations(projectId: string, before?: string): Promise<ApiResult<RecentPage>>
@@ -56,6 +59,7 @@ export function createOperationsClient(api: ApiClient): OperationsClient {
     recentOperations: (projectId, before) => {
       const asked = new URLSearchParams({
         bulk: 'true',
+        limit: String(PAGE),
         ...(before === undefined ? {} : { before }),
       })
       const url = `/api/projects/${encodeURIComponent(projectId)}/operations?${asked.toString()}`

@@ -47,6 +47,7 @@ export const operationsTr = {
   operation_kept_other:
     '{n} kayıt bütünüyle geri alınmadı: sonradan değişmişler ya da eski halleri artık uymuyor.',
   operation_already_reverted: 'Bu işlem zaten geri alınmış.',
+  operation_not_open: 'Bu işlem artık size açık değil, buradan geri alamazsınız.',
   operation_forbidden: 'Bu işlemdeki kayıtların hepsini değiştirme yetkiniz yok. Geri alınmadı.',
   operation_linked:
     'İşlemin açtığı bir kayda sonradan başka bir kayıt bağlanmış ve onu silme yetkiniz yok. Geri alınmadı.',
@@ -99,6 +100,7 @@ export const operationsEn: Record<keyof typeof operationsTr, string> = {
   operation_kept_other:
     '{n} records were not undone in full: they were changed since, or what they were does not fit any more.',
   operation_already_reverted: 'This operation has already been undone.',
+  operation_not_open: 'This operation is no longer open to you, so you cannot undo it here.',
   operation_forbidden: 'You may not change all the records of this operation. Nothing was undone.',
   operation_linked:
     'Another record was linked to one that this operation opened, and you may not delete it. Nothing was undone.',

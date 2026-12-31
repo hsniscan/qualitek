@@ -13,7 +13,7 @@ import { operationName, operationStatus, countsText, undoneText } from './operat
 
 const tr = messages.tr
 const getContainer = setupDom()
-const LIST = `GET /api/projects/${PROJECT_1}/operations?bulk=true`
+const LIST = `GET /api/projects/${PROJECT_1}/operations?bulk=true&limit=20`
 const uuid = (n: number): string => `0190a000-0000-7000-8000-${String(n).padStart(12, '0')}`
 const revertOf = (n: number): string =>
   `POST /api/projects/${PROJECT_1}/operations/${uuid(n)}/revert`
@@ -69,8 +69,8 @@ describe('the list', () => {
     expect(third).toContain(tr.operation_by_nobody)
     expect(third).toContain('1.412 kayıt')
     expect(last).toContain(tr.operation_reverted)
-    // an upload has buttons of its own, and what was undone has none
-    expect(undoButtons()).toEqual([false, true, true, false])
+    // an upload has buttons of its own; what was undone has none, nor has the undoing, though the server would do it
+    expect(undoButtons()).toEqual([false, true, false, false])
     expect(menuLines()).toContain(tr.operations_heading)
   })
 
@@ -91,6 +91,23 @@ describe('the list', () => {
     expect(rows()).toHaveLength(2)
     expect(api.calledWith(more)).toHaveLength(1)
     expect(getContainer().textContent).not.toContain(tr.operations_older)
+    // what is on the page already is not asked again
+    expect(api.calledWith(LIST)).toHaveLength(1)
+  })
+
+  it('keeps what is there when the older ones cannot be read, and asks for them again', async () => {
+    const more = `${LIST}&before=${uuid(9)}`
+    const api = await open(ok({ operations: [operation(9)], next: uuid(9) }), {
+      [more]: networkDown,
+    })
+    await click(buttonIn(getContainer(), tr.operations_older))
+    expect(rows()).toHaveLength(1)
+    expect(getContainer().textContent).toContain(tr.error_network_error)
+    api.routes.set(more, page(operation(8)))
+    await click(buttonIn(getContainer(), tr.operations_older))
+    expect(rows()).toHaveLength(2)
+    expect(getContainer().textContent).not.toContain(tr.error_network_error)
+    expect(api.calledWith(LIST)).toHaveLength(1)
   })
 })
 
@@ -124,6 +141,44 @@ describe('undoing one', () => {
     expect(focusedText()).toBe(tr.operations_list_heading)
   })
 
+  it('says which one it is about, as its row does', async () => {
+    await open(page(operation(3, { records: 7 }), operation(2, { actor: { other: true } })))
+    for (const [n, who, count] of [
+      [0, 'Ada Örnek', '7 kayıt'],
+      [1, tr.operation_by_other, '1.412 kayıt'],
+    ] as const) {
+      const facts = rowAt(n).querySelector('.item-row-detail')?.textContent ?? ''
+      for (const text of [who, count, '2026']) expect(facts).toContain(text)
+      await click(buttonIn(rowAt(n), tr.operation_undo))
+      expect(openDialog().textContent).toContain(tr.operation_bulk_edit)
+      expect(openDialog().textContent).toContain(facts)
+      await click(buttonIn(openDialog(), tr.cancel))
+    }
+  })
+
+  it('shows every row once when older ones had been read, with what they are now', async () => {
+    const first = `${LIST}&before=${uuid(9)}`
+    const api = await open(ok({ operations: [operation(9)], next: uuid(9) }), {
+      [first]: page(operation(8), operation(7)),
+      [revertOf(8)]: ok(UNDONE),
+    })
+    await click(buttonIn(getContainer(), tr.operations_older))
+    await click(buttonIn(rowAt(1), tr.operation_undo))
+    // the undoing stands on top and has moved the others
+    const undone = operation(8, { state: 'reverted', canRevert: false })
+    api.routes.set(LIST, ok({ operations: [operation(10, { kind: 'revert' })], next: uuid(10) }))
+    api.routes.set(
+      `${LIST}&before=${uuid(10)}`,
+      ok({ operations: [operation(9), undone], next: uuid(8) }),
+    )
+    await click(buttonIn(openDialog(), tr.operation_undo))
+    expect(rows()).toHaveLength(3)
+    expect(rowAt(2).textContent).toContain(tr.operation_reverted)
+    api.routes.set(`${LIST}&before=${uuid(8)}`, page(operation(7)))
+    await click(buttonIn(getContainer(), tr.operations_older))
+    expect(rows()).toHaveLength(4)
+  })
+
   it('asks for the same undoing again when the answer was lost', async () => {
     const api = await open(page(operation(2)), { [revertOf(2)]: networkDown })
     await click(buttonIn(rowAt(0), tr.operation_undo))
@@ -141,6 +196,7 @@ describe('undoing one', () => {
 
   it.each([
     ['already_reverted', 409, tr.operation_already_reverted],
+    ['not_found', 404, tr.operation_not_open],
     ['forbidden', 403, tr.operation_forbidden],
     ['record_linked', 409, tr.operation_linked],
   ] as const)(
