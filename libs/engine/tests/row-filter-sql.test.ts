@@ -350,6 +350,8 @@ describe('the party columns', () => {
       // whose the mapping of a file is
       'libs/engine/src/records/import/mapping.ts',
       WRITER,
+      // whose the records of a group are: only told, and only to whoever sees the field that says it
+      'libs/engine/src/records/read/texts.ts',
       // the party a work was given to, and the row that gives it
       'libs/engine/src/records/undo/world.ts',
       'libs/engine/src/records/write/assign-records.ts',

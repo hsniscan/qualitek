@@ -12,6 +12,7 @@ import {
   readLinked,
   resolveTexts,
   searchRecords,
+  textGroups,
   type CardRecord,
   type FieldOptions,
   type FillsCount,
@@ -36,6 +37,7 @@ import {
   type ResolveRequest,
   type RowsRequest,
   type SearchRequest,
+  type TextGroups,
   type ToldOperation,
 } from '@qualitek/engine'
 import { readStamp } from '../projects/access/view-stamp.ts'
@@ -57,6 +59,8 @@ export interface RecordFunctions {
   readonly list: (grants: ListGrants, request: ListRequest) => Promise<RecordPage | ListRefused>
   /** How many the same filter gives. */
   readonly count: (grants: ListGrants, request: RowsRequest) => Promise<RecordCount | ListRefused>
+  /** The texts that do not fit their fields, group by group. */
+  readonly texts: (grant: RecordGrant<'read'>) => Promise<TextGroups>
   /** What a filter by a field can be set to, or the names of what it is set to. */
   readonly options: (
     grant: RecordGrant<'read'>,
@@ -102,6 +106,7 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     linked: (grant, id, page) => readLinked(tx, reader, grant, id, page),
     list: (grants, request) => listRecords(tx, reader, grants, request),
     count: (grants, request) => countRecords(tx, reader, grants, request),
+    texts: (grant) => textGroups(tx, reader, grant),
     options: (grant, request) => fieldOptions(tx, reader, grant, request),
     resolve: (grant, request) => resolveTexts(tx, reader, grant, request),
     near: (grant, request) => nearNumbers(tx, reader, grant, request),

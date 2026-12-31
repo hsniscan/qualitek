@@ -32,6 +32,7 @@ import { oneRecordParams, typeParams, type OneRecord, type OneType } from './rec
 import { recordFunctions, type RecordFunctions } from './record-functions.ts'
 import { withSets } from './row-can.ts'
 import { samePerson } from './same-person.ts'
+import { textRoutes } from './texts.ts'
 
 /**
  * How many requests that read records one person has running at the same time. Six of each of four
@@ -120,6 +121,7 @@ export function recordRoutes(
   const deps = { ...scoped, records: recordFunctions }
   const reads = createAtOnce(READS_AT_ONCE)
   cardRoutes(app, deps, reads)
+  textRoutes(app, deps, reads)
   projectRoute<RecordFunctions, undefined, undefined, OneRecord, 'read'>(app, deps, {
     method: 'get',
     path: '/records/:type/:id',

@@ -126,6 +126,7 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'GET /cards/:type/design': read('roles'),
   'POST /cards/:type/layout': write('roles'),
   'POST /cards/:type/layout/revert': write('roles'),
+  'GET /records/:type/texts': read('record read'),
   'GET /records/:type/:id': read('record read'),
   'GET /records/:type/:id/linked': read('record read'),
   'GET /records/:type/:id/history': read('record read'),
@@ -531,6 +532,7 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
     { id: PARTY, person: USER.userId, patchId: PARTY },
     'p.id = $2::uuid',
   ],
+  'GET /records/:type/texts': [undefined, 'from record r'],
   'GET /records/:type/:id': [undefined, 'from record r'],
   'GET /records/:type/:id/linked': [undefined, 'from record r'],
   'GET /records/:type/:id/history': [undefined, 'from record r'],
@@ -635,8 +637,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers sixty routes and five people', () => {
-    expect(cases).toHaveLength(300)
+  it('covers sixty-three routes and five people', () => {
+    expect(cases).toHaveLength(315)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
