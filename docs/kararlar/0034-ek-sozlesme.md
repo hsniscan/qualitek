@@ -199,7 +199,7 @@ export type CompareAnswer = Common & (
 - `changedSince`: hücrenin son `record_change` satırı bu yüklemenin ve onun `revert` işlemlerinin dışındaysa ve bu yükleme o yere daha önce yazdıysa.
 
 - **Yerine geçenin altında aranan bağ** (8-4a): kaydın yer tutan bağı artık başkaysa (gerçek isometric), satırın yer tutucu altında bulunan bağı (hattın spool'u) o kayda yazılmaz: kendi numarası aynıysa fark sayılmaz, değilse `kept` içinde söylenir.
-- **Sürdürmede** bu yüklemenin **açtığı** kayıt `similar` adayı olmaz: o, dosyanın başka bir satırıdır. Yüklemenin yalnız değiştirdiği kayıt aday kalır; olmasaydı satırı "yeni" çıkar ve kaynak ikinci kez açılırdı.
+- **Sürdürmede** bu yüklemenin **açtığı** kayıt aday kalır ama toplu onaya girmez (`stoodIn: false`), tek tek sorulur: dosyanın başka bir satırı da olabilir, farklı eşlenmiş aynı satırı da. Aday sayılmasaydı ikincisinde kaynak yeniden açılırdı.
 
 ### Açılacakları sorma (8-4a)
 

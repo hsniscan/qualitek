@@ -241,3 +241,5 @@
 | Yükleme `opens`: çöpte aynı numara varsa söylenmiyor, kişi bilmeden ikinci bir isometric açar | 8-4a denetimi, 1 Ocak 2027 (karar 0034 §4) |
 | Yükleme `opens`: `key` ve `values` içindeki büyük harfli kimlik bulunmaz (`link_not_found`); ekran küçük harf üretir | 8-4a denetimi, 1 Ocak 2027 |
 | `update` girişinde açmanın reddi yazma tarafında bağsız bir satırla sınansın (kod doğru, test eksik) | 8-4a denetimi, 1 Ocak 2027 |
+| Yükleme: "Zaten var olabilir" grubunda "Hepsini işaretle" bütün satırları ayrı kayıt olarak açar (ekran uyarıyor) | 8-4a yeniden denetimi, 1 Ocak 2027; 8-4c'de sorulan seçeneklerle birlikte ele alınır |
+| Yükleme sürdürülürken hat eşlemesi kaldırılıp yerine isometric eşlenirse ortak bağ kalmaz, var olan kayıt önerilmez (seyrek) | 8-4a yeniden denetimi, 1 Ocak 2027 |
