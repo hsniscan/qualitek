@@ -75,4 +75,19 @@ export const wrongColumns = ({
   ['an assignment without its id', columns('@assigned_party')],
   ['an assignment named by something else', columns('@assigned_party', 'k1')],
   ['an assignment with a link', columns('@assigned_party', rowId, linkId)],
+  ['a text of a link that is there', columns('@text.crew', null, linkId)],
+  ['a text of a group without its item', columns('@text.tests.share')],
+  ['a text of a table row', columns('@text.readings', rowId)],
+  ['a text of a slot written another way', columns('@text.crew', '01')],
+  ['a text of no field', columns('@text.')],
+]
+
+/** Of texts that do not fit their fields (decision 0034 §4a). */
+export const textPlaces: readonly (readonly [ChangePlace, ChangeColumns])[] = [
+  [{ at: 'text', field: 'mark_no' }, columns('@text.mark_no')],
+  [
+    { at: 'textPart', field: 'tests', groupItem: 'k1', part: 'share' },
+    columns('@text.tests.share', 'k1'),
+  ],
+  [{ at: 'textSlot', field: 'crew', slot: '1' }, columns('@text.crew', '1')],
 ]
