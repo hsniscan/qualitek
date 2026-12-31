@@ -1,0 +1,51 @@
+// Who may replace what stands in a field (decision 0034 §7), and that a rule writes over no text (§4a).
+import { describe, expect, it } from 'vitest'
+import { compileAccess, effectiveAccess } from '../src/index.ts'
+import { mayReplace } from '../src/access/replace.ts'
+import { isUnderText } from '../src/records/write/fill-turns.ts'
+import { f } from './records/made-up.ts'
+import { change, role } from './support.ts'
+import { WRITE_DEFINITION } from './db/write-world.ts'
+
+const records = { sheet: ['read', 'update'] }
+const compiled = compileAccess(
+  change(
+    WRITE_DEFINITION,
+    {
+      at: ['record_types', 'sheet'],
+      set: {
+        ...{ label: { tr: 'x', en: 'x' }, module: 'jobs' },
+        fields: { day: f('date'), seal: f('date', { replace_by: ['main'] }) },
+      },
+    },
+    { at: ['roles', 'main'], set: role({ records }) },
+    { at: ['roles', 'sub'], set: role({ records }) },
+  ),
+)
+const may = (path: string, roleKeys: readonly string[], accountOwner = false): boolean => {
+  const person = { isMember: roleKeys.length > 0, accountOwner, partyId: null, people: 'none' }
+  return mayReplace(effectiveAccess(compiled, { ...person, roleKeys } as never), 'sheet', path)
+}
+
+describe('replace_by', () => {
+  it('names the roles; the owner of the account writes by a role too', () => {
+    expect(may('seal', ['main'])).toBe(true)
+    // the two roles give the same rights, so one of the permits is left out: the role still counts
+    expect(may('seal', ['main', 'sub'])).toBe(true)
+    expect(may('seal', ['sub'])).toBe(false)
+    expect(may('seal', ['sub'], true)).toBe(false)
+  })
+  it('without it everything is as it was', () => {
+    expect(may('day', ['sub'])).toBe(true)
+  })
+})
+
+it('a rule finds the text in a field and in a group', () => {
+  const pair = (place: object): never => ({ parts: [{ place }] }) as never
+  const data = { $text: { day: 'A', 'k1.share': 'B' } }
+  expect(isUnderText(pair({ at: 'field', field: 'day' }), data)).toBe(true)
+  expect(isUnderText(pair({ at: 'field', field: 'seal' }), data)).toBe(false)
+  const share = { at: 'group', field: 'tests', groupItem: 'k1', part: 'share' }
+  expect(isUnderText(pair(share), data)).toBe(true)
+  expect(isUnderText(pair({ ...share, groupItem: 'k2' }), data)).toBe(false)
+})

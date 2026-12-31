@@ -2,9 +2,9 @@
 // What the database takes of it is in change-path.db.test.ts.
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { readChange, writeChange } from '../../src/index.ts'
+import { readChange, writeChange, rolePathOf } from '../../src/index.ts'
 import type { ChangePlace } from '../../src/index.ts'
-import { madeUpIds, noPlaces, places, wrongColumns } from './change-places.ts'
+import { madeUpIds, noPlaces, places, wrongColumns, textPlaces } from './change-places.ts'
 
 const ids = madeUpIds()
 
@@ -17,8 +17,16 @@ describe('a place in a record', () => {
     },
   )
 
+  it.each(textPlaces)('a text: %o', (place, columns) => {
+    expect(writeChange(place)).toEqual(columns)
+    expect(readChange(columns)).toEqual(place)
+    expect(`@text.${rolePathOf(columns)}`).toBe(columns.path)
+  })
+
   it('no two are written alike', () => {
-    const written = places(ids).map(([place]) => JSON.stringify(writeChange(place)))
+    const written = [...places(ids), ...textPlaces].map(([place]) =>
+      JSON.stringify(writeChange(place)),
+    )
     expect(new Set(written).size).toBe(written.length)
   })
 
