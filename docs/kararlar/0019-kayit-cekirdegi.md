@@ -776,6 +776,7 @@ Sınırlar ve sorgu bugün değişmez. İşlem listesinin rotası 5-5'te gelir; 
 | 1.7.0 | Flanş ve tork (58. karar), muayene ayrıntısı, tamir (karar 0022) | 4-1c |
 | 1.8.0 | Kaynakta Position yok, kaynağın kartı dört bölüm, RT category renkli etiket, kaynakta `describe` (160. karar, karar 0032); 1.7.0 ayrılmış olduğu için atlandı | 7a-P |
 | 1.8.1 | Kaynağın kartının başlığında firma; izometrinin kartı (`isometric_detail`; karar 0032) | 7a-P2 |
+| 1.9.0 | Excel yükleme: başlıklar, yüklenebilen NDT alanları, VT'de `replace_by`, kaynak mühendisinin açma ve yükleme yetkisi (karar 0034); `welding` 1.4.0 ile aynı işte | 8-2 |
 
 **58. karar (flanşlı ve dişli bağlantı) ve tork kaydı (69. karar) ayrı parçadadır:** 4-1c, `piping` 1.7.0. Yetki cevapları 4-1b'dedir (1.2.0). Düzelecek sayım yerlerinin listesi, tork alanları ve hangi adımın hangi tipe uygulandığı karar 0020 §9'dadır. 1.1.0'a konmadılar, çünkü 5-2'nin beklediği 5-0'ı uzatırlardı.
 

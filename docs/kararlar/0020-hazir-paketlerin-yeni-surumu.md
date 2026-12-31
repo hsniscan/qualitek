@@ -256,7 +256,7 @@ Bu bölümün (VT ve NDT sütunları, hata öğeleri, türetilen satırlar) **ta
 | NDT firması | `r`: `ncr` `wpqt_request` `wpqt_coupon` `weld` `ndt_request`; `rcu`: `wpqt_result`; `rcue`: `ndt_report` |
 | Üçüncü taraf | `r`: `welder` `wps` `pqr` `qualification` `wpqt_request` `wpqt_coupon` `wpqt_result` `weld` `isometric` `ndt_report` `test_package`; `rcu`: `ncr` `punch_item` |
 
-Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `weld`, `test_package` ve `wpqt_request` türünde `assign` kazanır; arşivi okuyan yedi rol `analysis` modülünü (0014, 4-1b). `piping` 1.5.2'den beri `qc_engineer`, `isometric` ve `spool` türünde `create` de taşır; `update` ve `delete` taşımaz (129. karar, karar 0024 §10).
+Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `weld`, `test_package` ve `wpqt_request` türünde `assign` kazanır; arşivi okuyan yedi rol `analysis` modülünü (0014, 4-1b). `piping` 1.5.2'den beri `qc_engineer`, `isometric` ve `spool` türünde `create` de taşır; `update` ve `delete` taşımaz (129. karar, karar 0024 §10). `piping` 1.9.0'dan beri `welding_engineer`, `weld`, `spool`, `isometric` ve `line` türünde `create` ve `import` taşır; son üçünde `update` taşımaz (karar 0025 §3, karar 0034 §6).
 
 **Menü.** Taşeron 9 modül 32 sekme (tork sekmeleriyle 34), NDT firması 4 modül 8 sekme, üçüncü taraf 9 modül 28 sekme. Üçüncü tarafta "İzometriler" altında yalnız `iso_grid` vardır; inceleme kuyruğu ve taslak listesi yoktur. Sekme sekme tablo `ready-roles-menu.test.ts` içinde elle yazılır.
 
@@ -307,6 +307,7 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 | **137 İzometriden gelen değer** | Yeni kaynakta Area ve Line izometriden gelir; alan ve yetki değişmez (karar 0024 §5.1) | `piping` **1.6.0** (4-1c bu yüzden 1.7.0 oldu) | 6-3d-2d |
 | **7a-P Position'sız kaynak** | Kaynağın `position` alanı ve kaynakçı kontrolündeki koşulu kalkar, kaynağın kartı dört bölümdür, RT category renkli etiket alır (160. karar, karar 0032) | `piping` **1.8.0** (alan kalktığı için ikinci basamak; 1.7.0 4-1c'ye ayrılmıştır) | 137 |
 | **7a-P2 Kart başlıkları** | Kaynağın kartının başlığına firma girer; izometrinin kartı tanımda yazılıdır (karar 0032) | `piping` **1.8.1** | 7a-P |
+| **8-2 Excel yükleme** | Yüklenebilen NDT alanları, VT'de `replace_by`, kaynak mühendisine açma ve yükleme yetkisi, kaynakçıda ad ve durum isteğe bağlı (karar 0034) | `welding` **1.4.0**, `piping` **1.9.0** | 7a-P2 |
 
 - **Neden iki parça ve iki sürüm.** Karar 0019 §10 ikisini tek sürüme (1.2.0) koymuştu. Yetki sıkı denetim ister ve yaklaşık on beş gösterge değişikliğiyle aynı parçada denetlenirse biri ötekini gizler. Ana dala girmiş sürümün içeriği değişemediği için ikisi iki sürüm numarası alır; bunun bir bedeli yoktur. 1.3.0, sonradan araya giren 5-0b'nindir.
 - `requires` ana sürüme baktığı için değişmez (`"core": "1"`). Anahtarı değişen `wps` ve `pqr` türünün eski anahtarla yazılmış kaydı yoktur: kurulu projeler eski tanımla kalır ve hiçbirinde kayıt yoktur.
