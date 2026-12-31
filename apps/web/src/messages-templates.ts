@@ -71,6 +71,10 @@ export const templatesTr = {
   template_no_admin_role: 'Bu düzende projeyi yönetebilecek bir rol yok.',
   template_too_large: 'Bu düzen şablon için çok büyük. Lütfen bize bildirin.',
 
+  template_save_archived: 'Arşivlenmiş projeden şablon kaydedilemez.',
+  template_save_not_found:
+    'Bu projeye artık ulaşılamıyor. Proje silinmiş ya da yetkiniz kaldırılmış olabilir.',
+
   field_template_required: 'Bir şablon seçin.',
   field_template_invalid: 'Şablon seçimi okunamadı. Sayfayı yenileyip şablonu yeniden seçin.',
 } as const
@@ -147,6 +151,10 @@ export const templatesEn: Readonly<Record<keyof typeof templatesTr, string>> = {
     "This setup does not meet the program's current rules. Please report this to us.",
   template_no_admin_role: 'This setup has no role that can manage the project.',
   template_too_large: 'This setup is too large for a template. Please report this to us.',
+
+  template_save_archived: 'A template cannot be saved from an archived project.',
+  template_save_not_found:
+    'This project can no longer be reached. It may have been deleted, or your access removed.',
 
   field_template_required: 'Choose a template.',
   field_template_invalid:
