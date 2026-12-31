@@ -806,13 +806,17 @@ class Planter {
     const { opened, sent } = this.#woods
     const laterOf = (id: string, at: number): typeof sent =>
       sent.slice(at + 1).filter(({ record }) => record === id)
-    for (const { id, requestId, values } of opened.slice(this.#openings)) {
+    for (const [i, { id, requestId, values }] of opened.slice(this.#openings).entries()) {
       const body = bodyOf(id, values)
       const before = this.#requests.get(requestId)
       if (before !== undefined && before !== body) this.#fail('another body for the same request')
       this.#requests.set(requestId, body)
       if (before !== undefined) continue
       this.#checkSaid(id, values)
+      // Asked for before the one that has opened it, it was refused, or never came there.
+      const by = this.#woods.openedBy(id)
+      const at = opened.findIndex((one) => one.id === id && one.requestId === by)
+      if (at !== -1 && this.#openings + i > at) this.#fail(`${id} was opened twice`)
       this.#checkOpened(id, this.#hasDefaults ? { ...DEFAULTS, ...values } : values, now, values)
       if (!this.#begun.has(id) && !this.#accepted.has(id))
         this.#fail(`${id} was opened, and nobody has begun it`)
@@ -900,7 +904,6 @@ class Planter {
     }
   }
   #checkOpened(id: string, values: Opened['values'], now: Screen, raw: Opened['values']): void {
-    if (this.#saved.has(id)) this.#fail(`${id} was opened twice`)
     const plot = listOf('plot').find(
       (one) => one.id === (values['plot'] as { id?: string } | undefined)?.id,
     )
@@ -932,6 +935,8 @@ class Planter {
       const sentText = textOf(name, values[FIELDS[name]])
       // A number that was taken is so no more once another part of it is; and it may be taken again right away.
       const isFree = cell?.isRefused === true && cell.text === sentText
+      const isGiven = name === 'Boy' && cell?.text === '' && this.#isGivenUnseen(id, values)
+      if (isGiven) continue
       if (!this.#stood(id, name, values[FIELDS[name]], now) && !(name === 'Ağaç no' && isFree))
         this.#fail(`${id} was opened with ${JSON.stringify(values)}: ${name} is another one`)
       if (cell === undefined || cell.text === UNNAMED) continue
@@ -1344,11 +1349,21 @@ class Planter {
     const isGone = row !== null && this.#own() === null && (this.#isClosed(row) || wasDeleted)
     if (row !== null && this.#own() !== row && !isGone) this.#fail('in another row by itself')
   }
+  /**
+   * The table was away for a moment, to be read again: what the plot gives may have come meanwhile, and the row may have
+   * gone with it before anybody has looked. Nothing but that.
+   */
+  #isGivenUnseen(id: string, values: Opened['values']): boolean {
+    if (this.#rollPlaces === null || this.#typed.has(`${id} Boy`)) return false
+    const tall = this.#givenIn(textOf('Bölge', values['plot_of']))
+    return tall !== null && textOf('Boy', values['height']) === tall
+  }
   /** What the server has by now. */
   #noteSaved(id: string): void {
-    const { rowAtServer, numberOf, opened } = this.#woods
+    const { rowAtServer, numberOf, opened, openedBy } = this.#woods
     if (Number.isNaN(numberOf(id)) || this.#saved.has(id)) return
-    const values = opened.find((one) => one.id === id)?.values
+    const by = openedBy(id)
+    const values = opened.find((one) => one.id === id && one.requestId === by)?.values
     if (values !== undefined && rowAtServer(numberOf(id)).id === id) this.#saved.set(id, values)
   }
   async #load(): Promise<void> {
