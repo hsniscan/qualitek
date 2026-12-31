@@ -84,6 +84,8 @@ export interface Opened {
 export interface Woods {
   /** What was asked to be opened, also what was refused. */
   readonly opened: readonly Opened[]
+  /** The request that has opened it, of all that asked for it; undefined: none has yet. */
+  readonly openedBy: (id: string) => string | undefined
   /** The number of a tree that was opened, for `list` and `insertAbove`. */
   readonly numberOf: (id: string) => number
   /** A window has asked the server to delete the tree, and has said so to the queue. */
@@ -211,6 +213,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   )
   const sent: Sent[] = []
   const opened: Opened[] = []
+  const openedBy = new Map<string, string>()
   const numberOf = (id: string): number =>
     numbers.get(id) ?? Number(id.startsWith('tree-') ? id.slice('tree-'.length) : NaN)
   const failed = (error: Partial<ApiError>): ApiResult<WroteRecord> => ({
@@ -233,6 +236,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     if (!numbers.has(id)) {
       const n = 100_000 + numbers.size
       numbers.set(id, n)
+      openedBy.set(id, requestId)
       const all = { ...presets, ...values }
       const given = options.ruled?.(all, values) ?? all
       const own = { ...tree(n, applied(given, {})), id, key: String(values['tree_no']) }
@@ -388,6 +392,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   let source = { ...rows, writes: tap }
   const woods: Woods = {
     ...{ stores, sent, undone, moves, clock, opened, numberOf },
+    openedBy: (id) => openedBy.get(id),
     get writes() {
       return writes
     },
