@@ -120,7 +120,8 @@ export function checkUpdate(
 
 /**
  * What the person may write on this row, for the screen: the paths checkUpdate lets through. Of a party field only
- * whether it may be written at all: to which party is asked when the value is known.
+ * whether it may be written at all: to which party is asked when the value is known. A group is not named, only its
+ * fields: no screen writes one as a whole, and that it cannot be would tell of a field in it that is closed.
  */
 export function writablePaths(
   access: Access,
@@ -133,7 +134,10 @@ export function writablePaths(
   if ('ok' in row) return []
   const paths = row.permits.flatMap((permit) =>
     [...permit.writable].filter(
-      (path) => row.shows(path) && mayMove(permit, type, path, row.parties),
+      (path) =>
+        type.fields.get(path)?.kind !== 'group' &&
+        row.shows(path) &&
+        mayMove(permit, type, path, row.parties),
     ),
   )
   return [...new Set(paths)].sort()

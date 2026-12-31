@@ -646,7 +646,7 @@ describe('what may be written on a row, as the screen is told', () => {
   /** One is enough: whether a field may be written at all hangs on no value but that of a party field. */
   const VALUES = ['x', null, US, THEM]
 
-  it('is every path the check of a write lets through with some value, and no other', () => {
+  it('is every path the check of a write lets through with some value, and no other but for a whole group', () => {
     let [open, shut] = [0, 0]
     for (const roles of ROLES)
       for (const type of ['job', 'call', 'sheet', 'card', 'doc'])
@@ -659,7 +659,10 @@ describe('what may be written on a row, as the screen is told', () => {
               const at = target({ owner: holder, second, creator: holder, assigned }, marks)
               const asked = writeTarget(access, [type, 'update'], at)
               const told = writablePaths(access, type, asked)
-              const paths = [...(access.compiled.types.get(type)?.allPaths ?? [])]
+              const def = access.compiled.types.get(type)
+              const paths = [...(def?.allPaths ?? [])].filter(
+                (path) => def?.fields.get(path)?.kind !== 'group',
+              )
               const may = paths.filter((path) =>
                 VALUES.some((value) => checkUpdate(access, type, asked, { [path]: value }).ok),
               )
