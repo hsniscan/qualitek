@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { RecentOperation, RecentRun } from '../api/operations-client.ts'
 import { messages, translator } from '../messages.ts'
 import { buttonIn, dialog, focusedText, openDialog, said } from '../people/test-support.ts'
@@ -69,8 +69,10 @@ describe('the list', () => {
     expect(third).toContain(tr.operation_by_nobody)
     expect(third).toContain('1.412 kayıt')
     expect(last).toContain(tr.operation_reverted)
-    // an upload has buttons of its own; what was undone has none, nor has the undoing, though the server would do it
-    expect(undoButtons()).toEqual([false, true, false, false])
+    // an upload has buttons of its own, which come late; what was undone has none, nor has the undoing, though the server would do it
+    await vi.waitFor(() => {
+      expect(undoButtons()).toEqual([true, true, false, false])
+    })
     expect(menuLines()).toContain(tr.operations_heading)
   })
 

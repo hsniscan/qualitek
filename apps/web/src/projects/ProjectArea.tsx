@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type ReactElement } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactElement } from 'react'
 import type { AuthUser } from '../api/auth-client.ts'
 import type { PeopleClient } from '../api/people-client.ts'
 import type { MenuModule, ProjectsClient, ProjectView } from '../api/projects-client.ts'
@@ -7,8 +7,10 @@ import type { RolesClient } from '../api/roles-client.ts'
 import type { ViewsClient } from '../api/views-client.ts'
 import type { SignOutAnswer } from '../session/use-signing-out.tsx'
 import type { WriteDesk } from '../session/write-desk.ts'
+import type { createImportActs } from '../import/ImportActs.tsx'
 import type { Translate } from '../messages.ts'
 import { ModulePage } from '../modules/ModulePage.tsx'
+import { READY_VIEWS } from '../modules/ready-views.ts'
 import { OperationsPage } from '../operations/OperationsPage.tsx'
 import { ProjectPeoplePage } from '../people/ProjectPeoplePage.tsx'
 import { markProjectLoaded } from '../perf.ts'
@@ -19,6 +21,7 @@ import { chosenDiscipline } from '../shell/menu-model.ts'
 import { ProjectShell } from '../shell/ProjectShell.tsx'
 import { SelectionFrame } from '../shell/SelectionFrame.tsx'
 import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
+import { useLate } from '../ui/use-late.ts'
 import { requestHeadingFocus } from '../ui/page-heading.tsx'
 import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
@@ -112,6 +115,45 @@ function ProjectClosed({
   )
 }
 
+const loadImportActs = (): Promise<typeof createImportActs> =>
+  import('../import/ImportActs.tsx').then((loaded) => loaded.createImportActs)
+const NEAR = { isNear: true, isWanted: false } as const
+const letGo = (): void => undefined
+
+/** "Son işlemler", with what an upload can still be asked for (decision 0034 §9). */
+function Operations({
+  t,
+  user,
+  view,
+  clients: { projects, records, views },
+  onOtherPerson,
+}: Pick<ProjectAreaProps, 't' | 'user' | 'onOtherPerson'> & {
+  readonly view: ProjectView
+  readonly clients: Pick<ProjectAreaProps, 'projects' | 'records' | 'views'>
+}): ReactElement {
+  const { project, menu } = view
+  // It comes after the list: the first page does not carry what an upload is told in.
+  const { part: actsOf } = useLate(loadImportActs, NEAR, letGo)
+  const importActs = useMemo(
+    () =>
+      actsOf?.({
+        ...{ t, records, views, locale: user.locale, person: user.id },
+        ...{ projectId: project.id, timeZone: project.timezone },
+        tables: (menu?.modules ?? []).flatMap((module) =>
+          module.views.filter(({ type }) => READY_VIEWS.has(type)).map(({ id }) => id),
+        ),
+      }),
+    [actsOf, t, records, views, user.locale, user.id, project.id, project.timezone, menu],
+  )
+  return (
+    <OperationsPage
+      {...{ t, user, project, onOtherPerson }}
+      {...(importActs === undefined ? {} : { importActs })}
+      clients={{ projects, records }}
+    />
+  )
+}
+
 /** The page in the shell, once it is known what the project is. */
 function Body(
   props: ProjectAreaProps & { readonly record: ProjectStore; readonly view: ProjectView | null },
@@ -156,10 +198,10 @@ function Body(
   const { locale } = user
   if (page.name === 'projectOperations') {
     return (
-      <OperationsPage
+      <Operations
         t={t}
         user={user}
-        project={view.project}
+        view={view}
         clients={props}
         onOtherPerson={props.onOtherPerson}
       />
