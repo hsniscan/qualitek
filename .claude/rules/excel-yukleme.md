@@ -1,0 +1,21 @@
+---
+paths:
+  - 'libs/engine/src/records/import/**'
+  - 'libs/engine/src/access/import-rights.ts'
+  - 'libs/engine/tests/db/import-*.ts'
+  - 'apps/api/src/imports/**'
+  - 'apps/web/src/import/**'
+  - 'db/migrations/0044_import.sql'
+  - 'bench/import/**'
+---
+
+# Excel yükleme (karar 0034, sözleşme `0034-ek-sozlesme.md`)
+
+- Yazma hattı (8-1b): `records/import/run.ts` (açma, okuma, bırakma), `write.ts` (parça), `undo.ts` (parçalı geri alma). İkinci bir yazıcı yoktur: parça `prepareRows`, `openOperation` ya da `resumeOperation`, `writeRows` çağırır. `import_chunk` satırı, `import_run` sayıları ve kayıtlar **aynı veri tabanı işleminde** yazılır.
+- Sıra: `import_run` satırı (`takeRun`), işlem satırı, kayıtlar. Parça satırı beklemeden dener, yalnız geri alma bekler (`undoWaitMs`). Durum geçişini yalnız `moveRun` yazar, `RUN_MOVES` dışına çıkarsa hata verir.
+- Yüklemenin hakkı `importingAccess`: `create` ve `update` yalnız `import` veren rolden sayılır. Yazıcıya daraltılmış `Access` verilir; cevaptaki `run` ve geri alma ise kişinin bütün haklarıyla hesaplanır. Yolda tür yazmayan rotalar `records` kapısındandır, hakkı motor sorar.
+- "Geri alındı" yalnız `import_run.status = 'undone'` demektir; `revert` işleminin varlığından okunmaz. `import` işlemi ve onu geri alan `revert`, rota 13'ten geri alınamaz (`isOfUpload`).
+- Geri alma tek işlevdedir: `undo/undo-operation.ts` içindeki `undoChanges`. `part` doluysa yalnız o parçanın kayıtları ve `first_seq` ile `last_seq` arası okunur; `own` (yükleme ve geri almaları) dışındaki **her** işlem, yükleyenin kendi işi de, "sonradan" sayılır ve sıra (`seq`) ile sorulur, değerle değil. Yeni bir "sonradan değişti mi" sorgusu `own` ister.
+- Bir parçada yetki "hayır" ise parça bütünüyle geri alınmaz (403). Hiç yazmayan son parça, yüklemeyi durdurma yolu olmasın diye önündeki parçanın hakkını sorar (`mayBegin`).
+- Parçanın özeti ham gövdedendir: rota `validate` işlevinin ikinci parametresini (`raw`) kullanır.
+- Testler: `import-world.ts` uydurma dünyayı açar. `import-write.db.test.ts`, `import-undo.db.test.ts`, HTTP tarafı `imports/run.db.test.ts`. Hız: `node bench/import/run.ts [kayıt sayısı]`.
