@@ -45,7 +45,12 @@ export interface ProjectView {
 export interface ProjectState {
   readonly project: ProjectView
   /** The installation that wrote the project's current definition, or null. */
-  readonly install: { readonly id: string; readonly createdAt: string } | null
+  readonly install: {
+    readonly id: string
+    readonly createdAt: string
+    /** It was started with a company template, and not with packages (decision 0033): the page says which is undone. */
+    readonly fromTemplate?: true
+  } | null
 }
 
 /** A status outside the documented set is a broken database contract: 500, never passed on. */
@@ -111,6 +116,9 @@ export async function readProjectState(
           and c.status = 'applied')`.as('installs'),
       sql<string | null>`(select i.id ${install})`.as('install_id'),
       sql<Date | null>`(select i.created_at ${install})`.as('install_created_at'),
+      sql<boolean>`exists (select 1 from definition_version v
+        where v.project_id = project.id and v.id = project.current_definition_id
+          and v.source = 'template')`.as('from_template'),
     ])
     .where('id', '=', scope.projectId)
     .executeTakeFirst()
@@ -134,7 +142,11 @@ export async function readProjectState(
     install:
       row.install_id === null || row.install_created_at === null
         ? null
-        : { id: row.install_id, createdAt: row.install_created_at.toISOString() },
+        : {
+            id: row.install_id,
+            createdAt: row.install_created_at.toISOString(),
+            ...(row.from_template ? { fromTemplate: true as const } : {}),
+          },
   }
 }
 
