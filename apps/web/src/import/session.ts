@@ -1,6 +1,6 @@
 import { IMPORT_LIMITS } from '@qualitek/engine/records'
 import type { ErrorCode } from '../api/contract.ts'
-import type { ImportsClient, UndoResponse } from '../api/imports-client.ts'
+import type { ChunkResponse, ImportsClient, UndoResponse } from '../api/imports-client.ts'
 import type { ImportRunView } from '../api/imports-schema.ts'
 import type { Group } from './groups.ts'
 import type { HeadingPlace } from './mapping.ts'
@@ -156,6 +156,8 @@ export function createImportSession({
   let runId = newId()
   /** The rows, or some of them, are on their way: whatever fails now leaves an upload that is half done. */
   let hasWritten = false
+  /** The part whose answer has not come yet. */
+  let sent: { readonly part: number; readonly text: string } | null = null
   let stop = new AbortController()
   const listeners = new Set<() => void>()
 
@@ -313,6 +315,27 @@ export function createImportSession({
     set({ run: answer.data })
     return answer.data
   }
+  /** The answer to the last part was lost: the same bytes bring it once more, with the rows that were not taken. */
+  async function readEnd(run: ImportRunView): Promise<void> {
+    const last = sent
+    if (last === null || last.part !== run.lastPart) {
+      set({ phase: 'done', reason: null, progress: null })
+      return
+    }
+    const send = (): ReturnType<ImportsClient['writeChunk']> =>
+      client.writeChunk(projectId, run.id, last.part, last.text)
+    const answer = await repeated(send, wait)
+    if (answer.ok) await partWritten(answer.data)
+    else if (comesAgain(answer.error.code) || answer.error.code === 'internal_error') {
+      ended(answer.error.code)
+      return
+    } else set({ written: null })
+    set({ phase: 'done', reason: null, progress: null })
+  }
+  async function partWritten(answer: ChunkResponse): Promise<void> {
+    sent = null
+    set({ run: answer.run, written: await held().chunkWritten(answer) })
+  }
   async function readAgain(reason: Reason | null): Promise<void> {
     const id = state.run?.id
     if (id === undefined) return
@@ -323,8 +346,7 @@ export function createImportSession({
     }
     const run = answer.data
     set({ run })
-    // The answer to the last part was lost.
-    if (run.status === 'done') set({ phase: 'done', reason: null, progress: null })
+    if (run.status === 'done') await readEnd(run)
     else if (!run.canResume) ended('not_resumable')
     else await compareAll(reason)
   }
@@ -349,6 +371,7 @@ export function createImportSession({
         const next = await held().nextChunk(person, total, most)
         const id: string = run.id
         const part: number = (run.lastPart ?? 0) + 1
+        sent = { part, text: next.text }
         const answer = await repeated(() => client.writeChunk(projectId, id, part, next.text), wait)
         if (!answer.ok) {
           const { code } = answer.error
@@ -371,12 +394,11 @@ export function createImportSession({
         }
         run = answer.data.run
         done += next.rows
-        set({
-          ...{ run, progress: { done, total } },
-          written: await held().chunkWritten(answer.data),
-        })
+        set({ progress: { done, total } })
+        await partWritten(answer.data)
         if (run.status !== 'writing') {
-          set({ phase: 'done', progress: null })
+          if (run.status === 'done') set({ phase: 'done', progress: null })
+          else ended('not_resumable')
           return
         }
         await wait(IMPORT_LIMITS.pauseMs, stop.signal)
