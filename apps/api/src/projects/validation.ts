@@ -144,6 +144,19 @@ const accountSchema = z.object({ id, name: label(ACCOUNT_NAME_MAX) })
 
 const projectSchema = z.object({ id, name: label(PROJECT_NAME_MAX), code, timezone })
 
+/** The same number as in the check of account_template.name (0042). */
+const TEMPLATE_NAME_MAX = 120
+const templateName = z.object({ name: label(TEMPLATE_NAME_MAX) })
+const templateSchema = templateName.extend({ id })
+
+export interface TemplateRenameInput {
+  readonly name: string
+}
+
+export interface TemplateSaveInput extends TemplateRenameInput {
+  readonly id: string
+}
+
 export interface AccountCreateInput {
   readonly id: string
   readonly name: string
@@ -177,6 +190,12 @@ function validate<T>(schema: z.ZodType<T>, input: unknown): Validated<T> {
 
 export const validateAccountCreate = (input: unknown): Validated<AccountCreateInput> =>
   validate(accountSchema, input)
+
+export const validateTemplateSave = (input: unknown): Validated<TemplateSaveInput> =>
+  validate(templateSchema, input)
+
+export const validateTemplateRename = (input: unknown): Validated<TemplateRenameInput> =>
+  validate(templateName, input)
 
 export const validateProjectCreate = (input: unknown): Validated<ProjectCreateInput> =>
   validate(projectSchema, input)

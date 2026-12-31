@@ -1,7 +1,7 @@
 // Company accounts and projects (decision 0011 §6): the project list, account and project
 // creation, reading one project, and what is registered from other files: deleting it and opening it
 // again (trash-routes.ts), closing the account (account-close-routes.ts), the demo project (demo/), installing its packages (install/), its roles
-// (roles/), its people (people/) and its records (records/). Every route needs a session.
+// (roles/), saving it as a company template (templates/), its people (people/) and its records (records/). Every route needs a session.
 import { Hono, type Context } from 'hono'
 import type { AuthStore } from '../auth/auth-store.ts'
 import { requireSession, type AuthEnv } from '../auth/routes.ts'
@@ -32,6 +32,11 @@ import type { RateLimiter } from '../packages/rate-limit.ts'
 import { sendError } from './project-reply.ts'
 import { createRoleLimiter, roleRoutes } from './roles/routes.ts'
 import { createTableLimiter, tableRoutes } from './tables/routes.ts'
+import {
+  accountTemplateRoutes,
+  createTemplateLimiter,
+  projectTemplateRoutes,
+} from './templates/routes.ts'
 import { projectTrashRoutes } from './trash-routes.ts'
 import { viewRoutes } from './views/routes.ts'
 import { validateAccountCreate, validateProjectCreate, type FieldProblem } from './validation.ts'
@@ -50,6 +55,8 @@ export interface ProjectsDeps {
   readonly roleLimiter?: RateLimiter
   /** Of changes of the tables. */
   readonly tableLimiter?: RateLimiter
+  /** Of saving a project as a company template. */
+  readonly templateLimiter?: RateLimiter
 }
 
 interface RouteContext {
@@ -210,6 +217,7 @@ export function projectRoutes(
 
   accountCloseRoutes(app, { store, changes, session, logger })
   projectTrashRoutes(app, { store, changes, session, logger })
+  accountTemplateRoutes(app, { store, changes, session, logger })
 
   const reader = createAccessReader({ logger })
   const scoped = { sessions: context.sessions, cookie, runScope: deps.runScope, changes, reader }
@@ -240,5 +248,7 @@ export function projectRoutes(
   recordWriteRoutes(app, scoped, { logger, allBatches })
   roleRoutes(app, scoped, { limiter: deps.roleLimiter ?? createRoleLimiter(), logger })
   tableRoutes(app, scoped, { limiter: deps.tableLimiter ?? createTableLimiter(), logger })
+  const templateLimiter = deps.templateLimiter ?? createTemplateLimiter()
+  projectTemplateRoutes(app, scoped, { limiter: templateLimiter, logger })
   return app
 }

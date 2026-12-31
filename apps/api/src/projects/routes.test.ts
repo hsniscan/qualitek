@@ -88,6 +88,18 @@ function recorder(over: Partial<ProjectStore> = {}): { store: ProjectStore; rec:
       rec.calls.push('restoreProject')
       return inner.restoreProject(args)
     },
+    accountTemplates: (args) => {
+      rec.calls.push('accountTemplates')
+      return inner.accountTemplates(args)
+    },
+    renameTemplate: (args) => {
+      rec.calls.push('renameTemplate')
+      return inner.renameTemplate(args)
+    },
+    removeTemplate: (args) => {
+      rec.calls.push('removeTemplate')
+      return inner.removeTemplate(args)
+    },
     openDemo: (args) => {
       rec.calls.push('openDemo')
       return inner.openDemo(args)
