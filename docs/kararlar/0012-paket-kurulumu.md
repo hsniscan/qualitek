@@ -2,6 +2,8 @@
 
 Durum: onaylandı (21 Aralık 2026), uygulandı (22 Aralık 2026). İş 3'ün üçüncü parçası (3c) bu tasarımla yazıldı. İki tarafsız denetimin bulguları işlendi; değişenler sondaki "Birinci denetimden sonra değişenler" ve "İkinci denetimden sonra değişenler" tablolarındadır. Üç iş kararını proje sahibi 21 Aralık 2026'da önerilen seçenekle (A) onayladı (aşağıda).
 
+Not (karar 0033 §4, göç 0043): proje firma şablonuyla da başlayabilir. Tabanı boş yamanın sonucu `package_install` ya da `template` kaynaklı sürümdür; kurulum hakkı, geri alma ve `canRevert` ikisinde aynıdır. `impact` şablonda `packages` yerine `template` taşır.
+
 ## Bağlam
 
 3b'de açılan proje tanımsızdır (`project.current_definition_id` boş) ve listede "Kurulum bekliyor" görünür (karar 0011 §2). 3c, hazır paketlerin projeye kurulmasını, kurulumun tek adımda geri alınmasını ve kurulumu yapan kişiye paketin yönetici rolünün verilmesini getirir. Kabul ölçütleri (`docs/05-faz1-is-listesi.md`, İş 3):
