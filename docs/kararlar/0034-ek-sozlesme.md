@@ -45,13 +45,15 @@ export interface ImportRunView {
   type: string
   status: RunStatus
   isStale: boolean             // writing ya da undoing, son parçadan bu yana staleAfterMs geçti; sunucu saati
-  lastPart: number             // 0: hiç parça yok
-  nextUndo: number | null      // geri alınmamış en büyük parça
-  planned: number; opened: number; changed: number; refused: number; texts: number
+  // Sayılar (lastPart ile texts arası) yalnız dosya adını gören ya da yüklemeyi geri alabilen kişiye verilir (kural 10)
+  lastPart: number | null      // 0: hiç parça yok
+  nextUndo: number | null      // geri alınmamış en büyük parça; kalmadıysa da null
+  planned: number | null; opened: number | null; changed: number | null
+  refused: number | null; texts: number | null
   fileName: string | null      // yükleyen ile o türde bütün firmalarda `import` hakkı olan dışında null
   fileHash: string | null      // yalnız yükleyene
   canResume: boolean           // yükleyen, writing
-  canUndo: boolean             // status undone değil ve kişinin geri alma hakkı var
+  canUndo: boolean             // status undone değil ve kişi geri almayı başlatabilir (kural 10)
 }
 
 // PUT /imports/:runId          yüklemeyi açar; hiçbir kayıt yazmaz, işlem açmaz
@@ -109,7 +111,7 @@ export interface UndoResponse {
 
 **Kurallar**
 
-1. **Hak.** Kapı: `record` türü, `import` eylemi. Yüklemenin **ana türünde** `create` ve `update`, `import` ile **aynı izin satırından** istenir (0014 §2 yarım yetkileri birleştirmez); yazılan alanın `editable_by` rolü de o satırın rolüdür. Satırın türü ana tür değilse yalnız `create` satırı ve yalnız girişin `open` listesindeki bir bağın hedef türü kabul edilir; onda `create` hakkı yeter. Başka tür ve başka işlem `no_create` alır. **8-4 birleşene kadar ana tür dışındaki her satır reddedilir.** `imports` girişi `mode: "update"` ise `create` satırı `no_create` ile reddedilir. Geri alma: `records` rotalarının geri alma hakkı; `import` hakkı istenmez ve cevapta dosya adı null'dur.
+1. **Hak.** Kapı: `record` türü, `import` eylemi. Yüklemenin **ana türünde** `create` ve `update`, `import` ile **aynı izin satırından** istenir (0014 §2 yarım yetkileri birleştirmez); yazılan alanın `editable_by` rolü de o satırın rolüdür. Satırın türü ana tür değilse yalnız `create` satırı ve yalnız girişin `open` listesindeki bir bağın hedef türü kabul edilir; onda `create` hakkı yeter. Başka tür ve başka işlem `no_create` alır. **8-4 birleşene kadar ana tür dışındaki her satır reddedilir.** `imports` girişi `mode: "update"` ise `create` satırı `no_create` ile reddedilir. Geri alma: `records` rotalarının geri alma hakkı; `import` hakkı istenmez ve bu hakkı olmayana cevapta dosya adı null'dur. Kimin başlatabileceği kural 10'dadır.
    - Süzmeyi 8-1b'nin `access/import-rights.ts` dosyası yapar: `importingAccess(access, type)` ana türün `create` ve `update` izinlerini, aynı rolde `import` izni olanlara daraltan bir `Access` verir. Yazıcıya o geçirilir, yazıcının dosyaları değişmez. 8-1c aynı işlevi çağırır.
 2. **Kimin yüklemesi.** Parça, `stop` ve sürdürme yalnız `created_by` kişisinindir; saklı cevap dönmeden **önce** sorulur. Başkasının yüklemesi 404'tür; `PUT` başkasının `runId` değeriyle gelirse de öyledir. `stop`, durum `stopped` ise aynı cevabı yineler, başka durumda `not_resumable` verir.
 3. **Sıra ve kilit.** Projenin sırası (paylaşımlı), `import_run` satırı (`for no key update`), işlem satırı, kayıtlar. Parça `import_run` satırını `nowait` alır, alamazsa 503. Geri alma en çok `undoWaitMs` bekler (`lock_timeout`): karar 0018'in "bağlantı tutarak beklenmez" kuralının tek istisnası budur. Kilitten sonra `status` sorulur: parça yalnız `writing` iken yazılır.
@@ -119,6 +121,7 @@ export interface UndoResponse {
 7. **Geri alınan parça** `part` ile adlanır ve **önce o sorulur:** geri alınmışsa ve `undone_by` isteyen kişiyse, yükleme `undone` olsa da saklı cevap (`import_chunk.undo_reply`) döner. **Başka kişiye** `skipped` boş, `replayed: true` döner: saklı cevap, geri alanın görebildiği kayıt ve alan adlarını taşır. Yükleme `undone` iken geri alınmamış parça istenirse ve `undo/check` için `already_undone`; başka parça sıradaysa `chunk_out_of_order`. İlk istek durumu `undoing`, son parça `undone` yapar. Hiç parçası olmayan yükleme `part: 0` ile doğrudan `undone` olur.
 8. **"Geri alındı" yalnız `import_run.status = 'undone'` demektir;** `revert` işleminin varlığından okunmaz. Hedefi `import` olan `revert` işlemi geri alınamaz.
 9. **Yer.** `atOnce` parça, geri alma ve karşılaştırma için ayrı ayrı 1'dir; parça ve geri alma `BATCH_SLOTS` içinden geçer (`inAll`).
+10. **Geri almayı kim başlatır, sayıları kim görür.** Geri almayı yalnız yükleyen ya da o türde **bütün firmalarda** `update` (yükleme kayıt açtıysa `delete` de) hakkı olan kişi ister. `canUndo`, `undo/check` ve `undo` bunu tek işlevden (`mayUndoRun`) sorar; yüklemeyi gören ama hakkı olmayan kişi hiç yazmayan parçada, `part: 0` ile ve yinelemede de 403 `forbidden` alır, durum değişmez. Kayıt başına yetki ayrıca sorulur (`ok: false` ya da `undo` için 403). **Yüklemenin sayıları yalnız dosya adını gören ya da yüklemeyi geri alabilen kişiye verilir; ötekine hepsi birlikte null'dur.**
 
 ## 3. Karşılaştırma
 
@@ -231,6 +234,7 @@ export interface MappingDocument {
 | 409 | `not_resumable` | Durur: yükleme durduruldu ya da geri alınıyor |
 | 409 | `party_changed`, `definition_changed` | Durur, nedeni söyler; `stop` önerir, kalan satır yeni yüklemedir |
 | 409 | `already_undone` | Biter |
+| 409 | `id_taken` | `create` satırlarından birinin kimliği var olan bir kaydındır; parçanın hiçbir satırı yazılmamıştır, numarası boştur. Kimlik bu yüklemede kendi yazdığı kayıtsa **yeniden karşılaştırır**; değilse parçanın `create` satırlarına yeni kimlik verip aynı numarayla gönderir. Aynı baytları yinelemez |
 | 400 | `invalid_request` | Program hatasıdır: durur, yinelemez |
 | 403 / 404 | `forbidden` / `not_found` | Durur |
 | 413 | `payload_too_large` | Parçayı ikiye böler; numara hiç yazılmamış olduğu için aynıdır |
