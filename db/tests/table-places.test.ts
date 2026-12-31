@@ -314,6 +314,14 @@ describe('two definitions that differ by the places of one link and nothing else
     expect(await editedIn(START, two)).toEqual(found([3, 4]))
   })
 
+  it('not two that go together, though no list names them, nor one number for two that are added', async () => {
+    const five = named([...THREE, FILL, FILL], 5)
+    expect(await editedIn(five, named([...THREE, FILL], 4))).toEqual(found([], [4]))
+    expect(await editedIn(five, START)).toEqual([])
+    const twice = editedBy(five, columns(), (all) => [NEW, ...all, NEW])
+    expect(await editedIn(START, twice)).toEqual([])
+  })
+
   it('the first time the names of all are written, however long the link is called', async () => {
     const long = { tr: `${'x'.repeat(60)} 1`, en: 'Crew 1', de: 'Mannschaft 1' }
     const bare = edited(START, [...TO, 'slot_labels'], undefined)

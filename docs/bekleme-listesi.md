@@ -180,3 +180,4 @@
 | Side 1 / Side 2 gibi gruba eklenen sütunun adını değiştirmek, seçeneklerini düzenlemek, doluyken kaldırıp geri getirmek | Karar 183, 31 Aralık 2026 (karar 0031, "6b-5'in tarifi") |
 | Kalkan yerin ötesinden okunan arşivli sütun, yer yeniden eklenmeden geri getirilemez | 6b-5 A'nın denetimi, 31 Aralık 2026 (karar 0031): hazır pakette yok, ekrandan eklenemez, veri kaybolmaz |
 | Grubun bir alanını yazamayan yönetici, gruba eklediği yeni alanı dış role "yazar" olarak açamaz, yalnız "görür" verebilir | 6b-5 A'nın denetimi, 31 Aralık 2026 (karar 0031): fazla sıkılık, yetki açığı değil |
+| Arşivdeki sütun komşusunu yer numarasıyla hatırlar: o yer kalkıp aynı numarayla başka adla eklenirse geri gelen sütun yeni yerin yanına döner; yalnız sıra etkilenir | 6b-5 B'nin denetimi, 31 Aralık 2026 (karar 0031) |
