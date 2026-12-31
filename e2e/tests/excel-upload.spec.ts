@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { expect, test } from '../src/fixtures.ts'
 import { xlsxOf } from '../../apps/web/src/import/read/xlsx.test-support.ts'
 import { button } from '../src/screens.ts'
@@ -17,7 +18,7 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
   const { page } = owner
   owner.mayBeBusy()
   const dialog = page.getByRole('dialog')
-  const title = (name: string) => dialog.getByRole('heading', { level: 2, name })
+  const title = (name: string): Locator => dialog.getByRole('heading', { level: 2, name })
   const write = dialog.getByRole('button', { name: /kaydı yaz$/u })
 
   await test.step('nobody uploads with a phone', async () => {

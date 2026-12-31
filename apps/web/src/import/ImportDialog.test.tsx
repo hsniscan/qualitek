@@ -8,6 +8,7 @@ import { flush, setupDom } from '../test/harness.tsx'
 import { createImportActs, type RunAtHand } from './ImportActs.tsx'
 import { ImportDialog } from './ImportDialog.tsx'
 import { letterOf } from './ComparedStep.tsx'
+import type { sessionOf } from './test-import.ts'
 import {
   bookOf,
   fakeServer,
@@ -31,7 +32,7 @@ afterEach(() => {
   root = null
 })
 
-type Rows = Parameters<typeof bookOf>[0]
+type Rows = Parameters<typeof sessionOf>[0]
 const BEATRICE = 'keeper-2'
 const recordsOf = (server: FakeServer): RecordsClient =>
   ({
@@ -279,7 +280,7 @@ describe('the window of an upload', () => {
   it('asks before the page is left while it writes, and only then', async () => {
     const server = fakeServer()
     let release = (): void => undefined
-    const { writeChunk } = server.client
+    const writeChunk = server.client.writeChunk.bind(server.client)
     Object.assign(server.client, {
       writeChunk: async (...all: Parameters<typeof writeChunk>) => {
         await new Promise<void>((resolve) => {
