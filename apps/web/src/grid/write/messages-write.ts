@@ -66,6 +66,7 @@ export const writeTr = {
   too_many_dependents:
     'Bu numara çok sayıda kayıtta geçiyor; buradan değiştirilemez. Proje yöneticinize haber verin.',
 
+  place_renamed: 'Bu yerin adı değişti.',
   left_open: 'Bu hücreyi doldururken yarıda kaldınız. Yazdığınız metin duruyor ama kaydedilmedi.',
   record_gone: 'Bu kayıt silinmiş ya da size kapanmış.',
   forbidden: 'Bu işlem için yetkiniz yok.',
@@ -151,6 +152,7 @@ export const writeEn: Readonly<Record<WriteMessageKey, string>> = {
   too_many_dependents:
     'This number stands in very many records; it cannot be changed here. Tell your project manager.',
 
+  place_renamed: 'This place has another name now.',
   left_open: 'You had not finished typing in this cell. Your text is kept but is not saved.',
   record_gone: 'This record was deleted or is no longer open to you.',
   forbidden: 'You are not allowed to do this.',

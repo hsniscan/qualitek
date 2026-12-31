@@ -38,7 +38,7 @@ export function FieldWhy({ writes, context, column, line, name }: FieldWhyProps)
         return {
           label: answersOf(writes, context, line).mine,
           give: () => {
-            writes.store.insist(problem.id)
+            writes.insist(line)
           },
         }
       case 'seek':

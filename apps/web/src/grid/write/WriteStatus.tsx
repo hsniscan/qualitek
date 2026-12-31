@@ -62,6 +62,7 @@ const notSavedText = (locale: CellContext['locale'], column: string, reason: str
 const OUTDATED: ReadonlySet<string> = new Set([
   'field_read_only',
   'unknown_field',
+  'slot_out_of_range',
   'forbidden',
   'record_gone',
   'lookup_closed',

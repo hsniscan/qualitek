@@ -89,6 +89,8 @@ export const undoTr = {
   not_revertible_redo: 'bu işlem buradan yinelenemez.',
   program_error: 'programda bir hata oldu.',
   write_unknown: 'kaydedilip kaydedilmediği bilinmiyor.',
+  place_renamed: 'yerin adı değişti; geri alınmadı. Gerekiyorsa değeri hücreye yazın.',
+  place_renamed_redo: 'yerin adı değişti; yinelenmedi. Gerekiyorsa değeri hücreye yazın.',
   no_longer: 'bu arada değişti; geri alınacak bir şey kalmadı.',
   no_longer_redo: 'bu arada değişti; yinelenecek bir şey kalmadı.',
 
@@ -256,6 +258,10 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
   not_revertible_redo: 'this cannot be redone here.',
   program_error: 'something went wrong in the program.',
   write_unknown: 'nobody knows whether it was saved.',
+  place_renamed:
+    'the place has another name now; nothing was undone. Type the value if it is needed.',
+  place_renamed_redo:
+    'the place has another name now; nothing was redone. Type the value if it is needed.',
   no_longer: 'it has changed meanwhile; there is nothing left to undo.',
   no_longer_redo: 'it has changed meanwhile; there is nothing left to redo.',
 

@@ -74,6 +74,7 @@ import {
   type Typed,
   type TypedAt,
 } from './pending.ts'
+import { agreedToPlaces, askedOfPlaces, withNamesOf, type PlacesKnown } from './renamed-places.ts'
 import { ruled, rulesAsked, rulesGoing, rulesNotGoing, type RulesNews } from './rules-step.ts'
 import { withRowNumbers } from './row-number.ts'
 import { AT_ONCE, nextToGo } from './schedule.ts'
@@ -427,11 +428,30 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     madeOf.set(both, madeOf.get(view) ?? view)
     return both
   }
+  /** What a table that was read before the last one says of its places is not true any more. */
+  const toldBefore = new WeakSet<WriteView>()
   const withView = (view: WriteView): WriteState => {
     const before = state.views.get(view.id)
-    return before === view || (before !== undefined && madeOf.get(before) === view)
-      ? state
-      : { ...state, views: new Map([...state.views, [view.id, joined(before, view)]]) }
+    if (before === view || (before !== undefined && madeOf.get(before) === view)) return state
+    const names = toldBefore.has(view) ? state.names : withNamesOf(state.names, view)
+    toldBefore.add(view)
+    return { ...state, names, views: new Map([...state.views, [view.id, joined(before, view)]]) }
+  }
+  const places = (): PlacesKnown => ({
+    names: state.names,
+    typeOf: (id) => state.views.get(id)?.type,
+  })
+  /** Before anything goes: no value under a name it was not typed under. */
+  function askOfPlaces(): void {
+    const ids = new Set(inFlight.map(({ id }) => id))
+    const { queue, beside } = askedOfPlaces(state.queue, { ...places(), inFlight: ids })
+    if (isSameQueue(queue, state.queue)) return
+    const steps = soughtSteps(state.steps, beside)
+    // Done again a moment ago, it is asked about instead.
+    const was = new Set(state.queue)
+    const asked = queue.filter((one) => !was.has(one) && one.trouble?.code === 'place_renamed')
+    const isOfAsked = asked.some(({ record }) => record === state.notice?.record)
+    change({ ...state, queue, steps, notice: isOfAsked ? null : state.notice })
   }
 
   /** The table and the row the person looks at. */
@@ -497,6 +517,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     // The clock of the computer was set back: what is to wait until then would wait for hours.
     if (now < pumpedAt) state = unpaused(state)
     pumpedAt = now
+    askOfPlaces()
     const known = folded(settledLookups(state.queue))
     if (!isSameQueue(known, state.queue)) change({ ...state, queue: known })
     // Only then: what has become known may have made a question of another name of the row (movedOn).
@@ -738,6 +759,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     pump()
   }
 
+  const isAskedOfPlace = (id: string): boolean =>
+    state.queue.some((one) => one.id === id && one.trouble?.code === 'place_renamed')
+
   const begin = (kept: Kept): void => {
     const { queue, views, unreadable: broken } = isLeft ? NOTHING_KEPT : kept
     isReady = true
@@ -772,7 +796,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     saw: (view, rows, asked) => {
       if (asked < state.forgottenAt) return
       // Also when nothing of it is known here: what another view writes is to be told to it.
+      const { names } = state
       state = withView(view)
+      const isNamedAnew = names !== state.names
       const ids = new Set([
         ...[...state.rows.values()].map(({ id }) => id),
         ...state.queue.map(({ record }) => record),
@@ -783,12 +809,19 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
         ...state.closed.keys(),
       ])
       const known = rows.filter(({ id }) => ids.has(id))
-      if (known.length === 0) return
+      if (known.length === 0) {
+        if (isNamedAnew) {
+          change(state)
+          pump()
+        }
+        return
+      }
       const told = (all: WriteState, row: SeenRow): WriteState => {
         const now = asNewest(all.rows, { ...row, view: view.id }, all.views)
         return found(reread(read(all, now, asked), now, asked), row.id, asked)
       }
       change(known.reduce(told, state))
+      if (isNamedAnew) pump()
     },
     changedSince: (since) =>
       new Set([
@@ -859,10 +892,16 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       typed(discarded(state.queue, record))
     }),
     retry: untilEnd((id) => {
-      typedWhole(retried(state.queue, id, clock.now(), rowOfWrite(id)), id)
+      const next = isAskedOfPlace(id)
+        ? agreedToPlaces(state.queue, id, places(), clock.now())
+        : retried(state.queue, id, clock.now(), rowOfWrite(id))
+      typedWhole(next, id)
     }),
     insist: untilEnd((id) => {
-      typedWhole(insisted(state.queue, id, rowOfWrite(id), clock.now()), id)
+      const next = isAskedOfPlace(id)
+        ? agreedToPlaces(state.queue, id, places(), clock.now())
+        : insisted(state.queue, id, rowOfWrite(id), clock.now())
+      typedWhole(next, id)
     }),
     emptyBeside: untilEnd((id, spots) => {
       typedWhole(emptiedBeside(state.queue, id, spots, rowOfWrite(id), clock.now()), id)
@@ -945,10 +984,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     flush: keep,
     dropAll: () => {
       isLeft = !isReady
-      const { saved, savedAt, forgottenAt, deleted, own, outdated, views } = state
+      const { saved, savedAt, forgottenAt, deleted, own, outdated, views, names } = state
       const halted = isEnded() ? 'ended' : null
       const steps = writtenSteps(state.steps)
-      const kept = { saved, savedAt, forgottenAt, deleted, own, outdated, views }
+      const kept = { saved, savedAt, forgottenAt, deleted, own, outdated, views, names }
       change({ ...NOTHING, ...kept, halted, steps })
       keeper.forget()
     },

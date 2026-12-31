@@ -1,4 +1,5 @@
 import type { ReadRecord } from '../../api/records-client.ts'
+import type { Label } from '../types.ts'
 import { plainOf, type CellSpot } from './cell-spot.ts'
 import type { Fate, HaltCode } from './fate.ts'
 import { withoutGiven } from './given.ts'
@@ -24,6 +25,7 @@ import {
 } from './pending.ts'
 import { plainsOf, withOwnChange, type OwnChange } from './own-changes.ts'
 import type { RefusalCode } from './refusal-text.ts'
+import type { PlaceNames } from './renamed-places.ts'
 import type { Linking } from './sought.ts'
 import { apartSteps, forgottenSteps, NO_STEPS, savedStep, withLefts, type Steps } from './steps.ts'
 import { forgottenNotice, type Notice } from './undo-notice.ts'
@@ -40,6 +42,8 @@ export interface WriteView {
   readonly columns: readonly string[]
   /** Of the columns this person can write at all. */
   readonly spots: readonly CellSpot[]
+  /** By `spotKey`: what the places of its links are called (renamed-places.ts). Never kept: by then they may not be. */
+  readonly names?: Readonly<Record<string, Label>>
 }
 
 /** An operation of this person: a write, or the undoing of one. What a list was asked before may not have it. */
@@ -119,6 +123,7 @@ export interface WriteState {
   readonly unopened: ReadonlySet<string>
   /** How often a column was found to be gone of which nothing is listed: the table is to be read again all the same. */
   readonly outdated: number
+  readonly names: PlaceNames
 }
 
 export const NOTHING: WriteState = {
@@ -135,6 +140,7 @@ export const NOTHING: WriteState = {
   },
   ...{ forgottenAt: 0, nameless: new Set(), opened: [], standing: null },
   ...{ steps: NO_STEPS, notice: null, linking: null, unopened: new Set(), outdated: 0 },
+  names: new Map(),
 }
 
 const KEPT_SAVED = 1000

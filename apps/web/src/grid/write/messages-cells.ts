@@ -46,6 +46,12 @@ export const cellsTr = {
   mismatch_in_table:
     '{other}, yazdığınız {ground} ile uyuşmuyor. {other} kartta gösterilmiyor; tabloda düzeltin.',
   empty_it: 'Boşalt',
+  place_renamed: 'Bu yerin adı değişti: {was} → {now}.',
+  place_unsure: 'Bunu yazdığınızda bu yerin adı neydi bilinmiyor. Şimdiki adı: {now}.',
+  place_with: 'Adı değişen yerle birlikte kaydedilecek.',
+  place_row_unsure: 'Sunucudan cevap gelmedi; bu satır kaydedilmiş olabilir.',
+  place_save: 'Yine de kaydet',
+  place_drop: 'Sil',
   share_it: 'Bütün taraflar görsün',
 
   options: '{column}: seçenekler',
@@ -196,6 +202,13 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   mismatch_in_table:
     '{other} does not fit the {ground} you typed. {other} is not shown on the card; put it right in the table.',
   empty_it: 'Empty it',
+  place_renamed: 'This place has another name now: {was} → {now}.',
+  place_unsure:
+    'It is not known what this place was called when you typed this. It is called {now} now.',
+  place_with: 'It is saved together with the place that has another name now.',
+  place_row_unsure: 'There was no answer from the server; this row may have been saved.',
+  place_save: 'Save all the same',
+  place_drop: 'Delete',
   share_it: 'Let every party see it',
 
   options: '{column}: options',

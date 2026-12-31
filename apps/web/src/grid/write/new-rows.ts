@@ -182,6 +182,8 @@ export function newRowsOf(options: NewRowsOptions): NewRows {
       const trouble = wrongIn(cell)
       // Its column is gone: it is not wanted in the next row either.
       if (isGoneFrom(cell, spot)) return null
+      // Nor what was typed under another name: nobody has said that it is meant for this one.
+      if (cell.renamedTo !== undefined) return null
       if (trouble?.code === 'inactive_option') return null
       if (value === undefined) {
         if (look === undefined && trouble === null) return null
