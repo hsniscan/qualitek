@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen soru yok. Son kararlar 31 Aralık 2026'da verildi (190 ile 206). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen soru yok. Son kararlar 31 Aralık 2026'da verildi (190 ile 210). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
@@ -331,6 +331,10 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 204. **Daha önce sildiğiniz kaynak dosyada hâlâ varsa ayrı grupta, işaretsiz gelir** (31 Aralık 2026); işaretlemezseniz yeniden açılmaz. Kayıt: karar 0034 §3.
 205. **Taşeron dosyasıyla boş VT sonucunu doğrudan yazar, dolu olanı değiştirmesi onayınızı bekler** (31 Aralık 2026). NDT'de 196. karar geçerlidir. Kayıt: karar 0034 §7.
 206. **Bize ait küçük kararlar** (31 Aralık 2026; kolay geri alınır): (a) Dosyada deneme numarası (T001) yazan kaynak da yazılır, numara kırmızı kalır; karar 0025'teki "satır yazılmaz" kuralı böyle değişti. (b) WPS'i sonradan listeye girince kırmızı hücreler kendiliğinden bağlanmaz: dosyayı yeniden yüklersiniz ya da listeden "Bağla" dersiniz. (c) Weld type gibi zorunlu bir hücre dosyada boşsa bir kez sorulur; cevap vermezseniz o satırlar yazılmaz. (d) Yüklemeyi geri alırken, sonradan sizin değiştirdiğiniz kayıtlar da yerinde kalır; kaç tane olduğu önceden söylenir. Kayıt: karar 0034 §2, §3, §4, §4a.
+207. **Dosyada aynı sütun adı birkaç kez geçiyorsa program yalnız ayırt edemeyince sorar** (31 Aralık 2026): RT'nin de UT'nin de altında "Report No, Date, Result" olması gibi. Grup başlığından ya da yakındaki tek geçen başlıktan tanıyorsa sormaz; yerleri değişmişse ya da başlık ayırmaya yetmiyorsa bu sütunların hepsini tek ekranda onaylatır. Kayıt: karar 0034 §6.
+208. **Önce isometric'siz, sonra isometric'li yüklenen kaynak ikinci kez eklenmez** (31 Aralık 2026): aynı hatta aynı weld no bulunur, "zaten var, isometric'i eklensin mi" diye topluca sorulur; ikili kalanlar tek tek sorulur. Kayıt: karar 0034 §4.
+209. **Taşeronun dolu VT sonucunu değiştirmesi tabloda da onayınızı bekler** (31 Aralık 2026): boş olanı doğrudan yazar. 205. kararı tabloya genişletir. Onay ekranı gelene kadar dolu sonuç taşerona kapalıdır; onaysız değişiklik mümkün olmaz. Kayıt: karar 0034 §7.
+210. **Kötü tutulmuş dosyanın üç ekranı onaylandı** (31 Aralık 2026): düzeltme önerileri, kırmızı ve sarı hücreler, "Yüklemeden kalanlar". Yalnız kırmızı hücreler oranlara ve sayımlara girmez, sarılar girer; şerit tablonun hemen üstünde durur. Kayıt: karar 0034 §9.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

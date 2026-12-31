@@ -68,7 +68,7 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Yükleme | upload (import) | Excel dosyasındaki satırların programa alınması. Olmayan eklenir, aynı olan atlanır, farklı olan onayla değişir; bütün olarak geri alınabilir. Ekranda "içe aktarma" denmez. |
 | Eşleme | matching (mapping) | Dosyadaki hangi sütunun ve yazımın programda neye karşılık geldiği. Projede saklanır, sonraki yüklemede yeniden sorulmaz. |
 | Yüklenen sonuç | loaded value | NDT raporu programa girilmeden, Excel'den gelen sonuç. Rapor gelince onunla karşılaştırılır. |
-| Uymayan metin | unfit text | Dosyadan gelen, sütununa uymayan ya da programda tanımlı olmayan yazı ("WPS-09", tarih sütununda "K-014"). Hücrede kırmızı durur, orana ve sayıma girmez; hücre düzeltilince gider. Listelerinin adı "Tanımsızlar" ve "Uymayanlar"dır. |
+| Uymayan metin | unfit text | Dosyadan gelen, sütununa uymayan ya da programda tanımlı olmayan yazı ("WPS-09", tarih sütununda "K-014"). Hücrede kırmızı durur, orana ve sayıma girmez; hücre düzeltilince gider. "Yüklemeden kalanlar" listesinde "Tanımsız" ve "Sütununa uymayan" diye durur. |
 | Düzeltme önerisi | fix proposal | Yüklenen dosyada yanlış sütuna yazılmış değerleri yerine taşıma önerisi. Onaylanmadan uygulanmaz. |
 | Kontrol edin | please check | Biçimi doğru ama mantığı şüpheli değerlerin listesi: VT tarihi kaynak tarihinden önce gibi. Hücrede sarı işaret vardır. |
 | Toplanan değer | rollup | Başka kayıtlardan kendiliğinden hesaplanan alan (örneğin kaynağın son RT sonucu). |
