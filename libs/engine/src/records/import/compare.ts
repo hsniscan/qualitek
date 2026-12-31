@@ -16,11 +16,12 @@ import { ownField } from '../model/paths.ts'
 import type { Answers } from '../model/settle.ts'
 import { textPlace } from '../model/texts.ts'
 import type { RecordModel } from '../model/types.ts'
-import { clockOf } from '../read/list-records.ts'
+import { clockOf } from '../read/clock.ts'
 import { readStanding } from '../write/standing.ts'
 import type { Standing } from '../write/standing.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import { compareCells, groupHas, saidBy, seesPath } from './compare-cells.ts'
+import { doubtsOfRow } from './compare-doubts.ts'
 import { foldOf, hadNumber, haveNumber, inBin, numberOf } from './compare-numbers.ts'
 import type { Numbered } from './compare-numbers.ts'
 import { findLinks } from './compare-rows.ts'
@@ -208,7 +209,7 @@ function answerThere(
   { row, number, by }: Pointed,
   now: { readonly model: RecordModel; readonly standing: Standing | undefined },
   { mayReplace }: CompareParts,
-  since: Since,
+  { since, clock }: { readonly since: Since; readonly clock: Clock },
 ): CompareAnswer {
   const { model, standing } = now
   if (standing === undefined || standing.inBin) return refused(row, 'not_found')
@@ -219,6 +220,7 @@ function answerThere(
   const { id, version, key } = standing
   const told = {
     ...{ ...common(row), texts, kept, id, version, key },
+    doubts: doubtsOfRow(writer, model, row, clock, { standing, cells }),
     ...whose(model, standing.view.shows, (field) => standing.data[field]),
   }
   if (cells.length === 0 && locked.length === 0 && row.many.size === 0)
@@ -260,7 +262,8 @@ export async function compareRows(
     }
   }
   const pointed = await point(tx, writer, grant, numbered)
-  await answerPointed(tx, writer, { model, pointed, operation, parts, answers })
+  const clock = (await clockOf(tx, writer)) ?? clockAt(new Date(), 'UTC')
+  await answerPointed(tx, writer, { model, pointed, operation, parts, answers, clock })
 
   const fresh = numbered.filter(({ row }) => !answers.has(row))
   const mayOpen = !entry.isUpdate && access.record(type, 'create') !== null
@@ -272,10 +275,10 @@ export async function compareRows(
     grant,
     mayOpen ? fresh.map(({ number }) => foldOf(number)) : [],
   )
-  const clock = (await clockOf(tx, writer)) ?? clockAt(new Date(), 'UTC')
   for (const { row, number } of fresh) {
     const { code, fields, texts, kept, owner } = checkNew(writer, model, row, clock)
-    const told = { ...common(row), texts, kept }
+    const doubts = doubtsOfRow(writer, model, row, clock, null)
+    const told = { ...common(row), texts, kept, doubts }
     const sees = (path: string): boolean => seesPath(access, model.id, path)
     const party = whose(model, sees, (field) => row.links.get(field) ?? owner)
     const near = similar.get(row) ?? []
@@ -340,12 +343,14 @@ async function answerPointed(
     operation,
     parts,
     answers,
+    clock,
   }: {
     readonly model: RecordModel
     readonly pointed: readonly Pointed[]
     readonly operation: string | null
     readonly parts: CompareParts
     readonly answers: Map<FileRow, CompareAnswer>
+    readonly clock: Clock
   },
 ): Promise<void> {
   const ids = [...new Set(pointed.map(({ id }) => id))]
@@ -359,6 +364,6 @@ async function answerPointed(
       : await changedSince(tx, writer, model, operation, [...standing.keys()])
   for (const one of pointed) {
     const now = { model, standing: standing.get(one.id) }
-    answers.set(one.row, answerThere(writer, one, now, parts, since))
+    answers.set(one.row, answerThere(writer, one, now, parts, { since, clock }))
   }
 }

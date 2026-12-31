@@ -72,6 +72,7 @@ const LISTS: readonly (readonly [string, Partial<ListRequest>, number])[] = [
   ['10 koşul, 5 bağın alanından', { filter: PAST_LINKS }, LIMIT.list],
   ['metin arama', { filter: { field: 'weld_no', contains: '999' }, sort: OWN_ORDER }, LIMIT.list],
   ['kaydı açan', { filter: { not: { field: 'created_by', is: null } }, sort: OWN_ORDER }, LIMIT.list],
+  ['kontrol edin', { filter: { has_doubt: true }, sort: OWN_ORDER }, LIMIT.list],
   ['numarada arama', { search: '9999', sort: OWN_ORDER }, LIMIT.list],
   ['200 satır, bütün sütunlar, Weld log sırası', { ...page, sort: OWN_ORDER }, LIMIT.whole],
   ['200 satır, bütün sütunlar, size_inch, sonra Weld log sırası', { ...page, sort: [{ field: 'size_inch' }, ...OWN_ORDER] }, LIMIT.whole],

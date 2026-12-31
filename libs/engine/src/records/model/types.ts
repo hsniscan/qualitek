@@ -232,6 +232,26 @@ export interface IdleRule {
   readonly item?: string
 }
 
+/** An ordinary field of a record, or of an item of a group in it. */
+export interface DoubtAsked {
+  /** As in a view. */
+  readonly path: string
+  readonly field: PartField
+  readonly item: string | null
+}
+
+/** What is doubtful of a record (doubts.ts). */
+export interface Doubt {
+  /** The id of the rule, or AHEAD. */
+  readonly rule: string
+  /** Where the mark stands. */
+  readonly paths: readonly string[]
+  /** Every field `when` asks: only whoever sees all of them on the record is told. */
+  readonly asks: readonly DoubtAsked[]
+  /** Holds where it is doubtful. */
+  readonly when: Condition
+}
+
 /** A definition version. Shared by every request; nothing in it can be changed. */
 export interface CompiledRecords {
   readonly types: ReadonlyMap<string, RecordModel>
@@ -241,6 +261,8 @@ export interface CompiledRecords {
   readonly keyUses: ReadonlyMap<string, readonly KeyUse[]>
   /** View -> the condition its rows always meet; only of the views that have one. */
   readonly views: ReadonlyMap<string, Condition>
+  /** Record type -> what may be doubtful of its records; only of types that have something. */
+  readonly doubts: ReadonlyMap<string, readonly Doubt[]>
   readonly problems: readonly RecordProblem[]
   /** Record type -> the rules that fill its fields in when it is written (fills.ts); only of types that have one. */
   readonly fills: ReadonlyMap<string, readonly Fill[]>

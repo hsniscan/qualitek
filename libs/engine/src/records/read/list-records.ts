@@ -15,14 +15,15 @@ import { binFilter, rowFilter } from '../../access/row-filter.ts'
 import { ALWAYS, both, column } from '../../access/sql-parts.ts'
 import type { Condition as SqlCondition, Fragment } from '../../access/sql-parts.ts'
 import { offeredFilter, offeredTable, UNFILTERED, UNSORTED } from '../../access/view-definition.ts'
-import { clockAt } from '../model/clock.ts'
 import type { Clock } from '../model/clock.ts'
 import type { Condition } from '../model/condition.ts'
 import { readFilter } from '../model/filter.ts'
 import { placesOf } from '../model/texts.ts'
 import type { FilterCode, FilterField } from '../model/filter.ts'
 import { LIMITS } from '../model/limits.ts'
+import { clockOf } from './clock.ts'
 import { asksDay, conditionSql, onDay } from './condition-sql.ts'
+import { doubtfulRows } from './doubts.ts'
 import { listFields } from './list-fields.ts'
 import type { ListFields } from './list-fields.ts'
 import type { RecordReader } from './load.ts'
@@ -91,25 +92,6 @@ export interface RecordCount {
   readonly count: number
 }
 
-/** The time at the project; null: the server or the database does not know its zone, and would not say which day it is. */
-export async function clockOf(
-  tx: ScopedDb,
-  { at }: Pick<RecordReader, 'at'>,
-): Promise<Clock | null> {
-  const { rows } = await sql<{ timezone: string; known: boolean }>`
-    select p.timezone, pg_input_is_valid('2000-01-01 00:00:00 ' || p.timezone, 'timestamptz') as known
-      from project p where p.id = ${at.projectId}::uuid`.execute(tx)
-  const [project] = rows
-  if (project?.known !== true) return null
-  try {
-    return clockAt(new Date(), project.timezone)
-  } catch (error) {
-    // the caller says so in its answer and in the log
-    if (error instanceof RangeError) return null
-    throw error
-  }
-}
-
 type RowCondition = (row: string) => SqlCondition
 
 interface Rows {
@@ -160,15 +142,28 @@ async function filterOf(
   const parts = [own, ready, read?.filter].filter((one) => one !== undefined)
   if (parts.length === 0) return { ok: true, where: () => ALWAYS }
   const filter: Condition = { op: 'all', of: parts }
-  if (!asksDay(filter)) return { ok: true, where: whereOf(filter, fields, '') }
+  const asker = { reader, grant, fields }
+  if (!asksDay(filter)) return { ok: true, where: whereOf(filter, asker, null) }
   const clock = await clockOf(tx, reader)
   if (clock === null) return { ok: false, code: 'time_zone_unknown' }
-  return { ok: true, where: whereOf(onDay(filter, clock.today), fields, clock.timeZone) }
+  return { ok: true, where: whereOf(onDay(filter, clock.today), asker, clock) }
 }
 
-function whereOf(filter: Condition, fields: ListFields, timeZone: string): RowCondition {
+interface Asker {
+  readonly reader: RecordReader
+  readonly grant: RecordGrant<'read'>
+  readonly fields: ListFields
+}
+
+/** `clock` null: nothing in the filter asks which day it is. */
+function whereOf(filter: Condition, asker: Asker, clock: Clock | null): RowCondition {
+  const { fields } = asker
   return conditionSql(filter, {
-    timeZone,
+    timeZone: clock?.timeZone ?? '',
+    doubts: (paths) => {
+      if (clock === null) throw new Error('list: a doubt without a day')
+      return doubtfulRows(asker, paths, clock)
+    },
     texts: fields.texts,
     valuesOf: (path) => {
       const asked = fields.of(path)

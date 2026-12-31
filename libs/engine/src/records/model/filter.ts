@@ -58,7 +58,8 @@ const ORDER_OPS: readonly FieldOp[] = ['gt', 'gte', 'lt', 'lte']
 const ORDERED: readonly ReadAs[] = ['number', 'date', 'datetime', 'any']
 const PARTLY: readonly ReadAs[] = ['text', 'choice', 'link', 'any']
 
-function fits(op: FieldOp, as: ReadAs): boolean {
+/** Whether values of the kind can be asked it: only some have an order or a part. */
+export function fits(op: FieldOp, as: ReadAs): boolean {
   if (ORDER_OPS.includes(op)) return ORDERED.includes(as)
   return op !== 'contains' || PARTLY.includes(as)
 }
@@ -160,6 +161,25 @@ function readHasText(
   return { filter: { op: 'has_text', paths: [asked] }, linked: 0, count: 1 }
 }
 
+/**
+ * `{ has_doubt: path }`, or `{ has_doubt: true }` for every field. Whether anything can be doubtful there is not said:
+ * the answer would tell of a rule that asks a field the person does not see.
+ */
+function readHasDoubt(
+  raw: Readonly<Record<string, unknown>>,
+  fieldOf: (path: string) => FilterField | null,
+): Read {
+  const { has_doubt: asked, ...rest } = raw
+  if (Object.keys(rest).length > 0) return INVALID
+  if (asked === true) return { filter: { op: 'has_doubt', paths: null }, linked: 0, count: 1 }
+  if (typeof asked !== 'string') return INVALID
+  const found = asked.length > LIMITS.path ? null : fieldOf(asked)
+  if (found === null) return { code: 'unknown_field' }
+  if (found.closed === true || found.linked || found.field.type === 'link' || isWhole(found.field))
+    return { code: 'not_filterable', path: asked }
+  return { filter: { op: 'has_doubt', paths: [asked] }, linked: 0, count: 1 }
+}
+
 function readPart(
   raw: unknown,
   fieldOf: (path: string) => FilterField | null,
@@ -168,8 +188,10 @@ function readPart(
 ): Read {
   if (!isObject(raw) || depth > LIMITS.filter.depth) return INVALID
   const op = (['all', 'any', 'not'] as const).find((one) => Object.hasOwn(raw, one))
-  if (op === undefined)
+  if (op === undefined) {
+    if (Object.hasOwn(raw, 'has_doubt')) return readHasDoubt(raw, fieldOf)
     return Object.hasOwn(raw, 'has_text') ? readHasText(raw, fieldOf, own) : readField(raw, fieldOf)
+  }
   const inner = raw[op]
   const list: readonly unknown[] = op === 'not' ? [inner] : isArray(inner) ? inner : []
   const tooMany = list.length === 0 || list.length > LIMITS.filter.conditions

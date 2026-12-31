@@ -15,8 +15,10 @@ import { createProjector } from '../../access/project.ts'
 import type { RowValues } from '../../access/project.ts'
 import type { RowCan } from '../../access/row-rights.ts'
 import { Told } from '../../access/told.ts'
+import type { Doubted } from '../model/doubts.ts'
 import { standingPlace, TEXTS, textsOf } from '../model/texts.ts'
 import type { RecordModel } from '../model/types.ts'
+import { doubtsIn } from './doubts.ts'
 import { loadRecords } from './load.ts'
 import type { MarkedRecord, RecordReader } from './load.ts'
 import { openToWriting } from './open-to-writing.ts'
@@ -46,6 +48,11 @@ export interface ReadRecord {
    * In `values` such a place is empty.
    */
   readonly texts?: Readonly<Record<string, string>>
+  /**
+   * Values that may stand and may be wrong (decision 0034 §4c), of the fields in the answer; left out when there are
+   * none.
+   */
+  readonly doubts?: readonly Doubted[]
   /** What the person may do with it; not said of a record in the bin, which whoever sees it there may bring back. */
   readonly can?: RowCan
 }
@@ -55,14 +62,10 @@ export interface SingleRecord extends ReadRecord {
   readonly previousKeys?: readonly OldKey[]
 }
 
-/** Of the texts only those of fields that are in the answer: whoever does not see the field is told of none. */
-function shownTexts(
-  model: RecordModel | undefined,
-  data: JsonObject,
-  values: Readonly<Record<string, unknown>>,
-): Pick<ReadRecord, 'texts'> {
-  if (model === undefined || !Object.hasOwn(data, TEXTS)) return {}
-  const isShown = (key: string): boolean => {
+/** Whether the field of a path is in the answer: whoever does not see it is told nothing of it. */
+const isIn =
+  (model: RecordModel, values: Readonly<Record<string, unknown>>) =>
+  (key: string): boolean => {
     const place = standingPlace(model, key)
     if (place === null) return false
     const [name = '', part] = place.path.split('.')
@@ -72,6 +75,14 @@ function shownTexts(
     const parts = isObject(items) && place.item !== null ? items[place.item] : undefined
     return isObject(parts) && Object.hasOwn(parts, part)
   }
+
+function shownTexts(
+  model: RecordModel | undefined,
+  data: JsonObject,
+  values: Readonly<Record<string, unknown>>,
+): Pick<ReadRecord, 'texts'> {
+  if (model === undefined || !Object.hasOwn(data, TEXTS)) return {}
+  const isShown = isIn(model, values)
   const shown = Object.entries(textsOf(data)).filter(([key]) => isShown(key))
   return shown.length === 0 ? {} : { texts: Object.fromEntries(shown) }
 }
@@ -143,13 +154,18 @@ export async function readRecords(
   if (loaded.length === 0) return []
   const tell = await teller(tx, reader, loaded)
   const project = createProjector(access, grant)
-  const open = openToWriting(models.types.get(type))
+  const model = models.types.get(type)
+  const open = openToWriting(model)
+  const doubtsOn = await doubtsIn(tx, reader, grant)
   const projected = loaded.flatMap(({ record, marks, can }) => {
     const { id, version, key } = record.stored
     const row = project({ id, version, key, values: recordValues(record, { models, tell }) }, marks)
     if (row === null) return []
-    const texts = shownTexts(models.types.get(type), record.stored.data, row.values)
-    return [{ ...row, ...texts, ...(can === null ? {} : { can: open(can) }) }]
+    const texts = shownTexts(model, record.stored.data, row.values)
+    const isShown = model === undefined ? () => false : isIn(model, row.values)
+    const doubts = doubtsOn(record.stored.data, marks).filter(({ path }) => isShown(path))
+    const doubtful = doubts.length === 0 ? {} : { doubts }
+    return [{ ...row, ...texts, ...doubtful, ...(can === null ? {} : { can: open(can) }) }]
   })
   const inKeys = projected.flatMap(({ key, values }) => [
     ...partiesInKey(key),
@@ -158,7 +174,7 @@ export async function readRecords(
   const parties = await partiesBy(tx, 'key', inKeys, at)
   return projected.map(({ key, values, ...rest }) => ({
     ...rest,
-    key: shownKey(models.types.get(type), key, parties),
+    key: shownKey(model, key, parties),
     values: shapeValues(reader, type, values, parties),
   }))
 }

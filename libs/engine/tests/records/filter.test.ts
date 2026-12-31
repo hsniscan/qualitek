@@ -173,6 +173,21 @@ describe('the form of a filter', () => {
         expect(read(ask(field, 'is', value))).toEqual({ ok: false, code: 'unknown_field' })
   })
 
+  it('what is doubtful: in any field, or in one the person sees on the record itself', () => {
+    expect(read({ has_doubt: true })).toMatchObject({ filter: { op: 'has_doubt', paths: null } })
+    // whether any rule asks it is not said
+    for (const path of ['day', 'mark', 'left.heat'])
+      expect(read({ has_doubt: path })).toMatchObject({
+        filter: { op: 'has_doubt', paths: [path] },
+      })
+    for (const path of [HIDDEN, 'nope', 'a'.repeat(5000)])
+      expect(read({ has_doubt: path })).toEqual({ ok: false, code: 'unknown_field' })
+    for (const path of ['box', 'box.box_no', 'ends', 'readings'])
+      expect(answer({ has_doubt: path }), path).toBe('not_filterable')
+    for (const raw of [{ has_doubt: false }, { has_doubt: 5 }, { has_doubt: 'day', is: null }])
+      expect(answer(raw)).toBe('invalid_filter')
+  })
+
   it('five levels, fifty conditions, ten of them through a link', () => {
     const nested = (n: number): unknown => (n === 1 ? one : { not: nested(n - 1) })
     expect([answer(nested(5)), answer(nested(6))]).toEqual(['ok', 'invalid_filter'])

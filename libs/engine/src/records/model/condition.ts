@@ -36,6 +36,8 @@ export type Condition =
     }
   /** A text that does not fit stands in one of these fields (decision 0034 §4a); only the filter of a person asks it. */
   | { readonly op: 'has_text'; readonly paths: readonly string[] }
+  /** Something in one of these fields is doubtful (doubts.ts); null: in any. Only the filter of a person asks it. */
+  | { readonly op: 'has_doubt'; readonly paths: readonly string[] | null }
   | { readonly op: 'unknown' }
 
 const UNKNOWN = { op: 'unknown' } as const
@@ -117,6 +119,23 @@ export function compileCondition(c: JsonValue, place: ConditionPlace): Condition
   return fieldCondition(c, place)
 }
 
+/** The paths a condition asks, of this record and of those linked to it. */
+export function pathsRead(when: Condition): readonly string[] {
+  switch (when.op) {
+    case 'unknown':
+    case 'has_text':
+    case 'has_doubt':
+      return []
+    case 'not':
+      return pathsRead(when.of)
+    case 'all':
+    case 'any':
+      return when.of.flatMap(pathsRead)
+    default:
+      return [when.path, ...when.to.flatMap((to) => (to.is === 'field' ? [to.path] : []))]
+  }
+}
+
 /**
  * Whether a list can filter by it (condition-sql.ts). It has no SQL yet for a question over other records or the fields
  * of the same one, and nobody knows which moment is meant by one without a zone. The validator refuses such a filter of
@@ -127,6 +146,7 @@ export function isListable(c: Condition): boolean {
     case 'unknown':
       return false
     case 'has_text':
+    case 'has_doubt':
       return true
     case 'not':
       return isListable(c.of)
