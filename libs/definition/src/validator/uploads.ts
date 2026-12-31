@@ -101,6 +101,7 @@ export function checkStandIn(v: State, w: string, rt: string, im: JsonValue): vo
       else note(v, at, ['field', rt, name])
     }
     if (targets.some(({ to }) => to === undefined)) continue
+    if (held === pyStr(value)) err(v, at, 'stand_in_itself', `'${held}' cannot stand in for itself`)
     if (!arr(get(typeOf(rt), 'key')).includes(held))
       err(v, at, 'stand_in_not_in_key', `'${held}' is not in the key of '${rt}'`)
     if (!arr(get(im, 'open')).includes(held)) {

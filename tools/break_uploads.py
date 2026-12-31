@@ -138,6 +138,11 @@ def q22_stand_in_number(d):
     return "the line stands in for a spool, whose number has two parts"
 
 
+def q23_stand_in_itself(d):
+    upload(d, stand_in={"iso": "iso"})
+    return "the isometric stands in for itself"
+
+
 def ok_uploads(d):  # positive: a link to its own type and one to another type leave the order as it is
     line = d["record_types"]["line"]["fields"]
     line["runs_on_from"] = {"type": "link", "to": "line", "label": LABEL}
@@ -193,4 +198,5 @@ UPLOAD_EXPECT: dict[Callable, str] = {
     q20_stand_in_not_in_key: f"{STAND_IN}: 'line' is not in the key of 'weld'",
     q21_stand_in_not_opened: f"{STAND_IN}: 'iso' is not in 'open'",
     q22_stand_in_number: f"{STAND_IN}: the number of 'spool' ('spool') is not one text field",
+    q23_stand_in_itself: f"{STAND_IN}: 'iso' cannot stand in for itself",
 }
