@@ -16,9 +16,10 @@ import type { Locale, MessageKey, Translate } from '../messages.ts'
 import '../styles/grid-paste.css'
 import '../styles/import.css'
 import { labelText } from '../ui/show.ts'
-import { ColumnsStep } from './ColumnsStep.tsx'
+import { ColumnsStep, hasNews } from './ColumnsStep.tsx'
 import { ComparedStep, CountChips, LeftList, type AskNames } from './ComparedStep.tsx'
 import { OpenStep, type AskCompanies } from './OpenStep.tsx'
+import { KnownMapping } from './KnownMapping.tsx'
 import { ProgressLine } from './ProgressLine.tsx'
 import { Conflicts, RefusedList } from './RefusedRows.tsx'
 import { createImportSession, type ImportState, type Phase } from './session.ts'
@@ -125,8 +126,12 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   const { phase, reason, mapping, compared, run, progress } = state
   const screen = SCREENS[phase]
   const targets = useMemo(() => importTargets(setup.table, setup.entry), [setup])
-  const nameOf = (path: string): string =>
-    labelText(targets.find((one) => one.path === path)?.name ?? {}, locale, path)
+  // Every column of the file offers every one of them.
+  const names = useMemo(
+    () => new Map(targets.map(({ path, name }) => [path, labelText(name, locale, path)])),
+    [targets, locale],
+  )
+  const nameOf = (path: string): string => names.get(path) ?? path
   const n = (count: number): string => countText(count, locale)
 
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -138,6 +143,11 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   if (isOpensPressed && (phase !== 'opens' || state.opens?.isReady === true))
     setIsOpensPressed(false)
   const isPressed = pressedOn !== null && pressedOn === (state.questions ?? mapping)
+  /** The whole mapping of a file that is known, and not only what is new in it. */
+  const [isEditing, setIsEditing] = useState(false)
+  const isKnown = mapping?.known != null
+  const isBrief = isKnown && !isEditing && hasNews(state)
+  const isChoosing = mapping?.known?.kind === 'several'
   const [isStopping, setIsStopping] = useState(false)
   const [isUndoAsked, setIsUndoAsked] = useState(false)
   if (isStopping && phase !== 'writing') setIsStopping(false)
@@ -205,8 +215,8 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
         return
       }
       await session.toQuestions()
-      // They are drawn under the columns, and answered first.
-      if (session.state().questions?.questions.length !== 0) return
+      // They are drawn under the columns, and answered first; not those of an earlier upload.
+      if (session.state().questions?.before.every((one) => one.isKnown) !== true) return
     }
     await session.acceptMarked()
     if (session.state().questions?.isReady === true) await session.compare()
@@ -248,6 +258,13 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     void session.askUndo().then(() => {
       if (session.state().undo !== null) setIsUndoAsked(true)
     })
+  }
+
+  const edit = (): void => {
+    setIsEditing(true)
+    // The button is gone.
+    titleRef.current?.focus()
+    if (phase === 'compared') void session.toQuestions()
   }
 
   const foot = ((): ReactNode => {
@@ -407,8 +424,14 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
             )}
           </ul>
         ) : null}
-        {screen === 'columns' && mapping !== null ? (
-          <ColumnsStep {...{ ...list, mapping, isPressed }} />
+        {screen === 'columns' || phase === 'compared' ? (
+          <KnownMapping
+            {...{ t, locale, session, state }}
+            onEdit={isBrief || phase === 'compared' ? edit : undefined}
+          />
+        ) : null}
+        {screen === 'columns' && mapping !== null && !isChoosing ? (
+          <ColumnsStep {...{ ...list, mapping, isPressed, isBrief }} />
         ) : null}
         {screen === 'busy' ? (
           <>
@@ -469,9 +492,12 @@ type Count = (count: number) => string
 function openText(state: ImportState, nameOf: (path: string) => string, t: Translate): string {
   const { mapping, questions } = state
   if (questions !== null) return t('import_not_answered')
+  if (mapping?.known?.kind === 'several') return t('import_known_choose')
   if (mapping === null || mapping.key.kind === 'ready') {
     const isTwice = mapping?.columns.some((one) => one.isTwice && !one.isSaid) === true
-    return t(isTwice ? 'import_twice_open' : 'import_elsewhere_open')
+    const isAgain = mapping?.columns.some((one) => one.isAgain && !one.isSaid) === true
+    if (isTwice) return t('import_twice_open')
+    return t(isAgain ? 'import_again_open' : 'import_elsewhere_open')
   }
   if (mapping.key.kind === 'no_key') return t('import_number_missing', { names: '' })
   const names = mapping.key.paths.map(nameOf).join('; ')

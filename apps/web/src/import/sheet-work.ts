@@ -1,6 +1,6 @@
 import { foldKey, IMPORT_LIMITS } from '@qualitek/engine/records'
 import type { ChunkResponse } from '../api/imports-client.ts'
-import type { CompareAnswer, OpensAnswer } from '../api/imports-schema.ts'
+import type { CompareAnswer, OpensAnswer, SavedMapping } from '../api/imports-schema.ts'
 import { UNREAD, type PasteContext, type PastedColumn } from '../grid/paste/column.ts'
 import type { PastedRow } from '../grid/paste/headings.ts'
 import { keyPartsOf, type KeyPartsOf } from '../grid/paste/key-parts.ts'
@@ -43,6 +43,13 @@ import {
   type OpenSaid,
   type OpenView,
 } from './open-work.ts'
+import {
+  MappingMemory,
+  type AnsweredBefore,
+  type KnownView,
+  type MappingToKeep,
+} from './mapping-memory.ts'
+import type { Last } from './mapping-recall.ts'
 import type { openWorkbook, OpenWorkbook } from './read/client.ts'
 import type { CellValue, SheetInfo, SheetRow } from './read/contract.ts'
 import { importTargets, type ImportTarget } from './targets.ts'
@@ -69,6 +76,8 @@ export interface MappingView extends MappingReady {
   readonly notInSheet: readonly string[]
   /** What Excel numbers the first rows that have something in them: the heading is one of these. */
   readonly topRows: readonly number[]
+  /** What an earlier upload says of this file; null: nothing. */
+  readonly known: KnownView | null
   readonly columns: readonly {
     /** From 0. */
     readonly at: number
@@ -79,11 +88,19 @@ export interface MappingView extends MappingReady {
     readonly isTwice: boolean
     readonly isElsewhere: boolean
     readonly isSaid: boolean
+    /** Only of a file that is known: the column is a new one, or it went to a column that is not there any more. */
+    readonly isNew: boolean
+    readonly isAgain: boolean
+    /** Where it went the last time, of a column that is asked about once more. */
+    readonly last: Last | null
     /** The first three values. */
     readonly samples: readonly string[]
   }[]
 }
-export type QuestionsView = Pick<Asked, 'questions' | 'isReady'>
+export interface QuestionsView extends Pick<Asked, 'questions' | 'isReady'> {
+  /** Of each question. */
+  readonly before: readonly AnsweredBefore[]
+}
 
 /** Why a cell of the file is not written. */
 export type LeftCode =
@@ -290,6 +307,7 @@ export class SheetWork {
   #data: readonly SheetRow[] = []
   #width = 0
   #mapping: ImportMapping | null = null
+  readonly #memory = new MappingMemory()
   #evidence: readonly PastedRow[] = []
   #reading: Reading | null = null
   #answers: (RowAnswer | undefined)[] = []
@@ -360,9 +378,45 @@ export class SheetWork {
 
   // ------------------------------------------------------------------------- where the columns go
   setHeading(place: HeadingPlace): MappingView {
-    this.#mapping = mapHeadings(this.#rows, this.#width, place, this.#targets)
+    this.#memory.forget()
+    return this.#changed(this.#byHeading(place))
+  }
+  #byHeading(place: HeadingPlace): ImportMapping {
     this.#data = this.#rows.slice(place.first + place.rows)
-    return this.#changed(this.#mapping)
+    return mapHeadings(this.#rows, this.#width, place, this.#targets)
+  }
+  /**
+   * Whether an earlier upload had this file, and what it says of it. `saved` null: the mappings that came before; `at`:
+   * where the person says that the heading is.
+   */
+  async recognise(
+    saved: readonly SavedMapping[] | null,
+    at: HeadingPlace | null = null,
+  ): Promise<MappingView> {
+    const place = await this.#memory.recognise(this.#rows, this.#width, saved, at)
+    return this.#recalled(place ?? this.#map().place)
+  }
+  /** One of several with these headings; null: none of them. */
+  useMapping(id: string | null): MappingView {
+    this.#memory.use(id)
+    return this.#recalled(this.#map().place)
+  }
+  #recalled(place: HeadingPlace): MappingView {
+    const found = this.#byHeading(place)
+    return this.#changed(this.#memory.recall(found, this.#targets, this.#hasData))
+  }
+  readonly #hasData = (at: number): boolean =>
+    this.#data.some(({ cells }) => shownText(cells[at]) !== '')
+
+  /** What of this file is worth keeping for the next one; `theirs`: over what somebody else has kept meanwhile. */
+  mappingToKeep(theirs: SavedMapping | null): Promise<MappingToKeep | null> {
+    const chosen = [...this.#questions.values()].flatMap(({ path, text, of, ids, chosen: id }) =>
+      id === null ? [] : [{ path, text, of, ids, id }],
+    )
+    return this.#memory.toKeep(this.#map(), this.#targets, this.#hasData, chosen, theirs)
+  }
+  mappingKept(saved: SavedMapping): void {
+    this.#memory.kept(saved)
   }
   /** `path` null: the column goes nowhere, and the person said so. */
   setColumn(at: number, path: string | null): MappingView {
@@ -394,8 +448,11 @@ export class SheetWork {
       }
       return found
     }
+    const ready = readyOf(mapping, this.#targets)
+    const known = this.#memory.view(mapping, ready.isReady)
+    const { recalled } = mapping
     return {
-      ...readyOf(mapping, this.#targets),
+      ...{ ...ready, known, isReady: ready.isReady && known?.kind !== 'several' },
       ...{ place: mapping.place, notInSheet: mapping.notInSheet, dataRows: this.#data.length },
       isTooLong: this.#data.length > IMPORT_LIMITS.fileRows,
       topRows: this.#rows.slice(0, HEADING_SEARCH).map(({ number }) => number),
@@ -404,7 +461,8 @@ export class SheetWork {
         ...{ at, name, above, path: mapping.mapping[at] ?? null, why: mapping.why[at] ?? null },
         isElsewhere: mapping.elsewhere[at] === true,
         ...{ isTwice: mapping.twice[at] === true, isSaid: mapping.said[at] === true },
-        samples: samples(at),
+        ...{ isNew: recalled?.news[at] === true, isAgain: recalled?.again[at] === true },
+        ...{ last: recalled?.last[at] ?? null, samples: samples(at) },
       })),
     }
   }
@@ -412,7 +470,8 @@ export class SheetWork {
   // ------------------------------------------------------------------------- how the cells are read
   questions(): QuestionsView {
     const { questions, isReady } = this.#ask()
-    return { questions, isReady }
+    const before = questions.map((one) => this.#memory.answered(this.#map(), one))
+    return { questions, isReady, before }
   }
   answer(question: number, choice: string): QuestionsView {
     const one = this.#ask().questions[question]
@@ -765,8 +824,9 @@ export class SheetWork {
       let one = this.#questions.get(key)
       if (one === undefined) {
         const own = isInFile ? this.#cells(index).find(({ column }) => column.path === owner) : null
+        const chosen = isUnsettled ? null : this.#memory.chosen({ path, text, ids, of: of(path) })
         one = {
-          ...{ key, path, text, ids, isUnsettled, of: of(path), rows: new Set(), chosen: null },
+          ...{ key, path, text, ids, isUnsettled, of: of(path), rows: new Set(), chosen },
           companyText: own == null ? null : visible(own.text),
         }
         this.#questions.set(key, one)

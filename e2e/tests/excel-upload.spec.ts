@@ -42,10 +42,20 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
       ]),
     ),
   }
-  const toCompared = async (): Promise<void> => {
+  const choose = async (): Promise<void> => {
     await button(page, 'Excel yükle').click()
     await expect(title('Excel yükle')).toBeFocused()
     await dialog.locator('input[type="file"]').setInputFiles(file)
+  }
+  /** Its headings were matched before: nothing is asked about them (X28). */
+  const toComparedAtOnce = async (): Promise<void> => {
+    await choose()
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('Bu dosya tanındı: ornek-weld-log.xlsx.')
+    await expect(write).toBeVisible()
+  }
+  const toCompared = async (): Promise<void> => {
+    await choose()
     await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
     // A part of the number the file has no column for is said, not guessed.
     // The tick is drawn once the Worker has answered: `check` would look for it before that.
@@ -71,11 +81,13 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     await button(dialog, 'Tabloya dön').click()
     await expect(page.locator('.grid-status')).toContainText('471 kayıt')
   })
-  await test.step('the same file once more changes nothing', async () => {
-    await toCompared()
+  await test.step('the same file once more asks nothing about its columns, and changes nothing', async () => {
+    await toComparedAtOnce()
     await expect(dialog).toContainText('451 aynı, atlanacak')
     await expect(write).toBeDisabled()
-    await button(dialog, 'Geri dön').click()
+    await button(dialog, 'Eşlemeyi düzelt').click()
+    await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
+    await expect(dialog.getByRole('checkbox', { name: 'Spool: Excel’de yok' })).toBeChecked()
     await button(dialog, 'Vazgeç').click()
     await expect(dialog).toHaveCount(0)
   })
@@ -87,7 +99,7 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
         ['Taşeron A', 'L-100', 'ISO-01002', 'Y1', 'Butt weld', { date: '2026-05-15' }],
       ]),
     )
-    await toCompared()
+    await toComparedAtOnce()
     await expect(dialog).toContainText('Farklı olanlar (1)')
     await write.click()
     await expect(title('Yükleme bitti')).toBeFocused()

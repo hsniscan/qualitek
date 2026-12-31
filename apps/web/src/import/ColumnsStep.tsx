@@ -6,14 +6,17 @@ import { otherMeasure } from '../grid/paste/headings.ts'
 import { keyParts } from '../grid/paste/mapping.ts'
 import type { Locale, Translate } from '../messages.ts'
 import type { ImportSession, ImportState } from './session.ts'
+import type { AnsweredBefore } from './mapping-memory.ts'
 import type { MappingView } from './sheet-work.ts'
+import { placeText } from './mapping-document.ts'
 import type { ImportTarget } from './targets.ts'
 import { fileText } from './words.ts'
 
 type Column = MappingView['columns'][number]
 type NameOf = (path: string) => string
 /** The person has to say where it goes. */
-const isAsked = ({ isTwice, isElsewhere }: Column): boolean => isTwice || isElsewhere
+const isAsked = ({ isTwice, isElsewhere, isAgain }: Column): boolean =>
+  isTwice || isElsewhere || isAgain
 /** Not said yet, and said to go nowhere, are two answers. */
 const OPEN = ''
 const NOWHERE = '-'
@@ -28,6 +31,8 @@ export interface ColumnsStepProps {
   readonly nameOf: NameOf
   /** Somebody wanted to go on: what is open is marked. */
   readonly isPressed: boolean
+  /** Of a file that is known: only what is new or has changed. */
+  readonly isBrief: boolean
 }
 
 export const headingOf = ({ at, name, above }: Column, t: Translate): string =>
@@ -35,7 +40,7 @@ export const headingOf = ({ at, name, above }: Column, t: Translate): string =>
 
 /** Which sheet, which heading, which column goes where, and what cannot be read without asking (decision 0034 §6). */
 export function ColumnsStep(props: ColumnsStepProps): ReactElement {
-  const { t, session, state, mapping } = props
+  const { t, session, state, mapping, isBrief } = props
   const { columns } = mapping
   const twice = columns.filter(({ isTwice }) => isTwice)
   const elsewhere = columns.filter(({ isElsewhere }) => isElsewhere)
@@ -43,29 +48,34 @@ export function ColumnsStep(props: ColumnsStepProps): ReactElement {
     ({ isTwice, isElsewhere, name, above, samples }) =>
       !isTwice && !isElsewhere && (name !== '' || above !== '' || samples.length > 0),
   )
+  const news = isBrief ? newsIn(mapping) : []
+  const newCount = news.length + openIn(state.questions).length
   const sheets = state.sheets.flatMap((sheet, at) => (sheet.hidden ? [] : [{ ...sheet, at }]))
   return (
     <>
-      <div className="import-pickers">
-        {sheets.length < 2 ? null : (
-          <label>
-            {t('import_sheet')}
-            <select
-              value={String(state.sheet)}
-              onChange={(event) => {
-                void session.chooseSheet(Number(event.target.value))
-              }}
-            >
-              {sheets.map(({ name, at }) => (
-                <option key={at} value={at}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <HeadingRows {...{ t, session, mapping }} />
-      </div>
+      {isBrief ? null : (
+        <div className="import-pickers">
+          {sheets.length < 2 ? null : (
+            <label>
+              {t('import_sheet')}
+              <select
+                value={String(state.sheet)}
+                onChange={(event) => {
+                  void session.chooseSheet(Number(event.target.value))
+                }}
+              >
+                {sheets.map(({ name, at }) => (
+                  <option key={at} value={at}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <HeadingRows {...{ t, session, mapping }} />
+        </div>
+      )}
+      {isBrief ? null : <p className="paste-help">{t('import_mapping_help')}</p>}
       <NumberParts {...props} />
       {twice.length === 0 ? null : (
         <section className="import-asked">
@@ -79,11 +89,34 @@ export function ColumnsStep(props: ColumnsStepProps): ReactElement {
           <ColumnTable {...props} label={t('import_elsewhere')} columns={elsewhere} />
         </section>
       )}
-      <ColumnTable {...props} label={t('import_mapping_title')} columns={others} />
+      {isBrief && newCount > 0 ? <p>{t('import_known_news', { n: newCount })}</p> : null}
+      {isBrief && news.length === 0 ? null : (
+        <ColumnTable
+          {...props}
+          label={t('import_mapping_title')}
+          columns={isBrief ? news : others}
+        />
+      )}
       {state.questions === null ? null : <Questions {...props} asked={state.questions} />}
     </>
   )
 }
+
+const newsIn = ({ columns }: MappingView): readonly Column[] =>
+  columns.filter(({ isNew, isAgain }) => isNew || isAgain)
+/** Not answered in an earlier upload, or answered otherwise since: by their place among the questions. */
+function openIn(asked: ImportState['questions']): readonly number[] {
+  const { questions = [], before = [] } = asked ?? {}
+  return questions.flatMap(({ doubt, isSkipped }, at) =>
+    before[at]?.isKnown === true && (isSkipped || doubt.chosen !== null) ? [] : [at],
+  )
+}
+/** Whether the file has anything that the mapping of an earlier upload does not say. */
+export const hasNews = ({ mapping, questions }: ImportState): boolean =>
+  mapping !== null &&
+  (newsIn(mapping).length > 0 ||
+    mapping.columns.some(({ isTwice, isElsewhere }) => isTwice || isElsewhere) ||
+    openIn(questions).length > 0)
 
 function HeadingRows({
   t,
@@ -176,6 +209,7 @@ function ColumnTable({
   readonly columns: readonly Column[]
 }): ReactElement {
   const used = new Set(mapping.columns.map(({ path }) => path))
+  const names = targets.map(({ path }) => ({ path, name: nameOf(path) }))
   return (
     <table className="paste-mapping import-mapping" aria-label={label}>
       <thead>
@@ -215,9 +249,8 @@ function ColumnTable({
                     {t('import_pick')}
                   </option>
                   <option value={NOWHERE}>{t('import_nowhere')}</option>
-                  {targets.map(({ path: to }) => {
+                  {names.map(({ path: to, name }) => {
                     const isTaken = to !== path && used.has(to)
-                    const name = nameOf(to)
                     return (
                       <option key={to} value={to} disabled={isTaken}>
                         {isTaken ? t('import_taken', { name }) : name}
@@ -225,6 +258,7 @@ function ColumnTable({
                     )
                   })}
                 </select>
+                <LastTime {...{ t, answer: lastPlace(column, { t, locale, targets, nameOf }) }} />
                 {measure === null ? null : (
                   <span className="paste-warn">
                     {sayIn(locale)('other_measure', { measure, unit: unit ?? '' })}
@@ -239,20 +273,55 @@ function ColumnTable({
   )
 }
 
+function LastTime({
+  t,
+  answer,
+}: {
+  readonly t: Translate
+  readonly answer: string | null
+}): ReactElement | null {
+  return answer === null ? null : (
+    <span className="paste-help">{t('import_last_time', { answer })}</span>
+  )
+}
+
+/** Null: nothing is known, or it is a column that is not there any more. */
+function lastPlace(
+  { last }: Column,
+  { t, locale, targets, nameOf }: Pick<ColumnsStepProps, 't' | 'locale' | 'targets' | 'nameOf'>,
+): string | null {
+  if (last === null) return null
+  if (last.path === null) return t('import_nowhere')
+  // A place that is called otherwise now: as it was called then.
+  if (last.place !== null) return placeText(last.place, locale)
+  return targets.some(({ path }) => path === last.path) ? nameOf(last.path) : null
+}
+
 function Questions({
   t,
   locale,
   session,
   nameOf,
   isPressed,
-  asked: { questions },
-}: ColumnsStepProps & { readonly asked: Pick<Asked, 'questions'> }): ReactElement | null {
-  if (questions.length === 0) return null
+  isBrief,
+  asked,
+}: ColumnsStepProps & {
+  readonly asked: Pick<Asked, 'questions' | 'isReady'> & {
+    readonly before: readonly AnsweredBefore[]
+  }
+}): ReactElement | null {
+  const open = openIn(asked)
+  const shown = isBrief ? open : asked.questions.map((_, at) => at)
+  if (shown.length === 0) return null
   return (
     <section className="import-questions">
-      <p>{t('import_asks', { n: questions.length })}</p>
-      {questions.map(({ doubt, marked }, at) => {
+      <p>{t('import_asks', { n: shown.length })}</p>
+      {shown.map((at) => {
+        const question = asked.questions[at]
+        if (question === undefined) return null
+        const { doubt, marked } = question
         const { title, choices } = inWords(doubt, nameOf, locale)
+        const last = choices.find(({ id }) => id === asked.before[at]?.last)?.label ?? null
         const name = `import-question-${String(at)}`
         const isOpen = isPressed && marked === null
         return (
@@ -261,6 +330,7 @@ function Questions({
             className={isOpen ? 'paste-question paste-open' : 'paste-question'}
           >
             <legend>{title}</legend>
+            {open.includes(at) ? <LastTime {...{ t, answer: last }} /> : null}
             <div className="paste-choices">
               {choices.map(({ id, label, help }) => (
                 <label key={id} className="paste-choice">

@@ -408,8 +408,8 @@ describe('the window of an upload', () => {
     }, 5000)
     act(() => root?.unmount())
     await open(server, rows, { resume: server.run() ?? undefined })
+    // Its columns are known, and not asked about again.
     await give()
-    await press('Karşılaştır')
     expect(said()).toContain(lost)
     expect(button('50 kaydı yaz').disabled).toBe(false)
   })
@@ -519,5 +519,120 @@ describe('an upload in the list of the last operations', () => {
     await settle()
     expect(server.run()?.status).toBe('stopped')
     expect(renew).toHaveBeenCalledOnce()
+  })
+})
+
+describe('a file that was here before (8-5)', () => {
+  const HEAD: Rows[number] = ['Forest', 'Tree no', 'Planted', 'Tall', 'Kind']
+  /** The first upload of it, with the one column that is not known by its name. */
+  const before = async (server: FakeServer, head: Rows[number] = HEAD): Promise<void> => {
+    await open(server, [head, ...trees(2)])
+    await give()
+    await pick('Tall: programdaki sütun', 'height')
+    await press('Karşılaştır')
+    expect(title()).toBe('Karşılaştırma')
+    act(() => root?.unmount())
+  }
+  const tables = (): readonly (readonly string[])[] =>
+    [...dialog().querySelectorAll('.import-mapping')].map((table) =>
+      [...table.querySelectorAll('tbody th')].map((one) => one.textContent),
+    )
+
+  it('goes to the comparison at once, says by which mapping, and lets the person correct it', async () => {
+    const server = fakeServer()
+    await before(server)
+    await open(server, [HEAD, ...trees(3)])
+    await give()
+    expect(title()).toBe('Karşılaştırma')
+    expect(said()).toContain('Bu dosya tanındı: trees.xlsx.')
+    await press('Eşlemeyi düzelt')
+    expect(title()).toBe('Hangi sütun nereye yazılsın?')
+    expect(document.activeElement).toBe(dialog().querySelector('h2'))
+    expect(tables()).toEqual([HEAD])
+    await pick('Tall: programdaki sütun', '-')
+    await press('Karşılaştır')
+    expect(title()).toBe('Karşılaştırma')
+    expect([...server.kept.values()][0]?.document.columns[3]).toMatchObject({
+      ...{ name: 'Tall', path: null, origin: 'person' },
+    })
+  })
+
+  it('shows only the new column, and all of them when asked', async () => {
+    const server = fakeServer()
+    await before(server)
+    await open(server, [[...HEAD, 'Bark'], ...trees(2).map((row) => [...row, 'x'])])
+    await give()
+    expect(title()).toBe('Hangi sütun nereye yazılsın?')
+    expect(said()).toContain('Dosyada 1 yeni sütun ya da yazım var.')
+    expect(tables()).toEqual([['Bark']])
+    await press('Eşlemeyi düzelt')
+    expect(tables()).toEqual([[...HEAD, 'Bark']])
+    expect(document.activeElement).toBe(dialog().querySelector('h2'))
+    await press('Karşılaştır')
+    expect(title()).toBe('Karşılaştırma')
+  })
+
+  it('asks about a heading that comes twice, with the answer of the last time beside it, not chosen', async () => {
+    const server = fakeServer()
+    const head = [...HEADINGS, 'Report no', 'Report no']
+    const rows: Rows = [head, ...trees(2).map((row) => [...row, 'R-1', 'R-2'])]
+    await open(server, rows)
+    await give()
+    const twice = (): readonly HTMLSelectElement[] => [
+      ...dialog().querySelectorAll<HTMLSelectElement>('.import-asked select'),
+    ]
+    const answer = async (at: number, value: string): Promise<void> => {
+      const box = twice()[at]
+      if (box === undefined) throw new Error('not asked')
+      act(() => {
+        box.value = value
+        box.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await settle()
+    }
+    await answer(0, 'north.report')
+    await answer(1, 'south.report')
+    await press('Karşılaştır')
+    act(() => root?.unmount())
+    await open(server, rows)
+    await give()
+    expect(twice().map(({ value }) => value)).toEqual(['', ''])
+    expect(said()).toContain('Geçen sefer: North, Report no')
+    expect(said()).toContain('Geçen sefer: South, Report no')
+    await press('Karşılaştır')
+    expect(said()).toContain('Birden çok kez geçen her başlığın yerini seçin.')
+    await answer(0, 'south.report')
+    await answer(1, 'north.report')
+    await press('Karşılaştır')
+    expect(title()).toBe('Karşılaştırma')
+  })
+
+  it('lets the person choose where several mappings have its headings', async () => {
+    const server = fakeServer()
+    await before(server)
+    const [one] = [...server.kept.values()]
+    if (one === undefined) throw new Error('nothing kept')
+    server.kept.set('other', { ...one, id: 'other', name: 'other.xlsx' })
+    await open(server, [HEAD, ...trees(2)])
+    await give()
+    expect(said()).toContain('Bu başlıklarla birden çok eşleme saklı.')
+    expect(tables()).toEqual([])
+    await press('Karşılaştır')
+    expect(said()).toContain('Önce bu dosyanın eşlemesini seçin.')
+    const name = [...dialog().querySelectorAll('button')].find(({ textContent }) =>
+      textContent.startsWith('other.xlsx, son kullanım:'),
+    )?.textContent
+    await press(name ?? '')
+    expect(title()).toBe('Karşılaştırma')
+    expect(said()).toContain('Bu dosya tanındı: other.xlsx.')
+  })
+
+  it('goes on where the mapping is not kept, and says so', async () => {
+    const server = fakeServer({ trouble: (what) => (what === 'keep' ? 'forbidden' : null) })
+    await toCompared(server, [HEADINGS, ...trees(2)])
+    expect(title()).toBe('Karşılaştırma')
+    expect(said()).toContain('Eşleme saklanamadı. Yükleme sürer')
+    await press('2 kaydı yaz')
+    expect(title()).toBe('Yükleme bitti')
   })
 })

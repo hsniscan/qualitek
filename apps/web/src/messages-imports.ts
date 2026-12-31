@@ -67,6 +67,17 @@ export const importsTr = {
   import_column_n: '{n}. sütun',
   import_twice:
     'Bu başlıklar birden çok kez geçiyor. Her birinin yerini ilk değerlerine bakıp onaylayın.',
+  import_known: 'Bu dosya tanındı: {name}.',
+  import_known_edit: 'Eşlemeyi düzelt',
+  import_known_news: 'Dosyada {n} yeni sütun ya da yazım var.',
+  import_known_several: 'Bu başlıklarla birden çok eşleme saklı. Bu dosya hangisiyle eşlensin?',
+  import_known_one: '{name}, son kullanım: {date}',
+  import_known_none: 'Hiçbiri, yeniden eşleyeceğim',
+  import_known_choose: 'Önce bu dosyanın eşlemesini seçin.',
+  import_last_time: 'Geçen sefer: {answer}',
+  import_again_open: 'Geçen seferki yeri artık olmayan sütun var. Yeniden seçin.',
+  import_mapping_lost: 'Eşleme saklanamadı. Yükleme sürer; sonraki yüklemede yeniden sorulabilir.',
+  import_mapping_help: 'Bir kez eşleyin, sonraki yüklemede yeniden sorulmaz.',
   import_twice_open: 'Birden çok kez geçen her başlığın yerini seçin.',
   import_elsewhere:
     'Bu başlıklar dosyada başka bir üst başlığın altında duruyor. Her birinin yerini ilk değerlerine bakıp seçin.',
@@ -336,6 +347,19 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_column_n: 'Column {n}',
   import_twice:
     'These headings appear more than once. Check the first values and confirm where each one goes.',
+  import_known: 'This file was recognised: {name}.',
+  import_known_edit: 'Edit the matching',
+  import_known_news: 'The file has {n} new columns or spellings.',
+  import_known_several:
+    'More than one matching is kept for these headings. Which one is this file matched with?',
+  import_known_one: '{name}, last used: {date}',
+  import_known_none: 'None of them, I will match it again',
+  import_known_choose: 'First choose the matching of this file.',
+  import_last_time: 'Last time: {answer}',
+  import_again_open: 'A column went to a place that is not there any more. Choose again.',
+  import_mapping_lost:
+    'The matching could not be kept. The upload goes on; you may be asked again the next time.',
+  import_mapping_help: 'Match it once; you will not be asked again.',
   import_twice_open: 'Choose where each heading that appears more than once goes.',
   import_elsewhere:
     'In the file these headings stand under another upper heading. Check the first values and choose where each one goes.',
