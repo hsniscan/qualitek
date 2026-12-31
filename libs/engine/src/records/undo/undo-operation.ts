@@ -7,6 +7,7 @@ import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import { findOperation, MOST_UNDONE } from '../../access/operation-list.ts'
 import { inProject } from '../../access/sql-parts.ts'
+import { mayReplace } from '../../access/replace.ts'
 import type { PeopleLevel } from '../../access/types.ts'
 import { readLinkedBy } from '../read/linkers.ts'
 import { openOperation } from '../write/operation.ts'
@@ -17,10 +18,10 @@ import { restarting } from '../write/restart.ts'
 import { clockIn } from '../write/write-records.ts'
 import { writeRows } from '../write/write-rows.ts'
 import type { RecordWriter } from '../write/writer.ts'
-import { writeChange } from '../model/change-path.ts'
+import { isTextChange, rolePathOf, writeChange } from '../model/change-path.ts'
 import type { Clock } from '../model/clock.ts'
 import { changesOfOperation } from './changes.ts'
-import type { PartOfOperation, Undone } from './changes.ts'
+import type { Change, PartOfOperation, Undone } from './changes.ts'
 import { readMembers } from './members.ts'
 import { planRecords } from './plan-records.ts'
 import { planWork } from './plan-work.ts'
@@ -155,27 +156,40 @@ async function stayingFrom(
   return { why, byOthers: new Set([...since.byOthers, ...further]) }
 }
 
-/** Of an upload: the changes nobody has written over since, and the places somebody has. */
+/**
+ * The changes nobody has written over since, and the places somebody has: those stay. Asked of all of an upload; of any
+ * other operation only where somebody takes back their own value and may not replace one that stands there: it is theirs
+ * until another operation writes there, whatever value that leaves (decision 0034 §7).
+ */
 async function untilNow(
   tx: ScopedDb,
   writer: RecordWriter,
-  { own, part }: ToUndo,
+  { own, part, actorId }: ToUndo,
   records: readonly Undone[],
 ): Promise<{
   readonly records: readonly Undone[]
   readonly over: ReadonlyMap<string, readonly Skip[]>
 }> {
-  if (part === null) return { records, over: new Map() }
-  const changed = records.filter(({ kind }) => kind === 'changed')
+  const { access, userId } = writer
+  const isAsked =
+    ({ type }: Undone) =>
+    ({ now, path, place }: Change): boolean =>
+      part !== null || (now !== null && !isTextChange(place) && !mayReplace(access, type, path))
+  // of somebody else's operation the rights have asked it already, for all of it (rights.ts)
+  const changed =
+    part === null && actorId !== userId
+      ? []
+      : records.filter((one) => one.kind === 'changed' && one.changes.some(isAsked(one)))
+  if (changed.length === 0) return { records, over: new Map() }
   const isOver = await writtenSince(tx, writer, { own, records: changed })
   const over = new Map<string, readonly Skip[]>()
   const left = records.map((record): Undone => {
     if (record.kind !== 'changed') return record
-    const gone = record.changes.filter((change) => isOver(record.id, change))
+    const gone = record.changes.filter(isAsked(record)).filter((one) => isOver(record.id, one))
     if (gone.length === 0) return record
     over.set(
       record.id,
-      gone.map(({ path, place }) => skip('changed', path, writeChange(place).item)),
+      gone.map(({ path, place }) => skip('changed', rolePathOf({ path }), writeChange(place).item)),
     )
     return { ...record, changes: record.changes.filter((change) => !gone.includes(change)) }
   })
@@ -227,7 +241,9 @@ function told(
 ): readonly SkippedRecord[] {
   return [...Map.groupBy(skipped, ({ code }) => code)].flatMap(([code, all]) => {
     const places = all.flatMap(({ place }) => place ?? [])
-    const fields = places.filter(({ path }) => sees(path))
+    // a value and the text it took the place of are one place
+    const byName = new Map(places.map((place) => [`${place.path} ${place.item ?? ''}`, place]))
+    const fields = [...byName.values()].filter(({ path }) => sees(path))
     // only fields that are closed to the person, which the engine had written: that there is one is not told
     const isHidden = places.length === all.length && fields.length === 0
     const whole = all.some((one) => one.whole === true)
