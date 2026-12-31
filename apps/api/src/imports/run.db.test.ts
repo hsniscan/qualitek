@@ -106,9 +106,12 @@ it('is opened, written, given again and undone in the words of the page', async 
     ...{ status: 400, code: 'validation_failed' },
   })
 
-  const bytes = JSON.stringify(chunk(builder, [weld(1), weld(2)]))
+  const unfit = { ...weld(2), texts: { wps: 'WPS-09' } }
+  const bytes = JSON.stringify(chunk(builder, [weld(1), unfit]))
   const first = chunkSchema.parse((await ask(builder, `${run}/chunks/1`, bytes)).data)
-  expect(first).toMatchObject({ part: 1, replayed: false, refused: [], run: { opened: 2 } })
+  expect(first).toMatchObject({
+    ...{ part: 1, replayed: false, refused: [], kept: [], run: { opened: 2, texts: 1 } },
+  })
   const again = chunkSchema.parse((await ask(builder, `${run}/chunks/1`, bytes)).data)
   expect(again).toEqual({ ...first, replayed: true })
   // the same rows in other bytes are another body
