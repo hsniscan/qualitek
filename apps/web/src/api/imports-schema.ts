@@ -171,3 +171,32 @@ export const opensSchema = z.object({
   ),
 })
 export type OpensAnswer = z.infer<typeof opensSchema>
+const origin = z.enum(['person', 'name', 'suggested'])
+/** Where the columns of a file went, and what was answered of it (decision 0034 §6). */
+export const mappingDocumentSchema = z.object({
+  form: z.literal(1),
+  header_rows: z.union([z.literal(1), z.literal(2)]),
+  columns: z.array(
+    z.object({
+      ...{ group: text, name: text, nth: count },
+      ...{ left: orNull, left_gap: told, right: orNull, right_gap: told },
+      ...{ path: orNull, place: orNull, origin },
+    }),
+  ),
+  values: z.array(z.object({ path: text, text, to: z.json(), origin })),
+  answers: z.array(z.object({ path: text, question: text, seen: text, answer: text, origin })),
+  fixes: z.array(
+    z.object({
+      moves: z.array(z.object({ from: text, to: text })),
+      choices: z.nullable(z.array(text)),
+      ...{ answer: text, origin },
+    }),
+  ),
+})
+export type MappingDocument = z.infer<typeof mappingDocumentSchema>
+export const savedMappingSchema = z.object({
+  ...{ id: text, name: text, sheetName: orNull, headerHash: text, usedAt: text, version: count },
+  document: mappingDocumentSchema,
+})
+export type SavedMapping = z.infer<typeof savedMappingSchema>
+export const savedMappingsSchema = z.object({ mappings: z.array(savedMappingSchema) })

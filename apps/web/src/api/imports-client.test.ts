@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type * as engine from '../../../../libs/engine/src/index.ts'
 import { createApiClient } from './api-client.ts'
-import { createImportsClient, type RunRequest } from './imports-client.ts'
+import { createImportsClient, type KeepMappingRequest, type RunRequest } from './imports-client.ts'
 
 const RUN = {
   ...{ id: 'r', type: 'tree', status: 'writing', isStale: false, lastPart: 0, nextUndo: null },
@@ -44,6 +44,32 @@ describe('the requests of an upload', () => {
     expect([2, 6, 7].map((at) => sent[at]?.body)).toEqual([
       ...['{ "rows": [] }', '{"rows" : []}', '{"opens" : []}'],
     ])
+  })
+
+  it('read and keep the mappings of a type', async () => {
+    const sent: Sent[] = []
+    const { person, ...said } = {
+      ...{ person: 'me', name: 'a.xlsx', sheetName: null, headerHash: 'h', version: null },
+      document: {
+        ...{ form: 1 as const, header_rows: 1 as const },
+        ...{ columns: [], values: [], answers: [], fixes: [] },
+      },
+    }
+    const mapping = { ...said, id: 'm', usedAt: '2026-12-31T09:00:00Z', version: 1 }
+    const fetchFn = ((url: string, init: RequestInit) => {
+      sent.push({ url, method: init.method, body: init.body })
+      const data = init.method === 'PUT' ? mapping : { mappings: [mapping] }
+      return Promise.resolve(Response.json({ success: true, data, error: null }))
+    }) as typeof fetch
+    const client = createImportsClient(createApiClient({ fetchFn }))
+    const asked: KeepMappingRequest = { person, ...said }
+    expect(await client.mappings('p', 'tree')).toEqual({ ok: true, data: { mappings: [mapping] } })
+    expect(await client.keepMapping('p', 'tree', 'm', asked)).toEqual({ ok: true, data: mapping })
+    expect(sent.map(({ method, url }) => `${String(method)} ${url}`)).toEqual([
+      'GET /api/projects/p/records/tree/import/mappings',
+      'PUT /api/projects/p/records/tree/import/mappings/m',
+    ])
+    expect(JSON.parse(String(sent[1]?.body))).toEqual(asked)
   })
 
   it('open an upload with what the engine reads', () => {

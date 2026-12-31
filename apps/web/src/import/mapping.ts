@@ -12,10 +12,11 @@ import {
 import { keyState, mapColumn, type KeyState, type Mapping } from '../grid/paste/mapping.ts'
 import { shownText } from './file-cell.ts'
 import type { SheetRow } from './read/contract.ts'
+import type { Recalled } from './mapping-recall.ts'
 import type { ImportTarget } from './targets.ts'
 
-// Which column of the file goes where, as the person leaves it (decision 0034 §6). Nothing is kept from one upload to
-// the next yet (8-5), so a heading that the file has twice is asked about every time.
+// Which column of the file goes where, as the person leaves it (decision 0034 §6). By the headings alone one that the
+// file has twice is asked about every time; what an earlier upload says of it is laid over this (mapping-recall.ts).
 
 const NOT_UNDER_OWN = { why: 'under_another' } as const
 
@@ -41,6 +42,8 @@ export interface ImportMapping {
   readonly elsewhere: readonly boolean[]
   readonly notInSheet: readonly string[]
   readonly answers: Answers
+  /** What an earlier upload said; not there: nothing. */
+  readonly recalled?: Recalled
 }
 
 const texts = (rows: readonly SheetRow[], width: number): readonly (readonly string[])[] =>
@@ -75,15 +78,22 @@ function twiceIn(headings: readonly Heading[]): readonly boolean[] {
   return names.map((name) => name !== '' && (count.get(name)?.length ?? 0) > 1)
 }
 
+export function headingsAt(
+  rows: readonly SheetRow[],
+  width: number,
+  { first, rows: count }: HeadingPlace,
+): readonly Heading[] {
+  const block = texts(rows.slice(first, first + count), width)
+  return headingsOf(block, count) ?? Array.from({ length: width }, () => ({ name: '', above: '' }))
+}
+
 export function mapHeadings(
   rows: readonly SheetRow[],
   width: number,
   place: HeadingPlace,
   targets: readonly ImportTarget[],
 ): ImportMapping {
-  const block = texts(rows.slice(place.first, place.first + place.rows), width)
-  const headings =
-    headingsOf(block, place.rows) ?? Array.from({ length: width }, () => ({ name: '', above: '' }))
+  const headings = headingsAt(rows, width, place)
   const twice = twiceIn(headings)
   // With the heading over it first: "Report no" is in the table as often as it is in the file.
   const full = matchHeadings(
@@ -151,14 +161,17 @@ export function sayColumn(
 
 export interface MappingReady {
   readonly key: KeyState
-  /** Columns that are asked about (`twice`, `elsewhere`) and of which nobody has said anything yet. */
+  /** Columns that are asked about (`twice`, `elsewhere`, `again`) and of which nobody has said anything yet. */
   readonly open: readonly number[]
   readonly isReady: boolean
 }
 export function readyOf(state: ImportMapping, targets: readonly ImportTarget[]): MappingReady {
   const key = keyState(state.mapping, targets, state.notInSheet)
   const open = state.twice.flatMap((is, at) =>
-    (is || state.elsewhere[at] === true) && state.said[at] !== true ? [at] : [],
+    (is || state.elsewhere[at] === true || state.recalled?.again[at] === true) &&
+    state.said[at] !== true
+      ? [at]
+      : [],
   )
   return { key, open, isReady: key.kind === 'ready' && open.length === 0 }
 }

@@ -9,6 +9,7 @@ import {
   IMPORT_CODES,
   IMPORT_ROW_CODES,
   importRunSchema,
+  mappingDocumentSchema,
   undoCheckSchema,
   undoSchema,
 } from './imports-schema.ts'
@@ -46,6 +47,9 @@ describe('the contract of an upload', () => {
     expectTypeOf<z.infer<typeof undoSchema>>().branded.toEqualTypeOf<Answer<engine.UndoResponse>>()
     expectTypeOf<z.infer<typeof compareSchema>>().branded.toEqualTypeOf<
       Answer<engine.CompareResponse>
+    >()
+    expectTypeOf<z.infer<typeof mappingDocumentSchema>>().branded.toEqualTypeOf<
+      Read<engine.MappingDocument>
     >()
   })
 
@@ -100,6 +104,21 @@ describe('the contract of an upload', () => {
         { ...compared, is: 'refused', code: 'closed', fields: [] },
       ],
     }
+    const mapping: engine.MappingDocument = {
+      ...{ form: 1, header_rows: 2 },
+      columns: [
+        {
+          ...{ group: 'North', name: 'Day', nth: 0, left: 'Box', left_gap: 1 },
+          ...{ right: null, right_gap: null, path: 'day', place: null, origin: 'person' },
+        },
+      ],
+      values: [{ path: 'box', text: 'B', to: 'x', origin: 'person' }],
+      answers: [{ path: 'day', question: 'q', seen: 's', answer: 'a', origin: 'suggested' }],
+      fixes: [
+        { moves: [{ from: 'a', to: 'b' }], choices: ['b'], answer: 'move', origin: 'person' },
+      ],
+    }
+    expect(mappingDocumentSchema.parse(mapping)).toEqual(mapping)
     expect(importRunSchema.parse(run)).toEqual(run)
     expect(chunkSchema.parse(chunk)).toEqual(chunk)
     expect(undoSchema.parse(undone)).toEqual(undone)

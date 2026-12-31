@@ -5,6 +5,7 @@ import type { ImportRunView } from '../api/imports-schema.ts'
 import type { Group } from './groups.ts'
 import type { HeadingPlace } from './mapping.ts'
 import type { OpenPart, OpenRowView, OpenSaid, OpenView } from './open-work.ts'
+import { createMappingKeeper } from './mapping-keeper.ts'
 import { ReadRefusal, type RefusalCode, type SheetInfo } from './read/contract.ts'
 import { comesAgain, repeated, wait as waitFor, type Wait } from './repeat.ts'
 import type {
@@ -67,6 +68,8 @@ export interface ImportState {
   readonly sheets: readonly SheetInfo[]
   readonly sheet: number | null
   readonly mapping: MappingView | null
+  /** The mapping could not be kept for the next upload. This one goes on. */
+  readonly isMappingLost: boolean
   readonly questions: QuestionsView | null
   /** What the file names and the program does not have; null: nothing that can be opened from here. */
   readonly opens: OpenView | null
@@ -95,7 +98,8 @@ export interface SessionOptions {
 
 const FIRST: ImportState = {
   ...{ phase: 'choose', reason: null, fileName: null, sheets: [], sheet: null },
-  ...{ mapping: null, questions: null, opens: null, compared: null, written: null },
+  ...{ mapping: null, isMappingLost: false, questions: null, opens: null },
+  ...{ compared: null, written: null },
   ...{ progress: null, run: null, undo: null },
 }
 
@@ -116,6 +120,8 @@ export interface ImportSession {
   /** `path` null: the column goes nowhere, and the person said so. */
   setColumn(at: number, path: string | null): Promise<void>
   setPartMissing(path: string, isMissing: boolean): Promise<void>
+  /** Several mappings have these headings: one of them, or null for none. */
+  useMapping(id: string | null): Promise<void>
   /** From the mapping to the questions; with none, `isReady` is true at once. */
   toQuestions(): Promise<void>
   answer(question: number, choice: string): Promise<void>
@@ -179,6 +185,19 @@ export function createImportSession({
   /** The part whose answer has not come yet. */
   let sent: { readonly part: number; readonly text: string } | null = null
   let stop = new AbortController()
+  /** Of `runId`: the same opening says the same. */
+  let mappingId: { readonly id: string | null } | null = null
+  const keeper = createMappingKeeper({
+    ...{ client, projectId, person, type: setup.table.recordType, newId },
+    onTold: (isMappingLost) => {
+      if (state.isMappingLost !== isMappingLost) set({ isMappingLost })
+    },
+  })
+  const keepMapping = (): Promise<string | null> => {
+    const { sheets, sheet, fileName } = state
+    const sheetName = sheet === null ? null : (sheets[sheet]?.name ?? null)
+    return keeper.keep(held(), { name: fileName ?? '.xlsx', sheetName })
+  }
   const listeners = new Set<() => void>()
 
   const set = (change: Partial<ImportState>): void => {
@@ -212,11 +231,21 @@ export function createImportSession({
   // --------------------------------------------------------------------------- the file
   const openSheet = async (sheet: number): Promise<void> => {
     set({ phase: 'reading', reason: null, sheet, progress: { done: 0, total: null } })
-    const mapping = await held().readSheet(sheet, (done) => {
+    const saved = keeper.load()
+    const read = await held().readSheet(sheet, (done) => {
       if (state.phase === 'reading') set({ progress: { done, total: null } })
     })
-    if (mapping.isTooLong) throw new ReadRefusal('too_many_rows')
-    set({ ...{ phase: 'mapping', mapping, progress: null }, questions: null, compared: null })
+    if (read.isTooLong) throw new ReadRefusal('too_many_rows')
+    await mapped(await held().recognise(await saved))
+  }
+  /** Nothing of the columns is asked where the file is known: then the next page is the next that asks something. */
+  const mapped = async (mapping: MappingView): Promise<void> => {
+    const questions = mapping.known?.goesOn === true ? await held().questions() : null
+    const phase = questions === null ? 'mapping' : 'questions'
+    const next = { mapping, questions, compared: null, reason: null, progress: null }
+    // The page of the questions is not shown for a moment when there are none.
+    set(questions?.isReady === true ? next : { ...next, phase })
+    if (questions?.isReady === true) await compareAll()
   }
   const chooseFile = (file: File): Promise<void> =>
     act(['choose', 'refused', 'sheets', 'mapping', 'questions', 'compared'], async () => {
@@ -227,6 +256,7 @@ export function createImportSession({
       const opened = await work.openFile(file, setup)
       hash = opened.hash
       runId = newId()
+      mappingId = null
       if (before !== undefined && before.fileHash !== hash) {
         work.close()
         set({ phase: 'refused', reason: 'other_file' })
@@ -347,6 +377,8 @@ export function createImportSession({
   const compareAll = async (reason: Reason | null = null): Promise<void> => {
     isOutdated = false
     set({ reason })
+    // Not waited for, and nothing hangs on it.
+    if (!hasWritten) void keepMapping()
     const { rows } = await held().startCompare(before !== undefined)
     await compareRest(rows)
   }
@@ -389,16 +421,27 @@ export function createImportSession({
   /** The upload as the server has it; null: it was not opened, and the reason is said. */
   async function opened(): Promise<ImportRunView | null> {
     if (state.run !== null) return state.run
+    // With what was chosen after the comparison.
+    mappingId ??= { id: await keepMapping() }
     const { recordType: type } = setup.table
-    const asked = {
-      ...{ person, type, importId: setup.entry.id, mappingId: null },
+    const of = {
+      ...{ person, type, importId: setup.entry.id },
       ...{ fileName: state.fileName ?? '.xlsx', fileHash: hash },
       fileRows: state.mapping?.dataRows ?? 0,
     }
-    let answer = await repeated(() => client.openRun(projectId, runId, asked), wait)
+    const open = (): ReturnType<ImportsClient['openRun']> => {
+      const asked = { ...of, mappingId: mappingId?.id ?? null }
+      return repeated(() => client.openRun(projectId, runId, asked), wait)
+    }
+    let answer = await open()
+    if (!answer.ok && answer.error.code === 'validation_failed' && mappingId.id !== null) {
+      // The mapping is not this person's any more: the upload is opened without its name.
+      mappingId = { id: null }
+      answer = await open()
+    }
     if (!answer.ok && answer.error.code === 'run_taken') {
       runId = newId()
-      answer = await repeated(() => client.openRun(projectId, runId, asked), wait)
+      answer = await open()
     }
     if (!answer.ok) {
       // No upload and no row: the comparison still stands.
@@ -551,7 +594,15 @@ export function createImportSession({
     chooseFile,
     chooseSheet: (sheet: number) =>
       act(['sheets', 'mapping', 'questions', 'compared'], () => openSheet(sheet)),
-    setHeading: (place: HeadingPlace) => remap((one) => one.setHeading(place)),
+    setHeading: (place: HeadingPlace) =>
+      remap(async (one) => {
+        await one.setHeading(place)
+        return one.recognise(null, place)
+      }),
+    useMapping: (id: string | null) =>
+      act(['mapping'], async () => {
+        await mapped(await held().useMapping(id))
+      }),
     setColumn: (at: number, path: string | null) => remap((one) => one.setColumn(at, path)),
     setPartMissing: (path: string, isMissing: boolean) =>
       remap((one) => one.setPartMissing(path, isMissing)),

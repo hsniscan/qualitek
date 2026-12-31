@@ -5,11 +5,15 @@ import {
   compareSchema,
   importRunSchema,
   opensSchema,
+  savedMappingSchema,
+  savedMappingsSchema,
   undoCheckSchema,
   undoSchema,
   type CompareAnswer,
   type ImportRunView,
   type OpensAnswer,
+  type MappingDocument,
+  type SavedMapping,
 } from './imports-schema.ts'
 import { LONG_REQUEST_TIMEOUT_MS } from './records-client.ts'
 import type { z } from 'zod/mini'
@@ -25,6 +29,15 @@ export interface RunRequest {
   readonly fileName: string
   readonly fileHash: string
   readonly fileRows: number
+}
+export interface KeepMappingRequest {
+  readonly person: string
+  readonly name: string
+  readonly sheetName: string | null
+  readonly headerHash: string
+  /** Null: a new one, whose id the page made. */
+  readonly version: number | null
+  readonly document: MappingDocument
 }
 export type ChunkResponse = z.infer<typeof chunkSchema>
 export type UndoCheckResponse = z.infer<typeof undoCheckSchema>
@@ -66,6 +79,17 @@ export interface ImportsClient {
     text: string,
     signal?: AbortSignal,
   ): Promise<ApiResult<OpensAnswer>>
+  /** Where the columns of earlier files went, the one used last first. */
+  mappings(
+    projectId: string,
+    type: string,
+  ): Promise<ApiResult<{ readonly mappings: readonly SavedMapping[] }>>
+  keepMapping(
+    projectId: string,
+    type: string,
+    mappingId: string,
+    asked: KeepMappingRequest,
+  ): Promise<ApiResult<SavedMapping>>
 }
 
 export function createImportsClient(api: ApiClient): ImportsClient {
@@ -74,6 +98,8 @@ export function createImportsClient(api: ApiClient): ImportsClient {
     `${project(projectId)}/imports/${encodeURIComponent(runId)}`
   const ofType = (projectId: string, type: string): string =>
     `${project(projectId)}/records/${encodeURIComponent(type)}/import`
+  const mappings = (projectId: string, type: string): string =>
+    `${ofType(projectId, type)}/mappings`
   const long = { timeoutMs: LONG_REQUEST_TIMEOUT_MS }
   return {
     openRun: (projectId, runId, asked) =>
@@ -103,5 +129,14 @@ export function createImportsClient(api: ApiClient): ImportsClient {
         ...{ ...long, raw },
         ...(signal === undefined ? {} : { signal }),
       }),
+    mappings: (projectId, type) =>
+      api.request('GET', mappings(projectId, type), savedMappingsSchema),
+    keepMapping: (projectId, type, mappingId, asked) =>
+      api.request(
+        'PUT',
+        `${mappings(projectId, type)}/${encodeURIComponent(mappingId)}`,
+        savedMappingSchema,
+        asked,
+      ),
   }
 }

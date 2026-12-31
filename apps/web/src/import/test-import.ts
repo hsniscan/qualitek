@@ -1,6 +1,11 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { ImportsClient, RunRequest } from '../api/imports-client.ts'
-import type { CompareAnswer, ImportRunView, OpensAnswer } from '../api/imports-schema.ts'
+import type {
+  CompareAnswer,
+  ImportRunView,
+  OpensAnswer,
+  SavedMapping,
+} from '../api/imports-schema.ts'
 import type { TableColumn, TableOption } from '../api/views-client.ts'
 import type { ImportEntry } from './entry.ts'
 import type { CellValue, SheetRow } from './read/contract.ts'
@@ -226,6 +231,7 @@ export function fakeServer({
   const parts: Part[] = []
   const texts: string[] = []
   const asked: string[] = []
+  const kept = new Map<string, SavedMapping>()
   let run: ImportRunView | null = null
   let opening: RunRequest | null = null
   const fail = (code: ErrorCode): ApiResult<never> => ({
@@ -421,7 +427,28 @@ export function fakeServer({
     return answer
   }
 
+  /** Not in `asked`, which is about the rows. */
+  const ofMappings = <T>(what: string, act: () => ApiResult<T>): Promise<ApiResult<T>> => {
+    const wrong = trouble(what, 0)
+    if (wrong === 'lost') act()
+    if (wrong === 'lost' || wrong === 'cut') return Promise.resolve(fail('network_error'))
+    // As it comes over the network: nothing in it is the page's own.
+    return Promise.resolve(wrong === null ? structuredClone(act()) : fail(wrong))
+  }
   const client: ImportsClient = {
+    mappings: () => ofMappings('mappings', () => ok({ mappings: [...kept.values()].toReversed() })),
+    keepMapping: (_, _type, id, { version, name, sheetName, headerHash, document }) =>
+      ofMappings('keep', () => {
+        const rest = { name, sheetName, headerHash, document }
+        const there = kept.get(id)
+        const isSame =
+          there !== undefined && JSON.stringify(there.document) === JSON.stringify(rest.document)
+        if (!isSame && (there?.version ?? null) !== version) return fail('version_conflict')
+        const now = { ...rest, id, usedAt: '2026-12-31T09:00:00Z' }
+        kept.delete(id)
+        kept.set(id, { ...now, version: isSame ? there.version : (version ?? 0) + 1 })
+        return ok(kept.get(id) as SavedMapping)
+      }),
     openRun: (_, id, request) =>
       send('open', 0, () => {
         if (run !== null && run.id !== id) return fail('run_taken')
@@ -514,7 +541,8 @@ export function fakeServer({
       }),
   }
   return {
-    ...{ client, trees, things, texts, asked, parts, opensAsked },
+    ...{ client, trees, things, texts, asked, parts, opensAsked, kept },
+    opening: () => opening,
     run: () => run,
     put: (id, type, title, on = null) => {
       things.set(id, { id, type, title, on, data: {} })
@@ -562,6 +590,9 @@ export interface FakeServer {
   readonly texts: readonly string[]
   readonly asked: readonly string[]
   readonly parts: readonly Part[]
+  /** The mappings, the one used last at the end. */
+  readonly kept: Map<string, SavedMapping>
+  readonly opening: () => RunRequest | null
   readonly run: () => ImportRunView | null
   readonly plant: (id: string, data: Record<string, unknown>) => void
   /** Somebody else writes. */
@@ -608,6 +639,8 @@ export function sessionOf(
   /** As far as the comparison, with nothing to answer. */
   const toCompared = async (): Promise<void> => {
     await session.chooseFile(FILE)
+    // A file that is known goes there by itself.
+    if (session.state().phase === 'compared') return
     await session.toQuestions()
     await session.compare()
   }
