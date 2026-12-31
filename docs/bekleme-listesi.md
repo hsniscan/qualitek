@@ -219,3 +219,5 @@
 | Metni boşaltıp aynı istekte ölçütü değiştirince kural değeri hemen yazar, olağan değerde yazmaz (`fill-records.ts`, `isSaid`) | 8-1f'nin denetimi, 31 Aralık 2026 (karar 0034 §4a, §7): seyrek, veri kaybı yok |
 | Göç 0045'in açıklaması "satırlar kilit altında yeniden okunmaz" diyor; göç tek işlemde çalıştığı için `validate` kilit altında okur (2 milyon geçmiş satırında 2,7 sn). Ya söz düzelsin ya da göç bölünsün | 8-1f'nin denetimi, 31 Aralık 2026 (karar 0034 §4a, §7): ölçüldü, kısa |
 | `GET /records/:type/texts` (yükleme sonrası "tanımsız" listesi) yazılmadı | 8-1f raporu, 31 Aralık 2026 (sözleşme §6): 8-1g'den önce ayrı küçük parça |
+| Yüklemede boş metin `too_long` koduyla reddedilir, neden yanlış söylenir | 8-1f'nin yeniden denetimi, 31 Aralık 2026 (karar 0034 §4a): ekran boş hücreyi `texts` içine koymaz |
+| `replace_by` taşıyan bağın yalnız ek alanı değiştirilip geri yazılırsa, taşeronun geri alması bağı kaldırabilir | 8-1f'nin yeniden denetimi, 31 Aralık 2026: koddan okundu, denenmedi; pakette böyle alan yok |
