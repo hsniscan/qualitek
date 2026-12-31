@@ -41,7 +41,13 @@ const recordsOf = (server: FakeServer): RecordsClient =>
     options: () =>
       Promise.resolve({
         ok: true,
-        data: { options: [{ id: BEATRICE, label: 'Beatrice' }], hasMore: false },
+        data: {
+          options: [
+            { id: BEATRICE, label: 'Beatrice' },
+            { id: 'keeper-3', label: 'Clara' },
+          ],
+          hasMore: false,
+        },
       }),
   }) as unknown as RecordsClient
 
@@ -251,6 +257,48 @@ describe('the window of an upload', () => {
     expect([...server.trees.values()][0]?.data).toMatchObject({
       ...{ kind: 'pine', 'north.report': 'N-1' },
     })
+  })
+
+  it('takes no answer before it is confirmed, keeps it on the screen, and goes on to the next question', async () => {
+    const server = fakeServer({
+      several: (path) => (path === 'keepers[0]' ? [BEATRICE, 'keeper-3'] : []),
+    })
+    await toCompared(server, [
+      ['Forest', 'Tree no', 'Kind', 'Keeper 1', 'Owner'],
+      ['F-1', 'T1', 'Oak', 'Ann', 'North Co'],
+      ['F-1', 'T2', null, 'Ann', 'South Co'],
+    ])
+    const north = 'Keeper 1 tr sütunundaki “Ann”, North Co'
+    const south = 'Keeper 1 tr sütunundaki “Ann”, South Co'
+    const isFocused = (label: string): boolean =>
+      (document.activeElement as HTMLSelectElement | null)?.labels?.[0]?.textContent.startsWith(
+        label,
+      ) === true
+    await pick(north, BEATRICE)
+    expect(said()).toContain('Yazılmayan hücreler (2)')
+    const confirm = [...dialog().querySelectorAll('button')].find(
+      ({ textContent }) => textContent === 'Seçimi onayla',
+    )
+    act(() => {
+      confirm?.click()
+    })
+    await settle()
+    expect(said()).toContain('Yazana kadar değiştirebilirsiniz.')
+    expect(isFocused('1 yeni satırda Kind tr boş')).toBe(true)
+    await pick('1 yeni satırda Kind tr boş', 'Pine')
+    await press('Hepsine yaz')
+    expect(said()).toContain('1 yeni satırda Kind tr boş.')
+    expect(isFocused(south)).toBe(true)
+    await pick(south, 'keeper-3')
+    await press('Seçimi onayla')
+    expect(document.activeElement).toBe(dialog().querySelector('h2'))
+    await pick('1 yeni satırda Kind tr boş', 'Oak')
+    await press('Hepsine yaz')
+    await press('2 kaydı yaz')
+    expect([...server.trees.values()].map(({ data }) => [data.kind, data['keepers[0]']])).toEqual([
+      ['oak', BEATRICE],
+      ['oak', 'keeper-3'],
+    ])
   })
 
   it('says why it stopped half way, and goes on, or is left so', async () => {

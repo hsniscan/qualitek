@@ -386,6 +386,76 @@ describe('what the person ticked', () => {
   })
 })
 
+describe('a text that fits several records', () => {
+  const OWNED = [...HEADINGS, 'Keeper 1', 'Owner']
+  const owned = (n: number, keeper: string, owner: string | null) => [
+    ...['F-1', `T${String(n)}`, null, 1, 'Oak', keeper, owner],
+  ]
+  const keeperOf = (server: ReturnType<typeof fakeServer>): readonly unknown[] =>
+    [...server.trees.values()]
+      .toSorted((a, b) => String(a.data.tree).localeCompare(String(b.data.tree)))
+      .map(({ data }) => data['keepers[0]'])
+
+  it('is asked about once for each company, and the answer may be another one until it is written', async () => {
+    const server = fakeServer({ several: (path) => (path === 'keepers[0]' ? ['k1', 'k2'] : []) })
+    const { session, toCompared } = sessionOf(
+      [
+        OWNED,
+        owned(1, 'Ann', 'North Co'),
+        owned(2, 'Ann', 'South Co'),
+        owned(3, 'ANN', 'south co'),
+        owned(4, 'Ann', null),
+      ],
+      server,
+    )
+    await toCompared()
+    const many = () =>
+      session.state().compared?.many.map(({ company, count, chosen }) => [company, count, chosen])
+    expect(many()).toEqual([
+      ['North Co', 1, null],
+      ['South Co', 2, null],
+      ['', 1, null],
+    ])
+    const keyOf = (at: number): string => session.state().compared?.many[at]?.key ?? ''
+    await session.choose(keyOf(0), 'k1')
+    await session.choose(keyOf(1), 'k1')
+    expect(many()).toEqual([
+      ['North Co', 1, 'k1'],
+      ['South Co', 2, 'k1'],
+      ['', 1, null],
+    ])
+    await session.toQuestions()
+    await session.acceptMarked()
+    await session.compare()
+    expect(many()?.map(([, , chosen]) => chosen)).toEqual(['k1', 'k1', null])
+    await session.choose(keyOf(1), 'k2')
+    expect(session.state().compared?.left).toBe(1)
+    await session.write()
+    expect(keeperOf(server)).toEqual(['k1', 'k2', 'k2', undefined])
+  })
+
+  it('is asked about once for each list of records, and names no company where there is one only', async () => {
+    const server = fakeServer({
+      several: (path, _, row) =>
+        path !== 'keepers[0]' ? [] : row === 2 ? ['a1', 'a2'] : ['b1', 'b2'],
+    })
+    const { session, toCompared } = sessionOf(
+      [OWNED, owned(1, 'Ann', 'North Co'), owned(2, 'Ann', 'North Co')],
+      server,
+    )
+    await toCompared()
+    const [first, second] = session.state().compared?.many ?? []
+    expect([first, second]).toMatchObject([
+      { ids: ['a1', 'a2'], company: null },
+      { ids: ['b1', 'b2'], company: null },
+    ])
+    await session.choose(second?.key ?? '', 'b1')
+    await session.choose(first?.key ?? '', 'a2')
+    await session.write()
+    expect(keeperOf(server)).toEqual(['a2', 'b1'])
+  })
+})
+
 describe('undoing', () => {
   it('asks first, says how many stay, and undoes the last part first, also after a break', async () => {
     let isBroken = true

@@ -14,6 +14,8 @@ export interface ImportTarget extends PasteTarget {
   /** Of a place: what it is called now, which the server compares (`place_renamed`). */
   readonly heading: Label | null
   readonly only: 'create' | 'update' | null
+  /** It says whose the record is. */
+  readonly isOwner: boolean
 }
 
 function spotOf({ write }: TableColumn): CellSpot | null {
@@ -44,6 +46,7 @@ export function importTargets(
       spot: spotOf(column),
       heading: column.write?.slot === undefined ? null : column.name,
       only: column.write?.only ?? null,
+      isOwner: column.write?.owner === true,
     }
   })
 }

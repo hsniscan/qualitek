@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactElement, type ReactNode } from 'react'
-import type { ManyAsked } from './sheet-work.ts'
+import type { ManyAsked, RequiredAsked } from './sheet-work.ts'
 import type { Group, OwnRefusal } from './groups.ts'
 import type { ImportSession, ImportState } from './session.ts'
 import type { ComparedView, LeftCell, LinePart, LineView, RowView } from './sheet-work.ts'
@@ -26,6 +26,9 @@ export interface ListProps {
   readonly nameOf: (path: string) => string
   readonly askNames: AskNames
 }
+
+/** `onAnswered`: a question of the comparison has its answer, and the rows were asked about with it. */
+type AskingProps = ListProps & { readonly onAnswered: () => void }
 
 /** The own number of the record first, and where it belongs after it, as in the table. */
 function NumberCell({
@@ -68,7 +71,7 @@ export function CountChips({
 }
 
 /** What the file would do, for the person to tick (decision 0034 §3). */
-export function ComparedStep(props: ListProps): ReactElement {
+export function ComparedStep(props: AskingProps): ReactElement {
   const { t, locale, session, state, compared, nameOf } = props
   const { groups, changes, since } = compared
   const n = (count: number): string => countText(count, locale)
@@ -118,11 +121,11 @@ export function ComparedStep(props: ListProps): ReactElement {
           )}
         </ul>
       </details>
-      {compared.required.map(({ path, count }) => (
-        <Required key={path} {...{ ...props, path, count }} />
+      {compared.required.map((one) => (
+        <Required key={one.path} {...{ ...props, ...one }} />
       ))}
       {compared.many.map((one) => (
-        <Many key={`${one.path} ${one.text}`} {...{ ...props, one }} />
+        <Many key={one.key} {...{ ...props, one }} />
       ))}
       {cells === 0 ? null : (
         <Part title={t('import_differs', { n: n(groups.differs.count) })}>
@@ -503,11 +506,9 @@ export function LeftList(props: ListProps): ReactElement | null {
 }
 
 /** One value for all new rows that have none in a field that has to have one. */
-function Required(
-  props: ListProps & { readonly path: string; readonly count: number },
-): ReactElement | null {
-  const { t, locale, session, table, targets, nameOf, path, count } = props
-  const [text, setText] = useState('')
+function Required(props: AskingProps & RequiredAsked): ReactElement | null {
+  const { t, locale, session, table, targets, nameOf, path, count, given, onAnswered } = props
+  const [text, setText] = useState(given ?? '')
   const [isBad, setIsBad] = useState(false)
   const id = useId()
   const target = targets.find((one) => one.path === path)
@@ -529,12 +530,13 @@ function Required(
   } as const
   return (
     <form
-      className="import-asked"
+      className={given === null ? 'import-asked is-open' : 'import-asked'}
       onSubmit={(event) => {
         event.preventDefault()
         if (text.trim() === '') return
         void session.fillRequired(path, text).then((isTaken) => {
           setIsBad(!isTaken)
+          if (isTaken) onAnswered()
         })
       }}
     >
@@ -571,18 +573,24 @@ function Required(
             })}
           </select>
         )}
-        <button type="submit" className="button-secondary" disabled={text.trim() === ''}>
+        <button
+          type="submit"
+          className="button-secondary"
+          disabled={text.trim() === '' || text === given}
+        >
           {t('import_required_set')}
         </button>
       </div>
       <p id={helpId} className={isBad ? 'import-open' : 'paste-help'}>
-        {isBad ? t('import_required_bad', { name: nameOf(path) }) : t('import_required_help')}
+        {isBad
+          ? t('import_required_bad', { name: nameOf(path) })
+          : t(given === null ? 'import_required_help' : 'import_answered')}
       </p>
     </form>
   )
 }
 
-/** A text that is the number of several records: which of them is meant, wherever it stands in the column. */
+/** A text that is the number of several records: which of them is meant in the rows of one company. */
 function Many({
   t,
   locale,
@@ -590,10 +598,12 @@ function Many({
   targets,
   nameOf,
   askNames,
+  onAnswered,
   one,
-}: ListProps & { readonly one: ManyAsked }): ReactElement {
-  const id = useId()
-  const { path, text, ids, count } = one
+}: AskingProps & { readonly one: ManyAsked }): ReactElement {
+  const fieldId = useId()
+  const { key, path, text, ids, count, company, chosen } = one
+  const [id, setId] = useState(chosen ?? '')
   const field = targets.find((target) => target.path === path)?.spot?.field
   const [names, setNames] = useState<ReadonlyMap<string, string> | null>(null)
   const asked = ids.join(' ')
@@ -608,20 +618,32 @@ function Many({
     }
   }, [askNames, field, asked])
   const hasNone = names?.size === 0
+  const said = { name: nameOf(path), text, n: countText(count, locale) }
+  const owner = targets.find(({ isOwner }) => isOwner)?.path ?? ''
   return (
-    <div className="import-asked">
-      <label htmlFor={id}>
+    <form
+      className={chosen === null ? 'import-asked is-open' : 'import-asked'}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (id !== '') void session.choose(key, id).then(onAnswered)
+      }}
+    >
+      <label htmlFor={fieldId}>
         <strong>
-          {t('import_many', { name: nameOf(path), text, n: countText(count, locale) })}
+          {company === null
+            ? t('import_many', said)
+            : company === ''
+              ? t('import_many_of_none', { ...said, column: nameOf(owner) })
+              : t('import_many_of', { ...said, company })}
         </strong>
       </label>
       <div className="import-answer">
         <select
-          id={id}
-          value=""
-          disabled={names === null || hasNone}
+          id={fieldId}
+          value={names?.has(id) === true ? id : ''}
+          aria-describedby={`${fieldId}-help`}
           onChange={(event) => {
-            void session.choose(path, text, event.target.value)
+            setId(event.target.value)
           }}
         >
           <option value="" disabled>
@@ -638,8 +660,15 @@ function Many({
             )
           })}
         </select>
+        <button type="submit" className="button-secondary" disabled={id === '' || id === chosen}>
+          {t('import_many_set')}
+        </button>
       </div>
-      <p className="paste-help">{t(hasNone ? 'import_many_names' : 'import_required_help')}</p>
-    </div>
+      <p id={`${fieldId}-help`} className="paste-help">
+        {t(
+          hasNone ? 'import_many_names' : chosen === null ? 'import_many_help' : 'import_answered',
+        )}
+      </p>
+    </form>
   )
 }

@@ -99,12 +99,20 @@ export interface LeftCell {
 export interface RequiredAsked {
   readonly path: string
   readonly count: number
+  /** The answer so far: another one may be given until it is written. */
+  readonly given: string | null
 }
+/** Asked once for each text, company and list of records. */
 export interface ManyAsked {
+  readonly key: string
   readonly path: string
   readonly text: string
   readonly ids: readonly string[]
   readonly count: number
+  /** Whose the rows are, as the file has it; empty: it does not say. Null: all rows are of one company. */
+  readonly company: string | null
+  /** The answer so far, as of `given`. */
+  readonly chosen: string | null
 }
 export interface ComparedView {
   readonly groups: Readonly<Record<Group, { readonly count: number; readonly ticked: number }>>
@@ -164,6 +172,13 @@ export interface WrittenView {
   readonly refused: ChunkResponse['refused']
 }
 
+interface Question extends Omit<ManyAsked, 'count' | 'company' | 'chosen'> {
+  /** Folded, or the id of the company; null: the text itself is that of a company. */
+  readonly of: string | null
+  readonly company: string
+  readonly rows: Set<number>
+  chosen: string | null
+}
 interface Mapped extends PastedColumn {
   readonly fileColumn: number
   readonly target: ImportTarget
@@ -213,11 +228,13 @@ const wasTold = (answer: RowAnswer, path: string): boolean =>
   (Object.hasOwn(answer.texts, path) ||
     [...answer.many, ...answer.kept].some((one) => one.path === path) ||
     (answer.is === 'differs' && answer.locked.includes(path)))
+/** Fields a new record would be without. */
+const requiredIn = (answer: RowAnswer): readonly string[] =>
+  answer.is === 'refused' && answer.code === 'required' ? answer.fields.map(({ path }) => path) : []
 const isSameChange = (one: ChangedCell, other: ChangedCell): boolean =>
   one.changedSince === other.changedSince &&
   JSON.stringify([one.now, one.next]) === JSON.stringify([other.now, other.next])
 const tickName = (of: string, path = ''): string => `${of} ${path}`
-const textAndPath = (path: string, text: string): string => `${path}\t${foldKey(visible(text))}`
 
 export class SheetWork {
   readonly #open: typeof openWorkbook
@@ -245,9 +262,12 @@ export class SheetWork {
   #areTicksLost = false
   /** How many cells of a row are not written; worked out once. */
   #leftCounts: (number | undefined)[] = []
-  #fills = new Map<string, FileCell>()
+  /** By path, what is written into the empty cells of new rows. */
+  #fills = new Map<string, { readonly cell: FileCell; readonly text: string }>()
   #filled = new Map<number, Set<string>>()
-  #chosen = new Map<string, string>()
+  #questions = new Map<string, Question>()
+  /** By row and path, the record the person chose. */
+  #picked = new Map<number, Map<string, string>>()
   #toWrite: readonly number[] = []
   #at = 0
   #writing: readonly number[] = []
@@ -438,7 +458,7 @@ export class SheetWork {
   }
 
   #fill(column: Mapped): readonly Read[] {
-    const cell = this.#fills.get(column.path)
+    const cell = this.#fills.get(column.path)?.cell
     if (cell === undefined) return []
     return [{ column, cell, text: cell.kind === 'lookup' ? cell.text : '' }]
   }
@@ -454,7 +474,8 @@ export class SheetWork {
     this.#isShown = false
     this.#fills.clear()
     this.#filled.clear()
-    this.#chosen.clear()
+    this.#questions.clear()
+    this.#picked.clear()
     this.#toWrite = []
   }
 
@@ -474,6 +495,10 @@ export class SheetWork {
     this.#answers = Array.from({ length: this.#data.length })
     this.#leftCounts = []
     this.#ticks = new Map()
+    // Each is asked about as the file has it, and gets the answer once more: the records may be other ones by now.
+    this.#filled.clear()
+    this.#picked.clear()
+    for (const { rows } of this.#questions.values()) rows.clear()
     this.#sameNumbers()
     this.#queue = this.#answers.flatMap((answer, index) => (answer === undefined ? [index] : []))
     return { rows: this.#queue.length }
@@ -533,10 +558,10 @@ export class SheetWork {
     for (const index of this.#queue) {
       if (sent.length >= Math.min(most, MOST.records)) break
       const cells: Record<string, unknown> = {}
-      for (const { column, cell, text } of this.#cells(index)) {
+      for (const { column, cell } of this.#cells(index)) {
         const { path } = column
         if (cell.kind === 'lookup') {
-          const id = this.#chosen.get(textAndPath(path, text))
+          const id = this.#picked.get(index)?.get(path)
           cells[path] = id === undefined ? { ref: cell.text } : { value: id }
         } else if (cell.kind === 'value') cells[path] = { value: cell.value }
       }
@@ -558,12 +583,51 @@ export class SheetWork {
     const isOwn = this.#sent.every((index, i) => answers[i]?.row === this.#data[index]?.number)
     if (answers.length !== this.#sent.length || !isOwn)
       throw new Error('the answer is about other rows')
+    this.#queue = this.#queue.slice(this.#sent.length)
     this.#sent.forEach((index, i) => {
       const answer = answers[i]
-      if (answer !== undefined) this.#put(index, this.#judged(index, answer))
+      if (answer === undefined) return
+      const judged = this.#judged(index, answer)
+      this.#question(index, judged)
+      if (this.#isAnswered(index, judged)) this.#queue.push(index)
+      else this.#put(index, judged)
     })
-    this.#queue = this.#queue.slice(this.#sent.length)
     this.#sent = []
+  }
+  #question(index: number, answer: RowAnswer): void {
+    if (answer.is === 'own' || answer.many.length === 0) return
+    const owner = this.#targets.find(({ isOwner }) => isOwner)?.path
+    const company = this.#cells(index).find(({ column: { path } }) => path === owner)?.text ?? ''
+    const id = owner === undefined ? undefined : answer.links[owner]
+    for (const { path, text, ids } of answer.many) {
+      const of = path === owner ? null : (id ?? foldKey(visible(company)))
+      const key = JSON.stringify([path, foldKey(visible(text)), of, ids.toSorted()])
+      const one = this.#questions.get(key)
+      if (one !== undefined) one.rows.add(index)
+      else
+        this.#questions.set(key, {
+          ...{ key, path, text, ids, of, company: visible(company) },
+          ...{ rows: new Set([index]), chosen: null },
+        })
+    }
+  }
+  /** Whether what the server asks of the row was answered already: then it is asked about with that. */
+  #isAnswered(index: number, answer: RowAnswer): boolean {
+    if (answer.is === 'own') return false
+    let isNews = false
+    const picked = this.#picked.get(index) ?? new Map<string, string>()
+    for (const { path, rows, chosen } of this.#questions.values()) {
+      if (chosen === null || !rows.has(index) || picked.has(path)) continue
+      this.#picked.set(index, picked.set(path, chosen))
+      isNews = true
+    }
+    const filled = this.#filled.get(index) ?? new Set<string>()
+    for (const path of requiredIn(answer)) {
+      if (!this.#fills.has(path) || filled.has(path)) continue
+      this.#filled.set(index, filled.add(path))
+      isNews = true
+    }
+    return isNews
   }
   /** A new record that would be without a field it needs, because what the file has there is not written. */
   #judged(index: number, answer: CompareAnswer): RowAnswer {
@@ -651,7 +715,9 @@ export class SheetWork {
     >()
     let since = 0
     const required = new Map<string, number>()
-    const many = new Map<string, ManyAsked>()
+    const needs = (path: string): unknown => required.set(path, (required.get(path) ?? 0) + 1)
+    const companies = new Set<string | null>()
+    const owner = this.#targets.find(({ isOwner }) => isOwner)?.path
     let left = 0
     this.#answers.forEach((answer, index) => {
       if (answer === undefined) return
@@ -675,17 +741,27 @@ export class SheetWork {
           changes.set(name, one)
         }
       }
-      if (answer.is === 'refused' && answer.code === 'required')
-        for (const { path } of answer.fields) required.set(path, (required.get(path) ?? 0) + 1)
-      for (const one of answer.is === 'own' ? [] : answer.many) {
-        const name = textAndPath(one.path, one.text)
-        many.set(name, { ...one, count: (many.get(name)?.count ?? 0) + 1 })
-      }
+      for (const path of this.#filled.get(index) ?? []) needs(path)
+      if (answer.is === 'own') return
+      for (const path of requiredIn(answer))
+        if (this.#filled.get(index)?.has(path) !== true) needs(path)
+      if (owner !== undefined) companies.add(answer.links[owner] ?? '')
     })
+    const asked = [...this.#questions.values()].filter(({ rows }) => rows.size > 0)
+    for (const { of } of asked) if (of !== null) companies.add(of)
     return {
-      ...{ groups, since, left, many: [...many.values()] },
+      ...{ groups, since, left },
+      many: asked.map(({ key, path, text, ids, rows, chosen, of, company }) => ({
+        ...{ key, path, text, ids, chosen, count: rows.size },
+        company: of === null || companies.size < 2 ? null : company,
+      })),
       changes: [...changes.values()],
-      required: [...required].map(([path, count]) => ({ path, count })),
+      required: this.#targets.flatMap(({ path }) => {
+        const count = required.get(path)
+        return count === undefined
+          ? []
+          : [{ path, count, given: this.#fills.get(path)?.text ?? null }]
+      }),
       toWrite: GROUPS.reduce((sum, group) => sum + groups[group].ticked, 0),
       ticksLost: this.#areTicksLost,
     }
@@ -700,31 +776,32 @@ export class SheetWork {
     const reading = asked.doubts.readings[path] ?? UNREAD
     const cell = readPasted(text, column, reading, { nothing: null }, this.#context().context)
     if (cell.kind !== 'value' && cell.kind !== 'lookup') return false
-    this.#fills.set(path, cell)
+    this.#fills.set(path, { cell, text })
     this.#again((answer, index) => {
       const isAsked =
-        answer.is === 'refused' &&
-        answer.code === 'required' &&
-        answer.fields.some((field) => field.path === path)
+        requiredIn(answer).includes(path) || this.#filled.get(index)?.has(path) === true
       if (isAsked) this.#filled.set(index, new Set([...(this.#filled.get(index) ?? []), path]))
       return isAsked
     })
     return true
   }
-  /** Which of several records a text means, wherever it stands in the column. */
-  choose(path: string, text: string, id: string): void {
-    const name = textAndPath(path, text)
-    this.#chosen.set(name, id)
-    this.#again(
-      (answer) =>
-        answer.is !== 'own' && answer.many.some((one) => textAndPath(one.path, one.text) === name),
-    )
+  /** Which of several records a text means, in the rows the question is about (`ManyAsked.key`). */
+  choose(key: string, id: string): void {
+    const one = this.#questions.get(key)
+    if (one?.ids.includes(id) !== true) return
+    one.chosen = id
+    // The other links of the row may be other ones with it: they are found, and asked about, once more.
+    for (const index of one.rows) this.#picked.set(index, new Map([[one.path, id]]))
+    this.#again((_, index) => one.rows.has(index))
   }
   /** These rows are asked about once more; the others keep their answers. */
   #again(isMeant: (answer: RowAnswer, index: number) => boolean): void {
     this.#answers.forEach((answer, index) => {
       if (answer === undefined || !isMeant(answer, index)) return
       if (!this.#before.has(index)) this.#before.set(index, answer)
+      const picked = this.#picked.get(index)
+      for (const { path, rows } of this.#questions.values())
+        if (picked?.has(path) !== true) rows.delete(index)
       this.#put(index, undefined)
       this.#queue.push(index)
     })
@@ -946,13 +1023,11 @@ export class SheetWork {
     if (answer?.is !== 'new' && answer?.is !== 'binned')
       throw new Error('the row is not to be written')
     const { links, texts } = answer
-    const cells = this.#cells(index).flatMap(({ column: { path, target }, cell, text }) => {
+    const cells = this.#cells(index).flatMap(({ column: { path, target }, cell }) => {
       if (target.only === 'update' || Object.hasOwn(texts, path)) return []
       if (cell.kind === 'value') return spotValue(path, cell.value, true)
       const id =
-        cell.kind === 'lookup'
-          ? (links[path] ?? this.#chosen.get(textAndPath(path, text)))
-          : undefined
+        cell.kind === 'lookup' ? (links[path] ?? this.#picked.get(index)?.get(path)) : undefined
       return id === undefined ? [] : spotValue(path, id, true)
     })
     const values = changesOf(cells)

@@ -122,6 +122,13 @@ export const importsTr = {
   import_required_set: 'Hepsine yaz',
   import_required_bad: 'Bu değer {name} sütununa uymuyor.',
   import_many: '{name} sütunundaki “{text}” birden çok kayda uyuyor ({n} satır). Hangisi?',
+  import_many_of:
+    '{name} sütunundaki “{text}”, {company} satırlarında birden çok kayda uyuyor ({n} satır). Hangisi?',
+  import_many_of_none:
+    '{name} sütunundaki “{text}”, {column} sütunu boş olan satırlarda birden çok kayda uyuyor ({n} satır). Hangisi?',
+  import_many_set: 'Seçimi onayla',
+  import_many_help: 'Cevap vermezseniz bu hücreler yazılmaz.',
+  import_answered: 'Cevabınız uygulandı. Yazana kadar değiştirebilirsiniz.',
   import_many_names: 'Kayıtların adı okunamadı.',
   import_columns_seen: 'Sütunların ilk değerleri',
   import_back: 'Geri dön',
@@ -338,6 +345,13 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_required_set: 'Set for all',
   import_required_bad: 'This value does not fit the column {name}.',
   import_many: '“{text}” in the column {name} fits several records ({n} rows). Which one?',
+  import_many_of:
+    '“{text}” in the column {name} fits several records in the rows of {company} ({n} rows). Which one?',
+  import_many_of_none:
+    '“{text}” in the column {name} fits several records in the rows where {column} is empty ({n} rows). Which one?',
+  import_many_set: 'Confirm the choice',
+  import_many_help: 'Without an answer these cells are not written.',
+  import_answered: 'Your answer is applied. You can change it until it is written.',
   import_many_names: 'The names of the records could not be read.',
   import_columns_seen: 'First values of the columns',
   import_back: 'Back',

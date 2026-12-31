@@ -1,6 +1,6 @@
 # Karar 0034: Excel dosyası yükleme (İş 8)
 
-Durum: tarif (31 Aralık 2026). Tasarımı iki kez denetlendi (ikincisi yalnız düzeltilen yerler), bulgular ve proje sahibinin son kararları işlendi; üçüncü tur açılmaz. Proje sahibinin 190 ile 210 arasındaki kararlarını uygular (`docs/acik-kararlar.md`). Tipler, hata kodları ve dosyaların sahibi: `0034-ek-sozlesme.md` (aşağıda "sözleşme"). Dokuz ekranın taslağı onaylandı. Karar 0005 §8'i ve karar 0027'nin "bir yapıştırma = bir istek" kuralını dosya için değiştirir; 0027'nin okuma, soru ve numara kuralları (§2, §3, §5, §6) geçerlidir ve burada yinelenmez.
+Durum: tarif (31 Aralık 2026). Tasarımı iki kez denetlendi (ikincisi yalnız düzeltilen yerler), bulgular ve proje sahibinin son kararları işlendi; üçüncü tur açılmaz. Proje sahibinin 190 ile 210 arasındaki kararlarını ve 213. kararı uygular (`docs/acik-kararlar.md`). Tipler, hata kodları ve dosyaların sahibi: `0034-ek-sozlesme.md` (aşağıda "sözleşme"). Dokuz ekranın taslağı onaylandı. Karar 0005 §8'i ve karar 0027'nin "bir yapıştırma = bir istek" kuralını dosya için değiştirir; 0027'nin okuma, soru ve numara kuralları (§2, §3, §5, §6) geçerlidir ve burada yinelenmez.
 
 ## Bağlam
 
@@ -86,6 +86,7 @@ Yüklemenin geri alınması yinelenmez (Ctrl+Y yoktur): dosya yeniden yüklenir.
 - **Dosya içi yineleme yazmadan önce, bütün dosyada** aranır: önce katlanmış numarayla, sonra bulunan kayda göre (iki yazım aynı kaydı bulabilir). Her hücresi aynı satırlar bir kez yazılır; farklıysa **hiçbiri** yazılmaz.
 - **Okunamayan hücre.** Numaranın parçasında satır yazılmaz. Başka yerde hücredeki yazı uymayan metin olarak yazılır (§4a). Excel hatası (`#N/A`) da böyledir: hatanın adı uymayan metin olarak yazılır, hücre kırmızı görünür ve "Uymayanlar"da durur (onaylı taslak 9). Sonucu saklı olmayan formülün yazacak metni yoktur: hücre yazılmaz, satırı ve sütunuyla listelenir.
 - **Zorunlu alan boşsa** (Weld type) dosya başına bir kez sorulur: "38 yeni satırda {alan} boş. Hepsine ne yazılsın?" Cevaplanmazsa o satırlar yazılmaz ve listelenir. Doluysa ama tanınmıyorsa (`BWX`) satır yazılır, yazı kırmızı durur.
+- **Birden çok kayda uyan bağ firma başına sorulur** (213. karar): yazı, satırın firması ve aday listesi aynı olan satırlar tek sorudur. Firmayı tablonun "kaydın sahibi" alanı söyler (`write.owner`); dosyada tek firma varsa adı yazılmaz. Seçim ayrı düğmeyle onaylanır ve "Hepsine ne yazılsın?" cevabı gibi yazana kadar değiştirilebilir.
 - **Farklı olanlar** hücre hücre, işaretli gelir. "Boşken dolacaklar" tek satırda toplanır. Eski numarayla bulunan, karışabilen, çöpte olan ve "bu yükleme yazdı, sonra değişti" satırları ayrı gruplardadır, **işaretsiz** gelir. Her eşlenen sütunun ilk üç değeri karşılaştırmanın üstünde açılabilir: kayan sütun orada görülür.
 
 ### 4. Programda olmayanlar

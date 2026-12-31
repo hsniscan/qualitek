@@ -266,13 +266,18 @@ describe('the groups', () => {
       { ...base, row: 2, is: 'same', id: 'a', version: 1, key: 'k' },
       { ...base, row: 3, is: 'refused', code: 'required', fields },
     ])
-    expect(work.settle().required).toEqual([{ path: 'kind', count: 1 }])
+    expect(work.settle().required).toEqual([{ path: 'kind', count: 1, given: null }])
     expect(work.fillRequired('kind', 'palm')).toBe(false)
     expect(work.fillRequired('kind', 'Pine')).toBe(true)
     expect(asked(work)).toMatchObject([{ row: 3, cells: { kind: { value: 'pine' } } }])
     work.compared([isNew(3, { links: { forest: 'f' } })])
-    expect(work.settle().toWrite).toBe(1)
+    expect(work.settle()).toMatchObject({
+      ...{ toWrite: 1, required: [{ path: 'kind', count: 1, given: 'Pine' }] },
+    })
     expect(sent(work)[0]?.values).toEqual({ forest: { id: 'f' }, tree: 'T2', kind: 'pine' })
+    // It may be another one until it is written.
+    expect(work.fillRequired('kind', 'Oak')).toBe(true)
+    expect(asked(work)).toMatchObject([{ row: 3, cells: { kind: { value: 'oak' } } }])
   })
 
   it('writes the record the person chose of several that have the number', async () => {
@@ -284,12 +289,13 @@ describe('the groups', () => {
     asked(work)
     const many = [{ path: 'keepers[0]', text: 'Ann', ids: ['k1', 'k2'] }]
     work.compared([isNew(2, { links: { forest: 'f' }, many })])
-    expect(work.settle().many).toEqual([{ ...many[0], count: 1 }])
+    const [question] = work.settle().many
+    expect(question).toMatchObject({ ...many[0], count: 1, company: null, chosen: null })
     expect(work.leftCells(0, 1)).toMatchObject([{ code: 'many' }])
-    work.choose('keepers[0]', 'Ann', 'k2')
+    work.choose(question?.key ?? '', 'k2')
     expect(asked(work)[0]?.cells['keepers[0]']).toEqual({ value: 'k2' })
     work.compared([isNew(2, { links: { forest: 'f' } })])
-    expect(work.settle().left).toBe(0)
+    expect(work.settle()).toMatchObject({ left: 0, many: [{ count: 1, chosen: 'k2' }] })
     expect(sent(work)[0]?.values).toMatchObject({ keepers: { set: [{ slot: 0, id: 'k2' }] } })
   })
 })
