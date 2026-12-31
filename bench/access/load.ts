@@ -210,23 +210,36 @@ const pathOf = (fields: readonly string[], n: string): string =>
   `(array[${fields.map(quoted).join(', ')}])[1 + (${n}) % ${String(fields.length)}]`
 
 /**
+ * What operation n is, in every five hundred: 5 changes in bulk, 2 undoings (one of a change in bulk, one of an ordinary
+ * one) and about 490 ordinary changes. That is a guess at a site where cells are typed all day and a table is changed at
+ * once now and then; no real project was counted. The import is the one that loadHistory gives 5,000 welds.
+ */
+const KIND = `case when n % 200 = 0 then 'membership' when n % 5000 = 1 then 'definition_change'
+  when n = ${String(OPERATIONS - 9)} then 'import' when n % 100 = 50 then 'bulk_edit' when n % 250 = 125 then 'revert'
+  else 'edit' end`
+/** What a revert undoes: 350 is a change in bulk, 124 an ordinary one. Every other operation stands for itself. */
+const UNDONE = `case n % 500 when 375 then n - 25 when 125 then n - 1 else n end`
+const historyId = (n: string): string =>
+  `('0190a000-' || substr(lpad(to_hex(${n}), 12, '0'), 1, 4) || '-7000-8000-' || lpad(to_hex(${n}), 12, '0'))::uuid`
+
+/**
  * Operation n changes twenty records, now and then a report or an isometric. The welds of subOld stand only in the
  * first tenth, those of subIdle and subFew in none. The tenth newest operation is an import of 5,000 welds, five
- * fields each, so it stands on the first page of everybody who sees one of them.
+ * fields each, so it stands on the first page of everybody who sees one of them. An undoing
+ * changes the records of what it undoes.
  */
 async function loadHistory(client: Client, at: Loaded, version: string, user: string): Promise<void> {
   await client.query(`
-    insert into operation (id, account_id, project_id, kind, actor_id, created_by, definition_version_id)
-    select ('0190a000-' || substr(lpad(to_hex(n), 12, '0'), 1, 4) || '-7000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
-           '${at.accountId}', '${at.projectId}',
-           case when n % 200 = 0 then 'membership' when n % 5000 = 1 then 'definition_change' else 'bulk_edit' end,
-           '${user}', '${user}', case when n % 200 <> 0 and n % 5000 <> 1 then '${version}'::uuid end
+    insert into operation (id, account_id, project_id, kind, actor_id, created_by, definition_version_id,
+                           reverts_operation_id)
+    select ${historyId('n')}, '${at.accountId}', '${at.projectId}', ${KIND},
+           '${user}', '${user}', case when n % 200 <> 0 and n % 5000 <> 1 then '${version}'::uuid end,
+           case when ${KIND} = 'revert' then ${historyId(UNDONE)} end
       from generate_series(1, ${String(OPERATIONS)}) n`)
   const old = `n <= ${String(OPERATIONS / 10)}`
   await client.query(`
     insert into record_change (account_id, project_id, operation_id, record_id, record_type, path, old_value, new_value, created_by)
-    select '${at.accountId}', '${at.projectId}',
-           ('0190a000-' || substr(lpad(to_hex(n), 12, '0'), 1, 4) || '-7000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+    select '${at.accountId}', '${at.projectId}', ${historyId('made')},
            case when j = 1 and n % 10 = 0 then pg_temp.rid('n', 1 + pg_temp.pick(n, 70, 5000))
                 when j = 2 and n % 10 = 0 then pg_temp.rid('i', 1 + pg_temp.pick(n, 71, 5000))
                 when ${old} and j <= 4 then pg_temp.rid('w', 21 + pg_temp.pick(n * 100 + j, 72, 5000))
@@ -235,8 +248,9 @@ async function loadHistory(client: Client, at: Loaded, version: string, user: st
            case when j = 1 and n % 10 = 0 then ${pathOf(REPORT_FIELDS, 'n')}
                 when j = 2 and n % 10 = 0 then ${pathOf(ISO_FIELDS, 'n')} else ${pathOf(WELD_FIELDS, 'j')} end,
            to_jsonb('old' || j), to_jsonb('new' || n), '${user}'
-      from generate_series(1, ${String(OPERATIONS)}) n, generate_series(1, ${String(CHANGES_PER_OPERATION)}) j
-     where n % 200 <> 0 and n % 5000 <> 1`)
+      from (select n as made, ${UNDONE} as n from generate_series(1, ${String(OPERATIONS)}) n
+             where n % 200 <> 0 and n % 5000 <> 1) o,
+           generate_series(1, ${String(CHANGES_PER_OPERATION)}) j`)
   await client.query(`
     insert into record_change (account_id, project_id, operation_id, record_id, record_type, path, new_value, created_by)
     select '${at.accountId}', '${at.projectId}',
