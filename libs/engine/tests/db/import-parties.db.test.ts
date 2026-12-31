@@ -119,7 +119,9 @@ it('stays open and says so when who undoes it may not manage companies; the undo
 it('is not there for the comparison once it is closed, by name and by id', async () => {
   const run = await up.open(boss)
   const id = await company(boss, run)
-  const ask = async (owner: { readonly ref: string } | { readonly value: string }) => {
+  const ask = async (
+    owner: { readonly ref: string } | { readonly value: string },
+  ): Promise<unknown> => {
     const rows = [{ row: 1, as: null, cells: { crate_no: { value: 'C-9' }, owner } }]
     const file = { importId: 'crates', runId: null, opens: [], standIn: {}, rows }
     const said = await db.write(at, boss, (tx, writer) =>
