@@ -5,22 +5,11 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
+import { readOnce } from './read-once.ts'
 
 export interface SlotField {
   readonly type: string
   readonly field: string
-}
-
-/**
- * Both tables are read once and put together. Of a project whose records have just been written, as the demo project, the
- * database believes that there are hardly any, and would look through all of its records again for every link: six seconds
- * for 3,000 records. Only for this one statement.
- */
-async function readOnce<T>(tx: ScopedDb, work: () => Promise<T>): Promise<T> {
-  await sql`select set_config('enable_nestloop', 'off', true)`.execute(tx)
-  const found = await work()
-  await sql`select set_config('enable_nestloop', 'on', true)`.execute(tx)
-  return found
 }
 
 /** In how many records that are not in the bin each of the first `places` places is filled, by its number. */

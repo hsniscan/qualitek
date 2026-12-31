@@ -161,6 +161,24 @@ describe('the places of a link', () => {
     expect(own.placed).toHaveLength(1)
   })
 
+  it('does not touch a place that came under the number of another meanwhile', async () => {
+    const own = await atPlaces()
+    own.run.writePlaces((draft) => ({ ...type(0, 'label', 'Usta 7')(draft), removed: 2 }))
+    own.placings.push(no('definition_changed'))
+    const name = { tr: 'Tamir, Usta 9', en: 'Repair, Hand 9' }
+    const other = PLACE_ITEMS.map((one) => (one.place === 2 ? { ...one, name } : one))
+    own.pages.push(yes(placesPage(other)))
+    own.run.next()
+    await settle()
+    const { stage, said, places } = own.run.seen()
+    expect({ stage, said }).toEqual({
+      stage: 'places',
+      said: { is: 'place_lost', names: ['Gece, Usta 1'] },
+    })
+    expect(places?.draft).toMatchObject({ removed: null, names: { 0: { label: 'Usta 7' } } })
+    expect(own.placed).toHaveLength(1)
+  })
+
   it('does not go without a question once something was changed', async () => {
     const { run } = await atPlaces()
     expect(isKept(run.seen())).toBe(false)
