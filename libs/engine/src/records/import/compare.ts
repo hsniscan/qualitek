@@ -12,7 +12,9 @@ import type { RecordGrant } from '../../access/grant.ts'
 import { checkWrite } from '../model/check.ts'
 import { clockAt } from '../model/clock.ts'
 import type { Clock } from '../model/clock.ts'
+import type { FieldError } from '../model/errors.ts'
 import { ownField } from '../model/paths.ts'
+import type { Answers } from '../model/settle.ts'
 import { textPlace } from '../model/texts.ts'
 import type { RecordModel } from '../model/types.ts'
 import { clockOf } from '../read/list-records.ts'
@@ -126,6 +128,12 @@ function rawOf(model: RecordModel, values: ReadonlyMap<string, JsonValue>): Json
   return raw
 }
 
+/** What the rows point at was looked for before, and is answered on its own. */
+const yes = (): boolean => true
+const YES: Answers = {
+  ...{ party: yes, user: yes, link: yes, stands: yes, max: yes, once: yes, kept: yes },
+}
+
 /** A row that is no record yet; `code` null: it may be opened. */
 function checkNew(
   { access }: RecordWriter,
@@ -165,16 +173,16 @@ function checkNew(
   )
   const id = '00000000-0000-4000-8000-000000000000'
   const checked = checkWrite({ model, id, raw: rawOf(model, values), now: null, sees, clock })
-  const errors = checked.ok
-    ? []
-    : checked.errors.filter(
-        ({ code, path, item }) => code !== 'required' || !filled.has(`${path} ${item ?? ''}`),
-      )
-  if (errors.length > 0) {
-    const fields = errors.map(({ path, code }) => ({ path, code }))
+  const refusedFor = (errors: readonly FieldError[]): ReturnType<typeof checkNew> | null => {
+    const fields = errors
+      .filter(({ code, path, item }) => code !== 'required' || !filled.has(`${path} ${item ?? ''}`))
+      .map(({ path, code }) => ({ path, code }))
+    if (fields.length === 0) return null
     const isOnlyEmpty = fields.every(({ code }) => code === 'required')
     return { code: isOnlyEmpty ? 'required' : 'validation_failed', fields, texts, kept }
   }
+  const early = checked.ok ? null : refusedFor(checked.errors)
+  if (early !== null) return early
   const asked = Object.fromEntries(
     [...values, ...Object.keys(texts).map((path) => [path, null] as const)].map(([path, value]) => [
       ownField(model, path)?.field.path ?? path,
@@ -182,7 +190,12 @@ function checkNew(
     ]),
   )
   const rights = checkCreate(access, model.id, asked)
-  if (rights.ok) return { code: null, fields: [], texts, kept }
+  if (rights.ok) {
+    // Whose it is, is only known now: the writer gives a record a company where the rights are for one alone.
+    const settled = checked.ok ? checked.open.settled({ rights, answers: YES }) : null
+    const late = settled === null || settled.ok ? null : refusedFor(settled.errors)
+    return late ?? { code: null, fields: [], texts, kept }
+  }
   if (!('fields' in rights)) return { code: 'no_create', fields: [], texts, kept }
   const fields = rights.fields.map(({ path, code }) => ({ path, code }))
   return { code: 'validation_failed', fields, texts, kept }

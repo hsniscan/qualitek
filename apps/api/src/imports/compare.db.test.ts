@@ -164,6 +164,15 @@ it('says that a row may be written only where one role has the whole of an uploa
   ])
 })
 
+it('says whose the new record is to be where nobody told', async () => {
+  const file = asked(null, cellsOf('W80', { weld_type: { value: 'bw' } }))
+  // who sees every company has to say which; of a subcontractor it is known
+  expect(rowsOf(await send(staff, file))).toMatchObject([
+    { is: 'refused', code: 'required', fields: [{ path: 'company', code: 'required' }] },
+  ])
+  expect(rowsOf(await send(loader, file))).toMatchObject([{ is: 'new' }])
+})
+
 it('says that a result somebody has written stays, unless the role may replace it', async () => {
   const values = { company, iso: { id: isometric }, weld_no: 'W70', weld_type: 'bw' }
   await dataOf(
