@@ -238,3 +238,6 @@
 | Yükleme ekranı: dosya yeniden seçilerek sürdürülürken "işaretler hatırlanmıyor" uyarısı ilk karşılaştırmada çıkıyor, "Geri dön" ve "Karşılaştır"dan sonra kayboluyor | 8-1e'nin yeniden denetimi, 31 Aralık 2026 (karar 0034): işaretler doğru, farklı olanlar kapalı kalıyor |
 | "Son işlemler": 30.000 ayrı ataması olan kişide 862 ms (sınır 750), iki ayrı firma izni olan kişide 1.298 ms (sınır 1.200); öteki herkes sınırın altında | 31 Aralık 2026 ölçümü, 50.000 işlem; eski liste de aşıyor (907 ve 1.429 ms) |
 | "Son işlemler"de deneme projesinin açılışta yüklenen örnek verisi sekiz "Toplu değişiklik" olarak, "Geri al" düğmesiyle görünür: orada görünmesin ya da "Örnek veri" desin | Yerel sitede 31 Aralık 2026 denemesi (karar 0034 §9): yanlışlıkla geri alınırsa "Baştan başlat" örnek veriyi geri getirir |
+| Yükleme `opens`: çöpte aynı numara varsa söylenmiyor, kişi bilmeden ikinci bir isometric açar | 8-4a denetimi, 1 Ocak 2027 (karar 0034 §4) |
+| Yükleme `opens`: `key` ve `values` içindeki büyük harfli kimlik bulunmaz (`link_not_found`); ekran küçük harf üretir | 8-4a denetimi, 1 Ocak 2027 |
+| `update` girişinde açmanın reddi yazma tarafında bağsız bir satırla sınansın (kod doğru, test eksik) | 8-4a denetimi, 1 Ocak 2027 |

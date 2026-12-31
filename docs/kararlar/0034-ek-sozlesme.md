@@ -158,7 +158,7 @@ export interface Similar {
   id: string; key: string
   why: 'spelling' | 'no_part' | 'stand_in'
   /** Toplu onaya girebilir: o kaydın yer tutan bağının numarası yerine geçenin numarasıdır, kendi
-      numarası da aynı yazılmıştır (karar §4, 3). */
+      numarası da aynı yazılmıştır (karar §4, 3). Bu yüklemenin kendi açtığı kayıtta hep false: tek tek sorulur. */
   stoodIn: boolean
   /** Kişi o kaydı, numara parçalarıyla birlikte yazabilir; değilse "Programdakine yaz" çizilmez. */
   canWrite: boolean
