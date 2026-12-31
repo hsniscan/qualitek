@@ -1,21 +1,24 @@
 /**
- * Records a "new" row may already be (decision 0034 §3 and §4, 208): the same number where the stand-in is the same, a
- * number of which the file or the program leaves a part out, or one that is only written in another way. The columns of
- * the file never say whether it is asked: whoever loads the other form of a list first gets no second record either.
+ * Records a "new" row may already be (decision 0034 §3 and §4, 208 and 212): the same number where the stand-in is the
+ * same and one of the two only has it for a holder, a number of which the file or the program leaves a part out, or one
+ * that is only written in another way. The columns of the file never say whether it is asked: whoever loads the other
+ * form of a list first gets no second record either. Two that both name another holder are two, and nothing is asked.
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import { both, existing, inProject, isLive } from '../../access/sql-parts.ts'
-import { writablePaths } from '../../access/write.ts'
+import { checkUpdate } from '../../access/write.ts'
 import { alike, sieveOf } from '../model/alike.ts'
 import { foldKey } from '../model/fold.ts'
+import { shortKey } from '../model/key.ts'
 import type { RecordModel } from '../model/types.ts'
 import { readStanding } from '../write/standing.ts'
 import type { Standing, StandingLink } from '../write/standing.ts'
 import type { RecordWriter } from '../write/writer.ts'
+import { compareCells } from './compare-cells.ts'
 import type { Numbered } from './compare-numbers.ts'
-import type { FileRow } from './compare-rows.ts'
+import type { FileRow, Found } from './compare-rows.ts'
 import type { MayReplace, Similar } from './contract.ts'
 
 export interface Unfound {
@@ -128,7 +131,26 @@ function agreement(
 const targetOf = (standing: Standing, field: string): StandingLink | undefined =>
   standing.links?.find((link) => link.field === field)
 
-/** Whether every part of the number that the file says otherwise may be written. */
+type Pair = readonly [holder: string, by: string]
+/** Whether the record has only the number of the stand-in where the holder is: nobody knew the real one. */
+function holdsStandIn(one: Standing, pair: Pair): boolean {
+  const [holder, by] = pair.map((field) => targetOf(one, field))
+  return (
+    holder?.isSeen === true &&
+    by?.isSeen === true &&
+    foldKey(holder.targetKey) === foldKey(by.targetKey)
+  )
+}
+/** The same stand-in, and the row or the record says no holder of its own. */
+function mayStandIn(row: FileRow, one: Standing, [holder, by]: Pair): boolean {
+  const [ours, theirs] = [row.links.get(by), targetOf(one, by)?.target]
+  if (ours === undefined || ours !== theirs || !one.view.shows(by)) return false
+  const own = row.links.get(holder)
+  if (own === targetOf(one, holder)?.target) return false
+  return own === undefined || row.stoodIn.has(holder) || holdsStandIn(one, [holder, by])
+}
+
+/** Whether every part of the number that the file says otherwise may be written: asked as if the person had chosen it. */
 function mayRenumber(
   writer: RecordWriter,
   model: RecordModel,
@@ -136,13 +158,13 @@ function mayRenumber(
   standing: Standing,
   mayReplace: MayReplace,
 ): boolean {
-  if (standing.targets.update === null) return false
-  const may = new Set(writablePaths(writer.access, model.id, standing.targets.update))
-  return model.key
-    .map(({ field }) => field)
-    .filter((field) => row.cells.has(field) && !row.stoodIn.has(field))
-    .filter((field) => row.links.get(field) !== targetOf(standing, field)?.target)
-    .every((field) => may.has(field) && mayReplace(writer.access, model.id, field))
+  const { update } = standing.targets
+  if (update === null || !checkUpdate(writer.access, model.id, update, {}).ok) return false
+  const inKey = new Set(model.key.map(({ field }) => field))
+  const parts = new Map([...row.cells].filter(([path]) => inKey.has(path)))
+  const beside = { model, standing, mayReplace, byNumber: false }
+  const said = compareCells(writer, { ...row, cells: parts, many: new Map() }, beside)
+  return said.locked.length === 0 && said.wrong.length === 0 && !said.isShut
 }
 
 export interface SimilarAsked {
@@ -150,12 +172,14 @@ export interface SimilarAsked {
   /** Of the definition, whether it works in this file or not. */
   readonly standIn: Readonly<Record<string, string>>
   readonly mayReplace: MayReplace
+  /** What the links of the rows point to. */
+  readonly found: Pick<Found, 'facts' | 'opened'>
 }
 
 export async function findSimilar(
   tx: ScopedDb,
   writer: RecordWriter,
-  { model, standIn, mayReplace }: SimilarAsked,
+  { model, standIn, mayReplace, found }: SimilarAsked,
   rows: readonly Unfound[],
 ): Promise<ReadonlyMap<FileRow, readonly Similar[]>> {
   if (rows.length === 0) return new Map()
@@ -194,23 +218,35 @@ export async function findSimilar(
           ...{ ids: new Map([[model.id, asked]]), links: asked, rows: [] },
         })
 
+  const keyOf = (id: string | undefined): string =>
+    id === undefined ? '' : (found.facts.records.get(id)?.key ?? found.opened.get(id)?.key ?? '')
+  /** Whether both name another part of the number, each on its own holder: then they are two (decision 0027 §3). */
+  const isAnotherPart = (row: FileRow, one: Standing, holder: string): boolean =>
+    model.key.some(({ field, as }) => {
+      if (as === 'value' || field === holder) return false
+      const ours = row.links.get(field)
+      if (as !== 'link') {
+        const theirs = textOf(one.data[field])
+        return ours !== undefined && theirs !== '' && ours !== theirs
+      }
+      const theirs = targetOf(one, field)
+      if (ours === undefined || theirs === undefined || ours === theirs.target) return false
+      const own = shortKey(keyOf(ours), [keyOf(row.links.get(holder))])
+      const other = shortKey(theirs.targetKey, [targetOf(one, holder)?.targetKey ?? ''])
+      return foldKey(own) !== foldKey(other) && !isAlike(own, other)
+    })
+
   const similarTo = (
     row: FileRow,
     one: Standing,
     how: 'equal' | 'alike',
   ): Omit<Similar, 'canWrite'> | null => {
     const { id, key } = one
-    const pair = Object.entries(standIn).find(([, by]) => {
-      const ours = row.links.get(by)
-      return ours !== undefined && one.view.shows(by) && targetOf(one, by)?.target === ours
-    })
-    if (pair !== undefined && how === 'equal') {
-      const [holder, by] = pair.map((field) => targetOf(one, field))
-      const isStoodIn =
-        holder?.isSeen === true &&
-        by?.isSeen === true &&
-        foldKey(holder.targetKey) === foldKey(by.targetKey)
-      return { id, key, why: 'stand_in', stoodIn: isStoodIn }
+    const pair = Object.entries(standIn).find((names) => mayStandIn(row, one, names))
+    if (pair !== undefined) {
+      if (isAnotherPart(row, one, pair[0])) return null
+      // put to the person together with others only where nothing but the holder is another one
+      return { id, key, why: 'stand_in', stoodIn: how === 'equal' && holdsStandIn(one, pair) }
     }
     let isPartLeftOut = false
     for (const { field, as } of model.key) {

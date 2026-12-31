@@ -41,8 +41,12 @@ import type {
 export interface CompareParts {
   readonly importingAccess: ImportingAccess
   readonly mayReplace: MayReplace
-  /** The operation of an upload of this person; null: it has none yet; undefined: there is no such upload. */
-  readonly operationOf: (tx: ScopedDb, runId: string) => Promise<string | null | undefined>
+  /** The operation of an upload of this person into the type; null: none yet; undefined: there is no such upload. */
+  readonly operationOf: (
+    tx: ScopedDb,
+    writer: Pick<RecordWriter, 'at' | 'userId'>,
+    asked: { readonly runId: string; readonly type: string },
+  ) => Promise<string | null | undefined>
 }
 export interface CompareAsked {
   readonly type: string
@@ -229,10 +233,11 @@ export async function compareRows(
   const entry = await entryOf(tx, writer, type, file.importId)
   if (entry === null || !isStandIn(file.standIn, entry) || !model.ready)
     return { ok: false, code: 'invalid_request' }
-  const operation = file.runId === null ? null : await parts.operationOf(tx, file.runId)
+  const { runId } = file
+  const operation = runId === null ? null : await parts.operationOf(tx, writer, { runId, type })
   if (operation === undefined) return { ok: false, code: 'not_found' }
 
-  const found = await findLinks(tx, writer, grant, model, file)
+  const found = await findLinks(tx, writer, grant, model, file, entry.standIn)
   const answers = new Map<FileRow, CompareAnswer>()
   const numbered: { row: FileRow; number: Numbered }[] = []
   for (const row of found.rows) {
@@ -248,7 +253,7 @@ export async function compareRows(
 
   const fresh = numbered.filter(({ row }) => !answers.has(row))
   const mayOpen = !entry.isUpdate && access.record(type, 'create') !== null
-  const asked = { model, standIn: entry.standIn, mayReplace: parts.mayReplace }
+  const asked = { model, standIn: entry.standIn, mayReplace: parts.mayReplace, found }
   const similar = await findSimilar(tx, writer, asked, mayOpen ? fresh : [])
   const binned = await inBin(
     tx,

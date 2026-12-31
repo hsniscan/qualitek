@@ -220,9 +220,12 @@ export interface ChangedCell {
 export interface Similar {
   readonly id: string
   readonly key: string
-  /** Written almost alike; a part of the number is not in the file; the same number where the stand-in is the same. */
+  /**
+   * Written almost alike; a part of the number is not in the file; the same number where the stand-in is the same, and
+   * the row or the record names no holder but it.
+   */
   readonly why: 'spelling' | 'no_part' | 'stand_in'
-  /** What it stands on has the number of its stand-in: it may be put to the person together with others. */
+  /** Its holder has the number of its stand-in, and its own number is written the same: many may be asked at once. */
   readonly stoodIn: boolean
   /** The person may write the record, the parts of its number included. */
   readonly canWrite: boolean
