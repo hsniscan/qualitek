@@ -83,6 +83,13 @@ describe('texts, addresses and checksums', () => {
     expect(cellText(' \n\u00a0')).toBeNull()
   })
 
+  it('leaves out what the database or the eye cannot take, and keeps lines and tabs', () => {
+    expect(cellText('K_x0000_-014\u0000')).toBe('K-014')
+    expect(cellText('a\u0007b\u009f\tc\r\nd_x000B_e')).toBe('ab\tc\nd\ne')
+    expect(cellText('_xD83D__xDE00_ _xD83D_')).toBe('\u{1f600} \ufffd')
+    expect(cellText('_x0000_')).toBeNull()
+  })
+
   it('finds the column', () => {
     expect(['A1', 'Z9', 'AA10', 'XFD1'].map(columnOf)).toEqual([1, 26, 27, 16_384])
     expect(() => columnOf('XFE1')).toThrow('damaged')
