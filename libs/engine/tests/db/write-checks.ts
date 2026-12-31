@@ -109,6 +109,18 @@ function storedValues(
 ): Values {
   const isGroup = (field: string): boolean => types.get(type)?.fields.get(field)?.type === 'group'
   const plain = Object.entries(data).flatMap(([field, value]): [string, unknown][] => {
+    // texts that do not fit (decision 0034 §4a): 'day', 'crew[1]', 'item.part'; the group of an item is looked up
+    if (field === '$text')
+      return Object.entries(value as JsonObject).map(([key, text]): [string, unknown] => {
+        const [head = '', part] = key.split('.')
+        const [name = '', slot] = head.split(/[[\]]/u)
+        const group = [...(types.get(type)?.fields ?? [])].find(
+          ([, one]) => one.type === 'group' && one.items.has(head),
+        )?.[0]
+        return part === undefined
+          ? [placeOf(`@text.${name}`, slot ?? null, null), text]
+          : [placeOf(`@text.${group ?? ''}.${part}`, head, null), text]
+      })
     if (!isGroup(field)) return [[placeOf(field, null, null), value]]
     return Object.entries(value as JsonObject).flatMap(([item, parts]) =>
       Object.entries(parts as JsonObject).map(([part, v]): [string, unknown] => [
