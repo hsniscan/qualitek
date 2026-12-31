@@ -63,6 +63,7 @@ export const removalTr = {
   archived_one: '{type}, 1 kayıtta dolu',
   archived_empty: '{type}, boş',
   archived_by: '{name} kaldırdı, {when}',
+  archived_with_template: 'Şablonla geldi',
   bring_back: 'Geri getir',
   bring_back_name: '{name}: geri getir',
   archived_hint:
@@ -172,6 +173,7 @@ export const removalEn: Readonly<Record<keyof typeof removalTr, string>> = {
   archived_one: '{type}, filled in in 1 record',
   archived_empty: '{type}, empty',
   archived_by: 'Removed by {name}, {when}',
+  archived_with_template: 'Came with the template',
   bring_back: 'Bring back',
   bring_back_name: '{name}: bring back',
   archived_hint:
