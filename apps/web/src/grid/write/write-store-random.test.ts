@@ -29,7 +29,7 @@ import {
 import { cardViewId, isOnPage } from './view-id.ts'
 import type { WriteView } from './write-state.ts'
 import type { WriteStore } from './write-store.ts'
-import type { Problem, SeenRow } from './writes-seen.ts'
+import type { DrawnCell, Problem, SeenRow } from './writes-seen.ts'
 
 // Decision 0024, the first criterion of 6-3b-2: whatever happens on the way, every value that was typed
 // is written into its own cell, once, or waits, or is in the list; and nothing of somebody else's is
@@ -700,15 +700,29 @@ function world(
     }
     lastNotice = notice?.id ?? lastNotice
   }
-  /** Where names are read again a text may be left in its box over what was typed there before: that is no step. */
+  /** What was typed in the cell and still waits. A text that was left in its box is no step: what lies under it may be. */
+  const typedStill = (
+    record: string,
+    spot: AnySpot,
+  ): Pick<DrawnCell, 'id' | 'state'> | undefined => {
+    const { cellAt, beneath, problems } = store.seen()
+    const cell = cellAt(record, ALL_SPOTS[spot])
+    // Whatever is said of it: only such a text has no value here.
+    if (cell === undefined || cell.value !== undefined) return cell
+    if (beneath(record, ALL_SPOTS[spot]) !== undefined) return { id: '', state: 'waiting' }
+    return problems
+      .filter((one) => one.record === record)
+      .flatMap(({ cells }) => cells)
+      .find((one) => one.value !== undefined && spotOf(one.spot) === spot)
+  }
   const waitsIn = (record: string, spot: AnySpot): string | undefined => {
-    const cell = store.seen().cellAt(record, ALL_SPOTS[spot])
+    const cell = typedStill(record, spot)
     if (!hasPlaces) return cell?.state
     // What they have agreed to may be a part of the opening of its record since, which is older.
     const isOfOpening = store
       .seen()
       .problems.some(({ id, kind }) => id === cell?.id && kind === 'create')
-    return isOfOpening || cell?.value === undefined ? undefined : cell.state
+    return isOfOpening ? undefined : cell?.state
   }
   const press = (way: 'undo' | 'redo'): void => {
     // On the page it is one order, wherever the key is pressed.
