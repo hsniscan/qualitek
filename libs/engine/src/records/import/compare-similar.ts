@@ -214,7 +214,7 @@ export async function findSimilar(
     return { row, agreed }
   })
   const asked = [...new Set(meant.flatMap(({ agreed }) => [...agreed.keys()]))]
-  // another row of the same file opened these: the two are not one
+  // another row of the same file may have opened these: each is asked about by itself, and none is kept from the person
   const ofThisFile =
     operation === null ? new Set<string>() : await openedIn(tx, writer, operation, asked)
   const standing =
@@ -271,10 +271,11 @@ export async function findSimilar(
       row,
       [...agreed].flatMap(([id, how]): Similar[] => {
         const one = standing.get(id)
-        if (one === undefined || one.inBin || ofThisFile.has(id)) return []
+        if (one === undefined || one.inBin) return []
         const similar = similarTo(row, one, how)
         const canWrite = mayRenumber(writer, model, row, one, mayReplace)
-        return similar === null ? [] : [{ ...similar, canWrite }]
+        if (similar === null) return []
+        return [{ ...similar, stoodIn: similar.stoodIn && !ofThisFile.has(id), canWrite }]
       }),
     ]),
   )

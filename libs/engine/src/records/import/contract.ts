@@ -225,7 +225,8 @@ export interface Similar {
    * the row or the record names no holder but it.
    */
   readonly why: 'spelling' | 'no_part' | 'stand_in'
-  /** Its holder has the number of its stand-in, and its own number is written the same: many may be asked at once. */
+  /** Its holder has the number of its stand-in, and its own number is written the same: many may be asked at once.
+   *  Never one that this upload has opened itself. */
   readonly stoodIn: boolean
   /** The person may write the record, the parts of its number included. */
   readonly canWrite: boolean

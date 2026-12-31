@@ -241,22 +241,34 @@ describe('a link that stands in for another', () => {
     expect(empty).toMatchObject({ is: 'differs', cells: [{ path: 'size' }], kept })
   })
 
-  it('does not offer what another row of the same file has just opened', async () => {
-    const values = { sheet: { id: at.sheet }, lane: { id: at.lane }, kind: 'red' }
-    const joint = STOOD()
-    const { operationId } = await put(desk, row('joint', { ...values, joint_no: 'W05' }, joint))
-    await put(desk, row('sheet', { sheet_no: 'L-1' }))
+  it('asks about what the same upload has opened by itself, never together with others', async () => {
+    const [sheet, joint] = [STOOD(), STOOD()]
+    await put(desk, row('sheet', { sheet_no: 'L-1' }, sheet))
+    const values = { sheet: { id: sheet }, lane: { id: at.lane }, joint_no: 'W05', kind: 'red' }
+    const { operationId } = await put(desk, row('joint', values, joint))
+    const cells = { ...lanes, sheet: val(at.sheet), joint_no: val('W05') }
+    const goesOn = { runId: randomUUID() }
     const parts = { operationOf: () => Promise.resolve(operationId) }
-    const more = { standIn: { sheet: 'lane' } }
-    const goesOn = { ...more, runId: randomUUID() }
-    expect(await compared(desk, [lanes], goesOn, parts)).toMatchObject([{ is: 'new', similar: [] }])
-    // to every other upload it is, and so is one this upload has only changed
-    expect(await compared(desk, [lanes], more)).toMatchObject([{ similar: [{ id: joint }] }])
+    expect(await compared(desk, [cells], goesOn, parts)).toMatchObject([
+      { is: 'new', similar: [{ id: joint, stoodIn: false }] },
+    ])
+    // for every other upload it may go with others, and so may one this upload has only changed
+    const together = [{ is: 'new', similar: [{ id: joint, stoodIn: true }] }]
+    expect(await compared(desk, [cells])).toMatchObject(together)
     const second = await put(desk, changed('joint', joint, 1, { size: 2 }))
     const later = { operationOf: () => Promise.resolve(second.operationId) }
-    expect(await compared(desk, [lanes], goesOn, later)).toMatchObject([
-      { similar: [{ id: joint }] },
-    ])
+    expect(await compared(desk, [cells], goesOn, later)).toMatchObject(together)
+  })
+
+  it('does not open again what was written before its other parts were mapped', async () => {
+    const [piece, joint] = [randomUUID(), STOOD()]
+    await put(desk, row('piece', { sheet: { id: at.sheet }, piece_no: 'P-09' }, piece))
+    const values = { sheet: { id: at.sheet }, lane: { id: at.lane }, joint_no: 'W09', kind: 'red' }
+    const { operationId } = await put(desk, row('joint', values, joint))
+    const cells = { ...lanes, sheet: val(at.sheet), piece: val(piece), joint_no: val('W09') }
+    const parts = { operationOf: () => Promise.resolve(operationId) }
+    const [again] = await compared(desk, [cells], { runId: randomUUID() }, parts)
+    expect(again).toMatchObject({ is: 'new', similar: [{ id: joint, stoodIn: false }] })
   })
 
   it('is one too where somebody wrote the lane for a sheet', async () => {
