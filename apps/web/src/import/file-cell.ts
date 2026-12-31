@@ -15,6 +15,8 @@ export type FileCode =
   | 'no_value'
   /** Excel shows something else than the number, and what it shows is not certain. */
   | 'unclear_format'
+  /** It names more records than there are empty places for (split-work.ts). */
+  | 'no_room'
 
 export type FileCell =
   | Exclude<PastedCell, { readonly kind: 'problem' }>

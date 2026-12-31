@@ -391,6 +391,10 @@ Tür, alan, süzgeç ve firma adları tanımdan ve veriden gelir; ekran kodunda 
 | Tanındı | Bu dosya tanındı: {ad}. Eşlemeyi düzelt | This file was recognised: {ad}. Edit the matching |
 | Tanındı, değişmiş | Dosyada {n} yeni sütun ya da yazım var. | The file has {n} new columns or spellings. |
 | Bir hücrede çok kayıt | {n} hücrede birden çok {tür} var. Örnek: {örnek}. Ayrı yerlere yazılsın mı? | {n} cells hold more than one {tür}. Example: {örnek}. Write them into separate places? |
+| Bir hücrede çok kayıt | Ayrı yerlere yaz / Bölme, tek numara say | Write into separate places / Do not split, it is one number |
+| Bir hücrede çok kayıt | Hücredeki numaraların hepsine boş yer yok. Hiçbiri yazılmadı. | There is no empty place for all the numbers in the cell. None was written. |
+| Olmayanlar, firma | Seçtiğiniz taraf "Devam" deyince hemen açılır; yüklemeden vazgeçerseniz kapanır. Açılmayanın satırları yazılmaz. | The party you choose is opened as soon as you continue, and closed if you give the upload up. The rows of one that is not opened are not written. |
+| Geri alma, firma | {n} taraf açık kaldı: taraf kapatma yetkiniz yok. | {n} parties stay open: you may not close parties. |
 | Yerine geçen sütun | Dosyada {alan} yok; {öteki alan} onun yerine yazılacak. | The file has no {alan}; {öteki alan} will be used instead. |
 | Yerine geçen, kaydı var | Programda {öteki alan} ile aynı numaralı {alan} var: {numaralar}. {n} yeni satır ona bağlansın mı? | The program has a {alan} with the same number as the {öteki alan}: {numaralar}. Link {n} new rows to it? |
 | Olmayanlar | Programda olmayanlar. İşaretli olanlar tek onayla açılır. | Not in the program yet. The ticked ones are opened together. |

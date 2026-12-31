@@ -1,4 +1,4 @@
-import type { ApiResult, ErrorCode } from '../api/contract.ts'
+import type { ApiResult, ErrorCode, PartyKind } from '../api/contract.ts'
 import type { ImportsClient, RunRequest } from '../api/imports-client.ts'
 import type {
   CompareAnswer,
@@ -218,9 +218,13 @@ export function fakeServer({
   codes = {},
   refusesThing = () => null,
   mayRenumber = true,
+  mayOpenCompanies = true,
+  partiesLeft = 0,
 }: {
   /** Whether the person may write the parts of the number of a record that is there. */
   mayRenumber?: boolean
+  mayOpenCompanies?: boolean
+  partiesLeft?: number
   trouble?: (what: string, part: number) => Trouble | null
   most?: number
   /** The records a text names, where it names several. */
@@ -237,6 +241,7 @@ export function fakeServer({
   refusesThing?: (title: string) => string | null
 } = {}): FakeServer {
   const things = new Map<string, Thing>()
+  const parties = new Map<string, FakeParty>()
   const opensAsked: OpensAsked[] = []
   const trees = new Map<string, Tree>()
   const parts: Part[] = []
@@ -261,7 +266,13 @@ export function fakeServer({
   const idOf = (cell: { ref?: string; value?: unknown } | undefined): string | undefined =>
     cell?.ref === undefined
       ? (cell?.value as string | undefined)
-      : [FORESTS, KEEPERS, OWNERS].map((all) => all[cell.ref?.toLowerCase() ?? '']).find(Boolean)
+      : ([FORESTS, KEEPERS, OWNERS]
+          .map((all) => all[cell.ref?.toLowerCase() ?? ''])
+          .find(Boolean) ??
+        [...parties.values()].find(
+          ({ name: called, isClosed }) =>
+            !isClosed && called.toLowerCase() === cell.ref?.toLowerCase(),
+        )?.id)
   const numberOf = ({ data }: Pick<Tree, 'data'>): string =>
     [data.forest, ...(data.grove === undefined ? [] : [data.grove]), data.tree]
       .map((part) => String(part).toLowerCase())
@@ -303,7 +314,8 @@ export function fakeServer({
     )
     for (const [path, cell] of cells) {
       const type = typeOf(path)
-      if (type !== undefined && cell.ref === undefined) links[path] = String(cell.value)
+      if ((type !== undefined || path === 'owner') && cell.ref === undefined)
+        links[path] = String(cell.value)
       const ids = cell.ref === undefined ? [] : several(path, cell.ref, row.row)
       if (cell.ref !== undefined && ids.length > 0) {
         many.push({ path, text: cell.ref, ids: [...ids] })
@@ -493,7 +505,11 @@ export function fakeServer({
       }),
     openRun: (_, id, request) =>
       send('open', 0, () => {
-        if (run !== null && run.id !== id) return fail('run_taken')
+        if (run !== null && run.id !== id) {
+          if (run.status !== 'undone' && run.status !== 'done') return fail('run_taken')
+          ;[run, opening] = [null, null]
+          parts.length = 0
+        }
         if (opening !== null && JSON.stringify(opening) !== JSON.stringify(request))
           return fail('run_taken')
         opening = request
@@ -504,6 +520,24 @@ export function fakeServer({
           ...{ canResume: true, canUndo: true },
         }
         return ok(run)
+      }),
+    companies: () =>
+      send('companies', 0, () => {
+        const open = [...parties.values()].filter(({ isClosed }) => !isClosed)
+        const all = Object.entries(OWNERS).map(([called, id]) => ({ id, name: called }))
+        const known = all.map((one) => ({ ...one, kind: 'subcontractor' as const }))
+        return mayOpenCompanies ? ok({ parties: [...known, ...open] }) : fail('forbidden')
+      }),
+    openCompany: (_, _run, { id, name: called, kind }) =>
+      send('company', 0, () => {
+        if (run?.status !== 'writing' || parts.length > 0) return fail('not_resumable')
+        const there = [...parties.values()].find((one) => one.name === called)
+        if (there !== undefined && !there.isClosed && there.id !== id)
+          return fail('party_name_taken')
+        // One that was closed keeps the id it had.
+        const now = { id: there?.id ?? id, name: called, kind, isClosed: false }
+        parties.set(now.id, now)
+        return ok({ id: now.id })
       }),
     run: () => send('run', 0, () => (run === null ? fail('not_found') : ok(run))),
     writeChunk: (_, _id, part, text) => {
@@ -531,7 +565,9 @@ export function fakeServer({
           if (!things.delete(id) && trees.get(id)?.by === 'upload') trees.delete(id)
         const nextUndo = part > 1 ? part - 1 : null
         run = { ...run, nextUndo, status: nextUndo === null ? 'undone' : 'undoing' }
-        return ok({ part, replayed: false, reverted: 1, skipped: [], partiesLeft: 0, run })
+        if (nextUndo === null && partiesLeft === 0)
+          for (const one of parties.values()) one.isClosed = true
+        return ok({ part, replayed: false, reverted: 1, skipped: [], partiesLeft, run })
       }),
     compare: (_, _type, text) =>
       send('compare', 0, () => {
@@ -589,7 +625,7 @@ export function fakeServer({
       }),
   }
   return {
-    ...{ client, trees, things, texts, compares, asked, parts, opensAsked, kept },
+    ...{ parties, client, trees, things, texts, compares, asked, parts, opensAsked, kept },
     opening: () => opening,
     run: () => run,
     put: (id, type, title, on = null) => {
@@ -627,7 +663,14 @@ interface Row {
   readonly values?: Record<string, unknown>
   readonly changes?: Record<string, unknown>
 }
+export interface FakeParty {
+  readonly id: string
+  readonly name: string
+  readonly kind: PartyKind
+  isClosed: boolean
+}
 export interface FakeServer {
+  readonly parties: Map<string, FakeParty>
   readonly client: ImportsClient
   readonly trees: ReadonlyMap<string, Tree>
   readonly things: ReadonlyMap<string, Thing>

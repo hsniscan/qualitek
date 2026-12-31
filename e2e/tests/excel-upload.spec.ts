@@ -259,3 +259,102 @@ test('a list without isometrics is uploaded, then the one with them: no weld is 
     await expect(page.locator('.grid-status')).toContainText('23 kayıt')
   })
 })
+
+test('a file of a company nobody has opened, with two welders in a cell, is uploaded in one go (X15, X26, X27)', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner, project, address } = await site(visitor, installation, 'Nil Örnek')
+  const { page } = owner
+  owner.mayBeBusy()
+  const dialog = page.getByRole('dialog')
+  const title = (name: string): Locator => dialog.getByRole('heading', { level: 2, name })
+  const row = (weld: string, welder: string): (string | { date: string })[] => [
+    ...['Deneme Boru Montaj', 'L-970', 'L-970-01', 'SP-01', weld, 'Butt weld'],
+    ...[{ date: '2026-03-02' }, welder],
+  ]
+  const choose = async (): Promise<void> => {
+    await button(page, 'Excel yükle').click()
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: 'ornek-yeni-firma.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(
+        xlsxOf([
+          ['Company', 'Line', 'ISO No', 'Spool', 'Weld no', 'Weld type', 'Weld date', 'WELDER 1'],
+          row('W1', 'K-971 / K-972'),
+          row('W2', 'K-971'),
+        ]),
+      ),
+    })
+  }
+  const kind = dialog.getByRole('combobox', { name: 'Deneme Boru Montaj: ne yapılsın?' })
+  const companies = async (): Promise<number> => {
+    await page.goto(`/projects/${project.projectId}/people`)
+    await expect(page.getByText('Taşeron A').first()).toBeVisible()
+    const found = await page.getByText('Deneme Boru Montaj').count()
+    await page.goto(address)
+    await expect(table(page)).toBeVisible()
+    return found
+  }
+  const openCompany = async (): Promise<void> => {
+    await expect(title('Programda olmayanlar')).toBeFocused()
+    await kind.selectOption({ label: 'Taşeron olarak aç' })
+    await expect(kind).toHaveValue('subcontractor')
+    await button(dialog, 'Devam').click()
+    await expect(kind).toHaveCount(0)
+    await expect(dialog).toContainText('Welder (2)')
+  }
+
+  await test.step('the company and the split are asked first', async () => {
+    await choose()
+    const welder = dialog.getByLabel(/^WELDER 1/u)
+    await welder.selectOption({ label: 'Root, Welder 1' })
+    await expect(welder).toHaveValue('welders[0]')
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await expect(title('Programda olmayanlar')).toBeFocused()
+    await expect(dialog).toContainText('1 hücrede birden çok Welder var. Örnek: K-971 / K-972.')
+    await expect(kind).toHaveValue('')
+    await page.screenshot({ path: test.info().outputPath('firma-ve-bolme.png') })
+  })
+  await test.step('given up before anything is written, the company is closed again', async () => {
+    await openCompany()
+    await page.screenshot({ path: test.info().outputPath('firma-acildi.png') })
+    const undone = page.waitForResponse((answer) => answer.url().endsWith('/undo'))
+    await page.keyboard.press('Escape')
+    expect((await undone).ok()).toBe(true)
+    await expect(dialog).toHaveCount(0)
+    expect(await companies()).toBe(0)
+  })
+  await test.step('all of it is written in one go', async () => {
+    await choose()
+    await openCompany()
+    await dialog.getByLabel(/Revision/u).fill('0')
+    await button(dialog, 'Devam').click()
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('2 yeni, eklenecek')
+    await page.screenshot({ path: test.info().outputPath('karsilastirma.png') })
+    // The line, the isometric, the spool, two welders and two welds.
+    await button(dialog, '7 kaydı yaz').click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await expect(dialog).toContainText('7 kayıt eklendi')
+    await button(dialog, 'Tabloya dön').click()
+    await expect(page.locator('.grid-status')).toContainText('22 kayıt')
+    expect(await companies()).toBeGreaterThan(0)
+  })
+  await test.step('the same file once more asks nothing, and changes nothing', async () => {
+    await choose()
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('2 aynı, atlanacak')
+    await expect(dialog.getByRole('button', { name: /kaydı yaz$/u })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+  await test.step('undone, it takes all it has opened with it, and the company is closed', async () => {
+    await page.goto(`/projects/${project.projectId}/operations`)
+    await button(page, 'Yüklemeyi geri al').first().click()
+    await button(dialog, 'Yüklemeyi geri al').click()
+    await expect(dialog).toHaveCount(0)
+    expect(await companies()).toBe(0)
+    await expect(page.locator('.grid-status')).toContainText('20 kayıt')
+  })
+})

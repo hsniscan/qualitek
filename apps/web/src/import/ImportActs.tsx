@@ -131,6 +131,10 @@ function ImportActs(
         })
         setUndone(null)
         if (!answer.ok) say(answer.error.code)
+        else if (answer.data.partiesLeft > 0)
+          setProblem(
+            t('import_undone_companies', { n: countText(answer.data.partiesLeft, locale) }),
+          )
       }
       setAsked(null)
       renew()

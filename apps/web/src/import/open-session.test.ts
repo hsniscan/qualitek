@@ -261,6 +261,9 @@ describe('what the file names and the program does not have', () => {
       setup,
     })
     await toCompared()
+    // First it is asked whether the company is opened.
+    expect(session.state()).toMatchObject({ phase: 'opens', opens: { types: [] } })
+    await session.continueOpens()
     expect(session.state().phase).toBe('compared')
     expect(session.state().compared?.groups.refused.count).toBe(1)
   })

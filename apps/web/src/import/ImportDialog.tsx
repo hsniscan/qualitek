@@ -166,12 +166,13 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     },
     [session],
   )
+  const [opensPage, setOpensPage] = useState(0)
   const heading = isUndoAsked ? 'import_undo_title' : TITLES[phase]
   useEffect(() => {
     const body = dialogRef.current?.querySelector('.paste-body')
     if (body != null) body.scrollTop = 0
     titleRef.current?.focus()
-  }, [heading])
+  }, [heading, opensPage])
   const [answered, setAnswered] = useState(0)
   const onAnswered = (): void => {
     if (session.state().phase === 'compared') setAnswered((count) => count + 1)
@@ -224,9 +225,11 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   }
 
   const openAndGoOn = async (): Promise<void> => {
-    await session.continueOpens()
-    if (session.state().phase === 'opens' && session.state().opens?.isReady === false)
-      setIsOpensPressed(true)
+    const { isOpen } = await session.continueOpens()
+    if (session.state().phase !== 'opens') return
+    if (isOpen) setIsOpensPressed(true)
+    // More of the file turned out not to be there: it is another page under the same heading.
+    else if (session.state().reason === null) setOpensPage((page) => page + 1)
   }
   useEffect(() => {
     if (isOpensPressed)
@@ -463,6 +466,17 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
         {phase === 'opens' && state.opens !== null ? (
           <OpenStep
             {...{ t, locale, session, nameOf, askCompanies, opens: state.opens }}
+            companyName={labelText(
+              targets.find(({ rule, isOwner }) => rule.type === 'party' && isOwner)?.ownName ??
+                targets.find(({ rule }) => rule.type === 'party')?.ownName ??
+                {},
+              locale,
+              '',
+            )}
+            linkName={(path) => {
+              const link = setup.entry.open?.links.find((one) => one.path === path)
+              return link === undefined ? nameOf(`${path}[0]`) : labelText(link.label, locale, path)
+            }}
             isPressed={isOpensPressed}
           />
         ) : null}
@@ -667,6 +681,9 @@ function End({
       <>
         <p>{t('import_undone')}</p>
         {kept === 0 ? null : <p>{t('import_undone_kept', { n: n(kept) })}</p>}
+        {(undo?.partiesLeft ?? 0) === 0 ? null : (
+          <p>{t('import_undone_companies', { n: n(undo?.partiesLeft ?? 0) })}</p>
+        )}
       </>
     )
   }

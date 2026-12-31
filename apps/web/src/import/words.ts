@@ -67,6 +67,7 @@ export function reasonText(reason: Reason | null, { t, locale }: Words): string 
 
 const CELLS: Readonly<Record<PasteCode | Exclude<LeftCode, CellRuleCode>, MessageKey>> = {
   no_value: 'import_cell_no_value',
+  no_room: 'import_cell_no_room',
   formula_error: 'import_cell_formula_error',
   unclear_format: 'import_cell_unclear_format',
   undefined: 'import_cell_undefined',

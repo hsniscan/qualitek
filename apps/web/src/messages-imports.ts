@@ -130,6 +130,18 @@ export const importsTr = {
   import_opens_failed: '{n} tanesi açılamaz: {why}',
   import_opens_required: 'Açılacak {n} {type} kaydında “{name}” boş. Hepsine ne yazılsın?',
   import_opens_whole: 'Bütün liste ({n})',
+  import_companies_help:
+    'Seçtiğiniz taraf “Devam” deyince hemen açılır; yüklemeden vazgeçerseniz kapanır. Açılmayanın satırları yazılmaz.',
+  import_companies_no_right: 'Taraf açma yetkiniz yok. Bu tarafların satırları yazılmaz.',
+  import_companies_more: 'En çok geçen {n} tanesi gösteriliyor.',
+  import_company_say: '{name}: ne yapılsın?',
+  import_company_pick: 'Türünü seçin…',
+  import_company_ask: 'Aynı mı, ayrı mı?',
+  import_company_open: '{kind} olarak aç',
+  import_split_ask:
+    '{n} hücrede birden çok {name} var. Örnek: {example}. Ayrı yerlere yazılsın mı?',
+  import_split_apart: 'Ayrı yerlere yaz',
+  import_split_whole: 'Bölme, tek numara say',
   import_opens_first: 'Önce açılacaklar: {names}.',
   import_n_not_opened: 'kayıt açılamadı',
   import_n_new: 'yeni, eklenecek',
@@ -235,6 +247,7 @@ export const importsTr = {
   import_undoing: 'Geri alınıyor: {n} / {m}',
   import_undone_title: 'Yükleme geri alındı',
   import_undone: 'Bu yüklemenin yazdıkları geri alındı.',
+  import_undone_companies: '{n} taraf açık kaldı: taraf kapatma yetkiniz yok.',
   import_undone_kept:
     '{n} kayıt sonradan değiştiği ya da başka kayda bağlı olduğu için olduğu gibi kaldı.',
   import_interrupted_title: 'Yükleme yarım kaldı',
@@ -278,6 +291,7 @@ export const importsTr = {
   import_why_invalid_request:
     'Program bu yüklemeyi sunucuya anlatamadı. Yeniden denemeyin, bu iletiyi bildirin.',
   import_row_repeated: 'Aynı satır dosyada yukarıda var.',
+  import_cell_no_room: 'Hücredeki numaraların hepsine boş yer yok. Hiçbiri yazılmadı.',
   import_cell_no_value: 'Formülün sonucu dosyada saklı değil. Yazılmadı.',
   import_cell_formula_error: 'Excel’de formül hatası var. Yazılmadı.',
   import_cell_unclear_format: 'Excel’de görünen ile hücredeki sayı farklı. Yazılmadı.',
@@ -434,6 +448,18 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_opens_required:
     '“{name}” is empty in {n} {type} records to be opened. What should all of them get?',
   import_opens_whole: 'The whole list ({n})',
+  import_companies_help:
+    'The party you choose is opened as soon as you continue, and closed if you give the upload up. The rows of one that is not opened are not written.',
+  import_companies_no_right: 'You may not open parties. The rows of these parties are not written.',
+  import_companies_more: 'The {n} that appear most are shown.',
+  import_company_say: '{name}: what should be done?',
+  import_company_pick: 'Choose its kind…',
+  import_company_ask: 'The same or another one?',
+  import_company_open: 'Open as {kind}',
+  import_split_ask:
+    '{n} cells hold more than one {name}. Example: {example}. Write them into separate places?',
+  import_split_apart: 'Write into separate places',
+  import_split_whole: 'Do not split, it is one number',
   import_opens_first: 'Opened first: {names}.',
   import_n_not_opened: 'records not opened',
   import_n_new: 'new, will be added',
@@ -540,6 +566,7 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_undoing: 'Undoing: {n} / {m}',
   import_undone_title: 'Upload undone',
   import_undone: 'What this upload had written is undone.',
+  import_undone_companies: '{n} parties stay open: you may not close parties.',
   import_undone_kept:
     '{n} records were changed since or are linked to others, and stay as they are.',
   import_interrupted_title: 'Upload interrupted',
@@ -582,6 +609,7 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_why_invalid_request:
     'The program could not put this upload to the server. Do not try again; please report this message.',
   import_row_repeated: 'The same row is in the file further up.',
+  import_cell_no_room: 'There is no empty place for all the numbers in the cell. None was written.',
   import_cell_no_value: 'The result of the formula is not saved in the file. Not written.',
   import_cell_formula_error: 'Excel has a formula error here. Not written.',
   import_cell_unclear_format: 'What Excel shows is not the number in the cell. Not written.',

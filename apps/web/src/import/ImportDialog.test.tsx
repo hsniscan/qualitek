@@ -503,6 +503,22 @@ describe('an upload in the list of the last operations', () => {
     expect(names()).toEqual([])
   })
 
+  it('says when a company the upload had opened stays open (X26)', async () => {
+    const server = fakeServer({ partiesLeft: 2 })
+    await server.client.openRun('p', 'r', {
+      ...{ person: 'me', type: 'tree', importId: 'tree_list', mappingId: null },
+      ...{ fileName: 'trees.xlsx', fileHash: 'x', fileRows: 1 },
+    })
+    draw(server, {})
+    await press('Yüklemeyi geri al')
+    act(() => {
+      dialog().querySelector<HTMLButtonElement>('.button-primary')?.click()
+    })
+    await settle()
+    expect(server.run()?.status).toBe('undone')
+    expect(getContainer().textContent).toContain('2 taraf açık kaldı')
+  })
+
   it('leaves it so, or undoes it, after asking', async () => {
     const server = fakeServer()
     await server.client.openRun('p', 'r', {

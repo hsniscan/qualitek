@@ -401,3 +401,13 @@
 .import-rows thead input[type='checkbox'] {
   display: block;
 }
+
+.import-opens-line select {
+  width: 260px;
+  height: 32px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}

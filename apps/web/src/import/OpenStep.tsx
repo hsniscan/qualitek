@@ -4,7 +4,8 @@ import { dayText } from '../grid/cell-value.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import { TickAll } from './ComparedStep.tsx'
-import type { OpenPart, OpenRowView, OpenTypeView, OpenView } from './open-work.ts'
+import { CompaniesPart, SplitsPart } from './FirstParts.tsx'
+import type { BeforeView, OpenPart, OpenRowView, OpenTypeView } from './open-work.ts'
 import { Folded, Part } from './parts.tsx'
 import type { ImportSession } from './session.ts'
 import { WindowTable } from './WindowTable.tsx'
@@ -17,9 +18,13 @@ interface OpenProps {
   readonly t: Translate
   readonly locale: Locale
   readonly session: ImportSession
-  readonly opens: OpenView
+  readonly opens: BeforeView
   readonly nameOf: (path: string) => string
   readonly askCompanies: AskCompanies
+  /** What the column of the companies is called. */
+  readonly companyName: string
+  /** What a record of the link is called; its path has no place. */
+  readonly linkName: (path: string) => string
   /** Somebody wanted to go on: what is not answered is marked. */
   readonly isPressed: boolean
 }
@@ -35,6 +40,8 @@ export function OpenStep(props: OpenProps): ReactElement {
   const n = (count: number): string => countText(count, locale)
   return (
     <>
+      <CompaniesPart {...props} />
+      <SplitsPart {...props} />
       {listed.map((one) => (
         <Part key={one.path} title={t('import_opens_n', { name: labelOf(one), n: n(one.count) })}>
           <Notes {...{ ...props, one }} />
