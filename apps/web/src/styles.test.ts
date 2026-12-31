@@ -395,7 +395,7 @@ describe('layout the browser alone can show, held to its rules', () => {
   })
 
   it('gives a module the height of the drawings with a mouse, and of a finger everywhere else', () => {
-    expect(tokens).toMatch(/:root \{[^}]*--module-item-height: 36px/)
+    expect(tokens).toMatch(/:root \{[^}]*--module-item-height: 34px/)
     expect(tokens).toMatch(/@media \(pointer: coarse\) \{[^}]*--module-item-height: 44px/)
     expect(values('.menu-item', 'min-height')).toEqual(['var(--module-item-height)'])
     expect(values('.menu-panel', '--module-item-height')).toEqual(['var(--menu-item-height)'])

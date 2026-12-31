@@ -61,6 +61,7 @@ const inside = ({ accountId, account, projectId }: Project): readonly Stop[] => 
     tr: 'Kişiler ve davet',
     en: 'People and invitations',
   },
+  { path: `/projects/${projectId}/operations`, tr: 'Son işlemler', en: 'Recent operations' },
   { path: `/projects/${projectId}/roles`, tr: 'Roller', en: 'Roles' },
   {
     path: `/accounts/${accountId}/people`,
