@@ -619,8 +619,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers fifty-nine routes and five people', () => {
-    expect(cases).toHaveLength(295)
+  it('covers sixty routes and five people', () => {
+    expect(cases).toHaveLength(300)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
