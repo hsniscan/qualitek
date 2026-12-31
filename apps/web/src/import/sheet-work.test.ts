@@ -57,6 +57,14 @@ describe('the heading and where the columns go', () => {
     expect(mapping.isReady).toBe(true)
   })
 
+  it('does not go on past a heading that several columns of the table are called', async () => {
+    const { work, mapping } = await workOn(['Forest', 'Tree no', 'Report no'], ['F-1', 'T1', 'R-1'])
+    expect(mapping.columns[2]).toMatchObject({ path: null, why: 'twice_in_table' })
+    expect(mapping).toMatchObject({ isReady: false, open: [2] })
+    expect(work.setColumn(2, 'south.report')).toMatchObject({ isReady: true, open: [] })
+    expect(work.setColumn(2, null)).toMatchObject({ isReady: true, open: [] })
+  })
+
   it('asks about a further name of the entry that stands under the heading of other columns', async () => {
     const rows = (over: string): readonly (Cells | null)[] => [
       ['Forest', 'Tree no', over, null],

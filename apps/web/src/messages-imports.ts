@@ -80,8 +80,8 @@ export const importsTr = {
   import_mapping_help: 'Bir kez eşleyin, sonraki yüklemede yeniden sorulmaz.',
   import_twice_open: 'Birden çok kez geçen her başlığın yerini seçin.',
   import_elsewhere:
-    'Bu başlıklar dosyada başka bir üst başlığın altında duruyor. Her birinin yerini ilk değerlerine bakıp seçin.',
-  import_elsewhere_open: 'Başka bir üst başlığın altında duran her başlığın yerini seçin.',
+    'Bu başlıkların yeri kesin değil: tabloda birden çok sütuna uyuyor ya da dosyada başka bir üst başlığın altında duruyor. Her birinin yerini ilk değerlerine bakıp seçin.',
+  import_elsewhere_open: 'Yeri kesin olmayan her başlığın yerini seçin.',
   import_number_missing: 'Satırların hangi kayıt olduğu belli değil. Şu sütunları seçin: {names}.',
   import_number_not_said: 'Şu sütunu seçin ya da dosyada olmadığını işaretleyin: {names}.',
   import_asks: 'Dosyada {n} soru var. Aşağıda cevaplayıp yeniden “Karşılaştır”a basın.',
@@ -364,8 +364,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_mapping_help: 'Match it once; you will not be asked again.',
   import_twice_open: 'Choose where each heading that appears more than once goes.',
   import_elsewhere:
-    'In the file these headings stand under another upper heading. Check the first values and choose where each one goes.',
-  import_elsewhere_open: 'Choose where each heading under another upper heading goes.',
+    'It is not certain where these headings go: several columns of the table fit, or they stand under another upper heading in the file. Check the first values and choose where each one goes.',
+  import_elsewhere_open: 'Choose where each heading that is not certain goes.',
   import_number_missing: 'It is not clear which record a row is. Choose these columns: {names}.',
   import_number_not_said: 'Choose this column, or mark that the file does not have it: {names}.',
   import_asks: 'The file raises {n} questions. Answer them below and press “Compare” again.',
