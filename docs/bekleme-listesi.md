@@ -254,3 +254,5 @@
 | Programda olmayanlar: cevapsız soru dururken "Devam"a ikinci basışta odak soruya gitmez | 8-4d denetimi, 1 Ocak 2027 (karar 0034 §4) |
 | Programda olmayanlar: açılanın bağları `{ id }` biçiminde gitmezse yalnız e2e yakalar; sahte sunucu (`test-import.ts`) bunu ve yazarken zorunlu alanı da sorsun | 8-4d denetimi, 1 Ocak 2027 |
 | Yarım kalan yüklemenin açtığı kayıt sürdürmeden önce silinirse aynı kimlikle yeniden açılmak istenir, `id_taken` yeni kimlik üretmez (koddan okundu, denenmedi) | 8-4d denetimi, 1 Ocak 2027 |
+| Saklanan eşleme: yöntem adı başlığın hemen üstünde değil bir satır daha yukarıdaysa (ya da iki katlı başlığın üstündeyse) RT yerine UT geldiği görülmez, değer eski yönteme gider; üstteki satırların hepsi rakamsız karşılaştırılsın | 8-5b yeniden denetimi, 1 Ocak 2027 (karar 0034 §6): seyrek düzen, proje sahibine bildirilecek |
+| Saklanan eşleme: tabloda adı tek olan sütuna kişinin eşlediği genel ad ("Date" -> VT date), bloğu ya da üst yazısı değişince sorulmaz; "hiçbir yere" denmiş tanınmayan ad blok değişince sorulmaz (değer yazılmadan kalır) | 8-5b yeniden denetimi, 1 Ocak 2027 |

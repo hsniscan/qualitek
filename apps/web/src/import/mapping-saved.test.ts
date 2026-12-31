@@ -272,6 +272,39 @@ describe('a heading that comes once and may be several columns of the table (X28
     expect(cellsOf(work)).toMatchObject({ 'u.report': { value: 'UT-no' } })
   })
 
+  it('is asked about too where a column that goes nowhere stands between it and what has changed', async () => {
+    const rated = (side: string): Cells => [`${side} Request`, 'Rate', ...THREE]
+    const row = (side: string): Cells => [`${side}-r`, 10, ...values(side).slice(1)]
+    const saved = await matched(
+      [...NAMED, ...rated('RT')],
+      [...ROW, ...row('RT')],
+      [...NOWHERE, null, null, ...to('r')],
+    )
+    const again = [saved] as const
+    const other = await openWith(
+      file([...NAMED, ...rated('UT')], [...ROW, ...row('UT')]),
+      again,
+      SIDES,
+    )
+    expect(other.mapping.isReady).toBe(false)
+    expect(againIn(other.mapping)).toEqual(THREE)
+    expect(Object.keys(cellsOf(other.work))).toEqual(['forest', 'tree'])
+    const same = await openWith(
+      file([...NAMED, ...rated('RT')], [...ROW, ...row('RT')]),
+      again,
+      SIDES,
+    )
+    expect(same.mapping).toMatchObject({ isReady: true, known: { goesOn: true } })
+  })
+
+  it('is not asked about for another date or revision over it', async () => {
+    const saved = await savedUnder('RT log 01.01.2027 rev 3')
+    const next = await openWith(under('RT log 08.01.2027 rev 4'), [saved], SIDES)
+    expect(next.mapping).toMatchObject({ isReady: true, known: { goesOn: true } })
+    const other = await openWith(under('UT log 08.01.2027 rev 4'), [saved], SIDES)
+    expect(againIn(other.mapping)).toEqual(THREE)
+  })
+
   it('is asked about also where the person said that it goes nowhere', async () => {
     const saved = await matched(block('RT'), values('RT'), [null, ...to('r').slice(0, 2), null])
     const { mapping } = await openWith(
@@ -337,10 +370,12 @@ describe('any two files, one after the other (X28)', () => {
     { name: 'Tree no', path: 'tree', over: 'General' },
   ]
   /** Every block has a sign of its own: without any, two files are the same to the byte (decision 0034 §6). */
-  const blockOf = (side: string, way: Way): readonly Made[] => [
+  const blockOf = (side: string, way: Way, isRated: boolean): readonly Made[] => [
     ...(way === 'beside' || way === 'both'
       ? [{ name: `${side} Request`, path: null, over: side }]
       : []),
+    // The same in every block, and it goes nowhere.
+    ...(isRated ? [{ name: 'Rate', path: null, over: side }] : []),
     ...THREE.map((name, at) => ({ name, path: to(side)[at] ?? null, over: side })),
   ]
   const rowsOf = (all: readonly Made[], way: Way): Rows => {
@@ -355,15 +390,29 @@ describe('any two files, one after the other (X28)', () => {
     roll: (below: number) => number,
     way: Way,
     neutral: readonly string[],
+    isRated: boolean,
   ): readonly Made[] => {
     const parts: (readonly Made[])[] = neutral.map((name) => [{ name, path: null, over: 'Rest' }])
     const sides = ['r', 'u', 'p'].toSorted(() => roll(3) - 1).slice(0, 1 + roll(3))
     for (const side of sides) {
-      const whole = blockOf(side, way)
+      const whole = blockOf(side, way, isRated)
       const part = roll(4) === 0 ? whole.toSpliced(whole.length - 1 - roll(3), 1) : whole
       parts.splice(roll(parts.length + 1), 0, part)
     }
     return [...KEY, ...parts.flat()]
+  }
+
+  /** The same file, but for one block that is of another side now. */
+  const exchanged = (all: readonly Made[]): readonly Made[] => {
+    const sides = ['r', 'u', 'p']
+    const was = sides.find((side) => all.some(({ over }) => over === side))
+    const now = sides.find((side) => all.every(({ over }) => over !== side))
+    if (was === undefined || now === undefined) return all
+    return all.map((one) => {
+      if (one.over !== was) return one
+      const name = one.name === `${was} Request` ? `${now} Request` : one.name
+      return { name, path: one.path?.replace(`${was}.`, `${now}.`) ?? null, over: now }
+    })
   }
 
   it('never send a value to a wrong column unasked, and ask nothing of the same file', async () => {
@@ -373,9 +422,12 @@ describe('any two files, one after the other (X28)', () => {
       const roll = dice(seed * 7919)
       const way = (['beside', 'over', 'both', 'two_rows'] as const)[roll(4)] ?? 'beside'
       const neutral = ['Col a', 'Col b', 'Col c', 'Col d', 'Col e', 'Col f', 'Col g', 'Col h']
-      const first = makeOf(roll, way, neutral)
+      const isRated = roll(2) === 0
+      const first = makeOf(roll, way, neutral, isRated)
       const kept = roll(2) === 0 ? neutral : neutral.toSpliced(roll(8), 1, 'Col new')
-      const second = roll(5) === 0 ? first : makeOf(roll, way, kept)
+      const how = roll(5)
+      const second =
+        how === 0 ? first : how < 3 ? exchanged(first) : makeOf(roll, way, kept, isRated)
       const { work } = await openWith(rowsOf(first, way), [], SIDES)
       if (way !== 'beside')
         work.setHeading({ first: way === 'two_rows' ? 0 : 1, rows: way === 'two_rows' ? 2 : 1 })
