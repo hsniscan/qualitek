@@ -208,8 +208,8 @@ describe('where a change happened, in the database', () => {
         const values = { '@created': [null, true], '@deleted': [false, true] }[columns.path]
         const [before = null, after = null] = values ?? [null, value]
         const answer = await insert(tx, ids, columns, [before, after])
-        // the id in the value of a table row has to be its item as well, and that is asked first
-        expect(answer, what).toMatch(/^record_change_(?:place|member)$/u)
+        // the id in the value of a table row has to be its item as well, and that is asked first; '@text.' is no path
+        expect(answer, what).toMatch(/^record_change_(?:path|place|member)$/u)
       }
     })
   })
