@@ -1,6 +1,7 @@
 import type { FieldsByType, RoleDuty, RoleListKind, RoleRight } from '../api/role-parts.ts'
 import type { ProjectRoles } from '../api/roles-client.ts'
 import type { MessageKey, Translate } from '../messages.ts'
+import { fieldOfList } from './giveable.ts'
 import { ACTION_KEY, type RoleNames } from './names.ts'
 
 // A list of single rights in few lines (decision 0014, section 13): the tables somebody may do the
@@ -76,7 +77,9 @@ export function fieldLines(
   })
 }
 
-const byType = (rights: readonly RightOf<'field'>[]): FieldsByType =>
+const byType = (
+  rights: readonly { readonly type: string; readonly path: string }[],
+): FieldsByType =>
   Object.fromEntries(
     [...Map.groupBy(rights, ({ type }) => type)].map(([type, list]) => [
       type,
@@ -124,6 +127,24 @@ function recordLines(
   ]
 }
 
+/**
+ * Being in the own list of a field is said by the field itself, apart from one nobody writes by hand:
+ * its list says who uploads the value (decision 0034 §5), and nothing else on the page does.
+ */
+function uploadLines(lists: readonly RightOf<'list'>[], wording: Wording): readonly EffectLine[] {
+  const { t, roles } = wording
+  const uploaded = lists
+    .filter(({ list }) => list === 'edit')
+    .map(({ at }) => fieldOfList(at))
+    .filter(({ type, path }) =>
+      roles.types
+        .find(({ id }) => id === type)
+        ?.fields.flatMap((field) => [field, ...field.parts])
+        .some((field) => field.path === path && field.writers === 'platform'),
+    )
+  return fieldLines(byType(uploaded), (type) => t('roles_right_field_uploaded', { type }), wording)
+}
+
 const SEEING: readonly string[] = ['read', 'export']
 
 function fieldRightLines(rights: readonly RoleRight[], wording: Wording): readonly EffectLine[] {
@@ -138,16 +159,17 @@ function fieldRightLines(rights: readonly RoleRight[], wording: Wording): readon
     ({ type, within }) =>
       within === null || !(has(seen, type, within) || has(written, type, within)),
   )
-  const lists = ofKind(rights, 'list').filter(({ list }) => list !== 'edit')
+  const lists = ofKind(rights, 'list')
   return [
     ...fieldLines(seen, (type) => t('roles_right_field_seen', { type }), wording),
     ...fieldLines(written, (type) => t('roles_right_field_written', { type }), wording),
+    ...uploadLines(lists, wording),
     ...line(
       t('roles_right_later_fields'),
       later.map(({ type }) => names.type(type)),
     ),
     ...dutyLines(
-      lists.map(({ list, labels }) => ({ kind: list, labels })),
+      lists.flatMap(({ list, labels }) => (list === 'edit' ? [] : [{ kind: list, labels }])),
       wording,
     ),
   ]

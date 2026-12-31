@@ -286,6 +286,17 @@ describe('a copy by somebody who cannot give everything', () => {
     expect(start.editable).toEqual({})
   })
 
+  it('leaves out a value they cannot upload, which has no box to turn off', () => {
+    const uploads = { ...CHECKER_ROLE, editableFields: { doc: ['doc_state', 'signed_on'] } }
+    const at = '/record_types/doc/fields/doc_state/editable_by'
+    const limited = managerRoles({
+      roles: [uploads],
+      cannotGive: [{ kind: 'list', list: 'edit', at, labels: [] }],
+    })
+    const start = copiedRights(limited, 'checker_role', giveableOf(limited))
+    expect(start.editable).toEqual({ doc: ['signed_on'] })
+  })
+
   it('closes of a group only the parts that cannot be given: the server gives the others', () => {
     const [grade, heat] = ['sides.grade', 'sides.heat']
     const limited = managerRoles({

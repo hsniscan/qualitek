@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ProjectRoles, RoleChange, RoleDetails } from '../../../../web/src/api/roles-client.ts'
+import { grantsChange } from '../../../../web/src/roles/draft.ts'
+import { rightsOf, withAction, type RecordType } from '../../../../web/src/roles/grants.ts'
 import { loadCatalog } from '../../packages/catalog.ts'
 import { createRateLimiter } from '../../packages/rate-limit.ts'
 import { packagesDeps } from '../../packages/setup.ts'
@@ -138,7 +140,7 @@ describe('the six steps of the project owner', () => {
     const duty = await refusalOf(agreed(page, projectId, { kind: 'remove', role: 'qc_engineer' }))
     expect(duty.code).toBe('role_has_duty')
     const places = duty.roleRefusal?.places ?? []
-    expect(places).toHaveLength(19)
+    expect(places).toHaveLength(17)
     for (const { labels, at } of places) {
       expect(labels.length, at).toBeGreaterThan(0)
       for (const one of labels) expect(Object.keys(one).toSorted(), at).toEqual(['en', 'tr'])
@@ -159,6 +161,52 @@ describe('the six steps of the project owner', () => {
       roleRefusal: { reason: 'restricted_role', role: 'project_manager' },
     })
     expect(theirs.lastChange).toMatchObject({ by: { isMe: false, name: 'Deneme Kişi' } })
+  })
+})
+
+// Decision 0034 §5: the values of the time before the program are uploaded by three roles; their fields
+// have no box on the page, which sends the lists back as it got them.
+describe('who uploads the results', () => {
+  const UPLOADERS = ['welding_engineer', 'project_manager', 'qc_engineer']
+  const listsOf = (roles: ProjectRoles, id: string): readonly string[] =>
+    (roleOf(roles, id).editableFields['weld'] ?? []).toSorted()
+  const without = (
+    roles: ProjectRoles,
+    id: string,
+    type: string,
+    action: 'export' | 'update',
+  ): RoleChange => {
+    const table = roles.types.find((one) => one.id === type) as RecordType
+    return grantsChange(id, withAction(rightsOf(roleOf(roles, id)), table, action, false), roles)
+  }
+
+  it('stays who it was when another box of each of them is saved', async () => {
+    const place = await realPlace()
+    const { page, projectId } = place
+    const first = await rolesNow(place)
+    for (const id of UPLOADERS) {
+      expect(listsOf(first, id).filter((path) => path.startsWith('ndt.'))).toEqual(
+        expect.arrayContaining(['ndt.report', 'ndt.request', 'ndt.result']),
+      )
+      const change = without(await rolesNow(place), id, 'weather_day', 'export')
+      const input = await asking(page, projectId, change)
+      const { effect } = effectOf(await dataOf(page.changeRole(projectId, input)))
+      expect(effect.lost.filter(({ kind }) => kind === 'list')).toEqual([])
+      await changed(page, projectId, change)
+    }
+    const after = await rolesNow(place)
+    for (const id of UPLOADERS) expect(listsOf(after, id), id).toEqual(listsOf(first, id))
+  })
+
+  it('is no longer the role that stops changing welds', async () => {
+    const place = await realPlace()
+    const { page, projectId } = place
+    await changed(
+      page,
+      projectId,
+      without(await rolesNow(place), 'welding_engineer', 'weld', 'update'),
+    )
+    expect(listsOf(await rolesNow(place), 'welding_engineer')).toEqual([])
   })
 })
 

@@ -14,6 +14,17 @@ export interface Giveable {
   readonly action: (type: string, action: RecordAction, isOpen: boolean) => boolean
   readonly seeing: (type: string, path: string) => boolean
   readonly writing: (type: string, path: string) => boolean
+  /** A place in the field's own list of writers. */
+  readonly listing: (type: string, path: string) => boolean
+}
+
+/** The field whose own list of writers is at the address: /record_types/<type>/fields/<field>/… */
+export function fieldOfList(at: string): { readonly type: string; readonly path: string } {
+  const [, type = '', field = '', part] = at
+    .split('/')
+    .filter((name) => name !== '')
+    .filter((_name, index) => index === 0 || index % 2 === 1)
+  return { type, path: part === undefined ? field : `${field}.${part}` }
 }
 
 const key = (...parts: readonly string[]): string => parts.join(' ')
@@ -33,8 +44,11 @@ export function giveableOf({ cannotGive }: Pick<ProjectRoles, 'cannotGive'>): Gi
           return [key(right.module ? 'action' : 'linked', right.type, right.action)]
         case 'field':
           return [key('field', right.type, right.action, right.path)]
+        case 'list': {
+          const { type, path } = fieldOfList(right.at)
+          return right.list === 'edit' ? [key('list', type, path)] : []
+        }
         case 'later_fields':
-        case 'list':
           return []
       }
     }),
@@ -46,5 +60,6 @@ export function giveableOf({ cannotGive }: Pick<ProjectRoles, 'cannotGive'>): Gi
     action: (type, action, isOpen) => can(isOpen ? 'action' : 'linked', type, action),
     seeing: (type, path) => can('field', type, 'read', path),
     writing: (type, path) => can('field', type, 'update', path),
+    listing: (type, path) => can('list', type, path),
   }
 }
