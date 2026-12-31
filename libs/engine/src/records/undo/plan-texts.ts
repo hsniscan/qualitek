@@ -1,7 +1,7 @@
 /**
  * Texts that do not fit their fields, when an operation is undone (decision 0034 §4a). No value comes back to a place
  * where a text stands by now, and no text to one where a value does: that is asked once the links are planned. A text
- * and the value that took its place go together or not at all.
+ * and the value that took its place go together or not at all: where that value was emptied since, no text comes back.
  */
 import type { JsonObject } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
@@ -23,14 +23,14 @@ const isOfText = (change: Change): change is Change<TextChange> => isTextChange(
 const keyOf = ({ place }: Change<TextChange>): string => keyOfPlace(placeOfText(place))
 const itemOf = ({ place }: Change): string | null => ('groupItem' in place ? place.groupItem : null)
 
-/** Where a value or a link stood that would come back, as `$text` calls the place; null: none does. */
-function keyOfValue(model: RecordModel, { place, old }: Change): string | null {
-  if (old === null) return null
+/** Where the value or the link stands, or stood, as `$text` calls the place; null: there is none. */
+function keyOfValue(model: RecordModel, { place }: Change, value: Change['old']): string | null {
+  if (value === null) return null
   if (place.at === 'field') return place.field
   if (place.at === 'group') return `${place.groupItem}.${place.part}`
   if (place.at !== 'link') return null
   const field = model.fields.get(place.field)
-  const position = isObject(old) ? old['position'] : undefined
+  const position = isObject(value) ? value['position'] : undefined
   return field?.type === 'link' && field.slots
     ? `${place.field}[${typeof position === 'number' ? String(position) : ''}]`
     : place.field
@@ -51,9 +51,16 @@ export interface TextsUndone {
   ) => { readonly after: JsonObject; readonly skipped: readonly Skip[] }
 }
 
+/** The record before anything is undone, and all the operation wrote into it, also what is not undone. */
+export interface StandingNow {
+  readonly data: JsonObject
+  readonly holdsLink: HoldsLink
+  readonly asked: readonly Change[]
+}
+
 export function planTexts(
   model: RecordModel,
-  data: JsonObject,
+  { data, holdsLink: holdsNow, asked }: StandingNow,
   all: readonly Change[],
   fills: FillsAsked | null,
 ): TextsUndone {
@@ -75,7 +82,7 @@ export function planTexts(
     ),
   )
   const isBlocked = (change: Change): boolean => {
-    const key = keyOfValue(model, change)
+    const key = keyOfValue(model, change, change.old)
     return key !== null && (Object.hasOwn(staying, key) || inPair.has(key))
   }
   const others = all.filter((change) => !isOfText(change))
@@ -86,7 +93,14 @@ export function planTexts(
         : [],
     ),
   )
-  const beside = new Set(others.map((change) => keyOfValue(model, change)))
+  const beside = new Set(others.map((change) => keyOfValue(model, change, change.old)))
+  /** Places the operation put a value into and where none is any more: whoever emptied them took that back. */
+  const emptied = new Set(
+    asked
+      .filter((change) => !isOfText(change))
+      .map((change) => keyOfValue(model, change, change.now))
+      .filter((key) => key !== null && !isTaken(model, data, holdsNow, key)),
+  )
   return {
     changes: others.filter((change) => !isBlocked(change)),
     fills:
@@ -115,7 +129,7 @@ export function planTexts(
         else if ((standing[key] ?? null) !== change.now) skipped.push(skip('changed', path, item))
         else if (typeof change.old === 'string') {
           if (!Object.hasOwn(coming, key)) skipped.push(skip('invalid', path, item))
-          else if (isTakenNow) skipped.push(skip('changed', path, item))
+          else if (isTakenNow || emptied.has(key)) skipped.push(skip('changed', path, item))
           else next.set(key, change.old)
         } else if (isTakenNow) next.delete(key)
         // the value it took the place of stays away, and why was said there
