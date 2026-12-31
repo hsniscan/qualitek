@@ -76,12 +76,22 @@ describe('production build', () => {
       expect(all).toContain(said)
   })
 
-  // Its button is off the screen for now (decision 0027): nothing of it is handed to a browser.
-  it('leaves out what reads a worksheet, with its styles', () => {
+  // The button to paste is off the screen (decision 0027): its window is nowhere. What it reads and looks like the upload
+  // of a file has as well (decision 0034), and that comes with its own window.
+  it('leaves out the window to paste into, and what uploads a file from the first page', () => {
     const scripts = named(/\.js$/).map(text).join('\n')
-    expect(scripts).toContain(writeTr.dash_is_not_empty)
-    expect(scripts).not.toContain(pasteTr.box_steps)
-    expect(styles()).not.toContain('.paste-mapping')
+    expect(scripts).not.toContain('paste-hints')
+    expect(scripts).toContain('import-drop')
+    expect(styles()).toContain('.import-drop')
+    const first = [...text('index.html').matchAll(/(?:src|href)="\/([^"]+\.(?:js|css))"/g)].map(
+      (match) => match[1] ?? '',
+    )
+    expect(first.some((name) => name.endsWith('.css'))).toBe(true)
+    for (const name of first) {
+      expect(text(name), name).not.toContain(pasteTr.box_steps)
+      expect(text(name), name).not.toContain('import-drop')
+      expect(text(name), name).not.toContain('.paste-mapping')
+    }
   })
 
   it('shows the system font until Manrope arrives', () => {
