@@ -119,7 +119,7 @@ Yukarıdan aşağı:
 
 **Açık modül yoksa** 4 ile 5'in yerinde "Bu projede size açık bir bölüm yok. Hesap sahibine ya da proje yöneticisine yazın." yazar; aynı cümle, kişinin düştüğü proje ayarlarının başında da durur. Rolü olmayan üye, rolü kaldırılmış kişi ve tarafı seçilmemiş dış rol (45. karar) bu durumdadır.
 
-Menü ekrana sığmazsa yalnız 4 ve 5 kayar; üst ve alt yerinde durur. Bunun için proje menüsünde öğe yüksekliği fareyle 36, dokunmatikte 44 pikseldir: hazır paketlerin on dört modülü 900 piksellik ekrana kaydırmadan sığar. Dokunmatik ekranı olan dizüstünde birincil aygıt fare sayılır ve öğe 36 kalır; WCAG 2.5.8 alt sınırı (24) sağlanır, bu bilinen bir sınırdır.
+Menü ekrana sığmazsa yalnız 4 ve 5 kayar; üst ve alt yerinde durur. Bunun için proje menüsünde öğe yüksekliği fareyle 34 ("Son işlemler" gelince 36 iken 34 oldu, 31 Aralık 2026), dokunmatikte 44 pikseldir: hazır paketlerin on dört modülü 900 piksellik ekrana kaydırmadan sığar. Dokunmatik ekranı olan dizüstünde birincil aygıt fare sayılır ve öğe 34 kalır; WCAG 2.5.8 alt sınırı (24) sağlanır, bu bilinen bir sınırdır.
 
 **Pencere yüksekliği 640 pikselin altındaysa** (küçük dizüstünde büyütme, yatay tutulan telefon) bugünkü gibi bütün menü birlikte kayar; yoksa modüllere bir iki satırlık yer kalırdı. Telefondaki panel de bu kurala uyar.
 

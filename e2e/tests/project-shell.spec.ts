@@ -40,7 +40,7 @@ const SHARED = [
   ],
   'Analiz arşivi',
 ]
-const PAGES = ['Kişiler ve davet', 'Roller', 'Proje ayarları']
+const PAGES = ['Son işlemler', 'Kişiler ve davet', 'Roller', 'Proje ayarları']
 
 async function owned(owner: Visitor): Promise<Project> {
   await register(owner, person('Ayşe Örnek'))
@@ -136,7 +136,8 @@ test('the menu shows what is open to each person, and a closed section looks lik
     await expectPage(page, 'Weld log')
     expect(await menuNames(page)).toEqual([
       ...['Weld log', 'Site inspections', 'Isometrics', 'NDT', 'Test packages', 'Punch list'],
-      ...['Observation / NCR', 'Welder and WPS', 'Welder qualification test', 'Proje ayarları'],
+      ...['Observation / NCR', 'Welder and WPS', 'Welder qualification test'],
+      ...['Son işlemler', 'Proje ayarları'],
     ])
     // Closed to them, and not there at all: the same answer, and no name of what is closed.
     for (const path of ['m/overview', 'm/nowhere', 'm/ndt/penalty_dashboard']) {
@@ -155,7 +156,7 @@ test('the menu shows what is open to each person, and a closed section looks lik
     await expectPage(page, 'Weld log')
     await expect(menu(page).getByRole('link')).not.toHaveCount(0)
     // Every module, and of the pages of the project only its settings.
-    expect(await menuNames(page)).toEqual([...PIPING, ...SHARED, 'Proje ayarları'])
+    expect(await menuNames(page)).toEqual([...PIPING, ...SHARED, 'Son işlemler', 'Proje ayarları'])
     await expect(button(page, 'Kurulumu geri al')).toHaveCount(0)
   })
 })
@@ -267,7 +268,7 @@ test('on a phone the menu is opened, walked through and closed with the keyboard
   await expect(button(page, 'Menüyü kapat')).toBeFocused()
 
   const seen: string[] = []
-  for (let step = 0; step < 19; step += 1) {
+  for (let step = 0; step < 20; step += 1) {
     await keyboard.press('Tab')
     const { name, inSight, inPanel } = await focused(page)
     expect({ name, inSight, inPanel }).toEqual({ name, inSight: true, inPanel: true })
