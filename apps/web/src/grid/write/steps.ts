@@ -299,7 +299,9 @@ export function apartSteps(steps: Steps, row: Pending, apart: readonly Pending[]
 export function typedAgain(steps: Steps, before: Queue, queue: Queue, id: string): Steps {
   const one = queue.find((other) => other.id === id)
   if (one === undefined || before.includes(one)) return steps
-  return asTyped(withTyping(steps, one.view), one, one.view)
+  // Typed over in another table it is a step of that one, whichever it was typed in first.
+  const { view } = steps.all.find((step) => step.id === id) ?? one
+  return asTyped(withTyping(steps, view), one, view)
 }
 
 export interface AddedRecord extends Pick<Step, 'id' | 'view' | 'record' | 'operation'> {
@@ -528,8 +530,9 @@ export function settledSteps(steps: Steps, queue: Queue): Steps {
     .filter((one) => !over.has(one) && !isPast(one))
     .map((one) => {
       if (one.kind !== 'opening' || one.operation !== null) return one
-      // What was typed into the row beside it is in it now.
-      const joined = [...over].filter(({ record }) => record === one.record)
+      // What was typed into the row beside it is in it now; not once the row was sent: then it was left.
+      const isSent = queue.some(({ id, request }) => id === one.id && request !== null)
+      const joined = [...over].filter(({ record }) => !isSent && record === one.record)
       return { ...one, place: Math.max(one.place, ...joined.map(({ place }) => place)) }
     })
   const oldest = new Set(

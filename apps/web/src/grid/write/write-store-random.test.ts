@@ -582,11 +582,18 @@ function world(
     for (const cell of lastTyped.keys()) if (isMeant(cell)) lastTyped.delete(cell)
     for (const key of typed.keys()) if (isMeant(key)) left.add(key)
   }
+  /** Typed over here since, a write of another table is a step of this one. */
+  const isOfHere = ({ view: of, record, cells }: Problem): boolean =>
+    cells.some(({ spot }) => {
+      const typedAt = typedIn.get(cellOf(record, spotOf(spot)))
+      return typedAt === undefined ? isOnPage(of, view.id) : typedAt === view.id
+    })
   /** A write that was listed goes once more: that is the last that was done now. */
-  const goesAgain = ({ id, kind, view: of, record, cells }: Problem): void => {
+  const goesAgain = (problem: Problem): void => {
+    const { id, kind, record, cells } = problem
     const before = order
     // Of a text that could not be read nothing is tried again.
-    if (isOnPage(of, view.id) && cells.every(({ value }) => value !== undefined))
+    if (isOfHere(problem) && cells.every(({ value }) => value !== undefined))
       order = [...before, ...cells.map(({ spot }) => cellOf(record, spotOf(spot)))]
     // What was typed into a record is never older than its opening; also where the order was not known any more.
     if (kind === 'create') {
@@ -650,8 +657,7 @@ function world(
       }
       store.insist(id)
       // A write of another table is a step of that one.
-      if (isOnPage(problem.view, view.id))
-        order.push(...cells.map(({ spot }) => cellOf(record, spotOf(spot))))
+      if (isOfHere(problem)) order.push(...cells.map(({ spot }) => cellOf(record, spotOf(spot))))
       return
     }
     if (trouble?.asks === undefined && random() < (trouble?.code === 'server_error' ? 0.6 : 0.2)) {
