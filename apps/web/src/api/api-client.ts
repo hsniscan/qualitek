@@ -46,7 +46,7 @@ const REFUSED_CODES: ReadonlySet<string> = new Set(['project_archived', 'setup_p
 /** A call (auth, projects) that has not answered by then is given up. */
 export const AUTH_REQUEST_TIMEOUT_MS = 15_000
 
-export type Method = 'GET' | 'POST'
+export type Method = 'GET' | 'POST' | 'PUT'
 
 export interface RequestOptions {
   /** The caller deals with 401 not_authenticated itself: onUnauthenticated is not told. */
@@ -55,6 +55,8 @@ export interface RequestOptions {
   readonly timeoutMs?: number
   /** Nobody waits for the answer any more: it ends as network_error. */
   readonly signal?: AbortSignal
+  /** The body as it is sent, in place of `body`: sent again, it has the very same bytes (decision 0034 §2). */
+  readonly raw?: string
 }
 
 export interface ApiClient {
@@ -146,11 +148,19 @@ function toApiError(code: string, details: unknown, response: Response): ApiResu
   })
 }
 
-function requestInit(method: Method, body: unknown, signal: AbortSignal): RequestInit {
+function requestInit(
+  method: Method,
+  body: unknown,
+  raw: string | undefined,
+  signal: AbortSignal,
+): RequestInit {
   const headers: Record<string, string> = { accept: 'application/json' }
   if (method === 'GET') return { method, credentials: 'same-origin', headers, signal }
   headers['content-type'] = 'application/json'
-  return { method, credentials: 'same-origin', headers, body: JSON.stringify(body ?? {}), signal }
+  return {
+    ...{ method, credentials: 'same-origin', headers, signal },
+    body: raw ?? JSON.stringify(body ?? {}),
+  }
 }
 
 interface Deadline {
@@ -204,12 +214,12 @@ export function createApiClient({
     path: string,
     dataSchema: z.ZodMiniType<T>,
     body?: unknown,
-    { ownUnauthenticated = false, timeoutMs: ownTimeoutMs, signal }: RequestOptions = {},
+    { ownUnauthenticated = false, timeoutMs: ownTimeoutMs, signal, raw }: RequestOptions = {},
   ): Promise<ApiResult<T>> {
     const deadline = startDeadline(ownTimeoutMs ?? timeoutMs, signal)
     let result: ApiResult<T>
     try {
-      result = await send(deadline, method, path, dataSchema, body)
+      result = await send(deadline, method, path, dataSchema, { body, raw })
     } finally {
       deadline.clear()
     }
@@ -224,11 +234,11 @@ export function createApiClient({
     method: Method,
     path: string,
     dataSchema: z.ZodMiniType<T>,
-    body: unknown,
+    { body, raw }: { readonly body: unknown; readonly raw: string | undefined },
   ): Promise<ApiResult<T>> {
     let response: Response
     try {
-      response = await deadline.race(fetchFn(path, requestInit(method, body, deadline.signal)))
+      response = await deadline.race(fetchFn(path, requestInit(method, body, raw, deadline.signal)))
     } catch {
       return failure('network_error')
     }

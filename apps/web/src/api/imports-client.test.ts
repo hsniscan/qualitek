@@ -1,0 +1,48 @@
+import { describe, expect, expectTypeOf, it } from 'vitest'
+import type * as engine from '../../../../libs/engine/src/index.ts'
+import { createApiClient } from './api-client.ts'
+import { createImportsClient, type RunRequest } from './imports-client.ts'
+
+const RUN = {
+  ...{ id: 'r', type: 'tree', status: 'writing', isStale: false, lastPart: 0, nextUndo: null },
+  ...{ planned: 0, opened: 0, changed: 0, refused: 0, texts: 0, fileName: null, fileHash: null },
+  ...{ canResume: true, canUndo: true },
+}
+interface Sent {
+  readonly url: string
+  readonly method: string | undefined
+  readonly body: unknown
+}
+
+describe('the requests of an upload', () => {
+  it('are sent where the server takes them; what carries rows goes as the very text it was given', async () => {
+    const sent: Sent[] = []
+    const fetchFn = ((url: string, init: RequestInit) => {
+      sent.push({ url, method: init.method, body: init.body })
+      return Promise.resolve(Response.json({ success: true, data: RUN, error: null }))
+    }) as typeof fetch
+    const client = createImportsClient(createApiClient({ fetchFn }))
+    const asked: RunRequest = {
+      ...{ person: 'me', type: 'tree', importId: 'list', mappingId: null },
+      ...{ fileName: 'a.xlsx', fileHash: 'h', fileRows: 1 },
+    }
+    expect(await client.openRun('p', 'r', asked)).toEqual({ ok: true, data: RUN })
+    await client.run('p', 'r')
+    await client.writeChunk('p', 'r', 3, '{ "rows": [] }')
+    await client.stopRun('p', 'r', 'me')
+    await client.checkUndo('p', 'r', { person: 'me', before: null })
+    await client.undoPart('p', 'r', { person: 'me', part: 2 })
+    await client.compare('p', 'tree', '{"rows" : []}')
+    expect(sent.map(({ method, url }) => `${String(method)} ${url}`)).toEqual([
+      ...['PUT /api/projects/p/imports/r', 'GET /api/projects/p/imports/r'],
+      ...['POST /api/projects/p/imports/r/chunks/3', 'POST /api/projects/p/imports/r/stop'],
+      ...['POST /api/projects/p/imports/r/undo/check', 'POST /api/projects/p/imports/r/undo'],
+      'POST /api/projects/p/records/tree/import/compare',
+    ])
+    expect([sent[2]?.body, sent[6]?.body]).toEqual(['{ "rows": [] }', '{"rows" : []}'])
+  })
+
+  it('open an upload with what the engine reads', () => {
+    expectTypeOf<RunRequest>().toEqualTypeOf<engine.RunRequest>()
+  })
+})
