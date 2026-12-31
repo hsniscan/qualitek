@@ -142,6 +142,35 @@ describe('what is said of them', () => {
     expect(work.apply()).toEqual([])
   })
 
+  it('opens a text that may be several numbers only when that one is ticked', () => {
+    const work = works()
+    const texts = ['K-014 / K-027', 'K1,K2', 'K1\nK2', 'A/014', 'N/A', 'K-3 /', 'K-4']
+    work.collect([
+      ...texts.map((text, i) => row(i, { 'keepers[1]': text })),
+      // no place of several: a number may be written so
+      row(9, { forest: 'F-1/2' }),
+    ])
+    tell(work)
+    const seen = (path: string): unknown =>
+      work.list(path, 'all', 0, 9).map((one) => [one.text, one.isSeveral, one.isTicked])
+    const expected = texts.map((text, i) => [text, i < 3, i > 2])
+    expect(seen('keepers')).toEqual(expected)
+    expect(seen('forest')).toEqual([['F-1/2', false, true]])
+    expect(work.view().types).toMatchObject([
+      { path: 'forest' },
+      { path: 'keepers', count: 7, tickable: 4, ticked: 4 },
+    ])
+    work.tickAll('keepers', true)
+    expect(seen('keepers')).toEqual(expected)
+    const [first] = work.list('keepers', 'all', 0, 1)
+    work.say(first?.id ?? '', 'open')
+    expect(work.idFor(0, 'keepers[1]')).toBeUndefined()
+    expect(work.apply()).toContain(0)
+    expect(work.idFor(0, 'keepers[1]')).toBe(first?.id)
+    work.tickAll('keepers', false)
+    expect(work.startWriting()).toBe(1)
+  })
+
   it('asks for what they need, the company of one of several by itself', () => {
     const work = works()
     const of = (owner: string): Partial<NamedRow> => ({ links: { forest: 'f', owner } })

@@ -125,6 +125,7 @@ export const importsTr = {
   import_opens_same_file: 'Aynı: dosyadaki {number}',
   import_opens_apart: 'Ayrı, aç',
   import_opens_leave: 'Açma',
+  import_opens_several: 'Bu yazı birden çok numara olabilir.',
   import_opens_differs: '{n} kayıtta “{name}” boş kalır: dosyadaki satırları aynı şeyi söylemiyor.',
   import_opens_failed: '{n} tanesi açılamaz: {why}',
   import_opens_required: 'Açılacak {n} {type} kaydında “{name}” boş. Hepsine ne yazılsın?',
@@ -408,6 +409,7 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_opens_same_file: 'The same: {number} of the file',
   import_opens_apart: 'Another one, open it',
   import_opens_leave: 'Do not open',
+  import_opens_several: 'This text may be several numbers.',
   import_opens_differs: '“{name}” stays empty in {n} records: their rows in the file do not agree.',
   import_opens_failed: '{n} cannot be opened: {why}',
   import_opens_required:

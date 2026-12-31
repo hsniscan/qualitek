@@ -116,7 +116,7 @@ test('what the file names and the program does not have is opened with it, and u
   visitor,
   installation,
 }) => {
-  const { owner } = await site(visitor, installation, 'Nil Örnek')
+  const { owner, project, address } = await site(visitor, installation, 'Nil Örnek')
   const { page } = owner
   owner.mayBeBusy()
   const dialog = page.getByRole('dialog')
@@ -126,43 +126,74 @@ test('what the file names and the program does not have is opened with it, and u
     ...[{ date }, 'K-914'],
   ]
 
-  await test.step('it is listed by type, and one thing is asked', async () => {
+  const file = {
+    name: 'ornek-yeni-hat.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(
+      xlsxOf([
+        [
+          ...['Company', 'Line', 'ISO No', 'Spool', 'Weld no', 'Weld type', 'Weld date'],
+          'WELDER 1',
+        ],
+        row('W1', 'SP-01', '2026-02-03'),
+        row('W2', 'SP-01', '2026-04-28'),
+        row('W3', 'SP-02', '2026-03-11'),
+      ]),
+    ),
+  }
+  const choose = async (): Promise<void> => {
     await button(page, 'Excel yükle').click()
-    await dialog.locator('input[type="file"]').setInputFiles({
-      name: 'ornek-yeni-hat.xlsx',
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      buffer: Buffer.from(
-        xlsxOf([
-          [
-            ...['Company', 'Line', 'ISO No', 'Spool', 'Weld no', 'Weld type', 'Weld date'],
-            'WELDER 1',
-          ],
-          row('W1', 'SP-01', '2026-02-03'),
-          row('W2', 'SP-01', '2026-04-28'),
-          row('W3', 'SP-02', '2026-03-11'),
-        ]),
-      ),
-    })
-    await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
-    await button(dialog, 'Karşılaştır').press('Enter')
+    await dialog.locator('input[type="file"]').setInputFiles(file)
+  }
+  const isListed = async (): Promise<void> => {
     await expect(title('Programda olmayanlar')).toBeFocused()
     await expect(dialog).toContainText('Welder (1)')
     await expect(dialog).toContainText('3 satır, 03.02.2026 ile 28.04.2026 arası')
+    await expect(dialog).toContainText('1 Line')
+    await expect(dialog).toContainText('1 Isometric')
     await expect(dialog).toContainText('2 Spool')
+  }
+
+  await test.step('it is listed by type, and one thing is asked', async () => {
+    await choose()
+    await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
+    // The table has a "Welder 1" for the root and one for the cap: which one is meant the person says.
+    const welder = dialog.getByLabel(/^WELDER 1/u)
+    await welder.selectOption({ label: 'Root, Welder 1' })
+    await expect(welder).toHaveValue('welders[0]')
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await isListed()
     await dialog.getByLabel(/Revision/u).fill('0')
     await button(dialog, 'Devam').press('Enter')
     await expect(title('Karşılaştırma')).toBeVisible()
     await expect(dialog).toContainText('3 yeni, eklenecek')
   })
-  await test.step('it is written before the rows, and goes with them', async () => {
+  await test.step('it is written before the rows', async () => {
     // The line, the isometric, two spools, the welder and three welds.
     await button(dialog, '8 kaydı yaz').click()
     await expect(title('Yükleme bitti')).toBeFocused()
     await expect(dialog).toContainText('8 kayıt eklendi')
-    await button(dialog, 'Yüklemeyi geri al').click()
-    await button(dialog, 'Yüklemeyi geri al').click()
-    await expect(title('Yükleme geri alındı')).toBeFocused()
     await button(dialog, 'Tabloya dön').click()
+    await expect(page.locator('.grid-status')).toContainText('23 kayıt')
+  })
+  await test.step('the same file once more asks nothing, and changes nothing', async () => {
+    await choose()
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('Bu dosya tanındı: ornek-yeni-hat.xlsx.')
+    await expect(dialog).toContainText('3 aynı, atlanacak')
+    await expect(dialog.getByRole('button', { name: /kaydı yaz$/u })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+  await test.step('undone, it takes with it what it has opened', async () => {
+    const { projectId } = project
+    await page.goto(`/projects/${projectId}/operations`)
+    await button(page, 'Yüklemeyi geri al').click()
+    await button(dialog, 'Yüklemeyi geri al').click()
+    await expect(button(page, 'Yüklemeyi geri al')).toHaveCount(0)
+    await page.goto(address)
     await expect(page.locator('.grid-status')).toContainText('20 kayıt')
+    await choose()
+    await isListed()
   })
 })

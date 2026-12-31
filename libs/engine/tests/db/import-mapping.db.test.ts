@@ -239,6 +239,38 @@ it('leaves out an answer that names a record or a company the person is not told
   expect(seen).toEqual([value('owner', '0', at.us)])
 })
 
+it('leaves out an answer that was given among records or companies the person is not told of', async () => {
+  const [ours, theirs] = [row('box', { box_no: 'B-1' }), row('box', { box_no: 'B-2' })]
+  writtenOf(await db.write(at, all, opening([ours, theirs])))
+  const id = randomUUID()
+  const answer = (seen: string, to: string): MappingDocument['answers'][number] => ({
+    ...{ path: 'note', question: 'which', seen, answer: to, origin: 'person' },
+  })
+  const seen = (of: string, ...ids: string[]): string => JSON.stringify(['one', of, ids])
+  const whole = documentOf({
+    answers: [
+      answer(seen(at.us, ours.id.toUpperCase(), theirs.id), 'x'),
+      answer(seen(at.us), 'y'),
+      answer(seen(at.them), 'z'),
+      answer(seen('', randomUUID()), 'gone'),
+      answer('2026', 'day'),
+    ],
+  })
+  await save(all, id, whole)
+  // one that is not there is nobody's to see, and is not kept
+  const [first, second, third, , last] = whole.answers
+  expect((await seenBy(all))?.answers).toEqual([first, second, third, last])
+  expect((await seenBy(boxless))?.answers).toEqual([second, third, last])
+  await save(boxless, id, documentOf(), { version: 1 })
+  expect((await rowsOf(id))[0]?.document.answers).toEqual([first])
+
+  const own = randomUUID()
+  await save(near, own, documentOf())
+  await db.owner.query('update import_mapping set document = $2 where id = $1', [own, whole])
+  expect((await seenBy(near))?.answers.map((one) => one.answer)).not.toContain('z')
+  expect((await seenBy(near))?.answers).toContainEqual(second)
+})
+
 it('of who imports for all by one role and for their own by another is that of all, by what the first shows', async () => {
   const both = await db.person(at, ['blind_loader', 'near_loader'])
   const id = randomUUID()

@@ -282,10 +282,10 @@ interface MappingView { id: string; name: string; sheetName: string | null; head
 
 - **Hak:** türde `import`; yoksa 403, tür okunmuyorsa 404. **Taraf:** `import` hakkı bütün firmalarıysa `party_id` boş, değilse kişinin tarafı. İki hakkı da olan yalnız ortak eşlemeleri görür ve onlarda yalnız bütün firmalara açık rolünün gösterdiği alanları okur. Öteki tarafın, başka türün ya da projenin eşlemesi 404'tür; yüklemeyi açarken adı verilirse `unknown_mapping`.
 - `version: null` yeni açar; dolu ise değiştirir, uymuyorsa 409 `version_conflict`. Saklananla aynı içerik her zaman kabul edilir ve sürümü artırmaz; sürüm de uyuyorsa yalnız `usedAt` yenilenir.
-- **Kişiye söylenmeyen satır** (kapalı alanın yolu; `values.to` ya da `answers.answer` içinde görmediği kayıt ya da firma) cevapta yoktur, kaydederken yerinde kalır. Gönderilen belgede böyle satır varsa saklanmaz; cevap nedenini söylemez, istemci cevaptaki belgeyi geçerli sayar. Dosyada olup belgede satırı olmayan sütun **yeniden sorulur**.
+- **Kişiye söylenmeyen satır** (kapalı alanın yolu; `values.to`, `answers.answer` ya da `answers.seen` metninin herhangi bir yerinde görmediği kayıt ya da firma; türü bilinmeyen kimlik görünmüyor sayılır) cevapta yoktur, kaydederken yerinde kalır. Gönderilen belgede böyle satır varsa saklanmaz; cevap nedenini söylemez, istemci cevaptaki belgeyi geçerli sayar. Dosyada olup belgede satırı olmayan sütun **yeniden sorulur**.
 - **Tanımda artık olmayan yol:** sütun satırı, türün bütün alanlarını gören kişiye söylenir (ekran yeniden sorar); ötekine kapalı alan gibidir, yoksa ikisi cevaptan ayırt edilirdi. O yolun yazımı, cevabı ve düzeltmesi kimseye söylenmez, saklı kalır.
 - Aynı soruya iki kişi ayrı cevap verdiyse ve kişi ikisini de görüyorsa ikisi de söylenmez, yeniden sorulur; yalnız "yazılmasın" (`path: null`) bir yere yol verir.
-- **Biçim:** bilinmeyen ad, iki kez geçen sütun (`group`, `name`, `nth`), `left` ile `left_gap`ten yalnız birinin dolu olması 400'dür. `headerHash` 64 küçük onaltılık hane (SHA-256), `to` tek değer ya da tek değerlerin listesidir. Belge 256 KiB, gövde 300 KiB'yi geçerse 413; görmediği satırlarla birlikte 512 KiB'yi geçerse de 413.
+- **Biçim:** bilinmeyen ad, iki kez geçen sütun (`group`, `name`, `nth`), iki kez geçen yazım (`values` içinde `path`, `text`; firmaya göre değişen yazımı istemci yalnız `answers` içinde söyler), `left` ile `left_gap`ten yalnız birinin dolu olması 400'dür. `headerHash` 64 küçük onaltılık hane (SHA-256), `to` tek değer ya da tek değerlerin listesidir. Belge 256 KiB, gövde 300 KiB'yi geçerse 413; görmediği satırlarla birlikte 512 KiB'yi geçerse de 413.
 - Eşleme kayıt değil ayardır: `operation` ve `record_change` satırı açmaz.
 
 ## 5. Hata kodları ve istemci
@@ -440,6 +440,16 @@ imports: {
     columns: Record<string, string>   // başlık -> yol
     submits: boolean           // `submit_step` taşır
     isNumbered: boolean        // `match` içinde numarasını programın verdiği alan var
+    open?: {                   // dosyanın açabildiği bağlar (8-4); hiç bağ kalmazsa yazılmaz
+      day: string | null       // satırın günü: türün `describe` listesinde kişinin gördüğü ilk tarih
+      links: {                 // girişin `open` sırasıyla
+        path: string           // yersiz: "welders"
+        type: string; label: Label                          // hedef tür ve adı
+        key: { field: string; from: string | null }[]       // türün bütün `key` alanları; null: hücrenin kendi yazısı
+        values: { field: string; from: string; label: Label; isOwner?: true }[]
+        asks: { field: string; label: Label }[]             // zorunlu metin alanları
+      }[]
+    }
   }[]
   rights: { canCreate: boolean; canUpdate: boolean }   // importingAccess (§2, kural 1)
   others: TableColumn[]        // girişlerin adını verdiği, tabloda olmayan alanlar; seçenekleri `lists` içinde
@@ -450,4 +460,6 @@ imports: {
 - **Kapalı alan** hiç yazılmamış gibidir: başlığı `columns` içinde, kendisi `others` içinde, seçenekleri `lists` içinde geçmez. Tanımda olmayan yol da öyledir. `match` içinde böyle bir yol varsa **giriş hiç verilmez**: kayıt eksik numarayla aranmaz.
 - Program girişi seçmez; kullanılamayanı (`submits`, boş `match`, `isNumbered`) işaretiyle verir, seçimi ekran yapar (karar §1).
 - Sütunun `write` bilgisi tablodakiyle aynı ipucudur ve `import` satırına daraltılmaz; kararı karşılaştırma ve yazma verir.
-- `ANSWER_FORM` 25 oldu. Ek sorgu yoktur: girişler tanım sürümü başına bir kez okunur.
+- **`open`** (`access/view-opens.ts`): `from` ana satırın yoludur. Hedefin tekli bağının kaynağı, satırda aynı türe giden **tek** görünen bağdır; iki bağ varsa hiçbiri yazılmaz. Hedefin `party_field` alanının kaynağı ana türün `party_field` alanıdır (`isOwner`).
+- Kişinin görmediği bağ, okuyamadığı tür ve görmediği `from` cevapta yoktur; numarasının bir parçasını satır söyleyemiyorsa bağ hiç verilmez. `values` ve `asks` yalnız kişinin yeni kayıtta yazabildiği alandır.
+- `ANSWER_FORM` 26 oldu (`open`; 25 `imports` idi). Ek sorgu yoktur: girişler tanım sürümü başına bir kez okunur.

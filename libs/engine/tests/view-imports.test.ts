@@ -131,6 +131,86 @@ describe('the columns the table does not show', () => {
   })
 })
 
+describe('what a file may open besides', () => {
+  const OPENS = ['plan', 'piece', 'hands']
+  const every = { plan: ['read', 'create'], piece: ['read', 'create'], hand: ['read', 'create'] }
+  const opener = (more: object = {}, hidden: object = {}): FixtureOp => ({
+    at: ['roles', 'loader'],
+    set: role({
+      records: { ...every, joint: ['read', 'import', 'create', 'update'], ...more },
+      hidden_fields: hidden,
+    }),
+  })
+  const opensOf = (open: readonly string[], ...ops: FixtureOp[]): unknown =>
+    importsOf(
+      table(
+        file('whole', { columns: FILLED, open }),
+        { at: ['record_types', 'joint', 'describe'], set: ['size', 'made_on'] },
+        { at: ['record_types', 'plan', 'fields', 'sheet'], set: { type: 'text', required: true } },
+        opener(),
+        ...ops,
+      ),
+      'loader',
+    )?.entries[0]?.open
+  const plan = {
+    ...{ path: 'plan', type: 'plan', label: named('plan') },
+    ...{ key: [{ field: 'plan_no', from: null }], values: [] },
+    // the choice and the company of a plan are said by no row; the one a new plan cannot do without is asked
+    asks: [{ field: 'sheet', label: {} }],
+  }
+  const piece = {
+    ...{ path: 'piece', type: 'piece', label: named('piece'), values: [], asks: [] },
+    key: [
+      { field: 'plan', from: 'plan' },
+      { field: 'piece_no', from: null },
+    ],
+  }
+  const firm = { field: 'firm', label: named('firm'), from: 'firm', isOwner: true }
+  const hands = {
+    ...{ path: 'hands', type: 'hand', label: named('hand'), asks: [] },
+    ...{ key: [{ field: 'hand_no', from: null }], values: [firm] },
+  }
+
+  it('is told link by link, with where a row says the rest of it', () => {
+    expect(opensOf(OPENS)).toEqual({ day: 'made_on', links: [plan, piece, hands] })
+    expect(opensOf([])).toBeUndefined()
+    expect(opensOf(['zone', 'no_such'])).toBeUndefined()
+  })
+
+  it('does not name a link, a type, a source or a day that is closed', () => {
+    const joint = (...paths: string[]): FixtureOp => opener({}, { joint: paths })
+    expect(opensOf(OPENS, joint('hands', 'made_on'))).toEqual({ day: null, links: [plan, piece] })
+    expect(opensOf(OPENS, opener({ hand: [] }))).toEqual({
+      ...{ day: 'made_on', links: [plan, piece] },
+    })
+    expect(opensOf(OPENS, joint('firm'))).toEqual({
+      ...{ day: 'made_on', links: [plan, piece, { ...hands, values: [] }] },
+    })
+    // a new one that cannot be put on its plan is not told as one without a plan
+    expect(opensOf(['piece'], joint('plan'))).toBeUndefined()
+    expect(opensOf(['hands'], joint('hands'))).toBeUndefined()
+  })
+
+  it('names no value the person may not write', () => {
+    expect(opensOf(OPENS, opener({ plan: ['read'], hand: ['read'] }))).toEqual({
+      day: 'made_on',
+      links: [{ ...plan, asks: [] }, piece, { ...hands, values: [] }],
+    })
+    expect(opensOf(['hands'], opener({}, { hand: ['firm'] }))).toEqual({
+      ...{ day: 'made_on', links: [{ ...hands, values: [] }] },
+    })
+  })
+
+  it('takes no value from one of two links that both lead there', () => {
+    const second = { type: 'link', to: 'plan', label: named('second') }
+    const at = ['record_types', 'joint', 'fields', 'other_plan']
+    expect(opensOf(['piece'], { at, set: second })).toBeUndefined()
+    expect(
+      opensOf(['piece'], { at, set: second }, opener({}, { joint: ['other_plan'] })),
+    ).toMatchObject({ links: [piece] })
+  })
+})
+
 describe('the ready packages', () => {
   const definition = readRealDefinition()
   const [compiled, models] = [compileAccess(definition), compileRecords(definition)]
@@ -159,6 +239,54 @@ describe('the ready packages', () => {
     expect(imports?.others.map(({ path }) => path) ?? null).toEqual(
       rights === null ? null : ['vt_report_no', 'vt_date'],
     )
+  })
+
+  // written by hand from the packages: the table does not know which records those are (decision 0034 §4)
+  it('open the lines, the isometrics, the spools and the welders of a weld log', () => {
+    const both = (text: string): object => ({ tr: text, en: text })
+    const owner = (field: string, label: object): object => ({
+      ...{ field, label, from: 'company', isOwner: true },
+    })
+    const company = owner('company', { tr: 'Firma', en: 'Company' })
+    const open = {
+      day: 'weld_date',
+      links: [
+        {
+          ...{ path: 'line', type: 'line', label: both('Line'), values: [], asks: [] },
+          key: [{ field: 'line_no', from: null }],
+        },
+        {
+          ...{ path: 'iso', type: 'isometric', label: both('Isometric') },
+          key: [{ field: 'iso_no', from: null }],
+          values: [
+            { field: 'line', label: both('Line'), from: 'line' },
+            owner('fabrication_company', both('Fabrication subcontractor (shop)')),
+          ],
+          asks: [{ field: 'revision', label: both('Revision') }],
+        },
+        {
+          ...{ path: 'spool', type: 'spool', label: both('Spool'), values: [company], asks: [] },
+          key: [
+            { field: 'iso', from: 'iso' },
+            { field: 'spool_no', from: null },
+          ],
+        },
+        {
+          ...{ path: 'welders', type: 'welder', label: both('Welder'), values: [company] },
+          ...{ key: [{ field: 'welder_no', from: null }], asks: [] },
+        },
+      ],
+    }
+    for (const one of ['project_manager', 'welding_engineer'])
+      expect(told('weld_log_grid', one)?.entries.map((entry) => entry.open)).toEqual([
+        ...[open, undefined],
+      ])
+    // a subcontractor opens none of them: what is not written is not named either
+    const links = told('weld_log_grid', 'subcon_quality')?.entries[0]?.open?.links ?? []
+    expect(links.flatMap(({ values, asks }) => [...values, ...asks])).toEqual([])
+    for (const view of ['punch_grid', 'welder_grid', 'ndt_rules_grid'])
+      for (const entry of told(view, 'project_manager')?.entries ?? [])
+        expect(entry).not.toHaveProperty('open')
   })
 
   // no role takes away what another gives (decision 0014 §2), and none widens what another imports

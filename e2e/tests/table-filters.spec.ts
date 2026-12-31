@@ -122,7 +122,9 @@ test('what is asked of the weld log holds at once, stays with the page, and is n
   await test.step('the address has ids of the definition alone, and no request has more', async () => {
     expect(saved).toMatch(/^f_[0-9a-f]{12}$/)
     await expectPath(page, asked)
-    const addresses = [...owner.asked(), await historyOf(owner)].join('\n')
+    // The name of a built file ends in a hash, which may have any two letters in it.
+    const asks = owner.asked().filter((one) => !one.includes('/assets/'))
+    const addresses = [...asks, await historyOf(owner)].join('\n')
     for (const word of ['W0', 'w03', theirs, 'Ta%C5%9Feron']) expect(addresses).not.toContain(word)
   })
 

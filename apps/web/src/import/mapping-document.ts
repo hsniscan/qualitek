@@ -136,6 +136,16 @@ export interface Chosen extends WhichAsked {
   readonly id: string
 }
 
+type SavedValue = MappingDocument['values'][number]
+const spelling = ({ path, text }: Pick<SavedValue, 'path' | 'text'>): string =>
+  JSON.stringify([path, foldKey(visible(text))])
+/** Each text once: one that means another record for each company is said by the answers alone, which name the company. */
+const plainValues = (values: readonly SavedValue[]): SavedValue[] =>
+  [...Map.groupBy(values, spelling).values()].flatMap((same) => {
+    const [first] = same
+    return first !== undefined && same.every(({ to }) => isSame(to, first.to)) ? [first] : []
+  })
+
 export function documentOf(
   { headings, mapping, said, notInSheet, answers, place }: ImportMapping,
   targets: readonly ImportTarget[],
@@ -156,9 +166,11 @@ export function documentOf(
   })
   return {
     ...{ form: 1, header_rows: place.rows === 2 ? 2 : 1, columns, fixes: [] },
-    values: chosen.map(({ path, text, id }) => ({
-      ...{ path, text: visible(text), to: id, origin: 'person' },
-    })),
+    values: plainValues(
+      chosen.map(({ path, text, id }) => ({
+        ...{ path, text: visible(text), to: id, origin: 'person' },
+      })),
+    ),
     answers: [
       ...rowsOf(answers, notInSheet),
       ...chosen.map((one): SavedAnswer => ({
@@ -211,8 +223,6 @@ export function mergedOver(
     ...mine.answers.filter((one) => isOfColumn(one) && isTouched(one.path)),
     ...which,
   ]
-  const spelling = ({ path, text }: { readonly path: string; readonly text: string }): string =>
-    JSON.stringify([path, foldKey(visible(text))])
   const changed = new Set(
     which.map(({ path, seen }) => spelling({ path, text: wordsOf(seen)[0] ?? '' })),
   )
@@ -225,7 +235,7 @@ export function mergedOver(
   return {
     ...theirs,
     columns: isSame(mine.columns, base.columns) ? theirs.columns : mine.columns,
-    values: [...new Map(values.map((one) => [textOf(one), one])).values()],
+    values: plainValues(values),
     answers,
   }
 }

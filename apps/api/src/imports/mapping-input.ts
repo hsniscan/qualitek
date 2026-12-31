@@ -23,6 +23,10 @@ const column = z
   .refine((c) => (c.left === null) === (c.left_gap === null))
   .refine((c) => (c.right === null) === (c.right_gap === null))
 
+/** Two of them would be told as something nobody has answered, and the next save would drop both. */
+const isOnce = (keys: readonly unknown[]): boolean =>
+  new Set(keys.map((key) => JSON.stringify(key))).size === keys.length
+
 const mappingSchema: z.ZodType<MappingRequest> = z.strictObject({
   person: z.uuid().transform((id) => id.toLowerCase()),
   name,
@@ -32,14 +36,12 @@ const mappingSchema: z.ZodType<MappingRequest> = z.strictObject({
   document: z.strictObject({
     form: z.literal(1),
     header_rows: z.union([z.literal(1), z.literal(2)]),
-    // a column that is there twice would be told as one nobody has answered
     columns: z
       .array(column)
-      .refine(
-        (all) =>
-          new Set(all.map((c) => JSON.stringify([c.group, c.name, c.nth]))).size === all.length,
-      ),
-    values: z.array(z.strictObject({ path, text, to: z.union([one, z.array(one)]), origin })),
+      .refine((all) => isOnce(all.map(({ group, name: own, nth }) => [group, own, nth]))),
+    values: z
+      .array(z.strictObject({ path, text, to: z.union([one, z.array(one)]), origin }))
+      .refine((all) => isOnce(all.map((value) => [value.path, value.text]))),
     answers: z.array(z.strictObject({ path, question: text, seen: text, answer: text, origin })),
     fixes: z.array(
       z.strictObject({

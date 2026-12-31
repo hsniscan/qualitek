@@ -35,6 +35,8 @@ interface Item {
   readonly text: string
   /** How the file calls what it stands on. */
   readonly under: string
+  /** The cell may name several of them. */
+  readonly isSeveral: boolean
   /** The answer of the server; null: it was not asked yet, and the person has not seen it. */
   told: Omit<OpensAnswer['opens'][number], 'id'> | null
   said: OpenSaid | null
@@ -62,7 +64,7 @@ export interface OpenTypeView {
   readonly lostRows: number
   readonly canOpen: boolean
   readonly roles: readonly Label[] | null
-  /** Of those that are neither alike nor closed: `ticked` of `tickable` are opened. */
+  /** Of those that are not asked about by themselves, nor closed: `ticked` of `tickable` are opened. */
   readonly tickable: number
   readonly ticked: number
   /** Written almost like another one: each is asked about. */
@@ -103,6 +105,8 @@ export interface OpenRowView {
   readonly days: readonly [first: string, last: string] | null
   readonly isTicked: boolean
   readonly isAlike: boolean
+  /** Its text may be several numbers: it is only opened when the person says so. */
+  readonly isSeveral: boolean
   readonly code: string | null
   readonly said: OpenSaid | null
   readonly similar: readonly { readonly id: string; readonly key: string }[]
@@ -129,8 +133,18 @@ const encoder = new TextEncoder()
 const sizeOf = (text: string): number => encoder.encode(text).length + 1
 /** `keepers[1]` is a place of the link `keepers`. */
 const linkPath = (path: string): string => path.replace(/\[\d+\]$/u, '')
+/**
+ * `K-014 / K-027` in one place: a link of many has a cell for each of them, and a file may name two in one. A part without a
+ * digit is no number of its own: `A/014` is one.
+ */
+function saysSeveral(path: string, text: string): boolean {
+  const parts = text.split(/[/,;+&\r\n]/u).filter((part) => part.trim() !== '')
+  return path !== linkPath(path) && parts.length > 1 && parts.every((part) => /\d/u.test(part))
+}
 const isAlike = ({ told }: Item): boolean =>
   told !== null && told.similar.length + told.like.length > 0
+/** Only ticked by itself. */
+const isAskedAlone = (item: Item): boolean => isAlike(item) || item.isSeveral
 
 export class OpenWork {
   readonly #links: readonly OpenedLink[]
@@ -236,7 +250,7 @@ export class OpenWork {
       if (grounds.includes('')) return null
       const text = texts.get(path) ?? ''
       const under = from.map((one) => texts.get(one) ?? '').join(' / ')
-      const item = this.#item(link, grounds, text, under)
+      const item = this.#item(link, grounds, text, { under, isSeveral: saysSeveral(path, text) })
       named.set(path, item)
       return item
     }
@@ -248,12 +262,17 @@ export class OpenWork {
     }
     if (named.size > 0) this.#named.set(index, named)
   }
-  #item(link: OpenedLink, grounds: readonly string[], text: string, under: string): Item {
+  #item(
+    link: OpenedLink,
+    grounds: readonly string[],
+    text: string,
+    how: Pick<Item, 'under' | 'isSeveral'>,
+  ): Item {
     const key = JSON.stringify([link.path, grounds, foldKey(text)])
     const known = this.#items.get(key)
     if (known !== undefined) return known
     const item: Item = {
-      ...{ id: this.#newId(), link, grounds, text, under, told: null, said: null, company: null },
+      ...{ id: this.#newId(), link, grounds, text, ...how, told: null, said: null, company: null },
       ...{ rows: 0, lastIndex: -1, firstRow: 0, days: null, seen: new Map(), companies: new Map() },
     }
     this.#items.set(key, item)
@@ -390,7 +409,7 @@ export class OpenWork {
   #isTicked(item: Item): boolean {
     const { told, said, link } = item
     if (told === null || told.code !== null || !this.#canOpen(link)) return false
-    return said === null ? !isAlike(item) : said === 'open'
+    return said === null ? !isAskedAlone(item) : said === 'open'
   }
   /** It is ticked, and so is all it stands on. */
   #isOpened(item: Item): boolean {
@@ -424,11 +443,11 @@ export class OpenWork {
     const item = this.#byId.get(id)
     if (item !== undefined) item.company = company
   }
-  /** All of a link at once; one that is alike another is only ticked by itself. */
+  /** All of a link at once, but for those that are only ticked by themselves. */
   tickAll(path: string, isTicked: boolean): void {
     for (const item of this.#live()) {
       if (item.link.path !== path || (item.said !== null && typeof item.said === 'object')) continue
-      if (!isAlike(item)) item.said = isTicked ? 'open' : 'leave'
+      if (!isAskedAlone(item)) item.said = isTicked ? 'open' : 'leave'
       else if (!isTicked) item.said = null
     }
   }
@@ -486,7 +505,7 @@ export class OpenWork {
     const { path, type, label, values, asks } = link
     const said = this.#types.find((one) => one.type === type)
     const canOpen = this.#canOpen(link)
-    const plain = items.filter((item) => canOpen && !isAlike(item) && item.told?.code === null)
+    const plain = items.filter((item) => canOpen && !isAskedAlone(item) && item.told?.code === null)
     const opened = items.filter((item) => all.has(item))
     const needs = (item: Item, field: string): boolean =>
       item.told?.required.includes(field) === true &&
@@ -532,10 +551,10 @@ export class OpenWork {
       .filter((item) => item.link.path === path && (part === 'all' || isAlike(item)))
       .slice(from, from + count)
       .map((item): OpenRowView => {
-        const { id, text, under, rows, days, told, said, company } = item
+        const { id, text, under, isSeveral, rows, days, told, said, company } = item
         const isAsked = this.#asksCompany(item)
         return {
-          ...{ id, text, under, rows, days, said, company },
+          ...{ id, text, under, isSeveral, rows, days, said, company },
           isTicked: this.#isTicked(item),
           isAlike: isAlike(item),
           code: told?.code ?? null,

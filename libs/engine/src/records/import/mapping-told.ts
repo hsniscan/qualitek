@@ -52,6 +52,10 @@ const idsIn = (value: JsonValue): readonly string[] =>
     typeof one === 'string' && ID.test(one) ? [one.toLowerCase()] : [],
   )
 
+/** Wherever they stand in it: what was seen when an answer was given is a text of the page. */
+const idsWithin = (text: string): readonly string[] =>
+  (text.match(/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/giu) ?? []).map((id) => id.toLowerCase())
+
 const pathsOf = ({ moves, choices, answer }: Fix): readonly string[] => [
   ...moves.flatMap(({ from, to }) => [from, to]),
   ...(choices ?? []),
@@ -100,6 +104,9 @@ export async function toldOf(
     const field = pointing(access, type, path)
     if (field !== null) (field.to === null ? parties : records).push(...idsIn(to))
   }
+  const shown = documents.flatMap(({ answers }) => answers.flatMap(({ seen }) => idsWithin(seen)))
+  records.push(...shown)
+  parties.push(...shown)
   const facts = await readFacts(tx, writer, { records, parties, people: [] })
   const isTarget = (path: string, value: JsonValue): boolean => {
     const field = pointing(access, type, path)
@@ -113,10 +120,17 @@ export async function toldOf(
       return facts.parties.has(id) && isPartyTold(writer, { type, mayWrite }, id)
     })
   }
+  const owner = compiled?.partyField
+  const mayWriteOwner = owner !== undefined && writtenField(writer, read, owner).ok
+  // which of the two an id is of, the text does not say: one that is of neither is told to nobody
+  const isTold = (id: string): boolean =>
+    facts.records.get(id)?.isSeen === true ||
+    (facts.parties.has(id) && isPartyTold(writer, { type, mayWrite: mayWriteOwner }, id))
   return {
     column: ({ path }) => path === null || sees(path) || (seesAll && isGone(path)),
     value: ({ path, to }) => sees(path) && isTarget(path, to),
-    answer: ({ path, answer }) => sees(path) && isTarget(path, answer),
+    answer: ({ path, answer, seen }) =>
+      sees(path) && isTarget(path, answer) && idsWithin(seen).every(isTold),
     fix: (row) => pathsOf(row).every(sees),
   }
 }
