@@ -363,7 +363,7 @@ describe('the window of an upload', () => {
     ])
     expect(dialog().querySelectorAll('.import-asked')).toHaveLength(3)
     expect(dialog().querySelectorAll('.import-asked select')).toHaveLength(2)
-    expect(said()).toContain('“Ann” birden çok kayda uyuyor (1 satır), ama satırların hangi')
+    expect(said()).toContain('“Ann” birden çok kayda uyuyor (1 satır), ama bu satırların kime')
     await pick('Keeper 1 tr sütunundaki “Ann”, South Co', 'keeper-3')
     await press('Seçimi onayla')
     await press('1 kaydı yaz')
