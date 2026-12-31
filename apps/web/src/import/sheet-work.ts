@@ -17,11 +17,13 @@ import {
   GROUPS,
   isTickedAtFirst,
   writable,
+  type ChangedCell,
   type Group,
   type RowAnswer,
 } from './groups.ts'
 import {
   findHeading,
+  HEADING_SEARCH,
   mapHeadings,
   readyOf,
   sayColumn,
@@ -53,6 +55,8 @@ export interface MappingView extends MappingReady {
   readonly isTooLong: boolean
   readonly hiddenRows: number
   readonly notInSheet: readonly string[]
+  /** What Excel numbers the first rows that have something in them: the heading is one of these. */
+  readonly topRows: readonly number[]
   readonly columns: readonly {
     /** From 0. */
     readonly at: number
@@ -81,6 +85,8 @@ export type LeftCode =
   | 'locked'
   /** The server does not take the value. */
   | 'unfit'
+  /** The field keeps the day only: that is written, and the hour beside it is not. */
+  | 'hour_dropped'
 export interface LeftCell {
   /** As Excel counts them, both from 1. */
   readonly row: number
@@ -102,13 +108,16 @@ export interface ManyAsked {
 }
 export interface ComparedView {
   readonly groups: Readonly<Record<Group, { readonly count: number; readonly ticked: number }>>
-  /** Of `differs`, by path. `empty`: nothing stands there today. */
+  /** By group and path, without those in `since`. `empty`: nothing stands there today. */
   readonly changes: readonly {
+    readonly group: 'differs' | 'former'
     readonly path: string
     readonly count: number
     readonly empty: number
     readonly ticked: number
   }[]
+  /** Cells this upload has written and somebody has changed since: each is ticked by itself, or not at all. */
+  readonly since: number
   readonly left: number
   readonly required: readonly RequiredAsked[]
   readonly many: readonly ManyAsked[]
@@ -123,6 +132,21 @@ export interface RowView {
   readonly isTicked: boolean
   readonly answer: RowAnswer
   readonly tickedCells: readonly string[]
+}
+export const LINE_PARTS = ['changed', 'empty', 'former', 'since'] as const
+/** `changed` and `empty`: of `differs`, whether something stands there today. */
+export type LinePart = (typeof LINE_PARTS)[number]
+/** One cell that would become another. */
+export interface LineView {
+  readonly index: number
+  readonly row: number
+  readonly key: readonly string[]
+  /** Of a record that has another number by now: that one. */
+  readonly keyNow: string | null
+  readonly cell: ChangedCell
+  /** As the file has it. */
+  readonly text: string
+  readonly isTicked: boolean
 }
 export type TickedPart =
   | { readonly group: Group; readonly path?: string }
@@ -153,7 +177,17 @@ interface Read {
   readonly column: Mapped
   readonly cell: FileCell
   readonly text: string
+  readonly isHourDropped?: boolean
 }
+
+/** Midnight is how Excel writes a day alone. */
+const hasHour = (value: CellValue, { rule }: PastedColumn): boolean =>
+  rule.type === 'date' &&
+  typeof value === 'object' &&
+  value !== null &&
+  'date' in value &&
+  value.date.length > 10 &&
+  !value.date.slice(11).startsWith('00:00:00')
 
 const encoder = new TextEncoder()
 const { chunk: MOST } = IMPORT_LIMITS
@@ -273,6 +307,7 @@ export class SheetWork {
       ...readyOf(mapping, this.#targets),
       ...{ place: mapping.place, notInSheet: mapping.notInSheet, dataRows: this.#data.length },
       isTooLong: this.#data.length > IMPORT_LIMITS.fileRows,
+      topRows: this.#rows.slice(0, HEADING_SEARCH).map(({ number }) => number),
       hiddenRows: this.#data.filter(({ hidden }) => hidden).length,
       columns: mapping.headings.map(({ name, above }, at) => ({
         ...{ at, name, above, path: mapping.mapping[at] ?? null, why: mapping.why[at] ?? null },
@@ -366,7 +401,8 @@ export class SheetWork {
         ;(known as Map<string, FileCell>).set(raw, cell)
       } else cell = read()
       if (cell.kind === 'empty') return filled.has(path) ? this.#fill(column) : []
-      return [{ column, cell, text: shownText(raw) }]
+      const isHourDropped = hasHour(raw, column)
+      return [{ column, cell, text: shownText(raw), ...(isHourDropped ? { isHourDropped } : {}) }]
     })
     if (filled.size === 0) return inFile
     const outside = this.#targets.filter(
@@ -531,7 +567,11 @@ export class SheetWork {
     const groups = Object.fromEntries(
       GROUPS.map((group) => [group, { count: 0, ticked: 0 }]),
     ) as Record<Group, { count: number; ticked: number }>
-    const changes = new Map<string, { count: number; empty: number; ticked: number }>()
+    const changes = new Map<
+      string,
+      { group: 'differs' | 'former'; path: string; count: number; empty: number; ticked: number }
+    >()
+    let since = 0
     const required = new Map<string, number>()
     const many = new Map<string, ManyAsked>()
     let left = 0
@@ -542,13 +582,19 @@ export class SheetWork {
       groups[group].count += 1
       if (isTicked) groups[group].ticked += 1
       left += this.#leftCount(index)
-      if (answer.is === 'differs' && group !== 'same') {
+      if (answer.is === 'differs' && (group === 'differs' || group === 'former')) {
         for (const cell of writable(answer.cells)) {
-          const one = changes.get(cell.path) ?? { count: 0, empty: 0, ticked: 0 }
+          if (cell.changedSince) {
+            since += 1
+            continue
+          }
+          const { path } = cell
+          const name = tickName(group, path)
+          const one = changes.get(name) ?? { group, path, count: 0, empty: 0, ticked: 0 }
           one.count += 1
           if (cell.wasEmpty) one.empty += 1
           if (this.#isCellTicked(index, group, cell)) one.ticked += 1
-          changes.set(cell.path, one)
+          changes.set(name, one)
         }
       }
       if (answer.is === 'refused' && answer.code === 'required')
@@ -559,8 +605,8 @@ export class SheetWork {
       }
     })
     return {
-      ...{ groups, left, many: [...many.values()] },
-      changes: [...changes].map(([path, counts]) => ({ path, ...counts })),
+      ...{ groups, since, left, many: [...many.values()] },
+      changes: [...changes.values()],
       required: [...required].map(([path, count]) => ({ path, count })),
       toWrite: GROUPS.reduce((sum, group) => sum + groups[group].ticked, 0),
     }
@@ -611,8 +657,8 @@ export class SheetWork {
     this.#ticks.set(tickName(of, part.path), { isTicked, turn: this.#turn })
     return this.view()
   }
-  #said(index: number, group: Group, path?: string): boolean | undefined {
-    const names = [String(index), group].flatMap((of) =>
+  #said(index: number, group: Group | null, path?: string): boolean | undefined {
+    const names = [String(index), ...(group === null ? [] : [group])].flatMap((of) =>
       path === undefined ? [tickName(of)] : [tickName(of), tickName(of, path)],
     )
     return names
@@ -624,7 +670,9 @@ export class SheetWork {
   }
   #isCellTicked(index: number, group: Group, cell: Parameters<typeof isTickedAtFirst>[1]): boolean {
     if (!canBeTicked(group)) return false
-    return this.#said(index, group, cell?.path) ?? isTickedAtFirst(group, cell)
+    // What somebody has changed since is never written over along with others.
+    const whole = cell?.changedSince === true ? null : group
+    return this.#said(index, whole, cell?.path) ?? isTickedAtFirst(group, cell)
   }
   #isTicked(index: number, group: Group): boolean {
     const answer = this.#answers[index]
@@ -654,6 +702,30 @@ export class SheetWork {
           .filter((cell) => this.#isCellTicked(index, group, cell))
           .map(({ path }) => path),
       })
+    }
+    return found
+  }
+  /** Cells that would become other ones, a window of them. */
+  lines(part: LinePart, from: number, count: number): readonly LineView[] {
+    const found: LineView[] = []
+    let at = 0
+    for (const [index, answer] of this.#answers.entries()) {
+      if (answer?.is !== 'differs') continue
+      const group = groupOf(answer)
+      for (const cell of writable(answer.cells)) {
+        const own = group === 'former' ? 'former' : cell.wasEmpty ? 'empty' : 'changed'
+        if ((cell.changedSince ? 'since' : own) !== part) continue
+        at += 1
+        if (at <= from) continue
+        if (found.length === count) return found
+        const row = this.#data[index]?.number ?? 0
+        found.push({
+          ...{ index, row, cell, keyNow: answer.formerKey === null ? null : answer.key },
+          key: Object.values(this.#read().parts.get(row) ?? {}).map(({ text }) => text),
+          text: this.#cells(index).find(({ column }) => column.path === cell.path)?.text ?? '',
+          isTicked: this.#isCellTicked(index, group, cell),
+        })
+      }
     }
     return found
   }
@@ -699,8 +771,10 @@ export class SheetWork {
         for (const { path, only, spot } of this.#targets)
           if (spot !== null && only === 'update') said.set(path, 'field_read_only')
     }
-    return this.#cells(index).flatMap(({ column, cell, text }): readonly LeftCell[] => {
+    return this.#cells(index).flatMap((read): readonly LeftCell[] => {
+      const { column, cell, text, isHourDropped } = read
       let code = cell.kind === 'problem' ? cell.code : said.get(column.path)
+      if (isHourDropped === true) code ??= 'hour_dropped'
       if (code === undefined) return []
       if (code === 'unfit' && isLinked(column)) code = 'undefined'
       return [{ row, column: column.fileColumn + 1, path: column.path, code, text }]

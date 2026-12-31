@@ -224,9 +224,37 @@ describe('the groups', () => {
     // The last word counts: the whole group, then one cell of it.
     work.tick({ group: 'differs' }, true)
     work.tick({ index: 4, path: 'height' }, false)
-    expect(work.list('differs', 0, 5)[0]?.tickedCells).toEqual(['kind'])
+    // What somebody has changed since is ticked by itself only.
+    expect(work.list('differs', 0, 5)[0]?.tickedCells).toEqual([])
+    expect(work.lines('since', 0, 5)).toMatchObject([
+      { index: 4, row: 6, key: ['F-1', 'T5'], text: 'Oak', isTicked: false },
+    ])
+    expect(work.tick({ index: 4, path: 'kind' }, true).since).toBe(1)
+    expect(work.lines('since', 0, 5)[0]?.isTicked).toBe(true)
+    expect(work.lines('empty', 0, 5)).toMatchObject([{ index: 4, cell: { path: 'height' } }])
+    expect(work.lines('changed', 0, 5)).toEqual([])
+    expect(work.lines('former', 0, 5)).toMatchObject([{ index: 3, row: 5, keyNow: 'k' }])
     expect(work.tick({ group: 'binned' }, true).toWrite).toBe(3)
     expect(work.tick({ group: 'same' }, true).toWrite).toBe(3)
+  })
+
+  it('tell of an hour that a field of days does not keep, and write the day', async () => {
+    const { work } = await workOn(
+      HEADINGS,
+      ['F-1', 'T1', { date: '2026-03-01T14:30:00' }, 1, 'Oak'],
+      ['F-1', 'T2', { date: '2026-03-01T00:00:00' }, 1, 'Oak'],
+    )
+    work.startCompare()
+    asked(work)
+    work.compared([isNew(2, { links: { forest: 'f' } }), isNew(3, { links: { forest: 'f' } })])
+    expect(work.settle()).toMatchObject({ toWrite: 2, left: 1 })
+    expect(work.leftCells(0, 5)).toEqual([
+      {
+        ...{ row: 2, column: 3, path: 'planted', code: 'hour_dropped' },
+        text: '2026-03-01 14:30:00',
+      },
+    ])
+    expect(sent(work)[0]).toMatchObject({ values: { planted: '2026-03-01' } })
   })
 
   it('asks once for a field that new rows need, and asks the server about those rows only', async () => {

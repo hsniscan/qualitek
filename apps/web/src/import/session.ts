@@ -9,6 +9,8 @@ import { comesAgain, repeated, wait as waitFor, type Wait } from './repeat.ts'
 import type {
   ComparedView,
   LeftCell,
+  LinePart,
+  LineView,
   MappingView,
   QuestionsView,
   RowView,
@@ -122,6 +124,7 @@ export interface ImportSession {
   tick(part: TickedPart, isTicked: boolean): Promise<void>
   /** Windows of the lists: only what is drawn is asked for. */
   list(group: Group, from: number, count: number): Promise<readonly RowView[]>
+  lines(part: LinePart, from: number, count: number): Promise<readonly LineView[]>
   leftCells(from: number, count: number): Promise<readonly LeftCell[]>
   write(): Promise<void>
   /** Ends the reading, the comparison, or the writing after the part that is under way. */
@@ -460,6 +463,7 @@ export function createImportSession({
         set({ compared: await held().tick(part, isTicked) })
       }),
     list: (group: Group, from: number, count: number) => held().list(group, from, count),
+    lines: (part: LinePart, from: number, count: number) => held().lines(part, from, count),
     leftCells: (from: number, count: number) => held().leftCells(from, count),
     write,
     cancel(): void {
