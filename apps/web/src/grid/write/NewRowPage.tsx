@@ -52,13 +52,16 @@ interface PageState {
   /** What they do once it is known what becomes of the row; null: nothing is asked. */
   readonly asking: 'close' | 'show' | null
 }
-const begun = ({ record, path, seen, columns, writes, row, create }: RowPageProps): PageState => ({
-  ...{ record, marked: path, edit: null, isMoreOpen: false, tries: 0, asking: null, hint: null },
-  came: cameWith(seen, columns),
-  isAlong:
-    create.carry.some(({ gives }) => gives !== undefined) ||
-    [...(writes.over(row)?.cells.values() ?? [])].some(({ look }) => look === 'carried'),
-})
+const begun = (props: RowPageProps): PageState => {
+  const { record, path, isMoreOpen, seen, columns, writes, row, create } = props
+  return {
+    ...{ record, marked: path, edit: null, isMoreOpen, tries: 0, asking: null, hint: null },
+    came: cameWith(seen, columns),
+    isAlong:
+      create.carry.some(({ gives }) => gives !== undefined) ||
+      [...(writes.over(row)?.cells.values() ?? [])].some(({ look }) => look === 'carried'),
+  }
+}
 
 const ONWARD: Readonly<Record<EditWay, 1 | -1>> = {
   ...{ next: 1, below: 1, down: 1, right: 1 },
@@ -114,7 +117,7 @@ interface RowPageProps extends NewRowPageProps {
 
 function RowPage(props: RowPageProps): ReactElement {
   const { writes, context, name, about, columns, create, record, path, row, seen, rows } = props
-  const { isCovered, onRow, onClose, onList } = props
+  const { isCovered, onRow, onClose, onList, onPlace } = props
   const { locale } = context
   const id = useId()
   const [state, setState] = useState(() => begun(props))
@@ -123,6 +126,9 @@ function RowPage(props: RowPageProps): ReactElement {
     setState((last) => ({ ...last, ...next }))
   }
   const { marked, edit, isMoreOpen, tries, asking, came, isAlong, hint } = state
+  useLayoutEffect(() => {
+    onPlace({ record, path: marked, isMoreOpen })
+  }, [onPlace, record, marked, isMoreOpen])
   const [left, setLeft] = useState<readonly LeftRow[]>([])
   const quiet = useQuiet()
   /** Only since the page came: whoever has touched twice what opened it does not mean the field that lies there now. */
