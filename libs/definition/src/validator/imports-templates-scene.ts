@@ -9,6 +9,7 @@ import { tryResolve } from './resolve.ts'
 import type { RtArg } from './resolve.ts'
 import { err } from './state.ts'
 import type { FieldDef, State } from './state.ts'
+import { checkOpened, checkStandIn } from './uploads.ts'
 import { checkValueTypes } from './value-types.ts'
 import { checkColumns, checkPlacesOnce } from './views.ts'
 
@@ -29,10 +30,12 @@ export function checkImports(v: State): void {
       const wc = `${w}.columns['${col}']`
       const res = tryResolve(v, wc, rt, pyStr(p))
       const derived = match.includes(p) ? DERIVED_MATCH : DERIVED
+      const isUploaded = has(res?.fdef ?? undefined, 'importable') && !match.includes(p)
       if (
         res &&
         truthy(res.fdef ?? undefined) &&
-        derived.has(pyStr(get(res.fdef ?? undefined, 'type')))
+        derived.has(pyStr(get(res.fdef ?? undefined, 'type'))) &&
+        !isUploaded
       ) {
         err(v, wc, 'import_into_derived_field', `cannot import into derived field '${pyStr(p)}'`)
       } else if (res && isActor(res.fdef)) {
@@ -55,6 +58,8 @@ export function checkImports(v: State): void {
           `match field '${pyStr(m)}' is not mapped from any column`,
         )
     }
+    checkOpened(v, w, rt, im)
+    checkStandIn(v, w, rt, im)
     checkRoleList(v, `${w}.approval_roles`, get(im, 'approval_roles'))
     checkSubmitStep(v, w, get(im, 'submit_step'), rt)
   }

@@ -1,0 +1,196 @@
+"""Break cases of what uploading an Excel file asks of the definition (uploads.py; decision 0034 §4, §5, §7), and the
+definitions of before it, which go on being valid: a project as it was installed on the 31st of December 2026
+(core 1.2.1, welding 1.3.1, piping 1.8.1) and a template saved from one that was changed.
+break_tests.py runs them; the TypeScript cases are in libs/definition/src/testing/break-cases-uploads.ts."""
+from __future__ import annotations
+
+import json, os
+from typing import Callable
+
+BEFORE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "installed", "2026-12-31.json")
+LABEL = {"tr": "x", "en": "x"}
+NDT = "record_types.weld.field_groups.ndt.fields"
+OPEN = "imports.weld_log_import.open"
+STAND_IN = "imports.weld_log_import.stand_in"
+
+
+def ndt(d):
+    return d["record_types"]["weld"]["field_groups"]["ndt"]["fields"]
+
+
+def weld(d):
+    return d["record_types"]["weld"]["fields"]
+
+
+def upload(d, **more):
+    d["imports"]["weld_log_import"].update(more)
+
+
+def q1_importable_not_latest(d):
+    ndt(d)["result"]["aggregate"] = "max"
+    return "the highest of several values is uploaded"
+
+
+def q2_importable_type(d):
+    ndt(d)["result"]["field"] = "request"
+    return "a link is uploaded in the place of the result"
+
+
+def q3_importable_without_role(d):
+    ndt(d)["result"]["editable_by"] = []
+    return "nobody may upload the result"
+
+
+def q4_importable_no_roles_said(d):
+    del ndt(d)["report"]["editable_by"]
+    return "nothing says who may upload the report number"
+
+
+def q5_importable_false(d):
+    ndt(d)["result"]["importable"] = False
+    return "the result says that it is not uploaded"
+
+
+def q6_importable_plain_field(d):
+    weld(d)["weld_date"]["importable"] = True
+    return "a plain field says that it can be uploaded, which all are"
+
+
+def q7_import_not_importable(d):
+    del ndt(d)["result"]["importable"]
+    return "the weld log uploads a rollup that is not for it"
+
+
+def q8_import_match_importable(d):
+    upload(d, match=["iso", "spool", "weld_no", "rt.report"])
+    return "a weld is found by an uploaded value"
+
+
+def q9_replace_by_unknown_role(d):
+    weld(d)["vt_result"]["replace_by"] = ["ghost_role"]
+    return "a role that is not there changes the VT result"
+
+
+def q10_replace_by_empty(d):
+    weld(d)["vt_result"]["replace_by"] = []
+    return "nobody changes the VT result"
+
+
+def q11_replace_by_importable(d):
+    ndt(d)["result"]["replace_by"] = ["qc_engineer"]
+    return "an uploaded result says twice who changes it"
+
+
+def q12_replace_by_nested(d):
+    d["record_types"]["ndt_report"]["fields"]["welds"]["through"]["result"]["replace_by"] = ["qc_engineer"]
+    return "the result of one weld of a report says who changes it"
+
+
+def q13_replace_by_archived(d):
+    d["record_types"]["weld"]["archived_fields"] = {
+        "remark": {"field": {"type": "text", "label": LABEL, "replace_by": ["qc_engineer"]}, "places": [], "roles": {}}}
+    return "an archived field says who changes its value"
+
+
+def q14_open_not_link(d):
+    upload(d, open=["line", "iso", "area"])
+    return "an area is opened from the file"
+
+
+def q15_open_not_mapped(d):
+    upload(d, open=["iso", "test_package"])
+    return "a test package is opened, and the file has no column for it"
+
+
+def q16_open_itself(d):
+    d["imports"]["weld_log_import"]["columns"]["REPAIR OF"] = "repair_of"
+    upload(d, open=["iso", "repair_of"])
+    return "the weld that is repaired is opened from the file"
+
+
+def q17_open_cycle(d):
+    d["record_types"]["line"]["fields"]["first_spool"] = {"type": "link", "to": "spool", "label": LABEL}
+    return "a line is linked to a spool, which is linked to an isometric, which is linked to a line"
+
+
+def q18_open_empty(d):
+    upload(d, open=[])
+    return "a list of nothing is opened"
+
+
+def q19_stand_in_not_link(d):
+    upload(d, stand_in={"iso": "area"})
+    return "an area stands in for the isometric"
+
+
+def q20_stand_in_not_in_key(d):
+    upload(d, stand_in={"line": "iso"})
+    return "the isometric stands in for the line, which is not in the number of a weld"
+
+
+def q21_stand_in_not_opened(d):
+    upload(d, open=["line", "spool"])
+    return "the line stands in for an isometric that is not opened"
+
+
+def q22_stand_in_number(d):
+    upload(d, stand_in={"spool": "line"})
+    return "the line stands in for a spool, whose number has two parts"
+
+
+def ok_uploads(d):  # positive: a link to its own type and one to another type leave the order as it is
+    line = d["record_types"]["line"]["fields"]
+    line["runs_on_from"] = {"type": "link", "to": "line", "label": LABEL}
+    line["first_weld"] = {"type": "link", "to": "weld", "label": LABEL}
+    weld(d)["noi_result"]["replace_by"] = ["qc_engineer"]
+    ndt(d)["request"]["editable_by"] = ["qc_engineer"]
+    return "lines are linked to lines and to welds, and one more field says who changes it"
+
+
+def ok_installed_before(d):  # positive
+    with open(BEFORE, encoding="utf-8") as fh:
+        before = json.load(fh)
+    d.clear()
+    d.update(before)
+    return "a project installed before the packages had uploads"
+
+
+def ok_template_before(d):  # positive
+    ok_installed_before(d)
+    for one in d["imports"]["weld_log_import"], d["imports"]["subcon_weld_update"]:
+        assert one["approval_roles"] == ["qc_engineer"]
+    custom = "field_3f9a0c71be24"
+    weld(d)[custom] = {"type": "text", "label": LABEL, "custom": True}
+    d["views"]["weld_log_grid"]["columns"].append(custom)
+    d["record_types"]["weld"]["archived_fields"] = {
+        "field_3f9a0c71be25": {"field": {"type": "text", "label": LABEL, "custom": True}, "places": [], "roles": {}}}
+    d["roles"]["role_3f9a0c71be24"] = {**d["roles"]["qc_engineer"], "label": LABEL}
+    del d["roles"]["role_3f9a0c71be24"]["package"]
+    d["imports"]["weld_log_import"]["approval_roles"].append("role_3f9a0c71be24")
+    return "a template of a company: that project with an added column, an archived one and a role of its own"
+
+
+UPLOAD_EXPECT: dict[Callable, str] = {
+    q1_importable_not_latest: f"{NDT}.result: 'importable' is only for a rollup with aggregate 'latest'",
+    q2_importable_type: f"{NDT}.result: a value of type link cannot be uploaded",
+    q3_importable_without_role: f"{NDT}.result: 'importable' needs 'editable_by': who may upload the value",
+    q4_importable_no_roles_said: f"{NDT}.report: 'importable' needs 'editable_by': who may upload the value",
+    q5_importable_false: "record_types/weld/field_groups/ndt/fields/result/importable: True was expected",
+    q6_importable_plain_field: "record_types/weld/fields/weld_date: Unevaluated properties are not allowed ('importable' was unexpected)",
+    q7_import_not_importable: "imports.weld_log_import.columns['RT RESULT']: cannot import into derived field 'rt.result'",
+    q8_import_match_importable: "imports.weld_log_import.columns['RT REPORT NO']: cannot import into derived field 'rt.report'",
+    q9_replace_by_unknown_role: "record_types.weld.fields.vt_result.replace_by: unknown role 'ghost_role'",
+    q10_replace_by_empty: "record_types/weld/fields/vt_result/replace_by: [] should be non-empty",
+    q11_replace_by_importable: f"{NDT}.result: 'replace_by' and 'importable' exclude each other",
+    q12_replace_by_nested: "record_types.ndt_report.fields.welds.through.result: 'replace_by' is not for a field inside a table",
+    q13_replace_by_archived: "record_types.weld.archived_fields.remark: a field with 'replace_by' cannot be archived",
+    q14_open_not_link: f"{OPEN}: 'area' is not a link of 'weld'",
+    q15_open_not_mapped: f"{OPEN}: 'test_package' is not mapped from any column",
+    q16_open_itself: f"{OPEN}: 'repair_of' opens records of 'weld' itself",
+    q17_open_cycle: f"{OPEN}: no order to open them in, they are linked in a circle: line, isometric, spool",
+    q18_open_empty: "imports/weld_log_import/open: [] should be non-empty",
+    q19_stand_in_not_link: f"{STAND_IN}: 'area' is not a link of 'weld'",
+    q20_stand_in_not_in_key: f"{STAND_IN}: 'line' is not in the key of 'weld'",
+    q21_stand_in_not_opened: f"{STAND_IN}: 'iso' is not in 'open'",
+    q22_stand_in_number: f"{STAND_IN}: the number of 'spool' ('spool') is not one text field",
+}

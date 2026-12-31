@@ -52,11 +52,13 @@ const EXPECTED: Readonly<Record<string, Table>> = {
   },
   welding_engineer: {
     ...row('re', `ncr staff weather_day analysis_report ${NDT} ${TESTING}`),
-    ...row('re', 'spool line isometric iso_weld_draft'),
+    ...row('re', 'iso_weld_draft'),
+    // the log of the time before the program is uploaded by this role too (decision 0025 §3)
+    ...row('rcei', 'spool line isometric'),
     ...row('rcue', 'task wpqt_result'),
     // the documents of a subcontractor too (karar 63)
     ...row('rcudei', `${WELDING} wpqt_request wpqt_coupon qualification tester`),
-    ...row('rue', 'weld'),
+    ...row('rcuei', 'weld'),
   },
   construction_engineer: {
     ...row('re', `staff weather_day analysis_report ${WELDING} ${WPQT} ${NDT}`),

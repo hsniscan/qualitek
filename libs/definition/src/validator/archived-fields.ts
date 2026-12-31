@@ -14,7 +14,7 @@ import { err } from './state.ts'
 import type { State } from './state.ts'
 
 const NOT_ARCHIVED = ['link', 'table']
-const LISTS_OF_ROLES = ['editable_by', 'roles']
+const LISTS_OF_ROLES = ['editable_by', 'replace_by', 'roles']
 
 const isLive = (v: State, rt: string, name: string): boolean =>
   RESERVED_NAMES.has(name) ||

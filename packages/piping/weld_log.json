@@ -647,7 +647,14 @@
           "label": {
             "tr": "VT report no",
             "en": "VT report no"
-          }
+          },
+          "replace_by": [
+            "project_manager",
+            "qc_engineer",
+            "qc_inspector",
+            "welding_engineer",
+            "construction_engineer"
+          ]
         },
         "vt_date": {
           "type": "date",
@@ -655,7 +662,14 @@
           "label": {
             "tr": "VT date",
             "en": "VT date"
-          }
+          },
+          "replace_by": [
+            "project_manager",
+            "qc_engineer",
+            "qc_inspector",
+            "welding_engineer",
+            "construction_engineer"
+          ]
         },
         "vt_result": {
           "type": "choice",
@@ -663,7 +677,14 @@
             "tr": "VT result",
             "en": "VT result"
           },
-          "options": "acc_rej"
+          "options": "acc_rej",
+          "replace_by": [
+            "project_manager",
+            "qc_engineer",
+            "qc_inspector",
+            "welding_engineer",
+            "construction_engineer"
+          ]
         },
         "rt_category": {
           "type": "choice",
@@ -861,7 +882,13 @@
               },
               "aggregate": "latest",
               "field": "request_no",
-              "order_by": "request_date"
+              "order_by": "request_date",
+              "importable": true,
+              "editable_by": [
+                "project_manager",
+                "qc_engineer",
+                "welding_engineer"
+              ]
             },
             "report": {
               "type": "rollup",
@@ -876,7 +903,13 @@
               },
               "aggregate": "latest",
               "field": "report_no",
-              "order_by": "report_date"
+              "order_by": "report_date",
+              "importable": true,
+              "editable_by": [
+                "project_manager",
+                "qc_engineer",
+                "welding_engineer"
+              ]
             },
             "report_date": {
               "type": "rollup",
@@ -891,7 +924,13 @@
               },
               "aggregate": "latest",
               "field": "report_date",
-              "order_by": "report_date"
+              "order_by": "report_date",
+              "importable": true,
+              "editable_by": [
+                "project_manager",
+                "qc_engineer",
+                "welding_engineer"
+              ]
             },
             "technique": {
               "type": "rollup",
@@ -909,6 +948,12 @@
               "order_by": "report_date",
               "only_for": [
                 "mt_pt"
+              ],
+              "importable": true,
+              "editable_by": [
+                "project_manager",
+                "qc_engineer",
+                "welding_engineer"
               ]
             },
             "result": {
@@ -924,7 +969,13 @@
               },
               "aggregate": "latest",
               "field": "link.result",
-              "order_by": "report_date"
+              "order_by": "report_date",
+              "importable": true,
+              "editable_by": [
+                "project_manager",
+                "qc_engineer",
+                "welding_engineer"
+              ]
             },
             "defect": {
               "type": "rollup",
@@ -943,7 +994,13 @@
               "visible_when": {
                 "field": "result",
                 "is": "rej"
-              }
+              },
+              "importable": true,
+              "editable_by": [
+                "project_manager",
+                "qc_engineer",
+                "welding_engineer"
+              ]
             },
             "defect_type": {
               "type": "rollup",
@@ -967,7 +1024,13 @@
               "visible_when": {
                 "field": "result",
                 "is": "rej"
-              }
+              },
+              "importable": true,
+              "editable_by": [
+                "project_manager",
+                "qc_engineer",
+                "welding_engineer"
+              ]
             },
             "defect_length_mm": {
               "type": "rollup",
@@ -993,7 +1056,13 @@
               "visible_when": {
                 "field": "result",
                 "is": "rej"
-              }
+              },
+              "importable": true,
+              "editable_by": [
+                "project_manager",
+                "qc_engineer",
+                "welding_engineer"
+              ]
             },
             "film_no": {
               "type": "rollup",
@@ -1011,6 +1080,12 @@
               "order_by": "report_date",
               "only_for": [
                 "rt"
+              ],
+              "importable": true,
+              "editable_by": [
+                "project_manager",
+                "qc_engineer",
+                "welding_engineer"
               ]
             }
           }
@@ -2046,6 +2121,108 @@
           }
         }
       ]
+    },
+    {
+      "id": "check_vt_date",
+      "module": "weld_log",
+      "label": {
+        "tr": "VT date not before weld date",
+        "en": "VT date not before weld date"
+      },
+      "on": [
+        "create",
+        "update"
+      ],
+      "record_type": "weld",
+      "when": {
+        "all": [
+          {
+            "field": "vt_date",
+            "is_not": null
+          },
+          {
+            "field": "weld_date",
+            "is_not": null
+          }
+        ]
+      },
+      "check": {
+        "field": "vt_date",
+        "gte": "this.weld_date"
+      },
+      "else": "warn",
+      "message": {
+        "tr": "VT tarihi kaynak tarihinden önce.",
+        "en": "The VT date is before the weld date."
+      }
+    },
+    {
+      "id": "check_weld_date",
+      "module": "weld_log",
+      "label": {
+        "tr": "Weld date not before fit-up date",
+        "en": "Weld date not before fit-up date"
+      },
+      "on": [
+        "create",
+        "update"
+      ],
+      "record_type": "weld",
+      "when": {
+        "all": [
+          {
+            "field": "weld_date",
+            "is_not": null
+          },
+          {
+            "field": "fitup_date",
+            "is_not": null
+          }
+        ]
+      },
+      "check": {
+        "field": "weld_date",
+        "gte": "this.fitup_date"
+      },
+      "else": "warn",
+      "message": {
+        "tr": "Kaynak tarihi fit-up tarihinden önce.",
+        "en": "The weld date is before the fit-up date."
+      }
+    },
+    {
+      "id": "check_diameter",
+      "module": "weld_log",
+      "label": {
+        "tr": "Diameter within 0 and 60 in",
+        "en": "Diameter within 0 and 60 in"
+      },
+      "on": [
+        "create",
+        "update"
+      ],
+      "record_type": "weld",
+      "when": {
+        "field": "size_inch",
+        "is_not": null
+      },
+      "check": {
+        "all": [
+          {
+            "field": "size_inch",
+            "gt": 0
+          },
+          {
+            "field": "size_inch",
+            "lte": 60
+          }
+        ]
+      },
+      "else": "warn",
+      "message": {
+        "tr": "Çap 0 ile 60 inch arasında değil.",
+        "en": "The diameter is not between 0 and 60 inches."
+      }
     }
   ],
   "metrics": {
@@ -3368,6 +3545,218 @@
               }
             ]
           }
+        },
+        {
+          "label": {
+            "tr": "Raporu eksik",
+            "en": "Report missing"
+          },
+          "where": {
+            "any": [
+              {
+                "all": [
+                  {
+                    "field": "mt_pt.result",
+                    "is_not": null
+                  },
+                  {
+                    "any": [
+                      {
+                        "field": "mt_pt.report",
+                        "is": null
+                      },
+                      {
+                        "field": "mt_pt.report_date",
+                        "is": null
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "field": "rt.result",
+                    "is_not": null
+                  },
+                  {
+                    "any": [
+                      {
+                        "field": "rt.report",
+                        "is": null
+                      },
+                      {
+                        "field": "rt.report_date",
+                        "is": null
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "field": "ut.result",
+                    "is_not": null
+                  },
+                  {
+                    "any": [
+                      {
+                        "field": "ut.report",
+                        "is": null
+                      },
+                      {
+                        "field": "ut.report_date",
+                        "is": null
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "field": "paut.result",
+                    "is_not": null
+                  },
+                  {
+                    "any": [
+                      {
+                        "field": "paut.report",
+                        "is": null
+                      },
+                      {
+                        "field": "paut.report_date",
+                        "is": null
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "field": "pmi.result",
+                    "is_not": null
+                  },
+                  {
+                    "any": [
+                      {
+                        "field": "pmi.report",
+                        "is": null
+                      },
+                      {
+                        "field": "pmi.report_date",
+                        "is": null
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "field": "ferrite.result",
+                    "is_not": null
+                  },
+                  {
+                    "any": [
+                      {
+                        "field": "ferrite.report",
+                        "is": null
+                      },
+                      {
+                        "field": "ferrite.report_date",
+                        "is": null
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "field": "pwht.result",
+                    "is_not": null
+                  },
+                  {
+                    "any": [
+                      {
+                        "field": "pwht.report",
+                        "is": null
+                      },
+                      {
+                        "field": "pwht.report_date",
+                        "is": null
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "field": "ht.result",
+                    "is_not": null
+                  },
+                  {
+                    "any": [
+                      {
+                        "field": "ht.report",
+                        "is": null
+                      },
+                      {
+                        "field": "ht.report_date",
+                        "is": null
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "label": {
+            "tr": "Yüklenen retler",
+            "en": "Uploaded rejects"
+          },
+          "where": {
+            "any": [
+              {
+                "field": "mt_pt.result",
+                "is": "rej"
+              },
+              {
+                "field": "rt.result",
+                "is": "rej"
+              },
+              {
+                "field": "ut.result",
+                "is": "rej"
+              },
+              {
+                "field": "paut.result",
+                "is": "rej"
+              },
+              {
+                "field": "pmi.result",
+                "is": "rej"
+              },
+              {
+                "field": "ferrite.result",
+                "is": "rej"
+              },
+              {
+                "field": "pwht.result",
+                "is": "rej"
+              },
+              {
+                "field": "ht.result",
+                "is": "rej"
+              }
+            ]
+          }
         }
       ],
       "sort": [
@@ -3571,11 +3960,87 @@
         "PIPING CLASS": "piping_class",
         "FLUID": "fluid_code",
         "MATERIAL 1": "side_1.material_grade",
-        "MATERIAL 2": "side_2.material_grade"
+        "MATERIAL 2": "side_2.material_grade",
+        "FIT-UP DATE": "fitup_date",
+        "WELD DATE": "weld_date",
+        "WPS": "wps",
+        "WELDER 1": "welders[0]",
+        "WELDER 2": "welders[1]",
+        "WELDER 3": "welders[2]",
+        "WELDER 4": "welders[3]",
+        "HEAT NO 1": "side_1.heat_no",
+        "HEAT NO 2": "side_2.heat_no",
+        "RT CATEGORY": "rt_category",
+        "VT RATE (%)": "vt_rate",
+        "VT REPORT NO": "vt_report_no",
+        "VT DATE": "vt_date",
+        "VT RESULT": "vt_result",
+        "MT/PT RATE (%)": "mt_pt.group_rate",
+        "MT/PT REQUEST": "mt_pt.request",
+        "MT/PT REPORT NO": "mt_pt.report",
+        "MT/PT REPORT DATE": "mt_pt.report_date",
+        "MT/PT TECHNIQUE": "mt_pt.technique",
+        "MT/PT RESULT": "mt_pt.result",
+        "MT/PT DEFECT DETAIL": "mt_pt.defect",
+        "RT RATE (%)": "rt.group_rate",
+        "RT REQUEST": "rt.request",
+        "RT REPORT NO": "rt.report",
+        "RT REPORT DATE": "rt.report_date",
+        "RT RESULT": "rt.result",
+        "RT DEFECT TYPE": "rt.defect_type",
+        "RT DEFECT LENGTH (MM)": "rt.defect_length_mm",
+        "RT DEFECT DETAIL": "rt.defect",
+        "RT FILM NO": "rt.film_no",
+        "UT RATE (%)": "ut.group_rate",
+        "UT REQUEST": "ut.request",
+        "UT REPORT NO": "ut.report",
+        "UT REPORT DATE": "ut.report_date",
+        "UT RESULT": "ut.result",
+        "UT DEFECT TYPE": "ut.defect_type",
+        "UT DEFECT LENGTH (MM)": "ut.defect_length_mm",
+        "UT DEFECT DETAIL": "ut.defect",
+        "PAUT RATE (%)": "paut.group_rate",
+        "PAUT REQUEST": "paut.request",
+        "PAUT REPORT NO": "paut.report",
+        "PAUT REPORT DATE": "paut.report_date",
+        "PAUT RESULT": "paut.result",
+        "PAUT DEFECT TYPE": "paut.defect_type",
+        "PAUT DEFECT LENGTH (MM)": "paut.defect_length_mm",
+        "PAUT DEFECT DETAIL": "paut.defect",
+        "PMI RATE (%)": "pmi.group_rate",
+        "PMI REQUEST": "pmi.request",
+        "PMI REPORT NO": "pmi.report",
+        "PMI REPORT DATE": "pmi.report_date",
+        "PMI RESULT": "pmi.result",
+        "PMI DEFECT DETAIL": "pmi.defect",
+        "FERRITE RATE (%)": "ferrite.group_rate",
+        "FERRITE REQUEST": "ferrite.request",
+        "FERRITE REPORT NO": "ferrite.report",
+        "FERRITE REPORT DATE": "ferrite.report_date",
+        "FERRITE RESULT": "ferrite.result",
+        "FERRITE DEFECT DETAIL": "ferrite.defect",
+        "PWHT RATE (%)": "pwht.group_rate",
+        "PWHT REQUEST": "pwht.request",
+        "PWHT REPORT NO": "pwht.report",
+        "PWHT REPORT DATE": "pwht.report_date",
+        "PWHT RESULT": "pwht.result",
+        "PWHT DEFECT DETAIL": "pwht.defect",
+        "HT RATE (%)": "ht.group_rate",
+        "HT REQUEST": "ht.request",
+        "HT REPORT NO": "ht.report",
+        "HT REPORT DATE": "ht.report_date",
+        "HT RESULT": "ht.result",
+        "HT DEFECT DETAIL": "ht.defect"
       },
-      "approval_roles": [
-        "qc_engineer"
-      ]
+      "open": [
+        "line",
+        "iso",
+        "spool",
+        "welders"
+      ],
+      "stand_in": {
+        "iso": "line"
+      }
     },
     "subcon_weld_update": {
       "module": "weld_log",
@@ -3601,12 +4066,12 @@
         "WELDER 3": "welders[2]",
         "WELDER 4": "welders[3]",
         "HEAT NO 1": "side_1.heat_no",
-        "HEAT NO 2": "side_2.heat_no"
+        "HEAT NO 2": "side_2.heat_no",
+        "VT REPORT NO": "vt_report_no",
+        "VT DATE": "vt_date",
+        "VT RESULT": "vt_result"
       },
-      "restrict_to_party": true,
-      "approval_roles": [
-        "qc_engineer"
-      ]
+      "restrict_to_party": true
     },
     "fitup_import": {
       "module": "weld_log",

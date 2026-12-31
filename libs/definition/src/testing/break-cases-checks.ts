@@ -228,7 +228,7 @@ export const ROLLUP_CASES: readonly DefinitionCase[] = [
   },
 ]
 
-const SF = 'views.weld_log_grid.saved_filters[3]'
+const SF = 'views.weld_log_grid.saved_filters[5]'
 const ROLE_IDS = [
   'project_manager',
   'qc_engineer',
@@ -411,7 +411,7 @@ export const LIMIT_CASES: readonly DefinitionCase[] = [
     description:
       'client_commissioning approves weld_log_import but has no access to module weld_log',
     apply: (d) => {
-      list(d, 'imports.weld_log_import.approval_roles').push('client_commissioning')
+      at(d, 'imports.weld_log_import')['approval_roles'] = ['client_commissioning']
     },
     expect: e(
       'role_without_module',

@@ -15,12 +15,12 @@ export const NO_OPTIONS: Readonly<Record<string, string>> = {
   `,
   field: `
     accept/* by columns/* columns/{keys} editable_by/* field formula from measure metric options
-    order_by pattern roles/* rows/over summary/{keys} through/* through/{keys} to tolerance/column
+    order_by pattern replace_by/* roles/* rows/over summary/{keys} through/* through/{keys} to tolerance/column
     type unit visible_when where
   `,
   imports: `
-    */approval_roles/* */columns/* */columns/{keys} */match/* */record_type */submit_step/step
-    */submit_step/workflow {keys}
+    */approval_roles/* */columns/* */columns/{keys} */match/* */open/* */record_type
+    */stand_in/* */stand_in/{keys} */submit_step/step */submit_step/workflow {keys}
   `,
   metrics: `
     */avg */count */count_distinct */formula */group_by/* */measure */ratio */ratio/den/count

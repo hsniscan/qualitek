@@ -2,7 +2,7 @@
 // table written by hand (decision 0014, "Bilinen sınırlar": nine of them stay), and copies of each.
 import { validateDefinition } from '@qualitek/definition'
 import { describe, expect, it } from 'vitest'
-import { compileAccess } from '../../src/index.ts'
+import { compileAccess, rolePlaces } from '../../src/index.ts'
 import type { RoleChange } from '../../src/index.ts'
 import { readRealDefinition } from '../support.ts'
 import { accepted, lines, manager, names, NEW, OWNER, plan, roleOf } from './support.ts'
@@ -34,8 +34,6 @@ const HELD: Readonly<Record<string, readonly string[] | null>> = {
     'submit /workflows/test_package_status/states/test_completed/submit_roles',
     'approve /workflows/punch_closure/steps/raise/approve_roles',
     'revoke /workflows/punch_closure/revoke_roles',
-    'import /imports/weld_log_import/approval_roles',
-    'import /imports/subcon_weld_update/approval_roles',
   ],
   qc_inspector: ['submit /workflows/wpqt/steps/visual/submit_roles'],
   welding_engineer: [
@@ -117,6 +115,19 @@ describe('copying a ready role', () => {
       expect(compileAccess(made.definition).problems).toEqual([])
       expect(roleOf(made.definition, NEW)['package']).toBeUndefined()
     }
+  })
+
+  it('the copy changes a VT result that is there, as its source does (decision 0034 §7)', () => {
+    const lists = (of: string): readonly string[] =>
+      rolePlaces(accepted(copy(of), MANAGER, definition).definition).flatMap(
+        ({ kind, at, roles }) => (kind === 'replace' && roles.includes(NEW) ? [at] : []),
+      )
+    expect(lists('qc_inspector')).toEqual(
+      ['vt_report_no', 'vt_date', 'vt_result'].map(
+        (field) => `/record_types/weld/fields/${field}/replace_by`,
+      ),
+    )
+    expect(lists('subcon_quality')).toEqual([])
   })
 
   // lists the project manager is not in (§13: on purpose)

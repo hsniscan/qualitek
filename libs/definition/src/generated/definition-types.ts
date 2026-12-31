@@ -338,6 +338,8 @@ export type FieldCommon = {
   readonly default?: unknown
   readonly visible_when?: Condition
   readonly editable_by?: IdList
+  /** The roles that change or empty the value once there is one (decision 0034 §7). Whoever else may write the field fills it while it is empty. Left out: whoever may write the field also changes it. */
+  readonly replace_by?: readonly Id[]
   readonly help?: Label
   /** What is shown in the place of an empty value when leaving the field empty says something ('All' for a criterion of a rule table). */
   readonly empty_label?: Label
@@ -421,6 +423,8 @@ export type FieldRollup = FieldCommon & {
   readonly measure?: Id
   readonly metric?: Id
   readonly by?: string
+  /** The value can also be uploaded from an Excel file, for the time before the program was used (decision 0034 §5). It is kept as it was uploaded beside the one that is worked out. Only with aggregate 'latest'; 'editable_by' then says who may upload it. */
+  readonly importable?: true
   readonly unit?: string
   readonly decimals?: number
 }

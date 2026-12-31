@@ -11,6 +11,7 @@ import { checkRollup } from './rollups.ts'
 import { checkSlots } from './slots.ts'
 import { depKey, err, parseDepKey } from './state.ts'
 import type { DepKey, Group, State } from './state.ts'
+import { checkImportable, checkReplaceBy } from './uploads.ts'
 
 type NamedGroup = Group & { readonly name: string }
 
@@ -43,6 +44,7 @@ export function checkField(
     err(v, where, 'required_empty_default', message)
   }
   checkRoleList(v, `${where}.editable_by`, get(f, 'editable_by'))
+  checkReplaceBy(v, where, f, inner)
   checkOnlyFor(v, where, f, group)
   if (has(f, 'order') && (group === undefined || get(f, 'custom') !== true)) {
     const message =
@@ -58,8 +60,10 @@ export function checkField(
   else if (t === 'link') checkLink(v, where, f, rt, inner || group !== undefined)
   else if (t === 'user') checkRoleList(v, `${where}.roles`, get(f, 'roles'))
   else if (t === 'computed') checkComputed(v, where, fname, f, rt, group)
-  else if (t === 'rollup') checkRollup(v, where, fname, f, rt, group?.name)
-  else if (t === 'table') checkTable(v, where, f, rt)
+  else if (t === 'rollup') {
+    checkRollup(v, where, fname, f, rt, group?.name)
+    checkImportable(v, where, rt, f)
+  } else if (t === 'table') checkTable(v, where, f, rt)
   if (isSettingDefault(f)) {
     // the engine begins a record with a fixed value alone: with any other no record of the type could be written
     const message = `default '${pyStr(get(f, 'default'))}' is a setting; a default is a fixed value`

@@ -1,7 +1,7 @@
 {
   "package": {
     "id": "piping",
-    "version": "1.8.1",
+    "version": "1.9.0",
     "label": {
       "tr": "Piping",
       "en": "Piping"
@@ -344,20 +344,28 @@
       "records": {
         "weld": [
           "read",
+          "create",
           "update",
-          "export"
+          "export",
+          "import"
         ],
         "spool": [
           "read",
-          "export"
+          "create",
+          "export",
+          "import"
         ],
         "line": [
           "read",
-          "export"
+          "create",
+          "export",
+          "import"
         ],
         "isometric": [
           "read",
-          "export"
+          "create",
+          "export",
+          "import"
         ],
         "iso_weld_draft": [
           "read",

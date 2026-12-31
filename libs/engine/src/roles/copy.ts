@@ -1,6 +1,6 @@
 /**
- * Copying a role (decision 0014 §13): its rights, its place in the lists of who writes a field and who can be chosen in
- * a person field. Its duties in workflows stay with it. What the person cannot give is left out of the copy.
+ * Copying a role (decision 0014 §13): its rights, its place in the lists of who writes a field, who changes a value that
+ * is there and who can be chosen in a person field. Its duties in workflows stay with it. What the person cannot give is left out of the copy.
  */
 import { setIn } from '@qualitek/definition'
 import type { JsonObject } from '@qualitek/definition'
@@ -13,7 +13,7 @@ import { rightSet, rightsWithout, roleVersion } from './rights.ts'
 import type { Right, Rights, RoleVersion } from './rights.ts'
 import type { RoleListKind } from './role-lists.ts'
 
-const COPIED: readonly RoleListKind[] = ['edit', 'person']
+const COPIED: readonly RoleListKind[] = ['edit', 'replace', 'person']
 /**
  * Each round leaves out what the last one brought to light. Three are common; what is left after the last one is
  * refused like every other right the person does not have.

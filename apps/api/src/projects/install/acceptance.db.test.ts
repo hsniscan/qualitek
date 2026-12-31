@@ -65,8 +65,8 @@ describe('1: a project installed with core, welding and piping', () => {
     expect(res.status).toBe(201)
     const listed = [
       { id: 'core', version: '1.2.1' },
-      { id: 'welding', version: '1.3.1' },
-      { id: 'piping', version: '1.8.1' },
+      { id: 'welding', version: '1.4.0' },
+      { id: 'piping', version: '1.9.0' },
     ]
     const project = {
       id: own.projectId,

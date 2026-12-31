@@ -56,7 +56,7 @@ function everyRight({ definition, places }: RoleVersion, actions: RoleOverview['
     manage_users: true,
   }
   const full = places
-    .filter(({ kind }) => kind === 'edit' || kind === 'person')
+    .filter(({ kind }) => ['edit', 'replace', 'person'].includes(kind))
     .reduce((d, place) => addToList(d, place, EVERYTHING), setRole(definition, EVERYTHING, role))
   return roleVersion(full).rightsOf(EVERYTHING).rights
 }

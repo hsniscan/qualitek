@@ -37,6 +37,7 @@ from party_access import check_party_access, check_role_scopes
 from reads_as import check_reads_as
 from role_access import check_role_access, check_separation_of_duty
 from role_fields import check_role_fields
+from uploads import check_importable, check_opened, check_replace_by, check_stand_in
 from value_types import check_value_types
 from visibility_checks import check_visibility
 
@@ -521,6 +522,7 @@ class Validator:
         if f.get("required") is True and is_empty_default(f.get("default")):
             self.err(where, "a required field cannot have an empty default")
         self.check_role_list(f"{where}.editable_by", f.get("editable_by"))
+        check_replace_by(self, where, f, inner)
         if group is not None and f.get("only_for"):
             bad = set(f["only_for"]) - group["items"]
             if bad:
@@ -571,6 +573,7 @@ class Validator:
                         self.err(where, f"case value '{case['value']}' is not in option list '{f['options']}'")
         elif t == "rollup":
             self.check_rollup(where, fname, f, rt, group.get("name") if isinstance(group, dict) else None)
+            check_importable(self, where, rt, f)
         elif t == "table":
             for cn, cf in f.get("columns", {}).items():
                 self.check_field(f"{where}.columns.{cn}", cn, cf, rt, inner=True)
@@ -1344,7 +1347,8 @@ class Validator:
             for col, p in im.get("columns", {}).items():
                 res = self.try_resolve(f"{w}.columns['{col}']", rt, p)
                 derived = ("rollup", "computed", "_state") if p in im.get("match", []) else ("rollup", "computed", "sequence", "_state")
-                if res and res[0] and res[0].get("type") in derived:
+                uploaded = res and res[0] and "importable" in res[0] and p not in im.get("match", [])
+                if res and res[0] and res[0].get("type") in derived and not uploaded:
                     self.err(f"{w}.columns['{col}']", f"cannot import into derived field '{p}'")
                 elif res and is_actor(res[0]):
                     self.err(f"{w}.columns['{col}']", f"cannot import into engine actor field '{p}' (read-only, derived from step events)")
@@ -1352,6 +1356,8 @@ class Validator:
             for m in im.get("match", []):
                 if m not in im.get("columns", {}).values():
                     self.err(f"{w}.match", f"match field '{m}' is not mapped from any column")
+            check_opened(self, w, rt, im)
+            check_stand_in(self, w, rt, im)
             self.check_role_list(f"{w}.approval_roles", im.get("approval_roles"))
             ss = im.get("submit_step")
             if ss:

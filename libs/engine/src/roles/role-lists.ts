@@ -7,6 +7,7 @@ import { get, isArray, isObject, keys, strings } from '@qualitek/definition/json
 
 /**
  *   edit      may write the field
+ *   replace   changes the value of the field once there is one
  *   person    can be chosen in the person field
  *   submit    submits the step, or moves a record into the state
  *   approve, revoke
@@ -16,7 +17,16 @@ import { get, isArray, isObject, keys, strings } from '@qualitek/definition/json
  *   notify    is told; the only list that may end up empty
  */
 export type RoleListKind =
-  'edit' | 'person' | 'submit' | 'approve' | 'revoke' | 'move' | 'point' | 'import' | 'notify'
+  | 'edit'
+  | 'replace'
+  | 'person'
+  | 'submit'
+  | 'approve'
+  | 'revoke'
+  | 'move'
+  | 'point'
+  | 'import'
+  | 'notify'
 
 /** A path in which '*' stands for every key of an object and every element of an array. */
 export interface RoleList {
@@ -31,6 +41,7 @@ const FIELDS = ['record_types/*/fields/*', 'record_types/*/field_groups/*/fields
 
 export const ROLE_LISTS: readonly RoleList[] = [
   ...FIELDS.map((field) => ({ at: `${field}/editable_by`, kind: 'edit' as const })),
+  ...FIELDS.map((field) => ({ at: `${field}/replace_by`, kind: 'replace' as const })),
   ...FIELDS.map((field) => ({ at: `${field}/roles`, kind: 'person' as const })),
   { at: 'workflows/*/submit_roles', kind: 'submit' },
   { at: 'workflows/*/steps/*/submit_roles', kind: 'submit' },

@@ -33,6 +33,7 @@ const line = (term: string, items: readonly string[]): readonly EffectLine[] =>
 
 const DUTY_KEY: Readonly<Record<RoleListKind, MessageKey>> = {
   edit: 'roles_duty_edit',
+  replace: 'roles_duty_replace',
   person: 'roles_duty_person',
   submit: 'roles_duty_submit',
   approve: 'roles_duty_approve',
