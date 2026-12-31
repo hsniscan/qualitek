@@ -133,7 +133,9 @@ function toApiError(code: string, details: unknown, response: Response): ApiResu
   return failure(code, {
     fields: code === 'validation_failed' ? fieldErrors(details) : [],
     retryAfterSeconds: retry.success ? retry.data.retryAfterSeconds : retryAfterOf(response),
-    ...(code === 'install_rejected' ? { problems: installProblems(details) } : {}),
+    ...(code === 'install_rejected' || code === 'template_rejected'
+      ? { problems: installProblems(details) }
+      : {}),
     ...(code === 'already_member' ? { projectId: projectIdOf(details) } : {}),
     ...(refusal === undefined ? {} : { roleRefusal: refusal }),
     ...(ofRecord === undefined ? {} : { recordRefusal: ofRecord }),

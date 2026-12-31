@@ -176,6 +176,7 @@ export interface InstallStateFixture {
   readonly createdAt: string
   readonly remainingInstalls: number
   readonly canRevert: boolean
+  readonly fromTemplate?: boolean
 }
 
 export const installState = (

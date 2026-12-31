@@ -69,6 +69,12 @@ export const SERVER_ERROR_CODES = [
   'demo_unavailable',
   'demo_cleaning',
   'demo_sample_changed',
+  // Company templates (decision 0033).
+  'template_name_taken',
+  'template_limit_reached',
+  'template_total_reached',
+  'template_gone',
+  'template_rejected',
   // Asking for records (decision 0019, section 1).
   'unknown_field',
   'not_sortable',
@@ -141,12 +147,15 @@ export type ErrorCode = ServerErrorCode | (typeof CLIENT_ERROR_CODES)[number]
 export const AUTH_FORM_FIELDS = ['email', 'displayName', 'password', 'locale'] as const
 export const PROJECT_FORM_FIELDS = ['id', 'name', 'code', 'timezone'] as const
 export const INSTALL_FORM_FIELDS = ['packages'] as const
+/** Starting a project with a template of the company account (decision 0033). */
+export const TEMPLATE_FORM_FIELDS = ['templateId'] as const
 /** Party and invitation forms; their name and email are the fields above. */
 export const PEOPLE_FORM_FIELDS = ['kind', 'roleKeys', 'partyId'] as const
 export const FORM_FIELDS = [
   ...AUTH_FORM_FIELDS,
   ...PROJECT_FORM_FIELDS,
   ...INSTALL_FORM_FIELDS,
+  ...TEMPLATE_FORM_FIELDS,
   ...PEOPLE_FORM_FIELDS,
 ] as const
 export type FormField = (typeof FORM_FIELDS)[number]
@@ -188,6 +197,7 @@ export const FIELD_RULES_OF: Readonly<Record<FormField, readonly FieldRule[]>> =
   code: ['invalid'],
   timezone: ['required', 'invalid'],
   packages: ['required', 'invalid', 'duplicate', 'unknown'],
+  templateId: ['required', 'invalid'],
   kind: ['required', 'invalid'],
   roleKeys: ['required', 'invalid', 'role_unknown'],
   partyId: ['required', 'invalid', 'party_required', 'party_unknown', 'party_mismatch'],
@@ -305,7 +315,7 @@ export interface ApiError {
   readonly code: ErrorCode
   readonly fields: readonly FieldError[]
   readonly retryAfterSeconds: number | null
-  /** Only with install_rejected: every reason the page can read. */
+  /** Only with install_rejected and template_rejected: every reason the page can read. */
   readonly problems?: readonly InstallProblem[]
   /** Only with already_member: the project the person is in, when the server says which. */
   readonly projectId?: string | null

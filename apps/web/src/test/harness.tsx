@@ -125,7 +125,9 @@ export function fakeApi(overrides: Readonly<Record<string, Handler>> = {}): Fake
     const key = `${method} ${path}`
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     calls.push({ key, body })
-    const handler = routes.get(key) ?? fail(404, 'not_found')
+    // No company account has a template, unless the test gives it one.
+    const none = /^GET \/api\/(projects|accounts)\/[^/]+\/templates$/.test(key)
+    const handler = routes.get(key) ?? (none ? ok({ templates: [] }) : fail(404, 'not_found'))
     return Promise.resolve(handler(body))
   }
   return { fetchFn, calls, routes, calledWith: (key) => calls.filter((c) => c.key === key) }
