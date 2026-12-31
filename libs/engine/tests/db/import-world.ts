@@ -151,7 +151,7 @@ export function uploadsOf(db: WriteDatabase, at: WriteProject): Uploads {
       if (opened.outcome !== 'opened') throw new Error(opened.outcome)
       return id
     },
-    send: (who, runId, part, rows, { digest = `${String(part)}`, last = false } = {}) =>
+    send: (who, runId, part, rows, { digest = String(part), last = false } = {}) =>
       db.write(at, who, (tx, writer) =>
         writeChunk(tx, writer, {
           ...{ runId, part, rows, last, digest, person: who.userId, planned: rows.length },
@@ -186,7 +186,7 @@ export function uploadsOf(db: WriteDatabase, at: WriteProject): Uploads {
               type: 'crate',
               id,
               version: now?.version ?? 0,
-              changes: changes as JsonObject,
+              changes: changes,
             },
           ],
         }),

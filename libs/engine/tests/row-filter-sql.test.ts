@@ -347,6 +347,8 @@ describe('the party columns', () => {
       'libs/engine/src/access/people-of-records.ts',
       'libs/engine/src/access/sql-parts.ts',
       'libs/engine/src/access/way-sets.ts',
+      // whose the mapping of a file is
+      'libs/engine/src/records/import/run.ts',
       WRITER,
       // the party a work was given to, and the row that gives it
       'libs/engine/src/records/undo/world.ts',

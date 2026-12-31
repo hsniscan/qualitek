@@ -71,6 +71,11 @@ const OTHERS = [
   '/api/projects/:projectId/records/:type/:id/restore',
   '/api/projects/:projectId/operations/:operationId/revert',
   '/api/projects/:projectId/fills/:table/apply',
+  '/api/projects/:projectId/imports/:runId',
+  '/api/projects/:projectId/imports/:runId/stop',
+  '/api/projects/:projectId/imports/:runId/chunks/:part',
+  '/api/projects/:projectId/imports/:runId/undo/check',
+  '/api/projects/:projectId/imports/:runId/undo',
   // It locks both, in a place of its own: one demo project at a time, one connection (decision 0026 §5).
   '/api/accounts/:accountId/demo',
   '/api/auth/register',

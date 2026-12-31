@@ -1,7 +1,7 @@
 // Undoing an upload part by part (decision 0034 §2; X6 to X10, X14).
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
-import { importRunsOf, undoOperation } from '../../src/index.ts'
+import { IMPORT_LIMITS, importRunsOf, undoOperation } from '../../src/index.ts'
 import type { ImportRow } from '../../src/index.ts'
 import { brokenAfter, fresh, next, openImportDatabase, uploadsOf } from './import-world.ts'
 import type { Uploads } from './import-world.ts'
@@ -215,7 +215,6 @@ it.each(['the same person', 'somebody else'])(
     const other = who === 'the same person' ? boss : await db.person(at, ['loader'])
     for (let turn = 0; turn < 3; turn += 1) {
       const run = await up.open(boss)
-      let isUndoing = false
       let last = 0
       const writing = (async (): Promise<string> => {
         for (let part = 1; part < 200; part += 1) {
@@ -225,12 +224,11 @@ it.each(['the same person', 'somebody else'])(
           const sent = await up.send(boss, run, part, rows)
           if (sent.outcome !== 'written') return sent.outcome
           last = part
-          if (isUndoing) await new Promise((resolve) => setTimeout(resolve, 100))
+          await new Promise((resolve) => setTimeout(resolve, IMPORT_LIMITS.pauseMs))
         }
         return 'never'
       })()
       while (last < 2) await new Promise((resolve) => setTimeout(resolve, 20))
-      isUndoing = true
       for (let done = false; !done;) {
         const next = (await up.look(other, run))?.nextUndo ?? 0
         done = (await up.undo(other, run, next)).outcome === 'undone'
@@ -242,3 +240,50 @@ it.each(['the same person', 'somebody else'])(
   },
   60_000,
 )
+
+it('of more records than one operation may have is undone all the same', async () => {
+  const before = await crateBefore('1')
+  const run = await up.open(boss)
+  const parts = 26
+  for (let part = 1; part <= parts; part += 1)
+    await up.send(
+      boss,
+      run,
+      part,
+      Array.from({ length: 400 }, (_v, i) => fresh(part * 1000 + i, {})),
+      { last: part === parts },
+    )
+  expect(await up.look(boss, run)).toMatchObject({ opened: 10_400, status: 'done' })
+  let asked = 0
+  for (let from: number | null = null; ; asked += 1) {
+    const checked = await up.check(boss, run, from)
+    if (checked.outcome !== 'checked' || !checked.response.ok) throw new Error('no')
+    from = checked.response.next
+    if (from === null) break
+  }
+  expect(asked).toBe(8)
+  expect(await up.undoAll(boss, run)).toHaveLength(parts)
+  const live = (await up.crates()).filter(({ deleted }) => !deleted)
+  expect(live.map(({ id }) => id)).toEqual([before])
+  expect(await reverts()).toHaveLength(1)
+}, 120_000)
+
+it('and the work of others on the same records do not stand in each other’s way', async () => {
+  const other = await db.person(at, ['loader'])
+  const run = await up.open(boss)
+  const parts = Array.from({ length: 4 }, (_v, part) =>
+    Array.from({ length: 50 }, (_w, i) => fresh((part + 1) * 100 + i, {})),
+  )
+  for (const [i, rows] of parts.entries()) await up.send(boss, run, i + 1, rows)
+  const touched = parts.flatMap((rows) => rows.slice(0, 5)).map(({ id }) => id)
+  const edits = touched.map((id) => up.edit(other, id, { note: 'by hand' }))
+  const undone = await up.undoAll(boss, run)
+  const written = (await Promise.all(edits)).map(
+    (wrote) => wrote.outcome === 'written' && wrote.written.length === 1,
+  )
+  expect(undone.every(({ outcome }) => outcome === 'undone')).toBe(true)
+  // whoever came first: an edit that was written stands, and what was thrown away was edited by nobody
+  const live = (await up.crates()).filter(({ deleted }) => !deleted).map(({ id }) => id)
+  expect(live.toSorted()).toEqual(touched.filter((_id, i) => written[i]).toSorted())
+  expect(await brokenAfter(db, at)).toEqual([])
+}, 60_000)

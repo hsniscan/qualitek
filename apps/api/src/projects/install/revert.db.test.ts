@@ -483,6 +483,8 @@ describe('INSTALL_TABLE_CLASSES', () => {
       'party',
       'invitation',
       'sequence_counter',
+      'import_run',
+      'import_mapping',
       'definition_version',
       'definition_patch',
       'operation',
