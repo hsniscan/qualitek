@@ -113,6 +113,7 @@ export function fakeServer({
   most = 400,
   several = () => [],
   refuses = () => null,
+  company = 'owner-1',
 }: {
   trouble?: (what: string, part: number) => Trouble | null
   most?: number
@@ -120,6 +121,8 @@ export function fakeServer({
   several?: (path: string, text: string, row: number) => readonly string[]
   /** What is wrong with a row while it is written. */
   refuses?: (row: number) => { path: string; code: string }[] | null
+  /** Whose a tree is where nobody says it; null: a new one has to say it, and of an old one it is not known. */
+  company?: string | null
 } = {}): FakeServer {
   const trees = new Map<string, Tree>()
   const parts: Part[] = []
@@ -170,13 +173,21 @@ export function fakeServer({
       return { ...base, texts: {}, is: 'refused', code: 'key_text', fields: [] }
     const tree = [...trees.values()].find((one) => numberOf(one) === numberOf({ data: values }))
     if (tree === undefined) {
-      if (values.kind === undefined) {
-        const fields = [{ path: 'kind', code: 'required' }]
-        return { ...base, is: 'refused', code: 'required', fields }
+      const isUnowned = company === null && !row.cells.owner
+      const fields = [
+        ...(values.kind === undefined ? [{ path: 'kind', code: 'required' }] : []),
+        ...(isUnowned ? [{ path: 'owner', code: 'required' }] : []),
+      ]
+      if (fields.length > 0) return { ...base, is: 'refused', code: 'required', fields }
+      return {
+        ...base,
+        is: 'new',
+        party: (values.owner as string | undefined) ?? company,
+        similar: [],
       }
-      return { ...base, is: 'new', similar: [] }
     }
-    const found = { ...base, id: tree.id, version: tree.version, key: numberOf(tree) }
+    const party = (tree.data.owner as string | undefined) ?? company
+    const found = { ...base, id: tree.id, version: tree.version, key: numberOf(tree), party }
     const cells = Object.entries(values).flatMap(([path, value]) => {
       const now = tree.data[path]
       if (path === 'tree' || now === value) return []

@@ -323,4 +323,47 @@ describe('the groups', () => {
     expect(work.settle()).toMatchObject({ left: 0, many: [{ count: 1, chosen: 'k2' }] })
     expect(sent(work)[0]?.values).toMatchObject({ keepers: { set: [{ slot: 0, id: 'k2' }] } })
   })
+
+  it('applies an answer to the records it was given for only, when another answer leaves fewer', async () => {
+    const { work } = await workOn(
+      [...HEADINGS, 'Keeper 1'],
+      [...['Wood', 'T1', null, null, 'Oak', 'Ann']],
+    )
+    const forest = { path: 'forest', text: 'Wood', ids: ['f1', 'f2'] }
+    const keeper = (...ids: string[]): typeof forest => ({ path: 'keepers[0]', text: 'Ann', ids })
+    /** Of the forest `f1` two of the three keepers. */
+    const say = (): Record<string, unknown> => {
+      const cells = asked(work)[0]?.cells ?? {}
+      const isChosen = 'value' in (cells.forest as object)
+      const isKept = 'value' in (cells['keepers[0]'] as object)
+      const many = [
+        ...(isChosen ? [] : [forest]),
+        ...(isKept ? [] : [isChosen ? keeper('k1', 'k2') : keeper('k1', 'k2', 'k3')]),
+      ]
+      const found = { is: 'same', id: 't', version: 1, key: 'k', party: 'o' } as const
+      work.compared([{ ...base, ...found, row: 2, many }])
+      return cells
+    }
+    const whole = (): Record<string, unknown> => {
+      let last: Record<string, unknown> = {}
+      while (work.nextCompare(null, 400) !== null) last = say()
+      return last
+    }
+    const choose = (path: string, id: string): void => {
+      const all = work.settle().many
+      work.choose(all.find((one) => one.path === path)?.key ?? '', id)
+      whole()
+    }
+    work.startCompare()
+    whole()
+    choose('keepers[0]', 'k3')
+    choose('forest', 'f1')
+    expect(work.settle().many.map(({ ids, chosen }) => [ids.length, chosen])).toEqual([
+      [2, 'f1'],
+      [2, null],
+    ])
+    choose('keepers[0]', 'k1')
+    work.startCompare()
+    expect(whole()).toMatchObject({ forest: { value: 'f1' }, 'keepers[0]': { value: 'k1' } })
+  })
 })

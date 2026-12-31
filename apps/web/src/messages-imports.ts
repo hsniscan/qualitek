@@ -130,8 +130,10 @@ export const importsTr = {
   import_many: '{name} sütunundaki “{text}” birden çok kayda uyuyor ({n} satır). Hangisi?',
   import_many_of:
     '{name} sütunundaki “{text}”, {party} satırlarında birden çok kayda uyuyor ({n} satır). Hangisi?',
-  import_many_of_none:
-    '{name} sütunundaki “{text}”, {column} sütunu boş olan satırlarda birden çok kayda uyuyor ({n} satır). Hangisi?',
+  import_many_unsettled:
+    '{name} sütunundaki “{text}” birden çok kayda uyuyor ({n} satır), ama satırların hangi firmanın olduğu bilinmiyor.',
+  import_many_unsettled_help:
+    'Firma size gösterilmiyor, kayıtta boş ya da bu dosyayla değişiyor. Bu yüzden seçim yapılamaz ve bu hücreler yazılmaz.',
   import_many_set: 'Seçimi onayla',
   import_many_help: 'Cevap vermezseniz bu hücreler yazılmaz.',
   import_answered: 'Cevabınız uygulandı. Yazana kadar değiştirebilirsiniz.',
@@ -359,8 +361,10 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_many: '“{text}” in the column {name} fits several records ({n} rows). Which one?',
   import_many_of:
     '“{text}” in the column {name} fits several records in the rows of {party} ({n} rows). Which one?',
-  import_many_of_none:
-    '“{text}” in the column {name} fits several records in the rows where {column} is empty ({n} rows). Which one?',
+  import_many_unsettled:
+    '“{text}” in the column {name} fits several records ({n} rows), but it is not known whose the rows are.',
+  import_many_unsettled_help:
+    'It is not shown to you, is empty in the record, or changes with this file. So nothing can be chosen, and these cells are not written.',
   import_many_set: 'Confirm the choice',
   import_many_help: 'Without an answer these cells are not written.',
   import_answered: 'Your answer is applied. You can change it until it is written.',
