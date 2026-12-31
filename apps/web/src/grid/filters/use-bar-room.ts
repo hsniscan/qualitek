@@ -1,23 +1,24 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
 
-// A button at the end of the bar with this class has an icon that can stand for its word. Which of the two is seen says
-// the filter bar (`has-short-ends`, grid-filters.css): it is the one that knows whether a filter has to go for the word.
-const GIVES_WORD = '.gives-word'
+// Two buttons at the end of the bar have an icon that can stand for their word, in the order they give it up. Which of
+// the two is seen says the filter bar (`has-short-ends`, `has-shortest-ends`, grid-filters.css): it is the one that knows
+// whether there is room. No filter goes for the button that always keeps its word, either.
+const GIVE_WORD = ['.gives-word', '.gives-word-next'] as const
+const KEEPS_WORD = '.keeps-word'
 
 export interface BarRoom {
   /** The width of the whole bar over the table; 0: not laid out yet. */
   readonly bar: number
-  /** What the buttons at its end leave of it, with all their words. */
-  readonly beside: number
-  /** The same with the icon of the one that has one, and without that button. */
-  readonly withIcon: number
-  readonly without: number
+  /** What the filters are chosen for: as if the first button with an icon and the one that keeps its word were not there. */
+  readonly chosenFor: number
+  /** What the buttons at its end leave of it: with all their words, with the first icon, with both. */
+  readonly beside: readonly number[]
 }
 
 const GAP = 8
-/** As in components.css. */
-const ICON = 20
-const NOT_LAID_OUT: BarRoom = { bar: 0, beside: 0, withIcon: 0, without: 0 }
+/** As in components.css; the button of an icon has less room around it (grid-filters.css), 3 on each side. */
+const ICON = 20 - 2 * 3
+const NOT_LAID_OUT: BarRoom = { bar: 0, chosenFor: 0, beside: [0, 0, 0] }
 
 const widthOf = (element: Element | null | undefined): number =>
   element?.getBoundingClientRect().width ?? 0
@@ -30,15 +31,14 @@ function lettersOf(word: Element): number {
 }
 
 /**
- * Of the button that has an icon, how much wider it is than now with its word, than with its icon, and than not there at
+ * Of a button that has an icon, how much wider it is than now with its word, than with its icon, and than not there at
  * all. Which of the two is on screen makes no difference to the room that comes of it: the one would call for the other.
  */
-function wordOf(ends: Element): {
+function wordOf(button: Element | null): {
   readonly missing: number
   readonly saved: number
   readonly own: number
 } {
-  const button = ends.querySelector(GIVES_WORD)
   const [icon, word] = [button?.querySelector('.icon'), button?.querySelector('span')]
   // Not drawn: it takes nothing.
   if (icon == null || word == null || widthOf(button) === 0) return { missing: 0, saved: 0, own: 0 }
@@ -46,6 +46,34 @@ function wordOf(ends: Element): {
   const missing = widthOf(icon) > 0 ? saved : 0
   return { missing, saved, own: widthOf(button) + missing + GAP }
 }
+
+function roomOf(bar: Element, ends: Element | null | undefined): BarRoom {
+  const { clientWidth } = bar
+  if (ends == null) {
+    return {
+      bar: clientWidth,
+      chosenFor: clientWidth,
+      beside: [clientWidth, clientWidth, clientWidth],
+    }
+  }
+  const [first, next] = GIVE_WORD.map((name) => wordOf(ends.querySelector(name)))
+  const [saved, after] = [first?.saved ?? 0, next?.saved ?? 0]
+  const width = widthOf(ends) + (first?.missing ?? 0) + (next?.missing ?? 0)
+  const kept = widthOf(ends.querySelector(KEEPS_WORD))
+  // A tenth is what a sum of widths may be out by; 0 would say that nothing is laid out.
+  const beside = (taken: number): number =>
+    Math.max(clientWidth === 0 ? 0 : 1, clientWidth - Math.ceil(taken - 0.1) - GAP)
+  return {
+    bar: clientWidth,
+    chosenFor: beside(width - (first?.own ?? 0) - (kept === 0 ? 0 : kept + GAP)),
+    beside: [beside(width), beside(width - saved), beside(width - saved - after)],
+  }
+}
+
+const isSame = (a: BarRoom, b: BarRoom): boolean =>
+  a.bar === b.bar &&
+  a.chosenFor === b.chosenFor &&
+  a.beside.every((width, at) => width === b.beside[at])
 
 /**
  * Measured from what stands around the filters, not from their own box: that one changes with the rows
@@ -58,22 +86,8 @@ export function useBarRoom(filtersRef: RefObject<HTMLElement | null>): BarRoom {
     const ends = filtersRef.current?.nextElementSibling
     if (bar === null || bar === undefined) return undefined
     const measure = (): void => {
-      const { clientWidth } = bar
-      const { missing, saved, own } = ends == null ? { missing: 0, saved: 0, own: 0 } : wordOf(ends)
-      const width = widthOf(ends) + missing
-      // A tenth is what a sum of widths may be out by.
-      const beside = (taken: number): number =>
-        Math.max(0, clientWidth - (ends == null ? 0 : Math.ceil(taken - 0.1) + GAP))
-      const next: BarRoom = {
-        ...{ bar: clientWidth, beside: beside(width) },
-        ...{ withIcon: beside(width - saved), without: beside(width - own) },
-      }
-      const isSame = (last: BarRoom): boolean =>
-        last.bar === next.bar &&
-        last.beside === next.beside &&
-        last.withIcon === next.withIcon &&
-        last.without === next.without
-      setRoom((last) => (isSame(last) ? last : next))
+      const next = roomOf(bar, ends)
+      setRoom((last) => (isSame(last, next) ? last : next))
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return undefined

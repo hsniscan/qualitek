@@ -2,6 +2,7 @@ import { useId, useRef, type ReactElement } from 'react'
 import { LIMITS } from '@qualitek/engine/records'
 import type { Translate } from '../../messages.ts'
 import { CloseIcon } from '../../ui/icons.tsx'
+import { searchLeast } from './fitting.ts'
 import { useTyped } from './use-typed.ts'
 
 /** Looks for a part of the number alone, and its name says so (decision 0021, section 3). */
@@ -20,7 +21,11 @@ export function SearchBox({
   const inputRef = useRef<HTMLInputElement>(null)
   const hintId = useId()
   return (
-    <div role="search" className="filter-search input-row has-trailing">
+    <div
+      role="search"
+      className="filter-search input-row has-trailing"
+      style={{ minWidth: searchLeast(t('filter_search')) }}
+    >
       <input
         ref={inputRef}
         type="text"

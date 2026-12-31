@@ -8,37 +8,52 @@ const row =
   ({ width, least }: Pick<EndsLook, 'width' | 'least'>): { inRow: number[]; look: RowLook } => {
     const n = Math.min(filters, Math.floor(width / 100))
     const look = n * 100 <= least ? 'whole' : n * 100 - search <= least ? 'tight' : 'wrapped'
-    return { inRow: Array.from({ length: n }, (_, at) => at), look: n === 0 ? 'wrapped' : look }
+    return {
+      inRow: Array.from({ length: n }, (_, at) => at),
+      look: n === 0 && filters > 0 ? 'wrapped' : look,
+    }
   }
-/** The button takes 100 with its word and 50 with its icon. */
-const ends = (without: number): { beside: number; withIcon: number; without: number } => ({
-  ...{ beside: without - 100, withIcon: without - 50, without },
+/** Both buttons with an icon take 50 less with it; the filters are chosen as if there were 150 more. */
+const ends = (words: number): { chosenFor: number; beside: number[] } => ({
+  ...{ chosenFor: words + 150, beside: [words, words + 50, words + 100] },
 })
+const look = (words: number, filters: number, search?: number): EndsLook =>
+  endsLook(ends(words), row(filters, search), 120)
 
-describe('the button at the end of the bar', () => {
-  it('keeps its word where no filter goes for it, and where there is none', () => {
-    expect(endsLook(ends(700), row(4))).toEqual({ width: 600, least: 600, isShort: false })
-    expect(endsLook(ends(120), row(0)).isShort).toBe(false)
+describe('the buttons at the end of the bar', () => {
+  it('keep their words where all has room, and where there is no filter', () => {
+    expect(look(600, 4)).toEqual({ width: 750, least: 600, icons: 0 })
+    expect(look(120, 0).icons).toBe(0)
   })
 
-  it('has its icon where one would go: then there are as many as without the button', () => {
-    const { width, least, isShort } = endsLook(ends(410), row(6))
-    expect([isShort, least, row(6)({ width, least }).inRow.length]).toEqual([true, 360, 4])
+  it('give up one word after the other before the search gives way', () => {
+    expect(look(350, 4)).toMatchObject({ least: 400, icons: 1 })
+    expect(look(300, 4)).toMatchObject({ least: 400, icons: 2 })
+    // 4 filters stand there, and the search is narrower for the last of them
+    expect(look(260, 6)).toEqual({ width: 410, least: 360, icons: 2 })
   })
 
-  it('and where the search cannot give way, as many as there is room for beside the icon', () => {
-    // three with the word, four with the icon, five without the button
-    const at = { beside: 390, withIcon: 440, without: 500 }
-    expect(endsLook(at, row(6, 0))).toEqual({ width: 440, least: 440, isShort: true })
-    // the icon alone wins nothing
-    expect(endsLook({ ...at, withIcon: 395 }, row(6, 0)).isShort).toBe(false)
+  it('never take a filter: where not even that is enough, the filters have a row of their own', () => {
+    for (let words = 0; words < 700; words += 10) {
+      const { width, least } = look(words, 6, 20)
+      expect(width, String(words)).toBe(words + 150)
+      expect(row(6)({ width, least }).inRow).toHaveLength(Math.min(6, Math.floor(width / 100)))
+    }
+    // and the words are there again
+    expect(look(260, 6, 0)).toMatchObject({ least: 260, icons: 0 })
   })
 
-  it('and where the filters would have to leave the row for the word', () => {
-    expect(endsLook(ends(180), row(6)).isShort).toBe(true)
+  it('give them up in that row too where the search would not have room beside them', () => {
+    expect(look(60, 6, 0)).toMatchObject({ least: 160, icons: 2 })
+    expect(look(80, 6, 0)).toMatchObject({ least: 130, icons: 1 })
+    // nor would it beside the icons: it has a line of its own either way
+    expect(look(-20, 6, 0).icons).toBe(0)
   })
 
-  it('that is not there, or has no icon, changes nothing', () => {
-    expect(endsLook({ beside: 300, withIcon: 300, without: 300 }, row(6)).isShort).toBe(false)
+  it('that are not there, or not laid out yet, change nothing', () => {
+    expect(endsLook({ chosenFor: 300, beside: [300, 300, 300] }, row(6), 120).icons).toBe(0)
+    expect(
+      endsLook({ chosenFor: 0, beside: [0, 0, 0] }, () => ({ inRow: [], look: 'whole' }), 120),
+    ).toEqual({ width: 0, least: 0, icons: 0 })
   })
 })

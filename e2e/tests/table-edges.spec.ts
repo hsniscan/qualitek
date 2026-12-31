@@ -52,29 +52,21 @@ test('the button of the deleted records takes no filter from the bar', async ({
   await page.goto(at('weld_log'))
   await expectPage(page, 'Weld log')
   await expect(button(page, 'Silinenler')).toBeEnabled()
-  const split: number[] = []
-  const fieldsIn = (filters: readonly string[]): readonly string[] =>
-    filters.filter((name) => name !== 'Diğer süzgeçler')
-  /**
-   * As many filters in as many lines as if it were not there; where it has its word. Where not even its icon has room
-   * beside "Excel yükle", the filters have a line of their own: none of them goes, and the word is there.
-   */
+  /** As many filters in as many lines as if it were not there, or "Excel yükle" were not; where it has its word. */
   const wordsAt = async (what: string): Promise<readonly number[]> => {
     const words: number[] = []
     for (const width of [...PHONES, ...WIDTHS]) {
       const at = `${what}, at ${String(width)}`
       await page.setViewportSize({ width, height })
       const { isWord, ...now } = await barOf(page)
-      const style = await page.addStyleTag({ content: '.gives-word { display: none !important }' })
-      const { filters, height: least } = await barOf(page)
-      await style.evaluate((one) => {
-        ;(one as Element).remove()
-      })
-      if (what === 'a filter' && now.height > least) {
-        expect(now.filters, at).toEqual(expect.arrayContaining([...fieldsIn(filters)]))
-        expect(isWord, at).toBe(true)
-        split.push(width)
-      } else expect(now, at).toEqual({ filters, height: least })
+      for (const gone of ['.gives-word', '.keeps-word']) {
+        const style = await page.addStyleTag({ content: `${gone} { display: none !important }` })
+        const { filters, height: least } = await barOf(page)
+        await style.evaluate((one) => {
+          ;(one as Element).remove()
+        })
+        expect(now, `${at}, without ${gone}`).toEqual({ filters, height: least })
+      }
       // what it was does not hang on where it comes from
       expect(await barOf(page), at).toEqual({ isWord, ...now })
       expect(await overflowOf(page), at).toEqual([])
@@ -97,9 +89,32 @@ test('the button of the deleted records takes no filter from the bar', async ({
   })
   await test.step('with its icon it is still called so, and says it under the mouse', async () => {
     await page.setViewportSize({ width: 1440, height })
-    await expect(button(page, 'Area')).toBeVisible()
-    await expect(button(page, 'Silinenler')).toHaveAttribute('title', 'Silinenler')
-    await expect(button(page, 'Silinenler').locator('.icon')).toBeVisible()
+    await expect(button(page, 'Weld date')).toBeVisible()
+    for (const name of ['Silinenler', 'Sütunlar']) {
+      await expect(button(page, name)).toHaveAttribute('title', name)
+      await expect(button(page, name).locator('.icon')).toBeVisible()
+    }
+  })
+  await test.step('the search gives way, but not so far that what it is called is cut', async () => {
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height })
+      await barOf(page)
+      const box = page.getByRole('textbox', { name: 'Numarayla ara' })
+      const room = await box.evaluate((one) => {
+        const style = getComputedStyle(one)
+        const around = [
+          ...[style.paddingLeft, style.paddingRight],
+          ...[style.borderLeftWidth, style.borderRightWidth],
+        ]
+        const pen = document.createElement('canvas').getContext('2d')
+        if (pen === null) throw new Error('no canvas')
+        pen.font = style.font
+        const words = pen.measureText((one as HTMLInputElement).placeholder).width
+        const { width: whole } = one.getBoundingClientRect()
+        return around.reduce((left, by) => left - parseFloat(by), whole) - words
+      })
+      expect(room, `at ${String(width)}`).toBeGreaterThanOrEqual(0)
+    }
   })
 
   await test.step('nor when one is set, which takes more room', async () => {
@@ -108,7 +123,6 @@ test('the button of the deleted records takes no filter from the bar', async ({
     await page.getByRole('checkbox').first().check()
     await page.keyboard.press('Escape')
     await wordsAt('a filter')
-    expect(split).toEqual([1366])
   })
 
   await test.step('where there are no filters the word stays', async () => {

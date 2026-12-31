@@ -57,8 +57,14 @@
   padding: 0 var(--space-3);
 }
 
+/* An icon has no line of text to stand on. */
+.grid-columns > .button-secondary {
+  vertical-align: top;
+}
+
 /* Its word, or the icon that stands for it (grid-filters.css). */
-.gives-word > .icon {
+.gives-word > .icon,
+.gives-word-next > .icon {
   display: none;
 }
 

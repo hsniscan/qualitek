@@ -1,8 +1,9 @@
 import type { RowLook } from './fitting.ts'
 import type { BarRoom } from './use-bar-room.ts'
 
-// Whether the button at the end of the bar shows its word or its icon: the word is not worth a filter. Beside the icon
-// there are as many of them as if the button were not there, and the search is narrower for it.
+// What gives way at the end of the bar for the filters. They are chosen as if neither the button of the deleted records
+// nor the one a file is uploaded with were there; the room for the two comes from the word of the first, then from that
+// of the columns, then from the search, and at last the filters go to a row of their own. None goes behind "Diğer".
 
 export interface FilterRow {
   /** The places of the filters that stand in it. */
@@ -14,20 +15,22 @@ export interface EndsLook {
   readonly width: number
   /** and this is what they have. */
   readonly least: number
-  readonly isShort: boolean
+  /** How many buttons show their icon: none, the deleted records, or the columns as well. */
+  readonly icons: number
 }
 
-const losesFilter = (row: FilterRow, wider: FilterRow): boolean =>
-  wider.look !== 'wrapped' && (row.look === 'wrapped' || row.inRow.length < wider.inRow.length)
-
 export function endsLook(
-  { beside, withIcon, without }: Omit<BarRoom, 'bar'>,
+  { chosenFor, beside }: Pick<BarRoom, 'chosenFor' | 'beside'>,
   rowOf: (ends: EndsLook) => FilterRow,
+  /** What the search needs to stay in the line of the buttons when the filters have left it. */
+  searchLeast: number,
 ): EndsLook {
-  const word: EndsLook = { width: beside, least: beside, isShort: false }
-  if (withIcon <= beside) return word
-  const now = rowOf(word)
-  if (!losesFilter(now, rowOf({ ...word, width: without, least: without }))) return word
-  const icons = [without, withIcon].map((width) => ({ width, least: withIcon, isShort: true }))
-  return icons.find((icon) => losesFilter(now, rowOf(icon))) ?? word
+  const [words, ...shorter] = beside.map((least, icons) => ({ width: chosenFor, least, icons }))
+  if (words === undefined) return { width: chosenFor, least: chosenFor, icons: 0 }
+  const all = [words, ...shorter]
+  const last = shorter.at(-1) ?? words
+  const whole = all.find((one) => rowOf(one).look === 'whole')
+  if (whole !== undefined) return whole
+  if (rowOf(last).look !== 'wrapped') return last
+  return all.find(({ least }) => least >= searchLeast) ?? words
 }

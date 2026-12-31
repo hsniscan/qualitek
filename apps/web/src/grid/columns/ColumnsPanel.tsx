@@ -7,7 +7,7 @@ import {
   type ReactElement,
 } from 'react'
 import type { Translate } from '../../messages.ts'
-import { PeopleIcon, PersonIcon } from '../../ui/icons.tsx'
+import { ColumnsIcon, PeopleIcon, PersonIcon } from '../../ui/icons.tsx'
 import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
 import { FullPanel } from '../FullPanel.tsx'
@@ -170,8 +170,15 @@ export function ColumnsPanel(props: ColumnsPanelProps): ReactElement {
     return (
       <Popup
         className="grid-columns"
-        buttonClass="button-secondary"
-        button={t('columns')}
+        buttonClass="button-secondary gives-word-next"
+        title={t('columns')}
+        button={
+          // One of the two is seen, as there is room (grid-filters.css).
+          <>
+            <ColumnsIcon />
+            <span>{t('columns')}</span>
+          </>
+        }
         name={t('columns')}
         shortcut={SHORTCUT}
         open={open !== null}
