@@ -362,6 +362,10 @@ describe('who and what is refused', () => {
       expect(answer[1]['error']).toMatchObject({ details: { problems: [{ code }] } })
     }
     await untouched(projectId)
+    // What is remembered is told to nobody it is not of.
+    const other = await readyPlace(app)
+    const theirs = await fresh(other)
+    expect(codeIn(await apply(theirs, id, undefined, other))).toBe('409 template_gone')
   })
 })
 
