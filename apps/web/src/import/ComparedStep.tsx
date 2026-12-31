@@ -514,6 +514,7 @@ function Many({
   one,
 }: AskingProps & { readonly one: ManyAsked }): ReactElement {
   const fieldId = useId()
+  const helpId = `${fieldId}-help`
   const { key, path, text, ids, count, company, chosen } = one
   const [id, setId] = useState(chosen ?? '')
   const field = targets.find((target) => target.path === path)?.spot?.field
@@ -530,6 +531,9 @@ function Many({
     }
   }, [askNames, field, asked])
   const hasNone = names?.size === 0
+  const open = chosen === null ? 'import_many_help' : 'import_answered'
+  const help = hasNone ? 'import_many_names' : open
+  const shown = names?.has(id) === true ? id : ''
   const said = { name: nameOf(path), text, n: countText(count, locale) }
   const owner = targets.find(({ isOwner }) => isOwner)?.path ?? ''
   return (
@@ -546,14 +550,14 @@ function Many({
             ? t('import_many', said)
             : company === ''
               ? t('import_many_of_none', { ...said, column: nameOf(owner) })
-              : t('import_many_of', { ...said, company })}
+              : t('import_many_of', { ...said, party: company })}
         </strong>
       </label>
       <div className="import-answer">
         <select
           id={fieldId}
-          value={names?.has(id) === true ? id : ''}
-          aria-describedby={`${fieldId}-help`}
+          value={shown}
+          aria-describedby={helpId}
           onChange={(event) => {
             setId(event.target.value)
           }}
@@ -572,14 +576,12 @@ function Many({
             )
           })}
         </select>
-        <button type="submit" className="button-secondary" disabled={id === '' || id === chosen}>
+        <button type="submit" className="button-secondary" disabled={shown === '' || id === chosen}>
           {t('import_many_set')}
         </button>
       </div>
-      <p id={`${fieldId}-help`} className="paste-help">
-        {t(
-          hasNone ? 'import_many_names' : chosen === null ? 'import_many_help' : 'import_answered',
-        )}
+      <p id={helpId} className="paste-help">
+        {t(help)}
       </p>
     </form>
   )

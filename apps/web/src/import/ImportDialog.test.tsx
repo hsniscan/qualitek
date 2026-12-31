@@ -307,7 +307,7 @@ describe('the window of an upload', () => {
     const north = 'Keeper 1 tr sütunundaki “Ann”, North Co'
     const south = 'Keeper 1 tr sütunundaki “Ann”, South Co'
     const isFocused = (label: string): boolean =>
-      (document.activeElement as HTMLSelectElement | null)?.labels?.[0]?.textContent.startsWith(
+      (document.activeElement as HTMLSelectElement | null)?.labels[0]?.textContent.startsWith(
         label,
       ) === true
     await pick(north, BEATRICE)
