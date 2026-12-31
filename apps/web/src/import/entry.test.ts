@@ -1,0 +1,32 @@
+import { IMPORT_LIMITS as ENGINE } from '@qualitek/engine/records'
+import { describe, expect, it } from 'vitest'
+import { usableEntry, type ImportEntry } from './entry.ts'
+import { IMPORT_LIMITS as READER } from './read/limits.ts'
+import { ENTRY } from './test-import.ts'
+
+const entry = (id: string, more: Partial<ImportEntry> = {}): ImportEntry => ({
+  ...ENTRY,
+  id,
+  ...more,
+})
+const both = { canCreate: true, canUpdate: true }
+
+describe('the entry a file is uploaded with (X36)', () => {
+  it('is the first that opens and changes, or the first that only changes, by the rights', () => {
+    const all = [entry('u', { mode: 'update' }), entry('a'), entry('b')]
+    expect(usableEntry(all, both)?.id).toBe('a')
+    expect(usableEntry(all, { canCreate: false, canUpdate: true })?.id).toBe('u')
+    expect(usableEntry(all, { canCreate: false, canUpdate: false })).toBeNull()
+  })
+
+  it.each([{ submits: true }, { match: [] }, { isNumbered: true }, { mode: 'insert' as const }])(
+    'is not one that cannot be uploaded again: %o',
+    (more) => {
+      expect(usableEntry([entry('a', more)], both)).toBeNull()
+    },
+  )
+
+  it('counts the rows as the reader does', () => {
+    expect(ENGINE.fileRows).toBe(READER.rows)
+  })
+})
