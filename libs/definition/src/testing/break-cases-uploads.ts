@@ -243,6 +243,14 @@ const OPEN_CASES: readonly DefinitionCase[] = [
     },
     ['stand_in_number', STAND_IN, "the number of 'spool' ('spool') is not one text field"],
   ),
+  broken(
+    'q23_stand_in_itself',
+    'the isometric stands in for itself',
+    (d) => {
+      upload(d, { stand_in: { iso: 'iso' } })
+    },
+    ['stand_in_itself', STAND_IN, "'iso' cannot stand in for itself"],
+  ),
 ]
 
 export const UPLOAD_CASES: readonly DefinitionCase[] = [

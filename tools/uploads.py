@@ -79,6 +79,8 @@ def check_stand_in(v, w: str, rt: str, im: dict) -> None:
                 v.note(at, ("field", rt, name))
         if any(to is None for _, to in targets):
             continue
+        if held == used:
+            v.err(at, f"'{held}' cannot stand in for itself")
         if held not in v.d["record_types"][rt].get("key", []):
             v.err(at, f"'{held}' is not in the key of '{rt}'")
         if held not in im.get("open", []):
