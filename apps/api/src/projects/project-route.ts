@@ -36,7 +36,7 @@ import type { RecordAction } from '@qualitek/engine'
 import type { ProjectScope, ScopeMode, ScopeRequest, ScopedDb } from '@qualitek/db/query'
 import { requireSession, type AuthEnv } from '../auth/routes.ts'
 import { ok } from '../envelope.ts'
-import { readJsonObject } from '../request-body.ts'
+import { readJsonBody } from '../request-body.ts'
 import { ChangesBusyError } from './change-slots.ts'
 import { askGate } from './access/gate.ts'
 import {
@@ -188,9 +188,9 @@ async function readRequest<F, I, B, P>(
     params = checked.value
   }
   if (spec.validate === undefined) return { ok: true, params, input: undefined as I }
-  const body = await readJsonObject(c)
+  const body = await readJsonBody(c)
   if (body === null) return badRequest('invalid_request')
-  const checked = spec.validate(body)
+  const checked = spec.validate(body.value, body.raw)
   if (!isOk(checked)) return badRequest('validation_failed', { fields: checked.fields })
   return { ok: true, params, input: checked.value }
 }

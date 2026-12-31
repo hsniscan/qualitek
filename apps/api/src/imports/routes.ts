@@ -5,6 +5,8 @@ import type { AuthEnv } from '../auth/routes.ts'
 import type { Logger } from '../logger.ts'
 import type { ChangeSlots } from '../projects/change-slots.ts'
 import type { ProjectRouteDeps } from '../projects/project-route.ts'
+import { runRoutes } from './run-routes.ts'
+import { undoRoutes } from './undo-routes.ts'
 
 export interface ImportRouteDeps {
   readonly logger: Logger
@@ -17,7 +19,7 @@ export type ImportRoute = (
   deps: ImportRouteDeps,
 ) => void
 
-const ROUTES: readonly ImportRoute[] = []
+const ROUTES: readonly ImportRoute[] = [runRoutes, undoRoutes]
 
 export const importRoutes: ImportRoute = (app, scoped, deps) => {
   for (const add of ROUTES) add(app, scoped, deps)

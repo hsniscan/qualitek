@@ -66,8 +66,8 @@ interface RouteSpec<I, P> {
   readonly mode: ScopeMode
   /** Required when the path has a `:name` of its own: validates it and the query. */
   readonly params?: (raw: RawParams) => Validated<P>
-  /** Required for every method but get: validates the JSON body before the scope opens. */
-  readonly validate?: (body: Record<string, unknown>) => Validated<I>
+  /** Required for every method but get: validates the JSON body before the scope opens. `raw`: its bytes as they came. */
+  readonly validate?: (body: Record<string, unknown>, raw: Uint8Array) => Validated<I>
   /**
    * For a route whose work keeps the main thread busy: how many requests of one person run at the same
    * time. Asked before the body is read; one more gets 503 service_busy at once.
