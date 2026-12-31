@@ -123,6 +123,8 @@ export interface ComparedView {
   readonly many: readonly ManyAsked[]
   /** Records that will be written. */
   readonly toWrite: number
+  /** The upload goes on in another window than it was begun in: what was unticked there is not known here. */
+  readonly ticksLost: boolean
 }
 export interface RowView {
   readonly index: number
@@ -199,6 +201,21 @@ const extra = (target: ImportTarget): Mapped => ({
   ...{ path: target.path, rule: target.rule, key: target.key },
   ...{ at: -1, fileColumn: -1, target },
 })
+type Ticks = ReadonlyMap<string, { readonly isTicked: boolean; readonly turn: number }>
+/** A comparison as the person left it. */
+interface Left {
+  readonly answers: readonly (RowAnswer | undefined)[]
+  readonly ticks: Ticks
+}
+/** It was listed as one that is not written, so that nobody had anything to tick. */
+const wasTold = (answer: RowAnswer, path: string): boolean =>
+  answer.is !== 'own' &&
+  (Object.hasOwn(answer.texts, path) ||
+    [...answer.many, ...answer.kept].some((one) => one.path === path) ||
+    (answer.is === 'differs' && answer.locked.includes(path)))
+const isSameChange = (one: ChangedCell, other: ChangedCell): boolean =>
+  one.changedSince === other.changedSince &&
+  JSON.stringify([one.now, one.next]) === JSON.stringify([other.now, other.next])
 const tickName = (of: string, path = ''): string => `${of} ${path}`
 const textAndPath = (path: string, text: string): string => `${path}\t${foldKey(visible(text))}`
 
@@ -219,6 +236,13 @@ export class SheetWork {
   /** What the person ticked, a whole group at once included: of all that is about a cell the last word counts. */
   #ticks = new Map<string, { readonly isTicked: boolean; readonly turn: number }>()
   #turn = 0
+  /** Of rows that are asked about once more while the comparison is shown: what was said of them. */
+  #before = new Map<number, RowAnswer>()
+  #isShown = false
+  /** Of the comparison before this one, until this one is done. */
+  #left: Left | null = null
+  #isResumed = false
+  #areTicksLost = false
   /** How many cells of a row are not written; worked out once. */
   #leftCounts: (number | undefined)[] = []
   #fills = new Map<string, FileCell>()
@@ -332,6 +356,8 @@ export class SheetWork {
     return this.#answered(withMarked(this.#map().answers, this.#ask()))
   }
   #answered(answers: ImportMapping['answers']): QuestionsView {
+    // Going on once more says nothing new: what was said of the comparison stands.
+    if (JSON.stringify(answers) === JSON.stringify(this.#map().answers)) return this.questions()
     this.#mapping = { ...this.#map(), answers }
     this.#reading = null
     this.#forget()
@@ -422,18 +448,32 @@ export class SheetWork {
     this.#answers = []
     this.#leftCounts = []
     this.#queue = []
-    this.#ticks.clear()
+    this.#ticks = new Map()
+    this.#before.clear()
+    this.#left = null
+    this.#isShown = false
     this.#fills.clear()
     this.#filled.clear()
     this.#chosen.clear()
     this.#toWrite = []
   }
 
-  /** From the first row again: also what the person answered before stands no longer in it (`fills` and choices do). */
-  startCompare(): { readonly rows: number } {
+  /**
+   * From the first row again. What the person answered before stands, and what they ticked where the answer is the same
+   * (`#recall`). `isResumed`: the upload was begun in another window.
+   */
+  startCompare(isResumed = false): { readonly rows: number } {
+    this.#isResumed = isResumed
+    if (this.#isShown) {
+      const answers = this.#answers.map((answer, index) => answer ?? this.#before.get(index))
+      this.#left = { answers, ticks: this.#ticks }
+    }
+    this.#isShown = false
+    this.#before.clear()
+    this.#areTicksLost = isResumed && this.#left === null
     this.#answers = Array.from({ length: this.#data.length })
     this.#leftCounts = []
-    this.#ticks.clear()
+    this.#ticks = new Map()
     this.#sameNumbers()
     this.#queue = this.#answers.flatMap((answer, index) => (answer === undefined ? [index] : []))
     return { rows: this.#queue.length }
@@ -554,7 +594,45 @@ export class SheetWork {
       else others.push(index)
     })
     for (const rows of byRecord.values()) this.#oneOf(rows)
+    this.#recall()
+    this.#before.clear()
+    this.#isShown = true
     return this.view()
+  }
+  /**
+   * What was ticked, and what was not, in the comparison before this one. A cell that somebody has changed since comes
+   * unticked: the person has not seen what would be written over.
+   */
+  #recall(): void {
+    const left = this.#left
+    this.#left = null
+    if (left === null) return
+    this.#answers.forEach((answer, index) => {
+      const old = left.answers[index]
+      if (answer === undefined || old === undefined) return
+      const [group, oldGroup] = [groupOf(answer), groupOf(old)]
+      // Nothing of the row could be ticked: it is new to the person.
+      if (!canBeTicked(group) || oldGroup === 'refused' || oldGroup === 'repeated') return
+      const say = (isTicked: boolean, cell?: ChangedCell): void => {
+        if (isTicked === this.#atFirst(group, cell)) return
+        this.#turn += 1
+        this.#ticks.set(tickName(String(index), cell?.path), { isTicked, turn: this.#turn })
+      }
+      if (answer.is !== 'differs') {
+        say(
+          group === oldGroup &&
+            (this.#said(index, group, undefined, left.ticks) ?? this.#atFirst(group)),
+        )
+        return
+      }
+      const cells = old.is === 'differs' && old.id === answer.id ? writable(old.cells) : []
+      for (const cell of writable(answer.cells)) {
+        const was = cells.find(({ path }) => path === cell.path)
+        if (was === undefined && wasTold(old, cell.path)) continue
+        const stands = was !== undefined && isSameChange(was, cell)
+        say(stands && this.#isCellTicked(index, oldGroup, was, left.ticks), cell)
+      }
+    })
   }
   #newName(index: number, links: Readonly<Record<string, string>>): string {
     const texts = this.#cells(index).flatMap(({ column: { key, path }, text }) =>
@@ -609,6 +687,7 @@ export class SheetWork {
       changes: [...changes.values()],
       required: [...required].map(([path, count]) => ({ path, count })),
       toWrite: GROUPS.reduce((sum, group) => sum + groups[group].ticked, 0),
+      ticksLost: this.#areTicksLost,
     }
   }
 
@@ -645,6 +724,7 @@ export class SheetWork {
   #again(isMeant: (answer: RowAnswer, index: number) => boolean): void {
     this.#answers.forEach((answer, index) => {
       if (answer === undefined || !isMeant(answer, index)) return
+      if (!this.#before.has(index)) this.#before.set(index, answer)
       this.#put(index, undefined)
       this.#queue.push(index)
     })
@@ -657,29 +737,43 @@ export class SheetWork {
     this.#ticks.set(tickName(of, part.path), { isTicked, turn: this.#turn })
     return this.view()
   }
-  #said(index: number, group: Group | null, path?: string): boolean | undefined {
+  #said(
+    index: number,
+    group: Group | null,
+    path?: string,
+    ticks: Ticks = this.#ticks,
+  ): boolean | undefined {
     const names = [String(index), ...(group === null ? [] : [group])].flatMap((of) =>
       path === undefined ? [tickName(of)] : [tickName(of), tickName(of, path)],
     )
     return names
-      .flatMap((name) => this.#ticks.get(name) ?? [])
+      .flatMap((name) => ticks.get(name) ?? [])
       .reduce<{ isTicked?: boolean; turn: number }>(
         (last, one) => (one.turn > last.turn ? one : last),
         { turn: 0 },
       ).isTicked
   }
-  #isCellTicked(index: number, group: Group, cell: Parameters<typeof isTickedAtFirst>[1]): boolean {
+  /** Of an upload begun in another window the person has to look at what differs once more. */
+  #atFirst(group: Group, cell?: ChangedCell): boolean {
+    return isTickedAtFirst(group, cell) && !(this.#isResumed && group === 'differs')
+  }
+  #isCellTicked(
+    index: number,
+    group: Group,
+    cell: ChangedCell,
+    ticks: Ticks = this.#ticks,
+  ): boolean {
     if (!canBeTicked(group)) return false
     // What somebody has changed since is never written over along with others.
-    const whole = cell?.changedSince === true ? null : group
-    return this.#said(index, whole, cell?.path) ?? isTickedAtFirst(group, cell)
+    const whole = cell.changedSince ? null : group
+    return this.#said(index, whole, cell.path, ticks) ?? this.#atFirst(group, cell)
   }
   #isTicked(index: number, group: Group): boolean {
     const answer = this.#answers[index]
     if (answer === undefined || !canBeTicked(group)) return false
     if (answer.is === 'differs')
       return writable(answer.cells).some((cell) => this.#isCellTicked(index, group, cell))
-    return this.#said(index, group) ?? isTickedAtFirst(group)
+    return this.#said(index, group) ?? this.#atFirst(group)
   }
 
   // ------------------------------------------------------------------------- what the page shows

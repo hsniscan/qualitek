@@ -277,7 +277,7 @@ export function createImportSession({
   }
   const compareAll = async (reason: Reason | null = null): Promise<void> => {
     set({ reason })
-    const { rows } = await held().startCompare()
+    const { rows } = await held().startCompare(before !== undefined)
     await compareRest(rows)
   }
   const compare = (): Promise<void> =>

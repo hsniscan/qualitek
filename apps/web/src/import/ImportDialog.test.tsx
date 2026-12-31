@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ImportRunView } from '../api/imports-schema.ts'
 import type { RecordsClient } from '../api/records-client.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
 import { translator, type Locale } from '../messages.ts'
@@ -101,14 +102,18 @@ const give = async (file = FILE): Promise<void> => {
 async function open(
   server: FakeServer,
   rows: Rows,
-  { locale = 'tr', onClose = vi.fn() }: { locale?: Locale; onClose?: () => void } = {},
+  {
+    locale = 'tr',
+    onClose = vi.fn(),
+    resume,
+  }: { locale?: Locale; onClose?: () => void; resume?: ImportRunView | undefined } = {},
 ): Promise<void> {
   root = createRoot(getContainer())
   act(() => {
     root?.render(
       <ImportDialog
         {...{ locale, onClose, t: translator(locale), records: recordsOf(server) }}
-        {...{ projectId: 'p', person: 'me', setup: SETUP, title: 'Ağaçlar' }}
+        {...{ projectId: 'p', person: 'me', setup: SETUP, title: 'Ağaçlar', resume }}
         connect={() => workHere(bookOf(rows))}
       />,
     )
@@ -267,6 +272,27 @@ describe('the window of an upload', () => {
     expect(title()).toBe('Yükleme bitti')
     expect(said()).toContain('450 kayıt eklendi')
     expect(server.trees.size).toBe(450)
+  })
+
+  it('says that it does not know what was unticked, when the file is chosen anew', async () => {
+    const server = fakeServer({
+      trouble: (what, part) => (what === 'chunk' && part === 2 ? 'internal_error' : null),
+    })
+    const rows: Rows = [HEADINGS, ...trees(450)]
+    await toCompared(server, rows)
+    const lost =
+      'Bu yüklemede kaldırdığınız işaretler hatırlanmıyor. Yazmadan önce farklı olanlara yeniden bakın.'
+    expect(said()).not.toContain(lost)
+    await press('450 kaydı yaz')
+    await vi.waitFor(() => {
+      expect(title()).toBe('Yükleme yarım kaldı')
+    }, 5000)
+    act(() => root?.unmount())
+    await open(server, rows, { resume: server.run() ?? undefined })
+    await give()
+    await press('Karşılaştır')
+    expect(said()).toContain(lost)
+    expect(button('50 kaydı yaz').disabled).toBe(false)
   })
 
   it('draws only the rows in sight of a long list', async () => {

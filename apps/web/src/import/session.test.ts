@@ -289,6 +289,103 @@ describe('a break', () => {
   })
 })
 
+/** Trees that are there with another height, and the file that says something else of each. */
+const differing = (count: number, server: ReturnType<typeof fakeServer>): void => {
+  for (let i = 1; i <= count; i += 1) {
+    const data = { forest: 'forest-1', planted: '2026-03-01', height: 900, kind: 'oak' }
+    server.plant(`t${String(i)}`, { ...data, tree: `T${String(i)}` })
+  }
+}
+
+describe('what the person ticked', () => {
+  it.each(['break', 'stop'])(
+    'stands when the same window goes on, but not where the answer is another one: %s',
+    async (how) => {
+      let isBroken = how === 'break'
+      const server = fakeServer({
+        trouble: (what, part) => (isBroken && what === 'chunk' && part === 2 ? 'cut' : null),
+      })
+      differing(450, server)
+      server.change('t450', { height: 901 })
+      const { session, toCompared } = sessionOf([HEADINGS, ...trees(452)], server)
+      await toCompared()
+      const height = (row: number): { index: number; path: string } => ({
+        ...{ index: row - 1, path: 'height' },
+      })
+      expect(session.state().compared?.ticksLost).toBe(false)
+      await session.tick(height(1), false)
+      await session.tick(height(449), false)
+      // Changed by somebody before: ticked by itself.
+      await session.tick(height(450), true)
+      await session.tick({ index: 451 }, false)
+      if (how === 'stop')
+        session.subscribe(() => {
+          if (session.state().phase === 'writing' && server.parts.length === 1) session.cancel()
+        })
+      await session.write()
+      expect(session.state().phase).toBe('interrupted')
+      isBroken = false
+      // Of the rows that are left one is changed by somebody else, and one of those that were written.
+      const other = { forest: 'forest-1', planted: '2026-03-01', height: 77, kind: 'oak' }
+      server.plant('t448', { ...other, tree: 'T448' })
+      server.change('t2', { height: 78 })
+      await session.resume()
+      const lines = [
+        ...(await session.lines('changed', 0, 100)),
+        ...(await session.lines('since', 0, 100)),
+      ]
+      const ticks = Object.fromEntries(lines.map(({ row, isTicked }) => [row - 1, isTicked]))
+      expect(ticks).toMatchObject({ 1: false, 2: false, 447: true, 448: false, 449: false })
+      expect(ticks[450]).toBe(true)
+      expect(session.state().compared?.groups.new).toEqual({ count: 2, ticked: 1 })
+      await session.write()
+      expect(session.state().phase).toBe('done')
+      const heightOf = (id: string): unknown => server.trees.get(id)?.data.height
+      expect(['t1', 't2', 't448', 't449'].map(heightOf)).toEqual([900, 78, 77, 900])
+      expect(heightOf('t450')).toBe(449 / 4)
+      expect([...server.trees.values()].some(({ data }) => data.tree === 'T452')).toBe(false)
+    },
+    20_000,
+  )
+
+  it('stands when they go back and compare again, also when a comparison was ended between', async () => {
+    const server = fakeServer()
+    differing(500, server)
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(500)], server)
+    await toCompared()
+    await session.tick({ group: 'differs' }, false)
+    await session.tick({ index: 499, path: 'height' }, true)
+    await session.toQuestions()
+    const end = session.subscribe(() => {
+      if (session.state().progress?.done === 400) session.cancel()
+    })
+    await session.acceptMarked()
+    await session.compare()
+    expect(session.state().phase).toBe('questions')
+    end()
+    await session.compare()
+    expect(session.state().compared?.groups.differs).toEqual({ count: 500, ticked: 1 })
+  })
+
+  it('is not known when the file is chosen anew: what differs comes unticked, and it is said', async () => {
+    const server = fakeServer({ trouble: once('chunk', 2, 'internal_error') })
+    differing(450, server)
+    const first = sessionOf([HEADINGS, ...trees(451)], server)
+    await first.toCompared()
+    await first.session.write()
+    const next = sessionOf([HEADINGS, ...trees(451)], server, {
+      resume: server.run() as ImportRunView,
+    })
+    await next.toCompared()
+    expect(next.session.state().compared).toMatchObject({
+      ...{ ticksLost: true, toWrite: 1 },
+      groups: { new: { count: 1, ticked: 1 }, differs: { count: 50, ticked: 0 } },
+    })
+    await next.session.tick({ group: 'differs' }, true)
+    expect(next.session.state().compared?.toWrite).toBe(51)
+  })
+})
+
 describe('undoing', () => {
   it('asks first, says how many stay, and undoes the last part first, also after a break', async () => {
     let isBroken = true

@@ -102,6 +102,7 @@ export function ComparedStep(props: ListProps): ReactElement {
           { n: groups.refused.count, text: t('import_n_refused'), isWrong: true },
         ]}
       />
+      {compared.ticksLost ? <p className="import-open">{t('import_ticks_lost')}</p> : null}
       <details className="import-more">
         <summary>{t('import_columns_seen')}</summary>
         <ul className="import-seen">
