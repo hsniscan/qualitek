@@ -1,5 +1,5 @@
 {
- "$comment": "Whether a role saw a field on the day it was taken away (decision 0031, 6b-2 Adim 4: sees): the type is job, the field is note. roleSeesField (libs/engine/src/tables/field-seen.ts) and the database function app_role_sees_field must answer every row as written, with false and never with null. 'definition' names one of 'definitions'; left out: whole. The role is put among the roles of it.",
+ "$comment": "Whether a role saw a field on the day it was taken away (decision 0031, 6b-2 Adim 4: sees): the type is job, the field is note. roleSeesField (libs/engine/src/tables/field-seen.ts) and the database function app_role_sees_field must answer every row as written, with false and never with null. 'definition' names one of 'definitions'; left out: whole. 'field' of a case: another field than note, sides.heat being one in a group. The role is put among the roles of it.",
  "type": "job",
  "field": "note",
  "definitions": {
@@ -46,6 +46,15 @@
   {"id": "role_is_text", "role": "job", "sees": false},
   {"id": "module_is_not_in_the_project", "role": {"modules": ["jobs"], "records": {"job": ["read"]}}, "sees": false, "definition": "without_module"},
   {"id": "type_without_a_module", "role": {"modules": ["jobs"], "records": {"job": ["read"]}}, "sees": false, "definition": "without_type_module"},
-  {"id": "type_is_not_in_the_project", "role": {"modules": ["jobs"], "records": {"job": ["read"]}}, "sees": false, "definition": "without_type"}
+  {"id": "type_is_not_in_the_project", "role": {"modules": ["jobs"], "records": {"job": ["read"]}}, "sees": false, "definition": "without_type"},
+  {"id": "in_a_group", "field": "sides.heat", "role": {"modules": ["jobs"], "records": {"job": ["read"]}}, "sees": true},
+  {"id": "in_a_group_hidden", "field": "sides.heat", "role": {"modules": ["jobs"], "records": {"job": ["read"]}, "hidden_fields": {"job": ["sides.heat"]}}, "sees": false},
+  {"id": "in_a_group_that_is_hidden", "field": "sides.heat", "role": {"modules": ["jobs"], "records": {"job": ["read"]}, "hidden_fields": {"job": ["sides"]}}, "sees": false},
+  {"id": "in_a_group_beside_one_hidden", "field": "sides.heat", "role": {"modules": ["jobs"], "records": {"job": ["read"]}, "hidden_fields": {"job": ["sides.grade", "heat"]}}, "sees": true},
+  {"id": "in_a_group_shown", "field": "sides.heat", "role": {"modules": ["jobs"], "records": {"job": ["read"]}, "visible_fields": {"job": ["sides.heat"]}}, "sees": true},
+  {"id": "in_a_group_that_is_shown", "field": "sides.heat", "role": {"modules": ["jobs"], "records": {"job": ["read"]}, "visible_fields": {"job": ["sides"]}}, "sees": true},
+  {"id": "in_a_group_not_among_the_shown", "field": "sides.heat", "role": {"modules": ["jobs"], "records": {"job": ["read"]}, "visible_fields": {"job": ["sides.grade", "heat"]}}, "sees": false},
+  {"id": "in_a_group_that_is_shown_and_hidden", "field": "sides.heat", "role": {"modules": ["jobs"], "records": {"job": ["read"]}, "visible_fields": {"job": ["sides"]}, "hidden_fields": {"job": ["sides.heat"]}}, "sees": false},
+  {"id": "in_a_group_that_is_read_only", "field": "sides.heat", "role": {"modules": ["jobs"], "records": {"job": ["read"]}, "readonly_fields": {"job": ["sides"]}}, "sees": true}
  ]
 }

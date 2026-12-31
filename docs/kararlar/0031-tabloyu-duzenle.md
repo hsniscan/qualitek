@@ -1242,13 +1242,13 @@ Proje sahibi yedi taslak resmi onayladı (kararlar 181 ile 183). Üç parça, he
 
 | Rota | Gövde ya da cevap |
 | --- | --- |
-| `GET .../columns/:field` (var olan) | Yerli alanda ek olarak `places: { limit, items: [{ place, group, label, filled, isWritten, keptBy }] }` |
+| `GET .../columns/:field` (var olan) | `:field` yerli alanın kendi adıdır (`welders`; `designColumns` onu `places` ile söyler). Ek olarak `places: { limit, items: [{ place, group, label, name, isInTable, filled, isWritten, keptBy }] }`; `removal` hep kapalıdır |
 | `POST .../views/:viewId/columns/places` | `{ id, person, baseVersionId, field, names, added, removesLast, confirmed }`; bilinmeyen anahtar 400 |
 | Onaysız | `effect: { kind: 'places', renamed: [{ was, name, filled, imports }], added: [{ name, after }], removed: { name, imports } ya da null, moved: [ad], sees, writes, tables, endsInstallUndo }` |
 | `POST .../views/:viewId/groups/:group/fields` | Sütun eklemenin gövdesi, `after` yok; `open` yalnız onayda. Etki `added` gibi, ek olarak `names` (öğe başına birleşik ad) ve `tables` |
 | `POST .../columns/revert` | Değişmez |
 
-- **`impact`:** `{ action: 'edit_places', view, type, field, asked, counts }` ve `add_column` (yol `grup.alan`). Yazılan adlar günlüğe girmez. Yeni eylemin yazılacağı yerler 6b-4'teki listedir.
+- **`impact`:** `{ action: 'edit_places', view, type, field, asked, counts }` ve `add_column` (yol `grup.alan`). Panelin geri alma satırında (`undo.is`) `places` ve `add`. Yazılan adlar günlüğe girmez. Yeni eylemin yazılacağı yerler 6b-4'teki listedir.
 - **Yarış:** kaldırma, özetten sonra yere yazıldıysa kilit altında yeniden sorulur ve `place_in_use` gelir (kilit altında kimse kayıt yazamaz). Eski tanımla yola çıkan yazma, kalkan numarada `slot_out_of_range` alır. Ad değişirken yazılan kaynakçı numarasındaki yerde kalır.
 - **Retler:** `validation_failed` (`names.0.label`, `added.1.group` … `minLength`, `maxLength`, `pattern`, `enum`; `places`: `same`, `last`, `twice`), `column_name_taken`, `places_full`, `place_not_removable`, `place_in_use`, `group_not_open`, `table_full` ve var olanlar.
 - **Geri alma:** eklenen yer ya da alan bir kez bile yazılmadıysa bütünü geri döner; yazıldıysa ret gelir ve ad da geri alınmaz (parçası alınmaz). Kaldırmanın geri alınması yeri, adı, sütunu ve içe aktarma başlığını geri koyar.

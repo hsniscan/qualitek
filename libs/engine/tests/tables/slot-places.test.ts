@@ -89,7 +89,10 @@ describe('the places of a link', () => {
   it('are told with their names, and the last with what keeps it', () => {
     const facts = placeFacts(JOINTS, HAND)
     if (!facts.ok) throw new Error(facts.code)
-    expect(facts).toMatchObject({ recordType: 'joint', limit: MAX_PLACES })
+    expect(facts).toMatchObject({
+      ...{ recordType: 'joint', limit: MAX_PLACES, label: { en: 'hands en' }, isCustom: false },
+    })
+    expect(facts.sees.length).toBeGreaterThan(0)
     expect(facts.items.map(({ place, name, group }) => [place, name['en'], group])).toEqual([
       [0, 'hands en 1', null],
       [1, 'hands en 2', null],

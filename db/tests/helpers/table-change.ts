@@ -54,6 +54,15 @@ export const OPTION_HELPERS: Readonly<Record<string, string>> = {
   app_table_options_edited: 'p_before jsonb, p_after jsonb',
 }
 
+/** Those of 0041 (the places of a link); the first alone is for the application. */
+export const PLACE_FUNCTIONS: Readonly<Record<string, string>> = {
+  app_place_is_written: 'p_project_id uuid, p_type text, p_field text, p_places integer[]',
+}
+export const PLACE_HELPERS: Readonly<Record<string, string>> = {
+  app_place_out: 'p_node jsonb, p_way text[], p_path text',
+  app_table_places_edited: 'p_before jsonb, p_after jsonb',
+}
+
 type Id = string | null
 
 export async function activateTable(

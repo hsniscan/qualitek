@@ -32,6 +32,14 @@ export const PROJECT_BODIES: Readonly<Record<string, object>> = {
     ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
     ...{ field: 'number', names: [], added: ['North'], closed: [], opened: [] },
   },
+  '/views/:viewId/columns/places': {
+    ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
+    ...{ field: 'number', names: [{ place: 0, label: 'First' }], added: [], removesLast: false },
+  },
+  '/views/:viewId/groups/:group/fields': {
+    ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
+    column: { label: 'Paint', type: 'text' },
+  },
   '/views/:viewId/layout': {
     ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
     ...{ order: ['number'], hidden: [] },

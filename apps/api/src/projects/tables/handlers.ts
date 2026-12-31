@@ -1,7 +1,7 @@
 // What the panel opens with, adding a column and taking a change back, inside the scope (decision 0031):
 // what each has of its own. The steps of those that write are in flow.ts, another name for a column in
 // rename.ts, a column that is taken away or comes back in archive.ts, the order of the columns in layout.ts, the
-// options of a list in options.ts.
+// options of a list in options.ts, the places of a link in places.ts, a field in a group in group-field.ts.
 import { randomBytes } from 'node:crypto'
 import { definitionPatch, jsonEqual, type JsonObject, type JsonValue } from '@qualitek/definition'
 import { arr, get, str } from '@qualitek/definition/json'
@@ -14,6 +14,7 @@ import {
   columnPlaces,
   designColumns,
   isOutdated,
+  placesWritten,
   planAddColumn,
   tableLayout,
   type Access,
@@ -33,6 +34,7 @@ import { changeTable, type Prepared, type TableRequest } from './flow.ts'
 import type { AddInput, TableRevertInput } from './input.ts'
 import { keptFromGoingBack } from './options.ts'
 import { failureReply } from './outcomes.ts'
+import { lastPlaces } from './places.ts'
 import {
   fieldOf,
   isAppliedChange,
@@ -55,13 +57,13 @@ export interface Asked {
  * its name: a column that is added again under an old name is another one, and what was written into the
  * old one does not come back in it.
  */
-const newIds = (): NewIds => ({
+export const newIds = (): NewIds => ({
   field: `field_${randomBytes(6).toString('hex')}`,
   list: `list_${randomBytes(6).toString('hex')}`,
 })
 
 /** Both in the order of the roles (validateAdd). */
-const isSameOpen = (one: readonly OpenColumn[], other: readonly OpenColumn[]): boolean =>
+export const isSameOpen = (one: readonly OpenColumn[], other: readonly OpenColumn[]): boolean =>
   one.length === other.length &&
   one.every(({ role, may }, i) => other[i]?.role === role && other[i].may === may)
 
@@ -72,11 +74,12 @@ const REMEMBERED = 1000
 const DONE: Readonly<
   Record<
     StoredTable['action'],
-    'add' | 'rename' | 'archive' | 'restore' | 'arrange' | 'options' | null
+    'add' | 'rename' | 'archive' | 'restore' | 'arrange' | 'options' | 'places' | null
   >
 > = {
   ...{ add_column: 'add', rename_column: 'rename' },
   ...{ archive_column: 'archive', restore_column: 'restore', edit_options: 'options' },
+  edit_places: 'places',
   // a card says itself what can be taken back of it (card-layout.ts)
   ...{ arrange_columns: 'arrange', arrange_card: null, revert: null },
 }
@@ -112,7 +115,7 @@ async function undoOf(
   const is = told === null ? null : DONE[told.action]
   if (told === null || is === null || !isOf(told, { view })) return null
   const change = { patchId: writer.id, is, at: writer.at.toISOString() }
-  // Everything but an added column and an added option goes back whatever was written: the values stay.
+  // Everything but an added column, option or place goes back whatever was written: the values stay.
   if (told.action === 'arrange_columns') return { ...change, counts: told.counts, isUsed: false }
   if (told.action === 'arrange_card' || told.action === 'revert') return null
   const label = columnLabel(definition, told)
@@ -126,6 +129,11 @@ async function undoOf(
         previous: await readDocument(tx, projectId, writer.baseId),
       })) !== null
     return { ...change, label, isUsed, isKept }
+  }
+  if (told.action === 'edit_places') {
+    const last = lastPlaces(definition, told, told.counts.added)
+    const written = await placesWritten(tx, projectId, told, last)
+    return { ...change, label, isUsed: written.length > 0 }
   }
   return {
     ...change,

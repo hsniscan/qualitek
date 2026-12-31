@@ -9,16 +9,22 @@
  * back, with the list of those that were, three of them (K32). Then a column of thirty options of its own, open to every
  * role outside the house that reads the welds (K53). Then the options of lists (6b-4, K72), all of them given another name
  * at once, for each is counted then: two hundred areas, which records of four types have, and three lists that stand beside
- * a link or in the rows of a table of 100,000 records. Every run asks of a definition nobody has asked of before.
+ * a link or in the rows of a table of 100,000 records. Then the places of a link (6b-5, K88): all of them given another
+ * name at once and one added, and that taken back; then the last one goes, into which nothing was ever written, among
+ * 200,000 links of the others, a tenth of them taken out again. For that the time others wait is measured as well, from
+ * the lock to the commit. Then a field in a group, open to every role that can get it. Every run asks of a definition nobody has asked of before.
  */
 import { randomUUID } from 'node:crypto'
 import type { ScratchDatabase } from '../../db/src/testing/scratch.ts'
+import { createKysely, runInProjectScope } from '../../db/src/query.ts'
 import { withClient } from '../../db/src/testing/scratch.ts'
 import { createLogger } from '../../apps/api/src/logger.ts'
 import { createRateLimiter } from '../../apps/api/src/packages/rate-limit.ts'
 import { DEFAULT_SERVER_LIMITS, startServer } from '../../apps/api/src/server.ts'
 import { createDbHarness } from '../../apps/api/src/test-support/db-harness.ts'
+import type { ScopeRunner } from '../../apps/api/src/projects/route-spec.ts'
 import { registerUser } from '../../apps/api/src/test-support/projects.ts'
+import { pausingPool } from '../../apps/api/src/test-support/waiting.ts'
 import { ask, middle } from './undo.ts'
 import type { Result } from './undo.ts'
 import type { World } from './world.ts'
@@ -26,9 +32,12 @@ import type { World } from './world.ts'
 type Client = Awaited<ReturnType<ScratchDatabase['owner']>>
 
 const LIMIT = 1000
+/** While the lock is held. */
+const LOCKED = 300
 const CHANGED = 10_000
 const VALUES = 10
 const AREAS = 200
+const PLACED = 200_000
 /** The column each list is changed from. */
 const LISTS = [
   { name: 'areas', title: '200 seçenek, dört tablo', view: 'weld_log_grid', field: 'area' },
@@ -66,12 +75,46 @@ async function fillLists(client: Client, at: World, areas: readonly string[]): P
   )
 }
 
+/** One welder more for half of the welds, in the third place; the last one stays as it was made. */
+async function fillPlaces(client: Client, at: World): Promise<void> {
+  await client.query(
+    `insert into record_link (account_id, project_id, from_id, field, to_id, position, created_by)
+     select account_id, project_id, from_id, field, to_id, 2, created_by from record_link
+      where project_id = $1 and field = 'welders' and position = 1`,
+    [at.projectId],
+  )
+  await client.query(
+    `update record_link set deleted_at = now(), deleted_by = created_by
+      where project_id = $1 and field = 'welders' and hashtext(id::text) % 10 = 0`,
+    [at.projectId],
+  )
+  const { rows } = await client.query<{ n: number }>(
+    `select count(*)::int as n from record_link where project_id = $1 and field = 'welders'`,
+    [at.projectId],
+  )
+  if (rows[0]?.n !== PLACED) throw new Error(`${String(rows[0]?.n)} links with a place`)
+}
+
 export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: number): Promise<readonly Result[]> {
   const harness = await createDbHarness(db)
   const logger = createLogger({ level: 'error', write: (line) => process.stderr.write(line) })
   // more in a minute than one person may ask for in an hour
   const tableLimiter = createRateLimiter({ now: () => performance.now(), limit: 1000 })
-  const { app } = harness.app({ logger, projects: { tableLimiter } })
+  /** How long the last request held the lock of the definition: nobody writes a record meanwhile. */
+  let held = 0
+  let since: number | null = null
+  const kysely = createKysely(
+    pausingPool(harness.pool, (text) => {
+      if (text.includes('app_definition_lock')) since = performance.now()
+      if (since !== null && text === 'commit') {
+        held = performance.now() - since
+        since = null
+      }
+      return Promise.resolve()
+    }),
+  )
+  const runScope: ScopeRunner = (request, fn) => runInProjectScope(kysely, request, fn)
+  const { app } = harness.app({ logger, projects: { tableLimiter, runScope } })
   const me = await registerUser(app)
   await withClient(db.owner, async (client) => {
     await client.query(
@@ -92,6 +135,8 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       ...['freePage', 'awayAsked', 'away', 'list', 'backAsked', 'back', 'backUndone'],
       ...['kindAsked', 'kindAdded', 'kindUndone'],
       ...LISTS.flatMap(({ name }) => ['Page', 'Asked', 'Saved', 'Undone'].map((step) => `${name}${step}`)),
+      ...['placesPage', 'placesAsked', 'placesSaved', 'placesUndone', 'lastAsked', 'lastSaved', 'lastLocked', 'lastUndone'],
+      ...['groupAsked', 'groupSaved', 'groupUndone'],
     ].map((name): [string, number[]] => [name, []]),
   ) as Record<string, number[]>
   const timed = async (name: string, status: number, path: string, body?: object): Promise<unknown> => {
@@ -132,6 +177,40 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       if (name === 'results') await changeMany(run)
       await timedIn(table, `${name}Undone`, 201, '/columns/revert', { id: randomUUID(), patchId: sent.id })
     }
+  }
+  /** Every place gets another name and one is added; then the last goes; then a field comes into the group. */
+  const editPlaces = async (run: number): Promise<void> => {
+    const none = { field: 'welders', names: [], added: [], removesLast: false }
+    const ask = async (what: object): Promise<object> => ({
+      ...{ id: randomUUID(), baseVersionId: await versionNow(), ...none, ...what },
+    })
+    const query = `?person=${me.id}&baseVersionId=${await versionNow()}`
+    const { places } = (await timed('placesPage', 200, `/columns/welders${query}`)) as {
+      places: { items: readonly { place: number; filled: number; isWritten: boolean }[] }
+    }
+    if (places.items.at(-1)?.isWritten !== false) throw new Error('the last place was written into')
+    const names = places.items.map(({ place }) => ({ place, label: `Hand ${String(run)} ${String(place)}` }))
+    const added = [{ group: 'Fill', label: 'Hand', after: 'welders[1]' }]
+    const sent = (await ask({ names, added })) as { id: string }
+    const { effect } = (await timed('placesAsked', 200, '/columns/places', { ...sent, confirmed: false })) as {
+      effect: { renamed: readonly { filled: number }[] }
+    }
+    if (effect.renamed.every(({ filled }) => filled === 0)) throw new Error('no record has a place')
+    await timed('placesSaved', 201, '/columns/places', { ...sent, confirmed: true })
+    await timed('placesUndone', 201, '/columns/revert', { id: randomUUID(), patchId: sent.id })
+    const last = (await ask({ removesLast: true })) as { id: string }
+    await timed('lastAsked', 200, '/columns/places', { ...last, confirmed: false })
+    held = 0
+    await timed('lastSaved', 201, '/columns/places', { ...last, confirmed: true })
+    times['lastLocked']?.push(held)
+    await timed('lastUndone', 201, '/columns/revert', { id: randomUUID(), patchId: last.id })
+    const inner = { id: randomUUID(), baseVersionId: await versionNow(), column: { label: `Paper ${String(run)}`, type: 'text' } }
+    const asked = (await timed('groupAsked', 200, '/groups/sides/fields', { ...inner, confirmed: false })) as {
+      effect: { outside: readonly { role: string; may: readonly string[] }[] }
+    }
+    const open = asked.effect.outside.flatMap(({ role, may }) => (may.length === 0 ? [] : [{ role, may: may.at(-1) }]))
+    await timed('groupSaved', 201, '/groups/sides/fields', { ...inner, open, confirmed: true })
+    await timed('groupUndone', 201, '/columns/revert', { id: randomUUID(), patchId: inner.id })
   }
   const versionNow = async (): Promise<string> =>
     ((await timed('unmeasured', 200, design)) as { baseVersionId: string }).baseVersionId
@@ -186,6 +265,7 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
     const areas = page.options.items.map(({ id }) => id)
     await withClient(db.owner, async (client) => {
       await fillLists(client, at, areas)
+      await fillPlaces(client, at)
       await client.query('vacuum analyze record, record_link, record_row')
     })
     for (const field of ['noi_no', 'noi_result']) await move('unmeasured', 'archive', field)
@@ -232,6 +312,8 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
       await letTimePass()
       await editOptions(i)
       await letTimePass()
+      await editPlaces(i)
+      await letTimePass()
     }
     const line = (name: string, of: string): Result => ({ name, ...middle(times[of] ?? []), limit: LIMIT })
     const since = `${String(CHANGED)} kayıt değişmişken`
@@ -262,6 +344,17 @@ export async function columnsOverHttp(db: ScratchDatabase, at: World, runs: numb
         line(`Seçenek. ${title}, kaydı`, `${name}Saved`),
         line(`Seçenek. ${title}, geri alınması${name === 'results' ? `, ${since}` : ''}`, `${name}Undone`),
       ]),
+      line('Yer. Sayfası, 200.000 bağda', 'placesPage'),
+      line('Yer. Hepsinin adı ve bir yeni yer, özeti', 'placesAsked'),
+      line('Yer. Hepsinin adı ve bir yeni yer, kaydı', 'placesSaved'),
+      line('Yer. Hepsinin adı ve bir yeni yer, geri alınması', 'placesUndone'),
+      line('Yer. Son yerin kalkması, özeti', 'lastAsked'),
+      line('Yer. Son yerin kalkması, kaydı', 'lastSaved'),
+      { ...line('Yer. Son yerin kalkması, kilit altında', 'lastLocked'), limit: LOCKED },
+      line('Yer. Son yerin kalkması, geri alınması', 'lastUndone'),
+      line('Grup. Eklenen alanın özeti', 'groupAsked'),
+      line('Grup. Alan eklenmesi, dış rollere açık', 'groupSaved'),
+      line('Grup. Eklenen alanın geri alınması', 'groupUndone'),
     ]
   } finally {
     await close()

@@ -153,6 +153,7 @@ const NOT_ITS_PLACE: Readonly<Record<string, string>> = {
   app_lock_records: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_column_is_written: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_option_is_written: 'Runs inside the scope of a project; no scope opens (tested below).',
+  app_place_is_written: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_project_person_names: 'Runs inside the scope of a project; no scope opens (tested below).',
 }
 

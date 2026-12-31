@@ -1,6 +1,6 @@
 // Changing a table of the project for everybody (decision 0031): what the panel shows when it opens, of one
 // column and of those that were taken away; adding a column, giving one another name, taking one away and
-// bringing it back; the options of the list a column shows; the order of the columns and which of them start hidden; and taking the last change back. The same of
+// bringing it back; the options of the list a column shows; the places of a link; a field in a group; the order of the columns and which of them start hidden; and taking the last change back. The same of
 // the card of a type (decision 0032, 7c): what it is begun from, arranging it, taking that back. For whoever may change the
 // roles; registered with projectRoute like every route inside a project.
 import type { Hono } from 'hono'
@@ -18,28 +18,34 @@ import {
   beforeArchive,
   beforeCardLayout,
   beforeCardRevert,
+  beforeGroupField,
   beforeLayout,
   beforeOptions,
+  beforePlaces,
   beforeReading,
   beforeRename,
   beforeRestore,
   beforeTableRevert,
   type Entered,
   type EnteredColumn,
+  type EnteredGroupField,
   type EnteredName,
   type EnteredReturn,
 } from './before-scope.ts'
 import { cardDesignHandler, cardLayoutHandler, cardRevertHandler } from './card-layout.ts'
+import { groupFieldHandler } from './group-field.ts'
 import { addHandler, designHandler, rememberOutdated, tableRevertHandler } from './handlers.ts'
 import {
   cardDesignParams,
   columnParams,
   designParams,
+  groupParams,
   validateAdd,
   validateArchive,
   validateCardLayout,
   validateLayout,
   validateOptions,
+  validatePlaces,
   validateRename,
   validateRestore,
   validateTableRevert,
@@ -49,14 +55,17 @@ import {
   type CardLayoutInput,
   type ColumnParams,
   type DesignParams,
+  type GroupParams,
   type LayoutInput,
   type OptionsInput,
+  type PlacesInput,
   type RenameInput,
   type RestoreInput,
   type TableRevertInput,
 } from './input.ts'
 import { layoutHandler } from './layout.ts'
 import { optionsHandler, rememberOptionUses } from './options.ts'
+import { placesHandler, rememberPlaces } from './places.ts'
 import { columnHandler, renameHandler } from './rename.ts'
 
 /**
@@ -113,7 +122,7 @@ export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: 
     params: columnParams,
     atOnce,
     beforeScope: beforeReading,
-    handler: columnHandler(deps.logger, usesOf),
+    handler: columnHandler(deps.logger, usesOf, rememberPlaces()),
   })
   projectRoute<RenameInput, EnteredName, Table, RolesAccess>(app, scoped, {
     method: 'post',
@@ -168,6 +177,28 @@ export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: 
     atOnce,
     beforeScope: beforeOptions(deps),
     handler: optionsHandler(deps.logger, usesOf),
+  })
+  projectRoute<PlacesInput, Entered, Table, RolesAccess>(app, scoped, {
+    method: 'post',
+    path: '/views/:viewId/columns/places',
+    mode: 'write',
+    access: { kind: 'roles' },
+    params: viewParams,
+    validate: validatePlaces,
+    atOnce,
+    beforeScope: beforePlaces(deps),
+    handler: placesHandler(deps.logger),
+  })
+  projectRoute<AddInput, EnteredGroupField, GroupParams, RolesAccess>(app, scoped, {
+    method: 'post',
+    path: '/views/:viewId/groups/:group/fields',
+    mode: 'write',
+    access: { kind: 'roles' },
+    params: groupParams,
+    validate: validateAdd,
+    atOnce,
+    beforeScope: beforeGroupField(deps),
+    handler: groupFieldHandler(deps.logger),
   })
   projectRoute<LayoutInput, Entered, Table, RolesAccess>(app, scoped, {
     method: 'post',

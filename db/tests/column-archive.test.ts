@@ -712,6 +712,8 @@ interface SeenCases {
     readonly role: unknown
     readonly sees: boolean
     readonly definition?: string
+    /** Left out: that of the file. */
+    readonly field?: string
   }[]
 }
 
@@ -728,9 +730,9 @@ describe('app_role_sees_field', () => {
 
   it('answers every row of tools/fixtures/field_seen.json as written', async () => {
     expect(seen.cases.length).toBeGreaterThan(30)
-    for (const { id, role, sees, definition = 'whole' } of seen.cases) {
+    for (const { id, role, sees, definition = 'whole', field = seen.field } of seen.cases) {
       const at = json(seen.definitions[definition])
-      expect(await ask(at, json(role), seen.type, seen.field), id).toBe(sees)
+      expect(await ask(at, json(role), seen.type, field), id).toBe(sees)
     }
   })
 

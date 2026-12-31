@@ -30,9 +30,13 @@ export interface ArchivedColumns {
   readonly columns: readonly ArchivedColumn[]
 }
 
-/** What the field is called, among the fields or in the archive. */
+/** What the field is called, among the fields, in its group ('sides.heat') or in the archive. */
 export function columnLabel(definition: JsonObject, { type, field }: FieldOf): Label {
-  const live = get(get(get(definition, 'record_types'), type), 'fields')
+  const [group = '', part] = field.split('.')
+  const def = get(get(definition, 'record_types'), type)
+  if (part !== undefined)
+    return labelOf(get(get(get(get(def, 'field_groups'), group), 'fields'), part))
+  const live = get(def, 'fields')
   const archived = get(archivedIn(definition, type) as unknown as JsonObject, field)
   return labelOf(get(live, field) ?? get(archived, 'field'))
 }

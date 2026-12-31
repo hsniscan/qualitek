@@ -217,6 +217,9 @@ const WITHOUT_SESSION: Readonly<Record<string, string>> = {
   app_option_is_written:
     'Asks the history of the project the scope is in, under row level security, as the caller; the ' +
     'scope asked who is calling (decision 0031, 6b-4).',
+  app_place_is_written:
+    'Asks the links of the project the scope is in, under row level security, as the caller; the ' +
+    'scope asked who is calling (decision 0031, 6b-5).',
 }
 
 /** What accepting an invitation answers when `sender` sent it: the ownership that counts is theirs. */

@@ -11,6 +11,8 @@ interface Row {
   readonly role: JsonValue
   readonly sees: boolean
   readonly definition?: string
+  /** Left out: that of the file. */
+  readonly field?: string
 }
 const { cases, definitions, type, field } = readJson('tools', 'fixtures', 'field_seen.json') as {
   readonly cases: readonly Row[]
@@ -20,9 +22,10 @@ const { cases, definitions, type, field } = readJson('tools', 'fixtures', 'field
 }
 
 describe('a role that sees a field', () => {
-  it.each(cases.map((one) => [one.id, one] as const))('%s', (_id, { role, sees, definition }) => {
+  it.each(cases.map((one) => [one.id, one] as const))('%s', (_id, one) => {
+    const { role, sees, definition } = one
     const in_ = definitions[definition ?? 'whole'] as JsonObject
-    expect(roleSeesField(in_, role, { type, field })).toBe(sees)
+    expect(roleSeesField(in_, role, { type, field: one.field ?? field })).toBe(sees)
   })
 
   it('has rows for either answer', () => {

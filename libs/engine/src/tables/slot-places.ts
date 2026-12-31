@@ -8,6 +8,7 @@
 import { jsonEqual, placeNames, setIn } from '@qualitek/definition'
 import type { JsonObject, JsonValue, PlaceName } from '@qualitek/definition'
 import { arr, entries, get, strings } from '@qualitek/definition/json'
+import { labelOf } from '../access/column-names.ts'
 import type { Label } from '../access/column-names.ts'
 import { compileAccess } from '../access/index.ts'
 import type { CompiledAccess } from '../access/types.ts'
@@ -69,6 +70,12 @@ export interface PlaceFact {
 export interface PlaceFacts {
   readonly ok: true
   readonly recordType: string
+  /** What the field itself is called. */
+  readonly label: Label
+  /** Added in the project. */
+  readonly isCustom: boolean
+  /** Of the roles that read these records. */
+  readonly sees: readonly NamedRole[]
   readonly limit: number
   readonly items: readonly PlaceFact[]
 }
@@ -248,15 +255,18 @@ export function placeFacts(
 ): PlaceFacts | Refused {
   const found = placesOfColumn(definition, asked, compiled)
   if (!found.ok) return found
-  const { table, at, names } = found
+  const { table, at, def, names } = found
   const last = names.length - 1
+  const readers = readersOf(definition, compiled, at)
   const keptBy = (): readonly RemovalPlace[] => {
     const out = lastOut(definition, at, last)
     const next = finish(definition, withPlaces(out.definition, at, nodesOf(names.slice(0, last))))
     return keepsLast(definition, { at, last, kept: out.kept }, next, compiled)
   }
   return {
-    ...{ ok: true, recordType: at.type, limit: MAX_PLACES },
+    ...{ ok: true, recordType: at.type, label: labelOf(def), limit: MAX_PLACES },
+    isCustom: get(def, 'custom') === true,
+    sees: readers.filter(({ sees }) => sees).map(({ role }) => role),
     items: names.map(({ group, label, full }, place) => ({
       ...{ place, group, label, name: full },
       isInTable: table.columns.some(({ path }) => path === pathOf(at.field, place)),
@@ -350,7 +360,7 @@ function namedNow(definition: JsonObject, was: readonly PlaceName[], asked: Edit
     const one = given.get(place)
     const next = node(
       one?.group === undefined ? group : headed(one.group),
-      one?.label === undefined ? label : { ...label, ...namesIn(definition, one.label.trim()) },
+      one?.label === undefined ? label : namesIn(definition, one.label.trim()),
     )
     const isSame = jsonEqual(next, node(group, label))
     return { next, at: isSame ? null : (one?.at ?? null) }
