@@ -10,6 +10,7 @@ import {
   PROJECT_STATUSES,
 } from '@qualitek/db/query'
 import type pg from 'pg'
+import { createPgTemplateStore, type TemplateStore } from './templates/store.ts'
 
 export const ACCOUNT_STATUSES = ['active', 'suspended', 'closed'] as const
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number]
@@ -193,7 +194,7 @@ export interface ProjectDeleteArgs extends ProjectTrashArgs {
   readonly name: string
 }
 
-export interface ProjectStore {
+export interface ProjectStore extends TemplateStore {
   readonly createAccount: (args: AccountCreateArgs) => Promise<AccountCreateResult>
   readonly closeAccount: (args: AccountCloseArgs) => Promise<AccountCloseResult>
   readonly reopenAccount: (args: AccountArgs) => Promise<AccountReopenResult>
@@ -456,6 +457,8 @@ function myProject(row: Row): MyProject {
 
 export function createPgProjectStore(db: Queryable): ProjectStore {
   return {
+    ...createPgTemplateStore(db),
+
     createAccount: async (args) => {
       const { rows } = await db.query<Row>(
         'select outcome, account_id, name, status, created_at from public.app_account_create($1, $2, $3)',

@@ -101,6 +101,8 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'GET /roles': read('definition view'),
   'POST /roles/change': write('roles'),
   'POST /roles/revert': write('roles'),
+  'GET /templates': read('roles'),
+  'POST /templates': write('roles'),
   'GET /views/:viewId': read('view'),
   // the person's own arrangement of the table, and nothing of the project
   'POST /views/:viewId/arrangement': write('view'),
@@ -172,6 +174,9 @@ const OUTSIDE: Readonly<Record<string, string>> = {
   'POST /api/accounts/:accountId/projects': BY_FUNCTION,
   'POST /api/accounts/:accountId/projects/:projectId/delete': BY_FUNCTION,
   'POST /api/accounts/:accountId/projects/:projectId/restore': BY_FUNCTION,
+  'GET /api/accounts/:accountId/templates': BY_FUNCTION,
+  'POST /api/accounts/:accountId/templates/:templateId/rename': BY_FUNCTION,
+  'POST /api/accounts/:accountId/templates/:templateId/remove': BY_FUNCTION,
   'POST /api/accounts/:accountId/close': BY_FUNCTION,
   'POST /api/accounts/:accountId/reopen': BY_FUNCTION,
   'POST /api/accounts/:accountId/demo':
@@ -497,6 +502,8 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
   'POST /records/:type/:id/restore': [OPENING, CLAIMED],
   'POST /roles/change': [ROLE_CHANGE, `p.id = $2::uuid`],
   'POST /roles/revert': [{ ...ROLE_REVERT, id: PARTY }, `p.id = $2::uuid`],
+  'GET /templates': [undefined, 'app_project_templates'],
+  'POST /templates': [{ id: INVITATION, name: 'Örnek Şablon' }, 'app_template_draft'],
   ...Object.fromEntries(
     Object.values(WRITES).map(({ path, body, fn }) => [`POST ${path}`, [body, `public.${fn}(`]]),
   ),
@@ -531,6 +538,8 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /from definition_patch p/, rows: [] },
       { when: /from project_member m/, rows: [] },
       { when: /from record r/, rows: [] },
+      { when: /app_project_templates/, rows: [] },
+      { when: /app_template_draft/, rows: [{ outcome: 'not_found' }] },
       { when: /app_view_preference_read/, rows: [{ data: {} }] },
       { when: /app_view_preference_write/, rows: [{ outcome: 'saved' }] },
       // the request came before, so a route that writes records answers at once
@@ -549,8 +558,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers forty-eight routes and five people', () => {
-    expect(cases).toHaveLength(240)
+  it('covers fifty routes and five people', () => {
+    expect(cases).toHaveLength(250)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
