@@ -3,6 +3,8 @@ import type { ApiResult } from '../../api/contract.ts'
 import type { RevertedOperation, WroteRecord } from '../../api/records-client.ts'
 import type { Label } from '../types.ts'
 import { spotKey, type CellSpot } from './cell-spot.ts'
+import { fresh, type Pending, type PendingCell } from './pending.ts'
+import { agreedToPlaces } from './renamed-places.ts'
 import { failure, rig, settled, storeOn, type Rig } from './test-writes.ts'
 import { cardViewId } from './view-id.ts'
 import type { WriteView } from './write-state.ts'
@@ -451,6 +453,21 @@ describe('a new row whose answer was lost, and whose places are given other name
     expect(told(all)).toEqual([['makers', 1, CAP.en, ROOT.en]])
   })
 
+  it('is asked at both also while everything waits for them, and nothing goes that was not asked', async () => {
+    const all = await lost('first', 'second')
+    all.named(ROOT, FILL)
+    const day = { view: viewOf(ROOT, FILL), record: 'r1', spot: DAY }
+    all.store.write(day, { text: 'd', value: 'd' })
+    await all.sent[1]?.answer(failure('service_busy', { retryAfterSeconds: 13 * 3600 }))
+    await all.parts.clock.pass(13 * 3_600_000)
+    expect(all.store.seen().halted).toBe('left_over')
+    all.named(CAP, FILL)
+    expect(told(all)).toEqual([
+      ['makers', 0, ROOT.en, CAP.en],
+      ['makers', 1, CAP.en, FILL.en],
+    ])
+  })
+
   it('is not asked for a place that they left empty', async () => {
     const all = await bench()
     const view = viewOf(ROOT, CAP)
@@ -465,6 +482,30 @@ describe('a new row whose answer was lost, and whose places are given other name
     expect(asked(all)).toEqual([])
     await all.parts.clock.pass(60_000)
     expect(all.sent.length).toBeGreaterThan(1)
+  })
+})
+
+describe('"Save it all the same" of a row that may be there already', () => {
+  it('is said of the places in the question alone: the other one is still to be asked', () => {
+    const cellAt = (place: Place, heading: Label): PendingCell => ({
+      ...{ spot: PLACES[place], text: place, value: place, bases: [''], heading },
+    })
+    const row: Pending = {
+      ...{ ...fresh, id: 'w1', kind: 'create', phase: 'listed', record: 'new', view: 'log', at: 1 },
+      ...{ version: null, near: [], cells: [cellAt('first', ROOT), cellAt('second', CAP)] },
+      trouble: {
+        code: 'place_renamed',
+        fields: [{ path: 'makers', code: 'place_renamed', index: 1 }],
+      },
+      draft: { place: 1, needs: [NO], number: NO },
+    }
+    const key = (place: Place): string => `thing ${spotKey(PLACES[place])}`
+    const names = new Map([
+      [key('first'), CAP],
+      [key('second'), FILL],
+    ])
+    const [agreed] = agreedToPlaces([row], 'w1', { names, typeOf: () => 'thing' }, 2)
+    expect(agreed?.cells.map(({ heading }) => heading)).toEqual([ROOT, FILL])
   })
 })
 

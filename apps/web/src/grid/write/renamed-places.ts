@@ -81,7 +81,13 @@ export interface PlacesKnown {
   readonly typeOf: (view: string) => string | undefined
 }
 
-/** "Save it all the same": to the places as they are called now, and to no later name. */
+/** What the question says at the cells: they have read no other new name (`questionOf`). */
+function readIn(one: Pending): ReadonlySet<PendingCell> {
+  if (!isDraft(one)) return new Set(one.cells)
+  const { fields = [] } = one.trouble ?? {}
+  return new Set(fields.flatMap(({ path, index = -1 }) => placesSent(one, path)[index] ?? []))
+}
+/** "Save it all the same": to the places they were asked about, as those are called now, and to no later name. */
 export function agreedToPlaces(
   queue: Queue,
   id: string,
@@ -91,8 +97,9 @@ export function agreedToPlaces(
   const one = queue.find((other) => other.id === id)
   if (one === undefined || !isAsked(one) || !isWhole(one)) return queue
   if (isUnread(names, typeOf(one.view), one)) return queue
+  const read = readIn(one)
   const cells = one.cells.map((cell) => {
-    const heading = renamedTo(names, typeOf(one.view), cell)
+    const heading = read.has(cell) ? renamedTo(names, typeOf(one.view), cell) : undefined
     return heading === undefined ? cell : { ...cell, heading }
   })
   return swapped(queue, one, [{ ...goingAgain({ ...one, cells }), at: now }])

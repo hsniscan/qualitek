@@ -186,3 +186,4 @@
 | Adı değişen yer durulan tabloda sütun değilse (kartta yazıldı, kart kapandı) "Yine de kaydet" çıkmaz, yalnız "Sil" kalır; o tür her yeni okunuşunda bir boş istek daha gider | 6b-5 C1'in denetimi, 31 Aralık 2026 (karar 0031): yazılan metin listede durur |
 | Yerin adını söylemeyen eski sayfanın isteği denetlenmez; 20 saniyeden geç ulaşan eski istek, ad geri döndüyse işlenir | 6b-5 C1'in denetimi, 31 Aralık 2026 (karar 0031, "6b-5'in bilinen sınırları") |
 | Kaynakçı kaydolurken tablo yeniden okunursa yeri bir sonraki okumaya kadar boş görünür; değer kayıtlıdır | 6b-5 C1, 31 Aralık 2026: bağın adı eski cevaptan alınmaz (`withOwn`, `known-rows.ts`) |
+| Yerin yeni adı henüz okunmamışken cevabı kaybolan yeni satırda "Yine de kaydet" görünür ama basınca bir şey olmaz; tablo okununca düzelir (`ProblemList.tsx`, `isUnread`) | 6b-5 C1'in ikinci denetimi, 31 Aralık 2026 (karar 0031) |
