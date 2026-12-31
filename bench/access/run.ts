@@ -250,6 +250,10 @@ try {
     // where the newest are ordinary operations, which are asked one by one
     const page = { limit: 50, before: BELOW_TOP }
     await measure(`Büyük işlemlerin altındaki sayfa, ${name}`, (tx) => listOperations(tx, viewer, page, at), limit)
+    // "Son işlemler": the ordinary ones are walked past
+    await measure(`Son işlemler, ${name}`, (tx) => listOperations(tx, viewer, { limit: 51, bulk: true }, at), limit)
+    const older = { ...page, bulk: true }
+    await measure(`Son işlemler, büyüklerin altında, ${name}`, (tx) => listOperations(tx, viewer, older, at), limit)
   }
   await pool.end()
 } finally {
