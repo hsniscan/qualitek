@@ -64,18 +64,20 @@ export interface DesignPanelProps {
   readonly onClose: () => void
 }
 
+/** What the page of the places is called; of its summary the way back. */
+const placesTitle = ({ column }: DesignSeen, { locale }: Words): string =>
+  sayDesign(locale)('places_title', { name: labelText(column?.page?.label ?? {}, locale, '') })
+
 /** What the page is called. */
 function titleOf(seen: DesignSeen, words: Words): string {
   const { stage, column, effect, group, design } = seen
   const { locale } = words
   const say = sayDesign(locale)
-  if (stage === 'places' && column !== null)
-    return say('places_title', {
-      name: labelText(column.page?.label ?? column.of.label, locale, column.of.place),
-    })
+  // What they are the places of only its page says: until it is read it is the row that was pressed.
+  if (stage === 'places' && column !== null && column.page !== null) return placesTitle(seen, words)
   if (stage === 'form' && group !== null && design !== null)
     return say('group_add', { names: headingsAt(group, design.layout, words).names })
-  if (stage === 'column' && column !== null)
+  if ((stage === 'column' || stage === 'places') && column !== null)
     return labelText(column.of.label, locale, column.of.place)
   if (stage === 'effect' && effect !== null && 'kind' in effect && effect.kind === 'archive')
     return say('archive_title', { name: labelText(effect.label, locale, '') })
@@ -241,18 +243,21 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
   // The options are left for the page they were opened from, and their summary for them.
   const isOfOptions = seen.options !== null && column !== null
   const isOfGroup = seen.group !== null
+  const isPlacesSummary = seen.places !== null && stage === 'effect'
   const backTo = isOfGroup
     ? stage === 'form'
       ? labelText(seen.group.label, locale, '')
       : say('add_title')
     : !isOfOptions
-      ? say('title')
+      ? isPlacesSummary
+        ? placesTitle(seen, { t, locale })
+        : say('title')
       : stage === 'options'
         ? labelText(column.of.label, locale, column.of.place)
         : say('options_edit')
   const goBack = (): void => {
     if (isOfGroup && stage === 'form') leave('column')
-    else if (isOfGroup) pressed(run.back)()
+    else if (isOfGroup || isPlacesSummary) pressed(run.back)()
     else if (!isOfOptions) leave('list')
     else if (stage === 'options') leave('column')
     else pressed(run.back)()

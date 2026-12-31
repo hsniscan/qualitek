@@ -395,8 +395,8 @@ const effectSchema = z.object({
   /** From then on the installation of the packages cannot be taken back. */
   endsInstallUndo: z.boolean(),
 })
-/** A field that is added to a group: a column in each of its items (6b-5). */
-const groupEffectSchema = z.extend(effectSchema, {
+/** A field that is added to a group: a column in each of its items (6b-5), which has no one column to its left. */
+const groupEffectSchema = z.extend(z.omit(effectSchema, { after: true }), {
   kind: z.literal('group_field'),
   group: labelSchema,
   /** What it is called in each item. */

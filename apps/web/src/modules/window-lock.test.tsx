@@ -83,8 +83,8 @@ function formWith(change: (items: readonly Item[]) => readonly Item[]): FormDefi
 }
 const DRAWN = formWith((items) => items)
 
-function lockOf(now: unknown): string {
-  const opening = { drawn: DRAWN }
+function lockOf(now: unknown, drawn: unknown = DRAWN): string {
+  const opening = { drawn }
   function Window(): string {
     return useWindowLock(opening, now, false) ?? 'goes on'
   }
@@ -122,5 +122,30 @@ describe('an open window over a real form', () => {
     expect(lockOf({ ...DRAWN, sentence: other })).toBe('changed')
     const fields = sections[0]?.fields.slice(1)
     expect(lockOf({ ...DRAWN, sections: [{ fields }] })).toBe('changed')
+  })
+
+  // Decision 0031, 6b-5 (K87): the heading of a place, and a field that is added to a group.
+  it('goes on when a place or its heading is called something else, and is locked when a box comes or goes', () => {
+    const boxes = (heading: string, ...more: readonly string[]): unknown => ({
+      ...DRAWN,
+      sections: [
+        {
+          label: { tr: heading },
+          fields: ['crew', ...more].map((path) => ({
+            ...{ path, item: 'day', label: { tr: `${heading}, ${path}` } },
+            rule: { type: 'text', required: false },
+          })),
+        },
+      ],
+    })
+    expect(lockOf(boxes('Gece'), boxes('Gündüz'))).toBe('goes on')
+    expect(lockOf(boxes('Gündüz', 'field_0a1b2c3d4e5f'), boxes('Gündüz'))).toBe('changed')
+    expect(lockOf(boxes('Gündüz'), boxes('Gündüz', 'field_0a1b2c3d4e5f'))).toBe('changed')
+  })
+
+  it('is closed when the place it was opened from is gone', () => {
+    const write = { field: 'crew', slot: 2, link: true, required: false, opens: DRAWN }
+    expect(lockOf({ ...write }, write)).toBe('goes on')
+    expect(lockOf(null, write)).toBe('closed')
   })
 })

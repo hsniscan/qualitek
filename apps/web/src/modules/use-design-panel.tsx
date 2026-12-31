@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from 'react'
 import type { ViewsClient } from '../api/views-client.ts'
 import type { CellContext } from '../grid/cell-value.ts'
 import type { Arrangement } from '../grid/columns/arrangement.ts'
@@ -6,6 +14,7 @@ import type { TableDesigning } from '../table-design/designing.ts'
 import type { DesignRun } from '../table-design/design-state.ts'
 import { labelText } from '../ui/show.ts'
 import { useLate } from '../ui/use-late.ts'
+import { columnsAdded } from './columns-added.ts'
 import { useLatest, type TableNow } from './window-lock.ts'
 
 export interface DesignPanelOptions {
@@ -31,8 +40,8 @@ export interface TableDesigner {
   readonly note: ReactElement | null
   /** While it is open: also over a table that is read anew. */
   readonly window: ReactElement | null
-  /** The column that was added here last, for as long as the page is open. */
-  readonly added: string | null
+  /** The columns that were added here last, for as long as the page is open. */
+  readonly added: readonly string[]
   /** Those that were moved here last for everybody. */
   readonly moved: readonly string[]
   /** This person has changed how everybody finds the table, or taken that back, for as long as the page is open. */
@@ -60,10 +69,10 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
   /** What the panel takes is on its way: for the column they were at. */
   const [asked, setAsked] = useState<{ readonly path: string | null } | null>(null)
   const [open, setOpen] = useState<Open | null>(null)
-  const [added, setAdded] = useState<string | null>(null)
+  const [added, setAdded] = useState<readonly string[]>([])
   const [moved, setMoved] = useState<readonly string[]>([])
   const [hasArranged, setHasArranged] = useState(false)
-  const [leadTo, setLeadTo] = useState<string | null>(null)
+  const [leadTo, setLeadTo] = useState<readonly string[]>([])
   /** The session was somebody else's, and nobody could say whose it is, or it is theirs again. */
   const [isOfOther, setIsOfOther] = useState(false)
   const latest = useLatest({ view, onRenew, locale: context.locale })
@@ -120,7 +129,7 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
       },
     })
     run.open()
-    setLeadTo(null)
+    setLeadTo([])
     setIsOfOther(false)
     setOpen({ id: crypto.randomUUID(), run })
   }
@@ -147,7 +156,7 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
     const seen = run?.seen()
     // What was sent last may be done: the table shows whether it is.
     if (seen?.isUnsettled === true) onRenew()
-    if (seen !== undefined && seen.added !== null) setLeadTo(seen.added)
+    if (seen !== undefined) setLeadTo(seen.added)
     setOpen(null)
   }
   // The button they came from is another one when the table was read anew: nothing has given it the focus back.
@@ -159,8 +168,9 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
     wasOpen.current = isOpen
   }, [isOpen])
 
+  const marked = useMemo(() => columnsAdded(view.columns, added), [view.columns, added])
   const onLed = useCallback(() => {
-    setLeadTo(null)
+    setLeadTo([])
   }, [])
   return {
     open: mayDesign
@@ -184,6 +194,7 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
           hasForm={view.form !== null}
         />
       ),
-    ...{ added, moved, hasArranged, leadTo, onLed },
+    ...{ added: marked, moved, hasArranged, onLed },
+    leadTo: columnsAdded(view.columns, leadTo)[0] ?? null,
   }
 }

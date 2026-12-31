@@ -109,7 +109,7 @@ export function ColumnList(props: ColumnListProps): ReactElement {
             </span>
           )
           return (
-            <li key={place} className={place === added ? 'is-added' : undefined}>
+            <li key={place} className={added.includes(place) ? 'is-added' : undefined}>
               {design.isOutdated ? (
                 <div className="design-row">{words}</div>
               ) : (

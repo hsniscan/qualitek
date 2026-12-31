@@ -90,10 +90,9 @@ test('a column is called something else for everybody, and one that cannot be sa
     await expect(column(page, 'Joint no')).toHaveCount(1)
   })
 
-  await test.step('a group, a place for a welder and a column of another table have a page that says why', async () => {
+  await test.step('a group and a column of another table have a page that says why', async () => {
     for (const [name, why] of [
       ['Material', 'Bu, 8 sütunun ortak başlığı.'],
-      ['Root, Welder 1', 'Bu, birlikte duran birkaç sütundan biri.'],
       ['Isometric, Revision', 'Adı Isometrics tablosunda değişir.'],
       ['Fit-up and weld inspection: şu anki hali', 'Bu sütunu program doldurur.'],
     ] as const) {

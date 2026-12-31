@@ -415,7 +415,7 @@ describe('what is taken back is what is named', () => {
     expect(changeOf(one.run.seen())).toMatchObject({ is: 'last', undo: { patchId: 'of-other' } })
     expect(named(one)).toBe('Onlarınki')
     // It is still known which column was added here.
-    expect(one.run.seen()).toMatchObject({ done: null, added: 'field_0a1b2c3d4e5f' })
+    expect(one.run.seen()).toMatchObject({ done: null, added: ['field_0a1b2c3d4e5f'] })
   })
 
   it('theirs was another name for a column: it is told as that, and not as one that was added', async () => {
@@ -532,7 +532,7 @@ describe('what is taken back is what is named', () => {
     one.run.undo(offered(one))
     await settle()
     expect(changeOf(one.run.seen())).toMatchObject({ is: 'undone', undo: null })
-    expect(one.run.seen().added).toBeNull()
+    expect(one.run.seen().added).toEqual([])
     one.run.renewed()
     one.designs.push(THEIRS)
     one.run.renewed()

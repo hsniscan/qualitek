@@ -50,6 +50,7 @@ export function createTakeBack(desk: Desk, { revert }: Pick<DesignRunOptions, 'r
     if (outcome.is === 'done') {
       const { versionId, field } = outcome.data
       const { design, added } = seen()
+      const isTaken = kind === 'add' ? added.includes(field) : kind === 'places'
       undoing = null
       // Its row would open a page of a column that is not there.
       const isGone = kind === 'add' || kind === 'restore'
@@ -58,7 +59,7 @@ export function createTakeBack(desk: Desk, { revert }: Pick<DesignRunOptions, 'r
         isUnsettled: false,
         done: { was: 'undone', kind, label, old, field, patchId },
         // The column whose name went back is still there.
-        added: kind === 'add' && added === field ? null : added,
+        added: isTaken ? [] : added,
         from: null,
         design: left && { ...left, baseVersionId: versionId, undo: null },
       })

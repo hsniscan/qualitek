@@ -204,7 +204,7 @@ describe('another name', () => {
     expect(confirmed(one)).toEqual([false, true])
     expect(new Set(one.renamed.map(({ id }) => id)).size).toBe(1)
     const seen = one.run.seen()
-    expect(seen).toMatchObject({ stage: 'list', column: null, from: FIELD, added: null })
+    expect(seen).toMatchObject({ stage: 'list', column: null, from: FIELD, added: [] })
     expect(changeOf(seen)).toMatchObject({
       ...{ is: 'renamed', kind: 'rename', undo: { patchId: one.renamed[0]?.id } },
       old: named('Yük'),
@@ -582,7 +582,7 @@ describe('the name is taken back', () => {
     await settle()
     one.run.agree()
     await settle()
-    expect(one.run.seen().added).toBe(field)
+    expect(one.run.seen().added).toEqual([field])
     const undo = { ...undoOf('of-name', false, 'Kat'), is: 'rename' as const, was: named('Boya') }
     one.designs.push(yes({ ...DESIGN, undo }))
     one.reverts.push(yes(applied('any', { versionId: 'version-3' })))
@@ -593,7 +593,7 @@ describe('the name is taken back', () => {
     one.run.undo('of-name')
     await settle()
     expect(changeOf(one.run.seen())?.is).toBe('undone')
-    expect(one.run.seen().added).toBe(field)
+    expect(one.run.seen().added).toEqual([field])
   })
 
   it('and then something else is the last change: that is told of', async () => {

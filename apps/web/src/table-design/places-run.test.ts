@@ -93,6 +93,13 @@ describe('the places of a link', () => {
       { group: 'Akşam', label: 'Usta 3', after: 'crew[1]' },
       { group: 'Gece', label: 'Usta 4', after: 'load' },
     ])
+    run.agree()
+    await settle()
+    // The table shows them: each has the next number, wherever it stands.
+    expect(run.seen().added).toEqual(['crew[3]', 'crew[4]', 'crew[5]'])
+    run.undo(run.seen().design?.undo?.patchId ?? '')
+    await settle()
+    expect(run.seen()).toMatchObject({ done: { was: 'undone' }, added: [] })
   })
 
   it('says what is wrong beside its box, and sends nothing', async () => {
@@ -194,6 +201,7 @@ describe('a column in a group', () => {
     expect(grouped[1]).toMatchObject({ confirmed: true, open: [{ role: 'd', may: 'see' }] })
     expect(added).toEqual([])
     expect(run.seen()).toMatchObject({ stage: 'list', group: null, done: { was: 'added' } })
+    expect(run.seen().added).toEqual(['parts.field_0a1b2c3d4e5f'])
   })
 
   it('goes back to the heading', async () => {

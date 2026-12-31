@@ -316,10 +316,14 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   )
 }
 
-/** The column somebody has just added, and those they have moved for everybody, are told from the others. */
-function withMarked(view: TableView, added: string | null, moved: readonly string[]): TableView {
+/** What somebody has just added, and those they have moved for everybody, are told from the others. */
+function withMarked(
+  view: TableView,
+  added: readonly string[],
+  moved: readonly string[],
+): TableView {
   const isMarked = ({ path }: { readonly path: string }): boolean =>
-    path === added || moved.includes(path)
+    added.includes(path) || moved.includes(path)
   if (!view.columns.some(isMarked)) return view
   const columns = view.columns.map((column) =>
     isMarked(column) ? { ...column, isAdded: true as const } : column,
