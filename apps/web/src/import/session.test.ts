@@ -228,6 +228,47 @@ describe('a break', () => {
     expect(session.state()).toMatchObject({ phase: 'left', run: { status: 'stopped' } })
   })
 
+  it('sends new ids when one was taken by another record, and writes every row once', async () => {
+    const server = fakeServer({ trouble: once('chunk', 2, 'id_taken') })
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(900)], server)
+    await toCompared()
+    await session.write()
+    expect(session.state().phase).toBe('done')
+    expect(server.trees.size).toBe(900)
+    expect(server.asked.filter((one) => one === 'compare')).toHaveLength(3)
+    const [refused = '', again = ''] = server.texts.slice(1, 3)
+    const ids = (text: string): readonly string[] =>
+      (JSON.parse(text) as { rows: { id: string }[] }).rows.map(({ id }) => id)
+    expect(ids(again)).toHaveLength(400)
+    expect(ids(again).filter((id) => ids(refused).includes(id))).toEqual([])
+  })
+
+  it('compares again when the taken ids are those of its own part, or are taken a second time', async () => {
+    const own = fakeServer()
+    const one = sessionOf([HEADINGS, ...trees(500)], own)
+    await one.toCompared()
+    const write = own.client.writeChunk.bind(own.client)
+    const refusal = { code: 'id_taken', fields: [], retryAfterSeconds: null } as const
+    vi.spyOn(own.client, 'writeChunk').mockImplementationOnce(async (...all) => {
+      await write(...all)
+      return { ok: false, error: refusal }
+    })
+    await one.session.write()
+    expect(one.session.state()).toMatchObject({
+      ...{ phase: 'compared', reason: 'id_taken' },
+      compared: { groups: { new: { count: 100 }, same: { count: 400 } } },
+    })
+    await one.session.write()
+    expect(own.trees.size).toBe(500)
+
+    const never = fakeServer({ trouble: (what) => (what === 'chunk' ? 'id_taken' : null) })
+    const other = sessionOf([HEADINGS, ...trees(2)], never)
+    await other.toCompared()
+    await other.session.write()
+    expect(other.session.state()).toMatchObject({ phase: 'compared', reason: 'id_taken' })
+    expect(never.texts).toHaveLength(2)
+  })
+
   it('is made by the person after the part that is under way; a comparison ends at once', async () => {
     const server = fakeServer()
     const { session, toCompared } = sessionOf([HEADINGS, ...trees(900)], server)
@@ -271,15 +312,18 @@ describe('undoing', () => {
     expect(server.trees.size).toBe(1)
   })
 
-  it('does not begin where a record is closed to the person', async () => {
-    const server = fakeServer()
+  it.each(['answer', 'refusal'])('does not begin without the right: %s', async (how) => {
+    const server = fakeServer({
+      trouble: (what) => (how === 'refusal' && what === 'check' ? 'forbidden' : null),
+    })
     const { session, toCompared } = sessionOf([HEADINGS, ...trees(2)], server)
     await toCompared()
     await session.write()
-    vi.spyOn(server.client, 'checkUndo').mockResolvedValue({
-      ok: true,
-      data: { ok: false, next: null, changedSince: 0 },
-    })
+    if (how === 'answer')
+      vi.spyOn(server.client, 'checkUndo').mockResolvedValue({
+        ok: true,
+        data: { ok: false, next: null, changedSince: 0 },
+      })
     await session.askUndo()
     await session.undo()
     expect(session.state()).toMatchObject({ phase: 'done', reason: 'undo_refused' })
