@@ -52,6 +52,9 @@ let loader: Person
 let reader: Person
 let second: Person
 let halves: Person
+let staff: Person
+let quality: Person
+let company: string
 const [isometric, weld] = [randomUUID(), randomUUID()]
 beforeAll(async () => {
   h = await createDbHarness()
@@ -61,11 +64,13 @@ beforeAll(async () => {
   await installed(app, own, ['base'])
   place = { ...own, page: personOf(app, own.user).page }
   const partyId = await newParty(place, 'subcontractor')
+  company = partyId
+  quality = await newMember(app, h.db, place, { roleKeys: ['subcon_quality'], partyId })
   loader = await newMember(app, h.db, place, { roleKeys: ['loader'], partyId })
   reader = await newMember(app, h.db, place, { roleKeys: ['read_only'], partyId })
   second = await newMember(app, h.db, place, { roleKeys: ['sheet_loader'], partyId })
   halves = await newMember(app, h.db, place, { roleKeys: ['half_import', 'half_write'], partyId })
-  const staff = await newMember(app, h.db, place, {
+  staff = await newMember(app, h.db, place, {
     ...{ roleKeys: ['project_manager'], partyId: await newParty(place, 'main_contractor') },
   })
   const by = (id: string): { requestId: string; person: string; id: string } => ({
@@ -156,6 +161,26 @@ it('says that a row may be written only where one role has the whole of an uploa
   expect(rowsOf(await send(halves, file))).toMatchObject([
     { is: 'refused', code: 'closed' },
     { is: 'refused', code: 'no_create' },
+  ])
+})
+
+it('says that a result somebody has written stays, unless the role may replace it', async () => {
+  const values = { company, iso: { id: isometric }, weld_no: 'W70', weld_type: 'bw' }
+  await dataOf(
+    staff.page.createRecord(place.projectId, 'weld', {
+      ...{ requestId: randomUUID(), person: staff.user.id, id: randomUUID() },
+      values: { ...values, vt_report_no: 'VT-1' },
+    }),
+  )
+  const file = asked(
+    null,
+    cellsOf('W70', { vt_report_no: { value: 'VT-2' }, vt_result: { value: 'acc' } }),
+  )
+  expect(rowsOf(await send(quality, file))).toMatchObject([
+    { is: 'differs', cells: [{ path: 'vt_result', wasEmpty: true }], locked: ['vt_report_no'] },
+  ])
+  expect(rowsOf(await send(staff, file))).toMatchObject([
+    { is: 'differs', cells: [{ path: 'vt_report_no' }, { path: 'vt_result' }], locked: [] },
   ])
 })
 

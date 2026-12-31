@@ -295,7 +295,7 @@ Aynı dalgada iki parça aynı dosyaya yazmaz. Yollar `libs/engine/src/` altınd
 | `ImportingAccess = (access, type) => Access` | 8-1b | 8-1c; bağlandı |
 | `operationOfRun(tx, writer, { runId, type })`: yalnız yükleyenin kendi, aynı türdeki yüklemesinin işlemi; işlem yoksa `null`, yükleme yoksa `undefined` (404) | 8-1b | 8-1c; bağlandı |
 | `ImportRunsOf = (tx, reader, operationIds) => Promise<ReadonlyMap<string, ImportRunView>>`, anahtar `operation.id` | 8-1b | 8-1d; bağlandı (`import-operations.db.test.ts`) |
-| `MayReplace = (access, type, path) => boolean`: kişi bu alandaki **dolu** değeri onaysız değiştirebilir mi (`replace_by`) | 8-1f | 8-1c; o güne kadar hep evet |
+| `MayReplace = (access, type, path) => boolean`: kişi bu alandaki **dolu** değeri onaysız değiştirebilir mi (`replace_by`) | 8-1f | 8-1c; bağlandı |
 | `mayHoldText`, `textPlace` | 8-1s | 8-1c, 8-1f |
 
 `texts` 8-1f'nin düzeltme turunda bağlandı: parça metinleri yazıcıya verir. 8-1d, §2'nin 8. kuralını kendi dosyalarında uygular.

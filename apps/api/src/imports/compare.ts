@@ -2,6 +2,7 @@
 import {
   compareRows,
   importingAccess,
+  mayReplace,
   operationOfRun,
   type Compared,
   type CompareParts,
@@ -22,8 +23,7 @@ export const COMPARES_AT_ONCE = 1
 const PARTS: CompareParts = {
   importingAccess,
   operationOf: operationOfRun,
-  // 8-1f: access/replace.ts, put in when both are there
-  mayReplace: () => true,
+  mayReplace,
 }
 
 interface CompareFunctions {
