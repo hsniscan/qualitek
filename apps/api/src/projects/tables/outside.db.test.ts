@@ -201,7 +201,24 @@ describe('somebody of another company', () => {
           expect(codeIn(await own.sendOptions({ ...asked, ...options, confirmed }))).toBe(
             '403 forbidden',
           )
+        const places = { names: [], added: [], removesLast: true }
+        for (const confirmed of [false, true])
+          expect(codeIn(await own.sendPlaces({ ...asked, ...places, confirmed }))).toBe(
+            '403 forbidden',
+          )
       }
+      const page = `/views/${LOG}/columns/welders?person=${id}&baseVersionId=${column.versionId}`
+      expect(codeIn(await as(person, page))).toBe('403 forbidden')
+      const inner = { id: randomUUID(), person: id, baseVersionId: column.versionId }
+      for (const group of ['sides', 'ndt', 'nowhere'])
+        for (const confirmed of [false, true])
+          expect(
+            codeIn(
+              await own.sendGroup(group, {
+                ...{ ...inner, column: { label: 'Yeni', type: 'text' }, confirmed },
+              }),
+            ),
+          ).toBe('403 forbidden')
       expect(codeIn(await own.archived())).toBe('403 forbidden')
     }
   })
@@ -519,6 +536,93 @@ describe('somebody of another company', () => {
       expect(text, who).toContain('Kose')
       expect(text, who).toContain('"active":false')
       expect(text, who).not.toMatch(/keptBy|usedIn|filled/)
+    }
+  })
+
+  /**
+   * K83 (6b-5). A field that is added to a group they see and closed to them, filled and emptied: they hear what they
+   * heard, and of it by any of its names what they hear of one that never was. Of a link they see they hear the new
+   * place, as everybody.
+   */
+  it('hears of a closed field in a group it sees nothing, and of the places of a link the new one', async () => {
+    const own = designer(app, place, place)
+    const write = writer(app, place, crew.builder)
+    const one = await newWeld(write, crew.us, { sides: { side_1: { heat_no: 'H-1' } } })
+    const [NAME, VALUE] = ['Sertifikano', 'gizlisertifika']
+    type Heard = Readonly<Record<'asked' | 'told', string>>
+    const saidIn = (all: readonly Heard[]): string => all.map(({ told }) => told).join()
+    /** Each by itself, so that a difference says where it is. */
+    const heard = async (person: Person, field: string): Promise<readonly Heard[]> => {
+      const paths: readonly (readonly [string, object?])[] = [
+        [`/views/${LOG}`],
+        ['/views/fitup_submit_grid'],
+        ['/views/ndt_log_grid'],
+        ['/records/weld/query', { view: LOG, columns: ['weld_no', 'side_1.heat_no'] }],
+        ['/cards/weld'],
+        [`/records/weld/${one}/linked`],
+        ['/record-search', { text: VALUE }],
+        [''],
+        ...[`side_1.${field}`, `side_2.${field}`, `sides.${field}`, field].flatMap((path) =>
+          Object.values(QUESTIONS).map(([at, body]) => [at, body(path)] as const),
+        ),
+        ['/records/weld/query', { filter: { field: `side_1.${field}`, is: VALUE } }],
+      ]
+      const all: Heard[] = []
+      for (const [path, body] of paths) {
+        const answer = await as(person, path, body)
+        const told = JSON.stringify(answer, (key, v: unknown) => (key === 'stamp' ? null : v))
+        all.push({ asked: `${path} ${body === undefined ? '' : JSON.stringify(body)}`, told })
+      }
+      return all
+    }
+    const everybody = Object.entries(outside)
+    const before = new Map<string, readonly Heard[]>()
+    for (const [who, person] of everybody) before.set(who, await heard(person, NEVER))
+    const added = await own.addTo('sides', { label: NAME, type: 'text' })
+    const field = added.field.split('.')[1] ?? ''
+    const put = async (version: number, value: string | null): Promise<string> =>
+      (
+        dataIn(
+          await write.update('weld', one, version, { sides: { side_1: { [field]: value } } }),
+        ) as { operationId: string }
+      ).operationId
+    for (const [who, person] of everybody)
+      expect(await heard(person, NEVER), who).toEqual(before.get(who))
+    const wrote = [await put(1, VALUE)]
+    const words = [field, NAME, VALUE, added.id, added.versionId]
+    for (const [who, person] of everybody) {
+      // that the record was written they may know, as of every closed field
+      const never = await heard(person, NEVER)
+      const answers = await heard(person, field)
+      expect(JSON.parse(JSON.stringify(answers).replaceAll(field, NEVER)), who).toEqual(never)
+      for (const word of [NAME, VALUE, field])
+        expect(saidIn(never), `${who} ${word}`).not.toContain(word)
+    }
+    wrote.push(await put(2, null))
+    for (const [who, person] of everybody) {
+      const told: Answer[] = []
+      for (const path of [`/records/weld/${one}`, `/records/weld/${one}/history`, '/operations'])
+        told.push(await as(person, path))
+      for (const word of [...words, ...wrote])
+        expect(JSON.stringify(told), `${who} ${word}`).not.toContain(word)
+      const change = (name: string): Promise<Answer> =>
+        writer(app, place, person).update('weld', one, 3, { sides: { side_1: { [name]: 'x' } } })
+      const answer = await change(field)
+      expect(answer[0], who).toBeGreaterThanOrEqual(400)
+      expect(JSON.parse(JSON.stringify(answer).replaceAll(field, NEVER)), who).toEqual(
+        await change(NEVER),
+      )
+    }
+    // Not vacuous: whoever sees the group whole hears all of it.
+    expect(saidIn(await heard(crew.builder, NEVER))).toContain(NAME)
+
+    await own.place('welders', {
+      added: [{ group: 'Dolgu', label: 'Welder 1', after: 'welders[1]' }],
+    })
+    for (const [who, person] of everybody) {
+      const text = JSON.stringify(await as(person, `/views/${LOG}`))
+      expect(text, who).toContain('Dolgu')
+      expect(text, who).not.toMatch(/isWritten|keptBy|filled/)
     }
   })
 

@@ -2,7 +2,13 @@
 // id for the field or the arrangement, a place in the definition or a part of a definition is an unknown key, and that is refused.
 // The column itself is checked by the engine (parseNewColumn), after the limit of the person.
 import type { JsonValue } from '@qualitek/definition'
-import { CARD_LIMITS, MAX_LISTED, type EditOptions, type OpenColumn } from '@qualitek/engine'
+import {
+  CARD_LIMITS,
+  MAX_LISTED,
+  type EditOptions,
+  type EditPlaces,
+  type OpenColumn,
+} from '@qualitek/engine'
 import { typeParams, type OneType } from '../../records/record-params.ts'
 import { parseId } from '../ids.ts'
 import type { Validated } from '../project-route.ts'
@@ -78,6 +84,16 @@ export interface OptionsInput extends Asking, Omit<EditOptions, 'view'> {
   readonly confirmed: boolean
 }
 
+/**
+ * What is done with the places of a link: of those that are there only what is called otherwise, by their numbers, so
+ * that nobody sends a whole list in which they have moved.
+ */
+export interface PlacesInput extends Asking, Omit<EditPlaces, 'view'> {
+  readonly id: string
+  readonly baseVersionId: string
+  readonly confirmed: boolean
+}
+
 /** A box of the card; what else is wrong with it than its shape the engine says (planArrangeCard). */
 interface CardBoxInput {
   /** Null: a new one. */
@@ -101,6 +117,12 @@ export interface CardLayoutInput extends Asking {
   readonly confirmed: boolean
 }
 export type CardDesignParams = OneType & Asking
+
+/** A group of the records of the table; which there are the definition says. */
+export interface GroupParams {
+  readonly viewId: string
+  readonly group: string
+}
 
 export interface ColumnParams extends DesignParams {
   readonly field: string
@@ -148,6 +170,11 @@ export function columnParams(raw: RawParams): Validated<ColumnParams> {
   if (baseVersionId === null || again.length > 0) return invalid('baseVersionId')
   // Which columns there are the definition says; a name that is none is refused as one of another table.
   return { ok: true, value: { ...design.value, field: raw.path['field'] ?? '', baseVersionId } }
+}
+
+export function groupParams(raw: RawParams): Validated<GroupParams> {
+  const table = viewParams(raw)
+  return table.ok ? { ok: true, value: { ...table.value, group: raw.path['group'] ?? '' } } : table
 }
 
 /** What every change is asked with; `more`: what is left of the body, for the kind to look at. */
@@ -273,6 +300,44 @@ export function validateOptions(body: Record<string, unknown>): Validated<Option
   if (!added.ok) return added
   const names = sent.map(({ option }, i) => ({ option, label: labels.value[i] ?? '' }))
   return { ok: true, value: { ...rest, names, added: added.value, closed, opened } }
+}
+
+/** Without what stands around it; undefined: it says nothing else than that it stays. Null: it is no text. */
+const textOf = (value: unknown): string | null | undefined =>
+  value === undefined ? undefined : typeof value === 'string' ? value.trim() : null
+
+function placeNamed(value: unknown): PlacesInput['names'][number] | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { place, group: sentGroup, label: sentLabel, ...others } = value as Record<string, unknown>
+  const [group, label] = [textOf(sentGroup), textOf(sentLabel)]
+  if (typeof place !== 'number' || group === null || label === null || isStrange(others))
+    return null
+  const said = {
+    ...(group === undefined ? {} : { group }),
+    ...(label === undefined ? {} : { label }),
+  }
+  return { place, ...said }
+}
+function placeAdded(value: unknown): PlacesInput['added'][number] | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { group: sentGroup, label: sentLabel, after, ...others } = value as Record<string, unknown>
+  const [group, label] = [textOf(sentGroup), textOf(sentLabel)]
+  const isIt = typeof group === 'string' && typeof label === 'string' && typeof after === 'string'
+  return isIt && !isStrange(others) ? { group, label, after } : null
+}
+
+export function validatePlaces(body: Record<string, unknown>): Validated<PlacesInput> {
+  const asked = named(body)
+  if (!asked.ok) return asked
+  const { others, ...rest } = asked.value
+  const { names: sent, added: sentNew, removesLast, ...strange } = others
+  const names = eachOf(sent, MAX_LISTED, placeNamed)
+  if (names === null) return invalid('names')
+  const added = eachOf(sentNew, MAX_LISTED, placeAdded)
+  if (added === null) return invalid('added')
+  if (typeof removesLast !== 'boolean') return invalid('removesLast')
+  if (isStrange(strange)) return invalid('?')
+  return { ok: true, value: { ...rest, names, added, removesLast } }
 }
 
 /**

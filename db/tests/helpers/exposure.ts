@@ -92,7 +92,8 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
     'tanımını geçerli yapar: rolleri değiştirebilen kişi, aynı işlemde kendi yazdığı yamayla; iki ' +
     'tanım tek alandan başka yerde ayrılmaz, dış firmanın rolü eklenen alanı ve kaldırıldığı gün ' +
     'görmediği alanı görmez, yazılmış sütunun eklenmesi geri alınmaz; ya da yalnız tablonun, kartın ' +
-    'düzeni ya da tek bir listenin seçenekleri değişir, yazılmış seçenek geri alınmaz (karar 0031).',
+    'düzeni, tek bir listenin seçenekleri ya da bir bağın yerleri değişir, yazılmış seçenek geri ' +
+    'alınmaz, yazılmış yer kalkmaz (karar 0031).',
   'app_column_is_written(p_project_id uuid, p_type text, p_field text, p_since timestamp with time zone)':
     'Bir alana o andan beri bir kez olsun yazıldı mı; SECURITY DEFINER değil: çağıranın kapsamında ' +
     'görmediği kaydı sormaz, yalnız evet ya da hayır söyler (karar 0031).',
@@ -100,6 +101,9 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
     'Bu seçeneklerden biri o andan beri projenin bir kaydına bir kez olsun yazıldı mı; SECURITY ' +
     'DEFINER değil: çağıranın kapsamında görmediği kaydı sormaz, yalnız evet ya da hayır söyler ' +
     '(karar 0031, 6b-4).',
+  'app_place_is_written(p_project_id uuid, p_type text, p_field text, p_places integer[])':
+    'Bir bağın bu yerlerinden birine bir kez olsun yazıldı mı; SECURITY DEFINER değil: çağıranın ' +
+    'kapsamında görmediği kaydı sormaz, yalnız evet ya da hayır söyler (karar 0031, 6b-5).',
   'app_project_install_roles(p_token_hash bytea, p_project_id uuid, p_install_patch_id uuid)':
     'Kurana paketin yönetici rollerini verir: roller saklı tanımdan bulunur; yalnız hesabın ' +
     'sahibi, aynı işlemde kendi yazdığı kurulum yamasıyla (karar 0012).',

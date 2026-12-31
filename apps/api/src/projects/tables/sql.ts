@@ -12,6 +12,7 @@ const at = { view: z.string(), type: z.string() }
 const ofColumn = z.object({
   action: z.enum(['add_column', 'rename_column', 'archive_column', 'restore_column']),
   ...at,
+  /** Of one in a group <group>.<field>, as the history names it. */
   field: z.string(),
   /** Of add_column: the column as it was asked for, without the id it was given. */
   column: z.custom<JsonValue>((value) => value !== undefined).optional(),
@@ -46,6 +47,22 @@ const ofOptions = z.object({
     ...{ renamed: z.number(), added: z.number(), closed: z.number(), opened: z.number() },
   }),
 })
+/** Of the places of a link (6b-5). */
+const ofPlaces = z.object({
+  action: z.literal('edit_places'),
+  ...at,
+  field: z.string(),
+  /** As it was asked for, by the numbers of the places but for those that are added, which are in their order. */
+  asked: z.object({
+    names: z.array(
+      z.object({ place: z.number(), group: z.string().optional(), label: z.string().optional() }),
+    ),
+    added: z.array(z.object({ group: z.string(), label: z.string(), after: z.string() })),
+    removesLast: z.boolean(),
+  }),
+  /** Of the places: how many are called otherwise, how many there are more, and how many less. */
+  counts: z.object({ renamed: z.number(), added: z.number(), removed: z.number() }),
+})
 /** Of the card of a type (decision 0032, 7c): it is of no table, so it names none. */
 const ofCard = z.object({
   action: z.literal('arrange_card'),
@@ -61,7 +78,14 @@ const ofRevert = z.object({
   ...{ action: z.literal('revert'), type: z.string() },
   ...{ view: z.string().optional(), field: z.string().optional() },
 })
-const told = z.discriminatedUnion('action', [ofColumn, ofLayout, ofOptions, ofCard, ofRevert])
+const told = z.discriminatedUnion('action', [
+  ofColumn,
+  ofLayout,
+  ofOptions,
+  ofPlaces,
+  ofCard,
+  ofRevert,
+])
 /** What a change of a table or of a card says about itself in `impact`. */
 export type StoredTable = z.output<typeof told>
 

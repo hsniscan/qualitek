@@ -33,7 +33,11 @@ import { ROLE_CHANGE_FUNCTIONS } from './helpers/role-change.ts'
 import { MEMBERSHIP_FUNCTIONS } from './helpers/membership.ts'
 import { PEOPLE_FUNCTIONS } from './helpers/people.ts'
 import { RECORD_FUNCTIONS } from './helpers/records.ts'
-import { OPTION_FUNCTIONS, TABLE_CHANGE_FUNCTIONS } from './helpers/table-change.ts'
+import {
+  OPTION_FUNCTIONS,
+  PLACE_FUNCTIONS,
+  TABLE_CHANGE_FUNCTIONS,
+} from './helpers/table-change.ts'
 import { TURN_FUNCTIONS } from './helpers/turns.ts'
 import { PURGE_FUNCTIONS } from './helpers/purge.ts'
 import { VIEW_FUNCTIONS } from './helpers/view-preference.ts'
@@ -213,7 +217,7 @@ describe('catalog (group 7)', () => {
     }
   })
 
-  it('the application can execute exactly the six auth functions, these six, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023, the three of 0026, the two of 0029, the two of 0031, the one of 0038, the one of 0040 and the label rule', async () => {
+  it('the application can execute exactly the six auth functions, these six, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023, the three of 0026, the two of 0029, the two of 0031, the one of 0038, the one of 0040, the one of 0041 and the label rule', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -235,6 +239,7 @@ describe('catalog (group 7)', () => {
       ...Object.entries(RECORD_FUNCTIONS).map(([n, a]) => signature(n, a)),
       ...Object.entries(TABLE_CHANGE_FUNCTIONS).map(([n, a]) => signature(n, a)),
       ...Object.entries(OPTION_FUNCTIONS).map(([n, a]) => signature(n, a)),
+      ...Object.entries(PLACE_FUNCTIONS).map(([n, a]) => signature(n, a)),
       LABEL_FUNCTION,
     ]
     expect(r.rows.map((row) => row.name)).toEqual(expected.toSorted())

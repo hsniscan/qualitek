@@ -6,10 +6,12 @@ import type {
   ArrangeCardEffect,
   ArrangeEffect,
   ColumnEffect,
+  GroupFieldEffect,
   NotClosable,
   NotRemovable,
   OptionsEffect,
   PlaceNotRemovable,
+  PlacesEffect,
   RenameEffect,
   StandingEffect,
   TableRefusal,
@@ -27,6 +29,7 @@ export const ACTIVATE_FAILURES = [
   'forbidden',
   'column_in_use',
   'option_in_use',
+  'place_in_use',
   // A fault of this server or of the database, never of the person who asks.
   'invalid_patch',
 ] as const
@@ -73,6 +76,7 @@ export const FAILURE_ANSWERS: Readonly<Record<TableFailure, Answer>> = {
   option_not_closable: answer(409, 'option_not_closable'),
   options_full: answer(409, 'options_full'),
   places_full: answer(409, 'places_full'),
+  place_in_use: answer(409, 'place_in_use'),
   place_not_removable: answer(409, 'place_not_removable'),
   group_not_open: answer(409, 'group_not_open'),
   column_rejected: answer(422, 'column_rejected'),
@@ -129,9 +133,28 @@ export interface OptionsTold extends Pick<
   readonly opened: readonly Label[]
 }
 
+/** Of the places of a link (places.ts): the engine's, with the numbers of the records in the place of its own. */
+export interface PlacesTold extends Omit<PlacesEffect, 'renamed' | 'added' | 'removed'> {
+  readonly renamed: readonly {
+    readonly was: Label
+    readonly name: Label
+    readonly filled: number
+    readonly imports: readonly string[]
+  }[]
+  readonly added: readonly { readonly name: Label; readonly after: Label | null }[]
+  readonly removed: { readonly name: Label; readonly imports: readonly string[] } | null
+}
+
 /** What a change would do, as the engine says it. */
 export type TableEffect =
-  ColumnEffect | RenameEffect | StandingEffect | ArrangeEffect | ArrangeCardEffect | OptionsTold
+  | ColumnEffect
+  | GroupFieldEffect
+  | RenameEffect
+  | StandingEffect
+  | ArrangeEffect
+  | ArrangeCardEffect
+  | OptionsTold
+  | PlacesTold
 /** 200 without an agreement. Nothing is written. */
 export const effectData = (effect: TableEffect, endsInstallUndo: boolean): object => ({
   result: 'effect',
@@ -142,7 +165,7 @@ export interface Applied {
   readonly id: string
   readonly versionId: string
   /**
-   * The column that was added, renamed, taken away, brought back, whose options were changed, or of the change that was
+   * The column that was added, renamed, taken away, brought back, whose options or places were changed, or of the change that was
    * taken back; undefined, and not in the answer: the change is of the whole table or of a card.
    */
   readonly field: string | undefined

@@ -12,13 +12,15 @@ import type { Asked } from './handlers.ts'
 import type { ColumnParams, RenameInput } from './input.ts'
 import { optionsPart, type UsesOf } from './options.ts'
 import { failureReply, refusalReply } from './outcomes.ts'
+import { placesPart, type PlacesOf } from './places.ts'
 import { createRemoval } from './removal.ts'
 
 /**
  * One column, of the definition the page speaks of: what it is, who sees it, how many records have it and whether it
- * can be taken away. Of one that takes an option also what can be done with those.
+ * can be taken away. Of one that takes an option also what can be done with those, and of a link with places, which is
+ * no column by itself but several, what stands in each.
  */
-export const columnHandler = (logger: Logger, usesOf: UsesOf) => {
+export const columnHandler = (logger: Logger, usesOf: UsesOf, placesOf: PlacesOf) => {
   const removalOf = createRemoval(logger)
   return async (
     tx: ScopedDb,
@@ -32,7 +34,10 @@ export const columnHandler = (logger: Logger, usesOf: UsesOf) => {
     if (definitionVersionId !== baseVersionId) return failureReply('definition_changed')
     const definition = await readDocument(tx, projectId, baseVersionId)
     const { compiled } = access
-    const facts = columnFacts(definition, { view, field }, compiled)
+    const place = { projectId, versionId: baseVersionId, definition, compiled, view, field }
+    const own = columnFacts(definition, { view, field }, compiled)
+    const slots = own.ok && own.type !== 'link' ? null : placesOf(place)
+    const facts = own.ok || slots?.ok !== true ? own : { ...slots, type: 'link', unit: undefined }
     if (!facts.ok) return refusalReply(facts)
     const { label, type, unit, isCustom, sees, recordType } = facts
     const [filled, removal] = await Promise.all([
@@ -45,12 +50,13 @@ export const columnHandler = (logger: Logger, usesOf: UsesOf) => {
         }),
       ),
     ])
-    const place = { projectId, versionId: baseVersionId, definition, compiled, view, field }
     const options = type === 'choice' ? await optionsPart(tx, usesOf, place) : undefined
+    const places = slots?.ok === true ? await placesPart(tx, place, slots) : undefined
     return replyOk({
       ...{ field, label, type, ...(unit === undefined ? {} : { unit }) },
       ...{ isCustom, sees, filled, removal },
       ...(options === undefined ? {} : { options }),
+      ...(places === undefined ? {} : { places }),
     })
   }
 }

@@ -125,6 +125,15 @@ export interface Designer {
   readonly sendOptions: (body: object, view?: string) => Promise<Answer>
   /** One that must go through. */
   readonly edit: (field: string, what: object, view?: string) => Promise<Change>
+  /** What the places of a link are changed with; what `what` leaves out is empty. */
+  readonly placing: (field: string, what: object, over?: object) => Promise<Asked>
+  readonly sendPlaces: (body: object, view?: string) => Promise<Answer>
+  /** One that must go through. */
+  readonly place: (field: string, what: object, view?: string) => Promise<Change>
+  /** A field in a group, asked with `body`. */
+  readonly sendGroup: (group: string, body: object, view?: string) => Promise<Answer>
+  /** One that must go through; `open`: the roles that get it too. */
+  readonly addTo: (group: string, column: object, open?: readonly object[]) => Promise<Change>
   /** The arrangement for everybody: what the table has now, but for what `over` says. */
   readonly arranging: (over?: object, view?: string) => Promise<Asked>
   readonly sendLayout: (body: object, view?: string) => Promise<Answer>
@@ -163,6 +172,12 @@ export function designer(
     asked({ field, names: [], added: [], closed: [], opened: [], ...what }, over)
   const sendOptions: Designer['sendOptions'] = (sent, view = LOG) =>
     at(`/views/${view}/columns/options`, sent)
+  const placing: Designer['placing'] = (field, what, over = {}) =>
+    asked({ field, names: [], added: [], removesLast: false, ...what }, over)
+  const sendPlaces: Designer['sendPlaces'] = (sent, view = LOG) =>
+    at(`/views/${view}/columns/places`, sent)
+  const sendGroup: Designer['sendGroup'] = (group, sent, view = LOG) =>
+    at(`/views/${view}/groups/${group}/fields`, sent)
   const arranging: Designer['arranging'] = async (over = {}, view = LOG) => {
     const { columns, hidden } = dataIn(await design(view))['layout'] as Layout
     const order = columns.flatMap(({ path, frozen }) => (frozen === true ? [] : [path]))
@@ -190,6 +205,13 @@ export function designer(
     sendOptions,
     edit: async (field, what, view) =>
       dataIn(await sendOptions(await editing(field, what), view))['change'] as Change,
+    placing,
+    sendPlaces,
+    place: async (field, what, view) =>
+      dataIn(await sendPlaces(await placing(field, what), view))['change'] as Change,
+    sendGroup,
+    addTo: async (group, column, open = []) =>
+      dataIn(await sendGroup(group, await body(column, { open })))['change'] as Change,
     arranging,
     sendLayout,
     arrange: async (over, view) =>

@@ -1,7 +1,13 @@
 // What a change of a table does before the project scope opens (as roles/before-scope.ts): whether the
 // person of the session is the one the page asks for, their request limit, then the shape of the column.
 // All of it needs nothing but what is in memory.
-import { parseColumnName, parseNewColumn, type NewColumn } from '@qualitek/engine'
+import {
+  parseColumnName,
+  parseGroupField,
+  parseNewColumn,
+  type NewColumn,
+  type WithoutPlace,
+} from '@qualitek/engine'
 import type { Logger } from '../../logger.ts'
 import type { RateLimiter } from '../../packages/rate-limit.ts'
 import type { OneType } from '../../records/record-params.ts'
@@ -12,8 +18,10 @@ import type {
   ArchiveInput,
   Asking,
   CardLayoutInput,
+  GroupParams,
   LayoutInput,
   OptionsInput,
+  PlacesInput,
   RenameInput,
   RestoreInput,
   TableRevertInput,
@@ -27,6 +35,10 @@ export interface Entered {
 }
 export interface EnteredColumn extends Entered {
   readonly column: NewColumn
+}
+
+export interface EnteredGroupField extends Entered {
+  readonly column: WithoutPlace
 }
 
 export interface EnteredName extends Entered {
@@ -90,12 +102,26 @@ export const beforeLayout = (deps: EnterDeps): BeforeScope<LayoutInput, Entered,
 export const beforeOptions = (deps: EnterDeps): BeforeScope<OptionsInput, Entered, Table> =>
   enter(deps)
 
+/** The same of the names of places. */
+export const beforePlaces = (deps: EnterDeps): BeforeScope<PlacesInput, Entered, Table> =>
+  enter(deps)
+
 export const beforeAdd =
   (deps: EnterDeps): BeforeScope<AddInput, EnteredColumn, Table> =>
   async (ctx) => {
     const entered = await enter<AddInput>(deps)(ctx)
     if (!entered.ok) return entered
     const parsed = parseNewColumn(ctx.input.column)
+    if (!parsed.ok) return { ok: false, reply: refusalReply(parsed) }
+    return { ok: true, value: { ...entered.value, column: parsed.column } }
+  }
+
+export const beforeGroupField =
+  (deps: EnterDeps): BeforeScope<AddInput, EnteredGroupField, GroupParams> =>
+  async (ctx) => {
+    const entered = await enter<AddInput, GroupParams>(deps)(ctx)
+    if (!entered.ok) return entered
+    const parsed = parseGroupField(ctx.input.column)
     if (!parsed.ok) return { ok: false, reply: refusalReply(parsed) }
     return { ok: true, value: { ...entered.value, column: parsed.column } }
   }

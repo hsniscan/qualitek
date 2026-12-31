@@ -66,7 +66,24 @@ describe('what a patch says', () => {
       counts: { renamed: 1, added: 1, closed: 0, opened: 1 },
     }
     expect(tableOf({ ...PATCH, told: options })).toEqual(options)
+    const places = {
+      ...{ ...at, action: 'edit_places', field: 'crew' },
+      asked: {
+        names: [
+          { place: 0, label: 'A' },
+          { place: 2, group: '' },
+        ],
+        added: [{ group: '', label: 'B', after: 'number' }],
+        removesLast: false,
+      },
+      counts: { renamed: 2, added: 1, removed: 0 },
+    }
+    expect(tableOf({ ...PATCH, told: places })).toEqual(places)
     const wrong = [
+      { ...places, field: undefined },
+      { ...places, asked: { ...places.asked, names: [{ label: 'A' }] } },
+      { ...places, asked: { ...places.asked, removesLast: undefined } },
+      { ...places, counts: { ...places.counts, added: undefined } },
       { ...options, field: undefined },
       { ...options, asked: { ...options.asked, names: ['a'] } },
       { ...options, asked: { ...options.asked, closed: undefined } },
@@ -98,16 +115,21 @@ describe('what a patch says', () => {
         asked: { names: [], added: [], closed: ['a'], opened: [] },
         counts: { renamed: 0, added: 0, closed: 1, opened: 0 },
       }),
+      told({
+        ...{ ...view, action: 'edit_places', type: 'sample', field: 'crew' },
+        asked: { names: [], added: [], removesLast: true },
+        counts: { renamed: 0, added: 0, removed: 1 },
+      }),
       told({ action: 'revert', type: 'sample', ...view }),
     ]
-    expect(all.map((one) => isOf(one, card))).toEqual([true, true, false, false, false])
-    expect(all.map((one) => isOf(one, view))).toEqual([false, false, true, true, true])
+    expect(all.map((one) => isOf(one, card))).toEqual([true, true, false, false, false, false])
+    expect(all.map((one) => isOf(one, view))).toEqual([false, false, true, true, true, true])
     for (const one of all) {
       expect(isOf(one, { card: 'other' })).toBe(false)
       expect(isOf(one, { view: 'other_grid' })).toBe(false)
     }
     expect(all.map(fieldOf)).toEqual([
-      ...[undefined, undefined, 'field_0123456789ab', 'kind', undefined],
+      ...[undefined, undefined, 'field_0123456789ab', 'kind', 'crew', undefined],
     ])
   })
 
@@ -126,6 +148,7 @@ describe('the function that puts a change in force', () => {
   it('answers in the words that are listed', async () => {
     expect(await answered([{ outcome: 'column_in_use' }])).toBe('column_in_use')
     expect(await answered([{ outcome: 'option_in_use' }])).toBe('option_in_use')
+    expect(await answered([{ outcome: 'place_in_use' }])).toBe('place_in_use')
     await expect(answered([{ outcome: 'done' }])).rejects.toThrow(DatabaseContractError)
     await expect(answered([])).rejects.toThrow(DatabaseContractError)
   })

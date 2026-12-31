@@ -6,6 +6,7 @@ import type { FixtureOp } from '@qualitek/definition/testing'
 import { entries, get, keys } from '@qualitek/definition/json'
 import { describe, expect, it } from 'vitest'
 import {
+  columnLabel,
   compileAccess,
   effectiveAccess,
   groupFacts,
@@ -406,6 +407,13 @@ describe('what is asked for', () => {
     expect(refused({ type: 'text', label: '' })).toEqual([{ at: 'label', rule: 'minLength' }])
     expect(refused({ type: 'rollup', label: 'Lot' })).toEqual([{ at: 'type', rule: 'enum' }])
     expect(refused([])).toEqual([{ at: '$', rule: 'type' }])
+  })
+
+  it('is called by its own name, also when it is found by its path', () => {
+    const { definition } = planned(JOINTS)
+    expect(columnLabel(definition, { type: 'joint', field: PATH })).toEqual(both('Certificate no'))
+    for (const field of ['sides.nothing', `nothing.${FIELD}`, FIELD])
+      expect(columnLabel(definition, { type: 'joint', field })).toEqual({})
   })
 
   it('has an id nothing in the records is known by', () => {
