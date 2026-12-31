@@ -246,7 +246,8 @@ Numara alanı toplanan türün anahtarını, tarih alanı `order_by` alanını o
   - **Ne zaman sorulur:** (a) dosyadaki **herhangi bir** yinelenen adın sayısı ya da kimliği saklanandan farklıysa, yinelenen adların hepsi; (b) iki sütunun solundaki ve sağındaki bir kez geçen başlık aynıysa (aynı ad iki ortak başlık arasında birden çok geçiyorsa) başlık onları ayıramaz: **her yüklemede**, başlık satırı bayt bayt aynı olsa da.
   - Önceki cevap yanında yazar, seçili gelmez. Onaylanana kadar karşılaştırma açılmaz.
 - **Adı tek başına belirsiz başlık** dosyada bir kez geçse de komşusuyla saklanır; komşusu ya da ona uzaklığı değişince yalnız o başlık, önceki cevabıyla yeniden sorulur. Belirsiz: adı tablonun birden çok sütununa uyan ya da programın tanımadığı, kişinin adı ortak bir sütuna ("Report No") eşlediği başlık. Komşu, dosyada bir kez geçen ve adı belirsiz olmayan başlıktır. Belirsiz olmayan başlığın çevresi değişince soru doğmaz.
-- **Tek satırlık başlığın üstündeki satır** (`RT`, `UT`) belirsiz ve yinelenen başlıkta `group` içinde saklanır; değişince o sütunlar sorulur. Tanımada ve özette sayılmaz.
+- **Tek satırlık başlığın üstündeki satır** (`RT`, `UT`) belirsiz ve yinelenen başlıkta `group` içinde saklanır; değişince o sütunlar sorulur; içindeki rakamlar (tarih, revizyon) karşılaştırılmaz. Tanımada ve özette sayılmaz.
+- **Başlık değişimi:** saklanan bir başlık dosyadan gitmiş ve yeni biri gelmişse belirsiz ve yinelenen başlıkların hepsi sorulur (`RT Request, Rate, Date` yerine `UT Request, Rate, Date`: aradaki sütun değişimi gizler).
 - Tanınan dosyada karşılaştırma, "dosyadaki sütun → programdaki sütun" listesini ilk değerleriyle açık gösterir.
 - **Kapalı alan:** eşleme okunurken kişiye kapalı yollar (`isShown`) süzülür, kaydederken görmediği satırlar korunur.
 - İki firmanın düzeni iki ayrı satırdır; hangisinin kullanıldığı karşılaştırmanın üstünde yazar, yanında "Eşlemeyi düzelt" durur.

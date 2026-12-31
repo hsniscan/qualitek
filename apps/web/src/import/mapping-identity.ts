@@ -99,8 +99,24 @@ export async function headerHash(headings: readonly Heading[]): Promise<string |
 }
 
 type Beside = Pick<SavedColumn, 'group' | 'left' | 'left_gap' | 'right' | 'right_gap'>
+/** Without the numbers of what stands over it: a date or a revision there is another one every week. */
 export const spotOf = ({ group, left, left_gap, right, right_gap }: Beside): string =>
-  JSON.stringify([written(group), left, left_gap, right, right_gap])
+  JSON.stringify([written(group).replace(/\p{Nd}+/gu, ''), left, left_gap, right, right_gap])
+
+/**
+ * A heading is gone and one came that was not there: whatever does not say by itself what it is may be about that one
+ * now, also where a column between the two is still the same (RT request, rate, date -> UT request, rate, date).
+ */
+export function isExchanged(
+  old: ReadonlyMap<string, readonly SavedColumn[]>,
+  now: readonly Identity[],
+): boolean {
+  const own = new Set(now.map(({ pair }) => pair))
+  return (
+    [...old.keys()].some((pair) => pair !== '' && !own.has(pair)) &&
+    [...own].some((pair) => pair !== '' && !old.has(pair))
+  )
+}
 
 /**
  * The headings that come more than once, in this file or in the one before, and are asked about: none where each is
@@ -125,5 +141,5 @@ export function repeatsToAsk(
       was.every(({ origin }) => origin !== 'suggested')
     )
   }
-  return [...repeated].every(isSure) ? new Set() : repeated
+  return !isExchanged(old, now) && [...repeated].every(isSure) ? new Set() : repeated
 }

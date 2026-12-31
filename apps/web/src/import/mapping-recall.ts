@@ -6,6 +6,7 @@ import {
   fileHeadings,
   headerHash,
   identitiesOf,
+  isExchanged,
   pairIn,
   pairOf,
   repeatsToAsk,
@@ -155,6 +156,7 @@ export function recall(
   }
   const now = identitiesOf(fileHeadings(found, targets, pathOf))
   const toAsk = repeatsToAsk(byPair, now)
+  const areVagueAsked = isExchanged(byPair, now)
   const open = new Map(targets.filter(canTake).map((target) => [target.path, target]))
   const uses = Map.groupBy(before, ({ path }) => path)
   const isStill = ({ path, place }: SavedColumn): boolean => {
@@ -179,7 +181,8 @@ export function recall(
     if (one === undefined || one.origin === 'suggested') return { is: 'new' }
     const { path, place, origin } = one
     if (path === null && origin !== 'person') return { is: 'unknown' }
-    if (same === undefined && own.isVague) return { is: 'again', last: { path, place } }
+    if (own.isVague && (same === undefined || areVagueAsked))
+      return { is: 'again', last: { path, place } }
     if (path === null) return { is: 'kept', path, isSaid: true }
     return isStill(one)
       ? { is: 'kept', path, isSaid: origin === 'person' }
