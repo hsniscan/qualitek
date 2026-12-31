@@ -3,7 +3,7 @@
 // fill each. What is counted by hand here is what the test itself wrote, never what the SQL finds.
 import { sql } from '@qualitek/db/query'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { placeCounts, placesWritten } from '../../src/index.ts'
+import { filledCount, placeCounts, placesWritten } from '../../src/index.ts'
 import { randomFrom } from '../records/random.ts'
 import {
   changed,
@@ -190,13 +190,18 @@ describe('a project whose records have just been written', () => {
     await fill(before)
     await db.owner.query('analyze record, record_link')
     await fill(at)
-    const [filled, ever] = await asked(async (tx) => {
-      // It took six seconds for each of the two.
+    const [filled, ever, any] = await asked(async (tx) => {
+      // It took six seconds for each of the three.
       await sql`set local statement_timeout = 2000`.execute(tx)
       const place = [tx, at.projectId, PLACES] as const
-      return [await placeCounts(...place, ALL.length), await placesWritten(...place, ALL)] as const
+      return [
+        await placeCounts(...place, ALL.length),
+        await placesWritten(...place, ALL),
+        await filledCount(tx, at.projectId, PLACES.type, { field: PLACES.field, type: 'link' }),
+      ] as const
     })
     expect(filled).toEqual([3000, 3000, 0, 0])
     expect(ever).toEqual([0, 1])
+    expect(any).toBe(3000)
   })
 })

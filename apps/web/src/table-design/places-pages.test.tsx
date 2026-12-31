@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PlacesEffect } from '../api/views-client.ts'
 import { named } from '../test/fixtures.ts'
+import { sayDesign } from './messages-design.ts'
 import { click, fail, ok, type, type Handler } from '../test/harness.tsx'
 import {
   groupEffect,
@@ -94,6 +95,16 @@ describe('the page of the places', () => {
     expect(isShut('Gece, Usta 1: kaldır')).toBe(true)
   })
 
+  it('lets a row go that nobody has written in when the last one is to go, and back again', async () => {
+    await toRow('Gece, Usta 1')
+    await go('Yer ekle')
+    await go('Gece, Usta 1: kaldır')
+    expect(all('.places-edit select')).toHaveLength(0)
+    expect(isShut('Yer ekle')).toBe(true)
+    await go('Gece, Usta 1: kaldırmaktan vazgeç')
+    expect(isShut('Yer ekle')).toBe(false)
+  })
+
   it('adds no more than there can be', async () => {
     await toRow('Gece, Usta 1', { [COLUMN('crew')]: ok(placesPage(PLACE_ITEMS, 3)) })
     expect(isShut('Yer ekle')).toBe(true)
@@ -121,7 +132,8 @@ describe('the page of the places', () => {
     expect(text).toContain('Gündüz → Sabah')
     expect(text).toContain('Usta 1: 2.399 kayıtta dolu.')
     expect(text).toContain('Usta 2: 1 kayıtta dolu.')
-    expect(text).toContain('Excel’deki USTA 1 sütunu artık buraya yazılır.')
+    // Nothing is read from Excel yet.
+    expect(text).not.toContain('Excel')
     expect(text).toContain('Gece, Usta 1 → Gece, Usta 5')
     expect(text).toContain('3 kayıtta bu yere yazılanlar')
     expect(text).toContain('“Sabah, Usta 2” sütununun sağında')
@@ -153,6 +165,19 @@ describe('the page of the places', () => {
 })
 
 describe('a column in a group', () => {
+  it('that is filled in is not taken for another column of that name', async () => {
+    const undo = { ...undoOf('p', true, 'Boya'), isInGroup: true as const }
+    const namesake = {
+      ...{ field: 'field_0123456789ab', place: 'field_0123456789ab', label: named('Boya') },
+      isCustom: true as const,
+    }
+    const design = { ...PLACED, columns: [...PLACED.columns, namesake], undo }
+    await openPanel({}, { [DESIGNS]: ok(design) })
+    const band = all('.design-band.is-last')[0]
+    expect(band?.textContent).toContain(sayDesign('tr')('group_used'))
+    expect(band?.textContent).not.toContain('Sütunu kaldır')
+  })
+
   it('is added from the page of the heading, at the end of each', async () => {
     await toRow('Parçalar', { [IN_GROUP]: ok({ result: 'effect', effect: groupEffect() }) })
     await go('Sütun ekle: Kapı ve Kabin')

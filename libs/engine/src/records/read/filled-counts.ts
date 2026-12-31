@@ -4,6 +4,7 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
+import { readOnce } from './read-once.ts'
 
 /** What stands in rows of its own, not in the record, and what the program works out. */
 const NOT_COUNTED: ReadonlySet<string> = new Set(['computed', 'rollup', 'table', 'link'])
@@ -58,10 +59,11 @@ export async function filledCount(
   one: CountedField,
 ): Promise<number | null> {
   if (one.type !== 'link') return (await filledCounts(tx, projectId, type, [one]))[0] ?? null
-  const { rows } = await sql<{ filled: number }>`
+  const query = sql<{ filled: number }>`
     select count(distinct l.from_id)::int as filled
       from record_link l join record r on r.id = l.from_id and r.project_id = l.project_id
      where l.project_id = ${projectId}::uuid and l.field = ${one.field} and l.deleted_at is null
-       and r.type = ${type} and r.deleted_at is null`.execute(tx)
+       and r.type = ${type} and r.deleted_at is null`
+  const { rows } = await readOnce(tx, () => query.execute(tx))
   return rows[0]?.filled ?? 0
 }

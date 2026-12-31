@@ -176,6 +176,10 @@ export function wrongInPlaces(draft: PlacesDraft, now: PlacesNow): PlaceWrong | 
   return null
 }
 
+const isSameText = (one: Text, other: Text | undefined): boolean =>
+  other !== undefined &&
+  Object.keys({ ...one, ...other }).every((language) => one[language] === other[language])
+
 /** The same on the places as they are by now; `lost`: what those were called of which something is not done any more. */
 export function carriedPlaces(
   draft: PlacesDraft,
@@ -183,8 +187,12 @@ export function carriedPlaces(
   now: readonly LinkPlace[],
   textOf: TextOf,
 ): { readonly draft: PlacesDraft; readonly lost: readonly string[] } {
-  const isThere = (place: number): boolean => now.some((item) => item.place === place)
-  const canGo = draft.removed === null || removable(now)?.place === draft.removed
+  const known = new Map(was.map(({ place, name }) => [place, name]))
+  // One that went and came back under another name is another place, though its number is the same.
+  const isThere = (place: number): boolean =>
+    now.some((item) => item.place === place && isSameText(item.name, known.get(place)))
+  const canGo =
+    draft.removed === null || (removable(now)?.place === draft.removed && isThere(draft.removed))
   const names = Object.fromEntries(
     Object.entries(draft.names).filter(([place]) => isThere(Number(place))),
   ) as Record<number, PlaceNames>

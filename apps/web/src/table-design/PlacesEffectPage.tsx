@@ -53,10 +53,6 @@ export function PlacesEffectPage(props: PlacesEffectPageProps): ReactElement {
         {children}
       </section>
     ) : null
-  const importsText = (imports: readonly string[], key: DesignMessageKey): ReactNode =>
-    imports.length === 0 ? null : (
-      <p className="muted">{say(key, { names: imports.join(t('list_separator')) })}</p>
-    )
   const arrow = (was: string, name: string): ReactElement => (
     <p>
       <b>{say('places_renamed_one', { was, name })}</b>
@@ -80,7 +76,6 @@ export function PlacesEffectPage(props: PlacesEffectPageProps): ReactElement {
                     'places_filled_none',
                   ])}
                 </p>
-                {importsText(one.imports, 'places_import')}
               </div>
             ))
           return (
@@ -98,7 +93,6 @@ export function PlacesEffectPage(props: PlacesEffectPageProps): ReactElement {
                       ]).toLocaleLowerCase(locale),
                     })}
                   </p>
-                  {importsText(one.imports, 'places_import')}
                 </div>
               ))}
               <p className="muted">{say('places_reads_heading')}</p>
@@ -134,7 +128,6 @@ export function PlacesEffectPage(props: PlacesEffectPageProps): ReactElement {
               <p>
                 <b>{textOf(removed.name)}</b>
               </p>
-              {importsText(removed.imports, 'places_import_gone')}
             </>,
           )}
       {section('places_moved', moved.length > 0, <p>{namesIn(moved)}</p>)}

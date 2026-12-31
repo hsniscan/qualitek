@@ -190,7 +190,8 @@ function Places(
     const turn = (): void => {
       if (shut || !canGo) return
       next.current = { id, what: 'button' }
-      onWrite((all) => ({ ...all, removed: isGoing ? null : place }))
+      // A row nobody has written in goes: once filled in it would stand against the one that goes.
+      onWrite((all) => ({ ...all, added: [], removed: isGoing ? null : place }))
     }
     return row(
       id,
