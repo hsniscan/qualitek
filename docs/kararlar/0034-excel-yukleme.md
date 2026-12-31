@@ -84,7 +84,7 @@ Yüklemenin geri alınması yinelenmez (Ctrl+Y yoktur): dosya yeniden yüklenir.
 - **Alan yetkisi:** kişiye kapalı sütun hedef listesinde yoktur; yazamadığı sütun gri durur; yalnız o satırda kilitli hücre atlanır ve sayılır.
 - **Boş hücre hiçbir değeri silmez** (118). `-`, `N/A` bir kez sorulur.
 - **Dosya içi yineleme yazmadan önce, bütün dosyada** aranır: önce katlanmış numarayla, sonra bulunan kayda göre (iki yazım aynı kaydı bulabilir). Her hücresi aynı satırlar bir kez yazılır; farklıysa **hiçbiri** yazılmaz.
-- **Okunamayan hücre.** Numaranın parçasında satır yazılmaz. Başka yerde hücredeki yazı uymayan metin olarak yazılır (§4a). Excel hatası (`#N/A`) ve sonucu saklı olmayan formül bilgi taşımaz: hücre yazılmaz, satırı ve sütunuyla listelenir.
+- **Okunamayan hücre.** Numaranın parçasında satır yazılmaz. Başka yerde hücredeki yazı uymayan metin olarak yazılır (§4a). Excel hatası (`#N/A`) da böyledir: hatanın adı uymayan metin olarak yazılır, hücre kırmızı görünür ve "Uymayanlar"da durur (onaylı taslak 9). Sonucu saklı olmayan formülün yazacak metni yoktur: hücre yazılmaz, satırı ve sütunuyla listelenir.
 - **Zorunlu alan boşsa** (Weld type) dosya başına bir kez sorulur: "38 yeni satırda {alan} boş. Hepsine ne yazılsın?" Cevaplanmazsa o satırlar yazılmaz ve listelenir. Doluysa ama tanınmıyorsa (`BWX`) satır yazılır, yazı kırmızı durur.
 - **Farklı olanlar** hücre hücre, işaretli gelir. "Boşken dolacaklar" tek satırda toplanır. Eski numarayla bulunan, karışabilen, çöpte olan ve "bu yükleme yazdı, sonra değişti" satırları ayrı gruplardadır, **işaretsiz** gelir. Her eşlenen sütunun ilk üç değeri karşılaştırmanın üstünde açılabilir: kayan sütun orada görülür.
 
