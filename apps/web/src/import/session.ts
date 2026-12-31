@@ -1,0 +1,471 @@
+import { IMPORT_LIMITS } from '@qualitek/engine/records'
+import type { ErrorCode } from '../api/contract.ts'
+import type { ImportsClient, UndoResponse } from '../api/imports-client.ts'
+import type { ImportRunView } from '../api/imports-schema.ts'
+import type { Group } from './groups.ts'
+import type { HeadingPlace } from './mapping.ts'
+import { ReadRefusal, type RefusalCode, type SheetInfo } from './read/contract.ts'
+import { comesAgain, repeated, wait as waitFor, type Wait } from './repeat.ts'
+import type {
+  ComparedView,
+  LeftCell,
+  MappingView,
+  QuestionsView,
+  RowView,
+  TickedPart,
+  WorkSetup,
+  WrittenView,
+} from './sheet-work.ts'
+import { checkUndo, undoRun } from './undo-run.ts'
+import { connectWork, type RemoteWork } from './work-port.ts'
+
+// One upload from the choosing of the file to the undoing (decision 0034 §1, §2): what the window shows and does. It
+// knows no React and no words: whoever draws it subscribes, reads `state()`, and turns codes into texts. An action that
+// does not belong to the phase does nothing.
+
+export type Phase =
+  | 'choose'
+  | 'reading'
+  /** Several sheets: the person chooses one (`chooseSheet`). */
+  | 'sheets'
+  /** `reason`: why the file is not read. Another one may be chosen. */
+  | 'refused'
+  | 'mapping'
+  | 'questions'
+  | 'comparing'
+  | 'compared'
+  | 'writing'
+  /** Left half done: `resume`, `leave` or `undo`. */
+  | 'interrupted'
+  /** It cannot go on, `reason` says why: `leave` or `undo`; the rest is another upload. */
+  | 'stopped'
+  /** The person left it so. */
+  | 'left'
+  | 'done'
+  | 'undoing'
+  | 'undone'
+
+export type Reason =
+  | ErrorCode
+  | RefusalCode
+  /** The file is not the one the upload was begun with. */
+  | 'other_file'
+  | 'paused'
+  /** A record in it is closed to the person: none of it was undone. */
+  | 'undo_refused'
+
+export interface ImportState {
+  readonly phase: Phase
+  /** Of `refused`, `interrupted` and `stopped`; elsewhere what went wrong on the way here. */
+  readonly reason: Reason | null
+  readonly fileName: string | null
+  readonly sheets: readonly SheetInfo[]
+  readonly sheet: number | null
+  readonly mapping: MappingView | null
+  readonly questions: QuestionsView | null
+  readonly compared: ComparedView | null
+  readonly written: WrittenView | null
+  /** Rows read, compared or written, or parts undone; `total` null: not known yet. */
+  readonly progress: { readonly done: number; readonly total: number | null } | null
+  readonly run: ImportRunView | null
+  readonly undo: {
+    readonly changedSince: number
+    readonly skipped: UndoResponse['skipped']
+  } | null
+}
+
+export interface SessionOptions {
+  readonly client: ImportsClient
+  readonly projectId: string
+  readonly person: string
+  readonly setup: WorkSetup
+  /** An upload that was left half done: the same file goes on with it. */
+  readonly resume?: ImportRunView | undefined
+  readonly connect?: () => RemoteWork
+  readonly wait?: Wait
+  readonly newId?: () => string
+}
+
+const FIRST: ImportState = {
+  ...{ phase: 'choose', reason: null, fileName: null, sheets: [], sheet: null },
+  ...{ mapping: null, questions: null, compared: null, written: null },
+  ...{ progress: null, run: null, undo: null },
+}
+
+/** As the server takes it. */
+function nameOf(name: string): string {
+  const clean = name.replace(/\p{Cc}/gu, '').toWellFormed()
+  return Array.from(clean).slice(0, IMPORT_LIMITS.fileNameLength).join('') || '.xlsx'
+}
+
+/** The actions; each is ignored outside its phases and while another one is under way. */
+export interface ImportSession {
+  state(): ImportState
+  /** Told after every change; returns what ends it. */
+  subscribe(listener: () => void): () => void
+  chooseFile(file: File): Promise<void>
+  chooseSheet(sheet: number): Promise<void>
+  setHeading(place: HeadingPlace): Promise<void>
+  /** `path` null: the column goes nowhere, and the person said so. */
+  setColumn(at: number, path: string | null): Promise<void>
+  setPartMissing(path: string, isMissing: boolean): Promise<void>
+  /** From the mapping to the questions; with none, `isReady` is true at once. */
+  toQuestions(): Promise<void>
+  answer(question: number, choice: string): Promise<void>
+  /** Going on is the answer to what is only suggested. */
+  acceptMarked(): Promise<void>
+  compare(): Promise<void>
+  /** One value for a field that new rows need and have empty. False: the field does not take it. */
+  fillRequired(path: string, text: string): Promise<boolean>
+  /** Which of several records a text of the file means. */
+  choose(path: string, text: string, id: string): Promise<void>
+  tick(part: TickedPart, isTicked: boolean): Promise<void>
+  /** Windows of the lists: only what is drawn is asked for. */
+  list(group: Group, from: number, count: number): Promise<readonly RowView[]>
+  leftCells(from: number, count: number): Promise<readonly LeftCell[]>
+  write(): Promise<void>
+  /** Ends the reading, the comparison, or the writing after the part that is under way. */
+  cancel(): void
+  resume(): Promise<void>
+  leave(): Promise<void>
+  /** Before `undo`, which does nothing without it. Writes nothing. */
+  askUndo(): Promise<void>
+  undo(): Promise<void>
+  /** Ends the Worker with the rows; what is written stays, and an upload under way is left half done. */
+  close(): void
+}
+
+export function createImportSession({
+  client,
+  projectId,
+  person,
+  setup,
+  resume: before,
+  connect = () => connectWork(),
+  wait = waitFor,
+  newId = () => crypto.randomUUID(),
+}: SessionOptions): ImportSession {
+  let state: ImportState = { ...FIRST, run: before ?? null }
+  let work: RemoteWork | null = null
+  let hash = ''
+  let isBusy = false
+  /** Kept from one attempt to the next: an opening whose answer was lost is not left behind as a second upload. */
+  let runId = newId()
+  /** The rows, or some of them, are on their way: whatever fails now leaves an upload that is half done. */
+  let hasWritten = false
+  let stop = new AbortController()
+  const listeners = new Set<() => void>()
+
+  const set = (change: Partial<ImportState>): void => {
+    state = { ...state, ...change }
+    for (const listener of [...listeners]) listener()
+  }
+  const now = (): ImportState => state
+  const held = (): RemoteWork => {
+    if (work === null) throw new Error('no file is open')
+    return work
+  }
+
+  /** One action at a time, and only where it belongs. What the Worker cannot do ends the file, not the page. */
+  async function act(phases: readonly Phase[], run: () => Promise<void>): Promise<void> {
+    if (isBusy || !phases.includes(state.phase)) return
+    isBusy = true
+    stop = new AbortController()
+    try {
+      await run()
+    } catch (error) {
+      // Closed under its hands: `close` and `chooseFile` have said what comes then.
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      const reason = error instanceof ReadRefusal ? error.code : 'reader_failed'
+      set({ phase: hasWritten ? 'interrupted' : 'refused', reason, progress: null })
+      if (!hasWritten) work?.close()
+    } finally {
+      isBusy = false
+    }
+  }
+
+  // --------------------------------------------------------------------------- the file
+  const openSheet = async (sheet: number): Promise<void> => {
+    set({ phase: 'reading', reason: null, sheet, progress: { done: 0, total: null } })
+    const mapping = await held().readSheet(sheet, (done) => {
+      if (state.phase === 'reading') set({ progress: { done, total: null } })
+    })
+    if (mapping.isTooLong) throw new ReadRefusal('too_many_rows')
+    set({ ...{ phase: 'mapping', mapping, progress: null }, questions: null, compared: null })
+  }
+  const chooseFile = (file: File): Promise<void> =>
+    act(['choose', 'refused', 'sheets', 'mapping', 'questions', 'compared'], async () => {
+      work?.close()
+      work = connect()
+      const run = before ?? null
+      set({ ...FIRST, run, phase: 'reading', fileName: nameOf(file.name) })
+      const opened = await work.openFile(file, setup)
+      hash = opened.hash
+      runId = newId()
+      if (before !== undefined && before.fileHash !== hash) {
+        work.close()
+        set({ phase: 'refused', reason: 'other_file' })
+        return
+      }
+      set({ sheets: opened.sheets })
+      const shown = opened.sheets.flatMap(({ hidden }, at) => (hidden ? [] : [at]))
+      const [only] = shown
+      if (only !== undefined && shown.length === 1) await openSheet(only)
+      else set({ phase: 'sheets' })
+    })
+
+  // --------------------------------------------------------------------------- mapping and questions
+  /** Anything said about the columns takes the questions and the comparison back. */
+  const remap = (change: (work: RemoteWork) => Promise<MappingView>): Promise<void> =>
+    act(['mapping', 'questions', 'compared'], async () => {
+      const mapping = await change(held())
+      set({ ...{ phase: 'mapping', reason: null, mapping }, questions: null, compared: null })
+    })
+  const ask = (change: (work: RemoteWork) => Promise<QuestionsView>): Promise<void> =>
+    act(['mapping', 'questions', 'compared'], async () => {
+      if (state.mapping?.isReady !== true) return
+      const questions = await change(held())
+      set({ phase: 'questions', reason: null, questions, compared: null })
+    })
+
+  // --------------------------------------------------------------------------- the comparison
+  const notCompared = (reason: Reason | null): void => {
+    const phase = hasWritten ? 'interrupted' : 'questions'
+    set({
+      phase,
+      reason: hasWritten ? (reason ?? 'paused') : reason,
+      progress: null,
+      compared: null,
+    })
+  }
+  /** Rows that have no answer yet. */
+  async function compareRest(total: number): Promise<void> {
+    set({ phase: 'comparing', progress: { done: 0, total } })
+    const ofRun = state.run?.id ?? null
+    let most: number = IMPORT_LIMITS.chunk.records
+    let done = 0
+    for (;;) {
+      const next = await held().nextCompare(ofRun, most)
+      if (next === null) break
+      const { signal } = stop
+      const answer = await repeated(
+        () => client.compare(projectId, setup.table.recordType, next.text, signal),
+        wait,
+        signal,
+      )
+      if (signal.aborted) {
+        notCompared(null)
+        return
+      }
+      if (!answer.ok) {
+        if (answer.error.code === 'payload_too_large' && next.rows > 1) {
+          most = Math.ceil(next.rows / 2)
+          continue
+        }
+        // Nothing of the comparison is written: it may be begun again.
+        notCompared(answer.error.code)
+        return
+      }
+      await held().compared(answer.data.rows)
+      done += next.rows
+      set({ progress: { done, total } })
+    }
+    set({ phase: 'compared', compared: await held().settle(), progress: null })
+  }
+  const compareAll = async (reason: Reason | null = null): Promise<void> => {
+    set({ reason })
+    const { rows } = await held().startCompare()
+    await compareRest(rows)
+  }
+  const compare = (): Promise<void> =>
+    act(['questions', 'compared'], async () => {
+      if (state.questions?.isReady === true) await compareAll()
+    })
+
+  // --------------------------------------------------------------------------- the writing
+  const ended = (code: ErrorCode): void => {
+    const phase = comesAgain(code) || code === 'internal_error' ? 'interrupted' : 'stopped'
+    set({ phase, reason: code, progress: null })
+  }
+  /** The upload as the server has it; null: it was not opened, and the reason is said. */
+  async function opened(): Promise<ImportRunView | null> {
+    if (state.run !== null) return state.run
+    const { recordType: type } = setup.table
+    const asked = {
+      ...{ person, type, importId: setup.entry.id, mappingId: null },
+      ...{ fileName: state.fileName ?? '.xlsx', fileHash: hash },
+      fileRows: state.mapping?.dataRows ?? 0,
+    }
+    let answer = await repeated(() => client.openRun(projectId, runId, asked), wait)
+    if (!answer.ok && answer.error.code === 'run_taken') {
+      runId = newId()
+      answer = await repeated(() => client.openRun(projectId, runId, asked), wait)
+    }
+    if (!answer.ok) {
+      // No upload and no row: the comparison still stands.
+      set({ phase: 'compared', reason: answer.error.code, progress: null })
+      return null
+    }
+    set({ run: answer.data })
+    return answer.data
+  }
+  async function readAgain(reason: Reason | null): Promise<void> {
+    const id = state.run?.id
+    if (id === undefined) return
+    const answer = await repeated(() => client.run(projectId, id), wait)
+    if (!answer.ok) {
+      ended(answer.error.code)
+      return
+    }
+    const run = answer.data
+    set({ run })
+    // The answer to the last part was lost.
+    if (run.status === 'done') set({ phase: 'done', reason: null, progress: null })
+    else if (!run.canResume) ended('not_resumable')
+    else await compareAll(reason)
+  }
+  const write = (): Promise<void> =>
+    act(['compared'], async () => {
+      // An upload that goes on ends also where no row is left; a new one is not opened for nothing.
+      if (state.run === null && state.compared?.toWrite === 0) return
+      set({ phase: 'writing', reason: null, progress: { done: 0, total: null } })
+      const begun = await opened()
+      if (begun === null) return
+      let run: ImportRunView = begun
+      hasWritten = true
+      const { rows } = await held().startWriting()
+      const first = run.opened + run.changed
+      const total = first + rows
+      let done = first
+      let most: number = IMPORT_LIMITS.chunk.records
+      set({ progress: { done, total }, written: null })
+      for (;;) {
+        const next = await held().nextChunk(person, total, most)
+        const { id, lastPart }: ImportRunView = run
+        const answer = await repeated(
+          () => client.writeChunk(projectId, id, lastPart + 1, next.text),
+          wait,
+        )
+        if (!answer.ok) {
+          const { code } = answer.error
+          if (code === 'payload_too_large' && next.rows > 1) {
+            most = Math.ceil(next.rows / 2)
+            continue
+          }
+          if (code === 'chunk_taken' || code === 'chunk_out_of_order') await readAgain(code)
+          else ended(code)
+          return
+        }
+        run = answer.data.run
+        done += next.rows
+        set({
+          ...{ run, progress: { done, total } },
+          written: await held().chunkWritten(answer.data),
+        })
+        if (run.status !== 'writing') {
+          set({ phase: 'done', progress: null })
+          return
+        }
+        await wait(IMPORT_LIMITS.pauseMs, stop.signal)
+        if (stop.signal.aborted) {
+          set({ phase: 'interrupted', reason: 'paused', progress: null })
+          return
+        }
+      }
+    })
+  const resume = (): Promise<void> => act(['interrupted'], () => readAgain(null))
+  const leave = (): Promise<void> =>
+    act(['interrupted', 'stopped'], async () => {
+      const { run } = state
+      if (run === null) return
+      const answer = await repeated(() => client.stopRun(projectId, run.id, person), wait)
+      if (answer.ok) set({ phase: 'left', reason: null, run: answer.data })
+      else set({ reason: answer.error.code })
+    })
+
+  // --------------------------------------------------------------------------- the undoing
+  const UNDONE_FROM = ['done', 'interrupted', 'stopped', 'left'] as const
+  const tools = { client, projectId, person, wait }
+  /** Asks first, and writes nothing: `undo.changedSince` is what the person is told before they say yes. */
+  const askUndo = (): Promise<void> =>
+    act(UNDONE_FROM, async () => {
+      if (state.run === null) return
+      const answer = await checkUndo(tools, state.run.id)
+      if (!answer.ok) set({ reason: answer.error.code })
+      else if (!answer.data.ok) set({ reason: 'undo_refused', undo: null })
+      else set({ reason: null, undo: { ...answer.data, skipped: [] } })
+    })
+  const undo = (): Promise<void> =>
+    act(UNDONE_FROM, async () => {
+      const { run, undo: asked, phase } = state
+      if (run === null || asked === null) return
+      const { changedSince } = asked
+      const total = run.lastPart
+      set({ phase: 'undoing', reason: null, progress: { done: 0, total } })
+      const answer = await undoRun(tools, run, (undone) => {
+        const progress = { done: total - (undone.run.nextUndo ?? 0), total }
+        set({ run: undone.run, progress, undo: { changedSince, skipped: undone.skipped } })
+      })
+      if (answer.ok) set({ phase: 'undone', progress: null, run: answer.data.run })
+      // It goes on from the same button.
+      else set({ phase, reason: answer.error.code, progress: null })
+    })
+
+  return {
+    state: now,
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    chooseFile,
+    chooseSheet: (sheet: number) =>
+      act(['sheets', 'mapping', 'questions', 'compared'], () => openSheet(sheet)),
+    setHeading: (place: HeadingPlace) => remap((one) => one.setHeading(place)),
+    setColumn: (at: number, path: string | null) => remap((one) => one.setColumn(at, path)),
+    setPartMissing: (path: string, isMissing: boolean) =>
+      remap((one) => one.setPartMissing(path, isMissing)),
+    toQuestions: () => ask((one) => one.questions()),
+    answer: (question: number, choice: string) => ask((one) => one.answer(question, choice)),
+    acceptMarked: () => ask((one) => one.acceptMarked()),
+    compare,
+    async fillRequired(path: string, text: string): Promise<boolean> {
+      let isTaken = false
+      await act(['compared'], async () => {
+        const count = state.compared?.required.find((one) => one.path === path)?.count ?? 0
+        isTaken = await held().fillRequired(path, text)
+        if (isTaken) await compareRest(count)
+      })
+      return isTaken
+    },
+    choose: (path: string, text: string, id: string) =>
+      act(['compared'], async () => {
+        const one = state.compared?.many.find((each) => each.path === path && each.text === text)
+        await held().choose(path, text, id)
+        await compareRest(one?.count ?? 0)
+      }),
+    tick: (part: TickedPart, isTicked: boolean) =>
+      act(['compared'], async () => {
+        set({ compared: await held().tick(part, isTicked) })
+      }),
+    list: (group: Group, from: number, count: number) => held().list(group, from, count),
+    leftCells: (from: number, count: number) => held().leftCells(from, count),
+    write,
+    cancel(): void {
+      stop.abort()
+      if (state.phase !== 'reading') return
+      work?.close()
+      set({ ...FIRST, run: before ?? null })
+    },
+    resume,
+    leave,
+    askUndo,
+    undo,
+    close(): void {
+      stop.abort()
+      work?.close()
+      listeners.clear()
+    },
+  }
+}

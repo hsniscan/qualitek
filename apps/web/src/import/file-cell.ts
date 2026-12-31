@@ -1,0 +1,92 @@
+import type { CellCode, CellRule } from '../grid/write/cell-rule.ts'
+import type { PastedColumn, ColumnReading, Choices, PasteContext } from '../grid/paste/column.ts'
+import { isPercentage, mayBeShare } from '../grid/paste/number-doubt.ts'
+import { readPasted, type PasteCode, type PastedCell } from '../grid/paste/read-block.ts'
+import { readCell, withoutGuess } from '../grid/write/read-cell.ts'
+import type { CellValue } from './read/contract.ts'
+
+// A cell of the file as the field takes it (decision 0034 §3, §8). A text is read as a pasted one is (decision 0027);
+// what the file holds as a number, a day or yes and no is no text, and none of the questions about texts is asked of it.
+
+export type FileCode =
+  | PasteCode
+  | CellCode
+  /** A formula that was saved without its result: there is nothing to write. */
+  | 'no_value'
+  /** Excel shows something else than the number, and what it shows is not certain. */
+  | 'unclear_format'
+
+export type FileCell =
+  | Exclude<PastedCell, { readonly kind: 'problem' }>
+  | { readonly kind: 'problem'; readonly code: FileCode }
+
+const problem = (code: FileCode): FileCell => ({ kind: 'problem', code })
+const isNumeric = ({ type }: CellRule): boolean => type === 'number' || type === 'range'
+
+/** With a point and no exponent. Excel keeps 15 digits: what is behind them came from its own arithmetic. */
+function plain(value: number): string {
+  const text = String(Number(value.toPrecision(15)))
+  return text.includes('e')
+    ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 })
+    : text
+}
+
+/** What a person sees in the cell, for the lists of the page and for a field of text. */
+export function shownText(value: CellValue | undefined): string {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string') return value
+  if (typeof value === 'number') return plain(value)
+  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
+  if ('date' in value) return value.date.replace('T', ' ')
+  if ('error' in value) return value.error === 'no_value' ? '#NO_VALUE!' : value.error
+  return 'text' in value ? value.text : plain(value.number)
+}
+
+const numberIn = (value: CellValue): number | null => {
+  if (typeof value === 'number') return value
+  return value !== null && typeof value === 'object' && 'number' in value ? value.number : null
+}
+
+/**
+ * The cell as the questions see it. A number says nothing of the sign the texts beside it have, so only one that is
+ * whole stands among them, and in a percentage also a part of one.
+ */
+export function evidenceText(
+  value: CellValue | undefined,
+  { rule, key }: Pick<PastedColumn, 'rule' | 'key'>,
+): string {
+  if (value === null || value === undefined) return ''
+  const number = isNumeric(rule) ? numberIn(value) : null
+  if (number === null) return shownText(value)
+  const isTold = Number.isInteger(number) || isPercentage(rule) || key !== undefined
+  // Never three decimals: nobody could say whether they are thousands.
+  return isTold ? plain(number).replace(/(\.\d{3})$/u, '$10') : ''
+}
+
+export function readFileCell(
+  value: CellValue | undefined,
+  column: PastedColumn,
+  reading: ColumnReading,
+  choices: Pick<Choices, 'nothing'>,
+  context: PasteContext,
+): FileCell {
+  if (value === null || value === undefined) return { kind: 'empty' }
+  const { rule } = column
+  if (typeof value === 'object') {
+    if ('error' in value) return problem(value.error === 'no_value' ? 'no_value' : 'formula_error')
+    if ('format' in value && !isNumeric(rule)) return problem('unclear_format')
+    // A field of days keeps no hour.
+    if ('date' in value && rule.type === 'date')
+      return readPasted(value.date.slice(0, 10), column, reading, choices, context)
+  }
+  const number = isNumeric(rule) ? numberIn(value) : null
+  if (number === null) return readPasted(shownText(value), column, reading, choices, context)
+  if (isPercentage(rule) && reading.percent === null && mayBeShare('', [number]))
+    return problem('ambiguous_percent')
+  const isShare = reading.percent === 'share'
+  const sheet = { dateOrder: null, decimalSign: '.', isShare } as const
+  const cell = withoutGuess(readCell(plain(number), rule, { ...context, sheet }))
+  if (cell.kind === 'refused') return problem(cell.code)
+  if (cell.kind === 'lookup') return cell
+  return cell.value === null ? { kind: 'empty' } : { kind: 'value', value: cell.value }
+}

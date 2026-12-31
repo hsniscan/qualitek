@@ -1,0 +1,142 @@
+import { NO_ANSWERS, withoutColumns, type Answers } from '../grid/paste/answers.ts'
+import {
+  headingRowsOf,
+  headingsOf,
+  matchHeadings,
+  written,
+  type Heading,
+  type HeadingRows,
+  type NotMapped,
+} from '../grid/paste/headings.ts'
+import { keyState, mapColumn, type KeyState, type Mapping } from '../grid/paste/mapping.ts'
+import { shownText } from './file-cell.ts'
+import type { SheetRow } from './read/contract.ts'
+import type { ImportTarget } from './targets.ts'
+
+// Which column of the file goes where, as the person leaves it (decision 0034 §6). Nothing is kept from one upload to
+// the next yet (8-5), so a heading that the file has twice is asked about every time.
+
+/** Rows above the heading that are looked through for it: a title, the name of the project. */
+export const HEADING_SEARCH = 20
+
+export interface HeadingPlace {
+  /** Counted among the rows that have something in them, from 0. */
+  readonly first: number
+  readonly rows: HeadingRows
+}
+
+export interface ImportMapping {
+  readonly place: HeadingPlace
+  readonly headings: readonly Heading[]
+  readonly mapping: Mapping
+  /** Where the person said it: also that a column goes nowhere. */
+  readonly said: readonly boolean[]
+  readonly why: readonly (NotMapped | null)[]
+  /** The file has the heading more than once, and the heading over it does not tell them apart: each is asked about. */
+  readonly twice: readonly boolean[]
+  readonly notInSheet: readonly string[]
+  readonly answers: Answers
+}
+
+const texts = (rows: readonly SheetRow[], width: number): readonly (readonly string[])[] =>
+  rows.map(({ cells }) => Array.from({ length: width }, (_, at) => shownText(cells[at])))
+
+export function findHeading(
+  rows: readonly SheetRow[],
+  width: number,
+  targets: readonly ImportTarget[],
+): HeadingPlace {
+  const top = texts(rows.slice(0, HEADING_SEARCH + 1), width)
+  for (let first = 0; first < Math.min(top.length, HEADING_SEARCH); first += 1) {
+    const found = headingRowsOf(top.slice(first, first + 2), targets)
+    if (found === 0) continue
+    const here: HeadingPlace = { first, rows: found }
+    if (found === 1) return here
+    // The upper of two may be a title, which is the heading of nothing: then the lower one says more by itself.
+    const lower: HeadingPlace = { first: first + 1, rows: 1 }
+    const known = (place: HeadingPlace): number =>
+      mapHeadings(rows, width, place, targets).mapping.filter((path) => path !== null).length
+    return known(lower) > known(here) ? lower : here
+  }
+  return { first: 0, rows: 1 }
+}
+
+/** Columns whose heading, with the one over it, comes more than once. */
+function twiceIn(headings: readonly Heading[]): readonly boolean[] {
+  const names = headings.map(({ name, above }) =>
+    written(name) === '' ? '' : `${written(above)}\t${written(name)}`,
+  )
+  const count = Map.groupBy(names, (name) => name)
+  return names.map((name) => name !== '' && (count.get(name)?.length ?? 0) > 1)
+}
+
+export function mapHeadings(
+  rows: readonly SheetRow[],
+  width: number,
+  place: HeadingPlace,
+  targets: readonly ImportTarget[],
+): ImportMapping {
+  const block = texts(rows.slice(place.first, place.first + place.rows), width)
+  const headings =
+    headingsOf(block, place.rows) ?? Array.from({ length: width }, () => ({ name: '', above: '' }))
+  const twice = twiceIn(headings)
+  // With the heading over it first: "Report no" is in the table as often as it is in the file.
+  const full = matchHeadings(
+    headings.map(({ name, above }, at) => ({
+      name: above === '' || twice[at] === true ? '' : `${above}, ${name}`,
+      above: '',
+    })),
+    targets,
+  )
+  const plain = matchHeadings(headings, targets)
+  const found = headings.map((_, at) => {
+    if (twice[at] === true) return { why: 'twice_in_sheet' as const }
+    const [one, other] = [full[at], plain[at]]
+    return one !== undefined && 'path' in one ? one : (other ?? { why: 'no_heading' as const })
+  })
+  const paths = found.map((one) => ('path' in one ? one.path : null))
+  const uses = Map.groupBy(paths, (path) => path)
+  const isFree = (path: string | null): boolean => (uses.get(path)?.length ?? 0) === 1
+  return {
+    ...{ place, headings, twice },
+    mapping: paths.map((path) => (path !== null && isFree(path) ? path : null)),
+    said: headings.map(() => false),
+    why: found.map((one) => {
+      if ('why' in one) return one.why
+      return isFree(one.path) ? null : 'twice_in_sheet'
+    }),
+    notInSheet: [],
+    answers: NO_ANSWERS,
+  }
+}
+
+/** Unchanged when another column goes there already: the page offers only what is free. */
+export function sayColumn(
+  state: ImportMapping,
+  at: number,
+  path: string | null,
+  targets: readonly ImportTarget[],
+): ImportMapping {
+  const mapped = mapColumn(state.mapping, at, path, targets)
+  if (mapped.kind === 'refused') return state
+  const touched = [state.mapping[at], path].filter((one) => typeof one === 'string')
+  return {
+    ...state,
+    mapping: mapped.mapping,
+    said: state.said.with(at, true),
+    notInSheet: state.notInSheet.filter((one) => one !== path),
+    answers: withoutColumns(state.answers, new Set(touched)),
+  }
+}
+
+export interface MappingReady {
+  readonly key: KeyState
+  /** Columns with a heading that comes twice of which nobody has said anything yet. */
+  readonly openTwice: readonly number[]
+  readonly isReady: boolean
+}
+export function readyOf(state: ImportMapping, targets: readonly ImportTarget[]): MappingReady {
+  const key = keyState(state.mapping, targets, state.notInSheet)
+  const openTwice = state.twice.flatMap((is, at) => (is && state.said[at] !== true ? [at] : []))
+  return { key, openTwice, isReady: key.kind === 'ready' && openTwice.length === 0 }
+}

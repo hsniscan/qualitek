@@ -1,0 +1,311 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { ImportRunView } from '../api/imports-schema.ts'
+import {
+  bookOf,
+  FILE,
+  fakeServer,
+  HEADINGS,
+  sessionOf,
+  trees,
+  workHere,
+  type Trouble,
+} from './test-import.ts'
+import { WAITS_MS } from './repeat.ts'
+
+/** What the trees are, without the ids that are made anew each time. */
+const treesOf = (server: ReturnType<typeof fakeServer>): readonly unknown[] =>
+  [...server.trees.values()]
+    .map(({ data }) => data)
+    .toSorted((a, b) => String(a.tree).localeCompare(String(b.tree)))
+/** The trouble comes once, at the given part. */
+const once = (what: string, part: number, trouble: Trouble) => {
+  let isOver = false
+  return (asked: string, at: number): Trouble | null => {
+    if (isOver || asked !== what || at !== part) return null
+    isOver = true
+    return trouble
+  }
+}
+
+describe('an upload from the file to the last part', () => {
+  it('writes 5,000 rows in parts, and the numbers agree (X3); the same file again writes nothing (X15)', async () => {
+    const server = fakeServer()
+    const { session, waits, toCompared } = sessionOf([HEADINGS, ...trees(5000)], server)
+    await toCompared()
+    expect(session.state()).toMatchObject({
+      ...{ phase: 'compared', compared: { toWrite: 5000, left: 0 } },
+    })
+    await session.write()
+    expect(session.state()).toMatchObject({
+      phase: 'done',
+      run: { opened: 5000, changed: 0, planned: 5000, lastPart: 13 },
+      written: { written: 5000 },
+    })
+    expect(server.trees.size).toBe(5000)
+    expect(waits).toEqual(Array.from({ length: 12 }, () => 100))
+
+    const again = sessionOf([HEADINGS, ...trees(5000)], server)
+    await again.toCompared()
+    expect(again.session.state().compared?.groups.same.count).toBe(5000)
+    const before = server.asked.length
+    await again.session.write()
+    expect(again.session.state().phase).toBe('compared')
+    expect(server.asked).toHaveLength(before)
+  }, 20_000)
+
+  it('writes only what is ticked, with the version that was compared (X18)', async () => {
+    const server = fakeServer()
+    const data = { forest: 'forest-1', planted: '2026-03-01', height: 9, kind: 'oak' }
+    server.plant('a', { ...data, tree: 'T1' })
+    server.plant('b', { ...data, tree: 'T2' })
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(3)], server)
+    await toCompared()
+    expect(session.state().compared?.changes).toEqual([
+      { path: 'height', count: 2, empty: 0, ticked: 2 },
+    ])
+    const [first] = await session.list('differs', 0, 10)
+    await session.tick({ index: first?.index ?? -1, path: 'height' }, false)
+    server.change('b', { height: 7 })
+    await session.write()
+    expect(session.state().written).toMatchObject({
+      written: 1,
+      refused: [{ id: 'b', row: 3, code: 'version_conflict' }],
+    })
+    expect(server.trees.get('a')?.data.height).toBe(9)
+    expect(server.trees.get('b')?.data.height).toBe(7)
+  })
+
+  it('halves what is too large, the comparison and the parts, under the same number', async () => {
+    const server = fakeServer({ most: 150 })
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(500)], server)
+    await toCompared()
+    await session.write()
+    expect(session.state().phase).toBe('done')
+    expect(server.trees.size).toBe(500)
+    expect(server.parts).toHaveLength(5)
+  })
+
+  it('opens another upload when the id is taken, and only then', async () => {
+    const server = fakeServer({ trouble: once('open', 0, 'run_taken') })
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(2)], server)
+    await toCompared()
+    await session.write()
+    expect(session.state().phase).toBe('done')
+    expect(server.asked.filter((one) => one === 'open')).toHaveLength(2)
+  })
+})
+
+describe('a break', () => {
+  it('sends the very same bytes again when an answer is lost, and nothing is written twice', async () => {
+    const server = fakeServer({ trouble: once('chunk', 2, 'lost') })
+    const { session, waits, toCompared } = sessionOf([HEADINGS, ...trees(900)], server)
+    await toCompared()
+    await session.write()
+    expect(session.state().phase).toBe('done')
+    expect(server.trees.size).toBe(900)
+    expect(server.texts).toHaveLength(4)
+    expect(server.texts[2]).toBe(server.texts[1])
+    expect(waits).toContain(WAITS_MS[0])
+  })
+
+  it.each(['lost', 'cut', 'service_busy', 'rate_limited'] as const)(
+    'after four waits is told as half done, and going on ends as if there had been none (X5): %s',
+    async (trouble) => {
+      const whole = fakeServer()
+      const other = sessionOf([HEADINGS, ...trees(900)], whole)
+      await other.toCompared()
+      await other.session.write()
+      for (const at of [1, 2, 3]) {
+        let isBroken = true
+        const server = fakeServer({
+          trouble: (what, part) => (isBroken && what === 'chunk' && part === at ? trouble : null),
+        })
+        const { session, waits, toCompared } = sessionOf([HEADINGS, ...trees(900)], server)
+        await toCompared()
+        await session.write()
+        expect(session.state().phase).toBe('interrupted')
+        expect(waits.filter((ms) => ms !== 100)).toEqual([...WAITS_MS])
+        isBroken = false
+        await session.resume()
+        // The last part was written, and only its answer was lost.
+        if (session.state().phase === 'compared') await session.write()
+        expect(session.state()).toMatchObject({ phase: 'done', reason: null })
+        expect(server.run()).toMatchObject({ status: 'done', opened: 900 })
+        expect(treesOf(server)).toEqual(treesOf(whole))
+      }
+    },
+    20_000,
+  )
+
+  it('goes on in another tab with the same file only; what others changed meanwhile is not ticked', async () => {
+    let isBroken = true
+    const server = fakeServer({
+      trouble: (what, part) => (isBroken && what === 'chunk' && part === 2 ? 'cut' : null),
+    })
+    const first = sessionOf([HEADINGS, ...trees(500)], server)
+    await first.toCompared()
+    await first.session.write()
+    first.session.close()
+    isBroken = false
+    const [touched = ''] = [...server.trees.keys()]
+    server.change(touched, { height: 99 })
+
+    const run = server.run() as ImportRunView
+    const wrong = sessionOf([HEADINGS, ...trees(500)], server, {
+      resume: { ...run, fileHash: 'another' },
+    })
+    await wrong.session.chooseFile(FILE)
+    expect(wrong.session.state()).toMatchObject({ phase: 'refused', reason: 'other_file' })
+
+    const next = sessionOf([HEADINGS, ...trees(500)], server, { resume: run })
+    await next.toCompared()
+    expect(next.session.state().compared?.groups).toMatchObject({
+      ...{
+        new: { count: 100, ticked: 100 },
+        differs: { count: 1, ticked: 0 },
+        same: { count: 399 },
+      },
+    })
+    await next.session.write()
+    expect(next.session.state()).toMatchObject({ phase: 'done', run: { opened: 500, changed: 0 } })
+    expect(server.trees.get(touched)?.data.height).toBe(99)
+    expect(server.asked.filter((one) => one === 'open')).toHaveLength(1)
+  })
+
+  it('ends with an empty part when no row is left', async () => {
+    const server = fakeServer({ trouble: once('chunk', 2, 'internal_error') })
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(500)], server)
+    await toCompared()
+    await session.write()
+    expect(session.state()).toMatchObject({ phase: 'interrupted', reason: 'internal_error' })
+    await session.resume()
+    await session.tick({ group: 'new' }, false)
+    await session.write()
+    expect(session.state().phase).toBe('done')
+    expect(JSON.parse(server.texts.at(-1) ?? '')).toMatchObject({ rows: [], last: true })
+  })
+
+  it('compares again when another tab wrote the part, and sends no row a second time', async () => {
+    const server = fakeServer()
+    const one = sessionOf([HEADINGS, ...trees(900)], server)
+    await one.toCompared()
+    // The first part comes from the other tab, with other ids in it.
+    const write = server.client.writeChunk.bind(server.client)
+    const spy = vi.spyOn(server.client, 'writeChunk').mockImplementationOnce(async (...all) => {
+      await write(
+        all[0],
+        all[1],
+        all[2],
+        all[3].replaceAll(/"id":"[\da-f]{4}(?=[\da-f]{4}-)/gu, '"id":"beef'),
+      )
+      return write(...all)
+    })
+    await one.session.write()
+    spy.mockRestore()
+    expect(one.session.state()).toMatchObject({ phase: 'compared', reason: 'chunk_taken' })
+    expect(one.session.state().compared?.groups).toMatchObject({
+      ...{ new: { count: 500 }, same: { count: 400 } },
+    })
+    await one.session.write()
+    expect(one.session.state().phase).toBe('done')
+    expect(server.trees.size).toBe(900)
+  })
+
+  it.each([
+    'party_changed',
+    'definition_changed',
+    'not_resumable',
+    'forbidden',
+    'invalid_request',
+  ] as const)('stops with the reason, and is left so: %s', async (code) => {
+    const server = fakeServer({ trouble: once('chunk', 2, code) })
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(500)], server)
+    await toCompared()
+    await session.write()
+    expect(session.state()).toMatchObject({ phase: 'stopped', reason: code })
+    expect(server.texts).toHaveLength(2)
+    await session.leave()
+    expect(session.state()).toMatchObject({ phase: 'left', run: { status: 'stopped' } })
+  })
+
+  it('is made by the person after the part that is under way; a comparison ends at once', async () => {
+    const server = fakeServer()
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(900)], server)
+    const end = session.subscribe(() => {
+      const { phase, progress } = session.state()
+      if (phase === 'comparing' && progress?.done === 400) session.cancel()
+    })
+    await toCompared()
+    expect(session.state()).toMatchObject({ phase: 'questions', reason: null })
+    end()
+    await session.compare()
+    session.subscribe(() => {
+      if (session.state().progress?.done === 400) session.cancel()
+    })
+    await session.write()
+    expect(session.state()).toMatchObject({ phase: 'interrupted', reason: 'paused' })
+    expect(server.trees.size).toBe(400)
+  })
+})
+
+describe('undoing', () => {
+  it('asks first, says how many stay, and undoes the last part first, also after a break', async () => {
+    let isBroken = true
+    const server = fakeServer({
+      trouble: (what, part) => (isBroken && what === 'undo' && part === 2 ? 'cut' : null),
+    })
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(900)], server)
+    await toCompared()
+    await session.write()
+    await session.undo()
+    expect(session.state().phase).toBe('done')
+    server.change([...server.trees.keys()][0] ?? '', { height: 99 })
+    await session.askUndo()
+    expect(session.state().undo).toEqual({ changedSince: 1, ok: true, skipped: [] })
+    expect(server.trees.size).toBe(900)
+    await session.undo()
+    expect(session.state()).toMatchObject({ phase: 'done', reason: 'network_error' })
+    isBroken = false
+    await session.undo()
+    expect(session.state()).toMatchObject({ phase: 'undone', run: { status: 'undone' } })
+    expect(server.trees.size).toBe(1)
+  })
+
+  it('does not begin where a record is closed to the person', async () => {
+    const server = fakeServer()
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(2)], server)
+    await toCompared()
+    await session.write()
+    vi.spyOn(server.client, 'checkUndo').mockResolvedValue({
+      ok: true,
+      data: { ok: false, next: null, changedSince: 0 },
+    })
+    await session.askUndo()
+    await session.undo()
+    expect(session.state()).toMatchObject({ phase: 'done', reason: 'undo_refused' })
+    expect(server.trees.size).toBe(2)
+  })
+})
+
+it('a file that is being read can be left, and another one chosen', async () => {
+  const server = fakeServer()
+  const here = workHere(bookOf([HEADINGS, ...trees(1)]))
+  let leave: (reason: Error) => void = () => undefined
+  const slow = {
+    openFile: () =>
+      new Promise((_, fail) => {
+        leave = fail
+      }),
+    close: () => {
+      leave(new DOMException('closed', 'AbortError'))
+    },
+  } as unknown as typeof here
+  const works = [slow, here]
+  const { session } = sessionOf([], server, { connect: () => works.shift() ?? here })
+  const first = session.chooseFile(FILE)
+  session.cancel()
+  await first
+  expect(session.state()).toMatchObject({ phase: 'choose', reason: null, fileName: null })
+  await session.chooseFile(FILE)
+  expect(session.state().phase).toBe('mapping')
+})

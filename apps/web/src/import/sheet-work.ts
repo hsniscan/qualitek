@@ -1,0 +1,794 @@
+import { foldKey, IMPORT_LIMITS } from '@qualitek/engine/records'
+import type { ChunkResponse } from '../api/imports-client.ts'
+import type { CompareAnswer } from '../api/imports-schema.ts'
+import { UNREAD, type PasteContext, type PastedColumn } from '../grid/paste/column.ts'
+import type { PastedRow } from '../grid/paste/headings.ts'
+import { keyPartsOf, type KeyPartsOf } from '../grid/paste/key-parts.ts'
+import { columnsOf } from '../grid/paste/column.ts'
+import { askedOf, withChoice, withMarked, type Asked } from '../grid/paste/questions.ts'
+import { readPasted } from '../grid/paste/read-block.ts'
+import { changesOf, type SpotValue } from '../grid/write/cell-spot.ts'
+import { visible, type CellValue as Value } from '../grid/write/read-cell.ts'
+import type { ImportEntry, ImportTable } from './entry.ts'
+import { evidenceText, readFileCell, shownText, type FileCell, type FileCode } from './file-cell.ts'
+import {
+  canBeTicked,
+  groupOf,
+  GROUPS,
+  isTickedAtFirst,
+  writable,
+  type Group,
+  type RowAnswer,
+} from './groups.ts'
+import {
+  findHeading,
+  mapHeadings,
+  readyOf,
+  sayColumn,
+  type HeadingPlace,
+  type ImportMapping,
+  type MappingReady,
+} from './mapping.ts'
+import type { openWorkbook, OpenWorkbook } from './read/client.ts'
+import type { CellValue, SheetInfo, SheetRow } from './read/contract.ts'
+import { importTargets, type ImportTarget } from './targets.ts'
+
+// The file and everything that goes through all of its rows (decision 0034 §1 to §4). It lives in a Worker (worker.ts):
+// the page asks for counts, for the rows it shows, and for the text of the next request. It sends nothing itself.
+
+export interface WorkSetup {
+  readonly table: ImportTable
+  readonly entry: ImportEntry
+  readonly context: PasteContext
+}
+export interface OpenedFile {
+  readonly sheets: readonly SheetInfo[]
+  /** SHA-256 of the file, by which an upload that goes on knows it again. */
+  readonly hash: string
+}
+export interface MappingView extends MappingReady {
+  readonly place: HeadingPlace
+  readonly dataRows: number
+  /** More than one file may have: nothing goes on. */
+  readonly isTooLong: boolean
+  readonly hiddenRows: number
+  readonly notInSheet: readonly string[]
+  readonly columns: readonly {
+    /** From 0. */
+    readonly at: number
+    readonly name: string
+    readonly above: string
+    readonly path: string | null
+    readonly why: ImportMapping['why'][number]
+    readonly isTwice: boolean
+    readonly isSaid: boolean
+    /** The first three values. */
+    readonly samples: readonly string[]
+  }[]
+}
+export type QuestionsView = Pick<Asked, 'questions' | 'isReady'>
+
+/** Why a cell of the file is not written. */
+export type LeftCode =
+  | FileCode
+  /** Nothing the person sees is called so. */
+  | 'undefined'
+  /** Several are: the person chooses (`choose`). */
+  | 'many'
+  /** A valid value stands there, and a text does not replace it. */
+  | 'kept'
+  /** Closed to the person in this record. */
+  | 'locked'
+  /** The server does not take the value. */
+  | 'unfit'
+export interface LeftCell {
+  /** As Excel counts them, both from 1. */
+  readonly row: number
+  readonly column: number
+  readonly path: string
+  readonly code: LeftCode
+  readonly text: string
+}
+/** A field new records need and the file leaves empty; asked once for all of them. */
+export interface RequiredAsked {
+  readonly path: string
+  readonly count: number
+}
+export interface ManyAsked {
+  readonly path: string
+  readonly text: string
+  readonly ids: readonly string[]
+  readonly count: number
+}
+export interface ComparedView {
+  readonly groups: Readonly<Record<Group, { readonly count: number; readonly ticked: number }>>
+  /** Of `differs`, by path. `empty`: nothing stands there today. */
+  readonly changes: readonly {
+    readonly path: string
+    readonly count: number
+    readonly empty: number
+    readonly ticked: number
+  }[]
+  readonly left: number
+  readonly required: readonly RequiredAsked[]
+  readonly many: readonly ManyAsked[]
+  /** Records that will be written. */
+  readonly toWrite: number
+}
+export interface RowView {
+  readonly index: number
+  readonly row: number
+  readonly key: readonly string[]
+  readonly group: Group
+  readonly isTicked: boolean
+  readonly answer: RowAnswer
+  readonly tickedCells: readonly string[]
+}
+export type TickedPart =
+  | { readonly group: Group; readonly path?: string }
+  | { readonly index: number; readonly path?: string }
+export interface NextRequest {
+  readonly text: string
+  readonly rows: number
+}
+export interface WrittenView {
+  readonly written: number
+  readonly unchanged: number
+  /** `version_conflict`: somebody changed the record since it was compared, and nothing of the row was written. */
+  readonly refused: ChunkResponse['refused']
+}
+
+interface Mapped extends PastedColumn {
+  readonly fileColumn: number
+  readonly target: ImportTarget
+}
+/** Rows of a file as they are read with the answers there are. */
+interface Reading {
+  readonly columns: readonly Mapped[]
+  readonly asked: Asked
+  readonly parts: KeyPartsOf
+  readonly texts: readonly ReadonlyMap<string, FileCell>[]
+}
+interface Read {
+  readonly column: Mapped
+  readonly cell: FileCell
+  readonly text: string
+}
+
+const encoder = new TextEncoder()
+const { chunk: MOST } = IMPORT_LIMITS
+/** Room for what stands around the rows of a request. */
+const FRAME_BYTES = 2000
+const isLinked = ({ rule }: PastedColumn): boolean => rule.type === 'link' || rule.type === 'party'
+/** Of a field the file has no column for, which is filled in all the same. */
+const extra = (target: ImportTarget): Mapped => ({
+  ...{ path: target.path, rule: target.rule, key: target.key },
+  ...{ at: -1, fileColumn: -1, target },
+})
+const tickName = (of: string, path = ''): string => `${of} ${path}`
+const textAndPath = (path: string, text: string): string => `${path}\t${foldKey(visible(text))}`
+
+export class SheetWork {
+  readonly #open: typeof openWorkbook
+  #setup: WorkSetup | null = null
+  #book: OpenWorkbook | null = null
+  #targets: readonly ImportTarget[] = []
+  #rows: readonly SheetRow[] = []
+  #data: readonly SheetRow[] = []
+  #width = 0
+  #mapping: ImportMapping | null = null
+  #evidence: readonly PastedRow[] = []
+  #reading: Reading | null = null
+  #answers: (RowAnswer | undefined)[] = []
+  #queue: number[] = []
+  #sent: readonly number[] = []
+  /** What the person ticked, a whole group at once included: of all that is about a cell the last word counts. */
+  #ticks = new Map<string, { readonly isTicked: boolean; readonly turn: number }>()
+  #turn = 0
+  /** How many cells of a row are not written; worked out once. */
+  #leftCounts: (number | undefined)[] = []
+  #fills = new Map<string, FileCell>()
+  #filled = new Map<number, Set<string>>()
+  #chosen = new Map<string, string>()
+  #toWrite: readonly number[] = []
+  #at = 0
+  #writing: readonly number[] = []
+  #written: { written: number; unchanged: number; refused: ChunkResponse['refused'][number][] } = {
+    ...{ written: 0, unchanged: 0, refused: [] },
+  }
+
+  constructor(open: typeof openWorkbook) {
+    this.#open = open
+  }
+
+  // ------------------------------------------------------------------------- the file
+  async openFile(file: Blob, setup: WorkSetup): Promise<OpenedFile> {
+    this.close()
+    this.#setup = setup
+    this.#targets = importTargets(setup.table, setup.entry)
+    this.#book = await this.#open(file)
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))
+    const hash = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    return { sheets: this.#book.sheets, hash }
+  }
+
+  async readSheet(sheet: number, onRows?: (rows: number) => void): Promise<MappingView> {
+    if (this.#book === null) throw new Error('no file is open')
+    const rows: SheetRow[] = []
+    this.#rows = []
+    await this.#book.read(
+      sheet,
+      (more) => {
+        for (const row of more) rows.push(row)
+      },
+      { onProgress: (progress) => onRows?.(progress.rows) },
+    )
+    this.#rows = rows
+    this.#width = rows.reduce((most, { cells }) => Math.max(most, cells.length), 0)
+    return this.setHeading(findHeading(rows, this.#width, this.#targets))
+  }
+
+  close(): void {
+    this.#book?.close()
+    this.#book = null
+  }
+
+  // ------------------------------------------------------------------------- where the columns go
+  setHeading(place: HeadingPlace): MappingView {
+    this.#mapping = mapHeadings(this.#rows, this.#width, place, this.#targets)
+    this.#data = this.#rows.slice(place.first + place.rows)
+    return this.#changed(this.#mapping)
+  }
+  /** `path` null: the column goes nowhere, and the person said so. */
+  setColumn(at: number, path: string | null): MappingView {
+    return this.#changed(sayColumn(this.#map(), at, path, this.#targets))
+  }
+  /** A part of the number that a record may be without: the file does not have it. */
+  setPartMissing(path: string, isMissing: boolean): MappingView {
+    const mapping = this.#map()
+    const others = mapping.notInSheet.filter((one) => one !== path)
+    return this.#changed({ ...mapping, notInSheet: isMissing ? [...others, path] : others })
+  }
+
+  #map(): ImportMapping {
+    if (this.#mapping === null) throw new Error('no sheet is read')
+    return this.#mapping
+  }
+
+  #changed(mapping: ImportMapping): MappingView {
+    this.#mapping = mapping
+    this.#evidence = []
+    this.#reading = null
+    this.#forget()
+    const samples = (at: number): readonly string[] => {
+      const found: string[] = []
+      for (const { cells } of this.#data) {
+        const text = shownText(cells[at])
+        if (text !== '') found.push(text)
+        if (found.length === 3) break
+      }
+      return found
+    }
+    return {
+      ...readyOf(mapping, this.#targets),
+      ...{ place: mapping.place, notInSheet: mapping.notInSheet, dataRows: this.#data.length },
+      isTooLong: this.#data.length > IMPORT_LIMITS.fileRows,
+      hiddenRows: this.#data.filter(({ hidden }) => hidden).length,
+      columns: mapping.headings.map(({ name, above }, at) => ({
+        ...{ at, name, above, path: mapping.mapping[at] ?? null, why: mapping.why[at] ?? null },
+        ...{ isTwice: mapping.twice[at] === true, isSaid: mapping.said[at] === true },
+        samples: samples(at),
+      })),
+    }
+  }
+
+  // ------------------------------------------------------------------------- how the cells are read
+  questions(): QuestionsView {
+    const { questions, isReady } = this.#ask()
+    return { questions, isReady }
+  }
+  answer(question: number, choice: string): QuestionsView {
+    const one = this.#ask().questions[question]
+    if (one === undefined) return this.questions()
+    return this.#answered(withChoice(this.#map().answers, one, choice))
+  }
+  /** Going on is the answer to what is only suggested. */
+  acceptMarked(): QuestionsView {
+    return this.#answered(withMarked(this.#map().answers, this.#ask()))
+  }
+  #answered(answers: ImportMapping['answers']): QuestionsView {
+    this.#mapping = { ...this.#map(), answers }
+    this.#reading = null
+    this.#forget()
+    return this.questions()
+  }
+
+  #context(): WorkSetup {
+    if (this.#setup === null) throw new Error('no file is open')
+    return this.#setup
+  }
+  /** The columns that go somewhere; `at` is their place among one another, not in the file. */
+  #columns(): readonly Mapped[] {
+    const byPath = new Map(this.#targets.map((target) => [target.path, target]))
+    return columnsOf(this.#map().mapping, this.#targets).flatMap((column, at) => {
+      const target = byPath.get(column.path)
+      return target === undefined ? [] : [{ ...column, at, fileColumn: column.at, target }]
+    })
+  }
+  #ask(): Asked {
+    return this.#read().asked
+  }
+  #read(): Reading {
+    if (this.#reading !== null) return this.#reading
+    const all = this.#columns()
+    if (this.#evidence.length === 0) this.#evidence = this.#texts(all)
+    const asked = askedOf(this.#evidence, all, this.#map().answers, this.#context().context)
+    const left = new Set(asked.doubts.columns.map(({ path }) => path))
+    const columns = all.filter(({ path }) => left.has(path))
+    const parts = keyPartsOf(this.#evidence, columns, asked.doubts)
+    this.#reading = { columns, asked, parts, texts: columns.map(() => new Map()) }
+    return this.#reading
+  }
+  #texts(columns: readonly Mapped[]): readonly PastedRow[] {
+    const rows: PastedRow[] = []
+    let before: number | null = null
+    for (const { number, cells } of this.#data) {
+      // An empty row ends what a merged cell of the number holds for.
+      if (before !== null && number > before + 1)
+        rows.push({ row: number - 1, cells: [], isBlank: true })
+      before = number
+      const own = columns.map((column) => evidenceText(cells[column.fileColumn], column))
+      rows.push({ row: number, cells: own, isBlank: false })
+    }
+    return rows
+  }
+
+  /** Every cell of a row that has something in it. */
+  #cells(index: number): readonly Read[] {
+    const { columns, asked, parts, texts } = this.#read()
+    const row = this.#data[index]
+    if (row === undefined) return []
+    const own = parts.get(row.number) ?? {}
+    const { context } = this.#context()
+    const filled = this.#filled.get(index) ?? new Set<string>()
+    const inFile = columns.flatMap((column, i): readonly Read[] => {
+      const { path, fileColumn } = column
+      const part = own[path]
+      const raw: CellValue =
+        part?.isFromAbove === true ? part.text : (row.cells[fileColumn] ?? null)
+      const reading = asked.doubts.readings[path] ?? UNREAD
+      const read = (): FileCell => readFileCell(raw, column, reading, asked.doubts, context)
+      let cell: FileCell
+      if (typeof raw === 'string') {
+        // A file says the same again and again.
+        const known = texts[i]
+        cell = known?.get(raw) ?? read()
+        ;(known as Map<string, FileCell>).set(raw, cell)
+      } else cell = read()
+      if (cell.kind === 'empty') return filled.has(path) ? this.#fill(column) : []
+      return [{ column, cell, text: shownText(raw) }]
+    })
+    if (filled.size === 0) return inFile
+    const outside = this.#targets.filter(
+      ({ path }) => filled.has(path) && !columns.some((column) => column.path === path),
+    )
+    return [...inFile, ...outside.flatMap((target) => this.#fill(extra(target)))]
+  }
+
+  #fill(column: Mapped): readonly Read[] {
+    const cell = this.#fills.get(column.path)
+    if (cell === undefined) return []
+    return [{ column, cell, text: cell.kind === 'lookup' ? cell.text : '' }]
+  }
+
+  // ------------------------------------------------------------------------- the comparison
+  #forget(): void {
+    this.#answers = []
+    this.#leftCounts = []
+    this.#queue = []
+    this.#ticks.clear()
+    this.#fills.clear()
+    this.#filled.clear()
+    this.#chosen.clear()
+    this.#toWrite = []
+  }
+
+  /** From the first row again: also what the person answered before stands no longer in it (`fills` and choices do). */
+  startCompare(): { readonly rows: number } {
+    this.#answers = Array.from({ length: this.#data.length })
+    this.#leftCounts = []
+    this.#ticks.clear()
+    this.#sameNumbers()
+    this.#queue = this.#answers.flatMap((answer, index) => (answer === undefined ? [index] : []))
+    return { rows: this.#queue.length }
+  }
+
+  /** Rows that cannot be found by a number, and those whose number another row has as well. */
+  #sameNumbers(): void {
+    const { parts, columns } = this.#read()
+    const keys = columns.filter(({ key }) => key !== undefined)
+    const byNumber = new Map<string, number[]>()
+    this.#data.forEach(({ number }, index) => {
+      const own = parts.get(number) ?? {}
+      const wrong = keys.filter(({ path }) => own[path]?.code !== undefined).map(({ path }) => path)
+      const unread = wrong.length > 0 ? wrong : this.#wrongParts(index)
+      if (unread.length > 0) {
+        this.#put(index, { is: 'own', code: 'key_text', paths: unread })
+        return
+      }
+      const name = keys.map(({ path }) => foldKey(visible(own[path]?.text ?? ''))).join('\t')
+      const others = byNumber.get(name)
+      if (others === undefined) byNumber.set(name, [index])
+      else others.push(index)
+    })
+    for (const rows of byNumber.values()) this.#oneOf(rows)
+  }
+  #wrongParts(index: number): readonly string[] {
+    return this.#cells(index).flatMap(({ column, cell }) =>
+      column.key !== undefined && cell.kind === 'problem' ? [column.path] : [],
+    )
+  }
+  /** Rows of one record: the first of them where all say the same, and else none. */
+  #oneOf(rows: readonly number[]): void {
+    if (rows.length < 2) return
+    const said = rows.map((index) =>
+      JSON.stringify(
+        this.#cells(index).flatMap(({ column, cell, text }) =>
+          column.key !== undefined
+            ? []
+            : [[column.path, cell.kind === 'value' ? cell.value : visible(text)]],
+        ),
+      ),
+    )
+    const isSame = said.every((one) => one === said[0])
+    rows.forEach((index, i) => {
+      if (isSame && i === 0) return
+      const code = isSame ? 'repeated' : 'key_twice'
+      this.#put(index, { is: 'own', code, paths: [] })
+    })
+  }
+
+  /** The text of the next CompareRequest; null: every row was asked about. `most`: rows. */
+  nextCompare(runId: string | null, most: number): NextRequest | null {
+    const { entry } = this.#context()
+    const rows: string[] = []
+    const sent: number[] = []
+    let [bytes, values] = [FRAME_BYTES, 0]
+    for (const index of this.#queue) {
+      if (sent.length >= Math.min(most, MOST.records)) break
+      const cells: Record<string, unknown> = {}
+      for (const { column, cell, text } of this.#cells(index)) {
+        const { path } = column
+        if (cell.kind === 'lookup') {
+          const id = this.#chosen.get(textAndPath(path, text))
+          cells[path] = id === undefined ? { ref: cell.text } : { value: id }
+        } else if (cell.kind === 'value') cells[path] = { value: cell.value }
+      }
+      const row = JSON.stringify({ row: this.#data[index]?.number, as: null, cells })
+      const [size, count] = [encoder.encode(row).length + 1, Object.keys(cells).length]
+      if (sent.length > 0 && (bytes + size > MOST.bytes || values + count > MOST.values)) break
+      bytes += size
+      values += count
+      rows.push(row)
+      sent.push(index)
+    }
+    if (sent.length === 0) return null
+    this.#sent = sent
+    const head = JSON.stringify({ importId: entry.id, runId, opens: [], standIn: {} })
+    return { text: `${head.slice(0, -1)},"rows":[${rows.join(',')}]}`, rows: sent.length }
+  }
+  /** What the server said of the rows sent last. */
+  compared(answers: readonly CompareAnswer[]): void {
+    const isOwn = this.#sent.every((index, i) => answers[i]?.row === this.#data[index]?.number)
+    if (answers.length !== this.#sent.length || !isOwn)
+      throw new Error('the answer is about other rows')
+    this.#sent.forEach((index, i) => {
+      const answer = answers[i]
+      if (answer !== undefined) this.#put(index, this.#judged(index, answer))
+    })
+    this.#queue = this.#queue.slice(this.#sent.length)
+    this.#sent = []
+  }
+  /** A new record that would be without a field it needs, because what the file has there is not written. */
+  #judged(index: number, answer: CompareAnswer): RowAnswer {
+    const isNew = answer.is === 'new' || answer.is === 'binned'
+    const isEmpty = answer.is === 'refused' && answer.code === 'required'
+    if (!isNew && !isEmpty) return answer
+    const lost = new Set([
+      ...Object.keys(answer.texts),
+      ...answer.many.map(({ path }) => path),
+      ...this.#cells(index).flatMap(({ column, cell }) =>
+        cell.kind === 'problem' ? [column.path] : [],
+      ),
+    ])
+    const paths = this.#targets
+      .filter(({ path, rule, key }) => (rule.required || key !== undefined) && lost.has(path))
+      .map(({ path }) => path)
+    return paths.length === 0 ? answer : { is: 'own', code: 'validation_failed', paths }
+  }
+
+  /** Two rows may be written in two ways and find one record. Asked when every row has its answer. */
+  settle(): ComparedView {
+    const byRecord = new Map<string, number[]>()
+    this.#answers.forEach((answer, index) => {
+      if (answer === undefined || answer.is === 'own' || answer.is === 'refused') return
+      const name = 'id' in answer ? answer.id : this.#newName(index, answer.links)
+      const others = byRecord.get(name)
+      if (others === undefined) byRecord.set(name, [index])
+      else others.push(index)
+    })
+    for (const rows of byRecord.values()) this.#oneOf(rows)
+    return this.view()
+  }
+  #newName(index: number, links: Readonly<Record<string, string>>): string {
+    const texts = this.#cells(index).flatMap(({ column: { key, path }, text }) =>
+      key === undefined ? [] : [`${path} ${links[path] ?? foldKey(visible(text))}`],
+    )
+    return `new ${texts.join('\t')}`
+  }
+
+  view(): ComparedView {
+    const groups = Object.fromEntries(
+      GROUPS.map((group) => [group, { count: 0, ticked: 0 }]),
+    ) as Record<Group, { count: number; ticked: number }>
+    const changes = new Map<string, { count: number; empty: number; ticked: number }>()
+    const required = new Map<string, number>()
+    const many = new Map<string, ManyAsked>()
+    let left = 0
+    this.#answers.forEach((answer, index) => {
+      if (answer === undefined) return
+      const group = groupOf(answer)
+      const isTicked = this.#isTicked(index, group)
+      groups[group].count += 1
+      if (isTicked) groups[group].ticked += 1
+      left += this.#leftCount(index)
+      if (answer.is === 'differs' && group !== 'same') {
+        for (const cell of writable(answer.cells)) {
+          const one = changes.get(cell.path) ?? { count: 0, empty: 0, ticked: 0 }
+          one.count += 1
+          if (cell.wasEmpty) one.empty += 1
+          if (this.#isCellTicked(index, group, cell)) one.ticked += 1
+          changes.set(cell.path, one)
+        }
+      }
+      if (answer.is === 'refused' && answer.code === 'required')
+        for (const { path } of answer.fields) required.set(path, (required.get(path) ?? 0) + 1)
+      for (const one of answer.is === 'own' ? [] : answer.many) {
+        const name = textAndPath(one.path, one.text)
+        many.set(name, { ...one, count: (many.get(name)?.count ?? 0) + 1 })
+      }
+    })
+    return {
+      ...{ groups, left, many: [...many.values()] },
+      changes: [...changes].map(([path, counts]) => ({ path, ...counts })),
+      required: [...required].map(([path, count]) => ({ path, count })),
+      toWrite: GROUPS.reduce((sum, group) => sum + groups[group].ticked, 0),
+    }
+  }
+
+  /** What is written into the empty cells of `path` in new rows. False: the field does not take it. */
+  fillRequired(path: string, text: string): boolean {
+    const { columns, asked } = this.#read()
+    const target = this.#targets.find((one) => one.path === path)
+    if (target === undefined) return false
+    const column = columns.find((one) => one.path === path) ?? extra(target)
+    const reading = asked.doubts.readings[path] ?? UNREAD
+    const cell = readPasted(text, column, reading, { nothing: null }, this.#context().context)
+    if (cell.kind !== 'value' && cell.kind !== 'lookup') return false
+    this.#fills.set(path, cell)
+    this.#again((answer, index) => {
+      const isAsked =
+        answer.is === 'refused' &&
+        answer.code === 'required' &&
+        answer.fields.some((field) => field.path === path)
+      if (isAsked) this.#filled.set(index, new Set([...(this.#filled.get(index) ?? []), path]))
+      return isAsked
+    })
+    return true
+  }
+  /** Which of several records a text means, wherever it stands in the column. */
+  choose(path: string, text: string, id: string): void {
+    const name = textAndPath(path, text)
+    this.#chosen.set(name, id)
+    this.#again(
+      (answer) =>
+        answer.is !== 'own' && answer.many.some((one) => textAndPath(one.path, one.text) === name),
+    )
+  }
+  /** These rows are asked about once more; the others keep their answers. */
+  #again(isMeant: (answer: RowAnswer, index: number) => boolean): void {
+    this.#answers.forEach((answer, index) => {
+      if (answer === undefined || !isMeant(answer, index)) return
+      this.#put(index, undefined)
+      this.#queue.push(index)
+    })
+  }
+
+  // ------------------------------------------------------------------------- what is ticked
+  tick(part: TickedPart, isTicked: boolean): ComparedView {
+    const of = 'index' in part ? String(part.index) : part.group
+    this.#turn += 1
+    this.#ticks.set(tickName(of, part.path), { isTicked, turn: this.#turn })
+    return this.view()
+  }
+  #said(index: number, group: Group, path?: string): boolean | undefined {
+    const names = [String(index), group].flatMap((of) =>
+      path === undefined ? [tickName(of)] : [tickName(of), tickName(of, path)],
+    )
+    return names
+      .flatMap((name) => this.#ticks.get(name) ?? [])
+      .reduce<{ isTicked?: boolean; turn: number }>(
+        (last, one) => (one.turn > last.turn ? one : last),
+        { turn: 0 },
+      ).isTicked
+  }
+  #isCellTicked(index: number, group: Group, cell: Parameters<typeof isTickedAtFirst>[1]): boolean {
+    if (!canBeTicked(group)) return false
+    return this.#said(index, group, cell?.path) ?? isTickedAtFirst(group, cell)
+  }
+  #isTicked(index: number, group: Group): boolean {
+    const answer = this.#answers[index]
+    if (answer === undefined || !canBeTicked(group)) return false
+    if (answer.is === 'differs')
+      return writable(answer.cells).some((cell) => this.#isCellTicked(index, group, cell))
+    return this.#said(index, group) ?? isTickedAtFirst(group)
+  }
+
+  // ------------------------------------------------------------------------- what the page shows
+  /** The rows of a group, a window of them. */
+  list(group: Group, from: number, count: number): readonly RowView[] {
+    const found: RowView[] = []
+    let at = 0
+    for (const [index, answer] of this.#answers.entries()) {
+      if (answer === undefined || groupOf(answer) !== group) continue
+      at += 1
+      if (at <= from) continue
+      if (found.length === count) break
+      const cells = answer.is === 'differs' ? writable(answer.cells) : []
+      const own = this.#read().parts.get(this.#data[index]?.number ?? 0) ?? {}
+      found.push({
+        ...{ index, row: this.#data[index]?.number ?? 0, group, answer },
+        key: Object.values(own).map(({ text }) => text),
+        isTicked: this.#isTicked(index, group),
+        tickedCells: cells
+          .filter((cell) => this.#isCellTicked(index, group, cell))
+          .map(({ path }) => path),
+      })
+    }
+    return found
+  }
+  /** Cells that are not written, a window of them, in the order of the file. */
+  leftCells(from: number, count: number): readonly LeftCell[] {
+    const found: LeftCell[] = []
+    let at = 0
+    for (const index of this.#answers.keys()) {
+      const own = this.#leftCount(index)
+      if (own === 0 || at + own <= from) {
+        at += own
+        continue
+      }
+      for (const one of this.#leftIn(index)) {
+        if (at >= from && found.length < count) found.push(one)
+        at += 1
+      }
+      if (found.length === count) break
+    }
+    return found
+  }
+  #leftCount(index: number): number {
+    const count = this.#leftCounts[index] ?? this.#leftIn(index).length
+    this.#leftCounts[index] = count
+    return count
+  }
+  #put(index: number, answer: RowAnswer | undefined): void {
+    this.#answers[index] = answer
+    this.#leftCounts[index] = undefined
+  }
+  #leftIn(index: number): readonly LeftCell[] {
+    const answer = this.#answers[index]
+    const row = this.#data[index]?.number ?? 0
+    // What the server says of a cell, by its path; it is not told what could not be read here.
+    const said = new Map<string, LeftCode>()
+    if (answer !== undefined && answer.is !== 'own') {
+      const isNew = answer.is === 'new' || answer.is === 'binned'
+      if (answer.is === 'differs') for (const path of answer.locked) said.set(path, 'locked')
+      for (const { path } of answer.kept) said.set(path, 'kept')
+      for (const path of Object.keys(answer.texts)) said.set(path, 'unfit')
+      for (const { path } of answer.many) said.set(path, 'many')
+      if (isNew)
+        for (const { path, only, spot } of this.#targets)
+          if (spot !== null && only === 'update') said.set(path, 'field_read_only')
+    }
+    return this.#cells(index).flatMap(({ column, cell, text }): readonly LeftCell[] => {
+      let code = cell.kind === 'problem' ? cell.code : said.get(column.path)
+      if (code === undefined) return []
+      if (code === 'unfit' && isLinked(column)) code = 'undefined'
+      return [{ row, column: column.fileColumn + 1, path: column.path, code, text }]
+    })
+  }
+
+  // ------------------------------------------------------------------------- the writing
+  startWriting(): { readonly rows: number } {
+    this.#toWrite = this.#answers.flatMap((answer, index) =>
+      answer !== undefined && this.#isTicked(index, groupOf(answer)) ? [index] : [],
+    )
+    this.#at = 0
+    this.#writing = []
+    this.#written = { written: 0, unchanged: 0, refused: [] }
+    return { rows: this.#toWrite.length }
+  }
+  /** The text of the next ChunkRequest: with no row, and the last one, when none is left. */
+  nextChunk(person: string, planned: number, most: number): NextRequest {
+    const rows: string[] = []
+    let [bytes, values, at] = [FRAME_BYTES, 0, this.#at]
+    while (at < this.#toWrite.length && rows.length < Math.min(most, MOST.records)) {
+      const { row, count } = this.#request(this.#toWrite[at] ?? 0)
+      const text = JSON.stringify(row)
+      const size = encoder.encode(text).length + 1
+      if (rows.length > 0 && (bytes + size > MOST.bytes || values + count > MOST.values)) break
+      bytes += size
+      values += count
+      rows.push(text)
+      at += 1
+    }
+    this.#writing = this.#toWrite.slice(this.#at, at)
+    const [who, last] = [JSON.stringify(person), String(at >= this.#toWrite.length)]
+    const text = `{"person":${who},"planned":${String(planned)},"last":${last},"rows":[${rows.join(',')}]}`
+    return { text, rows: rows.length }
+  }
+  chunkWritten({ written, unchanged, refused }: ChunkResponse): WrittenView {
+    this.#at += this.#writing.length
+    this.#writing = []
+    this.#written.written += written.length
+    this.#written.unchanged += unchanged.length
+    this.#written.refused.push(...refused)
+    return this.#written
+  }
+
+  #request(index: number): { readonly row: object; readonly count: number } {
+    const answer = this.#answers[index]
+    const { recordType } = this.#context().table
+    const row = this.#data[index]?.number ?? 0
+    const byPath = new Map(this.#targets.map((target) => [target.path, target]))
+    const spotValue = (path: string, value: Value, isNew: boolean): readonly SpotValue[] => {
+      const { spot = null, heading } = byPath.get(path) ?? {}
+      if (spot === null) return []
+      const isList = spot.link === true && spot.many === true && spot.slot === undefined
+      const edit = { add: [value].flat().map(String), remove: [] }
+      return [
+        {
+          ...{ spot, value },
+          ...(heading === null || heading === undefined ? {} : { heading }),
+          // Links that stand there stay: the file adds its own.
+          ...(isList && !isNew ? { edit } : {}),
+        },
+      ]
+    }
+    if (answer?.is === 'differs') {
+      const cells = writable(answer.cells)
+        .filter((cell) => this.#isCellTicked(index, groupOf(answer), cell))
+        .flatMap(({ path, next }) => spotValue(path, next.value as Value, false))
+      const { id, version } = answer
+      const changes = changesOf(cells)
+      return {
+        row: { op: 'update', id, type: recordType, version, row, changes },
+        count: cells.length,
+      }
+    }
+    if (answer?.is !== 'new' && answer?.is !== 'binned')
+      throw new Error('the row is not to be written')
+    const { links, texts } = answer
+    const cells = this.#cells(index).flatMap(({ column: { path, target }, cell, text }) => {
+      if (target.only === 'update' || Object.hasOwn(texts, path)) return []
+      if (cell.kind === 'value') return spotValue(path, cell.value, true)
+      const id =
+        cell.kind === 'lookup'
+          ? (links[path] ?? this.#chosen.get(textAndPath(path, text)))
+          : undefined
+      return id === undefined ? [] : spotValue(path, id, true)
+    })
+    const values = changesOf(cells)
+    const id = crypto.randomUUID()
+    return { row: { op: 'create', id, type: recordType, row, values }, count: cells.length }
+  }
+}
