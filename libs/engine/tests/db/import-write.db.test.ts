@@ -204,6 +204,30 @@ it('writes for a subcontractor only what is theirs, opens nothing and gives no l
   expect((await up.crates()).map(({ data }) => data['words'])).toEqual(['mine', undefined])
 })
 
+it('leaves the upload of a narrow role as it is beside a wide one that imports nothing', async () => {
+  const run = await up.open(boss)
+  const [ours, theirs] = [fresh(1, { owner: at.us }), fresh(2, { owner: at.them })]
+  await up.send(boss, run, 1, [ours, theirs])
+  // the wide one does everything the narrow one does, but for the import
+  const both = await db.person(at, ['near_loader', 'half_write'], at.us)
+  const own = await up.open(both)
+  const sent = await up.send(both, own, 1, [
+    next(ours.id, 1, { words: 'mine' }, 1),
+    next(theirs.id, 1, { words: 'not mine' }, 2),
+    fresh(3, { owner: at.us }),
+  ])
+  expect(sent).toMatchObject({
+    response: {
+      written: [{ id: ours.id }],
+      refused: [{ row: 2, code: 'forbidden' }, { code: 'no_create' }],
+    },
+  })
+  expect((await up.crates()).map(({ data }) => data['words'])).toEqual(['mine', undefined])
+  // by hand the wide role writes there all the same
+  expect((await up.edit(both, theirs.id, { words: 'by hand' })).outcome).toBe('written')
+  expect(await brokenAfter(db, at)).toEqual([])
+})
+
 it('needs one role that imports and writes: two halves are no whole', async () => {
   const halves = await db.person(at, ['half_import', 'half_write'])
   await expect(up.open(halves)).rejects.toThrow('forbidden')

@@ -3,8 +3,14 @@
 import { describe, expect, it } from 'vitest'
 import type { JsonObject } from '@qualitek/definition'
 import type { FixtureOp } from '@qualitek/definition/testing'
-import { compileAccess, compileRecords, effectiveAccess, viewDefinition } from '../src/index.ts'
-import type { ViewDefinition } from '../src/index.ts'
+import {
+  compileAccess,
+  compileRecords,
+  effectiveAccess,
+  importingAccess,
+  viewDefinition,
+} from '../src/index.ts'
+import type { Permit, ViewDefinition } from '../src/index.ts'
 import { ENTRY, jointsOf, RECORDS, withJoints } from './entry-fixture.ts'
 import { change, person, readRealDefinition, role } from './support.ts'
 import { named } from './view-fixture.ts'
@@ -150,6 +156,46 @@ describe('the ready packages', () => {
     expect(imports && [imports.rights.canCreate, imports.rights.canUpdate]).toEqual(rights)
     // every heading of today is a column of the table
     expect(imports?.others ?? []).toEqual([])
+  })
+
+  // no role takes away what another gives (decision 0014 §2), and none widens what another imports
+  it('give two roles together what each of them uploads alone', () => {
+    const types = [...compiled.types.keys()]
+    const permits = (type: string, action: 'create' | 'update', roles: string[]): Permit[] => [
+      ...(importingAccess(effectiveAccess(compiled, person(roles)), type).record(type, action)
+        ?.permits ?? []),
+    ]
+    const within = (wide: Permit, one: Permit): boolean =>
+      (wide.reach === 'all' || wide.role === one.role) &&
+      [...one.writable].every((path) => wide.writable.has(path)) &&
+      [...one.visible].every((path) => wide.visible.has(path))
+    const ids = [...compiled.roles.keys()].sort()
+    const pairs = ids.flatMap((a, i) => ids.slice(i + 1).map((b) => [a, b]))
+    expect(pairs).toHaveLength(55)
+    let compared = 0
+    for (const pair of pairs)
+      for (const type of types)
+        for (const action of ['create', 'update'] as const) {
+          const alone = pair.flatMap((id) => permits(type, action, [id]))
+          const both = permits(type, action, pair)
+          const at = `${pair.join(' + ')}: ${action} ${type}`
+          expect(
+            alone.filter((one) => !both.some((wide) => within(wide, one))),
+            `lost by ${at}`,
+          ).toEqual([])
+          for (const one of both) expect(alone, `more by ${at}`).toContainEqual(one)
+          compared += alone.length
+        }
+    expect(compared).toBeGreaterThan(100)
+  })
+
+  it.each([
+    ['project_manager', 'welding_engineer', true],
+    ['subcon_quality', 'qc_inspector', false],
+    ['subcon_quality', 'welding_engineer', false],
+  ])('let %s who is also %s change welds by a file', (one, other, canCreate) => {
+    const imports = told('weld_log_grid', one, other)
+    expect(imports?.rights).toEqual({ canCreate, canUpdate: true })
   })
 
   it('say which entry sends its records on and which one the program numbers', () => {

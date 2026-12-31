@@ -113,6 +113,14 @@ export interface Access {
   /** Null when not permitted, also for a record type that does not exist. Asked again, the same object. */
   readonly record: <A extends RecordAction>(type: string, action: A) => RecordGrant<A> | null
   /**
+   * What an upload may write (decision 0034, contract §2, rule 1): `record` of only the roles that may import the type
+   * as well, each as wide as it is alone. Asked by importingAccess, and by nobody else.
+   */
+  readonly importing: (
+    type: string,
+    action: 'create' | 'update',
+  ) => RecordGrant<'create' | 'update'> | null
+  /**
    * For a step, a state or a party point of the workflow of a record type (decision 0020 §7): one permit for every role
    * that reads the type, on the records that are its own work, whether or not it has `update`. The ownership of the
    * account gives none. Null when no role reads the type or none of them has work in it.
