@@ -209,14 +209,14 @@ Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 
 - [x] **F8** Adı değişen ya da kaldırılan şablonla açılmış projenin tanımı değişmez; kaldırılan satır tabloda durur, silinemez. (A)
 - [x] **F9** Aynı ad, 21. canlı ve 101. toplam şablon kendi koduyla reddedilir; aynı anda gelen iki kaydetme sınırı aşamaz ve aynı adı iki kez alamaz. (A)
 - [x] **F10** Kaydetme ve uygulama aynı kimlikle yinelenince ikinci satır oluşmaz. Şablon yamasının kimliğiyle paket kurulumu `conflict` alır. Uygulamanın cevabı kaybolup şablon kaldırıldıktan sonra yinelenen istek de 200 alır. (A)
-- [ ] **F11** Doğrulayıcıdan geçmeyen, yönetici rolü olmayan ya da çok büyük şablon ne kaydedilir ne uygulanır; proje tanımsız kalır ve neden söylenir. (A, B) (sunucu bölümü yazıldı)
+- [x] **F11** Doğrulayıcıdan geçmeyen, yönetici rolü olmayan ya da çok büyük şablon ne kaydedilir ne uygulanır; proje tanımsız kalır ve neden söylenir. (A, B)
 - [x] **F12** Uygulama tek işlemdir, bir kurulum hakkı düşer ve "Kurulumu geri al" ile döner; sonra paket ya da şablon yeniden seçilebilir. Paket kurulumunun bugünkü testleri değişmeden geçer. (A)
 - [x] **F13** Kaldırılmış sütunu olan projeden açılan projede arşiv listesi açılır, sütun geri getirilir, bu geri alınır; şablonsuz projede yaması eksik sütun bugünkü gibi hatadır. (A)
 - [x] **F14** Kaynak deneme projesi kalıcı silinince şablon kalır ve uygulanır. §6'nın öteki satırları kendi koduyla sınanır. (A)
 - [x] **F15** Uygularken kaldırma, kaydederken rol alma ve aynı projeye iki uygulama yarışlarında yarım sonuç ve kilitlenme olmaz. (A)
 - [x] **F16** Şablonu olmayan hesapta yeni proje formu ve kurulum sayfası bugünküyle aynıdır. (B)
-- [ ] **F17** Şablonla açma yarıda kalırsa proje durur, "Kurulum bekliyor" sayfası nedeni ve şablonu seçili gösterir, yeniden deneme ikinci proje açmaz. (B)
-- [ ] **F18** Kart ve düğme yalnız yapabilene çizilir; her metin iki dildedir; pencere ve seçim klavyeyle kullanılır, 375 pikselde taşmaz. (B)
+- [x] **F17** Şablonla açma yarıda kalırsa proje durur, "Kurulum bekliyor" sayfası nedeni ve şablonu seçili gösterir, yeniden deneme ikinci proje açmaz. (B)
+- [x] **F18** Kart ve düğme yalnız yapabilene çizilir; her metin iki dildedir; pencere ve seçim klavyeyle kullanılır, 375 pikselde taşmaz. (B)
 - [ ] **F19** Üç hazır paket büyüklüğünde bir şablonla kurulum (hem ilk hesap hem bellekten) ortanca 500 ms'nin altındadır; "Proje ayarları" 1 saniye hedefini tutar (karar 0009). (A, B) (kurulum süresi ölçüldü, `speed.db.test.ts`)
 
 **Ek sınamalar (denetimden):** projesi geri açılan yönetici listeyi yeniden görür; taraf isteyen rolü tarafsız taşıyan yönetici göremez; beşinci hak şablonla kullanılınca altıncı reddedilir; eski sunucu yeni göçle paket kurar.
