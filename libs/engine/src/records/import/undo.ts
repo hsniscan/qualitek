@@ -15,7 +15,7 @@ import { restarting } from '../write/restart.ts'
 import { clockIn } from '../write/write-records.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { UndoCheckRequest, UndoCheckResponse, UndoRequest, UndoResponse } from './contract.ts'
-import { findRun, moveRun, seesRun, takeRun, viewOfRun } from './run.ts'
+import { findRun, mayUndoRun, moveRun, seesRun, takeRun, viewOfRun } from './run.ts'
 import type { StoredRun } from './run.ts'
 
 type Refused = 'person_changed' | 'not_found' | 'forbidden' | 'already_undone'
@@ -132,6 +132,7 @@ export async function checkUndoRun(
   if (person !== writer.userId) return { outcome: 'person_changed' }
   const run = await findRun(tx, writer.at, id)
   if (run === null || !(await seesRun(tx, writer, run))) return { outcome: 'not_found' }
+  if (!mayUndoRun(writer, run)) return { outcome: 'forbidden' }
   if (run.status === 'undone') return { outcome: 'already_undone' }
   if (run.operationId === null)
     return { outcome: 'checked', response: { ok: true, next: null, changedSince: 0 } }
@@ -176,7 +177,7 @@ async function writeUndone(
      where c.run_id = ${run.id}::uuid and c.part = ${part} and ${inProject('c', at)}`.execute(tx)
 }
 
-/** What a part that wrote nothing cannot say: whether the person may undo any of it. */
+/** What a part that wrote nothing cannot say: whether the person may undo the last one that did. */
 async function mayBegin(
   tx: ScopedDb,
   writer: RecordWriter,
@@ -185,7 +186,7 @@ async function mayBegin(
 ): Promise<boolean> {
   const [next] = await partsBefore(tx, writer, run.id, { before: null, limit: 1 })
   const what = next === undefined ? null : toUndo(run, next, own)
-  return what === null ? run.by === writer.userId : mayUndoChanges(tx, writer, what)
+  return what === null || mayUndoChanges(tx, writer, what)
 }
 
 async function undoPart(
@@ -236,6 +237,9 @@ export function undoRun(
       const response = { part, replayed, reverted, skipped, run: viewOfRun(writer, now) }
       return { outcome: 'undone', response }
     }
+    // before anything else, an answer that is given again included; who sees none of it is not told that there is one
+    if (!mayUndoRun(writer, run))
+      return { outcome: (await seesRun(tx, writer, run)) ? 'forbidden' : 'not_found' }
     const one = part === 0 ? null : await partOf(tx, writer, id, part)
     // asked for first: the answer that was lost may be the one that ended it
     if (one?.undoneBy === userId && one.undoReply !== null) return answer(true, one.undoReply)

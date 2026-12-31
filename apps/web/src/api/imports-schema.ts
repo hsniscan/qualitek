@@ -8,7 +8,7 @@ const text = z.string()
 const orNull = z.nullable(text)
 const byPath = z.record(text, text)
 
-/** Refusals of a whole request that only an upload has. */
+/** Refusals of a whole request of an upload; the others are those of every request that writes records. */
 export const IMPORT_CODES = [
   'run_taken',
   'chunk_taken',
@@ -16,6 +16,7 @@ export const IMPORT_CODES = [
   'not_resumable',
   'party_changed',
   'already_undone',
+  'id_taken',
 ] as const
 
 /** Why a row is not written. */
@@ -42,18 +43,22 @@ export const IMPORT_ROW_CODES = [
   'closed',
 ] as const
 
+/** Null, all of them together: the person is neither told the name of the file nor may undo the upload. */
+const told = z.nullable(count)
+
 export const importRunSchema = z.object({
   id: text,
   type: text,
   status: z.enum(['writing', 'done', 'stopped', 'undoing', 'undone']),
   isStale: z.boolean(),
-  lastPart: count,
-  nextUndo: z.nullable(count),
-  planned: count,
-  opened: count,
-  changed: count,
-  refused: count,
-  texts: count,
+  lastPart: told,
+  /** Null also when there is no part to undo any more. */
+  nextUndo: told,
+  planned: told,
+  opened: told,
+  changed: told,
+  refused: told,
+  texts: told,
   fileName: orNull,
   fileHash: orNull,
   canResume: z.boolean(),

@@ -84,6 +84,22 @@ export const brokenAfter = async (
 ): Promise<readonly string[]> =>
   (await brokenRules(db.owner, at, MODELS)).filter((one) => !/: version \d+ after \d+$/.test(one))
 
+/** The project goes by another version from now on; the same document unless one is given. */
+export async function newVersion(
+  db: WriteDatabase,
+  at: WriteProject,
+  document: JsonObject | null = null,
+): Promise<void> {
+  await db.owner.query(
+    `with v as (insert into definition_version (account_id, project_id, version_no, schema_version, document, source,
+                                                created_by, parent_id)
+       select account_id, project_id, 2, schema_version, coalesce($3::jsonb, document), source, created_by, id
+         from definition_version where id = $1 returning id)
+     update project set current_definition_id = (select id from v) where id = $2`,
+    [at.versionId, at.projectId, document === null ? null : JSON.stringify(document)],
+  )
+}
+
 export const openImportDatabase = (): Promise<WriteDatabase> => openWriteDatabase(IMPORT_DEFINITION)
 
 export const fresh = (row: number, values: object, id: string = randomUUID()): ImportRow => ({

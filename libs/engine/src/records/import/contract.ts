@@ -30,20 +30,24 @@ export interface ImportRunView {
   readonly status: RunStatus
   /** Being written or undone, and no part came for `staleAfterMs`, by the clock of the server. */
   readonly isStale: boolean
-  /** 0: no part yet. */
-  readonly lastPart: number
-  /** The last part that is not undone; null: there is none. */
+  /**
+   * This and every number below: null for who is neither told the name of the file nor may undo the upload, all of them
+   * together. 0: no part yet.
+   */
+  readonly lastPart: number | null
+  /** The last part that is not undone; null also when there is none. */
   readonly nextUndo: number | null
-  readonly planned: number
-  readonly opened: number
-  readonly changed: number
-  readonly refused: number
-  readonly texts: number
+  readonly planned: number | null
+  readonly opened: number | null
+  readonly changed: number | null
+  readonly refused: number | null
+  readonly texts: number | null
   /** Null for everybody but who uploads and those who may import records of every company. */
   readonly fileName: string | null
   /** Only for who uploads. */
   readonly fileHash: string | null
   readonly canResume: boolean
+  /** Not undone, and theirs or of a type they may change (and delete, when it opened any) for every company. */
   readonly canUndo: boolean
 }
 
@@ -168,6 +172,8 @@ export const IMPORT_CODES = [
   /** Who uploads belongs to another company by now. */
   'party_changed',
   'already_undone',
+  /** A record that is to be opened is there already: nothing of the part is written. */
+  'id_taken',
 ] as const
 export type ImportCode = (typeof IMPORT_CODES)[number]
 

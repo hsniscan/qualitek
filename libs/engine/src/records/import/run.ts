@@ -8,7 +8,7 @@ import { importingAccess } from '../../access/import-rights.ts'
 import { findOperation } from '../../access/operation-list.ts'
 import { inProject } from '../../access/sql-parts.ts'
 import type { InProject } from '../../access/sql-parts.ts'
-import type { Access } from '../../access/types.ts'
+import type { Access, RecordAction } from '../../access/types.ts'
 import { IMPORT_LIMITS } from '../model/import-limits.ts'
 import type { RecordReader } from '../read/load.ts'
 import { restarting } from '../write/restart.ts'
@@ -91,31 +91,47 @@ export interface RunViewer {
   readonly userId: string
 }
 
-/** Whether nothing the roles say speaks against undoing it; every record is asked when it is undone. */
-function mayUndoSome({ access, userId }: RunViewer, run: StoredRun): boolean {
-  const { type, by, opened, changed } = run
-  const opens = by === userId && access.record(type, 'create') !== null
-  return (
-    (opened === 0 || opens || access.record(type, 'delete') !== null) &&
-    (changed === 0 || access.record(type, 'update') !== null)
-  )
-}
+const ofEveryCompany = ({ access }: RunViewer, type: string, action: RecordAction): boolean =>
+  access.record(type, action)?.permits.some(({ reach }) => reach === 'all') === true
+
+/**
+ * Who may undo an upload at all: whoever uploads, and who may change (and, when it opened any, delete) the records of
+ * every company. The one place that says so: undoing ends an upload for good, so it is not for who sees only a part of
+ * it. Every record is asked for as well when it is undone.
+ */
+export const mayUndoRun = (viewer: RunViewer, { by, type, opened }: StoredRun): boolean =>
+  by === viewer.userId ||
+  (ofEveryCompany(viewer, type, 'update') &&
+    (opened === 0 || ofEveryCompany(viewer, type, 'delete')))
 
 /** Whoever may import records of every company is told what a file is called: the name may be that of a company. */
-const seesFileName = ({ access }: RunViewer, type: string): boolean =>
-  access.record(type, 'import')?.permits.some(({ reach }) => reach === 'all') === true
+const seesFileName = (viewer: RunViewer, { by, type }: StoredRun): boolean =>
+  by === viewer.userId || ofEveryCompany(viewer, type, 'import')
+
+/** They count records of other companies too: only for who is told the name of the file or may undo it. */
+type RunNumbers = Pick<
+  ImportRunView,
+  'planned' | 'opened' | 'changed' | 'refused' | 'texts' | 'lastPart' | 'nextUndo'
+>
+const NO_NUMBERS: RunNumbers = {
+  ...{ planned: null, opened: null, changed: null, refused: null, texts: null },
+  ...{ lastPart: null, nextUndo: null },
+}
 
 export function viewOfRun(viewer: RunViewer, run: StoredRun): ImportRunView {
   const { id, type, status, lastPart, nextUndo } = run
   const { planned, opened, changed, refused, texts } = run
   const isOwn = run.by === viewer.userId
+  const [seesName, mayUndo] = [seesFileName(viewer, run), mayUndoRun(viewer, run)]
+  const numbers = { planned, opened, changed, refused, texts, lastPart, nextUndo }
   return {
-    ...{ id, type, status, lastPart, nextUndo, planned, opened, changed, refused, texts },
+    ...{ id, type, status },
+    ...(seesName || mayUndo ? numbers : NO_NUMBERS),
     isStale: run.isLate && (status === 'writing' || status === 'undoing'),
-    fileName: isOwn || seesFileName(viewer, type) ? run.fileName : null,
+    fileName: seesName ? run.fileName : null,
     fileHash: isOwn ? run.fileHash : null,
     canResume: isOwn && status === 'writing',
-    canUndo: status !== 'undone' && mayUndoSome(viewer, run),
+    canUndo: status !== 'undone' && mayUndo,
   }
 }
 
