@@ -290,7 +290,7 @@ Aynı dalgada iki parça aynı dosyaya yazmaz. Yollar `libs/engine/src/` altınd
 | İmza | Yazan | Çağıran, o güne kadar |
 | --- | --- | --- |
 | `ImportingAccess = (access, type) => Access` | 8-1b | 8-1c; o güne kadar `access`i olduğu gibi kullanır, rota **birleşmeden önce** bağlanır |
-| `ImportRunsOf = (tx, reader, operationIds) => Promise<ReadonlyMap<string, ImportRunView>>`, anahtar `operation.id` | 8-1b | 8-1d; işlem satırı `import: null` taşır |
+| `ImportRunsOf = (tx, reader, operationIds) => Promise<ReadonlyMap<string, ImportRunView>>`, anahtar `operation.id` | 8-1b | 8-1d; bağlandı (`import-operations.db.test.ts`) |
 | `MayReplace = (access, type, path) => boolean`: kişi bu alandaki **dolu** değeri onaysız değiştirebilir mi (`replace_by`) | 8-1f | 8-1c; o güne kadar hep evet |
 | `mayHoldText`, `textPlace` | 8-1s | 8-1c, 8-1f |
 
