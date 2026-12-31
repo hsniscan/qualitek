@@ -15,8 +15,11 @@ import {
 } from '../routing/routing.ts'
 import { LoadError, PageHeader, Placeholder } from '../ui/parts.tsx'
 import { FORM_TIMING, useFormId } from './form-support.ts'
-import { checkPackages, effectiveSelection, packagesToSend } from './package-selection.ts'
-import { PackagePicker } from './PackagePicker.tsx'
+import type { AccountTemplate } from '../api/templates-client.ts'
+import type { LoadedStore } from '../people/use-loaded.ts'
+import { StartPicker } from '../templates/StartPicker.tsx'
+import { checkPlan, sendPlan, type StartPlan } from '../templates/start-plan.ts'
+import { useAccountTemplates, useStartChoice } from '../templates/use-start-choice.ts'
 import { browserTimeZone, TimeZoneField, timeZoneOptions } from './TimeZoneField.tsx'
 import { useAccount } from './use-account.ts'
 import type { AccountsStore } from './use-accounts.ts'
@@ -24,7 +27,7 @@ import { useCatalog, type Catalog } from './use-packages.ts'
 import type { Arrival, InstallAttempt } from './use-setup.ts'
 import { checkProject, codeToSend, normaliseCode } from './validation.ts'
 
-const ORDER: readonly FormField[] = ['name', 'code', 'timezone', 'packages']
+const ORDER: readonly FormField[] = ['name', 'code', 'timezone', 'packages', 'templateId']
 const FORM_ID = 'project-new'
 const WORDING: ErrorWording = { limit_reached: 'project_limit_reached' }
 
@@ -58,10 +61,11 @@ export function NewProjectPage(props: NewProjectPageProps): ReactElement {
   const account = useAccount(store, accountId)
   // Asked for next to the accounts, not after them, so the form does not wait twice.
   const catalog = useCatalog(client, true)
+  const templates = useAccountTemplates(client, accountId, true)
 
   let body: ReactElement
   if (account?.canCreateProject === true) {
-    body = <NewProjectForm {...props} account={account} catalog={catalog} />
+    body = <NewProjectForm {...props} account={account} catalog={catalog} templates={templates} />
   } else if (state.kind === 'ready') {
     body = <CreateBlocked t={t} />
   } else if (state.kind === 'error') {
@@ -78,14 +82,16 @@ export function NewProjectPage(props: NewProjectPageProps): ReactElement {
   )
 }
 
-const submitKey = (pending: boolean, installing: boolean): MessageKey => {
+const submitKey = (pending: boolean, installing: boolean, isTemplate: boolean): MessageKey => {
   if (!pending) return 'project_create_submit'
+  if (installing && isTemplate) return 'template_applying'
   return installing ? 'install_pending' : 'project_create_pending'
 }
 
 interface NewProjectFormProps extends NewProjectPageProps {
   readonly account: Account
   readonly catalog: Catalog
+  readonly templates: LoadedStore<readonly AccountTemplate[]>
 }
 
 /** What the two requests led to: a project, and the installation that did not go with it. */
@@ -101,6 +107,7 @@ function NewProjectForm({
   store,
   account,
   catalog,
+  templates,
   cancelTo,
   onArrive,
 }: NewProjectFormProps): ReactElement {
@@ -111,7 +118,7 @@ function NewProjectForm({
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [timezone, setTimezone] = useState(ownZone)
-  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null)
+  const choice = useStartChoice(catalog, templates, null)
   const [installing, setInstalling] = useState(false)
   const form = useAuthForm(ORDER, FORM_TIMING)
   const { offered } = catalog
@@ -125,35 +132,35 @@ function NewProjectForm({
     }
   }, [])
 
-  /** Two requests (decision 0012, section 2): the project, then its packages. */
-  const create = async (packages: readonly string[]): Promise<ApiResult<Created>> => {
+  /** Two requests (decision 0012, section 2): the project, then what it starts with. */
+  const create = async (plan: StartPlan): Promise<ApiResult<Created>> => {
     const input = { id, name, code: codeToSend(code), timezone: timezone.trim() }
     const project = await client.createProject(account.id, input)
     if (!project.ok) return project
     setInstalling(true)
     const projectId = project.data.id
-    const installed = await client.install(projectId, { id: installId, packages })
+    const installed = await sendPlan(client, projectId, installId, plan)
     // The person left while this ran: the list they went to does not have the project yet.
     if (!onScreen.current) invalidate()
     const attempt = installed.ok
       ? null
-      : { projectId, id: installId, packages, offered, error: installed.error }
+      : { projectId, id: installId, plan, offered, error: installed.error }
     return { ok: true, data: { projectId, attempt } }
   }
 
   const onSubmit = (): void => {
-    if (offered.length === 0) return
+    if (!choice.isReady) return
     setCode(normaliseCode(code))
-    const packages = packagesToSend(offered, effectiveSelection(offered, selected))
+    const { plan } = choice
     void form.run(
-      [...checkProject({ name, code, timezone }), ...checkPackages(packages)],
-      () => create(packages),
+      [...checkProject({ name, code, timezone }), ...checkPlan(plan)],
+      () => create(plan),
       ({ projectId, attempt }) => {
         // The project is there either way; its page shows why the packages are not. The form is no
         // step to come back to: sent again, it would open a second project.
         invalidate()
         if (attempt === null) {
-          onArrive({ kind: 'installed', projectId })
+          onArrive({ kind: 'installed', projectId, fromTemplate: plan.kind === 'template' })
           moveOn(projectSettingsPath(projectId))
         } else {
           onArrive({ kind: 'installFailed', projectId, attempt })
@@ -215,27 +222,14 @@ function NewProjectForm({
           spellCheck={false}
         />
         <TimeZoneField {...fieldProps('timezone', setTimezone)} value={timezone} options={zones} />
-        <PackagePicker
-          t={t}
-          locale={locale}
-          formId={FORM_ID}
-          catalog={catalog}
-          selected={selected}
-          onSelected={(next) => {
-            setSelected(next)
-            form.clearField('packages')
-          }}
-          rule={form.fieldRules.packages}
-          invalid={form.invalid.has('packages')}
-          inputRef={form.fieldRef}
-        />
+        <StartPicker t={t} locale={locale} formId={FORM_ID} form={form} choice={choice} />
         <div className="form-actions">
           <button
             type="submit"
             className="button-primary button-link"
-            disabled={form.pending || offered.length === 0}
+            disabled={form.pending || !choice.isReady}
           >
-            {t(submitKey(form.pending, installing))}
+            {t(submitKey(form.pending, installing, choice.kind === 'template'))}
           </button>
           <a href={cancelTo} onClick={followLink}>
             {t('cancel')}

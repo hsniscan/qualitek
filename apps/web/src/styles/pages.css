@@ -301,3 +301,53 @@
     border-color: Highlight;
   }
 }
+
+/* ---- Templates of a company account ---- */
+.package-option input[type='radio'] {
+  border-radius: 50%;
+}
+
+.template-field {
+  margin-bottom: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.template-field > .field {
+  margin-bottom: 0;
+}
+
+.templates-placeholder {
+  min-height: 116px;
+}
+
+.account-templates-placeholder {
+  min-height: 132px;
+}
+
+.template-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-top: var(--line);
+}
+
+.template-row > .item-row-text {
+  flex: 1 1 260px;
+}
+
+/* The words of a quiet button line up with the edge of the card. */
+.template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 calc(-1 * var(--space-3));
+}
+
+@media (width < 600px) {
+  .template-row {
+    padding-right: var(--space-4);
+    padding-left: var(--space-4);
+  }
+}

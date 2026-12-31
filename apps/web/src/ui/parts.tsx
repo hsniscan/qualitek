@@ -82,14 +82,16 @@ export function Placeholder({
 export interface LoadErrorProps {
   readonly t: Translate
   readonly error: ApiError
+  /** What could not be read, where the page shows more than that; instead of the reason. */
+  readonly text?: string
   readonly onRetry: () => void
 }
 
-export function LoadError({ t, error, onRetry }: LoadErrorProps): ReactElement {
+export function LoadError({ t, error, text, onRetry }: LoadErrorProps): ReactElement {
   return (
     <div className="load-error">
       <div role="alert" className="alert">
-        {errorText(t, error)}
+        {text ?? errorText(t, error)}
       </div>
       <button
         type="button"

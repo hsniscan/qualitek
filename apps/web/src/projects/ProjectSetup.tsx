@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement } from 'react'
+import { useEffect, useRef, type ReactElement } from 'react'
 import type { InstallState } from '../api/install-client.ts'
 import type { ProjectsClient, ProjectView } from '../api/projects-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
@@ -10,9 +10,14 @@ import { LinkButton } from '../ui/parts.tsx'
 import { IconTile, ItemRow, RowList } from '../ui/rows.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
 import { installErrorLines, packageLabel, packageNames } from './install-text.ts'
-import { effectiveSelection, packagesToSend } from './package-selection.ts'
-import { PackagePicker } from './PackagePicker.tsx'
-import { useCatalog, type Catalog } from './use-packages.ts'
+import { StartPicker } from '../templates/StartPicker.tsx'
+import type { StartPlan } from '../templates/start-plan.ts'
+import {
+  useAccountTemplates,
+  useStartChoice,
+  type StartChoice,
+} from '../templates/use-start-choice.ts'
+import { useCatalog } from './use-packages.ts'
 import type { InstallAttempt, Setup } from './use-setup.ts'
 
 const FORM_ID = 'project-setup'
@@ -46,7 +51,16 @@ export function ProjectSetup(props: ProjectSetupProps): ReactElement {
   const waiting = project.setupPending
   const left = project.remainingInstalls
   const canChoose = waiting && owner && project.status === 'active' && left > 0
-  const catalog = useCatalog(client, canChoose && chooseAt === undefined)
+  const choosesHere = canChoose && chooseAt === undefined
+  const catalog = useCatalog(client, choosesHere)
+  const templates = useAccountTemplates(client, project.accountId, choosesHere)
+  const choice = useStartChoice(catalog, templates, attempt?.plan ?? null)
+  // Removed since the list was read. After a failure from the page before, it is read on arrival anyway.
+  const gone = form.error?.code === 'template_gone' && form.error !== setup.openedWith
+  const { refresh: renewTemplates } = templates
+  useEffect(() => {
+    if (gone) void renewTemplates({ keep: true })
+  }, [gone, form.error, renewTemplates])
 
   // The form this came from knew the packages already: no ids on screen while the list loads.
   const names = packageNames([...(attempt?.offered ?? []), ...catalog.offered], locale)
@@ -58,12 +72,14 @@ export function ProjectSetup(props: ProjectSetupProps): ReactElement {
   // Coming from the new project form: say first that the project itself is there.
   const afterCreate = waiting && form.error !== null && form.error === setup.openedWith
 
+  const failedKey =
+    attempt?.plan.kind === 'template'
+      ? 'template_failed_after_create'
+      : 'install_failed_after_create'
+
   return (
     <>
-      <AlertBox
-        lines={afterCreate ? [t('install_failed_after_create'), ...lines] : lines}
-        alertRef={form.alertRef}
-      />
+      <AlertBox lines={afterCreate ? [t(failedKey), ...lines] : lines} alertRef={form.alertRef} />
       {waiting ? (
         <SectionCard
           className="notice"
@@ -88,9 +104,8 @@ export function ProjectSetup(props: ProjectSetupProps): ReactElement {
               t={t}
               locale={locale}
               form={form}
-              catalog={catalog}
+              choice={choice}
               left={left}
-              initial={attempt?.packages ?? null}
               onInstall={setup.install}
             />
           ) : (
@@ -139,58 +154,44 @@ interface InstallFormProps {
   readonly t: Translate
   readonly locale: Locale
   readonly form: AuthForm
-  readonly catalog: Catalog
+  readonly choice: StartChoice
   readonly left: number
-  /** The packages chosen in the new project form, when its installation failed. */
-  readonly initial: readonly string[] | null
-  readonly onInstall: (packages: readonly string[]) => void
+  readonly onInstall: (plan: StartPlan) => void
+}
+
+const submitKey = (pending: boolean, isTemplate: boolean): MessageKey => {
+  if (isTemplate) return pending ? 'template_applying' : 'template_apply'
+  return pending ? 'install_pending' : 'install_submit'
 }
 
 function InstallForm(props: InstallFormProps): ReactElement {
-  const { t, locale, form, catalog, left, initial, onInstall } = props
-  const [selected, setSelected] = useState<ReadonlySet<string> | null>(
-    initial === null ? null : new Set(initial),
-  )
-  const { offered } = catalog
+  const { t, locale, form, choice, left, onInstall } = props
+  const isTemplate = choice.kind === 'template'
   const last = left === 1
   return (
     <form
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        if (offered.length === 0) return
-        onInstall(packagesToSend(offered, effectiveSelection(offered, selected)))
+        if (choice.isReady) onInstall(choice.plan)
       }}
     >
       <p>{t('project_setup_pending_help')}</p>
-      <PackagePicker
-        t={t}
-        locale={locale}
-        formId={FORM_ID}
-        catalog={catalog}
-        selected={selected}
-        onSelected={(next) => {
-          setSelected(next)
-          form.clearField('packages')
-        }}
-        rule={form.fieldRules.packages}
-        invalid={form.invalid.has('packages')}
-        inputRef={form.fieldRef}
-      />
+      <StartPicker t={t} locale={locale} formId={FORM_ID} form={form} choice={choice} />
       <p className="muted">{t('installs_left', { n: left })}</p>
       {last ? (
         <p id={LAST_ID} className="warning">
-          {t('install_last_warning')}
+          {t(isTemplate ? 'template_last_warning' : 'install_last_warning')}
         </p>
       ) : null}
       <div className="form-actions">
         <button
           type="submit"
           className="button-primary button-link"
-          disabled={form.pending || offered.length === 0}
+          disabled={form.pending || !choice.isReady}
           aria-describedby={last ? LAST_ID : undefined}
         >
-          {t(form.pending ? 'install_pending' : 'install_submit')}
+          {t(submitKey(form.pending, isTemplate))}
         </button>
       </div>
     </form>
@@ -265,6 +266,7 @@ function RevertControl(
   const { t, install, archived, pending, confirming, onConfirming, onRevert } = props
   const blocked = blockedKey(install, archived)
   if (blocked !== null) return <p className="card-footer-note">{t(blocked)}</p>
+  const isTemplate = install.fromTemplate === true
   return (
     <>
       <button
@@ -281,7 +283,7 @@ function RevertControl(
       </button>
       {confirming ? (
         <ConfirmDialog
-          title={t('revert_confirm_title')}
+          title={t(isTemplate ? 'template_revert_title' : 'revert_confirm_title')}
           confirmLabel={t(pending ? 'revert_pending' : 'revert_open')}
           cancelLabel={t('cancel')}
           pending={pending}
@@ -292,10 +294,16 @@ function RevertControl(
             onConfirming(false)
           }}
         >
-          <p>{t('revert_confirm_text')}</p>
-          <p>{t('revert_confirm_cost', { n: install.remainingInstalls })}</p>
+          <p>{t(isTemplate ? 'template_revert_text' : 'revert_confirm_text')}</p>
+          <p>
+            {t(isTemplate ? 'template_revert_cost' : 'revert_confirm_cost', {
+              n: install.remainingInstalls,
+            })}
+          </p>
           {install.remainingInstalls === 1 ? (
-            <p className="warning">{t('install_last_warning')}</p>
+            <p className="warning">
+              {t(isTemplate ? 'template_last_warning' : 'install_last_warning')}
+            </p>
           ) : null}
         </ConfirmDialog>
       ) : null}
