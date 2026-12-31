@@ -7,6 +7,7 @@ import type { Locale } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import type { ImportMapping } from './mapping.ts'
 import { fileHeadings, identitiesOf, type SavedColumn } from './mapping-identity.ts'
+import type { SplitAnswer, SplitSaid } from './split-work.ts'
 import type { ImportTarget } from './targets.ts'
 
 // What is kept of a mapping, and what it says again (decision 0034 §6). An answer keeps what was seen when it was given
@@ -31,6 +32,7 @@ export function placeText(place: string, locale: Locale): string | null {
 const NOT_IN_SHEET = 'not_in_sheet'
 const NOTHING = 'nothing'
 const WHICH = 'which'
+const SPLIT = 'split'
 const PER_COLUMN = {
   date_order: ['dateOrder', ['day', 'month', 'year']],
   decimal_sign: ['decimalSign', [',', '.']],
@@ -131,6 +133,15 @@ export function chosenOf(document: MappingDocument, asked: WhichAsked): string |
   return answer !== undefined && asked.ids.includes(answer) ? answer : null
 }
 
+// ----------------------------------------------------------------------------- cells that name several records
+/** What was said of cells of this kind in the places of the link; null: it is asked. */
+export function splitOf(document: MappingDocument, path: string, kind: string): SplitSaid | null {
+  const answer = given(document).find(
+    (one) => one.question === SPLIT && one.path === path && one.seen === kind,
+  )?.answer
+  return answer === 'apart' || answer === 'whole' ? answer : null
+}
+
 // ----------------------------------------------------------------------------- the document
 export interface Chosen extends WhichAsked {
   readonly id: string
@@ -151,6 +162,7 @@ export function documentOf(
   targets: readonly ImportTarget[],
   hasData: (at: number) => boolean,
   chosen: readonly Chosen[],
+  splits: readonly SplitAnswer[] = [],
 ): MappingDocument {
   const { mapping, said, notInSheet, answers, place } = state
   const byPath = new Map(targets.map((target) => [target.path, target]))
@@ -177,6 +189,9 @@ export function documentOf(
     ),
     answers: [
       ...rowsOf(answers, notInSheet),
+      ...splits.map(({ path, kind, said: answer }): SavedAnswer => ({
+        ...{ path, question: SPLIT, seen: kind, answer, origin: 'person' },
+      })),
       ...chosen.map((one): SavedAnswer => ({
         ...{ path: one.path, question: WHICH, seen: seenOf(one), answer: one.id },
         origin: 'person',

@@ -5,6 +5,7 @@ import {
   chosenOf,
   documentOf,
   mergedOver,
+  splitOf,
   type Chosen,
   type WhichAsked,
 } from './mapping-document.ts'
@@ -12,6 +13,7 @@ import { headerHash } from './mapping-identity.ts'
 import { recall, recognise, type Recognised } from './mapping-recall.ts'
 import type { HeadingPlace, ImportMapping } from './mapping.ts'
 import type { SheetRow } from './read/contract.ts'
+import type { SplitAnswer, SplitSaid } from './split-work.ts'
 import type { ImportTarget } from './targets.ts'
 
 // The mappings that are kept, for the file that is open (decision 0034 §6): it stands beside the rows, in the Worker.
@@ -139,6 +141,12 @@ export class MappingMemory {
     return document === undefined ? null : chosenOf(document, asked)
   }
 
+  /** What was said of cells that name several records. */
+  split(path: string, kind: string): SplitSaid | null {
+    const document = (this.#own ?? this.#used)?.document
+    return document === undefined ? null : splitOf(document, path, kind)
+  }
+
   /** `theirs`: as somebody else has left it meanwhile. Null: without a heading there is nothing to know it by. */
   async toKeep(
     mapping: ImportMapping,
@@ -146,10 +154,11 @@ export class MappingMemory {
     hasData: (at: number) => boolean,
     chosen: readonly Chosen[],
     theirs: SavedMapping | null,
+    splits: readonly SplitAnswer[] = [],
   ): Promise<MappingToKeep | null> {
     const hash = mapping.place.rows === 0 ? null : await headerHash(mapping.headings)
     if (hash === null) return null
-    const mine = documentOf(mapping, targets, hasData, chosen)
+    const mine = documentOf(mapping, targets, hasData, chosen, splits)
     this.#sent = mine
     const own = this.#own?.headerHash === hash ? this.#own : null
     const over = (theirs ?? own ?? this.#used)?.document

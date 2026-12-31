@@ -4,7 +4,8 @@ import type { ChunkResponse, ImportsClient, UndoResponse } from '../api/imports-
 import type { ImportRunView } from '../api/imports-schema.ts'
 import type { Group } from './groups.ts'
 import type { HeadingPlace } from './mapping.ts'
-import type { OpenPart, OpenRowView, OpenSaid, OpenView } from './open-work.ts'
+import type { CompanySaid, CompanyToOpen } from './company-work.ts'
+import type { BeforeView, OpenPart, OpenRowView, OpenSaid } from './open-work.ts'
 import { createMappingKeeper } from './mapping-keeper.ts'
 import { ReadRefusal, type RefusalCode, type SheetInfo } from './read/contract.ts'
 import { comesAgain, repeated, wait as waitFor, type Wait } from './repeat.ts'
@@ -21,6 +22,7 @@ import type {
   WorkSetup,
   WrittenView,
 } from './sheet-work.ts'
+import type { SplitSaid } from './split-work.ts'
 import type { AlreadyPart, AlreadySaid } from './already-work.ts'
 import { checkUndo, undoRun } from './undo-run.ts'
 import { connectWork, type RemoteWork } from './work-port.ts'
@@ -74,7 +76,7 @@ export interface ImportState {
   readonly isMappingLost: boolean
   readonly questions: QuestionsView | null
   /** What the file names and the program does not have; null: nothing that can be opened from here. */
-  readonly opens: OpenView | null
+  readonly opens: BeforeView | null
   readonly compared: ComparedView | null
   readonly written: WrittenView | null
   /** Rows read, compared or written, or parts undone; `total` null: not known yet. */
@@ -83,6 +85,7 @@ export interface ImportState {
   readonly undo: {
     readonly changedSince: number
     readonly skipped: UndoResponse['skipped']
+    readonly partiesLeft: number
   } | null
 }
 
@@ -131,6 +134,10 @@ export interface ImportSession {
   acceptMarked(): Promise<void>
   compare(): Promise<void>
   sayOpen(id: string, said: OpenSaid): Promise<void>
+  /** What a cell that names several records says; the page stays. */
+  saySplit(id: string, said: SplitSaid): Promise<void>
+  /** Of a company the project does not have; null: it is not opened. */
+  sayCompany(id: string, said: CompanySaid | null): Promise<void>
   chooseOpenCompany(id: string, company: string): Promise<void>
   tickOpens(path: string, isTicked: boolean): Promise<void>
   /** One value for a field all that are opened of the type need; '': it is taken back. */
@@ -141,8 +148,8 @@ export interface ImportSession {
     from: number,
     count: number,
   ): Promise<readonly OpenRowView[]>
-  /** To the comparison with what is opened; nothing while `opens.isReady` is false. */
-  continueOpens(): Promise<void>
+  /** To the comparison with what is opened; nothing while `opens.isReady` is false, and then it says so. */
+  continueOpens(): Promise<{ readonly isOpen: boolean }>
   /** From the comparison to what is opened. */
   backToOpens(): Promise<void>
   /** One value for a field that new rows need and have empty. False: the field does not take it. */
@@ -192,6 +199,20 @@ export function createImportSession({
   let runId = newId()
   /** The rows, or some of them, are on their way: whatever fails now leaves an upload that is half done. */
   let hasWritten = false
+  /**
+   * Opened before anything is written, as a company is opened under it. Until then the person may leave it all: the
+   * upload is undone, and with that the company is closed.
+   */
+  let ahead: ImportRunView | null = null
+  const undoAhead = (): void => {
+    const run = ahead
+    ahead = null
+    if (run === null || hasWritten) return
+    runId = newId()
+    mappingId = null
+    // Nobody waits for it: what does not come through is undone from the page of the operations.
+    void undoRun({ client, projectId, person, wait }, run).catch(() => undefined)
+  }
   /** The part whose answer has not come yet. */
   let sent: { readonly part: number; readonly text: string } | null = null
   let stop = new AbortController()
@@ -241,7 +262,10 @@ export function createImportSession({
       if (error instanceof DOMException && error.name === 'AbortError') return
       const reason = error instanceof ReadRefusal ? error.code : 'reader_failed'
       set({ phase: hasWritten ? 'interrupted' : 'refused', reason, progress: null })
-      if (!hasWritten) work?.close()
+      if (!hasWritten) {
+        undoAhead()
+        work?.close()
+      }
     } finally {
       isBusy = false
     }
@@ -249,6 +273,7 @@ export function createImportSession({
 
   // --------------------------------------------------------------------------- the file
   const openSheet = async (sheet: number): Promise<void> => {
+    undoAhead()
     set({ phase: 'reading', reason: null, sheet, progress: { done: 0, total: null } })
     const saved = keeper.load()
     const read = await held().readSheet(sheet, (done) => {
@@ -268,6 +293,7 @@ export function createImportSession({
   }
   const chooseFile = (file: File): Promise<void> =>
     act(['choose', 'refused', 'sheets', 'mapping', 'questions', 'compared'], async () => {
+      undoAhead()
       work?.close()
       work = connect()
       const run = before ?? null
@@ -372,17 +398,52 @@ export function createImportSession({
       }
     }
   }
+  /** Null: as `compareRows` false. `isChanged`: what was answered in an earlier upload is not asked again. */
+  async function askCompanies(): Promise<{
+    readonly isNews: boolean
+    readonly isAsked: boolean
+    readonly isChanged: boolean
+  } | null> {
+    const found = await held().findCompanies()
+    if (!found.needsList) return { ...found, isChanged: false }
+    const answer = await repeated(() => client.companies(projectId), wait, stop.signal)
+    if (stop.signal.aborted) {
+      notCompared(null)
+      return null
+    }
+    const { code } = answer.ok ? { code: null } : answer.error
+    if (code !== null && code !== 'forbidden' && code !== 'not_found') {
+      notCompared(code)
+      return null
+    }
+    const isChanged = await held().companiesTold(answer.ok ? answer.data.parties : null)
+    return { ...(await held().findCompanies()), isChanged }
+  }
+  const isEmpty = ({ types, companies, splits }: BeforeView): boolean =>
+    types.length + companies.count + splits.length === 0
   /** The person has gone on from what is not in the program: without that nothing of it is opened. */
   let isAgreed = false
   /** To the end, or to what the person is asked before: with what they open, more may turn out not to be there. */
-  async function compareRest(total: number): Promise<void> {
+  async function compareRest(total: number, isBeside = false): Promise<void> {
     let rows = total
     do {
-      if (rows > 0 && !(await compareRows(rows))) return
+      if (rows > 0 && !(await compareRows(rows, isBeside))) return
+      const splits = await held().findSplits()
+      rows = splits.rows
+      if (rows > 0) continue
+      const companies = await askCompanies()
+      if (companies === null) return
+      if (companies.isChanged) {
+        rows = (await held().startCompare(before !== undefined)).rows
+        continue
+      }
       const { isNews } = await held().findOpens()
       if (isNews && !(await askOpens())) return
       const asked = await held().openView()
-      if (isNews || (asked.types.length > 0 && !(isAgreed && asked.isReady))) {
+      const isAsked = asked.types.length > 0 || companies.isAsked
+      const isNew = isNews || splits.isNews || companies.isNews
+      // Something was said on the page: it goes on only when the person does.
+      if (isBeside || isNew || (isAsked && !(isAgreed && asked.isReady))) {
         isAgreed = false
         set({ phase: 'opens', opens: asked, compared: null, progress: null })
         return
@@ -392,7 +453,7 @@ export function createImportSession({
     const opens = await held().openView()
     set({
       ...{ phase: 'compared', compared: await held().settle(), progress: null },
-      opens: opens.types.length === 0 ? null : opens,
+      opens: isEmpty(opens) ? null : opens,
     })
   }
   /** What was said of them has changed since the rows were compared as a whole. */
@@ -412,7 +473,7 @@ export function createImportSession({
 
   // --------------------------------------------------------------------------- what is not in the program
   /** Not one at a time: what is typed is never dropped, and the Worker answers in their order. */
-  const sayOfOpens = async (change: (work: RemoteWork) => Promise<OpenView>): Promise<void> => {
+  const sayOfOpens = async (change: (work: RemoteWork) => Promise<BeforeView>): Promise<void> => {
     if (state.phase !== 'opens') return
     try {
       const opens = await change(held())
@@ -421,15 +482,57 @@ export function createImportSession({
       // The file was closed under it.
     }
   }
-  const continueOpens = (): Promise<void> =>
-    act(['opens'], async () => {
+  /** One after the other, under an upload that has no part yet. False: one was refused, and why is said. */
+  async function openCompanies(all: readonly CompanyToOpen[]): Promise<boolean> {
+    if (state.run === null && ahead === null) {
+      const begun = await beginRun()
+      if (typeof begun === 'string') {
+        set({ reason: begun })
+        return false
+      }
+      ahead = begun
+    }
+    const run = state.run ?? ahead
+    if (run === null) return false
+    let isOpened = true
+    for (const one of all) {
+      const asked = { person, ...one }
+      const answer = await repeated(() => client.openCompany(projectId, run.id, asked), wait)
+      if (answer.ok) await held().companyOpened(one.id, answer.data.id)
+      else {
+        const { code } = answer.error
+        await held().companyRefused(one.id, code)
+        // Somebody else has opened it meanwhile: the rows find it by its name.
+        if (code === 'party_name_taken') continue
+        isOpened = false
+        set({ reason: code })
+        break
+      }
+    }
+    if (!isOpened) set({ opens: await held().openView() })
+    return isOpened
+  }
+  const saySplit = (id: string, said: SplitSaid): Promise<void> =>
+    actNext(['opens'], async () => {
+      const { rows } = await held().saySplit(id, said)
+      if (rows === 0) set({ opens: await held().openView() })
+      else await compareRest(rows, true)
+    })
+  const continueOpens = async (): Promise<{ readonly isOpen: boolean }> => {
+    let isOpen = false
+    await act(['opens'], async () => {
       const opens = await held().openView()
       set({ opens, reason: null })
-      if (!opens.isReady) return
+      isOpen = !opens.isReady
+      if (isOpen) return
+      const { open, isChanged } = await held().goOnFromOpens()
+      if (open.length > 0 && !(await openCompanies(open))) return
       isAgreed = true
-      if (isOutdated) await compareAll()
+      if (isOutdated || isChanged || open.length > 0) await compareAll()
       else await compareRest(0)
     })
+    return { isOpen }
+  }
   const backToOpens = (): Promise<void> =>
     act(['compared'], async () => {
       if (state.opens === null) return
@@ -446,6 +549,16 @@ export function createImportSession({
   /** The upload as the server has it; null: it was not opened, and the reason is said. */
   async function opened(): Promise<ImportRunView | null> {
     if (state.run !== null) return state.run
+    // Kept once more: something may have been chosen after the comparison.
+    if (ahead !== null) void keepMapping()
+    const run = ahead ?? (await beginRun())
+    // No upload and no row: the comparison still stands.
+    if (typeof run === 'string') set({ phase: 'compared', reason: run, progress: null })
+    else set({ run })
+    return typeof run === 'string' ? null : run
+  }
+  /** Why it was not opened, or the upload. */
+  async function beginRun(): Promise<ImportRunView | ErrorCode> {
     // With what was chosen after the comparison.
     mappingId ??= { id: await keepMapping() }
     const { recordType: type } = setup.table
@@ -468,13 +581,7 @@ export function createImportSession({
       runId = newId()
       answer = await open()
     }
-    if (!answer.ok) {
-      // No upload and no row: the comparison still stands.
-      set({ phase: 'compared', reason: answer.error.code, progress: null })
-      return null
-    }
-    set({ run: answer.data })
-    return answer.data
+    return answer.ok ? answer.data : answer.error.code
   }
   /** The answer to the last part was lost: the same bytes bring it once more, with the rows that were not taken. */
   async function readEnd(run: ImportRunView): Promise<void> {
@@ -589,7 +696,8 @@ export function createImportSession({
       const answer = await checkUndo(tools, state.run.id)
       const isRefused = answer.ok ? !answer.data.ok : answer.error.code === 'forbidden'
       if (isRefused) set({ reason: 'undo_refused', undo: null })
-      else if (answer.ok) set({ reason: null, undo: { ...answer.data, skipped: [] } })
+      else if (answer.ok)
+        set({ reason: null, undo: { ...answer.data, skipped: [], partiesLeft: 0 } })
       else set({ reason: answer.error.code, undo: null })
     })
   const undo = (): Promise<void> =>
@@ -601,7 +709,8 @@ export function createImportSession({
       set({ phase: 'undoing', reason: null, progress: { done: 0, total } })
       const answer = await undoRun(tools, run, (undone) => {
         const progress = { done: total - (undone.run.nextUndo ?? 0), total }
-        set({ run: undone.run, progress, undo: { changedSince, skipped: undone.skipped } })
+        const { skipped, partiesLeft } = undone
+        set({ run: undone.run, progress, undo: { changedSince, skipped, partiesLeft } })
       })
       if (answer.ok) set({ phase: 'undone', progress: null, run: answer.data.run })
       // It goes on from the same button.
@@ -636,6 +745,9 @@ export function createImportSession({
     acceptMarked: () => ask((one) => one.acceptMarked()),
     compare,
     sayOpen: (id: string, said: OpenSaid) => sayOfOpens((one) => one.sayOpen(id, said)),
+    saySplit,
+    sayCompany: (id: string, said: CompanySaid | null) =>
+      sayOfOpens((one) => one.sayCompany(id, said)),
     chooseOpenCompany: (id: string, company: string) =>
       sayOfOpens((one) => one.chooseOpenCompany(id, company)),
     tickOpens: (path: string, isTicked: boolean) =>
@@ -687,6 +799,7 @@ export function createImportSession({
     cancel(): void {
       stop.abort()
       if (state.phase !== 'reading') return
+      undoAhead()
       work?.close()
       set({ ...FIRST, run: before ?? null })
     },
@@ -696,6 +809,7 @@ export function createImportSession({
     undo,
     close(): void {
       stop.abort()
+      undoAhead()
       work?.close()
       listeners.clear()
     },

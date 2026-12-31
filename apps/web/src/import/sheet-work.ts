@@ -1,6 +1,8 @@
 import { foldKey, IMPORT_LIMITS } from '@qualitek/engine/records'
+import type { ErrorCode } from '../api/contract.ts'
 import type { ChunkResponse } from '../api/imports-client.ts'
 import type { CompareAnswer, OpensAnswer, SavedMapping } from '../api/imports-schema.ts'
+import type { Party } from '../api/project-people-client.ts'
 import { UNREAD, type PasteContext, type PastedColumn } from '../grid/paste/column.ts'
 import type { PastedRow } from '../grid/paste/headings.ts'
 import { keyPartsOf, type KeyPartsOf } from '../grid/paste/key-parts.ts'
@@ -11,6 +13,13 @@ import { changesOf, type SpotValue } from '../grid/write/cell-spot.ts'
 import type { Label } from '../grid/write/cell-rule.ts'
 import { visible, type CellValue as Value } from '../grid/write/read-cell.ts'
 import { labelText } from '../ui/show.ts'
+import {
+  CompanyWork,
+  type CompaniesFound,
+  type CompanyRow,
+  type CompanySaid,
+  type CompanyToOpen,
+} from './company-work.ts'
 import type { ImportEntry, ImportTable } from './entry.ts'
 import { evidenceText, readFileCell, shownText, type FileCell, type FileCode } from './file-cell.ts'
 import {
@@ -37,11 +46,11 @@ import {
 } from './mapping.ts'
 import {
   OpenWork,
+  type BeforeView,
   type NamedRow,
   type OpenPart,
   type OpenRowView,
   type OpenSaid,
-  type OpenView,
 } from './open-work.ts'
 import {
   MappingMemory,
@@ -52,6 +61,7 @@ import {
 import type { Last } from './mapping-recall.ts'
 import type { openWorkbook, OpenWorkbook } from './read/client.ts'
 import type { CellValue, SheetInfo, SheetRow } from './read/contract.ts'
+import { SplitWork, type SplitRow, type SplitSaid } from './split-work.ts'
 import { importTargets, type ImportTarget } from './targets.ts'
 import {
   AlreadyWork,
@@ -378,6 +388,8 @@ export class SheetWork {
   /** Whether rows may be put on a record that only has the number of the stand-in; null: it was not said yet. */
   #mayBind: boolean | null = null
   readonly #already = new AlreadyWork()
+  #splits: SplitWork | null = null
+  #companies = this.#noCompanies()
 
   constructor(open: typeof openWorkbook) {
     this.#open = open
@@ -389,6 +401,8 @@ export class SheetWork {
     this.#setup = setup
     this.#targets = importTargets(setup.table, setup.entry)
     this.#opens = new OpenWork(setup.entry, this.#targets)
+    this.#splits = new SplitWork(this.#targets, (path, kind) => this.#memory.split(path, kind))
+    this.#companies = this.#noCompanies()
     this.#book = await this.#open(file)
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))
     const hash = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -453,7 +467,9 @@ export class SheetWork {
     const chosen = [...this.#questions.values()].flatMap(({ path, text, of, ids, chosen: id }) =>
       id === null ? [] : [{ path, text, of, ids, id }],
     )
-    return this.#memory.toKeep(this.#map(), this.#targets, this.#hasData, chosen, theirs)
+    const all = [...chosen, ...this.#companies.chosen()]
+    const splits = this.#splits?.answers() ?? []
+    return this.#memory.toKeep(this.#map(), this.#targets, this.#hasData, all, theirs, splits)
   }
   mappingKept(saved: SavedMapping): void {
     this.#memory.kept(saved)
@@ -579,8 +595,17 @@ export class SheetWork {
     return rows
   }
 
-  /** Every cell of a row that has something in it. */
+  /** Every cell of a row that has something in it; one that names several records is several of them. */
   #cells(index: number): readonly Read[] {
+    const cells = this.#cellsInFile(index)
+    return (
+      this.#splits?.spread(cells, (one, target) => ({
+        ...one,
+        column: { ...one.column, path: target.path, rule: target.rule, target },
+      })) ?? cells
+    )
+  }
+  #cellsInFile(index: number): readonly Read[] {
     const { columns, asked, parts, texts } = this.#read()
     const row = this.#data[index]
     if (row === undefined) return []
@@ -635,6 +660,7 @@ export class SheetWork {
     this.#toWrite = []
     this.#opens?.forget()
     this.#already.forget()
+    this.#splits?.forget()
     this.#mayBind = null
   }
 
@@ -725,7 +751,10 @@ export class SheetWork {
       for (const { column, cell } of this.#cells(index)) {
         const { path } = column
         if (cell.kind === 'lookup') {
-          const id = this.#picked.get(index)?.get(path) ?? this.#opens?.idFor(index, path)
+          const company =
+            column.rule.type === 'party' ? this.#companies.idFor(visible(cell.text)) : undefined
+          const picked = this.#picked.get(index)?.get(path)
+          const id = picked ?? company ?? this.#opens?.idFor(index, path)
           cells[path] = id === undefined ? { ref: cell.text } : { value: id }
         } else if (cell.kind === 'value') cells[path] = { value: cell.value }
       }
@@ -770,6 +799,12 @@ export class SheetWork {
       const on = cells.find(({ column }) => column.path === day)?.cell
       yield {
         ...{ index, number: this.#data[index]?.number ?? 0, links: answer.links },
+        isWaiting: cells.some(
+          ({ column, cell }) =>
+            column.rule.type === 'party' &&
+            cell.kind === 'lookup' &&
+            this.#companies.isWaiting(visible(cell.text)),
+        ),
         texts: new Map(
           cells.flatMap(({ column, cell }) =>
             cell.kind === 'lookup' ? [[column.path, visible(cell.text)] as const] : [],
@@ -793,28 +828,98 @@ export class SheetWork {
   opensTold(answer: OpensAnswer): void {
     this.#opens?.told(answer)
   }
-  openView(): OpenView {
-    return this.#opens?.view() ?? { types: [], others: [], isReady: true }
+  openView(): BeforeView {
+    const opens = this.#opens?.view() ?? { types: [], others: [], isReady: true }
+    return { ...opens, companies: this.#companies.view(), splits: this.#splits?.view() ?? [] }
   }
   openRows(path: string, part: OpenPart, from: number, count: number): readonly OpenRowView[] {
     return this.#opens?.list(path, part, from, count) ?? []
   }
-  sayOpen(id: string, said: OpenSaid): OpenView {
+  sayOpen(id: string, said: OpenSaid): BeforeView {
     this.#opens?.say(id, said)
     return this.openView()
   }
-  chooseOpenCompany(id: string, company: string): OpenView {
+  chooseOpenCompany(id: string, company: string): BeforeView {
     this.#opens?.chooseCompany(id, company)
     return this.openView()
   }
-  tickOpens(path: string, isTicked: boolean): OpenView {
+  tickOpens(path: string, isTicked: boolean): BeforeView {
     this.#opens?.tickAll(path, isTicked)
     return this.openView()
   }
-  fillOpens(type: string, field: string, text: string): OpenView {
+  fillOpens(type: string, field: string, text: string): BeforeView {
     this.#opens?.fill(type, field, text)
     return this.openView()
   }
+  // ------------------------------------------------------------------------- cells that name several (split-work.ts)
+  /** Asked when every row has its answer, before all else: so many rows are asked about once more. */
+  findSplits(): { readonly rows: number; readonly isNews: boolean } {
+    const { rows = [], isNews = false } = this.#splits?.collect([...this.#splitRows()]) ?? {}
+    return { rows: this.#resplit(rows), isNews }
+  }
+  *#splitRows(): Iterable<SplitRow> {
+    for (const [index, answer] of this.#answers.entries()) {
+      if (answer === undefined || answer.is === 'own') continue
+      const isFound = (path: string): boolean =>
+        answer.links[path] !== undefined || answer.many.some((one) => one.path === path)
+      const cells = this.#cellsInFile(index).filter(
+        ({ column }) => column.target.spot?.slot != null,
+      )
+      if (cells.length > 0) yield { index, cells, isFound }
+    }
+  }
+  saySplit(id: string, said: SplitSaid): { readonly rows: number } {
+    return { rows: this.#resplit(this.#splits?.say(id, said) ?? []) }
+  }
+  #resplit(indexes: readonly number[]): number {
+    const rows = new Set(indexes)
+    for (const index of rows) {
+      this.#opens?.release(index)
+      this.#picked.delete(index)
+    }
+    if (rows.size > 0) this.#again((_, index) => rows.has(index))
+    return rows.size
+  }
+
+  // ------------------------------------------------------------------------- companies (company-work.ts)
+  #noCompanies(): CompanyWork {
+    return new CompanyWork((asked) => this.#memory.chosen(asked))
+  }
+  findCompanies(): CompaniesFound {
+    return this.#companies.collect(this.#companyRows())
+  }
+  *#companyRows(): Iterable<CompanyRow> {
+    for (const [index, answer] of this.#answers.entries()) {
+      if (answer === undefined || answer.is === 'own') continue
+      const texts = this.#cells(index).flatMap(({ column, cell }) =>
+        cell.kind === 'lookup' &&
+        column.rule.type === 'party' &&
+        !answer.many.some(({ path }) => path === column.path)
+          ? [[column.path, visible(cell.text)] as const]
+          : [],
+      )
+      if (texts.length > 0) yield { index, texts: new Map(texts), links: answer.links }
+    }
+  }
+  companiesTold(parties: readonly Party[] | null): boolean {
+    return this.#companies.told(parties)
+  }
+  sayCompany(id: string, said: CompanySaid | null): BeforeView {
+    this.#companies.say(id, said)
+    return this.openView()
+  }
+  /** The person goes on from the page: what is suggested there of the cells is said with it. */
+  goOnFromOpens(): { readonly open: readonly CompanyToOpen[]; readonly isChanged: boolean } {
+    this.#splits?.confirm()
+    return this.#companies.goOn()
+  }
+  companyOpened(id: string, company: string): void {
+    this.#companies.opened(id, company)
+  }
+  companyRefused(id: string, code: ErrorCode): void {
+    this.#companies.refused(id, code)
+  }
+
   /** What was said of them goes into the comparison: so many rows are asked about once more. */
   applyOpens(): { readonly rows: number } {
     const rows = new Set(this.#opens?.apply() ?? [])

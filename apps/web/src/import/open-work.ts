@@ -2,7 +2,9 @@ import { foldKey, IMPORT_LIMITS } from '@qualitek/engine/records'
 import type { ChunkResponse } from '../api/imports-client.ts'
 import type { OpensAnswer } from '../api/imports-schema.ts'
 import type { Label } from '../grid/write/cell-rule.ts'
+import type { CompaniesView } from './company-work.ts'
 import type { ImportEntry, OpenedLink } from './entry.ts'
+import { linkPath, saysSeveral, type SplitView } from './split-work.ts'
 import type { ImportTarget } from './targets.ts'
 
 // What a file names and the program does not have (decision 0034 §4): found in the answers of the comparison, listed
@@ -22,6 +24,8 @@ export interface NamedRow {
   readonly settled: ReadonlySet<string>
   /** The day of the row the entry goes by. */
   readonly day: string | null
+  /** Its company may still be opened: what else it names is looked at once that is known. */
+  readonly isWaiting?: boolean
 }
 
 /** What the person said of one: open it, leave it, or it is that one (a record, or another one of the list). */
@@ -97,6 +101,13 @@ export interface OpenView {
   /** Everything that is opened has what it needs. */
   readonly isReady: boolean
 }
+/** All that the page asks before the comparison. */
+export interface BeforeView extends OpenView {
+  /** Companies the project does not have (company-work.ts). */
+  readonly companies: CompaniesView
+  /** Cells that name several records (split-work.ts). */
+  readonly splits: readonly SplitView[]
+}
 export interface OpenRowView {
   readonly id: string
   readonly text: string
@@ -131,16 +142,6 @@ const { chunk: MOST } = IMPORT_LIMITS
 const EXAMPLES = 3
 const encoder = new TextEncoder()
 const sizeOf = (text: string): number => encoder.encode(text).length + 1
-/** `keepers[1]` is a place of the link `keepers`. */
-const linkPath = (path: string): string => path.replace(/\[\d+\]$/u, '')
-/**
- * `K-014 / K-027` in one place: a link of many has a cell for each of them, and a file may name two in one. A part without a
- * digit is no number of its own: `A/014` is one.
- */
-function saysSeveral(path: string, text: string): boolean {
-  const parts = text.split(/[/,;+&\r\n]/u).filter((part) => part.trim() !== '')
-  return path !== linkPath(path) && parts.length > 1 && parts.every((part) => /\d/u.test(part))
-}
 const isAlike = ({ told }: Item): boolean =>
   told !== null && told.similar.length + told.like.length > 0
 /** Only ticked by itself. */
@@ -210,6 +211,10 @@ export class OpenWork {
   }
 
   // ------------------------------------------------------------------------- what is not there
+  /** The cells of the row are other ones now: what they were asked with is no answer to them. */
+  release(index: number): void {
+    this.#applied.delete(index)
+  }
   /** `isNews`: there are some the server was not asked about. */
   collect(rows: Iterable<NamedRow>): { readonly isNews: boolean } {
     for (const item of this.#items.values()) {
@@ -238,6 +243,7 @@ export class OpenWork {
     const lost = [...texts.keys()].filter(isLost)
     const linkOf = (path: string): OpenedLink | undefined =>
       this.#links.find((link) => link.path === linkPath(path))
+    if (row.isWaiting === true) return
     // Nothing of the row is written whatever is opened: it opens nothing.
     const isIdle = lost.some((path) => {
       const isNeeded = this.#target(path)?.rule.required === true

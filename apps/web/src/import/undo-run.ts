@@ -40,6 +40,8 @@ export async function checkUndo(
 export interface Undone {
   readonly run: ImportRunView
   readonly skipped: UndoResponse['skipped']
+  /** Companies it had opened that stay open, as the person may not close them. */
+  readonly partiesLeft: number
 }
 
 /** Goes on where it, or somebody else, stopped before. */
@@ -50,6 +52,7 @@ export async function undoRun(
 ): Promise<ApiResult<Undone>> {
   let run = first
   const skipped: UndoResponse['skipped'][number][] = []
+  let partiesLeft = 0
   const lost = new Set<number>()
   while (run.status !== 'undone') {
     const part = run.nextUndo ?? 0
@@ -60,7 +63,8 @@ export async function undoRun(
     if (answer.ok) {
       skipped.push(...answer.data.skipped)
       run = answer.data.run
-      onPart({ run, skipped })
+      partiesLeft = answer.data.partiesLeft
+      onPart({ run, skipped, partiesLeft })
       continue
     }
     const { code } = answer.error
@@ -72,5 +76,5 @@ export async function undoRun(
     if (!now.ok) return now
     run = now.data
   }
-  return { ok: true, data: { run, skipped } }
+  return { ok: true, data: { run, skipped, partiesLeft } }
 }

@@ -1,5 +1,5 @@
 import type { ApiClient } from './api-client.ts'
-import type { ApiResult } from './contract.ts'
+import type { ApiResult, PartyKind } from './contract.ts'
 import {
   chunkSchema,
   compareSchema,
@@ -15,8 +15,9 @@ import {
   type MappingDocument,
   type SavedMapping,
 } from './imports-schema.ts'
+import { partySchema, type Party } from './project-people-client.ts'
 import { LONG_REQUEST_TIMEOUT_MS } from './records-client.ts'
-import type { z } from 'zod/mini'
+import { z } from 'zod/mini'
 
 // The requests of the upload of a file (decision 0034, its contract, sections 2 and 3). What carries rows is handed over
 // as the text that is sent: whoever repeats it repeats the same bytes, and the server knows the part by them.
@@ -39,6 +40,15 @@ export interface KeepMappingRequest {
   readonly version: number | null
   readonly document: MappingDocument
 }
+export interface CompanyRequest {
+  readonly person: string
+  /** Made here; the same at every attempt. */
+  readonly id: string
+  readonly name: string
+  readonly kind: PartyKind
+}
+const companiesSchema = z.object({ parties: z.array(partySchema) })
+const companySchema = z.object({ id: z.string() })
 export type ChunkResponse = z.infer<typeof chunkSchema>
 export type UndoCheckResponse = z.infer<typeof undoCheckSchema>
 export type UndoResponse = z.infer<typeof undoSchema>
@@ -47,6 +57,14 @@ export interface ImportsClient {
   /** Opens the upload and writes no record; the same request again has the same answer. */
   openRun(projectId: string, runId: string, asked: RunRequest): Promise<ApiResult<ImportRunView>>
   run(projectId: string, runId: string): Promise<ApiResult<ImportRunView>>
+  /** The companies of the project, for whoever may open one; it is refused to anybody else. */
+  companies(projectId: string): Promise<ApiResult<{ readonly parties: readonly Party[] }>>
+  /** Before the first part. The answer is the id it has: one that was closed is opened again under its own. */
+  openCompany(
+    projectId: string,
+    runId: string,
+    asked: CompanyRequest,
+  ): Promise<ApiResult<{ readonly id: string }>>
   /** `text`: a ChunkRequest. */
   writeChunk(
     projectId: string,
@@ -105,6 +123,9 @@ export function createImportsClient(api: ApiClient): ImportsClient {
     openRun: (projectId, runId, asked) =>
       api.request('PUT', of(projectId, runId), importRunSchema, asked),
     run: (projectId, runId) => api.request('GET', of(projectId, runId), importRunSchema),
+    companies: (projectId) => api.request('GET', `${project(projectId)}/people`, companiesSchema),
+    openCompany: (projectId, runId, asked) =>
+      api.request('POST', `${of(projectId, runId)}/parties`, companySchema, asked),
     writeChunk: (projectId, runId, part, raw) =>
       api.request(
         'POST',

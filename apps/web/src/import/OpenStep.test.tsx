@@ -211,3 +211,48 @@ describe('what is not in the program', () => {
     expect(title()).toBe('Hangi sütun nereye yazılsın?')
   })
 })
+
+describe('what stands first on the page', () => {
+  it('opens a company only with its kind, and says who may not (X26)', async () => {
+    const server = fakeServer()
+    await toOpens(server, [row(1, { owner: 'East Co' })])
+    expect(title()).toBe('Programda olmayanlar')
+    expect(said()).toContain('Owner tr (1)')
+    expect(said()).toContain('1 satır')
+    // Nothing is chosen beforehand, and nothing besides is asked yet.
+    expect(box('East Co: ne yapılsın?').value).toBe('')
+    expect(said()).not.toContain('Keeper tr (1)')
+    await give('East Co: ne yapılsın?', 'subcontractor')
+    await press('Devam')
+    expect([...server.parties.values()]).toMatchObject([{ name: 'East Co', kind: 'subcontractor' }])
+    expect(said()).toContain('Keeper tr (1)')
+    // It is a new page to the person: nothing on it is late, and it is read from its heading.
+    expect(said()).not.toContain('Cevaplanmamış soru var.')
+    expect(document.activeElement?.textContent).toBe('Programda olmayanlar')
+    await press('Devam')
+    expect(said()).toContain('Cevaplanmamış soru var.')
+
+    act(() => root?.unmount())
+    await toOpens(fakeServer({ mayOpenCompanies: false }), [row(1, { owner: 'East Co' })])
+    expect(said()).toContain('Taraf açma yetkiniz yok.')
+    expect(() => box('East Co: ne yapılsın?')).toThrow()
+  })
+  it('asks whether a name written almost alike is the same company', async () => {
+    const server = fakeServer()
+    await toOpens(server, [row(1, { owner: 'North Co Ltd' })])
+    expect(box('North Co Ltd: ne yapılsın?').textContent).toContain('Aynı mı, ayrı mı?')
+    await give('North Co Ltd: ne yapılsın?', 'owner-1')
+    await press('Devam')
+    expect(server.parties.size).toBe(0)
+    expect(server.run()).toBeNull()
+  })
+  it('asks once whether a cell names several, and warns only where it does not (X27)', async () => {
+    await toOpens(fakeServer(), [row(1, { keeper: 'K-14 / K-27' })])
+    expect(said()).toContain('1 hücrede birden çok Keeper tr var. Örnek: K-14 / K-27.')
+    expect(said()).toContain('Keeper tr (2)')
+    expect(said()).not.toContain('Bu yazı birden çok numara olabilir.')
+    await tick('Bölme, tek numara say')
+    expect(said()).toContain('Keeper tr (1)')
+    expect(said()).toContain('Bu yazı birden çok numara olabilir.')
+  })
+})
