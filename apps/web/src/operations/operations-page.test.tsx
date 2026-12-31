@@ -235,6 +235,12 @@ describe('the words of an upload', () => {
     expect(countsText({ ...theirs, records: 7 }, { t, locale: 'tr' })).toBe('7 kayıt')
   })
 
+  it('tells the size of the file to whoever may undo it without being told its name', () => {
+    const theirs = upload(1, { fileName: null, status: 'undoing' })
+    expect(operationName(theirs, t)).toBe(tr.operation_import)
+    expect(countsText({ ...theirs, records: 7 }, { t, locale: 'tr' })).toContain('4.000')
+  })
+
   it('says of one that stopped how far it came, in both languages', () => {
     const half = upload(1, { status: 'writing', isStale: true })
     expect(countsText(half, { t, locale: 'tr' })).toBe('4.900 / 5.000 yazıldı')

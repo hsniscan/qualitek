@@ -21,8 +21,9 @@ const runSchema = z.object({
   isStale: z.boolean(),
   canResume: z.boolean(),
   canUndo: z.boolean(),
-  /** Null, with the counts: the upload is somebody else's, and the person does not see all it may have written. */
+  /** Null: the upload is somebody else's, and the person may not import records of every company. */
   fileName: z.nullable(z.string()),
+  /** Null for who is neither told the name nor may undo the upload. */
   counts: z.nullable(countsSchema),
 })
 const operationSchema = z.object({

@@ -1,14 +1,11 @@
-// "Son işlemler" (decisions 0029 §6, 0034 §9): the operations on many records alone, and what is told of an upload.
-// That a page of them is what is left of the whole list is asked in every way the list is.
+// "Son işlemler" (decisions 0029 §6, 0034 §9): the operations on many records alone. What is told of an
+// upload is asked in import-operations.db.test.ts. That a page of them is what is left of the whole list is asked in every way the list is.
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { askOperations, findOperation, LIMITS } from '../../src/access/operation-list.ts'
 import type { Limits, OperationPage } from '../../src/access/operation-list.ts'
-import { compileRecords, tellOperations } from '../../src/index.ts'
 import type { Access } from '../../src/index.ts'
-import type { ImportRunsOf, ImportRunView } from '../../src/records/import/contract.ts'
-import type { ToldOperation } from '../../src/records/read/operations.ts'
-import { access, FILTER_DEFINITION } from './definition.ts'
+import { access } from './definition.ts'
 import { addOperations } from './operations.ts'
 import type { TestOperation } from './operations.ts'
 import { openTestDatabase, record } from './world.ts'
@@ -39,7 +36,6 @@ async function project(): Promise<Place> {
   return { world, us, ours, theirs }
 }
 
-const MODELS = compileRecords(FILTER_DEFINITION)
 const ALL = access(['all'], { partyId: null })
 
 /** 1 edit, 2 many, 3 import, 4 rules; 5 to 8 undo them; 9 and 10 are theirs alone; 11 undoes the undoing of 2. */
@@ -111,58 +107,5 @@ describe('an import', () => {
     expect(found.map((one) => one?.state)).toEqual([
       ...['not_revertible', 'not_revertible', 'reverted', 'open'],
     ])
-  })
-
-  const RUN: ImportRunView = {
-    ...{ id: randomUUID(), type: 'job', status: 'undoing', isStale: true },
-    ...{
-      lastPart: 3,
-      nextUndo: 2,
-      planned: 91237,
-      opened: 70411,
-      changed: 20826,
-      refused: 7,
-      texts: 3,
-    },
-    ...{ fileName: 'uydurma.xlsx', fileHash: 'abc', canResume: false, canUndo: true },
-  }
-  async function told(
-    who: Access,
-    place: Place,
-    run: ImportRunView,
-  ): Promise<readonly [ToldOperation | undefined, readonly (readonly string[])[]]> {
-    const asked: (readonly string[])[] = []
-    const runsOf: ImportRunsOf = (_tx, _reader, ids) => {
-      asked.push(ids)
-      return Promise.resolve(new Map([[idAt(3), run]]))
-    }
-    const { world } = place
-    const reader = { access: who, models: MODELS, userId: world.userId, at: world }
-    const all = await db.inScope(world, (tx) =>
-      tellOperations(tx, reader, null, { limit: 50, bulk: true }, runsOf),
-    )
-    expect(all.filter((one) => one.import !== null).map(({ id }) => id)).toEqual([idAt(3)])
-    return [all.find(({ id }) => id === idAt(3)), asked]
-  }
-
-  it('tells how far its upload is, asked once for the page', async () => {
-    const place = await project()
-    await addOperations(db.owner, place.world, every(place))
-    const [one, asked] = await told(ALL, place, RUN)
-    expect(asked).toEqual([[idAt(3)]])
-    expect(one?.import).toEqual({
-      ...{ id: RUN.id, type: 'job', status: 'undoing', isStale: true },
-      ...{ canResume: false, canUndo: true, fileName: 'uydurma.xlsx' },
-      counts: { planned: 91237, opened: 70411, changed: 20826, refused: 7, texts: 3 },
-    })
-  })
-
-  it('does not tell the size of the file to whoever is not told its name', async () => {
-    const place = await project()
-    await addOperations(db.owner, place.world, every(place))
-    const near = access(['near'], { partyId: place.us })
-    const [one] = await told(near, place, { ...RUN, fileName: null, fileHash: null })
-    expect(one).toMatchObject({ records: 1, import: { fileName: null, counts: null } })
-    expect(JSON.stringify(one)).not.toMatch(/91237|70411|20826|abc/u)
   })
 })
