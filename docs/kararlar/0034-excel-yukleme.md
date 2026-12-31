@@ -348,6 +348,7 @@ Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir. Dalga 1'in 
 | **8-2** Paket ve şema | `importable`, `replace_by`, `open`, `stand_in`, iki doğrulayıcı, paketler, roller, süzgeçler, üç `check` kuralı, `docs/03` | `schema/`, `libs/definition/`, `tools/`, `packages/`, `tables/field-places.ts` | 8-1s | Kod, bir (yetki) |
 | **8-1e** Ekran | **İlk denenen hal:** dosya seç, eşle, karşılaştır, var olan bağlarla ekle ve güncelle, geri al, sürdür. Uymayan ve tanımsız hücre bu halde listelenir, yazılmaz (zorunlu alandaysa satırı da) | `apps/web/src/import/` (`read/` dışında), `api/imports-client.ts` | 8-1a ile 8-1d, 8-1f | Ekran, tek |
 | **8-11** Kontrol edin | §4c: sarı işaret, süzgeç, liste, "Doğru, işareti kaldır" | `records/read/{doubts,condition-sql,read-records}.ts`, `apps/web/src/grid/marks/` | 8-1f, 8-2 | Kod, bir |
+| **8-1h** Girişin cevabı | Görünümün cevabı `imports` taşır: girişler, kişinin hakları, tabloda olmayan hedef sütunlar (sözleşme §9) | `access/view-imports.ts`, `access/view-{compile,definition}.ts`, `api/views-client.ts` | 8-1b | Kod, bir (yetki) |
 | **8-1g** Uymayan metnin ekranı | Yükleme metinleri yazar; kırmızı hücre, "Yüklemeden kalanlar" | `apps/web/src/{grid/marks,card,texts,import/texts}/` | 8-1e, 8-1f, 8-11 | Ekran, tek |
 | **8-3** NDT sonuçları | §5 | `records/{model,read,undo}`, `access/readiness.ts` | 8-2, 8-1e, 8-11 | Kod, bir |
 | **8-4** Olmayanları açma | §4; göç `party_close` | `import/open*` (üç katmanda), `apps/api/src/people/` | 8-2, 8-1e | Kod, bir (yetki, göç) |

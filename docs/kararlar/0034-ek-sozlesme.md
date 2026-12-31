@@ -356,3 +356,28 @@ Tür, alan, süzgeç ve firma adları tanımdan ve veriden gelir; ekran kodunda 
 | Zaten var, tek | Aynı {öteki alan} içinde aynı numara var: {numara}. Programdakine yaz / Ayrı kayıt / Yazma | The same number is already in this {öteki alan}: {numara}. Write to that one / Separate record / Do not write |
 | Dolu değer | Bu değeri değiştirmek ana firmanın onayını ister. Şimdilik yazılmaz. | Changing this value needs the main contractor's approval. It is not written for now. |
 | Bağlama | "{yazı}", {firma}, {n} kayıt. {aday} ile bağlansın mı? | "{yazı}", {firma}, {n} records. Link them to {aday}? |
+
+## 9. Görünümün cevabı (8-1h)
+
+`GET .../views/:viewId` cevabına `imports` eklenir; "Excel yükle" düğmesi ve eşlemenin hedefleri buradan okunur.
+
+```ts
+imports: {
+  entries: {                   // görünümün `imports` sırasıyla
+    id: string; label: Label
+    mode: 'insert' | 'update' | 'upsert'
+    match: string[]            // yazılmamışsa boş
+    columns: Record<string, string>   // başlık -> yol
+    submits: boolean           // `submit_step` taşır
+    isNumbered: boolean        // `match` içinde numarasını programın verdiği alan var
+  }[]
+  rights: { canCreate: boolean; canUpdate: boolean }   // importingAccess (§2, kural 1)
+  others: TableColumn[]        // girişlerin adını verdiği, tabloda olmayan alanlar; seçenekleri `lists` içinde
+} | null
+```
+
+- **`null`:** kişinin türde `import` hakkı yoktur, görünümün ona verilecek girişi yoktur ya da proje arşivlenmiştir. Hangisi olduğu söylenmez.
+- **Kapalı alan** hiç yazılmamış gibidir: başlığı `columns` içinde, kendisi `others` içinde, seçenekleri `lists` içinde geçmez. Tanımda olmayan yol da öyledir. `match` içinde böyle bir yol varsa **giriş hiç verilmez**: kayıt eksik numarayla aranmaz.
+- Program girişi seçmez; kullanılamayanı (`submits`, boş `match`, `isNumbered`) işaretiyle verir, seçimi ekran yapar (karar §1).
+- Sütunun `write` bilgisi tablodakiyle aynı ipucudur ve `import` satırına daraltılmaz; kararı karşılaştırma ve yazma verir.
+- `ANSWER_FORM` 25 oldu. Ek sorgu yoktur: girişler tanım sürümü başına bir kez okunur.
