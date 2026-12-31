@@ -23,6 +23,8 @@ export const INSTALL_CLASSES: Readonly<Record<string, InstallClass>> = {
   party: root,
   invitation: root,
   sequence_counter: root,
+  import_run: root,
+  import_mapping: root,
   definition_version: written,
   definition_patch: written,
   operation: written,
@@ -35,6 +37,7 @@ export const INSTALL_CLASSES: Readonly<Record<string, InstallClass>> = {
   state_history: under('record'),
   record_change: under('record'),
   step_point: under('step_instance'),
+  import_chunk: under('import_run'),
   view_preference: { kind: 'personal' },
 }
 

@@ -40,6 +40,9 @@ export const INSTALL_TABLE_CLASSES: Readonly<Record<string, InstallTableClass>> 
   party: root,
   invitation: root,
   sequence_counter: root,
+  // an upload names the version it was begun by, a mapping the fields of one
+  import_run: root,
+  import_mapping: root,
   definition_version: {
     kind: 'written',
     stops: () => sql`t.source not in ('package_install', 'template')`,
@@ -75,6 +78,7 @@ export const INSTALL_TABLE_CLASSES: Readonly<Record<string, InstallTableClass>> 
   state_history: under('record'),
   record_change: under('record'),
   step_point: under('step_instance'),
+  import_chunk: under('import_run'),
   view_preference: { kind: 'personal' },
 }
 

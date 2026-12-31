@@ -15,6 +15,9 @@ export interface Tenant {
   readonly otherRecordId: string
   readonly stepInstanceId: string
   readonly packageId: string
+  /** Not there when the migrations stop before 0044. */
+  readonly importMappingId?: string
+  readonly importRunId?: string
   /**
    * Users created by the owner for factories that need a fresh user (project_member). The
    * application role has no access to app_user (decision 0008), so it cannot create them itself.
@@ -200,6 +203,33 @@ export const FACTORIES: Readonly<Record<string, Factory>> = {
     old_value: null,
     new_value: { value: 1 },
   }),
+  import_mapping: (_c, t) => ({
+    ...base(t),
+    record_type: 'sample_type',
+    party_id: need(t.partyId, 'party'),
+    name: unique('mapping'),
+    header_hash: unique('hash'),
+    document: { form: 1 },
+  }),
+  import_run: (_c, t) => ({
+    ...base(t),
+    definition_version_id: need(t.definitionVersionId, 'definition_version'),
+    actor_party_id: need(t.partyId, 'party'),
+    record_type: 'sample_type',
+    import_id: 'sample_import',
+    mapping_id: t.importMappingId ?? null,
+    file_name: 'sample.xlsx',
+    file_hash: unique('hash'),
+    file_rows: 1,
+  }),
+  import_chunk: (_c, t) => ({
+    ...base(t),
+    run_id: need(t.importRunId, 'import_run'),
+    part: (counter += 1),
+    digest: unique('digest'),
+    reply: {},
+    record_ids: [need(t.recordId, 'record')],
+  }),
   // No created_by: a row is its own person's.
   view_preference: (_c, t) => ({
     id: randomUUID(),
@@ -305,6 +335,8 @@ export async function seedTenant(
       operation: 'operationId',
       record: 'recordId',
       step_instance: 'stepInstanceId',
+      import_mapping: 'importMappingId',
+      import_run: 'importRunId',
     }
     let current: Parents = { accountId, projectId, userId, packageId, spareUserIds }
     for (const [table, factory] of Object.entries(FACTORIES)) {
@@ -340,6 +372,10 @@ export async function seedTenant(
       recordId: need(current.recordId, 'record'),
       otherRecordId: need(current.otherRecordId, 'record'),
       stepInstanceId: need(current.stepInstanceId, 'step_instance'),
+      ...(current.importMappingId === undefined
+        ? {}
+        : { importMappingId: current.importMappingId }),
+      ...(current.importRunId === undefined ? {} : { importRunId: current.importRunId }),
       rows,
     }
   } catch (error) {

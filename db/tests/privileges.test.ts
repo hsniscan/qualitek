@@ -83,6 +83,18 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
   record_row: ['position', 'data', 'within_tolerance', 'deleted_at', 'deleted_by'],
   record_key_history: [],
   sequence_counter: ['sequence_key', 'next_value'],
+  // whose it is and of which type are given once (0044)
+  import_mapping: [
+    ...['name', 'sheet_name', 'header_hash', 'document', 'version', 'used_at'],
+    ...['deleted_at', 'deleted_by'],
+  ],
+  // who uploads what, and by which version, is missing on purpose: another file is another upload (0044)
+  import_run: [
+    ...['operation_id', 'planned', 'opened', 'changed', 'refused', 'texts', 'last_part'],
+    ...['status', 'chunk_at', 'finished_at'],
+  ],
+  // what was written stays; only its undoing is added (0044)
+  import_chunk: ['undone_at', 'undone_by', 'undo_reply'],
   step_instance: [
     'status',
     'form_data',
