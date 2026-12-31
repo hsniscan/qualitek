@@ -136,7 +136,7 @@ export const compared = async (
   const rows = cells.map((one, n) => ({ row: n + 1, as, cells: one }))
   const asked = { importId: 'joints', runId: null, opens: [], standIn: {}, rows, ...request }
   const answer = await db.write(at, who, (tx: ScopedDb, writer) =>
-    compareRows(tx, writer, { type: 'joint', request: asked }, { ...PARTS, ...parts }),
+    compareRows(tx, writer, { type: 'joint', file: asked }, { ...PARTS, ...parts }),
   )
   if (!answer.ok) throw new Error(answer.code)
   return answer.rows

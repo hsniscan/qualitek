@@ -40,7 +40,7 @@ const functions: RecordRouteDeps<CompareFunctions>['records'] = (
     if (definitionVersionId === null) throw new Error('imports: no definition')
     const at = { accountId, projectId }
     const reader = { access, models, at, userId, partyId, definitionVersionId }
-    return compareRows(tx, reader, { type, request }, PARTS)
+    return compareRows(tx, reader, { type, file: request }, PARTS)
   },
 })
 
