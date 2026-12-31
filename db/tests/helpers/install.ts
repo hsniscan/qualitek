@@ -153,16 +153,17 @@ export async function writeInstallRows(
   at: Place,
   document: unknown = SAMPLE_DOCUMENT,
   decidedAt: string | null = null,
+  source: 'package_install' | 'template' = 'package_install',
 ): Promise<InstallRows> {
   const patchId = randomUUID()
   const version = await oneRow<{ id: string }>(
     client,
     `insert into definition_version (account_id, project_id, version_no, schema_version, document,
                                      source, created_by)
-     select $1, $2, coalesce(max(version_no), 0) + 1, '1', $3, 'package_install', $4
+     select $1, $2, coalesce(max(version_no), 0) + 1, '1', $3, $5, $4
        from definition_version where project_id = $2
      returning id`,
-    [at.accountId, at.projectId, JSON.stringify(document), user.id],
+    [at.accountId, at.projectId, JSON.stringify(document), user.id, source],
   )
   await client.query(
     `insert into definition_patch (id, account_id, project_id, base_version_id, result_version_id,

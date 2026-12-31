@@ -67,6 +67,12 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_template_remove(p_token_hash bytea, p_account_id uuid, p_template_id uuid)':
     'Şablonu kaldırır (satır silmez): yalnız etkin hesabın sahibi, hesap satırının kilidi altında ' +
     '(karar 0033).',
+  'app_template_for_project(p_token_hash bytea, p_project_id uuid, p_template_id uuid)':
+    'Projenin hesabındaki canlı şablonun adı ve belgesi: yalnız etkin hesabın sahibine; yazmaz, ' +
+    'kilit almaz (karar 0033 §4).',
+  'app_template_set_definition(p_token_hash bytea, p_project_id uuid, p_patch_id uuid, p_template_id uuid)':
+    'Şablonla gelen tanımı geçerli yapar: yalnız etkin hesabın sahibi, iki kilit altında, aynı işlemde ' +
+    'yazılmış yamayla ve yalnız belge şablonunkiyle aynıysa (karar 0033 §4).',
   'app_demo_project_open(p_token_hash bytea, p_account_id uuid, p_project_id uuid, p_old_project_id uuid, p_name text, p_timezone text, p_sample text)':
     'Deneme projesini açar ya da baştan başlatır: yalnız etkin hesabın sahibi, hesapta tek canlı ' +
     'deneme projesi, hesap satırının kilidi altında; olağan projeyi silmez (karar 0026 §5).',

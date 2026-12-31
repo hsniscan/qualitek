@@ -65,7 +65,13 @@ import {
 } from './role-change.ts'
 import { lockRecords } from './records.ts'
 import { insertRow } from './seed.ts'
-import { newTemplate, templateRemove, templateRename, templateSave } from './templates.ts'
+import {
+  newTemplate,
+  templateRemove,
+  templateRename,
+  templateSave,
+  templateSetDefinition,
+} from './templates.ts'
 import { ACTING_ROLES, SUBMITTED_AT, freshStep } from './steps.ts'
 import { activateTable, withTable, writeColumn } from './table-change.ts'
 
@@ -451,6 +457,29 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
       const restored = await projectRestore(c, at.boss.token, at.accountId, at.projectId)
       return `${deleted.outcome} ${restored.outcome}`
     }),
+    project: 'no key update',
+    turn: 'exclusive',
+  },
+  'a project is started with a template': {
+    scope: 'write',
+    functions: [
+      'app_project_install_lock',
+      'app_template_set_definition',
+      'app_project_install_roles',
+    ],
+    act: async (c, { at, template }) => {
+      const { token } = at.boss
+      const lock = await installLock(c, token, at.projectId)
+      if (lock.outcome !== 'locked') return lock.outcome
+      const document = { roles: ROLES }
+      const { patchId } = await writeInstallRows(c, at.boss, at, document, null, 'template')
+      const outcome = await templateSetDefinition(c, token, at.projectId, patchId, template)
+      await installRoles(c, token, at.projectId, patchId)
+      return outcome
+    },
+    // As for packages above: the project has a definition.
+    outcome: 'invalid_install',
+    account: 'share',
     project: 'no key update',
     turn: 'exclusive',
   },
