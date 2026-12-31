@@ -281,7 +281,13 @@ export function copiedRights(roles: ProjectRoles, source: string, giveable: Give
     ai_spend: grants.ai_spend && giveable.power('ai_spend'),
     manage_users: grants.manage_users === true && giveable.power('manage_users'),
   }
-  const start: Rights = { ...all, grants: { ...grants, modules, ...powers } }
+  // A value that is only uploaded has a list and no box: left in, the server would refuse the copy.
+  const editable = Object.fromEntries(
+    Object.entries(all.editable)
+      .map(([type, paths]) => [type, paths.filter((path) => giveable.listing(type, path))] as const)
+      .filter(([, paths]) => paths.length > 0),
+  )
+  const start: Rights = { grants: { ...grants, modules, ...powers }, editable }
   return roles.types.reduce((rights, type) => {
     const actions = actionsOf(rights, type.id).filter(
       (one) => !giveable.action(type.id, one, isOpen(type)),

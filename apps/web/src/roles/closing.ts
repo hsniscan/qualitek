@@ -1,6 +1,6 @@
 import type { HeldDuty, RecordAction } from '../api/role-parts.ts'
 import type { ProjectRoles, RoleDetails } from '../api/roles-client.ts'
-import type { Giveable, Power } from './giveable.ts'
+import { fieldOfList, type Giveable, type Power } from './giveable.ts'
 import {
   actionsOf,
   hasModule,
@@ -29,14 +29,11 @@ export interface Closing {
   readonly onlyAdmin: boolean
 }
 
-/** The field whose own list of writers a duty is about: /record_types/<type>/fields/<field>/… */
+/** The field whose own list of writers a duty is about. */
 function writtenField({ kind, at }: HeldDuty): string | null {
   if (kind !== 'edit') return null
-  const [, type, field, part] = at
-    .split('/')
-    .filter((name) => name !== '')
-    .filter((_name, index) => index === 0 || index % 2 === 1)
-  return [type, part === undefined ? field : `${field ?? ''}.${part}`].join(' ')
+  const { type, path } = fieldOfList(at)
+  return `${type} ${path}`
 }
 
 /** `start`: what the role has now, before anything was changed here. */

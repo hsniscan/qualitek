@@ -1,7 +1,7 @@
 // The parts of the role routes that need no database (decision 0014 §13, §15): the names on the way to
 // a place, the boxes of the page, the word for what was shown, and that every way to fail has an
 // answer the page has a text for.
-import type { JsonObject } from '@qualitek/definition'
+import { setIn, type JsonObject } from '@qualitek/definition'
 import { describe, expect, it } from 'vitest'
 import { isServerErrorCode } from '../../../../web/src/api/contract.ts'
 import { messages } from '../../../../web/src/messages.ts'
@@ -132,6 +132,15 @@ describe('the boxes of the page', () => {
       doc: ['title'],
     })
     expect(editableFields.get('viewer')).toEqual({})
+  })
+
+  it('names the list of a field the platform writes too: left out, saving would empty it', () => {
+    const list = ['record_types', 'job', 'fields', 'double_cost', 'editable_by']
+    const { types, editableFields } = catalogOf(setIn(ROLES_DEFINITION, list, ['clerk']), actions)
+    expect(editableFields.get('clerk')?.['job']).toContain('double_cost')
+    // it is filled from a file, never by hand: it has no box
+    const field = types.find(({ id }) => id === 'job')?.fields.find((f) => f.path === 'double_cost')
+    expect(field).toMatchObject({ writers: 'platform' })
   })
 })
 

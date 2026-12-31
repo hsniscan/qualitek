@@ -56,6 +56,17 @@ describe('rights in few lines', () => {
     ).toEqual(['Belge: alanı görme: Malzeme', 'Belge: alanı değiştirme: Başlık'])
   })
 
+  it('tells who uploads a value nobody writes by hand: no box and no other line does', () => {
+    const upload = (at: string): RoleRight => ({ kind: 'list', list: 'edit', at, labels: [] })
+    expect(
+      lines(
+        { kind: 'record', type: 'doc', action: 'update', module: true },
+        upload('/record_types/doc/fields/doc_state/editable_by'),
+        upload('/record_types/doc/fields/signed_on/editable_by'),
+      ),
+    ).toEqual(['Değiştirme: Belge', "Belge: değeri Excel'den yükleme: Belge akışı: şu anki hali"])
+  })
+
   it('names the management of the project first', () => {
     expect(
       lines(

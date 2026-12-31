@@ -136,10 +136,14 @@ function typeFields(
 
 type Fields = ReadonlyMap<string, AccessField>
 
-/** Every field with its own list of writers, those inside a group, a link or a table included. */
+/**
+ * Every field with its own list of writers, those inside a group, a link or a table included. Also one
+ * the platform writes, whose list says who uploads its value (decision 0034 §5): the page has no box for
+ * it, but a change of the role takes it out of every list that is not sent back.
+ */
 const listedFields = (fields: Fields): readonly AccessField[] =>
   [...fields.values()].flatMap((field) => [
-    ...(writersOf(field) === 'listed' ? [field] : []),
+    ...(field.editableBy === undefined ? [] : [field]),
     ...(field.path.includes('.') ? [] : listedFields(field.inner)),
   ])
 
