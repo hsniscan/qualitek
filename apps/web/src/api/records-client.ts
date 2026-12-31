@@ -10,6 +10,7 @@ import {
   type LinkedRecords,
 } from './card-schemas.ts'
 import type { ApiResult } from './contract.ts'
+import { createImportsClient, type ImportsClient } from './imports-client.ts'
 import { labelSchema } from './install-client.ts'
 import { recordFieldErrorSchema } from './record-refusals.ts'
 import {
@@ -456,6 +457,8 @@ export type AppliedFills = z.infer<typeof appliedFillsSchema>
 export const LONG_REQUEST_TIMEOUT_MS = 60_000
 
 export interface RecordsClient {
+  /** Records from a file (decision 0034). */
+  readonly imports: ImportsClient
   /** How many records the rules of a table would change. forbidden: this person puts them to nothing. */
   countFills(projectId: string, table: string, signal?: AbortSignal): Promise<ApiResult<FillsCount>>
   /** One operation. rules_changed: they are not those of `seen` any more; too_many_records: as in the count. */
@@ -560,6 +563,7 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
   const operationsOf = (projectId: string): string =>
     `/api/projects/${segment(projectId)}/operations`
   return {
+    imports: createImportsClient(api),
     countFills: (projectId, table, signal) =>
       api.request('GET', fillsOf(projectId, table), fillsCountSchema, undefined, {
         ...long,

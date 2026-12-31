@@ -1,0 +1,374 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { RecordsClient } from '../api/records-client.ts'
+import { layOutGrids } from '../grid/test-support.tsx'
+import { translator, type Locale } from '../messages.ts'
+import { flush, setupDom } from '../test/harness.tsx'
+import { createImportActs, type RunAtHand } from './ImportActs.tsx'
+import { ImportDialog } from './ImportDialog.tsx'
+import { letterOf } from './ComparedStep.tsx'
+import {
+  bookOf,
+  fakeServer,
+  FILE,
+  HEADINGS,
+  SETUP,
+  trees,
+  workHere,
+  type FakeServer,
+} from './test-import.ts'
+
+// The window of an upload (decision 0034, 8-1e), over a made-up list of trees and a server that keeps them: what each
+// phase shows, what is written, and that a cell that is not written is told of.
+
+vi.setConfig({ testTimeout: 30_000 })
+const getContainer = setupDom()
+layOutGrids()
+let root: Root | null = null
+afterEach(() => {
+  act(() => root?.unmount())
+  root = null
+})
+
+type Rows = Parameters<typeof bookOf>[0]
+const BEATRICE = 'keeper-2'
+const recordsOf = (server: FakeServer): RecordsClient =>
+  ({
+    imports: server.client,
+    options: () =>
+      Promise.resolve({
+        ok: true,
+        data: { options: [{ id: BEATRICE, label: 'Beatrice' }], hasMore: false },
+      }),
+  }) as unknown as RecordsClient
+
+const dialog = (): HTMLDialogElement => {
+  const found = getContainer().querySelector('dialog')
+  if (found === null) throw new Error('no window')
+  return found
+}
+const title = (): string | undefined => dialog().querySelector('h2')?.textContent
+const said = (): string => dialog().textContent
+const button = (name: string): HTMLButtonElement => {
+  const found = [...getContainer().querySelectorAll('button')].findLast(
+    ({ textContent }) => textContent === name,
+  )
+  if (found === undefined) throw new Error(`no button ${name}`)
+  return found
+}
+/** Several requests follow each other, with a pause between the parts. */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 3; i += 1) await flush()
+}
+const press = async (name: string): Promise<void> => {
+  act(() => {
+    button(name).click()
+  })
+  await settle()
+}
+const tick = async (label: string): Promise<void> => {
+  const box = dialog().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)
+  if (box === null) throw new Error(`no box ${label}`)
+  act(() => {
+    box.click()
+  })
+  await settle()
+}
+const pick = async (label: string, value: string): Promise<void> => {
+  const boxes = [...dialog().querySelectorAll('select')]
+  const box = boxes.find(
+    (one) => one.ariaLabel === label || one.labels[0]?.textContent.startsWith(label),
+  )
+  if (box === undefined) throw new Error(`no list ${label}`)
+  act(() => {
+    box.value = value
+    box.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await settle()
+}
+const give = async (file = FILE): Promise<void> => {
+  const box = dialog().querySelector<HTMLInputElement>('input[type="file"]')
+  if (box === null) throw new Error('no file box')
+  Object.defineProperty(box, 'files', { configurable: true, value: [file] })
+  act(() => {
+    box.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await settle()
+}
+
+async function open(
+  server: FakeServer,
+  rows: Rows,
+  { locale = 'tr', onClose = vi.fn() }: { locale?: Locale; onClose?: () => void } = {},
+): Promise<void> {
+  root = createRoot(getContainer())
+  act(() => {
+    root?.render(
+      <ImportDialog
+        {...{ locale, onClose, t: translator(locale), records: recordsOf(server) }}
+        {...{ projectId: 'p', person: 'me', setup: SETUP, title: 'Ağaçlar' }}
+        connect={() => workHere(bookOf(rows))}
+      />,
+    )
+  })
+  await settle()
+}
+const toCompared = async (server: FakeServer, rows: Rows): Promise<void> => {
+  await open(server, rows)
+  await give()
+  await press('Karşılaştır')
+}
+
+describe('the window of an upload', () => {
+  it('goes from the file to the end and back, and writes nothing before it is confirmed', async () => {
+    const server = fakeServer()
+    const onClose = vi.fn()
+    await open(server, [HEADINGS, ...trees(3)], { onClose })
+    expect(title()).toBe('Excel yükle')
+    expect(said()).toContain('Onaylamadan hiçbir şey yazılmaz.')
+    expect(said()).toContain('.xlsx, dosya başına en çok 100.000 satır')
+    await give()
+    expect(title()).toBe('Hangi sütun nereye yazılsın?')
+    expect(document.activeElement).toBe(dialog().querySelector('h2'))
+    expect(said()).toContain('trees.xlsx, “Sheet 1” sayfası: 3 satır, 5 sütun.')
+    await press('Karşılaştır')
+    expect(title()).toBe('Karşılaştırma')
+    expect(server.trees.size).toBe(0)
+    await press('3 kaydı yaz')
+    expect(title()).toBe('Yükleme bitti')
+    expect(said()).toContain('3 kayıt eklendi')
+    expect(server.trees.size).toBe(3)
+    await press('Yüklemeyi geri al')
+    expect(title()).toBe('Yükleme geri alınsın mı?')
+    expect(server.trees.size).toBe(3)
+    await press('Yüklemeyi geri al')
+    expect(title()).toBe('Yükleme geri alındı')
+    expect(server.trees.size).toBe(0)
+    await press('Tabloya dön')
+    expect(onClose).toHaveBeenCalledWith(true)
+  })
+
+  it('shows both values, and leaves alone what is unticked, by the cell and by the column', async () => {
+    const server = fakeServer()
+    const data = { forest: 'forest-1', planted: '2026-03-01', kind: 'oak' }
+    server.plant('a', { ...data, tree: 'T1', height: 9 })
+    server.plant('b', { ...data, tree: 'T2', height: 9, 'keepers[0]': BEATRICE })
+    await toCompared(server, [
+      [...HEADINGS, 'Keeper 1'],
+      ['F-1', 'T1', { date: '2026-03-01' }, 1.5, 'Oak', 'Ann'],
+      ['F-1', 'T2', { date: '2026-03-01' }, 2.5, 'Oak', 'Ann'],
+    ])
+    expect(said()).toContain('Farklı olanlar (2)')
+    expect(said()).toContain('9 m')
+    expect(said()).toContain('2,5 m')
+    // The server says ids of links; the person reads names.
+    expect(said()).toContain('Beatrice')
+    expect(said()).toContain('Programda boş, dosyadaki değerle dolacak: 1 hücre')
+    await tick('F-1 / T1, Height tr: dosyadaki değeri yaz')
+    await tick('Keeper 1 tr (2)')
+    await press('1 kaydı yaz')
+    expect(server.trees.get('a')?.data).toEqual({ ...data, tree: 'T1', height: 9 })
+    expect(server.trees.get('b')?.data).toMatchObject({ height: 2.5, 'keepers[0]': BEATRICE })
+  })
+
+  it('never ticks with the others what somebody has changed since', async () => {
+    const server = fakeServer()
+    server.plant('a', { forest: 'forest-1', tree: 'T1', height: 9, kind: 'oak' })
+    server.change('a', { height: 7 })
+    await toCompared(server, [
+      ['Forest', 'Tree no', 'Height', 'Kind'],
+      ['F-1', 'T1', 1.5, 'Oak'],
+    ])
+    expect(said()).toContain('Bu yükleme yazdı, sonra biri değiştirdi: 1')
+    expect(button('0 kaydı yaz').disabled).toBe(true)
+    await tick('F-1 / T1, Height tr: dosyadaki değeri yaz')
+    expect(button('1 kaydı yaz').disabled).toBe(false)
+  })
+
+  it('lists rows and cells that are not written with their place, and promises nothing', async () => {
+    const server = fakeServer()
+    await toCompared(server, [
+      [...HEADINGS, 'Keeper 1'],
+      ['F-1', 'T1', { date: '2026-03-01T14:30:00' }, 1, 'Oak', 'Nobody'],
+      ['F-1', 'T2', { error: '#N/A' }, 1, 'Oak', null],
+      ['F-9', 'T3', null, 1, 'Oak', null],
+    ])
+    for (const text of [
+      'Sorunlu satırlar (1)',
+      'Numaranın bir parçası okunamadı ya da programda yok.',
+      'Yazılmayan hücreler (3)',
+      'Planted tr (C)',
+      '01.03.2026 14:30:00',
+      'Bu sütun yalnız günü tutar: gün alınır, saati yazılmaz.',
+      'Excel’de formül hatası var. Yazılmadı.',
+      'Keeper 1 tr (F)',
+      'Programda yok ya da size açık değil. Yazılmadı.',
+    ])
+      expect(said()).toContain(text)
+    await press('2 kaydı yaz')
+    expect(said()).toContain('1 satır yazılmadı')
+    expect(said()).toContain('Yazılmayan hücreler (3)')
+    expect(said()).not.toMatch(/sonraki sürüm|ileride|yakında/iu)
+  })
+
+  it('asks for every heading that comes twice, and for a value new records need', async () => {
+    const server = fakeServer()
+    await open(server, [
+      ['Forest', 'Tree no', 'Report no', 'Report no'],
+      ['F-1', 'T1', 'N-1', 'S-1'],
+    ])
+    await give()
+    expect(said()).toContain('Bu başlıklar birden çok kez geçiyor.')
+    await press('Karşılaştır')
+    expect(title()).toBe('Hangi sütun nereye yazılsın?')
+    expect(dialog().querySelector('.paste-foot [role="alert"]')?.textContent).toBe(
+      'Birden çok kez geçen her başlığın yerini seçin.',
+    )
+    const [first, second] = dialog().querySelectorAll<HTMLSelectElement>('.import-asked select')
+    for (const [box, value] of [
+      [first, 'north.report'],
+      [second, '-'],
+    ] as const) {
+      act(() => {
+        if (box === undefined) return
+        box.value = value
+        box.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await settle()
+    }
+    await press('Karşılaştır')
+    expect(said()).toContain('1 yeni satırda Kind tr boş. Hepsine ne yazılsın?')
+    await pick('1 yeni satırda Kind tr boş', 'Pine')
+    await press('Hepsine yaz')
+    await press('1 kaydı yaz')
+    expect([...server.trees.values()][0]?.data).toMatchObject({
+      ...{ kind: 'pine', 'north.report': 'N-1' },
+    })
+  })
+
+  it('says why it stopped half way, and goes on, or is left so', async () => {
+    let isCut = true
+    const server = fakeServer({
+      trouble: (what, part) => (isCut && what === 'chunk' && part === 2 ? 'internal_error' : null),
+    })
+    await toCompared(server, [HEADINGS, ...trees(450)])
+    await press('450 kaydı yaz')
+    await vi.waitFor(() => {
+      expect(title()).toBe('Yükleme yarım kaldı')
+    }, 5000)
+    expect(said()).toContain('Yükleme yarım kaldı: 400 / 450.')
+    expect(dialog().querySelector('[role="alert"]')?.textContent).not.toBe('')
+    isCut = false
+    await press('Sürdür')
+    expect(said()).toContain('Bu yüklemenin önceki bölümü yazılmış durumda.')
+    await press('50 kaydı yaz')
+    expect(title()).toBe('Yükleme bitti')
+    expect(said()).toContain('450 kayıt eklendi')
+    expect(server.trees.size).toBe(450)
+  })
+
+  it('draws only the rows in sight of a long list', async () => {
+    const server = fakeServer()
+    await toCompared(server, [HEADINGS, ...trees(3000).map((row) => row.with(0, 'F-9'))])
+    const list = dialog().querySelector('table[aria-label="Sorunlu satırlar (3.000)"]')
+    expect(list?.getAttribute('aria-rowcount')).toBe('3001')
+    expect(list?.querySelectorAll('tbody tr').length).toBeLessThan(60)
+  })
+
+  it('asks before the page is left while it writes, and only then', async () => {
+    const server = fakeServer()
+    let release = (): void => undefined
+    const { writeChunk } = server.client
+    Object.assign(server.client, {
+      writeChunk: async (...all: Parameters<typeof writeChunk>) => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return writeChunk(...all)
+      },
+    })
+    const isAsked = (): boolean => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    await toCompared(server, [HEADINGS, ...trees(2)])
+    expect(isAsked()).toBe(false)
+    await press('2 kaydı yaz')
+    expect(isAsked()).toBe(true)
+    const bar = dialog().querySelector('[role="progressbar"]')
+    expect(bar?.getAttribute('aria-valuemax')).toBe('2')
+    act(() => {
+      dialog().dispatchEvent(new Event('cancel', { cancelable: true }))
+    })
+    expect(title()).toBe('Yazılıyor')
+    release()
+    await settle()
+    expect(isAsked()).toBe(false)
+  })
+
+  it('refuses in the language of the person', async () => {
+    root = createRoot(getContainer())
+    await open(fakeServer(), [], { locale: 'en' })
+    expect(title()).toBe('Upload Excel')
+    expect(said()).toContain('Nothing is written until you confirm.')
+  })
+})
+
+it('calls the columns of a file as Excel does', () => {
+  expect([1, 26, 27, 52, 703].map(letterOf)).toEqual(['A', 'Z', 'AA', 'AZ', 'AAA'])
+})
+
+describe('an upload in the list of the last operations', () => {
+  const draw = (server: FakeServer, more: Partial<RunAtHand>, renew = vi.fn()): void => {
+    const acts = createImportActs({
+      ...{ t: translator('tr'), locale: 'tr', records: recordsOf(server) },
+      ...{ views: { view: vi.fn() }, projectId: 'p', person: 'me' },
+      ...{ timeZone: 'Europe/Istanbul', tables: [] },
+    })
+    const run: RunAtHand = {
+      ...{ id: 'r', type: 'tree', status: 'writing' },
+      ...{ isStale: true, canResume: true, canUndo: true, ...more },
+    }
+    root = createRoot(getContainer())
+    act(() => {
+      root?.render(acts(run, renew))
+    })
+  }
+  const names = (): readonly string[] =>
+    [...getContainer().querySelectorAll('button')].map(({ textContent }) => textContent)
+
+  it('offers what fits its state', () => {
+    draw(fakeServer(), {})
+    expect(names()).toEqual(['Sürdür', 'Böyle bırak', 'Yüklemeyi geri al'])
+    act(() => root?.unmount())
+    draw(fakeServer(), { status: 'done', isStale: false, canResume: false })
+    expect(names()).toEqual(['Yüklemeyi geri al'])
+    act(() => root?.unmount())
+    // Another tab writes it just now.
+    draw(fakeServer(), { isStale: false })
+    expect(names()).toEqual([])
+    act(() => root?.unmount())
+    draw(fakeServer(), { status: 'undone', canResume: false })
+    expect(names()).toEqual([])
+  })
+
+  it('leaves it so, or undoes it, after asking', async () => {
+    const server = fakeServer()
+    await server.client.openRun('p', 'r', {
+      ...{ person: 'me', type: 'tree', importId: 'tree_list', mappingId: null },
+      ...{ fileName: 'trees.xlsx', fileHash: 'x', fileRows: 1 },
+    })
+    const renew = vi.fn()
+    draw(server, {}, renew)
+    await press('Böyle bırak')
+    expect(server.run()?.status).toBe('writing')
+    act(() => {
+      dialog().querySelector<HTMLButtonElement>('.button-primary')?.click()
+    })
+    await settle()
+    expect(server.run()?.status).toBe('stopped')
+    expect(renew).toHaveBeenCalledOnce()
+  })
+})

@@ -1,0 +1,330 @@
+/* The window a file is uploaded in (import/ImportDialog.tsx; decision 0034): it comes with the window, and stands on
+   grid-paste.css, whose heading, body and foot it has. */
+.import-dialog .paste-head h2:focus {
+  outline: none;
+}
+
+.import-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 196px;
+  margin: var(--space-2) 0 var(--space-4);
+  padding: var(--space-4);
+  border: 2px dashed var(--color-border-strong);
+  border-radius: var(--radius-inner);
+  background: var(--color-subtle);
+  text-align: center;
+}
+
+.import-drop > span {
+  color: var(--color-text-2);
+}
+
+.import-drop > .button-secondary {
+  width: auto;
+  margin-top: var(--space-2);
+}
+
+.import-drop.is-over {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+}
+
+.import-does {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-5);
+}
+
+.import-sheets {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- How far it is ---- */
+.import-progress {
+  padding: var(--space-3) 0;
+}
+
+.import-bar {
+  height: 8px;
+  margin-top: var(--space-3);
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-tag);
+  background: var(--color-subtle);
+}
+
+.import-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+}
+
+.import-bar.is-open > span {
+  width: 30%;
+  animation: import-goes 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes import-goes {
+  to {
+    transform: translateX(233%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .import-bar.is-open > span {
+    animation: none;
+  }
+}
+
+/* ---- Which column goes where ---- */
+.import-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.import-pickers label {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.import-mapping {
+  table-layout: fixed;
+}
+
+.import-mapping tbody th {
+  font-weight: var(--weight-body);
+}
+
+.import-mapping .paste-warn {
+  display: block;
+}
+
+.import-asked {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-inner);
+  background: var(--color-selected);
+}
+
+.import-asked > p:first-child {
+  margin: 0 0 var(--space-2);
+  font-weight: var(--weight-semibold);
+}
+
+.import-asked .paste-mapping {
+  background: var(--color-surface);
+}
+
+.import-asked + .paste-mapping {
+  margin-top: var(--space-3);
+}
+
+.import-asked select[aria-invalid='true'],
+.import-asked input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
+.import-open {
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
+}
+
+.import-questions {
+  margin-top: var(--space-4);
+}
+
+.import-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.import-answer select,
+.import-answer input {
+  width: 280px;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.import-answer .button-secondary {
+  width: auto;
+}
+
+/* ---- What it would do, and what came of it ---- */
+.import-part {
+  margin-top: var(--space-4);
+}
+
+.import-part h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.import-part > .paste-help {
+  margin-bottom: var(--space-2);
+}
+
+.import-more {
+  margin-top: var(--space-3);
+}
+
+.import-more > summary {
+  width: fit-content;
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.import-more > .import-rows {
+  margin-top: var(--space-2);
+}
+
+.import-seen {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.import-by-column {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  border: 0;
+  font-size: var(--text-sm);
+}
+
+.import-by-column legend {
+  padding: 0;
+  color: var(--color-text-2);
+}
+
+.import-rows {
+  max-height: 368px;
+  border: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  overflow: auto;
+}
+
+.import-rows:focus-visible {
+  outline: 2px solid var(--focus-color);
+}
+
+.import-rows table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: var(--text-sm);
+}
+
+.import-rows th,
+.import-rows td {
+  /* ROW_HEIGHT in WindowTable.tsx. */
+  height: 52px;
+  padding: 0 var(--space-3);
+  border-bottom: var(--line);
+  text-align: left;
+}
+
+.import-rows thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  height: 32px;
+  background: var(--color-subtle);
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+.import-rows .import-spacer td {
+  padding: 0;
+  border: 0;
+}
+
+.import-cell {
+  display: -webkit-box;
+  max-height: 44px;
+  overflow: hidden;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.import-col-tick {
+  width: 48px;
+}
+
+.import-col-row {
+  width: 80px;
+}
+
+.import-col-why {
+  width: 45%;
+}
+
+.import-under {
+  color: var(--color-text-2);
+}
+
+.import-line {
+  display: block;
+  font-size: var(--text-xs);
+}
+
+.import-dialog input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+@media (forced-colors: active) {
+  .import-bar > span {
+    background: Highlight;
+  }
+}
+
+.import-dialog .paste-alert {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.import-dialog .paste-alert:empty {
+  display: none;
+}
+
+.import-dialog .paste-counts + p {
+  margin-top: var(--space-3);
+}
+
+.import-cell input[type='checkbox'],
+.import-rows thead input[type='checkbox'] {
+  display: block;
+}

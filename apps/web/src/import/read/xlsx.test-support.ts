@@ -101,3 +101,31 @@ export async function readAll(
   })
   return { ...end, rows }
 }
+
+/** A sheet as somebody typed it: texts, numbers, days (`{ date }`, with an hour or without), errors, empty cells. */
+export function xlsxOf(
+  rows: readonly (readonly (
+    string | number | null | { readonly date: string } | { readonly error: string }
+  )[])[],
+): Uint8Array<ArrayBuffer> {
+  const plain = (text: string): string =>
+    text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const letters = (at: number): string =>
+    (at < 26 ? '' : letters(Math.floor(at / 26) - 1)) + String.fromCharCode(65 + (at % 26))
+  const sheet = rows.map((cells, i) => {
+    const row = String(i + 1)
+    const inside = cells.map((cell, at) => {
+      const place = `r="${letters(at)}${row}"`
+      if (cell === null) return ''
+      if (typeof cell === 'string')
+        return `<c ${place} t="inlineStr"><is><t>${plain(cell)}</t></is></c>`
+      if (typeof cell === 'number') return `<c ${place}><v>${String(cell)}</v></c>`
+      if ('error' in cell) return `<c ${place} t="e"><v>${plain(cell.error)}</v></c>`
+      const time = cell.date.includes('T') ? `${cell.date}Z` : `${cell.date}T00:00:00Z`
+      const serial = Date.parse(time) / 86_400_000 + 25_569
+      return `<c ${place} s="1"><v>${String(serial)}</v></c>`
+    })
+    return `<row r="${row}">${inside.join('')}</row>`
+  })
+  return xlsxBytes({ sheet: sheetXml(sheet.join('')), formats: ['dd.mm.yyyy'] })
+}
