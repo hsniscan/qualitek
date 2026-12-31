@@ -167,6 +167,23 @@ describe('what is said of them', () => {
     expect(work.startWriting()).toBe(1)
   })
 
+  it('does not open once more what another one is the same as, when that is written by now', () => {
+    const work = works()
+    work.collect(['F-9', 'F 9'].map((forest, i) => row(i, { forest })))
+    const [one, other] = tell(work, ({ id }) => ({ like: [id === 'new-1' ? 'new-2' : 'new-1'] }))
+    const [first, second] = [one?.id ?? '', other?.id ?? '']
+    work.say(second, { same: first })
+    work.apply()
+    expect([0, 1].map((at) => work.opensOf(at).map(({ id }) => id))).toEqual([[first], [first]])
+    // Its part is written, and the upload goes on.
+    work.restart()
+    work.collect([row(0, {}, { links: { forest: first } }), row(1, { forest: 'F 9' })])
+    work.apply()
+    expect(work.idFor(1, 'forest')).toBe(first)
+    expect(work.opensOf(1)).toEqual([])
+    expect(work.startWriting()).toBe(0)
+  })
+
   it('does not call rows lost whose grove is looked for in another forest first', () => {
     const work = works()
     work.collect([row(0, { forest: 'F-9', grove: 'G1' })])
