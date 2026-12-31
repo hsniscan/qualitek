@@ -133,6 +133,8 @@ Kapalı yardımcılar: `app_template_document`, `app_template_refusal`. Son işl
 | `POST /api/accounts/:accountId/templates/:templateId/remove` | Sahip | `{}` → `{}` |
 | `POST /api/projects/:projectId/install/template` | `account_owner` | `{ id, templateId }` → 201 ya da 200 `{ install, project }`; kurulumla aynı `atOnce` ve istek sınırı |
 
+`GET /api/projects/:projectId` cevabındaki `install`, şablonla açılan projede `fromTemplate: true` taşır (paketle kurulanda alan olmayabilir): geri alma metinleri "şablon" sözünü bundan seçer. Alan gelmezse ekran bugünkü paket metnini yazar.
+
 Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 1. Gövdeler olağan 8 KB sınırındadır. Hesap rotaları `changes.run` ile yer ister ve `busy.test.ts` tablosuna girer; proje rotaları `route-table.test.ts` ve `project-bodies.ts` listelerine girer.
 
 | Kod | HTTP | Ne zaman |
@@ -210,7 +212,7 @@ Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 
 - [x] **F13** Kaldırılmış sütunu olan projeden açılan projede arşiv listesi açılır, sütun geri getirilir, bu geri alınır; şablonsuz projede yaması eksik sütun bugünkü gibi hatadır. (A)
 - [x] **F14** Kaynak deneme projesi kalıcı silinince şablon kalır ve uygulanır. §6'nın öteki satırları kendi koduyla sınanır. (A)
 - [x] **F15** Uygularken kaldırma, kaydederken rol alma ve aynı projeye iki uygulama yarışlarında yarım sonuç ve kilitlenme olmaz. (A)
-- [ ] **F16** Şablonu olmayan hesapta yeni proje formu ve kurulum sayfası bugünküyle aynıdır. (B)
+- [x] **F16** Şablonu olmayan hesapta yeni proje formu ve kurulum sayfası bugünküyle aynıdır. (B)
 - [ ] **F17** Şablonla açma yarıda kalırsa proje durur, "Kurulum bekliyor" sayfası nedeni ve şablonu seçili gösterir, yeniden deneme ikinci proje açmaz. (B)
 - [ ] **F18** Kart ve düğme yalnız yapabilene çizilir; her metin iki dildedir; pencere ve seçim klavyeyle kullanılır, 375 pikselde taşmaz. (B)
 - [ ] **F19** Üç hazır paket büyüklüğünde bir şablonla kurulum (hem ilk hesap hem bellekten) ortanca 500 ms'nin altındadır; "Proje ayarları" 1 saniye hedefini tutar (karar 0009). (A, B) (kurulum süresi ölçüldü, `speed.db.test.ts`)
