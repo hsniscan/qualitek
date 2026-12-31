@@ -77,6 +77,8 @@ export const importsTr = {
   import_compared_title: 'Karşılaştırma',
   import_compared_facts: '{file}, {rows} satır. Henüz bir şey yazılmadı.',
   import_goes_on_facts: '{file}, {rows} satır. Bu yüklemenin önceki bölümü yazılmış durumda.',
+  import_ticks_lost:
+    'Bu yüklemede kaldırdığınız işaretler hatırlanmıyor. Yazmadan önce farklı olanlara yeniden bakın.',
   import_n_new: 'yeni, eklenecek',
   import_n_differs: 'farklı, onayınızı bekliyor',
   import_n_same: 'aynı, atlanacak',
@@ -291,6 +293,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_compared_title: 'Comparison',
   import_compared_facts: '{file}, {rows} rows. Nothing is written yet.',
   import_goes_on_facts: '{file}, {rows} rows. The earlier part of this upload is already written.',
+  import_ticks_lost:
+    'What you unticked in this upload is not remembered. Look at the different ones again before you write.',
   import_n_new: 'new, will be added',
   import_n_differs: 'different, waiting for you',
   import_n_same: 'the same, skipped',
