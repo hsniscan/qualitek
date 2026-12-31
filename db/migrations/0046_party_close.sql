@@ -26,12 +26,32 @@ as $fn$
      cross join lateral (values (rc.party_id), (rc.second_party_id)) as x (id)
      where rc.project_id = p_project_id and rc.deleted_at is null and x.id = any (p_party_ids)
     union
-    -- a field that is neither of the two is only in the document; an id is nowhere there by chance
-    select x.id
-      from public.record as rc
-     cross join pg_catalog.unnest(p_party_ids) as x (id)
-     where rc.project_id = p_project_id and rc.deleted_at is null
-       and pg_catalog.strpos(rc.data::pg_catalog.text, x.id::pg_catalog.text) > 0
+    -- a field that is neither of the two is only in the document. Which fields may name a party the
+    -- definition says, those that were taken away and may come back included; so each record is read once,
+    -- however many the parties are. Inside a group or a table the names are looked for at any depth.
+    select v.id::pg_catalog.uuid
+      from (select dt.key as type, df.key as field,
+                   coalesce(df.value ->> 'type', df.value #>> '{field,type}') is distinct from 'party' as is_deep
+              from public.project as pr
+              join public.definition_version as dv
+                on dv.id = pr.current_definition_id and dv.project_id = pr.id
+             cross join lateral pg_catalog.jsonb_each(dv.document -> 'record_types') as dt
+             cross join lateral (
+               select * from pg_catalog.jsonb_each(dt.value -> 'fields')
+                union all select * from pg_catalog.jsonb_each(dt.value -> 'field_groups')
+                union all select * from pg_catalog.jsonb_each(dt.value -> 'archived_fields')) as df
+             where pr.id = p_project_id
+               and pg_catalog.jsonb_path_exists(df.value, '$.** ? (@.type == "party")')) as pl
+      join public.record as rc
+        on rc.project_id = p_project_id and rc.type = pl.type and rc.deleted_at is null
+           and rc.data operator(pg_catalog.?) pl.field
+     cross join lateral (
+       select rc.data ->> pl.field as id where not pl.is_deep
+        union all
+       select x.value #>> '{}'
+         from pg_catalog.jsonb_path_query(rc.data -> pl.field, '$.** ? (@.type() == "string")') as x (value)
+        where pl.is_deep) as v
+     where v.id = any (p_party_ids::pg_catalog.text[])
     union
     select ra.party_id from public.record_assignment as ra
      where ra.project_id = p_project_id and ra.deleted_at is null and ra.party_id = any (p_party_ids)
