@@ -7,6 +7,7 @@ import { isObject } from '@qualitek/definition/json'
 import { LIMITS } from './limits.ts'
 import { ownField } from './paths.ts'
 import { cleanText, isLonger, isTooLong } from './text.ts'
+import type { TextChange } from './change-path.ts'
 import type { FoundField } from './paths.ts'
 import type { RecordField, RecordModel } from './types.ts'
 
@@ -54,7 +55,12 @@ function groupOf(model: RecordModel, item: string, field: RecordField): string |
 /** `path`: as in `$text`. Null: no text can stand there. */
 export function textPlace(model: RecordModel, path: string): TextPlace | null {
   const found = ownField(model, path)
-  if (found === null || !holdsText(found) || isInKey(model, found.field)) return null
+  return found === null || !holdsText(found) || isInKey(model, found.field)
+    ? null
+    : placeAt(model, path, found)
+}
+
+function placeAt(model: RecordModel, path: string, found: FoundField): TextPlace | null {
   if (found.item !== null) {
     const group = groupOf(model, found.item, found.field)
     const part = path.slice(found.item.length + 1)
@@ -72,13 +78,61 @@ export function textPlace(model: RecordModel, path: string): TextPlace | null {
 export const mayHoldText = (model: RecordModel, path: string): boolean =>
   textPlace(model, path) !== null
 
+/** Every field of a record a text could stand in, as a view and a filter name it. */
+export const placesOf = (model: RecordModel): readonly string[] =>
+  [...model.fields].flatMap(([name, field]) =>
+    field.type === 'group'
+      ? [...field.items].flatMap(([item, { fields }]) =>
+          [...fields.keys()].map((part) => `${item}.${part}`),
+        )
+      : [name],
+  )
+
 /** The way back; null: the field is gone, or can hold no text any more. */
-export function textKeyOf(model: RecordModel, { path, item }: TextPlace): string | null {
-  const [name = '', part] = path.split('.')
-  let key = path
-  if (item !== null) key = part === undefined ? `${name}[${item}]` : `${item}.${part}`
+export function textKeyOf(model: RecordModel, at: TextPlace): string | null {
+  const key = keyOfPlace(at)
   const place = textPlace(model, key)
-  return place?.path === path && place.item === item ? key : null
+  return place?.path === at.path && place.item === at.item ? key : null
+}
+
+/**
+ * Of a text that stands, also where none could be written any more: a value written there still takes it away, and the
+ * history says so. Null: the definition has no such field.
+ */
+export function standingPlace(model: RecordModel, path: string): TextPlace | null {
+  const found = ownField(model, path)
+  return found === null ? null : placeAt(model, path, found)
+}
+
+/** As the history calls the place (change-path.ts). */
+export function textChange({ path, item }: TextPlace): TextChange {
+  const [field = '', part] = path.split('.')
+  if (item === null) return { at: 'text', field }
+  return part === undefined
+    ? { at: 'textSlot', field, slot: item }
+    : { at: 'textPart', field, groupItem: item, part }
+}
+
+/** The way back from the history. */
+export function placeOfText(change: TextChange): TextPlace {
+  const { field: path } = change
+  if (change.at === 'text') return { path, item: null }
+  return change.at === 'textSlot'
+    ? { path, item: change.slot }
+    : { path: `${path}.${change.part}`, item: change.groupItem }
+}
+
+/** How `$text` calls the place, whether or not a text may stand there. */
+export function keyOfPlace({ path, item }: TextPlace): string {
+  const [name = '', part] = path.split('.')
+  if (item === null) return path
+  return part === undefined ? `${name}[${item}]` : `${item}.${part}`
+}
+
+/** `data` with these texts and no others; without the name when there is none. */
+export function withTexts(data: JsonObject, texts: Readonly<Record<string, string>>): JsonObject {
+  const rest = Object.fromEntries(Object.entries(data).filter(([name]) => name !== TEXTS))
+  return Object.keys(texts).length === 0 ? rest : { ...rest, [TEXTS]: { ...texts } }
 }
 
 /** The texts of a record, by path. */

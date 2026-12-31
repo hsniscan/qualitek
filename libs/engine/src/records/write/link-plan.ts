@@ -21,6 +21,7 @@ export interface LinkEdit {
 interface LinkAfter {
   readonly field: string
   readonly target: string
+  readonly position: number
 }
 
 export interface FieldPlan {
@@ -95,8 +96,10 @@ function planOf(
   return {
     ...{ ended, added: fresh, edited: edits.filter(isChanged), back: [] },
     after: [
-      ...now.filter((link) => !gone.has(link)).map(({ target }) => ({ field, target })),
-      ...fresh.map(({ to }) => ({ field, target: to })),
+      ...now
+        .filter((link) => !gone.has(link))
+        .map(({ target, position }) => ({ field, target, position })),
+      ...fresh.map(({ to, position }) => ({ field, target: to, position })),
     ],
     stands: matched.map(({ link }) => link),
   }
@@ -212,7 +215,7 @@ export function planLinks(
     after: [
       ...now.filter(({ field }) => !byField.has(field)),
       ...plans.flatMap((plan) => plan.after),
-    ].map(({ field, target }) => ({ field, target })),
+    ].map(({ field, target, position }) => ({ field, target, position })),
     changesNothing: ended.length + fresh.length + edits.length === 0,
   }
 }

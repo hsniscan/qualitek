@@ -13,6 +13,11 @@
  * | cell of a table        | `field.part`      | record_row.id        |             |
  * | opened, deleted        | `@created`, `@deleted` |                 |             |
  * | assignment             | `@assigned_party` | record_assignment.id |             |
+ * | text in a field        | `@text.field`     |                      |             |
+ * | text in a group        | `@text.group.part` | item of the group   |             |
+ * | text in a slot         | `@text.field`     | the slot, from 0     |             |
+ *
+ * A text is one that does not fit its field (decision 0034 §4a): `$text` in the data of the record.
  *
  * A table row is named by the id of its row, never by its key: a row taken out and added again has the same key, and
  * undoing could not tell which of the two went. The key is read from record_row. The item of a group is an id of the
@@ -51,6 +56,18 @@ export type ChangePlace =
   /** `rowId` is record_row.id. */
   | { readonly at: 'row'; readonly field: string; readonly rowId: string }
   | { readonly at: 'cell'; readonly field: string; readonly rowId: string; readonly part: string }
+  | TextChange
+
+/** A text that does not fit its field: of a field or of a link, of a field of a group, of a slot of a link. */
+export type TextChange =
+  | { readonly at: 'text'; readonly field: string }
+  | {
+      readonly at: 'textPart'
+      readonly field: string
+      readonly groupItem: string
+      readonly part: string
+    }
+  | { readonly at: 'textSlot'; readonly field: string; readonly slot: string }
 
 /** The three columns of record_change that say where. */
 export interface ChangeColumns {
@@ -66,6 +83,10 @@ const ASSIGNED = '@assigned_party'
 const ID = /^[a-z][a-z0-9_]*$/u
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u
 
+/** Before the path of a text that does not fit its field. */
+const TEXT = '@text.'
+const SLOT = /^(?:0|[1-9]\d{0,3})$/u
+
 const isId = (text: string): boolean => text.match(ID) !== null
 /** Of a row of the database, in small letters as PostgreSQL writes it. */
 const isRowId = (text: string): boolean => text.match(UUID) !== null
@@ -74,6 +95,9 @@ const columnsOf = (
   path: string,
   { item = null, linkId = null }: Partial<ChangeColumns> = {},
 ): ChangeColumns => ({ path, item, linkId })
+
+/** The path of a change of the text at a path of a role's field list; `rolePathOf` is the way back. */
+export const textPath = (path: string): string => `${TEXT}${path}`
 
 function written(place: ChangePlace): ChangeColumns {
   switch (place.at) {
@@ -99,6 +123,12 @@ function written(place: ChangePlace): ChangeColumns {
       return columnsOf(place.field, { item: place.rowId })
     case 'cell':
       return columnsOf(`${place.field}.${place.part}`, { item: place.rowId })
+    case 'text':
+      return columnsOf(textPath(place.field))
+    case 'textPart':
+      return columnsOf(textPath(`${place.field}.${place.part}`), { item: place.groupItem })
+    case 'textSlot':
+      return columnsOf(textPath(place.field), { item: place.slot })
   }
 }
 
@@ -130,19 +160,28 @@ function readInPart(
   return linkId === null && isRowId(item) ? { at: 'cell', field, rowId: item, part } : null
 }
 
+function readText({ path, item, linkId }: ChangeColumns): TextChange | null {
+  const [field = '', part, ...more] = path.slice(TEXT.length).split('.')
+  if (linkId !== null || more.length > 0 || !isId(field)) return null
+  if (part !== undefined)
+    return isId(part) && item !== null && isId(item)
+      ? { at: 'textPart', field, groupItem: item, part }
+      : null
+  if (item === null) return { at: 'text', field }
+  return item.match(SLOT) === null ? null : { at: 'textSlot', field, slot: item }
+}
+
 /** Null for a row that has none of the forms above: nobody is shown it and nothing of it is undone. */
 export function readChange(columns: ChangeColumns): ChangePlace | null {
   const { path, linkId } = columns
   if (linkId !== null && !isRowId(linkId)) return null
+  if (path.startsWith(TEXT)) return readText(columns)
   if (path.startsWith('@')) return readMark(columns)
   const [field = '', part, ...more] = path.split('.')
   if (more.length > 0 || !isId(field)) return null
   if (part === undefined) return readInField(field, columns)
   return isId(part) ? readInPart(field, part, columns) : null
 }
-
-/** Before the path of a text that does not fit its field (decision 0034 §4a). */
-const TEXT = '@text.'
 
 /** The path a role's field list has for the change: whoever does not see the field does not see its texts either. */
 export const rolePathOf = ({ path }: Pick<ChangeColumns, 'path'>): string =>
@@ -154,6 +193,9 @@ function same(a: ChangePlace, b: ChangePlace | null): boolean {
   const [own, others] = [Object.entries(a), new Map<string, string>(Object.entries(b))]
   return own.length === others.size && own.every(([name, value]) => others.get(name) === value)
 }
+
+export const isTextChange = (place: ChangePlace): place is TextChange =>
+  place.at === 'text' || place.at === 'textPart' || place.at === 'textSlot'
 
 /** Throws for a place that would not be read as it was meant: once written it could never be put right. */
 export function writeChange(place: ChangePlace): ChangeColumns {

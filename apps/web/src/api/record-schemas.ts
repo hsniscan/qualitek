@@ -14,6 +14,10 @@ const recordParts = {
   /** Null: records of the type have no key. */
   key: z.nullable(z.string()),
   values: valuesSchema,
+  /** Texts of an import that do not fit their fields, by path: 'wps', 'welders[1]'. Such a place is empty in `values`. */
+  texts: z.optional(z.record(z.string(), z.string())),
+  /** Values that are fine but doubtful; nothing sends them yet (8-11). */
+  doubts: z.optional(z.array(z.object({ path: z.string(), rule: z.string() }))),
   /** Fields closed on this record only, because records of others are in them too. */
   closed: z.array(z.string()),
   /**

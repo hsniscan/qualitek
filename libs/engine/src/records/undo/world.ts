@@ -20,6 +20,7 @@ import { Held } from '../write/reach.ts'
 import { ownValue } from '../write/settled-row.ts'
 import { endedWith, liveLinks, liveRows } from '../write/standing.ts'
 import type { EndedLink, Standing } from '../write/standing.ts'
+import { isTextChange } from '../model/change-path.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { Undone } from './changes.ts'
 import { readMembers, readTargets } from './members.ts'
@@ -133,7 +134,8 @@ export interface World {
 const asksLinks = (one: Undone, renamed: ReadonlySet<string>): boolean =>
   one.kind !== 'changed' ||
   renamed.has(one.id) ||
-  one.changes.some(({ place }) => 'linkId' in place)
+  // a text may be that of a link, which only the definition says
+  one.changes.some(({ place }) => 'linkId' in place || isTextChange(place))
 
 async function readStanding(
   tx: ScopedDb,

@@ -51,6 +51,11 @@ export interface Prepared {
   readonly assignments: AssignmentPlan
 }
 
+export interface KeptText {
+  readonly id: string
+  readonly path: string
+}
+
 /** Records that can be written now, in the transaction that locked what they need. Made here only. */
 export class PreparedRows {
   readonly #rows: Prepared
@@ -59,16 +64,19 @@ export class PreparedRows {
   readonly unchanged: readonly UpdatedRow[]
   /** The records that are written, in the order of the request. */
   readonly ids: readonly string[]
+  /** Texts of an import that were not written, because something stands in their place (decision 0034 §4a). */
+  readonly kept: readonly KeptText[]
   /** For the log and never for the answer: what a rule would have written and the fields do not take. */
   readonly misfits: readonly Misfit[]
 
   constructor(
     rows: Prepared,
     more: Pick<PreparedRows, 'refused' | 'unchanged' | 'ids'> &
-      Partial<Pick<PreparedRows, 'misfits'>>,
+      Partial<Pick<PreparedRows, 'misfits' | 'kept'>>,
   ) {
     this.#rows = rows
     this.misfits = more.misfits ?? []
+    this.kept = more.kept ?? []
     this.refused = more.refused
     this.unchanged = more.unchanged
     this.ids = more.ids
@@ -103,6 +111,9 @@ function result(
   const unchanged = updated.filter(changesNothing)
   const still = new Set(unchanged.map(({ id }) => id))
   const { created, rekeyed, parked, counters } = keyed
+  const kept = [...created, ...updated].flatMap(({ id, write }) =>
+    write.keptFrom.map((path) => ({ id, path })),
+  )
   return new PreparedRows(
     {
       ...{ created, rekeyed, parked, counters, assignments: NO_ASSIGNMENTS },
@@ -112,7 +123,8 @@ function result(
     },
     {
       refused: [...before, ...refused].sort(inOrderOf(rows)),
-      ...{ misfits, unchanged, ids: accepted.map(({ id }) => id).filter((id) => !still.has(id)) },
+      ...{ misfits, unchanged, kept },
+      ...{ ids: accepted.map(({ id }) => id).filter((id) => !still.has(id)) },
     },
   )
 }

@@ -19,6 +19,7 @@ import { clockAt } from '../model/clock.ts'
 import type { Clock } from '../model/clock.ts'
 import type { Condition } from '../model/condition.ts'
 import { readFilter } from '../model/filter.ts'
+import { placesOf } from '../model/texts.ts'
 import type { FilterCode, FilterField } from '../model/filter.ts'
 import { LIMITS } from '../model/limits.ts'
 import { asksDay, conditionSql, onDay } from './condition-sql.ts'
@@ -148,8 +149,11 @@ async function filterOf(
         ? null
         : offeredFilter(reader.access, grant, { view, saved })
   if (ready === null) return { ok: false, code: 'unknown_filter' }
+  const model = reader.models.types.get(grant.type)
+  const ownPaths = model === undefined ? [] : placesOf(model)
   // read before anything is asked of the database; only a day needs the zone
-  const read = raw === undefined || raw === null ? null : readFilter(raw, filterFields(fields), '')
+  const read =
+    raw === undefined || raw === null ? null : readFilter(raw, filterFields(fields), '', ownPaths)
   if (read?.ok === false) return read
   // the menu gave the view: every field its condition names is one the person may ask for
   const own = view === undefined ? undefined : reader.models.views.get(view)
@@ -165,6 +169,7 @@ async function filterOf(
 function whereOf(filter: Condition, fields: ListFields, timeZone: string): RowCondition {
   return conditionSql(filter, {
     timeZone,
+    texts: fields.texts,
     valuesOf: (path) => {
       const asked = fields.of(path)
       return asked && fields.stored(asked)

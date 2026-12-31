@@ -6,6 +6,7 @@
  */
 import type { Changes } from '../../access/changes.ts'
 import { mayUndoRuled, ruledUndo } from '../../access/fill-rights.ts'
+import { notReplaced } from '../../access/replace.ts'
 import type { UndoRow } from '../../access/write-rows.ts'
 import {
   checkEndAssignment,
@@ -13,9 +14,11 @@ import {
   checkTakeBack,
   checkUpdate,
 } from '../../access/write.ts'
+import { isTextChange, rolePathOf } from '../model/change-path.ts'
 import { fieldAtPlace } from '../model/place-field.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { Change, Undone } from './changes.ts'
+import { same } from './fits.ts'
 import type { Members } from './members.ts'
 
 export interface RightsAsked {
@@ -64,8 +67,23 @@ export function mayUndo(asked: RightsAsked): { readonly untouched: ReadonlySet<s
     if (targets.update === null) return false
     const all = written(record)
     // the party it would belong to again is asked as well: that is the value of its field
-    const changes: Changes = Object.fromEntries(all.map(({ path, old }) => [path, old]))
-    return checkUpdate(access, record.type, targets.update, changes).ok && all.every(seesTarget)
+    const changes: Changes = Object.fromEntries(
+      // a value beside the text of the same field says more: whose the record is, for one
+      [
+        ...all.filter((one) => isTextChange(one.place)),
+        ...all.filter((one) => !isTextChange(one.place)),
+      ].map(({ path, old }) => [rolePathOf({ path }), old]),
+    )
+    // what the person wrote they may take back; what somebody else did only with the right to replace it
+    const replaced = all.filter(
+      (one) => one.now !== null && !isTextChange(one.place) && !same(one.old, one.now),
+    )
+    const paths = actorId === userId ? [] : replaced.map(({ path }) => path)
+    return (
+      checkUpdate(access, record.type, targets.update, changes).ok &&
+      notReplaced(access, record.type, paths) === null &&
+      all.every(seesTarget)
+    )
   }
   const ruled = records.some(isByRules) ? ruledUndo(access, models) : null
   /** Of a record no person wrote into. */

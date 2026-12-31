@@ -11,6 +11,7 @@ export function fieldAtPlace(
   const field = model?.fields.get(place.field)
   switch (place.at) {
     case 'group':
+    case 'textPart':
       return field?.type === 'group'
         ? field.items.get(place.groupItem)?.fields.get(place.part)
         : undefined
