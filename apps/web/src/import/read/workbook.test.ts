@@ -216,6 +216,14 @@ describe('cells', () => {
     ).toEqual(['kalın', 'kalın', 'a<b & İ'])
   })
 
+  it('keeps the place of a shared text that is empty', async () => {
+    expect(
+      await firstRow('<c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c>', {
+        texts: '<si/><si><t>K-014</t></si>',
+      }),
+    ).toEqual([null, 'K-014'])
+  })
+
   it('reads numbers, booleans and dates by the format of the cell', async () => {
     expect(
       await firstRow(
@@ -246,6 +254,21 @@ describe('cells', () => {
     const sheet =
       '<x:worksheet xmlns:x="m" xmlns:d="d"><x:sheetData><x:row r="2"><x:c r="B2"><x:v>5</x:v></x:c></x:row></x:sheetData><d:from><d:col>1</d:col><d:row>9</d:row></d:from></x:worksheet>'
     expect(await cellsOf({ sheet })).toEqual([[null, 5]])
+  })
+})
+
+describe('sheets', () => {
+  it('knows the two ways to hide one', async () => {
+    const sheet = (state: string): string => `<sheet name="${state}" state="${state}" r:id="r0"/>`
+    const list = ['visible', 'hidden', 'veryHidden'].map(sheet).join('')
+    const file = xlsx({
+      parts: { 'xl/workbook.xml': `<workbook xmlns:r="r"><sheets>${list}</sheets></workbook>` },
+    })
+    expect((await Workbook.open(file)).sheets.map(({ hidden }) => hidden)).toEqual([
+      false,
+      true,
+      true,
+    ])
   })
 })
 
