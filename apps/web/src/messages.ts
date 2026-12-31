@@ -213,6 +213,11 @@ const tr = {
   error_option_name_taken: 'Bu ad listede zaten var. Başka bir ad yazın.',
   error_option_not_closable:
     'Bu seçenek kapatılamaz: program onu başka yerlerde kullanıyor. Hiçbir şey değişmedi.',
+  error_places_full: 'En çok sayıda yer var; yenisi eklenemez.',
+  error_place_not_removable:
+    'Bu yer kaldırılamaz: program onu başka yerlerde kullanıyor. Hiçbir şey değişmedi.',
+  error_place_in_use: 'Bu yere bilgi yazılmış, bu yüzden kaldırılmadı. Hiçbir şey değişmedi.',
+  error_group_not_open: 'Bu gruba sütun eklenemez: içinde programın yazdığı bilgiler var.',
   error_options_full: 'Bu listede en çok sayıda seçenek var; yenisi eklenemez.',
   error_option_in_use:
     'Eklediğiniz seçenek kullanılmış, bu yüzden geri alınmadı. İsterseniz seçeneği kapatın.',
@@ -560,6 +565,13 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_option_name_taken: 'The list already has that name. Type another one.',
   error_option_not_closable:
     'This option cannot be turned off: the program uses it elsewhere. Nothing was changed.',
+  error_places_full: 'There are as many places as there can be; no more can be added.',
+  error_place_not_removable:
+    'This place cannot be removed: the program uses it elsewhere. Nothing changed.',
+  error_place_in_use:
+    'Something was written in this place, so it was not removed. Nothing changed.',
+  error_group_not_open:
+    'No column can be added to this group: the program writes some of what is in it.',
   error_options_full: 'This list has the most options it can have; no more can be added.',
   error_option_in_use:
     'The option you added has been used, so it was not undone. You can turn the option off instead.',

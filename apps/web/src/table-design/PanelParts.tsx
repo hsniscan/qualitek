@@ -15,26 +15,31 @@ const pageOf = ({
   column,
   arranging,
   options,
-}: DesignSeen): 'restore' | 'options' | 'rename' | 'arrange' | 'add' =>
+  places,
+}: DesignSeen): 'restore' | 'options' | 'places' | 'rename' | 'arrange' | 'add' =>
   returning !== null
     ? 'restore'
     : options !== null
       ? 'options'
-      : column !== null
-        ? 'rename'
-        : arranging !== null
-          ? 'arrange'
-          : 'add'
+      : places !== null
+        ? 'places'
+        : column !== null
+          ? 'rename'
+          : arranging !== null
+            ? 'arrange'
+            : 'add'
 const LOCKED = {
   add: 'locked',
   rename: 'name_locked',
   restore: 'restore_locked',
   arrange: 'locked_plain',
   options: 'options_locked',
+  places: 'places_locked',
 } as const
 const NOT_DONE = {
   arrange: 'layout_leave_title',
   options: 'options_leave_title',
+  places: 'places_leave_title',
   add: 'leave_title',
   rename: 'name_leave_title',
   restore: 'restore_leave_title',
@@ -44,12 +49,14 @@ const AGREE: Readonly<Record<Change['is'], DesignMessageKey>> = {
   ...{ add: 'agree', rename: 'name_agree', archive: 'archive_agree', restore: 'restore_agree' },
   arrange: 'layout_agree',
   options: 'options_agree',
+  places: 'places_agree',
 }
 const UNKNOWN: Readonly<Record<Change['is'], DesignMessageKey>> = {
   ...{ add: 'leave_unknown_add', rename: 'name_leave_unknown' },
   ...{ archive: 'archive_leave_unknown', restore: 'restore_leave_unknown' },
   arrange: 'layout_leave_unknown',
   options: 'options_leave_unknown',
+  places: 'places_leave_unknown',
 }
 
 interface LockedProps {
@@ -81,7 +88,7 @@ interface ButtonsProps {
   readonly onAgree: () => void
   /** To the list. */
   readonly onDrop: () => void
-  /** From the options of a column to its page. */
+  /** From the options of a column to its page, and from a new column in a group to that of its heading. */
   readonly onUnoption: () => void
   /** From the new name of a column that comes back to where it was chosen. */
   readonly onUnname: () => void
@@ -129,7 +136,13 @@ export function Buttons(props: ButtonsProps): ReactElement {
         </button>
       </>
     )
-  if (stage === 'form' || stage === 'column' || stage === 'name' || stage === 'options')
+  if (
+    stage === 'form' ||
+    stage === 'column' ||
+    stage === 'name' ||
+    stage === 'options' ||
+    stage === 'places'
+  )
     return (
       <>
         <button
@@ -137,7 +150,11 @@ export function Buttons(props: ButtonsProps): ReactElement {
           className="button-secondary"
           aria-disabled={isShut}
           onClick={
-            stage === 'name' ? props.onUnname : stage === 'options' ? props.onUnoption : onDrop
+            stage === 'name'
+              ? props.onUnname
+              : stage === 'options' || seen.group !== null
+                ? props.onUnoption
+                : onDrop
           }
         >
           {say('cancel')}
@@ -193,7 +210,7 @@ export function Question({ seen, say, onLeave, onStay }: QuestionProps): ReactEl
   const what =
     page === 'arrange'
       ? 'layout_leave_text'
-      : page === 'options'
+      : page === 'options' || page === 'places'
         ? 'options_leave_text'
         : 'leave_text'
   return (

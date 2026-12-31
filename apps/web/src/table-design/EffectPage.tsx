@@ -1,9 +1,9 @@
 import type { ReactElement } from 'react'
-import type { ColumnEffect, ColumnRight, RenameEffect } from '../api/views-client.ts'
+import type { ColumnEffect, ColumnRight, GroupEffect, RenameEffect } from '../api/views-client.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import type { DesignSeen } from './design-state.ts'
-import { rolesText, whatText } from './design-text.ts'
+import { kindText, rolesText, whatText } from './design-text.ts'
 import { sayDesign, type DesignMessageKey } from './messages-design.ts'
 import { OutsidePart } from './OutsidePart.tsx'
 
@@ -11,7 +11,7 @@ export interface EffectPageProps {
   readonly t: Translate
   readonly locale: Locale
   readonly seen: DesignSeen
-  readonly effect: ColumnEffect
+  readonly effect: ColumnEffect | GroupEffect
   /** Records are also filled in in a window. */
   readonly hasForm: boolean
   readonly onOpen: (role: string, may: ColumnRight | null) => void
@@ -43,12 +43,32 @@ export function EffectPage(props: EffectPageProps): ReactElement {
       </section>
     )
   }
+  const inGroup = 'kind' in effect ? effect : null
+  const lists = design?.lists ?? []
   return (
     <div className="design-effect">
       <section className="design-part">
-        <h3>{draft.label.trim()}</h3>
-        <p>{whatText(draft, effect, design?.lists ?? [], { t, locale })}</p>
-        <p>{say('effect_empty')}</p>
+        {inGroup === null ? (
+          <>
+            <h3>{draft.label.trim()}</h3>
+            <p>{whatText(draft, effect, lists, { t, locale })}</p>
+            <p>{say('effect_empty')}</p>
+          </>
+        ) : (
+          <>
+            <h3>{say('group_added', { n: String(inGroup.names.length) })}</h3>
+            {inGroup.names.map((label) => {
+              const name = labelText(label, locale, '')
+              return (
+                <p key={name}>
+                  <b>{name}</b>
+                </p>
+              )
+            })}
+            <p>{say('group_empty', { type: kindText(draft, lists, { t, locale }) })}</p>
+            {draft.type === 'party' ? <p>{say('party_only_said')}</p> : null}
+          </>
+        )}
         {hasForm ? <p>{say('not_in_form')}</p> : null}
         {effect.isRuleTable ? <p>{say('rule_table')}</p> : null}
       </section>
@@ -66,6 +86,14 @@ export function EffectPage(props: EffectPageProps): ReactElement {
         />
       )}
       {part('hidden', hidden, say('hidden_text'))}
+      {inGroup === null ? null : (
+        <section className="design-part">
+          <h3>{say('places_tables')}</h3>
+          <p>
+            {inGroup.tables.map((label) => labelText(label, locale, '')).join(t('list_separator'))}
+          </p>
+        </section>
+      )}
       <div className="design-note">
         <p>{say('undo_until')}</p>
         {effect.endsInstallUndo ? <p>{say('ends_install')}</p> : null}

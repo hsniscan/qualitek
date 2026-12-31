@@ -83,6 +83,8 @@ export function createDesk(
       returning: null,
       arranging: null,
       options: null,
+      places: null,
+      group: null,
       from: null,
       work: null,
       isWaiting: false,
@@ -118,6 +120,7 @@ export function createDesk(
   const leave = (): void => {
     if (isOver) return
     set({ ...NOTHING_READ, column: null, returning: null, options: null })
+    set({ places: null, group: null })
     isOver = true
     onOtherPerson()
   }

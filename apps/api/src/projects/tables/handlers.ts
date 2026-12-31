@@ -140,6 +140,8 @@ async function undoOf(
     label,
     isUsed: is === 'add' && (await isColumnUsed(tx, projectId, writer.id, told)),
     ...(is === 'rename' ? { was: told.was ?? null } : {}),
+    // no column by itself: the panel looks for none of its name
+    ...(is === 'add' && told.field.includes('.') ? { isInGroup: true } : {}),
   }
 }
 

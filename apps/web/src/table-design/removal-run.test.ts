@@ -3,7 +3,7 @@ import type { ApiError, ApiResult } from '../api/contract.ts'
 import type { AddedColumn, ArchivedColumns, ColumnPage } from '../api/views-client.ts'
 import { named } from '../test/fixtures.ts'
 import { ARCHIVED, changeOf, isKept, typedIn, type Change } from './design-state.ts'
-import { DESIGN, GONE, no, OPTIONS, undoOf, yes } from './test-design.ts'
+import { DESIGN, GONE, PLACED, no, OPTIONS, undoOf, yes } from './test-design.ts'
 import { at, everywhere, LONG, opened, PAGE, settle, world, type World } from './test-run.ts'
 
 // Taking a column away and bringing it back (decision 0031, "6b-2'nin tarifi", Adım 7 and K31), without their looks:
@@ -64,6 +64,20 @@ interface Way {
 }
 /** One and the same way for every kind of change. */
 const WAYS: Readonly<Record<Change['is'], Way>> = {
+  places: {
+    to: async () => {
+      const one = await opened(world('load', [], PLACED))
+      one.run.show('crew[0]')
+      await settle()
+      one.run.writePlaces((draft) => ({ ...draft, removed: 2 }))
+      one.run.next()
+      await settle()
+      return one
+    },
+    sent: ({ placed }) => placed,
+    answers: ({ placings }) => placings as ApiResult<never>[],
+    ...{ work: 'saving_places', done: 'places_changed' },
+  },
   options: {
     to: async () => {
       const given = world()
@@ -205,7 +219,10 @@ describe.each(Object.entries(WAYS))('every change goes one way: %s', (kind, way)
   it('somebody else was quicker: the summary is read anew and agreed to by its own version', async () => {
     const one = await way.to()
     way.answers(one).push(no('definition_changed'))
-    if (kind !== 'restore') one.designs.push(yes(NEWER))
+    if (kind !== 'restore')
+      one.designs.push(
+        yes(kind === 'places' ? { ...PLACED, baseVersionId: NEWER.baseVersionId } : NEWER),
+      )
     one.lists.push(archiveOf([GONE], 'version-9'))
     one.run.agree()
     await settle()

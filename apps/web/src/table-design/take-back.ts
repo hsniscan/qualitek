@@ -8,7 +8,13 @@ import { withoutColumn, type DesignRunOptions, type Said, type Undo } from './de
 
 /** Refusals after which what can be taken back is another thing than what the panel shows. */
 const LOOK_AGAIN: ReadonlySet<ErrorCode> = new Set([
-  ...(['column_in_use', 'option_in_use', 'option_not_closable', 'not_latest'] as const),
+  ...([
+    'column_in_use',
+    'option_in_use',
+    'option_not_closable',
+    'place_in_use',
+    'not_latest',
+  ] as const),
 ])
 
 /** Of the change that is taken back: one id, however often it is sent. */

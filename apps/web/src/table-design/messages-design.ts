@@ -3,6 +3,7 @@ import { columnEn, columnTr } from './messages-columns.ts'
 import { kindEn, kindTr } from './messages-kinds.ts'
 import { layoutEn, layoutTr } from './messages-layout.ts'
 import { optionEn, optionTr } from './messages-options.ts'
+import { placeEn, placeTr } from './messages-places.ts'
 import { removalEn, removalTr } from './messages-removal.ts'
 
 // Texts of "Tabloyu düzenle" (table-design/; decision 0031). They come with its panel, not with the first page. The
@@ -14,6 +15,7 @@ export const designTr = {
   ...layoutTr,
   ...kindTr,
   ...optionTr,
+  ...placeTr,
   title: 'Tabloyu düzenle',
   add_title: 'Sütun ekle',
   effect_title: 'Kaydetmeden önce',
@@ -137,6 +139,7 @@ export const designEn: Readonly<Record<DesignMessageKey, string>> = {
   ...layoutEn,
   ...kindEn,
   ...optionEn,
+  ...placeEn,
   title: 'Edit the table',
   add_title: 'Add a column',
   effect_title: 'Before you save',

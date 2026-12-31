@@ -111,7 +111,7 @@ describe('a field in a group', () => {
     const undo = async (): Promise<unknown> => dataIn(await own.design())['undo']
     expect(await undo()).toEqual({
       ...{ patchId: change.id, is: 'add', label: both('Certificate no'), at: change.at },
-      isUsed: false,
+      ...{ isUsed: false, isInGroup: true },
     })
     const again = await own.sendGroup(GROUP, { ...sent, confirmed: true })
     expect([again[0], dataIn(again)['change']]).toEqual([200, change])
