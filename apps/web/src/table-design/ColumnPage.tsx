@@ -29,6 +29,9 @@ export interface ColumnPageProps {
   readonly hiding: RemovalPartProps['hiding']
   readonly onHide: () => void
   readonly onOptions: () => void
+  /** What stands under the heading, when a column can be added there; null: it is no group. */
+  readonly group: { readonly names: string; readonly isOpen: boolean } | null
+  readonly onGroup: () => void
 }
 
 /** The page of one column: its name, to be changed, and what is good to know before that. */
@@ -46,6 +49,21 @@ export function ColumnPage(props: ColumnPageProps): ReactElement {
           <b>{what}</b>
         </p>
         {more === null ? null : <p>{more}</p>}
+        {props.group === null ? null : !props.group.isOpen ? (
+          <p className="field-hint">{say('group_closed')}</p>
+        ) : (
+          <>
+            <p>{say('group_text')}</p>
+            <button
+              type="button"
+              className="button-secondary"
+              aria-disabled={isBusy || isQuiet}
+              onClick={props.onGroup}
+            >
+              {say('group_add', { names: props.group.names })}
+            </button>
+          </>
+        )}
       </div>
     )
   }

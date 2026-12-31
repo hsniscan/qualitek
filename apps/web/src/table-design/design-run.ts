@@ -5,6 +5,7 @@ import type {
   ArrangedColumns,
   LayoutCounts,
   OptionsChanged,
+  PlacesChanged,
   RenamedColumn,
   StandingColumn,
   TableDesign,
@@ -16,6 +17,7 @@ import {
   columnOf,
   EMPTY_DRAFT,
   placeBeside,
+  withoutPlace,
   wrongIn,
   wrongName,
   wrongThere,
@@ -24,6 +26,8 @@ import { createColumnReader } from './column-reading.ts'
 import { createDesk } from './design-desk.ts'
 import {
   ARCHIVED,
+  fieldOf,
+  isOfNew,
   isOfName,
   isRearranged,
   LISTS,
@@ -39,6 +43,7 @@ import {
 import { layoutAfter, movedPaths } from './layout-draft.ts'
 import { createOptioning, type OptionSaid } from './optioning.ts'
 import { openedTo, rightsIn, stillOpen } from './opening.ts'
+import { createPlacing, EMPTY_PLACES, type PlaceSaid } from './placing.ts'
 import { createTakeBack } from './take-back.ts'
 
 // What "Tabloyu düzenle" does, without its looks (decision 0031, sections 2, 3 and 5). Every kind of change goes one and
@@ -58,6 +63,7 @@ const SAVING = {
   restore: 'restoring',
   arrange: 'arranging',
   options: 'saving_options',
+  places: 'saving_places',
 } as const
 const DONE = {
   add: 'added',
@@ -66,6 +72,7 @@ const DONE = {
   restore: 'restored',
   arrange: 'arranged',
   options: 'options_changed',
+  places: 'places_changed',
 } as const
 /** Of another arrangement: of how many columns it is, as the summary has it. */
 const countsOf = (effect: Effect | null): LayoutCounts | undefined => {
@@ -86,7 +93,7 @@ function designAfter(
   const next = { ...design, baseVersionId: versionId, undo }
   if (change.is === 'arrange') return { ...next, layout: layoutAfter(design.layout, change) }
   // Where a column stands that was added or came back is only read; the options are of its page.
-  if (undo.is === 'add' || undo.is === 'options') return next
+  if (undo.is === 'add' || undo.is === 'options' || undo.is === 'places') return next
   if (undo.is === 'restore') return { ...next, archived: Math.max(0, design.archived - 1) }
   if (undo.is === 'archive') return { ...withoutColumn(next, field), archived: design.archived + 1 }
   const { label } = undo
@@ -108,7 +115,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
   const isGone = (): void => {
     const said: Said = { is: 'gone' }
     turnTo('list', {
-      ...{ effect: null, column: null, options: null },
+      ...{ effect: null, column: null, options: null, places: null, group: null },
       ...{ from: null, isUnsettled: false, said },
     })
     desk.changed()
@@ -121,19 +128,23 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     if (is === 'add') return 'form'
     // One column is hidden from its own page.
     if (is === 'arrange' && seen().column === null) return 'layout'
-    if (is === 'options') return 'options'
+    if (is === 'options' || is === 'places') return is
     if (is !== 'restore') return 'column'
     return seen().returning?.isNaming === true ? 'name' : 'archived'
   }
   /** What the change is made to: what is shown of it was read with this one. */
   const versionOf = ({ is }: Change): string | null => {
     const { design, archive, column } = seen()
-    if (is === 'options') return column?.readWith ?? null
+    if (is === 'options' || is === 'places') return column?.readWith ?? null
     return (is === 'restore' ? archive?.list?.baseVersionId : design?.baseVersionId) ?? null
   }
   /** Reads that anew. Null: nobody waits for it any more. */
   const readFor = ({ is }: Change): Promise<ApiResult<unknown> | null> =>
-    is === 'restore' ? readArchive() : is === 'options' ? optioning.read() : read()
+    is === 'restore'
+      ? readArchive()
+      : is === 'options' || is === 'places'
+        ? optioning.read()
+        : read()
 
   /** To where it was typed. What its page shows may not have been read while something else was on its way. */
   const toPage = (change: Change, part: Partial<DesignSeen> = {}): void => {
@@ -154,11 +165,18 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
 
   const optioning = createOptioning(desk, options, isGone, toPage)
 
+  const placing = createPlacing(desk, options, isGone, toPage)
+
   const refused = (error: ApiError, by: Work, change: Change): void => {
     const { code, keptBy: places = [] } = error
-    const ofOption = change.is === 'options' ? optioning.refused(error) : null
-    if (ofOption !== null) {
-      toPage(change, { said: ofOption })
+    const ofPage =
+      change.is === 'options'
+        ? optioning.refused(error)
+        : change.is === 'places'
+          ? placing.refused(error)
+          : null
+    if (ofPage !== null) {
+      toPage(change, { said: ofPage })
       return
     }
     const wrong =
@@ -186,6 +204,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     if (change.is === 'add') return everywhere(change.column.label)
     if (change.is === 'archive' || change.is === 'options') return seen().column?.of.label ?? {}
     if (change.is === 'arrange') return {}
+    if (change.is === 'places') return seen().column?.page?.label ?? {}
     return change.label === undefined
       ? (seen().returning?.of.label ?? {})
       : everywhere(change.label)
@@ -206,9 +225,10 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     turnTo('list', {
       ...{ draft: EMPTY_DRAFT, open: [], effect: null, column: null, isUnsettled: false },
       ...{ archive: null, returning: null, arranging: null, options: null },
+      ...{ places: null, group: null },
       done: { was: DONE[is], kind: is, label, old, counts, field, patchId, ...moved },
       added: is === 'add' ? field : isGoneNow ? null : added,
-      from: is === 'rename' || is === 'options' ? from : null,
+      from: is === 'rename' || is === 'options' || is === 'places' ? from : null,
       design: design && designAfter(design, done, undo, change),
     })
     desk.changed()
@@ -219,7 +239,14 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     { id, baseVersionId, change }: Request<Change>,
     confirmed: boolean,
   ): Promise<
-    ApiResult<AddedColumn | RenamedColumn | StandingColumn | ArrangedColumns | OptionsChanged>
+    ApiResult<
+      | AddedColumn
+      | RenamedColumn
+      | StandingColumn
+      | ArrangedColumns
+      | OptionsChanged
+      | PlacesChanged
+    >
   > => {
     const what = { id, baseVersionId, confirmed }
     if (change.is === 'arrange') {
@@ -227,14 +254,20 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       return options.arrange({ ...what, order, hidden, taken })
     }
     if (change.is === 'add') {
-      const { column, open } = change
+      const { column, open, group } = change
       // What can be opened is only said by the answer to the first: it is not a part of that question.
-      return options.add({ ...what, column, ...(confirmed && open.length > 0 ? { open } : {}) })
+      const opened = confirmed && open.length > 0 ? { open } : {}
+      if (group === undefined) return options.add({ ...what, column, ...opened })
+      return options.addToGroup({ ...what, group, column: withoutPlace(column), ...opened })
     }
     const { field } = change
     if (change.is === 'options') {
       const { names, added, closed, opened } = change
       return options.options({ ...what, field, names, added, closed, opened })
+    }
+    if (change.is === 'places') {
+      const { names, added, removesLast } = change
+      return options.places({ ...what, field, names, added, removesLast })
     }
     if (change.is === 'archive') return options.archive({ ...what, field })
     const { label } = change
@@ -266,7 +299,12 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     if (change.is === 'restore') return isReturnable(change) ? change : null
     if (change.is === 'add') {
       const { after, list } = change.column
-      if (!places.some((place) => place.after === after)) {
+      const { group } = change
+      if (group !== undefined && !all.some((one) => one.group?.id === group)) {
+        isGone()
+        return null
+      }
+      if (group === undefined && !places.some((place) => place.after === after)) {
         const draft = { ...seen().draft, after: placeBeside(at, places, columns()) }
         turnTo('form', { effect: null, draft, said: { is: 'moved' } })
         return null
@@ -277,13 +315,14 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       turnTo('form', { effect: null, draft, said: { is: 'wrong', wrong } })
       return null
     }
-    const now = all.find(({ field }) => field === change.field)
+    const now = all.find((one) => fieldOf(one) === change.field)
     if (now === undefined) {
       isGone()
       return null
     }
     if (change.is === 'archive') return change
     if (change.is === 'options') return optioning.now(change)
+    if (change.is === 'places') return placing.now(change)
     if (!Object.values(now.label).every((name) => name === change.label)) return change
     // Somebody else has given it that name meanwhile.
     toPage(change, { said: SAME_NAME })
@@ -292,8 +331,8 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
 
   const showEffect = (change: Change, effect: Effect, isAgain: boolean): void => {
     const { arranging: held, open: wantedOpen } = seen()
-    const isOfNew = change.is === 'add' && !('kind' in effect)
-    const { open, lost } = stillOpen(wantedOpen, isOfNew ? (effect.outside ?? []) : [])
+    const outside = change.is === 'add' && isOfNew(effect) ? (effect.outside ?? []) : []
+    const { open, lost } = stillOpen(wantedOpen, outside)
     const said: Said | null = held?.isCarried === true ? { is: 'carried' } : optioning.lost(isAgain)
     // Without what cannot be opened any more it is another request.
     if (change.is === 'add' && lost.length > 0) agreed.amend({ ...change, open: rightsIn(open) })
@@ -327,14 +366,17 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
   })
 
   /** What is asked for on the page they are on; what is wrong with it is said there. */
-  const described = (): Change | Wrong | OptionSaid | null => {
-    const { stage, draft, open, column, returning, arranging: held } = seen()
+  const described = (): Change | Wrong | OptionSaid | PlaceSaid | null => {
+    const { stage, draft, open, column, returning, arranging: held, group: heading } = seen()
+    if (stage === 'places') return placing.described()
     if (stage === 'options') return optioning.described()
     if (stage === 'layout' && held !== null) return { is: 'arrange', ...held.draft }
     if (stage === 'form') {
       const [wrong, asks] = [wrongIn(draft), columnOf(draft)]
       if (wrong !== null) return { is: 'wrong', wrong }
-      return asks === null ? null : { is: 'add', column: asks, open: rightsIn(open) }
+      const group = heading?.group?.id
+      const where = group === undefined ? {} : { group }
+      return asks === null ? null : { is: 'add', column: asks, open: rightsIn(open), ...where }
     }
     if (stage === 'name' && returning !== null) {
       const { field } = returning.of
@@ -401,7 +443,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       void askAnew()
       return
     }
-    if (what.is === 'wrong' || what.is === 'option') {
+    if (what.is === 'wrong' || what.is === 'option' || what.is === 'place') {
       set({ said: what })
       return
     }
@@ -429,7 +471,11 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     const given = options.nameOf(of)
     const unread = { page: null, isReading: false, unread: null }
     const column = { of, given, name: given, isTouched: false, ...unread }
-    turnTo('column', { column, from: place, done: null, isUnsettled: false })
+    // Any place of a link opens the page of all of them.
+    const isOfPlaces = of.places !== undefined
+    const places = isOfPlaces ? EMPTY_PLACES : null
+    const part = { column, places, from: place, done: null, isUnsettled: false }
+    turnTo(isOfPlaces ? 'places' : 'column', part)
     if (wasUnsettled) lookAgain()
     readColumn()
   }
@@ -454,6 +500,11 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       turnTo('form', { draft, from: null, done: null, isUnsettled: false })
       if (wasUnsettled) lookAgain()
     },
+    beginInGroup: () => {
+      const { stage, work, column } = seen()
+      if (stage !== 'column' || work !== null || column?.of.group?.isOpen !== true) return
+      turnTo('form', { draft: EMPTY_DRAFT, group: column.of, column: null })
+    },
     write: (part) => {
       const { stage, work, draft } = seen()
       if (stage !== 'form' || work !== null) return
@@ -472,7 +523,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       // While it is on its way, or nobody knows whether it was done, another choice would be a second column.
       if (stage !== 'effect' || work !== null || isUnsettled) return
       const change = agreed.change()
-      if (change?.is !== 'add' || effect === null || 'kind' in effect) return
+      if (change?.is !== 'add' || effect === null || !isOfNew(effect)) return
       const open = openedTo(before, effect.outside ?? [], role, may)
       if (open === before) return
       agreed.amend({ ...change, open: rightsIn(open) })
@@ -489,7 +540,11 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     },
     readColumn: () => {
       const { stage, column } = seen()
-      if ((stage === 'column' || stage === 'effect') && column?.isReading === false) readColumn()
+      if (
+        (stage === 'column' || stage === 'places' || stage === 'effect') &&
+        column?.isReading === false
+      )
+        readColumn()
     },
     remove,
     showLayout: () => {
@@ -499,6 +554,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
     arrange: arranging.arrange,
     showOptions: optioning.showOptions,
     writeOptions: optioning.writeOptions,
+    writePlaces: placing.writePlaces,
     turnForAll: () => {
       const change = arranging.turned()
       if (change !== null) askFor(change)
@@ -537,12 +593,22 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
       void agreed.agree()
     },
     back: () => {
-      const { stage, work, isUnsettled } = seen()
+      const { stage, work, isUnsettled, group, draft } = seen()
       const change = agreed.change()
       // It may have been done: another name would be a second change.
       if (work !== null || isUnsettled) return
       if (stage === 'lists') turnTo('form', { picking: null, from: LISTS })
-      else if (stage === 'options') {
+      else if (stage === 'form' && group !== null) {
+        const given = options.nameOf(group)
+        const unread = { page: null, isReading: false, unread: null }
+        const column = { of: group, given, name: given, isTouched: false, ...unread }
+        turnTo('column', {
+          column,
+          group: null,
+          draft: { ...EMPTY_DRAFT, after: draft.after },
+          open: [],
+        })
+      } else if (stage === 'options') {
         turnTo('column', { options: null })
         if (desk.isMissed()) void read()
       } else if (stage === 'name') {
@@ -558,6 +624,7 @@ export function createDesignRun(options: DesignRunOptions): DesignRun {
         ...{ draft: EMPTY_DRAFT, picking: null, open: [] },
         ...{ effect: null, column: null, isUnsettled: false },
         ...{ archive: null, returning: null, arranging: null, options: null },
+        ...{ places: null, group: null },
         from: archive === null ? from : ARCHIVED,
       })
       if (isShut) return

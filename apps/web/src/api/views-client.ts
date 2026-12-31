@@ -332,6 +332,10 @@ const designSchema = z.object({
       why: z.optional(z.enum(['heading', 'repeated', 'linked', 'program'])),
       /** Of a column of a linked record: the table that renames it, as the menu calls it. */
       of: z.optional(labelSchema),
+      /** Of a place of a link: the field, whose places are changed together (6b-5). */
+      places: z.optional(z.string()),
+      /** Of the heading of a group: whether a field can be added to it (6b-5). */
+      group: z.optional(z.object({ id: z.string(), isOpen: z.boolean() })),
     }),
   ),
   /** What the options of a new column can be taken from, in no order; left out: by a server of before. */
@@ -347,7 +351,7 @@ const designSchema = z.object({
     z.object({
       patchId: z.string(),
       /** What was done. */
-      is: z.enum(['add', 'rename', 'archive', 'restore', 'arrange', 'options']),
+      is: z.enum(['add', 'rename', 'archive', 'restore', 'arrange', 'options', 'places']),
       /** The column, as it is called now, or was when it was taken away; no name with 'arrange', which is of many. */
       label: z._default(labelSchema, {}),
       /** With 'rename': as it was called before. */
@@ -359,6 +363,8 @@ const designSchema = z.object({
       isUsed: z.boolean(),
       /** An option that was turned on is in a rule table by now, and undoing would turn it off; left out: no. */
       isKept: z.optional(z.boolean()),
+      /** With 'add': it was added to a group, and is no column by itself. */
+      isInGroup: z.optional(z.literal(true)),
     }),
   ),
 })
@@ -389,6 +395,14 @@ const effectSchema = z.object({
   /** From then on the installation of the packages cannot be taken back. */
   endsInstallUndo: z.boolean(),
 })
+/** A field that is added to a group: a column in each of its items (6b-5). */
+const groupEffectSchema = z.extend(effectSchema, {
+  kind: z.literal('group_field'),
+  group: labelSchema,
+  /** What it is called in each item. */
+  names: z.array(labelSchema),
+  tables: z.array(labelSchema),
+})
 const appliedSchema = z.object({
   result: z.literal('applied'),
   change: z.object({
@@ -400,6 +414,7 @@ const appliedSchema = z.object({
   }),
 })
 const addedSchema = z.union([
+  z.object({ result: z.literal('effect'), effect: groupEffectSchema }),
   z.object({ result: z.literal('effect'), effect: effectSchema }),
   appliedSchema,
 ])
@@ -444,6 +459,48 @@ const optionsChangedSchema = z.union([
   appliedSchema,
 ])
 
+/** The places of a link (decision 0031, 6b-5); a place is known by its number, which never changes. */
+const columnPlacesSchema = z.object({
+  limit: z.number(),
+  /** By their number; where they stand in the table the columns say. */
+  items: z.array(
+    z.object({
+      ...{ place: z.number(), group: z.nullable(labelSchema), label: labelSchema },
+      /** Both together, as it is called elsewhere. */
+      name: labelSchema,
+      isInTable: z.boolean(),
+      /** In how many records it is filled in, the bin not counted. */
+      filled: z.number(),
+      /** Something was written there once, whatever became of it. */
+      isWritten: z.boolean(),
+      /** Of the last one: what names it. */
+      keptBy: z.array(keptBySchema),
+    }),
+  ),
+})
+const placesEffectSchema = z.object({
+  kind: z.literal('places'),
+  renamed: z.array(
+    z.object({
+      ...{ was: labelSchema, name: labelSchema, filled: z.number() },
+      /** The headings of an import that fill it in. */
+      imports: z.array(z.string()),
+    }),
+  ),
+  /** `after`: what it really stands to the right of. */
+  added: z.array(z.object({ name: labelSchema, after: z.nullable(labelSchema) })),
+  removed: z.nullable(z.object({ name: labelSchema, imports: z.array(z.string()) })),
+  /** Columns that were there and come to stand elsewhere; also places of the same link. */
+  moved: z.array(labelSchema),
+  ...{ sees: namedRolesSchema, writes: namedRolesSchema },
+  tables: z.array(labelSchema),
+  endsInstallUndo: z.boolean(),
+})
+const placesChangedSchema = z.union([
+  z.object({ result: z.literal('effect'), effect: placesEffectSchema }),
+  appliedSchema,
+])
+
 /** What the page of one column shows. */
 const columnPageSchema = z.object({
   field: z.string(),
@@ -459,6 +516,8 @@ const columnPageSchema = z.object({
   removal: z.object({ isAllowed: z.boolean(), places: z.array(keptBySchema) }),
   /** Left out: nothing is chosen from a list here, or not by anybody. */
   options: z.optional(columnOptionsSchema),
+  /** Only of a link with places. */
+  places: z.optional(columnPlacesSchema),
 })
 const renameEffectSchema = z.object({
   kind: z.literal('rename'),
@@ -548,6 +607,10 @@ export type ArrangeEffect = z.infer<typeof arrangeEffectSchema>
 export type ArrangedColumns = z.infer<typeof arrangedSchema>
 export type ColumnPage = z.infer<typeof columnPageSchema>
 export type ColumnOptions = z.infer<typeof columnOptionsSchema>
+export type GroupEffect = z.infer<typeof groupEffectSchema>
+export type ColumnPlaces = z.infer<typeof columnPlacesSchema>
+export type PlacesEffect = z.infer<typeof placesEffectSchema>
+export type PlacesChanged = z.infer<typeof placesChangedSchema>
 export type OptionsEffect = z.infer<typeof optionsEffectSchema>
 export type OptionsChanged = z.infer<typeof optionsChangedSchema>
 export type RenameEffect = z.infer<typeof renameEffectSchema>
@@ -587,6 +650,23 @@ export interface OptionsAsked {
   readonly added: readonly string[]
   readonly closed: readonly string[]
   readonly opened: readonly string[]
+}
+
+/** What is changed of the places of a link, all at once. */
+export interface PlacesAsked {
+  /** Only what is another one: what is left out stays as it is in every language. An empty `group`: none. */
+  readonly names: readonly {
+    readonly place: number
+    readonly group?: string
+    readonly label?: string
+  }[]
+  /** `after`: what it stands to the right of, as `places` of the design says it. */
+  readonly added: readonly {
+    readonly group: string
+    readonly label: string
+    readonly after: string
+  }[]
+  readonly removesLast: boolean
 }
 
 export interface ViewsClient {
@@ -713,6 +793,32 @@ export interface ViewsClient {
       readonly confirmed: boolean
     },
   ): Promise<ApiResult<OptionsChanged>>
+  /** Other names for the places of a link, new ones and one less; `confirmed` and `id` as for addColumn. */
+  changePlaces(
+    projectId: string,
+    viewId: string,
+    asked: PlacesAsked & {
+      readonly id: string
+      readonly person: string
+      readonly baseVersionId: string
+      readonly field: string
+      readonly confirmed: boolean
+    },
+  ): Promise<ApiResult<PlacesChanged>>
+  /** As addColumn, a column in every item of the group. */
+  addGroupField(
+    projectId: string,
+    viewId: string,
+    group: string,
+    asked: {
+      readonly id: string
+      readonly person: string
+      readonly baseVersionId: string
+      readonly column: Omit<NewColumn, 'after'>
+      readonly confirmed: boolean
+      readonly open?: readonly OpenColumn[]
+    },
+  ): Promise<ApiResult<AddedColumn>>
   /** Takes the last change back, whatever it was; `patchId`: that change. */
   revertColumn(
     projectId: string,
@@ -756,6 +862,15 @@ export function createViewsClient(api: ApiClient): ViewsClient {
       api.request('POST', `${at(projectId, viewId)}/layout`, arrangedSchema, asked),
     changeOptions: (projectId, viewId, asked) =>
       api.request('POST', `${at(projectId, viewId)}/columns/options`, optionsChangedSchema, asked),
+    changePlaces: (projectId, viewId, asked) =>
+      api.request('POST', `${at(projectId, viewId)}/columns/places`, placesChangedSchema, asked),
+    addGroupField: (projectId, viewId, group, asked) =>
+      api.request(
+        'POST',
+        `${at(projectId, viewId)}/groups/${segment(group)}/fields`,
+        addedSchema,
+        asked,
+      ),
     revertColumn: async (projectId, viewId, asked) => {
       const path = `${at(projectId, viewId)}/columns/revert`
       const result = await api.request('POST', path, appliedSchema, asked)

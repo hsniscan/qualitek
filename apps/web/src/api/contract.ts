@@ -106,6 +106,11 @@ export const SERVER_ERROR_CODES = [
   'option_not_closable',
   'options_full',
   'option_in_use',
+  // Changing the places of a link, and adding to a group (6b-5).
+  'places_full',
+  'place_not_removable',
+  'place_in_use',
+  'group_not_open',
   // Changing the roles; party_not_allowed and field_read_only come with writing records as well.
   'invalid_change',
   'role_unknown',
@@ -310,7 +315,9 @@ export interface ApiError {
   readonly recordRefusal?: RecordRefusal
   /** Only with column_name_taken: where the name is in use, when the server says it. */
   readonly takenIn?: TakenIn
-  /** Only with column_not_removable: everything that keeps the column. */
+  /** Only with column_name_taken, of places: which of the names, as `added.0.label`. */
+  readonly takenAt?: string
+  /** Only with column_not_removable and place_not_removable: everything that keeps it. */
   readonly keptBy?: readonly KeptBy[]
   /** Only with option_name_taken, option_not_closable and options_full. */
   readonly optionRefusal?: OptionRefusal

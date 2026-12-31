@@ -8,6 +8,7 @@ import type {
   ColumnEffect,
   ColumnPage,
   DesignColumn,
+  GroupEffect,
   LayoutColumn,
   LayoutCounts,
   ColumnRight,
@@ -16,6 +17,9 @@ import type {
   OptionsChanged,
   OptionsEffect,
   OpenColumn,
+  PlacesAsked,
+  PlacesChanged,
+  PlacesEffect,
   RenamedColumn,
   RenameEffect,
   StandingColumn,
@@ -28,6 +32,7 @@ import type { GridColumn, Label } from '../grid/types.ts'
 import { isTyped, typedText, type ColumnDraft, type Wrong } from './column-draft.ts'
 import { draftOf, isSameDraft, type LayoutAct, type LayoutDraft } from './layout-draft.ts'
 import type { OpenedRole } from './opening.ts'
+import { newPlaces, type LinkPlace, type PlaceRule, type PlacesDraft } from './places-draft.ts'
 import { newOnes, type ListOption, type OptionRule, type OptionsDraft } from './options-draft.ts'
 
 // What "Tabloyu düzenle" knows and what is said of it (decision 0031); what it does is in design-run.ts.
@@ -35,10 +40,19 @@ import { newOnes, type ListOption, type OptionRule, type OptionsDraft } from './
 /**
  * `archived`: the columns that were taken away; `name`: another name for one that comes back; `layout`: the order of the
  * columns, and which of them start hidden; `lists`: which ready list a new column takes its options from; `options`: the
- * options of the column whose page they came from.
+ * options of the column whose page they came from; `places`: those of a link.
  */
 export type Stage =
-  'list' | 'form' | 'lists' | 'column' | 'options' | 'archived' | 'name' | 'layout' | 'effect'
+  | 'list'
+  | 'form'
+  | 'lists'
+  | 'column'
+  | 'options'
+  | 'places'
+  | 'archived'
+  | 'name'
+  | 'layout'
+  | 'effect'
 export type Work =
   | 'asking'
   | 'adding'
@@ -47,6 +61,7 @@ export type Work =
   | 'restoring'
   | 'arranging'
   | 'saving_options'
+  | 'saving_places'
   | 'undoing'
 
 /** In place of a column of the list: the way to those that were taken away. */
@@ -59,7 +74,13 @@ export const LISTS = 'page:lists'
 /** What is asked for, one thing at a time: the same one is asked for again under the same id. */
 export type Change =
   /** `open`: to which roles outside the house; it goes only with the agreement. */
-  | { readonly is: 'add'; readonly column: NewColumn; readonly open: readonly OpenColumn[] }
+  | {
+      readonly is: 'add'
+      readonly column: NewColumn
+      readonly open: readonly OpenColumn[]
+      /** The group it goes in; left out: it is a column of the table itself. */
+      readonly group?: string
+    }
   | { readonly is: 'rename'; readonly field: string; readonly label: string }
   | { readonly is: 'archive'; readonly field: string }
   /** `label`: only where its own name is taken by now. */
@@ -68,6 +89,8 @@ export type Change =
   | ({ readonly is: 'arrange' } & LayoutDraft)
   /** Of the list the column takes its values from. */
   | ({ readonly is: 'options'; readonly field: string } & OptionsAsked)
+  /** Of all places of a link, by their number. */
+  | ({ readonly is: 'places'; readonly field: string } & PlacesAsked)
 
 export type Said =
   | { readonly is: 'wrong'; readonly wrong: Wrong }
@@ -111,6 +134,17 @@ export type Said =
       readonly rule: OptionRule | 'same' | 'refused'
       readonly limit?: number
     }
+  /** Something is wrong with the places. `row`: a number, or the id of a new one; left out: all of them. */
+  | {
+      readonly is: 'place'
+      readonly rule: PlaceRule | 'same'
+      readonly row?: string
+      readonly part?: 'group' | 'label'
+      /** With 'taken': it says where the name is. */
+      readonly error?: ApiError
+    }
+  /** Something they wanted of these places cannot be done any more. */
+  | { readonly is: 'place_lost'; readonly names: readonly string[] }
   /** A name another option has, or would be mistaken for: `like`. */
   | {
       readonly is: 'option_taken'
@@ -168,6 +202,13 @@ export interface ArrangingSeen {
   readonly isCarried: boolean
 }
 
+/** The places of a link, once somebody is at them. */
+export interface PlacesSeen {
+  readonly draft: PlacesDraft
+  /** As they were when the draft was begun, or was carried over to them; null: nothing was changed yet. */
+  readonly items: readonly LinkPlace[] | null
+}
+
 /** The options of the column, once somebody changes them. */
 export interface OptionsSeen {
   readonly draft: OptionsDraft
@@ -181,7 +222,14 @@ export type Undo = NonNullable<TableDesign['undo']>
 
 export interface Done {
   readonly was:
-    'added' | 'renamed' | 'archived' | 'restored' | 'arranged' | 'options_changed' | 'undone'
+    | 'added'
+    | 'renamed'
+    | 'archived'
+    | 'restored'
+    | 'arranged'
+    | 'options_changed'
+    | 'places_changed'
+    | 'undone'
   /** Of what kind it was, or that which was undone. */
   readonly kind: Undo['is']
   readonly label: Undo['label']
@@ -211,7 +259,14 @@ export interface DesignSeen {
   readonly open: readonly OpenedRole[]
   /** On the last page, and only there. */
   readonly effect:
-    ColumnEffect | RenameEffect | StandingEffect | ArrangeEffect | OptionsEffect | null
+    | ColumnEffect
+    | GroupEffect
+    | RenameEffect
+    | StandingEffect
+    | ArrangeEffect
+    | OptionsEffect
+    | PlacesEffect
+    | null
   /** Null: none is open. */
   readonly column: ColumnSeen | null
   /** Null: they are not looking at what was taken away. */
@@ -221,6 +276,10 @@ export interface DesignSeen {
   readonly arranging: ArrangingSeen | null
   /** Null: they are not at the options of a column. */
   readonly options: OptionsSeen | null
+  /** Null: they are not at the places of a link. */
+  readonly places: PlacesSeen | null
+  /** The heading whose group the new column goes in; null: in the table itself. */
+  readonly group: DesignColumn | null
   /** The place in the list, or the column of those taken away, whose page they come back from. */
   readonly from: string | null
   readonly work: Work | null
@@ -262,10 +321,10 @@ export const withoutColumn = (design: TableDesign, field: string): TableDesign =
 /** Among the columns of the same records no two have one name. */
 const removable = (
   { columns, isOutdated }: TableDesign,
-  { is, isUsed, label }: Undo,
+  { is, isUsed, label, isInGroup }: Undo,
 ): string | null =>
-  // Where an option was added the column was there before.
-  is !== 'options' && isUsed && !isOutdated
+  // Where an option or a place was added the column was there before; of a group none can be taken away.
+  is === 'add' && isInGroup !== true && isUsed && !isOutdated
     ? (columns.find((one) => one.isCustom && one.field !== null && isSameLabel(one.label, label))
         ?.place ?? null)
     : null
@@ -299,6 +358,14 @@ export interface DesignRunOptions {
   readonly add: (
     asked: AskedOf & { readonly column: NewColumn; readonly open?: readonly OpenColumn[] },
   ) => Promise<ApiResult<AddedColumn>>
+  /** The same, in every item of a group. */
+  readonly addToGroup: (
+    asked: AskedOf & {
+      readonly group: string
+      readonly column: Omit<NewColumn, 'after'>
+      readonly open?: readonly OpenColumn[]
+    },
+  ) => Promise<ApiResult<AddedColumn>>
   /** What the page of a column shows. */
   readonly column: (asked: {
     readonly baseVersionId: string
@@ -319,6 +386,9 @@ export interface DesignRunOptions {
   readonly options: (
     asked: AskedOf & OptionsAsked & { readonly field: string },
   ) => Promise<ApiResult<OptionsChanged>>
+  readonly places: (
+    asked: AskedOf & PlacesAsked & { readonly field: string },
+  ) => Promise<ApiResult<PlacesChanged>>
   readonly revert: (asked: {
     readonly id: string
     readonly patchId: string
@@ -343,6 +413,8 @@ export interface DesignRun {
   /** Reads what the panel opens with, again after an error. */
   readonly open: () => void
   readonly begin: () => void
+  /** The same for the group whose heading they are at. */
+  readonly beginInGroup: () => void
   readonly write: (part: Partial<ColumnDraft>) => void
   /** Opens the ready lists, from the form. */
   readonly showLists: () => void
@@ -374,6 +446,7 @@ export interface DesignRun {
   /** Opens the options of the column whose page they are on; a name that was typed there is let go. */
   readonly showOptions: () => void
   readonly writeOptions: (change: (draft: OptionsDraft) => OptionsDraft) => void
+  readonly writePlaces: (change: (draft: PlacesDraft) => PlacesDraft) => void
   /** Asks what it would do to hide the column whose page they are on for everybody, or to show it again. */
   readonly turnForAll: () => void
   readonly agree: () => void
@@ -389,22 +462,38 @@ export interface DesignRun {
   readonly stop: () => void
 }
 
+/** What the page of a column is asked for with; null: it has none to ask for. */
+export const fieldOf = ({ field, places }: Pick<DesignColumn, 'field' | 'places'>): string | null =>
+  field ?? places ?? null
+/** The effect of a new column, of the table itself or in a group. */
+export const isOfNew = (
+  effect: NonNullable<DesignSeen['effect']>,
+): effect is ColumnEffect | GroupEffect => !('kind' in effect) || effect.kind === 'group_field'
 /** The effect of another name. */
 export const isOfName = (effect: NonNullable<DesignSeen['effect']>): effect is RenameEffect =>
   'kind' in effect && effect.kind === 'rename'
 
 /** What the page they are on is about, and what is on its way from it. */
 export function kindOf(seen: DesignSeen): Change['is'] {
-  const { effect, column, returning, arranging, options } = seen
+  const { effect, column, returning, arranging, options, places } = seen
   if (returning !== null) return 'restore'
-  if (effect !== null && 'kind' in effect) return effect.kind
+  if (effect !== null && isOfNew(effect)) return 'add'
+  if (effect !== null) return effect.kind
   if (options !== null) return 'options'
+  if (places !== null) return 'places'
   if (arranging !== null) return 'arrange'
   return column === null ? 'add' : 'rename'
 }
 
 /** What they typed on the page they are on and would be missed; empty: nothing. */
-export function typedIn({ draft, column, returning, options }: DesignSeen): string {
+export function typedIn({ draft, column, returning, options, places }: DesignSeen): string {
+  if (places !== null)
+    return [...Object.values(places.draft.names), ...newPlaces(places.draft)]
+      .map(({ group = '', label = '' }) =>
+        [group.trim(), label.trim()].filter((name) => name !== '').join(' '),
+      )
+      .filter((name) => name !== '')
+      .join(', ')
   if (options !== null) {
     const { names } = options.draft
     return [...Object.values(names), ...newOnes(options.draft).map(({ name }) => name)]
@@ -426,6 +515,8 @@ const isOptioned = ({ options }: DesignSeen): boolean =>
   (['names', 'closed', 'opened'] as const).some(
     (part) => Object.keys(options.draft[part]).length > 0,
   )
+const isPlaced = ({ places }: DesignSeen): boolean =>
+  places !== null && (places.draft.removed !== null || Object.keys(places.draft.names).length > 0)
 /** It does not go without a question. */
 export const isKept = (seen: DesignSeen): boolean =>
   typedIn(seen) !== '' ||
@@ -433,4 +524,5 @@ export const isKept = (seen: DesignSeen): boolean =>
   seen.open.length > 0 ||
   isRearranged(seen) ||
   isOptioned(seen) ||
+  isPlaced(seen) ||
   seen.isUnsettled

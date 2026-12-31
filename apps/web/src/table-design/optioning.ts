@@ -3,7 +3,14 @@ import type { TableDesign } from '../api/views-client.ts'
 import { askPatiently } from '../modules/patience.ts'
 import { MOST_AGAIN } from './agreed-change.ts'
 import { isClosing, type Desk } from './design-desk.ts'
-import type { Change, DesignRun, DesignRunOptions, DesignSeen, Said } from './design-state.ts'
+import {
+  fieldOf,
+  type Change,
+  type DesignRun,
+  type DesignRunOptions,
+  type DesignSeen,
+  type Said,
+} from './design-state.ts'
 import {
   askedOf,
   carriedOptions,
@@ -79,10 +86,11 @@ export function createOptioning(
     read: async () => {
       for (let left = MOST_AGAIN; ; left -= 1) {
         const table: ApiResult<TableDesign> | null = await desk.read()
-        const field = seen().column?.of.field ?? null
+        const { column: at } = seen()
+        const field = at === null ? null : fieldOf(at.of)
         if (table?.ok !== true || field === null) return table
         // Whoever asks for it hears that it is gone.
-        if (!table.data.columns.some((one) => one.field === field)) return table
+        if (!table.data.columns.some((one) => fieldOf(one) === field)) return table
         const { baseVersionId } = table.data
         const page = await askPatiently(() => ask({ baseVersionId, field }), desk.isOpen)
         if (page === null) return null

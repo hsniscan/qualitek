@@ -116,6 +116,13 @@ export function columnOf(draft: ColumnDraft): NewColumn | null {
   }
 }
 
+/** The same for a group: it goes at the end of each item, and the server takes no place for it. */
+export const withoutPlace = (column: NewColumn): Omit<NewColumn, 'after'> =>
+  Object.fromEntries(Object.entries(column).filter(([key]) => key !== 'after')) as unknown as Omit<
+    NewColumn,
+    'after'
+  >
+
 /** What they typed, to be read again; empty: nothing. */
 export const typedText = ({ label, options }: ColumnDraft): string =>
   [label.trim(), ...writtenIn(options)].filter((name) => name !== '').join(', ')

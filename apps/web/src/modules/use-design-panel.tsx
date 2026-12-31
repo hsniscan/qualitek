@@ -94,6 +94,9 @@ export function useDesignPanel(options: DesignPanelOptions): TableDesigner {
       restore: (what) => views.restoreColumn(projectId, id, { ...what, person }),
       arrange: (what) => views.arrangeColumns(projectId, id, { ...what, person }),
       options: (what) => views.changeOptions(projectId, id, { ...what, person }),
+      places: (what) => views.changePlaces(projectId, id, { ...what, person }),
+      addToGroup: ({ group, ...what }) =>
+        views.addGroupField(projectId, id, group, { ...what, person }),
       revert: (what) => views.revertColumn(projectId, id, { ...what, person }),
       nameOf: ({ label, place }) => labelText(label, latest.current.locale, place),
       columns: () => latest.current.view.columns,

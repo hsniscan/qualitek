@@ -11,6 +11,7 @@ import {
 } from './column-draft.ts'
 import { besideText, decimalsText, type ReadyList, type Words } from './design-text.ts'
 import { sayDesign } from './messages-design.ts'
+import { Bold } from './OptionsPart.tsx'
 import { RadioCard } from './RadioCard.tsx'
 
 const TYPE_NAMES = {
@@ -36,7 +37,10 @@ export interface ColumnFormProps extends Words {
   /** Of the form, for the button that sends it from outside. */
   readonly id: string
   readonly draft: ColumnDraft
-  readonly places: TableDesign['places']
+  /** Null: it goes at the end of each item of a group. */
+  readonly places: TableDesign['places'] | null
+  /** Of a group: what is added, and to what. */
+  readonly about: string | null
   /** What is wrong with one of the boxes. */
   readonly wrong: FormWrong | null
   /** The ready lists a new column can take its options from. */
@@ -75,6 +79,13 @@ export function ColumnForm(props: ColumnFormProps): ReactElement {
         onNext()
       }}
     >
+      {props.about === null ? null : (
+        <div className="design-fact">
+          <p>
+            <Bold text={props.about} />
+          </p>
+        </div>
+      )}
       <div className="field">
         <label htmlFor={part('label')}>{say('name')}</label>
         <div className="input-row">
@@ -191,24 +202,28 @@ export function ColumnForm(props: ColumnFormProps): ReactElement {
         </div>
       ) : null}
 
-      <div className="field">
-        <label htmlFor={part('place')}>{say('place')}</label>
-        <div className="input-row">
-          <select
-            id={part('place')}
-            value={draft.after}
-            onChange={(event) => {
-              onWrite({ after: event.target.value })
-            }}
-          >
-            {places.map((place) => (
-              <option key={place.after} value={place.after}>
-                {besideText(place, locale)}
-              </option>
-            ))}
-          </select>
+      {places === null ? (
+        <p className="field-hint">{say('group_place')}</p>
+      ) : (
+        <div className="field">
+          <label htmlFor={part('place')}>{say('place')}</label>
+          <div className="input-row">
+            <select
+              id={part('place')}
+              value={draft.after}
+              onChange={(event) => {
+                onWrite({ after: event.target.value })
+              }}
+            >
+              {places.map((place) => (
+                <option key={place.after} value={place.after}>
+                  {besideText(place, locale)}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-      </div>
+      )}
     </form>
   )
 }

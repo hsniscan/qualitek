@@ -1,9 +1,9 @@
 import { useId, type ReactElement } from 'react'
 import { momentText } from '../grid/history/history-text.ts'
 import type { Locale } from '../messages.ts'
-import { changeOf, type DesignSeen } from './design-state.ts'
+import { changeOf, type ChangeShown, type DesignSeen } from './design-state.ts'
 import { afterText, changeText } from './design-text.ts'
-import { sayDesign } from './messages-design.ts'
+import { sayDesign, type DesignMessageKey } from './messages-design.ts'
 
 export interface ChangeBandProps {
   readonly locale: Locale
@@ -15,6 +15,14 @@ export interface ChangeBandProps {
   readonly onUndo: (patchId: string) => void
   /** `place`: of the column that is named here. */
   readonly onRemove: (place: string) => void
+}
+
+/** Why it cannot be taken back, and what can be done instead. */
+function usedKey({ kind, remove, undo }: ChangeShown): DesignMessageKey {
+  if (kind === 'options') return 'options_used'
+  if (kind === 'places') return 'places_used'
+  if (undo?.isInGroup === true) return 'group_used'
+  return remove === null ? 'used' : 'used_remove'
 }
 
 /** What was changed last, and the way to take it back. */
@@ -37,15 +45,13 @@ export function ChangeBand(props: ChangeBandProps): ReactElement | null {
         {after === '' || (is === 'last' && kind !== 'arrange') ? null : <p>{after}</p>}
         {is === 'last' ? <p>{momentText(undo?.at ?? '', locale, timeZone)}</p> : null}
         {undo?.isUsed === true ? (
-          <p id={whyId}>
-            {say(kind === 'options' ? 'options_used' : remove === null ? 'used' : 'used_remove')}
-          </p>
+          <p id={whyId}>{say(usedKey(change))}</p>
         ) : undo?.isKept === true ? (
           <p>{say('options_undo_kept')}</p>
         ) : null}
       </div>
       {undo === null ||
-      (kind === 'options' && undo.isUsed) ||
+      ((kind === 'options' || kind === 'places') && undo.isUsed) ||
       undo.isKept === true ? null : remove !== null ? (
         <button
           type="button"

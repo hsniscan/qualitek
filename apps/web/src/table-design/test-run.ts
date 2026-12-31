@@ -10,6 +10,8 @@ import type {
   ArrangedColumns,
   OptionsAsked,
   OptionsChanged,
+  PlacesAsked,
+  PlacesChanged,
   RenameEffect,
   StandingColumn,
   TableDesign,
@@ -28,6 +30,9 @@ import {
   GONE,
   LIFT_COLUMNS,
   optionsEffect,
+  groupEffect,
+  PLACES,
+  placesEffect,
   standing,
   undoOf,
   yes,
@@ -70,7 +75,17 @@ export interface AskedOptions extends OptionsAsked {
   readonly field: string
   readonly confirmed: boolean
 }
+export interface AskedPlaces extends PlacesAsked {
+  readonly id: string
+  readonly baseVersionId: string
+  readonly field: string
+  readonly confirmed: boolean
+}
 export interface World {
+  readonly placed: AskedPlaces[]
+  readonly placings: ApiResult<PlacesChanged>[]
+  /** What was asked for in a group. */
+  readonly grouped: (Omit<Asked, 'column'> & { readonly group: string; readonly column: object })[]
   readonly optioned: AskedOptions[]
   readonly optionings: ApiResult<OptionsChanged>[]
   readonly run: DesignRun
@@ -120,7 +135,11 @@ const effect: ApiResult<AddedColumn> = yes({ result: 'effect', effect: EFFECT })
 const done = (id: string): ApiResult<AddedColumn> => yes({ result: 'applied', change: applied(id) })
 
 /** `gone`: what was taken away before. */
-export function world(at: string | null = 'load', before: readonly Archived[] = []): World {
+export function world(
+  at: string | null = 'load',
+  before: readonly Archived[] = [],
+  of = DESIGN,
+): World {
   let [changes, reads, others, archiveReads] = [0, 0, 0, 0]
   const [removed, returned]: [AskedStanding[], AskedStanding[]] = [[], []]
   const [archives, restores]: [World['archives'], World['restores']] = [[], []]
@@ -137,17 +156,19 @@ export function world(at: string | null = 'load', before: readonly Archived[] = 
   const asked: World['columns'][number][] = []
   const [arranged, arranges]: [AskedLayout[], World['arranges']] = [[], []]
   const [optioned, optionings]: [AskedOptions[], World['optionings']] = [[], []]
+  const [placed, placings]: [AskedPlaces[], World['placings']] = [[], []]
+  const grouped: World['grouped'][number][] = []
   const own: World['own'] = { arrangement: AS_DEFINED }
   /** As the server has them. */
-  let columns = DESIGN.columns
-  let { layout } = DESIGN
+  let { columns } = of
+  let { layout } = of
   const added: Asked[] = []
   const reverted: { readonly id: string; readonly patchId: string }[] = []
   const run = createDesignRun({
     read: () => {
       reads += 1
       return Promise.resolve(
-        designs.shift() ?? yes({ ...DESIGN, columns, layout, undo, archived: gone.length }),
+        designs.shift() ?? yes({ ...of, columns, layout, undo, archived: gone.length }),
       )
     },
     add: (asked) => {
@@ -160,7 +181,8 @@ export function world(at: string | null = 'load', before: readonly Archived[] = 
     },
     column: (one) => {
       asked.push(one)
-      return Promise.resolve(pages.shift() ?? yes({ ...PAGE, field: one.field }))
+      const usual = one.field === 'crew' ? PLACES : { ...PAGE, field: one.field }
+      return Promise.resolve(pages.shift() ?? yes(usual))
     },
     rename: (one) => {
       renamed.push(one)
@@ -237,12 +259,30 @@ export function world(at: string | null = 'load', before: readonly Archived[] = 
       undo = { ...undoOf(id), is: 'options', label: named('Yük') }
       return Promise.resolve(yes({ result: 'applied', change: applied(id, { field }) }))
     },
+    places: (one) => {
+      placed.push(one)
+      const told = placings.shift()
+      if (told !== undefined) return Promise.resolve(told)
+      const { id, field, confirmed } = one
+      if (!confirmed) return Promise.resolve(yes({ result: 'effect', effect: placesEffect() }))
+      undo = { ...undoOf(id), is: 'places', label: named('Ekip') }
+      return Promise.resolve(yes({ result: 'applied', change: applied(id, { field }) }))
+    },
+    addToGroup: (one) => {
+      grouped.push(one)
+      const told = adds.shift()
+      if (told !== undefined) return Promise.resolve(told)
+      if (!one.confirmed) return Promise.resolve(yes({ result: 'effect', effect: groupEffect() }))
+      undo = undoOf(one.id)
+      const change = applied(one.id, { field: 'parts.field_0a1b2c3d4e5f' })
+      return Promise.resolve(yes({ result: 'applied', change }))
+    },
     revert: (asked) => {
       reverted.push(asked)
       const told = reverts.shift()
       if (told !== undefined) return Promise.resolve(told)
       const { is, was } = undo ?? {}
-      if (is === 'arrange') layout = DESIGN.layout
+      if (is === 'arrange') layout = of.layout
       if (is === 'rename')
         columns = columns.map((now) =>
           now.field === 'load' ? { ...now, label: was ?? now.label } : now,
@@ -266,6 +306,7 @@ export function world(at: string | null = 'load', before: readonly Archived[] = 
     ...{ run, added, reverted, designs, adds, reverts },
     ...{ renamed, columns: asked, pages, renames, removed, returned, archives, restores, lists },
     ...{ arranged, arranges, own, optioned, optionings },
+    ...{ placed, placings, grouped },
     archiveReads: () => archiveReads,
     ...{ changes: () => changes, reads: () => reads, others: () => others },
   }

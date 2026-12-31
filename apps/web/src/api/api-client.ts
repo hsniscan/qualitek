@@ -30,6 +30,7 @@ const fieldDetailsSchema = z.object({
 const projectDetailsSchema = z.object({ projectId: z.guid() })
 const takenDetailsSchema = z.object({
   takenIn: z.object({ kind: z.enum(['table', 'records']), label: labelSchema }),
+  at: z.optional(z.string()),
 })
 const keptDetailsSchema = z.object({ places: z.array(keptBySchema) })
 const retryDetailsSchema = z.object({
@@ -100,14 +101,17 @@ function projectIdOf(details: unknown): string | null {
   return parsed.success ? parsed.data.projectId : null
 }
 
-function takenInOf(code: string, details: unknown): TakenIn | undefined {
+function takenOf(
+  code: string,
+  details: unknown,
+): { readonly takenIn: TakenIn; readonly at?: string | undefined } | undefined {
   if (code !== 'column_name_taken') return undefined
   const parsed = takenDetailsSchema.safeParse(details)
-  return parsed.success ? parsed.data.takenIn : undefined
+  return parsed.success ? parsed.data : undefined
 }
 
 function keptByOf(code: string, details: unknown): readonly KeptBy[] | undefined {
-  if (code !== 'column_not_removable') return undefined
+  if (code !== 'column_not_removable' && code !== 'place_not_removable') return undefined
   const parsed = keptDetailsSchema.safeParse(details)
   return parsed.success ? parsed.data.places : undefined
 }
@@ -123,7 +127,7 @@ function toApiError(code: string, details: unknown, response: Response): ApiResu
   const retry = retryDetailsSchema.safeParse(details)
   const refusal = roleRefusal(code, details)
   const ofRecord = recordRefusal(code, details)
-  const takenIn = takenInOf(code, details)
+  const taken = takenOf(code, details)
   const keptBy = keptByOf(code, details)
   const ofOption = optionRefusal(code, details)
   return failure(code, {
@@ -133,7 +137,8 @@ function toApiError(code: string, details: unknown, response: Response): ApiResu
     ...(code === 'already_member' ? { projectId: projectIdOf(details) } : {}),
     ...(refusal === undefined ? {} : { roleRefusal: refusal }),
     ...(ofRecord === undefined ? {} : { recordRefusal: ofRecord }),
-    ...(takenIn === undefined ? {} : { takenIn }),
+    ...(taken === undefined ? {} : { takenIn: taken.takenIn }),
+    ...(taken?.at === undefined ? {} : { takenAt: taken.at }),
     ...(keptBy === undefined ? {} : { keptBy }),
     ...(ofOption === undefined ? {} : { optionRefusal: ofOption }),
   })

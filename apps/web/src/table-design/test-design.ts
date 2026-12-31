@@ -4,6 +4,9 @@ import type {
   ArchivedColumns,
   ArrangeEffect,
   ColumnEffect,
+  ColumnPage,
+  GroupEffect,
+  PlacesEffect,
   ColumnOptions,
   OptionsEffect,
   StandingEffect,
@@ -12,6 +15,7 @@ import type {
 } from '../api/views-client.ts'
 import type { GridColumn } from '../grid/types.ts'
 import { named } from '../test/fixtures.ts'
+import type { LinkPlace } from './places-draft.ts'
 
 // A made-up table, and a server that answers what the test tells it.
 
@@ -123,6 +127,62 @@ export const OPTIONS: ColumnOptions = {
 export const optionsEffect = (more: Partial<OptionsEffect> = {}): OptionsEffect => ({
   ...{ kind: 'options', renamed: [], added: [], closed: [], opened: [], onlyNames: false },
   ...{ tables: OPTIONS.tables, ruleTables: [], endsInstallUndo: false },
+  ...more,
+})
+/** A link with places: two under one heading, one without; the last one is free. */
+const place = (
+  n: number,
+  group: string | null,
+  label: string,
+  more: Partial<LinkPlace> = {},
+): LinkPlace => ({
+  ...{ place: n, group: group === null ? null : named(group), label: named(label) },
+  name: named(group === null ? label : `${group}, ${label}`),
+  ...{ isInTable: true, filled: 0, isWritten: false, keptBy: [] },
+  ...more,
+})
+export const PLACE_ITEMS: readonly LinkPlace[] = [
+  place(0, 'Gündüz', 'Usta 1', { filled: 2399, isWritten: true }),
+  place(1, 'Gündüz', 'Usta 2', { filled: 1, isWritten: true }),
+  place(2, 'Gece', 'Usta 1'),
+]
+export const placesPage = (items: readonly LinkPlace[], limit = 12): ColumnPage => ({
+  ...{ field: 'crew', label: named('Ekip'), type: 'link', isCustom: false, sees: EFFECT.sees },
+  ...{ filled: 2400, removal: { isAllowed: false, places: [] } },
+  places: { limit, items: [...items] },
+})
+export const PLACES: ColumnPage = placesPage(PLACE_ITEMS)
+const PLACE_COLUMNS: readonly GridColumn[] = PLACE_ITEMS.map(({ place: n, name }) =>
+  column(`crew[${String(n)}]`, name['tr'] ?? ''),
+)
+/** The table of the lifts with these places in it, the third to the left of the others, and a group that takes a column. */
+export const PLACED: TableDesign = {
+  ...DESIGN,
+  columns: [
+    ...DESIGN.columns.map((one) =>
+      one.place === 'group:parts' ? { ...one, group: { id: 'parts', isOpen: true } } : one,
+    ),
+    ...PLACE_ITEMS.map(({ place: n, name }) => ({
+      ...{ field: null, place: `crew[${String(n)}]`, label: name, why: 'heading' as const },
+      places: 'crew',
+    })),
+  ],
+  places: [
+    ...DESIGN.places,
+    ...PLACE_ITEMS.map(({ place: n, name }) => ({ after: `crew[${String(n)}]`, label: name })),
+  ],
+  layout: layoutOf([...LIFT_COLUMNS, ...[2, 0, 1].flatMap((n) => PLACE_COLUMNS[n] ?? [])]),
+}
+export const placesEffect = (more: Partial<PlacesEffect> = {}): PlacesEffect => ({
+  ...{ kind: 'places', renamed: [], added: [], removed: null, moved: [] },
+  ...{ sees: EFFECT.sees, writes: EFFECT.writes },
+  ...{ tables: [named('Asansör listesi')], endsInstallUndo: false },
+  ...more,
+})
+export const groupEffect = (more: Partial<GroupEffect> = {}): GroupEffect => ({
+  ...{ ...OPENABLE, kind: 'group_field', group: named('Parçalar') },
+  names: [named('Kapı, Belge'), named('Kabin, Belge')],
+  tables: [named('Asansör listesi')],
   ...more,
 })
 export type Archived = ArchivedColumns['columns'][number]

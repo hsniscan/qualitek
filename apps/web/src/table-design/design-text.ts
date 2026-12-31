@@ -106,6 +106,33 @@ export function filledText(
   return { text: say('filled'), n: say(key, { n: numberText(filled, locale, undefined) }) }
 }
 
+/** So many records, by the sentence for many, for one and for none. */
+export function placeCountText(
+  filled: number,
+  locale: Locale,
+  [many, one, none = many]: readonly [DesignMessageKey, DesignMessageKey, DesignMessageKey?],
+): string {
+  const say = sayDesign(locale)
+  if (filled === 0) return say(none)
+  return filled === 1 ? say(one) : say(many, { n: numberText(filled, locale, undefined) })
+}
+
+/** "Side 1 ve Side 2": what stands under a heading of the list, each once. */
+export function headingsAt(
+  { place }: DesignColumn,
+  { columns }: TableLayout,
+  { t, locale }: Words,
+): { readonly n: number; readonly names: string } {
+  const tops = columnsAt(place, columns).flatMap(({ top }) => top ?? [])
+  const names = [
+    ...new Map(tops.map(({ id, label }) => [id, labelText(label, locale, id)])).values(),
+  ]
+  const last = names.at(-1)
+  if (last === undefined || names.length < 2) return { n: names.length, names: last ?? '' }
+  const first = names.slice(0, -1).join(t('list_separator'))
+  return { n: names.length, names: sayDesign(locale)('names_and', { names: first, last }) }
+}
+
 /** Of every kind but another name: before now, taken back, and just done. */
 const CHANGE_KEYS = {
   add: ['last', 'undone', 'added'],
@@ -113,6 +140,7 @@ const CHANGE_KEYS = {
   restore: ['last_restored', 'restore_undone', 'column_restored'],
   arrange: ['arranged', 'arrange_undone', 'arranged'],
   options: ['options_last', 'options_undone', 'options_changed'],
+  places: ['places_last', 'places_undone', 'places_changed'],
 } as const
 /** What was done, in a sentence. */
 export function changeText({ is, kind, label, old }: ChangeShown, locale: Locale): string {
@@ -144,7 +172,7 @@ function countsText(counts: ChangeShown['counts'], locale: Locale): string {
 export function afterText({ is, kind, counts }: ChangeShown, locale: Locale): string {
   const say = sayDesign(locale)
   if (kind === 'arrange') return is === 'undone' ? '' : countsText(counts, locale)
-  if (kind === 'options') return ''
+  if (kind === 'options' || kind === 'places') return ''
   if (kind === 'add') return say(is === 'undone' ? 'undone_text' : 'added_text')
   if (kind === 'rename') return say(is === 'undone' ? 'name_undone_text' : 'renamed_text')
   if (is === 'undone') return ''
@@ -186,6 +214,18 @@ function choicesText(draft: ColumnDraft, lists: readonly ReadyList[], words: Wor
   return optionsText(lists.find(({ id }) => id === draft.list)?.options ?? [], words)
 }
 
+/** What is written in the column: "Sayı, mm". */
+export function kindText(draft: ColumnDraft, lists: readonly ReadyList[], words: Words): string {
+  const { locale } = words
+  const say = sayDesign(locale)
+  const { type, unit, decimals } = draft
+  const isWhole = type === 'number' && decimals === 0
+  const name = isWhole ? say('whole_number') : typeText({ type: type ?? '' }, locale)
+  const options = type === 'choice' ? choicesText(draft, lists, words) : ''
+  if (type === 'number' && unit !== '') return say('type_with_unit', { type: name, unit })
+  return options === '' ? name : say('type_with_options', { type: name, options })
+}
+
 /** What the column is and where it will stand, in a sentence. */
 export function whatText(
   draft: ColumnDraft,
@@ -195,16 +235,8 @@ export function whatText(
 ): string {
   const { locale } = words
   const say = sayDesign(locale)
-  const { type, unit, decimals, after } = draft
-  const isWhole = type === 'number' && decimals === 0
-  const name = isWhole ? say('whole_number') : typeText({ type: type ?? '' }, locale)
-  const options = type === 'choice' ? choicesText(draft, lists, words) : ''
-  const what =
-    type === 'number' && unit !== ''
-      ? say('type_with_unit', { type: name, unit })
-      : options === ''
-        ? name
-        : say('type_with_options', { type: name, options })
+  const { type, after } = draft
+  const what = kindText(draft, lists, words)
   const place = besideText({ after, label: effect.after }, locale)
   // English says it in the middle of a sentence.
   const inside = locale === 'en' ? place.charAt(0).toLowerCase() + place.slice(1) : place
@@ -249,6 +281,10 @@ const OWN_KEYS: Readonly<
     definition_changed: 'keeps_changing_plain',
   },
   options: { definition_changed: 'keeps_changing_plain', column_rejected: 'options_refused' },
+  places: {
+    ...{ definition_changed: 'keeps_changing_plain', validation_failed: 'places_refused' },
+    column_rejected: 'places_refused',
+  },
   arrange: {
     ...{ validation_failed: 'layout_rejected', definition_changed: 'keeps_changing_plain' },
   },
@@ -273,6 +309,7 @@ const UNKNOWN_KEYS = {
   restoring: 'restore_unknown',
   arranging: 'layout_unknown',
   saving_options: 'options_unknown',
+  saving_places: 'places_unknown',
   undoing: 'undo_unknown',
 } as const
 
@@ -282,6 +319,13 @@ const OPTION_KEYS: Readonly<
   ...{ empty: 'options_empty', long: 'option_long', unseen: 'option_unseen' },
   ...{ last: 'options_last_open', full: 'options_limit' },
   ...{ same: 'options_same', refused: 'options_refused' },
+}
+
+const PLACE_KEYS: Readonly<
+  Record<Exclude<Extract<Said, { readonly is: 'place' }>['rule'], 'taken'>, DesignMessageKey>
+> = {
+  ...{ empty: 'places_name_empty', long: 'name_long', unseen: 'name_unseen' },
+  same: 'places_same',
 }
 
 export function saidText(said: Said, words: Words): string {
@@ -316,6 +360,12 @@ export function saidText(said: Said, words: Words): string {
     }
     case 'option':
       return say(OPTION_KEYS[said.rule], { n: String(said.limit ?? '') })
+    case 'place':
+      return said.rule === 'taken'
+        ? ((said.error && takenText(said.error, words.locale)) ?? say('places_taken'))
+        : say(PLACE_KEYS[said.rule])
+    case 'place_lost':
+      return say('places_lost', { names: said.names.join(words.t('list_separator')) })
     case 'option_taken':
       return say(said.isOpen ? 'options_taken' : 'options_taken_closed', {
         name: labelText(said.like, words.locale, ''),
@@ -335,9 +385,10 @@ export function saidText(said: Said, words: Words): string {
 }
 
 /** Beside which box it is said; null: over the buttons. */
-export function boxOf(said: Said | null): Wrong['at'] | null {
+export function boxOf(said: Said | null): Wrong['at'] | 'places' | null {
   if (said?.is === 'wrong') return said.wrong.at
   if (said?.is === 'option' || said?.is === 'option_taken') return 'options'
+  if (said?.is === 'place') return 'places'
   const isTaken = said?.is === 'refused' && said.error.code === 'column_name_taken'
   return isTaken ? 'label' : null
 }

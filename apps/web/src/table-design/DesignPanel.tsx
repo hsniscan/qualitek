@@ -10,7 +10,6 @@ import { AlertBox } from '../auth/FormAlert.tsx'
 import type { CellContext } from '../grid/cell-value.ts'
 import { FullPanel } from '../grid/FullPanel.tsx'
 import type { GridColumn, Label } from '../grid/types.ts'
-import type { Locale } from '../messages.ts'
 import { useQuiet } from '../grid/write/use-quiet.ts'
 import { useBackClosesIt } from '../ui/back.ts'
 import { ChevronLeftIcon, PeopleIcon } from '../ui/icons.tsx'
@@ -25,19 +24,24 @@ import {
   changeOf,
   isKept,
   isOfName,
+  isOfNew,
   LISTS,
   type DesignRun,
   type DesignSeen,
   type Stage,
 } from './design-state.ts'
 import type { Wrong } from './column-draft.ts'
-import { boxOf, changeText, saidText, workText } from './design-text.ts'
+import { boxOf, changeText, headingsAt, saidText, workText, type Words } from './design-text.ts'
 import { EffectPage, NameEffectPage } from './EffectPage.tsx'
 import { LayoutEffectPage } from './LayoutEffectPage.tsx'
 import { LayoutPage } from './LayoutPage.tsx'
 import { ListsPage } from './ListsPage.tsx'
 import { OptionsEffectPage } from './OptionsEffectPage.tsx'
 import { OptionsPage } from './OptionsPage.tsx'
+import { PlacesEffectPage } from './PlacesEffectPage.tsx'
+import { PlacesPage } from './PlacesPage.tsx'
+import { NO_PLACES } from './places-draft.ts'
+import { placesNow } from './placing.ts'
 import { sayDesign, type DesignMessageKey } from './messages-design.ts'
 import { NewNamePage } from './NewNamePage.tsx'
 import { Buttons, Locked, Question } from './PanelParts.tsx'
@@ -61,8 +65,16 @@ export interface DesignPanelProps {
 }
 
 /** What the page is called. */
-function titleOf({ stage, column, effect }: DesignSeen, locale: Locale): string {
+function titleOf(seen: DesignSeen, words: Words): string {
+  const { stage, column, effect, group, design } = seen
+  const { locale } = words
   const say = sayDesign(locale)
+  if (stage === 'places' && column !== null)
+    return say('places_title', {
+      name: labelText(column.page?.label ?? column.of.label, locale, column.of.place),
+    })
+  if (stage === 'form' && group !== null && design !== null)
+    return say('group_add', { names: headingsAt(group, design.layout, words).names })
   if (stage === 'column' && column !== null)
     return labelText(column.of.label, locale, column.of.place)
   if (stage === 'effect' && effect !== null && 'kind' in effect && effect.kind === 'archive')
@@ -71,8 +83,17 @@ function titleOf({ stage, column, effect }: DesignSeen, locale: Locale): string 
 }
 const TITLES: Readonly<Record<Stage, DesignMessageKey>> = {
   ...{ list: 'title', form: 'add_title', column: 'title', effect: 'effect_title' },
-  ...{ lists: 'lists_title', options: 'options_edit' },
+  ...{ lists: 'lists_title', options: 'options_edit', places: 'title' },
   ...{ archived: 'archived_columns', name: 'new_name_title', layout: 'layout_title' },
+}
+
+/** Of a new column in a group: to what it is added; null: it is of the table itself. */
+function groupAbout({ group, design }: DesignSeen, words: Words): string | null {
+  if (group === null || design === null) return null
+  const { n, names } = headingsAt(group, design.layout, words)
+  return sayDesign(words.locale)(n < 2 ? 'group_about_one' : 'group_about', {
+    ...{ group: labelText(group.label, words.locale, ''), names, n: String(n) },
+  })
 }
 
 /** What can be done for everybody with the column whose page they are on; null: it is always in the table. */
@@ -83,7 +104,20 @@ function hidingOf({ column, design }: DesignSeen): 'hide' | 'show' | null {
 }
 
 /** What is to be put right. `option`: the box of one option; null: whichever nobody has written in. */
-function boxIn(step: HTMLElement, at: Wrong['at'], option: string | null): HTMLElement | null {
+function boxIn(
+  step: HTMLElement,
+  at: Wrong['at'] | 'places',
+  option: string | null,
+  part: string,
+): HTMLElement | null {
+  if (at === 'places') {
+    const rows = [...step.querySelectorAll(`[${ROW}]`)]
+    const row = rows.find((one) => one.getAttribute(ROW) === option)
+    return (
+      row?.querySelector<HTMLElement>(`[data-part="${part}"]`) ??
+      step.querySelector<HTMLElement>('.options-wrong')
+    )
+  }
   if (at === 'label') return step.querySelector('input[type="text"]')
   if (at === 'type') return step.querySelector('input[type="radio"]')
   if (at === 'list') return step.querySelector(`[data-place="${LISTS}"]`)
@@ -151,13 +185,21 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
     // Among the ready lists a finger would find the keyboard over them.
     // Nor is the first of many names the one they came to change.
     const first =
-      page === 'lists' || page === 'options' ? null : from === LISTS ? (row ?? box) : (box ?? row)
+      page === 'lists' || page === 'options' || page === 'places'
+        ? null
+        : from === LISTS
+          ? (row ?? box)
+          : (box ?? row)
     ;(first ?? titleRef.current)?.focus()
     // Whoever opens a name mostly types another one.
-    if (page !== 'options' && opened !== null && opened.name === opened.given) box?.select()
+    if (page !== 'options' && page !== 'places' && opened !== null && opened.name === opened.given)
+      box?.select()
   }, [turn, isClosed, run])
   // Somebody else has given it another name: who was about to type over the old one types over this one.
-  const untouched = column === null || column.isTouched || stage === 'options' ? null : column.given
+  const untouched =
+    column === null || column.isTouched || stage === 'options' || stage === 'places'
+      ? null
+      : column.given
   useEffect(() => {
     const box = stepRef.current?.querySelector<HTMLInputElement>('input[type="text"]')
     if (untouched !== null && box != null && box === document.activeElement) box.select()
@@ -169,12 +211,15 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
       ? said.option
       : said?.is === 'wrong' && said.wrong.at === 'options'
         ? said.wrong.option
-        : null
+        : said?.is === 'place'
+          ? (said.row ?? null)
+          : null
+  const part = said?.is === 'place' ? (said.part ?? 'label') : 'label'
   useEffect(() => {
     if (at === null) return
     const step = stepRef.current
-    if (step !== null) boxIn(step, at, option)?.focus()
-  }, [at, option, said])
+    if (step !== null) boxIn(step, at, option, part)?.focus()
+  }, [at, option, part, said])
 
   const { asking, leave, ...answer } = useLeaving<Way>({
     ...{ isKept: isKept(seen), work },
@@ -189,19 +234,26 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
     if (!quiet.isNow()) act()
   }
 
-  const title = isClosed ? say('title') : titleOf(seen, locale)
+  const title = isClosed ? say('title') : titleOf(seen, { t, locale })
   const isDeep = !isClosed && stage !== 'list'
   const text = said === null ? null : saidText(said, { t, locale })
   const busy = workText(seen, locale)
   // The options are left for the page they were opened from, and their summary for them.
   const isOfOptions = seen.options !== null && column !== null
-  const backTo = !isOfOptions
-    ? say('title')
-    : stage === 'options'
-      ? labelText(column.of.label, locale, column.of.place)
-      : say('options_edit')
+  const isOfGroup = seen.group !== null
+  const backTo = isOfGroup
+    ? stage === 'form'
+      ? labelText(seen.group.label, locale, '')
+      : say('add_title')
+    : !isOfOptions
+      ? say('title')
+      : stage === 'options'
+        ? labelText(column.of.label, locale, column.of.place)
+        : say('options_edit')
   const goBack = (): void => {
-    if (!isOfOptions) leave('list')
+    if (isOfGroup && stage === 'form') leave('column')
+    else if (isOfGroup) pressed(run.back)()
+    else if (!isOfOptions) leave('list')
     else if (stage === 'options') leave('column')
     else pressed(run.back)()
   }
@@ -294,9 +346,11 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
             <Locked {...{ seen, say }} />
           ) : stage === 'form' && design !== null ? (
             <ColumnForm
-              {...{ t, locale, draft, places: design.places, id: formId }}
+              {...{ t, locale, draft, id: formId }}
+              places={seen.group === null ? design.places : null}
+              about={groupAbout(seen, { t, locale })}
               lists={design.lists ?? []}
-              wrong={at === null || text === null ? null : { at, option, text }}
+              wrong={at === null || at === 'places' || text === null ? null : { at, option, text }}
               isBusy={work !== null}
               onWrite={run.write}
               isQuiet={quiet.isOn}
@@ -326,6 +380,26 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
                 leave('options')
               })}
               onRemove={pressed(run.remove)}
+              group={
+                column.of.group === undefined || design === null
+                  ? null
+                  : {
+                      isOpen: column.of.group.isOpen,
+                      names: headingsAt(column.of, design.layout, { t, locale }).names,
+                    }
+              }
+              onGroup={pressed(run.beginInGroup)}
+            />
+          ) : stage === 'places' && seen.places !== null && column !== null ? (
+            <PlacesPage
+              {...{ t, locale, id: formId, column, now: placesNow(seen) }}
+              draft={seen.places.draft}
+              wrong={at === null || text === null ? null : { row: option, part, text }}
+              isBusy={work !== null}
+              isQuiet={quiet.isOn}
+              onWrite={run.writePlaces}
+              onNext={pressed(run.next)}
+              onRead={run.readColumn}
             />
           ) : stage === 'options' &&
             seen.options !== null &&
@@ -367,10 +441,16 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
               onNext={pressed(run.next)}
             />
           ) : stage === 'effect' && effect !== null ? (
-            !('kind' in effect) ? (
+            isOfNew(effect) ? (
               <EffectPage {...{ t, locale, seen, effect, hasForm }} onOpen={run.openTo} />
             ) : effect.kind === 'arrange' ? (
               <LayoutEffectPage {...{ t, locale, effect, arranging }} />
+            ) : effect.kind === 'places' ? (
+              <PlacesEffectPage
+                {...{ t, locale, effect }}
+                items={column?.page?.places?.items ?? []}
+                draft={seen.places?.draft ?? NO_PLACES}
+              />
             ) : effect.kind === 'options' ? (
               <OptionsEffectPage {...{ t, locale, effect }} />
             ) : isOfName(effect) ? (
