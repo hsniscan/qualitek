@@ -130,7 +130,7 @@ Programda olmayan WPS ("WPS-09") ile tarih sütunundaki "K-014" motor için ayn�
 | Süzgeç | Değer süzgeçleri bulmaz; "boş" süzgeci bulur; yeni `has_text` süzgeci yalnız onları gösterir. Genel arama ilk halde bulmaz |
 | Yetki | Alan o satırda görünmüyorsa metin de, sayısı da görünmez |
 | Geçmiş | `@text.<yol>` ile olağan `record_change` satırı (sözleşme §6): "Excel'den: WPS-09 (tanımsız)". `record_change_path` ve `record_change_place` kısıtları bu biçimi tanımaz: göç `text_change` onları genişletir |
-| Geri alma | Olağan plan. Metni geri getirecek geri alma, yerde artık değer varsa `changed` ile atlar |
+| Geri alma | Olağan plan. Metni geri getirecek geri alma, yerde artık değer varsa ya da metnin yerine yazılan değer sonradan boşaltıldıysa `changed` ile atlar |
 | Yer, sütun, seçenek kaldırma | "İçinde veri var" sayımı metni de sayar (`place-counts`, `filled-counts`) |
 | Uzunluk | En çok 200 harf, denetim harfleri atılır. Uzunu yazılmaz, listelenir |
 
@@ -261,7 +261,7 @@ Numara alanı toplanan türün anahtarını, tarih alanı `order_by` alanını o
 
   Yeri uymayan metin tutuyorsa boş sayılır.
 - **VT'nin `replace_by` rolleri** (211. karar): proje yöneticisi, kalite mühendisi, inspector ve kaynak mühendisi. Dolu VT rapor no'sunu, tarihini ve sonucunu bunlar değiştirir, gelen öneriyi de bunlar onaylar. İmalat ve saha mühendisi listede yoktur: taşeron gibi boş yeri doğrudan yazar, dolu yerdeki değişikliği onay bekler.
-- **`replace_by` her yazma yolunda sorulur** (209. karar): yükleme, hücre, form, kart, toplu yama ve yapıştırma. Dolu değeri değiştirmek gibi **boşaltmak** da onay ister. Değeri aynı bırakan yazma sorulmaz. Kişinin kendi yazdığını, araya başka değişiklik girmeden geri alması (Ctrl+Z) onay istemez: hücre onun yazmasından önceki haline döner.
+- **`replace_by` her yazma yolunda sorulur** (209. karar): yükleme, hücre, form, kart, toplu yama ve yapıştırma. Dolu değeri değiştirmek gibi **boşaltmak** da onay ister. Değeri aynı bırakan yazma sorulmaz. Kişinin kendi yazdığını, araya başka değişiklik girmeden geri alması (Ctrl+Z) onay istemez: hücre onun yazmasından önceki haline döner. Araya başka işlem girdiyse, aynı değer yeniden yazılmış olsa bile, kapı sorulur: hakkı yoksa **o yer** olduğu gibi kalır ve `changed` ile söylenir, işlemin geri kalanı geri alınır. Bu, geçmişin sırasıyla (`seq`) sorulur, değerle değil.
 - **Hangi parçada, o güne kadar ne olur:**
 
   | Parça | Ne getirir |
@@ -369,7 +369,7 @@ Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir. Dalga 1'in 
 | 4 | 8-7, 8-9, 8-12 (üç) |
 | 5 | 8-8, sonra 6-6 ve 8b |
 
-- 8-1b, 8-1f'yi beklemez: `texts` taşıyan satırı `not_supported` ile reddeder, ikinci birleşen PR bağlar. `replace_by` için de öyledir: 8-2 birleşene kadar 8-1c ile 8-1f onu uydurma tanımla sınar.
+- 8-1b, 8-1f'yi beklemez: `texts` bağlantısını ikinci birleşen PR (8-1f) taşır. `replace_by` için de öyledir: 8-2 birleşene kadar 8-1c ile 8-1f onu uydurma tanımla sınar.
 - Göç getiren iki parça aynı dalgadaysa (8-1b, 8-1f) numarayı birleşme sırası verir. 8-2 ile 8-1f aynı dosyaya değmez: uymayan metin şemaya söz eklemez.
 - Hızlı kurulum 8-1g, 8-3, 8-4 ve 8-5 ile tamamlanır; 8-1e, bağları hazır olan projede (deneme projesi) işe yarar.
 - **Gerçek proje:** karar 0025, K-1 ile K-3'ün ilk gerçek projeden önce bitmesini ister ve bugün yazılmamıştır. Bu kararda değişmez.
