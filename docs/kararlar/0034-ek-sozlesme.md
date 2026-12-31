@@ -327,7 +327,7 @@ export function textToKeep(raw: string): string | null
 
 - Bir satır metin tutamayan alana `texts` gönderirse ya da kişi alanı görmüyorsa, satırı `validation_failed` ile, `fields: [{ path, code: 'not_supported' }]` taşıyarak reddeder.
 - Okuma cevaplarında satırın `texts: Record<string, string>` alanı; `values` içinde o yer boştur. Sarı işaret için `doubts: { path, rule }[]`.
-- Liste: `GET /records/:type/texts` -> `{ groups: { path, kind: 'undefined' | 'unfit', text, party, count }[], more: boolean }`. `undefined`: alan bağdır; `unfit`: ötekiler. Süzgeç sözcüğü `has_text` (alan verilmezse her alan).
+- Liste: `GET /records/:type/texts` -> `{ groups: { path, kind: 'undefined' | 'unfit', text, party, count }[], more: boolean }`. `undefined`: alan bağdır; `unfit`: ötekiler. `path` `$text` anahtarının yazımıdır (`welders[1]`), `party` `{ id, name }` ya da `null`: kaydın firması yoktur ya da kişi firma alanını süzemiyordur (o zaman gruplar firmaya bölünmez). En çok 200 grup, çok olandan aza; `more`: gerisi var. Cevap `stamp` de taşır. Süzgeç sözcüğü `has_text` (alan verilmezse her alan).
 
 ## 7. Dosyanın sahibi
 

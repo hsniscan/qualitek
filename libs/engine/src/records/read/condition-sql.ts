@@ -151,6 +151,11 @@ function askedOf(c: Asked, { valuesOf, timeZone }: ConditionFields): (row: strin
   return some(sidesOf({ as, to }, timeZone, inOrder(op, as)))
 }
 
+/** Whether a name in `$text` is one of these: `crew` asks for every place of the link, `crew[1]` for one. */
+export const isTextAt = (name: Fragment, paths: readonly string[]): SqlCondition =>
+  sql<boolean>`(${name} = any (${[...paths]}::text[])
+    or split_part(${name}, '[', 1) = any (${[...paths]}::text[]))`
+
 /** The condition on a row of `record`. What cannot be told (`unknown`) is not in the filter of a person. */
 export function conditionSql(c: Condition, fields: ConditionFields): (row: string) => SqlCondition {
   switch (c.op) {
@@ -158,11 +163,9 @@ export function conditionSql(c: Condition, fields: ConditionFields): (row: strin
       throw new Error('condition: unknown in the filter of a person')
     case 'has_text': {
       const texts = fields.texts()
-      // `crew` asks for every place of the link, `crew[1]` for one
       return (row) => sql<boolean>`(${texts(row)} is not null and exists (
         select from jsonb_object_keys(${texts(row)}) as t(name)
-         where t.name = any (${[...c.paths]}::text[])
-            or split_part(t.name, '[', 1) = any (${[...c.paths]}::text[])))`
+         where ${isTextAt(sql`t.name`, c.paths)}))`
     }
     case 'not': {
       const inner = conditionSql(c.of, fields)

@@ -192,6 +192,7 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/imports/:runId/chunks/:part': ({ runId }) => `/imports/${runId}/chunks/1`,
   '/imports/:runId/undo/check': ({ runId }) => `/imports/${runId}/undo/check`,
   '/imports/:runId/undo': ({ runId }) => `/imports/${runId}/undo`,
+  '/records/:type/texts': () => '/records/weld/texts',
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
   '/records/:type/:id/linked': ({ weldId }) => `/records/weld/${weldId}/linked`,
   '/records/:type/query': () => '/records/weld/query',
