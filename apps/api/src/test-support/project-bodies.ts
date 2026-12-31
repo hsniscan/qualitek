@@ -60,4 +60,8 @@ export const ASKING_BODIES: Readonly<Record<string, object>> = {
   '/records/:type/count': {},
   '/records/:type/options': { field: 'company', for: 'filter' },
   '/record-search': { text: 'ISO-1' },
+  '/records/:type/import/compare': {
+    ...{ importId: 'weld_log_import', runId: null, opens: [], standIn: {} },
+    rows: [{ row: 1, as: null, cells: { weld_no: { value: 'W01' } } }],
+  },
 }
