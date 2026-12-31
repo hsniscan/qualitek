@@ -12,8 +12,7 @@ import type { Needs } from '../access/readiness.ts'
 import { columnOf, contextOf, innerColumn, tableOf } from '../access/view-compile.ts'
 import type { CompiledTable, Context, TableColumn } from '../access/view-compile.ts'
 import { groupColumns, groupFields, optionsOf } from '../access/view-columns.ts'
-import { compileCondition } from '../records/model/condition.ts'
-import type { Condition } from '../records/model/condition.ts'
+import { compileCondition, pathsRead } from '../records/model/condition.ts'
 import { pathTypes } from '../records/model/read-as.ts'
 import type {
   ArrangedCard,
@@ -250,22 +249,6 @@ export function valuesNamed({ sections, layout }: Written): readonly TableColumn
 }
 
 // ----------------------------------------------------------------------------- when a field says something
-/** The paths of this record, and of those linked to it, that a condition asks. */
-export function pathsRead(when: Condition): readonly string[] {
-  switch (when.op) {
-    case 'unknown':
-    case 'has_text':
-      return []
-    case 'not':
-      return pathsRead(when.of)
-    case 'all':
-    case 'any':
-      return when.of.flatMap(pathsRead)
-    default:
-      return [when.path, ...when.to.flatMap((to) => (to.is === 'field' ? [to.path] : []))]
-  }
-}
-
 function conditionsOf(
   { ctx, type, def: typeDef }: TypeAt,
   parts: readonly CardPart[],

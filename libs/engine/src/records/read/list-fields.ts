@@ -8,7 +8,7 @@ import { valueQuery } from '../../access/linked-values.ts'
 import type { ValueQuery } from '../../access/linked-values.ts'
 import { peopleInSql } from '../../access/people-in-sql.ts'
 import type { PeopleInSql } from '../../access/people-in-sql.ts'
-import { queryPath } from '../../access/query.ts'
+import { askedSteps, queryPath } from '../../access/query.ts'
 import type { QueryStep } from '../../access/query.ts'
 import { both, column } from '../../access/sql-parts.ts'
 import type { Condition, Fragment } from '../../access/sql-parts.ts'
@@ -37,6 +37,11 @@ type Values = ValueQuery<unknown>
 export interface ListFields {
   /** Null: unknown_field, whatever the reason. */
   readonly of: (path: string) => AskedField | null
+  /**
+   * A field of the row itself, also one that is not seen on every row: whoever asks for it says beside it on which rows
+   * it counts (doubts.ts). Null: there is none.
+   */
+  readonly own: (path: string) => AskedField | null
   /** The values to compare; null: no record has one that is shown. */
   readonly stored: (asked: AskedField) => Values | null
   /** The texts of the record that do not fit their fields (`$text`); null in most records. */
@@ -77,8 +82,7 @@ export function listFields(reader: RecordReader, grant: RecordGrant<'read'>): Li
   const { access, models, at } = reader
   const known = new Map<string, AskedField | null>()
   const values = new Map<string, OwnValue>()
-  const find = (path: string): AskedField | null => {
-    const steps = path.length > LIMITS.path ? null : queryPath(access, grant, path)
+  const find = (path: string, steps: readonly QueryStep[] | null): AskedField | null => {
     const found = steps === null ? null : fieldAtPath(models, grant.type, path)
     const type = access.compiled.typeAt(grant.type, path)
     if (steps === null || found === null || type === undefined) return null
@@ -116,8 +120,16 @@ export function listFields(reader: RecordReader, grant: RecordGrant<'read'>): Li
     }
   return {
     of: (path) => {
-      if (!known.has(path)) known.set(path, find(path))
+      if (!known.has(path))
+        known.set(
+          path,
+          path.length > LIMITS.path ? null : find(path, queryPath(access, grant, path)),
+        )
       return known.get(path) ?? null
+    },
+    own: (path) => {
+      const [step, ...rest] = askedSteps(access.compiled, grant.type, path) ?? []
+      return step === undefined || rest.length > 0 ? null : find(path, [{ ...step, grant }])
     },
     stored: valuesIn('stored', (field, people) => storedIn(field, people)),
     ordered: valuesIn('ordered', orderIn),

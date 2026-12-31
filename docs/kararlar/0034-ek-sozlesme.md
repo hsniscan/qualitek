@@ -174,7 +174,7 @@ interface Common {
   texts: Record<string, string>                 // metin olarak yazılacaklar, tanımsız bağlar dahil
   many: { path: string; text: string; ids: string[] }[]    // birden çok görünen kayıt: kişi seçer
   kept: { path: string; text: string }[]        // hücrede geçerli değer var, uymayan metin yazılmaz
-  doubts: { path: string; rule: string }[]      // sarı; 8-11'e kadar boş
+  doubts: { path: string; rule: string }[]      // sarı (§6); satır yazılınca kaydın alacağı hale göre
 }
 /** Kaydın bugünkü firması; yeni satırda dosyanın ya da kişinin hakkının söylediği firma. null: kişi alanı orada
     görmüyor ya da firma belli değil. Türün firma alanı yoksa anahtar hiç gelmez. */
@@ -326,8 +326,17 @@ export function textToKeep(raw: string): string | null
 ```
 
 - Bir satır metin tutamayan alana `texts` gönderirse ya da kişi alanı görmüyorsa, satırı `validation_failed` ile, `fields: [{ path, code: 'not_supported' }]` taşıyarak reddeder.
-- Okuma cevaplarında satırın `texts: Record<string, string>` alanı; `values` içinde o yer boştur. Sarı işaret için `doubts: { path, rule }[]`.
+- Okuma cevaplarında satırın `texts: Record<string, string>` alanı; `values` içinde o yer boştur. Sarı işaret için `doubts: { path, rule }[]` (aşağıda); şüphe yoksa alan gelmez.
 - Liste: `GET /records/:type/texts` -> `{ groups: { path, kind: 'undefined' | 'unfit', text, party, count }[], more: boolean }`. `undefined`: alan bağdır; `unfit`: ötekiler. `path` `$text` anahtarının yazımıdır (`welders[1]`), `party` `{ id, name }` ya da `null`: kaydın firması yoktur ya da kişi firma alanını süzemiyordur (o zaman gruplar firmaya bölünmez). En çok 200 grup, çok olandan aza; `more`: gerisi var. Cevap `stamp` de taşır. Süzgeç sözcüğü `has_text` (alan verilmezse her alan).
+
+**Şüpheli değer (8-11a, 8-11b).** Hesap tek yerdedir (`records/model/doubts.ts`), saklanmaz, hiçbir yazmayı durdurmaz.
+
+- `rule`, `check` kuralının kimliği ya da gelecekteki tarih için `$ahead` olur (tanımdaki kimlik `$` ile başlayamaz). `path`, kuralın `check` koşulunda **sorulan** alandır (`this.` ile karşılaştırılan değil); koşul birkaç alan soruyorsa her biri için bir satır gelir. Kuralın sözü cevapta yoktur, ekran onu tanımdan alır (8-11d).
+- Çalışan kural: `on` yalnız `create` ve `update`, `else` düz `"warn"`, `lookup` yok; koşul aynı kaydın metin, sayı, evet/hayır, tarih ve seçenek alanlarını birbiriyle, sabitle, ayarla ya da `today` ile karşılaştırır. Bağ, grup alanı, firma, kişi ya da hesaplanan alan soran kural çalışmaz ve hata vermez.
+- `happened` kaydın kendi alanında ve grubun alanında sorulur; bağın yanındaki ve tablo hücresindeki tarih işaretlenmez.
+- Kaydın cevabında yalnız cevaptaki alanların işareti vardır. Karşılaştırmada yalnız dosyanın sütunu olan bir alanı soran kurallar söylenir.
+- Süzgeç: `{ has_doubt: true }` ya da `{ has_doubt: "<yol>" }`; sayımı olağan liste sayımı verir. Kişi, koşulun bir alanını o satırda görmüyorsa işaret de süzgeç de sayım da susar. Görünen alanın kuralı gizli bir alan soruyorsa cevap hata değil **boş**tur; görünmeyen alan, olmayan alanla aynı `unknown_field` cevabını alır.
+- "Bugün" projenin saat dilimindedir. Saat dilimi tanınmıyorsa süzgeç `time_zone_unknown` verir, okuma kartta olduğu gibi UTC gününü alır.
 
 ## 7. Dosyanın sahibi
 

@@ -164,6 +164,7 @@ export function evaluate(c: Condition, around: Surroundings): boolean | null {
   switch (c.op) {
     case 'unknown':
     case 'has_text':
+    case 'has_doubt':
       return null
     case 'not': {
       const inner = evaluate(c.of, around)

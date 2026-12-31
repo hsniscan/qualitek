@@ -19,12 +19,16 @@ type Value = RawBuilder<unknown>
 type Asked = Extract<Condition, { path: string }>
 /** What is asked of a value: a constant, or a day that a moment falls on. */
 type Known = Extract<Operand, { is: 'fixed' | 'day' }>
+/** Another field of the same record; only a rule asks that (model/doubts.ts). */
+type Beside = Extract<Operand, { is: 'field' }>
 
 export interface ConditionFields {
   /** The values of the field a path names; null: no record has any that is shown. */
   readonly valuesOf: (path: string) => ValueQuery<unknown> | null
   /** The texts that do not fit their fields, of a row; asked for before anything is written of the statement. */
   readonly texts: () => (row: string) => Fragment
+  /** Whether something in one of the fields is doubtful; null: in any. Asked for before, as the texts are. */
+  readonly doubts: (paths: readonly string[] | null) => (row: string) => SqlCondition
   /** That of the project: a day is one there. */
   readonly timeZone: string
 }
@@ -127,10 +131,52 @@ function hasPart(to: readonly Known[]): (value: Value) => SqlCondition {
     either(parts.map((part) => sql<boolean>`strpos(${foldedText(value)}, ${part}::text) > 0`))
 }
 
+/** Two fields of a record beside each other; beside a day a moment counts as the day it falls on, as in evaluate. */
+function besideEachOther(
+  { op, as }: Asked,
+  to: Beside,
+  timeZone: string,
+): (value: Value, other: Value) => SqlCondition {
+  const sign = sql.raw(SIGNS[op] ?? '=')
+  const dayOf = (value: Value, is: ReadAs): Fragment =>
+    is === 'date' ? sql`${value}::date` : sql`(${value} at time zone ${timeZone}::text)::date`
+  if (as !== to.as)
+    return (value, other) => sql<boolean>`${dayOf(value, as)} ${sign} ${dayOf(other, to.as)}`
+  if (as === 'choice') return (value, other) => sql<boolean>`${value} && ${other}`
+  if (as === 'date') return (value, other) => sql<boolean>`${value} collate "C" ${sign} ${other}`
+  return (value, other) => sql<boolean>`${value} ${sign} ${other}`
+}
+
+/** What `is` and an order ask of the fields the value is compared with; `empty`: neither has a value. */
+function besideOf(
+  c: Asked,
+  { valuesOf, timeZone }: Pick<ConditionFields, 'valuesOf' | 'timeZone'>,
+): (row: string) => readonly SqlCondition[] {
+  const values = valuesOf(c.path)
+  const asksEmpty = c.op === 'is' || c.op === 'in' || c.op === 'is_not'
+  const parts = c.to.flatMap((to) => {
+    if (to.is !== 'field') return []
+    const [others, test] = [valuesOf(to.path), besideEachOther(c, to, timeZone)]
+    return [
+      (row: string): SqlCondition => {
+        const found =
+          values === null || others === null
+            ? NEVER
+            : values.some(row, (value) => others.some(row, (other) => test(value, other)))
+        if (!asksEmpty) return found
+        const none = both(values?.empty(row) ?? ALWAYS, others?.empty(row) ?? ALWAYS)
+        return either([sql<boolean>`(${none})`, found])
+      },
+    ]
+  })
+  return (row) => parts.map((part) => part(row))
+}
+
 function askedOf(c: Asked, { valuesOf, timeZone }: ConditionFields): (row: string) => SqlCondition {
   const { op, as } = c
   const values = valuesOf(c.path)
-  const to = knownOnly(c.to)
+  const to = knownOnly(c.to.filter(({ is }) => is !== 'field'))
+  const beside = besideOf(c, { valuesOf, timeZone })
   const some = (test: (value: Value) => SqlCondition): ((row: string) => SqlCondition) =>
     values === null ? () => NEVER : (row) => values.some(row, test)
   if (op === 'is' || op === 'in' || op === 'is_not') {
@@ -142,13 +188,15 @@ function askedOf(c: Asked, { valuesOf, timeZone }: ConditionFields): (row: strin
       const found = either([
         ...(asksEmpty ? [empty] : []),
         ...(hasValues ? [some(sides)(row)] : []),
+        ...beside(row),
       ])
       return op === 'is_not' ? sql<boolean>`not ${found}` : found
     }
   }
   if (op === 'contains')
     return some(as === 'text' ? hasPart(to) : sidesOf({ as, to }, timeZone, isOneOf(as)))
-  return some(sidesOf({ as, to }, timeZone, inOrder(op, as)))
+  const inTurn = some(sidesOf({ as, to }, timeZone, inOrder(op, as)))
+  return to.length === c.to.length ? inTurn : (row) => either([inTurn(row), ...beside(row)])
 }
 
 /** Whether a name in `$text` is one of these: `crew` asks for every place of the link, `crew[1]` for one. */
@@ -161,6 +209,8 @@ export function conditionSql(c: Condition, fields: ConditionFields): (row: strin
   switch (c.op) {
     case 'unknown':
       throw new Error('condition: unknown in the filter of a person')
+    case 'has_doubt':
+      return fields.doubts(c.paths)
     case 'has_text': {
       const texts = fields.texts()
       return (row) => sql<boolean>`(${texts(row)} is not null and exists (
@@ -189,6 +239,7 @@ export function onDay(c: Condition, today: string): Condition {
   switch (c.op) {
     case 'unknown':
     case 'has_text':
+    case 'has_doubt':
       return c
     case 'not':
       return { op: 'not', of: onDay(c.of, today) }
@@ -209,6 +260,9 @@ export function asksDay(c: Condition): boolean {
     case 'unknown':
     case 'has_text':
       return false
+    // a day that is still to come is one of them
+    case 'has_doubt':
+      return true
     case 'not':
       return asksDay(c.of)
     case 'all':

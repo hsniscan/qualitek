@@ -6,7 +6,7 @@ import { readerOf } from '../../cards/fields.ts'
 import { conditionsOf, pastConditions, unmetOn } from '../../cards/unmet.ts'
 import { clockAt } from '../model/clock.ts'
 import type { RecordReader } from './load.ts'
-import { clockOf } from './list-records.ts'
+import { clockOf } from './clock.ts'
 import { readRecord } from './read-records.ts'
 import type { SingleRecord } from './read-records.ts'
 
