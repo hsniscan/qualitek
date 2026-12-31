@@ -142,6 +142,7 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /records/:type/query': read('record read'),
   'POST /records/:type/count': read('record read'),
   'POST /records/:type/options': read('record read'),
+  'POST /records/:type/import/compare': read('record read'),
   'POST /record-search': read(
     'records',
     'A number does not say of which type it is; the handler gives the grant of each type the person reads.',
@@ -388,21 +389,21 @@ const ALLOWED: Readonly<Record<string, readonly Person[]>> = {
 }
 
 const SEARCH = 'POST /record-search'
+/** Reads, and is refused without the right to import: whoever may write here has it. */
+const COMPARE = 'POST /records/:type/import/compare'
 /** For whoever changes every record of the project the rules are for (decision 0030 §5). */
 const RULING = ['GET /fills/:table', 'POST /fills/:table/apply']
 /** An upload that is not there is not found, whoever asks: without a row nothing says which right it takes. */
 const UPLOADS = /^(?:GET|POST) \/imports\//
 /** The search is a route without a gate as well, but it reads: for everyone who reads a type of record. */
-const mayAsk = (route: string, access: string, person: Person): boolean =>
-  ALLOWED[
-    route === SEARCH
-      ? 'record read'
-      : RULING.includes(route)
-        ? 'record delete'
-        : UPLOADS.test(route)
-          ? 'records with people'
-          : access
-  ]?.includes(person) === true
+const mayAsk = (route: string, access: string, person: Person): boolean => {
+  let asked = access
+  if (route === SEARCH) asked = 'record read'
+  if (route === COMPARE) asked = 'record import'
+  if (RULING.includes(route)) asked = 'record delete'
+  if (UPLOADS.test(route)) asked = 'records with people'
+  return ALLOWED[asked]?.includes(person) === true
+}
 
 /** What a refusal says: a table the person does not have, or a type they do not read, does not exist. */
 const refusalOf = (access: string, person: Person): readonly [number, string] =>
@@ -526,6 +527,13 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
   'POST /records/:type/query': [{}, 'from record r'],
   'POST /records/:type/count': [{}, 'from record r'],
   'POST /records/:type/options': [{ field: 'sample_owner', for: 'filter' }, 'from party p'],
+  'POST /records/:type/import/compare': [
+    {
+      ...{ importId: 'samples', runId: null, opens: [], standIn: {} },
+      rows: [{ row: 1, as: null, cells: {} }],
+    },
+    "-> 'imports' ->",
+  ],
   'POST /record-search': [{ text: '1' }, 'from record r'],
   'POST /records/:type/create': [{ ...OPENING, ...NEW_RECORD }, CLAIMED],
   'POST /records/:type/batch': [{ ...OPENING, items: [{ op: 'create', ...NEW_RECORD }] }, CLAIMED],
@@ -602,8 +610,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers fifty-seven routes and five people', () => {
-    expect(cases).toHaveLength(285)
+  it('covers fifty-eight routes and five people', () => {
+    expect(cases).toHaveLength(290)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
