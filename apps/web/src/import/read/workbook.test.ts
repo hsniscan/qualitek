@@ -79,6 +79,124 @@ describe('files that Excel itself saved', () => {
   })
 })
 
+// Column A has a number with a format; column B has the text that Excel showed for it.
+describe('numbers that Excel shows as a name', () => {
+  it('are read as they are shown, or with their format, never as a wrong name', async () => {
+    const { rows } = await readAll(await Workbook.open(fixture('excel-number-formats.xlsx')))
+    const read: Record<'named' | 'unclear' | 'other', unknown[]> = {
+      named: [],
+      unclear: [],
+      other: [],
+    }
+    for (const { cells } of rows) {
+      const [cell, shown = null] = cells
+      if (typeof cell !== 'object' || cell === null || !('number' in cell)) read.other.push(cell)
+      else if ('text' in cell) {
+        expect(cell.text).toBe(typeof shown === 'string' ? shown.trim() : shown)
+        read.named.push(cell.text)
+      } else read.unclear.push(`${String(cell.number)} in ${cell.format}`)
+    }
+    expect(read).toMatchInlineSnapshot(`
+      {
+        "named": [
+          "001",
+          "1234",
+          "K-014",
+          "K-14",
+          "K-014",
+          "Ş-014",
+          "001",
+          "007",
+          "K-014",
+          "007",
+          "K007",
+          "A-014",
+          "B-140",
+          "K-005",
+          "K-005",
+          "001-234",
+          "555-1234",
+          "1-23",
+          "0-05",
+          "K-14",
+          "K-",
+          "K-  1",
+          "007",
+          "007",
+          "2026",
+          "214",
+          "005",
+          "1/A23",
+          "001 mm",
+          "K-007",
+          "123456789012345",
+          "000123456789012345",
+          "1 234",
+          "0 001",
+          "a;b01",
+          "K-003 B",
+        ],
+        "other": [
+          14,
+          1,
+          1,
+          1234,
+          6,
+          6,
+          0.1,
+          5,
+          5,
+          5,
+          {
+            "date": "2026-02-28",
+          },
+          {
+            "date": "2026-02-28",
+          },
+          0,
+          {
+            "date": "2026-02-28",
+          },
+          14,
+          0,
+          7,
+        ],
+        "unclear": [
+          "0 in 000;\\-000;""",
+          "-1 in 000;\\-000;""",
+          "-1 in 000",
+          "1.5 in 000",
+          "1 in 000.0",
+          "5 in [=0]"";"K-"000;"Z-"000",
+          "-5 in [=0]"";"K-"000;"Z-"000",
+          "0 in [=0]"";"K-"000;"Z-"000",
+          "0 in "K-"000;[=0]""",
+          "7 in * 000",
+          "14 in "-"0",
+          "14 in \\-000",
+          "1 in 0,000",
+          "-5 in 000;"K-"@",
+          "46081 in [=0]"";dd/mm/yyyy;",
+          "-5 in [=0]"";000",
+          "1 in "Yes";"Yes";"No"",
+          "0 in "K-"000;;",
+        ],
+      }
+    `)
+  })
+
+  it('come with the number of the cell', async () => {
+    expect(
+      await firstRow('<c r="A1" s="1"><v>1</v></c><c r="B1" s="2"><v>14</v></c>', {
+        formats: ['000', '&quot;K-&quot;000'],
+      }),
+    ).toEqual([
+      { text: '001', number: 1 },
+      { text: 'K-014', number: 14 },
+    ])
+  })
+})
+
 describe('cells', () => {
   it('tells the error, the formula without its result and the empty cell apart', async () => {
     expect(
