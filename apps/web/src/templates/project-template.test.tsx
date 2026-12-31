@@ -236,4 +236,63 @@ describe('the window', () => {
     expect(again).toBe(lost)
     expect(next).not.toBe(lost)
   })
+
+  it('was saved after all when only its answer was lost', async () => {
+    const api = await open(installedAnswer(), { [SAVE]: networkDown })
+    await openWindow('Uydurma')
+    api.routes.set(OF_PROJECT, (body) =>
+      ok({
+        templates: [
+          { ...projectTemplate({ name: 'Uydurma' }), id: (bodies(api, SAVE)[0] ?? {})['id'] },
+        ],
+      })(body),
+    )
+    await click(inWindow(tr.template_save))
+    expect(dialog()).toBeNull()
+    expect(said()).toBe(tr.template_saved)
+    // The next one is another template, even with the same name.
+    await openWindow('Uydurma')
+    await click(inWindow(tr.template_save))
+    const [first, second] = bodies(api, SAVE).map(({ id }) => id)
+    expect(second).not.toBe(first)
+  })
+
+  it.each([
+    ['the list has another one only', ok({ templates: [projectTemplate()] })],
+    ['the list cannot be read either', networkDown],
+  ])('keeps the error and the id after a lost answer when %s', async (_name, list) => {
+    const api = await open(installedAnswer(), { [SAVE]: networkDown })
+    const field = await openWindow('Uydurma')
+    api.routes.set(OF_PROJECT, list)
+    await click(inWindow(tr.template_save))
+    expect(alertInWindow()).toBe(tr.error_network_error)
+    expect(field.value).toBe('Uydurma')
+    await click(inWindow(tr.template_save))
+    const [lost, again] = bodies(api, SAVE)
+    expect(again).toEqual(lost)
+  })
+
+  it.each([
+    ['tr', 409, 'project_archived', 'Arşivlenmiş projeden şablon kaydedilemez.'],
+    ['en', 409, 'project_archived', 'A template cannot be saved from an archived project.'],
+    [
+      'tr',
+      404,
+      'not_found',
+      'Bu projeye artık ulaşılamıyor. Proje silinmiş ya da yetkiniz kaldırılmış olabilir.',
+    ],
+    [
+      'en',
+      404,
+      'not_found',
+      'This project can no longer be reached. It may have been deleted, or your access removed.',
+    ],
+  ] as const)('speaks of saving, not of packages: %s %i %s', async (locale, status, code, text) => {
+    await open(installedAnswer(), { [SAVE]: fail(status, code) }, locale)
+    const texts = messages[locale]
+    await click(buttonIn(section(texts.template_heading), texts.template_save_open))
+    type(input(texts.template_name_label), 'Uydurma')
+    await click(inWindow(texts.template_save))
+    expect(alertInWindow()).toBe(text)
+  })
 })

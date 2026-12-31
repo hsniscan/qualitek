@@ -49,7 +49,7 @@ const PROJECT_UNTOUCHED: ReadonlySet<ErrorCode> = new Set([
   'not_authenticated',
 ])
 /** No readable answer: the request may have done its work all the same. */
-const UNANSWERED: ReadonlySet<ErrorCode> = new Set(['network_error', 'unknown_error'])
+export const UNANSWERED: ReadonlySet<ErrorCode> = new Set(['network_error', 'unknown_error'])
 /** The server knows this id as something else, or as undone: it can never succeed again. */
 const ID_SPENT: ReadonlySet<ErrorCode> = new Set([
   'conflict',

@@ -184,6 +184,8 @@ Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 
 | `template_limit_reached` | Bir firma hesabında en çok 20 şablon durur. Hesap sahibi birini kaldırınca yenisi kaydedilir. | A company account keeps at most 20 templates. A new one can be saved once the owner removes one. |
 | `template_total_reached` | Bu firma hesabı kaydedebileceği toplam şablon sayısına ulaştı. Lütfen bize yazın. | This company account has reached the total number of templates it can save. Please contact us. |
 | `template_gone` | Bu şablon kaldırılmış. Listeden başka birini seçin. | This template was removed. Choose another one. |
+| `project_archived`, kaydetme penceresinde | Arşivlenmiş projeden şablon kaydedilemez. | A template cannot be saved from an archived project. |
+| `not_found`, kaydetme penceresinde | Bu projeye artık ulaşılamıyor. Proje silinmiş ya da yetkiniz kaldırılmış olabilir. | This project can no longer be reached. It may have been deleted, or your access removed. |
 | `invalid_definition` | Bu düzen programın bugünkü kurallarına uymuyor. Lütfen bize bildirin. | This setup does not meet the program's current rules. Please report this to us. |
 | `no_admin_role` | Bu düzende projeyi yönetebilecek bir rol yok. | This setup has no role that can manage the project. |
 | `definition_too_large` | Bu düzen şablon için çok büyük. Lütfen bize bildirin. | This setup is too large for a template. Please report this to us. |

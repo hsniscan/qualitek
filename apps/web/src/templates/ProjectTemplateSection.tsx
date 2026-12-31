@@ -1,11 +1,13 @@
 import { useCallback, useState, type ReactElement } from 'react'
 import type { ProjectView } from '../api/projects-client.ts'
 import type { TemplatesClient } from '../api/templates-client.ts'
+import type { ErrorWording } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
 import { ActionButton } from '../people/parts.tsx'
 import { isClosed, useLoaded } from '../people/use-loaded.ts'
 import type { PageVoice } from '../people/use-page-voice.ts'
 import { useRequestId } from '../projects/form-support.ts'
+import { UNANSWERED } from '../projects/use-setup.ts'
 import { LoadError } from '../ui/parts.tsx'
 import { ItemRow, RowList } from '../ui/rows.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
@@ -13,6 +15,10 @@ import { savedText } from './template-text.ts'
 import { TemplateNameDialog } from './TemplateNameDialog.tsx'
 
 const LIST_HEADING = 'project-templates-heading'
+const WORDING: ErrorWording = {
+  project_archived: 'template_save_archived',
+  not_found: 'template_save_not_found',
+}
 
 export interface ProjectTemplateSectionProps {
   readonly t: Translate
@@ -37,11 +43,15 @@ export function ProjectTemplateSection(props: ProjectTemplateSectionProps): Reac
   const [isAsked, setIsAsked] = useState(false)
 
   const send = async (name: string): ReturnType<TemplatesClient['saveTemplate']> => {
-    const result = await client.saveTemplate(project.id, { id: requestId.current(name), name })
+    const id = requestId.current(name)
+    const result = await client.saveTemplate(project.id, { id, name })
     if (result.ok || result.error.code === 'conflict') requestId.renew()
-    // Also after a failure: it may have been saved all the same.
-    await refresh({ keep: true })
-    return result
+    const fresh = await refresh({ keep: true })
+    if (result.ok || !UNANSWERED.has(result.error.code)) return result
+    // Only the answer was lost when the list has it: sent again under another name it would be a second template.
+    if (fresh?.ok !== true || !fresh.data.some((template) => template.id === id)) return result
+    requestId.renew()
+    return { ok: true, data: null }
   }
 
   return (
@@ -89,6 +99,7 @@ export function ProjectTemplateSection(props: ProjectTemplateSectionProps): Reac
           confirmLabel={t('template_save')}
           name=""
           send={send}
+          wording={WORDING}
           onDone={() => {
             setIsAsked(false)
             voice.say({ text: t('template_saved'), shown: true })

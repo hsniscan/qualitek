@@ -21,6 +21,8 @@ export interface TemplateNameDialogProps {
   /** What stands in the field at first. */
   readonly name: string
   readonly send: (name: string) => Promise<ApiResult<unknown>>
+  /** What a refusal means here, where its general text speaks of something else. */
+  readonly wording?: ErrorWording
   readonly onDone: () => void
   readonly onCancel: () => void
   /** Under the field: what the name is given to. */
@@ -29,7 +31,7 @@ export interface TemplateNameDialogProps {
 
 /** The name of a template, new or not. A refusal is said here, and what was written stays. */
 export function TemplateNameDialog(props: TemplateNameDialogProps): ReactElement {
-  const { t, title, confirmLabel, send, onDone, onCancel, children } = props
+  const { t, title, confirmLabel, send, wording, onDone, onCancel, children } = props
   const [name, setName] = useState(props.name)
   const form = useAuthForm(ORDER, FORM_TIMING)
   const { error, fieldCodes, pending } = form
@@ -47,7 +49,7 @@ export function TemplateNameDialog(props: TemplateNameDialogProps): ReactElement
       ? []
       : error.code === 'template_rejected'
         ? rejectedLines(t, error)
-        : [errorText(t, error, WORDING)]
+        : [errorText(t, error, { ...WORDING, ...wording })]
   return (
     <ConfirmDialog
       wide
