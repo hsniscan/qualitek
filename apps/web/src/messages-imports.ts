@@ -131,9 +131,9 @@ export const importsTr = {
   import_many_of:
     '{name} sütunundaki “{text}”, {party} satırlarında birden çok kayda uyuyor ({n} satır). Hangisi?',
   import_many_unsettled:
-    '{name} sütunundaki “{text}” birden çok kayda uyuyor ({n} satır), ama satırların hangi firmanın olduğu bilinmiyor.',
+    '{name} sütunundaki “{text}” birden çok kayda uyuyor ({n} satır), ama bu satırların kime ait olduğu bilinmiyor.',
   import_many_unsettled_help:
-    'Firma size gösterilmiyor, kayıtta boş ya da bu dosyayla değişiyor. Bu yüzden seçim yapılamaz ve bu hücreler yazılmaz.',
+    'Kime ait oldukları size gösterilmiyor, kayıtta boş ya da bu dosyayla değişiyor. Bu yüzden seçim yapılamaz ve bu hücreler yazılmaz.',
   import_many_set: 'Seçimi onayla',
   import_many_help: 'Cevap vermezseniz bu hücreler yazılmaz.',
   import_answered: 'Cevabınız uygulandı. Yazana kadar değiştirebilirsiniz.',
