@@ -155,7 +155,7 @@ it('says that a row may be written only where one role has the whole of an uploa
     cellsOf('W50', { weld_type: { value: 'bw' } }),
   )
   expect(rowsOf(await send(loader, file))).toMatchObject([
-    { is: 'differs', id: weld, cells: [{ path: 'size_inch' }] },
+    { is: 'differs', id: weld, party: company, cells: [{ path: 'size_inch' }] },
     { is: 'new' },
   ])
   expect(rowsOf(await send(halves, file))).toMatchObject([
@@ -170,7 +170,7 @@ it('says whose the new record is to be where nobody told', async () => {
   expect(rowsOf(await send(staff, file))).toMatchObject([
     { is: 'refused', code: 'required', fields: [{ path: 'company', code: 'required' }] },
   ])
-  expect(rowsOf(await send(loader, file))).toMatchObject([{ is: 'new' }])
+  expect(rowsOf(await send(loader, file))).toMatchObject([{ is: 'new', party: company }])
 })
 
 it('says that a result somebody has written stays, unless the role may replace it', async () => {

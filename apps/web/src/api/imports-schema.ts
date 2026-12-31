@@ -112,10 +112,11 @@ const compared = {
   kept: z.array(z.object({ path: text, text })),
   doubts: z.array(z.object({ path: text, rule: text })),
 }
-const found = { ...compared, id: text, version: count, key: text }
+const whose = { party: z.optional(orNull) }
+const found = { ...compared, ...whose, id: text, version: count, key: text }
 export const compareAnswerSchema = z.discriminatedUnion('is', [
   z.object({
-    ...compared,
+    ...{ ...compared, ...whose },
     is: z.literal('new'),
     similar: z.array(
       z.object({
@@ -127,7 +128,7 @@ export const compareAnswerSchema = z.discriminatedUnion('is', [
       }),
     ),
   }),
-  z.object({ ...compared, is: z.literal('binned'), key: text }),
+  z.object({ ...compared, ...whose, is: z.literal('binned'), key: text }),
   z.object({ ...found, is: z.literal('same') }),
   z.object({
     ...found,

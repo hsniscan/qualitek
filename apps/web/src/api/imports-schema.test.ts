@@ -77,7 +77,7 @@ describe('the contract of an upload', () => {
       ],
     }
     const compared = { row: 2, links: { box: 'x' }, texts: {}, many: [], kept: [], doubts: [] }
-    const found = { ...compared, id: 'a', version: 2, key: 'A-1' }
+    const found = { ...compared, id: 'a', version: 2, key: 'A-1', party: 'p' }
     const cell = {
       path: 'day',
       now: null,
@@ -88,7 +88,7 @@ describe('the contract of an upload', () => {
     const compare: engine.CompareResponse = {
       rows: [
         { ...compared, is: 'new', similar: [] },
-        { ...compared, is: 'binned', key: 'A-2' },
+        { ...compared, is: 'binned', key: 'A-2', party: null },
         { ...found, is: 'same' },
         {
           ...found,

@@ -170,11 +170,14 @@ interface Common {
   kept: { path: string; text: string }[]        // hücrede geçerli değer var, uymayan metin yazılmaz
   doubts: { path: string; rule: string }[]      // sarı; 8-11'e kadar boş
 }
+/** Kaydın bugünkü firması; yeni satırda dosyanın ya da kişinin hakkının söylediği firma. null: kişi alanı orada
+    görmüyor ya da firma belli değil. Türün firma alanı yoksa anahtar hiç gelmez. */
+interface Whose { party?: string | null }
 export type CompareAnswer = Common & (
-  | { is: 'new'; similar: Similar[] }     // boş değilse "zaten var" grubudur, işaretsiz gelir
-  | { is: 'binned'; key: string }               // çöpte aynı numara var: ayrı grup, işaretsiz
-  | { is: 'same'; id: string; version: number; key: string }
-  | { is: 'differs'; id: string; version: number; key: string
+  | Whose & { is: 'new'; similar: Similar[] }     // boş değilse "zaten var" grubudur, işaretsiz gelir
+  | Whose & { is: 'binned'; key: string }               // çöpte aynı numara var: ayrı grup, işaretsiz
+  | Whose & { is: 'same'; id: string; version: number; key: string }
+  | Whose & { is: 'differs'; id: string; version: number; key: string
       formerKey: string | null; cells: ChangedCell[]; locked: string[] }
   | { is: 'refused'; code: ImportRowCode; fields: { path: string; code: FieldCode }[] })
 // -> { rows: CompareAnswer[] }  istekteki sırayla
@@ -188,6 +191,7 @@ export type CompareAnswer = Common & (
 - **Dolu değerin kapısı:** `MayReplace` hayır diyorsa hücre `locked` içindedir (karar §7). 8-9'dan sonra `approval: 'replace'` olur.
 - Bağı bulunamayan satır, bağ numaranın parçasıysa `refused`/`key_text`, değilse `texts` içindedir. "Programda olmayanlar"da işaretlenen kayıt `opens` ile gelir: bağı çözülmüş sayılır.
 - **Firma adı** kişinin firma süzgecindeki çemberde aranır (alanı yazabilen kişi bütün firmaları arar): kendi firmasından başkasını bilmeyen kişiye var olan firma ile olmayan ad aynı cevabı verir. Kimlikle (`value`) gelen firma da böyledir; gizli alan `links` içine girmez.
+- **`party`** kaydın bugünkü firmasıdır, dosyanın onu değiştirmek istemesi cevabı değiştirmez. Ekran "Hangisi?" sorusunu bununla ayırır (karar §3): `null` ise ya da dosya firmayı değiştiriyorsa soru cevaplanamaz, hücre yazılmaz. Kaydın o alanı kişiye kapalıysa ya da alan bütün kayıtlarda gizliyse `null` gelir, kimlik hiçbir listede geçmez.
 - `kept`, yerde kişinin görmediği bir bağ olduğunda da doludur; nedeni ayrılmaz.
 - **Görünmeyen kayıt olmayanla aynı cevabı alır:** `binned`, `similar`, `many` ve `texts` için de geçerlidir. Metnin nedeni ("yok" ya da "size açık değil") cevapta ayrılmaz.
 - `binned` istisnası: kaydı bir yüklemenin geri alınması sildiyse cevap `new` olur. Çöpü görmeyene de `new` denir.
