@@ -426,7 +426,12 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
         ) : null}
         {screen === 'columns' || phase === 'compared' ? (
           <KnownMapping
-            {...{ t, locale, session, state }}
+            {...{ t, locale, state }}
+            onChoose={(id) => {
+              // The buttons go with the answer.
+              titleRef.current?.focus()
+              void session.useMapping(id)
+            }}
             onEdit={isBrief || phase === 'compared' ? edit : undefined}
           />
         ) : null}

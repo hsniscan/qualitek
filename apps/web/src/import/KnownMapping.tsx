@@ -2,19 +2,20 @@ import type { ReactElement } from 'react'
 import type { Locale, Translate } from '../messages.ts'
 import { formatMoment } from '../ui/show.ts'
 import { browserTimeZone } from '../projects/TimeZoneField.tsx'
-import type { ImportSession, ImportState } from './session.ts'
+import type { ImportState } from './session.ts'
 
 /** Which mapping of an earlier upload this file goes by, over the columns and over the comparison (decision 0034 §6). */
 export function KnownMapping({
   t,
   locale,
-  session,
+  onChoose,
   state: { mapping, isMappingLost },
   onEdit,
 }: {
   readonly t: Translate
   readonly locale: Locale
-  readonly session: Pick<ImportSession, 'useMapping'>
+  /** One of several; null: none of them. */
+  readonly onChoose: (id: string | null) => void
   readonly state: Pick<ImportState, 'mapping' | 'isMappingLost'>
   /** Not there: the whole mapping is on the page. */
   readonly onEdit: (() => void) | undefined
@@ -43,7 +44,7 @@ export function KnownMapping({
                 type="button"
                 className="button-secondary"
                 onClick={() => {
-                  void session.useMapping(id)
+                  onChoose(id)
                 }}
               >
                 {t('import_known_one', {
@@ -56,7 +57,7 @@ export function KnownMapping({
               type="button"
               className="button-secondary"
               onClick={() => {
-                void session.useMapping(null)
+                onChoose(null)
               }}
             >
               {t('import_known_none')}

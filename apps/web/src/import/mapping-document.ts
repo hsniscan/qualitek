@@ -6,7 +6,7 @@ import { visible } from '../grid/write/read-cell.ts'
 import type { Locale } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import type { ImportMapping } from './mapping.ts'
-import { identitiesOf, type SavedColumn } from './mapping-identity.ts'
+import { fileHeadings, identitiesOf, type SavedColumn } from './mapping-identity.ts'
 import type { ImportTarget } from './targets.ts'
 
 // What is kept of a mapping, and what it says again (decision 0034 §6). An answer keeps what was seen when it was given
@@ -147,19 +147,23 @@ const plainValues = (values: readonly SavedValue[]): SavedValue[] =>
   })
 
 export function documentOf(
-  { headings, mapping, said, notInSheet, answers, place }: ImportMapping,
+  state: ImportMapping,
   targets: readonly ImportTarget[],
   hasData: (at: number) => boolean,
   chosen: readonly Chosen[],
 ): MappingDocument {
+  const { mapping, said, notInSheet, answers, place } = state
   const byPath = new Map(targets.map((target) => [target.path, target]))
-  const columns = identitiesOf(headings).flatMap((identity, at): SavedColumn[] => {
-    if (identity.name === '' && !hasData(at)) return []
+  const known = identitiesOf(fileHeadings(state, targets, (at) => mapping[at] ?? null))
+  const columns = known.flatMap((one, at): SavedColumn[] => {
+    const { group, name, nth, left, left_gap, right, right_gap } = one
+    if (name === '' && !hasData(at)) return []
     const path = mapping[at] ?? null
     const target = path === null ? undefined : byPath.get(path)
     return [
       {
-        ...{ ...identity, path, place: target === undefined ? null : placeOf(target) },
+        ...{ group, name, nth, left, left_gap, right, right_gap },
+        ...{ path, place: target === undefined ? null : placeOf(target) },
         origin: said[at] === true ? 'person' : 'name',
       },
     ]

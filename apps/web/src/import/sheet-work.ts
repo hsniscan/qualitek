@@ -88,7 +88,7 @@ export interface MappingView extends MappingReady {
     readonly isTwice: boolean
     readonly isElsewhere: boolean
     readonly isSaid: boolean
-    /** Only of a file that is known: the column is a new one, or it went to a column that is not there any more. */
+    /** Only of a file that is known: the column is a new one, or it is asked about once more. */
     readonly isNew: boolean
     readonly isAgain: boolean
     /** Where it went the last time, of a column that is asked about once more. */

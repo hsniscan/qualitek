@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { CompareAnswer, MappingDocument, SavedMapping } from '../api/imports-schema.ts'
 import type { TableColumn } from '../api/views-client.ts'
-import type { Heading } from '../grid/paste/headings.ts'
 import { mergedOver } from './mapping-document.ts'
-import { headerHash, identitiesOf } from './mapping-identity.ts'
+import { headerHash, identitiesOf, type FileHeading } from './mapping-identity.ts'
 import type { CellValue } from './read/contract.ts'
 import { SheetWork, type MappingView, type WorkSetup } from './sheet-work.ts'
 import { bookOf, COLUMNS, FILE, HEADINGS, SETUP, trees } from './test-import.ts'
@@ -201,6 +200,12 @@ describe('a heading that comes more than once (X28)', () => {
     expect(single.mapping.columns[3]?.path).toBeNull()
   })
 
+  it('is asked about, all of it, when only one of the names is not surely where it was', async () => {
+    const saved = await matched(A, A_VALUES, A_PATHS)
+    const { mapping } = await openWith(file(A.slice(0, -1), A_VALUES.slice(0, -1)), [saved], SIDES)
+    expect(askedIn(mapping)).toEqual([...THREE, 'Report No', 'Date'])
+  })
+
   it('is asked about when a column comes between it and the heading it is known by', async () => {
     const saved = await matched(A, A_VALUES, A_PATHS)
     const { mapping } = await openWith(
@@ -213,6 +218,187 @@ describe('a heading that comes more than once (X28)', () => {
     )
     expect(askedIn(mapping)).toHaveLength(6)
   })
+})
+
+describe('a heading that comes once and may be several columns of the table (X28)', () => {
+  const NAMED: Cells = ['Col a', 'Col b', 'Col c', 'Col d', 'Col e', 'Col f']
+  const ROW: Cells = ['a', 'b', 'c', 'd', 'e', 'f']
+  const NOWHERE = NAMED.map(() => null)
+  const againIn = (mapping: MappingView): readonly string[] =>
+    mapping.columns.filter(({ isAgain }) => isAgain).map(({ name }) => name)
+  const under = (group: string): Rows => [
+    ['General', null, null, group, null, null],
+    ['Forest', 'Tree no', 'Col a', ...THREE],
+    ['F-1', 'T1', 'x', ...plainValues(group)],
+  ]
+  const savedUnder = async (group: string): Promise<SavedMapping> => {
+    const { work } = await openWith(under(group), [], SIDES)
+    work.setHeading({ first: 1, rows: 1 })
+    to('r').forEach((path, at) => work.setColumn(at + 3, path))
+    return keep(work)
+  }
+
+  it('is asked about when another text stands over the row that is the heading', async () => {
+    const saved = await savedUnder('RT')
+    const { work, mapping } = await openWith(under('UT'), [saved], SIDES)
+    expect(mapping).toMatchObject({ place: { first: 1, rows: 1 }, isReady: false })
+    expect(mapping.known).toMatchObject({ kind: 'exact', goesOn: false })
+    expect(againIn(mapping)).toEqual(THREE)
+    expect(mapping.columns.slice(3).map(({ last }) => last?.path)).toEqual(to('r'))
+    expect(Object.keys(cellsOf(work))).toEqual(['forest', 'tree'])
+    const same = await openWith(under('RT'), [saved], SIDES)
+    expect(same.mapping).toMatchObject({ isReady: true, known: { goesOn: true } })
+    expect(cellsOf(same.work)).toMatchObject({ 'r.report': { value: 'RT-no' } })
+  })
+
+  it('is asked about when the one block is another one now', async () => {
+    const saved = await matched(
+      [...NAMED, ...block('RT')],
+      [...ROW, ...values('RT')],
+      [...NOWHERE, null, ...to('r')],
+    )
+    const { work, mapping } = await openWith(
+      file([...NAMED, ...block('UT')], [...ROW, ...values('UT')]),
+      [saved],
+      SIDES,
+    )
+    expect(mapping).toMatchObject({ isReady: false, known: { kind: 'part' } })
+    expect(againIn(mapping)).toEqual(THREE)
+    expect(mapping.columns.filter(({ isNew }) => isNew).map(({ name }) => name)).toEqual([
+      'UT Request',
+    ])
+    expect(Object.keys(cellsOf(work))).toEqual(['forest', 'tree'])
+    ;[...to('u')].forEach((path, at) => work.setColumn(at + 9, path))
+    expect(cellsOf(work)).toMatchObject({ 'u.report': { value: 'UT-no' } })
+  })
+
+  it('is asked about also where the person said that it goes nowhere', async () => {
+    const saved = await matched(block('RT'), values('RT'), [null, ...to('r').slice(0, 2), null])
+    const { mapping } = await openWith(
+      file(['UT Request', ...block('RT').slice(1)], values('UT')),
+      [saved],
+      SIDES,
+    )
+    expect(mapping.columns[5]).toMatchObject({ isAgain: true, last: { path: null } })
+  })
+
+  it('is not asked about when a column comes elsewhere, nor is one whose name says what it is', async () => {
+    const saved = await matched(
+      ['R, report', ...NAMED, ...block('UT')],
+      ['r', ...ROW, ...values('UT')],
+      ['r.report', ...NOWHERE, null, ...to('u')],
+    )
+    const { work, mapping } = await openWith(
+      file(['New', 'R, report', ...NAMED, ...block('UT')], ['n', 'r', ...ROW, ...values('UT')]),
+      [saved],
+      SIDES,
+    )
+    expect(mapping).toMatchObject({ isReady: true, open: [] })
+    expect(mapping.columns.filter(({ isNew }) => isNew).map(({ name }) => name)).toEqual(['New'])
+    expect(cellsOf(work)).toMatchObject({
+      ...{ 'r.report': { value: 'r' }, 'u.report': { value: 'UT-no' } },
+    })
+  })
+
+  it('is asked about where a heading comes more than once and only the texts over it change places', async () => {
+    const two = (first: string, second: string): Rows => [
+      ['General', null, first, null, null, 'Rest', second, null, null],
+      ['Forest', 'Tree no', ...THREE, 'Col a', ...THREE],
+      ['F-1', 'T1', ...plainValues(first), 'x', ...plainValues(second)],
+    ]
+    const { work } = await openWith(two('RT', 'UT'), [], SIDES)
+    work.setHeading({ first: 1, rows: 1 })
+    to('r').forEach((path, at) => work.setColumn(at + 2, path))
+    to('u').forEach((path, at) => work.setColumn(at + 6, path))
+    const saved = await keep(work)
+    expect((await openWith(two('RT', 'UT'), [saved], SIDES)).mapping.known?.goesOn).toBe(true)
+    expect(askedIn((await openWith(two('UT', 'RT'), [saved], SIDES)).mapping)).toHaveLength(6)
+  })
+})
+
+describe('any two files, one after the other (X28)', () => {
+  /** What the column is, by the hand of whoever made the file. */
+  interface Made {
+    readonly name: string
+    readonly path: string | null
+    readonly over: string
+  }
+  type Way = 'beside' | 'over' | 'both' | 'two_rows'
+  /** The same files at every run. */
+  const dice = (seed: number): ((below: number) => number) => {
+    let state = seed
+    return (below) => {
+      state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0
+      return Math.floor((state / 2 ** 32) * below)
+    }
+  }
+  const KEY: readonly Made[] = [
+    { name: 'Forest', path: 'forest', over: 'General' },
+    { name: 'Tree no', path: 'tree', over: 'General' },
+  ]
+  /** Every block has a sign of its own: without any, two files are the same to the byte (decision 0034 §6). */
+  const blockOf = (side: string, way: Way): readonly Made[] => [
+    ...(way === 'beside' || way === 'both'
+      ? [{ name: `${side} Request`, path: null, over: side }]
+      : []),
+    ...THREE.map((name, at) => ({ name, path: to(side)[at] ?? null, over: side })),
+  ]
+  const rowsOf = (all: readonly Made[], way: Way): Rows => {
+    const upper = all.map(({ over }, at) => (over === all[at - 1]?.over ? null : over))
+    return [
+      ...(way === 'beside' ? [] : [upper]),
+      all.map(({ name }) => name),
+      all.map(({ path, over }, at) => (at < 2 ? `k${String(at)}` : (path ?? over))),
+    ]
+  }
+  const makeOf = (
+    roll: (below: number) => number,
+    way: Way,
+    neutral: readonly string[],
+  ): readonly Made[] => {
+    const parts: (readonly Made[])[] = neutral.map((name) => [{ name, path: null, over: 'Rest' }])
+    const sides = ['r', 'u', 'p'].toSorted(() => roll(3) - 1).slice(0, 1 + roll(3))
+    for (const side of sides) {
+      const whole = blockOf(side, way)
+      const part = roll(4) === 0 ? whole.toSpliced(whole.length - 1 - roll(3), 1) : whole
+      parts.splice(roll(parts.length + 1), 0, part)
+    }
+    return [...KEY, ...parts.flat()]
+  }
+
+  it('never send a value to a wrong column unasked, and ask nothing of the same file', async () => {
+    const wrong: unknown[] = []
+    let [known, silent] = [0, 0]
+    for (let seed = 1; seed <= 150; seed += 1) {
+      const roll = dice(seed * 7919)
+      const way = (['beside', 'over', 'both', 'two_rows'] as const)[roll(4)] ?? 'beside'
+      const neutral = ['Col a', 'Col b', 'Col c', 'Col d', 'Col e', 'Col f', 'Col g', 'Col h']
+      const first = makeOf(roll, way, neutral)
+      const kept = roll(2) === 0 ? neutral : neutral.toSpliced(roll(8), 1, 'Col new')
+      const second = roll(5) === 0 ? first : makeOf(roll, way, kept)
+      const { work } = await openWith(rowsOf(first, way), [], SIDES)
+      if (way !== 'beside')
+        work.setHeading({ first: way === 'two_rows' ? 0 : 1, rows: way === 'two_rows' ? 2 : 1 })
+      first.forEach(({ path }, at) => work.setColumn(at, path))
+      const saved = await keep(work)
+      // Under texts alone a heading that comes more than once is asked about every time (B).
+      const isOnce = first.filter(({ name }) => THREE.includes(name)).length <= 3
+      if (way !== 'over' || isOnce)
+        expect((await openWith(rowsOf(first, way), [saved], SIDES)).mapping.known?.goesOn).toBe(
+          true,
+        )
+      const { mapping } = await openWith(rowsOf(second, way), [saved], SIDES)
+      if (mapping.known === null) continue
+      known += 1
+      if (mapping.isReady) silent += 1
+      for (const { at, path } of mapping.columns)
+        if (path !== null && path !== second[at]?.path) wrong.push({ seed, way, at, path })
+    }
+    expect(wrong).toEqual([])
+    // It would say nothing if every file were asked about.
+    expect(known).toBeGreaterThan(75)
+    expect(silent).toBeGreaterThan(15)
+  }, 30_000)
 })
 
 describe('a file that was here before (X28)', () => {
@@ -476,6 +662,23 @@ describe('the answers', () => {
     expect(next.questions().isReady).toBe(false)
   })
 
+  it('of a column that is gone are not taken for another one that goes there by its name', async () => {
+    const [head, ...lines] = rows('03.04.2026', '05.06.2026')
+    const named = (name: string): Rows => [
+      [...(head ?? []).with(2, name), 'Kind', 'Colour'],
+      ...lines.map((line) => [...(line ?? []), 'Oak', 'red']),
+    ]
+    const { work } = await openWith(named('Seeded'))
+    work.setColumn(2, 'planted')
+    work.answer(0, 'month')
+    const { work: next, mapping } = await openWith(named('Planted'), [await keep(work)])
+    expect(mapping.known?.kind).toBe('part')
+    expect(mapping.columns[2]).toMatchObject({ path: 'planted', isNew: true })
+    expect(next.questions()).toMatchObject({
+      ...{ isReady: false, before: [{ isKnown: false, last: 'month' }] },
+    })
+  })
+
   it('keep which record a text means, for the same company and the same records only', async () => {
     const asks = (work: SheetWork, ids: string[], party: string | null): string | null => {
       work.startCompare()
@@ -587,8 +790,8 @@ describe('keeping over what somebody else has left', () => {
 })
 
 describe('the headings of a file', () => {
-  const plainHeadings = (...names: readonly string[]): readonly Heading[] =>
-    names.map((name) => ({ name, above: '' }))
+  const plainHeadings = (...names: readonly string[]): readonly FileHeading[] =>
+    names.map((name) => ({ name, above: '', over: '', isVague: name === 'Date' }))
   it('have one hash in any order, without regard to capitals, and another one with each more', async () => {
     const hash = await headerHash(plainHeadings('Line', 'Date', 'Date'))
     expect(hash).toMatch(/^[0-9a-f]{64}$/u)
@@ -600,10 +803,12 @@ describe('the headings of a file', () => {
     expect(await headerHash(plainHeadings('', ''))).toBeNull()
   })
 
-  it('are known by the nearest ones that come once, only where they come more than once', () => {
+  it('are known by the nearest ones that come once, only where they come more than once or are vague', () => {
     const [line, first, , second] = identitiesOf(plainHeadings('Line', 'Date', 'Weld', 'Date', ''))
     expect(line).toMatchObject({ left: null, right: null, nth: 0 })
     expect(first).toMatchObject({ left: '["","line"]', left_gap: 1, right: '["","weld"]', nth: 0 })
     expect(second).toMatchObject({ left: '["","weld"]', left_gap: 1, right: null, nth: 1 })
+    const [, , once] = identitiesOf(plainHeadings('Line', 'Weld', 'Date'))
+    expect(once).toMatchObject({ left: '["","weld"]', left_gap: 1, right: null, right_gap: null })
   })
 })

@@ -8,6 +8,7 @@ import type { ImportTable } from './entry.ts'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import { countText, fileText, idsIn, leftText, sideText } from './words.ts'
+import { headingOf } from './ColumnsStep.tsx'
 import { Folded, inOne, NumberCell, Part } from './parts.tsx'
 import { RefusedList } from './RefusedRows.tsx'
 import { WindowTable } from './WindowTable.tsx'
@@ -101,16 +102,21 @@ export function ComparedStep(props: AskingProps): ReactElement {
         </p>
       )}
       {compared.ticksLost ? <p className="import-open">{t('import_ticks_lost')}</p> : null}
-      <details className="import-more">
+      <details className="import-more" open={state.mapping?.known != null}>
         <summary>{t('import_columns_seen')}</summary>
         <ul className="import-seen">
-          {(state.mapping?.columns ?? []).flatMap(({ path, samples }) =>
-            path === null ? (
+          {(state.mapping?.columns ?? []).flatMap((column) =>
+            column.path === null ? (
               []
             ) : (
-              <li key={path}>
-                <strong>{nameOf(path)}</strong>{' '}
-                {samples.map((one) => fileText(one, locale)).join(' · ')}
+              <li key={column.path}>
+                <strong>
+                  {t('import_column_to', {
+                    heading: headingOf(column, t),
+                    name: nameOf(column.path),
+                  })}
+                </strong>{' '}
+                {column.samples.map((one) => fileText(one, locale)).join(' · ')}
               </li>
             ),
           )}
