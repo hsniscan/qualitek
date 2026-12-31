@@ -1,0 +1,213 @@
+/**
+ * One part of an upload (decision 0034 §2): its records, its row and the numbers of the upload in one transaction, so
+ * that it is there as a whole or not at all. The records are written by the writer of every other write; what is new
+ * here is only which part it is and that it may come again.
+ */
+import { sql } from '@qualitek/db/query'
+import type { ScopedDb } from '@qualitek/db/query'
+import { importingAccess } from '../../access/import-rights.ts'
+import { inProject } from '../../access/sql-parts.ts'
+import { IMPORT_LIMITS } from '../model/import-limits.ts'
+import { sizeOf } from '../model/size.ts'
+import { openOperation, resumeOperation } from '../write/operation.ts'
+import type { OpenedOperation } from '../write/operation.ts'
+import { prepareRows } from '../write/prepare.ts'
+import type { PreparedRows } from '../write/prepare.ts'
+import type { RowRefused } from '../write/refused.ts'
+import type { RequestRow } from '../write/settled-row.ts'
+import { clockIn } from '../write/write-records.ts'
+import { writeRows } from '../write/write-rows.ts'
+import type { RecordWriter } from '../write/writer.ts'
+import type { ChunkRequest, ChunkResponse, ImportRow, RefusedRow } from './contract.ts'
+import { importMode, moveRun, takeRun, viewOfRun } from './run.ts'
+import type { StoredRun } from './run.ts'
+
+export interface ChunkAsked extends ChunkRequest {
+  readonly runId: string
+  readonly part: number
+  /** Of the bytes of the request. */
+  readonly digest: string
+}
+
+export type ChunkWritten =
+  | {
+      readonly outcome: 'written'
+      readonly response: ChunkResponse
+      /** For the log and never for the answer. */
+      readonly refused: readonly RowRefused[]
+      readonly misfits: PreparedRows['misfits']
+    }
+  | {
+      readonly outcome:
+        | 'person_changed'
+        | 'not_found'
+        | 'forbidden'
+        | 'not_resumable'
+        | 'party_changed'
+        | 'definition_changed'
+        | 'chunk_taken'
+        | 'chunk_out_of_order'
+        | 'too_large'
+        | 'time_zone_unknown'
+    }
+
+type Reply = Omit<ChunkResponse, 'part' | 'replayed' | 'run'>
+
+const valuesOf = (row: ImportRow): unknown => (row.op === 'create' ? row.values : row.changes)
+
+function isTooLarge(rows: readonly ImportRow[]): boolean {
+  const { records, values } = IMPORT_LIMITS.chunk
+  if (rows.length > records) return true
+  // one that cannot be counted says so itself, and counts here as the most there may be of it
+  const size = (row: ImportRow): number =>
+    (sizeOf(valuesOf(row)) ?? values) + Object.keys(row.texts ?? {}).length
+  return rows.reduce((sum, row) => sum + size(row), 0) > values
+}
+
+/** What only an upload refuses; null: the writer is asked. */
+function refusedHere(
+  { id, row, type, op, texts = {} }: ImportRow,
+  { run, opens }: { readonly run: StoredRun; readonly opens: boolean },
+): RefusedRow | null {
+  // the types an upload may open beside its own come with decision 0034 §4
+  if (type !== run.type || (op === 'create' && !opens))
+    return { id, row, code: 'no_create', fields: [] }
+  // where a text may stand that does not fit its field comes with §4a
+  const fields = Object.keys(texts).map((path) => ({ path, code: 'not_supported' as const }))
+  return fields.length === 0 ? null : { id, row, code: 'validation_failed', fields }
+}
+
+const requestOf = (row: ImportRow): RequestRow =>
+  row.op === 'create'
+    ? { op: 'create', id: row.id, type: row.type, values: row.values }
+    : { op: 'update', id: row.id, type: row.type, version: row.version, changes: row.changes }
+
+async function storedReply(
+  tx: ScopedDb,
+  { at }: RecordWriter,
+  { runId, part }: ChunkAsked,
+): Promise<{ readonly digest: string; readonly reply: Reply } | null> {
+  const { rows } = await sql<{ digest: string; reply: Reply }>`
+    select c.digest, c.reply from import_chunk c
+     where c.run_id = ${runId}::uuid and c.part = ${part} and ${inProject('c', at)}`.execute(tx)
+  return rows[0] ?? null
+}
+
+/** The first and the last change this transaction wrote: those of its records that are later than the last part. */
+async function changesWritten(
+  tx: ScopedDb,
+  { at }: RecordWriter,
+  { runId, operation, ids }: { runId: string; operation: OpenedOperation; ids: readonly string[] },
+): Promise<{ readonly first: string | null; readonly last: string | null }> {
+  const { rows } = await sql<{ first: string | null; last: string | null }>`
+    select min(c.seq)::text as first, max(c.seq)::text as last from record_change c
+     where c.operation_id = ${operation.id}::uuid and ${inProject('c', at)} and c.record_id = any (${ids}::uuid[])
+       and c.seq > coalesce((select max(b.last_seq) from import_chunk b
+                              where b.run_id = ${runId}::uuid and ${inProject('b', at)}), 0)`.execute(
+    tx,
+  )
+  return rows[0] ?? { first: null, last: null }
+}
+
+async function timeZoneOf(tx: ScopedDb, { at }: RecordWriter): Promise<string> {
+  const { rows } = await sql<{ zone: string }>`
+    select p.timezone as zone from project p where p.id = ${at.projectId}::uuid`.execute(tx)
+  return rows[0]?.zone ?? ''
+}
+
+export async function writeChunk(
+  tx: ScopedDb,
+  everything: RecordWriter,
+  asked: ChunkAsked,
+): Promise<ChunkWritten> {
+  const { runId, part, digest, person, planned, rows, last } = asked
+  const { at, userId, partyId, definitionVersionId } = everything
+  if (person !== userId) return { outcome: 'person_changed' }
+  const run = await takeRun(tx, at, runId)
+  if (run === null || run.by !== userId) return { outcome: 'not_found' }
+  // before a part that came already: whose it is and by which rights is asked every time
+  if (everything.access.record(run.type, 'import') === null) return { outcome: 'forbidden' }
+  const isBefore = part <= run.lastPart
+  if (run.status !== 'writing' && !(isBefore && run.status === 'done'))
+    return { outcome: 'not_resumable' }
+  if (run.partyId !== partyId) return { outcome: 'party_changed' }
+  if (run.versionId !== definitionVersionId) return { outcome: 'definition_changed' }
+  if (isBefore) {
+    const stored = await storedReply(tx, everything, asked)
+    if (stored?.digest !== digest) return { outcome: 'chunk_taken' }
+    const response = { ...stored.reply, part, replayed: true, run: viewOfRun(everything, run) }
+    return { outcome: 'written', response, refused: [], misfits: [] }
+  }
+  if (part !== run.lastPart + 1) return { outcome: 'chunk_out_of_order' }
+  if (isTooLarge(rows)) return { outcome: 'too_large' }
+  const clock = clockIn(await timeZoneOf(tx, everything))
+  if (clock === null) return { outcome: 'time_zone_unknown' }
+
+  const writer = { ...everything, access: importingAccess(everything.access, run.type) }
+  const opens =
+    writer.access.record(run.type, 'create') !== null &&
+    (await importMode(tx, writer, run)) !== 'update'
+  const early = rows.flatMap((row) => refusedHere(row, { run, opens }) ?? [])
+  const isEarly = new Set(early.map(({ id }) => id))
+  const lineOf = new Map(rows.map(({ id, row }) => [id, row]))
+
+  // before the records are locked: undoing begins with the operation as well
+  const resumed =
+    run.operationId === null ? null : await resumeOperation(tx, writer, run.operationId)
+  if (resumed?.ok === false) return { outcome: resumed.code }
+  const prepared = await prepareRows(
+    tx,
+    writer,
+    rows.filter(({ id }) => !isEarly.has(id)).map(requestOf),
+    clock,
+  )
+  const { ids, unchanged } = prepared
+  const { created, updated } = prepared.rows
+  let operation = resumed?.operation ?? null
+  let seqs: { readonly first: string | null; readonly last: string | null } = {
+    first: null,
+    last: null,
+  }
+  if (ids.length > 0) {
+    operation ??= await openOperation(tx, writer, {
+      ...{ kind: 'import', requestId: null, sourceRef: `import_run:${runId}` },
+    })
+    await writeRows(tx, writer, operation, prepared)
+    seqs = await changesWritten(tx, writer, { runId, operation, ids })
+  }
+
+  const versions = new Map([
+    ...created.map(({ id }) => [id, 1] as const),
+    ...updated.map(({ id, now }) => [id, now.version + 1] as const),
+  ])
+  const refused = [
+    ...early,
+    ...prepared.refused.map(({ id, code, fields }) => ({
+      ...{ id, row: lineOf.get(id) ?? 0, code },
+      // where and why, and never what stood there
+      fields: fields.map((field) => ({ path: field.path, code: field.code })),
+    })),
+  ].sort((a, b) => a.row - b.row) as readonly RefusedRow[]
+  const reply: Reply = {
+    written: ids.map((id) => ({ id, version: versions.get(id) ?? 1 })),
+    unchanged: unchanged.map(({ id }) => id),
+    ...{ refused, kept: [], proposed: 0 },
+  }
+  await sql`
+    insert into import_chunk (account_id, project_id, run_id, part, digest, reply, record_ids, first_seq, last_seq,
+                              created_by)
+    values (${at.accountId}::uuid, ${at.projectId}::uuid, ${runId}::uuid, ${part}, ${digest},
+            ${JSON.stringify(reply)}::jsonb, ${ids}::uuid[], ${seqs.first}::int8, ${seqs.last}::int8,
+            ${userId}::uuid)`.execute(tx)
+  await sql`
+    update import_run i
+       set operation_id = ${operation?.id ?? null}::uuid, planned = ${planned}, last_part = ${part},
+           opened = opened + ${created.length}, changed = changed + ${updated.length},
+           refused = refused + ${refused.length}, chunk_at = clock_timestamp()
+     where i.id = ${runId}::uuid and ${inProject('i', at)}`.execute(tx)
+  if (last) await moveRun(tx, at, run, ['done'])
+  const now = await takeRun(tx, at, runId)
+  if (now === null) throw new Error('import: the upload is gone')
+  const response = { ...reply, part, replayed: false, run: viewOfRun(everything, now) }
+  return { outcome: 'written', response, refused: prepared.refused, misfits: prepared.misfits }
+}

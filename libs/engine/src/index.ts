@@ -82,6 +82,13 @@ export { creatingParty, findPartyMismatches, writePartyColumns } from './records
 export type { PartyMismatch } from './records/party-columns.ts'
 export * from './records/write/index.ts'
 export * from './records/import/contract.ts'
+export { importRunsOf, openRun, readRun, stopRun } from './records/import/run.ts'
+export type { RunOpened, RunStopped } from './records/import/run.ts'
+export { writeChunk } from './records/import/write.ts'
+export type { ChunkAsked, ChunkWritten } from './records/import/write.ts'
+export { checkUndoRun, undoRun } from './records/import/undo.ts'
+export type { PartUndone, UndoChecked } from './records/import/undo.ts'
+export { importingAccess } from './access/import-rights.ts'
 export { IMPORT_LIMITS } from './records/model/import-limits.ts'
 
 export const LIBRARY_NAME = '@qualitek/engine'

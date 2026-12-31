@@ -78,9 +78,13 @@ const COLUMNS = sql`c.record_id as record, c.record_type as type, c.path, c.item
   c.old_value as old, c.new_value as now, c.by_engine as "byEngine", c.seq::text as seq,
   (pg_catalog.date_part('epoch', c.changed_at) * 1000000)::int8::text as time`
 
+/** The same for two changes of one place of a record. */
+export const placeName = (place: ChangePlace): string =>
+  JSON.stringify(Object.entries(place).sort())
+
 /** One change of each place: from its first old value to its last new one. */
 function net(all: readonly Placed[]): readonly Placed[] {
-  const byPlace = Map.groupBy(all, ({ place }) => JSON.stringify(Object.entries(place).sort()))
+  const byPlace = Map.groupBy(all, ({ place }) => placeName(place))
   return [...byPlace.values()].flatMap((same) => {
     const [first, last] = [same[0], same.at(-1)]
     return first === undefined || last === undefined ? [] : [{ ...last, old: first.old }]
@@ -130,16 +134,30 @@ function undoneOf(id: string, type: string, all: readonly Placed[]): Undone {
   }
 }
 
+/** One transaction of an import: its records, and the first and the last of its changes. */
+export interface PartOfOperation {
+  readonly records: readonly string[]
+  readonly first: number
+  readonly last: number
+}
+
 /**
  * Of a record the operation opened only that it did: it goes as a whole, and an import has many millions of its values.
+ * `part`: nothing but what was written there; between its changes there may be those of others.
  */
 export async function changesOfOperation(
   tx: ScopedDb,
   { at }: RecordWriter,
   operationId: string,
+  part: PartOfOperation | null = null,
 ): Promise<readonly Undone[]> {
   const { path } = writeChange({ at: 'created' })
-  const ofOperation = sql`c.operation_id = ${operationId}::uuid and ${inProject('c', at)}`
+  const inPart =
+    part === null
+      ? sql``
+      : sql` and c.record_id = any (${part.records}::uuid[])
+             and c.seq between ${part.first}::int8 and ${part.last}::int8`
+  const ofOperation = sql`c.operation_id = ${operationId}::uuid and ${inProject('c', at)}${inPart}`
   const { rows: opened } = await sql<Row>`
     select ${COLUMNS} from record_change c where ${ofOperation} and c.path = ${path}`.execute(tx)
   const ids = opened.map(({ record }) => record)

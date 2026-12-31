@@ -7,15 +7,17 @@ import type { JsonValue } from '@qualitek/definition'
 import { sql } from '@qualitek/db/query'
 import type { RawBuilder, ScopedDb } from '@qualitek/db/query'
 import { both, inProject, isLive } from '../../access/sql-parts.ts'
-import { writeChange } from '../model/change-path.ts'
+import { readChange, writeChange } from '../model/change-path.ts'
 import type { Linkers } from '../write/rules.ts'
 import type { RecordWriter } from '../write/writer.ts'
-import type { Undone } from './changes.ts'
+import { placeName } from './changes.ts'
+import type { Change, Undone } from './changes.ts'
 import { membersIn } from './members.ts'
 import type { LaterParts } from './plan-parts.ts'
 
 interface Asked {
-  readonly operationId: string
+  /** The operation, and of an upload what has undone parts of it: their changes are nobody's work. */
+  readonly own: readonly string[]
   readonly records: readonly Undone[]
 }
 
@@ -36,29 +38,72 @@ export async function lastMoves(
   return new Map(rows.map(({ record, operation }) => [record, operation]))
 }
 
-/** Those of the records that somebody else has changed since, in another operation; an assignment is a change too. */
-export async function changedByOthers(
+export interface ChangedSince {
+  readonly byAnybody: ReadonlySet<string>
+  /** By somebody else than who undoes. */
+  readonly byOthers: ReadonlySet<string>
+}
+const NOBODY: ChangedSince = { byAnybody: new Set(), byOthers: new Set() }
+
+/** Those of the records that were changed since in an operation that is none of `own`; an assignment is a change too. */
+export async function changedSince(
   tx: ScopedDb,
   { at, userId }: RecordWriter,
-  { operationId, records }: Asked,
-): Promise<ReadonlySet<string>> {
-  if (records.length === 0) return new Set()
+  { own, records }: Asked,
+): Promise<ChangedSince> {
+  if (records.length === 0) return NOBODY
   const since = new Map(records.map((one) => [one.id, one.since]))
   const { rows } = await sql<{ record: string; operation: string; seq: string }>`
     select c.record_id as record, c.operation_id as operation, max(c.seq)::text as seq from record_change c
      where c.record_id = any (${idsOf(records)}::uuid[]) and ${inProject('c', at)}
-       and c.operation_id <> ${operationId}::uuid and c.seq > ${Math.min(...since.values())}::int8
+       and c.operation_id <> all (${own}::uuid[]) and c.seq > ${Math.min(...since.values())}::int8
      group by c.record_id, c.operation_id`.execute(tx)
   const later = rows.filter(({ record, seq }) => Number(seq) > (since.get(record) ?? 0))
-  if (later.length === 0) return new Set()
+  if (later.length === 0) return NOBODY
   const operations = [...new Set(later.map(({ operation }) => operation))]
   const { rows: others } = await sql<{ id: string }>`
     select o.id from operation o
      where o.id = any (${operations}::uuid[]) and ${inProject('o', at)} and o.actor_id <> ${userId}::uuid`.execute(
     tx,
   )
-  const byOthers = new Set(others.map(({ id }) => id))
-  return new Set(later.flatMap((row) => (byOthers.has(row.operation) ? [row.record] : [])))
+  const ofOthers = new Set(others.map(({ id }) => id))
+  return {
+    byAnybody: new Set(later.map(({ record }) => record)),
+    byOthers: new Set(later.flatMap((row) => (ofOthers.has(row.operation) ? [row.record] : []))),
+  }
+}
+
+/**
+ * Of records an upload changed, the places somebody wrote into since, by the order of the changes and not by the value
+ * that stands there: one that was written over and written back is no longer the upload's (decision 0034 §2).
+ */
+export async function writtenSince(
+  tx: ScopedDb,
+  { at }: RecordWriter,
+  { own, records }: Asked,
+): Promise<(record: string, change: Change) => boolean> {
+  const all = records.flatMap(({ changes }) => changes.map(({ seq }) => seq))
+  if (all.length === 0) return () => false
+  const first = all.reduce((least, seq) => Math.min(least, seq))
+  const { rows } = await sql<{
+    record: string
+    path: string
+    item: string | null
+    linkId: string | null
+    seq: string
+  }>`
+    select c.record_id as record, c.path, c.item, c.link_id as "linkId", max(c.seq)::text as seq
+      from record_change c
+     where c.record_id = any (${idsOf(records)}::uuid[]) and ${inProject('c', at)}
+       and c.operation_id <> all (${own}::uuid[]) and c.seq > ${first}::int8
+     group by c.record_id, c.path, c.item, c.link_id`.execute(tx)
+  const last = new Map(
+    rows.flatMap(({ record, seq, ...change }) => {
+      const place = readChange(change)
+      return place === null ? [] : [[`${record} ${placeName(place)}`, Number(seq)] as const]
+    }),
+  )
+  return (record, { place, seq }) => (last.get(`${record} ${placeName(place)}`) ?? 0) > seq
 }
 
 /**
@@ -134,7 +179,7 @@ export async function linkersOf(
 export async function laterParts(
   tx: ScopedDb,
   { at }: RecordWriter,
-  { operationId, records }: Asked,
+  { own, records }: Asked,
 ): Promise<LaterParts> {
   const changed = records.filter(({ kind }) => kind === 'changed')
   const { links, rows: cells } = membersIn(changed)
@@ -156,7 +201,7 @@ export async function laterParts(
     select coalesce(c.link_id::text, c.item) as member, c.path, c.old_value as old, c.seq::text as seq
       from record_change c
      where c.record_id = any (${idsOf(changed)}::uuid[]) and ${inProject('c', at)}
-       and c.operation_id <> ${operationId}::uuid and c.seq > ${Math.min(...put.values())}::int8
+       and c.operation_id <> all (${own}::uuid[]) and c.seq > ${Math.min(...put.values())}::int8
        and c.path like '%.%' and (c.link_id = any (${links}::uuid[]) or c.item = any (${cells}::text[]))
      order by c.seq`.execute(tx)
   const later = new Map<string, Map<string, JsonValue | null>>()

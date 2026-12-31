@@ -1,0 +1,266 @@
+/**
+ * An upload as it stands (decision 0034 §2): opened before anything is written, read by whoever may, and ended where it
+ * is. Which status follows which only RUN_MOVES says.
+ */
+import { sql } from '@qualitek/db/query'
+import type { RawBuilder, ScopedDb } from '@qualitek/db/query'
+import { importingAccess } from '../../access/import-rights.ts'
+import { findOperation } from '../../access/operation-list.ts'
+import { inProject } from '../../access/sql-parts.ts'
+import type { InProject } from '../../access/sql-parts.ts'
+import type { Access } from '../../access/types.ts'
+import { IMPORT_LIMITS } from '../model/import-limits.ts'
+import type { RecordReader } from '../read/load.ts'
+import { restarting } from '../write/restart.ts'
+import type { RecordWriter } from '../write/writer.ts'
+import { mayMove } from './contract.ts'
+import type { ImportRunsOf, ImportRunView, RunRequest, RunStatus } from './contract.ts'
+
+/** A row of import_run, with what its parts say of the undoing. */
+export interface StoredRun {
+  readonly id: string
+  readonly type: string
+  readonly status: RunStatus
+  readonly operationId: string | null
+  readonly partyId: string | null
+  readonly versionId: string
+  readonly importId: string
+  readonly mappingId: string | null
+  readonly fileName: string
+  readonly fileHash: string
+  readonly fileRows: number
+  readonly planned: number
+  readonly opened: number
+  readonly changed: number
+  readonly refused: number
+  readonly texts: number
+  readonly lastPart: number
+  readonly nextUndo: number | null
+  readonly isLate: boolean
+  readonly by: string
+}
+
+const COLUMNS = sql`
+  i.id, i.record_type as type, i.status, i.operation_id as "operationId", i.actor_party_id as "partyId",
+  i.definition_version_id as "versionId", i.import_id as "importId", i.mapping_id as "mappingId",
+  i.file_name as "fileName", i.file_hash as "fileHash", i.file_rows as "fileRows",
+  i.planned, i.opened, i.changed, i.refused, i.texts, i.last_part as "lastPart", i.created_by as "by",
+  i.chunk_at < clock_timestamp() - make_interval(secs => ${IMPORT_LIMITS.staleAfterMs / 1000}) as "isLate",
+  (select c.part from import_chunk c
+    where c.run_id = i.id and c.project_id = i.project_id and c.undone_at is null
+    order by c.part desc limit 1) as "nextUndo"`
+
+async function storedRuns(
+  tx: ScopedDb,
+  at: InProject,
+  which: RawBuilder<unknown>,
+): Promise<readonly StoredRun[]> {
+  const { rows } = await sql<StoredRun>`
+    select ${COLUMNS} from import_run i where ${inProject('i', at)} and ${which}`.execute(tx)
+  return rows
+}
+
+export async function findRun(tx: ScopedDb, at: InProject, id: string): Promise<StoredRun | null> {
+  return (await storedRuns(tx, at, sql`i.id = ${id}::uuid`))[0] ?? null
+}
+
+/**
+ * Takes the row of the upload until the transaction ends: whoever writes a part, ends it or undoes it begins with it.
+ * One that is taken begins the request again, unless it may wait. Read after it is there, in a statement that sees what
+ * the last one wrote.
+ */
+export async function takeRun(
+  tx: ScopedDb,
+  at: InProject,
+  id: string,
+  { waitMs = 0 }: { readonly waitMs?: number } = {},
+): Promise<StoredRun | null> {
+  const lock = sql`select 1 from import_run i where i.id = ${id}::uuid and ${inProject('i', at)} for no key update`
+  await restarting(async () => {
+    if (waitMs > 0) {
+      await sql`select pg_catalog.set_config('lock_timeout', ${String(waitMs)}, true)`.execute(tx)
+      await sql`${lock}`.execute(tx)
+      await sql`set local lock_timeout to default`.execute(tx)
+    } else await sql`${lock} nowait`.execute(tx)
+  })
+  return findRun(tx, at, id)
+}
+
+export interface RunViewer {
+  readonly access: Access
+  readonly userId: string
+}
+
+/** Whether nothing the roles say speaks against undoing it; every record is asked when it is undone. */
+function mayUndoSome({ access, userId }: RunViewer, run: StoredRun): boolean {
+  const { type, by, opened, changed } = run
+  const opens = by === userId && access.record(type, 'create') !== null
+  return (
+    (opened === 0 || opens || access.record(type, 'delete') !== null) &&
+    (changed === 0 || access.record(type, 'update') !== null)
+  )
+}
+
+/** Whoever may import records of every company is told what a file is called: the name may be that of a company. */
+const seesFileName = ({ access }: RunViewer, type: string): boolean =>
+  access.record(type, 'import')?.permits.some(({ reach }) => reach === 'all') === true
+
+export function viewOfRun(viewer: RunViewer, run: StoredRun): ImportRunView {
+  const { id, type, status, lastPart, nextUndo } = run
+  const { planned, opened, changed, refused, texts } = run
+  const isOwn = run.by === viewer.userId
+  return {
+    ...{ id, type, status, lastPart, nextUndo, planned, opened, changed, refused, texts },
+    isStale: run.isLate && (status === 'writing' || status === 'undoing'),
+    fileName: isOwn || seesFileName(viewer, type) ? run.fileName : null,
+    fileHash: isOwn ? run.fileHash : null,
+    canResume: isOwn && status === 'writing',
+    canUndo: status !== 'undone' && mayUndoSome(viewer, run),
+  }
+}
+
+/** Whoever uploads, and who is told of a change it made (operation-list.ts). For anybody else there is none. */
+export async function seesRun(
+  tx: ScopedDb,
+  { access, userId, at }: Pick<RecordReader, 'access' | 'userId' | 'at'>,
+  run: StoredRun,
+): Promise<boolean> {
+  if (run.by === userId) return true
+  if (run.operationId === null) return false
+  const viewer = { access, userId, people: access.people }
+  return (await findOperation(tx, viewer, run.operationId, at)) !== null
+}
+
+export async function readRun(
+  tx: ScopedDb,
+  reader: Pick<RecordReader, 'access' | 'userId' | 'at'>,
+  id: string,
+): Promise<ImportRunView | null> {
+  const run = await findRun(tx, reader.at, id)
+  return run !== null && (await seesRun(tx, reader, run)) ? viewOfRun(reader, run) : null
+}
+
+/** Of operations the person is told of already: that is not asked again. */
+export const importRunsOf: ImportRunsOf = async (tx, reader, operationIds) => {
+  if (operationIds.length === 0) return new Map()
+  const runs = await storedRuns(tx, reader.at, sql`i.operation_id = any (${operationIds}::uuid[])`)
+  return new Map(
+    runs.flatMap((run) =>
+      run.operationId === null ? [] : [[run.operationId, viewOfRun(reader, run)] as const],
+    ),
+  )
+}
+
+export type RunOpened =
+  | { readonly outcome: 'opened'; readonly run: ImportRunView }
+  | {
+      readonly outcome:
+        | 'person_changed'
+        /** The id is that of somebody else's, or of another project: which of them is not said. */
+        | 'not_found'
+        | 'forbidden'
+        | 'run_taken'
+        | 'unknown_import'
+        | 'unknown_mapping'
+    }
+
+/** What the entry of the definition says; null: there is none for this type. */
+export async function importMode(
+  tx: ScopedDb,
+  { at }: Pick<RecordWriter, 'at'>,
+  { versionId, importId, type }: Pick<StoredRun, 'versionId' | 'importId' | 'type'>,
+): Promise<string | null> {
+  const { rows } = await sql<{ mode: string | null }>`
+    select v.document #>> array['imports', ${importId}::text, 'mode'] as mode from definition_version v
+     where v.id = ${versionId}::uuid and ${inProject('v', at)}
+       and v.document #>> array['imports', ${importId}::text, 'record_type'] = ${type}`.execute(tx)
+  return rows[0]?.mode ?? null
+}
+
+/** A mapping of the person's company, or of everybody. */
+async function hasMapping(tx: ScopedDb, writer: RecordWriter, id: string, type: string) {
+  const { rows } = await sql`
+    select 1 from import_mapping m
+     where m.id = ${id}::uuid and ${inProject('m', writer.at)} and m.record_type = ${type} and m.deleted_at is null
+       and (m.party_id is null or m.party_id = ${writer.partyId}::uuid)`.execute(tx)
+  return rows.length > 0
+}
+
+/** Opens an upload; the same request again finds it as it is by now. Writes no record. */
+export async function openRun(
+  tx: ScopedDb,
+  writer: RecordWriter,
+  id: string,
+  asked: RunRequest,
+): Promise<RunOpened> {
+  const { access, at, userId, partyId, definitionVersionId } = writer
+  const { type, importId, mappingId, fileName, fileHash, fileRows } = asked
+  if (asked.person !== userId) return { outcome: 'person_changed' }
+  const rights = importingAccess(access, type)
+  if (rights.record(type, 'create') === null && rights.record(type, 'update') === null)
+    return { outcome: 'forbidden' }
+  const there = await findRun(tx, at, id)
+  if (there === null) {
+    const entry = { versionId: definitionVersionId, importId, type }
+    if ((await importMode(tx, writer, entry)) === null) return { outcome: 'unknown_import' }
+    if (mappingId !== null && !(await hasMapping(tx, writer, mappingId, type)))
+      return { outcome: 'unknown_mapping' }
+    // of another project it is not seen, and then there is none
+    await sql`
+      insert into import_run (id, account_id, project_id, actor_party_id, definition_version_id, record_type,
+                              import_id, mapping_id, file_name, file_hash, file_rows, created_by)
+      values (${id}::uuid, ${at.accountId}::uuid, ${at.projectId}::uuid, ${partyId}::uuid,
+              ${definitionVersionId}::uuid, ${type}, ${importId}, ${mappingId}::uuid, ${fileName}, ${fileHash},
+              ${fileRows}, ${userId}::uuid)
+      on conflict (id) do nothing`.execute(tx)
+  }
+  const run = there ?? (await findRun(tx, at, id))
+  if (run === null || run.by !== userId) return { outcome: 'not_found' }
+  const isSame =
+    run.type === type &&
+    run.importId === importId &&
+    run.mappingId === mappingId &&
+    run.fileName === fileName &&
+    run.fileHash === fileHash &&
+    run.fileRows === fileRows
+  return isSame ? { outcome: 'opened', run: viewOfRun(writer, run) } : { outcome: 'run_taken' }
+}
+
+/** From where it stands to `to`, over every status between. */
+export async function moveRun(
+  tx: ScopedDb,
+  at: InProject,
+  run: StoredRun,
+  to: readonly RunStatus[],
+): Promise<void> {
+  let from = run.status
+  for (const next of to) {
+    if (!mayMove(from, next)) throw new Error(`import: from ${from} to ${next}`)
+    from = next
+  }
+  const isEnd = from === 'done' || from === 'stopped' || from === 'undone'
+  await sql`
+    update import_run i set status = ${from}, chunk_at = clock_timestamp(),
+           finished_at = ${isEnd ? sql`clock_timestamp()` : sql`null`}
+     where i.id = ${run.id}::uuid and ${inProject('i', at)}`.execute(tx)
+}
+
+export type RunStopped =
+  | { readonly outcome: 'stopped'; readonly run: ImportRunView }
+  | { readonly outcome: 'person_changed' | 'not_found' | 'not_resumable' }
+
+/** What is written stays, and the upload no longer says that it is half done. */
+export async function stopRun(
+  tx: ScopedDb,
+  writer: RecordWriter,
+  { id, person }: { readonly id: string; readonly person: string },
+): Promise<RunStopped> {
+  if (person !== writer.userId) return { outcome: 'person_changed' }
+  const run = await takeRun(tx, writer.at, id)
+  if (run === null || run.by !== writer.userId) return { outcome: 'not_found' }
+  if (run.status !== 'stopped') {
+    if (run.status !== 'writing') return { outcome: 'not_resumable' }
+    await moveRun(tx, writer.at, run, ['stopped'])
+  }
+  return { outcome: 'stopped', run: viewOfRun(writer, { ...run, status: 'stopped' }) }
+}
