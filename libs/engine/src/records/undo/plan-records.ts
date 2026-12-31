@@ -6,6 +6,7 @@
  */
 import type { Clock } from '../model/clock.ts'
 import type { RecordModel } from '../model/types.ts'
+import { changedKeys } from '../model/data.ts'
 import { SettledWrite } from '../model/settle.ts'
 import { breather } from '../write/breath.ts'
 import { keyHolders } from '../write/keys.ts'
@@ -25,6 +26,7 @@ import { isLinkChange, planLinkUndo } from './plan-links.ts'
 import type { LaterParts } from './plan-parts.ts'
 import { isRowChange, planTableUndo } from './plan-tables.ts'
 import { skip, skipsOf } from './skipped.ts'
+import { planTexts } from './plan-texts.ts'
 import type { Skip } from './skipped.ts'
 import type { World } from './world.ts'
 
@@ -59,28 +61,41 @@ const goesAway = ({ kind }: Undone): boolean => kind === 'opened' || kind === 'r
 
 /** The record with its old values, or null when nothing of it is left to undo. */
 function changedBack(
-  { record: { id, changes }, model, now }: Found,
+  { record: { id, changes: all }, model, now }: Found,
   { world: { members }, later, clock, fills: rules }: PlanAsked,
   isThere: (id: string) => boolean,
 ): { readonly row: UpdatedRow | null; readonly skipped: readonly Skip[] } {
+  const texts = planTexts(model, now.data, all, rules.get(id) ?? null)
+  const { changes, unlessText } = texts
   const fields = planFields(model, now.data, changes.filter(isValueChange), {
-    ...{ clock, fills: rules.get(id) ?? null },
+    ...{ clock, fills: texts.fills, unlessText },
   })
   const needs = neededOn(model, fields.after, clock)
   const links = planLinkUndo(changes.filter(isLinkChange), {
-    ...{ model, members, later, isThere, needs, now: now.links ?? [] },
+    ...{ model, members, later, isThere, needs: unlessText(needs), now: now.links ?? [] },
   })
   const tables = planTableUndo(changes.filter(isRowChange), {
     ...{ model, members, later, needs, now: now.rows ?? [] },
   })
-  const skipped = [...fields.skipped, ...links.skipped, ...tables.skipped]
+  // whether a text comes back is only known once the links are planned
+  const settled = texts.settle(
+    fields.after,
+    (name, slot) =>
+      links.links.after.some(
+        ({ field, position }) => field === name && (slot === null || position === slot),
+      ),
+    needs,
+  )
+  const data = changedKeys(now.data, settled.after)
+  const skipped = [
+    ...[...texts.skipped, ...fields.skipped, ...links.skipped, ...tables.skipped],
+    ...settled.skipped,
+  ]
   const isSame =
-    Object.keys(fields.data).length === 0 &&
-    links.links.changesNothing &&
-    tables.rows.changesNothing
+    Object.keys(data).length === 0 && links.links.changesNothing && tables.rows.changesNothing
   if (isSame) return { row: null, skipped }
   const write = new SettledWrite({
-    ...{ data: fields.data, filled: fields.filled, said: [], tables: new Map(), missingFiles: [] },
+    ...{ data, filled: fields.filled, said: [], tables: new Map(), missingFiles: [] },
     // which fields are written, for the words of a refusal; what becomes of them stands in `links`
     links: new Map(
       [...links.links.byField.keys()].map((name) => [
@@ -92,7 +107,7 @@ function changedBack(
   return {
     skipped,
     row: {
-      ...{ op: 'update', id, model, now, write, after: fields.after },
+      ...{ op: 'update', id, model, now, write, after: settled.after },
       ...{ links: links.links, rows: tables.rows, sees: now.view.shows },
     },
   }

@@ -34,6 +34,8 @@ export type Condition =
       readonly as: ReadAs
       readonly to: readonly Operand[]
     }
+  /** A text that does not fit stands in one of these fields (decision 0034 §4a); only the filter of a person asks it. */
+  | { readonly op: 'has_text'; readonly paths: readonly string[] }
   | { readonly op: 'unknown' }
 
 const UNKNOWN = { op: 'unknown' } as const
@@ -124,6 +126,8 @@ export function isListable(c: Condition): boolean {
   switch (c.op) {
     case 'unknown':
       return false
+    case 'has_text':
+      return true
     case 'not':
       return isListable(c.of)
     case 'all':

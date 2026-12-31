@@ -60,7 +60,16 @@ export function planFields(
   model: RecordModel,
   data: JsonObject,
   changes: readonly ValueChange[],
-  { clock, fills = null }: { readonly clock: Clock; readonly fills?: FillsAsked | null },
+  {
+    clock,
+    fills = null,
+    unlessText = (needs) => needs,
+  }: {
+    readonly clock: Clock
+    readonly fills?: FillsAsked | null
+    /** plan-texts.ts */
+    readonly unlessText?: (needs: IsNeeded) => IsNeeded
+  },
 ): FieldsPlan {
   const skipped: Skip[] = []
   // what a rule writes goes with what it looks up by, and not by itself
@@ -87,7 +96,7 @@ export function planFields(
   // a field that would be left empty stays when it is needed; that may be what makes another one needed or not
   let ruled = withRules(undoneIn(data, going))
   for (;;) {
-    const needs = neededOn(model, ruled.after, clock)
+    const needs = unlessText(neededOn(model, ruled.after, clock))
     const empty = going.filter(({ place, old }) => {
       const field = fieldAtPlace(model, place)
       return old === null && field !== undefined && needs(field, itemOf(place))

@@ -24,7 +24,7 @@ import type { Condition, Fragment } from '../../access/sql-parts.ts'
 import { Told } from '../../access/told.ts'
 import type { ToldValue } from '../../access/told.ts'
 import { namedRows } from '../../access/write-rows.ts'
-import { readChange, writeChange } from '../model/change-path.ts'
+import { isTextChange, readChange, rolePathOf, writeChange } from '../model/change-path.ts'
 import type { ChangePlace } from '../model/change-path.ts'
 import { fieldAtPlace } from '../model/place-field.ts'
 import { storedValue } from '../model/stored.ts'
@@ -71,6 +71,8 @@ export interface PastChange {
   readonly old: PastValue
   readonly new: PastValue
   readonly byEngine: boolean
+  /** The values are texts that do not fit the field (decision 0034 §4a), of a slot of a link too. */
+  readonly text?: true
 }
 
 /** Changes of one operation that stand together; a long one goes on in the next page. */
@@ -296,6 +298,7 @@ function valueMaker(
   }
   return (place, value) => {
     if (value === null) return null
+    if (isTextChange(place)) return value
     if (place.at === 'created' || place.at === 'deleted') return value
     // whoever is told of the assignment at all is told whose work it became (assignmentFilter)
     if (place.at === 'assignment') return partyNamed(value)
@@ -361,7 +364,8 @@ export async function readHistory(
   for (const row of rows) {
     const { place, path, old, now, byEngine, operation } = row
     const change: PastChange = {
-      ...{ path, ...itemOf(place, known.rows) },
+      ...{ path: rolePathOf({ path }), ...itemOf(place, known.rows) },
+      ...(isTextChange(place) ? { text: true } : {}),
       ...('linkId' in place ? { link: place.linkId } : {}),
       ...{ old: valueOf(place, old), new: valueOf(place, now), byEngine },
     }
@@ -371,9 +375,14 @@ export async function readHistory(
       last.changes.push(change)
       last.opened ||= opened
     } else operations.push({ row, changes: [change], opened })
-    const slots = isMember(place) ? [change.old, change.new].flatMap(placeIn) : []
+    const slots =
+      place.at === 'textSlot'
+        ? [Number(place.slot)]
+        : isMember(place)
+          ? [change.old, change.new].flatMap(placeIn)
+          : []
     const tableRow = 'rowId' in place ? known.rows.get(place.rowId) : undefined
-    told.push({ place, path, item: change.item, slots, row: tableRow })
+    told.push({ place, path: change.path, item: change.item, slots, row: tableRow })
   }
   const [end, after] = [operations.at(-1), found[limit]]
   if (end !== undefined && after?.operation === end.row.operation)

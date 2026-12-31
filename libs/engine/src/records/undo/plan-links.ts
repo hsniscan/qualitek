@@ -219,7 +219,7 @@ export function planLinkUndo(
     const { ended, back, edited } = plan
     const gone = new Set(ended.map(({ id }) => id))
     const after = [...now.filter((link) => link.field === name && !gone.has(link.id)), ...back].map(
-      ({ target }) => ({ field: name, target }),
+      ({ target, position }) => ({ field: name, target, position }),
     )
     return [[name, { ended, back, edited, after, added: [], stands: [] }]]
   })
@@ -232,7 +232,7 @@ export function planLinkUndo(
     links: {
       ...{ byField: fields, ended, back, edited, added: [] },
       after: [...now.filter(({ field }) => !fields.has(field)), ...all((p) => p.after)].map(
-        ({ field, target }) => ({ field, target }),
+        ({ field, target, position }) => ({ field, target, position }),
       ),
       byEngine: new Set(engine.map(({ place }) => place.linkId)),
       changesNothing: ended.length + back.length + edited.length === 0,

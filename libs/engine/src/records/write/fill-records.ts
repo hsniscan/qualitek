@@ -12,12 +12,12 @@ import type { ScopedDb } from '@qualitek/db/query'
 import { ownerOf, pairValues, samePair, valueAt, withValues } from '../model/fills.ts'
 import type { Fill, FillPair, Owner, PairValues, ValuePlace } from '../model/fills.ts'
 import type { SettledWrite } from '../model/settle.ts'
+import { TEXTS } from '../model/texts.ts'
 import { sameValue } from '../model/values.ts'
 import { readRuleRows } from './fill-facts.ts'
-import { giving, misfitsOf, outcomesOf } from './fill-turns.ts'
+import { giving, isUnderText, misfitsOf, outcomesOf } from './fill-turns.ts'
 import type { Looked, Misfit, Turn, Work } from './fill-turns.ts'
 import type { Keyed } from './rekey.ts'
-import { changesNothing } from './settled-row.ts'
 import type { NewRecord, UpdatedRow } from './settled-row.ts'
 import type { RecordWriter } from './writer.ts'
 
@@ -79,8 +79,10 @@ function isTouched({ row, before, data }: Asked, place: ValuePlace): boolean {
 function runsOn({ onCreate, onUpdate }: Fill, asked: Asked): boolean {
   const { row } = asked
   if (isNew(row)) return onCreate
+  // that a text was left somewhere is no change of a value (decision 0034 §4a)
   if (onUpdate !== null) return onUpdate.some((place) => isTouched(asked, place))
-  return !changesNothing(row)
+  const isText = Object.keys(row.write.data).every((name) => name === TEXTS)
+  return !(isText && row.links.changesNothing && row.rows.changesNothing)
 }
 
 /** Whether the value is what the person says in this very request, also that there is none. */
@@ -105,6 +107,7 @@ function workOf(at: Asked, fill: Fill): Written {
   const said = fill.pairs.filter((pair) => isSaid(at, pair))
   const turns = fill.pairs.flatMap((pair): readonly Turn<Asked>[] => {
     if (!runs || !pair.active || said.includes(pair)) return []
+    if (isUnderText(pair, at.data)) return []
     const now = pairValues(pair, at.data)
     const owner = ownerNow(at, pair, now)
     return owner === 'person' ? [] : [{ at, pair, now, owner }]

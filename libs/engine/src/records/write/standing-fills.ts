@@ -16,7 +16,7 @@ import type { Fill, FillPair, RuleRow } from '../model/fills.ts'
 import { sameValue } from '../model/values.ts'
 import { readRuleRows } from './fill-facts.ts'
 import type { RuleRows } from './fill-facts.ts'
-import { giving, outcomesOf, remembering } from './fill-turns.ts'
+import { giving, isUnderText, outcomesOf, remembering } from './fill-turns.ts'
 import type { Give, Looked, Outcome, Turn, Work } from './fill-turns.ts'
 import { inPieces } from './unnest.ts'
 import type { RecordWriter } from './writer.ts'
@@ -64,7 +64,7 @@ export function standingOutcomes<T extends Looked>(
     fills.map((fill) => ({
       ...{ at, fill },
       turns: fill.pairs.flatMap((pair): readonly Turn<T>[] => {
-        if (!pair.active) return []
+        if (!pair.active || isUnderText(pair, at.data)) return []
         const now = pairValues(pair, at.data)
         return [{ at, pair, now, owner: ownerOf(pair, now) }]
       }),

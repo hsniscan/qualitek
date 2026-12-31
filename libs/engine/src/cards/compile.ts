@@ -254,6 +254,7 @@ export function valuesNamed({ sections, layout }: Written): readonly TableColumn
 export function pathsRead(when: Condition): readonly string[] {
   switch (when.op) {
     case 'unknown':
+    case 'has_text':
       return []
     case 'not':
       return pathsRead(when.of)

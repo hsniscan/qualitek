@@ -77,7 +77,7 @@ export function pastFields(definition: JsonObject, model: AccessModel): PastName
       ...(field.unit === undefined ? {} : { unit: field.unit }),
       ...(field.options === undefined ? {} : { list: field.options }),
     }
-    if (place.at === 'link' && field.slots)
+    if ((place.at === 'link' || place.at === 'textSlot') && field.slots)
       return told.slots.map((position) => ({
         ...{ ...common, position },
         name: nameAt({ ...step, index: position }, told),
