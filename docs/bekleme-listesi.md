@@ -251,3 +251,6 @@
 | Saklanan eşleme: hem bütün firmalar hem kendi firması rolü olan kişi, bağdan geçen yolda yalnız dar rolünün gösterdiği alanın başka firmadan gelen yazımını okuyabiliyor | 8-5a denetimi, 1 Ocak 2027: ad ya da kayıt çıkmaz, seyrek rol düzeni |
 | Saklanan eşleme: tabloda iki sütunun adı takas edilirse adıyla kendiliğinden eşlenmiş sütun eski yerine gitmeye devam eder, sorulmaz | 8-5b denetimi, 1 Ocak 2027 (karar 0034 §6): karar yalnız kaynakçı yeri için yeniden sormayı istiyor |
 | Saklanan eşleme: tarih sırası cevabı iki sıraya da uyan yeni tarihlerde (`04/05/2026`) sorulmadan geçerli sayılır ve karşılaştırmada hangi sırayla okunduğu yazmaz | 8-5b denetimi, 1 Ocak 2027 (karar 0034 §6) |
+| Programda olmayanlar: cevapsız soru dururken "Devam"a ikinci basışta odak soruya gitmez | 8-4d denetimi, 1 Ocak 2027 (karar 0034 §4) |
+| Programda olmayanlar: açılanın bağları `{ id }` biçiminde gitmezse yalnız e2e yakalar; sahte sunucu (`test-import.ts`) bunu ve yazarken zorunlu alanı da sorsun | 8-4d denetimi, 1 Ocak 2027 |
+| Yarım kalan yüklemenin açtığı kayıt sürdürmeden önce silinirse aynı kimlikle yeniden açılmak istenir, `id_taken` yeni kimlik üretmez (koddan okundu, denenmedi) | 8-4d denetimi, 1 Ocak 2027 |

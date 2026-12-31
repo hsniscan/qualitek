@@ -72,6 +72,22 @@ describe('what the file names and the program does not have', () => {
     expect(server.trees.size + server.things.size).toBe(0)
   })
 
+  it('is asked about again after the columns, until the person goes on from it', async () => {
+    const { session, toCompared } = on([tree(1)], fakeServer())
+    await toCompared()
+    expect(session.state().phase).toBe('opens')
+    // Back to the columns, and on without a change: what is needed is still not said.
+    await session.toQuestions()
+    await session.compare()
+    expect(session.state()).toMatchObject({ phase: 'opens', opens: { isReady: false } })
+    await survey(session)
+    await session.toQuestions()
+    await session.compare()
+    expect(session.state()).toMatchObject({ phase: 'opens', opens: { isReady: true } })
+    await session.continueOpens()
+    expect(session.state().phase).toBe('compared')
+  })
+
   it('is not asked about where there is none, or none that can be opened from here', async () => {
     const server = fakeServer()
     const { session, toCompared } = on(

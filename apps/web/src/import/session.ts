@@ -353,15 +353,19 @@ export function createImportSession({
       }
     }
   }
+  /** The person has gone on from what is not in the program: without that nothing of it is opened. */
+  let isAgreed = false
   /** To the end, or to what the person is asked before: with what they open, more may turn out not to be there. */
   async function compareRest(total: number): Promise<void> {
     let rows = total
     do {
       if (rows > 0 && !(await compareRows(rows))) return
       const { isNews } = await held().findOpens()
-      if (isNews) {
-        if (!(await askOpens())) return
-        set({ phase: 'opens', opens: await held().openView(), compared: null, progress: null })
+      if (isNews && !(await askOpens())) return
+      const asked = await held().openView()
+      if (isNews || (asked.types.length > 0 && !(isAgreed && asked.isReady))) {
+        isAgreed = false
+        set({ phase: 'opens', opens: asked, compared: null, progress: null })
         return
       }
       rows = (await held().applyOpens()).rows
@@ -403,6 +407,7 @@ export function createImportSession({
       const opens = await held().openView()
       set({ opens, reason: null })
       if (!opens.isReady) return
+      isAgreed = true
       if (isOutdated) await compareAll()
       else await compareRest(0)
     })
@@ -410,6 +415,7 @@ export function createImportSession({
     act(['compared'], async () => {
       if (state.opens === null) return
       isOutdated = true
+      isAgreed = false
       set({ phase: 'opens', reason: null, opens: await held().openView(), compared: null })
     })
 

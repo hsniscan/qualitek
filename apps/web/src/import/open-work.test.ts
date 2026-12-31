@@ -142,6 +142,67 @@ describe('what is said of them', () => {
     expect(work.apply()).toEqual([])
   })
 
+  it('keeps what was said of one when another is said to be the same as it', () => {
+    const work = works()
+    work.collect(['F-9', 'F 9'].map((forest, i) => row(i, { forest })))
+    const there = { id: 'there', key: 'F9' }
+    const [one, other] = tell(work, ({ id }) => ({
+      ...{ similar: [there], like: [id === 'new-1' ? 'new-2' : 'new-1'] },
+    }))
+    const [first, second] = [one?.id ?? '', other?.id ?? '']
+    // Not asked itself yet: it is not opened by what is said of the other.
+    work.say(second, { same: first })
+    expect(work.startWriting()).toBe(0)
+    work.say(first, { same: 'there' })
+    work.say(second, { same: first })
+    work.apply()
+    expect([work.idFor(0, 'forest'), work.idFor(1, 'forest')]).toEqual(['there', 'there'])
+    expect(work.startWriting()).toBe(0)
+    // Each the same as the other: the last word counts, and one is opened for both.
+    work.say(second, 'open')
+    work.say(first, { same: second })
+    work.say(second, { same: first })
+    work.apply()
+    expect([work.idFor(0, 'forest'), work.idFor(1, 'forest')]).toEqual([first, first])
+    expect(work.startWriting()).toBe(1)
+  })
+
+  it('does not call rows lost whose grove is looked for in another forest first', () => {
+    const work = works()
+    work.collect([row(0, { forest: 'F-9', grove: 'G1' })])
+    const [forest] = tell(work, ({ type }) =>
+      type === 'forest' ? { similar: [{ id: 'there', key: 'F9' }] } : {},
+    )
+    expect(work.view().types.map(({ lostRows }) => lostRows)).toEqual([1, 1])
+    work.say(forest?.id ?? '', { same: 'there' })
+    expect(work.view().types.map(({ lostRows }) => lostRows)).toEqual([0, 0])
+  })
+
+  it('does not give one of several companies what is filled in for the others', () => {
+    const work = works()
+    const of = (owner?: string): Partial<NamedRow> => ({
+      links: { forest: 'f', ...(owner === undefined ? {} : { owner }) },
+    })
+    work.collect([
+      row(0, { 'keepers[0]': 'K1', owner: 'North' }, of('owner-1')),
+      row(1, { 'keepers[0]': 'K1', owner: 'South' }, of('owner-2')),
+      row(2, { 'keepers[0]': 'K2' }, of()),
+    ])
+    tell(work, () => ({ required: ['firm'] }))
+    work.fill('keeper', 'firm', 'owner-3')
+    expect(work.view().isReady).toBe(false)
+    const [keeper] = work.list('keepers', 'all', 0, 1)
+    expect(keeper).toMatchObject({ text: 'K1', isOpen: true })
+    work.chooseCompany(keeper?.id ?? '', 'owner-2')
+    expect(work.view().isReady).toBe(true)
+    work.startWriting()
+    const rows = work.nextRows(400).rows.map((text) => JSON.parse(text) as object)
+    expect(rows).toMatchObject([
+      { values: { title: 'K1', firm: 'owner-2' } },
+      { values: { title: 'K2', firm: 'owner-3' } },
+    ])
+  })
+
   it('opens a text that may be several numbers only when that one is ticked', () => {
     const work = works()
     const texts = ['K-014 / K-027', 'K1,K2', 'K1\nK2', 'A/014', 'N/A', 'K-3 /', 'K-4']

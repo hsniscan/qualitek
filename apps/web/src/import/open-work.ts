@@ -146,6 +146,9 @@ const isAlike = ({ told }: Item): boolean =>
 /** Only ticked by itself. */
 const isAskedAlone = (item: Item): boolean => isAlike(item) || item.isSeveral
 
+const ownerOf = ({ values }: OpenedLink): string | null =>
+  values.find(({ isOwner }) => isOwner)?.field ?? null
+
 export class OpenWork {
   readonly #links: readonly OpenedLink[]
   readonly #targets: readonly ImportTarget[]
@@ -395,7 +398,10 @@ export class OpenWork {
   }
   /** With what is filled in for all of them. */
   #valuesOf(item: Item, isMeant: boolean): Readonly<Record<string, string>> {
+    // Whose one of several companies is, is said of it alone.
+    const owner = this.#asksCompany(item) ? ownerOf(item.link) : null
     const fills = (item.told?.required ?? []).flatMap((field): [string, string][] => {
+      if (field === owner) return []
       const fill = this.#fills.get(`${item.link.type} ${field}`)
       return fill === undefined ? [] : [[field, fill]]
     })
@@ -435,9 +441,23 @@ export class OpenWork {
     const item = this.#byId.get(id)
     if (item === undefined) return
     item.said = said
-    // The one it is the same as is opened for both.
+    // The one it is the same as is opened for both; not where that one is a record, or may be one and nobody said so.
     const other = typeof said === 'string' ? undefined : this.#byId.get(said.same)
-    if (other !== undefined) other.said = 'open'
+    if (other === undefined) return
+    if (other.said === null && (other.told?.similar.length ?? 0) > 0) return
+    // Each the same as the other: what was said last counts.
+    if (other.said === null || typeof other.said === 'string' || this.#leadsTo(other, id))
+      other.said = 'open'
+  }
+  #leadsTo(from: Item, id: string): boolean {
+    const passed = new Set<string>()
+    for (let item: Item | undefined = from; item !== undefined && !passed.has(item.id);) {
+      if (item.id === id) return true
+      passed.add(item.id)
+      const { said }: Item = item
+      item = said === null || typeof said === 'string' ? undefined : this.#byId.get(said.same)
+    }
+    return false
   }
   chooseCompany(id: string, company: string): void {
     const item = this.#byId.get(id)
@@ -466,8 +486,9 @@ export class OpenWork {
   }
   /** Its rows are of several companies: the person chooses whose it is. */
   #asksCompany({ link, companies, seen }: Item): boolean {
-    const owner = link.values.find(({ isOwner }) => isOwner)?.field ?? ''
-    return this.#isListed(link) && companies.size > 0 && (seen.get(owner)?.size ?? 0) > 1
+    return (
+      this.#isListed(link) && companies.size > 0 && (seen.get(ownerOf(link) ?? '')?.size ?? 0) > 1
+    )
   }
   /** Not where it is a part of a number, of the rows or of something else that is opened. */
   #isListed({ path }: OpenedLink): boolean {
@@ -476,11 +497,20 @@ export class OpenWork {
     )
     return !isTaken && this.#target(path)?.key === undefined
   }
+  /** What it stands on is another one: it is looked for there before anything is said of its rows. */
+  #isMoved({ grounds }: Item): boolean {
+    return grounds.some((id) => {
+      const said = this.#byId.get(id)?.said
+      return typeof said === 'object' && said !== null && this.#meant(id) !== null
+    })
+  }
   view(): OpenView {
     const opened = new Set(this.#live().filter((item) => this.#isOpened(item)))
     const lost = new Map<OpenedLink, number>()
     for (const named of this.#named.values()) {
-      const left = [...named.values()].filter((item) => this.#meant(item.id) === null)
+      const left = [...named.values()].filter(
+        (item) => this.#meant(item.id) === null && !this.#isMoved(item),
+      )
       for (const link of new Set(left.map((item) => item.link)))
         lost.set(link, (lost.get(link) ?? 0) + 1)
     }
