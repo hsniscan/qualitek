@@ -9,6 +9,7 @@ import type { SignOutAnswer } from '../session/use-signing-out.tsx'
 import type { WriteDesk } from '../session/write-desk.ts'
 import type { Translate } from '../messages.ts'
 import { ModulePage } from '../modules/ModulePage.tsx'
+import { OperationsPage } from '../operations/OperationsPage.tsx'
 import { ProjectPeoplePage } from '../people/ProjectPeoplePage.tsx'
 import { markProjectLoaded } from '../perf.ts'
 import { RolesPage } from '../roles/RolesPage.tsx'
@@ -64,6 +65,8 @@ function titleOf({ t, user, page }: ProjectAreaProps, view: ProjectView | null):
       return t('project_people_heading')
     case 'projectRoles':
       return t('roles_heading')
+    case 'projectOperations':
+      return t('operations_heading')
     case 'projectSettings':
       return t('settings_heading')
     case 'project':
@@ -119,7 +122,9 @@ function Body(
   // Modules and roles come with the packages: without them the project is entered anew.
   const closed =
     view?.project.setupPending === true &&
-    (page.name === 'projectModule' || page.name === 'projectRoles')
+    (page.name === 'projectModule' ||
+      page.name === 'projectRoles' ||
+      page.name === 'projectOperations')
   useEffect(() => {
     if (closed) moveOn(projectPath(projectId))
   }, [closed, projectId])
@@ -149,6 +154,17 @@ function Body(
   if (view === null || closed) return <Placeholder t={t} className="page-placeholder" />
 
   const { locale } = user
+  if (page.name === 'projectOperations') {
+    return (
+      <OperationsPage
+        t={t}
+        user={user}
+        project={view.project}
+        clients={props}
+        onOtherPerson={props.onOtherPerson}
+      />
+    )
+  }
   if (page.name === 'projectModule') {
     const { moduleId, viewId, card } = page
     return (

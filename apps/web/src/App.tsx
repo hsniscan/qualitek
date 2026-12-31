@@ -103,6 +103,7 @@ function titleKey(page: Page): MessageKey | null | undefined {
     case 'projectModule':
     case 'projectPeople':
     case 'projectRoles':
+    case 'projectOperations':
     case 'projectSettings':
     case 'account':
       return undefined
