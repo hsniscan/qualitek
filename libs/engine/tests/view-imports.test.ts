@@ -144,8 +144,9 @@ describe('the ready packages', () => {
     ['construction_engineer', [true, true]],
     // it opens no weld
     ['subcon_quality', [false, true]],
+    // whoever answers for the weld log of a whole project uploads it (decision 0034 §6)
+    ['welding_engineer', [true, true]],
     ['qc_inspector', null],
-    ['welding_engineer', null],
     ['client_qc', null],
     ['third_party', null],
     ['read_only', null],
@@ -154,8 +155,10 @@ describe('the ready packages', () => {
     const imports = told('weld_log_grid', role)
     expect(imports?.entries.map(({ id }) => id) ?? null).toEqual(rights === null ? null : LOG)
     expect(imports && [imports.rights.canCreate, imports.rights.canUpdate]).toEqual(rights)
-    // every heading of today is a column of the table
-    expect(imports?.others ?? []).toEqual([])
+    // the table shows what the VT said; a file brings its report and its day as well
+    expect(imports?.others.map(({ path }) => path) ?? null).toEqual(
+      rights === null ? null : ['vt_report_no', 'vt_date'],
+    )
   })
 
   // no role takes away what another gives (decision 0014 §2), and none widens what another imports
@@ -192,7 +195,7 @@ describe('the ready packages', () => {
   it.each([
     ['project_manager', 'welding_engineer', true],
     ['subcon_quality', 'qc_inspector', false],
-    ['subcon_quality', 'welding_engineer', false],
+    ['subcon_quality', 'welding_engineer', true],
   ])('let %s who is also %s change welds by a file', (one, other, canCreate) => {
     const imports = told('weld_log_grid', one, other)
     expect(imports?.rights).toEqual({ canCreate, canUpdate: true })

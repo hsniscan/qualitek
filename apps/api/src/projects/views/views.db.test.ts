@@ -182,10 +182,11 @@ describe('a table', () => {
     expect(theirs.imports?.entries.map(({ id }) => id)).toEqual([
       ...['weld_log_import', 'subcon_weld_update'],
     ])
-    expect(theirs.imports).toMatchObject({
-      rights: { canCreate: false, canUpdate: true },
-      others: [],
-    })
+    expect(theirs.imports?.rights).toEqual({ canCreate: false, canUpdate: true })
+    // what a file brings of the VT and the table does not show
+    expect(theirs.imports?.others.map(({ path }) => path).sort()).toEqual([
+      ...['vt_date', 'vt_report_no'],
+    ])
     expect((await tableOf(engineer, TABLE, own)).imports?.rights).toEqual({
       ...{ canCreate: true, canUpdate: true },
     })
