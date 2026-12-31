@@ -19,6 +19,7 @@ import type { RecordWriter } from '../write/writer.ts'
 import { compareCells } from './compare-cells.ts'
 import type { Numbered } from './compare-numbers.ts'
 import type { FileRow, Found } from './compare-rows.ts'
+import { openedIn } from './compare-since.ts'
 import type { MayReplace, Similar } from './contract.ts'
 
 export interface Unfound {
@@ -30,7 +31,7 @@ interface Candidate {
   readonly parts: JsonObject
 }
 
-const textOf = (value: JsonValue | undefined): string => {
+export const textOf = (value: JsonValue | undefined): string => {
   if (typeof value === 'string') return value
   return value === undefined || value === null ? '' : JSON.stringify(value)
 }
@@ -174,12 +175,14 @@ export interface SimilarAsked {
   readonly mayReplace: MayReplace
   /** What the links of the rows point to. */
   readonly found: Pick<Found, 'facts' | 'opened'>
+  /** Of the upload that goes on; null: it has written nothing. */
+  readonly operation: string | null
 }
 
 export async function findSimilar(
   tx: ScopedDb,
   writer: RecordWriter,
-  { model, standIn, mayReplace, found }: SimilarAsked,
+  { model, standIn, mayReplace, found, operation }: SimilarAsked,
   rows: readonly Unfound[],
 ): Promise<ReadonlyMap<FileRow, readonly Similar[]>> {
   if (rows.length === 0) return new Map()
@@ -211,6 +214,9 @@ export async function findSimilar(
     return { row, agreed }
   })
   const asked = [...new Set(meant.flatMap(({ agreed }) => [...agreed.keys()]))]
+  // another row of the same file opened these: the two are not one
+  const ofThisFile =
+    operation === null ? new Set<string>() : await openedIn(tx, writer, operation, asked)
   const standing =
     asked.length === 0
       ? new Map<string, Standing>()
@@ -265,7 +271,7 @@ export async function findSimilar(
       row,
       [...agreed].flatMap(([id, how]): Similar[] => {
         const one = standing.get(id)
-        if (one === undefined || one.inBin) return []
+        if (one === undefined || one.inBin || ofThisFile.has(id)) return []
         const similar = similarTo(row, one, how)
         const canWrite = mayRenumber(writer, model, row, one, mayReplace)
         return similar === null ? [] : [{ ...similar, canWrite }]

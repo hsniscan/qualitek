@@ -3,11 +3,13 @@
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../auth/routes.ts'
 import type { Logger } from '../logger.ts'
+import { createAtOnce, type AtOnce } from '../projects/at-once.ts'
 import type { ChangeSlots } from '../projects/change-slots.ts'
 import type { ProjectRouteDeps } from '../projects/project-route.ts'
 import { runRoutes } from './run-routes.ts'
 import { undoRoutes } from './undo-routes.ts'
-import { compareRoute } from './compare.ts'
+import { COMPARES_AT_ONCE, compareRoute } from './compare.ts'
+import { opensRoute } from './opens.ts'
 
 export interface ImportRouteDeps {
   readonly logger: Logger
@@ -17,11 +19,19 @@ export interface ImportRouteDeps {
 export type ImportRoute = (
   app: Hono<AuthEnv>,
   scoped: ProjectRouteDeps,
-  deps: ImportRouteDeps,
+  deps: ImportRouteDeps & {
+    /** The place of one person for what only asks about a file: the two are not worked on together. */
+    readonly asksAtOnce: AtOnce
+  },
 ) => void
 
-const ROUTES: readonly ImportRoute[] = [compareRoute, runRoutes, undoRoutes]
+const ROUTES: readonly ImportRoute[] = [compareRoute, opensRoute, runRoutes, undoRoutes]
 
-export const importRoutes: ImportRoute = (app, scoped, deps) => {
-  for (const add of ROUTES) add(app, scoped, deps)
+export const importRoutes = (
+  app: Hono<AuthEnv>,
+  scoped: ProjectRouteDeps,
+  deps: ImportRouteDeps,
+): void => {
+  const asksAtOnce = createAtOnce(COMPARES_AT_ONCE)
+  for (const add of ROUTES) add(app, scoped, { ...deps, asksAtOnce })
 }

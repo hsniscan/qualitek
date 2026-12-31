@@ -191,7 +191,7 @@ export type RunOpened =
     }
 
 /** What the entry of the definition says; null: there is none for this type. */
-export async function importMode(
+async function importMode(
   tx: ScopedDb,
   { at }: Pick<RecordWriter, 'at'>,
   { versionId, importId, type }: Pick<StoredRun, 'versionId' | 'importId' | 'type'>,

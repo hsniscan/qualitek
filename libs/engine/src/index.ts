@@ -92,6 +92,8 @@ export { importingAccess } from './access/import-rights.ts'
 export { mayReplace } from './access/replace.ts'
 export { compareRows } from './records/import/compare.ts'
 export type { Compared, CompareAsked, CompareParts } from './records/import/compare.ts'
+export { checkOpens } from './records/import/open.ts'
+export type { OpensChecked } from './records/import/open.ts'
 export { IMPORT_LIMITS } from './records/model/import-limits.ts'
 
 export const LIBRARY_NAME = '@qualitek/engine'

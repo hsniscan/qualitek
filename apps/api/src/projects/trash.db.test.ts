@@ -195,6 +195,7 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/records/:type/:id/linked': ({ weldId }) => `/records/weld/${weldId}/linked`,
   '/records/:type/query': () => '/records/weld/query',
   '/records/:type/import/compare': () => '/records/weld/import/compare',
+  '/records/:type/import/opens': () => '/records/weld/import/opens',
   '/records/:type/count': () => '/records/weld/count',
   '/records/:type/options': () => '/records/weld/options',
   '/records/:type/create': () => '/records/weld/create',

@@ -4,9 +4,10 @@ import type { ScopedDb } from '@qualitek/db/query'
 import type { RecordGrant } from '../../access/grant.ts'
 import { foldKey } from '../model/fold.ts'
 import { narrowedBy } from '../model/ground.ts'
-import { buildKey } from '../model/key.ts'
+import { buildKey, shortKey } from '../model/key.ts'
 import { ownField } from '../model/paths.ts'
 import type { RecordModel } from '../model/types.ts'
+import { bareName } from '../read/names.ts'
 import { resolveTexts } from '../read/resolve.ts'
 import type { Resolved } from '../read/resolve.ts'
 import { knownRecords, readFacts } from '../write/facts.ts'
@@ -23,6 +24,8 @@ export interface FileRow extends Omit<Asked, 'cells'> {
   readonly cells: Map<string, Cell>
   /** Links the file does not know: another one stood in for them, here or already in the file (it has its number). */
   readonly stoodIn: ReadonlySet<string>
+  /** Links that were looked for on such a stand-in -> that link, and what the file calls the record there. */
+  readonly onStandIn: ReadonlyMap<string, { readonly holder: string; readonly name: string }>
   /** Path -> id of what was found; those the person chose are among them. */
   readonly links: Map<string, string>
   readonly many: Map<string, { readonly text: string; readonly ids: readonly string[] }>
@@ -47,7 +50,7 @@ export interface Found {
 }
 
 /** The cells as they are compared: where nothing is said of a link another one stands in for, that one is asked. */
-function fileRow({ row, as, cells }: Asked, standIn: CompareRequest['standIn']): FileRow {
+export function fileRow({ row, as, cells }: Asked, standIn: CompareRequest['standIn']): FileRow {
   const own = new Map(Object.entries(cells))
   const given = Object.entries(standIn).flatMap(([holder, by]): [string, Cell][] => {
     const cell = own.get(by)
@@ -56,11 +59,11 @@ function fileRow({ row, as, cells }: Asked, standIn: CompareRequest['standIn']):
   for (const [holder, cell] of given) own.set(holder, cell)
   return {
     ...{ row, as, cells: own, stoodIn: new Set(given.map(([holder]) => holder)) },
-    ...{ links: new Map(), many: new Map(), lost: new Map() },
+    ...{ links: new Map(), many: new Map(), lost: new Map(), onStandIn: new Map() },
   }
 }
 
-const isId = (text: unknown): text is string =>
+export const isId = (text: unknown): text is string =>
   typeof text === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u.exec(text) !== null
 
 const typeAt = (model: RecordModel, path: string): 'link' | 'party' | null => {
@@ -79,10 +82,10 @@ function pathsOf(writer: RecordWriter, model: RecordModel, rows: readonly FileRo
     .sort((a, b) => rank(a) - rank(b))
 }
 
-async function openedOf(
+export async function openedOf(
   tx: ScopedDb,
   writer: RecordWriter,
-  opens: CompareRequest['opens'],
+  opens: readonly CompareRequest['opens'][number][],
 ): Promise<ReadonlyMap<string, Opened>> {
   if (opens.length === 0) return new Map()
   const ids = opens.flatMap(({ key }) => Object.values(key).filter(isId))
@@ -235,7 +238,7 @@ async function resolveColumn(
 }
 
 /** An id the person chose is asked again: what they do not see is none. */
-function choose(
+export function choose(
   writer: RecordWriter,
   grant: RecordGrant<'read'>,
   model: RecordModel,
@@ -298,13 +301,22 @@ export async function findLinks(
     const id = row.links.get(path) ?? ''
     return facts.records.get(id)?.key ?? opened.get(id)?.key ?? null
   }
+  const grounds = new Map(paths.map((path) => [path, narrowedBy(models, model, path)?.by ?? []]))
   // whoever wrote the number of the stand-in there knew no holder either (decision 0034 §4, 212)
   const marked = rows.map((row): FileRow => {
     const written = Object.entries(pairs).flatMap(([holder, by]) => {
       const [own, other] = [keyAt(row, holder), keyAt(row, by)]
       return own !== null && other !== null && foldKey(own) === foldKey(other) ? [holder] : []
     })
-    return { ...row, stoodIn: new Set([...row.stoodIn, ...written]) }
+    const stoodIn = new Set([...row.stoodIn, ...written])
+    const onStandIn = paths.flatMap((path) => {
+      const [holder] = (grounds.get(path) ?? []).filter((by) => stoodIn.has(by))
+      const key = keyAt(row, path)
+      if (holder === undefined || key === null) return []
+      const name = bareName(shortKey(key, [keyAt(row, holder) ?? '']))
+      return [[path, { holder, name }] as const]
+    })
+    return { ...row, stoodIn, onStandIn: new Map(onStandIn) }
   })
   return { rows: marked, opened, facts }
 }

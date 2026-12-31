@@ -64,4 +64,5 @@ export const ASKING_BODIES: Readonly<Record<string, object>> = {
     ...{ importId: 'weld_log_import', runId: null, opens: [], standIn: {} },
     rows: [{ row: 1, as: null, cells: { weld_no: { value: 'W01' } } }],
   },
+  '/records/:type/import/opens': { importId: 'weld_log_import', opens: [] },
 }

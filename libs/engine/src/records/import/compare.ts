@@ -5,7 +5,6 @@
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
-import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import { checkCreate } from '../../access/create.ts'
 import type { RecordGrant } from '../../access/grant.ts'
@@ -38,6 +37,8 @@ import type {
   ImportRowCode,
   MayReplace,
 } from './contract.ts'
+import { entryOf } from './entry.ts'
+import type { Entry } from './entry.ts'
 
 /** What the other parts of the upload say (contract.ts). */
 export interface CompareParts {
@@ -57,32 +58,6 @@ export interface CompareAsked {
 export type Compared =
   | ({ readonly ok: true } & CompareResponse)
   | { readonly ok: false; readonly code: 'not_found' | 'forbidden' | 'invalid_request' }
-
-interface Entry {
-  readonly isUpdate: boolean
-  readonly standIn: Readonly<Record<string, string>>
-}
-
-/** An entry of `imports` of the version the rights were worked out from. */
-async function entryOf(
-  tx: ScopedDb,
-  { definitionVersionId, at }: RecordWriter,
-  type: string,
-  importId: string,
-): Promise<Entry | null> {
-  const { rows } = await sql<{ entry: JsonValue | null }>`
-    select v.document -> 'imports' -> ${importId}::text as entry from definition_version v
-     where v.id = ${definitionVersionId}::uuid and v.project_id = ${at.projectId}::uuid`.execute(tx)
-  const entry = rows[0]?.entry
-  if (!isObject(entry) || entry['record_type'] !== type) return null
-  const standIn = isObject(entry['stand_in']) ? Object.entries(entry['stand_in']) : []
-  return {
-    isUpdate: entry['mode'] === 'update',
-    standIn: Object.fromEntries(
-      standIn.flatMap(([holder, by]) => (typeof by === 'string' ? [[holder, by]] : [])),
-    ),
-  }
-}
 
 const isStandIn = (asked: CompareRequest['standIn'], { standIn }: Entry): boolean => {
   const all = Object.entries(asked)
@@ -146,7 +121,7 @@ const YES: Answers = {
 }
 
 /** A row that is no record yet; `code` null: it may be opened. */
-function checkNew(
+export function checkNew(
   { access }: RecordWriter,
   model: RecordModel,
   row: FileRow,
@@ -289,7 +264,7 @@ export async function compareRows(
 
   const fresh = numbered.filter(({ row }) => !answers.has(row))
   const mayOpen = !entry.isUpdate && access.record(type, 'create') !== null
-  const asked = { model, standIn: entry.standIn, mayReplace: parts.mayReplace, found }
+  const asked = { model, standIn: entry.standIn, mayReplace: parts.mayReplace, found, operation }
   const similar = await findSimilar(tx, writer, asked, mayOpen ? fresh : [])
   const binned = await inBin(
     tx,

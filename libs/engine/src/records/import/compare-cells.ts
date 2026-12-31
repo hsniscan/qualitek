@@ -4,13 +4,15 @@ import { isObject } from '@qualitek/definition/json'
 import type { Access } from '../../access/types.ts'
 import { checkUpdate } from '../../access/write.ts'
 import { foldKey } from '../model/fold.ts'
+import { shortKey } from '../model/key.ts'
 import { plainNumber } from '../model/numbers.ts'
 import { ownField } from '../model/paths.ts'
 import type { FoundField } from '../model/paths.ts'
 import type { LinkField, RecordModel } from '../model/types.ts'
 import { mayHoldText, textsOf, textToKeep } from '../model/texts.ts'
 import { checkValue, isEmpty, sameValue } from '../model/values.ts'
-import type { Standing } from '../write/standing.ts'
+import { bareName } from '../read/names.ts'
+import type { Standing, StandingLink } from '../write/standing.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { FileRow } from './compare-rows.ts'
 import type { Cell, ChangedCell, ImportFieldError, MayReplace, Side } from './contract.ts'
@@ -122,6 +124,21 @@ function linkedAt(
   return { value: seen[0] ?? null, isHidden }
 }
 
+/**
+ * A link the file names on the stand-in, of a record that has another holder by now: what stands there is never put on
+ * the stand-in again (decision 0034 §4, 5). Null: it is none of these; else whether the record has it under its name.
+ */
+function movedOn(row: FileRow, { links }: Standing, path: string): 'same' | 'other' | null {
+  const on = row.onStandIn.get(path)
+  if (on === undefined) return null
+  const at = (name: string): StandingLink | undefined => links?.find(({ field }) => field === name)
+  const [holder, now] = [at(on.holder), at(path)]
+  if (holder?.target === row.links.get(on.holder)) return null
+  if (now?.isSeen !== true) return 'other'
+  const name = shortKey(now.targetKey, [holder?.isSeen === true ? holder.targetKey : ''])
+  return foldKey(bareName(name)) === foldKey(on.name) ? 'same' : 'other'
+}
+
 /** Several options are a set: in which order they were chosen says nothing. */
 const inOrder = (value: JsonValue): JsonValue =>
   Array.isArray(value) ? [...(value as readonly JsonValue[])].map(rawText).sort() : value
@@ -157,6 +174,12 @@ export function compareCells(
     // seen on other records: that it is closed here is said whatever stands there
     if (!view.shows(field.path)) {
       locked.push(path)
+      continue
+    }
+    const moved = movedOn(row, standing, path)
+    if (moved !== null) {
+      // it is said and never dropped in silence
+      if (moved === 'other') kept.push({ path, text: row.onStandIn.get(path)?.name ?? '' })
       continue
     }
     const place: Place =
