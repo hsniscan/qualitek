@@ -48,7 +48,10 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     await dialog.locator('input[type="file"]').setInputFiles(file)
     await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
     // A part of the number the file has no column for is said, not guessed.
-    await dialog.getByRole('checkbox', { name: 'Spool: Excel’de yok' }).check()
+    // The tick is drawn once the Worker has answered: `check` would look for it before that.
+    const noSpool = dialog.getByRole('checkbox', { name: 'Spool: Excel’de yok' })
+    await noSpool.click()
+    await expect(noSpool).toBeChecked()
     await button(dialog, 'Karşılaştır').press('Enter')
     await expect(title('Karşılaştırma')).toBeVisible()
     await expect(write).toBeVisible()
