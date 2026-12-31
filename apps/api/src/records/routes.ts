@@ -82,6 +82,21 @@ export function pageParams({ query }: Pick<RawParams, 'query'>): Validated<Oldes
   return { ok: false, fields: wrong.map((field) => ({ field, rule: 'invalid' })) }
 }
 
+interface OperationsAsked extends OldestFirst {
+  /** Only what was written into many records at once. */
+  readonly bulk: boolean
+}
+/** As pageParams, and `bulk=true`. */
+export function operationsParams({
+  query: { bulk = [], ...query },
+}: RawParams): Validated<OperationsAsked> {
+  const page = pageParams({ query })
+  const isBulk = bulk.length === 0 || (bulk.length === 1 && bulk[0] === 'true')
+  if (page.ok && isBulk) return { ok: true, value: { ...page.value, bulk: bulk.length === 1 } }
+  const others = page.ok ? [] : page.fields
+  return { ok: false, fields: [...others, ...(isBulk ? [] : [{ field: 'bulk', rule: 'invalid' }])] }
+}
+
 function historyParams(raw: RawParams): Validated<OneRecord & OldestFirst> {
   const [record, page] = [oneRecordParams(raw), pageParams(raw)]
   if (!record.ok) return record
@@ -132,22 +147,24 @@ export function recordRoutes(
       return { ok: false, status: 400, code: 'validation_failed', details: { fields } }
     },
   })
-  projectRoute<RecordFunctions, undefined, undefined, OldestFirst>(app, deps, {
+  projectRoute<RecordFunctions, undefined, undefined, OperationsAsked>(app, deps, {
     method: 'get',
     path: '/operations',
     mode: 'read',
     // The types are in the operations; the engine asks for the right to read each of them.
     access: { kind: 'records', people: true },
-    params: pageParams,
+    params: operationsParams,
     atOnce: reads,
-    handler: async ({ records, scope: { projectStatus }, params: { limit, before } }) => {
+    handler: async ({ records, scope: { projectStatus }, params: { limit, ...asked } }) => {
       // one more than is given says whether there are any
-      const found = await records.operations({ limit: limit + 1, before })
+      const found = await records.operations({ ...asked, limit: limit + 1 })
       const page = found.slice(0, limit)
       const isOpen = projectStatus === 'active'
       return replyOk({
-        operations: page.map(({ startedAt, revertsId, canRevert, ...operation }) => ({
+        operations: page.map(({ startedAt, revertsId, canRevert, import: run, ...operation }) => ({
           ...operation,
+          // nothing is written into a project that is put away
+          import: run && (isOpen ? run : { ...run, canResume: false, canUndo: false }),
           ...{ at: startedAt.toISOString(), reverts: revertsId, canRevert: isOpen && canRevert },
         })),
         next: found.length > limit ? (page.at(-1)?.id ?? null) : null,

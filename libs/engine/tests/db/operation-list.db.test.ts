@@ -85,7 +85,8 @@ describe('who sees which operation', () => {
     expect(seen[0]).toMatchObject({
       kind: 'revert',
       revertsId: idAt(3),
-      state: 'open',
+      // what an import wrote is not done again (decision 0034, contract §2)
+      state: 'not_revertible',
       detail: null,
     })
     const all = await list(world, access(['all'], { partyId: null }))
