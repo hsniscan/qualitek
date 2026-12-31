@@ -17,6 +17,8 @@ Aynı ilişki iki yerde tutuluyordu: kaynağın NDT alan grubunda yöntem başı
 7. **Tek değer tutan toplam, kaynağının tipini taşır.** `latest`, `previous`, `min` ve `max` toplamlarıyla karşılaştırılan sabitler kaynağın seçim listesine göre denetlenir.
 8. **Faz 1'de weld log, NDT sonuç sütunları hariç yüklenir** (proje sahibi onayı, 20 Aralık 2026). Mevcut weld log Excel'i NDT sütunlarını da taşıyorsa bu sütunlar yüklenmez: içe aktarma eşleştirmelerinde hiç yoktular ve artık toplanan değerdirler. Geçmiş NDT sonuçları Faz 2'de NDT raporlarının içe aktarılmasıyla gelir. Faz 1'in geçiş ölçütü buna göre daraltıldı (`docs/01-mimari.md`, `docs/05-faz1-is-listesi.md`). Vazgeçilen: NDT raporu içe aktarmasını Faz 1'e almak; Faz 1'i belirgin biçimde uzatırdı.
 
+   > **Değişti (31 Aralık 2026, karar 0034 §5).** Proje sahibi: dosyada NDT sonucu varsa alınır. Değer aynı alanda "yüklenmiş değer" olarak durur; ilişki yine yalnız talep ve raporda tutulur, rapor gelince hangisinin gösterileceğini karar 0034 söyler. Bu maddenin gerisi eski haldir.
+
 ## Sonuçlar
 
 - Hiçbir içe aktarma bu alanlara yazmıyordu; bir yükleme yolu kapanmadı.

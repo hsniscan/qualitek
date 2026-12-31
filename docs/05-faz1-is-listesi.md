@@ -2,7 +2,7 @@
 
 Faz 1'in teslimi: boş bir projede boru paketi yüklenir, weld log tablosu Excel gibi doldurulur ve düzenlenir, her değişiklik geçmişe yazılır ve geri alınabilir, veri Excel'e alınıp Excel'den yüklenir.
 
-Geçiş ölçütü: uydurma 5.000 satırlık bir weld log dosyası, NDT sonuç sütunları hariç, kayıpsız yüklenir (geçmiş NDT sonuçları Faz 2'de NDT raporlarıyla gelir; karar 0005), tabloda toplu düzenlenir, bir toplu işlem geri alınır ve sonuç Excel'e aktarılır.
+Geçiş ölçütü: uydurma 5.000 satırlık bir weld log dosyası, NDT sonuç sütunlarıyla birlikte, kayıpsız yüklenir (karar 0034; NDT sonuçları 31 Aralık 2026'ya kadar kapsam dışındaydı), tabloda toplu düzenlenir, bir toplu işlem geri alınır ve sonuç Excel'e aktarılır.
 
 Faz 1'de **yok**: iş akışları ve onaylar, kurallar, göstergeler ve panolar, belge şablonları, yapay zekâ, bakiye, 3D. Bunlar sonraki fazlardır; tabloları ve şemadaki yerleri hazır olsa da kodlanmaz.
 
@@ -226,7 +226,7 @@ Kabul (her biri otomatik uçtan uca testle):
 - [x] (6-4a-2, karar 0029) Yeni açılan satırı geri almak kaydı siler ve önce sorar; silme yetkisi olan yineleyerek geri getirir. Başkasının dokunduğu ya da bağlı kayıt silinmez (karar 0029, "6-4a-2'nin notları").
 - [x] (6-4b) Satırın geçmişi tablodan açılır: kim, ne zaman, hangi alan, eski ve yeni değer. Kişinin görmediği alanın adı da değeri de gelmez (karar 0029, "6-4b'nin notları").
 - [x] (6-4c) Geçmişteki eski değer, olağan bir hücre yazması olarak geri yazılır; başkasının değeri sorulmadan ezilmez (karar 0029, "6-4c'nin notları").
-- [ ] (6-5 ya da Excel yükleme, hangisi önce gelirse) Son işlemler listesi, ilk toplu yazan ekranla birlikte gelir (karar 0029 §6).
+- [ ] (6-5 ya da Excel yükleme, hangisi önce gelirse) Son işlemler listesi, ilk toplu yazan ekranla birlikte gelir (karar 0029 §6). (8-1d; karar 0034, X20)
 - [ ] **6-4 (geri alma: 6-4a-1, 6-4a-2 ve 6-4b) bitmeden ilk gerçek proje açılmaz.** 6-3 deneme projesinde tek başına gösterilebilir: orada yanlışlıkla silinen hücre yalnız elle yeniden yazılır (karar 0024 §8).
 - [ ] Anahtar sütunları (`frozen`) yatay kaydırmada en solda sabit kalır.
 - [ ] `summary` tanımlı alan grubu daraltılmış açılır; grup başlığından genişletilir ve yeniden daraltılır; genişletme durumu kullanıcının tercihinde saklanır.
@@ -322,7 +322,9 @@ Kabul (tamamı karar 0033'te, F1 ile F19):
 
 ## İş 8: Excel içe ve dışa aktarma
 
-Oku: `docs/03-tanim-semasi.md` (içe aktarma), `docs/02-gereksinim-listesi.md` (WL-4 ila WL-7).
+Oku: `docs/kararlar/ozet/0034.md`, sonra `docs/kararlar/0034-excel-yukleme.md` (tarif, parçalar, X1 ile X34); `docs/02-gereksinim-listesi.md` (WL-4 ila WL-7).
+
+Parçalar: 8-1a okuyucu, 8-1b yazma hattı ve geri alma, 8-1c karşılaştırma, 8-1d "Son işlemler", 8-1e ekran (ilk denenen hal); 8-2 paket ve şema; 8-3 NDT sonuçları; 8-4 olmayanları açma; 8-5 saklanan eşleme; 8-6 sorunlu satırlar dosyası; 8-7 öteki listeler; 8-8 tek dosyayla kurulum ölçümü; 8-9 taşeronun NDT önerisi; 6-6 dışa aktarma; 8b yeni sütun açma. Her ölçütün sonunda parçası ve karşılığı yazar.
 
 - Dışa aktarma: tablodaki süzülmüş kayıtlar Excel'e. Parça 6-6 olarak yapılır (karar 0021); ölçütleri aşağıda "(6-6)" ile başlar.
 - İçe aktarma dört aşamada: yükle, analiz et, sonucu göster, onayla yaz. Satırlar yeni, değişen, değişmeyen ve sorunlu olarak ayrılır; sorunlu satırlar nedeniyle birlikte ayrı Excel olarak geri verilir.
@@ -332,31 +334,36 @@ Oku: `docs/03-tanim-semasi.md` (içe aktarma), `docs/02-gereksinim-listesi.md` (
 - Aynı numaralı iki WPS (62. karar): dosyada yalnız numara yazıyorsa ve birden çok görünen WPS uyuyorsa program seçmez; adayları gösterir, kişi kaynağın firmasına göre bir kez seçer ve seçim saklanır (karar 0020 §2). PQR için de öyle.
 - WPS ya da PQR yüklemesinde sahip, dosyada sütunu yoksa bütün satırlar için bir kez seçilir; seçilmeden yazılmaz. Seçilen ana yükleniciyse "Bu belgeleri bütün taşeronlar görecek" onayı istenir. Var olan belgenin sahibini ana yükleniciye çeviren satırlar analiz ekranında ayrıca sayılır (karar 0020 §3).
 - Değer eşlemesi: dosyadaki yazım ("Acc.", "ACC.", "ACCEPTED") seçenekle bir kez eşlenir ve sonraki yüklemeler için saklanır. Yüzdenin 25 ve 0,25 yazımı ayırt edilir; `-` ve `N/A` gibi boş yerine yazılan değerlerin ne sayılacağı sorulur.
-- Program projenin ortasında da alınabilir: ilk dosyada firmalar, kaynakçılar, hatlar, izometriler ve spool'lar henüz programda yoktur. Önizleme tanınmayanları tür tür listeler ve **tek onayla** açar; onaylanmayanın satırları sorunlu kalır. Bugün `weld_log_import` kaynak tarihi, WPS ve kaynakçı sütunlarını taşımaz: bu iş onları tek dosyada okunur yapar.
+- Program projenin ortasında da alınabilir: ilk dosyada firmalar, kaynakçılar, hatlar, izometriler ve spool'lar henüz programda yoktur. Önizleme tanınmayanları tür tür listeler ve **tek onayla** açar; onaylanmayanın satırları sorunlu kalır. Bugün `weld_log_import` kaynak tarihi, WPS, kaynakçı, VT ve NDT sütunlarını taşımaz: 8-2 onları tek dosyada okunur yapar.
+- Dosyadaki NDT sonuçları da alınır (192. karar); rapor nosuz ya da tarihsiz olan "Raporu eksik" diye listelenir. Eşleme projede saklanır, tanınan dosyada yeniden sorulmaz (190. karar).
 - Firma projede kişisi olmadan da taraf olarak bulunur; atölye ya da taşeron sonradan davet edilince kayıtları baştan ona bağlıdır.
 
 Kabul:
-- [ ] 5.000 satırlık dosya yüklenir; satır sayıları analiz ekranıyla ve veri tabanıyla tutar.
-- [ ] 100.000 satır ve 100 sütunluk uydurma dosyayla ilk yükleme yapılır (incelenen gerçek düzenlerden biri 70.000 satırı geçiyor). Süre ve bellek ölçülür; proje bu sırada başkalarının kayıt girmesine kapanmaz.
-- [ ] Dosyada yinelenen kaynak numarası sorunlu satır olarak gösterilir, sessizce üstüne yazılmaz.
-- [ ] Hatalı hücre (`#N/A`, sınır dışı tarih, tarih yerine metin) satır ve sütunuyla söylenir; öteki satırlar yüklenir.
-- [ ] Aynı dosya ikinci kez yüklendiğinde hepsi "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz.
-- [ ] Sorunlu satırlar dosyası her satır için nedeni içerir.
-- [ ] Taşeron kullanıcısı başka firmanın kaydını içe aktarmayla değiştiremez.
-- [ ] Otomatik numaralı türe eski numaralar yüklenince numara sayacı yüklenen en büyük numaranın önüne geçer; geride kalırsa o türde her yeni kayıt `key_taken` alır ve sayaç hiç ilerlemez (5-4a denetimi, D3).
-- [ ] Geri alınan yükleme veriyi yükleme öncesi haline döndürür. İş 5'in geri alması 10.000 kayıtla sınırlıdır; 70.000 satırlık yüklemeyi parçalar halinde geri alan yol bu iştedir (karar 0019 §4). Bir işlem yalnız bir kez geri alınabildiği için parçalar **tek** `revert` işlemini sürdürür: `resumeOperation` bugün yalnız `import` kabul eder, bu iş onu `revert` için de açar.
-- [ ] Yarım kalan yükleme (bağlantı koptu, sunucu kapandı) işlem listesinde ve yükleme ekranında yarım olarak görünür, bitmiş gibi değil; aynı kişi kaldığı yerden sürdürür ya da geri alır. Tekrar gelen parça ikinci kez yazılmaz.
-- [ ] Yükleyen kişi projeden çıkarılırsa ya da firması değişirse yükleme sürdürülemez; yetkili başka kişi yazılan bölümü geri alabilir.
-- [ ] Yükleme sürerken projenin tanımı değişirse (rol değişikliği dahil) sonraki parça yazılmaz ve kişiye nedeni söylenir (`definition_changed`); yazılan bölüm geri alınabilir, kalan satırlar yeni yükleme olarak yeni tanımla denetlenir (karar 0019 §4).
-- [ ] Aralıksız süren yükleme sırasında istenen geri alma yüklemenin bitmesini beklemez: parçalar arasında araya girer ve kalan parçalar yazılmaz.
-- [ ] Yükleme ve geri alınması projenin sırasını 5 saniyeden uzun tutmaz; süre 5.000 satırla ölçülür. Tutarsa o projede üye değişikliği 503 alır ve yeni yazmalar bekler (karar 0018): yükleme o zaman parçalara bölünür ya da kendi yolunu tasarlar. İlk hız denemesinde 5.000 satır 1,5 saniye sürmüştü (`docs/04`), yani bölme kararı ölçümle verilir.
+- [ ] 5.000 satırlık dosya yüklenir; satır sayıları analiz ekranıyla ve veri tabanıyla tutar. (8-1b, 8-1e; X3)
+- [ ] 100.000 satır ve 100 sütunluk uydurma dosyayla ilk yükleme yapılır (incelenen gerçek düzenlerden biri 70.000 satırı geçiyor). Süre ve bellek ölçülür; proje bu sırada başkalarının kayıt girmesine kapanmaz. (8-1a, 8-8; X2, X33)
+- [ ] Dosyada yinelenen kaynak numarası sorunlu satır olarak gösterilir, sessizce üstüne yazılmaz. (8-1e; X16)
+- [ ] Hatalı hücre (`#N/A`, sınır dışı tarih, tarih yerine metin) satır ve sütunuyla söylenir; öteki satırlar yüklenir. (8-1a, 8-1e; X1, X17)
+- [ ] Aynı dosya ikinci kez yüklendiğinde hepsi "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz. (8-1c, 8-1e; X15)
+- [ ] Sorunlu satırlar dosyası her satır için nedeni içerir. (8-6; X31)
+- [ ] Taşeron kullanıcısı başka firmanın kaydını içe aktarmayla değiştiremez. (8-1b; X12)
+- [ ] Otomatik numaralı türe eski numaralar yüklenince numara sayacı yüklenen en büyük numaranın önüne geçer; geride kalırsa o türde her yeni kayıt `key_taken` alır ve sayaç hiç ilerlemez (5-4a denetimi, D3). (8-7; X32)
+- [ ] Geri alınan yükleme veriyi yükleme öncesi haline döndürür. İş 5'in geri alması 10.000 kayıtla sınırlıdır; 70.000 satırlık yüklemeyi parçalar halinde geri alan yol bu iştedir (karar 0019 §4). Bir işlem yalnız bir kez geri alınabildiği için parçalar **tek** `revert` işlemini sürdürür: `resumeOperation` bugün yalnız `import` kabul eder, bu iş onu `revert` için de açar. (8-1b; X8. Kişi ya da tanım değişirse kalanı ikinci bir `revert` işlemi alır, karar 0034 §2)
+- [ ] Yarım kalan yükleme (bağlantı koptu, sunucu kapandı) işlem listesinde ve yükleme ekranında yarım olarak görünür, bitmiş gibi değil; aynı kişi kaldığı yerden sürdürür ya da geri alır. Tekrar gelen parça ikinci kez yazılmaz. (8-1b, 8-1e; X4, X5)
+- [ ] Yükleyen kişi projeden çıkarılırsa ya da firması değişirse yükleme sürdürülemez; yetkili başka kişi yazılan bölümü geri alabilir. (8-1b; X6)
+- [ ] Yükleme sürerken projenin tanımı değişirse (rol değişikliği dahil) sonraki parça yazılmaz ve kişiye nedeni söylenir (`definition_changed`); yazılan bölüm geri alınabilir, kalan satırlar yeni yükleme olarak yeni tanımla denetlenir (karar 0019 §4). (8-1b; X6)
+- [ ] Aralıksız süren yükleme sırasında istenen geri alma yüklemenin bitmesini beklemez: parçalar arasında araya girer ve kalan parçalar yazılmaz. (8-1b; X7)
+- [ ] Yükleme ve geri alınması projenin sırasını 5 saniyeden uzun tutmaz; süre 5.000 satırla ölçülür. Tutarsa o projede üye değişikliği 503 alır ve yeni yazmalar bekler (karar 0018): yükleme o zaman parçalara bölünür ya da kendi yolunu tasarlar. İlk hız denemesinde 5.000 satır 1,5 saniye sürmüştü (`docs/04`), yani bölme kararı ölçümle verilir. (8-1b; X9)
 
-- [ ] Önizleme tanınmayan her türü (firma, kaynakçı, hat, izometri, spool) ayrı listeler ve yükleyenin hakkı yetmeyen türde "bunu şu rol açar" der; öteki türler yine açılır. Hak yükleyenindir, yüklemeyi onaylayanınki değil.
-- [ ] Tanınmayan firma satır sayısıyla listelenir; kişi **türünü kendisi seçip** (program önermez) taraf olarak açar ya da var olan bir tarafla eşler. Tarafı yalnız kişi yönetimi yetkisi olan açar (karar 0013). Yükleme geri alınınca, onunla açılmış ve başka yerde kullanılmayan firma kapanır ve seçim kutularında çıkmaz; geri alınan kayıtlar kullanım sayılmaz. Aynı dosya yeniden yüklenince kapanan firma yeniden açılır, adı "kullanılıyor" denmez.
-- [ ] Aynı firmanın iki yazımı ("ABC Boru", "ABC BORU LTD.") kendiliğinden birleştirilmez: harf ve boşluk farkı eşit sayılır, ötesi benzer adla önerilir, kişi bir kez eşler ve eşleme sonraki yüklemeler için saklanır.
-- [ ] Firma kayıtları yüklendikten **sonra** davet edilen taşeron kişisi, ilk girişinde o güne kadarki kendi kaynaklarını ve kaynakçılarını listede, sayıda ve aramada görür; başka firmanınkini görmez.
-- [ ] Tanınmayan kaynakçı firması, dosyadaki numarası, kaynak sayısı ve ilk ile son kaynak tarihiyle listelenir: yıllara yayılan bir "014" iki kişi olabilir. Sütun "proje numarası" ise o numarayla, "firma numarası" ise geçici numarayla bir kez açılır (karar 0025 §3). Weld log yüklemesi aday açmaz: programdaki adayın numarasını ya da deneme numarası kalıbına (proje ayarı) uyan tanınmayan bir numarayı taşıyan satır nedeniyle sorunlu gösterilir ve yazılmaz; öteki satırlar yüklenir.
-- [ ] Kaynakçısı, kaynak tarihi ve WPS'i dolu 30.000 satırlık weld log, içinde yalnız kod listeleri ve firmalar olan bir projeye tek dosyayla, hem proje yöneticisi hem kaynak mühendisi rolüyle yüklenir; kaynak, kaynakçı ve firma sayıları dosyayla tutar.
+- [ ] Önizleme tanınmayan her türü (firma, kaynakçı, hat, izometri, spool) ayrı listeler ve yükleyenin hakkı yetmeyen türde "bunu şu rol açar" der; öteki türler yine açılır. Hak yükleyenindir, yüklemeyi onaylayanınki değil. (8-4; X25)
+- [ ] Tanınmayan firma satır sayısıyla listelenir; kişi **türünü kendisi seçip** (program önermez) taraf olarak açar ya da var olan bir tarafla eşler. Tarafı yalnız kişi yönetimi yetkisi olan açar (karar 0013). Yükleme geri alınınca, onunla açılmış ve başka yerde kullanılmayan firma kapanır ve seçim kutularında çıkmaz; geri alınan kayıtlar kullanım sayılmaz. Aynı dosya yeniden yüklenince kapanan firma yeniden açılır, adı "kullanılıyor" denmez. (8-4; X26)
+- [ ] Aynı firmanın iki yazımı ("ABC Boru", "ABC BORU LTD.") kendiliğinden birleştirilmez: harf ve boşluk farkı eşit sayılır, ötesi benzer adla önerilir, kişi bir kez eşler ve eşleme sonraki yüklemeler için saklanır. (8-4 önerir, 8-5 saklar; X26, X28)
+- [ ] Firma kayıtları yüklendikten **sonra** davet edilen taşeron kişisi, ilk girişinde o güne kadarki kendi kaynaklarını ve kaynakçılarını listede, sayıda ve aramada görür; başka firmanınkini görmez. (8-4; X26)
+- [ ] Tanınmayan kaynakçı firması, dosyadaki numarası, kaynak sayısı ve ilk ile son kaynak tarihiyle listelenir: yıllara yayılan bir "014" iki kişi olabilir. Sütun "proje numarası" ise o numarayla, "firma numarası" ise geçici numarayla bir kez açılır (karar 0025 §3). Weld log yüklemesi aday açmaz: programdaki adayın numarasını ya da deneme numarası kalıbına (proje ayarı) uyan tanınmayan bir numarayı taşıyan satır nedeniyle sorunlu gösterilir ve yazılmaz; öteki satırlar yüklenir. (8-4; X25. Firma numarası, geçici numara ve deneme numarası yarısı karar 0025'in K-2 parçasını bekler)
+- [ ] Kaynakçısı, kaynak tarihi ve WPS'i dolu 30.000 satırlık weld log, içinde yalnız kod listeleri ve firmalar olan bir projeye tek dosyayla, hem proje yöneticisi hem kaynak mühendisi rolüyle yüklenir; kaynak, kaynakçı ve firma sayıları dosyayla tutar. (8-8; X33)
+- [ ] Tanınan dosyada eşleme sorulmaz, yalnız yeni ya da değişen sütun ve yazım sorulur; iki firmanın düzeni yan yana yaşar. (8-5; X28 ile X30)
+- [ ] NDT sonuçları yüklenir, hücreden değiştirilemez, hiçbir kuralı tetiklemez; "Raporu eksik" ve "Yüklenen retler" listelenir. (8-3; X23, X24)
+- [ ] Birden çok kaynakçılı hücre onayla bölünür; isometric'siz dosyada hat numarası onun yerine geçer. (8-4; X27)
+- [ ] Taşeronun NDT değeri yalnız boş alana ve ana firmanın onayıyla yazılır. (8-9; X34)
 - [ ] (6-6) Gidiş dönüş: dışa aktarılan weld log hiç değiştirilmeden yüklenince bütün satırlar "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz; ana firma ve taşeron rolüyle, geçici numaralı kaynakçı, boş kaynakçı sırası, 0,75 inç, tarih ve seçim değerleriyle ayrı ayrı sınanır.
 - [ ] (6-6) Dosya her satırda kaydın kimliğini taşır, ama kimlik **yalnız satırdaki numara o kaydın bugünkü ya da eski numarasıysa** geçerlidir; değilse satır "yeni mi, numarası mı değişti" diye önizlemede sorulur, kendiliğinden yazılmaz. Excel'de satırı kopyalayıp numarasını değiştiren kişi (W07'den W08) var olan kaynağı ezmez; iki satırda aynı kimlik varsa numarası tutan güncellenir, öteki sorulur. Dışa aktarmadan sonra numarası değişmiş ya da yer değiştirmiş kaynaklar doğru bulunur.
 - [ ] (6-6) Dosyadaki kimlik kişiye görünmeyen kayda aitse cevap olmayanla aynıdır; silinmiş kayda aitse satır sorulur, yeniden açılmaz. Kimliklerin çoğu bu projede yoksa bir kez "bu dosya başka bir projeden" uyarısı çıkar.
@@ -374,11 +381,11 @@ Proje sahibinin 22 Aralık 2026 kararı (`docs/acik-kararlar.md`, 57). İş 8 il
 - Alan ekleme ile veri yazma ayrı işlemlerdir.
 
 Kabul (taslak):
-- [ ] Bilinmeyen sütunlu dosyada öneri çıkar; onaydan sonra alan tabloda görünür ve aynı dosyanın verisi ona yazılır. Onay verilmeden tanım değişmez.
-- [ ] `definition: "edit"` yetkisi olmayan yükleyicide bilinmeyen sütun yalnız bildirilir, yeni alan önerilmez; doğrudan gönderilen istek de sunucuda reddedilir.
-- [ ] Yükleme geri alınınca eklenen alan kalır; alan ayrıca, İş 6b'deki gibi kaldırılır ya da eklenmesi geri alınır.
-- [ ] Dosyadaki metin veri sayılır: başlıktaki ya da hücredeki söz tanıma kimlik, koşul ya da formül olarak girmez; formül çalıştırılmaz. Alanın kimliğini sunucu üretir (İş 6b'deki gibi); başlık yalnız etiket olur.
-- [ ] Doğrulayıcı projenin her dilinde etiket ister, Excel başlığı ise tek dildedir: aynı metin bütün dillere yazılır ve kişi onaylamadan önce düzeltebilir.
+- [ ] Bilinmeyen sütunlu dosyada öneri çıkar; onaydan sonra alan tabloda görünür ve aynı dosyanın verisi ona yazılır. Onay verilmeden tanım değişmez. (8b)
+- [ ] `definition: "edit"` yetkisi olmayan yükleyicide bilinmeyen sütun yalnız bildirilir, yeni alan önerilmez; doğrudan gönderilen istek de sunucuda reddedilir. (8b)
+- [ ] Yükleme geri alınınca eklenen alan kalır; alan ayrıca, İş 6b'deki gibi kaldırılır ya da eklenmesi geri alınır. (8b)
+- [ ] Dosyadaki metin veri sayılır: başlıktaki ya da hücredeki söz tanıma kimlik, koşul ya da formül olarak girmez; formül çalıştırılmaz. Alanın kimliğini sunucu üretir (İş 6b'deki gibi); başlık yalnız etiket olur. (8b)
+- [ ] Doğrulayıcı projenin her dilinde etiket ister, Excel başlığı ise tek dildedir: aynı metin bütün dillere yazılır ve kişi onaylamadan önce düzeltebilir. (8b)
 
 ## İş 9: Yedek paketi
 

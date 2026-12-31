@@ -2,11 +2,16 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen soru yok. Sonuncular 26 ve 27 Aralık 2026'da cevaplandı (130 ile 148). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen bir soru var: programda olmayan WPS (aşağıda). Son kararlar 31 Aralık 2026'da verildi (190 ile 199). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
-Şu an yok.
+**Excel'deki WPS programda yoksa kaynak yazılsın mı?** Yükleme isometric, spool, hat ve kaynakçıyı tek onayla açabilir, WPS'i açmaz. Dosyanızdaki WPS'ler programa henüz girilmemişse:
+
+- **Kaynak yazılsın, WPS'i boş kalsın (öneri).** Kaç kaynakta boş kaldığı listelenir. WPS'leri girip aynı dosyayı yeniden yükleyince boşlar dolar. Projenin ortasında başlayan kişi hemen kurulur.
+- **Kaynak hiç yazılmasın.** WPS'siz kaynak oluşmaz, ama önce bütün WPS'leri girmeniz gerekir.
+
+Beklemenin bedeli: ilk parçaların yazılması durmaz; cevap ekran yazılmadan gerekir. Kayıt: karar 0034, S1.
 
 ## Bilgi olsun diye (karar istemez)
 
@@ -29,7 +34,7 @@ Bunlar için şimdi karar gerekmiyor. Her birinin yanında ne zaman yeniden ele 
 
 Dokuzu da 20 Aralık 2026'da önerildiği gibi onaylandı.
 
-1. **NDT sonuçları.** Faz 1'de weld log, NDT sonuç sütunları hariç yüklenir; geçmiş NDT sonuçları Faz 2'de NDT raporlarıyla gelir. Kayıt: `docs/kararlar/0005-ndt-iliskisi-ve-toplanan-deger.md` (karar 8); geçiş ölçütü `docs/01-mimari.md` ve `docs/05-faz1-is-listesi.md` içinde daraltıldı.
+1. **NDT sonuçları.** (192. kararla değişti: dosyadaki NDT sonuçları da yüklenir.) Faz 1'de weld log, NDT sonuç sütunları hariç yüklenir; geçmiş NDT sonuçları Faz 2'de NDT raporlarıyla gelir. Kayıt: `docs/kararlar/0005-ndt-iliskisi-ve-toplanan-deger.md` (karar 8); geçiş ölçütü `docs/01-mimari.md` ve `docs/05-faz1-is-listesi.md` içinde daraltıldı.
 2. **Punch kayıtlarında kişi adları.** "Açan kişi", "kapatan kişi" ve benzeri alanlar (tarihleri, uygunsuzluk açılış tarihi, izometriyi yükleyen, yeterlilik kapsamını onaylayan) hesaptan gelmez, sıradan veri alanı olarak kalır. Kayıt: `docs/kararlar/0003-tablo-ve-durum-gosterimi.md`, "Sonradan karara bağlananlar".
 3. **Yapay zekâ maliyeti.** Dolar olarak gösterilir, kredi olarak değil. Kayıt: `docs/kararlar/0003-tablo-ve-durum-gosterimi.md`, "Sonradan karara bağlananlar".
 4. **Yama biçimi.** Seçilen biçim kalır. Kayıt: `docs/kararlar/0006-tanim-yamasi-bicimi.md` (durum: onaylandı).
@@ -314,6 +319,16 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 187. **Roller şablona projede değiştirdiğiniz halleriyle girer** (31 Aralık 2026): adları ve yetkileri yeni projeye taşınır. Kişiler hiçbir durumda taşınmaz. Kayıt: karar 0033 §2.
 188. **Şablonu hesap sahibi ve proje yöneticisi kaydeder** (31 Aralık 2026). Şablonla proje açmak, şablonun adını değiştirmek ve kaldırmak yalnız hesap sahibinindir. Kayıt: karar 0033 §1.
 189. **Hesap sahibi olmayan yönetici yalnız yönettiği projeden kaydedilen şablonları görür** (31 Aralık 2026): başka projelerinkini görmez, çünkü yönetici başka firmanın çalışanı olabilir. Liste "Proje ayarları"ndadır ve yalnız okunur. 56. kararı daraltır. Kayıt: karar 0033 §1.
+190. **Excel yüklemenin altı ekranı onaylandı, eşleme bir kez yapılır** (31 Aralık 2026): hangi sütunun nereye yazılacağı ve "Acc." gibi yazımların karşılığı projede saklanır. Aynı dosyanın yenisi yüklenince doğrudan karşılaştırma açılır; yalnız yeni ya da değişen sütun ve yazım sorulur. İsterseniz eşlemeyi açıp düzeltirsiniz. Kayıt: karar 0034 §6.
+191. **Eşlemeyi 5. aşamada yapay zekâ önerir, siz kontrol edip onaylarsınız** (31 Aralık 2026). Bugün yapılmaz; eşleme, önerinin sonradan yazılabileceği biçimde saklanır. Kayıt: karar 0034 §6.
+192. **Dosyada NDT sonuçları varsa alınır** (31 Aralık 2026). Projenin ortasında başlayan kişi tek yüklemeyle kurulur. 1. kararın yerini aldı. Kayıt: karar 0034 §5.
+193. **NDT raporu sonradan yüklenirse weld log'daki sonuçla karşılaştırılır** (31 Aralık 2026): fark varsa listelenir, program kendisi düzeltmez. Raporlarla birlikte 4. aşamada gelir. Kayıt: karar 0034 §5.
+194. **Raporu ya da tarihi yazmayan sonuç da alınır** (31 Aralık 2026) ve "Raporu eksik" listesinde durur. Kayıt: karar 0034 §5.
+195. **Eski retlerin karşılanmamış olanları listelenir** (31 Aralık 2026); hangisi için ek çekim (penalty) isteneceğini siz seçersiniz, program kendiliğinden istemez. Yüklemeyle birlikte bütün eski retlerin listesi gelir. Karşılanıp karşılanmadığı ve ek çekim seçimi 4. aşamadadır, çünkü ek çekimi atayan bölüm o zaman yazılır. Kayıt: karar 0034 §5.
+196. **Taşeronun dosyası yalnız kendi kaynaklarını günceller, yeni kaynak açmaz** (31 Aralık 2026). NDT'de yalnız boş sonuçları doldurabilir ve değer ana firmanın yetkilisi onaylayınca yazılır. Onaylayanlar hazırda proje yöneticisi, kalite mühendisi ve kaynak mühendisidir. Kayıt: karar 0034 §7.
+197. **Bir hücrede birden çok kaynakçı varsa program ayırır** (31 Aralık 2026) ("K-014 / K-027"); dosya başına bir kez onayınızı ister. Kayıt: karar 0034 §4.
+198. **Isometric ve spool numarası olmayan dosyada hat numarası isometric yerine yazılır** (31 Aralık 2026). Kayıt: karar 0034 §4.
+199. **Bize ait küçük kararlar** (31 Aralık 2026; kolay geri alınır): Excel dosyanız sunucuda saklanmaz, yalnız adı ve sayıları yazılır. Dosya tarayıcınızda okunur. 100.000 satır sınırı **dosya başınadır**, projeye birden çok dosya yüklenebilir; nedeni tarayıcının belleğidir, ölçüm rahat çıkarsa yükselir. Kayıt: karar 0034 §1, §8.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

@@ -217,7 +217,7 @@ Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 
 - [x] **F16** Şablonu olmayan hesapta yeni proje formu ve kurulum sayfası bugünküyle aynıdır. (B)
 - [x] **F17** Şablonla açma yarıda kalırsa proje durur, "Kurulum bekliyor" sayfası nedeni ve şablonu seçili gösterir, yeniden deneme ikinci proje açmaz. (B)
 - [x] **F18** Kart ve düğme yalnız yapabilene çizilir; her metin iki dildedir; pencere ve seçim klavyeyle kullanılır, 375 pikselde taşmaz. (B)
-- [ ] **F19** Üç hazır paket büyüklüğünde bir şablonla kurulum (hem ilk hesap hem bellekten) ortanca 500 ms'nin altındadır; "Proje ayarları" 1 saniye hedefini tutar (karar 0009). (A, B) (kurulum süresi ölçüldü, `speed.db.test.ts`)
+- [x] **F19** Üç hazır paket büyüklüğünde bir şablonla kurulum (hem ilk hesap hem bellekten) ortanca 500 ms'nin altındadır; "Proje ayarları" 1 saniye hedefini tutar (karar 0009). (A, B) (kurulum süresi ölçüldü, `speed.db.test.ts`; "Proje ayarları"nın istekleri sitede birlikte yaklaşık 30 ms ölçüldü, 31 Aralık 2026)
 
 **Ek sınamalar (denetimden):** projesi geri açılan yönetici listeyi yeniden görür; taraf isteyen rolü tarafsız taşıyan yönetici göremez; beşinci hak şablonla kullanılınca altıncı reddedilir; eski sunucu yeni göçle paket kurar.
 
