@@ -243,5 +243,6 @@ Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 
 - Yöneticinin kaydettiği şablondaki roller, yetkileriyle birlikte yeni projeye gelir. Kimseye kendiliğinden verilmez; sahip "Roller"den bakar.
 - Kaldırılan şablon ekrandan geri getirilemez. Üstüne yazma olmadığı için her yenileme toplam 100 hakkından birini kullanır; bir yönetici 20 canlı yeri doldurabilir, sahip kaldırarak yer açar.
 - Ad değişikliğinin izi yalnız günlüktedir.
+- Başka hesabın sahibi, bildiği bir şablon kimliğiyle kendi projesini kaydederse `conflict` alır: o kimliğin kullanıldığını öğrenir, kimin olduğunu ve içeriğini öğrenmez. Kimlik rastgeledir.
 - Eski paket sürümüyle kaydedilen şablon eski sürümle açılır (karar 0020).
 - Kapatılan hesabın 30 gün sonraki temizliği (karar 0026 §6) ve olağan projenin kalıcı silinmesi (S-5) yazılırken şablondaki kaynak proje adı ve belge de ele alınır.

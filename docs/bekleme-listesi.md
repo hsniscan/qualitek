@@ -194,3 +194,4 @@
 | `settledSteps` içindeki birleştirme bozulursa yalnız rastgele test yakalar, sabit örnek yok | Ctrl+Z sırasının denetimi, 31 Aralık 2026 |
 | Firma şablonlarını kimin göreceği ve kaydedeceği roldeki bir yetkiyle ayarlansın | 56. karar, İş 7b'nin tarifi, 31 Aralık 2026 (karar 0033): ilk halde ölçüt rolleri değiştirebilen kişidir |
 | Firma şablonunun içini yeni düzenle değiştirmek, kaldırılanı geri getirmek, eski paket sürümünü yükselterek açmak | İş 7b'nin tarifi, 31 Aralık 2026 (karar 0033): önce basit hali; bugün eskisi kaldırılıp yenisi kaydedilir |
+| Firma şablonu, küçükler: kaydetmenin cevabı kaybolup proje arşivlenirse yineleme 200 yerine `project_archived` alır; kapalı hesapta listeleme `not_found`, ad değiştirme `account_inactive` der; ayıklama testi şemanın kök, `template` ve `schedule` anahtarlarını sınıflamaz | A1'in kod denetimi, 31 Aralık 2026 (karar 0033) |
