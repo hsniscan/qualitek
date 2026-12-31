@@ -232,3 +232,5 @@
 | `GET /records/:type/texts` (yükleme sonrası "tanımsız" listesi) yazılmadı | 8-1f raporu, 31 Aralık 2026 (sözleşme §6): 8-1g'den önce ayrı küçük parça |
 | Yüklemede boş metin `too_long` koduyla reddedilir, neden yanlış söylenir | 8-1f'nin yeniden denetimi, 31 Aralık 2026 (karar 0034 §4a): ekran boş hücreyi `texts` içine koymaz |
 | `replace_by` taşıyan bağın yalnız ek alanı değiştirilip geri yazılırsa, taşeronun geri alması bağı kaldırabilir | 8-1f'nin yeniden denetimi, 31 Aralık 2026: koddan okundu, denenmedi; pakette böyle alan yok |
+| "Roller"de olduğu gibi kopyanın özeti "Dolu değeri değiştirme"yi hem verilen haklarda hem "Kopyalanmayan görevler"de yazar; gerçekte hak geçer (`roles/plan.ts`, `dutiesOf` `replace`i atlamıyor) | 8-2'nin yeniden denetimi, 31 Aralık 2026: kutusu değiştirilen kopyada kaybı söyleyen tek satır da budur, orada korunmalı |
+| "Roller"de "Değiştirme" kapatılıp sonra açılırsa NDT yükleme hakkı dönmez, kutusu da yoktur | 8-2'nin yeniden denetimi, 31 Aralık 2026: "Geri al" döndürür |
