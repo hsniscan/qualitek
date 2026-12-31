@@ -31,9 +31,11 @@ import {
   personRowOf,
   previewRowOf,
   PROJECT,
+  USER,
   VERSION,
   WRITES,
   type FixtureOptions,
+  type WriteRoute,
 } from '../test-support/people.ts'
 import {
   SAMPLE_AREA,
@@ -361,8 +363,13 @@ describe('refusals the page can read', () => {
   const failures = Object.entries(OUTCOMES).flatMap(([fn, { failure }]) =>
     failure.map((outcome): readonly [string, Failure] => [fn, outcome]),
   )
-  const inScope = new Map<string, (typeof WRITES)[keyof typeof WRITES]>(
-    Object.values(WRITES).map((route) => [route.fn, route]),
+  const forAnUpload: WriteRoute = {
+    path: `/imports/${INVITATION}/parties`,
+    body: { ...WRITES.addParty.body, person: USER.userId },
+    fn: 'app_import_party_open',
+  }
+  const inScope = new Map<string, WriteRoute>(
+    [...Object.values(WRITES), forAnUpload].map((route) => [route.fn, route]),
   )
   const outside: Readonly<Record<string, (p: Page) => Promise<ApiResult<unknown>>>> = {
     app_invitation_accept: (p) => p.accept(KEY),

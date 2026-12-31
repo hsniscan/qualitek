@@ -105,8 +105,11 @@ export type ImportRowCode = RowCode
 export interface UndoResponse {
   part: number; replayed: boolean; reverted: number
   skipped: SkippedRecord[]     // bugünkü tip (undo-operation.ts)
+  partiesLeft: number          // yüklemenin açtığı, kullanılmayan ama kişinin firma hakkı olmadığı için açık kalan firmalar
   run: ImportRunView
 }
+
+// POST /imports/:runId/parties      { person, id, name, kind } -> { id }            `PUT` ile ilk parça arasında (8-4b)
 ```
 
 **Kurallar**
@@ -123,6 +126,8 @@ export interface UndoResponse {
 8. **"Geri alındı" yalnız `import_run.status = 'undone'` demektir;** `revert` işleminin varlığından okunmaz. Hedefi `import` olan `revert` işlemi geri alınamaz.
 9. **Yer.** `atOnce` parça, geri alma ve karşılaştırma için ayrı ayrı 1'dir; parça ve geri alma `BATCH_SLOTS` içinden geçer (`inAll`).
 10. **Geri almayı kim başlatır, sayıları kim görür.** Geri almayı yalnız yükleyen ya da o türde **bütün firmalarda** `update` (yükleme kayıt açtıysa `delete` de) hakkı olan kişi ister. `canUndo`, `undo/check` ve `undo` bunu tek işlevden (`mayUndoRun`) sorar; yüklemeyi gören ama hakkı olmayan kişi hiç yazmayan parçada, `part: 0` ile ve yinelemede de 403 `forbidden` alır, durum değişmez. Kayıt başına yetki ayrıca sorulur (`ok: false` ya da `undo` için 403). **Yüklemenin sayıları yalnız dosya adını gören ya da yüklemeyi geri alabilen kişiye verilir; ötekine hepsi birlikte null'dur.**
+11. **Firma açma** (8-4b, `imports/party-routes.ts`, göç 0046). Hak `manage_users` (`people`, `manager`); yükleme kişinin kendi `writing` yüklemesidir: başkasınınki ya da olmayan 404, durumu başka olan 409 `not_resumable`. Yeni firma 201, yineleme ve yeniden açılan 200. **Dönen kimlik gönderilenden farklı olabilir:** aynı adla kapalı firma varsa o satır, istenen türle yeniden açılır; bu yükleme aynı adı ve türü zaten açtıysa onun kimliği döner. Açık firma aynı addaysa 409 `party_name_taken`; öteki kodlar firmalar sayfasındakilerdir (`people/outcomes.ts`).
+12. **Firma kapama.** Durum `undone` olduğu veri tabanı işleminde, yüklemenin açtığı ve §4'te sayılan yerlerin hiçbirinde geçmeyen firma kapanır (hiç parçası olmayan yüklemede de). Üye ve davet hangi durumda olursa olsun, kayıt, atama ve eşleme silinmemişse sayılır. Kişinin firma hakkı yoksa geri alma yine yapılır, firma açık kalır, `partiesLeft` sayısını söyler. Kapalı firma yeni değerde `party_unknown` alır.
 
 ## 3. Karşılaştırma
 
@@ -273,6 +278,7 @@ export interface MappingDocument {
 | 409 | `chunk_taken`, `chunk_out_of_order` | Durur, `GET` ile okur, **yeniden karşılaştırır**. Numarayı artırıp aynı satırları göndermez |
 | 409 | `not_resumable` | Durur: yükleme durduruldu ya da geri alınıyor |
 | 409 | `party_changed`, `definition_changed` | Durur, nedeni söyler; `stop` önerir, kalan satır yeni yüklemedir |
+| 409 | `party_name_taken` | Yalnız firma açmada: o adla açık bir firma var; listeden seçilir |
 | 409 | `already_undone` | Biter |
 | 409 | `id_taken` | `create` satırlarından birinin kimliği var olan bir kaydındır; parçanın hiçbir satırı yazılmamıştır, numarası boştur. Kimlik bu yüklemede kendi yazdığı kayıtsa **yeniden karşılaştırır**; değilse parçanın `create` satırlarına yeni kimlik verip aynı numarayla gönderir. Aynı baytları yinelemez |
 | 400 | `invalid_request` | Program hatasıdır: durur, yinelemez |

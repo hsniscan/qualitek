@@ -33,6 +33,7 @@ import {
 } from './helpers/invitations.ts'
 import type { Sent } from './helpers/invitations.ts'
 import { openLane } from './helpers/lock-paths.ts'
+import { importPartyOpen, newImportRun } from './helpers/import-parties.ts'
 import { addSecondOwner, ownerAdd } from './helpers/membership.ts'
 import type { Firm, OwnerResult } from './helpers/membership.ts'
 import {
@@ -87,6 +88,8 @@ interface Scene {
   /** Works for `party`; in no other project. */
   readonly member: User
   readonly party: string
+  /** An upload of `at.boss` that is being written. */
+  readonly run: string
   /** The membership of `member`. */
   readonly membership: string
   readonly invitation: Sent
@@ -117,6 +120,8 @@ const AS_MISSING: Readonly<Record<string, Ask>> = {
   app_project_people_level: (by, id) => peopleLevel(app, by.token, id),
   app_project_roles: (by, id) => projectRoles(app, by.token, id),
   app_party_add: (by, id) => partyAdd(app, by.token, id, { name: 'Yeni Taraf' }),
+  app_import_party_open: async (by, id) =>
+    (await importPartyOpen(app, by.token, id, s.run)).outcome,
   app_party_update: (by, id) =>
     partyUpdate(app, by.token, id, { id: s.party, name: 'Yeni Ad', kind: 'client' }),
   app_project_members: (by, id) => projectMembers(app, by.token, id),
@@ -174,6 +179,8 @@ const NOT_ITS_PLACE: Readonly<Record<string, string>> = {
   app_column_is_written: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_option_is_written: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_place_is_written: 'Runs inside the scope of a project; no scope opens (tested below).',
+  app_import_parties_close: 'Runs inside the scope of a project; no scope opens (tested below).',
+  app_parties_hold: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_project_person_names: 'Runs inside the scope of a project; no scope opens (tested below).',
 }
 
@@ -223,6 +230,7 @@ beforeAll(async () => {
   s = {
     at,
     party,
+    run: await newImportRun(owner, at, at.boss.id),
     member,
     second: await addSecondOwner(app, owner, at.accountId),
     manager: await memberOf(app, owner, at, { roles: ['lead'] }),

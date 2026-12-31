@@ -218,6 +218,21 @@ async function undoPart(
   return { reverted: undone.records, skipped: undone.skipped }
 }
 
+/**
+ * The companies the upload opened are closed with it, those that nothing uses, and only by whoever may manage companies
+ * (0046_party_close.sql, which asks for that right). How many stay open for want of it.
+ */
+async function closeParties(
+  tx: ScopedDb,
+  { userId }: RecordWriter,
+  { id, status }: StoredRun,
+): Promise<number> {
+  if (status !== 'undone') return 0
+  const { rows } = await sql<{ left: number }>`
+    select app_import_parties_close(${id}::uuid, ${userId}::uuid) as "left"`.execute(tx)
+  return rows[0]?.left ?? 0
+}
+
 /** Undoes the last part that is not undone. Waits a little for the part that is being written (decision 0018 §4). */
 export function undoRun(
   tx: ScopedDb,
@@ -234,8 +249,9 @@ export function undoRun(
       { reverted, skipped }: Pick<UndoResponse, 'reverted' | 'skipped'>,
     ): Promise<PartUndone> => {
       const now = (await findRun(tx, at, id)) ?? run
-      const response = { part, replayed, reverted, skipped, run: viewOfRun(writer, now) }
-      return { outcome: 'undone', response }
+      const partiesLeft = await closeParties(tx, writer, now)
+      const response = { part, replayed, reverted, skipped, partiesLeft }
+      return { outcome: 'undone', response: { ...response, run: viewOfRun(writer, now) } }
     }
     // before anything else, an answer that is given again included; who sees none of it is not told that there is one
     if (!mayUndoRun(writer, run))

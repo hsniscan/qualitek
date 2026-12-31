@@ -81,6 +81,10 @@ export interface Place {
 export const isAskedFor = (column: string, ids: OptionsRequest['ids']): Condition =>
   ids === undefined ? ALWAYS : sql<boolean>`${sql.ref(column)} = any (${ids}::uuid[])`
 
+/** The companies that may be chosen; by their id also one that is closed, for its name where it stands. */
+export const isPartyAskedFor = (ids: OptionsRequest['ids']): Condition =>
+  ids === undefined ? sql<boolean>`p.closed_at is null` : isAskedFor('p.id', ids)
+
 /** Those with the text in their name, in the order of the alphabet: there are few companies and people. */
 export function named(
   all: readonly FieldOption[],
@@ -137,7 +141,7 @@ async function partyOptions({ tx, reader, asks }: Place, type: string): Promise<
   const isTold = everybody ? ALWAYS : sql<boolean>`p.id = ${partyId}::uuid`
   const { rows } = await sql<{ id: string; name: string }>`
     select p.id, p.name from party p
-     where ${both(inProject('p', at), isTold, isAskedFor('p.id', asks.ids))}`.execute(tx)
+     where ${both(inProject('p', at), isTold, isPartyAskedFor(asks.ids))}`.execute(tx)
   return named(
     rows.map(({ id, name }) => ({ id, label: name })),
     asks,

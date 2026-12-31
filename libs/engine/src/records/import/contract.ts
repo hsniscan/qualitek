@@ -157,6 +157,11 @@ export interface UndoResponse {
   readonly replayed: boolean
   readonly reverted: number
   readonly skipped: readonly SkippedRecord[]
+  /**
+   * Companies the upload opened that nothing uses any more and that stay open: the person has no right to close them.
+   * 0 before the upload is undone as a whole.
+   */
+  readonly partiesLeft: number
   readonly run: ImportRunView
 }
 

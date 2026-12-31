@@ -187,6 +187,7 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/cards/:type/layout': () => '/cards/weld/layout',
   '/cards/:type/layout/revert': () => '/cards/weld/layout/revert',
   '/imports/:runId': ({ runId }) => `/imports/${runId}`,
+  '/imports/:runId/parties': ({ runId }) => `/imports/${runId}/parties`,
   '/imports/:runId/stop': ({ runId }) => `/imports/${runId}/stop`,
   '/imports/:runId/chunks/:part': ({ runId }) => `/imports/${runId}/chunks/1`,
   '/imports/:runId/undo/check': ({ runId }) => `/imports/${runId}/undo/check`,
@@ -310,6 +311,7 @@ describe('every route inside a deleted project', () => {
         ]
           .map((end) => `/views/:viewId/${end}`)
           .concat('/cards/:type/layout', '/cards/:type/layout/revert')
+          .concat('/imports/:runId/parties')
           .map((path) => [path, { ...PROJECT_BODIES[path], person: place.user.id }]),
       ),
     }

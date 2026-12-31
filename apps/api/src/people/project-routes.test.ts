@@ -88,7 +88,7 @@ describe('GET /api/projects/:projectId/people', () => {
     })
     expect(f.modes).toEqual(['read'])
     expect(f.statements.at(-1)).toBe(
-      'select id, name, kind from party where project_id = $1::uuid order by name, id',
+      'select id, name, kind from party where project_id = $1::uuid and closed_at is null order by name, id',
     )
     const mine = [SESSION_HASH, PROJECT]
     expect(f.parameters).toEqual([mine, mine, mine, mine, [PROJECT]])

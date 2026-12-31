@@ -65,7 +65,7 @@ export const smallSteps = (client: pg.ClientBase, name: string, rows: number): P
 
 /**
  * What the row of seedTenant for every table leaves out: a chain of three in every table that points
- * at itself, and a change that names a link. Runs in a transaction of its own.
+ * at itself, a change that names a link, and a closed party that an upload opened. Runs in a transaction of its own.
  */
 async function chains(owner: pg.ClientBase, t: Tenant): Promise<void> {
   const add = async (table: string, over: Row): Promise<string> => {
@@ -91,6 +91,19 @@ async function chains(owner: pg.ClientBase, t: Tenant): Promise<void> {
     const revoked = await revoke(owner, t, approved.row, t.userId)
     if (!revoked.ok) throw new Error(`no revocation: ${String(revoked.message)}`)
     await add('record_change', { path: 'sample_link.note', link_id: t.rows['record_link'] })
+    // the ring party -> import_run -> operation -> party (0046)
+    await owner.query('update party set import_run_id = $2, closed_at = now() where id = $1', [
+      t.partyId,
+      t.importRunId,
+    ])
+    await owner.query('update operation set actor_party_id = $2 where id = $1', [
+      t.operationId,
+      t.partyId,
+    ])
+    await owner.query('update import_run set operation_id = $2 where id = $1', [
+      t.importRunId,
+      t.operationId,
+    ])
     await owner.query('commit')
   } catch (error) {
     await owner.query('rollback')
@@ -168,6 +181,10 @@ const TRUNCATE_GUARD = (table: string): string =>
   `CREATE TRIGGER project_rows_truncate_guard BEFORE TRUNCATE ON public.${table} ` +
   'FOR EACH STATEMENT EXECUTE FUNCTION project_rows_truncate_guard()'
 
+const LETS_GO = `update public.party as p set import_run_id = null
+     where p.project_id = v_id and p.import_run_id = any (v_ids);
+    delete from public.import_run`
+
 /**
  * What a project table still needs, one line per lack: both guards, enabled ALWAYS; a place in the step
  * before every table it points at; and, if it points at itself, a step that knows.
@@ -200,6 +217,8 @@ export async function purgeProblems(client: pg.ClientBase): Promise<readonly str
   for (const { child, parent, column } of pointers) {
     // The project's pointer at its version is emptied first.
     if (child === 'project') continue
+    // So is that of a party at the upload that opened it (0046): the three tables stand in a ring.
+    if (`${child}.${column}` === 'party.import_run_id' && source.includes(LETS_GO)) continue
     if (child !== parent) {
       if (order.indexOf(child) > order.indexOf(parent)) problems.push(`${child}: after ${parent}`)
     } else if (

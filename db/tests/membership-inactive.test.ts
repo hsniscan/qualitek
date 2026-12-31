@@ -52,6 +52,7 @@ import {
   ownerAdd,
   ownerRemove,
 } from './helpers/membership.ts'
+import { importPartyOpen, newImportRun } from './helpers/import-parties.ts'
 import { emailOf, partyAdd, partyUpdate, peopleLevel, projectRoles } from './helpers/people.ts'
 import {
   accountPeople,
@@ -189,6 +190,11 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   ],
   app_project_roles: (p, s) => projectRoles(app, p.token, s.shared),
   app_party_add: (p, s) => partyAdd(app, p.token, s.shared, { name: 'Yeni Taraf' }),
+  app_import_party_open: async (p, s) => {
+    const at = { accountId: s.accountId, projectId: s.shared }
+    const run = await newImportRun(owner, at, p.id)
+    return (await importPartyOpen(app, p.token, s.shared, run, { name: 'Yüklenen Taraf' })).outcome
+  },
   app_party_update: (p, s) =>
     partyUpdate(app, p.token, s.shared, { id: s.party, name: 'Yeni Ad', kind: 'client' }),
   app_project_members: (p, s) => projectMembers(app, p.token, s.shared),
@@ -231,6 +237,12 @@ const WITHOUT_SESSION: Readonly<Record<string, string>> = {
   app_lock_records:
     'Locks records of the project the scope is in, under row level security, as the caller; the ' +
     'scope asked who is calling (decision 0019 §4).',
+  app_import_parties_close:
+    'Closes parties of an undone upload in the project the scope is in, for the person the scope asked ' +
+    'about, whose level it asks itself (decision 0034 §4).',
+  app_parties_hold:
+    'Locks parties of the project the scope is in; the record functions are given no session ' +
+    '(decision 0014 §11, 0034 §4).',
   app_project_person_names:
     'The names of the people of the project the scope is in; the record functions are given no ' +
     'session (decision 0014 §11, 0019 §7).',
@@ -402,6 +414,7 @@ describe('an ended ownership counts in no function', () => {
       app_project_people_level: [null, null],
       app_project_roles: [],
       app_party_add: 'not_found',
+      app_import_party_open: 'not_found',
       app_party_update: 'not_found',
       app_project_members: [],
       app_project_member_set: 'not_found',
@@ -441,6 +454,7 @@ describe('an ended ownership counts in no function', () => {
       app_project_people_level: [null, null],
       app_project_roles: [],
       app_party_add: 'forbidden',
+      app_import_party_open: 'forbidden',
       app_party_update: 'forbidden',
       app_project_members: [],
       app_project_member_set: 'forbidden',
@@ -478,6 +492,7 @@ describe('an ended ownership counts in no function', () => {
       app_account_owner_add: { outcome: 'added' },
       app_project_people_level: ['owner', 'owner'],
       app_party_add: 'created',
+      app_import_party_open: 'created',
       app_party_update: 'updated',
       app_project_member_set: 'updated',
       app_project_member_deactivate: 'deactivated',

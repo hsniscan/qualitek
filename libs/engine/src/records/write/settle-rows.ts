@@ -44,7 +44,7 @@ function namesOf(
 ): OnlyOf {
   const seesOthers = seesOtherParties(access, type)
   return {
-    party: ({ id }) => facts.parties.has(id),
+    party: ({ id }) => facts.openParties.has(id),
     user: ({ id, roles }) => {
       const person = facts.people.get(id)
       if (person === undefined) return false

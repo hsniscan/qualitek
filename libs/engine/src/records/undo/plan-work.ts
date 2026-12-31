@@ -4,6 +4,7 @@ import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import { inProject } from '../../access/sql-parts.ts'
 import type { Assignment, AssignmentPlan } from '../write/assign-records.ts'
+import { holdParties } from '../write/facts.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { Undone } from './changes.ts'
 import type { Skip } from './skipped.ts'
@@ -13,14 +14,17 @@ export interface WorkPlan extends AssignmentPlan {
   readonly skipped: readonly (readonly [record: string, Skip])[]
 }
 
+/** Of those that are not closed: to a closed one no work is given again. */
 async function kindsOf(
   tx: ScopedDb,
   { at }: RecordWriter,
   ids: readonly string[],
 ): Promise<ReadonlyMap<string, string>> {
   if (ids.length === 0) return new Map()
+  await holdParties(tx, ids)
   const { rows } = await sql<{ id: string; kind: string }>`
-    select p.id, p.kind from party p where p.id = any (${ids}::uuid[]) and ${inProject('p', at)}`.execute(
+    select p.id, p.kind from party p
+     where p.id = any (${ids}::uuid[]) and ${inProject('p', at)} and p.closed_at is null`.execute(
     tx,
   )
   return new Map(rows.map(({ id, kind }) => [id, kind]))

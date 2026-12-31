@@ -190,6 +190,16 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_view_preference_write(p_token_hash bytea, p_project_id uuid, p_view_id text, p_data jsonb)':
     'Oturumdaki kişinin kendi düzenini yazar, son yazan kazanır: yalnız girebildiği projede; proje ' +
     'satırını ve sırasını kilitlemez, işlem satırı yazmaz (karar 0021).',
+  'app_import_party_open(p_token_hash bytea, p_project_id uuid, p_run_id uuid, p_party_id uuid, p_name text, p_kind text)':
+    'Oturumdaki kişinin yazılmakta olan kendi yüklemesi için taraf açar, aynı adla kapalı olanı ' +
+    'yeniden açar: yalnız kişi yönetebilen (karar 0034 §4).',
+  'app_import_parties_close(p_run_id uuid, p_user_id uuid)':
+    'Geri alınmış yüklemenin açtığı ve hiçbir yerde kullanılmayan tarafları kapatır; kişinin ' +
+    'düzeyini kendisi sorar, düzeyi yoksa kapatmaz ve sayısını söyler. Oturum özeti almaz: kayıt ' +
+    'rotasında yoktur; kapsam ayarı yoksa hata verir (karar 0034 §4).',
+  'app_parties_hold(p_party_ids uuid[])':
+    'Kapsamdaki projenin taraflarını işlem bitene kadar kapanmaya karşı tutar, hiçbir şey söylemez ' +
+    've yazmaz; kapsam ayarı yoksa hata verir (karar 0034 §4).',
   'app_project_lock_key(p_project_id uuid)':
     'Projenin sıra kilidinin anahtarı: kayıt yazan kapsam kilidi kendisi ister, anahtar tek yerde ' +
     'hesaplanır; SECURITY DEFINER değil, tablo okumaz, kilit almaz, proje var mı söylemez ' +

@@ -309,7 +309,7 @@ export function fakeServer({
           if (trees.get(id)?.by === 'upload') trees.delete(id)
         const nextUndo = part > 1 ? part - 1 : null
         run = { ...run, nextUndo, status: nextUndo === null ? 'undone' : 'undoing' }
-        return ok({ part, replayed: false, reverted: 1, skipped: [], run })
+        return ok({ part, replayed: false, reverted: 1, skipped: [], partiesLeft: 0, run })
       }),
     compare: (_, _type, text) =>
       send('compare', 0, () => {

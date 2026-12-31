@@ -30,6 +30,8 @@ export interface Facts {
   readonly records: ReadonlyMap<string, KnownRecord>
   /** Party -> its key. */
   readonly parties: ReadonlyMap<string, string>
+  /** Those of them a record may name anew: a closed one is only read where it stands (decision 0034 §4). */
+  readonly openParties: ReadonlySet<string>
   /** Active members. */
   readonly people: ReadonlyMap<string, KnownPerson>
 }
@@ -79,17 +81,28 @@ export async function knownRecords(
   return new Map(rows.map(({ id, ...known }) => [id, known]))
 }
 
+/**
+ * Until the transaction ends none of these is closed (0046_party_close.sql). For whoever writes a record that names
+ * them, before the facts are read: a statement of its own.
+ */
+export async function holdParties(tx: ScopedDb, ids: readonly string[]): Promise<void> {
+  if (ids.length > 0) await sql`select app_parties_hold(${ids}::uuid[])`.execute(tx)
+}
+
 async function knownParties(
   tx: ScopedDb,
   { at }: RecordWriter,
   ids: readonly string[],
-): Promise<Facts['parties']> {
-  if (ids.length === 0) return new Map()
-  const { rows } = await sql<{ id: string; key: string }>`
-    select p.id, p.key from party p where p.id = any (${ids}::uuid[]) and ${inProject('p', at)}`.execute(
+): Promise<Pick<Facts, 'parties' | 'openParties'>> {
+  if (ids.length === 0) return { parties: new Map(), openParties: new Set() }
+  const { rows } = await sql<{ id: string; key: string; isOpen: boolean }>`
+    select p.id, p.key, p.closed_at is null as "isOpen" from party p where p.id = any (${ids}::uuid[]) and ${inProject('p', at)}`.execute(
     tx,
   )
-  return new Map(rows.map(({ id, key }) => [id, key]))
+  return {
+    parties: new Map(rows.map(({ id, key }) => [id, key])),
+    openParties: new Set(rows.flatMap(({ id, isOpen }) => (isOpen ? [id] : []))),
+  }
 }
 
 async function knownPeople(
@@ -113,7 +126,7 @@ export async function readFacts(
 ): Promise<Facts> {
   return {
     records: await knownRecords(tx, writer, once(records)),
-    parties: await knownParties(tx, writer, once(parties)),
+    ...(await knownParties(tx, writer, once(parties))),
     people: await knownPeople(tx, writer, once(people)),
   }
 }

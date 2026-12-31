@@ -20,7 +20,7 @@ import type { Condition } from '../../access/sql-parts.ts'
 import { narrowedBy } from '../model/ground.ts'
 import type { Narrowed } from '../model/ground.ts'
 import type { RecordField } from '../model/types.ts'
-import { isAskedFor, named, personOptions, recordOptions } from './field-options.ts'
+import { isPartyAskedFor, named, personOptions, recordOptions } from './field-options.ts'
 import type {
   FieldOption,
   FieldOptions,
@@ -117,14 +117,14 @@ export async function described(
   return { ...found, options, ...(describe === null ? {} : { describe }) }
 }
 
-/** All companies of the project (decision 0019 §1): whoever writes the field may name any of them. */
+/** All open companies of the project (decision 0019 §1): whoever writes the field may name any of them. */
 export async function partyOptions(
   { tx, reader, asks }: Place,
   sharedKinds: readonly string[],
 ): Promise<FieldOptions> {
   const { rows } = await sql<{ id: string; name: string; kind: string }>`
     select p.id, p.name, p.kind from party p
-     where ${both(inProject('p', reader.at), isAskedFor('p.id', asks.ids))}`.execute(tx)
+     where ${both(inProject('p', reader.at), isPartyAskedFor(asks.ids))}`.execute(tx)
   return named(
     rows.map(({ id, name, kind }) => ({
       ...{ id, label: name },

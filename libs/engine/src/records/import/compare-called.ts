@@ -98,7 +98,7 @@ async function partiesCalled(
   const own = partyId === null ? NEVER : sql<boolean>`p.id = ${partyId}::uuid`
   const { rows } = await sql<{ id: string; name: string }>`
     select p.id, p.name from party p
-     where ${both(inProject('p', writer.at), everybody ? ALWAYS : own)} order by p.name, p.id`.execute(
+     where ${both(inProject('p', writer.at), everybody ? ALWAYS : own)} and p.closed_at is null order by p.name, p.id`.execute(
     tx,
   )
   return asked.map(({ text }) =>
