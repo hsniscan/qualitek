@@ -178,7 +178,12 @@ export async function importMode(
 }
 
 /** A mapping of the person's company, or of everybody. */
-async function hasMapping(tx: ScopedDb, writer: RecordWriter, id: string, type: string) {
+async function hasMapping(
+  tx: ScopedDb,
+  writer: RecordWriter,
+  id: string,
+  type: string,
+): Promise<boolean> {
   const { rows } = await sql`
     select 1 from import_mapping m
      where m.id = ${id}::uuid and ${inProject('m', writer.at)} and m.record_type = ${type} and m.deleted_at is null
