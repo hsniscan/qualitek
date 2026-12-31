@@ -26,13 +26,15 @@ export const installStateSchema = z.object({
   createdAt: z.string(),
   remainingInstalls: z.number(),
   canRevert: z.boolean(),
+  /** Made with a template of the company account (decision 0033); missing: with packages. */
+  fromTemplate: z.optional(z.boolean()),
 })
 
 const catalogDataSchema = z.object({ packages: z.array(catalogPackageSchema) })
 // The screens read the project again after an install or a revert (canRevert is only there), so
 // the ids are all that is needed from these two answers.
 const idOnly = z.object({ id: z.string() })
-const installDataSchema = z.object({ install: idOnly, project: idOnly })
+export const installDataSchema = z.object({ install: idOnly, project: idOnly })
 const revertDataSchema = z.object({ project: idOnly })
 
 export type CatalogPackage = z.infer<typeof catalogPackageSchema>

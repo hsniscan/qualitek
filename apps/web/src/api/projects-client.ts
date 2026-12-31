@@ -9,6 +9,7 @@ import {
   type InstallClient,
 } from './install-client.ts'
 import { pick } from './pick.ts'
+import { createTemplatesClient, type TemplatesClient } from './templates-client.ts'
 
 // Company accounts and projects (decision 0011, section 6). Every answer is checked against
 // these shapes; anything else becomes unknown_error in the API client.
@@ -214,7 +215,7 @@ export interface DemoOpenInput {
 /** The records are written within the request. */
 export const DEMO_TIMEOUT_MS = 60_000
 
-export interface ProjectsClient extends InstallClient {
+export interface ProjectsClient extends InstallClient, TemplatesClient {
   list(): Promise<ApiResult<AccountList>>
   createAccount(input: CreateAccountInput): Promise<ApiResult<Account>>
   /** `name`: what the person wrote; the server compares it with the name of the account. */
@@ -242,6 +243,7 @@ export function createProjectsClient(api: ApiClient): ProjectsClient {
     `/api/accounts/${segment(accountId)}/projects/${segment(projectId)}`
   return {
     ...createInstallClient(api),
+    ...createTemplatesClient(api),
     list: () => api.request('GET', '/api/projects', listSchema),
     createAccount: async (input) =>
       pick(await api.request('POST', '/api/accounts', accountDataSchema, input), 'account'),
