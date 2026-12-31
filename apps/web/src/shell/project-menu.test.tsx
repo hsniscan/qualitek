@@ -40,7 +40,9 @@ import {
 const tr = messages.tr
 const en = messages.en
 const getContainer = setupDom()
-const PAGES = [tr.project_people_heading, tr.roles_heading, tr.settings_heading]
+// Whoever reads records has the list of what was done with many of them.
+const DONE = tr.operations_heading
+const PAGES = [DONE, tr.project_people_heading, tr.roles_heading, tr.settings_heading]
 const switcher = (): HTMLButtonElement => button('İş kolu: Kule')
 const focusedText = (): string => document.activeElement?.textContent.trim() ?? ''
 const popover = (): Element | null => getContainer().querySelector('.frame .popover')
@@ -96,9 +98,9 @@ describe('the menu', () => {
 
   it.each([
     ['edit', 'manager', PAGES],
-    ['view', null, [tr.roles_heading, tr.settings_heading]],
-    ['none', 'manager', [tr.project_people_heading, tr.settings_heading]],
-    ['none', null, [tr.settings_heading]],
+    ['view', null, [DONE, tr.roles_heading, tr.settings_heading]],
+    ['none', 'manager', [DONE, tr.project_people_heading, tr.settings_heading]],
+    ['none', null, [DONE, tr.settings_heading]],
   ])(
     'offers the pages the answer opens: roles %s, people %s',
     async (definition, peopleLevel, pages) => {

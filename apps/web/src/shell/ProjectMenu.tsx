@@ -7,13 +7,21 @@ import {
   followLink,
   modulePath,
   PATHS,
+  projectOperationsPath,
   projectPeoplePath,
   projectRolesPath,
   projectSettingsPath,
   type ProjectPage,
 } from '../routing/routing.ts'
 import { BrandMark } from '../ui/BrandMark.tsx'
-import { ChevronLeftIcon, PeopleIcon, ShieldIcon, SignOutIcon, SlidersIcon } from '../ui/icons.tsx'
+import {
+  ChevronLeftIcon,
+  ClockIcon,
+  PeopleIcon,
+  ShieldIcon,
+  SignOutIcon,
+  SlidersIcon,
+} from '../ui/icons.tsx'
 import { Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
 import { initials } from './initials.ts'
@@ -135,8 +143,19 @@ function Management({
   readonly page: ProjectPage
 }): ReactElement {
   const { project, access } = view
+  const readsRecords = Object.values(access.permissions?.actions ?? {}).some((actions) =>
+    actions.includes('read'),
+  )
   return (
     <ul className="menu-management">
+      {readsRecords ? (
+        <MenuItem
+          href={projectOperationsPath(project.id)}
+          current={page.name === 'projectOperations'}
+          icon={<ClockIcon />}
+          name={t('operations_heading')}
+        />
+      ) : null}
       {access.peopleLevel === null ? null : (
         <MenuItem
           href={projectPeoplePath(project.id)}

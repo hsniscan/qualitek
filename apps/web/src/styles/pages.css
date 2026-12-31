@@ -334,7 +334,8 @@
   border-top: var(--line);
 }
 
-.template-row > .item-row-text {
+.template-row > .item-row-text,
+.operation-row > .item-row-text {
   flex: 1 1 260px;
 }
 

@@ -20,6 +20,8 @@ export const projectPeoplePath = (projectId: string): string => `${projectPath(p
 export const projectInvitePath = (projectId: string): string =>
   `${projectPeoplePath(projectId)}/invite`
 export const projectRolesPath = (projectId: string): string => `${projectPath(projectId)}/roles`
+export const projectOperationsPath = (projectId: string): string =>
+  `${projectPath(projectId)}/operations`
 export const projectSettingsPath = (projectId: string): string =>
   `${projectPath(projectId)}/settings`
 /**
@@ -70,6 +72,7 @@ export type Page =
   /** `inviting`: with the invitation form open. */
   | { readonly name: 'projectPeople'; readonly projectId: string; readonly inviting: boolean }
   | { readonly name: 'projectRoles'; readonly projectId: string }
+  | { readonly name: 'projectOperations'; readonly projectId: string }
   | { readonly name: 'account'; readonly accountId: string }
   | { readonly name: 'accountPeople'; readonly accountId: string }
   /** The one page that is the same address with and without a session. */
@@ -176,6 +179,10 @@ const SIGNED_IN_PAGES: readonly (readonly [string, PageOf])[] = [
     inProject((projectId) => ({ name: 'projectPeople', projectId, inviting: true })),
   ],
   ['/projects/:projectId/roles', inProject((projectId) => ({ name: 'projectRoles', projectId }))],
+  [
+    '/projects/:projectId/operations',
+    inProject((projectId) => ({ name: 'projectOperations', projectId })),
+  ],
   [
     '/projects/:projectId/settings',
     inProject((projectId) => ({ name: 'projectSettings', projectId })),
