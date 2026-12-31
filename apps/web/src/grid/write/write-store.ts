@@ -522,7 +522,11 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       pump()
       return
     }
-    if (state.halted !== null) return
+    if (state.halted !== null) {
+      // Nothing goes, but what they read has to be what there is to ask.
+      if (state.halted !== 'person_changed') askOfPlaces()
+      return
+    }
     // The clock of the computer was set back: what is to wait until then would wait for hours.
     if (now < pumpedAt) state = unpaused(state)
     pumpedAt = now
