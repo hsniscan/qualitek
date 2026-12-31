@@ -6,14 +6,18 @@ Durum: tarif (31 Aralık 2026), kod yok. Bu metin **8-1s** parçasının içeri�
 
 | Dosya | İçerik |
 | --- | --- |
-| `libs/engine/src/records/import/contract.ts` | §2 ile §4'ün tipleri, `IMPORT_LIMITS`, `RUN_MOVES` |
-| `libs/engine/src/index.ts` | Bu tiplerin dışa aktarması |
-| `libs/engine/src/records/model/change-path.ts` | Yalnız `rolePathOf(columns)`: değişikliğin yetkisi hangi yolla sorulur; `@text.` önekini atar (§6). `access/` onu çağırır |
+| `libs/engine/src/records/import/contract.ts` | §2 ile §4'ün tipleri, kod listeleri, `RUN_MOVES`, `mayMove`; `ImportingAccess`, `ImportRunsOf`, `MayReplace` imzaları |
+| `libs/engine/src/records/import/limits.ts` | `IMPORT_LIMITS`, sunucu yarısı. Tarayıcıya da gider (`@qualitek/engine/records`): parçayı istemci böler. Dosyanın baytı, sütunu ve açılmış hali okuyucunun kendi dosyasındadır (`apps/web/src/import/read/limits.ts`, 8-1a) |
+| `libs/engine/src/records/model/texts.ts` | Uymayan metnin saf işlevleri (§6), gerçek halleriyle |
+| `libs/engine/src/records/model/change-path.ts` | Yalnız `rolePathOf(columns)`: değişikliğin yetkisi hangi yolla sorulur; `@text.` önekini atar (§6) |
+| `libs/engine/src/index.ts` | Bunların dışa aktarması |
 | `apps/api/src/guards.ts` | §5'in gövde sınırları ve testi |
-| `apps/api/src/imports/routes.ts`, `app.ts` | Boş rota listesi ve kaydı |
-| `apps/web/src/api/imports-schema.ts` | `ImportRunView` ve hata kodlarının zod şeması |
+| `apps/api/src/imports/digest.ts` | Parçanın özeti: ham gövdenin SHA-256 değeri |
+| `apps/api/src/imports/routes.ts`, `projects/routes.ts` | Boş rota listesi ve kaydı |
+| `apps/web/src/api/imports-schema.ts` | Cevapların zod şemaları ve hata kodları; motorun tipleriyle aynı kaldıkları tip testiyle sınanır |
+| `apps/web/src/messages-imports.ts` | Kodların iki dilde metinleri. Ekranın öteki metinlerini 8-1e ekler |
 
-Hiçbir rota açmaz, `route-table.test.ts` değişmez: her parça kendi rotasını ve satırını birlikte ekler.
+Hiçbir rota açmaz, `route-table.test.ts` değişmez: her parça kendi rotasını ve satırını birlikte ekler. O güne kadar bu yollar, hiç olmayan yol gibi 404 verir.
 
 ## 2. Yükleme, parça, geri alma
 
@@ -21,9 +25,9 @@ Hiçbir rota açmaz, `route-table.test.ts` değişmez: her parça kendi rotasın
 import type { JsonValue } from '@qualitek/definition'
 
 export const IMPORT_LIMITS = {
-  fileRows: 100_000, columns: 500, fileBytes: 100 * 1024 * 1024, unpackedBytes: 1024 ** 3,
+  fileRows: 100_000,           // okuyucunun `rows` sınırıyla aynıdır; 8-1e ikisini testte karşılaştırır
   chunk: { records: 400, values: 20_000, bytes: 2 * 1024 * 1024 },
-  staleAfterMs: 120_000, pauseMs: 100, undoWaitMs: 3_000, textLength: 200,
+  staleAfterMs: 120_000, pauseMs: 100, undoWaitMs: 3_000, textLength: 200, fileNameLength: 200,
 } as const
 
 export type RunStatus = 'writing' | 'done' | 'stopped' | 'undoing' | 'undone'
@@ -80,13 +84,16 @@ export interface ChunkResponse {
   written: { id: string; version: number }[]
   unchanged: string[]
   refused: Refused[]
+  kept: { id: string; line: number; path: string }[]   // metin yazılmadı: yerde değer ya da görünmeyen bağ var
   proposed: number             // öneriye dönüşen değer (8-9); o güne kadar 0
   run: ImportRunView
 }
 export interface Refused {
-  id: string; line: number; code: string        // RowCode
-  fields: { path: string; code: string }[]
+  id: string; line: number; code: ImportRowCode
+  fields: { path: string; code: FieldCode }[]
 }
+export type ImportRowCode = RowCode
+  | 'no_create' | 'key_text' | 'party_unknown' | 'required' | 'key_twice' | 'closed'
 
 // GET  /imports/:runId              -> ImportRunView
 // POST /imports/:runId/stop         { person } -> ImportRunView                      "Böyle bırak"
@@ -102,13 +109,14 @@ export interface UndoResponse {
 
 **Kurallar**
 
-1. **Hak.** Kapı: `record` türü, `import` eylemi. `create` ve `update` hakkı satırın `op` değerine göre ve `import` ile **aynı izin satırından** istenir (0014 §2 yarım yetkileri birleştirmez); yazılan alanın `editable_by` rolü de o satırın rolüdür. `imports` girişi `mode: "update"` ise `create` satırı `no_create` ile reddedilir. Geri alma: `records` rotalarının geri alma hakkı; `import` hakkı istenmez ve cevapta dosya adı null'dur.
-2. **Kimin yüklemesi.** Parça, `stop` ve sürdürme yalnız `created_by` kişisinindir; saklı cevap dönmeden **önce** sorulur. Başkasının yüklemesi 404'tür.
+1. **Hak.** Kapı: `record` türü, `import` eylemi. Yüklemenin **ana türünde** `create` ve `update`, `import` ile **aynı izin satırından** istenir (0014 §2 yarım yetkileri birleştirmez); yazılan alanın `editable_by` rolü de o satırın rolüdür. Satırın türü ana tür değilse yalnız `create` satırı ve yalnız girişin `open` listesindeki bir bağın hedef türü kabul edilir; onda `create` hakkı yeter. Başka tür ve başka işlem `no_create` alır. **8-4 birleşene kadar ana tür dışındaki her satır reddedilir.** `imports` girişi `mode: "update"` ise `create` satırı `no_create` ile reddedilir. Geri alma: `records` rotalarının geri alma hakkı; `import` hakkı istenmez ve cevapta dosya adı null'dur.
+   - Süzmeyi 8-1b'nin `access/import-rights.ts` dosyası yapar: `importingAccess(access, type)` ana türün `create` ve `update` izinlerini, aynı rolde `import` izni olanlara daraltan bir `Access` verir. Yazıcıya o geçirilir, yazıcının dosyaları değişmez. 8-1c aynı işlevi çağırır.
+2. **Kimin yüklemesi.** Parça, `stop` ve sürdürme yalnız `created_by` kişisinindir; saklı cevap dönmeden **önce** sorulur. Başkasının yüklemesi 404'tür; `PUT` başkasının `runId` değeriyle gelirse de öyledir. `stop`, durum `stopped` ise aynı cevabı yineler, başka durumda `not_resumable` verir.
 3. **Sıra ve kilit.** Projenin sırası (paylaşımlı), `import_run` satırı (`for no key update`), işlem satırı, kayıtlar. Parça `import_run` satırını `nowait` alır, alamazsa 503. Geri alma en çok `undoWaitMs` bekler (`lock_timeout`): karar 0018'in "bağlantı tutarak beklenmez" kuralının tek istisnası budur. Kilitten sonra `status` sorulur: parça yalnız `writing` iken yazılır.
 4. **İşlemi ilk yazan parça açar.** `operation_id` boşsa `openOperation`, doluysa `resumeOperation`. Kişi, `actor_party_id` ve `definition_version_id` her parçada `import_run` satırıyla karşılaştırılır; ilk parçaları bütünüyle reddedilen yükleme de böyle denetlenir.
 5. **Yineleme.** Özet, istemcinin gönderdiği ham gövdenin SHA-256 değeridir ve sunucuda hesaplanır. `(runId, part)` yazılmış ve özet aynıysa saklı cevap (`replayed: true`), farklıysa `chunk_taken`; `part` sıradaki değilse `chunk_out_of_order`.
-6. **Sayılar.** `opened`, `changed`, `refused`, `texts` parça satırlarının toplamıdır, parçayla aynı veri tabanı işleminde yazılır. `last: true` durumu `done` yapar; yazılacak satır kalmadıysa boş `rows` ile gönderilir.
-7. **Geri alınan parça** `part` ile adlanır: zaten geri alınmışsa saklı cevap (`import_chunk.undo_reply`), başka parça sıradaysa `chunk_out_of_order`. İlk istek durumu `undoing`, son parça `undone` yapar. Hiç parçası olmayan yükleme `part: 0` ile doğrudan `undone` olur.
+6. **Sayılar.** `opened`, `changed`, `refused`, `texts` parça satırlarının toplamıdır, parçayla aynı veri tabanı işleminde yazılır. `last: true` durumu `done` yapar; yazılacak satır kalmadıysa boş `rows` ile gönderilir. `first_seq` ve `last_seq` hiç değişiklik yazmayan parçada boştur; onun geri alınması yalnız `undone_at` doldurur. Aralığı yazıcı vermez: 8-1b aynı veri tabanı işleminde `operation_id` ve `seq >` önceki son değer ile okur.
+7. **Geri alınan parça** `part` ile adlanır ve **önce o sorulur:** geri alınmışsa ve `undone_by` isteyen kişiyse, yükleme `undone` olsa da saklı cevap (`import_chunk.undo_reply`) döner. **Başka kişiye** `skipped` boş, `replayed: true` döner: saklı cevap, geri alanın görebildiği kayıt ve alan adlarını taşır. Yükleme `undone` iken geri alınmamış parça istenirse ve `undo/check` için `already_undone`; başka parça sıradaysa `chunk_out_of_order`. İlk istek durumu `undoing`, son parça `undone` yapar. Hiç parçası olmayan yükleme `part: 0` ile doğrudan `undone` olur.
 8. **"Geri alındı" yalnız `import_run.status = 'undone'` demektir;** `revert` işleminin varlığından okunmaz. Hedefi `import` olan `revert` işlemi geri alınamaz.
 9. **Yer.** `atOnce` parça, geri alma ve karşılaştırma için ayrı ayrı 1'dir; parça ve geri alma `BATCH_SLOTS` içinden geçer (`inAll`).
 
@@ -123,8 +131,13 @@ export type Cell =
 export interface CompareRequest {
   importId: string
   runId: string | null         // sürdürmede dolu: `changedSince` onunla hesaplanır
-  opens?: { type: string; text: string; id: string }[]    // açılması onaylananlar, kimliği istemcide üretildi (8-4)
-  rows: { line: number; cells: Record<string, Cell> }[]
+  /** Açılması onaylananlar (8-4). `key`: türün `key` alanlarının hepsi; bağ olan parça bir kaydın ya da başka bir
+      açılanın kimliğidir. */
+  opens: { type: string; id: string; key: Record<string, JsonValue> }[]
+  /** Yer tutan bağ -> yerine geçen bağ; boş: çalışmıyor. Tanımdaki `stand_in` ile aynı değilse 400. */
+  standIn: Record<string, string>
+  /** `as`: kişinin `similar` içinden seçtiği kayıt; null: seçilmedi. */
+  rows: { line: number; as: string | null; cells: Record<string, Cell> }[]
 }
 
 export type Side = { value: JsonValue } | { text: string } | null
@@ -135,6 +148,15 @@ export interface ChangedCell {
   changedSince: boolean        // bu yükleme yazdı, sonra başka bir işlem değiştirdi: işaretsiz gelir
   approval: 'fill' | 'replace' | null           // ana firmanın onayı gerekir (8-9)
 }
+/** Karışabilen kayıt. `why`: yazımı benzer; numaranın bir parçası dosyada yok; aynı yerine geçen bağda aynı numara. */
+export interface Similar {
+  id: string; key: string
+  why: 'spelling' | 'no_part' | 'stand_in'
+  /** Toplu onaya girebilir: o kaydın yer tutan bağının numarası yerine geçenin numarasıdır (karar §4, 3). */
+  stoodIn: boolean
+  /** Kişi o kaydı, numara parçalarıyla birlikte yazabilir; değilse "Programdakine yaz" çizilmez. */
+  canWrite: boolean
+}
 interface Common {
   line: number
   links: Record<string, string>                 // çözülen bağ ve firma: yol -> kimlik
@@ -144,18 +166,23 @@ interface Common {
   doubts: { path: string; rule: string }[]      // sarı; 8-11'e kadar boş
 }
 export type CompareAnswer = Common & (
-  | { is: 'new'; similar: { id: string; key: string }[] }
+  | { is: 'new'; similar: Similar[] }     // boş değilse "zaten var" grubudur, işaretsiz gelir
   | { is: 'binned'; key: string }               // çöpte aynı numara var: ayrı grup, işaretsiz
   | { is: 'same'; id: string; version: number; key: string }
   | { is: 'differs'; id: string; version: number; key: string
       formerKey: string | null; cells: ChangedCell[]; locked: string[] }
-  | { is: 'refused'; code: string; fields: { path: string; code: string }[] })
+  | { is: 'refused'; code: ImportRowCode; fields: { path: string; code: FieldCode }[] })
 // -> { rows: CompareAnswer[] }  istekteki sırayla
 ```
 
 `refused` kodları: `RowCode` ile `no_create` (açma hakkı ya da girişin `mode`'u), `key_text` (numaranın parçası okunamadı ya da bağı bulunamadı), `party_unknown`, `required` (zorunlu alan boş), `key_twice` (istemci koyar: dosyada yinelenen, farklı satırlar), `closed` (kayıt görünür, değiştirilemez).
 
+- **Bağ numarayla değil, anahtarıyla aranır.** Bağın türünün anahtarı başka bir bağdan geçiyorsa (spool, isometric'in altındadır: aynı spool no yüz isometric'te vardır) `ref`, aynı satırın öteki anahtar bağları çözüldükten **sonra** `buildKey` ile aranır. Numara tek başına eşleşme sayılmaz; `opens` da türün bütün `key` alanlarını taşır.
+- **`as`:** cevap `differs` ya da `same` olur ve `version` taşır; numara parçaları da fark sayılır (`path` numara alanı). Kişinin görmediği ya da olmayan kimlik `refused` / `link_not_found` değil, `refused` / `not_found` alır. Bir kaydı iki satır seçemez: istemci ikisini de `key_twice` yapar.
+- **`stand_in` araması** o dosyada `standIn` boş olsa da yapılır (karar §4). `standIn`den doğan değer, `as` ile ya da eski numarayla bulunan kayıtta fark sayılmaz.
+- **Dolu değerin kapısı:** `MayReplace` hayır diyorsa hücre `locked` içindedir (karar §7). 8-9'dan sonra `approval: 'replace'` olur.
 - Bağı bulunamayan satır, bağ numaranın parçasıysa `refused`/`key_text`, değilse `texts` içindedir. "Programda olmayanlar"da işaretlenen kayıt `opens` ile gelir: bağı çözülmüş sayılır.
+- `kept`, yerde kişinin görmediği bir bağ olduğunda da doludur; nedeni ayrılmaz.
 - **Görünmeyen kayıt olmayanla aynı cevabı alır:** `binned`, `similar`, `many` ve `texts` için de geçerlidir. Metnin nedeni ("yok" ya da "size açık değil") cevapta ayrılmaz.
 - `binned` istisnası: kaydı bir yüklemenin geri alınması sildiyse cevap `new` olur. Çöpü görmeyene de `new` denir.
 - `changedSince`: hücrenin son `record_change` satırı bu yüklemenin ve onun `revert` işlemlerinin dışındaysa ve bu yükleme o yere daha önce yazdıysa.
@@ -175,7 +202,8 @@ export interface FixProposal {
 }
 export type FixAnswer = { id: string; do: 'move'; to?: string } | { id: string; do: 'leave' }
 /** Kaynağı ne olursa olsun her öneri, gösterilmeden ve uygulanmadan önce bundan geçer. */
-export type FixCheck = (proposal: FixProposal, row: RowSoFar) => boolean
+/** Eşleme hangi sütunun numara, firma ya da dolu hedef olduğunu söyler. */
+export type FixCheck = (proposal: FixProposal, row: RowSoFar, mapping: MappingDocument) => boolean
 export type RowSoFar = { line: number; cells: Record<string, string> }
 
 export type Origin = 'person' | 'name' | 'suggested'            // `suggested` onaysız sayılmaz
@@ -183,7 +211,9 @@ export interface MappingDocument {
   form: 1
   header_rows: 1 | 2
   columns: { group: string; name: string; nth: number
-             left: string | null; right: string | null          // yalnız yinelenen başlıkta dolu
+             // Yalnız yinelenen başlıkta dolu: dosyada bir kez geçen en yakın başlık ve kaç sütun ötede olduğu
+             left: string | null; left_gap: number | null
+             right: string | null; right_gap: number | null
              path: string | null; place: string | null; origin: Origin }[]
   values: { path: string; text: string; to: JsonValue; origin: Origin }[]
   answers: { path: string; question: string; seen: string; answer: string; origin: Origin }[]
@@ -201,33 +231,66 @@ export interface MappingDocument {
 | 409 | `not_resumable` | Durur: yükleme durduruldu ya da geri alınıyor |
 | 409 | `party_changed`, `definition_changed` | Durur, nedeni söyler; `stop` önerir, kalan satır yeni yüklemedir |
 | 409 | `already_undone` | Biter |
+| 400 | `invalid_request` | Program hatasıdır: durur, yinelemez |
 | 403 / 404 | `forbidden` / `not_found` | Durur |
 | 413 | `payload_too_large`, `too_large` | Parçayı ikiye böler; numara hiç yazılmamış olduğu için aynıdır |
 | 429, 503, ağ hatası, cevapsız istek | bugünkü zarf kodları | **Aynı baytları aynı numarayla** 0,5, 1, 2, 5 sn sonra yineler; sonra "yarım kaldı" |
 
-Gövde sınırı (`guards.ts`): `/imports/:runId/chunks/:part` ve `/records/:type/import/compare` 2 MiB (okununca sayılır); eşleme belgesi (8-5) 300 KiB; ötekiler olağan 8 KB.
+Gövde sınırı (`guards.ts`): `/imports/:runId/chunks/:part` ve `/records/:type/import/compare` 2 MiB (okununca sayılır); eşleme belgesi (8-5) 300 KiB, girişini 8-5 ekler; ötekiler olağan 8 KB.
 
 ## 6. Uymayan metnin ortak biçimi
 
-- `record.data` içinde ayrılmış anahtar: `"$text": { "wps": "WPS-09", "welders[1]": "K-031", "side_1.material_grade": "?" }`. Yol yazımı `imports.columns` içindekiyle aynıdır; kimlikler `$` ile başlayamadığı için alan adıyla çakışmaz.
-- `record_change`: `path` `@text.<rol yolu>` (`@text.wps`, `@text.welders`), `item` boş, grup elemanının kimliği ya da bağ yerinin sırası (`"1"`), `link_id` boş, değerler metin ya da boş. Yetki `rolePathOf` ile, `@text.` atılarak sorulur.
+- `record.data` içinde ayrılmış anahtar: `"$text": { "wps": "WPS-09", "welders[1]": "K-031", "side_1.material_grade": "?" }`. Yol yazımı `imports.columns` içindekiyle aynıdır; yer numarası **0'dan** başlar (`welders[0]`, Welder 1'dir); kimlikler `$` ile başlayamadığı için alan adıyla çakışmaz.
+- `record_change`: `path` `@text.<rol yolu>` (`@text.wps`, `@text.welders`), `item` boş, grup elemanının kimliği ya da bağ yerinin sırası (`"1"`), `link_id` boş, değerler metin ya da boş. Yetki yolu `rolePathOf` verir, `@text.` atılır; süzgeç SQL'de her satırda işlev çağırmaz, **yol listesiyle** sorar: 8-1f metnin yollarını `access/change-filter.ts` içindeki `armsOf`a ekler, geçmiş, işlem listesi ve sayılar birlikte kapanır, `operation-sets.ts` değişmez.
+- **Metin tutabilen alan:** olağan alan (dosya ve kalıpsız metin dışında), grubun alanı, tek bağ, yerli bağın bir yeri, `importable` alan (8-3 ekler). Numaranın parçası ve firma alanı tutamaz. Tablo hücresi, bağın ek alanı, yersiz çoklu bağ ve grubun içindeki bağ da tutamaz: onların `$text` ve `@text.` biçimi **yoktur**.
+- Saf işlevler `libs/engine/src/records/model/texts.ts` içindedir:
+
+```ts
+export const TEXTS = '$text'
+/** Tür, numaranın parçası olması ve firma sorulur. `path`: `$text` anahtarının yazımı. */
+export function mayHoldText(model: RecordModel, path: string): boolean
+export function textsOf(data: JsonObject): Readonly<Record<string, string>>
+/** `$text` anahtarının yazımı <-> geçmişin yazımı: 'welders[1]' <-> { path: 'welders', item: '1' }. */
+export function textPlace(model: RecordModel, path: string): TextPlace | null
+export function textKeyOf(model: RecordModel, place: TextPlace): string | null
+/** Dosyadaki yazı, saklanacağı haliyle; null: metin olarak da saklanamaz (boş, 200 harften uzun). */
+export function textToKeep(raw: string): string | null
+```
+
+- Bir satır metin tutamayan alana `texts` gönderirse, ve 8-1f birleşene kadar her `texts`, satırı `validation_failed` ile, `fields: [{ path, code: 'not_supported' }]` taşıyarak reddeder.
 - Okuma cevaplarında satırın `texts: Record<string, string>` alanı; `values` içinde o yer boştur. Sarı işaret için `doubts: { path, rule }[]`.
 - Liste: `GET /records/:type/texts` -> `{ groups: { path, kind: 'undefined' | 'unfit', text, party, count }[], more: boolean }`. `undefined`: alan bağdır; `unfit`: ötekiler. Süzgeç sözcüğü `has_text` (alan verilmezse her alan).
 
 ## 7. Dosyanın sahibi
 
-Aynı dalgada iki parça aynı dosyaya yazmaz.
+Aynı dalgada iki parça aynı dosyaya yazmaz. Yollar `libs/engine/src/` altındadır, başka türlü yazmıyorsa. Testler kaynağın sahibinindir; ortak test dosyaları "yalnız kendi satırı" kuralındadır.
 
-| Dosya | Sahibi |
+**Dalga 1**
+
+| Parça | Yalnız onun yazdığı dosyalar |
 | --- | --- |
-| `libs/engine/src/access/operation-list.ts`, `operation-sql.ts`, `operation-sets.ts` ve rota 12 (`apps/api/src/records/routes.ts` içindeki tek satır) | **Yalnız 8-1d.** İşlem satırı `import: ImportRunView \| null` taşır; §2'nin 8. kuralı burada uygulanır. 8-1b birleşene kadar `null` |
-| `records/write/operation.ts`, `undo/undo-operation.ts`, `undo/since.ts`, `undo/changes.ts` | 8-1b |
-| `records/import/compare*`, `apps/api/src/imports/compare*` | 8-1c |
-| `records/model/` (`data`, `settle`, `check`, `change-path`), `records/read/`, `records/write/` (`operation.ts` dışında), `undo/plan-fields.ts`, `undo/fits.ts`, `undo/rights.ts`, `access/change-filter.ts` | 8-1f (dalga 1); 8-11 (dalga 2); 8-3 (dalga 3) |
-| `apps/api/src/imports/routes.ts`, `libs/engine/src/index.ts`, `route-table.test.ts` | Her parça yalnız kendi satırını ekler; ikinci birleşen dalını günceller |
-| `.claude/rules/excel-yukleme.md` | 8-1b açar; ötekiler rapora yazar, koordinatör ekler |
+| 8-1b | `db/migrations/*_import.sql` ve onun `db/tests/`i; `records/import/{run,write,undo}*`; `records/write/operation.ts`; `records/undo/{undo-operation,since,changes}.ts`; `access/import-rights.ts` (yeni); `apps/api/src/imports/{run,undo}*`; `bench/import/`; `.claude/rules/excel-yukleme.md` (açar; ötekiler rapora yazar) |
+| 8-1c | `records/import/compare*`; `apps/api/src/imports/compare*` |
+| 8-1d | `access/operation-{list,sql,sets}.ts`; `records/read/operations.ts`; rota 12 (`apps/api/src/records/routes.ts`); `apps/web/src/operations/`, `apps/web/src/api/operations-client.ts`, `apps/web/src/messages-operations.ts` |
+| 8-1f | `db/migrations/*_text_change.sql`; `records/model/` bütünü (`texts.ts` ve `change-path.ts` 8-1s'den sonra onundur); `records/read/` (`operations.ts` dışında); `records/write/` (`operation.ts` dışında); `records/undo/` (8-1b'nin üçü dışında: `plan-*`, `members`, `world`, `read-fills`, `skipped`, `fits`, `rights`); `access/{change-filter,past-fields}.ts`, `access/replace.ts` (yeni); `apps/api/src/records/{texts*,write-outcomes.ts}`; `apps/web/src/api/record-schemas.ts` (`texts`, `doubts`) |
+| 8-2 | `schema/`, `libs/definition/`, `tools/`, `packages/`, `tables/field-places.ts`, `docs/03-tanim-semasi.md`; hazır rollerin elle tutulan testleri (`libs/engine/tests/ready-*`) |
 
-8-1f birleşene kadar `texts` taşıyan satır `not_supported` ile reddedilir. 8-1b yalnız 8-1d'nin dosyasına bağlanan işlevi (`importRunsOf(ids)`) dışa verir; ikinci birleşen PR `null` yerine onu çağırır ve bağlantının testini taşır.
+**Herkesin yalnız kendi satırını eklediği dosyalar** (ikinci birleşen dalını günceller): `libs/engine/src/index.ts`, `apps/api/src/imports/routes.ts`, `route-table.test.ts`, `apps/web/src/messages.ts`, `db/tests/helpers/`. Göç numarasını birleşme sırası verir.
+
+**Kimsenin yazmadığı dosyalar:** `records/import/contract.ts`, `records/import/limits.ts`, `apps/api/src/imports/digest.ts`, `apps/web/src/api/imports-schema.ts`, `apps/web/src/messages-imports.ts`, `apps/api/src/guards.ts`, `access/{write,create,grant}.ts`. Değiştirmek isteyen önce koordinatöre söyler. Dalga 2'de `messages-imports.ts` 8-1e'nindir.
+
+**Sonraki dalgalar:** `records/model/`, `records/read/`, `records/undo/` dalga 2'de 8-11'in, dalga 3'te 8-3'ündür; ötekiler kararın "Parçalar" tablosundadır.
+
+**Bağlantılar.** Yan yana yazılan parçalar birbirini imzayla çağırır (`contract.ts`); ikinci birleşen PR bağlar ve bağlantının testini taşır:
+
+| İmza | Yazan | Çağıran, o güne kadar |
+| --- | --- | --- |
+| `ImportingAccess = (access, type) => Access` | 8-1b | 8-1c; o güne kadar `access`i olduğu gibi kullanır, rota **birleşmeden önce** bağlanır |
+| `ImportRunsOf = (tx, writer, operationIds) => Promise<ReadonlyMap<string, ImportRunView>>`, anahtar `operation.id` | 8-1b | 8-1d; işlem satırı `import: null` taşır |
+| `MayReplace = (access, type, path) => boolean`: kişi bu alandaki **dolu** değeri onaysız değiştirebilir mi (`replace_by`) | 8-1f | 8-1c; o güne kadar hep evet |
+| `mayHoldText`, `textPlace` | 8-1s | 8-1c, 8-1f |
+
+8-1b `texts` taşıyan satırı 8-1f'ye kadar `not_supported` ile reddeder. 8-1d, §2'nin 8. kuralını kendi dosyalarında uygular.
 
 ## 8. Ekran metinleri
 
@@ -270,12 +333,18 @@ Tür, alan, süzgeç ve firma adları tanımdan ve veriden gelir; ekran kodunda 
 | Arada değişmiş | Bu yükleme yazdı, sonra biri değiştirdi: {n} | Written by this upload and changed since: {n} |
 | Kırmızı hücre | Tanımsız ya da size açık değil: {yazı} | Not in the list, or not open to you: {yazı} |
 | Kırmızı hücre | Bu sütuna uymuyor: {yazı} | Does not fit this column: {yazı} |
-| Liste | Tanımsızlar ({n}) | Not in the lists ({n}) |
-| Liste | Uymayanlar ({n}) | Do not fit ({n}) |
-| Liste | Kontrol edin ({n}) | Please check ({n}) |
+| Liste | Yüklemeden kalanlar | Left over from the upload |
+| Liste, kırmızı | Bu hücreler oranlara ve sayımlara girmez. Düzeltince kendiliğinden listeden çıkar. | These cells are left out of rates and counts. They leave the list once they are corrected. |
+| Liste, kırmızı | Tanımsız ({n} hücre) | Not in the lists ({n} cells) |
+| Liste, kırmızı | Sütununa uymayan ({n} hücre) | Does not fit its column ({n} cells) |
+| Liste, sarı | Kontrol edin ({n} hücre). Oranlara ve sayımlara girer. | Please check ({n} cells). They do count in rates. |
 | Dolu hücre | Dosyadaki "{yazı}" yazılmadı, programdaki değer duruyor. | "{yazı}" in the file was not written; the value in the program stays. |
 | Düzeltme | {n} satırda {alan} sütununda {öteki alan} değeri var. | In {n} rows the {alan} column holds a value of {öteki alan}. |
 | Düzeltme | Taşı / Olduğu yerde kalsın / Nereye? | Move / Leave it there / Where to? |
 | Düzeltme | {alan} sütununun çoğu uymuyor. Eşlemeyi düzeltin. | Most of the {alan} column does not fit. Edit the matching. |
-| Yinelenen başlık | "{ad}" başlığı {n} kez geçiyor ve yeri değişmiş. Yeniden eşleyin. | The heading "{ad}" appears {n} times and has moved. Match it again. |
+| Yinelenen başlık | Bu başlıklar birden çok kez geçiyor. Her birinin yerini ilk değerlerine bakıp onaylayın. | These headings appear more than once. Check the first values and confirm where each one goes. |
+| Önceki cevap | Geçen sefer: {cevap} | Last time: {cevap} |
+| Zaten var | {n} {tür} zaten var, {alan} eklensin mi? | {n} {tür} are already here. Add their {alan}? |
+| Zaten var, tek | Aynı {öteki alan} içinde aynı numara var: {numara}. Programdakine yaz / Ayrı kayıt / Yazma | The same number is already in this {öteki alan}: {numara}. Write to that one / Separate record / Do not write |
+| Dolu değer | Bu değeri değiştirmek ana firmanın onayını ister. Şimdilik yazılmaz. | Changing this value needs the main contractor's approval. It is not written for now. |
 | Bağlama | "{yazı}", {firma}, {n} kayıt. {aday} ile bağlansın mı? | "{yazı}", {firma}, {n} records. Link them to {aday}? |

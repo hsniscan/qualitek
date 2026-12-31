@@ -1,6 +1,6 @@
 # Karar 0034: Excel dosyası yükleme (İş 8)
 
-Durum: tarif (31 Aralık 2026). Tasarımı bir kez denetlendi, sekiz ciddi bulgu ve proje sahibinin son kararları işlendi; yeniden denetim yalnız düzeltilen yerlere bakar (§2, §3, §4a, §4b, §6, §7). Proje sahibinin 190 ile 206 arasındaki kararlarını uygular (`docs/acik-kararlar.md`). Tipler, hata kodları ve dosyaların sahibi: `0034-ek-sozlesme.md` (aşağıda "sözleşme"). Altı ekranın taslağı onaylandı. Karar 0005 §8'i ve karar 0027'nin "bir yapıştırma = bir istek" kuralını dosya için değiştirir; 0027'nin okuma, soru ve numara kuralları (§2, §3, §5, §6) geçerlidir ve burada yinelenmez.
+Durum: tarif (31 Aralık 2026). Tasarımı iki kez denetlendi (ikincisi yalnız düzeltilen yerler), bulgular ve proje sahibinin son kararları işlendi; üçüncü tur açılmaz. Proje sahibinin 190 ile 210 arasındaki kararlarını uygular (`docs/acik-kararlar.md`). Tipler, hata kodları ve dosyaların sahibi: `0034-ek-sozlesme.md` (aşağıda "sözleşme"). Dokuz ekranın taslağı onaylandı. Karar 0005 §8'i ve karar 0027'nin "bir yapıştırma = bir istek" kuralını dosya için değiştirir; 0027'nin okuma, soru ve numara kuralları (§2, §3, §5, §6) geçerlidir ve burada yinelenmez.
 
 ## Bağlam
 
@@ -59,14 +59,14 @@ Bütün satırları reddedilen parça işlem açmaz ama kaydı yazılır. Redded
 | `import_chunk` | `run_id`, `part` (birlikte benzersiz), `digest`, `reply`, `record_ids`, `first_seq`, `last_seq`, `undone_at`, `undone_by`, `undo_reply`. Yalnız son üçü güncellenir |
 | `import_mapping` | §6. Tablo burada, işlevleri 8-5'te |
 
-Durum geçişleri sözleşmededir (`writing`, `done`, `stopped`, `undoing`, `undone`). Aynı göç `operation.revert_part` sütununu (varsayılan 0) ekler ve `operation_reverted_once` dizinini `(reverts_operation_id, revert_part)` yapar. `INSTALL_TABLE_CLASSES`, yalıtım testi ve satır üreticisi güncellenir. `app_project_purge_step` sırası: `import_proposal`, `import_chunk`, `import_mapping`; sonra `party.import_run_id` **boşaltılır** (yoksa `party`, `import_run`, `operation`, `party` halkası silinemez), `import_run`, `operation`, `party`. `operation_id`, `mapping_id`, `undone_by` için dizin açılır. Dosya adını yükleyen ile, o türde `import` hakkı ve o hakta bütün firmalar kapsamı olan kişi görür.
+Durum geçişleri sözleşmededir (`writing`, `done`, `stopped`, `undoing`, `undone`). Aynı göç `operation.revert_part` sütununu (varsayılan 0) ekler ve `operation_reverted_once` dizinini `(reverts_operation_id, revert_part)` yapar. `INSTALL_TABLE_CLASSES`, yalıtım testi ve satır üreticisi güncellenir. `app_project_purge_step` sırası: `value_proposal`, `import_chunk`, `import_mapping`; sonra `party.import_run_id` **boşaltılır** (yoksa `party`, `import_run`, `operation`, `party` halkası silinemez), `import_run`, `operation`, `party`. `operation_id`, `mapping_id`, `undone_by` için dizin açılır; çöpte numara aramak için `record` tablosuna `(project_id, type, key_match) where deleted_at is not null` dizini de bu göçtedir. Dosya adını yükleyen ile, o türde `import` hakkı ve o hakta bütün firmalar kapsamı olan kişi görür.
 
 **Geri alma.** Her büyüklükteki yükleme aynı yoldan geri alınır; rota 13 `import` işleminde **ve hedefi `import` olan `revert` işleminde** `not_revertible` döner, listede olağan "Geri al" düğmesi çıkmaz (`canUndo` ayrı alandır, 10.000 sınırı ona uygulanmaz).
 
-1. **Önce yetki:** `undo/check` parçaları yazmadan sorar (0019 §6 koşulları) ve sonradan değişen kayıtların sayısını verir. Biri "hayır" ise geri alma başlamaz.
+1. **Önce yetki:** `undo/check` parçaları yazmadan sorar (0019 §6 koşulları) ve sonradan değişen kayıtların sayısını verir; iki parçada geçen kayıt yalnız geçtiği en son parçada sayılır. Biri "hayır" ise geri alma başlamaz.
 2. `undo` her istekte beklenen parçayı, yani geri alınmamış **en son** parçayı alır: önce kaynaklar, sonra spool ve isometric. Cevap kaybolursa aynı parça saklı cevabı, atlananlarıyla verir.
 3. **Yalnız o parçanın değişiklikleri** geri çevrilir: `operation_id` ile birlikte `first_seq` ile `last_seq` arası (aralığa başka işlemin satırı da düşebilir). Bütün işlem tek değişikliğe indirilseydi, 1'den 2'ye yazılan, başkasının 3 yaptığı, sürdürmede yeniden 2 yazılan hücre 1'e döner, 3 kaybolurdu.
-4. **Bu yükleme ve onun geri almaları dışındaki her işlem "sonradan değişti" sayılır, yükleyenin kendi işi de.** Açılmış kayıtta böyle bir değişiklik varsa kayıt durur ve listelenir; değişen kayıtta yalnız o hücre durur. Yoksa üç haftalık el emeği geri dönüşsüz silinirdi: yüklemenin geri alınması yinelenmez. Ekran başlamadan sayıyı söyler: "342 kayıt sonradan değişti, kalacak." Silme hakkı olmayanın `untouched` koşulu bugünkü gibi yalnız başkasına bakar.
+4. **Bu yükleme ve onun geri almaları dışındaki her işlem "sonradan değişti" sayılır, yükleyenin kendi işi de.** Açılmış kayıtta böyle bir değişiklik varsa kayıt durur ve listelenir; değişen kayıtta yalnız o hücre durur. "Sonradan" bugünkü değerle değil `seq` ile sorulur: 2 yazılan, elle 3 ve yine 2 yapılan hücre de sonradan değişmiştir ve durur. Yoksa üç haftalık el emeği geri dönüşsüz silinirdi: yüklemenin geri alınması yinelenmez. Ekran başlamadan sayıyı söyler: "342 kayıt sonradan değişti, kalacak." Silme hakkı olmayanın `untouched` koşulu bugünkü gibi yalnız başkasına bakar.
 5. Yazma `undo/` planlarıyla yapılır; her parçada haklar yeniden sorulur, asıl engel budur. Atlananın kodu, kişinin görmediği bir bağı söylemez.
 6. Aynı kişi tek `revert` işlemini sürdürür (`resumeOperation` `revert` için açılır). Kişi, tarafı ya da tanım değişmişse yetkili kişi kalan parçaları **yeni** bir `revert` işlemiyle alır (`revert_part` 1, 2...).
 7. **"Geri alındı" yalnız `import_run.status = 'undone'` iken yazar,** arada "Geri alınıyor 400 / 70.000". Listenin ve rota 13'ün bugün `revert` işleminin varlığına bakan dört yeri buradan okur (sözleşme, §7).
@@ -98,9 +98,18 @@ Hangi türün açılabildiğini tanım söyler: `imports.<id>.open` bir bağ ala
 - **Kaynakçı** firması, numarası, satır sayısı ve ilk ile son kaynak tarihiyle listelenir. Birden çok firmada geçen numarada firmayı kişi seçer. Adı ve durumu boş kalır (0025 §3). Sütun **proje numarası** sayılır; "firma numarası" seçeneği karar 0025'in K-2 parçasını bekler, o güne kadar çizilmez. **Deneme numarası** (T001, ya da programdaki adayın numarası): satır yazılır, numara kırmızı metin kalır, kaynakçı olarak açılmaz. Onu K-2 tanır; o güne kadar T001 öteki tanınmayanlarla listelenir, işaretini kişi kaldırır.
 - **Firma** kayıt değil taraftır: `app_party_add` ile, `PUT` ile ilk parça arasında, ayrı isteklerle açılır; türünü kişi seçer, yalnız `manage_users` hakkı olan açar. Benzer adlı taraf önerilir, kendiliğinden birleştirilmez. Göç `party_close`: `party.closed_at`, `party.import_run_id`. Yükleme geri alınınca (hiç parçası yazılmamış olanı da) açtığı firma, hiçbir yerde geçmiyorsa kapanır ve seçimlerde çıkmaz: canlı kayıttaki firma ve ikinci firma alanları, atama, adım noktası, üyelik, davet, `import_mapping.party_id`. Aynı adla açma onu yeniden açar. Geri alan kişinin firma hakkı yoksa firma açık kalır ve söylenir.
 - **Bir hücrede birden çok kaynakçı** (`K-014 / K-027`): yerli (`slots`) her bağ alanı için geneldir. `/`, `,`, `;`, `+`, `&` ve satır sonunda bölünür. `N/A` gibi boş yerine yazılanlar bölmeden **önce** ayrılır. Hücrenin bütünü programda bir numaraysa bölünmez; parçalardan biri numaraya benzemiyorsa (`A/014`) hazır cevap "bölme"dir. Parçalar o yerin grubunda **aynı dosya satırında** boş olan sıralara yazılır (programdaki doluluğa bakılsaydı ikinci yükleme "aynı" çıkmazdı); sığmazsa hücrenin bütünü kendi yerinde kırmızı metin kalır. Dosya başına bir kez, örnekleri ve sayısıyla onaylanır.
-- **Isometric sütunu yoksa** hat numarası onun yerine geçer: `imports.<id>.stand_in: { "iso": "line" }`. Her hat için aynı numarayla isometric açılır, spool boş kalır. Yalnız sütun **hiç yoksa** ya da bütünüyle boşsa çalışır ve söylenir; tek tek boş hücre 0027 §3'e göre sorulur. **İkinci kez açmaz:**
-  - Aynı hatta, aynı weld no'lu görünen bir kaynak varsa satır "yeni" sayılmaz, `similar` ile gelir ve sorulur: "Programdakine yaz / Ayrı kaynak / Yazma". Birden çoksa yalnız "Yazma". Yoksa ISO-001 / SP-01 / W01 ile L-100 / W01 iki ayrı kaynak olur, adet ve inch-dia iki kat çıkardı.
-  - Programda hatla aynı numaralı, ama bu yolla açılmamış bir isometric varsa bir kez sorulur; cevapsız bağlanmaz.
+- **Isometric sütunu yoksa** hat numarası onun yerine geçer: `imports.<id>.stand_in: { "iso": "line" }`. Her hat için aynı numarayla isometric açılır, spool boş kalır. Yalnız sütun **hiç yoksa** ya da bütünüyle boşsa çalışır ve söylenir; tek tek boş hücre 0027 §3'e göre sorulur. Programda hatla aynı numaralı bir isometric zaten varsa ilk kullanımda bir kez sorulur, cevapsız bağlanmaz.
+
+**Aynı kaynak ikinci kez açılmaz: koruma iki yönlüdür** (208. karar). Bir firma önce isometric'siz, sonra isometric'li dosya yükler; ya da tersini yapar. Kural `stand_in` sözüyle geneldir, kodda isometric ya da weld adı geçmez: `stand_in` bir **yer tutan bağı** (`iso`) ve **yerine geçen bağı** (`line`) söyler.
+
+1. "Yeni" çıkacak **her** satır için, girişte `stand_in` tanımlıysa ve satırda yerine geçen bağ çözülmüşse, aynı yerine geçen bağı ve numaranın bağ olmayan parçalarını (weld no) taşıyan görünür kayıtlar aranır. O dosyada `stand_in` çalışıp çalışmadığına, sütunun dolu, boş ya da yarım olmasına bakılmaz.
+2. Aday bulunursa satır "yeni" değil **"zaten var"** grubuna düşer (`similar`, `why: "stand_in"`), işaretsizdir ve kendiliğinden yazılmaz.
+3. **Toplu onay** yalnız bire bir eşleşenler içindir: satırın tek adayı vardır, o adayı başka satır istemez ve adayın yer tutan bağının numarası yerine geçenin numarasıyla aynıdır (`foldKey`; yani isometric'i gerçekten hat numarasıdır). Tek soru: "412 kaynak zaten var, isometric'i eklensin mi?" Cevap grubu bütün olarak yazdırır ya da bırakır.
+4. **Ötekiler tek tek sorulur:** birden çok aday, bir adayı isteyen iki satır (aynı hatta ISO-001 / W01 ve ISO-002 / W01), ya da programdaki isometric'i gerçek olan kayıt (dosya isometric'siz gelmiştir). Seçenekler "Programdakine yaz / Ayrı kaynak / Yazma". Bir kayda iki satır yazılamaz.
+5. "Programdakine yaz" yer tutan bağı ve numaranın öteki parçalarını (isometric, spool) dosyadakiyle değiştirir. Kişi o alanları yazamıyorsa seçenek çizilmez (`canWrite`). Dosya isometric'siz ise yer tutan bağ **değiştirilmez**: gerçek isometric'in üstüne hat numarası yazılmaz.
+6. **Kaydın numarası değişir, kaydın kendisi değişmez.** Yazma olağan `update` yoludur (0019 §3, §4): kimlik aynı kalır, ona bağlı kayıtlar kimlikle bağlı olduğu için yerindedir, eski numara `record_key_history` içine girer, numarası ondan geçen kayıtlarınki aynı işlemde yeniden hesaplanır. Yükleme geri alınınca eski numara döner. İkinci bir anahtar değiştirme yolu yazılmaz.
+7. Eski düzendeki dosya sonra yeniden gelirse kayıt eski numarasıyla bulunur; `stand_in`den doğan değer o satırda fark **sayılmaz**, isometric geri çevrilmez.
+8. "Bu yolla açılmış" diye işaret tutulmaz; ölçüt 3. maddedeki numara eşitliğidir. Numarası hatla aynı gerçek isometric ayırt edilemez, sorulduğu için zararsızdır. Kaynağı kalmayan yer tutucu isometric silinmez, yükleme sonunda sayısıyla söylenir.
 
 ### 4a. Alana uymayan metin
 
@@ -110,12 +119,13 @@ Programda olmayan WPS ("WPS-09") ile tarih sütunundaki "K-014" motor için ayn�
 
 | Konu | Kural |
 | --- | --- |
-| Hangi alan | Dosya ve kalıpsız metin dışındaki her tür: tarih, sayı, seçim, evet / hayır, bağ (yerleriyle), `importable` alan. Numaranın parçası (`key`) ve firma (`party`) **olamaz**: numara kurulamaz, tekillik aranamaz; firma kaydı kimin göreceğini belirler |
+| Hangi alan | Dosya ve kalıpsız metin dışındaki her tür: tarih, sayı, seçim, evet / hayır, tek bağ, yerli bağ (yerleriyle), grubun alanı, `importable` alan. Tablo hücresi, bağın ek alanı, yersiz çoklu bağ ve grubun içindeki bağ metin **tutmaz**: hücre yazılmaz ve listelenir. Numaranın parçası (`key`) ve firma (`party`) **olamaz**: numara kurulamaz, tekillik aranamaz; firma kaydı kimin göreceğini belirler |
 | Neler metin olur | Okunamayan yazım, listede olmayan ya da kapatılmış seçenek, sınır dışı sayı (%400), bulunamayan bağ, birden çok adayda seçilmeyen bağ. Önce eşlemenin soruları gelir (tarih sırası, "Acc."), metin son çaredir |
 | Kim yazar | Yalnız yükleme yolu; hak alanın yazma hakkıdır. Hücre, form, toplu yama ve yapıştırma göndermeye kalkarsa `unknown_field` |
 | Dolu yer | Geçerli değeri metin **ezmez**: hücre "programdaki değer duruyor" diye listelenir. Başka metni ezmek "farklı"dır, onay ister |
 | Elle düzeltme | Yere değer yazan ya da onu boşaltan her yazma metni **aynı işlemde** kaldırır |
 | Zorunlu alan | Metin durdukça dolu sayılır, kaydın öteki hücreleri yazılabilir. Boşaltmak bugünkü gibi `required` alır |
+| Kırmızı ve sarı | Kırmızı (metin) orana ve sayıma girmez. **Sarı (§4c) girer:** değer geçerlidir, yalnız şüphelidir |
 | Oran, sayım, sıralama, kural, `carry` | Metni görmez, yer boştur. Metin yazmak kural tetiklemez; kural metnin üstüne yazmaz. Yerine değer yazılınca `update:<alan>` olağan biçimde çalışır |
 | Süzgeç | Değer süzgeçleri bulmaz; "boş" süzgeci bulur; yeni `has_text` süzgeci yalnız onları gösterir. Genel arama ilk halde bulmaz |
 | Yetki | Alan o satırda görünmüyorsa metin de, sayısı da görünmez |
@@ -124,11 +134,19 @@ Programda olmayan WPS ("WPS-09") ile tarih sütunundaki "K-014" motor için ayn�
 | Yer, sütun, seçenek kaldırma | "İçinde veri var" sayımı metni de sayar (`place-counts`, `filled-counts`) |
 | Uzunluk | En çok 200 harf, denetim harfleri atılır. Uzunu yazılmaz, listelenir |
 
+Beş kural daha; hepsi yerde değer ile metnin birlikte durmasını ya da metnin yanlış yere düşmesini önler:
+
+1. **Ön değer konmaz.** Yeni kayıtta metin yazılan yere ön değer (`preset`) ve kuralın değeri yazılmaz: okunamayan VT oranının yerine 100 yazılsaydı oran yanlış sayılırdı.
+2. **Yerde metin varsa geri alma değeri geri getirmez,** `changed` ile atlar (kişi WPS'i boşaltır, yükleme oraya metin yazar, kişi boşaltmayı geri alır). Metnin geri gelip gelmeyeceği **bağ planından sonra** sorulur; bağ planı atlandıysa metin de gelmez.
+3. **Metnin artık duramadığı alana** (türü değişmiş, numaraya girmiş, kalkmış) geri alma metin yazmaz, `invalid` ile atlar.
+4. **Metin yazılmış yer "bir kez yazılmış" sayılır.** `placesWritten` bugün yalnız `record_link` okur; `@text.<alan>` geçmişini de sorar. Yoksa yalnız metin taşıyan kaynakçı yeri kaldırılır, numarası başka yere verilir ve çöpten dönen kaydın metni yeni yerde görünürdü.
+5. **Yerde kişinin görmediği bir bağ varsa** metin yazılmaz; karşılaştırma ve parça bunu `kept` ile söyler, nedenini ayırmaz.
+
 **Sonradan bağlama hiçbir zaman kendiliğinden olmaz.** WPS listeye girilince:
 
 1. **Aynı dosya yeniden yüklenir:** karşılaştırma metni artık bulunan kayda çözer, "boşken dolacaklar" gibi işaretli gelir; birden çok uyan varsa kişi seçer.
 2. **Hücreden** tek tek seçilir.
-3. **"Tanımsızlar" listesinden toplu bağlama** (8-12): "WPS-09, ABC firması, 412 kaynak: Bağla". Satır alan, metin ve **kaynağın firmasına** göre ayrılır, çünkü aynı numaralı WPS iki firmada olabilir. Program adayı firmasıyla gösterir, kişi onaylar; yazan olağan toplu yazmadır (1.000'lik parçalar, `version`, kişinin kendi hakları) ve geri alınır.
+3. **"Yüklemeden kalanlar"ın "Tanımsız" bölümünden toplu bağlama** (8-12): "WPS-09, ABC firması, 412 kaynak: Bağla". Satır alan, metin ve **kaynağın firmasına** göre ayrılır, çünkü aynı numaralı WPS iki firmada olabilir. Program adayı firmasıyla gösterir, kişi onaylar; yazan olağan toplu yazmadır (1.000'lik parçalar, `version`, kişinin kendi hakları) ve geri alınır.
 
 Motorun kendiliğinden bağlaması yasaktır: taşeronun yazdığı metin başka firmanın belgesine bağlanır, `via` yolu o belgeyi ona açardı.
 
@@ -157,9 +175,9 @@ Sayı ve düz metin (heat no, çap, rapor no) tanınmaz: her sütuna benzerler. 
 - Bir sütunun yarısından çoğu uymuyorsa sorun hücrede değil eşlemededir: öneri yerine "Eşlemeyi düzelt" gösterilir.
 - Onaylanmayan ya da yeri bulunmayan değer yerinde kırmızı metin olur (§4a).
 - Onaylanan taşıma karşılaştırmada "taşındı" işaretiyle görünür, yüklemeyle birlikte geri alınır.
-- Cevap eşlemede saklanır (§6, `fixes`): sonraki yüklemede adım **yine açılır**, önceki cevap seçili gelir ve yeni satır sayısı yazar.
+- Cevap eşlemede saklanır (§6, `fixes`): sonraki yüklemede adım **yine açılır**, önceki cevap yanında yazar ("Geçen sefer: Taşı") ama **seçili gelmez**: geçen ay 1 satır için verilen cevap bu ay 500 satır için onay sayılmaz (201. karar).
 
-**Tek biçim.** `FixProposal` (sözleşme §4) taşımaları, satır aralıklarını, örnekleri ve kaynağını (`rule`, `suggested`) taşır. 5. aşamada yapay zekâ aynı biçimi doldurur; kim üretirse üretsin aynı denetimden (`FixCheck`) geçer ve aynı ekranda onaylanır.
+**Tek biçim.** `FixProposal` (sözleşme §4) taşımaları, satır aralıklarını, örnekleri ve kaynağını (`rule`, `suggested`) taşır. 5. aşamada yapay zekâ aynı biçimi doldurur; kim üretirse üretsin aynı denetimden (`FixCheck`; eşlemeyi de alır, çünkü hangi sütunun numara, firma ya da dolu hedef olduğunu o söyler) geçer ve aynı ekranda onaylanır.
 
 **Yanlış öneri riski.** Dolu ve sütununa uyan yanlış değer (weld date sütununda VT tarihi) hiç yakalanmaz; onu §4c ya da kişi görür. Karışık bir örüntüde birkaç satır gerçekten başka anlama gelebilir: öneri örneklerin yanında bütün satırları açabilir. Üçüncü güvence geri almadır. Değer örüntüsünden öğrenme (heat no) ilk halde yoktur (bekleme listesi).
 
@@ -170,7 +188,7 @@ Yazılır, hücrede sarı işaret durur ve "Kontrol edin" listesine girer (203. 
 - `happened: true` olan tarih bugünden sonraysa. Bugün yalnız yazarken uyarır, artık okurken de işaretlenir.
 - `rules` içindeki `check` kuralı: `on` yalnız `create` ve `update` taşır, `else` `"warn"`dır, koşulu **aynı kaydın olağan alanları** ile sabitlerdir. Paket üç kural ekler: VT tarihi weld date'ten önce olamaz; weld date fit-up date'ten önce olamaz; çap 0 ile 60 inch arasındadır. `when` alanların dolu olmasını ister, boş alan şüphe değildir. Sözü kuralın `message` etiketidir.
 
-İşaret **saklanmaz, okurken hesaplanır** (kural 10): değer düzelince kendiliğinden kalkar, elle girilen değerde de görünür. Liste ile süzgeç aynı koşulun SQL halidir; `condition-sql.ts` bugün yalnız sabitle karşılaştırır, aynı kaydın alanıyla ve bugünle karşılaştırma eklenir. İşaret, koşulun sorduğu **bütün** alanları o satırda gören kişiye çizilir. Hiçbir yazmayı durdurmaz; `block` kurallarını çalıştırmak bu işte yoktur. Kurulu projede yalnız gelecekteki tarih işaretlenir.
+İşaret **saklanmaz, okurken hesaplanır** (kural 10): değer düzelince kendiliğinden kalkar, elle girilen değerde de görünür. Liste ile süzgeç aynı koşulun SQL halidir; `condition-sql.ts` bugün yalnız sabitle karşılaştırır, aynı kaydın alanıyla ve bugünle karşılaştırma eklenir. İşaret, koşulun sorduğu **bütün** alanları o satırda gören kişiye çizilir. "Doğru, işareti kaldır" (taslak 9) onayı saklamayı gerektirir: neyin saklandığı (kayıt, kural ve onaylanan değerler; değer değişince işaret döner) 8-11'in tasarımında yazılır ve göçü o parçadadır. Hiçbir yazmayı durdurmaz; `block` kurallarını çalıştırmak bu işte yoktur. Kurulu projede yalnız gelecekteki tarih işaretlenir.
 
 ### 5. Toplanan alanın yüklenmiş değeri
 
@@ -222,7 +240,10 @@ Numara alanı toplanan türün anahtarını, tarih alanı `order_by` alanını o
 - Bağ ve firma eşlemesi (`WPS-01` şu belge, "ABC BORU LTD." şu taraf) `values` içinde kimlikle durur; kullanılırken hedef kişiye yeniden sorulur, görünmüyorsa cevapsız sayılır.
 - **5. aşamadaki yapay zekâ aynı belgeyi `origin: "suggested"` ile doldurur.** Böyle satır kişi onaylamadan eşleme sayılmaz. Bugün `origin` değerleri `person` ve `name`dir (tam aynı ad); yapay zekâ bu işte yazılmaz.
 - **Tanıma:** `header_hash`, katlanmış başlıkların (grup, ad) **sırasız** özetidir; yeri değişen, dosyada **bir kez geçen** sütun dosyayı değiştirmez. Eşitse ve yinelenen başlık sorusu yoksa eşleme sayfası atlanır. Değilse başlıklarının en az onda sekizi tutan eşleme dolu gelir, **yalnız yeni ya da değişen sütun ve yazım** sorulur. Hiçbiri tutmuyorsa sözlük önerir. Aynı başlıklı birden çok eşleme varsa program seçmez, sorar.
-- **Yinelenen başlık** ("Report No", "Date", "Result" her yöntemde): kimliğine soldaki ve sağdaki komşu başlıklar girer (`left`, `right`). Yinelenenlerin sayısı, birbirine göre sırası ya da bir komşusu değiştiyse **o adı taşıyan bütün sütunlar yeniden sorulur**, eski cevap uygulanmaz. Yoksa RT ile UT bloğu yer değiştirince UT sonucu sessizce RT'ye yazılırdı.
+- **Yinelenen başlık** ("Report No", "Date", "Result" her yöntemde; 207. karar). Kural: ayırt edilebiliyorsa sorulmaz, edilemiyorsa **yinelenen adı taşıyan sütunların hepsi** tek ekranda, ilk üç değeriyle onaylatılır; hiçbiri sessizce eşlenmez.
+  - **Kimlik:** önce grup başlığı: (grup, ad) çifti dosyada bir kez geçiyorsa sütun yinelenen sayılmaz. Değilse solunda ve sağında dosyada **bir kez geçen** en yakın başlık ile ona uzaklığı (`left`, `left_gap`, `right`, `right_gap`). Bitişik komşu yetmez: bloğun ortasındaki sütunun komşuları her blokta aynıdır.
+  - **Ne zaman sorulur:** (a) dosyadaki **herhangi bir** yinelenen adın sayısı ya da kimliği saklanandan farklıysa, yinelenen adların hepsi; (b) iki sütunun solundaki ve sağındaki bir kez geçen başlık aynıysa (aynı ad iki ortak başlık arasında birden çok geçiyorsa) başlık onları ayıramaz: **her yüklemede**, başlık satırı bayt bayt aynı olsa da.
+  - Önceki cevap yanında yazar, seçili gelmez. Onaylanana kadar karşılaştırma açılmaz.
 - **Kapalı alan:** eşleme okunurken kişiye kapalı yollar (`isShown`) süzülür, kaydederken görmediği satırlar korunur.
 - İki firmanın düzeni iki ayrı satırdır; hangisinin kullanıldığı karşılaştırmanın üstünde yazar, yanında "Eşlemeyi düzelt" durur.
 - **Cevap yalnız verildiği soruya cevaptır** (0027 §5): `seen` içindeki kanıt tutmuyorsa yeniden sorulur. Kalkmış alan ya da adı değişmiş yer (`place`) de yeniden sorulur; sunucu ayrıca `place_renamed` ile korur.
@@ -238,8 +259,19 @@ Numara alanı toplanan türün anahtarını, tarih alanı `order_by` alanını o
   | `importable`, kişi `editable_by` rolünde değil (NDT; 196. karar) | Öneri | Yazılmaz, "ana firmanın değeri duruyor" diye listelenir |
   | `replace_by: [roller]`, kişi o rollerde değil (VT tarihi, rapor no, sonucu; 205. karar) | Doğrudan yazılır | Öneri |
 
-  Yeri uymayan metin tutuyorsa boş sayılır. `replace_by` yalnız **yükleme** yolunda sorulur; tabloda elle yazma bugünkü gibi kalır (bekleme listesi). 8-9'a kadar NDT sütunları taşerona gridir, dolu VT hücresi `locked` sayılır.
-- **Öneri** kayda yazılmaz, `import_proposal` satırı olur (göç `import_proposal`): `run_id`, `record_id`, `path`, `before`, `value`, `status` (`open`, `accepted`, `rejected`, `withdrawn`), `decided_by`, `decided_at`. Yalnız geçerli değer öneri olur; okunamayan yazı "sorunlu" listesindedir.
+  Yeri uymayan metin tutuyorsa boş sayılır.
+- **`replace_by` her yazma yolunda sorulur** (209. karar): yükleme, hücre, form, kart, toplu yama ve yapıştırma. Dolu değeri değiştirmek gibi **boşaltmak** da onay ister. Değeri aynı bırakan yazma sorulmaz. Kişinin kendi yazdığını, araya başka değişiklik girmeden geri alması (Ctrl+Z) onay istemez: hücre onun yazmasından önceki haline döner.
+- **Hangi parçada, o güne kadar ne olur:**
+
+  | Parça | Ne getirir |
+  | --- | --- |
+  | 8-2 | Şemada `replace_by`, pakette VT alanları. Yalnız yeni kurulan projede vardır; kurulu projede kural da onay da yoktur |
+  | 8-1f | **Kapı.** Yazıcı, kilitli satırın bugünkü değerini görünce sorar (`access/replace.ts`; çağıran `write/open-rows.ts`): dolu, farklı ve kişi o rollerde değilse alan `field_read_only` alır. Tek kapıdır; tablo ile yükleme parçası aynı yazıcıdan geçtiği için ikisi birden kapanır. 8-1b ayrıca sormaz |
+  | 8-1c | Karşılaştırma aynı işlevi sorar ve hücreyi `locked` verir: yükleme ekranında gridir, "ana firmanın onayı gerekir, şimdilik yazılmaz" diye sayılır; satırın öteki hücreleri yazılır |
+  | 8-9 | **Onay yolu.** Kapıda kalan değer reddedilmek yerine öneri olur: yüklemede ve tabloda. Tabloda hücre eski değeriyle durur, yanında "onay bekliyor" yazar |
+
+  Yani 8-1f'den 8-9'a kadar taşeron dolu VT sonucunu **hiçbir yoldan** değiştiremez; boş olanı yazar. Onaysız değişiklik hiçbir ara halde mümkün değildir: 8-1e, 8-1f birleşmeden birleşmez. NDT sütunları da 8-9'a kadar taşerona gridir.
+- **Öneri** kayda yazılmaz, `value_proposal` satırı olur (göç `value_proposal`): `run_id` (tabloda elle yazılandan doğduysa boş), `record_id`, `path`, `before`, `value`, `status` (`open`, `accepted`, `rejected`, `withdrawn`), `decided_by`, `decided_at`. Yalnız geçerli değer öneri olur; okunamayan yazı "sorunlu" listesindedir.
 - **"Boş mu" sorusundan önce** alanın o satırda taşerona görünüp görünmediği sorulur; görünmüyorsa cevap olmayan alanınkidir.
 - **Onaylayan,** alanın `editable_by` (NDT) ya da `replace_by` (VT) rollerinden birini **o kaydı kapsayan ve `update` veren** izin satırında taşır: `checkUpdate` olağan yazmadaki gibi sorulur, kaydı yalnız bir bağdan görmek yetmez. Weld log'daki "Onay bekleyen sonuçlar (24)" listesinde eski ve yeni değeri görür, hepsini ya da seçtiklerini onaylar ya da reddeder. Bugünkü değer `before` ile aynı değilse yazılmaz, söylenir. Onay olağan bir işlemdir ve geri alınır.
 - Geri alınan yüklemenin açık önerileri `withdrawn` olur. Taşeron yalnız kendi önerilerinin durumunu görür.
@@ -277,43 +309,44 @@ Pencere klavyeyle gezilir; adım değişince odak başlığa gider, kapanınca d
 
 **"Son işlemler"** (0029 §6) ilk yazan ekranla aynı anda gelir: sol menünün altında, yalnız toplu işlemler (yükleme, toplu değişiklik, kural uygulaması, geri almaları). Satırda kim, ne zaman, dosya adı, sayılar, durum, "Sürdür", "Böyle bırak" ve "Geri al".
 
-**Onaylı altı taslakta olmayan ekranlar.** Hepsinin **taslağı gösterilecek**; parçası, proje sahibi onaylamadan birleşmez.
+**Onaylı dokuz taslak:** altı yükleme ekranı; düzeltme önerileri (7), kırmızı ve sarı hücre (8), "Yüklemeden kalanlar" (9). 31 Aralık 2026'da "böyle kodla" dendi; iki düzeltmeyle: "oranlara ve sayımlara girmez" sözü yalnız kırmızı bölümlerin (Tanımsız, Sütununa uymayan) altında yazar, sarılar girer; şerit tablonun hemen üstünde durur.
 
 | Ekran | Ne gösterir | Parça |
 | --- | --- | --- |
 | Kırmızı hücre | Dosyadaki yazı, kırmızı zemin, önünde ünlem simgesi; ipucunda ve ekran okuyucuda "tanımsız ya da size açık değil" ya da "bu sütuna uymuyor". Kartta da öyle | 8-1g |
-| "Tanımsızlar" ve "Uymayanlar" | Yükleme sonunda ve tablonun üstünde sayılarıyla iki liste: alan, yazı, firma, kaç kayıt. Satıra basınca tablo ona süzülür | 8-1g |
+| "Yüklemeden kalanlar" | Tablonun **hemen üstündeki** şeritten ve yükleme sonundan açılır: "Tanımsız", "Sütununa uymayan", "Kontrol edin" (8-11 doldurur). Alan, yazı, firma, kaç kayıt, "Göster" (tablo ona süzülür), "Excel olarak indir" (8-6) | 8-1g |
 | "Düzeltme önerileri" | §4b: öneri başına örnek satırlar, "Taşı", "Olduğu yerde kalsın", gerekiyorsa "Nereye?" | 8-10 |
-| Sarı hücre ve "Kontrol edin" | Değerin yanında üçgen simge, ipucunda kuralın sözü; aynı biçimde liste | 8-11 |
-| Toplu bağlama | "Tanımsızlar"da "Bağla": aday kayıt, firması, kaç kaynak | 8-12 |
-| "Daha önce silinmiş" grubu, "Böyle bırak", onay bekleyenler | §2, §3, §7 | 8-1e, 8-9 |
+| Sarı hücre ve "Kontrol edin" | Değerin yanında üçgen simge, ipucunda kuralın sözü; aynı biçimde liste. Onaylı taslakta satırın "Doğru, işareti kaldır" düğmesi vardır (§4c) | 8-11 |
+| Toplu bağlama | "Tanımsız" bölümünde "28 hücreyi bağla": aday kayıt, firması, kaç kaynak. "Welder olarak aç" 8-4'ün açma yolunu, "Var olanı seç" bunu çağırır | 8-12 |
+| "Daha önce silinmiş" ve "zaten var" grupları, "Böyle bırak" | §2, §3, §4 | 8-1e |
+| "Onay bekleyen sonuçlar" listesi ve hücredeki "onay bekliyor" | §7. **Taslağı yok:** 8-9'dan önce gösterilir | 8-9 |
 
 **Renk tek işaret değildir:** kırmızı ile sarı ayrı simge ve ayrı söz taşır, karşıtlık en az 4,5'tir, simge klavyeyle odaklanan hücrede okunur. Bir hücre iki işaret taşımaz: metin duran yerde değer yoktur.
 
 ## Parçalar
 
-Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir.
+Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir. Dalga 1'in dosya sahipliği sözleşmenin §7'sinde kesindir.
 
 | Parça | Ne getirir | Dosyalar | Bekler | Denetim |
 | --- | --- | --- | --- | --- |
-| **8-1s** Sözleşme | Tipler, sınırlar, kodlar, boş rota kaydı | Sözleşme §1 | Yok | Tasarımla birlikte |
+| **8-1s** Sözleşme | Tipler, sınırlar, kodlar, metnin saf işlevleri, istemci şemaları, boş rota kaydı | Sözleşme §1 | Yok | Tasarımla birlikte |
 | **8-1a** Okuyucu | Worker'da `.xlsx` okuma, sınırlar, ret nedenleri | `apps/web/src/import/read/` | Yok (yazılıyor) | Kod, bir |
-| **8-1b** Yazma hattı | Göç `import`, aç, parça, sürdürme, bırakma, parçalı geri alma | `db/`, `records/import/{run,write,undo}*`, `write/operation.ts`, `undo/{undo-operation,since,changes}.ts`, `apps/api/src/imports/{run,undo}*`, `bench/import/` | 8-1s | Kod |
+| **8-1b** Yazma hattı | Göç `import`, aç, parça, sürdürme, bırakma, parçalı geri alma | `db/`, `records/import/{run,write,undo}*`, `write/operation.ts`, `undo/{undo-operation,since,changes}.ts`, `access/import-rights.ts`, `apps/api/src/imports/{run,undo}*`, `bench/import/` | 8-1s | Kod |
 | **8-1c** Karşılaştırma | Karşılaştırma rotası | `records/import/compare*`, `apps/api/src/imports/compare*` | 8-1s | Kod, bir |
 | **8-1d** Son işlemler | Liste ekranı, rota 12'nin eki; `operation-*` dosyalarının **tek sahibi** | `libs/engine/src/access/operation-*`, `apps/web/src/operations/` | 8-1s | Ekran, tek |
-| **8-1f** Uymayan metin, çekirdek | §4a'nın sunucusu; göç `text_change` | `records/{model,read}/`, `records/write/` (`operation.ts` dışında), `undo/{plan-fields,fits,rights}.ts`, `access/change-filter.ts`, `apps/api/src/records/texts*` | 8-1s | Kod (kayıt çekirdeği, göç) |
+| **8-1f** Uymayan metin, çekirdek; dolu değerin kapısı | §4a'nın sunucusu, §7'nin kapısı; göç `text_change` | `records/{model,read}/`, `records/write/` (`operation.ts` dışında), `undo/` (8-1b'ninkiler dışında), `access/{change-filter,past-fields,replace}.ts`, `apps/api/src/records/{texts*,write-outcomes.ts}` | 8-1s | Kod (kayıt çekirdeği, göç) |
 | **8-2** Paket ve şema | `importable`, `replace_by`, `open`, `stand_in`, iki doğrulayıcı, paketler, roller, süzgeçler, üç `check` kuralı, `docs/03` | `schema/`, `libs/definition/`, `tools/`, `packages/`, `tables/field-places.ts` | 8-1s | Kod, bir (yetki) |
-| **8-1e** Ekran | **İlk denenen hal:** dosya seç, eşle, karşılaştır, var olan bağlarla ekle ve güncelle, geri al, sürdür. Uymayan ve tanımsız hücre bu halde listelenir, yazılmaz (zorunlu alandaysa satırı da) | `apps/web/src/import/` (`read/` dışında), `api/imports-client.ts` | 8-1a ile 8-1d | Ekran, tek |
-| **8-11** Kontrol edin | §4c: sarı işaret, süzgeç, liste. Taslak | `records/read/{doubts,condition-sql,read-records}.ts`, `apps/web/src/grid/marks/` | 8-1f, 8-2 | Kod, bir |
-| **8-1g** Uymayan metnin ekranı | Yükleme metinleri yazar; kırmızı hücre, iki liste. Taslak | `apps/web/src/{grid/marks,card,texts,import/texts}/` | 8-1e, 8-1f, 8-11 | Ekran, tek |
+| **8-1e** Ekran | **İlk denenen hal:** dosya seç, eşle, karşılaştır, var olan bağlarla ekle ve güncelle, geri al, sürdür. Uymayan ve tanımsız hücre bu halde listelenir, yazılmaz (zorunlu alandaysa satırı da) | `apps/web/src/import/` (`read/` dışında), `api/imports-client.ts` | 8-1a ile 8-1d, 8-1f | Ekran, tek |
+| **8-11** Kontrol edin | §4c: sarı işaret, süzgeç, liste, "Doğru, işareti kaldır" | `records/read/{doubts,condition-sql,read-records}.ts`, `apps/web/src/grid/marks/` | 8-1f, 8-2 | Kod, bir |
+| **8-1g** Uymayan metnin ekranı | Yükleme metinleri yazar; kırmızı hücre, "Yüklemeden kalanlar" | `apps/web/src/{grid/marks,card,texts,import/texts}/` | 8-1e, 8-1f, 8-11 | Ekran, tek |
 | **8-3** NDT sonuçları | §5 | `records/{model,read,undo}`, `access/readiness.ts` | 8-2, 8-1e, 8-11 | Kod, bir |
 | **8-4** Olmayanları açma | §4; göç `party_close` | `import/open*` (üç katmanda), `apps/api/src/people/` | 8-2, 8-1e | Kod, bir (yetki, göç) |
 | **8-5** Saklanan eşleme | §6 | `import/mapping*` (üç katmanda) | 8-1e | Kod, bir |
 | **8-6** Sorunlu satırlar dosyası | Özgün satır ve "Neden" sütunu; tarayıcıda, Worker'da (`write-excel-file`) | `apps/web/src/import/problems/` | 8-1e | Yok |
-| **8-10** Düzeltme önerileri | §4b. Taslak | `apps/web/src/import/fix/` | 8-1e | Ekran, tek |
+| **8-10** Düzeltme önerileri | §4b | `apps/web/src/import/fix/` | 8-1e | Ekran, tek |
 | **8-7** Öteki listeler | Welder, WPS, PQR, isometric, spool, line, `insert` girişleri; WPS sahibi bir kez; sayaç | `packages/`, `records/import/numbers*`, `import/owner*` | 8-4 | Kod, bir |
-| **8-9** Taşeronun önerileri | §7; göç `import_proposal`. Taslak | `import/proposals*` (üç katmanda) | 8-3 | Kod, bir (yetki, göç) |
-| **8-12** Toplu bağlama | §4a, üçüncü yol. Taslak | `records/import/bind*`, `apps/web/src/texts/bind/` | 8-1g | Kod, bir (yetki) |
+| **8-9** Taşeronun önerileri | §7, yüklemede ve tabloda; göç `value_proposal`. Taslak | `records/proposals/` (üç katmanda), `apps/web/src/grid/write/` | 8-3 | Kod, bir (yetki, göç) |
+| **8-12** Toplu bağlama | §4a, üçüncü yol | `records/import/bind*`, `apps/web/src/texts/bind/` | 8-1g | Kod, bir (yetki) |
 | **8-8** Tek dosyayla kurulum | 30.000 ve 100.000 satırlık uçtan uca deneme ve ölçüm | `e2e/`, `bench/import/` | 8-1g, 8-3 ile 8-6 | Yok |
 | **6-6** Dışa aktarma; **8b** Yeni sütun açma | `docs/05`; kendi tarifleri yazılır. 6-6 uymayan metni de taşır | Kendi tariflerinde | 8-5 | Kendi tariflerinde |
 
@@ -326,12 +359,12 @@ Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir.
 | 4 | 8-7, 8-9, 8-12 (üç) |
 | 5 | 8-8, sonra 6-6 ve 8b |
 
-- 8-1b, 8-1f'yi beklemez: `texts` taşıyan satırı `not_supported` ile reddeder, ikinci birleşen PR bağlar.
+- 8-1b, 8-1f'yi beklemez: `texts` taşıyan satırı `not_supported` ile reddeder, ikinci birleşen PR bağlar. `replace_by` için de öyledir: 8-2 birleşene kadar 8-1c ile 8-1f onu uydurma tanımla sınar.
 - Göç getiren iki parça aynı dalgadaysa (8-1b, 8-1f) numarayı birleşme sırası verir. 8-2 ile 8-1f aynı dosyaya değmez: uymayan metin şemaya söz eklemez.
 - Hızlı kurulum 8-1g, 8-3, 8-4 ve 8-5 ile tamamlanır; 8-1e, bağları hazır olan projede (deneme projesi) işe yarar.
 - **Gerçek proje:** karar 0025, K-1 ile K-3'ün ilk gerçek projeden önce bitmesini ister ve bugün yazılmamıştır. Bu kararda değişmez.
 
-**8-2'nin doğrulayıcı kuralları** (iki doğrulayıcıda aynı): `open` elemanı türün kendi bağıdır, girişte eşlenmiştir, döngü yoktur; `stand_in` anahtarı ve değeri bağdır, anahtarın hedefi `open` içindedir, iki hedefin numarası tek parçalı metindir; `replace_by` bilinen rollerdir, boş değildir, `importable` ile birlikte yazılmaz.
+**8-2'nin doğrulayıcı kuralları** (iki doğrulayıcıda aynı): `open` elemanı türün kendi bağıdır, girişte eşlenmiştir, döngü yoktur; `stand_in` anahtarı ve değeri bağdır, anahtar numaranın parçasıdır, değer türün alanıdır; anahtarın hedefi `open` içindedir, iki hedefin numarası tek parçalı metindir; `replace_by` bilinen rollerdir, boş değildir, `importable` ile birlikte yazılmaz.
 
 ## Kabul ölçütleri
 
@@ -361,28 +394,38 @@ Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir.
 - [ ] **X24** Rapor nosuz ya da tarihsiz sonuç "Raporu eksik"te, ret "Yüklenen retler"de listelenir. (8-3)
 - [ ] **X25** Olmayan line, isometric, spool ve kaynakçı tek onayla açılır, geri almayla gider; hakkın yetmediği tür rolüyle söylenir, ötekiler açılır. Birden çok firmada geçen kaynakçı numarası ve benzeyen numara sorulur. (8-4)
 - [ ] **X26** Firma yalnız türü seçilerek ve yetkili kişice açılır; geri almada ve hiç yazılmadan bırakılan yüklemede kullanılmayanı kapanır, yeniden yüklemede açılır; §4'te sayılan yerlerden herhangi birinde geçen firma kapanmaz. (8-4)
-- [ ] **X27** Birden çok kaynakçılı hücre onayla bölünür; `N/A` ve `A/014` bölünmez, sığmayan metin kalır. Isometric'siz dosya hat numarasıyla açılır; aynı hatta aynı weld no varsa ikinci kaynak **sorulmadan açılmaz**, hatla aynı numaralı gerçek isometric'e sorulmadan bağlanmaz. (8-4)
-- [ ] **X28** Tanınan dosyada, bir kez geçen sütunları yer değiştirse de, doğrudan sıradaki adım açılır; yeni sütunda ve yeni yazımda yalnız o sorulur; iki düzen yan yana yaşar. Yinelenen başlıkta RT ile UT bloğu yer değiştirince ve başa PT bloğu eklenince o sütunlar yeniden sorulur, hiçbir değer yanlış sütuna yazılmaz. (8-5)
+- [ ] **X27** Birden çok kaynakçılı hücre onayla bölünür; `N/A` ve `A/014` bölünmez, sığmayan metin kalır. Isometric'siz dosya hat numarasıyla açılır; aynı hatta aynı weld no varsa ikinci kaynak **sorulmadan açılmaz**, hatla aynı numaralı gerçek isometric'e sorulmadan bağlanmaz. İki yön de sınanır: önce isometric'siz sonra isometric'li dosya; önce isometric'li sonra isometric'siz; sütunun yarısı dolu. Bire bir eşleşenler tek onayla yazılır; iki aday ve bir adayı isteyen iki satır tek tek sorulur. Onaydan sonra kayıt sayısı aynıdır, kimlik, bağlar ve geçmiş durur, eski numarayla arama kaydı bulur, geri alma eski numarayı döndürür, isometric'siz dosya yeniden gelince isometric geri çevrilmez. Aynı kural uydurma tür adlarıyla da geçer. (8-1c karşılaştırma, 8-4)
+- [ ] **X28** Tanınan dosyada, bir kez geçen sütunları yer değiştirse de, doğrudan sıradaki adım açılır; yeni sütunda ve yeni yazımda yalnız o sorulur; iki düzen yan yana yaşar. Yinelenen başlıkta hiçbir değer yanlış sütuna yazılmaz (8-5). Her satırda yinelenen adların **hepsi** sorulur, sonuncular dışında:
+
+  | Eski dosya, yeni dosya | Beklenen |
+  | --- | --- |
+  | A. `RT Request, Report No, Date, Result, UT Request, Report No, Date, Result`; bloklar yer değiştirir | Report No, Date ve Result sorulur (Date de) |
+  | B. Bloklar arasında bir kez geçen sütun yok; yer değiştirir, başlık satırı bayt bayt aynıdır | Üçü de sorulur |
+  | C. A'nın başına PT bloğu eklenir | Sorulur |
+  | D. Ayırıcısız; PT eklenir, UT kalkar, başlık satırı aynıdır | Üçü de sorulur |
+  | E. A'nın aynısı yeniden gelir | Sorulmaz |
+  | F. İki katlı başlık, grup adları (`RT`, `UT`) bir kez geçer; bloklar yer değiştirir | Sorulmaz, değerler doğru yere gider |
 - [ ] **X29** Taşeron başka tarafın eşlemesini göremez, kimliğini bilse de okuyamaz; ortak eşlemede kişiye kapalı alanın yolu ve yazımı yoktur, o kişinin kaydı onları silmez. `suggested` satır onaysız kullanılmaz. (8-5)
 - [ ] **X30** "Tabloyu düzenle" ile eklenen sütun ve kaynakçı yeri hedeflerdedir; adı değişen yer yeniden sorulur. (8-5)
 - [ ] **X31** Sorunlu satırlar dosyası özgün hücreleri ve nedeni taşır; `=` ile başlayan metin formül olmaz. (8-6)
 - [ ] **X32** WPS listesinde sahip bir kez seçilir, ana yükleniciye çevrilen satırlar sayılıp onay ister; aynı numaralı iki WPS'te kişi seçer; yüklenen en büyük numaradan sonra yeni kayıt numara alır. (8-7)
 - [ ] **X33** 30.000 satır, yalnız kod listeleri ve firmaları olan projeye tek dosyayla, proje yöneticisi ve kaynak mühendisi rolüyle yüklenir; sayılar tutar. 100.000 satır ve 100 sütun ölçülür; başkaları bu sırada yazar. (8-8)
-- [ ] **X34** Taşeronun NDT değeri onaysız kayda girmez, dolu alana öneri olmaz. VT'de boş hücre doğrudan yazılır, dolu sonucun değişmesi onay bekler. Onay ve ret çalışır; kapsam dışı ya da yalnız bağdan gören onaylayamaz; arada değişen değerin üstüne yazılmaz; başka taşeron öneriyi görmez; tablo yalıtım ve kalıcı temizlik testindedir. (8-9)
-- [ ] **X35** Sözleşmenin tipleri iki yanda derlenir; gövde sınırları yeni yollarda sınanır; `rolePathOf` bugünkü bütün yollarda bugünkü cevabı verir. (8-1s)
+- [ ] **X34** Taşeronun NDT değeri onaysız kayda girmez, dolu alana öneri olmaz. VT'de boş hücre doğrudan yazılır, dolu sonucun değişmesi **dosyayla da tabloda elle de** onay bekler. Onay ve ret çalışır; kapsam dışı ya da yalnız bağdan gören onaylayamaz; arada değişen değerin üstüne yazılmaz; başka taşeron öneriyi görmez; tablo yalıtım ve kalıcı temizlik testindedir. (8-9)
+- [ ] **X35** Sözleşmenin tipleri iki yanda aynıdır (tip testi); gövde sınırları yeni yollarda sınanır; `rolePathOf` bugünkü bütün yollarda bugünkü cevabı verir; metnin saf işlevleri hangi alanın metin tutabildiğini uydurma türlerle söyler. (8-1s)
 - [ ] **X36** Kullanılabilir `imports` girişi olmayan türde düğme yoktur; `mode: "update"` girişinde `create` satırı sunucuda da reddedilir; iki girişli görünümde §1'in seçimi yapılır. (8-1b, 8-1e)
 - [ ] **X37** Silinmiş kaydın satırı ayrı grupta ve işaretsiz gelir; yüklemenin geri alınmasıyla silinen kayıt "yeni"dir; çöpü görmeyene fark sezdirilmez. (8-1c, 8-1e)
-- [ ] **X38** Tanımsız WPS'li ve tarihinde "K-014" yazan satır yazılır, metin okunur; tanınmayan weld type'lı yeni kaynak açılır ve öteki hücreleri elle yazılabilir; geçerli değer metinle ezilmez; yerde değer ile metin hiçbir yazmadan sonra birlikte durmaz (rastgele işlem dizileriyle). (8-1f)
-- [ ] **X39** Metin orana, sayıma, sıralamaya, kurala, `carry`ye girmez; "boş" ve `has_text` süzgeçleri bulur; yer ve sütun kaldırma sayımı onu sayar. Yalnız yükleme yolu yazar. (8-1f)
-- [ ] **X40** Metnin yazılması, elle düzeltilmesi ve ikisinin geri alınması geçmişte görünür ve veriyi öncekine döndürür; araya değer girmişse metin geri gelmez. Alanı görmeyen kişi metni, sayısını ve geçmişini görmez. (8-1f)
+- [ ] **X38** Tanımsız WPS'li ve tarihinde "K-014" yazan satır yazılır, metin okunur; tanınmayan weld type'lı yeni kaynak açılır ve öteki hücreleri elle yazılabilir; geçerli değer metinle ezilmez; yerde değer ile metin hiçbir yazmadan sonra birlikte durmaz (rastgele işlem dizileriyle); metin yazılan yere ön değer konmaz. (8-1f)
+- [ ] **X39** Metin orana, sayıma, sıralamaya, kurala, `carry`ye girmez; "boş" ve `has_text` süzgeçleri bulur; yer ve sütun kaldırma sayımı onu sayar; yalnız metin yazılmış yer "yazılmış" sayılır (`placesWritten`). Yalnız yükleme yolu yazar. (8-1f)
+- [ ] **X40** Metnin yazılması, elle düzeltilmesi ve ikisinin geri alınması geçmişte görünür ve veriyi öncekine döndürür; araya değer girmişse metin, araya metin girmişse değer geri gelmez; metin tutamayan alana dönmez. Alanı görmeyen kişi metni, sayısını ve geçmişini görmez. (8-1f)
 - [ ] **X41** Görünmeyen WPS ile olmayan WPS taşerona bayt bayt aynı cevabı verir; WPS sonradan açılınca hiçbir hücre kendiliğinden değişmez. (8-1c, 8-1f)
 - [ ] **X42** Kırmızı ve sarı hücre renksiz ekranda ve ekran okuyucuda ayırt edilir; iki listenin sayısı veri tabanıyla tutar, satırı tabloyu süzer. İsometric, spool ve firması açılmayan satır yazılmaz ve söylenir. (8-1g)
-- [ ] **X43** Kayan blok, yer değiştirmiş iki sütun ve tek taşıma tek öneride toplanır. Onaysız değer taşınmaz, dolu hedef ezilmez, iki yere uyan tarihte yer sorulur, numara sütunları ve firma hiç önerilmez. Bütün satırları kötü olan sütunda eşleme sorulur. (8-10)
+- [ ] **X43** Kayan blok, yer değiştirmiş iki sütun ve tek taşıma tek öneride toplanır. Onaysız değer taşınmaz, dolu hedef ezilmez, iki yere uyan tarihte yer sorulur, numara sütunları ve firma hiç önerilmez. Bütün satırları kötü olan sütunda eşleme sorulur. Önceki cevap yazar, seçili gelmez. (8-10)
 - [ ] **X44** Elle yazılmış bir `suggested` öneri aynı ekrandan, aynı denetimden geçer; kurala uymayanı gösterilmez. (8-10)
-- [ ] **X45** Fit-up'tan önceki weld date, gelecekteki tarih ve 600 inch çap yazılır, işaretlenir, listelenir; düzelince işaret kalkar. Bellekteki ve SQL'deki cevap rastgele kayıtlarda aynıdır; koşulun bir alanını görmeyene işaret çizilmez. (8-11)
+- [ ] **X45** Fit-up'tan önceki weld date, gelecekteki tarih ve 600 inch çap yazılır, işaretlenir, listelenir; düzelince işaret kalkar. "Doğru, işareti kaldır" işareti kaldırır, değer değişince işaret döner. Bellekteki ve SQL'deki cevap rastgele kayıtlarda aynıdır; koşulun bir alanını görmeyene işaret çizilmez. (8-11)
 - [ ] **X46** Toplu bağlama yalnız onaylanan metni, firmayı ve kişinin yazabildiği kayıtları bağlar; aynı numaralı iki WPS'te kişi seçer; geri alınca metin döner. (8-12)
+- [ ] **X47** `replace_by` alanında dolu değeri o rollerde olmayan kişi hiçbir yoldan (hücre, form, toplu yama, yükleme parçası, doğrudan istek) değiştiremez ve boşaltamaz; boş ya da kırmızı yeri yazar; kendi yazdığını hemen geri alabilir. Sözü taşımayan tanımda davranış bugünküdür. (8-1f; karşılaştırma yarısı 8-1c)
 
-**Bozma testleri.** Her biri bir testi düşürmelidir: parça satırını ayrı işlemde yazmak; `resumeOperation`ı atlamak; geri almada parçaları düz sırayla almak; yineleneni parça içinde aramak; `version` göndermemek; hata hücresini boş saymak; `importable` alanı hücreye açmak; eşlemede tarafı sormamak; geri almada `seq` aralığını yok saymak; parçada `created_by` sormamak; "geri alındı"yı `revert` varlığından okumak; yükleyenin kendi değişikliğini "sonradan" saymamak; yinelenen başlığın komşusunu sormamak; metni silmeden değer yazmak; metnin geçmişinde yetki sormamak; öneride hedefin doluluğunu sormamak.
+**Bozma testleri.** Her biri bir testi düşürmelidir: parça satırını ayrı işlemde yazmak; `resumeOperation`ı atlamak; geri almada parçaları düz sırayla almak; yineleneni parça içinde aramak; `version` göndermemek; hata hücresini boş saymak; `importable` alanı hücreye açmak; eşlemede tarafı sormamak; geri almada `seq` aralığını yok saymak; parçada `created_by` sormamak; "geri alındı"yı `revert` varlığından okumak; yükleyenin kendi değişikliğini "sonradan" saymamak; yinelenen başlığın uzaklığını ya da ortak başlık arasını sormamak; `stand_in` adayını yalnız isometric'siz dosyada aramak; dolu değerin kapısını kaldırmak; metni silmeden değer yazmak; metnin geçmişinde yetki sormamak; öneride hedefin doluluğunu sormamak.
 
 **Süreler** (0009; 100.000 kayıtlı proje), hepsi ilerlemeyle: 5.000 satırda okuma 2 sn, karşılaştırma 10 sn, yazma 15 sn; pencerenin tepkisi 0,2 sn. 100.000 satır için hedef yoktur, ölçüm proje sahibine yazılır; 10 dakikayı aşarsa geçmiş satırının biçimi (0019, "Vazgeçilen seçenekler") ona sorulur.
 
@@ -410,7 +453,8 @@ Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir.
 - Yüklenen yanlış NDT değeri hücrede düzeltilemez: doğru dosya yüklenir. Boşaltmak için yükleme geri alınır.
 - Proje yöneticisi NDT oranı sütununu yazamaz (`editable_by`); oranlı dosyayı kaynak mühendisi yükler ya da oranı NDT kuralı yazar.
 - Uymayan metin genel aramada bulunmaz. Yüklenen NDT alanındaki metin de elle düzeltilemez, doğru dosya yüklenir.
-- "Kontrol edin" işareti "baktım, doğru" denerek kaldırılamaz (bekleme listesi).
+- Yer tutan isometric'in yerine gerçeği gelince boş kalan isometric kaydı kendiliğinden silinmez (§4).
+- Yüklemeden sonra "Uygula" (duran kayıtlara kural) çalıştıysa onun yazdığı kayıtlar "sonradan değişti" sayılır; önce o işlem geri alınır (bekleme listesi).
 - Kişiye görünmeyen bir firmanın aynı numaralı kaydı karşılaştırmada "yeni" görünür, yazarken reddedilir.
 - `W04R1` ayrı kaynak girer (0027, cevap 4). Tamire bağlama karar 0022 §11 ile gelir.
 

@@ -322,7 +322,7 @@ Kabul (tamamı karar 0033'te, F1 ile F19):
 
 ## İş 8: Excel içe ve dışa aktarma
 
-Oku: `docs/kararlar/ozet/0034.md`, sonra `docs/kararlar/0034-excel-yukleme.md` (tarif, parçalar, X1 ile X46) ve `docs/kararlar/0034-ek-sozlesme.md` (tipler, hata kodları, dosyaların sahibi); `docs/02-gereksinim-listesi.md` (WL-4 ila WL-7).
+Oku: `docs/kararlar/ozet/0034.md`, sonra `docs/kararlar/0034-excel-yukleme.md` (tarif, parçalar, X1 ile X47) ve `docs/kararlar/0034-ek-sozlesme.md` (tipler, hata kodları, dosyaların sahibi); `docs/02-gereksinim-listesi.md` (WL-4 ila WL-7).
 
 Parçalar: 8-1s sözleşme (önce); 8-1a okuyucu, 8-1b yazma hattı ve geri alma, 8-1c karşılaştırma, 8-1d "Son işlemler", 8-1f uymayan metnin çekirdeği, 8-2 paket ve şema; 8-1e ekran (ilk denenen hal), 8-11 "Kontrol edin"; 8-1g kırmızı hücre ve listeleri, 8-3 NDT sonuçları, 8-4 olmayanları açma, 8-5 saklanan eşleme, 8-6 sorunlu satırlar dosyası, 8-10 düzeltme önerileri; 8-7 öteki listeler, 8-9 taşeronun önerileri, 8-12 toplu bağlama; 8-8 tek dosyayla kurulum ölçümü; 6-6 dışa aktarma; 8b yeni sütun açma. Dalgalar kararın "Parçalar" bölümündedir. Her ölçütün sonunda parçası ve karşılığı yazar.
 
@@ -362,8 +362,8 @@ Kabul:
 - [ ] Kaynakçısı, kaynak tarihi ve WPS'i dolu 30.000 satırlık weld log, içinde yalnız kod listeleri ve firmalar olan bir projeye tek dosyayla, hem proje yöneticisi hem kaynak mühendisi rolüyle yüklenir; kaynak, kaynakçı ve firma sayıları dosyayla tutar. (8-8; X33)
 - [ ] Tanınan dosyada eşleme sorulmaz, yalnız yeni ya da değişen sütun ve yazım sorulur; iki firmanın düzeni yan yana yaşar. (8-5; X28 ile X30)
 - [ ] NDT sonuçları yüklenir, hücreden değiştirilemez, hiçbir kuralı tetiklemez; "Raporu eksik" ve "Yüklenen retler" listelenir. (8-3; X23, X24)
-- [ ] Birden çok kaynakçılı hücre onayla bölünür; isometric'siz dosyada hat numarası onun yerine geçer. (8-4; X27)
-- [ ] Taşeronun NDT değeri yalnız boş alana ve ana firmanın onayıyla yazılır; boş VT sonucunu doğrudan yazar, dolusunu değiştirmesi onay bekler. (8-9; X34)
+- [ ] Birden çok kaynakçılı hücre onayla bölünür; isometric'siz dosyada hat numarası onun yerine geçer; aynı kaynak isometric'li dosyayla ikinci kez açılmaz. (8-1c, 8-4; X27)
+- [ ] Taşeronun NDT değeri yalnız boş alana ve ana firmanın onayıyla yazılır; boş VT sonucunu doğrudan yazar, dolusunu değiştirmesi, tabloda elle de, onay bekler. (8-1f kapı, 8-9 onay; X34, X47)
 - [ ] Yanlış sütundaki değerler için öneri çıkar, onaysız hiçbir değer yer değiştirmez, dolu hücre ezilmez. (8-10; X43, X44)
 - [ ] Mantığı şüpheli değer yazılır, sarı işaretlenir ve "Kontrol edin" listesindedir. (8-11; X45)
 - [ ] Silinmiş kayıt dosyada varsa ayrı grupta ve işaretsiz gelir. (8-1c, 8-1e; X37)
