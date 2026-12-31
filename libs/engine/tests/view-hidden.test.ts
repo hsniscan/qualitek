@@ -287,6 +287,86 @@ describe('how a table is arranged for everybody', () => {
   })
 })
 
+describe('what a file is uploaded with', () => {
+  const entry = (columns: object, more: object = {}): FixtureOp => ({
+    at: ['imports', 'job_file'],
+    set: {
+      ...{ label: named('job file'), module: 'jobs', record_type: 'job', mode: 'upsert' },
+      ...{ match: ['job_no'], columns, ...more },
+    },
+  })
+  const uploader = (...hidden: string[]): FixtureOp => ({
+    at: ['roles', 'reader'],
+    set: role({
+      records: { ...READS, job: [...READS.job, 'import'] },
+      ...(hidden.length === 0 ? {} : { hidden_fields: { job: hidden } }),
+    }),
+  })
+  const listing = withJobView({ imports: ['job_file'] })
+  const HEADINGS = { 'JOB NO': 'job_no', COST: 'cost', PACE: 'secret_order', TEMPO: 'pace' }
+
+  it.each([
+    ['a column', 'cost', 'COST'],
+    ['what the table only sorts by', 'secret_order', 'PACE'],
+    ['a choice with its list', 'pace', 'TEMPO'],
+  ])('does not name what is closed: %s', (_name, field, heading) => {
+    const open = Object.fromEntries(Object.entries(HEADINGS).filter(([text]) => text !== heading))
+    const answer = (columns: object, ...closed: string[]): string =>
+      JSON.stringify(shown(change(listing, entry(columns), uploader(...closed))))
+    const closed = answer(HEADINGS, field)
+    expect(closed).toBe(answer(open, field))
+    expect(closed).not.toContain(heading)
+    expect(closed).not.toContain(`"${field}"`)
+    expect(answer(HEADINGS)).toContain(heading)
+    // nor what is not there at all
+    expect(answer({ ...HEADINGS, LOST: 'no_such_field' })).toBe(answer(HEADINGS))
+  })
+
+  it.each([['cost'], ['no_such_field']])(
+    'is not there where the rows are found by %s, which is closed or gone',
+    (field) => {
+      const answer = (match: readonly string[]): ViewDefinition =>
+        shown(change(listing, entry(HEADINGS, { match }), uploader('cost')))
+      expect(answer(['job_no']).imports?.entries).toHaveLength(1)
+      expect(answer(['job_no', field]).imports).toBeNull()
+      expect(answer(['job_no', field])).toEqual(
+        shown(change(withJobView({ imports: [] }), uploader('cost'))),
+      )
+    },
+  )
+})
+
+describe('an entry for files that is closed', () => {
+  it('is told neither by itself nor by the order of what the others fill', () => {
+    const entry = (id: string, match: string, columns: object): FixtureOp => ({
+      at: ['imports', id],
+      set: {
+        ...{ label: named(id), module: 'jobs', record_type: 'job', mode: 'update' },
+        ...{ match: [match], columns: { KEY: match, ...columns } },
+      },
+    })
+    const answer = (...imports: string[]): string =>
+      JSON.stringify(
+        shown(
+          withJobView(
+            { imports },
+            entry('closed_file', 'cost', { TEMPO: 'pace', PACE: 'secret_order' }),
+            entry('open_file', 'job_no', { PACE: 'secret_order', TEMPO: 'pace' }),
+            {
+              at: ['roles', 'reader'],
+              set: role({
+                records: { ...READS, job: ['read', 'import', 'update'] },
+                hidden_fields: { job: ['cost'] },
+              }),
+            },
+          ),
+        ),
+      )
+    expect(answer('open_file')).toMatch(/open_file.*"others":\[\{"path":"secret_order"/)
+    expect(answer('closed_file', 'open_file')).toBe(answer('open_file'))
+  })
+})
+
 describe('a record type that is closed', () => {
   const readsNoDocs = { records: { job: ['read'], spot: ['read'], person: ['read'] } }
   const closed: FixtureOp = { at: ['roles', 'reader'], set: role(readsNoDocs) }

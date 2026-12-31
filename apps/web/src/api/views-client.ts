@@ -228,6 +228,30 @@ const createSchema = z.object({
   byRule: z.optional(z.array(z.string())),
 })
 
+/** What a file is uploaded with (decision 0034, section 1). */
+const importsSchema = z.object({
+  /** In the order of the view. */
+  entries: z.array(
+    z.object({
+      id: z.string(),
+      label: labelSchema,
+      mode: z.enum(['insert', 'update', 'upsert']),
+      /** The fields a row finds its record by. */
+      match: z.array(z.string()),
+      /** Heading -> path: the words the entry knows its columns by. */
+      columns: z.record(z.string(), z.string()),
+      /** It sends the records to a step afterwards. */
+      submits: z.boolean(),
+      /** The program gives a part of `match`. */
+      isNumbered: z.boolean(),
+    }),
+  ),
+  /** `import` together with this one in one permit. */
+  rights: z.object({ canCreate: z.boolean(), canUpdate: z.boolean() }),
+  /** What the entries fill and the table does not show; their options are in `lists`. */
+  others: z.array(columnSchema),
+})
+
 /** How this person has arranged the table on their own screen (decision 0021, section 2). */
 const arrangementSchema = z.object({
   /** Paths of every column that is hidden on this screen, also of those that start hidden for everybody. */
@@ -276,6 +300,8 @@ const viewSchema = z.object({
   form: z.nullable(formSchema),
   /** Left out: this person adds no row under the table. */
   create: z.optional(createSchema),
+  /** Null: this person uploads no file here; so also from a server of before. */
+  imports: z._default(z.nullable(importsSchema), null),
   arrangement: arrangementSchema,
 })
 
