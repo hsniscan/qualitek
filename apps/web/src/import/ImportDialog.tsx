@@ -243,7 +243,10 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     : isPressed
       ? openText(state, nameOf, t)
       : null
-  const list = { t, locale, session, state, targets, nameOf, askNames, table: setup.table }
+  const list = {
+    ...{ t, locale, session, state, targets, nameOf, askNames, table: setup.table },
+    standIn: setup.entry.standIn ?? {},
+  }
   const secondary = (label: MessageKey, onClick: () => void): ReactElement => (
     <button type="button" className="button-secondary" onClick={onClick}>
       {t(label)}
@@ -438,6 +441,13 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
         {screen === 'columns' && mapping !== null && !isChoosing ? (
           <ColumnsStep {...{ ...list, mapping, isPressed, isBrief }} />
         ) : null}
+        {(phase === 'opens' || phase === 'compared') && mapping !== null
+          ? mapping.standIns.map(({ holder, by }) => (
+              <p key={holder}>
+                {t('import_stand_in', { name: nameOf(holder), other: nameOf(by) })}
+              </p>
+            ))
+          : null}
         {screen === 'busy' ? (
           <>
             <ProgressLine

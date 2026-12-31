@@ -53,6 +53,15 @@ import type { Last } from './mapping-recall.ts'
 import type { openWorkbook, OpenWorkbook } from './read/client.ts'
 import type { CellValue, SheetInfo, SheetRow } from './read/contract.ts'
 import { importTargets, type ImportTarget } from './targets.ts'
+import {
+  AlreadyWork,
+  type AlreadyChange,
+  type AlreadyPart,
+  type AlreadyRow,
+  type AlreadySaid,
+  type AlreadyView,
+} from './already-work.ts'
+import { cellsAsked, mappedWith, standInAsked, standInsOf, type StandIn } from './stand-in.ts'
 
 // The file and everything that goes through all of its rows (decision 0034 §1 to §4). It lives in a Worker (worker.ts):
 // the page asks for counts, for the rows it shows, and for the text of the next request. It sends nothing itself.
@@ -78,6 +87,8 @@ export interface MappingView extends MappingReady {
   readonly topRows: readonly number[]
   /** What an earlier upload says of this file; null: nothing. */
   readonly known: KnownView | null
+  /** Links the file does not say, with those whose number is written for them. */
+  readonly standIns: readonly StandIn[]
   readonly columns: readonly {
     /** From 0. */
     readonly at: number
@@ -166,8 +177,30 @@ export function sumsOf(all: readonly Refused[]): readonly RefusedSum[] {
     .flatMap(([one, ...more]) => (one === undefined ? [] : [{ ...one, count: more.length + 1 }]))
     .toSorted((a, b) => b.count - a.count)
 }
+/** New rows that would be put on a record that is there and has the number another link lends them; asked once. */
+export interface BoundAsked {
+  readonly holder: string
+  readonly by: string
+  readonly rows: number
+  readonly count: number
+  readonly examples: readonly string[]
+  readonly said: boolean | null
+}
+export interface AlreadyRowView extends AlreadyRow {
+  readonly row: number
+  readonly key: readonly string[]
+  /** For each of `similar` the row, as Excel counts them, that is written into it. */
+  readonly takenByRow: readonly (number | null)[]
+  /** It cannot be opened as one of its own before `BoundAsked` has its answer. */
+  readonly isHeld: boolean
+}
 export interface ComparedView {
-  readonly groups: Readonly<Record<Group, { readonly count: number; readonly ticked: number }>>
+  /** `held`: they wait for the answer to `bound`, or it was no: nothing ticks them. */
+  readonly groups: Readonly<
+    Record<Group, { readonly count: number; readonly ticked: number; readonly held: number }>
+  >
+  readonly already: AlreadyView
+  readonly bound: readonly BoundAsked[]
   /** By group and path, without those in `since`. `empty`: nothing stands there today. */
   readonly changes: readonly {
     readonly group: 'differs' | 'former'
@@ -196,6 +229,7 @@ export interface RowView {
   readonly key: readonly string[]
   readonly group: Group
   readonly isTicked: boolean
+  readonly isHeld: boolean
   readonly answer: RowAnswer
   readonly tickedCells: readonly string[]
 }
@@ -242,6 +276,8 @@ interface Question extends Omit<ManyAsked, 'count' | 'company' | 'chosen'> {
   chosen: string | null
 }
 interface Mapped extends PastedColumn {
+  /** The file has no column for it: it is read from that of another link. */
+  readonly isStoodIn?: true
   readonly fileColumn: number
   readonly target: ImportTarget
 }
@@ -338,6 +374,10 @@ export class SheetWork {
   #writing: readonly number[] = []
   #written = { written: 0, unchanged: 0, refused: [] as RefusedRow[], refusedBesides: 0 }
   #opens: OpenWork | null = null
+  #standIns: readonly StandIn[] = []
+  /** Whether rows may be put on a record that only has the number of the stand-in; null: it was not said yet. */
+  #mayBind: boolean | null = null
+  readonly #already = new AlreadyWork()
 
   constructor(open: typeof openWorkbook) {
     this.#open = open
@@ -448,11 +488,15 @@ export class SheetWork {
       }
       return found
     }
-    const ready = readyOf(mapping, this.#targets)
+    const { entry } = this.#context()
+    this.#standIns = standInsOf(entry, mapping.mapping, this.#data, this.#targets)
+    const stoodIn = this.#standIns.map(({ holder }) => holder)
+    const ready = readyOf(mapping, this.#targets, stoodIn)
     const known = this.#memory.view(mapping, ready.isReady)
     const { recalled } = mapping
     return {
       ...{ ...ready, known, isReady: ready.isReady && known?.kind !== 'several' },
+      standIns: this.#standIns,
       ...{ place: mapping.place, notInSheet: mapping.notInSheet, dataRows: this.#data.length },
       isTooLong: this.#data.length > IMPORT_LIMITS.fileRows,
       topRows: this.#rows.slice(0, HEADING_SEARCH).map(({ number }) => number),
@@ -498,9 +542,13 @@ export class SheetWork {
   /** The columns that go somewhere; `at` is their place among one another, not in the file. */
   #columns(): readonly Mapped[] {
     const byPath = new Map(this.#targets.map((target) => [target.path, target]))
-    return columnsOf(this.#map().mapping, this.#targets).flatMap((column, at) => {
+    const { mapping, columnOf } = mappedWith(this.#map().mapping, this.#standIns)
+    return columnsOf(mapping, this.#targets).flatMap((column, at) => {
       const target = byPath.get(column.path)
-      return target === undefined ? [] : [{ ...column, at, fileColumn: column.at, target }]
+      if (target === undefined) return []
+      const fileColumn = columnOf(column.at)
+      const how = fileColumn === column.at ? {} : ({ isStoodIn: true } as const)
+      return [{ ...column, at, fileColumn, target, ...how }]
     })
   }
   #ask(): Asked {
@@ -586,6 +634,8 @@ export class SheetWork {
     this.#picked.clear()
     this.#toWrite = []
     this.#opens?.forget()
+    this.#already.forget()
+    this.#mayBind = null
   }
 
   /**
@@ -610,6 +660,7 @@ export class SheetWork {
     this.#askedOf.clear()
     for (const { rows } of this.#questions.values()) rows.clear()
     this.#opens?.restart()
+    this.#already.restart()
     this.#sameNumbers()
     this.#queue = this.#answers.flatMap((answer, index) => (answer === undefined ? [index] : []))
     return { rows: this.#queue.length }
@@ -663,6 +714,7 @@ export class SheetWork {
   /** The text of the next CompareRequest; null: every row was asked about. `most`: rows. */
   nextCompare(runId: string | null, most: number): NextRequest | null {
     const { entry } = this.#context()
+    const standIn = standInAsked(entry, this.#standIns)
     const rows: string[] = []
     const sent: number[] = []
     const opens = new Map<string, string>()
@@ -677,7 +729,9 @@ export class SheetWork {
           cells[path] = id === undefined ? { ref: cell.text } : { value: id }
         } else if (cell.kind === 'value') cells[path] = { value: cell.value }
       }
-      const row = JSON.stringify({ row: this.#data[index]?.number, as: null, cells })
+      const as = this.#already.asFor(index)
+      const said = cellsAsked(cells, standIn)
+      const row = JSON.stringify({ row: this.#data[index]?.number, as, cells: said })
       const own = (this.#opens?.opensOf(index) ?? []).filter(({ id }) => !opens.has(id))
       const size = [row, ...own.map(({ text }) => text)].reduce(
         (sum, text) => sum + encoder.encode(text).length + 1,
@@ -693,7 +747,7 @@ export class SheetWork {
     }
     if (sent.length === 0) return null
     this.#sent = sent
-    const head = JSON.stringify({ importId: entry.id, runId, standIn: {} })
+    const head = JSON.stringify({ importId: entry.id, runId, standIn })
     const lists = `"opens":[${[...opens.values()].join(',')}],"rows":[${rows.join(',')}]`
     return { text: `${head.slice(0, -1)},${lists}}`, rows: sent.length }
   }
@@ -706,7 +760,9 @@ export class SheetWork {
   }
   *#namedRows(): Iterable<NamedRow> {
     const day = this.#context().entry.open?.day ?? null
-    for (const [index, answer] of this.#answers.entries()) {
+    for (const [index, now] of this.#answers.entries()) {
+      // A row that is said to be a record names what it named before: that says nothing new about what is opened.
+      const answer = this.#already.asked(index) ?? now
       if (answer === undefined || answer.is === 'own') continue
       if (answer.is === 'refused' && answer.code !== 'key_text' && answer.code !== 'required')
         continue
@@ -777,7 +833,8 @@ export class SheetWork {
       if (answer === undefined) return
       const judged = this.#judged(index, answer)
       const isOutdated = this.#question(index, judged)
-      if (this.#isAnswered(index, judged) || isOutdated) this.#queue.push(index)
+      const isNews = this.#isAnswered(index, judged) || isOutdated
+      if (isNews || this.#already.hear(index, judged)) this.#queue.push(index)
       else this.#put(index, judged)
     })
     this.#sent = []
@@ -886,6 +943,11 @@ export class SheetWork {
       else others.push(index)
     })
     for (const rows of byRecord.values()) this.#oneOf(rows)
+    this.#already.settled(
+      this.#answers.flatMap((answer, index) =>
+        answer !== undefined && 'id' in answer ? [[index, answer.id] as const] : [],
+      ),
+    )
     this.#recall()
     this.#before.clear()
     this.#isShown = true
@@ -905,7 +967,8 @@ export class SheetWork {
       const old = left.answers[index]
       if (answer === undefined || old === undefined) return
       const [group, oldGroup] = [groupOf(answer), groupOf(old)]
-      if (!canBeTicked(group)) return
+      // Of what may be there already the answers say it, not the ticks.
+      if (!canBeTicked(group) || group === 'similar') return
       const say = (cell: ChangedCell | undefined, ofIt: (isTicked: boolean) => boolean): void => {
         const isTicked =
           cell === undefined ? this.#isTicked(index, group) : this.#isCellTicked(index, group, cell)
@@ -954,8 +1017,8 @@ export class SheetWork {
 
   view(): ComparedView {
     const groups = Object.fromEntries(
-      GROUPS.map((group) => [group, { count: 0, ticked: 0 }]),
-    ) as Record<Group, { count: number; ticked: number }>
+      GROUPS.map((group) => [group, { count: 0, ticked: 0, held: 0 }]),
+    ) as Record<Group, { count: number; ticked: number; held: number }>
     const changes = new Map<
       string,
       { group: 'differs' | 'former'; path: string; count: number; empty: number; ticked: number }
@@ -973,6 +1036,7 @@ export class SheetWork {
       const isTicked = this.#isTicked(index, group)
       groups[group].count += 1
       if (isTicked) groups[group].ticked += 1
+      if (this.#isHeld(index)) groups[group].held += 1
       left += this.#leftCount(index)
       const wrong = group === 'refused' ? refusedOf(answer) : null
       if (wrong !== null) refused.push(wrong)
@@ -998,8 +1062,10 @@ export class SheetWork {
       companies.add((answer.is === 'refused' ? answer.links[owner ?? ''] : answer.party) ?? '')
     })
     const asked = [...this.#questions.values()].filter(({ rows }) => rows.size > 0)
+    this.#keepUsed()
     const openings = this.#opens?.counts() ?? []
     return {
+      ...{ already: this.#already.view(), bound: this.#bound() },
       ...{ groups, since, left, refusals: sumsOf(refused) },
       many: asked.map(({ key, path, text, ids, rows, chosen, isUnsettled, of, companyText }) => ({
         ...{ key, path, text, ids, chosen, isUnsettled, count: rows.size },
@@ -1100,14 +1166,92 @@ export class SheetWork {
     if (!canBeTicked(group)) return false
     // What somebody has changed since is never written over along with others.
     const whole = cell.changedSince ? null : group
-    return this.#said(index, whole, cell.path, ticks) ?? this.#atFirst(group, cell)
+    // What the person has just said it is they need not say once more, in an upload that goes on either.
+    const isChosen = this.#already.asFor(index) !== null
+    const atFirst = isChosen ? isTickedAtFirst(group, cell) : this.#atFirst(group, cell)
+    return this.#said(index, whole, cell.path, ticks) ?? atFirst
   }
   #isTicked(index: number, group: Group): boolean {
     const answer = this.#answers[index]
     if (answer === undefined || !canBeTicked(group)) return false
     if (answer.is === 'differs')
       return writable(answer.cells).some((cell) => this.#isCellTicked(index, group, cell))
+    if (this.#isHeld(index)) return false
+    if (group === 'similar') return this.#already.isApart(index)
     return this.#said(index, group) ?? this.#atFirst(group)
+  }
+
+  // ------------------------------------------------------------------------- what may be there already (already-work.ts)
+  /** The answer is written down at once; so many rows are asked about with it. */
+  sayAlready(index: number, said: AlreadySaid): { readonly rows: number } {
+    return this.#sayAlready(this.#already.say(index, said))
+  }
+  sayAllAlready(isYes: boolean): { readonly rows: number } {
+    return this.#sayAlready(this.#already.sayTogether(isYes))
+  }
+  #sayAlready({ again, back }: AlreadyChange): { readonly rows: number } {
+    for (const [index, answer] of back) {
+      this.#question(index, answer)
+      this.#put(index, answer)
+    }
+    const rows = new Set(again)
+    if (rows.size > 0) this.#again((_, index) => rows.has(index))
+    return { rows: rows.size }
+  }
+  alreadyRows(part: AlreadyPart, from: number, count: number): readonly AlreadyRowView[] {
+    const rowOf = (index: number): number => this.#data[index]?.number ?? 0
+    return this.#already.list(part, from, count).map((one) => ({
+      ...one,
+      ...{ row: rowOf(one.index), key: this.#keyOf(one.index), isHeld: this.#isHeld(one.index) },
+      takenByRow: one.similar.map(({ takenBy }) => (takenBy === null ? null : rowOf(takenBy))),
+    }))
+  }
+
+  // ------------------------------------------------------------------------- a link another one stands in for (stand-in.ts)
+  /** The record a new row would be put on only because it has the number of the stand-in; null: there is none. */
+  #boundTo(index: number, holder: string): string | null {
+    const answer = this.#answers[index]
+    if (answer?.is !== 'new' && answer?.is !== 'binned') return null
+    const id = answer.links[holder]
+    // The person said that it is this one, or this upload has opened it.
+    const isSaid =
+      this.#opens?.idFor(index, holder) !== undefined ||
+      this.#picked.get(index)?.has(holder) === true
+    return id === undefined || isSaid || this.#opens?.isOwn(id) === true ? null : id
+  }
+  #isHeld(index: number): boolean {
+    if (this.#mayBind === true) return false
+    return this.#standIns.some(({ holder }) => this.#boundTo(index, holder) !== null)
+  }
+  #bound(): readonly BoundAsked[] {
+    return this.#standIns.flatMap(({ holder, by }) => {
+      const first = new Map<string, number>()
+      let rows = 0
+      for (const index of this.#answers.keys()) {
+        const id = this.#boundTo(index, holder)
+        if (id === null) continue
+        rows += 1
+        if (!first.has(id)) first.set(id, index)
+      }
+      if (rows === 0) return []
+      const examples = [...first.values()].slice(0, 3).map((index) => {
+        const cell = this.#cells(index).find(({ column }) => column.path === holder)
+        return visible(cell?.text ?? '')
+      })
+      return [{ holder, by, rows, count: first.size, examples, said: this.#mayBind }]
+    })
+  }
+  sayBound(isYes: boolean): ComparedView {
+    this.#mayBind = isYes
+    return this.view()
+  }
+  /** What is only opened because another link stood in for it is not opened for rows that open nothing. */
+  #keepUsed(): void {
+    this.#opens?.keepUsed(new Set(this.#standIns.map(({ holder }) => holder)), (index) => {
+      const answer = this.#answers[index]
+      const isNew = answer?.is === 'new' || answer?.is === 'binned'
+      return isNew && this.#isTicked(index, groupOf(answer))
+    })
   }
 
   // ------------------------------------------------------------------------- what the page shows
@@ -1129,6 +1273,7 @@ export class SheetWork {
         ...{ index, row: this.#data[index]?.number ?? 0, group, answer },
         key: this.#keyOf(index),
         isTicked: this.#isTicked(index, group),
+        isHeld: this.#isHeld(index),
         tickedCells: cells
           .filter((cell) => this.#isCellTicked(index, group, cell))
           .map(({ path }) => path),
@@ -1204,6 +1349,8 @@ export class SheetWork {
     }
     return this.#cells(index).flatMap((read): readonly LeftCell[] => {
       const { column, cell, text, isHourDropped } = read
+      // It is told of in its own column.
+      if (column.isStoodIn === true) return []
       let code = cell.kind === 'problem' ? cell.code : said.get(column.path)
       if (isHourDropped === true) code ??= 'hour_dropped'
       if (code === undefined) return []
@@ -1217,6 +1364,7 @@ export class SheetWork {
     this.#toWrite = this.#answers.flatMap((answer, index) =>
       answer !== undefined && this.#isTicked(index, groupOf(answer)) ? [index] : [],
     )
+    this.#keepUsed()
     this.#at = 0
     this.#writing = []
     this.#written = { written: 0, unchanged: 0, refused: [], refusedBesides: 0 }

@@ -176,6 +176,11 @@
   width: auto;
 }
 
+.import-answer .button-secondary[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
 /* ---- What it would do, and what came of it ---- */
 .import-part {
   margin-top: var(--space-4);
@@ -302,6 +307,10 @@
 
 .import-col-why {
   width: 45%;
+}
+
+.import-col-which {
+  width: 32%;
 }
 
 /* ---- What is not in the program ---- */

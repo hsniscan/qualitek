@@ -392,6 +392,7 @@ Tür, alan, süzgeç ve firma adları tanımdan ve veriden gelir; ekran kodunda 
 | Tanındı, değişmiş | Dosyada {n} yeni sütun ya da yazım var. | The file has {n} new columns or spellings. |
 | Bir hücrede çok kayıt | {n} hücrede birden çok {tür} var. Örnek: {örnek}. Ayrı yerlere yazılsın mı? | {n} cells hold more than one {tür}. Example: {örnek}. Write them into separate places? |
 | Yerine geçen sütun | Dosyada {alan} yok; {öteki alan} onun yerine yazılacak. | The file has no {alan}; {öteki alan} will be used instead. |
+| Yerine geçen, kaydı var | Programda {öteki alan} ile aynı numaralı {alan} var: {numaralar}. {n} yeni satır ona bağlansın mı? | The program has a {alan} with the same number as the {öteki alan}: {numaralar}. Link {n} new rows to it? |
 | Olmayanlar | Programda olmayanlar. İşaretli olanlar tek onayla açılır. | Not in the program yet. The ticked ones are opened together. |
 | Olmayanlar | Bunu siz açamazsınız. Açabilenler: {roller} | You cannot open these. These roles can: {roller} |
 | Olmayanlar | Buradan açılmaz. Satırlar yazılır, numara kırmızı durur; {liste} listesine girince bağlayabilirsiniz. | Not opened here. The rows are written and the number stays red; link it once it is in the {liste} list. |
@@ -424,7 +425,7 @@ Tür, alan, süzgeç ve firma adları tanımdan ve veriden gelir; ekran kodunda 
 | Düzeltme | {alan} sütununun çoğu uymuyor. Eşlemeyi düzeltin. | Most of the {alan} column does not fit. Edit the matching. |
 | Yinelenen başlık | Bu başlıklar birden çok kez geçiyor. Her birinin yerini ilk değerlerine bakıp onaylayın. | These headings appear more than once. Check the first values and confirm where each one goes. |
 | Önceki cevap | Geçen sefer: {cevap} | Last time: {cevap} |
-| Zaten var | {n} {tür} zaten var, {alan} eklensin mi? | {n} {tür} are already here. Add their {alan}? |
+| Zaten var | {n} kayıt zaten var, {alan} eklensin mi? (görünümün cevabında türün adı yoktur) | {n} records are already here. Add their {alan}? |
 | Zaten var, tek | Aynı {öteki alan} içinde aynı numara var: {numara}. Programdakine yaz / Ayrı kayıt / Yazma | The same number is already in this {öteki alan}: {numara}. Write to that one / Separate record / Do not write |
 | Dolu değer | Bu değeri değiştirmek ana firmanın onayını ister. Şimdilik yazılmaz. | Changing this value needs the main contractor's approval. It is not written for now. |
 | Bağlama | "{yazı}", {firma}, {n} kayıt. {aday} ile bağlansın mı? | "{yazı}", {firma}, {n} records. Link them to {aday}? |
@@ -452,6 +453,7 @@ imports: {
         asks: { field: string; label: Label }[]             // zorunlu metin alanları
       }[]
     }
+    standIn?: Record<string, string>   // tanımdaki `stand_in`; bir yolu bile kişiye kapalıysa hiç gelmez (8-4c1)
   }[]
   rights: { canCreate: boolean; canUpdate: boolean }   // importingAccess (§2, kural 1)
   others: TableColumn[]        // girişlerin adını verdiği, tabloda olmayan alanlar; seçenekleri `lists` içinde

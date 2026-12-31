@@ -197,3 +197,65 @@ test('what the file names and the program does not have is opened with it, and u
     await isListed()
   })
 })
+
+test('a list without isometrics is uploaded, then the one with them: no weld is there twice (X27)', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner } = await site(visitor, installation, 'Nil Örnek')
+  const { page } = owner
+  owner.mayBeBusy()
+  const dialog = page.getByRole('dialog')
+  const title = (name: string): Locator => dialog.getByRole('heading', { level: 2, name })
+  const choose = async (name: string, rows: Parameters<typeof xlsxOf>[0]): Promise<void> => {
+    await button(page, 'Excel yükle').click()
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name,
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(xlsxOf(rows)),
+    })
+    await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
+    const noSpool = dialog.getByRole('checkbox', { name: 'Spool: Excel’de yok' })
+    await noSpool.click()
+    await expect(noSpool).toBeChecked()
+  }
+  const goOn = async (): Promise<void> => {
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await expect(title('Programda olmayanlar')).toBeFocused()
+    await dialog.getByLabel(/Revision/u).fill('0')
+    await button(dialog, 'Devam').press('Enter')
+    await expect(title('Karşılaştırma')).toBeVisible()
+  }
+  const welds = ['W1', 'W2', 'W3']
+  const rest = ['Butt weld', { date: '2026-03-02' }]
+
+  await test.step('the line stands in for the isometric, and it is said', async () => {
+    await choose('ornek-isometricsiz.xlsx', [
+      ['Company', 'Line', 'Weld no', 'Weld type', 'Weld date'],
+      ...welds.map((weld) => ['Taşeron A', 'L-950', weld, ...rest]),
+    ])
+    await expect(dialog).toContainText('onun yerine yazılacak.')
+    await goOn()
+    await expect(dialog).toContainText('3 yeni, eklenecek')
+    // The line, the isometric with its number and three welds.
+    await button(dialog, '5 kaydı yaz').click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await button(dialog, 'Tabloya dön').click()
+    await expect(page.locator('.grid-status')).toContainText('23 kayıt')
+  })
+  await test.step('the list with isometrics asks once, and adds no weld', async () => {
+    await choose('ornek-isometricli.xlsx', [
+      ['Company', 'Line', 'ISO No', 'Weld no', 'Weld type', 'Weld date'],
+      ...welds.map((weld) => ['Taşeron A', 'L-950', 'L-950-01', weld, ...rest]),
+    ])
+    await goOn()
+    await expect(dialog).toContainText(/3 kayıt zaten var, .+ eklensin mi\?/u)
+    await button(dialog, 'Evet, ekle').click()
+    await expect(dialog).toContainText('Farklı olanlar (3)')
+    // The isometric and three welds.
+    await button(dialog, '4 kaydı yaz').click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await button(dialog, 'Tabloya dön').click()
+    await expect(page.locator('.grid-status')).toContainText('23 kayıt')
+  })
+})

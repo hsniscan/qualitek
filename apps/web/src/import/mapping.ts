@@ -197,8 +197,13 @@ export interface MappingReady {
   readonly open: readonly number[]
   readonly isReady: boolean
 }
-export function readyOf(state: ImportMapping, targets: readonly ImportTarget[]): MappingReady {
-  const key = keyState(state.mapping, targets, state.notInSheet)
+/** `stoodIn`: parts of the number the file has no column for and another column says. */
+export function readyOf(
+  state: ImportMapping,
+  targets: readonly ImportTarget[],
+  stoodIn: readonly string[] = [],
+): MappingReady {
+  const key = keyState([...state.mapping, ...stoodIn], targets, state.notInSheet)
   const open = state.twice.flatMap((is, at) =>
     (is || state.elsewhere[at] === true || state.recalled?.again[at] === true) &&
     state.said[at] !== true

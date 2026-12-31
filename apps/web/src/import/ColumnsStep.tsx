@@ -168,6 +168,13 @@ function NumberParts(props: ColumnsStepProps): ReactElement {
                 {say('number_found', { name, heading: headingOf(column, t) })}
               </li>
             )
+          const lent = mapping.standIns.find(({ holder }) => holder === path)
+          if (lent !== undefined)
+            return (
+              <li key={path} className="paste-sure">
+                {t('import_stand_in', { name, other: nameOf(lent.by) })}
+              </li>
+            )
           if (key?.isOptional !== true)
             return (
               <li key={path} className={isPressed ? 'import-open' : 'paste-warn'}>

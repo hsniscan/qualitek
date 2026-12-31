@@ -39,6 +39,8 @@ export interface ImportEntry {
   readonly submits: boolean
   /** The program gives a part of `match`: every upload would open each row anew. */
   readonly isNumbered: boolean
+  /** A link of the number -> the one whose number is written for it where a file has none (stand-in.ts). */
+  readonly standIn?: Readonly<Record<string, string>> | undefined
   /** Left out: nothing is opened besides. */
   readonly open?:
     | {

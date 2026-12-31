@@ -391,7 +391,7 @@ describe('what the person ticked', () => {
       const ticks = Object.fromEntries(lines.map(({ row, isTicked }) => [row - 1, isTicked]))
       expect(ticks).toMatchObject({ 1: false, 2: false, 447: true, 448: false, 449: false })
       expect(ticks[450]).toBe(true)
-      expect(session.state().compared?.groups.new).toEqual({ count: 2, ticked: 1 })
+      expect(session.state().compared?.groups.new).toMatchObject({ count: 2, ticked: 1 })
       await session.write()
       expect(session.state().phase).toBe('done')
       const heightOf = (id: string): unknown => server.trees.get(id)?.data.height
@@ -418,7 +418,7 @@ describe('what the person ticked', () => {
     expect(session.state().phase).toBe('questions')
     end()
     await session.compare()
-    expect(session.state().compared?.groups.differs).toEqual({ count: 500, ticked: 1 })
+    expect(session.state().compared?.groups.differs).toMatchObject({ count: 500, ticked: 1 })
   })
 
   /** Three trees with a keeper; of the last two rows the text fits several, as long as `isOpen`. */

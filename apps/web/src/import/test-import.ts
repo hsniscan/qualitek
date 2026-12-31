@@ -144,6 +144,12 @@ export const OPENING: WorkSetup = {
   },
 }
 
+/** A region stands in for the forest: a list that knows no forests is uploaded all the same. */
+export const STANDING: WorkSetup = {
+  ...OPENING,
+  entry: { ...OPENING.entry, standIn: { forest: 'region' } },
+}
+
 type Cells = readonly CellValue[]
 /** Rows are numbered from 1; `null` in place of one is an empty row, which the reader leaves out. */
 export const sheetOf = (rows: readonly (Cells | null)[]): readonly SheetRow[] =>
@@ -169,6 +175,8 @@ interface Tree {
   version: number
   data: Record<string, unknown>
   by: string
+  /** Numbers it had before. */
+  former?: readonly string[]
 }
 interface Part {
   readonly text: string
@@ -209,7 +217,10 @@ export function fakeServer({
   closed = {},
   codes = {},
   refusesThing = () => null,
+  mayRenumber = true,
 }: {
+  /** Whether the person may write the parts of the number of a record that is there. */
+  mayRenumber?: boolean
   trouble?: (what: string, part: number) => Trouble | null
   most?: number
   /** The records a text names, where it names several. */
@@ -230,6 +241,7 @@ export function fakeServer({
   const trees = new Map<string, Tree>()
   const parts: Part[] = []
   const texts: string[] = []
+  const compares: string[] = []
   const asked: string[] = []
   const kept = new Map<string, SavedMapping>()
   let run: ImportRunView | null = null
@@ -271,16 +283,22 @@ export function fakeServer({
   function compareRow(
     row: {
       row: number
+      as?: string | null
       cells: Record<string, { ref?: string; value?: unknown }>
     },
-    opened: ReadonlySet<string>,
+    opened: ReadonlyMap<string, string>,
+    standIn: Readonly<Record<string, string>>,
   ): CompareAnswer {
+    const lent = Object.entries(standIn).flatMap(([holder, by]) => {
+      const cell = row.cells[by]
+      return cell === undefined || row.cells[holder] !== undefined ? [] : [[holder, cell] as const]
+    })
     const links: Record<string, string> = {}
     const lost: Record<string, string> = {}
     const values: Record<string, unknown> = {}
     const many: { path: string; text: string; ids: string[] }[] = []
     // A grove is looked for in the forest of its row.
-    const cells = Object.entries(row.cells).toSorted(
+    const cells = [...Object.entries(row.cells), ...lent].toSorted(
       ([a], [b]) => Number(a === 'grove') - Number(b === 'grove'),
     )
     for (const [path, cell] of cells) {
@@ -307,26 +325,48 @@ export function fakeServer({
     const base = { row: row.row, links, texts: lost, many, kept: [], doubts: [] }
     if (lost.forest !== undefined || lost.grove !== undefined)
       return { ...base, texts: {}, is: 'refused', code: 'key_text', fields: [] }
-    const tree = [...trees.values()].find((one) => numberOf(one) === numberOf({ data: values }))
+    const titleOf = (id: unknown): string => {
+      const own = Object.entries(FORESTS).find(([, one]) => one === id)?.[0]
+      return (own ?? things.get(String(id))?.title ?? opened.get(String(id)) ?? '').toLowerCase()
+    }
+    /** It only has the number of its region where the forest is. */
+    const isLent = ({ forest, region }: Record<string, unknown>): boolean =>
+      region !== undefined && titleOf(forest) === titleOf(region)
+    const number = numberOf({ data: values })
+    const former = [...trees.values()].find((one) => one.former?.includes(number))
+    const tree =
+      typeof row.as === 'string'
+        ? trees.get(row.as)
+        : ([...trees.values()].find((one) => numberOf(one) === number) ?? former)
+    const similar = [...trees.values()].flatMap(({ id, data }) => {
+      const isBeside = data.region !== undefined && data.region === values.region
+      const isSame = plainly(String(data.tree)) === plainly(String(values.tree))
+      if (!isBeside || !isSame || !(isLent(values) || isLent(data))) return []
+      const stoodIn = data.tree === values.tree && isLent(data)
+      const key = [titleOf(data.forest), String(data.tree)].join(' / ')
+      return [{ id, key, why: 'stand_in' as const, stoodIn, canWrite: mayRenumber }]
+    })
     if (tree === undefined) {
       const isUnowned = company === null && !row.cells.owner
       const fields = [
         ...(values.kind === undefined ? [{ path: 'kind', code: 'required' }] : []),
         ...(isUnowned ? [{ path: 'owner', code: 'required' }] : []),
       ]
-      if (fields.length > 0) return { ...base, is: 'refused', code: 'required', fields }
+      if (fields.length > 0 && similar.length === 0)
+        return { ...base, is: 'refused', code: 'required', fields }
       return {
         ...base,
         is: 'new',
         party: (values.owner as string | undefined) ?? company,
-        similar: [],
+        similar,
       }
     }
     const party = (tree.data.owner as string | undefined) ?? company
     const found = { ...base, id: tree.id, version: tree.version, key: numberOf(tree), party }
     const changed = Object.entries(values).flatMap(([path, value]) => {
       const now = tree.data[path]
-      if (path === 'tree' || now === value) return []
+      if ((path === 'tree' && row.as == null) || now === value) return []
+      if (path === 'forest' && isLent(values)) return []
       return {
         ...{ path, now: now === undefined ? null : { value: now as never } },
         ...{ next: { value: value as never }, wasEmpty: now === undefined },
@@ -405,8 +445,10 @@ export function fakeServer({
         refused.push({ id, row, code: 'version_conflict', fields: [] })
         continue
       } else {
+        const before = numberOf(tree)
         tree.version += 1
         tree.data = { ...tree.data, ...flat(changes ?? {}) }
+        if (numberOf(tree) !== before) tree.former = [...(tree.former ?? []), before]
         tree.by = 'upload'
       }
       written.push({ id, version: trees.get(id)?.version ?? 0 })
@@ -493,16 +535,22 @@ export function fakeServer({
       }),
     compare: (_, _type, text) =>
       send('compare', 0, () => {
-        const { rows, opens } = JSON.parse(text) as {
+        const {
+          rows,
+          opens,
+          standIn = {},
+        } = JSON.parse(text) as {
           rows: Parameters<typeof compareRow>[0][]
-          opens: { id: string }[]
+          opens: { id: string; key: { title: string } }[]
+          standIn?: Record<string, string>
         }
+        compares.push(text)
         // As the real one: it would hide what stands on it.
         if (opens.some(({ id }) => things.has(id))) throw new Error('it is there already')
-        const opened = new Set(opens.map(({ id }) => id))
+        const opened = new Map(opens.map(({ id, key }) => [id, key.title]))
         return rows.length > most
           ? fail('payload_too_large')
-          : ok({ rows: rows.map((row) => compareRow(row, opened)) })
+          : ok({ rows: rows.map((row) => compareRow(row, opened, standIn)) })
       }),
     opens: (_, _type, text) =>
       send('opens', 0, () => {
@@ -541,7 +589,7 @@ export function fakeServer({
       }),
   }
   return {
-    ...{ client, trees, things, texts, asked, parts, opensAsked, kept },
+    ...{ client, trees, things, texts, compares, asked, parts, opensAsked, kept },
     opening: () => opening,
     run: () => run,
     put: (id, type, title, on = null) => {
@@ -588,6 +636,8 @@ export interface FakeServer {
   readonly put: (id: string, type: string, title: string, on?: string | null) => void
   /** Of every ChunkRequest, as it was sent. */
   readonly texts: readonly string[]
+  /** Of every CompareRequest. */
+  readonly compares: readonly string[]
   readonly asked: readonly string[]
   readonly parts: readonly Part[]
   /** The mappings, the one used last at the end. */

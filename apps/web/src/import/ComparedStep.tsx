@@ -12,6 +12,7 @@ import { headingOf } from './ColumnsStep.tsx'
 import { Folded, inOne, NumberCell, Part } from './parts.tsx'
 import { RefusedList } from './RefusedRows.tsx'
 import { WindowTable } from './WindowTable.tsx'
+import { Already, Bound } from './AlreadyPart.tsx'
 
 export type AskNames = (
   field: string,
@@ -28,6 +29,8 @@ export interface ListProps {
   readonly targets: readonly ImportTarget[]
   readonly nameOf: (path: string) => string
   readonly askNames: AskNames
+  /** Of the entry: a link -> the one that stands in for it. */
+  readonly standIn: Readonly<Record<string, string>>
 }
 
 /** `onAnswered`: a question of the comparison has its answer, and the rows were asked about with it. */
@@ -125,6 +128,9 @@ export function ComparedStep(props: AskingProps): ReactElement {
       {compared.required.map((one) => (
         <Required key={one.path} {...{ ...props, ...one }} />
       ))}
+      {compared.bound.map((one) => (
+        <Bound key={one.holder} {...{ ...props, one }} />
+      ))}
       {compared.many.map((one) => (
         <Fragment key={one.key}>
           {one.isUnsettled ? <Unsettled {...{ ...props, one }} /> : <Many {...{ ...props, one }} />}
@@ -190,24 +196,14 @@ export function ComparedStep(props: AskingProps): ReactElement {
           />
         </Part>
       )}
-      {groups.similar.count === 0 ? null : (
-        <Part title={t('import_similar', { n: n(groups.similar.count) })}>
-          <p className="paste-help">{t('import_similar_help')}</p>
-          <RowTable
-            {...props}
-            group="similar"
-            label={t('import_similar', { n: n(groups.similar.count) })}
-            all={tickAll('similar', groups.similar.count, groups.similar.ticked)}
-          />
-        </Part>
-      )}
+      <Already {...props} />
       {groups.binned.count === 0 ? null : (
         <Part title={t('import_binned', { n: n(groups.binned.count) })}>
           <RowTable
             {...props}
             group="binned"
             label={t('import_binned', { n: n(groups.binned.count) })}
-            all={tickAll('binned', groups.binned.count, groups.binned.ticked)}
+            all={tickAll('binned', groups.binned.count - groups.binned.held, groups.binned.ticked)}
           />
         </Part>
       )}
@@ -219,7 +215,7 @@ export function ComparedStep(props: AskingProps): ReactElement {
             {...props}
             group="new"
             label={t('import_new', { n: n(groups.new.count) })}
-            all={tickAll('new', groups.new.count, groups.new.ticked)}
+            all={tickAll('new', groups.new.count - groups.new.held, groups.new.ticked)}
           />
         </Folded>
       )}
@@ -254,7 +250,7 @@ export function TickAll({
         ref={(box) => {
           if (box !== null) box.indeterminate = ticked > 0 && ticked < count
         }}
-        checked={!isClosed && ticked === count}
+        checked={!isClosed && count > 0 && ticked === count}
         onChange={(event) => {
           onTick(event.target.checked)
         }}
@@ -364,10 +360,6 @@ function RowTable(
   },
 ): ReactElement {
   const { t, session, compared, group, label, all } = props
-  const noteOf = ({ answer }: RowView): string =>
-    answer.is === 'new' && answer.similar.length > 0
-      ? t('import_similar_row', { names: answer.similar.map(({ key }) => key).join('; ') })
-      : ''
   return (
     <WindowTable<RowView>
       {...{ label }}
@@ -379,13 +371,13 @@ function RowTable(
         { id: 'tick', name: all },
         { id: 'row', name: t('import_row') },
         { id: 'number', name: t('import_number') },
-        { id: 'why', name: group === 'similar' ? t('import_note') : '' },
       ]}
       cells={(row) => [
         <input
           key="tick"
           type="checkbox"
           checked={row.isTicked}
+          disabled={row.isHeld}
           aria-label={t('import_tick_row', { number: inOne(row.key) })}
           onChange={(event) => {
             void session.tick({ index: row.index }, event.target.checked)
@@ -393,7 +385,6 @@ function RowTable(
         />,
         row.row,
         <NumberCell key="number" parts={row.key} t={t} />,
-        noteOf(row),
       ]}
     />
   )

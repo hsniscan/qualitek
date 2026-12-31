@@ -9,6 +9,7 @@ import { createMappingKeeper } from './mapping-keeper.ts'
 import { ReadRefusal, type RefusalCode, type SheetInfo } from './read/contract.ts'
 import { comesAgain, repeated, wait as waitFor, type Wait } from './repeat.ts'
 import type {
+  AlreadyRowView,
   ComparedView,
   LeftCell,
   LinePart,
@@ -20,6 +21,7 @@ import type {
   WorkSetup,
   WrittenView,
 } from './sheet-work.ts'
+import type { AlreadyPart, AlreadySaid } from './already-work.ts'
 import { checkUndo, undoRun } from './undo-run.ts'
 import { connectWork, type RemoteWork } from './work-port.ts'
 
@@ -148,6 +150,13 @@ export interface ImportSession {
   /** Which of several records a text of the file means: `key` of the question (`ManyAsked`). */
   choose(key: string, id: string): Promise<void>
   tick(part: TickedPart, isTicked: boolean): Promise<void>
+  /** Which record a row is that may be there already; the comparison stays, and the row is asked about beside it. */
+  sayAlready(index: number, said: AlreadySaid): Promise<void>
+  /** Of all that are asked about together (`already.together`). */
+  sayAllAlready(isYes: boolean): Promise<void>
+  alreadyRows(part: AlreadyPart, from: number, count: number): Promise<readonly AlreadyRowView[]>
+  /** Whether new rows are put on records that only have the number of a stand-in (`bound`). */
+  sayBound(isYes: boolean): Promise<void>
   /** Windows of the lists: only what is drawn is asked for. */
   list(group: Group, from: number, count: number): Promise<readonly RowView[]>
   lines(part: LinePart, from: number, count: number): Promise<readonly LineView[]>
@@ -178,6 +187,7 @@ export function createImportSession({
   let work: RemoteWork | null = null
   let hash = ''
   let isBusy = false
+  let current: Promise<void> = Promise.resolve()
   /** Kept from one attempt to the next: an opening whose answer was lost is not left behind as a second upload. */
   let runId = newId()
   /** The rows, or some of them, are on their way: whatever fails now leaves an upload that is half done. */
@@ -211,9 +221,18 @@ export function createImportSession({
   }
 
   /** One action at a time, and only where it belongs. What the Worker cannot do ends the file, not the page. */
-  async function act(phases: readonly Phase[], run: () => Promise<void>): Promise<void> {
-    if (isBusy || !phases.includes(state.phase)) return
+  function act(phases: readonly Phase[], run: () => Promise<void>): Promise<void> {
+    if (isBusy || !phases.includes(state.phase)) return Promise.resolve()
     isBusy = true
+    current = acting(run)
+    return current
+  }
+  /** Behind what is under way: for answers that follow each other faster than the server. */
+  async function actNext(phases: readonly Phase[], run: () => Promise<void>): Promise<void> {
+    while (isBusy) await current
+    await act(phases, run)
+  }
+  async function acting(run: () => Promise<void>): Promise<void> {
     stop = new AbortController()
     try {
       await run()
@@ -294,8 +313,8 @@ export function createImportSession({
     })
   }
   /** Rows that have no answer yet. False: it ended before all had one, and why is said. */
-  async function compareRows(total: number): Promise<boolean> {
-    set({ phase: 'comparing', progress: { done: 0, total } })
+  async function compareRows(total: number, isBeside = false): Promise<boolean> {
+    if (!isBeside) set({ phase: 'comparing', progress: { done: 0, total } })
     const ofRun = state.run?.id ?? null
     let most: number = IMPORT_LIMITS.chunk.records
     let done = 0
@@ -324,7 +343,7 @@ export function createImportSession({
       await held().compared(answer.data.rows)
       done += next.rows
       // A row whose question was answered before is asked about once more.
-      set({ progress: { done, total: Math.max(done, total) } })
+      if (!isBeside) set({ progress: { done, total: Math.max(done, total) } })
     }
     return true
   }
@@ -645,6 +664,21 @@ export function createImportSession({
     tick: (part: TickedPart, isTicked: boolean) =>
       act(['compared'], async () => {
         set({ compared: await held().tick(part, isTicked) })
+      }),
+    sayAlready: (index: number, said: AlreadySaid) =>
+      actNext(['compared'], async () => {
+        const { rows } = await held().sayAlready(index, said)
+        if (rows === 0 || (await compareRows(rows, true))) set({ compared: await held().settle() })
+      }),
+    sayAllAlready: (isYes: boolean) =>
+      actNext(['compared'], async () => {
+        await compareRest((await held().sayAllAlready(isYes)).rows)
+      }),
+    alreadyRows: (part: AlreadyPart, from: number, count: number) =>
+      held().alreadyRows(part, from, count),
+    sayBound: (isYes: boolean) =>
+      actNext(['compared'], async () => {
+        set({ compared: await held().sayBound(isYes) })
       }),
     list: (group: Group, from: number, count: number) => held().list(group, from, count),
     lines: (part: LinePart, from: number, count: number) => held().lines(part, from, count),

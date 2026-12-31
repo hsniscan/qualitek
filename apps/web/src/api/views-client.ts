@@ -244,6 +244,8 @@ const importsSchema = z.object({
       submits: z.boolean(),
       /** The program gives a part of `match`. */
       isNumbered: z.boolean(),
+      /** Holder -> the link whose number is written for it; left out: there is none. */
+      standIn: z.optional(z.record(z.string(), z.string())),
       /** Links whose records the file may open (import/entry.ts); left out by a server from before that was told. */
       open: z.optional(
         z.object({
