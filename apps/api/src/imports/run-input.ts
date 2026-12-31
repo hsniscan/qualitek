@@ -44,7 +44,7 @@ function read<T extends object>(
 ): Validated<T> {
   const names = Object.keys(parts) as (keyof T & string)[]
   const found = names.map((name) => [name, parts[name](body[name])] as const)
-  const wrong = found.flatMap(([name, value]) => (value === undefined ? [name as string] : []))
+  const wrong = found.flatMap(([name, value]) => (value === undefined ? [name] : []))
   // a name nobody knows may be anything, so it is not repeated
   const spare = Object.keys(body).some((name) => !Object.hasOwn(parts, name))
   if (wrong.length === 0 && !spare) return { ok: true, value: Object.fromEntries(found) as T }
@@ -59,7 +59,9 @@ export const validateRun = (body: Body): Validated<RunRequest> =>
     importId: when(isType),
     mappingId: (raw) => orNull(raw, idOf),
     fileName: (raw) =>
-      typeof raw === 'string' && raw !== '' && [...raw].length <= IMPORT_LIMITS.fileNameLength
+      typeof raw === 'string' &&
+      raw !== '' &&
+      Array.from(raw).length <= IMPORT_LIMITS.fileNameLength
         ? raw
         : undefined,
     fileHash: (raw) => (typeof raw === 'string' && HASH.test(raw) ? raw : undefined),

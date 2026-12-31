@@ -631,6 +631,8 @@ describe('the order of the writes', () => {
       'party',
       'invitation',
       'sequence_counter',
+      'import_run',
+      'import_mapping',
       'definition_version',
       'definition_patch',
       'operation',
@@ -665,7 +667,7 @@ describe('canRevert and the queries behind it', () => {
     { when: /from "project"/, rows: [row] },
   ]
 
-  it('an owner of an installed project: true after all seven queries, false after the first hit', async () => {
+  it('an owner of an installed project: true after all nine queries, false after the first hit', async () => {
     const free = fixture({ answers: answers(projectRow()) })
     expect(await (await view(free)).json()).toMatchObject({
       data: {
@@ -678,7 +680,7 @@ describe('canRevert and the queries behind it', () => {
         },
       },
     })
-    expect(stops(free)).toBe(7)
+    expect(stops(free)).toBe(9)
     const used = fixture({ answers: answers(projectRow(), true) })
     expect(await (await view(used)).json()).toMatchObject({
       data: { install: { canRevert: false } },

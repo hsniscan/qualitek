@@ -136,6 +136,24 @@ const stream = (
   )
 const MIB = 'x'.repeat(1024 * 1024)
 
+describe('the body of a part of an upload', () => {
+  const part = `${PROJECT}/imports/${randomUUID()}/chunks/1`
+  it('is not read for whoever is not signed in, nor for a person who sends one already', async () => {
+    const { app, inside, letOut } = limitsApp()
+    const stranger = pieces(MIB, MIB)
+    expect((await stream(app, stranger.body, {}, part)).status).toBe(401)
+    const body = JSON.stringify({ person: ANN.id, planned: 0, rows: [], last: true })
+    const first = call(app, part, { body, cookie: ANN.cookie })
+    await settled()
+    expect(inside()).toBe(1)
+    const second = pieces(MIB, MIB)
+    expect(await told(stream(app, second.body, { cookie: ANN.cookie }, part))).toEqual(BUSY)
+    expect([stranger.read(), second.read()]).toEqual([0, 0])
+    letOut()
+    expect((await first).status).toBe(404)
+  })
+})
+
 describe('the body of a request that writes many', () => {
   it('is not read for whoever is not signed in', async () => {
     const { app, inside } = limitsApp()
