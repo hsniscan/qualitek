@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen soru yok. Son kararlar 31 Aralık 2026'da verildi (190 ile 211). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen soru yok. Son kararlar 31 Aralık 2026'da verildi (190 ile 212). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
@@ -336,6 +336,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 209. **Taşeronun dolu VT sonucunu değiştirmesi tabloda da onayınızı bekler** (31 Aralık 2026): boş olanı doğrudan yazar. 205. kararı tabloya genişletir. Onay ekranı gelene kadar dolu sonuç taşerona kapalıdır; onaysız değişiklik mümkün olmaz. Kayıt: karar 0034 §7.
 210. **Kötü tutulmuş dosyanın üç ekranı onaylandı** (31 Aralık 2026): düzeltme önerileri, kırmızı ve sarı hücreler, "Yüklemeden kalanlar". Yalnız kırmızı hücreler oranlara ve sayımlara girmez, sarılar girer; şerit tablonun hemen üstünde durur. Kayıt: karar 0034 §9.
 211. **Dolu VT sonucunu dört rol değiştirir** (31 Aralık 2026): proje yöneticisi, kalite mühendisi, inspector ve kaynak mühendisi. Taşeronun değişiklik isteğini de bunlar onaylar. İmalat ve saha mühendisi boş VT'yi yazmayı sürdürür, dolu olanı kendisi değiştiremez. Yalnız yeni kurulan projelerde geçerlidir. Kayıt: karar 0034 §7.
+212. **Aynı hattın iki ayrı isometric'inde aynı weld no varsa bunlar ayrı kaynaktır, sorulmaz** (31 Aralık 2026): programda ISO-001 / W01 varken dosyada ISO-002 / W01 gelirse yeni kaynak olarak eklenir. Soru yalnız iki taraftan birinin isometric'i yoksa ya da yerine hat numarası yazılmışsa sorulur (208). Kayıt: karar 0034 §4.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
