@@ -52,6 +52,21 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_my_closed_accounts(p_token_hash bytea)':
     'Oturumdaki kişinin sahibi olduğu kapalı firma hesapları, geri açılabildikleri sürece; kapatan ' +
     'kişiyi söylemez, yazmaz (karar 0026).',
+  'app_template_draft(p_token_hash bytea, p_project_id uuid)':
+    'Projenin geçerli tanımı, projeye özel yerleri ayıklanmış: yalnız rolleri değiştirebilen kişiye; ' +
+    'yazmaz, kilit almaz (karar 0033 §3).',
+  'app_template_save(p_token_hash bytea, p_project_id uuid, p_template_id uuid, p_name text, p_definition_id uuid)':
+    'Projeyi firma şablonu olarak kaydeder: yalnız rolleri değiştirebilen kişi, hesap satırının kilidi ' +
+    'altında; belgeyi kendisi kopyalar, projeye yazmaz (karar 0033 §3).',
+  'app_project_templates(p_token_hash bytea, p_project_id uuid)':
+    'Bu projeden kaydedilen şablonlar: yalnız rolleri değiştirebilen kişiye; belge yok, yazmaz (karar 0033 §1).',
+  'app_account_templates(p_token_hash bytea, p_account_id uuid)':
+    'Firma hesabının şablonları: yalnız etkin hesabın sahibine; belge yok, yazmaz (karar 0033 §1).',
+  'app_template_rename(p_token_hash bytea, p_account_id uuid, p_template_id uuid, p_name text)':
+    'Şablonun adını değiştirir: yalnız etkin hesabın sahibi, hesap satırının kilidi altında (karar 0033).',
+  'app_template_remove(p_token_hash bytea, p_account_id uuid, p_template_id uuid)':
+    'Şablonu kaldırır (satır silmez): yalnız etkin hesabın sahibi, hesap satırının kilidi altında ' +
+    '(karar 0033).',
   'app_demo_project_open(p_token_hash bytea, p_account_id uuid, p_project_id uuid, p_old_project_id uuid, p_name text, p_timezone text, p_sample text)':
     'Deneme projesini açar ya da baştan başlatır: yalnız etkin hesabın sahibi, hesapta tek canlı ' +
     'deneme projesi, hesap satırının kilidi altında; olağan projeyi silmez (karar 0026 §5).',

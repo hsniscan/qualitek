@@ -65,6 +65,7 @@ import {
 } from './role-change.ts'
 import { lockRecords } from './records.ts'
 import { insertRow } from './seed.ts'
+import { newTemplate, templateRemove, templateRename, templateSave } from './templates.ts'
 import { ACTING_ROLES, SUBMITTED_AT, freshStep } from './steps.ts'
 import { activateTable, withTable, writeColumn } from './table-change.ts'
 
@@ -83,6 +84,8 @@ export interface LockScene {
   readonly toRevoke: Sent
   /** The demo project of the account, installed; `at` is an ordinary one. */
   readonly demo: string
+  /** A template of the account, saved from `at`. */
+  readonly template: string
 }
 
 export async function lockScene(app: pg.ClientBase, owner: pg.ClientBase): Promise<LockScene> {
@@ -95,6 +98,7 @@ export async function lockScene(app: pg.ClientBase, owner: pg.ClientBase): Promi
   await install(app, at.boss, { ...at, projectId: demo }, withTable(ROLES))
   return {
     demo,
+    template: await newTemplate(app, owner, at.boss, at.projectId, 'Kilitli Şablon'),
     at,
     rows,
     party,
@@ -450,6 +454,17 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
     project: 'no key update',
     turn: 'exclusive',
   },
+  // The account row only: whoever changes a role or a membership holds it as well (decision 0033 §3).
+  // A version nobody has is refused under the lock, so a walk leaves no row behind.
+  'a template is saved': onAccount('app_template_save', 'state_changed', (c, { at }) =>
+    templateSave(c, at.boss.token, at.projectId).then((r) => r.outcome),
+  ),
+  'a template gets another name': onAccount('app_template_rename', 'renamed', (c, s) =>
+    templateRename(c, s.at.boss.token, s.at.accountId, s.template).then((r) => r.outcome),
+  ),
+  'a template is removed': onAccount('app_template_remove', 'removed', (c, s) =>
+    templateRemove(c, s.at.boss.token, s.at.accountId, s.template).then((r) => r.outcome),
+  ),
   'the demo project is started over': onDemo(
     'app_demo_project_open',
     'created',

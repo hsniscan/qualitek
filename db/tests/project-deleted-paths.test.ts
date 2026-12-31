@@ -58,6 +58,7 @@ import {
 import type { AccountPerson } from './helpers/people-members.ts'
 import { activate, definitionLock, roleRemoval } from './helpers/role-change.ts'
 import { activateTable } from './helpers/table-change.ts'
+import { newTemplate, projectTemplates, templateDraft, templateSave } from './helpers/templates.ts'
 import { preferenceRead, preferenceWrite } from './helpers/view-preference.ts'
 import { runInProjectScope } from '../src/scope.ts'
 import type { ScopeRequest } from '../src/scope.ts'
@@ -118,6 +119,9 @@ const AS_MISSING: Readonly<Record<string, Ask>> = {
     (await invitationCreate(app, by.token, id, { roles: ['viewer'], partyId: s.party })).outcome,
   app_invitation_revoke: (by, id) => invitationRevoke(app, by.token, id, s.invitation.id),
   app_project_invitations: (by, id) => projectInvitations(app, by.token, id),
+  app_template_draft: async (by, id) => (await templateDraft(app, by.token, id)).outcome,
+  app_template_save: async (by, id) => (await templateSave(app, by.token, id)).outcome,
+  app_project_templates: (by, id) => projectTemplates(app, by.token, id),
   app_view_preference_read: (by, id) => preferenceRead(app, by.token, id),
   app_view_preference_write: (by, id) => preferenceWrite(app, by.token, id),
 }
@@ -147,6 +151,9 @@ const NOT_ITS_PLACE: Readonly<Record<string, string>> = {
   app_account_reopen: 'Accounts only; deleted projects stay deleted (account-close.test.ts).',
   app_my_closed_accounts: 'Accounts only.',
   app_account_events: 'What the owners did in the account; names no project.',
+  app_account_templates: 'What is saved in the account stays (templates.test.ts).',
+  app_template_rename: 'A template of the account; the project it came from is not looked at.',
+  app_template_remove: 'A template of the account; the project it came from is not looked at.',
   app_account_owner_remove: 'The account row only; the projects are not looked at.',
   app_project_lock_key: 'Arithmetic on the id it is given; reads no table.',
   app_project_purge_step: 'Takes no project; an ordinary deleted one is never its work (0038).',
@@ -214,6 +221,7 @@ beforeAll(async () => {
     insider: await registered(app, used.email),
   }
   expect((await invitationAccept(app, s.insider.token, used.h1)).outcome).toBe('accepted')
+  await newTemplate(app, owner, at.boss, at.projectId)
   before = await answers(at.projectId)
   missing = await answers(randomUUID())
   expect((await remove()).outcome).toBe('deleted')

@@ -65,6 +65,16 @@ import {
 } from './helpers/people-members.ts'
 import { activate, definitionLock, roleRemoval } from './helpers/role-change.ts'
 import { activateTable } from './helpers/table-change.ts'
+import { currentDefinition } from './helpers/role-change.ts'
+import {
+  accountTemplates,
+  newTemplate,
+  projectTemplates,
+  templateDraft,
+  templateRemove,
+  templateRename,
+  templateSave,
+} from './helpers/templates.ts'
 import { preferenceRead, preferenceWrite } from './helpers/view-preference.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
@@ -98,6 +108,8 @@ interface Scene {
   readonly invitee: User
   /** An open invitation to `shared`. */
   readonly invitation: string
+  /** A template of the account, saved from `shared`. */
+  readonly template: string
 }
 
 let scene: Scene
@@ -153,6 +165,15 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_definition_activate: async (p, s) =>
     (await activate(app, p.token, s.shared, randomUUID())).outcome,
   app_definition_activate_table: (p, s) => activateTable(app, p.token, s.shared, randomUUID()),
+  app_template_draft: async (p, s) => (await templateDraft(app, p.token, s.shared)).outcome,
+  app_template_save: async (p, s) => {
+    const definition = await currentDefinition(owner, s.shared)
+    return (await templateSave(app, p.token, s.shared, { definition })).outcome
+  },
+  app_project_templates: (p, s) => projectTemplates(app, p.token, s.shared),
+  app_account_templates: (p, s) => accountTemplates(app, p.token, s.accountId),
+  app_template_rename: (p, s) => templateRename(app, p.token, s.accountId, s.template),
+  app_template_remove: (p, s) => templateRemove(app, p.token, s.accountId, s.template),
   app_account_owner_add: (p, s) => ownerAdd(app, p.token, s.accountId, s.guest.id),
   app_account_owner_remove: (p, s) => ownerRemove(app, p.token, s.accountId, s.boss.id),
   app_account_events: (p, s) => accountEvents(app, p.token, s.accountId),
@@ -280,6 +301,7 @@ beforeAll(async () => {
     member: await memberId(owner, shared, colleague),
     invitee: await newUserWithSession(app),
     invitation: (await sent(owner, place, { roles: [ROLE], partyId: party })).id,
+    template: await newTemplate(app, owner, gone, shared, 'İlk Şablon'),
   }
   for (const user of [scene.stayed, scene.guest]) {
     await addProjectMember(owner, shared, user.id)
