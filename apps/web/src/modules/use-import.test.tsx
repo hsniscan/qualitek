@@ -24,7 +24,8 @@ async function openWith(imports: object | null | undefined): Promise<HTMLButtonE
     return new Response(JSON.stringify({ ...answer, data: { ...answer.data, imports } }))
   }
   await openLifts(server, undefined, { [VIEW]: view })
-  return getContainer().querySelector('button[title="Excel yükle"]')
+  const all = [...getContainer().querySelectorAll('button')]
+  return all.find(({ textContent }) => textContent === 'Excel yükle') ?? null
 }
 
 describe('"Excel yükle"', () => {

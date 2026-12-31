@@ -129,7 +129,7 @@ export const importsTr = {
   import_required_bad: 'Bu değer {name} sütununa uymuyor.',
   import_many: '{name} sütunundaki “{text}” birden çok kayda uyuyor ({n} satır). Hangisi?',
   import_many_of:
-    '{name} sütunundaki “{text}”, {company} satırlarında birden çok kayda uyuyor ({n} satır). Hangisi?',
+    '{name} sütunundaki “{text}”, {party} satırlarında birden çok kayda uyuyor ({n} satır). Hangisi?',
   import_many_of_none:
     '{name} sütunundaki “{text}”, {column} sütunu boş olan satırlarda birden çok kayda uyuyor ({n} satır). Hangisi?',
   import_many_set: 'Seçimi onayla',
@@ -358,7 +358,7 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_required_bad: 'This value does not fit the column {name}.',
   import_many: '“{text}” in the column {name} fits several records ({n} rows). Which one?',
   import_many_of:
-    '“{text}” in the column {name} fits several records in the rows of {company} ({n} rows). Which one?',
+    '“{text}” in the column {name} fits several records in the rows of {party} ({n} rows). Which one?',
   import_many_of_none:
     '“{text}” in the column {name} fits several records in the rows where {column} is empty ({n} rows). Which one?',
   import_many_set: 'Confirm the choice',

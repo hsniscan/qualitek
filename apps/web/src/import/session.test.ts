@@ -442,7 +442,7 @@ describe('what the person ticked', () => {
 
 describe('a text that fits several records', () => {
   const OWNED = [...HEADINGS, 'Keeper 1', 'Owner']
-  const owned = (n: number, keeper: string, owner: string | null) => [
+  const owned = (n: number, keeper: string, owner: string | null): (typeof HEADINGS)[number][] => [
     ...['F-1', `T${String(n)}`, null, 1, 'Oak', keeper, owner],
   ]
   const keeperOf = (server: ReturnType<typeof fakeServer>): readonly unknown[] =>
@@ -463,7 +463,7 @@ describe('a text that fits several records', () => {
       server,
     )
     await toCompared()
-    const many = () =>
+    const many = (): readonly unknown[][] | undefined =>
       session.state().compared?.many.map(({ company, count, chosen }) => [company, count, chosen])
     expect(many()).toEqual([
       ['North Co', 1, null],
