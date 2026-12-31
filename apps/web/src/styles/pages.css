@@ -339,6 +339,11 @@
   flex: 1 1 260px;
 }
 
+/* Under a strip the rows fill the card and bring their own edge. */
+.operation-row {
+  padding-inline: var(--space-5);
+}
+
 /* The words of a quiet button line up with the edge of the card. */
 .template-actions {
   display: flex;
