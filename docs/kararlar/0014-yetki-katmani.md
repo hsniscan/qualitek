@@ -748,6 +748,8 @@ Yöneticinin veremeyeceği yetkiler kopyadan düşer ve etkide sayılır. Bu yü
 
 ### 14. Veri tabanı ve kurulumun geri alınması
 
+Not (karar 0033 §4, göç 0043): geçerli tanımı şablonla başlayan projede `app_template_set_definition` yazar; aynı koşulları sorar ve belgenin şablonunkiyle aynı olmasını ister. `app_install_set_definition` değişmedi: şablonu geçerli yapmaz, geri alınmasını yapar.
+
 Rol yönetimi yeni tablo istemez; tek yeni tablo §7'deki `record_assignment`'tır. §8'deki iki sütun `(sütun, project_id)` → `party` bileşik yabancı anahtarıyla gelir; §16 onay satırına sütun ekler. Uygulamanın çağırdığı dört yeni işlev 0008 ve 0009 kurallarıyla yazılır, `db/tests/helpers/exposure.ts` izin listesine gerekçesiyle ve `db/tests/membership-inactive.test.ts` tablosuna eklenir:
 
 | İşlev | Ne yapar |
