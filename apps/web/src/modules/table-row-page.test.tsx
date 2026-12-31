@@ -50,19 +50,20 @@ const COLUMNS = [
   column('maker', 'Yapan'),
 ]
 const create = { label: named('Asansör'), carry: [], next: 'lift_no', preset: [] }
+const CAN = { delete: true, assign: true, writable: 0 }
 const view = (more: object = {}): object => ({
   ...{ id: 'lift_list', stamp: 'first', person: user.id, recordType: 'lift' },
   ...{ label: named('Asansör listesi'), edit: 'inline', lists: {}, filters: [], saved: [] },
   ...{ waits: null, form: null, arrangement: AS_DEFINED, sort: [], columns: COLUMNS, create },
   ...more,
 })
-const rows = (stamp: string): Handler =>
+const rows = (stamp: string, can: object = CAN): Handler =>
   ok({
     rows: [
       {
         ...{ id: 'lift-1', version: 1, key: 'A1', closed: [] },
         values: { lift_no: 'A1', hall: 'H1', note: null, maker: null },
-        can: { delete: true, assign: true, writable: 0 },
+        can,
       },
     ],
     ...{ hasMore: false, stamp, writableSets: [['note', 'maker']] },
@@ -139,9 +140,10 @@ async function filling(): Promise<FakeApi> {
 async function changed(
   api: FakeApi,
   answer: Handler = ok(view({ stamp: 'second' })),
+  can: object = CAN,
 ): Promise<void> {
   api.routes.set(VIEW, answer)
-  api.routes.set(ROWS, rows('second'))
+  api.routes.set(ROWS, rows('second', can))
   api.routes.set(COUNT, ok({ count: 1, stamp: 'second' }))
   act(() => {
     document.dispatchEvent(new Event('visibilitychange'))
@@ -251,6 +253,16 @@ describe('whoever is gone from the page lets go of the row, as ever', () => {
     const api = await filling()
     api.routes.set(CREATE, fail(403, 'forbidden'))
     await changed(api, ok(view({ stamp: 'second', create: undefined })))
+    expect(page()).toBeNull()
+    expect(sent(api)).toEqual([N10])
+  })
+
+  it('and where they may only read it', async () => {
+    const api = await filling()
+    api.routes.set(CREATE, fail(403, 'forbidden'))
+    const columns = COLUMNS.map((one) => ({ ...one, write: undefined }))
+    const only = { edit: 'none', create: undefined, columns }
+    await changed(api, ok(view({ stamp: 'second', ...only })), { delete: false, assign: false })
     expect(page()).toBeNull()
     expect(sent(api)).toEqual([N10])
   })

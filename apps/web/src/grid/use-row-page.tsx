@@ -83,6 +83,10 @@ export function useRowPage(options: RowPageOptions): RowPage {
   const [at, setAt] = useState<RowPlace | null>(() => (create === undefined ? null : kept.page()))
 
   useLayoutEffect(() => {
+    // Back as a table nobody writes in: nothing else here lets go of the row.
+    if (at === null && writes === undefined) kept.page()?.writes?.stand(null)
+  }, [kept, at, writes])
+  useLayoutEffect(() => {
     kept.keep(at === null ? null : { ...at, writes: kept.page()?.writes })
   }, [kept, at])
   useLayoutEffect(() => {
