@@ -3,6 +3,10 @@ import type { Translate } from '../messages.ts'
 
 // What the lists of an upload are put together from.
 
+/** Without the parts that are empty: a record that belongs to one place only. */
+export const inOne = (parts: readonly string[]): string =>
+  parts.filter((part) => part !== '').join(' / ')
+
 /** The own number of the record first, and where it belongs after it, as in the table. */
 export function NumberCell({
   parts,
@@ -15,12 +19,10 @@ export function NumberCell({
   return (
     <>
       <strong>{own === '' ? t('import_part_unread') : own}</strong>{' '}
-      <span className="import-under">{parts.slice(0, -1).join(' / ')}</span>
+      <span className="import-under">{inOne(parts.slice(0, -1))}</span>
     </>
   )
 }
-export const inOne = (parts: readonly string[]): string => parts.join(' / ')
-
 export function Part({
   title,
   children,
