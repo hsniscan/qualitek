@@ -68,6 +68,9 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Yükleme | upload (import) | Excel dosyasındaki satırların programa alınması. Olmayan eklenir, aynı olan atlanır, farklı olan onayla değişir; bütün olarak geri alınabilir. Ekranda "içe aktarma" denmez. |
 | Eşleme | matching (mapping) | Dosyadaki hangi sütunun ve yazımın programda neye karşılık geldiği. Projede saklanır, sonraki yüklemede yeniden sorulmaz. |
 | Yüklenen sonuç | loaded value | NDT raporu programa girilmeden, Excel'den gelen sonuç. Rapor gelince onunla karşılaştırılır. |
+| Uymayan metin | unfit text | Dosyadan gelen, sütununa uymayan ya da programda tanımlı olmayan yazı ("WPS-09", tarih sütununda "K-014"). Hücrede kırmızı durur, orana ve sayıma girmez; hücre düzeltilince gider. Listelerinin adı "Tanımsızlar" ve "Uymayanlar"dır. |
+| Düzeltme önerisi | fix proposal | Yüklenen dosyada yanlış sütuna yazılmış değerleri yerine taşıma önerisi. Onaylanmadan uygulanmaz. |
+| Kontrol edin | please check | Biçimi doğru ama mantığı şüpheli değerlerin listesi: VT tarihi kaynak tarihinden önce gibi. Hücrede sarı işaret vardır. |
 | Toplanan değer | rollup | Başka kayıtlardan kendiliğinden hesaplanan alan (örneğin kaynağın son RT sonucu). |
 | Ortak düzen | shared layout | Bir tablonun projedeki herkes için sütun sırası ve hangi sütunların gizli başladığı. Yönetici değiştirir, değişince herkes ona geçer. Yetki değildir. |
 | Kişisel düzen | personal arrangement | Kişinin yalnız kendi ekranında yaptığı sıra ve gizleme. Ortak düzenin üstüne kurulur; başkasının ekranını etkilemez. |

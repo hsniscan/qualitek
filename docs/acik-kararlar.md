@@ -2,16 +2,11 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen bir soru var: programda olmayan WPS (aşağıda). Son kararlar 31 Aralık 2026'da verildi (190 ile 199). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen soru yok. Son kararlar 31 Aralık 2026'da verildi (190 ile 206). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
-**Excel'deki WPS programda yoksa kaynak yazılsın mı?** Yükleme isometric, spool, hat ve kaynakçıyı tek onayla açabilir, WPS'i açmaz. Dosyanızdaki WPS'ler programa henüz girilmemişse:
-
-- **Kaynak yazılsın, WPS'i boş kalsın (öneri).** Kaç kaynakta boş kaldığı listelenir. WPS'leri girip aynı dosyayı yeniden yükleyince boşlar dolar. Projenin ortasında başlayan kişi hemen kurulur.
-- **Kaynak hiç yazılmasın.** WPS'siz kaynak oluşmaz, ama önce bütün WPS'leri girmeniz gerekir.
-
-Beklemenin bedeli: ilk parçaların yazılması durmaz; cevap ekran yazılmadan gerekir. Kayıt: karar 0034, S1.
+Şimdi yok.
 
 ## Bilgi olsun diye (karar istemez)
 
@@ -329,6 +324,13 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 197. **Bir hücrede birden çok kaynakçı varsa program ayırır** (31 Aralık 2026) ("K-014 / K-027"); dosya başına bir kez onayınızı ister. Kayıt: karar 0034 §4.
 198. **Isometric ve spool numarası olmayan dosyada hat numarası isometric yerine yazılır** (31 Aralık 2026). Kayıt: karar 0034 §4.
 199. **Bize ait küçük kararlar** (31 Aralık 2026; kolay geri alınır): Excel dosyanız sunucuda saklanmaz, yalnız adı ve sayıları yazılır. Dosya tarayıcınızda okunur. 100.000 satır sınırı **dosya başınadır**, projeye birden çok dosya yüklenebilir; nedeni tarayıcının belleğidir, ölçüm rahat çıkarsa yükselir. Kayıt: karar 0034 §1, §8.
+200. **Dosyadaki bütün bilgiler yazılır; programda tanımlı olmayan WPS, PQR, welder kırmızı görünür** (31 Aralık 2026): kaynak yazılır, dosyadaki numara hücrede kırmızı yazı olarak durur, tanımsızlar ayrıca listelenir. Kırmızı hücre hiçbir orana ve sayıma girmez. İki istisna: isometric, spool ve weld no kaynağın numarasıdır, firma da kaydı kimin göreceğini belirler; bunlar açılmazsa ya da okunamazsa satır yazılmaz ve kaç satır olduğu söylenir. Kayıt: karar 0034 §4, §4a.
+201. **Yanlış sütuna yazılmış değerleri program yerine koymayı önerir, siz onaylarsınız** (31 Aralık 2026): welder no tarih sütununa kaymışsa aynı hatayı taşıyan satırlar tek öneride, örneğiyle gösterilir. Onaysız hiçbir değer yer değiştirmez, dolu hücre ezilmez; tarih iki sütuna da uyuyorsa program tahmin etmez, sorar. 5. aşamada önerileri yapay zekâ da hazırlayabilecek. Kayıt: karar 0034 §4b.
+202. **Yerine konamayan değer hücresinde kırmızı durur** (31 Aralık 2026): kaynak tarihinde "K-014" gibi. Listelenir, orana, sayıma ve kurallara girmez; hücreyi düzeltince kırmızı yazı gider. Kayıt: karar 0034 §4a.
+203. **Biçimi doğru ama mantığı şüpheli değer yazılır, sarı işaretlenir** (31 Aralık 2026) ve "Kontrol edin" listesine girer: VT tarihi kaynak tarihinden önce, tarih gelecekte, çap 600 inch gibi. Kayıt: karar 0034 §4c.
+204. **Daha önce sildiğiniz kaynak dosyada hâlâ varsa ayrı grupta, işaretsiz gelir** (31 Aralık 2026); işaretlemezseniz yeniden açılmaz. Kayıt: karar 0034 §3.
+205. **Taşeron dosyasıyla boş VT sonucunu doğrudan yazar, dolu olanı değiştirmesi onayınızı bekler** (31 Aralık 2026). NDT'de 196. karar geçerlidir. Kayıt: karar 0034 §7.
+206. **Bize ait küçük kararlar** (31 Aralık 2026; kolay geri alınır): (a) Dosyada deneme numarası (T001) yazan kaynak da yazılır, numara kırmızı kalır; karar 0025'teki "satır yazılmaz" kuralı böyle değişti. (b) WPS'i sonradan listeye girince kırmızı hücreler kendiliğinden bağlanmaz: dosyayı yeniden yüklersiniz ya da listeden "Bağla" dersiniz. (c) Weld type gibi zorunlu bir hücre dosyada boşsa bir kez sorulur; cevap vermezseniz o satırlar yazılmaz. (d) Yüklemeyi geri alırken, sonradan sizin değiştirdiğiniz kayıtlar da yerinde kalır; kaç tane olduğu önceden söylenir. Kayıt: karar 0034 §2, §3, §4, §4a.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
