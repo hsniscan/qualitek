@@ -587,7 +587,8 @@ function End({
   const [opened, changed] = [run?.opened ?? 0, run?.changed ?? 0]
   if (phase === 'done' && compared !== null) {
     const { groups } = compared
-    const refused = groups.refused.count + (written?.refused.length ?? 0)
+    // Without the answer to the last part only their number is known.
+    const refused = groups.refused.count + (written?.refused.length ?? run?.refused ?? 0)
     const unticked = (['new', 'similar', 'binned'] as const).reduce(
       (sum, group) => sum + groups[group].count - groups[group].ticked,
       0,

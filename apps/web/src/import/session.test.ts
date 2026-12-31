@@ -137,6 +137,60 @@ describe('a break', () => {
     20_000,
   )
 
+  it('tells which rows were not taken, also when the answer to the last part was lost', async () => {
+    let isBroken = true
+    const server = fakeServer({
+      trouble: (what) => (isBroken && what === 'chunk' ? 'lost' : null),
+    })
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(3)], server)
+    differing(2, server)
+    await toCompared()
+    server.change('t2', { height: 7 })
+    await session.write()
+    expect(session.state()).toMatchObject({ phase: 'interrupted', run: { status: 'writing' } })
+    // Not even now.
+    await session.resume()
+    expect(session.state()).toMatchObject({ phase: 'interrupted', reason: 'network_error' })
+    isBroken = false
+    await session.resume()
+    expect(session.state()).toMatchObject({
+      ...{ phase: 'done', reason: null, progress: null, run: { status: 'done', refused: 1 } },
+      written: { written: 2, refused: [{ id: 't2', row: 3, code: 'version_conflict' }] },
+    })
+    expect(server.parts).toHaveLength(1)
+  })
+
+  it.each([
+    ['undone', 'stopped'],
+    ['stopped', 'stopped'],
+    ['done', 'done'],
+  ] as const)('does not say that it is done when it is not: %s', async (status, phase) => {
+    const server = fakeServer({ trouble: once('chunk', 2, 'internal_error') })
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(500)], server)
+    await toCompared()
+    await session.write()
+    // Another tab went on with it, or took it back.
+    const run = { ...(server.run() as ImportRunView), status, canResume: false }
+    vi.spyOn(server.client, 'run').mockResolvedValue({ ok: true, data: run })
+    await session.resume()
+    expect(session.state()).toMatchObject({ phase, run: { status } })
+  })
+
+  it('does not say that it is done when a part comes back from an upload that was undone since', async () => {
+    const server = fakeServer()
+    const { session, toCompared } = sessionOf([HEADINGS, ...trees(2)], server)
+    await toCompared()
+    const write = server.client.writeChunk.bind(server.client)
+    vi.spyOn(server.client, 'writeChunk').mockImplementation(async (...all) => {
+      const answer = await write(...all)
+      if (!answer.ok) return answer
+      const run = { ...answer.data.run, status: 'undone' as const, canResume: false }
+      return { ok: true, data: { ...answer.data, run } }
+    })
+    await session.write()
+    expect(session.state()).toMatchObject({ phase: 'stopped', reason: 'not_resumable' })
+  })
+
   it('goes on in another tab with the same file only; what others changed meanwhile is not ticked', async () => {
     let isBroken = true
     const server = fakeServer({
