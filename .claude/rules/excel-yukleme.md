@@ -18,5 +18,6 @@ paths:
 - Geri alma tek işlevdedir: `undo/undo-operation.ts` içindeki `undoChanges`. `part` doluysa yalnız o parçanın kayıtları ve `first_seq` ile `last_seq` arası okunur; `own` (yükleme ve geri almaları) dışındaki **her** işlem, yükleyenin kendi işi de, "sonradan" sayılır ve sıra (`seq`) ile sorulur, değerle değil. Yeni bir "sonradan değişti mi" sorgusu `own` ister.
 - Bir parçada yetki "hayır" ise parça bütünüyle geri alınmaz (403). Hiç yazmayan son parça önündeki parçanın hakkını sorar (`mayBegin`).
 - Geri almayı kimin isteyebileceğini yalnız `mayUndoRun` söyler (yükleyen ya da türün bütün firmalarında hakkı olan); `canUndo`, `undo/check` ve `undo` onu sorar. Yüklemenin sayıları dosya adını gören ya da geri alabilen kişiye verilir, ötekine hepsi null (sözleşme §2, kural 10).
+- Uymayan metin (8-1f): satırın `texts` değeri yazıcıya olduğu gibi gider, nerede durabileceğini yazıcı söyler; yazılmayanlar cevabın `kept` listesindedir, sayısı `import_run.texts`. Ekran ilk halinde (8-1e) metin göndermez.
 - Parçanın özeti ham gövdedendir: rota `validate` işlevinin ikinci parametresini (`raw`) kullanır.
-- Testler: `import-world.ts` uydurma dünyayı açar. `import-write.db.test.ts`, `import-undo.db.test.ts`, HTTP tarafı `imports/run.db.test.ts`. Hız: `node bench/import/run.ts [kayıt sayısı]`.
+- Testler: `import-world.ts` uydurma dünyayı açar. `import-write.db.test.ts`, `import-undo.db.test.ts`, metinler `import-texts.db.test.ts`, HTTP tarafı `imports/run.db.test.ts`. Hız: `node bench/import/run.ts [kayıt sayısı]`.
