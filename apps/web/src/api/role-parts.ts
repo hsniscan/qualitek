@@ -21,6 +21,7 @@ export type PartyScope = (typeof PARTY_SCOPES)[number]
 /** What a list of roles outside the roles is for. */
 export const ROLE_LIST_KINDS = [
   'edit',
+  'replace',
   'person',
   'submit',
   'approve',

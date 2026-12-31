@@ -22,7 +22,7 @@ const NAMED: Readonly<Record<string, string>> = {
   ndt_methods: 'mt_pt rt ut paut',
   ndt_request_types: 'backlog penalty welder_production',
   punch_categories: 'a b c',
-  welder_status: 'candidate active',
+  welder_status: 'active',
   wps_status: 'draft approved',
   pass_fail: 'pass fail',
   task_types: 'welder_monitoring improvement corrective',

@@ -46,7 +46,7 @@ const TYPED: Readonly<Record<string, Typed | null>> = {
   project_manager: { cells: but(...ENGINEERS, 'cancel_flag') },
   qc_engineer: { cells: WELD },
   qc_inspector: { cells: but(...ENGINEERS, 'cancel_flag') },
-  welding_engineer: { cells: but('cancel_flag'), only: 'update' },
+  welding_engineer: { cells: but('cancel_flag') },
   construction_engineer: { cells: but(...ENGINEERS) },
   // its own welds, which it gives to nobody else
   subcon_quality: { cells: but('company', ...ENGINEERS, 'cancel_flag'), only: 'update' },
@@ -61,7 +61,13 @@ const BIN: Readonly<Record<string, readonly string[]>> = {
   weld_log_grid: ['construction_engineer', 'project_manager', 'qc_engineer'],
   ndt_rules_grid: ['project_manager', 'qc_engineer'],
 }
-const OPENS = ['project_manager', 'qc_engineer', 'qc_inspector', 'construction_engineer']
+// the welding engineer uploads the log of the time before (decision 0025 §3, since piping 1.9.0)
+const OPENS = [
+  ...['project_manager', 'qc_engineer', 'qc_inspector', 'welding_engineer'],
+  'construction_engineer',
+]
+/** Who types the rates of the rules, and so the defaults of a new weld. */
+const RATES = ['qc_engineer', 'welding_engineer']
 
 describe('the weld log of the ready roles', () => {
   it('is written down for every role, on packages that are valid', () => {
@@ -103,9 +109,9 @@ describe('the weld log of the ready roles', () => {
         ...[{ path: 'location' }, { path: 'weld_type' }],
       ],
       next: 'weld_no',
-      preset: role === 'qc_engineer' ? defaults : defaults.map((one) => ({ ...one, locked: true })),
-      // the rates of the rules are typed by the quality engineer alone, and are nobody's before that
-      ...(role === 'qc_engineer'
+      preset: RATES.includes(role) ? defaults : defaults.map((one) => ({ ...one, locked: true })),
+      // the rates of the rules are typed by two engineers alone, and are nobody's before that
+      ...(RATES.includes(role)
         ? { byRule: ['vt_rate', ...each('mt_pt rt ut paut pmi ferrite pwht ht', 'group_rate')] }
         : {}),
     })
@@ -259,14 +265,16 @@ describe('the other tables', () => {
   it('let nobody add an isometric or a spool who may not open one', () => {
     const adds = (view: string): readonly string[] =>
       Object.keys(TYPED).filter((role) => tableOf(view, role)?.create !== undefined)
-    const openers = ['project_manager', 'qc_engineer', 'construction_engineer']
+    const openers = [
+      ...['project_manager', 'qc_engineer', 'welding_engineer', 'construction_engineer'],
+    ]
     expect(adds('iso_grid')).toEqual(openers)
     expect(adds('spool_grid')).toEqual(openers)
     // welds to be fitted up are chosen by a filter of the table
     expect(adds('fitup_submit_grid')).toEqual([])
   })
 
-  it('let the quality engineer write an isometric and a spool only while it is opened (karar 129)', () => {
+  it('let the quality and the welding engineer write an isometric and a spool only while it is opened (karar 129)', () => {
     const cells = {
       iso_grid: words('iso_no revision line area fabrication_company erection_company uploaded_by'),
       spool_grid: words('iso spool_no company'),
@@ -276,7 +284,8 @@ describe('the other tables', () => {
         (tableOf(view, role)?.columns ?? []).flatMap(({ path, write }) =>
           write === undefined ? [] : [[path, write.only] as const],
         )
-      expect(written('qc_engineer')).toEqual(expected.map((path) => [path, 'create']))
+      for (const role of ['qc_engineer', 'welding_engineer'])
+        expect(written(role), role).toEqual(expected.map((path) => [path, 'create']))
       // who may do both is told nothing of it
       expect(written('construction_engineer')).toEqual(expected.map((path) => [path, undefined]))
       expect(written('qc_inspector')).toEqual([])
@@ -295,7 +304,9 @@ describe('the other tables', () => {
       ...[`${view} iso: isometric`, `${view} spool: spool`],
     ])
     const opens = Object.keys(TYPED).filter((role) => cellsOf(role).length > 0)
-    expect(opens).toEqual(['project_manager', 'qc_engineer', 'construction_engineer'])
+    expect(opens).toEqual([
+      ...['project_manager', 'qc_engineer', 'welding_engineer', 'construction_engineer'],
+    ])
     for (const role of opens)
       expect(cellsOf(role).toSorted()).toEqual(['spool_grid iso: isometric', ...all].toSorted())
   })

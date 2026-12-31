@@ -12,7 +12,7 @@ import { kindOf } from './field-places.ts'
 import type { FieldOf } from './names.ts'
 import type { RemovalPlace } from './refusal.ts'
 
-const LISTS_OF_ROLES = ['editable_by', 'roles']
+const LISTS_OF_ROLES = ['editable_by', 'replace_by', 'roles']
 
 /** What of the field itself keeps it; that it is in the key, or whose the record is, the validator says. */
 export function keptByItself(

@@ -56,6 +56,13 @@ const calculated = (
     ],
   },
 ]
+/** A type with a number of one text, a link to it, and an upload that has the link among its columns. */
+const OPENED = type('opened', { fields: {} })
+const LINKED = { type: 'link', to: 'opened' }
+const uploaded = {
+  ...{ ...jobs, record_type: 'joint', mode: 'insert' },
+  columns: { No: 'joint_no', Mark: MARK },
+}
 const half = (part: 'num' | 'den', of: object): object => ({
   ratio: { num: { count: '*' }, den: { count: '*' }, [part]: of },
 })
@@ -304,6 +311,28 @@ const SCREEN_CASES: readonly PlaceCase[] = [
       }),
     ],
   },
+  // both name links only, which are never taken away
+  {
+    ...{ at: 'imports/*/open/*', kind: 'screen', where: 'imports.made.open' },
+    ...{ field: LINKED, ops: [OPENED, put(['imports', 'made'], { ...uploaded, open: [MARK] })] },
+  },
+  ...(['{keys}', '*'] as const).map((part): PlaceCase => {
+    const [held, used] = part === '*' ? ['other', MARK] : [MARK, 'other']
+    return {
+      ...{ at: `imports/*/stand_in/${part}`, kind: 'screen', where: 'imports.made.stand_in' },
+      field: LINKED,
+      ops: [
+        OPENED,
+        put(['record_types', 'joint', 'fields', 'other'], fieldOf('link', { to: 'opened' })),
+        put(['record_types', 'joint', 'key'], ['joint_no', held]),
+        put(['imports', 'made'], {
+          ...uploaded,
+          columns: { ...uploaded.columns, Other: 'other' },
+          ...{ open: [held], stand_in: { [held]: used } },
+        }),
+      ],
+    }
+  }),
   {
     ...{ at: 'scene/sources/*/from', kind: 'screen', where: 'scene.sources.made', field: FILE },
     ops: [

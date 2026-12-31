@@ -6,7 +6,11 @@
  */
 import { at, e, LABEL, list } from './break-case-helpers.ts'
 import type { DefinitionCase, Obj, PackageCase, RawCase } from './break-case-helpers.ts'
-import { LIMIT_CASES, POSITIVE_CASES, ROLLUP_CASES } from './break-cases-checks.ts'
+import {
+  LIMIT_CASES,
+  POSITIVE_CASES as OTHER_POSITIVE_CASES,
+  ROLLUP_CASES,
+} from './break-cases-checks.ts'
 import { OWNERSHIP_CASES, VIEW_CASES } from './break-cases-ownership.ts'
 import { ARCHIVED_CASES } from './break-cases-archived.ts'
 import { CARD_LAYOUT_CASES } from './break-cases-card-layout.ts'
@@ -19,9 +23,10 @@ import { LIST_CASES } from './break-cases-lists.ts'
 import { LOOKUP_CASES } from './break-cases-lookups.ts'
 import { READING_CASES } from './break-cases-readings.ts'
 import { SLOT_CASES } from './break-cases-slots.ts'
+import { UPLOAD_CASES, UPLOAD_POSITIVE_CASES } from './break-cases-uploads.ts'
 import { WRITE_CASES } from './break-cases-writes.ts'
 
-export { at, list, POSITIVE_CASES }
+export { at, list }
 export type { DefinitionCase, Expect, Obj, PackageCase, RawCase } from './break-case-helpers.ts'
 
 export const DEFINITION_CASES: readonly DefinitionCase[] = [
@@ -40,7 +45,13 @@ export const DEFINITION_CASES: readonly DefinitionCase[] = [
   ...ARCHIVED_CASES,
   ...LAYOUT_CASES,
   ...CUSTOM_LIST_CASES,
+  ...UPLOAD_CASES,
   ...CARD_LAYOUT_CASES,
+]
+
+export const POSITIVE_CASES: readonly DefinitionCase[] = [
+  ...OTHER_POSITIVE_CASES,
+  ...UPLOAD_POSITIVE_CASES,
 ]
 
 // ----------------------------------------------------------------------------- raw-file cases

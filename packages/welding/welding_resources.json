@@ -321,8 +321,7 @@
           "label": {
             "tr": "Ad soyad",
             "en": "Name"
-          },
-          "required": true
+          }
         },
         "company": {
           "type": "party",
@@ -338,9 +337,7 @@
             "tr": "Employment status",
             "en": "Employment status"
           },
-          "options": "welder_status",
-          "required": true,
-          "default": "candidate"
+          "options": "welder_status"
         },
         "nationality": {
           "type": "text",

@@ -33,7 +33,7 @@ const NO_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'workflows/*/steps/*/operation/output',
   ],
   'ids of roles': [
-    ...every('field', 'editable_by/*', 'roles/*'),
+    ...every('field', 'editable_by/*', 'replace_by/*', 'roles/*'),
     ...['imports/*/approval_roles/*', 'project/lists/*/roles/*', 'recipients/*', 'roles/{keys}'],
     ...every('workflows/*', 'revoke_roles/*', 'submit_roles/*', 'transitions/*/roles/*'),
     ...every('workflows/*/states/*', 'approve_roles/*', 'submit_roles/*'),

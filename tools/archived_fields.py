@@ -10,7 +10,7 @@ from __future__ import annotations
 from engine_fields import RESERVED_NAMES
 
 NOT_ARCHIVED = ("link", "table")
-LISTS_OF_ROLES = ("editable_by", "roles")
+LISTS_OF_ROLES = ("editable_by", "replace_by", "roles")
 
 
 def is_live(v, rt: str, name: str) -> bool:
