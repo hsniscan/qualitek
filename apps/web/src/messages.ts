@@ -4,6 +4,7 @@ import { columnsEn, columnsTr } from './messages-columns.ts'
 import { filtersEn, filtersTr } from './messages-filters.ts'
 import { gridEn, gridTr } from './messages-grid.ts'
 import { inviteEn, inviteTr } from './messages-invite.ts'
+import { operationsEn, operationsTr } from './messages-operations.ts'
 import { peopleEn, peopleTr } from './messages-people.ts'
 import { projectEn, projectTr } from './messages-project.ts'
 import { rolesEn, rolesTr } from './messages-roles.ts'
@@ -357,6 +358,7 @@ const tr = {
   ...demoTr,
   ...templatesTr,
   ...importsTr,
+  ...operationsTr,
   ...projectTr,
   ...gridTr,
   ...filtersTr,
@@ -714,6 +716,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...demoEn,
   ...templatesEn,
   ...importsEn,
+  ...operationsEn,
   ...projectEn,
   ...gridEn,
   ...filtersEn,
