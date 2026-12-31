@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactElement, type RefOb
 import type { AccountPeopleClient } from '../api/account-people-client.ts'
 import type { AuthUser } from '../api/auth-client.ts'
 import type { Account, DeletedProject } from '../api/projects-client.ts'
+import type { TemplatesClient } from '../api/templates-client.ts'
 import { AlertBox } from '../auth/FormAlert.tsx'
 import type { Translate } from '../messages.ts'
 import { useLoaded } from '../people/use-loaded.ts'
@@ -25,6 +26,7 @@ import {
   type TrashClient,
 } from '../projects/use-project-trash.ts'
 import type { WriteDesk } from '../session/write-desk.ts'
+import { AccountTemplatesSection } from '../templates/AccountTemplatesSection.tsx'
 import { documentTitle, useDocumentTitle } from '../ui/document-title.ts'
 import { LoadError, PageHeader, Placeholder, StatusTag } from '../ui/parts.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
@@ -52,7 +54,7 @@ export interface AccountPageProps {
   /** The person signed in; their locale is the interface language. */
   readonly user: AuthUser
   readonly client: AccountPeopleClient
-  readonly projects: TrashClient & CloseClient
+  readonly projects: TrashClient & CloseClient & TemplatesClient
   readonly store: AccountsStore
   readonly desk: Pick<WriteDesk, 'drop'>
   readonly accountId: string
@@ -168,6 +170,16 @@ function OwnedAccount(props: OwnedAccountProps): ReactElement {
       <p className="people-of">{t('account_page_owner')}</p>
       <TrashMessages t={t} trash={trash} />
       <AccountProjects t={t} account={account} onDelete={ask} />
+      {account.status === 'active' ? (
+        <AccountTemplatesSection
+          t={t}
+          locale={locale}
+          client={props.projects}
+          accountId={account.id}
+          voice={trash.voice}
+          action={trash.action}
+        />
+      ) : null}
       <AccountPeopleSection
         t={t}
         locale={locale}

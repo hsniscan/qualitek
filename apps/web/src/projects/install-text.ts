@@ -1,4 +1,5 @@
 import type { ApiError, InstallProblem } from '../api/contract.ts'
+import { rejectedLines } from '../templates/template-text.ts'
 import { errorText, type ErrorWording } from '../auth/FormAlert.tsx'
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
@@ -72,6 +73,7 @@ export function installErrorLines(
   error: ApiError,
   name: PackageName,
 ): readonly string[] {
+  if (error.code === 'template_rejected') return rejectedLines(t, error)
   const problems = error.problems ?? []
   if (problems.length === 0) return [errorText(t, error, WORDING)]
   return [...new Set(problems.map((problem) => problemText(t, problem, name)))]

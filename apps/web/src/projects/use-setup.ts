@@ -4,11 +4,11 @@ import type { CatalogPackage, InstallState } from '../api/install-client.ts'
 import type { ProjectsClient, ProjectView } from '../api/projects-client.ts'
 import { useAuthForm, type AuthForm } from '../auth/use-auth-form.ts'
 import { FORM_TIMING, useRequestId, type RequestId } from './form-support.ts'
-import { checkPackages } from './package-selection.ts'
+import { checkPlan, sendPlan, type StartPlan } from '../templates/start-plan.ts'
 import type { RefreshProject } from './use-project.ts'
 
-// Installing packages into a project and undoing that, from the pages of the project (decision 0012,
-// sections 3, 5 and 9). One request at a time; after every answer that may mean the project has
+// Installing packages or a template into a project and undoing that, from the pages of the project (decision 0012,
+// sections 3, 5 and 9; decision 0033, section 4). One request at a time; after every answer that may mean the project has
 // changed, the project is read again and the page shows what is really there.
 
 /** An installation that did not succeed in the new project form, handed to the project's page. */
@@ -16,7 +16,7 @@ export interface InstallAttempt {
   readonly projectId: string
   /** Sent again by a retry, so a request that did reach the server is not a second install. */
   readonly id: string
-  readonly packages: readonly string[]
+  readonly plan: StartPlan
   /** The packages the form offered, for their names until the page has its own list. */
   readonly offered: readonly CatalogPackage[]
   readonly error: ApiError
@@ -27,7 +27,12 @@ export interface InstallAttempt {
  * never in the address or its history (decision 0017, section 2).
  */
 export type Arrival =
-  | { readonly kind: 'installed' | 'reverted'; readonly projectId: string }
+  | {
+      readonly kind: 'installed' | 'reverted'
+      readonly projectId: string
+      /** With a template of the company account and not with packages. */
+      readonly fromTemplate?: boolean
+    }
   | {
       readonly kind: 'installFailed'
       readonly projectId: string
@@ -38,6 +43,8 @@ export type Arrival =
 const PROJECT_UNTOUCHED: ReadonlySet<ErrorCode> = new Set([
   'validation_failed',
   'install_rejected',
+  'template_rejected',
+  'template_gone',
   'rate_limited',
   'not_authenticated',
 ])
@@ -50,7 +57,7 @@ const ID_SPENT: ReadonlySet<ErrorCode> = new Set([
   'already_reverted',
 ])
 
-const ORDER: readonly FormField[] = ['packages']
+const ORDER: readonly FormField[] = ['packages', 'templateId']
 const DONE: ApiResult<null> = { ok: true, data: null }
 
 /** "Not found" cannot be said about a project that is on screen: something in it has changed. */
@@ -70,7 +77,7 @@ export interface SetupOptions {
   readonly refresh: RefreshProject
   readonly attempt: InstallAttempt | null
   /** It went through, though what became of the project may not have been read yet. */
-  readonly onDone: (what: 'installed' | 'reverted') => void
+  readonly onDone: (what: 'installed' | 'reverted', fromTemplate: boolean) => void
   /** The project list may be out of date. */
   readonly onChanged: () => void
 }
@@ -79,7 +86,7 @@ export interface Setup {
   readonly form: AuthForm
   /** The failure the page opened with; null when it came without one. */
   readonly openedWith: ApiError | null
-  readonly install: (packages: readonly string[]) => void
+  readonly install: (plan: StartPlan) => void
   readonly confirming: boolean
   readonly setConfirming: (open: boolean) => void
   readonly revert: (install: InstallState) => void
@@ -113,10 +120,11 @@ export function useSetup(options: SetupOptions): Setup {
     /** What "not found" means when the project itself is still there. */
     notFound: ErrorCode,
     wentThrough: (fresh: ProjectView) => boolean,
+    fromTemplate = false,
   ): Promise<ApiResult<null>> => {
     const done = (): void => {
       requestId.renew()
-      if (onScreen.current) onDone(what)
+      if (onScreen.current) onDone(what, fromTemplate)
     }
     if (result.ok) {
       done()
@@ -138,18 +146,19 @@ export function useSetup(options: SetupOptions): Setup {
   }
   const nothingMore = (): void => undefined
 
-  const install = (packages: readonly string[]): void => {
+  const install = (plan: StartPlan): void => {
     void form.run(
-      checkPackages(packages),
+      checkPlan(plan),
       async () => {
         const id = installId.current()
-        const result = await client.install(projectId, { id, packages })
+        const result = await sendPlan(client, projectId, id, plan)
         return settle(
           'installed',
           result,
           installId,
           'state_changed',
           (fresh) => fresh.install?.id === id,
+          plan.kind === 'template',
         )
       },
       nothingMore,

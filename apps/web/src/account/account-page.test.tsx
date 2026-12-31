@@ -80,7 +80,7 @@ const personRows = (): readonly string[] =>
   )
 
 describe('the page of a company account', () => {
-  it.each(['tr', 'en'] as const)('names it and has its three parts, in %s', async (locale) => {
+  it.each(['tr', 'en'] as const)('names it and has its four parts, in %s', async (locale) => {
     await open({ locale })
     const words = messages[locale]
 
@@ -91,6 +91,7 @@ describe('the page of a company account', () => {
     const parts = [...getContainer().querySelectorAll('h2')].map((one) => one.textContent)
     expect(parts).toEqual([
       words.account_page_projects_heading,
+      words.account_templates_heading,
       words.account_page_people_heading,
       words.account_close_heading,
     ])

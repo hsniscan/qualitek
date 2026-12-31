@@ -48,13 +48,14 @@ export function ProjectStartPage(props: SetupPageProps): ReactElement {
   const setup = useSetup({
     ...props,
     attempt,
-    onDone: (kind) => {
-      onArrive({ kind, projectId: project.id })
+    onDone: (kind, fromTemplate) => {
+      onArrive({ kind, projectId: project.id, fromTemplate })
     },
   })
   const { form, openedWith } = setup
   // The answer was lost on the way here, and the installation was there after all.
   const landed = attempt !== null && openedWith === null
+  const landedTemplate = attempt?.plan.kind === 'template'
   const leaves = !project.setupPending && !form.pending && form.error === null
   const installed = landed || arrival?.kind === 'installed'
   const next = installed ? projectSettingsPath(project.id) : entryPath(view)
@@ -64,9 +65,11 @@ export function ProjectStartPage(props: SetupPageProps): ReactElement {
   }, [attempt, onArrived])
   useEffect(() => {
     if (!leaves) return
-    if (landed) onArrive({ kind: 'installed', projectId: project.id })
+    if (landed) {
+      onArrive({ kind: 'installed', projectId: project.id, fromTemplate: landedTemplate })
+    }
     moveOn(next)
-  }, [leaves, landed, next, onArrive, project.id])
+  }, [leaves, landed, landedTemplate, next, onArrive, project.id])
 
   const voice = usePageVoice()
   useArrivalNotice(voice, {
@@ -101,9 +104,9 @@ export function ProjectStartPage(props: SetupPageProps): ReactElement {
         setup={{
           ...setup,
           // The next thing somebody does ends what the page said about the last one.
-          install: (packages) => {
+          install: (plan) => {
             voice.say(null)
-            setup.install(packages)
+            setup.install(plan)
           },
         }}
       />

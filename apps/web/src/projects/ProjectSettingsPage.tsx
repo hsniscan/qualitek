@@ -1,6 +1,7 @@
 import { useEffect, type ReactElement } from 'react'
 import { Announcement } from '../people/parts.tsx'
 import { usePageVoice } from '../people/use-page-voice.ts'
+import { ProjectTemplateSection } from '../templates/ProjectTemplateSection.tsx'
 import { moveOn } from '../routing/move-on.ts'
 import { projectPath } from '../routing/routing.ts'
 import { InfoList } from '../ui/InfoList.tsx'
@@ -18,12 +19,12 @@ import { useSetup } from './use-setup.ts'
  */
 export function ProjectSettingsPage(props: SetupPageProps): ReactElement {
   const { t, locale, view, arrival, onArrive, onArrived } = props
-  const { project, menu } = view
+  const { project, access, menu } = view
   const setup = useSetup({
     ...props,
     attempt: null,
-    onDone: (kind) => {
-      onArrive({ kind, projectId: project.id })
+    onDone: (kind, fromTemplate) => {
+      onArrive({ kind, projectId: project.id, fromTemplate })
     },
   })
   const { pending } = setup.form
@@ -33,11 +34,12 @@ export function ProjectSettingsPage(props: SetupPageProps): ReactElement {
   }, [reverted, project.id])
 
   const voice = usePageVoice()
+  const isWithTemplate = arrival?.kind === 'installed' && arrival.fromTemplate === true
   useArrivalNotice(voice, {
     arrival,
     kind: 'installed',
     ready: !project.setupPending && !pending,
-    text: t('settings_installed'),
+    text: t(isWithTemplate ? 'template_applied' : 'settings_installed'),
     focus: PACKAGES_HEADING,
     onArrived,
   })
@@ -63,6 +65,16 @@ export function ProjectSettingsPage(props: SetupPageProps): ReactElement {
           },
         ]}
       />
+      {!project.setupPending && access.permissions?.manageRoles === true ? (
+        <ProjectTemplateSection
+          t={t}
+          locale={locale}
+          client={props.client}
+          project={project}
+          isOwner={access.accountRole === 'owner'}
+          voice={voice}
+        />
+      ) : null}
       <ProjectSetup
         t={t}
         locale={locale}
