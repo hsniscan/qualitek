@@ -2,9 +2,11 @@
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import type { User } from './accounts.ts'
+import { beginScope, installLock, installRoles, writeInstallRows } from './install.ts'
+import type { InstallRows, Place } from './install.ts'
 import { currentDefinition } from './role-change.ts'
 
-/** The functions of 0042 the application role may run, with their identity arguments. */
+/** The functions of 0042 and 0043 the application role may run, with their identity arguments. */
 export const TEMPLATE_FUNCTIONS: Readonly<Record<string, string>> = {
   app_template_draft: 'p_token_hash bytea, p_project_id uuid',
   app_template_save:
@@ -13,6 +15,9 @@ export const TEMPLATE_FUNCTIONS: Readonly<Record<string, string>> = {
   app_account_templates: 'p_token_hash bytea, p_account_id uuid',
   app_template_rename: 'p_token_hash bytea, p_account_id uuid, p_template_id uuid, p_name text',
   app_template_remove: 'p_token_hash bytea, p_account_id uuid, p_template_id uuid',
+  app_template_for_project: 'p_token_hash bytea, p_project_id uuid, p_template_id uuid',
+  app_template_set_definition:
+    'p_token_hash bytea, p_project_id uuid, p_patch_id uuid, p_template_id uuid',
 }
 
 /** What 0042 keeps to itself: neither the application nor PUBLIC may run it. */
@@ -149,6 +154,79 @@ export const templateRemove = (
   id: Id,
 ): Promise<Removed> =>
   rowOf(client, 'select * from app_template_remove($1, $2, $3)', [token, accountId, id])
+
+export interface ForProject {
+  readonly outcome: string
+  readonly name: string | null
+  readonly document: Readonly<Record<string, unknown>> | null
+}
+export const templateForProject = (
+  client: pg.ClientBase,
+  token: Token,
+  projectId: Id,
+  id: Id,
+): Promise<ForProject> =>
+  rowOf(client, 'select * from app_template_for_project($1, $2, $3)', [token, projectId, id])
+
+export const templateSetDefinition = async (
+  client: pg.ClientBase,
+  token: Token,
+  projectId: Id,
+  patchId: Id,
+  id: Id,
+): Promise<string> =>
+  (
+    await rowOf<{ outcome: string }>(
+      client,
+      'select * from app_template_set_definition($1, $2, $3, $4)',
+      [token, projectId, patchId, id],
+    )
+  ).outcome
+
+/** The document of the template with the name of the project, as the server writes it. */
+export async function namedDocument(
+  owner: pg.ClientBase,
+  projectId: string,
+  id: string,
+): Promise<Readonly<Record<string, unknown>>> {
+  const { document } = await rowOf<{ document: Readonly<Record<string, unknown>> }>(
+    owner,
+    `select jsonb_set(t.document, '{project,name}', to_jsonb(p.name)) as document
+       from account_template as t, project as p where t.id = $1 and p.id = $2`,
+    [id, projectId],
+  )
+  return document
+}
+
+/**
+ * What the server does inside the scope to start a project with a template, statement by statement:
+ * committed when the owner has got the roles, otherwise undone, with the answer that stopped it.
+ */
+export async function applyTemplate(
+  client: pg.ClientBase,
+  user: User,
+  at: Place,
+  id: string,
+  document: unknown,
+): Promise<{ readonly outcome: string; readonly rows: InstallRows | null }> {
+  await beginScope(client, at)
+  let outcome = 'threw'
+  let rows: InstallRows | null = null
+  try {
+    outcome = (await installLock(client, user.token, at.projectId)).outcome
+    if (outcome === 'locked') {
+      rows = await writeInstallRows(client, user, at, document, null, 'template')
+      const { patchId } = rows
+      outcome = await templateSetDefinition(client, user.token, at.projectId, patchId, id)
+      if (outcome === 'activated') {
+        outcome = (await installRoles(client, user.token, at.projectId, patchId)).outcome
+      }
+    }
+  } finally {
+    await client.query(outcome === 'granted' ? 'commit' : 'rollback')
+  }
+  return { outcome, rows }
+}
 
 export interface TemplateRow {
   readonly accountId: string

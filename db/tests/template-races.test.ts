@@ -1,20 +1,30 @@
-// Saving a template at the same moment as something else (0042, decision 0033, F6, F9 and the saving part
-// of F15), on two real connections: the second one waits for the account row the first one holds, and
+// Saving a template and starting a project with one at the same moment as something else (0042, 0043,
+// decision 0033, F6, F9, F15), on two real connections: the second one waits for the account row the first one holds, and
 // then asks again. That no two paths lock each other out is in scope-deadlocks.test.ts.
 import { randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { projectDelete } from './helpers/accounts.ts'
+import { newProject, projectDelete } from './helpers/accounts.ts'
 import type { User } from './helpers/accounts.ts'
+import { install, installLock, installRoles, writeInstallRows } from './helpers/install.ts'
 import { openLane } from './helpers/lock-paths.ts'
 import type { Lane } from './helpers/lock-paths.ts'
+import { newFirm } from './helpers/membership.ts'
 import type { Firm } from './helpers/membership.ts'
 import { memberDeactivate, memberId, memberSet } from './helpers/people-members.ts'
-import { installedFirm, memberOf, newParty } from './helpers/people.ts'
+import { ROLES, installedFirm, memberOf, newParty } from './helpers/people.ts'
 import { call, inScope, raceOn } from './helpers/races.ts'
 import type { Act } from './helpers/races.ts'
 import { currentDefinition } from './helpers/role-change.ts'
-import { LIVE_TEMPLATES, templateRow, templateSave } from './helpers/templates.ts'
+import {
+  LIVE_TEMPLATES,
+  namedDocument,
+  newTemplate,
+  templateRemove,
+  templateRow,
+  templateSave,
+  templateSetDefinition,
+} from './helpers/templates.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
 import type { ScratchDatabase } from '../src/testing/scratch.ts'
 
@@ -146,5 +156,67 @@ describe('the right is asked again under the lock', () => {
     expect(saved).toBe('saved')
     expect(taken).toBe('deactivated')
     expect(await names(at.accountId)).toEqual(['Yetişen'])
+  })
+})
+
+describe('starting a project with a template', () => {
+  interface Start {
+    /** The company with the project that waits for a definition. */
+    readonly at: Firm
+    readonly template: string
+    readonly start: Act
+    readonly remove: Act
+  }
+  /** Thrown to undo everything, as the server does for any answer but success. */
+  class Refused extends Error {}
+
+  async function waiting(): Promise<Start> {
+    const source = await newFirm(app)
+    const saved = { project: { name: 'Kaynak Proje' }, roles: ROLES }
+    await install(app, source.boss, source, saved)
+    const template = await newTemplate(app, owner, source.boss, source.projectId)
+    const at = { ...source, projectId: await newProject(app, source.boss, source.accountId) }
+    const document = await namedDocument(owner, at.projectId, template)
+    const { token } = at.boss
+    const work = inScope(at, {}, async (c) => {
+      const lock = await installLock(c, token, at.projectId)
+      if (lock.outcome !== 'locked') throw new Refused(lock.outcome)
+      if (lock.current_definition_id !== null) throw new Refused('already_installed')
+      const { patchId } = await writeInstallRows(c, at.boss, at, document, null, 'template')
+      const set = await templateSetDefinition(c, token, at.projectId, patchId, template)
+      if (set !== 'activated') throw new Refused(set)
+      return (await installRoles(c, token, at.projectId, patchId)).outcome
+    })
+    const start: Act = (lane, hold) =>
+      work(lane, hold).catch((error: unknown) => {
+        if (error instanceof Refused) return error.message
+        throw error
+      })
+    const remove = call((c) =>
+      templateRemove(c, token, at.accountId, template).then((r) => r.outcome),
+    )
+    return { at, template, start, remove }
+  }
+  const versions = async ({ projectId }: Firm): Promise<number> =>
+    (await owner.query('select 1 from definition_version where project_id = $1', [projectId])).rows
+      .length
+
+  it('while it is removed: started first, both happen', async () => {
+    const { at, start, remove } = await waiting()
+    expect(await race(start, remove)).toEqual(['granted', 'removed'])
+    expect(await currentDefinition(owner, at.projectId)).not.toBeNull()
+  })
+
+  it('while it is removed: removed first, nothing of the start stays', async () => {
+    const { at, start, remove } = await waiting()
+    expect(await race(remove, start)).toEqual(['removed', 'template_gone'])
+    expect(await currentDefinition(owner, at.projectId)).toBeNull()
+    expect(await versions(at)).toBe(0)
+  })
+
+  it('twice in one project: one of them does', async () => {
+    const { at, start } = await waiting()
+    expect(await race(start, start)).toEqual(['granted', 'already_installed'])
+    expect(await versions(at)).toBe(1)
   })
 })

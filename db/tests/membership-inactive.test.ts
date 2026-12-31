@@ -71,9 +71,11 @@ import {
   newTemplate,
   projectTemplates,
   templateDraft,
+  templateForProject,
   templateRemove,
   templateRename,
   templateSave,
+  templateSetDefinition,
 } from './helpers/templates.ts'
 import { preferenceRead, preferenceWrite } from './helpers/view-preference.ts'
 import { createScratchDatabase, teardown } from '../src/testing/scratch.ts'
@@ -174,6 +176,10 @@ const MATRIX: Readonly<Record<string, Ask>> = {
   app_account_templates: (p, s) => accountTemplates(app, p.token, s.accountId),
   app_template_rename: (p, s) => templateRename(app, p.token, s.accountId, s.template),
   app_template_remove: (p, s) => templateRemove(app, p.token, s.accountId, s.template),
+  app_template_for_project: async (p, s) =>
+    (await templateForProject(app, p.token, s.shared, s.template)).outcome,
+  app_template_set_definition: (p, s) =>
+    templateSetDefinition(app, p.token, s.shared, randomUUID(), s.template),
   app_account_owner_add: (p, s) => ownerAdd(app, p.token, s.accountId, s.guest.id),
   app_account_owner_remove: (p, s) => ownerRemove(app, p.token, s.accountId, s.boss.id),
   app_account_events: (p, s) => accountEvents(app, p.token, s.accountId),

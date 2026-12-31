@@ -58,7 +58,14 @@ import {
 import type { AccountPerson } from './helpers/people-members.ts'
 import { activate, definitionLock, roleRemoval } from './helpers/role-change.ts'
 import { activateTable } from './helpers/table-change.ts'
-import { newTemplate, projectTemplates, templateDraft, templateSave } from './helpers/templates.ts'
+import {
+  newTemplate,
+  projectTemplates,
+  templateDraft,
+  templateForProject,
+  templateSave,
+  templateSetDefinition,
+} from './helpers/templates.ts'
 import { preferenceRead, preferenceWrite } from './helpers/view-preference.ts'
 import { runInProjectScope } from '../src/scope.ts'
 import type { ScopeRequest } from '../src/scope.ts'
@@ -83,6 +90,8 @@ interface Scene {
   /** The membership of `member`. */
   readonly membership: string
   readonly invitation: Sent
+  /** A template of the account, saved from the project. */
+  readonly template: string
   readonly guest: User
   /** An invitation `insider` accepted before the deletion. */
   readonly used: Sent
@@ -122,6 +131,10 @@ const AS_MISSING: Readonly<Record<string, Ask>> = {
   app_template_draft: async (by, id) => (await templateDraft(app, by.token, id)).outcome,
   app_template_save: async (by, id) => (await templateSave(app, by.token, id)).outcome,
   app_project_templates: (by, id) => projectTemplates(app, by.token, id),
+  app_template_for_project: async (by, id) =>
+    (await templateForProject(app, by.token, id, s.template)).outcome,
+  app_template_set_definition: (by, id) =>
+    templateSetDefinition(app, by.token, id, randomUUID(), s.template),
   app_view_preference_read: (by, id) => preferenceRead(app, by.token, id),
   app_view_preference_write: (by, id) => preferenceWrite(app, by.token, id),
 }
@@ -219,9 +232,9 @@ beforeAll(async () => {
     guest: await registered(app, invitation.email),
     used,
     insider: await registered(app, used.email),
+    template: await newTemplate(app, owner, at.boss, at.projectId),
   }
   expect((await invitationAccept(app, s.insider.token, used.h1)).outcome).toBe('accepted')
-  await newTemplate(app, owner, at.boss, at.projectId)
   before = await answers(at.projectId)
   missing = await answers(randomUUID())
   expect((await remove()).outcome).toBe('deleted')
