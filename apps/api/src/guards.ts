@@ -1,5 +1,6 @@
 // Request guards for /api (decision 0010 §5). There is no CORS middleware anywhere: the browser
 // app is served from APP_ORIGIN and calls the API on the same origin.
+import { IMPORT_LIMITS } from '@qualitek/engine'
 import type { MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { fail } from './envelope.ts'
@@ -39,6 +40,13 @@ export const CARD_LAYOUT_BODY_LIMIT_BYTES = 64 * 1024
  * sixty letters. With the usual limit forty new names of areas could not be saved at once.
  */
 export const OPTIONS_BODY_LIMIT_BYTES = 128 * 1024
+/**
+ * Largest body of a chunk of an upload and of the rows that are compared before (decision 0034 §8): as of a request that
+ * writes many records.
+ */
+export const IMPORT_BODY_LIMIT_BYTES = IMPORT_LIMITS.chunk.bytes
+const IMPORT_CHUNK_PATH = /^\/api\/projects\/[^/]+\/imports\/[^/]+\/chunks\/[^/]+$/
+const IMPORT_COMPARE_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/import\/compare$/
 const RECORD_PATH = /^\/api\/projects\/[^/]+\/records\//
 const RECORD_SEARCH_PATH = /^\/api\/projects\/[^/]+\/record-search$/
 const RECORD_BATCH_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/batch$/
@@ -158,10 +166,12 @@ export const apiBodyLimit = (): MiddlewareHandler => {
   const cardLayout = limitTo(CARD_LAYOUT_BODY_LIMIT_BYTES)
   const options = limitTo(OPTIONS_BODY_LIMIT_BYTES)
   const recordBatch = limitWhenRead(RECORD_BATCH_BODY_LIMIT_BYTES)
+  const importRows = limitWhenRead(IMPORT_BODY_LIMIT_BYTES)
   const recordOptions = limitWhenRead(RECORD_OPTIONS_BODY_LIMIT_BYTES)
   const recordSearch = limitWhenRead(RECORD_BODY_LIMIT_BYTES)
   const limitOf = (path: string): MiddlewareHandler => {
     if (RECORD_BATCH_PATH.test(path)) return recordBatch
+    if (IMPORT_CHUNK_PATH.test(path) || IMPORT_COMPARE_PATH.test(path)) return importRows
     if (RECORD_OPTIONS_PATH.test(path)) return recordOptions
     if (RECORD_SEARCH_PATH.test(path)) return recordSearch
     if (RECORD_PATH.test(path)) return record

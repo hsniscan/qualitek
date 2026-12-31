@@ -1,0 +1,348 @@
+/**
+ * The upload of a file as the server and the page say it to each other (decision 0034, its contract). Types and lists of
+ * codes; the page has its own schemas of the answers, and a test holds the two together. No name of a record type or of
+ * a field stands here (rule 1).
+ */
+import type { JsonValue } from '@qualitek/definition'
+import type { ScopedDb } from '@qualitek/db/query'
+import type { Access } from '../../access/types.ts'
+import type { FieldCode } from '../model/errors.ts'
+import type { RecordReader } from '../read/load.ts'
+import type { SkippedRecord } from '../undo/undo-operation.ts'
+import type { RowCode } from '../write/refused.ts'
+
+// ----------------------------------------------------------------------------- an upload and its chunks
+export type RunStatus = 'writing' | 'done' | 'stopped' | 'undoing' | 'undone'
+
+/** There is no other way from one to another. Asked by `mayMove`, not by the database. */
+export const RUN_MOVES: Readonly<Record<RunStatus, readonly RunStatus[]>> = {
+  writing: ['done', 'stopped', 'undoing'],
+  stopped: ['undoing'],
+  done: ['undoing'],
+  undoing: ['undone'],
+  undone: [],
+}
+export const mayMove = (from: RunStatus, to: RunStatus): boolean => RUN_MOVES[from].includes(to)
+
+export interface ImportRunView {
+  readonly id: string
+  readonly type: string
+  readonly status: RunStatus
+  /** Being written or undone, and no part came for `staleAfterMs`, by the clock of the server. */
+  readonly isStale: boolean
+  /** 0: no part yet. */
+  readonly lastPart: number
+  /** The last part that is not undone; null: there is none. */
+  readonly nextUndo: number | null
+  readonly planned: number
+  readonly opened: number
+  readonly changed: number
+  readonly refused: number
+  readonly texts: number
+  /** Null for everybody but who uploads and those who may import records of every company. */
+  readonly fileName: string | null
+  /** Only for who uploads. */
+  readonly fileHash: string | null
+  readonly canResume: boolean
+  readonly canUndo: boolean
+}
+
+/** PUT /imports/:runId. Writes no record. */
+export interface RunRequest {
+  readonly person: string
+  readonly type: string
+  /** An entry of `imports` of the definition. */
+  readonly importId: string
+  readonly mappingId: string | null
+  readonly fileName: string
+  readonly fileHash: string
+  readonly fileRows: number
+}
+
+interface ImportRowBase {
+  readonly id: string
+  readonly type: string
+  /** In the file. Not written into the record. */
+  readonly row: number
+  /** Path -> the text that does not fit there. */
+  readonly texts?: Readonly<Record<string, string>>
+}
+export type ImportRow =
+  | (ImportRowBase & { readonly op: 'create'; readonly values: JsonValue })
+  | (ImportRowBase & {
+      readonly op: 'update'
+      /** As it was compared. */
+      readonly version: number
+      readonly changes: JsonValue
+    })
+
+/** POST /imports/:runId/chunks/:part, from 1, one after the other. */
+export interface ChunkRequest {
+  readonly person: string
+  /** Written and still to come; told anew when it goes on after a break. */
+  readonly planned: number
+  /** Empty only in the last one. */
+  readonly rows: readonly ImportRow[]
+  readonly last: boolean
+}
+
+/** Why a row is not written, besides what is said of any record. */
+export const IMPORT_ONLY_CODES = [
+  /** No right to open one, or the entry only updates. */
+  'no_create',
+  /** A part of its number cannot be read, or what it stands on is not found. */
+  'key_text',
+  'party_unknown',
+  'required',
+  /** Two rows of the file for one record, which do not say the same. The page says it. */
+  'key_twice',
+  /** The person sees the record and may not change it. */
+  'closed',
+] as const
+export type ImportRowCode = RowCode | (typeof IMPORT_ONLY_CODES)[number]
+
+export interface ImportFieldError {
+  readonly path: string
+  readonly code: FieldCode
+}
+export interface RefusedRow {
+  readonly id: string
+  readonly row: number
+  readonly code: ImportRowCode
+  readonly fields: readonly ImportFieldError[]
+}
+export interface ChunkResponse {
+  readonly part: number
+  readonly replayed: boolean
+  readonly written: readonly { readonly id: string; readonly version: number }[]
+  readonly unchanged: readonly string[]
+  readonly refused: readonly RefusedRow[]
+  /** The text was not written: a value stands there, or a link the person does not see. Which one is not said. */
+  readonly kept: readonly { readonly id: string; readonly row: number; readonly path: string }[]
+  /** Values that wait for somebody to say yes. */
+  readonly proposed: number
+  readonly run: ImportRunView
+}
+
+/** POST /imports/:runId/stop */
+export interface StopRequest {
+  readonly person: string
+}
+/** POST /imports/:runId/undo/check. Writes nothing. */
+export interface UndoCheckRequest {
+  readonly person: string
+  /** `next` of the answer before; null: from the end. */
+  readonly before: number | null
+}
+export interface UndoCheckResponse {
+  /** False: a record of it may not be undone by this person, and the undoing does not begin. */
+  readonly ok: boolean
+  /** Null: every part was asked. */
+  readonly next: number | null
+  /** Records somebody changed since; one that stands in several parts is counted in the last of them. */
+  readonly changedSince: number
+}
+/** POST /imports/:runId/undo */
+export interface UndoRequest {
+  readonly person: string
+  /** `nextUndo` as it is expected; 0: the upload has no part. */
+  readonly part: number
+}
+export interface UndoResponse {
+  readonly part: number
+  readonly replayed: boolean
+  readonly reverted: number
+  readonly skipped: readonly SkippedRecord[]
+  readonly run: ImportRunView
+}
+
+/** Refusals of a whole request that only an upload has. All are 409. */
+export const IMPORT_CODES = [
+  /** There is another upload with the id. */
+  'run_taken',
+  /** The part is written, with other rows. */
+  'chunk_taken',
+  'chunk_out_of_order',
+  /** It was stopped, or is being undone. */
+  'not_resumable',
+  /** Who uploads belongs to another company by now. */
+  'party_changed',
+  'already_undone',
+] as const
+export type ImportCode = (typeof IMPORT_CODES)[number]
+
+// ----------------------------------------------------------------------------- the comparison
+export type Cell =
+  /** Read; of a link or a company the id the person chose. */
+  | { readonly value: JsonValue }
+  /** Of a link or a company: the text of the file, which the server looks up. */
+  | { readonly ref: string }
+  | { readonly text: string }
+
+/** POST /records/:type/import/compare. Only reads. */
+export interface CompareRequest {
+  readonly importId: string
+  /** Of an upload that goes on after a break. */
+  readonly runId: string | null
+  /** `key`: every key field of the type; of a link the id of a record, or of another one that is opened. */
+  readonly opens: readonly {
+    readonly type: string
+    readonly id: string
+    readonly key: Readonly<Record<string, JsonValue>>
+  }[]
+  /** Link -> the link that stands in for it; empty: none does. */
+  readonly standIn: Readonly<Record<string, string>>
+  readonly rows: readonly {
+    readonly row: number
+    /** One of `similar` that the person chose. */
+    readonly as: string | null
+    readonly cells: Readonly<Record<string, Cell>>
+  }[]
+}
+
+export type Side = { readonly value: JsonValue } | { readonly text: string } | null
+export interface ChangedCell {
+  readonly path: string
+  readonly now: Side
+  readonly next: Side
+  readonly wasEmpty: boolean
+  /** This upload wrote it, and another operation changed it since. */
+  readonly changedSince: boolean
+  /** It waits for the main contractor. */
+  readonly approval: 'fill' | 'replace' | null
+}
+export interface Similar {
+  readonly id: string
+  readonly key: string
+  /** Written almost alike; a part of the number is not in the file; the same number where the stand-in is the same. */
+  readonly why: 'spelling' | 'no_part' | 'stand_in'
+  /** What it stands on has the number of its stand-in: it may be put to the person together with others. */
+  readonly stoodIn: boolean
+  /** The person may write the record, the parts of its number included. */
+  readonly canWrite: boolean
+}
+interface Compared {
+  readonly row: number
+  /** Links and companies that were found: path -> id. */
+  readonly links: Readonly<Record<string, string>>
+  /** Written as a text that does not fit, links that were not found included. */
+  readonly texts: Readonly<Record<string, string>>
+  /** Several records the person sees have the number: they choose. */
+  readonly many: readonly {
+    readonly path: string
+    readonly text: string
+    readonly ids: readonly string[]
+  }[]
+  readonly kept: readonly { readonly path: string; readonly text: string }[]
+  readonly doubts: readonly { readonly path: string; readonly rule: string }[]
+}
+interface Found {
+  readonly id: string
+  readonly version: number
+  readonly key: string
+}
+export type CompareAnswer = Compared &
+  (
+    | { readonly is: 'new'; readonly similar: readonly Similar[] }
+    /** One with the number is in the bin. */
+    | { readonly is: 'binned'; readonly key: string }
+    | (Found & { readonly is: 'same' })
+    | (Found & {
+        readonly is: 'differs'
+        /** It was found by a number it had. */
+        readonly formerKey: string | null
+        readonly cells: readonly ChangedCell[]
+        readonly locked: readonly string[]
+      })
+    | {
+        readonly is: 'refused'
+        readonly code: ImportRowCode
+        readonly fields: readonly ImportFieldError[]
+      }
+  )
+/** In the order of the request. */
+export interface CompareResponse {
+  readonly rows: readonly CompareAnswer[]
+}
+
+// ----------------------------------------------------------------------------- values that stand in a wrong column
+export interface Move {
+  readonly from: string
+  readonly to: string
+}
+/** The one form, whoever makes it: the rules of today, or what is suggested later. */
+export interface FixProposal {
+  readonly id: string
+  readonly origin: 'rule' | 'suggested'
+  /** Of one row, all of them together. */
+  readonly moves: readonly Move[]
+  /** Several places are open to the one value: `moves` is empty and the person chooses. */
+  readonly choices: readonly string[] | null
+  readonly rows: readonly (readonly [first: number, last: number])[]
+  readonly count: number
+  /** At most 3. */
+  readonly examples: readonly RowSoFar[]
+}
+export interface RowSoFar {
+  readonly row: number
+  readonly cells: Readonly<Record<string, string>>
+}
+export type FixAnswer =
+  | { readonly id: string; readonly do: 'move'; readonly to?: string }
+  | { readonly id: string; readonly do: 'leave' }
+/** Asked before a proposal is shown and again before it is used. The mapping says which columns are closed to it. */
+export type FixCheck = (proposal: FixProposal, row: RowSoFar, mapping: MappingDocument) => boolean
+
+// ----------------------------------------------------------------------------- the mapping that is kept
+/** `suggested` counts for nothing until a person says yes. */
+export type Origin = 'person' | 'name' | 'suggested'
+export interface MappedColumn {
+  readonly group: string
+  readonly name: string
+  readonly nth: number
+  /** Only of a heading that comes more than once: the nearest one that comes once, and how many columns away it is. */
+  readonly left: string | null
+  readonly left_gap: number | null
+  readonly right: string | null
+  readonly right_gap: number | null
+  readonly path: string | null
+  readonly place: string | null
+  readonly origin: Origin
+}
+export interface MappingDocument {
+  readonly form: 1
+  readonly header_rows: 1 | 2
+  readonly columns: readonly MappedColumn[]
+  readonly values: readonly {
+    readonly path: string
+    readonly text: string
+    readonly to: JsonValue
+    readonly origin: Origin
+  }[]
+  readonly answers: readonly {
+    readonly path: string
+    readonly question: string
+    readonly seen: string
+    readonly answer: string
+    readonly origin: Origin
+  }[]
+  readonly fixes: readonly {
+    readonly moves: readonly Move[]
+    readonly choices: readonly string[] | null
+    /** 'move', 'leave', or the path that was chosen. Shown the next time, never chosen beforehand. */
+    readonly answer: string
+    readonly origin: Origin
+  }[]
+}
+
+// ----------------------------------------------------------------------------- what the parts of the server call of one another
+/** The rights of an upload: create and update of the type only from permits whose role may import it as well. */
+export type ImportingAccess = (access: Access, type: string) => Access
+/** The uploads of these operations, by operation.id. */
+export type ImportRunsOf = (
+  tx: ScopedDb,
+  reader: Pick<RecordReader, 'access' | 'userId' | 'at'>,
+  operationIds: readonly string[],
+) => Promise<ReadonlyMap<string, ImportRunView>>
+/** Whether the person may put another value where one stands, without anybody's yes. */
+export type MayReplace = (access: Access, type: string, path: string) => boolean

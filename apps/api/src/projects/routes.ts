@@ -13,6 +13,7 @@ import { withFieldErrors } from '../field-errors.ts'
 import type { Logger } from '../logger.ts'
 import type { PackagesDeps } from '../packages/setup.ts'
 import { fillCountRoute } from '../records/fill-routes.ts'
+import { importRoutes } from '../imports/routes.ts'
 import { recordRoutes } from '../records/routes.ts'
 import { BATCH_SLOTS, recordWriteRoutes } from '../records/write-routes.ts'
 import type { PeopleStore } from '../people/people-store.ts'
@@ -246,6 +247,7 @@ export function projectRoutes(
   recordRoutes(app, scoped, { logger })
   fillCountRoute(app, scoped)
   recordWriteRoutes(app, scoped, { logger, allBatches })
+  importRoutes(app, scoped, { logger, allBatches })
   roleRoutes(app, scoped, { limiter: deps.roleLimiter ?? createRoleLimiter(), logger })
   tableRoutes(app, scoped, { limiter: deps.tableLimiter ?? createTableLimiter(), logger })
   const templateLimiter = deps.templateLimiter ?? createTemplateLimiter()

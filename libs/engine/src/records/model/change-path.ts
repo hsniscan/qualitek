@@ -141,6 +141,13 @@ export function readChange(columns: ChangeColumns): ChangePlace | null {
   return isId(part) ? readInPart(field, part, columns) : null
 }
 
+/** Before the path of a text that does not fit its field (decision 0034 §4a). */
+const TEXT = '@text.'
+
+/** The path a role's field list has for the change: whoever does not see the field does not see its texts either. */
+export const rolePathOf = ({ path }: Pick<ChangeColumns, 'path'>): string =>
+  path.startsWith(TEXT) ? path.slice(TEXT.length) : path
+
 /** Asked for every row of the history: a write of ten thousand records has nearly two hundred thousand. */
 function same(a: ChangePlace, b: ChangePlace | null): boolean {
   if (b === null) return false
