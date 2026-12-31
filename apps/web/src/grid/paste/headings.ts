@@ -22,7 +22,7 @@ export interface PasteTarget {
 export const canTake = ({ canWrite, key }: PasteTarget): boolean => canWrite || key !== undefined
 
 /** In one line, without regard to capitals: a heading is often broken into lines to be narrow. */
-const written = (text: string): string =>
+export const written = (text: string): string =>
   foldKey(cleanText(visible(text).replaceAll('\n', ' ')).replace(/ {2,}/gu, ' '))
 
 /** Also with its unit, as the table writes it over the column. */
