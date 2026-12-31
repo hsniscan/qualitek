@@ -52,6 +52,8 @@ export type ChunkWritten =
     }
 
 type Reply = Omit<ChunkResponse, 'part' | 'replayed' | 'run'>
+/** `texts`: how many the part wrote that do not fit their fields; the answer has only the number of the upload. */
+type StoredReply = Reply & { readonly texts: number }
 
 const valuesOf = (row: ImportRow): unknown => (row.op === 'create' ? row.values : row.changes)
 
@@ -66,31 +68,34 @@ function isTooLarge(rows: readonly ImportRow[]): boolean {
 
 /** What only an upload refuses; null: the writer is asked. */
 function refusedHere(
-  { id, row, type, op, texts = {} }: ImportRow,
+  { id, row, type, op }: ImportRow,
   { run, opens }: { readonly run: StoredRun; readonly opens: boolean },
 ): RefusedRow | null {
   // the types an upload may open beside its own come with decision 0034 §4
-  if (type !== run.type || (op === 'create' && !opens))
-    return { id, row, code: 'no_create', fields: [] }
-  // where a text may stand that does not fit its field comes with §4a
-  const fields = Object.keys(texts).map((path) => ({ path, code: 'not_supported' as const }))
-  return fields.length === 0 ? null : { id, row, code: 'validation_failed', fields }
+  return type !== run.type || (op === 'create' && !opens)
+    ? { id, row, code: 'no_create', fields: [] }
+    : null
 }
 
-const requestOf = (row: ImportRow): RequestRow =>
-  row.op === 'create'
-    ? { op: 'create', id: row.id, type: row.type, values: row.values }
-    : { op: 'update', id: row.id, type: row.type, version: row.version, changes: row.changes }
+/** The one place that gives the writer texts that do not fit their fields (§4a). */
+function requestOf({ id, type, texts = {}, ...row }: ImportRow): RequestRow {
+  return row.op === 'create'
+    ? { op: 'create', id, type, values: row.values, texts }
+    : { op: 'update', id, type, version: row.version, changes: row.changes, texts }
+}
 
 async function storedReply(
   tx: ScopedDb,
   { at }: RecordWriter,
   { runId, part }: ChunkAsked,
 ): Promise<{ readonly digest: string; readonly reply: Reply } | null> {
-  const { rows } = await sql<{ digest: string; reply: Reply }>`
+  const { rows } = await sql<{ digest: string; reply: StoredReply }>`
     select c.digest, c.reply from import_chunk c
      where c.run_id = ${runId}::uuid and c.part = ${part} and ${inProject('c', at)}`.execute(tx)
-  return rows[0] ?? null
+  const [stored] = rows
+  if (stored === undefined) return null
+  const { written, unchanged, refused, kept, proposed } = stored.reply
+  return { digest: stored.digest, reply: { written, unchanged, refused, kept, proposed } }
 }
 
 /** The first and the last change this transaction wrote: those of its records that are later than the last part. */
@@ -188,22 +193,29 @@ export async function writeChunk(
       fields: fields.map((field) => ({ path: field.path, code: field.code })),
     })),
   ].sort((a, b) => a.row - b.row) as readonly RefusedRow[]
+  const kept = prepared.kept.map(({ id, path }) => ({ id, row: lineOf.get(id) ?? 0, path }))
+  const isWritten = new Set(ids)
+  const sent = rows
+    .filter(({ id }) => isWritten.has(id))
+    .flatMap((row) => Object.keys(row.texts ?? {}))
+  const texts = sent.length - kept.filter(({ id }) => isWritten.has(id)).length
   const reply: Reply = {
     written: ids.map((id) => ({ id, version: versions.get(id) ?? 1 })),
     unchanged: unchanged.map(({ id }) => id),
-    ...{ refused, kept: [], proposed: 0 },
+    ...{ refused, kept, proposed: 0 },
   }
+  const stored: StoredReply = { ...reply, texts }
   await sql`
     insert into import_chunk (account_id, project_id, run_id, part, digest, reply, record_ids, first_seq, last_seq,
                               created_by)
     values (${at.accountId}::uuid, ${at.projectId}::uuid, ${runId}::uuid, ${part}, ${digest},
-            ${JSON.stringify(reply)}::jsonb, ${ids}::uuid[], ${seqs.first}::int8, ${seqs.last}::int8,
+            ${JSON.stringify(stored)}::jsonb, ${ids}::uuid[], ${seqs.first}::int8, ${seqs.last}::int8,
             ${userId}::uuid)`.execute(tx)
   await sql`
     update import_run i
        set operation_id = ${operation?.id ?? null}::uuid, planned = ${planned}, last_part = ${part},
            opened = opened + ${created.length}, changed = changed + ${updated.length},
-           refused = refused + ${refused.length}, chunk_at = clock_timestamp()
+           refused = refused + ${refused.length}, texts = texts + ${texts}, chunk_at = clock_timestamp()
      where i.id = ${runId}::uuid and ${inProject('i', at)}`.execute(tx)
   if (last) await moveRun(tx, at, run, ['done'])
   const now = await takeRun(tx, at, runId)
