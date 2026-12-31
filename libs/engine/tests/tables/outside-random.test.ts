@@ -6,18 +6,20 @@ import { describe, expect, it } from 'vitest'
 import {
   columnPlaces,
   compileAccess,
+  effectiveAccess,
   isOutdated,
   isOutsideRole,
   planAddGroupField,
   planEditOptions,
   planRenameColumn,
+  writablePaths,
 } from '../../src/index.ts'
 import type { NewColumn, OutsideRole, WithoutPlace } from '../../src/index.ts'
 import type { CardDefinition } from '../../src/cards/index.ts'
 import { shuffled } from '../arrange/support.ts'
 import { random } from '../db/random-world.ts'
 import type { Random } from '../db/random-world.ts'
-import { change, readRealDefinition, role, THEM } from '../support.ts'
+import { change, person, readRealDefinition, role, THEM, US, writeTarget } from '../support.ts'
 import { named } from '../view-fixture.ts'
 import {
   accessOf,
@@ -194,11 +196,21 @@ describe('roles at random on the made-up table', () => {
       const [without, other] = [compiled(base), compiled(plan.definition)]
       const values = { zone: 'north', 'sides.heat': 'H1', [`sides.${FIELD}`]: 'SECRET' }
       const sides = { left: { heat: 'H1', [FIELD]: 'SECRET' } }
-      /** A group is written field by field (askedOf); that it can be written as one says nothing to anybody. */
+      /** The rights themselves, which nobody is sent, know the group as a whole too; what is sent of a row does not. */
       const say = (one: typeof without, roles: readonly string[]): readonly unknown[] => {
+        const access = effectiveAccess(one.access, person(roles))
+        const marks = (access.record('joint', 'read')?.permits ?? []).map(() => true as const)
+        const parties = { owner: US, second: null, creator: US, assigned: true }
+        const row =
+          access.record('joint', 'update') &&
+          writeTarget(access, ['joint', 'update'], { marks, parties })
         const told = everythingToldTo(one, roles, 'joint', values)
         const read = JSON.parse(everythingToldTo(one, roles, 'joint', { sides })) as JsonObject
-        return [told.replaceAll(/(?<="writable":\[[^\]]*)"sides",/gu, ''), read['record']]
+        return [
+          told.replaceAll(/(?<="writable":\[[^\]]*)"sides",/gu, ''),
+          read['record'],
+          row && writablePaths(access, 'joint', row),
+        ]
       }
       for (const roles of [['one'], ['two'], ['one', 'two']]) {
         expect(say(other, roles), at).toEqual(say(without, roles))

@@ -213,6 +213,20 @@ describe('another name', () => {
     ])
   })
 
+  it('a name that is another one in one language alone is told of (K74)', () => {
+    const at = [...HANDS, 'slot_labels', 0, 'label']
+    const [turkish, english] = [said('Birinci', 'Lead'), said('Usta', 'First')]
+    for (const [label, typed] of [
+      [turkish, 'Birinci'],
+      [english, 'First'],
+    ] as const) {
+      const { renamed } = effect(change(CREW, { at, set: label }), {
+        names: [{ place: 0, label: typed }],
+      })
+      expect(renamed.map(({ place }) => place)).toEqual([0])
+    }
+  })
+
   it('says which other columns stand elsewhere when a heading gathers its own anew', () => {
     const base = apart()
     const done = planned(base, { names: [{ place: 1, group: 'Day', label: 'Zeroth' }] })
