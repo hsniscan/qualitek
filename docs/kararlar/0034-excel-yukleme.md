@@ -278,7 +278,7 @@ Numara alanı toplanan türün anahtarını, tarih alanı `order_by` alanını o
 
 ### 8. Okuyucu ve sınırlar
 
-**Kendi akışlı okuyucumuz** (`fflate` ile XML ayrıştırıcı). Ölçüm, Chrome Worker, 100 sütun, uydurma dosya, satırlar bellekte tutulurken:
+**Kendi akışlı okuyucumuz** (`fflate` ile `sax`). Deneme ölçümü (`saxes` ile), Chrome Worker, 100 sütun, uydurma dosya, satırlar bellekte tutulurken:
 
 | Satır | Kendi okuyucumuz | `read-excel-file` |
 | --- | --- | --- |
@@ -287,7 +287,16 @@ Numara alanı toplanan türün anahtarını, tarih alanı `order_by` alanını o
 
 Belirleyici olan süre değildir: kütüphane `#N/A` hücresini boş hücreden ayırmaz, "hatalı hücre söylenir" ölçütü onunla karşılanmaz. 811.347 hücrede iki okuyucu aynı değeri verdi. 8-1a deneme kodunu temel alır; üstüne CRC denetimi, otomatik testler ve gerçek Excel'in kaydettiği uydurma dosya eklenir.
 
-**XML ayrıştırıcısı 8-1a'da kesinleşir.** Deneme `saxes` ile yapıldı; son sürümü 2021'dendir, bakım ölçütünü karşılamaz. Aday `sax` 2.0.1'dir (bağımlılıksız, BlueOak-1.0.0, bakımı sürüyor): süre, bellek ve aynı değerler ölçülür; tutarsa sürümü tam sabitlenir, tutmazsa seçim gerekçesiyle buraya yazılır. `saxen`in yeni sürümleri alınmaz: 31 Aralık'ta birkaç saatte beş sürüm çıktı. Ayrıştırıcı tek işlevin içindedir.
+**XML ayrıştırıcısı `sax` 2.0.1'dir** (bağımlılıksız, BlueOak-1.0.0, bakımı sürüyor; sürüm tam sabit). `saxes`in son sürümü 2021'dendir. Aynı okuyucuda `sax` daha hızlı çıktı (Node, 100.000 satır: 7,9-8,3 sn; `saxes` 10,7-11,0 sn) ve 10.670.824 dolu hücrede aynı değeri verdi. `saxen`in yeni sürümleri alınmaz: 31 Aralık'ta birkaç saatte beş sürüm çıktı. Ayrıştırıcı tek işlevin içindedir.
+
+**8-1a'nın ölçümü** (derlenmiş Worker, Chrome, 100 sütun, satırlar pencerede tutulurken; tek bilgisayar, zayıf bilgisayar denenmedi):
+
+| Satır | Süre | Bellek, en çok | Sayfanın en uzun duraksaması |
+| --- | --- | --- | --- |
+| 100.000 | 8,5-9,1 sn | 510 MB | 25 ms |
+| 200.000 | 17-18,2 sn | 767 MB | 166 ms |
+
+**Numara Excel'de göründüğü gibi okunur:** hücrede 1 durup `000` biçimiyle `001`, 14 durup `"K-"000` ile `K-014` görünen tam sayı, yapıştırmadaki gibi görünen metniyle gelir ve ham sayısını da taşır (`{ text, number }`); miktar, para, yüzde ve tarih sayı ya da tarih kalır, metni kesin olmayan ya da eksi sayı sanılacak olan sayı biçimiyle birlikte bildirilir (`{ number, format }`).
 
 | Sınır | Değer |
 | --- | --- |
@@ -297,7 +306,7 @@ Belirleyici olan süre değildir: kütüphane `#N/A` hücresini boş hücreden a
 | Karşılaştırma ve parça gövdesi | 400 kayıt, 20.000 değer, 2 MiB |
 | Saklanan eşleme | Tür ve taraf başına 20 canlı |
 
-- **Satır sınırı dosya başınadır, proje başına değildir:** iki dosyada 160.000 kaynak yüklenebilir. Başlık ve boş satır sayılmaz. Sınırın nedeni tarayıcının belleğidir; sayı tek yerde durur (`IMPORT_LIMITS`), ekrandaki metin de onu okur. 8-1a 200.000 satırı da ölçer, rahatsa sınır yükselir. Aşan dosya, eşleme açılmadan ve nedeniyle söylenir: "dosyayı bölüp yükleyin".
+- **Satır sınırı dosya başınadır, proje başına değildir:** iki dosyada 160.000 kaynak yüklenebilir. Başlık ve boş satır sayılmaz. Sınırın nedeni tarayıcının belleğidir; sayı tek yerde durur (`IMPORT_LIMITS`), ekrandaki metin de onu okur. 8-1a 200.000 satırı ölçtü, okuma rahat; sınır, eşleme ve karşılaştırmanın belleği de 8-1e'de ölçüldükten sonra yükseltilir (dosya boyu ve farklı metin sınırıyla birlikte). Aşan dosya, eşleme açılmadan ve nedeniyle söylenir: "dosyayı bölüp yükleyin".
 - Yalnız `.xlsx`. `.xls`, `.xlsb`, parolalı, bozuk ve bomba dosya kendi nedeniyle reddedilir. DOCTYPE ve dış varlık reddedilir, dış bağlantı açılmaz.
 - **Formül çalıştırılmaz,** saklı sonucu okunur; sonucu yoksa hatalı hücredir. Metin her yerde veridir.
 - Dosya adı en çok 200 harf, denetim harfleri atılır. Değer ve dosya adı günlüğe yazılmaz.
@@ -330,7 +339,7 @@ Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir. Dalga 1'in 
 | Parça | Ne getirir | Dosyalar | Bekler | Denetim |
 | --- | --- | --- | --- | --- |
 | **8-1s** Sözleşme | Tipler, sınırlar, kodlar, metnin saf işlevleri, istemci şemaları, boş rota kaydı | Sözleşme §1 | Yok | Tasarımla birlikte |
-| **8-1a** Okuyucu | Worker'da `.xlsx` okuma, sınırlar, ret nedenleri | `apps/web/src/import/read/` | Yok (yazılıyor) | Kod, bir |
+| **8-1a** Okuyucu | Worker'da `.xlsx` okuma, sınırlar, ret nedenleri | `apps/web/src/import/read/` | Yok | Kod, bir |
 | **8-1b** Yazma hattı | Göç `import`, aç, parça, sürdürme, bırakma, parçalı geri alma | `db/`, `records/import/{run,write,undo}*`, `write/operation.ts`, `undo/{undo-operation,since,changes}.ts`, `access/import-rights.ts`, `apps/api/src/imports/{run,undo}*`, `bench/import/` | 8-1s | Kod |
 | **8-1c** Karşılaştırma | Karşılaştırma rotası | `records/import/compare*`, `apps/api/src/imports/compare*` | 8-1s | Kod, bir |
 | **8-1d** Son işlemler | Liste ekranı, rota 12'nin eki; `operation-*` dosyalarının **tek sahibi** | `libs/engine/src/access/operation-*`, `apps/web/src/operations/` | 8-1s | Ekran, tek |
@@ -368,8 +377,8 @@ Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir. Dalga 1'in 
 
 ## Kabul ölçütleri
 
-- [ ] **X1** Uydurma köşe dosyaları (paylaşılan metin, birleşik başlık, 1904 tarihi, saklı formül sonucu, hata hücresi, gizli satır ve sütun, gerçek Excel'in kaydettiği dosya) doğru okunur; `#N/A` boş sayılmaz. Bozuk, CRC'si tutmayan, parolalı, `.xls`, bomba ve DOCTYPE'lı dosya kendi nedeniyle reddedilir, sekme donmaz. (8-1a)
-- [ ] **X2** Satır sınırını aşan dosya eşlemeden önce nedeniyle söylenir; boş satır ve başlık sayılmaz; 100.000 ve 200.000 satırın süresi ve belleği ölçülür. (8-1a)
+- [x] **X1** Uydurma köşe dosyaları (paylaşılan metin, birleşik başlık, 1904 tarihi, saklı formül sonucu, hata hücresi, gizli satır ve sütun, gerçek Excel'in kaydettiği dosya) doğru okunur; `#N/A` boş sayılmaz. Bozuk, CRC'si tutmayan, parolalı, `.xls`, bomba ve DOCTYPE'lı dosya kendi nedeniyle reddedilir, sekme donmaz. (8-1a)
+- [ ] **X2** Satır sınırını aşan dosya eşlemeden önce nedeniyle söylenir; boş satır ve başlık sayılmaz; 100.000 ve 200.000 satırın süresi ve belleği ölçülür. (8-1a; okuyucunun reddi ve ölçüm tamam (§8), başlığı bilen kesin sınır ve ekrandaki söz 8-1e'de)
 - [ ] **X3** 5.000 satırlık dosya yüklenir; ekrandaki sayılar, `import_run` ve kayıt sayısı tutar. (8-1b, 8-1e)
 - [ ] **X4** Aynı parça iki kez, aynı anda iki kez ve farklı gövdeyle gönderilir: veri bir kez yazılır, farklı gövde reddedilir. (8-1b)
 - [ ] **X5** Yazma her parçadan sonra kesilir ve sürdürülür: sonuç kesilmemiş yüklemeyle aynıdır, işlem tektir, yarım yükleme her yerde yarım görünür. Ayrıca: kesintide başkasının düzelttiği hücre işaretsiz gelir; kalan satır yoksa yükleme biter; ilk parçası bütünüyle reddedilen yükleme sürer ve denetlenir; iki sekmede sürdürmede hiçbir satır iki kez yazılmaz. (8-1b, 8-1c, 8-1e)
