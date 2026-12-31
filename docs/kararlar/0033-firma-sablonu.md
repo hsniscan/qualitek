@@ -1,6 +1,6 @@
 # Karar 0033: Firma şablonu (İş 7b)
 
-Durum: tarif (31 Aralık 2026), tasarımı denetlendi (ciddi bulgu yok, küçükleri işlendi), kodlanmadı. Proje sahibinin 56 ve 186 ile 189 arasındaki kararlarını uygular (`docs/acik-kararlar.md`). Dört ekranın taslağı onaylandı.
+Durum: tarif (31 Aralık 2026), tasarımı denetlendi (ciddi bulgu yok, küçükleri işlendi); Parça A1 yazıldı, A2 ve B yazılmadı. Proje sahibinin 56 ve 186 ile 189 arasındaki kararlarını uygular (`docs/acik-kararlar.md`). Dört ekranın taslağı onaylandı.
 
 ## Bağlam
 
@@ -196,20 +196,20 @@ Kaydetmenin kendi istek sınırı vardır: kişi başına saatte 20, aynı anda 
 ## Kabul ölçütleri
 
 - [ ] **F1** Şablonla açılan projenin tanımı doğrulayıcıdan geçer ve adı ile ayıklananlar dışında kaynağıyla aynıdır: eklenmiş sütun, değişmiş seçenek, eklenmiş kaynakçı yeri, ortak düzen, düzenlenmiş kart, değiştirilmiş rol ve arşiv dahil. (A)
-- [ ] **F2** §2'deki her yol dolu bir tanımda şablonda bulunmaz; şemaya eklenen sınıflanmamış anahtar testi düşürür. (A)
+- [x] **F2** §2'deki her yol dolu bir tanımda şablonda bulunmaz; şemaya eklenen sınıflanmamış anahtar testi düşürür. (A)
 - [ ] **F3** Yeni projede kaynağın kaydı, kişisi, daveti, tarafı, geçmişi ve kişisel düzeni yoktur; tek üyesi açan sahiptir. (A)
-- [ ] **F4** Yalıtım: uygulama rolü tabloyu okuyamaz ve yazamaz. Başka hesabın sahibi şablonu listede görmez; kimliğini bilse de okuyamaz, uygulayamaz, adını değiştiremez, kaldıramaz ve var olduğunu öğrenemez. (A)
-- [ ] **F5** Yönetici kaydeder ve yalnız yönettiği projeninkileri görür; aynı hesabın başka projesininkini görmez; uygulayamaz, adını değiştiremez, kaldıramaz. Kişileri yöneten ama tanımı değiştiremeyen rol ile taşeron kaydedemez ve göremez. (A)
-- [ ] **F6** Rolü alınan ya da üyeliği biten yönetici, hesabı askıdaki ya da kapalı sahip hiçbir şey yapamaz; yetki kaydederken kilit altında yeniden sorulur. (A)
+- [ ] **F4** Yalıtım: uygulama rolü tabloyu okuyamaz ve yazamaz. Başka hesabın sahibi şablonu listede görmez; kimliğini bilse de okuyamaz, uygulayamaz, adını değiştiremez, kaldıramaz ve var olduğunu öğrenemez. (A) (A1 bölümü yazıldı)
+- [ ] **F5** Yönetici kaydeder ve yalnız yönettiği projeninkileri görür; aynı hesabın başka projesininkini görmez; uygulayamaz, adını değiştiremez, kaldıramaz. Kişileri yöneten ama tanımı değiştiremeyen rol ile taşeron kaydedemez ve göremez. (A) (A1 bölümü yazıldı)
+- [ ] **F6** Rolü alınan ya da üyeliği biten yönetici, hesabı askıdaki ya da kapalı sahip hiçbir şey yapamaz; yetki kaydederken kilit altında yeniden sorulur. (A) (A1 bölümü yazıldı)
 - [ ] **F7** Belge istekten alınmaz; şablonla aynı olmayan bir sürümü geçerli yapma denemesi ve başka hesabın şablonunu söyleyen deneme `app_template_set_definition` tarafından reddedilir. (A)
-- [ ] **F8** Adı değişen ya da kaldırılan şablonla açılmış projenin tanımı değişmez; kaldırılan satır tabloda durur, silinemez. (A)
-- [ ] **F9** Aynı ad, 21. canlı ve 101. toplam şablon kendi koduyla reddedilir; aynı anda gelen iki kaydetme sınırı aşamaz ve aynı adı iki kez alamaz. (A)
-- [ ] **F10** Kaydetme ve uygulama aynı kimlikle yinelenince ikinci satır oluşmaz. Şablon yamasının kimliğiyle paket kurulumu `conflict` alır. Uygulamanın cevabı kaybolup şablon kaldırıldıktan sonra yinelenen istek de 200 alır. (A)
-- [ ] **F11** Doğrulayıcıdan geçmeyen, yönetici rolü olmayan ya da çok büyük şablon ne kaydedilir ne uygulanır; proje tanımsız kalır ve neden söylenir. (A, B)
+- [ ] **F8** Adı değişen ya da kaldırılan şablonla açılmış projenin tanımı değişmez; kaldırılan satır tabloda durur, silinemez. (A) (A1 bölümü yazıldı)
+- [x] **F9** Aynı ad, 21. canlı ve 101. toplam şablon kendi koduyla reddedilir; aynı anda gelen iki kaydetme sınırı aşamaz ve aynı adı iki kez alamaz. (A)
+- [ ] **F10** Kaydetme ve uygulama aynı kimlikle yinelenince ikinci satır oluşmaz. Şablon yamasının kimliğiyle paket kurulumu `conflict` alır. Uygulamanın cevabı kaybolup şablon kaldırıldıktan sonra yinelenen istek de 200 alır. (A) (A1 bölümü yazıldı)
+- [ ] **F11** Doğrulayıcıdan geçmeyen, yönetici rolü olmayan ya da çok büyük şablon ne kaydedilir ne uygulanır; proje tanımsız kalır ve neden söylenir. (A, B) (A1 bölümü yazıldı)
 - [ ] **F12** Uygulama tek işlemdir, bir kurulum hakkı düşer ve "Kurulumu geri al" ile döner; sonra paket ya da şablon yeniden seçilebilir. Paket kurulumunun bugünkü testleri değişmeden geçer. (A)
 - [ ] **F13** Kaldırılmış sütunu olan projeden açılan projede arşiv listesi açılır, sütun geri getirilir, bu geri alınır; şablonsuz projede yaması eksik sütun bugünkü gibi hatadır. (A)
-- [ ] **F14** Kaynak deneme projesi kalıcı silinince şablon kalır ve uygulanır. §6'nın öteki satırları kendi koduyla sınanır. (A)
-- [ ] **F15** Uygularken kaldırma, kaydederken rol alma ve aynı projeye iki uygulama yarışlarında yarım sonuç ve kilitlenme olmaz. (A)
+- [ ] **F14** Kaynak deneme projesi kalıcı silinince şablon kalır ve uygulanır. §6'nın öteki satırları kendi koduyla sınanır. (A) (A1 bölümü yazıldı)
+- [ ] **F15** Uygularken kaldırma, kaydederken rol alma ve aynı projeye iki uygulama yarışlarında yarım sonuç ve kilitlenme olmaz. (A) (A1 bölümü yazıldı)
 - [ ] **F16** Şablonu olmayan hesapta yeni proje formu ve kurulum sayfası bugünküyle aynıdır. (B)
 - [ ] **F17** Şablonla açma yarıda kalırsa proje durur, "Kurulum bekliyor" sayfası nedeni ve şablonu seçili gösterir, yeniden deneme ikinci proje açmaz. (B)
 - [ ] **F18** Kart ve düğme yalnız yapabilene çizilir; her metin iki dildedir; pencere ve seçim klavyeyle kullanılır, 375 pikselde taşmaz. (B)
