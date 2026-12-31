@@ -203,27 +203,52 @@ describe('what keeps a company open when its upload is undone', () => {
     expect(await closes(table, column, over())).toBe(false)
   })
 
-  it('any other field of a live record that names it, however deep', async () => {
+  /** Another version of the definition: the sample one, with these parts in the type of the sample record. */
+  async function define(parts: Row): Promise<void> {
+    const document = {
+      record_types: { [String((await buildRow(owner, 'record', t))['type'])]: parts },
+    }
+    const last = 'select max(version_no) + 1 as next from definition_version where project_id = $1'
+    const { rows } = await owner.query<{ next: number }>(last, [t.projectId])
+    const row = {
+      ...(await buildRow(owner, 'definition_version', t)),
+      ...{ id: randomUUID(), version_no: rows[0]?.next, document: JSON.stringify(document) },
+    }
+    await insertRow(owner, 'definition_version', row)
+    await owner.query('update project set current_definition_id = $1 where id = $2', [
+      ...[row.id, t.projectId],
+    ])
+  }
+
+  it('any other field of a live record that names it: plain, in a group or a table, taken away', async () => {
+    const party = { type: 'party' }
+    await define({
+      fields: {
+        firm: party,
+        note: { type: 'text' },
+        lines: { type: 'table', columns: { by: party } },
+      },
+      field_groups: { tests: { repeat_over: 'methods', fields: { lab: party } } },
+      archived_fields: { former: { field: party } },
+    })
     const run = await newRun()
-    const [deep, listed, gone_, spare] = [
-      await open(run, { name: 'Derinde' }),
-      await open(run, { name: 'Listede' }),
-      await open(run, { name: 'Silinende' }),
-      await open(run, { name: 'Boşta' }),
-    ]
-    const put = async (data: unknown, over: Row = {}): Promise<void> => {
+    const names = ['firm', 'lines', 'tests', 'former', 'note', 'gone', 'spare']
+    const ids = new Map<string, string>()
+    for (const name of names) ids.set(name, String((await open(run, { name })).party_id))
+    const put = async (data: Row, over: Row = {}): Promise<void> => {
       const row = { ...(await buildRow(owner, 'record', t)), ...over, data: JSON.stringify(data) }
       await insertRow(owner, 'record', row)
     }
-    await put({ group: { one: { by: deep.party_id } } })
-    await put({ firms: [listed.party_id] })
-    await put({ firm: gone_.party_id }, gone())
+    await put({ firm: ids.get('firm'), former: ids.get('former') })
+    await put({ lines: [{ by: ids.get('lines') }], tests: { one: { lab: ids.get('tests') } } })
+    // a text that happens to be an id is none, and a deleted record does not count
+    await put({ note: ids.get('note') })
+    await put({ firm: ids.get('gone') }, gone())
     await isUndone(run)
     expect(await close(run)).toBe(0)
-    const all = [deep, listed, gone_, spare]
-    expect(await Promise.all(all.map(({ party_id }) => isClosed(party_id)))).toEqual([
-      ...[false, false, true, true],
-    ])
+    const stay = []
+    for (const [name, id] of ids) if (!(await isClosed(id))) stay.push(name)
+    expect(stay).toEqual(['firm', 'lines', 'tests', 'former'])
   })
 
   it.each<[string, string, () => Row]>([
