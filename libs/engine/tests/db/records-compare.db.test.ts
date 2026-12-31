@@ -339,6 +339,43 @@ describe('what is only being opened', () => {
   })
 })
 
+describe('whose a record is', () => {
+  const OTHER: Cells = { ...FULL, joint_no: val('W30'), size: val(3) }
+  beforeEach(async () => {
+    const link = { sheet: { id: at.sheet }, piece: { id: at.piece }, kind: 'red' }
+    await put(desk, row('joint', { ...link, joint_no: 'W30', firm: desk.at.them }))
+  })
+
+  it('is told where the file does not say it, so that one answer is not taken for two companies', async () => {
+    const { us, them } = desk.at
+    const NEW: Cells = { ...FULL, joint_no: val('W99') }
+    const answers = await compared(desk, [FULL, OTHER, { ...NEW, firm: ref('us') }])
+    expect(answers).toMatchObject([
+      { is: 'same', party: us },
+      { is: 'differs', party: them },
+      { is: 'new', party: us },
+    ])
+    // the record as it stands, whatever the file would make of it
+    expect(await compared(desk, [{ ...FULL, firm: val(them) }])).toMatchObject([
+      { is: 'differs', cells: [{ path: 'firm' }], party: us },
+    ])
+    const own = await as('own_loader', them)
+    const mine: Cells = { sheet: ref('S-1'), joint_no: val('W99'), kind: val('red') }
+    expect(await compared(own, [mine])).toMatchObject([{ is: 'new', party: them }])
+  })
+
+  it('is not told to whoever does not see it, of no record and of no row', async () => {
+    const blind = await as('no_firm')
+    const answers = await compared(blind, [FULL, OTHER, { ...FULL, joint_no: val('W99') }])
+    expect(answers).toMatchObject([
+      { is: 'same', party: null },
+      { is: 'differs', party: null },
+      { is: 'new', party: null },
+    ])
+    for (const id of [desk.at.us, desk.at.them]) expect(JSON.stringify(answers)).not.toContain(id)
+  })
+})
+
 describe('what the person does not see is not there', () => {
   const same = async (who: Desk, a: Cells, b: Cells, more = {}): Promise<string> => {
     const [one, other] = [await compared(who, [a], more), await compared(who, [b], more)]

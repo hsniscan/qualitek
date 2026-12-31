@@ -105,6 +105,17 @@ const refused = (
   fields: readonly ImportFieldError[] = [],
 ): CompareAnswer => ({ ...common(row), texts: {}, kept: [], is: 'refused', code, fields })
 
+/** The company told with a record; `sees`: the person sees the field that says it, there. */
+const whose = (
+  { partyField }: RecordModel,
+  sees: (path: string) => boolean,
+  party: (field: string) => JsonValue | undefined,
+): Pick<Extract<CompareAnswer, { readonly is: 'new' }>, 'party'> => {
+  if (partyField === null) return {}
+  const id = sees(partyField) ? party(partyField) : null
+  return { party: typeof id === 'string' ? id : null }
+}
+
 /** The row as a request to open a record says it. */
 function rawOf(model: RecordModel, values: ReadonlyMap<string, JsonValue>): JsonObject {
   const raw: Record<string, JsonValue> = {}
@@ -145,6 +156,8 @@ function checkNew(
   readonly fields: readonly ImportFieldError[]
   readonly texts: Readonly<Record<string, string>>
   readonly kept: CompareAnswer['kept']
+  /** Whose it becomes, where the rights say it and the row does not. */
+  readonly owner: string | null
 } {
   const sees = (path: string): boolean => seesPath(access, model.id, path)
   const values = new Map<string, JsonValue>()
@@ -163,7 +176,8 @@ function checkNew(
     else if (said.is === 'text' && said.keep === null) kept.push({ path, text: said.text })
     else if (said.is === 'text' && said.keep !== null) texts[path] = said.keep
   }
-  if (wrong.length > 0) return { code: 'validation_failed', fields: wrong, texts, kept }
+  if (wrong.length > 0)
+    return { code: 'validation_failed', fields: wrong, texts, kept, owner: null }
   // a text that does not fit fills its field, and so does what is still to be chosen
   const filled = new Set(
     [...Object.keys(texts), ...row.many.keys()].flatMap((path) => {
@@ -179,7 +193,13 @@ function checkNew(
       .map(({ path, code }) => ({ path, code }))
     if (fields.length === 0) return null
     const isOnlyEmpty = fields.every(({ code }) => code === 'required')
-    return { code: isOnlyEmpty ? 'required' : 'validation_failed', fields, texts, kept }
+    return {
+      code: isOnlyEmpty ? 'required' : 'validation_failed',
+      fields,
+      texts,
+      kept,
+      owner: null,
+    }
   }
   const early = checked.ok ? null : refusedFor(checked.errors)
   if (early !== null) return early
@@ -194,11 +214,11 @@ function checkNew(
     // Whose it is, is only known now: the writer gives a record a company where the rights are for one alone.
     const settled = checked.ok ? checked.open.settled({ rights, answers: YES }) : null
     const late = settled === null || settled.ok ? null : refusedFor(settled.errors)
-    return late ?? { code: null, fields: [], texts, kept }
+    return late ?? { code: null, fields: [], texts, kept, owner: rights.owner }
   }
-  if (!('fields' in rights)) return { code: 'no_create', fields: [], texts, kept }
+  if (!('fields' in rights)) return { code: 'no_create', fields: [], texts, kept, owner: null }
   const fields = rights.fields.map(({ path, code }) => ({ path, code }))
-  return { code: 'validation_failed', fields, texts, kept }
+  return { code: 'validation_failed', fields, texts, kept, owner: null }
 }
 
 interface Pointed {
@@ -222,7 +242,10 @@ function answerThere(
   if (wrong.length > 0) return refused(row, 'validation_failed', wrong)
   if (isShut) return refused(row, 'closed')
   const { id, version, key } = standing
-  const told = { ...common(row), texts, kept, id, version, key }
+  const told = {
+    ...{ ...common(row), texts, kept, id, version, key },
+    ...whose(model, standing.view.shows, (field) => standing.data[field]),
+  }
   if (cells.length === 0 && locked.length === 0 && row.many.size === 0)
     return { ...told, is: 'same' }
   return {
@@ -276,8 +299,10 @@ export async function compareRows(
   )
   const clock = (await clockOf(tx, writer)) ?? clockAt(new Date(), 'UTC')
   for (const { row, number } of fresh) {
-    const { code, fields, texts, kept } = checkNew(writer, model, row, clock)
+    const { code, fields, texts, kept, owner } = checkNew(writer, model, row, clock)
     const told = { ...common(row), texts, kept }
+    const sees = (path: string): boolean => seesPath(access, model.id, path)
+    const party = whose(model, sees, (field) => row.links.get(field) ?? owner)
     const near = similar.get(row) ?? []
     const key = binned.get(foldOf(number))
     if (!mayOpen) answers.set(row, refused(row, 'no_create'))
@@ -285,8 +310,8 @@ export async function compareRows(
     else if (code !== null && near.length === 0)
       answers.set(row, { ...told, is: 'refused', code, fields })
     else if (key !== undefined && near.length === 0)
-      answers.set(row, { ...told, is: 'binned', key })
-    else answers.set(row, { ...told, is: 'new', similar: near })
+      answers.set(row, { ...told, ...party, is: 'binned', key })
+    else answers.set(row, { ...told, ...party, is: 'new', similar: near })
   }
   return {
     ok: true,

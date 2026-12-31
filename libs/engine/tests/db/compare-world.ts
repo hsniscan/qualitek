@@ -22,7 +22,7 @@ const throughJoint = (link: string): object => ({
 })
 const owned = { party_field: 'owner' }
 /** Everybody but 'renamed_by_others'. */
-const NUMBERING = ['loader', 'no_bin', 'helper', 'own_loader', 'opener']
+const NUMBERING = ['loader', 'no_firm', 'no_bin', 'helper', 'own_loader', 'opener']
 
 export const COMPARE_DEFINITION: JsonObject = change(
   RECORDS,
@@ -98,6 +98,14 @@ export const COMPARE_DEFINITION: JsonObject = change(
     set: role({
       party_scope: 'own',
       records: { ...every(['read']), joint: ['read', 'update', 'import'] },
+    }),
+  },
+  // everything, but not whose it is
+  {
+    at: ['roles', 'no_firm'],
+    set: role({
+      records: { ...every(['read']), joint: all },
+      hidden_fields: { joint: ['firm'] },
     }),
   },
   // everything, of their own company

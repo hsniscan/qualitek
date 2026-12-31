@@ -245,16 +245,23 @@ interface Compared {
   readonly kept: readonly { readonly path: string; readonly text: string }[]
   readonly doubts: readonly { readonly path: string; readonly rule: string }[]
 }
-interface Found {
+interface Whose {
+  /**
+   * The company the record is of, or a new one would be of as the row says it; null: the person does not see that
+   * there, or nobody says it. Left out where records of the type are of no company.
+   */
+  readonly party?: string | null
+}
+interface Found extends Whose {
   readonly id: string
   readonly version: number
   readonly key: string
 }
 export type CompareAnswer = Compared &
   (
-    | { readonly is: 'new'; readonly similar: readonly Similar[] }
+    | (Whose & { readonly is: 'new'; readonly similar: readonly Similar[] })
     /** One with the number is in the bin. */
-    | { readonly is: 'binned'; readonly key: string }
+    | (Whose & { readonly is: 'binned'; readonly key: string })
     | (Found & { readonly is: 'same' })
     | (Found & {
         readonly is: 'differs'
