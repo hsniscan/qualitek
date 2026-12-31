@@ -297,30 +297,28 @@ Kabul:
 - [x] WPS ve PQR'ın sahibi formda ve detayda boş gelir; ana yüklenici seçilince ve sahip ona çevrilirken İş 6'daki uyarı ve onay burada da çıkar. (7b; karar 0032 Y8.)
 - [x] Geçmişteki her satır doğru kullanıcıyı ve zamanı gösterir. (7a, `e2e/tests/history.spec.ts`)
 
-## İş 7b: Firma kalıbı
+## İş 7b: Firma şablonu
 
-Proje sahibinin 22 Aralık 2026 kararı (`docs/acik-kararlar.md`, 56). 2. aşamanın son işidir, İş 6b'den sonra yapılır. Ayrıntılı tasarım kendi karar kaydında yazılır ve kodlanmadan önce denetlenir; aşağıdaki ölçütler taslaktır.
+Proje sahibinin 22 Aralık 2026 kararı (`docs/acik-kararlar.md`, 56), 31 Aralık 2026'da 185 ile 189 arasındaki kararlarla kesinleşti. 2. aşamanın son işidir. Tarifi yazıldı, kodlanmadı.
 
-Oku: `docs/kararlar/0002-modul-ve-paket-modeli.md`, `docs/kararlar/0012-paket-kurulumu.md`, İş 6b'nin karar kaydı.
+Oku: `docs/kararlar/ozet/0033.md`, sonra karar 0033.
 
-- Bir projenin geçerli tanımı firma hesabında adıyla saklanır; yeni proje onunla açılabilir.
-- Yalnız tanım taşınır. Kayıt, kişi, davet, taraf ve geçmiş taşınmaz.
-- Kalıp firma hesabınındır: yalnız o hesabın projelerinde kullanılır. Onu hesap sahibi ve hesabın bir projesinde etkin yönetici rolü taşıyan kişi görür; projeye hesap sahibi uygular, çünkü yeni projeyi o açar. Yönetici rolü taşımayan davetli (taşeron gibi) okuyamaz.
-- Projeye uygulanırken kopyalanır; kalıp ile proje arasında sonradan bağ kalmaz.
-- Kalıp tablosu `project_id` taşımaz; yalıtım kuralından muafiyeti gerekçesiyle yazılır ve yalnız bu kişilere açılan dar işlevlerle okunur. Kaldırmak `deleted_at` doldurur, satır silinmez (kural 4).
-- Kalıptan tanım yazan yol bugün yoktur ve kendi dar veri tabanı işleviyle gelir (karar 0014 §14): `definition_version.source` listesinde kalıp yoktur, tabanı boş yama ve `app_install_set_definition` yalnız `package_install` kaynağını kabul eder.
+- Bir projenin geçerli tanımı firma hesabında adıyla saklanır; hesap sahibi yeni projeyi onunla açar. Kayıt, kişi, davet, taraf ve geçmiş taşınmaz.
+- İki parça: A göç ve sunucu, B ekran. Bir parça bitip denetlenmeden sonrakine geçilmez.
 
-Tasarımda karara bağlanacak açık noktalar:
-- **Roller:** iş akışları rollere atıf yaptığı için rolsüz kalıp doğrulayıcıdan geçmez. Soru, projede değiştirilmiş roller mi yoksa paketteki asıl halleri mi taşınır? İlki seçilirse rolleri değiştirmenin kuralları (karar 0014 §12) kalıp için de geçerli olmalıdır.
-- **Paket sahipliği:** kalıptaki parçalar geldikleri paketi `package` ve `module` alanlarında taşır (karar 0002). Firmanın kendi eklediği alan kimin sayılır; paketin sonraki sürümü ve paket kurulumunun geri alınması kalıpla açılan projede nasıl çalışır?
-- **Görme yetkisi:** proje sahibi yetkilerin ayarlanabilir olmasını istiyor; kalıbı görmek roldeki bir yetki olur mu, proje yöneticisi kalıp saklayabilir mi, yönetici rolü başka firmanın kişisine verilmişse ne olur?
-- Aynı adlı kalıp ve kalıbın değiştirilmesi nasıl çalışır; projenin adı gibi projeye özel bilgi kalıptan nasıl ayıklanır?
+Tasarımda karara bağlanan noktalar:
 
-Kabul (taslak):
-- [ ] Kalıpla açılan projenin tanımı doğrulayıcıdan geçer ve kaynağındaki tablo ve sütunları taşır; geçmeyen kalıp uygulanmaz ve nedeni söylenir.
-- [ ] Yeni projede kaynak projenin hiçbir kaydı, kişisi, daveti, tarafı ve geçmiş satırı yoktur; kalıbın kendisinde de bulunmaz.
-- [ ] Başka firma hesabı kalıbı listede görmez, kimliğini bilse de okuyamaz ve kullanamaz; aynı hesabın projesindeki, yönetici rolü taşımayan davetli üye de okuyamaz. O hesabın bir projesinde etkin yönetici rolü taşıyan kişi görür, ama projeye uygulayamaz. Hepsi yalıtım testindedir.
-- [ ] Kalıp değişince ya da kaldırılınca onunla açılmış projelerin tanımı değişmez.
+- **Roller** projede değiştirilmiş halleriyle taşınır (187); en az bir yönetici rolü olmayan şablon kaydedilmez ve uygulanmaz (karar 0033 §3).
+- **Paket sahipliği** aynen kalır: firmanın eklediği alan yeni projede de "projede eklenmiş" sayılır, paket sürümü kendiliğinden yükselmez, "Kurulumu geri al" şablonla açılan projede de çalışır (§2, §4).
+- **Görme:** hesap sahibi hepsini, yönetici yalnız yönettiği projeninkileri görür (188, 189). Görmenin roldeki bir yetkiyle ayarlanması bekleme listesindedir.
+- **Aynı ad** reddedilir, şablonun içi değiştirilmez; projeye özel değerler kaydederken veri tabanında ayıklanır (§2, §3).
+
+Kabul (tamamı karar 0033'te, F1 ile F19):
+
+- [ ] Şablonla açılan projenin tanımı doğrulayıcıdan geçer ve kaynağındaki tablo ve sütunları taşır; geçmeyen şablon uygulanmaz ve nedeni söylenir. (F1, F11)
+- [ ] Yeni projede kaynak projenin hiçbir kaydı, kişisi, daveti, tarafı ve geçmiş satırı yoktur; şablonun kendisinde de bulunmaz. (F2, F3)
+- [ ] Başka firma hesabı şablonu listede görmez, kimliğini bilse de okuyamaz ve kullanamaz; yönetici rolü taşımayan davetli üye de okuyamaz. Yönetici yalnız yönettiği projeden kaydedileni görür, ama projeye uygulayamaz. Hepsi yalıtım testindedir. (F4 ile F7)
+- [ ] Şablonun adı değişince ya da şablon kaldırılınca onunla açılmış projelerin tanımı değişmez. (F8)
 
 ## İş 8: Excel içe ve dışa aktarma
 

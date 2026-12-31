@@ -58,6 +58,7 @@ Raporlarda ve dokümanlarda geçen yazılım terimlerinin günlük dille açıkl
 | Tanım sürümü | definition version | Kural kitabının bir baskısı. Her değişiklik yeni bir baskı çıkarır; eskiler saklanır ve değişmez. |
 | Yama | patch | Kural kitabına yapılan tek bir değişikliğin kaydı: "şunu ekle, şunu değiştir". |
 | Paket | package | Hazır kural seti. Örnek: boru paketi weld log'u, muayeneleri ve NDT'yi getirir. |
+| Firma şablonu | company template | Bir projede kurduğunuz düzenin (tablolar, sütunlar, seçenekler, kartlar, roller) firma hesabında adıyla saklanan kopyası. Yeni proje onunla açılabilir; kayıt ve kişi taşımaz. Firma hesabındaki listesinin adı "Proje şablonları"dır. "Belge şablonu" başka bir şeydir: raporun basıldığı Excel ya da Word dosyası. |
 | İş kolu | discipline | Projedeki işin türü: boru, çelik, tank gibi. Menünün başında seçilir; her iş kolunun kendi bölümleri vardır, ortak bölümler hepsinde aynıdır. Projede tek iş kolu varsa yalnız adı yazar. |
 | Modül | module | Paketin içindeki bir bölüm; menüde bir başlık olarak görünür. Ekranda "bölüm" denir. |
 | Şema | schema | Bir verinin hangi biçimde olması gerektiğini tarif eden kural dosyası. |
