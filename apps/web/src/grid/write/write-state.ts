@@ -42,7 +42,7 @@ export interface WriteView {
   readonly columns: readonly string[]
   /** Of the columns this person can write at all. */
   readonly spots: readonly CellSpot[]
-  /** By `spotKey`: what the places of its links are called (renamed-places.ts). Never kept: by then they may not be. */
+  /** By `spotKey`: what the places of its links are called (renamed-places.ts). Never read from the storage of the tab: by then they may not be. */
   readonly names?: Readonly<Record<string, Label>>
 }
 

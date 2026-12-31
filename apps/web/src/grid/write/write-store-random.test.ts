@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type { ApiResult } from '../../api/contract.ts'
-import { valueAt } from './cell-spot.ts'
+import type { Label } from '../types.ts'
+import { spotKey, valueAt, type CellSpot } from './cell-spot.ts'
 import {
   createClock,
   createLocks,
   createServer,
   createStorage,
   failure,
+  isPlace,
   newId,
   OTHER_VIEW,
   PERSON,
+  PLACE_NAMES,
+  PLACED_OTHER_VIEW,
+  PLACED_VIEW,
+  PLACES,
   ruleOf,
   settled,
   SPOT_NAMES,
@@ -17,16 +23,18 @@ import {
   storeOn,
   UNDONE,
   VIEW,
-  type SpotName,
+  type AnySpot,
+  type PlaceLabels,
 } from './test-writes.ts'
 import { cardViewId, isOnPage } from './view-id.ts'
 import type { WriteView } from './write-state.ts'
 import type { WriteStore } from './write-store.ts'
-import type { SeenRow } from './writes-seen.ts'
+import type { Problem, SeenRow } from './writes-seen.ts'
 
 // Decision 0024, the first criterion of 6-3b-2: whatever happens on the way, every value that was typed
 // is written into its own cell, once, or waits, or is in the list; and nothing of somebody else's is
-// written over that the person did not see when they typed.
+// written over that the person did not see when they typed. And no value is written into a place that is called
+// something else by then than when it was typed, unless they were asked and said so (decision 0031, K87).
 
 function randomOf(seed: number): () => number {
   let state = seed
@@ -36,6 +44,16 @@ function randomOf(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
+
+const ALL_SPOTS = { ...SPOTS, ...PLACES } as const satisfies Record<AnySpot, CellSpot>
+/** What stands in a cell, of a place whom it names. Undefined: nothing is said of it. */
+function textAt(values: SeenRow['values'], spot: AnySpot): Value | undefined {
+  const value = valueAt(values, ALL_SPOTS[spot])
+  if (!isPlace(spot)) return value as Value | undefined
+  return value === undefined
+    ? undefined
+    : ((value as { readonly items: readonly { readonly id: string }[] }).items[0]?.id ?? null)
 }
 
 type Value = string | null
@@ -51,8 +69,13 @@ interface Wanted {
   readonly stood: boolean
   /** As it was, for the person: then nothing is wanted, unless a value of their own came between. */
   readonly isOld: boolean
+  /**
+   * What was drawn in a place, typed once more. A link of their own that was saved while the names were read again is not
+   * drawn before the next list has it (`withOwn`, known-rows.ts): then nothing is wanted either.
+   */
+  readonly isAsDrawn: boolean
 }
-const cellOf = (record: string, spot: SpotName): string => `${record} ${spot}`
+const cellOf = (record: string, spot: AnySpot): string => `${record} ${spot}`
 const valueOf = (cell: string, value: Value): string => `${cell} ${JSON.stringify(value)}`
 
 /** Where they look and type: the table, or the card of one record before it (decision 0032, "7b'nin tarifi"). */
@@ -70,22 +93,37 @@ interface Card extends Place {
 const isLinked = (record: string): boolean => record.startsWith('l')
 const typeOf = (record: string): string => (isLinked(record) ? 'linked' : VIEW.type)
 /** The same object each time, as the cards make it: with all the columns, also those the table does not have. */
-const CARD_VIEWS = [VIEW, OTHER_VIEW].flatMap((table) =>
-  [VIEW.type, 'linked'].map((type) => ({ ...VIEW, id: cardViewId(table.id, type), type })),
-)
-const cardViewOf = (table: WriteView, record: string): WriteView => {
-  const found = CARD_VIEWS.find(({ id }) => id === cardViewId(table.id, typeOf(record)))
-  if (found === undefined) throw new Error('no such card')
-  return found
+interface Views {
+  readonly log: WriteView
+  readonly other: WriteView
+  readonly cards: readonly WriteView[]
 }
+const viewsOf = (log: WriteView, other: WriteView): Views => ({
+  ...{ log, other },
+  cards: [log, other].flatMap((table) =>
+    [VIEW.type, 'linked'].map((type) => ({ ...log, id: cardViewId(table.id, type), type })),
+  ),
+})
+const PLAIN_VIEWS = viewsOf(VIEW, OTHER_VIEW)
+/** Read anew, with what the places are called now. */
+const placedViews = (called: PlaceLabels): Views => {
+  const names = Object.fromEntries(
+    PLACE_NAMES.map((place) => [spotKey(PLACES[place]), called[place]] as const),
+  )
+  return viewsOf({ ...PLACED_VIEW, names }, { ...PLACED_OTHER_VIEW, names })
+}
+const CALLED = ['Root', 'Cap', 'Fill'].map((en): Label => ({ en, tr: `${en} tr` }))
 
 /** `broken`: the server fails every time, before it has written or after. */
 type Weather = 'good' | 'bad' | 'broken'
 
-/** One person at one tab, a server, and other people. `hasCard`: a card stands before the table now and then. */
+/**
+ * One person at one tab, a server, and other people. `hasCard`: a card stands before the table now and then.
+ * `hasPlaces`: there are places as well, and somebody gives them other names.
+ */
 function world(
   seed: number,
-  hasCard = false,
+  { hasCard = false, hasPlaces = false } = {},
 ): {
   readonly step: () => Promise<void>
   readonly finish: () => Promise<void>
@@ -96,6 +134,8 @@ function world(
   const undoRandom = randomOf(seed + 1_000_000)
   const windowRandom = randomOf(seed + 2_000_000)
   const cardRandom = randomOf(seed + 3_000_000)
+  const placeRandom = randomOf(seed + 4_000_000)
+  const names: readonly AnySpot[] = hasPlaces ? [...SPOT_NAMES, ...PLACE_NAMES] : SPOT_NAMES
   const below = (n: number): number => Math.floor(random() * n)
   const oneOf = <T>(all: readonly T[]): T => all[below(all.length)] as T
   const server = createServer()
@@ -105,6 +145,21 @@ function world(
   // half of the worlds have a rule: the size says what the material is, and that stands beside the heat number
   if (seed % 2 === 0)
     server.rules.fill = ({ size }) => (size === undefined ? {} : { material: `of ${size ?? '-'}` })
+  const [root, cap] = CALLED as [Label, Label]
+  if (hasPlaces) server.places.called = { first: root, second: cap }
+  /** As the page has read them last: somebody may have changed the names since. */
+  let views = server.places.called === null ? PLAIN_VIEWS : placedViews(server.places.called)
+  const cardViewOf = (table: WriteView, record: string): WriteView => {
+    const found = views.cards.find(({ id }) => id === cardViewId(table.id, typeOf(record)))
+    if (found === undefined) throw new Error('no such card')
+    return found
+  }
+  /** By a value of a place: the names it was typed under, and those they have agreed to since. */
+  const meantFor = new Map<string, Set<string>>()
+  const mean = (cell: string, value: Value, { en = '' }: Label): void => {
+    const key = valueOf(cell, value)
+    meantFor.set(key, (meantFor.get(key) ?? new Set()).add(en))
+  }
   const typed = new Map<string, TypedValue>()
   const lastTyped = new Map<string, Wanted>()
   const wrong: string[] = []
@@ -119,20 +174,20 @@ function world(
   let weather: Weather = 'bad'
   let page: ReadonlyMap<string, SeenRow> = new Map()
   let life = 0
-  let view = VIEW
+  let view = views.log
   /** Another table, or other rights: a list that was asked for before is not shown any more. */
   let look = 0
   let shownTurn = 0
   let box: {
     readonly record: string
-    readonly spot: SpotName
+    readonly spot: AnySpot
     readonly seen: string | null
     readonly view: string
   } | null = null
   /** The open cell as the store has it: a table that was left may have forgotten it there. */
   let open: {
     readonly record: string
-    readonly spot: SpotName
+    readonly spot: AnySpot
     readonly seen: Value
     readonly view: string
     readonly text: string | null
@@ -332,20 +387,28 @@ function world(
       place.page.get(record) ?? (openedHere.has(record) ? { ...EMPTY_ROW, id: record } : undefined)
     return row === undefined ? undefined : store.seen().rowOf(row, place.view.id)
   }
-  const drawnAt = (record: string, spot: SpotName, place = table()): string | null => {
-    const cell = store.seen().cellAt(record, SPOTS[spot])
+  const drawnAt = (record: string, spot: AnySpot, place = table()): string | null => {
+    const cell = store.seen().cellAt(record, ALL_SPOTS[spot])
     if (cell !== undefined && cell.state !== 'refused' && cell.state !== 'asked')
       return cell.value as string | null
     const row = rowNow(record, place)
-    return row === undefined ? null : ((valueAt(row.values, SPOTS[spot]) ?? null) as string | null)
+    return row === undefined ? null : (textAt(row.values, spot) ?? null)
   }
+  /** What the place is called on the screen. */
+  const headingAt = (spot: AnySpot, { view: { names: read = {} } }: Place): Label | undefined =>
+    isPlace(spot) ? read[spotKey(PLACES[spot])] : undefined
   const at = (
     record: string,
-    spot: SpotName,
+    spot: AnySpot,
     place = table(),
   ): Parameters<WriteStore['write']>[0] => {
     const row = place.page.has(record) ? rowNow(record, place) : undefined
-    return { view: place.view, record, spot: SPOTS[spot], ...(row === undefined ? {} : { row }) }
+    const heading = headingAt(spot, place)
+    return {
+      ...{ view: place.view, record, spot: ALL_SPOTS[spot] },
+      ...(row === undefined ? {} : { row }),
+      ...(heading === undefined ? {} : { heading }),
+    }
   }
   const intentOf = (cell: string, value: Value): TypedValue =>
     typed.get(valueOf(cell, value)) ?? { seen: new Set(), times: 0 }
@@ -365,7 +428,7 @@ function world(
   }
   const nextValue = (
     record: string,
-    spot: SpotName,
+    spot: AnySpot,
     seen: Value,
     value = someValue(cellOf(record, spot), seen, random() < 0.25),
   ): Value => {
@@ -379,7 +442,8 @@ function world(
     if (lastTyped.get(cell)?.value === value) return value
     const stood = (server.records.get(record)?.fields[spot] ?? null) === value
     const isOld = value === seen || hasSeen(cell, seen, value)
-    lastTyped.set(cell, { value, from: server.commits.length, stood, isOld })
+    const isAsDrawn = isPlace(spot) && value === seen
+    lastTyped.set(cell, { value, from: server.commits.length, stood, isOld, isAsDrawn })
     return value
   }
   /** Nothing is typed into a record of which they were told that it is closed to them, or deleted. */
@@ -400,7 +464,7 @@ function world(
   }
   const write = (
     record: string,
-    spot: SpotName,
+    spot: AnySpot,
     seen: Value,
     given?: Value,
     place = table(),
@@ -409,15 +473,20 @@ function world(
     if (place.view !== view) count(isLinked(record) ? 'card: linked' : 'card: typed')
     const value = nextValue(record, spot, seen, given)
     const cell = cellOf(record, spot)
+    const heading = headingAt(spot, place)
+    if (heading !== undefined) {
+      count('place: typed')
+      mean(cell, value, heading)
+    }
     withoutHalves((one) => one === cell)
     const isSame = open?.record === record && open.spot === spot
     if (open !== null && open.view !== place.view.id) {
       count(isSame ? 'same box elsewhere' : 'box elsewhere')
       wasLeftOpen()
     } else if (isSame) open = null
-    const before = store.seen().cellAt(record, SPOTS[spot])
+    const before = store.seen().cellAt(record, ALL_SPOTS[spot])
     store.write(at(record, spot, place), { text: value ?? '', value })
-    const now = store.seen().cellAt(record, SPOTS[spot])
+    const now = store.seen().cellAt(record, ALL_SPOTS[spot])
     // Another value than the one that is drawn is sent, whatever another view knows of the record.
     const isPlain = before === undefined && box === null && place.page.has(record)
     if (isPlain && stood === seen && value !== seen && now === undefined && !isHidden())
@@ -440,11 +509,10 @@ function world(
     else if (now?.since === clock.now()) order = []
   }
   const isHidden = (): boolean => store.seen().halted === 'person_changed'
-  const spots = (place = table()): readonly SpotName[] =>
-    SPOT_NAMES.filter((name) => place.view.spots.includes(SPOTS[name]))
-  const isTold = (record: string, spot: SpotName, place = table()): boolean =>
-    !place.page.has(record) ||
-    valueAt(rowNow(record, place)?.values ?? {}, SPOTS[spot]) !== undefined
+  const spots = (place = table()): readonly AnySpot[] =>
+    names.filter((name) => place.view.spots.includes(ALL_SPOTS[name]))
+  const isTold = (record: string, spot: AnySpot, place = table()): boolean =>
+    !place.page.has(record) || textAt(rowNow(record, place)?.values ?? {}, spot) !== undefined
   const type = (given?: Value, place = somewhere()): void => {
     const here = [...place.page.keys(), ...(place.view === view ? openedHere : [])]
     if (here.length === 0) return
@@ -501,14 +569,39 @@ function world(
     store.create({ view, record }, [{ spot: SPOTS.size, text: value ?? '', value }])
     order.push(cellOf(record, 'size'))
     if (random() < 0.7) write(record, 'no', null)
+    if (hasPlaces && placeRandom() < 0.7) write(record, 'first', null)
     openedHere = new Set([...openedHere, record])
     count('opened')
   }
-  const spotOf = ({ field }: { readonly field: string }): SpotName =>
-    SPOT_NAMES.find((name) => SPOTS[name].field === field) ?? 'no'
+  const spotOf = ({ field, slot }: CellSpot): AnySpot =>
+    names.find((name) => {
+      const one: CellSpot = ALL_SPOTS[name]
+      return one.field === field && one.slot === slot
+    }) ?? 'no'
   const leaveAll = (isMeant: (cell: string) => boolean): void => {
     for (const cell of lastTyped.keys()) if (isMeant(cell)) lastTyped.delete(cell)
     for (const key of typed.keys()) if (isMeant(key)) left.add(key)
+  }
+  /** A write that was listed goes once more: that is the last that was done now. */
+  const goesAgain = ({ id, kind, view: of, record, cells }: Problem): void => {
+    const before = order
+    // Of a text that could not be read nothing is tried again.
+    if (isOnPage(of, view.id) && cells.every(({ value }) => value !== undefined))
+      order = [...before, ...cells.map(({ spot }) => cellOf(record, spotOf(spot)))]
+    // What was typed into a record is never older than its opening; also where the order was not known any more.
+    if (kind === 'create') {
+      const later = names
+        .filter((spot) => {
+          const cell = store.seen().cellAt(record, ALL_SPOTS[spot])
+          return cell?.value !== undefined && cell.id !== id
+        })
+        .map((spot) => cellOf(record, spot))
+      const known = before.filter((cell) => later.includes(cell))
+      const others = later
+        .filter((cell) => !known.includes(cell) && typedIn.get(cell) === view.id)
+        .toSorted((a, b) => (typedWhen.get(a) ?? 0) - (typedWhen.get(b) ?? 0))
+      order = [...order, ...others, ...known]
+    }
   }
   const settleProblem = (): void => {
     const [problem] = store.seen().problems
@@ -521,24 +614,39 @@ function world(
       box = null
       open = null
     }
+    const isOfPlace = trouble?.code === 'place_renamed'
+    if (isOfPlace && placeRandom() < 0.7) {
+      if (cells.some(({ isUnread }) => isUnread === true)) {
+        count('place: not read yet')
+        store.insist(id)
+        return
+      }
+      count('place: agreed')
+      for (const { spot, value, renamedTo } of cells)
+        if (renamedTo !== undefined && value !== undefined)
+          mean(cellOf(record, spotOf(spot)), value as Value, renamedTo)
+      store.insist(id)
+      goesAgain(problem)
+      return
+    }
     // Of the card or of the table: the question is the same, and each says what stands there as it knows it.
     const [answering = problem.view] = [view.id, card?.view.id]
       .filter((id) => id !== problem.view && store.seen().typeOf(id ?? '') === problem.type)
       .filter(() => cardRandom() < 0.5)
-    if (trouble?.asks !== undefined && random() < 0.6) {
+    if (trouble?.asks !== undefined && !isOfPlace && random() < 0.6) {
       if (answering !== problem.view) count('card: answered beside')
       for (const { spot } of cells) {
         // what is written over is what stands there on the screen now
         const beside = answering === problem.view ? null : store.seen().known(record, answering)
         // Without that column it says that it does not know what stands there.
-        const isKnown = beside !== null && valueAt(beside.values, spot) !== undefined
+        const isKnown = beside !== null && textAt(beside.values, spotOf(spot)) !== undefined
         const row = isKnown
           ? beside
           : store.seen().rowOf({ ...EMPTY_ROW, id: record }, problem.view)
-        const shown = valueAt(row.values, spot)
+        const shown = textAt(row.values, spotOf(spot))
         // when nothing is, the store compares with what they saw first
         if (row.version > 0 && shown !== undefined)
-          agreed.add(valueOf(cellOf(record, spotOf(spot)), shown as Value))
+          agreed.add(valueOf(cellOf(record, spotOf(spot)), shown))
       }
       store.insist(id)
       // A write of another table is a step of that one.
@@ -549,22 +657,7 @@ function world(
     if (trouble?.asks === undefined && random() < (trouble?.code === 'server_error' ? 0.6 : 0.2)) {
       count('retry')
       store.retry(id)
-      const before = order
-      // Of a text that could not be read nothing is tried again.
-      if (isOnPage(problem.view, view.id) && cells.every(({ value }) => value !== undefined))
-        order = [...before, ...cells.map(({ spot }) => cellOf(record, spotOf(spot)))]
-      // What was typed into a record is never older than its opening; also where the order was not known any more.
-      if (problem.kind === 'create') {
-        const later = SPOT_NAMES.filter((spot) => {
-          const cell = store.seen().cellAt(record, SPOTS[spot])
-          return cell?.value !== undefined && cell.id !== id
-        }).map((spot) => cellOf(record, spot))
-        const known = before.filter((cell) => later.includes(cell))
-        const others = later
-          .filter((cell) => !known.includes(cell) && typedIn.get(cell) === view.id)
-          .toSorted((a, b) => (typedWhen.get(a) ?? 0) - (typedWhen.get(b) ?? 0))
-        order = [...order, ...others, ...known]
-      }
+      goesAgain(problem)
       return
     }
     for (const { value, text, spot } of cells) {
@@ -601,17 +694,27 @@ function world(
     }
     lastNotice = notice?.id ?? lastNotice
   }
+  /** Where names are read again a text may be left in its box over what was typed there before: that is no step. */
+  const waitsIn = (record: string, spot: AnySpot): string | undefined => {
+    const cell = store.seen().cellAt(record, ALL_SPOTS[spot])
+    if (!hasPlaces) return cell?.state
+    // What they have agreed to may be a part of the opening of its record since, which is older.
+    const isOfOpening = store
+      .seen()
+      .problems.some(({ id, kind }) => id === cell?.id && kind === 'create')
+    return isOfOpening || cell?.value === undefined ? undefined : cell.state
+  }
   const press = (way: 'undo' | 'redo'): void => {
     // On the page it is one order, wherever the key is pressed.
     const pressedIn = card !== null && cardRandom() < 0.5 ? card.view : view
     if (pressedIn !== view) count(`card: ${way}`)
     const typedInto = [...lastTyped.keys()].map((cell) => cell.split(' ')[0] ?? '')
     const cells = [...new Set([...server.records.keys(), ...openedHere, ...typedInto])].flatMap(
-      (record) => SPOT_NAMES.map((spot) => ({ record, spot, cell: cellOf(record, spot) })),
+      (record) => names.map((spot) => ({ record, spot, cell: cellOf(record, spot) })),
     )
     const wasUndoing = new Set(
       cells
-        .filter(({ record, spot }) => store.seen().isUndoing(record, SPOTS[spot]))
+        .filter(({ record, spot }) => store.seen().isUndoing(record, ALL_SPOTS[spot]))
         .map(({ cell }) => cell),
     )
     moments += 1
@@ -639,9 +742,9 @@ function world(
           wrong.push(`asked about ${question.record}, and ${other} was after it`)
           continue
         }
-        const [record, spot] = other.split(' ') as [string, SpotName]
-        const state = store.seen().cellAt(record, SPOTS[spot])?.state
-        if (state !== undefined && !store.seen().isUndoing(record, SPOTS[spot]))
+        const [record, spot] = other.split(' ') as [string, AnySpot]
+        const state = waitsIn(record, spot)
+        if (state !== undefined && !store.seen().isUndoing(record, ALL_SPOTS[spot]))
           wrong.push(`asked about ${question.record}, and ${other} was typed after it (${state})`)
       }
       store.answer(question.id, false)
@@ -653,7 +756,8 @@ function world(
     )
     const touched = cells.filter(
       ({ record, spot, cell }) =>
-        done.has(cell) || (store.seen().isUndoing(record, SPOTS[spot]) && !wasUndoing.has(cell)),
+        done.has(cell) ||
+        (store.seen().isUndoing(record, ALL_SPOTS[spot]) && !wasUndoing.has(cell)),
     )
     // Out of the bin by this press, though something stands after it in the order: that was no change, and is not there
     // to be undone. What still waits would have been.
@@ -664,8 +768,8 @@ function world(
     })
     if (isFirst && way === 'undo' && !move && back !== -1) {
       for (const other of order.slice(back + 1)) {
-        const [record, spot] = other.split(' ') as [string, SpotName]
-        if (other.endsWith(MOVED) || store.seen().cellAt(record, SPOTS[spot]) !== undefined)
+        const [record, spot] = other.split(' ') as [string, AnySpot]
+        if (other.endsWith(MOVED) || waitsIn(record, spot) !== undefined)
           wrong.push(`${order[back] ?? ''} was undone, and ${other} was after it`)
       }
       count('undo of a deletion behind no change')
@@ -687,9 +791,10 @@ function world(
     if (way === 'redo' && touched.length === 0 && notice?.stayed?.code !== 'none')
       order = withoutMoves()
     if (touched.length > 0) count(way)
-    // It waits for the presses of another table: which of these it is for is not seen here.
+    // It waits for the presses of another table: which of these it is for is not seen here. Nor is it when the names were
+    // read again meanwhile and several of them are done at once: only the last of those is told.
     else if (store.seen().undoIn(view.id).now !== null)
-      for (const cell of order) {
+      for (const cell of hasPlaces && order.length === 0 ? [...lastTyped.keys()] : order) {
         lastTyped.delete(cell)
         for (const key of typed.keys()) if (key.startsWith(`${cell} `)) left.add(key)
       }
@@ -704,9 +809,13 @@ function world(
           wrong.push(`${cell} was undone, and ${other} was after it`)
           continue
         }
-        const [record, spot] = other.split(' ') as [string, SpotName]
-        const state = store.seen().cellAt(record, SPOTS[spot])?.state
-        if (other !== cell && state !== undefined && !store.seen().isUndoing(record, SPOTS[spot]))
+        const [record, spot] = other.split(' ') as [string, AnySpot]
+        const state = waitsIn(record, spot)
+        if (
+          other !== cell &&
+          state !== undefined &&
+          !store.seen().isUndoing(record, ALL_SPOTS[spot])
+        )
           wrong.push(`${cell} was undone, and ${other} was typed after it (${state})`)
       }
       // Typed there more than once, an older one of it may still be the last that was done.
@@ -741,9 +850,9 @@ function world(
     if (record === undefined) return
     const [mine, table] = [life, view]
     const held = store.seen().heldFrom(record)
-    const isWaiting = SPOT_NAMES.some((spot) => {
-      const cell = store.seen().cellAt(record, SPOTS[spot])
-      return cell !== undefined || store.seen().isUndoing(record, SPOTS[spot])
+    const isWaiting = names.some((spot) => {
+      const cell = store.seen().cellAt(record, ALL_SPOTS[spot])
+      return cell !== undefined || store.seen().isUndoing(record, ALL_SPOTS[spot])
     })
     if (isWaiting && held === null)
       wrong.push(`${record} may be deleted, and something waits in it`)
@@ -811,7 +920,7 @@ function world(
     const [last = '', luck] = [order.at(-1), undoRandom()]
     const isMove = last.endsWith(MOVED)
     if (luck < 0.5) await clock.pass(3000)
-    const [record = '', spot] = last.split(' ') as [string?, SpotName?]
+    const [record = '', spot] = last.split(' ') as [string?, AnySpot?]
     if (luck < 0.2 && spot !== undefined && !isMove)
       server.byOther(record, { [spot]: `o${newId()}` })
     press('undo')
@@ -840,9 +949,58 @@ function world(
     }
     box = null
     card = null
-    view = view === VIEW ? OTHER_VIEW : VIEW
+    view = view.id === VIEW.id ? views.other : views.log
     order = []
     lookElsewhere()
+  }
+  /** Somebody gives a place another name, or lets the two change theirs; the page is not told. */
+  const renamePlaces = (): void => {
+    const { called } = server.places
+    if (called === null) return
+    const { first, second } = called
+    const third = CALLED.find((one) => one !== first && one !== second) ?? first
+    const luck = placeRandom()
+    server.places.called =
+      luck < 0.4
+        ? { first: second, second: first }
+        : luck < 0.7
+          ? { first: third, second }
+          : { first, second: third }
+    count('place: renamed')
+  }
+  /** The page reads the table again, with the names of now: what is in a box is listed (modules/use-table.ts). */
+  const readNames = (): void => {
+    if (server.places.called === null) return
+    count('place: read')
+    store.forgetRead()
+    if (open !== null) {
+      store.leave(open.view)
+      wasLeftOpen()
+    }
+    box = null
+    views = placedViews(server.places.called)
+    view = view.id === VIEW.id ? views.log : views.other
+    if (card !== null) card = { ...card, view: cardViewOf(view, card.record) }
+    lookElsewhere()
+  }
+  /** Refused for a name it has not read, the page reads the table by itself (modules/use-table.ts). */
+  let outdatedSeen = 0
+  const readWhenOutdated = (): void => {
+    const { outdated } = store.seen()
+    if (outdated > outdatedSeen && placeRandom() < 0.5) readNames()
+    outdatedSeen = outdated
+  }
+  const inPlaces = (): void => {
+    readWhenOutdated()
+    const luck = placeRandom()
+    if (luck < 0.07) renamePlaces()
+    else if (luck < 0.1) readNames()
+    else if (luck < 0.13) {
+      renamePlaces()
+      readNames()
+      // What was saved under the old name is not taken back.
+      if (placeRandom() < 0.5) press('undo')
+    }
   }
   const reload = async (): Promise<void> => {
     count('reload')
@@ -855,6 +1013,11 @@ function world(
     typedIn = new Map()
     locks.releaseAll()
     start()
+    outdatedSeen = 0
+    if (server.places.called !== null) {
+      views = placedViews(server.places.called)
+      view = view.id === VIEW.id ? views.log : views.other
+    }
     shownTurn = 0
     page = new Map()
     box = null
@@ -966,7 +1129,7 @@ function world(
     /** What the rules have written for this person: their own doing, though they may not have seen it yet. */
     const ruled = new Set<string>()
     const writers = new Map<string, string>()
-    for (const { record, spot, value, before, by } of server.commits) {
+    for (const { record, spot, value, before, by, called } of server.commits) {
       if (by === ruleOf(PERSON)) ruled.add(valueOf(cellOf(record, spot), value))
       const cell = cellOf(record, spot)
       const writer = writers.get(cell)
@@ -976,6 +1139,10 @@ function world(
         expect.fail(`${cell} was undone over ${String(before)}`)
       if (by !== PERSON) continue
       const key = valueOf(cell, value)
+      if (called !== undefined)
+        expect([...(meantFor.get(key) ?? [])], `${key}, the name it is written under`).toContain(
+          called.en,
+        )
       times.set(key, (times.get(key) ?? 0) + 1)
       expect(times.get(key), `how often ${key} is written`).toBeLessThanOrEqual(
         intentOf(cell, value).times,
@@ -991,16 +1158,16 @@ function world(
     for (const [text, cell] of halves)
       if (halted === 'person_changed') expect(storedText(), cell).toContain(`"${text}"`)
       else expect(texts.has(text), `"${text}" of ${cell} is lost`).toBe(true)
-    for (const [cell, { value, from, stood, isOld }] of lastTyped) {
-      const [record, spot] = cell.split(' ') as [string, SpotName]
+    for (const [cell, { value, from, stood, isOld, isAsDrawn }] of lastTyped) {
+      const [record, spot] = cell.split(' ') as [string, AnySpot]
       const isWritten = server.commits
         .slice(from)
         .some((one) => one.record === record && one.spot === spot && one.value === value)
       if (stood || isWritten) continue
       const last = server.commits.findLast((one) => one.record === record && one.spot === spot)
       const isOwnThere = last?.by === PERSON && !left.has(valueOf(cell, last.value))
-      if (isOld && !isOwnThere) continue
-      const drawn = cellAt(record, SPOTS[spot])
+      if (isAsDrawn || (isOld && !isOwnThere)) continue
+      const drawn = cellAt(record, ALL_SPOTS[spot])
       const text = value === null ? '"value":null' : `"${value}"`
       // The answer that somebody else is signed in: nothing is shown, and nothing is gone.
       if (halted === 'person_changed') {
@@ -1017,7 +1184,7 @@ function world(
       for (const spot of server.closed) {
         for (const { id: from } of [view, ...(card === null ? [] : [card.view])]) {
           const { values } = rowOf({ ...EMPTY_ROW, id }, from)
-          expect(valueAt(values, SPOTS[spot]), `${spot} is closed`).toBeUndefined()
+          expect(textAt(values, spot), `${spot} is closed`).toBeUndefined()
         }
       }
   }
@@ -1032,11 +1199,12 @@ function world(
     if (undoRandom() < 0.06) await undoSome()
     if (windowRandom() < 0.05) await inWindow()
     if (hasCard && cardRandom() < 0.25) await inCard()
+    if (hasPlaces) inPlaces()
     if (luck < 0.3) type()
     else if (luck < 0.36) openBox()
     else if (luck < 0.4) openRecord()
     else if (luck < 0.52)
-      server.byOther(oneOf([...server.records.keys()]), { [oneOf(SPOT_NAMES)]: `o${newId()}` })
+      server.byOther(oneOf([...server.records.keys()]), { [oneOf(names)]: `o${newId()}` })
     else if (luck < 0.62) readAll()
     else if (luck < 0.7) settleProblem()
     else if (luck < 0.74) await reload()
@@ -1061,6 +1229,7 @@ function world(
   const finish = async (): Promise<void> => {
     weather = 'good'
     store.resume()
+    readNames()
     for (let i = 0; i < 400; i += 1) {
       if (store.seen().halted !== null) store.resume()
       store.wake()
@@ -1093,7 +1262,7 @@ function world(
         }
         for (const place of places)
           for (const spot of spots(place))
-            if (!server.closed.has(spot))
+            if (isPlace(spot) || !server.closed.has(spot))
               expect(drawnAt(record, spot, place)).toBe(fields[spot] ?? null)
       }
       check()
@@ -1107,7 +1276,7 @@ const MOVED = ' @'
 const EMPTY_ROW: SeenRow = { id: '', version: 0, key: null, closed: [], values: {} }
 
 /** More of them, from another number on: QUEUE_RUNS=20000 QUEUE_FROM=1000 */
-const RUNS = { table: 500, card: 250 } as const
+const RUNS = { table: 500, card: 250, places: 250 } as const
 const FROM = Number(process.env['QUEUE_FROM'] ?? 1)
 const STEPS = 90
 
@@ -1115,7 +1284,10 @@ async function runAll(kind: keyof typeof RUNS, names: readonly string[]): Promis
   const runs = Number(process.env['QUEUE_RUNS'] ?? RUNS[kind])
   const all: Record<string, number> = {}
   for (let seed = FROM; seed < FROM + runs; seed += 1) {
-    const { step, finish, counts } = world(seed, kind === 'card')
+    // Every second time also with a card before the table.
+    const hasPlaces = kind === 'places'
+    const hasCard = kind === 'card' || (hasPlaces && seed % 4 < 2)
+    const { step, finish, counts } = world(seed, { hasCard, hasPlaces })
     try {
       for (let i = 0; i < STEPS; i += 1) await step()
       await finish()
@@ -1149,6 +1321,14 @@ describe('whatever happens on the way', () => {
       ...['card: opened', 'card: typed', 'card: linked', 'card: put back'],
       ...['card: answered beside', 'card: written as it went', 'card: undo', 'card: redo'],
       ...['all is left', 'reload', 'other table', 'rights', 'box elsewhere', 'undo', 'redo'],
+    ])
+  }, 1_200_000)
+
+  it('also while places are given other names, which the page may not have read yet', async () => {
+    await runAll('places', [
+      ...['place: typed', 'place: renamed', 'place: read', 'place: agreed', 'place: not read yet'],
+      ...['problem place', 'not undone place_renamed', 'half a text', 'opened', 'reload'],
+      ...['answer lost', 'card: typed', 'other table', 'undo', 'redo', 'old value', 'retry'],
     ])
   }, 1_200_000)
 })

@@ -12,9 +12,11 @@ import {
   scrollBy,
   setupGrid,
 } from '../test-support.tsx'
-import type { GridView } from '../types.ts'
+import type { GridColumn, GridView, Label } from '../types.ts'
+import { unsavedOf } from './problem-lines.ts'
 import { LISTS, PLANTING, type Option } from './test-groups.tsx'
 import { isHeldByGone } from './test-gone.ts'
+import { lines, pressIn } from './test-new-rows.ts'
 import {
   NOTHING_NEAR,
   openingServer,
@@ -44,6 +46,8 @@ import { createLocks, createStorage, failure } from './test-writes.ts'
 //   nothing has changed; and nobody is moved by any of it (section 10);
 // - a column that is taken away meanwhile keeps no row from being saved: what they had typed there is listed by itself,
 //   and nothing else goes with it;
+// - a guard is saved in the place they were typed into, once, and only while that is called what it was called then, or
+//   what they have agreed to since; and one that is not saved is told or still waits (decision 0031, K87);
 // - no record is deleted that they have not said yes to, and one that is looks so (decision 0029, section 3).
 
 setupGrid()
@@ -116,6 +120,41 @@ type World = 'plain' | 'defaults' | 'giving'
 const VIEWS: Readonly<Record<World, GridView>> = {
   ...{ plain: VIEW, defaults: WITH_DEFAULTS, giving: GIVING },
 }
+/** What the two places of the guards may be called. */
+const PLACE_NAMES = ['Kapı', 'Köprü', 'Gece'].map((tr): Label => ({ tr, en: `${tr} en` }))
+type PlacesCalled = readonly [Label, Label]
+const placesIn = (called: PlacesCalled): readonly GridColumn[] =>
+  PLANTING.columns
+    .filter(({ path }) => path.startsWith('guards['))
+    .map((column, slot) => {
+      const name = called[slot] ?? {}
+      return { ...column, name, label: name }
+    })
+/** A guard that was typed into a new row: another one each time, so that each is known again wherever it stands. */
+interface Guard {
+  readonly id: string
+  readonly text: string
+  readonly row: string
+  readonly slot: number
+  /** The names it may be saved under. */
+  readonly names: Set<string | undefined>
+  isTaken: boolean
+  isLeft: boolean
+}
+interface SetGuard {
+  readonly slot: number
+  readonly id: string | null
+  readonly name?: Label
+}
+const guardsOf = (changes: object): readonly SetGuard[] =>
+  (changes as { readonly guards?: { readonly set?: readonly SetGuard[] } }).guards?.set ?? []
+
+/** The same request once more has the same body, but for what a place is called: they may have agreed to its new name. */
+const bodyOf = (id: string, values: object): string => {
+  const set = guardsOf(values).map(({ slot, id: guard }) => [slot, guard])
+  return JSON.stringify([id, { ...values, ...(set.length === 0 ? {} : { guards: set }) }])
+}
+
 const isRuled = (values: Opened['values']): boolean =>
   (values['plot_of'] as { readonly id?: string } | undefined)?.id === 'b2'
 
@@ -217,6 +256,7 @@ class Planter {
     ...{ led: 0, asked: 0 },
     ...{ saved: 0, refused: 0, loaded: 0, undone: 0, deleted: 0, back: 0, linked: 0, chosen: 0 },
     ...{ given: 0, over: 0, apart: 0 },
+    ...{ guards: 0, renamed: 0, refusedPlaces: 0, agreed: 0, left: 0, lost: 0 },
   }
 
   readonly #world: World
@@ -225,6 +265,16 @@ class Planter {
   readonly #hasDefaults: boolean
   /** Null: no column is taken away. */
   readonly #rollGone: ((sides: number) => number) | null
+  /** Null: there are no places. */
+  readonly #rollPlaces: ((sides: number) => number) | null
+  /** What the places are called at the server, and in the table. */
+  #called: PlacesCalled = [PLACE_NAMES[0] ?? {}, PLACE_NAMES[1] ?? {}]
+  #read = this.#called
+  readonly #guards: Guard[] = []
+  /** Cells of what came along, which stand empty while that is looked up once more. */
+  readonly #blank = new Set<string>()
+  /** What the server has seen that must not be. */
+  readonly #wrong: string[] = []
 
   /** `rollUndo`: what else happens does not hang on whether anything was undone. */
   constructor(
@@ -234,7 +284,9 @@ class Planter {
     world: World,
     isFiltered: boolean,
     rollGone: ((sides: number) => number) | null = null,
+    rollPlaces: ((sides: number) => number) | null = null,
   ) {
+    this.#rollPlaces = rollPlaces
     this.#rollGone = rollGone
     added = new Map()
     this.#isFiltered = isFiltered
@@ -263,7 +315,18 @@ class Planter {
     })
   }
 
+  #view(): GridView {
+    const view = VIEWS[this.#world]
+    return openingView({
+      view:
+        this.#rollPlaces === null
+          ? view
+          : { ...view, columns: [...view.columns, ...placesIn(this.#read)] },
+      ...(this.#world === 'giving' ? { plot: PLOT_OPENS_GIVING } : {}),
+    })
+  }
   async open(): Promise<void> {
+    this.#read = this.#called
     this.#openings = 0
     this.#changes = 0
     this.#moves = 0
@@ -271,10 +334,7 @@ class Planter {
     this.#woods = await openTable({
       made: this.#made,
       ...{
-        view: openingView({
-          view: VIEWS[this.#world],
-          ...(this.#world === 'giving' ? { plot: PLOT_OPENS_GIVING } : {}),
-        }),
+        view: this.#view(),
         gives: (one) => {
           const tall = this.#world === 'giving' ? tallIn(one) : undefined
           return tall === undefined ? undefined : { tall }
@@ -291,14 +351,239 @@ class Planter {
       beforeNames: () => this.#wait(),
       beforeNew: () => this.#wait(),
       refusesNew: (values, id) =>
-        this.#unknown(values) ?? this.#misfit(values) ?? this.#refusal(values, id),
+        this.#unknown(values) ??
+        this.#misfit(values) ??
+        this.#refusal(values, id) ??
+        this.#take(values),
       refuses: (changes, before) =>
-        this.#unknown(changes) ?? this.#misfit(changes as Opened['values'], before),
+        this.#unknown(changes) ??
+        this.#misfit(changes as Opened['values'], before) ??
+        this.#take(changes),
     })
     // All of it is drawn.
     resizeGrid({ height: 6_000, width: 4_000 })
     await settle()
     this.#before = this.#screen()
+  }
+  /** What a request says of the places: refused with the names it does not know, or saved with all the rest. */
+  #take(changes: object): object | undefined {
+    const set = guardsOf(changes)
+    const fields = set.flatMap(({ slot, name }, index) =>
+      name?.en === this.#called[slot]?.en ? [] : [{ path: 'guards', index, code: 'place_renamed' }],
+    )
+    if (fields.length > 0) {
+      this.counts.refusedPlaces += 1
+      return { code: 'validation_failed', recordRefusal: { fields } }
+    }
+    for (const { slot, id } of set) {
+      const guard = this.#guards.find((one) => one.id === id)
+      const now = this.#called[slot]?.en
+      if (guard === undefined) continue
+      const { text, isTaken, isLeft, names } = guard
+      // Not thrown here: the queue would take it for a request without an answer.
+      if (guard.slot !== slot) this.#wrong.push(`${text} is saved in place ${String(slot)}`)
+      if (isTaken) this.#wrong.push(`${text} is saved twice`)
+      if (isLeft) this.#wrong.push(`${text} is saved, and was left`)
+      if (!names.has(now)) this.#wrong.push(`${text} is saved under ${String(now)}`)
+      guard.isTaken = true
+      this.counts.guards += 1
+    }
+    return undefined
+  }
+  /** Somebody else gives the places other names, or lets the two change theirs. */
+  #rename(): void {
+    const [first, second] = this.#called
+    const third = PLACE_NAMES.find((one) => one !== first && one !== second) ?? first
+    this.#called = (
+      [
+        [second, first],
+        [third, second],
+        [first, third],
+      ] as const
+    )[this.#rollPlaces?.(3) ?? 0] ?? [second, first]
+    this.#note(`the places are ${this.#called.map(({ tr }) => tr).join(' and ')}`)
+    this.counts.renamed += 1
+  }
+  /** The table is taken away and is there again, with the names of now. */
+  async #readNames(): Promise<void> {
+    if (box() !== null) await this.#key('Tab')
+    for (const { id } of this.#woods.opened) this.#noteSaved(id)
+    this.#note('the table is read again')
+    this.#read = this.#called
+    this.#woods.tableGoes()
+    this.#woods.tableComes(this.#view())
+    await settle()
+    await this.#woods.answerRows()
+    resizeGrid({ height: 6_000, width: 4_000 })
+    await settle()
+    this.#look()
+  }
+  /** What was typed last into a place, and was not left. */
+  #lastGuards(): readonly Guard[] {
+    return this.#guards.filter(
+      ({ row, slot, isLeft }, i) =>
+        !isLeft && !this.#guards.slice(i + 1).some((one) => one.row === row && one.slot === slot),
+    )
+  }
+  /** Not wanted any more, by what they have pressed. */
+  #leave(guards: readonly Guard[]): void {
+    for (const guard of guards) {
+      guard.isLeft = true
+      // With the last thing that was typed into it the row goes as well.
+      const isTyped = NAMES.some((name) => this.#typed.has(`${guard.row} ${name}`))
+      if (!isTyped && !this.#isPosted(guard.row) && !this.#accepted.has(guard.row))
+        this.#begun.delete(guard.row)
+    }
+  }
+  #isPosted(id: string): boolean {
+    return this.#lastGuards().some(({ row }) => row === id)
+  }
+  /** A whole row with both guards is on its way, its answer is lost, and the places have other names by then. */
+  async #loseRow(): Promise<void> {
+    if (box() !== null) await this.#key('Tab')
+    this.#isSlow = false
+    this.#woods.answer = null
+    await this.#answer()
+    await this.#add()
+    const row = this.#own()
+    this.#serial += 1
+    for (const [name, text] of [
+      ['Ağaç no', `L${String(this.#serial)}`],
+      ['Tür', 'Meşe'],
+      ['Bölge', 'B-2'],
+    ] as const) {
+      const at = [...this.#screen().keys()].indexOf(row ?? '')
+      const place = `[data-column="${String(placeOf(name))}"]`
+      const cell = all('.grid-row.is-new')[at]?.querySelector(place)
+      if (row === null || cell == null) return
+      await this.#do(`a press on ${name} of ${row}`, () => {
+        this.#press(cell)
+      })
+      await this.#do(`${name} ${text}`, () => {
+        if (box() === null) press(text.slice(0, 1))
+        typeInto(text)
+        this.#typing = row
+      })
+      await this.#key('Tab')
+    }
+    const first = this.#rollPlaces?.(2) ?? 0
+    await this.#post(row, first)
+    await this.#post(row, 1 - first)
+    this.#note('no connection')
+    this.#woods.answer = { code: 'network_error' }
+    const sent = this.#woods.opened.length
+    await this.#do('a press on the list', () => {
+      this.#press(this.#listed())
+    })
+    if (this.#woods.opened.slice(sent).some(({ id }) => id === row)) this.counts.lost += 1
+    this.#rename()
+    await this.#readNames()
+    if (this.#rollPlaces?.(2) === 0) {
+      this.#rename()
+      await this.#readNames()
+    }
+  }
+  /** A guard is typed into one of the new rows. */
+  async #post(into: string | null = null, inPlace?: number): Promise<void> {
+    const roll = this.#rollPlaces
+    if (roll === null) return
+    // Into a row that is told they go from cell to cell: with Tab they might leave it.
+    if (box() !== null && into === null) await this.#key('Tab')
+    const rows = [...this.#screen().keys()]
+    const at = into === null ? roll(Math.max(1, rows.length)) : rows.indexOf(into)
+    const [row, slot] = [rows[at], inPlace ?? roll(2)]
+    const place = String(placeOf(this.#read[slot]?.['tr'] ?? ''))
+    const cell = all('.grid-row.is-new')[at]?.querySelector(`[data-column="${place}"]`)
+    if (row === undefined || cell == null) return
+    await this.#do(`a press on place ${String(slot)} of ${row}`, () => {
+      this.#press(cell)
+    })
+    if (this.#own() !== row) return
+    const n = String(this.#guards.length)
+    const [id, text] = [`guard-${n}`, `N-${n}`]
+    added.set('guards', [...(added.get('guards') ?? []), { id, label: text }])
+    const names = new Set([this.#read[slot]?.['en']])
+    this.#guards.push({ id, text, row, slot, names, isTaken: false, isLeft: false })
+    await this.#do(`guard ${text}`, () => {
+      press('N')
+      if (box() === null) this.#fail('the place did not open')
+      typeInto(text)
+      this.#typing = row
+    })
+    if (into === null) await this.#key(roll(2) === 0 ? 'Tab' : 'Enter')
+  }
+  /** Of a place that is asked about they save it all the same, or leave it: with the buttons of the list. */
+  async #answerPlaces(isSure = false): Promise<void> {
+    if (box() !== null) await this.#key('Tab')
+    const { writes } = this.#woods
+    const { problems } = writes.seen()
+    const one = problems.find(({ cells }) =>
+      cells.some(({ trouble }) => trouble?.code === 'place_renamed'),
+    )
+    if (one === undefined) return
+    if (one.cells.some(({ isUnread }) => isUnread === true)) {
+      await this.#readNames()
+      return
+    }
+    // Over them the numbers stand that no record has. Of a row that may be there each place has a line.
+    const over = writes.missing().length
+    const own = unsavedOf(writes).lines.flatMap(({ problem }, at) =>
+      problem.id === one.id ? [over + at] : [],
+    )
+    const drawn = lines()
+    const read = own.map((at) => drawn[at] ?? '').join(' ')
+    if (!read.includes('Yine de kaydet')) this.#fail(`no button beside ${read}`)
+    const isRow = one.kind === 'create'
+    const isYes = isRow || isSure || this.#rollPlaces?.(4) !== 0
+    if (isYes) {
+      this.counts.agreed += 1
+      for (const { text, trouble, renamedTo: now } of one.cells) {
+        const guard = this.#guards.find((posted) => posted.text === text)
+        // They agree to what they read there, and to nothing else.
+        const isRead = read.includes(text) && read.includes(`→ ${now?.['tr'] ?? ''}.`)
+        if (trouble?.code === 'place_renamed' && isRead) guard?.names.add(now?.['en'])
+      }
+    } else {
+      this.counts.left += 1
+      this.#leave(
+        this.#guards.filter(
+          ({ row, text }) => row === one.record && one.cells.some((cell) => cell.text === text),
+        ),
+      )
+    }
+    await this.#do(`${isYes ? 'saved all the same' : 'left'}: ${one.record}`, () => {
+      pressIn(own[0] ?? -1, isYes ? 'Yine de kaydet' : 'Sil')
+    })
+    const button = document.querySelector<HTMLElement>('.write-problems[aria-expanded="true"]')
+    if (button !== null) click(button)
+  }
+  async #inPlaces(): Promise<void> {
+    const what = this.#rollPlaces?.(12) ?? 12
+    if (what < 4) await this.#post()
+    else if (what < 6) this.#rename()
+    else if (what === 6) await this.#readNames()
+    else if (what < 9) await this.#answerPlaces()
+    else if (what === 9 && this.#rollPlaces?.(3) === 0) await this.#loseRow()
+  }
+  /** Each stands at the server, or is told, or waits in its row; of two in one place the later one. */
+  #checkGuards(): void {
+    const { writes, rowAtServer, numberOf } = this.#woods
+    const { problems, newRows } = writes.seen()
+    for (const { id, text, row, slot } of this.#lastGuards()) {
+      if (this.#dropped.has(row)) continue
+      const isWaiting =
+        writes.seen().cellAt(row, { field: 'guards', slot })?.text === text ||
+        [...problems, ...newRows].some(
+          ({ record, cells }) => record === row && cells.some((cell) => cell.text === text),
+        )
+      const at = numberOf(row)
+      const there = Number.isNaN(at) ? undefined : rowAtServer(at).values['guards']
+      const { items = [] } = (there ?? {}) as {
+        readonly items?: readonly { readonly id: string; readonly slot: number }[]
+      }
+      const isSaved = items.some((one) => one.id === id && one.slot === slot)
+      if (!isSaved && !isWaiting) this.#fail(`${text} of ${row} is lost`)
+    }
   }
   #unknown(changes: object): object | undefined {
     const fields = Object.keys(changes)
@@ -483,6 +768,7 @@ class Planter {
   }
   /** `row`: in which something was done, if anything was. `isUndone`: that may be any that is saved. */
   #look(row: string | null = null, isUndone = false): void {
+    if (this.#wrong.length > 0) this.#fail(this.#wrong.join(', '))
     const now = this.#screen()
     const done = row === null ? undefined : now.get(row)
     if (row !== null && done !== undefined) this.#meant.set(row, done)
@@ -491,7 +777,7 @@ class Planter {
     const laterOf = (id: string, at: number): typeof sent =>
       sent.slice(at + 1).filter(({ record }) => record === id)
     for (const { id, requestId, values } of opened.slice(this.#openings)) {
-      const body = JSON.stringify([id, values])
+      const body = bodyOf(id, values)
       const before = this.#requests.get(requestId)
       if (before !== undefined && before !== body) this.#fail('another body for the same request')
       this.#requests.set(requestId, body)
@@ -505,12 +791,14 @@ class Planter {
     this.#openings = opened.length
     for (const [i, { record, changes, requestId }] of sent.slice(this.#changes).entries()) {
       // The same once more, as it had no answer: it is what stood there when it was sent first.
-      const body = JSON.stringify([record, changes])
+      const body = bodyOf(record, changes)
       const before = this.#requests.get(requestId)
       if (before !== undefined && before !== body) this.#fail('another body for the same request')
       this.#requests.set(requestId, body)
       if (before !== undefined) continue
       for (const [field, value] of Object.entries(changes)) {
+        // `#take` looks at those.
+        if (field === 'guards') continue
         const name = NAMES.find((one) => FIELDS[one] === field)
         const isTheirs =
           name !== undefined &&
@@ -543,7 +831,7 @@ class Planter {
         if (!isRefused) this.#noteTurn(cell, text, isOwn, isUndone || isLate)
         return isOwn
       })
-      if (typed.length > 0 || this.#accepted.has(id)) this.#begun.add(id)
+      if (typed.length > 0 || this.#isPosted(id) || this.#accepted.has(id)) this.#begun.add(id)
       else this.#begun.delete(id)
     }
     this.#before = now
@@ -632,6 +920,8 @@ class Planter {
         continue
       }
       if (name === 'Boy' && tall !== null) this.counts.over += 1
+      // Seen while it was looked up once more.
+      if (said === '' && this.#blank.has(`${id} ${name}`)) continue
       if (said !== sentText)
         this.#fail(
           `${id} was meant with ${name} ${said}, and opened with ${JSON.stringify(values)}`,
@@ -644,6 +934,8 @@ class Planter {
       if (id === row) continue
       const is = now.get(id)
       if (is === undefined) {
+        // Saved while the names were read again it is a row of the list, and no new one any more.
+        if (this.#rollPlaces !== null) this.#noteSaved(id)
         if (this.#begun.has(id) && !this.#saved.has(id) && !this.#dropped.has(id))
           this.#fail(`${id} is gone`)
         continue
@@ -655,6 +947,10 @@ class Planter {
         if (this.#isGone(name) && !this.#typed.has(`${id} ${name}`)) continue
         const isByRule = this.#isByRule(name, texts) && !this.#typed.has(`${id} ${name}`)
         if (name === 'Boy' && this.#isGiven(id, is, texts)) continue
+        // Read again, the table looks up once more what only came along: nothing stands there until it is known.
+        const isLookedUp = was[name].isCarried && is[name].text === ''
+        if (this.#rollPlaces !== null && isLookedUp) this.#blank.add(`${id} ${name}`)
+        if (texts.includes('') && this.#blank.has(`${id} ${name}`)) continue
         if (!isNothing && !isByRule && texts[0] !== texts[1] && !texts.includes(UNNAMED))
           this.#fail(`${name} of ${id} was ${was[name].text} and is ${is[name].text}`)
       }
@@ -769,8 +1065,20 @@ class Planter {
     const [row, name] = [this.#own(), this.#ownColumn()]
     const isNumber = name === 'Ağaç no' && box() !== null && box()?.value !== ''
     if (key === 'Enter' && row !== null && isNumber) this.#accepted.add(row)
+    const { cellAt } = this.#woods.writes.seen()
+    const isAskedAt = ({ row: of, slot, text }: Guard): boolean =>
+      of === row && cellAt(of, { field: 'guards', slot })?.text === text
+    const asked = key === 'Escape' ? this.#lastGuards().filter(isAskedAt) : []
     await this.#do(key, () => {
       press(key)
+      // On a cell that is asked about it lets go of what was typed there.
+      const now = this.#woods.writes.seen()
+      this.#leave(
+        asked.filter(
+          ({ row: of, slot, isTaken }) =>
+            !isTaken && now.cellAt(of, { field: 'guards', slot }) === undefined,
+        ),
+      )
     })
   }
   /** Enter on the number of the last row, and once more on those after it. */
@@ -1169,7 +1477,9 @@ class Planter {
 
   async step(): Promise<void> {
     for (const { id } of this.#woods.opened) this.#noteSaved(id)
-    if (this.#rollUndo(8) === 0 && this.#own() !== null) await this.#undo()
+    // What is undone is no more what was typed: with places that is asked in write-store-random.test.ts.
+    if (this.#rollPlaces !== null) await this.#inPlaces()
+    else if (this.#rollUndo(8) === 0 && this.#own() !== null) await this.#undo()
     if (this.#rollGone?.(20) === 0 && this.#gone.size < 2) this.#takeAway()
     if (this.#rollOpen(2) === 0) await this.#openOne()
     const what = this.#roll(30)
@@ -1242,6 +1552,10 @@ class Planter {
     this.#note('the end')
     this.#isSlow = false
     this.#woods.answer = null
+    if (this.#rollPlaces !== null) {
+      await this.#answer()
+      await this.#readNames()
+    }
     if (box() !== null) press('Tab')
     press('Escape')
     this.#look(this.#own())
@@ -1252,6 +1566,20 @@ class Planter {
     await act(() => this.#woods.clock.pass(120_000))
     await this.#answer()
     this.#look()
+    const isAsked = (): boolean =>
+      this.#woods.writes
+        .seen()
+        .problems.some(({ cells }) =>
+          cells.some(({ trouble }) => trouble?.code === 'place_renamed'),
+        )
+    for (let i = 0; i < 30 && isAsked(); i += 1) {
+      await this.#answerPlaces(true)
+      await act(() => this.#woods.clock.pass(60_000))
+      await this.#answer()
+      this.#look()
+    }
+    if (isAsked()) this.#fail('a place is asked about for ever')
+    this.#checkGuards()
     for (const { id } of this.#woods.opened) this.#noteSaved(id)
     this.#checkSaved()
     const { newRows, stuckRows } = this.#woods.writes.seen()
@@ -1278,10 +1606,12 @@ async function run(
   world: World = seed % 2 === 0 ? 'defaults' : 'plain',
   isFiltered = false,
   isLosing = false,
+  hasPlaces = false,
 ): Promise<Planter> {
   const planter = new Planter(
     ...([dice(seed), dice(seed + 500), dice(seed + 900), world, isFiltered] as const),
     isLosing ? dice(seed + 1_300) : null,
+    hasPlaces ? dice(seed + 1_700) : null,
   )
   await planter.open()
   for (let i = 0; i < STEPS; i += 1) await planter.step()
@@ -1341,6 +1671,19 @@ describe.each(['plain', 'giving'] as const)(
     })
   },
 )
+
+describe('the same with places of guards that are given other names', () => {
+  const total = {
+    ...{ saved: 0, guards: 0, renamed: 0, refusedPlaces: 0, agreed: 0, left: 0, lost: 0 },
+  }
+  it.each(SEEDS)('whatever happens meanwhile (%i)', async (seed) => {
+    const { counts } = await run(seed, seed % 2 === 0 ? 'giving' : 'plain', false, false, true)
+    for (const name of Object.keys(total) as (keyof typeof total)[]) total[name] += counts[name]
+  })
+  it.skipIf(SEEDS.length < 16)('and all of that has happened', () => {
+    if (Object.values(total).includes(0)) throw new Error(JSON.stringify(total))
+  })
+})
 
 // Runs that have come across something, each with what it was. What a run does hangs on every step of it: the same is
 // asked step by step in open-record.test.tsx and undo.test.tsx.

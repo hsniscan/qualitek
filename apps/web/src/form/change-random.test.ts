@@ -3,7 +3,7 @@ import type { ReadRecord } from '../api/records-client.ts'
 import { valueAt, type SpotValue } from '../grid/write/cell-spot.ts'
 import { held, noticeOf, redo, saved, seenIn, undo } from '../grid/write/test-held.ts'
 import { readOf } from '../grid/write/test-window.ts'
-import { failure, PERSON, SPOTS, VIEW, type SpotName } from '../grid/write/test-writes.ts'
+import { failure, isPlace, PERSON, SPOTS, VIEW, type SpotName } from '../grid/write/test-writes.ts'
 import { createWay, randomOf } from '../record-acts/test-way.ts'
 import { createChangeRun, type ChangeRun } from './change-run.ts'
 
@@ -227,7 +227,7 @@ async function runOf(seed: number, counts: Map<string, number>): Promise<void> {
   check()
   // Nothing of theirs was written over that the window did not show.
   for (const { record, before, by, spot, value } of server.commits) {
-    if (by !== PERSON || record === OLDER) continue
+    if (by !== PERSON || record === OLDER || isPlace(spot)) continue
     const shown = [...seenBy.values()].some(
       (seen) => seen.id === record && at(seen, spot) === before,
     )

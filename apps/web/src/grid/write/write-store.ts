@@ -447,11 +447,20 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     const { queue, beside } = askedOfPlaces(state.queue, { ...places(), inFlight: ids })
     if (isSameQueue(queue, state.queue)) return
     const steps = soughtSteps(state.steps, beside)
-    // Done again a moment ago, it is asked about instead.
+    // Done again a moment ago, it is asked about instead. What was undone, or done in another cell, is told as ever.
     const was = new Set(state.queue)
-    const asked = queue.filter((one) => !was.has(one) && one.trouble?.code === 'place_renamed')
-    const isOfAsked = asked.some(({ record }) => record === state.notice?.record)
-    change({ ...state, queue, steps, notice: isOfAsked ? null : state.notice })
+    const { notice } = state
+    const again = new Set(
+      notice?.way === 'redo' ? notice.done.map(({ spot }) => spotKey(spot)) : [],
+    )
+    const isOfAsked = queue.some(
+      (one) =>
+        !was.has(one) &&
+        one.trouble?.code === 'place_renamed' &&
+        one.record === notice?.record &&
+        one.cells.some(({ spot }) => again.has(spotKey(spot))),
+    )
+    change({ ...state, queue, steps, notice: isOfAsked ? null : notice })
   }
 
   /** The table and the row the person looks at. */
