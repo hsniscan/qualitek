@@ -86,6 +86,11 @@ describe('what the file names and the program does not have', () => {
     expect(session.state()).toMatchObject({ phase: 'opens', opens: { isReady: true } })
     await session.continueOpens()
     expect(session.state().phase).toBe('compared')
+    // Back from the comparison as well: it was asked for once more, and is not over before they go on again.
+    await session.backToOpens()
+    await session.toQuestions()
+    await session.compare()
+    expect(session.state().phase).toBe('opens')
   })
 
   it('is not asked about where there is none, or none that can be opened from here', async () => {

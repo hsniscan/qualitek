@@ -634,7 +634,8 @@ export class OpenWork {
       }
       all.set(item.id, item)
     }
-    items.forEach(add)
+    // One that was written by an earlier part is a record: what stands on it is there as well.
+    items.filter(({ rows }) => rows > 0).forEach(add)
     return [...all.values()].map((item) => ({
       id: item.id,
       text: JSON.stringify(this.#keyed(item, true)),
