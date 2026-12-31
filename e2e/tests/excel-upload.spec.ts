@@ -33,12 +33,12 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: Buffer.from(
       xlsxOf([
-        ['Line', 'ISO No', 'Weld no', 'Weld type', 'Weld date'],
+        ['Company', 'Line', 'ISO No', 'Weld no', 'Weld type', 'Weld date'],
         ...Array.from({ length: 450 }, (_, i) => [
-          ...['PG-9001', 'PG-9001-01', `X${String(i + 1)}`, 'Butt weld'],
+          ...['Taşeron A', 'L-100', 'ISO-01002', `X${String(i + 1)}`, 'Butt weld'],
           { date: '2026-05-14' },
         ]),
-        ['PG-9001', 'PG-9001-01', 'X451', 'Butt weld', { error: '#N/A' }],
+        ['Taşeron A', 'L-100', 'ISO-01002', 'X451', 'Butt weld', { error: '#N/A' }],
       ]),
     ),
   }
@@ -47,6 +47,8 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     await expect(title('Excel yükle')).toBeFocused()
     await dialog.locator('input[type="file"]').setInputFiles(file)
     await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
+    // A part of the number the file has no column for is said, not guessed.
+    await dialog.getByRole('checkbox', { name: 'Spool: Excel’de yok' }).check()
     await button(dialog, 'Karşılaştır').press('Enter')
     await expect(title('Karşılaştırma')).toBeVisible()
     await expect(write).toBeVisible()
@@ -77,9 +79,9 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
   await test.step('another upload is undone as a whole', async () => {
     file.buffer = Buffer.from(
       xlsxOf([
-        ['Line', 'ISO No', 'Weld no', 'Weld type', 'Weld date'],
-        ['PG-9001', 'PG-9001-01', 'X1', 'Butt weld', { date: '2026-05-15' }],
-        ['PG-9001', 'PG-9001-01', 'Y1', 'Butt weld', { date: '2026-05-15' }],
+        ['Company', 'Line', 'ISO No', 'Weld no', 'Weld type', 'Weld date'],
+        ['Taşeron A', 'L-100', 'ISO-01002', 'X1', 'Butt weld', { date: '2026-05-15' }],
+        ['Taşeron A', 'L-100', 'ISO-01002', 'Y1', 'Butt weld', { date: '2026-05-15' }],
       ]),
     )
     await toCompared()
