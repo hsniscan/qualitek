@@ -6,13 +6,10 @@ import type { ImportingAccess } from '../records/import/contract.ts'
 import type { Access, RecordAction } from './types.ts'
 
 export const importingAccess: ImportingAccess = (access, type) => {
-  const roles = new Set(access.record(type, 'import')?.permits.map(({ role }) => role) ?? [])
-  const narrowed = (action: 'create' | 'update'): ReturnType<Access['record']> =>
-    access.record(type, action)?.only(({ role }) => roles.has(role)) ?? null
   // asked again, the same object
   const own = new Map<RecordAction, ReturnType<Access['record']>>([
-    ['create', narrowed('create')],
-    ['update', narrowed('update')],
+    ['create', access.importing(type, 'create')],
+    ['update', access.importing(type, 'update')],
   ])
   const record = (of: string, action: RecordAction): ReturnType<Access['record']> =>
     of === type && own.has(action) ? (own.get(action) ?? null) : access.record(of, action)

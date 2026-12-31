@@ -128,7 +128,7 @@ function memo<K extends string, T>(make: (key: K) => T): (key: K) => T {
   }
 }
 
-type Grants = Pick<Access, 'record' | 'step' | 'reference'>
+type Grants = Pick<Access, 'record' | 'importing' | 'step' | 'reference'>
 
 function grantsOf(
   compiled: CompiledAccess,
@@ -136,6 +136,8 @@ function grantsOf(
   active: readonly ActiveRole[],
 ): Grants {
   const from = { active, partyId: person.partyId }
+  const kept = (action: RecordAction, all: readonly Permit[]): readonly Permit[] =>
+    OPENING_ACTIONS.includes(action) ? all : reduced(all)
   const permits = (
     typeId: string,
     owner: boolean,
@@ -145,8 +147,7 @@ function grantsOf(
     const type = compiled.types.get(typeId)
     if (type === undefined) return null
     const given = rolePermits(from, typeId, give(type))
-    const every = owner ? [ownerPermit(type), ...given] : given
-    const all = OPENING_ACTIONS.includes(action) ? every : reduced(every)
+    const all = kept(action, owner ? [ownerPermit(type), ...given] : given)
     return all.length > 0 ? all : null
   }
   const records = memo((action: RecordAction) => {
@@ -156,6 +157,13 @@ function grantsOf(
       return all && new RecordGrant(type, action, all)
     })
   })
+  const importing: Access['importing'] = (type, action) => {
+    // chosen before the permits are reduced: a wider one that imports nothing stands in for none of these
+    const importers = rolePermits(from, type, giveAction('import')).map(({ role }) => role)
+    const own = active.filter(([id]) => importers.includes(id))
+    const all = kept(action, rolePermits({ ...from, active: own }, type, giveAction(action)))
+    return all.length > 0 ? new RecordGrant(type, action, all) : null
+  }
   const steps = memo((type: string) => {
     // every role stays: who may send a step is asked of each by its name
     const all = compiled.types.has(type) ? rolePermits(from, type, giveStep) : []
@@ -172,6 +180,7 @@ function grantsOf(
     // a grant is kept under the action it was made for
     record: <A extends RecordAction>(type: string, action: A) =>
       records(action)(type) as RecordGrant<A> | null,
+    importing,
     step: steps,
     reference: <A extends SeeAction>(type: string, action?: A) =>
       references(action ?? 'read')(type) as ReferenceGrant<A> | null,
