@@ -226,10 +226,10 @@ describe('table classes of the revert guard, against the catalog (decision 0012 
       ...INSTALL_CLASSES,
       record: { kind: 'written' },
     })
-    // Every table under record, at any depth.
+    // Every table under record, at any depth; the parts of an upload stand under the upload.
     expect(loop.map((p) => p.split(':')[0]).toSorted()).toEqual(
       Object.entries(INSTALL_CLASSES)
-        .filter(([, c]) => c.kind === 'dependent')
+        .filter(([, c]) => c.kind === 'dependent' && c.parent !== 'import_run')
         .map(([table]) => table)
         .toSorted(),
     )
@@ -242,7 +242,7 @@ describe('table classes of the revert guard, against the catalog (decision 0012 
     const queried = Object.entries(INSTALL_CLASSES).filter(([, { kind }]) =>
       ['root', 'written'].includes(kind),
     )
-    expect(queried).toHaveLength(8)
+    expect(queried).toHaveLength(10)
     await inSession(app, { accountId, projectId }, async () => {
       // With sequential scans discouraged the planner takes one only when no index fits. Real
       // sizes and the planner's own choice are measured in the API tests (3c-3).
