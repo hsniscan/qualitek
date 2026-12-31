@@ -421,7 +421,10 @@ type Count = (count: number) => string
 function openText(state: ImportState, nameOf: (path: string) => string, t: Translate): string {
   const { mapping, questions } = state
   if (questions !== null) return t('import_not_answered')
-  if (mapping === null || mapping.key.kind === 'ready') return t('import_twice_open')
+  if (mapping === null || mapping.key.kind === 'ready') {
+    const isTwice = mapping?.columns.some((one) => one.isTwice && !one.isSaid) === true
+    return t(isTwice ? 'import_twice_open' : 'import_elsewhere_open')
+  }
   if (mapping.key.kind === 'no_key') return t('import_number_missing', { names: '' })
   const names = mapping.key.paths.map(nameOf).join('; ')
   return t(mapping.key.kind === 'missing' ? 'import_number_missing' : 'import_number_not_said', {

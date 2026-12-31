@@ -67,6 +67,7 @@ export interface MappingView extends MappingReady {
     readonly path: string | null
     readonly why: ImportMapping['why'][number]
     readonly isTwice: boolean
+    readonly isElsewhere: boolean
     readonly isSaid: boolean
     /** The first three values. */
     readonly samples: readonly string[]
@@ -383,6 +384,7 @@ export class SheetWork {
       hiddenRows: this.#data.filter(({ hidden }) => hidden).length,
       columns: mapping.headings.map(({ name, above }, at) => ({
         ...{ at, name, above, path: mapping.mapping[at] ?? null, why: mapping.why[at] ?? null },
+        isElsewhere: mapping.elsewhere[at] === true,
         ...{ isTwice: mapping.twice[at] === true, isSaid: mapping.said[at] === true },
         samples: samples(at),
       })),

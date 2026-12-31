@@ -12,6 +12,8 @@ import { fileText } from './words.ts'
 
 type Column = MappingView['columns'][number]
 type NameOf = (path: string) => string
+/** The person has to say where it goes. */
+const isAsked = ({ isTwice, isElsewhere }: Column): boolean => isTwice || isElsewhere
 /** Not said yet, and said to go nowhere, are two answers. */
 const OPEN = ''
 const NOWHERE = '-'
@@ -36,9 +38,10 @@ export function ColumnsStep(props: ColumnsStepProps): ReactElement {
   const { t, session, state, mapping } = props
   const { columns } = mapping
   const twice = columns.filter(({ isTwice }) => isTwice)
+  const elsewhere = columns.filter(({ isElsewhere }) => isElsewhere)
   const others = columns.filter(
-    ({ isTwice, name, above, samples }) =>
-      !isTwice && (name !== '' || above !== '' || samples.length > 0),
+    ({ isTwice, isElsewhere, name, above, samples }) =>
+      !isTwice && !isElsewhere && (name !== '' || above !== '' || samples.length > 0),
   )
   const sheets = state.sheets.flatMap((sheet, at) => (sheet.hidden ? [] : [{ ...sheet, at }]))
   return (
@@ -68,6 +71,12 @@ export function ColumnsStep(props: ColumnsStepProps): ReactElement {
         <section className="import-asked">
           <p>{t('import_twice')}</p>
           <ColumnTable {...props} label={t('import_twice')} columns={twice} />
+        </section>
+      )}
+      {elsewhere.length === 0 ? null : (
+        <section className="import-asked">
+          <p>{t('import_elsewhere')}</p>
+          <ColumnTable {...props} label={t('import_elsewhere')} columns={elsewhere} />
         </section>
       )}
       <ColumnTable {...props} label={t('import_mapping_title')} columns={others} />
@@ -172,17 +181,15 @@ function ColumnTable({
       <thead>
         <tr>
           <th scope="col">{t('import_file_column')}</th>
-          <th scope="col">
-            {t(columns.some(({ isTwice }) => isTwice) ? 'import_samples' : 'import_sample')}
-          </th>
+          <th scope="col">{t(columns.some(isAsked) ? 'import_samples' : 'import_sample')}</th>
           <th scope="col">{t('import_program_column')}</th>
         </tr>
       </thead>
       <tbody>
         {columns.map((column) => {
-          const { at, path, isSaid, isTwice, samples } = column
+          const { at, path, isSaid, samples } = column
           const heading = headingOf(column, t)
-          const isOpen = isPressed && isTwice && !isSaid
+          const isOpen = isPressed && isAsked(column) && !isSaid
           const unit = targets.find((one) => one.path === path)?.rule.unit
           const measure = otherMeasure(column.name, unit)
           return (
@@ -190,7 +197,7 @@ function ColumnTable({
               <th scope="row">{heading}</th>
               <td>
                 {samples
-                  .slice(0, isTwice ? 3 : 1)
+                  .slice(0, isAsked(column) ? 3 : 1)
                   .map((one) => fileText(one, locale))
                   .join(' · ')}
               </td>

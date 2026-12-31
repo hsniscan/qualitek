@@ -5,6 +5,7 @@ import {
   matchHeadings,
   written,
   type Heading,
+  type HeadingMatch,
   type HeadingRows,
   type NotMapped,
 } from '../grid/paste/headings.ts'
@@ -15,6 +16,8 @@ import type { ImportTarget } from './targets.ts'
 
 // Which column of the file goes where, as the person leaves it (decision 0034 §6). Nothing is kept from one upload to
 // the next yet (8-5), so a heading that the file has twice is asked about every time.
+
+const NOT_UNDER_OWN = { why: 'under_another' } as const
 
 /** Rows above the heading that are looked through for it: a title, the name of the project. */
 export const HEADING_SEARCH = 20
@@ -34,6 +37,8 @@ export interface ImportMapping {
   readonly why: readonly (NotMapped | null)[]
   /** The file has the heading more than once, and the heading over it does not tell them apart: each is asked about. */
   readonly twice: readonly boolean[]
+  /** Known by a name of the entry, but under a heading that other columns of the table have: each is asked about. */
+  readonly elsewhere: readonly boolean[]
   readonly notInSheet: readonly string[]
   readonly answers: Answers
 }
@@ -88,17 +93,32 @@ export function mapHeadings(
     })),
     targets,
   )
+  const uppers = new Set(targets.flatMap((target) => [...target.uppers]))
+  const isElsewhere = ({ name, above }: Heading, match: HeadingMatch): boolean => {
+    const target = 'path' in match ? targets.find(({ path }) => path === match.path) : undefined
+    if (target?.entryNames.has(written(name)) !== true) return false
+    const isTableName = [...Object.values(target.label), ...Object.values(target.ownName)].some(
+      (one) => written(one) === written(name),
+    )
+    return !isTableName && uppers.has(written(above)) && !target.uppers.has(written(above))
+  }
   const plain = matchHeadings(headings, targets)
+  const elsewhere = headings.map((heading, at) => {
+    const [one, other] = [full[at], plain[at]]
+    if (twice[at] === true || (one !== undefined && 'path' in one)) return false
+    return other !== undefined && isElsewhere(heading, other)
+  })
   const found = headings.map((_, at) => {
     if (twice[at] === true) return { why: 'twice_in_sheet' as const }
     const [one, other] = [full[at], plain[at]]
-    return one !== undefined && 'path' in one ? one : (other ?? { why: 'no_heading' as const })
+    if (one !== undefined && 'path' in one) return one
+    return elsewhere[at] === true ? NOT_UNDER_OWN : (other ?? { why: 'no_heading' as const })
   })
   const paths = found.map((one) => ('path' in one ? one.path : null))
   const uses = Map.groupBy(paths, (path) => path)
   const isFree = (path: string | null): boolean => (uses.get(path)?.length ?? 0) === 1
   return {
-    ...{ place, headings, twice },
+    ...{ place, headings, twice, elsewhere },
     mapping: paths.map((path) => (path !== null && isFree(path) ? path : null)),
     said: headings.map(() => false),
     why: found.map((one) => {
@@ -131,12 +151,14 @@ export function sayColumn(
 
 export interface MappingReady {
   readonly key: KeyState
-  /** Columns with a heading that comes twice of which nobody has said anything yet. */
-  readonly openTwice: readonly number[]
+  /** Columns that are asked about (`twice`, `elsewhere`) and of which nobody has said anything yet. */
+  readonly open: readonly number[]
   readonly isReady: boolean
 }
 export function readyOf(state: ImportMapping, targets: readonly ImportTarget[]): MappingReady {
   const key = keyState(state.mapping, targets, state.notInSheet)
-  const openTwice = state.twice.flatMap((is, at) => (is && state.said[at] !== true ? [at] : []))
-  return { key, openTwice, isReady: key.kind === 'ready' && openTwice.length === 0 }
+  const open = state.twice.flatMap((is, at) =>
+    (is || state.elsewhere[at] === true) && state.said[at] !== true ? [at] : [],
+  )
+  return { key, open, isReady: key.kind === 'ready' && open.length === 0 }
 }
