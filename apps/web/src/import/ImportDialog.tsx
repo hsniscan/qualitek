@@ -17,12 +17,12 @@ import '../styles/grid-paste.css'
 import '../styles/import.css'
 import { labelText } from '../ui/show.ts'
 import { ColumnsStep } from './ColumnsStep.tsx'
-import { ComparedStep, CountChips, LeftList, RefusedList, type AskNames } from './ComparedStep.tsx'
+import { ComparedStep, CountChips, LeftList, type AskNames } from './ComparedStep.tsx'
 import { ProgressLine } from './ProgressLine.tsx'
+import { Conflicts, RefusedList } from './RefusedRows.tsx'
 import { createImportSession, type ImportState, type Phase } from './session.ts'
 import type { WorkSetup } from './sheet-work.ts'
 import { importTargets } from './targets.ts'
-import { WindowTable } from './WindowTable.tsx'
 import { countText, reasonText } from './words.ts'
 import type { RemoteWork } from './work-port.ts'
 
@@ -396,7 +396,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
               <End {...{ t, locale, n, state }} />
               {(phase === 'done' || phase === 'stopped') && compared !== null ? (
                 <>
-                  <Conflicts {...{ t, state, n }} />
+                  <Conflicts {...{ ...list, compared }} />
                   <RefusedList {...{ ...list, compared }} />
                   <LeftList {...{ ...list, compared }} />
                 </>
@@ -616,35 +616,3 @@ function End({
     </>
   )
 }
-
-/** Rows the server did not take while it was written: somebody was there before. */
-function Conflicts({
-  t,
-  state: { written },
-  n,
-}: {
-  readonly t: Translate
-  readonly state: ImportState
-  readonly n: Count
-}): ReactElement | null {
-  const refused = written?.refused ?? []
-  if (refused.length === 0) return null
-  const label = t('import_conflicts', { n: n(refused.length) })
-  return (
-    <section className="import-part">
-      <h3>{label}</h3>
-      <WindowTable
-        {...{ label, count: refused.length }}
-        version={refused.length}
-        load={(from, count) => Promise.resolve(refused.slice(from, from + count))}
-        rowKey={({ row }: { readonly row: number }) => String(row)}
-        head={[
-          { id: 'row', name: t('import_row') },
-          { id: 'why', name: t('import_why') },
-        ]}
-        cells={({ row, code }) => [row, t(rowWhy(code))]}
-      />
-    </section>
-  )
-}
-const rowWhy = (code: string): MessageKey => `import_row_${code}` as MessageKey

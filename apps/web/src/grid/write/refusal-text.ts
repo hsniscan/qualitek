@@ -134,6 +134,9 @@ const KEYS: Readonly<Record<RefusalCode, Key>> = {
   type_not_ready: 'type_not_ready',
 }
 
+/** Whether a code of the server is one of these. */
+export const isRefusalCode = (code: string): code is RefusalCode => Object.hasOwn(KEYS, code)
+
 const SHOWN_WITH_EXAMPLE: ReadonlySet<RefusalCode> = new Set([
   'wrong_type',
   'invalid_date',

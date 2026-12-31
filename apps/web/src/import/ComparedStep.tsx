@@ -1,13 +1,15 @@
-import { useEffect, useId, useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactElement } from 'react'
 import type { ManyAsked, RequiredAsked } from './sheet-work.ts'
-import type { Group, OwnRefusal } from './groups.ts'
+import type { Group } from './groups.ts'
 import type { ImportSession, ImportState } from './session.ts'
 import type { ComparedView, LeftCell, LinePart, LineView, RowView } from './sheet-work.ts'
 import type { ImportTarget } from './targets.ts'
 import type { ImportTable } from './entry.ts'
-import type { Locale, MessageKey, Translate } from '../messages.ts'
+import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import { countText, fileText, idsIn, leftText, sideText } from './words.ts'
+import { Folded, inOne, NumberCell, Part } from './parts.tsx'
+import { RefusedList } from './RefusedRows.tsx'
 import { WindowTable } from './WindowTable.tsx'
 
 export type AskNames = (
@@ -29,24 +31,6 @@ export interface ListProps {
 
 /** `onAnswered`: a question of the comparison has its answer, and the rows were asked about with it. */
 type AskingProps = ListProps & { readonly onAnswered: () => void }
-
-/** The own number of the record first, and where it belongs after it, as in the table. */
-function NumberCell({
-  parts,
-  t,
-}: {
-  readonly parts: readonly string[]
-  readonly t: Translate
-}): ReactElement | null {
-  const own = parts.at(-1) ?? ''
-  return (
-    <>
-      <strong>{own === '' ? t('import_part_unread') : own}</strong>{' '}
-      <span className="import-under">{parts.slice(0, -1).join(' / ')}</span>
-    </>
-  )
-}
-const inOne = (parts: readonly string[]): string => parts.join(' / ')
 
 export function CountChips({
   locale,
@@ -224,44 +208,6 @@ export function ComparedStep(props: AskingProps): ReactElement {
   )
 }
 
-function Part({
-  title,
-  children,
-}: {
-  readonly title: string
-  readonly children: ReactNode
-}): ReactElement | null {
-  const id = useId()
-  return (
-    <section className="import-part" aria-labelledby={id}>
-      <h3 id={id}>{title}</h3>
-      {children}
-    </section>
-  )
-}
-/** Drawn, and asked for, only once it is opened. */
-function Folded({
-  title,
-  children,
-}: {
-  readonly title: string
-  readonly children: ReactNode
-}): ReactElement | null {
-  const [isOpen, setIsOpen] = useState(false)
-  return (
-    <details
-      className="import-more"
-      open={isOpen}
-      onToggle={(event) => {
-        setIsOpen(event.currentTarget.open)
-      }}
-    >
-      <summary>{title}</summary>
-      {isOpen ? children : null}
-    </details>
-  )
-}
-
 function TickAll({
   label,
   count,
@@ -425,40 +371,6 @@ function RowTable(
         noteOf(row),
       ]}
     />
-  )
-}
-
-const rowKeyOf = (code: string): MessageKey => `import_row_${code}` as MessageKey
-
-/** Rows nothing is written of, each with why. */
-export function RefusedList(props: ListProps): ReactElement | null {
-  const { t, locale, session, compared, nameOf } = props
-  const { count } = compared.groups.refused
-  if (count === 0) return null
-  const title = t('import_refused', { n: countText(count, locale) })
-  const whyOf = ({ answer }: RowView): string => {
-    if (answer.is !== 'own' && answer.is !== 'refused') return ''
-    const code: OwnRefusal['code'] | (typeof answer)['code'] = answer.code
-    const paths = answer.is === 'own' ? answer.paths : answer.fields.map(({ path }) => path)
-    const why = t(rowKeyOf(code))
-    const names = [...new Set(paths.map(nameOf))].join('; ')
-    return names === '' ? why : t('import_row_why', { why, names })
-  }
-  return (
-    <Part title={title}>
-      <WindowTable<RowView>
-        {...{ label: title, count }}
-        version={compared}
-        load={(from, most) => session.list('refused', from, most)}
-        rowKey={({ index }) => String(index)}
-        head={[
-          { id: 'row', name: t('import_row') },
-          { id: 'number', name: t('import_number') },
-          { id: 'why', name: t('import_why') },
-        ]}
-        cells={(row) => [row.row, <NumberCell key="number" parts={row.key} t={t} />, whyOf(row)]}
-      />
-    </Part>
   )
 }
 

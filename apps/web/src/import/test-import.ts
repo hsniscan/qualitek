@@ -112,11 +112,14 @@ export function fakeServer({
   trouble = () => null,
   most = 400,
   several = () => [],
+  refuses = () => null,
 }: {
   trouble?: (what: string, part: number) => Trouble | null
   most?: number
   /** The records a text names, where it names several. */
   several?: (path: string, text: string, row: number) => readonly string[]
+  /** What is wrong with a row while it is written. */
+  refuses?: (row: number) => { path: string; code: string }[] | null
 } = {}): FakeServer {
   const trees = new Map<string, Tree>()
   const parts: Part[] = []
@@ -216,10 +219,15 @@ export function fakeServer({
     const body = JSON.parse(text) as { planned: number; last: boolean; rows: Row[] }
     if (body.rows.length > most) return fail('payload_too_large')
     const written: { id: string; version: number }[] = []
-    const refused: { id: string; row: number; code: 'version_conflict'; fields: [] }[] = []
+    const refused: { id: string; row: number; code: string; fields: object[] }[] = []
     const made: string[] = []
     for (const { op, id, version, row, values, changes } of body.rows) {
       const tree = trees.get(id)
+      const wrong = refuses(row)
+      if (wrong !== null) {
+        refused.push({ id, row, code: 'validation_failed', fields: wrong })
+        continue
+      }
       if (op === 'create') {
         trees.set(id, { id, version: 1, data: flat(values ?? {}), by: 'upload' })
         made.push(id)
