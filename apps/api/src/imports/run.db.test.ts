@@ -16,6 +16,7 @@ import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
 import { call, captureLogger } from '../test-support/fakes.ts'
 import { installed, ownedProject } from '../test-support/installs.ts'
 import {
+  dataOf,
   newMember,
   newParty,
   personOf,
@@ -119,6 +120,11 @@ it('is opened, written, given again and undone in the words of the page', async 
     ...{ status: 409, code: 'person_changed' },
   })
   await ask(builder, `${run}/chunks/2`, chunk(builder, [], true))
+  const listed = await dataOf(second.page.recentOperations(place.projectId))
+  expect(listed.operations.find((one) => one.import?.id === run)).toMatchObject({
+    ...{ kind: 'import', state: 'not_revertible', canRevert: false, records: 2 },
+    import: { status: 'done', canResume: false, canUndo: true, counts: { opened: 2, refused: 0 } },
+  })
   expect(importRunSchema.parse((await ask(second, run)).data)).toMatchObject({
     ...{ status: 'done', lastPart: 2, fileHash: null, canResume: false },
   })
@@ -155,6 +161,11 @@ it('is not ended by a subcontractor who sees a part of it, and tells them no num
   expect(importRunSchema.parse((await ask(sub, run)).data)).toMatchObject({
     ...{ status: 'writing', canUndo: false, fileName: null, planned: null, changed: null },
     ...{ lastPart: null, nextUndo: null },
+  })
+  const listed = await dataOf(sub.page.recentOperations(place.projectId))
+  expect(listed.operations.find((one) => one.import?.id === run)).toMatchObject({
+    records: 1,
+    import: { status: 'writing', canResume: false, canUndo: false, fileName: null, counts: null },
   })
   const person = sub.user.id
   const no = { status: 403, code: 'forbidden' }
