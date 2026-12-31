@@ -3,6 +3,7 @@ paths:
   - 'libs/engine/src/records/import/**'
   - 'libs/engine/src/access/import-rights.ts'
   - 'libs/engine/tests/db/import-*.ts'
+  - 'libs/engine/tests/db/*compare*.ts'
   - 'apps/api/src/imports/**'
   - 'apps/web/src/import/**'
   - 'db/migrations/0044_import.sql'
@@ -18,5 +19,6 @@ paths:
 - Geri alma tek işlevdedir: `undo/undo-operation.ts` içindeki `undoChanges`. `part` doluysa yalnız o parçanın kayıtları ve `first_seq` ile `last_seq` arası okunur; `own` (yükleme ve geri almaları) dışındaki **her** işlem, yükleyenin kendi işi de, "sonradan" sayılır ve sıra (`seq`) ile sorulur, değerle değil. Yeni bir "sonradan değişti mi" sorgusu `own` ister.
 - Bir parçada yetki "hayır" ise parça bütünüyle geri alınmaz (403). Hiç yazmayan son parça önündeki parçanın hakkını sorar (`mayBegin`).
 - Geri almayı kimin isteyebileceğini yalnız `mayUndoRun` söyler (yükleyen ya da türün bütün firmalarında hakkı olan); `canUndo`, `undo/check` ve `undo` onu sorar. Yüklemenin sayıları dosya adını gören ya da geri alabilen kişiye verilir, ötekine hepsi null (sözleşme §2, kural 10).
+- Karşılaştırma (8-1c): `compare.ts` ve `compare-*.ts`, yalnız okur. Kişinin görmediği kayıt, firma ve alan olmayanla **bayt bayt aynı** cevabı alır; yeni bir arama ekleyen iş `records-compare.db.test.ts` içindeki `same` ile bunu sınar. Firma çemberini yalnız `partiesTold`, sürdürülen yüklemenin işlemini yalnız `operationOfRun` söyler. `canWrite`, kişi o kaydı seçmiş gibi `compareCells` ile sorulur; ikinci bir hesap yazılmaz. İki dolu ve farklı yer tutan bağ ayrı kayıttır (212. karar).
 - Parçanın özeti ham gövdedendir: rota `validate` işlevinin ikinci parametresini (`raw`) kullanır.
 - Testler: `import-world.ts` uydurma dünyayı açar. `import-write.db.test.ts`, `import-undo.db.test.ts`, HTTP tarafı `imports/run.db.test.ts`. Hız: `node bench/import/run.ts [kayıt sayısı]`.

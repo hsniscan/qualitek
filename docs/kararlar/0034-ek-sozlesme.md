@@ -151,11 +151,13 @@ export interface ChangedCell {
   changedSince: boolean        // bu yükleme yazdı, sonra başka bir işlem değiştirdi: işaretsiz gelir
   approval: 'fill' | 'replace' | null           // ana firmanın onayı gerekir (8-9)
 }
-/** Karışabilen kayıt. `why`: yazımı benzer; numaranın bir parçası dosyada yok; aynı yerine geçen bağda aynı numara. */
+/** Karışabilen kayıt. `why`: yazımı benzer; numaranın bir parçası dosyada yok; aynı yerine geçen bağda aynı numara,
+    satırın ya da kaydın kendi yer tutan bağı yokken. */
 export interface Similar {
   id: string; key: string
   why: 'spelling' | 'no_part' | 'stand_in'
-  /** Toplu onaya girebilir: o kaydın yer tutan bağının numarası yerine geçenin numarasıdır (karar §4, 3). */
+  /** Toplu onaya girebilir: o kaydın yer tutan bağının numarası yerine geçenin numarasıdır, kendi
+      numarası da aynı yazılmıştır (karar §4, 3). */
   stoodIn: boolean
   /** Kişi o kaydı, numara parçalarıyla birlikte yazabilir; değilse "Programdakine yaz" çizilmez. */
   canWrite: boolean
@@ -182,9 +184,10 @@ export type CompareAnswer = Common & (
 
 - **Bağ numarayla değil, anahtarıyla aranır.** Bağın türünün anahtarı başka bir bağdan geçiyorsa (spool, isometric'in altındadır: aynı spool no yüz isometric'te vardır) `ref`, aynı satırın öteki anahtar bağları çözüldükten **sonra** `buildKey` ile aranır. Numara tek başına eşleşme sayılmaz; `opens` da türün bütün `key` alanlarını taşır.
 - **`as`:** cevap `differs` ya da `same` olur ve `version` taşır; numara parçaları da fark sayılır (`path` numara alanı). Kişinin görmediği ya da olmayan kimlik `refused` / `link_not_found` değil, `refused` / `not_found` alır. Bir kaydı iki satır seçemez: istemci ikisini de `key_twice` yapar.
-- **`stand_in` araması** o dosyada `standIn` boş olsa da yapılır (karar §4). `standIn`den doğan değer, `as` ile ya da eski numarayla bulunan kayıtta fark sayılmaz.
+- **`stand_in` araması** o dosyada `standIn` boş olsa da yapılır (karar §4). Yalnız kayıttaki yer tutan bağ yerine geçenin numarasını taşıyorsa ya da satırın yer tutan bağı boşsa veya `standIn`den gelmişse aday verir; iki dolu ve farklı yer tutan bağ (212. karar) ile iki dolu ve farklı öteki numara bağı ayrı kayıttır. `standIn`den doğan değer, `as` ile ya da eski numarayla bulunan kayıtta fark sayılmaz.
 - **Dolu değerin kapısı:** `MayReplace` hayır diyorsa hücre `locked` içindedir (karar §7). 8-9'dan sonra `approval: 'replace'` olur.
 - Bağı bulunamayan satır, bağ numaranın parçasıysa `refused`/`key_text`, değilse `texts` içindedir. "Programda olmayanlar"da işaretlenen kayıt `opens` ile gelir: bağı çözülmüş sayılır.
+- **Firma adı** kişinin firma süzgecindeki çemberde aranır (alanı yazabilen kişi bütün firmaları arar): kendi firmasından başkasını bilmeyen kişiye var olan firma ile olmayan ad aynı cevabı verir. Kimlikle (`value`) gelen firma da böyledir; gizli alan `links` içine girmez.
 - `kept`, yerde kişinin görmediği bir bağ olduğunda da doludur; nedeni ayrılmaz.
 - **Görünmeyen kayıt olmayanla aynı cevabı alır:** `binned`, `similar`, `many` ve `texts` için de geçerlidir. Metnin nedeni ("yok" ya da "size açık değil") cevapta ayrılmaz.
 - `binned` istisnası: kaydı bir yüklemenin geri alınması sildiyse cevap `new` olur. Çöpü görmeyene de `new` denir.
@@ -289,7 +292,8 @@ Aynı dalgada iki parça aynı dosyaya yazmaz. Yollar `libs/engine/src/` altınd
 
 | İmza | Yazan | Çağıran, o güne kadar |
 | --- | --- | --- |
-| `ImportingAccess = (access, type) => Access` | 8-1b | 8-1c; o güne kadar `access`i olduğu gibi kullanır, rota **birleşmeden önce** bağlanır |
+| `ImportingAccess = (access, type) => Access` | 8-1b | 8-1c; bağlandı |
+| `operationOfRun(tx, writer, { runId, type })`: yalnız yükleyenin kendi, aynı türdeki yüklemesinin işlemi; işlem yoksa `null`, yükleme yoksa `undefined` (404) | 8-1b | 8-1c; bağlandı |
 | `ImportRunsOf = (tx, reader, operationIds) => Promise<ReadonlyMap<string, ImportRunView>>`, anahtar `operation.id` | 8-1b | 8-1d; bağlandı (`import-operations.db.test.ts`) |
 | `MayReplace = (access, type, path) => boolean`: kişi bu alandaki **dolu** değeri onaysız değiştirebilir mi (`replace_by`) | 8-1f | 8-1c; o güne kadar hep evet |
 | `mayHoldText`, `textPlace` | 8-1s | 8-1c, 8-1f |
