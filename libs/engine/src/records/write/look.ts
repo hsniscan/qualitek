@@ -13,7 +13,7 @@ import type { Question } from '../model/questions.ts'
 import type { RecordModel } from '../model/types.ts'
 import { dependentIds, readBeside, readKeyed } from './chain.ts'
 import type { Beside, Keyed } from './chain.ts'
-import { readFacts } from './facts.ts'
+import { holdParties, readFacts } from './facts.ts'
 import type { Facts } from './facts.ts'
 import { numberedFields } from './keys.ts'
 import { lockForWrite } from './locks.ts'
@@ -173,7 +173,7 @@ const partiesInKey = (model: RecordModel | undefined, data: JsonObject): readonl
   })
 
 /** Everything the questions and the rules ask of the database, for all records together. */
-export function factsFor(
+export async function factsFor(
   tx: ScopedDb,
   writer: RecordWriter,
   opened: readonly OpenRow[],
@@ -187,6 +187,8 @@ export function factsFor(
     return (links ?? []).filter(({ field }) => names.has(field)).map(({ target }) => target)
   })
   const owners = opened.flatMap((row) => (row.op === 'create' ? (row.rights.owner ?? []) : []))
+  const named = asked(opened, 'party').map(({ id }) => id)
+  await holdParties(tx, named)
   return readFacts(tx, writer, {
     records: [
       ...asked(opened, 'link').map(({ id }) => id),
@@ -195,7 +197,7 @@ export function factsFor(
       ...newIds,
     ],
     parties: [
-      ...asked(opened, 'party').map(({ id }) => id),
+      ...named,
       ...owners,
       ...there.flatMap(({ model, now, op }) =>
         op === 'delete' ? [] : partiesInKey(model, now.data),

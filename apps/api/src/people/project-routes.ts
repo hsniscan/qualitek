@@ -64,11 +64,11 @@ const passTokenHash = <I>(): BeforeScope<I, Before> => {
   return ({ tokenHash }) => Promise.resolve({ ok: true, value: { tokenHash } })
 }
 
-const NAME_REFUSED: FieldProblem = { field: 'name', rule: 'invalid_characters' }
+export const NAME_REFUSED: FieldProblem = { field: 'name', rule: 'invalid_characters' }
 const EMAIL_REFUSED: FieldProblem = { field: 'email', rule: 'invalid' }
 
 /** The transaction is over after a refused argument; the error answer rolls it back. */
-const fieldReply = (problem: FieldProblem): ProjectErrorReply => ({
+export const fieldReply = (problem: FieldProblem): ProjectErrorReply => ({
   ok: false,
   status: 400,
   code: 'validation_failed',
@@ -79,7 +79,7 @@ async function people(tx: ScopedDb, caller: Caller, level: PeopleLevel): Promise
   const roles = await readRoles(tx, caller)
   const members = await readMembers(tx, caller)
   const invitations = await readInvitations(tx, caller)
-  // Last: parties are never deleted, so every party named above is in this list.
+  // Last: a party that one of them names is never closed (decision 0034 §4), so every party named above is in this list.
   const parties = await readParties(tx, caller.projectId)
   return replyOk({ level, members, invitations, parties, roles })
 }
@@ -138,9 +138,11 @@ export function projectPeopleRoutes(
     if (!called.ok) return fieldReply(called.problem)
     const result = called.value
     if (!result.ok) return failureReply(result.outcome)
-    const party = await readParty(tx, caller.projectId, input.id)
+    const isReopened = result.outcome === 'reopened'
+    const by = isReopened ? { name: input.name } : { id: input.id }
+    const party = await readParty(tx, caller.projectId, by)
     const status = result.outcome === 'created' ? 201 : 200
-    return replyOk({ party }, status, done(`party ${result.outcome}`, scope, { partyId: input.id }))
+    return replyOk({ party }, status, done(`party ${result.outcome}`, scope, { partyId: party.id }))
   })
 
   write('/parties/update', 'manager', validatePartyChange, async (tx, caller, input, scope) => {
@@ -149,7 +151,7 @@ export function projectPeopleRoutes(
     )
     if (!called.ok) return fieldReply(called.problem)
     if (!called.value.ok) return failureReply(called.value.outcome)
-    const party = await readParty(tx, caller.projectId, input.partyId)
+    const party = await readParty(tx, caller.projectId, { id: input.partyId })
     return replyOk({ party }, 200, done('party updated', scope, { partyId: input.partyId }))
   })
 

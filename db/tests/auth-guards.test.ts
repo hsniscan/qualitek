@@ -32,6 +32,7 @@ import {
   PLACE_FUNCTIONS,
   TABLE_CHANGE_FUNCTIONS,
 } from './helpers/table-change.ts'
+import { IMPORT_PARTY_FUNCTIONS } from './helpers/import-parties.ts'
 import { PURGE_FUNCTIONS } from './helpers/purge.ts'
 import { TEMPLATE_FUNCTIONS } from './helpers/templates.ts'
 import { VIEW_FUNCTIONS } from './helpers/view-preference.ts'
@@ -314,7 +315,7 @@ describe('the application role reaches the tables only through the functions (gr
   // person-names.test.ts, record-keys.test.ts), from 0029 (İş 6-2) the two of a person's arrangement
   // of a table (view-preference.test.ts), from 0031 (İş 6b-1) the two of a column that is added
   // (table-design.test.ts); nothing else.
-  it('the application role can run exactly the six functions, plus those of 0008, 0009, 0012, 0014, 0018, 0020, 0023, 0025, 0026, 0029, 0031, 0038, 0040, 0041, 0042 and 0043', async () => {
+  it('the application role can run exactly the six functions, plus those of 0008, 0009, 0012, 0014, 0018, 0020, 0023, 0025, 0026, 0029, 0031, 0038, 0040, 0041, 0042, 0043 and 0046', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -340,6 +341,7 @@ describe('the application role reaches the tables only through the functions (gr
         OPTION_FUNCTIONS,
         PLACE_FUNCTIONS,
         TEMPLATE_FUNCTIONS,
+        IMPORT_PARTY_FUNCTIONS,
       ]
         .flatMap((functions) => Object.entries(functions))
         .map(([name, args]) => `${name}(${args})`)

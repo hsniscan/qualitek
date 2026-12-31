@@ -7,6 +7,7 @@ import { createAtOnce, type AtOnce } from '../projects/at-once.ts'
 import type { ChangeSlots } from '../projects/change-slots.ts'
 import type { ProjectRouteDeps } from '../projects/project-route.ts'
 import { runRoutes } from './run-routes.ts'
+import { partyRoutes } from './party-routes.ts'
 import { undoRoutes } from './undo-routes.ts'
 import { COMPARES_AT_ONCE, compareRoute } from './compare.ts'
 import { opensRoute } from './opens.ts'
@@ -25,7 +26,13 @@ export type ImportRoute = (
   },
 ) => void
 
-const ROUTES: readonly ImportRoute[] = [compareRoute, opensRoute, runRoutes, undoRoutes]
+const ROUTES: readonly ImportRoute[] = [
+  compareRoute,
+  opensRoute,
+  runRoutes,
+  partyRoutes,
+  undoRoutes,
+]
 
 export const importRoutes = (
   app: Hono<AuthEnv>,

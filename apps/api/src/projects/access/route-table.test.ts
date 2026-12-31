@@ -157,6 +157,8 @@ const INSIDE: Readonly<Record<string, Row>> = {
     'One request may open, change and delete; the handler asks for the right of each.',
   ),
   'PUT /imports/:runId': writeRecords('record import'),
+  // a company is no record: the right is that of the page of the companies
+  'POST /imports/:runId/parties': write('people manager'),
   'GET /imports/:runId': read('records', UPLOAD),
   'POST /imports/:runId/stop': writeRecords('records', UPLOAD),
   'POST /imports/:runId/chunks/:part': writeRecords('records', UPLOAD),
@@ -395,7 +397,7 @@ const COMPARE = ['POST /records/:type/import/compare', 'POST /records/:type/impo
 /** For whoever changes every record of the project the rules are for (decision 0030 §5). */
 const RULING = ['GET /fills/:table', 'POST /fills/:table/apply']
 /** An upload that is not there is not found, whoever asks: without a row nothing says which right it takes. */
-const UPLOADS = /^(?:GET|POST) \/imports\//
+const UPLOADS = /^(?:GET|POST) \/imports\/(?!.*\/parties$)/
 /** The search is a route without a gate as well, but it reads: for everyone who reads a type of record. */
 const mayAsk = (route: string, access: string, person: Person): boolean => {
   let asked = access
@@ -543,6 +545,10 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
   'POST /records/:type/:id/delete': [{ ...OPENING, version: 1 }, CLAIMED],
   'POST /records/:type/:id/restore': [OPENING, CLAIMED],
   'PUT /imports/:runId': [UPLOADED, 'from import_run i'],
+  'POST /imports/:runId/parties': [
+    { ...WRITES.addParty.body, person: USER.userId },
+    'public.app_import_party_open(',
+  ],
   'GET /imports/:runId': [undefined, 'from import_run i'],
   'POST /imports/:runId/stop': [{ person: USER.userId }, 'for no key update nowait'],
   'POST /imports/:runId/chunks/:part': [
@@ -602,6 +608,7 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /with recursive near/, rows: [] },
       { when: /o\.request_id = /, rows: [{ id: PARTY, reverts: INVITATION, records: [] }] },
       ...Object.values(WRITES).map(({ fn }) => answering(fn, 'not_found')),
+      answering('app_import_party_open', 'not_found'),
     ],
   })
 }

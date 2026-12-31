@@ -16,17 +16,28 @@ const ROLE_CHECK = [
   'party_mismatch',
 ] as const
 
+/** A closed party of the same name is opened again, as the same row (decision 0034 §4). */
+const PARTY_OPENED = ['created', 'replayed', 'reopened'] as const
+const PARTY_NOT_OPENED = [
+  ...COMMON,
+  'conflict',
+  'name_taken',
+  // a closed one that a record from the bin names keeps its kind
+  'party_in_use',
+  'limit_reached',
+  'setup_pending',
+  'project_archived',
+] as const
+
 export const OUTCOMES = {
   app_party_add: {
-    success: ['created', 'replayed'],
-    failure: [
-      ...COMMON,
-      'conflict',
-      'name_taken',
-      'limit_reached',
-      'setup_pending',
-      'project_archived',
-    ],
+    success: PARTY_OPENED,
+    failure: PARTY_NOT_OPENED,
+  },
+  // of an upload (0046_party_close.sql)
+  app_import_party_open: {
+    success: PARTY_OPENED,
+    failure: [...PARTY_NOT_OPENED, 'not_resumable'],
   },
   app_party_update: {
     success: ['updated'],
@@ -142,6 +153,7 @@ export const FAILURE_ANSWERS: Readonly<Record<Failure, Answer>> = {
   setup_pending: conflict('setup_pending'),
   project_archived: conflict('project_archived'),
   party_in_use: conflict('party_in_use'),
+  not_resumable: conflict('not_resumable'),
   account_inactive: conflict('account_inactive'),
   last_owner: conflict('last_owner'),
   state_changed: conflict('state_changed'),

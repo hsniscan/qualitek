@@ -4,6 +4,7 @@ import { INVITATION, PARTY, USER, WRITES } from './people.ts'
 
 export const PROJECT_BODIES: Readonly<Record<string, object>> = {
   ...Object.fromEntries(Object.values(WRITES).map(({ path, body }) => [path, body])),
+  '/imports/:runId/parties': { ...WRITES.addParty.body, person: USER.userId },
   '/install': { id: INVITATION, packages: ['base'] },
   '/install/template': { id: INVITATION, templateId: PARTY },
   '/install/revert': { id: INVITATION, installId: PARTY },

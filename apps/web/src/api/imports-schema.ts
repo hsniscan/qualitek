@@ -100,6 +100,7 @@ export const undoSchema = z.object({
       fields: z.array(z.object({ path: text, item: z.optional(text) })),
     }),
   ),
+  partiesLeft: count,
   run: importRunSchema,
 })
 

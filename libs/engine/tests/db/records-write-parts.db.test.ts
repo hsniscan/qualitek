@@ -199,7 +199,8 @@ describe('the number of statements', () => {
     const [one, many] = [await busyRows(1, 'a'), await busyRows(300, 'b')]
     const few = await statements(one)
     expect((await statements(many)).length).toBe(few.length)
-    expect(few.length).toBeLessThanOrEqual(17)
+    // one of them holds the parties that are named (0046)
+    expect(few.length).toBeLessThanOrEqual(18)
   })
 
   it('and for one that is changed, renamed, deleted or brought back and three hundred', async () => {
@@ -216,7 +217,7 @@ describe('the number of statements', () => {
     const each: readonly (readonly [string, number, Row])[] = [
       [
         'plain fields, a party among them',
-        12,
+        13,
         ([box]) => changed('box', box, 1, { holder: at.us }),
       ],
       // the link stands already; with it the other part of the key

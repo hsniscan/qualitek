@@ -71,7 +71,7 @@ describe('the contract of an upload', () => {
       ...{ kept: [{ id: 'a', row: 2, path: 'day' }], proposed: 0, run },
     }
     const undone: engine.UndoResponse = {
-      ...{ part: 1, replayed: true, reverted: 0, run },
+      ...{ part: 1, replayed: true, reverted: 0, partiesLeft: 2, run },
       skipped: [
         { type: 'thing', id: 'a', code: 'changed', whole: false, fields: [{ path: 'day' }] },
       ],

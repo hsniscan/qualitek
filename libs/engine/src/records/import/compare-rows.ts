@@ -259,7 +259,7 @@ export function choose(
       const there = facts.records.get(id)
       const isThere =
         field.type === 'party'
-          ? facts.parties.has(id) && isTold(path, id)
+          ? facts.openParties.has(id) && isTold(path, id)
           : (there?.isSeen === true && there.type === field.to) || opened.get(id)?.type === field.to
       if (isThere) row.links.set(path, id)
       else row.lost.set(path, null)

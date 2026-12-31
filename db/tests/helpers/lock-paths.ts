@@ -44,6 +44,7 @@ import {
   sent,
 } from './invitations.ts'
 import type { Sent } from './invitations.ts'
+import { importPartyOpen, newImportRun } from './import-parties.ts'
 import { addSecondOwner, backendPid, newFirm, ownerAdd, ownerRemove } from './membership.ts'
 import type { Firm } from './membership.ts'
 import {
@@ -80,6 +81,8 @@ export interface LockScene {
   readonly at: Firm
   readonly rows: InstallRows
   readonly party: string
+  /** An upload of `at.boss` that is being written: there before, as its row holds the project. */
+  readonly run: string
   readonly manager: User
   readonly person: User
   readonly member: string
@@ -108,6 +111,7 @@ export async function lockScene(app: pg.ClientBase, owner: pg.ClientBase): Promi
     at,
     rows,
     party,
+    run: await newImportRun(owner, at, at.boss.id),
     person,
     member: await memberId(owner, at.projectId, person),
     manager: await memberOf(app, owner, at, { roles: ['lead'] }),
@@ -131,7 +135,8 @@ export async function inSecondProject(
   const party = await newParty(app, at, 'client')
   await addProjectMember(owner, at.projectId, s.person.id, ['viewer'])
   await addProjectMember(owner, at.projectId, s.manager.id, ['lead'])
-  return { ...s, at, party, member: await memberId(owner, at.projectId, s.person) }
+  const run = await newImportRun(owner, at, at.boss.id)
+  return { ...s, at, party, run, member: await memberId(owner, at.projectId, s.person) }
 }
 
 /** The same people in the demo project of the account. */
@@ -144,7 +149,8 @@ export async function inDemoProject(
   const party = await newParty(app, at, 'client')
   await addProjectMember(owner, at.projectId, s.person.id, ['viewer'])
   await addProjectMember(owner, at.projectId, s.manager.id, ['lead'])
-  return { ...s, at, party, member: await memberId(owner, at.projectId, s.person) }
+  const run = await newImportRun(owner, at, at.boss.id)
+  return { ...s, at, party, run, member: await memberId(owner, at.projectId, s.person) }
 }
 
 /** The strongest lock another connection would meet on a row. */
@@ -278,6 +284,33 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
   'a party is added': people('app_party_add', 'created', (c, { at }) =>
     partyAdd(c, at.boss.token, at.projectId, { name: `Taraf ${randomUUID()}` }),
   ),
+  'a party is opened for an upload': people(
+    'app_import_party_open',
+    'created',
+    async (c, { at, run }) => {
+      const name = `Taraf ${randomUUID()}`
+      return (await importPartyOpen(c, at.boss.token, at.projectId, run, { name })).outcome
+    },
+  ),
+  // Which party is closed is tested in party-close.test.ts: here that neither asks for the project alone.
+  'the parties of an undone upload are closed': {
+    scope: 'record',
+    functions: ['app_parties_hold', 'app_import_parties_close'],
+    act: async (c, { at, party }) => {
+      const run = await newImportRun(c, at, at.boss.id)
+      await c.query(`update import_run set status = 'undone' where id = $1`, [run])
+      await c.query('select app_parties_hold($1)', [[party]])
+      const r = await c.query<{ left: number }>(
+        'select app_import_parties_close($1, $2) as "left"',
+        [run, at.boss.id],
+      )
+      return `${String(r.rows[0]?.left)} left`
+    },
+    outcome: '0 left',
+    account: 'none',
+    project: 'share',
+    turn: 'shared',
+  },
   'a party is changed': people('app_party_update', 'updated', (c, { at, party }) =>
     partyUpdate(c, at.boss.token, at.projectId, {
       id: party,

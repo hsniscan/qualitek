@@ -99,6 +99,7 @@ const addressOf = (path: string): string =>
     .replace(':projectId', PROJECT)
     .replace(':accountId', ACCOUNT)
     .replace(':templateId', PARTY)
+    .replace(':runId', PARTY)
     .replace(':viewId', SAMPLE_VIEW)
     .replace(':type', SAMPLE_TYPE)
 

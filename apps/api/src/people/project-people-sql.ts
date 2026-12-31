@@ -12,7 +12,7 @@ import {
   type SuccessOf,
 } from './outcomes.ts'
 import { levelOf } from './people-store.ts'
-import { onlyRow, readRow, readRows } from './rows.ts'
+import { onlyRow, readRow, readRows, uuid } from './rows.ts'
 import {
   invitationRow,
   memberRow,
@@ -77,7 +77,10 @@ export const readRoles = async (tx: ScopedDb, caller: Caller): Promise<readonly 
     ),
   )
 
-/** The project's parties, from the table itself (§4): the application role may read it. */
+/**
+ * The project's parties, from the table itself (§4): the application role may read it. Without the closed ones
+ * (decision 0034 §4), which no member and no invitation names.
+ */
 export const readParties = async (tx: ScopedDb, projectId: string): Promise<readonly Party[]> =>
   readRows(
     'party',
@@ -85,11 +88,16 @@ export const readParties = async (tx: ScopedDb, projectId: string): Promise<read
     await run(
       tx,
       sql`select id, name, kind from party
-           where project_id = ${projectId}::uuid order by name, id`,
+           where project_id = ${projectId}::uuid and closed_at is null order by name, id`,
     ),
   )
 
-export const readParty = async (tx: ScopedDb, projectId: string, partyId: string): Promise<Party> =>
+/** By its id; one that was opened again keeps its own and is found by its name. */
+export const readParty = async (
+  tx: ScopedDb,
+  projectId: string,
+  by: { readonly id: string } | { readonly name: string },
+): Promise<Party> =>
   readRow(
     'party',
     partyRow,
@@ -98,7 +106,9 @@ export const readParty = async (tx: ScopedDb, projectId: string, partyId: string
       await run(
         tx,
         sql`select id, name, kind from party
-             where project_id = ${projectId}::uuid and id = ${partyId}::uuid`,
+             where project_id = ${projectId}::uuid and ${
+               'id' in by ? sql`id = ${by.id}::uuid` : sql`name = btrim(${by.name}, ' ')`
+             }`,
       ),
     ),
   )
@@ -146,6 +156,31 @@ export const addParty = (
     'app_party_add',
     sql`${args(caller)}, ${party.id}::uuid, ${party.name}, ${party.kind}`,
   )
+
+const openedRow = z.object({ party_id: uuid })
+
+/** For an upload that is being written; `partyId` is that of the closed one when there was one of the name. */
+export async function openImportParty(
+  tx: ScopedDb,
+  caller: Caller,
+  runId: string,
+  { id, name, kind }: PartyInput,
+): Promise<
+  | {
+      readonly ok: true
+      readonly outcome: SuccessOf<'app_import_party_open'>
+      readonly partyId: string
+    }
+  | { readonly ok: false; readonly outcome: FailureOf<'app_import_party_open'> }
+> {
+  const fn = 'app_import_party_open'
+  const query = sql`
+    select outcome, party_id from public.app_import_party_open(
+      ${args(caller)}, ${runId}::uuid, ${id}::uuid, ${name}, ${kind})`
+  const row = onlyRow(fn, await run(tx, query))
+  const result = readOutcome(fn, row)
+  return result.ok ? { ...result, partyId: readRow(fn, openedRow, row).party_id } : result
+}
 
 export const updateParty = (
   tx: ScopedDb,

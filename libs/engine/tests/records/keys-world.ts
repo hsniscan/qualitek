@@ -250,7 +250,12 @@ export function worldOf(
     asked: {
       writer: { models: MODELS },
       around: {
-        facts: { records: new Map(known), parties: new Map(), people: new Map() },
+        facts: {
+          records: new Map(known),
+          parties: new Map(),
+          openParties: new Set(),
+          people: new Map(),
+        },
         linkers: new Map(
           [...deleted].flatMap((one) => {
             const from = linkers.get(one)?.map((link) => link.from)

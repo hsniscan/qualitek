@@ -25,6 +25,7 @@ import {
   PLACE_FUNCTIONS,
   TABLE_CHANGE_FUNCTIONS,
 } from './helpers/table-change.ts'
+import { IMPORT_PARTY_FUNCTIONS } from './helpers/import-parties.ts'
 import { PURGE_FUNCTIONS } from './helpers/purge.ts'
 import { VIEW_FUNCTIONS } from './helpers/view-preference.ts'
 import { TEMPLATE_FUNCTIONS } from './helpers/templates.ts'
@@ -57,7 +58,7 @@ async function withProbe<T>(ddl: string, check: () => Promise<T>): Promise<T> {
 const exposure = (): Promise<readonly string[]> => appObjectExposureProblems(owner, appUser)
 
 describe('objects other than tables the application role could use (M4)', () => {
-  it('the allowlist holds the six login functions, the five of 0008, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023, the one of 0025, the three of 0026, the two of 0029, the two of 0031, the one of 0038, the one of 0040, the one of 0041, the six of 0042, the two of 0043 and the label rule; nothing else is exposed', async () => {
+  it('the allowlist holds the six login functions, the five of 0008, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023, the one of 0025, the three of 0026, the two of 0029, the two of 0031, the one of 0038, the one of 0040, the one of 0041, the six of 0042, the two of 0043, the three of 0046 and the label rule; nothing else is exposed', async () => {
     expect(Object.keys(APP_OBJECT_ALLOWLIST).toSorted()).toEqual(
       [
         AUTH_FUNCTIONS,
@@ -74,6 +75,7 @@ describe('objects other than tables the application role could use (M4)', () => 
         OPTION_FUNCTIONS,
         PLACE_FUNCTIONS,
         TEMPLATE_FUNCTIONS,
+        IMPORT_PARTY_FUNCTIONS,
       ]
         .flatMap((functions) => Object.entries(functions))
         .map(([name, args]) => `${name}(${args})`)
@@ -105,6 +107,7 @@ describe('objects other than tables the application role could use (M4)', () => 
           OPTION_FUNCTIONS,
           PLACE_FUNCTIONS,
           TEMPLATE_FUNCTIONS,
+          IMPORT_PARTY_FUNCTIONS,
         ]
           .flatMap((functions) => Object.keys(functions))
           .concat('qualitek_label_ok'),
