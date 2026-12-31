@@ -59,12 +59,17 @@ export function useStartChoice(
   )
   const { loaded } = templates
   const list = loaded.kind === 'ready' ? loaded.data : NONE
-  // While they are read again, or for the first time, what was chosen stays chosen.
-  const isWaiting = loaded.kind === 'loading' && wanted === 'template'
+  // While they are read again, or for the first time, what was chosen stays chosen. What an attempt was made with stays
+  // also when they cannot be read: the packages are not put in its place for them.
+  const isWaiting =
+    loaded.kind !== 'ready' &&
+    (initial?.kind === 'template' || (loaded.kind === 'loading' && wanted === 'template'))
   const isOffered = list.length > 0 || isWaiting
   const kind = isOffered ? wanted : 'packages'
   // One alone needs no choosing; but one that takes the place of the chosen one is not chosen for them.
   const only = list.length === 1 ? list[0] : undefined
+  // So it is held as if they had chosen it, from the moment they see it chosen.
+  if (templateId === null && only !== undefined && kind === 'template') setTemplate(only.id)
   const template = templateId === null ? only : list.find(({ id }) => id === templateId)
   const { offered } = catalog
   return {
