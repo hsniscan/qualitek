@@ -158,6 +158,8 @@ interface Sample {
   readonly person: string
   readonly weldId: string
   readonly operationId: string
+  /** An upload that wrote nothing yet. */
+  readonly runId: string
   /** Of the definition in force. */
   readonly versionId: string
 }
@@ -184,6 +186,11 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/cards/:type/design': ({ person }) => `/cards/weld/design?person=${person}`,
   '/cards/:type/layout': () => '/cards/weld/layout',
   '/cards/:type/layout/revert': () => '/cards/weld/layout/revert',
+  '/imports/:runId': ({ runId }) => `/imports/${runId}`,
+  '/imports/:runId/stop': ({ runId }) => `/imports/${runId}/stop`,
+  '/imports/:runId/chunks/:part': ({ runId }) => `/imports/${runId}/chunks/1`,
+  '/imports/:runId/undo/check': ({ runId }) => `/imports/${runId}/undo/check`,
+  '/imports/:runId/undo': ({ runId }) => `/imports/${runId}/undo`,
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
   '/records/:type/:id/linked': ({ weldId }) => `/records/weld/${weldId}/linked`,
   '/records/:type/query': () => '/records/weld/query',
@@ -211,7 +218,7 @@ function exampleOf(path: string, sample: Sample): string {
 async function projectWithAWeld(real: Hono): Promise<{ place: Place; sample: Sample }> {
   const own = await ownedProject(real)
   await installed(real, own, ['core', 'welding', 'piping'])
-  const [weldId, operationId] = [randomUUID(), randomUUID()]
+  const [weldId, operationId, runId] = [randomUUID(), randomUUID(), randomUUID()]
   await asOwner(harness().db, [
     [
       `insert into record (id, account_id, project_id, type, key, data,
@@ -225,13 +232,20 @@ async function projectWithAWeld(real: Hono): Promise<{ place: Place; sample: Sam
        select $1, account_id, id, 'edit', $3, $3, current_definition_id from project where id = $2`,
       [operationId, own.projectId, own.user.id],
     ],
+    [
+      `insert into import_run (id, account_id, project_id, record_type, import_id, file_name,
+                               file_hash, file_rows, status, definition_version_id, created_by)
+       select $1, account_id, id, 'weld', 'weld_log_import', 'sample.xlsx', repeat('a', 64), 1,
+              'writing', current_definition_id, $3 from project where id = $2`,
+      [runId, own.projectId, own.user.id],
+    ],
   ])
   const [version] = await query<{ id: string }>(
     harness().db,
     'select current_definition_id as id from project where id = $1',
     [own.projectId],
   )
-  const sample = { person: own.user.id, weldId, operationId, versionId: version?.id ?? '' }
+  const sample = { person: own.user.id, weldId, operationId, runId, versionId: version?.id ?? '' }
   return { place: { ...own, page: personOf(real, own.user).page }, sample }
 }
 
@@ -259,6 +273,14 @@ describe('every route inside a deleted project', () => {
       '/records/:type/:id/restore': opening,
       '/operations/:operationId/revert': opening,
       '/fills/:table/apply': { ...opening, seen: 'a'.repeat(64) },
+      '/imports/:runId': {
+        ...{ person: place.user.id, type: 'weld', importId: 'weld_log_import', mappingId: null },
+        ...{ fileName: 'sample.xlsx', fileHash: 'a'.repeat(64), fileRows: 1 },
+      },
+      '/imports/:runId/stop': { person: place.user.id },
+      '/imports/:runId/chunks/:part': { person: place.user.id, planned: 0, rows: [], last: true },
+      '/imports/:runId/undo/check': { person: place.user.id, before: null },
+      '/imports/:runId/undo': { person: place.user.id, part: 0 },
     }
     expect(writing.toSorted()).toEqual(
       Object.keys({ ...PROJECT_BODIES, ...ASKING_BODIES, ...openingBodies }).toSorted(),

@@ -319,6 +319,8 @@ describe('app_party_update', () => {
           order by 1, 2`,
       )
       expect(r.rows).toEqual([
+        { child: 'import_mapping', column: 'party_id' },
+        { child: 'import_run', column: 'actor_party_id' },
         { child: 'invitation', column: 'party_id' },
         { child: 'operation', column: 'actor_party_id' },
         { child: 'project_member', column: 'party_id' },
