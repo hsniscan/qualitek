@@ -169,6 +169,8 @@ export class OpenWork {
   #asked: readonly Item[] = []
   /** Opened by this upload since the file was chosen. */
   readonly #written = new Set<string>()
+  /** Opened for nobody: what stands in for a link, where no row is written that needs it. */
+  #idle: ReadonlySet<Item> = new Set()
 
   constructor(
     { open }: ImportEntry,
@@ -182,6 +184,10 @@ export class OpenWork {
 
   get written(): number {
     return this.#written.size
+  }
+  /** One of the list, whether it was opened by now or not. */
+  isOwn(id: string): boolean {
+    return this.#byId.has(id)
   }
   /** Whether the entry opens anything at all: without it nothing is looked for. */
   get isUsed(): boolean {
@@ -198,6 +204,7 @@ export class OpenWork {
   }
   /** The rows are compared anew, each as the file has it: what an earlier part has opened is found by its number. */
   restart(): void {
+    this.#idle = new Set()
     this.#applied.clear()
     this.#queue = []
   }
@@ -643,17 +650,44 @@ export class OpenWork {
   }
 
   // ------------------------------------------------------------------------- the writing
+  /** `isNeeded`: a new record is made of the row. `holders`: paths that say the number of another link. */
+  keepUsed(holders: ReadonlySet<string>, isNeeded: (index: number) => boolean): void {
+    this.#idle = new Set()
+    if (holders.size === 0) return
+    const [lent, used] = [new Set<Item>(), new Set<Item>()]
+    for (const [index, named] of this.#named) {
+      const isUsed = isNeeded(index)
+      for (const [path, item] of named) {
+        if (holders.has(path)) lent.add(item)
+        const meant = isUsed ? this.#byId.get(this.#meant(item.id) ?? '') : undefined
+        if (meant !== undefined) used.add(meant)
+      }
+    }
+    const isLent = (item: Item): boolean =>
+      lent.has(item) ||
+      item.grounds.some((id) => {
+        const ground = this.#byId.get(id)
+        return ground !== undefined && isLent(ground)
+      })
+    const all = this.#live()
+    const kept = this.#withGrounds([...used, ...all.filter((item) => !isLent(item))])
+    const needed = new Set(kept)
+    this.#idle = new Set(all.filter((item) => !needed.has(item)))
+  }
   /** How many are opened, by link, in the order of the entry. */
   counts(): readonly { readonly label: Label; readonly count: number }[] {
     return this.#links.flatMap((link) => {
-      const count = this.#ofLink(link).filter((item) => this.#isOpened(item)).length
+      const count = this.#ofLink(link).filter((item) => this.#isWritten(item)).length
       return count === 0 ? [] : [{ label: link.label, count }]
     })
+  }
+  #isWritten(item: Item): boolean {
+    return !this.#idle.has(item) && this.#isOpened(item)
   }
   startWriting(): number {
     const order = this.#types.map(({ type }) => type)
     this.#queue = this.#live()
-      .filter((item) => this.#isOpened(item))
+      .filter((item) => this.#isWritten(item))
       .toSorted((a, b) => order.indexOf(a.link.type) - order.indexOf(b.link.type))
     this.#sent = []
     return this.#queue.length

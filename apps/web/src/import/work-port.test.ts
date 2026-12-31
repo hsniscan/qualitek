@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { SheetWork } from './sheet-work.ts'
-import { bookOf, FILE, HEADINGS, SETUP, trees } from './test-import.ts'
+import { bookOf, FILE, HEADINGS, SETUP, STANDING, trees } from './test-import.ts'
 import { ReadRefusal } from './read/contract.ts'
 import { connectWork, serveWork, type PageSide, type WorkerSide } from './work-port.ts'
 
@@ -31,6 +31,32 @@ describe('the page and the Worker', () => {
     expect((await remote.questions()).isReady).toBe(true)
     expect(await remote.startCompare()).toEqual({ rows: 3 })
     expect((await remote.nextCompare(null, 2))?.rows).toBe(2)
+  })
+
+  it('say what stands in, and what is said of a row that may be there', async () => {
+    const rows = [
+      ['Region', 'Tree no', 'Kind'],
+      ['R-9', 'T1', 'Oak'],
+    ]
+    const remote = connectWork(line(new SheetWork(bookOf(rows))))
+    await remote.openFile(new Blob(['x']), STANDING)
+    expect(await remote.readSheet(0)).toMatchObject({
+      standIns: [{ holder: 'forest', by: 'region' }],
+    })
+    expect((await remote.setPartMissing('grove', true)).isReady).toBe(true)
+    await remote.startCompare()
+    const asked = async (): Promise<unknown> =>
+      JSON.parse((await remote.nextCompare(null, 9))?.text ?? 'null')
+    expect(await asked()).toMatchObject({ standIn: { forest: 'region' }, rows: [{ as: null }] })
+    const base = { row: 2, links: {}, texts: {}, many: [], kept: [], doubts: [] }
+    const one = { id: 'x', key: 'F-1 / T-1', canWrite: true, stoodIn: false } as const
+    await remote.compared([{ ...base, is: 'new', similar: [{ ...one, why: 'no_part' }] }])
+    expect((await remote.settle()).already.alone).toEqual({ count: 1, open: 1 })
+    expect(await remote.sayAlready(0, { as: 'x' })).toEqual({ rows: 1 })
+    expect(await asked()).toMatchObject({ rows: [{ as: 'x' }] })
+    await remote.compared([{ ...base, is: 'same', id: 'x', version: 1, key: 'F-1 / T-1' }])
+    expect((await remote.settle()).groups.same.count).toBe(1)
+    expect(await remote.alreadyRows('alone', 0, 9)).toMatchObject([{ said: { as: 'x' } }])
   })
 
   it('say why a file is not read, and end what is asked when it is closed', async () => {

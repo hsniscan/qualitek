@@ -68,6 +68,7 @@ const table = {
       {
         ...{ id: 'sample_open', label, mode: 'upsert', match: ['sample_no'], columns: {} },
         ...{ submits: false, isNumbered: false },
+        standIn: { sample_no: 'batch' },
         open: {
           day: null,
           links: [

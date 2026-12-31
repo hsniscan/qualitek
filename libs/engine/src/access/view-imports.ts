@@ -29,6 +29,8 @@ export interface ImportEntry {
   readonly isNumbered: boolean
   /** What the file may open besides; left out: nothing. */
   readonly open?: EntryOpens
+  /** A link of the number -> the one whose number is written for it where a file has none; left out: there is none. */
+  readonly standIn?: Readonly<Record<string, string>>
 }
 type CompiledEntry = Omit<ImportEntry, 'open'> & { readonly opens: CompiledOpens }
 
@@ -54,17 +56,24 @@ export function compileImports(
     const headings = entries(get(def, 'columns')).flatMap(([heading, path]) =>
       isString(path) ? [[heading, path] as const] : [],
     )
-    return [{ id, def, mode, headings, match: strings(get(def, 'match')) }]
+    const standIn = entries(get(def, 'stand_in')).flatMap(([holder, by]) =>
+      isString(by) ? [[holder, by] as const] : [],
+    )
+    return [{ id, def, mode, headings, standIn, match: strings(get(def, 'match')) }]
   })
-  const paths = named.flatMap(({ match, headings }) => [...match, ...headings.map(([, p]) => p)])
+  const paths = named.flatMap(({ match, headings, standIn }) => [
+    ...[...match, ...headings.map(([, p]) => p)],
+    ...standIn.flat(),
+  ])
   const columns = resolve([...new Set(paths)])
   const counted = new Set(columns.filter((one) => one.type === 'sequence').map(({ path }) => path))
   return {
-    entries: named.map(({ id, def, mode, headings, match }) => ({
+    entries: named.map(({ id, def, mode, headings, standIn, match }) => ({
       ...{ id, label: labelOf(def), mode, match, columns: Object.fromEntries(headings) },
       submits: get(def, 'submit_step') !== undefined,
       isNumbered: match.some((path) => counted.has(path)),
       opens: compileOpens(definition, type, def),
+      ...(standIn.length === 0 ? {} : { standIn: Object.fromEntries(standIn) }),
     })),
     columns,
   }
@@ -78,6 +87,18 @@ export interface OfferedImports {
   readonly columns: readonly TableColumn[]
 }
 
+/** All of it or nothing: the comparison takes it only as the definition has it. */
+const standInFor = (
+  standIn: ImportEntry['standIn'],
+  seen: ReadonlyMap<string, unknown>,
+): Pick<ImportEntry, 'standIn'> =>
+  standIn !== undefined &&
+  Object.entries(standIn)
+    .flat()
+    .every((path) => seen.has(path))
+    ? { standIn }
+    : {}
+
 /** `isShown`: of this person. Null: they upload nothing here, or there is no entry they are told of. */
 export function offeredImports(
   { access, models }: { readonly access: Access; readonly models: CompiledRecords },
@@ -90,10 +111,11 @@ export function offeredImports(
   const seen = new Map(columns.filter(isShown).map((column) => [column.path, column]))
   const told = all
     .filter(({ match }) => match.every((path) => seen.has(path)))
-    .map(({ opens, ...entry }): ImportEntry => {
+    .map(({ opens, standIn, ...entry }): ImportEntry => {
       const open = opensOfEntry(own, models, type, opens)
       return {
         ...entry,
+        ...standInFor(standIn, seen),
         columns: Object.fromEntries(Object.entries(entry.columns).filter(([, p]) => seen.has(p))),
         ...(open === undefined ? {} : { open }),
       }

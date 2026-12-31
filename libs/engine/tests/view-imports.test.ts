@@ -340,3 +340,17 @@ describe('the ready packages', () => {
     expect(marks('welder_grid')).toEqual([['welder_status_update', false, false, 1]])
   })
 })
+
+describe('the link that stands in for another', () => {
+  const told = (standIn: object, ...ops: FixtureOp[]): unknown =>
+    importsOf(table(file('whole', { columns: FILLED, stand_in: standIn }), ...ops), 'loader')
+      ?.entries[0]?.standIn
+
+  it('is told as the entry has it, and left out where there is none', () => {
+    expect(told({ plan: 'zone' })).toEqual({ plan: 'zone' })
+    expect(told({})).toBeUndefined()
+  })
+  it('is told as a whole or not at all: the comparison takes no half of it', () => {
+    expect(told({ plan: 'zone', piece: 'not_there' })).toBeUndefined()
+  })
+})
