@@ -133,9 +133,7 @@ export const PutBackIcon = (): ReactElement => (
 )
 
 /** A file goes up. */
-export const UploadIcon = (): ReactElement => (
-  <Icon path="M4 15v5h16v-5M12 16V4M7 9l5-5 5 5" />
-)
+export const UploadIcon = (): ReactElement => <Icon path="M4 15v5h16v-5M12 16V4M7 9l5-5 5 5" />
 
 export const CloseIcon = (): ReactElement => <Icon path="M6 6l12 12M18 6L6 18" />
 
