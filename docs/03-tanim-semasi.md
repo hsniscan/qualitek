@@ -228,7 +228,9 @@ Kayıt türü bir tablodur; alanları aşağıdaki tiplerden biridir (tasarım s
 | `drawing` | Çizim alanı (kaynak ağzı, paso) | İlk sürümde yok; tip ayrılmıştır |
 | `location` | Plan ya da 3D sahnede konum | İlk sürümde yok; tip ayrılmıştır |
 
-Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visible_when` (koşul), `editable_by` (roller), `help`, `empty_label`. `default` sabit bir değerdir: `settings.` ile başlayan varsayılanı doğrulayıcı reddeder (`default_is_setting`).
+Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visible_when` (koşul), `editable_by` (roller), `replace_by` (roller), `help`, `empty_label`. `default` sabit bir değerdir: `settings.` ile başlayan varsayılanı doğrulayıcı reddeder (`default_is_setting`).
+
+**Dolu değeri kim değiştirir.** `"replace_by": ["qc_engineer"]`, alanda bir değer varken onu değiştirebilen ya da boşaltabilen rolleri sayar (karar 0034 §7). Alanı yazabilen öteki roller yalnız boşken doldurur; boş mu dolu mu diye sunucu yazarken sorar. Yazılmazsa alanı yazabilen herkes değiştirir. Doğrulayıcı boş listeyi, bilinmeyen rolü, `importable` ile birlikte yazılmasını (`replace_by_importable`) ve tablo ya da `through` içindeki alanda yazılmasını (`replace_by_nested`) reddeder. Bu sözü taşıyan alan arşive giremez.
 
 **Projede eklenen alan.** `"custom": true`, alanın bir paketten gelmediğini, tabloyu düzenleyen kişinin eklediğini söyler (karar 0031 §3). Program yazar. Paket dosyasında yer alamaz: birleştirme (`tools/compose.py` ve TypeScript karşılığı) reddeder. Baştan açılan rolde böyle alan gizli başlar. Alan grubuna eklenen alan ayrıca `"order": 1` gibi bir sıra taşır (6b-5): grubun kendi alanlarından sonra, küçük sayı önce gelir. `order` yalnız `custom` alanda ve yalnız alan grubunun içinde yazılır.
 
@@ -249,7 +251,7 @@ Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visib
 - `field`: alanın tanımı, olduğu gibi. `places`: hangi listeden hangi yazımın çıkarıldığı ve iki yandaki komşusu; `key` yalnız içe aktarmada Excel başlığıdır. `roles`: o gün var olan her rol alanı görüyor muydu (`sees`), rolün o tür için `visible_fields` listesi var mıydı (`listed`), alanı hangi listelerinde yazıyordu (`in`).
 - Arşivdeki alan canlı alan gibi denetlenir: seçenek listesi, formülü, koşulu bugün de çözülmelidir. Bu yüzden arşivdeki alanın dayandığı alan kaldırılamaz.
 - Kimliği o türde kullanılamaz: canlı alan, alan grubu, grubun öğesi ya da motorun kendi adı olamaz.
-- `link` ve `table` alanı, zorunlu alan, `editable_by` ya da `roles` taşıyan alan arşive giremez.
+- `link` ve `table` alanı, zorunlu alan, `editable_by`, `replace_by` ya da `roles` taşıyan alan arşive giremez.
 - `places` ve `roles` içindeki adlar denetlenmez: aylar sonra eskimiş olabilir, ne olacağına geri getiren hesap karar verir.
 - Başka modülün eklediği alan arşivde de o modülündür (`module` durur).
 - Program yazar. Paket dosyasında yer alamaz: birleştirme reddeder.
@@ -434,8 +436,16 @@ Kayıt girilmiş bir alana `slots` sonradan eklenemez ve çıkarılamaz: girilmi
 | `order_by` | Yalnız `latest` ve `previous` ile: bağlı kayıtları sıralayan tarih, tarih-saat, sayı ya da otomatik numara alanı (kaynak kayıtta ya da `link.<alan>`) |
 | `measure` | Toplanacak ölçü adı (adet, inch-dia, tonaj) |
 | `metric` | Hazır bir göstergeyi bu kayda göre hesapla |
+| `importable` | Değer Excel'den de yüklenebilir (aşağıda) |
 
 **Sıra.** `order_by` verilmezse `latest` ve `previous` kaynak kaydın oluşturulma zamanına göre sıralar; sonradan toplu yüklenen eski raporlar yüzünden yanlış sonuç çıkmasın diye iş tarihi olan yerde `order_by` yazılır (kaynaktaki NDT alanları rapor ya da talep tarihine göre).
+
+**Yüklenebilen toplam.** `"importable": true`, programdan önce verilmiş bir değerin (eski NDT sonucu gibi) Excel'den yüklenebildiğini söyler (karar 0034 §5). Yüklenen değer kaynaktır, hesaplanan değerin yanında ayrı saklanır. Alanı kimin yükleyebildiğini `editable_by` sayar; hücreden ve formdan yine yazılmaz. Doğrulayıcının istedikleri:
+
+- `aggregate` değeri `latest` olmalıdır (`importable_not_latest`).
+- Toplanan alan metin, uzun metin, sayı, tarih, seçim ya da otomatik numaradır (`importable_type`). Otomatik numara yüklenirken metin sayılır: eski programın verdiği talep numarası kalıba uymaz.
+- `editable_by` yazılı ve doludur (`importable_without_role`).
+- İçe aktarma girişi yalnız `importable` olan toplama yazar; onunla kayıt aranmaz (`match`).
 
 **Farklı değer sayısı.** `count_distinct`, bağlı kayıtlarda `field` alanının kaç farklı dolu değer aldığını sayar; `field` zorunludur, `measure` alamaz. Kaynakçının çalıştığı gün sayısı böyle bulunur: `{ "from": "weld.welders", "aggregate": "count_distinct", "field": "weld_date" }`.
 
@@ -561,7 +571,7 @@ Kural, “şu olunca, şu koşulda, şunu yap” cümlesidir. Dört işi görür
 | `when` | Koşul; boşsa her zaman |
 | `lookup` | Bir kural tablosundan eşleşen satırı bul. Kural tablosu olağan bir kayıt türüdür; kullanıcı satır ekleyerek kuralı değiştirir |
 | `do` | `set` (alan doldur), `create` (kayıt aç), `assign` (adaydan seç), `notify` (bildir), `task` (görev aç) |
-| `check` | Denetim kuralı: koşul sağlanmazsa `block` (engelle) ya da `warn` (uyar) |
+| `check` | Denetim kuralı: koşul sağlanmazsa `block` (engelle) ya da `warn` (uyar). `on` yalnız `create` ve `update` taşıyan, `else` değeri `warn` olan ve yalnız kaydın kendi alanlarını soran kural yazmayı durdurmaz: değer hücrede sarı görünür (karar 0034 §4c). `when` alanların dolu olmasını ister, yoksa boş alan şüpheli sayılırdı |
 | `bulk` | Mevcut kayıtlara toplu uygulanabilir. Uygulamadan önce etkilenecek kayıt sayısı gösterilir ve işlem tek adımda geri alınır (ND-2) |
 
 **Satırın aranması.** `lookup.match` listesindeki her öğe bir ölçüttür ve hepsi uymalıdır. Üç biçimi vardır:
@@ -886,11 +896,18 @@ Ctrl+D yalnızca bir örnektir; ilke, Excel’de alışılmış her veri girişi
 "imports": {
   "subcon_weld_update": {
     "record_type": "weld",
-    "match": ["iso", "spool_no", "weld_no"],
+    "match": ["iso", "spool", "weld_no"],
     "mode": "update",
-    "columns": { "ISO NO": "iso", "SPOOL": "spool_no", "WELD NO": "weld_no", "WELD DATE": "weld_date", "WELDER 1": "welders[0]" },
-    "restrict_to_party": true,
-    "approval_roles": ["qc_engineer"]
+    "columns": { "ISO NO": "iso", "SPOOL": "spool", "WELD NO": "weld_no", "WELD DATE": "weld_date", "WELDER 1": "welders[0]" },
+    "restrict_to_party": true
+  },
+  "weld_log_import": {
+    "record_type": "weld",
+    "match": ["iso", "spool", "weld_no"],
+    "mode": "upsert",
+    "columns": { "LINE NO": "line", "ISO NO": "iso", "SPOOL": "spool", "WELD NO": "weld_no", "RT RESULT": "rt.result" },
+    "open": ["line", "iso", "spool"],
+    "stand_in": { "iso": "line" }
   }
 }
 ```
@@ -900,9 +917,18 @@ Ctrl+D yalnızca bir örnektir; ilke, Excel’de alışılmış her veri girişi
 | `mode` | `insert` (yalnız yeni), `update` (yalnız mevcut), `upsert` (ikisi) |
 | `match` | Satırı mevcut kayıtla eşleyen alanlar; eski anahtarlar da denenir |
 | `restrict_to_party` | Yükleyen yalnız kendi tarafının kayıtlarını değiştirebilir (WL-7) |
-| `approval_roles` | Yazılmadan önce onay gerekiyorsa kimden |
+| `columns` | Başlık sözlüğü: dosyadaki başlık ve yazıldığı alan. Görünümün sütunları burada olmasa da hedeftir |
+| `open` | Programda olmayan numarası tek onayla kayıt olarak açılabilen bağlar. Listede olmayan bağın satırı yine yazılır, numara hücrede metin kalır |
+| `stand_in` | Dosyada sütunu olmayan bağın yerine hangi bağın numarası geçer: isometric yoksa hat numarası |
+| `approval_roles` | Artık okunmaz (karar 0034 §6). Eski projelerin ve şablonların tanımı geçerli kalsın diye şemada durur, pakette yazılmaz |
 
-Her yükleme dört aşamadan geçer: yükle, analiz et, sonucu göster, onayla yaz. Analiz satırları yeni, değişen, değişmeyen ve sorunlu diye ayırır; sorunlu satırlar nedeniyle birlikte ayrı bir Excel olarak geri verilir. Yükleme kaydı dosyayı, yükleyeni, onaylayanı ve satır sayılarını tutar; yükleme bütün olarak geri alınabilir (WL-5, SI-7).
+`open` ve `stand_in` denetimleri:
+
+- `open` öğesi türün kendi bağıdır (`open_not_link`), girişte bir sütuna eşlenmiştir (`open_not_mapped`; `welders[0]` sütunu `welders` için yeter) ve türün kendisini göstermez (`open_itself`).
+- Açılan kayıt, bağlı olduğu kayıttan sonra açılır; açılan türler birbirine halka halinde bağlıysa sıra kurulamaz (`open_cycle`). Türün kendine olan bağı sırayı bozmaz.
+- `stand_in` içinde ikisi de türün bağıdır (`stand_in_not_link`). Yeri tutulan, numaranın parçasıdır (`stand_in_not_in_key`) ve `open` içindedir (`stand_in_not_opened`). İki türün numarası da tek metin alanıdır (`stand_in_number`): biri ötekinin yerine ancak öyle yazılabilir.
+
+Yüklemenin adımları karar 0034'tedir. İlk tasarımı şuydu: yükle, analiz et, sonucu göster, onayla yaz. Analiz satırları yeni, değişen, değişmeyen ve sorunlu diye ayırır; sorunlu satırlar nedeniyle birlikte ayrı bir Excel olarak geri verilir. Yükleme kaydı dosyayı, yükleyeni, onaylayanı ve satır sayılarını tutar; yükleme bütün olarak geri alınabilir (WL-5, SI-7).
 
 **Belge şablonu.** Müşterinin kendi Excel ya da Word dosyasıdır; içindeki yer tutucular alanlara bağlanır.
 
