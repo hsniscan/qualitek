@@ -1,6 +1,8 @@
 // POST /records/:type/import/compare (decision 0034 §3): what the rows of a file are beside the records. Only reads.
 import {
   compareRows,
+  importingAccess,
+  operationOfRun,
   type Compared,
   type CompareParts,
   type CompareRequest,
@@ -16,14 +18,12 @@ import type { ImportRoute } from './routes.ts'
 /** Of one person. A chunk and an undoing are counted on their own (contract §2, rule 9). */
 export const COMPARES_AT_ONCE = 1
 
-/** What the other parts of the upload bring; each is put in when both are there (contract §7, "Bağlantılar"). */
+/** What the other parts of the upload bring (contract §7, "Bağlantılar"). */
 const PARTS: CompareParts = {
-  // 8-1b: access/import-rights.ts. Before this is on the main branch the rights are not narrowed to one permit.
-  importingAccess: (access) => access,
-  // 8-1f: access/replace.ts
+  importingAccess,
+  operationOf: operationOfRun,
+  // 8-1f: access/replace.ts, put in when both are there
   mayReplace: () => true,
-  // 8-1b: import_run. Until then no upload was ever begun.
-  operationOf: () => Promise.resolve(undefined),
 }
 
 interface CompareFunctions {
