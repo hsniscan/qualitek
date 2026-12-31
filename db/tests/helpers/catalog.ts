@@ -16,6 +16,10 @@ export const EXEMPT_TABLES: Readonly<Record<string, string>> = {
     'Hesap üyeliğinin geçmişi (kim, kimi, ne zaman sahip yaptı ya da çıkardı); hesaba aittir, ' +
     'projeye değil. Yalnız ekleme alır. Uygulama rolünün tabloda ve sırasında hiçbir yetkisi yok; ' +
     'yalnız hesap işlevleri okur ve yazar (karar 0013).',
+  account_template:
+    'Firma şablonu (karar 0033); hesaba aittir ve kaynak projesi silinince de durur, bu yüzden ' +
+    'project_id taşımaz. Uygulama rolünün tabloda hiçbir yetkisi yok; yalnız şablon işlevleri okur ' +
+    've yazar.',
   project: 'Projenin kendisi; hesap düzeyinde yalıtılır (app.account_id).',
   package: 'Hazır paket; herkese açık ya da tek hesaba ait, projeye değil.',
   app_session:

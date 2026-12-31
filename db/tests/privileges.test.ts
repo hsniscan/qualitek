@@ -22,7 +22,7 @@ const COMMON_IMMUTABLE = ['id', 'account_id', 'project_id', 'created_at', 'creat
 /** Tables the application role cannot touch at all; it reaches them only through functions. */
 const NO_ACCESS = [
   ...['account', 'app_user', 'app_session', 'auth_throttle', 'account_member_event'],
-  'view_preference',
+  ...['view_preference', 'account_template'],
 ]
 /**
  * Tables whose rows only the SECURITY DEFINER functions create (decision 0011 §1, §5; from 0013 on
@@ -110,6 +110,7 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
   state_history: [],
   record_change: [],
   view_preference: [],
+  account_template: [],
 }
 
 beforeAll(async () => {
