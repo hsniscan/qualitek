@@ -16,6 +16,7 @@ paths:
 - Yüklemenin hakkı `importingAccess`: `create` ve `update` yalnız `import` veren rolden sayılır. Yazıcıya daraltılmış `Access` verilir; cevaptaki `run` ve geri alma ise kişinin bütün haklarıyla hesaplanır. Yolda tür yazmayan rotalar `records` kapısındandır, hakkı motor sorar.
 - "Geri alındı" yalnız `import_run.status = 'undone'` demektir; `revert` işleminin varlığından okunmaz. `import` işlemi ve onu geri alan `revert`, rota 13'ten geri alınamaz (`isOfUpload`).
 - Geri alma tek işlevdedir: `undo/undo-operation.ts` içindeki `undoChanges`. `part` doluysa yalnız o parçanın kayıtları ve `first_seq` ile `last_seq` arası okunur; `own` (yükleme ve geri almaları) dışındaki **her** işlem, yükleyenin kendi işi de, "sonradan" sayılır ve sıra (`seq`) ile sorulur, değerle değil. Yeni bir "sonradan değişti mi" sorgusu `own` ister.
-- Bir parçada yetki "hayır" ise parça bütünüyle geri alınmaz (403). Hiç yazmayan son parça, yüklemeyi durdurma yolu olmasın diye önündeki parçanın hakkını sorar (`mayBegin`).
+- Bir parçada yetki "hayır" ise parça bütünüyle geri alınmaz (403). Hiç yazmayan son parça önündeki parçanın hakkını sorar (`mayBegin`).
+- Geri almayı kimin isteyebileceğini yalnız `mayUndoRun` söyler (yükleyen ya da türün bütün firmalarında hakkı olan); `canUndo`, `undo/check` ve `undo` onu sorar. Yüklemenin sayıları dosya adını gören ya da geri alabilen kişiye verilir, ötekine hepsi null (sözleşme §2, kural 10).
 - Parçanın özeti ham gövdedendir: rota `validate` işlevinin ikinci parametresini (`raw`) kullanır.
 - Testler: `import-world.ts` uydurma dünyayı açar. `import-write.db.test.ts`, `import-undo.db.test.ts`, HTTP tarafı `imports/run.db.test.ts`. Hız: `node bench/import/run.ts [kayıt sayısı]`.
