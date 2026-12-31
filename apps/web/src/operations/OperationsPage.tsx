@@ -4,13 +4,13 @@ import type { OperationsClient, RecentOperation, RecentRun } from '../api/operat
 import type { ProjectView } from '../api/projects-client.ts'
 import type { RecordsClient } from '../api/records-client.ts'
 import type { Translate } from '../messages.ts'
+import { FormAlert } from '../auth/FormAlert.tsx'
 import { ActionButton, Announcement } from '../people/parts.tsx'
 import { UndoIcon } from '../ui/icons.tsx'
 import { LoadError, PageHeader, Placeholder, StatusTag } from '../ui/parts.tsx'
 import { RowList } from '../ui/rows.tsx'
 import { SectionCard } from '../ui/SectionCard.tsx'
-import { formatMoment } from '../ui/show.ts'
-import { actorName, countsText, operationName, operationStatus } from './operation-text.ts'
+import { operationFacts, operationName, operationStatus } from './operation-text.ts'
 import { UndoDialog } from './UndoDialog.tsx'
 import { useOperations } from './use-operations.ts'
 import { LIST_HEADING, useUndo } from './use-undo.ts'
@@ -74,6 +74,7 @@ export function OperationsPage(props: OperationsPageProps): ReactElement {
         </RowList>
         {loaded.data.next === null ? null : (
           <div className="card-note">
+            <FormAlert t={t} error={store.olderError} />
             <ActionButton
               kind="secondary"
               pending={store.isReadingOlder}
@@ -101,7 +102,18 @@ export function OperationsPage(props: OperationsPageProps): ReactElement {
         {body}
         <p className="card-note">{t('operations_intro')}</p>
       </SectionCard>
-      {undo.asked === null ? null : <UndoDialog t={t} undo={undo} asked={undo.asked} />}
+      {undo.asked === null ? null : (
+        <UndoDialog
+          t={t}
+          undo={undo}
+          asked={undo.asked}
+          facts={operationFacts(undo.asked.operation, {
+            t,
+            locale: user.locale,
+            timeZone: project.timezone,
+          })}
+        />
+      )}
     </>
   )
 }
@@ -119,18 +131,16 @@ function OperationRow({ t, user, timeZone, operation, onUndo, acts }: RowProps):
   const nameId = useId()
   const { locale } = user
   const status = operationStatus(operation, t)
-  const facts = [
-    actorName(operation, t),
-    formatMoment(operation.at, locale, timeZone),
-    countsText(operation, { t, locale }),
-  ]
-  // An upload is undone part by part, with buttons of its own.
-  const canUndo = operation.canRevert && operation.import === null
+  // An upload is undone part by part, with buttons of its own. An undoing is not undone from here: the list goes one
+  // step back only, and would call the change undone that is in force again.
+  const canUndo = operation.canRevert && operation.import === null && operation.kind !== 'revert'
   return (
     <li className="item-row operation-row">
       <span id={nameId} className="item-row-text">
         <span className="item-row-name">{operationName(operation, t)}</span>{' '}
-        <span className="item-row-detail">{facts.join(t('list_separator'))}</span>
+        <span className="item-row-detail">
+          {operationFacts(operation, { t, locale, timeZone })}
+        </span>
       </span>{' '}
       {status === null ? null : <StatusTag tone={status.tone}>{status.text}</StatusTag>}
       {acts}
