@@ -99,3 +99,58 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     await expect(page.locator('.grid-status')).toContainText('471 kayıt')
   })
 })
+
+test('what the file names and the program does not have is opened with it, and undone with it (X25)', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner } = await site(visitor, installation, 'Nil Örnek')
+  const { page } = owner
+  owner.mayBeBusy()
+  const dialog = page.getByRole('dialog')
+  const title = (name: string): Locator => dialog.getByRole('heading', { level: 2, name })
+  const row = (weld: string, spool: string, date: string): (string | { date: string })[] => [
+    ...['Taşeron A', 'L-900', 'L-900-01', spool, weld, 'Butt weld'],
+    ...[{ date }, 'K-914'],
+  ]
+
+  await test.step('it is listed by type, and one thing is asked', async () => {
+    await button(page, 'Excel yükle').click()
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: 'ornek-yeni-hat.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(
+        xlsxOf([
+          [
+            ...['Company', 'Line', 'ISO No', 'Spool', 'Weld no', 'Weld type', 'Weld date'],
+            'WELDER 1',
+          ],
+          row('W1', 'SP-01', '2026-02-03'),
+          row('W2', 'SP-01', '2026-04-28'),
+          row('W3', 'SP-02', '2026-03-11'),
+        ]),
+      ),
+    })
+    await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await expect(title('Programda olmayanlar')).toBeFocused()
+    await expect(dialog).toContainText('Welder (1)')
+    await expect(dialog).toContainText('3 satır, 03.02.2026 ile 28.04.2026 arası')
+    await expect(dialog).toContainText('2 Spool')
+    await dialog.getByLabel(/Revision/u).fill('0')
+    await button(dialog, 'Devam').press('Enter')
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('3 yeni, eklenecek')
+  })
+  await test.step('it is written before the rows, and goes with them', async () => {
+    // The line, the isometric, two spools, the welder and three welds.
+    await button(dialog, '8 kaydı yaz').click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await expect(dialog).toContainText('8 kayıt eklendi')
+    await button(dialog, 'Yüklemeyi geri al').click()
+    await button(dialog, 'Yüklemeyi geri al').click()
+    await expect(title('Yükleme geri alındı')).toBeFocused()
+    await button(dialog, 'Tabloya dön').click()
+    await expect(page.locator('.grid-status')).toContainText('20 kayıt')
+  })
+})

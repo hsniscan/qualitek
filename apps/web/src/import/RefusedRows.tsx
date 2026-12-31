@@ -36,7 +36,7 @@ function RefusedRows(props: RowsProps): ReactElement {
       <Folded title={t('import_refused_rows')}>
         <WindowTable<RefusedLine>
           {...{ label: title, count, version, load }}
-          rowKey={({ row }) => String(row)}
+          rowKey={({ row, key }) => `${String(row)} ${key.join('/')}`}
           head={[
             { id: 'row', name: t('import_row') },
             { id: 'number', name: t('import_number') },

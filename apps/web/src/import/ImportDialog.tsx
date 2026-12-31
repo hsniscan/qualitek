@@ -18,6 +18,7 @@ import '../styles/import.css'
 import { labelText } from '../ui/show.ts'
 import { ColumnsStep } from './ColumnsStep.tsx'
 import { ComparedStep, CountChips, LeftList, type AskNames } from './ComparedStep.tsx'
+import { OpenStep, type AskCompanies } from './OpenStep.tsx'
 import { ProgressLine } from './ProgressLine.tsx'
 import { Conflicts, RefusedList } from './RefusedRows.tsx'
 import { createImportSession, type ImportState, type Phase } from './session.ts'
@@ -43,7 +44,7 @@ export interface ImportDialogProps {
   readonly connect?: (() => RemoteWork) | undefined
 }
 
-type Screen = 'choose' | 'sheets' | 'columns' | 'busy' | 'compared' | 'end'
+type Screen = 'choose' | 'sheets' | 'columns' | 'busy' | 'opens' | 'compared' | 'end'
 const SCREENS: Readonly<Record<Phase, Screen>> = {
   choose: 'choose',
   refused: 'choose',
@@ -52,6 +53,7 @@ const SCREENS: Readonly<Record<Phase, Screen>> = {
   mapping: 'columns',
   questions: 'columns',
   comparing: 'busy',
+  opens: 'opens',
   compared: 'compared',
   writing: 'busy',
   interrupted: 'end',
@@ -69,6 +71,7 @@ const TITLES: Readonly<Record<Phase, MessageKey>> = {
   mapping: 'import_mapping_title',
   questions: 'import_mapping_title',
   comparing: 'import_compared_title',
+  opens: 'import_opens_title',
   compared: 'import_compared_title',
   writing: 'import_writing_title',
   interrupted: 'import_interrupted_title',
@@ -84,6 +87,7 @@ const LOOKS: Readonly<Record<Screen, string>> = {
   busy: 'dialog paste-dialog import-dialog',
   end: 'dialog paste-dialog import-dialog',
   columns: 'dialog paste-dialog paste-questions import-dialog',
+  opens: 'dialog paste-dialog paste-questions import-dialog',
   compared: 'dialog paste-dialog paste-wide import-dialog',
 }
 const UNDER_WAY: ReadonlySet<Phase> = new Set(['writing', 'undoing'])
@@ -98,6 +102,13 @@ const nameAsker =
     return new Map(options.map((option) => [option.id, option.label]))
   }
 
+const companyAsker =
+  (records: ImportDialogProps['records'], projectId: string): AskCompanies =>
+  async (type, field) => {
+    const answer = await records.options(projectId, type, { field, for: 'write', search: '' })
+    return new Map((answer.ok ? answer.data.options : []).map(({ id, label }) => [id, label]))
+  }
+
 /** "Excel yükle": one upload, from the choosing of the file to its undoing (decision 0034 §1). */
 export function ImportDialog(props: ImportDialogProps): ReactElement {
   const { t, locale, records, projectId, person, title, resume, onClose, connect } = props
@@ -109,6 +120,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     }),
   )
   const [askNames] = useState(() => nameAsker(records, projectId, setup.table.recordType))
+  const [askCompanies] = useState(() => companyAsker(records, projectId))
   const state = useSyncExternalStore(session.subscribe, session.state)
   const { phase, reason, mapping, compared, run, progress } = state
   const screen = SCREENS[phase]
@@ -122,6 +134,9 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   const titleId = useId()
   /** What was open when somebody wanted to go on; forgotten with the next answer. */
   const [pressedOn, setPressedOn] = useState<object | null>(null)
+  const [isOpensPressed, setIsOpensPressed] = useState(false)
+  if (isOpensPressed && (phase !== 'opens' || state.opens?.isReady === true))
+    setIsOpensPressed(false)
   const isPressed = pressedOn !== null && pressedOn === (state.questions ?? mapping)
   const [isStopping, setIsStopping] = useState(false)
   const [isUndoAsked, setIsUndoAsked] = useState(false)
@@ -198,12 +213,26 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     else stay()
   }
 
+  const openAndGoOn = async (): Promise<void> => {
+    await session.continueOpens()
+    if (session.state().phase === 'opens' && session.state().opens?.isReady === false)
+      setIsOpensPressed(true)
+  }
+  useEffect(() => {
+    if (isOpensPressed)
+      dialogRef.current?.querySelector<HTMLElement>('.paste-body [aria-invalid="true"]')?.focus()
+  }, [isOpensPressed])
+
   const hasLists =
     phase === 'done' &&
     compared !== null &&
     compared.left + compared.groups.refused.count + (state.written?.refused.length ?? 0) > 0
   const said = reasonText(reason, { t, locale })
-  const open = isPressed ? openText(state, nameOf, t) : null
+  const open = isOpensPressed
+    ? t('import_not_answered')
+    : isPressed
+      ? openText(state, nameOf, t)
+      : null
   const list = { t, locale, session, state, targets, nameOf, askNames, table: setup.table }
   const secondary = (label: MessageKey, onClick: () => void): ReactElement => (
     <button type="button" className="button-secondary" onClick={onClick}>
@@ -244,13 +273,24 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
             })}
           </>
         )
+      case 'opens':
+        return (
+          <>
+            {secondary('import_back', () => {
+              void session.toQuestions()
+            })}
+            {primary(t('import_opens_go'), () => {
+              void openAndGoOn()
+            })}
+          </>
+        )
       case 'compared': {
         const count = compared?.toWrite ?? 0
         const isLast = count === 0 && run !== null
         return (
           <>
             {secondary('import_back', () => {
-              void session.toQuestions()
+              void (state.opens === null ? session.toQuestions() : session.backToOpens())
             })}
             {primary(
               isLast ? t('import_finish') : t('import_write', { n: n(count) }),
@@ -382,6 +422,12 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
             {isStopping ? <p>{t('import_stopping')}</p> : null}
           </>
         ) : null}
+        {phase === 'opens' && state.opens !== null ? (
+          <OpenStep
+            {...{ t, locale, session, nameOf, askCompanies, opens: state.opens }}
+            isPressed={isOpensPressed}
+          />
+        ) : null}
         {phase === 'compared' && compared !== null ? (
           <ComparedStep {...{ ...list, compared, onAnswered }} />
         ) : null}
@@ -465,6 +511,7 @@ function Facts({
       </>
     )
   }
+  if (phase === 'opens') return <>{t('import_opens_facts')}</>
   if (phase === 'compared')
     return <>{t(run === null ? 'import_compared_facts' : 'import_goes_on_facts', { file, rows })}</>
   return <>{file}</>
@@ -592,8 +639,11 @@ function End({
   const [opened, changed] = [run?.opened ?? 0, run?.changed ?? 0]
   if (phase === 'done' && compared !== null) {
     const { groups } = compared
+    // What was opened for the rows is no row itself.
+    const besides = written?.besides ?? { opened: 0, refused: 0 }
     // Without the answer to the last part only their number is known.
-    const refused = groups.refused.count + (written?.refused.length ?? run?.refused ?? 0)
+    const refused =
+      groups.refused.count + (written?.refused.length ?? run?.refused ?? 0) - besides.refused
     const unticked = (['new', 'similar', 'binned'] as const).reduce(
       (sum, group) => sum + groups[group].count - groups[group].ticked,
       0,
@@ -606,9 +656,15 @@ function End({
           chips={[
             { n: opened, text: t('import_n_opened') },
             { n: changed, text: t('import_n_changed') },
-            { n: Math.max(0, (mapping?.dataRows ?? 0) - rest), text: t('import_n_kept') },
+            {
+              n: Math.max(0, (mapping?.dataRows ?? 0) + besides.opened - rest),
+              text: t('import_n_kept'),
+            },
             ...(unticked === 0 ? [] : [{ n: unticked, text: t('import_n_unticked') }]),
             { n: refused, text: t('import_n_not_written'), isWrong: true },
+            ...(besides.refused === 0
+              ? []
+              : [{ n: besides.refused, text: t('import_n_not_opened'), isWrong: true }]),
           ]}
         />
         <p>{t('import_undo_help')}</p>

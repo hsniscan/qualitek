@@ -4,6 +4,7 @@ import type { ChunkResponse, ImportsClient, UndoResponse } from '../api/imports-
 import type { ImportRunView } from '../api/imports-schema.ts'
 import type { Group } from './groups.ts'
 import type { HeadingPlace } from './mapping.ts'
+import type { OpenPart, OpenRowView, OpenSaid, OpenView } from './open-work.ts'
 import { ReadRefusal, type RefusalCode, type SheetInfo } from './read/contract.ts'
 import { comesAgain, repeated, wait as waitFor, type Wait } from './repeat.ts'
 import type {
@@ -35,6 +36,8 @@ export type Phase =
   | 'mapping'
   | 'questions'
   | 'comparing'
+  /** The file names what the program does not have: which of it is opened (`continueOpens`). */
+  | 'opens'
   | 'compared'
   | 'writing'
   /** Left half done: `resume`, `leave` or `undo`. */
@@ -65,6 +68,8 @@ export interface ImportState {
   readonly sheet: number | null
   readonly mapping: MappingView | null
   readonly questions: QuestionsView | null
+  /** What the file names and the program does not have; null: nothing that can be opened from here. */
+  readonly opens: OpenView | null
   readonly compared: ComparedView | null
   readonly written: WrittenView | null
   /** Rows read, compared or written, or parts undone; `total` null: not known yet. */
@@ -90,7 +95,7 @@ export interface SessionOptions {
 
 const FIRST: ImportState = {
   ...{ phase: 'choose', reason: null, fileName: null, sheets: [], sheet: null },
-  ...{ mapping: null, questions: null, compared: null, written: null },
+  ...{ mapping: null, questions: null, opens: null, compared: null, written: null },
   ...{ progress: null, run: null, undo: null },
 }
 
@@ -117,6 +122,21 @@ export interface ImportSession {
   /** Going on is the answer to what is only suggested. */
   acceptMarked(): Promise<void>
   compare(): Promise<void>
+  sayOpen(id: string, said: OpenSaid): Promise<void>
+  chooseOpenCompany(id: string, company: string): Promise<void>
+  tickOpens(path: string, isTicked: boolean): Promise<void>
+  /** One value for a field all that are opened of the type need; '': it is taken back. */
+  fillOpens(type: string, field: string, text: string): Promise<void>
+  openRows(
+    path: string,
+    part: OpenPart,
+    from: number,
+    count: number,
+  ): Promise<readonly OpenRowView[]>
+  /** To the comparison with what is opened; nothing while `opens.isReady` is false. */
+  continueOpens(): Promise<void>
+  /** From the comparison to what is opened. */
+  backToOpens(): Promise<void>
   /** One value for a field that new rows need and have empty. False: the field does not take it. */
   fillRequired(path: string, text: string): Promise<boolean>
   /** Which of several records a text of the file means: `key` of the question (`ManyAsked`). */
@@ -227,7 +247,7 @@ export function createImportSession({
       set({ ...{ phase: 'mapping', reason: null, mapping }, questions: null, compared: null })
     })
   const ask = (change: (work: RemoteWork) => Promise<QuestionsView>): Promise<void> =>
-    act(['mapping', 'questions', 'compared'], async () => {
+    act(['mapping', 'questions', 'opens', 'compared'], async () => {
       if (state.mapping?.isReady !== true) return
       const questions = await change(held())
       set({ phase: 'questions', reason: null, questions, compared: null })
@@ -243,8 +263,8 @@ export function createImportSession({
       compared: null,
     })
   }
-  /** Rows that have no answer yet. */
-  async function compareRest(total: number): Promise<void> {
+  /** Rows that have no answer yet. False: it ended before all had one, and why is said. */
+  async function compareRows(total: number): Promise<boolean> {
     set({ phase: 'comparing', progress: { done: 0, total } })
     const ofRun = state.run?.id ?? null
     let most: number = IMPORT_LIMITS.chunk.records
@@ -260,7 +280,7 @@ export function createImportSession({
       )
       if (signal.aborted) {
         notCompared(null)
-        return
+        return false
       }
       if (!answer.ok) {
         if (answer.error.code === 'payload_too_large' && next.rows > 1) {
@@ -269,16 +289,63 @@ export function createImportSession({
         }
         // Nothing of the comparison is written: it may be begun again.
         notCompared(answer.error.code)
-        return
+        return false
       }
       await held().compared(answer.data.rows)
       done += next.rows
       // A row whose question was answered before is asked about once more.
       set({ progress: { done, total: Math.max(done, total) } })
     }
-    set({ phase: 'compared', compared: await held().settle(), progress: null })
+    return true
   }
+  /** Asks what is to be known of everything that is not in the program. False: as `compareRows`. */
+  async function askOpens(): Promise<boolean> {
+    let most: number = IMPORT_LIMITS.chunk.values
+    for (;;) {
+      const next = await held().nextOpens(most)
+      if (next === null) return true
+      const { signal } = stop
+      const answer = await repeated(
+        () => client.opens(projectId, setup.table.recordType, next.text, signal),
+        wait,
+        signal,
+      )
+      if (signal.aborted) {
+        notCompared(null)
+        return false
+      }
+      if (answer.ok) await held().opensTold(answer.data)
+      else if (answer.error.code === 'payload_too_large' && next.rows > 1)
+        most = Math.ceil(next.rows / 2)
+      else {
+        notCompared(answer.error.code)
+        return false
+      }
+    }
+  }
+  /** To the end, or to what the person is asked before: with what they open, more may turn out not to be there. */
+  async function compareRest(total: number): Promise<void> {
+    let rows = total
+    do {
+      if (rows > 0 && !(await compareRows(rows))) return
+      const { isNews } = await held().findOpens()
+      if (isNews) {
+        if (!(await askOpens())) return
+        set({ phase: 'opens', opens: await held().openView(), compared: null, progress: null })
+        return
+      }
+      rows = (await held().applyOpens()).rows
+    } while (rows > 0)
+    const opens = await held().openView()
+    set({
+      ...{ phase: 'compared', compared: await held().settle(), progress: null },
+      opens: opens.types.length === 0 ? null : opens,
+    })
+  }
+  /** What was said of them has changed since the rows were compared as a whole. */
+  let isOutdated = false
   const compareAll = async (reason: Reason | null = null): Promise<void> => {
+    isOutdated = false
     set({ reason })
     const { rows } = await held().startCompare(before !== undefined)
     await compareRest(rows)
@@ -286,6 +353,32 @@ export function createImportSession({
   const compare = (): Promise<void> =>
     act(['questions', 'compared'], async () => {
       if (state.questions?.isReady === true) await compareAll()
+    })
+
+  // --------------------------------------------------------------------------- what is not in the program
+  /** Not one at a time: what is typed is never dropped, and the Worker answers in their order. */
+  const sayOfOpens = async (change: (work: RemoteWork) => Promise<OpenView>): Promise<void> => {
+    if (state.phase !== 'opens') return
+    try {
+      const opens = await change(held())
+      if (now().phase === 'opens') set({ opens })
+    } catch {
+      // The file was closed under it.
+    }
+  }
+  const continueOpens = (): Promise<void> =>
+    act(['opens'], async () => {
+      const opens = await held().openView()
+      set({ opens, reason: null })
+      if (!opens.isReady) return
+      if (isOutdated) await compareAll()
+      else await compareRest(0)
+    })
+  const backToOpens = (): Promise<void> =>
+    act(['compared'], async () => {
+      if (state.opens === null) return
+      isOutdated = true
+      set({ phase: 'opens', reason: null, opens: await held().openView(), compared: null })
     })
 
   // --------------------------------------------------------------------------- the writing
@@ -466,6 +559,17 @@ export function createImportSession({
     answer: (question: number, choice: string) => ask((one) => one.answer(question, choice)),
     acceptMarked: () => ask((one) => one.acceptMarked()),
     compare,
+    sayOpen: (id: string, said: OpenSaid) => sayOfOpens((one) => one.sayOpen(id, said)),
+    chooseOpenCompany: (id: string, company: string) =>
+      sayOfOpens((one) => one.chooseOpenCompany(id, company)),
+    tickOpens: (path: string, isTicked: boolean) =>
+      sayOfOpens((one) => one.tickOpens(path, isTicked)),
+    fillOpens: (type: string, field: string, text: string) =>
+      sayOfOpens((one) => one.fillOpens(type, field, text)),
+    openRows: (path: string, part: OpenPart, from: number, count: number) =>
+      held().openRows(path, part, from, count),
+    continueOpens,
+    backToOpens,
     async fillRequired(path: string, text: string): Promise<boolean> {
       let isTaken = false
       await act(['compared'], async () => {

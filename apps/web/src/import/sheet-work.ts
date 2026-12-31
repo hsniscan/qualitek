@@ -1,6 +1,6 @@
 import { foldKey, IMPORT_LIMITS } from '@qualitek/engine/records'
 import type { ChunkResponse } from '../api/imports-client.ts'
-import type { CompareAnswer } from '../api/imports-schema.ts'
+import type { CompareAnswer, OpensAnswer } from '../api/imports-schema.ts'
 import { UNREAD, type PasteContext, type PastedColumn } from '../grid/paste/column.ts'
 import type { PastedRow } from '../grid/paste/headings.ts'
 import { keyPartsOf, type KeyPartsOf } from '../grid/paste/key-parts.ts'
@@ -8,7 +8,9 @@ import { columnsOf } from '../grid/paste/column.ts'
 import { askedOf, withChoice, withMarked, type Asked } from '../grid/paste/questions.ts'
 import { readPasted } from '../grid/paste/read-block.ts'
 import { changesOf, type SpotValue } from '../grid/write/cell-spot.ts'
+import type { Label } from '../grid/write/cell-rule.ts'
 import { visible, type CellValue as Value } from '../grid/write/read-cell.ts'
+import { labelText } from '../ui/show.ts'
 import type { ImportEntry, ImportTable } from './entry.ts'
 import { evidenceText, readFileCell, shownText, type FileCell, type FileCode } from './file-cell.ts'
 import {
@@ -33,6 +35,14 @@ import {
   type ImportMapping,
   type MappingReady,
 } from './mapping.ts'
+import {
+  OpenWork,
+  type NamedRow,
+  type OpenPart,
+  type OpenRowView,
+  type OpenSaid,
+  type OpenView,
+} from './open-work.ts'
 import type { openWorkbook, OpenWorkbook } from './read/client.ts'
 import type { CellValue, SheetInfo, SheetRow } from './read/contract.ts'
 import { importTargets, type ImportTarget } from './targets.ts'
@@ -156,8 +166,10 @@ export interface ComparedView {
   readonly refusals: readonly RefusedSum[]
   readonly required: readonly RequiredAsked[]
   readonly many: readonly ManyAsked[]
-  /** Records that will be written. */
+  /** Records that will be written, those of `openings` too. */
   readonly toWrite: number
+  /** What is opened first, as the file names it and the program does not have it. */
+  readonly openings: readonly { readonly label: Label; readonly count: number }[]
   /** The upload goes on in another window than it was begun in: what was unticked there is not known here. */
   readonly ticksLost: boolean
 }
@@ -201,6 +213,8 @@ export interface WrittenView {
    * its number, as in RowView.
    */
   readonly refused: readonly RefusedRow[]
+  /** Of these what is no row of the file but was opened for its rows; `opened`: by the upload as a whole. */
+  readonly besides: { readonly opened: number; readonly refused: number }
 }
 
 interface Question extends Omit<ManyAsked, 'count' | 'company' | 'chosen'> {
@@ -304,9 +318,8 @@ export class SheetWork {
   #toWrite: readonly number[] = []
   #at = 0
   #writing: readonly number[] = []
-  #written: { written: number; unchanged: number; refused: RefusedRow[] } = {
-    ...{ written: 0, unchanged: 0, refused: [] },
-  }
+  #written = { written: 0, unchanged: 0, refused: [] as RefusedRow[], refusedBesides: 0 }
+  #opens: OpenWork | null = null
 
   constructor(open: typeof openWorkbook) {
     this.#open = open
@@ -317,6 +330,7 @@ export class SheetWork {
     this.close()
     this.#setup = setup
     this.#targets = importTargets(setup.table, setup.entry)
+    this.#opens = new OpenWork(setup.entry, this.#targets)
     this.#book = await this.#open(file)
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))
     const hash = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -512,6 +526,7 @@ export class SheetWork {
     this.#askedOf.clear()
     this.#picked.clear()
     this.#toWrite = []
+    this.#opens?.forget()
   }
 
   /**
@@ -535,6 +550,7 @@ export class SheetWork {
     this.#picked.clear()
     this.#askedOf.clear()
     for (const { rows } of this.#questions.values()) rows.clear()
+    this.#opens?.restart()
     this.#sameNumbers()
     this.#queue = this.#answers.flatMap((answer, index) => (answer === undefined ? [index] : []))
     return { rows: this.#queue.length }
@@ -590,6 +606,7 @@ export class SheetWork {
     const { entry } = this.#context()
     const rows: string[] = []
     const sent: number[] = []
+    const opens = new Map<string, string>()
     let [bytes, values] = [FRAME_BYTES, 0]
     for (const index of this.#queue) {
       if (sent.length >= Math.min(most, MOST.records)) break
@@ -597,23 +614,99 @@ export class SheetWork {
       for (const { column, cell } of this.#cells(index)) {
         const { path } = column
         if (cell.kind === 'lookup') {
-          const id = this.#picked.get(index)?.get(path)
+          const id = this.#picked.get(index)?.get(path) ?? this.#opens?.idFor(index, path)
           cells[path] = id === undefined ? { ref: cell.text } : { value: id }
         } else if (cell.kind === 'value') cells[path] = { value: cell.value }
       }
       const row = JSON.stringify({ row: this.#data[index]?.number, as: null, cells })
-      const [size, count] = [encoder.encode(row).length + 1, Object.keys(cells).length]
+      const own = (this.#opens?.opensOf(index) ?? []).filter(({ id }) => !opens.has(id))
+      const size = [row, ...own.map(({ text }) => text)].reduce(
+        (sum, text) => sum + encoder.encode(text).length + 1,
+        0,
+      )
+      const count = Object.keys(cells).length
       if (sent.length > 0 && (bytes + size > MOST.bytes || values + count > MOST.values)) break
       bytes += size
       values += count
+      for (const { id, text } of own) opens.set(id, text)
       rows.push(row)
       sent.push(index)
     }
     if (sent.length === 0) return null
     this.#sent = sent
-    const head = JSON.stringify({ importId: entry.id, runId, opens: [], standIn: {} })
-    return { text: `${head.slice(0, -1)},"rows":[${rows.join(',')}]}`, rows: sent.length }
+    const head = JSON.stringify({ importId: entry.id, runId, standIn: {} })
+    const lists = `"opens":[${[...opens.values()].join(',')}],"rows":[${rows.join(',')}]`
+    return { text: `${head.slice(0, -1)},${lists}}`, rows: sent.length }
   }
+
+  // ------------------------------------------------------------------------- what is not in the program (open-work.ts)
+  /** Asked when every row has its answer. */
+  findOpens(): { readonly isNews: boolean } {
+    const isUsed = this.#opens?.isUsed === true
+    return (isUsed ? this.#opens?.collect(this.#namedRows()) : undefined) ?? { isNews: false }
+  }
+  *#namedRows(): Iterable<NamedRow> {
+    const day = this.#context().entry.open?.day ?? null
+    for (const [index, answer] of this.#answers.entries()) {
+      if (answer === undefined || answer.is === 'own') continue
+      if (answer.is === 'refused' && answer.code !== 'key_text' && answer.code !== 'required')
+        continue
+      const cells = this.#cells(index)
+      const on = cells.find(({ column }) => column.path === day)?.cell
+      yield {
+        ...{ index, number: this.#data[index]?.number ?? 0, links: answer.links },
+        texts: new Map(
+          cells.flatMap(({ column, cell }) =>
+            cell.kind === 'lookup' ? [[column.path, visible(cell.text)] as const] : [],
+          ),
+        ),
+        settled: new Set([
+          ...[...answer.many, ...answer.kept].map(({ path }) => path),
+          ...(answer.is === 'differs' ? answer.locked : []),
+        ]),
+        day: on?.kind === 'value' && typeof on.value === 'string' ? on.value : null,
+      }
+    }
+  }
+  /** The text of the next OpensRequest; null: all that is new was asked about. */
+  nextOpens(most: number): NextRequest | null {
+    const next = this.#opens?.nextRequest(most) ?? null
+    if (next === null) return null
+    const importId = JSON.stringify(this.#context().entry.id)
+    return { text: `{"importId":${importId},"opens":${next.text}}`, rows: next.rows }
+  }
+  opensTold(answer: OpensAnswer): void {
+    this.#opens?.told(answer)
+  }
+  openView(): OpenView {
+    return this.#opens?.view() ?? { types: [], others: [], isReady: true }
+  }
+  openRows(path: string, part: OpenPart, from: number, count: number): readonly OpenRowView[] {
+    return this.#opens?.list(path, part, from, count) ?? []
+  }
+  sayOpen(id: string, said: OpenSaid): OpenView {
+    this.#opens?.say(id, said)
+    return this.openView()
+  }
+  chooseOpenCompany(id: string, company: string): OpenView {
+    this.#opens?.chooseCompany(id, company)
+    return this.openView()
+  }
+  tickOpens(path: string, isTicked: boolean): OpenView {
+    this.#opens?.tickAll(path, isTicked)
+    return this.openView()
+  }
+  fillOpens(type: string, field: string, text: string): OpenView {
+    this.#opens?.fill(type, field, text)
+    return this.openView()
+  }
+  /** What was said of them goes into the comparison: so many rows are asked about once more. */
+  applyOpens(): { readonly rows: number } {
+    const rows = new Set(this.#opens?.apply() ?? [])
+    this.#again((_, index) => rows.has(index))
+    return { rows: rows.size }
+  }
+
   /** What the server said of the rows sent last. */
   compared(answers: readonly CompareAnswer[]): void {
     const isOwn = this.#sent.every((index, i) => answers[i]?.row === this.#data[index]?.number)
@@ -845,6 +938,7 @@ export class SheetWork {
       companies.add((answer.is === 'refused' ? answer.links[owner ?? ''] : answer.party) ?? '')
     })
     const asked = [...this.#questions.values()].filter(({ rows }) => rows.size > 0)
+    const openings = this.#opens?.counts() ?? []
     return {
       ...{ groups, since, left, refusals: sumsOf(refused) },
       many: asked.map(({ key, path, text, ids, rows, chosen, isUnsettled, of, companyText }) => ({
@@ -861,7 +955,11 @@ export class SheetWork {
           ? []
           : [{ path, count, given: this.#fills.get(path)?.text ?? null }]
       }),
-      toWrite: GROUPS.reduce((sum, group) => sum + groups[group].ticked, 0),
+      openings,
+      toWrite: [
+        ...GROUPS.map((group) => groups[group].ticked),
+        ...openings.map(({ count }) => count),
+      ].reduce((sum, count) => sum + count, 0),
       ticksLost: this.#areTicksLost,
     }
   }
@@ -1061,11 +1159,22 @@ export class SheetWork {
     )
     this.#at = 0
     this.#writing = []
-    this.#written = { written: 0, unchanged: 0, refused: [] }
-    return { rows: this.#toWrite.length }
+    this.#written = { written: 0, unchanged: 0, refused: [], refusedBesides: 0 }
+    return { rows: this.#toWrite.length + (this.#opens?.startWriting() ?? 0) }
   }
   /** The text of the next ChunkRequest: with no row, and the last one, when none is left. */
   nextChunk(person: string, planned: number, most: number): NextRequest {
+    const frame = (rows: readonly string[], isLast: boolean): NextRequest => {
+      const head = `"person":${JSON.stringify(person)},"planned":${String(planned)}`
+      return {
+        text: `{${head},"last":${String(isLast)},"rows":[${rows.join(',')}]}`,
+        rows: rows.length,
+      }
+    }
+    // What the rows name comes before them.
+    const first = this.#opens?.nextRows(most)
+    if (first !== undefined && first.rows.length > 0)
+      return frame(first.rows, first.isLast && this.#toWrite.length === 0)
     const rows: string[] = []
     let [bytes, values, at] = [FRAME_BYTES, 0, this.#at]
     while (at < this.#toWrite.length && rows.length < Math.min(most, MOST.records)) {
@@ -1079,11 +1188,21 @@ export class SheetWork {
       at += 1
     }
     this.#writing = this.#toWrite.slice(this.#at, at)
-    const [who, last] = [JSON.stringify(person), String(at >= this.#toWrite.length)]
-    const text = `{"person":${who},"planned":${String(planned)},"last":${last},"rows":[${rows.join(',')}]}`
-    return { text, rows: rows.length }
+    return frame(rows, at >= this.#toWrite.length)
   }
-  chunkWritten({ written, unchanged, refused }: ChunkResponse): WrittenView {
+  chunkWritten(answer: ChunkResponse): WrittenView {
+    const { written, unchanged, refused } = answer
+    const besides = this.#opens?.chunkWritten(answer) ?? null
+    const { locale } = this.#context().context
+    if (besides !== null) {
+      this.#written.written += written.length
+      this.#written.refusedBesides += besides.length
+      for (const { label, under, text, ...one } of besides) {
+        const key = [labelText(label, locale, ''), under, text]
+        this.#written.refused.push({ ...one, key })
+      }
+      return this.#writtenView()
+    }
     const byRow = new Map(this.#writing.map((index) => [this.#data[index]?.number, index]))
     this.#at += this.#writing.length
     this.#writing = []
@@ -1091,7 +1210,11 @@ export class SheetWork {
     this.#written.unchanged += unchanged.length
     for (const one of refused)
       this.#written.refused.push({ ...one, key: this.#keyOf(byRow.get(one.row) ?? -1) })
-    return this.#written
+    return this.#writtenView()
+  }
+  #writtenView(): WrittenView {
+    const { refusedBesides, ...told } = this.#written
+    return { ...told, besides: { opened: this.#opens?.written ?? 0, refused: refusedBesides } }
   }
 
   #request(index: number): { readonly row: object; readonly count: number } {

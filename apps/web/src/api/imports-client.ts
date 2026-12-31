@@ -4,10 +4,12 @@ import {
   chunkSchema,
   compareSchema,
   importRunSchema,
+  opensSchema,
   undoCheckSchema,
   undoSchema,
   type CompareAnswer,
   type ImportRunView,
+  type OpensAnswer,
 } from './imports-schema.ts'
 import { LONG_REQUEST_TIMEOUT_MS } from './records-client.ts'
 import type { z } from 'zod/mini'
@@ -57,12 +59,21 @@ export interface ImportsClient {
     text: string,
     signal?: AbortSignal,
   ): Promise<ApiResult<{ readonly rows: readonly CompareAnswer[] }>>
+  /** What a file names and is not there, before it is opened. `text`: an OpensRequest. Only reads. */
+  opens(
+    projectId: string,
+    type: string,
+    text: string,
+    signal?: AbortSignal,
+  ): Promise<ApiResult<OpensAnswer>>
 }
 
 export function createImportsClient(api: ApiClient): ImportsClient {
   const project = (id: string): string => `/api/projects/${encodeURIComponent(id)}`
   const of = (projectId: string, runId: string): string =>
     `${project(projectId)}/imports/${encodeURIComponent(runId)}`
+  const ofType = (projectId: string, type: string): string =>
+    `${project(projectId)}/records/${encodeURIComponent(type)}/import`
   const long = { timeoutMs: LONG_REQUEST_TIMEOUT_MS }
   return {
     openRun: (projectId, runId, asked) =>
@@ -83,12 +94,14 @@ export function createImportsClient(api: ApiClient): ImportsClient {
     undoPart: (projectId, runId, asked) =>
       api.request('POST', `${of(projectId, runId)}/undo`, undoSchema, asked, long),
     compare: (projectId, type, raw, signal) =>
-      api.request(
-        'POST',
-        `${project(projectId)}/records/${encodeURIComponent(type)}/import/compare`,
-        compareSchema,
-        undefined,
-        { ...long, raw, ...(signal === undefined ? {} : { signal }) },
-      ),
+      api.request('POST', `${ofType(projectId, type)}/compare`, compareSchema, undefined, {
+        ...{ ...long, raw },
+        ...(signal === undefined ? {} : { signal }),
+      }),
+    opens: (projectId, type, raw, signal) =>
+      api.request('POST', `${ofType(projectId, type)}/opens`, opensSchema, undefined, {
+        ...{ ...long, raw },
+        ...(signal === undefined ? {} : { signal }),
+      }),
   }
 }
