@@ -12,6 +12,7 @@ import { OPEN_ID, type ReaderReply, type ReaderRequest } from './protocol.ts'
 export interface ReaderWorker {
   onmessage: ((event: MessageEvent<ReaderReply>) => void) | null
   onerror: ((event: ErrorEvent) => void) | null
+  onmessageerror: ((event: MessageEvent) => void) | null
   postMessage: (request: ReaderRequest) => void
   terminate: () => void
 }
@@ -27,6 +28,9 @@ interface Waiting {
   readonly reply: (reply: ReaderReply) => void
   readonly fail: (reason: unknown) => void
 }
+
+/** The Worker answers many times a second; after this long without a word it is taken for dead. */
+const SILENCE_MS = 60_000
 
 const startWorker = (): ReaderWorker =>
   new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
@@ -64,9 +68,11 @@ export async function openWorkbook(
   worker.onmessage = ({ data }) => {
     waiting.get(data.type === 'opened' ? OPEN_ID : data.id)?.reply(data)
   }
-  worker.onerror = () => {
+  const broken = (): void => {
     endWith(new ReadRefusal('reader_failed'))
   }
+  worker.onerror = broken
+  worker.onmessageerror = broken
 
   /** Sends a request and waits for the reply that ends it. */
   const ask = <T>(
@@ -78,14 +84,20 @@ export async function openWorkbook(
       reply: ReaderReply,
       done: (result: T) => void,
       fail: (reason: unknown) => void,
-    ) => void,
+    ) => void | Promise<void>,
   ): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       const abort = (): void => {
         onAbort(signal?.reason)
         fail(signal?.reason)
       }
+      let silence: ReturnType<typeof setTimeout> | undefined
+      const listen = (): void => {
+        clearTimeout(silence)
+        silence = setTimeout(broken, SILENCE_MS)
+      }
       const settle = (): void => {
+        clearTimeout(silence)
         waiting.delete(id)
         signal?.removeEventListener('abort', abort)
       }
@@ -101,12 +113,20 @@ export async function openWorkbook(
       waiting.set(id, {
         fail,
         reply: (reply) => {
-          if (reply.type === 'refused') fail(new ReadRefusal(reply.code))
-          else onReply(reply, done, fail)
+          clearTimeout(silence)
+          if (reply.type === 'refused') {
+            fail(new ReadRefusal(reply.code))
+            return
+          }
+          // While the receiver is busy, it is the Worker that waits.
+          void Promise.resolve(onReply(reply, done, fail)).then(() => {
+            if (waiting.has(id)) listen()
+          })
         },
       })
       signal?.addEventListener('abort', abort)
       worker.postMessage(request)
+      listen()
     })
 
   let sheets: readonly SheetInfo[]
@@ -136,7 +156,7 @@ export async function openWorkbook(
       if (reply.type === 'progress') onProgress?.(reply.progress)
       else if (reply.type === 'end') done(reply.end)
       else if (reply.type === 'rows') {
-        void (async () => {
+        return (async () => {
           try {
             await onRows(reply.rows)
           } catch (error) {
@@ -147,6 +167,7 @@ export async function openWorkbook(
           if (waiting.has(id)) worker.postMessage({ type: 'more', id })
         })()
       }
+      return undefined
     })
   }
   return { sheets, read, close }

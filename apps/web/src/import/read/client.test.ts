@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openWorkbook, type ReaderWorker } from './client.ts'
 import type { ReadProgress } from './contract.ts'
 import { IMPORT_LIMITS } from './limits.ts'
@@ -32,6 +32,7 @@ function testWorker(serve: (port: ReaderPort) => void = serveReader): TestWorker
     requests,
     onmessage: null,
     onerror: null,
+    onmessageerror: null,
     postMessage: (request) => {
       requests.push(request)
       const data = structuredClone(request)
@@ -129,5 +130,50 @@ describe('the reader behind a Worker', () => {
     const opening = openWorkbook(xlsx(), { createWorker: () => silent })
     silent.onerror?.({} as ErrorEvent)
     await expect(opening).rejects.toMatchObject({ code: 'reader_failed' })
+
+    const garbled = testWorker(() => undefined)
+    const other = openWorkbook(xlsx(), { createWorker: () => garbled })
+    garbled.onmessageerror?.({} as MessageEvent)
+    await expect(other).rejects.toMatchObject({ code: 'reader_failed' })
+  })
+
+  describe('when the Worker says nothing', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+    const code = (error: unknown): unknown => (error as { code?: unknown }).code
+
+    it('refuses the opening after a minute, not before', async () => {
+      const silent = testWorker(() => undefined)
+      const opening = openWorkbook(xlsx(), { createWorker: () => silent }).catch(code)
+      await vi.advanceTimersByTimeAsync(59_000)
+      expect(silent.terminate).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(await opening).toBe('reader_failed')
+      expect(silent.terminate).toHaveBeenCalledTimes(1)
+    })
+
+    it('refuses the reading too, but gives the receiver all the time it needs', async () => {
+      const worker = testWorker((port) => {
+        port.onmessage = ({ data }) => {
+          if (data.type === 'open') port.postMessage({ type: 'opened', sheets: [] })
+          else if (data.type === 'read') port.postMessage({ type: 'rows', id: data.id, rows: [] })
+        }
+      })
+      const opening = openWorkbook(xlsx(), { createWorker: () => worker })
+      await vi.advanceTimersByTimeAsync(10)
+      const book = await opening
+      const slow = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300_000))
+      const reading = book.read(0, slow).catch(code)
+      await vi.advanceTimersByTimeAsync(301_000)
+      expect(worker.requests.at(-1)?.type).toBe('more')
+      expect(worker.terminate).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(await reading).toBe('reader_failed')
+      expect(vi.getTimerCount()).toBe(0)
+    })
   })
 })
