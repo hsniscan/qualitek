@@ -901,7 +901,7 @@ Kod: `apps/web/src/grid/write/`. Hiçbir ekran henüz çağırmaz.
 
 **Kararın sustuğu yerde seçilenler**
 
-- **Bekleyen, sütunla değil yerle tutulur** (`field`, `item`, `slot`): aynı alan iki tabloda iki ayrı sütun adı taşıyabilir.
+- **Bekleyen, sütunla değil yerle tutulur** (`field`, `item`, `slot`): aynı alan iki tabloda iki ayrı sütun adı taşıyabilir. Yerli bağda istek yerin yazıldığı andaki adını da taşır ve sunucu adı değişmiş yere yazmaz (karar 0031, 6b-5, "Bekleyen yazma").
 - **Her tablonun kendi satırı vardır.** Aynı kayıt iki tabloda ayrı sütunlarla ve ayrı zamanda okunur; karşılaştırma, yazılan tablonun gösterdiği satırla yapılır. Bir tabloda yazılan, öteki tablonun daha eski satırına da işlenir: yoksa kaydedilen değer orada kaybolmuş görünürdü. Kapalı ya da orada olmayan alan geçmez.
 - **"Değişmedi" yalnız kesin bilinince denir.** Hücrede ne durduğu bilinmiyorsa (sonucu bilinmeyen yazma, reddedilen değeri gösteren açık kutu, sonucu bilinmeyen kayıt açma) eski değerin aynısı da sunucuya gider. Kaybolan cevaptan sonra gelen 403 ve 404 da "yazılmadı" demek değildir.
 - **"Yeniden dene" yazmayı sıranın sonuna alır** ve "benimki yazılsın" ile birlikte saatini yeniler: dünkü soruya bugün verilen cevap "dünden kalan" sayılmaz.

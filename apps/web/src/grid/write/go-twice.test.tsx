@@ -8,7 +8,7 @@ import { all, cellAt, click, press, query, scrollBy, setupGrid, text } from '../
 import { NOTHING_TYPED } from '../typing.ts'
 import type { EditStart } from '../writing.ts'
 import { CellEditor } from './CellEditor.tsx'
-import { openGroups } from './test-groups.tsx'
+import { guardAt, openGroups } from './test-groups.tsx'
 import {
   add,
   at as newAt,
@@ -239,8 +239,8 @@ describe('"Hücreye git", pressed twice', () => {
     press('Enter')
     await settle()
     expect(changes(woods)).toEqual([
-      ['tree-2', { guards: { set: [{ slot: 0, id: 'g14' }] } }],
-      ['tree-3', { guards: { set: [{ slot: 0, id: 'g15' }] } }],
+      ['tree-2', { guards: { set: [guardAt(0, 'g14')] } }],
+      ['tree-3', { guards: { set: [guardAt(0, 'g15')] } }],
     ])
   })
 

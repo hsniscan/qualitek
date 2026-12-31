@@ -1,6 +1,16 @@
+import { isRenamed } from '@qualitek/engine/records'
 import type { Label } from '../types.ts'
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
-import { groundsIn, isDraft, isOpenDraft, isSuspended, unknownIn } from './drafts.ts'
+import {
+  folded,
+  groundsIn,
+  isDraft,
+  isOpenDraft,
+  isSuspended,
+  unknownIn,
+  type Draft,
+} from './drafts.ts'
+import { placesSent } from './gone-cells.ts'
 import { isLookup, isWhole, listed } from './pending-fate.ts'
 import { fresh, type Pending, type PendingCell, type Queue, type Trouble } from './pending.ts'
 import type { RefusalCode } from './refusal-text.ts'
@@ -12,8 +22,11 @@ import type { WriteView } from './write-state.ts'
 // was typed; otherwise the person is asked. Of any other column a new name means the same column. Plain data and
 // functions.
 
-/** By the type of the records and the spot: what the places are called, as a table or a card has said it last. */
-export type PlaceNames = ReadonlyMap<string, Label>
+/**
+ * By the type of the records and the spot: what the places are called, as a table or a card has said it last. Null: the
+ * server has said that it is something else by now, and nobody here has read what.
+ */
+export type PlaceNames = ReadonlyMap<string, Label | null>
 const keyOf = (type: string, spot: CellSpot): string => `${type} ${spotKey(spot)}`
 
 export const withNamesOf = (
@@ -23,15 +36,10 @@ export const withNamesOf = (
   Object.keys(own).length === 0
     ? names
     : new Map([
-        ...names,
+        // A place this one does not have is asked of the server again: it may be gone.
+        ...[...names].filter(([key, name]) => name !== null || !key.startsWith(`${type} `)),
         ...Object.entries(own).map(([key, name]) => [`${type} ${key}`, name] as const),
       ])
-
-/** In no language alike: whoever changes theirs is not to be asked. Nothing in common: nobody can say. */
-const isOther = (then: Label, now: Label): boolean => {
-  const both = Object.keys(then).filter((one) => now[one] !== undefined)
-  return both.length === 0 || both.some((one) => then[one] !== now[one])
-}
 
 /** What the place is called now, where that is not what it was called when this was typed. */
 export function renamedTo(
@@ -41,8 +49,14 @@ export function renamedTo(
 ): Label | undefined {
   if (type === undefined || spot.slot === undefined || heading === undefined) return undefined
   const now = names.get(keyOf(type, spot))
-  return now !== undefined && isOther(heading, now) ? now : undefined
+  return now && isRenamed(heading, now) ? now : undefined
 }
+/** One of its places is called something nobody here has read yet: there is nothing to agree to. */
+export const isUnread = (
+  names: PlaceNames,
+  type: string | undefined,
+  { cells }: Pick<Pending, 'cells'>,
+): boolean => type !== undefined && cells.some(({ spot }) => names.get(keyOf(type, spot)) === null)
 
 const CODE = 'place_renamed'
 const ASKED: Trouble = { code: CODE, asks: 'place' }
@@ -76,11 +90,69 @@ export function agreedToPlaces(
 ): Queue {
   const one = queue.find((other) => other.id === id)
   if (one === undefined || !isAsked(one) || !isWhole(one)) return queue
+  if (isUnread(names, typeOf(one.view), one)) return queue
   const cells = one.cells.map((cell) => {
     const heading = renamedTo(names, typeOf(one.view), cell)
     return heading === undefined ? cell : { ...cell, heading }
   })
   return swapped(queue, one, [{ ...goingAgain({ ...one, cells }), at: now }])
+}
+
+/** They stand beside the row like any cell that is wrong. What is under another text is not sent, and asked later. */
+function cameOff(
+  queue: Queue,
+  one: Draft,
+  isMoved: (cell: PendingCell) => boolean,
+): { readonly queue: Queue; readonly asked: readonly Pending[] } {
+  const unknown = unknownIn(queue, one)
+  const apart = one.cells.filter(
+    (cell) =>
+      isMoved(cell) &&
+      plainOf(cell.value) !== '' &&
+      !unknown.has(spotKey(cell.spot)) &&
+      !isSuspended(queue, one, cell),
+  )
+  if (apart.length === 0) return { queue, asked: [] }
+  const { record, view, at } = one
+  const asked = apart.map((cell): Pending => ({
+    ...{ ...fresh, id: `${one.id} ${spotKey(cell.spot)}`, kind: 'update', phase: 'listed' },
+    ...{ record, view, at, version: null, trouble: ASKED },
+    near: groundsIn(one.cells, cell.spot),
+    cells: [{ ...cell, bases: [''] }],
+  }))
+  const row = { ...one, cells: one.cells.filter((cell) => !apart.includes(cell)) }
+  return { queue: [...swapped(queue, one, [row]), ...asked], asked }
+}
+
+export interface ToldOfPlaces {
+  readonly queue: Queue
+  readonly names: PlaceNames
+  readonly apart: readonly Pending[]
+}
+/**
+ * The server has refused `one` because places in it have another name since it was typed (`place_renamed`), and has
+ * written nothing: that is the same question, though the name may not be known here before the table is read again. Null:
+ * it was refused for something else.
+ */
+export function toldOfPlaces(
+  given: Queue,
+  one: Pending,
+  { fields = [] }: Trouble,
+  { names, typeOf }: PlacesKnown,
+): ToldOfPlaces | null {
+  const cells = fields.flatMap(({ code, path, index = -1 }) =>
+    code === CODE ? (placesSent(one, path)[index] ?? []) : [],
+  )
+  const type = typeOf(one.view)
+  if (cells.length === 0 || type === undefined) return null
+  const unread = cells.filter((cell) => renamedTo(names, type, cell) === undefined)
+  const next = new Map([...names, ...unread.map(({ spot }) => [keyOf(type, spot), null] as const)])
+  if (!isDraft(one)) return { queue: listed(given, one, ASKED), names: next, apart: [] }
+  // The row goes once more with all the rest, by itself.
+  const draft = { ...one.draft, wasLeft: true } as const
+  const row: Draft = { ...one, ...fresh, draft, phase: 'draft' }
+  const { queue, asked } = cameOff(swapped(given, one, [row]), row, (cell) => cells.includes(cell))
+  return { queue: folded(queue), names: next, apart: asked }
 }
 
 export interface AskedOfPlaces {
@@ -106,28 +178,12 @@ export function askedOfPlaces(
       cell.isPreset !== true &&
       renamedTo(names, typeOf(one.view), cell) !== undefined
     if (isAsked(one)) {
-      if (!one.cells.some(isMoved)) queue = swapped(queue, one, [goingAgain(one)])
+      if (!one.cells.some(isMoved) && !isUnread(names, typeOf(one.view), one))
+        queue = swapped(queue, one, [goingAgain(one)])
     } else if (isOpenDraft(one)) {
-      // They stand beside the row like any cell that is wrong. What is under another text is not sent, and asked later.
-      const unknown = unknownIn(queue, one)
-      const apart = one.cells.filter(
-        (cell) =>
-          isMoved(cell) &&
-          plainOf(cell.value) !== '' &&
-          !unknown.has(spotKey(cell.spot)) &&
-          !isSuspended(queue, one, cell),
-      )
-      if (apart.length === 0) continue
-      const { record, view, at } = one
-      const asked = apart.map((cell): Pending => ({
-        ...{ ...fresh, id: `${id} ${spotKey(cell.spot)}`, kind: 'update', phase: 'listed' },
-        ...{ record, view, at, version: null, trouble: ASKED },
-        near: groundsIn(one.cells, cell.spot),
-        cells: [{ ...cell, bases: [''] }],
-      }))
-      const row = { ...one, cells: one.cells.filter((cell) => !apart.includes(cell)) }
-      queue = [...swapped(queue, one, [row]), ...asked]
-      beside = [...beside, ...asked]
+      const off = cameOff(queue, one, isMoved)
+      queue = off.queue
+      beside = [...beside, ...off.asked]
     } else if (one.cells.some(isMoved) && !inFlight.has(id)) {
       // Of a row that may be there already nothing is taken out: all of it is asked, at the cells.
       const fields = one.cells.filter(isMoved).map(({ spot: { field, slot } }) => ({

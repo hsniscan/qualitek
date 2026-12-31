@@ -6,6 +6,7 @@ import type { JsonValue } from '@qualitek/definition'
 import type { Condition } from './condition.ts'
 import type { FieldCode } from './errors.ts'
 import type { Fill } from './fills.ts'
+import type { PlaceText } from './place-text.ts'
 
 interface FieldBase {
   /** As in a role's field list. */
@@ -128,6 +129,8 @@ export interface LinkField extends FieldBase {
   readonly max: number | null
   /** Numbered places, 0 to max - 1; an empty one stays where it is. */
   readonly slots: boolean
+  /** What each place is called, in every language (`placeNames`); empty without places. */
+  readonly places: readonly PlaceText[]
   readonly through: PartFields
 }
 

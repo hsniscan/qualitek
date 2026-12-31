@@ -37,7 +37,10 @@ export const isApart = ({ kind, phase, trouble, cells }: Pending): boolean =>
   cells.every(({ spot }) => isGoneFrom({ trouble }, spot))
 
 /** Places of the field in the order the request has them (`ask`, write-store.ts): the answer counts in that. */
-const placesSent = ({ kind, cells }: Pending, field: string): readonly PendingCell[] =>
+export const placesSent = (
+  { kind, cells }: Pick<Pending, 'kind' | 'cells'>,
+  field: string,
+): readonly PendingCell[] =>
   cells.filter(
     ({ spot, value = null, isFixed, isPreset }) =>
       spot.field === field &&

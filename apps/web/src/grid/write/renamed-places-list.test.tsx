@@ -52,7 +52,13 @@ describe('a place that has another name now', () => {
     pressIn(0, 'Yine de kaydet')
     await settle()
     expect(woods.sent.map(({ changes }) => changes)).toEqual([
-      { guards: { set: [{ slot: 0, id: 'g14' }] } },
+      {
+        guards: {
+          set: [
+            { slot: 0, id: 'g14', name: expect.objectContaining({ tr: 'Gece bekçisi' }) as object },
+          ],
+        },
+      },
     ])
   })
 

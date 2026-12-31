@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { all, cellAt, click, hand, press, setupGrid, text } from '../test-support.tsx'
-import { openGroups, type Grouped } from './test-groups.tsx'
+import { guardAt, openGroups, type Grouped } from './test-groups.tsx'
 import {
   box,
   placeOf,
@@ -96,8 +96,8 @@ describe('a number that is typed', () => {
     press('Escape')
     await settle()
     expect(changes(woods)).toEqual([
-      { guards: { set: [{ slot: 0, id: 'g14' }] } },
-      { guards: { set: [{ slot: 1, id: 'g15' }] } },
+      { guards: { set: [guardAt(0, 'g14')] } },
+      { guards: { set: [guardAt(1, 'g15')] } },
     ])
     expect([at(2, '1. bekçi').textContent, at(2, '2. bekçi').textContent]).toEqual([
       ...['K-014', 'K-015'],
@@ -124,7 +124,7 @@ describe('a number that is typed', () => {
     press('Enter')
     press('Escape')
     await settle()
-    expect(changes(woods)).toEqual([{ guards: { set: [{ slot: 0, id: 'g9b' }] } }])
+    expect(changes(woods)).toEqual([{ guards: { set: [guardAt(0, 'g9b')] } }])
     // The next time the same one stands first.
     click(at(4, '1. bekçi'))
     type('K-9')
@@ -149,7 +149,7 @@ describe('a number that is typed', () => {
     press('ArrowLeft')
     press('Delete')
     await settle()
-    expect(changes(woods).at(-1)).toEqual({ guards: { set: [{ slot: 0, id: null }] } })
+    expect(changes(woods).at(-1)).toEqual({ guards: { set: [guardAt(0, null)] } })
     click(at(2, 'Bölge'))
     press('Delete')
     expect(text('.write-hint')).toBe('Bu hücre boş bırakılamaz.')
@@ -215,7 +215,7 @@ describe('a text that the server does not read', () => {
       expect(woods.asked.names.flatMap(({ resolve }) => resolve.map((one) => one.text))).toEqual([
         'K-015',
       ])
-      expect(changes(woods)).toEqual([{ guards: { set: [{ slot: 1, id: 'g15' }] } }])
+      expect(changes(woods)).toEqual([{ guards: { set: [guardAt(1, 'g15')] } }])
       expect(lines()).toHaveLength(1)
       expect(lines()[0]?.textContent).toContain('bu numarada kayıt yok ya da size açık değil.')
     },
@@ -290,7 +290,7 @@ describe('one that was chosen from the list', () => {
     expect(said()).toEqual(['K-015', 'K-015 yazılsın'])
     pressIn(lines()[0], 'K-015 yazılsın')
     await settle()
-    expect(changes(woods).at(-1)).toEqual({ guards: { set: [{ slot: 0, id: 'g15' }] } })
+    expect(changes(woods).at(-1)).toEqual({ guards: { set: [guardAt(0, 'g15')] } })
   })
 })
 
@@ -342,7 +342,7 @@ describe('the list', () => {
     await settle()
     // Nobody is asked whom a chosen one means.
     expect(woods.asked.names).toHaveLength(0)
-    expect(changes(woods)).toEqual([{ guards: { set: [{ slot: 0, id: 'g14' }] } }])
+    expect(changes(woods)).toEqual([{ guards: { set: [guardAt(0, 'g14')] } }])
   })
 
   /** 'K' has its list, and the one of what is typed after it is on its way. */
@@ -365,7 +365,7 @@ describe('the list', () => {
   }
 
   it.each([
-    ['1. bekçi', 'K-0', '15', { guards: { set: [{ slot: 0, id: 'g15' }] } }],
+    ['1. bekçi', 'K-0', '15', { guards: { set: [guardAt(0, 'g15')] } }],
     ['Sahibi', 'Orman', ' A', { owner: 'o1' }],
     ['Tabelalar', 'T', '-3', { signs: { add: [{ id: 's3' }], remove: [] } }],
   ])(
@@ -434,7 +434,7 @@ describe('the list', () => {
     await pause()
     click(document.querySelectorAll('.cell-list li')[1] ?? document.body)
     expect(at(2, '1. bekçi').textContent).toBe('K-015')
-    expect(changes(woods)).toEqual([{ guards: { set: [{ slot: 0, id: 'g15' }] } }])
+    expect(changes(woods)).toEqual([{ guards: { set: [guardAt(0, 'g15')] } }])
   })
 })
 

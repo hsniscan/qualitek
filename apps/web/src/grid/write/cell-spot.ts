@@ -1,3 +1,4 @@
+import type { Label } from '../types.ts'
 import type { GivenSpot } from './given.ts'
 import type { CellValue } from './read-cell.ts'
 
@@ -206,6 +207,8 @@ export interface SpotValue {
   readonly value: CellValue | null
   /** Of a cell with several links in a record that is there. */
   readonly edit?: LinkEdit | undefined
+  /** Of a place: what it was called when this was typed. The server writes nothing under another name. */
+  readonly heading?: Label | undefined
 }
 
 export const idsOf = (value: CellValue | null): readonly string[] =>
@@ -233,7 +236,8 @@ export const changesOf = (cells: readonly SpotValue[]): Values =>
     if (slot === undefined) return { ...all, [field]: written(cell) }
     const set = own(own(all, field), 'set')
     const others: readonly unknown[] = Array.isArray(set) ? set : []
-    return { ...all, [field]: { set: [...others, { slot, id: cell.value }] } }
+    const name = cell.heading === undefined ? {} : { name: cell.heading }
+    return { ...all, [field]: { set: [...others, { slot, id: cell.value, ...name }] } }
   }, {})
 
 /** Whether two spots have a meaning together: a material and its heat number, on the same side of a weld. */

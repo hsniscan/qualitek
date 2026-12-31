@@ -250,6 +250,52 @@ describe('links in numbered places', () => {
     expect(wrongInNew('places', set(at(2, 1), at(2, null)))).toEqual(['places[#1]: duplicate'])
   })
 
+  /** K87: the number of a place stays when somebody gives it another name. */
+  it('is refused under a name the place does not have any more, filled or emptied', () => {
+    const named = (slot: number, n: number | null, name: unknown): object => ({
+      ...at(slot, n),
+      name,
+    })
+    const second = { tr: 'x 2', en: 'x 2' }
+    for (const n of [1, null]) {
+      expect(wrongInNew('places', set(named(1, n, second)))).toEqual([])
+      // whoever says one language has only that one compared
+      expect(wrongInNew('places', set(named(1, n, { tr: 'x 2' })))).toEqual([])
+      expect(wrongInNew('places', set(named(1, n, { tr: 'x 2', de: 'y' })))).toEqual([])
+      for (const other of [{ tr: 'x 2', en: 'x 1' }, { tr: 'x 1' }, { de: 'x 2' }, {}])
+        expect(wrongInNew('places', set(at(0, 1), named(1, n, other)))).toEqual([
+          'places[#1]: place_renamed',
+        ])
+    }
+    for (const other of ['x 2', null, ['x 2'], { tr: 2 }])
+      expect(wrongInNew('places', set(named(1, 1, other)))).toEqual(['places[#0]: link_malformed'])
+    // what else is wrong is told with it, and a place that is gone has no name to compare
+    expect(wrongInNew('places', set(named(1, 1, {}), named(4, 1, {}), at(0, 1)))).toEqual([
+      'places[#0]: place_renamed',
+      'places[#1]: slot_out_of_range',
+    ])
+    expect(told(create({ code: 1, places: set(named(1, 1, {})) }))).toEqual([
+      'code: wrong_type',
+      'places[#0]: place_renamed',
+    ])
+    expect(told(update({ places: set(named(1, 1, {})) }, now))).toEqual([
+      'places[#0]: place_renamed',
+    ])
+  })
+
+  it('nothing is said of the name to whoever does not see the field', () => {
+    const [closed, none] = ['places', 'no_such'].map((field) =>
+      told(
+        create(
+          { [field]: set({ ...at(1, 1), name: { tr: 'y' } }) },
+          { sees: (path) => path !== 'places' },
+        ),
+      ),
+    )
+    expect(closed).toEqual(['places: unknown_field'])
+    expect(none).toEqual(['no_such: unknown_field'])
+  })
+
   it.each([
     ['a list of the others', { replace: [link(1)] }],
     ['adding', { add: [link(1)] }],

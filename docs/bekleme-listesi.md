@@ -181,3 +181,4 @@
 | Kalkan yerin ötesinden okunan arşivli sütun, yer yeniden eklenmeden geri getirilemez | 6b-5 A'nın denetimi, 31 Aralık 2026 (karar 0031): hazır pakette yok, ekrandan eklenemez, veri kaybolmaz |
 | Grubun bir alanını yazamayan yönetici, gruba eklediği yeni alanı dış role "yazar" olarak açamaz, yalnız "görür" verebilir | 6b-5 A'nın denetimi, 31 Aralık 2026 (karar 0031): fazla sıkılık, yetki açığı değil |
 | Arşivdeki sütun komşusunu yer numarasıyla hatırlar: o yer kalkıp aynı numarayla başka adla eklenirse geri gelen sütun yeni yerin yanına döner; yalnız sıra etkilenir | 6b-5 B'nin denetimi, 31 Aralık 2026 (karar 0031) |
+| Geri almanın cevabı kaybolur ve o arada yerin adı değişirse aynı geri alma yeniden gider; değer numarasındaki yere döner, ad sorulmaz | 6b-5 C1, 31 Aralık 2026 (karar 0031): iki kez uygulanmaz, geçmiş doğru kalır |

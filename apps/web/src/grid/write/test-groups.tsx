@@ -31,6 +31,12 @@ export const GROUPS: GridView = {
   ],
 }
 
+/** As a request has it: with what the place is called in the table. */
+export const guardAt = (slot: number, id: string | null): object => ({
+  ...{ slot, id },
+  name: GROUPS.columns.find(({ path }) => path === `guards[${String(slot)}]`)?.name,
+})
+
 /** The same with rows that are typed under it. */
 export const PLANTING: GridView = {
   ...GROUPS,

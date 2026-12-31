@@ -303,6 +303,64 @@ describe('the places are changed', () => {
     expect(await recordsOf(place)).toBe(records)
   })
 
+  /** K87: two places change names, and whoever has not read the table again writes under the old one. */
+  it('a value typed under the name a place had is refused, and written under the one it has', async () => {
+    const { place, own, crew: people, write, welder } = await working()
+    const [k1, k2] = [await welder('K-001'), await welder('K-002')]
+    const weld = await newWeld(write, people.us)
+    const send = (version: number, set: readonly object[], requestId: string): Promise<Answer> =>
+      ask(app, people.builder, place.projectId, `/records/weld/${weld}/update`, {
+        ...{ requestId, person: people.builder.user.id, version, changes: { [FIELD]: { set } } },
+      })
+    // the name goes as the table has told it
+    const table = JSON.stringify(
+      dataIn(await ask(app, people.builder, place.projectId, `/views/${LOG}`)),
+    )
+    const [{ path, name: root }] = [
+      ...(JSON.parse(table) as { columns: { path: string; name: object }[] }).columns,
+    ].filter((column) => column.path === 'welders[0]') as [{ path: string; name: object }]
+    expect(path).toBe('welders[0]')
+    expect(root).toEqual(NAMES[0])
+    const first = randomUUID()
+    const sent = [{ slot: 0, id: k1, name: root }]
+    dataIn(await send(1, sent, first))
+    await own.place(FIELD, {
+      names: [
+        { place: 0, group: 'Cap' },
+        { place: 2, group: 'Root' },
+      ],
+    })
+    const records = await recordsOf(place)
+    // what was written before has not become another one by that
+    expect(dataIn(await send(1, sent, first))).toMatchObject({ replayed: true })
+    const again = randomUUID()
+    for (const id of [k2, null]) {
+      const late = await send(
+        2,
+        [
+          { slot: 1, id },
+          { ...sent[0], id },
+        ],
+        again,
+      )
+      expect([late[0], codeIn(late), detailsIn(late)]).toEqual([
+        ...[400, '400 validation_failed'],
+        { fields: [{ path: FIELD, index: 1, code: 'place_renamed' }] },
+      ])
+    }
+    const values = { weld_no: 'W-9', welders: { set: sent } }
+    expect(JSON.stringify(await write.create('weld', values).catch(String))).toMatch(
+      /place_renamed/u,
+    )
+    expect(await recordsOf(place)).toBe(records)
+    // the person has agreed to the new name: once, also when the answer is lost
+    const agreed = [{ slot: 0, id: k2, name: NAMES[2] }]
+    dataIn(await send(2, agreed, again))
+    expect(dataIn(await send(2, agreed, again))).toMatchObject({ replayed: true })
+    const now = dataIn(await send(3, [{ slot: 0, id: k2 }], randomUUID()))
+    expect(now).toMatchObject({ record: { version: 3 }, operationId: null })
+  })
+
   /** K74: the database cannot tell names that move from others; the person is told of each. */
   it('names that move along the list are told one by one, and what else moves', async () => {
     const { own, crew: people, write, welder, put } = await working()

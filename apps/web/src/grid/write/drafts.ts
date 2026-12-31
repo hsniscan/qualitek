@@ -2,7 +2,7 @@ import { foldKey } from '@qualitek/engine/records'
 import { plainOf, spotKey, type CellSpot } from './cell-spot.ts'
 import { foundBeside } from './found-beside.ts'
 import { givenTo, givesClosed } from './given.ts'
-import { isApart } from './gone-cells.ts'
+import { isApart, placesSent } from './gone-cells.ts'
 import { besideOf, groundsOf } from './lookup.ts'
 import {
   fresh,
@@ -415,20 +415,23 @@ export function typedCells(queue: Queue, one: Pending): number {
 
 /** Which of its cells an answer was about; of one that names none the number. */
 export function troubledCells(
-  { trouble, cells, draft }: Draft,
+  one: Draft,
   spots: readonly CellSpot[],
 ): readonly { readonly spot: CellSpot; readonly trouble: Trouble }[] {
+  const { trouble, cells, draft } = one
   if (trouble === null) return []
   const number = draft.number ?? cells[0]?.spot ?? draft.needs[0]
   const whole = number === undefined ? [] : [{ spot: number, trouble }]
   if (trouble.code === 'key_taken') return whole
   const known = [...cells.map(({ spot }) => spot), ...spots]
   const found = (trouble.fields ?? []).flatMap(({ path, item, index, code }) => {
+    // Of a place the answer counts in what was sent, and says no number.
+    const slot = index === undefined ? undefined : placesSent(one, path)[index]?.spot.slot
     const spot = known.find(
-      (one) =>
-        one.field === path &&
-        (item === undefined || one.item === item) &&
-        (one.slot === undefined || one.slot === index),
+      (at) =>
+        at.field === path &&
+        (item === undefined || at.item === item) &&
+        (at.slot === undefined || at.slot === slot),
     )
     return spot === undefined ? [] : [{ spot, trouble: { code: code as Trouble['code'] } }]
   })

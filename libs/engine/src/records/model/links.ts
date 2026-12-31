@@ -10,6 +10,7 @@ import { rowId } from './ids.ts'
 import { LIMITS } from './limits.ts'
 import { missingField, readParts } from './parts.ts'
 import type { Missing, Parts } from './parts.ts'
+import { isPlaceText, isRenamed } from './place-text.ts'
 import type { Question } from './questions.ts'
 import type { LinkField } from './types.ts'
 
@@ -222,10 +223,16 @@ function readSlots(request: LinkRequest, raw: readonly unknown[]): Read<LinkChan
   const { field, now } = request
   const standing = Map.groupBy(now?.values() ?? [], ({ position }) => position)
   const read = each(raw, (one, i): Read<{ slot: number; to: LinkEntry | null }> => {
-    if (!hasOnly(one, 'slot', 'id', 'through') || !Number.isInteger(one['slot']))
+    if (!hasOnly(one, 'slot', 'id', 'through', 'name') || !Number.isInteger(one['slot']))
+      return bad(linkError(request, 'link_malformed', i))
+    // `name`: what the place was called when this was typed; a page from before it was asked for says nothing
+    const { name } = one
+    if (name !== undefined && !isPlaceText(name))
       return bad(linkError(request, 'link_malformed', i))
     const slot = one['slot'] as number
     if (slot < 0 || slot >= (field.max ?? 0)) return bad(linkError(request, 'slot_out_of_range', i))
+    if (name !== undefined && isRenamed(name, field.places[slot] ?? {}))
+      return bad(linkError(request, 'place_renamed', i))
     if (one['id'] === null)
       return Object.hasOwn(one, 'through')
         ? bad(linkError(request, 'link_malformed', i))
