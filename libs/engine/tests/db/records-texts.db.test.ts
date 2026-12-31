@@ -50,6 +50,12 @@ const DEFINITION = change(
         seal: f('date', { replace_by: ['main'] }),
         mark: f('link', { to: 'tag', replace_by: ['main'] }),
       },
+      field_groups: {
+        tests: {
+          ...{ label, repeat_over: 'sides' },
+          fields: { paper: f('date', { replace_by: ['main'] }) },
+        },
+      },
     },
   },
   { at: ['roles', 'main'], set: role({ records: { sheet: all, tag: all } }) },
@@ -206,6 +212,19 @@ describe('undoing', () => {
     expect(await textsNow(one.id)).toEqual({})
     expect(codes(await undo(wrote))).toEqual(['changed', 'changed'])
   })
+  it('brings no text back to a place somebody emptied since', async () => {
+    const other = await tag()
+    const one = sheet({}, { day: 'A', tag: 'B', 'crew[0]': 'C', 'crew[2]': 'D' })
+    await did([one])
+    const slot = (to: string | null): object => ({ set: [{ slot: 0, id: to }] })
+    const fixed = await did([
+      await update(one.id, { day: '2026-05-02', tag: { id: other }, crew: slot(other) }),
+    ])
+    await did([await update(one.id, { day: null, tag: null, crew: slot(null) })])
+    // each place is told once
+    expect(codes(await undo(fixed))).toEqual(['changed', 'changed', 'changed'])
+    expect(await textsNow(one.id)).toEqual({ 'crew[2]': 'D' })
+  })
 })
 
 describe('reading', () => {
@@ -312,6 +331,22 @@ describe('a value only some may replace', () => {
     await did([await update(one.id, { seal: '2026-05-02', day: '2026-05-01' })], sub)
     await did([await update(one.id, { seal: '2026-05-04', mark: { id: b } })], main)
   })
+  it('stays in a group as well, whichever way it would go', async () => {
+    const one = sheet({}, { 'left.paper': 'A' })
+    await did([one])
+    const paper = (value: string | null): object => ({ tests: { left: { paper: value } } })
+    await did([await update(one.id, paper('2026-05-02'))], sub)
+    for (const values of [
+      ...[paper('2026-05-03'), paper(null)],
+      ...[{ tests: { left: null } }, { tests: null }],
+    ])
+      expect(await refused(await update(one.id, values), sub), JSON.stringify(values)).toHaveLength(
+        1,
+      )
+    expect((await dataOf(one.id))['tests']).toEqual({ left: { paper: '2026-05-02' } })
+    await did([await update(one.id, { tests: { right: { paper: '2026-05-03' } } })], sub)
+    await did([await update(one.id, paper('2026-05-04'))], main)
+  })
   it('may be taken back by whoever wrote it, not by another', async () => {
     const one = sheet({})
     await did([one])
@@ -319,6 +354,53 @@ describe('a value only some may replace', () => {
     const other = await db.person(at, ['sub'])
     expect((await db.write(at, other, undoing(own))).outcome).toBe('forbidden')
     expect(codes(await undo(own, sub))).toEqual([])
+    expect(await dataOf(one.id)).not.toHaveProperty('seal')
+  })
+  it('stays when somebody else wrote there since, though the same value stands there again', async () => {
+    const a = await tag()
+    const one = sheet({}, { seal: 'A' })
+    await did([one])
+    const own = await did(
+      [
+        await update(one.id, {
+          ...{ seal: '2026-05-02', mark: { id: a }, day: '2026-05-05' },
+          tests: { left: { paper: '2026-05-02' } },
+        }),
+      ],
+      sub,
+    )
+    const written = await dataOf(one.id)
+    // to another value and back; the link by an undoing, so that it is the very same one
+    await did([
+      await update(one.id, { seal: '2026-05-03', tests: { left: { paper: '2026-05-03' } } }),
+    ])
+    await did([
+      await update(one.id, { seal: '2026-05-02', tests: { left: { paper: '2026-05-02' } } }),
+    ])
+    await undo(await did([await update(one.id, { mark: null })]))
+    expect(await dataOf(one.id)).toEqual(written)
+    // what is open to them goes back all the same
+    const undone = await undo(own, sub)
+    expect(
+      undone.skipped
+        .flatMap(({ code, fields }) => fields.map(({ path }) => `${code} ${path}`))
+        .sort(),
+    ).toEqual(['changed mark', 'changed seal', 'changed tests.paper'])
+    const { day, ...rest } = written
+    expect(day).toBe('2026-05-05')
+    expect(await dataOf(one.id)).toEqual(rest)
+    expect((await recordOf(db.owner, one.id)).links).toHaveLength(1)
+    expect((await refused(await update(one.id, { seal: '2026-05-09' }), sub)).join()).toContain(
+      'field_read_only',
+    )
+  })
+  it('goes back all the same for whoever may replace it', async () => {
+    const one = sheet({})
+    await did([one])
+    const own = await did([await update(one.id, { seal: '2026-05-02' })])
+    await did([await update(one.id, { seal: '2026-05-03' })])
+    await did([await update(one.id, { seal: '2026-05-02' })])
+    expect(codes(await undo(own))).toEqual([])
     expect(await dataOf(one.id)).not.toHaveProperty('seal')
   })
 })

@@ -23,7 +23,8 @@ export function compileReplaceBy(definition: JsonObject): ReadonlyMap<string, Re
   ): readonly (readonly [string, readonly string[]])[] =>
     has(field, 'replace_by') ? [[path, strings(get(field, 'replace_by'))]] : []
   const found = entries(get(definition, 'record_types')).map(([type, def]) => {
-    const fields = entries(get(def, 'fields')).flatMap(([name, field]) => [
+    const all = [...entries(get(def, 'fields')), ...entries(get(def, 'field_groups'))]
+    const fields = all.flatMap(([name, field]) => [
       ...own(name, field),
       ...INNER.flatMap((inner) =>
         entries(get(field, inner)).flatMap(([part, value]) =>

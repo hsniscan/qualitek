@@ -8,6 +8,7 @@ import type { Clock } from '../model/clock.ts'
 import type { RecordModel } from '../model/types.ts'
 import { changedKeys } from '../model/data.ts'
 import { SettledWrite } from '../model/settle.ts'
+import type { HoldsLink } from '../model/text-plan.ts'
 import { breather } from '../write/breath.ts'
 import { keyHolders } from '../write/keys.ts'
 import { RowRefused } from '../write/refused.ts'
@@ -61,11 +62,16 @@ const goesAway = ({ kind }: Undone): boolean => kind === 'opened' || kind === 'r
 
 /** The record with its old values, or null when nothing of it is left to undo. */
 function changedBack(
-  { record: { id, changes: all }, model, now }: Found,
+  { record: { id, changes: all, asked }, model, now }: Found,
   { world: { members }, later, clock, fills: rules }: PlanAsked,
   isThere: (id: string) => boolean,
 ): { readonly row: UpdatedRow | null; readonly skipped: readonly Skip[] } {
-  const texts = planTexts(model, now.data, all, rules.get(id) ?? null)
+  const holds =
+    (links: readonly { readonly field: string; readonly position: number }[]): HoldsLink =>
+    (name, slot) =>
+      links.some(({ field, position }) => field === name && (slot === null || position === slot))
+  const before = { data: now.data, holdsLink: holds(now.links ?? []), asked }
+  const texts = planTexts(model, before, all, rules.get(id) ?? null)
   const { changes, unlessText } = texts
   const fields = planFields(model, now.data, changes.filter(isValueChange), {
     ...{ clock, fills: texts.fills, unlessText },
@@ -78,14 +84,7 @@ function changedBack(
     ...{ model, members, later, needs, now: now.rows ?? [] },
   })
   // whether a text comes back is only known once the links are planned
-  const settled = texts.settle(
-    fields.after,
-    (name, slot) =>
-      links.links.after.some(
-        ({ field, position }) => field === name && (slot === null || position === slot),
-      ),
-    needs,
-  )
+  const settled = texts.settle(fields.after, holds(links.links.after), needs)
   const data = changedKeys(now.data, settled.after)
   const skipped = [
     ...[...texts.skipped, ...fields.skipped, ...links.skipped, ...tables.skipped],

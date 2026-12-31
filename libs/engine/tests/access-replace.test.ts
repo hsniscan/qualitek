@@ -16,6 +16,12 @@ const compiled = compileAccess(
       set: {
         ...{ label: { tr: 'x', en: 'x' }, module: 'jobs' },
         fields: { day: f('date'), seal: f('date', { replace_by: ['main'] }) },
+        field_groups: {
+          tests: {
+            ...{ label: { tr: 'x', en: 'x' }, repeat_over: 'sides' },
+            fields: { paper: f('text', { replace_by: ['main'] }), share: f('number') },
+          },
+        },
       },
     },
     { at: ['roles', 'main'], set: role({ records }) },
@@ -34,6 +40,11 @@ describe('replace_by', () => {
     expect(may('seal', ['main', 'sub'])).toBe(true)
     expect(may('seal', ['sub'])).toBe(false)
     expect(may('seal', ['sub'], true)).toBe(false)
+  })
+  it('holds for a field of a group, and for no other of the group', () => {
+    expect(may('tests.paper', ['main'])).toBe(true)
+    expect(may('tests.paper', ['sub'])).toBe(false)
+    expect(may('tests.share', ['sub'])).toBe(true)
   })
   it('without it everything is as it was', () => {
     expect(may('day', ['sub'])).toBe(true)
