@@ -4,6 +4,28 @@ import type { TableColumn, TableOption } from '../api/views-client.ts'
 // Which entry of `imports` a file is uploaded with (decision 0034 §1). The page knows no type by name: null means that
 // there is no button.
 
+/**
+ * A link of the rows whose records an upload may open (`open` of the entry), with what the program has to know of their
+ * type. `from`: the path in a row of the file that says it.
+ */
+export interface OpenedLink {
+  /** Without a place: "keepers", also where its columns are "keepers[0]" and "keepers[1]". */
+  readonly path: string
+  /** The record type it points to, and what one of its records is called. */
+  readonly type: string
+  readonly label: Label
+  /** Every field of its number, in its order; `from` null: the text of the cell itself. */
+  readonly key: readonly { readonly field: string; readonly from: string | null }[]
+  /** Other links of it, and whose it is (`isOwner`), that a row says as well and the person may write. */
+  readonly values: readonly {
+    readonly field: string
+    readonly from: string
+    readonly label: Label
+    readonly isOwner?: true | undefined
+  }[]
+  /** Texts a new one needs which no row says. */
+  readonly asks: readonly { readonly field: string; readonly label: Label }[]
+}
 /** An entry a view names, as the server says it to this person. */
 export interface ImportEntry {
   readonly id: string
@@ -17,6 +39,14 @@ export interface ImportEntry {
   readonly submits: boolean
   /** The program gives a part of `match`: every upload would open each row anew. */
   readonly isNumbered: boolean
+  /** Left out: nothing is opened besides. */
+  readonly open?:
+    | {
+        /** The day of a row, for the first and last one of what is opened. */
+        readonly day: string | null
+        readonly links: readonly OpenedLink[]
+      }
+    | undefined
 }
 export interface ImportRights {
   /** `import` together with this one in one permit. */

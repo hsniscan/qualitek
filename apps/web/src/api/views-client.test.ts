@@ -65,6 +65,20 @@ const table = {
         ...{ columns: { 'SAMPLE NO': 'sample_no', RESULT: 'k2.result' } },
         ...{ submits: false, isNumbered: false },
       },
+      {
+        ...{ id: 'sample_open', label, mode: 'upsert', match: ['sample_no'], columns: {} },
+        ...{ submits: false, isNumbered: false },
+        open: {
+          day: null,
+          links: [
+            {
+              ...{ path: 'batch', type: 'batch', label, key: [{ field: 'batch_no', from: null }] },
+              values: [{ field: 'owner', from: 'company', label, isOwner: true }],
+              asks: [{ field: 'revision', label }],
+            },
+          ],
+        },
+      },
     ],
     rights: { canCreate: false, canUpdate: true },
     others: [

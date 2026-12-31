@@ -1,6 +1,6 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { ImportsClient, RunRequest } from '../api/imports-client.ts'
-import type { CompareAnswer, ImportRunView } from '../api/imports-schema.ts'
+import type { CompareAnswer, ImportRunView, OpensAnswer } from '../api/imports-schema.ts'
 import type { TableColumn, TableOption } from '../api/views-client.ts'
 import type { ImportEntry } from './entry.ts'
 import type { CellValue, SheetRow } from './read/contract.ts'
@@ -71,6 +71,74 @@ export const SETUP: WorkSetup = {
   ...{ entry: ENTRY, context: { locale: 'tr', today: '2026-12-31' } },
 }
 
+const name = (en: string): { readonly tr: string; readonly en: string } => ({
+  tr: `${en} tr`,
+  en,
+})
+const link = (path: string, called: string, more: Partial<TableColumn> = {}): TableColumn =>
+  column(path, called, {
+    type: 'link',
+    write: { field: path, required: false, link: true },
+    ...more,
+  })
+/**
+ * The same list, whose upload opens what a tree names: a region, the forest in it, a grove of the forest, and the keepers.
+ * A seed is only linked: it is opened somewhere else.
+ */
+export const OPENING: WorkSetup = {
+  ...SETUP,
+  table: {
+    ...SETUP.table,
+    columns: [
+      link('region', 'Region'),
+      ...COLUMNS.map((one) => (one.path === 'tree' ? { ...one, keyPlace: 2 } : one)),
+      link('grove', 'Grove', { key: true, keyPlace: 1, optional: true }),
+      link('seed', 'Seed'),
+      column('keepers[1]', 'Keeper 2', {
+        ...{
+          type: 'link',
+          write: { field: 'keepers', slot: 1, link: true, many: true, required: false },
+        },
+      }),
+    ],
+  },
+  entry: {
+    ...ENTRY,
+    match: ['forest', 'grove', 'tree'],
+    open: {
+      day: 'planted',
+      links: [
+        {
+          ...{ path: 'region', type: 'region', label: name('Region') },
+          ...{ key: [{ field: 'title', from: null }], values: [], asks: [] },
+        },
+        {
+          ...{ path: 'forest', type: 'forest', label: name('Forest') },
+          key: [{ field: 'title', from: null }],
+          values: [
+            { field: 'region', from: 'region', label: name('Region') },
+            { field: 'owner', from: 'owner', label: name('Owner'), isOwner: true },
+          ],
+          asks: [{ field: 'survey', label: name('Survey') }],
+        },
+        {
+          ...{ path: 'grove', type: 'grove', label: name('Grove'), asks: [] },
+          key: [
+            { field: 'forest', from: 'forest' },
+            { field: 'title', from: null },
+          ],
+          values: [{ field: 'owner', from: 'owner', label: name('Owner'), isOwner: true }],
+        },
+        {
+          ...{ path: 'keepers', type: 'keeper', label: name('Keeper'), asks: [] },
+          key: [{ field: 'title', from: null }],
+          values: [{ field: 'firm', from: 'owner', label: name('Firm'), isOwner: true }],
+        },
+      ],
+    },
+  },
+}
+
 type Cells = readonly CellValue[]
 /** Rows are numbered from 1; `null` in place of one is an empty row, which the reader leaves out. */
 export const sheetOf = (rows: readonly (Cells | null)[]): readonly SheetRow[] =>
@@ -105,6 +173,25 @@ interface Part {
 export type Trouble = 'lost' | 'cut' | ErrorCode
 const FORESTS: Readonly<Record<string, string>> = { 'f-1': 'forest-1', 'f-2': 'forest-2' }
 const KEEPERS: Readonly<Record<string, string>> = { ann: 'keeper-1' }
+/** What the links of a tree point to. */
+const TYPES: Readonly<Record<string, string>> = {
+  ...{ region: 'region', forest: 'forest', grove: 'grove', keepers: 'keeper', seed: 'seed' },
+}
+const NEEDED: Readonly<Record<string, readonly string[]>> = { forest: ['survey'], keeper: ['firm'] }
+/** The same number, whoever wrote it. */
+const plainly = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\d]/gu, '')
+    .replace(/0+(?=\d)/gu, '')
+/** What a tree is linked to, other than those every world has. */
+interface Thing {
+  readonly id: string
+  readonly type: string
+  readonly on: string | null
+  readonly title: string
+  readonly data: Record<string, unknown>
+}
 const OWNERS: Readonly<Record<string, string>> = { 'north co': 'owner-1', 'south co': 'owner-2' }
 
 /** `trouble` is asked before each request; `lost`: it is done and the answer never comes, `cut`: it never arrives. */
@@ -114,6 +201,9 @@ export function fakeServer({
   several = () => [],
   refuses = () => null,
   company = 'owner-1',
+  closed = {},
+  codes = {},
+  refusesThing = () => null,
 }: {
   trouble?: (what: string, part: number) => Trouble | null
   most?: number
@@ -123,7 +213,15 @@ export function fakeServer({
   refuses?: (row: number) => { path: string; code: string }[] | null
   /** Whose a tree is where nobody says it; null: a new one has to say it, and of an old one it is not known. */
   company?: string | null
+  /** Types the person may not open, with the roles that may. */
+  closed?: Readonly<Record<string, OpensAnswer['types'][number]['roles']>>
+  /** By type, why none of it could be written though the type may be opened. */
+  codes?: Readonly<Record<string, string>>
+  /** Why something with the title is not opened, while it is written. */
+  refusesThing?: (title: string) => string | null
 } = {}): FakeServer {
+  const things = new Map<string, Thing>()
+  const opensAsked: OpensAsked[] = []
   const trees = new Map<string, Tree>()
   const parts: Part[] = []
   const texts: string[] = []
@@ -147,29 +245,61 @@ export function fakeServer({
       ? (cell?.value as string | undefined)
       : [FORESTS, KEEPERS, OWNERS].map((all) => all[cell.ref?.toLowerCase() ?? '']).find(Boolean)
   const numberOf = ({ data }: Pick<Tree, 'data'>): string =>
-    `${String(data.forest)} ${String(data.tree).toLowerCase()}`
+    [data.forest, ...(data.grove === undefined ? [] : [data.grove]), data.tree]
+      .map((part) => String(part).toLowerCase())
+      .join(' ')
+  const typeOf = (path: string): string | undefined => TYPES[path.replace(/\[\d\]$/u, '')]
+  const thingCalled = (
+    type: string,
+    title: string,
+    on: string | null,
+    among: Iterable<Thing>,
+  ): string | undefined =>
+    [...among].find(
+      (one) =>
+        one.type === type &&
+        one.title.toLowerCase() === title.toLowerCase() &&
+        (type !== 'grove' || one.on === on),
+    )?.id
 
-  function compareRow(row: {
-    row: number
-    cells: Record<string, { ref?: string; value?: unknown }>
-  }): CompareAnswer {
+  function compareRow(
+    row: {
+      row: number
+      cells: Record<string, { ref?: string; value?: unknown }>
+    },
+    opened: ReadonlySet<string>,
+  ): CompareAnswer {
     const links: Record<string, string> = {}
     const lost: Record<string, string> = {}
     const values: Record<string, unknown> = {}
     const many: { path: string; text: string; ids: string[] }[] = []
-    for (const [path, cell] of Object.entries(row.cells)) {
+    // A grove is looked for in the forest of its row.
+    const cells = Object.entries(row.cells).toSorted(
+      ([a], [b]) => Number(a === 'grove') - Number(b === 'grove'),
+    )
+    for (const [path, cell] of cells) {
+      const type = typeOf(path)
+      if (type !== undefined && cell.ref === undefined) links[path] = String(cell.value)
       const ids = cell.ref === undefined ? [] : several(path, cell.ref, row.row)
       if (cell.ref !== undefined && ids.length > 0) {
         many.push({ path, text: cell.ref, ids: [...ids] })
         continue
       }
-      const id = cell.ref === undefined ? undefined : idOf(cell)
+      // On what is only being opened nothing stands yet.
+      const isOnOpened = type === 'grove' && opened.has(links.forest ?? '')
+      const id =
+        cell.ref === undefined
+          ? undefined
+          : (idOf(cell) ??
+            (type === undefined || isOnOpened
+              ? undefined
+              : thingCalled(type, cell.ref, links.forest ?? null, things.values())))
       if (cell.ref === undefined) values[path] = cell.value
       else if (id === undefined) lost[path] = cell.ref
       else values[path] = links[path] = id
     }
     const base = { row: row.row, links, texts: lost, many, kept: [], doubts: [] }
-    if (lost.forest !== undefined)
+    if (lost.forest !== undefined || lost.grove !== undefined)
       return { ...base, texts: {}, is: 'refused', code: 'key_text', fields: [] }
     const tree = [...trees.values()].find((one) => numberOf(one) === numberOf({ data: values }))
     if (tree === undefined) {
@@ -188,7 +318,7 @@ export function fakeServer({
     }
     const party = (tree.data.owner as string | undefined) ?? company
     const found = { ...base, id: tree.id, version: tree.version, key: numberOf(tree), party }
-    const cells = Object.entries(values).flatMap(([path, value]) => {
+    const changed = Object.entries(values).flatMap(([path, value]) => {
       const now = tree.data[path]
       if (path === 'tree' || now === value) return []
       return {
@@ -197,8 +327,8 @@ export function fakeServer({
         ...{ changedSince: tree.by === 'other', approval: null },
       }
     })
-    if (cells.length === 0) return { ...found, is: 'same' }
-    return { ...found, is: 'differs', formerKey: null, cells, locked: [] }
+    if (changed.length === 0) return { ...found, is: 'same' }
+    return { ...found, is: 'differs', formerKey: null, cells: changed, locked: [] }
   }
 
   /** `keepers: { set: [{ slot, id }] }` and `sides: { north: { report } }` as paths. */
@@ -232,7 +362,30 @@ export function fakeServer({
     const written: { id: string; version: number }[] = []
     const refused: { id: string; row: number; code: string; fields: object[] }[] = []
     const made: string[] = []
-    for (const { op, id, version, row, values, changes } of body.rows) {
+    if (new Set(body.rows.map(({ type }) => type)).size > 1) throw new Error('two types in a part')
+    for (const { op, id, type, version, row, values, changes } of body.rows) {
+      if (type !== 'tree') {
+        const title = String(values?.title)
+        const code = things.has(id) ? 'key_taken' : refusesThing(title)
+        if (code === null) {
+          const data = flat(values ?? {})
+          const on = typeof data.forest === 'string' ? data.forest : null
+          things.set(id, { id, type, title, data, on })
+          made.push(id)
+          written.push({ id, version: 1 })
+        } else refused.push({ id, row, code, fields: [] })
+        continue
+      }
+      const isLost = Object.entries(flat(values ?? changes ?? {})).some(
+        ([path, value]) =>
+          typeOf(path) !== undefined &&
+          /^[\da-f-]{36}$/u.test(String(value)) &&
+          !things.has(String(value)),
+      )
+      if (isLost) {
+        refused.push({ id, row, code: 'validation_failed', fields: [] })
+        continue
+      }
       const tree = trees.get(id)
       const wrong = refuses(row)
       if (wrong !== null) {
@@ -306,20 +459,66 @@ export function fakeServer({
         if (run === null) return fail('not_found')
         if (part !== (run.nextUndo ?? 0)) return fail('chunk_out_of_order')
         for (const id of parts[part - 1]?.made ?? [])
-          if (trees.get(id)?.by === 'upload') trees.delete(id)
+          if (!things.delete(id) && trees.get(id)?.by === 'upload') trees.delete(id)
         const nextUndo = part > 1 ? part - 1 : null
         run = { ...run, nextUndo, status: nextUndo === null ? 'undone' : 'undoing' }
         return ok({ part, replayed: false, reverted: 1, skipped: [], partiesLeft: 0, run })
       }),
     compare: (_, _type, text) =>
       send('compare', 0, () => {
-        const { rows } = JSON.parse(text) as { rows: Parameters<typeof compareRow>[0][] }
-        return rows.length > most ? fail('payload_too_large') : ok({ rows: rows.map(compareRow) })
+        const { rows, opens } = JSON.parse(text) as {
+          rows: Parameters<typeof compareRow>[0][]
+          opens: { id: string }[]
+        }
+        // As the real one: it would hide what stands on it.
+        if (opens.some(({ id }) => things.has(id))) throw new Error('it is there already')
+        const opened = new Set(opens.map(({ id }) => id))
+        return rows.length > most
+          ? fail('payload_too_large')
+          : ok({ rows: rows.map((row) => compareRow(row, opened)) })
+      }),
+    opens: (_, _type, text) =>
+      send('opens', 0, () => {
+        const asked = JSON.parse(text) as OpensAsked
+        if (asked.opens.length > most) return fail('payload_too_large')
+        opensAsked.push(asked)
+        const alike = (
+          one: OpensAsked['opens'][number],
+          title: string,
+          on: string | null,
+        ): boolean =>
+          plainly(title) === plainly(String(one.key.title)) && on === (one.key.forest ?? null)
+        return ok({
+          types: ['region', 'forest', 'grove', 'keeper'].map((type) => ({
+            type,
+            canOpen: !Object.hasOwn(closed, type),
+            roles: closed[type] ?? null,
+          })),
+          opens: asked.opens.map((one) => ({
+            id: one.id,
+            similar: [...things.values()]
+              .filter(({ type, title, on }) => type === one.type && alike(one, title, on))
+              .map(({ id, title }) => ({ id, key: title })),
+            like: asked.opens
+              .filter(
+                ({ id, type, key }) =>
+                  id !== one.id &&
+                  type === one.type &&
+                  alike(one, String(key.title), key.forest ?? null),
+              )
+              .map(({ id }) => id),
+            required: (NEEDED[one.type] ?? []).filter((field) => one.values[field] === undefined),
+            code: Object.hasOwn(closed, one.type) ? 'no_create' : (codes[one.type] ?? null),
+          })),
+        })
       }),
   }
   return {
-    ...{ client, trees, texts, asked, parts },
+    ...{ client, trees, things, texts, asked, parts, opensAsked },
     run: () => run,
+    put: (id, type, title, on = null) => {
+      things.set(id, { id, type, title, on, data: {} })
+    },
     plant: (id, data) => {
       trees.set(id, { id, version: 1, data, by: 'before' })
     },
@@ -334,9 +533,19 @@ export function fakeServer({
     },
   }
 }
+export interface OpensAsked {
+  readonly importId: string
+  readonly opens: readonly {
+    readonly type: string
+    readonly id: string
+    readonly key: Readonly<Record<string, string>>
+    readonly values: Readonly<Record<string, string>>
+  }[]
+}
 interface Row {
   readonly op: 'create' | 'update'
   readonly id: string
+  readonly type: string
   readonly version?: number
   readonly row: number
   readonly values?: Record<string, unknown>
@@ -345,6 +554,10 @@ interface Row {
 export interface FakeServer {
   readonly client: ImportsClient
   readonly trees: ReadonlyMap<string, Tree>
+  readonly things: ReadonlyMap<string, Thing>
+  readonly opensAsked: readonly OpensAsked[]
+  /** Something a tree may be linked to was there before. */
+  readonly put: (id: string, type: string, title: string, on?: string | null) => void
   /** Of every ChunkRequest, as it was sent. */
   readonly texts: readonly string[]
   readonly asked: readonly string[]

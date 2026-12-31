@@ -151,3 +151,23 @@ export const compareAnswerSchema = z.discriminatedUnion('is', [
 ])
 export const compareSchema = z.object({ rows: z.array(compareAnswerSchema) })
 export type CompareAnswer = z.infer<typeof compareAnswerSchema>
+
+export const opensSchema = z.object({
+  types: z.array(
+    z.object({
+      type: text,
+      canOpen: z.boolean(),
+      roles: z.nullable(z.array(z.object({ tr: text, en: text }))),
+    }),
+  ),
+  opens: z.array(
+    z.object({
+      id: text,
+      similar: z.array(z.object({ id: text, key: text })),
+      like: z.array(text),
+      required: z.array(text),
+      code: orNull,
+    }),
+  ),
+})
+export type OpensAnswer = z.infer<typeof opensSchema>

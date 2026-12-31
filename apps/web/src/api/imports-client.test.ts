@@ -33,13 +33,17 @@ describe('the requests of an upload', () => {
     await client.checkUndo('p', 'r', { person: 'me', before: null })
     await client.undoPart('p', 'r', { person: 'me', part: 2 })
     await client.compare('p', 'tree', '{"rows" : []}')
+    await client.opens('p', 'tree', '{"opens" : []}')
     expect(sent.map(({ method, url }) => `${String(method)} ${url}`)).toEqual([
       ...['PUT /api/projects/p/imports/r', 'GET /api/projects/p/imports/r'],
       ...['POST /api/projects/p/imports/r/chunks/3', 'POST /api/projects/p/imports/r/stop'],
       ...['POST /api/projects/p/imports/r/undo/check', 'POST /api/projects/p/imports/r/undo'],
       'POST /api/projects/p/records/tree/import/compare',
+      'POST /api/projects/p/records/tree/import/opens',
     ])
-    expect([sent[2]?.body, sent[6]?.body]).toEqual(['{ "rows": [] }', '{"rows" : []}'])
+    expect([2, 6, 7].map((at) => sent[at]?.body)).toEqual([
+      ...['{ "rows": [] }', '{"rows" : []}', '{"opens" : []}'],
+    ])
   })
 
   it('open an upload with what the engine reads', () => {

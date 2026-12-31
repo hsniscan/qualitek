@@ -244,6 +244,29 @@ const importsSchema = z.object({
       submits: z.boolean(),
       /** The program gives a part of `match`. */
       isNumbered: z.boolean(),
+      /** Links whose records the file may open (import/entry.ts); left out by a server from before that was told. */
+      open: z.optional(
+        z.object({
+          day: z.nullable(z.string()),
+          links: z.array(
+            z.object({
+              path: z.string(),
+              type: z.string(),
+              label: labelSchema,
+              key: z.array(z.object({ field: z.string(), from: z.nullable(z.string()) })),
+              values: z.array(
+                z.object({
+                  field: z.string(),
+                  from: z.string(),
+                  label: labelSchema,
+                  isOwner: z.optional(z.literal(true)),
+                }),
+              ),
+              asks: z.array(z.object({ field: z.string(), label: labelSchema })),
+            }),
+          ),
+        }),
+      ),
     }),
   ),
   /** `import` together with this one in one permit. */

@@ -89,6 +89,17 @@ export function ComparedStep(props: AskingProps): ReactElement {
           { n: groups.refused.count, text: t('import_n_refused'), isWrong: true },
         ]}
       />
+      {compared.openings.length === 0 ? null : (
+        <p>
+          {t('import_opens_first', {
+            names: compared.openings
+              .map(({ label, count }) =>
+                t('import_opens_count', { n: n(count), name: labelText(label, locale, '') }),
+              )
+              .join(', '),
+          })}
+        </p>
+      )}
       {compared.ticksLost ? <p className="import-open">{t('import_ticks_lost')}</p> : null}
       <details className="import-more">
         <summary>{t('import_columns_seen')}</summary>
@@ -210,28 +221,34 @@ export function ComparedStep(props: AskingProps): ReactElement {
   )
 }
 
-function TickAll({
+export function TickAll({
   label,
+  name = label,
   count,
   ticked,
   onTick,
   isShown = false,
+  isClosed = false,
 }: {
   readonly label: string
+  /** Where several stand under one another with the same label. */
+  readonly name?: string
   readonly count: number
   readonly ticked: number
   readonly onTick: (isTicked: boolean) => void
   readonly isShown?: boolean
+  readonly isClosed?: boolean
 }): ReactElement {
   return (
     <label className={isShown ? 'paste-check' : undefined}>
       <input
         type="checkbox"
-        aria-label={label}
+        aria-label={name}
+        disabled={isClosed}
         ref={(box) => {
           if (box !== null) box.indeterminate = ticked > 0 && ticked < count
         }}
-        checked={ticked === count}
+        checked={!isClosed && ticked === count}
         onChange={(event) => {
           onTick(event.target.checked)
         }}
