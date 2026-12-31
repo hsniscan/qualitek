@@ -12,14 +12,16 @@ import type { Resolved } from '../read/resolve.ts'
 import { knownRecords, readFacts } from '../write/facts.ts'
 import type { Facts } from '../write/facts.ts'
 import type { RecordWriter } from '../write/writer.ts'
-import { called } from './compare-called.ts'
+import { writtenField } from '../read/write-options.ts'
+import { called, isPartyTold } from './compare-called.ts'
+import { seesPath } from './compare-cells.ts'
 import type { Cell, CompareRequest } from './contract.ts'
 
 type Asked = CompareRequest['rows'][number]
 
 export interface FileRow extends Omit<Asked, 'cells'> {
   readonly cells: Map<string, Cell>
-  /** Cells the file does not have: another link stood in for them. */
+  /** Links the file does not know: another one stood in for them, here or already in the file (it has its number). */
   readonly stoodIn: ReadonlySet<string>
   /** Path -> id of what was found; those the person chose are among them. */
   readonly links: Map<string, string>
@@ -106,31 +108,51 @@ async function openedOf(
   return opened
 }
 
+/** What is opened by its type, what it stands on (null: on nothing) and its own number: asked by every row. */
+export type OpenedBy = ReadonlyMap<string, readonly string[]>
+const openedAs = (type: string, ground: string | null, number: string): string =>
+  JSON.stringify([type, ground, foldKey(number)])
+const groundOf = (model: RecordModel | undefined): string | null =>
+  model?.key.find(({ as }) => as === 'link')?.field ?? null
+
+export function openedBy(models: RecordWriter['models'], opened: Iterable<Opened>): OpenedBy {
+  const by = new Map<string, string[]>()
+  for (const { type, id, parts } of opened) {
+    const model = models.types.get(type)
+    const ground = groundOf(model)
+    const on = ground === null ? null : parts[ground]
+    if (model === undefined || (on !== null && typeof on !== 'string')) continue
+    const own = model.key.filter(({ as }) => as === 'value').map(({ field }) => parts[field])
+    const name = openedAs(type, on, own.map(String).join(' / '))
+    const all = by.get(name)
+    if (all === undefined) by.set(name, [id])
+    else all.push(id)
+  }
+  return by
+}
+
 /** Of what is opened the one with the text as its own number, on what the rest of the row names. */
 function openedCalled(
-  { opened, model, models }: Column,
+  { openedBy: by, model, models }: Column,
   row: FileRow,
   to: string,
   text: string,
 ): string | null {
   const target = models.types.get(to)
-  const [ground] = target === undefined ? [] : target.key.filter(({ as }) => as === 'link')
-  const base = ground === undefined ? undefined : target?.fields.get(ground.field)
-  const on = [...row.links].filter(([path]) => {
+  const ground = groundOf(target)
+  const base = ground === null ? undefined : target?.fields.get(ground)
+  const on = [...row.links].flatMap(([path, id]) => {
     const field = ownField(model, path)?.field
-    return base?.type === 'link' && field?.type === 'link' && field.to === base.to
+    return base?.type === 'link' && field?.type === 'link' && field.to === base.to ? [id] : []
   })
-  const fits = [...opened.values()].filter(({ type, parts }) => {
-    const own = target?.key.filter(({ as }) => as === 'value').map(({ field }) => parts[field])
-    const isCalled = foldKey((own ?? []).map(String).join(' / ')) === foldKey(text.trim())
-    const stands = ground === undefined || on.some(([, id]) => id === parts[ground.field])
-    return type === to && isCalled && stands
-  })
-  return fits.length === 1 ? (fits[0]?.id ?? null) : null
+  const grounds = ground === null ? [null] : [...new Set(on)]
+  const [id, ...more] = grounds.flatMap((one) => by.get(openedAs(to, one, text.trim())) ?? [])
+  return id === undefined || more.length > 0 ? null : id
 }
 
 interface Column {
   readonly opened: ReadonlyMap<string, Opened>
+  readonly openedBy: OpenedBy
   readonly model: RecordModel
   readonly models: RecordWriter['models']
 }
@@ -152,7 +174,8 @@ async function resolveColumn(
   >()
   for (const row of rows) {
     const cell = row.cells.get(path)
-    if (cell === undefined || !('ref' in cell)) continue
+    // nothing but blanks is an empty cell
+    if (cell === undefined || !('ref' in cell) || cell.ref.trim() === '') continue
     const beside = (narrowed?.by ?? []).flatMap((by) => {
       const id = row.links.get(by)
       return id === undefined ? [] : [[by, id] as const]
@@ -187,6 +210,7 @@ async function resolveColumn(
           tx,
           writer,
           field,
+          { type: model.id, mayWrite: answer.ok },
           open.map(({ text, with: beside }) => {
             const [ground] = Object.values(beside)
             const there = ground === undefined ? undefined : grounds.get(ground)
@@ -211,17 +235,28 @@ async function resolveColumn(
 }
 
 /** An id the person chose is asked again: what they do not see is none. */
-function choose(model: RecordModel, { rows, facts, opened }: Found): void {
+function choose(
+  writer: RecordWriter,
+  grant: RecordGrant<'read'>,
+  model: RecordModel,
+  { rows, facts, opened }: Found,
+): void {
+  const isTold = (path: string, id: string): boolean => {
+    const mayWrite = writtenField(writer, grant, path).ok
+    return isPartyTold(writer, { type: model.id, mayWrite }, id)
+  }
   for (const row of rows)
     for (const [path, cell] of row.cells) {
       const field = ownField(model, path)?.field
+      // of a field that is hidden nothing is said, as of one that is none
+      if (field !== undefined && !seesPath(writer.access, model.id, field.path)) continue
       if (!('value' in cell) || (field?.type !== 'link' && field?.type !== 'party')) continue
       if (cell.value === null || cell.value === '') continue
       const id = isId(cell.value) ? cell.value : ''
       const there = facts.records.get(id)
       const isThere =
         field.type === 'party'
-          ? facts.parties.has(id)
+          ? facts.parties.has(id) && isTold(path, id)
           : (there?.isSeen === true && there.type === field.to) || opened.get(id)?.type === field.to
       if (isThere) row.links.set(path, id)
       else row.lost.set(path, null)
@@ -234,6 +269,8 @@ export async function findLinks(
   grant: RecordGrant<'read'>,
   model: RecordModel,
   { rows: asked, opens, standIn }: CompareRequest,
+  /** Of the definition, whether it works in this file or not. */
+  pairs: Readonly<Record<string, string>>,
 ): Promise<Found> {
   const rows = asked.map((row) => fileRow(row, standIn))
   const opened = await openedOf(tx, writer, opens)
@@ -249,12 +286,25 @@ export async function findLinks(
   const first = await readFacts(tx, writer, {
     ...{ records: at('link', chosen), parties: at('party', chosen), people: [] },
   })
-  choose(model, { rows, facts: first, opened })
-  for (const path of paths)
-    await resolveColumn(tx, writer, grant, { path, model, models: writer.models, rows, opened })
+  choose(writer, grant, model, { rows, facts: first, opened })
+  const { models } = writer
+  const column = { model, models, rows, opened, openedBy: openedBy(models, opened.values()) }
+  for (const path of paths) await resolveColumn(tx, writer, grant, { ...column, path })
   const linked = (row: FileRow, path: string): unknown => row.links.get(path)
   const facts = await readFacts(tx, writer, {
     ...{ records: at('link', linked), parties: at('party', linked), people: [] },
   })
-  return { rows, opened, facts }
+  const keyAt = (row: FileRow, path: string): string | null => {
+    const id = row.links.get(path) ?? ''
+    return facts.records.get(id)?.key ?? opened.get(id)?.key ?? null
+  }
+  // whoever wrote the number of the stand-in there knew no holder either (decision 0034 §4, 212)
+  const marked = rows.map((row): FileRow => {
+    const written = Object.entries(pairs).flatMap(([holder, by]) => {
+      const [own, other] = [keyAt(row, holder), keyAt(row, by)]
+      return own !== null && other !== null && foldKey(own) === foldKey(other) ? [holder] : []
+    })
+    return { ...row, stoodIn: new Set([...row.stoodIn, ...written]) }
+  })
+  return { rows: marked, opened, facts }
 }

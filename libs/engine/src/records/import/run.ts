@@ -86,6 +86,16 @@ export async function takeRun(
   return findRun(tx, at, id)
 }
 
+/** Of an upload that goes on after a break: only their own, into the type; of any other it is not said that it is there. */
+export async function operationOfRun(
+  tx: ScopedDb,
+  { at, userId }: Pick<RecordWriter, 'at' | 'userId'>,
+  { runId, type }: { readonly runId: string; readonly type: string },
+): Promise<string | null | undefined> {
+  const run = await findRun(tx, at, runId)
+  return run === null || run.by !== userId || run.type !== type ? undefined : run.operationId
+}
+
 export interface RunViewer {
   readonly access: Access
   readonly userId: string

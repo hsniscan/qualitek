@@ -3,6 +3,7 @@ import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
 import type { Access } from '../../access/types.ts'
 import { checkUpdate } from '../../access/write.ts'
+import { foldKey } from '../model/fold.ts'
 import { plainNumber } from '../model/numbers.ts'
 import { ownField } from '../model/paths.ts'
 import type { FoundField } from '../model/paths.ts'
@@ -121,8 +122,14 @@ function linkedAt(
   return { value: seen[0] ?? null, isHidden }
 }
 
-const isThere = (now: JsonValue | null, next: JsonValue): boolean =>
-  sameValue(now, next) || (Array.isArray(now) && now.includes(next))
+/** Several options are a set: in which order they were chosen says nothing. */
+const inOrder = (value: JsonValue): JsonValue =>
+  Array.isArray(value) ? [...(value as readonly JsonValue[])].map(rawText).sort() : value
+const isThere = (now: JsonValue, next: JsonValue): boolean =>
+  sameValue(inOrder(now), inOrder(next)) || (Array.isArray(now) && now.includes(next))
+/** A part of a number that differs in its capitals only is the same number. */
+const isSamePart = (now: JsonValue, next: JsonValue): boolean =>
+  typeof now === 'string' && typeof next === 'string' && foldKey(now) === foldKey(next)
 
 export function compareCells(
   { access }: RecordWriter,
@@ -180,7 +187,10 @@ export function compareCells(
       if (text === said.keep) continue
       next = { text: said.keep }
     } else {
-      if (place.value !== null && isThere(place.value, said.value)) continue
+      if (place.value !== null) {
+        if (isThere(place.value, said.value)) continue
+        if (inKey.has(path) && isSamePart(place.value, said.value)) continue
+      }
       if (place.isHidden) {
         locked.push(path)
         continue

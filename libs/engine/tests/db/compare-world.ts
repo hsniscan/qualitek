@@ -1,7 +1,7 @@
 /** A list as a file has one: joints on sheets, pieces and lanes, with seals and papers. Made up, no name is a real one. */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import type { ScopedDb } from '@qualitek/db/query'
-import { compareRows } from '../../src/index.ts'
+import { compareRows, importingAccess, operationOfRun } from '../../src/index.ts'
 import type { Cell, CompareAnswer, CompareParts, CompareRequest } from '../../src/index.ts'
 import { f, RECORDS } from '../records/made-up.ts'
 import { change, role } from '../support.ts'
@@ -21,6 +21,8 @@ const throughJoint = (link: string): object => ({
   party_access: { via: [{ link: [`joint.${link}`], party: 'firm', scopes: ['own'] }] },
 })
 const owned = { party_field: 'owner' }
+/** Everybody but 'renamed_by_others'. */
+const NUMBERING = ['loader', 'no_bin', 'helper', 'own_loader', 'opener']
 
 export const COMPARE_DEFINITION: JsonObject = change(
   RECORDS,
@@ -46,11 +48,11 @@ export const COMPARE_DEFINITION: JsonObject = change(
     set: typeOf(
       ['sheet', 'piece', 'joint_no'],
       {
-        joint_no: number,
+        joint_no: f('text', { required: true, editable_by: NUMBERING }),
         firm: f('party'),
         lane: f('link', { to: 'lane' }),
         sheet: f('link', { to: 'sheet' }),
-        piece: f('link', { to: 'piece' }),
+        piece: f('link', { to: 'piece', editable_by: NUMBERING }),
         paper: f('link', { to: 'paper' }),
         seals: f('link', { to: 'seal', many: true, max: 3, slots: true }),
         made_on: f('date'),
@@ -58,6 +60,7 @@ export const COMPARE_DEFINITION: JsonObject = change(
         size: f('number', { max: 60 }),
         secret: f('text'),
         outcome: f('text'),
+        shades: f('choice', { options: 'colours', many: true }),
       },
       { party_field: 'firm', key_history: true },
     ),
@@ -97,6 +100,33 @@ export const COMPARE_DEFINITION: JsonObject = change(
       records: { ...every(['read']), joint: ['read', 'update', 'import'] },
     }),
   },
+  // everything, of their own company
+  {
+    at: ['roles', 'own_loader'],
+    set: role({ party_scope: 'own', records: { ...every(['read']), joint: all } }),
+  },
+  // opens and sees every one, changes none, and does not see what came of it
+  {
+    at: ['roles', 'opener'],
+    set: role({
+      records: { ...every(['read']), joint: ['read', 'create', 'import'] },
+      hidden_fields: { joint: ['outcome', 'paper'] },
+    }),
+  },
+  // may not change what a joint is called by
+  {
+    at: ['roles', 'renamed_by_others'],
+    set: role({ records: { ...every(['read']), joint: all } }),
+  },
+  // half of an upload each
+  {
+    at: ['roles', 'half_import'],
+    set: role({ records: { ...every(['read']), joint: ['read', 'import'] } }),
+  },
+  {
+    at: ['roles', 'half_write'],
+    set: role({ records: { ...every(['read']), joint: ['read', 'create', 'update'] } }),
+  },
   {
     at: ['roles', 'viewer'],
     set: role({ records: { ...every(['read']), joint: ['read', 'import'] } }),
@@ -104,9 +134,9 @@ export const COMPARE_DEFINITION: JsonObject = change(
 )
 
 export const PARTS: CompareParts = {
-  importingAccess: (access) => access,
+  importingAccess,
   mayReplace: () => true,
-  operationOf: () => Promise.resolve(undefined),
+  operationOf: operationOfRun,
 }
 
 export const ref = (text: string): Cell => ({ ref: text })
