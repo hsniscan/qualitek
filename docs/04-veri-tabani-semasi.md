@@ -28,7 +28,8 @@ Veri tabanı sekiz grupta 42 tablodan oluşur (aşağıdaki tablonun satırları
 | Kayıt | `record`, `record_link`, `record_assignment`, `record_row`, `record_key_history`, `sequence_counter` | Müşterinin bütün verisi |
 | İş akışı | `step_instance`, `step_point`, `state_history` | Gönderimler, onaylar, retler, durum geçişleri |
 | Geçmiş | `operation`, `record_change` | Kim, ne zaman, neyi değiştirdi; geri alma |
-| Dosya ve işler | `file`, `generated_document`, `import_run`, `schedule_run`, `notification`, `job` | Dosyalar, üretilen belgeler, yüklemeler, arka plan işleri |
+| Yükleme | `import_run`, `import_chunk`, `import_mapping` (0044, karar 0034) | Bir dosyanın yüklenmesi, yazılan her parçası ve sütun eşlemesi |
+| Dosya ve işler | `file`, `generated_document`, `schedule_run`, `notification`, `job` | Dosyalar, üretilen belgeler, yüklemeler, arka plan işleri |
 | Bakiye | `ledger_entry`, `account_balance`, `ai_job`, `price_rule`, `spend_limit`, `payment` | Kullandıkça öde |
 | 3D ve özet | `geometry_run`, `scene_object`, `metric_snapshot`, `saved_view`, `comment` | Geometri, gösterge geçmişi, kullanıcıya özel görünümler |
 
@@ -391,7 +392,8 @@ Esnek JSON sütununun bedeli hızdır; üç önlem bunu karşılar. Hedef ölçe
 | `record_assignment (record_id, party_id)` benzersiz ve `(project_id, party_id)`, bitmemiş atamalar için | "Bu kayıt bu firmaya atanmış mı" ve "bu firmaya ne atanmış" (0024) |
 | `record_key_history (project_id, old_key)` | Eski numarayla arama |
 | `record_change (record_id, seq)` benzersiz | Kaydın geçmişi ve en son silinişi, yazıldığı sırayla (0026) |
-| `operation (project_id, actor_id, request_id)` ve `operation (reverts_operation_id)` benzersiz, dolu olanlar için | Tekrar gelen istek; bir işlem bir kez geri alınır (0026) |
+| `operation (project_id, actor_id, request_id)` ve `operation (reverts_operation_id, revert_part)` benzersiz, dolu olanlar için | Tekrar gelen istek; bir işlem bir kez geri alınır (0026). Yalnız yüklemeyi başka kişi sürdürerek geri alırsa `revert_part` artar (0044) |
+| `record (project_id, type, key_match)` silinmişler için; `import_run (project_id, operation_id)`; `import_chunk (run_id, part)` benzersiz | Çöpteki numara; işlemin yüklemesi; parçanın yinelenmesi (0044) |
 | `record_change (operation_id)` | İşlem listesi: bir işlem hangi kayıtları değiştirdi (0022). Onsuz liste 16 ile 60 saniye sürüyordu |
 | `invitation (project_id, lower(email))` benzersiz ve `invitation (created_by)`, kapanmamış davetler için | Projede adres başına tek kapanmamış davet; ayrılan kişiye yapılmış ve onun yaptığı davetleri bulma (0013) |
 | `step_instance (record_id, workflow, step, attempt_no)`, `step_point (step_instance_id)` | Kaydın adımları ve noktaları; "bir kayıt, bir taraf" kuralı her onayda bunlardan okur. 100.000 kayıt ve 300.000 noktada onay başına yaklaşık 30 milisaniyeyi 1 milisaniyenin altına indirdi (0019) |
