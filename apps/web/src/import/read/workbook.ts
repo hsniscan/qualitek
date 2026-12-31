@@ -1,14 +1,4 @@
-import {
-  builtInKind,
-  cellText,
-  columnOf,
-  formatKind,
-  isoCell,
-  numberCell,
-  rangeOf,
-  rowNumber,
-  type NumberKind,
-} from './cells.ts'
+import { builtInKind, cellText, cleanText, columnOf, isoCell, rangeOf, rowNumber } from './cells.ts'
 import {
   ReadRefusal,
   type CellRange,
@@ -19,6 +9,7 @@ import {
   type SheetInfo,
   type SheetRow,
 } from './contract.ts'
+import { cellFormat, formattedCell, type CellFormat } from './format.ts'
 import { IMPORT_LIMITS, type ImportLimits } from './limits.ts'
 import { parseXml, type XmlHandlers } from './xml.ts'
 import { ZipFile } from './zip.ts'
@@ -31,7 +22,7 @@ interface Relation {
 /** What the cells point to; read once, with the first sheet. */
 interface Shared {
   readonly texts: readonly (string | null)[]
-  readonly kinds: readonly NumberKind[]
+  readonly formats: readonly CellFormat[]
 }
 /** One call of `open` or `read`. */
 interface Run {
@@ -102,7 +93,7 @@ export class Workbook {
         if (relation?.type !== 'worksheet') return // a sheet with only a chart has no rows
         const { name: label = '', state } = attributes
         sheets.push({
-          name: label,
+          name: cleanText(label),
           hidden: state === 'hidden' || state === 'veryHidden',
           path: relation.path,
         })
@@ -133,7 +124,7 @@ export class Workbook {
       },
     }
     this.shared ??= {
-      kinds: await this.readKinds({ ...run, onBytes: () => undefined }),
+      formats: await this.readFormats({ ...run, onBytes: () => undefined }),
       texts: await this.readTexts(textsPath, run),
     }
     await parsePart(this.zip, path, run, {
@@ -153,26 +144,26 @@ export class Workbook {
     return this.relations.find((each) => each.type === type)?.path
   }
 
-  private async readKinds(run: Run): Promise<readonly NumberKind[]> {
+  private async readFormats(run: Run): Promise<readonly CellFormat[]> {
     const path = this.pathOf('styles')
-    const kinds: NumberKind[] = []
-    if (path === undefined) return kinds
-    const codes = new Map<number, string>()
+    const formats: CellFormat[] = []
+    if (path === undefined) return formats
+    const custom = new Map<number, CellFormat>()
     let inCellFormats = false
     await parsePart(this.zip, path, run, {
       open: (name, { numFmtId = '0', formatCode = '' }) => {
-        if (name === 'numFmt') codes.set(Number(numFmtId), formatCode)
+        if (name === 'numFmt') custom.set(Number(numFmtId), cellFormat(cleanText(formatCode)))
         else if (name === 'cellXfs') inCellFormats = true
         else if (name === 'xf' && inCellFormats) {
-          const code = codes.get(Number(numFmtId))
-          kinds.push(code === undefined ? builtInKind(Number(numFmtId)) : formatKind(code))
+          const id = Number(numFmtId)
+          formats.push(custom.get(id) ?? builtInKind(id))
         }
       },
       close: (name) => {
         if (name === 'cellXfs') inCellFormats = false
       },
     })
-    return kinds
+    return formats
   }
 
   private async readTexts(path: string | undefined, run: Run): Promise<(string | null)[]> {
@@ -233,7 +224,7 @@ class RowReader {
     return batch
   }
 
-  handlers({ texts, kinds }: Shared): XmlHandlers {
+  handlers({ texts, formats }: Shared): XmlHandlers {
     const { limits } = this
     let inRows = false
     let row = 0
@@ -263,11 +254,11 @@ class RowReader {
         case 'b':
           return isOn(value)
         case 'e':
-          return { error: value }
+          return { error: cleanText(value) }
         case 'd':
           return isoCell(value)
         default:
-          return this.number(value, kinds[style] ?? 'number')
+          return this.number(value, formats[style] ?? 'number')
       }
     }
 
@@ -325,14 +316,14 @@ class RowReader {
     }
   }
 
-  private number(text: string, kind: NumberKind): CellValue {
+  private number(text: string, format: CellFormat): CellValue {
     const value = Number(text)
     if (!Number.isFinite(value)) throw new ReadRefusal('damaged')
     // Two formats can show the same number differently: only days are kept.
-    if (kind !== 'date') return numberCell(value, kind, this.from1904)
+    if (format !== 'date') return formattedCell(value, format, this.from1904)
     const known = this.dates.get(value)
     if (known !== undefined) return known
-    const made = numberCell(value, kind, this.from1904)
+    const made = formattedCell(value, format, this.from1904)
     if (this.dates.size < KEPT_DATES) this.dates.set(value, made)
     return made
   }

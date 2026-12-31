@@ -36,8 +36,22 @@ export interface DateCell {
 export interface ErrorCell {
   readonly error: string
 }
+/** A number that Excel shows as a name: `001` or `K-014`, although the cell holds 1 or 14. */
+export interface NamedCell {
+  readonly text: string
+  readonly number: number
+}
+/**
+ * Excel shows something else than the number, but the text is not certain, or could be taken for
+ * another number. The receiver decides with the format.
+ */
+export interface UnclearCell {
+  readonly number: number
+  readonly format: string
+}
 /** `null` is an empty cell, and also a text of spaces only. */
-export type CellValue = string | number | boolean | DateCell | ErrorCell | null
+export type CellValue =
+  string | number | boolean | DateCell | ErrorCell | NamedCell | UnclearCell | null
 
 /** Rows and columns are counted from 1, as Excel shows them. */
 export interface SheetRow {
