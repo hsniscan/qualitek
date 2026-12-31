@@ -5,8 +5,10 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
+import { circleOf } from '../../access/actor.ts'
+import { seesOtherParties } from '../../access/people-of-records.ts'
 import { coversRow } from '../../access/row-filter.ts'
-import { both, existing, filterColumns, inProject } from '../../access/sql-parts.ts'
+import { ALWAYS, both, existing, filterColumns, inProject, NEVER } from '../../access/sql-parts.ts'
 import { shortKey } from '../model/key.ts'
 import type { LinkField, RecordField } from '../model/types.ts'
 import { bareName, linkLabel, partiesInKey } from '../read/names.ts'
@@ -66,13 +68,39 @@ async function recordsCalled(
   })
 }
 
+/**
+ * The companies the person is told of beside the records of a type: those a filter offers them (field-options.ts), and
+ * every one where they may write the field. That there is another one is told by nothing.
+ */
+export interface PartiesAsked {
+  readonly type: string
+  readonly mayWrite: boolean
+}
+const partiesTold = (
+  { access }: RecordWriter,
+  { type, mayWrite }: PartiesAsked,
+): ReturnType<typeof circleOf> => {
+  const circle = circleOf({ access, seesPeople: seesOtherParties(access, type) })
+  return { ...circle, everybody: circle.everybody || mayWrite }
+}
+export function isPartyTold(writer: RecordWriter, asked: PartiesAsked, id: string): boolean {
+  const { everybody, partyId } = partiesTold(writer, asked)
+  return everybody || partyId === id
+}
+
 async function partiesCalled(
   tx: ScopedDb,
-  { at }: RecordWriter,
+  writer: RecordWriter,
+  told: PartiesAsked,
   asked: readonly CalledAsked[],
 ): Promise<readonly (readonly string[])[]> {
+  const { everybody, partyId } = partiesTold(writer, told)
+  const own = partyId === null ? NEVER : sql<boolean>`p.id = ${partyId}::uuid`
   const { rows } = await sql<{ id: string; name: string }>`
-    select p.id, p.name from party p where ${inProject('p', at)} order by p.name, p.id`.execute(tx)
+    select p.id, p.name from party p
+     where ${both(inProject('p', writer.at), everybody ? ALWAYS : own)} order by p.name, p.id`.execute(
+    tx,
+  )
   return asked.map(({ text }) =>
     rows.filter(({ name }) => compared(name) === compared(text)).map(({ id }) => id),
   )
@@ -83,6 +111,9 @@ export const called = (
   tx: ScopedDb,
   writer: RecordWriter,
   field: RecordField,
+  told: PartiesAsked,
   asked: readonly CalledAsked[],
 ): Promise<readonly (readonly string[])[]> =>
-  field.type === 'link' ? recordsCalled(tx, writer, field, asked) : partiesCalled(tx, writer, asked)
+  field.type === 'link'
+    ? recordsCalled(tx, writer, field, asked)
+    : partiesCalled(tx, writer, told, asked)

@@ -82,7 +82,7 @@ export { creatingParty, findPartyMismatches, writePartyColumns } from './records
 export type { PartyMismatch } from './records/party-columns.ts'
 export * from './records/write/index.ts'
 export * from './records/import/contract.ts'
-export { importRunsOf, openRun, readRun, stopRun } from './records/import/run.ts'
+export { importRunsOf, openRun, operationOfRun, readRun, stopRun } from './records/import/run.ts'
 export type { RunOpened, RunStopped } from './records/import/run.ts'
 export { writeChunk } from './records/import/write.ts'
 export type { ChunkAsked, ChunkWritten } from './records/import/write.ts'
