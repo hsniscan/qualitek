@@ -86,7 +86,7 @@ Yüklemenin geri alınması yinelenmez (Ctrl+Y yoktur): dosya yeniden yüklenir.
 - **Dosya içi yineleme yazmadan önce, bütün dosyada** aranır: önce katlanmış numarayla, sonra bulunan kayda göre (iki yazım aynı kaydı bulabilir). Her hücresi aynı satırlar bir kez yazılır; farklıysa **hiçbiri** yazılmaz.
 - **Okunamayan hücre.** Numaranın parçasında satır yazılmaz. Başka yerde hücredeki yazı uymayan metin olarak yazılır (§4a). Excel hatası (`#N/A`) da böyledir: hatanın adı uymayan metin olarak yazılır, hücre kırmızı görünür ve "Uymayanlar"da durur (onaylı taslak 9). Sonucu saklı olmayan formülün yazacak metni yoktur: hücre yazılmaz, satırı ve sütunuyla listelenir.
 - **Zorunlu alan boşsa** (Weld type) dosya başına bir kez sorulur: "38 yeni satırda {alan} boş. Hepsine ne yazılsın?" Cevaplanmazsa o satırlar yazılmaz ve listelenir. Doluysa ama tanınmıyorsa (`BWX`) satır yazılır, yazı kırmızı durur.
-- **Birden çok kayda uyan bağ firma başına sorulur** (213. karar): yazı, satırın firması ve aday listesi aynı olan satırlar tek sorudur. Firmayı tablonun "kaydın sahibi" alanı söyler (`write.owner`); dosyada tek firma varsa adı yazılmaz. Seçim ayrı düğmeyle onaylanır ve "Hepsine ne yazılsın?" cevabı gibi yazana kadar değiştirilebilir.
+- **Birden çok kayda uyan bağ firma başına sorulur** (213. karar): yazı, satırın firması ve aday listesi aynı olan satırlar tek sorudur. Firmayı dosya değil sunucu söyler (`party`, sözleşme §3): var olan kayıtta kaydın bugünkü firması, yeni satırda dosyanın, "Hepsine ne yazılsın?" cevabının ya da kişinin hakkının söylediği firma. Böylece firma sütunu olmayan dosyada da iki firmanın kayıtları ayrı sorulur. Tek firma varsa adı yazılmaz. Firma kişiye gösterilmiyorsa, belli değilse ya da dosya kaydın firmasını değiştiriyorsa soru cevaplanamaz: nedeni yazar, hücre yazılmaz ve listelenir. Seçim ayrı düğmeyle onaylanır ve "Hepsine ne yazılsın?" cevabı gibi yazana kadar değiştirilebilir. Sorunun anahtarı her karşılaştırmadan ve her cevaptan sonra yeniden kurulur; bir firma için verilen seçim başka firmanın satırına uygulanmaz. Zorunlu alanı boş satırda soru, o alan doldurulunca gelir.
 - **Farklı olanlar** hücre hücre, işaretli gelir. "Boşken dolacaklar" tek satırda toplanır. Eski numarayla bulunan, karışabilen, çöpte olan ve "bu yükleme yazdı, sonra değişti" satırları ayrı gruplardadır, **işaretsiz** gelir. Her eşlenen sütunun ilk üç değeri karşılaştırmanın üstünde açılabilir: kayan sütun orada görülür.
 
 ### 4. Programda olmayanlar
@@ -444,6 +444,14 @@ Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir. Dalga 1'in 
 
 **Süreler** (0009; 100.000 kayıtlı proje), hepsi ilerlemeyle: 5.000 satırda okuma 2 sn, karşılaştırma 10 sn, yazma 15 sn; pencerenin tepkisi 0,2 sn. 100.000 satır için hedef yoktur, ölçüm proje sahibine yazılır; 10 dakikayı aşarsa geçmiş satırının biçimi (0019, "Vazgeçilen seçenekler") ona sorulur.
 
+**Yazma hattının ölçümü** (31 Aralık 2026; 70.000 kayıt, 400'lük parça, `bench/import/run.ts`):
+
+| İş                     | Ortanca | En kötü  | Toplam |
+| ---------------------- | ------- | -------- | ------ |
+| Parça yazma            | 634 ms  | 1.000 ms | 119 sn |
+| Parça geri alma        | 126 ms  | 833 ms   | 33 sn  |
+| Hak denetimi (3 parça) | 146 ms  | 695 ms   |        |
+
 ## Deneme senaryosu (8-1e, proje sahibine)
 
 1. Deneme projesinde weld log'u açın, "Excel yükle"ye basın, uydurma örnek dosyayı seçin.
@@ -464,7 +472,7 @@ Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir. Dalga 1'in 
 
 ## Bilinen sınırlar
 
-- Yükleme sekme açıkken sürer. Aynı pencerede sürdürmede ("Durdur", kesinti, "Geri dön") işaretler kayıt ve sütun başına korunur; cevabı bu arada değişen hücre işaretsiz gelir. Pencere kapanıp dosya "Son işlemler"den yeniden seçilince işaretler bilinmez: karşılaştırma bunu açıkça yazar, farklı olanlar işaretsiz, yeni satırlar işaretli gelir. Sütunların yeri ya da bir okuma sorusunun cevabı değiştirilirse işaretler baştan başlar.
+- Yükleme sekme açıkken sürer. Aynı pencerede sürdürmede ("Durdur", kesinti, "Geri dön") işaretler korunur, sütunun ve grubun toplu işareti sonradan cevaplanan ya da çözülen hücre için de geçerlidir; cevabı bu arada değişen hücre işaretsiz gelir. Pencere kapanıp dosya "Son işlemler"den yeniden seçilince işaretler bilinmez: karşılaştırma bunu açıkça yazar, farklı olanlar işaretsiz, yeni satırlar işaretli gelir. Sütunların yeri ya da bir okuma sorusunun cevabı değiştirilirse işaretler baştan başlar.
 - Yüklenen yanlış NDT değeri hücrede düzeltilemez: doğru dosya yüklenir. Boşaltmak için yükleme geri alınır.
 - Proje yöneticisi NDT oranı sütununu yazamaz (`editable_by`); oranlı dosyayı kaynak mühendisi yükler ya da oranı NDT kuralı yazar.
 - Uymayan metin genel aramada bulunmaz. Yüklenen NDT alanındaki metin de elle düzeltilemez, doğru dosya yüklenir.

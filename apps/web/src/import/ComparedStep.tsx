@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactElement } from 'react'
+import { Fragment, useEffect, useId, useState, type ReactElement } from 'react'
 import type { ManyAsked, RequiredAsked } from './sheet-work.ts'
 import type { Group } from './groups.ts'
 import type { ImportSession, ImportState } from './session.ts'
@@ -109,7 +109,9 @@ export function ComparedStep(props: AskingProps): ReactElement {
         <Required key={one.path} {...{ ...props, ...one }} />
       ))}
       {compared.many.map((one) => (
-        <Many key={one.key} {...{ ...props, one }} />
+        <Fragment key={one.key}>
+          {one.isUnsettled ? <Unsettled {...{ ...props, one }} /> : <Many {...{ ...props, one }} />}
+        </Fragment>
       ))}
       {cells === 0 ? null : (
         <Part title={t('import_differs', { n: n(groups.differs.count) })}>
@@ -502,26 +504,35 @@ function Required(props: AskingProps & RequiredAsked): ReactElement | null {
   )
 }
 
-/** A text that is the number of several records: which of them is meant in the rows of one company. */
-function Many({
-  t,
-  locale,
-  session,
-  targets,
-  nameOf,
-  askNames,
-  onAnswered,
-  one,
-}: AskingProps & { readonly one: ManyAsked }): ReactElement {
-  const fieldId = useId()
-  const helpId = `${fieldId}-help`
-  const { key, path, text, ids, count, company, chosen } = one
-  const [id, setId] = useState(chosen ?? '')
+const saidOf = ({ locale, nameOf }: ListProps, { path, text, count }: ManyAsked) =>
+  ({ name: nameOf(path), text, n: countText(count, locale) }) as const
+
+/** The same, where nothing can be chosen as it is not known for which company. */
+function Unsettled({ one, ...props }: ListProps & { readonly one: ManyAsked }): ReactElement {
+  const { t } = props
+  return (
+    <div className="import-asked">
+      <p>
+        <strong>{t('import_many_unsettled', saidOf(props, one))}</strong>
+      </p>
+      <p className="paste-help">{t('import_many_unsettled_help')}</p>
+    </div>
+  )
+}
+
+/** Names of these records or companies; null: they have not come yet. */
+function useNamesOf(
+  askNames: AskNames,
+  targets: readonly ImportTarget[],
+  path: string | undefined,
+  ids: readonly string[],
+): ReadonlyMap<string, string> | null {
   const field = targets.find((target) => target.path === path)?.spot?.field
   const [names, setNames] = useState<ReadonlyMap<string, string> | null>(null)
   const asked = ids.join(' ')
   useEffect(() => {
     let isWanted = true
+    if (asked === '') return undefined
     const all = asked.split(' ')
     void (field === undefined ? Promise.resolve(new Map()) : askNames(field, all)).then((found) => {
       if (isWanted) setNames(found)
@@ -530,12 +541,25 @@ function Many({
       isWanted = false
     }
   }, [askNames, field, asked])
+  return names
+}
+
+/** A text that is the number of several records: which of them is meant in the rows of one company. */
+function Many({ one, ...props }: AskingProps & { readonly one: ManyAsked }): ReactElement {
+  const { t, session, targets, askNames, onAnswered } = props
+  const fieldId = useId()
+  const helpId = `${fieldId}-help`
+  const { key, path, ids, company, chosen } = one
+  const [id, setId] = useState(chosen ?? '')
+  const names = useNamesOf(askNames, targets, path, ids)
+  const owner = targets.find(({ isOwner }) => isOwner)?.path
+  const isNamed = company === null || company.text !== null
+  const companies = useNamesOf(askNames, targets, owner, isNamed ? [] : [company.id])
+  const companyName = company === null ? null : (company.text ?? companies?.get(company.id) ?? '…')
   const hasNone = names?.size === 0
   const open = chosen === null ? 'import_many_help' : 'import_answered'
   const help = hasNone ? 'import_many_names' : open
   const shown = names?.has(id) === true ? id : ''
-  const said = { name: nameOf(path), text, n: countText(count, locale) }
-  const owner = targets.find(({ isOwner }) => isOwner)?.path ?? ''
   return (
     <form
       className={chosen === null ? 'import-asked is-open' : 'import-asked'}
@@ -546,11 +570,9 @@ function Many({
     >
       <label htmlFor={fieldId}>
         <strong>
-          {company === null
-            ? t('import_many', said)
-            : company === ''
-              ? t('import_many_of_none', { ...said, column: nameOf(owner) })
-              : t('import_many_of', { ...said, party: company })}
+          {companyName === null
+            ? t('import_many', saidOf(props, one))
+            : t('import_many_of', { ...saidOf(props, one), party: companyName })}
         </strong>
       </label>
       <div className="import-answer">

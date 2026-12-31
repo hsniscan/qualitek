@@ -38,17 +38,28 @@ const BEATRICE = 'keeper-2'
 const recordsOf = (server: FakeServer): RecordsClient =>
   ({
     imports: server.client,
-    options: () =>
-      Promise.resolve({
-        ok: true,
-        data: {
-          options: [
-            { id: BEATRICE, label: 'Beatrice' },
-            { id: 'keeper-3', label: 'Clara' },
-          ],
-          hasMore: false,
-        },
-      }),
+    options: (_: string, _type: string, asks: { field: string; for?: string }) =>
+      Promise.resolve(
+        // Whose a tree is, they see and do not write.
+        asks.field === 'owner' && asks.for === 'write'
+          ? { ok: false, error: { code: 'invalid_request', fields: [], retryAfterSeconds: null } }
+          : {
+              ok: true,
+              data: {
+                options:
+                  asks.field === 'owner'
+                    ? [
+                        { id: 'owner-1', label: 'North Co' },
+                        { id: 'owner-2', label: 'South Co' },
+                      ]
+                    : [
+                        { id: BEATRICE, label: 'Beatrice' },
+                        { id: 'keeper-3', label: 'Clara' },
+                      ],
+                hasMore: false,
+              },
+            },
+      ),
   }) as unknown as RecordsClient
 
 const dialog = (): HTMLDialogElement => {
@@ -334,6 +345,30 @@ describe('the window of an upload', () => {
     expect([...server.trees.values()].map(({ data }) => [data.kind, data['keepers[0]']])).toEqual([
       ['oak', BEATRICE],
       ['oak', 'keeper-3'],
+    ])
+  })
+
+  it('names the company of the records where the file does not, and asks nothing where nobody knows it', async () => {
+    const server = fakeServer({
+      several: (path) => (path === 'keepers[0]' ? [BEATRICE, 'keeper-3'] : []),
+      company: null,
+    })
+    const tree = { forest: 'forest-1', kind: 'oak' }
+    server.plant('a', { ...tree, tree: 'T1', owner: 'owner-1' })
+    server.plant('b', { ...tree, tree: 'T2', owner: 'owner-2' })
+    server.plant('c', { ...tree, tree: 'T3' })
+    await toCompared(server, [
+      ['Forest', 'Tree no', 'Keeper 1'],
+      ...[1, 2, 3].map((n) => ['F-1', `T${String(n)}`, 'Ann']),
+    ])
+    expect(dialog().querySelectorAll('.import-asked')).toHaveLength(3)
+    expect(dialog().querySelectorAll('.import-asked select')).toHaveLength(2)
+    expect(said()).toContain('“Ann” birden çok kayda uyuyor (1 satır), ama satırların hangi')
+    await pick('Keeper 1 tr sütunundaki “Ann”, South Co', 'keeper-3')
+    await press('Seçimi onayla')
+    await press('1 kaydı yaz')
+    expect([...server.trees.values()].map(({ data }) => data['keepers[0]'])).toEqual([
+      ...[undefined, 'keeper-3', undefined],
     ])
   })
 

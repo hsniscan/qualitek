@@ -421,6 +421,120 @@ describe('what the person ticked', () => {
     expect(session.state().compared?.groups.differs).toEqual({ count: 500, ticked: 1 })
   })
 
+  /** Three trees with a keeper; of the last two rows the text fits several, as long as `isOpen`. */
+  const threeKept = (
+    isOpen: () => boolean = () => true,
+  ): ReturnType<typeof sessionOf> & { readonly server: ReturnType<typeof fakeServer> } => {
+    const server = fakeServer({
+      several: (path, _, row) => (path === 'keepers[0]' && row > 2 && isOpen() ? ['k1', 'k2'] : []),
+    })
+    for (const n of [1, 2, 3])
+      server.plant(`t${String(n)}`, {
+        ...{ forest: 'forest-1', tree: `T${String(n)}`, height: 1, kind: 'oak' },
+        'keepers[0]': 'old',
+      })
+    const rows = [1, 2, 3].map((n) => ['F-1', `T${String(n)}`, null, 1, 'Oak', 'Ann'])
+    return { server, ...sessionOf([[...HEADINGS, 'Keeper 1'], ...rows], server) }
+  }
+  const keepers = ({ trees: all }: ReturnType<typeof fakeServer>): readonly unknown[] =>
+    [...all.values()].map(({ data }) => data['keepers[0]'])
+
+  it.each([false, true])(
+    'holds for a whole column, also for cells that are answered later; went back: %s',
+    async (isBack) => {
+      const { server, session, toCompared } = threeKept()
+      await toCompared()
+      await session.tick({ group: 'differs', path: 'keepers[0]' }, false)
+      if (isBack) {
+        await session.toQuestions()
+        await session.compare()
+      }
+      await session.choose(session.state().compared?.many[0]?.key ?? '', 'k1')
+      expect(session.state().compared).toMatchObject({
+        ...{ toWrite: 0, changes: [{ path: 'keepers[0]', count: 3, ticked: 0 }] },
+      })
+      // One of them all the same.
+      await session.tick({ index: 1, path: 'keepers[0]' }, true)
+      await session.write()
+      expect(keepers(server)).toEqual(['old', 'k1', 'old'])
+    },
+  )
+
+  it.each([false, true])(
+    'of a column holds for a cell that could not be written before, which is ticked else: %s',
+    async (isUnticked) => {
+      let isOpen = true
+      const { server, session, toCompared } = threeKept(() => isOpen)
+      await toCompared()
+      if (isUnticked) await session.tick({ group: 'differs', path: 'keepers[0]' }, false)
+      isOpen = false
+      await session.toQuestions()
+      await session.compare()
+      expect(session.state().compared?.changes).toMatchObject([
+        { path: 'keepers[0]', count: 3, ticked: isUnticked ? 0 : 3 },
+      ])
+      await session.write()
+      const now = isUnticked ? 'old' : 'keeper-1'
+      expect(keepers(server)).toEqual([now, now, now])
+    },
+  )
+
+  it('of a column holds when an upload is ended and goes on', async () => {
+    let isOpen = true
+    const server = fakeServer({
+      several: (path, _, row) =>
+        path === 'keepers[0]' && row === 402 && isOpen ? ['k1', 'k2'] : [],
+    })
+    const at = Array.from({ length: 401 }, (_, i) => i + 1)
+    for (const n of at)
+      server.plant(`t${String(n)}`, {
+        ...{ forest: 'forest-1', tree: `T${String(n)}`, height: 1, kind: 'oak' },
+        'keepers[0]': 'old',
+      })
+    const rows = at.map((n) => ['F-1', `T${String(n)}`, null, 2, 'Oak', 'Ann'])
+    const { session, toCompared } = sessionOf([[...HEADINGS, 'Keeper 1'], ...rows], server)
+    await toCompared()
+    await session.tick({ group: 'differs', path: 'keepers[0]' }, false)
+    const end = session.subscribe(() => {
+      if (session.state().phase === 'writing' && server.parts.length === 1) session.cancel()
+    })
+    await session.write()
+    end()
+    isOpen = false
+    await session.resume()
+    await session.write()
+    expect(session.state().phase).toBe('done')
+    expect(server.trees.get('t401')?.data).toMatchObject({ height: 2, 'keepers[0]': 'old' })
+  })
+
+  it('stands in the rows that were being asked about when a comparison was ended', async () => {
+    const { server, session, toCompared } = threeKept()
+    await toCompared()
+    server.change('t2', { height: 5 })
+    server.change('t3', { height: 5 })
+    await session.toQuestions()
+    await session.compare()
+    await session.tick({ group: 'differs', path: 'height' }, true)
+    for (const index of [0, 1, 2]) await session.tick({ index, path: 'height' }, index !== 1)
+    const end = session.subscribe(() => {
+      if (session.state().phase === 'comparing') session.cancel()
+    })
+    await session.choose(session.state().compared?.many[0]?.key ?? '', 'k1')
+    end()
+    expect(session.state().phase).toBe('questions')
+    // Of what is another one by now the person has said nothing.
+    server.change('t3', { height: 6 })
+    await session.compare()
+    const lines = [
+      ...(await session.lines('changed', 0, 10)),
+      ...(await session.lines('since', 0, 10)),
+    ].filter(({ cell }) => cell.path === 'height')
+    expect(lines.map(({ index, isTicked }) => [index, isTicked])).toEqual([
+      [1, false],
+      [2, false],
+    ])
+  })
+
   it('is not known when the file is chosen anew: what differs comes unticked, and it is said', async () => {
     const server = fakeServer({ trouble: once('chunk', 2, 'internal_error') })
     differing(450, server)
@@ -437,6 +551,10 @@ describe('what the person ticked', () => {
     })
     await next.session.tick({ group: 'differs' }, true)
     expect(next.session.state().compared?.toWrite).toBe(51)
+    // From now on it is known what is ticked.
+    await next.session.toQuestions()
+    await next.session.compare()
+    expect(next.session.state().compared).toMatchObject({ ticksLost: false, toWrite: 51 })
   })
 })
 
@@ -450,42 +568,148 @@ describe('a text that fits several records', () => {
       .toSorted((a, b) => String(a.data.tree).localeCompare(String(b.data.tree)))
       .map(({ data }) => data['keepers[0]'])
 
+  const twoKeepers = (path: string): readonly string[] =>
+    path === 'keepers[0]' ? ['k1', 'k2'] : []
+  const manyOf = (session: ReturnType<typeof sessionOf>['session']): readonly unknown[][] =>
+    (session.state().compared?.many ?? []).map((one) => [
+      ...[one.isUnsettled ? '?' : (one.company?.id ?? null), one.count, one.chosen],
+    ])
+  const keyIn = (session: ReturnType<typeof sessionOf>['session'], at: number): string =>
+    session.state().compared?.many[at]?.key ?? ''
+
   it('is asked about once for each company, and the answer may be another one until it is written', async () => {
-    const server = fakeServer({ several: (path) => (path === 'keepers[0]' ? ['k1', 'k2'] : []) })
+    const server = fakeServer({ several: twoKeepers })
     const { session, toCompared } = sessionOf(
       [
         OWNED,
         owned(1, 'Ann', 'North Co'),
         owned(2, 'Ann', 'South Co'),
         owned(3, 'ANN', 'south co'),
+        // The server knows whose it is.
         owned(4, 'Ann', null),
       ],
       server,
     )
     await toCompared()
-    const many = (): readonly unknown[][] | undefined =>
-      session.state().compared?.many.map(({ company, count, chosen }) => [company, count, chosen])
-    expect(many()).toEqual([
-      ['North Co', 1, null],
-      ['South Co', 2, null],
-      ['', 1, null],
+    expect(manyOf(session)).toEqual([
+      ['owner-1', 2, null],
+      ['owner-2', 2, null],
     ])
-    const keyOf = (at: number): string => session.state().compared?.many[at]?.key ?? ''
-    await session.choose(keyOf(0), 'k1')
-    await session.choose(keyOf(1), 'k1')
-    expect(many()).toEqual([
-      ['North Co', 1, 'k1'],
-      ['South Co', 2, 'k1'],
-      ['', 1, null],
+    expect(session.state().compared?.many[0]?.company?.text).toBe('North Co')
+    await session.choose(keyIn(session, 0), 'k1')
+    await session.choose(keyIn(session, 1), 'k1')
+    expect(manyOf(session)).toEqual([
+      ['owner-1', 2, 'k1'],
+      ['owner-2', 2, 'k1'],
     ])
     await session.toQuestions()
     await session.acceptMarked()
     await session.compare()
-    expect(many()?.map(([, , chosen]) => chosen)).toEqual(['k1', 'k1', null])
-    await session.choose(keyOf(1), 'k2')
-    expect(session.state().compared?.left).toBe(1)
+    expect(manyOf(session).map(([, , chosen]) => chosen)).toEqual(['k1', 'k1'])
+    await session.choose(keyIn(session, 1), 'k2')
+    expect(session.state().compared?.left).toBe(0)
     await session.write()
-    expect(keeperOf(server)).toEqual(['k1', 'k2', 'k2', undefined])
+    expect(keeperOf(server)).toEqual(['k1', 'k2', 'k2', 'k1'])
+  })
+
+  it('is asked about anew when the answer to whose the rows are becomes another one', async () => {
+    const server = fakeServer({ several: twoKeepers, company: null })
+    const rows = [1, 2].map((n) => owned(n, 'Ann', null).slice(0, 6))
+    const { session, toCompared } = sessionOf([OWNED.slice(0, 6), ...rows], server)
+    await toCompared()
+    expect(session.state().compared).toMatchObject({ many: [], required: [{ path: 'owner' }] })
+    await session.fillRequired('owner', 'North Co')
+    expect(manyOf(session)).toEqual([[null, 2, null]])
+    await session.choose(keyIn(session, 0), 'k1')
+    await session.fillRequired('owner', 'South Co')
+    expect(manyOf(session)).toEqual([[null, 2, null]])
+    expect(session.state().compared?.left).toBe(2)
+    await session.write()
+    expect(keeperOf(server)).toEqual([undefined, undefined])
+  })
+
+  it('stands for the company it was chosen for only, whoever changes that of a record', async () => {
+    const server = fakeServer({ several: twoKeepers })
+    const tree = { forest: 'forest-1', height: 1, kind: 'oak' }
+    server.plant('a', { ...tree, tree: 'T1', owner: 'owner-1' })
+    server.plant('b', { ...tree, tree: 'T2', owner: 'owner-2' })
+    const rows = [1, 2].map((n) => owned(n, 'Ann', null).slice(0, 6))
+    const { session, toCompared } = sessionOf([OWNED.slice(0, 6), ...rows], server)
+    await toCompared()
+    // The file does not say whose they are: the server does.
+    expect(manyOf(session)).toEqual([
+      ['owner-1', 1, null],
+      ['owner-2', 1, null],
+    ])
+    expect(session.state().compared?.many[0]?.company?.text).toBeNull()
+    server.change('a', { owner: 'owner-2' })
+    await session.choose(keyIn(session, 0), 'k1')
+    expect(manyOf(session)).toEqual([[null, 2, null]])
+    await session.choose(keyIn(session, 0), 'k2')
+    await session.tick({ index: 0, path: 'keepers[0]' }, true)
+    await session.write()
+    expect(keeperOf(server)).toEqual(['k2', 'k2'])
+  })
+
+  it('cannot be answered where it is not known whose the rows are, or the file changes it', async () => {
+    const server = fakeServer({ several: twoKeepers, company: null })
+    const tree = { forest: 'forest-1', height: 1, kind: 'oak' }
+    server.plant('a', { ...tree, tree: 'T1' })
+    server.plant('b', { ...tree, tree: 'T2' })
+    server.plant('c', { ...tree, tree: 'T3', owner: 'owner-1' })
+    const { session, toCompared } = sessionOf(
+      [
+        OWNED,
+        owned(1, 'Ann', null),
+        owned(2, 'Ann', null),
+        owned(3, 'Ann', 'South Co'),
+        owned(4, 'Ann', 'North Co'),
+      ],
+      server,
+    )
+    await toCompared()
+    expect(manyOf(session)).toEqual([
+      ['?', 3, null],
+      ['owner-1', 1, null],
+    ])
+    await session.choose(keyIn(session, 0), 'k1')
+    expect(manyOf(session)[0]).toEqual(['?', 3, null])
+    expect(session.state().compared?.left).toBe(4)
+    expect((await session.leftCells(0, 1))[0]).toMatchObject({ row: 2, code: 'many' })
+    await session.write()
+    expect(keeperOf(server)).toEqual([undefined, undefined, undefined, undefined])
+  })
+
+  it('waits for the company where that is one of several itself, and follows it', async () => {
+    const server = fakeServer({
+      several: (path, text) =>
+        path === 'owner' && text === 'Co' ? ['owner-1', 'owner-2'] : twoKeepers(path),
+      company: null,
+    })
+    const { session, toCompared } = sessionOf([OWNED, owned(1, 'Ann', 'Co')], server)
+    await toCompared()
+    const keyOf = (path: string): string =>
+      session.state().compared?.many.find((one) => one.path === path)?.key ?? ''
+    expect(manyOf(session)).toEqual([
+      ['?', 1, null],
+      [null, 1, null],
+    ])
+    await session.choose(keyOf('owner'), 'owner-1')
+    await session.choose(keyOf('keepers[0]'), 'k1')
+    expect(session.state().compared?.left).toBe(0)
+    await session.choose(keyOf('owner'), 'owner-2')
+    expect(
+      session
+        .state()
+        .compared?.many.map(({ chosen }) => chosen)
+        .toSorted(),
+    ).toEqual([null, 'owner-2'])
+    await session.choose(keyOf('keepers[0]'), 'k2')
+    // As before: what was chosen for the first company is applied to its rows again.
+    await session.choose(keyOf('owner'), 'owner-1')
+    expect(session.state().compared?.left).toBe(0)
+    await session.write()
+    expect(keeperOf(server)).toEqual(['k1'])
   })
 
   it('is asked about once for each list of records, and names no company where there is one only', async () => {

@@ -91,7 +91,9 @@ const UNDER_WAY: ReadonlySet<Phase> = new Set(['writing', 'undoing'])
 const nameAsker =
   (records: ImportDialogProps['records'], projectId: string, type: string): AskNames =>
   async (field, ids) => {
-    const answer = await records.options(projectId, type, { field, for: 'write', ids })
+    const written = await records.options(projectId, type, { field, for: 'write', ids })
+    // Whose a record is they may see without writing it.
+    const answer = written.ok ? written : await records.options(projectId, type, { field, ids })
     const options = answer.ok ? answer.data.options : []
     return new Map(options.map((option) => [option.id, option.label]))
   }
