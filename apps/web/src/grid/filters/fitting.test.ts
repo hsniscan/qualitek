@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buttonWidth, fittingFilters, leastWidth, rowLook } from './fitting.ts'
+import { buttonWidth, fittingFilters, leastWidth, rowLook, searchLeast } from './fitting.ts'
 
 const some = (n: number, staying: readonly number[] = []): { text: string; stays: boolean }[] =>
   Array.from({ length: n }, (_, at) => ({ text: 'on harfler', stays: staying.includes(at) }))
@@ -31,8 +31,13 @@ describe('the look of the row', () => {
   const ready = button('Hazır süzgeçler')
   const others = button('Diğer süzgeçler')
   const long = 'Firma: Uydurma Çelik Konstrüksiyon ve Boru Montaj Sanayi'
-  const set = { text: long, least: leastWidth('Firma: ', long) }
-  const parts = { hasSearch: true, hasNone: false, canClear: true }
+  const set = {
+    text: long,
+    least: leastWidth('Firma: ', long),
+    tightest: leastWidth('Firma: ', long, 'tightest'),
+  }
+  const SEARCH = searchLeast('Numarayla ara')
+  const parts = { search: SEARCH, hasNone: false, canClear: true }
   const withSet = { ...parts, buttons: [ready, set, others] }
 
   it('is as wide as its words where there is room, and before it is laid out', () => {
@@ -46,6 +51,15 @@ describe('the look of the row', () => {
     expect(looks).toEqual(['tight', 'tight'])
   })
 
+  it('has an icon for "Temizle" and less of what is set before it goes on in another row', () => {
+    const least =
+      SEARCH + 8 + 88 + [ready, set, others].reduce((sum, one) => sum + one.least + 8, 0)
+    const looks = [0, 1, 40 + 15, 40 + 16].map((by) =>
+      rowLook(withSet, { width: least - 8 - by, taken: 394 }),
+    )
+    expect(looks).toEqual(['tight', 'tightest', 'tightest', 'wrapped'])
+  })
+
   it('goes on in another row rather than cut a name', () => {
     // 1024, 900, 800 and 701 pixels.
     for (const width of [472, 348, 540, 441]) {
@@ -53,24 +67,20 @@ describe('the look of the row', () => {
     }
     const names = ['Firma', 'Area', 'Weld date', 'Weld type'].map(button)
     const row = { ...parts, canClear: false, buttons: [ready, ...names, others] }
-    const least = 140 + row.buttons.reduce((sum, one) => sum + one.least + 8, 0) - 8
+    const least = SEARCH + 8 + row.buttons.reduce((sum, one) => sum + one.least + 8, 0) - 8
     expect(rowLook(row, { width: least, taken: 224 })).toBe('tight')
     expect(rowLook(row, { width: least - 1, taken: 224 })).toBe('wrapped')
-    // beside an icon that has taken the place of a word the search gives way further
-    const short = { ...row, isShort: true }
-    expect(rowLook(short, { width: least - 12, taken: 224 })).toBe('tight')
-    expect(rowLook(short, { width: least - 13, taken: 224 })).toBe('wrapped')
   })
 
   it('goes on in another row where none of the filters would stand in the one', () => {
-    const row = { hasSearch: true, canClear: false, buttons: [ready, others] }
+    const row = { search: SEARCH, canClear: false, buttons: [ready, others] }
     const room = { width: 540, taken: 224 }
     expect(rowLook({ ...row, hasNone: true }, room)).toBe('wrapped')
     expect(rowLook({ ...row, hasNone: false }, room)).toBe('tight')
   })
 
   it('has room for a long name in the row that the filters have to themselves', () => {
-    const row = { ...withSet, hasSearch: false }
+    const row = { ...withSet, search: 0 }
     const alone = [700, 576, 669].map((width) => rowLook(row, { width, taken: 170 }))
     expect(alone).toEqual(['tight', 'tight', 'tight'])
   })

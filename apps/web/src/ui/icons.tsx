@@ -132,6 +132,9 @@ export const PutBackIcon = (): ReactElement => (
   <Icon path="M3 14v6h18v-6M9 3L5 7l4 4M5 7h8a4 4 0 0 1 4 4v5" />
 )
 
+/** A table by its columns. */
+export const ColumnsIcon = (): ReactElement => <Icon path="M4 5h16v14H4zM9.3 5v14M14.7 5v14" />
+
 export const CloseIcon = (): ReactElement => <Icon path="M6 6l12 12M18 6L6 18" />
 
 /** Done again. */

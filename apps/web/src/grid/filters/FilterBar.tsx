@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { ChevronDownIcon } from '../../ui/icons.tsx'
+import { ChevronDownIcon, CloseIcon } from '../../ui/icons.tsx'
 import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
 import type { GridColumn } from '../types.ts'
 import { endsLook, type EndsLook, type FilterRow } from './ends-look.ts'
 import { FilterEditor } from './FilterEditor.tsx'
 import { FilterPanel } from './FilterPanel.tsx'
-import { buttonWidth, fittingFilters, leastWidth, rowLook, type RowButton } from './fitting.ts'
+import {
+  buttonWidth,
+  fittingFilters,
+  leastWidth,
+  rowLook,
+  searchLeast,
+  type RowButton,
+} from './fitting.ts'
 import { Popup } from './Popup.tsx'
 import { isNarrowed, withFilter, type FilterValue, type TableQuery } from './query.ts'
 import { SavedChoices, type SavedOption } from './SavedChoices.tsx'
@@ -162,6 +169,7 @@ function WideBar({
 }): ReactElement {
   const { context, saved, savedId, onSaved, filters, isNarrowed: hasFilters, onClear } = parts
   const { t } = context
+  const searchWidth = searchLeast(t('filter_search'))
   const rowRef = useRef<HTMLDivElement>(null)
   const { bar, ...ends } = useBarRoom(rowRef)
   /** One box at a time; a filter stands in the row while its box is open, also when it is empty. */
@@ -191,13 +199,13 @@ function WideBar({
   const textOf = ({ name, said }: OneFilter): string =>
     said === null ? name : t('filter_set', { name, value: said })
   /** A name keeps its width; what a filter is set to gives way, but not the name before it. */
-  const leastOf = (one: OneFilter): number =>
+  const leastOf = (one: OneFilter, look?: 'tightest'): number =>
     one.said === null
       ? buttonWidth(one.name)
-      : leastWidth(t('filter_set', { name: one.name, value: '' }), textOf(one))
+      : leastWidth(t('filter_set', { name: one.name, value: '' }), textOf(one), look)
   const named = (text: string): RowButton => ({ text, least: buttonWidth(text) })
   const rowOf = (
-    { width, least, isShort }: EndsLook,
+    { width, least }: Pick<EndsLook, 'width' | 'least'>,
     hasSearch: boolean,
     opened: string | null = open,
   ): FilterRow => {
@@ -215,27 +223,26 @@ function WideBar({
     const buttons = [
       ...(saved.length === 0 ? [] : [named(savedText)]),
       ...filters.flatMap((one, at) =>
-        inRow.includes(at) ? [{ text: textOf(one), least: leastOf(one) }] : [],
+        inRow.includes(at)
+          ? [{ text: textOf(one), least: leastOf(one), tightest: leastOf(one, 'tightest') }]
+          : [],
       ),
       ...(inRow.length === filters.length ? [] : [named(t('filter_more'))]),
     ]
     // Asked without the open one: the rows do not change under a box that opens.
     const hasNone = filters.length > 0 && fitting(null).length === 0
     const look = rowLook(
-      { hasSearch, isShort, buttons, hasNone, canClear: hasFilters },
+      { search: hasSearch ? searchWidth : 0, buttons, hasNone, canClear: hasFilters },
       { width: least, taken: fixed },
     )
     return { inRow, look }
   }
   const hasSearch = search !== null
   // Asked without the open one: nothing at the end of the bar changes with it.
-  const beside = endsLook(ends, (asked) => rowOf(asked, hasSearch, null))
-  const { isShort } = beside
+  const beside = endsLook(ends, (asked) => rowOf(asked, hasSearch, null), searchWidth)
   const one = rowOf(beside, hasSearch)
   const isSplit = one.look === 'wrapped'
-  const { inRow, look: row } = isSplit
-    ? rowOf({ width: bar, least: bar, isShort: false }, false)
-    : one
+  const { inRow, look: row } = isSplit ? rowOf({ width: bar, least: bar }, false) : one
   const others = filters.filter((_, at) => !inRow.includes(at))
   const look = (isSet: boolean): string =>
     ['button-secondary', 'filter-button', ...(isSet ? ['filter-set'] : [])].join(' ')
@@ -244,9 +251,10 @@ function WideBar({
     <div
       ref={rowRef}
       className={[
-        ...['grid-filters', `is-${row}`],
+        ...['grid-filters', `is-${row === 'tightest' ? 'tight' : row}`],
         ...(isSplit ? ['is-split'] : []),
-        ...(isShort ? ['has-short-ends'] : []),
+        ...(beside.icons > 0 ? ['has-short-ends'] : []),
+        ...(beside.icons > 1 ? ['has-shortest-ends'] : []),
       ].join(' ')}
     >
       {search}
@@ -279,7 +287,7 @@ function WideBar({
               filter={one}
               look={look(one.said !== null)}
               text={textOf(one)}
-              least={leastOf(one)}
+              least={leastOf(one, row === 'tightest' ? row : undefined)}
               open={open === path}
               onOpen={toggle(path)}
             />
@@ -328,7 +336,11 @@ function WideBar({
               onClear()
             }}
           >
-            {t(row === 'whole' ? 'filter_clear' : 'filter_clear_one')}
+            {row === 'tightest' ? (
+              <CloseIcon />
+            ) : (
+              t(row === 'whole' ? 'filter_clear' : 'filter_clear_one')
+            )}
           </button>
         ) : null}
       </div>

@@ -24,6 +24,11 @@
   text-overflow: ellipsis;
 }
 
+/* Nothing to clear yet: the button is not there. */
+.filter-search.has-trailing input:placeholder-shown {
+  padding-right: var(--space-2);
+}
+
 .filter-search-clear,
 .filter-panel-close {
   display: inline-flex;
@@ -84,7 +89,6 @@
 
 .is-tight > .filter-search {
   flex: 0 1 216px;
-  min-width: 108px;
 }
 
 .is-tight .filter-popup {
@@ -110,7 +114,7 @@
 }
 
 .is-split > .filter-search {
-  flex: 1 1 132px;
+  flex: 1 1 0;
   max-width: 216px;
 }
 
@@ -400,17 +404,26 @@
   }
 }
 
-.grid-tools:has(> .has-short-ends) .gives-word > .icon {
+.grid-tools:has(> .has-short-ends) .gives-word > .icon,
+.grid-tools:has(> .has-shortest-ends) .gives-word-next > .icon {
   display: block;
 }
 
-.grid-tools:has(> .has-short-ends) .gives-word > span {
+.grid-tools:has(> .has-short-ends) .gives-word > span,
+.grid-tools:has(> .has-shortest-ends) .gives-word-next > span {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* As wide as it is high. */
+.is-tight .filter-clear:has(> .icon),
+.grid-tools:has(> .has-short-ends) .gives-word,
+.grid-tools:has(> .has-shortest-ends) .gives-word-next {
+  padding: 0 9px;
 }
 
 /* System colours replace backgrounds: the edge says that it is set. */

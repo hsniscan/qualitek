@@ -70,7 +70,8 @@ export function useImport(props: ImportProps): ImportOffer {
     button: isOffered ? (
       <button
         type="button"
-        className="button-secondary"
+        // No filter goes for it (filters/use-bar-room.ts).
+        className="button-secondary keeps-word"
         aria-haspopup="dialog"
         onClick={() => {
           setIsAsked(true)

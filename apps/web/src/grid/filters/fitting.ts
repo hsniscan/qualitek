@@ -13,10 +13,15 @@ const LETTER = 7.5
 const AROUND = 48
 export const buttonWidth = (text: string): number => Math.min(280, text.length * LETTER + AROUND)
 /** Letters of what a filter is set to that are left of it at the least, with the three dots. */
-const VALUE = '12345'
+const VALUE = { tight: 5, tightest: 3 }
 /** How narrow a filter that is set may get: `name`, up to its value, is not cut (`text` is all of it). */
-export const leastWidth = (name: string, text: string): number =>
-  Math.min(buttonWidth(text), buttonWidth(name + VALUE))
+export const leastWidth = (
+  name: string,
+  text: string,
+  look: keyof typeof VALUE = 'tight',
+): number => Math.min(buttonWidth(text), buttonWidth(name + '1'.repeat(VALUE[look])))
+/** How narrow the search may get: what it is called, which stands in it while it is empty, is not cut. */
+export const searchLeast = (name: string): number => Math.ceil(name.length * 7.4 + 22)
 /** Room for the button of the others. */
 const MORE = 150
 
@@ -47,28 +52,27 @@ export function fittingFilters(
 
 /**
  * How the row stands: 'whole', everything as wide as its words; 'tight', still one row, for the search and
- * what the filters are set to give way as far as they can; 'wrapped', not even so, or no filter would
+ * what the filters are set to give way as far as they can; 'tightest', the same with an icon for "Temizle" and less of
+ * what they are set to; 'wrapped', not even so, or no filter would
  * stand in it. Then the filters leave the search and what is at the end of the bar their row and take the
  * next one, where the same is asked again. The name on a button is never cut.
  */
-export type RowLook = 'whole' | 'tight' | 'wrapped'
+export type RowLook = 'whole' | 'tight' | 'tightest' | 'wrapped'
 
-/**
- * The least width of each, with the space after it. In grid-filters.css (`.is-tight`) the search can get a
- * little narrower: the widths of the buttons are not exact.
- */
-const LEAST = { search: 140, searchBesideIcon: 128, clear: 88 }
+/** The least width of "Temizle" and of its icon, with the space after it. */
+const CLEAR = { tight: 88, tightest: 48 }
 
 export interface RowButton {
   readonly text: string
-  /** How narrow it may get. */
+  /** How narrow it may get, */
   readonly least: number
+  /** and in the 'tightest' row, if that is less. */
+  readonly tightest?: number
 }
 
 export interface RowParts {
-  readonly hasSearch: boolean
-  /** The button at the end of the bar has given up its word (ends-look.ts): then the search gives way further. */
-  readonly isShort?: boolean
+  /** How narrow the search may get; 0: there is none. */
+  readonly search: number
   /** The ready filters, those in the row and the one for the others. */
   readonly buttons: readonly RowButton[]
   /** There are filters, and none of them would stand in the row. */
@@ -77,13 +81,16 @@ export interface RowParts {
 }
 
 export function rowLook(parts: RowParts, { width, taken }: RowRoom): RowLook {
-  const { hasSearch, isShort = false, buttons, hasNone, canClear } = parts
-  const search = isShort ? LEAST.searchBesideIcon : LEAST.search
+  const { search, buttons, hasNone, canClear } = parts
   if (width === 0) return 'whole'
   if (hasNone) return 'wrapped'
   const whole = buttons.reduce((sum, { text }) => sum + buttonWidth(text) + GAP, taken)
   if (whole <= width) return 'whole'
-  const fixed = (hasSearch ? search : 0) + (canClear ? LEAST.clear : 0)
-  const least = buttons.reduce((sum, one) => sum + one.least + GAP, fixed)
-  return least - GAP <= width ? 'tight' : 'wrapped'
+  const fits = (look: 'tight' | 'tightest'): boolean => {
+    const fixed = (search === 0 ? 0 : search + GAP) + (canClear ? CLEAR[look] : 0)
+    const least = (one: RowButton): number =>
+      look === 'tight' ? one.least : (one.tightest ?? one.least)
+    return buttons.reduce((sum, one) => sum + least(one) + GAP, fixed) - GAP <= width
+  }
+  return fits('tight') ? 'tight' : fits('tightest') ? 'tightest' : 'wrapped'
 }

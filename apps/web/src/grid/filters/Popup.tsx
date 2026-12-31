@@ -15,6 +15,8 @@ export interface PopupProps {
   readonly className?: string
   readonly buttonClass: string
   readonly button: ReactNode
+  /** Under the mouse: of a button that may show an icon alone. */
+  readonly title?: string
   /** What the box is called; the button says more, such as what the filter is set to. */
   readonly name: string
   /** The button gives way where there is no room, down to this width; without it, not at all. */
@@ -104,6 +106,7 @@ export function Popup(props: PopupProps): ReactElement {
         ref={buttonRef}
         type="button"
         className={buttonClass}
+        title={props.title}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-keyshortcuts={shortcut}
