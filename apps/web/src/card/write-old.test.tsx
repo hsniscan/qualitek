@@ -13,7 +13,7 @@ import {
   scrollBy,
   setupGrid,
 } from '../grid/test-support.tsx'
-import { GROUPS, openGroups } from '../grid/write/test-groups.tsx'
+import { GROUPS, guardAt, openGroups } from '../grid/write/test-groups.tsx'
 import {
   box,
   openWoods,
@@ -521,7 +521,7 @@ describe('a name', () => {
     const woods = await openThem()
     await openHistory(2, '1. bekçi')
     await pressOld('1. bekçi, K-9')
-    expect(changes(woods)).toEqual([{ guards: { set: [{ slot: 0, id: 'g9b' }] } }])
+    expect(changes(woods)).toEqual([{ guards: { set: [guardAt(0, 'g9b')] } }])
     expect(woods.asked.names).toEqual([])
     expect(says(2, '1. bekçi')).toBe('K-9')
     expect(says(2, '2. bekçi')).toBe('')

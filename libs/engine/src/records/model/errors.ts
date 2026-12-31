@@ -25,6 +25,8 @@ export const FIELD_CODES = [
   /** Two links of the record say different things: the one stands on another record than the other points to. */
   'link_mismatch',
   'slot_out_of_range',
+  /** A place of a link has another name than the request says it was typed under (place-text.ts). */
+  'place_renamed',
   'party_unknown',
   'user_unknown',
   'invisible_character',

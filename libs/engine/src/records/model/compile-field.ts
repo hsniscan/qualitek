@@ -1,4 +1,5 @@
 /** One field of a definition as the record functions read it, and what is wrong with it (decision 0019 §2). */
+import { placeNames } from '@qualitek/definition'
 import type { AccessField, JsonObject, JsonValue } from '@qualitek/definition'
 import { arr, entries, get, has, isObject, strings } from '@qualitek/definition/json'
 import { compileCondition } from './condition.ts'
@@ -225,6 +226,7 @@ function linkField(
     many: isTrue(def, 'many'),
     max: numberOf(def, 'max'),
     slots: isTrue(def, 'slots'),
+    places: placeNames(def).map(({ full }) => full),
     through,
   }
   const target = ctx.typeIds.has(field.to) ? [] : flawed(field, 'link_target').problems

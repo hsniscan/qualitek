@@ -33,6 +33,7 @@ export function FieldWhy({ writes, context, column, line, name }: FieldWhyProps)
   const { text, example } = reasonOf(writes, context, line)
   const { problem, cell } = line
   const answer = ((): { readonly label: string; readonly give: () => void } | null => {
+    if (cell.isUnread === true) return null
     switch (remedyOf(writes, line)) {
       case 'asked':
         return {

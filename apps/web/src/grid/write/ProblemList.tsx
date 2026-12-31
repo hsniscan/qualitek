@@ -116,13 +116,15 @@ export function Actions(
         {isShown || isInNewRow ? goToCell : null}
         {/* Nothing lies under a place that is asked about: with it gone the row is as they see it. */}
         {isInNewRow && cell.trouble?.asks !== 'place' ? null : button(theirs, drop)}
-        {button(
-          mine,
-          () => {
-            writes.insist(line)
-          },
-          true,
-        )}
+        {cell.isUnread === true
+          ? null
+          : button(
+              mine,
+              () => {
+                writes.insist(line)
+              },
+              true,
+            )}
         {isInNewRow ? discard : null}
       </>
     )

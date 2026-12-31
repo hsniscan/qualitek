@@ -14,7 +14,7 @@ it('loads a handful of files of the record model, and the smallest entry of the 
     'libs/definition/src/json/value.ts',
     ...[
       ...['errors', 'fold', 'frozen', 'ids', 'limits', 'numbers', 'option-name', 'overlap'],
-      ...['sentence', 'text', 'times', 'values', 'web'],
+      ...['place-text', 'sentence', 'text', 'times', 'values', 'web'],
     ].map((name) => `libs/engine/src/records/model/${name}.ts`),
   ])
 })

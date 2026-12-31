@@ -49,6 +49,7 @@ export const cellsTr = {
   place_renamed: 'Bu yerin adı değişti: {was} → {now}.',
   place_unsure: 'Bunu yazdığınızda bu yerin adı neydi bilinmiyor. Şimdiki adı: {now}.',
   place_with: 'Adı değişen yerle birlikte kaydedilecek.',
+  place_unread: 'Bu yerin adı değişti. Yeni adı, tablo yeniden okununca burada yazar.',
   place_row_unsure: 'Sunucudan cevap gelmedi; bu satır kaydedilmiş olabilir.',
   place_save: 'Yine de kaydet',
   place_drop: 'Sil',
@@ -205,6 +206,8 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   place_renamed: 'This place has another name now: {was} → {now}.',
   place_unsure:
     'It is not known what this place was called when you typed this. It is called {now} now.',
+  place_unread:
+    'This place has another name now. It is shown here once the table has been read again.',
   place_with: 'It is saved together with the place that has another name now.',
   place_row_unsure: 'There was no answer from the server; this row may have been saved.',
   place_save: 'Save all the same',

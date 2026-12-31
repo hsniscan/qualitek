@@ -252,8 +252,9 @@ export function reasonOf(writes: CellWrites, context: CellContext, at: ProblemCe
       ? said
       : { ...said, text: `${placeText(cell, context)} ${said.text}` }
   }
-  const text =
-    cell.renamedTo === undefined ? cellsText(locale, 'place_with') : placeText(cell, context)
+  const isWith = cell.renamedTo === undefined
+  const other = cell.isUnread === true ? 'place_unread' : 'place_with'
+  const text = isWith ? cellsText(locale, other) : placeText(cell, context)
   const isUnsure = cell.isUnsure === true || cell.isOfRow === true
   return {
     text: isUnsure ? `${text} ${cellsText(locale, 'place_row_unsure')}` : text,

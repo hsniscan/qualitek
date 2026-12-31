@@ -178,3 +178,30 @@ export async function endSession(visitor: Visitor): Promise<void> {
   })
   if (!response.ok) throw new Error(`${String(response.status)} POST /api/auth/logout`)
 }
+
+/** Another name for places of a link: what is in them stays where it is. */
+export interface PlaceName {
+  readonly place: number
+  readonly group?: string
+  readonly label?: string
+}
+/** Somebody who arranges the table gives places other names, and agrees to what comes of it. */
+export async function namePlaces(
+  visitor: Visitor,
+  { projectId }: Pick<Project, 'projectId'>,
+  view: string,
+  { field, names }: { readonly field: string; readonly names: readonly PlaceName[] },
+): Promise<void> {
+  const { origin } = new URL(visitor.page.url())
+  const read = async (path: string): Promise<unknown> =>
+    ((await (await visitor.context.request.get(`${origin}${path}`)).json()) as Envelope).data
+  const { user } = (await read('/api/auth/me')) as { readonly user: { readonly id: string } }
+  const at = `/api/projects/${projectId}/views/${view}`
+  const { baseVersionId } = (await read(`${at}/design?person=${user.id}`)) as {
+    readonly baseVersionId: string
+  }
+  await post(visitor, `${at}/columns/places`, {
+    ...{ id: randomUUID(), person: user.id, baseVersionId },
+    ...{ field, names, added: [], removesLast: false, confirmed: true },
+  })
+}

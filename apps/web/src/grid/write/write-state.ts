@@ -25,7 +25,7 @@ import {
 } from './pending.ts'
 import { plainsOf, withOwnChange, type OwnChange } from './own-changes.ts'
 import type { RefusalCode } from './refusal-text.ts'
-import type { PlaceNames } from './renamed-places.ts'
+import { toldOfPlaces, type PlaceNames } from './renamed-places.ts'
 import type { Linking } from './sought.ts'
 import { apartSteps, forgottenSteps, NO_STEPS, savedStep, withLefts, type Steps } from './steps.ts'
 import { forgottenNotice, type Notice } from './undo-notice.ts'
@@ -356,6 +356,22 @@ export function answered(
     }
     case 'refused': {
       const { trouble } = fate
+      const known = {
+        names: state.names,
+        typeOf: (view: string) => state.views.get(view)?.type,
+      }
+      const renamed = toldOfPlaces(state.queue, one, trouble, known)
+      if (renamed !== null) {
+        const { queue, names, apart } = renamed
+        const asked = (all: Queue): Queue => toldOfPlaces(all, one, trouble, known)?.queue ?? all
+        return {
+          ...{ ...heard(state), names },
+          queue: turn < state.forgottenAt ? queue.map(withoutNames) : queue,
+          steps: withLefts(apartSteps(state.steps, one, apart), one, asked),
+          // The table is to be read again: until then nobody knows what the place is called.
+          outdated: state.outdated + 1,
+        }
+      }
       const parted = cameApart(state.queue, one, trouble)
       const refused = (all: Queue): Queue =>
         cameApart(all, one, trouble)?.queue ?? listed(all, one, trouble)
