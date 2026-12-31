@@ -9,6 +9,7 @@ import { projectEn, projectTr } from './messages-project.ts'
 import { rolesEn, rolesTr } from './messages-roles.ts'
 import { demoEn, demoTr } from './messages-demo.ts'
 import { selectionEn, selectionTr } from './messages-selection.ts'
+import { importsEn, importsTr } from './messages-imports.ts'
 import { templatesEn, templatesTr } from './messages-templates.ts'
 
 // Every text the user sees lives here, in Turkish and English. Components never hard-code text.
@@ -355,6 +356,7 @@ const tr = {
   ...closingTr,
   ...demoTr,
   ...templatesTr,
+  ...importsTr,
   ...projectTr,
   ...gridTr,
   ...filtersTr,
@@ -711,6 +713,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...closingEn,
   ...demoEn,
   ...templatesEn,
+  ...importsEn,
   ...projectEn,
   ...gridEn,
   ...filtersEn,

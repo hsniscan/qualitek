@@ -1,13 +1,13 @@
 # Karar 0034 eki: Excel yüklemenin sözleşmesi
 
-Durum: tarif (31 Aralık 2026), kod yok. Bu metin **8-1s** parçasının içeriğidir; öteki parçalar onun üstünde yan yana yazılır. Gerekçeler `0034-excel-yukleme.md` içindedir. Birleştikten sonra değiştirmek isteyen parça bu dosyayı ve `contract.ts` dosyasını aynı PR'da değiştirir ve koordinatöre söyler.
+Durum: 8-1s yazıldı (31 Aralık 2026). Tiplerde geçerli olan `contract.ts` dosyasıdır; aşağıdaki bloklar onun okunur halidir. Bu metin **8-1s** parçasının içeriğidir; öteki parçalar onun üstünde yan yana yazılır. Gerekçeler `0034-excel-yukleme.md` içindedir. Birleştikten sonra değiştirmek isteyen parça bu dosyayı ve `contract.ts` dosyasını aynı PR'da değiştirir ve koordinatöre söyler.
 
 ## 1. 8-1s ne ekler
 
 | Dosya | İçerik |
 | --- | --- |
 | `libs/engine/src/records/import/contract.ts` | §2 ile §4'ün tipleri, kod listeleri, `RUN_MOVES`, `mayMove`; `ImportingAccess`, `ImportRunsOf`, `MayReplace` imzaları |
-| `libs/engine/src/records/import/limits.ts` | `IMPORT_LIMITS`, sunucu yarısı. Tarayıcıya da gider (`@qualitek/engine/records`): parçayı istemci böler. Dosyanın baytı, sütunu ve açılmış hali okuyucunun kendi dosyasındadır (`apps/web/src/import/read/limits.ts`, 8-1a) |
+| `libs/engine/src/records/model/import-limits.ts` | `IMPORT_LIMITS`, sunucu yarısı. Tarayıcıya da gider (`@qualitek/engine/records`): parçayı istemci böler. Dosyanın baytı, sütunu ve açılmış hali okuyucunun kendi dosyasındadır (`apps/web/src/import/read/limits.ts`, 8-1a) |
 | `libs/engine/src/records/model/texts.ts` | Uymayan metnin saf işlevleri (§6), gerçek halleriyle |
 | `libs/engine/src/records/model/change-path.ts` | Yalnız `rolePathOf(columns)`: değişikliğin yetkisi hangi yolla sorulur; `@text.` önekini atar (§6) |
 | `libs/engine/src/index.ts` | Bunların dışa aktarması |
@@ -64,12 +64,12 @@ export interface RunRequest {
 }                              // -> ImportRunView. Aynı gövde yinelenirse aynı cevap, farklıysa 409 run_taken
 
 export type ImportRow =
-  | { op: 'create'; id: string; type: string; line: number
+  | { op: 'create'; id: string; type: string; row: number
       values: JsonValue; texts?: Record<string, string> }
-  | { op: 'update'; id: string; type: string; version: number; line: number
+  | { op: 'update'; id: string; type: string; version: number; row: number
       changes: JsonValue; texts?: Record<string, string> }
 // `values`, `changes`: rota 7'nin (toplu yazma) biçimi. `texts`: yol -> uymayan metin (karar §4a).
-// `line`: dosyadaki satır; kayda yazılmaz, ret listesi geri verir. `delete`, `restore` kabul edilmez.
+// `row`: dosyadaki satır; kayda yazılmaz, ret listesi geri verir. `delete`, `restore` kabul edilmez.
 
 // POST /imports/:runId/chunks/:part      part 1'den başlar, ardışıktır
 export interface ChunkRequest {
@@ -83,13 +83,13 @@ export interface ChunkResponse {
   replayed: boolean
   written: { id: string; version: number }[]
   unchanged: string[]
-  refused: Refused[]
-  kept: { id: string; line: number; path: string }[]   // metin yazılmadı: yerde değer ya da görünmeyen bağ var
+  refused: RefusedRow[]
+  kept: { id: string; row: number; path: string }[]   // metin yazılmadı: yerde değer ya da görünmeyen bağ var
   proposed: number             // öneriye dönüşen değer (8-9); o güne kadar 0
   run: ImportRunView
 }
-export interface Refused {
-  id: string; line: number; code: ImportRowCode
+export interface RefusedRow {
+  id: string; row: number; code: ImportRowCode
   fields: { path: string; code: FieldCode }[]
 }
 export type ImportRowCode = RowCode
@@ -137,7 +137,7 @@ export interface CompareRequest {
   /** Yer tutan bağ -> yerine geçen bağ; boş: çalışmıyor. Tanımdaki `stand_in` ile aynı değilse 400. */
   standIn: Record<string, string>
   /** `as`: kişinin `similar` içinden seçtiği kayıt; null: seçilmedi. */
-  rows: { line: number; as: string | null; cells: Record<string, Cell> }[]
+  rows: { row: number; as: string | null; cells: Record<string, Cell> }[]
 }
 
 export type Side = { value: JsonValue } | { text: string } | null
@@ -158,7 +158,7 @@ export interface Similar {
   canWrite: boolean
 }
 interface Common {
-  line: number
+  row: number
   links: Record<string, string>                 // çözülen bağ ve firma: yol -> kimlik
   texts: Record<string, string>                 // metin olarak yazılacaklar, tanımsız bağlar dahil
   many: { path: string; text: string; ids: string[] }[]    // birden çok görünen kayıt: kişi seçer
@@ -196,15 +196,15 @@ export interface FixProposal {
   origin: 'rule' | 'suggested'
   moves: { from: string; to: string }[]         // yollar; aynı satır içinde, hepsi birlikte
   choices: string[] | null                      // tek değerin birden çok olası yeri: `moves` boştur, kişi seçer
-  lines: [first: number, last: number][]        // satır aralıkları
+  rows: [first: number, last: number][]        // satır aralıkları
   count: number
-  examples: { line: number; cells: Record<string, string> }[]   // en çok 3
+  examples: { row: number; cells: Record<string, string> }[]   // en çok 3
 }
 export type FixAnswer = { id: string; do: 'move'; to?: string } | { id: string; do: 'leave' }
 /** Kaynağı ne olursa olsun her öneri, gösterilmeden ve uygulanmadan önce bundan geçer. */
 /** Eşleme hangi sütunun numara, firma ya da dolu hedef olduğunu söyler. */
 export type FixCheck = (proposal: FixProposal, row: RowSoFar, mapping: MappingDocument) => boolean
-export type RowSoFar = { line: number; cells: Record<string, string> }
+export type RowSoFar = { row: number; cells: Record<string, string> }
 
 export type Origin = 'person' | 'name' | 'suggested'            // `suggested` onaysız sayılmaz
 export interface MappingDocument {
@@ -233,7 +233,7 @@ export interface MappingDocument {
 | 409 | `already_undone` | Biter |
 | 400 | `invalid_request` | Program hatasıdır: durur, yinelemez |
 | 403 / 404 | `forbidden` / `not_found` | Durur |
-| 413 | `payload_too_large`, `too_large` | Parçayı ikiye böler; numara hiç yazılmamış olduğu için aynıdır |
+| 413 | `payload_too_large` | Parçayı ikiye böler; numara hiç yazılmamış olduğu için aynıdır |
 | 429, 503, ağ hatası, cevapsız istek | bugünkü zarf kodları | **Aynı baytları aynı numarayla** 0,5, 1, 2, 5 sn sonra yineler; sonra "yarım kaldı" |
 
 Gövde sınırı (`guards.ts`): `/imports/:runId/chunks/:part` ve `/records/:type/import/compare` 2 MiB (okununca sayılır); eşleme belgesi (8-5) 300 KiB, girişini 8-5 ekler; ötekiler olağan 8 KB.
@@ -272,12 +272,12 @@ Aynı dalgada iki parça aynı dosyaya yazmaz. Yollar `libs/engine/src/` altınd
 | 8-1b | `db/migrations/*_import.sql` ve onun `db/tests/`i; `records/import/{run,write,undo}*`; `records/write/operation.ts`; `records/undo/{undo-operation,since,changes}.ts`; `access/import-rights.ts` (yeni); `apps/api/src/imports/{run,undo}*`; `bench/import/`; `.claude/rules/excel-yukleme.md` (açar; ötekiler rapora yazar) |
 | 8-1c | `records/import/compare*`; `apps/api/src/imports/compare*` |
 | 8-1d | `access/operation-{list,sql,sets}.ts`; `records/read/operations.ts`; rota 12 (`apps/api/src/records/routes.ts`); `apps/web/src/operations/`, `apps/web/src/api/operations-client.ts`, `apps/web/src/messages-operations.ts` |
-| 8-1f | `db/migrations/*_text_change.sql`; `records/model/` bütünü (`texts.ts` ve `change-path.ts` 8-1s'den sonra onundur); `records/read/` (`operations.ts` dışında); `records/write/` (`operation.ts` dışında); `records/undo/` (8-1b'nin üçü dışında: `plan-*`, `members`, `world`, `read-fills`, `skipped`, `fits`, `rights`); `access/{change-filter,past-fields}.ts`, `access/replace.ts` (yeni); `apps/api/src/records/{texts*,write-outcomes.ts}`; `apps/web/src/api/record-schemas.ts` (`texts`, `doubts`) |
+| 8-1f | `db/migrations/*_text_change.sql`; `records/model/` bütünü (`import-limits.ts` dışında; `texts.ts` ve `change-path.ts` 8-1s'den sonra onundur); `records/read/` (`operations.ts` dışında); `records/write/` (`operation.ts` dışında); `records/undo/` (8-1b'nin üçü dışında: `plan-*`, `members`, `world`, `read-fills`, `skipped`, `fits`, `rights`); `access/{change-filter,past-fields}.ts`, `access/replace.ts` (yeni); `apps/api/src/records/{texts*,write-outcomes.ts}`; `apps/web/src/api/record-schemas.ts` (`texts`, `doubts`) |
 | 8-2 | `schema/`, `libs/definition/`, `tools/`, `packages/`, `tables/field-places.ts`, `docs/03-tanim-semasi.md`; hazır rollerin elle tutulan testleri (`libs/engine/tests/ready-*`) |
 
-**Herkesin yalnız kendi satırını eklediği dosyalar** (ikinci birleşen dalını günceller): `libs/engine/src/index.ts`, `apps/api/src/imports/routes.ts`, `route-table.test.ts`, `apps/web/src/messages.ts`, `db/tests/helpers/`. Göç numarasını birleşme sırası verir.
+**Herkesin yalnız kendi satırını eklediği dosyalar** (ikinci birleşen dalını günceller): `libs/engine/src/index.ts`, `apps/api/src/imports/routes.ts`, `route-table.test.ts`, `apps/api/src/records/write-limits.test.ts` (8-1b ile 8-1c: büyük gövde oturumdan önce okunmaz), `apps/web/src/messages.ts`, `db/tests/helpers/`. Göç numarasını birleşme sırası verir.
 
-**Kimsenin yazmadığı dosyalar:** `records/import/contract.ts`, `records/import/limits.ts`, `apps/api/src/imports/digest.ts`, `apps/web/src/api/imports-schema.ts`, `apps/web/src/messages-imports.ts`, `apps/api/src/guards.ts`, `access/{write,create,grant}.ts`. Değiştirmek isteyen önce koordinatöre söyler. Dalga 2'de `messages-imports.ts` 8-1e'nindir.
+**Kimsenin yazmadığı dosyalar:** `records/import/contract.ts`, `records/model/import-limits.ts`, `apps/api/src/imports/digest.ts`, `apps/web/src/api/imports-schema.ts`, `apps/web/src/messages-imports.ts`, `apps/api/src/guards.ts`, `access/{write,create,grant}.ts`. Değiştirmek isteyen önce koordinatöre söyler. Dalga 2'de `messages-imports.ts` 8-1e'nindir.
 
 **Sonraki dalgalar:** `records/model/`, `records/read/`, `records/undo/` dalga 2'de 8-11'in, dalga 3'te 8-3'ündür; ötekiler kararın "Parçalar" tablosundadır.
 
@@ -286,7 +286,7 @@ Aynı dalgada iki parça aynı dosyaya yazmaz. Yollar `libs/engine/src/` altınd
 | İmza | Yazan | Çağıran, o güne kadar |
 | --- | --- | --- |
 | `ImportingAccess = (access, type) => Access` | 8-1b | 8-1c; o güne kadar `access`i olduğu gibi kullanır, rota **birleşmeden önce** bağlanır |
-| `ImportRunsOf = (tx, writer, operationIds) => Promise<ReadonlyMap<string, ImportRunView>>`, anahtar `operation.id` | 8-1b | 8-1d; işlem satırı `import: null` taşır |
+| `ImportRunsOf = (tx, reader, operationIds) => Promise<ReadonlyMap<string, ImportRunView>>`, anahtar `operation.id` | 8-1b | 8-1d; işlem satırı `import: null` taşır |
 | `MayReplace = (access, type, path) => boolean`: kişi bu alandaki **dolu** değeri onaysız değiştirebilir mi (`replace_by`) | 8-1f | 8-1c; o güne kadar hep evet |
 | `mayHoldText`, `textPlace` | 8-1s | 8-1c, 8-1f |
 

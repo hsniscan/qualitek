@@ -81,5 +81,7 @@ export type { ReadFields } from './records/read/wanted.ts'
 export { creatingParty, findPartyMismatches, writePartyColumns } from './records/party-columns.ts'
 export type { PartyMismatch } from './records/party-columns.ts'
 export * from './records/write/index.ts'
+export * from './records/import/contract.ts'
+export { IMPORT_LIMITS } from './records/model/import-limits.ts'
 
 export const LIBRARY_NAME = '@qualitek/engine'

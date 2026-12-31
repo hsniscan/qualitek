@@ -34,6 +34,7 @@ const ENGINE_WORDS: Reasons = {
   position: 'the column that orders the links of a field',
   report: 'one of the kinds of place that keep a column from being taken away',
   scope: 'which records a role reaches',
+  status: 'how far an upload has come',
   summary: 'what a view shows of a group that opens folded',
   source: 'how a value of a condition begins that reads the record a rule started from',
   task: 'an action of a rule in the schema',

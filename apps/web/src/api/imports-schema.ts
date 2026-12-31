@@ -1,0 +1,146 @@
+import { z } from 'zod/mini'
+
+// The answers of the upload of a file (decision 0034, its contract). The engine has the same as types; that the two stay
+// alike is held by imports-schema.test.ts.
+
+const count = z.number()
+const text = z.string()
+const orNull = z.nullable(text)
+const byPath = z.record(text, text)
+
+/** Refusals of a whole request that only an upload has. */
+export const IMPORT_CODES = [
+  'run_taken',
+  'chunk_taken',
+  'chunk_out_of_order',
+  'not_resumable',
+  'party_changed',
+  'already_undone',
+] as const
+
+/** Why a row is not written. */
+export const IMPORT_ROW_CODES = [
+  'validation_failed',
+  'not_found',
+  'forbidden',
+  'unknown_field',
+  'field_read_only',
+  'party_not_allowed',
+  'required',
+  'key_taken',
+  'type_not_ready',
+  'version_conflict',
+  'record_deleted',
+  'not_deleted',
+  'record_linked',
+  'target_deleted',
+  'too_many_dependents',
+  'no_create',
+  'key_text',
+  'party_unknown',
+  'key_twice',
+  'closed',
+] as const
+
+export const importRunSchema = z.object({
+  id: text,
+  type: text,
+  status: z.enum(['writing', 'done', 'stopped', 'undoing', 'undone']),
+  isStale: z.boolean(),
+  lastPart: count,
+  nextUndo: z.nullable(count),
+  planned: count,
+  opened: count,
+  changed: count,
+  refused: count,
+  texts: count,
+  fileName: orNull,
+  fileHash: orNull,
+  canResume: z.boolean(),
+  canUndo: z.boolean(),
+})
+export type ImportRunView = z.infer<typeof importRunSchema>
+
+const rowCode = z.enum(IMPORT_ROW_CODES)
+/** The code of a field is any text here, as in every other refusal: one the page has no words for is told by its place. */
+const fieldErrors = z.array(z.object({ path: text, code: text }))
+
+export const chunkSchema = z.object({
+  part: count,
+  replayed: z.boolean(),
+  written: z.array(z.object({ id: text, version: count })),
+  unchanged: z.array(text),
+  refused: z.array(z.object({ id: text, row: count, code: rowCode, fields: fieldErrors })),
+  kept: z.array(z.object({ id: text, row: count, path: text })),
+  proposed: count,
+  run: importRunSchema,
+})
+
+export const undoCheckSchema = z.object({
+  ok: z.boolean(),
+  next: z.nullable(count),
+  changedSince: count,
+})
+
+export const undoSchema = z.object({
+  part: count,
+  replayed: z.boolean(),
+  reverted: count,
+  skipped: z.array(
+    z.object({
+      type: text,
+      id: text,
+      code: text,
+      whole: z.boolean(),
+      fields: z.array(z.object({ path: text, item: z.optional(text) })),
+    }),
+  ),
+  run: importRunSchema,
+})
+
+const side = z.nullable(z.union([z.object({ value: z.json() }), z.object({ text })]))
+const compared = {
+  row: count,
+  links: byPath,
+  texts: byPath,
+  many: z.array(z.object({ path: text, text, ids: z.array(text) })),
+  kept: z.array(z.object({ path: text, text })),
+  doubts: z.array(z.object({ path: text, rule: text })),
+}
+const found = { ...compared, id: text, version: count, key: text }
+export const compareAnswerSchema = z.discriminatedUnion('is', [
+  z.object({
+    ...compared,
+    is: z.literal('new'),
+    similar: z.array(
+      z.object({
+        id: text,
+        key: text,
+        why: z.enum(['spelling', 'no_part', 'stand_in']),
+        stoodIn: z.boolean(),
+        canWrite: z.boolean(),
+      }),
+    ),
+  }),
+  z.object({ ...compared, is: z.literal('binned'), key: text }),
+  z.object({ ...found, is: z.literal('same') }),
+  z.object({
+    ...found,
+    is: z.literal('differs'),
+    formerKey: orNull,
+    cells: z.array(
+      z.object({
+        path: text,
+        now: side,
+        next: side,
+        wasEmpty: z.boolean(),
+        changedSince: z.boolean(),
+        approval: z.nullable(z.enum(['fill', 'replace'])),
+      }),
+    ),
+    locked: z.array(text),
+  }),
+  z.object({ ...compared, is: z.literal('refused'), code: rowCode, fields: fieldErrors }),
+])
+export const compareSchema = z.object({ rows: z.array(compareAnswerSchema) })
+export type CompareAnswer = z.infer<typeof compareAnswerSchema>

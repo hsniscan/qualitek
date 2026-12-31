@@ -73,6 +73,13 @@ export const SERVER_ERROR_CODES = [
   'template_name_taken',
   'template_limit_reached',
   'template_total_reached',
+  // The upload of a file (decision 0034).
+  'run_taken',
+  'chunk_taken',
+  'chunk_out_of_order',
+  'not_resumable',
+  'party_changed',
+  'already_undone',
   'template_gone',
   'template_rejected',
   // Asking for records (decision 0019, section 1).

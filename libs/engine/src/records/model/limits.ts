@@ -3,6 +3,8 @@ export const LIMITS = {
   /** Characters of a short and of a long text, of a key, and of a path. */
   text: 500,
   longText: 10_000,
+  /** Of a text that does not fit its field (texts.ts). */
+  unfit: 200,
   key: 500,
   path: 200,
   /** Links a path goes through or ends at. The longest in the ready packages has two. */
