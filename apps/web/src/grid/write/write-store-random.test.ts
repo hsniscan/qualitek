@@ -842,6 +842,9 @@ function world(
       if (order.filter((other) => other === cell).length > 1) order = withoutMoves()
       order = [...order.filter((other) => other !== cell), ...(way === 'redo' ? [cell] : [])]
       lastTyped.delete(cell)
+      // What stands there again may wait since it was typed in another table: it is a step of that one.
+      if (way === 'undo') typedIn.delete(cell)
+      else typedIn.set(cell, view.id)
       for (const key of typed.keys()) if (key.startsWith(`${cell} `)) left.add(key)
     }
   }
