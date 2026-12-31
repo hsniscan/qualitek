@@ -15,6 +15,7 @@ import {
   storeOn,
   UNDONE,
   VIEW,
+  type AnySpot,
   type SpotName,
 } from './test-writes.ts'
 import { cardViewId } from './view-id.ts'
@@ -85,7 +86,7 @@ const textOf = (value: Value | undefined): Value =>
 /** Of the size: what the person has typed over it, a rule leaves alone. */
 const byRule = (size: Value, material: Value): Value =>
   material === null || material.startsWith(RULED) ? `${RULED}${size ?? '-'}` : material
-const cellOf = (record: string, spot: SpotName): string => `${record} ${spot}`
+const cellOf = (record: string, spot: AnySpot): string => `${record} ${spot}`
 const RECORDS = ['r0', 'r1', 'r2'] as const
 /** Of what a window has asked for and nobody waits for there. */
 const ON_ITS_WAY: readonly (string | undefined)[] = ['deleting', 'returning', 'changing']

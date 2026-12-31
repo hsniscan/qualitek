@@ -155,6 +155,19 @@ export function toldOfPlaces(
   return { queue: folded(queue), names: next, apart: asked }
 }
 
+/** Of a row that may be there already nothing is taken out: all of it is asked, at the cells that have changed. */
+function questionOf(one: Pending, moved: readonly PendingCell[]): Trouble {
+  if (!isDraft(one)) return ASKED
+  const fields = moved.map((cell) => {
+    const { field } = cell.spot
+    return { path: field, code: CODE, index: placesSent(one, field).indexOf(cell) }
+  })
+  return { code: CODE, fields }
+}
+const isSameQuestion = ({ fields = [] }: Trouble, { fields: then = [] }: Trouble): boolean =>
+  fields.length === then.length &&
+  fields.every(({ path, index }, at) => path === then[at]?.path && index === then[at].index)
+
 export interface AskedOfPlaces {
   readonly queue: Queue
   /** Cells that wait beside their new row now. */
@@ -176,25 +189,26 @@ export function askedOfPlaces(
     const isMoved = (cell: PendingCell): boolean =>
       cell.isFixed !== true &&
       cell.isPreset !== true &&
-      renamedTo(names, typeOf(one.view), cell) !== undefined
+      renamedTo(names, typeOf(one.view), cell) !== undefined &&
+      // What the row does not say is written nowhere.
+      (!isDraft(one) || placesSent(one, cell.spot.field).includes(cell))
+    const moved = one.cells.filter(isMoved)
+    const question = questionOf(one, moved)
     if (isAsked(one)) {
-      if (!one.cells.some(isMoved) && !isUnread(names, typeOf(one.view), one))
+      if (moved.length === 0 && !isUnread(names, typeOf(one.view), one))
         queue = swapped(queue, one, [goingAgain(one)])
+      // They agree to what they read, so another place that has a new name since is asked about as well.
+      else if (moved.length > 0 && one.trouble !== null && !isSameQuestion(one.trouble, question))
+        queue = swapped(queue, one, [{ ...one, trouble: question }])
     } else if (isOpenDraft(one)) {
       const off = cameOff(queue, one, isMoved)
       queue = off.queue
       beside = [...beside, ...off.asked]
-    } else if (one.cells.some(isMoved) && !inFlight.has(id)) {
-      // Of a row that may be there already nothing is taken out: all of it is asked, at the cells.
-      const fields = one.cells.filter(isMoved).map(({ spot: { field, slot } }) => ({
-        ...{ path: field, code: CODE },
-        ...(slot === undefined ? {} : { index: slot }),
-      }))
-      const trouble: Trouble = isDraft(one) ? { code: CODE, fields } : ASKED
+    } else if (moved.length > 0 && !inFlight.has(id)) {
       if (one.phase !== 'listed')
-        queue = listed(queue, one, trouble, { isUnsure: one.phase === 'sent' })
+        queue = listed(queue, one, question, { isUnsure: one.phase === 'sent' })
       else if (!GONE.has(one.trouble?.code ?? 'forbidden') && canGo(one))
-        queue = swapped(queue, one, [{ ...one, trouble }])
+        queue = swapped(queue, one, [{ ...one, trouble: question }])
     }
   }
   return { queue, beside }

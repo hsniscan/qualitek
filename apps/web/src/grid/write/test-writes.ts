@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { isRenamed } from '@qualitek/engine/records'
 import type { ApiError, ApiResult } from '../../api/contract.ts'
 import type {
   ReadRecord,
@@ -7,6 +8,7 @@ import type {
   RevertedOperation,
   WroteRecord,
 } from '../../api/records-client.ts'
+import type { Label } from '../types.ts'
 import type { CellSpot } from './cell-spot.ts'
 import { createKeeper, type TabLocks, type TabParts } from './keeper.ts'
 import type { WriteView } from './write-state.ts'
@@ -39,7 +41,25 @@ export const OTHER_VIEW: WriteView = {
   spots: [SPOTS.no, SPOTS.size, SPOTS.heat],
 }
 
-type Fields = Readonly<Partial<Record<SpotName, string | null>>>
+/** Two places of a link, for the tests that ask for them: somebody may give them other names (decision 0031, K87). */
+export const PLACES = {
+  first: { field: 'makers', link: true, slot: 0 },
+  second: { field: 'makers', link: true, slot: 1 },
+} as const satisfies Record<string, CellSpot>
+export type PlaceName = keyof typeof PLACES
+export const PLACE_NAMES = Object.keys(PLACES) as readonly PlaceName[]
+export const isPlace = (spot: string): spot is PlaceName => Object.hasOwn(PLACES, spot)
+export type AnySpot = SpotName | PlaceName
+export type PlaceLabels = Readonly<Record<PlaceName, Label>>
+const withPlaces = (view: WriteView): WriteView => ({
+  ...view,
+  columns: [...view.columns, 'makers[0]', 'makers[1]'],
+  spots: [...view.spots, ...Object.values(PLACES)],
+})
+export const PLACED_VIEW = withPlaces(VIEW)
+export const PLACED_OTHER_VIEW = withPlaces(OTHER_VIEW)
+
+type Fields = Readonly<Partial<Record<AnySpot, string | null>>>
 interface Stored {
   readonly version: number
   readonly fields: Fields
@@ -60,29 +80,63 @@ export const rowOfFields = (
         .map((name) => [name, fields[name] ?? null]),
     )
   const sides = { one: told(['heat', 'material'], 'one.') }
-  const values = { ...told(['no', 'day', 'size']), sides }
+  const items = PLACE_NAMES.flatMap((name) => {
+    const [{ slot }, linked = null] = [PLACES[name], fields[name]]
+    return linked === null ? [] : [{ link: `${linked}@${String(slot)}`, id: linked, slot }]
+  })
+  const makers = columns.includes('makers[0]') ? { makers: { items, hiddenSlots: [] } } : {}
+  const values = { ...told(['no', 'day', 'size']), sides, ...makers }
   return { id, version, key: fields.no ?? null, closed: [], values }
 }
 
 /** The fields a request writes, by the names of the tests. */
 export function fieldsIn(changes: object): Fields {
-  const { sides, ...plain } = changes as { readonly sides?: { readonly one?: Fields } } & Fields
-  return { ...plain, ...sides?.one }
+  const { sides, makers, ...plain } = changes as {
+    readonly sides?: { readonly one?: Fields }
+    readonly makers?: { readonly set: readonly SetPlace[] }
+  } & Fields
+  const linked = (makers?.set ?? []).map(({ slot, id }) => [placeAt(slot), id] as const)
+  return { ...plain, ...sides?.one, ...Object.fromEntries(linked) }
+}
+interface SetPlace {
+  readonly slot: number
+  readonly id: string | null
+  readonly name?: Label
+}
+const placeAt = (slot: number): PlaceName => (slot === 0 ? 'first' : 'second')
+/** The places a request writes, in its order. */
+export const placesIn = (changes: object): readonly SetPlace[] =>
+  (changes as { readonly makers?: { readonly set: readonly SetPlace[] } }).makers?.set ?? []
+
+/**
+ * What stays the same when a request is sent again: not what a place is called, for they may have agreed to its new name
+ * since.
+ */
+function withoutNames(body: object): object {
+  const same = ([key, value]: readonly [string, unknown]): readonly [string, unknown] => {
+    if (typeof value !== 'object' || value === null || !Object.hasOwn(value, 'makers'))
+      return [key, value]
+    const set = placesIn(value).map(({ slot, id }) => ({ slot, id }))
+    return [key, { ...value, makers: { set } }]
+  }
+  return Object.fromEntries(Object.entries(body).map(same))
 }
 
 /** Who has written what an undoing brought back. */
 export const UNDONE = 'an undoing'
-const pathOf = (spot: SpotName): { readonly path: string; readonly item?: string } => {
-  const { field, item }: CellSpot = SPOTS[spot]
+const pathOf = (spot: AnySpot): { readonly path: string; readonly item?: string } => {
+  const { field, item }: CellSpot = isPlace(spot) ? PLACES[spot] : SPOTS[spot]
   return { path: field, ...(item === undefined ? {} : { item }) }
 }
 
 export interface Commit {
   readonly record: string
-  readonly spot: SpotName
+  readonly spot: AnySpot
   readonly value: string | null
   readonly before: string | null
   readonly by: string
+  /** Of a place: what it was called when this was written. */
+  readonly called?: Label
 }
 
 /** Who a value a rule has written is told to be from: whoever wrote what the rule looks up by. */
@@ -106,18 +160,20 @@ export function createServer(): {
   readonly session: { person: string; refusal: ApiError['code'] | null }
   /** Fields that are closed to this person. */
   readonly closed: Set<SpotName>
+  /** What the places are called at this moment, whatever a table has read; null: nobody compares it. */
+  readonly places: { called: PlaceLabels | null }
   readonly byOther: (id: string, fields: Fields) => void
   /**
    * What the rules make of a write: other fields of the record, written with it (decision 0030). Whether a value is a
    * rule's is not read from it: a person may have typed the same.
    */
   readonly rules: {
-    fill: ((written: Fields, before: Fields, ruled: ReadonlySet<SpotName>) => Fields) | null
+    fill: ((written: Fields, before: Fields, ruled: ReadonlySet<AnySpot>) => Fields) | null
     /**
      * What they say today, where an undoing would bring `old` back; left out: the same. `isRule`: a rule had written
      * that, and nobody has typed it.
      */
-    again?: (spot: SpotName, old: string | null, now: Fields, isRule: boolean) => string | null
+    again?: (spot: AnySpot, old: string | null, now: Fields, isRule: boolean) => string | null
   }
   /** Whether what stands there was written by a rule. */
   readonly isRuled: (id: string, spot: SpotName) => boolean
@@ -148,7 +204,7 @@ export function createServer(): {
   interface Operation {
     readonly record: string
     readonly changes: readonly {
-      readonly spot: SpotName
+      readonly spot: AnySpot
       readonly old: string | null
       readonly now: string | null
       /** A rule has written it, with what it looks up by. */
@@ -168,9 +224,10 @@ export function createServer(): {
   const operations = new Map<string, Operation>()
   const session: Server['session'] = { person: PERSON, refusal: null }
   const closed = new Set<SpotName>()
+  const places: Server['places'] = { called: null }
   const rules: Server['rules'] = { fill: null }
   /** By record: the fields in which a rule has written what stands there. */
-  const ruledIn = new Map<string, ReadonlySet<SpotName>>()
+  const ruledIn = new Map<string, ReadonlySet<AnySpot>>()
   const linked = new Set<string>()
   const rights: Server['rights'] = { canDelete: null }
   const moves: string[] = []
@@ -210,7 +267,7 @@ export function createServer(): {
     const were = ruledIn.get(id) ?? new Set()
     const filled = by === UNDONE ? fields : { ...rules.fill?.(fields, before, were), ...fields }
     if (operation !== undefined) {
-      const changes = (Object.entries(filled) as readonly [SpotName, string | null][])
+      const changes = (Object.entries(filled) as readonly [AnySpot, string | null][])
         .map(([spot, value]) => ({
           ...{ spot, old: before[spot] ?? null, now: value },
           isRuled: ruled.has(spot) || !Object.hasOwn(fields, spot),
@@ -225,11 +282,15 @@ export function createServer(): {
       })
     }
     for (const [name, value] of Object.entries(filled)) {
-      const spot = name as SpotName
+      const spot = name as AnySpot
       const byRule = !Object.hasOwn(fields, name)
       if (byRule && (before[spot] ?? null) === value) continue
       const who = byRule ? ruleOf(by) : by
-      commits.push({ record: id, spot, value, before: before[spot] ?? null, by: who })
+      const called = isPlace(spot) ? places.called?.[spot] : undefined
+      commits.push({
+        ...{ record: id, spot, value, before: before[spot] ?? null, by: who },
+        ...(called === undefined ? {} : { called }),
+      })
     }
     // The same once more changes nothing, nor whose it is.
     const isRuleNow = (spot: SpotName): boolean => {
@@ -254,9 +315,10 @@ export function createServer(): {
     { requestId, ...body }: Pick<RecordChange, 'requestId' | 'person' | 'columns'>,
   ): ApiResult<WroteRecord> | undefined => {
     const before = bodies.get(requestId)
-    if (before !== undefined && !isDeepStrictEqual(before, { id, ...body }))
+    const told = withoutNames({ id, ...body })
+    if (before !== undefined && !isDeepStrictEqual(before, told))
       throw new Error('a request was sent again with another body')
-    bodies.set(requestId, { id, ...body })
+    bodies.set(requestId, told)
     if (session.refusal !== null) return failure(session.refusal)
     if (body.person !== session.person) return failure('person_changed')
     if (!done.has(requestId)) return undefined
@@ -278,22 +340,31 @@ export function createServer(): {
     operations.set(requestId, { record: id, changes: [], revertedBy: null, whole })
     done.set(requestId, id)
   }
-  const refusal = (fields: Fields): ApiResult<never> | undefined => {
+  const refusal = (changes: object): ApiResult<never> | undefined => {
+    const [fields, set] = [fieldsIn(changes), placesIn(changes)]
     const hidden = Object.keys(fields).find((name) => closed.has(name as SpotName))
     if (hidden !== undefined) {
       const wrong = { fields: [{ path: hidden, code: 'unknown_field' }] }
       return failure('unknown_field', { recordRefusal: wrong })
     }
     const bad = Object.entries(fields).find(([, value]) => value?.startsWith('bad') === true)
-    if (bad === undefined) return undefined
-    const wrong = { fields: [{ path: bad[0], code: 'pattern' }] }
-    return failure('validation_failed', { recordRefusal: wrong })
+    const wrongPlaces = set.flatMap(({ slot, id, name }, index) => {
+      const now = places.called?.[placeAt(slot)]
+      const at = { path: 'makers', index }
+      if (name !== undefined && now !== undefined && isRenamed(name, now))
+        return [{ ...at, code: 'place_renamed' }]
+      return id?.startsWith('bad') === true ? [{ ...at, code: 'link_not_found' }] : []
+    })
+    const isOfPlace = bad !== undefined && isPlace(bad[0])
+    if (bad === undefined && wrongPlaces.length === 0) return undefined
+    const plain = bad === undefined || isOfPlace ? [] : [{ path: bad[0], code: 'pattern' }]
+    return failure('validation_failed', { recordRefusal: { fields: [...plain, ...wrongPlaces] } })
   }
 
   const revert: Server['revert'] = (_project, operationId, { requestId, person, record }) => {
     const answered = (
       operation: string | null,
-      skipped: readonly { readonly code: string; readonly fields: readonly SpotName[] }[],
+      skipped: readonly { readonly code: string; readonly fields: readonly AnySpot[] }[],
       more: object = {},
     ): ApiResult<RevertedOperation> => ({
       ok: true,
@@ -345,7 +416,7 @@ export function createServer(): {
     }
     if (one === undefined || one.isDeleted === true)
       return Promise.resolve(answered(null, [{ code: 'record_deleted', fields: [] }]))
-    if (undone.changes.some(({ spot }) => closed.has(spot)))
+    if (undone.changes.some(({ spot }) => !isPlace(spot) && closed.has(spot)))
       return Promise.resolve(failure('forbidden'))
     const isIntact = ({ spot, now: value }: Operation['changes'][number]): boolean =>
       (one.fields[spot] ?? null) === value
@@ -371,7 +442,7 @@ export function createServer(): {
   }
 
   return {
-    ...{ records, commits, bodies, session, closed, rules, revert, linked, rights, moves },
+    ...{ records, commits, bodies, session, closed, places, rules, revert, linked, rights, moves },
     rows: ({ columns } = VIEW) =>
       [...records.keys()].map((id) => now(id, columns)).filter((one) => one !== null),
     byOther: (id, fields) => {
@@ -424,9 +495,9 @@ export function createServer(): {
       if (one.version !== asked.version && shown !== null)
         return Promise.resolve(failure('version_conflict', { recordRefusal: { now: shown } }))
       const fields = fieldsIn(asked.changes)
-      const refused = refusal(fields)
+      const refused = refusal(asked.changes)
       if (refused !== undefined) return Promise.resolve(refused)
-      const entries = Object.entries(fields) as readonly [SpotName, string | null][]
+      const entries = Object.entries(fields) as readonly [AnySpot, string | null][]
       if (entries.every(([name, value]) => (one.fields[name] ?? null) === value))
         return Promise.resolve(answer(id, null, asked.columns))
       commit(id, one.version + 1, fields, { by: PERSON, operation: asked.requestId })
@@ -438,7 +509,7 @@ export function createServer(): {
       if (before !== undefined) return Promise.resolve(before)
       if (records.has(asked.id)) return Promise.resolve(failure('id_taken'))
       const fields = fieldsIn(asked.values)
-      const refused = refusal(fields)
+      const refused = refusal(asked.values)
       if (refused !== undefined) return Promise.resolve(refused)
       commit(asked.id, 1, fields, { by: PERSON, operation: asked.requestId })
       done.set(asked.requestId, asked.id)

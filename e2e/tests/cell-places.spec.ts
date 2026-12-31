@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../src/fixtures.ts'
 import { person } from '../src/people.ts'
 import {
@@ -10,6 +10,7 @@ import {
   register,
   type Project,
 } from '../src/requests.ts'
+import { overflowOf } from '../src/layout.ts'
 import { button } from '../src/screens.ts'
 import type { Visitor } from '../src/visitor.ts'
 import { cell, cellBox, problems, saved, says, typeAt } from '../src/weld-cells.ts'
@@ -52,6 +53,21 @@ async function weldersOf(page: Page, projectId: string, id: string): Promise<rea
     readonly data: { readonly values: { readonly welders: { readonly items: readonly Welder[] } } }
   }
   return data.values.welders.items.map(({ key, slot }) => ({ key, slot }))
+}
+
+/** The welds with that number, as the server has them. */
+async function weldsNamed(page: Page, projectId: string, no: string): Promise<readonly string[]> {
+  const { origin } = new URL(page.url())
+  const answer = await page.request.post(`${origin}/api/projects/${projectId}/records/weld/query`, {
+    headers: { origin },
+    data: { offset: 0, limit: 100, view: 'weld_log_grid', columns: ['weld_no'] },
+  })
+  const { data } = (await answer.json()) as {
+    readonly data: {
+      readonly rows: readonly { readonly id: string; readonly values: { weld_no: string } }[]
+    }
+  }
+  return data.rows.flatMap(({ id, values }) => (values.weld_no === no ? [id] : []))
 }
 
 test('a value typed under a name the place has no more is not saved unasked', async ({
@@ -156,20 +172,93 @@ test('a value typed under a name the place has no more is not saved unasked', as
     await expect(page.locator('.problem-line')).toContainText(`${ROOT} → ${CAP}`)
     await button(page.locator('.problem-line'), 'Yine de kaydet').click()
     await saved(page)
-    const { origin } = new URL(page.url())
-    const answer = await page.request.post(
-      `${origin}/api/projects/${projectId}/records/weld/query`,
-      {
-        headers: { origin },
-        data: {
-          ...{ offset: 0, limit: 100, view: 'weld_log_grid' },
-          ...{ columns: ['weld_no'], sort: [{ field: 'weld_no', desc: true }] },
-        },
-      },
-    )
-    const { data } = (await answer.json()) as { data: { rows: { id: string }[] } }
-    const newest = data.rows[0]?.id ?? ''
-    expect(newest).not.toBe('')
+    await expect.poll(() => weldsNamed(page, projectId, 'W99')).toHaveLength(1)
+    const [newest = ''] = await weldsNamed(page, projectId, 'W99')
     await expect.poll(() => weldersOf(page, projectId, newest)).toEqual([{ key: 'K-014', slot: 0 }])
   })
+})
+
+const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true }
+/** Two touches of one finger are never so close: a button that has just come takes none (`useQuiet`). */
+const LOOKS_MS = 750
+
+test('on the page of a new row at a phone the place is asked about at its foot', async ({
+  visitor,
+  installation,
+}) => {
+  const owner = await visitor(WIDE)
+  await register(owner, person('Ece Deneme'))
+  const project = await openProject(owner, { account: 'Örnek Boru', project: 'Deneme Tesisi' })
+  const main = await addParty(owner, project, 'Ana Yüklenici', 'main_contractor')
+  const { projectId } = project
+  const companies = [{ id: main, welder: 'K-014' }]
+  await installation.addRecords(weldLog({ projectId, companies, welds: 30 }))
+  const [guest, phone] = [person('Can Deneme'), await visitor(PHONE)]
+  await register(phone, guest)
+  const choice = { partyId: main, roleKeys: ['project_manager'] }
+  await accept(phone, await invite(owner, project, guest.email, choice))
+  const { page } = phone
+  await page.goto(`/projects/${projectId}/m/weld_log`)
+
+  const rowPage = page.locator('dialog:has(> .filter-panel-body .row-page)')
+  const sheet = page.locator('dialog.edit-sheet')
+  const field = (name: string): Locator =>
+    page
+      .locator('[data-field]')
+      .filter({ has: page.locator('.row-field-name').getByText(name, { exact: true }) })
+  const look = (): Promise<void> => page.waitForTimeout(LOOKS_MS)
+  const fill = async (name: string, text: string): Promise<void> => {
+    await field(name).locator('.row-field-line').tap()
+    await expect(cellBox(page)).toBeFocused()
+    await cellBox(page).fill(text)
+    await button(sheet, 'Tamam').tap()
+    await expect(sheet).toHaveCount(0)
+  }
+  await button(page, 'Yeni Weld').tap()
+  await expect(rowPage).toBeVisible()
+  await look()
+  const [iso, spool] = numbersOf(0)
+  for (const [name, text] of [
+    ...[['Isometric', iso] as const, ['Spool', spool] as const, ['Weld no', 'W50'] as const],
+    ...[['Firma', 'Ana Yüklenici'] as const, ['Weld type', 'BW'] as const],
+    ...[['Shop / field', 'Shop'] as const, ['Diameter', '6'] as const],
+  ])
+    await fill(name, text)
+  await rowPage.locator('.row-page-more').tap()
+  await fill(ROOT, 'K-014')
+  await expect(field(ROOT)).toContainText('K-014')
+  phone.expectRefusal(CREATE)
+  await swap(owner, project, false)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  const row = page.locator('.grid-row.is-new [data-column="0"]').last()
+  await expect(page.locator('.write-problems')).toHaveText('1 satır kaydedilmedi')
+  await page.locator('.grid-scroller').evaluate((one) => {
+    one.scrollTop = one.scrollHeight
+  })
+  await expect(row).toContainText(`Bekliyor: ${CAP}`)
+  await row.tap()
+  await look()
+  // the field is one of "Öteki alanlar": it is asked at the foot, by its name, whether that is open or not
+  await expect(rowPage).toContainText(`${CAP}: Bu yerin adı değişti: ${ROOT} → ${CAP}.`)
+  await rowPage.locator('.row-page-more').tap()
+  await field(CAP).scrollIntoViewIfNeeded()
+  await expect(field(CAP)).toContainText('K-014')
+  await look()
+  expect(await overflowOf(page)).toEqual([])
+  const mine = button(rowPage, 'Yine de kaydet')
+  expect((await mine.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+
+  // unanswered it is not saved, though they press the button of the page
+  await button(rowPage, 'Kaydet').tap()
+  await look()
+  await expect(rowPage).toBeVisible()
+  expect(await weldsNamed(page, projectId, 'W50')).toEqual([])
+  await mine.tap()
+  await expect(mine).toHaveCount(0)
+  await look()
+  await button(rowPage, 'Kaydet').tap()
+  await expect(rowPage).toHaveCount(0)
+  await expect.poll(() => weldsNamed(page, projectId, 'W50')).toHaveLength(1)
+  const [id = ''] = await weldsNamed(page, projectId, 'W50')
+  await expect.poll(() => weldersOf(page, projectId, id)).toEqual([{ key: 'K-014', slot: 0 }])
 })

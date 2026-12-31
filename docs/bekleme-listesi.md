@@ -182,3 +182,7 @@
 | Grubun bir alanını yazamayan yönetici, gruba eklediği yeni alanı dış role "yazar" olarak açamaz, yalnız "görür" verebilir | 6b-5 A'nın denetimi, 31 Aralık 2026 (karar 0031): fazla sıkılık, yetki açığı değil |
 | Arşivdeki sütun komşusunu yer numarasıyla hatırlar: o yer kalkıp aynı numarayla başka adla eklenirse geri gelen sütun yeni yerin yanına döner; yalnız sıra etkilenir | 6b-5 B'nin denetimi, 31 Aralık 2026 (karar 0031) |
 | Geri almanın cevabı kaybolur ve o arada yerin adı değişirse aynı geri alma yeniden gider; değer numarasındaki yere döner, ad sorulmaz | 6b-5 C1, 31 Aralık 2026 (karar 0031): iki kez uygulanmaz, geçmiş doğru kalır |
+| Sayfa yerin yeni adını öğrenmeden basılan Ctrl+Z ve özellikle Ctrl+Y, kaydolmuş kaynakçıyı numarasındaki yere sorulmadan yazar; geri alma isteği yerin adını da söylemeli | 6b-5 C1'in denetimi, 31 Aralık 2026 (karar 0031, "6b-5'in bilinen sınırları") |
+| Adı değişen yer durulan tabloda sütun değilse (kartta yazıldı, kart kapandı) "Yine de kaydet" çıkmaz, yalnız "Sil" kalır; o tür her yeni okunuşunda bir boş istek daha gider | 6b-5 C1'in denetimi, 31 Aralık 2026 (karar 0031): yazılan metin listede durur |
+| Yerin adını söylemeyen eski sayfanın isteği denetlenmez; 20 saniyeden geç ulaşan eski istek, ad geri döndüyse işlenir | 6b-5 C1'in denetimi, 31 Aralık 2026 (karar 0031, "6b-5'in bilinen sınırları") |
+| Kaynakçı kaydolurken tablo yeniden okunursa yeri bir sonraki okumaya kadar boş görünür; değer kayıtlıdır | 6b-5 C1, 31 Aralık 2026: bağın adı eski cevaptan alınmaz (`withOwn`, `known-rows.ts`) |

@@ -14,18 +14,23 @@ import type { WriteStore } from './write-store.ts'
 const PLACES = {
   first: { field: 'makers', link: true, slot: 0 },
   second: { field: 'makers', link: true, slot: 1 },
+  third: { field: 'makers', link: true, slot: 2 },
 } as const satisfies Record<string, CellSpot>
 type Place = keyof typeof PLACES
 const NO: CellSpot = { field: 'no', key: true }
 const DAY: CellSpot = { field: 'day' }
 const ROOT = { tr: 'Kök, Kaynakçı 1', en: 'Root, Welder 1' }
 const CAP = { tr: 'Kapak, Kaynakçı 1', en: 'Cap, Welder 1' }
+const LAST = { tr: 'Son, Kaynakçı 1', en: 'Last, Welder 1' }
 const FILL = { tr: 'Dolgu, Kaynakçı 1', en: 'Fill, Welder 1' }
 
-const viewOf = (first: Label, second: Label, id = 'log'): WriteView => ({
-  ...{ id, type: 'thing', columns: ['no', 'day', 'makers[0]', 'makers[1]'] },
+const viewOf = (first: Label, second: Label, id = 'log', third: Label = LAST): WriteView => ({
+  ...{ id, type: 'thing', columns: ['no', 'day', 'makers[0]', 'makers[1]', 'makers[2]'] },
   spots: [NO, DAY, ...Object.values(PLACES)],
-  names: { [spotKey(PLACES.first)]: first, [spotKey(PLACES.second)]: second },
+  names: {
+    ...{ [spotKey(PLACES.first)]: first, [spotKey(PLACES.second)]: second },
+    [spotKey(PLACES.third)]: third,
+  },
 })
 
 type Changes = Readonly<Record<string, unknown>>
@@ -41,7 +46,7 @@ interface Bench {
   readonly undone: readonly string[]
   readonly parts: Rig
   /** The table is read again, and its places are called so. */
-  readonly named: (first: Label, second: Label, id?: string) => void
+  readonly named: (first: Label, second: Label, id?: string, third?: Label) => void
   readonly write: (place: Place, id: string | null, record?: string) => void
 }
 async function bench(before?: Rig, names: readonly [Label, Label] = [ROOT, CAP]): Promise<Bench> {
@@ -78,8 +83,8 @@ async function bench(before?: Rig, names: readonly [Label, Label] = [ROOT, CAP])
   await settled()
   return {
     ...{ store, sent, undone, parts },
-    named: (first, second, id) => {
-      now = viewOf(first, second, id)
+    named: (first, second, id, third) => {
+      now = viewOf(first, second, id, third)
       store.saw(now, [], store.turn())
     },
     write: (place, id, record = 'r1') => {
@@ -90,7 +95,7 @@ async function bench(before?: Rig, names: readonly [Label, Label] = [ROOT, CAP])
   }
 }
 interface SentPlace {
-  readonly slot: 0 | 1
+  readonly slot: number
   readonly id: string | null
   readonly name?: Label
 }
@@ -271,6 +276,20 @@ describe('undone and done again', () => {
     expect(asked(all)).toEqual([['place_renamed', 0, 'k3', CAP]])
   })
 
+  it('another cell of the record: that is told, though the place is asked about at the same time', async () => {
+    const all = await waiting()
+    const day = { view: viewOf(ROOT, CAP), record: 'r1', spot: DAY }
+    all.store.write(day, { text: 'e', value: 'e' })
+    all.store.undo(viewOf(CAP, ROOT))
+    expect(asked(all)).toEqual([['place_renamed', 0, 'k3', CAP]])
+    expect(
+      all.store
+        .seen()
+        .undoIn('log')
+        .notice?.done.map(({ spot }) => spot),
+    ).toEqual([DAY])
+  })
+
   it('what was saved is left as it is, and that is said', async () => {
     const all = await bench()
     all.write('first', 'k3')
@@ -350,6 +369,102 @@ describe('a new row with a place that is given another name', () => {
     expect(all.store.seen().problems).toMatchObject([
       { trouble: { code: 'slot_out_of_range' }, cells: [{ text: 'k4', isApart: true }] },
     ])
+  })
+})
+
+describe('a new row whose answer was lost, and whose places are given other names', () => {
+  /** It was on its way with these, in the order in which they were typed. */
+  async function lost(...typed: readonly Place[]): Promise<Bench> {
+    const all = await bench()
+    const view = viewOf(ROOT, CAP)
+    const info = { place: 1, needs: [NO], number: NO }
+    all.store.begin({ view, record: 'new' }, { cells: [], waits: [], info })
+    all.store.write({ view, record: 'new', spot: NO }, { text: 'W1', value: 'W1' })
+    for (const place of typed) all.write(place, `k ${place}`, 'new')
+    all.store.stand(null)
+    await all.sent[0]?.answer(failure('network_error'))
+    return all
+  }
+  /** Where they are asked, and both names they read there. */
+  const told = ({ store }: Bench): readonly unknown[] =>
+    [NO, ...Object.values(PLACES)].flatMap((spot) => {
+      const cell = store.seen().cellAt('new', spot)
+      return cell?.trouble?.code === 'place_renamed'
+        ? [[spot.field, spot.slot, cell.heading?.en, cell.renamedTo?.en]]
+        : []
+    })
+  const answered = async (all: Bench): Promise<readonly SentPlace[]> => {
+    expect(all.sent).toHaveLength(1)
+    all.store.retry(idOf(all))
+    await all.parts.clock.pass(20_000)
+    expect(all.sent).toHaveLength(2)
+    expect(all.sent[1]?.requestId).toBe(all.sent[0]?.requestId)
+    return all.sent.slice(1).flatMap(placesOf)
+  }
+
+  it('is asked at the third place, which alone was typed', async () => {
+    const all = await lost('third')
+    all.named(ROOT, CAP, 'log', FILL)
+    expect(told(all)).toEqual([['makers', 2, LAST.en, FILL.en]])
+    expect(await answered(all)).toEqual([{ slot: 2, id: 'k third', name: FILL }])
+  })
+
+  it('is asked at both, where the first and the third have changed theirs', async () => {
+    const all = await lost('first', 'third')
+    all.named(LAST, CAP, 'log', ROOT)
+    expect(told(all)).toEqual([
+      ['makers', 0, ROOT.en, LAST.en],
+      ['makers', 2, LAST.en, ROOT.en],
+    ])
+    expect((await answered(all)).map(({ name }) => name)).toEqual([LAST, ROOT])
+  })
+
+  it('is asked at the first as well, which has another name only after the question', async () => {
+    const all = await lost('first', 'second')
+    all.named(ROOT, FILL)
+    expect(told(all)).toEqual([['makers', 1, CAP.en, FILL.en]])
+    all.named(CAP, FILL)
+    expect(told(all)).toEqual([
+      ['makers', 0, ROOT.en, CAP.en],
+      ['makers', 1, CAP.en, FILL.en],
+    ])
+    // and no more at the one that has its name back
+    all.named(CAP, CAP)
+    expect(told(all)).toEqual([['makers', 0, ROOT.en, CAP.en]])
+    expect((await answered(all)).map(({ name }) => name)).toEqual([CAP, CAP])
+  })
+
+  it('is asked at the place that has another name, in whichever order they were typed', async () => {
+    const all = await lost('second', 'first')
+    all.named(FILL, CAP)
+    expect(told(all)).toEqual([['makers', 0, ROOT.en, FILL.en]])
+    await answered(all)
+  })
+
+  it('is asked once more for a name that is given after they agreed', async () => {
+    const all = await lost('first', 'second')
+    all.named(FILL, CAP)
+    all.store.retry(idOf(all))
+    all.named(FILL, ROOT)
+    await all.parts.clock.pass(60_000)
+    expect(all.sent).toHaveLength(1)
+    expect(told(all)).toEqual([['makers', 1, CAP.en, ROOT.en]])
+  })
+
+  it('is not asked for a place that they left empty', async () => {
+    const all = await bench()
+    const view = viewOf(ROOT, CAP)
+    const info = { place: 1, needs: [NO], number: NO }
+    all.store.begin({ view, record: 'new' }, { cells: [], waits: [], info })
+    all.store.write({ view, record: 'new', spot: NO }, { text: 'W1', value: 'W1' })
+    all.write('first', 'k1', 'new')
+    all.write('first', null, 'new')
+    all.store.stand(null)
+    await all.sent[0]?.answer(failure('network_error'))
+    all.named(FILL, CAP)
+    expect(asked(all)).toEqual([])
+    await all.parts.clock.pass(60_000)
+    expect(all.sent.length).toBeGreaterThan(1)
   })
 })
 
@@ -471,13 +586,19 @@ const randomOf = (seed: number): (() => number) => {
 describe('whatever happens on the way', () => {
   /** `real` is what the server knows, `told` what the table has read last. */
   it('no value is saved under a name that it was not typed under, or agreed to', async () => {
-    const counts = { saved: 0, asked: 0, again: 0, refused: 0 }
+    const counts = { saved: 0, asked: 0, again: 0, refused: 0, rows: 0, rowsAsked: 0 }
     for (let seed = 1; seed <= RUNS; seed += 1) {
       const [random, all] = [randomOf(seed), await bench()]
       const oneOf = <T>(some: readonly T[]): T => some[Math.floor(random() * some.length)] as T
-      const NAMES = [ROOT, CAP, FILL]
+      const NAMES = [ROOT, CAP, FILL, LAST]
+      const shuffled = <T>(some: readonly T[]): readonly T[] =>
+        some
+          .map((one) => ({ one, at: random() }))
+          .toSorted((a, b) => a.at - b.at)
+          .map(({ one }) => one)
       const at = `seed ${String(seed)}`
-      let real: readonly [Label, Label] = [ROOT, CAP]
+      type Names = readonly [Label, Label, Label]
+      let real: Names = [ROOT, CAP, LAST]
       let told = real
       /** By value: under which name it may go. */
       const meant = new Map<string, Label>()
@@ -487,11 +608,12 @@ describe('whatever happens on the way', () => {
         meant.set(id, name)
         allowed.add(`${id} ${name.en ?? ''}`)
       }
+      const nameIn = (names: Names, slot = 0): Label | undefined => names[slot]
       const [done, answered] = [new Set<string>(), new Set<Sent>()]
       let [seen, serial] = [0, 0]
       const readAgain = (): void => {
         told = real
-        all.named(...told)
+        all.named(told[0], told[1], 'log', told[2])
       }
       /** As the server does it: once, all of it or nothing. */
       const serve = (one: Sent): ApiResult<never> | undefined => {
@@ -500,13 +622,15 @@ describe('whatever happens on the way', () => {
           return undefined
         }
         const places = placesOf(one)
-        const wrong = places.flatMap(({ slot, name }, i) => (name === real[slot] ? [] : [i]))
+        const wrong = places.flatMap(({ slot, name }, i) =>
+          name === nameIn(real, slot) ? [] : [i],
+        )
         if (wrong.length > 0) {
           counts.refused += 1
           return renamedAt(...wrong)
         }
         for (const { slot, id } of places)
-          if (id !== null) expect(allowed, at).toContain(`${id} ${real[slot].en ?? ''}`)
+          if (id !== null) expect(allowed, at).toContain(`${id} ${nameIn(real, slot)?.en ?? ''}`)
         done.add(one.requestId)
         counts.saved += 1
         return undefined
@@ -523,9 +647,13 @@ describe('whatever happens on the way', () => {
             if (id !== null) expect(name, `${id}, ${at}`).toBe(meant.get(id))
         seen = all.sent.length
       }
-      const agree = ({ id, cells, trouble }: Problem): void => {
-        for (const { spot, text, isUnread } of cells)
-          if (isUnread !== true) mean(text, told[spot.slot === 0 ? 0 : 1])
+      const agree = ({ id, record, cells, trouble }: Problem): void => {
+        // Only to what they can read: at the cell, with the name it has now.
+        for (const { spot } of cells) {
+          const cell = all.store.seen().cellAt(record, spot)
+          const isAsked = cell?.trouble?.code === 'place_renamed' && cell.isUnread !== true
+          if (isAsked && cell.renamedTo !== undefined) mean(cell.text, cell.renamedTo)
+        }
         if (trouble?.asks === undefined) all.store.retry(id)
         else all.store.insist(id)
       }
@@ -534,12 +662,31 @@ describe('whatever happens on the way', () => {
         const problem = all.store.seen().problems[0]
         if (luck < 0.3) {
           serial += 1
-          const [slot, id] = [oneOf([0, 1] as const), `k${String(serial)}`]
-          mean(id, told[slot])
-          all.write(slot === 0 ? 'first' : 'second', id, oneOf(['r1', 'r2']))
-        } else if (luck < 0.45) {
-          const first = oneOf(NAMES)
-          real = [first, oneOf(NAMES.filter((one) => one !== first))]
+          const place = oneOf(Object.keys(PLACES) as Place[])
+          const id = `k${String(serial)}`
+          mean(id, told[PLACES[place].slot])
+          all.write(place, id, oneOf(['r1', 'r2']))
+        } else if (luck < 0.38) {
+          // a new row with some of the places, in any order; mostly they leave it at once
+          serial += 1
+          counts.rows += 1
+          const record = `new${String(serial)}`
+          const view = viewOf(told[0], told[1], 'log', told[2])
+          const info = { place: serial, needs: [NO], number: NO }
+          all.store.begin({ view, record }, { cells: [], waits: [], info })
+          all.store.write({ view, record, spot: NO }, { text: record, value: record })
+          for (const place of shuffled(Object.keys(PLACES) as Place[]).slice(random() * 3)) {
+            const id = `k${String(serial)} ${place}`
+            mean(id, told[PLACES[place].slot])
+            all.write(place, id, record)
+          }
+          if (random() < 0.8) all.store.stand(null)
+        } else if (luck < 0.47) {
+          const [first = ROOT, second = CAP, third = LAST] = shuffled(NAMES)
+          real = oneOf<Names>([
+            [first, second, third],
+            [real[1], real[0], real[2]],
+          ])
           if (random() < 0.5) readAgain()
         } else if (luck < 0.5) readAgain()
         else if (luck < 0.75) {
@@ -547,16 +694,21 @@ describe('whatever happens on the way', () => {
         } else if (luck < 0.85) await all.parts.clock.pass(random() * 30_000)
         else if (luck < 0.95 && problem !== undefined) {
           counts.asked += 1
+          if (problem.kind === 'create') counts.rowsAsked += 1
           if (random() < 0.7) agree(problem)
           else all.store.drop(problem.id)
         } else {
-          all.store.undo(viewOf(...told))
-          if (random() < 0.7) all.store.redo(viewOf(...told))
+          const view = viewOf(told[0], told[1], 'log', told[2])
+          all.store.undo(view)
+          const { question } = all.store.seen().undoIn('log')
+          if (question !== null) all.store.answer(question.id, false)
+          else if (random() < 0.7) all.store.redo(view)
         }
         look()
       }
       // it comes to an end once they agree to all that is asked
       readAgain()
+      all.store.stand(null)
       for (let round = 0; round < 50 && all.store.seen().unsaved > 0; round += 1) {
         for (const one of all.sent) await answer(one, false)
         all.store.seen().problems.forEach(agree)
