@@ -125,16 +125,23 @@ describe('the results of the time before the program', () => {
       ])
   })
 
-  it('a VT result that is there is changed by the main contractor alone', () => {
+  it('a VT result that is there is changed by four roles of the main contractor', () => {
     const plain = at('record_types', 'weld', 'fields') as Record<string, JsonObject>
     const guarded = Object.keys(plain).filter((name) => 'replace_by' in (plain[name] ?? {}))
     expect(guarded).toEqual(['vt_report_no', 'vt_date', 'vt_result'])
-    // of all that write a weld only the subcontractor is not among them
+    const four = ['project_manager', 'qc_engineer', 'qc_inspector', 'welding_engineer']
+    for (const name of guarded) expect(plain[name]?.['replace_by'], name).toEqual(four)
+    // the others that write a weld fill in an empty one
     const writers = ROLES.filter((role) => as(role).record('weld', 'update') !== null)
-    for (const name of guarded)
-      expect(
-        [...(plain[name]?.['replace_by'] as unknown as string[]), 'subcon_quality'].toSorted(),
-      ).toEqual(writers.toSorted())
+    expect(writers.filter((role) => !four.includes(role)).toSorted()).toEqual([
+      ...['construction_engineer', 'subcon_quality'],
+    ])
+    for (const role of ['construction_engineer', 'subcon_quality'])
+      for (const name of guarded)
+        expect(
+          compiled.roles.get(role)?.records.get('weld')?.writable.has(name),
+          `${role} ${name}`,
+        ).toBe(true)
   })
 })
 

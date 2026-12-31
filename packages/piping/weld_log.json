@@ -652,8 +652,7 @@
             "project_manager",
             "qc_engineer",
             "qc_inspector",
-            "welding_engineer",
-            "construction_engineer"
+            "welding_engineer"
           ]
         },
         "vt_date": {
@@ -667,8 +666,7 @@
             "project_manager",
             "qc_engineer",
             "qc_inspector",
-            "welding_engineer",
-            "construction_engineer"
+            "welding_engineer"
           ]
         },
         "vt_result": {
@@ -682,8 +680,7 @@
             "project_manager",
             "qc_engineer",
             "qc_inspector",
-            "welding_engineer",
-            "construction_engineer"
+            "welding_engineer"
           ]
         },
         "rt_category": {
