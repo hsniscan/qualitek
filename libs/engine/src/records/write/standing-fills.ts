@@ -13,6 +13,7 @@ import { ALWAYS, existing } from '../../access/sql-parts.ts'
 import type { Fragment } from '../../access/sql-parts.ts'
 import { ownerOf, pairValues, rowsByNumber, samePair } from '../model/fills.ts'
 import type { Fill, FillPair, RuleRow } from '../model/fills.ts'
+import { TEXTS } from '../model/texts.ts'
 import { sameValue } from '../model/values.ts'
 import { readRuleRows } from './fill-facts.ts'
 import type { RuleRows } from './fill-facts.ts'
@@ -82,12 +83,15 @@ const isKept = <T extends Looked>({ owner, given, now: [value = null] }: Outcome
   typeof given === 'object' &&
   !sameValue(value ?? undefined, given.row[0] ?? undefined)
 
-/** Of `data` of `r` the fields the rules read and write, whole: a record has many more. */
+/** Of `data` of `r` the fields the rules read and write, whole, and the texts they leave alone: it has many more. */
 function picked(fills: readonly Fill[]): Fragment {
-  const names = fills.flatMap(({ criteria, pairs }) => [
-    ...criteria.map(({ of }) => of.place.field),
-    ...pairs.flatMap(({ parts }) => parts.map(({ place }) => place.field)),
-  ])
+  const names = [
+    TEXTS,
+    ...fills.flatMap(({ criteria, pairs }) => [
+      ...criteria.map(({ of }) => of.place.field),
+      ...pairs.flatMap(({ parts }) => parts.map(({ place }) => place.field)),
+    ]),
+  ]
   const each = [...new Set(names)].map((name) => sql`${name}::text, r.data -> ${name}::text`)
   const objects = inPieces(each, FIELDS_AT_ONCE).map(
     (some) => sql`jsonb_build_object(${sql.join(some)})`,
