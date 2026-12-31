@@ -19,6 +19,8 @@ export interface NewOperation {
   readonly sourceRef?: string
   /** The operation a revert undoes. */
   readonly reverts?: string
+  /** Which of the undoings of one upload it is: whoever goes on with that of somebody else opens the next (0044). */
+  readonly revertPart?: number
 }
 
 /** Rows may be written into it, in the transaction that opened it or went on with it. Made here only. */
@@ -39,15 +41,16 @@ export class OpenedOperation {
 export function openOperation(
   tx: ScopedDb,
   { at, userId, partyId, definitionVersionId }: RecordWriter,
-  { kind, requestId, sourceRef, reverts }: NewOperation,
+  { kind, requestId, sourceRef, reverts, revertPart = 0 }: NewOperation,
 ): Promise<OpenedOperation> {
   return restarting(async () => {
     const { rows } = await sql<{ id: string }>`
       insert into operation (account_id, project_id, kind, actor_id, actor_party_id, definition_version_id,
-                             request_id, source_ref, reverts_operation_id, created_by)
+                             request_id, source_ref, reverts_operation_id, revert_part,
+                             created_by)
       values (${at.accountId}::uuid, ${at.projectId}::uuid, ${kind}, ${userId}::uuid, ${partyId}::uuid,
               ${definitionVersionId}::uuid, ${requestId}::uuid, ${sourceRef ?? null}, ${reverts ?? null}::uuid,
-              ${userId}::uuid)
+              ${revertPart}, ${userId}::uuid)
       returning id`.execute(tx)
     const [row] = rows
     if (row === undefined) throw new Error('records: no operation')
@@ -58,24 +61,25 @@ export function openOperation(
 export type Resumed =
   | { readonly ok: true; readonly operation: OpenedOperation }
   /**
-   * `not_resumable`: there is none, somebody else's, no import, or undone. `party_changed`, `definition_changed`: the
+   * `not_resumable`: there is none, somebody else's, of another kind, or undone. `party_changed`, `definition_changed`: the
    * operation says for whom and by which version its records were written, and that would no longer be true.
    */
   | { readonly ok: false; readonly code: 'not_resumable' | 'party_changed' | 'definition_changed' }
 
 /**
- * Goes on with an import. Called before the records are locked: undoing an operation begins with its row as well, so
+ * Goes on with an import, or with the undoing of one. Called before the records are locked: undoing an operation begins with its row as well, so
  * the two never wait for each other in a circle, and one that was undone gets no more rows.
  */
 export function resumeOperation(
   tx: ScopedDb,
   { at, userId, partyId, definitionVersionId }: RecordWriter,
   id: string,
+  kind: 'import' | 'revert' = 'import',
 ): Promise<Resumed> {
   return restarting(async () => {
     const { rows } = await sql<{ party: string | null; version: string | null }>`
       select o.actor_party_id as party, o.definition_version_id as version from operation o
-       where o.id = ${id}::uuid and ${inProject('o', at)} and o.kind = 'import' and o.actor_id = ${userId}::uuid
+       where o.id = ${id}::uuid and ${inProject('o', at)} and o.kind = ${kind} and o.actor_id = ${userId}::uuid
          for no key update nowait`.execute(tx)
     const [found] = rows
     // asked after the lock: who undid it held the row until then
