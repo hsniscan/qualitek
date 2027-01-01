@@ -16,7 +16,7 @@ import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
 const label = { tr: 'x', en: 'x' }
 const every = ['read', 'create', 'update', 'delete', 'import']
 const changes = ['read', 'update', 'import']
-const sealed = { replace_by: ['main'] }
+const sealed = { replace_by: ['main', 'sealer'] }
 const gathered = (field: string): object =>
   f('rollup', {
     ...{ from: 'inspection.crates', aggregate: 'latest', field, order_by: 'made_on' },
@@ -62,6 +62,8 @@ export const ASKING_DEFINITION: JsonObject = change(
     at: ['roles', 'main'],
     set: role({ records: { crate: every, box: ['read', 'create'], inspection: ['read'] } }),
   },
+  // may replace, in a company whose others may not
+  { at: ['roles', 'sealer'], set: role({ party_scope: 'own', records: { crate: changes } }) },
   // of every company, and named nowhere
   {
     at: ['roles', 'site'],

@@ -9,7 +9,7 @@ import type { FieldError } from '../model/errors.ts'
 import { textsLeaving } from '../model/text-plan.ts'
 import { openProposals } from '../proposals/open.ts'
 import type { OpenProposals } from '../proposals/open.ts'
-import type { AskedOfRecord } from '../proposals/propose.ts'
+import type { AskedOfRecord, TakenBack } from '../proposals/propose.ts'
 import type { WhyLeft } from '../proposals/split.ts'
 import { partsLeft } from '../read/text-left.ts'
 import { NO_ASSIGNMENTS } from './assign-records.ts'
@@ -86,6 +86,7 @@ export class PreparedRows {
   readonly kept: readonly KeptText[]
   /** Of a request that knows of it (`proposes`): values to ask for, and those that are only told (decision 0034 §7). */
   readonly asks: readonly PreparedAsk[]
+  readonly back: readonly TakenBack[]
   readonly left: readonly PreparedLeft[]
   /** For the log and never for the answer: what a rule would have written and the fields do not take. */
   readonly misfits: readonly Misfit[]
@@ -93,12 +94,13 @@ export class PreparedRows {
   constructor(
     rows: Prepared,
     more: Pick<PreparedRows, 'refused' | 'unchanged' | 'ids'> &
-      Partial<Pick<PreparedRows, 'misfits' | 'kept' | 'asks' | 'left'>>,
+      Partial<Pick<PreparedRows, 'misfits' | 'kept' | 'asks' | 'back' | 'left'>>,
   ) {
     this.#rows = rows
     this.misfits = more.misfits ?? []
     this.kept = more.kept ?? []
     this.asks = more.asks ?? []
+    this.back = more.back ?? []
     this.left = more.left ?? []
     this.refused = more.refused
     this.unchanged = more.unchanged
@@ -128,7 +130,7 @@ function sorted<T extends object>(all: readonly (T | RowRefused)[]): Sorted<T> {
 function takenOut(
   opened: readonly OpenRow[],
   accepted: readonly AcceptedRow[],
-): Pick<PreparedRows, 'asks' | 'left'> {
+): Pick<PreparedRows, 'asks' | 'back' | 'left'> {
   const isIn = new Set(accepted.map(({ id }) => id))
   const own = opened.filter(({ id }) => isIn.has(id))
   return {
@@ -139,6 +141,9 @@ function takenOut(
             ...one,
           }))
         : [],
+    ),
+    back: own.flatMap((row) =>
+      row.op === 'update' ? (row.back ?? []).map((path) => ({ recordId: row.id, path })) : [],
     ),
     left: own.flatMap((row) =>
       row.op === 'update' || row.op === 'create'
@@ -159,7 +164,7 @@ function result(
   const unchanged = updated.filter(changesNothing)
   const still = new Set(unchanged.map(({ id }) => id))
   const { created, rekeyed, parked, counters } = keyed
-  const { asks, left } = takenOut(opened, accepted)
+  const { asks, back, left } = takenOut(opened, accepted)
   const asked = new Set(asks.map(({ recordId }) => recordId))
   const kept = [...created, ...updated].flatMap(({ id, write }) =>
     write.keptFrom.map((path) => ({ id, path })),
@@ -173,7 +178,7 @@ function result(
     },
     {
       refused: [...before, ...refused].sort(inOrderOf(rows)),
-      ...{ misfits, kept, asks, left },
+      ...{ misfits, kept, asks, back, left },
       unchanged: unchanged.filter(({ id }) => !asked.has(id)),
       ...{ ids: accepted.map(({ id }) => id).filter((id) => !still.has(id)) },
     },

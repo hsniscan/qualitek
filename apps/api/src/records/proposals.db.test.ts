@@ -165,6 +165,15 @@ it('an upload asks for the results of the NDT, and takes them back with itself',
       },
     ],
   })
+  // the value that stands there, sent with the next part of the file or typed in the table
+  const wait = framed(sub, { version: 1, changes: { vt_result: 'rej' }, proposes: true })
+  expect((await ask(sub, `records/weld/${weld}/update`, wait)).status).toBe(200)
+  const back = framed(sub, { version: 1, changes: { vt_result: 'acc' }, proposes: true })
+  const wrote = await ask(sub, `records/weld/${weld}/update`, back)
+  expect(wrote.data).toMatchObject({
+    ...{ operationId: null, proposed: [], withdrawn: [{ recordId: weld, path: 'vt_result' }] },
+  })
+  expect(await waiting()).toEqual(['rt.result'])
   const check = await ask(sub, `imports/${run}/undo/check`, { person, before: null })
   expect(undoCheckSchema.parse(check.data)).toMatchObject({ proposals: { open: 1, accepted: 0 } })
   const undone = await ask(sub, `imports/${run}/undo`, { person, part: 1 })

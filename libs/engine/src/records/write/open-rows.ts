@@ -40,6 +40,8 @@ import type { RecordWriter } from './writer.ts'
 interface TakenOut {
   /** Values that wait for a yes. */
   readonly asks?: readonly AskedValue[]
+  /** Places where what waited is taken back. */
+  readonly back?: readonly string[]
   /** Values that are only told. */
   readonly left?: readonly LeftValue[]
 }
@@ -230,10 +232,10 @@ export function openChange(
     : null
   if (split !== null) {
     // the rest is a request of its own: what it may be without them is asked anew
-    const { raw, asks, left } = split
+    const { raw, asks, back, left } = split
     const rest = { ...row, changes: raw, texts: split.texts, proposes: false }
     const opened = openChange(writer, model, rest, { now, clock })
-    return opened instanceof RowRefused ? opened : { ...opened, asks, left }
+    return opened instanceof RowRefused ? opened : { ...opened, asks, back, left }
   }
   const rights = checkUpdate(access, type, now.targets.update, open.asked, { loads })
   if (!rights.ok) return new RowRefused(id, rights)

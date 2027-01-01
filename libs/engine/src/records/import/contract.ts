@@ -130,7 +130,8 @@ export interface ChunkResponse {
   readonly proposed: number
   /**
    * Only of a part that `proposes`: values that were neither written nor asked for. `stands`: the main company has
-   * another one there; `waits`: the same is asked for already; `text`: no value the field can hold; `new`: the record was
+   * another one there; `waits`: the same is asked for already; `text`: no value the field can hold, where values are asked
+   * for or what is decided together with it waits; `new`: the record was
    * only opened by this part.
    */
   readonly left?: readonly {
@@ -138,6 +139,12 @@ export interface ChunkResponse {
     readonly row: number
     readonly path: string
     readonly why: 'stands' | 'waits' | 'text' | 'new'
+  }[]
+  /** Only when there is any: where the side waited for a value, and waits no longer. */
+  readonly withdrawn?: readonly {
+    readonly id: string
+    readonly row: number
+    readonly path: string
   }[]
   readonly run: ImportRunView
 }
@@ -312,14 +319,27 @@ export type CompareAnswer = Compared &
         readonly formerKey: string | null
         readonly cells: readonly ChangedCell[]
         readonly locked: readonly string[]
-        /** The two below only when it `proposes`. Another value of the main company stands there, and stays. */
+        /** The three below only when it `proposes`. Another value of the main company stands there, and stays. */
         readonly stands?: readonly {
           readonly path: string
           readonly now: Side
           readonly next: Side
         }[]
-        /** The same side has asked for the same value already. */
+        /**
+         * The same side has asked for the same value already. The page sends these with the row as well: what a file does
+         * not say of values that are decided together is taken back when it says another one of them.
+         */
         readonly waits?: readonly string[]
+        /**
+         * What the side waits for and would be taken back with the row. `next`: what the page sends for it in
+         * `changes`, were it the value that stands there; null: it sends nothing, the rest of the row does it.
+         */
+        readonly withdraws?: readonly {
+          readonly path: string
+          readonly now: Side
+          readonly asked: Side
+          readonly next: Side
+        }[]
       })
     | {
         readonly is: 'refused'

@@ -86,6 +86,7 @@ export const chunkSchema = z.object({
       }),
     ),
   ),
+  withdrawn: z.optional(z.array(z.object({ id: text, row: count, path: text }))),
   run: importRunSchema,
 })
 
@@ -162,6 +163,7 @@ export const compareAnswerSchema = z.discriminatedUnion('is', [
     locked: z.array(text),
     stands: z.optional(z.array(z.object({ path: text, now: side, next: side }))),
     waits: z.optional(z.array(text)),
+    withdraws: z.optional(z.array(z.object({ path: text, now: side, asked: side, next: side }))),
   }),
   z.object({ ...compared, is: z.literal('refused'), code: rowCode, fields: fieldErrors }),
 ])

@@ -115,6 +115,12 @@ export interface CellsCompared {
   /** Another value of whoever fills the place stands there; only where `open` was given, as `waits`. */
   readonly stands: readonly { readonly path: string; readonly now: Side; readonly next: Side }[]
   readonly waits: readonly string[]
+  readonly withdraws: readonly {
+    readonly path: string
+    readonly now: Side
+    readonly asked: Side
+    readonly next: Side
+  }[]
 }
 
 interface Place {
@@ -182,6 +188,9 @@ const missingIn = (now: JsonValue | null, next: JsonValue): readonly JsonValue[]
 const isSamePart = (now: JsonValue, next: JsonValue): boolean =>
   typeof now === 'string' && typeof next === 'string' && foldKey(now) === foldKey(next)
 
+const side = (value: JsonValue | null | undefined): Side =>
+  value === null || value === undefined ? null : { value }
+
 export function compareCells(
   { access }: RecordWriter,
   row: FileRow,
@@ -194,6 +203,7 @@ export function compareCells(
   const texts: Record<string, string> = {}
   const wrong: ImportFieldError[] = []
   const given: (GivenValue & { readonly now: Side; readonly next: Side })[] = []
+  const unfit: { readonly path: string; readonly place: string; readonly text: string }[] = []
   let isShut = false
   const inKey = new Set(model.key.map(({ field }) => field))
   const textsNow = textsOf(data)
@@ -245,9 +255,18 @@ export function compareCells(
       }
       if (text === said.keep) continue
       next = { text: said.keep }
+      unfit.push({ path: field.path, place: path, text: said.text })
     } else {
       if (place.value !== null) {
-        if (isThere(place.value, said.value)) continue
+        if (isThere(place.value, said.value)) {
+          // that it is said is news only where another value waits; a number only tells which record it is
+          if (open?.has(path) === true && field.type !== 'link' && !inKey.has(path))
+            given.push({
+              ...{ path: field.path, place: path, stands: place.value, value: place.value },
+              ...{ now, next: now },
+            })
+          continue
+        }
         if (inKey.has(path) && isSamePart(place.value, said.value)) continue
       }
       // in a list it has its own place beside them
@@ -285,10 +304,10 @@ export function compareCells(
       ...(drops.length === 0 ? {} : { drops }),
     })
   }
-  const all = { cells, locked, kept, texts, wrong, isShut, stands: [], waits: [] }
+  const all = { cells, locked, kept, texts, wrong, isShut, stands: [], waits: [], withdraws: [] }
   if (open === null || targets.update === null) return all
   const values = { type: model.id, target: targets.update, values: given, loads: true, open }
-  const fates = fatesOf(access, values)
+  const { fates, back, leavesText } = fatesOf(access, values)
   const asks = given.flatMap(({ place: path, now, next, stands, value }) => {
     const fate = fates.get(path)
     if (fate !== 'fill' && fate !== 'replace') return []
@@ -296,7 +315,22 @@ export function compareCells(
     return [{ path, now, next, wasEmpty: now === null, approval: fate, waits }]
   })
   const stands = given.filter(({ place: path }) => fates.get(path) === 'stands')
-  const taken = new Set([...asks.map(({ path }) => path), ...stands.map((one) => one.place)])
+  const leftTexts = unfit.filter(({ path }) => leavesText(path))
+  const taken = new Set([
+    ...asks.map(({ path }) => path),
+    ...[...stands, ...leftTexts].map((one) => one.place),
+  ])
+  const withdraws = [...back].sort().map((path) => {
+    const one = given.find(({ place }) => place === path)
+    const found = ownField(model, path)
+    const value = found === null ? null : (storedAt(model, data, path, found) ?? null)
+    return {
+      path,
+      now: one?.now ?? side(value),
+      asked: side(open.get(path)?.value),
+      next: one?.next ?? null,
+    }
+  })
   const order = [...row.cells.keys()]
   return {
     ...all,
@@ -306,6 +340,9 @@ export function compareCells(
     ].sort((a, b) => order.indexOf(a.path) - order.indexOf(b.path)),
     locked: locked.filter((path) => !taken.has(path)),
     stands: stands.map(({ place: path, now, next }) => ({ path, now, next })),
+    withdraws,
+    kept: [...kept, ...leftTexts.map(({ place: path, text }) => ({ path, text }))],
+    texts: Object.fromEntries(Object.entries(texts).filter(([path]) => !taken.has(path))),
     waits: asks.flatMap(({ path, waits }) => (waits ? [path] : [])),
   }
 }
