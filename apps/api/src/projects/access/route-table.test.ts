@@ -127,6 +127,8 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'POST /cards/:type/layout': write('roles'),
   'POST /cards/:type/layout/revert': write('roles'),
   'GET /records/:type/texts': read('record read'),
+  'POST /records/:type/texts/bind/check': read('record read'),
+  'POST /records/:type/texts/bind': writeRecords('record update'),
   'GET /records/:type/:id': read('record read'),
   'GET /records/:type/:id/linked': read('record read'),
   'GET /records/:type/:id/history': read('record read'),
@@ -534,6 +536,17 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
     'p.id = $2::uuid',
   ],
   'GET /records/:type/texts': [undefined, 'from record r'],
+  'POST /records/:type/texts/bind/check': [
+    { path: 'sample_like', text: 'X-09', party: null, target: PARTY },
+    'filter (where f.may)',
+  ],
+  'POST /records/:type/texts/bind': [
+    {
+      ...{ ...OPENING, path: 'sample_like', text: 'X-09', party: null },
+      ...{ target: { id: PARTY, version: 1 }, items: [{ id: INVITATION, version: 1 }] },
+    },
+    CLAIMED,
+  ],
   'GET /records/:type/:id': [undefined, 'from record r'],
   'GET /records/:type/:id/linked': [undefined, 'from record r'],
   'GET /records/:type/:id/history': [undefined, 'from record r'],
@@ -600,6 +613,16 @@ const usedPatch = {
   ...{ base_version_id: null, result_version_id: VERSION, reverts_patch_id: null },
 }
 
+const BIND_CHECK = 'POST /records/:type/texts/bind/check'
+/** With a field in which a text may stand that fits no record. */
+const withLink = (definition: JsonObject): JsonObject => {
+  const types = structuredClone(definition['record_types']) as Record<string, { fields: object }>
+  const type = types[SAMPLE_TYPE]
+  const like = { type: 'link', label: { tr: 'Benzer', en: 'Like' }, to: SAMPLE_TYPE }
+  if (type !== undefined) type.fields = { ...type.fields, sample_like: like }
+  return { ...definition, record_types: types as unknown as JsonObject }
+}
+
 function fixtureOf(person: Person): PeopleFixture {
   const { level, ...options } = PEOPLE[person]
   return peopleFixture({
@@ -608,7 +631,10 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /app_project_people_level/, rows: [{ level }] },
       { when: /from "project"/, rows: [projectRow] },
       { when: /app_project_install_lock/, rows: [{ outcome: 'not_found' }] },
-      { when: DOCUMENT, rows: [{ document: withRules(withTables(sampleDefinition(WRITERS))) }] },
+      {
+        when: DOCUMENT,
+        rows: [{ document: withLink(withRules(withTables(sampleDefinition(WRITERS)))) }],
+      },
       { when: /select kind from party/, rows: [{ kind: 'subcontractor' }] },
       // The id was used by somebody else, so a role route answers at once.
       { when: /p\.id = \$2::uuid/, rows: [usedPatch] },
@@ -642,8 +668,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers sixty-four routes and five people', () => {
-    expect(cases).toHaveLength(320)
+  it('covers sixty-six routes and five people', () => {
+    expect(cases).toHaveLength(330)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -667,6 +693,11 @@ describe('who gets through the gate', () => {
       cookie: COOKIE,
       ...(body === undefined ? {} : { body }),
     })
+    if (route === BIND_CHECK && person === 'owner without a role') {
+      // the gate lets in whoever reads; that they write the field nowhere the engine says
+      expect(await res.json()).toMatchObject({ error: { code: 'field_read_only' } })
+      return
+    }
     const work = f.statements.filter((s) => first !== null && s.includes(first))
     if (allowed && first === null) {
       expect(res.status).toBe(200)

@@ -1,6 +1,8 @@
 /** Writing records (decision 0019 §4): the only code that writes the tables of records, links and table rows. */
 export { applyFills } from './apply-fills.ts'
 export type { AppliedFills, ChangedOfType, FillsAskedFor } from './apply-fills.ts'
+export { bindTexts } from './bind-texts.ts'
+export type { BindCode, BoundTexts, NotBound, TextsToBind } from './bind-texts.ts'
 export { countFills } from './standing-fills.ts'
 export type { FillsCount, RulesAsker } from './standing-fills.ts'
 export { writeRecords } from './write-records.ts'

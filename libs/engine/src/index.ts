@@ -32,6 +32,14 @@ export { LINKED, readLinked } from './records/read/linked.ts'
 export type { LinkedGroup, LinkedPage, LinkedRow } from './records/read/linked.ts'
 export { TEXT_GROUPS, textGroups } from './records/read/texts.ts'
 export type { TextGroup, TextGroups } from './records/read/texts.ts'
+export { checkBind } from './records/read/bind-check.ts'
+export type {
+  BindAsked,
+  BindCandidate,
+  BindChecked,
+  RecordToBind,
+  TextAskedAbout,
+} from './records/read/bind-check.ts'
 export { filledCount, filledCounts } from './records/read/filled-counts.ts'
 export { optionCounts, ruleRows } from './records/read/option-counts.ts'
 export type { RuleRows } from './records/read/option-counts.ts'

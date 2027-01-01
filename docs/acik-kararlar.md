@@ -349,6 +349,8 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 222. **Weld log'a VT date sütunu eklendi** (1 Ocak 2027); yeni kurulan projelerde gelir. Kayıt: karar 0034 §4c.
 223. **Kartta ve telefonda kırmızı yazı için "Boşalt" düğmesi yapılmaz** (1 Ocak 2027): doğru değer yazılınca kırmızı gider, tabloda Delete ile boşalır. Kayıt: karar 0034 §4a.
 224. **Bütünüyle geri alınmış yükleme "sonradan değişti" sayılmaz** (1 Ocak 2027): iki yükleme sırayla geri alınınca tablo ilk haline döner. Elle yapılmış değişiklik kaydı yerinde tutmayı sürdürür. Kayıt: karar 0034 §2.
+225. **Başka firmanın WPS'ine toplu bağlama uyarıyla olur** (1 Ocak 2027): kaynaklar ABC firmasının, programdaki tek WPS-09 XYZ firmasınınsa program bunu açıkça söyler ve kaydı seçili getirmez; seçip onaylarsanız bağlanır. Kayıt: karar 0034 §4a.
+226. **Bütünüyle geri alınmış toplu bağlama "sonradan değişti" sayılmaz** (1 Ocak 2027): bağlamayı, sonra Excel yüklemesini geri alınca o kaynaklar da gider. Henüz yapılmadı, ayrı parçadır; o güne kadar kaynaklar yerinde kalır. Kayıt: karar 0034 §4a.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

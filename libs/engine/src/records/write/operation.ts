@@ -1,7 +1,7 @@
 /**
  * The second part of a write: the operation its changes belong to (decision 0019 §4 step 8). Opened once every lock is
- * there, so that the ids of operations stand in the order their records were written in (0014 §9). An import goes on
- * with its operation in later transactions.
+ * there, so that the ids of operations stand in the order their records were written in (0014 §9). An import, and
+ * texts that are linked part by part, go on with their operation in later transactions.
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
@@ -69,14 +69,14 @@ export type Resumed =
   | { readonly ok: false; readonly code: 'not_resumable' | 'party_changed' | 'definition_changed' }
 
 /**
- * Goes on with an import, or with the undoing of one. Called before the records are locked: undoing an operation begins with its row as well, so
+ * Goes on with an import, with the undoing of one, or with texts that are linked part by part (bind-texts.ts). Called before the records are locked: undoing an operation begins with its row as well, so
  * the two never wait for each other in a circle, and one that was undone gets no more rows.
  */
 export function resumeOperation(
   tx: ScopedDb,
   { at, userId, partyId, definitionVersionId }: RecordWriter,
   id: string,
-  kind: 'import' | 'revert' = 'import',
+  kind: 'import' | 'revert' | 'bulk_edit' = 'import',
 ): Promise<Resumed> {
   return restarting(async () => {
     const { rows } = await sql<{ party: string | null; version: string | null }>`

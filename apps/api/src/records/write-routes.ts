@@ -26,9 +26,11 @@ import {
   type Validated,
 } from '../projects/project-route.ts'
 import type { RawParams } from '../projects/route-params.ts'
+import { bindRoute } from './bind-routes.ts'
 import { fillApplyRoute, logMisfits } from './fill-routes.ts'
 import { withSets } from './row-can.ts'
 import { samePerson } from './same-person.ts'
+import { logUnseen } from './unseen.ts'
 import { oneRecordParams, typeParams, type OneRecord, type OneType } from './record-params.ts'
 import {
   recordWriteFunctions,
@@ -91,17 +93,6 @@ const typed = (type: string, input: WriteInput): Work['input'] => ({
   ...input,
   records: input.records.map((record) => ({ type, ...record })),
 })
-
-/** A field the person does not see and that keeps a record back: only the log may name it. */
-export function logUnseen(
-  logger: Logger,
-  at: { readonly projectId: string; readonly type: string },
-  refused: readonly RowRefused[],
-): void {
-  const paths = [...new Set(refused.flatMap((one) => one.forLog().map(({ path }) => path)))]
-  if (paths.length > 0)
-    logger.info('records kept back by fields the person does not see', { ...at, paths })
-}
 
 /** What is said of records of a request, by the type the request gives each. */
 function byType<T extends { readonly id: string }>(
@@ -296,6 +287,7 @@ export function recordWriteRoutes(
   const deps = { ...scoped, records: recordWriteFunctions }
   const [writes, batches] = [createAtOnce(WRITES_AT_ONCE), createAtOnce(BATCHES_AT_ONCE)]
   fillApplyRoute(app, scoped, { logger, atOnce: batches, inAll: allBatches })
+  bindRoute(app, deps, { logger, atOnce: batches, inAll: allBatches })
 
   projectRoute<RecordWriteFunctions, WriteInput, undefined, OneType, 'create'>(app, deps, {
     method: 'post',

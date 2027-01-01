@@ -11,7 +11,8 @@
  * adds a column to the weld log and takes it back, gives one another name, and takes one away and brings it back
  * (columns.ts; two minutes). With `--card` it only reads cards: what they are made of, the record and what points to it,
  * a line with 5,000 welds among them, and the card of a weld of 110 fields that was arranged for everybody (card.ts; a
- * minute). With `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
+ * minute). With `--texts` it only links a text on many welds, part by part, and undoes that (texts.ts; two minutes). With
+ * `--lists` it leaves the single records and their pages out (lists.ts, http.ts alone). The data are those of
  * world.ts. As the application role with row level security on; one connection; the data in memory; `jit` off, as in
  * every scope; timed at the client, the median of seven runs. Prints a table and ends with 1 when a line is over its
  * limit. Run it while nothing else uses the machine. Not part of CI.
@@ -30,6 +31,7 @@ import { historyOverHttp, httpLines } from './http.ts'
 import { approveSome, listLines } from './lists.ts'
 import { loadDrawings, nearLines } from './near.ts'
 import { numberLines, numberWelds } from './numbers.ts'
+import { bindOverHttp } from './texts.ts'
 import { undoOverHttp } from './undo.ts'
 import { accessOf, loadWorld, models, PARTY, PLAIN, WELD_LOG, WHO } from './world.ts'
 
@@ -43,8 +45,9 @@ const ONLY_NEAR = process.argv.includes('--near')
 const ONLY_FILLS = process.argv.includes('--fills')
 const ONLY_COLUMNS = process.argv.includes('--columns')
 const ONLY_CARD = process.argv.includes('--card')
+const ONLY_TEXTS = process.argv.includes('--texts')
 /** With data that the others are not measured on. */
-const IS_APART = ONLY_NEAR || ONLY_FILLS || ONLY_COLUMNS || ONLY_CARD
+const IS_APART = ONLY_NEAR || ONLY_FILLS || ONLY_COLUMNS || ONLY_CARD || ONLY_TEXTS
 /** Milliseconds: a single record; what the links and the people add to the page of a list. */
 const LIMIT = { single: 300, people: 100, page: 750 }
 
@@ -171,6 +174,7 @@ try {
   }
   // last of all: it writes into the welds
   if (!IS_APART && !ONLY_NUMBERS && !ONLY_LISTS && !ONLY_HISTORY) results.push(...(await undoOverHttp(db, at, RUNS)))
+  if (ONLY_TEXTS) results.push(...(await bindOverHttp(db, at, 3)))
   if (ONLY_COLUMNS) results.push(...(await columnsOverHttp(db, at, RUNS)))
   await pool.end()
 } finally {

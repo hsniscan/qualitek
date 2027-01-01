@@ -347,6 +347,15 @@ export function textToKeep(raw: string): string | null
 - **Geçmiş:** metnin değişikliği cevapta `text: true`, yerli bağda ayrıca `position` taşır.
 - "Bugün" projenin saat dilimindedir. Saat dilimi tanınmıyorsa süzgeç `time_zone_unknown` verir, okuma kartta olduğu gibi UTC gününü alır.
 
+### Toplu bağlama (8-12a)
+
+- **Soru:** `POST /projects/:projectId/records/:type/texts/bind/check`, `{ path, text, party, target? }`. `path`, `text` ve `party` (kimlik ya da `null`) listedeki grubundur; `target` adayların yerine kişinin aradığı kayıttır. Cevap `{ candidates, more, describe?, seen, total, items, stamp }`:
+  - `candidates`: `{ id, version, label, party: { id, name } | null, otherParty: boolean, values? }[]`, en çok 20; kaynağın firmasınınki önde, sonra numara sırası. `otherParty`: iki firma farklıdır ve kişi ikisini de görür. `more`: gerisi var. `values` ve `describe`, `options` cevabındaki gibidir.
+  - `seen`: metni gördüğü kayıt sayısı; `total`: alanına yazabildiği; `items`: onların `{ id, version }` listesi, en çok 10.000.
+- **Yazma:** `POST /projects/:projectId/records/:type/texts/bind`, `{ requestId, person, path, text, party, name?, target: { id, version }, items: { id, version }[] }`, `items` 1 ile 1.000 arası. Bütün parçalar aynı `requestId` ile gider ve tek `bulk_edit` işlemidir. Yerli bağda (`welders[0]`) `name`, yerin gösterilen adıdır ve zorunludur; yersizde gönderilmez. Cevap `{ operationId, written, skipped: { id, code, fields }[], replayed?: true }`; `written` bu parçanındır, yinelenen parçada da.
+- **Satır kodları:** olağan yazmanınkiler (`doubt_gone` dışında) ve `text_changed`: orada onaylanan metin yok ya da kayıt başka firmanın.
+- **Bütün istek için ret:** `target_changed`, `request_taken`, `not_resumable`, `party_changed`, `definition_changed`, `too_many_records`, `person_changed`, `time_zone_unknown` (409); `unknown_field` (400), `field_read_only` ve `forbidden` (403). Parçanın hiçbir satırı yazılmaz, önceki parçalar durur.
+
 ### Şüpheli değerin onayı (8-11c)
 
 - **Saklanan:** `data.$ok = { "<anahtar>": { "$when": "<özet>", "<yol>": <ham değer ya da null>, ... } }`. Anahtar kuralın kimliği, gelecekteki günde `$ahead.<yol>` (grupta `$ahead.<eleman>.<alan>`). Özet koşulun 64 bitlik FNV-1a değeridir, gelecekteki günde sabit `ahead`; hesabı değişirse bütün onaylar düşer (`model/approvals.ts`).
