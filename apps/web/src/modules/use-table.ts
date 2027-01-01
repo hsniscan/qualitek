@@ -5,6 +5,7 @@ import type { TableView, ViewsClient } from '../api/views-client.ts'
 import { markTableLoaded } from '../perf.ts'
 import type { RowWrites } from '../grid/types.ts'
 import type { WriteDesk } from '../session/write-desk.ts'
+import type { LeftKeeper } from '../texts/left-keeper.ts'
 import { askPatiently } from './patience.ts'
 import type { Lane } from './request-lane.ts'
 import { tableReader, type TableReader } from './table-source.ts'
@@ -66,6 +67,8 @@ export function useTable(
   writes: RowWrites,
   /** The place of all questions but lists; it too. */
   others: Lane,
+  /** And this. */
+  left: LeftKeeper,
 ): TableStore {
   const [loaded, setLoaded] = useState<LoadedTable>(LOADING)
   const [turn, setTurn] = useState<Turn>({ again: 0 })
@@ -113,6 +116,7 @@ export function useTable(
         onOutdated,
         writes,
         others,
+        left,
       })
       setLoaded({ kind: 'ready', view, reader })
     }
@@ -120,7 +124,19 @@ export function useTable(
     return () => {
       isOver = true
     }
-  }, [views, records, projectId, viewId, turn, person, onRights, onOtherPerson, writes, others])
+  }, [
+    views,
+    records,
+    projectId,
+    viewId,
+    turn,
+    person,
+    onRights,
+    onOtherPerson,
+    writes,
+    others,
+    left,
+  ])
 
   const retry = useCallback((): void => {
     setLoaded(LOADING)

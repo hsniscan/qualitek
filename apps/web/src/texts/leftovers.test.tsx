@@ -2,7 +2,15 @@ import { act, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { filterOf, isNarrowed, NO_QUERY } from '../grid/filters/query.ts'
-import { COUNT, liftServer, openLifts, ROWS, settle, under } from '../modules/test-lifts.ts'
+import {
+  COUNT,
+  liftServer,
+  openLifts,
+  ROWS,
+  settle as drawn,
+  under,
+  VIEW,
+} from '../modules/test-lifts.ts'
 import { keptState, readKept } from '../modules/kept-query.ts'
 import { installDialogDouble } from '../test/dialog-double.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
@@ -27,16 +35,29 @@ const group = (kind: 'undefined' | 'unfit', path: string, text: string, count: n
   ...{ kind, path, text, count },
   party: { id: 'p1', name: 'Kuzey' },
 })
+/** It is asked only after everything else of the table. */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 3; i += 1) {
+    await drawn()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
+  }
+}
 async function open(groups: readonly object[], doubtful: number): Promise<FakeApi> {
   const server = liftServer()
-  const count = server.routes[COUNT]
-  return openLifts(server, undefined, {
+  const [count, view] = [server.routes[COUNT], server.routes[VIEW]]
+  const api = await openLifts(server, undefined, {
+    [VIEW]: async (body) => {
+      const said = (await (await view?.(body))?.json()) as { readonly data: object }
+      return ok({ ...said.data, texts: true, doubts: { late: {} } })(body)
+    },
     [TEXTS]: ok({ groups, more: false, stamp: server.stamp }),
     [COUNT]: (body) =>
       JSON.stringify(body).includes('has_doubt')
         ? ok({ count: doubtful, stamp: server.stamp })(body)
         : (count?.(body) ?? new Response(null, { status: 500 })),
   })
+  await settle()
+  return api
 }
 const strip = (): string => document.querySelector('.standing.is-warning')?.textContent ?? ''
 const panel = (): string => document.querySelector('.texts-dialog')?.textContent ?? ''

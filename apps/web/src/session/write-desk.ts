@@ -5,6 +5,7 @@ import type { WriteStores } from '../grid/write/write-stores.ts'
 import type { WriteStoresOptions } from '../grid/write/write-stores.ts'
 import { createLane, type Lane } from '../modules/request-lane.ts'
 import type { StandingClient } from '../standing/standing-run.ts'
+import { createLeftKeeper, type LeftKeeper } from '../texts/left-keeper.ts'
 import { createStandingRuns, type StandingRuns } from '../standing/standing-runs.ts'
 import { WRITES_KEPT } from './writes-kept.ts'
 import { sayWriting } from './writing-tabs.ts'
@@ -48,6 +49,8 @@ export interface WriteDesk {
   readonly drop: (project: string) => void
   /** One question at a time beside the lists: what was typed is looked up in the place of the box of options. */
   readonly asking: Lane
+  /** What an upload left behind in the tables they were on. */
+  readonly left: LeftKeeper
   /** The rules that are put to the records that stand: that goes on as well, whatever page they are on. */
   readonly standing: StandingRuns
   /** Whether anything may be left in this tab that is not saved; without loading anything. */
@@ -90,6 +93,7 @@ export function createWriteDesk({ client, load }: WriteDeskOptions): WriteDesk {
   let ask = (): void => undefined
   let loose = NOTHING_LOOSE
   const asking = createLane(1)
+  const left = createLeftKeeper()
   const standing = createStandingRuns(client)
   /** What the queue asks is wanted until it is answered. */
   const inTurn = async <T>(work: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> => {
@@ -132,6 +136,7 @@ export function createWriteDesk({ client, load }: WriteDeskOptions): WriteDesk {
     unsubscribe()
     if (stores !== null) work(stores)
     standing.stop()
+    left.forget()
     person = null
     change({ stores: null, isOver: false })
   }
@@ -162,6 +167,7 @@ export function createWriteDesk({ client, load }: WriteDeskOptions): WriteDesk {
     },
     seen: () => seen,
     asking,
+    left,
     standing,
     open,
     arrive: (next) => {

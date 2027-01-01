@@ -2,7 +2,9 @@
 // neither a filter nor an order, a number or a count may say of what the person does not see, written down by hand.
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { JsonValue } from '@qualitek/definition'
 import type { Access, ListedRecord, ListRequest } from '../../src/index.ts'
+import { checkDay } from '../../src/records/model/times.ts'
 import { count, list, listAccess, rowsOfPage } from './list-world.ts'
 import type { Asked, Lister } from './list-world.ts'
 import { addKeys, addPeople, nameParty, setPeople } from './read-world.ts'
@@ -514,6 +516,48 @@ describe('a day', () => {
     ])
     await zone('UTC')
     expect(await counted(wide(), { filter: asksDay })).toBe(2)
+  })
+
+  it('is read by the database as by the program, whatever stands in its place', async () => {
+    const days = ['2026-12-23', '1900-01-01', '2200-12-31', '2028-02-29']
+    const others: readonly JsonValue[] = [
+      ...['2026-02-30', '2027-02-29', '2026-13-01', '2026-00-10', '2026-03-00', '1899-12-31'],
+      // the database would take these for a day
+      ...[
+        '2026-03-8 ',
+        '2026-3-28 ',
+        ' 2026-3-28',
+        '2026-3-028',
+        '2026-Mar-8',
+        '2026-03-28 ',
+        '2026.03.28',
+      ],
+      ...[
+        '20260328',
+        '0026-03-28',
+        '2026-03-28\n',
+        '2026-03-28 BC',
+        'infinity',
+        'today',
+        'now',
+        'x',
+      ],
+      ...['----------', '2026-03-2٨', '２026-03-28', '12026-03-2', '2201-01-01', '', 'null'],
+      ...[2026, 20260328, 2026.1234567, true, null, {}, [], ['2026-03-28'], { day: '2026-03-28' }],
+    ]
+    for (const other of others)
+      expect(typeof other === 'string' ? checkDay(other) : null).toBeNull()
+    const at = (value: JsonValue): object => ({
+      day: value,
+      ends: { left: { loaded_day: value } },
+    })
+    await db.add(world, [
+      ...days.map((day) => thing(day, at(day))),
+      ...others.map((other, n) => thing(`OTHER ${String(n)}`, at(other))),
+      thing('NOTHING'),
+    ])
+    for (const field of ['day', 'left.loaded_day'])
+      expect(await keys(wide(), { filter: { not: { field, is: null } } })).toEqual([...days].sort())
   })
 
   // the first is known to the database alone, the second to nobody

@@ -2,95 +2,207 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RecordsClient } from '../api/records-client.ts'
 import type { TableView } from '../api/views-client.ts'
 import { NO_QUERY } from '../grid/filters/query.ts'
-import { tableReader, type TableReader } from './table-source.ts'
+import { createLeftKeeper } from '../texts/left-keeper.ts'
+import { tableReader, type LeftTurn, type TableReader } from './table-source.ts'
 
 // Which questions of a table wait for which (decision 0021, section 3): the server takes three of one person at a time.
 
 const VIEW = {
   ...{ id: 'lifts', recordType: 'lift', stamp: 'now', columns: [], filters: [], sort: [] },
+  ...{ person: 'me', texts: true, doubts: { late: {} } },
 } as unknown as TableView
+/** Also what is asked a moment later. */
 const settle = async (): Promise<void> => {
-  for (let i = 0; i < 20; i += 1) await Promise.resolve()
+  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
 interface World {
   readonly reader: TableReader
-  /** What is on its way now, in the order it was asked. */
+  /** The same table, opened again. */
+  readonly again: () => TableReader
+  /** Every question, in the order it was asked. */
+  readonly asked: string[]
+  /** What is on its way now. */
   readonly running: string[]
+  readonly signals: (AbortSignal | undefined)[]
   readonly answer: (name: string, data?: object) => Promise<void>
+  readonly refuse: (name: string) => Promise<void>
+  readonly write: () => void
 }
-function world(): World {
-  const running: string[] = []
-  const ends = new Map<string, (data: object) => void>()
+function world(view: object = {}): World {
+  const [asked, running]: string[][] = [[], []]
+  const signals: (AbortSignal | undefined)[] = []
+  const ends = new Map<string, (result: object) => void>()
+  let writes = 0
   const ask = (name: string) => () =>
     new Promise((resolve) => {
-      running.push(name)
-      ends.set(name, (data) => {
-        running.splice(running.indexOf(name), 1)
-        resolve({ ok: true, data: { stamp: 'now', ...data } })
+      asked?.push(name)
+      running?.push(name)
+      ends.set(name, (result) => {
+        running?.splice(running.indexOf(name), 1)
+        resolve(result)
       })
     })
   const records = {
-    ...{ records: ask('list'), texts: ask('texts'), options: ask('options') },
+    ...{ records: ask('list'), options: ask('options'), writes: () => writes },
+    texts: (_project: string, _type: string, signal?: AbortSignal) => {
+      signals.push(signal)
+      return ask('texts')()
+    },
     recordCount: (_project: string, _type: string, { filter }: { readonly filter?: unknown }) =>
       ask(filter === undefined ? 'count' : 'doubtful')(),
   } as unknown as RecordsClient
-  const reader = tableReader({
-    ...{ records, projectId: 'p', view: VIEW, isOpen: () => true },
-    ...{ onRows: () => undefined, onOutdated: () => undefined },
-  })
+  const left = createLeftKeeper()
+  const again = (): TableReader =>
+    tableReader({
+      ...{ records, projectId: 'p', view: { ...VIEW, ...view }, isOpen: () => true, left },
+      ...{ onRows: () => undefined, onOutdated: () => undefined },
+    })
+  const end = async (name: string, result: object): Promise<void> => {
+    ends.get(name)?.(result)
+    await settle()
+  }
   return {
-    reader,
-    running,
-    answer: async (name, data = {}) => {
-      ends.get(name)?.(data)
-      await settle()
+    ...{ reader: again(), again, asked: asked ?? [], running: running ?? [], signals },
+    answer: (name, data = {}) => end(name, { ok: true, data: { stamp: 'now', ...data } }),
+    refuse: (name) =>
+      end(name, { ok: false, error: { code: 'service_busy', fields: [], retryAfterSeconds: 0 } }),
+    write: () => {
+      writes += 1
     },
   }
 }
 const PAGE = { offset: 0, limit: 50 }
+const ROWS = { rows: [], hasMore: false }
+const TEXTS = { groups: [], more: false }
+const turn = (isAnew = false): LeftTurn => ({ signal: new AbortController().signal, isAnew })
+/** The table has read what it shows. */
+async function opened({ answer }: World, reader: TableReader): Promise<void> {
+  void reader.source(NO_QUERY).rows(PAGE)
+  await settle()
+  await answer('list', ROWS)
+}
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
 describe('what an upload has left', () => {
-  it('does not keep a cell that is opened waiting for what it can be set to', async () => {
+  it('is asked after the rows and their number, one question after the other', async () => {
     const { reader, running, answer } = world()
+    const found = reader.leftovers(turn())
+    await settle()
+    expect(running).toEqual([])
     const source = reader.source(NO_QUERY)
     void source.rows(PAGE)
-    void reader.leftovers()
     void source.count()
     await settle()
-    // No more than the server takes.
-    expect(running).toEqual(['list', 'texts', 'count'])
+    expect(running).toEqual(['list', 'count'])
+    await answer('list', ROWS)
+    expect(running).toEqual(['count'])
     await answer('count', { count: 1 })
-    void reader.cellOptions({ field: 'note', for: 'write', search: '' } as never)
-    await settle()
-    expect(running).toEqual(['list', 'texts', 'options'])
-    await answer('texts', { groups: [], more: false })
-    expect(running).toEqual(['list', 'options', 'doubtful'])
+    expect(running).toEqual(['texts'])
+    await answer('texts', TEXTS)
+    expect(running).toEqual(['doubtful'])
+    await answer('doubtful', { count: 4 })
+    expect(await found).toEqual({ ...TEXTS, doubtful: 4 })
   })
 
-  it('comes after the rows of the table, also those that are asked for later', async () => {
-    const { reader, running, answer } = world()
+  it('keeps nobody waiting: a cell that is opened and a filter go beside it and before it', async () => {
+    const here = world()
+    const { reader, running, answer } = here
+    await opened(here, reader)
+    void reader.leftovers(turn())
+    await settle()
+    void reader.cellOptions({ field: 'note', for: 'write', search: '' } as never)
     void reader.source(NO_QUERY).rows(PAGE)
     await settle()
-    void reader.source(NO_QUERY).rows(PAGE)
+    // No more than the server takes.
+    expect(running).toEqual(['texts', 'options', 'list'])
+    await answer('texts', TEXTS)
+    expect(running).toEqual(['options', 'list'])
+    await answer('options', { options: [], hasMore: false })
+    expect(running).toEqual(['list'])
+    await answer('list', ROWS)
+    expect(running).toEqual(['doubtful'])
+  })
+
+  it('asks nothing of a table that has neither, and only what it may have', async () => {
+    const none = world({ texts: undefined, doubts: undefined })
+    expect(await none.reader.leftovers(turn())).toEqual({ ...TEXTS, doubtful: 0 })
+    expect(none.asked).toEqual([])
+    for (const [view, name] of [
+      [{ doubts: undefined }, 'texts'],
+      [{ texts: undefined }, 'doubtful'],
+    ] as const) {
+      const here = world(view)
+      await opened(here, here.reader)
+      const found = here.reader.leftovers(turn())
+      await settle()
+      await here.answer(name, { ...TEXTS, count: 0 })
+      expect(await found).toEqual({ ...TEXTS, doubtful: 0 })
+      expect(here.asked).toEqual(['list', name])
+    }
+  })
+
+  it('tries again by itself when the server is busy', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const here = world()
+    const { reader, asked, answer, refuse } = here
+    await opened(here, reader)
+    const found = reader.leftovers(turn())
     await settle()
-    void reader.leftovers()
+    await refuse('texts')
+    expect(asked).toEqual(['list', 'texts', 'texts'])
+    await answer('texts', TEXTS)
+    await refuse('doubtful')
+    await answer('doubtful', { count: 2 })
+    expect(await found).toEqual({ ...TEXTS, doubtful: 2 })
+  })
+
+  it('ends with the table it is of', async () => {
+    const here = world()
+    const { reader, asked, signals, refuse } = here
+    await opened(here, reader)
+    const wanted = new AbortController()
+    const found = reader.leftovers({ signal: wanted.signal, isAnew: false })
     await settle()
-    void reader.source(NO_QUERY).rows(PAGE)
-    await settle()
-    expect(running).toEqual(['list', 'list'])
-    await answer('list', { rows: [], hasMore: false })
-    expect(running).toEqual(['list', 'list'])
+    expect(signals).toEqual([wanted.signal])
+    wanted.abort()
+    await refuse('texts')
+    expect(await found).toBeNull()
+    expect(asked).toEqual(['list', 'texts'])
+  })
+
+  it('is not asked again of a table they come back to, unless something was written', async () => {
+    const here = world()
+    const { again, asked, answer, write } = here
+    const read = async (reader: TableReader, isAnew = false): Promise<readonly string[]> => {
+      const before = asked.length
+      await opened(here, reader)
+      const found = reader.leftovers(turn(isAnew))
+      await settle()
+      await answer('texts', TEXTS)
+      await answer('doubtful', { count: 3 })
+      expect(await found).toEqual({ ...TEXTS, doubtful: 3 })
+      return asked.slice(before + 1)
+    }
+    const BOTH = ['texts', 'doubtful']
+    expect(await read(again())).toEqual(BOTH)
+    expect(await read(again())).toEqual([])
+    expect(await read(again(), true)).toEqual(BOTH)
+    write()
+    expect(await read(again())).toEqual(BOTH)
+    const later = Date.now() + 61_000
+    vi.spyOn(Date, 'now').mockReturnValue(later)
+    expect(await read(again())).toEqual(BOTH)
   })
 
   it('is not told where it was read with other rights than the table', async () => {
-    const { reader, answer } = world()
-    const found = reader.leftovers()
+    const here = world()
+    await opened(here, here.reader)
+    const found = here.reader.leftovers(turn())
     await settle()
-    await answer('texts', { groups: [], more: false, stamp: 'other' })
+    await here.answer('texts', { ...TEXTS, stamp: 'other' })
     expect(await found).toBeNull()
   })
 })

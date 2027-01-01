@@ -24,6 +24,7 @@ import {
 } from './record-schemas.ts'
 import { textGroupsSchema, type TextGroups } from './texts-schema.ts'
 import { optionSchema } from './views-client.ts'
+import { countingWrites } from './writes-count.ts'
 
 export type { ReadRecord, RecordCan } from './record-schemas.ts'
 
@@ -464,7 +465,9 @@ export interface RecordsClient {
   /** Records from a file (decision 0034). */
   readonly imports: ImportsClient
   /** The cells whose text does not fit, group by group, the largest first. */
-  texts(projectId: string, type: string): Promise<ApiResult<TextGroups>>
+  texts(projectId: string, type: string, signal?: AbortSignal): Promise<ApiResult<TextGroups>>
+  /** Another number whenever this page has written records, or may have: what was read before is older. */
+  writes(): number
   /** How many records the rules of a table would change. forbidden: this person puts them to nothing. */
   countFills(projectId: string, table: string, signal?: AbortSignal): Promise<ApiResult<FillsCount>>
   /** One operation. rules_changed: they are not those of `seen` any more; too_many_records: as in the count. */
@@ -487,7 +490,12 @@ export interface RecordsClient {
     asked?: LinkedAsked,
   ): Promise<ApiResult<LinkedRecords>>
   records(projectId: string, type: string, asked: PageAsked): Promise<ApiResult<RecordPage>>
-  recordCount(projectId: string, type: string, asked: RowsAsked): Promise<ApiResult<RecordCount>>
+  recordCount(
+    projectId: string,
+    type: string,
+    asked: RowsAsked,
+    signal?: AbortSignal,
+  ): Promise<ApiResult<RecordCount>>
   options(projectId: string, type: string, asked: OptionsAsked): Promise<ApiResult<FieldOptions>>
   /** What was typed into cells of the field; refused where the person writes no such field. */
   resolve(projectId: string, type: string, asked: ResolveAsked): Promise<ApiResult<ResolvedCells>>
@@ -560,7 +568,8 @@ const pageOf = ({ limit, before }: OldestFirst = {}): string => {
   return asked === '' ? '' : `?${asked}`
 }
 
-export function createRecordsClient(api: ApiClient): RecordsClient {
+export function createRecordsClient(client: ApiClient): RecordsClient {
+  const { api, writes } = countingWrites(client)
   const under = (projectId: string, type: string, ...rest: readonly string[]): string =>
     ['/api/projects', segment(projectId), 'records', ...[type, ...rest].map(segment)].join('/')
   const fillsOf = (projectId: string, table: string): string =>
@@ -569,6 +578,7 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
   const operationsOf = (projectId: string): string =>
     `/api/projects/${segment(projectId)}/operations`
   return {
+    writes,
     imports: createImportsClient(api),
     countFills: (projectId, table, signal) =>
       api.request('GET', fillsOf(projectId, table), fillsCountSchema, undefined, {
@@ -604,10 +614,16 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
         await api.request('POST', under(projectId, type, 'query'), pageSchema, asked),
         ({ rows, writableSets: sets, ...page }) => ({ ...page, rows: withLists(rows, sets) }),
       ),
-    texts: (projectId, type) =>
-      api.request('GET', under(projectId, type, 'texts'), textGroupsSchema),
-    recordCount: (projectId, type, asked) =>
-      api.request('POST', under(projectId, type, 'count'), countSchema, asked),
+    texts: (projectId, type, signal) =>
+      api.request(
+        ...(['GET', under(projectId, type, 'texts'), textGroupsSchema, undefined] as const),
+        signal && { signal },
+      ),
+    recordCount: (projectId, type, asked, signal) =>
+      api.request(
+        ...(['POST', under(projectId, type, 'count'), countSchema, asked] as const),
+        signal && { signal },
+      ),
     options: (projectId, type, asked) =>
       api.request('POST', under(projectId, type, 'options'), optionsSchema, {
         for: 'filter',

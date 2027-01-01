@@ -8,6 +8,7 @@ import { markFilter } from '../grid/marks/mark-filters.ts'
 import type { GridRow, RowSource, RowWrites } from '../grid/types.ts'
 import type { AskDeleted } from '../record-acts/bin-list.ts'
 import { binQuery } from '../record-acts/bin-query.ts'
+import { createLeftKeeper, type LeftKeeper } from '../texts/left-keeper.ts'
 import type { Leftovers } from '../texts/leftovers.ts'
 import { filterFields } from './kept-query.ts'
 import { askPatiently } from './patience.ts'
@@ -51,6 +52,15 @@ export interface TableReaderOptions {
   readonly writes?: RowWrites
   /** For all but lists: whoever else asks beside the table shares it (session/write-desk.ts). */
   readonly others?: Lane
+  /** What an upload left behind in the tables they come from (session/write-desk.ts). */
+  readonly left?: LeftKeeper
+}
+
+export interface LeftTurn {
+  /** Ended when nobody waits for it any more. */
+  readonly signal: AbortSignal
+  /** What is known from a moment ago will not do. */
+  readonly isAnew: boolean
 }
 
 export interface TableReader {
@@ -62,8 +72,10 @@ export interface TableReader {
   /** The records in the bin, those that were deleted last first. */
   readonly deleted: AskDeleted
   /** What an upload left behind; null: it could not be read. The rows say it when the rights are others now. */
-  readonly leftovers: () => Promise<Leftovers | null>
+  readonly leftovers: (turn: LeftTurn) => Promise<Leftovers | null>
 }
+
+const NOTHING_LEFT: Leftovers = { groups: [], more: false, doubtful: 0 }
 
 const rowOf = (record: ListedRecord): GridRow => {
   const { id, version, key, values, closed, texts, doubts, can, oldKey } = record
@@ -80,6 +92,8 @@ const rowOf = (record: ListedRecord): GridRow => {
 const bothOf = (one: object | undefined, other: object | undefined): object | undefined =>
   one === undefined || other === undefined ? (one ?? other) : { all: [one, other] }
 
+const untilLater = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
 /** For what must not reach the screen any more, not even as a failure: the table is being taken away. */
 const never = <T>(): Promise<T> => new Promise(() => undefined)
 
@@ -89,10 +103,14 @@ export function tableReader(options: TableReaderOptions): TableReader {
   const { id, recordType, stamp } = view
   const columns = view.columns.map(({ path }) => path)
   const fields = filterFields(view)
-  const { others = createLane(1) } = options
+  const { others = createLane(1), left = createLeftKeeper() } = options
   const lists = createLane(LISTS)
   let newest: symbol | null = null
   let newestOptions: symbol | null = null
+  let onAnswered = (): void => undefined
+  const hasAnswered = new Promise<void>((resolve) => {
+    onAnswered = resolve
+  })
 
   const outdated = <T>(): Promise<T> => {
     onOutdated()
@@ -143,6 +161,7 @@ export function tableReader(options: TableReaderOptions): TableReader {
             }),
           isWanted,
         )
+        onAnswered()
         if (!result.ok) return result.error.code === 'service_busy' ? 'busy' : null
         onRows()
         return { rows: result.data.rows.map(rowOf), hasMore: result.data.hasMore }
@@ -186,25 +205,50 @@ export function tableReader(options: TableReaderOptions): TableReader {
     if (!result.ok) return result.error.code === 'service_busy' ? 'busy' : null
     return { rows: result.data.rows.map(rowOf), hasMore: result.data.hasMore }
   }
+  /** Until the table has read its own rows and number, and nobody has asked for anything else. */
+  const untilQuiet = async (): Promise<void> => {
+    await hasAnswered
+    do {
+      await Promise.all([lists.quiet(), others.quiet()])
+      // what follows an answer is asked only after it
+      await untilLater()
+    } while (!lists.isQuiet() || !others.isQuiet())
+  }
   /**
-   * Beside the lists and after them: the place of the others is that of a cell somebody has opened, and a third place
-   * there is not.
+   * After everything the table asks for itself, one after the other, and in the place of a list: the place of the others
+   * is that of a cell somebody has opened, and a third place there is not. What the view says cannot be is not asked.
    */
-  const leftovers = async (): Promise<Leftovers | null> => {
-    const turn = { isWanted: isOpen }
-    const found = await askPatiently(
-      () => lists.run(() => records.texts(projectId, recordType), turn),
-      isOpen,
-    )
-    if (found?.ok !== true || found.data.stamp !== stamp) return null
+  const leftovers = async ({ signal, isAnew }: LeftTurn): Promise<Leftovers | null> => {
+    const [hasTexts, hasDoubts] = [view.texts === true, view.doubts !== undefined]
+    if (!hasTexts && !hasDoubts) return NOTHING_LEFT
+    const about = { key: [view.person, projectId, id, stamp].join(' '), writes: records.writes() }
+    const known = isAnew ? null : left.of(about)
+    if (known !== null) return known
+    const isWanted = (): boolean => isOpen() && !signal.aborted
+    const last = async <T extends { readonly stamp: string }>(
+      ask: () => Promise<ApiResult<T>>,
+    ): Promise<T | null> => {
+      const inTurn = async (): Promise<ApiResult<T> | null> => {
+        await untilQuiet()
+        return lists.run(ask, { isWanted })
+      }
+      const answer = await askPatiently(inTurn, isWanted)
+      return answer?.ok === true && answer.data.stamp === stamp ? answer.data : null
+    }
+    const found = hasTexts
+      ? await last(() => records.texts(projectId, recordType, signal))
+      : { groups: [], more: false }
+    if (found === null || !isWanted()) return null
     const asked = { view: id, filter: { has_doubt: true } }
-    const counted = await askPatiently(
-      () => lists.run(() => records.recordCount(projectId, recordType, asked), turn),
-      isOpen,
-    )
-    const doubtful = counted?.ok === true ? counted.data.count : null
-    const { groups, more } = found.data
-    return { groups, more, doubtful }
+    const counted = hasDoubts
+      ? await last(() => records.recordCount(projectId, recordType, asked, signal))
+      : { count: 0 }
+    // of a table that is only looked through for doubts nothing is known then
+    if (counted === null && !hasTexts) return null
+    const { groups, more } = found
+    const now = { groups, more, doubtful: counted?.count ?? null }
+    if (counted !== null) left.keep(about, now)
+    return now
   }
   return { leftovers, source, options: optionsOf, cellOptions: optionsOf, deleted }
 }
