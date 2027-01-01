@@ -10,6 +10,8 @@ import { labelText } from '../ui/show.ts'
 import { countText, fileText, idsIn, leftText, sideText } from './words.ts'
 import { headingOf } from './ColumnsStep.tsx'
 import { Folded, inOne, NumberCell, Part } from './parts.tsx'
+import { ProblemsDownload } from './problems/ProblemsDownload.tsx'
+import { letterOf } from './read/cells.ts'
 import { RefusedList } from './RefusedRows.tsx'
 import { WindowTable } from './WindowTable.tsx'
 import { Already, Bound } from './AlreadyPart.tsx'
@@ -207,6 +209,7 @@ export function ComparedStep(props: AskingProps): ReactElement {
           />
         </Part>
       )}
+      <ProblemsDownload {...props} />
       <RefusedList {...props} />
       <LeftList {...props} />
       {groups.new.count === 0 ? null : (
@@ -388,16 +391,6 @@ function RowTable(
       ]}
     />
   )
-}
-
-/** A, B, …, AA: as Excel calls its columns. */
-export function letterOf(column: number): string {
-  let [left, letters] = [column, '']
-  while (left > 0) {
-    letters = String.fromCharCode(65 + ((left - 1) % 26)) + letters
-    left = Math.floor((left - 1) / 26)
-  }
-  return letters
 }
 
 /** Cells that are not written in rows that are, with their place in the file. */

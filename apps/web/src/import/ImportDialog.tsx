@@ -20,6 +20,7 @@ import { ColumnsStep, hasNews } from './ColumnsStep.tsx'
 import { ComparedStep, CountChips, LeftList, type AskNames } from './ComparedStep.tsx'
 import { OpenStep, type AskCompanies } from './OpenStep.tsx'
 import { KnownMapping } from './KnownMapping.tsx'
+import { ProblemsDownload } from './problems/ProblemsDownload.tsx'
 import { ProgressLine } from './ProgressLine.tsx'
 import { Conflicts, RefusedList } from './RefusedRows.tsx'
 import { createImportSession, type ImportState, type Phase } from './session.ts'
@@ -519,6 +520,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
               <End {...{ t, locale, n, state }} />
               {(phase === 'done' || phase === 'stopped') && compared !== null ? (
                 <>
+                  <ProblemsDownload {...{ ...list, compared }} />
                   <Conflicts {...{ ...list, compared }} />
                   <RefusedList {...{ ...list, compared }} />
                   <LeftList {...{ ...list, compared }} />
