@@ -141,9 +141,7 @@ describe('a file that does not say whose its records are', () => {
         ...{ new: { count: 3 }, repeated: { count: 1 }, refused: { count: 0 } },
       })
       await session.write()
-      expect(
-        [...server.trees.values()].map(({ data }) => [String(data.tree), data.owner as unknown]),
-      ).toEqual([
+      expect([...server.trees.values()].map(({ data }) => [data.tree, data.owner])).toEqual([
         ['T1', 'owner-1'],
         ['T2', 'owner-2'],
         ['T3', 'owner-2'],
@@ -252,8 +250,8 @@ describe('a company that is one merged cell over all its rows', () => {
     ...[tree(5, 1), tree(6, 1)],
   ]
   const owners = (server: FakeServer): Record<string, unknown> =>
-    Object.fromEntries(
-      [...server.trees.values()].map(({ data }) => [String(data.tree), data.owner as unknown]),
+    Object.fromEntries<unknown>(
+      [...server.trees.values()].map(({ data }) => [data.tree, data.owner]),
     )
   const opened = async (
     server: FakeServer,
