@@ -60,6 +60,29 @@ describe('the headings of the weld log', () => {
     expect(imports['subcon_weld_update']?.['columns']).toEqual({ ...KEY, ...WELDING, ...VT })
   })
 
+  it('of the lists of lines, isometrics and spools are those of their own fields', () => {
+    expect(imports['line_import']).toMatchObject({
+      ...{ record_type: 'line', mode: 'upsert', match: ['line_no'] },
+    })
+    expect(imports['line_import']?.['columns']).toEqual({
+      ...{ 'LINE NO': 'line_no', AREA: 'area', DESCRIPTION: 'description' },
+    })
+    expect(imports['isometric_import']).toMatchObject({
+      ...{ record_type: 'isometric', mode: 'upsert', match: ['iso_no'] },
+    })
+    expect(imports['isometric_import']?.['columns']).toEqual({
+      ...{ 'ISO NO': 'iso_no', REVISION: 'revision', 'LINE NO': 'line', AREA: 'area' },
+      ...{ 'FABRICATION COMPANY': 'fabrication_company', 'ERECTION COMPANY': 'erection_company' },
+      ...{ FLUID: 'fluid_code', 'PIPING CLASS': 'piping_class', 'SIZE (IN)': 'size_inch' },
+    })
+    expect(imports['spool_import']).toMatchObject({
+      ...{ record_type: 'spool', mode: 'upsert', match: ['iso', 'spool_no'] },
+    })
+    expect(imports['spool_import']?.['columns']).toEqual({
+      ...{ 'ISO NO': 'iso', SPOOL: 'spool_no', COMPANY: 'company' },
+    })
+  })
+
   it('no import of the packages waits for an approval of the whole file', () => {
     for (const [id, one] of Object.entries(imports))
       expect(one, id).not.toHaveProperty('approval_roles')
@@ -67,11 +90,20 @@ describe('the headings of the weld log', () => {
 })
 
 describe('what the file has and the program does not', () => {
-  it('is opened from the weld log alone: lines, isometrics, spools and welders', () => {
-    const { weld_log_import: log, ...others } = imports
+  it('is opened from the weld log: lines, isometrics, spools and welders', () => {
+    const {
+      weld_log_import: log,
+      isometric_import: sheets,
+      spool_import: spools,
+      ...others
+    } = imports
     expect(log).toMatchObject({
       ...{ open: ['line', 'iso', 'spool', 'welders'], stand_in: { iso: 'line' } },
     })
+    // an isometric names its line, a spool the isometric it is of; neither has another in its place
+    expect(sheets?.['open']).toEqual(['line'])
+    expect(spools?.['open']).toEqual(['iso'])
+    for (const one of [sheets, spools]) expect(one).not.toHaveProperty('stand_in')
     for (const [id, one] of Object.entries(others)) {
       expect(one, id).not.toHaveProperty('open')
       expect(one, id).not.toHaveProperty('stand_in')

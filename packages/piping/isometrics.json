@@ -740,6 +740,9 @@
       ],
       "frozen": [
         "iso_no"
+      ],
+      "imports": [
+        "isometric_import"
       ]
     },
     "iso_draft_grid": {
@@ -911,6 +914,34 @@
             "spool.iso"
           ]
         }
+      ]
+    }
+  },
+  "imports": {
+    "isometric_import": {
+      "module": "isometrics",
+      "label": {
+        "tr": "Isometric list içe aktarma",
+        "en": "Isometric list import"
+      },
+      "record_type": "isometric",
+      "mode": "upsert",
+      "match": [
+        "iso_no"
+      ],
+      "columns": {
+        "ISO NO": "iso_no",
+        "REVISION": "revision",
+        "LINE NO": "line",
+        "AREA": "area",
+        "FABRICATION COMPANY": "fabrication_company",
+        "ERECTION COMPANY": "erection_company",
+        "FLUID": "fluid_code",
+        "PIPING CLASS": "piping_class",
+        "SIZE (IN)": "size_inch"
+      },
+      "open": [
+        "line"
       ]
     }
   }

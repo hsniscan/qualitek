@@ -297,3 +297,5 @@
 | Toplu bağlama ekranı: sunucu yoğunken "Durdur" beklemeyi kesmez, aynı parça yine gider ve bağlar; bekleme uzunsa o süre düğme de yoktur (`bind-run.ts`) | 8-12b denetimi, 1 Ocak 2027 (karar 0034 §4a) |
 | Toplu bağlama ekranı: "Son işlemler"e gidip geri almadan dönünce Ctrl+Z bağlamadan önceki hücreye geçer; adım ancak bağlama geri alınınca silinmeli | 8-12b denetimi, 1 Ocak 2027 (karar 0034 §4a) |
 | Toplu bağlama geri alınıp dönen kırmızı metin elle silinirse, "geri almayı geri al" o boş hücreye bağı yeniden koyar; cevap ise o yer "kaldı" der | 226. kararın raporu, 1 Ocak 2027 (karar 0034 §4a) |
+| Test package, consumable ve makine listelerini Excel'den yüklemek (yalnız tanım işi) ve listeler için boş Excel şablonu indirmek | 8-7 tasarımı, 1 Ocak 2027 (karar 0034 §6) |
+| Tarayıcı testlerinin `cell` yardımcısı (`e2e/src/weld-cells.ts`) sayfa yenilenir yenilenmez çağrılınca hücreyi bulamayabilir; `new-row-rates.spec.ts` bir kez böyle düştü, yerelde 6/6 geçti | PR 204 koşusu, 1 Ocak 2027 |

@@ -3861,6 +3861,9 @@
       "frozen": [
         "iso",
         "spool_no"
+      ],
+      "imports": [
+        "spool_import"
       ]
     },
     "line_grid": {
@@ -3887,6 +3890,9 @@
       ],
       "frozen": [
         "line_no"
+      ],
+      "imports": [
+        "line_import"
       ]
     },
     "welder_card": {
@@ -4128,6 +4134,44 @@
         "workflow": "weld_inspection",
         "step": "welding"
       }
+    },
+    "line_import": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Line list içe aktarma",
+        "en": "Line list import"
+      },
+      "record_type": "line",
+      "mode": "upsert",
+      "match": [
+        "line_no"
+      ],
+      "columns": {
+        "LINE NO": "line_no",
+        "AREA": "area",
+        "DESCRIPTION": "description"
+      }
+    },
+    "spool_import": {
+      "module": "weld_log",
+      "label": {
+        "tr": "Spool list içe aktarma",
+        "en": "Spool list import"
+      },
+      "record_type": "spool",
+      "mode": "upsert",
+      "match": [
+        "iso",
+        "spool_no"
+      ],
+      "columns": {
+        "ISO NO": "iso",
+        "SPOOL": "spool_no",
+        "COMPANY": "company"
+      },
+      "open": [
+        "iso"
+      ]
     }
   },
   "templates": {

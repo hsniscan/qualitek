@@ -351,6 +351,9 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 224. **Bütünüyle geri alınmış yükleme "sonradan değişti" sayılmaz** (1 Ocak 2027): iki yükleme sırayla geri alınınca tablo ilk haline döner. Elle yapılmış değişiklik kaydı yerinde tutmayı sürdürür. Kayıt: karar 0034 §2.
 225. **Başka firmanın WPS'ine toplu bağlama uyarıyla olur** (1 Ocak 2027): kaynaklar ABC firmasının, programdaki tek WPS-09 XYZ firmasınınsa program bunu açıkça söyler ve kaydı seçili getirmez; seçip onaylarsanız bağlanır. Kayıt: karar 0034 §4a.
 226. **Bütünüyle geri alınmış toplu bağlama "sonradan değişti" sayılmaz** (1 Ocak 2027): bağlamayı, sonra Excel yüklemesini geri alınca o kaynaklar da gider. Bağlama duruyorsa (geri alınıp yeniden yapıldıysa da) ya da kayıtta elle bir değişiklik varsa kaynak yerinde kalır. Kayıt: karar 0034 §2 ve §4a.
+227. **Numarası başka firmada kayıtlı olan satır ayrı grupta, işaretsiz gelir** (1 Ocak 2027): programda K-014 ABC firmasının welder'ıyken listede XYZ firmasında yazıyorsa "Başka firmada kayıtlı" diye gösterilir; işaretlemezseniz hiçbir bilgisi değişmez. Weld log'da firması değişen kaynak da böyledir. Yapımı 8-7b'dedir. Kayıt: karar 0034 §3.
+228. **Welder listesindeki sertifika no ve bitiş tarihi tek yüklemede welder ile birlikte yazılır** (1 Ocak 2027). Ayrı ve büyük bir parçadır (8-7f); o güne kadar sertifika Excel'den yüklenmez, elle girilir. Kayıt: karar 0034 §6.
+229. **Punch listesi, kapatma onayıyla birlikte sonraki aşamada yüklenir** (1 Ocak 2027): numarasız punch'lar ikinci yüklemede yeniden açılırdı. Numarasını programın verdiği listelerden şimdi yalnız NDT kuralları, numarası yazılıysa yüklenir (8-7e). Kayıt: karar 0034 §1.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
