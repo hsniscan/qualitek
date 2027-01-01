@@ -458,6 +458,11 @@ function whyUnread(why: ErrorCode | 'outdated', context: CellContext): string {
   return `${bindText(locale, 'unread')} ${codeText(why, context)}`
 }
 
+/** Of some records the number has the company in it already. */
+function withFirm({ label, party }: BindCheck['candidates'][number]): string {
+  return party === null || label.includes(party.name) ? label : `${label}, ${party.name}`
+}
+
 /** What was linked, what was not, and why. */
 function Outcome({
   state,
@@ -494,9 +499,7 @@ function Outcome({
         {written > 0 && target !== undefined ? (
           <p>
             {bindText(locale, 'written_to', {
-              name: [target.label, ...(target.party === null ? [] : [target.party.name])].join(
-                ', ',
-              ),
+              name: withFirm(target),
             })}
           </p>
         ) : null}
