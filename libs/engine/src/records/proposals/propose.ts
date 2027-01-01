@@ -27,8 +27,15 @@ export interface Proposed {
   readonly isNew: boolean
 }
 
+/** A place where what the side waited for is taken back (gives-way.ts). */
+export interface TakenBack {
+  readonly recordId: string
+  readonly path: string
+}
+
 export interface ProposeRequest {
   readonly asks: readonly AskedOfRecord[]
+  readonly back: readonly TakenBack[]
   /** Of the client, or the part of an upload: the same request again makes the same ids (proposalId). */
   readonly request: string
   readonly runId: string | null
@@ -53,29 +60,39 @@ export function proposalId(
   ].join('-')
 }
 
+export interface Asked {
+  readonly proposed: readonly Proposed[]
+  /** Only when there is any: what was taken back with nothing asked for in its place. */
+  readonly withdrawn?: readonly TakenBack[]
+}
+
 /** What waits already stays, another value of the same side goes, and the new ones are written. */
 export async function propose(
   tx: ScopedDb,
   writer: RecordWriter,
-  { asks, request, runId, operationId }: ProposeRequest,
-): Promise<readonly Proposed[]> {
-  if (asks.length === 0) return []
+  { asks, back, request, runId, operationId }: ProposeRequest,
+): Promise<Asked> {
+  if (asks.length === 0 && back.length === 0) return { proposed: [] }
   const { at, userId, partyId } = writer
-  const records = [...new Set(asks.map(({ recordId }) => recordId))]
-  const paths = [...new Set(asks.map(({ path }) => path))]
+  const records = [...new Set([...asks, ...back].map(({ recordId }) => recordId))]
+  const paths = [...new Set([...asks, ...back].map(({ path }) => path))]
   await lockProposals(
     tx,
     writer,
     sql<boolean>`${openOfSide(writer, records)} and v.path = any (${paths}::text[])`,
   )
-  const open = await openProposals(tx, writer, records)
+  const open = await openProposals(tx, writer, records, { leavingToo: true })
   const all = asks.map((one) => {
     const there = open.get(one.recordId)?.get(one.path)
     const waits = isWaiting(there, one)
     return { ...one, there, waits }
   })
   const fresh = all.filter(({ waits }) => !waits)
-  const old = fresh.flatMap(({ there }) => there?.id ?? [])
+  const gone = back.flatMap(({ recordId, path }) => {
+    const there = open.get(recordId)?.get(path)
+    return there === undefined ? [] : [{ recordId, path, id: there.id }]
+  })
+  const old = [...fresh.flatMap(({ there }) => there?.id ?? []), ...gone.map(({ id }) => id)]
   // in a statement of its own: the index lets one of a side wait at a place
   if (old.length > 0) await withdrawOpen(tx, writer, sql<boolean>`v.id = any (${old}::uuid[])`)
   for (const some of inPieces(fresh, PROPOSED_AT_ONCE))
@@ -96,10 +113,12 @@ export async function propose(
           ])}
           join record r on r.id = u.record_id and ${inProject('r', at)}`.execute(tx),
     )
-  return all.map(({ recordId, path, there, waits }) => ({
+  const proposed = all.map(({ recordId, path, there, waits }) => ({
     id: waits && there ? there.id : proposalId(writer, request, { recordId, path }),
     ...{ recordId, path, isNew: !waits },
   }))
+  const withdrawn = gone.map(({ recordId, path }) => ({ recordId, path }))
+  return { proposed, ...(withdrawn.length > 0 && { withdrawn }) }
 }
 
 /**

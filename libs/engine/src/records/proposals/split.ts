@@ -14,6 +14,7 @@ import { ownField } from '../model/paths.ts'
 import type { GivenValue } from '../model/settle.ts'
 import type { RecordModel } from '../model/types.ts'
 import { sameValue } from '../model/values.ts'
+import { givesWay } from './gives-way.ts'
 import type { PlaceOpen } from './open.ts'
 
 /**
@@ -36,11 +37,18 @@ export interface FatesAsked {
 const isSame = ({ stands, value }: Pick<GivenValue, 'stands' | 'value'>): boolean =>
   sameValue(stands ?? undefined, value ?? undefined)
 
-/** By `place`. What the person may not see was refused before: only values that were read come here. */
-export function fatesOf(
-  access: Access,
-  { type, target, values, loads, open }: FatesAsked,
-): ReadonlyMap<string, Fate> {
+export interface Fates {
+  /** By `place`. */
+  readonly fates: ReadonlyMap<string, Fate>
+  /** Places where what the side waited for is taken back by this request. */
+  readonly back: ReadonlySet<string>
+  /** Whether a text no value can be read from is left out at the field: one could only ask for it, or its group waits. */
+  readonly leavesText: (path: string) => boolean
+}
+
+/** What the person may not see was refused before: only values that were read come here. */
+export function fatesOf(access: Access, asked: FatesAsked): Fates {
+  const { type, target, values, loads, open } = asked
   const own = access.compiled.types.get(type)
   const mayWrite = ({ path, value }: GivenValue): boolean =>
     checkUpdate(access, type, target, { [path]: value }, { loads }).ok
@@ -56,17 +64,32 @@ export function fatesOf(
     return stands === null ? 'fill' : 'stands'
   }
   const fates = new Map(values.map((one) => [one.place, fateOf(one)] as const))
+  const mayLoad = (path: string): boolean => loads && mayPropose(access, type, target, path)
+  const mayWriteAt = (path: string): boolean =>
+    checkUpdate(access, type, target, { [path]: '' }, { loads }).ok
+  const gone = givesWay(access, asked, (path) => mayWriteAt(path) || mayLoad(path))
   // what waits at a field the person is not shown is a colleague's: it is not for them to learn of it
   const waits = (path: string): boolean =>
-    fates.get(path) === 'replace' || (open.has(path) && showsOnRow(access, type, target, path))
+    fates.get(path) === 'replace' ||
+    (open.has(path) && !gone.has(path) && showsOnRow(access, type, target, path))
   // one of a group is not written while another of it waits: half of an old result would stand beside half of a new one
-  const withOthers = values.filter((one) => {
-    const { path, place } = one
+  const isHeld = (path: string): boolean => {
     const group = decidedWith(access.compiled, type, path)
-    if (group.length < 2 || fates.get(place) !== 'write' || isSame(one)) return false
-    return group.some(waits) && !mayReplace(access, type, path) && mayWrite(one)
-  })
-  return new Map([...fates, ...withOthers.map(({ place }) => [place, 'replace'] as const)])
+    return group.length > 1 && group.some(waits) && !mayReplace(access, type, path)
+  }
+  const withOthers = values.filter(
+    (one) => fates.get(one.place) === 'write' && !isSame(one) && isHeld(one.path) && mayWrite(one),
+  )
+  const all = new Map([...fates, ...withOthers.map(({ place }) => [place, 'replace'] as const)])
+  // a value that is written at once is the last word of the side as well
+  const written = values.filter(
+    (one) => open.has(one.place) && all.get(one.place) === 'write' && !isSame(one) && mayWrite(one),
+  )
+  return {
+    fates: all,
+    back: new Set([...gone, ...written.map(({ place }) => place)]),
+    leavesText: (path) => (mayWriteAt(path) ? isHeld(path) : mayLoad(path)),
+  }
 }
 
 /** A value that waits. `before`: what stands there as it is asked for. */
@@ -77,7 +100,8 @@ export interface AskedValue {
 }
 /**
  * Why a value of the request is neither written nor asked for: another one stands there, which is not for the person to
- * replace; it is a text the field cannot hold; or the record is only opened, and there is none to ask about yet.
+ * replace; it is a text the field cannot hold, where values are asked for or what is decided together with it waits; or
+ * the record is only opened, and there is none to ask about yet.
  */
 export type WhyLeft = 'stands' | 'text' | 'new'
 export interface LeftValue {
@@ -111,6 +135,8 @@ function without(model: RecordModel, raw: unknown, places: ReadonlySet<string>):
 /** What is left of a request once what waits, and what is only told, is out of it. */
 export interface Split {
   readonly asks: readonly AskedValue[]
+  /** Places where what waited is taken back. */
+  readonly back: readonly string[]
   readonly left: readonly LeftValue[]
   readonly raw: unknown
   readonly texts: Readonly<Record<string, string>>
@@ -122,15 +148,15 @@ interface Sent {
   readonly texts: Texts
 }
 
-/** The texts at places the person could only ask for: a text is no value, and nobody is asked about it. */
-const textsOnlyAsked = (
+/** The texts at places where none is written now: a text is no value, and nobody is asked about it. */
+const textsLeftOut = (
   model: RecordModel,
   texts: Texts,
-  isOnlyAsked: (path: string) => boolean,
+  isLeftOut: (path: string) => boolean,
 ): readonly string[] =>
   Object.keys(texts).filter((place) => {
     const path = ownField(model, place)?.field.path
-    return path !== undefined && isOnlyAsked(path)
+    return path !== undefined && isLeftOut(path)
   })
 
 /** Null: there is nothing to take out of it, and it is written or refused as it is. */
@@ -140,23 +166,16 @@ export function splitChange(
   { raw, texts }: Sent,
   asked: Omit<FatesAsked, 'type'>,
 ): Split | null {
-  const { values, target, loads } = asked
+  const { values } = asked
   const type = model.id
-  const fates = fatesOf(access, { ...asked, type })
+  const { fates, back, leavesText } = fatesOf(access, { ...asked, type })
   const fated = (...all: readonly Fate[]): readonly GivenValue[] =>
     values.filter(({ place }) => all.includes(fates.get(place) ?? 'write'))
-  const onlyTexts = loads
-    ? textsOnlyAsked(
-        model,
-        texts,
-        (path) =>
-          !checkUpdate(access, type, target, { [path]: '' }, { loads }).ok &&
-          mayPropose(access, type, target, path),
-      )
-    : []
+  const onlyTexts = textsLeftOut(model, texts, leavesText)
   const taken = fated('fill', 'replace', 'stands', 'same')
-  if (taken.length === 0 && onlyTexts.length === 0) return null
+  if (taken.length === 0 && onlyTexts.length === 0 && back.size === 0) return null
   return {
+    back: [...back],
     asks: fated('fill', 'replace').map(({ place, stands, value }) => ({
       ...{ path: place, before: stands, value },
     })),
@@ -190,10 +209,10 @@ export function splitNew(
 ): Split | null {
   const isOnlyAsked = (path: string): boolean => onlyAsksOnNew(access, model.id, path)
   const places = values.filter(({ path }) => isOnlyAsked(path)).map(({ place }) => place)
-  const onlyTexts = textsOnlyAsked(model, texts, isOnlyAsked)
+  const onlyTexts = textsLeftOut(model, texts, isOnlyAsked)
   if (places.length === 0 && onlyTexts.length === 0) return null
   return {
-    asks: [],
+    ...{ asks: [], back: [] },
     left: [...places, ...onlyTexts].map((path) => ({ path, why: 'new' as const })),
     raw: without(model, raw, new Set(places)),
     texts: withoutTexts(texts, onlyTexts),

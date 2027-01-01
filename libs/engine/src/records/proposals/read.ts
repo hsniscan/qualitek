@@ -27,6 +27,7 @@ import type { PartField, RecordModel } from '../model/types.ts'
 import { sameValue } from '../model/values.ts'
 import { partiesInKey, shownKey } from '../read/names.ts'
 import { partiesBy } from '../read/parties.ts'
+import { stillAsked } from './open.ts'
 import { PROPOSAL_STATUSES } from './types.ts'
 import type {
   ProposalCounts,
@@ -118,7 +119,7 @@ export async function askedByThem(
   const { own } = conditionsOf(reader, grant, fields)
   const { rows } = await sql<{ id: string; isOpen: boolean; isBack: boolean }>`
     select v.id, v.status = 'open' as "isOpen",
-           v.status = 'withdrawn' and v.decided_by = ${reader.userId}::uuid as "isBack"
+           v.status = 'withdrawn' as "isBack"
       from ${among(reader, grant.type)} and v.id = any (${ids}::uuid[])
        and v.created_by = ${reader.userId}::uuid and ${own}`.execute(tx)
   return rows
@@ -287,6 +288,7 @@ export async function listProposals(
   if (after !== undefined && last === undefined) return null
   if (fields.length === 0) return { proposals: [], hasMore: false }
   const asked: readonly Condition[] = [
+    stillAsked(reader.at),
     ...(status === undefined ? [] : [sql<boolean>`v.status = ${status}`]),
     ...(runId === undefined ? [] : [sql<boolean>`v.run_id = ${runId}::uuid`]),
     ...(recordIds === undefined ? [] : [sql<boolean>`v.record_id = any (${recordIds}::uuid[])`]),
@@ -324,7 +326,9 @@ export async function countProposals(
   const counted = async (where: Condition): Promise<ReadonlyMap<string, [number, number]>> => {
     const { rows } = await sql<{ status: string; values: number; records: number }>`
       select v.status, count(*)::int as values, count(distinct v.record_id)::int as records
-        from ${among(reader, grant.type)} and ${where} group by v.status`.execute(tx)
+        from ${among(reader, grant.type)} and ${stillAsked(reader.at)} and ${where} group by v.status`.execute(
+      tx,
+    )
     return new Map(rows.map(({ status, values, records }) => [status, [values, records]]))
   }
   const [values, records] = (await counted(both(sql<boolean>`v.status = 'open'`, decide))).get(

@@ -91,6 +91,7 @@ export interface ChunkResponse {
   proposed: number             // bu parçanın açtığı öneri sayısı; `proposes` demeyende hep 0
   left?: { id: string; row: number; path: string       // yalnız `proposes` diyene: ne yazılan ne önerilen değer
            why: 'stands' | 'waits' | 'text' | 'new' }[]   // ana firmanın değeri duruyor; zaten bekliyor; okunamadı; kayıt yeni açıldı
+  withdrawn?: { id: string; row: number; path: string }[]   // yalnız varsa: aynı tarafın bekleyen önerisi kapandı, yerine yenisi açılmadı
   run: ImportRunView
 }
 export interface RefusedRow {
@@ -133,9 +134,9 @@ export interface UndoResponse {
 10. **Geri almayı kim başlatır, sayıları kim görür.** Geri almayı yalnız yükleyen ya da o türde **bütün firmalarda** `update` (yükleme kayıt açtıysa `delete` de) hakkı olan kişi ister. `canUndo`, `undo/check` ve `undo` bunu tek işlevden (`mayUndoRun`) sorar; yüklemeyi gören ama hakkı olmayan kişi hiç yazmayan parçada, `part: 0` ile ve yinelemede de 403 `forbidden` alır, durum değişmez. Kayıt başına yetki ayrıca sorulur (`ok: false` ya da `undo` için 403). **Yüklemenin sayıları yalnız dosya adını gören ya da yüklemeyi geri alabilen kişiye verilir; ötekine hepsi birlikte null'dur.**
 11. **Firma açma** (8-4b, `imports/party-routes.ts`, göç 0046). Hak `manage_users` (`people`, `manager`); yükleme kişinin kendi `writing` yüklemesidir: başkasınınki ya da olmayan 404, durumu başka olan 409 `not_resumable`. Yeni firma 201, yineleme ve yeniden açılan 200. **Dönen kimlik gönderilenden farklı olabilir:** aynı adla kapalı firma varsa o satır, istenen türle yeniden açılır; bu yükleme aynı adı ve türü zaten açtıysa onun kimliği döner. Açık firma aynı addaysa 409 `party_name_taken`; öteki kodlar firmalar sayfasındakilerdir (`people/outcomes.ts`).
 12. **Firma kapama.** Durum `undone` olduğu veri tabanı işleminde, yüklemenin açtığı ve §4'te sayılan yerlerin hiçbirinde geçmeyen firma kapanır (hiç parçası olmayan yüklemede de). Üye ve davet hangi durumda olursa olsun, kayıt, atama ve eşleme silinmemişse sayılır. Kişinin firma hakkı yoksa geri alma yine yapılır, firma açık kalır, `partiesLeft` sayısını söyler. Kapalı firma yeni değerde `party_unknown` alır. Kayıt geri gelince (geri getirme ya da `revert`) yazıcı, son adımında `app_parties_reopen` ile o kaydın kapalı firmasını açar (göç 0047); açılan firma artık yüklemenin sayılmaz.
-13. **Onay bekleyen değer** (8-9b1). Öneri, parçanın kayıtlarıyla aynı veri tabanı işleminde ve onlardan sonra yazılır; satır reddedilirse önerisi de yoktur. Yalnız öneri doğuran parça işlem açmaz; kaydı `written`, `unchanged` ve `refused` listelerinin hiçbirinde değildir. Geri almanın **ilk** isteği açık önerilerin hepsini kapatır, onaylanana dokunmaz. Yalnız öneri doğuran yükleme de yükleyenin "Son işlemler"indedir.
-14. **Hücre ve form** (`/records/:type/:id/update`, `/records/:type/batch`): gövdede isteğe bağlı `proposes: true`. Cevaba `proposed: { id, recordId, path, isNew }[]` eklenir (`isNew: false`: aynı değer zaten bekliyordu, `id` onundur); yalnız öneri varsa `operationId` null'dur. Yinelenen istek aynı önerileri söyler. Söylemeyen istek bugünkü cevabı alır.
-15. **Geri çekme:** `POST /records/:type/proposals/withdraw` `{ person, ids }` (1-400) -> `{ withdrawn: string[], skipped: { id, code: 'not_found' | 'decided' }[] }`. Yalnız öneren; başkasının, olmayan ve artık görünmeyen `not_found` alır. Kendi geri çektiğini yeniden isteyen `withdrawn` alır. İşlem açmaz; kapı `update` ister.
+13. **Onay bekleyen değer** (8-9b1). Öneri, parçanın kayıtlarıyla aynı veri tabanı işleminde ve onlardan sonra yazılır; satır reddedilirse önerisi de yoktur. Yalnız öneri doğuran parça işlem açmaz; kaydı `written`, `unchanged` ve `refused` listelerinin hiçbirinde değildir. Geri alma açık önerileri parça parça kapatır (istek başına en çok `chunk.values`), onaylanana dokunmaz; **ilk** istekten sonra kalanı da kimseye söylenmez ve onaylanamaz (`stillAsked`). Aynı tarafın bekleyen önerisini kapatan değerler karar §7'dedir: ekran, `withdraws` içinde `next` dolu olanı **kayıttaki değerle aynı olsa da** ve `waits` içindeki değerleri de parçanın `changes` alanında gönderir; göndermezse birincide öneri açık kalır, ikincide yerindeki öneri de kapanabilir. `next` null ise gönderilecek bir şey yoktur, satırın kalanı onu kapatır. Yalnız öneri doğuran yükleme de yükleyenin "Son işlemler"indedir.
+14. **Hücre ve form** (`/records/:type/:id/update`, `/records/:type/batch`): gövdede isteğe bağlı `proposes: true`. Cevaba `proposed: { id, recordId, path, isNew }[]` eklenir (`isNew: false`: aynı değer zaten bekliyordu, `id` onundur) ve yalnız varsa `withdrawn: { recordId, path }[]` eklenir (kayıttaki değer yeniden gönderildi ya da yere doğrudan yazıldı, bekleyen öneri kapandı; yinelenen istekte yoktur): ekran yalnız kişinin yazdığı alanı göndermelidir. Yalnız öneri varsa `operationId` null'dur. Yinelenen istek aynı önerileri söyler. Söylemeyen istek bugünkü cevabı alır.
+15. **Geri çekme:** `POST /records/:type/proposals/withdraw` `{ person, ids }` (1-400) -> `{ withdrawn: string[], skipped: { id, code: 'not_found' | 'decided' }[] }`. Yalnız öneren; başkasının, olmayan ve artık görünmeyen `not_found` alır. Zaten geri çekilmiş olan (kendi isteğiyle ya da aynı tarafın yeni değeriyle) `withdrawn` alır; `decided` yalnız onay ya da rettir. İşlem açmaz; kapı `update` ister.
 13. **İşlemsiz yükleme listede.** Rota 12 `bulk=true` iken, kişinin firma açmış ve `operation_id`si boş yüklemelerini de verir: `id` yüklemenin kimliğidir, `records` 0, `canRevert` false. `limit` yalnız işlemleri sayar, `next` hep bir işlemin kimliğidir; yükleme, açıldığı ana göre tek bir sayfada yer alır. İşlemi olan ama kayıtları çöpte olduğu için listeye girmeyen kendi yüklemesi de, işleminin kimliği ve yeriyle, yalnız yükleyene verilir.
 
 ## 3. Karşılaştırma
@@ -186,7 +187,7 @@ interface Common {
   texts: Record<string, string>                 // metin olarak yazılacaklar, tanımsız bağlar dahil
   many: { path: string; text: string; ids: string[] }[]    // birden çok görünen kayıt: kişi seçer. Yersiz çoklu
                                                 // bağda `text` parçadır, yol başına birkaç satır olabilir
-  kept: { path: string; text: string }[]        // hücrede geçerli değer var, uymayan metin yazılmaz
+  kept: { path: string; text: string }[]        // uymayan metin yazılmaz: hücrede geçerli değer var ya da yer onaya bağlı (kural 13)
   doubts: { path: string; rule: string }[]      // sarı (§6); satır yazılınca kaydın alacağı hale göre
 }
 /** Kaydın bugünkü firması; yeni satırda dosyanın ya da kişinin hakkının söylediği firma. null: kişi alanı orada
@@ -200,7 +201,9 @@ export type CompareAnswer = Common & (
   | Whose & { is: 'differs'; id: string; version: number; key: string
       formerKey: string | null; cells: ChangedCell[]; locked: string[]
       stands?: { path: string; now: Side; next: Side }[]   // yalnız `proposes`: ana firmanın değeri duruyor, yazılmaz
-      waits?: string[] }                                   // yalnız `proposes`: aynı değer zaten onay bekliyor
+      waits?: string[]                                     // yalnız `proposes`: aynı değer zaten onay bekliyor
+      withdraws?: { path: string; now: Side; asked: Side; next: Side }[] }   // yalnız `proposes`: satır yazılınca
+                                // kapanacak kendi önerileri; `asked` bekleyen değer, `next` parçada gönderilecek değer
   | { is: 'refused'; code: ImportRowCode; fields: { path: string; code: FieldCode }[] })
 // -> { rows: CompareAnswer[] }  istekteki sırayla
 ```

@@ -107,8 +107,9 @@ async function storedReply(
      where c.run_id = ${runId}::uuid and c.part = ${part} and ${inProject('c', at)}`.execute(tx)
   const [stored] = rows
   if (stored === undefined) return null
-  const { written, unchanged, refused, kept, proposed, left } = stored.reply
-  const reply = { written, unchanged, refused, kept, proposed, ...(left && { left }) }
+  const { written, unchanged, refused, kept, proposed, left, withdrawn } = stored.reply
+  const told = { ...(left && { left }), ...(withdrawn && { withdrawn }) }
+  const reply = { written, unchanged, refused, kept, proposed, ...told }
   return { digest: stored.digest, reply }
 }
 
@@ -201,8 +202,9 @@ export async function writeChunk(
     seqs = await changesWritten(tx, writer, { runId, operation, ids })
   }
   // last of all, whoever decides takes the records first as well
-  const proposed = await propose(tx, writer, {
-    ...{ asks: prepared.asks, request: `${runId} ${String(part)}`, runId, operationId: null },
+  const { proposed, withdrawn } = await propose(tx, writer, {
+    ...{ asks: prepared.asks, back: prepared.back },
+    ...{ request: `${runId} ${String(part)}`, runId, operationId: null },
   })
   const waiting = proposed.filter(({ isNew }) => !isNew)
   const left = [
@@ -233,6 +235,13 @@ export async function writeChunk(
     unchanged: unchanged.map(({ id }) => id),
     ...{ refused, kept, proposed: proposed.length - waiting.length },
     ...(proposes ? { left } : {}),
+    ...(withdrawn && {
+      withdrawn: withdrawn.map(({ recordId: id, path }) => ({
+        id,
+        row: lineOf.get(id) ?? 0,
+        path,
+      })),
+    }),
   }
   const stored: StoredReply = { ...reply, texts }
   await sql`

@@ -91,12 +91,58 @@ describe('what is decided together (decision 237)', () => {
     expect(asked(await here.write(here.sub, id, { seal_no: 'N2' }))).toEqual([])
     expect(await here.dataOf(id)).toMatchObject({ seal: 'ok', seal_no: 'N2' })
   })
+  it('whoever may replace them writes them, whatever a colleague waits for', async () => {
+    const id = await here.crate({ seal: 'ok' })
+    await here.write(here.sub, id, { seal: 'bad' })
+    const sealer = await db.person(here.at, ['sealer'], here.at.us)
+    expect(asked(await here.write(sealer, id, { seal_no: 'N2' }))).toEqual([])
+    expect(await here.dataOf(id)).toMatchObject({ seal: 'ok', seal_no: 'N2' })
+  })
   it('who does not see one of them does not learn that it waits', async () => {
     const id = await here.crate({ seal_no: 'N1' })
     await here.write(here.sub, id, { seal_no: 'N2' })
     const blind = await db.person(here.at, ['blind_sub'], here.at.us)
     expect(asked(await here.write(blind, id, { seal: 'ok' }))).toEqual([])
     expect((await here.dataOf(id))['seal']).toBe('ok')
+  })
+})
+
+describe('the value that stands there, sent once more', () => {
+  const back = (wrote: Wrote): unknown => writtenOf(wrote).withdrawn
+  it('takes back what waits at that place and is told, of a colleague too', async () => {
+    const id = await here.crate({ stamp: 'A', seal: 'ok' })
+    await here.write(here.sub, id, { stamp: 'B', seal: 'bad' })
+    const wrote = await here.write(here.colleague, id, { stamp: 'A' })
+    expect(writtenOf(wrote)).toMatchObject({ unchanged: [id], proposed: [], operationId: null })
+    expect(back(wrote)).toEqual([{ recordId: id, path: 'stamp' }])
+    expect(await here.open()).toEqual(['seal: ok -> bad'])
+    expect((await here.kept()).find(({ path }) => path === 'stamp')).toMatchObject({
+      ...{ status: 'withdrawn', decidedBy: here.colleague.userId, decidedFor: here.at.us },
+    })
+    expect(back(await here.write(here.colleague, id, { stamp: 'A' }))).toBeUndefined()
+  })
+  it('does nothing for a page that does not know of it, or in a record that is refused', async () => {
+    const id = await here.crate({ stamp: 'A' })
+    await here.write(here.sub, id, { stamp: 'B' })
+    expect(back(await here.write(here.sub, id, { stamp: 'A' }, { proposes: null }))).toBeUndefined()
+    await here.write(here.sub, id, { stamp: 'A', packed: 'no day' })
+    expect(await here.open()).toEqual(['stamp: A -> B'])
+  })
+  it('leaves what another side has asked for, and says nothing of it', async () => {
+    const id = await here.crate({ stamp: 'A' })
+    const site = await db.person(here.at, ['site'], null)
+    await here.write(here.sub, id, { stamp: 'B' })
+    expect(back(await here.write(site, id, { stamp: 'A' }))).toBeUndefined()
+    expect(await here.open()).toEqual(['stamp: A -> B'])
+  })
+  it('an empty place that is written at once takes back what waited there', async () => {
+    const id = await here.crate({ stamp: 'A' })
+    await here.write(here.sub, id, { stamp: 'B' })
+    await here.write(here.main, id, { stamp: null })
+    const wrote = await here.write(here.sub, id, { stamp: 'C' }, { version: 2 })
+    expect(writtenOf(wrote)).toMatchObject({ written: [id], proposed: [] })
+    expect(back(wrote)).toEqual([{ recordId: id, path: 'stamp' }])
+    expect(await here.open()).toEqual([])
   })
 })
 
@@ -250,6 +296,15 @@ describe('taking it back', () => {
     expect(await here.kept()).toMatchObject([
       { status: 'withdrawn', decidedBy: here.sub.userId, decidedFor: here.at.us },
     ])
+  })
+  it('one that another value of their side took the place of is taken back already', async () => {
+    const id = await here.crate({ stamp: 'A' })
+    const [mine = ''] = writtenOf(await here.write(here.sub, id, { stamp: 'B' })).proposed.map(
+      (one) => one.id,
+    )
+    await here.write(here.colleague, id, { stamp: 'C' })
+    expect(await here.withdraw(here.sub, [mine])).toMatchObject({ withdrawn: [mine], skipped: [] })
+    expect(await here.open()).toEqual(['stamp: A -> C'])
   })
   it('not once somebody has decided, nor on a record that is another company’s by now', async () => {
     const [id, other] = [await here.crate({ stamp: 'A' }), await here.crate({ stamp: 'A' })]

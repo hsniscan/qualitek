@@ -155,11 +155,15 @@ async function about(
   return record === undefined ? null : { record }
 }
 
-/** What waits for a yes now (decision 0034 §7), for a page that knows of it. */
+/** What waits for a yes now, and where nothing does any longer (decision 0034 §7), for a page that knows of it. */
 const asked = (
   { proposes = false }: Work['input'],
-  { proposed }: Written | Replayed,
-): { readonly proposed?: Written['proposed'] } => (proposes ? { proposed } : {})
+  wrote: Written | Replayed,
+): Partial<Pick<Written, 'proposed' | 'withdrawn'>> => {
+  if (!proposes) return {}
+  const withdrawn = 'withdrawn' in wrote ? wrote.withdrawn : undefined
+  return { proposed: wrote.proposed, ...(withdrawn && { withdrawn }) }
+}
 
 /** `status`: of the answer to a request that was not sent before. */
 function answerForOne(

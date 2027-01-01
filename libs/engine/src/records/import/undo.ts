@@ -9,7 +9,7 @@ import { CREATED } from '../../access/marks-of-change.ts'
 import { mayReplace } from '../../access/replace.ts'
 import { inProject } from '../../access/sql-parts.ts'
 import { IMPORT_LIMITS } from '../model/import-limits.ts'
-import { lockProposals, proposalsOfRun, withdrawOpen } from '../proposals/close.ts'
+import { proposalsOfRun, withdrawOfRun } from '../proposals/close.ts'
 import { isWork, leftByUndone, rowPlace } from '../undo/since.ts'
 import { mayUndoChanges, undoChanges } from '../undo/undo-operation.ts'
 import type { SkippedRecord, ToUndo } from '../undo/undo-operation.ts'
@@ -31,6 +31,11 @@ export type UndoChecked =
 export type PartUndone =
   | { readonly outcome: 'undone'; readonly response: UndoResponse }
   | { readonly outcome: Refused | 'chunk_out_of_order' | 'time_zone_unknown' }
+
+/**
+ * Values that wait, closed with one part: as many as a part may have asked for, so that none is left at the last one.
+ */
+const CLOSED_AT_ONCE = IMPORT_LIMITS.chunk.values
 
 /** Parts one request asks for the rights to: 1,200 records at most. */
 const CHECKED_AT_ONCE = 3
@@ -389,14 +394,12 @@ export function undoRun(
 
     const undone = await undoPart(tx, writer, run, one)
     if (typeof undone === 'string') return { outcome: undone }
-    // with the first part, and after its records: from then on nobody can say yes to what an undone file asked for
-    if (run.status !== 'undoing') {
-      const ofRun = sql<boolean>`v.run_id = ${id}::uuid and v.status = 'open'`
-      await lockProposals(tx, writer, ofRun)
-      await withdrawOpen(tx, writer, ofRun)
-    }
     await writeUndone(tx, writer, { run, part }, undone)
     const now = await findRun(tx, at, id)
+    // after the records. What is left for the next parts waits no longer either: `undoing` says so (stillAsked)
+    let closed: number
+    do closed = await withdrawOfRun(tx, writer, id, CLOSED_AT_ONCE)
+    while (now?.nextUndo === null && closed === CLOSED_AT_ONCE)
     const steps = [
       ...(run.status === 'undoing' ? [] : (['undoing'] as const)),
       ...(now?.nextUndo === null ? (['undone'] as const) : []),
