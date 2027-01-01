@@ -364,7 +364,7 @@ Kabul:
 - [x] NDT sonuçları yüklenir, hücreden değiştirilemez, hiçbir kuralı tetiklemez; "Raporu eksik" ve "Yüklenen retler" listelenir. (8-3; X23, X24)
 - [ ] Birden çok kaynakçılı hücre onayla bölünür; isometric'siz dosyada hat numarası onun yerine geçer; aynı kaynak isometric'li dosyayla ikinci kez açılmaz. (8-1c, 8-4; X27)
 - [ ] Taşeronun NDT değeri yalnız boş alana ve ana firmanın onayıyla yazılır; boş VT sonucunu doğrudan yazar, dolusunu değiştirmesi, tabloda elle de, onay bekler. (8-1f kapı, 8-9 onay; X34, X47)
-- [ ] Yanlış sütundaki değerler için öneri çıkar, onaysız hiçbir değer yer değiştirmez, dolu hücre ezilmez. (8-10; X43, X44)
+- [x] Yanlış sütundaki değerler için öneri çıkar, onaysız hiçbir değer yer değiştirmez, dolu hücre ezilmez. (8-10; X43, X44)
 - [ ] Mantığı şüpheli değer yazılır, sarı işaretlenir ve "Kontrol edin" listesindedir. (8-11; X45)
 - [ ] Silinmiş kayıt dosyada varsa ayrı grupta ve işaretsiz gelir. (8-1c, 8-1e; X37)
 - [ ] WPS sonradan girilince kırmızı hücreler onayla topluca bağlanır, kendiliğinden bağlanmaz. (8-12; X41, X46)

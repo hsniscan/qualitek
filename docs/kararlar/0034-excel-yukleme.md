@@ -178,6 +178,13 @@ Sayı ve düz metin (heat no, çap, rapor no) tanınmaz: her sütuna benzerler. 
 - Onaylanan taşıma karşılaştırmada "taşındı" işaretiyle görünür, yüklemeyle birlikte geri alınır.
 - Cevap eşlemede saklanır (§6, `fixes`): sonraki yüklemede adım **yine açılır**, önceki cevap yanında yazar ("Geçen sefer: Taşı") ama **seçili gelmez**: geçen ay 1 satır için verilen cevap bu ay 500 satır için onay sayılmaz (201. karar).
 
+**8-10'da netleşenler**
+
+- Birbirinin sütununda duran iki değer ile aynı uzaklıkta kaymış, aralıksız blok kendi başına kanıttır: başka boş sütunlar olsa da yer sorulmaz. Ötekilerde değere uyan birden çok boş sütun varsa sorulur.
+- Çoğunluk ölçüsünde bağ ve seçim sütununda yalnız **başka sütunda tanınan** değer sayılır: programda henüz olmayan kaynakçılar ve listede olmayan yazımlar sütunun yanlış eşlendiğini göstermez. Hiçbir değeri başka yerde tanınmayan sütun için bir şey söylenmez.
+- Yalnız rakamdan oluşan yazı ("12052026") gün sayılmaz. Dosyanın hat sütunu gibi, numarası isometric'in yerine geçebilen sütun da (`stand_in`) kapalıdır.
+- Adım, tarih ve yazım sorularından öncedir. Bir yazım cevaplanınca yeni öneri doğarsa ya da bir önerinin satırları değişirse adım yeniden açılır ve o önerinin cevabı düşer.
+
 **Tek biçim.** `FixProposal` (sözleşme §4) taşımaları, satır aralıklarını, örnekleri ve kaynağını (`rule`, `suggested`) taşır. 5. aşamada yapay zekâ aynı biçimi doldurur; kim üretirse üretsin aynı denetimden (`FixCheck`; eşlemeyi de alır, çünkü hangi sütunun numara, firma ya da dolu hedef olduğunu o söyler) geçer ve aynı ekranda onaylanır.
 
 **Yanlış öneri riski.** Dolu ve sütununa uyan yanlış değer (weld date sütununda VT tarihi) hiç yakalanmaz; onu §4c ya da kişi görür. Karışık bir örüntüde birkaç satır gerçekten başka anlama gelebilir: öneri örneklerin yanında bütün satırları açabilir. Üçüncü güvence geri almadır. Değer örüntüsünden öğrenme (heat no) ilk halde yoktur (bekleme listesi).
@@ -446,8 +453,8 @@ Her satır bir PR'dır. "Taslak" yazanın ekranı önce gösterilir. Dalga 1'in 
 - [ ] **X40** Metnin yazılması, elle düzeltilmesi ve ikisinin geri alınması geçmişte görünür ve veriyi öncekine döndürür; araya değer girmişse metin, araya metin girmişse değer geri gelmez; metin tutamayan alana dönmez. Alanı görmeyen kişi metni, sayısını ve geçmişini görmez. (8-1f)
 - [ ] **X41** Görünmeyen WPS ile olmayan WPS taşerona bayt bayt aynı cevabı verir; WPS sonradan açılınca hiçbir hücre kendiliğinden değişmez. (8-1c, 8-1f)
 - [ ] **X42** Kırmızı ve sarı hücre renksiz ekranda ve ekran okuyucuda ayırt edilir; iki listenin sayısı veri tabanıyla tutar, satırı tabloyu süzer. İsometric, spool ve firması açılmayan satır yazılmaz ve söylenir. (8-1g)
-- [ ] **X43** Kayan blok, yer değiştirmiş iki sütun ve tek taşıma tek öneride toplanır. Onaysız değer taşınmaz, dolu hedef ezilmez, iki yere uyan tarihte yer sorulur, numara sütunları ve firma hiç önerilmez. Bütün satırları kötü olan sütunda eşleme sorulur. Önceki cevap yazar, seçili gelmez. (8-10)
-- [ ] **X44** Elle yazılmış bir `suggested` öneri aynı ekrandan, aynı denetimden geçer; kurala uymayanı gösterilmez. (8-10)
+- [x] **X43** Kayan blok, yer değiştirmiş iki sütun ve tek taşıma tek öneride toplanır. Onaysız değer taşınmaz, dolu hedef ezilmez, iki yere uyan tarihte yer sorulur, numara sütunları ve firma hiç önerilmez. Bütün satırları kötü olan sütunda eşleme sorulur. Önceki cevap yazar, seçili gelmez. (8-10)
+- [x] **X44** Elle yazılmış bir `suggested` öneri aynı ekrandan, aynı denetimden geçer; kurala uymayanı gösterilmez. (8-10)
 - [ ] **X45** Fit-up'tan önceki weld date, gelecekteki tarih ve 600 inch çap yazılır, işaretlenir, listelenir; düzelince işaret kalkar. "Doğru, işareti kaldır" işareti kaldırır, değer değişince işaret döner. Bellekteki ve SQL'deki cevap rastgele kayıtlarda aynıdır; koşulun bir alanını görmeyene işaret çizilmez. (8-11)
 - [ ] **X46** Toplu bağlama yalnız onaylanan metni, firmayı ve kişinin yazabildiği kayıtları bağlar; aynı numaralı iki WPS'te kişi seçer; geri alınca metin döner. (8-12)
 - [ ] **X47** `replace_by` alanında dolu değeri o rollerde olmayan kişi hiçbir yoldan (hücre, form, toplu yama, yükleme parçası, doğrudan istek) değiştiremez ve boşaltamaz; boş ya da kırmızı yeri yazar; kendi yazdığını hemen geri alabilir. Sözü taşımayan tanımda davranış bugünküdür. (8-1f; karşılaştırma yarısı 8-1c)

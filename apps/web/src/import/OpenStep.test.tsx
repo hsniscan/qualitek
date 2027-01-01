@@ -92,6 +92,7 @@ async function toOpens(
 ): Promise<void> {
   const records = {
     imports: server.client,
+    resolve: server.resolve,
     options: () => Promise.resolve({ ok: true, data: { options: [], hasMore: false } }),
   } as unknown as RecordsClient
   root = createRoot(getContainer())

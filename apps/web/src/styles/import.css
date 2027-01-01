@@ -418,3 +418,47 @@
   color: var(--color-text);
   font: inherit;
 }
+
+/* ---- Values in a wrong column ---- */
+.import-fix {
+  border: var(--line);
+  background: var(--color-surface);
+}
+
+.import-fix.is-moving {
+  background: var(--color-selected);
+}
+
+.import-fix > .paste-check {
+  gap: var(--space-3);
+}
+
+.import-fix .import-rows {
+  margin-top: var(--space-2);
+}
+
+/* As many columns as the values that are moved need: it scrolls sideways. */
+.import-fix .import-rows table {
+  table-layout: auto;
+}
+
+.import-fix .import-rows :is(th, td) {
+  min-width: 120px;
+}
+
+.import-fix .import-rows .import-col-row {
+  min-width: 64px;
+}
+
+.import-fix-was {
+  color: var(--color-error);
+}
+
+.import-fix-then {
+  color: var(--color-ok);
+  font-weight: var(--weight-semibold);
+}
+
+.import-fix-all {
+  margin-top: var(--space-2);
+}

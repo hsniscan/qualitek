@@ -73,6 +73,7 @@ const world = (more: Parameters<typeof fakeServer>[0] = {}, ...numbers: string[]
 const recordsOf = (server: FakeServer): RecordsClient =>
   ({
     imports: server.client,
+    resolve: server.resolve,
     options: () => Promise.resolve({ ok: true, data: { options: [], hasMore: false } }),
   }) as unknown as RecordsClient
 const toCompared = async (

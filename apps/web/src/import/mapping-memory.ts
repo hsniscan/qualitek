@@ -4,6 +4,7 @@ import { SKIP, type Question } from '../grid/paste/questions.ts'
 import {
   chosenOf,
   documentOf,
+  fixOf,
   mergedOver,
   spellingOf,
   splitOf,
@@ -12,6 +13,7 @@ import {
 } from './mapping-document.ts'
 import { headerHash } from './mapping-identity.ts'
 import { recall, recognise, type Recognised } from './mapping-recall.ts'
+import type { FixPattern, KeptFix } from './fix/fix-work.ts'
 import type { HeadingPlace, ImportMapping } from './mapping.ts'
 import type { SheetRow } from './read/contract.ts'
 import type { SpellingAnswer, SpellingSaid } from './spelling-work.ts'
@@ -155,6 +157,12 @@ export class MappingMemory {
     return document === undefined ? null : spellingOf(document, paths, text)
   }
 
+  /** What was said of moving values like these; it is shown, and nothing is moved by it. */
+  fix(pattern: FixPattern): string | null {
+    const document = (this.#own ?? this.#used)?.document
+    return document === undefined ? null : fixOf(document, pattern)
+  }
+
   /** `theirs`: as somebody else has left it meanwhile. Null: without a heading there is nothing to know it by. */
   async toKeep(
     mapping: ImportMapping,
@@ -164,10 +172,11 @@ export class MappingMemory {
     theirs: SavedMapping | null,
     splits: readonly SplitAnswer[] = [],
     spellings: readonly SpellingAnswer[] = [],
+    fixes: readonly KeptFix[] = [],
   ): Promise<MappingToKeep | null> {
     const hash = mapping.place.rows === 0 ? null : await headerHash(mapping.headings)
     if (hash === null) return null
-    const mine = documentOf(mapping, targets, hasData, chosen, splits, spellings)
+    const mine = documentOf(mapping, targets, hasData, chosen, splits, spellings, fixes)
     this.#sent = mine
     const own = this.#own?.headerHash === hash ? this.#own : null
     const over = (theirs ?? own ?? this.#used)?.document

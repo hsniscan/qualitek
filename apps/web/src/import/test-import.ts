@@ -7,6 +7,7 @@ import type {
   SavedMapping,
 } from '../api/imports-schema.ts'
 import type { TableColumn, TableOption } from '../api/views-client.ts'
+import type { RecordsClient } from '../api/records-client.ts'
 import type { ImportEntry } from './entry.ts'
 import type { CellValue, SheetRow } from './read/contract.ts'
 import type { OpenWorkbook } from './read/client.ts'
@@ -640,6 +641,18 @@ export function fakeServer({
   }
   return {
     ...{ parties, client, trees, things, texts, compares, asked, parts, opensAsked, kept },
+    resolve: (_, _type, { field, resolve: texts }) => {
+      const type = typeOf(field)
+      const own = { forest: FORESTS, keeper: KEEPERS }[type ?? '']
+      const resolved = texts.map(({ text }) => {
+        const ids = several(field, text, 0)
+        if (ids.length > 1) return { many: true } as const
+        const id = own?.[text.toLowerCase()]
+        const thing = id ?? thingCalled(type ?? '', text, null, things.values())
+        return thing === undefined ? ({ missing: true } as const) : { id: thing }
+      })
+      return Promise.resolve(ok({ resolved, stamp: 's' }))
+    },
     opening: () => opening,
     run: () => run,
     put: (id, type, title, on = null) => {
@@ -684,6 +697,8 @@ export interface FakeParty {
   isClosed: boolean
 }
 export interface FakeServer {
+  /** Which record a text names. */
+  readonly resolve: RecordsClient['resolve']
   readonly parties: Map<string, FakeParty>
   readonly client: ImportsClient
   readonly trees: ReadonlyMap<string, Tree>
@@ -735,7 +750,8 @@ export function sessionOf(
 } {
   const waits: number[] = []
   const session = createImportSession({
-    ...{ client: server.client, projectId: 'p', person: 'me', setup: SETUP },
+    ...{ client: server.client, resolve: server.resolve, setup: SETUP },
+    ...{ projectId: 'p', person: 'me' },
     connect: () => workHere(bookOf(rows)),
     wait: (ms) => {
       waits.push(ms)

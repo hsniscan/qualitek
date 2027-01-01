@@ -9,6 +9,7 @@ import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import { countText, fileText, idsIn, leftText, sideText } from './words.ts'
 import { headingOf } from './ColumnsStep.tsx'
+import { FixesUsed } from './fix/FixStep.tsx'
 import { Folded, inOne, NumberCell, Part } from './parts.tsx'
 import { ProblemsDownload } from './problems/ProblemsDownload.tsx'
 import { letterOf } from './read/cells.ts'
@@ -112,6 +113,7 @@ export function ComparedStep(props: AskingProps): ReactElement {
       {state.questions === null ? null : (
         <SpellingsUsed {...{ t, locale, nameOf, spellings: state.questions.spellings }} />
       )}
+      {state.fixes === null ? null : <FixesUsed {...{ t, locale, nameOf, fixes: state.fixes }} />}
       <details className="import-more" open={state.mapping?.known != null}>
         <summary>{t('import_columns_seen')}</summary>
         <ul className="import-seen">
@@ -332,7 +334,7 @@ function LineTable(
         { id: 'now', name: t('import_now') },
         { id: 'next', name: t('import_next') },
       ]}
-      cells={({ index, row, key, keyNow, cell, text, isTicked }) => [
+      cells={({ index, row, key, keyNow, cell, text, isTicked, movedFrom }) => [
         <input
           key="tick"
           type="checkbox"
@@ -358,6 +360,11 @@ function LineTable(
           {cell.next !== null && 'text' in cell.next ? (
             <span className="import-under import-line">{t('import_stays_red')}</span>
           ) : null}
+          {movedFrom === null ? null : (
+            <span className="import-under import-line">
+              {t('import_fix_moved', { name: nameOf(movedFrom) })}
+            </span>
+          )}
         </strong>,
       ]}
     />
@@ -396,7 +403,12 @@ function RowTable(
           }}
         />,
         row.row,
-        <NumberCell key="number" parts={row.key} t={t} />,
+        <span key="number">
+          <NumberCell parts={row.key} t={t} />
+          {row.isMoved ? (
+            <span className="import-under import-line">{t('import_fix_moved_in')}</span>
+          ) : null}
+        </span>,
       ]}
     />
   )

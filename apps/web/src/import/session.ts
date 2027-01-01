@@ -25,6 +25,9 @@ import type {
 } from './sheet-work.ts'
 import type { SplitSaid } from './split-work.ts'
 import type { AlreadyPart, AlreadySaid } from './already-work.ts'
+import type { RecordsClient } from '../api/records-client.ts'
+import type { FixAnswer } from './fix/contract.ts'
+import type { FixesView, FixRowView } from './fix/fix-work.ts'
 import type { RedCell } from './text-work.ts'
 import { checkUndo, undoRun } from './undo-run.ts'
 import { connectWork, type RemoteWork } from './work-port.ts'
@@ -42,6 +45,8 @@ export type Phase =
   | 'refused'
   | 'mapping'
   | 'questions'
+  /** Values that stand in a wrong column: which of them are moved (`continueFixes`). */
+  | 'fixes'
   | 'comparing'
   /** The file names what the program does not have: which of it is opened (`continueOpens`). */
   | 'opens'
@@ -77,6 +82,8 @@ export interface ImportState {
   /** The mapping could not be kept for the next upload. This one goes on. */
   readonly isMappingLost: boolean
   readonly questions: QuestionsView | null
+  /** Values that stand in a wrong column; null: none is known. */
+  readonly fixes: FixesView | null
   /** What the file names and the program does not have; null: nothing that can be opened from here. */
   readonly opens: BeforeView | null
   readonly compared: ComparedView | null
@@ -97,6 +104,8 @@ export interface ImportState {
 
 export interface SessionOptions {
   readonly client: ImportsClient
+  /** Which record a text of the file names. */
+  readonly resolve: RecordsClient['resolve']
   readonly projectId: string
   readonly person: string
   readonly setup: WorkSetup
@@ -109,7 +118,7 @@ export interface SessionOptions {
 
 const FIRST: ImportState = {
   ...{ phase: 'choose', reason: null, fileName: null, sheets: [], sheet: null },
-  ...{ mapping: null, isMappingLost: false, questions: null, opens: null },
+  ...{ mapping: null, isMappingLost: false, questions: null, fixes: null, opens: null },
   ...{ compared: null, written: null },
   ...{ progress: null, run: null, undo: null, isOpening: false, isCompanyLeft: false },
 }
@@ -133,7 +142,7 @@ export interface ImportSession {
   setPartMissing(path: string, isMissing: boolean): Promise<void>
   /** Several mappings have these headings: one of them, or null for none. */
   useMapping(id: string | null): Promise<void>
-  /** From the mapping to the questions; with none, `isReady` is true at once. */
+  /** From the mapping to the questions; with none, `isReady` is true at once. What is proposed comes before them. */
   toQuestions(): Promise<void>
   answer(question: number, choice: string): Promise<void>
   /** Which option a text of the file means; `to` null: it stays as it is, and red. */
@@ -141,6 +150,14 @@ export interface ImportSession {
   /** Going on is the answer to what is only suggested. */
   acceptMarked(): Promise<void>
   compare(): Promise<void>
+  /** Whether the values of a proposal are moved; nothing is before `continueFixes`. */
+  sayFix(answer: FixAnswer): Promise<void>
+  fixRows(id: string, from: number, count: number): Promise<readonly FixRowView[]>
+  /** With what is ticked, to the questions that are left or to the comparison. */
+  continueFixes(): Promise<void>
+  backToFixes(): Promise<void>
+  /** From the proposals to the columns. */
+  backToColumns(): Promise<void>
   sayOpen(id: string, said: OpenSaid): Promise<void>
   /** What a cell that names several records says; the page stays. */
   saySplit(id: string, said: SplitSaid): Promise<void>
@@ -195,6 +212,7 @@ export interface ImportSession {
 
 export function createImportSession({
   client,
+  resolve,
   projectId,
   person,
   setup,
@@ -305,14 +323,22 @@ export function createImportSession({
   }
   /** Nothing of the columns is asked where the file is known: then the next page is the next that asks something. */
   const mapped = async (mapping: MappingView): Promise<void> => {
-    const questions = mapping.known?.goesOn === true ? await held().questions() : null
+    set({ fixes: null })
+    const goesOn = mapping.known?.goesOn === true
+    if (goesOn) {
+      set({ mapping, questions: null, compared: null, reason: null })
+      if (!(await fixesFirst())) return
+    }
+    const questions = goesOn ? await held().questions() : null
     const phase = questions === null ? 'mapping' : 'questions'
     const next = { mapping, questions, compared: null, reason: null, progress: null }
-    const hasNothing = questions?.isReady === true && questions.spellings.misfits.length === 0
+    const hasNothing = questions !== null && asksNothing(questions)
     // The page of the questions is not shown for a moment when there are none.
     set(hasNothing ? next : { ...next, phase })
     if (hasNothing) await compareAll()
   }
+  const asksNothing = ({ isReady, spellings }: QuestionsView): boolean =>
+    isReady && spellings.misfits.length === 0
   const chooseFile = (file: File): Promise<void> =>
     act(['choose', 'refused', 'sheets', 'mapping', 'questions', 'compared'], async () => {
       undoAhead()
@@ -341,7 +367,64 @@ export function createImportSession({
   const remap = (change: (work: RemoteWork) => Promise<MappingView>): Promise<void> =>
     act(['mapping', 'questions', 'compared'], async () => {
       const mapping = await change(held())
-      set({ ...{ phase: 'mapping', reason: null, mapping }, questions: null, compared: null })
+      const nothing = { questions: null, fixes: null, compared: null }
+      set({ ...{ phase: 'mapping', reason: null, mapping }, ...nothing })
+    })
+
+  // --------------------------------------------------------------------------- values that stand in a wrong column
+  /** False: the person is asked about them first, or it ended before they were known, and why is said. */
+  async function fixesFirst(): Promise<boolean> {
+    const back = state.questions === null ? 'mapping' : 'questions'
+    for (;;) {
+      const next = await held().nextFixTexts()
+      if (next === null) break
+      const total = state.mapping?.dataRows ?? null
+      if (state.phase !== 'comparing') set({ phase: 'comparing', progress: { done: 0, total } })
+      const { path, texts } = next
+      const asked = { field: path, person, resolve: texts.map((text) => ({ text })) }
+      const answer = await repeated(
+        () => resolve(projectId, setup.table.recordType, asked),
+        wait,
+        stop.signal,
+      )
+      const code = answer.ok ? null : answer.error.code
+      // A link that is closed to the person says nothing; whatever else goes wrong would hide what is proposed.
+      const isClosed = code === 'forbidden' || code === 'not_found' || code === 'invalid_request'
+      if (stop.signal.aborted || (code !== null && !isClosed)) {
+        const reason = stop.signal.aborted ? null : code
+        set({ phase: back, compared: null, progress: null, reason })
+        return false
+      }
+      await held().fixTextsTold(path, texts, answer.ok ? answer.data.resolved : null)
+    }
+    const fixes = await held().findFixes()
+    const hasAny = fixes.proposals.length + fixes.wrong.length > 0
+    set({ fixes: hasAny ? fixes : null })
+    if (fixes.isSeen) return true
+    set({ phase: 'fixes', reason: null, compared: null, progress: null })
+    return false
+  }
+  const sayFix = (answer: FixAnswer): Promise<void> =>
+    actNext(['fixes'], async () => {
+      set({ fixes: await held().sayFix(answer) })
+    })
+  const continueFixes = (): Promise<void> =>
+    act(['fixes'], async () => {
+      set({ fixes: await held().goOnFromFixes(), reason: null })
+      const questions = await held().questions()
+      set({ questions })
+      if (asksNothing(questions)) await compareAll()
+      else set({ phase: 'questions' })
+    })
+  const backToFixes = (): Promise<void> =>
+    act(['opens', 'compared'], () => {
+      if (state.fixes !== null) set({ phase: 'fixes', reason: null, compared: null })
+      return Promise.resolve()
+    })
+  const backToColumns = (): Promise<void> =>
+    act(['fixes'], () => {
+      set({ phase: 'mapping', reason: null, questions: null })
+      return Promise.resolve()
     })
   const ask = (change: (work: RemoteWork) => Promise<QuestionsView>): Promise<void> =>
     act(['mapping', 'questions', 'opens', 'compared'], async () => {
@@ -490,7 +573,13 @@ export function createImportSession({
   }
   const compare = (): Promise<void> =>
     act(['questions', 'compared'], async () => {
-      if (state.questions?.isReady === true) await compareAll()
+      if (state.questions?.isReady !== true) return
+      // What was answered since may say more of the cells, or other things.
+      if (!(await fixesFirst())) return
+      const questions = await held().questions()
+      set({ questions })
+      if (questions.isReady) await compareAll()
+      else set({ phase: 'questions', progress: null })
     })
 
   // --------------------------------------------------------------------------- what is not in the program
@@ -776,7 +865,12 @@ export function createImportSession({
     setColumn: (at: number, path: string | null) => remap((one) => one.setColumn(at, path)),
     setPartMissing: (path: string, isMissing: boolean) =>
       remap((one) => one.setPartMissing(path, isMissing)),
-    toQuestions: () => ask((one) => one.questions()),
+    toQuestions: () =>
+      act(['mapping', 'questions', 'opens', 'compared'], async () => {
+        if (state.mapping?.isReady !== true || !(await fixesFirst())) return
+        const questions = await held().questions()
+        set({ phase: 'questions', reason: null, questions, compared: null, progress: null })
+      }),
     answer: (question: number, choice: string) => ask((one) => one.answer(question, choice)),
     saySpelling: (id: string, to: string | null) =>
       actNext(['questions'], async () => {
@@ -784,6 +878,11 @@ export function createImportSession({
       }),
     acceptMarked: () => ask((one) => one.acceptMarked()),
     compare,
+    sayFix,
+    fixRows: (id: string, from: number, count: number) => held().fixRows(id, from, count),
+    continueFixes,
+    backToFixes,
+    backToColumns,
     sayOpen: (id: string, said: OpenSaid) => sayOfOpens((one) => one.sayOpen(id, said)),
     saySplit,
     sayCompany: (id: string, said: CompanySaid | null) =>
