@@ -129,6 +129,8 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'GET /records/:type/texts': read('record read'),
   'POST /records/:type/texts/bind/check': read('record read'),
   'POST /records/:type/texts/bind': writeRecords('record update'),
+  // it changes no record, and takes its turn with those that do
+  'POST /records/:type/proposals/withdraw': writeRecords('record update'),
   'GET /records/:type/:id': read('record read'),
   'GET /records/:type/:id/linked': read('record read'),
   'GET /records/:type/:id/history': read('record read'),
@@ -547,6 +549,10 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
     },
     CLAIMED,
   ],
+  'POST /records/:type/proposals/withdraw': [
+    { person: USER.userId, ids: [PARTY] },
+    'from value_proposal v',
+  ],
   'GET /records/:type/:id': [undefined, 'from record r'],
   'GET /records/:type/:id/linked': [undefined, 'from record r'],
   'GET /records/:type/:id/history': [undefined, 'from record r'],
@@ -650,6 +656,7 @@ function fixtureOf(person: Person): PeopleFixture {
       { when: /set_config\('jit'/, rows: [] },
       { when: /lock_timeout/, rows: [] },
       { when: /import_run/, rows: [] },
+      { when: /value_proposal/, rows: [] },
       // taken in another project: neither written nor found
       { when: /octet_length/, rows: [{ fits: true }] },
       { when: /import_mapping/, rows: [] },
@@ -668,8 +675,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers sixty-six routes and five people', () => {
-    expect(cases).toHaveLength(330)
+  it('covers sixty-seven routes and five people', () => {
+    expect(cases).toHaveLength(335)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

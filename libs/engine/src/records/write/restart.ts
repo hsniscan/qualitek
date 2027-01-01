@@ -14,7 +14,11 @@ export class IdTakenError extends Error {
 }
 
 /** Unique indexes that two writers may meet in; what the other one wrote is found by the next run. */
-const RACES: readonly unknown[] = ['record_key_match_live', 'record_assignment_live']
+const RACES: readonly unknown[] = [
+  'record_key_match_live',
+  'record_assignment_live',
+  'value_proposal_open_once',
+]
 
 function reasonOf({
   code,

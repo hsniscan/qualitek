@@ -18,6 +18,9 @@ import type { Answers } from '../model/settle.ts'
 import { isOpenList, textPlace, textsOf } from '../model/texts.ts'
 import { partsLeft } from '../read/text-left.ts'
 import type { RecordModel } from '../model/types.ts'
+import { NOTHING_OPEN, openProposals } from '../proposals/open.ts'
+import type { OpenProposals, PlaceOpen } from '../proposals/open.ts'
+import { onlyAsksOnNew } from '../proposals/split.ts'
 import { clockOf } from '../read/clock.ts'
 import { readStanding } from '../write/standing.ts'
 import type { Standing } from '../write/standing.ts'
@@ -135,7 +138,10 @@ export function checkNew(
   clock: Clock,
   /** Numbers the file brings (numbersBrought); left out: none. */
   gives?: ReadonlySet<string>,
+  /** What the person could only ask for is left out and told (splitNew). */
+  proposes = false,
 ): {
+  readonly leftOut?: readonly string[]
   readonly code: ImportRowCode | null
   readonly fields: readonly ImportFieldError[]
   readonly texts: Readonly<Record<string, string>>
@@ -148,6 +154,7 @@ export function checkNew(
   const texts: Record<string, string> = {}
   const kept: { path: string; text: string }[] = []
   const wrong: ImportFieldError[] = []
+  const leftOut: string[] = []
   for (const [path, cell] of row.cells) {
     const found = ownField(model, path)
     if (found === null || !sees(found.field.path)) {
@@ -155,6 +162,10 @@ export function checkNew(
       continue
     }
     const said = saidBy(model, row, path, cell, undefined)
+    if (proposes && onlyAsksOnNew(access, model.id, found.field.path) && said.is !== 'wrong') {
+      if (said.is !== 'empty') leftOut.push(path)
+      continue
+    }
     if (said.is === 'value') values.set(path, said.value)
     else if (said.is === 'wrong') wrong.push(said.error)
     else if (said.is === 'text' && said.keep === null) kept.push({ path, text: said.text })
@@ -207,7 +218,8 @@ export function checkNew(
     // Whose it is, is only known now: the writer gives a record a company where the rights are for one alone.
     const settled = checked.ok ? checked.open.settled({ rights, answers: YES }) : null
     const late = settled === null || settled.ok ? null : refusedFor(settled.errors)
-    return late ?? { code: null, fields: [], texts, kept, owner: rights.owner }
+    const told = { texts, kept, owner: rights.owner, ...(leftOut.length > 0 && { leftOut }) }
+    return late ?? { code: null, fields: [], ...told }
   }
   if (!('fields' in rights)) return { code: 'no_create', fields: [], texts, kept, owner: null }
   const fields = rights.fields.map(({ path, code }) => ({ path, code }))
@@ -230,16 +242,19 @@ function answerThere(
     since,
     clock,
     left,
+    open,
   }: {
     readonly since: Since
     readonly clock: Clock
     readonly left: ReadonlyMap<string, readonly string[]>
+    readonly open: ReadonlyMap<string, PlaceOpen> | null
   },
 ): CompareAnswer {
   const { model, standing } = now
   if (standing === undefined || standing.inBin) return refused(row, 'not_found')
-  const beside = { model, standing, mayReplace, byNumber: by === 'number', left }
-  const { cells, locked, kept, texts, wrong, isShut } = compareCells(writer, row, beside)
+  const beside = { model, standing, mayReplace, byNumber: by === 'number', left, open }
+  const found = compareCells(writer, row, beside)
+  const { cells, locked, kept, texts, wrong, isShut, stands, waits } = found
   if (wrong.length > 0) return refused(row, 'validation_failed', wrong)
   if (isShut) return refused(row, 'closed')
   const { id, version, key } = standing
@@ -248,12 +263,13 @@ function answerThere(
     doubts: doubtsOfRow(writer, model, row, clock, { standing, cells }),
     ...whose(model, standing.view.shows, (field) => standing.data[field]),
   }
-  if (cells.length === 0 && locked.length === 0 && row.many.size === 0)
-    return { ...told, is: 'same' }
+  const untold = [cells, locked, stands, waits].every(({ length }) => length === 0)
+  if (untold && row.many.size === 0) return { ...told, is: 'same' }
   return {
     ...{ ...told, is: 'differs', locked },
     formerKey: by === 'former' ? number.key : null,
     cells: cells.map((cell) => ({ ...cell, changedSince: since(id, cell.path) })),
+    ...(open === null ? {} : { stands, waits }),
   }
 }
 
@@ -288,7 +304,10 @@ export async function compareRows(
   }
   const pointed = await point(tx, writer, grant, numbered)
   const clock = (await clockOf(tx, writer)) ?? clockAt(new Date(), 'UTC')
-  await answerPointed(tx, writer, { model, pointed, operation, parts, answers, clock })
+  await answerPointed(tx, writer, {
+    ...{ model, pointed, operation, parts, answers, clock },
+    proposes: file.proposes === true,
+  })
 
   const fresh = numbered.filter(({ row }) => !answers.has(row))
   const mayOpen = !entry.isUpdate && access.record(type, 'create') !== null
@@ -302,7 +321,8 @@ export async function compareRows(
     mayOpen ? fresh.map(({ number }) => foldOf(number)) : [],
   )
   for (const { row, number } of fresh) {
-    const { code, fields, texts, kept, owner } = checkNew(writer, model, row, clock, gives)
+    const fresh = checkNew(writer, model, row, clock, gives, file.proposes)
+    const { code, fields, texts, kept, owner, leftOut } = fresh
     const doubts = doubtsOfRow(writer, model, row, clock, null)
     const told = { ...common(row), texts, kept, doubts }
     const sees = (path: string): boolean => seesPath(access, model.id, path)
@@ -315,7 +335,10 @@ export async function compareRows(
       answers.set(row, { ...told, is: 'refused', code, fields })
     else if (key !== undefined && near.length === 0)
       answers.set(row, { ...told, ...party, is: 'binned', key })
-    else answers.set(row, { ...told, ...party, is: 'new', similar: near })
+    else {
+      const more = leftOut === undefined ? {} : { leftOut }
+      answers.set(row, { ...told, ...party, is: 'new', similar: near, ...more })
+    }
   }
   return {
     ok: true,
@@ -370,6 +393,7 @@ async function answerPointed(
     parts,
     answers,
     clock,
+    proposes,
   }: {
     readonly model: RecordModel
     readonly pointed: readonly Pointed[]
@@ -377,6 +401,7 @@ async function answerPointed(
     readonly parts: CompareParts
     readonly answers: Map<FileRow, CompareAnswer>
     readonly clock: Clock
+    readonly proposes: boolean
   },
 ): Promise<void> {
   const ids = [...new Set(pointed.map(({ id }) => id))]
@@ -389,9 +414,15 @@ async function answerPointed(
       ? () => false
       : await changedSince(tx, writer, model, operation, [...standing.keys()])
   const left = await leftBehind(tx, writer, model, pointed, standing)
+  const open: OpenProposals | null = proposes
+    ? await openProposals(tx, writer, [...standing.keys()])
+    : null
   for (const one of pointed) {
     const now = { model, standing: standing.get(one.id) }
-    const beside = { since, clock, left: left.get(one.row) ?? new Map<string, readonly string[]>() }
+    const beside = {
+      ...{ since, clock, left: left.get(one.row) ?? new Map<string, readonly string[]>() },
+      open: open && (open.get(one.id) ?? NOTHING_OPEN),
+    }
     answers.set(one.row, answerThere(writer, one, now, parts, beside))
   }
 }

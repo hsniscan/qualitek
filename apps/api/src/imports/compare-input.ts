@@ -26,6 +26,7 @@ const compareSchema: z.ZodType<CompareRequest> = z
     importId: name,
     runId: id.nullable(),
     opens: z.array(z.strictObject({ type: name, id, key: z.record(name, value) })).max(values),
+    proposes: z.boolean().optional(),
     standIn: z.record(name, name),
     rows: z
       .array(

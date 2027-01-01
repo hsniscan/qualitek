@@ -9,6 +9,7 @@ import { importingAccess } from '../../access/import-rights.ts'
 import { inProject } from '../../access/sql-parts.ts'
 import { IMPORT_LIMITS } from '../model/import-limits.ts'
 import { sizeOf } from '../model/size.ts'
+import { propose } from '../proposals/propose.ts'
 import { openOperation, resumeOperation } from '../write/operation.ts'
 import type { OpenedOperation } from '../write/operation.ts'
 import { prepareRows } from '../write/prepare.ts'
@@ -85,11 +86,15 @@ interface Brought {
 const NONE: ReadonlySet<string> = new Set()
 
 /** The one place that gives the writer texts that do not fit their fields (§4a), and says that a file is uploaded (§5). */
-function requestOf({ id, type, texts = {}, ...row }: ImportRow, brought: Brought): RequestRow {
+function requestOf(
+  { id, type, texts = {}, ...row }: ImportRow,
+  { brought, proposes }: { readonly brought: Brought; readonly proposes: boolean },
+): RequestRow {
   const gives = type === brought.type ? brought.fields : NONE
+  const every = { id, type, texts, loads: true, proposes }
   return row.op === 'create'
-    ? { op: 'create', id, type, values: row.values, texts, loads: true, gives }
-    : { op: 'update', id, type, version: row.version, changes: row.changes, texts, loads: true }
+    ? { op: 'create', ...every, values: row.values, gives }
+    : { op: 'update', ...every, version: row.version, changes: row.changes }
 }
 
 async function storedReply(
@@ -102,8 +107,9 @@ async function storedReply(
      where c.run_id = ${runId}::uuid and c.part = ${part} and ${inProject('c', at)}`.execute(tx)
   const [stored] = rows
   if (stored === undefined) return null
-  const { written, unchanged, refused, kept, proposed } = stored.reply
-  return { digest: stored.digest, reply: { written, unchanged, refused, kept, proposed } }
+  const { written, unchanged, refused, kept, proposed, left } = stored.reply
+  const reply = { written, unchanged, refused, kept, proposed, ...(left && { left }) }
+  return { digest: stored.digest, reply }
 }
 
 /** The first and the last change this transaction wrote: those of its records that are later than the last part. */
@@ -133,7 +139,7 @@ export async function writeChunk(
   everything: RecordWriter,
   asked: ChunkAsked,
 ): Promise<ChunkWritten> {
-  const { runId, part, digest, person, planned, rows, last } = asked
+  const { runId, part, digest, person, planned, rows, last, proposes = false } = asked
   const { at, userId, partyId, definitionVersionId } = everything
   if (person !== userId) return { outcome: 'person_changed' }
   const run = await takeRun(tx, at, runId)
@@ -177,7 +183,7 @@ export async function writeChunk(
   const prepared = await prepareRows(
     tx,
     writer,
-    rows.filter(({ id }) => !isEarly.has(id)).map((row) => requestOf(row, brought)),
+    rows.filter(({ id }) => !isEarly.has(id)).map((row) => requestOf(row, { brought, proposes })),
     clock,
   )
   const { ids, unchanged } = prepared
@@ -194,6 +200,15 @@ export async function writeChunk(
     await writeRows(tx, writer, operation, prepared)
     seqs = await changesWritten(tx, writer, { runId, operation, ids })
   }
+  // last of all, whoever decides takes the records first as well
+  const proposed = await propose(tx, writer, {
+    ...{ asks: prepared.asks, request: `${runId} ${String(part)}`, runId, operationId: null },
+  })
+  const waiting = proposed.filter(({ isNew }) => !isNew)
+  const left = [
+    ...prepared.left,
+    ...waiting.map(({ recordId: id, path }) => ({ id, path, why: 'waits' as const })),
+  ].map(({ id, path, why }) => ({ id, row: lineOf.get(id) ?? 0, path, why }))
 
   const versions = new Map([
     ...created.map(({ id }) => [id, 1] as const),
@@ -216,7 +231,8 @@ export async function writeChunk(
   const reply: Reply = {
     written: ids.map((id) => ({ id, version: versions.get(id) ?? 1 })),
     unchanged: unchanged.map(({ id }) => id),
-    ...{ refused, kept, proposed: 0 },
+    ...{ refused, kept, proposed: proposed.length - waiting.length },
+    ...(proposes ? { left } : {}),
   }
   const stored: StoredReply = { ...reply, texts }
   await sql`

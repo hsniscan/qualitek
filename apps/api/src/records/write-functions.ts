@@ -9,16 +9,19 @@ import {
   readRecords,
   recordWriter,
   undoOperation,
+  withdrawProposals,
   writeRecords,
   type AppliedFills,
   type BoundTexts,
   type FillsAskedFor,
   type LinkedBy,
+  type ProposalsWithdrawn,
   type ReadRecord,
   type RecordGrant,
   type TextsToBind,
   type UndoAsked,
   type Undid,
+  type WithdrawAsked,
   type Wrote,
 } from '@qualitek/engine'
 import type { RecordRouteDeps } from '../projects/project-route.ts'
@@ -53,6 +56,8 @@ export interface RecordWriteFunctions {
   readonly applyFills: (asked: FillsAskedFor) => Promise<AppliedFills>
   /** Links a text on many records; the engine asks for the field and for each record. */
   readonly bindTexts: (asked: TextsToBind) => Promise<BoundTexts>
+  /** Takes back what the person has asked for and nobody has decided (decision 0034 §7); null: they see none of it. */
+  readonly withdraw: (type: string, asked: WithdrawAsked) => Promise<ProposalsWithdrawn | null>
   /** What the records are called, of those the person sees, there or in the bin. */
   readonly names: (type: string, ids: readonly string[]) => Promise<ReadonlyMap<string, string>>
   /** Who points to a record that was not deleted for that reason. */
@@ -90,6 +95,11 @@ export const recordWriteFunctions: RecordRouteDeps<RecordWriteFunctions>['record
     },
     applyFills: (asked) => applyFills(tx, recordWriter(scope, { access, models }), asked),
     bindTexts: (asked) => bindTexts(tx, recordWriter(scope, { access, models }), asked),
+    withdraw: async (type, asked) => {
+      const grant = access.record(type, 'read')
+      const writer = recordWriter(scope, { access, models })
+      return grant && withdrawProposals(tx, writer, grant, asked)
+    },
     names: async (type, ids) => {
       const read = access.record(type, 'read')
       const bin = access.record(type, 'delete')

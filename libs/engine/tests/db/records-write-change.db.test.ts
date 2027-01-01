@@ -835,7 +835,7 @@ describe('the same request again', () => {
     const first = writtenOf(await db.write(at, boss, opening(rows, { requestId })))
     expect(await db.write(at, boss, opening(rows, { requestId }))).toEqual({
       ...{ outcome: 'replayed', operationId: first.operationId, written: [a, b] },
-      notWritten: [rows[2]?.id],
+      ...{ notWritten: [rows[2]?.id], proposed: [] },
     })
     expect((await recordOf(db.owner, a)).version).toBe(2)
   })

@@ -79,6 +79,7 @@ export interface ChunkRequest {
   planned: number              // yazılmış artı kalan; sürdürmede yenilenir
   rows: ImportRow[]            // yalnız last: true ile boş olabilir
   last: boolean
+  proposes?: boolean           // ekran onay bekleyen değeri biliyor (8-9b1); yoksa satır bugünkü gibi reddedilir
 }
 export interface ChunkResponse {
   part: number
@@ -87,7 +88,9 @@ export interface ChunkResponse {
   unchanged: string[]
   refused: RefusedRow[]
   kept: { id: string; row: number; path: string }[]   // metin yazılmadı: yerde değer ya da görünmeyen bağ var
-  proposed: number             // öneriye dönüşen değer (8-9); o güne kadar 0
+  proposed: number             // bu parçanın açtığı öneri sayısı; `proposes` demeyende hep 0
+  left?: { id: string; row: number; path: string       // yalnız `proposes` diyene: ne yazılan ne önerilen değer
+           why: 'stands' | 'waits' | 'text' | 'new' }[]   // ana firmanın değeri duruyor; zaten bekliyor; okunamadı; kayıt yeni açıldı
   run: ImportRunView
 }
 export interface RefusedRow {
@@ -100,12 +103,14 @@ export type ImportRowCode = RowCode
 // GET  /imports/:runId              -> ImportRunView
 // POST /imports/:runId/stop         { person } -> ImportRunView                      "Böyle bırak"
 // POST /imports/:runId/undo/check   { person, before: number | null }
-//   -> { ok: boolean; next: number | null; changedSince: number }   next null olunca denetim biter
+//   -> { ok: boolean; next: number | null; changedSince: number     next null olunca denetim biter
+//        proposals?: { open: number; accepted: number } }            yalnız öneri doğuran yüklemede
 // POST /imports/:runId/undo         { person, part: number }        part: beklenen `nextUndo`; hiç parça yoksa 0
 export interface UndoResponse {
   part: number; replayed: boolean; reverted: number
   skipped: SkippedRecord[]     // bugünkü tip (undo-operation.ts)
   partiesLeft: number          // yüklemenin açtığı, kullanılmayan ama kişinin firma hakkı olmadığı için açık kalan firmalar
+  accepted?: number            // yalnız öneri doğuran yüklemede: onaylanmış değer yerinde kalır, sayısı
   run: ImportRunView
 }
 
@@ -128,6 +133,9 @@ export interface UndoResponse {
 10. **Geri almayı kim başlatır, sayıları kim görür.** Geri almayı yalnız yükleyen ya da o türde **bütün firmalarda** `update` (yükleme kayıt açtıysa `delete` de) hakkı olan kişi ister. `canUndo`, `undo/check` ve `undo` bunu tek işlevden (`mayUndoRun`) sorar; yüklemeyi gören ama hakkı olmayan kişi hiç yazmayan parçada, `part: 0` ile ve yinelemede de 403 `forbidden` alır, durum değişmez. Kayıt başına yetki ayrıca sorulur (`ok: false` ya da `undo` için 403). **Yüklemenin sayıları yalnız dosya adını gören ya da yüklemeyi geri alabilen kişiye verilir; ötekine hepsi birlikte null'dur.**
 11. **Firma açma** (8-4b, `imports/party-routes.ts`, göç 0046). Hak `manage_users` (`people`, `manager`); yükleme kişinin kendi `writing` yüklemesidir: başkasınınki ya da olmayan 404, durumu başka olan 409 `not_resumable`. Yeni firma 201, yineleme ve yeniden açılan 200. **Dönen kimlik gönderilenden farklı olabilir:** aynı adla kapalı firma varsa o satır, istenen türle yeniden açılır; bu yükleme aynı adı ve türü zaten açtıysa onun kimliği döner. Açık firma aynı addaysa 409 `party_name_taken`; öteki kodlar firmalar sayfasındakilerdir (`people/outcomes.ts`).
 12. **Firma kapama.** Durum `undone` olduğu veri tabanı işleminde, yüklemenin açtığı ve §4'te sayılan yerlerin hiçbirinde geçmeyen firma kapanır (hiç parçası olmayan yüklemede de). Üye ve davet hangi durumda olursa olsun, kayıt, atama ve eşleme silinmemişse sayılır. Kişinin firma hakkı yoksa geri alma yine yapılır, firma açık kalır, `partiesLeft` sayısını söyler. Kapalı firma yeni değerde `party_unknown` alır. Kayıt geri gelince (geri getirme ya da `revert`) yazıcı, son adımında `app_parties_reopen` ile o kaydın kapalı firmasını açar (göç 0047); açılan firma artık yüklemenin sayılmaz.
+13. **Onay bekleyen değer** (8-9b1). Öneri, parçanın kayıtlarıyla aynı veri tabanı işleminde ve onlardan sonra yazılır; satır reddedilirse önerisi de yoktur. Yalnız öneri doğuran parça işlem açmaz; kaydı `written`, `unchanged` ve `refused` listelerinin hiçbirinde değildir. Geri almanın **ilk** isteği açık önerilerin hepsini kapatır, onaylanana dokunmaz. Yalnız öneri doğuran yükleme de yükleyenin "Son işlemler"indedir.
+14. **Hücre ve form** (`/records/:type/:id/update`, `/records/:type/batch`): gövdede isteğe bağlı `proposes: true`. Cevaba `proposed: { id, recordId, path, isNew }[]` eklenir (`isNew: false`: aynı değer zaten bekliyordu, `id` onundur); yalnız öneri varsa `operationId` null'dur. Yinelenen istek aynı önerileri söyler. Söylemeyen istek bugünkü cevabı alır.
+15. **Geri çekme:** `POST /records/:type/proposals/withdraw` `{ person, ids }` (1-400) -> `{ withdrawn: string[], skipped: { id, code: 'not_found' | 'decided' }[] }`. Yalnız öneren; başkasının, olmayan ve artık görünmeyen `not_found` alır. Kendi geri çektiğini yeniden isteyen `withdrawn` alır. İşlem açmaz; kapı `update` ister.
 13. **İşlemsiz yükleme listede.** Rota 12 `bulk=true` iken, kişinin firma açmış ve `operation_id`si boş yüklemelerini de verir: `id` yüklemenin kimliğidir, `records` 0, `canRevert` false. `limit` yalnız işlemleri sayar, `next` hep bir işlemin kimliğidir; yükleme, açıldığı ana göre tek bir sayfada yer alır. İşlemi olan ama kayıtları çöpte olduğu için listeye girmeyen kendi yüklemesi de, işleminin kimliği ve yeriyle, yalnız yükleyene verilir.
 
 ## 3. Karşılaştırma
@@ -147,6 +155,7 @@ export interface CompareRequest {
   opens: { type: string; id: string; key: Record<string, JsonValue> }[]
   /** Yer tutan bağ -> yerine geçen bağ; boş: çalışmıyor. Tanımdaki `stand_in` ile aynı değilse 400. */
   standIn: Record<string, string>
+  proposes?: boolean           // parçadaki gibi; yoksa onaya gidecek değer `locked` içindedir
   /** `as`: kişinin `similar` içinden seçtiği kayıt; null: seçilmedi. */
   rows: { row: number; as: string | null; cells: Record<string, Cell> }[]
 }
@@ -158,7 +167,7 @@ export interface ChangedCell {
   drops?: string[]             // `now` metninin `next` içinde olmayan parçaları: onaysız yazılmaz (§6)
   wasEmpty: boolean            // bugün ne değer ne metin var
   changedSince: boolean        // bu yükleme yazdı, sonra başka bir işlem değiştirdi: işaretsiz gelir
-  approval: 'fill' | 'replace' | null           // ana firmanın onayı gerekir (8-9)
+  approval: 'fill' | 'replace' | null           // onaya gidecek: yer boş ya da dolu (8-9b1; yalnız `proposes`)
 }
 /** Karışabilen kayıt. `why`: yazımı benzer; numaranın bir parçası dosyada yok; aynı yerine geçen bağda aynı numara,
     satırın ya da kaydın kendi yer tutan bağı yokken. */
@@ -184,11 +193,14 @@ interface Common {
     görmüyor ya da firma belli değil. Türün firma alanı yoksa anahtar hiç gelmez. */
 interface Whose { party?: string | null }
 export type CompareAnswer = Common & (
-  | Whose & { is: 'new'; similar: Similar[] }     // boş değilse "zaten var" grubudur, işaretsiz gelir
+  | Whose & { is: 'new'; similar: Similar[]       // boş değilse "zaten var" grubudur, işaretsiz gelir
+      leftOut?: string[] }                        // yalnız `proposes`: yeni kayda yazılmayan, ancak önerilebilecek yerler
   | Whose & { is: 'binned'; key: string }               // çöpte aynı numara var: ayrı grup, işaretsiz
   | Whose & { is: 'same'; id: string; version: number; key: string }
   | Whose & { is: 'differs'; id: string; version: number; key: string
-      formerKey: string | null; cells: ChangedCell[]; locked: string[] }
+      formerKey: string | null; cells: ChangedCell[]; locked: string[]
+      stands?: { path: string; now: Side; next: Side }[]   // yalnız `proposes`: ana firmanın değeri duruyor, yazılmaz
+      waits?: string[] }                                   // yalnız `proposes`: aynı değer zaten onay bekliyor
   | { is: 'refused'; code: ImportRowCode; fields: { path: string; code: FieldCode }[] })
 // -> { rows: CompareAnswer[] }  istekteki sırayla
 ```
@@ -198,7 +210,7 @@ export type CompareAnswer = Common & (
 - **Bağ numarayla değil, anahtarıyla aranır.** Bağın türünün anahtarı başka bir bağdan geçiyorsa (spool, isometric'in altındadır: aynı spool no yüz isometric'te vardır) `ref`, aynı satırın öteki anahtar bağları çözüldükten **sonra** `buildKey` ile aranır. Numara tek başına eşleşme sayılmaz; `opens` da türün bütün `key` alanlarını taşır.
 - **`as`:** cevap `differs` ya da `same` olur ve `version` taşır; numara parçaları da fark sayılır (`path` numara alanı). Kişinin görmediği ya da olmayan kimlik `refused` / `link_not_found` değil, `refused` / `not_found` alır. Bir kaydı iki satır seçemez: istemci ikisini de `key_twice` yapar.
 - **`stand_in` araması** o dosyada `standIn` boş olsa da yapılır (karar §4). Yalnız kayıttaki yer tutan bağ yerine geçenin numarasını taşıyorsa ya da satırın yer tutan bağı boşsa, `standIn`den gelmişse veya yerine geçenin numarasını taşıyorsa aday verir; iki dolu ve farklı yer tutan bağ (212. karar) ile iki dolu ve farklı öteki numara bağı ayrı kayıttır. `standIn`den doğan ya da yerine geçenin numarasını taşıyan yer tutan bağ, `as` ile ya da eski numarayla bulunan kayıtta fark sayılmaz.
-- **Dolu değerin kapısı:** `MayReplace` hayır diyorsa hücre `locked` içindedir (karar §7). 8-9'dan sonra `approval: 'replace'` olur.
+- **Dolu değerin kapısı:** `MayReplace` hayır diyorsa hücre `locked` içindedir (karar §7). İstek `proposes` diyorsa `cells` içinde `approval: 'replace'` olur; birlikte onaylanan alanların boş yeri de öyledir (8-9b1).
 - Bağı bulunamayan satır, bağ numaranın parçasıysa `refused`/`key_text`, değilse `texts` içindedir. "Programda olmayanlar"da işaretlenen kayıt `opens` ile gelir: bağı çözülmüş sayılır.
 - **Firma adı** kişinin firma süzgecindeki çemberde aranır (alanı yazabilen kişi bütün firmaları arar): kendi firmasından başkasını bilmeyen kişiye var olan firma ile olmayan ad aynı cevabı verir. Kimlikle (`value`) gelen firma da böyledir; gizli alan `links` içine girmez.
 - **`party`** kaydın bugünkü firmasıdır, dosyanın onu değiştirmek istemesi cevabı değiştirmez. Ekran "Hangisi?" sorusunu bununla ayırır (karar §3): `null` ise ya da dosya firmayı değiştiriyorsa soru cevaplanamaz, hücre yazılmaz. Kaydın o alanı kişiye kapalıysa ya da alan bütün kayıtlarda gizliyse `null` gelir, kimlik hiçbir listede geçmez.

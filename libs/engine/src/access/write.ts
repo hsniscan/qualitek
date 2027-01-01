@@ -123,6 +123,31 @@ export function checkUpdate(
   return refuseFields(refused) ?? OK
 }
 
+/** Whether the person is shown the field on this record, which they may change. */
+export function showsOnRow(
+  access: Access,
+  typeId: string,
+  target: WriteTarget<'update'>,
+  path: string,
+): boolean {
+  const row = openRow(access, typeId, 'update', target)
+  return !('ok' in row) && row.shows(path)
+}
+
+/**
+ * Whether the person may ask for a value of this field on the record, which others upload (decision 0034 §7). Of a field
+ * they may write nothing is asked here.
+ */
+export function mayPropose(
+  access: Access,
+  typeId: string,
+  target: WriteTarget<'update'>,
+  path: string,
+): boolean {
+  const row = openRow(access, typeId, 'update', target)
+  return !('ok' in row) && row.shows(path) && row.permits.some((one) => one.proposable.has(path))
+}
+
 /**
  * What the person may write on this row, for the screen: the paths checkUpdate lets through. Of a party field only
  * whether it may be written at all: to which party is asked when the value is known. A group is not named, only its

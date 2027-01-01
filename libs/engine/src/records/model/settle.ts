@@ -98,6 +98,18 @@ export interface WriteAnswers {
   readonly holdsLink?: HoldsLink
 }
 
+/** One plain value of a request. */
+export interface GivenValue {
+  /** As in a role's field list: `group.field`. */
+  readonly path: string
+  /** As the columns of an upload name it: `item.field`. */
+  readonly place: string
+  /** As it is kept; null: nothing. */
+  readonly stands: JsonValue | null
+  /** Null: the place is to be emptied. */
+  readonly value: JsonValue | null
+}
+
 export class OpenWrite {
   readonly #checked: Checked
   /** What the request names, by path, for the rights: a default is not among them. */
@@ -118,18 +130,24 @@ export class OpenWrite {
     this.count = checked.count
   }
 
-  /** The paths of plain fields and of groups where a value stands and the request says another one, or none. */
-  get replaced(): readonly string[] {
+  /** What the request says of plain fields and of those of groups, beside what stands there. */
+  get given(): readonly GivenValue[] {
     const { sections, before } = this.#checked
     return sections.flatMap(({ group, item, fields, parts: { written } }) => {
       const now = group === null || item === null ? before : obj(get(obj(get(before, group)), item))
-      return Object.entries(written).flatMap(([name, value]) => {
-        const stands = get(now, name) ?? null
-        return stands === null || sameValue(stands, value ?? undefined)
-          ? []
-          : [fields.get(name)?.path ?? name]
-      })
+      return Object.entries(written).map(([name, value]) => ({
+        path: fields.get(name)?.path ?? name,
+        place: item === null ? name : `${item}.${name}`,
+        ...{ stands: get(now, name) ?? null, value },
+      }))
     })
+  }
+
+  /** The paths of plain fields and of groups where a value stands and the request says another one, or none. */
+  get replaced(): readonly string[] {
+    return this.given.flatMap(({ path, stands, value }) =>
+      stands === null || sameValue(stands, value ?? undefined) ? [] : [path],
+    )
   }
 
   /** Required fields that are missing whatever the answers are. */
