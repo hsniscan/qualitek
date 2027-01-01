@@ -149,6 +149,7 @@ it('links all cells of a line to the only record of that number, and undoes it',
     },
   ])
   expect(dialog()).toContain('3 hücre bağlandı.')
+  expect(dialog()).toContain('Bağlandığı kayıt: K-1, Kuzey.')
   expect(document.activeElement?.textContent).toBe('Bağlama bitti')
   await held()
   await click(inDialog('Geri al'))
@@ -276,6 +277,59 @@ it('can be tried again when the question had no answer', async () => {
   await click(button('Yeniden dene'))
   await settle()
   expect(radios()).toHaveLength(1)
+})
+
+const searched = async (): Promise<void> => {
+  await click(button('Başka kayıt seç'))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 250)))
+  await settle()
+  await click(document.querySelector('.bind-found') as HTMLButtonElement)
+  await settle()
+}
+const ANSWER = { candidates: [keeper(1)], more: false, seen: 3, total: 3, items: ITEMS }
+const isSearched = (body: unknown): boolean =>
+  (body as { readonly target?: string }).target !== undefined
+
+it('a second press on "try again" links nothing to the record they had turned from', async () => {
+  const api = await begin({
+    routes: {
+      [CHECK]: (body) =>
+        isSearched(body)
+          ? fail(500, 'internal_error')(body)
+          : ok({ ...ANSWER, stamp: 'first' })(body),
+    },
+  })
+  await searched()
+  expect(dialog()).toContain('Kayıtlar okunamadı.')
+  await held()
+  await click(button('Yeniden dene'))
+  await settle()
+  expect(radios().map(({ checked }) => checked)).toEqual([true])
+  await click(go())
+  await settle()
+  expect(sent(api)).toEqual([])
+})
+
+it('a late answer does not take the place of what was chosen after it', async () => {
+  let late = (): void => undefined
+  await begin({
+    candidates: [keeper(1), keeper(2)],
+    routes: {
+      [CHECK]: (body) =>
+        isSearched(body)
+          ? new Promise((resolve) => {
+              late = () => {
+                resolve(ok({ ...ANSWER, candidates: [keeper(7)], stamp: 'first' })(body))
+              }
+            })
+          : ok({ ...ANSWER, candidates: [keeper(1), keeper(2)], stamp: 'first' })(body),
+    },
+  })
+  await searched()
+  await click(radios()[1] as HTMLInputElement)
+  late()
+  await settle()
+  expect(radios().map(({ checked }) => checked)).toEqual([false, true])
 })
 
 it('says how many were not linked, and why', async () => {

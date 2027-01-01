@@ -294,3 +294,5 @@
 | Toplu bağlama: numarası değişmiş welder ya da WPS'in eski numarası aday bulmaz (`called`; tek hücredeki `resolve` bulur), "Başka kayıt seç" araması da eski numarayı tanımaz | 8-12a, 1 Ocak 2027 (karar 0034 §4a) |
 | Toplu bağlama: ilk parçanın cevabı kaybolur, o parçada bir satır atlanmış ve aday bu arada değişmişse yinelenen istek yalnız "aday değişti" der; yazılan sayı ve "Geri al" gelmez. Veri doğrudur, "Son işlemler"den geri alınır | 8-12a denetimi, 1 Ocak 2027 (karar 0034 §4a) |
 | Toplu bağlama: 200 birimi aşan, emoji gibi iki birimlik harflerden oluşan metin saklanır ama bağlanamaz (`bind-input.ts`, `isShort`) | 8-12a denetimi, 1 Ocak 2027 (karar 0034 §4a) |
+| Toplu bağlama ekranı: sunucu yoğunken "Durdur" beklemeyi kesmez, aynı parça yine gider ve bağlar; bekleme uzunsa o süre düğme de yoktur (`bind-run.ts`) | 8-12b denetimi, 1 Ocak 2027 (karar 0034 §4a) |
+| Toplu bağlama ekranı: "Son işlemler"e gidip geri almadan dönünce Ctrl+Z bağlamadan önceki hücreye geçer; adım ancak bağlama geri alınınca silinmeli | 8-12b denetimi, 1 Ocak 2027 (karar 0034 §4a) |
