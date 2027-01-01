@@ -142,6 +142,16 @@ describe('what is said of them', () => {
     expect(work.apply()).toEqual([])
   })
 
+  it('asks about a row once, in whatever order its columns name what stands on the other', () => {
+    const work = works()
+    const rows = [row(0, { grove: 'G1', forest: 'F-9' })]
+    work.collect(rows)
+    tell(work)
+    expect(work.apply()).toEqual([0])
+    work.collect(rows)
+    expect(work.apply()).toEqual([])
+  })
+
   it('keeps what was said of one when another is said to be the same as it', () => {
     const work = works()
     work.collect(['F-9', 'F 9'].map((forest, i) => row(i, { forest })))

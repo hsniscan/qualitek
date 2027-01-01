@@ -624,7 +624,9 @@ export class OpenWork {
         if (id !== null) ids.set(path, id)
       }
       const before = this.#applied.get(index) ?? new Map<string, string>()
-      if (JSON.stringify([...before]) === JSON.stringify([...ids])) continue
+      // Whatever order they are found in: what stands on another one is found before it or after it.
+      if (before.size === ids.size && [...ids].every(([path, id]) => before.get(path) === id))
+        continue
       this.#applied.set(index, ids)
       again.push(index)
     }

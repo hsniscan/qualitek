@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import type { Asked } from '../grid/paste/questions.ts'
 import { inWords } from '../grid/paste/how-read.ts'
 import { sayIn } from '../grid/paste/messages-paste.ts'
-import { otherMeasure } from '../grid/paste/headings.ts'
+import { canTake, otherMeasure } from '../grid/paste/headings.ts'
 import { keyParts } from '../grid/paste/mapping.ts'
 import type { Locale, Translate } from '../messages.ts'
 import type { ImportSession, ImportState } from './session.ts'
@@ -238,7 +238,9 @@ function ColumnTable({
   readonly columns: readonly Column[]
 }): ReactElement {
   const used = new Set(mapping.columns.map(({ path }) => path))
-  const names = targets.map(({ path }) => ({ path, name: nameOf(path) }))
+  const names = targets.map((target) => ({
+    ...{ path: target.path, name: nameOf(target.path), isClosed: !canTake(target) },
+  }))
   return (
     <table className="paste-mapping import-mapping" aria-label={label}>
       <thead>
@@ -278,11 +280,12 @@ function ColumnTable({
                     {t('import_pick')}
                   </option>
                   <option value={NOWHERE}>{t('import_nowhere')}</option>
-                  {names.map(({ path: to, name }) => {
+                  {names.map(({ path: to, name, isClosed }) => {
                     const isTaken = to !== path && used.has(to)
+                    const said = isClosed ? 'import_closed' : isTaken ? 'import_taken' : null
                     return (
-                      <option key={to} value={to} disabled={isTaken}>
-                        {isTaken ? t('import_taken', { name }) : name}
+                      <option key={to} value={to} disabled={said !== null}>
+                        {said === null ? name : t(said, { name })}
                       </option>
                     )
                   })}
