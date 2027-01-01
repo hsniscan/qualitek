@@ -49,14 +49,15 @@ function Company({
   one,
   canOpen,
 }: FirstProps & { readonly one: CompanyView; readonly canOpen: boolean }): ReactElement {
-  const { id, text, rows, said, similar, code } = one
+  const { id, text, rows, said, similar, code, isOpened } = one
   const value = said === null ? '' : 'same' in said ? said.same : said.kind
   const isAlike = similar.length > 0
   return (
     <div className="import-opens-line">
       <strong className="import-opens-names">{text}</strong>
       <span>{t('import_opens_rows', { n: countText(rows, locale) })}</span>
-      {canOpen ? (
+      {isOpened ? <span>{t('import_company_opened')}</span> : null}
+      {canOpen && !isOpened ? (
         <select
           value={value}
           aria-label={t('import_company_say', { name: text })}

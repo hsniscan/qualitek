@@ -10,7 +10,10 @@ import type { ImportTarget } from './targets.ts'
 
 /** Each to a place of its own, or the text as one number. */
 export type SplitSaid = 'apart' | 'whole'
-/** `numbers`: every part has a digit; `A/014` has one that has none, and is likely one number. */
+/**
+ * `numbers`: every part looks like the first one. `A/014` has a part without a digit and `K-14/15` one without the letters
+ * of the first: the one is likely a single number, the other is short for something, and neither is taken apart unasked.
+ */
 type Kind = 'numbers' | 'other'
 
 export interface SplitAnswer {
@@ -47,11 +50,18 @@ export const partsOf = (text: string): readonly string[] =>
     .split(/[/,;+&\r\n]/u)
     .map((part) => visible(part).trim())
     .filter((part) => part !== '')
-const kindOf = (parts: readonly string[]): Kind =>
-  parts.every((part) => /\d/u.test(part)) ? 'numbers' : 'other'
+const haveDigits = (parts: readonly string[]): boolean => parts.every((part) => /\d/u.test(part))
+const beginsWithLetter = (part: string): boolean => /^[^\p{L}\p{N}]*\p{L}/u.test(part)
+function kindOf(parts: readonly string[]): Kind {
+  const isOneForm = new Set(parts.map(beginsWithLetter)).size === 1
+  return haveDigits(parts) && isOneForm ? 'numbers' : 'other'
+}
+/** One that is written twice in a cell goes to one place. */
+const unlike = (parts: readonly string[]): readonly string[] =>
+  parts.filter((part, at) => parts.findIndex((one) => foldKey(one) === foldKey(part)) === at)
 export function saysSeveral(path: string, text: string): boolean {
   const parts = partsOf(text)
-  return path !== linkPath(path) && parts.length > 1 && kindOf(parts) === 'numbers'
+  return path !== linkPath(path) && parts.length > 1 && haveDigits(parts)
 }
 
 interface Asked {
@@ -189,10 +199,11 @@ export class SplitWork {
     if (this.#unknown.size === 0) return cells
     let all = [...cells]
     for (const one of cells) {
-      const parts = this.#parts(one)
-      if (parts === null || !this.#unknown.has(nameOf(one))) continue
+      const whole = this.#parts(one)
+      if (whole === null || !this.#unknown.has(nameOf(one))) continue
       const { path } = one.column
-      if (this.#saidOf(linkPath(path), kindOf(parts)) !== 'apart') continue
+      if (this.#saidOf(linkPath(path), kindOf(whole)) !== 'apart') continue
+      const parts = unlike(whole)
       const taken = new Set(all.map(({ column }) => column.path))
       const group = this.#groupOf(path) ?? []
       const own = group.findIndex((target) => target.path === path)

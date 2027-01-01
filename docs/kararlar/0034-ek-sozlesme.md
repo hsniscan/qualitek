@@ -394,6 +394,9 @@ Tür, alan, süzgeç ve firma adları tanımdan ve veriden gelir; ekran kodunda 
 | Bir hücrede çok kayıt | Ayrı yerlere yaz / Bölme, tek numara say | Write into separate places / Do not split, it is one number |
 | Bir hücrede çok kayıt | Hücredeki numaraların hepsine boş yer yok. Hiçbiri yazılmadı. | There is no empty place for all the numbers in the cell. None was written. |
 | Olmayanlar, firma | Seçtiğiniz taraf "Devam" deyince hemen açılır; yüklemeden vazgeçerseniz kapanır. Açılmayanın satırları yazılmaz. | The party you choose is opened as soon as you continue, and closed if you give the upload up. The rows of one that is not opened are not written. |
+| Olmayanlar, firma | Taraf açılıyor | Opening the party |
+| Olmayanlar, firma | Açıldı, burada değiştirilemez. Yüklemeden vazgeçerseniz kapanır. | Opened, it cannot be changed here. It is closed if you give the upload up. |
+| Zaten var, kayıt değişmiş | Siz cevapladıktan sonra {n} kaydın numarası değişti, o satırların cevabı geri alındı. Yeniden cevaplayın; artık benzeri olmayan satır yeni sayıldı. | The number of {n} records changed after you answered, so the answers for those rows were taken back. Answer again; a row with nothing like it any more counts as new. |
 | Geri alma, firma | {n} taraf açık kaldı: taraf kapatma yetkiniz yok. | {n} parties stay open: you may not close parties. |
 | Yerine geçen sütun | Dosyada {alan} yok; {öteki alan} onun yerine yazılacak. | The file has no {alan}; {öteki alan} will be used instead. |
 | Yerine geçen, kaydı var | Programda {öteki alan} ile aynı numaralı {alan} var: {numaralar}. {n} yeni satır ona bağlansın mı? | The program has a {alan} with the same number as the {öteki alan}: {numaralar}. Link {n} new rows to it? |

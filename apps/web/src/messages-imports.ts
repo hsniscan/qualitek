@@ -138,6 +138,8 @@ export const importsTr = {
   import_company_pick: 'Türünü seçin…',
   import_company_ask: 'Aynı mı, ayrı mı?',
   import_company_open: '{kind} olarak aç',
+  import_company_opening: 'Taraf açılıyor',
+  import_company_opened: 'Açıldı, burada değiştirilemez. Yüklemeden vazgeçerseniz kapanır.',
   import_split_ask:
     '{n} hücrede birden çok {name} var. Örnek: {example}. Ayrı yerlere yazılsın mı?',
   import_split_apart: 'Ayrı yerlere yaz',
@@ -177,6 +179,8 @@ export const importsTr = {
   import_already_ask: 'Ne yapılsın?',
   import_already_of: '{number}: ne yapılsın?',
   import_already_as: 'Programdakine yaz: {number}',
+  import_already_moved:
+    'Siz cevapladıktan sonra {n} kaydın numarası değişti, o satırların cevabı geri alındı. Yeniden cevaplayın; artık benzeri olmayan satır yeni sayıldı.',
   import_already_apart: 'Ayrı kayıt',
   import_already_leave: 'Yazma',
   import_already_same: 'Aynı {other} içinde aynı numara var: {number}',
@@ -456,6 +460,9 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_company_pick: 'Choose its kind…',
   import_company_ask: 'The same or another one?',
   import_company_open: 'Open as {kind}',
+  import_company_opening: 'Opening the party',
+  import_company_opened:
+    'Opened, it cannot be changed here. It is closed if you give the upload up.',
   import_split_ask:
     '{n} cells hold more than one {name}. Example: {example}. Write them into separate places?',
   import_split_apart: 'Write into separate places',
@@ -497,6 +504,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_already_ask: 'What to do?',
   import_already_of: '{number}: what to do?',
   import_already_as: 'Write to that one: {number}',
+  import_already_moved:
+    'The number of {n} records changed after you answered, so the answers for those rows were taken back. Answer again; a row with nothing like it any more counts as new.',
   import_already_apart: 'Separate record',
   import_already_leave: 'Do not write',
   import_already_same: 'The same number is already in this {other}: {number}',

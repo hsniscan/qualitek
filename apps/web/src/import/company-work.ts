@@ -40,6 +40,8 @@ export interface CompanyView {
   /** Written almost like it. */
   readonly similar: readonly Pick<Party, 'id' | 'name'>[]
   readonly code: ErrorCode | null
+  /** It is open already: what was said of it cannot be taken back here any more. */
+  readonly isOpened: boolean
 }
 export interface CompaniesView {
   readonly count: number
@@ -169,15 +171,15 @@ export class CompanyWork {
     return {
       ...{ count: live.length, canOpen: this.#parties != null },
       shown: live.slice(0, SHOWN).map((item) => {
-        const { id, text, rows, said, code } = item
+        const { id, text, rows, said, code, opened } = item
         const similar = this.#similar(item).map(({ id: other, name }) => ({ id: other, name }))
-        return { id, text, rows, said, code, similar }
+        return { id, text, rows, said, code, similar, isOpened: opened !== null }
       }),
     }
   }
   say(id: string, said: CompanySaid | null): void {
     const item = this.#live().find((one) => one.id === id)
-    if (item !== undefined && this.#parties != null)
+    if (item?.opened === null && this.#parties != null)
       Object.assign(item, { said, code: null, isKnown: false })
   }
 

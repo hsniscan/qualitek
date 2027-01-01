@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { CompareAnswer } from '../api/imports-schema.ts'
 import { AlreadyWork } from './already-work.ts'
 import type { Answer } from './groups.ts'
 
@@ -44,6 +45,7 @@ describe('what is asked together', () => {
     expect(work.view()).toEqual({
       together: { count: 1, said: null },
       alone: { count: 8, open: 8 },
+      moved: 0,
     })
   })
 
@@ -107,6 +109,35 @@ describe('compared once more', () => {
     expect(work.list('alone', 0, 9)).toMatchObject([{ index: 2, said: null }])
     work.forget()
     expect(work.hear(0, row(like('a')))).toBe(false)
+  })
+})
+
+describe('a record that somebody has moved since it was asked about (212)', () => {
+  const found = (id: string, key: string): CompareAnswer => ({
+    ...{ row: 1, links: {}, texts: {}, many: [], kept: [], doubts: [], party: null },
+    ...{ is: 'same', id, key, version: 2 },
+  })
+  it('takes the answer back, asks again and says so until the row is answered', () => {
+    const work = workOn([row(like('a')), row(like('b'))])
+    work.sayTogether(true)
+    expect(work.hear(0, found('a', 'No a'))).toBe(false)
+    expect(work.hear(1, found('b', 'No other'))).toBe(true)
+    expect([work.asFor(0), work.asFor(1)]).toEqual(['a', null])
+    expect(work.hear(1, row(like('b', { key: 'No other' })))).toBe(false)
+    work.settled([[0, 'a']])
+    expect(work.view()).toMatchObject({ together: { count: 2, said: null }, moved: 1 })
+    expect(work.say(1, { as: 'b' }).again).toEqual([1])
+    expect(work.hear(1, found('b', 'No other'))).toBe(false)
+    expect(work.view().moved).toBe(0)
+  })
+  it('does not say an old answer again for another number', () => {
+    const work = workOn([row(like('a'))])
+    work.say(0, { as: 'a' })
+    work.restart()
+    expect(work.hear(0, row(like('a', { key: 'No other' })))).toBe(false)
+    work.settled([])
+    expect(work.list('together', 0, 1)).toMatchObject([{ said: null }])
+    expect(work.view().moved).toBe(1)
   })
 })
 

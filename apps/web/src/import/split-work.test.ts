@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SplitWork, partsOf, type SplitCell } from './split-work.ts'
+import { SplitWork, partsOf, saysSeveral, type SplitCell } from './split-work.ts'
 import type { ImportTarget } from './targets.ts'
 
 const place = (slot: number, group: string): ImportTarget =>
@@ -85,6 +85,24 @@ describe('a cell that names several records (X27)', () => {
       ['0', 'A'],
       ['2', '014'],
     ])
+  })
+  it('goes to one place where it says the same number twice', () => {
+    expect(split([cell(0, 'K-14 / k-14')]).now()).toEqual([['0', 'K-14']])
+    expect(split([cell(0, 'K-14 / K-14 / K-27')]).now()).toEqual([
+      ['0', 'K-14'],
+      ['2', 'K-27'],
+    ])
+  })
+  it('is one number at first where a later part is not written like the first', () => {
+    for (const text of ['K-14/15', 'K-14 / 15 / 16', '14/K-15']) {
+      const { work, now } = split([cell(0, text)])
+      expect(work.view()).toMatchObject([{ said: 'whole' }])
+      expect(now()).toEqual([['0', text]])
+      // It is still not opened as a number without a look at it.
+      expect(saysSeveral('keepers[0]', text)).toBe(true)
+    }
+    for (const text of ['K-14 / M-27', '014 / 027', 'K-14 / k15'])
+      expect(split([cell(0, text)]).work.view()).toMatchObject([{ said: 'apart' }])
   })
   it('is kept for the next file once the person has gone on', () => {
     const { work } = split([cell(0, 'K-1 / K-2')])

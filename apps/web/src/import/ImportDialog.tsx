@@ -191,8 +191,10 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     dialogRef.current?.querySelector<HTMLElement>('.import-questions input')?.focus()
   }, [hasQuestions])
   const isUnderWay = UNDER_WAY.has(phase)
+  const { isOpening } = state
+  const asksToLeave = isUnderWay || isOpening || state.isCompanyLeft
   useEffect(() => {
-    if (!isUnderWay) return undefined
+    if (!asksToLeave) return undefined
     const ask = (event: BeforeUnloadEvent): void => {
       event.preventDefault()
     }
@@ -200,7 +202,11 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     return () => {
       window.removeEventListener('beforeunload', ask)
     }
-  }, [isUnderWay])
+  }, [asksToLeave])
+  // The button that was pressed is closed.
+  useEffect(() => {
+    if (isOpening) titleRef.current?.focus()
+  }, [isOpening])
 
   const close = (): void => {
     onClose((run?.lastPart ?? 0) > 0)
@@ -250,8 +256,8 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     ...{ t, locale, session, state, targets, nameOf, askNames, table: setup.table },
     standIn: setup.entry.standIn ?? {},
   }
-  const secondary = (label: MessageKey, onClick: () => void): ReactElement => (
-    <button type="button" className="button-secondary" onClick={onClick}>
+  const secondary = (label: MessageKey, onClick: () => void, isClosed = false): ReactElement => (
+    <button type="button" className="button-secondary" disabled={isClosed} onClick={onClick}>
       {t(label)}
     </button>
   )
@@ -299,12 +305,20 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
       case 'opens':
         return (
           <>
-            {secondary('import_back', () => {
-              void session.toQuestions()
-            })}
-            {primary(t('import_opens_go'), () => {
-              void openAndGoOn()
-            })}
+            {secondary(
+              'import_back',
+              () => {
+                void session.toQuestions()
+              },
+              isOpening,
+            )}
+            {primary(
+              t('import_opens_go'),
+              () => {
+                void openAndGoOn()
+              },
+              isOpening,
+            )}
           </>
         )
       case 'compared': {
@@ -464,21 +478,30 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
           </>
         ) : null}
         {phase === 'opens' && state.opens !== null ? (
-          <OpenStep
-            {...{ t, locale, session, nameOf, askCompanies, opens: state.opens }}
-            companyName={labelText(
-              targets.find(({ rule, isOwner }) => rule.type === 'party' && isOwner)?.ownName ??
-                targets.find(({ rule }) => rule.type === 'party')?.ownName ??
-                {},
-              locale,
-              '',
-            )}
-            linkName={(path) => {
-              const link = setup.entry.open?.links.find((one) => one.path === path)
-              return link === undefined ? nameOf(`${path}[0]`) : labelText(link.label, locale, path)
-            }}
-            isPressed={isOpensPressed}
-          />
+          <>
+            {isOpening ? (
+              <ProgressLine text={t('import_company_opening')} done={0} total={null} />
+            ) : null}
+            <fieldset className="import-closing" disabled={isOpening}>
+              <OpenStep
+                {...{ t, locale, session, nameOf, askCompanies, opens: state.opens }}
+                companyName={labelText(
+                  targets.find(({ rule, isOwner }) => rule.type === 'party' && isOwner)?.ownName ??
+                    targets.find(({ rule }) => rule.type === 'party')?.ownName ??
+                    {},
+                  locale,
+                  '',
+                )}
+                linkName={(path) => {
+                  const link = setup.entry.open?.links.find((one) => one.path === path)
+                  return link === undefined
+                    ? nameOf(`${path}[0]`)
+                    : labelText(link.label, locale, path)
+                }}
+                isPressed={isOpensPressed}
+              />
+            </fieldset>
+          </>
         ) : null}
         {phase === 'compared' && compared !== null ? (
           <ComparedStep {...{ ...list, compared, onAnswered }} />

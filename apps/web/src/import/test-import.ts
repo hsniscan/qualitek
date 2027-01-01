@@ -218,12 +218,15 @@ export function fakeServer({
   codes = {},
   refusesThing = () => null,
   mayRenumber = true,
+  tellsSince = true,
   mayOpenCompanies = true,
   partiesLeft = 0,
 }: {
   /** Whether the person may write the parts of the number of a record that is there. */
   mayRenumber?: boolean
   mayOpenCompanies?: boolean
+  /** False, as the real one in a new upload: it does not say which cells somebody has changed since. */
+  tellsSince?: boolean
   partiesLeft?: number
   trouble?: (what: string, part: number) => Trouble | null
   most?: number
@@ -277,6 +280,16 @@ export function fakeServer({
     [data.forest, ...(data.grove === undefined ? [] : [data.grove]), data.tree]
       .map((part) => String(part).toLowerCase())
       .join(' ')
+  const titleOf = (id: unknown, opened: ReadonlyMap<string, string> = new Map()): string => {
+    const own = Object.entries(FORESTS).find(([, one]) => one === id)?.[0]
+    return (own ?? things.get(String(id))?.title ?? opened.get(String(id)) ?? '').toLowerCase()
+  }
+  /** As the real one tells it, wherever it tells of a record: one and the same text until somebody changes it. */
+  const keyOf = ({ data }: Tree): string =>
+    [
+      ...[titleOf(data.forest), ...(data.grove === undefined ? [] : [titleOf(data.grove)])],
+      String(data.tree),
+    ].join(' / ')
   const typeOf = (path: string): string | undefined => TYPES[path.replace(/\[\d\]$/u, '')]
   const thingCalled = (
     type: string,
@@ -337,26 +350,22 @@ export function fakeServer({
     const base = { row: row.row, links, texts: lost, many, kept: [], doubts: [] }
     if (lost.forest !== undefined || lost.grove !== undefined)
       return { ...base, texts: {}, is: 'refused', code: 'key_text', fields: [] }
-    const titleOf = (id: unknown): string => {
-      const own = Object.entries(FORESTS).find(([, one]) => one === id)?.[0]
-      return (own ?? things.get(String(id))?.title ?? opened.get(String(id)) ?? '').toLowerCase()
-    }
     /** It only has the number of its region where the forest is. */
     const isLent = ({ forest, region }: Record<string, unknown>): boolean =>
-      region !== undefined && titleOf(forest) === titleOf(region)
+      region !== undefined && titleOf(forest, opened) === titleOf(region, opened)
     const number = numberOf({ data: values })
     const former = [...trees.values()].find((one) => one.former?.includes(number))
     const tree =
       typeof row.as === 'string'
         ? trees.get(row.as)
         : ([...trees.values()].find((one) => numberOf(one) === number) ?? former)
-    const similar = [...trees.values()].flatMap(({ id, data }) => {
+    const similar = [...trees.values()].flatMap((one) => {
+      const { id, data } = one
       const isBeside = data.region !== undefined && data.region === values.region
       const isSame = plainly(String(data.tree)) === plainly(String(values.tree))
       if (!isBeside || !isSame || !(isLent(values) || isLent(data))) return []
       const stoodIn = data.tree === values.tree && isLent(data)
-      const key = [titleOf(data.forest), String(data.tree)].join(' / ')
-      return [{ id, key, why: 'stand_in' as const, stoodIn, canWrite: mayRenumber }]
+      return [{ id, key: keyOf(one), why: 'stand_in' as const, stoodIn, canWrite: mayRenumber }]
     })
     if (tree === undefined) {
       const isUnowned = company === null && !row.cells.owner
@@ -374,7 +383,7 @@ export function fakeServer({
       }
     }
     const party = (tree.data.owner as string | undefined) ?? company
-    const found = { ...base, id: tree.id, version: tree.version, key: numberOf(tree), party }
+    const found = { ...base, id: tree.id, version: tree.version, key: keyOf(tree), party }
     const changed = Object.entries(values).flatMap(([path, value]) => {
       const now = tree.data[path]
       if ((path === 'tree' && row.as == null) || now === value) return []
@@ -382,7 +391,7 @@ export function fakeServer({
       return {
         ...{ path, now: now === undefined ? null : { value: now as never } },
         ...{ next: { value: value as never }, wasEmpty: now === undefined },
-        ...{ changedSince: tree.by === 'other', approval: null },
+        ...{ changedSince: tellsSince && tree.by === 'other', approval: null },
       }
     })
     if (changed.length === 0) return { ...found, is: 'same' }

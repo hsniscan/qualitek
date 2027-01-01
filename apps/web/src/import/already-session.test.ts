@@ -231,6 +231,64 @@ describe('first without it, then with it', () => {
   })
 })
 
+describe('a record that somebody changes while it is asked about', () => {
+  const first: Rows = [BARE, ['R-9', 'T1', 'Oak', 1], ['R-9', 'T2', 'Oak', 2]]
+  const second: Rows = [WHOLE, ['R-9', 'F-1', 'T1', 'Oak', 1], ['R-9', 'F-1', 'T2', 'Oak', 3]]
+  const idOf = (server: FakeServer, tree: string): string =>
+    [...server.trees.values()].find(({ data }) => data.tree === tree)?.id ?? ''
+
+  it.each(['together', 'alone'])(
+    'keeps the forest they gave it: two forests are two trees (212), said %s',
+    async (how) => {
+      const server = next(await uploaded(first), { tellsSince: false })
+      const session = await start(second, server)
+      const id = idOf(server, 'T1')
+      server.change(id, { forest: 'forest-2' })
+      if (how === 'together') await session.sayAllAlready(true)
+      else await session.sayAlready(0, { as: id })
+      expect(session.state().compared).toMatchObject({
+        already: { together: { count: 1 }, alone: { count: 0 }, moved: 1 },
+        groups: { new: { count: 1 } },
+      })
+      await session.write()
+      expect(session.state().phase).toBe('done')
+      expect(server.trees.get(id)?.data.forest).toBe('forest-2')
+      expect(server.trees.size).toBe(3)
+    },
+  )
+
+  it('asks again where it may still be that one, and writes nothing unanswered', async () => {
+    const server = next(await uploaded([WHOLE, ['R-9', 'F-1', 'T1', 'Oak', 1]]), {
+      tellsSince: false,
+    })
+    const id = idOf(server, 'T1')
+    const session = await through(await start([BARE, ['R-9', 'T1', 'Oak', 5]], server))
+    server.change(id, { forest: 'forest-2' })
+    await session.sayAlready(0, { as: id })
+    expect(session.state().compared).toMatchObject({
+      already: { alone: { count: 1, open: 1 }, moved: 1 },
+      toWrite: 0,
+    })
+    expect(await alone(session)).toMatchObject([{ said: null, similar: [{ key: 'f-2 / T1' }] }])
+    await session.sayAlready(0, { as: id })
+    expect(session.state().compared).toMatchObject({ already: { moved: 0 }, toWrite: 1 })
+  })
+
+  it('is refused by its version where that happens after the answer', async () => {
+    const server = next(await uploaded(first), { tellsSince: false })
+    const session = await start(second, server)
+    await session.sayAllAlready(true)
+    const id = idOf(server, 'T1')
+    server.change(id, { forest: 'forest-2' })
+    await session.write()
+    expect(session.state()).toMatchObject({
+      phase: 'done',
+      written: { refused: [{ code: 'version_conflict' }] },
+    })
+    expect(server.trees.get(id)?.data.forest).toBe('forest-2')
+  })
+})
+
 describe('first with it, then without it', () => {
   it('is asked one by one, keeps the real one, and opens nothing for rows that are there', async () => {
     const server = next(await uploaded([WHOLE, ['R-9', 'F-1', 'T1', 'Oak', 1]]))
