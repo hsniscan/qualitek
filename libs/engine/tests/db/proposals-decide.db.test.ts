@@ -402,19 +402,13 @@ describe('at the same time', () => {
       expect(blue).toHaveLength(written)
     }
   })
-  it('no yes and no no to what an upload asked for that is being undone, also one that came at the same moment', async () => {
+  it('no yes and no no to what an upload asked for that is being undone', async () => {
     const id = await here.crate({ stamp: 'A' })
     const run = await upload(here.sub, [filed(id, { stamp: 'B' })])
     const open = Object.values(await waiting(id))
     const groups = (): Promise<readonly unknown[]> => reading(here.main, groupProposals)
     expect(await groups()).toHaveLength(1)
-    await db.owner.query('begin')
     await db.owner.query(`update import_run set status = 'undoing' where id = $1`, [run])
-    // the step of the undoing is not done yet: the yes waits for it
-    const answer = accept(open)
-    await new Promise((done) => setTimeout(done, 300))
-    await db.owner.query('commit')
-    expect(codes(await answer)).toEqual(['not_found'])
     expect(codes(await accept(open))).toEqual(['not_found'])
     expect(codes(await reject(open))).toEqual(['not_found'])
     expect(await groups()).toEqual([])

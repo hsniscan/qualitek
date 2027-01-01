@@ -3,7 +3,7 @@
  * of records: the value is taken from what was asked for and never from the request, part by part in one operation that is
  * undone as a whole. A no changes no record, so there is no operation.
  *
- * Locks, as everywhere: the uploads, the operation, the records, and last of all what waits. What was read before is read once more
+ * Locks, as everywhere: the operation, the records, and last of all what waits. What was read before is read once more
  * after them, and the request begins again if it is no longer so.
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
@@ -14,7 +14,6 @@ import type { Condition } from '../../access/sql-parts.ts'
 import { inProject } from '../../access/sql-parts.ts'
 import { undoneChains } from '../import/undone-binds.ts'
 import type { Clock } from '../model/clock.ts'
-import { IMPORT_LIMITS } from '../model/import-limits.ts'
 import { sameValue } from '../model/values.ts'
 import { MOST_BOUND } from '../read/bind-check.ts'
 import type { Misfit } from '../write/fill-turns.ts'
@@ -151,28 +150,10 @@ async function pending(
 const ofIds = (ids: readonly string[]): Condition => sql<boolean>`v.id = any (${ids}::uuid[])`
 
 /**
- * From the first step of undoing an upload on nobody says yes to what it asked for (stillAsked), though it is closed part
- * by part: the step keeps the upload, and so does a yes, which reads only then whether it is being undone. Shared: two
- * people who decide do not wait for each other.
+ * After the locks: one that was decided meanwhile, whose upload is being undone by now (stillAsked), or that is no longer
+ * the person's to decide, begins the request again. The upload itself is not locked: a yes would keep its other parts
+ * waiting. Of a step of the undoing that is not done yet the yes simply came first.
  */
-async function keepUploads(
-  tx: ScopedDb,
-  { at }: RecordWriter,
-  ids: readonly string[],
-  waitMs: number,
-): Promise<void> {
-  await restarting(async () => {
-    await sql`select pg_catalog.set_config('lock_timeout', ${String(waitMs)}, true)`.execute(tx)
-    await sql`
-      select 1 from import_run i
-       where ${inProject('i', at)} and i.id in (
-         select v.run_id from value_proposal v where ${inProject('v', at)} and ${ofIds(ids)})
-       order by i.id for share`.execute(tx)
-    await sql`set local lock_timeout to default`.execute(tx)
-  })
-}
-
-/** After the locks: one that was decided meanwhile, or is no longer the person's to decide, begins the request again. */
 async function stillOpen(
   tx: ScopedDb,
   writer: RecordWriter,
@@ -371,7 +352,6 @@ export async function acceptProposals(
   if (person !== writer.userId) return { outcome: 'person_changed' }
   const { type } = grant
   const sourceRef = `${YESES}${type}`
-  await keepUploads(tx, writer, ids, IMPORT_LIMITS.undoWaitMs)
   const { timeZone, done } = await claimRequest(tx, writer, requestId)
   if (done !== null && (done.kind !== 'bulk_edit' || done.sourceRef !== sourceRef))
     return { outcome: 'request_taken' }

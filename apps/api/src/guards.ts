@@ -52,7 +52,8 @@ const IMPORT_ASK_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/import\/(?:com
 const MAPPING_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/import\/mappings\/[^/]+$/
 const RECORD_PATH = /^\/api\/projects\/[^/]+\/records\//
 const RECORD_SEARCH_PATH = /^\/api\/projects\/[^/]+\/record-search$/
-const RECORD_BATCH_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/(?:batch|texts\/bind)$/
+const RECORD_BATCH_PATH =
+  /^\/api\/projects\/[^/]+\/records\/[^/]+\/(?:batch|texts\/bind|proposals\/(?:accept|reject))$/
 const RECORD_OPTIONS_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/options$/
 const ARRANGEMENT_PATH = /^\/api\/projects\/[^/]+\/views\/[^/]+\/arrangement$/
 const CARD_LAYOUT_PATH = /^\/api\/projects\/[^/]+\/cards\/[^/]+\/layout$/
