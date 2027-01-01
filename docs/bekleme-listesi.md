@@ -304,3 +304,5 @@
 | Yüklemede taraf listesi okunamazsa "Yeniden dene" yok, pencere kapatılıp dosya yeniden seçilir; `sheet-work.ts` `settle` içindeki `#before` döngüsünü hiçbir test korumuyor | 8-7b denetimi, 1 Ocak 2027 (karar 0034 §3) |
 | NDT kuralı yüklemesi: yazım hatası büyük numara (`NDT-99999999`) sayacı kalıcı sıçratır, program oradan sürer; karşılaştırmada uyarı yok | 8-7 tasarım denetimi, 1 Ocak 2027 (karar 0034 §3) |
 | Numaranın kalıbı (`pattern`) sonradan değişirse, yeni kalıba uyan eski numaralar sayaca sayılmamıştır: sayaç onlara gelince türde kayıt açılamaz | 8-7e, 1 Ocak 2027 (karar 0019 §2, 0034 §3) |
+| NDT kuralı yüklemesi: sayacın okuduğu sınırı (dokuz hane) aşan numara reddedilmiyor; `NDT-999999999` ile ardından on haneli yakın bir numara yüklenirse tür kilitlenir. İki ayrı büyük yazım hatası ister | 8-7e denetimi, 1 Ocak 2027 (karar 0034 §3) |
+| NDT kuralı yüklemesi: aynı dosyadaki `NDT-5`, `NDT-05` ve `NDT-005` sorulmadan üç kayıt olur; `import/write.ts` içindeki `type === brought.type` koşulunu hiçbir test korumuyor | 8-7e denetimi, 1 Ocak 2027 (karar 0034 §3) |
