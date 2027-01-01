@@ -275,3 +275,4 @@
 | Yükleme yarıda durursa (`stopped`) "Yazılan, kırmızı duran hücreler" gönderilmemiş satırları da sayar | 8-1g düzeltmesi, 1 Ocak 2027: koddan okundu, denenmedi |
 | Kartta ve telefonda kırmızı yazı doğrudan boşaltılamaz: boş kapanan kutu artık bir şey göndermez, Delete yalnız tabloda vardır. Gerekirse kutuya "Boşalt" düğmesi | 8-1g düzeltmesi, 1 Ocak 2027 (karar 0034 §4a) |
 | Yükleme: seçenek yazımının cevabı liste başınadır, sütun başına verilemez ve dosyada olmayan sütunlara da saklanır; aynı listeyi kullanan iki sütunda "R" ayrı seçenek olacaksa ayrılamaz | 8 yazım sorusu denetimi, 1 Ocak 2027 (karar 0034 §6) |
+| Firma kapatma, tablosunda, grubunda ya da bağında firma alanı olan türde yavaş: 60.000 kayıtta 3,2 sn (sınır 5 sn). Hazır paketlerde böyle alan yok | Göç 0047 denetimi, 1 Ocak 2027 (karar 0034 §4) |

@@ -146,10 +146,12 @@ begin
   v_records := array(
     select rc.id from public.record as rc
      where rc.id = any (p_record_ids) and rc.project_id = v_project and rc.deleted_at is null
-       and exists (select 1 from public.record_change as c
-                    where c.record_id = rc.id and c.operation_id = p_operation_id
-                      and c.project_id = v_project and c.created_at = pg_catalog.now()
-                      and (v_kind = 'revert' or (c.path = '@deleted' and c.new_value = 'false'))));
+       -- Read once: asked for each record, the changes of an operation on 10,000 records took 20 seconds.
+       and rc.id = any (array(
+             select c.record_id from public.record_change as c
+              where c.operation_id = p_operation_id and c.project_id = v_project
+                and c.created_at = pg_catalog.now()
+                and (v_kind = 'revert' or (c.path = '@deleted' and c.new_value = 'false')))));
   -- Planned for these records: a plan for any would read all of the project.
   set local plan_cache_mode = force_custom_plan;
   v_ids := public.app_parties_named(v_project, v_ids, v_records);
