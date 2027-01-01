@@ -386,7 +386,7 @@
 
 .grid-row.is-in-card,
 .is-in-card > .grid-frozen,
-.grid-row.is-in-card .grid-cell.is-locked {
+.grid-row.is-in-card .grid-cell.is-locked:not(.is-misfit, .is-doubtful) {
   background-color: var(--color-selected);
 }
 

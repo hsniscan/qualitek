@@ -569,7 +569,10 @@ function Many({ one, ...props }: AskingProps & { readonly one: ManyAsked }): Rea
   const companies = useNamesOf(askNames, targets, owner, isNamed ? [] : [company.id])
   const companyName = company === null ? null : (company.text ?? companies?.get(company.id) ?? '…')
   const hasNone = names?.size === 0
-  const open = chosen === null ? 'import_many_help' : 'import_answered'
+  // Whose a new record is has to be known before it is written.
+  const isParty = targets.some((one) => one.path === path && one.rule.type === 'party')
+  const unanswered = isParty ? 'import_many_help_party' : 'import_many_help'
+  const open = chosen === null ? unanswered : 'import_answered'
   const help = hasNone ? 'import_many_names' : open
   const shown = names?.has(id) === true ? id : ''
   return (

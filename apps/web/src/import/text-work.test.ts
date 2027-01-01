@@ -16,8 +16,10 @@ interface Row {
 }
 const rowsIn = (text: string | undefined): readonly Row[] =>
   (JSON.parse(text ?? '{"rows":[]}') as { rows: Row[] }).rows
-async function workOn(...rows: readonly (readonly CellValue[])[]): Promise<SheetWork> {
-  const work = new SheetWork(bookOf([[...HEADINGS, 'Keeper 1'], ...rows]))
+const workOn = (...rows: readonly (readonly CellValue[])[]): Promise<SheetWork> =>
+  workOf('Keeper 1', rows)
+async function workOf(last: string, rows: readonly (readonly CellValue[])[]): Promise<SheetWork> {
+  const work = new SheetWork(bookOf([[...HEADINGS, last], ...rows]))
   await work.openFile(FILE, SETUP)
   await work.readSheet(0)
   work.startCompare()
@@ -127,6 +129,27 @@ describe('a cell that does not fit its column', () => {
     expect(work.view()).toMatchObject({ red: 0, left: 1 })
   })
 
+  it('of a row that was refused is not among those that were written', async () => {
+    const work = await workOn(
+      ['F-1', 'T1', 'soon', 3, 'Oak', null],
+      ['F-1', 'T2', 'later', 3, 'Oak', null],
+    )
+    asked(work)
+    const texts = (planted: string): object => ({ texts: { planted } })
+    work.compared([isNew(2, texts('soon')), isNew(3, texts('later'))])
+    expect(work.settle()).toMatchObject({ red: 2 })
+    sent(work)
+    const refused = [{ id: 'x', row: 2, code: 'version_conflict', fields: [] }]
+    const answer = { ...{ written: ['y'], unchanged: [], kept: [], proposed: 0 }, replayed: false }
+    work.chunkWritten({ ...answer, part: 1, refused } as unknown as Parameters<
+      typeof work.chunkWritten
+    >[0])
+    expect(work.view()).toMatchObject({ red: 1 })
+    expect(work.redCells(0, 9)).toMatchObject([{ row: 3, text: 'later' }])
+    // Sent once more it has its text.
+    expect(sent(work)[0]?.texts).toEqual({ planted: 'soon' })
+  })
+
   it('that names several records is written as a text in a new one where nobody chooses', async () => {
     const work = await workOn(['F-1', 'T1', null, 3, 'Oak', 'Ann'])
     asked(work)
@@ -135,9 +158,69 @@ describe('a cell that does not fit its column', () => {
     expect(sent(work)[0]?.texts).toEqual({ 'keepers[0]': 'Ann' })
   })
 
+  it('that a new record cannot hold as a text is listed as not written', async () => {
+    const work = await workOf('North, Report no', [['F-1', 'T1', null, 3, 'Oak', 'R-1']])
+    asked(work)
+    work.compared([isNew(2, { texts: { 'north.report': 'R-1' } })])
+    expect(work.settle()).toMatchObject({ toWrite: 1, red: 0, left: 1 })
+    expect(work.leftCells(0, 5)).toMatchObject([{ path: 'north.report', code: 'unfit' }])
+  })
+
   it('is never a part of the number: nothing of that row is written', async () => {
     const work = await workOn(['F-1', error, null, 3, 'Oak', null])
     expect(asked(work)).toEqual([])
     expect(work.settle()).toMatchObject({ red: 0, groups: { refused: { count: 1 } } })
+  })
+})
+
+// Whose a record is says who sees it: where that is not known for certain nothing of a new record is written (§4).
+describe('whose a new record is', () => {
+  it('cannot be read: the row is not asked about and not written', async () => {
+    const work = await workOf('Owner', [['F-1', 'T1', null, 3, 'Oak', error]])
+    expect(asked(work)).toEqual([])
+    const refusals = [{ code: 'party_unknown', fields: [{ path: 'owner' }], count: 1 }]
+    expect(work.settle()).toMatchObject({ toWrite: 0, red: 0, refusals })
+  })
+
+  it('is never written as a text', async () => {
+    const work = await workOf('Owner', [['F-1', 'T1', null, 3, 'Oak', 'Nobody Co']])
+    asked(work)
+    work.compared([isNew(2, { texts: { owner: 'Nobody Co' } })])
+    expect(work.settle()).toMatchObject({ red: 0, left: 1 })
+    expect(sent(work)[0]).not.toHaveProperty('texts')
+  })
+
+  it('fits several companies: the row is written only when somebody says which', async () => {
+    const work = await workOf('Owner', [
+      ['F-1', 'T1', null, 3, 'Oak', 'North'],
+      ['F-1', 'T2', null, 3, 'Oak', null],
+    ])
+    asked(work)
+    const many = [{ path: 'owner', text: 'North', ids: ['n1', 'n2'] }]
+    work.compared([isNew(2, { party: null, many }), isNew(3, { party: null })])
+    const view = work.settle()
+    const refusals = [{ code: 'party_many', fields: [{ path: 'owner' }], count: 1 }]
+    expect(view).toMatchObject({ toWrite: 1, red: 0, refusals })
+    expect(view.many).toMatchObject([{ path: 'owner', text: 'North', count: 1, chosen: null }])
+    expect(sent(work).map(({ row }) => row)).toEqual([3])
+    work.choose(view.many[0]?.key ?? '', 'n2')
+    expect(asked(work)[0]?.cells['owner']).toEqual({ value: 'n2' })
+    work.compared([isNew(2, { party: 'n2', links: { forest: 'f', owner: 'n2' } })])
+    expect(work.settle()).toMatchObject({ toWrite: 2, refusals: [] })
+    expect(sent(work)[0]?.values).toMatchObject({ owner: 'n2' })
+  })
+
+  it('stays as it is in a record that is there: the rest of the row is written', async () => {
+    const work = await workOf('Owner', [['F-1', 'T1', null, 3, 'Oak', 'North']])
+    asked(work)
+    const more = { wasEmpty: true, changedSince: false, approval: null, now: null }
+    work.compared([
+      isThere(2, {
+        ...{ is: 'differs', many: [{ path: 'owner', text: 'North', ids: ['n1', 'n2'] }] },
+        cells: [{ ...more, path: 'height', next: { value: 3 } }],
+      }),
+    ])
+    expect(work.settle()).toMatchObject({ toWrite: 1, left: 1 })
+    expect(work.leftCells(0, 5)).toMatchObject([{ path: 'owner', code: 'many' }])
   })
 })

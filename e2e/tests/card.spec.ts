@@ -352,7 +352,8 @@ test('its address leads there in another session, and tells nothing to who may n
         said.push(await anyCard(other.page).innerText())
         // The table is read once: a record that is not there does not have it read again and again.
         expect(asked(/GET .*\/views\/weld_log_grid$/)).toBe(1)
-        expect(asked(/GET .*\/records\/weld\/[^/]+$/)).toBe(1)
+        // What an upload has left is asked of the table, and is no record.
+        expect(asked(/GET .*\/records\/weld\/(?!texts$)[^/]+$/)).toBe(1)
       }
       expect(new Set(said).size).toBe(1)
       expect(said[0]).not.toMatch(/ISO|SP-|W\d|Taşeron/)

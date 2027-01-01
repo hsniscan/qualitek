@@ -240,7 +240,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
     },
   })
   const written = useWrittenByRules(desk, projectId)
-  const { left, readAgain } = useLeftovers(
+  const { left, hasFailed, readAgain } = useLeftovers(
     reader.leftovers,
     added + outdated + written,
     writes?.store,
@@ -349,7 +349,8 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       {bin.window}
       {windows.isLeftOpen ? (
         <LeftPanel
-          {...{ t, locale, view, left }}
+          {...{ t, locale, view, left, hasFailed }}
+          onRetry={readAgain}
           onShow={(group) => {
             showLeft(queryOf(view, group, query.sort))
           }}

@@ -83,6 +83,19 @@ describe('what was written in the card is seen in the table (Y2)', () => {
     expect(seen.slice(0, 2)).not.toContain(read.values['size'])
   })
 
+  it('and what an upload had left there is gone in the table as well', async () => {
+    const one = await held({ size: 'A', day: 'D1' })
+    // Of a column that the card does not write it has nothing to say.
+    const doubts = [{ path: 'note', rule: 'r' }]
+    const read = { ...rowIn(one, 'r2'), texts: { size: 'left', note: 'other' }, doubts }
+    const table = cellsOn(one, VIEW, [column('no'), column('size')])
+    one.write('r2', 'size', 'B', CARD)
+    await one.last().answer()
+    const shown = table.over(read)?.row
+    expect(shown?.values['size']).toBe('B')
+    expect([shown?.texts, shown?.doubts]).toEqual([{ note: 'other' }, doubts])
+  })
+
   it('not a cell that is closed there, nor one that the table does not have', async () => {
     const one = await held({ size: 'A' })
     const { no, sides } = rowIn(one, 'r2').values

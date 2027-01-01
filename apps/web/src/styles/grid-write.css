@@ -3,8 +3,9 @@
 
 /* ---- Cells ---- */
 
-/* This person cannot write it. Colour is not the only sign: the line under the table says so too. */
-.grid-cell.is-locked:not([tabindex='0']) {
+/* This person cannot write it. Colour is not the only sign: the line under the table says so too. A cell that is marked
+   keeps its own colour (grid-marks.css). */
+.grid-cell.is-locked:not([tabindex='0'], .is-misfit, .is-doubtful) {
   background-color: var(--color-subtle);
 }
 

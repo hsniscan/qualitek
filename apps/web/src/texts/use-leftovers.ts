@@ -13,17 +13,26 @@ export function useLeftovers(
   read: () => Promise<Leftovers | null>,
   turn: number,
   store: WriteStore | undefined,
-): { readonly left: Leftovers | null; readonly readAgain: () => void } {
+): {
+  readonly left: Leftovers | null
+  /** It could not be read, and nothing is known of it from before. */
+  readonly hasFailed: boolean
+  readonly readAgain: () => void
+} {
   const [left, setLeft] = useState<Leftovers | null>(null)
+  const [hasFailed, setHasFailed] = useState(false)
   const [again, setAgain] = useState(0)
   const readAgain = useCallback(() => {
+    setHasFailed(false)
     setAgain((times) => times + 1)
   }, [])
   useEffect(() => {
     let isWanted = true
     void read().then((found) => {
       // What is on screen stays while the server does not answer.
-      if (isWanted && found !== null) setLeft(found)
+      if (!isWanted) return
+      if (found !== null) setLeft(found)
+      setHasFailed(found === null)
     })
     return () => {
       isWanted = false
@@ -46,5 +55,5 @@ export function useLeftovers(
       clearTimeout(timer)
     }
   }, [store, isShown, readAgain])
-  return { left, readAgain }
+  return { left, hasFailed: hasFailed && left === null, readAgain }
 }

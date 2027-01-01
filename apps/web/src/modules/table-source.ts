@@ -137,7 +137,10 @@ export function tableReader(options: TableReaderOptions): TableReader {
         start()
         const page = { ...asked, columns, sort, offset, limit }
         const result = await answerOf(
-          () => lists.run(() => records.records(projectId, recordType, page), { isWanted }),
+          () =>
+            lists.run(() => records.records(projectId, recordType, page), {
+              ...{ isWanted, first: true },
+            }),
           isWanted,
         )
         if (!result.ok) return result.error.code === 'service_busy' ? 'busy' : null
@@ -183,16 +186,20 @@ export function tableReader(options: TableReaderOptions): TableReader {
     if (!result.ok) return result.error.code === 'service_busy' ? 'busy' : null
     return { rows: result.data.rows.map(rowOf), hasMore: result.data.hasMore }
   }
+  /**
+   * Beside the lists and after them: the place of the others is that of a cell somebody has opened, and a third place
+   * there is not.
+   */
   const leftovers = async (): Promise<Leftovers | null> => {
     const turn = { isWanted: isOpen }
     const found = await askPatiently(
-      () => others.run(() => records.texts(projectId, recordType), turn),
+      () => lists.run(() => records.texts(projectId, recordType), turn),
       isOpen,
     )
     if (found?.ok !== true || found.data.stamp !== stamp) return null
     const asked = { view: id, filter: { has_doubt: true } }
     const counted = await askPatiently(
-      () => others.run(() => records.recordCount(projectId, recordType, asked), turn),
+      () => lists.run(() => records.recordCount(projectId, recordType, asked), turn),
       isOpen,
     )
     const doubtful = counted?.ok === true ? counted.data.count : null
