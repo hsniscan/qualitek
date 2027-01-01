@@ -278,3 +278,5 @@
 | Kartta ve telefonda kırmızı yazı doğrudan boşaltılamaz: boş kapanan kutu artık bir şey göndermez, Delete yalnız tabloda vardır. Gerekirse kutuya "Boşalt" düğmesi | 8-1g düzeltmesi, 1 Ocak 2027 (karar 0034 §4a) |
 | Yükleme: seçenek yazımının cevabı liste başınadır, sütun başına verilemez ve dosyada olmayan sütunlara da saklanır; aynı listeyi kullanan iki sütunda "R" ayrı seçenek olacaksa ayrılamaz | 8 yazım sorusu denetimi, 1 Ocak 2027 (karar 0034 §6) |
 | Firma kapatma, tablosunda, grubunda ya da bağında firma alanı olan türde yavaş: 60.000 kayıtta 3,2 sn (sınır 5 sn). Hazır paketlerde böyle alan yok | Göç 0047 denetimi, 1 Ocak 2027 (karar 0034 §4) |
+| Geri alınmış yükleme bir kayda ek değerli bağ ya da tablo satırı eklediyse "iz kaldı" sanılır, önceki yüklemenin açtığı kayıt boşuna yerinde kalır (veri gitmez). Hazır paketlerin yükleme eşlemelerinde böyle alan yok | Geri alma denetimi, 1 Ocak 2027 (karar 0034 §2) |
+| Elle bütünüyle kaldırılan tablo satırı ya da bağ ile çöpe atılmış kayıt, geri almada "kaldı" diye listelenir ama başlamadan söylenen sayıya girmez | Geri alma denetimi, 1 Ocak 2027 (karar 0034 §2) |

@@ -23,6 +23,7 @@ import type { Clock } from '../model/clock.ts'
 import { changesOfOperation } from './changes.ts'
 import type { Change, PartOfOperation, Undone } from './changes.ts'
 import { readMembers } from './members.ts'
+import { onlyPlace } from './plan-links.ts'
 import { planRecords } from './plan-records.ts'
 import { planWork } from './plan-work.ts'
 import { readFills } from './read-fills.ts'
@@ -205,7 +206,12 @@ async function untilNow(
       record.id,
       gone.map(({ path, place }) => skip('changed', rolePathOf({ path }), writeChange(place).item)),
     )
-    return { ...record, changes: record.changes.filter((change) => !gone.includes(change)) }
+    // the link that stood there before goes with the one somebody took out: else it would come back to an emptied place
+    const model = writer.models.types.get(record.type)
+    const places = new Set(gone.flatMap((change) => onlyPlace(model, change) ?? []))
+    const isStaying = (change: Change): boolean =>
+      gone.includes(change) || places.has(onlyPlace(model, change) ?? '')
+    return { ...record, changes: record.changes.filter((change) => !isStaying(change)) }
   })
   return { records: left, over }
 }

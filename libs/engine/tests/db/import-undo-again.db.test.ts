@@ -5,6 +5,7 @@ import type { JsonObject } from '@qualitek/definition'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { checkUndoRun, openRun, undoOperation, undoRun, writeChunk } from '../../src/index.ts'
 import type { ImportRow, PartUndone } from '../../src/index.ts'
+import { f } from '../records/made-up.ts'
 import { FILLED_DEFINITION } from '../records/filled-types.ts'
 import { change, role } from '../support.ts'
 import { filledProject } from './filled-world.ts'
@@ -142,6 +143,26 @@ describe('an upload', () => {
     },
   )
 
+  it('leaves a link empty that somebody has emptied, whatever stood there before', async () => {
+    const [a, b, c] = [fresh(1, {}), fresh(2, {}), fresh(3, {})]
+    const weld = fresh(4, { inside: { id: a.id } })
+    await upload([a, b, c, weld])
+    const linked = async (): Promise<number> => {
+      const { rows } = await db.owner.query(
+        'select 1 from record_link where from_id = $1 and deleted_at is null',
+        [weld.id],
+      )
+      return rows.length
+    }
+    const first = await upload([await changing(weld.id, { inside: { id: b.id } })])
+    const second = await upload([await changing(weld.id, { inside: { id: c.id } })])
+    await up.edit(boss, weld.id, { inside: null })
+    await undone(second, ['changed inside'])
+    expect(await linked()).toBe(0)
+    await undone(first, ['changed inside'])
+    expect(await linked()).toBe(0)
+  })
+
   it('leaves a record the other one could not take its own value back from', async () => {
     const [weld, old] = [fresh(1, { words: '1' }), fresh(2, {})]
     await upload([old])
@@ -271,6 +292,44 @@ describe('an upload', () => {
     // who may delete does it
     await undone(other)
     expect(await live()).toEqual([])
+  })
+})
+
+describe('a slot of a link', () => {
+  it('stays empty once somebody has emptied it, and the one beside it goes back', async () => {
+    const slots = { to: 'crate', many: true, slots: true, max: 2 }
+    const db = await openWriteDatabase(
+      change(IMPORT_DEFINITION, {
+        ...{ at: ['record_types', 'crate', 'fields', 'pair'], set: f('link', slots) },
+      }),
+    )
+    try {
+      const at = await db.project()
+      const boss = await db.person(at, ['loader'])
+      const up = uploadsOf(db, at)
+      const send = async (rows: readonly ImportRow[]): Promise<string> => {
+        const run = await up.open(boss)
+        const sent = await up.send(boss, run, 1, rows, { last: true })
+        expect(sent).toMatchObject({ response: { refused: [] } })
+        return run
+      }
+      const [a, b] = [fresh(1, {}), fresh(2, {})]
+      const pair = (x: { id: string } | null, y: { id: string }): JsonObject => ({
+        pair: { set: [x, y].map((one, slot) => ({ slot, id: one?.id ?? null })) },
+      })
+      const weld = fresh(3, pair(a, a))
+      await send([a, b, weld])
+      const run = await send([next(weld.id, 1, pair(b, b))])
+      expect(await up.edit(boss, weld.id, pair(null, b))).toMatchObject({ outcome: 'written' })
+      expect(stayedIn(await up.undoAll(boss, run))).toEqual(['changed pair'])
+      const { rows } = await db.owner.query(
+        `select position, to_id as "to" from record_link where from_id = $1 and deleted_at is null`,
+        [weld.id],
+      )
+      expect(rows).toEqual([{ position: 1, to: a.id }])
+    } finally {
+      await db.close()
+    }
   })
 })
 
