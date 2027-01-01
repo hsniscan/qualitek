@@ -149,11 +149,13 @@ async function open(
     onClose = vi.fn(),
     resume,
     entry = {},
+    table = SETUP.table,
   }: {
     locale?: Locale
     onClose?: () => void
     resume?: ImportRunView | undefined
     entry?: object
+    table?: typeof SETUP.table
   } = {},
 ): Promise<void> {
   root = createRoot(getContainer())
@@ -164,7 +166,7 @@ async function open(
         {...{
           projectId: 'p',
           person: 'me',
-          setup: { ...SETUP, entry: { ...SETUP.entry, ...entry }, checks: CHECKS },
+          setup: { ...SETUP, table, entry: { ...SETUP.entry, ...entry }, checks: CHECKS },
           title: 'Ağaçlar',
           resume,
         }}
@@ -792,6 +794,35 @@ describe('a file that was here before (8-5)', () => {
     expect(said()).toContain('Eşleme saklanamadı. Yükleme sürer')
     await press('2 kaydı yaz')
     expect(title()).toBe('Yükleme bitti')
+  })
+})
+
+describe('a column this person may not fill in', () => {
+  it('is said to be so in the list and cannot be chosen', async () => {
+    const { columns } = SETUP.table
+    const shut = columns.find(({ write }) => write?.required === false)
+    const table = {
+      ...SETUP.table,
+      columns: columns.map((one) => {
+        const { write, ...rest } = one
+        return one === shut && write !== undefined ? rest : one
+      }),
+    }
+    await open(
+      fakeServer(),
+      [
+        ['NO', 'WHATEVER'],
+        ['A-1', 'x'],
+      ],
+      { table },
+    )
+    await give()
+    const said = `${shut?.name.tr ?? ''} (değiştirme yetkiniz yok)`
+    const options = [...dialog().querySelectorAll('option')]
+    const told = options.filter(({ textContent }) => textContent === said)
+    expect(told.length).toBeGreaterThan(0)
+    expect(told.every(({ disabled }) => disabled)).toBe(true)
+    expect(options.some(({ disabled }) => !disabled)).toBe(true)
   })
 })
 
