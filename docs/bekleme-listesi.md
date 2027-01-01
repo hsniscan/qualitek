@@ -280,3 +280,6 @@
 | Firma kapatma, tablosunda, grubunda ya da bağında firma alanı olan türde yavaş: 60.000 kayıtta 3,2 sn (sınır 5 sn). Hazır paketlerde böyle alan yok | Göç 0047 denetimi, 1 Ocak 2027 (karar 0034 §4) |
 | Geri alınmış yükleme bir kayda ek değerli bağ ya da tablo satırı eklediyse "iz kaldı" sanılır, önceki yüklemenin açtığı kayıt boşuna yerinde kalır (veri gitmez). Hazır paketlerin yükleme eşlemelerinde böyle alan yok | Geri alma denetimi, 1 Ocak 2027 (karar 0034 §2) |
 | Elle bütünüyle kaldırılan tablo satırı ya da bağ ile çöpe atılmış kayıt, geri almada "kaldı" diye listelenir ama başlamadan söylenen sayıya girmez | Geri alma denetimi, 1 Ocak 2027 (karar 0034 §2) |
+| Şüpheli değerin onayı: kuralı kaldırılmış onayın satırı geçmişte ve "Son işlemler"de kimseye görünmez, geri alınmak istenirse "bulunamadı" der; elle hesaplanan geri alma dünyasında (`undo-by-hand.ts`) onay adımı yok, yükleme dünyasında var | 8-11c-1, 1 Ocak 2027 (karar 0034 §4c) |
+| Yükleme geri alınırken: alan bu arada tek bağdan listeye çevrildiyse, elle boşaltılan bağın eskisi listeye döner | Geri alma yeniden denetimi, 1 Ocak 2027 (karar 0034 §2) |
+| Yükleme geri alınırken: ek değerli bağda ek değer elle değişip eski haline gelirse eski bağ döner, başta söylenen sayı eksik kalabilir. Hazır yükleme eşlemelerinde böyle alan yok | Geri alma yeniden denetimi, 1 Ocak 2027 (karar 0034 §2) |

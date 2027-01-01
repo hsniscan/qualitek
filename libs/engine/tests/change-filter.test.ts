@@ -16,8 +16,9 @@ import type { Fragment } from '../src/access/sql-parts.ts'
 import { access, TYPES } from './db/definition.ts'
 import type { TypeName } from './db/definition.ts'
 import { textOf } from './db/world.ts'
-import { ROOT } from './support.ts'
+import { NO_DOUBTS, ROOT } from './support.ts'
 
+const { doubts: NONE } = NO_DOUBTS
 const AT = { projectId: '00000000-0000-4000-8000-0000000000ff' }
 const PEOPLE = ['near', 'far', 'all', 'near_writes', 'far_few'].map((role) => access([role]))
 
@@ -37,7 +38,7 @@ const readings = (text: string): string[] =>
 
 describe('the changes are read in a select of their own that ends with "offset 0"', () => {
   const setsOf = (who: Access): NonNullable<ReturnType<typeof operationSets>> => {
-    const sets = operationSets(who, { keys: toldKeys(who), limits: LIMITS }, AT)
+    const sets = operationSets(who, { keys: toldKeys(who, NONE), doubts: NONE, limits: LIMITS }, AT)
     if (sets === null) throw new Error('no sets')
     return sets
   }
@@ -47,7 +48,7 @@ describe('the changes are read in a select of their own that ends with "offset 0
       const { queries, stage } = setsOf(who)
       const mine = queries.at(-1) ?? sql``
       const page = sql`select null::uuid as id`
-      const viewer = { access: who, people: null, userId: 'x' }
+      const viewer = { access: who, people: null, models: NO_DOUBTS, userId: 'x' }
       for (const [part, times] of [
         [mine, 1],
         [isTold(stage, sql`o.id`), 1],
@@ -149,21 +150,23 @@ describe('coversAny, which says that a deleted record is there', () => {
 describe('the filter of changes', () => {
   it('takes the grant of the person it is asked for and no other', () => {
     const [near, all] = [access(['near']), access(['all'])]
-    expect(() => changeFilter(near, readOf(near, 'job'), AT)).not.toThrow()
+    expect(() => changeFilter(near, readOf(near, 'job'), NONE, AT)).not.toThrow()
     // of a type that is assigned to companies and of one that is not: the filter of assignments asks as well
     for (const type of ['job', 'sheet'] as const)
-      expect(() => changeFilter(near, readOf(all, type), AT)).toThrow('a grant of another person')
-    expect(() => armsOf(Object.assign({}, readOf(near, 'job')))).toThrow('not a grant')
+      expect(() => changeFilter(near, readOf(all, type), NONE, AT)).toThrow(
+        'a grant of another person',
+      )
+    expect(() => armsOf(Object.assign({}, readOf(near, 'job')), NONE)).toThrow('not a grant')
   })
 
   it('knows the fields by the definition: nothing for a path that is not there', () => {
-    const paths = armsOf(readOf(access(['all']), 'job')).flatMap(({ open }) => open)
+    const paths = armsOf(readOf(access(['all']), 'job'), NONE).flatMap(({ open }) => open)
     expect(paths).toContain('note')
     expect(paths).toContain('crew.hours')
     // hidden from this role, and what says when the record was opened goes with created_at
     expect(paths).not.toContain('cost')
     expect(paths).toContain('@created')
-    const blind = armsOf(readOf(access(['near_blind']), 'job')).flatMap(({ open }) => open)
+    const blind = armsOf(readOf(access(['near_blind']), 'job'), NONE).flatMap(({ open }) => open)
     expect(blind).not.toContain('created_at')
     expect(blind).not.toContain('@created')
     expect(blind).toContain('@deleted')
@@ -173,7 +176,7 @@ describe('the filter of changes', () => {
     const names = /\b(?:job|call|sheet|person|card|proof|spot|note|crew|scan)\b/u
     for (const who of PEOPLE)
       for (const type of TYPES) {
-        const { field, target } = changeFilter(who, readOf(who, type), AT)
+        const { field, target } = changeFilter(who, readOf(who, type), NONE, AT)
         for (const part of [field('c', 'x'), target(sql`c.link_id`)])
           expect(textOf(part).text).not.toMatch(names)
       }

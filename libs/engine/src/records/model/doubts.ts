@@ -1,10 +1,12 @@
 /**
  * Values that may stand and may still be wrong (decision 0034 §4c): a day of something done that is still to come, and
  * what a `check` rule with `else: warn` says of the fields of one record. Nothing here keeps anybody from writing, and
- * nothing is stored: it is worked out whenever a record is read. read/doubts.ts asks the same of the database.
+ * nothing of it is stored: it is worked out whenever a record is read. What somebody has approved is not told any more
+ * (approvals.ts). read/doubts.ts asks the same of the database.
  */
 import type { AccessModel, JsonObject, JsonValue } from '@qualitek/definition'
 import { arr, entries, get, has, isObject } from '@qualitek/definition/json'
+import { digestOf, isApproved } from './approvals.ts'
 import type { Clock } from './clock.ts'
 import { pathsRead } from './condition.ts'
 import type { Condition, Operand } from './condition.ts'
@@ -75,11 +77,16 @@ function askedAt(model: RecordModel, path: string): readonly DoubtAsked[] {
 
 const doubtOf = (
   model: RecordModel,
-  { rule, message = {} }: Pick<Doubt, 'rule'> & Partial<Pick<Doubt, 'message'>>,
+  {
+    rule,
+    key = rule,
+    digest,
+    message = {},
+  }: Pick<Doubt, 'rule' | 'digest'> & Partial<Pick<Doubt, 'key' | 'message'>>,
   paths: readonly string[],
   when: Condition,
 ): Doubt => ({
-  ...{ rule, message, when, paths: [...new Set(paths)] },
+  ...{ rule, key, digest, message, when, paths: [...new Set(paths)] },
   asks: [...new Set(pathsRead(when))].flatMap((path) => askedAt(model, path)),
 })
 
@@ -106,7 +113,7 @@ function ruleDoubt(
     entries(said).filter((one): one is [string, string] => typeof one[1] === 'string'),
   )
   return isTold(model, doubtful)
-    ? [doubtOf(model, { rule: id, message }, marked(held), doubtful)]
+    ? [doubtOf(model, { rule: id, message, digest: digestOf(doubtful) }, marked(held), doubtful)]
     : []
 }
 
@@ -114,7 +121,8 @@ function aheadOf(model: RecordModel, field: PartField, path: string): readonly D
   const isDone = (field.type === 'date' || field.type === 'datetime') && field.happened === true
   if (!isDone) return []
   const when: Condition = { op: 'gt', path, as: field.type, to: [{ is: 'today' }] }
-  return [doubtOf(model, { rule: AHEAD }, [path], when)]
+  // the condition is always this one
+  return [doubtOf(model, { rule: AHEAD, key: `${AHEAD}.${path}`, digest: 'ahead' }, [path], when)]
 }
 
 /** Fields of the record itself and of its groups; what stands beside a link or in a table is not asked yet. */
@@ -162,15 +170,28 @@ export interface DoubtfulRecord {
   readonly clock: Clock
 }
 
-/** What is doubtful of a record. Whoever does not see every field a rule asks is told nothing of it. */
-export function doubtsOf(
-  doubts: readonly Doubt[],
-  { data, shows, clock }: DoubtfulRecord,
-): readonly Doubted[] {
-  return doubts.flatMap(({ rule, paths, asks, when }) => {
-    if (!asks.every(({ field }) => shows(field.path))) return []
-    const values = new Map(asks.map((one) => [one.path, valueIn(data, one)]))
-    const isDoubtful = evaluate(when, { read: (path) => values.get(path), clock }) === true
-    return isDoubtful ? paths.map((path) => ({ path, rule })) : []
-  })
+/** Whether the condition of the doubt holds, also where somebody has said that the value is right. */
+export function isDoubtful(
+  { asks, when }: Doubt,
+  { data, clock }: Omit<DoubtfulRecord, 'shows'>,
+): boolean {
+  const values = new Map(asks.map((one) => [one.path, valueIn(data, one)]))
+  return evaluate(when, { read: (path) => values.get(path), clock }) === true
 }
+
+/** The doubts that hold on a record. Whoever does not see every field a rule asks is told nothing of it. */
+export const judgedOn = (
+  doubts: readonly Doubt[],
+  { shows, ...record }: DoubtfulRecord,
+): readonly { readonly doubt: Doubt; readonly approved: boolean }[] =>
+  doubts.flatMap((doubt) =>
+    doubt.asks.every(({ field }) => shows(field.path)) && isDoubtful(doubt, record)
+      ? [{ doubt, approved: isApproved(record.data, doubt) }]
+      : [],
+  )
+
+/** What is doubtful of a record, and nobody has approved. */
+export const doubtsOf = (doubts: readonly Doubt[], record: DoubtfulRecord): readonly Doubted[] =>
+  judgedOn(doubts, record).flatMap(({ doubt: { paths, rule }, approved }) =>
+    approved ? [] : paths.map((path) => ({ path, rule })),
+  )

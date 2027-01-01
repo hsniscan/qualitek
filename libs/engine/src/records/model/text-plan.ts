@@ -98,8 +98,10 @@ const valueIn = (data: JsonObject, key: string): JsonValue | undefined => {
   const [head = '', part] = key.split('.')
   if (part === undefined) return get(data, head)
   // `item.part`: the group is not named; the items of two groups never share a name with a field beside it
-  return Object.values(data)
-    .map((group) => get(get(group, head), part))
+  // what begins with `$` is no group: the key of an approval may be called as an item is
+  return Object.entries(data)
+    .filter(([name]) => !name.startsWith('$'))
+    .map(([, group]) => get(get(group, head), part))
     .find((value) => value !== undefined)
 }
 

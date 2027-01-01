@@ -11,7 +11,14 @@ export { prepareRows } from './prepare.ts'
 export type { PreparedRows } from './prepare.ts'
 export type { RowCode, RowRefused } from './refused.ts'
 export { IdTakenError } from './restart.ts'
-export type { ChangedRow, DeletedRow, NewRow, RequestRow, RestoredRow } from './settled-row.ts'
+export type {
+  Approval,
+  ChangedRow,
+  DeletedRow,
+  NewRow,
+  RequestRow,
+  RestoredRow,
+} from './settled-row.ts'
 export { writeRows } from './write-rows.ts'
 export { recordWriter } from './writer.ts'
 export type { RecordWriter } from './writer.ts'

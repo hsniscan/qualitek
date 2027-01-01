@@ -10,6 +10,7 @@ import { addOperations } from './operations.ts'
 import type { TestOperation } from './operations.ts'
 import { openTestDatabase, record } from './world.ts'
 import type { TestDatabase, TestRecord, World } from './world.ts'
+import { NO_DOUBTS } from '../support.ts'
 
 let db: TestDatabase
 beforeAll(async () => {
@@ -67,7 +68,12 @@ describe('the operations on many records', () => {
     await addOperations(db.owner, world, every(place))
     const ask = (who: Access, page: OperationPage): Promise<readonly [string, number][]> =>
       db.inScope(world, async (tx) => {
-        const viewer = { access: who, people: 'owner' as const, userId: world.userId }
+        const viewer = {
+          access: who,
+          people: 'owner' as const,
+          models: NO_DOUBTS,
+          userId: world.userId,
+        }
         const found = await askOperations(tx, viewer, page, world, limits)
         return found.map(({ id, records }) => [id, records])
       })
@@ -93,7 +99,7 @@ describe('an import', () => {
     const place = await project()
     const { world } = place
     await addOperations(db.owner, world, every(place))
-    const viewer = { access: ALL, people: null, userId: world.userId }
+    const viewer = { access: ALL, people: null, models: NO_DOUBTS, userId: world.userId }
     const { listed, found } = await db.inScope(world, async (tx) => ({
       listed: await askOperations(tx, viewer, { limit: 50, bulk: true }, world, LIMITS),
       found: await Promise.all([3, 7, 2, 6].map((n) => findOperation(tx, viewer, idAt(n), world))),

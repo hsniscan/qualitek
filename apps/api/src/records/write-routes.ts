@@ -36,6 +36,7 @@ import {
   type WriteGrant,
 } from './write-functions.ts'
 import {
+  validateApprove,
   validateBatch,
   validateCreate,
   validateDelete,
@@ -313,7 +314,7 @@ export function recordWriteRoutes(
 
   type Right = 'update' | 'delete'
   const oneRecord = (
-    verb: 'update' | 'delete' | 'restore',
+    verb: 'update' | 'delete' | 'restore' | 'doubt',
     action: Right,
     validate: (body: Record<string, unknown>) => Validated<OneInput>,
   ): void => {
@@ -335,6 +336,8 @@ export function recordWriteRoutes(
     })
   }
   oneRecord('update', 'update', validateUpdate)
+  // that a doubtful value is right, or no longer (decision 0034 §4c)
+  oneRecord('doubt', 'update', validateApprove)
   oneRecord('delete', 'delete', validateDelete)
   oneRecord('restore', 'delete', validateRestore)
 

@@ -58,11 +58,11 @@ function toldRun(access: Access, run: ImportRunView): ToldRun {
 /** As the list has it. Without an operation the id is that of the upload, which no page goes on after. */
 async function tellOwnRuns(
   tx: ScopedDb,
-  { access, userId, at }: RecordReader,
+  { access, models, userId, at }: RecordReader,
   people: PeopleLevel,
   page: Parameters<typeof untoldRuns>[2],
 ): Promise<readonly ToldOperation[]> {
-  const runs = await untoldRuns(tx, { access, userId, at }, page)
+  const runs = await untoldRuns(tx, { access, models, userId, at }, page)
   if (runs.length === 0) return []
   const actorOf = actorFor({ access, userId, seesPeople: people !== null })
   const actors = runs.map(({ by, partyId }) => actorOf({ userId: by, partyId }))

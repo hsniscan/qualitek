@@ -4,6 +4,7 @@
  * into a record, fill-rights.ts says who may undo that (decision 0030 §6). A record that was deleted since
  * is asked as if it were there: that it is not is no question of rights.
  */
+import { mayApprove } from '../../access/approve.ts'
 import type { Changes } from '../../access/changes.ts'
 import { mayUndoRuled, ruledUndo } from '../../access/fill-rights.ts'
 import { notReplaced } from '../../access/replace.ts'
@@ -13,12 +14,14 @@ import {
   checkRecordAction,
   checkTakeBack,
   checkUpdate,
+  writablePaths,
 } from '../../access/write.ts'
 import { isTextChange, rolePathOf } from '../model/change-path.ts'
 import { fieldAtPlace, readField } from '../model/place-field.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { Change, Undone } from './changes.ts'
 import { same } from './fits.ts'
+import { isOfApproval } from './plan-oks.ts'
 import type { Members } from './members.ts'
 
 export interface RightsAsked {
@@ -63,8 +66,22 @@ export function mayUndo(asked: RightsAsked): { readonly untouched: ReadonlySet<s
     const target = members.links.get(place.linkId)?.target ?? ''
     return members.targets.get(target)?.isSeen === true
   }
-  const mayChange = (record: Undone, { targets }: UndoRow<unknown>): boolean => {
-    if (targets.update === null) return false
+  /** An approval is no field, and `written` leaves it out: whoever undoes it is asked as who gives it. */
+  const mayJudge = (
+    { type, asked: all }: Undone,
+    { view: { shows }, targets: { update } }: UndoRow<unknown>,
+  ): boolean => {
+    const keys = all.filter(isOfApproval).map(({ place }) => place.key)
+    if (keys.length === 0) return true
+    const on = { shows, writable: update === null ? [] : writablePaths(access, type, update) }
+    // of a rule there is no more nothing goes back
+    return (models.doubts.get(type) ?? [])
+      .filter(({ key }) => keys.includes(key))
+      .every((doubt) => mayApprove(access, type, doubt, on))
+  }
+  const mayChange = (record: Undone, row: UndoRow<unknown>): boolean => {
+    const { targets } = row
+    if (targets.update === null || !mayJudge(record, row)) return false
     const all = written(record)
     // the party it would belong to again is asked as well: that is the value of its field
     const changes: Changes = Object.fromEntries(

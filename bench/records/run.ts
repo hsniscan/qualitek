@@ -27,7 +27,7 @@ import { columnsOverHttp } from './columns.ts'
 import { fillLines } from './fills.ts'
 import { changeOften, historyLines } from './history.ts'
 import { historyOverHttp, httpLines } from './http.ts'
-import { listLines } from './lists.ts'
+import { approveSome, listLines } from './lists.ts'
 import { loadDrawings, nearLines } from './near.ts'
 import { numberLines, numberWelds } from './numbers.ts'
 import { undoOverHttp } from './undo.ts'
@@ -57,6 +57,7 @@ const db = await createScratchDatabase()
 const results: { name: string; ms: number; worst: number; limit: number }[] = []
 try {
   const at = await withClient(db.owner, ONLY_NEAR ? loadDrawings : loadWorld)
+  if (!ONLY_NEAR) console.log(await withClient(db.owner, approveSome))
   const pool = new pg.Pool({ ...db.appConfig, max: 1 })
   // the database may be dropped before the server has heard that a connection was ended
   pool.on('error', () => undefined)

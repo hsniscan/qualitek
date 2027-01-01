@@ -67,6 +67,7 @@ const OTHERS = [
   '/api/projects/:projectId/records/:type/batch',
   '/api/projects/:projectId/views/:viewId/arrangement',
   '/api/projects/:projectId/records/:type/:id/update',
+  '/api/projects/:projectId/records/:type/:id/doubt',
   '/api/projects/:projectId/records/:type/:id/delete',
   '/api/projects/:projectId/records/:type/:id/restore',
   '/api/projects/:projectId/operations/:operationId/revert',

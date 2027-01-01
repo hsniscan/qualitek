@@ -2,12 +2,15 @@
 // what it looks up by, when that is undone, and when the rules are put to the records that stand.
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import type { JsonObject } from '@qualitek/definition'
+import { FILLED_DEFINITION, RULE } from '../records/filled-types.ts'
+import { change } from '../support.ts'
 import { brokenIn, filledProject, openFilledDatabase, stayed } from './filled-world.ts'
 import type { FilledProject } from './filled-world.ts'
 import { recordOf } from './write-checks.ts'
 import { row } from './write-world.ts'
 import type { WriteDatabase } from './write-world.ts'
 
+const WORD = { tr: 'x', en: 'x' }
 let db: WriteDatabase
 let p: FilledProject
 beforeAll(async () => {
@@ -75,4 +78,33 @@ it('is not waiting for the rules: what stands under a text is not counted, befor
   await p.apply()
   expect(await p.count()).toBe('seam 0 kept 0')
   expect(await textsOf(one.id)).toEqual(TEXTS)
+})
+
+it('is not asked because somebody approves a doubtful value (§4c)', async () => {
+  // a rule that any change of a value makes run
+  const always = { ...RULE, on: ['create', 'update'] }
+  const many = {
+    ...{ id: 'many', module: 'jobs', label: WORD, message: WORD },
+    record_type: 'seam',
+  }
+  const warns = { ...many, on: ['create'], else: 'warn', check: { field: 'size', lt: 3 } }
+  const own = await openFilledDatabase(
+    change(FILLED_DEFINITION, { at: ['rules'], set: [always, warns] }),
+  )
+  try {
+    const project = await filledProject(own)
+    const id = await project.seam({ size: 4 })
+    const empty = await project.state(id)
+    await project.norm({ size_min: 2, rates: { w1: { percent: 10 } }, flat: 7 })
+    const approves = { rule: 'many', path: 'size', approved: true }
+    await project.did([{ op: 'update', type: 'seam', id, version: 1, changes: {}, approves }])
+    expect((await recordOf(own.owner, id)).data).toHaveProperty('$ok')
+    expect(await project.state(id)).toBe(empty)
+    // the next value that is written does ask it
+    await project.did([{ op: 'update', type: 'seam', id, version: 2, changes: { size: 5 } }])
+    expect(await project.state(id)).not.toBe('size 5')
+    expect(await project.state(id)).toContain('w1 10')
+  } finally {
+    await own.close()
+  }
 })

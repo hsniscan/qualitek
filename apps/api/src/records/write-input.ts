@@ -1,5 +1,6 @@
 // What a request that writes records sends (decision 0019 §1). Only its frame is checked here: the
 // values are the engine's, which knows the fields and says what is wrong with each.
+import type { Approval } from '@qualitek/engine'
 import { parseId } from '../projects/ids.ts'
 import type { Validated } from '../projects/project-route.ts'
 import { TYPE } from './record-params.ts'
@@ -17,6 +18,8 @@ type RecordWork =
       readonly id: string
       readonly version: number
       readonly changes: unknown
+      /** Only the route of its own gives it. */
+      readonly approves?: Approval
     }
   | { readonly op: 'delete'; readonly id: string; readonly version: number }
   | { readonly op: 'restore'; readonly id: string }
@@ -154,6 +157,30 @@ export function validateDelete(body: Body): Validated<OneInput> {
   const frame = frameOf(body, { version: version !== null })
   if (!frame.ok || version === null) return frame.ok ? invalid('version') : frame
   return { ok: true, value: { ...frame.value, of: (id) => ({ op: 'delete', id, version }) } }
+}
+
+/** Of an id of the definition and of a path of a view; what the definition has the engine says. */
+const isName = (raw: unknown): raw is string =>
+  typeof raw === 'string' && raw.length > 0 && raw.length <= COLUMNS.length
+
+/** `{ requestId, person, version, rule, path, approved, columns? }` */
+export function validateApprove(body: Body): Validated<OneInput> {
+  const [version, rule, path] = [versionOf(body['version']), body['rule'], body['path']]
+  const approved = body['approved']
+  const isRight = {
+    rule: isName(rule),
+    path: isName(path),
+    approved: typeof approved === 'boolean',
+  }
+  const frame = frameOf(body, { version: version !== null, ...isRight })
+  if (!frame.ok) return frame
+  if (version === null || !isName(rule) || !isName(path) || typeof approved !== 'boolean')
+    return invalid('version')
+  const approves = { rule, path, approved }
+  return {
+    ok: true,
+    value: { ...frame.value, of: (id) => ({ op: 'update', id, version, changes: {}, approves }) },
+  }
 }
 
 /** `{ requestId, person, columns? }` */

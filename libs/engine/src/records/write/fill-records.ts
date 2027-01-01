@@ -9,6 +9,7 @@
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import type { ScopedDb } from '@qualitek/db/query'
+import { OKS } from '../model/approvals.ts'
 import { ownerOf, pairValues, samePair, valueAt, withValues } from '../model/fills.ts'
 import type { Fill, FillPair, Owner, PairValues, ValuePlace } from '../model/fills.ts'
 import type { SettledWrite } from '../model/settle.ts'
@@ -79,10 +80,10 @@ function isTouched({ row, before, data }: Asked, place: ValuePlace): boolean {
 function runsOn({ onCreate, onUpdate }: Fill, asked: Asked): boolean {
   const { row } = asked
   if (isNew(row)) return onCreate
-  // that a text was left somewhere is no change of a value (decision 0034 §4a)
+  // that a text was left somewhere, or a value approved, is no change of a value (decision 0034 §4a, §4c)
   if (onUpdate !== null) return onUpdate.some((place) => isTouched(asked, place))
-  const isText = Object.keys(row.write.data).every((name) => name === TEXTS)
-  return !(isText && row.links.changesNothing && row.rows.changesNothing)
+  const isNoValue = Object.keys(row.write.data).every((name) => name === TEXTS || name === OKS)
+  return !(isNoValue && row.links.changesNothing && row.rows.changesNothing)
 }
 
 /** Whether the value is what the person says in this very request, also that there is none. */

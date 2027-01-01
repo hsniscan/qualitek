@@ -9,6 +9,8 @@ export type RowCode =
   | 'type_not_ready'
   /** Somebody changed the record since the person has seen it. */
   | 'version_conflict'
+  /** To be approved, and not doubtful any more; or the person is told of no such doubt, which is not said. */
+  | 'doubt_gone'
   /** It is in the bin; told to whoever sees it there, for anybody else there is none. */
   | 'record_deleted'
   /** To be brought back, and not in the bin. */

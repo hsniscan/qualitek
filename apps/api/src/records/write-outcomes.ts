@@ -21,6 +21,7 @@ const STATUS: Readonly<Record<RowCode, 400 | 403 | 404 | 409>> = {
   key_taken: 409,
   type_not_ready: 409,
   version_conflict: 409,
+  doubt_gone: 409,
   record_deleted: 409,
   not_deleted: 409,
   record_linked: 409,

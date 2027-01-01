@@ -124,6 +124,8 @@ const valuesOf = (
       return [null, true]
     case 'deleted':
       return [false, true]
+    case 'ok':
+      return [null, { $when: 'x', day: null }]
     case 'link':
     case 'groupLink':
       return [null, { id: otherId, position: 0 }]

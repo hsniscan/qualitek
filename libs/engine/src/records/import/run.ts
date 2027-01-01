@@ -149,18 +149,18 @@ export function viewOfRun(viewer: RunViewer, run: StoredRun): ImportRunView {
 /** Whoever uploads, and who is told of a change it made (operation-list.ts). For anybody else there is none. */
 export async function seesRun(
   tx: ScopedDb,
-  { access, userId, at }: Pick<RecordReader, 'access' | 'userId' | 'at'>,
+  { access, models, userId, at }: Pick<RecordReader, 'access' | 'models' | 'userId' | 'at'>,
   run: StoredRun,
 ): Promise<boolean> {
   if (run.by === userId) return true
   if (run.operationId === null) return false
-  const viewer = { access, userId, people: access.people }
+  const viewer = { access, models, userId, people: access.people }
   return (await findOperation(tx, viewer, run.operationId, at)) !== null
 }
 
 export async function readRun(
   tx: ScopedDb,
-  reader: Pick<RecordReader, 'access' | 'userId' | 'at'>,
+  reader: Pick<RecordReader, 'access' | 'models' | 'userId' | 'at'>,
   id: string,
 ): Promise<ImportRunView | null> {
   const run = await findRun(tx, reader.at, id)
@@ -201,7 +201,7 @@ export interface PageOfOperations {
  */
 export async function untoldRuns(
   tx: ScopedDb,
-  reader: Pick<RecordReader, 'access' | 'userId' | 'at'>,
+  reader: Pick<RecordReader, 'access' | 'models' | 'userId' | 'at'>,
   { before, after, told }: PageOfOperations,
 ): Promise<readonly UntoldRun[]> {
   const { at, userId } = reader

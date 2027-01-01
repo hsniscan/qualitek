@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { compileAccess, effectiveAccess, listOperations, undoOperation } from '../../src/index.ts'
 import type { ListedOperation } from '../../src/index.ts'
 import type { RequestRow } from '../../src/records/write/index.ts'
-import { change as withChange } from '../support.ts'
+import { NO_DOUBTS, change as withChange } from '../support.ts'
 import { brokenRules, recordOf } from './write-checks.ts'
 import {
   ACCESS,
@@ -66,7 +66,12 @@ const listFor = (who: Writer, roles: readonly string[]): Promise<readonly Listed
     const access = effectiveAccess(ACCESS, {
       ...{ accountOwner: false, isMember: true, roleKeys: roles, partyId: at.us, people: null },
     })
-    return listOperations(tx, { access, people: null, userId: who.userId }, { limit: 50 }, at)
+    return listOperations(
+      tx,
+      { access, people: null, models: NO_DOUBTS, userId: who.userId },
+      { limit: 50 },
+      at,
+    )
   })
 const offered = async (
   operation: string,

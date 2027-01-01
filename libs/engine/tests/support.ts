@@ -208,3 +208,6 @@ export function readRealDefinition(options: { example?: boolean } = {}): JsonObj
   const written = Object.entries(files).reduce((all, [f, ops]) => editedFile(all, f, ops), real)
   return composeFixture(written, ids)
 }
+
+/** For the list of operations, where no value of the records may be doubtful (decision 0034 §4c). */
+export const NO_DOUBTS = { doubts: new Map() } as const

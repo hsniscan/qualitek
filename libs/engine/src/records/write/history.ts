@@ -5,6 +5,7 @@
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
+import { OKS, oksOf } from '../model/approvals.ts'
 import { standingPlace, textChange, TEXTS, textsOf } from '../model/texts.ts'
 import type { RecordModel } from '../model/types.ts'
 import { writeChange } from '../model/change-path.ts'
@@ -136,6 +137,8 @@ function fieldsChanged({ model, now, write }: UpdatedRow): readonly Added[] {
   const filled = new Set(write.filled.map(({ path, item }) => `${path} ${item ?? ''}`))
   return Object.entries(write.data).flatMap(([field, value]): readonly Added[] => {
     if (field === TEXTS) return textsChanged(model, now.data, value)
+    if (field === OKS)
+      return differences(oksOf(now.data), oksOf({ [OKS]: value }), (key) => ({ at: 'ok', key }))
     const before = ownValue(now.data, field)
     if (model.fields.get(field)?.type !== 'group')
       return [{ place: { at: 'field', field }, before, value, byEngine: filled.has(`${field} `) }]

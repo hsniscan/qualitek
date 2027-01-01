@@ -119,9 +119,13 @@ const inPage = ({ before, bulk }: Omit<OperationPage, 'limit'>, at: InProject): 
   bulk === true ? both(older(before), isBulk('o', at)) : older(before)
 
 /** Each change is asked with the record `x` it is about, from the record outwards. */
-function asked({ access }: Viewer, keys: readonly string[], at: InProject): Stage {
+function asked(
+  { access, models: { doubts } }: OperationViewer,
+  keys: readonly string[],
+  at: InProject,
+): Stage {
   const cases = readGrants(access).map(
-    (read) => [read.type, changeFilter(access, read, at).field('c', 'x')] as const,
+    (read) => [read.type, changeFilter(access, read, doubts, at).field('c', 'x')] as const,
   )
   return {
     told: (operation) => sql`
@@ -154,7 +158,7 @@ function rest(
   { keys, limits }: { readonly keys: readonly string[]; readonly limits: Limits },
   at: InProject,
 ): Fragment {
-  const sets = operationSets(viewer.access, { keys, limits }, at)
+  const sets = operationSets(viewer.access, { keys, limits, doubts: viewer.models.doubts }, at)
   const arm = (gate: readonly Condition[], changed: Condition): Fragment =>
     operations(both(...gate, inPage(asking, at), shown(viewer, 'o', changed, at)), limit, at)
   if (sets === null)
@@ -250,7 +254,7 @@ export async function askOperations(
   checkPage(page)
   // Compiling these large statements takes longer than running them; ends with the transaction.
   await sql`select pg_catalog.set_config('jit', 'off', true)`.execute(tx)
-  const keys = toldKeys(viewer.access)
+  const keys = toldKeys(viewer.access, viewer.models.doubts)
   const { since, hasOlder } = await newestOf(tx, page, limits, at)
   const found =
     since === null ? [] : await rowsOf<OperationRow>(tx, newest(viewer, page, { since, keys }, at))
@@ -288,7 +292,7 @@ export async function findOperation(
   id: string,
   at: InProject,
 ): Promise<FoundOperation | null> {
-  const stage = asked(viewer, toldKeys(viewer.access), at)
+  const stage = asked(viewer, toldKeys(viewer.access, viewer.models.doubts), at)
   const isShown = shown(viewer, 'o', isTold(stage, sql`o.id`), at)
   const isUndone = sql<boolean>`exists (
     select 1 from operation u

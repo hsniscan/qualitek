@@ -98,7 +98,7 @@ const dataAfter = (
 
 function settledChange(
   writer: RecordWriter,
-  { id, model, open, rights, now }: OpenChange,
+  { id, model, open, rights, now, judged }: OpenChange,
   known: Known,
 ): UpdatedRow | RowRefused {
   const links = planLinks(open.links, now.links ?? [])
@@ -108,7 +108,7 @@ function settledChange(
     links.after.some((link) => link.field === name && (slot === null || link.position === slot))
   const settled = settleWrite(open, { rights, answers, holdsLink })
   if (!settled.ok) return refusedValues(id, settled)
-  const { write } = settled
+  const write = judged ? settled.write.alsoFilled(now.data, judged, []) : settled.write
   return {
     ...{ op: 'update', id, model, now, write, links },
     rows: planTables(write.tables, now.rows ?? []),

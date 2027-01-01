@@ -8,7 +8,7 @@
  */
 import { sql } from '@qualitek/db/query'
 import { armsOf, assignedFilter, showsClosable, targetFilter } from './change-filter.ts'
-import type { ChangeArm } from './change-filter.ts'
+import type { ChangeArm, Doubts } from './change-filter.ts'
 import { ASSIGNED, DELETED } from './marks-of-change.ts'
 import { changesOf, changesWhere, hasTarget, KEY, keyOf } from './operation-sql.ts'
 import type { Stage } from './operation-sql.ts'
@@ -66,8 +66,8 @@ function openIn(open: readonly string[], all: readonly string[]): Condition {
 }
 
 /** The arms of every type, the first of each together, then the second: as many sets as somebody has reaches. */
-function groupsOf(access: Access): readonly (readonly ChangeArm[])[] {
-  const byType = readGrants(access).map(armsOf)
+function groupsOf(access: Access, doubts: Doubts): readonly (readonly ChangeArm[])[] {
+  const byType = readGrants(access).map((read) => armsOf(read, doubts))
   const count = Math.max(0, ...byType.map((arms) => arms.length))
   return Array.from({ length: count }, (_v, i) => byType.flatMap((arms) => arms[i] ?? []))
 }
@@ -111,10 +111,18 @@ export interface SetLimits {
 /** Null: the person reads no type. */
 export function operationSets(
   access: Access,
-  { keys, limits }: { readonly keys: readonly string[]; readonly limits: SetLimits },
+  {
+    keys,
+    limits,
+    doubts,
+  }: {
+    readonly keys: readonly string[]
+    readonly limits: SetLimits
+    readonly doubts: Doubts
+  },
   at: InProject,
 ): OperationSets | null {
-  const groups = groupsOf(access)
+  const groups = groupsOf(access, doubts)
   if (groups.length === 0) return null
   const { queries, sets } = coveredSets(
     groups.map((arms) => arms.map(({ grant }) => grant)),

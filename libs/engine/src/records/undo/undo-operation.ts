@@ -378,9 +378,9 @@ async function undo(
   { operationId, requestId, people }: UndoAsked,
   clock: Clock,
 ): Promise<Undid> {
-  const { access, userId, at } = writer
+  const { access, models, userId, at } = writer
   const operation = await findOperation(
-    ...([tx, { access, people, userId }, operationId, at] as const),
+    ...([tx, { access, models, people, userId }, operationId, at] as const),
   )
   if (operation === null) return { outcome: 'not_found' }
   if (await isOfUpload(tx, writer, operationId)) return { outcome: 'not_revertible' }

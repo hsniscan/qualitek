@@ -70,7 +70,7 @@ export interface Roots {
 export function rootsOf({ models }: RecordWriter, records: readonly Undone[]): Roots {
   const changed = ofKind(records, 'changed')
   const touches = ({ type, changes }: Undone, isKey: (field: string) => boolean): boolean =>
-    models.types.has(type) && changes.some(({ place }) => isKey(place.field))
+    models.types.has(type) && changes.some(({ place }) => 'field' in place && isKey(place.field))
   return {
     renamed: changed.filter((one) =>
       touches(

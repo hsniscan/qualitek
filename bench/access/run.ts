@@ -245,7 +245,7 @@ try {
     ['silebilen taşeron', ['deleter'], PARTY.sub1, ONE_PERMIT],
     ['silebilen, 20 kaynağı olan taşeron', ['deleter'], PARTY.subFew, ONE_PERMIT],
   ] as const) {
-    const viewer = { access: as(roles, party), people: null, userId: randomUUID() }
+    const viewer = { access: as(roles, party), people: null, models: { doubts: new Map() }, userId: randomUUID() }
     await measure(`İşlem listesi, ${name}`, (tx) => listOperations(tx, viewer, { limit: 50 }, at), limit)
     // where the newest are ordinary operations, which are asked one by one
     const page = { limit: 50, before: BELOW_TOP }
