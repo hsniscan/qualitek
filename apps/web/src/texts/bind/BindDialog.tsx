@@ -159,10 +159,18 @@ export function BindDialog(props: BindDialogProps): ReactElement {
     }
   }, [check, isQuiet, turn])
 
+  /** Of a choice whether another one was made after it: then its answer comes too late to choose anything. */
+  const choices = useRef(0)
+  const pick = (id: string): void => {
+    choices.current += 1
+    setChosen(id)
+  }
   const choose = async (target: string): Promise<boolean> => {
+    choices.current += 1
+    const own = choices.current
     setIsGone(false)
     const answer = await check(target)
-    if (answer === null) return false
+    if (answer === null || own !== choices.current) return false
     if (answer.is === 'failed') {
       setAsked(answer)
       return false
@@ -202,7 +210,7 @@ export function BindDialog(props: BindDialogProps): ReactElement {
   const isRunning = state?.phase === 'binding' || state?.phase === 'undoing'
   const found = asked.is === 'read' ? asked.found : null
   const target = found?.candidates.find(({ id }) => id === chosen)
-  const { isHeld, take } = useHoldFor(`${state?.phase ?? 'choosing'} ${chosen ?? ''}`)
+  const { isHeld, take } = useHoldFor(`${state?.phase ?? asked.is} ${chosen ?? ''}`)
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current
@@ -295,7 +303,7 @@ export function BindDialog(props: BindDialogProps): ReactElement {
             {state.isStopping ? <p>{say('stopping')}</p> : null}
           </>
         )
-      return <Outcome {...{ state, context }} />
+      return <Outcome {...{ state, context, target }} />
     }
     // It goes on by itself once they are saved.
     if (!isQuiet && asked.is === 'reading')
@@ -313,7 +321,7 @@ export function BindDialog(props: BindDialogProps): ReactElement {
         {...{ context, column, group, chosen, isGone, search }}
         table={labelText(view.label, locale, '')}
         found={asked.found}
-        onChosen={setChosen}
+        onChosen={pick}
         onSearched={choose}
       />
     )
@@ -454,8 +462,11 @@ function whyUnread(why: ErrorCode | 'outdated', context: CellContext): string {
 function Outcome({
   state,
   context,
+  target,
 }: {
   readonly state: BindState
+  /** The record they were linked to. */
+  readonly target: BindCheck['candidates'][number] | undefined
   readonly context: CellContext
 }): ReactElement {
   const { locale } = context
@@ -480,6 +491,15 @@ function Outcome({
     <>
       <div role="status">
         {written > 0 ? <p>{say('written', written)}</p> : null}
+        {written > 0 && target !== undefined ? (
+          <p>
+            {bindText(locale, 'written_to', {
+              name: [target.label, ...(target.party === null ? [] : [target.party.name])].join(
+                ', ',
+              ),
+            })}
+          </p>
+        ) : null}
         {/* Not while more may have been linked than anybody knows. */}
         {written === 0 && !isUnsure ? <p>{say('written_none')}</p> : null}
         {missed === 0 ? null : (
