@@ -146,6 +146,19 @@ describe('the page of the proposals', () => {
     expect(boxes().map(({ checked }) => checked)).toEqual([false])
   })
 
+  it('speaks of several places only where there are several', async () => {
+    await opened(rowsOf(...good(8), TWO_PLACES))
+    await press('Karşılaştır')
+    expect(said()).toContain('Birden çok boş sütuna uyuyor. Yerini siz seçin.')
+    const rows = rowsOf(...good(8), [DAY, null, LATER, 'Oak', LATER, ...GOOD.slice(5)])
+    await opened(rows)
+    await press('Karşılaştır')
+    const options = [...dialog().querySelectorAll('select')].map((one) => one.options.length)
+    expect(options).toEqual([2, 2])
+    expect(said()).toContain('Yerini siz seçin.')
+    expect(said()).not.toContain('Birden çok boş sütuna uyuyor')
+  })
+
   it('leads to the columns where most of one is wrong', async () => {
     await opened(rowsOf(SWAPPED, SWAPPED, GOOD))
     await press('Karşılaştır')

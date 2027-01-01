@@ -111,7 +111,9 @@ function FixCard({ fix, ...props }: FixStepProps & { readonly fix: FixView }): R
           <p>
             <strong id={id}>{title}</strong>
           </p>
-          <p className="paste-help">{t('import_fix_which_help')}</p>
+          <p className="paste-help">
+            {t((choices ?? []).length > 1 ? 'import_fix_which_help' : 'import_fix_which_one')}
+          </p>
           <div className="import-answer">
             <label htmlFor={whereId}>{t('import_fix_where')}</label>
             <select

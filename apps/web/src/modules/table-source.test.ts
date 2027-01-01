@@ -7,8 +7,9 @@ import { tableReader, type LeftTurn, type TableReader } from './table-source.ts'
 
 // Which questions of a table wait for which (decision 0021, section 3): the server takes three of one person at a time.
 
+const NOTE = { path: 'note', write: { field: 'note', required: false } }
 const VIEW = {
-  ...{ id: 'lifts', recordType: 'lift', stamp: 'now', columns: [], filters: [], sort: [] },
+  ...{ id: 'lifts', recordType: 'lift', stamp: 'now', columns: [NOTE], filters: [], sort: [] },
   ...{ person: 'me', texts: true, doubts: { late: {} } },
 } as unknown as TableView
 /** Also what is asked a moment later. */
@@ -124,6 +125,23 @@ describe('what an upload has left', () => {
     expect(running).toEqual(['list'])
     await answer('list', ROWS)
     expect(running).toEqual(['doubtful'])
+  })
+
+  it.each<[string, object, boolean]>([
+    ['only reads', { columns: [{ path: 'note' }] }, false],
+    ['only writes into new records', { columns: [{ write: { only: 'create' } }] }, false],
+    ['fills a column by a file alone', { columns: [{ load: { field: 'note' } }] }, true],
+    [
+      'fills one the table does not show',
+      { columns: [], imports: { others: [{ write: { only: 'update' } }] } },
+      true,
+    ],
+  ])('is asked for who can correct it: who %s', async (_, view, isAsked) => {
+    const here = world(view)
+    await opened(here, here.reader)
+    void here.reader.leftovers(turn())
+    await settle()
+    expect(here.asked).toEqual(isAsked ? ['list', 'texts'] : ['list'])
   })
 
   it('asks nothing of a table that has neither, and only what it may have', async () => {

@@ -115,6 +115,36 @@ describe('an upload with values in wrong columns', () => {
     expect(session.state().fixes).toBeNull()
   })
 
+  it('is asked anew once any other column goes somewhere else', async () => {
+    const session = open(rowsOf(...good(4), SWAPPED), server())
+    await session.chooseFile(FILE)
+    await session.toQuestions()
+    await session.sayFix({ id: idOf(session), do: 'move' })
+    await session.continueFixes()
+    expect(session.state().phase).toBe('compared')
+    await session.toQuestions()
+    // The note has nothing to do with the two that changed places.
+    await session.setColumn(9, null)
+    await session.toQuestions()
+    expect(session.state()).toMatchObject({
+      phase: 'fixes',
+      fixes: { isSeen: false, proposals: [{ said: null, count: 1 }] },
+    })
+  })
+
+  it('asks for another yes when a tick is changed after going back, and not without one', async () => {
+    const session = open(rowsOf(...good(4), SWAPPED), server())
+    await session.chooseFile(FILE)
+    await session.toQuestions()
+    await session.sayFix({ id: idOf(session), do: 'move' })
+    await session.continueFixes()
+    await session.backToFixes()
+    await session.sayFix({ id: idOf(session), do: 'leave' })
+    expect(session.state().fixes?.isSeen).toBe(false)
+    await session.continueFixes()
+    expect(session.state()).toMatchObject({ phase: 'compared', fixes: { isSeen: true } })
+  })
+
   it('says that the columns are wrong where most of one does not fit, and goes on if the person does', async () => {
     const at = server()
     const session = open(rowsOf(SWAPPED, SWAPPED, GOOD), at)

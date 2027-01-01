@@ -200,6 +200,99 @@ describe('what is moved', () => {
     expect(sentBy(work).get(5)).toMatchObject({ felled: '2026-06-05' })
   })
 
+  it.each([
+    ['day', '25.06.2026', '2026-06-05'],
+    ['month', '06.25.2026', '2026-05-06'],
+  ] as const)(
+    'only suggests by a moved day that the %s is first: what stands in the column is still asked about',
+    async (order, moved, read) => {
+      const { work } = await fixesIn(
+        rowsOf(...good(3), row(DAY, '05.06.2026', 'Ann'), row(DAY, 'Ann', moved)),
+      )
+      say(work, 0)
+      work.goOnFromFixes()
+      const { questions, isReady } = work.questions()
+      expect(isReady).toBe(false)
+      expect(questions).toMatchObject([
+        { doubt: { kind: 'date_order', columns: ['felled'], chosen: null }, marked: order },
+      ])
+      expect(work.acceptMarked().isReady).toBe(true)
+      const sent = sentBy(work)
+      expect(sent.get(5)).toMatchObject({ felled: read })
+      expect(sent.get(6)).toMatchObject({ felled: '2026-06-25' })
+    },
+  )
+
+  it('asks nothing of a day that is moved and can be read in one way only', async () => {
+    const { work } = await fixesIn(rowsOf(...good(3), row(DAY, 'Ann', '25.06.2026')))
+    say(work, 0)
+    work.goOnFromFixes()
+    expect(work.questions()).toMatchObject({ questions: [], isReady: true })
+    expect(sentBy(work).get(5)).toMatchObject({ felled: '2026-06-25' })
+  })
+
+  it('suggests nothing where the days that were moved say two things', async () => {
+    const { work } = await fixesIn(
+      rowsOf(
+        ...good(5),
+        row(DAY, '05.06.2026', 'Ann'),
+        row(DAY, 'Ann', '25.06.2026'),
+        row(DAY, 'Ann', '06.25.2026'),
+      ),
+    )
+    say(work, 0)
+    work.goOnFromFixes()
+    expect(work.questions()).toMatchObject({ isReady: false, questions: [{ marked: null }] })
+  })
+
+  it('moves nothing by a yes that was changed after the person had gone on', async () => {
+    const { work } = await fixesIn(
+      rowsOf(...good(8), SWAPPED, row(null, null, 'Ann', 'Oak', LATER)),
+    )
+    say(work, 0)
+    say(work, 1, 'felled')
+    work.goOnFromFixes()
+    expect(work.findFixes().isSeen).toBe(true)
+    say(work, 1, 'planted')
+    // The other one was ticked before, and waits for the same yes.
+    expect(work.findFixes()).toMatchObject({
+      isSeen: false,
+      proposals: [{ said: { do: 'move' } }, { said: { to: 'planted' } }],
+    })
+    expect(sentBy(work).get(10)).toMatchObject({ felled: 'red Ann' })
+    work.goOnFromFixes()
+    expect(sentBy(work).get(10)).toMatchObject({ 'keepers[0]': 'Ann' })
+  })
+
+  it('moves none of the others while a spelling has opened the page again', async () => {
+    const { work, fixes } = await fixesIn(
+      rowsOf(
+        ...good(8),
+        SWAPPED,
+        SWAPPED,
+        row(DAY, 'Oak', 'Ann', null),
+        row(DAY, 'O.', 'Ann', null),
+        row(DAY, LATER, 'Ann', 'O.'),
+      ),
+    )
+    expect(shorts(fixes)).toEqual(['felled>keepers[0] keepers[0]>felled 2', 'felled>kind 1'])
+    say(work, 0)
+    say(work, 1)
+    work.goOnFromFixes()
+    expect(sentBy(work).get(10)).toMatchObject({ 'keepers[0]': 'Ann' })
+    const [asked] = work.questions().spellings.lists[0]?.asked ?? []
+    work.saySpelling(asked?.id ?? '', 'oak')
+    tellAll(work)
+    // That of two rows is another question; the yes to the swap stands, and nothing moves before they go on.
+    expect(work.findFixes()).toMatchObject({
+      isSeen: false,
+      proposals: [{ said: { do: 'move' } }, { said: null }],
+    })
+    expect(sentBy(work).get(10)).toMatchObject({ felled: 'red Ann' })
+    work.goOnFromFixes()
+    expect(sentBy(work).get(10)).toMatchObject({ 'keepers[0]': 'Ann' })
+  })
+
   it('asks about a spelling only where it stands after it was moved', async () => {
     const { work } = await fixesIn(
       rowsOf(...good(4), row(DAY, LATER, null, 'Ann'), row(DAY, LATER, 'Ann', 'R')),

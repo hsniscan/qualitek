@@ -126,6 +126,99 @@ describe('a file of a company nobody has opened, with two keepers in a cell', ()
     )
   })
 
+  const TWO = [
+    ['Forest', 'Grove', 'Tree no', 'Kind', 'Owner'],
+    ['F-1', 'G-1', 'T1', 'Oak', 'East Co'],
+    ['F-1', 'G-1', 'T2', 'Oak', 'West Mill'],
+  ]
+  /** Both companies are opened, and the row of the second one is unticked. */
+  const untick = async (server: Server): Promise<ImportSession> => {
+    server.put('grove-1', 'grove', 'G-1', 'forest-1')
+    const { session, start } = begin(server, TWO)
+    await start()
+    for (const { id } of session.state().opens?.companies.shown ?? [])
+      await session.sayCompany(id, { kind: 'subcontractor' })
+    await session.continueOpens()
+    expect(session.state().phase).toBe('compared')
+    await session.tick({ index: 1 }, false)
+    return session
+  }
+  const openIn = ({ parties }: Server): readonly string[] =>
+    [...parties.values()].flatMap(({ name, isClosed }) => (isClosed ? [] : [name]))
+
+  it('leaves no company open that is only in rows that are not written', async () => {
+    const server = fakeServer({ company: null })
+    const session = await untick(server)
+    expect(openIn(server)).toEqual(['East Co', 'West Mill'])
+    await session.write()
+    expect(session.state()).toMatchObject({ phase: 'done', isCompanyLeft: false })
+    expect(openIn(server)).toEqual(['East Co'])
+    const [east] = server.parties.keys()
+    expect([...server.trees.values()].map(({ data }) => data.owner)).toEqual([east])
+  })
+
+  it('leaves none open whose column goes nowhere by now', async () => {
+    const server = fakeServer()
+    const session = await untick(server)
+    await session.toQuestions()
+    await session.setColumn(4, null)
+    await session.toQuestions()
+    await session.compare()
+    await session.write()
+    expect(session.state().phase).toBe('done')
+    expect(server.trees.size).toBeGreaterThan(0)
+    expect(openIn(server)).toEqual([])
+  })
+
+  it('opens no second upload where every company is needed', async () => {
+    const server = fakeServer({ company: null })
+    const session = await untick(server)
+    await session.tick({ index: 1 }, true)
+    await session.write()
+    expect(session.state().phase).toBe('done')
+    expect(server.asked).not.toContain('undo')
+    expect(server.asked.filter((what) => what === 'open')).toHaveLength(1)
+  })
+
+  it.each(['undo', 'company'])(
+    'writes nothing while that fails at %s, and goes on from the same button',
+    async (broken) => {
+      let isBroken = false
+      const server = fakeServer({
+        company: null,
+        trouble: (what) => (isBroken && what === broken ? 'internal_error' : null),
+      })
+      const session = await untick(server)
+      isBroken = true
+      await session.write()
+      expect(session.state()).toMatchObject({
+        ...{ phase: 'compared', reason: 'internal_error', isOpening: false },
+      })
+      expect(server.trees.size).toBe(0)
+      isBroken = false
+      await session.write()
+      expect(session.state().phase).toBe('done')
+      expect(openIn(server)).toEqual(['East Co'])
+    },
+  )
+
+  it('opens nothing more once the window is closed while that is under way', async () => {
+    const server = fakeServer({ company: null })
+    const session = await untick(server)
+    const release = held(server, 'openCompany')
+    const going = session.write()
+    await settled()
+    await settled()
+    expect(session.state().isOpening).toBe(true)
+    session.close()
+    release()
+    await going
+    await settled()
+    expect(openIn(server)).toEqual([])
+    expect(server.run()?.status).toBe('undone')
+    expect(server.trees.size).toBe(0)
+  })
+
   it.each(['openRun', 'openCompany'] as const)(
     'closes it as well where the window is closed while %s is under way, and not before',
     async (name) => {

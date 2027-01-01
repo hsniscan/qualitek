@@ -72,6 +72,48 @@ describe('what the file names and the program does not have', () => {
     expect(server.trees.size + server.things.size).toBe(0)
   })
 
+  it('is opened only for the rows that are written, with what these stand on', async () => {
+    const server = fakeServer()
+    const rows = [
+      tree(1),
+      tree(2, { Region: 'R-2', Forest: 'F-8', Grove: 'G2', 'Keeper 1': 'K-1' }),
+      tree(3, { Grove: 'G3', 'Keeper 1': 'K-2' }),
+    ]
+    const { session, toCompared } = on(rows, server)
+    await toCompared()
+    await survey(session)
+    await session.continueOpens()
+    const counts = (): readonly number[] =>
+      session.state().compared?.openings.map(({ count }) => count) ?? []
+    expect(counts()).toEqual([2, 2, 3, 2])
+    await session.tick({ index: 1 }, false)
+    expect(counts()).toEqual([1, 1, 2, 1])
+    expect(session.state().compared?.toWrite).toBe(7)
+    await session.tick({ index: 1 }, true)
+    expect(counts()).toEqual([2, 2, 3, 2])
+    await session.tick({ group: 'new' }, false)
+    expect(session.state().compared).toMatchObject({ openings: [], toWrite: 0 })
+    await session.tick({ index: 2 }, true)
+    await session.write()
+    expect(session.state()).toMatchObject({ phase: 'done', run: { opened: 5, refused: 0 } })
+    expect(titlesOf(server)).toEqual(['region R-1', 'forest F-9', 'grove G3', 'keeper K-2'])
+  })
+
+  it('is not opened for a cell of a record that is there, where the cell is not written', async () => {
+    const server = fakeServer()
+    server.plant('t1', { forest: 'forest-1', tree: 'T1', kind: 'oak', owner: 'owner-1' })
+    const row = tree(1, { Region: null, Forest: 'F-1', Grove: null, 'Keeper 1': 'K-1' })
+    const { session, toCompared } = on([row], server)
+    await toCompared()
+    await session.continueOpens()
+    expect(session.state().compared?.openings).toMatchObject([{ count: 1 }])
+    await session.tick({ index: 0, path: 'keepers[0]' }, false)
+    expect(session.state().compared).toMatchObject({ openings: [], toWrite: 1 })
+    await session.write()
+    expect(titlesOf(server)).toEqual([])
+    expect(server.trees.get('t1')?.data).toMatchObject({ planted: '2026-03-01' })
+  })
+
   it('is asked about again after the columns, until the person goes on from it', async () => {
     const { session, toCompared } = on([tree(1)], fakeServer())
     await toCompared()

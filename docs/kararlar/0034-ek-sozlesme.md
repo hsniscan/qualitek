@@ -472,6 +472,7 @@ imports: {
         asks: { field: string; label: Label }[]             // zorunlu metin alanları
       }[]
     }
+    isFromBefore?: true        // tanım `open` alanını hiç yazmamış: proje eski düzenle kurulmuş, kimse açamaz
     standIn?: Record<string, string>   // tanımdaki `stand_in`; bir yolu bile kişiye kapalıysa hiç gelmez (8-4c1)
   }[]
   rights: { canCreate: boolean; canUpdate: boolean }   // importingAccess (§2, kural 1)
@@ -486,4 +487,5 @@ imports: {
 - **`open`** (`access/view-opens.ts`): `from` ana satırın yoludur. Hedefin tekli bağının kaynağı, satırda aynı türe giden **tek** görünen bağdır; iki bağ varsa hiçbiri yazılmaz. Hedefin `party_field` alanının kaynağı ana türün `party_field` alanıdır (`isOwner`).
 - Kişinin görmediği bağ, okuyamadığı tür ve görmediği `from` cevapta yoktur; numarasının bir parçasını satır söyleyemiyorsa bağ hiç verilmez. `values` ve `asks` yalnız kişinin yeni kayıtta yazabildiği alandır.
 - **Yüklenmiş değer (8-3, karar §5).** Toplanan ve `importable` olan sütun `later: 'uploads'` taşır ("Şimdilik yalnız Excel'den dolar"), süzülür ve sıralanır. `write` taşımaz; bu kişi dosyadan yazabiliyorsa `load: { field, item?, only?, sınırlar }` taşır (`loadOf`, yalnız `import` ile aynı izin satırındaki `editable_by` rolü). Eşleme hedefi `write`, yoksa `load` ile kurulur. Yalnız böyle alanları soran hazır süzgeç `uploads: true` taşır; yükleme bitince ekran bu süzgeçlerin **bütün tablodaki** sayısını yazar, sıfır olanı yazmaz.
+- **`isFromBefore`** kişiye değil tanıma bağlıdır: kayıt ekleyen, numarasında bağ olan ve `open` alanı hiç yazılmamış giriş taşır. `open: []` "hiçbir şey açılmaz" demektir ve taşımaz; hakkı olmayan kişide `open` gelmez ama bu işaret de gelmez. `ANSWER_FORM` 29 oldu.
 - `ANSWER_FORM` 27 oldu (`load`, `later: 'uploads'`, `saved[].uploads`; 26 `open`, 25 `imports` idi). Ek sorgu yoktur: girişler tanım sürümü başına bir kez okunur.

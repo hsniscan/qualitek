@@ -170,7 +170,7 @@ export class OpenWork {
   #asked: readonly Item[] = []
   /** Opened by this upload since the file was chosen. */
   readonly #written = new Set<string>()
-  /** Opened for nobody: what stands in for a link, where no row is written that needs it. */
+  /** Opened for nobody: no row that is written needs it. */
   #idle: ReadonlySet<Item> = new Set()
 
   constructor(
@@ -656,29 +656,27 @@ export class OpenWork {
   }
 
   // ------------------------------------------------------------------------- the writing
-  /** `isNeeded`: a new record is made of the row. `holders`: paths that say the number of another link. */
-  keepUsed(holders: ReadonlySet<string>, isNeeded: (index: number) => boolean): void {
-    this.#idle = new Set()
-    if (holders.size === 0) return
-    const [lent, used] = [new Set<Item>(), new Set<Item>()]
-    for (const [index, named] of this.#named) {
-      const isUsed = isNeeded(index)
-      for (const [path, item] of named) {
-        if (holders.has(path)) lent.add(item)
-        const meant = isUsed ? this.#byId.get(this.#meant(item.id) ?? '') : undefined
-        if (meant !== undefined) used.add(meant)
-      }
+  /**
+   * Only what the rows that are written name is opened, and what that stands on or takes a value from. `isNeeded`: the
+   * link at this path of the row is written.
+   */
+  keepUsed(isNeeded: (index: number, path: string) => boolean): void {
+    const used = new Set<Item>()
+    const add = (ref: string): void => {
+      const item = this.#byId.get(this.#meant(ref) ?? '')
+      if (item === undefined || item.rows === 0 || used.has(item)) return
+      used.add(item)
+      for (const id of [...item.grounds, ...Object.values(this.#ownValues(item, true))]) add(id)
     }
-    const isLent = (item: Item): boolean =>
-      lent.has(item) ||
-      item.grounds.some((id) => {
-        const ground = this.#byId.get(id)
-        return ground !== undefined && isLent(ground)
-      })
-    const all = this.#live()
-    const kept = this.#withGrounds([...used, ...all.filter((item) => !isLent(item))])
-    const needed = new Set(kept)
-    this.#idle = new Set(all.filter((item) => !needed.has(item)))
+    for (const [index, named] of this.#named)
+      for (const [path, { id }] of named) if (isNeeded(index, path)) add(id)
+    this.#idle = new Set(this.#live().filter((item) => !used.has(item)))
+  }
+  /** What those that are opened have in their fields: companies among them. */
+  values(): readonly string[] {
+    return this.#live()
+      .filter((item) => this.#isWritten(item))
+      .flatMap((item) => Object.values(this.#valuesOf(item, true)))
   }
   /** How many are opened, by link, in the order of the entry. */
   counts(): readonly { readonly label: Label; readonly count: number }[] {

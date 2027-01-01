@@ -7,6 +7,8 @@ import { UNREAD, type PasteContext, type PastedColumn } from '../grid/paste/colu
 import type { PastedRow } from '../grid/paste/headings.ts'
 import { keyPartsOf, type KeyPartsOf } from '../grid/paste/key-parts.ts'
 import { columnsOf } from '../grid/paste/column.ts'
+import { dateEvidence } from '../grid/paste/date-doubt.ts'
+import type { DateOrder } from '../grid/write/read-day.ts'
 import { askedOf, withChoice, withMarked, type Asked } from '../grid/paste/questions.ts'
 import { readPasted } from '../grid/paste/read-block.ts'
 import { changesOf, type SpotValue } from '../grid/write/cell-spot.ts'
@@ -16,6 +18,7 @@ import { labelText } from '../ui/show.ts'
 import {
   CompanyWork,
   type CompaniesFound,
+  type CompaniesNeeded,
   type CompanyRow,
   type CompanySaid,
   type CompanyToOpen,
@@ -340,6 +343,25 @@ interface Read {
   readonly isHourDropped?: boolean
   readonly movedFrom?: string
 }
+interface Evidence {
+  readonly rows: readonly PastedRow[]
+  /** By column, the orders that days moved into it are written in, where those were left out of `rows`. */
+  readonly orders: ReadonlyMap<string, ReadonlySet<DateOrder>>
+}
+/** What was moved marks an answer where the cells themselves suggest none; going on is still the answer. */
+const suggested = (asked: Asked, orders: Evidence['orders']): Asked => ({
+  ...asked,
+  questions: asked.questions.map((one) => {
+    const { doubt } = one
+    if (doubt.kind !== 'date_order' || doubt.suggested !== null) return one
+    const said = doubt.columns.map((path) => [...(orders.get(path) ?? [])])
+    const [order, ...others] = new Set(said.flat())
+    const isSaid = said.every((all) => all.length > 0) && others.length === 0
+    if (!isSaid || order === undefined || !doubt.options.some((each) => each.order === order))
+      return one
+    return { ...one, doubt: { ...doubt, suggested: order }, marked: one.marked ?? order }
+  }),
+})
 const NOTHING_MOVED: MovedCells = new Map()
 
 /** Midnight is how Excel writes a day alone. */
@@ -667,8 +689,21 @@ export class SheetWork {
   /** `entered`: columns whose questions are about what was moved into them as well. */
   #readingOf(entered: ReadonlySet<string>): Reading {
     const all = this.#columns()
-    const evidence = this.#texts(all, entered)
-    const asked = askedOf(evidence, all, this.#map().answers, this.#context().context)
+    const { context } = this.#context()
+    const read = (apart: ReadonlySet<string>): Evidence & { readonly asked: Asked } => {
+      const evidence = this.#texts(all, entered, apart)
+      return { ...evidence, asked: askedOf(evidence.rows, all, this.#map().answers, context) }
+    }
+    // A day that was moved here does not answer for the others: where they are asked about it only suggests the answer.
+    const first = read(entered)
+    const open = new Set(
+      first.asked.questions.flatMap(({ doubt }) =>
+        doubt.kind === 'date_order' ? doubt.columns : [],
+      ),
+    )
+    const isAsked = [...first.orders.keys()].every((path) => open.has(path))
+    const { rows: evidence, orders, asked: plainly } = isAsked ? first : read(open)
+    const asked = suggested(plainly, orders)
     const left = new Set(asked.doubts.columns.map(({ path }) => path))
     const columns = all.filter(({ path }) => left.has(path))
     const parts = keyPartsOf(evidence, columns, asked.doubts)
@@ -717,7 +752,14 @@ export class SheetWork {
     known?.set(raw, cell)
     return cell
   }
-  #texts(columns: readonly Mapped[], entered: ReadonlySet<string>): readonly PastedRow[] {
+  /** `apart`: of these columns a cell that was moved and says the order of its parts is left out, and told besides. */
+  #texts(
+    columns: readonly Mapped[],
+    entered: ReadonlySet<string>,
+    apart: ReadonlySet<string>,
+  ): Evidence {
+    const { today } = this.#context().context
+    const orders = new Map<string, Set<DateOrder>>()
     const rows: PastedRow[] = []
     let before: number | null = null
     for (const [index, row] of this.#data.entries()) {
@@ -729,11 +771,17 @@ export class SheetWork {
       const own = columns.map((column) => {
         const isEntered = entered.has(column.path)
         const raw = isEntered ? this.#rawAt(index, row, column) : cells[column.fileColumn]
-        return evidenceText(raw, column)
+        const text = evidenceText(raw, column)
+        if (!isEntered || !apart.has(column.path)) return text
+        const { settled, ask } = dateEvidence([{ text, row: number, count: 1 }], today)
+        const order = settled?.order ?? ask?.suggested ?? null
+        if (order === null) return text
+        orders.set(column.path, (orders.get(column.path) ?? new Set()).add(order))
+        return ''
       })
       rows.push({ row: number, cells: own, isBlank: false })
     }
-    return rows
+    return { rows, orders }
   }
 
   // ------------------------------------------------------------------------- values in a wrong column (fix/fix-work.ts)
@@ -1163,6 +1211,25 @@ export class SheetWork {
   }
   companyRefused(id: string, code: ErrorCode): void {
     this.#companies.refused(id, code)
+  }
+  /** Of the companies that were opened: whether one is there for nothing that is written, and which ones are needed. */
+  companiesNeeded(): CompaniesNeeded {
+    const used = new Set(this.#opens?.values())
+    for (const [index, answer] of this.#answers.entries()) {
+      if (answer === undefined || answer.is === 'own') continue
+      for (const { column, cell } of this.#cells(index)) {
+        const { path, rule } = column
+        if (rule.type !== 'party' || cell.kind !== 'lookup' || !this.#isWritten(index, path))
+          continue
+        const id = answer.links[path] ?? this.#picked.get(index)?.get(path)
+        if (id !== undefined) used.add(id)
+      }
+    }
+    return this.#companies.needed(used)
+  }
+  /** The upload they were opened under is undone, and with it they are closed. */
+  companiesClosed(): void {
+    this.#companies.closed()
   }
 
   /** What was said of them goes into the comparison: so many rows are asked about once more. */
@@ -1610,13 +1677,20 @@ export class SheetWork {
     this.#mayBind = isYes
     return this.view()
   }
-  /** What is only opened because another link stood in for it is not opened for rows that open nothing. */
+  /** What is only named in rows, or in cells, that are not written is not opened (decision 0034 §4). */
   #keepUsed(): void {
-    this.#opens?.keepUsed(new Set(this.#standIns.map(({ holder }) => holder)), (index) => {
-      const answer = this.#answers[index]
-      const isNew = answer?.is === 'new' || answer?.is === 'binned'
-      return isNew && this.#isTicked(index, groupOf(answer))
-    })
+    this.#opens?.keepUsed((index, path) => this.#isWritten(index, path))
+  }
+  /** Whether what the cell names is written with the ticks there are. */
+  #isWritten(index: number, path: string): boolean {
+    const answer = this.#answers[index]
+    if (answer === undefined) return false
+    const group = groupOf(answer)
+    if (answer.is === 'new' || answer.is === 'binned') return this.#isTicked(index, group)
+    if (answer.is !== 'differs') return false
+    return writable(answer.cells).some(
+      (cell) => cell.path === path && this.#isCellTicked(index, group, cell),
+    )
   }
 
   // ------------------------------------------------------------------------- what the page shows

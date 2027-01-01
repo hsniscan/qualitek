@@ -460,6 +460,73 @@ test('a file of a company nobody has opened, with two welders in a cell, is uplo
   })
 })
 
+test('only the rows that are written open anything: no welder, isometric or company of the others (X25, X26)', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner, project, address } = await site(visitor, installation, 'Nil Örnek')
+  const { page } = owner
+  owner.mayBeBusy()
+  const dialog = page.getByRole('dialog')
+  const title = (name: string): Locator => dialog.getByRole('heading', { level: 2, name })
+  const kind = (name: string): Locator =>
+    dialog.getByRole('combobox', { name: `${name}: ne yapılsın?` })
+
+  await test.step('two companies are opened, and then the row of one is unticked', async () => {
+    await button(page, 'Excel yükle').click()
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: 'ornek-iki-firma.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(
+        xlsxOf([
+          ['Company', 'Line', 'ISO No', 'Spool', 'Weld no', 'Weld type', 'Weld date', 'WELDER 1'],
+          ...[
+            ['Deneme Boru Montaj', 'L-981', 'L-981-01', 'SP-01', 'W1', 'K-981'],
+            ['Uydurma Kazan', 'L-982', 'L-982-01', 'SP-02', 'W2', 'K-982'],
+          ].map(([company = '', line = '', iso = '', spool = '', weld = '', welder = '']) => [
+            ...[company, line, iso, spool, weld, 'Butt weld', { date: '2026-03-02' }, welder],
+          ]),
+        ]),
+      ),
+    })
+    const welder = dialog.getByLabel(/^WELDER 1/u)
+    await welder.selectOption({ label: 'Root, Welder 1' })
+    await expect(welder).toHaveValue('welders[0]')
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await expect(title('Programda olmayanlar')).toBeFocused()
+    for (const name of ['Deneme Boru Montaj', 'Uydurma Kazan']) {
+      await kind(name).selectOption({ label: 'Taşeron olarak aç' })
+      await expect(kind(name)).toHaveValue('subcontractor')
+    }
+    await button(dialog, 'Devam').click()
+    await expect(dialog).toContainText('Welder (2)')
+    await dialog.getByLabel(/Revision/u).fill('0')
+    await button(dialog, 'Devam').click()
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('2 yeni, eklenecek')
+    await expect(button(dialog, '10 kaydı yaz')).toBeEnabled()
+    const row = dialog.getByRole('checkbox', { name: /W2.*: kaydı aç/u })
+    if (!(await row.isVisible())) await dialog.getByText('Yeni kayıtlar (2)').click()
+    await row.click()
+    await expect(row).not.toBeChecked()
+    await page.screenshot({ path: test.info().outputPath('isareti-kalkan-satir.png') })
+  })
+  await test.step('what only that row named is not there afterwards', async () => {
+    // The line, the isometric, the spool, the welder and the weld of the other one.
+    await button(dialog, '5 kaydı yaz').click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await expect(dialog).toContainText('5 kayıt eklendi')
+    await button(dialog, 'Tabloya dön').click()
+    await expect(page.locator('.grid-status')).toContainText('21 kayıt')
+    await expect(table(page)).toContainText('Deneme Boru Montaj')
+    await page.goto(`/projects/${project.projectId}/people`)
+    await expect(page.getByText('Deneme Boru Montaj').first()).toBeVisible()
+    await expect(page.getByText('Uydurma Kazan')).toHaveCount(0)
+    await page.goto(address)
+    await expect(table(page)).toBeVisible()
+  })
+})
+
 test('a WPS nobody knows is written red, is listed, is the same the second time, and goes with the undoing (X15, X42)', async ({
   visitor,
   installation,

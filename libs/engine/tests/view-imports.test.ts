@@ -63,9 +63,15 @@ describe('the entries of a table', () => {
         ...{ ...plain, id: 'counted', label: named('counted'), mode: 'upsert' },
         ...{ match: ['serial'], columns: { SERIAL: 'serial' }, isNumbered: true },
       },
-      { ...plain, id: 'sent', label: named('sent'), mode: 'upsert', submits: true },
+      {
+        ...{ ...plain, id: 'sent', label: named('sent'), mode: 'upsert', submits: true },
+        isFromBefore: true,
+      },
       { ...plain, id: 'loose', label: named('loose'), mode: 'insert', match: [] },
-      { ...plain, id: 'whole', label: named('whole'), mode: 'upsert', columns: FILLED },
+      {
+        ...{ ...plain, id: 'whole', label: named('whole'), mode: 'upsert', columns: FILLED },
+        isFromBefore: true,
+      },
     ])
   })
 
@@ -179,6 +185,20 @@ describe('what a file may open besides', () => {
     expect(opensOf(['zone', 'no_such'])).toBeUndefined()
   })
 
+  it('tells a definition from before it could be said from a person without the right', () => {
+    const entryOf = (more: object, ...ops: FixtureOp[]): unknown =>
+      importsOf(table(file('whole', { columns: FILLED, ...more }), opener(), ...ops), 'loader')
+        ?.entries[0]
+    expect(entryOf({})).toMatchObject({ isFromBefore: true })
+    expect(entryOf({ open: [] })).not.toHaveProperty('isFromBefore')
+    // the right is what is missing: nothing is said of the project
+    const closed = entryOf({ open: ['hands'] }, opener({ hand: [] }))
+    expect(closed).not.toHaveProperty('open')
+    expect(closed).not.toHaveProperty('isFromBefore')
+    // it adds no record, and has nothing to open
+    expect(entryOf({ mode: 'update' })).not.toHaveProperty('isFromBefore')
+  })
+
   it('does not name a link, a type, a source or a day that is closed', () => {
     const joint = (...paths: string[]): FixtureOp => opener({}, { joint: paths })
     expect(opensOf(OPENS, joint('hands', 'made_on'))).toEqual({ day: null, links: [plan, piece] })
@@ -289,6 +309,10 @@ describe('the ready packages', () => {
     for (const view of ['punch_grid', 'welder_grid', 'ndt_rules_grid'])
       for (const entry of told(view, 'project_manager')?.entries ?? [])
         expect(entry).not.toHaveProperty('open')
+    // none of them is from before a file could open anything
+    for (const view of ['weld_log_grid', 'punch_grid', 'welder_grid', 'ndt_rules_grid'])
+      for (const entry of told(view, 'project_manager')?.entries ?? [])
+        expect(entry).not.toHaveProperty('isFromBefore')
   })
 
   // no role takes away what another gives (decision 0014 §2), and none widens what another imports

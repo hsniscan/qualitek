@@ -41,6 +41,8 @@ export interface ImportEntry {
   readonly isNumbered: boolean
   /** A link of the number -> the one whose number is written for it where a file has none (stand-in.ts). */
   readonly standIn?: Readonly<Record<string, string>> | undefined
+  /** The project was set up before an entry could say what it opens: that is nobody's right, and nothing opens it. */
+  readonly isFromBefore?: true | undefined
   /** Left out: nothing is opened besides. */
   readonly open?:
     | {

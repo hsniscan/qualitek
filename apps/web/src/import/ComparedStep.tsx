@@ -36,6 +36,8 @@ export interface ListProps {
   readonly askNames: AskNames
   /** Of the entry: a link -> the one that stands in for it. */
   readonly standIn: Readonly<Record<string, string>>
+  /** Of the entry as well: the project is from before a file could open anything. */
+  readonly isFromBefore: boolean
 }
 
 /** `onAnswered`: a question of the comparison has its answer, and the rows were asked about with it. */

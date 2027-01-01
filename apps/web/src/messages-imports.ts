@@ -115,6 +115,7 @@ export const importsTr = {
   import_fix_several: '{n} satırda {m} değer yanlış sütunda duruyor.',
   import_fix_which: '{n} satırda {name} sütunundaki değer başka bir sütuna ait görünüyor.',
   import_fix_which_help: 'Birden çok boş sütuna uyuyor. Yerini siz seçin.',
+  import_fix_which_one: 'Yerini siz seçin.',
   import_fix_where: 'Nereye?',
   import_fix_move: 'Taşı',
   import_fix_leave: 'Olduğu yerde kalsın',
@@ -253,6 +254,8 @@ export const importsTr = {
   import_row_why: '{names}: {why}',
   import_field_link_not_found: 'Programda yok ya da size açık değil.',
   import_refused_sum: '{n} satır: {why}',
+  import_refused_before:
+    'Bu proje eski düzenle kurulmuş, yükleme yeni kayıt açamaz: {names}. Hazır paketle kurulan yeni projede yükleme bunları da açar.',
   import_refused_rows: 'Satırları göster',
   import_required: '{n} yeni satırda {name} boş. Hepsine ne yazılsın?',
   import_required_help: 'Cevap vermezseniz bu satırlar yazılmaz.',
@@ -485,6 +488,7 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_fix_several: 'In {n} rows {m} values are in the wrong column.',
   import_fix_which: 'In {n} rows the value in the {name} column seems to belong to another column.',
   import_fix_which_help: 'It fits several empty columns. Choose its place yourself.',
+  import_fix_which_one: 'Choose its place yourself.',
   import_fix_where: 'Where to?',
   import_fix_move: 'Move',
   import_fix_leave: 'Leave it there',
@@ -628,6 +632,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_row_why: '{names}: {why}',
   import_field_link_not_found: 'Not in the program, or not open to you.',
   import_refused_sum: '{n} rows: {why}',
+  import_refused_before:
+    'This project was set up in the old way, and an upload cannot open new records: {names}. In a new project from a ready package an upload opens these as well.',
   import_refused_rows: 'Show the rows',
   import_required: '{name} is empty in {n} new rows. What should all of them get?',
   import_required_help: 'Without an answer these rows are not written.',

@@ -248,6 +248,8 @@ const importsSchema = z.object({
       isNumbered: z.boolean(),
       /** Holder -> the link whose number is written for it; left out: there is none. */
       standIn: z.optional(z.record(z.string(), z.string())),
+      /** The project was set up before an entry could say what it opens; nobody can open anything by it. */
+      isFromBefore: z.optional(z.literal(true)),
       /** Links whose records the file may open (import/entry.ts); left out by a server from before that was told. */
       open: z.optional(
         z.object({

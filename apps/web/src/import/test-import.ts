@@ -354,8 +354,11 @@ export function fakeServer({
       else values[path] = links[path] = id
     }
     const base = { row: row.row, links, texts: lost, many, kept: [], doubts: [] }
-    if (lost.forest !== undefined || lost.grove !== undefined)
-      return { ...base, texts: {}, is: 'refused', code: 'key_text', fields: [] }
+    const unknown = ['forest', 'grove'].filter((path) => lost[path] !== undefined)
+    if (unknown.length > 0) {
+      const fields = unknown.map((path) => ({ path, code: 'link_not_found' }))
+      return { ...base, texts: {}, is: 'refused', code: 'key_text', fields }
+    }
     /** It only has the number of its region where the forest is. */
     const isLent = ({ forest, region }: Record<string, unknown>): boolean =>
       region !== undefined && titleOf(forest, opened) === titleOf(region, opened)
