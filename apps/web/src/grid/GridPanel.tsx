@@ -140,8 +140,11 @@ export function GridPanel(props: GridPanelProps): ReactElement {
   const { sort = null, onSort, onClear = null, place, onPlace, onArrange, onKeepAgain } = props
   const { writes, onFind = null, newRow = null } = props
   const { onDesign, leadTo = null, onLed, onArranged } = props
-  const { lists } = view
-  const context = useMemo<CellContext>(() => ({ t, locale, lists }), [t, locale, lists])
+  const { lists, doubts } = view
+  const context = useMemo<CellContext>(
+    () => ({ t, locale, lists, doubts }),
+    [t, locale, lists, doubts],
+  )
   const scrollerRef = useRef<HTMLDivElement>(null)
   const room = useRoom(scrollerRef)
 

@@ -467,10 +467,13 @@ describe('layout the browser alone can show, held to its rules', () => {
       '.form-alike',
       '.grid-cell.is-asks',
       ".grid-cell.is-asks[tabindex='0']",
+      // a value that is to be looked at, in the table and on the card: as the owner approved it (decision 0034, section 9)
+      '.grid-cell.is-doubtful',
       // a cell that waits for the connection (decision 0024, section 4)
       '.grid-cell.is-waiting',
       ".grid-cell.is-waiting[tabindex='0']",
       '.icon-tile-pending',
+      '.record-card .mark.is-doubt',
       // the same question on the page of a phone (10.14)
       '.row-field.is-asks .row-field-line',
       // rules that cannot be put to so many records at once: as the owner approved it (decision 0030)

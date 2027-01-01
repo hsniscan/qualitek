@@ -9,10 +9,13 @@ import { groupCell } from './card-links.ts'
 export interface ValuesOnCard {
   readonly values: Readonly<Record<string, unknown>>
   readonly closed: readonly string[]
+  /** As of a row of a table (grid/marks/). */
+  readonly texts?: GridRow['texts']
+  readonly doubts?: GridRow['doubts']
 }
 
-const rowOf = ({ values, closed }: ValuesOnCard): GridRow => ({
-  ...{ id: '', version: 0, key: '', values, closed },
+const rowOf = ({ values, closed, texts }: ValuesOnCard): GridRow => ({
+  ...{ id: '', version: 0, key: '', values, closed, texts },
 })
 
 /** As the table names a cell of a group: by an upper heading "group.item". */

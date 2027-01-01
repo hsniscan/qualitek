@@ -1,5 +1,6 @@
 import type { RecordFieldError } from '../../api/record-refusals.ts'
 import type { RecordCan } from '../../api/record-schemas.ts'
+import { pathOf, textAt, type Marked } from '../marks/marks.ts'
 import type { Label } from '../types.ts'
 import {
   beneathBoth,
@@ -271,6 +272,9 @@ export interface ReadRow {
   /** What they may do with it. */
   readonly can?: RecordCan | undefined
   readonly values: Readonly<Record<string, unknown>>
+  /** What an upload has left there that is to be looked at (grid/marks/). */
+  readonly texts?: Marked['texts']
+  readonly doubts?: Marked['doubts']
   /** The table: another one has other columns. */
   readonly view: string
 }
@@ -293,6 +297,9 @@ export const has = (one: Pending, record: string, key: string): boolean =>
 export const isTold = (row: ReadRow, cells: readonly PendingCell[]): boolean =>
   cells.every(({ spot }) => valueAt(row.values, spot) !== undefined)
 export const plainIn = (row: ReadRow, spot: CellSpot): string => plainOf(valueAt(row.values, spot))
+/** A text of an upload stands there: the value is empty, and still it is something to empty. */
+export const isUnderText = (row: ReadRow | null, spot: CellSpot): boolean =>
+  row !== null && textAt(row, pathOf(spot)) !== undefined
 
 /** What the undoings of a cell will bring that are on their way, or of which nobody knows; those behind `after`. */
 function comingTo(queue: Queue, record: string, key: string, after?: Pending): readonly string[] {
@@ -672,7 +679,8 @@ function placed(
           : isChanging
             ? []
             : bases
-    if (stands.length === 1 && stands[0] === plainOf(typed.value)) return rest
+    const isText = last === undefined && isUnderText(row, spot)
+    if (!isText && stands.length === 1 && stands[0] === plainOf(typed.value)) return rest
   }
   // Nobody knows whether an undoing or a window has done its work: that it stands there already only the server can say.
   const isUnsure =
@@ -781,7 +789,9 @@ export function decide(one: Pending, row: ReadRow | null, changes: readonly OwnC
   // the server may have another value since, or one of this person's own of which nobody knows.
   const isAsBefore = ({ bases, value, isChange, spot }: PendingCell): boolean =>
     bases.length === 1 && bases[0] === (isChange === true ? plainIn(row, spot) : plainOf(value))
-  if (cells.every(isMine) && (clashes > 0 || cells.every(isAsBefore))) return { is: 'drop' }
+  const isText = cells.some(({ spot }) => isUnderText(row, spot))
+  if (!isText && cells.every(isMine) && (clashes > 0 || cells.every(isAsBefore)))
+    return { is: 'drop' }
   // Of the version in which they have seen something newer they have not seen the rest.
   const from = row.version > seen ? version : seen
   const own = from === null ? null : ownSince(changes, { record, from, to: row.version })

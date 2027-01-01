@@ -107,7 +107,10 @@ const besidesTheBox = (card: CardDefinition): object => ({
   tabs: card.tabs.map((tab) => ({ ...tab, boxes: tab.boxes.filter(({ id }) => id !== 'custom') })),
 })
 
-/** What was said, without what is said of the added column: the column itself, its name in a list, its own options. */
+/**
+ * What was said, without what is said of the added column: the column itself, its name in a list, its own options, and
+ * that a day in it may be doubtful.
+ */
 function besidesTheField(text: string): unknown {
   // a column of a table and a field of a card by its path, one that a card is arranged with by its name
   const isOf = (node: unknown): boolean => {
@@ -120,7 +123,7 @@ function besidesTheField(text: string): unknown {
     if (typeof node !== 'object' || node === null) return node
     return Object.fromEntries(
       Object.entries(node)
-        .filter(([key]) => key !== FIELD && key !== LIST)
+        .filter(([key]) => key !== FIELD && key !== LIST && key !== 'doubts')
         .map(([key, value]) => [key, clean(value)]),
     )
   }

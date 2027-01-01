@@ -1,5 +1,6 @@
 import type { ApiResult } from '../../api/contract.ts'
 import type { RevertedOperation, Reversal } from '../../api/records-client.ts'
+import { pathOf, textAt } from '../marks/marks.ts'
 import { plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
 import { fateOf, type HaltCode } from './fate.ts'
 import { inTables, knownIn, withOwn, withRow } from './known-rows.ts'
@@ -198,7 +199,9 @@ export function questionAnswered(
 
 const inRow = (row: ReadRow | null | undefined, spot: CellSpot): Shown | undefined => {
   const value = row == null ? undefined : valueAt(row.values, spot)
-  return value === undefined ? undefined : { value }
+  if (row == null || value === undefined) return undefined
+  const misfit = textAt(row, pathOf(spot))
+  return { value, ...(misfit === undefined ? {} : { misfit }) }
 }
 /** What the cell shows: of this person's own what was typed there last and is not saved yet, or what was read. */
 const standing = (

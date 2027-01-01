@@ -16,6 +16,7 @@ import { isNarrowed, nextSort } from '../grid/filters/query.ts'
 import { givenValues } from '../grid/filters/given-values.ts'
 import { ResetNote } from '../grid/columns/ResetNote.tsx'
 import { GridPanel, type NewRowProps } from '../grid/GridPanel.tsx'
+import { markChoices } from '../grid/marks/mark-filters.ts'
 import { OpenRecord } from '../grid/open-record.ts'
 import type { WasInRef } from '../grid/use-return.ts'
 import { useRowPageKeeper, type RowPageKeeper } from '../grid/use-row-page.tsx'
@@ -187,9 +188,10 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   const { timeZone, tap, wasInRef, looseRef, pageKeeper, onSignInAgain, windows } = props
   const { view, reader } = loaded
   const { query, place, isLost, onQuery, onPlace } = useKeptQuery(person, view)
+  const { context, adding, change, added, outdated, onAdded, onOutdated, onWrites } = windows
+  const saved = useMemo(() => [...view.saved, ...markChoices(view, context)], [view, context])
   const source = useMemo(() => reader.source(query), [reader, query])
   const fields = useMemo(() => filterFields(view), [view])
-  const { context, adding, change, added, outdated, onAdded, onOutdated, onWrites } = windows
   const { design } = windows
   const drawn = useMemo(
     () => withMarked(view, design.added, design.moved),
@@ -337,7 +339,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
           <FilterBar
             {...{ context, fields, query, onQuery, onClear, clearings }}
             hasSearch={view.search === true}
-            saved={view.saved}
+            saved={saved}
             ask={reader.options}
           />
         }

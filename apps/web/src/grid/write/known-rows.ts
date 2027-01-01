@@ -1,5 +1,6 @@
 import { valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
 import type { ReadRow } from './pending.ts'
+import { marksFrom, pathOf } from '../marks/marks.ts'
 import { isOnPage } from './view-id.ts'
 
 // The records something was typed into, as they were read last (decision 0024, section 4). An answer that
@@ -30,15 +31,18 @@ export type Tables = ReadonlyMap<string, { readonly spots: readonly CellSpot[] }
  * A row with what a newer one of another table says of its cells: what was written there would look lost
  * here. A field that the table does not have, or that is closed, is not told to it.
  */
-function broughtUp<R extends ReadRow>(row: R, { values }: ReadRow, tables: Tables): R {
-  const spots = tables.get(row.view)?.spots ?? []
-  const next = spots.reduce((all, spot) => {
-    const told = valueAt(values, spot)
-    const isShown = told !== undefined && valueAt(all, spot) !== undefined
-    return isShown ? withValueAt(all, spot, told) : all
-  }, row.values)
-  return { ...row, values: next }
+function broughtUp<R extends ReadRow>(row: R, newer: ReadRow, tables: Tables): R {
+  const spots = (tables.get(row.view)?.spots ?? []).filter(
+    (spot) => valueAt(newer.values, spot) !== undefined && valueAt(row.values, spot) !== undefined,
+  )
+  const next = spots.reduce(
+    (all, spot) => withValueAt(all, spot, valueAt(newer.values, spot)),
+    row.values,
+  )
+  return { ...row, values: next, ...marksFrom(row, newer, spots.map(pathOf)) }
 }
+
+const NO_MARKS = { texts: undefined, doubts: undefined }
 
 /** Not a table: rows of which only what this person has written is known. */
 const OWN = ''
@@ -55,7 +59,7 @@ export function withOwn(rows: KnownRows, row: KnownRow, spots: readonly CellSpot
     },
     knownIn(rows, row.id, OWN)?.values ?? {},
   )
-  return withRow(rows, { ...row, view: OWN, values })
+  return withRow(rows, { ...row, ...NO_MARKS, view: OWN, values })
 }
 
 /** A row of a list, when other tables have newer ones: the list was read before that. */

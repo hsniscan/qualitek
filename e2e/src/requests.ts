@@ -105,6 +105,43 @@ async function standing(
   return { requestId: randomUUID(), person: user.id, version }
 }
 
+/** A row of an upload: what of it fits its field, and what does not (`texts`, by the path of the field). */
+export interface UploadedRow {
+  readonly id: string
+  readonly changes?: object
+  readonly texts?: Readonly<Record<string, string>>
+}
+/** Uploads rows of records that are there, as the window of an upload sends them: only that writes such a text. */
+export async function uploadRows(
+  visitor: Visitor,
+  { projectId }: Pick<Project, 'projectId'>,
+  [type, importId]: readonly [type: string, importId: string],
+  rows: readonly UploadedRow[],
+): Promise<void> {
+  const { origin } = new URL(visitor.page.url())
+  const { request } = visitor.context
+  const at = `/api/projects/${projectId}`
+  const sent = await Promise.all(
+    rows.map(async ({ id, changes = {}, texts = {} }, i) => {
+      const { version } = await standing(visitor, `${at}/records/${type}/${id}`)
+      return { op: 'update', id, type, version, row: i + 2, changes, texts }
+    }),
+  )
+  const { person } = await standing(visitor, `${at}/records/${type}/${rows[0]?.id ?? ''}`)
+  const run = `${at}/imports/${randomUUID()}`
+  const file = { fileName: 'ornek.xlsx', fileHash: 'a'.repeat(64), fileRows: rows.length }
+  const opened = await request.put(`${origin}${run}`, {
+    data: { person, type, importId, mappingId: null, ...file },
+    headers: { origin },
+  })
+  if (!opened.ok()) throw new Error(`${String(opened.status())} PUT: ${await opened.text()}`)
+  const answer = await post(visitor, `${run}/chunks/1`, {
+    ...{ person, planned: rows.length, rows: sent, last: true },
+  })
+  const { refused, kept } = answer as { readonly refused: unknown[]; readonly kept: unknown[] }
+  if (refused.length + kept.length > 0) throw new Error(JSON.stringify({ refused, kept }))
+}
+
 /** Somebody else changes the record: here the person themselves, from somewhere else. */
 export async function changeRecord(
   visitor: Visitor,

@@ -4,6 +4,7 @@ import type { TableView } from '../api/views-client.ts'
 import { filterOf, type SortChoice, type TableQuery } from '../grid/filters/query.ts'
 import type { AskOptions } from '../grid/filters/types.ts'
 import type { AskCell } from '../grid/write/cell-names.ts'
+import { markFilter } from '../grid/marks/mark-filters.ts'
 import type { GridRow, RowSource, RowWrites } from '../grid/types.ts'
 import type { AskDeleted } from '../record-acts/bin-list.ts'
 import { binQuery } from '../record-acts/bin-query.ts'
@@ -64,12 +65,20 @@ export interface TableReader {
   readonly leftovers: () => Promise<Leftovers | null>
 }
 
-const rowOf = ({ id, version, key, values, closed, can, oldKey }: ListedRecord): GridRow => ({
-  ...{ id, version, values, closed },
-  key: key ?? '',
-  ...(can === undefined ? {} : { can }),
-  ...(oldKey === undefined ? {} : { oldKey }),
-})
+const rowOf = (record: ListedRecord): GridRow => {
+  const { id, version, key, values, closed, texts, doubts, can, oldKey } = record
+  return {
+    ...{ id, version, values, closed },
+    key: key ?? '',
+    ...(can === undefined ? {} : { can }),
+    ...(oldKey === undefined ? {} : { oldKey }),
+    ...(texts === undefined ? {} : { texts }),
+    ...(doubts === undefined ? {} : { doubts }),
+  }
+}
+
+const bothOf = (one: object | undefined, other: object | undefined): object | undefined =>
+  one === undefined || other === undefined ? (one ?? other) : { all: [one, other] }
 
 /** For what must not reach the screen any more, not even as a failure: the table is being taken away. */
 const never = <T>(): Promise<T> => new Promise(() => undefined)
@@ -110,10 +119,11 @@ export function tableReader(options: TableReaderOptions): TableReader {
       isStarted = true
     }
     const isWanted = (): boolean => isOpen() && newest === me
-    const filter = filterOf(fields, query)
+    const marked = markFilter(query.saved)
+    const filter = bothOf(filterOf(fields, query), marked)
     const asked = {
       view: id,
-      ...(query.saved === null ? {} : { saved: query.saved }),
+      ...(query.saved === null || marked !== undefined ? {} : { saved: query.saved }),
       ...(query.search === '' ? {} : { search: query.search }),
       ...(filter === undefined ? {} : { filter }),
     }

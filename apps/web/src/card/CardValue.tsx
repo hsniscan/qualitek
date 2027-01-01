@@ -2,6 +2,8 @@ import type { MouseEvent, ReactElement, ReactNode } from 'react'
 import type { CardField } from '../api/card-schemas.ts'
 import { CellContent } from '../grid/CellContent.tsx'
 import { cellText, type CellView } from '../grid/cell-value.ts'
+import { Mark } from '../grid/marks/Mark.tsx'
+import { doubtText, misfitWhy } from '../grid/marks/marks.ts'
 import { labelText } from '../ui/show.ts'
 import { apartColumn } from './card-columns.ts'
 import { linksOf, type LinkedHere } from './card-links.ts'
@@ -121,11 +123,13 @@ export function CardValue(props: CardValueProps): ReactElement {
   if (record === null) return <span className="record-coming" />
   if (kit.hand === null || field.write === undefined) return <PlainValue {...props} />
   const view = viewOf(record, field, kit.context, group)
+  const text = cellText(view, kit.context) ?? kit.say('empty')
+  const doubt = view.kind === 'value' ? doubtText(record, field.path, kit.context) : null
   return (
     <WrittenValue
       {...{ kit, path: field.path }}
-      text={cellText(view, kit.context) ?? kit.say('empty')}
-      hasLinks={field.opens !== undefined && view.kind === 'value'}
+      text={doubt === null ? text : `${text} (${doubt})`}
+      hasLinks={field.opens !== undefined && view.kind === 'value' && view.misfit === undefined}
       apart={apartColumn(field)}
     >
       <PlainValue {...props} />
@@ -136,6 +140,40 @@ export function CardValue(props: CardValueProps): ReactElement {
 function PlainValue({ kit, record, field, group }: CardValueProps): ReactElement | null {
   if (record === null) return null
   const view = viewOf(record, field, kit.context, group)
+  const { t } = kit.context
+  if (view.kind === 'value' && view.misfit !== undefined)
+    return (
+      <>
+        <ViewText {...{ kit, view }} />
+        <span className="mark-why" aria-hidden="true">
+          {misfitWhy(t, view.misfit)}
+        </span>
+      </>
+    )
+  const doubt = view.kind === 'value' ? doubtText(record, field.path, kit.context) : null
+  const value = <ReadValue {...{ kit, record, field, view }} />
+  if (doubt === null) return value
+  return (
+    <>
+      <Mark kind="doubt" title={doubt} said={` (${doubt})`}>
+        {value}
+      </Mark>
+      <span className="mark-why" aria-hidden="true">
+        {doubt}
+      </span>
+    </>
+  )
+}
+
+function ReadValue({
+  kit,
+  record,
+  field,
+  view,
+}: Pick<CardValueProps, 'kit' | 'field'> & {
+  readonly record: ValuesOnCard
+  readonly view: CellView
+}): ReactElement {
   const { opens, through } = field
   if (view.kind !== 'value' || (opens === undefined && through === undefined))
     return <ViewText {...{ kit, view }} />

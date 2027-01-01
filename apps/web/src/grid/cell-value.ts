@@ -1,6 +1,7 @@
 import type { Locale, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
-import type { GridColumn, GridOption, GridRow } from './types.ts'
+import { misfitAfter, misfitOf, textAt, type Misfit } from './marks/marks.ts'
+import type { GridColumn, GridOption, GridRow, Label } from './types.ts'
 
 // What a cell says, from the value as the server sent it (decision 0019, sections 1 and 2). The text
 // is the same for the eye, for a screen reader and for the line under the table.
@@ -18,12 +19,16 @@ export type CellView =
       readonly tone?: Tone
       /** There is more here that this person may not see. */
       readonly more?: true
+      /** It is no value: a text of an upload stands where one would (marks/). */
+      readonly misfit?: Misfit
     }
 
 export interface CellContext {
   readonly t: Translate
   readonly locale: Locale
   readonly lists: Readonly<Record<string, readonly GridOption[]>>
+  /** What each rule says of a value that is to be looked at, by its id. */
+  readonly doubts?: Readonly<Record<string, Label>> | undefined
 }
 
 const EMPTY: CellView = { kind: 'empty' }
@@ -245,6 +250,8 @@ function listView(
 
 export function cellView(row: GridRow, column: GridColumn, context: CellContext): CellView {
   const view = valueOf(row, column, context)
+  const text = view.kind === 'empty' ? textAt(row, column.path) : undefined
+  if (text !== undefined) return { kind: 'value', text, misfit: misfitOf(column.type) }
   const says = view.kind === 'empty' ? labelText(column.emptyLabel ?? {}, context.locale, '') : ''
   return says === '' ? view : { kind: 'empty', says }
 }
@@ -276,5 +283,6 @@ export const isPlain = (view: CellView, { t }: CellContext): boolean =>
 export function cellText(view: CellView, { t }: CellContext): string | null {
   if (view.kind === 'empty') return view.says ?? null
   if (view.kind === 'closed') return t('grid_closed_long')
+  if (view.misfit !== undefined) return misfitAfter(t, view.misfit, view.text)
   return view.more === true ? `${view.text}, ${t('grid_more_closed_long')}` : view.text
 }

@@ -4,7 +4,7 @@
  * nothing is stored: it is worked out whenever a record is read. read/doubts.ts asks the same of the database.
  */
 import type { AccessModel, JsonObject, JsonValue } from '@qualitek/definition'
-import { arr, get, has, isObject } from '@qualitek/definition/json'
+import { arr, entries, get, has, isObject } from '@qualitek/definition/json'
 import type { Clock } from './clock.ts'
 import { pathsRead } from './condition.ts'
 import type { Condition, Operand } from './condition.ts'
@@ -75,11 +75,11 @@ function askedAt(model: RecordModel, path: string): readonly DoubtAsked[] {
 
 const doubtOf = (
   model: RecordModel,
-  rule: string,
+  { rule, message = {} }: Pick<Doubt, 'rule'> & Partial<Pick<Doubt, 'message'>>,
   paths: readonly string[],
   when: Condition,
 ): Doubt => ({
-  ...{ rule, when, paths: [...new Set(paths)] },
+  ...{ rule, message, when, paths: [...new Set(paths)] },
   asks: [...new Set(pathsRead(when))].flatMap((path) => askedAt(model, path)),
 })
 
@@ -101,14 +101,20 @@ function ruleDoubt(
     op: 'all',
     of: [...(when === undefined ? [] : [conditionOf(model.id, when)]), { op: 'not', of: held }],
   }
-  return isTold(model, doubtful) ? [doubtOf(model, id, marked(held), doubtful)] : []
+  const said = get(rule, 'message') ?? get(rule, 'label')
+  const message = Object.fromEntries(
+    entries(said).filter((one): one is [string, string] => typeof one[1] === 'string'),
+  )
+  return isTold(model, doubtful)
+    ? [doubtOf(model, { rule: id, message }, marked(held), doubtful)]
+    : []
 }
 
 function aheadOf(model: RecordModel, field: PartField, path: string): readonly Doubt[] {
   const isDone = (field.type === 'date' || field.type === 'datetime') && field.happened === true
   if (!isDone) return []
   const when: Condition = { op: 'gt', path, as: field.type, to: [{ is: 'today' }] }
-  return [doubtOf(model, AHEAD, [path], when)]
+  return [doubtOf(model, { rule: AHEAD }, [path], when)]
 }
 
 /** Fields of the record itself and of its groups; what stands beside a link or in a table is not asked yet. */

@@ -1,7 +1,7 @@
 import { z } from 'zod/mini'
 import { labelSchema } from './install-client.ts'
 import { recordSchema } from './record-schemas.ts'
-import { optionSchema, writeSchema } from './views-client.ts'
+import { marksSchema, optionSchema, writeSchema } from './views-client.ts'
 
 // The card of a record (decision 0032): how the records of a type are laid out for this person, one of them, and the
 // records that point to it. What is closed to them is in none of the three, and nothing says so.
@@ -83,6 +83,7 @@ export const cardSchema = z.object({
   }),
   tabs: z.array(tabSchema),
   lists,
+  ...marksSchema,
   ...stamped,
   /** Whose rights they are: not always those of the person the page was opened by. */
   person: z.string(),

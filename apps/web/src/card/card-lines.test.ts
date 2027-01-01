@@ -63,6 +63,12 @@ describe('a group that is a tab', () => {
     })
   })
 
+  it('has a row also where only a text of an upload stands in it, which is no value', () => {
+    expect(drawnCare('1', { care: {} }, { texts: { 'feed.share': 'yarım' } })).toEqual({
+      ...{ rows: ['feed'], isClosed: false },
+    })
+  })
+
   it('leaves out a column whose condition holds in none of its rows', () => {
     const record = treeRecord('1', {}, { unmet: ['prune.damage'] })
     const [box] = boxesToDraw(care, record, record.unmet)

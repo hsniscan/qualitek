@@ -4,6 +4,7 @@
  * linked records come with the record. What is closed to the person is not there, and nothing says that it is missing.
  */
 import { writerOf } from '../access/cell-write.ts'
+import { marksOf } from '../access/marks.ts'
 import type { Runs } from '../access/readiness.ts'
 import type { Access } from '../access/types.ts'
 import type { CompiledRecords } from '../records/model/types.ts'
@@ -74,11 +75,20 @@ function listsIn(box: CardBox): readonly string[] {
 /**
  * Null: this person reads no record of the type, or there is no such type. `models`: the record types as they are
  * written, left out where nothing is, as in an archived project: then no field says that it takes something.
+ * `doubts`: CompiledRecords.doubts, there too.
  */
 export function cardOf(
   access: Access,
   type: string,
-  { runs, models }: { readonly runs?: Runs; readonly models?: CompiledRecords } = {},
+  {
+    runs,
+    models,
+    doubts = models?.doubts,
+  }: {
+    readonly runs?: Runs
+    readonly models?: CompiledRecords
+    readonly doubts?: CompiledRecords['doubts'] | undefined
+  } = {},
 ): CardDefinition | null {
   const read = readerOf(access, type, runs)
   if (read === null) return null
@@ -109,6 +119,7 @@ export function cardOf(
       ...(key.length === 0 && links.length > 0 ? { namedBy: links.map(({ path }) => path) } : {}),
     },
     tabs,
+    ...marksOf(access, read.grant, doubts?.get(type)),
     lists: listsOf(shared.card.lists, [...fields.flatMap(({ list }) => list ?? []), ...used]),
   }
 }

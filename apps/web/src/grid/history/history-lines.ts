@@ -18,7 +18,13 @@ interface LineBase {
 }
 export type HistoryLine = LineBase &
   (
-    | { readonly kind: 'value'; readonly old: unknown; readonly now: unknown }
+    | {
+        readonly kind: 'value'
+        readonly old: unknown
+        readonly now: unknown
+        /** Which of the two is no value: a text of an upload that did not fit the field. */
+        readonly texts?: { readonly old: boolean; readonly now: boolean }
+      }
     /** Of a link to several records: the others that stand there are not told. */
     | {
         readonly kind: 'links'
@@ -124,14 +130,49 @@ function lineOf(pieces: readonly Piece[]): readonly HistoryLine[] {
   return [{ ...base, kind: 'value', old, now }]
 }
 
+type ValueLine = Extract<HistoryLine, { readonly kind: 'value' }>
+
+/** A text of an upload that came to a place, or went from it. */
+function textLine(
+  { path, item, position, old, new: now, byEngine }: PastChange,
+  fields: ReadonlyMap<string, PastField>,
+): ValueLine {
+  const key = keyOf(path, item, position)
+  const field = fields.get(key) ?? null
+  const texts = { old: isThere(old), now: isThere(now) }
+  return { key, field, byEngine, kind: 'value', old: old ?? null, now: now ?? null, texts }
+}
+
+/** A value that took the place of a text, and a text that came back where a value went, are one line. */
+function withTexts(
+  values: readonly HistoryLine[],
+  texts: readonly ValueLine[],
+): readonly HistoryLine[] {
+  const both = new Set<ValueLine>()
+  const joined = values.map((line): HistoryLine => {
+    const text = texts.find(({ key }) => key === line.key)
+    if (line.kind !== 'value' || text === undefined) return line
+    const isOld = text.now === null && line.old === null
+    if (!isOld && (text.old !== null || line.now !== null)) return line
+    both.add(text)
+    return isOld
+      ? { ...line, old: text.old, texts: { old: true, now: false } }
+      : { ...line, now: text.now, texts: { old: false, now: true } }
+  })
+  return [...joined, ...texts.filter((one) => !both.has(one))]
+}
+
 function linesOf(
   changes: readonly PastChange[],
   fields: ReadonlyMap<string, PastField>,
 ): readonly HistoryLine[] {
-  const pieces = changes
-    .filter(({ path }) => !path.startsWith('@'))
+  const own = changes.filter(({ path }) => !path.startsWith('@'))
+  const pieces = own
+    .filter(({ text }) => text !== true)
     .flatMap((change) => piecesOf(change, fields))
-  const lines = grouped(pieces, ({ key }) => key).flatMap(lineOf)
+  const values = grouped(pieces, ({ key }) => key).flatMap(lineOf)
+  const texts = own.filter(({ text }) => text === true).map((change) => textLine(change, fields))
+  const lines = withTexts(values, texts)
   return [...lines.filter(({ byEngine }) => !byEngine), ...lines.filter(({ byEngine }) => byEngine)]
 }
 
@@ -186,9 +227,11 @@ export function pastCells(blocks: readonly HistoryBlock[]): ReadonlyMap<HistoryL
     for (const line of lines) {
       const { key, field, kind } = line
       if (kind !== 'value' || field === null) continue
-      const now = newest.has(key) ? newest.get(key) : line.now
+      // A text is no value: nothing but an upload writes one, and where it stands the cell is empty.
+      const { texts } = line
+      const now = newest.has(key) ? newest.get(key) : texts?.now === true ? null : line.now
       newest.set(key, now)
-      if (!isWhole || isOpening) continue
+      if (!isWhole || isOpening || texts?.old === true) continue
       const { path, item, position } = field
       found.set(line, { field: path, item, slot: position, old: line.old, now })
     }

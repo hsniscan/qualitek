@@ -4,13 +4,15 @@
  * missing. The answer is the one a definition without the closed field would give.
  */
 import type { Condition } from '../records/model/condition.ts'
-import type { CompiledRecords } from '../records/model/types.ts'
+import type { CompiledRecords, Doubt } from '../records/model/types.ts'
 import { cellWrite, writerOf } from './cell-write.ts'
 import type { CellWrite, Writer } from './cell-write.ts'
 import type { Label, TopName } from './column-names.ts'
 import { modelField } from './field-rules.ts'
 import { standingFills } from './fill-rights.ts'
 import type { RecordGrant } from './grant.ts'
+import { marksOf } from './marks.ts'
+import type { Marks } from './marks.ts'
 import { offeredView } from './menu.ts'
 import { newRowOf } from './new-row.ts'
 import type { TableCreate } from './new-row.ts'
@@ -86,7 +88,7 @@ export interface ViewImports extends Pick<OfferedImports, 'entries' | 'rights'> 
   readonly others: readonly ViewColumn[]
 }
 
-export interface ViewDefinition {
+export interface ViewDefinition extends Marks {
   readonly id: string
   readonly recordType: string
   readonly label: Label
@@ -139,7 +141,7 @@ export interface ViewDefinition {
  * who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 27
+export const ANSWER_FORM = 28
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -173,6 +175,8 @@ interface Person {
   readonly putsRules?: boolean
   readonly deletes?: boolean
   readonly designs?: boolean
+  /** What may be doubtful of the records. */
+  readonly doubts?: readonly Doubt[] | undefined
   /** The record types as they are written; left out where no file is uploaded. */
   readonly uploads?: CompiledRecords
 }
@@ -388,6 +392,7 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     ...(person.deletes === true ? { bin: true } : {}),
     ...(person.designs === true ? { design: true } : {}),
     ...(newRow === null ? {} : { create: { label: table.recordLabel, ...newRow.create } }),
+    ...marksOf(person.access, person.grant, person.doubts),
     imports: uploads && { entries: uploads.entries, rights: uploads.rights, others: besides },
   }
 }
@@ -416,7 +421,7 @@ export function offeredFilter(
 
 /**
  * Null: as above. `applied`: CompiledRecords.appliedTables, also where nothing is written. `models`: the record types as they are written; left out where nothing is, as in an archived project:
- * then the table says nowhere that it can be typed into.
+ * then the table says nowhere that it can be typed into. `doubts`: CompiledRecords.doubts, there too.
  */
 export function viewDefinition(
   access: Access,
@@ -425,10 +430,12 @@ export function viewDefinition(
     runs = RUNS,
     models,
     applied = models?.appliedTables ?? NONE,
+    doubts = models?.doubts,
   }: {
     readonly runs?: Runs
     readonly models?: CompiledRecords
     readonly applied?: ReadonlySet<string>
+    readonly doubts?: CompiledRecords['doubts'] | undefined
   } = {},
 ): OfferedTable | null {
   const table = offeredTable(access, viewId)
@@ -444,7 +451,7 @@ export function viewDefinition(
   const designs = isTyped && access.manageRoles
   const person: Person = {
     ...{ access, grant, runs, applied, writer },
-    ...{ putsRules, deletes, designs },
+    ...{ putsRules, deletes, designs, doubts: doubts?.get(table.recordType) },
     ...(isWritten ? { uploads: models } : {}),
   }
   return { view: definitionOf(person, table), grant }

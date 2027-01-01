@@ -2,6 +2,7 @@ import { cellText, cellView, type CellContext } from '../cell-value.ts'
 import { tooMany } from '../cell-use.ts'
 import { labelText } from '../../ui/show.ts'
 import { rowName } from '../row-name.ts'
+import { marksWithout, misfitAfter, misfitOf, textAt } from '../marks/marks.ts'
 import type { GridColumn, GridCreate, GridRow, Label } from '../types.ts'
 import type {
   CellOver,
@@ -213,9 +214,20 @@ export function ruleOf(column: GridColumn, { lists }: Pick<CellContext, 'lists'>
 }
 
 /** What the queue is told of a row. */
-export const seenRow = ({ id, version, key, closed, can, values }: GridRow): SeenRow => ({
+export const seenRow = ({
+  id,
+  version,
+  key,
+  closed,
+  can,
+  values,
+  texts,
+  doubts,
+}: GridRow): SeenRow => ({
   ...{ id, version, key, closed, values },
   ...(can === undefined ? {} : { can }),
+  ...(texts === undefined ? {} : { texts }),
+  ...(doubts === undefined ? {} : { doubts }),
 })
 
 /** The day it is where the project is, `YYYY-MM-DD`. */
@@ -490,6 +502,10 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       if (isNamed(column)) return withValueAt(all, spot, drawnName(spot, cell, unnamed))
       return isValue(cell) ? withValueAt(all, spot, cell.value ?? null) : all
     }, known.values)
+    // What is typed there stands for what the upload had left, until the server has said what does.
+    const typedOver = drawn.flatMap(({ column, cell }) =>
+      LOOKS[cell.state] === 'refused' ? [] : [column.path],
+    )
     const own = drawn.map(({ column, cell }): [string, CellOver] => {
       const look = LOOKS[cell.state] ?? 'carried'
       const text = isNamed(column) ? typedIn(cell) : cell.text
@@ -510,7 +526,10 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     return {
       over: {
         ...{ cells, isGone, sign },
-        row: { ...read, ...known, values, ...(inRecord.length === 0 ? {} : { inRecord }) },
+        row: {
+          ...{ ...read, ...known, values, ...marksWithout(known, typedOver) },
+          ...(inRecord.length === 0 ? {} : { inRecord }),
+        },
       },
       values: known.values,
       made: JSON.stringify([
@@ -850,6 +869,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   const shownText: CellWrites['shownText'] = (column, shown) => {
     const spot = spotOf(column)
     if (spot === null) return null
+    if ('value' in shown && shown.misfit !== undefined)
+      return misfitAfter(context.t, misfitOf(column.type), shown.misfit)
     if ('value' in shown)
       return textIn({ ...NOBODY, id: '', values: withValueAt({}, spot, shown.value) }, column)
     const { typed } = shown
@@ -997,7 +1018,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       // Empty as it looks, something may be on its way back into it.
       const isUnknown =
         store.seen().mayChange(row.id) || store.seen().isAwaited(row.id, at(row, column).spot)
-      if (!isEmpty(row, column) || problemAt(row, column) !== null || isUnknown)
+      const isText = textAt(over(row)?.row ?? row, column.path) !== undefined
+      if (!isEmpty(row, column) || isText || problemAt(row, column) !== null || isUnknown)
         store.write(at(row, column), { text: '', value: null })
       return 'done'
     },

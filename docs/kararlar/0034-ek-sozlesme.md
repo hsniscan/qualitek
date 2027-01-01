@@ -338,6 +338,8 @@ export function textToKeep(raw: string): string | null
 - `happened` kaydın kendi alanında ve grubun alanında sorulur; bağın yanındaki ve tablo hücresindeki tarih işaretlenmez.
 - Kaydın cevabında yalnız cevaptaki alanların işareti vardır. Karşılaştırmada yalnız dosyanın sütunu olan bir alanı soran kurallar söylenir.
 - Süzgeç: `{ has_doubt: true }` ya da `{ has_doubt: "<yol>" }`; sayımı olağan liste sayımı verir. Kişi, koşulun bir alanını o satırda görmüyorsa işaret de süzgeç de sayım da susar. Görünen alanın kuralı gizli bir alan soruyorsa cevap hata değil **boş**tur; görünmeyen alan, olmayan alanla aynı `unknown_field` cevabını alır.
+- **Ekranın bilgisi** (8-1g, 8-11d; `access/marks.ts`): görünümün ve kartın cevabı `texts?: true` ile `doubts?: Record<kural, Label>` taşır. `doubts` kuralların sözüdür (`message`, yoksa `label`); `$ahead` boş etiketle gelir, sözünü ekran yazar. Kişinin göremediği bir alanı soran kural burada da yoktur. `texts`, türün bir tablosunda, `match` alanlarının hepsini kişinin gördüğü bir yükleme girişi olduğunu söyler; yükleme hakkı aranmaz, çünkü yüklemeyen kişi de kırmızı hücreyi görür. İkisi arşivlenmiş projede de gelir. `ANSWER_FORM` 27 oldu.
+- **Geçmiş:** metnin değişikliği cevapta `text: true`, yerli bağda ayrıca `position` taşır.
 - "Bugün" projenin saat dilimindedir. Saat dilimi tanınmıyorsa süzgeç `time_zone_unknown` verir, okuma kartta olduğu gibi UTC gününü alır.
 
 ## 7. Dosyanın sahibi
@@ -421,6 +423,9 @@ Tür, alan, süzgeç ve firma adları tanımdan ve veriden gelir; ekran kodunda 
 | Arada değişmiş | Bu yükleme yazdı, sonra biri değiştirdi: {n} | Written by this upload and changed since: {n} |
 | Kırmızı hücre | Tanımsız ya da size açık değil: {yazı} | Not in the list, or not open to you: {yazı} |
 | Kırmızı hücre | Bu sütuna uymuyor: {yazı} | Does not fit this column: {yazı} |
+| Kırmızı hücre, yazının ardından | {yazı} (tanımsız ya da size açık değil) / {yazı} (bu sütuna uymuyor) | {yazı} (not in the list, or not open to you) / {yazı} (does not fit this column) |
+| Sarı hücre | Kontrol edin: {kuralın sözü} / Kontrol edin: Bu tarih bugünden sonra. | Please check: {kuralın sözü} / Please check: This date is after today. |
+| Süzgeç | Tanımsız ya da uymayan / Kontrol edin | Not in the list or does not fit / Please check |
 | Liste | Yüklemeden kalanlar | Left over from the upload |
 | Liste, kırmızı | Bu hücreler oranlara ve sayımlara girmez. Düzeltince kendiliğinden listeden çıkar. | These cells are left out of rates and counts. They leave the list once they are corrected. |
 | Liste, kırmızı | Tanımsız ({n} hücre) | Not in the lists ({n} cells) |

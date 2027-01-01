@@ -73,6 +73,8 @@ export interface PastChange {
   readonly byEngine: boolean
   /** The values are texts that do not fit the field (decision 0034 §4a), of a slot of a link too. */
   readonly text?: true
+  /** Of a text in a slot of a link: which one. A link says it itself. */
+  readonly position?: number
 }
 
 /** Changes of one operation that stand together; a long one goes on in the next page. */
@@ -366,6 +368,7 @@ export async function readHistory(
     const change: PastChange = {
       ...{ path: rolePathOf({ path }), ...itemOf(place, known.rows) },
       ...(isTextChange(place) ? { text: true } : {}),
+      ...(place.at === 'textSlot' ? { position: Number(place.slot) } : {}),
       ...('linkId' in place ? { link: place.linkId } : {}),
       ...{ old: valueOf(place, old), new: valueOf(place, now), byEngine },
     }

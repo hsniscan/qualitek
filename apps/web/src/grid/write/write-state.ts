@@ -154,6 +154,8 @@ export const rowFrom = (record: Omit<ReadRow, 'view'>, view: string): ReadRow =>
   ...{ id: record.id, version: record.version, key: record.key, values: record.values },
   ...{ closed: record.closed, view },
   ...(record.can === undefined ? {} : { can: record.can }),
+  ...(record.texts === undefined ? {} : { texts: record.texts }),
+  ...(record.doubts === undefined ? {} : { doubts: record.doubts }),
 })
 
 /** `mine`: what this person has just written there; otherwise all that waits to be. */

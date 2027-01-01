@@ -133,6 +133,7 @@ async function askView<I, P>(
   const offered = viewDefinition(access, viewId, {
     ...(isActive ? { models } : {}),
     applied: models.appliedTables,
+    doubts: models.doubts,
   })
   if (offered === null) return refused(replyNotFound)
   const { recordType, edit } = offered.view

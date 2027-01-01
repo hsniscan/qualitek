@@ -26,7 +26,7 @@ export interface GroupLine {
 /** The record as far as a card needs it. */
 export type RecordOnCard = Pick<
   CardRecord,
-  'id' | 'version' | 'key' | 'values' | 'closed' | 'unmet'
+  'id' | 'version' | 'key' | 'values' | 'closed' | 'unmet' | 'texts' | 'doubts'
 >
 
 /** A group with the rows of the record. `isClosed`: nothing of it is told, which is not that there is nothing. */
@@ -85,6 +85,12 @@ function withHeld(
   )
 }
 
+/** A text of an upload stands in its row as a value does. */
+const withTexts = (
+  held: ReadonlySet<string>,
+  { texts }: Pick<RecordOnCard, 'texts'>,
+): ReadonlySet<string> => (texts === undefined ? held : new Set([...held, ...Object.keys(texts)]))
+
 /** Without those of values that are drawn whatever their condition says. */
 export function unmetWithout(unmet: readonly string[], held: ReadonlySet<string>): string[] {
   const all = new Set([...held].flatMap((path) => [path, withoutPlace(path)]))
@@ -103,7 +109,7 @@ function drawnGroup(
       ? box.onlyFilled === true
         ? []
         : box.rows
-      : withHeld(box, rowsToDraw(asGroup(box), record.values, unmet), held)
+      : withHeld(box, rowsToDraw(asGroup(box), record.values, unmet), withTexts(held, record))
   const rows = chosen.filter((row) => box.columns.some((column) => hasCell(row, column, unmet)))
   const columns = box.columns.filter((column) => rows.some((row) => hasCell(row, column, unmet)))
   // A small one is a part of the first tab, which does without it; the other is a tab, which says so.

@@ -5,6 +5,8 @@ import { cellText, cellView, type CellContext } from './cell-value.ts'
 import { CheckIcon } from '../ui/icons.tsx'
 import { CellContent } from './CellContent.tsx'
 import type { GridLayout, PlacedColumn } from './layout.ts'
+import { Mark } from './marks/Mark.tsx'
+import { doubtText } from './marks/marks.ts'
 import { isStanding } from './row-acts.ts'
 import type { OpenCard } from './row-card.ts'
 import type { GridColumn, GridRow } from './types.ts'
@@ -99,12 +101,20 @@ function Cell(props: CellProps): ReactElement {
   const said = isNumber ? sign : null
   const isOld = isNumber && oldKey !== undefined && said === null
   const was = isOld ? oldKeyText(record.key, oldKey, t) : null
+  const view = only === undefined || cover?.text !== undefined ? undefined : parts[0]
+  const isMisfit = view?.kind === 'value' && view.misfit !== undefined
+  const doubt =
+    record.doubts === undefined || only === undefined || view?.kind !== 'value'
+      ? null
+      : doubtText(record, only.path, context)
   const look = [
     'grid-cell',
     ...(isClosed ? ['is-closed'] : []),
     ...(was === null || only === undefined ? [] : ['has-old-key']),
     ...(said === null || only === undefined ? [] : ['has-sign']),
     ...(isLocked ? ['is-locked'] : []),
+    ...(isMisfit ? ['is-misfit'] : []),
+    ...(doubt === null ? [] : ['is-doubtful']),
     ...(only?.isAdded === true ? ['is-added'] : []),
     ...(cover === undefined ? [] : [`is-${cover.look}`]),
     ...(isOpen ? ['is-open'] : []),
@@ -144,7 +154,11 @@ function Cell(props: CellProps): ReactElement {
           ) : null}
           {cover?.isMissing === true
             ? t('grid_required')
-            : (cover?.text ?? <CellContent t={t} view={parts[0] ?? { kind: 'empty' }} />)}
+            : (cover?.text ?? (
+                <Doubtful text={doubt}>
+                  <CellContent t={t} view={view ?? { kind: 'empty' }} />
+                </Doubtful>
+              ))}
           {/* Colour is not the only sign. */}
           {isAsking ? <span className="grid-asks">{ASKS}</span> : null}
           <Sign text={said} />
@@ -169,6 +183,21 @@ function Cell(props: CellProps): ReactElement {
         <CardButton t={t} onOpen={props.onCard} isShown={props.isActiveRow} />
       )}
     </div>
+  )
+}
+
+function Doubtful({
+  text,
+  children,
+}: {
+  readonly text: string | null
+  readonly children: ReactElement
+}): ReactElement {
+  if (text === null) return children
+  return (
+    <Mark kind="doubt" title={text} said={` (${text})`}>
+      {children}
+    </Mark>
   )
 }
 

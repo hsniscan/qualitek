@@ -111,7 +111,9 @@ describe('the columns the table does not show', () => {
     const { lists, ...rest } = jointsOf(table(), ['loader'])
     const { lists: before, ...same } = jointsOf(table(none), ['loader'])
     expect(same.imports).toBeNull()
-    expect({ ...rest, imports: null }).toEqual(same)
+    // and that a text of a file may stand in the records (marks.ts)
+    expect(rest.texts).toBe(true)
+    expect({ ...rest, imports: null, texts: undefined }).toEqual(same)
     expect(lists).toMatchObject(before)
   })
 
