@@ -202,6 +202,37 @@ describe('a file of a company nobody has opened, with two keepers in a cell', ()
     },
   )
 
+  it.each(['cut', 'lost', 'service_busy'] as const)(
+    'undoes nothing that is written when a company needs no more rows after a break: %s',
+    async (trouble) => {
+      let isBroken = true
+      const server = fakeServer({
+        company: null,
+        trouble: (what, part) => (isBroken && what === 'chunk' && part === 2 ? trouble : null),
+      })
+      server.put('grove-1', 'grove', 'G-1', 'forest-1')
+      const rows = Array.from({ length: 900 }, (_, i) => [
+        ...['F-1', 'G-1', `T${String(i)}`, 'Oak', i < 300 ? 'East Co' : 'West Mill'],
+      ])
+      const { session, start } = begin(server, [...TWO.slice(0, 1), ...rows])
+      await start()
+      for (const { id } of session.state().opens?.companies.shown ?? [])
+        await session.sayCompany(id, { kind: 'subcontractor' })
+      await session.continueOpens()
+      await session.write()
+      expect(session.state().phase).toBe('interrupted')
+      const written = server.trees.size
+      expect(written).toBeGreaterThan(300)
+      isBroken = false
+      await session.resume()
+      await session.write()
+      expect(session.state()).toMatchObject({ phase: 'done', reason: null })
+      expect(server.asked).not.toContain('undo')
+      expect(server.trees.size).toBe(900)
+      expect(openIn(server)).toEqual(['East Co', 'West Mill'])
+    },
+  )
+
   it('opens nothing more once the window is closed while that is under way', async () => {
     const server = fakeServer({ company: null })
     const session = await untick(server)

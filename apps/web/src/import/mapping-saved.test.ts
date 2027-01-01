@@ -165,6 +165,12 @@ describe('a heading that comes more than once (X28)', () => {
 
   it.each<[string, Cells, Cells, readonly (string | null)[]]>([
     [
+      'beside a column of another side',
+      ['RT Request', ...THREE, 'RT Film no', ...THREE],
+      ['x', ...plainValues('RT'), 'y', ...plainValues('UT')],
+      [null, ...to('r'), null, ...to('u')],
+    ],
+    [
       'where only one of the blocks has a column that does',
       [...block('RT'), ...THREE],
       [...values('RT'), ...plainValues('UT')],
