@@ -69,11 +69,17 @@ const compared = async (cells: object, welder: string, number: string): Promise<
   )
   return rows[0] ?? { is: 'none' }
 }
-async function sent(type: string, importId: string, id: string, values: object): Promise<string> {
+async function sent(
+  type: string,
+  importId: string,
+  id: string,
+  values: object,
+  texts: object = {},
+): Promise<string> {
   const [run, person] = [randomUUID(), engineer.user.id]
   const file = { fileName: 'list.xlsx', fileHash: 'e'.repeat(64), fileRows: 1, mappingId: null }
   await ask(`imports/${run}`, { person, type, importId, ...file }, 'PUT')
-  const rows = [{ op: 'create', type, id, row: 2, values, texts: {} }]
+  const rows = [{ op: 'create', type, id, row: 2, values, texts }]
   const part = { person, planned: 1, rows, last: true }
   expect(await ask(`imports/${run}/chunks/1`, part)).toMatchObject({ refused: [], kept: [] })
   return run
@@ -130,5 +136,33 @@ describe('the certificates of a list of welders', () => {
     await undone(second)
     await undone(first)
     expect(await standing()).toEqual([])
+  })
+
+  it('keep a process that is no option as a text, which their own table lists', async () => {
+    const view = await tableOf('qualification_grid')
+    expect(view.texts).toBe(true)
+    expect(view.columns.map(({ path }) => path)).toContain('processes')
+    const [welder, certificate] = [randomUUID(), randomUUID()]
+    const first = await sent('welder', 'welder_import', welder, {
+      ...{ welder_no: 'K-802', company: shop },
+    })
+    const values = { cert_no: 'CERT-802', expiry_date: '2029-05-01', welder: { id: welder } }
+    const second = await sent(
+      ...(['qualification', 'qualification_import', certificate, values] as const),
+      { processes: 'NO-SUCH' },
+    )
+    const path = `/api/projects/${place.projectId}/records/qualification/texts`
+    const left = (await (await call(app, path, { cookie: engineer.user.cookie })).json()) as object
+    expect(left).toMatchObject({
+      data: { groups: [{ path: 'processes', text: 'NO-SUCH', count: 1 }], more: false },
+    })
+    const marked = await dataOf(
+      engineer.page.records(place.projectId, 'qualification', {
+        ...{ view: 'qualification_grid', filter: { has_text: true }, columns: ['cert_no'] },
+      }),
+    )
+    expect(marked.rows.map(({ id }) => id)).toEqual([certificate])
+    await undone(second)
+    await undone(first)
   })
 })
