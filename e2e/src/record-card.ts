@@ -65,6 +65,8 @@ export interface CardLog {
   readonly project: Project
   readonly made: MadeRecords
   readonly address: string
+  /** Its subcontractors, by their names. */
+  readonly parties: Readonly<Record<'Taşeron A' | 'Taşeron B', string>>
   /** Of a weld, by its place in the list from 0. */
   readonly weld: (n: number) => string
   /** The address of the card of a weld. */
@@ -103,7 +105,7 @@ export async function cardLog(
   const address = `/projects/${projectId}/m/weld_log`
   const ids = made.records.filter(({ type }) => type === 'weld').map(({ id }) => id)
   return {
-    ...{ owner, project, made, address },
+    ...{ owner, project, made, address, parties },
     weld: (n) => ids[n] ?? '',
     cardOf: (weld) => `${address}/weld_log_grid/r/weld/${weld}`,
     joins: async (other, who, company, role = 'subcon_quality') => {

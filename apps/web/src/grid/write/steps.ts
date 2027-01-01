@@ -58,9 +58,9 @@ export interface Step {
   /**
    * `opening`, `deletion` and `return` are of the record itself; the last is out of the bin. `unsure`: from a window that
    * was closed before anybody knew what came of it (`wanted`). `rules`: of many records at once, by the strip over the
-   * table (rules-step.ts).
+   * table (rules-step.ts). `bound`: a text was linked on many records at once (`boundStep`).
    */
-  readonly kind: 'cell' | WholeKind | 'unsure' | 'rules'
+  readonly kind: 'cell' | WholeKind | 'unsure' | 'rules' | 'bound'
   /** Its row, its columns and its type are found there; what was done last is looked for on its page (view-id.ts). */
   readonly view: string
   readonly record: string
@@ -409,6 +409,18 @@ export const withoutStep = (steps: Steps, id: string | undefined): Steps =>
   steps.all.some((one) => one.id === id)
     ? { ...steps, all: steps.all.filter((one) => one.id !== id) }
     : steps
+/**
+ * A text that an upload left behind is linked on many records (decision 0034 §4a). No press undoes that, nor goes past
+ * it to what is older: it is only said where it is undone. It goes once it is undone, or with the table.
+ */
+export function boundStep(steps: Steps, { id, view }: Pick<Step, 'id' | 'view'>): Steps {
+  const next = withTyping(withoutStep(steps, id), view)
+  const step: Step = {
+    ...{ id, view, kind: 'bound', record: '', place: next.count },
+    ...{ isUndone: false, operation: null, cells: [] },
+  }
+  return { ...next, all: [...next.all, step] }
+}
 export const addedStep = (steps: Steps, record: AddedRecord): Steps =>
   movedStep(steps, { ...record, did: 'opening' })
 
@@ -535,11 +547,13 @@ export const withLefts = (steps: Steps, one: Pending, behind: (queue: Queue) => 
       }
     : steps
 
+/** Without an operation they wait for nothing in the queue. */
+const OF_NO_WRITE: ReadonlySet<Step['kind']> = new Set(['unsure', 'rules', 'bound'])
+
 /** Nothing is left of it in the queue, and nothing was written. */
 function isOver(queue: Queue, { id, kind, operation, left }: Step): boolean {
-  // The strip says what becomes of the rules.
-  if (operation !== null || left !== undefined || kind === 'unsure' || kind === 'rules')
-    return false
+  // The strip says what becomes of the rules, and the window what becomes of a text.
+  if (operation !== null || left !== undefined || OF_NO_WRITE.has(kind)) return false
   const one = queue.find((other) => other.id === id)
   if (one === undefined) return true
   // The person has emptied the row again: it is as if they had never been in it.
@@ -581,7 +595,5 @@ export const forgottenSteps = (steps: Steps): Steps => ({
 export const writtenSteps = (steps: Steps): Steps => ({
   ...steps,
   presses: [],
-  all: steps.all.filter(
-    ({ operation, kind }) => operation !== null || kind === 'unsure' || kind === 'rules',
-  ),
+  all: steps.all.filter(({ operation, kind }) => operation !== null || OF_NO_WRITE.has(kind)),
 })

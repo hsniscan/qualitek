@@ -294,6 +294,7 @@ const tr = {
   error_record_deleted: 'Bu kayıt silinmiş. Değiştirmek için önce çöp kutusundan geri getirin.',
   error_not_deleted: 'Bu kayıt zaten çöp kutusunda değil.',
   error_record_linked: 'Bu kayıt silinemez: başka kayıtlar ona bağlı.',
+  error_target_changed: 'Seçtiğiniz kayıt bu arada değişti.',
   error_target_deleted:
     'Bu kayıt geri getirilemiyor: bağlı olduğu kayıt da silinmiş. Önce onu geri getirin.',
   error_too_many_dependents:
@@ -653,6 +654,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_record_deleted: 'This record was deleted. To change it, restore it from the trash first.',
   error_not_deleted: 'This record is not in the trash.',
   error_record_linked: 'This record cannot be deleted: other records are linked to it.',
+  error_target_changed: 'The record you chose was changed meanwhile.',
   error_target_deleted:
     'This record cannot be restored: the record it is linked to was deleted too. Restore that one first.',
   error_too_many_dependents:

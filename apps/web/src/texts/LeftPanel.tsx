@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, type ReactElement, type ReactNode } fro
 import type { TextGroup } from '../api/texts-schema.ts'
 import type { TableView } from '../api/views-client.ts'
 import type { Locale, Translate } from '../messages.ts'
+import type { BindOffer } from '../modules/use-binding.tsx'
 import '../styles/texts.css'
 import { nameOfOwner, nameOfPath, sumOf, type Leftovers } from './leftovers.ts'
 
@@ -14,6 +15,7 @@ export interface LeftPanelProps {
   /** It could not be read. */
   readonly hasFailed: boolean
   readonly onRetry: () => void
+  readonly binding: BindOffer
   /** The table shows the records of the group. */
   readonly onShow: (group: TextGroup) => void
   readonly onShowDoubtful: () => void
@@ -55,6 +57,7 @@ export function LeftPanel(props: LeftPanelProps): ReactElement {
         </h2>
       </header>
       <div className="texts-body">
+        {props.binding.hasFailed ? <p role="alert">{t('texts_bind_failed')}</p> : null}
         {hasFailed ? (
           <div className="load-error">
             <div role="alert" className="alert">
@@ -133,6 +136,7 @@ function Groups({
   view,
   title,
   groups,
+  binding,
   onShow,
 }: LeftPanelProps & {
   readonly title: string
@@ -159,13 +163,26 @@ function Groups({
           {groups.map((group) => {
             const { path, text, party, count } = group
             const name = nameOfPath(view, path, locale) ?? t('texts_other_column')
+            const bind = binding.of(group)
             return (
               <tr key={JSON.stringify([path, text, party?.id])}>
                 <td>{name}</td>
                 <td className="texts-red">{text}</td>
                 {hasFirm ? <td>{party?.name}</td> : null}
-                <td>{count.toLocaleString(locale)}</td>
-                <td>
+                <td data-label={t('texts_count')}>{count.toLocaleString(locale)}</td>
+                <td className="texts-acts">
+                  {bind === null ? null : (
+                    <button
+                      type="button"
+                      className="button-secondary"
+                      aria-label={[t('texts_bind_of', { name, text }), party?.name]
+                        .filter((part) => part !== undefined)
+                        .join(', ')}
+                      onClick={bind}
+                    >
+                      {t('texts_bind')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="button-secondary"

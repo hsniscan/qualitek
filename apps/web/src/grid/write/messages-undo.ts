@@ -173,6 +173,8 @@ export const undoTr = {
   rules_before: 'Geri alınmadı. Kuralların değiştirdiği kayıtlar daha önce geri alınmış.',
   rules_refused: 'Geri alınmadı. Kuralların değiştirdiği kayıtları geri alamıyorsunuz.',
   rules_nothing_done: 'Geri alınmadı, hiçbir kayıt değişmedi. Nedeni üstteki şeritte yazıyor.',
+  bound:
+    'Geri alınmadı. Son yaptığınız toplu bağlama; onu “Son işlemler” sayfasından geri alabilirsiniz.',
   rules_undone: 'Kuralların değiştirdiği kayıtlar geri alındı.',
   rules_undone_some:
     'Kuralların değiştirdiği kayıtlar geri alındı; sonradan değişen {n} kayıt tam geri dönmedi.',
@@ -360,6 +362,8 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
   rules_before: 'Not undone. What the rules changed has been undone already.',
   rules_refused: 'Not undone. You cannot undo what the rules changed.',
   rules_nothing_done: 'Not undone, no record was changed. The strip above says why.',
+  bound:
+    'Not undone. What you did last was to link many cells at once; undo that under “Recent operations”.',
   rules_undone: 'What the rules changed was undone.',
   rules_undone_some:
     'What the rules changed was undone; records changed since and not restored completely: {n}.',

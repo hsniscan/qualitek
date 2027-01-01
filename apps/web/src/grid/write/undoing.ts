@@ -139,6 +139,11 @@ export function pressed(
       ...{ ...state, steps },
       notice: failedNotice({ id, way, view }, { code: 'none', cells: [] }),
     }
+  if (step.kind === 'bound')
+    return {
+      ...{ ...state, steps },
+      notice: failedNotice({ id, way, view }, { code: 'bound', cells: [] }),
+    }
   if (step.kind === 'rules') {
     const told = pressedOnRules({ ...state, steps }, step, { id, way, view })
     if (told !== null) return told
