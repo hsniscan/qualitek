@@ -537,3 +537,104 @@ test('a WPS nobody knows is written red, is listed, is the same the second time,
     await expect(strip).toHaveCount(0)
   })
 })
+
+test('values in a wrong column are proposed, moved with a yes, and are the same the second time (X43)', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner, project, address } = await site(visitor, installation, 'Nil Örnek')
+  const { page } = owner
+  owner.mayBeBusy()
+  const dialog = page.getByRole('dialog')
+  const title = (name: string): Locator => dialog.getByRole('heading', { level: 2, name })
+  const shot = (name: string): Promise<Buffer> =>
+    page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+  const day = { date: '2026-05-14' }
+  type Cell = string | null | { date: string }
+  const row = (weld: string, ...cells: readonly Cell[]): readonly Cell[] => [
+    ...['Taşeron A', 'L-100', 'ISO-01002', weld, 'Butt weld', ...cells],
+  ]
+  const choose = async (): Promise<void> => {
+    await button(page, 'Excel yükle').click()
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: 'ornek-kaymis.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(
+        xlsxOf([
+          [
+            ...['Company', 'Line', 'ISO No', 'Weld no', 'Weld type', 'Fit-up date', 'Weld date'],
+            'WELDER 1',
+          ],
+          ...Array.from({ length: 8 }, (_, i) => row(`V${String(i + 1)}`, day, day, 'K-014')),
+          ...['V9', 'V10', 'V11'].map((weld) => row(weld, day, 'K-014', day)),
+          row('V12', null, null, { date: '2026-05-16' }),
+        ]),
+      ),
+    })
+  }
+  const swapped = dialog.getByRole('checkbox', {
+    name: 'Weld date ile Root, Welder 1 yer değiştirmiş: 3 satır',
+  })
+  const where = dialog.getByRole('combobox', { name: 'Nereye?' })
+  const answer = async (): Promise<void> => {
+    await expect(title('Düzeltme önerileri')).toBeVisible()
+    await expect(swapped).not.toBeChecked()
+    await expect(where.locator('option:checked')).toHaveText('Olduğu yerde kalsın')
+    // The tick is drawn once the Worker has answered.
+    await swapped.click()
+    await expect(swapped).toBeChecked()
+    await where.selectOption({ label: 'Weld date' })
+    await expect(where.locator('option:checked')).toHaveText('Weld date')
+  }
+
+  await test.step('they are asked about before anything is compared', async () => {
+    await choose()
+    const noSpool = dialog.getByRole('checkbox', { name: 'Spool: Excel’de yok' })
+    await noSpool.click()
+    await expect(noSpool).toBeChecked()
+    const welder = dialog.getByLabel(/^WELDER 1/u)
+    await welder.selectOption({ label: 'Root, Welder 1' })
+    await expect(welder).toHaveValue('welders[0]')
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await expect(title('Düzeltme önerileri')).toBeFocused()
+    await shot('1-oneriler')
+    await button(dialog, '3 satırın hepsini göster').click()
+    await expect(dialog.getByRole('cell', { name: /V11/u })).toBeVisible()
+    await answer()
+    await shot('2-isaretlendi')
+    await button(dialog, 'İşaretli 2 öneriyi uygula').press('Enter')
+  })
+  await test.step('the comparison says what was moved, and nothing stays red', async () => {
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('12 yeni, eklenecek')
+    await expect(dialog).toContainText('Onayladığınız taşımalar')
+    await expect(dialog).not.toContainText('kırmızı duracak hücreler')
+    await shot('3-karsilastirma')
+    await button(dialog, '12 kaydı yaz').click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await button(dialog, 'Tabloya dön').click()
+    await expect(page.locator('.grid-status')).toContainText('32 kayıt')
+  })
+  await test.step('the same file once more is asked about again, and changes nothing', async () => {
+    await choose()
+    await expect(title('Düzeltme önerileri')).toBeVisible()
+    await expect(dialog).toContainText('Geçen sefer: Taşı')
+    await expect(dialog).toContainText('Geçen sefer: Weld date')
+    await shot('4-ikinci-yukleme')
+    await answer()
+    await button(dialog, 'İşaretli 2 öneriyi uygula').click()
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('12 aynı, atlanacak')
+    await expect(dialog.getByRole('button', { name: /kaydı yaz$/u })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+  await test.step('undone, what was moved goes with it', async () => {
+    await page.goto(`/projects/${project.projectId}/operations`)
+    await button(page, 'Yüklemeyi geri al').click()
+    await button(dialog, 'Yüklemeyi geri al').click()
+    await expect(dialog).toHaveCount(0)
+    await page.goto(address)
+    await expect(page.locator('.grid-status')).toContainText('20 kayıt')
+  })
+})

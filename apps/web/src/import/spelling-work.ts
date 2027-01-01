@@ -192,6 +192,16 @@ export class SpellingWork {
     return before === null || before.to !== to
   }
 
+  /** Which option a text was said to mean in the column, whether it stands there or not; null: none. */
+  meant(path: string, text: string): string | null {
+    const list = this.#byPath.get(path)
+    if (list === undefined) return null
+    const said =
+      this.#said.get(this.#idOf(list, text)) ??
+      this.#stillOpen(list, this.#before(list.paths, visible(text)))
+    return said?.to ?? null
+  }
+
   /** The cell with what was said of its text; as it was where nothing was. */
   read(path: string, cell: FileCell, text: string): FileCell {
     if (!isAsked(cell) || this.#misfits.some((one) => one.path === path)) return cell

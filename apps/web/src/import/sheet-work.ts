@@ -21,6 +21,15 @@ import {
   type CompanyToOpen,
 } from './company-work.ts'
 import type { ImportEntry, ImportTable } from './entry.ts'
+import type { FixAnswer, FixProposal } from './fix/contract.ts'
+import {
+  FixWork,
+  type FixesView,
+  type FixRowView,
+  type FixSource,
+  type MovedCells,
+} from './fix/fix-work.ts'
+import type { ResolvedCells } from '../api/records-client.ts'
 import { evidenceText, readFileCell, shownText, type FileCell, type FileCode } from './file-cell.ts'
 import {
   canBeTicked,
@@ -52,6 +61,7 @@ import {
   type OpenRowView,
   type OpenSaid,
 } from './open-work.ts'
+import { documentOf } from './mapping-document.ts'
 import {
   MappingMemory,
   type AnsweredBefore,
@@ -263,6 +273,8 @@ export interface RowView {
   readonly isHeld: boolean
   readonly answer: RowAnswer
   readonly tickedCells: readonly string[]
+  /** Something in it stands in another column of the file (fix/fix-work.ts). */
+  readonly isMoved: boolean
 }
 export const LINE_PARTS = ['changed', 'empty', 'former', 'since'] as const
 /** `changed` and `empty`: of `differs`, whether something stands there today. */
@@ -278,6 +290,8 @@ export interface LineView {
   /** As the file has it. */
   readonly text: string
   readonly isTicked: boolean
+  /** The column it stands in in the file, where that is another one. */
+  readonly movedFrom: string | null
 }
 export type TickedPart =
   | { readonly group: Group; readonly path?: string }
@@ -324,7 +338,9 @@ interface Read {
   readonly cell: FileCell
   readonly text: string
   readonly isHourDropped?: boolean
+  readonly movedFrom?: string
 }
+const NOTHING_MOVED: MovedCells = new Map()
 
 /** Midnight is how Excel writes a day alone. */
 const hasHour = (value: CellValue, { rule }: PastedColumn): boolean =>
@@ -382,8 +398,13 @@ export class SheetWork {
   #width = 0
   #mapping: ImportMapping | null = null
   readonly #memory = new MappingMemory()
-  #evidence: readonly PastedRow[] = []
   #reading: Reading | null = null
+  /** Before anything was moved (fix/fix-work.ts). */
+  #plain: Reading | null = null
+  readonly #fixes = new FixWork((pattern) => this.#memory.fix(pattern))
+  #moved = NOTHING_MOVED
+  /** What the proposals were made from: the reading, and what was said of texts. */
+  #fixedFrom: { readonly plain: Reading; readonly said: string } | null = null
   #answers: (RowAnswer | undefined)[] = []
   #queue: number[] = []
   #sent: readonly number[] = []
@@ -508,8 +529,9 @@ export class SheetWork {
     const all = [...chosen, ...this.#companies.chosen()]
     const splits = this.#splits?.answers() ?? []
     const spellings = this.#spellings?.answers() ?? []
+    const fixes = this.#fixes.answers()
     const [mapping, targets, hasData] = [this.#map(), this.#targets, this.#hasData]
-    return this.#memory.toKeep(mapping, targets, hasData, all, theirs, splits, spellings)
+    return this.#memory.toKeep(mapping, targets, hasData, all, theirs, splits, spellings, fixes)
   }
   mappingKept(saved: SavedMapping): void {
     this.#memory.kept(saved)
@@ -532,8 +554,9 @@ export class SheetWork {
 
   #changed(mapping: ImportMapping): MappingView {
     this.#mapping = mapping
-    this.#evidence = []
-    this.#reading = null
+    this.#unread()
+    this.#fixes.forget()
+    this.#moved = NOTHING_MOVED
     this.#forget()
     const samples = (at: number): readonly string[] => {
       const found: string[] = []
@@ -594,7 +617,7 @@ export class SheetWork {
     // Going on once more says nothing new: what was said of the comparison stands.
     if (JSON.stringify(answers) === JSON.stringify(this.#map().answers)) return this.questions()
     this.#mapping = { ...this.#map(), answers }
-    this.#reading = null
+    this.#unread()
     this.#forget()
     return this.questions()
   }
@@ -620,16 +643,12 @@ export class SheetWork {
   }
   #read(): Reading {
     if (this.#reading !== null) return this.#reading
-    const all = this.#columns()
-    if (this.#evidence.length === 0) this.#evidence = this.#texts(all)
-    const asked = askedOf(this.#evidence, all, this.#map().answers, this.#context().context)
-    const left = new Set(asked.doubts.columns.map(({ path }) => path))
-    const columns = all.filter(({ path }) => left.has(path))
-    const parts = keyPartsOf(this.#evidence, columns, asked.doubts)
-    const reading = { columns, asked, parts, texts: columns.map(() => new Map<string, FileCell>()) }
+    const plain = this.#readPlain()
+    const entered = this.#daysEntered(plain)
+    const reading = entered.size === 0 ? plain : this.#readingOf(entered)
     this.#reading = reading
     this.#spellings?.collect(
-      columns.flatMap((column, i) =>
+      reading.columns.flatMap((column, i) =>
         hasSpellings(column.rule)
           ? [{ path: column.path, cells: this.#cellsUnder(reading, column, i) }]
           : [],
@@ -637,13 +656,52 @@ export class SheetWork {
     )
     return reading
   }
+  #unread(): void {
+    this.#reading = null
+    this.#plain = null
+  }
+  #readPlain(): Reading {
+    this.#plain ??= this.#readingOf(new Set())
+    return this.#plain
+  }
+  /** `entered`: columns whose questions are about what was moved into them as well. */
+  #readingOf(entered: ReadonlySet<string>): Reading {
+    const all = this.#columns()
+    const evidence = this.#texts(all, entered)
+    const asked = askedOf(evidence, all, this.#map().answers, this.#context().context)
+    const left = new Set(asked.doubts.columns.map(({ path }) => path))
+    const columns = all.filter(({ path }) => left.has(path))
+    const parts = keyPartsOf(evidence, columns, asked.doubts)
+    return { columns, asked, parts, texts: columns.map(() => new Map<string, FileCell>()) }
+  }
+  /**
+   * Columns of days whose own cells say nothing of the order of their parts, and into which something was moved. Of every
+   * other one a cell that was moved changes nothing: how the others are read, and what was answered, stands.
+   */
+  #daysEntered({ columns, asked }: Reading): ReadonlySet<string> {
+    const days = new Set(
+      columns.flatMap(({ path, rule }) => {
+        const { dateOrder, isMixed } = asked.doubts.readings[path] ?? UNREAD
+        return rule.type === 'date' && dateOrder === null && !isMixed ? [path] : []
+      }),
+    )
+    const entered = new Set<string>()
+    for (const cells of this.#moved.values())
+      for (const [path, { from }] of cells) if (from !== null && days.has(path)) entered.add(path)
+    return entered
+  }
+  /** What stands in a cell after what was moved. */
+  #rawAt(index: number, row: SheetRow, { path, fileColumn }: Mapped): CellValue {
+    const moved = this.#moved.get(index)?.get(path)
+    return moved === undefined ? (row.cells[fileColumn] ?? null) : moved.raw
+  }
   *#cellsUnder(
     reading: Reading,
     column: Mapped,
     i: number,
   ): Iterable<{ readonly cell: FileCell; readonly text: string }> {
-    for (const { cells } of this.#data) {
-      const raw = cells[column.fileColumn] ?? null
+    for (const [index, row] of this.#data.entries()) {
+      const raw = this.#rawAt(index, row, column)
       yield { cell: this.#cellOf(reading, column, i, raw), text: shownText(raw) }
     }
   }
@@ -659,18 +717,109 @@ export class SheetWork {
     known?.set(raw, cell)
     return cell
   }
-  #texts(columns: readonly Mapped[]): readonly PastedRow[] {
+  #texts(columns: readonly Mapped[], entered: ReadonlySet<string>): readonly PastedRow[] {
     const rows: PastedRow[] = []
     let before: number | null = null
-    for (const { number, cells } of this.#data) {
+    for (const [index, row] of this.#data.entries()) {
+      const { number, cells } = row
       // An empty row ends what a merged cell of the number holds for.
       if (before !== null && number > before + 1)
         rows.push({ row: number - 1, cells: [], isBlank: true })
       before = number
-      const own = columns.map((column) => evidenceText(cells[column.fileColumn], column))
+      const own = columns.map((column) => {
+        const isEntered = entered.has(column.path)
+        const raw = isEntered ? this.#rawAt(index, row, column) : cells[column.fileColumn]
+        return evidenceText(raw, column)
+      })
       rows.push({ row: number, cells: own, isBlank: false })
     }
     return rows
+  }
+
+  // ------------------------------------------------------------------------- values in a wrong column (fix/fix-work.ts)
+  #fixSource(plain: Reading): FixSource {
+    const { columns, asked } = plain
+    const { entry, context } = this.#context()
+    // Its number may be written for a part of the number of the row.
+    const lenders = new Set(Object.values(entry.standIn ?? {}))
+    const open = columns.flatMap((column, i) => {
+      const { path, key, rule, target, isStoodIn } = column
+      const isClosed = key !== undefined || rule.type === 'party' || target.isOwner
+      if (isClosed || isStoodIn === true || target.spot === null || lenders.has(path)) return []
+      return [{ column, i }]
+    })
+    return {
+      columns: open.map(({ column: { path, fileColumn, rule, target } }) => ({
+        ...{ path, rule, at: fileColumn, reading: asked.doubts.readings[path] ?? UNREAD },
+        field: rule.type === 'link' ? (target.spot?.field ?? null) : null,
+      })),
+      rows: this.#data.map(({ number, cells }, index) => ({
+        ...{ index, row: number },
+        cells: open.map(({ column }) => cells[column.fileColumn] ?? null),
+      })),
+      read: (at, raw) => {
+        const one = open[at]
+        return one === undefined ? { kind: 'empty' } : this.#cellOf(plain, one.column, one.i, raw)
+      },
+      meant: (path, text) => this.#spellings?.meant(path, text) ?? null,
+      today: context.today,
+      mapping: documentOf(this.#map(), this.#targets, this.#hasData, []),
+    }
+  }
+  /** Texts the server is asked about before `findFixes`, of one link at a time; null: nothing is left to ask. */
+  nextFixTexts(): { readonly path: string; readonly texts: readonly string[] } | null {
+    const [plain, said] = [this.#readPlain(), JSON.stringify(this.#spellings?.answers() ?? [])]
+    if (this.#fixedFrom?.plain !== plain || this.#fixedFrom.said !== said) {
+      this.#fixes.begin(this.#fixSource(plain))
+      this.#fixedFrom = { plain, said }
+    }
+    return this.#fixes.nextTexts()
+  }
+  fixTextsTold(
+    path: string,
+    texts: readonly string[],
+    found: ResolvedCells['resolved'] | null,
+  ): void {
+    this.#fixes.textsTold(path, texts, found)
+  }
+  /** What is proposed of the file as it is. Nothing is moved before the person has gone on from it. */
+  findFixes(): FixesView {
+    this.#fixes.find()
+    this.#move()
+    return this.#fixes.view()
+  }
+  /** Proposals of somebody else, before `findFixes`; they pass the same check. Nothing makes any yet. */
+  suggestFixes(all: readonly FixProposal[]): void {
+    this.#fixes.suggest(all)
+  }
+  sayFix(answer: FixAnswer): FixesView {
+    this.#fixes.say(answer)
+    return this.#fixes.view()
+  }
+  goOnFromFixes(): FixesView {
+    this.#fixes.goOn()
+    this.#move()
+    return this.#fixes.view()
+  }
+  fixRows(id: string, from: number, count: number): readonly FixRowView[] {
+    return this.#fixes
+      .list(id, from, count)
+      .map(({ index, row, cells }) => ({ row, cells, key: this.#keyOf(index) }))
+  }
+  #move(): void {
+    const moved = this.#fixes.moved()
+    const nameOf = (all: MovedCells): string =>
+      JSON.stringify(
+        [...all].map(([index, cells]) => [
+          index,
+          [...cells].map(([path, one]) => [path, one.from]),
+        ]),
+      )
+    // What was said of the comparison stands where nothing else is moved than before.
+    if (nameOf(moved) === nameOf(this.#moved)) return
+    this.#moved = moved
+    this.#reading = null
+    this.#forget()
   }
 
   /** Every cell of a row that has something in it; one that names several records is several of them. */
@@ -691,15 +840,22 @@ export class SheetWork {
     const own = parts.get(row.number) ?? {}
     const filled = this.#filled.get(index) ?? new Set<string>()
     const inFile = columns.flatMap((column, i): readonly Read[] => {
-      const { path, fileColumn } = column
+      const { path } = column
       const part = own[path]
       const raw: CellValue =
-        part?.isFromAbove === true ? part.text : (row.cells[fileColumn] ?? null)
+        part?.isFromAbove === true ? part.text : this.#rawAt(index, row, column)
       const asIs = this.#cellOf(reading, column, i, raw)
       const cell = this.#spellings?.read(path, asIs, shownText(raw)) ?? asIs
       if (cell.kind === 'empty') return filled.has(path) ? this.#fill(column) : []
       const isHourDropped = hasHour(raw, column)
-      return [{ column, cell, text: shownText(raw), ...(isHourDropped ? { isHourDropped } : {}) }]
+      const movedFrom = this.#moved.get(index)?.get(path)?.from ?? undefined
+      return [
+        {
+          ...{ column, cell, text: shownText(raw) },
+          ...(isHourDropped ? { isHourDropped } : {}),
+          ...(movedFrom === undefined ? {} : { movedFrom }),
+        },
+      ]
     })
     if (filled.size === 0) return inFile
     const outside = this.#targets.filter(
@@ -1483,6 +1639,7 @@ export class SheetWork {
         key: this.#keyOf(index),
         isTicked: this.#isTicked(index, group),
         isHeld: this.#isHeld(index),
+        isMoved: this.#moved.has(index),
         tickedCells: cells
           .filter((cell) => this.#isCellTicked(index, group, cell))
           .map(({ path }) => path),
@@ -1504,10 +1661,12 @@ export class SheetWork {
         if (at <= from) continue
         if (found.length === count) return found
         const row = this.#data[index]?.number ?? 0
+        const read = this.#cells(index).find(({ column }) => column.path === cell.path)
         found.push({
           ...{ index, row, cell, keyNow: answer.formerKey === null ? null : answer.key },
           key: this.#keyOf(index),
-          text: this.#cells(index).find(({ column }) => column.path === cell.path)?.text ?? '',
+          text: read?.text ?? '',
+          movedFrom: read?.movedFrom ?? null,
           isTicked: this.#isCellTicked(index, group, cell),
         })
       }

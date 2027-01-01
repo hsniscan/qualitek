@@ -19,6 +19,7 @@ import { labelText } from '../ui/show.ts'
 import { ColumnsStep, hasNews } from './ColumnsStep.tsx'
 import { ComparedStep, CountChips, LeftList, type AskNames } from './ComparedStep.tsx'
 import { OpenStep, type AskCompanies } from './OpenStep.tsx'
+import { FixStep, isMoving } from './fix/FixStep.tsx'
 import { KnownMapping } from './KnownMapping.tsx'
 import { ProblemsDownload } from './problems/ProblemsDownload.tsx'
 import { FilledChecks } from './FilledChecks.tsx'
@@ -35,7 +36,7 @@ import type { RemoteWork } from './work-port.ts'
 export interface ImportDialogProps {
   readonly t: Translate
   readonly locale: Locale
-  readonly records: Pick<RecordsClient, 'imports' | 'options' | 'recordCount'>
+  readonly records: Pick<RecordsClient, 'imports' | 'options' | 'recordCount' | 'resolve'>
   readonly projectId: string
   readonly person: string
   /** As the table was when the window was opened: it stays so. */
@@ -51,7 +52,7 @@ export interface ImportDialogProps {
   readonly connect?: (() => RemoteWork) | undefined
 }
 
-type Screen = 'choose' | 'sheets' | 'columns' | 'busy' | 'opens' | 'compared' | 'end'
+type Screen = 'choose' | 'sheets' | 'columns' | 'fixes' | 'busy' | 'opens' | 'compared' | 'end'
 const SCREENS: Readonly<Record<Phase, Screen>> = {
   choose: 'choose',
   refused: 'choose',
@@ -59,6 +60,7 @@ const SCREENS: Readonly<Record<Phase, Screen>> = {
   sheets: 'sheets',
   mapping: 'columns',
   questions: 'columns',
+  fixes: 'fixes',
   comparing: 'busy',
   opens: 'opens',
   compared: 'compared',
@@ -77,6 +79,7 @@ const TITLES: Readonly<Record<Phase, MessageKey>> = {
   sheets: 'import_sheets_title',
   mapping: 'import_mapping_title',
   questions: 'import_mapping_title',
+  fixes: 'import_fixes_title',
   comparing: 'import_compared_title',
   opens: 'import_opens_title',
   compared: 'import_compared_title',
@@ -94,6 +97,7 @@ const LOOKS: Readonly<Record<Screen, string>> = {
   busy: 'dialog paste-dialog import-dialog',
   end: 'dialog paste-dialog import-dialog',
   columns: 'dialog paste-dialog paste-questions import-dialog',
+  fixes: 'dialog paste-dialog paste-wide import-dialog',
   opens: 'dialog paste-dialog paste-questions import-dialog',
   compared: 'dialog paste-dialog paste-wide import-dialog',
 }
@@ -122,7 +126,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   const [setup] = useState(props.setup)
   const [session] = useState(() =>
     createImportSession({
-      ...{ client: records.imports, projectId, person, setup, resume },
+      ...{ client: records.imports, resolve: records.resolve, projectId, person, setup, resume },
       ...(connect === undefined ? {} : { connect }),
     }),
   )
@@ -198,7 +202,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     dialogRef.current
       ?.querySelector<HTMLElement>('.import-questions :is(input, select, [tabindex])')
       ?.focus()
-  }, [hasQuestions])
+  }, [hasQuestions, phase])
   const isUnderWay = UNDER_WAY.has(phase)
   const { isOpening } = state
   const asksToLeave = isUnderWay || isOpening || state.isCompanyLeft
@@ -231,6 +235,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
         return
       }
       await session.toQuestions()
+      if (session.state().phase !== 'questions') return
       // They are drawn under the columns, and answered first; not those of an earlier upload.
       const { questions } = session.state()
       const isKnownAll = questions?.before.every((one) => one.isKnown) === true
@@ -317,13 +322,29 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
             })}
           </>
         )
+      case 'fixes': {
+        const count = state.fixes?.proposals.filter(isMoving).length ?? 0
+        return (
+          <>
+            {secondary('import_back', () => {
+              void session.backToColumns()
+            })}
+            {primary(
+              count === 0 ? t('import_fix_go_none') : t('import_fix_go', { n: n(count) }),
+              () => {
+                void session.continueFixes()
+              },
+            )}
+          </>
+        )
+      }
       case 'opens':
         return (
           <>
             {secondary(
               'import_back',
               () => {
-                void session.toQuestions()
+                void (state.fixes === null ? session.toQuestions() : session.backToFixes())
               },
               isOpening,
             )}
@@ -342,7 +363,8 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
         return (
           <>
             {secondary('import_back', () => {
-              void (state.opens === null ? session.toQuestions() : session.backToOpens())
+              if (state.opens !== null) void session.backToOpens()
+              else void (state.fixes === null ? session.toQuestions() : session.backToFixes())
             })}
             {primary(
               isLast ? t('import_finish') : t('import_write', { n: n(count) }),
@@ -498,6 +520,15 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
             {isStopping ? <p>{t('import_stopping')}</p> : null}
           </>
         ) : null}
+        {phase === 'fixes' && state.fixes !== null ? (
+          <FixStep
+            {...{ t, locale, session, nameOf, fixes: state.fixes }}
+            onEdit={() => {
+              setIsEditing(true)
+              void session.backToColumns()
+            }}
+          />
+        ) : null}
         {phase === 'opens' && state.opens !== null ? (
           <>
             {isOpening ? (
@@ -618,6 +649,7 @@ function Facts({
       </>
     )
   }
+  if (phase === 'fixes') return <>{t('import_fixes_facts')}</>
   if (phase === 'opens') return <>{t('import_opens_facts')}</>
   if (phase === 'compared')
     return <>{t(run === null ? 'import_compared_facts' : 'import_goes_on_facts', { file, rows })}</>

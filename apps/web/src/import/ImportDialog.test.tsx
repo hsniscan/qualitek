@@ -46,6 +46,7 @@ const BEATRICE = 'keeper-2'
 const recordsOf = (server: FakeServer): RecordsClient =>
   ({
     imports: server.client,
+    resolve: server.resolve,
     recordCount: (_: string, _type: string, { saved }: { saved?: string }) =>
       Promise.resolve({ ok: true, data: { count: saved === 'late' ? 3 : 0, stamp: 's' } }),
     options: (_: string, _type: string, asks: { field: string; for?: string }) =>

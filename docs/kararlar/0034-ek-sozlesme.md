@@ -272,6 +272,8 @@ export interface MappingDocument {
 }
 ```
 
+`choices` dolu öneride değerin durduğu sütun `examples` içindedir: seçenek olmayan tek yoldur. Saklanan `fixes` satırında ise `moves` her seçenek için bir `{ from, to }` taşır (8-10): aynı seçenekleri olan iki sütunun cevabı karışmaz.
+
 `values` iki şey söyler: bağın ve firmanın yazımı (`to` kimlik) ile seçenek sütununun yazımı (`to` seçeneğin kimliği, `null`: yazı olduğu gibi kalsın). Seçenek yazımı aynı listeyi kullanan her sütun için ayrı satırdır ve `answers` içinde karşılığı yoktur.
 
 ### Saklanan eşlemenin rotaları (8-5a)

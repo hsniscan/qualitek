@@ -5,6 +5,7 @@ import { SKIP } from '../grid/paste/questions.ts'
 import { visible } from '../grid/write/read-cell.ts'
 import type { Locale } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
+import type { FixPattern, KeptFix } from './fix/fix-work.ts'
 import type { ImportMapping } from './mapping.ts'
 import { fileHeadings, identitiesOf, type SavedColumn } from './mapping-identity.ts'
 import type { SpellingAnswer, SpellingSaid } from './spelling-work.ts'
@@ -143,6 +144,17 @@ export function splitOf(document: MappingDocument, path: string, kind: string): 
   return answer === 'apart' || answer === 'whole' ? answer : null
 }
 
+// ----------------------------------------------------------------------------- values that stand in a wrong column
+type SavedFix = MappingDocument['fixes'][number]
+const patternOf = ({ moves, choices }: FixPattern): string =>
+  JSON.stringify([moves.map(({ from, to }) => [from, to]), choices])
+/** What was said of the same moves, or the same choices, the last time; null: nothing. */
+export function fixOf({ fixes }: MappingDocument, pattern: FixPattern): string | null {
+  const name = patternOf(pattern)
+  const last = fixes.find((one) => one.origin !== 'suggested' && patternOf(one) === name)
+  return last?.answer ?? null
+}
+
 // ----------------------------------------------------------------------------- the document
 export interface Chosen extends WhichAsked {
   readonly id: string
@@ -180,6 +192,7 @@ export function documentOf(
   chosen: readonly Chosen[],
   splits: readonly SplitAnswer[] = [],
   spellings: readonly SpellingAnswer[] = [],
+  fixes: readonly KeptFix[] = [],
 ): MappingDocument {
   const { mapping, said, notInSheet, answers, place } = state
   const byPath = new Map(targets.map((target) => [target.path, target]))
@@ -198,7 +211,15 @@ export function documentOf(
     ]
   })
   return {
-    ...{ form: 1, header_rows: place.rows === 2 ? 2 : 1, columns, fixes: [] },
+    ...{ form: 1, header_rows: place.rows === 2 ? 2 : 1, columns },
+    // One that was proposed by the rules and by somebody else as well is kept once.
+    fixes: [...new Map(fixes.map((one) => [patternOf(one), one])).values()].map(
+      ({ moves, choices, answer }): SavedFix => ({
+        moves: [...moves],
+        choices: choices === null ? null : [...choices],
+        ...{ answer, origin: 'person' },
+      }),
+    ),
     values: plainValues([
       ...chosen.map(({ path, text, id }): SavedValue => ({
         ...{ path, text: visible(text), to: id, origin: 'person' },
@@ -281,10 +302,17 @@ export function mergedOver(
     if (said.has(name)) return said.get(name) === one
     return changed.has(name) ? isChosen(one) : at < theirs.values.length
   })
+  const fixedBefore = new Set(base.fixes.map(textOf))
+  const anew = new Map(
+    mine.fixes.flatMap((one) =>
+      fixedBefore.has(textOf(one)) ? [] : [[patternOf(one), one] as const],
+    ),
+  )
   return {
     ...theirs,
     columns: isSame(mine.columns, base.columns) ? theirs.columns : mine.columns,
     values: plainValues(values),
     answers,
+    fixes: [...theirs.fixes.filter((one) => !anew.has(patternOf(one))), ...anew.values()],
   }
 }

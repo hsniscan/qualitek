@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { SheetWork } from './sheet-work.ts'
 import { bookOf, FILE, HEADINGS, SETUP, STANDING, trees } from './test-import.ts'
+import { DAY, good, GOOD, LATER, rowsOf, WIDE } from './fix/test-fixes.ts'
 import { ReadRefusal } from './read/contract.ts'
 import { connectWork, serveWork, type PageSide, type WorkerSide } from './work-port.ts'
 
@@ -78,6 +79,32 @@ describe('the page and the Worker', () => {
     await remote.compared([{ ...base, is: 'same', id: 'x', version: 1, key: 'F-1 / T-1' }])
     expect((await remote.settle()).groups.same.count).toBe(1)
     expect(await remote.alreadyRows('alone', 0, 9)).toMatchObject([{ said: { as: 'x' } }])
+  })
+
+  it('say what is proposed of values in a wrong column, and what is moved', async () => {
+    const swapped = [DAY, 'Ann', LATER, ...GOOD.slice(3)]
+    const remote = connectWork(line(new SheetWork(bookOf(rowsOf(...good(3), swapped)))))
+    await remote.openFile(new Blob(['x']), WIDE)
+    await remote.readSheet(0)
+    for (let next = await remote.nextFixTexts(); next !== null; next = await remote.nextFixTexts())
+      await remote.fixTextsTold(
+        next.path,
+        next.texts,
+        next.texts.map((id) => (id === 'Ann' ? { id } : { missing: true as const })),
+      )
+    const { proposals } = await remote.findFixes()
+    expect(proposals).toMatchObject([{ count: 1, said: null }])
+    const [{ id } = { id: '' }] = proposals
+    expect(await remote.fixRows(id, 0, 9)).toMatchObject([
+      { row: 5, cells: { felled: 'Ann', 'keepers[0]': '2026-06-20' } },
+    ])
+    await remote.sayFix({ id, do: 'move' })
+    expect((await remote.goOnFromFixes()).isSeen).toBe(true)
+    await remote.startCompare()
+    const { rows } = JSON.parse((await remote.nextCompare(null, 9))?.text ?? '') as {
+      rows: unknown[]
+    }
+    expect(rows[3]).toMatchObject({ cells: { felled: { value: '2026-06-20' } } })
   })
 
   it('say why a file is not read, and end what is asked when it is closed', async () => {
