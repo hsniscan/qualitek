@@ -122,6 +122,7 @@ it('says that it could not be read, and reads it once more when that is asked', 
     return (
       <LeftPanel
         {...{ t: translator('tr'), locale: 'tr', view, left, hasFailed, onRetry: readAgain }}
+        binding={{ of: () => null, hasFailed: false }}
         {...{ onShow: nothing, onShowDoubtful: nothing, onClose: nothing }}
       />
     )

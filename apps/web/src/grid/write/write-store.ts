@@ -95,6 +95,7 @@ import {
 } from './write-state.ts'
 import {
   addedStep,
+  boundStep,
   isMovedNow,
   placedAgain,
   placedBehind,
@@ -102,6 +103,7 @@ import {
   soughtSteps,
   typedAgain,
   typedAt as typedStepAt,
+  withoutStep,
   withRights,
   writtenSteps,
   type AddedRecord,
@@ -238,6 +240,11 @@ export interface WriteStore {
    * at something else.
    */
   readonly ruled: (view: string, news: RulesNews, undo: () => boolean) => void
+  /**
+   * A text is linked on many records at once, by a window over the table (`boundStep`). `isThere` false: nothing was
+   * written after all, or it is undone, or they leave the table.
+   */
+  readonly bound: (step: { readonly id: string; readonly view: string }, isThere: boolean) => void
   /**
    * The person has opened a record elsewhere than in a cell of the table. Without an operation nobody knows whether it
    * was opened.
@@ -1001,6 +1008,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       if (isNew) undoes = new Map([...undoes, [news.id, undo]])
       const next = ruled(state, view, news)
       if (next !== state) change(isNew ? { ...next, linking: stillToBeTold() } : next)
+    }),
+    bound: untilEnd((step, isThere) => {
+      const steps = isThere ? boundStep(state.steps, step) : withoutStep(state.steps, step.id)
+      if (steps !== state.steps) change({ ...state, steps, notice: null })
     }),
     added: untilEnd((record) => {
       change({ ...state, steps: addedStep(state.steps, { ...record, id: newId() }), notice: null })

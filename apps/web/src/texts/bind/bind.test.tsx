@@ -1,0 +1,381 @@
+import { act } from 'react'
+import { expect, it, vi } from 'vitest'
+import { layOutGrids } from '../../grid/test-support.tsx'
+import {
+  COUNT,
+  liftId,
+  liftServer,
+  openLifts,
+  settle as drawn,
+  under,
+  VIEW,
+} from '../../modules/test-lifts.ts'
+import { installDialogDouble } from '../../test/dialog-double.ts'
+import { named } from '../../test/fixtures.ts'
+import {
+  button,
+  click,
+  fail,
+  ok,
+  setupDom,
+  type FakeApi,
+  type Handler,
+} from '../../test/harness.tsx'
+import { HOLD_MS } from '../../ui/hold.ts'
+
+// "Bağla" in the list "Yüklemeden kalanlar" (decision 0034 §4a), over a table of lifts, of which the program has never
+// heard: each has a keeper, and some say K-1, whom the program did not know.
+
+vi.setConfig({ testTimeout: 30_000 })
+setupDom()
+layOutGrids()
+installDialogDouble()
+
+const TEXTS = `GET ${under}/records/lift/texts`
+const CHECK = `POST ${under}/records/lift/texts/bind/check`
+const BIND = `POST ${under}/records/lift/texts/bind`
+const OPTIONS = `POST ${under}/records/lift/options`
+const REVERT = `POST ${under}/operations/op-9/revert`
+const NORTH = { id: '33333333-3333-4333-8333-000000000001', name: 'Kuzey' }
+const SOUTH = { id: '33333333-3333-4333-8333-000000000002', name: 'Güney' }
+
+const keeper = (n: number, more: object = {}): object => ({
+  ...{ id: `k${String(n)}`, version: 2, label: `K-${String(n)}`, party: NORTH, otherParty: false },
+  ...more,
+})
+const group = (more: object = {}): object => ({
+  ...{ kind: 'undefined', path: 'keeper', text: 'K-1', count: 3, party: NORTH },
+  ...more,
+})
+interface World {
+  readonly groups?: readonly object[]
+  /** Of the column of the keeper. */
+  readonly path?: string
+  readonly write?: object | null
+  readonly candidates?: readonly object[]
+  /** Of the whole answer. */
+  readonly check?: object
+  readonly routes?: Readonly<Record<string, Handler>>
+}
+const ITEMS = [0, 1, 2].map((n) => ({ id: liftId(n), version: 1 }))
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 3; i += 1) {
+    await drawn()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
+  }
+}
+/** Until nobody is kept from pressing. */
+const held = async (): Promise<void> => {
+  await act(() => new Promise((resolve) => setTimeout(resolve, HOLD_MS + 20)))
+}
+async function open(world: World = {}): Promise<FakeApi> {
+  const server = liftServer()
+  const { candidates = [keeper(1)], check = {}, groups = [group()], path = 'keeper' } = world
+  const { write = { field: 'keeper', required: false, link: true } } = world
+  const column = {
+    ...{ path, label: named('Keeper'), name: named('Keeper'), type: 'link' },
+    ...(write === null ? {} : { write }),
+  }
+  const [count, view] = [server.routes[COUNT], server.routes[VIEW]]
+  const api = await openLifts(server, undefined, {
+    [VIEW]: async (body) => {
+      const said = (await (await view?.(body))?.json()) as {
+        readonly data: { readonly columns: readonly object[] }
+      }
+      const { data } = said
+      return ok({ ...data, texts: true, columns: [...data.columns, column] })(body)
+    },
+    [TEXTS]: ok({ groups, more: false, stamp: server.stamp }),
+    [CHECK]: ok({
+      ...{ candidates, more: false, seen: 3, total: 3, items: ITEMS, stamp: server.stamp },
+      ...check,
+    }),
+    [BIND]: ok({ operationId: 'op-9', written: 3, skipped: [] }),
+    [COUNT]: (body) => count?.(body) ?? new Response(null, { status: 500 }),
+    [OPTIONS]: ok({
+      ...{ options: [{ id: 'k7', label: 'K-7' }], hasMore: false, stamp: server.stamp },
+    }),
+    [REVERT]: ok({ operationId: 'op-10', reverted: 3, skipped: [], record: null }),
+    ...world.routes,
+  })
+  await settle()
+  await click(button('Listeyi aç'))
+  await settle()
+  return api
+}
+const LINE = 'Keeper, K-1: hepsini bir kayda bağla, Kuzey'
+const byLabel = (label: string): HTMLButtonElement | null =>
+  document.querySelector(`button[aria-label="${label}"]`)
+async function begin(world: World = {}): Promise<FakeApi> {
+  const api = await open(world)
+  await click(byLabel(LINE) as HTMLButtonElement)
+  await vi.waitFor(() => {
+    expect(dialog()).not.toContain('Kayıtlar aranıyor')
+    expect(dialog()).toContain('yazan hücreleri bağla')
+  })
+  await settle()
+  return api
+}
+const dialog = (): string => document.querySelector('.texts-dialog')?.textContent ?? ''
+const radios = (): HTMLInputElement[] => [
+  ...document.querySelectorAll<HTMLInputElement>('.bind-choices input'),
+]
+const inDialog = (name: string): HTMLButtonElement =>
+  [...document.querySelectorAll<HTMLButtonElement>('.texts-dialog button')].find(
+    ({ textContent }) => textContent === name,
+  ) as HTMLButtonElement
+const go = (): HTMLButtonElement => button('3 hücreyi bağla')
+const sent = (api: FakeApi): readonly unknown[] => api.calledWith(BIND).map(({ body }) => body)
+
+it('links all cells of a line to the only record of that number, and undoes it', async () => {
+  const api = await begin()
+  expect(document.querySelectorAll('dialog')).toHaveLength(1)
+  expect(dialog()).toContain('“K-1” yazan hücreleri bağla')
+  expect(dialog()).toContain('Keeper, Kuzey, 3 hücre')
+  expect(api.calledWith(CHECK)[0]?.body).toEqual({ path: 'keeper', text: 'K-1', party: NORTH.id })
+  expect(radios().map(({ checked }) => checked)).toEqual([true])
+  // A press that was meant for the button before is not taken.
+  await click(go())
+  expect(sent(api)).toEqual([])
+  await held()
+  await click(go())
+  await settle()
+  expect(sent(api)).toEqual([
+    {
+      ...{ requestId: expect.any(String) as string, person: expect.any(String) as string },
+      ...{ path: 'keeper', text: 'K-1', party: NORTH.id },
+      ...{ target: { id: 'k1', version: 2 }, items: ITEMS },
+    },
+  ])
+  expect(dialog()).toContain('3 hücre bağlandı.')
+  expect(document.activeElement?.textContent).toBe('Bağlama bitti')
+  await held()
+  await click(inDialog('Geri al'))
+  await settle()
+  expect(api.calledWith(REVERT)).toHaveLength(1)
+  expect(dialog()).toContain('3 hücreye eski yazısı döndü.')
+  await held()
+  const before = api.calledWith(TEXTS).length
+  await click(button('Listeye dön'))
+  await settle()
+  expect(dialog()).toContain('Yüklemeden kalanlar')
+  expect(before).toBeGreaterThan(1)
+})
+
+it('chooses none of two by itself', async () => {
+  const api = await begin({ candidates: [keeper(1), keeper(2, { party: null })] })
+  expect(radios().map(({ checked }) => checked)).toEqual([false, false])
+  await held()
+  expect(go().getAttribute('aria-disabled')).toBe('true')
+  await click(go())
+  expect(sent(api)).toEqual([])
+  await click(radios()[1] as HTMLInputElement)
+  await held()
+  await click(go())
+  await settle()
+  expect(sent(api)).toMatchObject([{ target: { id: 'k2', version: 2 } }])
+})
+
+it('does not choose the only one that is given when there are more', async () => {
+  await begin({ check: { more: true } })
+  expect(radios().map(({ checked }) => checked)).toEqual([false])
+  expect(dialog()).toContain('Aynı numarayla başka kayıtlar da var.')
+})
+
+it('warns of a record of another company, does not choose it, and links it when it is chosen', async () => {
+  const api = await begin({ candidates: [keeper(1, { party: SOUTH, otherParty: true })] })
+  const [only] = radios()
+  expect(only?.checked).toBe(false)
+  const warning = document.getElementById(only?.getAttribute('aria-describedby') ?? '')
+  expect(warning?.textContent).toBe(
+    'Bu Keeper Güney firmasının, Asansör listesi kayıtları Kuzey firmasının.',
+  )
+  await click(only as HTMLInputElement)
+  await held()
+  await click(go())
+  await settle()
+  expect(sent(api)).toHaveLength(1)
+})
+
+it('looks for another record, and asks the server of it before it is linked', async () => {
+  const other = { ...{ candidates: [keeper(7)], more: false, seen: 3, total: 3, items: ITEMS } }
+  const api = await begin({
+    routes: {
+      [CHECK]: (body) =>
+        ok({
+          ...other,
+          ...((body as { target?: string }).target === undefined ? { candidates: [] } : {}),
+          stamp: 'first',
+        })(body),
+    },
+  })
+  expect(dialog()).toContain('Bu numarayla bir kayıt yok')
+  await click(button('Başka kayıt seç'))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 250)))
+  await settle()
+  expect(api.calledWith(OPTIONS).at(-1)?.body).toEqual({
+    field: 'keeper',
+    for: 'write',
+    search: '',
+  })
+  await click(document.querySelector('.bind-found') as HTMLButtonElement)
+  await settle()
+  expect(api.calledWith(CHECK).at(-1)?.body).toMatchObject({ target: 'k7' })
+  expect(radios().map(({ checked }) => checked)).toEqual([true])
+  expect(document.activeElement).toBe(radios()[0])
+  await held()
+  await click(go())
+  await settle()
+  expect(sent(api)).toMatchObject([{ target: { id: 'k7', version: 2 } }])
+})
+
+it('sends what a place of a link was called', async () => {
+  const path = 'keeper[1]'
+  const api = await begin({
+    ...{ path, groups: [group({ path })] },
+    write: { field: 'keeper', required: false, link: true, slot: 1 },
+  })
+  await held()
+  await click(go())
+  await settle()
+  expect(sent(api)).toMatchObject([{ path, name: named('Keeper') }])
+})
+
+it.each([
+  [{ total: 0, seen: 0, items: [] }, 'Bu hücreler bu arada düzelmiş.'],
+  [{ total: 0, seen: 3, items: [] }, 'Bu kayıtları değiştirme hakkınız yok.'],
+  [{ stamp: 'another' }, 'Tablo bu arada değişti.'],
+])('says why nothing can be linked: %j', async (check, said) => {
+  await begin({ check })
+  expect(dialog()).toContain(said)
+  expect(dialog()).not.toContain('hücreyi bağla')
+})
+
+it('says that not all are linked at once', async () => {
+  await begin({ check: { total: 12_000 } })
+  expect(dialog()).toContain('Bir seferde en çok 3 hücre bağlanır, kalanı listede durur.')
+  expect(go()).toBeDefined()
+})
+
+it('can be tried again when the question had no answer', async () => {
+  let isDown = true
+  await begin({
+    routes: {
+      [CHECK]: (body) =>
+        isDown
+          ? fail(500, 'internal_error')(body)
+          : ok({
+              ...{ candidates: [keeper(1)], more: false, seen: 3, total: 3, items: ITEMS },
+              stamp: 'first',
+            })(body),
+    },
+  })
+  expect(dialog()).toContain('Kayıtlar okunamadı.')
+  isDown = false
+  await click(button('Yeniden dene'))
+  await settle()
+  expect(radios()).toHaveLength(1)
+})
+
+it('says how many were not linked, and why', async () => {
+  const skipped = ['version_conflict', 'forbidden'].map((code, n) => ({
+    ...{ id: liftId(n), code, fields: [] },
+  }))
+  await begin({ routes: { [BIND]: ok({ operationId: 'op-9', written: 1, skipped }) } })
+  await held()
+  await click(go())
+  await settle()
+  expect(dialog()).toContain('1 hücre bağlandı.')
+  expect(dialog()).toContain('2 hücre bağlanmadı: bu arada değişmiş 1, değiştirme hakkınız yok 1.')
+})
+
+it('says that nothing was linked when the record is another one by now, and not after a lost answer', async () => {
+  await begin({ routes: { [BIND]: fail(409, 'target_changed') } })
+  await held()
+  await click(go())
+  await settle()
+  expect(dialog()).toContain('Hiçbir hücre bağlanmadı.')
+  expect(dialog()).toContain('Seçtiğiniz kayıt bu arada değişti.')
+  expect(dialog()).not.toContain('Son işlemler')
+})
+
+it('sends to the recent operations when an answer was lost before that', async () => {
+  let calls = 0
+  await begin({
+    routes: {
+      [BIND]: (body) => {
+        calls += 1
+        if (calls === 1) return Promise.reject(new TypeError('Failed to fetch'))
+        return fail(409, 'target_changed')(body)
+      },
+    },
+  })
+  await held()
+  await click(go())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 600)))
+  await settle()
+  expect(calls).toBe(2)
+  expect(dialog()).not.toContain('Hiçbir hücre bağlanmadı')
+  expect(dialog()).toContain('“Son işlemler” sayfasına bakın')
+})
+
+it('is not left by Escape while it writes, and is otherwise', async () => {
+  let answer = (): void => undefined
+  const bound = ok({ operationId: 'op-9', written: 3, skipped: [] })
+  await begin({
+    routes: {
+      [BIND]: (body) =>
+        new Promise((resolve) => {
+          answer = () => {
+            resolve(bound(body))
+          }
+        }),
+    },
+  })
+  await held()
+  await click(go())
+  const escape = (): void => {
+    act(() => {
+      document
+        .querySelector('dialog')
+        ?.dispatchEvent(new Event('cancel', { bubbles: false, cancelable: true }))
+    })
+  }
+  escape()
+  expect(document.querySelector('[role="progressbar"]')).not.toBeNull()
+  answer()
+  await settle()
+  expect(dialog()).toContain('3 hücre bağlandı.')
+  escape()
+  await settle()
+  expect(dialog()).toContain('Yüklemeden kalanlar')
+})
+
+it('says with Ctrl+Z where the linking is undone', async () => {
+  await begin()
+  await held()
+  await click(go())
+  await settle()
+  await held()
+  await click(button('Listeye dön'))
+  await click(button('Tabloya dön'))
+  await settle()
+  await click(button('Geri al'))
+  await settle()
+  expect(document.body.textContent).toContain('Son yaptığınız toplu bağlama')
+})
+
+it('is offered only where the text names a record and this person writes the column', async () => {
+  await open({
+    groups: [group(), group({ kind: 'unfit', text: 'K-2' }), group({ path: 'gone', text: 'K-3' })],
+  })
+  const all = [...document.querySelectorAll('.texts-table button')]
+  expect(all.filter((one) => one.textContent === 'Bağla')).toHaveLength(1)
+})
+
+it('is not offered in a column that is only read', async () => {
+  await open({ write: null })
+  expect(dialog()).toContain('K-1')
+  expect(dialog()).not.toContain('Bağla')
+})

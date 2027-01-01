@@ -350,6 +350,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       {windows.isLeftOpen ? (
         <LeftPanel
           {...{ t, locale, view, left, hasFailed }}
+          binding={windows.binding}
           onRetry={readAgain}
           onShow={(group) => {
             showLeft(queryOf(view, group, query.sort))

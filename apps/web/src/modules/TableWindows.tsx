@@ -15,6 +15,7 @@ import type { RowCard } from '../grid/row-card.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { Locale, Translate } from '../messages.ts'
 import type { CardAt } from '../routing/routing.ts'
+import { useBinding, type BindOffer } from './use-binding.tsx'
 import { useCardDesign } from './use-card-design.tsx'
 import { useDesignPanel, type TableDesigner } from './use-design-panel.tsx'
 import { useAddRecord, type AddRecord, type OpenedRecord } from './use-add-record.tsx'
@@ -65,6 +66,8 @@ export interface WindowsOfTable {
   /** The list of what an upload left behind is open. */
   readonly isLeftOpen: boolean
   readonly onLeftOpen: (isOpen: boolean) => void
+  /** Linking a text of that list on all its records; its window stands in the place of the list. */
+  readonly binding: BindOffer
   readonly openTarget: OpenTarget['open']
   /** Changing the table itself, for everybody in the project. */
   readonly design: Omit<TableDesigner, 'window'>
@@ -151,8 +154,13 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
       onLeftOpen(true)
     },
   })
+  const binding = useBinding({
+    ...{ context, records, lane: desk.asking, projectId, person, view, writes },
+    ...{ isNear: isLeftOpen, onWritten: onOutdated, onRenew, onOtherPerson, onSignInAgain },
+  })
   const isAnyOpen =
     (importing.window ??
+      binding.window ??
       adding.window ??
       target.window ??
       change.window ??
@@ -174,12 +182,18 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
           isCardWritten: card.isWritten,
         },
         ...{ adding: adding.offer, openTarget: target.open, isTargetOpen: target.window !== null },
-        ...{ isAnyOpen, design, onArranged, importing, isLeftOpen, onLeftOpen },
+        ...{ isAnyOpen, design, onArranged, importing },
+        ...{
+          isLeftOpen: isLeftOpen && binding.window === null,
+          onLeftOpen,
+          binding: binding.offer,
+        },
       })}
       {card.panel}
       {halted === 'person_changed' ? null : (
         <>
           {importing.window}
+          {binding.window}
           {adding.window}
           {target.window}
           {change.window}

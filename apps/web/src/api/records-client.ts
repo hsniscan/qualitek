@@ -11,7 +11,16 @@ import {
 } from './card-schemas.ts'
 import type { ApiResult } from './contract.ts'
 import { createImportsClient, type ImportsClient } from './imports-client.ts'
+import {
+  bindCheckSchema,
+  boundSchema,
+  type BindAsked,
+  type BindCheck,
+  type BindSent,
+  type Bound,
+} from './bind-schema.ts'
 import { labelSchema } from './install-client.ts'
+import { described, fieldOption } from './option-schemas.ts'
 import { recordFieldErrorSchema } from './record-refusals.ts'
 import {
   keyPartSchema,
@@ -108,33 +117,10 @@ export interface PageAsked extends RowsAsked {
   readonly limit?: number
 }
 
-const fieldOption = z.object({
-  id: z.string(),
-  label: z.string(),
-  /** By the paths in `describe`; one without a value is not there. */
-  values: z.optional(z.record(z.string(), z.unknown())),
-  /** What the record gives to a new row that links it (decision 0024, section 5.1), by its own fields. */
-  gives: z.optional(z.record(z.string(), z.unknown())),
-  /** A company: with it as the owner others see the record too. */
-  shares: z.optional(z.literal(true)),
-})
-/** What stands beside the number, to tell two of them apart. */
-const describedBy = z.object({
-  columns: z.array(
-    z.object({
-      path: z.string(),
-      label: labelSchema,
-      type: z.string(),
-      unit: z.optional(z.string()),
-      list: z.optional(z.string()),
-    }),
-  ),
-  lists: z.record(z.string(), z.array(optionSchema)),
-})
 const optionsSchema = z.object({
   options: z.array(fieldOption),
   hasMore: z.boolean(),
-  describe: z.optional(describedBy),
+  describe: z.optional(described),
   ...stamped,
 })
 export type FieldOptions = z.infer<typeof optionsSchema>
@@ -183,7 +169,7 @@ const nearSchema = z.object({
   meant: z.array(fieldOption),
   /** It looks like none of the numbers around it: one of them. */
   like: z.nullable(z.string()),
-  describe: z.optional(describedBy),
+  describe: z.optional(described),
   ...stamped,
 })
 export type NearNumbers = z.infer<typeof nearSchema>
@@ -475,6 +461,13 @@ export interface RecordsClient {
   readonly imports: ImportsClient
   /** The cells whose text does not fit, group by group, the largest first. */
   texts(projectId: string, type: string, signal?: AbortSignal): Promise<ApiResult<TextGroups>>
+  /** Which records a text of the list may mean, and on which records it stands. field_read_only: they do not write there. */
+  checkBind(projectId: string, type: string, asked: BindAsked): Promise<ApiResult<BindCheck>>
+  /**
+   * Links one part of those records. target_changed: the record is another one than they have seen, and nothing of the
+   * part was written; not_resumable: what the parts before have written was undone meanwhile.
+   */
+  bindTexts(projectId: string, type: string, asked: BindSent): Promise<ApiResult<Bound>>
   /** Another number whenever this page has written records, or may have: what was read before is older. */
   writes(): number
   /** How many records the rules of a table would change. forbidden: this person puts them to nothing. */
@@ -635,6 +628,10 @@ export function createRecordsClient(client: ApiClient): RecordsClient {
         ...(['GET', under(projectId, type, 'texts'), textGroupsSchema, undefined] as const),
         signal && { signal },
       ),
+    checkBind: (projectId, type, asked) =>
+      api.request('POST', `${under(projectId, type)}/texts/bind/check`, bindCheckSchema, asked),
+    bindTexts: (projectId, type, asked) =>
+      api.request('POST', `${under(projectId, type)}/texts/bind`, boundSchema, asked, long),
     recordCount: (projectId, type, asked, signal) =>
       api.request(
         ...(['POST', under(projectId, type, 'count'), countSchema, asked] as const),

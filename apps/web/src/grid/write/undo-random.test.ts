@@ -901,11 +901,32 @@ function world(
     await clock.pass(1000)
   }
 
+  /** A text is linked on many records: whatever they press, nothing older is undone until that is. */
+  const linkMany = (): void => {
+    const link = { id: newId(), view: VIEW.id }
+    store.bound(link, true)
+    // As after anything that was done: what was undone before it is not done again.
+    undone = []
+    const before = [server.commits.length, server.moves.length, store.seen().unsaved]
+    for (const way of ['undo', 'redo', 'undo'] as const) {
+      store[way](pressedIn())
+      const { notice, canUndo, canRedo, question } = store.seen().undoIn(VIEW.id)
+      expect([canUndo, canRedo, question]).toEqual([true, false, null])
+      if (way === 'undo') expect(notice?.stayed?.code).toBe('bound')
+    }
+    expect([server.commits.length, server.moves.length, store.seen().unsaved]).toEqual(before)
+    store.bound(link, false)
+    count('many linked')
+  }
+
   /** Of its own: what else happens does not hang on it. */
   const opens = randomOf(seed + 500_000)
+  const links = randomOf(seed + 700_000)
+  const hasLinks = !FALLEN.some((one) => one.seed === seed && one.others === others)
   const step = async (): Promise<void> => {
     const luck = random()
     if (dice() < 0.07) await inWindow()
+    if (hasLinks && links() < 0.02) linkMany()
     if (changes() < 0.05) {
       const record = [...RECORDS, ...own][Math.floor(changes() * (RECORDS.length + own.length))]
       if (record !== undefined && canType(record)) await changeIt(record)
@@ -1064,7 +1085,7 @@ describe('undone and done again, whatever happens on the way', () => {
         'typed on the way',
         ...['window: deleted', 'window: brought back', 'window: held', 'window: answer lost'],
         ...['window: two back', 'window: done late'],
-        ...['window: changed', 'window: changed after they left'],
+        ...['window: changed', 'window: changed after they left', 'many linked'],
         ...(others
           ? ['window: once more', 'window: over what somebody else has written']
           : ['pressed on the way']),
