@@ -1,6 +1,7 @@
 import { z } from 'zod/mini'
 import { recordFieldErrorSchema } from './record-refusals.ts'
 import { described, fieldOption } from './option-schemas.ts'
+import { opensSchema } from './views-client.ts'
 
 // Linking a text that an upload left behind on all its records at once (decision 0034 §4a; its contract, section 6).
 
@@ -26,9 +27,12 @@ export const bindCheckSchema = z.object({
   total: z.number(),
   /** Those, as many as one operation takes. */
   items: z.array(seenRecord),
+  /** The record the text names can be opened by this person; `owner`: the field that says whose it is. */
+  opens: z.optional(z.extend(opensSchema, { owner: z.optional(z.string()) })),
   stamp: z.string(),
 })
 export type BindCheck = z.infer<typeof bindCheckSchema>
+export type BindOpens = NonNullable<BindCheck['opens']>
 export type BindCandidate = BindCheck['candidates'][number]
 
 export const boundSchema = z.object({

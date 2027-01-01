@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../src/fixtures.ts'
 import { person } from '../src/people.ts'
 import { cardLog, PHONE } from '../src/record-card.ts'
-import { addRecord, uploadRows } from '../src/requests.ts'
+import { uploadRows } from '../src/requests.ts'
 import { button } from '../src/screens.ts'
 import { cell, saved, status, table, typeAt } from '../src/weld-cells.ts'
 
@@ -45,13 +45,31 @@ test('a number nobody knew is linked on all its cells once its record is there, 
     await bindOf(page, 'Taşeron A').click()
     await expect(title(page, '“WPS-09” yazan hücreleri bağla')).toBeFocused()
     await expect(list(page)).toContainText('Bu numarayla bir kayıt yok')
+  })
+
+  await test.step('the record is opened from there, for a company they choose, and nothing is linked by that', async () => {
+    const form = page.locator('dialog.form-dialog')
+    const open = button(page, 'WPS olarak aç')
+    await open.press('Enter')
+    await expect(form.getByRole('textbox', { name: 'WPS no' })).toHaveValue('WPS-09')
+    const firm = form.getByRole('combobox', { name: /^Sahibi/u })
+    await expect(firm.locator('option:checked')).toHaveText('Taşeron A')
+    // Escape takes the window on top alone.
+    await page.keyboard.press('Escape')
+    await expect(form).toHaveCount(0)
+    await expect(open).toBeFocused()
+    await open.press('Enter')
+    await form.getByRole('button', { name: /^Process: /u }).click()
+    await form.getByRole('checkbox', { name: /GTAW/u }).check()
+    await firm.selectOption({ label: 'Taşeron B' })
+    await button(form, 'Aç').click()
+    await expect(form).toHaveCount(0)
+    await expect(title(page, '“WPS-09” yazan hücreleri bağla')).toBeFocused()
+    await expect(list(page).getByRole('radio', { name: /^WPS-09/u })).not.toBeChecked()
     await page.keyboard.press('Escape')
     await expect(title(page, 'Yüklemeden kalanlar')).toBeFocused()
     await button(list(page), 'Tabloya dön').click()
-  })
-
-  await addRecord(owner, project, 'wps', {
-    ...{ wps_no: 'WPS-09', owner: log.parties['Taşeron B'], process: ['gtaw'], status: 'approved' },
+    await expect(wps).toHaveClass(/is-misfit/u)
   })
 
   await test.step('the record of another company is warned of, and linked once it is chosen', async () => {

@@ -7,6 +7,8 @@ import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import type { Writer } from '../../access/cell-write.ts'
 import type { Described } from '../../access/describe.ts'
+import { opensForText } from '../../access/opening.ts'
+import type { OpensForText } from '../../access/opening.ts'
 import { MOST_UNDONE } from '../../access/operation-list.ts'
 import type { RowValues } from '../../access/project.ts'
 import { queryPath } from '../../access/query.ts'
@@ -84,6 +86,11 @@ export interface BindChecked {
   readonly total: number
   /** Those, at most MOST_BOUND. */
   readonly items: readonly RecordToBind[]
+  /**
+   * The record the text names can be opened by this person, with this. Left out when it cannot. It follows from their
+   * rights alone and says nothing of what is there.
+   */
+  readonly opens?: OpensForText
 }
 
 /** Where a text stands that may be linked. */
@@ -279,8 +286,10 @@ export async function checkBind(
 ): Promise<BindChecked | OptionsRefused> {
   const place = await placeToBind(tx, reader, asked)
   if (!place.ok) return place
+  const opens = opensForText(reader.access, place.writer, place.field)
   return {
     ok: true,
+    ...(opens === null ? {} : { opens }),
     ...(await candidatesFor(tx, reader, asked, place)),
     ...(await recordsWith(tx, reader, place)),
   }

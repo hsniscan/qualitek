@@ -18,6 +18,12 @@ export const bindTr = {
   most: 'Bir seferde en çok {n} hücre bağlanır, kalanı listede durur.',
   which: 'Hangi kayda?',
   none: 'Bu numarayla bir kayıt yok: tanımsız ya da size açık değil. Kaydı kendi tablosunda açıp yeniden deneyin ya da başka kayıt seçin.',
+  none_open:
+    'Bu numarayla bir kayıt yok: tanımsız ya da size açık değil. Kaydı buradan açabilir ya da başka kayıt seçebilirsiniz.',
+  open_as: '{type} olarak aç',
+  open_title: 'Yeni {type}',
+  open_note:
+    'Kayıt açılınca bağlama penceresine dönersiniz, hücreleri orada siz bağlarsınız: açmak ve bağlamak iki ayrı işlemdir, ayrı ayrı geri alınır.',
   more: 'Aynı numarayla başka kayıtlar da var. Aradığınız burada değilse “Başka kayıt seç”e basın.',
   other_firm: 'Bu {type} {theirs} firmasının, {table} kayıtları {ours} firmasının.',
   other_firm_record: 'Bu kayıt {theirs} firmasının, {table} kayıtları {ours} firmasının.',
@@ -74,6 +80,12 @@ export const bindEn: Record<BindMessageKey, string> = {
   most: 'At most {n} cells are linked at once; the rest stay in the list.',
   which: 'To which record?',
   none: 'There is no record with this number: it is not in the lists, or not open to you. Add it in its own table and try again, or choose another record.',
+  none_open:
+    'There is no record with this number: it is not in the lists, or not open to you. You can open it here, or choose another record.',
+  open_as: 'Open as {type}',
+  open_title: 'New {type}',
+  open_note:
+    'Once the record is open you are back in the linking window and link the cells there yourself: opening and linking are two operations, each undone on its own.',
   more: 'There are more records with this number. If yours is not here, press “Choose another record”.',
   other_firm: 'This {type} belongs to {theirs}, the {table} records to {ours}.',
   other_firm_record: 'This record belongs to {theirs}, the {table} records to {ours}.',

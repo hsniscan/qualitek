@@ -19,11 +19,14 @@ import { formText, type FormMessageKey } from './messages-form.ts'
 import { hasMore, standingSentence } from './over-record.ts'
 import { overlapText } from './overlap-text.ts'
 import { reasonText, unplacedText } from './reason.ts'
-import type { FormDefinition, OtherRow } from './types.ts'
+import type { Draft, FormDefinition, OtherRow } from './types.ts'
 import { useRecordForm, type Changing, type FocusOn, type SaveRecord } from './use-record-form.ts'
 import { changeText, saveText } from './value-reader.ts'
 
-/** Of a record whose number was typed in a table (OpenRecordDialog.tsx): what the window has in place of its own. */
+/**
+ * Of a record whose number was typed in a table (OpenRecordDialog.tsx), or stands in a file (texts/bind/OpenForText.tsx):
+ * what the window has in place of its own.
+ */
 export interface OpeningParts {
   readonly title: string
   /** What is known already and cannot be changed here. */
@@ -31,9 +34,9 @@ export interface OpeningParts {
   readonly notes: readonly string[]
   /**
    * Under the fields: what was found of the number; its place is kept until something is. `isClosed`: whether a press
-   * there is taken now, by the pointer or by a key.
+   * there is taken now, by the pointer or by a key. Left out: nothing is looked for.
    */
-  readonly found: (isClosed: (isByPointer: boolean) => boolean) => ReactNode
+  readonly found?: (isClosed: (isByPointer: boolean) => boolean) => ReactNode
   /** Null: nothing can be opened yet, and Enter is not remembered. */
   readonly save: {
     readonly label: string
@@ -60,6 +63,8 @@ export interface RecordFormDialogProps {
   readonly opening?: OpeningParts
   /** Then `save` is not asked. */
   readonly changing?: ChangingParts
+  /** What stands in the boxes of a new record to begin with. */
+  readonly start?: Draft
   /** The form is not that of this person any more: what they typed is only read, and nothing is saved. */
   readonly lock?: WindowLock | null
 }
@@ -141,7 +146,8 @@ function useIsNew(what: string | null): boolean {
  */
 export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
   const { locale, save, others = NO_ROWS, onClose, opening, changing } = props
-  const given = { locale, form: props.form, save, changing, lock: props.lock ?? null, onClose }
+  const { start, lock: locked = null } = props
+  const given = { locale, form: props.form, save, changing, start, lock: locked, onClose }
   const state = useRecordForm(given)
   const { form, pending, focus, entered, read, isDirty, stands, lock } = state
   const { stage, was = null, held = null, isHeld = false } = changing?.seen ?? {}
@@ -344,9 +350,9 @@ export function RecordFormDialog(props: RecordFormDialogProps): ReactElement {
           ))}
         </div>
         <div className="form-foot">
-          {opening === undefined ? null : (
+          {opening?.found === undefined ? null : (
             <div className="form-found">
-              {parts?.found((isByPointer) => pending || (isByPointer && isNew))}
+              {parts?.found?.((isByPointer) => pending || (isByPointer && isNew))}
             </div>
           )}
           <div role="alert" tabIndex={-1} className="alert">

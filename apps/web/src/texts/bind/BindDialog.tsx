@@ -1,3 +1,4 @@
+import { namesSeveral } from '@qualitek/engine/records'
 import {
   useCallback,
   useEffect,
@@ -10,8 +11,8 @@ import {
   type ReactNode,
 } from 'react'
 import type { ErrorCode } from '../../api/contract.ts'
-import type { BindAsked, BindCheck } from '../../api/bind-schema.ts'
-import type { FieldOptions, RecordsClient } from '../../api/records-client.ts'
+import type { BindAsked, BindCheck, BindOpens } from '../../api/bind-schema.ts'
+import type { FieldOptions, OptionsAsked, RecordsClient } from '../../api/records-client.ts'
 import type { TextGroup } from '../../api/texts-schema.ts'
 import type { TableView } from '../../api/views-client.ts'
 import { errorText } from '../../auth/FormAlert.tsx'
@@ -29,10 +30,14 @@ import { labelText } from '../../ui/show.ts'
 import { createBindRun, PART, SILENT, type BindRun, type BindState } from './bind-run.ts'
 import { BindChoice } from './BindChoice.tsx'
 import { bindText, type BindMessageKey } from './messages-bind.ts'
+import { OpenForText } from './OpenForText.tsx'
 
 export interface BindDialogProps {
   readonly context: CellContext
-  readonly records: Pick<RecordsClient, 'checkBind' | 'bindTexts' | 'options' | 'revertOperation'>
+  readonly records: Pick<
+    RecordsClient,
+    'checkBind' | 'bindTexts' | 'options' | 'revertOperation' | 'createRecord'
+  >
   readonly lane: Lane
   readonly projectId: string
   readonly person: string
@@ -103,8 +108,10 @@ export function BindDialog(props: BindDialogProps): ReactElement {
   const { unsaved, waiting } = useSyncExternalStore(store.subscribe, store.seen)
   const isQuiet = unsaved === 0
   const [asked, setAsked] = useState<Asked>({ is: 'reading' })
-  /** Another number: it is asked once more. */
-  const [turn, setTurn] = useState(0)
+  /** Another one: it is asked once more. `made`: the record they have opened for the text meanwhile. */
+  const [turn, setTurn] = useState<{ readonly made: string | null }>({ made: null })
+  /** The window the record is opened in lies over this one. As it was offered: no later answer takes it away. */
+  const [opening, setOpening] = useState<BindOpens | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const [isGone, setIsGone] = useState(false)
   /** What of the text may go, and for which record they said so. */
@@ -143,24 +150,6 @@ export function BindDialog(props: BindDialogProps): ReactElement {
     },
     [lane, records, projectId, recordType, path, text, party, stamp, onRenew],
   )
-  useEffect(() => {
-    if (!isQuiet) return undefined
-    let isOver = false
-    void check().then((answer) => {
-      if (isOver || answer === null) return
-      setAsked(answer)
-      if (answer.is !== 'read') return
-      const { candidates, more } = answer.found
-      const [only, ...others] = candidates
-      // Of another company it is for the person to say that it is meant (decision 225).
-      const isMeant = only !== undefined && others.length === 0 && !more && !only.otherParty
-      setChosen(isMeant ? only.id : null)
-    })
-    return () => {
-      isOver = true
-    }
-  }, [check, isQuiet, turn])
-
   /** Of a choice whether another one was made after it: then its answer comes too late to choose anything. */
   const choices = useRef(0)
   const pick = (id: string): void => {
@@ -193,20 +182,47 @@ export function BindDialog(props: BindDialogProps): ReactElement {
     setChosen(one === undefined || one.otherParty ? null : one.id)
     return one !== undefined
   }
-  const search = useCallback(
-    async (typed: string): Promise<FieldOptions | null> => {
+  const chooseNow = useLatest(choose)
+  useEffect(() => {
+    if (!isQuiet) return undefined
+    let isOver = false
+    void check().then((answer) => {
+      if (isOver || answer === null) return
+      setAsked(answer)
+      if (answer.is !== 'read') return
+      const { candidates, more } = answer.found
+      const { made } = turn
+      const own = candidates.find(({ id }) => id === made)
+      if (made !== null) {
+        setChosen(own === undefined || own.otherParty ? null : own.id)
+        // They have given it another number than that of the cells.
+        if (own === undefined) void chooseNow.current(made)
+        return
+      }
+      const [only, ...others] = candidates
+      // Of another company it is for the person to say that it is meant (decision 225).
+      const isMeant = only !== undefined && others.length === 0 && !more && !only.otherParty
+      setChosen(isMeant ? only.id : null)
+    })
+    return () => {
+      isOver = true
+    }
+  }, [check, isQuiet, turn, chooseNow])
+
+  const options = useCallback(
+    async (type: string, question: OptionsAsked): Promise<FieldOptions | null> => {
       const isWanted = (): boolean => isOpen.current
-      const question = { field: path, for: 'write', search: typed } as const
       const answer = await askPatiently(
-        () =>
-          lane.run(() => records.options(projectId, recordType, question), {
-            ...{ isWanted, first: true },
-          }),
+        () => lane.run(() => records.options(projectId, type, question), { isWanted, first: true }),
         isWanted,
       )
       return answer?.ok === true ? answer.data : null
     },
-    [lane, records, projectId, recordType, path],
+    [lane, records, projectId],
+  )
+  const search = useCallback(
+    (typed: string) => options(recordType, { field: path, for: 'write', search: typed }),
+    [options, recordType, path],
   )
 
   const isRunning = state?.phase === 'binding' || state?.phase === 'undoing'
@@ -228,6 +244,10 @@ export function BindDialog(props: BindDialogProps): ReactElement {
   useEffect(() => {
     titleRef.current?.focus()
   }, [phase])
+  // The button that opened the window over this one may be gone.
+  useEffect(() => {
+    titleRef.current?.focus()
+  }, [turn])
   useEffect(
     () => () => {
       run?.leave()
@@ -285,6 +305,16 @@ export function BindDialog(props: BindDialogProps): ReactElement {
     props.onWritten()
   }
 
+  // Which of several numbers would be meant, nobody knows.
+  const opens = namesSeveral(text) ? undefined : found?.opens
+  const askAgain = (made: string | null): void => {
+    choices.current += 1
+    setAsked({ is: 'reading' })
+    setChosen(null)
+    setIsGone(false)
+    setTurn({ made })
+  }
+
   const count = found?.total ?? group.count
   const about = {
     ...{ column: labelText(column.name, locale, path), n: n(count) },
@@ -330,6 +360,13 @@ export function BindDialog(props: BindDialogProps): ReactElement {
           found={asked.found}
           onChosen={pick}
           onSearched={choose}
+          onOpen={
+            opens !== undefined
+              ? () => {
+                  setOpening(opens)
+                }
+              : null
+          }
         />
         {leaves.length === 0 ? null : (
           <div className="bind-leaves">
@@ -366,8 +403,7 @@ export function BindDialog(props: BindDialogProps): ReactElement {
             onPress={() => {
               // The button goes with it.
               titleRef.current?.focus()
-              setAsked({ is: 'reading' })
-              setTurn((last) => last + 1)
+              askAgain(turn.made)
             }}
           />
         ) : null}
@@ -415,31 +451,45 @@ export function BindDialog(props: BindDialogProps): ReactElement {
     )
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="dialog texts-dialog"
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault()
-        // Never out of a writing: "Durdur" is there for that.
-        if (!isRunning) close()
-      }}
-      onClose={({ currentTarget: dialog }) => {
-        if (dialog.open || !isOpen.current) return
-        // The browser closes it all the same when Escape is pressed twice.
-        if (isRunning) dialog.showModal()
-        else close()
-      }}
-    >
-      <header>
-        <h2 id={titleId} ref={titleRef} tabIndex={-1}>
-          {state === null ? say('title', { text }) : say(titleOf(state))}
-        </h2>
-        <p className="texts-help">{say(group.party === null ? 'about' : 'about_firm', about)}</p>
-      </header>
-      <div className="texts-body">{body}</div>
-      <footer className="dialog-actions">{foot}</footer>
-    </dialog>
+    <>
+      <dialog
+        ref={dialogRef}
+        className="dialog texts-dialog"
+        aria-labelledby={titleId}
+        onCancel={(event) => {
+          event.preventDefault()
+          // Never out of a writing: "Durdur" is there for that.
+          if (!isRunning) close()
+        }}
+        onClose={({ currentTarget: dialog }) => {
+          if (dialog.open || !isOpen.current) return
+          // The browser closes it all the same when Escape is pressed twice.
+          if (isRunning) dialog.showModal()
+          else close()
+        }}
+      >
+        <header>
+          <h2 id={titleId} ref={titleRef} tabIndex={-1}>
+            {state === null ? say('title', { text }) : say(titleOf(state))}
+          </h2>
+          <p className="texts-help">{say(group.party === null ? 'about' : 'about_firm', about)}</p>
+        </header>
+        <div className="texts-body">{body}</div>
+        <footer className="dialog-actions">{foot}</footer>
+      </dialog>
+      {opening === null ? null : (
+        <OpenForText
+          {...{ context, group, options, projectId, person, store }}
+          opens={opening}
+          client={records}
+          view={view.id}
+          onClose={(made, mayBe) => {
+            setOpening(null)
+            if (made !== null || mayBe) askAgain(made)
+          }}
+        />
+      )}
+    </>
   )
 }
 

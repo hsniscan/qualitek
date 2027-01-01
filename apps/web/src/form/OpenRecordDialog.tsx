@@ -1,10 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import type {
-  FieldOptions,
-  NearNumbers,
-  OptionsAsked,
-  RecordsClient,
-} from '../api/records-client.ts'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import type { NearNumbers, RecordsClient } from '../api/records-client.ts'
 import { cellText, cellView, type CellContext } from '../grid/cell-value.ts'
 import { backToTable } from '../grid/write/back-to-table.ts'
 import type { ChosenName } from '../grid/write/cell-names.ts'
@@ -12,12 +7,13 @@ import type { CellWrites } from '../grid/write/cell-writes.ts'
 import { openText } from '../grid/write/messages-open.ts'
 import type { MissingRecord } from '../grid/write/openings.ts'
 import { labelText } from '../ui/show.ts'
+import { asChoice, isCompany, useCompanies, withFields, type AskOptions } from './companies.ts'
 import { fieldsOf } from './draft.ts'
 import { useFoundNumbers, type Found } from './found-numbers.ts'
 import { asIfTyped, asTyped, isLink, linkedIn, type ResolveNames } from './linked-fields.ts'
 import { RecordFormDialog, type OpeningParts } from './RecordFormDialog.tsx'
 import type { WindowLock } from './locked.ts'
-import type { FormDefinition, FormField, FormOption } from './types.ts'
+import type { FormField } from './types.ts'
 import { unusedIn } from './unused.ts'
 import type { SaveRecord, SaveResult } from './use-record-form.ts'
 import { isOutcomeUnknown } from './value-reader.ts'
@@ -37,89 +33,12 @@ export interface OpenRecordDialogProps {
   readonly person: string
   /** Of the table; null: it could not be asked. */
   readonly near: (missing: MissingRecord) => Promise<NearNumbers | null>
-  readonly options: (type: string, asked: OptionsAsked) => Promise<FieldOptions | null>
+  readonly options: AskOptions
   readonly resolve: ResolveNames
   /** The form is not that of this person any more; null: it is. */
   readonly lock: WindowLock | null
   readonly onClose: () => void
 }
-
-/** The companies of each field, as they come; null: they could not be read. */
-type Companies = ReadonlyMap<string, FieldOptions['options'] | null>
-
-const isCompany = ({ rule }: FormField): boolean => rule.type === 'party'
-
-function useCompanies(
-  { missing: { opens }, options }: Pick<OpenRecordDialogProps, 'missing' | 'options'>,
-  isLooking: boolean,
-): Companies {
-  const [companies, setCompanies] = useState<Companies>(new Map())
-  const asked = useRef({ opens, options })
-  useEffect(() => {
-    // The numbers first: the window waits for those.
-    if (isLooking) return undefined
-    let isOver = false
-    const { opens: of, options: ask } = asked.current
-    const paths = of.form.sections.flatMap(({ fields }) => fields.filter(isCompany))
-    const read = async (): Promise<void> => {
-      for (const { path } of paths) {
-        const found = await ask(of.type, { field: path, for: 'write', search: '' })
-        if (isOver) return
-        setCompanies((last) => new Map([...last, [path, found?.options ?? null]]))
-      }
-    }
-    void read()
-    return () => {
-      isOver = true
-    }
-  }, [isLooking])
-  return companies
-}
-
-/** A company is chosen from a list as any other option; `offered`: that of the rows, to be taken with one press. */
-function asChoice(
-  field: FormField,
-  { companies, offered, context: { locale } }: Choices,
-): FormField {
-  const found = companies.get(field.path)
-  const option = ({ id, label, shares }: FieldOptions['options'][number]): FormOption => ({
-    ...{ id, active: true },
-    label: {
-      [locale]: shares === true ? openText(locale, 'company_shares', { name: label }) : label,
-    },
-  })
-  const all = (found ?? []).map(option)
-  const isListed = offered === null || all.some(({ id }) => id === offered.id)
-  const own = isListed ? [] : [option({ id: offered.id, label: offered.name })]
-  return {
-    ...field,
-    rule: { ...field.rule, type: 'choice', options: [...own, ...all] },
-    ...(found === null ? { help: { [locale]: openText(locale, 'companies_unread') } } : {}),
-    ...(offered === null
-      ? {}
-      : {
-          offer: {
-            text: openText(locale, 'company_offer', { name: offered.name }),
-            entry: [offered.id],
-          },
-        }),
-  }
-}
-interface Choices {
-  readonly context: CellContext
-  readonly companies: Companies
-  readonly offered: ChosenName | null
-}
-
-const withFields = (
-  form: FormDefinition,
-  change: (field: FormField) => readonly FormField[],
-): FormDefinition => ({
-  ...form,
-  sections: form.sections
-    .map((section) => ({ ...section, fields: section.fields.flatMap(change) }))
-    .filter(({ fields }) => fields.length > 0),
-})
 
 export function OpenRecordDialog(props: OpenRecordDialogProps): ReactElement {
   const { context, missing, records, writes, client, projectId, person, onClose } = props
@@ -127,7 +46,8 @@ export function OpenRecordDialog(props: OpenRecordDialogProps): ReactElement {
   const { opens, number, ground } = missing
   const { preset } = opens
   const found = useFoundNumbers(() => props.near(missing))
-  const companies = useCompanies(props, found.is === 'looking')
+  // The numbers first: the window waits for those.
+  const companies = useCompanies(opens, props.options, found.is === 'looking')
   // As the rows are when it is opened: nothing that comes later changes what the window says.
   const [offered] = useState(() => (preset === undefined ? writes.companyOf(records) : null))
   /** Sent, and nobody knows what came of it: it may be there. A later attempt that is refused says nothing of that. */
