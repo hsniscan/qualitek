@@ -292,3 +292,5 @@
 | Şüpheli değerin onayı: oturum düşünce "programda bir sorun oldu" der; yapılmayan onay Ctrl+Y'yi siler | 8-11c ekran denetimi, 1 Ocak 2027 (karar 0034 §4c) |
 | Şüpheli değerin onayı: testte boşluk: geri almada `withOwnChange`, çakışmada `over: 0`, silinen kayıtta bekleyen yazı | 8-11c ekran denetimi, 1 Ocak 2027 (karar 0034 §4c) |
 | Toplu bağlama: numarası değişmiş welder ya da WPS'in eski numarası aday bulmaz (`called`; tek hücredeki `resolve` bulur), "Başka kayıt seç" araması da eski numarayı tanımaz | 8-12a, 1 Ocak 2027 (karar 0034 §4a) |
+| Toplu bağlama: ilk parçanın cevabı kaybolur, o parçada bir satır atlanmış ve aday bu arada değişmişse yinelenen istek yalnız "aday değişti" der; yazılan sayı ve "Geri al" gelmez. Veri doğrudur, "Son işlemler"den geri alınır | 8-12a denetimi, 1 Ocak 2027 (karar 0034 §4a) |
+| Toplu bağlama: 200 birimi aşan, emoji gibi iki birimlik harflerden oluşan metin saklanır ama bağlanamaz (`bind-input.ts`, `isShort`) | 8-12a denetimi, 1 Ocak 2027 (karar 0034 §4a) |
