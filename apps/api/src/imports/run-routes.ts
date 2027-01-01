@@ -12,7 +12,7 @@ import {
 import { logMisfits } from '../records/fill-routes.ts'
 import { samePerson } from '../records/same-person.ts'
 import { ID_TAKEN } from '../records/write-outcomes.ts'
-import { logUnseen } from '../records/write-routes.ts'
+import { logUnseen } from '../records/unseen.ts'
 import type { ImportRoute } from './routes.ts'
 import { runFunctions, type RunFunctions } from './run-functions.ts'
 import {

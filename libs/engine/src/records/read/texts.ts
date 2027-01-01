@@ -47,11 +47,15 @@ interface Found {
   readonly count: number
 }
 
-/** The fields `{ has_text: true }` asks about. */
-function askedPaths(model: RecordModel, fields: ListFields): readonly string[] {
+/** The fields `{ has_text: true }` asks about: also those whose texts may be linked (bind-check.ts). */
+export function askedPaths(model: RecordModel, fields: ListFields): readonly string[] {
   const read = readFilter({ has_text: true }, filterFields(fields), '', placesOf(model))
   return read.ok && read.filter.op === 'has_text' ? read.filter.paths : []
 }
+
+/** Whether the groups are divided by whose the records are: not for somebody who does not see it on every one. */
+export const isFirmShown = ({ partyField }: RecordModel, fields: ListFields): boolean =>
+  partyField !== null && fields.of(partyField) !== null
 
 export async function textGroups(
   tx: ScopedDb,
@@ -63,9 +67,7 @@ export async function textGroups(
   const fields = listFields(reader, grant)
   const paths = model === undefined ? [] : askedPaths(model, fields)
   if (model === undefined || paths.length === 0) return { groups: [], more: false }
-  const { partyField } = model
-  const isFirmShown = partyField !== null && fields.of(partyField) !== null
-  const party = isFirmShown ? sql`r.party_id` : sql`null::uuid`
+  const party = isFirmShown(model, fields) ? sql`r.party_id` : sql`null::uuid`
   // `data` is unpacked once in each row (`offset 0`, list-fields.ts); most records have no text
   const { rows } = await sql<Found>`
     select t.name as path, t.text, r.party, count(*)::int as count

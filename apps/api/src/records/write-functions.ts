@@ -2,6 +2,7 @@
 // (record-functions.ts).
 import {
   applyFills,
+  bindTexts,
   queryPath,
   readLinkedBy,
   readRecord,
@@ -10,10 +11,12 @@ import {
   undoOperation,
   writeRecords,
   type AppliedFills,
+  type BoundTexts,
   type FillsAskedFor,
   type LinkedBy,
   type ReadRecord,
   type RecordGrant,
+  type TextsToBind,
   type UndoAsked,
   type Undid,
   type Wrote,
@@ -48,6 +51,8 @@ export interface RecordWriteFunctions {
   readonly undo: (asked: Omit<UndoAsked, 'people'>) => Promise<Undid>
   /** Puts the rules of a table to the records that stand; the engine asks for the rights to all of them. */
   readonly applyFills: (asked: FillsAskedFor) => Promise<AppliedFills>
+  /** Links a text on many records; the engine asks for the field and for each record. */
+  readonly bindTexts: (asked: TextsToBind) => Promise<BoundTexts>
   /** What the records are called, of those the person sees, there or in the bin. */
   readonly names: (type: string, ids: readonly string[]) => Promise<ReadonlyMap<string, string>>
   /** Who points to a record that was not deleted for that reason. */
@@ -84,6 +89,7 @@ export const recordWriteFunctions: RecordRouteDeps<RecordWriteFunctions>['record
       return undoOperation(tx, writer, { ...asked, people: access.people })
     },
     applyFills: (asked) => applyFills(tx, recordWriter(scope, { access, models }), asked),
+    bindTexts: (asked) => bindTexts(tx, recordWriter(scope, { access, models }), asked),
     names: async (type, ids) => {
       const read = access.record(type, 'read')
       const bin = access.record(type, 'delete')

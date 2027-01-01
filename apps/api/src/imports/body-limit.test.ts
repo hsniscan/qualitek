@@ -7,6 +7,8 @@ import {
   apiBodyLimit,
   IMPORT_BODY_LIMIT_BYTES,
   MAPPING_BODY_LIMIT_BYTES,
+  RECORD_BATCH_BODY_LIMIT_BYTES,
+  RECORD_BODY_LIMIT_BYTES,
 } from '../guards.ts'
 import { BodyTooLargeError } from '../request-body.ts'
 
@@ -31,6 +33,8 @@ it.each([
   ['rows to compare', '/records/thing/import/compare', IMPORT_BODY_LIMIT_BYTES],
   ['what is to be opened', '/records/thing/import/opens', IMPORT_BODY_LIMIT_BYTES],
   ['a mapping', '/records/thing/import/mappings/m', MAPPING_BODY_LIMIT_BYTES],
+  ['texts to link', '/records/thing/texts/bind', RECORD_BATCH_BODY_LIMIT_BYTES],
+  ['a text to ask about', '/records/thing/texts/bind/check', RECORD_BODY_LIMIT_BYTES],
   ['an undoing', '/imports/r/undo', API_BODY_LIMIT_BYTES],
   ['an upload that stops', '/imports/r/stop', API_BODY_LIMIT_BYTES],
 ])('%s: has room to its limit, and no further', async (_name, path, limit) => {

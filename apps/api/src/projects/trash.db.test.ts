@@ -193,6 +193,8 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/imports/:runId/undo/check': ({ runId }) => `/imports/${runId}/undo/check`,
   '/imports/:runId/undo': ({ runId }) => `/imports/${runId}/undo`,
   '/records/:type/texts': () => '/records/weld/texts',
+  '/records/:type/texts/bind/check': () => '/records/weld/texts/bind/check',
+  '/records/:type/texts/bind': () => '/records/weld/texts/bind',
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
   '/records/:type/:id/linked': ({ weldId }) => `/records/weld/${weldId}/linked`,
   '/records/:type/query': () => '/records/weld/query',
@@ -272,6 +274,11 @@ describe('every route inside a deleted project', () => {
     const openingBodies = {
       '/records/:type/create': { ...opening, ...newRecord },
       '/records/:type/batch': { ...opening, items: [{ op: 'create', ...newRecord }] },
+      '/records/:type/texts/bind/check': { path: 'wps', text: 'X-09', party: null },
+      '/records/:type/texts/bind': {
+        ...{ ...opening, path: 'wps', text: 'X-09', party: null },
+        ...{ target: { id: randomUUID(), version: 1 }, items: [{ id: randomUUID(), version: 1 }] },
+      },
       '/views/:viewId/arrangement': {
         person: place.user.id,
         arrangement: { hidden: [], order: [], open: [], dense: true },

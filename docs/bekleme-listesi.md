@@ -291,3 +291,4 @@
 | Şüpheli değerin onayı: cevabı kaybolunca ardından numara yazılırsa kendi onayı başkasının gibi sorulur | 8-11c ekran denetimi, 1 Ocak 2027 (karar 0034 §4c) |
 | Şüpheli değerin onayı: oturum düşünce "programda bir sorun oldu" der; yapılmayan onay Ctrl+Y'yi siler | 8-11c ekran denetimi, 1 Ocak 2027 (karar 0034 §4c) |
 | Şüpheli değerin onayı: testte boşluk: geri almada `withOwnChange`, çakışmada `over: 0`, silinen kayıtta bekleyen yazı | 8-11c ekran denetimi, 1 Ocak 2027 (karar 0034 §4c) |
+| Toplu bağlama: numarası değişmiş welder ya da WPS'in eski numarası aday bulmaz (`called`; tek hücredeki `resolve` bulur), "Başka kayıt seç" araması da eski numarayı tanımaz | 8-12a, 1 Ocak 2027 (karar 0034 §4a) |

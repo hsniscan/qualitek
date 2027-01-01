@@ -3,7 +3,7 @@
 import type { RowRefused } from '@qualitek/engine'
 import { expect, it } from 'vitest'
 import { captureLogger } from '../test-support/fakes.ts'
-import { logUnseen } from './write-routes.ts'
+import { logUnseen } from './unseen.ts'
 
 const refused = (...paths: readonly string[]): RowRefused =>
   ({

@@ -61,7 +61,7 @@ function columnsOf(raw: unknown): readonly string[] | null | undefined {
   return raw.every(isPath) ? raw : undefined
 }
 
-const versionOf = (raw: unknown): number | null =>
+export const versionOf = (raw: unknown): number | null =>
   typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= LAST_VERSION ? raw : null
 
 const FRAME = ['requestId', 'person', 'columns']

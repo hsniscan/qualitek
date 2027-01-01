@@ -2,6 +2,7 @@
 // to the transaction, the person and the definition of one request. Each asks for the grant the gate
 // has found, and none hands the transaction on.
 import {
+  checkBind,
   countFills,
   countRecords,
   fieldOptions,
@@ -13,6 +14,8 @@ import {
   resolveTexts,
   searchRecords,
   textGroups,
+  type BindAsked,
+  type BindChecked,
   type CardRecord,
   type FieldOptions,
   type FillsCount,
@@ -61,6 +64,8 @@ export interface RecordFunctions {
   readonly count: (grants: ListGrants, request: RowsRequest) => Promise<RecordCount | ListRefused>
   /** The texts that do not fit their fields, group by group. */
   readonly texts: (grant: RecordGrant<'read'>) => Promise<TextGroups>
+  /** Which records a text may be linked to, and on which it stands. */
+  readonly checkBind: (asked: BindAsked) => Promise<BindChecked | OptionsRefused>
   /** What a filter by a field can be set to, or the names of what it is set to. */
   readonly options: (
     grant: RecordGrant<'read'>,
@@ -107,6 +112,7 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     list: (grants, request) => listRecords(tx, reader, grants, request),
     count: (grants, request) => countRecords(tx, reader, grants, request),
     texts: (grant) => textGroups(tx, reader, grant),
+    checkBind: (asked) => checkBind(tx, reader, asked),
     options: (grant, request) => fieldOptions(tx, reader, grant, request),
     resolve: (grant, request) => resolveTexts(tx, reader, grant, request),
     near: (grant, request) => nearNumbers(tx, reader, grant, request),
