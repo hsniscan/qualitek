@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WriteStore } from '../grid/write/write-store.ts'
+import type { TableReader } from '../modules/table-source.ts'
 import type { Leftovers } from './leftovers.ts'
 
 /** So long after the last cell was written it is asked again. */
@@ -10,7 +11,7 @@ const QUIET_MS = 3000
  * records were written by something else than its cells.
  */
 export function useLeftovers(
-  read: () => Promise<Leftovers | null>,
+  read: TableReader['leftovers'],
   turn: number,
   store: WriteStore | undefined,
 ): {
@@ -26,16 +27,20 @@ export function useLeftovers(
     setHasFailed(false)
     setAgain((times) => times + 1)
   }, [])
+  const wasRead = useRef<typeof read | null>(null)
   useEffect(() => {
-    let isWanted = true
-    void read().then((found) => {
+    const wanted = new AbortController()
+    // Of a table that is only opened again what is known will do.
+    const isAnew = wasRead.current === read
+    wasRead.current = read
+    void read({ signal: wanted.signal, isAnew }).then((found) => {
       // What is on screen stays while the server does not answer.
-      if (!isWanted) return
+      if (wanted.signal.aborted) return
       if (found !== null) setLeft(found)
       setHasFailed(found === null)
     })
     return () => {
-      isWanted = false
+      wanted.abort()
     }
   }, [read, turn, again])
 

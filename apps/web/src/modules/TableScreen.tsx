@@ -92,7 +92,7 @@ export function TableScreen(props: TableScreenProps): ReactElement {
     onRights()
   }, [desk, projectId, onRights])
   const owner = { person, onRights: onOther, onOtherPerson }
-  const { loaded, retry } = useTable(clients, owner, projectId, viewId, tap, desk.asking)
+  const { loaded, retry } = useTable(clients, owner, projectId, viewId, tap, desk.asking, desk.left)
   const pageKeeper = useRowPageKeeper(!isGone && !isOver && canStillAdd(loaded))
   /** The windows over it are drawn from that while it is read anew. */
   const [last, setLast] = useState<ReadyLoaded | null>(null)

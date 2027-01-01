@@ -17,7 +17,6 @@ export type ValueStore = RecordStore<unknown>
 type Of = ValueStore['value']
 
 const ID = '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-const DAY = '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 const MOMENT = '^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9][.][0-9]{3}Z$'
 
 const linkField = ({ path }: FieldStep): string => path
@@ -55,13 +54,36 @@ const ofKind =
     >`(jsonb_path_query_first(${column(alias, 'data')}, ${asked}::jsonpath, '{}', true) #>> '{}')`
   }
 
-/** `then`: the text, if it is written so, is a time and is in a year we keep. */
-function timeIn(json: Fragment, form: string, type: 'date' | 'timestamptz', then: Fragment): Value {
+/** As `textIn` of `jsonAt`, in one step: of what is no text it is the JSON of it, and of null or nothing it is null. */
+function writtenAt(alias: string, { path, item }: FieldStep): Fragment {
+  const data = column(alias, 'data')
+  const [head = '', part] = path.split('.')
+  return item === null || part === undefined
+    ? sql`(${data} ->> ${head}::text)`
+    : sql`(${data} #>> array[${head}, ${item}, ${part}]::text[])`
+}
+
+/**
+ * A day as it is written. Asked of every record by a filter or a mark, so each step costs the next one: without a regular
+ * expression, and without asking for the kind, since no JSON of anything but a text has ten characters that are digits
+ * and two dashes in these places. One `case` in the other: where nothing is written `and` would go on to ask the rest.
+ */
+const dayAt: Of = (alias, step) => {
+  const text = writtenAt(alias, step)
+  const { first, last } = LIMITS.years
+  return sql`case when ${text} like '____-__-__' then
+    case when translate(${text}, '0123456789', '') = '--'
+      and ${text} collate "C" >= ${sql.lit(String(first))} and ${text} collate "C" < ${sql.lit(String(last + 1))}
+      and pg_input_is_valid(${text}, 'date') then ${text} end end`
+}
+
+/** Null where it is not written so, is no time or is in no year we keep. */
+function momentIn(json: Fragment): Value {
   const text = textIn(json)
   const { first, last } = LIMITS.years
-  return sql`case when ${isKind(json, 'string')} and ${text} ~ ${sql.lit(form)}
+  return sql`case when ${isKind(json, 'string')} and ${text} ~ ${sql.lit(MOMENT)}
     and left(${text}, 4) collate "C" between ${sql.lit(String(first))} and ${sql.lit(String(last))}
-    and pg_input_is_valid(${text}, ${sql.lit(type)}) then ${then} end`
+    and pg_input_is_valid(${text}, 'timestamptz') then ${text}::timestamptz end`
 }
 
 const idIn = (json: Fragment): RawBuilder<string | null> =>
@@ -127,15 +149,9 @@ export function storedIn(field: RecordField, people: PeopleInSql): ValueStore | 
       return store('boolean', (alias, step) => sql`${ofKind('boolean')(alias, step)}::boolean`)
     case 'date':
       // as it is written: its order is that of the days
-      return store(
-        'text',
-        inData((json) => timeIn(json, DAY, 'date', textIn(json))),
-      )
+      return store('text', dayAt)
     case 'datetime':
-      return store(
-        'timestamptz',
-        inData((json) => timeIn(json, MOMENT, 'timestamptz', sql`${textIn(json)}::timestamptz`)),
-      )
+      return store('timestamptz', inData(momentIn))
     case 'choice':
       return store(
         'text[]',

@@ -11,6 +11,9 @@ export interface Turn {
 export interface Lane {
   /** Null: it was not wanted any more, and was not asked. */
   readonly run: <T>(ask: () => Promise<T>, turn: Turn) => Promise<T | null>
+  readonly isQuiet: () => boolean
+  /** Until nothing is on its way and nothing waits; at once when that is so. */
+  readonly quiet: () => Promise<void>
 }
 
 interface Waiting extends Turn {
@@ -20,6 +23,8 @@ interface Waiting extends Turn {
 export function createLane(atOnce: number): Lane {
   let running = 0
   let waiting: readonly Waiting[] = []
+  let listening: readonly (() => void)[] = []
+  const isQuiet = (): boolean => running === 0 && waiting.length === 0
 
   function next(): void {
     for (const one of waiting.filter(({ isWanted }) => !isWanted())) one.go(false)
@@ -33,7 +38,21 @@ export function createLane(atOnce: number): Lane {
     next()
   }
 
+  function tell(): void {
+    if (!isQuiet()) return
+    const told = listening
+    listening = []
+    for (const one of told) one()
+  }
+
   return {
+    isQuiet,
+    quiet: () =>
+      isQuiet()
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+            listening = [...listening, resolve]
+          }),
     run: async (ask, turn) => {
       const isAsked = await new Promise<boolean>((go) => {
         waiting = [...waiting, { ...turn, go }]
@@ -45,6 +64,7 @@ export function createLane(atOnce: number): Lane {
       } finally {
         running -= 1
         next()
+        tell()
       }
     },
   }
