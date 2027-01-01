@@ -251,7 +251,7 @@ describe('a company that is one merged cell over all its rows', () => {
   ]
   const owners = (server: FakeServer): Record<string, unknown> =>
     Object.fromEntries<unknown>(
-      [...server.trees.values()].map(({ data }) => [data.tree, data.owner]),
+      [...server.trees.values()].map(({ data }) => [String(data.tree), data.owner]),
     )
   const opened = async (
     server: FakeServer,
