@@ -5,8 +5,11 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
+import { CREATED } from '../../access/marks-of-change.ts'
+import { mayReplace } from '../../access/replace.ts'
 import { inProject } from '../../access/sql-parts.ts'
 import { IMPORT_LIMITS } from '../model/import-limits.ts'
+import { leftByUndone, rowPlace } from '../undo/since.ts'
 import { mayUndoChanges, undoChanges } from '../undo/undo-operation.ts'
 import type { SkippedRecord, ToUndo } from '../undo/undo-operation.ts'
 import { openOperation, resumeOperation } from '../write/operation.ts'
@@ -71,14 +74,14 @@ async function partsBefore(
 }
 
 /** The operation of the upload and those that have undone parts of it, the last one at the end. */
-interface Operations {
-  readonly own: readonly string[]
+interface Operations extends Pick<ToUndo, 'own' | 'undone'> {
   /** The one the next part goes into when the same person goes on. */
   readonly last: { readonly id: string; readonly part: number } | null
 }
 async function operationsOf(
   tx: ScopedDb,
   { at }: RecordWriter,
+  { id }: StoredRun,
   operationId: string,
 ): Promise<Operations> {
   const { rows } = await sql<{ id: string; part: number }>`
@@ -86,41 +89,124 @@ async function operationsOf(
      where o.reverts_operation_id = ${operationId}::uuid and ${inProject('o', at)} order by o.revert_part`.execute(
     tx,
   )
-  return { own: [operationId, ...rows.map(({ id }) => id)], last: rows.at(-1) ?? null }
+  // before the records are locked: one that is undone meanwhile still counts as work, and the record stays
+  const { rows: undone } = await sql<{ id: string }>`
+    select r.operation_id as id from import_run r
+     where ${inProject('r', at)} and r.status = 'undone' and r.operation_id is not null
+       and r.id <> ${id}::uuid`.execute(tx)
+  const uploads = undone.map((one) => one.id)
+  const { rows: by } =
+    uploads.length === 0
+      ? { rows: [] }
+      : await sql<{ id: string }>`
+          select o.id from operation o
+           where o.reverts_operation_id = any (${uploads}::uuid[]) and ${inProject('o', at)}`.execute(
+          tx,
+        )
+  return {
+    own: [operationId, ...rows.map((one) => one.id)],
+    undone: [...uploads, ...by.map((one) => one.id)],
+    last: rows.at(-1) ?? null,
+  }
 }
 
 /** Null: the part wrote nothing. */
-function toUndo(run: StoredRun, one: StoredPart, own: readonly string[]): ToUndo | null {
+function toUndo(
+  run: StoredRun,
+  one: StoredPart,
+  { own, undone }: Pick<Operations, 'own' | 'undone'>,
+): ToUndo | null {
   const { records, first, last } = one
   if (run.operationId === null || first === null || last === null) return null
   const part = { records, first: Number(first), last: Number(last) }
-  return { operationId: run.operationId, actorId: run.by, part, own }
+  return { operationId: run.operationId, actorId: run.by, part, own, undone }
+}
+
+/** Of these records those somebody else than the upload has changed, and that stand in no later part of it. */
+async function askedHere(
+  tx: ScopedDb,
+  { at }: RecordWriter,
+  run: StoredRun,
+  { one: { part, records }, own }: { readonly one: StoredPart; readonly own: readonly string[] },
+): Promise<readonly string[]> {
+  const { rows } = await sql<{ id: string }>`
+    select distinct s.record_id as id from record_change s
+     where s.record_id = any (${records}::uuid[]) and ${inProject('s', at)}
+       and s.operation_id <> all (${own}::uuid[])`.execute(tx)
+  if (rows.length === 0) return []
+  // once for all of them: asked of each change it would read every later part again
+  const { rows: later } = await sql<{ id: string }>`
+    select distinct r.id from import_chunk b cross join lateral unnest(b.record_ids) as r(id)
+     where b.run_id = ${run.id}::uuid and ${inProject('b', at)} and b.part > ${part} and b.undone_at is null
+       and r.id = any (${rows.map(({ id }) => id)}::uuid[])`.execute(tx)
+  const isLater = new Set(later.map(({ id }) => id))
+  return rows.flatMap(({ id }) => (isLater.has(id) ? [] : [id]))
+}
+
+/** A place of a record: when the upload first wrote it, and when others last did. */
+interface PlaceTimes {
+  readonly record: string
+  readonly type: string
+  readonly path: string
+  readonly item: string | null
+  readonly linkId: string | null
+  readonly first: string | null
+  /** The upload has put a value there. */
+  readonly isFilled: boolean | null
+  /** By hand, or by an upload that is not undone. */
+  readonly work: string | null
+  readonly undone: string | null
 }
 
 /**
  * Records of the part somebody has changed since the upload wrote them: of one it opened anything, of the others a
- * place it wrote. One that stands in a later part as well is counted there.
+ * place it wrote. One that stands in a later part as well is counted there. It says what the undoing will leave, so it
+ * asks as since.ts and `untilNow` do.
  */
 async function countChangedSince(
   tx: ScopedDb,
-  { at }: RecordWriter,
+  writer: RecordWriter,
   run: StoredRun,
-  { part, records, own }: StoredPart & { readonly own: readonly string[] },
+  { one, operations }: { readonly one: StoredPart; readonly operations: Operations },
 ): Promise<number> {
-  const { rows } = await sql<{ count: number }>`
-    select count(distinct s.record_id)::int as count from record_change s
-     where s.record_id = any (${records}::uuid[]) and ${inProject('s', at)} and s.operation_id <> all (${own}::uuid[])
-       and not exists (
-             select 1 from import_chunk b
-              where b.run_id = ${run.id}::uuid and ${inProject('b', at)} and b.part > ${part}
-                and b.undone_at is null and s.record_id = any (b.record_ids))
-       and exists (
-             select 1 from record_change c
-              where c.record_id = s.record_id and ${inProject('c', at)} and c.operation_id = ${run.operationId}::uuid
-                and c.seq < s.seq
-                and (c.path = '@created' or (s.path = c.path and s.item is not distinct from c.item
-                     and s.link_id is not distinct from c.link_id)))`.execute(tx)
-  return rows[0]?.count ?? 0
+  const { own, undone } = operations
+  const ids = await askedHere(tx, writer, run, { one, own })
+  if (ids.length === 0) return 0
+  const { rows } = await sql<PlaceTimes>`
+    select c.record_id as record, c.record_type as type, c.path, c.item, c.link_id as "linkId",
+           min(c.seq) filter (where c.operation_id = ${run.operationId}::uuid)::text as first,
+           bool_or(c.new_value is not null) filter (where c.operation_id = ${run.operationId}::uuid) as "isFilled",
+           max(c.seq) filter (where c.operation_id <> all (${[...own, ...undone]}::uuid[]))::text as work,
+           max(c.seq) filter (where c.operation_id = any (${undone}::uuid[]))::text as undone
+      from record_change c
+     where c.record_id = any (${ids}::uuid[]) and ${inProject('c', writer.at)}
+     group by c.record_id, c.record_type, c.path, c.item, c.link_id`.execute(tx)
+  const openedAt = new Map(
+    rows.flatMap(({ record, path, first }) =>
+      path === CREATED && first !== null ? [[record, Number(first)] as const] : [],
+    ),
+  )
+  const places = rows.flatMap((row) => {
+    const from = openedAt.get(row.record) ?? (row.first === null ? null : Number(row.first))
+    return from === null ? [] : [{ ...row, from }]
+  })
+  if (places.length === 0) return 0
+  const left = await leftByUndone(tx, writer, {
+    ...{ undone, ids },
+    after: places.reduce((least, { from }) => Math.min(least, from), Infinity),
+  })
+  const isClosed = ({ record, type, path, isFilled }: PlaceTimes): boolean =>
+    !openedAt.has(record) &&
+    isFilled === true &&
+    !path.startsWith('@') &&
+    !mayReplace(writer.access, type, path)
+  const staying = places.filter(
+    (place) =>
+      Number(place.work ?? 0) > place.from ||
+      (left.get(rowPlace(place))?.seq ?? 0) > place.from ||
+      (Number(place.undone ?? 0) > place.from && isClosed(place)),
+  )
+  return new Set(staying.map(({ record }) => record)).size
 }
 
 /** Asks for the rights to a few parts, from the end; with the first "no" the undoing does not begin. Writes nothing. */
@@ -136,14 +222,14 @@ export async function checkUndoRun(
   if (run.status === 'undone') return { outcome: 'already_undone' }
   if (run.operationId === null)
     return { outcome: 'checked', response: { ok: true, next: null, changedSince: 0 } }
-  const { own } = await operationsOf(tx, writer, run.operationId)
+  const operations = await operationsOf(tx, writer, run, run.operationId)
   const parts = await partsBefore(tx, writer, id, { before, limit: CHECKED_AT_ONCE })
   let changedSince = 0
   for (const one of parts) {
-    const what = toUndo(run, one, own)
+    const what = toUndo(run, one, operations)
     if (what !== null && !(await mayUndoChanges(tx, writer, what)))
       return { outcome: 'checked', response: { ok: false, next: null, changedSince: 0 } }
-    changedSince += await countChangedSince(tx, writer, run, { ...one, own })
+    changedSince += await countChangedSince(tx, writer, run, { one, operations })
   }
   const next = parts.length < CHECKED_AT_ONCE ? null : (parts.at(-1)?.part ?? null)
   return { outcome: 'checked', response: { ok: true, next, changedSince } }
@@ -182,10 +268,10 @@ async function mayBegin(
   tx: ScopedDb,
   writer: RecordWriter,
   run: StoredRun,
-  own: readonly string[],
+  operations: Pick<Operations, 'own' | 'undone'>,
 ): Promise<boolean> {
   const [next] = await partsBefore(tx, writer, run.id, { before: null, limit: 1 })
-  const what = next === undefined ? null : toUndo(run, next, own)
+  const what = next === undefined ? null : toUndo(run, next, operations)
   return what === null || mayUndoChanges(tx, writer, what)
 }
 
@@ -200,10 +286,12 @@ async function undoPart(
   | 'time_zone_unknown'
 > {
   const operations =
-    run.operationId === null ? null : await operationsOf(tx, writer, run.operationId)
-  const what = operations === null ? null : toUndo(run, one, operations.own)
+    run.operationId === null ? null : await operationsOf(tx, writer, run, run.operationId)
+  const what = operations === null ? null : toUndo(run, one, operations)
   if (what === null || operations === null) {
-    const may = run.status === 'undoing' || (await mayBegin(tx, writer, run, operations?.own ?? []))
+    const may =
+      run.status === 'undoing' ||
+      (await mayBegin(tx, writer, run, operations ?? { own: [], undone: [] }))
     return may ? { reverted: 0, skipped: [] } : 'forbidden'
   }
   const { rows } = await sql<{ zone: string }>`

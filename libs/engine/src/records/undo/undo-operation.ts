@@ -110,6 +110,8 @@ export interface ToUndo {
   readonly part: PartOfOperation | null
   /** The operation, and of an upload what has undone parts of it. */
   readonly own: readonly string[]
+  /** Of an upload the other ones that are undone as a whole, with what has undone them (since.ts). */
+  readonly undone: readonly string[]
 }
 
 interface Staying {
@@ -122,7 +124,7 @@ interface Staying {
 async function stayingFrom(
   tx: ScopedDb,
   writer: RecordWriter,
-  { operationId, own, part }: ToUndo,
+  { operationId, own, undone, part }: ToUndo,
   { records, world }: { readonly records: readonly Undone[]; readonly world: World },
 ): Promise<Staying> {
   const leaving = records.filter(({ kind }) => kind === 'opened' || kind === 'restored')
@@ -132,7 +134,7 @@ async function stayingFrom(
     writer,
     moved.map(({ id }) => id),
   )
-  const since = await changedSince(tx, writer, { own, records: leaving })
+  const since = await changedSince(tx, writer, { own, undone, records: leaving })
   // the undoing of an upload is not undone: what the person did by hand since is lost for good with the record
   const touched = part === null ? since.byOthers : since.byAnybody
   const further = await movedOn(tx, writer, leaving)
@@ -156,15 +158,23 @@ async function stayingFrom(
   return { why, byOthers: new Set([...since.byOthers, ...further]) }
 }
 
+/** Whether a value the operation put there is one the person may not replace. */
+const isClosed = (
+  access: RecordWriter['access'],
+  type: string,
+  { now, path, place }: Change,
+): boolean => now !== null && !isTextChange(place) && !mayReplace(access, type, path)
+
 /**
  * The changes nobody has written over since, and the places somebody has: those stay. Asked of all of an upload; of any
  * other operation only where somebody takes back their own value and may not replace one that stands there: it is theirs
- * until another operation writes there, whatever value that leaves (decision 0034 §7).
+ * until another operation writes there, whatever value that leaves (decision 0034 §7). An upload that is undone is such
+ * an operation too, and is no other reason to stay.
  */
 async function untilNow(
   tx: ScopedDb,
   writer: RecordWriter,
-  { own, part, actorId }: ToUndo,
+  { own, undone, part, actorId }: ToUndo,
   records: readonly Undone[],
 ): Promise<{
   readonly records: readonly Undone[]
@@ -173,19 +183,23 @@ async function untilNow(
   const { access, userId } = writer
   const isAsked =
     ({ type }: Undone) =>
-    ({ now, path, place }: Change): boolean =>
-      part !== null || (now !== null && !isTextChange(place) && !mayReplace(access, type, path))
+    (change: Change): boolean =>
+      part !== null || isClosed(access, type, change)
   // of somebody else's operation the rights have asked it already, for all of it (rights.ts)
   const changed =
     part === null && actorId !== userId
       ? []
       : records.filter((one) => one.kind === 'changed' && one.changes.some(isAsked(one)))
   if (changed.length === 0) return { records, over: new Map() }
-  const isOver = await writtenSince(tx, writer, { own, records: changed })
+  const since = await writtenSince(tx, writer, { own, undone, records: changed })
+  const isOver = ({ id, type }: Undone, change: Change): boolean => {
+    const by = since(id, change)
+    return by === 'changed' || (by === 'undone' && isClosed(access, type, change))
+  }
   const over = new Map<string, readonly Skip[]>()
   const left = records.map((record): Undone => {
     if (record.kind !== 'changed') return record
-    const gone = record.changes.filter(isAsked(record)).filter((one) => isOver(record.id, one))
+    const gone = record.changes.filter(isAsked(record)).filter((one) => isOver(record, one))
     if (gone.length === 0) return record
     over.set(
       record.id,
@@ -323,7 +337,7 @@ export async function undoChanges(
 export async function mayUndoChanges(
   tx: ScopedDb,
   writer: RecordWriter,
-  { operationId, actorId, part, own }: ToUndo,
+  { operationId, actorId, part, own, undone }: ToUndo,
 ): Promise<boolean> {
   const records = await changesOfOperation(tx, writer, operationId, part)
   const members = await readMembers(tx, writer, records)
@@ -331,7 +345,7 @@ export async function mayUndoChanges(
   const rights = mayUndo({ writer, actorId, records, rows, members })
   if (rights === null) return false
   const asked = records.filter(({ id }) => rights.untouched.has(id))
-  const { byOthers } = await changedSince(tx, writer, { own, records: asked })
+  const { byOthers } = await changedSince(tx, writer, { own, undone, records: asked })
   return byOthers.size === 0 && (await movedOn(tx, writer, asked)).size === 0
 }
 
@@ -368,7 +382,8 @@ async function undo(
   const isTooMany = operation.records > MOST_UNDONE
   if (operation.state === 'not_revertible' || isTooMany) return { outcome: 'not_revertible' }
   if (!(await takeOperation(tx, writer, operationId))) return { outcome: 'already_reverted' }
-  const what = { operationId, actorId: operation.actorId, part: null, own: [operationId] }
+  const own = [operationId]
+  const what = { operationId, actorId: operation.actorId, part: null, own, undone: [] }
   return undoChanges(tx, writer, what, {
     clock,
     open: () => openOperation(tx, writer, { kind: 'revert', requestId, reverts: operationId }),
