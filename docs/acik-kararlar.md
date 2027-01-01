@@ -338,6 +338,17 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 211. **Dolu VT sonucunu dört rol değiştirir** (31 Aralık 2026): proje yöneticisi, kalite mühendisi, inspector ve kaynak mühendisi. Taşeronun değişiklik isteğini de bunlar onaylar. İmalat ve saha mühendisi boş VT'yi yazmayı sürdürür, dolu olanı kendisi değiştiremez. Yalnız yeni kurulan projelerde geçerlidir. Kayıt: karar 0034 §7.
 212. **Aynı hattın iki ayrı isometric'inde aynı weld no varsa bunlar ayrı kaynaktır, sorulmaz** (31 Aralık 2026): programda ISO-001 / W01 varken dosyada ISO-002 / W01 gelirse yeni kaynak olarak eklenir. Soru yalnız iki taraftan birinin isometric'i yoksa ya da yerine hat numarası yazılmışsa sorulur (208). Kayıt: karar 0034 §4.
 213. **Dosyadaki bir numara programda birden çok kayda uyuyorsa hangisi olduğu firma başına sorulur** (31 Aralık 2026): iki firmanın da WPS-01'i varsa her firmanın satırları için ayrı cevap verilir, cevap yazana kadar değiştirilebilir. Kayıt: karar 0034 §3.
+214. **Karşılaştırmada işareti kaldırılan satırın isometric, spool ve welder'ı da açılmaz** (1 Ocak 2027): yalnız yazılacak satırların gerektirdiği kayıtlar açılır. Kayıt: karar 0034 §4.
+215. **"WELDER 1" gibi tabloda iki yere uyan başlık bir kez sorulur, sonra hatırlanır** (1 Ocak 2027). Kayıt: karar 0034 §6.
+216. **"Yüklemeden kalanlar" şeridini yalnız düzeltebilen görür** (1 Ocak 2027): yalnız okuyan işveren görmez. Kayıt: karar 0034 §4a.
+217. **"Doğru, işareti kaldır"a o değeri değiştirebilen herkes basar** (1 Ocak 2027). Yükleme geri alınırsa uyarısı onaylanmış kayıt da gider: onay veri girmek sayılmaz. Kayıt: karar 0034 §4c.
+218. **Başlığında yöntem adı yazmayan, yinelenen sütunlar her yüklemede sorulur** (1 Ocak 2027): "Report No, Date, Result" iki kez geçiyor ve hangisinin RT olduğu yazmıyorsa; geçen seferki cevap yanında yazar. 207. kararı daraltır. Kayıt: karar 0034 §6.
+219. **Kapanmış firma, onu gösteren kayıt geri gelince kendiliğinden açılır** (1 Ocak 2027): çöpten geri getirme ve Ctrl+Z dahil. Kayıt: karar 0034 §4.
+220. **Firma açıp hiçbir satır yazmadan yarım kalan yükleme "Son işlemler"de görünür** (1 Ocak 2027) ve oradan geri alınır. Kayıt: karar 0034 §2.
+221. **"RT bekleyenler" hazır süzgeci kalır** (1 Ocak 2027): sonucu yüklenmemiş kaynak, filmi çekilmiş olsa da listededir. Kayıt: karar 0034 §5.
+222. **Weld log'a VT date sütunu eklendi** (1 Ocak 2027); yeni kurulan projelerde gelir. Kayıt: karar 0034 §4c.
+223. **Kartta ve telefonda kırmızı yazı için "Boşalt" düğmesi yapılmaz** (1 Ocak 2027): doğru değer yazılınca kırmızı gider, tabloda Delete ile boşalır. Kayıt: karar 0034 §4a.
+224. **Bütünüyle geri alınmış yükleme "sonradan değişti" sayılmaz** (1 Ocak 2027): iki yükleme sırayla geri alınınca tablo ilk haline döner. Elle yapılmış değişiklik kaydı yerinde tutmayı sürdürür. Kayıt: karar 0034 §2.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
