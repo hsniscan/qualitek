@@ -107,7 +107,8 @@ export const undoSchema = z.object({
 const side = z.nullable(z.union([z.object({ value: z.json() }), z.object({ text })]))
 const compared = {
   row: count,
-  links: byPath,
+  /** Of a list of links all of them, however many the cell names. */
+  links: z.record(text, z.union([text, z.array(text)])),
   texts: byPath,
   many: z.array(z.object({ path: text, text, ids: z.array(text) })),
   kept: z.array(z.object({ path: text, text })),
@@ -140,6 +141,8 @@ export const compareAnswerSchema = z.discriminatedUnion('is', [
         path: text,
         now: side,
         next: side,
+        /** What the text that stands there names besides, and would be gone (decision 0034 §4a). */
+        drops: z.optional(z.array(text)),
         wasEmpty: z.boolean(),
         changedSince: z.boolean(),
         approval: z.nullable(z.enum(['fill', 'replace'])),

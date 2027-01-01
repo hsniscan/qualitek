@@ -185,10 +185,13 @@ export type ImportCode = (typeof IMPORT_CODES)[number]
 
 // ----------------------------------------------------------------------------- the comparison
 export type Cell =
-  /** Read; of a link or a company the id the person chose. */
+  /** Read; of a link or a company the id the person chose; of a list of links also several. */
   | { readonly value: JsonValue }
-  /** Of a link or a company: the text of the file, which the server looks up. */
-  | { readonly ref: string }
+  /**
+   * Of a link or a company: the text of the file, which the server looks up. `chosen`, of a list of links alone: for a
+   * `text` of `many` the id of the record the person chose.
+   */
+  | { readonly ref: string; readonly chosen?: Readonly<Record<string, string>> | undefined }
   | { readonly text: string }
 
 /** POST /records/:type/import/compare. Only reads. */
@@ -216,7 +219,13 @@ export type Side = { readonly value: JsonValue } | { readonly text: string } | n
 export interface ChangedCell {
   readonly path: string
   readonly now: Side
+  /** Of a list of links only those that are added. */
   readonly next: Side
+  /**
+   * Parts of the text that stands there (`now`) which `next` does not link: they would be gone. Written only with the
+   * text itself beside the links, `{ add, drops: now.text }`, once the person has agreed.
+   */
+  readonly drops?: readonly string[]
   readonly wasEmpty: boolean
   /** This upload wrote it, and another operation changed it since. */
   readonly changedSince: boolean
@@ -239,11 +248,14 @@ export interface Similar {
 }
 interface Compared {
   readonly row: number
-  /** Links and companies that were found: path -> id. */
-  readonly links: Readonly<Record<string, string>>
+  /**
+   * Links and companies that were found: path -> id. Of a list of links without places all its ids, and none as long as
+   * a part of the cell is not found or not chosen.
+   */
+  readonly links: Readonly<Record<string, string | readonly string[]>>
   /** Written as a text that does not fit, links that were not found included. */
   readonly texts: Readonly<Record<string, string>>
-  /** Several records the person sees have the number: they choose. */
+  /** Several records the person sees have the number: they choose. Of a list `text` is the part, and there may be more. */
   readonly many: readonly {
     readonly path: string
     readonly text: string

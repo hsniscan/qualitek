@@ -66,9 +66,10 @@ export interface OptionsRefused {
   readonly ok: false
   /**
    * field_read_only: only where it is asked for to be written. forbidden: what the number would be of the person opens
-   * none of (near-numbers.ts).
+   * none of (near-numbers.ts). names_several: the text to link on many records is not that of one (bind-check.ts).
    */
-  readonly code: Exclude<FilterCode, 'invalid_filter'> | 'field_read_only' | 'forbidden'
+  readonly code:
+    Exclude<FilterCode, 'invalid_filter'> | 'field_read_only' | 'forbidden' | 'names_several'
   readonly path?: string
 }
 

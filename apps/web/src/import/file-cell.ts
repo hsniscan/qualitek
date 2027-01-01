@@ -1,3 +1,4 @@
+import { joinedParts, listedParts } from '@qualitek/engine/records'
 import type { CellCode, CellRule } from '../grid/write/cell-rule.ts'
 import type { PastedColumn, ColumnReading, Choices, PasteContext } from '../grid/paste/column.ts'
 import { isPercentage, mayBeShare } from '../grid/paste/number-doubt.ts'
@@ -65,6 +66,32 @@ export function evidenceText(
   return isTold ? plain(number).replace(/(\.\d{3})$/u, '$10') : ''
 }
 
+/**
+ * Several options as a file writes them: first as they are pasted, then part by part (decision 0034 §4: between `;`, the
+ * ends of lines and `,`, and only where no option is called so between `/`, `+` and `&`). One part that is no option
+ * leaves the cell as it is.
+ */
+function readOptions(
+  text: string,
+  { type, many }: CellRule,
+  read: (text: string) => FileCell,
+): FileCell {
+  const whole = read(text)
+  if (type !== 'choice' || many !== true || whole.kind !== 'problem') return whole
+  const idsIn = (part: string): readonly string[] | null => {
+    const cell = read(part)
+    return cell.kind === 'value' && Array.isArray(cell.value)
+      ? (cell.value as readonly string[])
+      : null
+  }
+  const found = listedParts(text).flatMap((part): readonly (readonly string[] | null)[] => {
+    const ids = idsIn(part)
+    return ids === null ? joinedParts(part).map(idsIn) : [ids]
+  })
+  const ids = [...new Set(found.flatMap((one) => one ?? []))]
+  return ids.length === 0 || found.includes(null) ? whole : { kind: 'value', value: ids }
+}
+
 export function readFileCell(
   value: CellValue | undefined,
   column: PastedColumn,
@@ -82,7 +109,10 @@ export function readFileCell(
       return readPasted(value.date.slice(0, 10), column, reading, choices, context)
   }
   const number = isNumeric(rule) ? numberIn(value) : null
-  if (number === null) return readPasted(shownText(value), column, reading, choices, context)
+  if (number === null)
+    return readOptions(shownText(value), rule, (text) =>
+      readPasted(text, column, reading, choices, context),
+    )
   if (isPercentage(rule) && reading.percent === null && mayBeShare('', [number]))
     return problem('ambiguous_percent')
   const isShare = reading.percent === 'share'

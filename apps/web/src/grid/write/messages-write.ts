@@ -54,6 +54,8 @@ export const writeTr = {
   link_mismatch: 'Bu kayıt, bağlı olduğu öteki kayıtlarla uyuşmuyor.',
   link_malformed: 'Bu değer yazılamadı. Listeden seçerek yeniden deneyin.',
   slot_out_of_range: 'Bu hücre artık yok. Tabloyu yenileyin.',
+  text_left:
+    'Bu hücredeki kırmızı metinde birden çok numara var. Seçtiğiniz yazılırsa ötekiler hücreden silinirdi; bu yüzden yazılmadı.',
   party_unknown: 'Projede böyle bir taraf yok.',
   party_not_allowed: 'Bu tarafı seçemezsiniz.',
   user_unknown: 'Projede böyle bir kişi yok ya da buraya yazılamaz.',
@@ -140,6 +142,8 @@ export const writeEn: Readonly<Record<WriteMessageKey, string>> = {
   link_mismatch: 'This record does not fit the others it is linked with.',
   link_malformed: 'This value could not be written. Try again by choosing from the list.',
   slot_out_of_range: 'This cell is no longer there. Refresh the table.',
+  text_left:
+    'The red text in this cell has more than one number. Writing your choice would remove the others, so it was not written.',
   party_unknown: 'There is no such party in the project.',
   party_not_allowed: 'You cannot choose this party.',
   user_unknown: 'There is no such person in the project, or they cannot be entered here.',

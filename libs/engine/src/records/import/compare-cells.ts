@@ -9,7 +9,7 @@ import { plainNumber } from '../model/numbers.ts'
 import { ownField } from '../model/paths.ts'
 import type { FoundField } from '../model/paths.ts'
 import type { LinkField, RecordModel } from '../model/types.ts'
-import { mayHoldText, textsOf, textToKeep } from '../model/texts.ts'
+import { isOpenList, mayHoldText, textKept, textsOf } from '../model/texts.ts'
 import { readField } from '../model/place-field.ts'
 import { checkValue, isEmpty, sameValue } from '../model/values.ts'
 import { bareName } from '../read/names.ts'
@@ -28,7 +28,7 @@ export type Said =
   | { readonly is: 'value'; readonly value: JsonValue }
   /** `keep`: as it is kept; null: not even as a text. */
   | { readonly is: 'text'; readonly text: string; readonly keep: string | null }
-  | { readonly is: 'many'; readonly text: string }
+  | { readonly is: 'many' }
   | { readonly is: 'wrong'; readonly error: ImportFieldError }
 
 const rawText = (value: JsonValue): string => {
@@ -65,13 +65,15 @@ export function saidBy(
   const field = readField(found.field)
   const unfit = (text: string): Said => ({
     ...{ is: 'text', text },
-    keep: mayHoldText(model, path) ? textToKeep(text) : null,
+    keep: mayHoldText(model, path) ? textKept(model, path, text) : null,
   })
   if ('text' in cell) return unfit(cell.text)
   if (field.type === 'link' || field.type === 'party') {
     const [id, many, lost] = [row.links.get(path), row.many.get(path), row.lost.get(path)]
     if (id !== undefined) return { is: 'value', value: id }
-    if (many !== undefined) return { is: 'many', text: many.text }
+    if (many !== undefined) return { is: 'many' }
+    const list = row.lists.get(path)
+    if (list !== undefined) return { is: 'value', value: list }
     const code = field.type === 'link' ? 'link_not_found' : 'party_unknown'
     if (lost === null || (lost !== undefined && field.type === 'party'))
       return { is: 'wrong', error: { path, code } }
@@ -93,6 +95,8 @@ export interface RowNow {
   readonly mayReplace: MayReplace
   /** The record was found by its number of today: the parts of it say the same, however they are written. */
   readonly byNumber: boolean
+  /** By path: what of the text that stands there the links of the row do not name (text-left.ts). */
+  readonly left: ReadonlyMap<string, readonly string[]>
 }
 export interface CellsCompared {
   readonly cells: readonly Omit<ChangedCell, 'changedSince'>[]
@@ -120,8 +124,7 @@ function linkedAt(
   const here = index === null ? all : all.filter(({ position }) => position === index)
   const seen = here.filter(({ isSeen }) => isSeen).map(({ target }) => target)
   const isHidden = seen.length < here.length
-  if (field.many && index === null)
-    return { value: seen.length === 0 ? null : seen, isHidden: false }
+  if (field.many && index === null) return { value: seen.length === 0 ? null : seen, isHidden }
   return { value: seen[0] ?? null, isHidden }
 }
 
@@ -145,6 +148,27 @@ const inOrder = (value: JsonValue): JsonValue =>
   Array.isArray(value) ? [...(value as readonly JsonValue[])].map(rawText).sort() : value
 const isThere = (now: JsonValue, next: JsonValue): boolean =>
   sameValue(inOrder(now), inOrder(next)) || (Array.isArray(now) && now.includes(next))
+
+/**
+ * Of the parts of a cell that several records are called by those that still have to be asked about: not one a link of
+ * which stands there already, or the same file would ask again the second time.
+ */
+function stillAsked(row: FileRow, path: string, now: JsonValue | null): boolean {
+  const stands = Array.isArray(now) ? now : [now]
+  const open = (row.many.get(path) ?? []).filter(
+    ({ ids }) => !ids.some((id) => stands.includes(id)),
+  )
+  if (open.length > 0) row.many.set(path, open)
+  else row.many.delete(path)
+  return open.length > 0
+}
+/** The links of a list that do not stand there: to send one that does would be refused as one written twice. */
+const missingIn = (now: JsonValue | null, next: JsonValue): readonly JsonValue[] => {
+  const stands: readonly JsonValue[] = Array.isArray(now) ? now : []
+  return (Array.isArray(next) ? (next as readonly JsonValue[]) : [next]).filter(
+    (one) => !stands.includes(one),
+  )
+}
 /** A part of a number that differs in its capitals only is the same number. */
 const isSamePart = (now: JsonValue, next: JsonValue): boolean =>
   typeof now === 'string' && typeof next === 'string' && foldKey(now) === foldKey(next)
@@ -152,7 +176,7 @@ const isSamePart = (now: JsonValue, next: JsonValue): boolean =>
 export function compareCells(
   { access }: RecordWriter,
   row: FileRow,
-  { model, standing, mayReplace, byNumber }: RowNow,
+  { model, standing, mayReplace, byNumber, left }: RowNow,
 ): CellsCompared {
   const { data, view, targets } = standing
   const cells: Omit<ChangedCell, 'changedSince'>[] = []
@@ -187,6 +211,8 @@ export function compareCells(
       field.type === 'link'
         ? linkedAt(standing, found.item === null ? field.path : path, field, index)
         : { value: storedAt(model, data, path, found) ?? null, isHidden: false }
+    const isList = isOpenList(field)
+    if (isList && row.many.has(path)) stillAsked(row, path, place.value)
     const said = saidBy(model, row, path, cell, place.value ?? undefined)
     if (said.is === 'empty') continue
     if (said.is === 'wrong') {
@@ -197,9 +223,8 @@ export function compareCells(
     const now: Side =
       place.value !== null ? { value: place.value } : text === undefined ? null : { text }
     if (said.is === 'many') {
-      const ids = row.many.get(path)?.ids ?? []
       // it is one of them already: there is nothing to ask
-      if (typeof place.value === 'string' && ids.includes(place.value)) row.many.delete(path)
+      stillAsked(row, path, place.value)
       continue
     }
     let next: Side
@@ -215,11 +240,13 @@ export function compareCells(
         if (isThere(place.value, said.value)) continue
         if (inKey.has(path) && isSamePart(place.value, said.value)) continue
       }
-      if (place.isHidden) {
+      // in a list it has its own place beside them
+      if (place.isHidden && !isList) {
         locked.push(path)
         continue
       }
-      next = { value: said.value }
+      next = { value: isList ? missingIn(place.value, said.value) : said.value }
+      if (Array.isArray(next.value) && isList && next.value.length === 0) continue
     }
     const asked = 'value' in next ? next.value : null
     const rights =
@@ -227,7 +254,7 @@ export function compareCells(
         ? null
         : checkUpdate(access, model.id, targets.update, { [field.path]: asked }, { loads: true })
     if (rights === null || (!rights.ok && rights.code === 'forbidden')) isShut = true
-    const isFull = place.value !== null && !(field.type === 'link' && field.many && index === null)
+    const isFull = place.value !== null && !isList
     const mayWrite =
       readField(field).type !== 'closed' &&
       rights?.ok === true &&
@@ -237,7 +264,11 @@ export function compareCells(
       continue
     }
     if ('text' in next) texts[path] = next.text
-    cells.push({ path, now, next, wasEmpty: now === null, approval: null })
+    const drops = 'value' in next ? (left.get(path) ?? []) : []
+    cells.push({
+      ...{ path, now, next, wasEmpty: now === null, approval: null },
+      ...(drops.length === 0 ? {} : { drops }),
+    })
   }
   return { cells, locked, kept, texts, wrong, isShut }
 }

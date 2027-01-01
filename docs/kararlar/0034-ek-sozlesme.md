@@ -135,8 +135,9 @@ export interface UndoResponse {
 ```ts
 // POST /records/:type/import/compare     yalnız okur
 export type Cell =
-  | { value: JsonValue }       // okunmuş değer; bağda ve firmada kişinin seçtiği kimlik
-  | { ref: string }            // bağ, firma: dosyadaki metin, sunucu arar
+  | { value: JsonValue }       // okunmuş değer; bağda ve firmada kişinin seçtiği kimlik, yersiz çoklu bağda kimlikler de
+  | { ref: string; chosen?: Record<string, string> }   // bağ, firma: dosyadaki metin, sunucu arar
+                               // `chosen`, yalnız yersiz çoklu bağda: `many` içindeki `text` -> seçilen kimlik
   | { text: string }           // alana uymayan metin
 export interface CompareRequest {
   importId: string
@@ -153,7 +154,8 @@ export interface CompareRequest {
 export type Side = { value: JsonValue } | { text: string } | null
 export interface ChangedCell {
   path: string
-  now: Side; next: Side
+  now: Side; next: Side        // yersiz çoklu bağda `next` yalnız eklenecek kimliklerdir
+  drops?: string[]             // `now` metninin `next` içinde olmayan parçaları: onaysız yazılmaz (§6)
   wasEmpty: boolean            // bugün ne değer ne metin var
   changedSince: boolean        // bu yükleme yazdı, sonra başka bir işlem değiştirdi: işaretsiz gelir
   approval: 'fill' | 'replace' | null           // ana firmanın onayı gerekir (8-9)
@@ -171,9 +173,10 @@ export interface Similar {
 }
 interface Common {
   row: number
-  links: Record<string, string>                 // çözülen bağ ve firma: yol -> kimlik
+  links: Record<string, string | string[]>      // çözülen bağ ve firma: yol -> kimlik; yersiz çoklu bağda hep dizi
   texts: Record<string, string>                 // metin olarak yazılacaklar, tanımsız bağlar dahil
-  many: { path: string; text: string; ids: string[] }[]    // birden çok görünen kayıt: kişi seçer
+  many: { path: string; text: string; ids: string[] }[]    // birden çok görünen kayıt: kişi seçer. Yersiz çoklu
+                                                // bağda `text` parçadır, yol başına birkaç satır olabilir
   kept: { path: string; text: string }[]        // hücrede geçerli değer var, uymayan metin yazılmaz
   doubts: { path: string; rule: string }[]      // sarı (§6); satır yazılınca kaydın alacağı hale göre
 }
@@ -199,6 +202,7 @@ export type CompareAnswer = Common & (
 - Bağı bulunamayan satır, bağ numaranın parçasıysa `refused`/`key_text`, değilse `texts` içindedir. "Programda olmayanlar"da işaretlenen kayıt `opens` ile gelir: bağı çözülmüş sayılır.
 - **Firma adı** kişinin firma süzgecindeki çemberde aranır (alanı yazabilen kişi bütün firmaları arar): kendi firmasından başkasını bilmeyen kişiye var olan firma ile olmayan ad aynı cevabı verir. Kimlikle (`value`) gelen firma da böyledir; gizli alan `links` içine girmez.
 - **`party`** kaydın bugünkü firmasıdır, dosyanın onu değiştirmek istemesi cevabı değiştirmez. Ekran "Hangisi?" sorusunu bununla ayırır (karar §3): `null` ise ya da dosya firmayı değiştiriyorsa soru cevaplanamaz, hücre yazılmaz. Kaydın o alanı kişiye kapalıysa ya da alan bütün kayıtlarda gizliyse `null` gelir, kimlik hiçbir listede geçmez.
+- **Yersiz çoklu bağ** (8-7d, karar §4a): `many` içinde parçası olan hücre `links` içinde yoktur, bir kısmı yazılıp kalanı düşmesin. Ekran seçimi `{ ref, chosen }` ile geri gönderir; kişinin göremediği ya da olmayan seçim sayılmaz, soru yeniden gelir.
 - `kept`, yerde kişinin görmediği bir bağ olduğunda da doludur; nedeni ayrılmaz.
 - **Görünmeyen kayıt olmayanla aynı cevabı alır:** `binned`, `similar`, `many` ve `texts` için de geçerlidir. Metnin nedeni ("yok" ya da "size açık değil") cevapta ayrılmaz.
 - `binned` istisnası: kaydı bir yüklemenin geri alınması sildiyse cevap `new` olur. Çöpü görmeyene de `new` denir.
@@ -317,7 +321,7 @@ Gövde sınırı (`guards.ts`): `/imports/:runId/chunks/:part` ile `/records/:ty
 
 - `record.data` içinde ayrılmış anahtar: `"$text": { "wps": "WPS-09", "welders[1]": "K-031", "side_1.material_grade": "?" }`. Yol yazımı `imports.columns` içindekiyle aynıdır; yer numarası **0'dan** başlar (`welders[0]`, Welder 1'dir); kimlikler `$` ile başlayamadığı için alan adıyla çakışmaz.
 - `record_change`: `path` `@text.<rol yolu>` (`@text.wps`, `@text.welders`), `item` boş, grup elemanının kimliği ya da bağ yerinin sırası (`"1"`), `link_id` boş, değerler metin ya da boş. Yetki yolu `rolePathOf` verir, `@text.` atılır; süzgeç SQL'de her satırda işlev çağırmaz, **yol listesiyle** sorar: 8-1f metnin yollarını `access/change-filter.ts` içindeki `armsOf`a ekler, geçmiş, işlem listesi ve sayılar birlikte kapanır, `operation-sets.ts` değişmez.
-- **Metin tutabilen alan:** olağan alan (dosya ve kalıpsız metin dışında), grubun alanı, tek bağ, yerli bağın bir yeri, `importable` alan (8-3 ekler). Numaranın parçası ve firma alanı tutamaz. Tablo hücresi, bağın ek alanı, yersiz çoklu bağ ve grubun içindeki bağ da tutamaz: onların `$text` ve `@text.` biçimi **yoktur**.
+- **Metin tutabilen alan:** olağan alan (dosya ve kalıpsız metin dışında), grubun alanı, tek bağ, yerli bağın bir yeri, `importable` alan (8-3 ekler). Numaranın parçası ve firma alanı tutamaz. Ek alanı olmayan yersiz çoklu bağ tek metin tutar (`pqrs`, geçmişte `@text.pqrs`, `item` boş; 8-7d). Tablo hücresi, bağın ek alanı, ek alanı olan çoklu bağ ve grubun içindeki bağ tutamaz: onların `$text` ve `@text.` biçimi **yoktur**.
 - Saf işlevler `libs/engine/src/records/model/texts.ts` içindedir:
 
 ```ts
@@ -332,6 +336,7 @@ export function textKeyOf(model: RecordModel, place: TextPlace): string | null
 export function textToKeep(raw: string): string | null
 ```
 
+- **Çok numaralı metnin kapısı** (8-7d): alan `text_left` kodu, `fields: [{ path, code: 'text_left', left: string[] }]`. Yersiz çoklu bağda birden çok numara taşıyan metin dururken `{ add: [...] }` ya da dolu `{ replace: [...] }` yazan satır, metnin bağlanmayan parçalarıyla reddedilir (`validation_failed`). Onay aynı istekte metnin kendisidir: `{ add, remove, drops: "<duran metin>" }` ya da `{ replace, drops }`; metin başkaysa yeniden reddedilir. Yüklemenin parçasında (`refused`) `left` gelmez, parçaları karşılaştırmanın `drops` listesi önceden söyler. `{ replace: [] }` metni onaysız kaldırır; `{ add: [], remove: [] }` dokunmaz.
 - Bir satır metin tutamayan alana `texts` gönderirse ya da kişi alanı görmüyorsa, satırı `validation_failed` ile, `fields: [{ path, code: 'not_supported' }]` taşıyarak reddeder.
 - Okuma cevaplarında satırın `texts: Record<string, string>` alanı; `values` içinde o yer boştur. Sarı işaret için `doubts: { path, rule }[]` (aşağıda); şüphe yoksa alan gelmez.
 - Liste: `GET /records/:type/texts` -> `{ groups: { path, kind: 'undefined' | 'unfit', text, party, count }[], more: boolean }`. `undefined`: alan bağdır; `unfit`: ötekiler. `path` `$text` anahtarının yazımıdır (`welders[1]`), `party` `{ id, name }` ya da `null`: kaydın firması yoktur ya da kişi firma alanını süzemiyordur (o zaman gruplar firmaya bölünmez). En çok 200 grup, çok olandan aza; `more`: gerisi var. Cevap `stamp` de taşır. Süzgeç sözcüğü `has_text` (alan verilmezse her alan).
@@ -351,6 +356,7 @@ export function textToKeep(raw: string): string | null
 
 - **Soru:** `POST /projects/:projectId/records/:type/texts/bind/check`, `{ path, text, party, target? }`. `path`, `text` ve `party` (kimlik ya da `null`) listedeki grubundur; `target` adayların yerine kişinin aradığı kayıttır. Cevap `{ candidates, more, describe?, seen, total, items, stamp }`:
   - `candidates`: `{ id, version, label, party: { id, name } | null, otherParty: boolean, values? }[]`, en çok 20; kaynağın firmasınınki önde, sonra numara sırası. `otherParty`: iki firma farklıdır ve kişi ikisini de görür. `more`: gerisi var. `values` ve `describe`, `options` cevabındaki gibidir.
+  - Yersiz çoklu bağda çok numaralı metin iki rotada da 409 `names_several` alır; alanı göremeyene `unknown_field` (8-7d).
   - `seen`: metni gördüğü kayıt sayısı; `total`: alanına yazabildiği; `items`: onların `{ id, version }` listesi, en çok 10.000.
 - **Yazma:** `POST /projects/:projectId/records/:type/texts/bind`, `{ requestId, person, path, text, party, name?, target: { id, version }, items: { id, version }[] }`, `items` 1 ile 1.000 arası. Bütün parçalar aynı `requestId` ile gider ve tek `bulk_edit` işlemidir. Yerli bağda (`welders[0]`) `name`, yerin gösterilen adıdır ve zorunludur; yersizde gönderilmez. Cevap `{ operationId, written, skipped: { id, code, fields }[], replayed?: true }`; `written` bu parçanındır, yinelenen parçada da.
 - **Satır kodları:** olağan yazmanınkiler (`doubt_gone` dışında) ve `text_changed`: orada onaylanan metin yok ya da kayıt başka firmanın.

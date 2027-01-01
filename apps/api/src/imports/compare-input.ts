@@ -10,11 +10,17 @@ const value: z.ZodType<JsonValue> = z.json()
 const text = z.string().refine(isStorable)
 const cell = z.union([
   z.strictObject({ value }),
-  z.strictObject({ ref: text }),
+  // of a cell that names several: what was chosen for each text several records are called by
+  z.strictObject({ ref: text, chosen: z.record(text, id).optional() }),
   z.strictObject({ text }),
 ])
 
 const { records, values } = IMPORT_LIMITS.chunk
+const sizeOf = (cells: CompareRequest['rows'][number]['cells']): number =>
+  Object.values(cells).reduce(
+    (n, one) => n + 1 + ('ref' in one ? Object.keys(one.chosen ?? {}).length : 0),
+    0,
+  )
 const compareSchema: z.ZodType<CompareRequest> = z
   .strictObject({
     importId: name,
@@ -32,7 +38,7 @@ const compareSchema: z.ZodType<CompareRequest> = z
       .min(1)
       .max(records),
   })
-  .refine(({ rows }) => rows.reduce((n, { cells }) => n + Object.keys(cells).length, 0) <= values, {
+  .refine(({ rows }) => rows.reduce((n, { cells }) => n + sizeOf(cells), 0) <= values, {
     path: ['rows'],
   })
 

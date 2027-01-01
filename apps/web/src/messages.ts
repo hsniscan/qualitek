@@ -279,6 +279,8 @@ const tr = {
   error_id_taken: 'Bu kayıt daha önce kaydedilmiş. Sayfayı yenileyip tabloya bakın.',
   error_not_revertible: 'Bu işlem buradan geri alınamaz.',
   error_rules_changed: 'Kurallar bu arada değişti; hiçbir kayıt değiştirilmedi.',
+  error_names_several:
+    'Bu metinde birden çok numara var; toplu bağlanamaz. Hücreden seçin ya da dosyayı yeniden yükleyin.',
   error_too_many_records:
     'Bir seferde değiştirilebilecekten çok kayıt var; hiçbiri değiştirilmedi.',
   error_request_taken:
@@ -639,6 +641,8 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_id_taken: 'This record was saved before. Reload the page and look at the table.',
   error_not_revertible: 'This operation cannot be undone here.',
   error_rules_changed: 'The rules were changed meanwhile; no record was changed.',
+  error_names_several:
+    'This text has more than one number and cannot be linked at once. Choose in the cell, or upload the file again.',
   error_too_many_records: 'There are more records than can be changed at once; none was changed.',
   error_request_taken:
     'It was not saved: this request was used for another record before. Save again.',

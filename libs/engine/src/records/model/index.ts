@@ -1,6 +1,7 @@
 /** The record model (decision 0019 §2, §3): pure, for the server and for the screens. */
 export { readChange, rolePathOf, writeChange } from './change-path.ts'
 export type { ChangeColumns, ChangePlace } from './change-path.ts'
+export { joinedParts, listedParts, namesSeveral, partsOf } from './cell-parts.ts'
 export { checkWrite } from './check.ts'
 export type { CheckedWrite, RecordNow, WriteRequest } from './check.ts'
 export { clockAt } from './clock.ts'
@@ -43,7 +44,16 @@ export type {
   RecordProblem,
 } from './types.ts'
 export { isStorable } from './text.ts'
-export { mayHoldText, textKeyOf, textPlace, TEXTS, textsOf, textToKeep } from './texts.ts'
+export {
+  isOpenList,
+  mayHoldText,
+  textKept,
+  textKeyOf,
+  textPlace,
+  TEXTS,
+  textsOf,
+  textToKeep,
+} from './texts.ts'
 export type { TextPlace } from './texts.ts'
 export { checkValue } from './values.ts'
 export type { CheckedValue } from './values.ts'

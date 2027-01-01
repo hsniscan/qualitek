@@ -1,4 +1,4 @@
-import { foldKey } from '@qualitek/engine/records'
+import { foldKey, partsOf } from '@qualitek/engine/records'
 import { visible } from '../grid/write/read-cell.ts'
 import type { FileCell } from './file-cell.ts'
 import type { ImportTarget } from './targets.ts'
@@ -45,11 +45,6 @@ export interface SplitRow {
 
 /** `keepers[1]` is a place of the link `keepers`. */
 export const linkPath = (path: string): string => path.replace(/\[\d+\]$/u, '')
-export const partsOf = (text: string): readonly string[] =>
-  text
-    .split(/[/,;+&\r\n]/u)
-    .map((part) => visible(part).trim())
-    .filter((part) => part !== '')
 const haveDigits = (parts: readonly string[]): boolean => parts.every((part) => /\d/u.test(part))
 const beginsWithLetter = (part: string): boolean => /^[^\p{L}\p{N}]*\p{L}/u.test(part)
 function kindOf(parts: readonly string[]): Kind {

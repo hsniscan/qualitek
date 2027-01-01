@@ -32,9 +32,11 @@ export type LinkChange =
   /** The only link of a field that is not `many`; null: none. */
   | { readonly form: 'one'; readonly to: LinkEntry | null }
   /** The links the person sees become these, in this order. */
-  | { readonly form: 'replace'; readonly to: readonly LinkEntry[] }
+  | { readonly form: 'replace'; readonly to: readonly LinkEntry[]; readonly drops?: string }
   | {
       readonly form: 'edit'
+      /** The text that stands in the list, which the person agreed goes although it names more (textsLeaving). */
+      readonly drops?: string
       readonly add: readonly (LinkEntry & { readonly position: number | null })[]
       readonly remove: readonly string[]
       readonly update: readonly LinkUpdate[]
@@ -333,12 +335,16 @@ function readForm(request: LinkRequest, raw: unknown): Read<LinkChange> {
     const set = hasOnly(raw, 'set') ? raw['set'] : undefined
     return Array.isArray(set) ? readSlots(request, set as readonly unknown[]) : wrong
   }
-  if (hasOnly(raw, 'replace')) {
+  const { drops } = raw as Json
+  if (drops !== undefined && typeof drops !== 'string') return wrong
+  const agreed = drops === undefined ? {} : { drops }
+  if (hasOnly(raw, 'replace', 'drops')) {
     if (!Array.isArray(raw['replace'])) return wrong
     const read = readEntries(request, raw['replace'] as readonly unknown[], now === null)
-    return mapped(read, (to) => ({ form: 'replace', to }))
+    return mapped(read, (to) => ({ form: 'replace', to, ...agreed }))
   }
-  return hasOnly(raw, 'add', 'remove', 'update') ? readEdit(request, raw) : wrong
+  if (!hasOnly(raw, 'add', 'remove', 'update', 'drops')) return wrong
+  return mapped(readEdit(request, raw), (change) => ({ ...change, ...agreed }))
 }
 
 /** Whether the change puts no link on the record. */

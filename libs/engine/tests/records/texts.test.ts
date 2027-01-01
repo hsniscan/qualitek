@@ -5,6 +5,7 @@ import {
   mayHoldText,
   readChange,
   rolePathOf,
+  textKept,
   textKeyOf,
   textPlace,
   textsOf,
@@ -17,6 +18,7 @@ import { f, thing, thingWith } from './made-up.ts'
 const more = thingWith({
   helpers: f('link', { to: 'part', many: true, max: 3, slots: true }),
   others: f('link', { to: 'part', many: true }),
+  counted: f('link', { to: 'part', many: true, through: { amount: f('number') } }),
 })
 
 describe('a text that does not fit', () => {
@@ -31,8 +33,20 @@ describe('a text that does not fit', () => {
   it('stands in a place of a link that has places, counted from 0', () => {
     expect(textPlace(more, 'helpers[0]')).toEqual({ path: 'helpers', item: '0' })
     expect(textKeyOf(more, { path: 'helpers', item: '2' })).toBe('helpers[2]')
-    for (const path of ['helpers', 'helpers[3]', 'helpers[01]', 'others', 'others[0]'])
+    for (const path of ['helpers', 'helpers[3]', 'helpers[01]', 'others[0]'])
       expect(mayHoldText(more, path)).toBe(false)
+  })
+
+  it('stands once in a list of links, unless each link says something of its own', () => {
+    expect(textPlace(more, 'others')).toEqual({ path: 'others', item: null })
+    expect(textKeyOf(more, { path: 'others', item: null })).toBe('others')
+    expect(mayHoldText(more, 'counted')).toBe(false)
+  })
+
+  it('keeps the lines of a list apart, and those of no other field', () => {
+    const raw = 'T-1\r\nT-2;\n\nT-3'
+    expect(textKept(more, 'others', raw)).toBe('T-1; T-2; T-3')
+    expect(textKept(more, 'day', raw)).toBe(textToKeep(raw))
   })
 
   it('stands nowhere in the number, in whose it is, in a plain text or a file, and in no field there is not', () => {

@@ -14,6 +14,7 @@ it('loads a handful of files of the record model, and the smallest entry of the 
     'libs/definition/src/json/value.ts',
     ...[
       ...[
+        'cell-parts',
         'errors',
         'fold',
         'frozen',

@@ -87,7 +87,14 @@ import { withMerged } from './merged-cells.ts'
 import { hasSpellings, openSpellings, SpellingWork, type SpellingsView } from './spelling-work.ts'
 import { SplitWork, type SplitRow, type SplitSaid } from './split-work.ts'
 import { importTargets, type ImportTarget } from './targets.ts'
-import { mayStandAsText, textOfCell, textsOfNew, type RedCell } from './text-work.ts'
+import {
+  firstLinks,
+  mayStandAsText,
+  textOfCell,
+  textsOfNew,
+  withoutListTexts,
+  type RedCell,
+} from './text-work.ts'
 import {
   AlreadyWork,
   type AlreadyChange,
@@ -1147,7 +1154,8 @@ export class SheetWork {
       const cells = this.#cells(index)
       const on = cells.find(({ column }) => column.path === day)?.cell
       yield {
-        ...{ index, number: this.#data[index]?.number ?? 0, links: answer.links },
+        ...{ index, number: this.#data[index]?.number ?? 0 },
+        links: firstLinks(answer.links),
         isWaiting: cells.some(
           ({ column, cell }) =>
             column.rule.type === 'party' &&
@@ -1247,7 +1255,7 @@ export class SheetWork {
           ? [[column.path, visible(cell.text)] as const]
           : [],
       )
-      if (texts.length > 0) yield { index, texts: new Map(texts), links: answer.links }
+      if (texts.length > 0) yield { index, texts: new Map(texts), links: firstLinks(answer.links) }
     }
   }
   companiesTold(parties: readonly Party[] | null): boolean {
@@ -1277,7 +1285,7 @@ export class SheetWork {
         const { path, rule } = column
         if (rule.type !== 'party' || cell.kind !== 'lookup' || !this.#isWritten(index, path))
           continue
-        const id = answer.links[path] ?? this.#picked.get(index)?.get(path)
+        const id = firstLinks(answer.links)[path] ?? this.#picked.get(index)?.get(path)
         if (id !== undefined) used.add(id)
       }
     }
@@ -1302,8 +1310,11 @@ export class SheetWork {
       throw new Error('the answer is about other rows')
     this.#queue = this.#queue.slice(this.#sent.length)
     this.#sent.forEach((index, i) => {
-      const answer = answers[i]
-      if (answer === undefined) return
+      const told = answers[i]
+      if (told === undefined) return
+      const textIn = (path: string): string =>
+        visible(this.#cells(index).find(({ column }) => column.path === path)?.text ?? '')
+      const answer = withoutListTexts(told, this.#targets, textIn)
       const judged = this.#judged(index, answer)
       // Whose it is can still be chosen, though without that nothing of the row is written.
       const asked = judged.is === 'own' && judged.code === 'party_many' ? answer : judged
@@ -1446,7 +1457,7 @@ export class SheetWork {
     const byRecord = new Map<string, number[]>()
     this.#answers.forEach((answer, index) => {
       if (answer === undefined || answer.is === 'own' || answer.is === 'refused') return
-      const name = 'id' in answer ? answer.id : this.#newName(index, answer.links)
+      const name = 'id' in answer ? answer.id : this.#newName(index, firstLinks(answer.links))
       const others = byRecord.get(name)
       if (others === undefined) byRecord.set(name, [index])
       else others.push(index)
@@ -1587,7 +1598,9 @@ export class SheetWork {
       if (answer.is === 'own') return
       for (const path of requiredIn(answer))
         if (this.#filled.get(index)?.has(path) !== true) needs(path)
-      companies.add((answer.is === 'refused' ? answer.links[owner ?? ''] : answer.party) ?? '')
+      companies.add(
+        (answer.is === 'refused' ? firstLinks(answer.links)[owner ?? ''] : answer.party) ?? '',
+      )
     })
     const asked = [...this.#questions.values()].filter(({ rows }) => rows.size > 0)
     this.#keepUsed()
@@ -1757,7 +1770,7 @@ export class SheetWork {
   #boundTo(index: number, holder: string): string | null {
     const answer = this.#answers[index]
     if (answer?.is !== 'new' && answer?.is !== 'binned') return null
-    const id = answer.links[holder]
+    const id = firstLinks(answer.links)[holder]
     // The person said that it is this one, or this upload has opened it.
     const isSaid =
       this.#opens?.idFor(index, holder) !== undefined ||

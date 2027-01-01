@@ -94,6 +94,7 @@ const KEYS: Readonly<Record<RefusalCode, Key>> = {
   link_not_found: 'link_not_found',
   link_malformed: 'link_malformed',
   slot_out_of_range: 'slot_out_of_range',
+  text_left: 'text_left',
   party_unknown: 'party_unknown',
   user_unknown: 'user_unknown',
   invisible_character: 'invisible_character',
