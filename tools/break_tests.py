@@ -18,7 +18,7 @@ from access_tests import run_access_cases
 from break_archived import ARCHIVED_EXPECT, ok_archived
 from break_card_layout import CARD_LAYOUT_EXPECT, ok_card_layout
 from break_cell_entry import CELL_ENTRY_EXPECT, ok_cell_entry, ok_new_row_from
-from break_uploads import UPLOAD_EXPECT, ok_installed_before, ok_template_before, ok_uploads
+from break_uploads import UPLOAD_EXPECT, ok_decided_together, ok_installed_before, ok_template_before, ok_uploads
 from break_custom_lists import CUSTOM_LIST_EXPECT, ok_custom_list, ok_group_order
 from break_layout import LAYOUT_EXPECT, ok_layout
 from break_lists import LIST_EXPECT, ok_list_filters
@@ -743,7 +743,7 @@ def ok_sod_members(d):  # positive: the same step with two qc engineers
 
 POSITIVE = [ok_role_grant, ok_actor_columns, ok_count_distinct_rollup, ok_sod_members, ok_slots, ok_places, ok_slot_group_apart, ok_view_description, ok_rule_table,
             ok_list_filters, ok_cell_entry, ok_new_row_from, ok_archived, ok_layout,
-            ok_custom_list, ok_group_order, ok_card_layout, ok_uploads, ok_installed_before, ok_template_before]
+            ok_custom_list, ok_group_order, ok_card_layout, ok_uploads, ok_decided_together, ok_installed_before, ok_template_before]
 
 DEF_EXPECT: dict[Callable, str] = {
     b1: "textt", b2: "piping_klass", b3: "no existing role can approve", b4: "cyclic rollup", b5: "weld_log_grid_v2",

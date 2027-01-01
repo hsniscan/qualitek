@@ -446,6 +446,13 @@ export const definitionSchema: JsonObject = {
           uniqueItems: true,
           items: { $ref: '#/$defs/id' },
         },
+        decided_together: {
+          description:
+            "Groups of fields that are one thing to whoever approves (decision 0034 §7): when a value of one of them waits for a yes, those of the others that are sent with it wait too, also where nothing stands yet. Plain fields of the record itself with the same roles in 'replace_by'.",
+          type: 'array',
+          minItems: 1,
+          items: { type: 'array', minItems: 2, uniqueItems: true, items: { $ref: '#/$defs/id' } },
+        },
         key_history: { type: 'boolean' },
         party_field: { $ref: '#/$defs/id' },
         party_access: { $ref: '#/$defs/party_access' },

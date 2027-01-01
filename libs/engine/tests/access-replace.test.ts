@@ -1,7 +1,7 @@
 // Who may replace what stands in a field (decision 0034 §7), and that a rule writes over no text (§4a).
 import { describe, expect, it } from 'vitest'
 import { compileAccess, effectiveAccess } from '../src/index.ts'
-import { mayReplace } from '../src/access/replace.ts'
+import { decidedWith, mayReplace } from '../src/access/replace.ts'
 import { isUnderText } from '../src/records/write/fill-turns.ts'
 import { f } from './records/made-up.ts'
 import { change, role } from './support.ts'
@@ -48,6 +48,37 @@ describe('replace_by', () => {
   })
   it('without it everything is as it was', () => {
     expect(may('day', ['sub'])).toBe(true)
+  })
+})
+
+describe('decided_together', () => {
+  const seal = f('date', { replace_by: ['main'] })
+  const type = {
+    ...{ label: { tr: 'x', en: 'x' }, module: 'jobs' },
+    fields: { day: f('date'), seal, mark: seal, sign: seal, stamp: seal, alone: seal },
+  }
+  const grouped = compileAccess(
+    change(WRITE_DEFINITION, {
+      at: ['record_types', 'sheet'],
+      set: {
+        ...type,
+        decided_together: [
+          ['seal', 'mark', 'sign'],
+          ['stamp', 'day'],
+        ],
+      },
+    }),
+  )
+
+  it('says the whole group of a field, as it is written', () => {
+    expect(decidedWith(grouped, 'sheet', 'mark')).toEqual(['seal', 'mark', 'sign'])
+    expect(decidedWith(grouped, 'sheet', 'day')).toEqual(['stamp', 'day'])
+  })
+  it('a field of no group is decided by itself', () => {
+    expect(decidedWith(grouped, 'sheet', 'alone')).toEqual(['alone'])
+    expect(decidedWith(grouped, 'sheet', 'tests.paper')).toEqual(['tests.paper'])
+    expect(decidedWith(grouped, 'nothing', 'seal')).toEqual(['seal'])
+    expect(decidedWith(compiled, 'sheet', 'seal')).toEqual(['seal'])
   })
 })
 

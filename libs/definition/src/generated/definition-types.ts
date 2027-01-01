@@ -210,6 +210,8 @@ export type RecordType = {
   readonly key?: IdList
   /** Plain fields shown beside the key wherever a record of this type is chosen from a list (decision 0024 §3), so that two that look alike are told apart. They are shown, not searched in. */
   readonly describe?: readonly Id[]
+  /** Groups of fields that are one thing to whoever approves (decision 0034 §7): when a value of one of them waits for a yes, those of the others that are sent with it wait too, also where nothing stands yet. Plain fields of the record itself with the same roles in 'replace_by'. */
+  readonly decided_together?: readonly (readonly Id[])[]
   readonly key_history?: boolean
   readonly party_field?: Id
   readonly party_access?: PartyAccess

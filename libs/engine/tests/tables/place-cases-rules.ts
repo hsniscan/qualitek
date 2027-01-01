@@ -9,6 +9,7 @@ import {
   DATE,
   doing,
   fieldOf,
+  FIELDS,
   FLAG,
   HAND,
   isSet,
@@ -121,6 +122,15 @@ const RECORD_CASES: readonly PlaceCase[] = [
   {
     ...{ at: 'record_types/*/describe/*', kind: 'screen', where: 'record_types.joint.describe' },
     ...{ field: TEXT, ops: [put([...JOINT, 'describe'], [MARK])] },
+  },
+  {
+    ...{ at: 'record_types/*/decided_together/*/*', kind: 'rule' },
+    where: 'record_types.joint.decided_together[0]',
+    field: { ...TEXT, replace_by: ['writer'] },
+    ops: [
+      put([...FIELDS, 'other'], fieldOf('text', { replace_by: ['writer'] })),
+      put([...JOINT, 'decided_together'], [['other', MARK]]),
+    ],
   },
   {
     ...{ at: 'record_types/*/measures/*', kind: 'rule', where: 'record_types.joint.measures.bulk' },

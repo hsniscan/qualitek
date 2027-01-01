@@ -37,7 +37,7 @@ from party_access import check_party_access, check_role_scopes
 from reads_as import check_reads_as
 from role_access import check_role_access, check_separation_of_duty
 from role_fields import check_role_fields
-from uploads import check_importable, check_opened, check_replace_by, check_stand_in, check_then
+from uploads import check_decided_together, check_importable, check_opened, check_replace_by, check_stand_in, check_then
 from value_types import check_value_types
 from visibility_checks import check_visibility
 
@@ -836,6 +836,7 @@ class Validator:
                     elif f.get("type") not in ("number", "computed", "rollup"):
                         self.err(f"{w}.measures.{m}", f"field '{src}' is not numeric")
             check_describe(self, w, name, rt)
+            check_decided_together(self, w, name, rt)
 
     def check_derived_cycles(self):
         derived = set(self.dep)

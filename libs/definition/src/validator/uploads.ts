@@ -1,7 +1,7 @@
 /**
  * What uploading an Excel file asks of the definition (decision 0034 §4 to §7; port of tools/uploads.py): a rollup
- * whose value can be uploaded (`importable`), who changes a value that is there (`replace_by`), the links whose unknown
- * numbers are opened as records (`open`) and the link whose number is used for one of the key (`stand_in`), and the
+ * whose value can be uploaded (`importable`), who changes a value that is there (`replace_by`), those of
+ * them that wait for a yes together (`decided_together`), the links whose unknown numbers are opened as records (`open`) and the link whose number is used for one of the key (`stand_in`), and the
  * import that reads the same rows again for records linked to those of the first (`then`).
  */
 import { pyStr, truthy } from '../json/py.ts'
@@ -14,6 +14,8 @@ import type { State } from './state.ts'
 
 /** A running number is read as text: another program gave the one that is uploaded. */
 const UPLOADED = ['text', 'long_text', 'number', 'date', 'choice', 'sequence']
+/** One plain value: a link, a person and a company are ids, which whoever approves may not be able to read. */
+const WAITING = ['text', 'long_text', 'number', 'range', 'date', 'datetime', 'boolean', 'choice']
 
 export function checkImportable(v: State, where: string, rt: string, f: JsonObject): void {
   if (!has(f, 'importable')) return
@@ -45,6 +47,46 @@ export function checkReplaceBy(v: State, where: string, f: JsonObject, inner: bo
     const message =
       "'replace_by' and 'importable' exclude each other: 'editable_by' says who changes an uploaded value"
     err(v, where, 'replace_by_importable', message)
+  }
+}
+
+const replacers = (f: JsonObject): ReadonlySet<string> =>
+  new Set(arr(get(f, 'replace_by')).map(pyStr))
+
+function sameRoles(one: JsonObject, other: JsonObject): boolean {
+  const [a, b] = [replacers(one), replacers(other)]
+  return a.size === b.size && [...a].every((role) => b.has(role))
+}
+
+export function checkDecidedTogether(v: State, w: string, rt: string, r: JsonObject): void {
+  const seen = new Set<string>()
+  for (const [i, group] of arr(get(r, 'decided_together')).entries()) {
+    const at = `${w}.decided_together[${String(i)}]`
+    let first: readonly [string, JsonObject] | undefined
+    for (const name of arr(group).map(pyStr)) {
+      if (seen.has(name)) err(v, at, 'decided_twice', `'${name}' is in more than one group`)
+      seen.add(name)
+      const f = get(get(r, 'fields'), name)
+      if (f === undefined) {
+        err(v, at, 'decided_unknown_field', `'${name}' is not a field of '${rt}'`)
+        continue
+      }
+      note(v, at, ['field', rt, name])
+      const type = pyStr(get(f, 'type'))
+      const field = obj(f)
+      if (!WAITING.includes(type)) {
+        const message = `a value of '${name}' never waits for an approval (${type}); only ${WAITING.join(', ')} fields do`
+        err(v, at, 'decided_field_kind', message)
+      } else if (!has(field, 'replace_by')) {
+        const message = `'${name}' needs 'replace_by': who approves its value`
+        err(v, at, 'decided_without_roles', message)
+      } else if (first === undefined) {
+        first = [name, field]
+      } else if (!sameRoles(field, first[1])) {
+        const message = `'${name}' and '${first[0]}' name other roles in 'replace_by'`
+        err(v, at, 'decided_other_roles', message)
+      }
+    }
   }
 }
 

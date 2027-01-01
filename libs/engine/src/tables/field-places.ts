@@ -58,6 +58,7 @@ export const BLOCKING_PLACES: Readonly<Record<RemovalKind, readonly string[]>> =
     'record_types/*/fields/*',
     'record_types/*/field_groups/*/fields/*',
     'record_types/*/archived_fields/*/field',
+    'record_types/*/decided_together/*/*',
     'record_types/*/measures/*',
     'workflows/*/guards/*/when',
     'workflows/*/steps/*/repeat/until',

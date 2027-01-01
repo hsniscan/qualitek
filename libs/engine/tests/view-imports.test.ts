@@ -263,6 +263,27 @@ describe('the ready packages', () => {
     )
   })
 
+  // the yes of the main contractor is asked from 8-9d on (decision 0034 §7)
+  it('of the weld log name the NDT results to a subcontractor, who still writes none of them', () => {
+    const access = effectiveAccess(compiled, person(['subcon_quality']))
+    const view = viewDefinition(access, 'weld_log_grid', { models })?.view
+    const entry = view?.imports?.entries.find(({ id }) => id === 'subcon_weld_update')
+    const results = Object.entries(entry?.columns ?? {})
+      .filter(([, path]) => path.includes('.'))
+      .filter(([, path]) => !path.startsWith('side_'))
+    expect(results).toHaveLength(48)
+    expect(entry?.columns).toMatchObject({
+      'RT RESULT': 'rt.result',
+      'PWHT REPORT NO': 'pwht.report',
+    })
+    const columns = new Map(view?.columns.map((column) => [column.path, column]))
+    for (const [heading, path] of results) {
+      expect(columns.get(path), heading).toBeDefined()
+      expect(columns.get(path), heading).not.toHaveProperty('write')
+      expect(columns.get(path), heading).not.toHaveProperty('load')
+    }
+  })
+
   // decision 0034 §1 and decision 0025 §3: the welding engineer adds to a list and changes nothing of it
   it.each<[string, readonly boolean[] | null]>([
     ['project_manager', [true, true]],

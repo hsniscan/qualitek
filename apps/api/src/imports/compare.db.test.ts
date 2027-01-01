@@ -193,6 +193,23 @@ it('says that a result somebody has written stays, unless the role may replace i
   ])
 })
 
+it('a result of the NDT is not written for a subcontractor, though their entry names it', async () => {
+  const values = { company, iso: { id: isometric }, weld_no: 'W71', weld_type: 'bw' }
+  await dataOf(
+    staff.page.createRecord(place.projectId, 'weld', {
+      ...{ requestId: randomUUID(), person: staff.user.id, id: randomUUID(), values },
+    }),
+  )
+  const cells = { 'rt.result': { value: 'acc' }, vt_result: { value: 'acc' } }
+  const file = { ...asked(null, cellsOf('W71', cells)), importId: 'subcon_weld_update' }
+  expect(rowsOf(await send(quality, file))).toMatchObject([
+    { is: 'differs', cells: [{ path: 'vt_result', wasEmpty: true }], locked: ['rt.result'] },
+  ])
+  expect(rowsOf(await send(staff, file))).toMatchObject([
+    { is: 'differs', cells: [{ path: 'rt.result' }, { path: 'vt_result' }], locked: [] },
+  ])
+})
+
 it('goes on with an upload of the person only, and says what was changed since', async () => {
   const run = randomUUID()
   const upload = async (path: string, body: object, method = 'POST'): Promise<void> => {
