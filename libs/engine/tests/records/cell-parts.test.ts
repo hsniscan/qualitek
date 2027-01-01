@@ -1,6 +1,6 @@
 // A cell of a file that names several (decision 0034 §4a): how it is taken apart, and when a text names more than one.
 import { describe, expect, it } from 'vitest'
-import { joinedParts, listedParts, namesSeveral, partsOf } from '../../src/index.ts'
+import { joinedParts, listedParts, maySayMore, namesSeveral, partsOf } from '../../src/index.ts'
 
 describe('the parts of a cell', () => {
   it('stand between the signs of a list, and only then between those of one number', () => {
@@ -30,4 +30,14 @@ describe('the parts of a cell', () => {
   ])('%j names several: %s', (text, several) => {
     expect(namesSeveral(text)).toBe(several)
   })
+})
+
+it.each(['T-1 T-2', 'T-1 | T-2', 'T-1 (T-2)', 'T-1 / T-X', 'T-1, T-2', 'T-1 - T-2'])(
+  '%j may say more than one number',
+  (text) => {
+    expect(maySayMore(text)).toBe(true)
+  },
+)
+it.each(['T-1', ' T-1 ', 'T-1;', 'T-1-T-2', '- T-1'])('%j says one', (text) => {
+  expect(maySayMore(text)).toBe(false)
 })

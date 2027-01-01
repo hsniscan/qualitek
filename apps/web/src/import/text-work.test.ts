@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CompareAnswer } from '../api/imports-schema.ts'
 import type { CellValue } from './read/contract.ts'
-import { SheetWork } from './sheet-work.ts'
-import type { ImportTarget } from './targets.ts'
-import { withoutListTexts } from './text-work.ts'
+import { SheetWork, type WorkSetup } from './sheet-work.ts'
 import { bookOf, FILE, HEADINGS, SETUP } from './test-import.ts'
 
 // What does not fit its field is written as it stands, and stays red (decision 0034 §4a; X15, X42).
@@ -229,44 +227,139 @@ describe('whose a new record is', () => {
   })
 })
 
-describe('a list of links, until the page can ask about its parts (8-7d-2)', () => {
-  const targets = [
-    { path: 'woods', spot: { field: 'woods', link: true, many: true } },
-    { path: 'kind', spot: { field: 'kind' } },
-  ] as unknown as readonly ImportTarget[]
-  const shown = (answer: CompareAnswer): CompareAnswer =>
-    withoutListTexts(answer, targets, () => 'W-1, W-2')
-  const cell = (path: string, more: object): object => ({
-    ...{ path, now: null, next: { value: ['a'] }, wasEmpty: true, changedSince: false },
+// One cell may name several records of a list of links (8-7d).
+describe('a cell of a list of links', () => {
+  const both = { tr: 'Woods', en: 'Woods' }
+  const LISTED: WorkSetup = {
+    ...SETUP,
+    table: {
+      ...SETUP.table,
+      columns: [
+        ...SETUP.table.columns,
+        {
+          ...{ path: 'woods', label: both, name: both, type: 'link' },
+          write: { field: 'woods', required: false, link: true, many: true },
+        },
+      ],
+    },
+  }
+  const woodsOf = async (...texts: readonly string[]): Promise<SheetWork> => {
+    const rows = texts.map((text, at) => ['F-1', `T${String(at)}`, null, null, 'Oak', text])
+    const work = new SheetWork(bookOf([[...HEADINGS, 'Woods'], ...rows]))
+    await work.openFile(FILE, LISTED)
+    await work.readSheet(0)
+    work.startCompare()
+    return work
+  }
+  const cell = (more: object): object => ({
+    ...{ path: 'woods', now: null, next: { value: ['a'] }, wasEmpty: true, changedSince: false },
     ...{ approval: null, ...more },
   })
-  const kept = [{ path: 'woods', text: 'W-1, W-2' }]
-
-  it('has the cell as one that is not written where a number of it would be lost', () => {
-    const asks = [{ path: 'woods', text: 'W-2', ids: ['a', 'b'] }]
-    expect(shown(isNew(1, { many: asks }))).toMatchObject({ is: 'new', many: [], kept })
-    const texts = { woods: 'W-1, W-2' }
-    for (const more of [
-      { next: { text: 'W-1, W-2' } },
-      { now: { text: 'W-1, W-9' }, drops: ['W-9'] },
-    ]) {
-      const one = isThere(1, { is: 'differs', texts, cells: [cell('woods', more)] })
-      expect(shown(one)).toMatchObject({ is: 'same', texts: {}, kept })
-      const two = isThere(1, { is: 'differs', cells: [cell('woods', more), cell('kind', {})] })
-      expect(shown(two)).toMatchObject({ is: 'differs', cells: [{ path: 'kind' }], kept })
-    }
+  const asks = (...texts: readonly string[]): object => ({
+    many: texts.map((text) => ({
+      path: 'woods',
+      text,
+      ids: [1, 2].map((n) => `${text.toUpperCase()} ${String(n)}`),
+    })),
   })
 
-  it('leaves everything else as the server said it', () => {
-    const whole = [{ path: 'woods', text: 'w-1, W-2', ids: ['a', 'b'] }]
-    for (const answer of [
-      isNew(1, { many: whole }),
-      isNew(1, { links: { woods: ['a', 'b'] } }),
-      isThere(1, {
-        is: 'differs',
-        cells: [cell('woods', {}), cell('kind', { next: { text: 'x' } })],
-      }),
+  it('goes as it is written, also on several lines, and all it names is linked', async () => {
+    const work = await woodsOf('W-1\nW-2', 'W-1, W-2')
+    expect(asked(work).map(({ cells }) => cells['woods'])).toEqual([
+      { ref: 'W-1\nW-2' },
+      { ref: 'W-1, W-2' },
     ])
-      expect(shown(answer)).toBe(answer)
+    work.compared([
+      isNew(2, { links: { forest: 'f', woods: ['a', 'b'] } }),
+      isThere(3, { is: 'differs', cells: [cell({ next: { value: ['b'] } })] }),
+    ])
+    expect(work.settle()).toMatchObject({ toWrite: 2, red: 0, left: 0, drops: 0 })
+    const [first, second] = sent(work)
+    expect(first?.values).toMatchObject({ woods: { replace: [{ id: 'a' }, { id: 'b' }] } })
+    expect(second?.changes).toEqual({ woods: { add: [{ id: 'b' }], remove: [] } })
+  })
+
+  it('stays red as a whole where one of them is not found, and is the same the second time', async () => {
+    const work = await woodsOf('W-1, W-9', 'W-1, W-9', 'W-1, W-9')
+    asked(work)
+    const text = 'W-1, W-9'
+    work.compared([
+      isNew(2, { texts: { woods: text } }),
+      isThere(3, { is: 'differs', texts: { woods: text }, cells: [cell({ next: { text } })] }),
+      isThere(4, { is: 'same' }),
+    ])
+    expect(work.settle()).toMatchObject({ toWrite: 2, red: 2, left: 0 })
+    expect(work.redCells(0, 5)).toMatchObject([
+      { row: 2, path: 'woods', text, code: 'undefined' },
+      { row: 3, path: 'woods', text, code: 'undefined' },
+    ])
+    expect(sent(work).map(({ texts }) => texts)).toEqual([{ woods: text }, { woods: text }])
+  })
+
+  it('asks for each part that several are called by, and goes with all that was chosen', async () => {
+    const work = await woodsOf('W-1, W-2', 'w-2')
+    asked(work)
+    work.compared([isNew(2, asks('W-1', 'W-2')), isNew(3, asks('w-2'))])
+    const view = work.settle()
+    expect(view).toMatchObject({
+      ...{
+        red: 2,
+        many: [
+          { text: 'W-1', count: 1 },
+          { text: 'W-2', count: 2 },
+        ],
+      },
+    })
+    // Nobody has chosen: the whole of the cell is written, not the part.
+    expect(sent(work)[0]?.texts).toEqual({ woods: 'W-1, W-2' })
+    work.choose(view.many[0]?.key ?? '', 'W-1 1')
+    // However the text is written (the server reads it so).
+    const chosen = { 'w-1': 'W-1 1' }
+    expect(asked(work)[0]?.cells['woods']).toEqual({ ref: 'W-1, W-2', chosen })
+    work.compared([isNew(2, asks('W-2'))])
+    const [, second] = work.settle().many
+    expect(second).toMatchObject({ text: 'W-2', count: 2 })
+    work.choose(second?.key ?? '', 'W-2 1')
+    expect(asked(work).map(({ cells }) => cells['woods'])).toEqual([
+      { ref: 'W-1, W-2', chosen: { ...chosen, 'w-2': 'W-2 1' } },
+      { ref: 'w-2', chosen: { 'w-2': 'W-2 1' } },
+    ])
+    work.compared([
+      isNew(2, { links: { forest: 'f', woods: ['W-1 1', 'W-2 1'] } }),
+      isNew(3, { links: { forest: 'f', woods: ['W-2 1'] } }),
+    ])
+    expect(work.settle()).toMatchObject({
+      ...{ red: 0, many: [{ chosen: 'W-1 1' }, { chosen: 'W-2 1' }] },
+    })
+  })
+
+  it('is not asked about for ever where the server does not take what was chosen', async () => {
+    const work = await woodsOf('W-1, W-2')
+    asked(work)
+    work.compared([isNew(2, asks('W-1'))])
+    work.choose(work.settle().many[0]?.key ?? '', 'W-1 1')
+    asked(work)
+    work.compared([isNew(2, asks('W-1'))])
+    expect(asked(work)).toEqual([])
+  })
+
+  it('that would take a number out of the red text is ticked by itself alone, and says so', async () => {
+    const work = await woodsOf('W-1, W-2', 'W-1')
+    asked(work)
+    const now = { text: 'W-1, W-9' }
+    work.compared([
+      isThere(2, { is: 'differs', cells: [cell({ now, drops: ['W-9'] })] }),
+      isThere(3, { is: 'differs', cells: [cell({ now: { text: 'W-1' } })] }),
+    ])
+    expect(work.settle()).toMatchObject({ drops: 1, toWrite: 1 })
+    expect(work.tick({ group: 'differs' }, true)).toMatchObject({ toWrite: 1 })
+    const [line] = work.lines('drops', 0, 5)
+    expect(line).toMatchObject({ row: 2, isTicked: false, cell: { drops: ['W-9'] } })
+    expect(work.lines('empty', 0, 5)).toHaveLength(1)
+    expect(work.tick({ index: 0, path: 'woods' }, true)).toMatchObject({ toWrite: 2 })
+    expect(sent(work).map(({ changes }) => changes)).toEqual([
+      { woods: { add: [{ id: 'a' }], remove: [], drops: 'W-1, W-9' } },
+      { woods: { add: [{ id: 'a' }], remove: [] } },
+    ])
   })
 })

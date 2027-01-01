@@ -1,3 +1,4 @@
+import { listedParts } from '@qualitek/engine/records'
 import type { TextGroup } from '../api/texts-schema.ts'
 import type { TableView } from '../api/views-client.ts'
 import { NO_QUERY, type TableQuery } from '../grid/filters/query.ts'
@@ -41,6 +42,19 @@ const allOf = ({ columns, others = [] }: TableView): TableView['columns'] => [..
 export function nameOfPath(view: TableView, path: string, locale: Locale): string | null {
   const own = allOf(view).find((one) => one.path === path)
   return own === undefined ? null : labelText(own.name, locale, path)
+}
+
+/**
+ * Several numbers in one cell: they are linked in the cell itself. Only where that is certain: of `/`, `+` and `&`, which may
+ * stand in one number, the server says it when it is asked (`names_several`).
+ */
+export function isOfSeveral(
+  view: TableView,
+  { path, text }: Pick<TextGroup, 'path' | 'text'>,
+): boolean {
+  const write = allOf(view).find((one) => one.path === path)?.write
+  const isList = write?.link === true && write.many === true && write.slot === undefined
+  return isList && listedParts(text).length > 1
 }
 
 /** The field that says whose a record is, where the table has a filter for it. */

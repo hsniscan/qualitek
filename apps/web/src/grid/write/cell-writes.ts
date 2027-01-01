@@ -57,6 +57,7 @@ import { newRowsOf } from './new-rows.ts'
 import { oldValue, restoreUse, stoodThere, type RestoreAt } from './old-values.ts'
 import type { ProblemCell } from './problem-lines.ts'
 import { readCell, type CellValue } from './read-cell.ts'
+import { redParts, redTexts, type RedParts } from './red-parts.ts'
 import type { RefusalCode } from './refusal-text.ts'
 import type { UndoCode } from './undo-codes.ts'
 import { isDeleting, type Notice, type Shown } from './undo-notice.ts'
@@ -75,6 +76,8 @@ export interface TypedText {
   readonly picked?: readonly ChosenName[]
   /** Of a cell with more links than a box takes: what was done in its list; `text` is not read. */
   readonly change?: ListDraft
+  /** What was chosen from the red text was taken out of the box: nothing of that text is wanted. */
+  readonly isEmptied?: boolean
   /** Ended with a key, in sight of what the list suggests; not by going elsewhere. */
   readonly isByKey: boolean
 }
@@ -91,6 +94,8 @@ export interface Draft {
   readonly picked?: readonly ChosenName[]
   /** As in TypedText. */
   readonly change?: ListDraft
+  /** Of a cell of links with a red text in it: what that names. The box began with what was found. */
+  readonly red?: RedParts
 }
 
 export interface News {
@@ -106,6 +111,8 @@ export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> 
   readonly columns: readonly GridColumn[]
   readonly seen: () => WritesSeen
   readonly ruleOf: (column: GridColumn) => CellRule
+  /** What the red text in a cell of links names; null: there is none, or nobody can say. */
+  readonly redPartsOf: (row: GridRow, column: GridColumn) => Promise<RedParts | null>
   /** What the box begins with. */
   readonly textOf: (row: GridRow, column: GridColumn) => string
   /** Every record that is linked there, with what waits to be saved. */
@@ -721,7 +728,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       return
     }
     // Nothing is in the box, and what an upload had left is still under it: only Delete takes that away.
-    if (chosen === undefined && text.trim() === '' && isTextUnder(row, column)) {
+    const isLeft = chosen === undefined && typed.isEmptied !== true && text.trim() === ''
+    if (isLeft && isTextUnder(row, column)) {
       // Nor is it listed as one that was left open.
       store.close(view.id)
       forget(row, column)
@@ -856,6 +864,17 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     return options
       .ask(asked)
       .then((found) => (found === null ? null : withLast(found, lastChosen.get(column.path))))
+  }
+  const redPartsOf: CellWrites['redPartsOf'] = async (row, column) => {
+    const spot = spotOf(column)
+    const text = textAt(over(row)?.row ?? row, column.path)
+    const isList = spot?.link === true && spot.many === true && spot.slot === undefined
+    const others = isList && text !== undefined ? beside(row, column) : 'waits'
+    if (text === undefined || others === 'waits' || problemAt(row, column) !== null) return null
+    const asked = redTexts(text).filter(isAskable)
+    const resolve = asked.map((one) => ({ text: one, with: others }))
+    const found = await store.whom(view, { field: column.path, resolve })
+    return found === null ? null : redParts(text, asked, found)
   }
   const groundOf: CellWrites['groundOf'] = ({ write }) =>
     columns
@@ -992,7 +1011,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       marked,
       step,
     },
-    ...{ restorable, restore, insist },
+    ...{ restorable, restore, insist, redPartsOf },
     ...{ missing: asked.missing, missingIn: asked.missingIn, companyOf: asked.companyOf },
     ...{ seek: asked.seek, seekAgain: asked.seekAgain },
     onShut: (edit, run) => {
@@ -1026,7 +1045,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     drafted: (edit, change) => {
       if (box?.edit !== edit) return
       box = { ...box, draft: { ...box.draft, ...change } }
-      if (change.text !== undefined) store.type(change.text)
+      // What the box began with by itself is nothing they typed.
+      if (change.text !== undefined && box.draft.isTouched) store.type(change.text)
     },
     leave,
     cancel: (row, column) => {

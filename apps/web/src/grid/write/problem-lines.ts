@@ -204,6 +204,10 @@ function clashText(writes: CellWrites, context: CellContext, at: ProblemCell): s
   // Of two that go together only the other one may have been changed.
   if (cell.trouble?.asks === 'beside' || cell.isAsBefore === true)
     return cellsText(locale, 'beside')
+  if (cell.trouble?.asks === 'text') {
+    const parts = (cell.trouble.fields ?? []).flatMap(({ left = [] }) => left)
+    return cellsText(locale, 'text_leaves', { parts: parts.join(', ') })
+  }
   if (cell.trouble?.asks === 'again') return cellsText(locale, 'again')
   const theirs = standingAt(writes, context, at)
   return cellsText(locale, `theirs_${theirs.how}`, 'value' in theirs ? { value: theirs.value } : {})
@@ -307,6 +311,8 @@ export function answersOf(
     return { theirs: cellsText(locale, 'place_drop'), mine: cellsText(locale, 'place_save') }
   if (cell.trouble?.asks === 'shares')
     return { theirs: cellsText(locale, 'drop'), mine: cellsText(locale, 'share_it') }
+  if (cell.trouble?.asks === 'text')
+    return { theirs: cellsText(locale, 'text_stays'), mine: cellsText(locale, 'text_goes') }
   const now = cell.trouble?.asks === 'cell' ? standingAt(writes, context, at) : null
   const { value } = cell
   const isRead = column !== undefined && value !== undefined

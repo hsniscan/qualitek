@@ -1,3 +1,4 @@
+import { pathOf, textAt } from '../marks/marks.ts'
 import { linksAt, plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
 import { folded, isDraft } from './drafts.ts'
 import { unwritten } from './goes-with.ts'
@@ -348,6 +349,15 @@ export function retried(queue: Queue, id: string, now: number, row: ReadRow | nu
   return [...before, next, ...queue.filter(isBehind)]
 }
 
+/** A text that names more stands there: the person is asked, with what would be gone. `row`: as it was written over. */
+export function askedOfText(one: Pending, trouble: Trouble, row: ReadRow | null): Trouble {
+  const wrong = trouble.fields?.find(({ code }) => code === 'text_left')
+  const cell = one.cells.find(({ spot }) => spot.field === wrong?.path)
+  if (trouble.code !== 'text_left' || cell === undefined || row === null) return trouble
+  const under = row.version === one.request?.version ? textAt(row, pathOf(cell.spot)) : undefined
+  return { ...trouble, asks: 'text', ...(under === undefined ? {} : { under }) }
+}
+
 /** "Mine is to be written": over what is shown there now, and over nothing else. */
 export function insisted(queue: Queue, id: string, row: ReadRow | null, now: number): Queue {
   const one = queue.find((other) => other.id === id)
@@ -355,17 +365,25 @@ export function insisted(queue: Queue, id: string, row: ReadRow | null, now: num
   const again = { ...one, at: now, phase: 'waiting', trouble: null, clashes: 0 } as const
   // That others will see the record says nothing of what stands there: if that has changed, it is asked as well.
   if (one.trouble.asks === 'shares') return [...queue.filter((other) => other !== one), again]
+  // Said of the text that was asked about: when another one stands there by now, the server asks again.
+  const { asks, under, fields = [] } = one.trouble
+  const isAsked = ({ field }: CellSpot): boolean =>
+    asks === 'text' && fields.some(({ path, code }) => path === field && code === 'text_left')
+  const cells =
+    under === undefined
+      ? one.cells
+      : one.cells.map((cell) => (isAsked(cell.spot) ? { ...cell, drops: under } : cell))
   // Nothing is shown there: the question comes back with what stands there.
   const next =
     row === null || !isTold(row, one.cells)
-      ? again
+      ? { ...again, cells }
       : {
           ...{ ...again, version: row.version },
           // Only this question shows what stands in the cell: after another one that is compared once more.
           cells:
             one.trouble.asks === 'cell'
               ? one.cells.map((cell) => ({ ...cell, bases: [plainIn(row, cell.spot)] }))
-              : one.cells,
+              : cells,
           near: nearNow(one, row),
         }
   return [...queue.filter((other) => other !== one), next]

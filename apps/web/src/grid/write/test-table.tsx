@@ -158,6 +158,8 @@ export interface WoodsOptions extends OpenOptions {
   /** Rows of which this person may write only these fields. */
   readonly writable?: (n: number) => readonly string[]
   readonly values?: (n: number) => GridRow['values']
+  /** What an upload has left in a row. */
+  readonly texts?: (n: number) => Texts
   /** What writing takes is still on its way when the table is there. */
   readonly kitLater?: true
   /** How long the first list is by now. */
@@ -208,7 +210,11 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   const CAN = { delete: options.canDelete ?? true, assign: true, writable: fields }
   const { trees: server, numbers } = options.kept ?? noTrees()
   const at = (n: number): GridRow => {
-    const kept = server.get(n) ?? tree(n, values(n))
+    const texts = options.texts?.(n)
+    const kept = server.get(n) ?? {
+      ...tree(n, values(n)),
+      ...(texts === undefined ? {} : { texts }),
+    }
     server.set(n, kept)
     return { ...kept, can: { ...CAN, writable: writable?.(n) ?? CAN.writable } }
   }

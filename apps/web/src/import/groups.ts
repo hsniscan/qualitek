@@ -75,8 +75,15 @@ export function groupOf(answer: RowAnswer, owner: string | undefined): Group {
   }
 }
 
+/**
+ * Never ticked along with others: this upload wrote it and somebody changed it since, or numbers that stand there as a
+ * text would be gone with it. The person agrees to each by itself.
+ */
+export const isAlone = ({ changedSince, drops }: ChangedCell): boolean =>
+  changedSince || drops !== undefined
+
 export const canBeTicked = (group: Group): boolean =>
   group !== 'same' && group !== 'repeated' && group !== 'refused'
 
 export const isTickedAtFirst = (group: Group, cell?: ChangedCell): boolean =>
-  (group === 'new' || group === 'differs') && cell?.changedSince !== true
+  (group === 'new' || group === 'differs') && (cell === undefined || !isAlone(cell))

@@ -356,7 +356,7 @@ export function textToKeep(raw: string): string | null
 
 - **Soru:** `POST /projects/:projectId/records/:type/texts/bind/check`, `{ path, text, party, target? }`. `path`, `text` ve `party` (kimlik ya da `null`) listedeki grubundur; `target` adayların yerine kişinin aradığı kayıttır. Cevap `{ candidates, more, describe?, seen, total, items, stamp }`:
   - `candidates`: `{ id, version, label, party: { id, name } | null, otherParty: boolean, values? }[]`, en çok 20; kaynağın firmasınınki önde, sonra numara sırası. `otherParty`: iki firma farklıdır ve kişi ikisini de görür. `more`: gerisi var. `values` ve `describe`, `options` cevabındaki gibidir.
-  - Yersiz çoklu bağda çok numaralı metin iki rotada da 409 `names_several` alır; alanı göremeyene `unknown_field` (8-7d).
+  - Yersiz çoklu bağda çok numaralı metin iki rotada da 409 `names_several` alır (`/ + &` ile ayrılan, en az iki parçası kişinin gördüğü kayda uyuyorsa); alanı göremeyene `unknown_field` (8-7d).
   - `seen`: metni gördüğü kayıt sayısı; `total`: alanına yazabildiği; `items`: onların `{ id, version }` listesi, en çok 10.000.
 - **Yazma:** `POST /projects/:projectId/records/:type/texts/bind`, `{ requestId, person, path, text, party, name?, target: { id, version }, items: { id, version }[] }`, `items` 1 ile 1.000 arası. Bütün parçalar aynı `requestId` ile gider ve tek `bulk_edit` işlemidir. Yerli bağda (`welders[0]`) `name`, yerin gösterilen adıdır ve zorunludur; yersizde gönderilmez. Cevap `{ operationId, written, skipped: { id, code, fields }[], replayed?: true }`; `written` bu parçanındır, yinelenen parçada da.
 - **Satır kodları:** olağan yazmanınkiler (`doubt_gone` dışında) ve `text_changed`: orada onaylanan metin yok ya da kayıt başka firmanın.

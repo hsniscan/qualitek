@@ -1,5 +1,11 @@
 import type { ApiResult } from '../../api/contract.ts'
-import type { RecordsClient, RevertedOperation, WroteRecord } from '../../api/records-client.ts'
+import type {
+  RecordsClient,
+  ResolveAsked,
+  ResolvedCells,
+  RevertedOperation,
+  WroteRecord,
+} from '../../api/records-client.ts'
 import { approvalAnswered, approvalAsked, judgedNow, type Asked } from './approval.ts'
 import {
   foundDeleted,
@@ -59,6 +65,7 @@ import {
   decide,
   isOnItsWay,
   isTold,
+  isUnderText,
   opened,
   opening,
   plainIn,
@@ -218,6 +225,12 @@ export interface WriteStore {
   readonly accept: (record: string) => void
   /** Leaves a new row with all that was typed into it. */
   readonly discard: (record: string) => void
+
+  /** Whom these texts mean in a field of the table, before anything is written; null: nobody can say. */
+  readonly whom: (
+    view: WriteView,
+    asked: Pick<ResolveAsked, 'field' | 'resolve'>,
+  ) => Promise<ResolvedCells | null>
 
   readonly retry: (id: string) => void
   /** Mine is to be written over theirs; or the company, though others will see the record then. */
@@ -669,15 +682,19 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     if (one.kind === 'create') return toBeSent(state.queue, one)
     const all = withEmptied(one, (spot) => (row === null ? '' : plainIn(row, spot)))
     return all.map((cell) => {
-      const { spot, value, links = [], isChange = false } = cell
+      const { spot, value, links = [], isChange = false, drops } = cell
+      const agreed = drops === undefined ? {} : { drops }
       if (spot.many !== true || spot.link !== true || value === undefined) return cell
       const isKnown = row !== null && isTold(row, [cell])
       if (isChange) {
         // Not known: the server refuses it and says what stands there (`decide`).
         const now = isKnown ? linksAt(row.values, spot) : []
-        return { ...cell, edit: ownLinkEdit(value, links, now) }
+        return { ...cell, edit: { ...ownLinkEdit(value, links, now), ...agreed } }
       }
-      return { ...cell, edit: linkEdit(value, isKnown ? linksAt(row.values, spot) : links) }
+      const edit = linkEdit(value, isKnown ? linksAt(row.values, spot) : links)
+      // Nothing to add and nothing to take out says nothing of the text there: that it goes is said of the whole.
+      const isEmptied = value === null && edit.remove.length === 0 && isUnderText(row, spot)
+      return isEmptied ? cell : { ...cell, edit: { ...edit, ...agreed } }
     })
   }
 
@@ -915,6 +932,11 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
         .map(({ record }) => record)
         // Undone, or deleted by somebody else since: it is not missing any more.
         .filter((record) => !state.deleted.has(record)),
+    whom: ({ type }, asked) =>
+      client.resolve(project, type, { ...asked, person }).then(
+        (found) => (found.ok ? found.data : null),
+        () => null,
+      ),
     open: untilEnd((at) => {
       const row = lookAt(at)
       change({ ...state, queue: opened(state.queue, typedAt(at), row, fresh()) })

@@ -35,3 +35,11 @@ export function namesSeveral(text: string): boolean {
   const parts = listedParts(text)
   return parts.length > 1 || parts.some(joinsSeveral)
 }
+
+/**
+ * Whether a text may say more than one number, also by signs at which no cell is taken apart ("T-1 T-2", "T-1 | T-2"):
+ * before a link takes its place it is asked whether the text is the number of what is linked (text-left.ts). Wider than
+ * `namesSeveral`: one question too many is better than a number that is gone unasked.
+ */
+export const maySayMore = (text: string): boolean =>
+  text.split(/[\s;,/+&|()]+/u).filter((part) => /[\p{L}\p{N}]/u.test(part)).length > 1

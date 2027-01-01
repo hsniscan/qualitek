@@ -24,7 +24,7 @@ import { EditPlace } from '../EditPlace.tsx'
 import { givesOf } from '../given.ts'
 import { cellsText, type CellsMessageKey } from '../messages-cells.ts'
 import { openText } from '../messages-open.ts'
-import { useCellEdit, type Box } from '../use-cell-edit.ts'
+import { useCellEdit, type Box, type CellEdit } from '../use-cell-edit.ts'
 import { useFrame } from '../use-frame.ts'
 import { OptionLine } from './OptionLine.tsx'
 import { useCellList, type CellList } from './use-cell-list.ts'
@@ -175,6 +175,7 @@ export function NameEditor(props: CellEditorProps): ReactElement {
         how: [cellsText(locale, keys), cellsText(locale, touch)],
         body: (
           <>
+            {edit.red === undefined ? null : <RedNote red={edit.red} locale={locale} />}
             <ul
               id={listId}
               role="listbox"
@@ -263,6 +264,29 @@ export function NameEditor(props: CellEditorProps): ReactElement {
         onBlur={edit.onBlur}
       />
     </EditPlace>
+  )
+}
+
+/** What the red text of the cell names besides, and is not chosen. */
+function RedNote({
+  red: { missing, several },
+  locale,
+}: {
+  readonly red: NonNullable<CellEdit['red']>
+  readonly locale: CellEditorProps['context']['locale']
+}): ReactElement {
+  const said = (
+    key: 'red_missing' | 'red_several',
+    parts: readonly string[],
+  ): ReactElement | null =>
+    parts.length === 0 ? null : (
+      <p className="cell-list-none">{cellsText(locale, key, { parts: parts.join(', ') })}</p>
+    )
+  return (
+    <div role="status">
+      {said('red_missing', missing)}
+      {said('red_several', several)}
+    </div>
   )
 }
 

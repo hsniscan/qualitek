@@ -14,6 +14,8 @@ export const recordFieldErrorSchema = z.object({
   /** Of a link or a row that is written for the first time: which one in its list, from 0. */
   index: z.optional(z.number()),
   code: z.string(),
+  /** text_left: what the text that stands there names besides, and would be gone. */
+  left: z.optional(z.array(z.string())),
 })
 export type RecordFieldError = z.infer<typeof recordFieldErrorSchema>
 

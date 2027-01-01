@@ -10,14 +10,14 @@ import {
 import { isCardKey } from '../keys.ts'
 import { wayOf, type EditWay, type Typing } from '../typing.ts'
 import type { CellEditorProps, EditStart } from '../writing.ts'
-import type { ChosenName } from './cell-names.ts'
+import { SEVERAL, type ChosenName } from './cell-names.ts'
 import { cellWrites, type Draft } from './cell-writes.ts'
 import { editText } from './edit-text.ts'
 import type { CellValue } from './read-cell.ts'
 
 export type Box = HTMLInputElement | HTMLTextAreaElement
 
-export interface CellEdit extends Pick<Draft, 'text' | 'isTouched' | 'picked'> {
+export interface CellEdit extends Pick<Draft, 'text' | 'isTouched' | 'picked' | 'red'> {
   /** As in Draft; undefined: nothing was changed in the list yet. */
   readonly links: Draft['change']
   readonly change: (text: string, more?: Pick<Draft, 'picked' | 'change'>) => void
@@ -40,6 +40,8 @@ const ARROWS: Readonly<Partial<Record<string, EditWay>>> = {
   ArrowRight: 'right',
 }
 
+const isHere = (way: EditWay | null): boolean => way === null || way === 'below' || way === 'above'
+
 /** `stands`: what is in the cell. Changed, what was typed before the box was there comes after it. */
 function draftFrom({ typed, mode }: EditStart, stands: string): Draft {
   const text = typed === null ? stands : mode === 'fix' ? `${stands}${typed}` : typed
@@ -56,13 +58,14 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
   const [draft, setDraft] = useState(
     () => writes.draftOf(start) ?? draftFrom(start, writes.textOf(record, column)),
   )
-  const { isTouched, mode, picked, change: links } = draft
+  const { isTouched, mode, picked, change: links, red } = draft
   // Of a new row something may come into the cell while it is open, as from the drawing: it is saved with that, and so
   // the box shows it for as long as nothing is typed there.
   const text =
     record.isNew === 'draft' && !isTouched && picked === undefined
       ? writes.textOf(record, column)
       : draft.text
+  const hasChosen = (red?.found.length ?? 0) > 0
   const isDone = useRef(false)
 
   const put = (next: Partial<Draft>): void => {
@@ -80,9 +83,12 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
   ): void => {
     if (isDone.current) return
     isDone.current = true
-    if (isTouched || chosen !== undefined) {
+    // What was found in the red text is chosen already: whoever opened the cell themselves and presses Enter or "Save"
+    // wants that. Not where the last Enter led to, nor by going elsewhere.
+    const isAgreed = isByKey && mode === 'fix' && hasChosen && text !== '' && isHere(way)
+    if (isTouched || chosen !== undefined || isAgreed) {
       writes.commit(record, column, {
-        ...{ text, isByKey },
+        ...{ text, isByKey, isEmptied: hasChosen && text.trim() === '' },
         ...(chosen === undefined ? {} : { chosen }),
         ...(picked === undefined ? {} : { picked }),
         ...(links === undefined ? {} : { change: links }),
@@ -130,6 +136,25 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
   }
   const first = useRef(begin)
   useLayoutEffect(() => first.current(), [])
+
+  const readRed = (): void => {
+    if (red !== undefined) return
+    void writes.redPartsOf(record, column).then((found) => {
+      const now = writes.draftOf(start)
+      if (found === null || now === null || isDone.current) return
+      // Who types already writes over the text: what of it would be gone is asked when that is saved.
+      if (now.isTouched) put({ red: { ...found, found: [] } })
+      else
+        put({
+          ...{ red: found, picked: found.found },
+          text: found.found.map(({ name }) => name).join(SEVERAL),
+        })
+    })
+  }
+  const firstRed = useRef(readRed)
+  useLayoutEffect(() => {
+    firstRed.current()
+  }, [])
 
   const shown = useRef(text)
   useLayoutEffect(() => {
@@ -204,6 +229,7 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
   return {
     ...{ text, isTouched, links, change, end, cancel, onKeyDown, onPasteOne, onBlur },
     ...(picked === undefined ? {} : { picked }),
+    ...(red === undefined ? {} : { red }),
     save: () => {
       finish(null, true)
     },

@@ -3,7 +3,7 @@ import type { CellCode, CellRule } from '../grid/write/cell-rule.ts'
 import type { PastedColumn, ColumnReading, Choices, PasteContext } from '../grid/paste/column.ts'
 import { isPercentage, mayBeShare } from '../grid/paste/number-doubt.ts'
 import { readPasted, type PasteCode, type PastedCell } from '../grid/paste/read-block.ts'
-import { readCell, withoutGuess } from '../grid/write/read-cell.ts'
+import { readCell, visible, withoutGuess } from '../grid/write/read-cell.ts'
 import type { CellValue } from './read/contract.ts'
 
 // A cell of the file as the field takes it (decision 0034 §3, §8). A text is read as a pasted one is (decision 0027);
@@ -107,6 +107,11 @@ export function readFileCell(
     // A field of days keeps no hour.
     if ('date' in value && rule.type === 'date')
       return readPasted(value.date.slice(0, 10), column, reading, choices, context)
+  }
+  // The lines of a cell that names several links are told apart by the server (cell-parts.ts).
+  if (rule.type === 'link' && rule.many === true && typeof value === 'string') {
+    const text = visible(value)
+    if (text.includes('\n')) return { kind: 'lookup', text }
   }
   const number = isNumeric(rule) ? numberIn(value) : null
   if (number === null)

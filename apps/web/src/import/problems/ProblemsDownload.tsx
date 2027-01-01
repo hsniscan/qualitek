@@ -45,7 +45,7 @@ export function ProblemsDownload(props: ListProps): ReactElement | null {
     }
   }
   return (
-    <div>
+    <div className="import-problems">
       <button
         type="button"
         className="button-secondary"

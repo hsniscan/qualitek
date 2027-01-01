@@ -8,7 +8,7 @@ import { isObject } from '@qualitek/definition/json'
 import type { ScopedDb } from '@qualitek/db/query'
 import { checkCreate } from '../../access/create.ts'
 import type { RecordGrant } from '../../access/grant.ts'
-import { namesSeveral } from '../model/cell-parts.ts'
+import { maySayMore } from '../model/cell-parts.ts'
 import { checkWrite } from '../model/check.ts'
 import { clockAt } from '../model/clock.ts'
 import type { Clock } from '../model/clock.ts'
@@ -408,7 +408,7 @@ async function leftBehind(
     const texts = textsOf(standing.get(id)?.data ?? {})
     return [...row.lists].flatMap(([path, to]) => {
       const [field, text] = [model.fields.get(path), texts[path]]
-      return isOpenList(field) && text !== undefined && namesSeveral(text)
+      return isOpenList(field) && text !== undefined && maySayMore(text)
         ? [{ row, field, text, to }]
         : []
     })

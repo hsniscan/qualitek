@@ -14,7 +14,7 @@ import {
 } from './known-rows.ts'
 import { isDraft } from './drafts.ts'
 import { cameApart } from './gone-cells.ts'
-import { clashed, confirmed, failed, gone, isUnsure, listed } from './pending-fate.ts'
+import { askedOfText, clashed, confirmed, failed, gone, isUnsure, listed } from './pending-fate.ts'
 import {
   isOnItsWay,
   plainIn,
@@ -358,7 +358,11 @@ export function answered(
       return { ...heard(state), queue }
     }
     case 'refused': {
-      const { trouble } = fate
+      const trouble = askedOfText(
+        one,
+        fate.trouble,
+        knownIn(state.rows, one.record, one.view) ?? null,
+      )
       const known = {
         names: state.names,
         typeOf: (view: string) => state.views.get(view)?.type,

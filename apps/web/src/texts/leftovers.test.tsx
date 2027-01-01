@@ -177,3 +177,36 @@ it('is a part of the question that is kept with the page', () => {
   expect(usableLeft(left, [{ path: 'note' }])).toEqual({ kind: 'text', path: null })
   expect(sumOf({ groups: [], more: false, doubtful: null })).toBeNull()
 })
+
+it('offers to link a text of one number, and says what to do with one of several (8-7d)', () => {
+  const list = { path: 'papers', type: 'link', name: {}, label: {} }
+  const write = { field: 'papers', required: false, link: true, many: true }
+  const view = { columns: [{ ...list, write }], filters: [] } as never
+  const groups = [
+    group('undefined', 'papers', 'P-1/2026', 1),
+    group('undefined', 'papers', 'P-1, P-9', 2),
+  ]
+  const nothing = (): void => undefined
+  const place = document.createElement('div')
+  document.body.append(place)
+  const root = createRoot(place)
+  act(() => {
+    root.render(
+      <LeftPanel
+        {...{ t: translator('tr'), locale: 'tr', view, hasFailed: false, onRetry: nothing }}
+        left={{ groups, more: false, doubtful: 0 } as never}
+        binding={{ of: () => nothing, hasFailed: false }}
+        {...{ onShow: nothing, onShowDoubtful: nothing, onClose: nothing }}
+      />,
+    )
+  })
+  const [, one, several] = [...document.querySelectorAll('.texts-table tr')]
+  expect(one?.textContent).toContain('Bağla')
+  expect(one?.textContent).not.toContain('birden çok numara')
+  expect(several?.textContent).toContain('Hücrede birden çok numara var; tabloda açıp tamamlayın')
+  expect(several?.textContent).not.toContain('Bağla')
+  act(() => {
+    root.unmount()
+  })
+  place.remove()
+})
