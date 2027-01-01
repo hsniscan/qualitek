@@ -1,4 +1,4 @@
-// Companies an upload opens and what becomes of them when it is undone (0046, decision 0034 §4, X26): who
+// Companies an upload opens and what becomes of them when it is undone (0046, 0047, decision 0034 §4, X26): who
 // may open one, what keeps one open, place by place, and that a closed one is offered to nobody and opened
 // again by its name. Every value is made up (rule 9). That a record meets a party being closed is tested in
 // the engine (import-parties.db.test.ts), the removal of the ring in project-purge.test.ts.
@@ -226,13 +226,14 @@ describe('what keeps a company open when its upload is undone', () => {
       fields: {
         firm: party,
         note: { type: 'text' },
+        crew: { type: 'link', to: 'sample_type', through: { of: party } },
         lines: { type: 'table', columns: { by: party } },
       },
       field_groups: { tests: { repeat_over: 'methods', fields: { lab: party } } },
       archived_fields: { former: { field: party } },
     })
     const run = await newRun()
-    const names = ['firm', 'lines', 'tests', 'former', 'note', 'gone', 'spare']
+    const names = ['firm', 'lines', 'tests', 'former', 'row', 'link', 'note', 'row out', 'gone']
     const ids = new Map<string, string>()
     for (const name of names) ids.set(name, String((await open(run, { name })).party_id))
     const put = async (data: Row, over: Row = {}): Promise<void> => {
@@ -243,12 +244,18 @@ describe('what keeps a company open when its upload is undone', () => {
     await put({ lines: [{ by: ids.get('lines') }], tests: { one: { lab: ids.get('tests') } } })
     // a text that happens to be an id is none, and a deleted record does not count
     await put({ note: ids.get('note') })
+    // as the writer stores them: the rows of a table and what a link carries stand beside the record
+    const rows = async (table: string, over: Row): Promise<unknown> =>
+      insertRow(owner, table, { ...(await buildRow(owner, table, t)), ...over })
+    await rows('record_row', { field: 'lines', data: { by: ids.get('row') } })
+    await rows('record_row', { field: 'lines', data: { by: ids.get('row out') }, ...gone() })
+    await rows('record_link', { field: 'crew', through: { of: ids.get('link') } })
     await put({ firm: ids.get('gone') }, gone())
     await isUndone(run)
     expect(await close(run)).toBe(0)
     const stay = []
     for (const [name, id] of ids) if (!(await isClosed(id))) stay.push(name)
-    expect(stay).toEqual(['firm', 'lines', 'tests', 'former'])
+    expect(stay).toEqual(['firm', 'lines', 'tests', 'former', 'row', 'link'])
   })
 
   it.each<[string, string, () => Row]>([
@@ -300,6 +307,7 @@ describe('what keeps a company open when its upload is undone', () => {
     const outside = [
       ['select app_import_parties_close($1, $2)', [randomUUID(), t.userId]],
       ['select app_parties_hold($1)', [[randomUUID()]]],
+      [`select app_parties_reopen($1, '{}', $2)`, [randomUUID(), t.userId]],
     ] as const
     for (const [sql, values] of outside) expect(await codeOf(app, sql, [...values])).toBe('QK018')
   })
@@ -320,6 +328,105 @@ describe('what keeps a company open when its upload is undone', () => {
       await writer.query('rollback')
       await app.query('commit')
     })
+    expect(await isClosed(id)).toBe(true)
+  })
+})
+
+/** What the writer leaves in its transaction when an operation has done this to a record; asked as the application. */
+interface Brought {
+  readonly kind?: string
+  readonly change?: Row
+  readonly record?: Row
+  /** Who asks; the operation is of the person of the project. */
+  readonly by?: string
+  /** The history is of an earlier transaction. */
+  readonly isOld?: boolean
+}
+describe('app_parties_reopen', () => {
+  const BACK: Row = { path: '@deleted', old_value: 'true', new_value: 'false' }
+
+  async function bring(id: string, asked: Brought = {}): Promise<boolean | undefined> {
+    const { kind = 'edit', change = BACK, record = {}, by = t.userId, isOld = false } = asked
+    const operation: Row = {
+      ...(await buildRow(owner, 'operation', t)),
+      kind,
+      reverts_operation_id: kind === 'revert' ? t.operationId : null,
+    }
+    const row: Row = { ...(await buildRow(owner, 'record', t)), party_id: id, ...record }
+    const history = {
+      ...(await buildRow(owner, 'record_change', t)),
+      ...{ operation_id: operation['id'], record_id: row['id'], ...change },
+      ...(isOld ? { created_at: new Date(Date.now() - 1000) } : {}),
+    }
+    await owner.query('begin')
+    try {
+      await insertRow(owner, 'operation', operation)
+      await insertRow(owner, 'record', row)
+      await insertRow(owner, 'record_change', history)
+      await owner.query(
+        `select set_config('app.account_id', $1, true), set_config('app.project_id', $2, true)`,
+        [t.accountId, t.projectId],
+      )
+      await owner.query('select app_parties_reopen($1, $2, $3)', [
+        ...[operation['id'], [row['id']], by],
+      ])
+      await owner.query('commit')
+    } catch (error) {
+      await owner.query('rollback')
+      throw error
+    }
+    return isClosed(id)
+  }
+
+  it('opens the company of a record that came back, and it is in its history', async () => {
+    const [id, other] = [await closedParty(), await closedParty({ name: 'Başka' })]
+    expect(await bring(id)).toBe(false)
+    expect(await partyOf(id)).toMatchObject({ kind: 'subcontractor', import_run_id: null })
+    const same = { name: 'Örnek Firma', kind: 'subcontractor' }
+    expect((await logOf(id)).at(-1)).toEqual({
+      ...{ action: 'party_reopened', before: same, after: same },
+    })
+    expect(await isClosed(other)).toBe(true)
+    // once is enough
+    const before = await logOf(id)
+    await bring(id)
+    expect(await logOf(id)).toEqual(before)
+  })
+
+  it('opens it for a value that an undoing brought back', async () => {
+    const change = { path: 'sample_field' }
+    expect(await bring(await closedParty(), { kind: 'revert', change })).toBe(false)
+  })
+
+  it.each<[string, () => Brought]>([
+    ['an edit that brought nothing back', () => ({ change: { path: 'sample_field' } })],
+    [
+      'a record that was thrown away',
+      () => ({ change: { ...BACK, old_value: 'false', new_value: 'true' } }),
+    ],
+    [
+      'one that is in the bin',
+      () => ({ record: { deleted_at: new Date(), deleted_by: t.userId } }),
+    ],
+    ['one that names another company', () => ({ record: { party_id: t.partyId } })],
+    ['what was done in another transaction', () => ({ isOld: true })],
+  ])('not for %s', async (_label, asked) => {
+    expect(await bring(await closedParty(), asked())).toBe(true)
+  })
+
+  it('not for the operation of somebody else or of another project', async () => {
+    const id = await closedParty()
+    await expect(bring(id, { by: String(t.spareUserIds[0]) })).rejects.toMatchObject({
+      code: INVALID_ARGUMENT,
+    })
+    const other = await seedTenant(owner)
+    await beginScope(app, t)
+    expect(
+      await codeOf(app, `select app_parties_reopen($1, '{}', $2)`, [
+        ...[other.operationId, other.userId],
+      ]),
+    ).toBe(INVALID_ARGUMENT)
+    await app.query('rollback')
     expect(await isClosed(id)).toBe(true)
   })
 })

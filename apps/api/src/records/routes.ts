@@ -157,19 +157,19 @@ export function recordRoutes(
     access: { kind: 'records', people: true },
     params: operationsParams,
     atOnce: reads,
-    handler: async ({ records, scope: { projectStatus }, params: { limit, ...asked } }) => {
-      // one more than is given says whether there are any
-      const found = await records.operations({ ...asked, limit: limit + 1 })
-      const page = found.slice(0, limit)
+    handler: async ({ records, scope: { projectStatus }, params }) => {
+      const page = await records.operations(params)
       const isOpen = projectStatus === 'active'
       return replyOk({
-        operations: page.map(({ startedAt, revertsId, canRevert, import: run, ...operation }) => ({
-          ...operation,
-          // nothing is written into a project that is put away
-          import: run && (isOpen ? run : { ...run, canResume: false, canUndo: false }),
-          ...{ at: startedAt.toISOString(), reverts: revertsId, canRevert: isOpen && canRevert },
-        })),
-        next: found.length > limit ? (page.at(-1)?.id ?? null) : null,
+        operations: page.operations.map(
+          ({ startedAt, revertsId, canRevert, import: run, ...operation }) => ({
+            ...operation,
+            // nothing is written into a project that is put away
+            import: run && (isOpen ? run : { ...run, canResume: false, canUndo: false }),
+            ...{ at: startedAt.toISOString(), reverts: revertsId, canRevert: isOpen && canRevert },
+          }),
+        ),
+        next: page.next,
       })
     },
   })

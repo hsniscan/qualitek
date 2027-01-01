@@ -37,6 +37,8 @@ function runCounts({ status, counts }: RecentRun, { t, locale }: Texts): readonl
   if (counts === null) return null
   const n = (value: number): string => value.toLocaleString(locale)
   const { planned, opened, changed, refused } = counts
+  // the list has it for the company it opened
+  if (opened + changed + refused === 0) return [t('operation_run_nothing')]
   if (status === 'writing' || status === 'stopped')
     return [t('operation_run_part', { n: n(opened + changed), m: n(planned) })]
   return [

@@ -119,6 +119,21 @@ async function insertChanges(
      where id = ${operationId}::uuid and project_id = ${at.projectId}::uuid`.execute(tx)
 }
 
+/**
+ * A company is not closed while a live record names it (0047_party_reopen.sql, which asks itself what this operation has
+ * brought back). Of every other write the companies were asked for before (factsFor).
+ */
+async function reopenParties(
+  tx: ScopedDb,
+  { userId }: RecordWriter,
+  { id, kind }: OpenedOperation,
+  { restored, updated }: Pick<PreparedRows['rows'], 'restored' | 'updated'>,
+): Promise<void> {
+  const back = [...restored, ...(kind === 'revert' ? updated : [])].map((row) => row.id)
+  if (back.length === 0) return
+  await sql`select app_parties_reopen(${id}::uuid, ${back}::uuid[], ${userId}::uuid)`.execute(tx)
+}
+
 /** The ids of what was written, in the order of the request. */
 export function writeRows(
   tx: ScopedDb,
@@ -180,6 +195,7 @@ export function writeRows(
       ...changesOfAssigned(assignments),
     ]
     await insertChanges(tx, writer, { id: operation.id, records: ids.length }, history)
+    await reopenParties(tx, writer, operation, { restored, updated })
     return ids
   })
 }

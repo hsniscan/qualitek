@@ -231,7 +231,8 @@ describe('the number of statements', () => {
         ([box], n) => changed('box', box, 2, { box_no: `N${String(n)}` }),
       ],
       ['deleted', 14, ([, part]) => erased('part', part, 2)],
-      ['brought back', 23, ([, part]) => restored('part', part)],
+      // one of them opens the parties that were closed (0047)
+      ['brought back', 24, ([, part]) => restored('part', part)],
     ]
     for (const [what, most, make] of each) {
       const few = await statements([make(one, MANY)])

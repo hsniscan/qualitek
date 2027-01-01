@@ -2,7 +2,7 @@
 // companies, and closed to every new record from then on while its name is still read. What keeps one open, place by
 // place, is tested where it is asked (db/tests/party-close.test.ts).
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { askRecord, compareRows, undoRun } from '../../src/index.ts'
 import type { PartUndone, Wrote } from '../../src/index.ts'
 import { writeOptions } from '../../src/records/read/write-options.ts'
@@ -14,7 +14,15 @@ import { writeRows } from '../../src/records/write/write-rows.ts'
 import { PARTS } from './compare-world.ts'
 import { fresh, next, openImportDatabase, uploadsOf } from './import-world.ts'
 import type { Uploads } from './import-world.ts'
-import { opening, refusalsOf, restored } from './write-world.ts'
+import {
+  changed,
+  erased,
+  opening,
+  refusalsOf,
+  restored,
+  undoing,
+  writtenOf,
+} from './write-world.ts'
 import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
 
 let db: WriteDatabase
@@ -158,13 +166,6 @@ it('is closed to every new value and offered nowhere, and its name is read where
     response: { refused: [{ fields: [{ code: 'party_unknown' }] }] },
   })
 
-  // one from the bin comes back with it, and may be worked on as before
-  const back = await db.write(at, boss, opening([restored('crate', row.id)]))
-  expect(refusalsOf(back)).toEqual([])
-  const now = (await up.crates()).find((one) => one.id === row.id)
-  expect(now).toMatchObject({ deleted: false, data: { owner: id } })
-  expect(refusalsOf(await up.edit(boss, row.id, { note: 'n' }))).toEqual([])
-
   const offered = (ids?: readonly string[]): Promise<readonly string[]> =>
     db.write(at, boss, async (tx, writer) => {
       const grant = askRecord(writer.access, 'crate', 'read')
@@ -176,6 +177,109 @@ it('is closed to every new value and offered nowhere, and its name is read where
     })
   expect((await offered()).toSorted()).toEqual(['th|em', 'us'])
   expect(await offered([id])).toEqual(['New'])
+})
+
+/** Opens a crate of a new company with an upload and undoes that: the crate is in the bin, the company closed. */
+async function undoneUpload(): Promise<{ readonly id: string; readonly crate: string }> {
+  const run = await up.open(boss)
+  const id = await company(boss, run)
+  const row = fresh(1, { owner: id })
+  await up.send(boss, run, 1, [row], { last: true })
+  await up.undoAll(boss, run)
+  expect(await isClosed(id)).toBe(true)
+  return { id, crate: row.id }
+}
+const crateOf = async (id: string): Promise<unknown> =>
+  (await up.crates()).find((one) => one.id === id)
+
+describe('is opened again with what names it (answer of 1 January 2027)', () => {
+  it('by a record from the bin, whoever brings it back, and by nothing else they write', async () => {
+    const { id, crate: back } = await undoneUpload()
+    // may delete, and not manage companies
+    const who = await db.person(at, ['loader'])
+    expect(refusalsOf(await db.write(at, who, opening([crate('X-1', at.us)])))).toEqual([])
+    expect(await isClosed(id)).toBe(true)
+    expect(refusalsOf(await db.write(at, who, opening([restored('crate', back)])))).toEqual([])
+    expect(await crateOf(back)).toMatchObject({ deleted: false, data: { owner: id } })
+    expect(await isClosed(id)).toBe(false)
+    expect(refusalsOf(await db.write(at, who, opening([crate('X-2', id)])))).toEqual([])
+  })
+
+  it('by undoing that the record was deleted, and by undoing that its company was changed', async () => {
+    for (const change of ['deleted', 'owner'] as const) {
+      const run = await up.open(boss)
+      const id = await company(boss, run, change)
+      const mine = crate(`Y-${change}`, id)
+      await db.write(at, boss, opening([mine]))
+      const gone =
+        change === 'deleted'
+          ? erased('crate', mine.id, 1)
+          : changed('crate', mine.id, 1, { owner: at.us })
+      const { operationId } = writtenOf(await db.write(at, boss, opening([gone])))
+      await up.undo(boss, run, 0)
+      expect([change, await isClosed(id)]).toEqual([change, true])
+      const undone = await db.write(at, boss, undoing(operationId))
+      expect(undone).toMatchObject({ outcome: 'reverted', records: 1, skipped: [] })
+      expect(await crateOf(mine.id)).toMatchObject({ deleted: false, data: { owner: id } })
+      expect([change, await isClosed(id)]).toEqual([change, false])
+    }
+  })
+
+  it('by undoing an upload that had put another company in its place', async () => {
+    const first = await up.open(boss)
+    const id = await company(boss, first)
+    const mine = crate('Z-1', id)
+    await db.write(at, boss, opening([mine]))
+    const second = await up.open(boss)
+    await up.send(boss, second, 1, [next(mine.id, 1, { owner: at.us })], { last: true })
+    await up.undo(boss, first, 0)
+    expect(await isClosed(id)).toBe(true)
+    await up.undoAll(boss, second)
+    expect(await isClosed(id)).toBe(false)
+  })
+
+  it('also when it is just being closed: the record comes back after that and finds it closed', async () => {
+    const run = await up.open(boss)
+    const id = await company(boss, run)
+    const mine = crate('V-1', id)
+    await db.write(at, boss, opening([mine]))
+    await db.write(at, boss, opening([erased('crate', mine.id, 1)]))
+    const [closed, gate] = [signal(), signal()]
+    const undone = db.write(at, boss, async (tx, writer) => {
+      const answer = await undoRun(tx, writer, { id: run, person: boss.userId, part: 0 })
+      closed.give()
+      await gate.given
+      return answer
+    })
+    await closed.given
+    const other = await db.person(at, ['loader'])
+    const back = db.write(at, other, opening([restored('crate', mine.id)]), {
+      onRestart: gate.give,
+    })
+    expect(await undone).toMatchObject({ outcome: 'undone' })
+    expect(refusalsOf(await back)).toEqual([])
+    expect(await isClosed(id)).toBe(false)
+  })
+
+  it('also when it is to be closed meanwhile: who closes it waits and sees the record', async () => {
+    const run = await up.open(boss)
+    const id = await company(boss, run)
+    const mine = crate('V-2', id)
+    await db.write(at, boss, opening([mine]))
+    await db.write(at, boss, opening([erased('crate', mine.id, 1)]))
+    const other = await db.person(at, ['loader'])
+    const writing = held(other, [restored('crate', mine.id)])
+    await writing.there
+    const undone = db.write(
+      at,
+      boss,
+      (tx, writer) => undoRun(tx, writer, { id: run, person: boss.userId, part: 0 }),
+      { onRestart: writing.go },
+    )
+    expect(refusalsOf(await writing.result)).toEqual([])
+    expect(await undone).toMatchObject({ response: { run: { status: 'undone' } } })
+    expect(await isClosed(id)).toBe(false)
+  })
 })
 
 it('gives no work back to it', async () => {

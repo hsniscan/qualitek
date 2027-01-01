@@ -263,7 +263,6 @@
 | Yükleme: isometric'siz yükleme yeni pencerede sürdürülünce, isometric'i yüklemenin kendisi açmış olsa da "bağlansın mı?" sorulur; "Hayır" kalan satırları yazmaz | 8-4c denetimi, 1 Ocak 2027 (karar 0034 §4) |
 | Yükleme: tek hatta 3.000 kaynak varken "zaten var" araması sunucuda 54 sn sürüyor (60 hat x 50 kaynakta 6,8 sn) | 8-4c denetimi, 1 Ocak 2027 (8-1c kodu) |
 | Yükleme: firma ve bölme olan 3.000 satırlık dosyanın karşılaştırması birkaç kez yinelenir; toplam süre gerçek tarayıcıda ölçülmedi | 8-4c denetimi, 1 Ocak 2027 |
-| Yükleme: firma açılmışken ilk parça ağ hatasıyla düşer ve pencere kapatılırsa firma açık kalır, yükleme "Son işlemler"de görünmez (sekme kapanırken uyarı çıkar) | 8-4c düzeltmesi, 1 Ocak 2027: koddan okundu, denenmedi |
 | "Zaten var" sorusu ekrandayken yalnız hattı değişen kaydın cevabı geri alınmaz; fark listede görünür | 8-4c yeniden denetimi, 1 Ocak 2027 (karar 0034 §4) |
 | "Zaten var": geri dönüp yeniden karşılaştırınca ya da sürdürünce adayı kalmayan satır uyarısız ve işaretsiz "yeni" olur; "aynı" çıkan satırda da "yeniden cevaplayın" yazar | 8-4c yeniden denetimi, 1 Ocak 2027 |
 | Yüklemede birden çok seçenek alan sütunun (welding process) uymayan yazımı sorulmaz, kırmızı kalır: "GTAW+SMAW" tek bir seçeneğe karşılık gelmez, parçalarıyla sorulması gerekir | Yazım sorusu, 1 Ocak 2027 (karar 0034 §6) |

@@ -181,6 +181,7 @@ const NOT_ITS_PLACE: Readonly<Record<string, string>> = {
   app_place_is_written: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_import_parties_close: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_parties_hold: 'Runs inside the scope of a project; no scope opens (tested below).',
+  app_parties_reopen: 'Runs inside the scope of a project; no scope opens (tested below).',
   app_project_person_names: 'Runs inside the scope of a project; no scope opens (tested below).',
 }
 

@@ -200,6 +200,10 @@ export const APP_OBJECT_ALLOWLIST: Readonly<Record<string, string>> = {
   'app_parties_hold(p_party_ids uuid[])':
     'Kapsamdaki projenin taraflarını işlem bitene kadar kapanmaya karşı tutar, hiçbir şey söylemez ' +
     've yazmaz; kapsam ayarı yoksa hata verir (karar 0034 §4).',
+  'app_parties_reopen(p_operation_id uuid, p_record_ids uuid[], p_user_id uuid)':
+    'Kapanmış tarafı, onu gösteren kayıt geri geldiği işlemde yeniden açar: kaydı bu kişinin bu ' +
+    'işlemle geri getirdiğini kendisi doğrular, başka tarafı açmaz; kapsam ayarı yoksa hata verir ' +
+    '(karar 0034 §4).',
   'app_project_lock_key(p_project_id uuid)':
     'Projenin sıra kilidinin anahtarı: kayıt yazan kapsam kilidi kendisi ister, anahtar tek yerde ' +
     'hesaplanır; SECURITY DEFINER değil, tablo okumaz, kilit almaz, proje var mı söylemez ' +

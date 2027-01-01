@@ -311,6 +311,25 @@ export const LOCK_PATHS: Readonly<Record<string, LockPath>> = {
     project: 'share',
     turn: 'shared',
   },
+  // Which party is opened is tested in party-close.test.ts.
+  'the parties of records that came back are opened': {
+    scope: 'record',
+    functions: ['app_parties_reopen'],
+    act: async (c, { at }) => {
+      const id = randomUUID()
+      await c.query(
+        `insert into operation (id, account_id, project_id, kind, actor_id, created_by)
+         values ($1, $2, $3, 'edit', $4, $4)`,
+        [id, at.accountId, at.projectId, at.boss.id],
+      )
+      await c.query(`select app_parties_reopen($1, '{}', $2)`, [id, at.boss.id])
+      return 'asked'
+    },
+    outcome: 'asked',
+    account: 'none',
+    project: 'share',
+    turn: 'shared',
+  },
   'a party is changed': people('app_party_update', 'updated', (c, { at, party }) =>
     partyUpdate(c, at.boss.token, at.projectId, {
       id: party,

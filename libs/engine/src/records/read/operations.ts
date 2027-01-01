@@ -1,5 +1,6 @@
 /** The list of operations with the names of who did them, and of an import how far it is (decisions 0019 §8, 0034). */
 import type { ScopedDb } from '@qualitek/db/query'
+import { actorFor } from '../../access/actor.ts'
 import { listOperations } from '../../access/operation-list.ts'
 import type { ListedOperation, OperationPage } from '../../access/operation-list.ts'
 import { tellActors } from '../../access/people-of-records.ts'
@@ -7,7 +8,7 @@ import { Told } from '../../access/told.ts'
 import type { ToldValue } from '../../access/told.ts'
 import type { Access, PeopleLevel } from '../../access/types.ts'
 import type { ImportRunView } from '../import/contract.ts'
-import { importRunsOf } from '../import/run.ts'
+import { importRunsOf, untoldRuns } from '../import/run.ts'
 import type { RecordReader } from './load.ts'
 
 /** What the row of an import says of its upload. */
@@ -52,6 +53,63 @@ function toldRun(access: Access, run: ImportRunView): ToldRun {
     type: access.record(run.type, 'read') === null ? null : run.type,
     counts: countsOf(run),
   }
+}
+
+/** As the list has it. Without an operation the id is that of the upload, which no page goes on after. */
+async function tellOwnRuns(
+  tx: ScopedDb,
+  { access, userId, at }: RecordReader,
+  people: PeopleLevel,
+  page: Parameters<typeof untoldRuns>[2],
+): Promise<readonly ToldOperation[]> {
+  const runs = await untoldRuns(tx, { access, userId, at }, page)
+  if (runs.length === 0) return []
+  const actorOf = actorFor({ access, userId, seesPeople: people !== null })
+  const actors = runs.map(({ by, partyId }) => actorOf({ userId: by, partyId }))
+  const tell = await tellActors(tx, actors)
+  return runs.map(({ view, operationId, startedAt }, i) => {
+    const actor = actors[i]
+    return {
+      ...{
+        id: operationId ?? view.id,
+        kind: 'import',
+        startedAt,
+        revertsId: null,
+        state: 'not_revertible',
+      },
+      ...{ detail: null, records: 0, canRevert: false, import: toldRun(access, view) },
+      actor: actor === undefined ? null : Told.valueOf(tell(actor)),
+    }
+  })
+}
+
+export interface ToldPage {
+  /** At most `limit` operations, and between them the uploads of the person these do not tell of. */
+  readonly operations: readonly ToldOperation[]
+  /** `before` of the next page; null: this is the last one. */
+  readonly next: string | null
+}
+
+/** One page; whoever uploads finds all of theirs on it, an upload that wrote nothing where it began. */
+export async function tellOperationPage(
+  tx: ScopedDb,
+  reader: RecordReader,
+  people: PeopleLevel,
+  { limit, ...asked }: OperationPage,
+): Promise<ToldPage> {
+  // one more than is given says whether there are any
+  const found = await tellOperations(tx, reader, people, { ...asked, limit: limit + 1 })
+  const page = found.slice(0, limit)
+  const next = found.length > limit ? (page.at(-1)?.id ?? null) : null
+  if (asked.bulk !== true) return { operations: page, next }
+  const told = page.map(({ id }) => id)
+  const around = { before: asked.before ?? null, after: next, told }
+  const operations = [...page]
+  for (const run of await tellOwnRuns(tx, reader, people, around)) {
+    const at = operations.findIndex(({ startedAt }) => startedAt <= run.startedAt)
+    operations.splice(at === -1 ? operations.length : at, 0, run)
+  }
+  return { operations, next }
 }
 
 export async function tellOperations(

@@ -219,7 +219,7 @@ describe('catalog (group 7)', () => {
     }
   })
 
-  it('the application can execute exactly the six auth functions, these six, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023, the three of 0026, the two of 0029, the two of 0031, the one of 0038, the one of 0040, the one of 0041, the six of 0042, the two of 0043, the three of 0046 and the label rule', async () => {
+  it('the application can execute exactly the six auth functions, these six, the three of 0009, the one of 0018, the three of 0012, the four of 0014, the three of 0020, the one of 0023, the three of 0026, the two of 0029, the two of 0031, the one of 0038, the one of 0040, the one of 0041, the six of 0042, the two of 0043, the three of 0046, the one of 0047 and the label rule', async () => {
     const r = await owner.query<{ name: string }>(
       `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as name
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace

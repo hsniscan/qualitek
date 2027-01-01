@@ -178,6 +178,52 @@ export const importRunsOf: ImportRunsOf = async (tx, reader, operationIds) => {
   )
 }
 
+/** An upload of the person that no operation they are told of speaks for. */
+export interface UntoldRun {
+  /** Null: it has written nothing. */
+  readonly operationId: string | null
+  readonly view: ImportRunView
+  readonly startedAt: Date
+  readonly by: string
+  readonly partyId: string | null
+}
+
+/** A page of operations: between two of them, which tell the time by their ids, and the ones it has. */
+export interface PageOfOperations {
+  readonly before: string | null
+  readonly after: string | null
+  readonly told: readonly string[]
+}
+
+/**
+ * Whoever uploads is told of every upload of theirs, as `seesRun` says, but of one that has neither written anything nor
+ * opened a company. The list of operations leaves out one that wrote nothing, and one whose records are all in the bin.
+ */
+export async function untoldRuns(
+  tx: ScopedDb,
+  reader: Pick<RecordReader, 'access' | 'userId' | 'at'>,
+  { before, after, told }: PageOfOperations,
+): Promise<readonly UntoldRun[]> {
+  const { at, userId } = reader
+  const { rows } = await sql<StoredRun & { startedAt: Date }>`
+    select ${COLUMNS}, coalesce(o.started_at, i.created_at) as "startedAt"
+      from import_run i left join operation o on o.id = i.operation_id and ${inProject('o', at)}
+     where ${inProject('i', at)} and i.created_by = ${userId}::uuid
+       and case when i.operation_id is null
+                then i.id in (select p.import_run_id from party p
+                               where ${inProject('p', at)} and p.import_run_id is not null)
+                     and (${before}::uuid is null or i.created_at < uuid_extract_timestamp(${before}::uuid))
+                     and (${after}::uuid is null or i.created_at >= uuid_extract_timestamp(${after}::uuid))
+                else i.operation_id <> all (${told}::uuid[])
+                     and (${before}::uuid is null or i.operation_id < ${before}::uuid)
+                     and (${after}::uuid is null or i.operation_id > ${after}::uuid) end
+     order by "startedAt" desc, i.id`.execute(tx)
+  return rows.map((run) => {
+    const { operationId, startedAt, by, partyId } = run
+    return { view: viewOfRun(reader, run), operationId, startedAt, by, partyId }
+  })
+}
+
 export type RunOpened =
   | { readonly outcome: 'opened'; readonly run: ImportRunView }
   | {
