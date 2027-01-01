@@ -193,10 +193,11 @@ export function repeatsToAsk(
     )
   }
   if (isExchanged(old, now) || ![...repeated].every(isSure)) return repeated
-  // What is beside them is as it was. It has to say the group they went to: "RT Film no" may stand before those of UT.
+  // What is beside them is as it was. It has to say the group they went to: "RT Film no" may stand before those of UT. Any group
+  // will do for a column that is not written.
   const isSaidBeside = (was: readonly SavedColumn[], side: 'left' | 'right'): boolean =>
     was.every(({ path, [side]: beside }) =>
-      isSigned(signsAt(path), { name: beside ?? '', group: '' }),
+      isSigned(path === null ? signs : signsAt(path), { name: beside ?? '', group: '' }),
     )
   const isPlain = (pair: string): boolean => {
     const was = old.get(pair) ?? []

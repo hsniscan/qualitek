@@ -205,6 +205,13 @@ describe('a heading that comes more than once (X28)', () => {
     })
   })
 
+  it('E: is not asked about either where one of these blocks is not to be written', async () => {
+    const paths = [null, ...to('r'), null, null, null, null]
+    const saved = await matched(A, A_VALUES, paths)
+    const { mapping } = await openWith(file(A, A_VALUES), [saved], SIDES)
+    expect(mapping).toMatchObject({ isReady: true, known: { goesOn: true } })
+  })
+
   it('E: is not asked about when the same file comes again and each says which side it is of', async () => {
     const heading = ['RT-Date', 'Colour', 'RT-Date', 'Tone']
     const paths = ['r.day', null, 'u.day', null]
