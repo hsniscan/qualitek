@@ -154,6 +154,26 @@ describe('texts that are no option of the list', () => {
     expect(spellings(work).lists[0]?.options).toMatchObject([{ id: 'good' }])
   })
 
+  it('asks about a text that two options fit', async () => {
+    const setup = setupWith([option('good-1', 'Good one'), option('good-2', 'Good two')])
+    const work = await openWith(rowsOf(['Good', null, null, null]), [], setup)
+    expect(openTexts(work)).toEqual(['Good'])
+    expect(work.questions().isReady).toBe(false)
+    say(work, 'Good', 'good-2')
+    expect(cellsOf(work)).toMatchObject([{ bark: { value: 'good-2' } }])
+  })
+
+  it('forgets what was said when another sheet is read', async () => {
+    const rows = rowsOf(['R', null, null, null])
+    const work = new SheetWork(bookOf(rows, rows))
+    await work.openFile(FILE, CHECKS)
+    await work.readSheet(0)
+    say(work, 'R', 'bad')
+    expect(openTexts(work)).toEqual([])
+    await work.readSheet(1)
+    expect(openTexts(work)).toEqual(['R'])
+  })
+
   it('asks nothing of a column with too many of them, and says so', async () => {
     const many = (count: number): Rows =>
       rowsOf(...Array.from({ length: count }, (_, i): Cells => [`x${String(i)}`, 'R', null, null]))
@@ -167,6 +187,33 @@ describe('texts that are no option of the list', () => {
     say(over, 'R', 'bad')
     expect(over.questions().isReady).toBe(true)
     expect(cellsOf(over)[0]).toMatchObject({ bark: { text: 'x0' }, root: { value: 'bad' } })
+  })
+})
+
+describe('a column with too many of them', () => {
+  const MANY = Array.from({ length: SPELLINGS_ASKED + 1 }, (_, i): Cells => [
+    ...[`x${String(i)}`, null, null, null],
+  ])
+  const rows = rowsOf(['R', 'R', null, null], ...MANY)
+  const misfits = [{ path: 'bark', texts: MANY.length + 1 }]
+
+  it('has no cell written as what was said for another column', async () => {
+    const work = await openWith(rows)
+    expect(spellings(work)).toMatchObject({
+      lists: [{ paths: ['root'], asked: [{ text: 'R', cells: 1 }] }],
+      misfits,
+    })
+    say(work, 'R', 'bad')
+    expect(cellsOf(work)[0]).toMatchObject({ bark: { text: 'R' }, root: { value: 'bad' } })
+  })
+
+  it('has none written as what was said in an earlier upload', async () => {
+    const work = await openWith(rows, [await answered()])
+    expect(spellings(work)).toMatchObject({
+      lists: [{ paths: ['root'], asked: [{ text: 'R', cells: 1, said: { to: 'bad' } }] }],
+      misfits,
+    })
+    expect(cellsOf(work)[0]).toMatchObject({ bark: { text: 'R' }, root: { value: 'bad' } })
   })
 })
 
@@ -191,6 +238,17 @@ describe('the next file (X28)', () => {
     expect(cellsOf(same)[0]).toMatchObject({ bark: { value: 'bad' } })
     const other = await openWith(rowsOf(['R', 'A', null, null]), [saved])
     expect(openTexts(other)).toEqual(['A'])
+  })
+
+  it('takes another answer than the one of the last time, and keeps that', async () => {
+    const work = await openWith(ROWS, [await answered()])
+    say(work, 'R', 'good')
+    expect(spellings(work).lists[0]?.asked[0]).toMatchObject({
+      ...{ said: { to: 'good' }, isKnown: false },
+    })
+    expect(cellsOf(work)[0]).toMatchObject({ bark: { value: 'good' }, root: { value: 'good' } })
+    const next = await openWith(ROWS, [await keep(work)])
+    expect(spellings(next).lists[0]?.asked[0]).toMatchObject({ said: { to: 'good' } })
   })
 
   it('is asked again where the option is gone or turned off', async () => {
@@ -245,11 +303,8 @@ describe('an upload with such texts', () => {
     [...server.kept.values()].map(({ document }) => document.values)
   it('waits for the answer, and goes to the comparison by itself the next time', async () => {
     const server = fakeServer()
-    const rows: Rows = [
-      ['Forest', 'Tree no', 'Kind'],
-      ['F-1', 'T1', 'O'],
-      ['F-1', 'T2', 'Pine'],
-    ]
+    const HEADING: Cells = ['Forest', 'Tree no', 'Kind']
+    const rows: Rows = [HEADING, ['F-1', 'T1', 'O'], ['F-1', 'T2', 'Pine']]
     const { session } = sessionOf(rows, server)
     await session.chooseFile(FILE)
     await session.toQuestions()
@@ -268,6 +323,15 @@ describe('an upload with such texts', () => {
     await again.session.chooseFile(FILE)
     expect(again.session.state()).toMatchObject({
       ...{ phase: 'compared', compared: { groups: { same: { count: 2 } } } },
+    })
+    // A column that is likely the wrong one is told of before the comparison, also in a file that is known.
+    const odd = Array.from({ length: SPELLINGS_ASKED + 1 }, (_, i): Cells => [
+      ...['F-1', `T${String(i)}`, `x${String(i)}`],
+    ])
+    const wrong = sessionOf([HEADING, ...odd], server)
+    await wrong.session.chooseFile(FILE)
+    expect(wrong.session.state()).toMatchObject({
+      ...{ phase: 'questions', questions: { isReady: true }, compared: null },
     })
     const more = sessionOf([...rows, ['F-1', 'T3', 'P']], server)
     await more.session.chooseFile(FILE)

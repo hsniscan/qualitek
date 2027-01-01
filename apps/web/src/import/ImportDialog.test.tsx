@@ -775,6 +775,14 @@ describe('texts that are no option of their list', () => {
         .map(({ textContent }) => textContent)
         .join(' '),
     )
+  const meanings = (): readonly string[] => {
+    const used = [...dialog().querySelectorAll('details')].find(
+      (one) => one.querySelector('summary')?.textContent === 'Dosyadaki yazımların karşılıkları',
+    )
+    return used?.open === true
+      ? [...used.querySelectorAll('li')].map(({ textContent }) => textContent)
+      : []
+  }
   const box = (text: string): HTMLSelectElement | null =>
     dialog().querySelector(`select[aria-label="“${text}”: programdaki seçenek"]`)
 
@@ -797,6 +805,11 @@ describe('texts that are no option of their list', () => {
     await pick('“kayın”: programdaki seçenek', '-')
     await press('Karşılaştır')
     expect(title()).toBe('Karşılaştırma')
+    const used = [
+      'O = Oak (2 hücre) Kind tr',
+      'kayın = olduğu gibi kalır, kırmızı durur (1 hücre) Kind tr',
+    ]
+    expect(meanings()).toEqual(used)
     act(() => root?.unmount())
 
     await open(server, withKinds('O', 'O', 'kayın', 'P'))
@@ -815,6 +828,9 @@ describe('texts that are no option of their list', () => {
     await open(server, withKinds('O', 'O', 'kayın', 'P'))
     await give()
     expect(title()).toBe('Karşılaştırma')
+    // What is remembered is said as well, and is corrected from here.
+    expect(meanings()).toEqual([...used, 'P = Pine (1 hücre) Kind tr'])
+    expect(button('Eşlemeyi düzelt').disabled).toBe(false)
   })
 
   it('are too many in a column that is likely the wrong one: it is said, and holds nobody up', async () => {

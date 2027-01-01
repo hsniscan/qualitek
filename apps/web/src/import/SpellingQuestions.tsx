@@ -8,6 +8,50 @@ import { countText } from './words.ts'
 const OPEN = ''
 const STAYS = '-'
 
+/** More than these are folded at first. */
+const SHOWN = 10
+
+/** In the comparison: as what each of these texts is read, whether it was said now or in an earlier upload. */
+export function SpellingsUsed({
+  t,
+  locale,
+  nameOf,
+  spellings,
+}: {
+  readonly t: Translate
+  readonly locale: Locale
+  readonly nameOf: (path: string) => string
+  readonly spellings: SpellingsView
+}): ReactElement | null {
+  const count = spellings.lists.reduce((sum, { asked }) => sum + asked.length, 0)
+  if (count === 0) return null
+  return (
+    <details className="import-more" open={count <= SHOWN}>
+      <summary>{t('import_spelling_used')}</summary>
+      <ul className="import-seen">
+        {spellings.lists.flatMap(({ paths, options, asked }) =>
+          asked.map(({ id, text, cells, said }) => {
+            const option = options.find((one) => one.id === said?.to)
+            const n = countText(cells, locale)
+            return (
+              <li key={id}>
+                <strong>
+                  {option === undefined
+                    ? t('import_spelling_left', { text, n })
+                    : t('import_spelling_is', {
+                        ...{ text, n, option: labelText(option.label, locale, option.id) },
+                      })}
+                </strong>{' '}
+                {paths.map(nameOf).join('; ')}
+              </li>
+            )
+          }),
+        )}
+      </ul>
+    </details>
+  )
+}
+
 /** Texts that are no option of their list: which one each means, or that it stays as it is (decision 0034 §6). */
 export function SpellingQuestions({
   t,

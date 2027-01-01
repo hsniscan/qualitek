@@ -14,6 +14,7 @@ import { ProblemsDownload } from './problems/ProblemsDownload.tsx'
 import { letterOf } from './read/cells.ts'
 import { RedList } from './RedList.tsx'
 import { RefusedList } from './RefusedRows.tsx'
+import { SpellingsUsed } from './SpellingQuestions.tsx'
 import { WindowTable } from './WindowTable.tsx'
 import { Already, Bound } from './AlreadyPart.tsx'
 
@@ -108,6 +109,9 @@ export function ComparedStep(props: AskingProps): ReactElement {
         </p>
       )}
       {compared.ticksLost ? <p className="import-open">{t('import_ticks_lost')}</p> : null}
+      {state.questions === null ? null : (
+        <SpellingsUsed {...{ t, locale, nameOf, spellings: state.questions.spellings }} />
+      )}
       <details className="import-more" open={state.mapping?.known != null}>
         <summary>{t('import_columns_seen')}</summary>
         <ul className="import-seen">

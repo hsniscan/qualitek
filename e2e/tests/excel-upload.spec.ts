@@ -197,6 +197,7 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
 
     await toComparedAtOnce()
     await expect(dialog).toContainText('3 aynı, atlanacak')
+    await expect(dialog).toContainText('R = Rejected (2 hücre)')
     await expect(write).toBeDisabled()
     await shot('5-ikinci-kez-sorulmaz')
     await button(dialog, 'Geri dön').click()

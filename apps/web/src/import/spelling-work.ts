@@ -38,7 +38,10 @@ export interface SpellingList {
 }
 export interface SpellingsView {
   readonly lists: readonly SpellingList[]
-  /** Columns with so many of them that the column is likely the wrong one: nothing is asked, and it is said. */
+  /**
+   * Columns with so many of them that the column is likely the wrong one: nothing is asked, it is said, and all of these
+   * texts stay as they are, also one that was answered for another column. `texts`: how many they are.
+   */
   readonly misfits: readonly { readonly path: string; readonly texts: number }[]
 }
 
@@ -139,10 +142,11 @@ export class SpellingWork {
         return { ...one, id, before, paths: new Set() }
       })
       const fresh = found.filter(({ before }) => before === null).length
-      const isMisfit = fresh > SPELLINGS_ASKED
-      if (isMisfit) misfits.push({ path, texts: fresh })
+      if (fresh > SPELLINGS_ASKED) {
+        misfits.push({ path, texts: found.length })
+        continue
+      }
       for (const one of found) {
-        if (isMisfit && one.before === null) continue
         const asked = this.#asked.get(one.id) ?? { ...one, cells: 0 }
         asked.cells += one.cells
         asked.paths.add(path)
@@ -190,7 +194,7 @@ export class SpellingWork {
 
   /** The cell with what was said of its text; as it was where nothing was. */
   read(path: string, cell: FileCell, text: string): FileCell {
-    if (!isAsked(cell)) return cell
+    if (!isAsked(cell) || this.#misfits.some((one) => one.path === path)) return cell
     const list = this.#byPath.get(path)
     const asked = list && this.#asked.get(this.#idOf(list, text))
     const to = asked && this.#saidOf(asked)?.to
