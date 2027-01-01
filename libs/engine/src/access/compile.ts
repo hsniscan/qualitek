@@ -9,6 +9,7 @@ import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { compileCards } from '../cards/compile.ts'
 import { innerPaths, pathsOf, visiblePaths } from './hiding.ts'
 import { labelOf } from './column-names.ts'
+import { canWait } from './fields.ts'
 import { compileForms } from './form-compile.ts'
 import { laterFields } from './later.ts'
 import { compileMenu } from './menu-compile.ts'
@@ -65,28 +66,37 @@ function writes(role: string, modules: ReadonlySet<string>, field: AccessField):
   return field.kind === 'group' || (field.module !== undefined && modules.has(field.module))
 }
 
-/** What the role may upload although nobody writes it: `editable_by` names who, and is never left out there. */
-function loadablePaths(
+/**
+ * What the role may upload although nobody writes it: `editable_by` names who, and is never left out there. Whoever it
+ * does not name may propose it (decision 0034 §7).
+ */
+function uploadPaths(
   model: AccessModel,
   type: string,
   role: RoleOf,
   visible: ReadonlySet<string>,
-): ReadonlySet<string> {
-  const fields = [...(model.recordTypes.get(type)?.fields.values() ?? [])]
-  return new Set(
-    fields
-      .flatMap((field) => [field, ...field.inner.values()])
-      .filter(
-        ({ path, loaded, editableBy, module }) =>
-          loaded !== undefined &&
-          editableBy?.includes(role.id) === true &&
-          module !== undefined &&
-          role.modules.has(module) &&
-          visible.has(path) &&
-          !model.blocks(role.def, type, path),
-      )
-      .map(({ path }) => path),
-  )
+): Pick<RoleRecord, 'loadable' | 'proposable'> {
+  const recordType = model.recordTypes.get(type)
+  const open = [...(recordType?.fields.values() ?? [])]
+    .flatMap((field) => [field, ...field.inner.values()])
+    .filter(
+      ({ path, loaded, editableBy, module }) =>
+        loaded !== undefined &&
+        editableBy !== undefined &&
+        module !== undefined &&
+        role.modules.has(module) &&
+        visible.has(path) &&
+        !model.blocks(role.def, type, path),
+    )
+  const named = ({ editableBy }: AccessField): boolean => editableBy?.includes(role.id) === true
+  const pathsOfAll = (fields: readonly AccessField[]): ReadonlySet<string> =>
+    new Set(fields.map(({ path }) => path))
+  return {
+    loadable: pathsOfAll(open.filter(named)),
+    proposable: pathsOfAll(
+      open.filter((field) => !named(field) && canWait(recordType, field.path)),
+    ),
+  }
 }
 
 interface RoleOf {
@@ -135,7 +145,7 @@ function roleRecord(ctx: Context, role: RoleOf, type: string, actions: JsonValue
     hasModule: recordType.module !== undefined && role.modules.has(recordType.module),
     visible,
     writable: writablePaths(model, type, role, visible),
-    loadable: loadablePaths(model, type, role, visible),
+    ...uploadPaths(model, type, role, visible),
     later: laterFields(model, type, role.def, {
       visible,
       writes: (field) => writes(role.id, role.modules, field),

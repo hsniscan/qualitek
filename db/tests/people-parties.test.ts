@@ -331,6 +331,8 @@ describe('app_party_update', () => {
         { child: 'state_history', column: 'held_by_party_id' },
         { child: 'step_instance', column: 'decided_party_id' },
         { child: 'step_point', column: 'party_id' },
+        { child: 'value_proposal', column: 'owner_party_id' },
+        { child: 'value_proposal', column: 'party_id' },
       ])
       // Only a decision names the party it was made for (0019).
       const decided = {

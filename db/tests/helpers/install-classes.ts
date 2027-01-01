@@ -38,6 +38,7 @@ export const INSTALL_CLASSES: Readonly<Record<string, InstallClass>> = {
   record_change: under('record'),
   step_point: under('step_instance'),
   import_chunk: under('import_run'),
+  value_proposal: under('record'),
   view_preference: { kind: 'personal' },
 }
 

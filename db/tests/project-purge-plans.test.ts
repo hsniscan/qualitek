@@ -116,6 +116,12 @@ async function demo(edits: number): Promise<Tenant> {
   await copies(t, 'record_assignment', records, `jsonb_build_object(${record})`)
   await copies(t, 'record_row', records, `jsonb_build_object(${record}, 'row_key', 'r' || i)`)
   await copies(t, 'record_key_history', records, `jsonb_build_object(${record}, ${operation})`)
+  await copies(
+    t,
+    'value_proposal',
+    records,
+    `jsonb_build_object(${record}, 'path', 'p' || i, 'source_operation_id', ${nth('operation', 'i')})`,
+  )
   await copies(t, 'state_history', records, `jsonb_build_object(${record})`)
   await copies(
     t,

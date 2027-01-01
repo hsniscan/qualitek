@@ -29,6 +29,7 @@ Veri tabanı sekiz grupta 42 tablodan oluşur (aşağıdaki tablonun satırları
 | İş akışı | `step_instance`, `step_point`, `state_history` | Gönderimler, onaylar, retler, durum geçişleri |
 | Geçmiş | `operation`, `record_change` | Kim, ne zaman, neyi değiştirdi; geri alma |
 | Yükleme | `import_run`, `import_chunk`, `import_mapping` (0044, karar 0034) | Bir dosyanın yüklenmesi, yazılan her parçası ve sütun eşlemesi. Eşleme kayıt değil ayardır: işlem ve geçmiş satırı açmaz, `version` taşır |
+| Öneri | `value_proposal` (0050, karar 0034 §7) | Ana firmanın onayını bekleyen tek değer. Kayda yazılmaz, `record_change` üretmez; onayı ayrı bir işlemdir. Açık doğar, bir kez kapanır ve donar |
 | Dosya ve işler | `file`, `generated_document`, `schedule_run`, `notification`, `job` | Dosyalar, üretilen belgeler, yüklemeler, arka plan işleri |
 | Bakiye | `ledger_entry`, `account_balance`, `ai_job`, `price_rule`, `spend_limit`, `payment` | Kullandıkça öde |
 | 3D ve özet | `geometry_run`, `scene_object`, `metric_snapshot`, `saved_view`, `comment` | Geometri, gösterge geçmişi, kullanıcıya özel görünümler |
@@ -396,6 +397,7 @@ Esnek JSON sütununun bedeli hızdır; üç önlem bunu karşılar. Hedef ölçe
 | `record_change (record_id, seq)` benzersiz | Kaydın geçmişi ve en son silinişi, yazıldığı sırayla (0026) |
 | `operation (project_id, actor_id, request_id)` ve `operation (reverts_operation_id, revert_part)` benzersiz, dolu olanlar için | Tekrar gelen istek; bir işlem bir kez geri alınır (0026). Yalnız yüklemeyi başka kişi sürdürerek geri alırsa `revert_part` artar (0044) |
 | `record (project_id, type, key_match)` silinmişler için; `import_run (project_id, operation_id)`; `import_chunk (run_id, part)` benzersiz | Çöpteki numara; işlemin yüklemesi; parçanın yinelenmesi (0044) |
+| `value_proposal (record_id, path, coalesce(party_id, created_by))` açıklar için benzersiz; `(project_id, record_type, record_id)` açıklar için | Bir tarafın bir yerde tek açık önerisi; onay listesi ve sayısı (0050). Her yabancı anahtarın dizini kapananları da kapsar |
 | `party (project_id, import_run_id)` | Yüklemenin açtığı firmalar (0046) |
 | `record_change (operation_id)` | İşlem listesi: bir işlem hangi kayıtları değiştirdi (0022). Onsuz liste 16 ile 60 saniye sürüyordu |
 | `invitation (project_id, lower(email))` benzersiz ve `invitation (created_by)`, kapanmamış davetler için | Projede adres başına tek kapanmamış davet; ayrılan kişiye yapılmış ve onun yaptığı davetleri bulma (0013) |

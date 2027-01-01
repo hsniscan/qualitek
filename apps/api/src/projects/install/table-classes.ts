@@ -79,6 +79,7 @@ export const INSTALL_TABLE_CLASSES: Readonly<Record<string, InstallTableClass>> 
   record_change: under('record'),
   step_point: under('step_instance'),
   import_chunk: under('import_run'),
+  value_proposal: under('record'),
   view_preference: { kind: 'personal' },
 }
 

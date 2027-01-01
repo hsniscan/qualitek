@@ -17,6 +17,7 @@ const FIELD_TYPE = 'a type of field in the schema'
 const ENGINE_WORDS: Reasons = {
   action: 'what a grant is for',
   actions: 'what a role may do with a record type',
+  accepted: 'the answer to a value that waited for a yes',
   active: 'the roles that count',
   change: 'what is asked for, and what happens to a role',
   closed: 'fields left out on one row, and fields nobody writes',
@@ -28,6 +29,7 @@ const ENGINE_WORDS: Reasons = {
   kind: 'which variant of a type of the engine it is',
   location: FIELD_TYPE,
   name: 'of a field, while its record type is read',
+  note: 'why a value that waited was turned down',
   open: 'a request with questions left, an operation that can still be undone, a path seen on every record',
   owner: 'the party a record belongs to, whatever its field is called',
   percent: 'a way to add up in the schema',

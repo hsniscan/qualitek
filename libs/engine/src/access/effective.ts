@@ -4,6 +4,8 @@
  */
 import { RecordGrant, ReferenceGrant } from './grant.ts'
 import type { SeeAction } from './grant.ts'
+import { canWait, fieldAt } from './fields.ts'
+import { replacersOf } from './replace.ts'
 import { isSubset } from './sets.ts'
 import type {
   Access,
@@ -24,6 +26,7 @@ const FIELD_ACTIONS: readonly RecordAction[] = ['create', 'update', 'import']
 const OPENING_ACTIONS: readonly RecordAction[] = ['create', 'import']
 const LEVELS: readonly DefinitionLevel[] = ['none', 'view', 'edit']
 const NO_PATHS: ReadonlySet<string> = new Set()
+const WRITES_NOTHING = { writable: NO_PATHS, loadable: NO_PATHS, proposable: NO_PATHS } as const
 
 type ActiveRole = readonly [id: string, role: CompiledRole]
 
@@ -52,8 +55,7 @@ const ownerPermit = (type: CompiledType): Permit => ({
   reach: 'all',
   partyId: null,
   visible: type.allPaths,
-  writable: NO_PATHS,
-  loadable: NO_PATHS,
+  ...WRITES_NOTHING,
 })
 
 /** Whether `wide` gives everything `permit` does, on every record. */
@@ -62,7 +64,9 @@ function contains(wide: Permit, permit: Permit): boolean {
     wide.reach === 'all' &&
     isSubset(permit.visible, wide.visible) &&
     isSubset(permit.writable, wide.writable) &&
-    isSubset(permit.loadable, wide.loadable)
+    isSubset(permit.loadable, wide.loadable) &&
+    // whoever may upload it need not propose it
+    isSubset(permit.proposable, new Set([...wide.proposable, ...wide.loadable]))
   )
 }
 
@@ -77,25 +81,21 @@ function reduced(permits: readonly Permit[]): readonly Permit[] {
 }
 
 /** What a role gives on a record type for the question asked, or null. */
-type Give = (
-  record: RoleRecord,
-) => Pick<Permit, 'reach' | 'visible' | 'writable' | 'loadable'> | null
+type Give = (record: RoleRecord) => Omit<Permit, 'role' | 'partyId'> | null
 
 const giveAction =
   (action: RecordAction): Give =>
-  ({ hasModule, actions, reach, visible, writable, loadable }) =>
+  ({ hasModule, actions, reach, visible, writable, loadable, proposable }) =>
     hasModule && actions.has(action)
       ? {
-          reach: reach(action),
-          visible,
-          writable: FIELD_ACTIONS.includes(action) ? writable : NO_PATHS,
-          loadable: FIELD_ACTIONS.includes(action) ? loadable : NO_PATHS,
+          ...{ reach: reach(action), visible },
+          ...(FIELD_ACTIONS.includes(action) ? { writable, loadable, proposable } : WRITES_NOTHING),
         }
       : null
 
 /** Seeing the type is enough for a step (decision 0007, 2), but only the ways that write make a record one's own work. */
 const giveStep: Give = ({ hasModule, reach, visible }) =>
-  hasModule ? { reach: reach('update'), visible, writable: NO_PATHS, loadable: NO_PATHS } : null
+  hasModule ? { reach: reach('update'), visible, ...WRITES_NOTHING } : null
 
 /**
  * Without the module of the type a linked record shows only its key (decision 0014 §4). In an export so does one of a
@@ -107,8 +107,7 @@ const giveReference =
     reach: reach('read'),
     visible:
       hasModule && actions.has(action) ? visible : new Set(key.filter((k) => visible.has(k))),
-    writable: NO_PATHS,
-    loadable: NO_PATHS,
+    ...WRITES_NOTHING,
   })
 
 function rolePermits(
@@ -134,7 +133,22 @@ function memo<K extends string, T>(make: (key: K) => T): (key: K) => T {
   }
 }
 
-type Grants = Pick<Access, 'record' | 'importing' | 'step' | 'reference'>
+/** Whether the field asks this role for a yes: those that may upload it, or replace what stands there. */
+function isAsked(
+  compiled: CompiledAccess,
+  { type, path }: { readonly type: string; readonly path: string },
+  [id, role]: ActiveRole,
+): boolean {
+  const field = fieldAt(compiled.types.get(type), path)
+  const record = role.records.get(type)
+  const replacers = replacersOf(compiled, type, path)
+  if (record === undefined || !replacers.every((roles) => roles.includes(id))) return false
+  return field?.loaded === undefined
+    ? replacers.length > 0 && record.writable.has(path)
+    : record.loadable.has(path)
+}
+
+type Grants = Pick<Access, 'record' | 'importing' | 'deciding' | 'step' | 'reference'>
 
 function grantsOf(
   compiled: CompiledAccess,
@@ -170,6 +184,15 @@ function grantsOf(
     const all = kept(action, rolePermits({ ...from, active: own }, type, giveAction(action)))
     return all.length > 0 ? new RecordGrant(type, action, all) : null
   }
+  const deciding = memo((type: string) =>
+    memo((path: string) => {
+      if (!canWait(compiled.types.get(type), path)) return null
+      // chosen before the permits are reduced, as the importers are: a wider role that is not asked stands for none
+      const asked = active.filter((role) => isAsked(compiled, { type, path }, role))
+      const all = reduced(rolePermits({ ...from, active: asked }, type, giveAction('update')))
+      return all.length > 0 ? new RecordGrant(type, 'update' as const, all) : null
+    }),
+  )
   const steps = memo((type: string) => {
     // every role stays: who may send a step is asked of each by its name
     const all = compiled.types.has(type) ? rolePermits(from, type, giveStep) : []
@@ -187,6 +210,7 @@ function grantsOf(
     record: <A extends RecordAction>(type: string, action: A) =>
       records(action)(type) as RecordGrant<A> | null,
     importing,
+    deciding: (type, path) => deciding(type)(path),
     step: steps,
     reference: <A extends SeeAction>(type: string, action?: A) =>
       references(action ?? 'read')(type) as ReferenceGrant<A> | null,
