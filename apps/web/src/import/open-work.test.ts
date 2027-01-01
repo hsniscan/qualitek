@@ -150,6 +150,11 @@ describe('what is said of them', () => {
     expect(work.apply()).toEqual([0])
     work.collect(rows)
     expect(work.apply()).toEqual([])
+    // The one it stands on stays: with one name fewer it is another question.
+    const [grove] = work.list('grove', 'all', 0, 1)
+    work.say(grove?.id ?? '', 'leave')
+    expect(work.apply()).toEqual([0])
+    expect([work.idFor(0, 'grove'), work.idFor(0, 'forest')]).toEqual([undefined, 'new-1'])
   })
 
   it('keeps what was said of one when another is said to be the same as it', () => {

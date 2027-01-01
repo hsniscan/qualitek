@@ -797,7 +797,7 @@ describe('a file that was here before (8-5)', () => {
   })
 })
 
-describe('a column this person may not fill in', () => {
+describe('a column that is not filled in from here', () => {
   it('is said to be so in the list and cannot be chosen', async () => {
     const { columns } = SETUP.table
     const shut = columns.find(({ write }) => write?.required === false)
@@ -817,7 +817,7 @@ describe('a column this person may not fill in', () => {
       { table },
     )
     await give()
-    const said = `${shut?.name.tr ?? ''} (değiştirme yetkiniz yok)`
+    const said = `${shut?.name.tr ?? ''} (buradan yazılamaz)`
     const options = [...dialog().querySelectorAll('option')]
     const told = options.filter(({ textContent }) => textContent === said)
     expect(told.length).toBeGreaterThan(0)

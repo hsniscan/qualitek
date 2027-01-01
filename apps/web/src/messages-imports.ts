@@ -67,7 +67,7 @@ export const importsTr = {
   import_pick: 'Seçin…',
   import_nowhere: 'Yazılmasın',
   import_taken: '{name} (başka sütunda seçili)',
-  import_closed: '{name} (değiştirme yetkiniz yok)',
+  import_closed: '{name} (buradan yazılamaz)',
   import_column_n: '{n}. sütun',
   import_twice:
     'Bu başlıklar birden çok kez geçiyor. Her birinin yerini ilk değerlerine bakıp onaylayın.',
@@ -464,7 +464,7 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_pick: 'Choose…',
   import_nowhere: 'Do not write',
   import_taken: '{name} (chosen for another column)',
-  import_closed: '{name} (you may not change it)',
+  import_closed: '{name} (cannot be filled in here)',
   import_column_n: 'Column {n}',
   import_twice:
     'These headings appear more than once. Check the first values and confirm where each one goes.',
