@@ -24,12 +24,13 @@ function optionsOf(value: JsonValue, many: boolean): JsonValue | null {
 
 /**
  * Null: there is none. Of a person or a party the id, which is not to be given as it stands. A field that nobody writes
- * holds none, but for the number the engine has given.
+ * holds none, but for the number the engine has given and for what an upload wrote.
  */
 export function storedValue(field: PartField, value: JsonValue | undefined): JsonValue | null {
   if (value === undefined || value === null) return null
   switch (field.type) {
     case 'closed':
+      if (field.loaded !== null) return storedValue(field.loaded, value)
       return field.numbered !== null && isText(value) ? value : null
     case 'text':
     case 'long_text':

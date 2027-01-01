@@ -1,6 +1,13 @@
 /** The field a change of the history is about (change-path.ts), as the definition of today has it. */
 import type { ChangePlace } from './change-path.ts'
-import type { RecordField, RecordModel } from './types.ts'
+import type { PartField, RecordField, RecordModel } from './types.ts'
+
+/** A field as its value is read: of one an upload has written, the field of that value (decision 0034 §5). */
+export function readField(field: PartField): PartField
+export function readField(field: RecordField): RecordField
+export function readField(field: RecordField): RecordField {
+  return field.type === 'closed' && field.loaded !== null ? field.loaded : field
+}
 
 /** Of a link or a table row that field itself; undefined: the definition has none, or the place is none. */
 export function fieldAtPlace(

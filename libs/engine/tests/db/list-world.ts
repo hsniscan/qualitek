@@ -44,8 +44,23 @@ const PAPER = {
 /** Without a number. */
 const SCRAP = { label, module: 'jobs', party_field: 'finder', fields: { finder: f('party') } }
 
+/** What is gathered from other records and what a file may have written in its place (decision 0034 §5). */
+const loaded = (field: string): object =>
+  f('rollup', {
+    ...{ from: 'thing.twin', aggregate: 'latest', field, order_by: 'day' },
+    ...{ importable: true, editable_by: ['every'] },
+  })
+
 export const LIST_DEFINITION = change(
   READ_DEFINITION,
+  ...['day', 'colour', 'weight', 'mark', 'thing_seq'].map((field) => ({
+    at: ['record_types', 'thing', 'fields', `loaded_${field}`],
+    set: loaded(field),
+  })),
+  {
+    at: ['record_types', 'thing', 'field_groups', 'ends', 'fields', 'loaded_day'],
+    set: loaded('day'),
+  },
   { at: ['record_types', 'paper'], set: PAPER },
   { at: ['record_types', 'scrap'], set: SCRAP },
   {

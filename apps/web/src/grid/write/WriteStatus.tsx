@@ -37,6 +37,8 @@ export function hintText(hint: Hint, { t, locale }: CellContext): string {
   switch (hint) {
     case 'later':
       return t('grid_later_text')
+    case 'uploads':
+      return t('grid_later_uploads_text')
     case 'not_yet':
     case 'in_record':
     case 'apart':

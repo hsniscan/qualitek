@@ -88,6 +88,13 @@ export interface WorkSetup {
   readonly table: ImportTable
   readonly entry: ImportEntry
   readonly context: PasteContext
+  /** The ready filters of the table that ask for what only a file fills in: their numbers are said at the end (§5). */
+  readonly checks?:
+    | {
+        readonly view: string
+        readonly saved: readonly { readonly id: string; readonly label: Label }[]
+      }
+    | undefined
 }
 export interface OpenedFile {
   readonly sheets: readonly SheetInfo[]

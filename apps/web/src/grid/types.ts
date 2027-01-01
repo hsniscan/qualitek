@@ -8,7 +8,7 @@ import type { FormDefinition, FormField } from '../form/types.ts'
 export type Label = Readonly<Record<string, string>>
 
 /** Why the cells of a column are empty in every row: this part of the program does not work yet. */
-export type Later = 'computed' | 'steps'
+export type Later = 'computed' | 'steps' | 'uploads'
 
 /** A record that is not there yet and can be opened from the cell its number was typed into (decision 0024, section 10). */
 export interface CellOpens {

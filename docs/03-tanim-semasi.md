@@ -440,7 +440,7 @@ Kayıt girilmiş bir alana `slots` sonradan eklenemez ve çıkarılamaz: girilmi
 
 **Sıra.** `order_by` verilmezse `latest` ve `previous` kaynak kaydın oluşturulma zamanına göre sıralar; sonradan toplu yüklenen eski raporlar yüzünden yanlış sonuç çıkmasın diye iş tarihi olan yerde `order_by` yazılır (kaynaktaki NDT alanları rapor ya da talep tarihine göre).
 
-**Yüklenebilen toplam.** `"importable": true`, programdan önce verilmiş bir değerin (eski NDT sonucu gibi) Excel'den yüklenebildiğini söyler (karar 0034 §5). Yüklenen değer kaynaktır, hesaplanan değerin yanında ayrı saklanır. Alanı kimin yükleyebildiğini `editable_by` sayar; hücreden ve formdan yine yazılmaz. Doğrulayıcının istedikleri:
+**Yüklenebilen toplam.** `"importable": true`, programdan önce verilmiş bir değerin (eski NDT sonucu gibi) Excel'den yüklenebildiğini söyler (karar 0034 §5). Yüklenen değer kaynaktır, hesaplanan değerin yanında ayrı saklanır. Alanı kimin yükleyebildiğini `editable_by` sayar; hücreden ve formdan yine yazılmaz. Yüklenen değer süzülür, sıralanır ve geçmişe yazılır; hiçbir kuralı tetiklemez. Kaynak alanın `pattern` sözü sorulmaz, `happened` taşıyan tarih gelecekteyse işaretlenir. Doğrulayıcının istedikleri:
 
 - `aggregate` değeri `latest` olmalıdır (`importable_not_latest`).
 - Toplanan alan metin, uzun metin, sayı, tarih, seçim ya da otomatik numaradır (`importable_type`). Otomatik numara yüklenirken metin sayılır: eski programın verdiği talep numarası kalıba uymaz.

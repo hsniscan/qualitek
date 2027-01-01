@@ -11,6 +11,7 @@ export type CellUse =
   | 'locked'
   /** Nobody does: it is filled in by a part of the program that does not work yet. */
   | 'later'
+  | 'uploads'
   /** This person may, but not here: several columns are drawn as one. */
   | 'not_yet'
   /** They may, on the card of the record: there are more links than a cell can take. */
@@ -67,7 +68,8 @@ function mayWrite({ can }: GridRow, field: string): boolean {
 /** Undefined: the row is still on its way; as far as the column can say. */
 export function columnUse(record: GridRow | undefined, column: GridColumn): CellUse {
   const { write, later, type } = column
-  if (write === undefined) return later === undefined ? 'locked' : 'later'
+  if (write === undefined)
+    return later === undefined ? 'locked' : later === 'uploads' ? 'uploads' : 'later'
   if (write.only === (record?.isNew === 'draft' ? 'update' : 'create')) return 'locked'
   const isLocked = (row: GridRow): boolean =>
     isClosed(row, column) || !mayWrite(row, write.field) || hidesOne(row, column)

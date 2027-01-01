@@ -24,9 +24,10 @@ export interface ImportTarget extends PasteTarget {
   readonly ownName: Label
 }
 
-function spotOf({ write }: TableColumn): CellSpot | null {
-  if (write === undefined) return null
-  const { field, item, slot, link, many } = write
+function spotOf({ write, load }: TableColumn): CellSpot | null {
+  const takes = write ?? load
+  if (takes === undefined) return null
+  const { field, item, slot, link, many } = takes
   return {
     field,
     ...(item === undefined ? {} : { item }),
@@ -62,7 +63,7 @@ export function importTargets(
       name: { ...target.name, ...(Object.fromEntries(known) as Label) },
       spot: spotOf(column),
       heading: column.write?.slot === undefined ? null : column.name,
-      only: column.write?.only ?? null,
+      only: (column.write ?? column.load)?.only ?? null,
       isOwner: column.write?.owner === true,
       entryNames: new Set(own.map(([text]) => written(text))),
       uppers: uppersOf(column),

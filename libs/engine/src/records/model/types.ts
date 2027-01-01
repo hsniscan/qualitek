@@ -109,6 +109,11 @@ export interface ClosedField extends FieldBase {
   readonly readAs: ReadAs
   /** Of an automatic number; null for every other field and for a pattern that is not one. */
   readonly numbered: NumberPattern | null
+  /**
+   * Of a value gathered from other records that an upload may write (`importable`, decision 0034 §5): the field as that
+   * value is read and checked. Null: nothing stands in the record itself. Only the upload and undoing write it.
+   */
+  readonly loaded: ValueField | null
 }
 
 /** `prefix`, then the number with at least `digits` digits, then `suffix`. */

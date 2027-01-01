@@ -21,6 +21,7 @@ import { ComparedStep, CountChips, LeftList, type AskNames } from './ComparedSte
 import { OpenStep, type AskCompanies } from './OpenStep.tsx'
 import { KnownMapping } from './KnownMapping.tsx'
 import { ProblemsDownload } from './problems/ProblemsDownload.tsx'
+import { FilledChecks } from './FilledChecks.tsx'
 import { ProgressLine } from './ProgressLine.tsx'
 import { Conflicts, RefusedList } from './RefusedRows.tsx'
 import { createImportSession, type ImportState, type Phase } from './session.ts'
@@ -32,7 +33,7 @@ import type { RemoteWork } from './work-port.ts'
 export interface ImportDialogProps {
   readonly t: Translate
   readonly locale: Locale
-  readonly records: Pick<RecordsClient, 'imports' | 'options'>
+  readonly records: Pick<RecordsClient, 'imports' | 'options' | 'recordCount'>
   readonly projectId: string
   readonly person: string
   /** As the table was when the window was opened: it stays so. */
@@ -518,6 +519,9 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
           ) : (
             <>
               <End {...{ t, locale, n, state }} />
+              {phase === 'done' ? (
+                <FilledChecks {...{ t, locale, records, projectId, setup }} />
+              ) : null}
               {(phase === 'done' || phase === 'stopped') && compared !== null ? (
                 <>
                   <ProblemsDownload {...{ ...list, compared }} />

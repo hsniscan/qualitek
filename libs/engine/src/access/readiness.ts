@@ -19,20 +19,27 @@ export interface Runs {
 
 export const RUNS: Runs = { computed: false, steps: false, rules: false, fills: true }
 
-/** The part a value comes from; null: from a person, or from what the engine does already. */
-export type Needs = 'computed' | 'steps' | null
+/**
+ * The part a value comes from. `uploads`: gathered from others, and until that runs only a file fills it in (`importable`,
+ * decision 0034 §5): it has values already. null: from a person, or from what the engine does already.
+ */
+export type Needs = 'computed' | 'steps' | 'uploads' | null
 
 const WORKED_OUT: readonly unknown[] = ['computed', 'rollup']
 
 /** `def`: the field as the definition writes it; undefined when the engine adds it. */
 export function fieldNeeds(field: AccessField, def: JsonValue | undefined): Needs {
+  if (field.loaded !== undefined) return 'uploads'
   if (WORKED_OUT.includes(get(def, 'type'))) return 'computed'
   return field.type === '_state' || field.stateField !== undefined ? 'steps' : null
 }
 
 /** The first part of `needs` that is not there; null: everything is. */
 export function firstMissing(needs: readonly Needs[], runs: Runs): 'computed' | 'steps' | null {
-  return needs.find((need) => need !== null && !runs[need]) ?? null
+  return (
+    (needs.find((need) => need !== null && need !== 'uploads' && !runs[need]) as
+      'computed' | 'steps' | undefined) ?? null
+  )
 }
 
 /** Record type -> those a rule fills in from its records: whoever keeps such a table keeps the rules. */

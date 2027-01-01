@@ -3,6 +3,7 @@
  * counted by, and what the rows of a rule table are asked by before an option is closed.
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
+import { accessModel } from '@qualitek/definition'
 import { arr, entries, get, isString, str } from '@qualitek/definition/json'
 
 export interface OptionField {
@@ -22,7 +23,8 @@ const INNER = [
 ] as const
 
 /**
- * Not those that are worked out, whose value nobody wrote, nor those in the archive: nobody sees them. Nor the holder of a
+ * Not those that are worked out, whose value nobody wrote, unless a file may have written it (`importable`, decision 0034
+ * §5); nor those in the archive: nobody sees them. Nor the holder of a
  * workflow, which is written with the steps (Faz 2).
  */
 export function optionFields(definition: JsonObject, list: string): readonly OptionField[] {
@@ -30,9 +32,18 @@ export function optionFields(definition: JsonObject, list: string): readonly Opt
     get(field, 'type') === 'choice' && get(field, 'options') === list
   const partsOf = (fields: JsonValue | undefined): readonly string[] =>
     entries(fields).flatMap(([part, field]) => (takes(field) ? [part] : []))
+  // the list stands where the value is gathered from
+  const { recordTypes } = accessModel(definition)
+  const isLoaded = (type: string, name: string, part: string | null): boolean => {
+    const own = recordTypes.get(type)?.fields.get(name)
+    const field = part === null ? own : own?.inner.get(part)
+    return field?.loaded !== undefined && field.type === 'choice' && field.options === list
+  }
   return entries(get(definition, 'record_types')).flatMap(([type, def]): OptionField[] => [
     ...entries(get(def, 'fields')).flatMap(([field, one]): OptionField[] => [
-      ...(takes(one) ? [{ type, in: 'record' as const, field, part: null }] : []),
+      ...(takes(one) || isLoaded(type, field, null)
+        ? [{ type, in: 'record' as const, field, part: null }]
+        : []),
       ...INNER.flatMap(([kind, key]) =>
         get(one, 'type') === kind
           ? partsOf(get(one, key)).map((part) => ({ type, in: kind, field, part }))
@@ -40,7 +51,9 @@ export function optionFields(definition: JsonObject, list: string): readonly Opt
       ),
     ]),
     ...entries(get(def, 'field_groups')).flatMap(([field, group]) =>
-      partsOf(get(group, 'fields')).map((part) => ({ type, in: 'group' as const, field, part })),
+      entries(get(group, 'fields'))
+        .filter(([part, one]) => takes(one) || isLoaded(type, field, part))
+        .map(([part]) => ({ type, in: 'group' as const, field, part })),
     ),
   ])
 }

@@ -37,11 +37,14 @@ export const columnHandler = (logger: Logger, usesOf: UsesOf, placesOf: PlacesOf
     const place = { projectId, versionId: baseVersionId, definition, compiled, view, field }
     const own = columnFacts(definition, { view, field }, compiled)
     const slots = own.ok && own.type !== 'link' ? null : placesOf(place)
-    const facts = own.ok || slots?.ok !== true ? own : { ...slots, type: 'link', unit: undefined }
+    const facts =
+      own.ok || slots?.ok !== true
+        ? own
+        : { ...slots, type: 'link', unit: undefined, isLoaded: false }
     if (!facts.ok) return refusalReply(facts)
-    const { label, type, unit, isCustom, sees, recordType } = facts
+    const { label, type, unit, isLoaded, isCustom, sees, recordType } = facts
     const [filled, removal] = await Promise.all([
-      filledCount(tx, projectId, recordType, { field, type }),
+      filledCount(tx, projectId, recordType, { field, type, isLoaded }),
       // The database counts while this thread is busy with the other: the statement goes out first.
       setImmediate().then(() =>
         removalOf({

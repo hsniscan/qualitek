@@ -10,7 +10,7 @@ import { keptBySchema } from './kept-by.ts'
 // A table of a project as the server gives it to this person (decision 0021, section 4). What is
 // closed to them is not in it, and nothing says so. The definition of the project is never sent.
 
-export const LATER_PARTS = ['computed', 'steps'] as const
+export const LATER_PARTS = ['computed', 'steps', 'uploads'] as const
 export const TABLE_WAITS = ['steps', 'computed', 'rules', 'standing'] as const
 export const EDIT_MODES = ['inline', 'form', 'none'] as const
 
@@ -204,6 +204,8 @@ const columnSchema = z.object({
   later: z.optional(z.enum(LATER_PARTS)),
   /** Left out: this person types into no cell of it. */
   write: z.optional(writeSchema),
+  /** What a file may write into it, although no cell takes anything (decision 0034, section 5). */
+  load: z.optional(z.omit(writeSchema, { required: true })),
 })
 
 /** How a row is added under the table; the paths are those of columns. */
@@ -309,7 +311,10 @@ const viewSchema = z.object({
   others: z.optional(z.array(columnSchema)),
   lists: z.record(z.string(), z.array(optionSchema)),
   filters: z.array(z.string()),
-  saved: z.array(z.object({ id: z.string(), label: labelSchema })),
+  /** `uploads`: an upload says at its end how many records are in it (decision 0034, section 5). */
+  saved: z.array(
+    z.object({ id: z.string(), label: labelSchema, uploads: z.optional(z.literal(true)) }),
+  ),
   sort: z.array(z.object({ path: z.string(), desc: z.optional(z.boolean()) })),
   /** Why the rows may not be what the table is for; said above it, with rows and without. */
   waits: z.nullable(z.enum(TABLE_WAITS)),

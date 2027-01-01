@@ -44,6 +44,8 @@ export interface ColumnFacts {
   readonly label: Label
   readonly type: string
   readonly unit?: string
+  /** CountedField.isLoaded */
+  readonly isLoaded: boolean
   readonly isCustom: boolean
   /** Of the roles that read these records. */
   readonly sees: readonly NamedRole[]
@@ -110,6 +112,7 @@ export function columnFacts(
     label: labelOf(def),
     type: isString(type) ? type : '',
     ...(isString(unit) ? { unit } : {}),
+    isLoaded: get(def, 'importable') === true,
     isCustom: get(def, 'custom') === true,
     sees: readers.filter(({ sees }) => sees).map(({ role }) => role),
   }

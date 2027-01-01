@@ -120,7 +120,13 @@ function readThrough(
   which: Which,
 ): Parts | null {
   if (raw !== undefined && !isObject(raw)) return null
-  const place = { fields: field.through, prefix: `${field.path}.`, at: whichOf(which), sees }
+  const place = {
+    fields: field.through,
+    prefix: `${field.path}.`,
+    at: whichOf(which),
+    sees,
+    loads: false,
+  }
   const parts = readParts(place, raw ?? {}, now, standing)
   // an extra field nobody knows is part of the form of the link; one the person does not see is not told apart
   const problems = parts.problems.map((e) =>

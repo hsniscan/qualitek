@@ -79,6 +79,11 @@ const VALUES = {
   span: [{ from: 1, to: 2 }],
   thing_seq: ['T-001', 'T-002'],
   counted: [4, 9],
+  loaded_day: DAYS,
+  loaded_colour: ['red', 'blue', 'old'],
+  loaded_weight: [0, 0.3, 5, 12.25],
+  loaded_mark: ['PASO 1', 'paso', 'Çİ-1'],
+  loaded_thing_seq: ['T-001', 'eski 7'],
 } as const satisfies Readonly<Record<string, readonly JsonValue[]>>
 const HEATS = ['H1', 'h2', 'bad']
 
@@ -100,7 +105,14 @@ function worldOf(next: Random, us: string, them: string, me: string): Known {
     ...Object.fromEntries(Object.entries(VALUES).map(([name, values]) => [name, some(values)])),
     ...{ maker: some([us, them]), by: some(who), picture: some([us]) },
     ends: some([
-      { left: { heat: pick(HEATS), shade: pick(VALUES.colour), only_left: 1 } },
+      {
+        left: {
+          heat: pick(HEATS),
+          shade: pick(VALUES.colour),
+          only_left: 1,
+          loaded_day: pick(DAYS),
+        },
+      },
       { left: { heat: 7 }, right: { heat: pick(HEATS) } },
       { right: { shade: 'red', why: 'x' } },
     ]),
@@ -130,7 +142,16 @@ function worldOf(next: Random, us: string, them: string, me: string): Known {
 
 const PATHS = [
   ...Object.keys(VALUES),
-  ...['maker', 'by', 'picture', 'left.heat', 'right.heat', 'left.shade', 'left.only_left'],
+  ...[
+    'maker',
+    'by',
+    'picture',
+    'left.heat',
+    'right.heat',
+    'left.shade',
+    'left.only_left',
+    'left.loaded_day',
+  ],
   ...['created_by', 'updated_by', 'created_at', 'twin', 'box', 'others', 'twin.weight', 'twin.day'],
   ...['twin.colours', 'others.mark', 'others.weight', 'others.moment', 'twin.others.colour'],
   ...['box.box_no', 'twin.box.box_no', 'twin.created_by', 'others.by', 'twin.left.heat'],
@@ -161,6 +182,8 @@ function filterOf(next: Random, pools: Pools, depth = 1): object {
     if (last === 'moment') return pick([...MOMENTS, ...DAYS])
     if (last === 'mark') return pick(['PASO', 'ÇI-1', 'CI-1', '_', '%', '1', 'paso'])
     if (last === 'remark') return pick(['👷♂', 'kök', '%', 'SATIR', 'dolgu', '\u200d'])
+    if (last.startsWith('loaded_'))
+      return pick((VALUES as Readonly<Record<string, readonly unknown[]>>)[last.slice(7)] ?? [1])
     return pick((VALUES as Readonly<Record<string, readonly unknown[]>>)[last] ?? [1])
   }
   const op = pick(OPS)

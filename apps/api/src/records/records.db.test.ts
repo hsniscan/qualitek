@@ -451,9 +451,11 @@ describe('the weld log', () => {
     const { tag } = await made()
     const view = 'weld_log_grid'
     const { saved } = await dataOf(sub.page.view(place.projectId, view))
-    const [welded] = saved
+    const welded = saved.find(({ label }) => label['en'] === 'Welded')
     if (welded === undefined) throw new Error('the weld log has no ready filter')
-    expect(saved.map(({ label }) => label['en'])).toEqual(['Welded', 'Welds without a rule'])
+    expect(saved.map(({ label }) => label['en'])).toEqual([
+      ...['Waiting for RT', 'Welded', 'Welds without a rule', 'Report missing', 'Uploaded rejects'],
+    ])
     await add({
       ...{ type: 'weld', key: `ISO-${tag}-1||W09`, party: parties.us, by: sub },
       data: { weld_no: 'W09', company: parties.us },
@@ -462,7 +464,27 @@ describe('the weld log', () => {
     expect(await count(sub, { view, search: tag, saved: welded.id })).toBe(2)
     const { rows } = await list(sub, { view, search: tag, saved: welded.id, columns: ['weld_no'] })
     expect(rows.map(({ values }) => values['weld_no']).toSorted()).toEqual(['W01', 'W02'])
-    // the third one of the definition waits for the results of tests, which nobody works out yet
+    // what a file has brought: refused with its report, accepted without one, and with a number but no day (X24)
+    const results = [
+      ['W10', { rt: { result: 'rej', report: 'R-1', report_date: '2026-01-05' } }],
+      ['W11', { rt: { result: 'acc' } }],
+      ['W12', { ut: { result: 'rej', report: 'R-2' } }],
+    ] as const
+    for (const [no, ndt] of results)
+      await add({
+        ...{ type: 'weld', key: `ISO-${tag}-1||${no}`, party: parties.us, by: sub },
+        data: { weld_no: no, company: parties.us, ndt },
+      })
+    for (const [label, welds] of [
+      ['Report missing', ['W11', 'W12']],
+      ['Uploaded rejects', ['W10', 'W12']],
+    ] as const) {
+      const one = saved.find((filter) => filter.label['en'] === label)?.id ?? ''
+      const found = await list(sub, { view, search: tag, saved: one, columns: ['weld_no'] })
+      expect(found.rows.map(({ values }) => values['weld_no']).toSorted()).toEqual(welds)
+      expect(await count(sub, { view, search: tag, saved: one })).toBe(welds.length)
+    }
+    // a table whose filters wait for steps, and ids that are none
     for (const path of ['weld/query', 'weld/count'])
       for (const body of [
         ...[{ view, saved: 'no_such_filter' }, { view, saved: '1' }, { saved: welded.id }],

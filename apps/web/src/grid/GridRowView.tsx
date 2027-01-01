@@ -91,7 +91,7 @@ function Cell(props: CellProps): ReactElement {
   const isClosed = parts.every(({ kind }) => kind === 'closed')
   const { oldKey } = record
   const use = marksLocked ? cellUse(record, column) : null
-  const isLocked = use === 'locked' || use === 'later'
+  const isLocked = use === 'locked' || use === 'later' || use === 'uploads'
   const isAsking = cover?.look === 'asks'
   const isRefused = cover?.look === 'refused'
   const hasTip = isRefused || isAsking

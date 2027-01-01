@@ -8,6 +8,7 @@ import { LIMITS } from './limits.ts'
 import { ownField } from './paths.ts'
 import { cleanText, isLonger, isTooLong } from './text.ts'
 import type { TextChange } from './change-path.ts'
+import { readField } from './place-field.ts'
 import type { FoundField } from './paths.ts'
 import type { RecordField, RecordModel } from './types.ts'
 
@@ -19,7 +20,8 @@ export interface TextPlace {
   readonly item: string | null
 }
 
-function holdsText({ field, index }: FoundField): boolean {
+function holdsText({ field: own, index }: FoundField): boolean {
+  const field = readField(own)
   switch (field.type) {
     // a rule writes it (decision 0030), or it holds links, rows or files of its own
     case 'closed':

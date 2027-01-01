@@ -4,7 +4,7 @@ import type { Changes } from './changes.ts'
 import type { RecordGrant } from './grant.ts'
 import { refuse, refuseFields } from './refusal.ts'
 import type { FieldRefusal, Refusal } from './refusal.ts'
-import type { Access, CompiledType, Permit } from './types.ts'
+import type { Access, CompiledType, HowWritten, Permit } from './types.ts'
 
 /** `owner`: the party to write as the owner of the new record, filled in for a role that opens only its own. */
 export type CreateCheck = { readonly ok: true; readonly owner: string | null } | Refusal
@@ -18,6 +18,7 @@ interface Request {
   readonly read: RecordGrant<'read'>
   readonly create: RecordGrant<'create'>
   readonly changes: Changes
+  readonly how: HowWritten
 }
 
 function opens(permit: Permit, { type, changes }: Request, owner: string | null): boolean {
@@ -29,13 +30,15 @@ function opens(permit: Permit, { type, changes }: Request, owner: string | null)
 
 /** The answer when the record gets this owner. */
 function checkFor(request: Request, owner: string | null): CreateCheck {
-  const { type, read, create, changes } = request
+  const { type, read, create, changes, how } = request
   const permits = create.permits.filter((permit) => opens(permit, request, owner))
   const refused = writtenPaths(type, changes).flatMap((path): FieldRefusal[] => {
     if (!read.permits.some((p) => p.visible.has(path))) return [{ path, code: 'unknown_field' }]
     // naming its own party is what the engine writes anyway
     const own = path === type.partyField && permits.some(opensOnlyOwn)
-    if (permits.length === 0 || own || permits.some((p) => p.writable.has(path))) return []
+    const gives = ({ writable, loadable }: Permit): boolean =>
+      writable.has(path) || (how.loads && loadable.has(path))
+    if (permits.length === 0 || own || permits.some(gives)) return []
     return [{ path, code: 'field_read_only' }]
   })
   const partyPath = type.partyField ?? type.secondField ?? ''
@@ -49,13 +52,18 @@ function checkFor(request: Request, owner: string | null): CreateCheck {
  * own; then every role is asked about that record. So another role beside it takes nothing away, neither here nor from
  * what the person may do with the record afterwards (§2). Without such a role nothing is filled in.
  */
-export function checkCreate(access: Access, typeId: string, changes: Changes): CreateCheck {
+export function checkCreate(
+  access: Access,
+  typeId: string,
+  changes: Changes,
+  how: HowWritten = { loads: false },
+): CreateCheck {
   const type = access.compiled.types.get(typeId)
   const read = access.record(typeId, 'read')
   if (type === undefined || read === null) return refuse('not_found')
   const create = access.record(typeId, 'create')
   if (create === null) return refuse('forbidden')
-  const request: Request = { type, read, create, changes }
+  const request: Request = { type, read, create, changes, how }
   const asked = given(changes, type.partyField)
   const own = create.permits.find(opensOnlyOwn)?.partyId ?? null
   const fillIn = type.partyField !== undefined && asked === null

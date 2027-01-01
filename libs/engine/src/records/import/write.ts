@@ -77,11 +77,11 @@ function refusedHere(
   return isTaken ? null : { id, row, code: 'no_create', fields: [] }
 }
 
-/** The one place that gives the writer texts that do not fit their fields (§4a). */
+/** The one place that gives the writer texts that do not fit their fields (§4a), and says that a file is uploaded (§5). */
 function requestOf({ id, type, texts = {}, ...row }: ImportRow): RequestRow {
   return row.op === 'create'
-    ? { op: 'create', id, type, values: row.values, texts }
-    : { op: 'update', id, type, version: row.version, changes: row.changes, texts }
+    ? { op: 'create', id, type, values: row.values, texts, loads: true }
+    : { op: 'update', id, type, version: row.version, changes: row.changes, texts, loads: true }
 }
 
 async function storedReply(

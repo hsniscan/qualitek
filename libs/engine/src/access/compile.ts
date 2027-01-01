@@ -65,6 +65,30 @@ function writes(role: string, modules: ReadonlySet<string>, field: AccessField):
   return field.kind === 'group' || (field.module !== undefined && modules.has(field.module))
 }
 
+/** What the role may upload although nobody writes it: `editable_by` names who, and is never left out there. */
+function loadablePaths(
+  model: AccessModel,
+  type: string,
+  role: RoleOf,
+  visible: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const fields = [...(model.recordTypes.get(type)?.fields.values() ?? [])]
+  return new Set(
+    fields
+      .flatMap((field) => [field, ...field.inner.values()])
+      .filter(
+        ({ path, loaded, editableBy, module }) =>
+          loaded !== undefined &&
+          editableBy?.includes(role.id) === true &&
+          module !== undefined &&
+          role.modules.has(module) &&
+          visible.has(path) &&
+          !model.blocks(role.def, type, path),
+      )
+      .map(({ path }) => path),
+  )
+}
+
 interface RoleOf {
   readonly id: string
   readonly def: JsonValue
@@ -111,6 +135,7 @@ function roleRecord(ctx: Context, role: RoleOf, type: string, actions: JsonValue
     hasModule: recordType.module !== undefined && role.modules.has(recordType.module),
     visible,
     writable: writablePaths(model, type, role, visible),
+    loadable: loadablePaths(model, type, role, visible),
     later: laterFields(model, type, role.def, {
       visible,
       writes: (field) => writes(role.id, role.modules, field),

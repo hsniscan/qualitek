@@ -132,7 +132,11 @@ describe('a table', () => {
       ['weld_no', 2, undefined],
     ])
     // the id is made from what the filter says, and that is the same after the database
-    expect(saved.map(({ id }) => id)).toEqual(['f_e4d63d75c578', 'f_2165ad0992fa'])
+    expect(saved.map(({ id }) => id)).toEqual([
+      ...['f_a255db2cf4f4', 'f_e4d63d75c578', 'f_2165ad0992fa'],
+      // the two of what a file fills in
+      ...['f_9f79e4ac7410', 'f_8ea53e575c9f'],
+    ])
   })
 
   it('says what is typed into it and how a row is added, until the project is archived', async () => {

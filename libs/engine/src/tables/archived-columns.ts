@@ -20,6 +20,7 @@ export interface ArchivedColumn {
   readonly field: string
   readonly label: Label
   readonly type: string
+  readonly isLoaded?: true
   readonly unit?: string
   /** Another column goes by its name by now: it comes back under another one. */
   readonly isNameTaken: boolean
@@ -85,6 +86,7 @@ export function archivedColumns(
     return {
       ...{ field, label: labelOf(def), type: str(get(def, 'type')) ?? '' },
       ...(unit === undefined ? {} : { unit }),
+      ...(get(def, 'importable') === true ? { isLoaded: true as const } : {}),
       isNameTaken: isTaken(definition, compiled, { type: recordType, field }, { archived, view }),
     }
   })

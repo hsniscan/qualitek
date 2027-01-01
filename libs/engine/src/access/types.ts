@@ -1,5 +1,5 @@
 /** The words of the access layer (decision 0014 §1, §2, §6). Types only, apart from the list of actions. */
-import type { AccessStep, Holds } from '@qualitek/definition'
+import type { AccessStep, Holds, JsonObject } from '@qualitek/definition'
 import type { CompiledCard } from '../cards/types.ts'
 import type { Label } from './column-names.ts'
 import type { CompiledForm } from './form-compile.ts'
@@ -95,6 +95,16 @@ export interface Permit {
    * it is.
    */
   readonly writable: ReadonlySet<string>
+  /**
+   * Values gathered from other records that this role may upload (`importable`, decision 0034 §5). Only an upload writes
+   * them and only undoing takes them back; to every other write they are closed like any other of their kind.
+   */
+  readonly loadable: ReadonlySet<string>
+}
+
+/** Who asks to write: `loads`: an upload, or whoever undoes a change. */
+export interface HowWritten {
+  readonly loads: boolean
 }
 
 // ----------------------------------------------------------------------------- the answer for one person
@@ -164,6 +174,7 @@ export interface RoleRecord {
   readonly hasModule: boolean
   readonly visible: ReadonlySet<string>
   readonly writable: ReadonlySet<string>
+  readonly loadable: ReadonlySet<string>
   readonly later: LaterFields
   readonly reach: (action: RecordAction) => Reach
 }
@@ -195,6 +206,8 @@ export interface CompiledField {
   readonly kind: 'value' | 'group' | 'link' | 'table'
   /** Of a link: it is worked out (a rollup) and not stored as links. */
   readonly engineWritten: boolean
+  /** Set where the value may also be uploaded (AccessField.loaded). */
+  readonly loaded: JsonObject | undefined
   readonly to: string | undefined
   /** Of a link: its places are numbered, and an empty one stays empty. */
   readonly slots: boolean

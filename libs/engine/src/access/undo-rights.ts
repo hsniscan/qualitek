@@ -32,11 +32,17 @@ export function shutKeys(access: Access, own: boolean): readonly string[] {
     // what only the engine writes by now does not go back, and nobody needs a right to it
     const engine = new Set(
       [...fields.values()].flatMap((field) =>
-        [field, ...field.inner.values()].flatMap((one) => (one.engineWritten ? [one.path] : [])),
+        [field, ...field.inner.values()].flatMap((one) =>
+          one.engineWritten && one.loaded === undefined ? [one.path] : [],
+        ),
       ),
     )
     const writable = new Set(
-      (access.record(type, 'update')?.permits ?? []).flatMap((permit) => [...permit.writable]),
+      (access.record(type, 'update')?.permits ?? []).flatMap((permit) => [
+        ...permit.writable,
+        // as an upload has written them (decision 0034 §5)
+        ...permit.loadable,
+      ]),
     )
     const deletes = access.record(type, 'delete') !== null
     const opens = own && access.record(type, 'create') !== null

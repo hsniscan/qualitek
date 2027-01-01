@@ -41,7 +41,8 @@ function expected(definition: JsonObject, access: Access, type: string): readonl
   const seen = (path: string): boolean =>
     access.record(type, 'read')?.permits.some(({ visible }) => visible.has(path)) === true
   const isShown = ([, field]: [string, JsonValue]): boolean =>
-    !LEFT_OUT.includes(get(field, 'type') as string)
+    // a file fills in what is gathered from others, where it may (decision 0034 §5)
+    get(field, 'importable') === true || !LEFT_OUT.includes(get(field, 'type') as string)
   const own = entries(get(def, 'fields'))
     .filter((one) => isShown(one) && seen(one[0]))
     .flatMap(([name, field]) =>
@@ -287,10 +288,12 @@ describe('the methods of a weld', () => {
 
   it('are those a rule asks for: one of 0 percent is not drawn, whatever wrote its number', () => {
     const ready = box(READY)
-    expect(ready.columns.map(({ path, aside }) => [path, aside])).toEqual([
-      ['group_rate', undefined],
-      ['group_rule', true],
-    ])
+    const columns = ready.columns.map(({ path, aside }) => [path, aside])
+    expect(columns).toContainEqual(['group_rate', undefined])
+    expect(columns).toContainEqual(['group_rule', true])
+    expect(columns).toContainEqual(['result', undefined])
+    // the two a rule fills in, and the nine a file may (decision 0034 §5)
+    expect(columns).toHaveLength(11)
     const values = {
       rt: { group_rate: 10, group_rule: 'NDT-001' },
       ut: { group_rate: 0, group_rule: 'NDT-001' },

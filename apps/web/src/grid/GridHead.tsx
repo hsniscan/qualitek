@@ -4,6 +4,7 @@ import { ClockIcon, MinusIcon, PlusIcon, SortDownIcon, SortUpIcon } from '../ui/
 import { labelText } from '../ui/show.ts'
 import type { CellContext } from './cell-value.ts'
 import type { SortChoice } from './filters/query.ts'
+import { laterText } from './later-text.ts'
 import { fitsBand, type Band, type GridLayout, type PlacedColumn } from './layout.ts'
 
 export interface GridHeadProps {
@@ -143,11 +144,14 @@ function Heading(props: HeadingProps): ReactElement {
       )}
       {isLate ? (
         <>
-          <span className="grid-later" title={t('grid_later')}>
+          <span
+            className="grid-later"
+            title={t(only.later === 'uploads' ? 'grid_later_uploads' : 'grid_later')}
+          >
             <ClockIcon />
           </span>
           <span id={noteId} className="visually-hidden">
-            {t('grid_later_text')}
+            {t(laterText(only.later))}
           </span>
         </>
       ) : null}

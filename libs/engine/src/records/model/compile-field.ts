@@ -71,16 +71,38 @@ const flawed = <T extends { readonly path: string }>(
 ): CompiledOne<T> => ({ field, problems: [{ path: field.path, reason }] })
 
 // ----------------------------------------------------------------------------- fields no request writes
+/**
+ * The value as an upload writes it: of the kind of the field it is gathered from, without what that one asks of a number
+ * the program gives itself. Nothing is needed and nothing is filled in.
+ */
+function loadedField(ctx: FieldContext, access: AccessField, def: JsonValue): ValueField | null {
+  if (access.loaded === undefined) return null
+  const { type = '', options = '' } = access
+  const decimals = get(def, 'decimals') ?? get(access.loaded, 'decimals')
+  const own: JsonObject = {
+    ...Object.fromEntries(
+      Object.entries(access.loaded).filter(([name]) => name !== 'pattern' && name !== 'required'),
+    ),
+    ...{ type, options },
+    ...(decimals === undefined ? {} : { decimals }),
+  }
+  const base: Base = { path: access.path, required: false, visibleWhen: null }
+  return valueField(ctx, base, own)?.field ?? null
+}
+
 function closed(
+  ctx: FieldContext,
   access: AccessField,
   def: JsonValue,
   code: ClosedField['code'],
 ): CompiledOne<ClosedField> {
   const pattern = get(def, 'type') === 'sequence' ? get(def, 'pattern') : undefined
   const numbered = typeof pattern === 'string' ? readNumberPattern(pattern) : null
+  const loaded = code === 'field_read_only' ? loadedField(ctx, access, def) : null
   const field: ClosedField = {
     type: 'closed',
     code,
+    loaded,
     readAs: readAsOf(access, def),
     numbered,
     path: access.path,
@@ -263,10 +285,10 @@ export function compilePart(
     // numbers are counted by record type and field; inside another field nobody counts them
     const inside = ctx.siblings !== null || ctx.inContainer
     const counted = inside && get(known, 'type') === 'sequence'
-    return closed(access, known, counted ? 'not_supported' : 'field_read_only')
+    return closed(ctx, access, known, counted ? 'not_supported' : 'field_read_only')
   }
   const made = valueField(ctx, baseOf(ctx, access.path, known), known)
-  return made === null ? closed(access, known, 'not_supported') : withPreset(made, known)
+  return made === null ? closed(ctx, access, known, 'not_supported') : withPreset(made, known)
 }
 
 /** A field of the record type itself. `def` undefined: the engine adds it. */

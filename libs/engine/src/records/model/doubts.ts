@@ -12,6 +12,7 @@ import { evaluate } from './evaluate.ts'
 import { fits } from './filter.ts'
 import { frozenMap } from './frozen.ts'
 import { ownField } from './paths.ts'
+import { readField } from './place-field.ts'
 import { conditionReader } from './read-as.ts'
 import { storedValue } from './stored.ts'
 import type { Doubt, DoubtAsked, PartField, ReadAs, RecordModel } from './types.ts'
@@ -114,9 +115,9 @@ function aheadOf(model: RecordModel, field: PartField, path: string): readonly D
 const daysAhead = (model: RecordModel): readonly Doubt[] =>
   [...model.fields].flatMap(([name, field]) => {
     if (field.type === 'link' || field.type === 'table') return []
-    if (field.type !== 'group') return aheadOf(model, field, name)
+    if (field.type !== 'group') return aheadOf(model, readField(field), name)
     return [...field.items].flatMap(([item, { fields }]) =>
-      [...fields].flatMap(([part, one]) => aheadOf(model, one, `${item}.${part}`)),
+      [...fields].flatMap(([part, one]) => aheadOf(model, readField(one), `${item}.${part}`)),
     )
   })
 

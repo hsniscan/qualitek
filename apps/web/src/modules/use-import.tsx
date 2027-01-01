@@ -45,6 +45,7 @@ export function importSetup(view: TableView, locale: Locale, timeZone: string): 
     table: { recordType, columns, others: imports.others, lists },
     entry,
     context: { locale, today: dayIn(timeZone, new Date()) },
+    checks: { view: view.id, saved: view.saved.filter(({ uploads }) => uploads === true) },
   }
 }
 

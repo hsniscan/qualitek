@@ -9,31 +9,33 @@ import type { FieldStep } from '../../access/linked-values.ts'
 import type { PeopleInSql } from '../../access/people-in-sql.ts'
 import { column, inProject } from '../../access/sql-parts.ts'
 import type { InProject } from '../../access/sql-parts.ts'
+import { readField } from '../model/place-field.ts'
 import type { RecordField } from '../model/types.ts'
 
 const targetKey: ValueStore['linked'] = (alias) => sql`${column(alias, 'key')}`
 
 /** The order of the values of a field that has one; null: no record has a value there that is shown. */
-export function orderIn(field: RecordField, people: PeopleInSql, at: InProject): ValueStore | null {
+export function orderIn(own: RecordField, people: PeopleInSql, at: InProject): ValueStore | null {
+  const field = readField(own)
   const stored = storedIn(field, people)
   if (stored === null) return null
   const as = (type: string, value: ValueStore['value']): ValueStore => ({
     ...{ ...stored, type: sql.raw(type), value },
   })
-  const own = (alias: string, step: FieldStep): ReturnType<ValueStore['value']> =>
+  const valueOf = (alias: string, step: FieldStep): ReturnType<ValueStore['value']> =>
     stored.value(alias, step)
   switch (field.type) {
     case 'link':
-      return { ...as('text', own), linked: targetKey }
+      return { ...as('text', valueOf), linked: targetKey }
     case 'boolean':
-      return as('int', (alias, step) => sql`(${own(alias, step)})::int`)
+      return as('int', (alias, step) => sql`(${valueOf(alias, step)})::int`)
     case 'choice': {
       const options = [...field.options.keys()]
       // of several the first in the list
       return as(
         'int',
         (alias, step) => sql`(select min(array_position(${options}::text[], o))
-          from unnest(${own(alias, step)}) o)`,
+          from unnest(${valueOf(alias, step)}) o)`,
       )
     }
     case 'party':
