@@ -308,3 +308,4 @@
 | NDT kuralı yüklemesi: aynı dosyadaki `NDT-5`, `NDT-05` ve `NDT-005` sorulmadan üç kayıt olur; `import/write.ts` içindeki `type === brought.type` koşulunu hiçbir test korumuyor | 8-7e denetimi, 1 Ocak 2027 (karar 0034 §3) |
 | Welder listesi: firma sütunu olmayan karışık listede var olan welder'ın yalnız durumunu değiştirme yolu yok; firma sütunu eklenir | 8-7c denetimi, 1 Ocak 2027 (karar 0034 §3) |
 | Yüklemede iki satırlı başlık (`WPS`, `PQR` altında `NO`, `REV`) tek satır sayılır, kişi "Başlık satırları"ndan düzeltir; WPS'te boş sahip için sunulan "üstteki hücre" cevabı, numara her satırda değiştiği için işe yaramaz | 8-7c denetimi, 1 Ocak 2027 (karar 0034 §3) |
+| Yüklemede sahip olabilecek iki sütun varsa (OWNER ve COMPANY gibi) hiçbiri eşlenmez ve ekran "sütun yok, kimin?" der; hangisi olduğunu sormalı. Birleşik aralıkta gizli kalmış dolu hücre kendi firmasıyla yazılır, bunu sınayan test yok | 8-7c yeniden denetimi, 1 Ocak 2027 (karar 0034 §3) |

@@ -102,7 +102,7 @@ describe('the headings of the weld log', () => {
       ...{ 'WELDER NO': 'welder_no', 'COMPANY NO': 'company_no', NAME: 'name', COMPANY: 'company' },
       ...{ STATUS: 'status', NATIONALITY: 'nationality', WPS: 'qualified_wps' },
       ...called('welder_no', 'WELDER NO.', 'WELDER NUMBER', 'WELDER ID'),
-      ...{ 'WELDER NAME': 'name', CONTRACTOR: 'company', SUBCONTRACTOR: 'company' },
+      ...{ 'WELDER NAME': 'name', SUBCONTRACTOR: 'company' },
       ...called('qualified_wps', 'WPS NO', 'WPS NO.'),
     })
     // the number of a WPS and of a PQR belongs to its owner (62, 63)
@@ -111,7 +111,7 @@ describe('the headings of the weld log', () => {
     })
     expect(imports['wps_import']?.['columns']).toEqual({
       ...{ 'WPS NO': 'wps_no', OWNER: 'owner', REVISION: 'revision', PROCESS: 'process' },
-      ...called('owner', 'COMPANY', 'CONTRACTOR', 'SUBCONTRACTOR'),
+      ...called('owner', 'COMPANY', 'SUBCONTRACTOR'),
       ...{ 'BASE MATERIAL': 'base_material', 'MATERIAL GROUP': 'material_group' },
       ...{ 'PIPING CLASS': 'piping_classes', FILLER: 'filler', 'FILLER TYPE': 'filler_type' },
       ...{ 'THICKNESS MIN (MM)': 'thickness_min_mm', 'THICKNESS MAX (MM)': 'thickness_max_mm' },
@@ -126,7 +126,7 @@ describe('the headings of the weld log', () => {
     })
     expect(imports['pqr_import']?.['columns']).toEqual({
       ...{ 'PQR NO': 'pqr_no', OWNER: 'owner', PROCESS: 'process' },
-      ...called('owner', 'COMPANY', 'CONTRACTOR', 'SUBCONTRACTOR'),
+      ...called('owner', 'COMPANY', 'SUBCONTRACTOR'),
       ...{ 'MATERIAL GROUP': 'material_group', 'TESTED THICKNESS (MM)': 'thickness_tested_mm' },
       ...{ 'THICKNESS MIN (MM)': 'thickness_min_mm', 'THICKNESS MAX (MM)': 'thickness_max_mm' },
       ...{ 'TESTED DIAMETER (IN)': 'dia_tested_inch', 'WELDING PROCESS': 'process' },
