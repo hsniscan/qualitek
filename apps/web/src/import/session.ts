@@ -633,8 +633,8 @@ export function createImportSession({
   async function partWritten(answer: ChunkResponse): Promise<void> {
     sent = null
     set({ run: answer.run, written: await held().chunkWritten(answer), isCompanyLeft: false })
-    // A text that was not written after all is in another list by now.
-    if (answer.kept.length > 0) set({ compared: await held().view() })
+    // A text that was not written after all is in another list by now, or in none with its row.
+    if (answer.kept.length + answer.refused.length > 0) set({ compared: await held().view() })
   }
   async function readAgain(reason: Reason | null): Promise<void> {
     const id = state.run?.id

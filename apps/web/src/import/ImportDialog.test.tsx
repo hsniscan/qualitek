@@ -412,6 +412,26 @@ describe('the window of an upload', () => {
     ])
   })
 
+  it('says that a row waits for the company that is meant, and counts no red cell of a refused row', async () => {
+    const server = fakeServer({
+      several: (path, text) => (path === 'owner' && text === 'North' ? ['owner-1', 'owner-2'] : []),
+      refuses: (row) => (row === 3 ? [{ path: 'height', code: 'out_of_range' }] : null),
+    })
+    await toCompared(server, [
+      ['Forest', 'Tree no', 'Kind', 'Height', 'Owner'],
+      ['F-1', 'T1', 'Oak', 3, 'North'],
+      ['F-1', 'T2', 'Oak', 'tall', null],
+      ['F-1', 'T3', 'Oak', 'tall', null],
+    ])
+    expect(said()).toContain('Cevap vermezseniz yeni kayıtların satırı yazılmaz')
+    expect(said()).toContain('Birden çok tarafa uyuyor, hangisi olduğu seçilmedi.')
+    expect(said()).toContain('kırmızı duracak hücreler (2)')
+    await press('2 kaydı yaz')
+    expect(title()).toBe('Yükleme bitti')
+    expect([...server.trees.values()].map(({ data }) => data.tree)).toEqual(['T3'])
+    expect(said()).toContain('Yazılan, kırmızı duran hücreler (1)')
+  })
+
   it('names the company of the records where the file does not, and asks nothing where nobody knows it', async () => {
     const server = fakeServer({
       several: (path) => (path === 'keepers[0]' ? [BEATRICE, 'keeper-3'] : []),

@@ -1,4 +1,5 @@
-import { act } from 'react'
+import { act, type ReactElement } from 'react'
+import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { filterOf, isNarrowed, NO_QUERY } from '../grid/filters/query.ts'
 import { COUNT, liftServer, openLifts, ROWS, settle, under } from '../modules/test-lifts.ts'
@@ -7,7 +8,10 @@ import { installDialogDouble } from '../test/dialog-double.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
 import { button, click, ok, setupDom, type FakeApi } from '../test/harness.tsx'
 import { usableLeft } from './left-filter.ts'
-import { sumOf } from './leftovers.ts'
+import { translator } from '../messages.ts'
+import { LeftPanel } from './LeftPanel.tsx'
+import { queryOf, sumOf, type Leftovers } from './leftovers.ts'
+import { useLeftovers } from './use-leftovers.ts'
 
 // "Yüklemeden kalanlar" (decision 0034 §9; X42), over a table of lifts, of which the program has never heard.
 
@@ -85,6 +89,57 @@ it('shows the doubtful records', async () => {
   await settle()
   expect(lastFilter(api)).toEqual({ has_doubt: true })
   expect(strip()).toContain('Tabloda yalnız kontrol edilecek kayıtlar var.')
+})
+
+it('says that it could not be read, and reads it once more when that is asked', async () => {
+  const view = { columns: [], filters: [] } as never
+  const found = { groups: [group('unfit', 'note', 'iskele yok', 6)], more: false, doubtful: 0 }
+  const read = vi.fn<() => Promise<Leftovers | null>>().mockResolvedValue(null)
+  function Opened(): ReactElement {
+    const { left, hasFailed, readAgain } = useLeftovers(read, 0, undefined)
+    const nothing = (): void => undefined
+    return (
+      <LeftPanel
+        {...{ t: translator('tr'), locale: 'tr', view, left, hasFailed, onRetry: readAgain }}
+        {...{ onShow: nothing, onShowDoubtful: nothing, onClose: nothing }}
+      />
+    )
+  }
+  const place = document.createElement('div')
+  document.body.append(place)
+  const root = createRoot(place)
+  act(() => {
+    root.render(<Opened />)
+  })
+  await settle()
+  expect(panel()).toContain('Liste okunamadı.')
+  expect(panel()).not.toContain('Liste okunuyor')
+  read.mockResolvedValue(found as never)
+  const again = [...place.querySelectorAll('button')].find(
+    ({ textContent }) => textContent === 'Yeniden dene',
+  )
+  await click(again as HTMLButtonElement)
+  await settle()
+  expect(panel()).not.toContain('Liste okunamadı.')
+  expect(panel()).toContain('iskele yok')
+  expect(document.activeElement?.textContent).toBe('Yüklemeden kalanlar')
+  act(() => {
+    root.unmount()
+  })
+  place.remove()
+})
+
+it('shows those of the company of the line alone, where the table can be asked for it', () => {
+  const owner = { path: 'firm', type: 'party', name: {}, label: {} }
+  const view = { columns: [owner, { ...owner, path: 'note', type: 'text' }], filters: ['firm'] }
+  const line = { path: 'note', party: { id: 'p1', name: 'Kuzey' } }
+  const asked = (
+    filters: readonly string[],
+    party: typeof line.party | null = line.party,
+  ): unknown => queryOf({ ...view, filters } as never, { ...line, party }, null).filters
+  expect(asked(['firm'])).toEqual({ firm: { kind: 'list', ids: ['p1'], empty: false } })
+  expect(asked([])).toEqual({})
+  expect(asked(['firm'], null)).toEqual({})
 })
 
 it('is a part of the question that is kept with the page', () => {

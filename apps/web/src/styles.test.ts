@@ -482,6 +482,17 @@ describe('layout the browser alone can show, held to its rules', () => {
     ])
   })
 
+  it('leaves a marked cell its colour where the person cannot write it', () => {
+    const locked = ".grid-cell.is-locked:not([tabindex='0'], .is-misfit, .is-doubtful)"
+    expect(values(locked, 'background-color')).toEqual(['var(--color-subtle)'])
+    const grey = rules
+      .filter(({ declarations }) => declarations.has('background-color'))
+      .flatMap(({ selectors }) => selectors)
+      .filter((one) => one.includes('.is-locked'))
+    expect(grey).toHaveLength(2)
+    for (const one of grey) expect(one).toMatch(/\.is-misfit, \.is-doubtful\)$/u)
+  })
+
   it('gives a shadow only to what opens over the page', () => {
     const shadowed = rules.filter(({ declarations }) => declarations.has('box-shadow'))
     expect(shadowed.flatMap(({ selectors }) => selectors)).toEqual([

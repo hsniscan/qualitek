@@ -21,6 +21,32 @@ describe('the rows of a record', () => {
     }
   })
 
+  it('the marks of a cell are those of the newest, and the other cells keep theirs', () => {
+    const read = row('a', 1, '')
+    const doubts = [{ path: 'size', rule: 'r' }]
+    const marked = { ...read, texts: { size: 'left', note: 'other' }, doubts }
+    const written = { row: row('b', 2, 'corrected'), over: 1, turn: 1, end: 2 }
+    const known = withRow(withRow(new Map(), marked), row('b', 1, ''))
+    const corrected = { texts: { note: 'other' }, doubts: undefined }
+    const [own] = [...inTables(known, written, tables).values()]
+    expect(own).toMatchObject({ ...corrected, values: { size: 'corrected' } })
+    // Also of a list that was read before it.
+    const since = withRow(new Map(), written.row)
+    expect(asNewest(since, marked, tables)).toMatchObject(corrected)
+    const back = withRow(new Map(), { ...row('b', 3, ''), texts: { size: 'left again' } })
+    expect(asNewest(back, marked, tables).texts).toEqual({ size: 'left again', note: 'other' })
+  })
+
+  it('the rights changed: of the own write nothing is kept that an upload had left', () => {
+    const left = {
+      ...row('a', 2, 'S'),
+      texts: { note: 'left' },
+      doubts: [{ path: 'x', rule: 'r' }],
+    }
+    const [own] = [...withOwn(new Map(), left, [SPOTS.size]).values()]
+    expect([own?.texts, own?.doubts]).toEqual([undefined, undefined])
+  })
+
   it('one that has the version of the answer already stays as it was read', () => {
     const rows = withRow(new Map(), row('b', 2, 'read since', 5))
     const written = { row: row('a', 2, 'as answered'), over: 1, turn: 1, end: 6 }

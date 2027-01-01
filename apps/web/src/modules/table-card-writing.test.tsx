@@ -80,6 +80,49 @@ describe('a value of the card is pressed and written', () => {
     expect(asked(api, recordOf('lift', liftId(0)))).toBe(reads + 1)
   })
 
+  it('takes what an upload has left there from both at once, before either is read again', async () => {
+    const path = recordOf('lift', liftId(0))
+    const doubts = ['secret', 'note'].map((one) => ({ path: one, rule: '$ahead' }))
+    const marks = { texts: { note: 'iskele yok' }, doubts }
+    const isLeft = (): boolean => server.lifts[0]?.version === 1
+    let isHeld = false
+    Object.assign(server.lifts[0] ?? {}, { note: null })
+    await openCard(server, {
+      [path]: (body) => {
+        if (isHeld) return new Promise<Response>(() => undefined)
+        return other(server, path, (data) => ({
+          ...{ ...data, can: { delete: true, assign: true, writable: ['note', 'secret'] } },
+          ...(isLeft() ? marks : {}),
+        }))(body)
+      },
+      [ROWS]: (body) => {
+        if (isHeld) return new Promise<Response>(() => undefined)
+        return other(server, ROWS, (data) => ({
+          ...data,
+          rows: (data['rows'] as Json[]).map((row, n) =>
+            n === 0 && isLeft() ? { ...row, texts: marks.texts } : row,
+          ),
+        }))(body)
+      },
+    })
+    const isRed = (): readonly boolean[] => [
+      document.querySelector('.grid-body [data-row="0"] .is-misfit') !== null,
+      card().querySelector('.mark.is-misfit') !== null,
+    ]
+    expect(isRed()).toEqual([true, true])
+    const doubted = (): number => card().querySelectorAll('.mark.is-doubt').length
+    expect(doubted()).toBe(1)
+    isHeld = true
+    await opened('note')
+    typeInto('yeni')
+    await press('Enter')
+    expect(server.lifts[0]?.note).toBe('yeni')
+    expect(isRed()).toEqual([false, false])
+    // The answer to what was written has no doubts any more, and the card was not read again.
+    expect(doubted()).toBe(0)
+    expect(inTable(0)).toContain('yeni')
+  })
+
   it('never shows the old value in the table while the list is on its way (Y2)', async () => {
     let isHeld = false
     let open = (): void => undefined

@@ -695,6 +695,10 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     return spot === null ? [] : linkedAt(asRead(row).values, spot).map(({ id }) => id)
   }
 
+  /** A text that an upload has left stands in the cell, with nothing written over it. */
+  const isTextUnder = (row: GridRow, column: GridColumn): boolean =>
+    textAt(over(row)?.row ?? row, column.path) !== undefined
+
   function commit(row: GridRow, column: GridColumn, typed: TypedText): void {
     const { text, chosen, isByKey, change } = typed
     const spot = spotOf(column)
@@ -706,6 +710,13 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     // In a row that is still being filled in a cell may be empty, whatever it is.
     if (isDraftRow(row) && text.trim() === '' && chosen === undefined) {
       store.write(at(row, column), { text: '', value: null })
+      return
+    }
+    // Nothing is in the box, and what an upload had left is still under it: only Delete takes that away.
+    if (chosen === undefined && text.trim() === '' && isTextUnder(row, column)) {
+      // Nor is it listed as one that was left open.
+      store.close(view.id)
+      forget(row, column)
       return
     }
     const name = nameOf(row.id, spot)
@@ -1018,8 +1029,12 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       // Empty as it looks, something may be on its way back into it.
       const isUnknown =
         store.seen().mayChange(row.id) || store.seen().isAwaited(row.id, at(row, column).spot)
-      const isText = textAt(over(row)?.row ?? row, column.path) !== undefined
-      if (!isEmpty(row, column) || isText || problemAt(row, column) !== null || isUnknown)
+      if (
+        !isEmpty(row, column) ||
+        isTextUnder(row, column) ||
+        problemAt(row, column) !== null ||
+        isUnknown
+      )
         store.write(at(row, column), { text: '', value: null })
       return 'done'
     },

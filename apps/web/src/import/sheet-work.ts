@@ -398,6 +398,8 @@ export class SheetWork {
   #leftCounts: (number | undefined)[] = []
   /** By row, texts that were not written after all: a value came there since the comparison. */
   #keptLate = new Map<number, Set<string>>()
+  /** Rows that were sent and refused: nothing of them is written. */
+  readonly #notTaken = new Set<number>()
   /** By path, what is written into the empty cells of new rows. */
   #fills = new Map<string, { readonly cell: FileCell; readonly text: string }>()
   #filled = new Map<number, Set<string>>()
@@ -676,6 +678,7 @@ export class SheetWork {
     this.#answers = []
     this.#leftCounts = []
     this.#keptLate.clear()
+    this.#notTaken.clear()
     this.#queue = []
     this.#ticks = new Map()
     this.#before.clear()
@@ -711,6 +714,7 @@ export class SheetWork {
     this.#answers = Array.from({ length: this.#data.length })
     this.#leftCounts = []
     this.#keptLate.clear()
+    this.#notTaken.clear()
     this.#ticks = new Map()
     // Each is asked about as the file has it, and gets the answer once more: the records may be other ones by now.
     this.#filled.clear()
@@ -981,8 +985,10 @@ export class SheetWork {
       const answer = answers[i]
       if (answer === undefined) return
       const judged = this.#judged(index, answer)
-      const isOutdated = this.#question(index, judged)
-      const isNews = this.#isAnswered(index, judged) || isOutdated
+      // Whose it is can still be chosen, though without that nothing of the row is written.
+      const asked = judged.is === 'own' && judged.code === 'party_many' ? answer : judged
+      const isOutdated = this.#question(index, asked)
+      const isNews = this.#isAnswered(index, asked) || isOutdated
       if (isNews || this.#already.hear(index, judged)) this.#queue.push(index)
       else this.#put(index, judged)
     })
@@ -1063,11 +1069,18 @@ export class SheetWork {
     }
     return isNews
   }
-  /** A new record that would be without a field it needs, because what the file has there is not written. */
+  /**
+   * A new record that would be without a field it needs, because what the file has there is not written; or that nobody
+   * would know whose it is, because the company in the file fits several.
+   */
   #judged(index: number, answer: CompareAnswer): RowAnswer {
     const isNew = answer.is === 'new' || answer.is === 'binned'
     const isEmpty = answer.is === 'refused' && answer.code === 'required'
     if (!isNew && !isEmpty) return answer
+    const firms = answer.many.flatMap(({ path }) =>
+      this.#targets.some((one) => one.path === path && one.rule.type === 'party') ? [path] : [],
+    )
+    if (isNew && firms.length > 0) return { is: 'own', code: 'party_many', paths: firms }
     const lost = new Set([
       ...answer.kept.map(({ path }) => path),
       ...this.#cells(index).flatMap(({ column, cell, text }) =>
@@ -1481,7 +1494,7 @@ export class SheetWork {
   /** By path, the texts that are written of what is ticked in a row. */
   #redOf(index: number): Readonly<Record<string, string>> {
     const answer = this.#answers[index]
-    if (answer === undefined) return {}
+    if (answer === undefined || this.#notTaken.has(index)) return {}
     const late = this.#keptLate.get(index)
     const group = groupOf(answer)
     let all: Readonly<Record<string, string>> = {}
@@ -1640,6 +1653,7 @@ export class SheetWork {
     this.#writing = []
     this.#written = nothingWritten()
     this.#keptLate.clear()
+    this.#notTaken.clear()
     return { rows: this.#toWrite.length + (this.#opens?.startWriting() ?? 0) }
   }
   /** The text of the next ChunkRequest: with no row, and the last one, when none is left. */
@@ -1694,8 +1708,11 @@ export class SheetWork {
       this.#keptLate.set(index, (this.#keptLate.get(index) ?? new Set()).add(path))
       this.#leftCounts[index] = undefined
     }
-    for (const one of refused)
-      this.#written.refused.push({ ...one, key: this.#keyOf(byRow.get(one.row) ?? -1) })
+    for (const one of refused) {
+      const index = byRow.get(one.row)
+      if (index !== undefined) this.#notTaken.add(index)
+      this.#written.refused.push({ ...one, key: this.#keyOf(index ?? -1) })
+    }
     return this.#writtenView()
   }
   #writtenView(): WrittenView {

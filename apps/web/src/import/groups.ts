@@ -8,7 +8,8 @@ export type ChangedCell = Answer<'differs'>['cells'][number]
 /** A row the server is not asked about. */
 export interface OwnRefusal {
   readonly is: 'own'
-  readonly code: 'key_text' | 'key_twice' | 'repeated' | 'validation_failed' | 'party_unknown'
+  readonly code:
+    'key_text' | 'key_twice' | 'repeated' | 'validation_failed' | 'party_unknown' | 'party_many'
   readonly paths: readonly string[]
 }
 export type RowAnswer = CompareAnswer | OwnRefusal

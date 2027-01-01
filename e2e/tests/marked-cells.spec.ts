@@ -47,6 +47,13 @@ test('a marked cell says why, is corrected, undone and filtered by, in the table
       { id: log.weld(2), changes: { weld_date: '2026-11-11' } },
     ],
   )
+  // By itself: the server reads three records of one person at a time.
+  await uploadRows(
+    owner,
+    project,
+    ['weld', 'weld_log_import'],
+    [{ id: log.weld(3), texts: { 'rt.result': 'belirsiz' } }],
+  )
   await page.goto(address)
   await expect(table(page)).toBeVisible()
   await test.step('it shows what the file had, with a sign and the reason', async () => {
@@ -62,6 +69,34 @@ test('a marked cell says why, is corrected, undone and filtered by, in the table
     const early = await cell(page, 2, 'Weld date')
     await expect(early).toHaveClass(/is-doubtful/u)
     await expect(early.getByTitle(CHECK)).toContainText('11.11.2026')
+  })
+
+  await test.step('a cell nobody writes by hand has the same colour as the others', async () => {
+    const ground = (one: Locator): Promise<string> =>
+      one.evaluate((element) => getComputedStyle(element).backgroundColor)
+    await (await cell(page, 0, 'Weld no')).click()
+    const red = await ground(await cell(page, 1, 'Weld date'))
+    // Its heading says as well that it is filled by uploads alone.
+    await button(page, 'Sütunlar').click()
+    await page.keyboard.type('rt result')
+    await page.keyboard.press('Enter')
+    const head = page.getByRole('columnheader', { name: /^RT \(Radiography\), Result/u })
+    const at = Number(await head.getAttribute('aria-colindex')) - 1
+    const resultOf = (row: number): Locator =>
+      table(page).locator(`[data-row="${String(row)}"] [data-column="${String(at)}"]`)
+    await expect(resultOf(3)).toContainText('belirsiz')
+    await expect(resultOf(3)).toHaveClass(/is-locked/u)
+    expect(await ground(resultOf(3))).toBe(red)
+    expect(await ground(resultOf(4))).not.toBe(red)
+  })
+
+  await test.step('a box that is left empty keeps the text', async () => {
+    const date = await cell(page, 1, 'Weld date')
+    await typeAt(page, 1, 'Weld date', '1')
+    await page.keyboard.press('Backspace')
+    await (await cell(page, 4, 'Weld date')).click()
+    await isRed(date)
+    await expect(status(page)).not.toContainText('Kaydedildi')
   })
 
   await test.step('the value that is written takes its place, and undoing brings the text back', async () => {
@@ -104,7 +139,7 @@ test('a marked cell says why, is corrected, undone and filtered by, in the table
 
   await test.step('the table is filtered by what does not fit, and by what is to be checked', async () => {
     await filterBy(page, 'Tanımsız ya da uymayan')
-    await expect(status(page)).toContainText('1 kayıt')
+    await expect(status(page)).toContainText('2 kayıt')
     await filterBy(page, 'Kontrol edin')
     await expect(status(page)).toContainText('1 kayıt')
     await expect(await cell(page, 0, 'Weld date')).toContainText('11.11.2026')
@@ -151,5 +186,5 @@ async function filterPhone(page: Page): Promise<void> {
   await button(page, 'Hazır süzgeçler').click()
   await page.getByRole('radio', { name: 'Tanımsız ya da uymayan', exact: true }).check()
   await button(page, 'Kayıtları göster').first().click()
-  await expect(status(page)).toContainText('1 kayıt')
+  await expect(status(page)).toContainText('2 kayıt')
 }

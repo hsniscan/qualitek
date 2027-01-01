@@ -72,12 +72,14 @@ export const WOODS: GridView = {
 const FIELDS = [...Object.values(WRITE).map(({ field }) => field), 'felled', 'birds', 'care_day']
 
 type Values = GridRow['values']
+type Texts = NonNullable<GridRow['texts']>
 interface Undoable {
   readonly n: number
   readonly before: Values
   /** What an upload had left there. */
-  readonly texts: GridRow['texts']
+  readonly textsBefore: Texts
   readonly after: Values
+  readonly textsAfter: Texts
 }
 
 export interface Sent extends RecordChange {
@@ -290,14 +292,15 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     const record_ = change(n, applied(asked.changes, before))
     return Promise.resolve({
       ok: true,
-      data: { operationId: operationOf(n, before, texts), record: record_, warnings: [] },
+      data: { operationId: operationOf(n, before, texts ?? {}), record: record_, warnings: [] },
     } as unknown as ApiResult<WroteRecord>)
   }
   /** What was changed, for it to be undone: the values of the tree before and after. */
   const operations = new Map<string, Undoable>()
-  const operationOf = (n: number, before: Values, texts?: GridRow['texts']): string => {
+  const operationOf = (n: number, before: Values, textsBefore: Texts): string => {
     const id = `op-${String(operations.size + 1)}`
-    operations.set(id, { n, before, texts, after: at(n).values })
+    const { values: after, texts: textsAfter = {} } = at(n)
+    operations.set(id, { n, before, textsBefore, after, textsAfter })
     return id
   }
   const undone: string[] = []
@@ -329,24 +332,28 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     }
     const one = operations.get(operation)
     if (one === undefined) return Promise.resolve(failed({ code: 'not_found' }) as ApiResult<never>)
-    const { n, before, after, texts = {} } = one
-    const { values: now } = at(n)
-    const changed = Object.keys(after).filter(
-      (name) => JSON.stringify(after[name]) !== JSON.stringify(before[name]),
+    const { n, before, after, textsBefore, textsAfter } = one
+    const { values: now, texts: textsNow = {} } = at(n)
+    // A place is as it was with its value and with the text an upload had left there.
+    const stands = (values: Values, texts: Texts, name: string): string =>
+      JSON.stringify([values[name] ?? null, texts[name] ?? null])
+    const changed = Object.keys({ ...after, ...textsBefore }).filter(
+      (name) => stands(after, textsAfter, name) !== stands(before, textsBefore, name),
     )
     const going = changed.filter(
-      (name) => JSON.stringify(now[name]) === JSON.stringify(after[name]),
+      (name) => stands(now, textsNow, name) === stands(after, textsAfter, name),
     )
     const old = Object.fromEntries(going.map((name) => [name, before[name] ?? null]))
     if (going.length > 0) change(n, old)
-    const back = Object.entries(texts).filter(([path]) => at(n).values[path] == null)
-    if (back.length > 0) server.set(n, { ...at(n), texts: Object.fromEntries(back) })
+    const back = Object.entries(textsBefore).filter(([path]) => going.includes(path))
+    if (back.length > 0)
+      server.set(n, { ...at(n), texts: { ...at(n).texts, ...Object.fromEntries(back) } })
     const fields = changed.filter((name) => !going.includes(name)).map((path) => ({ path }))
     const { id } = at(n)
     return Promise.resolve({
       ok: true,
       data: {
-        operationId: going.length === 0 ? null : operationOf(n, now),
+        operationId: going.length === 0 ? null : operationOf(n, now, textsNow),
         reverted: going.length === 0 ? 0 : 1,
         skipped:
           fields.length === 0

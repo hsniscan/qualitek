@@ -11,6 +11,9 @@ export interface LeftPanelProps {
   readonly view: TableView
   /** Null: it is not known yet. */
   readonly left: Leftovers | null
+  /** It could not be read. */
+  readonly hasFailed: boolean
+  readonly onRetry: () => void
   /** The table shows the records of the group. */
   readonly onShow: (group: TextGroup) => void
   readonly onShowDoubtful: () => void
@@ -19,7 +22,7 @@ export interface LeftPanelProps {
 
 /** "Yüklemeden kalanlar": what is still to be put right, each with the way to its records (decision 0034 §9). */
 export function LeftPanel(props: LeftPanelProps): ReactElement {
-  const { t, locale, left, onShowDoubtful, onClose } = props
+  const { t, locale, left, hasFailed, onRetry, onShowDoubtful, onClose } = props
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const titleId = useId()
@@ -52,7 +55,24 @@ export function LeftPanel(props: LeftPanelProps): ReactElement {
         </h2>
       </header>
       <div className="texts-body">
-        {sum === null ? (
+        {hasFailed ? (
+          <div className="load-error">
+            <div role="alert" className="alert">
+              {t('texts_failed')}
+            </div>
+            <button
+              type="button"
+              className="button-secondary"
+              onClick={() => {
+                // The button goes away with the press.
+                titleRef.current?.focus()
+                onRetry()
+              }}
+            >
+              {t('retry')}
+            </button>
+          </div>
+        ) : sum === null ? (
           <p role="status">{t(left === null ? 'texts_reading' : 'texts_none')}</p>
         ) : null}
         <Groups

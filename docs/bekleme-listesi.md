@@ -270,3 +270,9 @@
 | NDT yükleme: 12,54 gibi iki ondalıklı hata boyu ve "Porosity, Crack" gibi iki hata türü yazılmaz (söylenir); ret sonraki dosyada kabul olunca eski hata türü ve boyu kalır | 8-3 denetimi, 1 Ocak 2027 (karar 0034 §5) |
 | NDT yükleme: yüklenmiş alanda duran uymayan metin elle silinemez, doğru değer yüklenince ya da geri almayla gider | 8-3 denetimi, 1 Ocak 2027 |
 | NDT yükleme: üç test boşluğu: `effective.ts` `contains` içindeki `loadable`, `undo-rights.ts` içindeki `loaded`, `compile.ts` `loadablePaths` içindeki `visible` (kod doğru) | 8-3 denetimi, 1 Ocak 2027 |
+| Yükleme: satır ekranda eskiyken yükleme oraya uymayan metin yazdıysa, kişinin o hücreye yazdığı değer metni sormadan kaldırır (koddan okundu, denenmedi; §4a'ya aykırı değil) | 8-1g denetimi, 1 Ocak 2027 (karar 0034 §4a) |
+| Yükleme: 200 harften uzun bağ metni yeni kayıtta "Programdaki kayıtta bu yer olduğu gibi duruyor" der; kayıt yeni, neden uzunluk (`#leftIn`, `kept`) | 8-1g denetimi, 1 Ocak 2027 |
+| Yükleme: firma alanı zorunluysa birden çok tarafa uyan firma için "Hangisi?" sorulmaz, satır "Bir değer sütununa uymuyor" diye reddedilir (sunucu `required` der); zorunlu olmayan alanda soru çıkar | 8-1g denetimi, 1 Ocak 2027 (karar 0034 §4) |
+| Yükleme yarıda durursa (`stopped`) "Yazılan, kırmızı duran hücreler" gönderilmemiş satırları da sayar | 8-1g düzeltmesi, 1 Ocak 2027: koddan okundu, denenmedi |
+| "Yüklemeden kalanlar": 100.000 kayıtta iki okumanın süresi ölçülmedi (60.000'de `texts` 80-100 ms, `has_doubt` 730-770 ms) | 8-1g denetimi, 1 Ocak 2027 (karar 0009) |
+| Kartta ve telefonda kırmızı yazı doğrudan boşaltılamaz: boş kapanan kutu artık bir şey göndermez, Delete yalnız tabloda vardır. Gerekirse kutuya "Boşalt" düğmesi | 8-1g düzeltmesi, 1 Ocak 2027 (karar 0034 §4a) |

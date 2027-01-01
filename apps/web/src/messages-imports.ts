@@ -29,6 +29,7 @@ export const importsTr = {
   import_row_no_create: 'Programda yok, yeni kayıt açma yetkiniz de yok.',
   import_row_key_text: 'Numaranın bir parçası okunamadı ya da programda yok.',
   import_row_party_unknown: 'Taraf programda yok.',
+  import_row_party_many: 'Birden çok tarafa uyuyor, hangisi olduğu seçilmedi.',
   import_row_key_twice: 'Dosyada aynı numara birden çok kez, farklı değerlerle geçiyor.',
   import_row_closed: 'Kaydı görebilirsiniz ama değiştiremezsiniz.',
 
@@ -233,6 +234,8 @@ export const importsTr = {
   import_many_set: 'Seçimi onayla',
   import_many_help:
     'Cevap vermezseniz yeni kayıtlarda bu yazı hücrede kırmızı durur, var olan kayıtlara yazılmaz.',
+  import_many_help_party:
+    'Cevap vermezseniz yeni kayıtların satırı yazılmaz, var olan kayıtlarda bu yer olduğu gibi kalır.',
   import_answered: 'Cevabınız uygulandı. Yazana kadar değiştirebilirsiniz.',
   import_many_names: 'Kayıtların adı okunamadı.',
   import_columns_seen: 'Dosyadaki sütun, programdaki sütun ve ilk değerler',
@@ -360,6 +363,7 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_row_no_create: 'It is not in the program, and you may not open new records.',
   import_row_key_text: 'A part of the number could not be read, or is not in the program.',
   import_row_party_unknown: 'The party is not in the program.',
+  import_row_party_many: 'It fits several parties, and none was chosen.',
   import_row_key_twice: 'The number comes more than once in the file, with different values.',
   import_row_closed: 'You can see the record but not change it.',
 
@@ -571,6 +575,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_many_set: 'Confirm the choice',
   import_many_help:
     'Without an answer the text stays red in new records and is not written to those that are there.',
+  import_many_help_party:
+    'Without an answer the rows of new records are not written, and records that are there keep what they have.',
   import_answered: 'Your answer is applied. You can change it until it is written.',
   import_many_names: 'The names of the records could not be read.',
   import_columns_seen: 'Column of the file, column of the program and first values',

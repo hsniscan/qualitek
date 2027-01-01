@@ -96,7 +96,7 @@ test('each person finds the welds that are theirs to see, and as many as are cou
     const cell = table(page).locator(':focus')
     await expect(cell).toBeInViewport()
     await page.getByRole('columnheader', { name: /^RT \(Radiography\), Result/ }).click()
-    await expect(page.locator('.grid-note')).toContainText('Hesabı henüz programda yok')
+    await expect(page.locator('.grid-note')).toContainText('Şimdilik yalnız Excel’den dolar')
   })
 
   await test.step('somebody of a subcontractor has their own alone, also after a reload', async () => {

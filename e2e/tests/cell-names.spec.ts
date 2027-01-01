@@ -202,7 +202,8 @@ test('numbers are typed and looked up; what does not fit is asked or said, and n
     await expect(both).toHaveCount(2)
     await expect(both.filter({ hasText: 'SP-02' })).toHaveCount(1)
     await says(page, 1, 'Root, Welder 2', 'K-015')
-    await says(page, 2, 'Weld date', '15.01.2099')
+    // The table says it by itself now, and only of what was done.
+    await says(page, 2, 'Weld date', '15.01.2099 (Kontrol edin: Bu tarih bugünden sonra.)')
     await says(page, 2, 'NOI date', '15.01.2099')
     await expect(await cell(page, 2, 'WPS')).toContainText('WPS-01')
   })
@@ -406,7 +407,7 @@ test('a phone: the second touch opens a sheet that stays over the keyboard and i
     await cellBox(page).fill('9')
     await button(sheet, 'Vazgeç').tap()
     await expect(sheet).toBeHidden()
-    await says(page, 3, 'Diameter', '84 in')
+    await says(page, 3, 'Diameter', '84 in (Kontrol edin: Çap 0 ile 60 inch arasında değil.)')
     await says(page, 3, 'Wall thickness', '7,1 mm')
   })
 

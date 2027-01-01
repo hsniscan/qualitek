@@ -87,6 +87,53 @@ describe('writing into it', () => {
     press('z', { ctrlKey: true })
     await settle()
     expect(isRed('Bakım günü')).toBe(true)
+    expect(query('.undo-done').textContent).toContain('Geri alındı')
+    press('y', { ctrlKey: true })
+    await settle()
+    expect(isRed('Bakım günü')).toBe(false)
+    expect(at('Bakım günü').textContent).toBe('')
+  })
+
+  it('a box that is left empty sends nothing, whatever was typed in it before', async () => {
+    const woods = await open()
+    for (const [name, typed, way] of [
+      ['Bakım günü', '1', 'Enter'],
+      ['Tür', 'M', 'Tab'],
+    ] as const) {
+      click(at(name))
+      press(typed)
+      typeInto('')
+      press(way)
+      await settle()
+      expect(isRed(name)).toBe(true)
+      expect(text('.grid-status')).not.toContain('kaydedilmedi')
+    }
+    expect(changes(woods)).toEqual([])
+    // What could not be read goes with it, as with Esc.
+    click(at('Bakım günü'))
+    press('1')
+    typeInto('belki')
+    press('Enter')
+    await settle()
+    expect(at('Bakım günü').classList.contains('is-refused')).toBe(true)
+    click(at('Bakım günü'))
+    press('Enter')
+    typeInto('')
+    press('Enter')
+    await settle()
+    expect(at('Bakım günü').classList.contains('is-refused')).toBe(false)
+    expect(isRed('Bakım günü')).toBe(true)
+    expect(changes(woods)).toEqual([])
+  })
+
+  it('a value that is not red is still emptied with its box', async () => {
+    const woods = await open()
+    click(at('Dikim tarihi'))
+    press('1')
+    typeInto('')
+    press('Enter')
+    await settle()
+    expect(changes(woods)).toEqual([{ planted: null }])
   })
 
   it('only looking into it changes nothing, and its list begins with all there is to choose', async () => {
