@@ -63,6 +63,7 @@ const API_WORDS: Reasons = {
   kind: 'which variant of a type of the server it is',
   method: PLATFORM,
   name: 'of an account, a project, a person or a party',
+  note: 'why a value that waited was turned down',
   open: ACCOUNT,
   owner: 'who owns the account; a level of the people of a project',
   request: 'a word in the log',

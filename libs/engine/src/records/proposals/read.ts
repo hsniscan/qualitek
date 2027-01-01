@@ -20,6 +20,7 @@ import type { Condition } from '../../access/sql-parts.ts'
 import { Told } from '../../access/told.ts'
 import type { Named } from '../../access/told.ts'
 import { findRun, viewOfRun } from '../import/run.ts'
+import { undoneChains } from '../import/undone-binds.ts'
 import { ownField } from '../model/paths.ts'
 import { readField } from '../model/place-field.ts'
 import { storedValue } from '../model/stored.ts'
@@ -28,6 +29,7 @@ import { sameValue } from '../model/values.ts'
 import { partiesInKey, shownKey } from '../read/names.ts'
 import { partiesBy } from '../read/parties.ts'
 import { stillAsked } from './open.ts'
+import { overtakenOf } from './overtaken.ts'
 import { PROPOSAL_STATUSES } from './types.ts'
 import type {
   ProposalCounts,
@@ -42,12 +44,15 @@ import type {
 export const PROPOSALS_PAGE = 200
 
 /** A field whose values may wait for a yes: `path` as in a role's field list, `places` as a proposal names them. */
-interface WaitingField {
+export interface WaitingField {
   readonly path: string
   readonly places: readonly string[]
 }
 
-function waitingFields({ access: { compiled } }: ProposalReader, type: string): WaitingField[] {
+export function waitingFields(
+  { access: { compiled } }: ProposalReader,
+  type: string,
+): WaitingField[] {
   const own = compiled.types.get(type)
   return [...(own?.fields.values() ?? [])].flatMap((field) =>
     [field, ...field.inner.values()].flatMap(({ path, loaded }): WaitingField[] => {
@@ -59,6 +64,10 @@ function waitingFields({ access: { compiled } }: ProposalReader, type: string): 
     }),
   )
 }
+
+/** Place -> the path of a role's field list. */
+export const pathsOf = (fields: readonly WaitingField[]): ReadonlyMap<string, string> =>
+  new Map(fields.flatMap(({ path, places }) => places.map((place) => [place, path])))
 
 /** What stands at the place, as it is stored; null: nothing. */
 export function standsAt(
@@ -77,7 +86,7 @@ interface Conditions {
   readonly own: Condition
 }
 
-function conditionsOf(
+export function conditionsOf(
   reader: ProposalReader,
   grant: RecordGrant<'read'>,
   fields: readonly WaitingField[],
@@ -103,9 +112,15 @@ function conditionsOf(
   }
 }
 
-const among = ({ at }: ProposalReader, type: string): RawBuilder<unknown> => sql`
-  value_proposal v join record r on r.id = v.record_id and ${existing('r', type, at)}
-   where ${inProject('v', at)} and v.record_type = ${type}`
+/**
+ * From what was asked for to its record, each by its id. Of a table that nobody has counted yet, as when the first upload
+ * has just come, the database takes "of this project and type" for one record, and would read all of them once for each
+ * value: so that is asked behind the fence (tests/db/proposals-plans.db.test.ts).
+ */
+export const among = ({ at }: ProposalReader, type: string): RawBuilder<unknown> => sql`
+  value_proposal v
+    cross join lateral (select r.* from record r where r.id = v.record_id offset 0) r
+   where ${existing('r', type, at)} and ${inProject('v', at)} and v.record_type = ${type}`
 
 /** Of these, what the person has asked for themselves and is still told of; the others are not told apart. */
 export async function askedByThem(
@@ -148,15 +163,17 @@ interface Found {
   readonly decidedAt: Date | null
   readonly note: string | null
   readonly canDecide: boolean
+  readonly operationId: string | null
 }
 
 const COLUMNS = sql`v.id, v.record_id as "recordId", r.key, r.data, v.path, v.status, v.before, v.value,
   v.party_id as "partyId", v.owner_party_id as "ownerThen", r.party_id as "ownerNow", v.run_id as "runId",
   v.created_by as "askedBy", v.created_at as "askedAt", v.decided_by as "decidedBy",
-  v.decided_party_id as "decidedFor", v.decided_at as "decidedAt", v.decision_note as note`
+  v.decided_party_id as "decidedFor", v.decided_at as "decidedAt", v.decision_note as note,
+  v.operation_id as "operationId"`
 
 /** The companies the person is told of, by the circle that tells them of people. */
-async function partyTeller(
+export async function partyTeller(
   tx: ScopedDb,
   { access, at }: ProposalReader,
   type: string,
@@ -177,7 +194,7 @@ async function partyTeller(
 }
 
 /** What the files of the uploads are called; one that the person is not told is left out. */
-async function fileNames(
+export async function fileNames(
   tx: ScopedDb,
   reader: ProposalReader,
   runIds: readonly string[],
@@ -205,10 +222,12 @@ function readAt(
 async function told(
   tx: ScopedDb,
   reader: ProposalReader,
-  { type, fields }: { readonly type: string; readonly fields: readonly WaitingField[] },
+  grant: RecordGrant<'read'>,
+  fields: readonly WaitingField[],
   rows: readonly Found[],
 ): Promise<readonly ToldProposal[]> {
   const { access, models, at, userId } = reader
+  const { type } = grant
   const model = models.types.get(type)
   const partyOf = await partyTeller(
     tx,
@@ -237,7 +256,16 @@ async function told(
     tx,
     people.flatMap(({ asked, decided }) => [asked, ...(decided === null ? [] : [decided])]),
   )
-  const pathOf = new Map(fields.flatMap(({ path, places }) => places.map((place) => [place, path])))
+  const pathOf = pathsOf(fields)
+  const overtaken = await overtakenOf(tx, reader, grant, {
+    pathOf,
+    ids: rows.flatMap(({ id, status }) => (status === 'open' ? [id] : [])),
+  })
+  const undone = await undoneChains(
+    tx,
+    reader,
+    rows.flatMap(({ operationId }) => operationId ?? []),
+  )
   return rows.map((row, n): ToldProposal => {
     const isOpen = row.status === 'open'
     const stands = standsAt(row.data, { path: pathOf.get(row.path) ?? row.path, place: row.path })
@@ -251,6 +279,8 @@ async function told(
       now: readAt(model, row.path, stands),
       isChanged: isOpen && !sameValue(stands ?? undefined, row.before ?? undefined),
       isUnreadable: value === null && row.value !== null,
+      isOvertaken: overtaken.has(row.id),
+      isUndone: row.operationId !== null && undone.has(row.operationId),
       ...{ askedAt: row.askedAt, askedBy: asked === undefined ? null : Told.valueOf(tell(asked)) },
       party: partyOf(row.partyId),
       moved: isOpen && row.ownerNow !== row.ownerThen ? { party: partyOf(row.ownerNow) } : null,
@@ -264,6 +294,18 @@ async function told(
   })
 }
 
+/** Of which company and upload it is; null: there is none, or the person is not told of it. */
+async function groupOf(
+  tx: ScopedDb,
+  reader: ProposalReader,
+  { type, on, like }: { readonly type: string; readonly on: Conditions; readonly like: string },
+): Promise<{ readonly partyId: string | null; readonly runId: string | null } | null> {
+  const { rows } = await sql<{ partyId: string | null; runId: string | null }>`
+    select v.party_id as "partyId", v.run_id as "runId" from ${among(reader, type)}
+       and v.id = ${like}::uuid and ${sideOf(on, undefined)}`.execute(tx)
+  return rows[0] ?? null
+}
+
 /**
  * Null: there is no such proposal to go on from, or the person is not told of it; the two are one answer. One that was
  * decided since the last page is still a place to go on from.
@@ -272,7 +314,7 @@ export async function listProposals(
   tx: ScopedDb,
   reader: ProposalReader,
   grant: RecordGrant<'read'>,
-  { side, status, runId, recordIds, after }: ProposalsAsked = {},
+  { side, status, runId, recordIds, path, like, after }: ProposalsAsked = {},
 ): Promise<ProposalPage | null> {
   const { type } = grant
   const fields = waitingFields(reader, type)
@@ -286,12 +328,21 @@ export async function listProposals(
                and v.id = ${after}::uuid and ${sideOf(on, undefined)}`.execute(tx)
         ).rows[0]
   if (after !== undefined && last === undefined) return null
+  const group = like === undefined ? undefined : await groupOf(tx, reader, { type, on, like })
+  if (group === null) return null
   if (fields.length === 0) return { proposals: [], hasMore: false }
   const asked: readonly Condition[] = [
     stillAsked(reader.at),
     ...(status === undefined ? [] : [sql<boolean>`v.status = ${status}`]),
     ...(runId === undefined ? [] : [sql<boolean>`v.run_id = ${runId}::uuid`]),
     ...(recordIds === undefined ? [] : [sql<boolean>`v.record_id = any (${recordIds}::uuid[])`]),
+    ...(path === undefined ? [] : [sql<boolean>`v.path = ${path}`]),
+    ...(group === undefined
+      ? []
+      : [
+          sql<boolean>`v.party_id is not distinct from ${group.partyId}::uuid`,
+          sql<boolean>`v.run_id is not distinct from ${group.runId}::uuid`,
+        ]),
     ...(last === undefined
       ? []
       : [
@@ -304,7 +355,7 @@ export async function listProposals(
        and ${both(...asked, sideOf(on, side))}
      order by r.key, r.id, v.path, v.id limit ${PROPOSALS_PAGE + 1}`.execute(tx)
   return {
-    proposals: await told(tx, reader, { type, fields }, rows.slice(0, PROPOSALS_PAGE)),
+    proposals: await told(tx, reader, grant, fields, rows.slice(0, PROPOSALS_PAGE)),
     hasMore: rows.length > PROPOSALS_PAGE,
   }
 }

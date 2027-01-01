@@ -2,6 +2,7 @@
 // every route that writes records. A code that is missing here does not compile.
 import type {
   AppliedFills,
+  Accepted,
   BoundTexts,
   LinkedBy,
   ReadRecord,
@@ -108,6 +109,22 @@ const NOT_APPLIED: Readonly<Record<NotApplied, ProjectErrorReply['status']>> = {
 }
 export const notApplied = (outcome: NotApplied): ProjectErrorReply => ({
   ...{ ok: false, status: NOT_APPLIED[outcome], code: outcome },
+})
+
+type NotAccepted = Exclude<Accepted['outcome'], 'accepted'>
+/** A yes to what waits: nothing of this part was written. */
+const NOT_ACCEPTED: Readonly<Record<NotAccepted, ProjectErrorReply['status']>> = {
+  person_changed: 409,
+  time_zone_unknown: 409,
+  request_taken: 409,
+  not_resumable: 409,
+  party_changed: 409,
+  definition_changed: 409,
+  part_too_large: 409,
+  too_many_records: 409,
+}
+export const notAccepted = (outcome: NotAccepted): ProjectErrorReply => ({
+  ...{ ok: false, status: NOT_ACCEPTED[outcome], code: outcome },
 })
 
 type NotBound = Exclude<BoundTexts['outcome'], 'bound' | 'field_refused'>

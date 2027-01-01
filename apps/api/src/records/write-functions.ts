@@ -1,6 +1,7 @@
 // The functions of the routes that write records (decision 0019 §4), bound as those that read are
 // (record-functions.ts).
 import {
+  acceptProposals,
   applyFills,
   bindTexts,
   queryPath,
@@ -8,9 +9,12 @@ import {
   readRecord,
   readRecords,
   recordWriter,
+  rejectProposals,
   undoOperation,
   withdrawProposals,
   writeRecords,
+  type AcceptAsked,
+  type Accepted,
   type AppliedFills,
   type BoundTexts,
   type FillsAskedFor,
@@ -18,6 +22,8 @@ import {
   type ProposalsWithdrawn,
   type ReadRecord,
   type RecordGrant,
+  type RejectAsked,
+  type Rejected,
   type TextsToBind,
   type UndoAsked,
   type Undid,
@@ -56,6 +62,9 @@ export interface RecordWriteFunctions {
   readonly applyFills: (asked: FillsAskedFor) => Promise<AppliedFills>
   /** Links a text on many records; the engine asks for the field and for each record. */
   readonly bindTexts: (asked: TextsToBind) => Promise<BoundTexts>
+  /** The yes and the no to what waits (decision 0034 §7); null: they see none of it. */
+  readonly accept: (type: string, asked: AcceptAsked) => Promise<Accepted | null>
+  readonly reject: (type: string, asked: RejectAsked) => Promise<Rejected | null>
   /** Takes back what the person has asked for and nobody has decided (decision 0034 §7); null: they see none of it. */
   readonly withdraw: (type: string, asked: WithdrawAsked) => Promise<ProposalsWithdrawn | null>
   /** What the records are called, of those the person sees, there or in the bin. */
@@ -95,6 +104,16 @@ export const recordWriteFunctions: RecordRouteDeps<RecordWriteFunctions>['record
     },
     applyFills: (asked) => applyFills(tx, recordWriter(scope, { access, models }), asked),
     bindTexts: (asked) => bindTexts(tx, recordWriter(scope, { access, models }), asked),
+    accept: async (type, asked) => {
+      const grant = access.record(type, 'read')
+      const writer = recordWriter(scope, { access, models })
+      return grant && acceptProposals(tx, writer, grant, asked)
+    },
+    reject: async (type, asked) => {
+      const grant = access.record(type, 'read')
+      const writer = recordWriter(scope, { access, models })
+      return grant && rejectProposals(tx, writer, grant, asked)
+    },
     withdraw: async (type, asked) => {
       const grant = access.record(type, 'read')
       const writer = recordWriter(scope, { access, models })

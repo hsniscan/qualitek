@@ -71,6 +71,11 @@ export interface PastChange {
   readonly old: PastValue
   readonly new: PastValue
   readonly byEngine: boolean
+  /**
+   * Somebody asked for the value, and whoever did the operation said yes to it (decision 0034 §7): who asked. Null: nobody
+   * of the project any more.
+   */
+  readonly askedBy?: ToldValue | null
   /** The values are texts that do not fit the field (decision 0034 §4a), of a slot of a link too. */
   readonly text?: true
   /**
@@ -179,6 +184,7 @@ interface LinkedRecord {
 /** What the page has to know beside its rows, read once for all of them. */
 interface Known {
   readonly actors: ReadonlyMap<string, { readonly kind: string; readonly actor: ToldValue | null }>
+  readonly askers: ReadonlyMap<string, ToldValue | null>
   readonly people: ReadonlyMap<string, ToldValue | null>
   readonly parties: ReadonlyMap<string, PartyName>
   readonly linked: ReadonlyMap<string, LinkedRecord>
@@ -214,6 +220,36 @@ async function operationsOf(
     actors.map(({ row, actor }) => [row.id, { kind: row.kind, actor: Told.valueOf(tell(actor)) }]),
   )
 }
+
+/** Of the changes that were asked for (proposals/decide.ts), who asked: by operation and place. */
+async function askersOf(
+  { tx, reader: { access, userId, at }, grant, id }: Work,
+  operations: readonly string[],
+): Promise<Known['askers']> {
+  const { rows } = await sql<{ of: string; path: string; asker: string; party: string | null }>`
+    select v.operation_id as of, v.path, v.created_by as asker, v.party_id as party from value_proposal v
+     where v.record_id = ${id}::uuid and v.operation_id = any (${operations}::uuid[])
+       and v.status = 'accepted' and ${inProject('v', at)}`.execute(tx)
+  const decide = actorFor({ access, userId, seesPeople: seesOtherParties(access, grant.type) })
+  const askers = rows.map((row) => ({
+    at: askedAt(row.of, row.path),
+    actor: decide({ userId: row.asker, partyId: row.party }),
+  }))
+  const tell = await tellActors(
+    tx,
+    askers.map(({ actor }) => actor),
+  )
+  return new Map(askers.map(({ at: place, actor }) => [place, Told.valueOf(tell(actor))]))
+}
+
+const askedAt = (operation: string, place: string): string => `${operation} ${place}`
+/** A place as a proposal names it; null: nothing is asked for there. */
+const proposedPlace = (place: ChangePlace): string | null =>
+  place.at === 'field'
+    ? place.field
+    : place.at === 'group'
+      ? `${place.groupItem}.${place.part}`
+      : null
 
 async function peopleOf(
   { tx, reader, grant: { type }, id: recordId }: Work,
@@ -269,6 +305,7 @@ async function knownFor(work: Work, rows: readonly Placed[]): Promise<Known> {
   return {
     linked,
     actors: await operationsOf(work, once(rows.map(({ operation }) => operation))),
+    askers: await askersOf(work, once(rows.map(({ operation }) => operation))),
     people: await peopleOf(work, valuesOf('user')),
     parties: await partiesBy(tx, 'id', valuesOf('party'), reader.at),
     keyParties: await partiesBy(
@@ -394,6 +431,8 @@ export async function readHistory(
     const { path, old, now, byEngine, operation } = row
     const ok = approvedAt(work, row.place)
     const place = ok === null ? row.place : placeOfValue(ok.marked)
+    const asked = proposedPlace(row.place)
+    const asker = asked === null ? undefined : known.askers.get(askedAt(operation, asked))
     const change: PastChange = {
       ...{ path: ok?.marked.field.path ?? rolePathOf({ path }), ...itemOf(place, known.rows) },
       ...(ok === null ? {} : { approval: { rule: ok.rule, message: ok.message } }),
@@ -401,6 +440,7 @@ export async function readHistory(
       ...(place.at === 'textSlot' ? { position: Number(place.slot) } : {}),
       ...('linkId' in place ? { link: place.linkId } : {}),
       ...{ old: valueOf(row.place, old), new: valueOf(row.place, now), byEngine },
+      ...(asker === undefined ? {} : { askedBy: asker }),
     }
     const last = operations.at(-1)
     const opened = place.at === 'created'
