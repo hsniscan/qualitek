@@ -94,6 +94,14 @@ const DEFINITION = change(
       records: { sheet: ['read', 'update'], paper: ['read'], tag: ['read'] },
     }),
   },
+  // the same without whose the sheets are: those of all companies are one group
+  {
+    at: ['roles', 'other_field_no_firm'],
+    set: role({
+      records: { sheet: ['read', 'update'], paper: ['read'], tag: ['read'] },
+      hidden_fields: { sheet: ['holder'] },
+    }),
+  },
   // may open a sheet with a paper and change none
   {
     at: ['roles', 'starts'],
@@ -302,6 +310,28 @@ describe('which records the text may mean', () => {
     expect(boundOf(await bind(main, { items: at1(one), target: as1(target) })).written).toBe(1)
   })
 
+  it('warns also where the link is called as the field that says whose the other record is', async () => {
+    const named = await openWriteDatabase(
+      change(DEFINITION, {
+        at: ['record_types', 'sheet', 'fields', 'owner'],
+        set: f('link', { to: 'paper', editable_by: ['main'] }),
+      }),
+    )
+    try {
+      const there = await named.project()
+      const who = await named.person(there, ['main'])
+      const rows = [paper('P-1', there.them), sheet(there.us, { owner: 'P-1' })]
+      expect(refusalsOf(await named.write(there, who, opening(rows)))).toEqual([])
+      const asked = { type: 'sheet', path: 'owner', text: 'P-1', party: there.us }
+      const looked = await named.write(there, who, (tx, writer) => checkBind(tx, writer, asked))
+      expect(looked).toMatchObject({
+        candidates: [{ party: { id: there.them }, otherParty: true }],
+      })
+    } finally {
+      await named.close()
+    }
+  })
+
   it('or the one the person has looked for', async () => {
     const [target, one] = [paper('P-01', at.us), sheet(at.us, { paper: 'P-1' })]
     await did([target, one, paper('P-1', at.us)])
@@ -374,6 +404,37 @@ describe('whose rights count', () => {
     for (const path of ['words', 'crew', 'crew[01]', 'crew[3]', 'paper.no', 'holder', 'made'])
       expect([await look(main, { path }), path]).toEqual([UNKNOWN, path])
     expect(await versionOf(theirs.id)).toBe(1)
+  })
+
+  it('a record they do not see is one that is not there, whatever stands on it', async () => {
+    const target = paper('P-1', at.us)
+    const unseen = [{ paper: 'P-1' }, { paper: 'P-2' }, {}].map((texts) => sheet(at.them, texts))
+    await did([target, ...unseen])
+    const sub = await db.person(at, ['sub'])
+    const items = [...at1(...unseen), { id: randomUUID(), version: 1 }]
+    for (const party of [at.us, at.them, null])
+      expect(codes(await bind(sub, { items, party, target: as1(target) }))).toEqual(
+        items.map(() => 'not_found'),
+      )
+  })
+
+  it('those they may not write do not take the place of the others', async () => {
+    const target = paper('P-1', at.us)
+    await did([target])
+    await db.owner.query(
+      `insert into record (id, account_id, project_id, type, key, party_id, data, definition_version_id, created_by, updated_by)
+       select (case when n > 10000 then 'f' else '0' end || substr(gen_random_uuid()::text, 2))::uuid, $1, $2, 'sheet', 'N' || n,
+              p.id, jsonb_build_object('no', 'N' || n, 'holder', p.id, '$text', jsonb_build_object('paper', 'P-1')),
+              $5, $6, $6
+         from generate_series(1, 10002) n
+        cross join lateral (select case when n > 10000 then $3::uuid else $4::uuid end as id) p`,
+      [at.accountId, at.projectId, at.us, at.them, at.versionId, main.userId],
+    )
+    const both = await db.person(at, ['sub', 'other_field_no_firm'])
+    const { items, seen, total } = await found(both)
+    expect([items.length, seen, total]).toEqual([2, 10_002, 2])
+    // these sheets have no history: the rules of `afterEach` are not for them
+    at = await db.project()
   })
 
   it('whose the records are is not found out by who does not see it (finding 1)', async () => {

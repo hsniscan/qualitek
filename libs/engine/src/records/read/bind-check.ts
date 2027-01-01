@@ -143,7 +143,8 @@ export async function bindTargets(
   if (seen === null || read === null || ids.length === 0) return []
   const owner = models.types.get(field.to)?.partyField ?? null
   const steps = owner === null ? null : queryPath(access, read, `${field.path}.${owner}`)
-  const told = steps?.find(({ path }) => path === owner)?.grant ?? null
+  // the last one: the link may be called as the field behind it
+  const told = steps?.findLast(({ path }) => path === owner)?.grant ?? null
   const isTold = told === null ? NEVER : rowFilter(told, at).covers('r')
   const { rows } = await sql<Target>`
     select r.id, r.version, case when ${isTold} then r.party_id end as party from record r
