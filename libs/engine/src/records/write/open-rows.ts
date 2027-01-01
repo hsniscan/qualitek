@@ -74,15 +74,15 @@ export function modelFor(writer: RecordWriter, row: RequestRow): RecordModel | R
 export function openNew(
   { access }: RecordWriter,
   model: RecordModel,
-  { id, type, values, texts }: NewRow,
+  { id, type, values, texts, loads = false }: NewRow,
   clock: Clock,
 ): OpenNew | RowRefused {
   const read = access.record(type, 'read')
   const sees = (path: string): boolean =>
     read?.permits.some(({ visible }) => visible.has(path)) === true
-  const checked = checkWrite({ model, id, raw: values, texts, now: null, sees, clock })
+  const checked = checkWrite({ model, id, raw: values, texts, loads, now: null, sees, clock })
   if (!checked.ok) return refusedValues(id, checked)
-  const rights = checkCreate(access, type, checked.open.asked)
+  const rights = checkCreate(access, type, checked.open.asked, { loads })
   if (!rights.ok) return new RowRefused(id, rights)
   return { op: 'create', id, model, open: checked.open, rights }
 }
@@ -137,19 +137,19 @@ export function openChange(
   row: ChangedRow,
   { now, clock }: { readonly now: Standing | undefined; readonly clock: Clock },
 ): OpenChange | RowRefused {
-  const { id, type, version, changes, texts } = row
+  const { id, type, version, changes, texts, loads = false } = row
   if (now === undefined) return no(id, 'not_found')
   if (now.inBin) return no(id, 'record_deleted')
   if (now.version !== version) return no(id, 'version_conflict')
   const sees = now.view.shows
   const checked = checkWrite({
-    ...{ model, id, raw: changes, texts, sees, clock },
+    ...{ model, id, raw: changes, texts, loads, sees, clock },
     now: recordNow(model, now),
   })
   if (!checked.ok) return refusedValues(id, checked)
   const { open } = checked
   if (now.targets.update === null) return no(id, 'forbidden')
-  const rights = checkUpdate(access, type, now.targets.update, open.asked)
+  const rights = checkUpdate(access, type, now.targets.update, open.asked, { loads })
   if (!rights.ok) return new RowRefused(id, rights)
   const stays = notReplaced(access, type, replacedBy(open, now))
   if (stays !== null) return new RowRefused(id, stays)

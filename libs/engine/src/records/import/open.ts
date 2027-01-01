@@ -72,7 +72,9 @@ function lacksOf(writer: RecordWriter, model: RecordModel, row: FileRow, clock: 
       ? [[ownField(model, path)?.field.path ?? path, cell.value] as const]
       : [],
   )
-  const rights = checkCreate(writer.access, model.id, Object.fromEntries(values))
+  const rights = checkCreate(writer.access, model.id, Object.fromEntries(values), {
+    loads: true,
+  })
   if (rights.ok) return { required, code: null }
   return { required, code: 'fields' in rights ? (rights.fields[0]?.code ?? null) : 'no_create' }
 }

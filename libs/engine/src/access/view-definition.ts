@@ -14,11 +14,13 @@ import type { RecordGrant } from './grant.ts'
 import { offeredView } from './menu.ts'
 import { newRowOf } from './new-row.ts'
 import type { TableCreate } from './new-row.ts'
+import { limitsOf } from './field-rules.ts'
+import type { FieldLimits } from './field-rules.ts'
 import { opensOf } from './opening.ts'
 import type { Opens } from './opening.ts'
 import { queryPath, showsSteps } from './query.ts'
 import { firstMissing, RUNS } from './readiness.ts'
-import type { Runs } from './readiness.ts'
+import type { Needs, Runs } from './readiness.ts'
 import type { Access, Permit } from './types.ts'
 import type { CompiledTable, SavedFilter, TableColumn } from './view-compile.ts'
 import type { ListOption } from './view-columns.ts'
@@ -58,14 +60,21 @@ export interface ViewColumn {
   readonly optional?: true
   readonly sort?: true
   readonly filter?: true
-  /** The part of the program its value waits for: the cells are empty and say nothing. */
-  readonly later?: 'computed' | 'steps'
+  /**
+   * The part of the program its value waits for: the cells are empty and say nothing. `uploads`: what is worked out waits
+   * as well, and until then only a file fills it in (`importable`, decision 0034 §5).
+   */
+  readonly later?: 'computed' | 'steps' | 'uploads'
   /** What its cells take; left out when this person types into none of them (cell-write.ts). */
   readonly write?: ColumnWrite
+  /** What a file may write into it where no cell takes anything; left out when this person uploads nothing into it. */
+  readonly load?: ColumnLoad
 }
 
 /** `opens`: a number that is not there yet can be opened from here; left out when this person cannot (opening.ts). */
 export type ColumnWrite = CellWrite & { readonly opens?: Opens }
+export type ColumnLoad = Pick<CellWrite, 'field' | 'item' | 'only'> & FieldLimits
+
 export interface ViewCreate extends TableCreate {
   /** What one of the records is called: the button that adds a row is named after it. */
   readonly label: Label
@@ -95,7 +104,12 @@ export interface ViewDefinition {
   readonly others?: readonly ViewColumn[]
   readonly lists: Readonly<Record<string, readonly ListOption[]>>
   readonly filters: readonly string[]
-  readonly saved: readonly { readonly id: string; readonly label: Label }[]
+  /** `uploads`: it asks for nothing but values only a file fills in, so an upload says at its end how many records are in it. */
+  readonly saved: readonly {
+    readonly id: string
+    readonly label: Label
+    readonly uploads?: true
+  }[]
   readonly sort: readonly { readonly path: string; readonly desc?: true }[]
   /**
    * Why the rows are not what the table is for: its own filter, or the rules it feeds, do not run yet. `standing`: the
@@ -125,7 +139,7 @@ export interface ViewDefinition {
  * who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 26
+export const ANSWER_FORM = 27
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -210,6 +224,26 @@ function writeOf({ access, writer }: Person, { steps }: TableColumn): ColumnWrit
   return opens === null ? write : { ...write, opens }
 }
 
+/** By the roles that upload, as the write of a file is asked (importingAccess); the server asks again. */
+function loadOf({ access, uploads }: Person, { steps }: TableColumn): ColumnLoad | undefined {
+  const [step, ...further] = steps
+  const model = step === undefined ? undefined : uploads?.types.get(step.type)
+  if (step === undefined || model === undefined || further.length > 0) return undefined
+  const found = modelField(model, step)
+  if (found?.field.type !== 'closed' || found.field.loaded === null) return undefined
+  const gives = (action: 'create' | 'update'): boolean =>
+    access.importing(step.type, action)?.permits.some(({ loadable }) => loadable.has(step.path)) ===
+    true
+  const [create, update] = [gives('create') && found.active, gives('update')]
+  if (!create && !update) return undefined
+  return {
+    field: step.path,
+    ...(step.item === null ? {} : { item: step.item }),
+    ...(create && update ? {} : { only: create ? 'create' : 'update' }),
+    ...limitsOf(found.field.loaded),
+  }
+}
+
 function shownColumn(
   person: Person,
   column: TableColumn,
@@ -217,10 +251,12 @@ function shownColumn(
 ): ViewColumn {
   const { path, top, type, unit, list, summary, emptyLabel, frozen, startsHidden } = column
   const { comesLast, needs, inNumber } = column
-  const later = firstMissing([needs], person.runs)
-  const mayAsk = later === null
+  const missing = firstMissing([needs], person.runs)
+  const mayAsk = missing === null
+  const later = needs === 'uploads' && !person.runs.computed ? needs : missing
   const asked = mayAsk && canAsk(person, path)
   const write = writeOf(person, column)
+  const load = loadOf(person, column)
   return {
     path,
     label: sharesPlace ? column.longLabel : column.label,
@@ -240,6 +276,7 @@ function shownColumn(
     ...(mayAsk && !UNFILTERED.includes(type) && canFilter(person, path) ? { filter: true } : {}),
     ...(later === null ? {} : { later }),
     ...(write === undefined ? {} : { write }),
+    ...(load === undefined ? {} : { load }),
   }
 }
 
@@ -289,6 +326,9 @@ function withNeeded(
   return [...after(-1), ...columns.flatMap((column, at) => [column, ...after(at)])]
 }
 
+const isOfUploads = (needs: readonly Needs[]): boolean =>
+  needs.length > 0 && needs.every((need) => need === 'uploads')
+
 function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
   const isShown = (column: TableColumn): boolean => isColumnShown(person, column)
   const newRow = person.writer && newRowOf(person.access, person.writer, table, isShown)
@@ -337,7 +377,10 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     ...(kept.length > 0 ? { others: kept } : {}),
     lists: Object.fromEntries([...lists].map((list) => [list, table.lists.get(list) ?? []])),
     filters,
-    saved: saved.map(({ id, label }) => ({ id, label })),
+    saved: saved.map(({ id, label, needs }) => ({
+      ...{ id, label },
+      ...(isOfUploads(needs) && !person.runs.computed ? { uploads: true as const } : {}),
+    })),
     sort: sort.map(({ path, desc }) => ({ path, ...(desc ? { desc } : {}) })),
     waits,
     ...(targets.length > 0 ? { appliesTo: targets.map(({ label }) => label) } : {}),

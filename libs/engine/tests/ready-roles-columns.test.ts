@@ -99,15 +99,36 @@ describe('the weld log of the ready roles', () => {
     })
   })
 
-  it('leaves 49 columns empty until the second phase, and offers none of them to a filter', () => {
+  it('leaves 49 columns empty until the second phase, and offers to a filter what a file fills in', () => {
     const table = tableOf('weld_log_grid', 'qc_engineer')
     const later = table?.columns.filter((column) => column.later !== undefined) ?? []
     expect(later).toHaveLength(49)
-    expect(later.filter(({ sort, filter }) => sort === true || filter === true)).toEqual([])
+    // what is gathered from the requests and reports is filled in from Excel until then (decision 0034 §5)
+    const loaded = later.filter((column) => column.later === 'uploads')
+    const loadsOf = (role: string): readonly string[] =>
+      viewDefinition(effectiveAccess(compiled, person([role])), 'weld_log_grid', {
+        models: compileRecords(definition),
+      })?.view.columns.flatMap(({ path, load, write }) =>
+        load === undefined || write !== undefined ? [] : [path],
+      ) ?? []
+    expect(loaded).toHaveLength(48)
+    expect(loaded.every(({ filter }) => filter)).toBe(true)
+    expect(loadsOf('qc_engineer')).toEqual(loaded.map(({ path }) => path))
+    expect(later.filter(({ later: part, filter }) => part !== 'uploads' && filter)).toEqual([])
+    expect(loadsOf('subcontractor')).toEqual([])
     expect(table?.filters).toEqual(['company', 'area', 'weld_date', 'test_package', 'welders'])
-    // "Waiting for RT" would call a weld waiting that has its film
+    // "Waiting for RT" goes by the results that were uploaded: until the reports come there are no others
     expect(table?.saved.map(({ label }) => label['tr'])).toEqual([
-      ...['Welded', 'Kuralı olmayan kaynaklar'],
+      ...[
+        'RT bekleyenler',
+        'Welded',
+        'Kuralı olmayan kaynaklar',
+        'Raporu eksik',
+        'Yüklenen retler',
+      ],
+    ])
+    expect(table?.saved.filter(({ uploads }) => uploads).map(({ label }) => label['tr'])).toEqual([
+      ...['Raporu eksik', 'Yüklenen retler'],
     ])
   })
 

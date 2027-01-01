@@ -15,6 +15,8 @@ export interface CountedField {
   readonly field: string
   /** As the definition writes it. */
   readonly type: string
+  /** Gathered from other records, and a file may have written into it (`importable`, decision 0034 §5). */
+  readonly isLoaded?: boolean
 }
 
 /**
@@ -31,7 +33,9 @@ export async function filledCounts(
   type: string,
   fields: readonly CountedField[],
 ): Promise<readonly (number | null)[]> {
-  const counted = fields.filter((one) => !NOT_COUNTED.has(one.type)).map(({ field }) => field)
+  const counted = fields
+    .filter((one) => one.isLoaded === true || !NOT_COUNTED.has(one.type))
+    .map(({ field }) => field)
   if (counted.length === 0) return fields.map(() => null)
   const isShort = counted.every((field) => field.length <= LONGEST_NAME)
   const values = sql.join(counted.map((field) => sql`${sql.id(field)} jsonb`))

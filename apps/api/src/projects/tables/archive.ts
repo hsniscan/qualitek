@@ -143,7 +143,8 @@ export const archivedColumnsHandler = () => {
       const change = gone[last]
       const at = change?.at.toISOString() ?? null
       const by = change === undefined ? null : (names.get(change.by) ?? null)
-      const told = { ...column, filled: counts[i] ?? null, at, by }
+      // `isLoaded` is for the counting alone.
+      const told = { ...column, isLoaded: undefined, filled: counts[i] ?? null, at, by }
       // Those that came with the template stand last, as the definition has them.
       return { last: change === undefined ? gone.length : last, told }
     })

@@ -36,13 +36,13 @@ export const namedFields = <T extends RecordField['type']>(
   )
 
 /** Names nobody knows are told here too, so that a link that is hidden and no field at all look the same. */
-function plainSection({ model, now, sees }: WriteRequest, raw: Json): Section {
+function plainSection({ model, now, sees, loads = false }: WriteRequest, raw: Json): Section {
   const fields = model.plain
   const own = Object.entries(raw).filter(([name]) => {
     const field = model.fields.get(name)
     return field === undefined || fields.has(name) || !sees(field.path)
   })
-  const place = { fields, prefix: '', at: {}, sees }
+  const place = { fields, prefix: '', at: {}, sees, loads }
   const parts = readParts(place, Object.fromEntries(own), now?.data ?? null)
   return { group: null, item: null, fields, parts }
 }
@@ -66,14 +66,14 @@ function formProblems(
 
 /** The items of a group the request names; in a new record all that are in use, for what a new one needs. */
 function groupSections(request: WriteRequest, raw: Json, group: string): readonly Section[] {
-  const { model, now, sees } = request
+  const { model, now, sees, loads = false } = request
   const field = model.fields.get(group)
   if (field?.type !== 'group') return []
   const written = sees(field.path) ? obj(raw[group] as JsonValue | undefined) : {}
   return [...field.items].flatMap(([item, { active, fields }]) => {
     const value = get(written, item)
     if ((now !== null || !active) && !isObject(value)) return []
-    const place = { fields, prefix: `${field.path}.`, at: { item }, sees }
+    const place = { fields, prefix: `${field.path}.`, at: { item }, sees, loads }
     const before = now === null ? null : obj(get(get(now.data, group), item))
     return [{ group, item, fields, parts: readParts(place, obj(value), before) }]
   })

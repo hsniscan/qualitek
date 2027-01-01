@@ -3,6 +3,7 @@ import type { CellContext } from './cell-value.ts'
 import type { GridNow } from './Grid.tsx'
 import { HEADING } from './keys.ts'
 import type { GridLayout } from './layout.ts'
+import { laterText } from './later-text.ts'
 import type { Room } from './use-viewport.ts'
 
 const WIDTH = 280
@@ -33,7 +34,7 @@ export function LaterNote({
       aria-hidden="true"
       style={{ left: Math.max(0, Math.min(left, room.width - WIDTH)), maxWidth: WIDTH }}
     >
-      {t('grid_later_text')}
+      {t(laterText(column.parts.find(({ later }) => later !== undefined)?.later))}
     </p>
   )
 }

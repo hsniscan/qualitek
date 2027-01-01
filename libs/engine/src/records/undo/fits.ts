@@ -8,7 +8,7 @@ export const same = (a: JsonValue | null | undefined, b: JsonValue | null | unde
 
 /** Whether the field may hold the value again; that it is needed and would be empty is asked with the whole record. */
 export function fits(field: PartField, old: JsonValue | null): boolean {
-  if (field.type === 'closed') return false
+  if (field.type === 'closed') return field.loaded !== null && fits(field.loaded, old)
   if (old === null) return true
   const checked = checkValue(field, old, old)
   return 'value' in checked && same(checked.value, old)

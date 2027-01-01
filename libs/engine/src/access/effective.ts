@@ -53,6 +53,7 @@ const ownerPermit = (type: CompiledType): Permit => ({
   partyId: null,
   visible: type.allPaths,
   writable: NO_PATHS,
+  loadable: NO_PATHS,
 })
 
 /** Whether `wide` gives everything `permit` does, on every record. */
@@ -60,7 +61,8 @@ function contains(wide: Permit, permit: Permit): boolean {
   return (
     wide.reach === 'all' &&
     isSubset(permit.visible, wide.visible) &&
-    isSubset(permit.writable, wide.writable)
+    isSubset(permit.writable, wide.writable) &&
+    isSubset(permit.loadable, wide.loadable)
   )
 }
 
@@ -75,22 +77,25 @@ function reduced(permits: readonly Permit[]): readonly Permit[] {
 }
 
 /** What a role gives on a record type for the question asked, or null. */
-type Give = (record: RoleRecord) => Pick<Permit, 'reach' | 'visible' | 'writable'> | null
+type Give = (
+  record: RoleRecord,
+) => Pick<Permit, 'reach' | 'visible' | 'writable' | 'loadable'> | null
 
 const giveAction =
   (action: RecordAction): Give =>
-  ({ hasModule, actions, reach, visible, writable }) =>
+  ({ hasModule, actions, reach, visible, writable, loadable }) =>
     hasModule && actions.has(action)
       ? {
           reach: reach(action),
           visible,
           writable: FIELD_ACTIONS.includes(action) ? writable : NO_PATHS,
+          loadable: FIELD_ACTIONS.includes(action) ? loadable : NO_PATHS,
         }
       : null
 
 /** Seeing the type is enough for a step (decision 0007, 2), but only the ways that write make a record one's own work. */
 const giveStep: Give = ({ hasModule, reach, visible }) =>
-  hasModule ? { reach: reach('update'), visible, writable: NO_PATHS } : null
+  hasModule ? { reach: reach('update'), visible, writable: NO_PATHS, loadable: NO_PATHS } : null
 
 /**
  * Without the module of the type a linked record shows only its key (decision 0014 §4). In an export so does one of a
@@ -103,6 +108,7 @@ const giveReference =
     visible:
       hasModule && actions.has(action) ? visible : new Set(key.filter((k) => visible.has(k))),
     writable: NO_PATHS,
+    loadable: NO_PATHS,
   })
 
 function rolePermits(

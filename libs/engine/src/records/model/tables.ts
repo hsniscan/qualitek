@@ -70,7 +70,11 @@ function readRow(
 ): RowRead {
   const { field, sees } = request
   if (!isObject(raw)) return wrongRow(tableError(request, 'wrong_type', at))
-  const parts = readParts({ fields: field.columns, prefix: `${field.path}.`, at, sees }, raw, now)
+  const parts = readParts(
+    { fields: field.columns, prefix: `${field.path}.`, at, sees, loads: false },
+    raw,
+    now,
+  )
   return { problems: parts.problems, parts }
 }
 

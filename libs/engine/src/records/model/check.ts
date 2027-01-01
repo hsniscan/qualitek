@@ -47,6 +47,8 @@ export interface WriteRequest {
    * request does not take them from it, and in `raw` they are a field nobody knows.
    */
   readonly texts?: Readonly<Record<string, string>> | undefined
+  /** An upload writes: PartsPlace.loads. Nobody else says so. */
+  readonly loads?: boolean
   /** Null: the record is new. */
   readonly now: RecordNow | null
   /** Whether the person sees a field, by its path; one that is not seen is answered like one that is not there. */

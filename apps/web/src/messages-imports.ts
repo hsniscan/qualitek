@@ -244,6 +244,7 @@ export const importsTr = {
   import_n_kept: 'olduğu gibi kaldı',
   import_n_unticked: 'işaretlenmedi, yazılmadı',
   import_n_not_written: 'satır yazılmadı',
+  import_checks: 'Tablonun hazır süzgeçlerinde bakmanız gereken kayıtlar:',
   import_undo_help:
     'Yanlış dosya yüklediyseniz hepsini tek seferde geri alabilirsiniz. Sonradan değiştirilmiş kayıtlara dokunulmaz.',
   import_conflicts: 'Arada değişenler ve yazılamayanlar ({n})',
@@ -574,6 +575,7 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_n_kept: 'left as they were',
   import_n_unticked: 'not ticked, not written',
   import_n_not_written: 'rows not written',
+  import_checks: 'Records to look at, in the ready filters of the table:',
   import_undo_help:
     'If this was the wrong file, all of it can be undone at once. Records changed afterwards are not touched.',
   import_conflicts: 'Changed meanwhile, or not taken ({n})',

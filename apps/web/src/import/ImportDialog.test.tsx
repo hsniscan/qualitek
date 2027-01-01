@@ -27,6 +27,13 @@ import {
 
 vi.setConfig({ testTimeout: 30_000 })
 const getContainer = setupDom()
+const CHECKS = {
+  view: 'trees',
+  saved: [
+    { id: 'late', label: { tr: 'Geciken', en: 'Late' } },
+    { id: 'none', label: { tr: 'Boş süzgeç', en: 'Nothing' } },
+  ],
+}
 layOutGrids()
 let root: Root | null = null
 afterEach(() => {
@@ -39,6 +46,8 @@ const BEATRICE = 'keeper-2'
 const recordsOf = (server: FakeServer): RecordsClient =>
   ({
     imports: server.client,
+    recordCount: (_: string, _type: string, { saved }: { saved?: string }) =>
+      Promise.resolve({ ok: true, data: { count: saved === 'late' ? 3 : 0, stamp: 's' } }),
     options: (_: string, _type: string, asks: { field: string; for?: string }) =>
       Promise.resolve(
         // Whose a tree is, they see and do not write.
@@ -145,7 +154,13 @@ async function open(
     root?.render(
       <ImportDialog
         {...{ locale, onClose, t: translator(locale), records: recordsOf(server) }}
-        {...{ projectId: 'p', person: 'me', setup: SETUP, title: 'Ağaçlar', resume }}
+        {...{
+          projectId: 'p',
+          person: 'me',
+          setup: { ...SETUP, checks: CHECKS },
+          title: 'Ağaçlar',
+          resume,
+        }}
         connect={() => workHere(bookOf(rows))}
       />,
     )
@@ -438,6 +453,11 @@ describe('the window of an upload', () => {
     expect(title()).toBe('Yükleme bitti')
     expect(said()).toContain('450 kayıt eklendi')
     expect(server.trees.size).toBe(450)
+    // what the ready filters of the table hold now; one with nothing in it is not named
+    await vi.waitFor(() => {
+      expect(said()).toContain('Geciken: 3')
+    })
+    expect(said()).not.toContain('Boş süzgeç')
   })
 
   it('says that it does not know what was unticked, when the file is chosen anew', async () => {

@@ -7,6 +7,7 @@ import { get } from '@qualitek/definition/json'
 import type { Condition } from './condition.ts'
 import { errorAt, nameTold } from './errors.ts'
 import type { Place, Problem } from './errors.ts'
+import { readField } from './place-field.ts'
 import { askOf } from './questions.ts'
 import type { Question } from './questions.ts'
 import type { PartField, PartFields, RecordField } from './types.ts'
@@ -48,6 +49,8 @@ export interface PartsPlace {
   readonly prefix: string
   readonly at: Omit<Place, 'path'>
   readonly sees: (path: string) => boolean
+  /** An upload writes: also what is gathered from other records, where it may be uploaded (decision 0034 §5). */
+  readonly loads: boolean
 }
 
 type One =
@@ -56,11 +59,12 @@ type One =
 
 /** First whether there is such a field for this person, then whether anybody writes it, then its value. */
 function readOne(
-  { fields, prefix, at, sees }: PartsPlace,
+  { fields, prefix, at, sees, loads }: PartsPlace,
   [name, raw]: readonly [string, unknown],
   standing: JsonObject,
 ): One {
-  const field: PartField | undefined = fields.get(name)
+  const own: PartField | undefined = fields.get(name)
+  const field = loads && own !== undefined ? readField(own) : own
   const place = { path: field?.path ?? `${prefix}${nameTold(name)}`, ...at }
   if (field === undefined || !sees(field.path)) return { problem: errorAt(place, 'unknown_field') }
   if (field.type === 'closed') return { problem: errorAt(place, field.code) }

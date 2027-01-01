@@ -12,7 +12,7 @@ import type { FieldRefusal, Refusal } from './refusal.ts'
 import type { RowMarks } from './row-marks.ts'
 import type { RecordParties, RowParties, WriteAction } from './row-parties.ts'
 import { rowViews } from './row-view.ts'
-import type { Access, CompiledType, Permit } from './types.ts'
+import type { Access, CompiledType, HowWritten, Permit } from './types.ts'
 
 /** The record as it is now: what the row filter says of it, both for the same row. */
 export interface WriteTarget<A extends WriteAction = WriteAction> {
@@ -94,11 +94,16 @@ function openRow<A extends WriteAction>(
   return permits.length === 0 ? refuse('forbidden') : { shows: view.shows, permits, parties }
 }
 
+/** Whether the permit writes the field at all, this way. */
+const givesField = (permit: Permit, path: string, { loads }: HowWritten): boolean =>
+  permit.writable.has(path) || (loads && permit.loadable.has(path))
+
 export function checkUpdate(
   access: Access,
   typeId: string,
   target: WriteTarget<'update'>,
   changes: Changes,
+  how: HowWritten = { loads: false },
 ): WriteCheck {
   const type = access.compiled.types.get(typeId)
   if (type === undefined) return refuse('not_found')
@@ -109,7 +114,7 @@ export function checkUpdate(
     if (!row.shows(path)) return [{ path, code: 'unknown_field' }]
     const may = row.permits.some(
       (permit) =>
-        permit.writable.has(path) &&
+        givesField(permit, path, how) &&
         covers(permit, after) &&
         mayMove(permit, type, path, row.parties),
     )

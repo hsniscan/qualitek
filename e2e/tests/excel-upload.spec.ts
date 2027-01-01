@@ -128,6 +128,29 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     await button(dialog, 'Tabloya dön').click()
     await expect(page.locator('.grid-status')).toContainText('471 kayıt')
   })
+  await test.step('results of before the program come with the file, and its filters find them (X23, X24)', async () => {
+    const rt = ['RT RESULT', 'RT REPORT NO', 'RT REPORT DATE']
+    file.buffer = Buffer.from(
+      xlsxOf([
+        ['Company', 'Line', 'ISO No', 'Weld no', 'Weld type', 'Weld date', ...rt],
+        ...[
+          // refused, with its report; then one that was accepted and has none
+          ['X1', 'Rejected', 'RT-ESKI-1', { date: '2026-05-20' }],
+          ['X2', 'Accepted'],
+        ].map(([no = '', ...result]) => [
+          ...['Taşeron A', 'L-100', 'ISO-01002', no, 'Butt weld', { date: '2026-05-14' }],
+          ...result,
+        ]),
+      ]),
+    )
+    await toCompared()
+    await expect(dialog).toContainText('Farklı olanlar (2)')
+    await write.click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await expect(dialog).toContainText('Raporu eksik: 1')
+    await expect(dialog).toContainText('Yüklenen retler: 1')
+    await button(dialog, 'Tabloya dön').click()
+  })
 })
 
 test('what the file names and the program does not have is opened with it, and undone with it (X25)', async ({

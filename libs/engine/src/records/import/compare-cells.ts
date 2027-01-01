@@ -10,6 +10,7 @@ import { ownField } from '../model/paths.ts'
 import type { FoundField } from '../model/paths.ts'
 import type { LinkField, RecordModel } from '../model/types.ts'
 import { mayHoldText, textsOf, textToKeep } from '../model/texts.ts'
+import { readField } from '../model/place-field.ts'
 import { checkValue, isEmpty, sameValue } from '../model/values.ts'
 import { bareName } from '../read/names.ts'
 import type { Standing, StandingLink } from '../write/standing.ts'
@@ -61,7 +62,7 @@ export function saidBy(
 ): Said {
   const found = ownField(model, path)
   if (found === null) return { is: 'wrong', error: { path, code: 'unknown_field' } }
-  const { field } = found
+  const field = readField(found.field)
   const unfit = (text: string): Said => ({
     ...{ is: 'text', text },
     keep: mayHoldText(model, path) ? textToKeep(text) : null,
@@ -224,11 +225,11 @@ export function compareCells(
     const rights =
       targets.update === null
         ? null
-        : checkUpdate(access, model.id, targets.update, { [field.path]: asked })
+        : checkUpdate(access, model.id, targets.update, { [field.path]: asked }, { loads: true })
     if (rights === null || (!rights.ok && rights.code === 'forbidden')) isShut = true
     const isFull = place.value !== null && !(field.type === 'link' && field.many && index === null)
     const mayWrite =
-      field.type !== 'closed' &&
+      readField(field).type !== 'closed' &&
       rights?.ok === true &&
       (!isFull || mayReplace(access, model.id, field.path))
     if (!mayWrite) {

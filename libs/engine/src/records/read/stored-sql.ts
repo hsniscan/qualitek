@@ -94,6 +94,7 @@ const READ_ONCE: readonly RecordField['type'][] = [
 
 /** How often working the value out reads `data`: not at all for a column of the record, once, or more often (2). */
 export function readsOfData(field: RecordField): 0 | 1 | 2 {
+  if (field.type === 'closed' && field.loaded !== null) return readsOfData(field.loaded)
   if (field.type === 'closed' && field.numbered === null) return 0
   return READ_ONCE.includes(field.type) ? 1 : 2
 }
@@ -113,6 +114,7 @@ export const textAt: Of = ofKind('string')
 export function storedIn(field: RecordField, people: PeopleInSql): ValueStore | null {
   switch (field.type) {
     case 'closed': {
+      if (field.loaded !== null) return storedIn(field.loaded, people)
       if (Object.hasOwn(COLUMNS, field.path)) return COLUMNS[field.path]?.(people) ?? null
       return field.numbered === null ? null : store('text', textAt)
     }

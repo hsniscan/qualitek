@@ -162,7 +162,15 @@ export function checkNew(
     }),
   )
   const id = '00000000-0000-4000-8000-000000000000'
-  const checked = checkWrite({ model, id, raw: rawOf(model, values), now: null, sees, clock })
+  const checked = checkWrite({
+    model,
+    id,
+    raw: rawOf(model, values),
+    loads: true,
+    now: null,
+    sees,
+    clock,
+  })
   const refusedFor = (errors: readonly FieldError[]): ReturnType<typeof checkNew> | null => {
     const fields = errors
       .filter(({ code, path, item }) => code !== 'required' || !filled.has(`${path} ${item ?? ''}`))
@@ -185,7 +193,7 @@ export function checkNew(
       value,
     ]),
   )
-  const rights = checkCreate(access, model.id, asked)
+  const rights = checkCreate(access, model.id, asked, { loads: true })
   if (rights.ok) {
     // Whose it is, is only known now: the writer gives a record a company where the rights are for one alone.
     const settled = checked.ok ? checked.open.settled({ rights, answers: YES }) : null

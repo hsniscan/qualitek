@@ -29,6 +29,11 @@ export interface AccessField {
   readonly kind: 'value' | 'group' | 'link' | 'table'
   /** Written by the engine, never by a person: derived values, numbers, state, step and record fields. */
   readonly engineWritten: boolean
+  /**
+   * Of a rollup whose value may also be uploaded (`importable`, decision 0034 §5): the field it is gathered from, whose
+   * kind of value stands in the record itself; undefined for every other field.
+   */
+  readonly loaded: JsonObject | undefined
   /** The module of the field itself; undefined for a group, whose fields have their own. */
   readonly module: string | undefined
   /** The roles that may write the field; undefined when any may. An unreadable list lets nobody write. */
@@ -123,6 +128,8 @@ function fieldOf(v: State, place: Place, f: FieldDef): AccessField {
   const value = valueDef(v, place.rt, f)
   const kind = kindOf(value ?? undefined)
   const module = text(get(f, 'module')) ?? place.module
+  const loaded = get(f, 'type') === 'rollup' && get(f, 'importable') === true && isObject(value)
+  const type = text(get(value ?? undefined, 'type'))
   // a part of a part cannot be named on its own: it follows the part it is in
   const pathOf = (name: string): string =>
     place.path.includes('.') ? place.path : `${place.path}.${name}`
@@ -134,12 +141,14 @@ function fieldOf(v: State, place: Place, f: FieldDef): AccessField {
     path: place.path,
     kind,
     engineWritten: place.engineWritten || DERIVED_TYPES.includes(text(get(f, 'type')) ?? ''),
+    loaded: loaded ? value : undefined,
     module,
     editableBy: has(f, 'editable_by') ? strings(get(f, 'editable_by')) : undefined,
     stateField: stateFieldOf(v, place, f),
     to: kind === 'link' ? text(get(value ?? undefined, 'to')) : undefined,
     slots: get(f, 'type') === 'link' && get(f, 'slots') === true,
-    type: text(get(value ?? undefined, 'type')),
+    // a number another program gave does not follow the pattern of this one
+    type: loaded && type === 'sequence' ? 'text' : type,
     options: text(get(f, 'options')) ?? text(get(value ?? undefined, 'options')),
     unit: text(get(f, 'unit')) ?? text(get(value ?? undefined, 'unit')),
     holds: holdsOf(v, place.rt, f),
@@ -169,6 +178,7 @@ function recordTypeOf(v: State, rt: string): AccessRecordType {
       path: id,
       kind: 'group',
       engineWritten: false,
+      loaded: undefined,
       module: undefined,
       editableBy: undefined,
       stateField: undefined,

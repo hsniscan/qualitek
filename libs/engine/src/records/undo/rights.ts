@@ -15,7 +15,7 @@ import {
   checkUpdate,
 } from '../../access/write.ts'
 import { isTextChange, rolePathOf } from '../model/change-path.ts'
-import { fieldAtPlace } from '../model/place-field.ts'
+import { fieldAtPlace, readField } from '../model/place-field.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { Change, Undone } from './changes.ts'
 import { same } from './fits.ts'
@@ -56,7 +56,7 @@ export function mayUndo(asked: RightsAsked): { readonly untouched: ReadonlySet<s
   const written = ({ type, asked: all }: Undone): readonly Change[] =>
     all.filter(({ place }) => {
       const field = fieldAtPlace(models.types.get(type), place)
-      return field !== undefined && field.type !== 'closed'
+      return field !== undefined && readField(field).type !== 'closed'
     })
   const seesTarget = ({ place }: Change): boolean => {
     if (!('linkId' in place)) return true
@@ -80,7 +80,7 @@ export function mayUndo(asked: RightsAsked): { readonly untouched: ReadonlySet<s
     )
     const paths = actorId === userId ? [] : replaced.map(({ path }) => path)
     return (
-      checkUpdate(access, record.type, targets.update, changes).ok &&
+      checkUpdate(access, record.type, targets.update, changes, { loads: true }).ok &&
       notReplaced(access, record.type, paths) === null &&
       all.every(seesTarget)
     )

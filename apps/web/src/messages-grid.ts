@@ -29,6 +29,9 @@ export const gridTr = {
   grid_later: 'Henüz dolmuyor',
   grid_later_text:
     'Bu sütun başka kayıtlardan kendiliğinden dolar. Hesabı henüz programda yok; boş olması iş yapılmadığı anlamına gelmez.',
+  grid_later_uploads: 'Şimdilik yalnız Excel’den dolar',
+  grid_later_uploads_text:
+    'Şimdilik yalnız Excel’den dolar. Bu sütuna elle yazılmaz; boş olması iş yapılmadığı anlamına gelmez.',
   grid_group_open: '{group}: bütün sütunları göster',
   grid_group_close: '{group}: özet sütunları göster',
   grid_group_hint_open: 'boşluk tuşu: bütün sütunlar',
@@ -82,6 +85,9 @@ export const gridEn: Readonly<Record<keyof typeof gridTr, string>> = {
   grid_later: 'Not filled in yet',
   grid_later_text:
     'This column is filled in from other records by itself. The program cannot work it out yet; an empty cell does not mean that the work was not done.',
+  grid_later_uploads: 'Only filled in from Excel for now',
+  grid_later_uploads_text:
+    'Only filled in from Excel for now. Nobody types into this column; an empty cell does not mean that the work was not done.',
   grid_group_open: '{group}: show all columns',
   grid_group_close: '{group}: show the main columns',
   grid_group_hint_open: 'space bar: all columns',
