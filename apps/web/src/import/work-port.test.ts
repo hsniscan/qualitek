@@ -33,6 +33,27 @@ describe('the page and the Worker', () => {
     expect((await remote.nextCompare(null, 2))?.rows).toBe(2)
   })
 
+  it('say which texts are no option, and what is said of them', async () => {
+    const rows = [HEADINGS, ...trees(2).map((row) => row.with(4, 'O'))]
+    const remote = connectWork(line(new SheetWork(bookOf(rows))))
+    await remote.openFile(new Blob(['x']), SETUP)
+    await remote.readSheet(0)
+    const { isReady, spellings } = await remote.questions()
+    expect(isReady).toBe(false)
+    expect(spellings).toMatchObject({
+      ...{
+        misfits: [],
+        lists: [{ paths: ['kind'], asked: [{ text: 'O', cells: 2, said: null }] }],
+      },
+    })
+    const id = spellings.lists[0]?.asked[0]?.id ?? ''
+    expect((await remote.saySpelling(id, 'oak')).isReady).toBe(true)
+    await remote.startCompare()
+    expect(JSON.parse((await remote.nextCompare(null, 9))?.text ?? '')).toMatchObject({
+      rows: [{ cells: { kind: { value: 'oak' } } }, { cells: { kind: { value: 'oak' } } }],
+    })
+  })
+
   it('say what stands in, and what is said of a row that may be there', async () => {
     const rows = [
       ['Region', 'Tree no', 'Kind'],

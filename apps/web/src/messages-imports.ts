@@ -87,6 +87,16 @@ export const importsTr = {
   import_number_not_said: 'Şu sütunu seçin ya da dosyada olmadığını işaretleyin: {names}.',
   import_asks: 'Dosyada {n} soru var. Aşağıda cevaplayıp yeniden “Karşılaştır”a basın.',
   import_not_answered: 'Cevaplanmamış soru var.',
+  import_spelling_help:
+    'Seçenek listesinde olmayan yazımlar var. Her birinin karşılığını bir kez seçip yeniden “Karşılaştır”a basın; sonraki yüklemede sorulmaz.',
+  import_spelling_title: '{names}: bu yazımlar hangi seçenek?',
+  import_spelling_text: 'Dosyadaki yazım',
+  import_spelling_cells: 'Hücre sayısı',
+  import_spelling_option: 'Programdaki seçenek',
+  import_spelling_which: '“{text}”: programdaki seçenek',
+  import_spelling_stays: 'Olduğu gibi kalsın, kırmızı dursun',
+  import_spelling_misfit:
+    '{name}: seçenek listesinde olmayan {n} ayrı yazım var. Bu sütun uymuyor olabilir, eşlemeyi düzeltin. Böyle sürerseniz bu hücreler kırmızı yazılır.',
   import_compare: 'Karşılaştır',
   import_comparing: 'Karşılaştırılıyor: {n} / {m}',
   import_compared_title: 'Karşılaştırma',
@@ -423,6 +433,16 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_number_not_said: 'Choose this column, or mark that the file does not have it: {names}.',
   import_asks: 'The file raises {n} questions. Answer them below and press “Compare” again.',
   import_not_answered: 'There are questions without an answer.',
+  import_spelling_help:
+    'Some spellings are not in the list of options. Choose what each one means once and press “Compare” again; you will not be asked the next time.',
+  import_spelling_title: '{names}: which option do these spellings mean?',
+  import_spelling_text: 'Spelling in the file',
+  import_spelling_cells: 'Cells',
+  import_spelling_option: 'Option in the program',
+  import_spelling_which: '“{text}”: option in the program',
+  import_spelling_stays: 'Keep it as it is, in red',
+  import_spelling_misfit:
+    '{name}: {n} different spellings are not in the list of options. This may be the wrong column; edit the matching. If you go on, these cells are written in red.',
   import_compare: 'Compare',
   import_comparing: 'Comparing: {n} / {m}',
   import_compared_title: 'Comparison',

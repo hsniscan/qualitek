@@ -272,6 +272,8 @@ export interface MappingDocument {
 }
 ```
 
+`values` iki şey söyler: bağın ve firmanın yazımı (`to` kimlik) ile seçenek sütununun yazımı (`to` seçeneğin kimliği, `null`: yazı olduğu gibi kalsın). Seçenek yazımı aynı listeyi kullanan her sütun için ayrı satırdır ve `answers` içinde karşılığı yoktur.
+
 ### Saklanan eşlemenin rotaları (8-5a)
 
 ```ts

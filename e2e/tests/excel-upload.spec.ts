@@ -153,6 +153,63 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     await expect(dialog).toContainText('Yüklenen retler: 1')
     await button(dialog, 'Tabloya dön').click()
   })
+  await test.step('a result written in another way is asked once, and counts as what was said (X23, X28)', async () => {
+    const shot = (name: string): Promise<Buffer> =>
+      page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+    const headings = ['Company', 'Line', 'ISO No', 'Weld no', 'Weld type', 'Weld date']
+    const results = (...all: readonly (readonly string[])[]): void => {
+      file.buffer = Buffer.from(
+        xlsxOf([
+          [...headings, 'RT RESULT', 'UT RESULT'],
+          ...all.map(([no = '', ...result]) => [
+            ...['Taşeron A', 'L-100', 'ISO-01002', no, 'Butt weld', { date: '2026-05-14' }],
+            ...result,
+          ]),
+        ]),
+      )
+    }
+    const spelling = (text: string): Locator =>
+      dialog.getByRole('combobox', { name: `“${text}”: programdaki seçenek` })
+    results(['X3', 'R', 'OK'], ['X4', 'OK', 'R'], ['X5', 'OK', 'OK'])
+    await choose()
+    const noSpool = dialog.getByRole('checkbox', { name: 'Spool: Excel’de yok' })
+    await noSpool.click()
+    await expect(noSpool).toBeChecked()
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await expect(spelling('R')).toBeFocused()
+    await expect(spelling('R')).toHaveValue('')
+    await shot('1-yazim-sorusu')
+    await spelling('R').selectOption({ label: 'Rejected' })
+    await spelling('OK').selectOption({ label: 'Accepted' })
+    await expect(spelling('OK').locator('option:checked')).toHaveText('Accepted')
+    await shot('2-yazim-cevaplandi')
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('Farklı olanlar (3)')
+    await expect(dialog).not.toContainText('kırmızı duracak hücreler')
+    await shot('3-karsilastirma')
+    await write.click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    // The one of the step before, and two of this file.
+    await expect(dialog).toContainText('Yüklenen retler: 3')
+    await shot('4-yuklenen-retler')
+    await button(dialog, 'Tabloya dön').click()
+
+    await toComparedAtOnce()
+    await expect(dialog).toContainText('3 aynı, atlanacak')
+    await expect(write).toBeDisabled()
+    await shot('5-ikinci-kez-sorulmaz')
+    await button(dialog, 'Geri dön').click()
+    await button(dialog, 'Vazgeç').click()
+
+    results(['X3', 'R', 'OK'], ['X6', 'RET', 'OK'])
+    await choose()
+    await expect(spelling('RET')).toBeVisible()
+    await expect(spelling('R')).toHaveCount(0)
+    await shot('6-yalniz-yeni-yazim')
+    await button(dialog, 'Vazgeç').click()
+    await expect(dialog).toHaveCount(0)
+  })
 })
 
 test('what the file names and the program does not have is opened with it, and undone with it (X25)', async ({

@@ -10,6 +10,8 @@ import type { AnsweredBefore } from './mapping-memory.ts'
 import type { MappingView } from './sheet-work.ts'
 import { placeText } from './mapping-document.ts'
 import type { ImportTarget } from './targets.ts'
+import { SpellingQuestions } from './SpellingQuestions.tsx'
+import { newSpellings } from './spelling-work.ts'
 import { fileText } from './words.ts'
 
 type Column = MappingView['columns'][number]
@@ -49,7 +51,7 @@ export function ColumnsStep(props: ColumnsStepProps): ReactElement {
       !isTwice && !isElsewhere && (name !== '' || above !== '' || samples.length > 0),
   )
   const news = isBrief ? newsIn(mapping) : []
-  const newCount = news.length + openIn(state.questions).length
+  const newCount = news.length + openIn(state.questions).length + spellingsIn(state)
   const sheets = state.sheets.flatMap((sheet, at) => (sheet.hidden ? [] : [{ ...sheet, at }]))
   return (
     <>
@@ -97,7 +99,12 @@ export function ColumnsStep(props: ColumnsStepProps): ReactElement {
           columns={isBrief ? news : others}
         />
       )}
-      {state.questions === null ? null : <Questions {...props} asked={state.questions} />}
+      {state.questions === null ? null : (
+        <>
+          <Questions {...props} asked={state.questions} />
+          <SpellingQuestions {...props} spellings={state.questions.spellings} />
+        </>
+      )}
     </>
   )
 }
@@ -105,18 +112,25 @@ export function ColumnsStep(props: ColumnsStepProps): ReactElement {
 const newsIn = ({ columns }: MappingView): readonly Column[] =>
   columns.filter(({ isNew, isAgain }) => isNew || isAgain)
 /** Not answered in an earlier upload, or answered otherwise since: by their place among the questions. */
-function openIn(asked: ImportState['questions']): readonly number[] {
+function openIn(
+  asked: Pick<NonNullable<ImportState['questions']>, 'questions' | 'before'> | null,
+): readonly number[] {
   const { questions = [], before = [] } = asked ?? {}
   return questions.flatMap(({ doubt, isSkipped }, at) =>
     before[at]?.isKnown === true && (isSkipped || doubt.chosen !== null) ? [] : [at],
   )
 }
+/** Texts that were not answered before, and columns with too many of them. */
+const spellingsIn = ({ questions }: Pick<ImportState, 'questions'>): number =>
+  questions === null
+    ? 0
+    : newSpellings(questions.spellings).length + questions.spellings.misfits.length
 /** Whether the file has anything that the mapping of an earlier upload does not say. */
 export const hasNews = ({ mapping, questions }: ImportState): boolean =>
   mapping !== null &&
   (newsIn(mapping).length > 0 ||
     mapping.columns.some(({ isTwice, isElsewhere }) => isTwice || isElsewhere) ||
-    openIn(questions).length > 0)
+    openIn(questions).length + spellingsIn({ questions }) > 0)
 
 function HeadingRows({
   t,

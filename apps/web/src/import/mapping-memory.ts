@@ -5,6 +5,7 @@ import {
   chosenOf,
   documentOf,
   mergedOver,
+  spellingOf,
   splitOf,
   type Chosen,
   type WhichAsked,
@@ -13,6 +14,7 @@ import { headerHash } from './mapping-identity.ts'
 import { recall, recognise, type Recognised } from './mapping-recall.ts'
 import type { HeadingPlace, ImportMapping } from './mapping.ts'
 import type { SheetRow } from './read/contract.ts'
+import type { SpellingAnswer, SpellingSaid } from './spelling-work.ts'
 import type { SplitAnswer, SplitSaid } from './split-work.ts'
 import type { ImportTarget } from './targets.ts'
 
@@ -147,6 +149,12 @@ export class MappingMemory {
     return document === undefined ? null : splitOf(document, path, kind)
   }
 
+  /** Which option a text means in columns that have one list. */
+  spelling(paths: readonly string[], text: string): SpellingSaid | null {
+    const document = (this.#own ?? this.#used)?.document
+    return document === undefined ? null : spellingOf(document, paths, text)
+  }
+
   /** `theirs`: as somebody else has left it meanwhile. Null: without a heading there is nothing to know it by. */
   async toKeep(
     mapping: ImportMapping,
@@ -155,10 +163,11 @@ export class MappingMemory {
     chosen: readonly Chosen[],
     theirs: SavedMapping | null,
     splits: readonly SplitAnswer[] = [],
+    spellings: readonly SpellingAnswer[] = [],
   ): Promise<MappingToKeep | null> {
     const hash = mapping.place.rows === 0 ? null : await headerHash(mapping.headings)
     if (hash === null) return null
-    const mine = documentOf(mapping, targets, hasData, chosen, splits)
+    const mine = documentOf(mapping, targets, hasData, chosen, splits, spellings)
     this.#sent = mine
     const own = this.#own?.headerHash === hash ? this.#own : null
     const over = (theirs ?? own ?? this.#used)?.document
