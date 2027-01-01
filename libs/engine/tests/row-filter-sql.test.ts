@@ -351,6 +351,7 @@ describe('the party columns', () => {
       'libs/engine/src/records/import/mapping.ts',
       WRITER,
       // whose the records of one group are, and what they may be linked to: each only where the person sees the field
+      'libs/engine/src/records/proposals/read.ts',
       'libs/engine/src/records/read/bind-check.ts',
       // whose the records of a group are: only told, and only to whoever sees the field that says it
       'libs/engine/src/records/read/texts.ts',

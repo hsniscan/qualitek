@@ -30,6 +30,17 @@ export { readCardRecord } from './records/read/card-record.ts'
 export type { CardRecord } from './records/read/card-record.ts'
 export { LINKED, readLinked } from './records/read/linked.ts'
 export type { LinkedGroup, LinkedPage, LinkedRow } from './records/read/linked.ts'
+export { countProposals, listProposals, PROPOSALS_PAGE } from './records/proposals/read.ts'
+export { PROPOSAL_STATUSES } from './records/proposals/types.ts'
+export type {
+  ProposalCounts,
+  ProposalPage,
+  ProposalReader,
+  ProposalsAsked,
+  ProposalSide,
+  ProposalStatus,
+  ToldProposal,
+} from './records/proposals/types.ts'
 export { TEXT_GROUPS, textGroups } from './records/read/texts.ts'
 export type { TextGroup, TextGroups } from './records/read/texts.ts'
 export { checkBind } from './records/read/bind-check.ts'

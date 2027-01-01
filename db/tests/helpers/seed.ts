@@ -230,6 +230,18 @@ export const FACTORIES: Readonly<Record<string, Factory>> = {
     reply: {},
     record_ids: [need(t.recordId, 'record')],
   }),
+  value_proposal: (_c, t) => ({
+    ...base(t),
+    run_id: t.importRunId ?? null,
+    source_operation_id: need(t.operationId, 'operation'),
+    record_type: 'sample_type',
+    record_id: need(t.recordId, 'record'),
+    record_seq: 0,
+    path: unique('place'),
+    value: JSON.stringify('A'),
+    party_id: need(t.partyId, 'party'),
+    owner_party_id: need(t.partyId, 'party'),
+  }),
   // No created_by: a row is its own person's.
   view_preference: (_c, t) => ({
     id: randomUUID(),

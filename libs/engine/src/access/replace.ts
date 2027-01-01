@@ -9,6 +9,7 @@ import { entries, get, has, isObject, strings } from '@qualitek/definition/json'
 import type { MayReplace } from '../records/import/contract.ts'
 import { refuseFields } from './refusal.ts'
 import type { Refusal } from './refusal.ts'
+import type { CompiledAccess } from './types.ts'
 
 type ReplaceBy = ReadonlyMap<string, readonly string[]>
 
@@ -37,20 +38,28 @@ export function compileReplaceBy(definition: JsonObject): ReadonlyMap<string, Re
   return new Map(found.filter(([, fields]) => fields.size > 0))
 }
 
+/** The lists of roles a place asks: that of the field and that of the group it is in; none: nobody is asked. */
+export function replacersOf(
+  { replaceBy }: Pick<CompiledAccess, 'replaceBy'>,
+  type: string,
+  path: string,
+): readonly (readonly string[])[] {
+  const fields = replaceBy.get(type)
+  const [name = ''] = path.split('.')
+  return [...new Set([name, path])].flatMap((one) => {
+    const roles = fields?.get(one)
+    return roles === undefined ? [] : [roles]
+  })
+}
+
 /**
  * Whether the person may replace what stands there without anybody's yes. Being the owner of the account gives nothing
  * here, as it gives no right to write a record.
  */
-export const mayReplace: MayReplace = (access, type, path) => {
-  const fields = access.compiled.replaceBy.get(type)
-  if (fields === undefined) return true
-  const [name = ''] = path.split('.')
-  const asked = [...new Set([name, path])].flatMap((one) => {
-    const roles = fields.get(one)
-    return roles === undefined ? [] : [roles]
-  })
-  return asked.every((roles) => roles.some((role) => access.roles.has(role)))
-}
+export const mayReplace: MayReplace = (access, type, path) =>
+  replacersOf(access.compiled, type, path).every((roles) =>
+    roles.some((role) => access.roles.has(role)),
+  )
 
 /** `paths`: those where something stands that the write ends or makes something else of; null: it may. */
 export function notReplaced(

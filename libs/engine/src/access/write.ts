@@ -27,7 +27,7 @@ export type WriteCheck = { readonly ok: true } | Refusal
 const OK = { ok: true } as const
 
 /** Whether a permit that writes covers a record of these parties. */
-function covers({ reach, partyId }: Permit, parties: RecordParties): boolean {
+export function covers({ reach, partyId }: Permit, parties: RecordParties): boolean {
   if (reach === 'all') return true
   if (partyId === null) return false
   return reach.some(({ kind }) => {

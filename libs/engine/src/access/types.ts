@@ -100,6 +100,11 @@ export interface Permit {
    * them and only undoing takes them back; to every other write they are closed like any other of their kind.
    */
   readonly loadable: ReadonlySet<string>
+  /**
+   * Of the same values those the role sees but may not upload by itself (decision 0034 §7): what it brings there waits
+   * for the yes of whoever may. It writes nothing by this.
+   */
+  readonly proposable: ReadonlySet<string>
 }
 
 /** Who asks to write: `loads`: an upload, or whoever undoes a change. */
@@ -135,6 +140,12 @@ export interface Access {
     type: string,
     action: 'create' | 'update',
   ) => RecordGrant<'create' | 'update'> | null
+  /**
+   * For the yes or no to a value that waits for one (decide.ts; decision 0034 §7): `update` of only the roles the field
+   * names for it, each as wide as it is alone. `path` as in a role's field list. Null: none of them, or nothing there
+   * can wait for a yes. Asked again, the same object.
+   */
+  readonly deciding: (type: string, path: string) => RecordGrant<'update'> | null
   /**
    * For a step, a state or a party point of the workflow of a record type (decision 0020 §7): one permit for every role
    * that reads the type, on the records that are its own work, whether or not it has `update`. The ownership of the
@@ -180,6 +191,7 @@ export interface RoleRecord {
   readonly visible: ReadonlySet<string>
   readonly writable: ReadonlySet<string>
   readonly loadable: ReadonlySet<string>
+  readonly proposable: ReadonlySet<string>
   readonly later: LaterFields
   readonly reach: (action: RecordAction) => Reach
 }
