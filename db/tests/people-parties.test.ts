@@ -300,8 +300,16 @@ describe('app_party_update', () => {
       const id = randomUUID()
       const party = { id, name: `Taraf ${id}`, kind: 'client' }
       expect(await partyAdd(app, token, t.projectId, party)).toBe('created')
-      const row = { ...(await buildRow(owner, table, t)), ...over, [column]: id }
-      await insertRow(owner, table, row)
+      const row = { ...(await buildRow(owner, table, t)), ...over }
+      if (table === 'value_proposal' && column === 'decided_party_id') {
+        // it begins open, without an answer (0050)
+        await insertRow(owner, table, row)
+        await owner.query(
+          `update value_proposal set status = 'withdrawn', decided_by = $2, decided_at = now(),
+                                     decided_party_id = $3 where id = $1`,
+          [row['id'], t.userId, id],
+        )
+      } else await insertRow(owner, table, { ...row, [column]: id })
       return [
         await partyUpdate(app, token, t.projectId, { ...party, kind: 'subcontractor' }),
         await partyUpdate(app, token, t.projectId, { ...party, name: `Yeni ${id}` }),
@@ -331,6 +339,7 @@ describe('app_party_update', () => {
         { child: 'state_history', column: 'held_by_party_id' },
         { child: 'step_instance', column: 'decided_party_id' },
         { child: 'step_point', column: 'party_id' },
+        { child: 'value_proposal', column: 'decided_party_id' },
         { child: 'value_proposal', column: 'owner_party_id' },
         { child: 'value_proposal', column: 'party_id' },
       ])

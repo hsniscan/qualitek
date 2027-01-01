@@ -29,7 +29,7 @@ Veri tabanı sekiz grupta 42 tablodan oluşur (aşağıdaki tablonun satırları
 | İş akışı | `step_instance`, `step_point`, `state_history` | Gönderimler, onaylar, retler, durum geçişleri |
 | Geçmiş | `operation`, `record_change` | Kim, ne zaman, neyi değiştirdi; geri alma |
 | Yükleme | `import_run`, `import_chunk`, `import_mapping` (0044, karar 0034) | Bir dosyanın yüklenmesi, yazılan her parçası ve sütun eşlemesi. Eşleme kayıt değil ayardır: işlem ve geçmiş satırı açmaz, `version` taşır |
-| Öneri | `value_proposal` (0050, karar 0034 §7) | Ana firmanın onayını bekleyen tek değer. Kayda yazılmaz, `record_change` üretmez; onayı ayrı bir işlemdir. Açık doğar, bir kez kapanır ve donar |
+| Öneri | `value_proposal` (0050, karar 0034 §7) | Ana firmanın onayını bekleyen tek değer. Kayda yazılmaz, `record_change` üretmez; onayı ayrı bir işlemdir. Açık doğar, bir kez kapanır ve donar; kapatanın o günkü firması `decided_party_id` sütunundadır |
 | Dosya ve işler | `file`, `generated_document`, `schedule_run`, `notification`, `job` | Dosyalar, üretilen belgeler, yüklemeler, arka plan işleri |
 | Bakiye | `ledger_entry`, `account_balance`, `ai_job`, `price_rule`, `spend_limit`, `payment` | Kullandıkça öde |
 | 3D ve özet | `geometry_run`, `scene_object`, `metric_snapshot`, `saved_view`, `comment` | Geometri, gösterge geçmişi, kullanıcıya özel görünümler |

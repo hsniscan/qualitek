@@ -54,8 +54,23 @@ describe('what is asked for', () => {
         { before: json(1), value: json(1) },
         { before: json(null), value: json('A') },
         { before: json('A'), value: json(null) },
+        // nothing is told in one way, as in the history
+        ...['', [], {}].flatMap((nothing) => [
+          { before: json(nothing), value: json('A') },
+          { before: json('A'), value: json(nothing) },
+        ]),
       ])
         expect((await propose(pair)).made).toMatchObject(refused(PG.checkViolation))
+    })
+  })
+
+  it('stands at a field, or at one of an item of a group', async () => {
+    await asTenant(async () => {
+      for (const path of ['sealed_on', 'rt.result'])
+        expect((await propose({ path })).made, path).toMatchObject(done)
+      const long = 'a'.repeat(201)
+      for (const path of ['', 'Bad Path..', 'rt.', '.result', 'a.b.c', '@created', 'a\n', long])
+        expect((await propose({ path })).made, path).toMatchObject(refused(PG.checkViolation))
     })
   })
 
@@ -95,6 +110,9 @@ describe('what is asked for', () => {
       const { id } = await propose()
       expect(
         await close(id, 'accepted', `, operation_id = '${sibling.operationId}'`),
+      ).toMatchObject(refused(PG.foreignKeyViolation))
+      expect(
+        await close(id, 'withdrawn', `, decided_party_id = '${sibling.partyId}'`),
       ).toMatchObject(refused(PG.foreignKeyViolation))
     })
   })
@@ -161,6 +179,22 @@ describe('the answer', () => {
         )
       expect(await write(to)).toMatchObject(done)
       for (const next of nextOnes) expect(await write(next)).toMatchObject(refused('QK002'))
+    })
+  })
+
+  it('says for which company it was given, and only once it is given', async () => {
+    const party = `decided_party_id = '${tenant.partyId}'`
+    await asTenant(async () => {
+      const wrong = refused(PG.checkViolation)
+      expect((await propose({ decided_party_id: tenant.partyId })).made).toMatchObject(wrong)
+      const { id } = await propose()
+      const write = (): Promise<Outcome> =>
+        attempt(app, `update value_proposal set ${party} where id = $1`, [id])
+      expect(await write()).toMatchObject(wrong)
+      expect(await close(id, 'withdrawn', `, ${party}`)).toMatchObject(done)
+      expect(await write()).toMatchObject(refused('QK002'))
+      // whoever works for no company decides for none
+      expect(await close((await propose()).id, 'rejected')).toMatchObject(done)
     })
   })
 

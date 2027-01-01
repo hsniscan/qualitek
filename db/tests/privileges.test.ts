@@ -96,7 +96,9 @@ const UPDATABLE: Readonly<Record<string, readonly string[]>> = {
   // what was written stays; only its undoing is added (0044)
   import_chunk: ['undone_at', 'undone_by', 'undo_reply'],
   // what is wanted, where and by whom is given once; only the answer is written later (0050)
-  value_proposal: ['status', 'operation_id', 'decided_by', 'decided_at', 'decision_note'],
+  value_proposal: [
+    ...['status', 'operation_id', 'decided_by', 'decided_party_id', 'decided_at', 'decision_note'],
+  ],
   step_instance: [
     'status',
     'form_data',

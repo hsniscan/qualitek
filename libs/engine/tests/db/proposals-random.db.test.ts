@@ -143,7 +143,8 @@ it.each(Array.from({ length: WORLDS }, (_, n) => n + 1))('world %i', async (seed
       const made = await hands.propose(proposal)
       proposals.push({
         ...proposal,
-        ...{ id: made, before: null, ownerThen: null, runId: null, decidedBy: null, note: null },
+        ...{ id: made, before: null, ownerThen: null, runId: null },
+        ...{ decidedBy: null, decidedFor: null, note: null },
       })
     }
     if (deleted)

@@ -90,6 +90,7 @@ export interface ProposalRow {
   readonly askedBy: string
   readonly runId: string | null
   readonly decidedBy: string | null
+  readonly decidedFor: string | null
   readonly note: string | null
 }
 
@@ -156,9 +157,10 @@ export function handsOf(
       )
       if (row.status !== undefined && row.status !== 'open')
         await owner.query(
-          `update value_proposal set status = $2, decided_by = $3, decided_at = now(), decision_note = $4
+          `update value_proposal set status = $2, decided_by = $3, decided_at = now(), decision_note = $4,
+                                     decided_party_id = $5
             where id = $1`,
-          [id, row.status, row.decidedBy ?? by, row.note ?? null],
+          [id, row.status, row.decidedBy ?? by, row.note ?? null, row.decidedFor ?? null],
         )
       return id
     },

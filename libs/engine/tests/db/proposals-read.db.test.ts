@@ -111,6 +111,20 @@ describe('by whom', () => {
       { ...no, askedBy: { id: ours.userId }, decidedBy: { id: main.userId } },
     ])
   })
+  it('whoever closed it for the same company is told by name there, as they worked that day', async () => {
+    const closed = { status: 'withdrawn', decidedBy: colleague.userId }
+    await ask(await sheet(), { ...closed, decidedFor: at.us })
+    expect(await list(ours)).toMatchObject([{ decidedBy: { id: colleague.userId } }])
+    expect(await list(main)).toMatchObject([{ decidedBy: { id: colleague.userId } }])
+  })
+  it.each([
+    ['another company', () => at.them],
+    ['no company', () => null],
+  ])('whoever closed it for %s is somebody else', async (_of, firm) => {
+    const closed = { status: 'withdrawn', decidedBy: colleague.userId }
+    await ask(await sheet(), { ...closed, decidedFor: firm() })
+    expect(await list(ours)).toMatchObject([{ decidedBy: { other: true } }])
+  })
   it('the file has a name for who uploaded it, and for who may import for every company', async () => {
     const runId = await hands.run('firm.xlsx', ours.userId)
     await ask(await sheet(), { runId })
