@@ -350,6 +350,10 @@ describe('the party columns', () => {
       // whose the mapping of a file is
       'libs/engine/src/records/import/mapping.ts',
       WRITER,
+      // the side that asks for a value: its own, and never what another one has asked for
+      'libs/engine/src/records/proposals/open.ts',
+      // for whom a value is asked for, and whose the record is that day
+      'libs/engine/src/records/proposals/propose.ts',
       // whose the records of one group are, and what they may be linked to: each only where the person sees the field
       'libs/engine/src/records/proposals/read.ts',
       'libs/engine/src/records/read/bind-check.ts',

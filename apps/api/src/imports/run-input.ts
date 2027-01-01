@@ -108,11 +108,14 @@ export interface ChunkInput extends ChunkRequest {
   readonly digest: string
 }
 export function validateChunk(body: Body, raw: Uint8Array): Validated<ChunkInput> {
+  const isBoolean = when((one) => typeof one === 'boolean')
   const chunk = read<ChunkRequest>(body, {
     person: idOf,
     planned: (one) => (isCount(one) ? one : undefined),
     rows: rowsOf,
-    last: when((one) => typeof one === 'boolean'),
+    last: isBoolean,
+    // a page that does not know of values that wait does not name it
+    ...(Object.hasOwn(body, 'proposes') ? { proposes: isBoolean } : {}),
   })
   if (!chunk.ok) return chunk
   if (chunk.value.rows.length === 0 && !chunk.value.last)

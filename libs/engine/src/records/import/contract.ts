@@ -88,6 +88,8 @@ export interface ChunkRequest {
   /** Empty only in the last one. */
   readonly rows: readonly ImportRow[]
   readonly last: boolean
+  /** The page knows that a value may wait for a yes (decision 0034 §7); left out, a row with one is refused for it. */
+  readonly proposes?: boolean | undefined
 }
 
 /** Why a row is not written, besides what is said of any record. */
@@ -124,8 +126,19 @@ export interface ChunkResponse {
   readonly refused: readonly RefusedRow[]
   /** The text was not written: a value stands there, or a link the person does not see. Which one is not said. */
   readonly kept: readonly { readonly id: string; readonly row: number; readonly path: string }[]
-  /** Values that wait for somebody to say yes. */
+  /** Values this part has asked for: each waits for somebody to say yes. */
   readonly proposed: number
+  /**
+   * Only of a part that `proposes`: values that were neither written nor asked for. `stands`: the main company has
+   * another one there; `waits`: the same is asked for already; `text`: no value the field can hold; `new`: the record was
+   * only opened by this part.
+   */
+  readonly left?: readonly {
+    readonly id: string
+    readonly row: number
+    readonly path: string
+    readonly why: 'stands' | 'waits' | 'text' | 'new'
+  }[]
   readonly run: ImportRunView
 }
 
@@ -146,6 +159,8 @@ export interface UndoCheckResponse {
   readonly next: number | null
   /** Records somebody changed since; one that stands in several parts is counted in the last of them. */
   readonly changedSince: number
+  /** Only of an upload that asked for values: those that still wait and would be taken back, and those that stay. */
+  readonly proposals?: { readonly open: number; readonly accepted: number }
 }
 /** POST /imports/:runId/undo */
 export interface UndoRequest {
@@ -163,6 +178,8 @@ export interface UndoResponse {
    * 0 before the upload is undone as a whole.
    */
   readonly partiesLeft: number
+  /** Only of an upload that asked for values: how many were accepted since. They are written by others, and stay. */
+  readonly accepted?: number
   readonly run: ImportRunView
 }
 
@@ -205,6 +222,8 @@ export interface CompareRequest {
     readonly id: string
     readonly key: Readonly<Record<string, JsonValue>>
   }[]
+  /** As of a chunk; left out, a value the person could only ask for is told as `locked`. */
+  readonly proposes?: boolean | undefined
   /** Link -> the link that stands in for it; empty: none does. */
   readonly standIn: Readonly<Record<string, string>>
   readonly rows: readonly {
@@ -229,7 +248,7 @@ export interface ChangedCell {
   readonly wasEmpty: boolean
   /** This upload wrote it, and another operation changed it since. */
   readonly changedSince: boolean
-  /** It waits for the main contractor. */
+  /** It will wait for the main contractor: in an empty place others fill, or together with a value that is replaced. */
   readonly approval: 'fill' | 'replace' | null
 }
 export interface Similar {
@@ -278,7 +297,12 @@ interface Found extends Whose {
 }
 export type CompareAnswer = Compared &
   (
-    | (Whose & { readonly is: 'new'; readonly similar: readonly Similar[] })
+    | (Whose & {
+        readonly is: 'new'
+        readonly similar: readonly Similar[]
+        /** Only when it `proposes`: places left out of the new record, which can be asked for once it is there. */
+        readonly leftOut?: readonly string[]
+      })
     /** One with the number is in the bin. */
     | (Whose & { readonly is: 'binned'; readonly key: string })
     | (Found & { readonly is: 'same' })
@@ -288,6 +312,14 @@ export type CompareAnswer = Compared &
         readonly formerKey: string | null
         readonly cells: readonly ChangedCell[]
         readonly locked: readonly string[]
+        /** The two below only when it `proposes`. Another value of the main company stands there, and stays. */
+        readonly stands?: readonly {
+          readonly path: string
+          readonly now: Side
+          readonly next: Side
+        }[]
+        /** The same side has asked for the same value already. */
+        readonly waits?: readonly string[]
       })
     | {
         readonly is: 'refused'

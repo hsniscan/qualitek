@@ -20,6 +20,8 @@ type RecordWork =
       readonly changes: unknown
       /** Only the route of its own gives it. */
       readonly approves?: Approval
+      /** The page knows that a value may wait for a yes (decision 0034 §7). */
+      readonly proposes?: boolean
     }
   | { readonly op: 'delete'; readonly id: string; readonly version: number }
   | { readonly op: 'restore'; readonly id: string }
@@ -35,10 +37,13 @@ interface Frame {
   readonly columns: readonly string[] | null
 }
 export interface WriteInput extends Frame {
+  /** Then the answer tells what was asked for. */
+  readonly proposes?: boolean
   readonly records: readonly RecordInput[]
 }
 /** The body of a request about the record in the address: which one it is comes with the path. */
 export interface OneInput extends Frame {
+  readonly proposes?: boolean
   readonly of: (id: string) => RecordInput
 }
 
@@ -140,14 +145,27 @@ export function validateCreate(body: Body): Validated<WriteInput> {
   return { ok: true, value: { ...frame.value, records: [{ op: 'create', id, values }] } }
 }
 
-/** `{ requestId, person, version, changes, columns? }` */
+/** Of a body that may say whether the page knows of values that wait; one that does not say it is read as before. */
+const knownOf = (
+  body: Body,
+): { readonly own: Record<string, boolean>; readonly proposes: boolean } => ({
+  own: Object.hasOwn(body, 'proposes') ? { proposes: typeof body['proposes'] === 'boolean' } : {},
+  proposes: body['proposes'] === true,
+})
+
+/** `{ requestId, person, version, changes, proposes?, columns? }` */
 export function validateUpdate(body: Body): Validated<OneInput> {
   const [version, changes] = [versionOf(body['version']), body['changes']]
-  const frame = frameOf(body, { version: version !== null, changes: isObject(changes) })
+  const { own, proposes } = knownOf(body)
+  const isRight = { version: version !== null, changes: isObject(changes), ...own }
+  const frame = frameOf(body, isRight)
   if (!frame.ok || version === null) return frame.ok ? invalid('version') : frame
   return {
     ok: true,
-    value: { ...frame.value, of: (id) => ({ op: 'update', id, version, changes }) },
+    value: {
+      ...{ ...frame.value, ...(proposes && { proposes }) },
+      of: (id) => ({ op: 'update', id, version, changes, ...(proposes && { proposes }) }),
+    },
   }
 }
 
@@ -231,12 +249,15 @@ function namesTwice(records: readonly RecordInput[]): boolean {
 
 /**
  * `{ requestId, person, items: [{ op: 'create', id, values } | { op: 'update', id, version, changes } |
- * { op: 'delete', id, version }], columns? }`; an item may say its `type`, or it is that of the address.
+ * { op: 'delete', id, version }], proposes?, columns? }`; an item may say its `type`, or it is that of the address.
  */
 export function validateBatch(body: Body): Validated<WriteInput> {
   const items: readonly unknown[] = Array.isArray(body['items']) ? body['items'] : []
   const records = items.map(itemOf).filter((item) => item !== null)
   const isRight = records.length > 0 && records.length === items.length && !namesTwice(records)
-  const frame = frameOf(body, { items: isRight })
-  return frame.ok ? { ok: true, value: { ...frame.value, records } } : frame
+  const { own, proposes } = knownOf(body)
+  const frame = frameOf(body, { items: isRight, ...own })
+  if (!frame.ok) return frame
+  const told = records.map((one) => (one.op === 'update' && proposes ? { ...one, proposes } : one))
+  return { ok: true, value: { ...frame.value, ...(proposes && { proposes }), records: told } }
 }

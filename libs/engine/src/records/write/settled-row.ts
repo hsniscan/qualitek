@@ -21,6 +21,8 @@ export interface NewRow extends Named {
   readonly loads?: boolean
   /** Numbers it brings that the program gives otherwise (WriteRequest.gives). */
   readonly gives?: ReadonlySet<string>
+  /** As of a change; there is no record yet that could be asked about, so such a value is only left out. */
+  readonly proposes?: boolean
 }
 /** What is approved the server reads from the record, and never from the request. */
 export interface Approval {
@@ -37,6 +39,8 @@ export interface ChangedRow extends Named {
   readonly changes: unknown
   readonly texts?: Readonly<Record<string, string>>
   readonly loads?: boolean
+  /** Whoever sends it knows that a value may wait for a yes (decision 0034 §7); else the record is refused for it. */
+  readonly proposes?: boolean
   /** That a doubtful value is right, or no longer (decision 0034 §4c): only its own route gives it, with no changes. */
   readonly approves?: Approval
 }

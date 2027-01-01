@@ -9,6 +9,7 @@ import { CREATED } from '../../access/marks-of-change.ts'
 import { mayReplace } from '../../access/replace.ts'
 import { inProject } from '../../access/sql-parts.ts'
 import { IMPORT_LIMITS } from '../model/import-limits.ts'
+import { lockProposals, proposalsOfRun, withdrawOpen } from '../proposals/close.ts'
 import { isWork, leftByUndone, rowPlace } from '../undo/since.ts'
 import { mayUndoChanges, undoChanges } from '../undo/undo-operation.ts'
 import type { SkippedRecord, ToUndo } from '../undo/undo-operation.ts'
@@ -236,8 +237,10 @@ export async function checkUndoRun(
   if (run === null || !(await seesRun(tx, writer, run))) return { outcome: 'not_found' }
   if (!mayUndoRun(writer, run)) return { outcome: 'forbidden' }
   if (run.status === 'undone') return { outcome: 'already_undone' }
+  const proposals = await proposalsOfRun(tx, writer, id)
+  const asked = proposals === null ? {} : { proposals }
   if (run.operationId === null)
-    return { outcome: 'checked', response: { ok: true, next: null, changedSince: 0 } }
+    return { outcome: 'checked', response: { ok: true, next: null, changedSince: 0, ...asked } }
   const operations = await operationsOf(tx, writer, run, run.operationId)
   const parts = await partsBefore(tx, writer, id, { before, limit: CHECKED_AT_ONCE })
   let changedSince = 0
@@ -248,7 +251,7 @@ export async function checkUndoRun(
     changedSince += await countChangedSince(tx, writer, run, { one, operations })
   }
   const next = parts.length < CHECKED_AT_ONCE ? null : (parts.at(-1)?.part ?? null)
-  return { outcome: 'checked', response: { ok: true, next, changedSince } }
+  return { outcome: 'checked', response: { ok: true, next, changedSince, ...asked } }
 }
 
 /** Goes on with the operation of the same person; of anybody else, or by another version, there is a new one. */
@@ -359,7 +362,11 @@ export function undoRun(
     ): Promise<PartUndone> => {
       const now = (await findRun(tx, at, id)) ?? run
       const partiesLeft = await closeParties(tx, writer, now)
-      const response = { part, replayed, reverted, skipped, partiesLeft }
+      const asked = await proposalsOfRun(tx, writer, id)
+      const response = {
+        ...{ part, replayed, reverted, skipped, partiesLeft },
+        ...(asked === null ? {} : { accepted: asked.accepted }),
+      }
       return { outcome: 'undone', response: { ...response, run: viewOfRun(writer, now) } }
     }
     // before anything else, an answer that is given again included; who sees none of it is not told that there is one
@@ -382,6 +389,12 @@ export function undoRun(
 
     const undone = await undoPart(tx, writer, run, one)
     if (typeof undone === 'string') return { outcome: undone }
+    // with the first part, and after its records: from then on nobody can say yes to what an undone file asked for
+    if (run.status !== 'undoing') {
+      const ofRun = sql<boolean>`v.run_id = ${id}::uuid and v.status = 'open'`
+      await lockProposals(tx, writer, ofRun)
+      await withdrawOpen(tx, writer, ofRun)
+    }
     await writeUndone(tx, writer, { run, part }, undone)
     const now = await findRun(tx, at, id)
     const steps = [

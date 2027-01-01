@@ -100,7 +100,7 @@ describe('the same request more than once', () => {
       expect(written).toHaveLength(1)
       const replayed = {
         ...{ outcome: 'replayed', operationId: first?.operationId, written: [rows[0]?.id] },
-        notWritten: [rows[1]?.id],
+        ...{ notWritten: [rows[1]?.id], proposed: [] },
       }
       expect(all.filter(({ outcome }) => outcome !== 'written')).toEqual([replayed, replayed])
     }

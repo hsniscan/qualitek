@@ -16,6 +16,10 @@ import type { OpenWrite } from '../model/settle.ts'
 import type { AllRows } from '../model/tables.ts'
 import { sameValue } from '../model/values.ts'
 import type { RecordModel } from '../model/types.ts'
+import { NOTHING_OPEN } from '../proposals/open.ts'
+import type { PlaceOpen } from '../proposals/open.ts'
+import { splitChange, splitNew } from '../proposals/split.ts'
+import type { AskedValue, LeftValue } from '../proposals/split.ts'
 import { planLinks } from './link-plan.ts'
 import { refusedValues, RowRefused } from './refused.ts'
 import type { RowCode } from './refused.ts'
@@ -32,8 +36,16 @@ import type { Standing } from './standing.ts'
 import { planTables } from './table-plan.ts'
 import type { RecordWriter } from './writer.ts'
 
+/** What was taken out of a request that knows of it: neither is written with the rest of the record. */
+interface TakenOut {
+  /** Values that wait for a yes. */
+  readonly asks?: readonly AskedValue[]
+  /** Values that are only told. */
+  readonly left?: readonly LeftValue[]
+}
+
 /** Checked as far as the request itself goes: nothing of it was compared with the database. */
-export interface OpenNew {
+export interface OpenNew extends TakenOut {
   readonly op: 'create'
   readonly id: string
   readonly model: RecordModel
@@ -41,7 +53,7 @@ export interface OpenNew {
   readonly rights: Extract<CreateCheck, { readonly ok: true }>
 }
 
-export interface OpenChange {
+export interface OpenChange extends TakenOut {
   readonly op: 'update'
   readonly id: string
   readonly model: RecordModel
@@ -84,11 +96,13 @@ export function modelFor(writer: RecordWriter, row: RequestRow): RecordModel | R
 }
 
 export function openNew(
-  { access }: RecordWriter,
+  writer: RecordWriter,
   model: RecordModel,
-  { id, type, values, texts, loads = false, gives }: NewRow,
+  row: NewRow,
   clock: Clock,
 ): OpenNew | RowRefused {
+  const { access } = writer
+  const { id, type, values, texts = {}, loads = false, gives, proposes = false } = row
   const read = access.record(type, 'read')
   const sees = (path: string): boolean =>
     read?.permits.some(({ visible }) => visible.has(path)) === true
@@ -97,6 +111,15 @@ export function openNew(
     ...{ now: null, sees, clock },
   })
   if (!checked.ok) return refusedValues(id, checked)
+  const split = proposes
+    ? splitNew(access, model, { raw: values, texts }, checked.open.given)
+    : null
+  if (split !== null) {
+    const { raw, left } = split
+    const rest = { ...row, values: raw, texts: split.texts, proposes: false }
+    const opened = openNew(writer, model, rest, clock)
+    return opened instanceof RowRefused ? opened : { ...opened, left }
+  }
   const rights = checkCreate(access, type, checked.open.asked, { loads, gives })
   if (!rights.ok) return new RowRefused(id, rights)
   return { op: 'create', id, model, open: checked.open, rights }
@@ -171,10 +194,19 @@ export function openChange(
   writer: RecordWriter,
   model: RecordModel,
   row: ChangedRow,
-  { now, clock }: { readonly now: Standing | undefined; readonly clock: Clock },
+  {
+    now,
+    clock,
+    waiting = NOTHING_OPEN,
+  }: {
+    readonly now: Standing | undefined
+    readonly clock: Clock
+    /** By place, what the side of the person waits for on this record. */
+    readonly waiting?: ReadonlyMap<string, PlaceOpen> | undefined
+  },
 ): OpenChange | RowRefused {
   const { access } = writer
-  const { id, type, version, changes, texts, loads = false, approves } = row
+  const { id, type, version, changes, texts, loads = false, approves, proposes = false } = row
   if (now === undefined) return no(id, 'not_found')
   if (now.inBin) return no(id, 'record_deleted')
   if (now.version !== version) return no(id, 'version_conflict')
@@ -188,6 +220,21 @@ export function openChange(
   if (!checked.ok) return refusedValues(id, checked)
   const { open } = checked
   if (now.targets.update === null) return no(id, 'forbidden')
+  const split = proposes
+    ? splitChange(
+        access,
+        model,
+        { raw: changes, texts: texts ?? {} },
+        { values: open.given, target: now.targets.update, loads, open: waiting },
+      )
+    : null
+  if (split !== null) {
+    // the rest is a request of its own: what it may be without them is asked anew
+    const { raw, asks, left } = split
+    const rest = { ...row, changes: raw, texts: split.texts, proposes: false }
+    const opened = openChange(writer, model, rest, { now, clock })
+    return opened instanceof RowRefused ? opened : { ...opened, asks, left }
+  }
   const rights = checkUpdate(access, type, now.targets.update, open.asked, { loads })
   if (!rights.ok) return new RowRefused(id, rights)
   const stays = notReplaced(access, type, replacedBy(open, now))

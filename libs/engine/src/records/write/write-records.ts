@@ -1,9 +1,12 @@
 /** Writes records, one or many, as one operation (decision 0019 §1 "Yazma istekleri", §4). */
+import { isObject } from '@qualitek/definition/json'
 import type { ScopedDb } from '@qualitek/db/query'
 import { clockAt } from '../model/clock.ts'
 import type { Clock } from '../model/clock.ts'
 import { LIMITS } from '../model/limits.ts'
 import { sizeOf } from '../model/size.ts'
+import { propose, proposedBefore } from '../proposals/propose.ts'
+import type { Proposed } from '../proposals/propose.ts'
 import { openOperation } from './operation.ts'
 import { prepareRows } from './prepare.ts'
 import type { PreparedRows } from './prepare.ts'
@@ -55,14 +58,19 @@ export type Wrote =
       readonly notRestored: readonly NotRestored[]
       /** For the log and never for the answer: what a rule would have written and the fields do not take. */
       readonly misfits: PreparedRows['misfits']
+      /** Values that wait for a yes; none unless a row says that it knows of them. */
+      readonly proposed: readonly Proposed[]
     }
   /** The request came before. Whoever answers it asks which of the records the person sees now. */
   | {
       readonly outcome: 'replayed'
-      readonly operationId: string
+      /** Null: the request wrote no record, and only asked for values. */
+      readonly operationId: string | null
       readonly written: readonly string[]
       /** Named by the request, and the operation did nothing with it or something else; why is no longer known. */
       readonly notWritten: readonly string[]
+      /** What it asked for, whatever became of it since. */
+      readonly proposed: readonly Proposed[]
     }
 
 /**
@@ -120,14 +128,36 @@ export function clockIn(timeZone: string): Clock | null {
 }
 
 /** What was done, or would have been. */
-function versionsOf({ rows, unchanged }: PreparedRows): ReadonlyMap<string, number> {
+function versionsOf(prepared: PreparedRows): ReadonlyMap<string, number> {
+  const { rows, unchanged } = prepared
+  const { asks } = prepared
   const next = [...rows.updated, ...rows.deleted, ...rows.restored]
   return new Map([
+    ...asks.map(({ recordId, version }) => [recordId, version] as const),
     ...rows.created.map(({ id }) => [id, 1] as const),
     ...next.map(({ id, now }) => [id, now.version + 1] as const),
     ...unchanged.map(({ id, now }) => [id, now.version] as const),
   ])
 }
+
+/** Where the request may ask for a value: in the fields it names, and in those of the items of a group. */
+const placesAsked = (
+  rows: readonly RequestRow[],
+): readonly { readonly recordId: string; readonly path: string }[] =>
+  rows.flatMap((row) =>
+    row.op === 'update' && row.proposes === true && isObject(row.changes)
+      ? Object.entries(row.changes)
+          .flatMap(([name, value]) => [
+            name,
+            ...(isObject(value)
+              ? Object.entries(value).flatMap(([item, parts]) =>
+                  isObject(parts) ? Object.keys(parts).map((part) => `${item}.${part}`) : [],
+                )
+              : []),
+          ])
+          .map((path) => ({ recordId: row.id, path }))
+      : [],
+  )
 
 export async function writeRecords(
   tx: ScopedDb,
@@ -137,22 +167,33 @@ export async function writeRecords(
   // before the request is looked for: what it did is told to nobody else
   if (person !== writer.userId) return { outcome: 'person_changed' }
   if (isTooLarge(rows)) return { outcome: 'too_large' }
+  const knows = rows.some((row) => row.op === 'update' && row.proposes === true)
   const { timeZone, done } = await restarting(() => claimRequest(tx, writer, requestId))
   if (done !== null) {
     const { operationId, records, reverts, kind } = done
     // neither an undoing nor the rules did anything a write asks for, although they may have changed the same records
     if (reverts !== null || kind === 'rule_apply') {
       const notWritten = rows.map(({ id }) => id)
-      return { outcome: 'replayed', operationId, written: [], notWritten }
+      return { outcome: 'replayed', operationId, written: [], notWritten, proposed: [] }
     }
+    const proposed = knows ? await proposedBefore(tx, writer, { operationId }) : []
+    const isAsked = new Set(proposed.map(({ recordId }) => recordId))
     // the same id with other work in it, or another type, is another request: that was not done
     const notWritten = rows.flatMap(({ id, type, op = 'create' }) => {
       const [did, of] = records.get(id) ?? []
-      return did === op && of === type ? [] : [id]
+      return (did === op && of === type) || isAsked.has(id) ? [] : [id]
     })
     const others = new Set(notWritten)
     const written = [...records.keys()].filter((id) => !others.has(id))
-    return { outcome: 'replayed', operationId, written, notWritten }
+    return { outcome: 'replayed', operationId, written, notWritten, proposed }
+  }
+  if (knows) {
+    const places = placesAsked(rows)
+    const proposed = await proposedBefore(tx, writer, { request: requestId, places })
+    const isAsked = new Set(proposed.map(({ recordId }) => recordId))
+    const notWritten = rows.flatMap(({ id }) => (isAsked.has(id) ? [] : [id]))
+    if (proposed.length > 0)
+      return { outcome: 'replayed', operationId: null, written: [], notWritten, proposed }
   }
   const clock = clockIn(timeZone)
   if (clock === null) return { outcome: 'time_zone_unknown' }
@@ -162,8 +203,10 @@ export async function writeRecords(
     ...{ refused, misfits: prepared.misfits, versions: versionsOf(prepared) },
     unchanged: prepared.unchanged.map(({ id }) => id),
   }
+  const request = { asks: prepared.asks, request: requestId, runId: null }
   if (ids.length === 0)
     return {
+      proposed: await propose(tx, writer, { ...request, operationId: null }),
       ...{ outcome: 'written', operationId: null, written: [], ...told },
       ...{ warnings: [], notRestored: [] },
     }
@@ -171,8 +214,10 @@ export async function writeRecords(
   const operation = await openOperation(tx, writer, { kind, requestId })
   const written = await writeRows(tx, writer, operation, prepared)
   const { created, updated, restored } = prepared.rows
+  // last of all: whoever decides takes the records first as well
+  const proposed = await propose(tx, writer, { ...request, operationId: operation.id })
   return {
-    ...{ outcome: 'written', operationId: operation.id, written, ...told },
+    ...{ outcome: 'written', operationId: operation.id, written, proposed, ...told },
     warnings: [
       ...created.flatMap((record) => warningsOf(record, writer)),
       ...updated.flatMap((row) => warningsOfChange(row, writer)),

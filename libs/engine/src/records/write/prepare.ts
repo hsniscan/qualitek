@@ -7,6 +7,10 @@ import type { Clock } from '../model/clock.ts'
 import { errorAt } from '../model/errors.ts'
 import type { FieldError } from '../model/errors.ts'
 import { textsLeaving } from '../model/text-plan.ts'
+import { openProposals } from '../proposals/open.ts'
+import type { OpenProposals } from '../proposals/open.ts'
+import type { AskedOfRecord } from '../proposals/propose.ts'
+import type { WhyLeft } from '../proposals/split.ts'
 import { partsLeft } from '../read/text-left.ts'
 import { NO_ASSIGNMENTS } from './assign-records.ts'
 import type { AssignmentPlan } from './assign-records.ts'
@@ -60,6 +64,16 @@ export interface KeptText {
   readonly path: string
 }
 
+/** What waits for a yes, of a record that is not refused; `version`: as it stands before the write. */
+export interface PreparedAsk extends AskedOfRecord {
+  readonly version: number
+}
+export interface PreparedLeft {
+  readonly id: string
+  readonly path: string
+  readonly why: WhyLeft
+}
+
 /** Records that can be written now, in the transaction that locked what they need. Made here only. */
 export class PreparedRows {
   readonly #rows: Prepared
@@ -70,17 +84,22 @@ export class PreparedRows {
   readonly ids: readonly string[]
   /** Texts of an import that were not written, because something stands in their place (decision 0034 §4a). */
   readonly kept: readonly KeptText[]
+  /** Of a request that knows of it (`proposes`): values to ask for, and those that are only told (decision 0034 §7). */
+  readonly asks: readonly PreparedAsk[]
+  readonly left: readonly PreparedLeft[]
   /** For the log and never for the answer: what a rule would have written and the fields do not take. */
   readonly misfits: readonly Misfit[]
 
   constructor(
     rows: Prepared,
     more: Pick<PreparedRows, 'refused' | 'unchanged' | 'ids'> &
-      Partial<Pick<PreparedRows, 'misfits' | 'kept'>>,
+      Partial<Pick<PreparedRows, 'misfits' | 'kept' | 'asks' | 'left'>>,
   ) {
     this.#rows = rows
     this.misfits = more.misfits ?? []
     this.kept = more.kept ?? []
+    this.asks = more.asks ?? []
+    this.left = more.left ?? []
     this.refused = more.refused
     this.unchanged = more.unchanged
     this.ids = more.ids
@@ -105,16 +124,43 @@ function sorted<T extends object>(all: readonly (T | RowRefused)[]): Sorted<T> {
   }
 }
 
+/** With a record that is refused nothing of it is asked for either. */
+function takenOut(
+  opened: readonly OpenRow[],
+  accepted: readonly AcceptedRow[],
+): Pick<PreparedRows, 'asks' | 'left'> {
+  const isIn = new Set(accepted.map(({ id }) => id))
+  const own = opened.filter(({ id }) => isIn.has(id))
+  return {
+    asks: own.flatMap((row) =>
+      row.op === 'update'
+        ? (row.asks ?? []).map((one) => ({
+            ...{ recordId: row.id, version: row.now.version },
+            ...one,
+          }))
+        : [],
+    ),
+    left: own.flatMap((row) =>
+      row.op === 'update' || row.op === 'create'
+        ? (row.left ?? []).map((one) => ({ id: row.id, ...one }))
+        : [],
+    ),
+  }
+}
+
 function result(
   rows: readonly RequestRow[],
   { rows: accepted, refused, restored, ...keyed }: Keyed,
   before: readonly RowRefused[],
   misfits: readonly Misfit[],
+  opened: readonly OpenRow[],
 ): PreparedRows {
   const updated = accepted.filter((row) => row.op === 'update')
   const unchanged = updated.filter(changesNothing)
   const still = new Set(unchanged.map(({ id }) => id))
   const { created, rekeyed, parked, counters } = keyed
+  const { asks, left } = takenOut(opened, accepted)
+  const asked = new Set(asks.map(({ recordId }) => recordId))
   const kept = [...created, ...updated].flatMap(({ id, write }) =>
     write.keptFrom.map((path) => ({ id, path })),
   )
@@ -127,7 +173,8 @@ function result(
     },
     {
       refused: [...before, ...refused].sort(inOrderOf(rows)),
-      ...{ misfits, unchanged, kept },
+      ...{ misfits, kept, asks, left },
+      unchanged: unchanged.filter(({ id }) => !asked.has(id)),
       ...{ ids: accepted.map(({ id }) => id).filter((id) => !still.has(id)) },
     },
   )
@@ -193,12 +240,21 @@ function openFresh(writer: RecordWriter, named: readonly Named[], clock: Clock):
 function openThere(
   writer: RecordWriter,
   named: readonly Named[],
-  { standing, clock }: { standing: ReadonlyMap<string, Standing>; clock: Clock },
+  {
+    standing,
+    clock,
+    waiting,
+  }: {
+    readonly standing: ReadonlyMap<string, Standing>
+    readonly clock: Clock
+    readonly waiting: OpenProposals
+  },
 ): Sorted<OpenRow> {
   return sorted<OpenRow>(
     named.flatMap(({ row, model }): (OpenRow | RowRefused)[] => {
       const now = standing.get(row.id)
-      if (row.op === 'update') return [openChange(writer, model, row, { now, clock })]
+      if (row.op === 'update')
+        return [openChange(writer, model, row, { now, clock, waiting: waiting.get(row.id) })]
       return row.op === 'delete' || row.op === 'restore'
         ? [openAction(writer, model, row, now)]
         : []
@@ -284,7 +340,9 @@ export async function prepareRows(
     const seen = await inSight(tx, writer, allowed.good)
     const { held, counters } = await lockAll(tx, writer, seen, fresh.good)
     const { standing, ended } = await readNamed(tx, writer, seen, held)
-    const there = openThere(writer, allowed.good, { standing, clock })
+    const asking = rows.filter((row) => row.op === 'update' && row.proposes === true)
+    const waiting = await openProposals(tx, writer, idsWith(asking, 'update'))
+    const there = openThere(writer, allowed.good, { standing, clock, waiting })
     const opened = [...fresh.good, ...there.good].sort(inOrderOf(rows))
     const { moves, chain, beside, tooMany } = await readHanging(tx, writer, opened, held)
     const facts = await factsFor(tx, writer, opened, { chain, ended, newIds })
@@ -307,6 +365,6 @@ export async function prepareRows(
       holdersOf: (keys) => keyHolders(tx, writer, keys),
     }
     const { keyed, misfits } = await withFills(tx, writer, await withKeys(settled.good, asked))
-    return result(rows, keyed, early, misfits)
+    return result(rows, keyed, early, misfits, opened)
   })
 }

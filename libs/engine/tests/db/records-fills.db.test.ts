@@ -342,6 +342,7 @@ describe('at the same time, and again', () => {
     await p.norm({ rates: { w1: { percent: 90 } } })
     expect(await again()).toEqual({
       ...{ outcome: 'replayed', operationId: operation, written: [id], notWritten: [] },
+      proposed: [],
     })
     expect(await p.state(id)).toBe('size 4 | flat 100 - | w1 10 N-1')
     const { rows } = await db.owner.query('select 1 from record_change where operation_id = $1', [
