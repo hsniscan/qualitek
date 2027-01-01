@@ -275,3 +275,4 @@
 | Yükleme: firma alanı zorunluysa birden çok tarafa uyan firma için "Hangisi?" sorulmaz, satır "Bir değer sütununa uymuyor" diye reddedilir (sunucu `required` der); zorunlu olmayan alanda soru çıkar | 8-1g denetimi, 1 Ocak 2027 (karar 0034 §4) |
 | Yükleme yarıda durursa (`stopped`) "Yazılan, kırmızı duran hücreler" gönderilmemiş satırları da sayar | 8-1g düzeltmesi, 1 Ocak 2027: koddan okundu, denenmedi |
 | Kartta ve telefonda kırmızı yazı doğrudan boşaltılamaz: boş kapanan kutu artık bir şey göndermez, Delete yalnız tabloda vardır. Gerekirse kutuya "Boşalt" düğmesi | 8-1g düzeltmesi, 1 Ocak 2027 (karar 0034 §4a) |
+| Yükleme: seçenek yazımının cevabı liste başınadır, sütun başına verilemez ve dosyada olmayan sütunlara da saklanır; aynı listeyi kullanan iki sütunda "R" ayrı seçenek olacaksa ayrılamaz | 8 yazım sorusu denetimi, 1 Ocak 2027 (karar 0034 §6) |

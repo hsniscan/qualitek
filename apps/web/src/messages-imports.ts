@@ -95,6 +95,9 @@ export const importsTr = {
   import_spelling_option: 'Programdaki seçenek',
   import_spelling_which: '“{text}”: programdaki seçenek',
   import_spelling_stays: 'Olduğu gibi kalsın, kırmızı dursun',
+  import_spelling_used: 'Dosyadaki yazımların karşılıkları',
+  import_spelling_is: '{text} = {option} ({n} hücre)',
+  import_spelling_left: '{text} = olduğu gibi kalır, kırmızı durur ({n} hücre)',
   import_spelling_misfit:
     '{name}: seçenek listesinde olmayan {n} ayrı yazım var. Bu sütun uymuyor olabilir, eşlemeyi düzeltin. Böyle sürerseniz bu hücreler kırmızı yazılır.',
   import_compare: 'Karşılaştır',
@@ -441,6 +444,9 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_spelling_option: 'Option in the program',
   import_spelling_which: '“{text}”: option in the program',
   import_spelling_stays: 'Keep it as it is, in red',
+  import_spelling_used: 'What the spellings in the file mean',
+  import_spelling_is: '{text} = {option} (cells: {n})',
+  import_spelling_left: '{text} = stays as it is, in red (cells: {n})',
   import_spelling_misfit:
     '{name}: {n} different spellings are not in the list of options. This may be the wrong column; edit the matching. If you go on, these cells are written in red.',
   import_compare: 'Compare',
