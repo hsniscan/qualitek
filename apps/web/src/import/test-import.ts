@@ -9,7 +9,7 @@ import type {
 import type { TableColumn, TableOption } from '../api/views-client.ts'
 import type { RecordsClient } from '../api/records-client.ts'
 import type { ImportEntry } from './entry.ts'
-import type { CellValue, SheetRow } from './read/contract.ts'
+import type { CellRange, CellValue, SheetRow } from './read/contract.ts'
 import type { OpenWorkbook } from './read/client.ts'
 import { createImportSession, type ImportSession, type SessionOptions } from './session.ts'
 import { SheetWork, type WorkSetup } from './sheet-work.ts'
@@ -189,15 +189,19 @@ type Cells = readonly CellValue[]
 export const sheetOf = (rows: readonly (Cells | null)[]): readonly SheetRow[] =>
   rows.flatMap((cells, at) => (cells === null ? [] : [{ number: at + 1, hidden: false, cells }]))
 
-export const bookOf =
-  (...sheets: readonly (readonly (Cells | null)[])[]) =>
+export const bookOf = (
+  ...sheets: readonly (readonly (Cells | null)[])[]
+): (() => Promise<OpenWorkbook>) => mergedBookOf([], ...sheets)
+/** The same with cells that are merged, in every sheet. */
+export const mergedBookOf =
+  (merges: readonly CellRange[], ...sheets: readonly (readonly (Cells | null)[])[]) =>
   (): Promise<OpenWorkbook> =>
     Promise.resolve({
       sheets: sheets.map((_, at) => ({ name: `Sheet ${String(at + 1)}`, hidden: false })),
       read: async (sheet, onRows) => {
         const rows = sheetOf(sheets[sheet] ?? [])
         await onRows(rows)
-        return { rowCount: rows.length, merges: [], hiddenColumns: [] }
+        return { rowCount: rows.length, merges, hiddenColumns: [] }
       },
       close: () => undefined,
     })

@@ -6,6 +6,7 @@ import {
   FILE,
   fakeServer,
   HEADINGS,
+  mergedBookOf,
   NUMBERED,
   OWNED,
   sessionOf,
@@ -140,7 +141,9 @@ describe('a file that does not say whose its records are', () => {
         ...{ new: { count: 3 }, repeated: { count: 1 }, refused: { count: 0 } },
       })
       await session.write()
-      expect([...server.trees.values()].map(({ data }) => [data.tree, data.owner])).toEqual([
+      expect(
+        [...server.trees.values()].map(({ data }) => [String(data.tree), data.owner as unknown]),
+      ).toEqual([
         ['T1', 'owner-1'],
         ['T2', 'owner-2'],
         ['T3', 'owner-2'],
@@ -235,6 +238,53 @@ describe('a list whose number hangs on nothing, and whose records all have a com
         isReady: true,
         owner: null,
       })
+  })
+})
+
+describe('a company that is one merged cell over all its rows', () => {
+  // Column F of rows 2 and 3 is North Co's, that of 4 to 6 South Co's; the last row stands outside of both.
+  const merges = [
+    { fromRow: 2, fromColumn: 6, toRow: 3, toColumn: 6 },
+    { fromRow: 4, fromColumn: 6, toRow: 6, toColumn: 6 },
+  ]
+  const rows: Rows = [
+    ...[WITH_OWNER, tree(1, 1, 'North Co'), tree(2, 1), tree(3, 1, 'South Co'), tree(4, 1)],
+    ...[tree(5, 1), tree(6, 1)],
+  ]
+  const owners = (server: FakeServer): Record<string, unknown> =>
+    Object.fromEntries(
+      [...server.trees.values()].map(({ data }) => [String(data.tree), data.owner as unknown]),
+    )
+  const opened = async (
+    server: FakeServer,
+    setup: WorkSetup,
+    all: Rows = rows,
+  ): Promise<ImportSession> => {
+    const connect = (): ReturnType<typeof workHere> => workHere(mergedBookOf(merges, all))
+    const { session } = sessionOf(all, server, { setup, connect })
+    await session.chooseFile(FILE)
+    return session
+  }
+
+  it.each([
+    ['in the number', OWNED],
+    ['beside it', NUMBERED],
+  ])('is that of each of them, %s; only the row outside is asked about', async (_name, setup) => {
+    const server = owned({ shares: [], isOwnerInKey: setup === OWNED })
+    const session = await opened(server, setup)
+    expect(session.state().mapping?.owner).toMatchObject({ kind: 'empty', count: 1 })
+    await session.setOwner(NORTH)
+    await compareOn(session)
+    await session.write()
+    const [north, south] = ['owner-1', 'owner-2']
+    expect(owners(server)).toEqual({
+      ...{ T1: north, T2: north, T3: south, T4: south, T5: south, T6: north },
+    })
+  })
+
+  it('asks nothing where every row is under one', async () => {
+    const session = await opened(owned({ shares: [] }), OWNED, rows.slice(0, -1))
+    expect(session.state().mapping).toMatchObject({ isReady: true, owner: null })
   })
 })
 

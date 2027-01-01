@@ -82,7 +82,8 @@ import {
 } from './problems/problem-file.ts'
 import { withoutReasons } from './problems/reason-column.ts'
 import type { openWorkbook, OpenWorkbook } from './read/client.ts'
-import type { CellValue, SheetInfo, SheetRow } from './read/contract.ts'
+import type { CellRange, CellValue, SheetInfo, SheetRow } from './read/contract.ts'
+import { withMerged } from './merged-cells.ts'
 import { hasSpellings, openSpellings, SpellingWork, type SpellingsView } from './spelling-work.ts'
 import { SplitWork, type SplitRow, type SplitSaid } from './split-work.ts'
 import { importTargets, type ImportTarget } from './targets.ts'
@@ -430,6 +431,7 @@ export class SheetWork {
   #targets: readonly ImportTarget[] = []
   #sheetName = ''
   #rows: readonly SheetRow[] = []
+  #merges: readonly CellRange[] = []
   #data: readonly SheetRow[] = []
   #width = 0
   #mapping: ImportMapping | null = null
@@ -513,7 +515,7 @@ export class SheetWork {
     this.#rows = []
     this.#spellings?.forget()
     this.#ownerWork.begin(this.#targets)
-    await this.#book.read(
+    const { merges } = await this.#book.read(
       sheet,
       (more) => {
         for (const row of more) rows.push(row)
@@ -522,6 +524,7 @@ export class SheetWork {
     )
     this.#sheetName = this.#book.sheets[sheet]?.name ?? ''
     this.#rows = withoutReasons(rows, HEADING_SEARCH + 1)
+    this.#merges = merges
     this.#width = this.#rows.reduce((most, { cells }) => Math.max(most, cells.length), 0)
     return this.setHeading(findHeading(this.#rows, this.#width, this.#targets))
   }
@@ -600,8 +603,15 @@ export class SheetWork {
     return this.#mapping
   }
 
+  /** Whose a row is, is often one cell over all rows of the company: an empty one is not asked about there. */
+  #withOwners({ mapping, place }: ImportMapping): readonly SheetRow[] {
+    const rows = this.#rows.slice(place.first + place.rows)
+    const at = this.#owner === undefined ? -1 : mapping.indexOf(this.#owner)
+    return at === -1 ? rows : withMerged(rows, this.#merges, at)
+  }
   #changed(mapping: ImportMapping): MappingView {
     this.#mapping = mapping
+    this.#data = this.#withOwners(mapping)
     this.#unread()
     this.#fixes.forget()
     this.#moved = NOTHING_MOVED
