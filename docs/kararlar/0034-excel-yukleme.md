@@ -71,6 +71,7 @@ Durum geçişleri sözleşmededir (`writing`, `done`, `stopped`, `undoing`, `und
    **Ek (1 Ocak 2027, proje sahibi):** bütünüyle geri alınmış (`import_run.status = 'undone'`) başka bir yüklemenin yazdıkları ve onu geri alan işlemler "sonradan değişti" sayılmaz. 1. yükleme kaydı açar, 2. onun tarihini değiştirir, 2. geri alınırsa 1.'nin geri alması kaydı da götürür; 1. bir hücreyi değiştirmişse hücre özgün değerine döner. Sınırları:
    - Yarım geri alınmış yükleme ve elle yapılan her değişiklik (olağan Ctrl+Z ile geri alınmış olsa da) eskisi gibi sayılır.
    - 2. yükleme geri alınırken bir hücresi yerinde kaldıysa (o yerde ilk eski değer ile son yeni değer farklıysa) kayıt, değişen kayıtta o hücre, durur.
+   - Yüklemenin değiştirdiği tek bağı (ya da bağın bir yerini) kişi elle boşalttıysa boş kalır; ondan önce duran bağ geri gelmez.
    - Yetki genişlemez: silme hakkı olmayanın `untouched` koşulu başkasının geri alınmış yüklemesini de sayar; `replace_by` ile kapalı hücrede araya giren yükleme geri alınmış olsa bile kapı sorulur (§7).
    - Sıra ters değilse (1. önce, 2. sonra geri alınırsa) kayıt 1.'de "sonradan değişti" diye kalır; 2. yalnız kendi yazdığını alır, 1.'nin açtığı kaydı silmez.
 5. Yazma `undo/` planlarıyla yapılır; her parçada haklar yeniden sorulur, asıl engel budur. Atlananın kodu, kişinin görmediği bir bağı söylemez.

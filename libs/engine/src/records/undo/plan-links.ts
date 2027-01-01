@@ -20,6 +20,20 @@ type LinkPlace = Extract<FieldPlace, { readonly at: 'link' | 'linkPart' }>
 export const isLinkChange = (change: Change): change is Change<LinkPlace> =>
   change.place.at === 'link' || change.place.at === 'linkPart'
 
+/**
+ * The place a link took or left that holds no other one: the field, or one slot of it. Null: not such a change, or one in
+ * a list, where each link is asked by itself.
+ */
+export function onlyPlace(
+  model: RecordModel | undefined,
+  { place, old, now }: Change,
+): string | null {
+  if (place.at !== 'link' || (old !== null && now !== null)) return null
+  const field = model?.fields.get(place.field)
+  if (field?.type !== 'link' || (field.many && !field.slots)) return null
+  return field.many ? `${field.path} ${String(placeIn(now ?? old))}` : field.path
+}
+
 /** One link the operation wrote. */
 interface Touched {
   readonly link: MemberLink

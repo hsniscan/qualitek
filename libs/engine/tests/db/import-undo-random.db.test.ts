@@ -96,8 +96,10 @@ describe('what an upload takes back is what the model says', () => {
       const now: Partial<Record<Cell, Value>> = {}
       const old: Partial<Record<Cell, Value>> = {}
       for (const cell of CELLS) {
-        const value = roll() < 0.5 ? valueOf(cell, crate.no) : null
-        if (value === null || value === crate.cells[cell]) continue
+        // an upload never empties a cell, a person does
+        const isEmptied = by === null && roll() < 0.3
+        const value = !isEmptied && roll() < 0.5 ? valueOf(cell, crate.no) : null
+        if ((value === null && !isEmptied) || value === crate.cells[cell]) continue
         ;[old[cell], now[cell]] = [crate.cells[cell], value]
         crate.cells[cell] = value
         crate.log.push({ by, cell })
@@ -259,7 +261,7 @@ describe('what an upload takes back is what the model says', () => {
       const standing = [...uploads.values()].filter(({ isUndone }) => !isUndone)
       const what = roll()
       if (standing.length === 0 || what < 0.45) await upload()
-      else if (what < 0.52) await byHand()
+      else if (what < 0.55) await byHand()
       // mostly the last one, as people do it
       else await undo(roll() < 0.5 ? (standing.at(-1) ?? pick(standing)) : pick(standing))
       await isAsWorkedOut(`step ${String(step)}`)
