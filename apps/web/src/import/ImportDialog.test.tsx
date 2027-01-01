@@ -548,7 +548,7 @@ describe('a file that was here before (8-5)', () => {
     const seen = dialog().querySelector('.import-seen')
     expect(seen?.closest('details')?.open).toBe(true)
     expect([...(seen?.children ?? [])].map(({ textContent }) => textContent)).toContainEqual(
-      expect.stringMatching(/^Tall → Height tr: \d/u),
+      expect.stringMatching(/^Tall, programda Height tr: \d/u),
     )
     await press('Eşlemeyi düzelt')
     expect(title()).toBe('Hangi sütun nereye yazılsın?')
