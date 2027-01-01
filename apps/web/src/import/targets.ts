@@ -16,6 +16,8 @@ export interface ImportTarget extends PasteTarget {
   readonly only: 'create' | 'update' | null
   /** It says whose the record is. */
   readonly isOwner: boolean
+  /** Of some companies everybody sees it: which ones the list of them says. */
+  readonly isShared: boolean
   /** Its names in the entry: they do not say under which heading of the table it stands. */
   readonly entryNames: ReadonlySet<string>
   /** What stands over it in the table, in every way it is written. */
@@ -72,6 +74,7 @@ export function importTargets(
       heading: column.write?.slot === undefined ? null : column.name,
       only: column.write?.only ?? null,
       isOwner: column.write?.owner === true,
+      isShared: column.write?.owner === true && column.write.shares === true,
       entryNames: new Set(own.map(([text]) => written(text))),
       uppers: uppersOf(column),
       ownName: column.name,

@@ -145,6 +145,39 @@ export const OPENING: WorkSetup = {
   },
 }
 
+/**
+ * The same list, where whose a tree is stands in its number, as of papers each company numbers by itself; what some
+ * companies own everybody sees (`shares` of the server).
+ */
+export const OWNED: WorkSetup = {
+  ...SETUP,
+  table: {
+    ...SETUP.table,
+    columns: COLUMNS.map((one) =>
+      one.path === 'owner'
+        ? {
+            ...{ ...one, key: true, keyPlace: 2 },
+            write: { field: 'owner', owner: true, shares: true, key: true, required: true },
+          }
+        : one,
+    ),
+  },
+  entry: { ...ENTRY, match: ['forest', 'tree', 'owner'] },
+}
+/** A tree has a number of its own, in no forest, and has to be somebody's. */
+export const NUMBERED: WorkSetup = {
+  ...SETUP,
+  table: {
+    ...SETUP.table,
+    columns: COLUMNS.filter(({ path }) => path !== 'forest').map((one) =>
+      one.path === 'owner'
+        ? { ...one, write: { field: 'owner', owner: true, required: true } }
+        : one,
+    ),
+  },
+  entry: { ...ENTRY, match: ['tree'] },
+}
+
 /** A region stands in for the forest: a list that knows no forests is uploaded all the same. */
 export const STANDING: WorkSetup = {
   ...OPENING,
@@ -222,7 +255,13 @@ export function fakeServer({
   tellsSince = true,
   mayOpenCompanies = true,
   partiesLeft = 0,
+  isOwnerInKey = false,
+  shares = [],
 }: {
+  /** Whose a tree is is a part of its number (`OWNED`). */
+  isOwnerInKey?: boolean
+  /** The companies whose trees everybody sees. */
+  shares?: readonly string[]
   /** Whether the person may write the parts of the number of a record that is there. */
   mayRenumber?: boolean
   mayOpenCompanies?: boolean
@@ -278,7 +317,10 @@ export function fakeServer({
             !isClosed && called.toLowerCase() === cell.ref?.toLowerCase(),
         )?.id)
   const numberOf = ({ data }: Pick<Tree, 'data'>): string =>
-    [data.forest, ...(data.grove === undefined ? [] : [data.grove]), data.tree]
+    [
+      ...[data.forest, ...(data.grove === undefined ? [] : [data.grove]), data.tree],
+      ...(isOwnerInKey ? [data.owner ?? ''] : []),
+    ]
       .map((part) => String(part).toLowerCase())
       .join(' ')
   const titleOf = (id: unknown, opened: ReadonlyMap<string, string> = new Map()): string => {
@@ -656,6 +698,18 @@ export function fakeServer({
       })
       return Promise.resolve(ok({ resolved, stamp: 's' }))
     },
+    options: (_, _type, request) =>
+      send('options', 0, () => {
+        const ids = 'ids' in request ? request.ids : null
+        const all = [
+          ...Object.entries(OWNERS).map(([called, id]) => ({ id, label: called })),
+          ...[...parties.values()].map(({ id, name: label }) => ({ id, label })),
+        ]
+        const options = all
+          .filter(({ id }) => ids === null || ids.includes(id))
+          .map((one) => ({ ...one, ...(shares.includes(one.id) ? { shares: true as const } : {}) }))
+        return ok({ options, hasMore: false, stamp: 's' })
+      }),
     opening: () => opening,
     run: () => run,
     put: (id, type, title, on = null) => {
@@ -702,6 +756,8 @@ export interface FakeParty {
 export interface FakeServer {
   /** Which record a text names. */
   readonly resolve: RecordsClient['resolve']
+  /** The companies, whatever the field. */
+  readonly options: RecordsClient['options']
   readonly parties: Map<string, FakeParty>
   readonly client: ImportsClient
   readonly trees: ReadonlyMap<string, Tree>
@@ -754,6 +810,7 @@ export function sessionOf(
   const waits: number[] = []
   const session = createImportSession({
     ...{ client: server.client, resolve: server.resolve, setup: SETUP },
+    options: server.options,
     ...{ projectId: 'p', person: 'me' },
     connect: () => workHere(bookOf(rows)),
     wait: (ms) => {

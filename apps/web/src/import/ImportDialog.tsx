@@ -120,6 +120,13 @@ const companyAsker =
     return new Map((answer.ok ? answer.data.options : []).map(({ id, label }) => [id, label]))
   }
 
+const ownerAsker =
+  (records: ImportDialogProps['records'], projectId: string, type: string, field: string) =>
+  async (): ReturnType<AskCompanies> => {
+    const answer = await records.options(projectId, type, { field, for: 'write', search: '' })
+    return new Map((answer.ok ? answer.data.options : []).map(({ id, label }) => [id, label]))
+  }
+
 /** "Excel yükle": one upload, from the choosing of the file to its undoing (decision 0034 §1). */
 export function ImportDialog(props: ImportDialogProps): ReactElement {
   const { t, locale, records, projectId, person, title, resume, onClose, connect } = props
@@ -127,6 +134,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   const [session] = useState(() =>
     createImportSession({
       ...{ client: records.imports, resolve: records.resolve, projectId, person, setup, resume },
+      options: records.options,
       ...(connect === undefined ? {} : { connect }),
     }),
   )
@@ -136,6 +144,12 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   const { phase, reason, mapping, compared, run, progress } = state
   const screen = SCREENS[phase]
   const targets = useMemo(() => importTargets(setup.table, setup.entry), [setup])
+  const [askOwners] = useState(() =>
+    ownerAsker(
+      ...([records, projectId, setup.table.recordType] as const),
+      targets.find(({ isOwner }) => isOwner)?.spot?.field ?? '',
+    ),
+  )
   // Every column of the file offers every one of them.
   const names = useMemo(
     () => new Map(targets.map(({ path, name }) => [path, labelText(name, locale, path)])),
@@ -372,7 +386,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
               () => {
                 void session.write()
               },
-              count === 0 && !isLast,
+              (count === 0 && !isLast) || compared?.sharing?.isAgreed === false,
             )}
           </>
         )
@@ -500,7 +514,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
           />
         ) : null}
         {screen === 'columns' && mapping !== null && !isChoosing ? (
-          <ColumnsStep {...{ ...list, mapping, isPressed, isBrief }} />
+          <ColumnsStep {...{ ...list, mapping, isPressed, isBrief, askOwners }} />
         ) : null}
         {(phase === 'opens' || phase === 'compared') && mapping !== null
           ? mapping.standIns.map(({ holder, by }) => (
@@ -610,6 +624,8 @@ function openText(state: ImportState, nameOf: (path: string) => string, t: Trans
     const isTwice = mapping?.columns.some((one) => one.isTwice && !one.isSaid) === true
     const isAgain = mapping?.columns.some((one) => one.isAgain && !one.isSaid) === true
     if (isTwice) return t('import_twice_open')
+    if (mapping?.owner?.kind === 'all' && mapping.owner.chosen === null)
+      return t('import_owner_open')
     return t(isAgain ? 'import_again_open' : 'import_elsewhere_open')
   }
   if (mapping.key.kind === 'no_key') return t('import_number_missing', { names: '' })

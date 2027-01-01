@@ -210,7 +210,7 @@ describe('whose a new record is', () => {
     expect(sent(work)[0]?.values).toMatchObject({ owner: 'n2' })
   })
 
-  it('stays as it is in a record that is there: the rest of the row is written', async () => {
+  it('is another one than the company of a record that is there: nothing of the row is ticked', async () => {
     const work = await workOf('Owner', [['F-1', 'T1', null, 3, 'Oak', 'North']])
     asked(work)
     const more = { wasEmpty: true, changedSince: false, approval: null, now: null }
@@ -220,7 +220,9 @@ describe('whose a new record is', () => {
         cells: [{ ...more, path: 'height', next: { value: 3 } }],
       }),
     ])
-    expect(work.settle()).toMatchObject({ toWrite: 1, left: 1 })
+    expect(work.settle()).toMatchObject({
+      ...{ toWrite: 0, left: 1, groups: { elsewhere: { count: 1, ticked: 0 } } },
+    })
     expect(work.leftCells(0, 5)).toMatchObject([{ path: 'owner', code: 'many' }])
   })
 })
