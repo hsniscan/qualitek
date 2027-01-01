@@ -29,6 +29,10 @@ export function pathOf({ field, item, slot }: CellSpot): string {
   return slot === undefined ? field : `${field}[${String(slot)}]`
 }
 
+/** Somebody has said that the day there is right although it is still to come. */
+export const isAheadRight = ({ approved = [] }: Marked, spot: CellSpot): boolean =>
+  approved.some(({ path, rule }) => rule === AHEAD && path === pathOf(spot))
+
 const isMarked = ({ texts, doubts, approved }: Marked): boolean =>
   texts !== undefined || doubts !== undefined || approved !== undefined
 

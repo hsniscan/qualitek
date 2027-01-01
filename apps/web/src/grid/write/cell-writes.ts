@@ -2,7 +2,7 @@ import { cellText, cellView, type CellContext } from '../cell-value.ts'
 import { tooMany } from '../cell-use.ts'
 import { labelText } from '../../ui/show.ts'
 import { rowName } from '../row-name.ts'
-import { marksWithout, misfitAfter, misfitOf, textAt } from '../marks/marks.ts'
+import { isAheadRight, marksWithout, misfitAfter, misfitOf, textAt } from '../marks/marks.ts'
 import type { Doubt, GridColumn, GridCreate, GridRow, Label } from '../types.ts'
 import type {
   CellOver,
@@ -395,7 +395,9 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const spot = spotOf(column)
     if (spot === null) return null
     const day = ahead.get(nameOf(row.id, spot))
-    if (day !== undefined && valueAt(asRead(row).values, spot) === day) return 'ahead'
+    const read = asRead(row)
+    const isAhead = day !== undefined && valueAt(read.values, spot) === day
+    if (isAhead && !isAheadRight(read, spot)) return 'ahead'
     const own = store.seen().warnings.get(row.id) ?? []
     const found = own.find(({ code, path }) => WARNINGS.has(code) && path === spot.field)
     return (found?.code as 'party_missing' | 'file_missing' | undefined) ?? null

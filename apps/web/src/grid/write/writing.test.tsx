@@ -2,7 +2,18 @@ import { act } from 'react'
 import { describe, expect, it } from 'vitest'
 import { installDialogDouble } from '../../test/dialog-double.ts'
 import { all, cellAt, click, press, query, setupGrid, text } from '../test-support.tsx'
-import { box, openWoods, placeOf, settle, standsAt, typeInto, type Woods } from './test-table.tsx'
+import type { GridRow } from '../types.ts'
+import { NAMELESS } from './test-writes.ts'
+import {
+  box,
+  noTrees,
+  openWoods,
+  placeOf,
+  settle,
+  standsAt,
+  typeInto,
+  type Woods,
+} from './test-table.tsx'
 
 // Typing into cells (decision 0024, section 1), key by key.
 
@@ -305,6 +316,38 @@ describe('kinds of cells', () => {
     expect(at(2, 'Dikim tarihi').textContent).toBe('15.01.2027')
     press('ArrowDown')
     expect(text('.write-hint')).toBe('Bu tarih bugünden sonra. Yanlış yazdıysanız düzeltin.')
+  })
+
+  it('the mark goes once somebody has said that the day is right, and another such day has it', async () => {
+    const kept = noTrees()
+    const right = [{ path: 'planted', rule: '$ahead', mayApprove: true as const }]
+    const tree = (): GridRow => {
+      const found = kept.trees.get(2)
+      if (found === undefined) throw new Error('there is no such tree')
+      return found
+    }
+    const judgeDoubt = (): Promise<never> => {
+      kept.trees.set(2, { ...tree(), version: tree().version + 1, approved: right })
+      const data = { operationId: 'op-right', record: tree(), warnings: [] }
+      return Promise.resolve({ ok: true, data } as never)
+    }
+    const woods = await openWoods({ kept, names: { ...NAMELESS, judgeDoubt } })
+    click(at(2, 'Dikim tarihi'))
+    type('15.01')
+    press('ArrowUp')
+    await settle()
+    act(() => {
+      woods.writes.judge(tree(), { path: 'planted', rule: '$ahead' }, true)
+    })
+    await settle()
+    expect(at(2, 'Dikim tarihi').textContent).toBe('15.01.2027')
+    expect(at(2, 'Dikim tarihi').className).not.toContain('is-warned')
+    press('ArrowDown')
+    expect(text('.write-hint')).not.toContain('bugünden sonra')
+    type('16.01')
+    press('ArrowUp')
+    await settle()
+    expect(at(2, 'Dikim tarihi').className).toContain('is-warned')
   })
 
   it('a day after today of something that is only planned is not marked', async () => {

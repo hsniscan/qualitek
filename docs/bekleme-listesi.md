@@ -287,3 +287,7 @@
 | Şüpheli değerin onayı: A onaylar, B kaldırıp yeniden onaylar, A eski onayını geri alırsa B'nin onayı da gider; geri alma sıraya değil değere bakıyor (`plan-oks.ts`) | 8-11c sunucu denetimi, 1 Ocak 2027 (karar 0034 §4c) |
 | Şüpheli değerin onayı: sayfa açıkken kuralın sınırı değişirse onay yeni koşulla yazılır, kişi onu görmemiştir | 8-11c sunucu denetimi, 1 Ocak 2027 (karar 0034 §4c) |
 | Motorda aynı satırda `changes` ile `approves` gelirse değişiklik sessizce düşer (`settle-rows.ts`); HTTP'den ulaşılmaz, koruma eklenmeli. `shutKeys` ve `text-plan.ts` içindeki onay dalları ile rastgele işlem listesi testleri onaysız sınanıyor | 8-11c sunucu denetimi, 1 Ocak 2027 (karar 0034 §4c) |
+| Şüpheli değerin onayı: cevabı kaybolan iki onaydan birine yeniden basınca yeni istek gider, "kayıt değişti" der; oysa onay yazılmıştır (`unheard` tek) | 8-11c ekran denetimi, 1 Ocak 2027 (karar 0034 §4c) |
+| Şüpheli değerin onayı: cevabı kaybolunca ardından numara yazılırsa kendi onayı başkasının gibi sorulur | 8-11c ekran denetimi, 1 Ocak 2027 (karar 0034 §4c) |
+| Şüpheli değerin onayı: oturum düşünce "programda bir sorun oldu" der; yapılmayan onay Ctrl+Y'yi siler | 8-11c ekran denetimi, 1 Ocak 2027 (karar 0034 §4c) |
+| Şüpheli değerin onayı: testte boşluk: geri almada `withOwnChange`, çakışmada `over: 0`, silinen kayıtta bekleyen yazı | 8-11c ekran denetimi, 1 Ocak 2027 (karar 0034 §4c) |
