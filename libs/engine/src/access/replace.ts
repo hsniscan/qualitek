@@ -5,7 +5,7 @@
  * that does not fit.
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
-import { entries, get, has, isObject, strings } from '@qualitek/definition/json'
+import { arr, entries, get, has, isObject, strings } from '@qualitek/definition/json'
 import type { MayReplace } from '../records/import/contract.ts'
 import { refuseFields } from './refusal.ts'
 import type { Refusal } from './refusal.ts'
@@ -37,6 +37,27 @@ export function compileReplaceBy(definition: JsonObject): ReadonlyMap<string, Re
   })
   return new Map(found.filter(([, fields]) => fields.size > 0))
 }
+
+type DecidedTogether = CompiledAccess['decidedTogether']
+
+/** Record type -> field -> the group it is in, as `decided_together` has it. */
+export function compileDecidedTogether(definition: JsonObject): DecidedTogether {
+  const found = entries(get(definition, 'record_types')).map(([type, def]) => {
+    const groups = arr(get(def, 'decided_together')).map(strings)
+    return [
+      type,
+      new Map(groups.flatMap((all) => all.map((name) => [name, all] as const))),
+    ] as const
+  })
+  return new Map(found.filter(([, groups]) => groups.size > 0))
+}
+
+/** The fields whose values wait for a yes together with one of `path`, itself among them. */
+export const decidedWith = (
+  { decidedTogether }: Pick<CompiledAccess, 'decidedTogether'>,
+  type: string,
+  path: string,
+): readonly string[] => decidedTogether.get(type)?.get(path) ?? [path]
 
 /** The lists of roles a place asks: that of the field and that of the group it is in; none: nobody is asked. */
 export function replacersOf(

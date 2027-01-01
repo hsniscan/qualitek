@@ -55,7 +55,7 @@ export const NO_OPTIONS: Readonly<Record<string, string>> = {
     */archived_fields/*/places/*/before */archived_fields/*/places/*/entry
     */archived_fields/*/places/*/key */archived_fields/*/roles/{keys} */archived_fields/{keys}
     */card_layout/hidden/* */card_layout/tabs/*/boxes/*/fields/* */card_layout/tabs/*/boxes/*/id
-    */card_layout/tabs/*/id */describe/* */field_groups/*/fields/* */field_groups/*/fields/{keys}
+    */card_layout/tabs/*/id */decided_together/*/* */describe/* */field_groups/*/fields/* */field_groups/*/fields/{keys}
     */field_groups/*/repeat_over */field_groups/{keys} */fields/* */fields/{keys} */key/*
     */measures/* */measures/{keys} */parent */party_access/field */party_access/via/*/link/*
     */party_access/via/*/party */party_access/via/*/whole/fields/* */party_access/via/*/whole/link/*

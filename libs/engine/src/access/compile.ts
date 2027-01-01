@@ -28,7 +28,7 @@ import type {
 } from './types.ts'
 import { reachFor, waysOf } from './ways.ts'
 import type { NarrowScope, TypeWays } from './ways.ts'
-import { compileReplaceBy } from './replace.ts'
+import { compileDecidedTogether, compileReplaceBy } from './replace.ts'
 import { compileDescribed, compileTables } from './view-compile.ts'
 
 const FIELD_LISTS = ['hidden_fields', 'readonly_fields', 'visible_fields'] as const
@@ -231,6 +231,7 @@ export function compileAccess(source: JsonObject): CompiledAccess {
     forms: compileForms(definition, model),
     openings: compileOpenings(definition, model),
     replaceBy: compileReplaceBy(definition),
+    decidedTogether: compileDecidedTogether(definition),
     past: pastFields(definition, model),
     problems: [
       ...roles.flatMap((role) => role.problems),

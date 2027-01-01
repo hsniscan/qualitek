@@ -2,7 +2,7 @@
 
 'importable' of a rollup: its value can also be uploaded, so it is one value of the linked record that comes last, of a
 kind that a cell of a file can hold, and somebody may upload it. 'replace_by' of a field: who changes a value that is
-there. 'open' of an import: the links whose unknown numbers are opened as records, which the links between those records
+there; 'decided_together' of a record type: those of them whose values wait for a yes together. 'open' of an import: the links whose unknown numbers are opened as records, which the links between those records
 put in an order. 'stand_in' of an import: the link whose number is used for one of the key that the file does not have.
 'then' of an import: the import that reads the same rows again for records linked to those of the first.
 """
@@ -10,6 +10,8 @@ from __future__ import annotations
 
 # a running number is read as text: another program gave the one that is uploaded
 UPLOADED = ("text", "long_text", "number", "date", "choice", "sequence")
+# one plain value: a link, a person and a company are ids, which whoever approves may not be able to read
+WAITING = ("text", "long_text", "number", "range", "date", "datetime", "boolean", "choice")
 
 
 def check_importable(v, where: str, rt: str, f: dict) -> None:
@@ -34,6 +36,30 @@ def check_replace_by(v, where: str, f: dict, inner: bool) -> None:
         v.err(where, "'replace_by' is not for a field inside a table or a link's 'through'")
     if "importable" in f:
         v.err(where, "'replace_by' and 'importable' exclude each other: 'editable_by' says who changes an uploaded value")
+
+
+def check_decided_together(v, w: str, rt: str, r: dict) -> None:
+    seen = set()
+    for i, group in enumerate(r.get("decided_together", [])):
+        at = f"{w}.decided_together[{i}]"
+        first = None
+        for name in group:
+            if name in seen:
+                v.err(at, f"'{name}' is in more than one group")
+            seen.add(name)
+            f = r.get("fields", {}).get(name)
+            if f is None:
+                v.err(at, f"'{name}' is not a field of '{rt}'")
+                continue
+            v.note(at, ("field", rt, name))
+            if f.get("type") not in WAITING:
+                v.err(at, f"a value of '{name}' never waits for an approval ({f.get('type')}); only {', '.join(WAITING)} fields do")
+            elif "replace_by" not in f:
+                v.err(at, f"'{name}' needs 'replace_by': who approves its value")
+            elif first is None:
+                first = name
+            elif set(f["replace_by"]) != set(r["fields"][first]["replace_by"]):
+                v.err(at, f"'{name}' and '{first}' name other roles in 'replace_by'")
 
 
 def link_target(v, rt: str, name: str):

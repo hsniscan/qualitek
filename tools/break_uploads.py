@@ -13,6 +13,7 @@ NDT = "record_types.weld.field_groups.ndt.fields"
 OPEN = "imports.weld_log_import.open"
 STAND_IN = "imports.weld_log_import.stand_in"
 THEN = "imports.welder_import.then"
+TOGETHER = "record_types.weld.decided_together[0]"
 
 
 def ndt(d):
@@ -208,6 +209,60 @@ def q34_then_without_link(d):
     return "nobody says which link holds the two together"
 
 
+def together(d, *groups):
+    d["record_types"]["weld"]["decided_together"] = [list(group) for group in groups]
+
+
+def q35_decided_unknown_field(d):
+    together(d, ("vt_date", "vt_film"))
+    return "a field that is not there is approved with the VT date"
+
+
+def q36_decided_field_kind(d):
+    weld(d)["wps"]["replace_by"] = list(weld(d)["vt_date"]["replace_by"])
+    together(d, ("vt_date", "wps"))
+    return "a link is approved with the VT date"
+
+
+def q37_decided_without_roles(d):
+    together(d, ("vt_date", "weld_date"))
+    return "nobody is said to approve the weld date that goes with the VT date"
+
+
+def q38_decided_other_roles(d):
+    weld(d)["vt_result"]["replace_by"] = ["qc_engineer"]
+    together(d, ("vt_date", "vt_result"))
+    return "the date and the result are approved by others"
+
+
+def q39_decided_twice(d):
+    together(d, ("vt_date", "vt_result"), ("vt_report_no", "vt_date"))
+    return "the VT date is in two groups"
+
+
+def q40_decided_alone(d):
+    together(d, ("vt_date",))
+    return "a group of one field"
+
+
+def q41_decided_same_field(d):
+    together(d, ("vt_date", "vt_date"))
+    return "a group that names one field twice"
+
+
+def q42_decided_in_group(d):
+    together(d, ("vt_date", "ndt"))
+    return "a group of fields is approved with the VT date"
+
+
+def ok_decided_together(d):  # positive: the order of the roles says nothing
+    weld(d)["vt_result"]["replace_by"].reverse()
+    weld(d)["noi_result"]["replace_by"] = ["qc_engineer"]
+    weld(d)["noi_date"]["replace_by"] = ["qc_engineer"]
+    together(d, ("vt_date", "vt_result"), ("noi_result", "noi_date"))
+    return "two groups, each with its own roles"
+
+
 def ok_uploads(d):  # positive: a link to its own type and one to another type leave the order as it is
     line = d["record_types"]["line"]["fields"]
     line["runs_on_from"] = {"type": "link", "to": "line", "label": LABEL}
@@ -275,4 +330,12 @@ UPLOAD_EXPECT: dict[Callable, str] = {
     q32_then_chain: f"{THEN}: 'qualification_import' has 'then'",
     q33_then_link_mapped: f"{THEN}: 'welder' is mapped from a column of 'qualification_import' too",
     q34_then_without_link: "imports/welder_import/then: 'link' is a required property",
+    q35_decided_unknown_field: f"{TOGETHER}: 'vt_film' is not a field of 'weld'",
+    q36_decided_field_kind: f"{TOGETHER}: a value of 'wps' never waits for an approval (link)",
+    q37_decided_without_roles: f"{TOGETHER}: 'weld_date' needs 'replace_by': who approves its value",
+    q38_decided_other_roles: f"{TOGETHER}: 'vt_result' and 'vt_date' name other roles in 'replace_by'",
+    q39_decided_twice: "record_types.weld.decided_together[1]: 'vt_date' is in more than one group",
+    q40_decided_alone: "record_types/weld/decided_together/0: ['vt_date'] is too short",
+    q41_decided_same_field: "record_types/weld/decided_together/0: ['vt_date', 'vt_date'] has non-unique elements",
+    q42_decided_in_group: f"{TOGETHER}: 'ndt' is not a field of 'weld'",
 }

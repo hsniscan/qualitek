@@ -261,5 +261,7 @@ export interface CompiledAccess {
   readonly past: PastNames
   /** Record type -> path -> the roles that may replace what stands there (replace.ts). */
   readonly replaceBy: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>
+  /** Record type -> field -> the fields whose values wait for a yes together, itself among them (replace.ts). */
+  readonly decidedTogether: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>
   readonly problems: readonly AccessProblem[]
 }

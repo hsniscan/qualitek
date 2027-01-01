@@ -358,11 +358,91 @@ const THEN_CASES: readonly DefinitionCase[] = [
   },
 ]
 
+const together = (d: Obj, ...groups: readonly (readonly string[])[]): void => {
+  at(d, 'record_types.weld')['decided_together'] = groups
+}
+const TOGETHER = 'record_types.weld.decided_together[0]'
+const IN_SCHEMA = 'record_types/weld/decided_together/0'
+
+const TOGETHER_CASES: readonly DefinitionCase[] = [
+  broken(
+    'q35_decided_unknown_field',
+    'a field that is not there is approved with the VT date',
+    (d) => {
+      together(d, ['vt_date', 'vt_film'])
+    },
+    ['decided_unknown_field', TOGETHER, "'vt_film' is not a field of 'weld'"],
+  ),
+  broken(
+    'q36_decided_field_kind',
+    'a link is approved with the VT date',
+    (d) => {
+      at(d, `${WELD}.wps`)['replace_by'] = [...list(d, `${WELD}.vt_date.replace_by`)]
+      together(d, ['vt_date', 'wps'])
+    },
+    ['decided_field_kind', TOGETHER, "a value of 'wps' never waits for an approval (link)"],
+  ),
+  broken(
+    'q37_decided_without_roles',
+    'nobody is said to approve the weld date that goes with the VT date',
+    (d) => {
+      together(d, ['vt_date', 'weld_date'])
+    },
+    ['decided_without_roles', TOGETHER, "'weld_date' needs 'replace_by': who approves its value"],
+  ),
+  broken(
+    'q38_decided_other_roles',
+    'the date and the result are approved by others',
+    (d) => {
+      at(d, `${WELD}.vt_result`)['replace_by'] = ['qc_engineer']
+      together(d, ['vt_date', 'vt_result'])
+    },
+    ['decided_other_roles', TOGETHER, "'vt_result' and 'vt_date' name other roles in 'replace_by'"],
+  ),
+  broken(
+    'q39_decided_twice',
+    'the VT date is in two groups',
+    (d) => {
+      together(d, ['vt_date', 'vt_result'], ['vt_report_no', 'vt_date'])
+    },
+    [
+      'decided_twice',
+      'record_types.weld.decided_together[1]',
+      "'vt_date' is in more than one group",
+    ],
+  ),
+  broken(
+    'q40_decided_alone',
+    'a group of one field',
+    (d) => {
+      together(d, ['vt_date'])
+    },
+    ['schema.minItems', IN_SCHEMA, "['vt_date'] is too short"],
+  ),
+  broken(
+    'q41_decided_same_field',
+    'a group that names one field twice',
+    (d) => {
+      together(d, ['vt_date', 'vt_date'])
+    },
+    ['schema.uniqueItems', IN_SCHEMA, "['vt_date', 'vt_date'] has non-unique elements"],
+  ),
+  broken(
+    'q42_decided_in_group',
+    'a group of fields is approved with the VT date',
+    (d) => {
+      together(d, ['vt_date', 'ndt'])
+    },
+    ['decided_unknown_field', TOGETHER, "'ndt' is not a field of 'weld'"],
+  ),
+]
+
 export const UPLOAD_CASES: readonly DefinitionCase[] = [
   ...IMPORTABLE_CASES,
   ...REPLACE_CASES,
   ...OPEN_CASES,
   ...THEN_CASES,
+  ...TOGETHER_CASES,
 ]
 
 /** Positive: a link to its own type and one to the type of the file leave the order as it is. */
@@ -373,6 +453,14 @@ const okUploads = (d: Obj): void => {
   })
   at(d, `${WELD}.noi_result`)['replace_by'] = ['qc_engineer']
   at(d, `${NDT}.request`)['editable_by'] = ['qc_engineer']
+}
+
+/** Positive: the order of the roles says nothing. */
+const okDecidedTogether = (d: Obj): void => {
+  list(d, `${WELD}.vt_result.replace_by`).reverse()
+  for (const name of ['noi_result', 'noi_date'])
+    at(d, `${WELD}.${name}`)['replace_by'] = ['qc_engineer']
+  together(d, ['vt_date', 'vt_result'], ['noi_result', 'noi_date'])
 }
 
 const okInstalledBefore = (d: Obj): void => {
@@ -400,6 +488,11 @@ export const UPLOAD_POSITIVE_CASES: readonly DefinitionCase[] = [
     id: 'ok_uploads',
     description: 'lines are linked to lines and to welds, and one more field says who changes it',
     apply: okUploads,
+  },
+  {
+    id: 'ok_decided_together',
+    description: 'two groups, each with its own roles',
+    apply: okDecidedTogether,
   },
   {
     id: 'ok_installed_before',

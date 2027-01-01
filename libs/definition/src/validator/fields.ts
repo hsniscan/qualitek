@@ -11,7 +11,7 @@ import { checkRollup } from './rollups.ts'
 import { checkSlots } from './slots.ts'
 import { depKey, err, parseDepKey } from './state.ts'
 import type { DepKey, Group, State } from './state.ts'
-import { checkImportable, checkReplaceBy } from './uploads.ts'
+import { checkDecidedTogether, checkImportable, checkReplaceBy } from './uploads.ts'
 
 type NamedGroup = Group & { readonly name: string }
 
@@ -210,6 +210,7 @@ export function checkRecordTypes(v: State): void {
     checkFieldGroups(v, w, name, obj(rt))
     checkRecordTypeKeys(v, w, name, obj(rt))
     checkDescribe(v, w, name, rt)
+    checkDecidedTogether(v, w, name, obj(rt))
   }
 }
 

@@ -4,6 +4,7 @@ import type { JsonObject } from '@qualitek/definition'
 import { describe, expect, it } from 'vitest'
 import { checkCreate, compileAccess, compileRecords, effectiveAccess } from '../src/index.ts'
 import type { Access } from '../src/index.ts'
+import { decidedWith } from '../src/access/replace.ts'
 import { person, readRealDefinition, THEM } from './support.ts'
 
 const definition = readRealDefinition()
@@ -24,7 +25,11 @@ const WELDING = {
 const VT = { 'VT REPORT NO': 'vt_report_no', 'VT DATE': 'vt_date', 'VT RESULT': 'vt_result' }
 
 /** The columns of every method, then those of a few. */
-const ndt = (name: string, item: string, more: Record<string, string> = {}): object =>
+const ndt = (
+  name: string,
+  item: string,
+  more: Record<string, string> = {},
+): Record<string, string> =>
   Object.fromEntries(
     Object.entries({
       ...{ 'RATE (%)': 'group_rate', REQUEST: 'request', 'REPORT NO': 'report' },
@@ -33,6 +38,16 @@ const ndt = (name: string, item: string, more: Record<string, string> = {}): obj
     }).map(([heading, field]) => [`${name} ${heading}`, `${item}.${field}`]),
   )
 const DEFECT = { 'DEFECT TYPE': 'defect_type', 'DEFECT LENGTH (MM)': 'defect_length_mm' }
+const NDT: Readonly<Record<string, string>> = {
+  ...ndt('MT/PT', 'mt_pt', { TECHNIQUE: 'technique' }),
+  ...ndt('RT', 'rt', { ...DEFECT, 'FILM NO': 'film_no' }),
+  ...ndt('UT', 'ut', DEFECT),
+  ...ndt('PAUT', 'paut', DEFECT),
+  ...ndt('PMI', 'pmi'),
+  ...ndt('FERRITE', 'ferrite'),
+  ...ndt('PWHT', 'pwht'),
+  ...ndt('HT', 'ht'),
+}
 
 /** Other names a file has for the same column. */
 const called = (path: string, ...names: readonly string[]): Record<string, string> =>
@@ -50,19 +65,22 @@ describe('the headings of the weld log', () => {
       ...{ 'FIT-UP DATE': 'fitup_date', 'RT CATEGORY': 'rt_category', 'VT RATE (%)': 'vt_rate' },
       ...WELDING,
       ...VT,
-      ...ndt('MT/PT', 'mt_pt', { TECHNIQUE: 'technique' }),
-      ...ndt('RT', 'rt', { ...DEFECT, 'FILM NO': 'film_no' }),
-      ...ndt('UT', 'ut', DEFECT),
-      ...ndt('PAUT', 'paut', DEFECT),
-      ...ndt('PMI', 'pmi'),
-      ...ndt('FERRITE', 'ferrite'),
-      ...ndt('PWHT', 'pwht'),
-      ...ndt('HT', 'ht'),
+      ...NDT,
     })
   })
 
-  it('of a subcontractor are those of the welding and of the visual inspection', () => {
-    expect(imports['subcon_weld_update']?.['columns']).toEqual({ ...KEY, ...WELDING, ...VT })
+  it('of a subcontractor are those of the welding, of the visual inspection and of the results of every method', () => {
+    // the rate is the main contractor's: nobody uploads it in the place of a result
+    const rates = Object.keys(NDT).filter((heading) => heading.endsWith(' RATE (%)'))
+    expect(rates).toHaveLength(8)
+    const results = Object.entries(NDT).filter(([heading]) => !rates.includes(heading))
+    expect(imports['subcon_weld_update']?.['columns']).toEqual({
+      ...{ ...KEY, ...WELDING, ...VT },
+      ...Object.fromEntries(results),
+    })
+    const fields = at('record_types', 'weld', 'field_groups', 'ndt', 'fields')
+    for (const [heading, path] of results)
+      expect(fields[path.split('.')[1] ?? ''], heading).toMatchObject({ importable: true })
   })
 
   it('of the lists of lines, isometrics and spools are those of their own fields', () => {
@@ -252,6 +270,15 @@ describe('the results of the time before the program', () => {
           compiled.roles.get(role)?.records.get('weld')?.writable.has(name),
           `${role} ${name}`,
         ).toBe(true)
+  })
+
+  it('the report, the date and the result of a VT wait for the approval together (237)', () => {
+    const three = ['vt_date', 'vt_report_no', 'vt_result']
+    expect(at('record_types', 'weld')['decided_together']).toEqual([three])
+    for (const name of three) expect(decidedWith(compiled, 'weld', name), name).toEqual(three)
+    // a result of the NDT waits by itself (235), and no other type has such a group
+    expect(decidedWith(compiled, 'weld', 'ndt.result')).toEqual(['ndt.result'])
+    expect([...compiled.decidedTogether.keys()]).toEqual(['weld'])
   })
 })
 

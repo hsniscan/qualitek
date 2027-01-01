@@ -232,6 +232,12 @@ Her alan ayrıca şunları taşıyabilir: `label`, `required`, `default`, `visib
 
 **Dolu değeri kim değiştirir.** `"replace_by": ["qc_engineer"]`, alanda bir değer varken onu değiştirebilen ya da boşaltabilen rolleri sayar (karar 0034 §7). Alanı yazabilen öteki roller yalnız boşken doldurur; boş mu dolu mu diye sunucu yazarken sorar. Yazılmazsa alanı yazabilen herkes değiştirir. Doğrulayıcı boş listeyi, bilinmeyen rolü, `importable` ile birlikte yazılmasını (`replace_by_importable`) ve tablo ya da `through` içindeki alanda yazılmasını (`replace_by_nested`) reddeder. Bu sözü taşıyan alan arşive giremez.
 
+**Birlikte onaylanan alanlar.** Türün `decided_together` sözü, onaylayan için bir bütün olan alanları sayar (karar 0034 §7, 237. karar): `"decided_together": [["vt_date", "vt_report_no", "vt_result"]]`. Birinin gönderilen değeri onaya gidiyorsa aynı istekte gönderilen ötekiler de, yerleri boş olsa bile, onaya gider. Yazılmazsa her alan tek başına onaylanır. Söz bugün yalnız okunur; davranış parça 8-9b iledir. Kuralları:
+
+- Türün kendi alanıdır (`decided_unknown_field`), düz değerdir: metin, sayı, aralık, tarih, evet hayır, seçim (`decided_field_kind`). Alan grubunun içindeki alan yazılamaz.
+- Her alan `replace_by` taşır (`decided_without_roles`) ve grubun hepsi aynı rolleri söyler, sırası önemli değildir (`decided_other_roles`): bir grubu bir kişi bütün olarak onaylar.
+- Bir alan tek grupta durur (`decided_twice`). Grup en az iki ayrı alandır.
+
 **Projede eklenen alan.** `"custom": true`, alanın bir paketten gelmediğini, tabloyu düzenleyen kişinin eklediğini söyler (karar 0031 §3). Program yazar. Paket dosyasında yer alamaz: birleştirme (`tools/compose.py` ve TypeScript karşılığı) reddeder. Baştan açılan rolde böyle alan gizli başlar. Alan grubuna eklenen alan ayrıca `"order": 1` gibi bir sıra taşır (6b-5): grubun kendi alanlarından sonra, küçük sayı önce gelir. `order` yalnız `custom` alanda ve yalnız alan grubunun içinde yazılır.
 
 **Kaldırılan alan.** Tabloyu düzenleyen kişi bir sütunu kaldırınca alan `fields` içinden türün `archived_fields` bölümüne taşınır (karar 0031 §9). Kayıtlardaki değerleri yerinde kalır; program için alan artık yoktur: yetki, görünüm, menü ve kayıt modeli bu bölümü okumaz. Bölüm yalnız geri getirmek içindir:
