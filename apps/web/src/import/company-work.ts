@@ -20,6 +20,8 @@ interface Item {
   said: CompanySaid | null
   /** The company it has become, which may be one that was closed and has an id of its own. */
   opened: string | null
+  /** It was opened, and is closed again with its upload: before its rows are written it is opened once more. */
+  isClosed: boolean
   code: ErrorCode | null
   /** The person has gone on past it, or answered it in an earlier upload. */
   isSeen: boolean
@@ -53,6 +55,12 @@ export interface CompanyToOpen {
   readonly id: string
   readonly name: string
   readonly kind: PartyKind
+}
+export interface CompaniesNeeded {
+  /** One is open that nothing of what is written is about. */
+  readonly hasIdle: boolean
+  /** Those that something is about, and that are closed. */
+  readonly open: readonly CompanyToOpen[]
 }
 export interface CompaniesFound {
   /** Some the person has not seen. */
@@ -90,6 +98,9 @@ export function isAlikeName(one: string, other: string): boolean {
   if (short.length < 3) return short === long
   return long.startsWith(short) || isNear(short, long)
 }
+
+const toOpen = ({ id, text: name, said }: Item): readonly CompanyToOpen[] =>
+  said !== null && 'kind' in said ? [{ id, name, kind: said.kind }] : []
 
 export class CompanyWork {
   readonly #items = new Map<string, Item>()
@@ -136,7 +147,7 @@ export class CompanyWork {
   #item(text: string): Item {
     const item: Item = {
       ...{ id: this.#newId(), text, rows: 0, lastIndex: -1, paths: new Set() },
-      ...{ said: null, opened: null, code: null, isSeen: false, isKnown: false },
+      ...{ said: null, opened: null, isClosed: false, code: null, isSeen: false, isKnown: false },
     }
     this.#items.set(foldKey(text), item)
     return item
@@ -187,9 +198,7 @@ export class CompanyWork {
   goOn(): { readonly open: readonly CompanyToOpen[]; readonly isChanged: boolean } {
     const open = this.#live().flatMap((item): CompanyToOpen[] => {
       item.isSeen = true
-      const { id, text: name, said, opened } = item
-      if (said === null || !('kind' in said) || opened !== null) return []
-      return [{ id, name, kind: said.kind }]
+      return item.opened === null || item.isClosed ? [...toOpen(item)] : []
     })
     return { open, isChanged: this.#isChanged() }
   }
@@ -197,7 +206,20 @@ export class CompanyWork {
     for (const item of this.#items.values()) if (item.id === id) Object.assign(item, change)
   }
   opened(id: string, company: string): void {
-    this.#set(id, { opened: company, code: null })
+    this.#set(id, { opened: company, isClosed: false, code: null })
+  }
+  /** `used`: the companies that are in what is written. */
+  needed(used: ReadonlySet<string>): CompaniesNeeded {
+    const all = [...this.#items.values()].flatMap((item) =>
+      item.opened === null ? [] : [{ item, isUsed: used.has(item.opened) }],
+    )
+    return {
+      hasIdle: all.some(({ item, isUsed }) => !isUsed && !item.isClosed),
+      open: all.flatMap(({ item, isUsed }) => (isUsed && item.isClosed ? toOpen(item) : [])),
+    }
+  }
+  closed(): void {
+    for (const item of this.#items.values()) if (item.opened !== null) item.isClosed = true
   }
   refused(id: string, code: ErrorCode): void {
     this.#set(id, { code })

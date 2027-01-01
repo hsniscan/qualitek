@@ -424,6 +424,8 @@ export class FixWork {
       if (moves?.some(({ from, to }) => touched.has(from) || touched.has(to)) !== false) return
     }
     this.#said.set(answer.id, { answer, rows: one.rows })
+    // Going on from it was a yes to what was ticked then.
+    this.#seen = ''
   }
   #shown(): string {
     return JSON.stringify([

@@ -2,9 +2,16 @@ import { describe, expect, it } from 'vitest'
 import type { CompareAnswer, MappingDocument, SavedMapping } from '../api/imports-schema.ts'
 import type { TableColumn } from '../api/views-client.ts'
 import { mergedOver } from './mapping-document.ts'
-import { headerHash, identitiesOf, type FileHeading } from './mapping-identity.ts'
+import {
+  headerHash,
+  identitiesOf,
+  isSigned,
+  signsOf,
+  type FileHeading,
+} from './mapping-identity.ts'
 import type { CellValue } from './read/contract.ts'
 import { SheetWork, type MappingView, type WorkSetup } from './sheet-work.ts'
+import { importTargets } from './targets.ts'
 import { bookOf, COLUMNS, FILE, HEADINGS, SETUP, trees } from './test-import.ts'
 
 // What an upload keeps of its mapping and what the next one makes of it, in the Worker (decision 0034 §6; X28, X30).
@@ -12,10 +19,11 @@ import { bookOf, COLUMNS, FILE, HEADINGS, SETUP, trees } from './test-import.ts'
 type Cells = readonly CellValue[]
 type Rows = readonly (Cells | null)[]
 
-/** The table with a report no, a day and a result of each side. */
+/** The table with a report no, a day and a result of each side, under what the side is called in full as well. */
 const side = (item: string, name: string, more: Partial<TableColumn> = {}): TableColumn[] =>
   ['report', 'day', 'result'].map((field) => ({
     ...{ path: `${item}.${field}`, label: { en: field }, name: { en: `${name}, ${field}` } },
+    top: { id: item, label: { en: `${name}T (in full)` }, short: { en: `${name}T` } },
     ...{ type: 'text', write: { field: `sides.${field}`, item, required: false }, ...more },
   }))
 const SIDES: WorkSetup = {
@@ -155,7 +163,33 @@ describe('a heading that comes more than once (X28)', () => {
     expect(mapping.columns.slice(2).every(({ path }) => path === null)).toBe(true)
   })
 
-  it('E: is not asked about when the same file comes again', async () => {
+  it.each<[string, Cells, Cells, readonly (string | null)[]]>([
+    [
+      'where only one of the blocks has a column that does',
+      [...block('RT'), ...THREE],
+      [...values('RT'), ...plainValues('UT')],
+      [null, ...to('r'), ...to('u')],
+    ],
+    [
+      'with another column between the blocks',
+      [...THREE, 'Remarks', ...THREE],
+      [...plainValues('RT'), 'x', ...plainValues('UT')],
+      [...to('r'), null, ...to('u')],
+    ],
+  ])(
+    'E: is asked about every time where it does not say which side it is of, %s, with where it went',
+    async (_, heading, row, paths) => {
+      const saved = await matched(heading, row, paths)
+      const { work, mapping } = await openWith(file(heading, row), [saved], SIDES)
+      expect(mapping).toMatchObject({ isReady: false, known: { kind: 'exact', goesOn: false } })
+      expect(askedIn(mapping)).toEqual([...THREE, ...THREE])
+      const asked = mapping.columns.filter(({ isTwice }) => isTwice)
+      expect(asked.map(({ last }) => last?.path)).toEqual([...to('r'), ...to('u')])
+      expect(Object.keys(cellsOf(work))).toEqual(['forest', 'tree'])
+    },
+  )
+
+  it('E: is not asked about when the same file comes again and a column beside each block says its side', async () => {
     const saved = await matched(A, A_VALUES, A_PATHS)
     const { work, mapping } = await openWith(file(A, A_VALUES), [saved], SIDES)
     expect(mapping).toMatchObject({ isReady: true, known: { goesOn: true, name: 'trees.xlsx' } })
@@ -163,6 +197,15 @@ describe('a heading that comes more than once (X28)', () => {
       ...{ 'r.report': { value: 'RT-no' }, 'u.report': { value: 'UT-no' } },
       ...{ 'r.day': { value: 'RT-day' }, 'u.result': { value: 'UT-ok' } },
     })
+  })
+
+  it('E: is not asked about when the same file comes again and each says which side it is of', async () => {
+    const heading = ['RT-Date', 'Colour', 'RT-Date', 'Tone']
+    const paths = ['r.day', null, 'u.day', null]
+    const saved = await matched(heading, ['a', 'b', 'c', 'd'], paths)
+    const { work, mapping } = await openWith(file(heading, ['a', 'b', 'c', 'd']), [saved], SIDES)
+    expect(mapping).toMatchObject({ isReady: true, known: { goesOn: true, name: 'trees.xlsx' } })
+    expect(cellsOf(work)).toMatchObject({ 'r.day': { value: 'a' }, 'u.day': { value: 'c' } })
   })
 
   it('F: is not asked about where the upper heading comes once, and each value goes to its own column', async () => {
@@ -433,9 +476,10 @@ describe('any two files, one after the other (X28)', () => {
         work.setHeading({ first: way === 'two_rows' ? 0 : 1, rows: way === 'two_rows' ? 2 : 1 })
       first.forEach(({ path }, at) => work.setColumn(at, path))
       const saved = await keep(work)
-      // Under texts alone a heading that comes more than once is asked about every time (B).
+      // Under texts alone a heading that comes more than once is asked about every time (B), and so is one of which
+      // nothing says its side (E).
       const isOnce = first.filter(({ name }) => THREE.includes(name)).length <= 3
-      if (way !== 'over' || isOnce)
+      if (way === 'both' || way === 'two_rows' || isOnce)
         expect((await openWith(rowsOf(first, way), [saved], SIDES)).mapping.known?.goesOn).toBe(
           true,
         )
@@ -853,6 +897,27 @@ describe('the headings of a file', () => {
       await headerHash([{ name: 'Line, Date', above: '' }]),
     )
     expect(await headerHash(plainHeadings('', ''))).toBeNull()
+  })
+
+  it('say which group they are of by the words the table has for its groups, whole words only', () => {
+    const column = (path: string, label: string, top?: string): TableColumn => ({
+      ...{ path, label: { en: label }, type: 'text' },
+      name: { en: top === undefined ? label : `${top}, ${label}` },
+      ...(top === undefined ? {} : { top: { id: path, label: { en: top } } }),
+    })
+    const columns = [
+      ...[column('a', 'Result', 'MT/PT'), column('b', 'Result', 'RT'), column('c', 'VT result')],
+      ...[column('d', 'Weld no'), column('e', 'Result', '-')],
+    ]
+    const signs = signsOf(importTargets({ ...SETUP.table, columns }, SETUP.entry))
+    const isSaid = (name: string, group = ''): boolean => isSigned(signs, { name, group })
+    expect(['RT-Date', 'Date (pt)', 'VT Date'].map((name) => isSaid(name))).toEqual([
+      ...[true, true, true],
+    ])
+    expect(isSaid('Date', 'RT 01.01.2027')).toBe(true)
+    expect(['Date', 'Part', 'Result', 'Weld Date', ''].map((name) => isSaid(name))).toEqual([
+      ...[false, false, false, false, false],
+    ])
   })
 
   it('are known by the nearest ones that come once, only where they come more than once or are vague', () => {

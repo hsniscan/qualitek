@@ -118,14 +118,53 @@ export function isExchanged(
   )
 }
 
+const wordsIn = (text: string): string =>
+  ` ${(written(text).match(/[\p{L}\p{Nd}]+/gu) ?? []).join(' ')} `
+/**
+ * What the table calls a group of columns whose names it has more than once: what stands over them ("RT" over "Report"),
+ * and what stands before such a name in another column ("VT" of "VT result").
+ */
+export function signsOf(targets: readonly ImportTarget[]): ReadonlySet<string> {
+  const labelsOf = ({ label }: ImportTarget): readonly string[] => [
+    ...new Set(Object.values(label).map(written)),
+  ]
+  const shared = new Set(
+    [...Map.groupBy(targets.flatMap(labelsOf), (text) => text)].flatMap(([text, all]) =>
+      text !== '' && all.length > 1 ? [text] : [],
+    ),
+  )
+  const signs = targets.flatMap((target) => {
+    const names = [...Object.values(target.name), ...Object.values(target.ownName)].map(written)
+    const before = names.flatMap((name) =>
+      [...shared].flatMap((end) => {
+        const start = name.slice(0, -end.length - 1)
+        return name.endsWith(` ${end}`) && !shared.has(start) ? [start] : []
+      }),
+    )
+    return [...(labelsOf(target).some((text) => shared.has(text)) ? target.uppers : []), ...before]
+  })
+  // "MT/PT" is either.
+  const each = signs.flatMap((sign) => [sign, ...sign.split('/')]).map(wordsIn)
+  return new Set(each.filter((words) => words.trim() !== ''))
+}
+/** The heading, or the one over it, says itself which group it is of. */
+export const isSigned = (
+  signs: ReadonlySet<string>,
+  { name, group }: Pick<Identity, 'name' | 'group'>,
+): boolean =>
+  [name, group].map(wordsIn).some((words) => [...signs].some((sign) => words.includes(sign)))
+
 /**
  * The headings that come more than once, in this file or in the one before, and are asked about: none where each is
  * surely the one it was, and else all of them. What stands between the same two headings as another of its name is
- * asked about every time: two blocks that change places leave the heading as it was, to the byte.
+ * asked about every time: two blocks that change places leave the heading as it was, to the byte. For the same reason so
+ * is a name of which one or more do not say, themselves or over them, which group they are of (`isSigned`), unless each
+ * of them has a heading that does on the same side ("RT Request | Date | UT Request | Date").
  */
 export function repeatsToAsk(
   old: ReadonlyMap<string, readonly SavedColumn[]>,
   now: readonly Identity[],
+  signs: ReadonlySet<string>,
 ): ReadonlySet<string> {
   const own = Map.groupBy(now, ({ pair }) => pair)
   const repeated = new Set(
@@ -141,5 +180,16 @@ export function repeatsToAsk(
       was.every(({ origin }) => origin !== 'suggested')
     )
   }
-  return !isExchanged(old, now) && [...repeated].every(isSure) ? new Set() : repeated
+  if (isExchanged(old, now) || ![...repeated].every(isSure)) return repeated
+  const isSaidBeside = (beside: string | null): boolean =>
+    beside !== null && isSigned(signs, { name: beside, group: '' })
+  const isPlain = (pair: string): boolean => {
+    const all = own.get(pair) ?? []
+    const isSaid =
+      all.every((one) => isSigned(signs, one)) ||
+      all.every(({ left }) => isSaidBeside(left)) ||
+      all.every(({ right }) => isSaidBeside(right))
+    return !isSaid
+  }
+  return new Set([...repeated].filter(isPlain))
 }

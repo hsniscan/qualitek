@@ -742,11 +742,46 @@ export function createImportSession({
     else if (!run.canResume) ended('not_resumable')
     else await compareAll(reason)
   }
+  /**
+   * A company is opened before the comparison, and the person unticks its rows only after it (decision 0034 §4): then
+   * the upload it was opened under, which has no row yet, is undone, and what is needed is opened under another one. A
+   * company that is opened again keeps its id, so the comparison stands. False: that failed, and why is said.
+   */
+  async function closeIdle(): Promise<boolean> {
+    const { hasIdle, open } = await held().companiesNeeded()
+    if (!hasIdle && open.length === 0) return true
+    set({ isOpening: true })
+    try {
+      let all = open
+      if (hasIdle && ahead !== null) {
+        const undone = await undoRun({ client, projectId, person, wait }, ahead)
+        if (!undone.ok) {
+          set({ reason: undone.error.code })
+          return false
+        }
+        ahead = null
+        runId = newId()
+        mappingId = null
+        if (hasLeft()) return false
+        set({ isCompanyLeft: false })
+        await held().companiesClosed()
+        all = (await held().companiesNeeded()).open
+      }
+      return all.length === 0 || (await openEach(all))
+    } finally {
+      set({ isOpening: false })
+      if (hasLeft()) undoAhead()
+    }
+  }
   const write = (): Promise<void> =>
     act(['compared'], async () => {
       // An upload that goes on ends also where no row is left; a new one is not opened for nothing.
       if (state.run === null && state.compared?.toWrite === 0) return
       set({ phase: 'writing', reason: null, progress: { done: 0, total: null } })
+      if (!(await closeIdle())) {
+        set({ phase: 'compared', progress: null })
+        return
+      }
       const begun = await opened()
       if (begun === null) return
       let run: ImportRunView = begun

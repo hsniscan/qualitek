@@ -77,6 +77,15 @@ export interface TableReader {
 
 const NOTHING_LEFT: Leftovers = { groups: [], more: false, doubtful: 0 }
 
+/**
+ * What an upload left behind is told to who can correct something of it: the server says for each column whether this
+ * person writes into records that are there, by hand or by a file.
+ */
+const canCorrect = ({ columns, imports }: TableView): boolean =>
+  [...columns, ...(imports?.others ?? [])].some(({ write, load }) =>
+    [write, load].some((one) => one !== undefined && one.only !== 'create'),
+  )
+
 const rowOf = (record: ListedRecord): GridRow => {
   const { id, version, key, values, closed, texts, doubts, can, oldKey } = record
   return {
@@ -220,7 +229,7 @@ export function tableReader(options: TableReaderOptions): TableReader {
    */
   const leftovers = async ({ signal, isAnew }: LeftTurn): Promise<Leftovers | null> => {
     const [hasTexts, hasDoubts] = [view.texts === true, view.doubts !== undefined]
-    if (!hasTexts && !hasDoubts) return NOTHING_LEFT
+    if ((!hasTexts && !hasDoubts) || !canCorrect(view)) return NOTHING_LEFT
     const about = { key: [view.person, projectId, id, stamp].join(' '), writes: records.writes() }
     const known = isAnew ? null : left.of(about)
     if (known !== null) return known

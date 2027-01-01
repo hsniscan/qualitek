@@ -29,6 +29,12 @@ export interface ImportEntry {
   readonly isNumbered: boolean
   /** What the file may open besides; left out: nothing. */
   readonly open?: EntryOpens
+  /**
+   * It adds records whose number stands on others, and its definition does not say at all whether it opens those: it is
+   * from before that could be said. So it is for everybody, and no matter of rights; an empty `open` says that it opens
+   * nothing.
+   */
+  readonly isFromBefore?: true
   /** A link of the number -> the one whose number is written for it where a file has none; left out: there is none. */
   readonly standIn?: Readonly<Record<string, string>>
 }
@@ -67,12 +73,16 @@ export function compileImports(
   ])
   const columns = resolve([...new Set(paths)])
   const counted = new Set(columns.filter((one) => one.type === 'sequence').map(({ path }) => path))
+  const links = new Set(columns.filter((one) => one.type === 'link').map(({ path }) => path))
   return {
     entries: named.map(({ id, def, mode, headings, standIn, match }) => ({
       ...{ id, label: labelOf(def), mode, match, columns: Object.fromEntries(headings) },
       submits: get(def, 'submit_step') !== undefined,
       isNumbered: match.some((path) => counted.has(path)),
       opens: compileOpens(definition, type, def),
+      ...(mode !== 'update' && get(def, 'open') === undefined && match.some((p) => links.has(p))
+        ? { isFromBefore: true as const }
+        : {}),
       ...(standIn.length === 0 ? {} : { standIn: Object.fromEntries(standIn) }),
     })),
     columns,

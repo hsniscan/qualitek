@@ -10,6 +10,7 @@ import {
   pairIn,
   pairOf,
   repeatsToAsk,
+  signsOf,
   spotOf,
   type Identity,
   type SavedColumn,
@@ -155,7 +156,7 @@ export function recall(
     return byPair.get(pairOf(above, name))?.[0]?.path ?? null
   }
   const now = identitiesOf(fileHeadings(found, targets, pathOf))
-  const toAsk = repeatsToAsk(byPair, now)
+  const toAsk = repeatsToAsk(byPair, now, signsOf(targets))
   const areVagueAsked = isExchanged(byPair, now)
   const open = new Map(targets.filter(canTake).map((target) => [target.path, target]))
   const uses = Map.groupBy(before, ({ path }) => path)

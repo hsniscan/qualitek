@@ -148,7 +148,13 @@ async function open(
     locale = 'tr',
     onClose = vi.fn(),
     resume,
-  }: { locale?: Locale; onClose?: () => void; resume?: ImportRunView | undefined } = {},
+    entry = {},
+  }: {
+    locale?: Locale
+    onClose?: () => void
+    resume?: ImportRunView | undefined
+    entry?: object
+  } = {},
 ): Promise<void> {
   root = createRoot(getContainer())
   act(() => {
@@ -158,7 +164,7 @@ async function open(
         {...{
           projectId: 'p',
           person: 'me',
-          setup: { ...SETUP, checks: CHECKS },
+          setup: { ...SETUP, entry: { ...SETUP.entry, ...entry }, checks: CHECKS },
           title: 'Ağaçlar',
           resume,
         }}
@@ -296,7 +302,7 @@ describe('the window of an upload', () => {
     ])
     for (const text of [
       'Sorunlu satırlar (1)',
-      'Numaranın bir parçası okunamadı ya da programda yok.',
+      '1 satır: Forest tr: Programda yok ya da size açık değil.',
       'Yazılmayan hücreler (1)',
       'Yazılacak, kırmızı duracak hücreler (2)',
       'Planted tr (C)',
@@ -312,6 +318,31 @@ describe('the window of an upload', () => {
     expect(said()).toContain('Yazılmayan hücreler (1)')
     expect(said()).toContain('Yazılan, kırmızı duran hücreler (2)')
     expect(said()).not.toMatch(/sonraki sürüm|ileride|yakında/iu)
+  })
+
+  it('says what to do where the project is from before a file could open anything, and only there', async () => {
+    const rows = [HEADINGS, ['F-9', 'T1', null, 1, 'Oak'], ...trees(1)]
+    const before =
+      'Bu proje eski düzenle kurulmuş, yükleme yeni kayıt açamaz: Forest tr. ' +
+      'Hazır paketle kurulan yeni projede yükleme bunları da açar.'
+    await open(fakeServer(), rows, { entry: { isFromBefore: true } })
+    await give()
+    await press('Karşılaştır')
+    expect(title()).toBe('Karşılaştırma')
+    expect(said()).toContain(before)
+    act(() => root?.unmount())
+    // The right may be what is missing: nothing is said of the project.
+    await open(fakeServer(), rows)
+    await give()
+    await press('Karşılaştır')
+    expect(said()).toContain('Programda yok ya da size açık değil.')
+    expect(said()).not.toContain('eski düzenle')
+    act(() => root?.unmount())
+    // Nor where no row needs a record that is not there.
+    await open(fakeServer(), [HEADINGS, ...trees(1)], { entry: { isFromBefore: true } })
+    await give()
+    await press('Karşılaştır')
+    expect(said()).not.toContain('eski düzenle')
   })
 
   it('says of what the server did not take which cell it is, why, how often, and in which record', async () => {
@@ -507,7 +538,7 @@ describe('the window of an upload', () => {
   it('draws only the rows in sight of a long list', async () => {
     const server = fakeServer()
     await toCompared(server, [HEADINGS, ...trees(3000).map((row) => row.with(0, 'F-9'))])
-    expect(said()).toContain('3.000 satır: Numaranın bir parçası okunamadı ya da programda yok.')
+    expect(said()).toContain('3.000 satır: Forest tr: Programda yok ya da size açık değil.')
     expect(dialog().querySelector('table[aria-label="Sorunlu satırlar (3.000)"]')).toBeNull()
     await unfold('Sorunlu satırlar (3.000)', 'Satırları göster')
     const list = dialog().querySelector('table[aria-label="Sorunlu satırlar (3.000)"]')
