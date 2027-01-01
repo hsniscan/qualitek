@@ -21,14 +21,14 @@ const each = (items: string, fields: string): readonly string[] =>
 const PLAIN = 'group_rate result defect group_rule report report_date request'
 const MEASURED = 'group_rate result defect defect_length_mm defect_type'
 
-/** Everything the weld log has: 105 columns. */
+/** Everything the weld log has: 106 columns. */
 const WHOLE = [
   ...words('company area line iso iso.revision spool weld_no weld_type location size_inch'),
   ...words('thickness_mm piping_class fluid_code'),
   ...each('side_1 side_2', 'heat_no item_code material_grade material_type'),
   ...words('fitup_date weld_date wps'),
   ...[0, 1, 2, 3].map((n) => `welders[${String(n)}]`),
-  ...words('vt_rate vt_rule vt_result inspection_state'),
+  ...words('vt_rate vt_rule vt_date vt_result inspection_state'),
   ...each('mt_pt', `${PLAIN} technique`),
   ...each('rt', `${MEASURED} film_no group_rule report report_date request`),
   ...each('ut paut', `${MEASURED} group_rule report report_date request`),
@@ -64,7 +64,7 @@ const WELD_LOG: Readonly<Record<string, readonly string[] | null>> = {
 describe('the weld log of the ready roles', () => {
   it('is written down for every role', () => {
     expect(Object.keys(WELD_LOG).sort()).toEqual(Object.keys(definition['roles'] as object).sort())
-    expect(WHOLE).toHaveLength(105)
+    expect(WHOLE).toHaveLength(106)
   })
 
   it.each(Object.entries(WELD_LOG))('%s', (role, expected) => {

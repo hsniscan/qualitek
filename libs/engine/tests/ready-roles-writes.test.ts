@@ -24,7 +24,7 @@ const WELD: readonly string[] = [
   ...words('piping_class fluid_code'),
   ...each('side_1 side_2', 'heat_no item_code material_grade material_type'),
   ...words('fitup_date weld_date wps welders[0] welders[1] welders[2] welders[3]'),
-  ...words('vt_rate vt_result'),
+  ...words('vt_rate vt_date vt_result'),
   ...each('mt_pt rt ut paut pmi ferrite pwht ht', 'group_rate'),
   ...words('rt_category test_package noi_no noi_date noi_result cancel_flag cancel_reason'),
 ]

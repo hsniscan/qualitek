@@ -163,7 +163,7 @@ test('a column is added for everybody, filled in, and is not shown to another co
     await engineer.keyboard.press('Enter')
     heard.open()
     // Drawn anew it begins at its first columns again: the new ones are counted, not seen.
-    await expect(engineer.locator('.grid-status')).toContainText('/ 61 sütun')
+    await expect(engineer.locator('.grid-status')).toContainText('/ 62 sütun')
     await saved(engineer)
     await says(engineer, 1, 'Weld date', '07.12.2026')
     // The rows may have been read before that was saved: the next one would be refused once, and sent again by itself
