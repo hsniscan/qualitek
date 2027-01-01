@@ -282,14 +282,18 @@ describe('a break', () => {
     expect(session.state()).toMatchObject({ phase: 'left', run: { status: 'stopped' } })
   })
 
-  it('sends new ids when one was taken by another record, and writes every row once', async () => {
+  it('compares again when an id was taken, and writes what is left with new ones', async () => {
     const server = fakeServer({ trouble: once('chunk', 2, 'id_taken') })
     const { session, toCompared } = sessionOf([HEADINGS, ...trees(900)], server)
     await toCompared()
     await session.write()
+    expect(session.state()).toMatchObject({
+      ...{ phase: 'compared', reason: 'id_taken' },
+      compared: { groups: { new: { count: 500 }, same: { count: 400 } } },
+    })
+    await session.write()
     expect(session.state().phase).toBe('done')
     expect(server.trees.size).toBe(900)
-    expect(server.asked.filter((one) => one === 'compare')).toHaveLength(3)
     const [refused = '', again = ''] = server.texts.slice(1, 3)
     const ids = (text: string): readonly string[] =>
       (JSON.parse(text) as { rows: { id: string }[] }).rows.map(({ id }) => id)
@@ -297,7 +301,7 @@ describe('a break', () => {
     expect(ids(again).filter((id) => ids(refused).includes(id))).toEqual([])
   })
 
-  it('compares again when the taken ids are those of its own part, or are taken a second time', async () => {
+  it('compares again when the taken ids are those of its own part, and never by itself', async () => {
     const own = fakeServer()
     const one = sessionOf([HEADINGS, ...trees(500)], own)
     await one.toCompared()
@@ -320,7 +324,7 @@ describe('a break', () => {
     await other.toCompared()
     await other.session.write()
     expect(other.session.state()).toMatchObject({ phase: 'compared', reason: 'id_taken' })
-    expect(never.texts).toHaveLength(2)
+    expect(never.texts).toHaveLength(1)
   })
 
   it('is made by the person after the part that is under way; a comparison ends at once', async () => {

@@ -12,7 +12,8 @@ import type { ImportEntry } from './entry.ts'
 import type { CellRange, CellValue, SheetRow } from './read/contract.ts'
 import type { OpenWorkbook } from './read/client.ts'
 import { createImportSession, type ImportSession, type SessionOptions } from './session.ts'
-import { SheetWork, type WorkSetup } from './sheet-work.ts'
+import type { SheetWork, WorkSetup } from './sheet-work.ts'
+import { ThenWork } from './then-work.ts'
 import type { RemoteWork } from './work-port.ts'
 
 // A made-up list of trees, a file of them, and a server that keeps them, for the tests of the upload. No program code
@@ -786,12 +787,22 @@ export interface FakeServer {
 
 /** The Worker's side without a Worker. */
 export function workHere(open: () => Promise<OpenWorkbook>): RemoteWork {
-  const work = new SheetWork(open)
-  return new Proxy(work, {
-    get: (_, name) => {
-      const own = Reflect.get(work, name) as (this: SheetWork, ...args: unknown[]) => unknown
-      if (name === 'close') return own.bind(work)
-      return (...args: unknown[]) => Promise.resolve().then(() => own.apply(work, args))
+  const work = new ThenWork(open)
+  const here = (on: () => SheetWork, more: object): object =>
+    new Proxy(more, {
+      get: (_, name) => {
+        if (name in more) return more[name as keyof typeof more]
+        return (...args: unknown[]) =>
+          Promise.resolve().then(() => {
+            const own = Reflect.get(on(), name) as (this: SheetWork, ...all: unknown[]) => unknown
+            return own.apply(on(), args)
+          })
+      },
+    })
+  return here(() => work, {
+    second: here(() => work.second, { then: undefined }),
+    close: () => {
+      work.close()
     },
   }) as unknown as RemoteWork
 }

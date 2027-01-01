@@ -4,6 +4,8 @@ import { SheetWork } from './sheet-work.ts'
 import { bookOf, FILE, HEADINGS, SETUP, STANDING, trees } from './test-import.ts'
 import { DAY, good, GOOD, LATER, rowsOf, WIDE } from './fix/test-fixes.ts'
 import { ReadRefusal } from './read/contract.ts'
+import { TOP, TWICE, UNTIL } from './test-then.ts'
+import { ThenWork } from './then-work.ts'
 import { connectWork, serveWork, type PageSide, type WorkerSide } from './work-port.ts'
 
 /** Two ends of one line; what goes over it is cloned, as between a page and its Worker. */
@@ -105,6 +107,19 @@ describe('the page and the Worker', () => {
       rows: unknown[]
     }
     expect(rows[3]).toMatchObject({ cells: { felled: { value: '2026-06-20' } } })
+  })
+
+  it('ask the second reading of the rows by its own name', async () => {
+    const rows = [TOP, ['T1', 'North', 1, 'P1', UNTIL]]
+    const remote = connectWork(line(new ThenWork(bookOf(rows))))
+    await remote.openFile(new Blob(['x']), TWICE)
+    await remote.readSheet(0)
+    expect(await remote.secondMapping()).toMatchObject({ status: 'ready' })
+    await remote.startCompare()
+    expect(await remote.second.startCompare()).toEqual({ rows: 0 })
+    expect(await remote.second.waitingRows(0, 9)).toEqual([
+      { row: 2, key: ['P1'], hostKey: ['T1'] },
+    ])
   })
 
   it('say why a file is not read, and end what is asked when it is closed', async () => {

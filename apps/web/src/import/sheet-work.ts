@@ -23,7 +23,7 @@ import {
   type CompanySaid,
   type CompanyToOpen,
 } from './company-work.ts'
-import type { ImportEntry, ImportTable } from './entry.ts'
+import type { ImportEntry, ImportTable, ThenSetup } from './entry.ts'
 import type { FixAnswer, FixProposal } from './fix/contract.ts'
 import {
   FixWork,
@@ -112,6 +112,8 @@ import { cellsAsked, mappedWith, standInAsked, standInsOf, type StandIn } from '
 export interface WorkSetup {
   readonly table: ImportTable
   readonly entry: ImportEntry
+  /** Records of another type the same rows are written as; left out: there are none (then-work.ts). */
+  readonly then?: ThenSetup | undefined
   readonly context: PasteContext
   /** The ready filters of the table that ask for what only a file fills in: their numbers are said at the end (§5). */
   readonly checks?:
@@ -120,6 +122,29 @@ export interface WorkSetup {
         readonly saved: readonly { readonly id: string; readonly label: Label }[]
       }
     | undefined
+}
+/** The record a row of the file stands for, as the second record of the row is linked to it (decision 0034 §6). */
+export interface Host {
+  /** Null: it is not known which one, and nothing is asked of the second record. */
+  readonly id: string | null
+  /** Its number and its company are those of the row, or will be with what is ticked. Nothing is linked to it before. */
+  readonly isReady: boolean
+  /** What is not written yet, as a CompareRequest names it. */
+  readonly opens: () => readonly { readonly id: string; readonly text: string }[]
+}
+const NO_HOST: Host = { id: null, isReady: false, opens: () => [] }
+/** Of the second reading of a file: what its records are linked to. */
+export interface Beside {
+  readonly then: ThenSetup
+  /** By the number Excel has for the row. */
+  readonly hostOf: (row: number) => Host
+  readonly hostKeyOf: (row: number) => readonly string[]
+}
+/** A second record that is not written, because that of its row is not, or is another one in the program. */
+export interface WaitingRow {
+  readonly row: number
+  readonly key: readonly string[]
+  readonly hostKey: readonly string[]
 }
 export interface OpenedFile {
   readonly sheets: readonly SheetInfo[]
@@ -282,6 +307,8 @@ export interface ComparedView {
   readonly toWrite: number
   /** What is opened first, as the file names it and the program does not have it. */
   readonly openings: readonly { readonly label: Label; readonly count: number }[]
+  /** Only of second records: those that wait for the record of their row. They are in no group. */
+  readonly waiting?: number
   /** The upload goes on in another window than it was begun in: what was unticked there is not known here. */
   readonly ticksLost: boolean
 }
@@ -502,15 +529,42 @@ export class SheetWork {
   #splits: SplitWork | null = null
   #spellings: SpellingWork | null = null
   #companies = this.#noCompanies()
+  /** Of new rows: the id each is written with, which a second record is linked to before that. */
+  readonly #ids = new Map<number, string>()
+  /** Of `repeated` rows: the row that is written for them. */
+  readonly #heads = new Map<number, number>()
+  readonly #indexes = new Map<number, number>()
+  /** Rows that were to be written the last time, and those of them the server has. */
+  readonly #begun = new Set<number>()
+  readonly #taken = new Set<number>()
+  #isEnded = false
+  /** A second record is read from the rows too: one record may stand in several rows (`#oneOf`). */
+  #hasSeconds = false
+  readonly #beside: Beside | null
+  #link: ImportTarget | null = null
+  /** Of second records: rows that are not asked about, and the host of each row when it was. */
+  readonly #hostless = new Set<number>()
+  readonly #without = new Set<number>()
+  #hosts: readonly (string | null)[] = []
+  #isRecalling = false
 
-  constructor(open: typeof openWorkbook) {
+  constructor(open: typeof openWorkbook, beside: Beside | null = null) {
     this.#open = open
+    this.#beside = beside
   }
 
   // ------------------------------------------------------------------------- the file
   async openFile(file: Blob, setup: WorkSetup): Promise<OpenedFile> {
     this.close()
+    this.begin(setup)
+    this.#book = await this.#open(file)
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))
+    const hash = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    return { sheets: this.#book.sheets, hash }
+  }
+  begin(setup: WorkSetup): void {
     this.#setup = setup
+    this.#isEnded = false
     this.#targets = importTargets(setup.table, setup.entry)
     this.#owner = this.#targets.find(({ isOwner }) => isOwner)?.path
     this.#opens = new OpenWork(setup.entry, this.#targets)
@@ -519,10 +573,20 @@ export class SheetWork {
       this.#memory.spelling(paths, text),
     )
     this.#companies = this.#noCompanies()
-    this.#book = await this.#open(file)
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))
-    const hash = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-    return { sheets: this.#book.sheets, hash }
+    if (this.#beside === null) return
+    const { link } = this.#beside.then
+    const [target = null] = importTargets({ ...setup.table, columns: [link] }, setup.entry)
+    this.#link = target
+  }
+  /** The sheet another one has read: the file is read once. */
+  shareSheet(other: SheetWork): void {
+    if (this.#rows === other.#rows) return
+    this.#spellings?.forget()
+    this.#ownerWork.begin(this.#targets)
+    this.#sheetName = other.#sheetName
+    this.#rows = other.#rows
+    this.#merges = other.#merges
+    this.#width = other.#width
   }
 
   async readSheet(sheet: number, onRows?: (rows: number) => void): Promise<MappingView> {
@@ -628,6 +692,8 @@ export class SheetWork {
   #changed(mapping: ImportMapping): MappingView {
     this.#mapping = mapping
     this.#data = this.#withOwners(mapping)
+    this.#indexes.clear()
+    this.#data.forEach(({ number }, index) => this.#indexes.set(number, index))
     this.#unread()
     this.#fixes.forget()
     this.#moved = NOTHING_MOVED
@@ -839,6 +905,9 @@ export class SheetWork {
         orders.set(column.path, (orders.get(column.path) ?? new Set()).add(order))
         return ''
       })
+      // A second record without a number is none: it is not asked whether that is the one above.
+      const isNameless = columns.every(({ key }, i) => key === undefined || own[i]?.trim() === '')
+      if (this.#beside !== null && isNameless) continue
       rows.push({ row: number, cells: own, isBlank: false })
     }
     return { rows, orders }
@@ -967,6 +1036,12 @@ export class SheetWork {
         },
       ]
     })
+    if (this.#link !== null && inFile.length > 0) {
+      const { id } = this.#hostOf(index)
+      // Without one it is nobody else's either: the same number in two rows is never taken for one record.
+      const value = id ?? `row ${String(row.number)}`
+      inFile.push({ column: extra(this.#link), cell: { kind: 'value', value }, text: '' })
+    }
     const owner = this.#ownerWork.outside
     if (owner !== null) inFile.push(ownedBy(owner.company, extra(owner.target)))
     if (filled.size === 0) return inFile
@@ -985,6 +1060,10 @@ export class SheetWork {
   // ------------------------------------------------------------------------- the comparison
   #forget(): void {
     this.#answers = []
+    this.#forgetWritten()
+    this.#hostless.clear()
+    this.#without.clear()
+    this.#hosts = []
     // What was agreed to were other records, also where they are as many.
     this.#sharing.agree(false)
     this.#leftCounts = []
@@ -1007,12 +1086,20 @@ export class SheetWork {
     this.#mayBind = null
   }
 
+  #forgetWritten(): void {
+    this.#ids.clear()
+    this.#heads.clear()
+    this.#begun.clear()
+    this.#taken.clear()
+  }
   /**
    * From the first row again. What the person answered before stands, and what they ticked where the answer is the same
    * (`#recall`). `isResumed`: the upload was begun in another window.
    */
   startCompare(isResumed = false): { readonly rows: number } {
     this.#isResumed = isResumed
+    // New ids as well: one may have been taken, and what is linked to them is compared again after this.
+    this.#forgetWritten()
     // What the server did not take is asked about once more.
     this.#written = nothingWritten()
     if (this.#isShown) {
@@ -1034,8 +1121,13 @@ export class SheetWork {
     for (const { rows } of this.#questions.values()) rows.clear()
     this.#opens?.restart()
     this.#already.restart()
-    this.#sameNumbers()
-    this.#queue = this.#answers.flatMap((answer, index) => (answer === undefined ? [index] : []))
+    if (this.#beside === null) this.#sameNumbers()
+    else this.#sameSeconds()
+    this.#queue = this.#answers.flatMap((answer, index) =>
+      answer === undefined && !this.#hostless.has(index) && !this.#without.has(index)
+        ? [index]
+        : [],
+    )
     return { rows: this.#queue.length }
   }
 
@@ -1044,6 +1136,7 @@ export class SheetWork {
     const { parts, columns } = this.#read()
     const keys = columns.filter(({ key }) => key !== undefined)
     const byNumber = new Map<string, number[]>()
+    const unsaid = new Set<number>()
     this.#data.forEach((row, index) => {
       const { number } = row
       const own = parts.get(number) ?? {}
@@ -1055,8 +1148,11 @@ export class SheetWork {
         return
       }
       if (this.#owner !== undefined && this.#ownerWork.isUnsaid(row)) {
-        this.#put(index, { is: 'own', code: 'owner_empty', paths: [this.#owner] })
-        return
+        if (!this.#hasSeconds) {
+          this.#put(index, { is: 'own', code: 'owner_empty', paths: [this.#owner] })
+          return
+        }
+        unsaid.add(index)
       }
       // Whose a record is says who sees it: that is never written as a text.
       const firms = this.#cells(index).flatMap(({ column, cell }) =>
@@ -1066,36 +1162,221 @@ export class SheetWork {
         this.#put(index, { is: 'own', code: 'party_unknown', paths: firms })
         return
       }
-      const name = keys.map(({ path }) => foldKey(visible(own[path]?.text ?? ''))).join('\t')
+      const name = this.#numberOf(index)
       const others = byNumber.get(name)
       if (others === undefined) byNumber.set(name, [index])
       else others.push(index)
     })
-    for (const rows of byNumber.values()) this.#oneOf(rows)
+    for (const rows of byNumber.values()) {
+      // Another row of the same number may say whose it is.
+      if (rows.every((index) => unsaid.has(index)))
+        for (const index of rows)
+          this.#put(index, { is: 'own', code: 'owner_empty', paths: [this.#owner ?? ''] })
+      else this.#oneOf(rows, true)
+    }
+  }
+  /** The number as the file has it, the same however it is written. */
+  #numberOf(index: number): string {
+    const { parts, columns } = this.#read()
+    const own = parts.get(this.#data[index]?.number ?? 0) ?? {}
+    return columns
+      .filter(({ key }) => key !== undefined)
+      .map(({ path }) => foldKey(visible(own[path]?.text ?? '')))
+      .join('\t')
+  }
+  /** Of second records: a row without any cell of them has none, and one number in two rows is looked for in all. */
+  #sameSeconds(): void {
+    this.#hostless.clear()
+    this.#without.clear()
+    this.#hosts = this.#data.map((_, index) => this.#hostOf(index).id)
+    const { parts, columns } = this.#read()
+    const keys = columns.filter(({ key }) => key !== undefined).map(({ path }) => path)
+    const byNumber = new Map<string, number[]>()
+    this.#data.forEach(({ number }, index) => {
+      if (this.#cells(index).length === 0) {
+        this.#without.add(index)
+        return
+      }
+      const own = parts.get(number)
+      const wrong = keys.filter((path) => own?.[path]?.code !== undefined)
+      const unread = wrong.length > 0 ? wrong : this.#wrongParts(index)
+      if (own === undefined || unread.length > 0) {
+        const code = own === undefined ? 'key_none' : 'key_text'
+        this.#put(index, { is: 'own', code, paths: own === undefined ? keys : unread })
+        return
+      }
+      const name = this.#numberOf(index)
+      byNumber.set(name, [...(byNumber.get(name) ?? []), index])
+    })
+    for (const rows of byNumber.values()) {
+      this.#oneOf(rows, true)
+      for (const index of rows)
+        if (this.#answers[index] === undefined && this.#hosts[index] === null)
+          this.#hostless.add(index)
+    }
   }
   #wrongParts(index: number): readonly string[] {
     return this.#cells(index).flatMap(({ column, cell }) =>
       column.key !== undefined && cell.kind === 'problem' ? [column.path] : [],
     )
   }
-  /** Rows of one record: the first of them where all say the same, and else none. */
-  #oneOf(rows: readonly number[]): void {
+  /**
+   * Rows of one record: the first of them where all say the same, and else none. Where each row has a second record the
+   * one that says all the others say is written, and rows with two numbers are never taken for each other: a number may
+   * have gone to another record since.
+   */
+  #oneOf(rows: readonly number[], isOneNumber: boolean): void {
     if (rows.length < 2) return
-    const said = rows.map((index) =>
-      JSON.stringify(
-        this.#cells(index).flatMap(({ column, cell, text }) =>
-          column.key !== undefined
-            ? []
-            : [[column.path, cell.kind === 'value' ? cell.value : visible(text)]],
+    const said = rows.map(
+      (index) =>
+        new Set(
+          this.#cells(index).flatMap(({ column, cell, text }) =>
+            column.key !== undefined
+              ? []
+              : [JSON.stringify([column.path, cell.kind === 'value' ? cell.value : visible(text)])],
+          ),
         ),
-      ),
     )
-    const isSame = said.every((one) => one === said[0])
-    rows.forEach((index, i) => {
-      if (isSame && i === 0) return
-      const code = isSame ? 'repeated' : 'key_twice'
-      this.#put(index, { is: 'own', code, paths: [] })
+    const isStrict = this.#hasSeconds || this.#beside !== null
+    const isAll = (one: ReadonlySet<string>): boolean =>
+      said.every((other) => [...other].every((cell) => one.has(cell)))
+    const isSame = said.every((one) => one.size === said[0]?.size) && said.slice(0, 1).every(isAll)
+    let first = isSame ? 0 : -1
+    if (!isSame && this.#hasSeconds) first = said.findIndex(isAll)
+    if (isStrict && !isOneNumber) first = -1
+    const head = rows[first]
+    for (const index of rows) {
+      if (index === head) continue
+      if (head !== undefined) this.#heads.set(index, head)
+      this.#put(index, {
+        ...{ is: 'own', code: head === undefined ? 'key_twice' : 'repeated', paths: [] },
+      })
+    }
+  }
+
+  // ------------------------------------------------------------------------- second records of the rows (then-work.ts)
+  setSeconds(hasSeconds: boolean): void {
+    this.#hasSeconds = hasSeconds
+  }
+  /** Nothing more is written of these rows: their upload is done. */
+  endWriting(): void {
+    this.#isEnded = true
+  }
+  #hostOf(index: number): Host {
+    return this.#beside?.hostOf(this.#data[index]?.number ?? 0) ?? NO_HOST
+  }
+  #idOf(index: number): string {
+    const id = this.#ids.get(index) ?? crypto.randomUUID()
+    this.#ids.set(index, id)
+    return id
+  }
+  hostKeyOf(row: number): readonly string[] {
+    return this.#keyOf(this.#indexes.get(row) ?? -1)
+  }
+  /** The record of a row, once all have been compared. Asked anew each time: it hangs on what is ticked. */
+  hostOf(row: number): Host {
+    const index = this.#indexes.get(row)
+    if (index === undefined) return NO_HOST
+    const answer = this.#answers[index]
+    if (answer?.is !== 'own') return this.#asHost(index)
+    const head = answer.code === 'repeated' ? this.#heads.get(index) : undefined
+    if (head === undefined || this.#numberOf(head) !== this.#numberOf(index)) return NO_HOST
+    return this.#asHost(head)
+  }
+  #asHost(index: number): Host {
+    const answer = this.#answers[index]
+    if (answer === undefined || answer.is === 'own' || answer.is === 'refused') return NO_HOST
+    const isReady = this.#isHostReady(index, answer)
+    if ('id' in answer) return { id: answer.id, isReady, opens: () => [] }
+    const id = this.#idOf(index)
+    const links = firstLinks(answer.links)
+    return { id, isReady, opens: () => this.#asOpened(index, id, links) }
+  }
+  #asOpened(
+    index: number,
+    id: string,
+    links: Readonly<Record<string, string>>,
+  ): readonly { readonly id: string; readonly text: string }[] {
+    const key = Object.fromEntries(
+      this.#cells(index).flatMap(({ column: { key: part, path }, cell, text }) => {
+        if (part === undefined) return []
+        const own = cell.kind === 'value' ? cell.value : visible(text)
+        return [[path, links[path] ?? own]]
+      }),
+    )
+    const text = JSON.stringify({ type: this.#context().table.recordType, id, key })
+    return [...(this.#opens?.opensOf(index) ?? []), { id, text }]
+  }
+  /**
+   * Whether the record has the number and the company the row says, today or with what is written. What else differs
+   * says nothing of who it is (decision 236).
+   */
+  #isHostReady(index: number, answer: Exclude<CompareAnswer, Answer<'refused'>>): boolean {
+    if (this.#notTaken.has(index)) return false
+    if (this.#begun.has(index) && !this.#taken.has(index)) return false
+    const owner = this.#owner
+    const isOpen = (path: string): boolean =>
+      Object.hasOwn(answer.texts, path) ||
+      [...answer.many, ...answer.kept].some((one) => one.path === path)
+    if (owner !== undefined && isOpen(owner)) return false
+    if (answer.is === 'new' || answer.is === 'binned')
+      return this.#isTicked(index, this.#groupOf(answer))
+    const cells = answer.is === 'differs' ? answer.cells : []
+    const said = owner === undefined ? undefined : firstLinks(answer.links)[owner]
+    const isOther = said !== undefined && typeof answer.party === 'string' && said !== answer.party
+    if (isOther && !cells.some(({ path }) => path === owner)) return false
+    if (answer.is === 'same') return true
+    // The person has said of a row that it is this record: its number is not asked about then.
+    const isChosen = this.#already.asFor(index) !== null
+    const keys = new Set(
+      this.#targets.flatMap(({ key, path }) => (key === undefined || isChosen ? [] : [path])),
+    )
+    const isOfIt = (path: string): boolean => path === owner || keys.has(path)
+    if (answer.formerKey !== null && !isChosen && !cells.some(({ path }) => keys.has(path)))
+      return false
+    if (answer.locked.some(isOfIt)) return false
+    const group = this.#groupOf(answer)
+    return cells
+      .filter(({ path }) => isOfIt(path))
+      .every(
+        (cell) =>
+          cell.next !== null && 'value' in cell.next && this.#isCellTicked(index, group, cell),
+      )
+  }
+  #isWaiting(index: number): boolean {
+    if (this.#hostless.has(index)) return true
+    const answer = this.#answers[index]
+    if (this.#beside === null || answer === undefined) return false
+    const group = this.#groupOf(answer)
+    return group !== 'refused' && group !== 'repeated' && !this.#hostOf(index).isReady
+  }
+  waitingRows(from: number, count: number): readonly WaitingRow[] {
+    return this.#data
+      .flatMap(({ number }, index) => (this.#isWaiting(index) ? [{ number, index }] : []))
+      .slice(from, from + count)
+      .map(({ number, index }) => ({
+        ...{ row: number, key: this.#keyOf(index) },
+        hostKey: this.#beside?.hostKeyOf(number) ?? [],
+      }))
+  }
+  /** The records of the rows may be other ones by now: only what is linked to another one is asked about again. */
+  followHosts(): { readonly rows: number } {
+    const now = this.#data.map((_, index) => this.#hostOf(index).id)
+    const [was, old] = [this.#hosts, this.#answers]
+    if (now.every((id, index) => id === was[index])) return { rows: 0 }
+    const isSaid = old.map((_, index) => this.#already.asFor(index) !== null)
+    this.startCompare(this.#isResumed)
+    this.#queue = this.#queue.filter((index) => {
+      const answer = old[index]
+      const isOpen = answer?.is === 'new' && answer.similar.length > 0
+      if (answer === undefined || answer.is === 'own' || isOpen || isSaid[index] === true)
+        return true
+      if (now[index] !== was[index]) return true
+      this.#question(index, answer)
+      this.#put(index, answer)
+      return false
     })
+    return { rows: this.#queue.length }
   }
 
   /** The text of the next CompareRequest; null: every row was asked about. `most`: rows. */
@@ -1132,7 +1413,8 @@ export class SheetWork {
       const as = this.#already.asFor(index)
       const said = cellsAsked(cells, standIn)
       const row = JSON.stringify({ row: this.#data[index]?.number, as, cells: said })
-      const own = (this.#opens?.opensOf(index) ?? []).filter(({ id }) => !opens.has(id))
+      const named = [...(this.#opens?.opensOf(index) ?? []), ...this.#hostOf(index).opens()]
+      const own = named.filter(({ id }) => !opens.has(id))
       const size = [row, ...own.map(({ text }) => text)].reduce(
         (sum, text) => sum + encoder.encode(text).length + 1,
         0,
@@ -1355,7 +1637,7 @@ export class SheetWork {
     this.#sent = []
   }
   #groupOf(answer: RowAnswer): Group {
-    return groupOf(answer, this.#owner)
+    return groupOf(answer, this.#link?.path ?? this.#owner)
   }
   /** Companies of which it has to be known whether everybody sees what is theirs, before `settle`. */
   ownersToAsk(): { readonly field: string; readonly ids: readonly string[] } | null {
@@ -1495,14 +1777,16 @@ export class SheetWork {
       if (others === undefined) byRecord.set(name, [index])
       else others.push(index)
     })
-    for (const rows of byRecord.values()) this.#oneOf(rows)
+    for (const rows of byRecord.values()) this.#oneOf(rows, false)
     this.#already.settled(
       this.#answers.flatMap((answer, index) =>
         answer !== undefined && 'id' in answer ? [[index, answer.id] as const] : [],
       ),
     )
     for (const [index, old] of this.#before) this.#leaveTicks(index, old)
+    this.#isRecalling = true
     this.#recall()
+    this.#isRecalling = false
     this.#before.clear()
     this.#isShown = true
     return this.view()
@@ -1596,9 +1880,13 @@ export class SheetWork {
     const needs = (path: string): unknown => required.set(path, (required.get(path) ?? 0) + 1)
     const companies = new Set<string>()
     const owner = this.#owner
-    let [left, red] = [0, 0]
+    let [left, red, waiting] = [0, 0, 0]
     const refused: Refused[] = []
     this.#answers.forEach((answer, index) => {
+      if (this.#isWaiting(index)) {
+        waiting += 1
+        return
+      }
       if (answer === undefined) return
       const group = this.#groupOf(answer)
       const isTicked = this.#isTicked(index, group)
@@ -1650,7 +1938,9 @@ export class SheetWork {
             : { id: of, text: companyText },
       })),
       changes: [...changes.values()],
-      required: this.#targets.flatMap(({ path }) => {
+      ...(this.#beside === null ? {} : { waiting }),
+      // One value for all would be the wrong one for most of the second records.
+      required: (this.#beside === null ? this.#targets : []).flatMap(({ path }) => {
         const count = required.get(path)
         return count === undefined
           ? []
@@ -1720,7 +2010,13 @@ export class SheetWork {
   }
   /** Another company's are ticked one by one also where all are: none that comes later is ticked along. */
   #namesOf(part: TickedPart): readonly string[] {
-    if ('index' in part) return [tickName(String(part.index), part.path)]
+    if ('index' in part) {
+      const answer = this.#answers[part.index]
+      // A second record that is another one's is written as a whole or not at all.
+      const isWhole =
+        this.#link !== null && answer !== undefined && this.#groupOf(answer) === 'elsewhere'
+      return [tickName(String(part.index), isWhole ? undefined : part.path)]
+    }
     if (part.group !== 'elsewhere') return [tickName(part.group, part.path)]
     return this.#answers.flatMap((answer, index) =>
       answer?.is !== 'differs' || this.#groupOf(answer) !== 'elsewhere'
@@ -1762,16 +2058,30 @@ export class SheetWork {
     cell: ChangedCell,
     ticks: Ticks = this.#ticks,
   ): boolean {
-    if (!canBeTicked(group)) return false
+    if (!canBeTicked(group) || this.#isShut(index)) return false
+    const link = this.#link?.path
+    if (link !== undefined && group === 'elsewhere' && cell.path !== link) {
+      const answer = this.#answers[index]
+      const own =
+        answer?.is === 'differs' ? answer.cells.find(({ path }) => path === link) : undefined
+      if (own === undefined || !this.#isCellTicked(index, group, own, ticks)) return false
+    }
     const whole = isAlone(cell) ? null : group
     // What the person has just said it is they need not say once more, in an upload that goes on either.
     const isChosen = this.#already.asFor(index) !== null
     const atFirst = isChosen ? isTickedAtFirst(group, cell) : this.#atFirst(group, cell)
     return this.#said(index, whole, cell.path, ticks) ?? atFirst
   }
+  /** Nothing of the row can be written, whatever is ticked. */
+  #isShut(index: number): boolean {
+    if (this.#isEnded) return true
+    return this.#beside !== null && !this.#isRecalling && !this.#hostOf(index).isReady
+  }
   #isTicked(index: number, group: Group): boolean {
     const answer = this.#answers[index]
-    if (answer === undefined || !canBeTicked(group)) return false
+    if (answer === undefined || !canBeTicked(group) || this.#isShut(index)) return false
+    const isNew = answer.is === 'new' || answer.is === 'binned'
+    if (isNew && this.#beside?.then.canCreate === false) return false
     if (answer.is === 'differs')
       return writable(answer.cells).some((cell) => this.#isCellTicked(index, group, cell))
     if (this.#isHeld(index)) return false
@@ -1869,7 +2179,8 @@ export class SheetWork {
     const found: RowView[] = []
     let at = 0
     for (const [index, answer] of this.#answers.entries()) {
-      if (answer === undefined || this.#groupOf(answer) !== group) continue
+      if (answer === undefined || this.#groupOf(answer) !== group || this.#isWaiting(index))
+        continue
       at += 1
       if (at <= from) continue
       if (found.length === count) break
@@ -1892,7 +2203,7 @@ export class SheetWork {
     const found: LineView[] = []
     let at = 0
     for (const [index, answer] of this.#answers.entries()) {
-      if (answer?.is !== 'differs') continue
+      if (answer?.is !== 'differs' || this.#isWaiting(index)) continue
       const group = this.#groupOf(answer)
       for (const cell of writable(answer.cells)) {
         const own =
@@ -1912,7 +2223,7 @@ export class SheetWork {
           text: read?.text ?? '',
           movedFrom: read?.movedFrom ?? null,
           company:
-            group === 'elsewhere' && typeof answer.party === 'string'
+            group === 'elsewhere' && this.#link === null && typeof answer.party === 'string'
               ? { now: answer.party, text: visible(firm) }
               : null,
           isTicked: this.#isCellTicked(index, group, cell),
@@ -1992,6 +2303,8 @@ export class SheetWork {
     return found
   }
   #leftCount(index: number): number {
+    // All of it waits, and is told of as such.
+    if (this.#isWaiting(index)) return 0
     const count = this.#leftCounts[index] ?? this.#leftIn(index).length
     this.#leftCounts[index] = count
     return count
@@ -2104,6 +2417,9 @@ export class SheetWork {
     this.#written = nothingWritten()
     this.#keptLate.clear()
     this.#notTaken.clear()
+    this.#taken.clear()
+    this.#begun.clear()
+    for (const index of this.#toWrite) this.#begun.add(index)
     return { rows: this.#toWrite.length + (this.#opens?.startWriting() ?? 0) }
   }
   /** The text of the next ChunkRequest: with no row, and the last one, when none is left. */
@@ -2148,6 +2464,12 @@ export class SheetWork {
       return this.#writtenView()
     }
     const byRow = new Map(this.#writing.map((index) => [this.#data[index]?.number, index]))
+    const there = new Set([...written.map(({ id }) => id), ...unchanged])
+    for (const index of this.#writing) {
+      const own = this.#answers[index]
+      const id = own?.is === 'differs' ? own.id : this.#ids.get(index)
+      if (id !== undefined && there.has(id)) this.#taken.add(index)
+    }
     this.#at += this.#writing.length
     this.#writing = []
     this.#written.written += written.length
@@ -2174,7 +2496,8 @@ export class SheetWork {
     const answer = this.#answers[index]
     const { recordType } = this.#context().table
     const row = this.#data[index]?.number ?? 0
-    const byPath = new Map(this.#targets.map((target) => [target.path, target]))
+    const all = this.#link === null ? this.#targets : [...this.#targets, this.#link]
+    const byPath = new Map(all.map((target) => [target.path, target]))
     const spotValue = (
       path: string,
       value: Value,
@@ -2223,7 +2546,7 @@ export class SheetWork {
       return id === undefined ? [] : spotValue(path, id, true)
     })
     const values = changesOf(cells)
-    const id = crypto.randomUUID()
+    const id = this.#idOf(index)
     return {
       row: { op: 'create', id, type: recordType, row, values, ...withTexts },
       count: cells.length + Object.keys(texts).length,
