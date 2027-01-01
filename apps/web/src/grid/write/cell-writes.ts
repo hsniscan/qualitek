@@ -57,7 +57,7 @@ import { newRowsOf } from './new-rows.ts'
 import { oldValue, restoreUse, stoodThere, type RestoreAt } from './old-values.ts'
 import type { ProblemCell } from './problem-lines.ts'
 import { readCell, type CellValue } from './read-cell.ts'
-import { redParts, redTexts, type RedParts } from './red-parts.ts'
+import { redParts, redTexts, type RedText } from './red-parts.ts'
 import type { RefusalCode } from './refusal-text.ts'
 import type { UndoCode } from './undo-codes.ts'
 import { isDeleting, type Notice, type Shown } from './undo-notice.ts'
@@ -76,8 +76,11 @@ export interface TypedText {
   readonly picked?: readonly ChosenName[]
   /** Of a cell with more links than a box takes: what was done in its list; `text` is not read. */
   readonly change?: ListDraft
-  /** What was chosen from the red text was taken out of the box: nothing of that text is wanted. */
-  readonly isEmptied?: boolean
+  /**
+   * What was chosen from the red text was taken out of the box: the text goes, and this is the one they saw. Empty: it
+   * names more than was in the box, and of that they are asked first.
+   */
+  readonly drops?: string
   /** Ended with a key, in sight of what the list suggests; not by going elsewhere. */
   readonly isByKey: boolean
 }
@@ -95,7 +98,7 @@ export interface Draft {
   /** As in TypedText. */
   readonly change?: ListDraft
   /** Of a cell of links with a red text in it: what that names. The box began with what was found. */
-  readonly red?: RedParts
+  readonly red?: RedText
 }
 
 export interface News {
@@ -112,7 +115,7 @@ export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> 
   readonly seen: () => WritesSeen
   readonly ruleOf: (column: GridColumn) => CellRule
   /** What the red text in a cell of links names; null: there is none, or nobody can say. */
-  readonly redPartsOf: (row: GridRow, column: GridColumn) => Promise<RedParts | null>
+  readonly redPartsOf: (row: GridRow, column: GridColumn) => Promise<RedText | null>
   /** What the box begins with. */
   readonly textOf: (row: GridRow, column: GridColumn) => string
   /** Every record that is linked there, with what waits to be saved. */
@@ -583,7 +586,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
 
   /** A name: the server is asked whom it means, unless it was chosen or stands there already. */
   function commitName(row: GridRow, column: GridColumn, spot: CellSpot, typed: TypedText): void {
-    const { text, chosen, picked = [] } = typed
+    const { text, chosen, picked = [], drops } = typed
     const lookUp = (parts: readonly LookupPart[]): void => {
       store.lookUp(at(row, column), { text, look: lookupOf(column, parts) })
     }
@@ -600,7 +603,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     }
     const read = readCell(text, ruleFor(column), { locale, today: today() })
     if (read.kind === 'value') {
-      store.write(at(row, column), { text, value: read.value })
+      const agreed = drops === undefined ? {} : { drops }
+      store.write(at(row, column), { text, value: read.value, ...agreed })
       return
     }
     const texts = spot.many === true ? partsOf(text) : [text.trim()]
@@ -713,6 +717,12 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
   /** A text that an upload has left stands in the cell, with nothing written over it. */
   const isTextUnder = (row: GridRow, column: GridColumn): boolean =>
     textAt(over(row)?.row ?? row, column.path) !== undefined
+  /** The same in a list of links, where it may name several. */
+  const redTextIn = (row: GridRow, column: GridColumn): string | undefined => {
+    const spot = spotOf(column)
+    const isList = spot?.link === true && spot.many === true && spot.slot === undefined
+    return isList ? textAt(over(row)?.row ?? row, column.path) : undefined
+  }
 
   function commit(row: GridRow, column: GridColumn, typed: TypedText): void {
     const { text, chosen, isByKey, change } = typed
@@ -728,7 +738,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       return
     }
     // Nothing is in the box, and what an upload had left is still under it: only Delete takes that away.
-    const isLeft = chosen === undefined && typed.isEmptied !== true && text.trim() === ''
+    const isLeft = chosen === undefined && typed.drops === undefined && text.trim() === ''
     if (isLeft && isTextUnder(row, column)) {
       // Nor is it listed as one that was left open.
       store.close(view.id)
@@ -866,15 +876,13 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       .then((found) => (found === null ? null : withLast(found, lastChosen.get(column.path))))
   }
   const redPartsOf: CellWrites['redPartsOf'] = async (row, column) => {
-    const spot = spotOf(column)
-    const text = textAt(over(row)?.row ?? row, column.path)
-    const isList = spot?.link === true && spot.many === true && spot.slot === undefined
-    const others = isList && text !== undefined ? beside(row, column) : 'waits'
+    const text = redTextIn(row, column)
+    const others = text === undefined ? 'waits' : beside(row, column)
     if (text === undefined || others === 'waits' || problemAt(row, column) !== null) return null
     const asked = redTexts(text).filter(isAskable)
     const resolve = asked.map((one) => ({ text: one, with: others }))
     const found = await store.whom(view, { field: column.path, resolve })
-    return found === null ? null : redParts(text, asked, found)
+    return found === null ? null : { ...redParts(text, asked, found), text }
   }
   const groundOf: CellWrites['groundOf'] = ({ write }) =>
     columns
@@ -1067,8 +1075,12 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
         isTextUnder(row, column) ||
         problemAt(row, column) !== null ||
         isUnknown
-      )
-        store.write(at(row, column), { text: '', value: null })
+      ) {
+        // All of it goes, unasked: that one which is seen, and not what has come there since.
+        const drops = redTextIn(row, column)
+        const seen = drops === undefined ? {} : { drops }
+        store.write(at(row, column), { text: '', value: null, ...seen })
+      }
       return 'done'
     },
     shownAs: (column, value) => {

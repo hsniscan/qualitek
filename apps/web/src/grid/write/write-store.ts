@@ -753,12 +753,13 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   }: Pending): Promise<ApiResult<WroteRecord>> {
     const table = state.views.get(view)
     if (table === undefined || request === null) throw new Error('a write without its table')
-    const written = cells.flatMap(({ spot, value = null, edit, heading, isFixed, isPreset }) =>
-      isFixed === true ||
-      isPreset === true ||
-      (kind === 'create' && value === null && spot.link === true)
-        ? []
-        : [{ spot, value, edit, heading }],
+    const written = cells.flatMap(
+      ({ spot, value = null, edit, drops, heading, isFixed, isPreset }) =>
+        isFixed === true ||
+        isPreset === true ||
+        (kind === 'create' && value === null && spot.link === true)
+          ? []
+          : [{ spot, value, edit, drops, heading }],
     )
     const { type, columns } = table
     const frame = { requestId: request.id, person, columns }

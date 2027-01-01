@@ -113,7 +113,7 @@ export interface Woods {
   readonly moves: readonly string[]
   readonly clock: TestClock
   /** Somebody else has changed the tree. */
-  readonly byOther: (n: number, values: GridRow['values']) => void
+  readonly byOther: (n: number, next: GridRow['values'], texts?: Texts) => void
   /** Another list of the same trees, as with another filter: `at` says which stands where. */
   readonly list: (total: number, at: (row: number) => number) => Promise<void>
   /** What was asked for since is answered. */
@@ -482,8 +482,9 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
       })
       await act(() => rows.answer())
     },
-    byOther: (n, next) => {
-      change(n, next)
+    byOther: (n, next, texts) => {
+      const now = change(n, next)
+      if (texts !== undefined) server.set(n, { ...now, texts })
     },
     rowAtServer: at,
     under: () => under,

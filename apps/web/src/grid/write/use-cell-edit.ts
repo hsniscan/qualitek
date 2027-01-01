@@ -88,7 +88,10 @@ export function useCellEdit(props: CellEditorProps, box: RefObject<Box | null>):
     const isAgreed = isByKey && mode === 'fix' && hasChosen && text !== '' && isHere(way)
     if (isTouched || chosen !== undefined || isAgreed) {
       writes.commit(record, column, {
-        ...{ text, isByKey, isEmptied: hasChosen && text.trim() === '' },
+        ...{ text, isByKey },
+        ...(red !== undefined && hasChosen && text.trim() === ''
+          ? { drops: red.missing.length + red.several.length === 0 ? red.text : '' }
+          : {}),
         ...(chosen === undefined ? {} : { chosen }),
         ...(picked === undefined ? {} : { picked }),
         ...(links === undefined ? {} : { change: links }),

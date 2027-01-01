@@ -14,6 +14,11 @@ export interface RedParts {
   readonly several: readonly string[]
 }
 
+/** With the text itself, as it stood when the cell was opened. */
+export interface RedText extends RedParts {
+  readonly text: string
+}
+
 /** What the server is asked about, each once. */
 export const redTexts = (text: string): readonly string[] => [
   ...new Set([text, ...listedParts(text).flatMap((part) => [part, ...joinedParts(part)])]),

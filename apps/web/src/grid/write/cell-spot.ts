@@ -209,6 +209,8 @@ export interface SpotValue {
   readonly value: CellValue | null
   /** Of a cell with several links in a record that is there. */
   readonly edit?: LinkEdit | undefined
+  /** Of one that is emptied: as in LinkEdit. */
+  readonly drops?: string | undefined
   /** Of a place: what it was called when this was typed. The server writes nothing under another name. */
   readonly heading?: Label | undefined
 }
@@ -217,10 +219,11 @@ export const idsOf = (value: CellValue | null): readonly string[] =>
   [value].flat().filter((one) => typeof one === 'string')
 
 /** As a request has it. */
-function written({ spot: { link, many }, value, edit }: SpotValue): unknown {
+function written({ spot: { link, many }, value, edit, drops }: SpotValue): unknown {
   if (link !== true) return value
   if (many === true && edit !== undefined) return { ...edit, add: edit.add.map((id) => ({ id })) }
-  if (many === true) return { replace: idsOf(value).map((id) => ({ id })) }
+  const agreed = drops === undefined ? {} : { drops }
+  if (many === true) return { replace: idsOf(value).map((id) => ({ id })), ...agreed }
   return value === null ? null : { id: value }
 }
 

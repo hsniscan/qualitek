@@ -56,6 +56,8 @@ interface World {
   /** Of the whole answer. */
   readonly check?: object
   readonly routes?: Readonly<Record<string, Handler>>
+  /** What "Bağla" of the line is called. */
+  readonly line?: string
 }
 const ITEMS = [0, 1, 2].map((n) => ({ id: liftId(n), version: 1 }))
 
@@ -109,7 +111,7 @@ const byLabel = (label: string): HTMLButtonElement | null =>
   document.querySelector(`button[aria-label="${label}"]`)
 async function begin(world: World = {}): Promise<FakeApi> {
   const api = await open(world)
-  await click(byLabel(LINE) as HTMLButtonElement)
+  await click(byLabel(world.line ?? LINE) as HTMLButtonElement)
   await vi.waitFor(() => {
     expect(dialog()).not.toContain('Kayıtlar aranıyor')
     expect(dialog()).toContain('yazan hücreleri bağla')
@@ -229,6 +231,47 @@ it('looks for another record, and asks the server of it before it is linked', as
   await click(go())
   await settle()
   expect(sent(api)).toMatchObject([{ target: { id: 'k7', version: 2 } }])
+})
+
+it('asks before a part of the text goes that is not the number of the record, and of each record anew', async () => {
+  const text = 'K-1/K-9'
+  const api = await begin({
+    groups: [group({ text })],
+    line: `Keeper, ${text}: hepsini bir kayda bağla, Kuzey`,
+    candidates: [keeper(1, { leaves: ['K-9'] }), keeper(2, { leaves: [text] }), keeper(3)],
+  })
+  const agree = (): HTMLInputElement | null =>
+    document.querySelector<HTMLInputElement>('.bind-leaves input')
+  expect(agree()).toBeNull()
+  await click(radios()[0] as HTMLInputElement)
+  await held()
+  expect(dialog()).toContain('Hücrelerde “K-9” da yazıyor. Bağlanınca bu yazı kalkar.')
+  expect(go().getAttribute('aria-disabled')).toBe('true')
+  await click(go())
+  expect(sent(api)).toEqual([])
+  await click(agree() as HTMLInputElement)
+  await held()
+  expect(go().getAttribute('aria-disabled')).toBe('false')
+  // What was said of one record is not said of another.
+  await click(radios()[1] as HTMLInputElement)
+  await held()
+  expect(dialog()).toContain(`“${text}” da yazıyor`)
+  expect(agree()?.checked).toBe(false)
+  expect(go().getAttribute('aria-disabled')).toBe('true')
+  await click(agree() as HTMLInputElement)
+  await held()
+  await click(go())
+  await settle()
+  expect(sent(api)).toMatchObject([{ text, target: { id: 'k2' }, drops: text }])
+})
+
+it('asks nothing where the number is all the text says', async () => {
+  const api = await begin()
+  expect(document.querySelector('.bind-leaves')).toBeNull()
+  await held()
+  await click(go())
+  await settle()
+  expect(sent(api)[0]).not.toHaveProperty('drops')
 })
 
 it('sends what a place of a link was called', async () => {

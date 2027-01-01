@@ -31,10 +31,15 @@ async function openRed(
   const woods = await openGroups({
     texts: () => ({ signs: text }),
     refuses: (changes) => {
-      const { signs } = changes as { signs?: { add?: readonly object[]; drops?: string } }
+      const { signs } = changes as {
+        signs?: { add?: readonly object[]; replace?: readonly object[]; drops?: string }
+      }
       const isLeft = (signs?.add?.length ?? 0) > 0 && left.length > 0
-      if (!isLeft || signs?.drops === world.stands) return undefined
-      return { recordRefusal: { fields: [{ path: 'signs', code: 'text_left', left: [...left] }] } }
+      // Emptied it goes as a whole, where the request says of which text that is said.
+      const isOther = signs?.replace?.length === 0 && signs.drops !== undefined
+      if ((!isLeft && !isOther) || signs?.drops === world.stands) return undefined
+      const gone = isOther ? world.stands.split(', ') : [...left]
+      return { recordRefusal: { fields: [{ path: 'signs', code: 'text_left', left: gone }] } }
     },
   })
   return Object.assign(world, woods)
@@ -112,9 +117,16 @@ describe('a red cell that names several', () => {
     press('Escape')
     await settle()
     woods.stands = 'T-1, T-9, T-8'
+    // The row is read anew while the question stands: it was asked of the text before.
+    woods.byOther(2, {}, { signs: woods.stands })
+    await woods.renew()
+    expect(woods.writes.known('tree-2')?.texts).toEqual({ signs: woods.stands })
     answer('Kaldır ve kaydet')
     await settle()
     expect(changes(woods)).toHaveLength(2)
+    expect(changes(woods)[1]).toEqual({
+      signs: { add: [{ id: 's1' }], remove: [], drops: 'T-1, T-9' },
+    })
     expect(line()?.textContent).toContain('hücreden kalkacak.')
   })
 
@@ -138,15 +150,80 @@ describe('a red cell that names several', () => {
     )
   })
 
-  it('that is emptied loses the text, and nothing is asked', async () => {
-    const woods = await openRed('T-1, T-9', ['T-9'])
+  it.each(['Enter', 'elsewhere'])(
+    'asks before a number goes that was not in the box, when that is emptied (%s)',
+    async (way) => {
+      const woods = await openRed('T-1, T-9', ['T-9'])
+      await open()
+      typeInto('')
+      if (way === 'Enter') {
+        press('Enter')
+        press('Escape')
+      } else click(at(4))
+      await settle()
+      expect(woods.rowAtServer(2).texts).toEqual({ signs: 'T-1, T-9' })
+      expect(line()?.textContent).toContain('T-1, T-9 hücreden kalkacak.')
+      answer('Kaldır ve kaydet')
+      await settle()
+      expect(changes(woods).at(-1)).toEqual({ signs: { replace: [], drops: 'T-1, T-9' } })
+      expect(at(2).textContent).not.toContain('T-9')
+    },
+  )
+
+  it('that is emptied loses a text all of which was in the box, and nothing is asked', async () => {
+    const woods = await openRed('T-1, T-2', [])
     await open()
     typeInto('')
     press('Enter')
     press('Escape')
     await settle()
-    expect(changes(woods)).toEqual([{ signs: { replace: [] } }])
-    expect(at(2).textContent).not.toContain('T-9')
+    expect(changes(woods)).toEqual([{ signs: { replace: [], drops: 'T-1, T-2' } }])
+    expect(at(2).textContent).not.toContain('T-2')
+  })
+
+  it('that is emptied does not take away a text that came there meanwhile', async () => {
+    const woods = await openRed('T-1, T-2', [])
+    await open()
+    typeInto('')
+    woods.stands = 'T-7, T-8'
+    woods.byOther(2, {}, { signs: woods.stands })
+    press('Enter')
+    press('Escape')
+    await settle()
+    expect(line()?.textContent).toContain('T-7, T-8 hücreden kalkacak.')
+    expect(woods.rowAtServer(2).texts).toEqual({ signs: 'T-7, T-8' })
+  })
+
+  it.each(['Tab', 'elsewhere'])(
+    'that was only looked at is not written by leaving it (%s)',
+    async (way) => {
+      const woods = await openRed('T-1, T-2', [])
+      await open()
+      expect(box()?.value).toBe('T-1; T-2')
+      if (way === 'Tab') press('Tab')
+      else click(at(4))
+      await settle()
+      expect(changes(woods)).toEqual([])
+      expect(at(2).textContent).toContain('T-1, T-2')
+    },
+  )
+
+  it('leaves what was typed where the answer comes after it', async () => {
+    const late: (() => void)[] = []
+    const woods = await openGroups({
+      texts: () => ({ signs: 'T-1, T-2' }),
+      beforeNames: () =>
+        new Promise((resolve) => {
+          late.push(resolve)
+        }),
+    })
+    await open()
+    typeInto('T-3')
+    expect(late).toHaveLength(1)
+    late[0]?.()
+    await settle()
+    expect(box()?.value).toBe('T-3')
+    expect(changes(woods)).toEqual([])
   })
 
   it('is emptied with Delete as well', async () => {
@@ -154,7 +231,8 @@ describe('a red cell that names several', () => {
     click(at(2))
     press('Delete')
     await settle()
-    expect(changes(woods)).toEqual([{ signs: { replace: [] } }])
+    expect(changes(woods)).toEqual([{ signs: { replace: [], drops: 'T-1, T-9' } }])
+    expect(document.querySelector('.write-problems')).toBeNull()
   })
 
   it('that was only looked at, or passed with Enter, stays as it was', async () => {

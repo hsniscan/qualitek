@@ -38,6 +38,11 @@ export interface TextsToBind extends TextAskedAbout {
   readonly target: RecordToBind
   /** As `checkBind` gave them, each once. */
   readonly items: readonly RecordToBind[]
+  /**
+   * The text itself, where the person agreed that what it says besides the record goes (`BindCandidate.leaves`). Without
+   * it such a record is skipped, and `fields` says what would be gone (`text_left`).
+   */
+  readonly drops?: string | undefined
 }
 
 /** `text_changed`: another text stands there than the one that was agreed to, or none, or the record is somebody else's. */
@@ -106,16 +111,16 @@ async function withoutText(
   return new Set(rows.filter(({ id, version }) => seenAt.get(id) === version).map(({ id }) => id))
 }
 
-/** The same change a cell asks for. In a list it is said of the whole text, which the person has read and agreed to. */
+/** The same change a cell asks for, with what the person agreed to. */
 const rowOf = (
-  { type, name, text, target: { id: to } }: TextsToBind,
+  { type, name, drops, target: { id: to } }: TextsToBind,
   { field, slot }: BindPlace,
   { id, version }: RecordToBind,
 ): RequestRow => ({
   ...{ op: 'update', type, id, version },
   changes: {
     [field.path]: isOpenList(field)
-      ? { add: [{ id: to }], drops: text }
+      ? { add: [{ id: to }], ...(drops === undefined ? {} : { drops }) }
       : slot === null
         ? { id: to }
         : { set: [{ slot, id: to, ...(name === undefined ? {} : { name }) }] },

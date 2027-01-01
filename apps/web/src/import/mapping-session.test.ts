@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ImportsClient } from '../api/imports-client.ts'
 import type { SavedMapping } from '../api/imports-schema.ts'
+import type * as Keeper from './mapping-keeper.ts'
 import type { CellValue } from './read/contract.ts'
 import { FILE, fakeServer, sessionOf, trees, type FakeServer } from './test-import.ts'
 
@@ -13,8 +14,25 @@ const HEIGHT = 3
 const keptIn = (server: FakeServer): readonly SavedMapping[] => [...server.kept.values()]
 const pathIn = (mapping: SavedMapping | undefined, name: string): string | null | undefined =>
   mapping?.document.columns.find((one) => one.name === name)?.path
+/** Nobody in the page waits for a mapping to be kept: here it is known when that is done, however long it takes. */
+const keeps = vi.hoisted((): Promise<unknown>[] => [])
+vi.mock('./mapping-keeper.ts', async (load) => {
+  const { createMappingKeeper } = await load<typeof Keeper>()
+  const watched: typeof createMappingKeeper = (options) => {
+    const own = createMappingKeeper(options)
+    const keep: typeof own.keep = (...asked) => {
+      const kept = own.keep(...asked)
+      keeps.push(kept)
+      return kept
+    }
+    return { ...own, keep }
+  }
+  return { createMappingKeeper: watched }
+})
 /** What goes on beside the comparison is done. */
-const rest = (): Promise<void> => new Promise((done) => setTimeout(done, 20))
+const rest = async (): Promise<void> => {
+  await Promise.all(keeps.splice(0))
+}
 
 /** The first upload, as far as the comparison. */
 async function first(

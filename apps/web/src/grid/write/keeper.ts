@@ -124,6 +124,7 @@ const pending = z.object({
       beside: z.optional(z.record(z.string(), z.string())),
       links: z.optional(z.array(z.object({ link: z.string(), id: z.string() }))),
       isChange: z.optional(z.boolean()),
+      drops: z.optional(z.string()),
       edit: z.optional(
         z.object({
           add: z.array(z.string()),

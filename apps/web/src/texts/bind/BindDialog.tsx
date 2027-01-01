@@ -98,7 +98,7 @@ export function BindDialog(props: BindDialogProps): ReactElement {
   const n = (count: number): string => count.toLocaleString(locale)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
-  const titleId = useId()
+  const [titleId, leavesId] = [useId(), useId()]
 
   const { unsaved, waiting } = useSyncExternalStore(store.subscribe, store.seen)
   const isQuiet = unsaved === 0
@@ -107,6 +107,8 @@ export function BindDialog(props: BindDialogProps): ReactElement {
   const [turn, setTurn] = useState(0)
   const [chosen, setChosen] = useState<string | null>(null)
   const [isGone, setIsGone] = useState(false)
+  /** What of the text may go, and for which record they said so. */
+  const [agreed, setAgreed] = useState<string | null>(null)
   const [run, setRun] = useState<BindRun | null>(null)
   const state = useSyncExternalStore(run?.subscribe ?? NO_RUN, () => run?.state() ?? null)
   const isOpen = useRef(true)
@@ -210,6 +212,9 @@ export function BindDialog(props: BindDialogProps): ReactElement {
   const isRunning = state?.phase === 'binding' || state?.phase === 'undoing'
   const found = asked.is === 'read' ? asked.found : null
   const target = found?.candidates.find(({ id }) => id === chosen)
+  const leaves = target?.leaves ?? []
+  const question = JSON.stringify([chosen, leaves])
+  const isAgreed = leaves.length === 0 || agreed === question
   const { isHeld, take } = useHoldFor(`${state?.phase ?? asked.is} ${chosen ?? ''}`)
 
   useLayoutEffect(() => {
@@ -259,7 +264,7 @@ export function BindDialog(props: BindDialogProps): ReactElement {
     props.onWritten()
   }
   const begin = (): void => {
-    if (target === undefined || found === null || !take()) return
+    if (target === undefined || found === null || !isAgreed || !take()) return
     const isPlace = column.write?.slot !== undefined
     const own = createBindRun({
       ...{ client: records, projectId, type: recordType, items: found.items, wait },
@@ -267,6 +272,7 @@ export function BindDialog(props: BindDialogProps): ReactElement {
       asked: {
         ...{ person, path, text, party, target: { id: target.id, version: target.version } },
         ...(isPlace ? { name: column.name } : {}),
+        ...(leaves.length === 0 ? {} : { drops: text }),
       },
     })
     setRun(own)
@@ -317,13 +323,33 @@ export function BindDialog(props: BindDialogProps): ReactElement {
     if (asked.found.total === 0)
       return <p role="status">{say(asked.found.seen > 0 ? 'closed' : 'gone')}</p>
     return (
-      <BindChoice
-        {...{ context, column, group, chosen, isGone, search }}
-        table={labelText(view.label, locale, '')}
-        found={asked.found}
-        onChosen={pick}
-        onSearched={choose}
-      />
+      <>
+        <BindChoice
+          {...{ context, column, group, chosen, isGone, search }}
+          table={labelText(view.label, locale, '')}
+          found={asked.found}
+          onChosen={pick}
+          onSearched={choose}
+        />
+        {leaves.length === 0 ? null : (
+          <div className="bind-leaves">
+            <p id={leavesId} role="status">
+              {say('leaves', { parts: leaves.map((part) => `“${part}”`).join(', ') })}
+            </p>
+            <label>
+              <input
+                type="checkbox"
+                aria-describedby={leavesId}
+                checked={isAgreed}
+                onChange={({ currentTarget }) => {
+                  setAgreed(currentTarget.checked ? question : null)
+                }}
+              />
+              {say('leaves_agree')}
+            </label>
+          </div>
+        )}
+      </>
     )
   })()
 
@@ -349,7 +375,7 @@ export function BindDialog(props: BindDialogProps): ReactElement {
           <Press
             isMain
             label={say('go', { n: n(found.items.length) })}
-            isOff={isHeld || target === undefined}
+            isOff={isHeld || target === undefined || !isAgreed}
             onPress={begin}
           />
         ) : null}

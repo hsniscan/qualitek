@@ -62,7 +62,10 @@ export interface PendingCell {
    * is typed, for the number of links may be another one by the time it is sent. `text` is never the text of a box.
    */
   readonly isChange?: true
-  /** The person agreed that what this text, which stands there, names besides goes with it. */
+  /**
+   * The person agreed that what this text, which stands there, names besides goes with it. Empty: to nothing yet, and the
+   * server asks.
+   */
   readonly drops?: string
   /** Of the same once it was sent: what the request says of them. */
   readonly edit?: LinkEdit
@@ -580,7 +583,10 @@ const replaced = (one: Pending, cell: Omit<PendingCell, 'bases'>, now: number): 
 }
 
 /** `links`: of a change (`isChange`), what was shown there when it was made. */
-export type Typed = Pick<PendingCell, 'text' | 'value' | 'shown' | 'look' | 'isChange' | 'links'>
+export type Typed = Pick<
+  PendingCell,
+  'text' | 'value' | 'shown' | 'look' | 'isChange' | 'links' | 'drops'
+>
 
 type Put = NewWrite & { readonly trouble?: Trouble | null }
 /** Something was typed into a cell. `trouble`: it could not be read; then it is only listed. */
