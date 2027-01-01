@@ -332,6 +332,14 @@ it('a late answer does not take the place of what was chosen after it', async ()
   expect(radios().map(({ checked }) => checked)).toEqual([false, true])
 })
 
+it('says the company once where the number has it', async () => {
+  await begin({ candidates: [keeper(1, { label: 'K-1 / Kuzey' })] })
+  await held()
+  await click(go())
+  await settle()
+  expect(dialog()).toContain('Bağlandığı kayıt: K-1 / Kuzey.')
+})
+
 it('says how many were not linked, and why', async () => {
   const skipped = ['version_conflict', 'forbidden'].map((code, n) => ({
     ...{ id: liftId(n), code, fields: [] },
