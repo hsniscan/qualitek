@@ -1,6 +1,7 @@
-import { textToKeep } from '@qualitek/engine/records'
+import { foldKey, textToKeep } from '@qualitek/engine/records'
 import type { CompareAnswer } from '../api/imports-schema.ts'
 import type { FileCell } from './file-cell.ts'
+import type { ChangedCell } from './groups.ts'
 import type { LeftCell, LeftCode } from './sheet-work.ts'
 import type { ImportTarget } from './targets.ts'
 
@@ -22,6 +23,53 @@ export function mayStandAsText({ rule, key, spot }: ImportTarget): boolean {
   // A link that has no places, and one inside a group.
   const isOpenList = spot.many === true && spot.slot === undefined
   return spot.link !== true || (!isOpenList && spot.item === undefined)
+}
+
+/** The links of an answer by one id each: of a list of links the first, which says that there is one. */
+export const firstLinks = (links: CompareAnswer['links']): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(links).flatMap(([path, to]) => {
+      const first = [to].flat()[0]
+      return first === undefined ? [] : [[path, first]]
+    }),
+  )
+
+const isOpenList = ({ spot }: ImportTarget): boolean =>
+  spot?.link === true && spot.many === true && spot.slot === undefined
+
+/**
+ * The answer without what the page has no words for yet (8-7d-2): a text that stands in a list of links, the parts of its
+ * cell that are asked about one by one, and the links that would take the place of a text which names more. Each such cell
+ * is listed whole as one that is not written.
+ */
+export function withoutListTexts(
+  answer: CompareAnswer,
+  targets: readonly ImportTarget[],
+  textOf: (path: string) => string,
+): CompareAnswer {
+  const lists = new Set(targets.filter(isOpenList).map(({ path }) => path))
+  if (lists.size === 0) return answer
+  const isPart = ({ path, text }: CompareAnswer['many'][number]): boolean =>
+    lists.has(path) && foldKey(text) !== foldKey(textOf(path))
+  const isLeft = ({ path, next, drops }: ChangedCell): boolean =>
+    lists.has(path) && (drops !== undefined || (next !== null && 'text' in next))
+  const cells = answer.is === 'differs' ? answer.cells : []
+  const left = new Set(
+    [...answer.many.filter(isPart), ...cells.filter(isLeft)].map((one) => one.path),
+  )
+  if (left.size === 0) return answer
+  const told = {
+    ...answer,
+    texts: Object.fromEntries(Object.entries(answer.texts).filter(([path]) => !left.has(path))),
+    many: answer.many.filter(({ path }) => !left.has(path)),
+    kept: [...answer.kept, ...[...left].map((path) => ({ path, text: textOf(path) }))],
+  }
+  if (told.is !== 'differs') return told
+  const { formerKey, cells: all, locked, ...same } = told
+  const others = all.filter(({ path }) => !left.has(path))
+  return others.length + locked.length + told.many.length === 0
+    ? { ...same, is: 'same' }
+    : { ...told, cells: others, formerKey }
 }
 
 /** Excel writes a day alone with the hour of midnight. */

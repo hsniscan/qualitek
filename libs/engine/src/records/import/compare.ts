@@ -8,13 +8,15 @@ import { isObject } from '@qualitek/definition/json'
 import type { ScopedDb } from '@qualitek/db/query'
 import { checkCreate } from '../../access/create.ts'
 import type { RecordGrant } from '../../access/grant.ts'
+import { namesSeveral } from '../model/cell-parts.ts'
 import { checkWrite } from '../model/check.ts'
 import { clockAt } from '../model/clock.ts'
 import type { Clock } from '../model/clock.ts'
 import type { FieldError } from '../model/errors.ts'
 import { ownField } from '../model/paths.ts'
 import type { Answers } from '../model/settle.ts'
-import { textPlace } from '../model/texts.ts'
+import { isOpenList, textPlace, textsOf } from '../model/texts.ts'
+import { partsLeft } from '../read/text-left.ts'
 import type { RecordModel } from '../model/types.ts'
 import { clockOf } from '../read/clock.ts'
 import { readStanding } from '../write/standing.ts'
@@ -71,8 +73,12 @@ const isStandIn = (asked: CompareRequest['standIn'], { standIn }: Entry): boolea
 
 const common = (row: FileRow): Pick<CompareAnswer, 'row' | 'links' | 'many' | 'doubts'> => ({
   row: row.row,
-  links: Object.fromEntries(row.links),
-  many: [...row.many].map(([path, one]) => ({ path, ...one })),
+  links: {
+    ...Object.fromEntries(row.links),
+    // some of the links would look like all the cell says
+    ...Object.fromEntries([...row.lists].filter(([path]) => !row.many.has(path))),
+  },
+  many: [...row.many].flatMap(([path, all]) => all.map((one) => ({ path, ...one }))),
   doubts: [],
 })
 const refused = (
@@ -110,7 +116,7 @@ function rawOf(model: RecordModel, values: ReadonlyMap<string, JsonValue>): Json
     else if (field.slots && index !== null) {
       const before = isObject(raw[name]) ? (raw[name]['set'] as readonly JsonValue[]) : []
       raw[name] = { set: [...before, { slot: index, id: value }] }
-    } else raw[name] = { add: [{ id: value }] }
+    } else raw[name] = { add: [value].flat().map((id) => ({ id })) }
   }
   return raw
 }
@@ -220,11 +226,19 @@ function answerThere(
   { row, number, by }: Pointed,
   now: { readonly model: RecordModel; readonly standing: Standing | undefined },
   { mayReplace }: CompareParts,
-  { since, clock }: { readonly since: Since; readonly clock: Clock },
+  {
+    since,
+    clock,
+    left,
+  }: {
+    readonly since: Since
+    readonly clock: Clock
+    readonly left: ReadonlyMap<string, readonly string[]>
+  },
 ): CompareAnswer {
   const { model, standing } = now
   if (standing === undefined || standing.inBin) return refused(row, 'not_found')
-  const beside = { model, standing, mayReplace, byNumber: by === 'number' }
+  const beside = { model, standing, mayReplace, byNumber: by === 'number', left }
   const { cells, locked, kept, texts, wrong, isShut } = compareCells(writer, row, beside)
   if (wrong.length > 0) return refused(row, 'validation_failed', wrong)
   if (isShut) return refused(row, 'closed')
@@ -374,8 +388,41 @@ async function answerPointed(
     operation === null
       ? () => false
       : await changedSince(tx, writer, model, operation, [...standing.keys()])
+  const left = await leftBehind(tx, writer, model, pointed, standing)
   for (const one of pointed) {
     const now = { model, standing: standing.get(one.id) }
-    answers.set(one.row, answerThere(writer, one, now, parts, { since, clock }))
+    const beside = { since, clock, left: left.get(one.row) ?? new Map<string, readonly string[]>() }
+    answers.set(one.row, answerThere(writer, one, now, parts, beside))
   }
+}
+
+/** Row -> by path, what of a text that stands in a list of links the file does not name. */
+async function leftBehind(
+  tx: ScopedDb,
+  writer: RecordWriter,
+  model: RecordModel,
+  pointed: readonly Pointed[],
+  standing: ReadonlyMap<string, Standing>,
+): Promise<ReadonlyMap<FileRow, ReadonlyMap<string, readonly string[]>>> {
+  const leaving = pointed.flatMap(({ row, id }) => {
+    const texts = textsOf(standing.get(id)?.data ?? {})
+    return [...row.lists].flatMap(([path, to]) => {
+      const [field, text] = [model.fields.get(path), texts[path]]
+      return isOpenList(field) && text !== undefined && namesSeveral(text)
+        ? [{ row, field, text, to }]
+        : []
+    })
+  })
+  if (leaving.length === 0) return new Map()
+  const parts = await partsLeft(tx, writer, leaving)
+  const byRow = Map.groupBy(
+    leaving.map((one, n) => ({ ...one, parts: parts[n] ?? [] })),
+    ({ row }) => row,
+  )
+  return new Map(
+    [...byRow].map(([row, own]) => [
+      row,
+      new Map(own.map(({ field, parts: left }) => [field.path, left])),
+    ]),
+  )
 }

@@ -103,6 +103,7 @@ export const SERVER_ERROR_CODES = [
   'target_deleted',
   // Linking a text on many records at once (decision 0034 §4a).
   'target_changed',
+  'names_several',
   'too_many_dependents',
   // Undoing an operation (section 6); already_reverted stands above.
   'not_revertible',

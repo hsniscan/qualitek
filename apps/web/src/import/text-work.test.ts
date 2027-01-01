@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { CompareAnswer } from '../api/imports-schema.ts'
 import type { CellValue } from './read/contract.ts'
 import { SheetWork } from './sheet-work.ts'
+import type { ImportTarget } from './targets.ts'
+import { withoutListTexts } from './text-work.ts'
 import { bookOf, FILE, HEADINGS, SETUP } from './test-import.ts'
 
 // What does not fit its field is written as it stands, and stays red (decision 0034 §4a; X15, X42).
@@ -224,5 +226,47 @@ describe('whose a new record is', () => {
       ...{ toWrite: 0, left: 1, groups: { elsewhere: { count: 1, ticked: 0 } } },
     })
     expect(work.leftCells(0, 5)).toMatchObject([{ path: 'owner', code: 'many' }])
+  })
+})
+
+describe('a list of links, until the page can ask about its parts (8-7d-2)', () => {
+  const targets = [
+    { path: 'woods', spot: { field: 'woods', link: true, many: true } },
+    { path: 'kind', spot: { field: 'kind' } },
+  ] as unknown as readonly ImportTarget[]
+  const shown = (answer: CompareAnswer): CompareAnswer =>
+    withoutListTexts(answer, targets, () => 'W-1, W-2')
+  const cell = (path: string, more: object): object => ({
+    ...{ path, now: null, next: { value: ['a'] }, wasEmpty: true, changedSince: false },
+    ...{ approval: null, ...more },
+  })
+  const kept = [{ path: 'woods', text: 'W-1, W-2' }]
+
+  it('has the cell as one that is not written where a number of it would be lost', () => {
+    const asks = [{ path: 'woods', text: 'W-2', ids: ['a', 'b'] }]
+    expect(shown(isNew(1, { many: asks }))).toMatchObject({ is: 'new', many: [], kept })
+    const texts = { woods: 'W-1, W-2' }
+    for (const more of [
+      { next: { text: 'W-1, W-2' } },
+      { now: { text: 'W-1, W-9' }, drops: ['W-9'] },
+    ]) {
+      const one = isThere(1, { is: 'differs', texts, cells: [cell('woods', more)] })
+      expect(shown(one)).toMatchObject({ is: 'same', texts: {}, kept })
+      const two = isThere(1, { is: 'differs', cells: [cell('woods', more), cell('kind', {})] })
+      expect(shown(two)).toMatchObject({ is: 'differs', cells: [{ path: 'kind' }], kept })
+    }
+  })
+
+  it('leaves everything else as the server said it', () => {
+    const whole = [{ path: 'woods', text: 'w-1, W-2', ids: ['a', 'b'] }]
+    for (const answer of [
+      isNew(1, { many: whole }),
+      isNew(1, { links: { woods: ['a', 'b'] } }),
+      isThere(1, {
+        is: 'differs',
+        cells: [cell('woods', {}), cell('kind', { next: { text: 'x' } })],
+      }),
+    ])
+      expect(shown(answer)).toBe(answer)
   })
 })

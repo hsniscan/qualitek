@@ -4,6 +4,10 @@
  */
 import type { ScopedDb } from '@qualitek/db/query'
 import type { Clock } from '../model/clock.ts'
+import { errorAt } from '../model/errors.ts'
+import type { FieldError } from '../model/errors.ts'
+import { textsLeaving } from '../model/text-plan.ts'
+import { partsLeft } from '../read/text-left.ts'
 import { NO_ASSIGNMENTS } from './assign-records.ts'
 import type { AssignmentPlan } from './assign-records.ts'
 import { withFills } from './fill-records.ts'
@@ -202,18 +206,57 @@ function openThere(
   )
 }
 
+/**
+ * Record -> the texts of its lists that name more than the request links, and that nobody said may go (decision 0034
+ * §4a): every way to write a link comes through here, and none of them loses a number in silence.
+ */
+async function textsLeft(
+  tx: ScopedDb,
+  writer: RecordWriter,
+  opened: readonly OpenRow[],
+): Promise<ReadonlyMap<string, readonly FieldError[]>> {
+  const leaving = opened.flatMap((row) =>
+    row.op === 'update'
+      ? textsLeaving(row.model, row.now.data, row.open.links).map((one) => ({ ...one, id: row.id }))
+      : [],
+  )
+  if (leaving.length === 0) return new Map()
+  const left = await partsLeft(tx, writer, leaving)
+  const errors = leaving.flatMap(({ id, field: { path } }, n) => {
+    const parts = left[n] ?? []
+    return parts.length === 0
+      ? []
+      : [{ id, error: { ...errorAt({ path }, 'text_left'), left: parts } }]
+  })
+  return new Map(
+    [...Map.groupBy(errors, ({ id }) => id)].map(([id, all]) => [
+      id,
+      all.map(({ error }) => error),
+    ]),
+  )
+}
+
 function settleAll(
   writer: RecordWriter,
   opened: readonly OpenRow[],
   known: Known,
-  tooMany: ReadonlySet<string>,
+  {
+    tooMany,
+    left,
+  }: {
+    readonly tooMany: ReadonlySet<string>
+    readonly left: ReadonlyMap<string, readonly FieldError[]>
+  },
 ): Sorted<AcceptedRow> {
   return sorted<AcceptedRow>(
     opened.map((row) => {
       const answered = settledRow(writer, row, known)
-      return isRefused(answered) || !tooMany.has(row.id)
+      if (isRefused(answered)) return answered
+      if (tooMany.has(row.id)) return new RowRefused(row.id, { code: 'too_many_dependents' })
+      const fields = left.get(row.id)
+      return fields === undefined
         ? answered
-        : new RowRefused(row.id, { code: 'too_many_dependents' })
+        : new RowRefused(row.id, { code: 'validation_failed', fields })
     }),
   )
 }
@@ -252,7 +295,8 @@ export async function prepareRows(
       ...{ facts, ended, clock, deleted: new Set(erased) },
       beside: new Map(opened.flatMap((r) => (r.op === 'create' ? [[r.id, r.model.id]] : []))),
     }
-    const settled = settleAll(writer, opened, known, tooMany)
+    const left = await textsLeft(tx, writer, opened)
+    const settled = settleAll(writer, opened, known, { tooMany, left })
     const early = [allowed, fresh, there, settled].flatMap(({ refused }) => refused)
     const news = new Set(newIds)
     const asked: KeysAsked = {

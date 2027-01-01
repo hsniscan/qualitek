@@ -10,9 +10,17 @@ import type { TextChange } from '../model/change-path.ts'
 import { fieldAtPlace } from '../model/place-field.ts'
 import { hasTextAt, isTaken } from '../model/text-plan.ts'
 import type { HoldsLink } from '../model/text-plan.ts'
-import { keyOfPlace, placeOfText, textKeyOf, textsOf, withTexts } from '../model/texts.ts'
+import {
+  isOpenList,
+  keyOfPlace,
+  placeOfText,
+  textKeyOf,
+  textsOf,
+  withTexts,
+} from '../model/texts.ts'
 import type { RecordField, RecordModel } from '../model/types.ts'
 import { isUnderText } from '../write/fill-turns.ts'
+import type { StandingLink } from '../write/standing.ts'
 import type { Change } from './changes.ts'
 import type { IsNeeded } from './plan-fields.ts'
 import type { FillsAsked } from './plan-fills.ts'
@@ -55,17 +63,22 @@ export interface TextsUndone {
 export interface StandingNow {
   readonly data: JsonObject
   readonly holdsLink: HoldsLink
+  /** Every live link. */
+  readonly links: readonly Pick<StandingLink, 'id' | 'field'>[]
   readonly asked: readonly Change[]
 }
 
 export function planTexts(
   model: RecordModel,
-  { data, holdsLink: holdsNow, asked }: StandingNow,
+  { data, holdsLink: holdsNow, links, asked }: StandingNow,
   all: readonly Change[],
   fills: FillsAsked | null,
 ): TextsUndone {
   const standing = textsOf(data)
   const texts = all.filter(isOfText)
+  const isOwn = new Set(
+    asked.flatMap(({ place, now }) => (place.at === 'link' && now !== null ? [place.linkId] : [])),
+  )
   const going = new Set(
     texts.filter((one) => one.old === null && standing[keyOf(one)] === one.now).map(keyOf),
   )
@@ -81,7 +94,18 @@ export function planTexts(
       ),
     ),
   )
+  /**
+   * Lists of links where a text was, and where somebody has linked another record since: the text cannot come back beside
+   * that one, so the links that took its place stay, or nothing would be left of what it said.
+   */
+  const shared = new Set(
+    texts
+      .filter((one) => one.old !== null && isOpenList(model.fields.get(keyOf(one))))
+      .map(keyOf)
+      .filter((key) => links.some(({ id, field }) => field === key && !isOwn.has(id))),
+  )
   const isBlocked = (change: Change): boolean => {
+    if (change.place.at === 'link' && shared.has(change.place.field)) return true
     const key = keyOfValue(model, change, change.old)
     return key !== null && (Object.hasOwn(staying, key) || inPair.has(key))
   }

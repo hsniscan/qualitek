@@ -2,11 +2,13 @@
 import type { JsonValue } from '@qualitek/definition'
 import type { ScopedDb } from '@qualitek/db/query'
 import type { RecordGrant } from '../../access/grant.ts'
+import { joinedParts, listedParts } from '../model/cell-parts.ts'
 import { foldKey } from '../model/fold.ts'
 import { narrowedBy } from '../model/ground.ts'
 import { buildKey, shortKey } from '../model/key.ts'
 import { ownField } from '../model/paths.ts'
-import type { RecordModel } from '../model/types.ts'
+import { isOpenList } from '../model/texts.ts'
+import type { RecordField, RecordModel } from '../model/types.ts'
 import { bareName } from '../read/names.ts'
 import { resolveTexts } from '../read/resolve.ts'
 import type { Resolved } from '../read/resolve.ts'
@@ -26,11 +28,23 @@ export interface FileRow extends Omit<Asked, 'cells'> {
   readonly stoodIn: ReadonlySet<string>
   /** Links that were looked for on such a stand-in -> that link, and what the file calls the record there. */
   readonly onStandIn: ReadonlyMap<string, { readonly holder: string; readonly name: string }>
-  /** Path -> id of what was found; those the person chose are among them. */
+  /** Path -> id of what was found; those the person chose are among them. Never of a list of links: `lists`. */
   readonly links: Map<string, string>
-  readonly many: Map<string, { readonly text: string; readonly ids: readonly string[] }>
-  /** Path -> the text of a link or a company that was not found; null: an id that is none for this person. */
+  /** The same of the lists of links without places: every record the cell names, each once. */
+  readonly lists: Map<string, readonly string[]>
+  /** A cell of a list may have several texts that several records are called by. */
+  readonly many: Map<string, readonly Several[]>
+  /**
+   * Path -> the text of a link or a company that was not found; null: an id that is none for this person. Of a list the
+   * whole cell, as soon as a part of it is not found.
+   */
   readonly lost: Map<string, string | null>
+}
+
+/** A text that several records or companies are called by. */
+export interface Several {
+  readonly text: string
+  readonly ids: readonly string[]
 }
 
 /** What the person said yes to and is not there yet. */
@@ -59,7 +73,8 @@ export function fileRow({ row, as, cells }: Asked, standIn: CompareRequest['stan
   for (const [holder, cell] of given) own.set(holder, cell)
   return {
     ...{ row, as, cells: own, stoodIn: new Set(given.map(([holder]) => holder)) },
-    ...{ links: new Map(), many: new Map(), lost: new Map(), onStandIn: new Map() },
+    ...{ links: new Map(), lists: new Map(), many: new Map(), lost: new Map() },
+    onStandIn: new Map(),
   }
 }
 
@@ -153,6 +168,10 @@ function openedCalled(
   return id === undefined || more.length > 0 ? null : id
 }
 
+interface FieldColumn extends Column {
+  readonly path: string
+  readonly field: RecordField
+}
 interface Column {
   readonly opened: ReadonlyMap<string, Opened>
   readonly openedBy: OpenedBy
@@ -160,42 +179,46 @@ interface Column {
   readonly models: RecordWriter['models']
 }
 
-/** The texts of one column, each once with what the rest of its row says of it. */
-async function resolveColumn(
+interface AskedText {
+  readonly row: FileRow
+  readonly text: string
+}
+type Ids = readonly string[]
+
+/**
+ * What each text of one column may mean, asked once with what the rest of its row says of it: none, one, or several.
+ * Null: the field is hidden, or none at all; the values say it as they do of any other.
+ */
+async function idsCalled(
   tx: ScopedDb,
   writer: RecordWriter,
   grant: RecordGrant<'read'>,
-  column: Column & { readonly path: string; readonly rows: readonly FileRow[] },
-): Promise<void> {
-  const { path, model, rows } = column
-  const field = ownField(model, path)?.field
-  if (field === undefined) return
+  column: FieldColumn,
+  texts: readonly AskedText[],
+): Promise<readonly Ids[] | null> {
+  const { path, model, field } = column
   const narrowed = narrowedBy(writer.models, model, field.path)
   const asked = new Map<
     string,
-    { text: string; with: Record<string, string>; of: FileRow[]; isOnOpened: boolean }
+    { text: string; with: Record<string, string>; isOnOpened: boolean }
   >()
-  for (const row of rows) {
-    const cell = row.cells.get(path)
-    // nothing but blanks is an empty cell
-    if (cell === undefined || !('ref' in cell) || cell.ref.trim() === '') continue
+  const keys = texts.map(({ row, text }) => {
     const beside = (narrowed?.by ?? []).flatMap((by) => {
       const id = row.links.get(by)
       return id === undefined ? [] : [[by, id] as const]
     })
-    const key = JSON.stringify([cell.ref, beside])
-    const one = asked.get(key) ?? {
-      ...{ text: cell.ref, with: Object.fromEntries(beside), of: [] },
-      isOnOpened: beside.some(([, id]) => column.opened.has(id)),
-    }
-    one.of.push(row)
-    asked.set(key, one)
-  }
+    const key = JSON.stringify([text, beside])
+    if (!asked.has(key))
+      asked.set(key, {
+        ...{ text, with: Object.fromEntries(beside) },
+        isOnOpened: beside.some(([, id]) => column.opened.has(id)),
+      })
+    return key
+  })
   const all = [...asked.values()]
-  if (all.length === 0) return
+  if (all.length === 0) return []
   const answer = await resolveTexts(tx, writer, grant, { field: path, resolve: all })
-  // hidden, or no field at all: the values say it as they do of any other
-  if (!answer.ok && answer.code === 'unknown_field') return
+  if (!answer.ok && answer.code === 'unknown_field') return null
   const said = answer.ok ? answer.resolved : all.map((): Resolved => ({ many: true }))
   const open = all.filter((_one, n) => {
     const one = said[n]
@@ -221,19 +244,109 @@ async function resolveColumn(
           }),
         )
   const meant = new Map(open.map((one, n) => [one, ids[n] ?? []]))
-  for (const [n, one] of all.entries()) {
-    const found = said[n]
-    const several = meant.get(one) ?? []
-    // on what is only being opened nothing stands yet
-    const known = one.isOnOpened ? [] : found !== undefined && 'id' in found ? [found.id] : several
-    for (const row of one.of) {
-      const [first] = known
-      const id =
-        first ?? (field.type === 'link' ? openedCalled(column, row, field.to, one.text) : null)
-      if (known.length > 1) row.many.set(path, { text: one.text, ids: known })
-      else if (id === null) row.lost.set(path, one.text)
-      else row.links.set(path, id)
+  const known = new Map(
+    [...asked].map(([key, one], n): [string, Ids] => {
+      const found = said[n]
+      // on what is only being opened nothing stands yet
+      if (one.isOnOpened) return [key, []]
+      return [key, found !== undefined && 'id' in found ? [found.id] : (meant.get(one) ?? [])]
+    }),
+  )
+  return texts.map(({ row, text }, n) => {
+    const own = known.get(keys[n] ?? '') ?? []
+    if (own.length > 0 || field.type !== 'link') return own
+    const id = openedCalled(column, row, field.to, text)
+    return id === null ? [] : [id]
+  })
+}
+
+/** The texts of one column. */
+async function resolveColumn(
+  tx: ScopedDb,
+  writer: RecordWriter,
+  grant: RecordGrant<'read'>,
+  column: Column & { readonly path: string; readonly rows: readonly FileRow[] },
+): Promise<void> {
+  const { path, model, rows } = column
+  const field = ownField(model, path)?.field
+  if (field === undefined) return
+  const asked = rows.flatMap((row) => {
+    const cell = row.cells.get(path)
+    // nothing but blanks is an empty cell
+    return cell === undefined || !('ref' in cell) || cell.ref.trim() === ''
+      ? []
+      : [{ row, text: cell.ref, chosen: cell.chosen ?? {} }]
+  })
+  const ask = (texts: readonly AskedText[]): ReturnType<typeof idsCalled> =>
+    idsCalled(tx, writer, grant, { ...column, field }, texts)
+  if (isOpenList(field)) return resolveLists(path, asked, ask)
+  const said = await ask(asked)
+  for (const [n, { row, text }] of asked.entries()) {
+    const ids = said?.[n]
+    if (ids === undefined) continue
+    const [id] = ids
+    if (ids.length > 1) row.many.set(path, [{ text, ids }])
+    else if (id === undefined) row.lost.set(path, text)
+    else row.links.set(path, id)
+  }
+}
+
+/** A text in a cell of a list, and the records it may mean; null: nobody was asked yet. */
+interface Part extends AskedText {
+  readonly cell: number
+  readonly ids: Ids | null
+}
+
+/**
+ * The cells of a list of links: the whole of it, then what stands between the signs of a list, and of what is still not
+ * known what stands between those of one number (cell-parts.ts). All of it is found or none of it is linked. Each part is
+ * asked as a cell of its own is, so that one the person does not see is never told from one there is not.
+ */
+async function resolveLists(
+  path: string,
+  cells: readonly (AskedText & { readonly chosen: Readonly<Record<string, string>> })[],
+  ask: (texts: readonly AskedText[]) => ReturnType<typeof idsCalled>,
+): Promise<void> {
+  // `choose` has looked at these already
+  const chosen = cells.map(
+    (one) => new Map(Object.entries(one.chosen).map(([text, id]) => [foldKey(text), id])),
+  )
+  let parts = cells.map(({ row, text }, cell): Part => ({ row, text, cell, ids: null }))
+  for (const split of [null, listedParts, joinedParts]) {
+    if (split !== null)
+      parts = parts.flatMap((part): readonly Part[] => {
+        const own = part.ids === null || part.ids.length > 0 ? [] : split(part.text)
+        const isWhole = own.length === 0 || (own.length === 1 && own[0] === part.text)
+        return isWhole ? [part] : own.map((text) => ({ ...part, text, ids: null }))
+      })
+    parts = parts.map((part) => {
+      const id = part.ids === null ? chosen[part.cell]?.get(foldKey(part.text)) : undefined
+      return id === undefined ? part : { ...part, ids: [id] }
+    })
+    const open = parts.filter(({ ids }) => ids === null)
+    const said = await ask(open)
+    if (said === null) return
+    const found = new Map(open.map((part, n) => [part, said[n] ?? []]))
+    parts = parts.map((part) => ({ ...part, ids: part.ids ?? found.get(part) ?? [] }))
+  }
+  for (const [cell, own] of Map.groupBy(parts, (part) => part.cell)) {
+    const { row, text } = cells[cell] ?? {}
+    if (row === undefined || text === undefined) continue
+    if (own.some(({ ids }) => ids === null || ids.length === 0)) {
+      row.lost.set(path, text)
+      continue
     }
+    const all = own.map((part) => ({ text: part.text, ids: part.ids ?? [] }))
+    row.lists.set(path, [...new Set(all.flatMap(({ ids }) => (ids.length === 1 ? ids : [])))])
+    const several = all.filter(({ ids }) => ids.length > 1)
+    // one that is written twice is asked once, as it is written first
+    if (several.length > 0)
+      row.many.set(
+        path,
+        [
+          ...new Map(several.toReversed().map((one) => [foldKey(one.text), one])).values(),
+        ].toReversed(),
+      )
   }
 }
 
@@ -253,16 +366,28 @@ export function choose(
       const field = ownField(model, path)?.field
       // of a field that is hidden nothing is said, as of one that is none
       if (field !== undefined && !seesPath(writer.access, model.id, field.path)) continue
-      if (!('value' in cell) || (field?.type !== 'link' && field?.type !== 'party')) continue
-      if (cell.value === null || cell.value === '') continue
-      const id = isId(cell.value) ? cell.value : ''
-      const there = facts.records.get(id)
-      const isThere =
-        field.type === 'party'
-          ? facts.openParties.has(id) && isTold(path, id)
-          : (there?.isSeen === true && there.type === field.to) || opened.get(id)?.type === field.to
-      if (isThere) row.links.set(path, id)
-      else row.lost.set(path, null)
+      if (field?.type !== 'link' && field?.type !== 'party') continue
+      const isThere = (id: string): boolean => {
+        if (field.type === 'party') return facts.openParties.has(id) && isTold(path, id)
+        const there = facts.records.get(id)
+        return (
+          (there?.isSeen === true && there.type === field.to) || opened.get(id)?.type === field.to
+        )
+      }
+      if ('ref' in cell) {
+        // of a part of a cell; one that is none for this person is not told from one nobody chose
+        const good = Object.entries(cell.chosen ?? {}).filter(([, id]) => isThere(id))
+        if (cell.chosen !== undefined)
+          row.cells.set(path, { ref: cell.ref, chosen: Object.fromEntries(good) })
+        continue
+      }
+      if (!('value' in cell) || cell.value === null || cell.value === '') continue
+      const ids = isOpenList(field) && Array.isArray(cell.value) ? cell.value : [cell.value]
+      const good = ids.filter((id) => isId(id) && isThere(id)) as readonly string[]
+      const [first] = good
+      if (first === undefined || good.length < ids.length) row.lost.set(path, null)
+      else if (isOpenList(field)) row.lists.set(path, [...new Set(good)])
+      else row.links.set(path, first)
     }
 }
 
@@ -281,10 +406,11 @@ export async function findLinks(
   const at = (type: 'link' | 'party', of: (row: FileRow, path: string) => unknown): string[] =>
     paths
       .filter((path) => typeAt(model, path) === type)
-      .flatMap((path) => rows.map((row) => of(row, path)).filter(isId))
+      .flatMap((path) => rows.flatMap((row) => of(row, path)).filter(isId))
   const chosen = (row: FileRow, path: string): unknown => {
     const cell = row.cells.get(path)
-    return cell !== undefined && 'value' in cell ? cell.value : null
+    if (cell === undefined || 'text' in cell) return null
+    return 'value' in cell ? cell.value : Object.values(cell.chosen ?? {})
   }
   const first = await readFacts(tx, writer, {
     ...{ records: at('link', chosen), parties: at('party', chosen), people: [] },

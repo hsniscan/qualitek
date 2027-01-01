@@ -14,9 +14,10 @@ import { rowFilter } from '../../access/row-filter.ts'
 import { ALWAYS, both, NEVER } from '../../access/sql-parts.ts'
 import type { Condition } from '../../access/sql-parts.ts'
 import type { Named } from '../../access/told.ts'
+import { namesSeveral } from '../model/cell-parts.ts'
 import { LIMITS } from '../model/limits.ts'
 import { ownField } from '../model/paths.ts'
-import { textPlace } from '../model/texts.ts'
+import { isOpenList, textPlace } from '../model/texts.ts'
 import type { LinkField } from '../model/types.ts'
 import { recordsCalled } from './called.ts'
 import { recordOptions } from './field-options.ts'
@@ -84,7 +85,7 @@ export interface BindPlace {
   readonly ok: true
   readonly writer: Writer
   readonly field: LinkField
-  /** Null: the field holds one link. */
+  /** Null: the field holds one link, or is a list without places. */
   readonly slot: number | null
   /** As in the question; null as well where the person does not see whose the records are. */
   readonly party: string | null
@@ -108,6 +109,9 @@ export function bindPlace(
   const written = writtenField(reader, read, path)
   if (!written.ok) return written
   if (written.field.type !== 'link') return unknown
+  // one record is no answer to a text that names several: the cell links them, or the file once more
+  if (isOpenList(written.field) && namesSeveral(text))
+    return { ok: false, code: 'names_several', path: field }
   const isDivided = isFirmShown(model, fields)
   const isTheirs = (row: 'r'): Condition =>
     isDivided

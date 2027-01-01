@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SplitWork, partsOf, saysSeveral, type SplitCell } from './split-work.ts'
+import { SplitWork, saysSeveral, type SplitCell } from './split-work.ts'
 import type { ImportTarget } from './targets.ts'
 
 const place = (slot: number, group: string): ImportTarget =>
@@ -40,7 +40,6 @@ function split(
 
 describe('a cell that names several records (X27)', () => {
   it('is taken apart at every sign, and at the end of a line', () => {
-    expect(partsOf('K-1 / K-2, K-3; K-4 + K-5 & K-6\nK-7')).toHaveLength(7)
     expect(split([cell(0, 'K-1\r\nK-2')]).now()).toEqual([
       ['0', 'K-1'],
       ['2', 'K-2'],

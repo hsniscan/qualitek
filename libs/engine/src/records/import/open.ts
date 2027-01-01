@@ -145,7 +145,7 @@ export async function checkOpens(
     types.push({ type: one, canOpen, roles })
   }
   const ids = opens.flatMap(({ key, values }) =>
-    [...Object.values(key), ...Object.values(values)].filter(isId),
+    [...Object.values(key), ...Object.values(values)].flat().filter(isId),
   )
   const facts = await readFacts(tx, writer, { records: ids, parties: ids, people: [] })
   const found = { facts, opened: await openedOf(tx, writer, opens) }

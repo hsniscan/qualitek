@@ -6,6 +6,7 @@
  */
 export type { JsonObject } from '@qualitek/definition'
 export { IMPORT_LIMITS } from './import-limits.ts'
+export { joinedParts, listedParts, namesSeveral, partsOf } from './cell-parts.ts'
 export { FIELD_CODES } from './errors.ts'
 export type { FieldCode, FieldError } from './errors.ts'
 export { foldKey } from './fold.ts'

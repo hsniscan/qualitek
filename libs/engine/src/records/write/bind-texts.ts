@@ -10,6 +10,7 @@ import type { ScopedDb } from '@qualitek/db/query'
 import { rowFilter } from '../../access/row-filter.ts'
 import { both } from '../../access/sql-parts.ts'
 import type { PlaceText } from '../model/place-text.ts'
+import { isOpenList } from '../model/texts.ts'
 import { bindPlace, bindTargets, MOST_BOUND } from '../read/bind-check.ts'
 import type { BindPlace, RecordToBind, TextAskedAbout } from '../read/bind-check.ts'
 import type { OptionsRefused } from '../read/field-options.ts'
@@ -113,8 +114,9 @@ const rowOf = (
 ): RequestRow => ({
   ...{ op: 'update', type, id, version },
   changes: {
-    [field.path]:
-      slot === null
+    [field.path]: isOpenList(field)
+      ? { add: [{ id: to }] }
+      : slot === null
         ? { id: to }
         : { set: [{ slot, id: to, ...(name === undefined ? {} : { name }) }] },
   },

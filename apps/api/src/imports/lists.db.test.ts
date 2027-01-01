@@ -1,5 +1,5 @@
 // The lists of lines, isometrics, spools, PQRs, WPSs and welders over the repository's own packages (decision 0034 §1, §4;
-// 8-7a, 8-7c): each is uploaded, uploaded again, changed by a third file and undone. What the file holds is made up.
+// 8-7a, 8-7c, 8-7d): each is uploaded, uploaded again, changed by a third file and undone. What the file holds is made up.
 import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -53,11 +53,16 @@ interface Answer {
   readonly id?: string
   readonly version?: number
   readonly code?: string
-  readonly links: Readonly<Record<string, string>>
+  readonly links: Readonly<Record<string, string | readonly string[]>>
   readonly texts: Readonly<Record<string, string>>
   readonly kept: readonly { readonly path: string; readonly text: string }[]
   readonly many: readonly { readonly path: string; readonly ids: readonly string[] }[]
-  readonly cells?: readonly { readonly path: string; readonly next: { readonly value?: unknown } }[]
+  readonly cells?: readonly {
+    readonly path: string
+    readonly now: { readonly text?: string } | null
+    readonly next: { readonly value?: unknown; readonly text?: string }
+    readonly drops?: readonly string[]
+  }[]
   readonly locked?: readonly string[]
 }
 type Cells = Readonly<Record<string, { readonly value: unknown } | { readonly ref: string }>>
@@ -118,6 +123,7 @@ async function sent(who: Person, { type, importId }: List, rows: object[]): Prom
   // the answer tells of the upload under the same name
   return { ...(await ask<Omit<Written, 'run'>>(who, `imports/${run}/chunks/1`, part)), run }
 }
+const asIds = (all: unknown): readonly object[] => (all as string[]).map((id) => ({ id }))
 /** What the page sends of a comparison: what is opened first, then the new rows and the cells that differ. */
 function rowsOf(
   { type }: List,
@@ -135,27 +141,23 @@ function rowsOf(
         const read = Object.entries(file[i] ?? {}).flatMap(([path, cell]) =>
           'value' in cell ? [[path, cell.value] as const] : [],
         )
-        const found = Object.entries(links).flatMap(([path, to]) =>
-          'ref' in (file[i]?.[path] ?? {})
-            ? [
-                [
-                  path,
-                  LISTS_OF_LINKS.includes(path) ? { replace: [{ id: to }] } : { id: to },
-                ] as const,
-              ]
-            : [],
-        )
+        const found = Object.entries(links).flatMap(([path, to]) => {
+          if (!('ref' in (file[i]?.[path] ?? {}))) return []
+          return [[path, Array.isArray(to) ? { replace: asIds(to) } : { id: to }] as const]
+        })
         const values = Object.fromEntries<unknown>([...read, ...found])
         return [create(type, randomUUID(), row, values, texts)]
       }
       if (is !== 'differs') return []
       const changes = Object.fromEntries(
-        (cells ?? []).map(({ path, next }) => [
-          path,
-          LISTS_OF_LINKS.includes(path) ? { add: [{ id: next.value }], remove: [] } : next.value,
-        ]),
+        (cells ?? []).flatMap(({ path, now, next, drops }) => {
+          if (!('value' in next)) return []
+          if (!LISTS_OF_LINKS.includes(path)) return [[path, next.value] as const]
+          const add = { add: asIds(next.value), remove: [], ...(drops && { drops: now?.text }) }
+          return [[path, add] as const]
+        }),
       )
-      return [{ op: 'update', type, id, row, version, changes }]
+      return [{ op: 'update', type, id, row, version, changes, texts }]
     }),
   ]
 }
@@ -371,7 +373,6 @@ describe('what the file names and nobody opens', () => {
 })
 
 describe('the numbers of a cell that holds several links', () => {
-  // more than one number in a cell, and one that is not known, wait for 8-7d
   const both: readonly (readonly [string, List, string, (no: string, more: Cells) => Cells])[] = [
     ['the PQRs of a WPS', WPSS, 'pqrs', (no, more) => wps(`WPS-${no}`, shop, more)],
     ['the WPSs of a welder', WELDERS, 'qualified_wps', (no, more) => welder(`K-${no}`, more)],
@@ -395,29 +396,71 @@ describe('the numbers of a cell that holds several links', () => {
   })
 
   it.each(both)(
-    '%s: several, or one nobody knows, are listed and not written',
+    '%s: several are linked, and with one nobody knows the cell stays red as a whole',
     async (_of, list, path, row) => {
       const before = await standing()
       const [other, of] = list === WPSS ? [PQRS, pqr] : [WPSS, wps]
       const first = await uploaded(manager, other, [of('NO-740'), of('NO-741')])
-      const texts = ['NO-740, NO-741', 'NO-799']
-      const file = texts.map((text, i) => row(`74${String(i)}`, { [path]: ref(text) }))
+      const [both, unknown] = ['NO-740 / NO-741', 'NO-740, NO-799']
+      const file = [both, unknown].map((text, i) => row(`74${String(i)}`, { [path]: ref(text) }))
       const answers = await compared(manager, list, file)
-      expect(answers).toMatchObject(
-        texts.map((text) => ({ is: 'new', links: {}, texts: {}, kept: [{ path, text }] })),
-      )
-      // the rest of the row is written
+      expect(answers).toMatchObject([
+        { is: 'new', texts: {}, kept: [] },
+        { is: 'new', links: {}, texts: { [path]: unknown }, kept: [] },
+      ])
+      expect(answers[0]?.links[path]).toHaveLength(2)
       const run = await uploaded(manager, list, file)
       const full = await standing()
-      expect(full).toHaveLength(before.length + 4)
-      expect(JSON.stringify(full)).not.toContain('NO-799')
-      expect(await compared(manager, list, file)).toMatchObject(
-        texts.map((text) => ({ is: 'same', kept: [{ path, text }] })),
-      )
+      const counts = full.map(({ links }) => links?.filter(([name]) => name === path).length ?? 0)
+      expect(counts.filter((n) => n > 0)).toEqual([2])
+      expect(full.filter((one) => JSON.stringify(one).includes('NO-799'))).toMatchObject([
+        { data: { $text: { [path]: unknown } } },
+      ])
+      // nothing is written the second time
+      const written = await changes()
+      expect((await compared(manager, list, file)).map(({ is }) => is)).toEqual(['same', 'same'])
+      await uploaded(manager, list, file)
+      expect(await changes()).toBe(written)
+
+      // the number is made, and the file once more puts the links in the place of the text
+      const late = await uploaded(manager, other, [of('NO-799')])
+      const again = await uploaded(manager, list, file)
+      expect(JSON.stringify(await standing())).not.toContain('$text')
+      await undone(manager, again)
+      await undone(manager, late)
+      expect(await standing()).toEqual(full)
       for (const one of [run, first]) await undone(manager, one)
       expect(await standing()).toEqual(before)
     },
   )
+
+  it('a file that names less than the red text says so, and writes it with a yes alone', async () => {
+    const before = await standing()
+    const first = await uploaded(manager, PQRS, [pqr('NO-745')])
+    const text = 'NO-745, NO-798'
+    const run = await uploaded(manager, WPSS, [wps('WPS-745', shop, { pqrs: ref(text) })])
+    const full = await standing()
+    const file = [wps('WPS-745', shop, { pqrs: ref('NO-745') })]
+    const answers = await compared(manager, WPSS, file)
+    expect(answers[0]?.cells).toMatchObject([{ path: 'pqrs', now: { text }, drops: ['NO-798'] }])
+    const silent = answers.map((one) => ({
+      ...one,
+      cells: one.cells?.map((cell) => ({ path: cell.path, now: cell.now, next: cell.next })),
+    })) as readonly Answer[]
+    const refused = await sent(manager, WPSS, rowsOf(WPSS, file, silent))
+    expect(refused.refused).toEqual([
+      expect.objectContaining({
+        ...{ code: 'validation_failed', fields: [{ path: 'pqrs', code: 'text_left' }] },
+      }),
+    ])
+    expect(await standing()).toEqual(full)
+    const agreed = await uploaded(manager, WPSS, file)
+    expect(JSON.stringify(await standing())).not.toContain('NO-798')
+    await undone(manager, agreed)
+    expect(await standing()).toEqual(full)
+    for (const one of [run, first]) await undone(manager, one)
+    expect(await standing()).toEqual(before)
+  })
 
   it('a number two owners have is asked', async () => {
     const run = await uploaded(manager, PQRS, [pqr('NO-750'), pqr('NO-750', field)])

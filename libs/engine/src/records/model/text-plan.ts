@@ -5,14 +5,16 @@
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { get } from '@qualitek/definition/json'
+import { namesSeveral } from './cell-parts.ts'
 import type { WriteRequest } from './check.ts'
 import { errorAt, nameTold } from './errors.ts'
 import type { Place, Problem } from './errors.ts'
+import { targetsOf } from './links.ts'
 import type { LinkChange } from './links.ts'
 import { ownField } from './paths.ts'
-import { keyOfPlace, textPlace, textsOf, textToKeep, withTexts } from './texts.ts'
+import { isOpenList, keyOfPlace, textKept, textPlace, textsOf, withTexts } from './texts.ts'
 import type { TextPlace } from './texts.ts'
-import type { RecordModel } from './types.ts'
+import type { LinkField, RecordModel } from './types.ts'
 
 export type Texts = Readonly<Record<string, string>>
 
@@ -34,7 +36,7 @@ export function readTexts({
   const good: (readonly [string, string, string])[] = []
   for (const [path, raw] of Object.entries(texts)) {
     const place = textPlace(model, path)
-    const text = textToKeep(raw)
+    const text = textKept(model, path, raw)
     if (place === null || !sees(place.path))
       problems.push(errorAt({ path: nameTold(path) }, 'not_supported'))
     else if (text === null) problems.push(errorAt({ path }, 'too_long'))
@@ -81,6 +83,33 @@ export const linksGiven =
 function namesSlot(change: LinkChange | undefined, slot: number | null): boolean {
   if (change === undefined || change.form === 'edit') return false
   return change.form !== 'slots' || change.set.some((one) => one.slot === slot)
+}
+
+/** A text of a list of links that names several, and the links the request puts in its place. */
+export interface TextLeaving {
+  readonly field: LinkField
+  readonly text: string
+  readonly to: readonly string[]
+}
+
+/**
+ * The texts a request would take away with a link to some of what they name. Not one the person has agreed to let go
+ * (`drops`): that is said of the text as it stands, and of no other. A list that is emptied says so itself.
+ */
+export function textsLeaving(
+  model: RecordModel,
+  data: JsonObject,
+  links: ReadonlyMap<string, LinkChange>,
+): readonly TextLeaving[] {
+  const texts = textsOf(data)
+  return Object.entries(texts).flatMap(([name, text]) => {
+    const [field, change] = [model.fields.get(name), links.get(name)]
+    if (!isOpenList(field) || change === undefined || !namesSeveral(text)) return []
+    const to = targetsOf(change)
+    return to.length === 0 || ('drops' in change && change.drops === text)
+      ? []
+      : [{ field, text, to }]
+  })
 }
 
 export interface TextsAsked {

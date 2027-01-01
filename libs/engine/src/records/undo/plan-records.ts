@@ -72,7 +72,8 @@ function changedBack(
     (name, slot) =>
       links.some(({ field, position }) => field === name && (slot === null || position === slot))
   const all = whole.filter((change) => !isOfApproval(change))
-  const before = { data: now.data, holdsLink: holds(now.links ?? []), asked }
+  const standing = now.links ?? []
+  const before = { data: now.data, holdsLink: holds(standing), links: standing, asked }
   const texts = planTexts(model, before, all, rules.get(id) ?? null)
   const { changes, unlessText } = texts
   const fields = planFields(model, now.data, changes.filter(isValueChange), {

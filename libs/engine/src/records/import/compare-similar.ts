@@ -166,7 +166,7 @@ function mayRenumber(
   // one the program gives stays as it is, and the rest of the row is written all the same
   const isGiven = (path: string): boolean => givenField(model.fields.get(path)) !== null
   const parts = new Map([...row.cells].filter(([path]) => inKey.has(path) && !isGiven(path)))
-  const beside = { model, standing, mayReplace, byNumber: false }
+  const beside = { model, standing, mayReplace, byNumber: false, left: new Map() }
   const said = compareCells(writer, { ...row, cells: parts, many: new Map() }, beside)
   return said.locked.length === 0 && said.wrong.length === 0 && !said.isShut
 }

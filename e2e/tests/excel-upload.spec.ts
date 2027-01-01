@@ -844,17 +844,17 @@ test('a list of PQRs, then one of WPSs that names them, is the same the second t
     await expect(count).toContainText(`${String(before + 2)} kayıt`)
   })
   const before = await open('wps_grid')
-  await test.step('one PQR of a WPS is linked; several in a cell are listed until 8-7d', async () => {
+  await test.step('the PQRs of a WPS are linked, one and several in a cell', async () => {
     await wpss()
     await compare()
     await expect(dialog).toContainText('2 yeni, eklenecek')
-    await expect(dialog).toContainText('Yazılmayan hücreler (1)')
-    await expect(dialog).toContainText('PQR-801, PQR-802')
+    await expect(dialog).not.toContainText('Yazılmayan hücreler')
     await write.click()
     await expect(title('Yükleme bitti')).toBeFocused()
     await button(dialog, 'Tabloya dön').click()
     await expect(count).toContainText(`${String(before + 2)} kayıt`)
     await expect(page.getByRole('row').filter({ hasText: 'WPS-801' })).toContainText('PQR-801')
+    await expect(page.getByRole('row').filter({ hasText: 'WPS-802' })).toContainText('PQR-802')
   })
   await test.step('the same file once more changes nothing', async () => {
     await wpss()

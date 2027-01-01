@@ -1,6 +1,6 @@
 /**
  * What is wrong with a value (decision 0019 §1). A code and the place, never the value and never a sentence: the screen
- * has the words in both languages.
+ * has the words in both languages. One code says more, for it is a question to the person: `text_left`.
  */
 import { LIMITS } from './limits.ts'
 
@@ -27,6 +27,8 @@ export const FIELD_CODES = [
   'slot_out_of_range',
   /** A place of a link has another name than the request says it was typed under (place-text.ts). */
   'place_renamed',
+  /** A text names more records than the request links: `left` says which would be gone (decision 0034 §4a). */
+  'text_left',
   'party_unknown',
   'user_unknown',
   'invisible_character',
@@ -49,6 +51,8 @@ export interface Place {
 
 export interface FieldError extends Place {
   readonly code: FieldCode
+  /** Only of `text_left`, and so only for whoever sees the field and its text: the parts of the text. */
+  readonly left?: readonly string[]
 }
 
 export const errorAt = (place: Place, code: FieldCode): FieldError => ({ ...place, code })

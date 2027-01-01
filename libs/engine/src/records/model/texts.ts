@@ -8,9 +8,10 @@ import { ownField } from './paths.ts'
 import type { TextChange } from './change-path.ts'
 import { readField } from './place-field.ts'
 import type { FoundField } from './paths.ts'
-import type { RecordField, RecordModel } from './types.ts'
+import { textToKeep } from './text-to-keep.ts'
+import type { LinkField, RecordField, RecordModel } from './types.ts'
 
-export { textToKeep } from './text-to-keep.ts'
+export { textToKeep }
 
 export const TEXTS = '$text'
 
@@ -33,7 +34,9 @@ function holdsText({ field: own, index }: FoundField): boolean {
     case 'party':
       return false
     case 'link':
-      return field.many ? field.slots && index !== null : true
+      if (!field.many) return true
+      // a list holds one text, for the whole of it; not where each link says something of its own beside it
+      return field.slots ? index !== null : index === null && field.through.size === 0
     case 'text':
     case 'long_text':
       // any text fits a field without a pattern
@@ -79,6 +82,24 @@ function placeAt(model: RecordModel, path: string, found: FoundField): TextPlace
 /** Whether a text that does not fit may stand at the path. Neither a part of the number nor whose the record is. */
 export const mayHoldText = (model: RecordModel, path: string): boolean =>
   textPlace(model, path) !== null
+
+/** A list of links without places: one text stands for the whole of it, and it may name several. */
+export const isOpenList = (field: RecordField | undefined): field is LinkField =>
+  field?.type === 'link' && field.many && !field.slots
+
+/** As `textToKeep`, by what the field at the path is: the lines of a list stay apart. */
+export function textKept(model: RecordModel, path: string, raw: string): string | null {
+  const isList = isOpenList(ownField(model, path)?.field)
+  return textToKeep(isList && LINE_END.test(raw) ? linesJoined(raw) : raw)
+}
+const LINE_END = /[\r\n\v\f\u0085\u2028\u2029]/u
+const linesJoined = (raw: string): string =>
+  raw
+    .split(LINE_END)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .map((line, n, all) => (n === all.length - 1 || /[;,]$/u.test(line) ? line : `${line};`))
+    .join(' ')
 
 /** Every field of a record a text could stand in, as a view and a filter name it. */
 export const placesOf = (model: RecordModel): readonly string[] =>
