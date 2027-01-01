@@ -3,9 +3,15 @@
 import { describe, expect, it } from 'vitest'
 import type { JsonObject } from '@qualitek/definition'
 import type { FixtureOp } from '@qualitek/definition/testing'
-import { compileAccess, compileRecords, effectiveAccess, viewDefinition } from '../src/index.ts'
+import {
+  cardOf,
+  compileAccess,
+  compileRecords,
+  effectiveAccess,
+  viewDefinition,
+} from '../src/index.ts'
 import type { ViewDefinition } from '../src/index.ts'
-import { jointsOf, RECORDS, withJoints } from './entry-fixture.ts'
+import { JOINT_VIEW, jointsOf, RECORDS, withJoints } from './entry-fixture.ts'
 import { change, person, readRealDefinition, role } from './support.ts'
 import { named } from './view-fixture.ts'
 
@@ -111,6 +117,61 @@ describe('the import that reads the rows again', () => {
     expect(thenOf(table({ at: ['imports', 'slips'], remove: true }))).toBeUndefined()
     const gone = { at: ['record_types', 'slip', 'fields', 'of_joint'], remove: true } as const
     expect(thenOf(table(gone))).toBeUndefined()
+    const astray = { at: ['record_types', 'slip', 'fields', 'of_joint', 'to'], set: 'plan' }
+    expect(thenOf(table(astray))).toBeUndefined()
+  })
+
+  it('adds records whose number the program gives', () => {
+    const at = ['record_types', 'slip', 'fields', 'slip_no']
+    const set = { type: 'sequence', label: named('slip_no'), pattern: 'S-{000}' }
+    expect(thenOf(table({ at, set }))).toMatchObject({
+      ...{ entry: { isNumbered: true }, rights: { canCreate: true, canUpdate: true } },
+    })
+  })
+
+  it('has no frozen column where the table freezes one of the same name', () => {
+    const listed = [...JOINT_VIEW.columns, 'grade']
+    const frozen = viewOf(
+      table(
+        { at: ['views', 'joints', 'columns'], set: listed },
+        { at: ['views', 'joints', 'frozen'], set: ['grade'] },
+      ),
+    )
+    expect(frozen.columns.find(({ path }) => path === 'grade')?.frozen).toBe(true)
+    expect(frozen.imports?.entries[0]?.then).toEqual(thenOf(table()))
+  })
+})
+
+// decision 0034 §4a: the two filters of a mark and the strip of what an upload left stand on this
+describe('a text that does not fit, on a record the second import writes', () => {
+  const textsOf = (definition: JsonObject, type = 'slip'): boolean | undefined => {
+    const access = effectiveAccess(compileAccess(definition), person(['loader']))
+    const card = cardOf(access, type, { models: compileRecords(definition) })
+    if (card === null) throw new Error('the person has no such card')
+    return card.texts
+  }
+
+  it('may be marked, and not where no import writes the type', () => {
+    expect(textsOf(table())).toBe(true)
+    expect(textsOf(table(NO_THEN))).toBeUndefined()
+    // a type with fields of the same names is another type
+    const at = ['record_types', 'plan', 'fields']
+    const slip_no = { at: [...at, 'slip_no'], set: { type: 'text', label: named('slip_no') } }
+    const of_joint = { at: [...at, 'of_joint'], set: { type: 'text', label: named('of_joint') } }
+    expect(textsOf(table(slip_no, of_joint), 'plan')).toBeUndefined()
+  })
+
+  it('may be marked for whoever only reads the records, whatever they see of the first type', () => {
+    expect(textsOf(table(loader(['read'])))).toBe(true)
+    expect(textsOf(table(loader(['read'], { hidden_fields: { joint: ['firm'] } })))).toBe(true)
+  })
+
+  it.each(['of_joint', 'slip_no'])('is as if %s was never there where that is closed', (path) => {
+    const closed = table(loader(ALL, { hidden_fields: { slip: [path] } }))
+    expect(textsOf(closed)).toBeUndefined()
+    const never = { at: ['record_types', 'slip', 'fields', path], remove: true } as const
+    const key = { at: ['record_types', 'slip', 'key'], remove: true } as const
+    expect(textsOf(table(never, ...(path === 'slip_no' ? [key] : [])))).toBeUndefined()
   })
 })
 
@@ -147,6 +208,25 @@ describe('to whoever may not use it', () => {
     const view = viewOf(table(loader(slip, more)))
     expect(view.imports?.entries).toHaveLength(1)
     expect(view).toEqual(viewOf(table(loader(slip, more), NO_THEN)))
+  })
+
+  it('nothing of it is told, nor its options, where the first import is not told', () => {
+    const first = file('joints_file', 'joint', ['joint_no', 'size'], { NO: 'joint_no' })
+    const then = { import: 'slips', link: 'of_joint' }
+    const both = (...ops: FixtureOp[]): ViewDefinition =>
+      viewOf(
+        table(
+          first,
+          { at: ['imports', 'joints_file', 'then'], set: then },
+          file('plain', 'joint', ['joint_no'], { NO: 'joint_no' }),
+          { at: ['views', 'joints', 'imports'], set: ['joints_file', 'plain'] },
+          ...ops,
+        ),
+      )
+    expect(both().lists).toHaveProperty('grades')
+    const closed = loader(ALL, { hidden_fields: { joint: ['size'] } })
+    expect(both(closed).imports?.entries.map(({ id }) => id)).toEqual(['plain'])
+    expect(JSON.stringify(both(closed))).toBe(JSON.stringify(both(closed, NO_THEN)))
   })
 
   it('a column that is closed is as one that was never written', () => {
@@ -218,6 +298,11 @@ describe('the ready packages', () => {
     const at = ['roles', 'welding_engineer', 'records', 'qualification']
     const from = compileAccess(change(definition, { at, set: qualification }))
     expect(viewFor(WELDERS, 'welding_engineer', from)?.imports?.entries[0]?.then).toEqual(then)
+  })
+
+  it('the table of the certificates marks the texts an upload left, for whoever reads it', () => {
+    for (const role of ['project_manager', 'welding_engineer', 'qc_engineer', 'read_only'])
+      expect(viewFor('qualification_grid', role)?.texts, role).toBe(true)
   })
 
   it('no other table has a second import, and the certificates have no button of their own', () => {

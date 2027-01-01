@@ -21,11 +21,15 @@ export function marksOf(
   doubts: readonly Doubt[] = [],
 ): Marks {
   const told = doubts.filter(({ asks }) => asks.every(({ path }) => isShown(access, grant, path)))
-  // as an entry is told (view-imports.ts): one whose rows are found by what is closed is as one that is not there
+  const sees = (path: string): boolean => isShown(access, grant, path)
+  // as an entry is told (view-imports.ts): one whose rows are found by what is closed is as one that is not there; of a
+  // second import (view-then.ts) so is one whose link is closed. Nothing of the first type is told, so it is not asked.
   const isUploaded = [...access.compiled.tables.values()].some(
     ({ recordType, imports }) =>
-      recordType === grant.type &&
-      imports.entries.some(({ match }) => match.every((path) => isShown(access, grant, path))),
+      (recordType === grant.type && imports.entries.some(({ match }) => match.every(sees))) ||
+      imports.thens.some(
+        (then) => then?.type === grant.type && [then.link.path, ...then.entry.match].every(sees),
+      ),
   )
   return {
     ...(isUploaded ? { texts: true } : {}),

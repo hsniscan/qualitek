@@ -160,7 +160,7 @@ export interface ViewDefinition extends Marks {
  * who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 31
+export const ANSWER_FORM = 32
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
