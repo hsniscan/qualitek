@@ -255,6 +255,20 @@ export const forceDefinition = (
     ],
   ])
 
+/** The table no longer lists the column, as the tables of a project can be: whoever opens a record gets it all the same. */
+export async function withoutColumn(
+  db: ScratchDatabase,
+  place: Place,
+  { view, path }: { readonly view: string; readonly path: string },
+): Promise<void> {
+  const document = structuredClone((await documentsOf(db, place.projectId)).at(-1))
+  const views = document?.['views'] as Record<string, { columns: unknown[] }> | undefined
+  const table = views?.[view]
+  if (document === undefined || table === undefined) throw new Error(`no view ${view}`)
+  table.columns = table.columns.filter((column) => column !== path)
+  await forceDefinition(db, place, document)
+}
+
 /** Opens records and changes them, as the cells of a table do. */
 export interface Writer {
   readonly create: (type: string, values: object) => Promise<string>

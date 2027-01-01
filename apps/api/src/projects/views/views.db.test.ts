@@ -20,6 +20,7 @@ import {
   type Place,
 } from '../../test-support/people-db.ts'
 import { asOwner } from '../../test-support/projects.ts'
+import { withoutColumn } from '../../test-support/table-projects.ts'
 
 const TABLE = 'weld_log_grid'
 
@@ -221,8 +222,9 @@ describe('a table', () => {
     },
   )
 
-  it('has the date a certificate needs in a column of whoever opens one, and of nobody else', async () => {
+  it('has what a certificate needs in a column of whoever opens one, and of nobody else', async () => {
     const own = await placeWith()
+    await withoutColumn(harness().db, own, { view: 'qualification_grid', path: 'expiry_date' })
     const partyId = await newParty(own, 'main_contractor')
     const member = (role: string): Promise<Person> =>
       newMember(app, harness().db, own, { roleKeys: [role], partyId })
@@ -230,8 +232,9 @@ describe('a table', () => {
     const pathsFor = async (person: Person): Promise<readonly string[]> =>
       (await tableOf(person, 'qualification_grid', own)).columns.map(({ path }) => path)
     const [opens, reads] = [await pathsFor(engineer), await pathsFor(reader)]
-    expect(reads.slice(0, 2)).toEqual(['cert_no', 'welder'])
-    expect(opens).toEqual(reads.toSpliced(1, 0, 'cert_date'))
+    // the date of the certificate itself is everybody's: it may be missing, and is filled in there (231)
+    expect(reads.slice(0, 3)).toEqual(['cert_no', 'cert_date', 'welder'])
+    expect(opens).toEqual(reads.toSpliced(1, 0, 'expiry_date'))
   })
 
   it('does not let a person outside the project know that there is one', async () => {

@@ -9,7 +9,7 @@ import { tryResolve } from './resolve.ts'
 import type { RtArg } from './resolve.ts'
 import { err } from './state.ts'
 import type { FieldDef, State } from './state.ts'
-import { checkOpened, checkStandIn } from './uploads.ts'
+import { checkOpened, checkStandIn, checkThen } from './uploads.ts'
 import { checkValueTypes } from './value-types.ts'
 import { checkColumns, checkPlacesOnce } from './views.ts'
 
@@ -60,6 +60,7 @@ export function checkImports(v: State): void {
     }
     checkOpened(v, w, rt, im)
     checkStandIn(v, w, rt, im)
+    checkThen(v, w, iid, im)
     checkRoleList(v, `${w}.approval_roles`, get(im, 'approval_roles'))
     checkSubmitStep(v, w, get(im, 'submit_step'), rt)
   }

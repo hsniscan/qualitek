@@ -18,7 +18,7 @@ describe('the versions', () => {
     const packages = Object.entries(at('project', 'packages')) as [string, JsonObject][]
     expect(Object.fromEntries(packages.map(([id, p]) => [id, p['version']]))).toEqual({
       core: '1.2.1',
-      welding: '1.5.0',
+      welding: '1.6.0',
       piping: '1.10.0',
     })
   })
@@ -250,6 +250,7 @@ describe('the position is asked of a test, not of a weld (160, K9)', () => {
       )
     })
     expect(named.toSorted()).toEqual([
+      'imports.qualification_import',
       'option_lists.weld_positions',
       'record_types.qualification',
       'record_types.wpqt_request',

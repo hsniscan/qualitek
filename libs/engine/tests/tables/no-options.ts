@@ -20,7 +20,8 @@ export const NO_OPTIONS: Readonly<Record<string, string>> = {
   `,
   imports: `
     */approval_roles/* */columns/* */columns/{keys} */match/* */open/* */record_type
-    */stand_in/* */stand_in/{keys} */submit_step/step */submit_step/workflow {keys}
+    */stand_in/* */stand_in/{keys} */submit_step/step */submit_step/workflow */then/import
+    */then/link {keys}
   `,
   metrics: `
     */avg */count */count_distinct */formula */group_by/* */measure */ratio */ratio/den/count

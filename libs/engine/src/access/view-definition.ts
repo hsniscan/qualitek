@@ -27,7 +27,8 @@ import type { Access, Permit } from './types.ts'
 import type { CompiledTable, SavedFilter, TableColumn } from './view-compile.ts'
 import type { ListOption } from './view-columns.ts'
 import { offeredImports } from './view-imports.ts'
-import type { OfferedImports } from './view-imports.ts'
+import type { ImportEntry, OfferedImports } from './view-imports.ts'
+import type { OfferedThen, ThenEntry } from './view-then.ts'
 
 export interface ViewColumn {
   readonly path: string
@@ -83,10 +84,28 @@ export interface ViewCreate extends TableCreate {
 }
 
 /** What the page uploads a file with (decision 0034 §1). */
-export interface ViewImports extends Pick<OfferedImports, 'entries' | 'rights'> {
+export interface ViewImports extends Pick<OfferedImports, 'rights'> {
+  readonly entries: readonly (ImportEntry & { readonly then?: ViewThen })[]
   /** What the entries name and the table does not show, as its columns are; the options are in `lists` too. */
   readonly others: readonly ViewColumn[]
 }
+
+/**
+ * The import that reads the rows of the file again (decision 0034 §6). `isClosed`: the person sees the records it writes
+ * and may not upload them; `label`: what one of them is called.
+ */
+export type ViewThen =
+  | { readonly label: Label; readonly isClosed: true }
+  | {
+      readonly label: Label
+      readonly type: string
+      readonly entry: ThenEntry
+      /** The record of the row is written into it; it is no column a heading is put to. */
+      readonly link: ViewColumn
+      /** As those of a table are; the options are in its `lists`. */
+      readonly columns: readonly ViewColumn[]
+      readonly rights: OfferedImports['rights']
+    }
 
 export interface ViewDefinition extends Marks {
   readonly id: string
@@ -141,7 +160,7 @@ export interface ViewDefinition extends Marks {
  * who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 30
+export const ANSWER_FORM = 31
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -330,6 +349,21 @@ function withNeeded(
   return [...after(-1), ...columns.flatMap((column, at) => [column, ...after(at)])]
 }
 
+function shownThen(
+  { access, runs, uploads: models }: Person,
+  then: OfferedThen,
+): { readonly told: ViewThen; readonly columns: readonly ViewColumn[] } {
+  if ('isClosed' in then) return { told: then, columns: [] }
+  const { label, type, entry, link, rights, grant } = then
+  const writer = models === undefined ? null : writerOf(access, models, type)
+  const person: Person = { access, grant, runs, applied: NONE, writer }
+  const columns = shownColumns(person, then.columns)
+  const [held] = shownColumns(person, [link])
+  return held === undefined
+    ? { told: { label, isClosed: true }, columns: [] }
+    : { told: { label, type, entry, link: held, columns, rights }, columns }
+}
+
 const isOfUploads = (needs: readonly Needs[]): boolean =>
   needs.length > 0 && needs.every((need) => need === 'uploads')
 
@@ -362,8 +396,14 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     person,
     uploads?.columns.filter(({ path }) => !inTable.has(path)) ?? [],
   )
+  const seconds = new Map(
+    [...(uploads?.seconds ?? [])].map(([id, then]) => [id, shownThen(person, then)] as const),
+  )
+  const further = [...seconds.values()].flatMap((second) => second.columns)
   // in the order of what the person sees: that of all columns would tell of a hidden one before them
-  const lists = new Set([...columns, ...kept, ...besides].flatMap(({ list }) => list ?? []))
+  const lists = new Set(
+    [...columns, ...kept, ...besides, ...further].flatMap(({ list }) => list ?? []),
+  )
   const saved = table.saved.filter((one) => isOffered(person, one))
   const waits = waitsOf(person, table)
   const tellsTargets = waits === 'rules' || waits === 'standing'
@@ -393,7 +433,13 @@ function definitionOf(person: Person, table: CompiledTable): ViewDefinition {
     ...(person.designs === true ? { design: true } : {}),
     ...(newRow === null ? {} : { create: { label: table.recordLabel, ...newRow.create } }),
     ...marksOf(person.access, person.grant, person.doubts),
-    imports: uploads && { entries: uploads.entries, rights: uploads.rights, others: besides },
+    imports: uploads && {
+      entries: uploads.entries.map((entry) => {
+        const then = seconds.get(entry.id)?.told
+        return then === undefined ? entry : { ...entry, then }
+      }),
+      ...{ rights: uploads.rights, others: besides },
+    },
   }
 }
 

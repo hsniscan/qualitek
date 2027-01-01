@@ -417,15 +417,18 @@ export function tableOf(ctx: Context, id: string, view: JsonValue): Made | null 
     .flatMap((path) => made({ path, summary: null }))
   const known = new Set([...columns, ...others].map(({ path }) => path))
   const needed = withNumber(ctx, type, neededFields(ctx, type, columns))
-  const imports = compileImports(ctx.definition, type, view, (paths) =>
-    withNumber(
-      ctx,
-      type,
-      paths.flatMap((path) => made({ path, summary: null })),
-    ),
-  )
+  const imports = compileImports(ctx.definition, type, view, (paths, of) => {
+    const isFrozen = (path: string): boolean => of === type && frozen.includes(path)
+    const found = paths.flatMap(
+      (path) => columnOf(ctx, of, { path, summary: null }, isFrozen(path)) ?? [],
+    )
+    return withNumber(ctx, of, found)
+  })
+  const further = imports.thens.flatMap((then) => then?.columns ?? [])
   const lists = new Set(
-    [...columns, ...others, ...needed, ...imports.columns].flatMap(({ list }) => list ?? []),
+    [...columns, ...others, ...needed, ...imports.columns, ...further].flatMap(
+      ({ list }) => list ?? [],
+    ),
   )
   const where = get(view, 'where')
   const edit = get(view, 'edit')

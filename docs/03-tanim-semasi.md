@@ -920,6 +920,7 @@ Ctrl+D yalnızca bir örnektir; ilke, Excel’de alışılmış her veri girişi
 | `columns` | Başlık sözlüğü: dosyadaki başlık ve yazıldığı alan. Görünümün sütunları burada olmasa da hedeftir |
 | `open` | Programda olmayan numarası tek onayla kayıt olarak açılabilen bağlar. Listede olmayan bağın satırı yine yazılır, numara hücrede metin kalır |
 | `stand_in` | Dosyada sütunu olmayan bağın yerine hangi bağın numarası geçer: isometric yoksa hat numarası |
+| `then` | Aynı satırları ikinci kez okuyan giriş ve onun yazdığı kaydı satırın kaydına bağlayan alan: welder listesindeki sertifika |
 | `approval_roles` | Artık okunmaz (karar 0034 §6). Eski projelerin ve şablonların tanımı geçerli kalsın diye şemada durur, pakette yazılmaz |
 
 `open` ve `stand_in` denetimleri:
@@ -927,6 +928,13 @@ Ctrl+D yalnızca bir örnektir; ilke, Excel’de alışılmış her veri girişi
 - `open` öğesi türün kendi bağıdır (`open_not_link`), girişte bir sütuna eşlenmiştir (`open_not_mapped`; `welders[0]` sütunu `welders` için yeter) ve türün kendisini göstermez (`open_itself`).
 - Açılan kayıt, bağlı olduğu kayıttan sonra açılır; açılan türler birbirine halka halinde bağlıysa sıra kurulamaz (`open_cycle`). Türün kendine olan bağı sırayı bozmaz.
 - `stand_in` içinde ikisi de türün bağıdır (`stand_in_not_link`) ve birbirinden farklıdır (`stand_in_itself`). Yeri tutulan, numaranın parçasıdır (`stand_in_not_in_key`) ve `open` içindedir (`stand_in_not_opened`). İki türün numarası da tek metin alanıdır (`stand_in_number`): biri ötekinin yerine ancak öyle yazılabilir.
+
+**`then`.** Bir listenin satırında başka bir türün kaydı da varsa yazılır: `"then": { "import": "qualification_import", "link": "welder" }`. Dosyanın satırları o girişle bir kez daha okunur; ikinci kaydın `link` bağı, aynı satırın ilk kaydıdır ve dosyadan okunmaz. Denetimleri:
+
+- `import` var olan bir giriştir (`then_unknown`) ve başka bir türü yazar (`then_itself`).
+- İki giriş de `upsert`tir (`then_mode`). İkincisi `then`, `open`, `stand_in` ve `submit_step` taşımaz: zincir tek halkadır (`then_more`).
+- `link`, ikinci türün kendi, tek değerli bağıdır ve ilk türe gider (`then_link`). İkinci türün numarasının parçası değildir (`then_link_in_key`) ve ikinci girişin hiçbir sütunu ona gitmez (`then_link_mapped`): bağın tek kaynağı satırın kendisidir.
+- İkinci girişin modülü ilkininkinin `requires` listesindedir. Bir tablonun `imports` listesine yazılması gerekmez; yazılmazsa o tabloda yükleme düğmesi çıkmaz.
 
 Yüklemenin adımları karar 0034'tedir. İlk tasarımı şuydu: yükle, analiz et, sonucu göster, onayla yaz. Analiz satırları yeni, değişen, değişmeyen ve sorunlu diye ayırır; sorunlu satırlar nedeniyle birlikte ayrı bir Excel olarak geri verilir. Yükleme kaydı dosyayı, yükleyeni, onaylayanı ve satır sayılarını tutar; yükleme bütün olarak geri alınabilir (WL-5, SI-7).
 

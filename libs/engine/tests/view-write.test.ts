@@ -130,7 +130,7 @@ it('what a cell can say goes with the form of the answer: another name here is o
   const whole = jointsOf(change(ENTRY, writerWith({ records })))
   const said = new Set(Object.values(writes(whole)).flatMap((one) => Object.keys(one)))
   expect({ form: ANSWER_FORM, said: [...said].toSorted() }).toEqual({
-    form: 30,
+    form: 31,
     said: [
       ...['decimals', 'field', 'happened', 'item', 'key', 'link', 'many', 'max', 'min', 'only'],
       ...['opens', 'owner', 'pattern', 'required', 'shares', 'slot', 'through', 'within'],

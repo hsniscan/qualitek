@@ -134,9 +134,31 @@ describe('the headings of the weld log', () => {
     })
   })
 
-  it('of a certificate there are none yet: it comes with its welder (228)', () => {
+  it('of a certificate come with its welder, and no table has a button for them (228)', () => {
+    expect(imports['welder_import']?.['then']).toEqual({
+      ...{ import: 'qualification_import', link: 'welder' },
+    })
+    expect(imports['qualification_import']).toMatchObject({
+      ...{ record_type: 'qualification', mode: 'upsert', match: ['cert_no'] },
+    })
+    // 'NO', 'DATE' and 'STATUS' alone say nothing of a certificate in a list of welders
+    expect(imports['qualification_import']?.['columns']).toEqual({
+      ...called('cert_no', 'CERTIFICATE NO', 'CERTIFICATE NO.', 'CERTIFICATE NUMBER'),
+      ...called('cert_no', 'CERT NO', 'CERT NO.', 'CERT. NO', 'CERT. NO.'),
+      ...called('expiry_date', 'EXPIRY DATE', 'EXPIRATION DATE', 'VALID UNTIL'),
+      ...called('expiry_date', 'CERTIFICATE EXPIRY DATE'),
+      ...called('cert_date', 'CERTIFICATE DATE', 'CERT DATE', 'CERT. DATE'),
+      ...called('processes', 'PROCESS', 'PROCESSES', 'WELDING PROCESS'),
+      STANDARD: 'standard',
+      ...called('material_groups', 'MATERIAL GROUP', 'MATERIAL GROUPS'),
+      ...called('positions', 'POSITION', 'POSITIONS', 'WELDING POSITION'),
+      ...{ 'THICKNESS MIN (MM)': 'thickness_min_mm', 'THICKNESS MAX (MM)': 'thickness_max_mm' },
+      ...{ 'DIAMETER MIN (IN)': 'dia_min_inch', 'DIAMETER MAX (IN)': 'dia_max_inch' },
+    })
+    for (const [id, view] of Object.entries(at('views') as Record<string, JsonObject>))
+      expect(view['imports'] ?? [], id).not.toContain('qualification_import')
     for (const [id, one] of Object.entries(imports))
-      expect(one['record_type'], id).not.toBe('qualification')
+      if (id !== 'welder_import') expect(one, id).not.toHaveProperty('then')
   })
 
   it('no import of the packages waits for an approval of the whole file', () => {
@@ -284,6 +306,21 @@ describe('what is asked of the values', () => {
       {
         label: { tr: 'Yüklenen retler', en: 'Uploaded rejects' },
         where: { any: items.map((item) => ({ field: `${item}.result`, is: 'rej' })) },
+      },
+    ])
+  })
+
+  it('a certificate may come without its process and its date, and a ready filter lists those (231)', () => {
+    const fields = at('record_types', 'qualification', 'fields') as Record<string, JsonObject>
+    const required = Object.keys(fields).filter((name) => fields[name]?.['required'] === true)
+    expect(required).toEqual(['cert_no', 'welder', 'expiry_date'])
+    const view = at('views', 'qualification_grid')
+    // where the date is filled in: nothing else puts it in the table any more
+    expect(view['columns']).toContain('cert_date')
+    expect(view['saved_filters']).toEqual([
+      {
+        label: { tr: 'Eksik bilgi', en: 'Missing information' },
+        where: { any: ['processes', 'cert_date'].map((name) => ({ field: name, is: null })) },
       },
     ])
   })

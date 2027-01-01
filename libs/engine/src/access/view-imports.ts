@@ -11,6 +11,8 @@ import type { Access } from './types.ts'
 import type { TableColumn } from './view-compile.ts'
 import { compileOpens, opensOfEntry } from './view-opens.ts'
 import type { CompiledOpens, EntryOpens } from './view-opens.ts'
+import { compileThen, headingsOf, offeredThen } from './view-then.ts'
+import type { CompiledThen, OfferedThen, Resolve } from './view-then.ts'
 import type { CompiledRecords } from '../records/model/types.ts'
 
 const MODES = ['insert', 'update', 'upsert'] as const
@@ -48,23 +50,22 @@ export interface CompiledImports {
   readonly entries: readonly CompiledEntry[]
   /** Every field the entries name, each once; those of the table too. */
   readonly columns: readonly TableColumn[]
+  /** For each entry the import that reads the same rows again. */
+  readonly thens: readonly (CompiledThen | undefined)[]
 }
 
-/** `resolve`: the columns of these paths, without those that are not there. */
 export function compileImports(
   definition: JsonObject,
   type: string,
   view: JsonValue,
-  resolve: (paths: readonly string[]) => readonly TableColumn[],
+  resolve: Resolve,
 ): CompiledImports {
   const named = strings(get(view, 'imports')).flatMap((id) => {
     const def = get(get(definition, 'imports'), id)
     const mode = MODES.find((one) => one === get(def, 'mode'))
     // a path of another type would name another field
     if (def === undefined || mode === undefined || get(def, 'record_type') !== type) return []
-    const headings = entries(get(def, 'columns')).flatMap(([heading, path]) =>
-      isString(path) ? [[heading, path] as const] : [],
-    )
+    const headings = headingsOf(def)
     const standIn = entries(get(def, 'stand_in')).flatMap(([holder, by]) =>
       isString(by) ? [[holder, by] as const] : [],
     )
@@ -74,7 +75,7 @@ export function compileImports(
     ...[...match, ...headings.map(([, p]) => p)],
     ...standIn.flat(),
   ])
-  const columns = resolve([...new Set(paths)])
+  const columns = resolve([...new Set(paths)], type)
   const counted = new Set(columns.filter((one) => one.type === 'sequence').map(({ path }) => path))
   const links = new Set(columns.filter((one) => one.type === 'link').map(({ path }) => path))
   return {
@@ -89,11 +90,14 @@ export function compileImports(
       ...(standIn.length === 0 ? {} : { standIn: Object.fromEntries(standIn) }),
     })),
     columns,
+    thens: named.map(({ def }) => compileThen(definition, def, resolve)),
   }
 }
 
 export interface OfferedImports {
   readonly entries: readonly ImportEntry[]
+  /** By the id of the entry whose rows are read again; only of those the person is told of. */
+  readonly seconds: ReadonlyMap<string, OfferedThen>
   /** By importingAccess: `import` together with this one in one permit. */
   readonly rights: { readonly canCreate: boolean; readonly canUpdate: boolean }
   /** What the entries that are offered name and the person sees. */
@@ -116,7 +120,7 @@ const standInFor = (
 export function offeredImports(
   { access, models }: { readonly access: Access; readonly models: CompiledRecords },
   type: string,
-  { entries: all, columns }: CompiledImports,
+  { entries: all, columns, thens }: CompiledImports,
   isShown: (column: TableColumn) => boolean,
 ): OfferedImports | null {
   if (all.length === 0 || access.record(type, 'import') === null) return null
@@ -134,10 +138,17 @@ export function offeredImports(
       }
     })
   if (told.length === 0) return null
+  const ids = new Set(told.map(({ id }) => id))
+  const seconds = all.flatMap(({ id }, i) => {
+    const then = thens[i]
+    const second = then && ids.has(id) ? offeredThen({ access, models }, type, then) : undefined
+    return second === undefined ? [] : [[id, second] as const]
+  })
   // in the order of these entries: that of all would tell of one that is left out
   const used = new Set(told.flatMap((entry) => [...entry.match, ...Object.values(entry.columns)]))
   return {
     entries: told,
+    seconds: new Map(seconds),
     rights: {
       canCreate: own.record(type, 'create') !== null,
       canUpdate: own.record(type, 'update') !== null,

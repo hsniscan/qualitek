@@ -224,7 +224,6 @@ describe('the other tables', () => {
 
   it.each(Object.keys(TYPED))('of the qualifications: what %s types into', (role) => {
     const table = tableOf('qualification_grid', role)
-    // whoever types into it also opens a certificate, and its date is needed
     const cells = ['project_manager', 'welding_engineer'].includes(role) ? QUALIFICATION : []
     const typed = table?.columns.flatMap(({ path, write }) => (write === undefined ? [] : [path]))
     expect(typed ?? []).toEqual(cells)
@@ -236,10 +235,11 @@ describe('the other tables', () => {
   })
 
   it('ask in a column for what a new record needs, and only where one cell can', () => {
+    // a certificate may come without its date, which is filled in here later (231)
     const date = tableOf('qualification_grid', 'welding_engineer')?.columns[1]
     expect([date?.path, date?.write]).toEqual([
       'cert_date',
-      { field: 'cert_date', required: true, happened: true },
+      { field: 'cert_date', required: false, happened: true },
     ])
     // a request needs its welds, a report the result of each: both are said in the form of İş 7
     const both = ['project_manager', 'qc_engineer']

@@ -12,6 +12,7 @@ LABEL = {"tr": "x", "en": "x"}
 NDT = "record_types.weld.field_groups.ndt.fields"
 OPEN = "imports.weld_log_import.open"
 STAND_IN = "imports.weld_log_import.stand_in"
+THEN = "imports.welder_import.then"
 
 
 def ndt(d):
@@ -143,6 +144,70 @@ def q23_stand_in_itself(d):
     return "the isometric stands in for itself"
 
 
+def then(d, **more):
+    d["imports"]["welder_import"]["then"] = {"import": "qualification_import", "link": "welder", **more}
+
+
+def second(d):
+    return d["imports"]["qualification_import"]
+
+
+def q24_then_unknown(d):
+    then(d, **{"import": "ghost_import"})
+    return "the rows are read again by an import that is not there"
+
+
+def q25_then_itself(d):
+    then(d, **{"import": "welder_status_update"})
+    return "the rows are read again for records of the same type"
+
+
+def q26_then_link(d):
+    then(d, link="wpqt_request")
+    return "the link of a certificate that leads to a test request stands for its welder"
+
+
+def q27_then_link_many(d):
+    d["record_types"]["qualification"]["fields"]["welder"]["many"] = True
+    return "a certificate has several welders"
+
+
+def q28_then_link_in_key(d):
+    d["record_types"]["qualification"]["key"].append("welder")
+    return "the welder is a part of the number of a certificate"
+
+
+def q29_then_mode_first(d):
+    d["imports"]["welder_import"]["mode"] = "update"
+    return "the first import adds no record"
+
+
+def q30_then_mode_second(d):
+    second(d)["mode"] = "insert"
+    return "the second import finds no record"
+
+
+def q31_then_more(d):
+    second(d)["open"] = ["wpqt_request"]
+    second(d)["columns"]["REQUEST NO"] = "wpqt_request"
+    return "the second import opens records besides"
+
+
+def q32_then_chain(d):
+    second(d)["then"] = {"import": "weld_log_import", "link": "wps"}
+    return "the rows are read a third time"
+
+
+def q33_then_link_mapped(d):
+    second(d)["columns"]["WELDER NO"] = "welder"
+    return "the welder of a certificate has two sources"
+
+
+def q34_then_without_link(d):
+    del d["imports"]["welder_import"]["then"]["link"]
+    return "nobody says which link holds the two together"
+
+
 def ok_uploads(d):  # positive: a link to its own type and one to another type leave the order as it is
     line = d["record_types"]["line"]["fields"]
     line["runs_on_from"] = {"type": "link", "to": "line", "label": LABEL}
@@ -199,4 +264,15 @@ UPLOAD_EXPECT: dict[Callable, str] = {
     q21_stand_in_not_opened: f"{STAND_IN}: 'iso' is not in 'open'",
     q22_stand_in_number: f"{STAND_IN}: the number of 'spool' ('spool') is not one text field",
     q23_stand_in_itself: f"{STAND_IN}: 'iso' cannot stand in for itself",
+    q24_then_unknown: f"{THEN}: unknown import 'ghost_import'",
+    q25_then_itself: f"{THEN}: 'welder_status_update' is for records of 'welder' too",
+    q26_then_link: f"{THEN}: 'wpqt_request' is not a link of 'qualification' to one 'welder'",
+    q27_then_link_many: f"{THEN}: 'welder' is not a link of 'qualification' to one 'welder'",
+    q28_then_link_in_key: f"{THEN}: 'welder' is in the key of 'qualification'",
+    q29_then_mode_first: f"{THEN}: 'welder_import' is not an upsert",
+    q30_then_mode_second: f"{THEN}: 'qualification_import' is not an upsert",
+    q31_then_more: f"{THEN}: 'qualification_import' has 'open'",
+    q32_then_chain: f"{THEN}: 'qualification_import' has 'then'",
+    q33_then_link_mapped: f"{THEN}: 'welder' is mapped from a column of 'qualification_import' too",
+    q34_then_without_link: "imports/welder_import/then: 'link' is a required property",
 }

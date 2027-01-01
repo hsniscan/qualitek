@@ -230,6 +230,31 @@ const createSchema = z.object({
   byRule: z.optional(z.array(z.string())),
 })
 
+/** Records of another type that the rows of a file write as well, each linked to that of its row (view-then.ts). */
+const thenSchema = z.union([
+  /** The person sees them and may not upload them. */
+  z.object({ label: labelSchema, isClosed: z.literal(true) }),
+  z.object({
+    /** What one of them is called. */
+    label: labelSchema,
+    type: z.string(),
+    entry: z.object({
+      id: z.string(),
+      label: labelSchema,
+      mode: z.literal('upsert'),
+      match: z.array(z.string()),
+      columns: z.record(z.string(), z.string()),
+      submits: z.literal(false),
+      isNumbered: z.boolean(),
+    }),
+    /** The record of the row is written into it; no heading is put to it. */
+    link: columnSchema,
+    /** Their options are in `lists` of the table. */
+    columns: z.array(columnSchema),
+    rights: z.object({ canCreate: z.boolean(), canUpdate: z.boolean() }),
+  }),
+])
+
 /** What a file is uploaded with (decision 0034, section 1). */
 const importsSchema = z.object({
   /** In the order of the view. */
@@ -273,6 +298,8 @@ const importsSchema = z.object({
           ),
         }),
       ),
+      /** The import that reads the same rows again; left out: there is none, or the person is told of none. */
+      then: z.optional(thenSchema),
     }),
   ),
   /** `import` together with this one in one permit. */

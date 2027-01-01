@@ -34,6 +34,7 @@ import {
   documentsOf,
   forceDefinition,
   readyPlace,
+  withoutColumn,
 } from '../../test-support/table-projects.ts'
 import { untilWaiting } from '../../test-support/waiting.ts'
 
@@ -174,20 +175,28 @@ describe('the arrangement of a table', () => {
   })
 
   it('keeps the column a new record needs, for as long as the person opens one', async () => {
-    const partyId = await newParty(place, 'main_contractor')
+    const own = await readyPlace(app)
+    await withoutColumn(harness().db, own, { view: 'qualification_grid', path: 'expiry_date' })
+    const partyId = await newParty(own, 'main_contractor')
     const roleKeys = ['welding_engineer']
-    const person = await newMember(app, harness().db, place, { roleKeys, partyId })
-    const [grid, own] = ['qualification_grid', { hidden: ['cert_date'], order: ['cert_date'] }]
-    expect(await save(person, own, grid)).toEqual(SAVED)
-    expect((await tableOf(person, grid)).arrangement).toEqual({ ...NONE, ...own })
+    const person = await newMember(app, harness().db, own, { roleKeys, partyId })
+    const kept = { hidden: ['expiry_date'], order: ['expiry_date'] }
+    const table = (): Promise<TableView> =>
+      dataOf(person.page.view(own.projectId, 'qualification_grid'))
+    const saved = await person.page.saveArrangement(own.projectId, 'qualification_grid', {
+      person: person.user.id,
+      arrangement: { ...OWN, ...kept },
+    })
+    expect(saved).toEqual(SAVED)
+    expect((await table()).arrangement).toEqual({ ...NONE, ...kept })
     await dataOf(
-      place.page.updateMember(place.projectId, {
-        ...{ memberId: await memberIdOf(place, person.user), roleKeys: ['qc_engineer'] },
+      own.page.updateMember(own.projectId, {
+        ...{ memberId: await memberIdOf(own, person.user), roleKeys: ['qc_engineer'] },
         ...{ partyId, expectActive: true },
       }),
     )
-    const { columns, arrangement } = await tableOf(person, grid)
-    expect(columns.map(({ path }) => path)).not.toContain('cert_date')
+    const { columns, arrangement } = await table()
+    expect(columns.map(({ path }) => path)).not.toContain('expiry_date')
     expect(arrangement).toEqual(NONE)
   })
 })

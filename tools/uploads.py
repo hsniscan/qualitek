@@ -1,9 +1,10 @@
-"""What uploading an Excel file asks of the definition (decision 0034 §4, §5, §7).
+"""What uploading an Excel file asks of the definition (decision 0034 §4 to §7).
 
 'importable' of a rollup: its value can also be uploaded, so it is one value of the linked record that comes last, of a
 kind that a cell of a file can hold, and somebody may upload it. 'replace_by' of a field: who changes a value that is
 there. 'open' of an import: the links whose unknown numbers are opened as records, which the links between those records
 put in an order. 'stand_in' of an import: the link whose number is used for one of the key that the file does not have.
+'then' of an import: the import that reads the same rows again for records linked to those of the first.
 """
 from __future__ import annotations
 
@@ -89,3 +90,39 @@ def check_stand_in(v, w: str, rt: str, im: dict) -> None:
             key = v.d["record_types"].get(to, {}).get("key", [])
             if to in v.rts and (len(key) != 1 or v.rts[to]["fields"].get(key[0], {}).get("type") != "text"):
                 v.err(at, f"the number of '{to}' ('{name}') is not one text field")
+
+
+# what an import that only follows another cannot have: the chain has one link
+NOT_IN_SECOND = ("then", "open", "stand_in", "submit_step")
+
+
+def check_then(v, w: str, iid: str, im: dict) -> None:
+    if "then" not in im:
+        return
+    at = f"{w}.then"
+    named, link = im["then"].get("import"), im["then"].get("link")
+    second = v.d["imports"].get(named)
+    if second is None:
+        v.err(at, f"unknown import '{named}'")
+        return
+    v.note(at, ("imp", named))
+    rt, to = im.get("record_type"), second.get("record_type")
+    if to not in v.rts:
+        return  # said of the second import itself
+    if to == rt:
+        v.err(at, f"'{named}' is for records of '{rt}' too")
+        return
+    for one, entry in ((iid, im), (named, second)):
+        if entry.get("mode") != "upsert":
+            v.err(at, f"'{one}' is not an upsert")
+    for word in NOT_IN_SECOND:
+        if word in second:
+            v.err(at, f"'{named}' has '{word}'")
+    if link_target(v, to, link) != rt or v.rts[to]["fields"][link].get("many"):
+        v.err(at, f"'{link}' is not a link of '{to}' to one '{rt}'")
+        return
+    v.note(at, ("field", to, link))
+    if link in v.d["record_types"][to].get("key", []):
+        v.err(at, f"'{link}' is in the key of '{to}'")
+    if link in {path.split("[")[0] for path in second.get("columns", {}).values()}:
+        v.err(at, f"'{link}' is mapped from a column of '{named}' too")
