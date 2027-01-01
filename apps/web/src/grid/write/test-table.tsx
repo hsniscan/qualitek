@@ -165,7 +165,8 @@ export interface WoodsOptions extends OpenOptions {
   /** True: no rows can be read. */
   readonly isDown?: () => boolean
   /** Whom texts mean, and what the lists of cells show. */
-  readonly names?: Pick<WriteClient, 'resolve' | 'options'>
+  readonly names?: Pick<WriteClient, 'resolve' | 'options'> &
+    Partial<Pick<WriteClient, 'judgeDoubt'>>
   /** What a change makes of the values of a row. */
   readonly applied?: (changes: object, before: GridRow['values']) => GridRow['values']
   /** What a rule makes of a record that is opened, by what was asked for and the defaults. */
