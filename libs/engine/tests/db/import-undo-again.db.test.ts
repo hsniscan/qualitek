@@ -1,12 +1,20 @@
 // Undoing an upload after another one that wrote on the same records was undone as a whole (decision 0034 §2, item 4, of
 // 1 January 2027): what that one wrote and what took it back is nobody's work. Whatever was done by hand still is.
 import { randomUUID } from 'node:crypto'
+import { placeNames } from '@qualitek/definition'
 import type { JsonObject } from '@qualitek/definition'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { checkUndoRun, openRun, undoOperation, undoRun, writeChunk } from '../../src/index.ts'
+import {
+  bindTexts,
+  checkUndoRun,
+  openRun,
+  undoOperation,
+  undoRun,
+  writeChunk,
+} from '../../src/index.ts'
 import type { ImportRow, PartUndone } from '../../src/index.ts'
 import { f } from '../records/made-up.ts'
-import { FILLED_DEFINITION } from '../records/filled-types.ts'
+import { FILLED_DEFINITION, RULE } from '../records/filled-types.ts'
 import { change, role } from '../support.ts'
 import { filledProject } from './filled-world.ts'
 import {
@@ -18,7 +26,8 @@ import {
   uploadsOf,
 } from './import-world.ts'
 import type { Uploads } from './import-world.ts'
-import { opening, openWriteDatabase, restored } from './write-world.ts'
+import { recordOf } from './write-checks.ts'
+import { opening, openWriteDatabase, restored, row, undoing } from './write-world.ts'
 import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
 
 const every = ['read', 'create', 'update', 'delete', 'import']
@@ -33,6 +42,49 @@ const stayedIn = (undone: readonly PartUndone[]): readonly string[] =>
         )
       : [one.outcome],
   )
+
+/** Links the text on these records at once, as the list of texts does, and gives the operation. */
+async function bind(
+  db: WriteDatabase,
+  at: WriteProject,
+  who: Writer,
+  asked: {
+    type?: string
+    path?: string
+    name?: Record<string, string>
+    to: string
+    ids: readonly string[]
+  },
+): Promise<string> {
+  const { type = 'crate', path = 'inside', name, to, ids } = asked
+  const versioned = async (id: string): Promise<{ id: string; version: number }> => ({
+    ...{ id, version: (await recordOf(db.owner, id)).version },
+  })
+  const items = await Promise.all(ids.map(versioned))
+  const target = await versioned(to)
+  const bound = await db.write(at, who, (tx, writer) =>
+    bindTexts(tx, writer, {
+      ...{ type, path, text: 'P-1', party: null, requestId: randomUUID(), person: who.userId },
+      ...{ target, items, ...(name === undefined ? {} : { name }) },
+    }),
+  )
+  if (bound.outcome !== 'bound' || bound.written !== ids.length || bound.operationId === null)
+    throw new Error(JSON.stringify(bound))
+  return bound.operationId
+}
+/** An ordinary undoing, of which nothing stays unless it is said; gives its operation. */
+async function revert(
+  db: WriteDatabase,
+  at: WriteProject,
+  who: Writer,
+  operation: string,
+  stays = 0,
+): Promise<string> {
+  const undid = await db.write(at, who, undoing(operation))
+  if (undid.outcome !== 'reverted' || undid.skipped.length !== stays || undid.operationId === null)
+    throw new Error(JSON.stringify(undid))
+  return undid.operationId
+}
 
 describe('an upload', () => {
   let db: WriteDatabase
@@ -293,14 +345,147 @@ describe('an upload', () => {
     await undone(other)
     expect(await live()).toEqual([])
   })
+
+  describe('whose texts were linked at once (decision 226)', () => {
+    const TEXT = { texts: { inside: 'P-1' } }
+    let line: ImportRow
+    beforeEach(async () => {
+      line = fresh(1, {})
+      await upload([line])
+    })
+    const binds = (ids: readonly string[], who = boss): Promise<string> =>
+      bind(db, at, who, { to: line.id, ids })
+    const keys = async (): Promise<readonly unknown[]> =>
+      (await live()).map((data) => data['crate_no'])
+
+    it('takes back what it opened and what it changed once that is undone', async () => {
+      const old = fresh(2, { words: '0' })
+      await upload([old])
+      const before = await live()
+      const weld = { ...fresh(3, {}), ...TEXT }
+      const first = await upload([weld, { ...(await changing(old.id, { words: '1' })), ...TEXT }])
+      await revert(db, at, boss, await binds([weld.id, old.id]))
+      expect((await live())[2]).toMatchObject({ $text: { inside: 'P-1' } })
+      await undone(first)
+      expect(await live()).toEqual(before)
+    })
+
+    it('leaves them while they are linked, also when they were linked again', async () => {
+      const [a, b] = [
+        { ...fresh(2, {}), ...TEXT },
+        { ...fresh(3, {}), ...TEXT },
+      ]
+      const [first, second] = [await upload([a]), await upload([b])]
+      await binds([a.id])
+      await undone(first, ['changed'])
+      // the undoing of it is undone: they are linked as before
+      await revert(db, at, boss, await revert(db, at, boss, await binds([b.id])))
+      await undone(second, ['changed'])
+      expect(await keys()).toEqual(['C-1', 'C-2', 'C-3'])
+    })
+
+    it('goes once linking them again is undone as well', async () => {
+      const weld = { ...fresh(2, {}), ...TEXT }
+      const first = await upload([weld])
+      let last = await binds([weld.id])
+      for (let i = 0; i < 3; i += 1) last = await revert(db, at, boss, last)
+      await undone(first)
+      expect(await keys()).toEqual(['C-1'])
+    })
+
+    it('leaves one that linking them again has passed over: the whole of it stands', async () => {
+      const [a, b] = [
+        { ...fresh(2, {}), ...TEXT },
+        { ...fresh(3, {}), ...TEXT },
+      ]
+      const first = await upload([a, b])
+      const back = await revert(db, at, boss, await binds([a.id, b.id]))
+      // another upload links the one, so that only the other one is linked again, and is undone
+      const second = await upload([await changing(b.id, { inside: { id: line.id } })])
+      await revert(db, at, boss, back, 1)
+      await undone(second)
+      await undone(first, ['changed', 'changed'])
+    })
+
+    it('leaves one the undoing could not take it back from', async () => {
+      const [a, b] = [
+        { ...fresh(2, {}), ...TEXT },
+        { ...fresh(3, {}), ...TEXT },
+      ]
+      const first = await upload([a, b])
+      const bound = await binds([a.id, b.id])
+      const second = await upload([await changing(b.id, { inside: { id: a.id } })])
+      await revert(db, at, boss, bound, 1)
+      await undone(second)
+      // the link of the linking stands there again, and nobody has written by hand
+      await undone(first, ['changed'])
+      expect(await keys()).toEqual(['C-1', 'C-3'])
+    })
+
+    it.each(['before', 'between', 'after'])(
+      'leaves what was done by hand %s it, also when it was put back',
+      async (when) => {
+        const weld = { ...fresh(2, {}), ...TEXT }
+        const first = await upload([weld])
+        const byHand = async (): Promise<void> => {
+          for (const note of ['x', null]) await up.edit(boss, weld.id, { note })
+        }
+        if (when === 'before') await byHand()
+        const bound = await binds([weld.id])
+        if (when === 'between') await byHand()
+        await revert(db, at, boss, bound)
+        if (when === 'after') await byHand()
+        await undone(first, ['changed'])
+      },
+    )
+
+    it('leaves them after any other change of many records, and after a link by hand', async () => {
+      const [a, b] = [
+        { ...fresh(2, {}), ...TEXT },
+        { ...fresh(3, {}), ...TEXT },
+      ]
+      const [first, second] = [await upload([a]), await upload([b])]
+      const rows = [a.id, line.id].map((id) => ({
+        ...{ op: 'update', type: 'crate', id, version: 1, changes: { note: 'x' } },
+      })) as Parameters<typeof opening>[0]
+      const many = await db.write(at, boss, opening(rows))
+      const edit = await up.edit(boss, b.id, { inside: { id: line.id } })
+      for (const one of [many, edit])
+        await revert(db, at, boss, one.outcome === 'written' ? (one.operationId ?? '') : '')
+      const { rows: kinds } = await db.owner.query<{ kind: string }>(
+        `select kind from operation where project_id = $1 and kind in ('edit', 'bulk_edit') order by kind`,
+        [at.projectId],
+      )
+      expect(kinds.map(({ kind }) => kind)).toEqual(['bulk_edit', 'edit'])
+      await undone(first, ['changed'])
+      await undone(second, ['changed'])
+    })
+
+    it('of who may not delete goes after their own, and not after that of somebody else', async () => {
+      const filler = await db.person(at, ['filler'])
+      const [mine, touched] = [
+        { ...fresh(2, {}), ...TEXT },
+        { ...fresh(3, {}), ...TEXT },
+      ]
+      const [own, other] = [await upload([mine], filler), await upload([touched], filler)]
+      await revert(db, at, filler, await binds([mine.id], filler))
+      expect(await counted(own, filler)).toBe(0)
+      expect(stayedIn(await up.undoAll(filler, own))).toEqual([])
+      await revert(db, at, boss, await binds([touched.id]))
+      expect(await counted(other, filler)).toBe('no')
+      expect(stayedIn(await up.undoAll(filler, other))).toEqual(['forbidden'])
+      await undone(other)
+      expect(await keys()).toEqual(['C-1'])
+    })
+  })
 })
 
 describe('a slot of a link', () => {
   it('stays empty once somebody has emptied it, and the one beside it goes back', async () => {
-    const slots = { to: 'crate', many: true, slots: true, max: 2 }
+    const slotted = f('link', { to: 'crate', many: true, slots: true, max: 2 }) as JsonObject
     const db = await openWriteDatabase(
       change(IMPORT_DEFINITION, {
-        ...{ at: ['record_types', 'crate', 'fields', 'pair'], set: f('link', slots) },
+        ...{ at: ['record_types', 'crate', 'fields', 'pair'], set: slotted },
       }),
     )
     try {
@@ -327,6 +512,17 @@ describe('a slot of a link', () => {
         [weld.id],
       )
       expect(rows).toEqual([{ position: 1, to: a.id }])
+
+      // a text in the second place, linked at once and taken back (decision 226)
+      const two = { ...fresh(4, { pair: { set: [{ slot: 0, id: a.id }] } }) }
+      const red = await send([{ ...two, texts: { 'pair[1]': 'P-1' } }])
+      const name = placeNames(slotted)[1]?.full ?? {}
+      const bound = await bind(db, at, boss, { path: 'pair[1]', name, to: b.id, ids: [two.id] })
+      await revert(db, at, boss, bound)
+      expect((await recordOf(db.owner, two.id)).data).toMatchObject({ $text: { 'pair[1]': 'P-1' } })
+      expect(await up.check(boss, red)).toMatchObject({ response: { ok: true, changedSince: 0 } })
+      expect(stayedIn(await up.undoAll(boss, red))).toEqual([])
+      expect((await up.crates()).find(({ id }) => id === two.id)?.deleted).toBe(true)
     } finally {
       await db.close()
     }
@@ -369,6 +565,7 @@ describe('what a rule gave', () => {
     const definition = change(
       FILLED_DEFINITION,
       { at: ['roles', 'opener', 'records', 'seam'], set: every },
+      { at: ['rules'], set: [{ ...RULE, on: [...RULE.on, 'update:near'] }] },
       {
         at: ['imports'],
         set: {
@@ -437,6 +634,21 @@ describe('what a rule gave', () => {
         [at.projectId],
       )
       expect(rows.map(({ id }) => id).toSorted()).toEqual([old, held].toSorted())
+
+      // the rule runs when a text is linked at once, and what it gave goes back with the link (decision 226)
+      const [red, box] = [randomUUID(), row('box', { box_no: 'B-1' })]
+      await p.did([box])
+      const third = await upload([{ ...seam(red, 6, 0), texts: { near: 'P-1' } }])
+      const given = await p.state(red)
+      await p.set(norm, { rates: { w1: { percent: 40 } } })
+      const bound = await bind(db, at, boss, {
+        ...{ type: 'seam', path: 'near', to: box.id, ids: [red] },
+      })
+      expect(await p.state(red)).toContain('w1 40')
+      await revert(db, at, boss, bound)
+      expect(await p.state(red)).toBe(given)
+      expect(await undo(third)).toEqual([])
+      await expect(recordOf(db.owner, red)).rejects.toThrow('no record')
     } finally {
       await db.close()
     }

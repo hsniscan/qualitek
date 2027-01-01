@@ -20,6 +20,7 @@ import type { RecordWriter } from '../write/writer.ts'
 import type { UndoCheckRequest, UndoCheckResponse, UndoRequest, UndoResponse } from './contract.ts'
 import { findRun, mayUndoRun, moveRun, seesRun, takeRun, viewOfRun } from './run.ts'
 import type { StoredRun } from './run.ts'
+import { undoneBinds } from './undone-binds.ts'
 
 type Refused = 'person_changed' | 'not_found' | 'forbidden' | 'already_undone'
 
@@ -143,6 +144,20 @@ async function askedHere(
   return rows.flatMap(({ id }) => (isLater.has(id) ? [] : [id]))
 }
 
+/**
+ * With the texts that were linked at once on these records and taken back (undone-binds.ts). The rights need them not:
+ * they count whatever somebody else did, undone or not.
+ */
+async function withBinds<T extends Pick<Operations, 'undone'>>(
+  tx: ScopedDb,
+  writer: RecordWriter,
+  records: readonly string[],
+  operations: T,
+): Promise<T> {
+  const binds = await undoneBinds(tx, writer, records)
+  return { ...operations, undone: [...operations.undone, ...binds] }
+}
+
 /** A place of a record: when the upload first wrote it, and when others last did. */
 interface PlaceTimes {
   readonly record: string
@@ -153,7 +168,7 @@ interface PlaceTimes {
   readonly first: string | null
   /** The upload has put a value there. */
   readonly isFilled: boolean | null
-  /** By hand, or by an upload that is not undone. */
+  /** By hand, or by an upload or a linking of texts that is not undone. */
   readonly work: string | null
   readonly undone: string | null
 }
@@ -169,9 +184,10 @@ async function countChangedSince(
   run: StoredRun,
   { one, operations }: { readonly one: StoredPart; readonly operations: Operations },
 ): Promise<number> {
-  const { own, undone } = operations
+  const { own } = operations
   const ids = await askedHere(tx, writer, run, { one, own })
   if (ids.length === 0) return 0
+  const { undone } = await withBinds(tx, writer, ids, operations)
   const { rows } = await sql<PlaceTimes>`
     select c.record_id as record, c.record_type as type, c.path, c.item, c.link_id as "linkId",
            min(c.seq) filter (where c.operation_id = ${run.operationId}::uuid)::text as first,
@@ -286,7 +302,12 @@ async function undoPart(
   | 'time_zone_unknown'
 > {
   const operations =
-    run.operationId === null ? null : await operationsOf(tx, writer, run, run.operationId)
+    run.operationId === null
+      ? null
+      : await withBinds(
+          ...([tx, writer, one.records] as const),
+          await operationsOf(tx, writer, run, run.operationId),
+        )
   const what = operations === null ? null : toUndo(run, one, operations)
   if (what === null || operations === null) {
     const may =

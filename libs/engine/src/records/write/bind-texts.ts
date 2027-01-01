@@ -74,10 +74,13 @@ export type BoundTexts =
       readonly misfits: readonly Misfit[]
     }
 
+/** How `source_ref` of such an operation begins, and of no other one. */
+export const BINDS = 'text_bind:'
+
 /** Says which work an operation is, without what stands in the records. */
 const sourceOf = ({ type, path, text, target }: TextsToBind, { party }: BindPlace): string => {
   const work = JSON.stringify([type, path, text, party, target.id])
-  return `text_bind:${createHash('sha256').update(work).digest('hex')}`
+  return `${BINDS}${createHash('sha256').update(work).digest('hex')}`
 }
 
 /**

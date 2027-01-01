@@ -19,8 +19,8 @@ interface Asked {
   /** The operation, and of an upload what has undone parts of it: their changes are nobody's work. */
   readonly own: readonly string[]
   /**
-   * Those of other uploads that are undone as a whole, and what has undone them: nobody's work either, where nothing of
-   * it stands any more (decision 0034 §2).
+   * Those of other uploads, and of texts linked at once (import/undone-binds.ts), that are undone as a whole, and what
+   * has undone them: nobody's work either, where nothing of it stands any more (decision 0034 §2). The rights count them.
    */
   readonly undone: readonly string[]
   readonly records: readonly Undone[]
@@ -62,7 +62,7 @@ export const rowPlace = ({ record, path, item, linkId }: Omit<PlaceRow, 'seq'>):
   [record, path, item ?? '', linkId ?? ''].join(' ')
 
 /**
- * The places where the uploads that are undone have left something else than they found: not everything goes back. By
+ * The places where the operations that are undone have left something else than they found: not everything goes back. By
  * `rowPlace`, each with the last change there. `after`: no change up to this one is asked.
  */
 export async function leftByUndone(
@@ -93,9 +93,9 @@ export async function leftByUndone(
 }
 
 export interface ChangedSince {
-  /** An upload that is undone, and has left nothing in the record, is not counted. */
+  /** One of `undone`, and has left nothing in the record, is not counted. */
   readonly byAnybody: ReadonlySet<string>
-  /** By somebody else than who undoes, such an upload counted as well: this is asked for the rights. */
+  /** By somebody else than who undoes, those of `undone` counted as well: this is asked for the rights. */
   readonly byOthers: ReadonlySet<string>
 }
 const NOBODY: ChangedSince = { byAnybody: new Set(), byOthers: new Set() }
@@ -140,7 +140,7 @@ export async function changedSince(
 /**
  * Of records an upload changed, the places somebody wrote into since, by the order of the changes and not by the value
  * that stands there: one that was written over and written back is no longer the upload's (decision 0034 §2). `undone`:
- * only by uploads that are undone and have left nothing there.
+ * only by operations of `undone`, and nothing of them is left there.
  */
 export async function writtenSince(
   tx: ScopedDb,
