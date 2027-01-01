@@ -146,6 +146,7 @@ function losing(client: WriteClient, every: number): WriteClient {
     createRecord: (...asked) => lose(client.createRecord(...asked)),
     updateRecord: (...asked) => lose(client.updateRecord(...asked)),
     revertOperation: (...asked) => lose(client.revertOperation(...asked)),
+    judgeDoubt: (...asked) => lose(client.judgeDoubt(...asked)),
     resolve: (...asked) => client.resolve(...asked),
     options: (...asked) => client.options(...asked),
   }

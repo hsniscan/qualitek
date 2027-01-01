@@ -111,7 +111,11 @@ const storeOf = ({ page, user }: Person, client: Client = page): WriteStore =>
   createWriteStore({
     ...{ person: user.id, project: place.projectId, newId: randomUUID },
     // What is undone has its own tests (undo-queue.db.test.ts).
-    client: { ...client, revertOperation: (...asked) => page.revertOperation(...asked) },
+    client: {
+      ...client,
+      revertOperation: (...asked) => page.revertOperation(...asked),
+      judgeDoubt: (...asked) => page.judgeDoubt(...asked),
+    },
     keeper: {
       open: () => Promise.resolve(NOTHING_KEPT),
       save: () => false,
