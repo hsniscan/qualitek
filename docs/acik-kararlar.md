@@ -356,6 +356,13 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 229. **Punch listesi, kapatma onayıyla birlikte sonraki aşamada yüklenir** (1 Ocak 2027): numarasız punch'lar ikinci yüklemede yeniden açılırdı. Numarasını programın verdiği listelerden şimdi yalnız NDT kuralları, numarası yazılıysa yüklenir (8-7e). Kayıt: karar 0034 §1.
 230. **Numarasını programın verdiği listede aynı numaralı farklı satır işaretsiz gelir** (1 Ocak 2027): programda elle açtığınız NDT-001 varken yüklediğiniz listedeki NDT-001 başka bir kural olabilir. İşaretlemezseniz hiçbir oranı değişmez; isterseniz hepsini tek basışla işaretlersiniz. Kayıt: karar 0034 §3.
 231. **Sertifikanın kaynak yöntemi ve tarihi listede yoksa boş kalır** (1 Ocak 2027): welder listesiyle gelen sertifika yine yazılır, iki alan "eksik bilgi" diye görünür ve sonra tamamlanır. İki alan `welding` 1.6.0 ile zorunlu olmaktan çıktı, "Eksik bilgi" süzgeci geldi (8-7f1); sertifikanın Excel'den gelmesi 8-7f2'dedir. Kayıt: karar 0034 §3 ve §6.
+232. **Taşeronun NDT sonucu ve dolu VT değişikliği ana firmanın onayına düşer; ekran taslağı onaylandı** (1 Ocak 2027): öteki bilgiler hemen yazılır. Onaylayan, Weld log'un üstündeki şeritten listeyi açar; liste taşerona göre gruplanır, hiçbir satır işaretli gelmez, onay sonradan geri alınabilir. Onaylanana kadar tabloda eski değer durur. Henüz yapılmadı (8-9). Kayıt: karar 0034 §7.
+233. **Reddederken isteğe bağlı kısa not yazılır** (1 Ocak 2027): toplu rette bir kez yazılır, hepsine geçer; taşeron nedeni görür. Henüz yapılmadı (8-9).
+234. **Bekleyen öneriyi, gönderenin firmasındaki herkes görür; yalnız gönderen geri çeker** (1 Ocak 2027). Başka taşeron görmez. Henüz yapılmadı (8-9).
+235. **Bir kaynağın gelen değerleri ayrı ayrı onaylanabilir** (1 Ocak 2027): kaynağın kutusu hepsini seçer, istenmeyen çıkarılır. Henüz yapılmadı (8-9).
+236. **Numarası ve firması aynı olan welder'da ad farkı kabul edilmese de sertifika yazılır** (1 Ocak 2027): ad olduğu gibi kalır. Firması farklıysa sertifika bekler. Henüz yapılmadı (8-7f).
+237. **Taşeronun gönderdiği VT sonucu, tarihi ve rapor numarası birlikte onaya gider** (1 Ocak 2027): biri onaya düşüyorsa boş olanı da hemen yazılmaz, yeni rapor numarası eski sonucun yanında durmaz. Hangi alanların bir bütün olduğu tanımda yazılır. Henüz yapılmadı (8-9). Kayıt: karar 0034 §7.
+238. **Öneriden sonra kaynağın VT bilgisi değiştiyse onay ekranı uyarır, yine de onaylanabilir** (1 Ocak 2027). Önerilen değerin kendisi değiştiyse onaylanamaz. Henüz yapılmadı (8-9).
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
