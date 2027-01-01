@@ -7,12 +7,16 @@ import { labelOf } from '../../access/column-names.ts'
 import type { Access } from '../../access/types.ts'
 import { singleFields } from '../model/ground.ts'
 import { ownField } from '../model/paths.ts'
+import { givenField } from '../model/place-field.ts'
+import type { RecordModel } from '../model/types.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import { seesPath } from './compare-cells.ts'
 import type { OpensResponse } from './contract.ts'
 
 export interface Entry {
   readonly isUpdate: boolean
+  /** The fields a row finds its record by. */
+  readonly match: readonly string[]
   readonly standIn: Readonly<Record<string, string>>
   /** Links whose records a file may open. */
   readonly open: readonly string[]
@@ -33,6 +37,7 @@ export async function entryOf(
   const standIn = isObject(entry['stand_in']) ? Object.entries(entry['stand_in']) : []
   return {
     isUpdate: entry['mode'] === 'update',
+    match: strings(entry['match']),
     standIn: Object.fromEntries(
       standIn.flatMap(([holder, by]) => (typeof by === 'string' ? [[holder, by]] : [])),
     ),
@@ -71,6 +76,22 @@ export function typesToOpen(
   }
   return order
 }
+
+/**
+ * The parts of the number that the program gives and a file brings with it (decision 0034 §3): only where the entry finds
+ * its records by them, for without a number the next upload would open each row anew.
+ */
+export const numbersBrought = (
+  model: RecordModel,
+  { isUpdate, match }: Pick<Entry, 'isUpdate' | 'match'>,
+): ReadonlySet<string> =>
+  new Set(
+    isUpdate
+      ? []
+      : model.key
+          .map(({ field }) => field)
+          .filter((field) => match.includes(field) && givenField(model.fields.get(field)) !== null),
+  )
 
 /** `access`: that of the upload (importingAccess). */
 export const mayOpenType = (access: Access, { isUpdate }: Entry, type: string): boolean =>

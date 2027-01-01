@@ -7,7 +7,7 @@ import { get } from '@qualitek/definition/json'
 import type { Condition } from './condition.ts'
 import { errorAt, nameTold } from './errors.ts'
 import type { Place, Problem } from './errors.ts'
-import { readField } from './place-field.ts'
+import { givenField, readField } from './place-field.ts'
 import { askOf } from './questions.ts'
 import type { Question } from './questions.ts'
 import type { PartField, PartFields, RecordField } from './types.ts'
@@ -51,6 +51,8 @@ export interface PartsPlace {
   readonly sees: (path: string) => boolean
   /** An upload writes: also what is gathered from other records, where it may be uploaded (decision 0034 §5). */
   readonly loads: boolean
+  /** Numbers the program gives otherwise and this new record brings with it; left out: none (WriteRequest.gives). */
+  readonly gives?: ReadonlySet<string> | undefined
 }
 
 type One =
@@ -59,12 +61,13 @@ type One =
 
 /** First whether there is such a field for this person, then whether anybody writes it, then its value. */
 function readOne(
-  { fields, prefix, at, sees, loads }: PartsPlace,
+  { fields, prefix, at, sees, loads, gives }: PartsPlace,
   [name, raw]: readonly [string, unknown],
   standing: JsonObject,
 ): One {
   const own: PartField | undefined = fields.get(name)
-  const field = loads && own !== undefined ? readField(own) : own
+  const given = gives?.has(name) === true ? givenField(own) : null
+  const field = given ?? (loads && own !== undefined ? readField(own) : own)
   const place = { path: field?.path ?? `${prefix}${nameTold(name)}`, ...at }
   if (field === undefined || !sees(field.path)) return { problem: errorAt(place, 'unknown_field') }
   if (field.type === 'closed') return { problem: errorAt(place, field.code) }
@@ -86,7 +89,7 @@ export function readParts(
   now: JsonObject | null,
   standing: JsonObject = now ?? {},
 ): Parts {
-  const { fields, at, sees } = place
+  const { fields, at, sees, gives } = place
   const read = Object.entries(raw).map((e) => [e[0], readOne(place, e, standing)] as const)
   const good = read.flatMap(([name, one]) => ('problem' in one ? [] : [[name, one] as const]))
   const written = Object.fromEntries(good.map(([name, { value }]) => [name, value]))
@@ -104,14 +107,14 @@ export function readParts(
     isNamed(name, field)
       ? Object.hasOwn(written, name) && written[name] === null
       : now === null && !Object.hasOwn(filled, name)
+  const isNeeded = (name: string, field: PartField): boolean =>
+    field.type === 'closed' ? gives?.has(name) === true : field.required
   return {
     problems: read.flatMap(([, one]) => ('problem' in one ? [one.problem] : [])),
     written,
     filled,
     missing: [...fields].flatMap(([name, field]) =>
-      field.type !== 'closed' && field.required && isMissing(name, field)
-        ? [missingField(field, at, sees)]
-        : [],
+      isNeeded(name, field) && isMissing(name, field) ? [missingField(field, at, sees)] : [],
     ),
     questions: good.flatMap(([, { question }]) => (question === null ? [] : [question])),
   }

@@ -234,7 +234,7 @@ export interface Similar {
   /** Its holder has the number of its stand-in, and its own number is written the same: many may be asked at once.
    *  Never one that this upload has opened itself. */
   readonly stoodIn: boolean
-  /** The person may write the record, the parts of its number included. */
+  /** The person may write the record, the parts of its number included; one the program gives stays as it is. */
   readonly canWrite: boolean
 }
 interface Compared {

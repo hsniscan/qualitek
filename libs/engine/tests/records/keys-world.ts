@@ -321,6 +321,15 @@ export function randomWorld(random: Random, size: number): World {
     const field = TEXT[name]
     return field === undefined ? {} : { [field]: pick(random, WORDS) }
   }
+  /** What an upload brings of the numbers the program gives: mostly of its pattern, in every way it may be written. */
+  const broughtFor = (name: Name): Record<string, string> => {
+    const number = NUMBER[name]
+    if (number === undefined || !chance(0.5)) return {}
+    const letter = name[0] ?? ''
+    const n = String(Math.floor(random() * 16))
+    const how = [`${letter.toUpperCase()}${n}`, `${letter}0${n}`, `X-${n}`] as const
+    return { [number]: pick(random, how) }
+  }
   for (let i = 0; i < 60; i += 1) {
     const name = NAMES[i % 2 === 0 ? 0 : i % NAMES.length] ?? 'asset'
     const number = NUMBER[name]
@@ -347,7 +356,7 @@ export function randomWorld(random: Random, size: number): World {
         op: 'create',
         id: newId(),
         type: name,
-        data: textFor(name),
+        data: { ...textFor(name), ...broughtFor(name) },
         links: linksFor(name, said),
       })
       continue

@@ -10,8 +10,10 @@ import { both, existing, filterColumns, inProject } from '../../access/sql-parts
 import { foldKey } from '../model/fold.ts'
 import { buildKey } from '../model/key.ts'
 import type { RecordModel } from '../model/types.ts'
-import { checkValue } from '../model/values.ts'
+import { givenField } from '../model/place-field.ts'
+import { checkValue, isEmpty } from '../model/values.ts'
 import type { RecordWriter } from '../write/writer.ts'
+import { seesPath } from './compare-cells.ts'
 import type { FileRow, Found } from './compare-rows.ts'
 import type { ImportFieldError, ImportRowCode } from './contract.ts'
 
@@ -32,9 +34,19 @@ export function numberOf(
   { facts, opened }: Pick<Found, 'facts' | 'opened'>,
 ): Numbered | NotNumbered {
   const fields: ImportFieldError[] = []
+  /** Numbers the program gives to whatever else is opened: a row of a file that has none is not written. */
+  const without: ImportFieldError[] = []
   const values = new Map<string, JsonValue>()
   for (const { field: path } of model.key) {
-    const [cell, field] = [row.cells.get(path), model.fields.get(path)]
+    const own = model.fields.get(path)
+    const given = givenField(own)
+    const [cell, field] = [row.cells.get(path), given ?? own]
+    // told of only to whoever sees that the record has such a number
+    const isTold = given !== null && seesPath(writer.access, model.id, path)
+    if (isTold && (cell === undefined || ('value' in cell && isEmpty(cell.value)))) {
+      without.push({ path, code: 'required' })
+      continue
+    }
     if (cell === undefined || field === undefined) continue
     const isLink = field.type === 'link'
     if (isLink || field.type === 'party') {
@@ -49,6 +61,7 @@ export function numberOf(
     else if (read.value !== null) values.set(path, read.value)
   }
   if (fields.length > 0) return { code: 'key_text', fields }
+  if (without.length > 0) return { code: 'required', fields: without }
   const partyAt = (path: string): string | null =>
     row.links.get(path) ??
     // whoever works for one company only opens for it, and need not say so

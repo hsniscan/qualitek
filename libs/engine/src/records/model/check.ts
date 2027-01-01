@@ -49,6 +49,11 @@ export interface WriteRequest {
   readonly texts?: Readonly<Record<string, string>> | undefined
   /** An upload writes: PartsPlace.loads. Nobody else says so. */
   readonly loads?: boolean
+  /**
+   * Fields whose number this upload brings although the program gives it (decision 0034 §3); of a new record only, which
+   * is not written without it.
+   */
+  readonly gives?: ReadonlySet<string> | undefined
   /** Null: the record is new. */
   readonly now: RecordNow | null
   /** Whether the person sees a field, by its path; one that is not seen is answered like one that is not there. */

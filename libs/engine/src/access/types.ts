@@ -105,6 +105,11 @@ export interface Permit {
 /** Who asks to write: `loads`: an upload, or whoever undoes a change. */
 export interface HowWritten {
   readonly loads: boolean
+  /**
+   * Of a new record of an upload: fields whose number the file brings although the program gives it. No role writes them;
+   * the rights to open a record and to import, in one role, are enough (importingAccess).
+   */
+  readonly gives?: ReadonlySet<string> | undefined
 }
 
 // ----------------------------------------------------------------------------- the answer for one person

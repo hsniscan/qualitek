@@ -19,12 +19,18 @@ describe('the entry a file is uploaded with (X36)', () => {
     expect(usableEntry(all, { canCreate: false, canUpdate: false })).toBeNull()
   })
 
-  it.each([{ submits: true }, { match: [] }, { isNumbered: true }, { mode: 'insert' as const }])(
+  it.each([{ submits: true }, { match: [] }, { mode: 'insert' as const }])(
     'is not one that cannot be uploaded again: %o',
     (more) => {
       expect(usableEntry([entry('a', more)], both)).toBeNull()
     },
   )
+
+  it('is also one whose numbers the program gives, when its rows are found by them', () => {
+    expect(usableEntry([entry('a', { isNumbered: true })], both)?.id).toBe('a')
+    const inserts = entry('a', { isNumbered: true, mode: 'insert', match: [] })
+    expect(usableEntry([inserts], both)).toBeNull()
+  })
 
   it('counts the rows as the reader does', () => {
     expect(ENGINE.fileRows).toBe(READER.rows)

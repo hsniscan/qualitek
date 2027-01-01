@@ -21,7 +21,7 @@ const told = ({ rows, refused, created, counters, rekeyed, restored, parked }: K
 })
 
 it('is what comes out when everything is worked out again each time', async () => {
-  const met = { several: 0, asBefore: 0, hasty: 0, spared: 0 }
+  const met = { several: 0, asBefore: 0, hasty: 0, spared: 0, mixed: 0 }
   for (let seed = 1; seed <= WORLDS; seed += 1) {
     const world = randomWorld(randomFrom(seed), seed % 2 === 0 ? 8 : 25)
     const own = await withKeys(world.rows, world.asked)
@@ -38,6 +38,24 @@ it('is what comes out when everything is worked out again each time', async () =
     if (before.hasty > 0) met.hasty += 1
     if (own.refused.length < before.refused.length) met.spared += 1
     if (careful.rounds > 3) met.several += 1
+    for (const [field, counter] of [
+      ['slip_no', 'slip.slip_no'],
+      ['tick_no', 'tick.tick_no'],
+    ] as const) {
+      const all = own.created.flatMap((row) => {
+        const text = row.numbers[field] ?? row.write.data[field]
+        return typeof text === 'string'
+          ? [{ text, isBrought: row.numbers[field] === undefined }]
+          : []
+      })
+      // the next number of the program is behind every one that is written, and behind where it was
+      const next = own.counters.get(counter) ?? world.asked.counters.get(counter) ?? 0
+      const counted = all.flatMap(({ text }) => /^[a-z]0*(\d+)$/iu.exec(text)?.[1] ?? [])
+      expect(next, `world ${String(seed)}`).toBeGreaterThan(Math.max(4, ...counted.map(Number)))
+      const given = all.flatMap(({ text, isBrought }) => (isBrought ? [] : [text]))
+      expect(new Set(given).size, `world ${String(seed)}`).toBe(given.length)
+      if (given.length > 0 && given.length < all.length) met.mixed += 1
+    }
   }
   // the worlds had something of each to find
   for (const [what, count] of Object.entries(met)) expect(count, what).toBeGreaterThan(5)

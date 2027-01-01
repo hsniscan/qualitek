@@ -19,6 +19,8 @@ export interface NewRow extends Named {
   readonly values: unknown
   readonly texts?: Readonly<Record<string, string>>
   readonly loads?: boolean
+  /** Numbers it brings that the program gives otherwise (WriteRequest.gives). */
+  readonly gives?: ReadonlySet<string>
 }
 /** What is approved the server reads from the record, and never from the request. */
 export interface Approval {
@@ -57,7 +59,7 @@ export interface SettledRow {
 }
 
 export interface NewRecord extends SettledRow {
-  /** Automatic numbers by field. */
+  /** Automatic numbers by field; one that an upload brought stands in `write` like any other value. */
   readonly numbers: Readonly<Record<string, string>>
   /** record.key: the id where records of the type have none. */
   readonly key: string

@@ -290,6 +290,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     ...{ t, locale, session, state, targets, nameOf, askNames, table: setup.table },
     standIn: setup.entry.standIn ?? {},
     isFromBefore: setup.entry.isFromBefore === true,
+    isNumbered: setup.entry.isNumbered,
   }
   const secondary = (label: MessageKey, onClick: () => void, isClosed = false): ReactElement => (
     <button type="button" className="button-secondary" disabled={isClosed} onClick={onClick}>

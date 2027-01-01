@@ -1024,7 +1024,8 @@ export class SheetWork {
       const wrong = keys.filter(({ path }) => own[path]?.code !== undefined).map(({ path }) => path)
       const unread = wrong.length > 0 ? wrong : this.#wrongParts(index)
       if (unread.length > 0) {
-        this.#put(index, { is: 'own', code: 'key_text', paths: unread })
+        const code = this.#context().entry.isNumbered && wrong.length > 0 ? 'key_none' : 'key_text'
+        this.#put(index, { is: 'own', code, paths: unread })
         return
       }
       if (this.#owner !== undefined && this.#ownerWork.isUnsaid(row)) {
@@ -1681,9 +1682,15 @@ export class SheetWork {
         { turn: 0 },
       ).isTicked
   }
-  /** Of an upload begun in another window the person has to look at what differs once more. */
+  /**
+   * Of an upload begun in another window the person has to look at what differs once more, and where the program gives
+   * the number, the same one in the file may be of another record (decision 0034 §3, 230).
+   */
+  get #mustBeLookedAt(): boolean {
+    return this.#isResumed || this.#context().entry.isNumbered
+  }
   #atFirst(group: Group, cell?: ChangedCell): boolean {
-    return isTickedAtFirst(group, cell) && !(this.#isResumed && group === 'differs')
+    return isTickedAtFirst(group, cell) && !(this.#mustBeLookedAt && group === 'differs')
   }
   #isCellTicked(
     index: number,
