@@ -268,6 +268,14 @@ describe('what every company will see', () => {
     expect(server.trees.size).toBe(2)
   })
 
+  it('is asked anew once a column of the file means something else, though the rows are as many', async () => {
+    const session = await open(owned())
+    await session.agreeSharing(true)
+    await session.setColumn(3, null)
+    await compareOn(session)
+    expect(session.state().compared?.sharing).toEqual({ fresh: 2, moved: 0, isAgreed: false })
+  })
+
   it('is told by what the server says of the company', async () => {
     const session = await open(owned({ shares: ['owner-2'] }))
     expect(session.state().compared?.sharing).toBeNull()
