@@ -1,17 +1,21 @@
 import { openWorkbook } from './read/client.ts'
 import { ReadRefusal, type RefusalCode } from './read/contract.ts'
-import { SheetWork } from './sheet-work.ts'
+import type { SheetWork } from './sheet-work.ts'
+import { ThenWork } from './then-work.ts'
 
 // The page and the Worker that holds the rows. Each call of a method of SheetWork is one message and one answer, in
-// their order.
+// their order; `second.` before its name: of the second reading of the rows (then-work.ts).
 
-type Methods = {
-  [K in keyof SheetWork]: SheetWork[K] extends (...args: infer A) => infer R
+type Methods<Work> = {
+  [K in keyof Work]: Work[K] extends (...args: infer A) => infer R
     ? (...args: A) => Promise<Awaited<R>>
     : never
 }
-/** SheetWork as the page has it. */
-export interface RemoteWork extends Omit<Methods, 'readSheet' | 'close'> {
+/** Of the records that are written second. */
+export type RemoteSecond = Omit<Methods<SheetWork>, 'readSheet' | 'openFile' | 'close'>
+/** ThenWork as the page has it. */
+export interface RemoteWork extends Omit<Methods<ThenWork>, 'readSheet' | 'close' | 'second'> {
+  readonly second: RemoteSecond
   readSheet: (
     sheet: number,
     onRows?: (rows: number) => void,
@@ -42,16 +46,21 @@ export interface PageSide {
   terminate: () => void
 }
 
-export function serveWork(port: WorkerSide, work = new SheetWork(openWorkbook)): void {
+const SECOND = 'second.'
+
+export function serveWork(port: WorkerSide, work: SheetWork = new ThenWork(openWorkbook)): void {
   port.onmessage = ({ data: { id, method, args } }) => {
     const answer = async (): Promise<Reply> => {
       try {
         const onRows = (rows: number): void => {
           port.postMessage({ id, rows })
         }
-        const call = Reflect.get(work, method) as (this: SheetWork, ...all: unknown[]) => unknown
+        const isSecond = method.startsWith(SECOND)
+        const on = isSecond ? (Reflect.get(work, 'second', work) as SheetWork) : work
+        const name = isSecond ? method.slice(SECOND.length) : method
+        const call = Reflect.get(on, name) as (this: SheetWork, ...all: unknown[]) => unknown
         const all = method === 'readSheet' ? [args[0], onRows] : args
-        return { id, result: await call.apply(work, [...all]) }
+        return { id, result: await call.apply(on, [...all]) }
       } catch (error) {
         return { id, refused: error instanceof ReadRefusal ? error.code : null }
       }
@@ -112,20 +121,23 @@ export function connectWork(createWorker: () => PageSide = startWorker): RemoteW
       waiting.set(lastId, { done, fail, onRows })
       worker.postMessage({ id: lastId, method, args })
     })
+  // A method is a message: the page writes none of them down a second time.
+  const asking = <T extends object>(own: T, before: string): T =>
+    new Proxy(own, {
+      get: (target, name) => {
+        if (name in target) return target[name as keyof T]
+        return typeof name === 'string' && name !== 'then'
+          ? (...args: readonly unknown[]) => ask(before + name, args)
+          : undefined
+      },
+    })
   const own = {
+    second: asking({}, SECOND),
     readSheet: (sheet: number, onRows?: (rows: number) => void) =>
       ask('readSheet', [sheet], onRows),
     close: () => {
       end(new DOMException('The file was closed', 'AbortError'))
     },
   }
-  // A method is a message: the page writes none of them down a second time.
-  return new Proxy(own, {
-    get: (target, name) => {
-      if (name in target) return target[name as keyof typeof own]
-      return typeof name === 'string' && name !== 'then'
-        ? (...args: readonly unknown[]) => ask(name, args)
-        : undefined
-    },
-  }) as unknown as RemoteWork
+  return asking(own, '') as unknown as RemoteWork
 }

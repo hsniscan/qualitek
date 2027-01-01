@@ -79,3 +79,41 @@ export function usableEntry(
     (canCreate ? first('upsert') : undefined) ?? (canUpdate ? first('update') : undefined) ?? null
   )
 }
+
+/** As the server says it of an entry (`then`): records of another type that the same rows are written as. */
+export type ImportThen =
+  | { readonly label: Label; readonly isClosed: true }
+  | {
+      readonly label: Label
+      readonly type: string
+      readonly entry: ImportEntry
+      /** The record of the row is written into it. */
+      readonly link: TableColumn
+      readonly columns: readonly TableColumn[]
+      readonly rights: ImportRights
+    }
+export interface ThenSetup {
+  readonly label: Label
+  readonly type: string
+  readonly entry: ImportEntry
+  readonly link: TableColumn
+  readonly columns: readonly TableColumn[]
+  /** Whether new ones can be written at all; what is there may be changed all the same. */
+  readonly canCreate: boolean
+  /** Columns a new one goes without, as the person may not write them. */
+  readonly closed: readonly string[]
+}
+
+/** Undefined: the person uploads none of them. */
+export function thenSetup(then: ImportThen | undefined): ThenSetup | undefined {
+  if (then === undefined || 'isClosed' in then) return undefined
+  const { label, type, entry, link, columns, rights } = then
+  const isClosed = ({ write, type: kind }: TableColumn): boolean =>
+    kind !== 'sequence' && (write === undefined || write.only === 'update')
+  const closed = columns.filter(isClosed)
+  const canCreate = rights.canCreate && !closed.some(({ write }) => write?.required === true)
+  return {
+    ...{ label, type, entry, link, columns, canCreate },
+    closed: closed.map(({ path }) => path),
+  }
+}

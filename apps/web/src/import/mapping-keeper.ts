@@ -1,15 +1,17 @@
 import type { ImportsClient } from '../api/imports-client.ts'
 import type { SavedMapping } from '../api/imports-schema.ts'
-import type { RemoteWork } from './work-port.ts'
+import type { RemoteSecond } from './work-port.ts'
 
 // Reads the kept mappings and keeps the one of this upload (decision 0034 §6). Whatever goes wrong here does not stop
 // the upload: the columns are asked about once more the next time, and the person is told so.
+
+type KeptWork = Pick<RemoteSecond, 'mappingToKeep' | 'mappingKept'>
 
 export interface MappingKeeper {
   /** Before every sheet. Null: they could not be read. */
   load(): Promise<readonly SavedMapping[] | null>
   /** Its id, once it is kept as it stands now; null: it is not. One after the other. */
-  keep(work: RemoteWork, file: { name: string; sheetName: string | null }): Promise<string | null>
+  keep(work: KeptWork, file: { name: string; sheetName: string | null }): Promise<string | null>
 }
 
 export function createMappingKeeper({
@@ -36,7 +38,7 @@ export function createMappingKeeper({
   let queue: Promise<unknown> = Promise.resolve()
 
   async function keepNow(
-    work: RemoteWork,
+    work: KeptWork,
     { name, sheetName }: { readonly name: string; readonly sheetName: string | null },
   ): Promise<string | null> {
     const made = await work.mappingToKeep(null)

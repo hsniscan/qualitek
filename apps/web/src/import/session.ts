@@ -30,7 +30,8 @@ import type { FixAnswer } from './fix/contract.ts'
 import type { FixesView, FixRowView } from './fix/fix-work.ts'
 import type { RedCell } from './text-work.ts'
 import { checkUndo, undoRun } from './undo-run.ts'
-import { connectWork, type RemoteWork } from './work-port.ts'
+import type { SecondActions, SecondState } from './then-session.ts'
+import { connectWork, type RemoteSecond, type RemoteWork } from './work-port.ts'
 
 // One upload from the choosing of the file to the undoing (decision 0034 §1, §2): what the window shows and does. It
 // knows no React and no words: whoever draws it subscribes, reads `state()`, and turns codes into texts. An action that
@@ -100,6 +101,8 @@ export interface ImportState {
     readonly skipped: UndoResponse['skipped']
     readonly partiesLeft: number
   } | null
+  /** Records that are written second, each linked to that of its row (then-session.ts); null: there are none. */
+  readonly then: SecondState | null
 }
 
 export interface SessionOptions {
@@ -123,6 +126,7 @@ const FIRST: ImportState = {
   ...{ mapping: null, isMappingLost: false, questions: null, fixes: null, opens: null },
   ...{ compared: null, written: null },
   ...{ progress: null, run: null, undo: null, isOpening: false, isCompanyLeft: false },
+  then: null,
 }
 
 /** Companies one request asks about. */
@@ -207,6 +211,9 @@ export interface ImportSession {
   /** Of the rows something of is not written; and these rows as a file, with the words the page has for them. */
   problemReasons(): Promise<ProblemReasons>
   problemFile(texts: ReasonTexts): Promise<Blob>
+  /** Of the records that are written second (`then`). */
+  readonly second: SecondActions
+  /** What is ticked: the records of the table first, then those that are linked to them, each in an upload of its own. */
   write(): Promise<void>
   /** Ends the reading, the comparison, or the writing after the part that is under way. */
   cancel(): void
@@ -231,7 +238,18 @@ export function createImportSession({
   wait = waitFor,
   newId = () => crypto.randomUUID(),
 }: SessionOptions): ImportSession {
-  let state: ImportState = { ...FIRST, run: before ?? null }
+  const { then } = setup
+  const begin = (run: ImportRunView | null): ImportState => ({
+    ...{ ...FIRST, run },
+    then:
+      then === undefined
+        ? null
+        : {
+            ...{ label: then.label, canCreate: then.canCreate, closed: then.closed },
+            ...{ mapping: null, questions: null, compared: null, written: null, run: null },
+          },
+  })
+  let state = begin(before ?? null)
   let work: RemoteWork | null = null
   let hash = ''
   let isBusy = false
@@ -240,6 +258,12 @@ export function createImportSession({
   let runId = newId()
   /** The rows, or some of them, are on their way: whatever fails now leaves an upload that is half done. */
   let hasWritten = false
+  /** Which upload is written, or was last. The first one has ended before the second is opened. */
+  let stage: 'first' | 'second' = 'first'
+  let secondRunId = newId()
+  let secondMappingId: { readonly id: string | null } | null = null
+  /** The second records have to be compared from the first row: those of the table were. */
+  let isSecondOutdated = true
   /**
    * Opened before anything is written, as a company is opened under it. Until then the person may leave it all: the
    * upload is undone, and with that the company is closed.
@@ -273,10 +297,26 @@ export function createImportSession({
       if (state.isMappingLost !== isMappingLost) set({ isMappingLost })
     },
   })
-  const keepMapping = (): Promise<string | null> => {
+  const secondKeeper =
+    then === undefined
+      ? null
+      : createMappingKeeper({
+          ...{ client, projectId, person, type: then.type, newId },
+          onTold: (isLost) => {
+            if (isLost && !state.isMappingLost) set({ isMappingLost: true })
+          },
+        })
+  const keptFile = (): { readonly name: string; readonly sheetName: string | null } => {
     const { sheets, sheet, fileName } = state
     const sheetName = sheet === null ? null : (sheets[sheet]?.name ?? null)
-    return keeper.keep(held(), { name: fileName ?? '.xlsx', sheetName })
+    return { name: fileName ?? '.xlsx', sheetName }
+  }
+  const keepMapping = (): Promise<string | null> => keeper.keep(held(), keptFile())
+  const keepSecond = (): Promise<string | null> => {
+    const work = second()
+    return work === null || secondKeeper === null
+      ? Promise.resolve(null)
+      : secondKeeper.keep(work, keptFile())
   }
   const listeners = new Set<() => void>()
 
@@ -288,6 +328,22 @@ export function createImportSession({
   const held = (): RemoteWork => {
     if (work === null) throw new Error('no file is open')
     return work
+  }
+  const setThen = (change: Partial<SecondState>): void => {
+    if (state.then !== null) set({ then: { ...state.then, ...change } })
+  }
+  /** Null: the file has none of them, and nothing is asked or written. */
+  const second = (): RemoteSecond | null =>
+    state.then?.mapping?.status === 'ready' ? held().second : null
+  const isSecondOpen = (): boolean => state.then?.mapping?.status === 'open'
+  const readSecond = async (): Promise<void> => {
+    if (then !== undefined) setThen({ mapping: await held().secondMapping() })
+  }
+  /** The questions of both, as they are now. */
+  const askSecond = async (): Promise<QuestionsView | null> => {
+    const questions = (await second()?.questions()) ?? null
+    setThen({ questions })
+    return questions
   }
 
   /** One action at a time, and only where it belongs. What the Worker cannot do ends the file, not the page. */
@@ -325,41 +381,55 @@ export function createImportSession({
     undoAhead()
     set({ phase: 'reading', reason: null, sheet, progress: { done: 0, total: null } })
     const saved = keeper.load()
+    const savedSecond = secondKeeper?.load()
     const read = await held().readSheet(sheet, (done) => {
       if (state.phase === 'reading') set({ progress: { done, total: null } })
     })
     if (read.isTooLong) throw new ReadRefusal('too_many_rows')
-    await mapped(await held().recognise(await saved))
+    const mapping = await held().recognise(await saved)
+    if (savedSecond !== undefined) await held().recogniseSecond(await savedSecond)
+    await mapped(mapping)
   }
   /** Nothing of the columns is asked where the file is known: then the next page is the next that asks something. */
   const mapped = async (mapping: MappingView): Promise<void> => {
     set({ fixes: null })
-    const goesOn = mapping.known?.goesOn === true
+    await readSecond()
+    setThen({ questions: null, compared: null })
+    // What is said of the second records is seen, where the columns are not known as a whole.
+    const known = state.then?.mapping
+    const isSecondNew =
+      known != null && known.status !== 'none' && known.columns.some((one) => one.isNew)
+    const goesOn = mapping.known?.goesOn === true && !isSecondOpen() && !isSecondNew
     if (goesOn) {
       set({ mapping, questions: null, compared: null, reason: null })
       if (!(await fixesFirst())) return
     }
     const questions = goesOn ? await held().questions() : null
+    const ofSecond = goesOn ? await askSecond() : null
     const phase = questions === null ? 'mapping' : 'questions'
     const next = { mapping, questions, compared: null, reason: null, progress: null }
-    const hasNothing = questions !== null && asksNothing(questions)
+    const hasNothing = questions !== null && asksNothing(questions) && asksNothing(ofSecond)
     // The page of the questions is not shown for a moment when there are none.
     set(hasNothing ? next : { ...next, phase })
     if (hasNothing) await compareAll()
   }
-  const asksNothing = ({ isReady, spellings }: QuestionsView): boolean =>
-    isReady && spellings.misfits.length === 0
+  const asksNothing = (asked: QuestionsView | null): boolean =>
+    asked === null || (asked.isReady && asked.spellings.misfits.length === 0)
   const chooseFile = (file: File): Promise<void> =>
     act(['choose', 'refused', 'sheets', 'mapping', 'questions', 'compared'], async () => {
       undoAhead()
       work?.close()
       work = connect()
       const run = before ?? null
-      set({ ...FIRST, run, phase: 'reading', fileName: nameOf(file.name) })
+      stage = 'first'
+      hasWritten = false
+      set({ ...begin(run), phase: 'reading', fileName: nameOf(file.name) })
       const opened = await work.openFile(file, setup)
       hash = opened.hash
       runId = newId()
       mappingId = null
+      secondRunId = newId()
+      secondMappingId = null
       if (before !== undefined && before.fileHash !== hash) {
         work.close()
         set({ phase: 'refused', reason: 'other_file' })
@@ -379,6 +449,8 @@ export function createImportSession({
       const mapping = await change(held())
       const nothing = { questions: null, fixes: null, compared: null }
       set({ ...{ phase: 'mapping', reason: null, mapping }, ...nothing })
+      await readSecond()
+      setThen({ questions: null, compared: null })
     })
 
   // --------------------------------------------------------------------------- values that stand in a wrong column
@@ -422,8 +494,9 @@ export function createImportSession({
     act(['fixes'], async () => {
       set({ fixes: await held().goOnFromFixes(), reason: null })
       const questions = await held().questions()
+      const ofSecond = await askSecond()
       set({ questions })
-      if (asksNothing(questions)) await compareAll()
+      if (asksNothing(questions) && asksNothing(ofSecond)) await compareAll()
       else set({ phase: 'questions' })
     })
   const backToFixes = (): Promise<void> =>
@@ -438,14 +511,17 @@ export function createImportSession({
     })
   const ask = (change: (work: RemoteWork) => Promise<QuestionsView>): Promise<void> =>
     act(['mapping', 'questions', 'opens', 'compared'], async () => {
-      if (state.mapping?.isReady !== true) return
+      if (state.mapping?.isReady !== true || isSecondOpen()) return
       const questions = await change(held())
+      await askSecond()
       set({ phase: 'questions', reason: null, questions, compared: null })
     })
 
   // --------------------------------------------------------------------------- the comparison
   const notCompared = (reason: Reason | null): void => {
     const phase = hasWritten ? 'interrupted' : 'questions'
+    isSecondOutdated = true
+    setThen({ compared: null })
     set({
       phase,
       reason: hasWritten ? (reason ?? 'paused') : reason,
@@ -454,17 +530,27 @@ export function createImportSession({
     })
   }
   /** Rows that have no answer yet. False: it ended before all had one, and why is said. */
-  async function compareRows(total: number, isBeside = false): Promise<boolean> {
+  function compareRows(total: number, isBeside = false): Promise<boolean> {
+    // An upload that has ended has nothing to go on with.
+    const ofRun = stage === 'first' ? (state.run?.id ?? null) : null
+    return compareOf(held(), setup.table.recordType, ofRun, total, isBeside)
+  }
+  async function compareOf(
+    rows: RemoteSecond,
+    type: string,
+    ofRun: string | null,
+    total: number,
+    isBeside: boolean,
+  ): Promise<boolean> {
     if (!isBeside) set({ phase: 'comparing', progress: { done: 0, total } })
-    const ofRun = state.run?.id ?? null
     let most: number = IMPORT_LIMITS.chunk.records
     let done = 0
     for (;;) {
-      const next = await held().nextCompare(ofRun, most)
+      const next = await rows.nextCompare(ofRun, most)
       if (next === null) break
       const { signal } = stop
       const answer = await repeated(
-        () => client.compare(projectId, setup.table.recordType, next.text, signal),
+        () => client.compare(projectId, type, next.text, signal),
         wait,
         signal,
       )
@@ -481,12 +567,41 @@ export function createImportSession({
         notCompared(answer.error.code)
         return false
       }
-      await held().compared(answer.data.rows)
+      await rows.compared(answer.data.rows)
       done += next.rows
       // A row whose question was answered before is asked about once more.
       if (!isBeside) set({ progress: { done, total: Math.max(done, total) } })
     }
     return true
+  }
+  /** After every comparison of the first records: those that are linked to them. False: as `compareRows`. */
+  async function compareSecond(isBeside: boolean): Promise<boolean> {
+    const rows = second()
+    if (rows === null || then === undefined) return true
+    const isWhole = isSecondOutdated
+    const { rows: total } = isWhole
+      ? await rows.startCompare(before !== undefined)
+      : await rows.followHosts()
+    isSecondOutdated = true
+    return compareSecondRows(rows, then.type, total, isBeside)
+  }
+  async function compareSecondRows(
+    rows: RemoteSecond,
+    type: string,
+    total: number,
+    isBeside: boolean,
+  ): Promise<boolean> {
+    const ofRun = state.then?.run?.id ?? null
+    if (total > 0 && !(await compareOf(rows, type, ofRun, total, isBeside))) return false
+    setThen({ compared: await rows.settle() })
+    isSecondOutdated = false
+    return true
+  }
+  /** Something else is ticked: no request goes for it, and other second records wait. */
+  const lookAtSecond = async (compared: ComparedView): Promise<void> => {
+    const view = await second()?.view()
+    if (view !== undefined) setThen({ compared: view })
+    set({ compared })
   }
   /** Asks what is to be known of everything that is not in the program. False: as `compareRows`. */
   async function askOpens(): Promise<boolean> {
@@ -587,7 +702,7 @@ export function createImportSession({
     } while (rows > 0)
     const opens = await held().openView()
     const compared = await settled()
-    if (compared === null) return
+    if (compared === null || !(await compareSecond(isBeside))) return
     set({
       ...{ phase: 'compared', compared, progress: null },
       opens: isEmpty(opens) ? null : opens,
@@ -597,20 +712,24 @@ export function createImportSession({
   let isOutdated = false
   const compareAll = async (reason: Reason | null = null): Promise<void> => {
     isOutdated = false
+    isSecondOutdated = true
     set({ reason })
     // Not waited for, and nothing hangs on it.
     if (!hasWritten) void keepMapping()
+    if (!hasWritten) void keepSecond()
+    if (stage === 'second') await held().endWriting()
     const { rows } = await held().startCompare(before !== undefined)
     await compareRest(rows)
   }
   const compare = (): Promise<void> =>
     act(['questions', 'compared'], async () => {
-      if (state.questions?.isReady !== true) return
+      if (state.questions?.isReady !== true || state.then?.questions?.isReady === false) return
       // What was answered since may say more of the cells, or other things.
       if (!(await fixesFirst())) return
       const questions = await held().questions()
+      const ofSecond = await askSecond()
       set({ questions })
-      if (questions.isReady) await compareAll()
+      if (questions.isReady && ofSecond?.isReady !== false) await compareAll()
       else set({ phase: 'questions', progress: null })
     })
 
@@ -715,14 +834,35 @@ export function createImportSession({
   async function beginRun(): Promise<ImportRunView | ErrorCode> {
     // With what was chosen after the comparison.
     mappingId ??= { id: await keepMapping() }
-    const { recordType: type } = setup.table
+    const of = { type: setup.table.recordType, importId: setup.entry.id }
+    const begun = await beginAs(of, { runId, mappingId })
+    ;({ runId, mappingId } = begun)
+    return begun.run
+  }
+  async function beginSecond(): Promise<ImportRunView | ErrorCode> {
+    if (then === undefined) return 'not_found'
+    secondMappingId ??= { id: await keepSecond() }
+    const of = { type: then.type, importId: then.entry.id }
+    const begun = await beginAs(of, { runId: secondRunId, mappingId: secondMappingId })
+    ;({ runId: secondRunId, mappingId: secondMappingId } = begun)
+    return begun.run
+  }
+  interface Opening {
+    readonly runId: string
+    readonly mappingId: { readonly id: string | null }
+  }
+  async function beginAs(
+    whose: { readonly type: string; readonly importId: string },
+    first: Opening,
+  ): Promise<Opening & { readonly run: ImportRunView | ErrorCode }> {
+    let { runId, mappingId } = first
     const of = {
-      ...{ person, type, importId: setup.entry.id },
+      ...{ person, ...whose },
       ...{ fileName: state.fileName ?? '.xlsx', fileHash: hash },
       fileRows: state.mapping?.dataRows ?? 0,
     }
     const open = (): ReturnType<ImportsClient['openRun']> => {
-      const asked = { ...of, mappingId: mappingId?.id ?? null }
+      const asked = { ...of, mappingId: mappingId.id }
       return repeated(() => client.openRun(projectId, runId, asked), wait)
     }
     let answer = await open()
@@ -735,41 +875,67 @@ export function createImportSession({
       runId = newId()
       answer = await open()
     }
-    return answer.ok ? answer.data : answer.error.code
+    return { runId, mappingId, run: answer.ok ? answer.data : answer.error.code }
+  }
+  const runNow = (): ImportRunView | null =>
+    stage === 'first' ? state.run : (state.then?.run ?? null)
+  const runTold = (run: ImportRunView, written?: WrittenView | null): void => {
+    const told = written === undefined ? { run } : { run, written }
+    if (stage === 'first') set(told)
+    else setThen(told)
   }
   /** The answer to the last part was lost: the same bytes bring it once more, with the rows that were not taken. */
   async function readEnd(run: ImportRunView): Promise<void> {
     const last = sent
-    if (last === null || last.part !== run.lastPart) {
+    let isKnown = false
+    if (last !== null && last.part === run.lastPart) {
+      const send = (): ReturnType<ImportsClient['writeChunk']> =>
+        client.writeChunk(projectId, run.id, last.part, last.text)
+      const answer = await repeated(send, wait)
+      if (answer.ok) await partWritten(answer.data)
+      else if (comesAgain(answer.error.code) || answer.error.code === 'internal_error') {
+        ended(answer.error.code)
+        return
+      } else runTold(run, null)
+      isKnown = answer.ok
+    }
+    sent = null
+    if (stage === 'second' || second() === null) {
       set({ phase: 'done', reason: null, progress: null })
       return
     }
-    const send = (): ReturnType<ImportsClient['writeChunk']> =>
-      client.writeChunk(projectId, run.id, last.part, last.text)
-    const answer = await repeated(send, wait)
-    if (answer.ok) await partWritten(answer.data)
-    else if (comesAgain(answer.error.code) || answer.error.code === 'internal_error') {
-      ended(answer.error.code)
+    if (isKnown) {
+      await writeSecond(0)
       return
-    } else set({ written: null })
-    set({ phase: 'done', reason: null, progress: null })
+    }
+    // Nobody knows which of the records are there: they are looked for before anything is linked to them.
+    stage = 'second'
+    await compareAll()
   }
   async function partWritten(answer: ChunkResponse): Promise<void> {
     sent = null
-    set({ run: answer.run, written: await held().chunkWritten(answer), isCompanyLeft: false })
+    const work = stage === 'first' ? held() : held().second
+    runTold(answer.run, await work.chunkWritten(answer))
+    if (stage === 'first') set({ isCompanyLeft: false })
     // A text that was not written after all is in another list by now, or in none with its row.
-    if (answer.kept.length + answer.refused.length > 0) set({ compared: await held().view() })
+    if (answer.kept.length + answer.refused.length === 0) return
+    if (stage === 'first') await lookAtSecond(await held().view())
+    else setThen({ compared: await work.view() })
   }
   async function readAgain(reason: Reason | null): Promise<void> {
-    const id = state.run?.id
-    if (id === undefined) return
+    const id = runNow()?.id
+    if (id === undefined) {
+      // The first upload is done, and the second one was not opened.
+      if (stage === 'second') await compareAll(reason)
+      return
+    }
     const answer = await repeated(() => client.run(projectId, id), wait)
     if (!answer.ok) {
       ended(answer.error.code)
       return
     }
     const run = answer.data
-    set({ run })
+    runTold(run)
     if (run.status === 'done') await readEnd(run)
     else if (!run.canResume) ended('not_resumable')
     else await compareAll(reason)
@@ -808,75 +974,120 @@ export function createImportSession({
   }
   const write = (): Promise<void> =>
     act(['compared'], async () => {
+      const ofFirst = stage === 'first' ? (state.compared?.toWrite ?? 0) : 0
+      const ofSecond = state.then?.compared?.toWrite ?? 0
       // An upload that goes on ends also where no row is left; a new one is not opened for nothing.
-      if (state.run === null && state.compared?.toWrite === 0) return
+      if (state.run === null && state.then?.run == null && ofFirst + ofSecond === 0) return
       if (state.compared?.sharing?.isAgreed === false) return
       set({ phase: 'writing', reason: null, progress: { done: 0, total: null } })
-      if (!(await closeIdle())) {
-        set({ phase: 'compared', progress: null })
-        return
-      }
-      const begun = await opened()
-      if (begun === null) return
-      let run: ImportRunView = begun
-      hasWritten = true
-      const { rows } = await held().startWriting()
-      // Whoever uploads is always told the numbers.
-      const first = (run.opened ?? 0) + (run.changed ?? 0)
-      const total = first + rows
-      let done = first
-      let most: number = IMPORT_LIMITS.chunk.records
-      let renamed = 0
-      set({ progress: { done, total }, written: null })
-      for (;;) {
-        const next = await held().nextChunk(person, total, most)
-        const id: string = run.id
-        const part: number = (run.lastPart ?? 0) + 1
-        sent = { part, text: next.text }
-        const answer = await repeated(() => client.writeChunk(projectId, id, part, next.text), wait)
-        if (!answer.ok) {
-          const { code } = answer.error
-          if (code === 'payload_too_large' && next.rows > 1) {
-            most = Math.ceil(next.rows / 2)
-            continue
-          }
-          if (code === 'id_taken' && renamed !== part) {
-            // Every asking makes new ids. Only where the part is not there, though: else the ids are its own.
-            const there = await repeated(() => client.run(projectId, id), wait)
-            if (there.ok && there.data.status === 'writing' && there.data.lastPart === part - 1) {
-              renamed = part
-              continue
-            }
-          }
-          if (code === 'id_taken' || code === 'chunk_taken' || code === 'chunk_out_of_order')
-            await readAgain(code)
-          else ended(code)
+      let behind = 0
+      if (stage === 'first') {
+        if (!(await closeIdle())) {
+          set({ phase: 'compared', progress: null })
           return
         }
-        run = answer.data.run
-        done += next.rows
-        set({ progress: { done, total } })
-        await partWritten(answer.data)
-        if (run.status !== 'writing') {
-          if (run.status === 'done') set({ phase: 'done', progress: null })
-          else ended('not_resumable')
-          return
-        }
-        await wait(IMPORT_LIMITS.pauseMs, stop.signal)
-        if (stop.signal.aborted) {
-          set({ phase: 'interrupted', reason: 'paused', progress: null })
-          return
+        if (state.run !== null || ofFirst > 0) {
+          const begun = await opened()
+          if (begun === null) return
+          hasWritten = true
+          const { rows } = await held().startWriting()
+          if (!(await writeParts(begun, held(), rows, 0, ofSecond))) return
+          behind = state.progress?.done ?? 0
         }
       }
+      await writeSecond(behind)
     })
+  /** `behind`: rows the first upload has written, in the one progress of both. */
+  async function writeSecond(behind: number): Promise<void> {
+    const work = second()
+    const wasFirst = stage === 'first'
+    const isOpen = state.then?.run != null
+    const rows = work === null ? 0 : (await work.startWriting()).rows
+    if (work === null || (rows === 0 && !isOpen)) {
+      set({ phase: 'done', reason: null, progress: null })
+      return
+    }
+    stage = 'second'
+    set({ phase: 'writing', progress: { done: behind, total: behind + rows } })
+    if (stop.signal.aborted) {
+      set({ phase: 'interrupted', reason: 'paused', progress: null })
+      return
+    }
+    const begun = state.then?.run ?? (await beginSecond())
+    if (typeof begun === 'string') {
+      // Of an upload that has written nothing at all the comparison still stands.
+      if (wasFirst && !hasWritten) stage = 'first'
+      set({ phase: hasWritten ? 'interrupted' : 'compared', reason: begun, progress: null })
+      return
+    }
+    hasWritten = true
+    setThen({ run: begun })
+    if (await writeParts(begun, work, rows, behind, 0)) set({ phase: 'done', progress: null })
+  }
+  /** False: it ended before the last part, and why is said. `after`: rows that are still to come then. */
+  async function writeParts(
+    begun: ImportRunView,
+    work: RemoteSecond,
+    rows: number,
+    behind: number,
+    after: number,
+  ): Promise<boolean> {
+    let run = begun
+    // Whoever uploads is always told the numbers.
+    const first = (run.opened ?? 0) + (run.changed ?? 0)
+    const planned = first + rows
+    const total = behind + planned + after
+    let done = behind + first
+    let most: number = IMPORT_LIMITS.chunk.records
+    runTold(run, null)
+    set({ progress: { done, total } })
+    for (;;) {
+      const next = await work.nextChunk(person, planned, most)
+      const id: string = run.id
+      const part: number = (run.lastPart ?? 0) + 1
+      sent = { part, text: next.text }
+      const answer = await repeated(() => client.writeChunk(projectId, id, part, next.text), wait)
+      if (!answer.ok) {
+        const { code } = answer.error
+        if (code === 'payload_too_large' && next.rows > 1) {
+          most = Math.ceil(next.rows / 2)
+          continue
+        }
+        // Of a taken id as well: with the comparison every new record gets another one, and so does what is linked to it.
+        if (code === 'id_taken' || code === 'chunk_taken' || code === 'chunk_out_of_order')
+          await readAgain(code)
+        else ended(code)
+        return false
+      }
+      run = answer.data.run
+      done += next.rows
+      set({ progress: { done, total } })
+      await partWritten(answer.data)
+      if (run.status === 'done') return true
+      if (run.status !== 'writing') {
+        ended('not_resumable')
+        return false
+      }
+      await wait(IMPORT_LIMITS.pauseMs, stop.signal)
+      if (stop.signal.aborted) {
+        set({ phase: 'interrupted', reason: 'paused', progress: null })
+        return false
+      }
+    }
+  }
   const resume = (): Promise<void> => act(['interrupted'], () => readAgain(null))
   const leave = (): Promise<void> =>
     act(['interrupted', 'stopped'], async () => {
-      const { run } = state
-      if (run === null) return
+      const run = runNow()
+      if (run === null) {
+        if (stage === 'second') set({ phase: 'left', reason: null })
+        return
+      }
       const answer = await repeated(() => client.stopRun(projectId, run.id, person), wait)
-      if (answer.ok) set({ phase: 'left', reason: null, run: answer.data, isCompanyLeft: false })
-      else set({ reason: answer.error.code })
+      if (answer.ok) {
+        runTold(answer.data)
+        set({ phase: 'left', reason: null, isCompanyLeft: false })
+      } else set({ reason: answer.error.code })
     })
 
   // --------------------------------------------------------------------------- the undoing
@@ -911,6 +1122,15 @@ export function createImportSession({
       else set({ phase, reason: answer.error.code, progress: null })
     })
 
+  /** Something was said of second records: these are asked about once more, beside the page. */
+  const askAgain = (say: (work: RemoteSecond) => Promise<unknown>): Promise<void> =>
+    actNext(['compared'], async () => {
+      const rows = second()
+      if (rows === null || then === undefined) return
+      await say(rows)
+      await compareSecondRows(rows, then.type, 1, true)
+    })
+
   return {
     state: now,
     subscribe(listener: () => void): () => void {
@@ -937,8 +1157,9 @@ export function createImportSession({
     setOwner: (company) => remap((one) => one.setOwner(company)),
     toQuestions: () =>
       act(['mapping', 'questions', 'opens', 'compared'], async () => {
-        if (state.mapping?.isReady !== true || !(await fixesFirst())) return
+        if (state.mapping?.isReady !== true || isSecondOpen() || !(await fixesFirst())) return
         const questions = await held().questions()
+        await askSecond()
         set({ phase: 'questions', reason: null, questions, compared: null, progress: null })
       }),
     answer: (question: number, choice: string) => ask((one) => one.answer(question, choice)),
@@ -946,7 +1167,11 @@ export function createImportSession({
       actNext(['questions'], async () => {
         set({ reason: null, questions: await held().saySpelling(id, to) })
       }),
-    acceptMarked: () => ask((one) => one.acceptMarked()),
+    acceptMarked: () =>
+      ask(async (one) => {
+        await second()?.acceptMarked()
+        return one.acceptMarked()
+      }),
     compare,
     sayFix,
     fixRows: (id: string, from: number, count: number) => held().fixRows(id, from, count),
@@ -984,7 +1209,7 @@ export function createImportSession({
       }),
     tick: (part: TickedPart, isTicked: boolean) =>
       act(['compared'], async () => {
-        set({ compared: await held().tick(part, isTicked) })
+        await lookAtSecond(await held().tick(part, isTicked))
       }),
     agreeSharing: (isYes: boolean) =>
       actNext(['compared'], async () => {
@@ -995,7 +1220,7 @@ export function createImportSession({
         const { rows } = await held().sayAlready(index, said)
         if (rows > 0 && !(await compareRows(rows, true))) return
         const compared = await settled()
-        if (compared !== null) set({ compared })
+        if (compared !== null && (await compareSecond(true))) set({ compared })
       }),
     sayAllAlready: (isYes: boolean) =>
       actNext(['compared'], async () => {
@@ -1005,7 +1230,7 @@ export function createImportSession({
       held().alreadyRows(part, from, count),
     sayBound: (isYes: boolean) =>
       actNext(['compared'], async () => {
-        set({ compared: await held().sayBound(isYes) })
+        await lookAtSecond(await held().sayBound(isYes))
       }),
     list: (group: Group, from: number, count: number) => held().list(group, from, count),
     lines: (part: LinePart, from: number, count: number) => held().lines(part, from, count),
@@ -1013,13 +1238,40 @@ export function createImportSession({
     redCells: (from: number, count: number) => held().redCells(from, count),
     problemReasons: () => held().problemReasons(),
     problemFile: (texts: ReasonTexts) => held().problemFile(texts),
+    second: {
+      setColumn: (at, path) => remap((one) => one.setSecondColumn(at, path)),
+      answer: (question, choice) =>
+        ask(async (one) => {
+          await second()?.answer(question, choice)
+          return one.questions()
+        }),
+      saySpelling: (id, to) =>
+        actNext(['questions'], async () => {
+          const questions = await second()?.saySpelling(id, to)
+          if (questions !== undefined) setThen({ questions })
+        }),
+      tick: (part, isTicked) =>
+        act(['compared'], async () => {
+          const compared = await second()?.tick(part, isTicked)
+          if (compared !== undefined) setThen({ compared })
+        }),
+      choose: (key, id) => askAgain((one) => one.choose(key, id)),
+      sayAlready: (index, said) => askAgain((one) => one.sayAlready(index, said)),
+      sayAllAlready: (isYes) => askAgain((one) => one.sayAllAlready(isYes)),
+      alreadyRows: (part, from, count) => held().second.alreadyRows(part, from, count),
+      list: (group, from, count) => held().second.list(group, from, count),
+      lines: (part, from, count) => held().second.lines(part, from, count),
+      leftCells: (from, count) => held().second.leftCells(from, count),
+      redCells: (from, count) => held().second.redCells(from, count),
+      waitingRows: (from, count) => held().second.waitingRows(from, count),
+    },
     write,
     cancel(): void {
       stop.abort()
       if (state.phase !== 'reading') return
       undoAhead()
       work?.close()
-      set({ ...FIRST, run: before ?? null })
+      set(begin(before ?? null))
     },
     resume,
     leave,
