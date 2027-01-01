@@ -129,6 +129,11 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'GET /records/:type/texts': read('record read'),
   'POST /records/:type/texts/bind/check': read('record read'),
   'POST /records/:type/texts/bind': writeRecords('record update'),
+  'POST /records/:type/proposals/list': read('record read'),
+  'GET /records/:type/proposals/count': read('record read'),
+  'GET /records/:type/proposals/groups': read('record read'),
+  'POST /records/:type/proposals/accept': writeRecords('record update'),
+  'POST /records/:type/proposals/reject': writeRecords('record update'),
   // it changes no record, and takes its turn with those that do
   'POST /records/:type/proposals/withdraw': writeRecords('record update'),
   'GET /records/:type/:id': read('record read'),
@@ -549,6 +554,16 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
     },
     CLAIMED,
   ],
+  'POST /records/:type/proposals/list': [{ like: PARTY }, 'from record r'],
+  // no field of the type waits for anybody
+  'GET /records/:type/proposals/count': [undefined, null],
+  // no field of the type waits for anybody
+  'GET /records/:type/proposals/groups': [undefined, null],
+  'POST /records/:type/proposals/accept': [{ ...OPENING, ids: [PARTY] }, CLAIMED],
+  'POST /records/:type/proposals/reject': [
+    { person: USER.userId, ids: [PARTY] },
+    'from value_proposal v',
+  ],
   'POST /records/:type/proposals/withdraw': [
     { person: USER.userId, ids: [PARTY] },
     'from value_proposal v',
@@ -675,8 +690,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers sixty-seven routes and five people', () => {
-    expect(cases).toHaveLength(335)
+  it('covers seventy-two routes and five people', () => {
+    expect(cases).toHaveLength(360)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

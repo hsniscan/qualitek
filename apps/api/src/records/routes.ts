@@ -27,6 +27,7 @@ import {
   type OptionsInput,
 } from './input.ts'
 import { bindCheckRoute } from './bind-routes.ts'
+import { proposalRoutes } from './proposal-routes.ts'
 import { cardRoutes } from './card-routes.ts'
 import { replyRefused } from './outcomes.ts'
 import { oneRecordParams, typeParams, type OneRecord, type OneType } from './record-params.ts'
@@ -124,6 +125,7 @@ export function recordRoutes(
   cardRoutes(app, deps, reads)
   textRoutes(app, deps, reads)
   bindCheckRoute(app, deps, reads)
+  proposalRoutes(app, deps, reads)
   projectRoute<RecordFunctions, undefined, undefined, OneRecord, 'read'>(app, deps, {
     method: 'get',
     path: '/records/:type/:id',

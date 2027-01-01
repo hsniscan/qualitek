@@ -180,3 +180,68 @@ it('an upload asks for the results of the NDT, and takes them back with itself',
   expect(undoSchema.parse(undone.data)).toMatchObject({ accepted: 0, run: { status: 'undone' } })
   expect(await waiting()).toEqual([])
 })
+
+it('the main company lists what waits, says yes and no, and the subcontractor is told', async () => {
+  const changes = { vt_result: 'rej', vt_report_no: 'VT-2' }
+  const sent = framed(sub, { version: 1, changes, proposes: true })
+  expect((await ask(sub, `records/weld/${weld}/update`, sent)).status).toBe(200)
+  const at = 'records/weld/proposals'
+  const listed = async (who: Person, body: object): Promise<readonly Record<string, unknown>[]> =>
+    (await ask(who, `${at}/list`, body)).data['proposals'] as readonly Record<string, unknown>[]
+  const mine = { recordIds: [weld], status: 'open' }
+  const waits = await listed(staff, { side: 'decide', ...mine })
+  expect(waits).toMatchObject([
+    { path: 'vt_report_no', before: null, value: 'VT-2', canDecide: true, isOvertaken: false },
+    { path: 'vt_result', before: 'acc', value: 'rej', now: 'acc', party: { id: company } },
+  ])
+  const get = async (who: Person, path: string): Promise<Told['data']> => {
+    const address = `/api/projects/${place.projectId}/${at}/${path}`
+    const res = await call(app, address, { cookie: who.user.cookie })
+    return ((await res.json()) as Told).data
+  }
+  const { toDecide } = (await get(staff, 'count')) as { toDecide: { values: number } }
+  expect(toDecide.values).toBeGreaterThanOrEqual(2)
+  expect(await get(other, 'count')).toMatchObject({ toDecide: { values: 0 }, own: { open: 0 } })
+  const { groups } = (await get(staff, 'groups')) as { groups: readonly { like: string }[] }
+  const like = groups.at(-1)?.like ?? ''
+  expect(await listed(staff, { side: 'decide', like, ...mine })).toHaveLength(2)
+
+  // one that is not there and one they are not told of: the same bytes
+  const bytes = async (body: object): Promise<string> => {
+    const res = await call(app, `/api/projects/${place.projectId}/${at}/list`, {
+      ...{ method: 'POST', cookie: other.user.cookie, body },
+    })
+    return `${String(res.status)} ${await res.text()}`
+  }
+  const [no = '', yes = ''] = waits.map(({ id }) => String(id))
+  for (const name of ['after', 'like']) {
+    const unseen = await bytes({ [name]: yes })
+    expect(unseen).toBe(await bytes({ [name]: randomUUID() }))
+    expect(unseen).toMatch(/^404 /)
+  }
+  const accepting = framed(staff, { ids: [yes] })
+  for (const who of [sub, other])
+    expect((await ask(who, `${at}/accept`, framed(who, { ids: [yes] }))).data).toMatchObject({
+      ...{ operationId: null, written: [] },
+      skipped: [{ id: yes, code: who === sub ? 'forbidden' : 'not_found' }],
+    })
+  const accepted = await ask(staff, `${at}/accept`, accepting)
+  expect(accepted).toMatchObject({ status: 200, data: { written: [yes], skipped: [] } })
+  expect((await ask(staff, `${at}/accept`, accepting)).data).toEqual(accepted.data)
+  const rejecting = { person: staff.user.id, ids: [no], note: ' no such report ' }
+  expect((await ask(staff, `${at}/reject`, rejecting)).data).toEqual({
+    rejected: [no],
+    skipped: [],
+  })
+  expect(await listed(sub, { side: 'own', recordIds: [weld] })).toMatchObject([
+    { path: 'vt_report_no', status: 'rejected', note: 'no such report' },
+    { path: 'vt_result', status: 'accepted', now: 'rej', isUndone: false },
+  ])
+  const history = await call(app, `/api/projects/${place.projectId}/records/weld/${weld}/history`, {
+    cookie: staff.user.cookie,
+  })
+  const { data } = (await history.json()) as { data: { operations: readonly unknown[] } }
+  expect(data.operations[0]).toMatchObject({
+    changes: [{ path: 'vt_result', new: 'rej', askedBy: { id: sub.user.id } }],
+  })
+})

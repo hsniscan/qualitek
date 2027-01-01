@@ -32,11 +32,21 @@ export { LINKED, readLinked } from './records/read/linked.ts'
 export type { LinkedGroup, LinkedPage, LinkedRow } from './records/read/linked.ts'
 export { countProposals, listProposals, PROPOSALS_PAGE } from './records/proposals/read.ts'
 export type { Proposed } from './records/proposals/propose.ts'
+export { acceptProposals, DECIDED_AT_ONCE, rejectProposals } from './records/proposals/decide.ts'
+export type {
+  AcceptAsked,
+  Accepted,
+  NotDecided,
+  RejectAsked,
+  Rejected,
+} from './records/proposals/decide.ts'
+export { groupProposals } from './records/proposals/groups.ts'
 export { withdrawProposals } from './records/proposals/withdraw.ts'
 export type { ProposalsWithdrawn, WithdrawAsked } from './records/proposals/withdraw.ts'
 export { PROPOSAL_STATUSES } from './records/proposals/types.ts'
 export type {
   ProposalCounts,
+  ProposalGroup,
   ProposalPage,
   ProposalReader,
   ProposalsAsked,

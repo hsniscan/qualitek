@@ -4,8 +4,11 @@
 import {
   checkBind,
   countFills,
+  countProposals,
   countRecords,
   fieldOptions,
+  groupProposals,
+  listProposals,
   listRecords,
   nearNumbers,
   readCardRecord,
@@ -33,6 +36,10 @@ import {
   type OptionsRefused,
   type OptionsRequest,
   type RecordCount,
+  type ProposalCounts,
+  type ProposalGroup,
+  type ProposalPage,
+  type ProposalsAsked,
   type RecordGrant,
   type RecordHistory,
   type RecordPage,
@@ -65,6 +72,13 @@ export interface RecordFunctions {
   /** The texts that do not fit their fields, group by group. */
   readonly texts: (grant: RecordGrant<'read'>) => Promise<TextGroups>
   /** Which records a text may be linked to, and on which it stands. */
+  /** What waits for a yes, and what became of it (decision 0034 §7); null: what it is to go on from is not there. */
+  readonly proposals: (
+    grant: RecordGrant<'read'>,
+    asked: ProposalsAsked,
+  ) => Promise<ProposalPage | null>
+  readonly proposalGroups: (grant: RecordGrant<'read'>) => Promise<readonly ProposalGroup[]>
+  readonly countProposals: (grant: RecordGrant<'read'>) => Promise<ProposalCounts>
   readonly checkBind: (asked: BindAsked) => Promise<BindChecked | OptionsRefused>
   /** What a filter by a field can be set to, or the names of what it is set to. */
   readonly options: (
@@ -106,12 +120,16 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
   { access, models },
 ) => {
   const reader = { access, models, userId: scope.userId, at: { projectId: scope.projectId } }
+  const asker = { ...reader, partyId: scope.partyId }
   return {
     one: (grant, id) => readCardRecord(tx, reader, grant, id),
     linked: (grant, id, page) => readLinked(tx, reader, grant, id, page),
     list: (grants, request) => listRecords(tx, reader, grants, request),
     count: (grants, request) => countRecords(tx, reader, grants, request),
     texts: (grant) => textGroups(tx, reader, grant),
+    proposals: (grant, asked) => listProposals(tx, asker, grant, asked),
+    proposalGroups: (grant) => groupProposals(tx, asker, grant),
+    countProposals: (grant) => countProposals(tx, asker, grant),
     checkBind: (asked) => checkBind(tx, reader, asked),
     options: (grant, request) => fieldOptions(tx, reader, grant, request),
     resolve: (grant, request) => resolveTexts(tx, reader, grant, request),

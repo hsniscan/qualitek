@@ -195,6 +195,11 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/records/:type/texts': () => '/records/weld/texts',
   '/records/:type/texts/bind/check': () => '/records/weld/texts/bind/check',
   '/records/:type/texts/bind': () => '/records/weld/texts/bind',
+  '/records/:type/proposals/list': () => '/records/weld/proposals/list',
+  '/records/:type/proposals/count': () => '/records/weld/proposals/count',
+  '/records/:type/proposals/groups': () => '/records/weld/proposals/groups',
+  '/records/:type/proposals/accept': () => '/records/weld/proposals/accept',
+  '/records/:type/proposals/reject': () => '/records/weld/proposals/reject',
   '/records/:type/proposals/withdraw': () => '/records/weld/proposals/withdraw',
   '/records/:type/:id': ({ weldId }) => `/records/weld/${weldId}`,
   '/records/:type/:id/linked': ({ weldId }) => `/records/weld/${weldId}/linked`,
@@ -280,6 +285,11 @@ describe('every route inside a deleted project', () => {
         ...{ ...opening, path: 'wps', text: 'X-09', party: null },
         ...{ target: { id: randomUUID(), version: 1 }, items: [{ id: randomUUID(), version: 1 }] },
       },
+      '/records/:type/proposals/list': {},
+      '/records/:type/proposals/accept': {
+        ...{ requestId: randomUUID(), person: place.user.id, ids: [randomUUID()] },
+      },
+      '/records/:type/proposals/reject': { person: place.user.id, ids: [randomUUID()] },
       '/records/:type/proposals/withdraw': { person: place.user.id, ids: [randomUUID()] },
       '/views/:viewId/arrangement': {
         person: place.user.id,
