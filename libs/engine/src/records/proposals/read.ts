@@ -125,6 +125,7 @@ interface Found {
   readonly askedBy: string
   readonly askedAt: Date
   readonly decidedBy: string | null
+  readonly decidedFor: string | null
   readonly decidedAt: Date | null
   readonly note: string | null
   readonly canDecide: boolean
@@ -133,7 +134,7 @@ interface Found {
 const COLUMNS = sql`v.id, v.record_id as "recordId", r.key, r.data, v.path, v.status, v.before, v.value,
   v.party_id as "partyId", v.owner_party_id as "ownerThen", r.party_id as "ownerNow", v.run_id as "runId",
   v.created_by as "askedBy", v.created_at as "askedAt", v.decided_by as "decidedBy",
-  v.decided_at as "decidedAt", v.decision_note as note`
+  v.decided_party_id as "decidedFor", v.decided_at as "decidedAt", v.decision_note as note`
 
 /** The companies the person is told of, by the circle that tells them of people. */
 async function partyTeller(
@@ -210,14 +211,8 @@ async function told(
   const actorOf = actorFor({ access, userId, seesPeople: seesOtherParties(access, type) })
   const people = rows.map((row) => ({
     asked: actorOf({ userId: row.askedBy, partyId: row.partyId }),
-    // whoever takes their own back does it for the company they asked for; of anybody else it is not kept for whom
     decided:
-      row.decidedBy === null
-        ? null
-        : actorOf({
-            userId: row.decidedBy,
-            partyId: row.decidedBy === row.askedBy ? row.partyId : null,
-          }),
+      row.decidedBy === null ? null : actorOf({ userId: row.decidedBy, partyId: row.decidedFor }),
   }))
   const tell = await tellActors(
     tx,

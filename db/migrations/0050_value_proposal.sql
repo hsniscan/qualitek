@@ -10,6 +10,7 @@
 --   record_seq           the last change of the record (record_change.seq) the asking knew of, what the same request
 --                        wrote included; 0: none. What came after it can be told to whoever decides
 --   operation_id         the operation that wrote it after the yes; empty too when it stood there already
+--   decided_party_id     the company whoever closed it worked for that day; empty: for none
 create table value_proposal (
   id                   uuid primary key default uuidv7(),
   account_id           uuid not null,
@@ -19,7 +20,7 @@ create table value_proposal (
   record_type          text not null,
   record_id            uuid not null,
   record_seq           bigint not null check (record_seq >= 0),
-  path                 text not null check (char_length(path) between 1 and 200),
+  path                 text not null,
   before               jsonb,
   value                jsonb,
   party_id             uuid,
@@ -28,6 +29,7 @@ create table value_proposal (
                        check (status in ('open', 'accepted', 'rejected', 'withdrawn')),
   operation_id         uuid,
   decided_by           uuid references app_user (id),
+  decided_party_id     uuid,
   decided_at           timestamptz,
   decision_note        text,
   created_at           timestamptz not null default now(),
@@ -40,12 +42,17 @@ create table value_proposal (
   foreign key (party_id, project_id) references party (id, project_id),
   foreign key (owner_party_id, project_id) references party (id, project_id),
   foreign key (operation_id, project_id) references operation (id, project_id),
-  -- nothing is said in one way: as an empty column, never as the null of JSON
+  foreign key (decided_party_id, project_id) references party (id, project_id),
+  constraint value_proposal_path check (
+    char_length(path) <= 200 and path collate "C" ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$'),
+  -- An empty value is written in one way only, as SQL null, as in record_change (0026).
   constraint value_proposal_values check (
-    before is distinct from 'null'::jsonb and value is distinct from 'null'::jsonb
+    (before is null or before not in ('null'::jsonb, '""'::jsonb, '[]'::jsonb, '{}'::jsonb))
+    and (value is null or value not in ('null'::jsonb, '""'::jsonb, '[]'::jsonb, '{}'::jsonb))
     and before is distinct from value),
   constraint value_proposal_decided check (
-    (status = 'open') = (decided_at is null) and (decided_at is null) = (decided_by is null)),
+    (status = 'open') = (decided_at is null) and (decided_at is null) = (decided_by is null)
+    and (decided_party_id is null or decided_at is not null)),
   constraint value_proposal_operation check (operation_id is null or status = 'accepted'),
   constraint value_proposal_note check (
     decision_note is null or (status = 'rejected' and char_length(decision_note) between 1 and 500))
@@ -67,6 +74,7 @@ create index value_proposal_source on value_proposal (project_id, source_operati
 create index value_proposal_operation on value_proposal (project_id, operation_id);
 create index value_proposal_party on value_proposal (project_id, party_id);
 create index value_proposal_owner on value_proposal (project_id, owner_party_id);
+create index value_proposal_decided_party on value_proposal (project_id, decided_party_id);
 
 -- 3. It is opened open and closed once: after that the row stays as it is, for the owner of the table too.
 create function value_proposal_begins_open() returns trigger
@@ -155,7 +163,8 @@ begin
                       where ir.project_id = p_project_id and ir.actor_party_id = p_party_id)
           or exists (select 1 from public.value_proposal as vp
                       where vp.project_id = p_project_id
-                        and (vp.party_id = p_party_id or vp.owner_party_id = p_party_id)))
+                        and (vp.party_id = p_party_id or vp.owner_party_id = p_party_id
+                             or vp.decided_party_id = p_party_id)))
   then
     return query select 'party_in_use'::pg_catalog.text;
     return;
