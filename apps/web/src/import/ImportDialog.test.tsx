@@ -762,3 +762,69 @@ describe('a file that was here before (8-5)', () => {
     expect(title()).toBe('Yükleme bitti')
   })
 })
+
+describe('texts that are no option of their list', () => {
+  const KIND = 4
+  const withKinds = (...kinds: readonly string[]): Rows => [
+    HEADINGS,
+    ...trees(kinds.length).map((row, at) => row.with(KIND, kinds[at] ?? null)),
+  ]
+  const asked = (): readonly string[] =>
+    [...dialog().querySelectorAll('.import-asked tbody tr')].map((row) =>
+      [...row.querySelectorAll('th, td:not(:last-child)')]
+        .map(({ textContent }) => textContent)
+        .join(' '),
+    )
+  const box = (text: string): HTMLSelectElement | null =>
+    dialog().querySelector(`select[aria-label="“${text}”: programdaki seçenek"]`)
+
+  it('are asked before the comparison, marked while they are open, and not asked the next time', async () => {
+    const server = fakeServer()
+    await toCompared(server, withKinds('O', 'O', 'kayın', 'Pine'))
+    expect(title()).toBe('Hangi sütun nereye yazılsın?')
+    expect(said()).toContain('Kind tr: bu yazımlar hangi seçenek?')
+    expect(asked()).toEqual(['O 2', 'kayın 1'])
+    expect(box('O')?.value).toBe('')
+    expect(document.activeElement).toBe(box('O'))
+    expect([...(box('O')?.options ?? [])].map(({ textContent }) => textContent)).toEqual([
+      ...['Seçin…', 'Oak', 'Pine', 'Olduğu gibi kalsın, kırmızı dursun'],
+    ])
+    await pick('“O”: programdaki seçenek', 'oak')
+    await press('Karşılaştır')
+    expect(title()).toBe('Hangi sütun nereye yazılsın?')
+    expect(said()).toContain('Cevaplanmamış soru var.')
+    expect([box('O')?.ariaInvalid, box('kayın')?.ariaInvalid]).toEqual(['false', 'true'])
+    await pick('“kayın”: programdaki seçenek', '-')
+    await press('Karşılaştır')
+    expect(title()).toBe('Karşılaştırma')
+    act(() => root?.unmount())
+
+    await open(server, withKinds('O', 'O', 'kayın', 'P'))
+    await give()
+    expect(title()).toBe('Hangi sütun nereye yazılsın?')
+    expect(asked()).toEqual(['P 1'])
+    expect(said()).toContain('1 sütun ya da yazım var.')
+    await press('Eşlemeyi düzelt')
+    expect(asked()).toEqual(['O 2', 'kayın 1', 'P 1'])
+    expect(box('kayın')?.value).toBe('-')
+    await pick('“P”: programdaki seçenek', 'pine')
+    await press('Karşılaştır')
+    expect(title()).toBe('Karşılaştırma')
+    act(() => root?.unmount())
+
+    await open(server, withKinds('O', 'O', 'kayın', 'P'))
+    await give()
+    expect(title()).toBe('Karşılaştırma')
+  })
+
+  it('are too many in a column that is likely the wrong one: it is said, and holds nobody up', async () => {
+    const all = Array.from({ length: 21 }, (_, i) => `not ${String(i)}`)
+    await toCompared(fakeServer(), withKinds(...all))
+    expect(title()).toBe('Hangi sütun nereye yazılsın?')
+    expect(asked()).toEqual([])
+    expect(said()).toContain('Kind tr: seçenek listesinde olmayan 21 ayrı yazım var.')
+    expect(document.activeElement?.textContent).toContain('eşlemeyi düzeltin')
+    await press('Karşılaştır')
+    expect(title()).toBe('Karşılaştırma')
+  })
+})

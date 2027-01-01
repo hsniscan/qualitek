@@ -266,7 +266,7 @@
 | Yükleme: firma açılmışken ilk parça ağ hatasıyla düşer ve pencere kapatılırsa firma açık kalır, yükleme "Son işlemler"de görünmez (sekme kapanırken uyarı çıkar) | 8-4c düzeltmesi, 1 Ocak 2027: koddan okundu, denenmedi |
 | "Zaten var" sorusu ekrandayken yalnız hattı değişen kaydın cevabı geri alınmaz; fark listede görünür | 8-4c yeniden denetimi, 1 Ocak 2027 (karar 0034 §4) |
 | "Zaten var": geri dönüp yeniden karşılaştırınca ya da sürdürünce adayı kalmayan satır uyarısız ve işaretsiz "yeni" olur; "aynı" çıkan satırda da "yeniden cevaplayın" yazar | 8-4c yeniden denetimi, 1 Ocak 2027 |
-| **Sıradaki:** yüklemede "R", "A", "OK", "KABUL", "RET" gibi sonuç yazımları hazır seçeneğe eşlenmez ve sorulmaz, "Yazılmayan hücreler"de kalır: kişiye bir kez "R hangisi?" diye sorulsun, saklanan eşlemenin `values` listesinde hatırlansın | 8-3 denetimi, 1 Ocak 2027 (karar 0034 §5, §6) |
+| Yüklemede birden çok seçenek alan sütunun (welding process) uymayan yazımı sorulmaz, kırmızı kalır: "GTAW+SMAW" tek bir seçeneğe karşılık gelmez, parçalarıyla sorulması gerekir | Yazım sorusu, 1 Ocak 2027 (karar 0034 §6) |
 | NDT yükleme: 12,54 gibi iki ondalıklı hata boyu ve "Porosity, Crack" gibi iki hata türü yazılmaz (söylenir); ret sonraki dosyada kabul olunca eski hata türü ve boyu kalır | 8-3 denetimi, 1 Ocak 2027 (karar 0034 §5) |
 | NDT yükleme: yüklenmiş alanda duran uymayan metin elle silinemez, doğru değer yüklenince ya da geri almayla gider | 8-3 denetimi, 1 Ocak 2027 |
 | NDT yükleme: üç test boşluğu: `effective.ts` `contains` içindeki `loadable`, `undo-rights.ts` içindeki `loaded`, `compile.ts` `loadablePaths` içindeki `visible` (kod doğru) | 8-3 denetimi, 1 Ocak 2027 |

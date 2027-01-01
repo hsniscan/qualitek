@@ -7,6 +7,7 @@ import type { Locale } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import type { ImportMapping } from './mapping.ts'
 import { fileHeadings, identitiesOf, type SavedColumn } from './mapping-identity.ts'
+import type { SpellingAnswer, SpellingSaid } from './spelling-work.ts'
 import type { SplitAnswer, SplitSaid } from './split-work.ts'
 import type { ImportTarget } from './targets.ts'
 
@@ -150,6 +151,21 @@ export interface Chosen extends WhichAsked {
 type SavedValue = MappingDocument['values'][number]
 const spelling = ({ path, text }: Pick<SavedValue, 'path' | 'text'>): string =>
   JSON.stringify([path, foldKey(visible(text))])
+/**
+ * Which option was said of a text in any of these columns, which have one list; null: it is asked. Two that say otherwise
+ * are no answer. `to` null: it stays as it is.
+ */
+export function spellingOf(
+  { values }: MappingDocument,
+  paths: readonly string[],
+  text: string,
+): SpellingSaid | null {
+  const wanted = new Set(paths.map((path) => spelling({ path, text })))
+  const said = values.filter((one) => one.origin !== 'suggested' && wanted.has(spelling(one)))
+  const to = said[0]?.to
+  if ((typeof to !== 'string' && to !== null) || said.some((one) => one.to !== to)) return null
+  return { to }
+}
 /** Each text once: one that means another record for each company is said by the answers alone, which name the company. */
 const plainValues = (values: readonly SavedValue[]): SavedValue[] =>
   [...Map.groupBy(values, spelling).values()].flatMap((same) => {
@@ -163,6 +179,7 @@ export function documentOf(
   hasData: (at: number) => boolean,
   chosen: readonly Chosen[],
   splits: readonly SplitAnswer[] = [],
+  spellings: readonly SpellingAnswer[] = [],
 ): MappingDocument {
   const { mapping, said, notInSheet, answers, place } = state
   const byPath = new Map(targets.map((target) => [target.path, target]))
@@ -182,11 +199,12 @@ export function documentOf(
   })
   return {
     ...{ form: 1, header_rows: place.rows === 2 ? 2 : 1, columns, fixes: [] },
-    values: plainValues(
-      chosen.map(({ path, text, id }) => ({
+    values: plainValues([
+      ...chosen.map(({ path, text, id }): SavedValue => ({
         ...{ path, text: visible(text), to: id, origin: 'person' },
       })),
-    ),
+      ...spellings.map((one): SavedValue => ({ ...one, origin: 'person' })),
+    ]),
     answers: [
       ...rowsOf(answers, notInSheet),
       ...splits.map(({ path, kind, said: answer }): SavedAnswer => ({
@@ -248,9 +266,21 @@ export function mergedOver(
   // Of the other companies the same text may mean other records.
   const isChosen = (one: MappingDocument['values'][number]): boolean =>
     answers.some((row) => !isOfColumn(row) && row.path === one.path && row.answer === one.to)
-  const values = [...theirs.values, ...mine.values].filter((one, at) =>
-    changed.has(spelling(one)) ? isChosen(one) : at < theirs.values.length,
+  // Which option a text means no answer says besides.
+  const linked = new Set(mine.answers.flatMap((one) => (isOfColumn(one) ? [] : [one.path])))
+  const saidBefore = new Map(base.values.map((one) => [spelling(one), textOf(one.to)]))
+  const said = new Map(
+    mine.values.flatMap((one) => {
+      const name = spelling(one)
+      const isNew = !linked.has(one.path) && saidBefore.get(name) !== textOf(one.to)
+      return isNew ? [[name, one] as const] : []
+    }),
   )
+  const values = [...theirs.values, ...mine.values].filter((one, at) => {
+    const name = spelling(one)
+    if (said.has(name)) return said.get(name) === one
+    return changed.has(name) ? isChosen(one) : at < theirs.values.length
+  })
   return {
     ...theirs,
     columns: isSame(mine.columns, base.columns) ? theirs.columns : mine.columns,

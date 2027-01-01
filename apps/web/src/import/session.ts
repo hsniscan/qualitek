@@ -136,6 +136,8 @@ export interface ImportSession {
   /** From the mapping to the questions; with none, `isReady` is true at once. */
   toQuestions(): Promise<void>
   answer(question: number, choice: string): Promise<void>
+  /** Which option a text of the file means; `to` null: it stays as it is, and red. */
+  saySpelling(id: string, to: string | null): Promise<void>
   /** Going on is the answer to what is only suggested. */
   acceptMarked(): Promise<void>
   compare(): Promise<void>
@@ -306,9 +308,10 @@ export function createImportSession({
     const questions = mapping.known?.goesOn === true ? await held().questions() : null
     const phase = questions === null ? 'mapping' : 'questions'
     const next = { mapping, questions, compared: null, reason: null, progress: null }
+    const hasNothing = questions?.isReady === true && questions.spellings.misfits.length === 0
     // The page of the questions is not shown for a moment when there are none.
-    set(questions?.isReady === true ? next : { ...next, phase })
-    if (questions?.isReady === true) await compareAll()
+    set(hasNothing ? next : { ...next, phase })
+    if (hasNothing) await compareAll()
   }
   const chooseFile = (file: File): Promise<void> =>
     act(['choose', 'refused', 'sheets', 'mapping', 'questions', 'compared'], async () => {
@@ -775,6 +778,10 @@ export function createImportSession({
       remap((one) => one.setPartMissing(path, isMissing)),
     toQuestions: () => ask((one) => one.questions()),
     answer: (question: number, choice: string) => ask((one) => one.answer(question, choice)),
+    saySpelling: (id: string, to: string | null) =>
+      actNext(['questions'], async () => {
+        set({ reason: null, questions: await held().saySpelling(id, to) })
+      }),
     acceptMarked: () => ask((one) => one.acceptMarked()),
     compare,
     sayOpen: (id: string, said: OpenSaid) => sayOfOpens((one) => one.sayOpen(id, said)),

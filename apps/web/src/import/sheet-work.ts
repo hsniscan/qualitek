@@ -69,6 +69,7 @@ import {
 import { withoutReasons } from './problems/reason-column.ts'
 import type { openWorkbook, OpenWorkbook } from './read/client.ts'
 import type { CellValue, SheetInfo, SheetRow } from './read/contract.ts'
+import { hasSpellings, openSpellings, SpellingWork, type SpellingsView } from './spelling-work.ts'
 import { SplitWork, type SplitRow, type SplitSaid } from './split-work.ts'
 import { importTargets, type ImportTarget } from './targets.ts'
 import { mayStandAsText, textOfCell, textsOfNew, type RedCell } from './text-work.ts'
@@ -137,6 +138,8 @@ export interface MappingView extends MappingReady {
 export interface QuestionsView extends Pick<Asked, 'questions' | 'isReady'> {
   /** Of each question. */
   readonly before: readonly AnsweredBefore[]
+  /** Texts that are no option of the list of their column. */
+  readonly spellings: SpellingsView
 }
 
 /** Why a cell of the file is not written. */
@@ -314,7 +317,7 @@ interface Reading {
   readonly columns: readonly Mapped[]
   readonly asked: Asked
   readonly parts: KeyPartsOf
-  readonly texts: readonly ReadonlyMap<string, FileCell>[]
+  readonly texts: readonly Map<string, FileCell>[]
 }
 interface Read {
   readonly column: Mapped
@@ -418,6 +421,7 @@ export class SheetWork {
   #mayBind: boolean | null = null
   readonly #already = new AlreadyWork()
   #splits: SplitWork | null = null
+  #spellings: SpellingWork | null = null
   #companies = this.#noCompanies()
 
   constructor(open: typeof openWorkbook) {
@@ -431,6 +435,9 @@ export class SheetWork {
     this.#targets = importTargets(setup.table, setup.entry)
     this.#opens = new OpenWork(setup.entry, this.#targets)
     this.#splits = new SplitWork(this.#targets, (path, kind) => this.#memory.split(path, kind))
+    this.#spellings = new SpellingWork(this.#targets, (paths, text) =>
+      this.#memory.spelling(paths, text),
+    )
     this.#companies = this.#noCompanies()
     this.#book = await this.#open(file)
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))
@@ -442,6 +449,7 @@ export class SheetWork {
     if (this.#book === null) throw new Error('no file is open')
     const rows: SheetRow[] = []
     this.#rows = []
+    this.#spellings?.forget()
     await this.#book.read(
       sheet,
       (more) => {
@@ -499,7 +507,9 @@ export class SheetWork {
     )
     const all = [...chosen, ...this.#companies.chosen()]
     const splits = this.#splits?.answers() ?? []
-    return this.#memory.toKeep(this.#map(), this.#targets, this.#hasData, all, theirs, splits)
+    const spellings = this.#spellings?.answers() ?? []
+    const [mapping, targets, hasData] = [this.#map(), this.#targets, this.#hasData]
+    return this.#memory.toKeep(mapping, targets, hasData, all, theirs, splits, spellings)
   }
   mappingKept(saved: SavedMapping): void {
     this.#memory.kept(saved)
@@ -561,7 +571,15 @@ export class SheetWork {
   questions(): QuestionsView {
     const { questions, isReady } = this.#ask()
     const before = questions.map((one) => this.#memory.answered(this.#map(), one))
-    return { questions, isReady, before }
+    const spellings = this.#spellings?.view() ?? { lists: [], misfits: [] }
+    const isSaid = openSpellings(spellings).length === 0
+    return { questions, isReady: isReady && isSaid, before, spellings }
+  }
+  /** Which option a text means; `to` null: it stays as it is, and red. */
+  saySpelling(id: string, to: string | null): QuestionsView {
+    this.#read()
+    if (this.#spellings?.say(id, { to }) === true) this.#forget()
+    return this.questions()
   }
   answer(question: number, choice: string): QuestionsView {
     const one = this.#ask().questions[question]
@@ -608,8 +626,38 @@ export class SheetWork {
     const left = new Set(asked.doubts.columns.map(({ path }) => path))
     const columns = all.filter(({ path }) => left.has(path))
     const parts = keyPartsOf(this.#evidence, columns, asked.doubts)
-    this.#reading = { columns, asked, parts, texts: columns.map(() => new Map()) }
-    return this.#reading
+    const reading = { columns, asked, parts, texts: columns.map(() => new Map<string, FileCell>()) }
+    this.#reading = reading
+    this.#spellings?.collect(
+      columns.flatMap((column, i) =>
+        hasSpellings(column.rule)
+          ? [{ path: column.path, cells: this.#cellsUnder(reading, column, i) }]
+          : [],
+      ),
+    )
+    return reading
+  }
+  *#cellsUnder(
+    reading: Reading,
+    column: Mapped,
+    i: number,
+  ): Iterable<{ readonly cell: FileCell; readonly text: string }> {
+    for (const { cells } of this.#data) {
+      const raw = cells[column.fileColumn] ?? null
+      yield { cell: this.#cellOf(reading, column, i, raw), text: shownText(raw) }
+    }
+  }
+  /** As the file has it, whatever was said of its text. `i`: the place of the column in the reading. */
+  #cellOf({ asked, texts }: Reading, column: Mapped, i: number, raw: CellValue): FileCell {
+    const reading = asked.doubts.readings[column.path] ?? UNREAD
+    const { context } = this.#context()
+    const read = (): FileCell => readFileCell(raw, column, reading, asked.doubts, context)
+    if (typeof raw !== 'string') return read()
+    // A file says the same again and again.
+    const known = texts[i]
+    const cell = known?.get(raw) ?? read()
+    known?.set(raw, cell)
+    return cell
   }
   #texts(columns: readonly Mapped[]): readonly PastedRow[] {
     const rows: PastedRow[] = []
@@ -636,26 +684,19 @@ export class SheetWork {
     )
   }
   #cellsInFile(index: number): readonly Read[] {
-    const { columns, asked, parts, texts } = this.#read()
+    const reading = this.#read()
+    const { columns, parts } = reading
     const row = this.#data[index]
     if (row === undefined) return []
     const own = parts.get(row.number) ?? {}
-    const { context } = this.#context()
     const filled = this.#filled.get(index) ?? new Set<string>()
     const inFile = columns.flatMap((column, i): readonly Read[] => {
       const { path, fileColumn } = column
       const part = own[path]
       const raw: CellValue =
         part?.isFromAbove === true ? part.text : (row.cells[fileColumn] ?? null)
-      const reading = asked.doubts.readings[path] ?? UNREAD
-      const read = (): FileCell => readFileCell(raw, column, reading, asked.doubts, context)
-      let cell: FileCell
-      if (typeof raw === 'string') {
-        // A file says the same again and again.
-        const known = texts[i]
-        cell = known?.get(raw) ?? read()
-        ;(known as Map<string, FileCell>).set(raw, cell)
-      } else cell = read()
+      const asIs = this.#cellOf(reading, column, i, raw)
+      const cell = this.#spellings?.read(path, asIs, shownText(raw)) ?? asIs
       if (cell.kind === 'empty') return filled.has(path) ? this.#fill(column) : []
       const isHourDropped = hasHour(raw, column)
       return [{ column, cell, text: shownText(raw), ...(isHourDropped ? { isHourDropped } : {}) }]

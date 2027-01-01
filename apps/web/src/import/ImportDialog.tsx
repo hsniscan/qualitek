@@ -25,8 +25,9 @@ import { FilledChecks } from './FilledChecks.tsx'
 import { ProgressLine } from './ProgressLine.tsx'
 import { RedList } from './RedList.tsx'
 import { Conflicts, RefusedList } from './RefusedRows.tsx'
+import { newSpellings } from './spelling-work.ts'
 import { createImportSession, type ImportState, type Phase } from './session.ts'
-import type { WorkSetup } from './sheet-work.ts'
+import type { QuestionsView, WorkSetup } from './sheet-work.ts'
 import { importTargets } from './targets.ts'
 import { countText, reasonText } from './words.ts'
 import type { RemoteWork } from './work-port.ts'
@@ -190,10 +191,13 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     )
     ;(next ?? titleRef.current)?.focus()
   }, [answered])
-  const hasQuestions = (state.questions?.questions.length ?? 0) > 0
+  const asked = state.questions
+  const hasQuestions = asked !== null && (asked.questions.length > 0 || hasSpellingNews(asked))
   useEffect(() => {
     if (!hasQuestions) return
-    dialogRef.current?.querySelector<HTMLElement>('.import-questions input')?.focus()
+    dialogRef.current
+      ?.querySelector<HTMLElement>('.import-questions :is(input, select, [tabindex])')
+      ?.focus()
   }, [hasQuestions])
   const isUnderWay = UNDER_WAY.has(phase)
   const { isOpening } = state
@@ -228,7 +232,9 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
       }
       await session.toQuestions()
       // They are drawn under the columns, and answered first; not those of an earlier upload.
-      if (session.state().questions?.before.every((one) => one.isKnown) !== true) return
+      const { questions } = session.state()
+      const isKnownAll = questions?.before.every((one) => one.isKnown) === true
+      if (!isKnownAll || hasSpellingNews(questions)) return
     }
     await session.acceptMarked()
     if (session.state().questions?.isReady === true) await session.compare()
@@ -561,6 +567,9 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
 type Count = (count: number) => string
 
 /** What is not said yet, when somebody wants to go on. */
+const hasSpellingNews = ({ spellings }: QuestionsView): boolean =>
+  newSpellings(spellings).length + spellings.misfits.length > 0
+
 function openText(state: ImportState, nameOf: (path: string) => string, t: Translate): string {
   const { mapping, questions } = state
   if (questions !== null) return t('import_not_answered')

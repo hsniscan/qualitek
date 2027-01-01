@@ -111,7 +111,9 @@ describe('the cells of a file', () => {
       ['F-1', 7, 'soon', { number: 5, format: '0.0"x"' }, 'Oak', null],
       ['F-1', 'T3', { error: '#N/A' }, { error: 'no_value' }, 'Palm', '#'],
     )
-    expect(work.questions().isReady).toBe(true)
+    // "Palm" is asked about first (spelling-work.test.ts).
+    const [palm] = work.questions().spellings.lists.flatMap((list) => list.asked)
+    expect(work.saySpelling(palm?.id ?? '', null).isReady).toBe(true)
     work.startCompare()
     const rows = asked(work)
     expect(rows[0]).toEqual({
