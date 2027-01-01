@@ -53,6 +53,8 @@ const topOf = async (page: Page): Promise<number> => (await rules(page).bounding
 const WIDTHS = [390, 768, 1024, 1440] as const
 /** As in use-small-screen.ts: below it the filters are behind one button. */
 const SMALL = 700
+/** Beside the menu there is the least room: the buttons are their icons there, as "Excel yükle" stands beside them. */
+const TIGHT = 1024
 /** Where the rows begin at each width: what is said over them must not move them. */
 async function topsOf(page: Page): Promise<readonly number[]> {
   const tops: number[] = []
@@ -60,7 +62,9 @@ async function topsOf(page: Page): Promise<readonly number[]> {
     await page.setViewportSize({ width, height: 900 })
     // The bar over the rows takes its other form, of another height, only after the page has become that wide.
     const bar = page.locator('.grid-filters')
-    await expect(bar).toHaveClass(width < SMALL ? /is-small/ : /is-whole/)
+    await expect(bar).toHaveClass(
+      width < SMALL ? /is-small/ : width === TIGHT ? /is-tight/ : /is-whole/,
+    )
     tops.push(await topOf(page))
   }
   await page.setViewportSize(WIDE.viewport)

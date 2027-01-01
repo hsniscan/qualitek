@@ -125,13 +125,16 @@ test('the button of the deleted records takes no filter from the bar', async ({
     await wordsAt('a filter')
   })
 
-  await test.step('where there are no filters the word stays', async () => {
+  await test.step('where there are no filters the word stays, but on a narrow page with "Excel yükle"', async () => {
     await page.goto(at('ndt/ndt_rules_grid'))
     await expect(button(page, 'Silinenler')).toBeEnabled()
+    await expect(button(page, 'Excel yükle')).toBeVisible()
+    const words: number[] = []
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height })
-      expect((await barOf(page)).isWord, `at ${String(width)}`).toBe(true)
+      if ((await barOf(page)).isWord) words.push(width)
     }
+    expect(words).toEqual(WIDTHS.filter((width) => width > 1024))
   })
 })
 
