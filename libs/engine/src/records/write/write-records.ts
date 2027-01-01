@@ -6,7 +6,7 @@ import type { Clock } from '../model/clock.ts'
 import { LIMITS } from '../model/limits.ts'
 import { sizeOf } from '../model/size.ts'
 import { propose, proposedBefore } from '../proposals/propose.ts'
-import type { Proposed } from '../proposals/propose.ts'
+import type { Proposed, TakenBack } from '../proposals/propose.ts'
 import { openOperation } from './operation.ts'
 import { prepareRows } from './prepare.ts'
 import type { PreparedRows } from './prepare.ts'
@@ -60,6 +60,8 @@ export type Wrote =
       readonly misfits: PreparedRows['misfits']
       /** Values that wait for a yes; none unless a row says that it knows of them. */
       readonly proposed: readonly Proposed[]
+      /** Only when there is any: where the side waited for a value and waits no longer (gives-way.ts). */
+      readonly withdrawn?: readonly TakenBack[]
     }
   /** The request came before. Whoever answers it asks which of the records the person sees now. */
   | {
@@ -203,10 +205,11 @@ export async function writeRecords(
     ...{ refused, misfits: prepared.misfits, versions: versionsOf(prepared) },
     unchanged: prepared.unchanged.map(({ id }) => id),
   }
-  const request = { asks: prepared.asks, request: requestId, runId: null }
+  const { asks, back } = prepared
+  const request = { asks, back, request: requestId, runId: null }
   if (ids.length === 0)
     return {
-      proposed: await propose(tx, writer, { ...request, operationId: null }),
+      ...(await propose(tx, writer, { ...request, operationId: null })),
       ...{ outcome: 'written', operationId: null, written: [], ...told },
       ...{ warnings: [], notRestored: [] },
     }
@@ -215,9 +218,9 @@ export async function writeRecords(
   const written = await writeRows(tx, writer, operation, prepared)
   const { created, updated, restored } = prepared.rows
   // last of all: whoever decides takes the records first as well
-  const proposed = await propose(tx, writer, { ...request, operationId: operation.id })
+  const asked = await propose(tx, writer, { ...request, operationId: operation.id })
   return {
-    ...{ outcome: 'written', operationId: operation.id, written, proposed, ...told },
+    ...{ outcome: 'written', operationId: operation.id, written, ...asked, ...told },
     warnings: [
       ...created.flatMap((record) => warningsOf(record, writer)),
       ...updated.flatMap((row) => warningsOfChange(row, writer)),

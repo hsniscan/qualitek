@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   compareRows,
+  IMPORT_LIMITS,
   importingAccess,
   mayReplace,
   operationOfRun,
@@ -119,22 +120,22 @@ describe('a part', () => {
   })
 })
 
-describe('the comparison', () => {
-  const compared = (
-    who: Writer,
-    id: string,
-    cells: Readonly<Record<string, Cell>>,
-    more: object = knows,
-  ): Promise<CompareAnswer | undefined> =>
-    db.write(here.at, who, async (tx, writer) => {
-      const row = { row: 1, as: null, cells: { crate_no: { value: id }, ...cells } }
-      const file = { importId: 'crates', runId: null, opens: [], standIn: {}, rows: [row], ...more }
-      const parts = { importingAccess, mayReplace, operationOf: operationOfRun }
-      const answer = await compareRows(tx, writer, { type: 'crate', file }, parts)
-      if (!answer.ok) throw new Error(answer.code)
-      return answer.rows[0]
-    })
+const compared = (
+  who: Writer,
+  id: string,
+  cells: Readonly<Record<string, Cell>>,
+  more: object = knows,
+): Promise<CompareAnswer | undefined> =>
+  db.write(here.at, who, async (tx, writer) => {
+    const row = { row: 1, as: null, cells: { crate_no: { value: id }, ...cells } }
+    const file = { importId: 'crates', runId: null, opens: [], standIn: {}, rows: [row], ...more }
+    const parts = { importingAccess, mayReplace, operationOf: operationOfRun }
+    const answer = await compareRows(tx, writer, { type: 'crate', file }, parts)
+    if (!answer.ok) throw new Error(answer.code)
+    return answer.rows[0]
+  })
 
+describe('the comparison', () => {
   it('says of each value whether it is written, waits, waits already, or stays out', async () => {
     const id = await here.crate({ stamp: 'A', seal: 'ok', ...LEFT_RED })
     await load(here.colleague, [filed(id, { stamp: 'B' })])
@@ -193,13 +194,158 @@ describe('the comparison', () => {
   })
 })
 
+describe('a second file (C1)', () => {
+  const STOOD = { seal: 'ACC', sealed_on: '2026-01-01', seal_no: 'N1' }
+  const FIRST = { seal: 'REJ', sealed_on: '2026-02-02', seal_no: 'N2' }
+  type Seals = Readonly<Record<string, string | null>>
+  /** What the page does: it compares, and sends what it was told to. `gone`: what it was told would be taken back. */
+  const upload = async (
+    who: Writer,
+    id: string,
+    { values, version = 1 }: { readonly values: Seals; readonly version?: number },
+  ): Promise<{ readonly gone: readonly string[]; readonly reply: Response | null }> => {
+    const cells = Object.fromEntries(
+      Object.entries(values).map(([path, value]) => [
+        path,
+        value === 'yok' ? { text: value } : { value },
+      ]),
+    )
+    const answer = await compared(who, id, cells)
+    if (answer?.is !== 'differs') return { gone: [], reply: null }
+    const { withdraws = [], waits = [], texts } = answer
+    const sides = [...withdraws, ...answer.cells].flatMap(({ path, next }) =>
+      next !== null && 'value' in next ? [[path, next.value] as const] : [],
+    )
+    const again = waits.map((path) => [path, values[path]] as const)
+    const changes = Object.fromEntries([...sides, ...again])
+    const { reply } = await load(who, [filed(id, changes, { version, texts })])
+    const gone = withdraws.map(({ path }) => path).toSorted()
+    expect((reply.withdrawn ?? []).map(({ path }) => path).toSorted()).toEqual(gone)
+    return { gone, reply }
+  }
+
+  it('never leaves values of two files waiting beside each other', async () => {
+    const id = await here.crate(STOOD)
+    await upload(here.sub, id, { values: FIRST })
+    expect(await here.open()).toHaveLength(3)
+    const second = { seal: 'ACC', sealed_on: '2026-03-03', seal_no: 'N3' }
+    expect((await upload(here.colleague, id, { values: second })).gone).toEqual(['seal'])
+    expect((await here.open()).toSorted()).toEqual([
+      'seal_no: N1 -> N3',
+      'sealed_on: 2026-01-01 -> 2026-03-03',
+    ])
+  })
+  it('that says what stands there takes all of it back, and is told so before', async () => {
+    const id = await here.crate(STOOD)
+    await upload(here.sub, id, { values: FIRST })
+    const cells = { seal: { value: 'ACC' } }
+    expect(await compared(here.sub, id, cells)).toMatchObject({
+      ...{ is: 'differs', cells: [], locked: [], stands: [], waits: [] },
+      withdraws: [
+        { path: 'seal', now: { value: 'ACC' }, asked: { value: 'REJ' }, next: { value: 'ACC' } },
+        { path: 'seal_no', now: { value: 'N1' }, asked: { value: 'N2' }, next: null },
+        { path: 'sealed_on', asked: { value: '2026-02-02' }, next: null },
+      ],
+    })
+    const { reply } = await upload(here.sub, id, { values: STOOD })
+    expect(reply).toMatchObject({ unchanged: [id], written: [], proposed: 0, left: [] })
+    expect(await here.open()).toEqual([])
+    expect(await compared(here.sub, id, cells)).toMatchObject({ is: 'same' })
+  })
+  it('with an empty cell leaves what waits there, unless the rest of it is another file', async () => {
+    const id = await here.crate({ ...STOOD, stamp: 'A' })
+    await upload(here.sub, id, { values: { ...FIRST, stamp: 'B' } })
+    const some = { seal: 'REJ', sealed_on: null, seal_no: null, stamp: null, words: 'w' }
+    expect((await upload(here.sub, id, { values: some })).gone).toEqual([])
+    expect(await here.open()).toHaveLength(4)
+    const other = { seal: 'REJ', sealed_on: '2026-03-03', seal_no: null, stamp: null }
+    const { gone } = await upload(here.sub, id, { values: other, version: 2 })
+    expect(gone).toEqual(['seal_no'])
+    expect((await here.open()).toSorted()).toEqual([
+      'seal: ACC -> REJ',
+      'sealed_on: 2026-01-01 -> 2026-03-03',
+      'stamp: A -> B',
+    ])
+  })
+  it('the same file again changes nothing of what waits', async () => {
+    const id = await here.crate({ seal: 'ACC' })
+    await upload(here.sub, id, { values: FIRST })
+    const before = await here.kept()
+    expect(before).toHaveLength(3)
+    expect((await upload(here.sub, id, { values: FIRST })).gone).toEqual([])
+    expect(await here.kept()).toEqual(before)
+  })
+  it('of another side takes nothing back and is not told that there is anything', async () => {
+    const [id, free] = [await here.crate(STOOD), await here.crate(STOOD)]
+    await upload(here.sub, id, { values: FIRST })
+    const site = await db.person(here.at, ['site'], null)
+    const cells = Object.fromEntries(
+      Object.entries(STOOD).map(([path, value]) => [path, { value }]),
+    )
+    const said = async (one: string): Promise<string> =>
+      JSON.stringify(await compared(site, one, cells)).replaceAll(one, 'ID')
+    expect(await said(id)).toBe(await said(free))
+    const { reply } = await load(site, [filed(id, STOOD)])
+    expect(reply).not.toHaveProperty('withdrawn')
+    expect(await here.open()).toHaveLength(3)
+  })
+  it('nothing is told or taken of a field the person does not see', async () => {
+    const id = await here.crate(STOOD)
+    await upload(here.sub, id, { values: FIRST })
+    const blind = await db.person(here.at, ['blind_sub'], here.at.us)
+    const { gone } = await upload(blind, id, { values: { seal: 'ACC' } })
+    expect(gone).toEqual(['seal', 'sealed_on'])
+    expect(await here.open()).toEqual(['seal_no: N1 -> N2'])
+  })
+  it('a page that does not know of it takes nothing back', async () => {
+    const id = await here.crate(STOOD)
+    await upload(here.sub, id, { values: FIRST })
+    const { reply } = await load(here.sub, [filed(id, STOOD)], {})
+    expect(reply).toMatchObject({ unchanged: [id] })
+    expect(reply).not.toHaveProperty('withdrawn')
+    expect(await here.open()).toHaveLength(3)
+  })
+  it('a text that cannot be read is not written beside what waits with it (O2)', async () => {
+    const id = await here.crate({ seal: 'ACC' })
+    const values = { seal: 'REJ', seal_no: 'N2', sealed_on: 'yok' }
+    const answer = await compared(here.sub, id, {
+      ...{ seal: { value: 'REJ' }, seal_no: { value: 'N2' }, sealed_on: { text: 'yok' } },
+    })
+    expect(answer).toMatchObject({
+      ...{ is: 'differs', texts: {}, kept: [{ path: 'sealed_on', text: 'yok' }] },
+      cells: [{ path: 'seal' }, { path: 'seal_no' }],
+    })
+    const { sealed_on: text, ...changes } = values
+    const row = filed(id, changes, { texts: { sealed_on: text } })
+    const { reply } = await load(here.sub, [row])
+    expect(reply).toMatchObject({ written: [], proposed: 2, kept: [] })
+    expect(whyOf(reply)).toEqual(['1 sealed_on text'])
+    expect(await here.dataOf(id)).toMatchObject({ seal: 'ACC', version: 1 })
+    // with nothing that waits it is written as ever, and so it is by whoever may replace
+    const free = await here.crate()
+    const red = { texts: { sealed_on: 'yok' } }
+    expect((await load(here.sub, [filed(free, { seal: 'REJ' }, red)])).reply.left).toEqual([])
+    const all = (await load(here.main, [filed(id, changes, red)])).reply
+    for (const one of [free, id])
+      expect(await here.dataOf(one)).toMatchObject({ $text: { sealed_on: 'yok' } })
+    expect(all.left).toEqual([])
+  })
+  it('a text where others upload is told as one that is not written, not as closed', async () => {
+    const id = await here.crate()
+    const answer = await compared(here.sub, id, {
+      ...{ words: { value: 'w' }, outcome: { text: 'hm' } },
+    })
+    expect(answer).toMatchObject({ locked: [], kept: [{ path: 'outcome', text: 'hm' }] })
+  })
+})
+
 describe('undoing the upload', () => {
   const undone = async (run: string, part: number): Promise<object> => {
     const answer = await here.up.undo(here.sub, run, part)
     if (answer.outcome !== 'undone') throw new Error(answer.outcome)
     return answer.response
   }
-  it('takes back with its first step all that waits, and leaves what was accepted', async () => {
+  it('takes back all that waits, and leaves what was accepted', async () => {
     const ids = [await here.crate({ stamp: 'A' }), await here.crate({ stamp: 'A' })] as const
     const run = await here.up.open(here.sub)
     for (const [n, id] of ids.entries())
@@ -239,6 +385,54 @@ describe('undoing the upload', () => {
     const data = await here.dataOf(accepted?.recordId ?? '')
     expect(data['stamp']).toBe('B')
     expect(data).not.toHaveProperty('words')
+  })
+  it('many are taken back part by part; until then nobody is told of them, and they count for nothing', async () => {
+    const id = await here.crate({ stamp: 'A', seal: 'ok' })
+    const run = await here.up.open(here.sub)
+    for (const part of [1, 2, 3])
+      await here.up.send(
+        ...([
+          here.sub,
+          run,
+          part,
+          [filed(id, { stamp: `B${String(part)}`, seal: 'bad' })],
+        ] as const),
+        { last: part === 3, ...knows },
+      )
+    const AT_ONCE = IMPORT_LIMITS.chunk.values
+    await db.owner.query(
+      `insert into value_proposal (id, account_id, project_id, run_id, record_type, record_id, record_seq, path,
+                                   value, party_id, owner_party_id, created_by)
+       select ('00000000-0000-8000-a000-' || lpad(n::text, 12, '0'))::uuid,
+              account_id, project_id, run_id, record_type, record_id, record_seq, 'many_' || n, '"x"'::jsonb,
+              party_id, owner_party_id, created_by
+         from value_proposal cross join generate_series(1, $2::int) n where run_id = $1 and status = 'open' and path = 'stamp'`,
+      [run, 2 * AT_ONCE],
+    )
+    const waiting = async (): Promise<number> =>
+      (
+        await db.owner.query<{ n: number }>(
+          `select count(*)::int as n from value_proposal where run_id = $1 and status = 'open'`,
+          [run],
+        )
+      ).rows[0]?.n ?? 0
+    expect(await waiting()).toBe(2 * AT_ONCE + 2)
+    const isOpen = ({ status }: { readonly status: string }): boolean => status === 'open'
+    expect((await here.told(here.main)).filter(isOpen)).toHaveLength(2)
+
+    expect(await undone(run, 3)).toMatchObject({ run: { status: 'undoing' } })
+    expect(await waiting()).toBe(AT_ONCE + 2)
+    expect((await here.told(here.main)).filter(isOpen)).toEqual([])
+    expect((await here.told(here.sub)).filter(isOpen)).toEqual([])
+    // the same value is asked for anew: the one that goes does not stand for it, nor does anything wait with it
+    const { reply } = await load(here.colleague, [filed(id, { stamp: 'B3' })])
+    expect(reply).toMatchObject({ proposed: 1, left: [] })
+    const beside = await here.write(here.colleague, id, { seal_no: 'N2' })
+    expect(beside).toMatchObject({ written: [id], proposed: [] })
+    expect(await undone(run, 2)).toMatchObject({ run: { status: 'undoing' } })
+    expect(await undone(run, 1)).toMatchObject({ run: { status: 'undone' } })
+    expect(await waiting()).toBe(0)
+    expect(await here.open()).toEqual(['stamp: A -> B3'])
   })
   it('of one that only asked: whoever uploaded finds it among the operations and undoes it', async () => {
     const id = await here.crate({ stamp: 'A' })

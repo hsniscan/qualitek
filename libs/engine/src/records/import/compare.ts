@@ -254,7 +254,7 @@ function answerThere(
   if (standing === undefined || standing.inBin) return refused(row, 'not_found')
   const beside = { model, standing, mayReplace, byNumber: by === 'number', left, open }
   const found = compareCells(writer, row, beside)
-  const { cells, locked, kept, texts, wrong, isShut, stands, waits } = found
+  const { cells, locked, kept, texts, wrong, isShut, stands, waits, withdraws } = found
   if (wrong.length > 0) return refused(row, 'validation_failed', wrong)
   if (isShut) return refused(row, 'closed')
   const { id, version, key } = standing
@@ -263,13 +263,13 @@ function answerThere(
     doubts: doubtsOfRow(writer, model, row, clock, { standing, cells }),
     ...whose(model, standing.view.shows, (field) => standing.data[field]),
   }
-  const untold = [cells, locked, stands, waits].every(({ length }) => length === 0)
+  const untold = [cells, locked, stands, waits, withdraws].every(({ length }) => length === 0)
   if (untold && row.many.size === 0) return { ...told, is: 'same' }
   return {
     ...{ ...told, is: 'differs', locked },
     formerKey: by === 'former' ? number.key : null,
     cells: cells.map((cell) => ({ ...cell, changedSince: since(id, cell.path) })),
-    ...(open === null ? {} : { stands, waits }),
+    ...(open === null ? {} : { stands, waits, withdraws }),
   }
 }
 

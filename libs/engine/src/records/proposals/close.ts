@@ -37,6 +37,27 @@ export async function withdrawOpen(
   return rows.map(({ id }) => id)
 }
 
+/**
+ * Closes the first of what an upload still waits for, at most `limit`, and says how many: all of them in one statement
+ * would outlast what one may take.
+ */
+export async function withdrawOfRun(
+  tx: ScopedDb,
+  writer: Pick<RecordWriter, 'at' | 'userId' | 'partyId'>,
+  runId: string,
+  limit: number,
+): Promise<number> {
+  const { rows } = await restarting(() =>
+    sql<{ id: string }>`
+      select v.id from value_proposal v
+       where ${inProject('v', writer.at)} and v.run_id = ${runId}::uuid and v.status = 'open'
+       order by v.id limit ${limit} for update nowait`.execute(tx),
+  )
+  const ids = rows.map(({ id }) => id)
+  if (ids.length > 0) await withdrawOpen(tx, writer, sql<boolean>`v.id = any (${ids}::uuid[])`)
+  return ids.length
+}
+
 export interface ProposalsOfRun {
   /** Still waiting: undoing the upload takes them back. */
   readonly open: number

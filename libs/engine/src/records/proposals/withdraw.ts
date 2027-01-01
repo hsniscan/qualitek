@@ -19,7 +19,10 @@ export type ProposalsWithdrawn =
   | { readonly outcome: 'person_changed' }
   | {
       readonly outcome: 'withdrawn'
-      /** Those they took back before too: an answer that was lost is asked for again. */
+      /**
+       * Those that were taken back before too: an answer that was lost is asked for again, and another value of their
+       * side may have taken the place of one.
+       */
       readonly withdrawn: readonly string[]
       /**
        * `not_found`: there is none, it is somebody else's, or the person does not see its record or its field any more;
