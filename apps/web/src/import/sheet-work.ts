@@ -959,6 +959,8 @@ export class SheetWork {
   // ------------------------------------------------------------------------- the comparison
   #forget(): void {
     this.#answers = []
+    // What was agreed to were other records, also where they are as many.
+    this.#sharing.agree(false)
     this.#leftCounts = []
     this.#keptLate.clear()
     this.#notTaken.clear()

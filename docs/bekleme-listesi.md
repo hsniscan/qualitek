@@ -300,3 +300,5 @@
 | Test package, consumable ve makine listelerini Excel'den yüklemek (yalnız tanım işi) ve listeler için boş Excel şablonu indirmek | 8-7 tasarımı, 1 Ocak 2027 (karar 0034 §6) |
 | Tarayıcı testlerinin `cell` yardımcısı (`e2e/src/weld-cells.ts`) sayfa yenilenir yenilenmez çağrılınca hücreyi bulamayabilir; `new-row-rates.spec.ts` bir kez böyle düştü, yerelde 6/6 geçti | PR 204 koşusu, 1 Ocak 2027 |
 | Yüklemede "kimin?" ve "Kime ait?" listeleri 50 firmayla sınırlı (sunucunun seçenek sınırı, alfabetik): daha çok firmalı projede sonrakiler seçilemez | 8-7b, 1 Ocak 2027 (karar 0034 §3) |
+| Yüklemede firma alanını hiçbir kayıtta yazamayan özel rolde "Başka firmada kayıtlı" grubu oluşmaz, satır işaretli gelir; hazır rollerde böyle rol yok | 8-7b denetimi, 1 Ocak 2027 (karar 0034 §3) |
+| Yüklemede taraf listesi okunamazsa "Yeniden dene" yok, pencere kapatılıp dosya yeniden seçilir; `sheet-work.ts` `settle` içindeki `#before` döngüsünü hiçbir test korumuyor | 8-7b denetimi, 1 Ocak 2027 (karar 0034 §3) |
