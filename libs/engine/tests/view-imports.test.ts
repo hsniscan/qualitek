@@ -288,6 +288,32 @@ describe('the ready packages', () => {
     }
   })
 
+  it.each<[string, readonly boolean[] | null]>([
+    ['project_manager', [true, true]],
+    ['welding_engineer', [true, true]],
+    ['construction_engineer', null],
+    ['qc_engineer', null],
+    ['qc_inspector', null],
+    ['subcon_quality', null],
+    ['client_qc', null],
+    ['client_commissioning', null],
+    ['third_party', null],
+    ['read_only', null],
+    ['ndt_contractor', null],
+  ])('of the welders, the WPSs and the PQRs to %s', (role, rights) => {
+    for (const [view, ids, others] of [
+      // the button takes the first that opens records, and the second only from who opens none
+      ['welder_grid', ['welder_import', 'welder_status_update'], []],
+      ['wps_grid', ['wps_import'], ['piping_classes', 'filler_type']],
+      ['pqr_grid', ['pqr_import'], []],
+    ] as const) {
+      const imports = told(view, role)
+      expect(imports?.entries.map((entry) => entry.id) ?? null, view).toEqual(rights && ids)
+      expect(imports && [imports.rights.canCreate, imports.rights.canUpdate], view).toEqual(rights)
+      expect(imports?.others.map(({ path }) => path) ?? null, view).toEqual(rights && others)
+    }
+  })
+
   it('of the lists take what their table does not show, and open what their rows name', () => {
     const others = (view: string): unknown =>
       told(view, 'project_manager')?.others.map(({ path }) => path)
@@ -348,11 +374,12 @@ describe('the ready packages', () => {
     // a subcontractor opens none of them: what is not written is not named either
     const links = told('weld_log_grid', 'subcon_quality')?.entries[0]?.open?.links ?? []
     expect(links.flatMap(({ values, asks }) => [...values, ...asks])).toEqual([])
-    for (const view of ['punch_grid', 'welder_grid', 'ndt_rules_grid'])
+    // a WPS or a PQR is never opened from a file (200)
+    for (const view of ['punch_grid', 'welder_grid', 'ndt_rules_grid', 'wps_grid', 'pqr_grid'])
       for (const entry of told(view, 'project_manager')?.entries ?? [])
         expect(entry).not.toHaveProperty('open')
     // none of them is from before a file could open anything
-    const lists = ['line_grid', 'iso_grid', 'spool_grid']
+    const lists = ['line_grid', 'iso_grid', 'spool_grid', 'wps_grid', 'pqr_grid']
     for (const view of ['weld_log_grid', 'punch_grid', 'welder_grid', 'ndt_rules_grid', ...lists])
       for (const entry of told(view, 'project_manager')?.entries ?? [])
         expect(entry).not.toHaveProperty('isFromBefore')
@@ -406,7 +433,12 @@ describe('the ready packages', () => {
     expect(marks('fitup_submit_grid')).toEqual([['fitup_import', true, false, 3]])
     expect(marks('ndt_rules_grid')).toEqual([['ndt_rule_import', false, true, 1]])
     expect(marks('punch_grid')).toEqual([['punch_import', false, false, 0]])
-    expect(marks('welder_grid')).toEqual([['welder_status_update', false, false, 1]])
+    expect(marks('welder_grid')).toEqual([
+      ['welder_import', false, false, 1],
+      ['welder_status_update', false, false, 1],
+    ])
+    expect(marks('wps_grid')).toEqual([['wps_import', false, false, 2]])
+    expect(marks('pqr_grid')).toEqual([['pqr_import', false, false, 2]])
   })
 })
 
