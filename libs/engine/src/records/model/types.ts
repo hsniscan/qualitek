@@ -249,6 +249,8 @@ export interface DoubtAsked {
 export interface Doubt {
   /** The id of the rule, or AHEAD. */
   readonly rule: string
+  /** What the rule says of it (`message`); empty of AHEAD, which the page has the words for. */
+  readonly message: Readonly<Record<string, string>>
   /** Where the mark stands. */
   readonly paths: readonly string[]
   /** Every field `when` asks: only whoever sees all of them on the record is told. */

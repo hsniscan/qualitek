@@ -104,8 +104,8 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
   const whenRead = useWhenRead(isReading)
   const table = useMemo(() => ({ view, isClosed, whenRead }), [view, isClosed, whenRead])
   const context = useMemo<CellContext>(
-    () => ({ t, locale, lists: view.lists }),
-    [t, locale, view.lists],
+    () => ({ t, locale, lists: view.lists, doubts: view.doubts }),
+    [t, locale, view.lists, view.doubts],
   )
   const { id } = view
   const onOpened = useCallback(

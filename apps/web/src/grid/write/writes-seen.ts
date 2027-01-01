@@ -12,6 +12,7 @@ import {
   typedCells,
   type Draft,
 } from './drafts.ts'
+import type { Marked } from '../marks/marks.ts'
 import { foundBeside } from './found-beside.ts'
 import { isAwaited, type Gives } from './given.ts'
 import { emptiedBy } from './goes-with.ts'
@@ -440,9 +441,19 @@ function heldFrom(
   return all.includes('saving') || isMovedNow(steps, record) ? 'saving' : null
 }
 
+/** Undefined where the row had some and has none now. */
+const marksOf = (texts: SeenRow['texts'], doubts: SeenRow['doubts'], before: SeenRow): Marked => ({
+  ...(texts === undefined && before.texts === undefined ? {} : { texts }),
+  ...(doubts === undefined && before.doubts === undefined ? {} : { doubts }),
+})
+
 function asKnown<R extends SeenRow>(row: R, known: KnownRow): R {
-  const { version, values, closed, key, can } = known
-  const now = { version, values, closed, ...(can === undefined ? {} : { can }) }
+  const { version, values, closed, key, can, texts, doubts } = known
+  const now = {
+    ...{ version, values, closed, ...(can === undefined ? {} : { can }) },
+    // What was there when the list was read may be gone by now.
+    ...marksOf(texts, doubts, row),
+  }
   return { ...row, ...now, key: key ?? row.key }
 }
 
@@ -472,11 +483,11 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     const known = knownIn(rows, row.id, view)
     const own = known === undefined || known.version < row.version ? row : asKnown(row, known)
     // Written in another view, where this one has no row to be told of it (known-rows.ts).
-    const { id, version, key, closed: hidden, values } = own
-    const now = { id, version, key, closed: hidden, values, view }
+    const { id, version, key, closed: hidden, values, texts, doubts } = own
+    const now = { id, version, key, closed: hidden, values, view, texts, doubts }
     const newest = asNewest(rows, now, state.views)
     if (newest === now) return own
-    const told = { ...own, values: newest.values }
+    const told = { ...own, values: newest.values, ...marksOf(newest.texts, newest.doubts, own) }
     // With nobody else in between it is that version, and not only what was written: a window goes by it.
     const last = newestVersion(rows, id, state.views)
     const isOwn =
@@ -495,8 +506,8 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
       if (isOther) return null
       const row = knownIn(rows, record, view) ?? knownBeside(rows, record, view, state.views)
       if (row === undefined) return null
-      const { id, version, key, closed: hidden, can, values } = row
-      return rowOf({ id, version, key, closed: hidden, can, values }, view)
+      const { id, version, key, closed: hidden, can, values, texts, doubts } = row
+      return rowOf({ id, version, key, closed: hidden, can, values, texts, doubts }, view)
     },
     typeOf: (view) => state.views.get(view)?.type,
     problems: shown.queue.flatMap(

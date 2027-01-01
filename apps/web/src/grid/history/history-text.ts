@@ -2,6 +2,7 @@ import type { PastField } from '../../api/records-client.ts'
 import type { Locale } from '../../messages.ts'
 import { labelText } from '../../ui/show.ts'
 import { cellText, cellView, type CellContext } from '../cell-value.ts'
+import { misfitAfter, misfitOf } from '../marks/marks.ts'
 import type { HistoryDeed, Who } from './history-lines.ts'
 import { historyText } from './messages-history.ts'
 
@@ -41,6 +42,10 @@ export function valueText(
   if (text === null || own(value, 'deleted') !== true) return text
   return historyText(locale, 'deleted_name', { name: text })
 }
+
+/** "WPS-09 (tanımsız ya da size açık değil)": a text of an upload, in the words of its cell. */
+export const misfitText = (text: unknown, field: PastField | null, { t }: CellContext): string =>
+  misfitAfter(t, misfitOf(field?.type ?? ''), typeof text === 'string' ? text : '')
 
 export function whoText(actor: Who, locale: Locale): string {
   if (actor === null) return historyText(locale, 'left_person')

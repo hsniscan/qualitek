@@ -132,6 +132,8 @@ export interface GridView {
   /** In the order they are drawn, before anybody changes it. */
   readonly columns: readonly GridColumn[]
   readonly lists: Readonly<Record<string, readonly GridOption[]>>
+  /** What each rule says of a value that is to be looked at. */
+  readonly doubts?: Readonly<Record<string, Label>> | undefined
   /** Left out: this person adds no row. */
   readonly create?: GridCreate | undefined
 }
@@ -144,6 +146,10 @@ export interface GridRow {
   readonly values: Readonly<Record<string, unknown>>
   /** Fields this person may not see on this row only. */
   readonly closed: readonly string[]
+  /** Texts of an upload that do not fit their fields, by the path of the column; the value there is empty. */
+  readonly texts?: Readonly<Record<string, string>> | undefined
+  /** Values that are fine and still to be looked at, each with the rule that says so. */
+  readonly doubts?: readonly { readonly path: string; readonly rule: string }[] | undefined
   /** What this person may do with it; without it they write nothing into it. */
   readonly can?:
     | {

@@ -246,6 +246,9 @@
 | Şüpheli değer: `has_doubt` 100.000 kayıtta yaklaşık 2 sn; tarihin SQL'de okunması (`read/stored-sql.ts`) sadeleşirse 30.000 kayıtta 272 -> 186 ms, eşitlik testleri geçti. Boş makinede ölçülsün | 8-11a/b denetimi, 1 Ocak 2027 (karar 0034 §4c) |
 | "Göster" bir yazıya göre de süzsün (bugün sütunun ve tarafın bütün kırmızı hücreleri gelir); var olan kayıtta birden çok kayda uyan, cevapsız bağ da metin olarak yazılsın | 8-1g, 1 Ocak 2027: ikisi de sunucuda yeni söz ister (karar 0034 §4a) |
 | Şüpheli değer: karşılaştırmadaki "yalnız dosyada sütunu olan kural" şartının testi yok; çalışmayan `warn` kuralı hiçbir yerde söylenmiyor; sütun istenmeyen okumada saat sorgusu atlanabilir | 8-11a/b denetimi, 1 Ocak 2027 |
+| "Kontrol edin" süzgeci VT tarihi şüpheli kaydı bulur ama weld log'da VT date sütunu yoktur: sarı değer yalnız kartta görünür. Sütun eklensin mi, satırın numarasında da işaret dursun mu? | 8-1g, 1 Ocak 2027 (karar 0034 §4c) |
+| "Değiştir" penceresi kırmızı hücrenin yazısını göstermez: kutu boş gelir, dokunulmazsa yazı durur | 8-1g, 1 Ocak 2027 (karar 0034 §4a) |
+| Kartın başındaki özet satırı (Diameter gibi) kırmızı yazıyı gösterir, sarı işareti göstermez | 8-1g, 1 Ocak 2027 |
 | Saklanan eşleme: gizli satır ortadaysa değişmemiş belge sürümü artırır (kapalı satırın varlığı sezilir, yolu çıkmaz); en kötü halde liste 8 sn (50 x 187 KB); silme ve sayı sınırı yok; başında boşluk olan kimlik saklanıyor | 8-5a denetimi, 1 Ocak 2027 (karar 0034 §6) |
 | Saklanan eşleme: hem bütün firmalar hem kendi firması rolü olan kişi, bağdan geçen yolda yalnız dar rolünün gösterdiği alanın başka firmadan gelen yazımını okuyabiliyor | 8-5a denetimi, 1 Ocak 2027: ad ya da kayıt çıkmaz, seyrek rol düzeni |
 | Saklanan eşleme: tabloda iki sütunun adı takas edilirse adıyla kendiliğinden eşlenmiş sütun eski yerine gitmeye devam eder, sorulmaz | 8-5b denetimi, 1 Ocak 2027 (karar 0034 §6): karar yalnız kaynakçı yeri için yeniden sormayı istiyor |

@@ -1,0 +1,78 @@
+/* A text that does not fit its field, and a value to be looked at (grid/marks/; decision 0034, section 9). */
+
+.grid-cell.is-misfit {
+  background-color: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+.grid-cell.is-doubtful {
+  background-color: var(--color-pending-bg);
+  color: var(--color-pending);
+}
+
+/* A day with its sign has the width of a day without one. */
+.grid-cell:is(.is-misfit, .is-doubtful) {
+  padding-inline: var(--space-1);
+}
+
+/* The colour stays where somebody stands: an edge says which cell it is. */
+.grid-cell:is(.is-misfit, .is-doubtful)[tabindex='0']::before {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--color-accent);
+  content: '';
+  pointer-events: none;
+}
+
+.mark {
+  font-weight: var(--weight-semibold);
+}
+
+.mark > .icon {
+  width: 15px;
+  height: 15px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+/* What is copied is what stands there. */
+.mark-said {
+  user-select: none;
+}
+
+/* On a card there is no cell around it. */
+.record-card .mark {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: var(--radius-control);
+}
+
+.record-card .mark.is-misfit {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+.record-card .mark.is-doubt {
+  background: var(--color-pending-bg);
+  color: var(--color-pending);
+}
+
+.mark-why {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-body);
+}
+
+.mark-note {
+  color: var(--color-error);
+  font-size: var(--text-xs);
+}
+
+@media (forced-colors: active) {
+  .grid-cell:is(.is-misfit, .is-doubtful) {
+    outline: 1px solid Highlight;
+    outline-offset: -3px;
+  }
+}

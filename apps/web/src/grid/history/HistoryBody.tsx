@@ -18,7 +18,7 @@ import {
   type HistoryDeed,
   type HistoryLine,
 } from './history-lines.ts'
-import { deedText, fieldText, momentText, valueText, whoText } from './history-text.ts'
+import { deedText, fieldText, misfitText, momentText, valueText, whoText } from './history-text.ts'
 import { historyText } from './messages-history.ts'
 import { coverPlaceOf } from './second-press.ts'
 import { useHistory } from './use-history.ts'
@@ -250,14 +250,17 @@ function LineValue({ line, context, isOpening }: LineProps): ReactElement {
       </>
     )
   }
-  if (isOpening && line.old === null) return <b>{text(line.now)}</b>
+  const { texts } = line
+  const now = texts?.now === true ? misfitText(line.now, field, context) : text(line.now)
+  const old = texts?.old === true ? misfitText(line.old, field, context) : text(line.old)
+  if (isOpening && line.old === null) return <b>{now}</b>
   return (
     <>
       <span className="visually-hidden">{historyText(locale, 'old')} </span>
-      <span className="history-old">{text(line.old)}</span>
+      <span className="history-old">{old}</span>
       <span aria-hidden="true">{ARROW}</span>
       <span className="visually-hidden"> {historyText(locale, 'now')} </span>
-      <b>{text(line.now)}</b>
+      <b>{now}</b>
     </>
   )
 }

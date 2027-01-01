@@ -11,6 +11,7 @@ import { translator } from '../../messages.ts'
 import { createRowTap } from '../../modules/row-tap.ts'
 import { fakeRows, tree, TREES } from '../../test/grid-fixtures.ts'
 import { openGrid, query, type OpenOptions } from '../test-support.tsx'
+import { marksWithout } from '../marks/marks.ts'
 import type { CellWrite, GridColumn, GridRow, GridView } from '../types.ts'
 import { spotOf, type CellWrites } from './cell-writes.ts'
 import { writeKit } from './kit.ts'
@@ -71,6 +72,13 @@ export const WOODS: GridView = {
 const FIELDS = [...Object.values(WRITE).map(({ field }) => field), 'felled', 'birds', 'care_day']
 
 type Values = GridRow['values']
+interface Undoable {
+  readonly n: number
+  readonly before: Values
+  /** What an upload had left there. */
+  readonly texts: GridRow['texts']
+  readonly after: Values
+}
 
 export interface Sent extends RecordChange {
   readonly record: string
@@ -203,7 +211,11 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   }
   const change = (n: number, next: GridRow['values']): GridRow => {
     const before = at(n)
-    const now = { ...before, version: before.version + 1, values: { ...before.values, ...next } }
+    const now = {
+      ...{ ...before, version: before.version + 1, values: { ...before.values, ...next } },
+      // Whoever writes a place, or empties it, takes away what an upload had left there.
+      ...marksWithout(before, Object.keys(next)),
+    }
     server.set(n, now)
     return now
   }
@@ -274,18 +286,18 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
         ok: false,
         error: { code: 'validation_failed', fields: [], retryAfterSeconds: null, ...refused },
       } as ApiResult<WroteRecord>)
-    const before = at(n).values
+    const { values: before, texts } = at(n)
     const record_ = change(n, applied(asked.changes, before))
     return Promise.resolve({
       ok: true,
-      data: { operationId: operationOf(n, before), record: record_, warnings: [] },
+      data: { operationId: operationOf(n, before, texts), record: record_, warnings: [] },
     } as unknown as ApiResult<WroteRecord>)
   }
   /** What was changed, for it to be undone: the values of the tree before and after. */
-  const operations = new Map<string, { n: number; before: Values; after: Values }>()
-  const operationOf = (n: number, before: Values): string => {
+  const operations = new Map<string, Undoable>()
+  const operationOf = (n: number, before: Values, texts?: GridRow['texts']): string => {
     const id = `op-${String(operations.size + 1)}`
-    operations.set(id, { n, before, after: at(n).values })
+    operations.set(id, { n, before, texts, after: at(n).values })
     return id
   }
   const undone: string[] = []
@@ -317,7 +329,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     }
     const one = operations.get(operation)
     if (one === undefined) return Promise.resolve(failed({ code: 'not_found' }) as ApiResult<never>)
-    const { n, before, after } = one
+    const { n, before, after, texts = {} } = one
     const { values: now } = at(n)
     const changed = Object.keys(after).filter(
       (name) => JSON.stringify(after[name]) !== JSON.stringify(before[name]),
@@ -327,6 +339,8 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
     )
     const old = Object.fromEntries(going.map((name) => [name, before[name] ?? null]))
     if (going.length > 0) change(n, old)
+    const back = Object.entries(texts).filter(([path]) => at(n).values[path] == null)
+    if (back.length > 0) server.set(n, { ...at(n), texts: Object.fromEntries(back) })
     const fields = changed.filter((name) => !going.includes(name)).map((path) => ({ path }))
     const { id } = at(n)
     return Promise.resolve({

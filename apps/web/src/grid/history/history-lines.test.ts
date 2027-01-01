@@ -277,3 +277,54 @@ describe('the cell of an old value', () => {
     expect(cellsOf(page([operation(2, changes), opening], { fields }))).toEqual([])
   })
 })
+
+describe('a text of an upload that did not fit', () => {
+  const day = field('day', 'Gün', { type: 'date' })
+  const crew = [0, 1].map((position) =>
+    field('crew', `Ekip ${String(position + 1)}`, { type: 'link', position }),
+  )
+  const text = { text: true } as const
+
+  it('is a line by itself, in the place of the link it came to', () => {
+    const changes = [
+      change('day', null, 'K-014', text),
+      change('crew', null, 'K-31', { ...text, position: 1 }),
+    ]
+    const lines = linesOf(changes, [day, ...crew])
+    expect(lines.map(shortly)).toEqual([
+      ['Gün', null, 'K-014'],
+      ['Ekip 2', null, 'K-31'],
+    ])
+    expect(lines[0]).toMatchObject({ texts: { old: false, now: true } })
+  })
+
+  it('and the value that took its place are one line, and so are they when that is undone', () => {
+    const changes = [change('day', null, '2026-05-12'), change('day', 'K-014', null, text)]
+    const [line, ...more] = linesOf(changes, [day])
+    expect(more).toEqual([])
+    expect(line).toMatchObject({
+      old: 'K-014',
+      now: '2026-05-12',
+      texts: { old: true, now: false },
+    })
+    const undone = [change('day', '2026-05-12', null), change('day', null, 'K-014', text)]
+    expect(linesOf(undone, [day])).toMatchObject([{ old: '2026-05-12', now: 'K-014' }])
+  })
+
+  it('is no old value to be written again, and an empty cell stands under it', () => {
+    const blocks = blocksOf([
+      page(
+        [
+          operation(3, [change('day', null, 'K-014', text), change('day', '2026-05-12', null)]),
+          operation(2, [change('day', 'K-014', null, text), change('day', null, '2026-05-12')]),
+          operation(1, [change('day', null, 'K-014', text)]),
+        ],
+        { fields: [day] },
+      ),
+    ])
+    expect([...pastCells(blocks).values()]).toMatchObject([
+      { old: '2026-05-12', now: null },
+      { old: null },
+    ])
+  })
+})

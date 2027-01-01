@@ -319,6 +319,9 @@ const pastChangeSchema = z.object({
   new: z.unknown(),
   /** Nobody wrote it: a default, or a link that ended or came back with its record. */
   byEngine: z.boolean(),
+  /** The values are texts of an upload that did not fit the field; `position`: in which place of a link. */
+  text: z.optional(z.literal(true)),
+  position: z.optional(z.number()),
 })
 /** What changes are about: the one with the `path`, the `item` and, where it has one, the position of the value. */
 const pastFieldSchema = z.object({

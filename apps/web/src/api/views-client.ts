@@ -293,6 +293,14 @@ const arrangementSchema = z.object({
   wasReset: z.optional(z.literal(true)),
 })
 
+/** What may be marked in the records, of a table and of a card (decision 0034, section 9). */
+export const marksSchema = {
+  /** Files are uploaded into them: a text that does not fit its field may stand there. */
+  texts: z.optional(z.literal(true)),
+  /** What each rule this person is told of says of a value that is to be looked at; left out: there is none. */
+  doubts: z.optional(z.record(z.string(), labelSchema)),
+}
+
 const viewSchema = z.object({
   id: z.string(),
   /** Of the person's rights, not of the rows: another one means that what is kept was read with others. */
@@ -315,6 +323,7 @@ const viewSchema = z.object({
   saved: z.array(
     z.object({ id: z.string(), label: labelSchema, uploads: z.optional(z.literal(true)) }),
   ),
+  ...marksSchema,
   sort: z.array(z.object({ path: z.string(), desc: z.optional(z.boolean()) })),
   /** Why the rows may not be what the table is for; said above it, with rows and without. */
   waits: z.nullable(z.enum(TABLE_WAITS)),

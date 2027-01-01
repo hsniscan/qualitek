@@ -738,3 +738,27 @@ it('is there in English too', async () => {
   expect(tabs()[0]).toBe('General')
   expect(boxes()[0]).toBe('Belongs to')
 })
+
+describe('what an upload has left on the record', () => {
+  it('stands where a value would, with the reason to be read under it', async () => {
+    server.record = () =>
+      given(
+        treeRecord(
+          '1',
+          { felled_why: null },
+          {
+            texts: { felled_why: 'iskele yok', 'keepers[1]': 'K-31', 'south.bark': '?' },
+            doubts: [{ path: 'note', rule: 'tall' }],
+          },
+        ),
+      )
+    server.card = () => given({ ...TREE_CARD, doubts: { tall: both('Boy bu tür için çok.') } })
+    await show()
+    const marks = all('.mark').map((one) => one.title)
+    expect(marks).toContain('Bu sütuna uymuyor: iskele yok')
+    expect(marks).toContain('Tanımsız ya da size açık değil: K-31')
+    expect(marks).toContain('Bu sütuna uymuyor: ?')
+    expect(marks).toContain('Kontrol edin: Boy bu tür için çok.')
+    expect(all('.mark-why').map(said)).toContain('Tanımsız ya da size açık değil')
+  })
+})

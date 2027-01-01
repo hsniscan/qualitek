@@ -563,7 +563,7 @@
   cursor: pointer;
 }
 
-.record-change .icon {
+.record-change > .icon {
   position: absolute;
   top: calc(50% - 7px);
   right: 5px;
@@ -599,7 +599,7 @@
   background: var(--color-accent-subtle);
 }
 
-.record-change:is(:hover, :focus-visible) .icon,
+.record-change:is(:hover, :focus-visible) > .icon,
 :is(dd, td, .record-note):hover > .record-value > .is-pencil .icon {
   opacity: 1;
 }
@@ -610,7 +610,7 @@
 }
 
 @media (hover: none) {
-  .record-change .icon {
+  .record-change > .icon {
     opacity: 1;
   }
 
@@ -726,7 +726,7 @@
   padding-right: var(--space-2);
 }
 
-.record-change:has(+ .record-sign) .icon {
+.record-change:has(+ .record-sign) > .icon {
   display: none;
 }
 

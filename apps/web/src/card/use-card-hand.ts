@@ -239,7 +239,10 @@ export function useCardHand({
       },
       open: open === null ? null : { path: open.column.path, start: open.start, row: open.row },
     },
-    record: { ...read, version: over.version, values: { ...over.values } },
+    record: {
+      ...{ ...read, version: over.version, values: { ...over.values } },
+      ...{ texts: over.texts, doubts: over.doubts && [...over.doubts] },
+    },
     held: new Set([...waiting, ...(open === null ? [] : [open.column])].map(({ path }) => path)),
   }
 }

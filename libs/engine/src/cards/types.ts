@@ -5,6 +5,7 @@
 import type { AccessStep } from '@qualitek/definition'
 import type { CellWrite } from '../access/cell-write.ts'
 import type { Label, TopName } from '../access/column-names.ts'
+import type { Marks } from '../access/marks.ts'
 import type { Needs } from '../access/readiness.ts'
 import type { TableColumn } from '../access/view-compile.ts'
 import type { ListOption } from '../access/view-columns.ts'
@@ -113,7 +114,7 @@ export interface CardHeader {
   readonly namedBy?: readonly string[]
 }
 
-export interface CardDefinition {
+export interface CardDefinition extends Marks {
   readonly type: string
   readonly label: Label
   readonly header: CardHeader

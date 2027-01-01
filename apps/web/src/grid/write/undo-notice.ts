@@ -9,7 +9,8 @@ import type { UndoCode } from './undo-codes.ts'
 
 /** What stood or stands in a cell: as a row has it, or as somebody typed it. */
 export type Shown =
-  | { readonly value: unknown }
+  /** `misfit`: the value is empty, and a text of an upload stands there. */
+  | { readonly value: unknown; readonly misfit?: string }
   | { readonly typed: Pick<PendingCell, 'text' | 'value' | 'shown' | 'look'> }
 export interface NoticeCell {
   readonly spot: CellSpot

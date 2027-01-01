@@ -7,6 +7,7 @@ import type { GridNow } from './Grid.tsx'
 import { bandOver, sortedBy } from './GridHead.tsx'
 import { HEADING } from './keys.ts'
 import type { GridLayout, PlacedColumn } from './layout.ts'
+import { doubtText } from './marks/marks.ts'
 import type { RowsSeen } from './row-store.ts'
 import { isTyped, typingText } from './typing.ts'
 import type { GridColumn } from './types.ts'
@@ -72,7 +73,9 @@ function valueText(part: GridColumn, { context, now, writes }: StatusRowProps): 
   const typed = over?.cells.get(part.path)?.text
   if (typed !== undefined && typed !== '') return typed
   const row = over?.row ?? record
-  return cellText(cellView(row, part, context), context) ?? context.t('grid_empty')
+  const text = cellText(cellView(row, part, context), context) ?? context.t('grid_empty')
+  const doubt = doubtText(row, part.path, context)
+  return doubt === null ? text : `${text} (${doubt})`
 }
 
 /** What the cell somebody stands on says in full: the column is often far from its heading. */

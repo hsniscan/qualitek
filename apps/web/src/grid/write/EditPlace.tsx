@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode, RefObject } from 'react'
 import { TIP_ID, type CellEditorProps } from '../writing.ts'
+import { MarkNote } from '../marks/Mark.tsx'
 import { CellPopup } from './CellPopup.tsx'
 import { cellWrites } from './cell-writes.ts'
 import { EditSheet } from './EditSheet.tsx'
@@ -32,7 +33,9 @@ export function EditPlace({ of, edit, children, list }: EditPlaceProps): ReactEl
       isOnPage={start.ofRow !== undefined}
       isInCard={start.isInCard === true}
     />
-  ) : null
+  ) : edit.isTouched ? null : (
+    <MarkNote {...{ context, column }} row={cellWrites(writes).over(record)?.row ?? record} />
+  )
   if (isSheet) {
     return (
       <EditSheet

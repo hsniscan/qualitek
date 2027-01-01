@@ -184,7 +184,7 @@ export function CardPanel(props: CardPanelProps): ReactElement | null {
 
   const kit = useMemo<CardKit>(
     () => ({
-      context: { t, locale, lists: layout?.lists ?? {} },
+      context: { t, locale, lists: layout?.lists ?? {}, doubts: layout?.doubts },
       say: (key, params) => cardText(locale, key, params),
       ...{ hrefOf, hand, folded },
       onOpen: (to) => {

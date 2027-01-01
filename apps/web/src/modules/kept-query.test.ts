@@ -70,4 +70,11 @@ describe('what this person can use of it', () => {
       ),
     ).toEqual({ search: 'A', saved: null, sort: null, filters: { owner: chosen } })
   })
+
+  it('has the filter of what an upload has left only where the table offers it', () => {
+    const marked = { ...asked, saved: '$texts' }
+    expect(usable(marked, view).saved).toBeNull()
+    expect(usable(marked, { ...view, texts: true }).saved).toBe('$texts')
+    expect(usable({ ...asked, saved: '$doubts' }, { ...view, texts: true }).saved).toBeNull()
+  })
 })

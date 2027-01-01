@@ -63,7 +63,8 @@ export function cardRoutes(
     handler: async ({ records, access, scope: { userId, projectStatus }, params: { type } }) => {
       // as of a table (askView): nothing is written in an archived project, so no field says that it takes something
       const isActive = projectStatus === 'active'
-      const card = cardOf(access, type, isActive ? { models: deps.reader.models(access) } : {})
+      const models = deps.reader.models(access)
+      const card = cardOf(access, type, isActive ? { models } : { doubts: models.doubts })
       if (card === null) return replyNotFound
       // what the gate asks of whoever arranges it for everybody (`roles`)
       const design = isActive && access.manageRoles ? { design: true as const } : {}

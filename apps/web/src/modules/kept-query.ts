@@ -8,6 +8,7 @@ import {
   type SortChoice,
   type TableQuery,
 } from '../grid/filters/query.ts'
+import { isMarkOffered } from '../grid/marks/mark-filters.ts'
 import type { GridColumn } from '../grid/types.ts'
 import { cardIn } from '../routing/routing.ts'
 import { usableLeft } from '../texts/left-filter.ts'
@@ -128,7 +129,10 @@ export function usable(asked: TableQuery, view: TableView): TableQuery {
   })
   return {
     search: view.search === true ? asked.search : '',
-    saved: view.saved.some(({ id }) => id === asked.saved) ? asked.saved : null,
+    saved:
+      view.saved.some(({ id }) => id === asked.saved) || isMarkOffered(view, asked.saved)
+        ? asked.saved
+        : null,
     sort: asked.sort !== null && isAllowed(asked.sort, view) ? asked.sort : null,
     filters: Object.fromEntries(filters),
     ...(asked.left === undefined

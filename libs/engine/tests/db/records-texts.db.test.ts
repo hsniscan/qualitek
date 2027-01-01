@@ -244,16 +244,16 @@ describe('reading', () => {
           texts: record?.texts,
           history: changes
             .filter((c) => c.text === true)
-            .map((c) => `${c.path} ${JSON.stringify(c.new)}`),
+            .map((c) => `${c.path} ${String(c.position ?? '')} ${JSON.stringify(c.new)}`),
         }
       })
     expect(await read(main)).toEqual({
       texts: { day: 'A', rate: 'B', 'crew[1]': 'C' },
-      history: ['crew "C"', 'rate "B"', 'day "A"'],
+      history: ['crew 1 "C"', 'rate  "B"', 'day  "A"'],
     })
     expect(await read(blind)).toEqual({
       texts: { rate: 'B', 'crew[1]': 'C' },
-      history: ['crew "C"', 'rate "B"'],
+      history: ['crew 1 "C"', 'rate  "B"'],
     })
   })
   it('is found by the filters for nothing and for a text, and by none for a value', async () => {

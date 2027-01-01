@@ -174,7 +174,7 @@ describe.each([
         expect([at, places.toSorted()]).toEqual([at, mine.toSorted()])
         expect(JSON.stringify(unwritten(card)), at).not.toContain('"write"')
         // the rest of the card is that of a project nobody writes in
-        expect(unwritten(card), at).toEqual(cardOf(access, type))
+        expect(unwritten(card), at).toEqual(cardOf(access, type, { doubts: models.doubts }))
 
         const on = new Map(writes)
         const listed = new Set<string>()
