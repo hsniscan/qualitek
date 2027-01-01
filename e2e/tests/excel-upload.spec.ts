@@ -79,7 +79,7 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     const download = await coming
     expect(download.suggestedFilename()).toBe('ornek-weld-log - yazılmayanlar.xlsx')
     const path = await download.path()
-    await button(dialog, 'Geri').click()
+    await button(dialog, 'Geri dön').click()
     await button(dialog, 'Vazgeç').click()
     await button(page, 'Excel yükle').click()
     await dialog.locator('input[type="file"]').setInputFiles(path)
@@ -87,7 +87,7 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     await expect(title('Karşılaştırma')).toBeVisible()
     await expect(dialog).toContainText('1 yeni, eklenecek')
     await expect(dialog).toContainText('Yazılmayan hücreler (1)')
-    await button(dialog, 'Geri').click()
+    await button(dialog, 'Geri dön').click()
     await button(dialog, 'Vazgeç').click()
     await toComparedAtOnce()
   })
