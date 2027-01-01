@@ -38,6 +38,7 @@ import {
   canBeTicked,
   groupOf,
   GROUPS,
+  isAlone,
   isTickedAtFirst,
   writable,
   type Answer,
@@ -89,10 +90,10 @@ import { SplitWork, type SplitRow, type SplitSaid } from './split-work.ts'
 import { importTargets, type ImportTarget } from './targets.ts'
 import {
   firstLinks,
+  isOpenList,
   mayStandAsText,
   textOfCell,
   textsOfNew,
-  withoutListTexts,
   type RedCell,
 } from './text-work.ts'
 import {
@@ -256,7 +257,7 @@ export interface ComparedView {
   >
   readonly already: AlreadyView
   readonly bound: readonly BoundAsked[]
-  /** By group and path, without those in `since`. `empty`: nothing stands there today. */
+  /** By group and path, without those in `since` and `drops`. `empty`: nothing stands there today. */
   readonly changes: readonly {
     readonly group: DifferentGroup
     readonly path: string
@@ -266,6 +267,8 @@ export interface ComparedView {
   }[]
   /** Cells this upload has written and somebody has changed since: each is ticked by itself, or not at all. */
   readonly since: number
+  /** Cells whose red text names more than is linked in its place: ticked by themselves as well. */
+  readonly drops: number
   readonly left: number
   /** Cells of what is ticked that are written as the text they are, and shown red. */
   readonly red: number
@@ -294,7 +297,7 @@ export interface RowView {
   /** Something in it stands in another column of the file (fix/fix-work.ts). */
   readonly isMoved: boolean
 }
-export const LINE_PARTS = ['changed', 'empty', 'former', 'elsewhere', 'since'] as const
+export const LINE_PARTS = ['changed', 'empty', 'former', 'elsewhere', 'since', 'drops'] as const
 /** `changed` and `empty`: of `differs`, whether something stands there today. */
 export type LinePart = (typeof LINE_PARTS)[number]
 /** One cell that would become another. */
@@ -421,7 +424,13 @@ const requiredIn = (answer: RowAnswer): readonly string[] =>
   answer.is === 'refused' && answer.code === 'required' ? answer.fields.map(({ path }) => path) : []
 const isSameChange = (one: ChangedCell, other: ChangedCell): boolean =>
   one.changedSince === other.changedSince &&
-  JSON.stringify([one.now, one.next]) === JSON.stringify([other.now, other.next])
+  JSON.stringify([one.now, one.next, one.drops]) ===
+    JSON.stringify([other.now, other.next, other.drops])
+/** What is chosen in a row, by path; of a list by each part of the cell. */
+const askedName = (target: ImportTarget | undefined, path: string, text: string): string =>
+  target !== undefined && isOpenList(target) ? `${path}\t${foldKey(visible(text))}` : path
+const pathOfAsked = (name: string): string => name.split('\t', 1)[0] ?? name
+
 const tickName = (of: string, path = ''): string => `${of} ${path}`
 
 const nothingWritten = (): {
@@ -473,9 +482,9 @@ export class SheetWork {
   #fills = new Map<string, { readonly cell: FileCell; readonly text: string }>()
   #filled = new Map<number, Set<string>>()
   #questions = new Map<string, Question>()
-  /** Of a row by path, what it is asked now, and what it was asked where that is answered. */
+  /** Of a row by `askedName`, what it is asked now, and what it was asked where that is answered. */
   #askedOf = new Map<number, Map<string, Question>>()
-  /** By row and path, the record the person chose. */
+  /** By row and `askedName`, the record the person chose. */
   #picked = new Map<number, Map<string, string>>()
   #toWrite: readonly number[] = []
   #at = 0
@@ -1107,7 +1116,13 @@ export class SheetWork {
             column.rule.type === 'party' ? this.#companies.idFor(visible(cell.text)) : undefined
           const picked = this.#picked.get(index)?.get(path)
           const id = picked ?? company ?? this.#opens?.idFor(index, path)
-          cells[path] = id === undefined ? { ref: cell.text } : { value: id }
+          cells[path] =
+            id !== undefined
+              ? { value: id }
+              : {
+                  ref: cell.text,
+                  ...(isOpenList(column.target) ? this.#partsPicked(index, path) : {}),
+                }
         } else if (cell.kind === 'value') cells[path] = { value: cell.value }
         else {
           const own = textOfCell(cell, text, column.target)
@@ -1135,6 +1150,23 @@ export class SheetWork {
     const head = JSON.stringify({ importId: entry.id, runId, standIn })
     const lists = `"opens":[${[...opens.values()].join(',')}],"rows":[${rows.join(',')}]`
     return { text: `${head.slice(0, -1)},${lists}}`, rows: sent.length }
+  }
+
+  /** What was chosen for parts of a cell that names several. */
+  #partsPicked(
+    index: number,
+    path: string,
+  ): { readonly chosen?: Readonly<Record<string, string>> } {
+    const own = [...(this.#picked.get(index) ?? [])].flatMap(([name, id]) =>
+      pathOfAsked(name) === path ? [[name.slice(path.length + 1), id] as const] : [],
+    )
+    return own.length === 0 ? {} : { chosen: Object.fromEntries(own) }
+  }
+  #target(path: string): ImportTarget | undefined {
+    return this.#targets.find((one) => one.path === path)
+  }
+  #textIn(index: number, path: string): string {
+    return visible(this.#cells(index).find(({ column }) => column.path === path)?.text ?? '')
   }
 
   // ------------------------------------------------------------------------- what is not in the program (open-work.ts)
@@ -1310,11 +1342,8 @@ export class SheetWork {
       throw new Error('the answer is about other rows')
     this.#queue = this.#queue.slice(this.#sent.length)
     this.#sent.forEach((index, i) => {
-      const told = answers[i]
-      if (told === undefined) return
-      const textIn = (path: string): string =>
-        visible(this.#cells(index).find(({ column }) => column.path === path)?.text ?? '')
-      const answer = withoutListTexts(told, this.#targets, textIn)
+      const answer = answers[i]
+      if (answer === undefined) return
       const judged = this.#judged(index, answer)
       // Whose it is can still be chosen, though without that nothing of the row is written.
       const asked = judged.is === 'own' && judged.code === 'party_many' ? answer : judged
@@ -1364,20 +1393,20 @@ export class SheetWork {
     const asked = this.#askedOf.get(index) ?? new Map<string, Question>()
     this.#askedOf.set(index, asked)
     const picked = this.#picked.get(index)
-    const drop = (path: string): void => {
-      asked.get(path)?.rows.delete(index)
-      asked.delete(path)
+    const drop = (name: string): void => {
+      asked.get(name)?.rows.delete(index)
+      asked.delete(name)
     }
-    for (const path of [...asked.keys()]) if (picked?.has(path) !== true) drop(path)
+    for (const name of [...asked.keys()]) if (picked?.has(name) !== true) drop(name)
     // Nothing of the row is written: it is asked when it can be, as when a field it needs is filled in.
     if (answer.is === 'own' || answer.is === 'refused') return false
     const [owner, company] = [this.#owner, this.#companyOf(answer)]
     const of = (path: string): string => (path === owner ? '' : (company ?? ''))
     let isOutdated = false
-    for (const [path, one] of [...asked]) {
-      if (one.of === of(path)) continue
-      picked?.delete(path)
-      drop(path)
+    for (const [name, one] of [...asked]) {
+      if (one.of === of(one.path)) continue
+      picked?.delete(name)
+      drop(name)
       isOutdated = true
     }
     const isInFile = owner !== undefined && answer.links[owner] === company
@@ -1397,7 +1426,7 @@ export class SheetWork {
         this.#questions.set(key, one)
       }
       one.rows.add(index)
-      asked.set(path, one)
+      asked.set(askedName(this.#target(path), path, text), one)
     }
     return isOutdated
   }
@@ -1406,14 +1435,18 @@ export class SheetWork {
     if (answer.is === 'own') return false
     let isNews = false
     const asked = this.#askedOf.get(index)
-    // One at a time, first what the others hang on: with it they may be other records.
-    for (const { path } of answer.many) {
-      const { chosen = null } = asked?.get(path) ?? {}
-      if (chosen === null) continue
-      this.#picked.set(index, new Map([...(this.#picked.get(index) ?? []), [path, chosen]]))
+    // One link at a time, first what the others hang on: with it they may be other records. Of a list all its parts.
+    const picked = new Map(this.#picked.get(index))
+    let first: string | null = null
+    for (const { path, text } of answer.many) {
+      const name = askedName(this.#target(path), path, text)
+      const { chosen = null } = asked?.get(name) ?? {}
+      if (chosen === null || picked.get(name) === chosen || (first ?? path) !== path) continue
+      picked.set(name, chosen)
+      first = path
       isNews = true
-      break
     }
+    if (first !== null) this.#picked.set(index, picked)
     const filled = this.#filled.get(index) ?? new Set<string>()
     for (const path of requiredIn(answer)) {
       if (!this.#fills.has(path) || filled.has(path)) continue
@@ -1558,7 +1591,7 @@ export class SheetWork {
       string,
       { group: DifferentGroup; path: string; count: number; empty: number; ticked: number }
     >()
-    let since = 0
+    let [since, drops] = [0, 0]
     const required = new Map<string, number>()
     const needs = (path: string): unknown => required.set(path, (required.get(path) ?? 0) + 1)
     const companies = new Set<string>()
@@ -1581,8 +1614,9 @@ export class SheetWork {
         (group === 'differs' || group === 'former' || group === 'elsewhere')
       ) {
         for (const cell of writable(answer.cells)) {
-          if (cell.changedSince) {
-            since += 1
+          if (isAlone(cell)) {
+            if (cell.changedSince) since += 1
+            else drops += 1
             continue
           }
           const { path } = cell
@@ -1607,7 +1641,7 @@ export class SheetWork {
     const openings = this.#opens?.counts() ?? []
     return {
       ...{ already: this.#already.view(), bound: this.#bound() },
-      ...{ groups, since, left, red, refusals: sumsOf(refused) },
+      ...{ groups, since, drops, left, red, refusals: sumsOf(refused) },
       many: asked.map(({ key, path, text, ids, rows, chosen, isUnsettled, of, companyText }) => ({
         ...{ key, path, text, ids, chosen, isUnsettled, count: rows.size },
         company:
@@ -1657,8 +1691,15 @@ export class SheetWork {
     const one = this.#questions.get(key)
     if (one?.ids.includes(id) !== true || one.isUnsettled) return
     one.chosen = id
-    // The other links of the row may be other ones with it: they are found, and asked about, once more.
-    for (const index of one.rows) this.#picked.set(index, new Map([[one.path, id]]))
+    // The other links of the row may be other ones with it: they are found, and asked about, once more. The other parts
+    // of the same cell stay as they were chosen.
+    for (const index of one.rows) {
+      const names = [...(this.#askedOf.get(index) ?? [])].filter(([, asked]) => asked === one)
+      const beside = [...(this.#picked.get(index) ?? [])].filter(
+        ([name]) => pathOfAsked(name) === one.path,
+      )
+      this.#picked.set(index, new Map([...beside, ...names.map(([name]) => [name, id] as const)]))
+    }
     this.#again((_, index) => one.rows.has(index))
   }
   /** These rows are asked about once more; the others keep their answers. */
@@ -1684,8 +1725,8 @@ export class SheetWork {
     return this.#answers.flatMap((answer, index) =>
       answer?.is !== 'differs' || this.#groupOf(answer) !== 'elsewhere'
         ? []
-        : writable(answer.cells).flatMap(({ path, changedSince }) =>
-            changedSince ? [] : [tickName(String(index), path)],
+        : writable(answer.cells).flatMap((cell) =>
+            isAlone(cell) ? [] : [tickName(String(index), cell.path)],
           ),
     )
   }
@@ -1722,8 +1763,7 @@ export class SheetWork {
     ticks: Ticks = this.#ticks,
   ): boolean {
     if (!canBeTicked(group)) return false
-    // What somebody has changed since is never written over along with others.
-    const whole = cell.changedSince ? null : group
+    const whole = isAlone(cell) ? null : group
     // What the person has just said it is they need not say once more, in an upload that goes on either.
     const isChosen = this.#already.asFor(index) !== null
     const atFirst = isChosen ? isTickedAtFirst(group, cell) : this.#atFirst(group, cell)
@@ -1857,7 +1897,8 @@ export class SheetWork {
       for (const cell of writable(answer.cells)) {
         const own =
           group === 'former' || group === 'elsewhere' ? group : cell.wasEmpty ? 'empty' : 'changed'
-        if ((cell.changedSince ? 'since' : own) !== part) continue
+        const alone = cell.changedSince ? 'since' : isAlone(cell) ? 'drops' : null
+        if ((alone ?? own) !== part) continue
         at += 1
         if (at <= from) continue
         if (found.length === count) return found
@@ -1914,7 +1955,7 @@ export class SheetWork {
         ),
       )
     else if ((answer.is === 'new' || answer.is === 'binned') && this.#isTicked(index, group))
-      all = textsOfNew(answer, this.#targets)
+      all = textsOfNew(answer, this.#targets, (path) => this.#textIn(index, path))
     if (late === undefined) return all
     return Object.fromEntries(Object.entries(all).filter(([path]) => !late.has(path)))
   }
@@ -1967,7 +2008,9 @@ export class SheetWork {
     const isCompared = answer !== undefined && answer.is !== 'own' && answer.is !== 'refused'
     const isNew = answer?.is === 'new' || answer?.is === 'binned'
     if (isCompared) {
-      const red = isNew ? textsOfNew(answer, this.#targets) : answer.texts
+      const red = isNew
+        ? textsOfNew(answer, this.#targets, (path) => this.#textIn(index, path))
+        : answer.texts
       if (answer.is === 'differs') for (const path of answer.locked) said.set(path, 'locked')
       for (const { path } of answer.kept) said.set(path, 'kept')
       for (const path of Object.keys(answer.texts))
@@ -2132,11 +2175,17 @@ export class SheetWork {
     const { recordType } = this.#context().table
     const row = this.#data[index]?.number ?? 0
     const byPath = new Map(this.#targets.map((target) => [target.path, target]))
-    const spotValue = (path: string, value: Value, isNew: boolean): readonly SpotValue[] => {
+    const spotValue = (
+      path: string,
+      value: Value,
+      isNew: boolean,
+      drops?: string,
+    ): readonly SpotValue[] => {
       const { spot = null, heading } = byPath.get(path) ?? {}
       if (spot === null) return []
-      const isList = spot.link === true && spot.many === true && spot.slot === undefined
-      const edit = { add: [value].flat().map(String), remove: [] }
+      const isList = isOpenList({ spot })
+      const agreed = drops === undefined ? {} : { drops }
+      const edit = { add: [value].flat().map(String), remove: [], ...agreed }
       return [
         {
           ...{ spot, value },
@@ -2151,9 +2200,11 @@ export class SheetWork {
     if (answer?.is === 'differs') {
       const cells = writable(answer.cells)
         .filter((cell) => this.#isCellTicked(index, this.#groupOf(answer), cell))
-        .flatMap(({ path, next }) =>
-          'value' in next ? spotValue(path, next.value as Value, false) : [],
-        )
+        .flatMap(({ path, now, next, drops }) => {
+          if (!('value' in next)) return []
+          const text = drops !== undefined && now !== null && 'text' in now ? now.text : undefined
+          return spotValue(path, next.value as Value, false, text)
+        })
       const { id, version } = answer
       const changes = changesOf(cells)
       return {

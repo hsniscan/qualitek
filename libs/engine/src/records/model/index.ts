@@ -1,7 +1,7 @@
 /** The record model (decision 0019 §2, §3): pure, for the server and for the screens. */
 export { readChange, rolePathOf, writeChange } from './change-path.ts'
 export type { ChangeColumns, ChangePlace } from './change-path.ts'
-export { joinedParts, listedParts, namesSeveral, partsOf } from './cell-parts.ts'
+export { joinedParts, listedParts, maySayMore, namesSeveral, partsOf } from './cell-parts.ts'
 export { checkWrite } from './check.ts'
 export type { CheckedWrite, RecordNow, WriteRequest } from './check.ts'
 export { clockAt } from './clock.ts'

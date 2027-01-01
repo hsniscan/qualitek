@@ -93,7 +93,8 @@ const look = z.object({
 const PROBLEM_CODES = [...FIELD_CODES, ...READER_CODES, ...WRITE_CODES] as const
 const trouble = z.object({
   code: z.enum(PROBLEM_CODES),
-  asks: z.optional(z.enum(['cell', 'beside', 'again', 'shares', 'place'])),
+  asks: z.optional(z.enum(['cell', 'beside', 'again', 'shares', 'place', 'text'])),
+  under: z.optional(z.string()),
   fields: z.optional(
     z.array(
       z.object({
@@ -101,6 +102,7 @@ const trouble = z.object({
         item: z.optional(z.string()),
         index: z.optional(z.number()),
         code: z.string(),
+        left: z.optional(z.array(z.string())),
       }),
     ),
   ),
@@ -122,7 +124,13 @@ const pending = z.object({
       beside: z.optional(z.record(z.string(), z.string())),
       links: z.optional(z.array(z.object({ link: z.string(), id: z.string() }))),
       isChange: z.optional(z.boolean()),
-      edit: z.optional(z.object({ add: z.array(z.string()), remove: z.array(z.string()) })),
+      edit: z.optional(
+        z.object({
+          add: z.array(z.string()),
+          remove: z.array(z.string()),
+          drops: z.optional(z.string()),
+        }),
+      ),
       bases: z.array(z.string()),
       isCarried: z.optional(z.literal(true)),
       on: z.optional(z.string()),

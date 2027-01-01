@@ -11,7 +11,7 @@ import { rowFilter } from '../../access/row-filter.ts'
 import { both } from '../../access/sql-parts.ts'
 import type { PlaceText } from '../model/place-text.ts'
 import { isOpenList } from '../model/texts.ts'
-import { bindPlace, bindTargets, MOST_BOUND } from '../read/bind-check.ts'
+import { bindTargets, MOST_BOUND, placeToBind } from '../read/bind-check.ts'
 import type { BindPlace, RecordToBind, TextAskedAbout } from '../read/bind-check.ts'
 import type { OptionsRefused } from '../read/field-options.ts'
 import type { Misfit } from './fill-turns.ts'
@@ -106,16 +106,16 @@ async function withoutText(
   return new Set(rows.filter(({ id, version }) => seenAt.get(id) === version).map(({ id }) => id))
 }
 
-/** The same change a cell asks for. */
+/** The same change a cell asks for. In a list it is said of the whole text, which the person has read and agreed to. */
 const rowOf = (
-  { type, name, target: { id: to } }: TextsToBind,
+  { type, name, text, target: { id: to } }: TextsToBind,
   { field, slot }: BindPlace,
   { id, version }: RecordToBind,
 ): RequestRow => ({
   ...{ op: 'update', type, id, version },
   changes: {
     [field.path]: isOpenList(field)
-      ? { add: [{ id: to }] }
+      ? { add: [{ id: to }], drops: text }
       : slot === null
         ? { id: to }
         : { set: [{ slot, id: to, ...(name === undefined ? {} : { name }) }] },
@@ -184,7 +184,7 @@ export async function bindTexts(
 ): Promise<BoundTexts> {
   // before the request is looked for: what it did is told to nobody else
   if (asked.person !== writer.userId) return { outcome: 'person_changed' }
-  const place = bindPlace(writer, asked)
+  const place = await placeToBind(tx, writer, asked)
   if (!place.ok) return { outcome: 'field_refused', refused: place }
   return restarting(async () => {
     const { timeZone, done } = await claimRequest(tx, writer, asked.requestId)

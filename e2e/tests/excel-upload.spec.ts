@@ -793,7 +793,7 @@ test('a list of spools opens the isometric it names, is the same the second time
   })
 })
 
-test('a list of PQRs, then one of WPSs that names them, is the same the second time and goes with the undoing (8-7c)', async ({
+test('a list of PQRs, then one of WPSs that names them, is the same the second time, is completed in the cell and goes with the undoing (8-7c, 8-7d)', async ({
   visitor,
   installation,
 }) => {
@@ -827,6 +827,7 @@ test('a list of PQRs, then one of WPSs that names them, is the same the second t
       ['WPS NO', 'OWNER', 'REVISION', 'PROCESS', 'PQR', 'STATUS'],
       ['WPS-801', 'Taşeron A', '0', 'GTAW', 'PQR-801', 'Approved'],
       ['WPS-802', 'Taşeron A', '0', 'SMAW', 'PQR-801, PQR-802', 'Approved'],
+      ['WPS-803', 'Taşeron A', '0', 'GTAW', 'PQR-801, PQR-809', 'Approved'],
     ])
 
   await test.step('the PQRs are known by their headings', async () => {
@@ -847,28 +848,60 @@ test('a list of PQRs, then one of WPSs that names them, is the same the second t
   await test.step('the PQRs of a WPS are linked, one and several in a cell', async () => {
     await wpss()
     await compare()
-    await expect(dialog).toContainText('2 yeni, eklenecek')
+    await expect(dialog).toContainText('3 yeni, eklenecek')
     await expect(dialog).not.toContainText('Yazılmayan hücreler')
+    await expect(dialog).toContainText('Yazılacak, kırmızı duracak hücreler (1)')
+    await expect(dialog).toContainText('Hücrede birden çok numara var ve hepsi bulunamadı')
     await write.click()
     await expect(title('Yükleme bitti')).toBeFocused()
     await button(dialog, 'Tabloya dön').click()
-    await expect(count).toContainText(`${String(before + 2)} kayıt`)
+    await expect(count).toContainText(`${String(before + 3)} kayıt`)
     await expect(page.getByRole('row').filter({ hasText: 'WPS-801' })).toContainText('PQR-801')
     await expect(page.getByRole('row').filter({ hasText: 'WPS-802' })).toContainText('PQR-802')
   })
   await test.step('the same file once more changes nothing', async () => {
     await wpss()
     await expect(title('Karşılaştırma')).toBeVisible()
-    await expect(dialog).toContainText('2 aynı, atlanacak')
+    await expect(dialog).toContainText('3 aynı, atlanacak')
     await expect(write).toBeDisabled()
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
   })
-  await test.step('undone, the WPSs are gone', async () => {
+  await test.step('the red one is not linked at once, and says what to do', async () => {
+    await button(page, 'Listeyi aç').click()
+    await expect(dialog).toContainText('Hücrede birden çok numara var')
+    await expect(button(dialog, 'Bağla')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+  const red = page.getByRole('row').filter({ hasText: 'WPS-803' })
+  const cell = red.getByRole('gridcell').filter({ hasText: 'PQR-801' })
+  await test.step('opened, what it names is chosen, and the other goes only with a yes', async () => {
+    await expect(cell).toContainText('PQR-801, PQR-809')
+    await cell.click()
+    await page.keyboard.press('Enter')
+    const box = page.getByRole('combobox', { name: /PQR/u })
+    await expect(box).toHaveValue('PQR-801')
+    await expect(page.getByText('Programda yok ya da size açık değil: PQR-809.')).toBeVisible()
+    owner.expectRefusal('400 POST /api/projects/:id/records/wps/:id/update')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: /kaydedilmedi/iu }).click()
+    await expect(page.getByText('PQR-809 hücreden kalkacak.').first()).toBeVisible()
+    await button(page, 'Kaldır ve kaydet').click()
+    await expect(red).not.toContainText('PQR-809')
+    await expect(red).toContainText('PQR-801')
+  })
+  await test.step('Ctrl+Z brings the text back', async () => {
+    await red.getByRole('gridcell').filter({ hasText: 'PQR-801' }).click()
+    await page.keyboard.press('Control+z')
+    await expect(red).toContainText('PQR-801, PQR-809')
+  })
+  await test.step('undone, the WPSs are gone but for the one somebody has worked on since', async () => {
     await page.goto(address.replace(/\/m\/.*$/u, '/operations'))
     await button(page, 'Yüklemeyi geri al').first().click()
     await button(dialog, 'Yüklemeyi geri al').click()
     await expect(dialog).toHaveCount(0)
-    expect(await open('wps_grid')).toBe(before)
+    expect(await open('wps_grid')).toBe(before + 1)
   })
 })

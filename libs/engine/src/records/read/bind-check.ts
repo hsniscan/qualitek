@@ -14,7 +14,7 @@ import { rowFilter } from '../../access/row-filter.ts'
 import { ALWAYS, both, NEVER } from '../../access/sql-parts.ts'
 import type { Condition } from '../../access/sql-parts.ts'
 import type { Named } from '../../access/told.ts'
-import { namesSeveral } from '../model/cell-parts.ts'
+import { joinedParts, listedParts } from '../model/cell-parts.ts'
 import { LIMITS } from '../model/limits.ts'
 import { ownField } from '../model/paths.ts'
 import { isOpenList, textPlace } from '../model/texts.ts'
@@ -93,7 +93,7 @@ export interface BindPlace {
   readonly holds: (row: 'r') => Condition
 }
 
-/** Asked by whoever looks and by whoever writes: what one of them is not told, the other is not either. */
+/** Where it is, and whether this person may link it there, whatever the text names (`placeToBind`). */
 export function bindPlace(
   reader: RecordReader,
   { type, path, text, party }: TextAskedAbout,
@@ -109,9 +109,6 @@ export function bindPlace(
   const written = writtenField(reader, read, path)
   if (!written.ok) return written
   if (written.field.type !== 'link') return unknown
-  // one record is no answer to a text that names several: the cell links them, or the file once more
-  if (isOpenList(written.field) && namesSeveral(text))
-    return { ok: false, code: 'names_several', path: field }
   const isDivided = isFirmShown(model, fields)
   const isTheirs = (row: 'r'): Condition =>
     isDivided
@@ -127,6 +124,40 @@ export function bindPlace(
         sql<boolean>`coalesce(${sql.ref(`${row}.data`)} -> '$text' ->> ${path} = ${text}, false)`,
       ),
   }
+}
+
+/**
+ * Whether one record is no answer to the text. At `;`, `,` and the end of a line there are always several; `/`, `+` and
+ * `&` may stand in one number ("T-1/2026"), so there it names several only when two of its parts are called so by records
+ * the person sees. One that they do not see counts as one that is not there.
+ */
+async function isOfSeveral(
+  tx: ScopedDb,
+  reader: RecordReader,
+  field: LinkField,
+  text: string,
+): Promise<boolean> {
+  if (listedParts(text).length > 1) return true
+  const parts = joinedParts(text)
+  if (parts.length < 2) return false
+  const asked = [text, ...parts].map((one) => ({ text: one, ground: null }))
+  const [whole = [], ...found] = await recordsCalled(tx, reader, field, asked, 'all')
+  return whole.length === 0 && found.filter((ids) => ids.length > 0).length > 1
+}
+
+/** Asked by whoever looks and by whoever writes: what one of them is not told, the other is not either. */
+export async function placeToBind(
+  tx: ScopedDb,
+  reader: RecordReader,
+  asked: TextAskedAbout,
+): Promise<BindPlace | OptionsRefused> {
+  const place = bindPlace(reader, asked)
+  // the cell links them, or the file once more
+  return place.ok &&
+    isOpenList(place.field) &&
+    (await isOfSeveral(tx, reader, place.field, asked.text))
+    ? { ok: false, code: 'names_several', path: place.field.path }
+    : place
 }
 
 /** The record as the person sees it in a link, with whose it is when that is shown to them. */
@@ -231,7 +262,7 @@ export async function checkBind(
   reader: RecordReader,
   asked: BindAsked,
 ): Promise<BindChecked | OptionsRefused> {
-  const place = bindPlace(reader, asked)
+  const place = await placeToBind(tx, reader, asked)
   if (!place.ok) return place
   return {
     ok: true,

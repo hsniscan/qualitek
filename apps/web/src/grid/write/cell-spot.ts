@@ -142,6 +142,8 @@ export interface LinkEdit {
   readonly add: readonly string[]
   /** By the ids of the links. */
   readonly remove: readonly string[]
+  /** The text that stands there, where the person agreed that what it names besides goes with it (decision 0034 §4a). */
+  readonly drops?: string | undefined
 }
 export function linkEdit(value: CellValue | null, stand: readonly StandingLink[]): LinkEdit {
   const ids = idsOf(value)
@@ -217,8 +219,7 @@ export const idsOf = (value: CellValue | null): readonly string[] =>
 /** As a request has it. */
 function written({ spot: { link, many }, value, edit }: SpotValue): unknown {
   if (link !== true) return value
-  if (many === true && edit !== undefined)
-    return { add: edit.add.map((id) => ({ id })), remove: edit.remove }
+  if (many === true && edit !== undefined) return { ...edit, add: edit.add.map((id) => ({ id })) }
   if (many === true) return { replace: idsOf(value).map((id) => ({ id })) }
   return value === null ? null : { id: value }
 }

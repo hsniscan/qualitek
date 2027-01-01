@@ -216,6 +216,10 @@ export const importsTr = {
   import_since: 'Bu yükleme yazdı, sonra biri değiştirdi: {n}',
   import_since_help:
     'Şimdiki değer durur. Dosyadakini yazmak istediğiniz hücreyi tek tek işaretleyin.',
+  import_drops: 'Kırmızı yazıdan numara kalkacak hücreler ({n})',
+  import_drops_help:
+    'Bu hücrelerdeki kırmızı yazıda, dosyada olmayan numaralar da var. Dosyadaki yazılırsa onlar hücreden kalkar. Kalkmasını istediğiniz hücreyi tek tek işaretleyin.',
+  import_drops_row: 'Hücreden kalkacak: {parts}',
   import_new: 'Yeni kayıtlar ({n})',
   import_stand_in: 'Dosyada {name} yok; {other} onun yerine yazılacak.',
   import_bound:
@@ -372,6 +376,8 @@ export const importsTr = {
   import_cell_formula_error: 'Excel’de formül hatası var.',
   import_cell_unclear_format: 'Excel’de görünen ile hücredeki sayı farklı.',
   import_cell_undefined: 'Programda yok ya da size açık değil.',
+  import_cell_undefined_several:
+    'Hücrede birden çok numara var ve hepsi bulunamadı: en az biri programda yok ya da size açık değil.',
   import_cell_many: 'Birden çok kayda uyuyor, hangisi olduğu seçilmedi.',
   import_cell_kept: 'Yazılmadı. Programdaki kayıtta bu yer olduğu gibi duruyor.',
   import_cell_locked: 'Bu kayıtta bu değeri siz değiştiremezsiniz. Yazılmadı.',
@@ -613,6 +619,10 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_since: 'Written by this upload and changed since: {n}',
   import_since_help:
     'The value there now stays. Tick the cells one by one where the value of the file is to be written.',
+  import_drops: 'Cells whose red text would lose a number ({n})',
+  import_drops_help:
+    'The red text in these cells also has numbers the file does not have. They leave the cell when the value of the file is written. Tick the cells one by one where that is what you want.',
+  import_drops_row: 'Leaves the cell: {parts}',
   import_new: 'New records ({n})',
   import_stand_in: 'The file has no {name}; {other} will be used instead.',
   import_bound:
@@ -768,6 +778,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_cell_formula_error: 'Excel has a formula error here.',
   import_cell_unclear_format: 'What Excel shows is not the number in the cell.',
   import_cell_undefined: 'Not in the program, or not open to you.',
+  import_cell_undefined_several:
+    'The cell has more than one number and not all were found: at least one is not in the program, or not open to you.',
   import_cell_many: 'It fits several records, and none was chosen.',
   import_cell_kept: 'Not written. This place in the record stays as it is.',
   import_cell_locked: 'You cannot change this value in this record. Not written.',

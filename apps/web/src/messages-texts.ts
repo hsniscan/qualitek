@@ -30,6 +30,8 @@ export const textsTr = {
   texts_show: 'Göster',
   texts_show_of: '{name}, {text}: sütundaki kırmızı hücreleri göster',
   texts_show_doubtful: 'Kontrol edilecek kayıtları göster',
+  texts_several:
+    'Hücrede birden çok numara var; tabloda açıp tamamlayın ya da eksik kayıtları açıp dosyayı yeniden yükleyin.',
   texts_bind: 'Bağla',
   texts_bind_of: '{name}, {text}: hepsini bir kayda bağla',
   texts_bind_failed: 'Bağlama penceresi açılamadı. Yeniden deneyin.',
@@ -64,6 +66,8 @@ export const textsEn: Record<keyof typeof textsTr, string> = {
   texts_show: 'Show',
   texts_show_of: '{name}, {text}: show the red cells of the column',
   texts_show_doubtful: 'Show the records to check',
+  texts_several:
+    'The cell has more than one number: open it in the table and complete it, or add the missing records and upload the file again.',
   texts_bind: 'Link',
   texts_bind_of: '{name}, {text}: link all of them to a record',
   texts_bind_failed: 'The window for linking could not be opened. Try again.',

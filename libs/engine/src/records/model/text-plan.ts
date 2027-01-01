@@ -5,7 +5,7 @@
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { get } from '@qualitek/definition/json'
-import { namesSeveral } from './cell-parts.ts'
+import { maySayMore } from './cell-parts.ts'
 import type { WriteRequest } from './check.ts'
 import { errorAt, nameTold } from './errors.ts'
 import type { Place, Problem } from './errors.ts'
@@ -85,7 +85,7 @@ function namesSlot(change: LinkChange | undefined, slot: number | null): boolean
   return change.form !== 'slots' || change.set.some((one) => one.slot === slot)
 }
 
-/** A text of a list of links that names several, and the links the request puts in its place. */
+/** A text of a list of links that may name several, and the links the request puts in its place. */
 export interface TextLeaving {
   readonly field: LinkField
   readonly text: string
@@ -104,7 +104,7 @@ export function textsLeaving(
   const texts = textsOf(data)
   return Object.entries(texts).flatMap(([name, text]) => {
     const [field, change] = [model.fields.get(name), links.get(name)]
-    if (!isOpenList(field) || change === undefined || !namesSeveral(text)) return []
+    if (!isOpenList(field) || change === undefined || !maySayMore(text)) return []
     const to = targetsOf(change)
     return to.length === 0 || ('drops' in change && change.drops === text)
       ? []

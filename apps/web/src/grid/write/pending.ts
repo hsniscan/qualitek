@@ -62,6 +62,8 @@ export interface PendingCell {
    * is typed, for the number of links may be another one by the time it is sent. `text` is never the text of a box.
    */
   readonly isChange?: true
+  /** The person agreed that what this text, which stands there, names besides goes with it. */
+  readonly drops?: string
   /** Of the same once it was sent: what the request says of them. */
   readonly edit?: LinkEdit
   /**
@@ -105,14 +107,16 @@ export interface DraftInfo {
 /**
  * Why the person is asked: the cell was changed, or what belongs to it, or the record once more; `shares`: with
  * this company others will see the record; `place`: it is called something else than when this was typed
- * (renamed-places.ts).
+ * (renamed-places.ts); `text`: what an upload has left there names more than this, and the rest would be gone.
  */
-export type Asks = 'cell' | 'beside' | 'again' | 'shares' | 'place'
+export type Asks = 'cell' | 'beside' | 'again' | 'shares' | 'place' | 'text'
 
 export interface Trouble {
   readonly code: RefusalCode
   /** Mostly somebody else was faster: theirs or mine? */
   readonly asks?: Asks
+  /** Asked about a text: that one, as it stood there. What the person agrees to is said of it and of no other. */
+  readonly under?: string
   /** What is wrong with which field, of a write with several. */
   readonly fields?: readonly RecordFieldError[]
   /** key_taken: who has the number, when this person sees it. */
@@ -122,6 +126,7 @@ export interface Trouble {
 interface TroubleParts {
   readonly code: RefusalCode
   readonly asks?: Asks | undefined
+  readonly under?: string | undefined
   readonly fields?: readonly RecordFieldError[] | undefined
 }
 
@@ -256,9 +261,10 @@ const withoutShown = ({
 })
 
 /** Who has the number is a name too. */
-export const withoutHolder = ({ code, asks, fields }: TroubleParts): Trouble => ({
+export const withoutHolder = ({ code, asks, under, fields }: TroubleParts): Trouble => ({
   code,
   ...(asks === undefined ? {} : { asks }),
+  ...(under === undefined ? {} : { under }),
   ...(fields === undefined ? {} : { fields }),
 })
 

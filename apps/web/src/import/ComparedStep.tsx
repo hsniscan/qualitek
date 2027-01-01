@@ -78,7 +78,7 @@ export function CountChips({
 /** What the file would do, for the person to tick (decision 0034 §3). */
 export function ComparedStep(props: AskingProps): ReactElement {
   const { t, locale, session, state, compared, nameOf, isNumbered } = props
-  const { groups, changes, since } = compared
+  const { groups, changes, since, drops } = compared
   const n = (count: number): string => countText(count, locale)
   const of = (group: DifferentGroup): typeof changes => changes.filter((one) => one.group === group)
   const sum = (all: typeof changes, what: 'count' | 'empty' | 'ticked'): number =>
@@ -229,6 +229,17 @@ export function ComparedStep(props: AskingProps): ReactElement {
             part="since"
             count={since}
             label={t('import_since', { n: n(since) })}
+          />
+        </Part>
+      )}
+      {drops === 0 ? null : (
+        <Part title={t('import_drops', { n: n(drops) })}>
+          <p className="paste-help">{t('import_drops_help')}</p>
+          <LineTable
+            {...props}
+            part="drops"
+            count={drops}
+            label={t('import_drops', { n: n(drops) })}
           />
         </Part>
       )}
@@ -399,6 +410,11 @@ function LineTable(
           {cell.next !== null && 'text' in cell.next ? (
             <span className="import-under import-line">{t('import_stays_red')}</span>
           ) : null}
+          {cell.drops === undefined ? null : (
+            <span className="import-under import-line">
+              {t('import_drops_row', { parts: cell.drops.join(', ') })}
+            </span>
+          )}
           {movedFrom === null ? null : (
             <span className="import-under import-line">
               {t('import_fix_moved', { name: nameOf(movedFrom) })}

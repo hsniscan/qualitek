@@ -276,6 +276,38 @@ describe('a text that names several', () => {
     expect(await standing(one.id)).toEqual(['? T-1, T-2, T-9'])
   })
 
+  it('is not lost either where another sign stands between the numbers', async () => {
+    for (const [n, text] of [
+      'T-1 T-9',
+      'T-1 ve T-9',
+      'T-1 | T-9',
+      'T-1 - T-9',
+      'T-1 (T-9)',
+      'T-1 / T-X',
+    ].entries()) {
+      const one = sheet(text, { no: `S-${String(n + 1)}` })
+      await did([one])
+      expect(await refused(await update(one.id, { tags: add(ids.one) })), text).toEqual(
+        textLeft(text),
+      )
+      // the same said of the whole list
+      const tags = { replace: [{ id: ids.one }], drops: text }
+      const agreed = await did([await update(one.id, { tags })])
+      expect(await standing(one.id)).toEqual([ids.one])
+      await undo(agreed)
+      expect(await standing(one.id)).toEqual([`? ${text}`])
+    }
+  })
+
+  it('goes unasked when it is the number of what is linked, or one word put right', async () => {
+    for (const [n, text] of ['T-1', 'T1'].entries()) {
+      const one = sheet(text, { no: `S-${String(n + 1)}` })
+      await did([one])
+      await did([await update(one.id, { tags: add(ids.one) })])
+      expect(await standing(one.id)).toEqual([ids.one])
+    }
+  })
+
   it('goes unasked when every part of it is linked', async () => {
     const one = sheet('T-1/T-2; T-3')
     await did([one])
@@ -372,6 +404,28 @@ describe('linking a text on many records at once', () => {
     expect(await standing(one.id)).toEqual([ids.one])
     await undo(done.outcome === 'bound' ? (done.operationId ?? '') : '')
     expect(await standing(one.id)).toEqual(['? T-1'])
+  })
+
+  it('links a number that has a stroke in it, where its parts are not two records', async () => {
+    const text = 'T-1/2026'
+    const one = sheet(text)
+    await did([one])
+    const ask = (who: Writer, of: string): Promise<object> =>
+      db.write(at, who, (tx, writer) => checkBind(tx, writer, { ...asks, text: of }))
+    expect(await ask(main, text)).toMatchObject({ ok: true, total: 1 })
+    const done = await db.write(at, main, (tx, writer) =>
+      bindTexts(tx, writer, {
+        ...{ ...asks, text, requestId: randomUUID(), person: writer.userId },
+        ...{ target: { id: ids.three, version: 1 }, items: [{ id: one.id, version: 1 }] },
+      }),
+    )
+    expect(done).toMatchObject({ outcome: 'bound', written: 1, skipped: [] })
+    expect(await standing(one.id)).toEqual([ids.three])
+    expect(await ask(main, 'T-1/T-2')).toMatchObject({ ok: false, code: 'names_several' })
+    // one they do not see is like one there is not
+    expect(await ask(main, 'T-1/T-7')).toMatchObject({ ok: false, code: 'names_several' })
+    expect(await ask(near, 'T-1/T-7')).toEqual(await ask(near, 'T-9/T-7'))
+    expect(await ask(near, 'T-1/T-7')).toMatchObject({ ok: true })
   })
 
   it('refuses a text that names several, and gives no record for it', async () => {

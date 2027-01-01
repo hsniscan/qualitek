@@ -4,7 +4,7 @@ import type { TableView } from '../api/views-client.ts'
 import type { Locale, Translate } from '../messages.ts'
 import type { BindOffer } from '../modules/use-binding.tsx'
 import '../styles/texts.css'
-import { nameOfOwner, nameOfPath, sumOf, type Leftovers } from './leftovers.ts'
+import { nameOfOwner, isOfSeveral, nameOfPath, sumOf, type Leftovers } from './leftovers.ts'
 
 export interface LeftPanelProps {
   readonly t: Translate
@@ -163,11 +163,16 @@ function Groups({
           {groups.map((group) => {
             const { path, text, party, count } = group
             const name = nameOfPath(view, path, locale) ?? t('texts_other_column')
-            const bind = binding.of(group)
+            const offered = binding.of(group)
+            const isSeveral = offered !== null && isOfSeveral(view, group)
+            const bind = isSeveral ? null : offered
             return (
               <tr key={JSON.stringify([path, text, party?.id])}>
                 <td>{name}</td>
-                <td className="texts-red">{text}</td>
+                <td>
+                  <span className="texts-red">{text}</span>
+                  {isSeveral ? <p className="texts-help">{t('texts_several')}</p> : null}
+                </td>
                 {hasFirm ? <td>{party?.name}</td> : null}
                 <td data-label={t('texts_count')}>{count.toLocaleString(locale)}</td>
                 <td className="texts-acts">
