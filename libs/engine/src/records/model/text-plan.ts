@@ -94,7 +94,8 @@ export interface TextLeaving {
 
 /**
  * The texts a request would take away with a link to some of what they name. Not one the person has agreed to let go
- * (`drops`): that is said of the text as it stands, and of no other. A list that is emptied says so itself.
+ * (`drops`): that is said of the text as it stands, and of no other. A list that is emptied says so itself, unless the
+ * request names the text it was said of: then another one, also of one word, stays and is told.
  */
 export function textsLeaving(
   model: RecordModel,
@@ -104,11 +105,11 @@ export function textsLeaving(
   const texts = textsOf(data)
   return Object.entries(texts).flatMap(([name, text]) => {
     const [field, change] = [model.fields.get(name), links.get(name)]
-    if (!isOpenList(field) || change === undefined || !maySayMore(text)) return []
+    if (!isOpenList(field) || change === undefined) return []
     const to = targetsOf(change)
-    return to.length === 0 || ('drops' in change && change.drops === text)
-      ? []
-      : [{ field, text, to }]
+    const agreed = 'drops' in change ? change.drops : undefined
+    const isAsked = to.length === 0 ? agreed !== undefined : maySayMore(text)
+    return isAsked && agreed !== text ? [{ field, text, to }] : []
   })
 }
 

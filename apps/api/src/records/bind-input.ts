@@ -80,20 +80,23 @@ function itemsOf(raw: unknown): readonly RecordToBind[] | null {
 /** A numbered place says what it was called when the person agreed: another name would be another place. */
 const isNumbered = (path: unknown): boolean => typeof path === 'string' && path.endsWith(']')
 
-/** `{ requestId, person, path, text, party, name?, target: { id, version }, items: [{ id, version }] }` */
+/** `{ requestId, person, path, text, party, name?, drops?, target: { id, version }, items: [{ id, version }] }` */
 export function validateBind(body: Body): Validated<BindInput> {
-  const known = [...GROUP, 'requestId', 'person', 'name', 'target', 'items']
+  const known = [...GROUP, 'requestId', 'person', 'name', 'drops', 'target', 'items']
   const { group, wrong } = groupOf(body)
   const [requestId, person] = [parseId(body['requestId']), parseId(body['person'])]
   const [target, items, { name }] = [recordOf(body['target']), itemsOf(body['items']), body]
+  const { drops } = body
+  const isAgreed = drops === undefined || isShort(drops, LIMITS.unfit)
   const isNamed = isNumbered(body['path']) ? isPlaceText(name) : !Object.hasOwn(body, 'name')
   if (group !== null && requestId !== null && person !== null && target !== null && items !== null)
-    if (isNamed && hasOnly(body, known))
+    if (isNamed && isAgreed && hasOnly(body, known))
       return {
         ok: true,
         value: {
           ...{ ...group, requestId, person, target, items },
           ...(isPlaceText(name) ? { name } : {}),
+          ...(drops === undefined ? {} : { drops }),
         },
       }
   return invalid(body, known, [
@@ -101,6 +104,7 @@ export function validateBind(body: Body): Validated<BindInput> {
     ...(person === null ? ['person'] : []),
     ...wrong,
     ...(isNamed ? [] : ['name']),
+    ...(isAgreed ? [] : ['drops']),
     ...(target === null ? ['target'] : []),
     ...(items === null ? ['items'] : []),
   ])

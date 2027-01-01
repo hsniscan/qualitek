@@ -14,7 +14,7 @@ import { rowFilter } from '../../access/row-filter.ts'
 import { ALWAYS, both, NEVER } from '../../access/sql-parts.ts'
 import type { Condition } from '../../access/sql-parts.ts'
 import type { Named } from '../../access/told.ts'
-import { joinedParts, listedParts } from '../model/cell-parts.ts'
+import { joinedParts, listedParts, maySayMore } from '../model/cell-parts.ts'
 import { LIMITS } from '../model/limits.ts'
 import { ownField } from '../model/paths.ts'
 import { isOpenList, textPlace } from '../model/texts.ts'
@@ -25,6 +25,7 @@ import type { OptionsRefused } from './field-options.ts'
 import { listFields } from './list-fields.ts'
 import type { RecordReader } from './load.ts'
 import { partiesBy } from './parties.ts'
+import { partsLeft } from './text-left.ts'
 import { askedPaths, isFirmShown } from './texts.ts'
 import { described, writtenField } from './write-options.ts'
 
@@ -56,6 +57,11 @@ export interface BindCandidate {
   readonly party: Named | null
   /** It belongs to another company than the records do, and the person sees both. It may be linked all the same. */
   readonly otherParty: boolean
+  /**
+   * What the text says besides this record, and would be gone with the link: it is linked only once the person has agreed
+   * to that (`TextsToBind.drops`). Not there: nothing.
+   */
+  readonly leaves?: readonly string[]
   /** As in FieldOption. */
   readonly values?: RowValues
 }
@@ -213,6 +219,13 @@ async function candidatesFor(
   const options = await recordOptions({ tx, reader, asks }, seen)
   const { options: named, describe } = await described({ tx, reader }, field.to, options)
   const byId = new Map(named.map((option) => [option.id, option]))
+  const ids = isOpenList(field) && maySayMore(text) ? [...given.keys()] : []
+  const left = await partsLeft(
+    tx,
+    reader,
+    ids.map((id) => ({ field, text, to: [id] })),
+  )
+  const leaves = new Map(ids.map((id, n) => [id, left[n] ?? []]))
   const firms = await partiesBy(
     tx,
     'id',
@@ -224,11 +237,13 @@ async function candidatesFor(
       const option = byId.get(one.id)
       if (option === undefined) return []
       const firm = one.party === null ? undefined : firms.get(one.party)
+      const gone = leaves.get(one.id) ?? []
       return [
         {
           ...{ id: one.id, version: one.version, label: option.label },
           party: firm === undefined ? null : { id: firm.id, name: firm.name },
           otherParty: party !== null && one.party !== null && one.party !== party,
+          ...(gone.length === 0 ? {} : { leaves: gone }),
           ...(option.values === undefined ? {} : { values: option.values }),
         },
       ]

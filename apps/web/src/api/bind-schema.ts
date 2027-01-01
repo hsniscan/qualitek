@@ -15,6 +15,8 @@ export const bindCheckSchema = z.object({
       party: z.nullable(z.object({ id: z.string(), name: z.string() })),
       /** It belongs to another company than the records do. */
       otherParty: z.boolean(),
+      /** What the text says besides it, and is gone once it is linked: the person is asked. */
+      leaves: z.optional(z.array(z.string())),
     }),
   ),
   more: z.boolean(),
@@ -58,6 +60,8 @@ export interface BindSent extends BindGroup {
   /** What a place of a link was called when they agreed to it; only of a place. */
   readonly name?: Readonly<Record<string, string>>
   readonly target: SeenRecord
+  /** The text itself: they agreed that what it says besides the record goes. */
+  readonly drops?: string
   /** At most 1,000. */
   readonly items: readonly SeenRecord[]
 }

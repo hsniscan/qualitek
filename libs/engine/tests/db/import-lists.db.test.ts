@@ -344,6 +344,19 @@ describe('a text that names several', () => {
     expect(await standing(one.id)).toEqual(['? T-1, T-9'])
   })
 
+  it('goes with the list only as it was seen, where that is said', async () => {
+    const [one, two] = [sheet('T-1, T-9'), sheet('T-8', { no: 'S-2' })]
+    await did([one, two])
+    const clear = (drops: string): object => ({ tags: { replace: [], drops } })
+    for (const seen of ['', 'T-1'])
+      expect(await refused(await update(one.id, clear(seen)))).toEqual(textLeft('T-1', 'T-9'))
+    expect(await refused(await update(two.id, clear('T-1, T-9')))).toEqual(textLeft('T-8'))
+    await did([await update(one.id, clear('T-1, T-9'))])
+    expect(await standing(one.id)).toEqual([])
+    // nothing stands there any more
+    await did([await update(one.id, { ...clear('T-1, T-9'), words: 'x' })])
+  })
+
   it('a file says before what it would take away, and is refused without a yes', async () => {
     const one = sheet('T-1, T-9')
     await did([one])
@@ -413,12 +426,7 @@ describe('linking a text on many records at once', () => {
     const ask = (who: Writer, of: string): Promise<object> =>
       db.write(at, who, (tx, writer) => checkBind(tx, writer, { ...asks, text: of }))
     expect(await ask(main, text)).toMatchObject({ ok: true, total: 1 })
-    const done = await db.write(at, main, (tx, writer) =>
-      bindTexts(tx, writer, {
-        ...{ ...asks, text, requestId: randomUUID(), person: writer.userId },
-        ...{ target: { id: ids.three, version: 1 }, items: [{ id: one.id, version: 1 }] },
-      }),
-    )
+    const done = await bindTo(ids.three, text, one, { drops: text })
     expect(done).toMatchObject({ outcome: 'bound', written: 1, skipped: [] })
     expect(await standing(one.id)).toEqual([ids.three])
     expect(await ask(main, 'T-1/T-2')).toMatchObject({ ok: false, code: 'names_several' })
@@ -426,6 +434,58 @@ describe('linking a text on many records at once', () => {
     expect(await ask(main, 'T-1/T-7')).toMatchObject({ ok: false, code: 'names_several' })
     expect(await ask(near, 'T-1/T-7')).toEqual(await ask(near, 'T-9/T-7'))
     expect(await ask(near, 'T-1/T-7')).toMatchObject({ ok: true })
+  })
+
+  const bindTo = (
+    id: string,
+    text: string,
+    one: NewRow,
+    more: { readonly drops?: string } = {},
+  ): ReturnType<typeof bindTexts> =>
+    db.write(at, main, (tx, writer) =>
+      bindTexts(tx, writer, {
+        ...{ ...asks, text, requestId: randomUUID(), person: writer.userId, ...more },
+        ...{ target: { id, version: 1 }, items: [{ id: one.id, version: 1 }] },
+      }),
+    )
+  const leavesOf = async (who: Writer, text: string, target: string): Promise<unknown> => {
+    const checked = await db.write(at, who, (tx, writer) =>
+      checkBind(tx, writer, { ...asks, text, target }),
+    )
+    return checked.ok ? checked.candidates.map(({ leaves }) => leaves) : checked
+  }
+
+  it('says what of the text would be gone, and links only once that is agreed to', async () => {
+    for (const [n, [text, left]] of (
+      [
+        ['T-1/T-9', 'T-9'],
+        ['T-1 T-9', 'T-1 T-9'],
+        ['T 01 Rev 2', 'T 01 Rev 2'],
+      ] as const
+    ).entries()) {
+      const one = sheet(text, { no: `S-${String(n + 1)}` })
+      await did([one])
+      expect(await leavesOf(main, text, ids.one)).toEqual([[left]])
+      for (const more of [{}, { drops: 'T-1' }]) {
+        expect(await bindTo(ids.one, text, one, more)).toMatchObject({
+          ...{ outcome: 'bound', operationId: null, written: 0 },
+          skipped: [{ id: one.id, fields: textLeft(left) }],
+        })
+        expect(await standing(one.id)).toEqual([`? ${text}`])
+      }
+      expect(await bindTo(ids.one, text, one, { drops: text })).toMatchObject({ written: 1 })
+      expect(await standing(one.id)).toEqual([ids.one])
+    }
+    // the number itself leaves nothing
+    await did([sheet('T-1', { no: 'S-9' })])
+    expect(await leavesOf(main, 'T-1', ids.one)).toEqual([undefined])
+  })
+
+  it('tells what would be gone of a number that is not seen as of one there is not', async () => {
+    await did([sheet('T-7/T-1'), sheet('T-7/T-5', { no: 'S-2' })])
+    expect(await leavesOf(near, 'T-7/T-1', ids.theirs)).toEqual([['T-1']])
+    expect(await leavesOf(near, 'T-7/T-5', ids.theirs)).toEqual([['T-5']])
+    expect(await leavesOf(near, 'T-7/T-1', ids.one)).toEqual([])
   })
 
   it('refuses a text that names several, and gives no record for it', async () => {

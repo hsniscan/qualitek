@@ -885,7 +885,6 @@ test('a list of PQRs, then one of WPSs that names them, is the same the second t
     await expect(page.getByText('Programda yok ya da size açık değil: PQR-809.')).toBeVisible()
     owner.expectRefusal('400 POST /api/projects/:id/records/wps/:id/update')
     await page.keyboard.press('Enter')
-    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: /kaydedilmedi/iu }).click()
     await expect(page.getByText('PQR-809 hücreden kalkacak.').first()).toBeVisible()
     await button(page, 'Kaldır ve kaydet').click()

@@ -139,6 +139,42 @@ it('asks, links part by part as one operation, and is undone (X46)', async () =>
   expect(logged()).not.toContain(TEXT)
 })
 
+it('says what of the text would be gone, and links it once that is agreed to', async () => {
+  const text = 'PQR 71 Rev 2'
+  const made = await post(
+    engineer,
+    {
+      ...{ ...frame(engineer), id: randomUUID() },
+      values: { pqr_no: 'PQR-71', owner: us, process: ['gtaw'] },
+    },
+    { path: '/create', type: 'pqr' },
+  )
+  expect(made[0]).toBe(201)
+  const target = (made[1] as { data: { record: { id: string; version: number } } }).data.record
+  const wps = { wps_no: 'WPS-71', owner: us, process: ['gtaw'], status: 'draft' }
+  const one = await put('wps', 'WPS-71', us, { ...wps, $text: { pqrs: text } })
+  const asked = { path: 'pqrs', text, party: us }
+  const [, answer] = await post(
+    engineer,
+    { ...asked, target: target.id },
+    { ...CHECK, type: 'wps' },
+  )
+  expect(answer).toMatchObject({ data: { total: 1, candidates: [{ leaves: [text] }] } })
+  const { id, version } = target
+  const body = { ...frame(engineer), ...asked, target: { id, version }, items: [one] }
+  const fields = [{ path: 'pqrs', code: 'text_left', left: [text] }]
+  expect(await post(engineer, body, { type: 'wps' })).toMatchObject([
+    200,
+    { data: { written: 0, skipped: [{ id: one.id, fields }] } },
+  ])
+  const agreed = { ...body, ...frame(engineer), drops: text }
+  expect(await post(engineer, agreed, { type: 'wps' })).toMatchObject([
+    200,
+    { data: { written: 1, skipped: [] } },
+  ])
+  expect(logged()).not.toContain(text)
+})
+
 it('says to whoever may not why, and nothing of what is closed', async () => {
   const target = { id: randomUUID(), version: 1 }
   const items = [{ id: randomUUID(), version: 1 }]
@@ -180,6 +216,8 @@ it('takes the right form alone', async () => {
     ['name', { name: WELDERS }],
     // another name would be another place
     ['name', { path: 'welders[0]' }],
+    ['drops', { drops: true }],
+    ['drops', { drops: '' }],
     ['?', { more: 1 }],
   ]
   for (const [field, more] of wrong) {
