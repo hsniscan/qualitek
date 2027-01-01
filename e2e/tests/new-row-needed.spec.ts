@@ -6,8 +6,8 @@ import { button } from '../src/screens.ts'
 import { cell, cellBox } from '../src/weld-cells.ts'
 import { weldLog } from '../src/weld-log.ts'
 
-// Rows under tables that do not list all a new record needs (decision 0024, section 5): the date of a certificate is a
-// column of whoever opens one. And a WPS, whose owner says who else sees it.
+// Rows that lack what a new record needs (decision 0024, section 5): a certificate waits for the day it expires, and a
+// hidden column does not hide that. And a WPS, whose owner says who else sees it.
 
 test.use({ installationName: 'new-row-needed' })
 
@@ -42,7 +42,7 @@ test('what a new record needs is a cell of its row', async ({ visitor, installat
   const grid = page.getByRole('grid', { name: 'Qualifications', exact: true })
   const at = (column: string, row = 0): Promise<Locator> => cell(page, row, column, grid)
 
-  await test.step('a certificate without its date is not saved, and the cell says so', async () => {
+  await test.step('a certificate without its expiry date is not saved, and the cell says so', async () => {
     await page.goto(address)
     await button(page, NEW).first().click()
     await expect(cellBox(page)).toBeFocused()
@@ -55,37 +55,40 @@ test('what a new record needs is a cell of its row', async ({ visitor, installat
     await (await at('Processes')).click()
     await page.keyboard.type('GTAW')
     await keys(page, 'Enter', 'Escape')
-    await (await at('Expiry date')).click()
-    await page.keyboard.type('01.06.2027')
+    await (await at('Certificate date')).click()
+    await page.keyboard.type('01.06.2025')
     await keys(page, 'Enter')
-    await expect(await at('Certificate date')).toHaveText('zorunlu')
+    await expect(await at('Expiry date')).toHaveText('zorunlu')
     await expect(problems).toHaveText('1 satır kaydedilmedi')
     await expect(count).toHaveText('0 kayıt')
   })
 
   await test.step('hidden, it is shown again by the way to the cell; with it the row is saved', async () => {
     await button(page, 'Sütunlar').click()
-    await page.getByRole('checkbox', { name: 'Certificate date', exact: true }).uncheck()
+    await page.getByRole('checkbox', { name: 'Expiry date', exact: true }).uncheck()
     await keys(page, 'Escape')
-    await expect.poll(() => headings(page)).not.toContain('Certificate date')
+    await expect.poll(() => headings(page)).not.toContain('Expiry date')
     await problems.click()
-    await expect(page.locator('.problem-line')).toContainText('Certificate date')
+    await expect(page.locator('.problem-line')).toContainText('Expiry date')
     await button(page, 'Hücreye git').click()
     await expect(cellBox(page)).toBeFocused()
-    await page.keyboard.type('01.06.2025')
+    await page.keyboard.type('01.06.2027')
     await keys(page, 'Enter', 'Escape')
     await expect(problems).toHaveCount(0)
     await expect(count).toHaveText('1 kayıt (1 yeni)')
     await page.reload()
     await expect(count).toHaveText('1 kayıt')
     await expect(await at('Certificate date')).toHaveText('01.06.2025')
+    await expect(await at('Expiry date')).toHaveText('01.06.2027')
     await expect(await at('Processes')).toContainText('GTAW')
   })
 
-  await test.step('whoever opens no certificate has the table as before', async () => {
+  await test.step('whoever opens no certificate has no row for it', async () => {
     await engineer.page.goto(address)
     await expect(engineer.page.locator('main .grid-count')).toHaveText('1 kayıt')
-    expect((await headings(engineer.page)).slice(0, 2)).toEqual(['Certificate no', 'Welder'])
+    expect((await headings(engineer.page)).slice(0, 2)).toEqual([
+      ...['Certificate no', 'Certificate date'],
+    ])
     await expect(button(engineer.page, NEW)).toHaveCount(0)
   })
 
