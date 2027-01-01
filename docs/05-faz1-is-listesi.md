@@ -346,7 +346,7 @@ Kabul:
 - [ ] Aynı dosya ikinci kez yüklendiğinde hepsi "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz. (8-1c, 8-1e; X15)
 - [ ] Sorunlu satırlar dosyası her satır için nedeni içerir. (8-6; X31)
 - [ ] Taşeron kullanıcısı başka firmanın kaydını içe aktarmayla değiştiremez. (8-1b; X12)
-- [ ] Otomatik numaralı türe eski numaralar yüklenince numara sayacı yüklenen en büyük numaranın önüne geçer; geride kalırsa o türde her yeni kayıt `key_taken` alır ve sayaç hiç ilerlemez (5-4a denetimi, D3). Bu işte yalnız NDT kuralları için; punch yüklemesi kapatma onayıyla birlikte gelir (229. karar). (8-7e; X32)
+- [x] Otomatik numaralı türe eski numaralar yüklenince numara sayacı yüklenen en büyük numaranın önüne geçer; geride kalırsa o türde her yeni kayıt `key_taken` alır ve sayaç hiç ilerlemez (5-4a denetimi, D3). Bu işte yalnız NDT kuralları için; punch yüklemesi kapatma onayıyla birlikte gelir (229. karar). (8-7e; X32)
 - [x] Line, isometric ve spool listeleri Excel'den yüklenir; ikinci yükleme hiçbir şeyi değiştirmez, geri alınca tablo ilk haline döner. (8-7a; X32)
 - [ ] Aynı numara başka firmada kayıtlıysa satır ayrı grupta ve işaretsiz gelir, işaretlenmezse hiçbir bilgi değişmez. (8-7b; X32)
 - [ ] Welder listesindeki sertifika no ve bitiş tarihi tek yüklemede welder ile birlikte yazılır. (8-7f)

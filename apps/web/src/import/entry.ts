@@ -37,7 +37,7 @@ export interface ImportEntry {
   readonly columns: Readonly<Record<string, string>>
   /** It sends the records to a step afterwards. */
   readonly submits: boolean
-  /** The program gives a part of `match`: every upload would open each row anew. */
+  /** The program gives a part of `match`: a row needs that number in the file, or the next upload would open it anew. */
   readonly isNumbered: boolean
   /** A link of the number -> the one whose number is written for it where a file has none (stand-in.ts). */
   readonly standIn?: Readonly<Record<string, string>> | undefined
@@ -66,8 +66,7 @@ export interface ImportTable {
   readonly lists: Readonly<Record<string, TableOption[]>>
 }
 
-const isUsable = ({ submits, match, isNumbered }: ImportEntry): boolean =>
-  !submits && match.length > 0 && !isNumbered
+const isUsable = ({ submits, match }: ImportEntry): boolean => !submits && match.length > 0
 
 /** `entries` in the order of the view. */
 export function usableEntry(

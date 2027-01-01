@@ -354,6 +354,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 227. **Numarası başka firmada kayıtlı olan satır ayrı grupta, işaretsiz gelir** (1 Ocak 2027): programda K-014 ABC firmasının welder'ıyken listede XYZ firmasında yazıyorsa "Başka firmada kayıtlı" diye gösterilir; işaretlemezseniz hiçbir bilgisi değişmez. Weld log'da firması değişen kaynak da böyledir. Yapımı 8-7b'dedir. Kayıt: karar 0034 §3.
 228. **Welder listesindeki sertifika no ve bitiş tarihi tek yüklemede welder ile birlikte yazılır** (1 Ocak 2027). Ayrı ve büyük bir parçadır (8-7f); o güne kadar sertifika Excel'den yüklenmez, elle girilir. Kayıt: karar 0034 §6.
 229. **Punch listesi, kapatma onayıyla birlikte sonraki aşamada yüklenir** (1 Ocak 2027): numarasız punch'lar ikinci yüklemede yeniden açılırdı. Numarasını programın verdiği listelerden şimdi yalnız NDT kuralları, numarası yazılıysa yüklenir (8-7e). Kayıt: karar 0034 §1.
+230. **Numarasını programın verdiği listede aynı numaralı farklı satır işaretsiz gelir** (1 Ocak 2027): programda elle açtığınız NDT-001 varken yüklediğiniz listedeki NDT-001 başka bir kural olabilir. İşaretlemezseniz hiçbir oranı değişmez; isterseniz hepsini tek basışla işaretlersiniz. Kayıt: karar 0034 §3.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

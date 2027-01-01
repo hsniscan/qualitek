@@ -302,3 +302,5 @@
 | Yüklemede "kimin?" ve "Kime ait?" listeleri 50 firmayla sınırlı (sunucunun seçenek sınırı, alfabetik): daha çok firmalı projede sonrakiler seçilemez | 8-7b, 1 Ocak 2027 (karar 0034 §3) |
 | Yüklemede firma alanını hiçbir kayıtta yazamayan özel rolde "Başka firmada kayıtlı" grubu oluşmaz, satır işaretli gelir; hazır rollerde böyle rol yok | 8-7b denetimi, 1 Ocak 2027 (karar 0034 §3) |
 | Yüklemede taraf listesi okunamazsa "Yeniden dene" yok, pencere kapatılıp dosya yeniden seçilir; `sheet-work.ts` `settle` içindeki `#before` döngüsünü hiçbir test korumuyor | 8-7b denetimi, 1 Ocak 2027 (karar 0034 §3) |
+| NDT kuralı yüklemesi: yazım hatası büyük numara (`NDT-99999999`) sayacı kalıcı sıçratır, program oradan sürer; karşılaştırmada uyarı yok | 8-7 tasarım denetimi, 1 Ocak 2027 (karar 0034 §3) |
+| Numaranın kalıbı (`pattern`) sonradan değişirse, yeni kalıba uyan eski numaralar sayaca sayılmamıştır: sayaç onlara gelince türde kayıt açılamaz | 8-7e, 1 Ocak 2027 (karar 0019 §2, 0034 §3) |

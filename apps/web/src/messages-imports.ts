@@ -28,6 +28,7 @@ export const importsTr = {
   import_row_too_many_dependents: 'Numarası buna bağlı çok fazla kayıt var.',
   import_row_no_create: 'Programda yok, yeni kayıt açma yetkiniz de yok.',
   import_row_key_text: 'Numaranın bir parçası okunamadı ya da programda yok.',
+  import_row_key_none: 'Numarası yok. Yazılırsa dosya yeniden yüklenince ikinci kez açılırdı.',
   import_row_party_unknown: 'Taraf programda yok.',
   import_row_party_many: 'Birden çok tarafa uyuyor, hangisi olduğu seçilmedi.',
   import_row_owner_empty: 'Hangi tarafın olduğu yazmıyor.',
@@ -189,6 +190,8 @@ export const importsTr = {
   import_n_repeated: 'dosyada yinelenen, bir kez yazılır',
   import_n_refused: 'sorunlu, yazılmaz',
   import_ticked_help: 'İşaretli olanlarda dosyadaki değer yazılır. Boş hücre hiçbir değeri silmez.',
+  import_numbered_help:
+    'Numarayı program verdiği için aynı numara başka bir kaydın olabilir. Değişmesini istediklerinizi işaretleyin; ötekiler olduğu gibi kalır.',
   import_differs: 'Farklı olanlar ({n})',
   import_by_column: 'Sütun sütun işaretleyin',
   import_tick_column: '{name} ({n})',
@@ -414,6 +417,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_row_too_many_dependents: 'Too many records take their number from it.',
   import_row_no_create: 'It is not in the program, and you may not open new records.',
   import_row_key_text: 'A part of the number could not be read, or is not in the program.',
+  import_row_key_none:
+    'It has no number. Written, it would be opened a second time by the next upload of the file.',
   import_row_party_unknown: 'The party is not in the program.',
   import_row_party_many: 'It fits several parties, and none was chosen.',
   import_row_owner_empty: 'It does not say which party it belongs to.',
@@ -581,6 +586,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_n_refused: 'with a problem, not written',
   import_ticked_help:
     'The value of the file is written where ticked. An empty cell deletes nothing.',
+  import_numbered_help:
+    'The program gives these numbers, so the same number may be of another record. Tick what is to change; the others stay as they are.',
   import_differs: 'Different ({n})',
   import_by_column: 'Tick column by column',
   import_tick_column: '{name} ({n})',

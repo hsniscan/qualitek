@@ -65,7 +65,7 @@ export class KeyBook {
   readonly #chain: ReadonlyMap<string, Dependent>
   readonly #models: ReadonlyMap<string, RecordModel>
   readonly #hanging: Hanging
-  /** By type, new records whose number is in their key: when one goes, all after it get another one. */
+  /** By type, new records whose number is in their key: when one goes, others get another one. */
   readonly #numbered: Map<string, readonly SettledRow[]>
   readonly #numbers: Map<string, Readonly<Record<string, string>>>
   readonly #rows = new Map<string, KeyedRow>()
@@ -129,16 +129,19 @@ export class KeyBook {
     if (before === undefined) return []
     const left = before.filter(({ id }) => this.#going.has(id))
     this.#numbered.set(type, left)
-    // up to the first that went they all keep theirs
-    const from = left.findIndex((row, i) => before[i] !== row)
-    if (from < 0) return []
-    const later = new Map(this.#asked.counters)
-    const [one] = left
-    for (const { counter } of one === undefined ? [] : numberedFields(one.model))
-      later.set(counter, (later.get(counter) ?? 0) + from)
-    const changed = left.slice(from)
-    for (const [id, numbers] of giveNumbers(changed, later).numbers) this.#numbers.set(id, numbers)
-    return changed.map(({ id }) => id)
+    // what an upload has brought never moves, and most uploads bring all of them
+    const isCounted = ({ id }: SettledRow): boolean =>
+      Object.keys(this.#numbers.get(id) ?? {}).length > 0
+    if (left.length === before.length || !left.some(isCounted)) return []
+    const changed: string[] = []
+    // all of them: one that was brought and goes now moves those before it too
+    for (const [id, numbers] of giveNumbers(left, this.#asked.counters).numbers) {
+      const old = this.#numbers.get(id)
+      if (Object.entries(numbers).every(([field, number]) => old?.[field] === number)) continue
+      this.#numbers.set(id, numbers)
+      changed.push(id)
+    }
+    return changed
   }
 
   /**

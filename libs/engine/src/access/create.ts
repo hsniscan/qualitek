@@ -38,7 +38,8 @@ function checkFor(request: Request, owner: string | null): CreateCheck {
     const own = path === type.partyField && permits.some(opensOnlyOwn)
     const gives = ({ writable, loadable }: Permit): boolean =>
       writable.has(path) || (how.loads && loadable.has(path))
-    if (permits.length === 0 || own || permits.some(gives)) return []
+    const isBrought = how.loads && how.gives?.has(path) === true
+    if (permits.length === 0 || own || isBrought || permits.some(gives)) return []
     return [{ path, code: 'field_read_only' }]
   })
   const partyPath = type.partyField ?? type.secondField ?? ''

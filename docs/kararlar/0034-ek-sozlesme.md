@@ -501,7 +501,8 @@ imports: {
 
 - **`null`:** kişinin türde `import` hakkı yoktur, görünümün ona verilecek girişi yoktur ya da proje arşivlenmiştir. Hangisi olduğu söylenmez.
 - **Kapalı alan** hiç yazılmamış gibidir: başlığı `columns` içinde, kendisi `others` içinde, seçenekleri `lists` içinde geçmez. Tanımda olmayan yol da öyledir. `match` içinde böyle bir yol varsa **giriş hiç verilmez**: kayıt eksik numarayla aranmaz.
-- Program girişi seçmez; kullanılamayanı (`submits`, boş `match`, `isNumbered`) işaretiyle verir, seçimi ekran yapar (karar §1).
+- Program girişi seçmez; kullanılamayanı (`submits`, boş `match`) işaretiyle verir, seçimi ekran yapar (karar §1).
+- **`isNumbered`** (8-7e): dosya numarayı getirir; ekran numara sütununu hedef sayar, yalnız yeni kayıtta gönderir ve farklı olanları işaretsiz açar (230. karar). Numarasız satır karşılaştırmada `required` alır, parçada `validation_failed` ile reddedilir.
 - Sütunun `write` bilgisi tablodakiyle aynı ipucudur ve `import` satırına daraltılmaz; kararı karşılaştırma ve yazma verir.
 - **`open`** (`access/view-opens.ts`): `from` ana satırın yoludur. Hedefin tekli bağının kaynağı, satırda aynı türe giden **tek** görünen bağdır; iki bağ varsa hiçbiri yazılmaz. Hedefin `party_field` alanının kaynağı ana türün `party_field` alanıdır (`isOwner`).
 - Kişinin görmediği bağ, okuyamadığı tür ve görmediği `from` cevapta yoktur; numarasının bir parçasını satır söyleyemiyorsa bağ hiç verilmez. `values` ve `asks` yalnız kişinin yeni kayıtta yazabildiği alandır.

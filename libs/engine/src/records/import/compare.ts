@@ -38,7 +38,7 @@ import type {
   ImportRowCode,
   MayReplace,
 } from './contract.ts'
-import { entryOf } from './entry.ts'
+import { entryOf, numbersBrought } from './entry.ts'
 import type { Entry } from './entry.ts'
 
 /** What the other parts of the upload say (contract.ts). */
@@ -127,6 +127,8 @@ export function checkNew(
   model: RecordModel,
   row: FileRow,
   clock: Clock,
+  /** Numbers the file brings (numbersBrought); left out: none. */
+  gives?: ReadonlySet<string>,
 ): {
   readonly code: ImportRowCode | null
   readonly fields: readonly ImportFieldError[]
@@ -167,6 +169,7 @@ export function checkNew(
     id,
     raw: rawOf(model, values),
     loads: true,
+    gives,
     now: null,
     sees,
     clock,
@@ -193,7 +196,7 @@ export function checkNew(
       value,
     ]),
   )
-  const rights = checkCreate(access, model.id, asked, { loads: true })
+  const rights = checkCreate(access, model.id, asked, { loads: true, gives })
   if (rights.ok) {
     // Whose it is, is only known now: the writer gives a record a company where the rights are for one alone.
     const settled = checked.ok ? checked.open.settled({ rights, answers: YES }) : null
@@ -276,6 +279,7 @@ export async function compareRows(
   const fresh = numbered.filter(({ row }) => !answers.has(row))
   const mayOpen = !entry.isUpdate && access.record(type, 'create') !== null
   const asked = { model, standIn: entry.standIn, mayReplace: parts.mayReplace, found, operation }
+  const gives = numbersBrought(model, entry)
   const similar = await findSimilar(tx, writer, asked, mayOpen ? fresh : [])
   const binned = await inBin(
     tx,
@@ -284,7 +288,7 @@ export async function compareRows(
     mayOpen ? fresh.map(({ number }) => foldOf(number)) : [],
   )
   for (const { row, number } of fresh) {
-    const { code, fields, texts, kept, owner } = checkNew(writer, model, row, clock)
+    const { code, fields, texts, kept, owner } = checkNew(writer, model, row, clock, gives)
     const doubts = doubtsOfRow(writer, model, row, clock, null)
     const told = { ...common(row), texts, kept, doubts }
     const sees = (path: string): boolean => seesPath(access, model.id, path)

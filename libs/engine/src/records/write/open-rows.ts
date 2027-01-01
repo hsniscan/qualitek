@@ -86,15 +86,18 @@ export function modelFor(writer: RecordWriter, row: RequestRow): RecordModel | R
 export function openNew(
   { access }: RecordWriter,
   model: RecordModel,
-  { id, type, values, texts, loads = false }: NewRow,
+  { id, type, values, texts, loads = false, gives }: NewRow,
   clock: Clock,
 ): OpenNew | RowRefused {
   const read = access.record(type, 'read')
   const sees = (path: string): boolean =>
     read?.permits.some(({ visible }) => visible.has(path)) === true
-  const checked = checkWrite({ model, id, raw: values, texts, loads, now: null, sees, clock })
+  const checked = checkWrite({
+    ...{ model, id, raw: values, texts, loads, gives },
+    ...{ now: null, sees, clock },
+  })
   if (!checked.ok) return refusedValues(id, checked)
-  const rights = checkCreate(access, type, checked.open.asked, { loads })
+  const rights = checkCreate(access, type, checked.open.asked, { loads, gives })
   if (!rights.ok) return new RowRefused(id, rights)
   return { op: 'create', id, model, open: checked.open, rights }
 }

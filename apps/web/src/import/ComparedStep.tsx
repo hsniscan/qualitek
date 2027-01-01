@@ -46,6 +46,8 @@ export interface ListProps {
   readonly standIn: Readonly<Record<string, string>>
   /** Of the entry as well: the project is from before a file could open anything. */
   readonly isFromBefore: boolean
+  /** And the program gives the numbers: what differs comes unticked. */
+  readonly isNumbered: boolean
 }
 
 /** `onAnswered`: a question of the comparison has its answer, and the rows were asked about with it. */
@@ -75,7 +77,7 @@ export function CountChips({
 
 /** What the file would do, for the person to tick (decision 0034 §3). */
 export function ComparedStep(props: AskingProps): ReactElement {
-  const { t, locale, session, state, compared, nameOf } = props
+  const { t, locale, session, state, compared, nameOf, isNumbered } = props
   const { groups, changes, since } = compared
   const n = (count: number): string => countText(count, locale)
   const of = (group: DifferentGroup): typeof changes => changes.filter((one) => one.group === group)
@@ -159,6 +161,7 @@ export function ComparedStep(props: AskingProps): ReactElement {
       ))}
       {cells === 0 ? null : (
         <Part title={t('import_differs', { n: n(groups.differs.count) })}>
+          {isNumbered ? <p className="paste-help">{t('import_numbered_help')}</p> : null}
           <p className="paste-help">{t('import_ticked_help')}</p>
           <fieldset className="import-by-column">
             <legend>{t('import_by_column')}</legend>

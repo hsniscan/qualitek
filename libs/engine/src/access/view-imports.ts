@@ -25,7 +25,10 @@ export interface ImportEntry {
   readonly columns: Readonly<Record<string, string>>
   /** It sends the records to a step afterwards. */
   readonly submits: boolean
-  /** The program gives a part of `match`: every upload would open each row anew. */
+  /**
+   * The program gives a part of `match`: a file brings that number with each row, and one that differs is ticked by
+   * nobody but the person (decision 0034 §3, 230), for the program may have given it to another record.
+   */
   readonly isNumbered: boolean
   /** What the file may open besides; left out: nothing. */
   readonly open?: EntryOpens

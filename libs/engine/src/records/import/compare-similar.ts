@@ -12,6 +12,7 @@ import { checkUpdate } from '../../access/write.ts'
 import { alike, sieveOf } from '../model/alike.ts'
 import { foldKey } from '../model/fold.ts'
 import { shortKey } from '../model/key.ts'
+import { givenField } from '../model/place-field.ts'
 import type { RecordModel } from '../model/types.ts'
 import { readStanding } from '../write/standing.ts'
 import type { Standing, StandingLink } from '../write/standing.ts'
@@ -162,7 +163,9 @@ function mayRenumber(
   const { update } = standing.targets
   if (update === null || !checkUpdate(writer.access, model.id, update, {}).ok) return false
   const inKey = new Set(model.key.map(({ field }) => field))
-  const parts = new Map([...row.cells].filter(([path]) => inKey.has(path)))
+  // one the program gives stays as it is, and the rest of the row is written all the same
+  const isGiven = (path: string): boolean => givenField(model.fields.get(path)) !== null
+  const parts = new Map([...row.cells].filter(([path]) => inKey.has(path) && !isGiven(path)))
   const beside = { model, standing, mayReplace, byNumber: false }
   const said = compareCells(writer, { ...row, cells: parts, many: new Map() }, beside)
   return said.locked.length === 0 && said.wrong.length === 0 && !said.isShut

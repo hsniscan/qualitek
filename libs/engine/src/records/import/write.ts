@@ -19,7 +19,7 @@ import { clockIn } from '../write/write-records.ts'
 import { writeRows } from '../write/write-rows.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { ChunkRequest, ChunkResponse, ImportRow, RefusedRow } from './contract.ts'
-import { entryOf, mayOpenType, typesToOpen } from './entry.ts'
+import { entryOf, mayOpenType, numbersBrought, typesToOpen } from './entry.ts'
 import { moveRun, takeRun, viewOfRun } from './run.ts'
 import type { StoredRun } from './run.ts'
 
@@ -77,10 +77,18 @@ function refusedHere(
   return isTaken ? null : { id, row, code: 'no_create', fields: [] }
 }
 
+/** The numbers of the program that the file brings, of records of its own type alone (numbersBrought). */
+interface Brought {
+  readonly type: string
+  readonly fields: ReadonlySet<string>
+}
+const NONE: ReadonlySet<string> = new Set()
+
 /** The one place that gives the writer texts that do not fit their fields (§4a), and says that a file is uploaded (§5). */
-function requestOf({ id, type, texts = {}, ...row }: ImportRow): RequestRow {
+function requestOf({ id, type, texts = {}, ...row }: ImportRow, brought: Brought): RequestRow {
+  const gives = type === brought.type ? brought.fields : NONE
   return row.op === 'create'
-    ? { op: 'create', id, type, values: row.values, texts, loads: true }
+    ? { op: 'create', id, type, values: row.values, texts, loads: true, gives }
     : { op: 'update', id, type, version: row.version, changes: row.changes, texts, loads: true }
 }
 
@@ -153,6 +161,11 @@ export async function writeChunk(
   if (entry === null) throw new Error('import: the entry of the upload is gone')
   const types = [run.type, ...typesToOpen(writer, run.type, entry)]
   const opens = new Set(types.filter((type) => mayOpenType(writer.access, entry, type)))
+  const model = writer.models.types.get(run.type)
+  const brought = {
+    type: run.type,
+    fields: model === undefined ? NONE : numbersBrought(model, entry),
+  }
   const early = rows.flatMap((row) => refusedHere(row, { run, opens }) ?? [])
   const isEarly = new Set(early.map(({ id }) => id))
   const lineOf = new Map(rows.map(({ id, row }) => [id, row]))
@@ -164,7 +177,7 @@ export async function writeChunk(
   const prepared = await prepareRows(
     tx,
     writer,
-    rows.filter(({ id }) => !isEarly.has(id)).map(requestOf),
+    rows.filter(({ id }) => !isEarly.has(id)).map((row) => requestOf(row, brought)),
     clock,
   )
   const { ids, unchanged } = prepared

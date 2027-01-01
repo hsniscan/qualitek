@@ -10,6 +10,8 @@ export interface OwnRefusal {
   readonly is: 'own'
   readonly code:
     | 'key_text'
+    /** The program gives the number otherwise, and the file has none. */
+    | 'key_none'
     | 'key_twice'
     | 'repeated'
     | 'validation_failed'

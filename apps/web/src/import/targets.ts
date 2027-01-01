@@ -56,12 +56,21 @@ function uploaded(column: TableColumn): TableColumn {
   return { ...(Object.fromEntries(own) as TableColumn), write: { ...load, required: false } }
 }
 
+/** A number the program gives: where the entry finds its records by it, a file brings it, for a new one alone. */
+function numbered(column: TableColumn, { isNumbered, match }: ImportEntry): TableColumn {
+  const { path, type } = column
+  if (!isNumbered || type !== 'sequence' || !match.includes(path)) return column
+  return { ...column, type: 'text', write: { field: path, only: 'create', required: true } }
+}
+
 export function importTargets(
   { columns, others = [], lists }: ImportTable,
   entry: ImportEntry,
 ): readonly ImportTarget[] {
   const shown = new Set(columns.map(({ path }) => path))
-  const all = [...columns, ...others.filter(({ path }) => !shown.has(path))].map(uploaded)
+  const all = [...columns, ...others.filter(({ path }) => !shown.has(path))]
+    .map(uploaded)
+    .map((column) => numbered(column, entry))
   const headings = Map.groupBy(Object.entries(entry.columns), ([, path]) => path)
   return targetsOf({ columns: all, lists: { ...lists } }).map((target, at) => {
     const column = all[at] as TableColumn

@@ -36,13 +36,17 @@ export const namedFields = <T extends RecordField['type']>(
   )
 
 /** Names nobody knows are told here too, so that a link that is hidden and no field at all look the same. */
-function plainSection({ model, now, sees, loads = false }: WriteRequest, raw: Json): Section {
+function plainSection(
+  { model, now, sees, loads = false, gives }: WriteRequest,
+  raw: Json,
+): Section {
   const fields = model.plain
   const own = Object.entries(raw).filter(([name]) => {
     const field = model.fields.get(name)
     return field === undefined || fields.has(name) || !sees(field.path)
   })
-  const place = { fields, prefix: '', at: {}, sees, loads }
+  // the number of a record that is there never changes
+  const place = { fields, prefix: '', at: {}, sees, loads, gives: now === null ? gives : undefined }
   const parts = readParts(place, Object.fromEntries(own), now?.data ?? null)
   return { group: null, item: null, fields, parts }
 }
