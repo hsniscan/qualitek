@@ -7,6 +7,7 @@ import type { HeadingPlace } from './mapping.ts'
 import type { CompanySaid, CompanyToOpen } from './company-work.ts'
 import type { BeforeView, OpenPart, OpenRowView, OpenSaid } from './open-work.ts'
 import { createMappingKeeper } from './mapping-keeper.ts'
+import type { ProblemReasons, ReasonTexts } from './problems/problem-file.ts'
 import { ReadRefusal, type RefusalCode, type SheetInfo } from './read/contract.ts'
 import { comesAgain, repeated, wait as waitFor, type Wait } from './repeat.ts'
 import type {
@@ -172,6 +173,9 @@ export interface ImportSession {
   list(group: Group, from: number, count: number): Promise<readonly RowView[]>
   lines(part: LinePart, from: number, count: number): Promise<readonly LineView[]>
   leftCells(from: number, count: number): Promise<readonly LeftCell[]>
+  /** Of the rows something of is not written; and these rows as a file, with the words the page has for them. */
+  problemReasons(): Promise<ProblemReasons>
+  problemFile(texts: ReasonTexts): Promise<Blob>
   write(): Promise<void>
   /** Ends the reading, the comparison, or the writing after the part that is under way. */
   cancel(): void
@@ -819,6 +823,8 @@ export function createImportSession({
     list: (group: Group, from: number, count: number) => held().list(group, from, count),
     lines: (part: LinePart, from: number, count: number) => held().lines(part, from, count),
     leftCells: (from: number, count: number) => held().leftCells(from, count),
+    problemReasons: () => held().problemReasons(),
+    problemFile: (texts: ReasonTexts) => held().problemFile(texts),
     write,
     cancel(): void {
       stop.abort()

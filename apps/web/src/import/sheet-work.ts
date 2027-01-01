@@ -59,6 +59,14 @@ import {
   type MappingToKeep,
 } from './mapping-memory.ts'
 import type { Last } from './mapping-recall.ts'
+import {
+  problemFile,
+  reasonsOf,
+  type ProblemReasons,
+  type ProblemRow,
+  type ReasonTexts,
+} from './problems/problem-file.ts'
+import { withoutReasons } from './problems/reason-column.ts'
 import type { openWorkbook, OpenWorkbook } from './read/client.ts'
 import type { CellValue, SheetInfo, SheetRow } from './read/contract.ts'
 import { SplitWork, type SplitRow, type SplitSaid } from './split-work.ts'
@@ -344,11 +352,19 @@ const isSameChange = (one: ChangedCell, other: ChangedCell): boolean =>
   JSON.stringify([one.now, one.next]) === JSON.stringify([other.now, other.next])
 const tickName = (of: string, path = ''): string => `${of} ${path}`
 
+const nothingWritten = (): {
+  written: number
+  unchanged: number
+  refused: RefusedRow[]
+  refusedBesides: number
+} => ({ written: 0, unchanged: 0, refused: [], refusedBesides: 0 })
+
 export class SheetWork {
   readonly #open: typeof openWorkbook
   #setup: WorkSetup | null = null
   #book: OpenWorkbook | null = null
   #targets: readonly ImportTarget[] = []
+  #sheetName = ''
   #rows: readonly SheetRow[] = []
   #data: readonly SheetRow[] = []
   #width = 0
@@ -382,7 +398,7 @@ export class SheetWork {
   #toWrite: readonly number[] = []
   #at = 0
   #writing: readonly number[] = []
-  #written = { written: 0, unchanged: 0, refused: [] as RefusedRow[], refusedBesides: 0 }
+  #written = nothingWritten()
   #opens: OpenWork | null = null
   #standIns: readonly StandIn[] = []
   /** Whether rows may be put on a record that only has the number of the stand-in; null: it was not said yet. */
@@ -420,9 +436,10 @@ export class SheetWork {
       },
       { onProgress: (progress) => onRows?.(progress.rows) },
     )
-    this.#rows = rows
-    this.#width = rows.reduce((most, { cells }) => Math.max(most, cells.length), 0)
-    return this.setHeading(findHeading(rows, this.#width, this.#targets))
+    this.#sheetName = this.#book.sheets[sheet]?.name ?? ''
+    this.#rows = withoutReasons(rows, HEADING_SEARCH + 1)
+    this.#width = this.#rows.reduce((most, { cells }) => Math.max(most, cells.length), 0)
+    return this.setHeading(findHeading(this.#rows, this.#width, this.#targets))
   }
 
   close(): void {
@@ -670,6 +687,8 @@ export class SheetWork {
    */
   startCompare(isResumed = false): { readonly rows: number } {
     this.#isResumed = isResumed
+    // What the server did not take is asked about once more.
+    this.#written = nothingWritten()
     if (this.#isShown) {
       const answers = this.#answers.map((answer, index) => answer ?? this.#before.get(index))
       this.#left = { answers, ticks: this.#ticks }
@@ -1464,6 +1483,57 @@ export class SheetWork {
     })
   }
 
+  // ------------------------------------------------------------------------- the file of what is not written
+  /** Rows of which something is not written, in the order of the file. */
+  *#problems(): Iterable<ProblemRow> {
+    const { parts, columns } = this.#read()
+    const later = Map.groupBy(this.#written.refused, ({ row }) => row)
+    for (const [index, answer] of this.#answers.entries()) {
+      const row = this.#data[index]
+      if (answer === undefined || row === undefined) continue
+      const own = groupOf(answer) === 'refused' ? refusedOf(answer) : null
+      const named = (key: readonly string[]): string =>
+        key.filter((part) => part !== '').join(' / ')
+      const key = named(this.#keyOf(index))
+      const refused = [
+        ...(own === null ? [] : [{ why: own, of: '' }]),
+        ...(later.get(row.number) ?? []).map((why) => {
+          const of = named(why.key)
+          return { why, of: of === key ? '' : of }
+        }),
+      ]
+      const left = this.#leftCount(index) === 0 ? [] : this.#leftIn(index)
+      if (refused.length + left.length === 0) continue
+      const numbers = parts.get(row.number) ?? {}
+      // What a merged cell above says of its number is written into it: that row may not be in the new file.
+      const above = new Map(
+        columns.flatMap(({ path, fileColumn }) =>
+          numbers[path]?.isFromAbove === true ? [[fileColumn, numbers[path].text] as const] : [],
+        ),
+      )
+      const cells = Array.from(
+        { length: this.#width },
+        (_, at) => above.get(at) ?? row.cells[at] ?? null,
+      )
+      const isApart = Object.values(numbers).some(({ code }) => code !== undefined)
+      yield { cells, isApart, refused, left }
+    }
+  }
+  problemReasons(): ProblemReasons {
+    return reasonsOf(this.#problems())
+  }
+  problemFile(texts: ReasonTexts): Blob {
+    const { first, rows } = this.#map().place
+    const { locale } = this.#context().context
+    return problemFile(
+      {
+        ...{ name: this.#sheetName, width: this.#width, locale, hasHeading: rows > 0 },
+        ...{ top: this.#rows.slice(0, first + rows), rows: this.#problems() },
+      },
+      texts,
+    )
+  }
+
   // ------------------------------------------------------------------------- the writing
   startWriting(): { readonly rows: number } {
     this.#toWrite = this.#answers.flatMap((answer, index) =>
@@ -1472,7 +1542,7 @@ export class SheetWork {
     this.#keepUsed()
     this.#at = 0
     this.#writing = []
-    this.#written = { written: 0, unchanged: 0, refused: [], refusedBesides: 0 }
+    this.#written = nothingWritten()
     return { rows: this.#toWrite.length + (this.#opens?.startWriting() ?? 0) }
   }
   /** The text of the next ChunkRequest: with no row, and the last one, when none is left. */

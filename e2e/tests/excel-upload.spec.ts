@@ -73,6 +73,24 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     await expect(dialog).toContainText('Yazılmayan hücreler (1)')
     await expect(dialog).toContainText('Excel’de formül hatası var. Yazılmadı.')
   })
+  await test.step('what is not written is downloaded, and is known when it is chosen again (X31)', async () => {
+    const coming = page.waitForEvent('download')
+    await button(dialog, 'Yazılmayanları Excel olarak indir').click()
+    const download = await coming
+    expect(download.suggestedFilename()).toBe('ornek-weld-log - yazılmayanlar.xlsx')
+    const path = await download.path()
+    await button(dialog, 'Geri').click()
+    await button(dialog, 'Vazgeç').click()
+    await button(page, 'Excel yükle').click()
+    await dialog.locator('input[type="file"]').setInputFiles(path)
+    // Its column of reasons is not there for the upload: the headings are the ones that were matched.
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('1 yeni, eklenecek')
+    await expect(dialog).toContainText('Yazılmayan hücreler (1)')
+    await button(dialog, 'Geri').click()
+    await button(dialog, 'Vazgeç').click()
+    await toComparedAtOnce()
+  })
   await test.step('it is written in parts', async () => {
     await expect(write).toHaveText('451 kaydı yaz')
     await write.press('Enter')

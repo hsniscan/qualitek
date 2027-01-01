@@ -8,7 +8,8 @@ import { translator, type Locale } from '../messages.ts'
 import { flush, setupDom } from '../test/harness.tsx'
 import { createImportActs, type RunAtHand } from './ImportActs.tsx'
 import { ImportDialog } from './ImportDialog.tsx'
-import { letterOf } from './ComparedStep.tsx'
+import { rowsOf } from './problems/test-problems.ts'
+import { letterOf } from './read/cells.ts'
 import type { sessionOf } from './test-import.ts'
 import {
   bookOf,
@@ -158,6 +159,52 @@ const toCompared = async (server: FakeServer, rows: Rows): Promise<void> => {
 }
 
 describe('the window of an upload', () => {
+  it('gives what is not written as an Excel file with the reasons of the lists (X31)', async () => {
+    const files: Blob[] = []
+    const names: string[] = []
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, {
+        createObjectURL: (file: Blob) => `blob:${String(files.push(file))}`,
+        revokeObjectURL: () => undefined,
+      }),
+    )
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download)
+    })
+    const lastOf = async (): Promise<readonly unknown[]> =>
+      (await rowsOf(files.at(-1) ?? new Blob())).slice(1).map(({ cells }) => cells.at(-1))
+    const server = fakeServer({
+      refuses: (row) => (row === 2 ? [{ path: 'height', code: 'out_of_range' }] : null),
+    })
+    await toCompared(server, [
+      HEADINGS,
+      ...trees(2),
+      ['F-1', 'T3', { error: '#N/A' }, 1, 'Oak'],
+      ['F-9', 'T4', null, 1, 'Oak'],
+    ])
+    await press('Yazılmayanları Excel olarak indir')
+    expect(names).toEqual(['trees - yazılmayanlar.xlsx'])
+    const compared = await lastOf()
+    expect(compared).toHaveLength(2)
+    expect(compared[0]).toBe('Planted tr (C): Excel’de formül hatası var. Yazılmadı.')
+    expect(said()).toContain(compared[1])
+    await press('3 kaydı yaz')
+    await press('Yazılmayanları Excel olarak indir')
+    const written = await lastOf()
+    expect(written.slice(1)).toEqual(compared)
+    expect(said()).toContain(written[0])
+    click.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it('has no such file where everything is written', async () => {
+    await toCompared(fakeServer(), [HEADINGS, ...trees(2)])
+    expect(said()).not.toContain('Excel olarak indir')
+  })
+
   it('goes from the file to the end and back, and writes nothing before it is confirmed', async () => {
     const server = fakeServer()
     const onClose = vi.fn()

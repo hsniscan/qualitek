@@ -85,6 +85,16 @@ export function cellText(raw: string): string | null {
   return text.trim() === '' ? null : text
 }
 
+/** A, B, …, AA: as Excel calls its columns. */
+export function letterOf(column: number): string {
+  let [left, letters] = [column, '']
+  while (left > 0) {
+    letters = String.fromCharCode(65 + ((left - 1) % 26)) + letters
+    left = Math.floor((left - 1) / 26)
+  }
+  return letters
+}
+
 /** The column of `AB12`. */
 export function columnOf(address: string): number {
   let column = 0

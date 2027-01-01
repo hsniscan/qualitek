@@ -190,6 +190,11 @@ export const importsTr = {
   import_binned: 'Daha önce silinmiş: {n}. İşaretlerseniz yeniden açılır.',
   import_refused: 'Sorunlu satırlar ({n})',
   import_left: 'Yazılmayan hücreler ({n})',
+  import_problems_download: 'Yazılmayanları Excel olarak indir',
+  import_problems_help:
+    'Satırlar dosyanızdaki gibi iner, nedenleri son sütundadır. Düzeltip aynı dosyayı yeniden yükleyebilirsiniz.',
+  import_problems_failed: 'Dosya hazırlanamadı. Yeniden deneyin.',
+  import_problems_file: '{name} - yazılmayanlar.xlsx',
   import_left_help: 'Bu hücreler yazılmaz; nedeni yanında yazar.',
   import_left_help_done: 'Bu hücreler yazılmadı; nedeni yanında yazar.',
   import_row: 'Satır',
@@ -515,6 +520,11 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_binned: 'Deleted earlier: {n}. Tick to open them again.',
   import_refused: 'Rows with a problem ({n})',
   import_left: 'Cells that are not written ({n})',
+  import_problems_download: 'Download what is not written as Excel',
+  import_problems_help:
+    'The rows are as in your file, with the reasons in the last column. Correct them and upload that file again.',
+  import_problems_failed: 'The file could not be made. Try again.',
+  import_problems_file: '{name} - not written.xlsx',
   import_left_help: 'These cells are not written; the reason stands beside each.',
   import_left_help_done: 'These cells were not written; the reason stands beside each.',
   import_row: 'Row',
