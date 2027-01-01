@@ -3755,6 +3755,23 @@
             "$ref": "#/$defs/id"
           }
         },
+        "then": {
+          "description": "The rows of the file are read a second time by another import, which writes records of another type: 'link' of each of them is the record of its row (decision 0034 §6). Both are 'upsert'; the second one has no 'then', 'open', 'stand_in' or 'submit_step', and no column for 'link'.",
+          "type": "object",
+          "required": [
+            "import",
+            "link"
+          ],
+          "properties": {
+            "import": {
+              "$ref": "#/$defs/id"
+            },
+            "link": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "additionalProperties": false
+        },
         "submit_step": {
           "description": "PROPOSED: after writing, submit these records to a workflow step in one batch (SI-7)",
           "type": "object",

@@ -37,7 +37,7 @@ from party_access import check_party_access, check_role_scopes
 from reads_as import check_reads_as
 from role_access import check_role_access, check_separation_of_duty
 from role_fields import check_role_fields
-from uploads import check_importable, check_opened, check_replace_by, check_stand_in
+from uploads import check_importable, check_opened, check_replace_by, check_stand_in, check_then
 from value_types import check_value_types
 from visibility_checks import check_visibility
 
@@ -1358,6 +1358,7 @@ class Validator:
                     self.err(f"{w}.match", f"match field '{m}' is not mapped from any column")
             check_opened(self, w, rt, im)
             check_stand_in(self, w, rt, im)
+            check_then(self, w, iid, im)
             self.check_role_list(f"{w}.approval_roles", im.get("approval_roles"))
             ss = im.get("submit_step")
             if ss:

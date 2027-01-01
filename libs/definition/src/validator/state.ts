@@ -29,6 +29,7 @@ export type Ref =
   | readonly ['setting', string]
   | readonly ['role', string]
   | readonly ['list', string]
+  | readonly ['imp', string]
   | readonly ['literal', string, string, string]
 
 export interface Note {

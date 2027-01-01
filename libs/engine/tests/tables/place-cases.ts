@@ -334,6 +334,20 @@ const SCREEN_CASES: readonly PlaceCase[] = [
     }
   }),
   {
+    ...{ at: 'imports/*/then/link', kind: 'screen', where: 'imports.first.then', field: LINKED },
+    ops: [
+      OPENED,
+      put(['imports', 'made'], {
+        ...{ ...jobs, record_type: 'joint', mode: 'upsert', match: ['joint_no'] },
+        columns: { No: 'joint_no' },
+      }),
+      put(['imports', 'first'], {
+        ...{ ...jobs, record_type: 'opened', mode: 'upsert', match: ['no'], columns: { No: 'no' } },
+        then: { import: 'made', link: MARK },
+      }),
+    ],
+  },
+  {
     ...{ at: 'scene/sources/*/from', kind: 'screen', where: 'scene.sources.made', field: FILE },
     ops: [
       source({

@@ -80,7 +80,7 @@ Firması ve firma numarasıyla açılır (Atölye A, 014); adı, kimliği, serti
 
 **Aynı kişi uyarısı.** Yeni kaynakçı açılırken ya da numara verilirken, kimliği eksik ve adı (ya da firması ile firma numarası) aynı bir kayıt varsa uyarır: "K-014 aynı kişi olabilir", yanında birleştirme. Engellemez.
 
-**Başka işlerde.** Kaynağı NDT'de, sayımlarda ve performansta olağan sayılır. Yetkinlik denetimi (Faz 2) kimliği boş kaynakçıda "bilinmiyor" der ve uyarır, "yetkisiz" deyip durdurmaz. Dönemi olmadığı için ayrılış kuralı susar.
+**Başka işlerde.** Kaynağı NDT'de, sayımlarda ve performansta olağan sayılır. Yetkinlik denetimi (Faz 2) kimliği boş kaynakçıda "bilinmiyor" der ve uyarır, "yetkisiz" deyip durdurmaz. **Yöntemi boş sertifika da bilinmiyor sayılır, uyarır**, "kapsamıyor" denmez: welder listesiyle gelen sertifikanın yöntemi yazılmamış olabilir (231. karar, `welding` 1.6.0). Dönemi olmadığı için ayrılış kuralı susar.
 
 **Aday (welder candidate).** Aday, `status` değeri `candidate` ya da `rejected` olandır; numaranın biçimine bakılmaz. Bilgisi bekleyen atölye kaynakçısının (`A/014`) durumu **boştur**, bu yüzden aday değildir ve kaynağa yazılır.
 

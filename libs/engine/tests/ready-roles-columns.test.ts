@@ -210,21 +210,19 @@ describe('a table that does not list all a new record needs', () => {
       isKept ? {} : { models },
     )?.view.columns.map(({ path }) => path) ?? null
   const LISTED = [
-    ...words('cert_no welder standard processes material_groups positions'),
+    ...words('cert_no cert_date welder standard processes material_groups positions'),
     ...words('thickness_min_mm thickness_max_mm dia_min_inch dia_max_inch expiry_date status'),
   ]
 
-  it('has the date of a certificate after its number, for the two roles that open one', () => {
-    const opens = ['project_manager', 'welding_engineer']
+  it('is not that of the certificates: everybody who reads them has their date after the number', () => {
     for (const role of ROLES) {
       const [open, kept] = [false, true].map((is) => listsOf('qualification_grid', role, is))
-      const more = opens.includes(role) ? LISTED.toSpliced(1, 0, 'cert_date') : LISTED
       const isThere = !NO_QUALIFICATIONS.includes(role)
-      expect([role, open, kept]).toEqual([role, isThere ? more : null, isThere ? LISTED : null])
+      expect([role, open, kept]).toEqual([role, isThere ? LISTED : null, isThere ? LISTED : null])
     }
   })
 
-  it('is no other one of the ready packages', () => {
+  it('is none of the ready packages', () => {
     const views = Object.entries(definition['views'] as Record<string, { readonly type?: unknown }>)
     const grids = views.flatMap(([id, { type }]) => (type === 'grid' ? [id] : []))
     const changed = grids.filter((view) =>
@@ -234,6 +232,6 @@ describe('a table that does not list all a new record needs', () => {
       ),
     )
     expect(grids.length).toBeGreaterThan(15)
-    expect(changed).toEqual(['qualification_grid'])
+    expect(changed).toEqual([])
   })
 })

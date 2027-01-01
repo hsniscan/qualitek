@@ -1296,6 +1296,10 @@
         "WPS": "qualified_wps",
         "WPS NO": "qualified_wps",
         "WPS NO.": "qualified_wps"
+      },
+      "then": {
+        "import": "qualification_import",
+        "link": "welder"
       }
     },
     "wps_import": {

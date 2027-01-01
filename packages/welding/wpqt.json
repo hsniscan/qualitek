@@ -899,8 +899,7 @@
             "en": "Processes"
           },
           "options": "welding_processes",
-          "many": true,
-          "required": true
+          "many": true
         },
         "material_groups": {
           "type": "choice",
@@ -969,8 +968,7 @@
           "label": {
             "tr": "Certificate date",
             "en": "Certificate date"
-          },
-          "required": true
+          }
         },
         "expiry_date": {
           "type": "date",
@@ -1368,6 +1366,7 @@
       "record_type": "qualification",
       "columns": [
         "cert_no",
+        "cert_date",
         "welder",
         "standard",
         "processes",
@@ -1387,6 +1386,26 @@
       "filters": [
         "status",
         "welder"
+      ],
+      "saved_filters": [
+        {
+          "label": {
+            "tr": "Eksik bilgi",
+            "en": "Missing information"
+          },
+          "where": {
+            "any": [
+              {
+                "field": "processes",
+                "is": null
+              },
+              {
+                "field": "cert_date",
+                "is": null
+              }
+            ]
+          }
+        }
       ],
       "frozen": [
         "cert_no"
@@ -1593,6 +1612,49 @@
           ]
         }
       ]
+    }
+  },
+  "imports": {
+    "qualification_import": {
+      "module": "wpqt",
+      "label": {
+        "tr": "Certificate list içe aktarma",
+        "en": "Certificate list import"
+      },
+      "record_type": "qualification",
+      "mode": "upsert",
+      "match": [
+        "cert_no"
+      ],
+      "columns": {
+        "CERTIFICATE NO": "cert_no",
+        "CERTIFICATE NO.": "cert_no",
+        "CERTIFICATE NUMBER": "cert_no",
+        "CERT NO": "cert_no",
+        "CERT NO.": "cert_no",
+        "CERT. NO": "cert_no",
+        "CERT. NO.": "cert_no",
+        "EXPIRY DATE": "expiry_date",
+        "EXPIRATION DATE": "expiry_date",
+        "VALID UNTIL": "expiry_date",
+        "CERTIFICATE EXPIRY DATE": "expiry_date",
+        "CERTIFICATE DATE": "cert_date",
+        "CERT DATE": "cert_date",
+        "CERT. DATE": "cert_date",
+        "PROCESS": "processes",
+        "PROCESSES": "processes",
+        "WELDING PROCESS": "processes",
+        "STANDARD": "standard",
+        "MATERIAL GROUP": "material_groups",
+        "MATERIAL GROUPS": "material_groups",
+        "POSITION": "positions",
+        "POSITIONS": "positions",
+        "WELDING POSITION": "positions",
+        "THICKNESS MIN (MM)": "thickness_min_mm",
+        "THICKNESS MAX (MM)": "thickness_max_mm",
+        "DIAMETER MIN (IN)": "dia_min_inch",
+        "DIAMETER MAX (IN)": "dia_max_inch"
+      }
     }
   }
 }

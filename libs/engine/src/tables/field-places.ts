@@ -135,6 +135,7 @@ export const BLOCKING_PLACES: Readonly<Record<RemovalKind, readonly string[]>> =
     'imports/*/open/*',
     'imports/*/stand_in/{keys}',
     'imports/*/stand_in/*',
+    'imports/*/then/link',
     'scene/sources/*/from',
     'scene/sources/*/objects/*/match/*',
     'scene/layers/*/color_by',

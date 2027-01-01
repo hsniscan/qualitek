@@ -61,6 +61,7 @@ const NO_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ],
   'ids of views, imports, templates, rules, layers': [
     ...['modules/*/menu/*', 'imports/{keys}', 'templates/{keys}', 'rules/*/id', 'rules/*/library'],
+    'imports/*/then/import',
     ...every('views:grid/*', 'actions/*', 'imports/*', 'export/*'),
     ...every('views:scene/*', 'layers/*', 'default_layer'),
     ...every('scene', 'layers/*/id', 'sources/*/id', 'sources/*/objects/{keys}'),

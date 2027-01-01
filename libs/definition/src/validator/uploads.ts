@@ -1,7 +1,8 @@
 /**
- * What uploading an Excel file asks of the definition (decision 0034 §4, §5, §7; port of tools/uploads.py): a rollup
+ * What uploading an Excel file asks of the definition (decision 0034 §4 to §7; port of tools/uploads.py): a rollup
  * whose value can be uploaded (`importable`), who changes a value that is there (`replace_by`), the links whose unknown
- * numbers are opened as records (`open`) and the link whose number is used for one of the key (`stand_in`).
+ * numbers are opened as records (`open`) and the link whose number is used for one of the key (`stand_in`), and the
+ * import that reads the same rows again for records linked to those of the first (`then`).
  */
 import { pyStr, truthy } from '../json/py.ts'
 import { arr, entries, get, has, isString, obj } from '../json/value.ts'
@@ -117,4 +118,46 @@ export function checkStandIn(v: State, w: string, rt: string, im: JsonValue): vo
       }
     }
   }
+}
+
+/** What an import that only follows another cannot have: the chain has one link. */
+const NOT_IN_SECOND = ['then', 'open', 'stand_in', 'submit_step']
+
+export function checkThen(v: State, w: string, iid: string, im: JsonValue): void {
+  if (!has(im, 'then')) return
+  const at = `${w}.then`
+  const named = pyStr(get(get(im, 'then'), 'import'))
+  const link = pyStr(get(get(im, 'then'), 'link'))
+  const imports = obj(get(v.d, 'imports'))
+  const second = has(imports, named) ? imports[named] : undefined
+  if (second === undefined) {
+    err(v, at, 'then_unknown', `unknown import '${named}'`)
+    return
+  }
+  note(v, at, ['imp', named])
+  const [rt, to] = [pyStr(get(im, 'record_type')), pyStr(get(second, 'record_type'))]
+  const target = v.rts.get(to)
+  // said of the second import itself
+  if (target === undefined) return
+  if (to === rt) {
+    err(v, at, 'then_itself', `'${named}' is for records of '${rt}' too`)
+    return
+  }
+  for (const [one, entry] of [
+    [iid, im],
+    [named, second],
+  ] as const)
+    if (get(entry, 'mode') !== 'upsert') err(v, at, 'then_mode', `'${one}' is not an upsert`)
+  for (const word of NOT_IN_SECOND)
+    if (has(second, word)) err(v, at, 'then_more', `'${named}' has '${word}'`)
+  if (linkTarget(v, to, link) !== rt || truthy(get(target.fields[link], 'many'))) {
+    err(v, at, 'then_link', `'${link}' is not a link of '${to}' to one '${rt}'`)
+    return
+  }
+  note(v, at, ['field', to, link])
+  if (arr(get(get(get(v.d, 'record_types'), to), 'key')).includes(link))
+    err(v, at, 'then_link_in_key', `'${link}' is in the key of '${to}'`)
+  const mapped = Object.values(obj(get(second, 'columns'))).map((path) => pyStr(path).split('[')[0])
+  if (mapped.includes(link))
+    err(v, at, 'then_link_mapped', `'${link}' is mapped from a column of '${named}' too`)
 }

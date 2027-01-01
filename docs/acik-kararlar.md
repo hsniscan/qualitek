@@ -355,7 +355,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 228. **Welder listesindeki sertifika no ve bitiş tarihi tek yüklemede welder ile birlikte yazılır** (1 Ocak 2027). Ayrı ve büyük bir parçadır (8-7f); o güne kadar sertifika Excel'den yüklenmez, elle girilir. Kayıt: karar 0034 §6.
 229. **Punch listesi, kapatma onayıyla birlikte sonraki aşamada yüklenir** (1 Ocak 2027): numarasız punch'lar ikinci yüklemede yeniden açılırdı. Numarasını programın verdiği listelerden şimdi yalnız NDT kuralları, numarası yazılıysa yüklenir (8-7e). Kayıt: karar 0034 §1.
 230. **Numarasını programın verdiği listede aynı numaralı farklı satır işaretsiz gelir** (1 Ocak 2027): programda elle açtığınız NDT-001 varken yüklediğiniz listedeki NDT-001 başka bir kural olabilir. İşaretlemezseniz hiçbir oranı değişmez; isterseniz hepsini tek basışla işaretlersiniz. Kayıt: karar 0034 §3.
-231. **Sertifikanın kaynak yöntemi ve tarihi listede yoksa boş kalır** (1 Ocak 2027): welder listesiyle gelen sertifika yine yazılır, iki alan "eksik bilgi" diye görünür ve sonra tamamlanır. Henüz yapılmadı (8-7f); o parçada iki alan zorunlu olmaktan çıkar. Kayıt: karar 0034 §3.
+231. **Sertifikanın kaynak yöntemi ve tarihi listede yoksa boş kalır** (1 Ocak 2027): welder listesiyle gelen sertifika yine yazılır, iki alan "eksik bilgi" diye görünür ve sonra tamamlanır. İki alan `welding` 1.6.0 ile zorunlu olmaktan çıktı, "Eksik bilgi" süzgeci geldi (8-7f1); sertifikanın Excel'den gelmesi 8-7f2'dedir. Kayıt: karar 0034 §3 ve §6.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 

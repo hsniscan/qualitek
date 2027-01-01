@@ -311,6 +311,7 @@ Geniş rollerde değişen yalnız şudur: `qc_engineer` ve `project_manager`, `w
 | **VT date sütunu** | Weld log tablosunda VT result'ın solunda VT date; alan ve yetki değişmez (1 Ocak 2027, karar 0034 §4c) | `piping` **1.9.1** | 8-2 |
 | **8-7a Öteki listeler** | Line, isometric ve spool tablolarında yükleme girişi; alan ve yetki değişmez (karar 0034 §6) | `piping` **1.10.0** | 8-4 |
 | **8-7c Welder, WPS, PQR** | Welder, WPS ve PQR tablolarında yükleme girişi; alan ve yetki değişmez (karar 0034 §6) | `welding` **1.5.0** | 8-7b |
+| **8-7f1 Welder ile sertifikası** | `welder_import` girişinde `then`, `qualification_import`; sertifikada yöntem ve sertifika tarihi isteğe bağlı, "Eksik bilgi" süzgeci; yetki değişmez (karar 0034 §6) | `welding` **1.6.0** | 8-7c |
 
 - **Neden iki parça ve iki sürüm.** Karar 0019 §10 ikisini tek sürüme (1.2.0) koymuştu. Yetki sıkı denetim ister ve yaklaşık on beş gösterge değişikliğiyle aynı parçada denetlenirse biri ötekini gizler. Ana dala girmiş sürümün içeriği değişemediği için ikisi iki sürüm numarası alır; bunun bir bedeli yoktur. 1.3.0, sonradan araya giren 5-0b'nindir.
 - `requires` ana sürüme baktığı için değişmez (`"core": "1"`). Anahtarı değişen `wps` ve `pqr` türünün eski anahtarla yazılmış kaydı yoktur: kurulu projeler eski tanımla kalır ve hiçbirinde kayıt yoktur.

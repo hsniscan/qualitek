@@ -253,10 +253,116 @@ const OPEN_CASES: readonly DefinitionCase[] = [
   ),
 ]
 
+const FIRST = 'imports.welder_import'
+const SECOND = 'imports.qualification_import'
+const THEN = `${FIRST}.then`
+const CERTIFICATE = 'record_types.qualification'
+
+const then = (d: Obj, more: Obj): void => {
+  at(d, FIRST)['then'] = { import: 'qualification_import', link: 'welder', ...more }
+}
+
+const THEN_CASES: readonly DefinitionCase[] = [
+  broken(
+    'q24_then_unknown',
+    'the rows are read again by an import that is not there',
+    (d) => {
+      then(d, { import: 'ghost_import' })
+    },
+    ['then_unknown', THEN, "unknown import 'ghost_import'"],
+  ),
+  broken(
+    'q25_then_itself',
+    'the rows are read again for records of the same type',
+    (d) => {
+      then(d, { import: 'welder_status_update' })
+    },
+    ['then_itself', THEN, "'welder_status_update' is for records of 'welder' too"],
+  ),
+  broken(
+    'q26_then_link',
+    'the link of a certificate that leads to a test request stands for its welder',
+    (d) => {
+      then(d, { link: 'wpqt_request' })
+    },
+    ['then_link', THEN, "'wpqt_request' is not a link of 'qualification' to one 'welder'"],
+  ),
+  broken(
+    'q27_then_link_many',
+    'a certificate has several welders',
+    (d) => {
+      at(d, `${CERTIFICATE}.fields.welder`)['many'] = true
+    },
+    ['then_link', THEN, "'welder' is not a link of 'qualification' to one 'welder'"],
+  ),
+  broken(
+    'q28_then_link_in_key',
+    'the welder is a part of the number of a certificate',
+    (d) => {
+      list(d, `${CERTIFICATE}.key`).push('welder')
+    },
+    ['then_link_in_key', THEN, "'welder' is in the key of 'qualification'"],
+  ),
+  broken(
+    'q29_then_mode_first',
+    'the first import adds no record',
+    (d) => {
+      at(d, FIRST)['mode'] = 'update'
+    },
+    ['then_mode', THEN, "'welder_import' is not an upsert"],
+  ),
+  broken(
+    'q30_then_mode_second',
+    'the second import finds no record',
+    (d) => {
+      at(d, SECOND)['mode'] = 'insert'
+    },
+    ['then_mode', THEN, "'qualification_import' is not an upsert"],
+  ),
+  broken(
+    'q31_then_more',
+    'the second import opens records besides',
+    (d) => {
+      at(d, SECOND)['open'] = ['wpqt_request']
+      at(d, `${SECOND}.columns`)['REQUEST NO'] = 'wpqt_request'
+    },
+    ['then_more', THEN, "'qualification_import' has 'open'"],
+  ),
+  broken(
+    'q32_then_chain',
+    'the rows are read a third time',
+    (d) => {
+      at(d, SECOND)['then'] = { import: 'weld_log_import', link: 'wps' }
+    },
+    ['then_more', THEN, "'qualification_import' has 'then'"],
+  ),
+  broken(
+    'q33_then_link_mapped',
+    'the welder of a certificate has two sources',
+    (d) => {
+      at(d, `${SECOND}.columns`)['WELDER NO'] = 'welder'
+    },
+    ['then_link_mapped', THEN, "'welder' is mapped from a column of 'qualification_import' too"],
+  ),
+  {
+    id: 'q34_then_without_link',
+    description: 'nobody says which link holds the two together',
+    apply: (d) => {
+      delete at(d, THEN)['link']
+    },
+    expect: e(
+      'schema.required',
+      'imports/welder_import/then',
+      "imports/welder_import/then: 'link' is a required property",
+    ),
+  },
+]
+
 export const UPLOAD_CASES: readonly DefinitionCase[] = [
   ...IMPORTABLE_CASES,
   ...REPLACE_CASES,
   ...OPEN_CASES,
+  ...THEN_CASES,
 ]
 
 /** Positive: a link to its own type and one to the type of the file leave the order as it is. */
