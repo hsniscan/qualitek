@@ -106,6 +106,24 @@ const among = ({ at }: ProposalReader, type: string): RawBuilder<unknown> => sql
   value_proposal v join record r on r.id = v.record_id and ${existing('r', type, at)}
    where ${inProject('v', at)} and v.record_type = ${type}`
 
+/** Of these, what the person has asked for themselves and is still told of; the others are not told apart. */
+export async function askedByThem(
+  tx: ScopedDb,
+  reader: ProposalReader,
+  grant: RecordGrant<'read'>,
+  ids: readonly string[],
+): Promise<readonly { readonly id: string; readonly isOpen: boolean; readonly isBack: boolean }[]> {
+  const fields = waitingFields(reader, grant.type)
+  if (fields.length === 0 || ids.length === 0) return []
+  const { own } = conditionsOf(reader, grant, fields)
+  const { rows } = await sql<{ id: string; isOpen: boolean; isBack: boolean }>`
+    select v.id, v.status = 'open' as "isOpen",
+           v.status = 'withdrawn' and v.decided_by = ${reader.userId}::uuid as "isBack"
+      from ${among(reader, grant.type)} and v.id = any (${ids}::uuid[])
+       and v.created_by = ${reader.userId}::uuid and ${own}`.execute(tx)
+  return rows
+}
+
 const sideOf = ({ decide, own }: Conditions, side: ProposalSide | undefined): Condition =>
   side === undefined ? either([own, decide]) : { decide, own }[side]
 

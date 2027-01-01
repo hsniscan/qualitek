@@ -678,6 +678,7 @@ describe('the request', () => {
     const other = changed('box', box, 4, { box_no: 'B9' })
     expect(await db.write(at, boss, opening([other], { requestId }))).toEqual({
       ...{ outcome: 'replayed', operationId: undid.operationId, written: [], notWritten: [box] },
+      proposed: [],
     })
     expect((await recordOf(db.owner, box)).key).toBe('B2')
   })

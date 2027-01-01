@@ -120,6 +120,7 @@ export const next = (id: string, version: number, changes: object, row = 1): Imp
 interface Sent {
   readonly digest?: string
   readonly last?: boolean
+  readonly proposes?: boolean
 }
 
 export interface Uploads {
@@ -173,10 +174,10 @@ export function uploadsOf(db: WriteDatabase, at: WriteProject): Uploads {
       if (opened.outcome !== 'opened') throw new Error(opened.outcome)
       return id
     },
-    send: (who, runId, part, rows, { digest = String(part), last = false } = {}) =>
+    send: (who, runId, part, rows, { digest = String(part), last = false, ...more } = {}) =>
       db.write(at, who, (tx, writer) =>
         writeChunk(tx, writer, {
-          ...{ runId, part, rows, last, digest, person: who.userId, planned: rows.length },
+          ...{ runId, part, rows, last, digest, person: who.userId, planned: rows.length, ...more },
         }),
       ),
     stop: (who, id) =>

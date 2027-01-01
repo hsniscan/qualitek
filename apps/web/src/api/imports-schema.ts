@@ -78,6 +78,14 @@ export const chunkSchema = z.object({
   refused: z.array(z.object({ id: text, row: count, code: rowCode, fields: fieldErrors })),
   kept: z.array(z.object({ id: text, row: count, path: text })),
   proposed: count,
+  left: z.optional(
+    z.array(
+      z.object({
+        ...{ id: text, row: count, path: text },
+        why: z.enum(['stands', 'waits', 'text', 'new']),
+      }),
+    ),
+  ),
   run: importRunSchema,
 })
 
@@ -85,6 +93,7 @@ export const undoCheckSchema = z.object({
   ok: z.boolean(),
   next: z.nullable(count),
   changedSince: count,
+  proposals: z.optional(z.object({ open: count, accepted: count })),
 })
 
 export const undoSchema = z.object({
@@ -101,6 +110,7 @@ export const undoSchema = z.object({
     }),
   ),
   partiesLeft: count,
+  accepted: z.optional(count),
   run: importRunSchema,
 })
 
@@ -129,6 +139,7 @@ export const compareAnswerSchema = z.discriminatedUnion('is', [
         canWrite: z.boolean(),
       }),
     ),
+    leftOut: z.optional(z.array(text)),
   }),
   z.object({ ...compared, ...whose, is: z.literal('binned'), key: text }),
   z.object({ ...found, is: z.literal('same') }),
@@ -149,6 +160,8 @@ export const compareAnswerSchema = z.discriminatedUnion('is', [
       }),
     ),
     locked: z.array(text),
+    stands: z.optional(z.array(z.object({ path: text, now: side, next: side }))),
+    waits: z.optional(z.array(text)),
   }),
   z.object({ ...compared, is: z.literal('refused'), code: rowCode, fields: fieldErrors }),
 ])

@@ -34,6 +34,7 @@ const ENGINE_WORDS: Reasons = {
   owner: 'the party a record belongs to, whatever its field is called',
   percent: 'a way to add up in the schema',
   position: 'the column that orders the links of a field',
+  request: 'what a client sends, which asks once however often it comes',
   report: 'one of the kinds of place that keep a column from being taken away',
   scope: 'which records a role reaches',
   status: 'how far an upload has come',

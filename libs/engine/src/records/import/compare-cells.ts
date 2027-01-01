@@ -11,7 +11,11 @@ import type { FoundField } from '../model/paths.ts'
 import type { LinkField, RecordModel } from '../model/types.ts'
 import { isOpenList, mayHoldText, textKept, textsOf } from '../model/texts.ts'
 import { readField } from '../model/place-field.ts'
+import type { GivenValue } from '../model/settle.ts'
 import { checkValue, isEmpty, sameValue } from '../model/values.ts'
+import { isWaiting } from '../proposals/open.ts'
+import type { PlaceOpen } from '../proposals/open.ts'
+import { fatesOf } from '../proposals/split.ts'
 import { bareName } from '../read/names.ts'
 import type { Standing, StandingLink } from '../write/standing.ts'
 import type { RecordWriter } from '../write/writer.ts'
@@ -97,6 +101,8 @@ export interface RowNow {
   readonly byNumber: boolean
   /** By path: what of the text that stands there the links of the row do not name (text-left.ts). */
   readonly left: ReadonlyMap<string, readonly string[]>
+  /** By path, what the side of the person waits for; null: who asks knows nothing of that, and is told `locked`. */
+  readonly open: ReadonlyMap<string, PlaceOpen> | null
 }
 export interface CellsCompared {
   readonly cells: readonly Omit<ChangedCell, 'changedSince'>[]
@@ -106,6 +112,9 @@ export interface CellsCompared {
   readonly wrong: readonly ImportFieldError[]
   /** Something is written otherwise, and the person may not change the record at all. */
   readonly isShut: boolean
+  /** Another value of whoever fills the place stands there; only where `open` was given, as `waits`. */
+  readonly stands: readonly { readonly path: string; readonly now: Side; readonly next: Side }[]
+  readonly waits: readonly string[]
 }
 
 interface Place {
@@ -176,7 +185,7 @@ const isSamePart = (now: JsonValue, next: JsonValue): boolean =>
 export function compareCells(
   { access }: RecordWriter,
   row: FileRow,
-  { model, standing, mayReplace, byNumber, left }: RowNow,
+  { model, standing, mayReplace, byNumber, left, open }: RowNow,
 ): CellsCompared {
   const { data, view, targets } = standing
   const cells: Omit<ChangedCell, 'changedSince'>[] = []
@@ -184,6 +193,7 @@ export function compareCells(
   const kept: { path: string; text: string }[] = []
   const texts: Record<string, string> = {}
   const wrong: ImportFieldError[] = []
+  const given: (GivenValue & { readonly now: Side; readonly next: Side })[] = []
   let isShut = false
   const inKey = new Set(model.key.map(({ field }) => field))
   const textsNow = textsOf(data)
@@ -254,6 +264,11 @@ export function compareCells(
         ? null
         : checkUpdate(access, model.id, targets.update, { [field.path]: asked }, { loads: true })
     if (rights === null || (!rights.ok && rights.code === 'forbidden')) isShut = true
+    if (field.type !== 'link' && asked !== null)
+      given.push({
+        ...{ path: field.path, place: path, stands: place.value, value: asked },
+        ...{ now, next },
+      })
     const isFull = place.value !== null && !isList
     const mayWrite =
       readField(field).type !== 'closed' &&
@@ -270,5 +285,27 @@ export function compareCells(
       ...(drops.length === 0 ? {} : { drops }),
     })
   }
-  return { cells, locked, kept, texts, wrong, isShut }
+  const all = { cells, locked, kept, texts, wrong, isShut, stands: [], waits: [] }
+  if (open === null || targets.update === null) return all
+  const values = { type: model.id, target: targets.update, values: given, loads: true, open }
+  const fates = fatesOf(access, values)
+  const asks = given.flatMap(({ place: path, now, next, stands, value }) => {
+    const fate = fates.get(path)
+    if (fate !== 'fill' && fate !== 'replace') return []
+    const waits = isWaiting(open.get(path), { before: stands, value })
+    return [{ path, now, next, wasEmpty: now === null, approval: fate, waits }]
+  })
+  const stands = given.filter(({ place: path }) => fates.get(path) === 'stands')
+  const taken = new Set([...asks.map(({ path }) => path), ...stands.map((one) => one.place)])
+  const order = [...row.cells.keys()]
+  return {
+    ...all,
+    cells: [
+      ...cells.filter(({ path }) => !taken.has(path)),
+      ...asks.flatMap(({ waits, ...cell }) => (waits ? [] : [cell])),
+    ].sort((a, b) => order.indexOf(a.path) - order.indexOf(b.path)),
+    locked: locked.filter((path) => !taken.has(path)),
+    stands: stands.map(({ place: path, now, next }) => ({ path, now, next })),
+    waits: asks.flatMap(({ path, waits }) => (waits ? [path] : [])),
+  }
 }

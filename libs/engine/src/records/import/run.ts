@@ -197,7 +197,8 @@ export interface PageOfOperations {
 
 /**
  * Whoever uploads is told of every upload of theirs, as `seesRun` says, but of one that has neither written anything nor
- * opened a company. The list of operations leaves out one that wrote nothing, and one whose records are all in the bin.
+ * opened a company, nor asked for a value. The list of operations leaves out one that wrote nothing, and one whose
+ * records are all in the bin.
  */
 export async function untoldRuns(
   tx: ScopedDb,
@@ -210,8 +211,9 @@ export async function untoldRuns(
       from import_run i left join operation o on o.id = i.operation_id and ${inProject('o', at)}
      where ${inProject('i', at)} and i.created_by = ${userId}::uuid
        and case when i.operation_id is null
-                then i.id in (select p.import_run_id from party p
-                               where ${inProject('p', at)} and p.import_run_id is not null)
+                then (i.id in (select p.import_run_id from party p
+                                where ${inProject('p', at)} and p.import_run_id is not null)
+                      or exists (select 1 from value_proposal v where v.run_id = i.id and ${inProject('v', at)}))
                      and (${before}::uuid is null or i.created_at < uuid_extract_timestamp(${before}::uuid))
                      and (${after}::uuid is null or i.created_at >= uuid_extract_timestamp(${after}::uuid))
                 else i.operation_id <> all (${told}::uuid[])

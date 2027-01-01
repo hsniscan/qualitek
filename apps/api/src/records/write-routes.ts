@@ -28,6 +28,7 @@ import {
 import type { RawParams } from '../projects/route-params.ts'
 import { bindRoute } from './bind-routes.ts'
 import { fillApplyRoute, logMisfits } from './fill-routes.ts'
+import { withdrawRoute } from './proposal-routes.ts'
 import { withSets } from './row-can.ts'
 import { samePerson } from './same-person.ts'
 import { logUnseen } from './unseen.ts'
@@ -154,6 +155,12 @@ async function about(
   return record === undefined ? null : { record }
 }
 
+/** What waits for a yes now (decision 0034 §7), for a page that knows of it. */
+const asked = (
+  { proposes = false }: Work['input'],
+  { proposed }: Written | Replayed,
+): { readonly proposed?: Written['proposed'] } => (proposes ? { proposed } : {})
+
 /** `status`: of the answer to a request that was not sent before. */
 function answerForOne(
   logger: Logger,
@@ -166,19 +173,24 @@ function answerForOne(
   const now = async (): Promise<object | null> =>
     (await records.now(type, ids, input.columns))[0] ?? null
   return answered(logger, work, {
-    written: async ({ operationId, refused, warnings, notRestored }) => {
+    written: async (wrote) => {
+      const { operationId, refused, warnings, notRestored } = wrote
       const [wrong] = refused
       if (wrong !== undefined) {
         const holderOf = await holders(work, refused)
         return rowError(wrong, holderOf, await about(work, type, wrong))
       }
       const lost = notRestored.length === 0 ? {} : { notRestored }
-      return replyOk({ operationId, record: await now(), warnings, ...lost }, status)
+      const more = { ...lost, ...asked(input, wrote) }
+      return replyOk({ operationId, record: await now(), warnings, ...more }, status)
     },
-    replayed: async ({ operationId, notWritten }) =>
-      notWritten.length > 0
+    replayed: async (wrote) =>
+      wrote.notWritten.length > 0
         ? REQUEST_TAKEN
-        : replyOk({ operationId, record: await now(), warnings: [], replayed: true }),
+        : replyOk({
+            ...{ operationId: wrote.operationId, record: await now(), warnings: [] },
+            ...{ replayed: true, ...asked(input, wrote) },
+          }),
   })
 }
 
@@ -198,7 +210,8 @@ async function nowOf(
 
 function answerForMany(logger: Logger, work: Work): Promise<ProjectReply> {
   return answered(logger, work, {
-    written: async ({ operationId, written, unchanged, versions, refused, warnings }) => {
+    written: async (wrote) => {
+      const { operationId, written, unchanged, versions, refused, warnings } = wrote
       // true of the type and so of every record of it; those of another type are not written either
       const closed = refused.find(({ code }) => code === 'type_not_ready')
       if (closed !== undefined) return rowError(closed, () => null)
@@ -211,13 +224,15 @@ function answerForMany(logger: Logger, work: Work): Promise<ProjectReply> {
         unchanged: withVersion(unchanged),
         skipped: refused.map((one) => skippedRow(one, holderOf)),
         warnings,
+        ...asked(work.input, wrote),
       })
     },
-    replayed: async ({ operationId, written, notWritten }) => {
+    replayed: async (wrote) => {
+      const { operationId, written, notWritten } = wrote
       const { rows, writableSets } = withSets(await nowOf(work, written))
       return replyOk({
         ...{ operationId, replayed: true, notWritten, warnings: [] },
-        ...{ records: rows, writableSets },
+        ...{ records: rows, writableSets, ...asked(work.input, wrote) },
       })
     },
   })
@@ -287,6 +302,7 @@ export function recordWriteRoutes(
   const deps = { ...scoped, records: recordWriteFunctions }
   const [writes, batches] = [createAtOnce(WRITES_AT_ONCE), createAtOnce(BATCHES_AT_ONCE)]
   fillApplyRoute(app, scoped, { logger, atOnce: batches, inAll: allBatches })
+  withdrawRoute(app, deps, writes)
   bindRoute(app, deps, { logger, atOnce: batches, inAll: allBatches })
 
   projectRoute<RecordWriteFunctions, WriteInput, undefined, OneType, 'create'>(app, deps, {

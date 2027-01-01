@@ -31,6 +31,9 @@ export type { CardRecord } from './records/read/card-record.ts'
 export { LINKED, readLinked } from './records/read/linked.ts'
 export type { LinkedGroup, LinkedPage, LinkedRow } from './records/read/linked.ts'
 export { countProposals, listProposals, PROPOSALS_PAGE } from './records/proposals/read.ts'
+export type { Proposed } from './records/proposals/propose.ts'
+export { withdrawProposals } from './records/proposals/withdraw.ts'
+export type { ProposalsWithdrawn, WithdrawAsked } from './records/proposals/withdraw.ts'
 export { PROPOSAL_STATUSES } from './records/proposals/types.ts'
 export type {
   ProposalCounts,

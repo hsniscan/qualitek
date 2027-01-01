@@ -60,6 +60,14 @@ describe('a record that is there, named by the address', () => {
     expect(read(validateUpdate({ ...FRAME, version: 4, changes }))).toEqual({
       ...{ ...frame, of: { op: 'update', id: C, version: 4, changes } },
     })
+    // the page that knows of values that wait says so, and is told of them
+    const knows = { proposes: true }
+    expect(read(validateUpdate({ ...FRAME, version: 4, changes, ...knows }))).toEqual({
+      ...{ ...frame, ...knows, of: { op: 'update', id: C, version: 4, changes, ...knows } },
+    })
+    expect(validateUpdate({ ...FRAME, version: 4, changes, proposes: false })).not.toHaveProperty(
+      'value.proposes',
+    )
     const approves = { rule: '$ahead', path: 'left.seen', approved: false }
     expect(read(validateApprove({ ...FRAME, version: 4, ...approves }))).toEqual({
       ...{ ...frame, of: { op: 'update', id: C, version: 4, changes: {}, approves } },
@@ -75,6 +83,7 @@ describe('a record that is there, named by the address', () => {
   it.each([
     [validateUpdate, {}, ['version', 'changes']],
     [validateUpdate, { version: 1, changes: [] }, ['changes']],
+    [validateUpdate, { version: 1, changes: {}, proposes: 'yes' }, ['proposes']],
     ...['1', 0, -1, 1.5, 2 ** 31, null].map(
       (version) => [validateUpdate, { version, changes: {} }, ['version']] as const,
     ),
@@ -103,6 +112,22 @@ describe('many records', () => {
       { op: 'delete', id: A, version: 3 },
     ]
     expect(validateBatch({ ...MANY, items })).toMatchObject({ ok: true, value: { records: items } })
+  })
+
+  it('whether the page knows of values that wait is said once, for all of them', () => {
+    const [change, erase] = [
+      { op: 'update', id: D, version: 2, changes: { x: 1 } },
+      { op: 'delete', id: A, version: 3 },
+    ]
+    const checked = validateBatch({ ...MANY, items: [change, erase], proposes: true })
+    expect(checked).toMatchObject({ ok: true, value: { proposes: true } })
+    expect(checked.ok && checked.value.records).toStrictEqual([
+      { ...change, proposes: true },
+      erase,
+    ])
+    expect(validateBatch({ ...MANY, items: [{ ...change, proposes: true }] })).toEqual(
+      wrong('items'),
+    )
   })
 
   it('may be of another type than the address says', () => {
