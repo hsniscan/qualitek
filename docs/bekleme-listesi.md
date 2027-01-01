@@ -299,3 +299,4 @@
 | Toplu bağlama geri alınıp dönen kırmızı metin elle silinirse, "geri almayı geri al" o boş hücreye bağı yeniden koyar; cevap ise o yer "kaldı" der | 226. kararın raporu, 1 Ocak 2027 (karar 0034 §4a) |
 | Test package, consumable ve makine listelerini Excel'den yüklemek (yalnız tanım işi) ve listeler için boş Excel şablonu indirmek | 8-7 tasarımı, 1 Ocak 2027 (karar 0034 §6) |
 | Tarayıcı testlerinin `cell` yardımcısı (`e2e/src/weld-cells.ts`) sayfa yenilenir yenilenmez çağrılınca hücreyi bulamayabilir; `new-row-rates.spec.ts` bir kez böyle düştü, yerelde 6/6 geçti | PR 204 koşusu, 1 Ocak 2027 |
+| Yüklemede "kimin?" ve "Kime ait?" listeleri 50 firmayla sınırlı (sunucunun seçenek sınırı, alfabetik): daha çok firmalı projede sonrakiler seçilemez | 8-7b, 1 Ocak 2027 (karar 0034 §3) |
