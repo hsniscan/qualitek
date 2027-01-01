@@ -340,7 +340,7 @@ Parçalar: 8-1s sözleşme (önce); 8-1a okuyucu, 8-1b yazma hattı ve geri alma
 
 Kabul:
 - [ ] 5.000 satırlık dosya yüklenir; satır sayıları analiz ekranıyla ve veri tabanıyla tutar. (8-1b, 8-1e; X3)
-- [ ] 100.000 satır ve 100 sütunluk uydurma dosyayla ilk yükleme yapılır (incelenen gerçek düzenlerden biri 70.000 satırı geçiyor). Süre ve bellek ölçülür; proje bu sırada başkalarının kayıt girmesine kapanmaz. (8-1a, 8-8; X2, X33)
+- [x] 100.000 satır ve 100 sütunluk uydurma dosyayla ilk yükleme yapılır (incelenen gerçek düzenlerden biri 70.000 satırı geçiyor). Süre ve bellek ölçülür; proje bu sırada başkalarının kayıt girmesine kapanmaz. (8-1a, 8-8; X2, X33)
 - [ ] Dosyada yinelenen kaynak numarası sorunlu satır olarak gösterilir, sessizce üstüne yazılmaz. (8-1e; X16)
 - [ ] Hatalı hücre (`#N/A`, sınır dışı tarih, tarih yerine metin) satır ve sütunuyla söylenir; öteki satırlar yüklenir. Sütununa uymayan yazı hücrede kırmızı durur, orana ve sayıma girmez. (8-1a, 8-1e, 8-1f, 8-1g; X1, X17, X38 ile X42)
 - [ ] Aynı dosya ikinci kez yüklendiğinde hepsi "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz. (8-1c, 8-1e; X15)
@@ -365,7 +365,7 @@ Kabul:
 - [ ] Aynı firmanın iki yazımı ("ABC Boru", "ABC BORU LTD.") kendiliğinden birleştirilmez: harf ve boşluk farkı eşit sayılır, ötesi benzer adla önerilir, kişi bir kez eşler ve eşleme sonraki yüklemeler için saklanır. (8-4 önerir, 8-5 saklar; X26, X28)
 - [ ] Firma kayıtları yüklendikten **sonra** davet edilen taşeron kişisi, ilk girişinde o güne kadarki kendi kaynaklarını ve kaynakçılarını listede, sayıda ve aramada görür; başka firmanınkini görmez. (8-4; X26)
 - [ ] Tanınmayan kaynakçı firması, dosyadaki numarası, kaynak sayısı ve ilk ile son kaynak tarihiyle listelenir: yıllara yayılan bir "014" iki kişi olabilir. Sütun "proje numarası" ise o numarayla, "firma numarası" ise geçici numarayla bir kez açılır (karar 0025 §3). Weld log yüklemesi aday açmaz: programdaki adayın numarasını ya da deneme numarası kalıbına (proje ayarı) uyan tanınmayan bir numarayı taşıyan satır yazılır, numara kırmızı metin olarak kalır (31 Aralık 2026'da değişti, karar 0034 §4a). (8-4; X25. Firma numarası, geçici numara ve deneme numarası yarısı karar 0025'in K-2 parçasını bekler)
-- [ ] Kaynakçısı, kaynak tarihi ve WPS'i dolu 30.000 satırlık weld log, içinde yalnız kod listeleri ve firmalar olan bir projeye tek dosyayla, hem proje yöneticisi hem kaynak mühendisi rolüyle yüklenir; kaynak, kaynakçı ve firma sayıları dosyayla tutar. (8-8; X33)
+- [x] Kaynakçısı, kaynak tarihi ve WPS'i dolu 30.000 satırlık weld log, içinde yalnız kod listeleri ve firmalar olan bir projeye tek dosyayla, hem proje yöneticisi hem kaynak mühendisi rolüyle yüklenir; kaynak, kaynakçı ve firma sayıları dosyayla tutar. (8-8; X33)
 - [ ] Tanınan dosyada eşleme sorulmaz, yalnız yeni ya da değişen sütun ve yazım sorulur; iki firmanın düzeni yan yana yaşar. (8-5; X28 ile X30)
 - [x] NDT sonuçları yüklenir, hücreden değiştirilemez, hiçbir kuralı tetiklemez; "Raporu eksik" ve "Yüklenen retler" listelenir. (8-3; X23, X24)
 - [ ] Birden çok kaynakçılı hücre onayla bölünür; isometric'siz dosyada hat numarası onun yerine geçer; aynı kaynak isometric'li dosyayla ikinci kez açılmaz. (8-1c, 8-4; X27)

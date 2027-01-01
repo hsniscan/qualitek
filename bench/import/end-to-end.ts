@@ -292,7 +292,11 @@ async function upload(visitor: any, browser: any, file: string, made: WeldFile):
     const select = dialog.getByLabel(new RegExp(`^${heading.replace(/[()/]/gu, '\\$&')}:`, 'u'))
     const now: string = await select.first().inputValue()
     if (path === null || now === path) continue
-    // The page takes one answer at a time, and what is closed to the person goes back to where it was without a word.
+    if (await select.first().locator(`option[value="${path}"]`).isDisabled()) {
+      closed.push(heading)
+      continue
+    }
+    // The page takes one answer at a time.
     let isTaken = false
     for (let n = 1; n <= 3 && !isTaken; n += 1) {
       await select.first().selectOption(path)
