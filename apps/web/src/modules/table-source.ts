@@ -87,7 +87,7 @@ const canCorrect = ({ columns, imports }: TableView): boolean =>
   )
 
 const rowOf = (record: ListedRecord): GridRow => {
-  const { id, version, key, values, closed, texts, doubts, can, oldKey } = record
+  const { id, version, key, values, closed, texts, doubts, approved, can, oldKey } = record
   return {
     ...{ id, version, values, closed },
     key: key ?? '',
@@ -95,6 +95,7 @@ const rowOf = (record: ListedRecord): GridRow => {
     ...(oldKey === undefined ? {} : { oldKey }),
     ...(texts === undefined ? {} : { texts }),
     ...(doubts === undefined ? {} : { doubts }),
+    ...(approved === undefined ? {} : { approved }),
   }
 }
 

@@ -1,7 +1,15 @@
 import type { Label } from '../types.ts'
 import type { CellSpot } from './cell-spot.ts'
 import type { PendingCell } from './pending.ts'
-import { deletes, type OtherType, type Step, type Way, type WindowDid } from './steps.ts'
+import {
+  deletes,
+  unnamed,
+  type Judged,
+  type OtherType,
+  type Step,
+  type Way,
+  type WindowDid,
+} from './steps.ts'
 import type { UndoCode } from './undo-codes.ts'
 
 // What is told of the last press on "Undo" or "Redo" (decision 0029, sections 2 and 4): the values themselves; the
@@ -45,6 +53,8 @@ export interface Notice {
   readonly opening?: { readonly isDone: boolean; readonly of?: 'deletion' | 'return' }
   /** No press has done it but a window: whether it was done `stayed` says. */
   readonly moved?: WindowDid
+  /** It was about a value that is said to be right: how that is now, or was to be. */
+  readonly judged?: Judged
   /** Said of so many records at once, more than one. */
   readonly many?: number
   /** The record is none of the table. */
@@ -67,6 +77,9 @@ export const wholeOf = (
   return kind === 'opening' ? { opening: { isDone } } : {}
 }
 
+const isOfCells = (moved: WindowDid): moved is 'change' | 'approval' =>
+  moved === 'change' || moved === 'approval'
+
 /** What a window has done with a record. `code`: it was not done, or nobody knows. It is told as if done again: forward. */
 export const movedNotice = (
   {
@@ -86,19 +99,20 @@ export const movedNotice = (
   ...(name === undefined ? {} : { name }),
   ...(many > 1 ? { many } : {}),
   ...(code === undefined
-    ? { stayed: null, ...wholeOf(moved === 'change' ? 'cell' : moved, true) }
+    ? { stayed: null, ...wholeOf(isOfCells(moved) ? 'cell' : moved, true) }
     : { stayed: { code, cells: [] } }),
 })
 
 /** The rights changed: no value, no record and no column. */
 export const forgottenNotice = (notice: Notice | null): Notice | null => {
   if (notice === null) return null
-  const { id, way, view, stayed, passedOver, moved, many, rules } = notice
+  const { id, way, view, stayed, passedOver, moved, many, rules, judged } = notice
   return {
     ...{ id, way, view, passedOver, record: null, done: [] },
     ...(moved === undefined ? {} : { moved }),
     ...(many === undefined ? {} : { many }),
     ...(rules === undefined ? {} : { rules }),
+    ...(judged === undefined ? {} : { judged: unnamed(judged) }),
     stayed: stayed === null ? null : { ...stayed, cells: [] },
   }
 }

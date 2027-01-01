@@ -275,6 +275,7 @@ export interface ReadRow {
   /** What an upload has left there that is to be looked at (grid/marks/). */
   readonly texts?: Marked['texts']
   readonly doubts?: Marked['doubts']
+  readonly approved?: Marked['approved']
   /** The table: another one has other columns. */
   readonly view: string
 }

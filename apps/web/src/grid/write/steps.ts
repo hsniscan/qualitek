@@ -28,9 +28,22 @@ export interface OtherType {
   readonly label: Label
 }
 
+/** That a doubtful value is right (approval.ts), as it was done first. */
+export interface Judged {
+  readonly path: string
+  readonly rule: string
+  /** False: it was taken back. */
+  readonly isApproved: boolean
+  /** What its column is called; not there once the rights have changed. */
+  readonly heading?: Label
+}
+
 export type WholeKind = 'opening' | 'deletion' | 'return'
-/** What a window does with a record that is there; `change`: several of its cells at once. */
-export type WindowDid = 'deletion' | 'return' | 'change'
+/**
+ * What is done with a record that is there, and not by typing; `change`: several of its cells at once, in a window;
+ * `approval`: one of its values was said to be right, or not any more (`judged`).
+ */
+export type WindowDid = 'deletion' | 'return' | 'change' | 'approval'
 
 /**
  * Of the rules that were put to the records that stand. `applied`: they were, and it can be undone. `unsure`: no answer
@@ -81,6 +94,8 @@ export interface Step {
    */
   readonly isUnderWay?: true
   readonly of?: OtherType
+  /** No value was written by it: it has no cells. */
+  readonly judged?: Judged
   /** Of `rules`. `since`: when its undoing was asked for, counted with the places; until its end is known. */
   readonly rules?: { readonly is: RulesAre; readonly since?: number }
 }
@@ -128,7 +143,7 @@ export function isBroughtBack({ all }: Steps, record: string): boolean {
   const last = all
     .filter((one) => one.record === record && one.kind !== 'cell' && one.isUnderWay !== true)
     // A change says nothing of whether it is there.
-    .filter(({ wanted }) => wanted !== 'change')
+    .filter(({ wanted }) => wanted !== 'change' && wanted !== 'approval')
     .toSorted((a, b) => a.place - b.place)
     .at(-1)
   if (last === undefined) return false
@@ -136,10 +151,14 @@ export function isBroughtBack({ all }: Steps, record: string): boolean {
   return !isInBin(last) && (last.kind !== 'opening' || last.isAgain === true)
 }
 
+export const unnamed = ({ path, rule, isApproved }: Judged): Judged => ({
+  ...{ path, rule, isApproved },
+})
+
 /** With nothing that may not be there. */
 export const bare = (step: Step): Step => {
   const { id, kind, view, record, place, isUndone, operation, cells } = step
-  const { of, wanted, isAgain, isBack, isUnderWay, rules } = step
+  const { of, wanted, isAgain, isBack, isUnderWay, rules, judged } = step
   const own = {
     ...{ id, kind, view, record, place, isUndone, operation, cells },
     ...(wanted === undefined ? {} : { wanted }),
@@ -147,6 +166,7 @@ export const bare = (step: Step): Step => {
     ...(isBack === undefined ? {} : { isBack }),
     ...(isUnderWay === undefined ? {} : { isUnderWay }),
     ...(rules === undefined ? {} : { rules }),
+    ...(judged === undefined ? {} : { judged: unnamed(judged) }),
   }
   return of === undefined ? own : { ...own, of }
 }
@@ -359,15 +379,21 @@ export function changedStep(
     isUnderWay = false,
     cells,
     ...asked
-  }: AddedRecord & { readonly cells: readonly StepCell[]; readonly isUnderWay?: boolean },
+  }: AddedRecord & {
+    readonly cells: readonly StepCell[]
+    readonly isUnderWay?: boolean
+    readonly judged?: Judged
+  },
 ): Steps {
-  const { id, view, record, operation, name } = asked
+  const { id, view, record, operation, name, judged } = asked
+  const wanted = judged === undefined ? 'change' : 'approval'
   const before = steps.all.find((one) => one.id === id)
   const next = before === undefined ? withTyping(steps, view) : steps
   const step: Step = {
     ...{ id, view, record, operation, cells, isUndone: false, place: before?.place ?? next.count },
-    ...(operation === null ? { kind: 'unsure', wanted: 'change' } : { kind: 'cell' }),
+    ...(operation === null ? { kind: 'unsure', wanted } : { kind: 'cell' }),
     ...(isUnderWay ? { isUnderWay } : {}),
+    ...(judged === undefined ? {} : { judged }),
     ...(name === undefined ? {} : { name }),
   }
   return {

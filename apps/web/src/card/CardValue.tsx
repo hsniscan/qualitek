@@ -9,6 +9,7 @@ import { apartColumn } from './card-columns.ts'
 import { linksOf, type LinkedHere } from './card-links.ts'
 import type { CardAt } from './card-reader.ts'
 import { throughView, viewOf, type ValuesOnCard } from './card-value.ts'
+import { DoubtActs } from './DoubtActs.tsx'
 import type { CardKit } from './kit.ts'
 import { WrittenValue } from './WrittenValue.tsx'
 
@@ -125,15 +126,20 @@ export function CardValue(props: CardValueProps): ReactElement {
   const view = viewOf(record, field, kit.context, group)
   const text = cellText(view, kit.context) ?? kit.say('empty')
   const doubt = view.kind === 'value' ? doubtText(record, field.path, kit.context) : null
+  const { hand } = kit
+  const isOpen = hand.open?.path === field.path
   return (
-    <WrittenValue
-      {...{ kit, path: field.path }}
-      text={doubt === null ? text : `${text} (${doubt})`}
-      hasLinks={field.opens !== undefined && view.kind === 'value' && view.misfit === undefined}
-      apart={apartColumn(field)}
-    >
-      <PlainValue {...props} />
-    </WrittenValue>
+    <>
+      <WrittenValue
+        {...{ kit, path: field.path }}
+        text={doubt === null ? text : `${text} (${doubt})`}
+        hasLinks={field.opens !== undefined && view.kind === 'value' && view.misfit === undefined}
+        apart={apartColumn(field)}
+      >
+        <PlainValue {...props} />
+      </WrittenValue>
+      {view.kind !== 'value' || isOpen ? null : <DoubtActs {...{ kit, hand, record, field }} />}
+    </>
   )
 }
 

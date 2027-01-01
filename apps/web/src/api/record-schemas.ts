@@ -8,6 +8,13 @@ const valuesSchema = z.record(z.string(), z.unknown())
 
 export const keyPartSchema = z.union([z.string(), z.object({ other: z.literal(true) })])
 
+const doubtSchema = z.object({
+  path: z.string(),
+  rule: z.string(),
+  /** This person may say that the value is right, and take that back. */
+  mayApprove: z.optional(z.literal(true)),
+})
+
 const recordParts = {
   id: z.string(),
   version: z.number(),
@@ -17,7 +24,9 @@ const recordParts = {
   /** Texts of an import that do not fit their fields, by path: 'day', 'crew[1]'. Such a place is empty in `values`. */
   texts: z.optional(z.record(z.string(), z.string())),
   /** Values that are fine but doubtful (decision 0034 §4c): the id of a rule, or '$ahead' for a day still to come. */
-  doubts: z.optional(z.array(z.object({ path: z.string(), rule: z.string() }))),
+  doubts: z.optional(z.array(doubtSchema)),
+  /** Those somebody has looked at and said to be right: they are not marked any more. */
+  approved: z.optional(z.array(doubtSchema)),
   /** Fields closed on this record only, because records of others are in them too. */
   closed: z.array(z.string()),
   /**

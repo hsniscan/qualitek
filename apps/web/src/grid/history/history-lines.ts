@@ -31,6 +31,8 @@ export type HistoryLine = LineBase &
         readonly went: readonly unknown[]
         readonly come: readonly unknown[]
       }
+    /** Somebody has said that the value is right, though it is doubtful; or has taken that back. */
+    | { readonly kind: 'judged'; readonly isApproved: boolean }
     /** Of a table inside the record. */
     | { readonly kind: 'row'; readonly did: 'row_added' | 'row_removed' | 'row_moved' }
   )
@@ -166,13 +168,19 @@ function linesOf(
   changes: readonly PastChange[],
   fields: ReadonlyMap<string, PastField>,
 ): readonly HistoryLine[] {
-  const own = changes.filter(({ path }) => !path.startsWith('@'))
+  const judged = changes.flatMap(({ path, item, approval, new: now, byEngine }): HistoryLine[] => {
+    if (approval === undefined) return []
+    const field = fields.get(keyOf(path, item)) ?? null
+    const key = `${keyOf(path, item)} ${approval.rule}`
+    return [{ key, field, byEngine, kind: 'judged', isApproved: isThere(now) }]
+  })
+  const own = changes.filter(({ path, approval }) => !path.startsWith('@') && !approval)
   const pieces = own
     .filter(({ text }) => text !== true)
     .flatMap((change) => piecesOf(change, fields))
   const values = grouped(pieces, ({ key }) => key).flatMap(lineOf)
   const texts = own.filter(({ text }) => text === true).map((change) => textLine(change, fields))
-  const lines = withTexts(values, texts)
+  const lines = [...withTexts(values, texts), ...judged]
   return [...lines.filter(({ byEngine }) => !byEngine), ...lines.filter(({ byEngine }) => byEngine)]
 }
 

@@ -12,6 +12,8 @@ export interface RowAct {
   readonly label: string
   /** It cannot be taken for one of the others: at the end, behind a line. */
   readonly isApart?: true
+  /** Why it cannot be done now: it is there, and nothing happens. */
+  readonly off?: string
   readonly run: () => void
 }
 /** Those this person has on the row, as it is known now. One they do not have is not there. */

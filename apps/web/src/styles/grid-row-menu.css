@@ -53,6 +53,17 @@
   outline-offset: -3px;
 }
 
+.row-act[aria-disabled='true'] {
+  color: var(--color-text-2);
+  cursor: default;
+}
+
+.row-act-off {
+  display: block;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-body);
+}
+
 .row-act.is-apart {
   color: var(--color-error);
 }

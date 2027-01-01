@@ -66,6 +66,15 @@ export const UNDO_CODES = [
   'change_unsure',
   'change_unsure_more',
   'not_changed',
+  // Of a doubtful value that was said to be right (approval.ts).
+  'approving',
+  'approval_unsure',
+  'approval_changed',
+  'approval_forbidden',
+  'approval_gone',
+  'approval_busy',
+  'approval_failed',
+  'doubt_gone',
   // Of the rules that were put to the records that stand (rules-step.ts).
   'rules_applying',
   'rules_undoing',
@@ -87,9 +96,10 @@ export const UNDO_CODES = [
 ] as const
 export type UndoCode = (typeof UNDO_CODES)[number]
 
-/** Asked for in a window that was left before the answer. */
+/** Asked for in a window that was left before the answer; of an approval always. */
 export const UNDER_WAY = {
   ...({ deletion: 'deleting', return: 'returning', change: 'changing' } as const),
+  approval: 'approving',
 } as const satisfies Readonly<Record<WindowDid, UndoCode>>
 
 /** Whatever is not known here is a mistake of the program. */

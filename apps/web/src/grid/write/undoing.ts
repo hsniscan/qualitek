@@ -1,6 +1,7 @@
 import type { ApiResult } from '../../api/contract.ts'
 import type { RevertedOperation, Reversal } from '../../api/records-client.ts'
 import { pathOf, textAt } from '../marks/marks.ts'
+import { approvalReverted } from './approval.ts'
 import { plainOf, spotKey, valueAt, type CellSpot } from './cell-spot.ts'
 import { fateOf, type HaltCode } from './fate.ts'
 import { inTables, knownIn, withOwn, withRow } from './known-rows.ts'
@@ -291,6 +292,7 @@ const UNSURE = {
   deletion: 'deletion_unsure',
   return: 'return_unsure',
   change: 'change_unsure',
+  approval: 'approval_unsure',
 } as const satisfies Readonly<Record<WholeKind | WindowDid, UndoCode>>
 
 /** One press, as far as nobody has to be waited for; the same state when it waits. */
@@ -441,11 +443,17 @@ function reverted(
   state: WriteState,
   one: Pending,
   press: Press,
-  { operationId, skipped: all, replayed, record }: RevertedOperation,
+  answer: RevertedOperation,
   { now, turn, end }: Answered,
 ): WriteState {
   const step = state.steps.all.find(({ id }) => id === press.step)
   if (step === undefined) return workedThrough(state, press, () => [])
+  const { judged } = step
+  if (judged !== undefined) {
+    const at = { now, turn, end, over: one.request?.version ?? 0 }
+    return approvalReverted(state, one, { press, step, judged }, answer, at)
+  }
+  const { operationId, skipped: all, replayed, record } = answer
   const row = record == null ? null : rowFrom(record, one.view)
   const skipped = all.filter(({ id }) => id === one.record)
   // After the rights have changed no row is known, until something is typed into it. When the answer was lost, what is

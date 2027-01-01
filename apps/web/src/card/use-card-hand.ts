@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { CardLayout, CardRecord } from '../api/card-schemas.ts'
 import { columnUse, type CellUse } from '../grid/cell-use.ts'
-import type { GridColumn, GridRow } from '../grid/types.ts'
+import type { Doubt, GridColumn, GridRow } from '../grid/types.ts'
 import { NOTHING_TYPED, type EditWay } from '../grid/typing.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { CellOver, EditStart, Hint } from '../grid/writing.ts'
@@ -41,6 +41,10 @@ export interface CardHand {
   /** The focus goes to it. */
   readonly onFocus: (path: string) => void
   readonly onEnd: (way: EditWay | null) => void
+  /** One of its values is right, or to be looked at again. */
+  readonly onJudge: (doubt: Doubt, isApproved: boolean) => void
+  /** Why that cannot be said now; null: it can. */
+  readonly judgeable: 'saving' | 'unsaved' | null
   /** They go elsewhere: what is in the box that is open is written, as with another tab. */
   readonly onLeave: () => void
 }
@@ -182,6 +186,9 @@ export function useCardHand({
     current.current = next
     setEdit(next)
   }
+  const onFocus = useCallback((path: string): void => {
+    setFocus({ path })
+  }, [])
   const onEnd = (way: EditWay | null): void => {
     const path = current.current?.column.path
     const isSheet = current.current?.start.isSheet === true
@@ -234,14 +241,17 @@ export function useCardHand({
         const at = path ?? open?.column.path
         if (at !== undefined) setHint({ path: at, hint: said, place })
       },
-      onFocus: (path) => {
-        setFocus({ path })
+      onFocus,
+      onJudge: (doubt, isApproved) => {
+        cells.judge(over, doubt, isApproved)
       },
+      judgeable: seen.judgeable(row.id),
       open: open === null ? null : { path: open.column.path, start: open.start, row: open.row },
     },
     record: {
       ...{ ...read, version: over.version, values: { ...over.values } },
       ...{ texts: over.texts, doubts: over.doubts && [...over.doubts] },
+      approved: over.approved && [...over.approved],
     },
     held: new Set([...waiting, ...(open === null ? [] : [open.column])].map(({ path }) => path)),
   }

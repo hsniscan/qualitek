@@ -23,9 +23,14 @@ export interface Traffic {
   readonly inFlight: readonly Pending[]
   readonly atOnce: number
   readonly now: number
+  /** Records in which something else is asked of the server: what is typed there goes after that. */
+  readonly busy?: ReadonlySet<string>
 }
 
-export function nextToGo(queue: Queue, { inFlight, atOnce, now }: Traffic): Pending | undefined {
+export function nextToGo(
+  queue: Queue,
+  { inFlight, atOnce, now, busy }: Traffic,
+): Pending | undefined {
   // While a number changes nothing else goes, wherever in the line it stands.
   if (inFlight.some(changesKey)) return undefined
   // The server counts undoings by themselves, one at a time: one that it lets wait holds up no other row.
@@ -42,6 +47,7 @@ export function nextToGo(queue: Queue, { inFlight, atOnce, now }: Traffic): Pend
   const free = upTo.filter(
     (one, at) =>
       !inFlight.some(({ record }) => record === one.record) &&
+      busy?.has(one.record) !== true &&
       one.notBefore <= now &&
       (isRevert(one) ? !isReverting && one.revert?.operation != null : !isFull) &&
       !upTo.slice(0, at).some(({ record }) => record === one.record),

@@ -369,7 +369,7 @@ export async function openWoods(options: WoodsOptions = {}): Promise<Woods> {
   })
   const stores = createWriteStores({
     ...{ clock, person: 'person-1', page: page as never, channel: undefined },
-    client: { ...names, updateRecord, createRecord, revertOperation },
+    client: { ...NAMELESS, ...names, updateRecord, createRecord, revertOperation },
     tab: { ...(options.tab ?? { storage: createStorage(), locks: createLocks() }), newId },
   })
   const viewOf = ({ id, columns }: GridView): WriteView => ({

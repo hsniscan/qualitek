@@ -58,5 +58,6 @@ export const apartColumn = (field: CardField): GridColumn | null =>
 export const asRow = (record: CardRecord): GridRow => ({
   ...{ id: record.id, version: record.version, values: record.values, closed: record.closed },
   ...{ key: record.key ?? '', texts: record.texts, doubts: record.doubts },
+  ...(record.approved === undefined ? {} : { approved: record.approved }),
   ...(record.can === undefined ? {} : { can: record.can }),
 })
