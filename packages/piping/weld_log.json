@@ -3397,6 +3397,7 @@
         "welders[3]",
         "vt_rate",
         "vt_rule",
+        "vt_date",
         "vt_result",
         "inspection_state",
         {

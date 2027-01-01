@@ -237,9 +237,9 @@ describe('the ready packages', () => {
     const imports = told('weld_log_grid', role)
     expect(imports?.entries.map(({ id }) => id) ?? null).toEqual(rights === null ? null : LOG)
     expect(imports && [imports.rights.canCreate, imports.rights.canUpdate]).toEqual(rights)
-    // the table shows what the VT said; a file brings its report and its day as well
+    // the table shows the day of the VT and what it said; a file brings its report as well
     expect(imports?.others.map(({ path }) => path) ?? null).toEqual(
-      rights === null ? null : ['vt_report_no', 'vt_date'],
+      rights === null ? null : ['vt_report_no'],
     )
   })
 

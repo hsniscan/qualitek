@@ -77,8 +77,8 @@ test('what is typed into a cell is there after a reload; what cannot be read is 
     await page.keyboard.press('Tab')
     await expect(cellBox(page)).toBeFocused()
     await expect(cellBox(page)).toHaveAttribute('aria-label', 'WPS')
-    // Over the four welders, and over two that are filled in by themselves.
-    for (let n = 0; n < 5; n += 1) await page.keyboard.press('Tab')
+    // Over the four welders, over two that are filled in by themselves, and over the VT date.
+    for (let n = 0; n < 6; n += 1) await page.keyboard.press('Tab')
     await expect(cellBox(page)).toHaveAttribute('aria-label', 'VT result')
     await page.keyboard.type('rej')
     await page.keyboard.press('Enter')

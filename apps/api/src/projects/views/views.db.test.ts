@@ -113,7 +113,7 @@ describe('a table', () => {
   it('has its columns in the order of the view, whatever the database makes of the keys', async () => {
     const { columns, saved } = await tableOf(place)
     const paths = columns.map(({ path }) => path)
-    expect(paths).toHaveLength(105)
+    expect(paths).toHaveLength(106)
     expect(paths.slice(0, 7)).toEqual([
       ...['company', 'area', 'line', 'iso', 'iso.revision', 'spool', 'weld_no'],
     ])
@@ -188,9 +188,7 @@ describe('a table', () => {
     ])
     expect(theirs.imports?.rights).toEqual({ canCreate: false, canUpdate: true })
     // what a file brings of the VT and the table does not show
-    expect(theirs.imports?.others.map(({ path }) => path).sort()).toEqual([
-      ...['vt_date', 'vt_report_no'],
-    ])
+    expect(theirs.imports?.others.map(({ path }) => path).sort()).toEqual(['vt_report_no'])
     expect((await tableOf(engineer, TABLE, own)).imports?.rights).toEqual({
       ...{ canCreate: true, canUpdate: true },
     })
@@ -199,7 +197,7 @@ describe('a table', () => {
       [`update project set status = 'archived' where id = $1`, [own.projectId]],
     ])
     const kept = await tableOf(inspector, TABLE, own)
-    expect(kept.columns).toHaveLength(105)
+    expect(kept.columns).toHaveLength(106)
     expect(kept.columns.filter((column) => column.write !== undefined)).toEqual([])
     expect(kept).not.toHaveProperty('create')
     expect((await tableOf(sub, TABLE, own)).imports).toBeNull()

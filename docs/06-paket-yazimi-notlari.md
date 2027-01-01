@@ -168,6 +168,7 @@ Sonuç: Paket şemadan ve çapraz denetimlerden hatasız geçiyor. Beş bozma te
       - `piping`, alanlar: toplanan NDT alanları `importable`dır; proje yöneticisi, kalite mühendisi ve kaynak mühendisi yükler. VT tarihi, rapor no ve sonucu `replace_by` taşır: proje yöneticisi, kalite mühendisi, inspector ve kaynak mühendisi (211. karar). Taşeron ile imalat ve saha mühendisi boşu yazar, doluyu değiştiremez.
       - `piping`, yetki: kaynak mühendisi `weld`, `spool`, `isometric` ve `line` açar ve yükler (karar 0025 §3).
       - `piping`, hazır süzgeçler: "Raporu eksik" ve "Yüklenen retler". Üç uyarı kuralı: `check_vt_date`, `check_weld_date`, `check_diameter`.
+    - *`piping` 1.9.1 (1 Ocak 2027, karar 0034 §4c):* weld log tablosunda VT result'ın solunda VT date sütunu durur; tarihi şüpheli kaydın sarı değeri artık tabloda da görünür. Alan, yükleme başlıkları ve yetki değişmez. Kurulu projeler eski sürümle kalır.
 44. **RT kategorisi** (`rt_category`: süreç, kaynakçı üretimi, ceza, tamir). Bekleyen işin dört kategorisini ve "ceza ile üretim kaynakları süreç yüzdesine sayılmaz" kuralını (ND-4, ND-9) bu alan taşıyor. Ceza ve üretim kaynakları için gereken yüzde 100'e çekilir.
 45. **Kişi listeleri.** Punch'ı açan ve sorumlu kişi ile görev atananı, TP-8 ve TS-4'teki ayrıca yönetilen listelere uyması için kullanıcı değil `staff` kaydıdır.
 46. **WPQT adım rolleri.** Spec'teki "Kim" sütununda yalnız "Test eden" ve "Üçüncü taraf" var; bunlar rollere eşlendi:
