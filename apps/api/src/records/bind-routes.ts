@@ -36,10 +36,11 @@ export function bindCheckRoute(
     handler: async ({ records, input, params: { type } }) => {
       const checked = await records.checkBind({ type, ...input })
       if (!checked.ok) return replyRefused(checked)
-      const { candidates, more, describe, seen, total, items } = checked
+      const { candidates, more, describe, seen, total, items, opens } = checked
       return replyOk({
         ...{ candidates, more, ...(describe === undefined ? {} : { describe }) },
-        ...{ seen, total, items, stamp: await records.stamp() },
+        ...{ seen, total, items, ...(opens === undefined ? {} : { opens }) },
+        stamp: await records.stamp(),
       })
     },
   })

@@ -106,10 +106,41 @@ const isLookedUp = (access: Access, writer: Writer, field: RecordField | undefin
   narrowedBy(writer.models, writer.model, field.path) === null &&
   access.reference(field.to) !== null
 
+type KnownLink = Extract<Known, { readonly type: 'link' }>
+
 /** Null: from this field the person opens no record. `writer`: of the record the field is in. */
 export function opensOf(access: Access, writer: Writer, field: Known): Opens | null {
   if (field.type !== 'link' || field.many || saysMore(writer, field)) return null
   if (!writer.model.key.some((part) => part.field === field.path)) return null
+  return openingFrom(access, writer, field, false)
+}
+
+/** `owner`: the field that says whose the new record is, where the person is asked that. */
+export type OpensForText = Opens & { readonly owner?: string }
+
+/**
+ * The same for a text of an upload that is linked on many records at once (decision 0034 §4a): from any link, for the
+ * rows are there already and wait for nothing else. Not of a record that stands on another one: each row may name its
+ * own. Whose it is may be part of its number here, for the window asks it.
+ */
+export function opensForText(access: Access, writer: Writer, field: Known): OpensForText | null {
+  if (field.type !== 'link' || saysMore(writer, field)) return null
+  if (baseOf(writer.models.types.get(field.to)) !== null) return null
+  const opens = openingFrom(access, writer, field, true)
+  if (opens === null) return null
+  const owner = access.compiled.types.get(field.to)?.partyField
+  const isAsked = opens.form.sections.some(({ fields }) =>
+    fields.some(({ path }) => path === owner),
+  )
+  return owner === undefined || !isAsked ? opens : { ...opens, owner }
+}
+
+function openingFrom(
+  access: Access,
+  writer: Writer,
+  field: KnownLink,
+  isForText: boolean,
+): Opens | null {
   const target = writerOf(access, writer.models, field.to)
   const compiled = access.compiled.openings.get(field.to)
   if (target === null || target.create === null || compiled === undefined) return null
@@ -119,8 +150,9 @@ export function opensOf(access: Access, writer: Writer, field: Known): Opens | n
     return null
   // the number is one text; what else is in the name of the record would have to be asked as well
   const [part, ...more] = model.key.slice(base === null ? 0 : 1)
-  if (part === undefined || more.length > 0 || model.fields.get(part.field)?.type !== 'text')
-    return null
+  const isWhole =
+    more.length === 0 || (isForText && more.every((one) => one.field === type.partyField))
+  if (part === undefined || !isWhole || model.fields.get(part.field)?.type !== 'text') return null
   const person: Person = { access, read, create, model }
   const shown = compiled.parts.flatMap((one) => shownPart(person, one))
   const alone = groupsOfOne(shown)
@@ -131,7 +163,8 @@ export function opensOf(access: Access, writer: Writer, field: Known): Opens | n
   const parties = [type.partyField, type.secondField]
   const needed = rest.filter(({ path, rule }) => rule.required && !parties.includes(path))
   const companies = rest.filter(({ path }) => parties.includes(path))
-  const gives = givenBy(access, writer, field.path).map(({ from }) => from)
+  // nothing is given to a row that is there
+  const gives = isForText ? [] : givenBy(access, writer, field.path).map(({ from }) => from)
   const given = rest.filter(
     ({ path, rule }) =>
       gives.includes(path) &&
@@ -148,6 +181,8 @@ export function opensOf(access: Access, writer: Writer, field: Known): Opens | n
   // where the type names no owner, somebody who opens only their own has to name their company as the second one
   const isOwner = type.partyField !== undefined || !create.permits.every(opensOnlyOwn)
   if (!isOwner && preset === undefined) return null
+  // a part of the number nobody is asked for
+  if (!more.every((one) => companies.some(({ path }) => path === one.field))) return null
   return {
     ...{ type: field.to, label, number },
     ...(base === null ? {} : { on: base.field }),

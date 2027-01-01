@@ -115,7 +115,7 @@ const formSchema = formShape as unknown as z.ZodMiniType<FormDefinition>
 const formField = formFieldShape as unknown as z.ZodMiniType<FormField>
 
 /** The record that is opened from a cell its number was typed into (decision 0024, section 10.1). */
-const opensSchema = z.object({
+export const opensSchema = z.object({
   /** The type of the record. */
   type: z.string(),
   /** What one of them is called. */

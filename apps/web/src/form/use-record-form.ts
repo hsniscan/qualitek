@@ -129,13 +129,16 @@ export interface RecordFormOptions {
   readonly save: SaveRecord
   /** Instead of `save`: the window is of a record that is there. */
   readonly changing: Changing | undefined
+  /** What stands in the boxes of a new one to begin with: left as it is, nobody has typed anything. */
+  readonly start?: Draft | undefined
   readonly lock: WindowLock | null
   readonly onClose: (mayBeSaved: boolean) => void
 }
 
 export function useRecordForm(options: RecordFormOptions): RecordForm {
   const { locale, form: given, save, changing, onClose } = options
-  const [entered, setEntered] = useState(NOTHING)
+  const [start] = useState(options.start ?? {})
+  const [entered, setEntered] = useState<Entered>({ ...NOTHING, draft: start })
   const [pending, setPending] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
   const [unsettled, setUnsettled] = useState<Unsettled | null>(null)
@@ -170,7 +173,7 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
   )
   const draft = useMemo(() => ({ ...stands?.entries, ...typed }), [stands, typed])
   const read = useMemo(() => readDraft(form, draft, locale, stands), [form, draft, locale, stands])
-  const isChanged = changing === undefined ? isDirty(typed) : read.changed.size > 0
+  const isChanged = changing === undefined ? isDirty(typed, start) : read.changed.size > 0
   const drawn = useMemo(() => {
     if (lock === null) return form
     // Over a record only what is another value: what was typed and put back is as it was.

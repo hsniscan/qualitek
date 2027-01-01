@@ -23,6 +23,8 @@ export interface BindChoiceProps {
   readonly onChosen: (id: string) => void
   /** One that is none of the candidates: what can be told of it is asked first. False: it is not there. */
   readonly onSearched: (id: string) => Promise<boolean>
+  /** The record is opened with the number of the cells; null: not by this person, or not from this text. */
+  readonly onOpen: (() => void) | null
 }
 
 /** "Hangi kayda?": those the text may mean, and the way to any other. */
@@ -36,7 +38,10 @@ export function BindChoice(props: BindChoiceProps): ReactElement {
   /** They have looked for it: it is where they go on. */
   const [sought, setSought] = useState<string | null>(null)
   const list = useRef<HTMLFieldSetElement>(null)
-  const { candidates, describe, more, total, items } = found
+  const { candidates, describe, more, total, items, opens } = found
+  /** What is there may be meant: then none is opened beside it. That of another company may not be. */
+  const isMissing = more || candidates.every(({ otherParty }) => otherParty)
+  const onOpen = isMissing ? props.onOpen : null
   useEffect(() => {
     if (sought === null) return
     const [first] = list.current?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? []
@@ -62,7 +67,7 @@ export function BindChoice(props: BindChoiceProps): ReactElement {
         <p>{say('most', { n: items.length.toLocaleString(locale) })}</p>
       ) : null}
       {candidates.length === 0 ? (
-        <p role="status">{say('none')}</p>
+        <p role="status">{say(onOpen === null ? 'none' : 'none_open')}</p>
       ) : (
         <fieldset ref={list} className="bind-choices">
           <legend>{say('which')}</legend>
@@ -120,6 +125,13 @@ export function BindChoice(props: BindChoiceProps): ReactElement {
             }}
           >
             {say('other')}
+          </button>
+        </div>
+      )}
+      {onOpen === null ? null : (
+        <div>
+          <button type="button" className="button-secondary" onClick={onOpen}>
+            {say('open_as', { type: labelText(opens?.label ?? {}, locale, '') })}
           </button>
         </div>
       )}

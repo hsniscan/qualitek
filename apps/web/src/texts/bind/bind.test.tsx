@@ -18,6 +18,7 @@ import {
   fail,
   ok,
   setupDom,
+  type,
   type FakeApi,
   type Handler,
 } from '../../test/harness.tsx'
@@ -483,4 +484,221 @@ it('is not offered in a column that is only read', async () => {
   await open({ write: null })
   expect(dialog()).toContain('K-1')
   expect(dialog()).not.toContain('Bağla')
+})
+
+// The record of the number is opened from the window, which then asks anew (8-12c).
+const CREATE = `POST ${under}/records/keeper/create`
+const FIRMS = `POST ${under}/records/keeper/options`
+const formField = (path: string, label: string, rule: object): object => ({
+  ...{ path, label: named(label), rule: { required: false, ...rule } },
+})
+const opensWith = (more: object = {}): object => ({
+  ...{ type: 'keeper', label: named('Bakıcı'), owner: 'firm' },
+  number: formField('keeper_no', 'Bakıcı no', { type: 'text', required: true, max: 40 }),
+  form: {
+    ...{ recordType: 'keeper', recordLabel: named('Bakıcı'), label: named('Bakıcı') },
+    sections: [{ fields: [formField('firm', 'Firma', { type: 'party' })] }],
+    ...{ ranges: [], oneOf: [], sentence: null, lookups: [] },
+  },
+  ...more,
+})
+interface Made {
+  readonly id: string
+  readonly values: Readonly<Record<string, unknown>>
+}
+/** A server on which a keeper can be opened; `asNow`: the candidates once one is. */
+function opener(asNow: (made: Made) => readonly object[], more: object = {}): World {
+  let made: Made | null = null
+  return {
+    routes: {
+      [CHECK]: (body) => {
+        const { target } = body as { readonly target?: string }
+        const own = made === null ? [] : asNow(made)
+        const isAsked = (one: object): boolean => (one as { readonly id: string }).id === target
+        return ok({
+          ...{ more: false, seen: 3, total: 3, items: ITEMS, stamp: 'first', opens: opensWith() },
+          candidates: target === undefined ? own : [keeper(7, { id: made?.id })].filter(isAsked),
+          ...more,
+        })(body)
+      },
+      [FIRMS]: ok({
+        options: [NORTH, SOUTH].map(({ id, name }) => ({ id, label: name })),
+        ...{ hasMore: false, stamp: 'first' },
+      }),
+      [CREATE]: (body) => {
+        made = body as Made
+        return ok({ operationId: 'op-3', record: null, warnings: [], stamp: 'first' }, 201)(body)
+      },
+    },
+  }
+}
+const AS_ONE = ({ id }: Made): readonly object[] => [keeper(1, { id })]
+const OPEN = 'Bakıcı olarak aç'
+const form = (): HTMLElement | null => document.querySelector('.form-dialog')
+const numberBox = (): HTMLInputElement =>
+  form()?.querySelector('input[type="text"]') as HTMLInputElement
+const openForm = async (): Promise<void> => {
+  await click(inDialog(OPEN))
+  await settle()
+  await held()
+}
+const inForm = (name: string): HTMLButtonElement =>
+  [...(form()?.querySelectorAll('button') ?? [])].find(
+    ({ textContent }) => textContent === name,
+  ) as HTMLButtonElement
+const escapeFrom = async (window: Element | null): Promise<void> => {
+  act(() => {
+    window?.dispatchEvent(new Event('cancel', { bubbles: false, cancelable: true }))
+  })
+  await settle()
+}
+
+it('opens the record with the number and the company of the cells, and links only when told to', async () => {
+  const api = await begin(opener(AS_ONE))
+  expect(dialog()).toContain('Kaydı buradan açabilir')
+  await openForm()
+  expect(form()?.querySelector('h2')?.textContent).toBe('Yeni Bakıcı')
+  expect(numberBox().value).toBe('K-1')
+  expect(form()?.textContent).toContain('ayrı ayrı geri alınır')
+  await click(inForm('Aç'))
+  await settle()
+  expect(api.calledWith(CREATE).map(({ body }) => body)).toMatchObject([
+    { values: { keeper_no: 'K-1', firm: NORTH.id }, columns: [] },
+  ])
+  expect(form()).toBeNull()
+  expect(api.calledWith(CHECK)).toHaveLength(2)
+  expect(radios().map(({ checked }) => checked)).toEqual([true])
+  expect(document.activeElement?.textContent).toBe('“K-1” yazan hücreleri bağla')
+  // It is there now: no other one is opened beside it.
+  expect(inDialog(OPEN)).toBeUndefined()
+  await click(go())
+  expect(sent(api)).toEqual([])
+  await held()
+  await click(go())
+  await settle()
+  expect(sent(api)).toHaveLength(1)
+})
+
+it('is not opened by whoever may not', async () => {
+  const api = await begin({ candidates: [] })
+  expect(dialog()).toContain('Kaydı kendi tablosunda açıp')
+  expect(inDialog(OPEN)).toBeUndefined()
+  expect(api.calledWith(CHECK)).toHaveLength(1)
+})
+
+it('is not opened from a text with several numbers', async () => {
+  const text = 'K-1/K-9'
+  await begin({
+    ...opener(AS_ONE),
+    groups: [group({ text })],
+    line: `Keeper, ${text}: hepsini bir kayda bağla, Kuzey`,
+  })
+  expect(dialog()).toContain('Kaydı kendi tablosunda açıp')
+  expect(inDialog(OPEN)).toBeUndefined()
+})
+
+it.each([
+  ['the one that is meant is there', [keeper(1)], false, false],
+  ['there are more than are shown', [keeper(1)], true, true],
+  ['the only one is of another company', [keeper(1, { otherParty: true })], false, true],
+])('can be opened or not when %s', async (_, candidates, more, isOffered) => {
+  await begin({ candidates, check: { more, opens: opensWith() } })
+  expect(dialog().includes(OPEN)).toBe(isOffered)
+})
+
+it('Escape closes the window on top alone, and nothing is asked or lost', async () => {
+  const api = await begin(opener(AS_ONE))
+  await openForm()
+  await escapeFrom(form())
+  // What was filled in for them is nothing they have typed: no question.
+  expect(form()).toBeNull()
+  expect(dialog()).toContain('“K-1” yazan hücreleri bağla')
+  expect(api.calledWith(CREATE)).toEqual([])
+  expect(api.calledWith(CHECK)).toHaveLength(1)
+  await openForm()
+  type(numberBox(), 'K-1A')
+  await escapeFrom(form())
+  expect(form()?.querySelector('dialog')).not.toBeNull()
+})
+
+it('a record opened for another company is warned of, and not chosen (decision 225)', async () => {
+  const theirs = { party: SOUTH, otherParty: true }
+  await begin(opener(({ id }) => [keeper(1, { id, ...theirs })]))
+  await openForm()
+  await click(inForm('Aç'))
+  await settle()
+  expect(radios().map(({ checked }) => checked)).toEqual([false])
+  expect(document.querySelector('.bind-warning')?.textContent).toContain('Güney firmasının')
+})
+
+it('finds the record they have opened with another number', async () => {
+  const api = await begin(opener(() => []))
+  await openForm()
+  type(numberBox(), 'K-7')
+  await click(inForm('Aç'))
+  await settle()
+  const [made] = api.calledWith(CREATE).map(({ body }) => body as Made)
+  expect(made?.values).toMatchObject({ keeper_no: 'K-7' })
+  expect(api.calledWith(CHECK).at(-1)?.body).toMatchObject({ target: made?.id })
+  expect(radios().map(({ checked }) => checked)).toEqual([true])
+})
+
+it('says what it always says of a number that is taken, and nothing of whose it is', async () => {
+  const world = opener(AS_ONE)
+  const taken = fail(409, 'key_taken')
+  await begin({ ...world, routes: { ...world.routes, [CREATE]: taken } })
+  await openForm()
+  await click(inForm('Aç'))
+  await settle()
+  expect(form()?.querySelector('[role="alert"]')?.textContent).not.toBe('')
+  expect(numberBox().value).toBe('K-1')
+})
+
+it('looks again when it is not known whether the record was opened', async () => {
+  const world = opener(AS_ONE)
+  const create = world.routes?.[CREATE]
+  await begin({
+    ...world,
+    routes: {
+      ...world.routes,
+      [CREATE]: async (body) => {
+        await create?.(body)
+        throw new TypeError('Failed to fetch')
+      },
+    },
+  })
+  await openForm()
+  await click(inForm('Aç'))
+  await settle()
+  expect(form()).not.toBeNull()
+  await escapeFrom(form())
+  expect(form()).toBeNull()
+  expect(radios().map(({ checked }) => checked)).toEqual([true])
+})
+
+it('Ctrl+Z goes to the record that was opened last', async () => {
+  await begin(opener(AS_ONE))
+  await openForm()
+  await click(inForm('Aç'))
+  await settle()
+  await click(button('Listeye dön'))
+  await click(button('Tabloya dön'))
+  await settle()
+  await click(button('Geri al'))
+  await settle()
+  expect(document.body.textContent).toContain(
+    'Son yaptığınız, K-1 numaralı kaydı açmaktı (Bakıcı). Geri alırsanız silinir.',
+  )
+})
+
+it('asks nobody for a company they cannot choose, and sends theirs', async () => {
+  const opens = opensWith({ preset: { path: 'firm', value: NORTH.id, locked: true } })
+  const api = await begin(opener(AS_ONE, { opens }))
+  await openForm()
+  expect(form()?.querySelector('.form-fixed')?.textContent).toBe('Firma Kuzey')
+  await click(inForm('Aç'))
+  await settle()
+  expect(api.calledWith(CREATE)).toMatchObject([
+    { body: { values: { keeper_no: 'K-1', firm: NORTH.id } } },
+  ])
 })

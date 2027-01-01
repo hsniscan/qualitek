@@ -23,8 +23,11 @@ export { fieldsOf, keyOf }
 export const isEmptyEntry = (entry: Entry | undefined): boolean =>
   entry === undefined || (typeof entry === 'string' ? entry.trim() === '' : entry.length === 0)
 
-export const isDirty = (draft: Draft): boolean =>
-  Object.values(draft).some((entry) => !isEmptyEntry(entry))
+const isSame = (one: Entry | undefined, other: Entry | undefined): boolean =>
+  isSameEntry(one, other) || (isEmptyEntry(one) && isEmptyEntry(other))
+/** `start`: what stood in the boxes to begin with. */
+export const isDirty = (draft: Draft, start: Draft = {}): boolean =>
+  Object.keys({ ...start, ...draft }).some((key) => !isSame(draft[key], start[key]))
 
 type Read =
   { readonly value: string | number | readonly string[] | null } | { readonly code: string }

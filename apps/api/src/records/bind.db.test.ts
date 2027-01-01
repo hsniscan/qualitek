@@ -110,6 +110,11 @@ it('asks, links part by part as one operation, and is undone (X46)', async () =>
     ...{ more: false, seen: 2, total: 2, stamp: expect.any(String) as string },
   })
   expect(data.candidates).toMatchObject([{ otherParty: false }])
+  // whoever opens no WPS is told of no way to open one, and nothing else is said for it
+  expect(data).toMatchObject({ opens: { type: 'wps', number: { path: 'wps_no' }, owner: 'owner' } })
+  const [, ofSub] = await post(sub, group(), CHECK)
+  expect(ofSub).toMatchObject({ data: { seen: 2 } })
+  expect((ofSub as { readonly data: object }).data).not.toHaveProperty('opens')
   expect(data.items.map(({ id }) => id).sort()).toEqual(welds.map(({ id }) => id).sort())
   const target = { id: data.candidates[0]?.id, version: 1 }
   const asked = { ...frame(engineer), ...group(), target }
