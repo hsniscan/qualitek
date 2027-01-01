@@ -143,10 +143,21 @@ export function signsOf(targets: readonly ImportTarget[]): ReadonlySet<string> {
     )
     return [...(labelsOf(target).some((text) => shared.has(text)) ? target.uppers : []), ...before]
   })
-  // "MT/PT" is either.
-  const each = signs.flatMap((sign) => [sign, ...sign.split('/')]).map(wordsIn)
-  return new Set(each.filter((words) => words.trim() !== ''))
+  return wordsOf(signs)
 }
+/** "MT/PT" is either. */
+const wordsOf = (signs: readonly string[]): ReadonlySet<string> =>
+  new Set(
+    signs
+      .flatMap((sign) => [sign, ...sign.split('/')])
+      .map(wordsIn)
+      .filter((words) => words.trim() !== ''),
+  )
+/** What the group of one column of the table is called. */
+export const signsOfPath =
+  (targets: readonly ImportTarget[]) =>
+  (path: string | null): ReadonlySet<string> =>
+    wordsOf([...(targets.find((target) => target.path === path)?.uppers ?? [])])
 /** The heading, or the one over it, says itself which group it is of. */
 export const isSigned = (
   signs: ReadonlySet<string>,
@@ -159,12 +170,13 @@ export const isSigned = (
  * surely the one it was, and else all of them. What stands between the same two headings as another of its name is
  * asked about every time: two blocks that change places leave the heading as it was, to the byte. For the same reason so
  * is a name of which one or more do not say, themselves or over them, which group they are of (`isSigned`), unless each
- * of them has a heading that does on the same side ("RT Request | Date | UT Request | Date").
+ * of them has on the same side a heading that says the group it went to ("RT Request | Date | UT Request | Date").
  */
 export function repeatsToAsk(
   old: ReadonlyMap<string, readonly SavedColumn[]>,
   now: readonly Identity[],
   signs: ReadonlySet<string>,
+  signsAt: (path: string | null) => ReadonlySet<string>,
 ): ReadonlySet<string> {
   const own = Map.groupBy(now, ({ pair }) => pair)
   const repeated = new Set(
@@ -181,15 +193,18 @@ export function repeatsToAsk(
     )
   }
   if (isExchanged(old, now) || ![...repeated].every(isSure)) return repeated
-  const isSaidBeside = (beside: string | null): boolean =>
-    beside !== null && isSigned(signs, { name: beside, group: '' })
+  // What is beside them is as it was. It has to say the group they went to: "RT Film no" may stand before those of UT.
+  const isSaidBeside = (was: readonly SavedColumn[], side: 'left' | 'right'): boolean =>
+    was.every(({ path, [side]: beside }) =>
+      isSigned(signsAt(path), { name: beside ?? '', group: '' }),
+    )
   const isPlain = (pair: string): boolean => {
-    const all = own.get(pair) ?? []
-    const isSaid =
-      all.every((one) => isSigned(signs, one)) ||
-      all.every(({ left }) => isSaidBeside(left)) ||
-      all.every(({ right }) => isSaidBeside(right))
-    return !isSaid
+    const was = old.get(pair) ?? []
+    return !(
+      own.get(pair)?.every((one) => isSigned(signs, one)) === true ||
+      isSaidBeside(was, 'left') ||
+      isSaidBeside(was, 'right')
+    )
   }
   return new Set([...repeated].filter(isPlain))
 }

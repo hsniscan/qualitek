@@ -753,7 +753,8 @@ export function createImportSession({
     set({ isOpening: true })
     try {
       let all = open
-      if (hasIdle && ahead !== null) {
+      // Once it has rows it is never undone here: a company all of whose rows are written looks idle as well.
+      if (hasIdle && ahead !== null && !hasWritten && state.run === null) {
         const undone = await undoRun({ client, projectId, person, wait }, ahead)
         if (!undone.ok) {
           set({ reason: undone.error.code })
