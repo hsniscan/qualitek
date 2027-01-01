@@ -350,13 +350,19 @@ describe('the party columns', () => {
       // whose the mapping of a file is
       'libs/engine/src/records/import/mapping.ts',
       WRITER,
+      // for whom what waits was asked for: told only where the person is told of that company
+      'libs/engine/src/records/proposals/groups.ts',
       // the side that asks for a value: its own, and never what another one has asked for
       'libs/engine/src/records/proposals/open.ts',
+      // whether what was written since is of the side that asks; nothing of it is told
+      'libs/engine/src/records/proposals/overtaken.ts',
       // for whom a value is asked for, and whose the record is that day
       'libs/engine/src/records/proposals/propose.ts',
       // whose the records of one group are, and what they may be linked to: each only where the person sees the field
       'libs/engine/src/records/proposals/read.ts',
       'libs/engine/src/records/read/bind-check.ts',
+      // for whom a value of the record was asked for: only to tell who asked
+      'libs/engine/src/records/read/record-history.ts',
       // whose the records of a group are: only told, and only to whoever sees the field that says it
       'libs/engine/src/records/read/texts.ts',
       // the party a work was given to, and the row that gives it

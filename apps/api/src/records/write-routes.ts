@@ -28,7 +28,7 @@ import {
 import type { RawParams } from '../projects/route-params.ts'
 import { bindRoute } from './bind-routes.ts'
 import { fillApplyRoute, logMisfits } from './fill-routes.ts'
-import { withdrawRoute } from './proposal-routes.ts'
+import { decideRoutes, withdrawRoute } from './proposal-routes.ts'
 import { withSets } from './row-can.ts'
 import { samePerson } from './same-person.ts'
 import { logUnseen } from './unseen.ts'
@@ -307,6 +307,7 @@ export function recordWriteRoutes(
   const [writes, batches] = [createAtOnce(WRITES_AT_ONCE), createAtOnce(BATCHES_AT_ONCE)]
   fillApplyRoute(app, scoped, { logger, atOnce: batches, inAll: allBatches })
   withdrawRoute(app, deps, writes)
+  decideRoutes(app, deps, { logger, atOnce: batches, inAll: allBatches })
   bindRoute(app, deps, { logger, atOnce: batches, inAll: allBatches })
 
   projectRoute<RecordWriteFunctions, WriteInput, undefined, OneType, 'create'>(app, deps, {

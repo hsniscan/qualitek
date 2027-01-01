@@ -3,6 +3,9 @@ import type { JsonValue } from '@qualitek/definition'
 import type { Named, ToldValue } from '../../access/told.ts'
 import type { RecordReader } from '../read/load.ts'
 
+/** How `source_ref` of the operation of a yes begins (decide.ts), and of no other one. */
+export const YESES = 'proposals:'
+
 export const PROPOSAL_STATUSES = ['open', 'accepted', 'rejected', 'withdrawn'] as const
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number]
 
@@ -20,6 +23,10 @@ export interface ProposalsAsked {
   readonly runId?: string | undefined
   /** For the marks of a page of records. */
   readonly recordIds?: readonly string[] | undefined
+  /** As the columns of an upload name it; one that is not there, or not seen, gives nothing. */
+  readonly path?: string | undefined
+  /** A proposal: only those of its company and its upload (ProposalGroup.like). */
+  readonly like?: string | undefined
   /** The last one that was given. */
   readonly after?: string | undefined
 }
@@ -42,6 +49,13 @@ export interface ToldProposal {
   readonly isChanged: boolean
   /** The definition of today reads `value` as none: it cannot be accepted, and is no wish to empty the place. */
   readonly isUnreadable: boolean
+  /**
+   * Open, and the place or one that is decided together with it was written since, by something else than the yes to
+   * what the same side asked for (decision 238): it may be accepted still. Of fields the person sees.
+   */
+  readonly isOvertaken: boolean
+  /** Accepted, and the write of it was undone since; it does not wait again. */
+  readonly isUndone: boolean
   readonly askedAt: Date
   readonly askedBy: ToldValue | null
   /** The company it was asked for; null: none, or the person is not told of it. */
@@ -63,6 +77,22 @@ export interface ProposalPage {
   /** By the number of their record, those of one record together. */
   readonly proposals: readonly ToldProposal[]
   readonly hasMore: boolean
+}
+
+/** What waits for the yes or no of the person, of one company and one upload. */
+export interface ProposalGroup {
+  /** One of them: `ProposalsAsked.like` gives the others. */
+  readonly like: string
+  /** As `ToldProposal.party` and `ToldProposal.upload`. */
+  readonly party: Named | null
+  readonly upload: { readonly runId: string; readonly fileName: string | null } | null
+  readonly values: number
+  readonly records: number
+  /** The places they are for. */
+  readonly paths: readonly string[]
+  /** When the first and the last of them were asked for. */
+  readonly from: Date
+  readonly until: Date
 }
 
 export interface ProposalCounts {
