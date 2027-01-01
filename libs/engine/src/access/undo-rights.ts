@@ -5,6 +5,9 @@
  */
 import { sql } from '@qualitek/db/query'
 import type { CompiledRecords } from '../records/model/types.ts'
+import { approvalPath } from '../records/model/change-path.ts'
+import { mayApproveSome } from './approve.ts'
+import type { Doubts } from './change-filter.ts'
 import { ruledUndo } from './fill-rights.ts'
 import type { RuledUndo } from './fill-rights.ts'
 import { ASSIGNED, CREATED, DELETED } from './marks-of-change.ts'
@@ -15,8 +18,12 @@ import type { Access } from './types.ts'
 export interface UndoAsker {
   readonly access: Access
   readonly userId: string
-  /** The record types as they are written; without them nothing says of a value that only a rule writes it. */
-  readonly models?: Pick<CompiledRecords, 'types' | 'fills'>
+  /**
+   * `doubts`: without them nobody is told of an approval, nor finds it again to undo it. `types` and `fills`: without
+   * them nothing says of a value that only a rule writes it.
+   */
+  readonly models: Pick<CompiledRecords, 'doubts'> &
+    Partial<Pick<CompiledRecords, 'types' | 'fills'>>
 }
 
 /** So many changes of an operation are looked at: one operation as a rule does one thing with many records. */
@@ -27,7 +34,7 @@ const keysOf = (type: string, paths: Iterable<string>): readonly string[] =>
   [...paths].map((path) => `${type} ${path}`)
 
 /** The kinds of change the person can undo on no record; `own`: in an operation of their own. */
-export function shutKeys(access: Access, own: boolean): readonly string[] {
+export function shutKeys(access: Access, doubts: Doubts, own: boolean): readonly string[] {
   return [...access.compiled.types].flatMap(([type, { allPaths, fields }]) => {
     // what only the engine writes by now does not go back, and nobody needs a right to it
     const engine = new Set(
@@ -48,6 +55,9 @@ export function shutKeys(access: Access, own: boolean): readonly string[] {
     const opens = own && access.record(type, 'create') !== null
     return keysOf(type, [
       ...[...allPaths].filter((path) => !writable.has(path) && !engine.has(path)),
+      ...(doubts.get(type) ?? [])
+        .filter((doubt) => !mayApproveSome(access, type, doubt))
+        .map(({ key }) => approvalPath(key)),
       ...(deletes ? [] : [DELETED]),
       ...(deletes || opens ? [] : [CREATED]),
       ...(access.record(type, 'assign') === null ? [ASSIGNED] : []),
@@ -66,9 +76,11 @@ export function closedToUndo(
   at: InProject,
 ): Condition {
   const o = sql.id(operation)
-  const ruled = models === undefined ? null : ruledUndo(access, models)
+  const { types, fills, doubts } = models
+  const ruled =
+    types === undefined || fills === undefined ? null : ruledUndo(access, { types, fills })
   const shut = (own: boolean): Condition =>
-    sql<boolean>`(c.record_type || ' ' || c.path) = any(${[...shutKeys(access, own)]}::text[])`
+    sql<boolean>`(c.record_type || ' ' || c.path) = any(${[...shutKeys(access, doubts, own)]}::text[])`
   // the history of a record begins with its opening, so one row says it; by the operation all of its changes were read
   const opened = sql<boolean>`(
     select m.operation_id from record_change m

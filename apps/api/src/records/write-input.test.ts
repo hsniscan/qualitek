@@ -2,6 +2,7 @@
 // stands in it never repeated.
 import { describe, expect, it } from 'vitest'
 import {
+  validateApprove,
   validateBatch,
   validateCreate,
   validateDelete,
@@ -59,6 +60,10 @@ describe('a record that is there, named by the address', () => {
     expect(read(validateUpdate({ ...FRAME, version: 4, changes }))).toEqual({
       ...{ ...frame, of: { op: 'update', id: C, version: 4, changes } },
     })
+    const approves = { rule: '$ahead', path: 'left.seen', approved: false }
+    expect(read(validateApprove({ ...FRAME, version: 4, ...approves }))).toEqual({
+      ...{ ...frame, of: { op: 'update', id: C, version: 4, changes: {}, approves } },
+    })
     expect(read(validateDelete({ ...FRAME, version: 4 }))).toEqual({
       ...{ ...frame, of: { op: 'delete', id: C, version: 4 } },
     })
@@ -75,6 +80,11 @@ describe('a record that is there, named by the address', () => {
     ),
     // the record is the one of the address
     [validateUpdate, { version: 1, changes: {}, id: C }, ['?']],
+    [validateApprove, {}, ['version', 'rule', 'path', 'approved']],
+    [validateApprove, { version: 1, rule: '', path: 'x', approved: 1 }, ['rule', 'approved']],
+    // the value is never taken from the request, and an approval from no other one
+    [validateApprove, { version: 1, rule: 'a', path: 'b', approved: true, value: 1 }, ['?']],
+    [validateUpdate, { version: 1, changes: {}, approves: {} }, ['?']],
     [validateDelete, {}, ['version']],
     [validateDelete, { version: 1, changes: {} }, ['?']],
     [validateRestore, { version: 1 }, ['?']],

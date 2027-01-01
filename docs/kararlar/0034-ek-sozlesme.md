@@ -347,6 +347,16 @@ export function textToKeep(raw: string): string | null
 - **Geçmiş:** metnin değişikliği cevapta `text: true`, yerli bağda ayrıca `position` taşır.
 - "Bugün" projenin saat dilimindedir. Saat dilimi tanınmıyorsa süzgeç `time_zone_unknown` verir, okuma kartta olduğu gibi UTC gününü alır.
 
+### Şüpheli değerin onayı (8-11c)
+
+- **Saklanan:** `data.$ok = { "<anahtar>": { "$when": "<özet>", "<yol>": <ham değer ya da null>, ... } }`. Anahtar kuralın kimliği, gelecekteki günde `$ahead.<yol>` (grupta `$ahead.<eleman>.<alan>`). Özet koşulun 64 bitlik FNV-1a değeridir, gelecekteki günde sabit `ahead`; hesabı değişirse bütün onaylar düşer (`model/approvals.ts`).
+- **Geçmiş:** `path` `@ok.<anahtar>`, `item` ve `link_id` boş, değerler kopya ya da boş (göç 0048, 0049).
+- **İstek:** `POST /projects/:projectId/records/:type/:id/doubt`, `{ requestId, person, version, rule, path, approved, columns? }`. `rule` ve `path` kaydın `doubts` (kaldırırken `approved`) öğesindekilerdir. Değer gönderilmez, sunucu kilit altındaki kayıttan kopyalar.
+- **Cevap:** `/update` ile aynı: `{ operationId, record, warnings }`; yeni sürüm `record.version`. Zaten onaylıysa ya da onay yoksa `operationId: null`. Yinelenen istekte `replayed: true`.
+- **Ret:** `version_conflict` (409, `record` ile), `doubt_gone` (409: artık şüpheli değil, ya da kişi kuralı görmüyor), `forbidden` (403), `not_found` (404), `record_deleted` (409). Sıra: sürüm, görünürlük, yetki, koşul.
+- **Okuma:** kayıtta `doubts` ve `approved`: `{ path, rule, mayApprove?: true }[]`, boşsa hiç yazılmaz. `mayApprove` ipucudur.
+- **Kayıt geçmişi:** değişiklik `{ path, item?, approval: { rule, message }, old, new, byEngine }`; `path` işaretin durduğu alan, `old` ve `new` `true` ya da `null`. `new: true` onaylandı, `null` onay kaldırıldı. `$ahead` için `message` boştur.
+
 ## 7. Dosyanın sahibi
 
 Aynı dalgada iki parça aynı dosyaya yazmaz. Yollar `libs/engine/src/` altındadır, başka türlü yazmıyorsa. Testler kaynağın sahibinindir; ortak test dosyaları "yalnız kendi satırı" kuralındadır.

@@ -1,13 +1,16 @@
 /** Each record of a request by itself (decision 0019 §4 step 6): may it be written, and does the request say it right. */
 import type { JsonObject } from '@qualitek/definition'
+import { mayApprove, seesDoubt } from '../../access/approve.ts'
 import { checkCreate } from '../../access/create.ts'
 import type { CreateCheck } from '../../access/create.ts'
 import { notReplaced } from '../../access/replace.ts'
-import { checkRecordAction, checkUpdate } from '../../access/write.ts'
+import { checkRecordAction, checkUpdate, writablePaths } from '../../access/write.ts'
 import type { WriteCheck } from '../../access/write.ts'
+import { copyOf, isApproved, withOk } from '../model/approvals.ts'
 import { checkWrite } from '../model/check.ts'
 import type { RecordNow } from '../model/check.ts'
 import type { Clock } from '../model/clock.ts'
+import { isDoubtful } from '../model/doubts.ts'
 import type { LinkNow, VisibleLinks } from '../model/links.ts'
 import type { OpenWrite } from '../model/settle.ts'
 import type { AllRows } from '../model/tables.ts'
@@ -17,7 +20,14 @@ import { planLinks } from './link-plan.ts'
 import { refusedValues, RowRefused } from './refused.ts'
 import type { RowCode } from './refused.ts'
 import { ownValue } from './settled-row.ts'
-import type { ChangedRow, DeletedRow, NewRow, RequestRow, RestoredRow } from './settled-row.ts'
+import type {
+  Approval,
+  ChangedRow,
+  DeletedRow,
+  NewRow,
+  RequestRow,
+  RestoredRow,
+} from './settled-row.ts'
 import type { Standing } from './standing.ts'
 import { planTables } from './table-plan.ts'
 import type { RecordWriter } from './writer.ts'
@@ -39,6 +49,8 @@ export interface OpenChange {
   readonly now: Standing
   readonly row: ChangedRow
   readonly rights: Extract<WriteCheck, { readonly ok: true }>
+  /** `data` with what is approved, or no longer; only of a request that says so. */
+  readonly judged?: JsonObject
 }
 
 /** Deleted, or brought back. */
@@ -131,16 +143,40 @@ function replacedBy(open: OpenWrite, { links, rows }: Standing): readonly string
   ]
 }
 
+/**
+ * `data` as the approval leaves it (decision 0034 §4c). In this order, so that whoever does not see the doubt is told
+ * the same whether the value is approved or not.
+ */
+function judgedBy(
+  { access, models }: RecordWriter,
+  { id, type, approves: { rule, path, approved } }: ChangedRow & { readonly approves: Approval },
+  { data, view: { shows }, targets: { update } }: Standing,
+  clock: Clock,
+): JsonObject | RowRefused {
+  const doubt = (models.doubts.get(type) ?? []).find(
+    (one) => one.rule === rule && one.paths.includes(path),
+  )
+  if (doubt === undefined || !seesDoubt(doubt, shows)) return no(id, 'doubt_gone')
+  const writable = update === null ? [] : writablePaths(access, type, update)
+  if (!mayApprove(access, type, doubt, { shows, writable })) return no(id, 'forbidden')
+  if (!isDoubtful(doubt, { data, clock })) return no(id, 'doubt_gone')
+  if (isApproved(data, doubt) === approved) return data
+  return withOk(data, doubt.key, approved ? copyOf(data, doubt) : null)
+}
+
 export function openChange(
-  { access }: RecordWriter,
+  writer: RecordWriter,
   model: RecordModel,
   row: ChangedRow,
   { now, clock }: { readonly now: Standing | undefined; readonly clock: Clock },
 ): OpenChange | RowRefused {
-  const { id, type, version, changes, texts, loads = false } = row
+  const { access } = writer
+  const { id, type, version, changes, texts, loads = false, approves } = row
   if (now === undefined) return no(id, 'not_found')
   if (now.inBin) return no(id, 'record_deleted')
   if (now.version !== version) return no(id, 'version_conflict')
+  const judged = approves && judgedBy(writer, { ...row, approves }, now, clock)
+  if (judged instanceof RowRefused) return judged
   const sees = now.view.shows
   const checked = checkWrite({
     ...{ model, id, raw: changes, texts, loads, sees, clock },
@@ -153,7 +189,7 @@ export function openChange(
   if (!rights.ok) return new RowRefused(id, rights)
   const stays = notReplaced(access, type, replacedBy(open, now))
   if (stays !== null) return new RowRefused(id, stays)
-  return { op: 'update', id, model, open, now, row, rights }
+  return { op: 'update', id, model, open, now, row, rights, ...(judged && { judged }) }
 }
 
 export function openAction(

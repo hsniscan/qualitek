@@ -208,7 +208,15 @@ Yazılır, hücrede sarı işaret durur ve "Kontrol edin" listesine girer (203. 
 - `happened: true` olan tarih bugünden sonraysa. Bugün yalnız yazarken uyarır, artık okurken de işaretlenir.
 - `rules` içindeki `check` kuralı: `on` yalnız `create` ve `update` taşır, `else` `"warn"`dır, koşulu **aynı kaydın olağan alanları** ile sabitlerdir. Paket üç kural ekler: VT tarihi weld date'ten önce olamaz; weld date fit-up date'ten önce olamaz; çap 0 ile 60 inch arasındadır. `when` alanların dolu olmasını ister, boş alan şüphe değildir. Sözü kuralın `message` etiketidir.
 
-İşaret **saklanmaz, okurken hesaplanır** (kural 10): değer düzelince kendiliğinden kalkar, elle girilen değerde de görünür. Liste ile süzgeç aynı koşulun SQL halidir; `condition-sql.ts` bugün yalnız sabitle karşılaştırır, aynı kaydın alanıyla ve bugünle karşılaştırma eklenir. İşaret, koşulun sorduğu **bütün** alanları o satırda gören kişiye çizilir. "Doğru, işareti kaldır" (taslak 9) onayı saklamayı gerektirir: neyin saklandığı (kayıt, kural ve onaylanan değerler; değer değişince işaret döner) 8-11'in tasarımında yazılır ve göçü o parçadadır. Hiçbir yazmayı durdurmaz; `block` kurallarını çalıştırmak bu işte yoktur. Kurulu projede yalnız gelecekteki tarih işaretlenir. VT tarihinin işareti tabloda da görünsün diye `piping` 1.9.1 weld log'a VT date sütununu ekler (1 Ocak 2027).
+İşaret **saklanmaz, okurken hesaplanır** (kural 10): değer düzelince kendiliğinden kalkar, elle girilen değerde de görünür. Liste ile süzgeç aynı koşulun SQL halidir; `condition-sql.ts` bugün yalnız sabitle karşılaştırır, aynı kaydın alanıyla ve bugünle karşılaştırma eklenir. İşaret, koşulun sorduğu **bütün** alanları o satırda gören kişiye çizilir. Hiçbir yazmayı durdurmaz; `block` kurallarını çalıştırmak bu işte yoktur. Kurulu projede yalnız gelecekteki tarih işaretlenir. VT tarihinin işareti tabloda da görünsün diye `piping` 1.9.1 weld log'a VT date sütununu ekler (1 Ocak 2027).
+
+**"Doğru, işareti kaldır" (8-11c).** Onay saklanır: kaydın `data.$ok` anahtarında, kural başına bir tane, kuralın okuduğu bütün değerlerin kopyası ve koşulunun özetiyle (biçim sözleşme §6).
+
+- Bugünkü değerler ve kural kopyayla aynıysa işaret çizilmez. Değer değişince işaret döner, eski değer gelince yine kalkar; kuralın koşulu ya da sınırı değişince de döner. Kuralın adı ya da sözü değişince onay durur.
+- Onaylayan, sarı duran değeri değiştirebilendir (`replace_by` dahil); karşılaştırılan öteki değeri görmesi yeter. Onayı kaldıran ve geri alan da aynı haktan geçer. Kuralın bir alanını görmeyene ne işaret ne onay söylenir, isteği de ikisinde aynı cevabı alır.
+- Onay herkesin işaretini kaldırır: kişinin değil, kaydındır. Geçmişte durur ve geri alınır.
+- Onay, kayıtta yapılmış iş sayılmaz: yükleme ya da kaydın elle açılması geri alınınca onaylı kayıt da gider, sayısı önceden söylenmez. Başka bir değer de yazılmışsa kayıt kalır.
+- Hiçbir kuralı çalıştırmaz. Onay tek tektir; toplu onay yoktur. Kural başına yalnız son onay hatırlanır.
 
 ### 5. Toplanan alanın yüklenmiş değeri
 

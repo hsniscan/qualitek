@@ -27,6 +27,8 @@ export const places = ({
   assignmentId,
 }: Ids): readonly (readonly [ChangePlace, ChangeColumns])[] => [
   [{ at: 'field', field: 'mark_no' }, columns('mark_no')],
+  [{ at: 'ok', key: 'in_turn' }, columns('@ok.in_turn')],
+  [{ at: 'ok', key: '$ahead.k1.share' }, columns('@ok.$ahead.k1.share')],
   [{ at: 'group', field: 'tests', groupItem: 'k1', part: 'share' }, columns('tests.share', 'k1')],
   [{ at: 'link', field: 'crew', linkId }, columns('crew', null, linkId)],
   [{ at: 'linkPart', field: 'crew', linkId, part: 'share' }, columns('crew.share', null, linkId)],

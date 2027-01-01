@@ -19,6 +19,7 @@ import { nameByHand, toldByHand, toldOf } from './told-by-hand.ts'
 import type { HandPerson, ToldOperation } from './told-by-hand.ts'
 import { openTestDatabase } from './world.ts'
 import type { TestDatabase, World } from './world.ts'
+import { NO_DOUBTS } from '../support.ts'
 
 /** Three find every wrong form tried so far; more of them, for a longer look by hand: OPERATION_WORLDS=20. */
 const WORLDS = Number(process.env['OPERATION_WORLDS'] ?? 3)
@@ -121,6 +122,7 @@ describe('what is told is what was worked out by hand', () => {
         }
         const { accountOwner } = person
         const viewer = {
+          models: NO_DOUBTS,
           access: access(roles, { partyId: small.us, accountOwner, isMember: roles.length > 0 }),
           ...{ userId: me, people: person.seesPeople ? ('manager' as const) : null },
         }

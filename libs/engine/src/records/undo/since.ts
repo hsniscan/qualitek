@@ -7,7 +7,7 @@ import type { JsonValue } from '@qualitek/definition'
 import { sql } from '@qualitek/db/query'
 import type { RawBuilder, ScopedDb } from '@qualitek/db/query'
 import { both, inProject, isLive } from '../../access/sql-parts.ts'
-import { readChange, writeChange } from '../model/change-path.ts'
+import { APPROVALS, readChange, writeChange } from '../model/change-path.ts'
 import type { Linkers } from '../write/rules.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import { placeName } from './changes.ts'
@@ -25,6 +25,13 @@ interface Asked {
   readonly undone: readonly string[]
   readonly records: readonly Undone[]
 }
+
+/**
+ * That somebody has said of a value that it is right is no work on the record (decision 0034 §4c): it goes with it, and
+ * is counted by nobody who asks what was done since.
+ */
+export const isWork = (alias: string): RawBuilder<boolean> =>
+  sql<boolean>`${sql.ref(`${alias}.path`)} not like ${APPROVALS}`
 
 const idsOf = (records: readonly Undone[]): readonly string[] => records.map(({ id }) => id)
 
@@ -76,7 +83,7 @@ export async function leftByUndone(
     select c.record_id as record, c.path, c.item, c.link_id as "linkId", max(c.seq)::text as seq
       from record_change c
      where c.record_id = any (${ids}::uuid[]) and ${inProject('c', at)}
-       and c.operation_id = any (${undone}::uuid[]) and c.seq > ${after}::int8
+       and c.operation_id = any (${undone}::uuid[]) and c.seq > ${after}::int8 and ${isWork('c')}
      group by c.record_id, c.path, c.item, c.link_id
     having (array_agg(c.old_value order by c.seq))[1]
            is distinct from (array_agg(c.new_value order by c.seq desc))[1]`.execute(tx)
@@ -106,7 +113,7 @@ export async function changedSince(
   const { rows } = await sql<{ record: string; operation: string; seq: string }>`
     select c.record_id as record, c.operation_id as operation, max(c.seq)::text as seq from record_change c
      where c.record_id = any (${idsOf(records)}::uuid[]) and ${inProject('c', at)}
-       and c.operation_id <> all (${own}::uuid[]) and c.seq > ${first}::int8
+       and c.operation_id <> all (${own}::uuid[]) and c.seq > ${first}::int8 and ${isWork('c')}
      group by c.record_id, c.operation_id`.execute(tx)
   const later = rows.filter(({ record, seq }) => Number(seq) > (since.get(record) ?? 0))
   if (later.length === 0) return NOBODY

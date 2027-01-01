@@ -3,10 +3,13 @@
 import { randomUUID } from 'node:crypto'
 import type { JsonObject } from '@qualitek/definition'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { AHEAD } from '../../src/index.ts'
 import type { ImportRow } from '../../src/index.ts'
-import { brokenAfter, fresh, next, openImportDatabase, uploadsOf } from './import-world.ts'
+import { f } from '../records/made-up.ts'
+import { change } from '../support.ts'
+import { brokenAfter, fresh, IMPORT_DEFINITION, next, uploadsOf } from './import-world.ts'
 import { random } from './random-world.ts'
-import { opening } from './write-world.ts'
+import { opening, openWriteDatabase, writtenOf } from './write-world.ts'
 import type { WriteDatabase } from './write-world.ts'
 
 /** More of them, for a longer look by hand: IMPORT_WORLDS=100. */
@@ -45,7 +48,10 @@ interface Upload {
 
 let db: WriteDatabase
 beforeAll(async () => {
-  db = await openImportDatabase()
+  const done = f('date', { happened: true })
+  db = await openWriteDatabase(
+    change(IMPORT_DEFINITION, { at: ['record_types', 'crate', 'fields', 'packed'], set: done }),
+  )
 })
 afterAll(() => db.close())
 
@@ -60,7 +66,7 @@ describe('what an upload takes back is what the model says', () => {
     const below = (n: number): number => Math.floor(roll() * n)
     const pick = <T>(all: readonly T[]): T => all[below(all.length)] as T
     const at = await db.project()
-    const boss = await db.person(at, ['loader'])
+    const [boss, other] = [await db.person(at, ['loader']), await db.person(at, ['loader'])]
     const up = uploadsOf(db, at)
     const crates: Crate[] = []
     const uploads = new Map<string, Upload>()
@@ -89,7 +95,7 @@ describe('what an upload takes back is what the model says', () => {
       }
       const given = Object.fromEntries(Object.entries(cells).filter(([, value]) => value !== null))
       const write = { crate, old: null, now: { ...cells }, from: 1 }
-      return { crate, write, row: fresh(no, sent(given), crate.id) }
+      return { crate, write, row: fresh(no, { ...sent(given), packed: '2199-01-01' }, crate.id) }
     }
     /** Null when it would change nothing. */
     const edit = (crate: Crate, by: string | null): { now: Write['now']; write: Write } | null => {
@@ -257,6 +263,20 @@ describe('what an upload takes back is what the model says', () => {
       expect(sorted(now), said).toEqual(sorted(wanted))
     }
 
+    /** Somebody else, or the one who uploads, says that a day is right: nobody's work, whatever is undone afterwards. */
+    const beside = random(seed + 1)
+    const approve = async (): Promise<void> => {
+      const crate = there()[Math.floor(beside() * there().length)]
+      if (crate === undefined) return
+      const { id, version } = crate
+      const approves = { rule: AHEAD, path: 'packed', approved: beside() < 0.7 }
+      const row = { op: 'update', type: 'crate', id, version, changes: {}, approves } as const
+      const wrote = writtenOf(await db.write(at, beside() < 0.5 ? boss : other, opening([row])))
+      expect(wrote.refused).toEqual([])
+      crate.version += wrote.written.length
+      count('approved', wrote.written.length)
+    }
+
     for (let step = 0; step < STEPS; step += 1) {
       const standing = [...uploads.values()].filter(({ isUndone }) => !isUndone)
       const what = roll()
@@ -264,13 +284,14 @@ describe('what an upload takes back is what the model says', () => {
       else if (what < 0.55) await byHand()
       // mostly the last one, as people do it
       else await undo(roll() < 0.5 ? (standing.at(-1) ?? pick(standing)) : pick(standing))
+      if (beside() < 0.3) await approve()
       await isAsWorkedOut(`step ${String(step)}`)
     }
     expect(await brokenAfter(db, at)).toEqual([])
   })
 
   it('and the worlds had all of it', () => {
-    const all = ['gone', 'taken back', 'told to stay', 'held by a link']
+    const all = ['gone', 'taken back', 'told to stay', 'held by a link', 'approved']
     for (const what of [...all, 'only a value left by one that is undone'])
       expect(seen.get(what) ?? 0, what).toBeGreaterThan(0)
   })

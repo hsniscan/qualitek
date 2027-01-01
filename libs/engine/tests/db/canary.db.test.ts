@@ -23,6 +23,7 @@ import { random, randomWorld } from './random-world.ts'
 import { askList, readRecords } from './reader.ts'
 import { openTestDatabase } from './world.ts'
 import type { TestDatabase, TestRecord, World } from './world.ts'
+import { NO_DOUBTS } from '../support.ts'
 
 let db: TestDatabase
 beforeAll(async () => {
@@ -148,7 +149,7 @@ async function everything(world: World, who: Access): Promise<string> {
     const all: unknown[] = [
       await listOperations(
         tx,
-        { access: who, people: null, userId: world.userId },
+        { access: who, people: null, models: NO_DOUBTS, userId: world.userId },
         { limit: 100 },
         world,
       ),

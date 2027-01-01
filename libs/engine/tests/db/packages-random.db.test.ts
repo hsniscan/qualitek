@@ -15,7 +15,7 @@ import {
   writeChange,
 } from '../../src/index.ts'
 import type { Access, ChangePlace, LinkCell } from '../../src/index.ts'
-import { person } from '../support.ts'
+import { NO_DOUBTS, person } from '../support.ts'
 import type { SmallWorld } from './by-hand.ts'
 import { addHistory } from './history.ts'
 import type { HistoryOperation } from './history.ts'
@@ -367,7 +367,7 @@ async function operationsOf(at: Case, totals: Record<string, number>): Promise<v
   })
   await addHistory(db.owner, world, [], operations)
   const expected = made.flatMap(({ told }, n) => (rules.tells(roles, told) ? [n] : [])).reverse()
-  const viewer = { access: who, people: null, userId: randomUUID() }
+  const viewer = { access: who, people: null, models: NO_DOUBTS, userId: randomUUID() }
   for (const limits of [
     LIMITS,
     { ...LIMITS, changes: 0 },

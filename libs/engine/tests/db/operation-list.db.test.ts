@@ -9,7 +9,7 @@ import { effectiveAccess, listOperations, rowFilter } from '../../src/index.ts'
 import type { Access, ListedOperation, OperationPage, PeopleLevel } from '../../src/index.ts'
 import { access, COMPILED } from './definition.ts'
 import { LIMITS } from '../../src/access/operation-list.ts'
-import { person } from '../support.ts'
+import { NO_DOUBTS, person } from '../support.ts'
 import { addOperations as writeOperations } from './operations.ts'
 import type { TestOperation } from './operations.ts'
 import { openTestDatabase, record, rowsOf } from './world.ts'
@@ -56,7 +56,12 @@ const list = (
   page: OperationPage = { limit: 50 },
 ): Promise<readonly ListedOperation[]> =>
   db.inScope(world, (tx) =>
-    listOperations(tx, { access: who, people, userId: world.userId }, page, world),
+    listOperations(
+      tx,
+      { access: who, people, models: NO_DOUBTS, userId: world.userId },
+      page,
+      world,
+    ),
   )
 const ids = (all: readonly { id: string }[]): string[] => all.map(({ id }) => id)
 
@@ -233,7 +238,11 @@ describe('who sees which operation', () => {
         people: 'owner',
         userId: world.userId,
       } as const
-      const viewer = { ...who, access: { ...who.access, definition: 'view' as const } }
+      const viewer = {
+        ...who,
+        models: NO_DOUBTS,
+        access: { ...who.access, definition: 'view' as const },
+      }
       const ask = (tx: ScopedDb): Promise<readonly ListedOperation[]> =>
         listOperations(tx, viewer, { limit: 50 }, world)
       const seen = await db.inScope(world, ask)
@@ -258,7 +267,12 @@ describe('a page that cannot be asked', () => {
     ...['', 'abc', `${idAt(1)} `, `{${idAt(1)}}`].map((before) => ({ limit: 5, before })),
   ])('%j is refused before the database is asked', async (page) => {
     const nobody = undefined as unknown as ScopedDb
-    const viewer = { access: access(['near']), people: null, userId: randomUUID() }
+    const viewer = {
+      access: access(['near']),
+      people: null,
+      models: NO_DOUBTS,
+      userId: randomUUID(),
+    }
     const at = { projectId: randomUUID() }
     await expect(listOperations(nobody, viewer, page, at)).rejects.toThrow(RangeError)
   })

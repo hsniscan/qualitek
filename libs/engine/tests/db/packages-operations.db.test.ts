@@ -14,6 +14,7 @@ import { packagesWorld } from './packages-world.ts'
 import type { PartyName } from './packages-world.ts'
 import { assignment, link } from './world.ts'
 import type { TestLink, TestRecord } from './world.ts'
+import { NO_DOUBTS } from '../support.ts'
 
 const project = packagesWorld()
 const { add, as, end, idOf, made, remove, toParty, unlink } = project
@@ -64,7 +65,7 @@ async function history(operations: Operations, party: PartyName = 'MAIN'): Promi
   )
   return {
     of: async (who) => {
-      const viewer = { access: who, people: null, userId: randomUUID() }
+      const viewer = { access: who, people: null, models: NO_DOUBTS, userId: randomUUID() }
       const ways = [
         LIMITS,
         { ...LIMITS, changes: 0 },
@@ -236,7 +237,7 @@ describe('the work of an inspection company (65; §5)', () => {
     await add([weld], [], [assignment(weld, idOf('INSPECTOR'))])
     await history({ dated: [field(weld, 'weld_date')] }, 'A')
     const actorFor = async (who: Access): Promise<string> => {
-      const viewer = { access: who, people: null, userId: randomUUID() }
+      const viewer = { access: who, people: null, models: NO_DOUBTS, userId: randomUUID() }
       const [seen] = await project.inScope((tx, at) =>
         askOperations(tx, viewer, { limit: 1 }, at, LIMITS),
       )

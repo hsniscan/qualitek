@@ -9,6 +9,7 @@
  */
 import { sql } from '@qualitek/db/query'
 import { armsOf } from './change-filter.ts'
+import type { Doubts } from './change-filter.ts'
 import { ASSIGNED } from './marks-of-change.ts'
 import { readGrants } from './read-grants.ts'
 import { both, either, inProject } from './sql-parts.ts'
@@ -32,9 +33,9 @@ export const keyOf = (type: string, path: string): string => `${type} ${path}`
 export const KEY = sql`(c.record_type || ' ' || c.path)`
 
 /** Every kind of change the person can be told of on some record. */
-export function toldKeys(access: Access): readonly string[] {
+export function toldKeys(access: Access, doubts: Doubts): readonly string[] {
   const keys = readGrants(access).flatMap((read) => [
-    ...armsOf(read)
+    ...armsOf(read, doubts)
       .flatMap(({ open, closable }) => [...open, ...closable.flatMap(({ paths }) => paths)])
       .map((path) => keyOf(read.type, path)),
     keyOf(read.type, ASSIGNED),

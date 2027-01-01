@@ -14,6 +14,7 @@ import { addOperations } from './operations.ts'
 import { STORE } from './reader.ts'
 import { assignment, link, openTestDatabase, record, rowsOf } from './world.ts'
 import type { TestDatabase, TestRecord, World } from './world.ts'
+import { NO_DOUBTS } from '../support.ts'
 
 const RECORDS = 2_000
 
@@ -164,7 +165,7 @@ describe('the list of operations', () => {
   ): Promise<readonly { text: string; values: unknown[] }[]> {
     const query = vi.spyOn(pg.Client.prototype, 'query')
     try {
-      const viewer = { access: who, people: null, userId: project.userId }
+      const viewer = { access: who, people: null, models: NO_DOUBTS, userId: project.userId }
       await db.inScope(project, (tx) => askOperations(tx, viewer, { limit: 50 }, project, limits))
       return query.mock.calls
         .map(([sent, values]: readonly unknown[]) =>

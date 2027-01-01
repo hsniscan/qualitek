@@ -3,7 +3,12 @@ import { countRecords, listRecords } from '../../libs/engine/src/index.ts'
 import type { Access, ListRequest, RecordReader } from '../../libs/engine/src/index.ts'
 import { isShown, queryPath } from '../../libs/engine/src/access/query.ts'
 import type { ScopedDb } from '../../db/src/query.ts'
-import { accessOf, WELD_LOG, WHO } from './world.ts'
+import type { withClient } from '../../db/src/testing/scratch.ts'
+import type { JsonObject } from '../../libs/definition/src/index.ts'
+import { clockAt } from '../../libs/engine/src/index.ts'
+import { copyOf } from '../../libs/engine/src/records/model/approvals.ts'
+import { judgedOn } from '../../libs/engine/src/records/model/doubts.ts'
+import { accessOf, models, WELD_LOG, WHO } from './world.ts'
 
 /** Milliseconds; that of a whole page is the limit of the answer over HTTP (http.ts), told here to see what is left. */
 const LIMIT = { list: 750, whole: 1000 }
@@ -119,4 +124,22 @@ export async function listLines(
     )
   }
   return lines
+}
+
+/** One in three of the doubtful welds was said to be right (decision 0034 §4c): the filter passes those by. */
+export async function approveSome(client: Parameters<Parameters<typeof withClient>[1]>[0]): Promise<string> {
+  const doubts = models.doubts.get('weld') ?? []
+  const record = { shows: () => true, clock: clockAt(new Date(), 'Europe/Istanbul') }
+  const { rows } = await client.query<{ readonly id: string; readonly data: JsonObject }>(`select id, data from record where type = 'weld'`)
+  const doubtful = rows.map((row) => ({ ...row, all: judgedOn(doubts, { ...record, data: row.data }) })).filter(({ all: some }) => some.length > 0)
+  const approved = doubtful
+    .filter((_row, i) => i % 3 === 0)
+    .map(({ id, data, all: some }) => ({ id, ok: Object.fromEntries(some.map(({ doubt }) => [doubt.key, copyOf(data, doubt)])) }))
+  await client.query(
+    `update record r set data = r.data || jsonb_build_object('$ok', u.ok)
+       from jsonb_to_recordset($1::jsonb) as u(id uuid, ok jsonb) where r.id = u.id`,
+    [JSON.stringify(approved)],
+  )
+  await client.query('vacuum analyze record')
+  return `Şüpheli kaynak ${String(doubtful.length)}, onaylı ${String(approved.length)}`
 }

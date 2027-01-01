@@ -20,6 +20,13 @@ export interface NewRow extends Named {
   readonly texts?: Readonly<Record<string, string>>
   readonly loads?: boolean
 }
+/** What is approved the server reads from the record, and never from the request. */
+export interface Approval {
+  /** As the record says its doubts. */
+  readonly rule: string
+  readonly path: string
+  readonly approved: boolean
+}
 export interface ChangedRow extends Named {
   readonly op: 'update'
   /** The one the person has seen: a record that somebody changed since is not written over. */
@@ -28,6 +35,8 @@ export interface ChangedRow extends Named {
   readonly changes: unknown
   readonly texts?: Readonly<Record<string, string>>
   readonly loads?: boolean
+  /** That a doubtful value is right, or no longer (decision 0034 §4c): only its own route gives it, with no changes. */
+  readonly approves?: Approval
 }
 export interface DeletedRow extends Named {
   readonly op: 'delete'

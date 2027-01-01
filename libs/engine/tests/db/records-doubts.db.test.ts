@@ -321,7 +321,7 @@ const PEOPLE: readonly {
 
 const WORLDS = Number(process.env['DOUBT_WORLDS'] ?? 3)
 it('of random rules the records say what evaluate says, and the filter finds the same', async () => {
-  const totals = { rules: 0, doubts: 0, clean: 0, unseen: 0 }
+  const totals = { rules: 0, doubts: 0, clean: 0, unseen: 0, approved: 0 }
   for (let seed = 1; seed <= WORLDS; seed += 1) {
     const next = random(seed * 6_151)
     const pick = picker(next)
@@ -357,6 +357,36 @@ it('of random rules the records say what evaluate says, and the filter finds the
       const model = models.types.get('thing')
       const doubts = models.doubts.get('thing') ?? []
       totals.rules += new Set(doubts.map(({ rule }) => rule)).size - 1
+      // approvals that hold, that are of another day, of another condition, or lack a value
+      const isHeld = new Map<string, ReadonlySet<string>>()
+      for (const r of all) {
+        const given = doubts.flatMap((doubt) => {
+          const n = next()
+          if (n < 0.5) return []
+          const data = r.data as JsonObject
+          const copy = Object.fromEntries(
+            doubt.asks.map(({ path }) => [
+              path,
+              (path === 'left.made'
+                ? (data['ends'] as { left?: { made?: JsonValue } } | undefined)?.left?.made
+                : data[path]) ?? null,
+            ]),
+          )
+          const held = { ...copy, $when: doubt.digest }
+          const [first = ''] = Object.keys(copy)
+          if (n < 0.8) return [{ key: doubt.key, copy: held, holds: true }]
+          if (n < 0.87) return [{ key: doubt.key, copy: { ...held, $when: 'x' }, holds: false }]
+          if (n < 0.94) return [{ key: doubt.key, copy: { ...held, [first]: 'x y' }, holds: false }]
+          const less = Object.fromEntries(Object.entries(held).filter(([name]) => name !== first))
+          return [{ key: doubt.key, copy: less, holds: false }]
+        })
+        isHeld.set(r.id, new Set(given.flatMap(({ key, holds }) => (holds ? [key] : []))))
+        const oks = Object.fromEntries(given.map(({ key, copy }) => [key, copy]))
+        await db.owner.query(`update record set data = (data - '$ok') || $2::jsonb where id = $1`, [
+          r.id,
+          JSON.stringify(given.length === 0 ? {} : { $ok: oks }),
+        ])
+      }
       const asksOf = (rule: string, paths: readonly string[]): readonly string[] =>
         rule === AHEAD ? paths : fieldsIn(rules.find(({ id }) => id === rule))
       const person = pick(PEOPLE)
@@ -379,10 +409,14 @@ it('of random rules the records say what evaluate says, and the filter finds the
             const ends = data['ends'] as { left?: { made?: JsonValue } } | undefined
             return storedValue(field, path === 'left.made' ? ends?.left?.made : data[path])
           }
-          const expected = doubts.flatMap(({ rule, paths, when }) => {
+          const expected = doubts.flatMap(({ rule, key, paths, when }) => {
             if (evaluate(when, { read, clock }) !== true) return []
             if (asksOf(rule, paths).some((path) => hidden.includes(path))) {
               totals.unseen += 1
+              return []
+            }
+            if (isHeld.get(r.id)?.has(key) === true) {
+              totals.approved += 1
               return []
             }
             return paths.map((path) => `${path} ${rule}`)
@@ -398,4 +432,5 @@ it('of random rules the records say what evaluate says, and the filter finds the
   expect(totals.doubts).toBeGreaterThan(300)
   expect(totals.clean).toBeGreaterThan(300)
   expect(totals.unseen).toBeGreaterThan(50)
+  expect(totals.approved).toBeGreaterThan(100)
 })

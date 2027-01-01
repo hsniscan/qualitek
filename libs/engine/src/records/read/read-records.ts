@@ -15,10 +15,10 @@ import { createProjector } from '../../access/project.ts'
 import type { RowValues } from '../../access/project.ts'
 import type { RowCan } from '../../access/row-rights.ts'
 import { Told } from '../../access/told.ts'
-import type { Doubted } from '../model/doubts.ts'
 import { standingPlace, TEXTS, textsOf } from '../model/texts.ts'
 import type { RecordModel } from '../model/types.ts'
 import { doubtsIn } from './doubts.ts'
+import type { DoubtTold } from './doubts.ts'
 import { loadRecords } from './load.ts'
 import type { MarkedRecord, RecordReader } from './load.ts'
 import { openToWriting } from './open-to-writing.ts'
@@ -52,7 +52,9 @@ export interface ReadRecord {
    * Values that may stand and may be wrong (decision 0034 §4c), of the fields in the answer; left out when there are
    * none.
    */
-  readonly doubts?: readonly Doubted[]
+  readonly doubts?: readonly DoubtTold[]
+  /** The same, where somebody has said that the value is right: no mark is drawn. */
+  readonly approved?: readonly DoubtTold[]
   /** What the person may do with it; not said of a record in the bin, which whoever sees it there may bring back. */
   readonly can?: RowCan
 }
@@ -163,9 +165,19 @@ export async function readRecords(
     if (row === null) return []
     const texts = shownTexts(model, record.stored.data, row.values)
     const isShown = model === undefined ? () => false : isIn(model, row.values)
-    const doubts = doubtsOn(record.stored.data, marks).filter(({ path }) => isShown(path))
-    const doubtful = doubts.length === 0 ? {} : { doubts }
-    return [{ ...row, ...texts, ...doubtful, ...(can === null ? {} : { can: open(can) }) }]
+    const may = can === null ? null : open(can)
+    const told = doubtsOn(record.stored.data, marks, may?.writable ?? [])
+    const [doubts, approved] = [told.doubts, told.approved].map((all) =>
+      all.filter(({ path }) => isShown(path)),
+    )
+    return [
+      {
+        ...{ ...row, ...texts },
+        ...(doubts?.length ? { doubts } : {}),
+        ...(approved?.length ? { approved } : {}),
+        ...(may === null ? {} : { can: may }),
+      },
+    ]
   })
   const inKeys = projected.flatMap(({ key, values }) => [
     ...partiesInKey(key),

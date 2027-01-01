@@ -13,6 +13,7 @@ import {
   writtenOf,
 } from './write-world.ts'
 import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
+import { NO_DOUBTS } from '../support.ts'
 
 let db: WriteDatabase
 let at: WriteProject
@@ -35,7 +36,12 @@ const write = async (...rows: readonly RequestRow[]): Promise<string> => {
 /** Of the operations the person is told of: how many records each is about. */
 const listed = async (who: Writer): Promise<ReadonlyMap<string, number>> =>
   db.write(at, who, async (tx, { access, userId, at: project }) => {
-    const all = await listOperations(tx, { access, userId, people: null }, { limit: 50 }, project)
+    const all = await listOperations(
+      tx,
+      { access, models: NO_DOUBTS, userId, people: null },
+      { limit: 50 },
+      project,
+    )
     return new Map(all.map(({ id, records }) => [id, records]))
   })
 

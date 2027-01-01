@@ -28,7 +28,7 @@ import { isTextChange, readChange, rolePathOf, writeChange } from '../model/chan
 import type { ChangePlace } from '../model/change-path.ts'
 import { fieldAtPlace } from '../model/place-field.ts'
 import { storedValue } from '../model/stored.ts'
-import type { PartField, RecordModel } from '../model/types.ts'
+import type { Doubt, DoubtAsked, PartField, RecordModel } from '../model/types.ts'
 import type { RecordReader } from './load.ts'
 import { partiesInKey, shownKey } from './names.ts'
 import type { KeyParties } from './names.ts'
@@ -73,6 +73,11 @@ export interface PastChange {
   readonly byEngine: boolean
   /** The values are texts that do not fit the field (decision 0034 §4a), of a slot of a link too. */
   readonly text?: true
+  /**
+   * Somebody has said of the doubtful value at `path` that it is right, or taken that back (decision 0034 §4c): `new` is
+   * true or null. What it was then is not said: the rule may have asked another field at that time.
+   */
+  readonly approval?: { readonly rule: string; readonly message: Doubt['message'] }
   /** Of a text in a slot of a link: which one. A link says it itself. */
   readonly position?: number
 }
@@ -120,8 +125,11 @@ const COLUMNS = sql`c.id, c.seq, c.record_id, c.record_type, c.operation_id, c.p
   c.new_value, c.by_engine, c.changed_at`
 
 /** The changes `c` of the record the person is told of; `where`: which of them. */
-function changesTold({ reader: { access, at }, grant, id }: Work, where: Condition): Fragment {
-  const { field, target } = changeFilter(access, grant, at, 'any')
+function changesTold(
+  { reader: { access, models, at }, grant, id }: Work,
+  where: Condition,
+): Fragment {
+  const { field, target } = changeFilter(access, grant, models.doubts, at, 'any')
   return sql`
     from (select ${COLUMNS} from record_change c
            where c.record_id = ${id}::uuid and ${both(inProject('c', at), where)} order by c.seq desc offset 0) c
@@ -302,6 +310,7 @@ function valueMaker(
     if (value === null) return null
     if (isTextChange(place)) return value
     if (place.at === 'created' || place.at === 'deleted') return value
+    if (place.at === 'ok') return true
     // whoever is told of the assignment at all is told whose work it became (assignmentFilter)
     if (place.at === 'assignment') return partyNamed(value)
     if (isMember(place)) return linkTo(value)
@@ -323,6 +332,24 @@ function valueMaker(
 function itemOf(place: ChangePlace, rows: Known['rows']): { readonly item?: string } {
   if ('rowId' in place) return { item: rows.get(place.rowId)?.item ?? place.rowId }
   return 'groupItem' in place ? { item: place.groupItem } : {}
+}
+
+/** The doubt an approval is about, with the field its mark stands in: whoever is told of it sees all it asks. */
+function approvedAt(
+  { reader: { models }, grant: { type } }: Work,
+  place: ChangePlace,
+): (Pick<Doubt, 'rule' | 'message'> & { readonly marked: DoubtAsked }) | null {
+  if (place.at !== 'ok') return null
+  const doubt = models.doubts.get(type)?.find(({ key }) => key === place.key)
+  const marked = doubt?.asks.find(({ path }) => doubt.paths.includes(path))
+  if (doubt === undefined || marked === undefined) throw new Error('history: a doubt of no rule')
+  return { rule: doubt.rule, message: doubt.message, marked }
+}
+
+/** The place of the value a doubt is about. */
+function placeOfValue({ field: { path }, item }: DoubtAsked): ChangePlace {
+  const [field = '', part = ''] = path.split('.')
+  return item === null ? { at: 'field', field } : { at: 'group', field, groupItem: item, part }
 }
 
 const placeIn = (value: PastValue): readonly number[] =>
@@ -364,13 +391,16 @@ export async function readHistory(
   const operations: { row: Placed; changes: PastChange[]; opened: boolean }[] = []
   const told: PlaceTold[] = []
   for (const row of rows) {
-    const { place, path, old, now, byEngine, operation } = row
+    const { path, old, now, byEngine, operation } = row
+    const ok = approvedAt(work, row.place)
+    const place = ok === null ? row.place : placeOfValue(ok.marked)
     const change: PastChange = {
-      ...{ path: rolePathOf({ path }), ...itemOf(place, known.rows) },
+      ...{ path: ok?.marked.field.path ?? rolePathOf({ path }), ...itemOf(place, known.rows) },
+      ...(ok === null ? {} : { approval: { rule: ok.rule, message: ok.message } }),
       ...(isTextChange(place) ? { text: true } : {}),
       ...(place.at === 'textSlot' ? { position: Number(place.slot) } : {}),
       ...('linkId' in place ? { link: place.linkId } : {}),
-      ...{ old: valueOf(place, old), new: valueOf(place, now), byEngine },
+      ...{ old: valueOf(row.place, old), new: valueOf(row.place, now), byEngine },
     }
     const last = operations.at(-1)
     const opened = place.at === 'created'

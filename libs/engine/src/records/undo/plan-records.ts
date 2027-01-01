@@ -27,6 +27,7 @@ import { isLinkChange, planLinkUndo } from './plan-links.ts'
 import type { LaterParts } from './plan-parts.ts'
 import { isRowChange, planTableUndo } from './plan-tables.ts'
 import { skip, skipsOf } from './skipped.ts'
+import { isOfApproval, planOks } from './plan-oks.ts'
 import { planTexts } from './plan-texts.ts'
 import type { Skip } from './skipped.ts'
 import type { World } from './world.ts'
@@ -62,14 +63,15 @@ const goesAway = ({ kind }: Undone): boolean => kind === 'opened' || kind === 'r
 
 /** The record with its old values, or null when nothing of it is left to undo. */
 function changedBack(
-  { record: { id, changes: all, asked }, model, now }: Found,
-  { world: { members }, later, clock, fills: rules }: PlanAsked,
+  { record: { id, changes: whole, asked }, model, now }: Found,
+  { writer, world: { members }, later, clock, fills: rules }: PlanAsked,
   isThere: (id: string) => boolean,
 ): { readonly row: UpdatedRow | null; readonly skipped: readonly Skip[] } {
   const holds =
     (links: readonly { readonly field: string; readonly position: number }[]): HoldsLink =>
     (name, slot) =>
       links.some(({ field, position }) => field === name && (slot === null || position === slot))
+  const all = whole.filter((change) => !isOfApproval(change))
   const before = { data: now.data, holdsLink: holds(now.links ?? []), asked }
   const texts = planTexts(model, before, all, rules.get(id) ?? null)
   const { changes, unlessText } = texts
@@ -85,10 +87,11 @@ function changedBack(
   })
   // whether a text comes back is only known once the links are planned
   const settled = texts.settle(fields.after, holds(links.links.after), needs)
-  const data = changedKeys(now.data, settled.after)
+  const oks = planOks(writer.models.doubts.get(model.id) ?? [], settled.after, whole)
+  const data = changedKeys(now.data, oks.after)
   const skipped = [
     ...[...texts.skipped, ...fields.skipped, ...links.skipped, ...tables.skipped],
-    ...settled.skipped,
+    ...[...settled.skipped, ...oks.skipped],
   ]
   const isSame =
     Object.keys(data).length === 0 && links.links.changesNothing && tables.rows.changesNothing
@@ -106,7 +109,7 @@ function changedBack(
   return {
     skipped,
     row: {
-      ...{ op: 'update', id, model, now, write, after: settled.after },
+      ...{ op: 'update', id, model, now, write, after: oks.after },
       ...{ links: links.links, rows: tables.rows, sees: now.view.shows },
     },
   }

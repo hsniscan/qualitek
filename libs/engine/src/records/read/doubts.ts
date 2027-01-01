@@ -6,16 +6,18 @@
 import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import type { JsonObject } from '@qualitek/definition'
+import { mayApprove } from '../../access/approve.ts'
 import type { RecordGrant } from '../../access/grant.ts'
 import { queryPath } from '../../access/query.ts'
 import { showsField } from '../../access/row-filter.ts'
 import type { RowMarks } from '../../access/row-marks.ts'
 import { rowViews } from '../../access/row-view.ts'
-import { both, column, either } from '../../access/sql-parts.ts'
-import type { Condition as SqlCondition } from '../../access/sql-parts.ts'
+import { both, column, either, inProject } from '../../access/sql-parts.ts'
+import type { Condition as SqlCondition, InProject } from '../../access/sql-parts.ts'
+import { OKS, placeInData, WHEN } from '../model/approvals.ts'
 import { clockAt } from '../model/clock.ts'
 import type { Clock } from '../model/clock.ts'
-import { doubtsOf } from '../model/doubts.ts'
+import { judgedOn } from '../model/doubts.ts'
 import type { Doubted } from '../model/doubts.ts'
 import type { Doubt } from '../model/types.ts'
 import { clockOf } from './clock.ts'
@@ -34,7 +36,23 @@ function toldTo(
   )
 }
 
-type DoubtsOn = (data: JsonObject, marks: RowMarks<'read'>) => readonly Doubted[]
+/** `mayApprove`: the person may say that the value is right, or take it back; only a hint (access/approve.ts). */
+export interface DoubtTold extends Doubted {
+  readonly mayApprove?: true
+}
+export interface DoubtsTold {
+  readonly doubts: readonly DoubtTold[]
+  /** Those that would be doubtful, had nobody approved them. */
+  readonly approved: readonly DoubtTold[]
+}
+const NONE: DoubtsTold = { doubts: [], approved: [] }
+
+/** `writable`: what the person may write on this record. */
+type DoubtsOn = (
+  data: JsonObject,
+  marks: RowMarks<'read'>,
+  writable: readonly string[],
+) => DoubtsTold
 
 /** What is doubtful of a record that was read, by its marks. The day is asked once, whatever the number of records. */
 export async function doubtsIn(
@@ -43,14 +61,45 @@ export async function doubtsIn(
   grant: RecordGrant<'read'>,
 ): Promise<DoubtsOn> {
   const doubts = toldTo(reader, grant)
-  if (doubts.length === 0) return () => []
+  if (doubts.length === 0) return () => NONE
   const known = doubts.some(({ when }) => asksDay(when)) ? await clockOf(tx, reader) : null
   // as with a card: the lists answer that the zone is not known, and one day more or less hangs on it here
   const clock = known ?? clockAt(new Date(), 'UTC')
   const viewOf = rowViews(grant)
-  return (data, marks) => {
-    const view = viewOf(marks)
-    return view === null ? [] : doubtsOf(doubts, { data, shows: view.shows, clock })
+  return (data, marks, writable) => {
+    const shows = viewOf(marks)?.shows
+    if (shows === undefined) return NONE
+    const told = judgedOn(doubts, { data, shows, clock }).map(({ doubt, approved }) => {
+      const may = mayApprove(reader.access, grant.type, doubt, { shows, writable })
+      const { paths, rule } = doubt
+      const all = paths.map((path) => ({ path, rule, ...(may ? { mayApprove: may } : {}) }))
+      return { approved, all }
+    })
+    return {
+      doubts: told.flatMap(({ approved, all }) => (approved ? [] : all)),
+      approved: told.flatMap(({ approved, all }) => (approved ? all : [])),
+    }
+  }
+}
+
+/**
+ * `isApproved` (model/approvals.ts), of the values as they are stored. The row of a list has only those it was asked for,
+ * so the record is looked up, for the few that are doubtful: a value and no `exists`, which could become a join of all.
+ */
+function approvedIn({ key, digest, asks }: Doubt, at: InProject): (row: string) => SqlCondition {
+  return (row) => {
+    const data = column('approved', 'data')
+    // one object for each value: one call takes no more than a hundred arguments
+    const copy = [
+      sql`jsonb_build_object(${WHEN}::text, ${digest}::text)`,
+      ...asks.map(
+        (one) => sql`jsonb_build_object(${one.path}::text,
+          coalesce(${data} #> ${[...placeInData(one)]}::text[], 'null'::jsonb))`,
+      ),
+    ]
+    return sql<boolean>`coalesce((
+      select ${data} -> ${OKS}::text -> ${key}::text = (${sql.join(copy, sql` || `)})
+        from record approved where approved.id = ${column(row, 'id')} and ${inProject('approved', at)}), false)`
   }
 }
 
@@ -70,8 +119,9 @@ export function doubtfulRows(
   const asked = toldTo(reader, grant).filter(
     (doubt) => paths === null || doubt.paths.some((path) => paths.includes(path)),
   )
-  const parts = asked.map(({ when, asks }) => {
-    const isDoubtful = conditionSql(onDay(when, today), {
+  const parts = asked.map((doubt) => {
+    const { when, asks } = doubt
+    const holds = conditionSql(onDay(when, today), {
       timeZone,
       texts: fields.texts,
       doubts: () => () => either([]),
@@ -80,6 +130,9 @@ export function doubtfulRows(
         return own && fields.stored(own)
       },
     })
+    const isApproved = approvedIn(doubt, at)
+    const isDoubtful = (row: string): SqlCondition =>
+      sql<boolean>`(${holds(row)} and not ${isApproved(row)})`
     const closedOnSome = asks.filter(({ path }) => queryPath(access, grant, path) === null)
     const shown = [...new Set(closedOnSome.map(({ field }) => field.path))]
     return (row: string): SqlCondition => {

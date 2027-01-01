@@ -37,7 +37,7 @@ export const runFunctions: RecordRouteDeps<RunFunctions>['records'] = (
   { access, models },
 ) => {
   const writer = (): ReturnType<typeof recordWriter> => recordWriter(scope, { access, models })
-  const reader = { access, userId: scope.userId, at: { projectId: scope.projectId } }
+  const reader = { access, models, userId: scope.userId, at: { projectId: scope.projectId } }
   return {
     open: (id, asked) => openRun(tx, writer(), id, asked),
     read: (id) => readRun(tx, reader, id),

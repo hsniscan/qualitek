@@ -249,6 +249,10 @@ export interface DoubtAsked {
 export interface Doubt {
   /** The id of the rule, or AHEAD. */
   readonly rule: string
+  /** What an approval of it is kept under (approvals.ts): the rule, or AHEAD with the path. */
+  readonly key: string
+  /** Of `when`: an approval holds for the condition it was given under. */
+  readonly digest: string
   /** What the rule says of it (`message`); empty of AHEAD, which the page has the words for. */
   readonly message: Readonly<Record<string, string>>
   /** Where the mark stands. */

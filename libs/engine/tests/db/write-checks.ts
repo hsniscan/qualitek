@@ -121,6 +121,12 @@ function storedValues(
           ? [placeOf(`@text.${name}`, slot ?? null, null), text]
           : [placeOf(`@text.${group ?? ''}.${part}`, head, null), text]
       })
+    // what somebody has approved (§4c there), by the key of the doubt
+    if (field === '$ok')
+      return Object.entries(value as JsonObject).map(([key, copy]): [string, unknown] => [
+        placeOf(`@ok.${key}`, null, null),
+        copy,
+      ])
     if (!isGroup(field)) return [[placeOf(field, null, null), value]]
     return Object.entries(value as JsonObject).flatMap(([item, parts]) =>
       Object.entries(parts as JsonObject).map(([part, v]): [string, unknown] => [
@@ -271,7 +277,8 @@ export async function brokenRules(
         ? []
         : ['its history does not tell what it is']),
       ...(key === r.key ? [] : [`its key should be ${key}`]),
-      ...(hasNull(r.data) ? ['null in data'] : []),
+      // an approval says of an empty field that it was
+      ...(hasNull({ ...r.data, $ok: 0 }) ? ['null in data'] : []),
       ...(r.links.every((l) => byId.has(l.to_id)) ? [] : ['a link to a deleted record']),
       ...(party === r.party_id ? [] : ['its party column']),
       ...(r.version === operations

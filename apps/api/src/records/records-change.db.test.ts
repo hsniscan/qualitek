@@ -11,7 +11,7 @@ import { binQuery } from '../../../web/src/record-acts/bin-query.ts'
 import { loadCatalog } from '../packages/catalog.ts'
 import { packagesDeps } from '../packages/setup.ts'
 import { createDbHarness, type DbHarness } from '../test-support/db-harness.ts'
-import { captureLogger } from '../test-support/fakes.ts'
+import { call, captureLogger } from '../test-support/fakes.ts'
 import { installed, ownedProject } from '../test-support/installs.ts'
 import {
   newMember,
@@ -190,6 +190,44 @@ describe('a record that is changed', () => {
       ...{ ...frameOf(sub), version: 1, changes: { size_inch: 1 } },
     })
     expect(refusalOf(sent)).toEqual(['person_changed', undefined])
+  })
+})
+
+describe('a value that may be wrong', () => {
+  it('is said to be right, once, by whoever may change it (decision 0034 §4c)', async () => {
+    const weld = await weldOn(await drawing('ISO-OK'), 'W01', { weld_date: '2199-01-01' })
+    const say = async (who: Person, more: object = {}): Promise<readonly [number, unknown]> => {
+      const res = await call(app, `/api/projects/${place.projectId}/records/weld/${weld}/doubt`, {
+        ...{ method: 'POST', cookie: who.user.cookie },
+        body: {
+          ...{ ...frameOf(who), version: 1, rule: '$ahead', path: 'weld_date', approved: true },
+          ...more,
+        },
+      })
+      return [res.status, await res.json()]
+    }
+    const told = { path: 'weld_date', rule: '$ahead', mayApprove: true }
+    expect(dataOf(await builder.page.record(place.projectId, 'weld', weld))).toMatchObject({
+      version: 1,
+    })
+    expect(await say(rival)).toMatchObject([404, { error: { code: 'not_found' } }])
+    expect(await say(builder, { rule: 'no_such_rule' })).toMatchObject([
+      ...[409, { error: { code: 'doubt_gone' } }],
+    ])
+    const frame = frameOf(builder)
+    const [status, body] = await say(builder, frame)
+    expect([status, body]).toMatchObject([
+      ...[200, { data: { warnings: [], record: { version: 2, approved: [told] } } }],
+    ])
+    expect(JSON.stringify(body)).not.toMatch(/"doubts"|\$ok|\$when/u)
+    expect(await say(builder, frame)).toMatchObject([200, { data: { replayed: true } }])
+    // as somebody else has left it, so that the person looks at it again
+    expect(await say(builder, { approved: false })).toMatchObject([
+      ...[409, { error: { code: 'version_conflict', details: { record: { version: 2 } } } }],
+    ])
+    expect(await say(builder, { approved: false, version: 2 })).toMatchObject([
+      ...[200, { data: { record: { version: 3, doubts: [told] } } }],
+    ])
   })
 })
 

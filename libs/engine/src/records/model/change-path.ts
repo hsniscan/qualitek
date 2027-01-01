@@ -16,8 +16,13 @@
  * | text in a field        | `@text.field`     |                      |             |
  * | text in a group        | `@text.group.part` | item of the group   |             |
  * | text in a slot         | `@text.field`     | the slot, from 0     |             |
+ * | approval of a value    | `@ok.rule`        |                      |             |
+ * | of a day to come       | `@ok.$ahead.field`, `@ok.$ahead.item.part` |    |             |
  *
  * A text is one that does not fit its field (decision 0034 §4a): `$text` in the data of the record.
+ *
+ * An approval says that a doubtful value is right (decision 0034 §4c): `$ok` in the data of the record, by the key of the
+ * doubt, which stands in `path`: who is told of a change is asked with its type and its path, and never with its item.
  *
  * A table row is named by the id of its row, never by its key: a row taken out and added again has the same key, and
  * undoing could not tell which of the two went. The key is read from record_row. The item of a group is an id of the
@@ -57,6 +62,13 @@ export type ChangePlace =
   | { readonly at: 'row'; readonly field: string; readonly rowId: string }
   | { readonly at: 'cell'; readonly field: string; readonly rowId: string; readonly part: string }
   | TextChange
+  | ApprovalChange
+
+/** `key`: of a doubt (doubts.ts). */
+export interface ApprovalChange {
+  readonly at: 'ok'
+  readonly key: string
+}
 
 /** A text that does not fit its field: of a field or of a link, of a field of a group, of a slot of a link. */
 export type TextChange =
@@ -85,6 +97,11 @@ const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u
 
 /** Before the path of a text that does not fit its field. */
 const TEXT = '@text.'
+/** Before the key of an approval. */
+const OK = '@ok.'
+/** Of the approvals alone, for `like`. */
+export const APPROVALS = `${OK}%`
+const OK_KEY = /^(?:[a-z][a-z0-9_]*|\$ahead\.[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?)$/u
 const SLOT = /^(?:0|[1-9]\d{0,3})$/u
 
 const isId = (text: string): boolean => text.match(ID) !== null
@@ -98,6 +115,9 @@ const columnsOf = (
 
 /** The path of a change of the text at a path of a role's field list; `rolePathOf` is the way back. */
 export const textPath = (path: string): string => `${TEXT}${path}`
+
+/** The path of a change of the approval of a doubt. */
+export const approvalPath = (key: string): string => `${OK}${key}`
 
 function written(place: ChangePlace): ChangeColumns {
   switch (place.at) {
@@ -129,6 +149,8 @@ function written(place: ChangePlace): ChangeColumns {
       return columnsOf(textPath(`${place.field}.${place.part}`), { item: place.groupItem })
     case 'textSlot':
       return columnsOf(textPath(place.field), { item: place.slot })
+    case 'ok':
+      return columnsOf(approvalPath(place.key))
   }
 }
 
@@ -171,11 +193,17 @@ function readText({ path, item, linkId }: ChangeColumns): TextChange | null {
   return item.match(SLOT) === null ? null : { at: 'textSlot', field, slot: item }
 }
 
+function readApproval({ path, item, linkId }: ChangeColumns): ApprovalChange | null {
+  const key = path.slice(OK.length)
+  return item === null && linkId === null && OK_KEY.test(key) ? { at: 'ok', key } : null
+}
+
 /** Null for a row that has none of the forms above: nobody is shown it and nothing of it is undone. */
 export function readChange(columns: ChangeColumns): ChangePlace | null {
   const { path, linkId } = columns
   if (linkId !== null && !isRowId(linkId)) return null
   if (path.startsWith(TEXT)) return readText(columns)
+  if (path.startsWith(OK)) return readApproval(columns)
   if (path.startsWith('@')) return readMark(columns)
   const [field = '', part, ...more] = path.split('.')
   if (more.length > 0 || !isId(field)) return null

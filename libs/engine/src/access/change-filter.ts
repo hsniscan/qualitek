@@ -5,6 +5,7 @@
  *
  *   a field, a part of a group, a table row or a cell: the record is seen, and the field on this record;
  *   a text that does not fit its field (decision 0034 §4a): the field, as its values;
+ *   that a doubtful value was approved (§4c there): every field its rule asks, since it tells what they come to;
  *   a link and its extra fields: the linked record as well. Otherwise a report that also gets the welds of a competitor
  *     would tell when that happened;
  *   @created: whoever sees the field that says when the record was opened;
@@ -16,7 +17,8 @@
  * database refuses any other (record_change_belongs, 0026).
  */
 import { sql } from '@qualitek/db/query'
-import { textPath } from '../records/model/change-path.ts'
+import { approvalPath, textPath } from '../records/model/change-path.ts'
+import type { CompiledRecords, Doubt } from '../records/model/types.ts'
 import { assignmentFilter } from './assignments.ts'
 import { requireGrant } from './grant.ts'
 import type { RecordGrant } from './grant.ts'
@@ -36,6 +38,9 @@ export interface Closable {
   readonly closing: ReadonlySet<Way>
 }
 
+/** Record type -> what may be doubtful of its records. */
+export type Doubts = CompiledRecords['doubts']
+
 /** What the permits of one reach show. Roles that open the same records by the same ways are one. */
 export interface ChangeArm {
   readonly grant: RecordGrant<'read'>
@@ -50,30 +55,36 @@ const closes = (way: Way, field: string): boolean =>
 /** The mark of an opened record stands beside the field it gives away. */
 const markOf = (field: string): readonly string[] => (field === OPENED_AT ? [CREATED] : [])
 
-function armOf(grant: RecordGrant<'read'>, reach: Reach): ChangeArm {
+function armOf(grant: RecordGrant<'read'>, reach: Reach, doubts: readonly Doubt[]): ChangeArm {
   const ways = reach === 'all' ? [] : reach
   const open: string[] = [DELETED]
   const closable = new Map<string, { paths: string[]; closing: ReadonlySet<Way> }>()
-  for (const field of new Set(grant.permits.flatMap(({ visible }) => [...visible]))) {
-    const paths = [field, textPath(field), ...markOf(field)]
-    const closing = ways.filter((way) => closes(way, field))
+  const visible = new Set(grant.permits.flatMap((permit) => [...permit.visible]))
+  /** The paths are told where the person sees all of the fields. */
+  const add = (fields: readonly string[], paths: readonly string[]): void => {
+    const closing = ways.filter((way) => fields.some((field) => closes(way, field)))
     if (closing.length === 0) {
       open.push(...paths)
-      continue
+      return
     }
     const key = closing.map((way) => ways.indexOf(way)).join()
     const group = closable.get(key) ?? { paths: [], closing: new Set(closing) }
     group.paths.push(...paths)
     closable.set(key, group)
   }
+  for (const field of visible) add([field], [field, textPath(field), ...markOf(field)])
+  for (const { key, asks } of doubts) {
+    const fields = asks.map(({ field }) => field.path)
+    if (fields.every((field) => visible.has(field))) add(fields, [approvalPath(key)])
+  }
   return { grant, open, closable: [...closable.values()] }
 }
 
-export function armsOf(read: RecordGrant<'read'>): readonly ChangeArm[] {
+export function armsOf(read: RecordGrant<'read'>, doubts: Doubts): readonly ChangeArm[] {
   requireGrant(read)
   return [...new Set(read.permits.map(({ reach }) => reach))].flatMap((reach) => {
     const grant = read.only((permit) => permit.reach === reach)
-    return grant === null ? [] : [armOf(grant, reach)]
+    return grant === null ? [] : [armOf(grant, reach, doubts.get(read.type) ?? [])]
   })
 }
 
@@ -171,12 +182,13 @@ const pathIn = (change: string, paths: readonly string[]): Condition =>
 export function changeFilter(
   access: Access,
   read: RecordGrant<'read'>,
+  doubts: Doubts,
   at: InProject,
   targets: Targets = 'live',
 ): ChangeFilter {
   if (access.record(read.type, 'read') !== read)
     throw new Error('access: a grant of another person')
-  const arms = armsOf(read)
+  const arms = armsOf(read, doubts)
   const assigned = assignedFilter(access, read, at)
   const deletes = access.record(read.type, 'delete')
   const field = (change: string, record: string): Condition => {

@@ -8,7 +8,7 @@ import { compileAccess, compileRecords, effectiveAccess, listOperations } from '
 import type { Access, Undid } from '../../src/index.ts'
 import type { RequestRow } from '../../src/records/write/index.ts'
 import { f } from '../records/made-up.ts'
-import { change as withChange } from '../support.ts'
+import { NO_DOUBTS, change as withChange } from '../support.ts'
 import { recordOf } from './write-checks.ts'
 import {
   changed,
@@ -51,7 +51,12 @@ const under = (definition: JsonObject, operation: string): Promise<Undid> =>
     }),
   )
 async function offeredUnder(definition: JsonObject, id: string): Promise<boolean | undefined> {
-  const viewer = { access: accessUnder(definition), people: null, userId: boss.userId }
+  const viewer = {
+    access: accessUnder(definition),
+    people: null,
+    models: NO_DOUBTS,
+    userId: boss.userId,
+  }
   const listed = await db.write(at, boss, (tx) => listOperations(tx, viewer, { limit: 50 }, at))
   return listed.find((one) => one.id === id)?.canRevert
 }

@@ -103,7 +103,8 @@ export const IMPORT_ONLY_CODES = [
   /** The person sees the record and may not change it. */
   'closed',
 ] as const
-export type ImportRowCode = RowCode | (typeof IMPORT_ONLY_CODES)[number]
+/** An upload approves nothing. */
+export type ImportRowCode = Exclude<RowCode, 'doubt_gone'> | (typeof IMPORT_ONLY_CODES)[number]
 
 export interface ImportFieldError {
   readonly path: string

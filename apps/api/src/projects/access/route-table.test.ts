@@ -153,6 +153,7 @@ const INSIDE: Readonly<Record<string, Row>> = {
   ),
   'POST /records/:type/create': writeRecords('record create'),
   'POST /records/:type/:id/update': writeRecords('record update'),
+  'POST /records/:type/:id/doubt': writeRecords('record update'),
   'POST /records/:type/:id/delete': writeRecords('record delete'),
   'POST /records/:type/:id/restore': writeRecords('record delete'),
   'POST /records/:type/batch': writeRecords(
@@ -557,6 +558,10 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
   'POST /records/:type/create': [{ ...OPENING, ...NEW_RECORD }, CLAIMED],
   'POST /records/:type/batch': [{ ...OPENING, items: [{ op: 'create', ...NEW_RECORD }] }, CLAIMED],
   'POST /records/:type/:id/update': [{ ...OPENING, version: 1, changes: {} }, CLAIMED],
+  'POST /records/:type/:id/doubt': [
+    { ...OPENING, version: 1, rule: '$ahead', path: 'weld_date', approved: true },
+    CLAIMED,
+  ],
   'POST /records/:type/:id/delete': [{ ...OPENING, version: 1 }, CLAIMED],
   'POST /records/:type/:id/restore': [OPENING, CLAIMED],
   'PUT /imports/:runId': [UPLOADED, 'from import_run i'],
@@ -637,8 +642,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers sixty-three routes and five people', () => {
-    expect(cases).toHaveLength(315)
+  it('covers sixty-four routes and five people', () => {
+    expect(cases).toHaveLength(320)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 

@@ -9,7 +9,7 @@ import { CREATED } from '../../access/marks-of-change.ts'
 import { mayReplace } from '../../access/replace.ts'
 import { inProject } from '../../access/sql-parts.ts'
 import { IMPORT_LIMITS } from '../model/import-limits.ts'
-import { leftByUndone, rowPlace } from '../undo/since.ts'
+import { isWork, leftByUndone, rowPlace } from '../undo/since.ts'
 import { mayUndoChanges, undoChanges } from '../undo/undo-operation.ts'
 import type { SkippedRecord, ToUndo } from '../undo/undo-operation.ts'
 import { openOperation, resumeOperation } from '../write/operation.ts'
@@ -132,7 +132,7 @@ async function askedHere(
   const { rows } = await sql<{ id: string }>`
     select distinct s.record_id as id from record_change s
      where s.record_id = any (${records}::uuid[]) and ${inProject('s', at)}
-       and s.operation_id <> all (${own}::uuid[])`.execute(tx)
+       and s.operation_id <> all (${own}::uuid[]) and ${isWork('s')}`.execute(tx)
   if (rows.length === 0) return []
   // once for all of them: asked of each change it would read every later part again
   const { rows: later } = await sql<{ id: string }>`
@@ -179,7 +179,7 @@ async function countChangedSince(
            max(c.seq) filter (where c.operation_id <> all (${[...own, ...undone]}::uuid[]))::text as work,
            max(c.seq) filter (where c.operation_id = any (${undone}::uuid[]))::text as undone
       from record_change c
-     where c.record_id = any (${ids}::uuid[]) and ${inProject('c', writer.at)}
+     where c.record_id = any (${ids}::uuid[]) and ${inProject('c', writer.at)} and ${isWork('c')}
      group by c.record_id, c.record_type, c.path, c.item, c.link_id`.execute(tx)
   const openedAt = new Map(
     rows.flatMap(({ record, path, first }) =>
