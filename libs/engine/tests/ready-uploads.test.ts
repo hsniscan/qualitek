@@ -34,6 +34,11 @@ const ndt = (name: string, item: string, more: Record<string, string> = {}): obj
   )
 const DEFECT = { 'DEFECT TYPE': 'defect_type', 'DEFECT LENGTH (MM)': 'defect_length_mm' }
 
+/** Other names a file has for the same column. */
+const called = (path: string, ...names: readonly string[]): Record<string, string> =>
+  Object.fromEntries(names.map((name) => [name, path]))
+const ISO_NO = ['ISO NO.', 'ISOMETRIC NO', 'ISOMETRIC NO.', 'ISOMETRIC NUMBER']
+
 describe('the headings of the weld log', () => {
   it('are those of a whole log, the results of every method among them', () => {
     expect(imports['weld_log_import']?.['columns']).toEqual({
@@ -66,6 +71,7 @@ describe('the headings of the weld log', () => {
     })
     expect(imports['line_import']?.['columns']).toEqual({
       ...{ 'LINE NO': 'line_no', AREA: 'area', DESCRIPTION: 'description' },
+      ...called('line_no', 'LINE', 'LINE NO.', 'LINE NUMBER'),
     })
     expect(imports['isometric_import']).toMatchObject({
       ...{ record_type: 'isometric', mode: 'upsert', match: ['iso_no'] },
@@ -74,12 +80,17 @@ describe('the headings of the weld log', () => {
       ...{ 'ISO NO': 'iso_no', REVISION: 'revision', 'LINE NO': 'line', AREA: 'area' },
       ...{ 'FABRICATION COMPANY': 'fabrication_company', 'ERECTION COMPANY': 'erection_company' },
       ...{ FLUID: 'fluid_code', 'PIPING CLASS': 'piping_class', 'SIZE (IN)': 'size_inch' },
+      ...called('iso_no', ...ISO_NO),
+      ...called('revision', 'REV', 'REV.', 'REV NO', 'REV NO.'),
+      ...{ ...called('line', 'LINE NO.', 'LINE NUMBER'), NPS: 'size_inch' },
     })
     expect(imports['spool_import']).toMatchObject({
       ...{ record_type: 'spool', mode: 'upsert', match: ['iso', 'spool_no'] },
     })
     expect(imports['spool_import']?.['columns']).toEqual({
       ...{ 'ISO NO': 'iso', SPOOL: 'spool_no', COMPANY: 'company' },
+      ...called('iso', ...ISO_NO),
+      ...{ ...called('spool_no', 'SPOOL NO.', 'SPOOL NUMBER'), SUBCONTRACTOR: 'company' },
     })
   })
 

@@ -4148,6 +4148,9 @@
       ],
       "columns": {
         "LINE NO": "line_no",
+        "LINE": "line_no",
+        "LINE NO.": "line_no",
+        "LINE NUMBER": "line_no",
         "AREA": "area",
         "DESCRIPTION": "description"
       }
@@ -4166,7 +4169,14 @@
       ],
       "columns": {
         "ISO NO": "iso",
+        "ISO NO.": "iso",
+        "ISOMETRIC NO": "iso",
+        "ISOMETRIC NO.": "iso",
+        "ISOMETRIC NUMBER": "iso",
         "SPOOL": "spool_no",
+        "SPOOL NO.": "spool_no",
+        "SPOOL NUMBER": "spool_no",
+        "SUBCONTRACTOR": "company",
         "COMPANY": "company"
       },
       "open": [
