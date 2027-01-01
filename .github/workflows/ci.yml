@@ -17,6 +17,12 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Not the port of .env.example: it is among those a runner gives to its own connections (32768 and up), and now and
+# then one of them had it before the database. The environment wins over .env.
+env:
+  POSTGRES_PORT: '25432'
+  APP_DB_PORT: '25432'
+
 jobs:
   changes:
     name: What changed
@@ -141,7 +147,7 @@ jobs:
           POSTGRES_PASSWORD: change-me-local-only
           POSTGRES_DB: qualitek
         ports:
-          - 54320:5432
+          - 25432:5432
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1 -U qualitek -d qualitek"
           --health-interval 5s
@@ -179,7 +185,7 @@ jobs:
           POSTGRES_PASSWORD: change-me-local-only
           POSTGRES_DB: qualitek
         ports:
-          - 54320:5432
+          - 25432:5432
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1 -U qualitek -d qualitek"
           --health-interval 5s
@@ -266,7 +272,7 @@ jobs:
           POSTGRES_PASSWORD: change-me-local-only
           POSTGRES_DB: qualitek
         ports:
-          - 54320:5432
+          - 25432:5432
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1 -U qualitek -d qualitek"
           --health-interval 5s
