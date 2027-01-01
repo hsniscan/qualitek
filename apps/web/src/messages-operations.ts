@@ -23,6 +23,7 @@ export const operationsTr = {
   operation_run_changed: '{n} değişen',
   operation_run_refused: '{n} yazılmayan',
   operation_run_part: '{n} / {m} yazıldı',
+  operation_run_nothing: 'yalnız taraf açıldı, kayıt yazılmadı',
 
   operation_reverted: 'Geri alındı',
   operation_run_writing: 'Yazılıyor',
@@ -76,6 +77,7 @@ export const operationsEn: Record<keyof typeof operationsTr, string> = {
   operation_run_changed: '{n} changed',
   operation_run_refused: '{n} not written',
   operation_run_part: '{n} / {m} written',
+  operation_run_nothing: 'only a party was added, no record written',
 
   operation_reverted: 'Undone',
   operation_run_writing: 'Writing',

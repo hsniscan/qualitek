@@ -247,6 +247,10 @@ describe('the words of an upload', () => {
     const half = upload(1, { status: 'writing', isStale: true })
     expect(countsText(half, { t, locale: 'tr' })).toBe('4.900 / 5.000 yazıldı')
     expect(countsText(half, { t: en, locale: 'en' })).toBe('4,900 / 5,000 written')
+    const counts = { planned: 0, opened: 0, changed: 0, refused: 0, texts: 0 }
+    const nothing = upload(1, { status: 'writing', isStale: true, counts })
+    expect(countsText(nothing, { t, locale: 'tr' })).toBe('yalnız taraf açıldı, kayıt yazılmadı')
+    expect(operationStatus(nothing, t)?.text).toBe('Yarım kaldı')
   })
 
   it('says that nothing was undone where everything stays', () => {

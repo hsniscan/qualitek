@@ -27,10 +27,12 @@ export interface NewOperation {
 export class OpenedOperation {
   readonly #tx: ScopedDb
   readonly id: string
+  readonly kind: OperationKind
 
-  constructor(tx: ScopedDb, id: string) {
+  constructor(tx: ScopedDb, { id, kind }: { readonly id: string; readonly kind: OperationKind }) {
     this.#tx = tx
     this.id = id
+    this.kind = kind
   }
 
   isOf(tx: ScopedDb): boolean {
@@ -54,7 +56,7 @@ export function openOperation(
       returning id`.execute(tx)
     const [row] = rows
     if (row === undefined) throw new Error('records: no operation')
-    return new OpenedOperation(tx, row.id)
+    return new OpenedOperation(tx, { id: row.id, kind })
   })
 }
 
@@ -90,6 +92,6 @@ export function resumeOperation(
     if (found === undefined || undone.rows.length > 0) return { ok: false, code: 'not_resumable' }
     if (found.party !== partyId) return { ok: false, code: 'party_changed' }
     if (found.version !== definitionVersionId) return { ok: false, code: 'definition_changed' }
-    return { ok: true, operation: new OpenedOperation(tx, id) }
+    return { ok: true, operation: new OpenedOperation(tx, { id, kind }) }
   })
 }

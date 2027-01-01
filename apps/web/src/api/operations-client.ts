@@ -27,6 +27,7 @@ const runSchema = z.object({
   counts: z.nullable(countsSchema),
 })
 const operationSchema = z.object({
+  /** Of an upload that has written nothing its own id: there is no operation. */
   id: z.string(),
   kind: z.string(),
   /** Null: nobody of the project any more. */

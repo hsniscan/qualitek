@@ -243,6 +243,9 @@ const WITHOUT_SESSION: Readonly<Record<string, string>> = {
   app_parties_hold:
     'Locks parties of the project the scope is in; the record functions are given no session ' +
     '(decision 0014 §11, 0034 §4).',
+  app_parties_reopen:
+    'Opens closed parties that records name which the operation of the person brought back in the same ' +
+    'transaction, in the project the scope is in (decision 0034 §4).',
   app_project_person_names:
     'The names of the people of the project the scope is in; the record functions are given no ' +
     'session (decision 0014 §11, 0019 §7).',

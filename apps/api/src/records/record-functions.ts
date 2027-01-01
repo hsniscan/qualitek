@@ -17,7 +17,7 @@ import {
   type FieldOptions,
   type FillsCount,
   type FoundRecords,
-  tellOperations,
+  tellOperationPage,
   type HistoryPage,
   type LinkedGroup,
   type LinkedPage,
@@ -38,7 +38,7 @@ import {
   type RowsRequest,
   type SearchRequest,
   type TextGroups,
-  type ToldOperation,
+  type ToldPage,
 } from '@qualitek/engine'
 import { readStamp } from '../projects/access/view-stamp.ts'
 import type { RecordRouteDeps } from '../projects/project-route.ts'
@@ -88,7 +88,7 @@ export interface RecordFunctions {
     page: HistoryPage,
   ) => Promise<RecordHistory | 'unknown_page' | null>
   /** Those the person is told of; on people only with the level the gate has found. */
-  readonly operations: (page: OperationPage) => Promise<readonly ToldOperation[]>
+  readonly operations: (page: OperationPage) => Promise<ToldPage>
   /** How many records that stand the rules of a table would change; null: not for this person. */
   readonly countFills: (table: string) => Promise<FillsCount | null>
   /** Of the rights the answer was given with; the definition of a table has the same (decision 0021 §3). */
@@ -112,7 +112,7 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     near: (grant, request) => nearNumbers(tx, reader, grant, request),
     search: (grants, request) => searchRecords(tx, reader, grants, request),
     history: (grant, id, page) => readHistory(tx, reader, grant, id, page),
-    operations: (page) => tellOperations(tx, reader, access.people, page),
+    operations: (page) => tellOperationPage(tx, reader, access.people, page),
     countFills: (table) => {
       const { accountId, projectId, definitionVersionId } = scope
       // the rights were worked out from a definition, so there is one

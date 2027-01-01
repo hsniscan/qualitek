@@ -4,12 +4,13 @@ import type pg from 'pg'
 import type { PartyArgs } from './people.ts'
 import { insertRow } from './seed.ts'
 
-/** What the application may run of 0046, with the identity arguments. */
+/** What the application may run of 0046 and 0047, with the identity arguments. */
 export const IMPORT_PARTY_FUNCTIONS: Readonly<Record<string, string>> = {
   app_import_party_open:
     'p_token_hash bytea, p_project_id uuid, p_run_id uuid, p_party_id uuid, p_name text, p_kind text',
   app_import_parties_close: 'p_run_id uuid, p_user_id uuid',
   app_parties_hold: 'p_party_ids uuid[]',
+  app_parties_reopen: 'p_operation_id uuid, p_record_ids uuid[], p_user_id uuid',
 }
 
 export interface OpenedParty {
