@@ -138,6 +138,13 @@ export interface GridView {
   readonly create?: GridCreate | undefined
 }
 
+export interface Doubt {
+  readonly path: string
+  readonly rule: string
+  /** This person may say that the value is right, and take that back. */
+  readonly mayApprove?: true | undefined
+}
+
 export interface GridRow {
   readonly id: string
   readonly version: number
@@ -149,7 +156,9 @@ export interface GridRow {
   /** Texts of an upload that do not fit their fields, by the path of the column; the value there is empty. */
   readonly texts?: Readonly<Record<string, string>> | undefined
   /** Values that are fine and still to be looked at, each with the rule that says so. */
-  readonly doubts?: readonly { readonly path: string; readonly rule: string }[] | undefined
+  readonly doubts?: readonly Doubt[] | undefined
+  /** Those somebody has said to be right: they are not marked. */
+  readonly approved?: readonly Doubt[] | undefined
   /** What this person may do with it; without it they write nothing into it. */
   readonly can?:
     | {

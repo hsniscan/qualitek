@@ -237,6 +237,8 @@ function LineValue({ line, context, isOpening }: LineProps): ReactElement {
   const text = (value: unknown): string =>
     valueText(value, field, context) ?? historyText(locale, 'empty')
   if (line.kind === 'row') return <>{historyText(locale, line.did)}</>
+  if (line.kind === 'judged')
+    return <>{historyText(locale, line.isApproved ? 'judged_right' : 'judged_open')}</>
   if (line.kind === 'links') {
     const names = (values: readonly unknown[]): string => values.map(text).join(t('list_separator'))
     const { went, come } = line

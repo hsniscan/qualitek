@@ -365,7 +365,7 @@ Kabul:
 - [ ] Birden çok kaynakçılı hücre onayla bölünür; isometric'siz dosyada hat numarası onun yerine geçer; aynı kaynak isometric'li dosyayla ikinci kez açılmaz. (8-1c, 8-4; X27)
 - [ ] Taşeronun NDT değeri yalnız boş alana ve ana firmanın onayıyla yazılır; boş VT sonucunu doğrudan yazar, dolusunu değiştirmesi, tabloda elle de, onay bekler. (8-1f kapı, 8-9 onay; X34, X47)
 - [x] Yanlış sütundaki değerler için öneri çıkar, onaysız hiçbir değer yer değiştirmez, dolu hücre ezilmez. (8-10; X43, X44)
-- [ ] Mantığı şüpheli değer yazılır, sarı işaretlenir ve "Kontrol edin" listesindedir. (8-11; X45)
+- [ ] Mantığı şüpheli değer yazılır, sarı işaretlenir ve "Kontrol edin" listesindedir; "Doğru, işareti kaldır" kartta ve satır menüsünde işareti kaldırır, Ctrl+Z geri getirir. (8-11; X45)
 - [ ] Silinmiş kayıt dosyada varsa ayrı grupta ve işaretsiz gelir. (8-1c, 8-1e; X37)
 - [ ] WPS sonradan girilince kırmızı hücreler onayla topluca bağlanır, kendiliğinden bağlanmaz. (8-12; X41, X46)
 - [ ] (6-6) Gidiş dönüş: dışa aktarılan weld log hiç değiştirilmeden yüklenince bütün satırlar "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz; ana firma ve taşeron rolüyle, geçici numaralı kaynakçı, boş kaynakçı sırası, 0,75 inç, tarih ve seçim değerleriyle ayrı ayrı sınanır.

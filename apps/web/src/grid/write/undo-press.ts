@@ -64,6 +64,7 @@ export function fallen(state: WriteState, press: Press, failure: Failure): Write
       ...(headings === undefined ? {} : { headings: headingsBy(press) }),
       ...wholeOf(step?.kind, isDone),
       ...(step?.of === undefined ? {} : { of: step.of }),
+      ...(step?.judged === undefined ? {} : { judged: step.judged }),
       stayed: { code, cells: cells ?? press.spots.map((spot) => ({ spot })) },
     },
   }

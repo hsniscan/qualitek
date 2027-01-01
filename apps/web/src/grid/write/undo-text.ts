@@ -68,9 +68,11 @@ type Whole =
   | 'change_unsure'
   | 'change_unsure_more'
   | 'not_changed'
+  | OfApproval
   | 'box_open'
   | 'none'
   | OfRules
+type OfApproval = Extract<UndoCode, `approv${string}` | 'doubt_gone'>
 type OfRules = Extract<UndoCode, `rules_${string}`>
 
 export interface NoticeText {
@@ -167,7 +169,8 @@ export function noticeText(
 
   /** "W07, WPS: ..."; without a place it begins like any sentence. */
   const placedAt = (text: string, cells: readonly NoticeCell[]): string => {
-    const place = listOf([row, ...cells.map(nameOf)])
+    const judged = labelText(notice.judged?.heading ?? {}, locale, '')
+    const place = listOf([row, judged, ...cells.map(nameOf)])
     return place === '' ? capital(text, locale) : say('with_reason', { place, reason: text })
   }
   if (notice.rules !== undefined && stayed === null) {
@@ -177,9 +180,14 @@ export function noticeText(
       failed: '',
     }
   }
+  const judgedText =
+    notice.judged === undefined
+      ? null
+      : placedAt(say(notice.judged.isApproved ? 'judged_right' : 'judged_open'), [])
+  if (notice.moved === 'approval' && stayed === null) return { done: judgedText ?? '', failed: '' }
   if (notice.moved !== undefined && stayed === null) return { done: movedText(), failed: '' }
   const isDone = stayed === null || notice.done.length > 0 || opening?.isDone === true
-  const what = insteadText(notice.done[0]) ?? placed
+  const what = insteadText(notice.done[0]) ?? judgedText ?? placed
   const done = !isDone
     ? ''
     : [say(of(['undone', 'redone'])), ...(what === '' ? [] : [what])].join(' ')
@@ -190,7 +198,9 @@ export function noticeText(
         ? undefined
         : OF_RETURNING[code]
     const key = code === 'changed' ? changedKey(cells) : of(REASONS[code])
-    const reason = say(own ?? key, {
+    const ofJudged =
+      notice.judged !== undefined && code === 'changed' ? ('changed_judged' as const) : undefined
+    const reason = say(ofJudged ?? own ?? key, {
       value: valueOf(cells[0] ?? NO_CELL, cells[0]?.to) ?? '',
     })
     return [say(of(['not_undone', 'not_redone'])), placedAt(reason, cells)].join(' ')
@@ -236,6 +246,15 @@ export function noticeText(
       case 'change_unsure_more':
       case 'not_changed':
         return row === '' ? say(`${code}_unnamed`) : say(code, { row })
+      case 'approving':
+      case 'approval_unsure':
+      case 'approval_changed':
+      case 'approval_forbidden':
+      case 'approval_gone':
+      case 'approval_busy':
+      case 'approval_failed':
+      case 'doubt_gone':
+        return placedAt(say(code), [])
       case 'box_open':
         return say('box_open')
       case 'none':

@@ -1,5 +1,6 @@
 import type { ApiResult } from '../../api/contract.ts'
 import type { RecordsClient, RevertedOperation, WroteRecord } from '../../api/records-client.ts'
+import { approvalAnswered, approvalAsked, judgedNow, type Asked } from './approval.ts'
 import {
   foundDeleted,
   notRemoved,
@@ -150,6 +151,20 @@ export interface MovedRecord extends Omit<Moved, 'view'> {
   readonly view: WriteView
 }
 
+/** A value of the row is right, or that is taken back. */
+export interface Judgement {
+  readonly view: WriteView
+  /** As the person sees it. */
+  readonly row: SeenRow
+  readonly path: string
+  readonly rule: string
+  readonly isApproved: boolean
+  /** What its column is called. */
+  readonly heading: Label
+  /** What people call the record. */
+  readonly name?: string | undefined
+}
+
 export interface WriteStore {
   readonly subscribe: (listener: () => void) => () => void
   readonly seen: () => WritesSeen
@@ -262,6 +277,11 @@ export interface WriteStore {
     asked: number,
   ) => void
   /**
+   * Nothing is asked while anything waits in the row (`judgeable`), nor kept until then. What came of it is told like a
+   * press on "Undo" (`UndoSeen.notice`), and it is one step.
+   */
+  readonly judge: (judgement: Judgement) => void
+  /**
    * The server says that the record is deleted already, or closed to them: it is drawn so, and is nothing they did.
    * `asked`: by a window over that table, to be told there.
    */
@@ -291,7 +311,7 @@ export interface WriteStore {
 
 export type WriteClient = Pick<
   RecordsClient,
-  'createRecord' | 'updateRecord' | 'resolve' | 'options' | 'revertOperation'
+  'createRecord' | 'updateRecord' | 'judgeDoubt' | 'resolve' | 'options' | 'revertOperation'
 >
 export interface WriteStoreOptions {
   readonly client: WriteClient
@@ -333,6 +353,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
   let isAsking = false
   let pumpedAt = 0
   let cancelWake = (): void => undefined
+  /** Without an answer so far: said once more, it is the same request. */
+  let unheard: Asked | null = null
   /** By the step: how the strip over the table is asked to undo it. */
   let undoes: ReadonlyMap<string, () => boolean> = new Map()
   const listeners = new Set<() => void>()
@@ -548,7 +570,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     if (!isAsking && !(isSilent && inFlight.length > 0)) lookUp(now)
     // Without a connection one request tries, whatever it is.
     const atOnce = isSilent ? (isAsking ? 0 : 1) : AT_ONCE
-    const one = nextToGo(state.queue, { inFlight, atOnce, now })
+    const one = nextToGo(state.queue, { inFlight, atOnce, now, busy: judgedNow(state.steps) })
     if (one !== undefined) {
       take(one)
       pump()
@@ -772,6 +794,45 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     pump()
   }
 
+  async function judge({
+    view,
+    row,
+    path,
+    rule,
+    isApproved,
+    heading,
+    name,
+  }: Judgement): Promise<void> {
+    if (snapshot.judgeable(row.id) !== null) return
+    const { id: record, version } = row
+    const last = unheard
+    const isSame =
+      last?.record === record &&
+      last.version === version &&
+      last.judged.path === path &&
+      last.judged.rule === rule &&
+      last.judged.isApproved === isApproved
+    const asked: Asked = {
+      ...{ id: isSame ? last.id : newId(), view: view.id, record, version, name },
+      judged: { path, rule, isApproved, heading },
+    }
+    const mine = nextTurn()
+    const seen = read({ ...withView(view), linking: stillToBeTold() }, { ...row, view: view.id }, 0)
+    change(approvalAsked(seen, asked))
+    const { type, columns } = state.views.get(view.id) ?? view
+    const result = await answerTo(() =>
+      client.judgeDoubt(project, type, record, {
+        ...{ requestId: asked.id, person, columns, version, rule, path, approved: isApproved },
+      }),
+    )
+    if (isEnded()) return
+    unheard = !result.ok && fateOf(result).is === 'again' ? asked : null
+    change(
+      approvalAnswered(state, asked, result, { now: clock.now(), turn: mine, end: nextTurn() }),
+    )
+    pump()
+  }
+
   const isAskedOfPlace = (id: string): boolean =>
     state.queue.some((one) => one.id === id && one.trouble?.code === 'place_renamed')
 
@@ -958,6 +1019,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     }),
     changed: untilEnd((record, asked) => {
       moved({ ...record, operation: null }, asked, changedInWindow)
+    }),
+    judge: untilEnd((judgement) => {
+      void judge(judgement)
     }),
     foundDeleted: untilEnd((record, asked) => {
       const at = { now: clock.now(), end: nextTurn() }

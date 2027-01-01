@@ -3,7 +3,7 @@ import { tooMany } from '../cell-use.ts'
 import { labelText } from '../../ui/show.ts'
 import { rowName } from '../row-name.ts'
 import { marksWithout, misfitAfter, misfitOf, textAt } from '../marks/marks.ts'
-import type { GridColumn, GridCreate, GridRow, Label } from '../types.ts'
+import type { Doubt, GridColumn, GridCreate, GridRow, Label } from '../types.ts'
 import type {
   CellOver,
   EditMode,
@@ -180,6 +180,8 @@ export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> 
   readonly groundOf: (column: GridColumn) => string
   readonly newsOf: (record: string) => readonly News[]
   /** Why a cell that was saved is marked. */
+  /** A doubtful value of the row is right, or to be looked at again. */
+  readonly judge: (row: GridRow, doubt: Doubt, isApproved: boolean) => void
   readonly warningAt: (
     row: GridRow,
     column: GridColumn,
@@ -223,11 +225,13 @@ export const seenRow = ({
   values,
   texts,
   doubts,
+  approved,
 }: GridRow): SeenRow => ({
   ...{ id, version, key, closed, values },
   ...(can === undefined ? {} : { can }),
   ...(texts === undefined ? {} : { texts }),
   ...(doubts === undefined ? {} : { doubts }),
+  ...(approved === undefined ? {} : { approved }),
 })
 
 /** The day it is where the project is, `YYYY-MM-DD`. */
@@ -534,6 +538,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       values: known.values,
       made: JSON.stringify([
         ...[known.version, known.key, isGone, sign, [...cells]],
+        // One may go without another version: a rule was changed, or a day has come.
+        ...[known.doubts, known.approved],
         drawn.map(({ cell }) => [
           ...[plainOf(cell.value), cell.text, cell.shown, cell.isChosen],
           ...[cell.isCarried, cell.isChange],
@@ -993,6 +999,11 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     ...{ store, view, columns, today, over, valueOf, problemAt, newsOf, warningAt, commit, forget },
     subscribe: store.subscribe,
     seen: store.seen,
+    judge: (row, { path, rule }, isApproved) => {
+      const heading = columns.find((one) => one.path === path)?.name ?? {}
+      const name = row.key === '' ? undefined : row.key
+      store.judge({ view, row: seenRow(asRead(row)), path, rule, isApproved, heading, name })
+    },
     ruleOf: ruleFor,
     isOpen: () => box !== null,
     saw: (rows, turn) => {

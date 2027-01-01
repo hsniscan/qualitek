@@ -192,6 +192,8 @@ export interface WritesSeen {
    * then: they would delete what they have not seen.
    */
   readonly heldFrom: (record: string) => 'saving' | 'unsaved' | null
+  /** Why none of its values can be said to be right now (store.judge); null: they can. */
+  readonly judgeable: (record: string) => 'saving' | 'unsaved' | null
   /** This person has brought the record back, by what they did with it last. */
   readonly isBroughtBack: (record: string) => boolean
   /** So many records are to come back that were asked for in a window that has gone. */
@@ -442,17 +444,18 @@ function heldFrom(
 }
 
 /** Undefined where the row had some and has none now. */
-const marksOf = (texts: SeenRow['texts'], doubts: SeenRow['doubts'], before: SeenRow): Marked => ({
+const marksOf = ({ texts, doubts, approved }: Marked, before: SeenRow): Marked => ({
   ...(texts === undefined && before.texts === undefined ? {} : { texts }),
   ...(doubts === undefined && before.doubts === undefined ? {} : { doubts }),
+  ...(approved === undefined && before.approved === undefined ? {} : { approved }),
 })
 
 function asKnown<R extends SeenRow>(row: R, known: KnownRow): R {
-  const { version, values, closed, key, can, texts, doubts } = known
+  const { version, values, closed, key, can } = known
   const now = {
     ...{ version, values, closed, ...(can === undefined ? {} : { can }) },
     // What was there when the list was read may be gone by now.
-    ...marksOf(texts, doubts, row),
+    ...marksOf(known, row),
   }
   return { ...row, ...now, key: key ?? row.key }
 }
@@ -483,11 +486,11 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     const known = knownIn(rows, row.id, view)
     const own = known === undefined || known.version < row.version ? row : asKnown(row, known)
     // Written in another view, where this one has no row to be told of it (known-rows.ts).
-    const { id, version, key, closed: hidden, values, texts, doubts } = own
-    const now = { id, version, key, closed: hidden, values, view, texts, doubts }
+    const { id, version, key, closed: hidden, values, texts, doubts, approved } = own
+    const now = { id, version, key, closed: hidden, values, view, texts, doubts, approved }
     const newest = asNewest(rows, now, state.views)
     if (newest === now) return own
-    const told = { ...own, values: newest.values, ...marksOf(newest.texts, newest.doubts, own) }
+    const told = { ...own, values: newest.values, ...marksOf(newest, own) }
     // With nobody else in between it is that version, and not only what was written: a window goes by it.
     const last = newestVersion(rows, id, state.views)
     const isOwn =
@@ -506,8 +509,9 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
       if (isOther) return null
       const row = knownIn(rows, record, view) ?? knownBeside(rows, record, view, state.views)
       if (row === undefined) return null
-      const { id, version, key, closed: hidden, can, values, texts, doubts } = row
-      return rowOf({ id, version, key, closed: hidden, can, values, texts, doubts }, view)
+      const { id, version, key, closed: hidden, can, values, texts, doubts, approved } = row
+      const marks = { texts, doubts, approved }
+      return rowOf({ id, version, key, closed: hidden, can, values, ...marks }, view)
     },
     typeOf: (view) => state.views.get(view)?.type,
     problems: shown.queue.flatMap(
@@ -539,6 +543,7 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     undoIn: (view) => undoSeen(shown, view),
     isUndoing: (record, spot) => isReverting(shown.queue, record, spotKey(spot)),
     heldFrom: (record) => heldFrom(state, held, record),
+    judgeable: (record) => (halted === null ? heldFrom(state, held, record) : 'unsaved'),
     isBroughtBack: (record) => isBroughtBack(steps, record),
     returning: onTheirWay('return'),
     mayChange: (record) => mayChange(shown.queue, record),

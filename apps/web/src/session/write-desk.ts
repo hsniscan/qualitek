@@ -103,6 +103,7 @@ export function createWriteDesk({ client, load }: WriteDeskOptions): WriteDesk {
   const queued: WriteStoresOptions['client'] = {
     createRecord: (...asked) => client.createRecord(...asked),
     updateRecord: (...asked) => client.updateRecord(...asked),
+    judgeDoubt: (...asked) => client.judgeDoubt(...asked),
     revertOperation: (...asked) => client.revertOperation(...asked),
     resolve: (...asked) => inTurn(() => client.resolve(...asked)),
     options: (...asked) => inTurn(() => client.options(...asked)),

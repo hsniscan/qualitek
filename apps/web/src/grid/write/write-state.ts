@@ -156,6 +156,7 @@ export const rowFrom = (record: Omit<ReadRow, 'view'>, view: string): ReadRow =>
   ...(record.can === undefined ? {} : { can: record.can }),
   ...(record.texts === undefined ? {} : { texts: record.texts }),
   ...(record.doubts === undefined ? {} : { doubts: record.doubts }),
+  ...(record.approved === undefined ? {} : { approved: record.approved }),
 })
 
 /** `mine`: what this person has just written there; otherwise all that waits to be. */

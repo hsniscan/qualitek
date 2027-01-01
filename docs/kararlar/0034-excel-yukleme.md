@@ -217,6 +217,7 @@ Yazılır, hücrede sarı işaret durur ve "Kontrol edin" listesine girer (203. 
 - Onay herkesin işaretini kaldırır: kişinin değil, kaydındır. Geçmişte durur ve geri alınır.
 - Onay, kayıtta yapılmış iş sayılmaz: yükleme ya da kaydın elle açılması geri alınınca onaylı kayıt da gider, sayısı önceden söylenmez. Başka bir değer de yazılmışsa kayıt kalır.
 - Hiçbir kuralı çalıştırmaz. Onay tek tektir; toplu onay yoktur. Kural başına yalnız son onay hatırlanır.
+- Ekranda (8-11c-2) düğme kartta sarı değerin altında, tabloda satırın menüsündedir ("Doğru, işareti kaldır: Weld date"); yalnız onaylayabilen görür. Kartta onaylanan değerin altında "Onayı kaldır" durur. Kişinin o satırda kaydedilmemiş yazısı varken düğme basış almaz. Ctrl+Z onayı da geri alır. "Kontrol edin" listesinde onaylanan satır, liste yenilenene kadar yerinde kalır.
 
 ### 5. Toplanan alanın yüklenmiş değeri
 

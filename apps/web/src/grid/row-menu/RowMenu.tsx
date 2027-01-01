@@ -111,11 +111,13 @@ export function RowMenu(props: RowMenuProps): ReactElement {
       role="menuitem"
       tabIndex={-1}
       className={act.isApart === true ? 'row-act is-apart' : 'row-act'}
+      aria-disabled={act.off !== undefined}
       onClick={() => {
-        onAct(act)
+        if (act.off === undefined) onAct(act)
       }}
     >
       {act.label}
+      {act.off === undefined ? null : <span className="row-act-off">{act.off}</span>}
     </button>
   )
   const apart = acts.filter(({ isApart }) => isApart === true)

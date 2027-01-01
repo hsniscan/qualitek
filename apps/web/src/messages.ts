@@ -288,6 +288,7 @@ const tr = {
   error_invalid_filter: 'Süzgeç okunamadı. Süzgeci temizleyip yeniden deneyin.',
   error_time_zone_unknown:
     'Projenin saat dilimi tanınmadığı için güne göre süzme yapılamıyor. Destek ekibine bildirin.',
+  error_doubt_gone: 'Bu değer artık kontrol listesinde değil.',
   error_version_conflict:
     'Siz bakarken bir başkası bu kaydı değiştirdi. Kaydın son haline bakıp yeniden deneyin.',
   error_record_deleted: 'Bu kayıt silinmiş. Değiştirmek için önce çöp kutusundan geri getirin.',
@@ -646,6 +647,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   error_invalid_filter: 'The filter could not be read. Clear it and try again.',
   error_time_zone_unknown:
     'Filtering by day does not work because the time zone of the project is not recognised. Tell the support team.',
+  error_doubt_gone: 'This value is not to be checked any more.',
   error_version_conflict:
     'Someone else changed this record while you were looking at it. See how it is now and try again.',
   error_record_deleted: 'This record was deleted. To change it, restore it from the trash first.',

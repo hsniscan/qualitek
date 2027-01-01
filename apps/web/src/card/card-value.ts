@@ -12,6 +12,7 @@ export interface ValuesOnCard {
   /** As of a row of a table (grid/marks/). */
   readonly texts?: GridRow['texts']
   readonly doubts?: GridRow['doubts']
+  readonly approved?: GridRow['approved']
 }
 
 const rowOf = ({ values, closed, texts }: ValuesOnCard): GridRow => ({

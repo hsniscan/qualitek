@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 
 import type { RecordsClient } from '../api/records-client.ts'
 import type { TableView } from '../api/views-client.ts'
 import type { CellContext } from '../grid/cell-value.ts'
+import { reasonText } from '../grid/marks/marks.ts'
 import type { RowAct, RowActs } from '../grid/row-acts.ts'
 import type { GridRow } from '../grid/types.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { RecordActs } from '../record-acts/acts.ts'
 import type { DeletionRun } from '../record-acts/deletion-run.ts'
 import type { StandingRun } from '../standing/standing-run.ts'
+import { labelText } from '../ui/show.ts'
 import { useLate } from '../ui/use-late.ts'
 
 export interface RowActsProps {
@@ -56,6 +58,40 @@ interface Open {
   readonly run: DeletionRun
   /** As in DeleteQuestionProps. */
   readonly used: number | null
+}
+
+/** Of each yellow cell of the row: that it is right. Of one that is no column here nobody sees that it is yellow. */
+function judgeActs(
+  row: GridRow,
+  {
+    view: { columns },
+    writes,
+    context,
+  }: { readonly view: TableView; readonly writes: CellWrites; readonly context: CellContext },
+): readonly RowAct[] {
+  const own = (row.doubts ?? []).filter(({ mayApprove }) => mayApprove === true)
+  if (own.length === 0) return []
+  const { t, locale } = context
+  const held = writes.seen().judgeable(row.id)
+  const off = held === null ? {} : { off: t(held === 'saving' ? 'mark_saving' : 'mark_unsaved') }
+  return own.flatMap((doubt) => {
+    const { path, rule } = doubt
+    const column = columns.find((one) => one.path === path)
+    if (column === undefined) return []
+    const name = labelText(column.name, locale, path)
+    const isOne = own.filter((one) => one.path === path).length === 1
+    const reason = isOne ? '' : reasonText(doubt, context)
+    return [
+      {
+        id: `right ${path} ${rule}`,
+        label: t('mark_right_of', { name: reason === '' ? name : `${name} (${reason})` }),
+        ...off,
+        run: () => {
+          writes.judge(row, doubt, true)
+        },
+      },
+    ]
+  })
 }
 
 /** What can be done with a row of this table, and the window each act opens (decision 0023, NK-3). */
@@ -125,6 +161,7 @@ export function useRowActs(props: RowActsProps): RowActsAround {
   return {
     acts: (row) => {
       const change = props.changeOf(row)
+      const judge = writes === null ? [] : judgeActs(row, { view, writes, context })
       const mayDelete = hasBin && writes !== null && row.can?.delete === true
       const erase: RowAct = {
         ...{ id: 'delete', label: t('grid_delete'), isApart: true },
@@ -133,7 +170,7 @@ export function useRowActs(props: RowActsProps): RowActsAround {
           else ask(row, part)
         },
       }
-      return [...(change === null ? [] : [change]), ...(mayDelete ? [erase] : [])]
+      return [...(change === null ? [] : [change]), ...judge, ...(mayDelete ? [erase] : [])]
     },
     note: hasFailed ? (
       <p role="alert" className="table-note">

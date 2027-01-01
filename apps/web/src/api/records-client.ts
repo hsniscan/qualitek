@@ -230,6 +230,13 @@ export interface RecordChange extends WriteFrame {
   readonly version: number
   readonly changes: object
 }
+/** A doubtful value is right, or that is taken back (decision 0034 §4c). `rule` and `path`: as in the `doubts` of the record. */
+export interface DoubtJudgement extends WriteFrame {
+  readonly version: number
+  readonly rule: string
+  readonly path: string
+  readonly approved: boolean
+}
 export interface RecordDeletion extends WriteFrame {
   readonly version: number
 }
@@ -323,6 +330,8 @@ const pastChangeSchema = z.object({
   /** The values are texts of an upload that did not fit the field; `position`: in which place of a link. */
   text: z.optional(z.literal(true)),
   position: z.optional(z.number()),
+  /** Somebody has said that a doubtful value is right, or has taken that back: `new` is true or null. */
+  approval: z.optional(z.object({ rule: z.string() })),
 })
 /** What changes are about: the one with the `path`, the `item` and, where it has one, the position of the value. */
 const pastFieldSchema = z.object({
@@ -514,6 +523,13 @@ export interface RecordsClient {
     id: string,
     asked: RecordChange,
   ): Promise<ApiResult<WroteRecord>>
+  /** version_conflict: as with a change; doubt_gone: nothing is doubtful there any more. */
+  judgeDoubt(
+    projectId: string,
+    type: string,
+    id: string,
+    asked: DoubtJudgement,
+  ): Promise<ApiResult<WroteRecord>>
   /** Into the bin. record_linked: others point to it. */
   deleteRecord(
     projectId: string,
@@ -645,6 +661,8 @@ export function createRecordsClient(client: ApiClient): RecordsClient {
       api.request('POST', under(projectId, type, 'create'), wroteSchema, asked),
     updateRecord: (projectId, type, id, asked) =>
       api.request('POST', under(projectId, type, id, 'update'), wroteSchema, asked),
+    judgeDoubt: (projectId, type, id, asked) =>
+      api.request('POST', under(projectId, type, id, 'doubt'), wroteSchema, asked),
     deleteRecord: (projectId, type, id, asked) =>
       api.request('POST', under(projectId, type, id, 'delete'), wroteSchema, asked),
     restoreRecord: (projectId, type, id, asked) =>

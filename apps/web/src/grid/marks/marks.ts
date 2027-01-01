@@ -1,7 +1,7 @@
 import type { Translate } from '../../messages.ts'
 import { labelText } from '../../ui/show.ts'
 import type { CellContext } from '../cell-value.ts'
-import type { GridRow } from '../types.ts'
+import type { Doubt, GridRow } from '../types.ts'
 import type { CellSpot } from '../write/cell-spot.ts'
 
 // What an upload has left on a record that is to be looked at (decision 0034, sections 4a and 4c): a text that does not
@@ -9,7 +9,7 @@ import type { CellSpot } from '../write/cell-spot.ts'
 // both with the row, by the path a column has; what a rule says of its value comes with the table or the card.
 
 /** What a row carries of them. */
-export type Marked = Pick<GridRow, 'texts' | 'doubts'>
+export type Marked = Pick<GridRow, 'texts' | 'doubts' | 'approved'>
 
 /** `undefined`: nothing of that name is known, or none this person sees: the two are one answer. */
 export type Misfit = 'undefined' | 'unfit'
@@ -29,23 +29,27 @@ export function pathOf({ field, item, slot }: CellSpot): string {
   return slot === undefined ? field : `${field}[${String(slot)}]`
 }
 
+const isMarked = ({ texts, doubts, approved }: Marked): boolean =>
+  texts !== undefined || doubts !== undefined || approved !== undefined
+
 /** The row with the marks in some of its places taken from a newer one of the same record. */
 export function marksFrom(row: Marked, newer: Marked, paths: readonly string[]): Marked {
-  if (row.texts === undefined && row.doubts === undefined) {
-    if (newer.texts === undefined && newer.doubts === undefined) return {}
-  }
+  if (!isMarked(row) && !isMarked(newer)) return {}
   const told = new Set(paths)
   const texts = [
     ...Object.entries(row.texts ?? {}).filter(([path]) => !told.has(path)),
     ...Object.entries(newer.texts ?? {}).filter(([path]) => told.has(path)),
   ]
-  const doubts = [
-    ...(row.doubts ?? []).filter(({ path }) => !told.has(path)),
-    ...(newer.doubts ?? []).filter(({ path }) => told.has(path)),
-  ]
+  const both = (of: 'doubts' | 'approved'): Marked['doubts'] => {
+    const all = [
+      ...(row[of] ?? []).filter(({ path }) => !told.has(path)),
+      ...(newer[of] ?? []).filter(({ path }) => told.has(path)),
+    ]
+    return all.length === 0 ? undefined : all
+  }
   return {
     texts: texts.length === 0 ? undefined : Object.fromEntries(texts),
-    doubts: doubts.length === 0 ? undefined : doubts,
+    ...{ doubts: both('doubts'), approved: both('approved') },
   }
 }
 
@@ -68,6 +72,12 @@ export const misfitAfter = (t: Translate, misfit: Misfit, text = ''): string =>
 /** The reason by itself: "Tanımsız ya da size açık değil". */
 export const misfitWhy = (t: Translate, misfit: Misfit): string => t(TOLD[misfit].why)
 
+/** What the rule says of it; empty: nothing. */
+export const reasonText = (
+  { rule }: Pick<Doubt, 'rule'>,
+  { t, locale, doubts: words = {} }: Pick<CellContext, 't' | 'locale' | 'doubts'>,
+): string => (rule === AHEAD ? t('mark_ahead') : labelText(words[rule] ?? {}, locale, ''))
+
 /** What is doubtful of the value at the path, in the words of the rules; null: nothing. */
 export function doubtText(
   { doubts }: Marked,
@@ -76,9 +86,7 @@ export function doubtText(
 ): string | null {
   const own = doubts?.filter((one) => one.path === path) ?? []
   if (own.length === 0) return null
-  const said = own.map(({ rule }) =>
-    rule === AHEAD ? t('mark_ahead') : labelText(words[rule] ?? {}, locale, ''),
-  )
+  const said = own.map((one) => reasonText(one, { t, locale, doubts: words }))
   const reasons = [...new Set(said)].filter((one) => one !== '')
   return reasons.length === 0 ? t('mark_check') : t('mark_doubt', { reason: reasons.join(' ') })
 }

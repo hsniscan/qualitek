@@ -180,6 +180,80 @@ test('a marked cell says why, is corrected, undone and filtered by, in the table
   })
 })
 
+test('a yellow value is said to be right in the menu of its row and on the card, and that goes back', async ({
+  visitor,
+  installation,
+}) => {
+  const log = await cardLog(visitor, installation, { name: 'Ece Örnek', welds: 6 })
+  const { owner, project, address } = log
+  const { page } = owner
+  await uploadRows(
+    owner,
+    project,
+    ['weld', 'weld_log_import'],
+    [
+      { id: log.weld(1), changes: { weld_date: '2026-11-11' } },
+      { id: log.weld(2), changes: { weld_date: '2026-11-11' } },
+    ],
+  )
+  await page.goto(address)
+  const isYellow = (found: Locator): Promise<void> => expect(found).toHaveClass(/is-doubtful/u)
+  const strip = page.locator('.standing.is-warning')
+
+  await test.step('in the list of what is to be checked the row stays where it is, and the count goes down', async () => {
+    await expect(strip).toContainText('kontrol edilecek 2 kayıt')
+    await filterBy(page, 'Kontrol edin')
+    await expect(status(page)).toContainText('2 kayıt')
+    const date = await cell(page, 0, 'Weld date')
+    await isYellow(date)
+    await date.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Doğru, işareti kaldır: Weld date' }).click()
+    await expect(status(page)).toContainText('Weld date: “Doğru” dendi.')
+    await isPlain(date)
+    await expect(date).toContainText('11.11.2026')
+    await expect(strip).toContainText('kontrol edilecek 1 kayıt')
+  })
+
+  await test.step('Ctrl+Z takes it back, and Ctrl+Y says it again', async () => {
+    const date = await cell(page, 0, 'Weld date')
+    await page.keyboard.press('Control+z')
+    await expect(status(page)).toContainText('Weld date: onay kaldırıldı.')
+    await isYellow(date)
+    await page.keyboard.press('Control+y')
+    await isPlain(date)
+    await page.reload()
+    await expect(status(page)).toContainText('1 kayıt')
+  })
+
+  await test.step('on the card the button turns into the other one, and the history tells both', async () => {
+    await page.goto(log.cardOf(log.weld(2)))
+    const card = anyCard(page)
+    await card.getByRole('button', { name: 'Doğru, işareti kaldır: Weld date' }).click()
+    const open = card.getByRole('button', { name: 'Onayı kaldır: Weld date' })
+    await expect(open).toBeFocused()
+    await expect(card.locator('.mark.is-doubt')).toHaveCount(0)
+    await expect(open).toHaveAttribute('aria-disabled', 'false')
+    await open.press('Enter')
+    await expect(card.locator('.mark.is-doubt')).toHaveCount(1)
+    await tab(card, 'Geçmiş').click()
+    const lines = card.locator('.history-line').filter({ hasText: 'Weld date' })
+    await expect(lines.nth(0)).toContainText('Onay kaldırıldı')
+    await expect(lines.nth(1)).toContainText('“Doğru” dendi')
+  })
+
+  await test.step('on a phone it is on the card, and a finger finds it', async () => {
+    const other = await visitor(PHONE)
+    await log.joins(other, person('Can Örnek'), 'Taşeron A')
+    const phone = other.page
+    await phone.goto(log.cardOf(log.weld(2)))
+    const right = anyCard(phone).getByRole('button', {
+      name: 'Doğru, işareti kaldır: Weld date',
+    })
+    await right.tap()
+    await expect(anyCard(phone).locator('.mark.is-doubt')).toHaveCount(0)
+  })
+})
+
 /** The filters of a small screen stand in a panel over it. */
 async function filterPhone(page: Page): Promise<void> {
   await button(page, 'Süzgeçler').click()

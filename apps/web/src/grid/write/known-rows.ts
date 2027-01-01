@@ -42,7 +42,7 @@ function broughtUp<R extends ReadRow>(row: R, newer: ReadRow, tables: Tables): R
   return { ...row, values: next, ...marksFrom(row, newer, spots.map(pathOf)) }
 }
 
-const NO_MARKS = { texts: undefined, doubts: undefined }
+const NO_MARKS = { texts: undefined, doubts: undefined, approved: undefined }
 
 /** Not a table: rows of which only what this person has written is known. */
 const OWN = ''

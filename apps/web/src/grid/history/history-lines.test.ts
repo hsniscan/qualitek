@@ -20,10 +20,24 @@ const linesOf = (
 const shortly = (line: HistoryLine): unknown => {
   const name = line.field?.name['tr']
   if (line.kind === 'value') return [name, line.old, line.now]
+  if (line.kind === 'judged') return [name, line.isApproved]
   return line.kind === 'row' ? [name, line.did] : [name, line.went, line.come]
 }
 
 describe('a line', () => {
+  it('tells that a doubtful value was said to be right, and that this was taken back', () => {
+    const day = field('day', 'Gün')
+    const said = (now: true | null): PastChange =>
+      change('day', null, now, { approval: { rule: 'late' } })
+    expect(linesOf([said(true)], [day]).map(shortly)).toEqual([['Gün', true]])
+    expect(linesOf([said(null)], [day]).map(shortly)).toEqual([['Gün', false]])
+    // Beside what was written there, it is a line of its own.
+    expect(linesOf([change('day', 'A', 'B'), said(true)], [day]).map(shortly)).toEqual([
+      ['Gün', 'A', 'B'],
+      ['Gün', true],
+    ])
+  })
+
   const owner = field('owner', 'Sahibi', { type: 'link' })
 
   it('of a link is one, though one ended and another came', () => {

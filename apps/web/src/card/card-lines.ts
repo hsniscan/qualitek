@@ -26,7 +26,7 @@ export interface GroupLine {
 /** The record as far as a card needs it. */
 export type RecordOnCard = Pick<
   CardRecord,
-  'id' | 'version' | 'key' | 'values' | 'closed' | 'unmet' | 'texts' | 'doubts'
+  'id' | 'version' | 'key' | 'values' | 'closed' | 'unmet' | 'texts' | 'doubts' | 'approved'
 >
 
 /** A group with the rows of the record. `isClosed`: nothing of it is told, which is not that there is nothing. */

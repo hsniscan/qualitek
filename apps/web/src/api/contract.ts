@@ -91,6 +91,7 @@ export const SERVER_ERROR_CODES = [
   'time_zone_unknown',
   // Writing records (the same section); party_not_allowed and field_read_only stand below.
   'version_conflict',
+  'doubt_gone',
   'key_taken',
   'id_taken',
   'request_taken',
