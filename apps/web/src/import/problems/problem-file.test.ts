@@ -22,7 +22,7 @@ async function savedOf(work: SheetWork): Promise<SavedMapping> {
   return { id: 'm', name: 'trees.xlsx', sheetName: null, usedAt, version: 1, headerHash, document }
 }
 
-it('has the heading, only the rows with a problem as they were, and why (X31)', async () => {
+it('has the heading, only the rows of which something is not written, and why (X31)', async () => {
   const day = { date: '2026-03-01' }
   const { work } = await workOn(
     made(
@@ -40,8 +40,6 @@ it('has the heading, only the rows with a problem as they were, and why (X31)', 
   expect(rows.map(({ cells }) => cells)).toEqual([
     ['Trees of the north'],
     [...HEADINGS, WHY],
-    ['F-1', '001', day, '=1+1', 'Oak', 'height: wrong_type'],
-    ['F-1', 'T3', { error: '#N/A' }, 4.5, 'Oak', 'planted: formula_error'],
     ['F-9', 'T4', day, 5, 'Oak', 'row: key_text'],
   ])
 })
@@ -108,21 +106,24 @@ it('writes out what a merged cell above said, and lends no row the number of ano
   )
   const above = work.questions().questions.findIndex(({ doubt }) => doubt.kind === 'empty_part')
   work.answer(above, 'above')
-  compareAll(work)
+  compareAll(work, () => ({ is: 'refused', code: 'closed', fields: [] }))
   const rows = await rowsOf(fileOf(work))
   expect(rows.map(({ number, cells }) => [number, ...cells.slice(0, 3)])).toEqual([
     [1, 'Forest', 'Tree no', 'Height'],
-    [2, 'F-1', 'T2', 'tall'],
-    [3, 'F-2', 'T3', 'taller'],
+    [2, 'F-1', 'T1', 3],
+    [3, 'F-1', 'T2', 'tall'],
+    [4, 'F-2', 'T3', 'taller'],
     // Its forest is not known: the empty row keeps it from being that of T3.
-    [5, null, 'T4', 5],
+    [6, null, 'T4', 5],
   ])
   const again = await workOn(fileOf(work))
   const asked = again.work
     .questions()
     .questions.findIndex(({ doubt }) => doubt.kind === 'empty_part')
   again.work.answer(asked, 'above')
-  expect(compareAll(again.work).map(({ cells }) => cells.forest?.ref)).toEqual(['F-1', 'F-2'])
+  expect(compareAll(again.work).map(({ cells }) => cells.forest?.ref)).toEqual([
+    ...['F-1', 'F-1', 'F-2'],
+  ])
 })
 
 it('has the rows the server did not take, once it is written', async () => {
@@ -177,7 +178,7 @@ it('is made of 10,000 rows of 60 columns in seconds', async () => {
     ),
   )
   compareAll(work)
-  compareAll(big.work)
+  compareAll(big.work, () => ({ is: 'refused', code: 'closed', fields: [] }))
   const begun = performance.now()
   const file = fileOf(big.work)
   const took = performance.now() - begun

@@ -25,6 +25,7 @@ import type {
 } from './sheet-work.ts'
 import type { SplitSaid } from './split-work.ts'
 import type { AlreadyPart, AlreadySaid } from './already-work.ts'
+import type { RedCell } from './text-work.ts'
 import { checkUndo, undoRun } from './undo-run.ts'
 import { connectWork, type RemoteWork } from './work-port.ts'
 
@@ -173,6 +174,8 @@ export interface ImportSession {
   list(group: Group, from: number, count: number): Promise<readonly RowView[]>
   lines(part: LinePart, from: number, count: number): Promise<readonly LineView[]>
   leftCells(from: number, count: number): Promise<readonly LeftCell[]>
+  /** Cells that are written as the text they are, and stay red. */
+  redCells(from: number, count: number): Promise<readonly RedCell[]>
   /** Of the rows something of is not written; and these rows as a file, with the words the page has for them. */
   problemReasons(): Promise<ProblemReasons>
   problemFile(texts: ReasonTexts): Promise<Blob>
@@ -630,6 +633,8 @@ export function createImportSession({
   async function partWritten(answer: ChunkResponse): Promise<void> {
     sent = null
     set({ run: answer.run, written: await held().chunkWritten(answer), isCompanyLeft: false })
+    // A text that was not written after all is in another list by now.
+    if (answer.kept.length > 0) set({ compared: await held().view() })
   }
   async function readAgain(reason: Reason | null): Promise<void> {
     const id = state.run?.id
@@ -823,6 +828,7 @@ export function createImportSession({
     list: (group: Group, from: number, count: number) => held().list(group, from, count),
     lines: (part: LinePart, from: number, count: number) => held().lines(part, from, count),
     leftCells: (from: number, count: number) => held().leftCells(from, count),
+    redCells: (from: number, count: number) => held().redCells(from, count),
     problemReasons: () => held().problemReasons(),
     problemFile: (texts: ReasonTexts) => held().problemFile(texts),
     write,

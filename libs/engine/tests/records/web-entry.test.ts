@@ -24,7 +24,7 @@ it('loads a handful of files of the record model, and the smallest entry of the 
         'option-name',
         'overlap',
       ],
-      ...['place-text', 'sentence', 'text', 'times', 'values', 'web'],
+      ...['place-text', 'sentence', 'text-to-keep', 'text', 'times', 'values', 'web'],
     ].map((name) => `libs/engine/src/records/model/${name}.ts`),
   ])
 })

@@ -26,6 +26,8 @@ export interface ImportProps {
   readonly timeZone: string
   /** Records are there that the table on screen may not have. */
   readonly onWritten: () => void
+  /** Shows what an upload left behind. */
+  readonly onTexts: () => void
 }
 
 export interface ImportOffer {
@@ -51,7 +53,7 @@ export function importSetup(view: TableView, locale: Locale, timeZone: string): 
 
 /** "Excel yükle" of a table (decision 0034 §1). */
 export function useImport(props: ImportProps): ImportOffer {
-  const { t, locale, records, projectId, person, view, timeZone, onWritten } = props
+  const { t, locale, records, projectId, person, view, timeZone, onWritten, onTexts } = props
   const isSmall = useSmallScreen()
   const isOffered = !isSmall && importSetup(view, locale, timeZone) !== null
   const [isAsked, setIsAsked] = useState(false)
@@ -91,6 +93,7 @@ export function useImport(props: ImportProps): ImportOffer {
         <Window
           {...{ t, locale, records, projectId, person, setup }}
           title={labelText(setup.entry.label, locale, t('import_open'))}
+          onTexts={onTexts}
           onClose={(hasWritten) => {
             setSetup(null)
             if (hasWritten) onWritten()

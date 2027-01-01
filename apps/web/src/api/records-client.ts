@@ -22,6 +22,7 @@ import {
   type ReadRecord,
   type RecordCan,
 } from './record-schemas.ts'
+import { textGroupsSchema, type TextGroups } from './texts-schema.ts'
 import { optionSchema } from './views-client.ts'
 
 export type { ReadRecord, RecordCan } from './record-schemas.ts'
@@ -459,6 +460,8 @@ export const LONG_REQUEST_TIMEOUT_MS = 60_000
 export interface RecordsClient {
   /** Records from a file (decision 0034). */
   readonly imports: ImportsClient
+  /** The cells whose text does not fit, group by group, the largest first. */
+  texts(projectId: string, type: string): Promise<ApiResult<TextGroups>>
   /** How many records the rules of a table would change. forbidden: this person puts them to nothing. */
   countFills(projectId: string, table: string, signal?: AbortSignal): Promise<ApiResult<FillsCount>>
   /** One operation. rules_changed: they are not those of `seen` any more; too_many_records: as in the count. */
@@ -598,6 +601,8 @@ export function createRecordsClient(api: ApiClient): RecordsClient {
         await api.request('POST', under(projectId, type, 'query'), pageSchema, asked),
         ({ rows, writableSets: sets, ...page }) => ({ ...page, rows: withLists(rows, sets) }),
       ),
+    texts: (projectId, type) =>
+      api.request('GET', under(projectId, type, 'texts'), textGroupsSchema),
     recordCount: (projectId, type, asked) =>
       api.request('POST', under(projectId, type, 'count'), countSchema, asked),
     options: (projectId, type, asked) =>

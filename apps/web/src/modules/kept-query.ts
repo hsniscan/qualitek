@@ -10,6 +10,7 @@ import {
 } from '../grid/filters/query.ts'
 import type { GridColumn } from '../grid/types.ts'
 import { cardIn } from '../routing/routing.ts'
+import { usableLeft } from '../texts/left-filter.ts'
 
 // Where the question asked of a table is kept (decision 0021, section 3). An address is written to logs
 // and sent to others: it has ids of the definition alone, the order and the ready filter. What was typed
@@ -37,6 +38,12 @@ const keptSchema = z.object({
   view: z.string(),
   search: text,
   filters: z.record(z.string(), valueSchema),
+  left_over: z.optional(
+    z.object({
+      kind: z.enum(['text', 'doubt']),
+      path: z.nullable(z.string().check(z.maxLength(LIMITS.path))),
+    }),
+  ),
   row: z.number().check(z.minimum(0)),
   left: z.number().check(z.minimum(0)),
 })
@@ -47,7 +54,8 @@ export interface Owner {
   readonly view: string
 }
 
-export type Kept = Pick<TableQuery, 'search' | 'filters'> & Place
+export type Kept = Pick<TableQuery, 'search' | 'filters'> &
+  Place & { readonly leftOver?: NonNullable<TableQuery['left']> }
 const NOTHING: Kept = { search: '', filters: {}, ...START }
 
 /** What the entry of the history says to this person about this table; `isForeign`: it is of somebody else. */
@@ -60,7 +68,8 @@ export function readKept(
     const isOfCard = cardIn(state) !== undefined && Object.keys(state as object).length === 1
     return { kept: NOTHING, isForeign: state !== null && state !== undefined && !isOfCard }
   }
-  const { person: whose, view: of, ...kept } = parsed.data.table
+  const { person: whose, view: of, left_over: leftOver, ...rest } = parsed.data.table
+  const kept = { ...rest, ...(leftOver === undefined ? {} : { leftOver }) }
   return whose === person && of === view
     ? { kept, isForeign: false }
     : { kept: NOTHING, isForeign: true }
@@ -68,9 +77,12 @@ export function readKept(
 
 export const keptState = (
   { person, view }: Owner,
-  { search, filters, row, left }: Kept,
+  { search, filters, row, left, leftOver }: Kept,
 ): object => ({
-  table: { person, view, search, filters, row, left },
+  table: {
+    ...{ person, view, search, filters, row, left },
+    ...(leftOver === undefined ? {} : { left_over: leftOver }),
+  },
 })
 
 const SORT = 'sort'
@@ -119,5 +131,8 @@ export function usable(asked: TableQuery, view: TableView): TableQuery {
     saved: view.saved.some(({ id }) => id === asked.saved) ? asked.saved : null,
     sort: asked.sort !== null && isAllowed(asked.sort, view) ? asked.sort : null,
     filters: Object.fromEntries(filters),
+    ...(asked.left === undefined
+      ? {}
+      : { left: usableLeft(asked.left, [...view.columns, ...(view.others ?? [])]) }),
   }
 }

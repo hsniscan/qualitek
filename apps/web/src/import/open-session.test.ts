@@ -108,7 +108,10 @@ describe('what the file names and the program does not have', () => {
     await other.chooseFile(new File(['x'], 'x.xlsx'))
     await other.toQuestions()
     await other.compare()
-    expect(other.state()).toMatchObject({ phase: 'compared', compared: { left: 1, toWrite: 1 } })
+    expect(other.state()).toMatchObject({
+      phase: 'compared',
+      compared: { left: 0, red: 1, toWrite: 1 },
+    })
     expect(server.asked).not.toContain('opens')
   })
 
@@ -119,7 +122,9 @@ describe('what the file names and the program does not have', () => {
     await survey(session)
     await session.tickOpens('keepers', false)
     await session.continueOpens()
-    expect(session.state().compared).toMatchObject({ left: 1, groups: { new: { count: 2 } } })
+    expect(session.state().compared).toMatchObject({
+      ...{ left: 0, red: 1, groups: { new: { count: 2 } } },
+    })
     // Another answer from the comparison: everything is compared with it.
     await session.backToOpens()
     await session.tickOpens('forest', false)

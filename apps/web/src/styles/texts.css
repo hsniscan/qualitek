@@ -1,0 +1,44 @@
+/* What an upload left behind (texts/; decision 0034 §9). */
+.dialog.texts-dialog {
+  width: min(60rem, 94vw);
+  max-width: none;
+}
+
+.texts-body {
+  display: grid;
+  gap: var(--space-4);
+  max-height: 65vh;
+  overflow: auto;
+}
+
+.texts-help {
+  color: var(--color-text-2);
+}
+
+.texts-table {
+  width: 100%;
+  margin-top: var(--space-2);
+  border-collapse: collapse;
+}
+
+.texts-table th,
+.texts-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  overflow-wrap: break-word;
+}
+
+.texts-table td:last-child {
+  text-align: right;
+}
+
+.texts-red {
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
+}
+
+.texts-dialog .dialog-actions > button {
+  flex: none;
+  margin-left: auto;
+}

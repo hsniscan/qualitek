@@ -12,6 +12,7 @@ import { headingOf } from './ColumnsStep.tsx'
 import { Folded, inOne, NumberCell, Part } from './parts.tsx'
 import { ProblemsDownload } from './problems/ProblemsDownload.tsx'
 import { letterOf } from './read/cells.ts'
+import { RedList } from './RedList.tsx'
 import { RefusedList } from './RefusedRows.tsx'
 import { WindowTable } from './WindowTable.tsx'
 import { Already, Bound } from './AlreadyPart.tsx'
@@ -211,6 +212,7 @@ export function ComparedStep(props: AskingProps): ReactElement {
       )}
       <ProblemsDownload {...props} />
       <RefusedList {...props} />
+      <RedList {...props} />
       <LeftList {...props} />
       {groups.new.count === 0 ? null : (
         <Folded title={t('import_new', { n: n(groups.new.count) })}>
@@ -349,6 +351,9 @@ function LineTable(
         sideText(cell.now, cell.path, table, names, { t, locale }),
         <strong key="next">
           {isLinked(cell.path) ? text : sideText(cell.next, cell.path, table, names, { t, locale })}
+          {cell.next !== null && 'text' in cell.next ? (
+            <span className="import-under import-line">{t('import_stays_red')}</span>
+          ) : null}
         </strong>,
       ]}
     />

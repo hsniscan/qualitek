@@ -203,9 +203,9 @@ describe('the window of an upload', () => {
     await press('Yazılmayanları Excel olarak indir')
     expect(names).toEqual(['trees - yazılmayanlar.xlsx'])
     const compared = await lastOf()
-    expect(compared).toHaveLength(2)
-    expect(compared[0]).toBe('Planted tr (C): Excel’de formül hatası var. Yazılmadı.')
-    expect(said()).toContain(compared[1])
+    // The error is written as it stands: only the row that is not written is in the file.
+    expect(compared).toHaveLength(1)
+    expect(said()).toContain(compared[0])
     await press('3 kaydı yaz')
     await press('Yazılmayanları Excel olarak indir')
     const written = await lastOf()
@@ -296,18 +296,20 @@ describe('the window of an upload', () => {
     for (const text of [
       'Sorunlu satırlar (1)',
       'Numaranın bir parçası okunamadı ya da programda yok.',
-      'Yazılmayan hücreler (3)',
+      'Yazılmayan hücreler (1)',
+      'Yazılacak, kırmızı duracak hücreler (2)',
       'Planted tr (C)',
       '01.03.2026 14:30:00',
       'Bu sütun yalnız günü tutar: gün alınır, saati yazılmaz.',
-      'Excel’de formül hatası var. Yazılmadı.',
+      'Excel’de formül hatası var.',
       'Keeper 1 tr (F)',
-      'Programda yok ya da size açık değil. Yazılmadı.',
+      'Programda yok ya da size açık değil.',
     ])
       expect(said()).toContain(text)
     await press('2 kaydı yaz')
     expect(said()).toContain('1 satır yazılmadı')
-    expect(said()).toContain('Yazılmayan hücreler (3)')
+    expect(said()).toContain('Yazılmayan hücreler (1)')
+    expect(said()).toContain('Yazılan, kırmızı duran hücreler (2)')
     expect(said()).not.toMatch(/sonraki sürüm|ileride|yakında/iu)
   })
 
@@ -384,7 +386,7 @@ describe('the window of an upload', () => {
         label,
       ) === true
     await pick(north, BEATRICE)
-    expect(said()).toContain('Yazılmayan hücreler (2)')
+    expect(said()).toContain('kırmızı duracak hücreler (1)')
     const confirm = [...dialog().querySelectorAll('button')].find(
       ({ textContent }) => textContent === 'Seçimi onayla',
     )

@@ -4,13 +4,13 @@
  */
 import type { JsonObject } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
-import { LIMITS } from './limits.ts'
 import { ownField } from './paths.ts'
-import { cleanText, isLonger, isTooLong } from './text.ts'
 import type { TextChange } from './change-path.ts'
 import { readField } from './place-field.ts'
 import type { FoundField } from './paths.ts'
 import type { RecordField, RecordModel } from './types.ts'
+
+export { textToKeep } from './text-to-keep.ts'
 
 export const TEXTS = '$text'
 
@@ -146,14 +146,4 @@ export function textsOf(data: JsonObject): Readonly<Record<string, string>> {
       (entry): entry is [string, string] => typeof entry[1] === 'string',
     ),
   )
-}
-
-/** What is not seen of a text; the ends of its lines are spaces before. */
-const INVISIBLE = /[\p{Cc}\p{Cf}\p{Cs}]/gu
-
-/** What the file says, as it is kept; null: nothing is left of it, or it is too long to stand in a cell. */
-export function textToKeep(raw: string): string | null {
-  if (isTooLong(raw, LIMITS.unfit)) return null
-  const text = cleanText(cleanText(raw).replaceAll('\n', ' ').replace(INVISIBLE, ''))
-  return text === '' || isLonger(text, LIMITS.unfit) ? null : text
 }

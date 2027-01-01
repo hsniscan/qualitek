@@ -7,6 +7,7 @@ import type { AskCell } from '../grid/write/cell-names.ts'
 import type { GridRow, RowSource, RowWrites } from '../grid/types.ts'
 import type { AskDeleted } from '../record-acts/bin-list.ts'
 import { binQuery } from '../record-acts/bin-query.ts'
+import type { Leftovers } from '../texts/leftovers.ts'
 import { filterFields } from './kept-query.ts'
 import { askPatiently } from './patience.ts'
 import { createLane, type Lane } from './request-lane.ts'
@@ -59,6 +60,8 @@ export interface TableReader {
   readonly cellOptions: AskCell
   /** The records in the bin, those that were deleted last first. */
   readonly deleted: AskDeleted
+  /** What an upload left behind; null: it could not be read. The rows say it when the rights are others now. */
+  readonly leftovers: () => Promise<Leftovers | null>
 }
 
 const rowOf = ({ id, version, key, values, closed, can, oldKey }: ListedRecord): GridRow => ({
@@ -170,5 +173,21 @@ export function tableReader(options: TableReaderOptions): TableReader {
     if (!result.ok) return result.error.code === 'service_busy' ? 'busy' : null
     return { rows: result.data.rows.map(rowOf), hasMore: result.data.hasMore }
   }
-  return { source, options: optionsOf, cellOptions: optionsOf, deleted }
+  const leftovers = async (): Promise<Leftovers | null> => {
+    const turn = { isWanted: isOpen }
+    const found = await askPatiently(
+      () => others.run(() => records.texts(projectId, recordType), turn),
+      isOpen,
+    )
+    if (found?.ok !== true || found.data.stamp !== stamp) return null
+    const asked = { view: id, filter: { has_doubt: true } }
+    const counted = await askPatiently(
+      () => others.run(() => records.recordCount(projectId, recordType, asked), turn),
+      isOpen,
+    )
+    const doubtful = counted?.ok === true ? counted.data.count : null
+    const { groups, more } = found.data
+    return { groups, more, doubtful }
+  }
+  return { leftovers, source, options: optionsOf, cellOptions: optionsOf, deleted }
 }

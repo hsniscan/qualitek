@@ -151,7 +151,7 @@ describe('what is not in the program', () => {
     await tick('Grove tr: hepsini aç')
     expect(said()).toContain('Grove tr: açılmayanlar yüzünden 2 satır yazılmaz')
     await tick('K-1: aç')
-    expect(said()).toContain('Keeper tr: açılmayanların 2 satırı yine yazılır')
+    expect(said()).toContain('Keeper tr: açılmayanların 2 satırı yazılır, açılmayan numara')
   })
 
   it('asks whether one that is written almost alike is the same, and whose one of two companies is', async () => {

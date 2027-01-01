@@ -1,3 +1,4 @@
+import { leftCondition, type LeftFilter } from '../../texts/left-filter.ts'
 import type { GridColumn } from '../types.ts'
 
 // What somebody asks of a table beside opening it (decision 0021, section 3): a part of the number, a
@@ -42,6 +43,8 @@ export interface TableQuery {
   readonly sort: SortChoice | null
   /** By the path of the field. */
   readonly filters: Readonly<Record<string, FilterValue>>
+  /** Only records with something an upload left behind. */
+  readonly left?: LeftFilter
 }
 
 export const NO_QUERY: TableQuery = { search: '', saved: null, sort: null, filters: {} }
@@ -71,8 +74,8 @@ export function isAsking(value: FilterValue): boolean {
 }
 
 /** Whether fewer rows may stand in the table than it has. */
-export const isNarrowed = ({ search, saved, filters }: TableQuery): boolean =>
-  search !== '' || saved !== null || Object.values(filters).some(isAsking)
+export const isNarrowed = ({ search, saved, filters, left }: TableQuery): boolean =>
+  left !== undefined || search !== '' || saved !== null || Object.values(filters).some(isAsking)
 
 /** The filters with one of them changed; null and one that asks for nothing take it away. */
 export function withFilter(
@@ -125,11 +128,12 @@ function conditionsOf({ path: field, type }: GridColumn, value: FilterValue): re
 /** The filter as the server takes it (decision 0019, section 1); undefined: none. */
 export function filterOf(
   fields: readonly GridColumn[],
-  { filters }: Pick<TableQuery, 'filters'>,
+  { filters, left }: Pick<TableQuery, 'filters' | 'left'>,
 ): object | undefined {
-  const parts = fields.flatMap((field) => {
+  const own = fields.flatMap((field) => {
     const value = filters[field.path]
     return value === undefined ? [] : conditionsOf(field, value)
   })
+  const parts = left === undefined ? own : [...own, leftCondition(left)]
   return parts.length < 2 ? parts[0] : { all: parts }
 }

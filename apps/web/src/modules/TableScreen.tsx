@@ -24,6 +24,10 @@ import type { Locale, Translate } from '../messages.ts'
 import type { CardAt } from '../routing/routing.ts'
 import { StandingStrip } from '../standing/StandingStrip.tsx'
 import { useStanding, useWrittenByRules } from '../standing/use-standing.ts'
+import { LeftPanel } from '../texts/LeftPanel.tsx'
+import { LeftStrip } from '../texts/LeftStrip.tsx'
+import { doubtQuery, queryOf, sumOf } from '../texts/leftovers.ts'
+import { useLeftovers } from '../texts/use-leftovers.ts'
 import { ClockIcon } from '../ui/icons.tsx'
 import { LoadError, Placeholder } from '../ui/parts.tsx'
 import { labelText } from '../ui/show.ts'
@@ -234,6 +238,16 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
     },
   })
   const written = useWrittenByRules(desk, projectId)
+  const { left, readAgain } = useLeftovers(
+    reader.leftovers,
+    added + outdated + written,
+    writes?.store,
+  )
+  const showLeft = (next: typeof query): void => {
+    windows.onLeftOpen(false)
+    onQuery(next)
+    setClearings((times) => times + 1)
+  }
   const rowActs = useRowActs({
     ...{ ...around, standing: run, onOutdated, changeOf: change.actOf },
     onUnsure: onAdded,
@@ -292,14 +306,23 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         card={windows.card}
         onArranged={windows.onArranged}
         notice={
-          run === null ? (
-            reset
-          ) : (
-            <>
-              {reset}
+          <>
+            {reset}
+            {run === null ? null : (
               <StandingStrip {...{ t, locale, run }} appliesTo={view.appliesTo ?? NO_TYPES} />
-            </>
-          )
+            )}
+            <LeftStrip
+              {...{ t, locale, view }}
+              sum={sumOf(left)}
+              shown={query.left ?? null}
+              onOpen={() => {
+                // Cells were put right since it was read.
+                readAgain()
+                windows.onLeftOpen(true)
+              }}
+              onShowAll={onClear}
+            />
+          </>
         }
         writes={writes ?? undefined}
         isWriteComing={writing.isComing}
@@ -322,6 +345,20 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       />
       {rowActs.window}
       {bin.window}
+      {windows.isLeftOpen ? (
+        <LeftPanel
+          {...{ t, locale, view, left }}
+          onShow={(group) => {
+            showLeft(queryOf(view, group, query.sort))
+          }}
+          onShowDoubtful={() => {
+            showLeft(doubtQuery(query.sort))
+          }}
+          onClose={() => {
+            windows.onLeftOpen(false)
+          }}
+        />
+      ) : null}
     </>
   )
   // The same element with and without: what is typed in the table must not begin anew.

@@ -1,0 +1,102 @@
+import { act } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { filterOf, isNarrowed, NO_QUERY } from '../grid/filters/query.ts'
+import { COUNT, liftServer, openLifts, ROWS, settle, under } from '../modules/test-lifts.ts'
+import { keptState, readKept } from '../modules/kept-query.ts'
+import { installDialogDouble } from '../test/dialog-double.ts'
+import { layOutGrids } from '../grid/test-support.tsx'
+import { button, click, ok, setupDom, type FakeApi } from '../test/harness.tsx'
+import { usableLeft } from './left-filter.ts'
+import { sumOf } from './leftovers.ts'
+
+// "Yüklemeden kalanlar" (decision 0034 §9; X42), over a table of lifts, of which the program has never heard.
+
+setupDom()
+layOutGrids()
+installDialogDouble()
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+const TEXTS = `GET ${under}/records/lift/texts`
+const group = (kind: 'undefined' | 'unfit', path: string, text: string, count: number): object => ({
+  ...{ kind, path, text, count },
+  party: { id: 'p1', name: 'Kuzey' },
+})
+async function open(groups: readonly object[], doubtful: number): Promise<FakeApi> {
+  const server = liftServer()
+  const count = server.routes[COUNT]
+  return openLifts(server, undefined, {
+    [TEXTS]: ok({ groups, more: false, stamp: server.stamp }),
+    [COUNT]: (body) =>
+      JSON.stringify(body).includes('has_doubt')
+        ? ok({ count: doubtful, stamp: server.stamp })(body)
+        : (count?.(body) ?? new Response(null, { status: 500 })),
+  })
+}
+const strip = (): string => document.querySelector('.standing.is-warning')?.textContent ?? ''
+const panel = (): string => document.querySelector('.texts-dialog')?.textContent ?? ''
+const lastFilter = (api: FakeApi): unknown =>
+  (api.calledWith(ROWS).at(-1)?.body as { readonly filter?: unknown }).filter
+
+it('has no strip where nothing is left', async () => {
+  await open([], 0)
+  expect(strip()).toBe('')
+})
+
+it('says over the table what is left, lists it, and shows the records of a line', async () => {
+  const api = await open(
+    [group('unfit', 'note', 'iskele yok', 6), group('undefined', 'x', 'K', 3)],
+    4,
+  )
+  expect(strip()).toContain('3 tanımsız hücre, 6 sütununa uymayan hücre, kontrol edilecek 4 kayıt')
+  await click(button('Listeyi aç'))
+  await settle()
+  for (const text of ['Tanımsız (3 hücre)', 'Sütununa uymayan (6 hücre)', 'iskele yok', 'Kuzey'])
+    expect(panel()).toContain(text)
+  expect(panel()).toContain('Kontrol edin (4 kayıt)')
+  // Only what is red stays out of the rates.
+  const sections = [...document.querySelectorAll('.texts-dialog section')]
+  expect(sections.map((one) => one.textContent.includes('sayımlara girmez'))).toEqual([
+    ...[true, true, false],
+  ])
+  const shows = [...document.querySelectorAll<HTMLButtonElement>('.texts-table button')]
+  // Of the column the table has; the other one is asked about as a whole.
+  await click(shows[1] as HTMLButtonElement)
+  await settle()
+  expect(panel()).toBe('')
+  expect(lastFilter(api)).toEqual({ has_text: 'note' })
+  await click(button('Bütün kayıtları göster'))
+  await settle()
+  expect(lastFilter(api)).toBeUndefined()
+})
+
+it('shows the doubtful records', async () => {
+  const api = await open([], 2)
+  await click(button('Listeyi aç'))
+  await settle()
+  const show = [...document.querySelectorAll<HTMLButtonElement>('.texts-dialog button')].find(
+    (one) => one.getAttribute('aria-label') === 'Kontrol edilecek kayıtları göster',
+  )
+  await act(async () => {
+    show?.click()
+    await Promise.resolve()
+  })
+  await settle()
+  expect(lastFilter(api)).toEqual({ has_doubt: true })
+  expect(strip()).toContain('Tabloda yalnız kontrol edilecek kayıtlar var.')
+})
+
+it('is a part of the question that is kept with the page', () => {
+  const left = { kind: 'text', path: 'keepers[1]' } as const
+  expect(filterOf([], { filters: {}, left })).toEqual({ has_text: 'keepers[1]' })
+  expect(isNarrowed({ ...NO_QUERY, left })).toBe(true)
+  const owner = { person: 'me', view: 'v' }
+  const kept = { search: '', filters: {}, row: 0, left: 0 }
+  const state = keptState(owner, { ...kept, leftOver: left })
+  expect(readKept(state, owner).kept.leftOver).toEqual(left)
+  expect(readKept(keptState(owner, kept), owner).kept).toEqual(kept)
+  expect(usableLeft(left, [{ path: 'keepers[0]' }])).toEqual(left)
+  expect(usableLeft(left, [{ path: 'note' }])).toEqual({ kind: 'text', path: null })
+  expect(sumOf({ groups: [], more: false, doubtful: null })).toBeNull()
+})

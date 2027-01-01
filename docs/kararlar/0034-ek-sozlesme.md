@@ -425,7 +425,9 @@ Tür, alan, süzgeç ve firma adları tanımdan ve veriden gelir; ekran kodunda 
 | Liste, kırmızı | Bu hücreler oranlara ve sayımlara girmez. Düzeltince kendiliğinden listeden çıkar. | These cells are left out of rates and counts. They leave the list once they are corrected. |
 | Liste, kırmızı | Tanımsız ({n} hücre) | Not in the lists ({n} cells) |
 | Liste, kırmızı | Sütununa uymayan ({n} hücre) | Does not fit its column ({n} cells) |
-| Liste, sarı | Kontrol edin ({n} hücre). Oranlara ve sayımlara girer. | Please check ({n} cells). They do count in rates. |
+| Liste, sarı | Kontrol edin ({n} kayıt). Değerler yazıldı ama şüpheli. Oranlara ve sayımlara girer. | Please check ({n} records). The values are written but doubtful. They do count in rates. |
+| Şerit | Yüklemeden kalanlar: {n} tanımsız hücre, {n} sütununa uymayan hücre, kontrol edilecek {n} kayıt. Listeyi aç | Left over from the upload: {n} cells not in the lists, {n} cells that do not fit their column, {n} records to check. Open the list |
+| Karşılaştırma, kırmızı | Yazılacak, kırmızı duracak hücreler ({n}) | Cells that are written and stay red ({n}) |
 | Dolu hücre | Dosyadaki "{yazı}" yazılmadı, programdaki değer duruyor. | "{yazı}" in the file was not written; the value in the program stays. |
 | Düzeltme | {n} satırda {alan} sütununda {öteki alan} değeri var. | In {n} rows the {alan} column holds a value of {öteki alan}. |
 | Düzeltme | Taşı / Olduğu yerde kalsın / Nereye? | Move / Leave it there / Where to? |
