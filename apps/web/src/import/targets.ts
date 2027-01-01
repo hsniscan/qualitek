@@ -24,10 +24,9 @@ export interface ImportTarget extends PasteTarget {
   readonly ownName: Label
 }
 
-function spotOf({ write, load }: TableColumn): CellSpot | null {
-  const takes = write ?? load
-  if (takes === undefined) return null
-  const { field, item, slot, link, many } = takes
+function spotOf({ write }: TableColumn): CellSpot | null {
+  if (write === undefined) return null
+  const { field, item, slot, link, many } = write
   return {
     field,
     ...(item === undefined ? {} : { item }),
@@ -47,12 +46,20 @@ function uppersOf({ label, name, top }: TableColumn): ReadonlySet<string> {
   return new Set([...said, ...inNames].map(written))
 }
 
+/** What only a file fills in is a column like any other here, and in no other place of the table. */
+function uploaded(column: TableColumn): TableColumn {
+  const { load } = column
+  if (load === undefined || column.write !== undefined) return column
+  const own = Object.entries(column).filter(([name]) => name !== 'later' && name !== 'load')
+  return { ...(Object.fromEntries(own) as TableColumn), write: { ...load, required: false } }
+}
+
 export function importTargets(
   { columns, others = [], lists }: ImportTable,
   entry: ImportEntry,
 ): readonly ImportTarget[] {
   const shown = new Set(columns.map(({ path }) => path))
-  const all = [...columns, ...others.filter(({ path }) => !shown.has(path))]
+  const all = [...columns, ...others.filter(({ path }) => !shown.has(path))].map(uploaded)
   const headings = Map.groupBy(Object.entries(entry.columns), ([, path]) => path)
   return targetsOf({ columns: all, lists: { ...lists } }).map((target, at) => {
     const column = all[at] as TableColumn
@@ -63,7 +70,7 @@ export function importTargets(
       name: { ...target.name, ...(Object.fromEntries(known) as Label) },
       spot: spotOf(column),
       heading: column.write?.slot === undefined ? null : column.name,
-      only: (column.write ?? column.load)?.only ?? null,
+      only: column.write?.only ?? null,
       isOwner: column.write?.owner === true,
       entryNames: new Set(own.map(([text]) => written(text))),
       uppers: uppersOf(column),
