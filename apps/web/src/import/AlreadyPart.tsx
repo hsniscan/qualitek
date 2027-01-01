@@ -78,13 +78,18 @@ export function Already(
   props: ListProps & { readonly onAnswered: () => void },
 ): ReactElement | null {
   const { t, locale, session, compared, standIn, nameOf, onAnswered } = props
-  const { together, alone } = compared.already
+  const { together, alone, moved } = compared.already
   const all = together.count + alone.count
-  if (all === 0) return null
+  if (all + moved === 0) return null
   const n = (count: number): string => countText(count, locale)
   const holders = Object.keys(standIn).map(nameOf)
   return (
     <Part title={t('import_similar', { n: n(all) })}>
+      {moved === 0 ? null : (
+        <p role="alert" className="import-open">
+          {t('import_already_moved', { n: n(moved) })}
+        </p>
+      )}
       {together.count === 0 ? null : (
         <>
           <YesOrNo

@@ -82,6 +82,10 @@ export interface ImportState {
   /** Rows read, compared or written, or parts undone; `total` null: not known yet. */
   readonly progress: { readonly done: number; readonly total: number | null } | null
   readonly run: ImportRunView | null
+  /** Companies are being opened: the page stays, and takes no answer. */
+  readonly isOpening: boolean
+  /** One was opened and no row is written yet: who leaves the page now leaves it behind. */
+  readonly isCompanyLeft: boolean
   readonly undo: {
     readonly changedSince: number
     readonly skipped: UndoResponse['skipped']
@@ -105,7 +109,7 @@ const FIRST: ImportState = {
   ...{ phase: 'choose', reason: null, fileName: null, sheets: [], sheet: null },
   ...{ mapping: null, isMappingLost: false, questions: null, opens: null },
   ...{ compared: null, written: null },
-  ...{ progress: null, run: null, undo: null },
+  ...{ progress: null, run: null, undo: null, isOpening: false, isCompanyLeft: false },
 }
 
 /** As the server takes it. */
@@ -204,13 +208,21 @@ export function createImportSession({
    * upload is undone, and with that the company is closed.
    */
   let ahead: ImportRunView | null = null
+  /** The window was closed while companies were being opened: it is undone once the request has its answer. */
+  let isLeft = false
+  const hasLeft = (): boolean => isLeft
   const undoAhead = (): void => {
+    if (state.isOpening) {
+      isLeft = true
+      return
+    }
     const run = ahead
     ahead = null
+    if (state.isCompanyLeft) set({ isCompanyLeft: false })
     if (run === null || hasWritten) return
     runId = newId()
     mappingId = null
-    // Nobody waits for it: what does not come through is undone from the page of the operations.
+    // Nobody waits for it. An upload without a part is on no page: what does not come through stays as it is.
     void undoRun({ client, projectId, person, wait }, run).catch(() => undefined)
   }
   /** The part whose answer has not come yet. */
@@ -474,7 +486,7 @@ export function createImportSession({
   // --------------------------------------------------------------------------- what is not in the program
   /** Not one at a time: what is typed is never dropped, and the Worker answers in their order. */
   const sayOfOpens = async (change: (work: RemoteWork) => Promise<BeforeView>): Promise<void> => {
-    if (state.phase !== 'opens') return
+    if (state.phase !== 'opens' || state.isOpening) return
     try {
       const opens = await change(held())
       if (now().phase === 'opens') set({ opens })
@@ -484,6 +496,15 @@ export function createImportSession({
   }
   /** One after the other, under an upload that has no part yet. False: one was refused, and why is said. */
   async function openCompanies(all: readonly CompanyToOpen[]): Promise<boolean> {
+    set({ isOpening: true })
+    try {
+      return await openEach(all)
+    } finally {
+      set({ isOpening: false })
+      if (hasLeft()) undoAhead()
+    }
+  }
+  async function openEach(all: readonly CompanyToOpen[]): Promise<boolean> {
     if (state.run === null && ahead === null) {
       const begun = await beginRun()
       if (typeof begun === 'string') {
@@ -493,11 +514,13 @@ export function createImportSession({
       ahead = begun
     }
     const run = state.run ?? ahead
-    if (run === null) return false
+    if (run === null || hasLeft()) return false
     let isOpened = true
     for (const one of all) {
       const asked = { person, ...one }
       const answer = await repeated(() => client.openCompany(projectId, run.id, asked), wait)
+      if (hasLeft()) return false
+      if (answer.ok && ahead !== null) set({ isCompanyLeft: true })
       if (answer.ok) await held().companyOpened(one.id, answer.data.id)
       else {
         const { code } = answer.error
@@ -602,7 +625,7 @@ export function createImportSession({
   }
   async function partWritten(answer: ChunkResponse): Promise<void> {
     sent = null
-    set({ run: answer.run, written: await held().chunkWritten(answer) })
+    set({ run: answer.run, written: await held().chunkWritten(answer), isCompanyLeft: false })
   }
   async function readAgain(reason: Reason | null): Promise<void> {
     const id = state.run?.id
@@ -682,7 +705,7 @@ export function createImportSession({
       const { run } = state
       if (run === null) return
       const answer = await repeated(() => client.stopRun(projectId, run.id, person), wait)
-      if (answer.ok) set({ phase: 'left', reason: null, run: answer.data })
+      if (answer.ok) set({ phase: 'left', reason: null, run: answer.data, isCompanyLeft: false })
       else set({ reason: answer.error.code })
     })
 
@@ -712,7 +735,8 @@ export function createImportSession({
         const { skipped, partiesLeft } = undone
         set({ run: undone.run, progress, undo: { changedSince, skipped, partiesLeft } })
       })
-      if (answer.ok) set({ phase: 'undone', progress: null, run: answer.data.run })
+      if (answer.ok)
+        set({ phase: 'undone', progress: null, run: answer.data.run, isCompanyLeft: false })
       // It goes on from the same button.
       else set({ phase, reason: answer.error.code, progress: null })
     })

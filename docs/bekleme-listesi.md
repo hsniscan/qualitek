@@ -256,3 +256,8 @@
 | Saklanan eşleme: yöntem adı başlığın hemen üstünde değil bir satır daha yukarıdaysa (ya da iki katlı başlığın üstündeyse) RT yerine UT geldiği görülmez, değer eski yönteme gider; üstteki satırların hepsi rakamsız karşılaştırılsın | 8-5b yeniden denetimi, 1 Ocak 2027 (karar 0034 §6): seyrek düzen, proje sahibine bildirilecek |
 | Saklanan eşleme: tabloda adı tek olan sütuna kişinin eşlediği genel ad ("Date" -> VT date), bloğu ya da üst yazısı değişince sorulmaz; "hiçbir yere" denmiş tanınmayan ad blok değişince sorulmaz (değer yazılmadan kalır) | 8-5b yeniden denetimi, 1 Ocak 2027 |
 | Programda olmayanlar: "Aynı" ile birleştirilen iki kaynakçı yazımı ayrı firmalardaysa firma sorulmaz, birleştirilenin satırlarındaki yazılır; kişi iki satırın firmasını ekranda görür | 8-4d yeniden denetimi, 1 Ocak 2027 (karar 0034 §4 bu hali yazmıyor) |
+| Yükleme: firma açıldıktan sonra eşlemeden firma sütunu çıkarılıp yüklenirse firma kullanılmadan açık kalır | 8-4c denetimi, 1 Ocak 2027 (karar 0034 §4) |
+| Yükleme: isometric'siz yükleme yeni pencerede sürdürülünce, isometric'i yüklemenin kendisi açmış olsa da "bağlansın mı?" sorulur; "Hayır" kalan satırları yazmaz | 8-4c denetimi, 1 Ocak 2027 (karar 0034 §4) |
+| Yükleme: tek hatta 3.000 kaynak varken "zaten var" araması sunucuda 54 sn sürüyor (60 hat x 50 kaynakta 6,8 sn) | 8-4c denetimi, 1 Ocak 2027 (8-1c kodu) |
+| Yükleme: firma ve bölme olan 3.000 satırlık dosyanın karşılaştırması birkaç kez yinelenir; toplam süre gerçek tarayıcıda ölçülmedi | 8-4c denetimi, 1 Ocak 2027 |
+| Yükleme: firma açılmışken ilk parça ağ hatasıyla düşer ve pencere kapatılırsa firma açık kalır, yükleme "Son işlemler"de görünmez (sekme kapanırken uyarı çıkar) | 8-4c düzeltmesi, 1 Ocak 2027: koddan okundu, denenmedi |

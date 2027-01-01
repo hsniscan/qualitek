@@ -237,6 +237,59 @@ describe('what stands first on the page', () => {
     expect(said()).toContain('Taraf açma yetkiniz yok.')
     expect(() => box('East Co: ne yapılsın?')).toThrow()
   })
+  it('says that it is busy, closes what is chosen meanwhile, and asks before the page is left', async () => {
+    const server = fakeServer()
+    let release = (): void => undefined
+    const openCompany = server.client.openCompany.bind(server.client)
+    Object.assign(server.client, {
+      openCompany: async (...all: Parameters<typeof openCompany>) => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return openCompany(...all)
+      },
+    })
+    const isAsked = (): boolean => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    await toOpens(server, [row(1, { owner: 'East Co' })])
+    await give('East Co: ne yapılsın?', 'subcontractor')
+    expect(isAsked()).toBe(false)
+    await press('Devam')
+    expect(dialog().querySelector('[role="progressbar"]')?.ariaLabel).toBe('Taraf açılıyor')
+    expect(box('East Co: ne yapılsın?').matches(':disabled')).toBe(true)
+    const feet = [...dialog().querySelectorAll<HTMLButtonElement>('footer button')]
+    expect(feet.map(({ disabled }) => disabled)).toEqual([true, true])
+    expect(document.activeElement).toBe(dialog().querySelector('h2'))
+    expect(isAsked()).toBe(true)
+    release()
+    await settle()
+    expect(dialog().querySelector('[role="progressbar"]')).toBeNull()
+    // Nothing is written yet, and the company is there.
+    expect(isAsked()).toBe(true)
+    await give('Açılacak 1 Forest tr kaydında', 'S-1')
+    await press('Devam')
+    await press('4 kaydı yaz')
+    await written()
+    expect(title()).toBe('Yükleme bitti')
+    expect(isAsked()).toBe(false)
+  })
+  it('locks the one that is open where the next one is refused, and says why', async () => {
+    const isRefused = (): boolean => server.asked.filter((what) => what === 'company').length > 1
+    const server = fakeServer({
+      trouble: (what) => (what === 'company' && isRefused() ? 'limit_reached' : null),
+    })
+    await toOpens(server, [row(1, { owner: 'East Co' }), row(2, { owner: 'West Co' })])
+    await give('East Co: ne yapılsın?', 'subcontractor')
+    await give('West Co: ne yapılsın?', 'subcontractor')
+    await press('Devam')
+    expect([...server.parties.values()].map(({ name }) => name)).toEqual(['East Co'])
+    expect(() => box('East Co: ne yapılsın?')).toThrow()
+    expect(said()).toContain('Açıldı, burada değiştirilemez. Yüklemeden vazgeçerseniz kapanır.')
+    expect(box('West Co: ne yapılsın?').matches(':disabled')).toBe(false)
+  })
   it('asks whether a name written almost alike is the same company', async () => {
     const server = fakeServer()
     await toOpens(server, [row(1, { owner: 'North Co Ltd' })])

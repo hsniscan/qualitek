@@ -13,8 +13,10 @@ export interface AlreadyView {
   readonly together: { readonly count: number; readonly said: 'yes' | 'no' | null }
   /** Each is asked about by itself; of `open` nothing is said yet. */
   readonly alone: { readonly count: number; readonly open: number }
+  /** Rows whose answer was taken back, as the record had another number by then. */
+  readonly moved: number
 }
-export type AlreadyPart = keyof AlreadyView
+export type AlreadyPart = 'together' | 'alone'
 export interface AlreadyRow {
   readonly index: number
   readonly said: AlreadySaid | null
@@ -36,6 +38,9 @@ export class AlreadyWork {
   readonly #said = new Map<number, AlreadySaid>()
   /** The other way round: record -> the row that was said to be it. */
   readonly #chosen = new Map<string, number>()
+  /** The number of that record when it was said. */
+  readonly #keys = new Map<number, string>()
+  readonly #moved = new Set<number>()
   /** Rows that are compared with the record that was chosen. */
   readonly #applied = new Set<number>()
   /** Records that were found by their numbers -> the row. */
@@ -47,19 +52,32 @@ export class AlreadyWork {
     this.restart()
     this.#said.clear()
     this.#chosen.clear()
+    this.#keys.clear()
   }
   /** The rows are compared anew, each as the file has it; what was said is applied where it is still asked. */
   restart(): void {
     this.#asked.clear()
     this.#applied.clear()
+    this.#moved.clear()
     this.#found = new Map()
     this.#together = []
     this.#alone = []
   }
 
-  /** What the server said of a row. True: that was answered before, and the row is asked about with the answer. */
+  /**
+   * What the server said of a row. True: it is asked about once more. Either it was answered before, and goes with the
+   * answer, or the record it was said to be has another number by now: somebody has moved it, it may be another record
+   * (212), and nothing is written over it before the person has seen that.
+   */
   hear(index: number, answer: RowAnswer): boolean {
-    if (this.#applied.has(index)) return false
+    if (this.#applied.has(index)) {
+      const isThere = answer.is === 'same' || answer.is === 'differs'
+      if (!isThere || answer.key === this.#keys.get(index)) return false
+      this.#applied.delete(index)
+      this.#unsay(index)
+      this.#moved.add(index)
+      return true
+    }
     this.#asked.delete(index)
     // It may be asked about later, once what it names is opened.
     if (answer.is === 'own' || answer.is === 'refused') return false
@@ -70,10 +88,12 @@ export class AlreadyWork {
     this.#asked.set(index, answer)
     const said = this.#said.get(index)
     if (typeof said !== 'object') return false
-    if (answer.similar.some(({ id, canWrite }) => id === said.as && canWrite)) {
+    const one = answer.similar.find(({ id, canWrite }) => id === said.as && canWrite)
+    if (one !== undefined && one.key === this.#keys.get(index)) {
       this.#applied.add(index)
       return true
     }
+    if (one !== undefined) this.#moved.add(index)
     this.#unsay(index)
     return false
   }
@@ -81,6 +101,7 @@ export class AlreadyWork {
     const said = this.#said.get(index)
     if (typeof said === 'object') this.#chosen.delete(said.as)
     this.#said.delete(index)
+    this.#keys.delete(index)
   }
 
   /** Every row has its answer. `ids`: the record of each row that has one. */
@@ -135,10 +156,13 @@ export class AlreadyWork {
       this.#unsay(index)
       this.#said.set(index, said)
       this.#chosen.set(one.id, index)
+      this.#keys.set(index, one.key)
+      this.#moved.delete(index)
       this.#applied.add(index)
       return { again: [index], back: [] }
     }
     this.#unsay(index)
+    this.#moved.delete(index)
     this.#said.set(index, said)
     return this.#applied.delete(index) ? { again: [], back: [[index, answer]] } : NOTHING
   }
@@ -164,6 +188,7 @@ export class AlreadyWork {
         count: this.#alone.length,
         open: this.#alone.filter((index) => !this.#said.has(index)).length,
       },
+      moved: this.#moved.size,
     }
   }
   /** Those of a part, a window of them. */

@@ -314,6 +314,13 @@
 }
 
 /* ---- What is not in the program ---- */
+.import-closing {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .import-opens-type {
   padding: var(--space-2) var(--space-3);
   border: var(--line);

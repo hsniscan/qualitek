@@ -31,6 +31,23 @@ const begin = (
   }
   return { session, start, say }
 }
+/** The answer of a request comes only once it is let go. */
+function held(server: Server, name: 'openRun' | 'openCompany'): () => void {
+  let release = (): void => undefined
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const send = server.client[name].bind(server.client) as (...all: unknown[]) => Promise<unknown>
+  Object.assign(server.client, {
+    [name]: async (...all: unknown[]) => {
+      await gate
+      return send(...all)
+    },
+  })
+  return () => {
+    release()
+  }
+}
 const settled = async (): Promise<void> => {
   for (let i = 0; i < 50; i += 1) await Promise.resolve()
 }
@@ -104,6 +121,56 @@ describe('a file of a company nobody has opened, with two keepers in a cell', ()
     await again.session.continueOpens()
     await again.session.write()
     expect(again.session.state().phase).toBe('done')
+    expect(new Set([...server.trees.values()].map(({ data }) => data.owner))).toEqual(
+      new Set(server.parties.keys()),
+    )
+  })
+
+  it.each(['openRun', 'openCompany'] as const)(
+    'closes it as well where the window is closed while %s is under way, and not before',
+    async (name) => {
+      const server = fakeServer({ company: null })
+      const release = held(server, name)
+      const { session, start, say } = begin(server)
+      await start()
+      await say()
+      const going = session.continueOpens()
+      await settled()
+      expect(session.state().isOpening).toBe(true)
+      session.close()
+      await settled()
+      expect(server.asked).not.toContain('undo')
+      release()
+      await going
+      await settled()
+      expect(server.run()?.status).toBe('undone')
+      expect([...server.parties.values()].filter(({ isClosed }) => !isClosed)).toEqual([])
+      if (name === 'openRun') expect(server.asked).not.toContain('company')
+    },
+  )
+
+  it('takes no answer while it opens them, and says until the first row that one is open', async () => {
+    const server = fakeServer({ company: null })
+    const release = held(server, 'openCompany')
+    const { session, start, say } = begin(server)
+    await start()
+    await say()
+    const going = session.continueOpens()
+    await settled()
+    const [one] = session.state().opens?.companies.shown ?? []
+    await session.sayCompany(one?.id ?? '', { same: 'owner-1' })
+    expect(session.state().opens?.companies.shown).toMatchObject([
+      { said: { kind: 'subcontractor' } },
+    ])
+    release()
+    await going
+    expect(session.state()).toMatchObject({ isOpening: false, isCompanyLeft: true })
+    await session.fillOpens('forest', 'survey', 'S')
+    await session.continueOpens()
+    expect(session.state().isCompanyLeft).toBe(true)
+    await session.write()
+    expect(session.state()).toMatchObject({ phase: 'done', isCompanyLeft: false })
+    expect(server.parties.size).toBe(1)
     expect(new Set([...server.trees.values()].map(({ data }) => data.owner))).toEqual(
       new Set(server.parties.keys()),
     )

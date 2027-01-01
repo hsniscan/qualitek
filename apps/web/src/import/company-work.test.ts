@@ -28,6 +28,10 @@ describe('companies the project does not have (X26)', () => {
     expect(work.goOn().open).toEqual([{ id: one?.id, name: 'Yeni', kind: 'client' }])
     work.opened(one?.id ?? '', 'p-9')
     expect(work.idFor('yeni')).toBe('p-9')
+    // Open, and so it is not taken back or made another one on the page.
+    work.say(one?.id ?? '', null)
+    work.say(one?.id ?? '', { kind: 'third_party' })
+    expect(work.view().shown).toMatchObject([{ said: { kind: 'client' }, isOpened: true }])
     expect(work.goOn().open).toEqual([])
 
     const closed = new CompanyWork(() => null)

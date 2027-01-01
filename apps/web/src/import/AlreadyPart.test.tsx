@@ -126,6 +126,17 @@ it('those that are one to one are answered with one question, and what changes i
   expect(server.trees.get('tree-T1')?.data.forest).toBe('forest-1')
 })
 
+it('says that an answer was taken back where somebody has changed the record meanwhile', async () => {
+  const server = world({ tellsSince: false }, 'T1', 'T2')
+  await toCompared(server, [WHOLE, ['R-9', 'F-1', 'T1', 'Oak'], ['R-9', 'F-1', 'T2', 'Oak']])
+  server.change('tree-T1', { forest: 'forest-2' })
+  await press('Evet, ekle')
+  expect(said()).toContain('Siz cevapladıktan sonra 1 kaydın numarası değişti')
+  await press('2 kaydı yaz')
+  expect(server.trees.get('tree-T1')?.data.forest).toBe('forest-2')
+  expect(server.trees.get('tree-T2')?.data.forest).toBe('forest-1')
+})
+
 it('two rows of one record are answered one by one, and the second one is told why it cannot', async () => {
   const server = world({}, 'T1')
   await toCompared(server, [WHOLE, ['R-9', 'F-1', 'T1', 'Oak'], ['R-9', 'F-2', 'T1', 'Oak']])
