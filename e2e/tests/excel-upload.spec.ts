@@ -39,6 +39,7 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
           { date: '2026-05-14' },
         ]),
         ['Taşeron A', 'L-100', 'ISO-01002', 'X451', 'Butt weld', { error: '#N/A' }],
+        ['Taşeron A', 'L-100', 'ISO-01002', { error: '#N/A' }, 'Butt weld', null],
       ]),
     ),
   }
@@ -70,8 +71,9 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
   await test.step('the file is compared, and what cannot be written is listed', async () => {
     await toCompared()
     await expect(dialog).toContainText('451 yeni, eklenecek')
-    await expect(dialog).toContainText('Yazılmayan hücreler (1)')
-    await expect(dialog).toContainText('Excel’de formül hatası var. Yazılmadı.')
+    await expect(dialog).toContainText('Yazılacak, kırmızı duracak hücreler (1)')
+    await expect(dialog).toContainText('Excel’de formül hatası var.')
+    await expect(dialog).toContainText('Sorunlu satırlar (1)')
   })
   await test.step('what is not written is downloaded, and is known when it is chosen again (X31)', async () => {
     const coming = page.waitForEvent('download')
@@ -85,8 +87,8 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     await dialog.locator('input[type="file"]').setInputFiles(path)
     // Its column of reasons is not there for the upload: the headings are the ones that were matched.
     await expect(title('Karşılaştırma')).toBeVisible()
-    await expect(dialog).toContainText('1 yeni, eklenecek')
-    await expect(dialog).toContainText('Yazılmayan hücreler (1)')
+    await expect(dialog).toContainText('0 yeni, eklenecek')
+    await expect(dialog).toContainText('Sorunlu satırlar (1)')
     await button(dialog, 'Geri dön').click()
     await button(dialog, 'Vazgeç').click()
     await toComparedAtOnce()
@@ -397,5 +399,83 @@ test('a file of a company nobody has opened, with two welders in a cell, is uplo
     await expect(dialog).toHaveCount(0)
     expect(await companies()).toBe(0)
     await expect(page.locator('.grid-status')).toContainText('20 kayıt')
+  })
+})
+
+test('a WPS nobody knows is written red, is listed, is the same the second time, and goes with the undoing (X15, X42)', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner, project, address } = await site(visitor, installation, 'Nil Örnek')
+  const { page } = owner
+  owner.mayBeBusy()
+  const dialog = page.getByRole('dialog')
+  const title = (name: string): Locator => dialog.getByRole('heading', { level: 2, name })
+  const shot = (name: string): Promise<Buffer> =>
+    page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+  const choose = async (): Promise<void> => {
+    await button(page, 'Excel yükle').click()
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: 'ornek-tanimsiz-wps.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(
+        xlsxOf([
+          ['Company', 'Line', 'ISO No', 'Weld no', 'Weld type', 'Weld date', 'WPS'],
+          ['Taşeron A', 'L-100', 'ISO-01002', 'Z1', 'Butt weld', { date: '2026-05-14' }, 'WPS-977'],
+          ['Taşeron A', 'L-100', 'ISO-01002', 'Z2', 'Butt weld', 'iskele yok', 'WPS-977'],
+        ]),
+      ),
+    })
+  }
+  const strip = page.getByText(/^Yüklemeden kalanlar:/u)
+
+  await test.step('it is said apart from what is not written', async () => {
+    await expect(table(page)).toBeVisible()
+    await expect(strip).toHaveCount(0)
+    await choose()
+    const noSpool = dialog.getByRole('checkbox', { name: 'Spool: Excel’de yok' })
+    await noSpool.click()
+    await expect(noSpool).toBeChecked()
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('Yazılacak, kırmızı duracak hücreler (3)')
+    await expect(dialog).not.toContainText('Yazılmayan hücreler')
+    await shot('1-karsilastirma')
+    await button(dialog, '2 kaydı yaz').click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await expect(dialog).toContainText('3 hücre kırmızı yazıldı')
+    await shot('2-yukleme-bitti')
+  })
+  await test.step('the list opens from the end of the upload, and shows its records', async () => {
+    await button(dialog, 'Yüklemeden kalanlar').click()
+    await expect(title('Yüklemeden kalanlar')).toBeFocused()
+    await expect(dialog).toContainText('Tanımsız (2 hücre)')
+    await expect(dialog).toContainText('WPS-977')
+    await expect(dialog).toContainText('Sütununa uymayan (1 hücre)')
+    await shot('3-yuklemeden-kalanlar')
+    await dialog.getByRole('button', { name: /WPS-977: sütundaki/u }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('.grid-status')).toContainText('2 kayıt')
+    await shot('4-goster')
+    await button(page, 'Bütün kayıtları göster').click()
+    await expect(page.locator('.grid-status')).toContainText('22 kayıt')
+    await shot('5-serit')
+  })
+  await test.step('the same file once more changes nothing', async () => {
+    await choose()
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('2 aynı, atlanacak')
+    await expect(dialog.getByRole('button', { name: /kaydı yaz$/u })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+  await test.step('undone, nothing of it is left', async () => {
+    await page.goto(`/projects/${project.projectId}/operations`)
+    await button(page, 'Yüklemeyi geri al').click()
+    await button(dialog, 'Yüklemeyi geri al').click()
+    await expect(dialog).toHaveCount(0)
+    await page.goto(address)
+    await expect(page.locator('.grid-status')).toContainText('20 kayıt')
+    await expect(strip).toHaveCount(0)
   })
 })

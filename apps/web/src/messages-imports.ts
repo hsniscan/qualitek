@@ -113,9 +113,9 @@ export const importsTr = {
   import_opens_in_number:
     '{name}: açılmayanlar yüzünden {n} satır yazılmaz, çünkü numaranın parçasıdır.',
   import_opens_beside:
-    '{name}: açılmayanların {n} satırı yine yazılır, yalnız bu numara yazılmaz ve listelenir.',
+    '{name}: açılmayanların {n} satırı yazılır, açılmayan numara hücrede kırmızı durur.',
   import_opens_elsewhere:
-    'Buradan açılmaz. Satırlar yazılır, bu numara yazılmaz; önce “{list}” listesine girin.',
+    'Buradan açılmaz. Satırlar yazılır, numara kırmızı durur; “{list}” listesine girince bağlayabilirsiniz.',
   import_opens_alike: '{name}: yazımı benzeyenler ({n})',
   import_opens_alike_help:
     'Çok benzeyen bir numara var. Aynı mı, ayrı mı? Cevap vermediğiniz açılmaz.',
@@ -197,6 +197,13 @@ export const importsTr = {
   import_problems_file: '{name} - yazılmayanlar.xlsx',
   import_left_help: 'Bu hücreler yazılmaz; nedeni yanında yazar.',
   import_left_help_done: 'Bu hücreler yazılmadı; nedeni yanında yazar.',
+  import_red: 'Yazılacak, kırmızı duracak hücreler ({n})',
+  import_red_done: 'Yazılan, kırmızı duran hücreler ({n})',
+  import_red_help:
+    'Dosyadaki yazı olduğu gibi yazılır, hücre kırmızı görünür. Oranlara ve sayımlara girmez; sonra düzeltebilirsiniz.',
+  import_red_after: '{n} hücre kırmızı yazıldı: tanımsız ya da sütununa uymuyor.',
+  import_stays_red: 'kırmızı duracak',
+  import_to_texts: 'Yüklemeden kalanlar',
   import_row: 'Satır',
   import_number: 'Numara',
   import_column: 'Sütun',
@@ -222,9 +229,10 @@ export const importsTr = {
   import_many_unsettled:
     '{name} sütunundaki “{text}” birden çok kayda uyuyor ({n} satır), ama bu satırların kime ait olduğu bilinmiyor.',
   import_many_unsettled_help:
-    'Kime ait oldukları size gösterilmiyor, kayıtta boş ya da bu dosyayla değişiyor. Bu yüzden seçim yapılamaz ve bu hücreler yazılmaz.',
+    'Kime ait oldukları size gösterilmiyor, kayıtta boş ya da bu dosyayla değişiyor. Bu yüzden seçim yapılamaz: yeni kayıtlarda yazı hücrede kırmızı durur, var olan kayıtlara yazılmaz.',
   import_many_set: 'Seçimi onayla',
-  import_many_help: 'Cevap vermezseniz bu hücreler yazılmaz.',
+  import_many_help:
+    'Cevap vermezseniz yeni kayıtlarda bu yazı hücrede kırmızı durur, var olan kayıtlara yazılmaz.',
   import_answered: 'Cevabınız uygulandı. Yazana kadar değiştirebilirsiniz.',
   import_many_names: 'Kayıtların adı okunamadı.',
   import_columns_seen: 'Dosyadaki sütun, programdaki sütun ve ilk değerler',
@@ -301,29 +309,28 @@ export const importsTr = {
   import_why_invalid_request:
     'Program bu yüklemeyi sunucuya anlatamadı. Yeniden denemeyin, bu iletiyi bildirin.',
   import_row_repeated: 'Aynı satır dosyada yukarıda var.',
-  import_cell_no_room: 'Hücredeki numaraların hepsine boş yer yok. Hiçbiri yazılmadı.',
+  import_cell_no_room: 'Hücredeki numaraların hepsine boş yer yok.',
   import_cell_no_value: 'Formülün sonucu dosyada saklı değil. Yazılmadı.',
-  import_cell_formula_error: 'Excel’de formül hatası var. Yazılmadı.',
-  import_cell_unclear_format: 'Excel’de görünen ile hücredeki sayı farklı. Yazılmadı.',
-  import_cell_undefined: 'Programda yok ya da size açık değil. Yazılmadı.',
-  import_cell_many: 'Birden çok kayda uyuyor. Seçilmezse yazılmaz.',
+  import_cell_formula_error: 'Excel’de formül hatası var.',
+  import_cell_unclear_format: 'Excel’de görünen ile hücredeki sayı farklı.',
+  import_cell_undefined: 'Programda yok ya da size açık değil.',
+  import_cell_many: 'Birden çok kayda uyuyor, hangisi olduğu seçilmedi.',
   import_cell_kept: 'Yazılmadı. Programdaki kayıtta bu yer olduğu gibi duruyor.',
   import_cell_locked: 'Bu kayıtta bu değeri siz değiştiremezsiniz. Yazılmadı.',
-  import_cell_unfit: 'Bu sütuna uymuyor. Yazılmadı.',
+  import_cell_unfit: 'Bu sütuna uymuyor.',
   import_cell_read_only: 'Yeni kayıtta bu değeri siz yazamazsınız. Yazılmadı.',
   import_cell_hour_dropped: 'Bu sütun yalnız günü tutar: gün alınır, saati yazılmaz.',
-  import_cell_too_narrow: 'Hücrede değer yerine ### yazıyor. Yazılmadı.',
-  import_cell_exponent: 'Sayı kısaltılarak yazılmış. Yazılmadı.',
-  import_cell_ditto_sign: '“Yukarıdakiyle aynı” işareti. Değerin kendisi gerekir; yazılmadı.',
-  import_cell_no_year: 'Tarihin yılı yok. Yazılmadı.',
-  import_cell_ambiguous_date: 'Gün mü önce ay mı belli değil. Yazılmadı.',
-  import_cell_other_date_order: 'Tarih, sütun için seçilen sıraya uymuyor. Yazılmadı.',
-  import_cell_serial_day: 'Tarih sayı olarak duruyor. Yazılmadı.',
-  import_cell_other_decimal_sign: 'Sayı, sütun için seçilen ondalık işaretine uymuyor. Yazılmadı.',
-  import_cell_ambiguous_percent: 'Oran mı yüzde mi belli değil. Yazılmadı.',
-  import_cell_nothing_not_said: '“Yok” anlamına gelip gelmediği belli değil. Yazılmadı.',
-  import_cell_several_lines:
-    'Hücrede birden çok satır yazı var, bu sütun tek satır alır. Yazılmadı.',
+  import_cell_too_narrow: 'Hücrede değer yerine ### yazıyor.',
+  import_cell_exponent: 'Sayı kısaltılarak yazılmış.',
+  import_cell_ditto_sign: '“Yukarıdakiyle aynı” işareti. Değerin kendisi gerekir.',
+  import_cell_no_year: 'Tarihin yılı yok.',
+  import_cell_ambiguous_date: 'Gün mü önce ay mı belli değil.',
+  import_cell_other_date_order: 'Tarih, sütun için seçilen sıraya uymuyor.',
+  import_cell_serial_day: 'Tarih sayı olarak duruyor.',
+  import_cell_other_decimal_sign: 'Sayı, sütun için seçilen ondalık işaretine uymuyor.',
+  import_cell_ambiguous_percent: 'Oran mı yüzde mi belli değil.',
+  import_cell_nothing_not_said: '“Yok” anlamına gelip gelmediği belli değil.',
+  import_cell_several_lines: 'Hücrede birden çok satır yazı var, bu sütun tek satır alır.',
 } as const
 
 export const importsEn: Record<keyof typeof importsTr, string> = {
@@ -440,9 +447,9 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_opens_in_number:
     '{name}: {n} rows are not written because of those that are not opened. It is part of the number.',
   import_opens_beside:
-    '{name}: the {n} rows of those that are not opened are still written, only without this number, and listed.',
+    '{name}: the {n} rows of those that are not opened are still written, and the number stays red in the cell.',
   import_opens_elsewhere:
-    'Not opened here. The rows are written without this number; enter it in the “{list}” list first.',
+    'Not opened here. The rows are written and the number stays red; link it once it is in the “{list}” list.',
   import_opens_alike: '{name}: written almost alike ({n})',
   import_opens_alike_help:
     'There is a number very much like it. Is it the same or another one? What you do not answer is not opened.',
@@ -528,6 +535,13 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_problems_file: '{name} - not written.xlsx',
   import_left_help: 'These cells are not written; the reason stands beside each.',
   import_left_help_done: 'These cells were not written; the reason stands beside each.',
+  import_red: 'Cells that are written and stay red ({n})',
+  import_red_done: 'Cells that were written and are red ({n})',
+  import_red_help:
+    'The text of the file is written as it is and the cell is shown red. It is left out of rates and counts; you can correct it later.',
+  import_red_after: '{n} cells were written as text and are red.',
+  import_stays_red: 'will stay red',
+  import_to_texts: 'Left over from the upload',
   import_row: 'Row',
   import_number: 'Number',
   import_column: 'Column',
@@ -553,9 +567,10 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_many_unsettled:
     '“{text}” in the column {name} fits several records ({n} rows), but it is not known whose the rows are.',
   import_many_unsettled_help:
-    'It is not shown to you, is empty in the record, or changes with this file. So nothing can be chosen, and these cells are not written.',
+    'It is not shown to you, is empty in the record, or changes with this file. So nothing can be chosen: the text stays red in new records and is not written to those that are there.',
   import_many_set: 'Confirm the choice',
-  import_many_help: 'Without an answer these cells are not written.',
+  import_many_help:
+    'Without an answer the text stays red in new records and is not written to those that are there.',
   import_answered: 'Your answer is applied. You can change it until it is written.',
   import_many_names: 'The names of the records could not be read.',
   import_columns_seen: 'Column of the file, column of the program and first values',
@@ -630,29 +645,27 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_why_invalid_request:
     'The program could not put this upload to the server. Do not try again; please report this message.',
   import_row_repeated: 'The same row is in the file further up.',
-  import_cell_no_room: 'There is no empty place for all the numbers in the cell. None was written.',
+  import_cell_no_room: 'There is no empty place for all the numbers in the cell.',
   import_cell_no_value: 'The result of the formula is not saved in the file. Not written.',
-  import_cell_formula_error: 'Excel has a formula error here. Not written.',
-  import_cell_unclear_format: 'What Excel shows is not the number in the cell. Not written.',
-  import_cell_undefined: 'Not in the program, or not open to you. Not written.',
-  import_cell_many: 'It fits several records. Not written unless you choose one.',
+  import_cell_formula_error: 'Excel has a formula error here.',
+  import_cell_unclear_format: 'What Excel shows is not the number in the cell.',
+  import_cell_undefined: 'Not in the program, or not open to you.',
+  import_cell_many: 'It fits several records, and none was chosen.',
   import_cell_kept: 'Not written. This place in the record stays as it is.',
   import_cell_locked: 'You cannot change this value in this record. Not written.',
-  import_cell_unfit: 'It does not fit this column. Not written.',
+  import_cell_unfit: 'It does not fit this column.',
   import_cell_read_only: 'You cannot write this value in a new record. Not written.',
   import_cell_hour_dropped:
     'This column keeps the day only: the day is taken, the hour is not written.',
-  import_cell_too_narrow: 'The cell has ### in place of a value. Not written.',
-  import_cell_exponent: 'The number is written in short. Not written.',
-  import_cell_ditto_sign: 'The sign for “as above”. The value itself is needed; not written.',
-  import_cell_no_year: 'The date has no year. Not written.',
-  import_cell_ambiguous_date: 'Whether the day or the month comes first is not clear. Not written.',
-  import_cell_other_date_order:
-    'The date does not fit the order chosen for the column. Not written.',
-  import_cell_serial_day: 'The date is there as a number. Not written.',
-  import_cell_other_decimal_sign:
-    'The number does not fit the decimal sign chosen for the column. Not written.',
-  import_cell_ambiguous_percent: 'Whether it is a share or a percentage is not clear. Not written.',
-  import_cell_nothing_not_said: 'Whether it means empty is not clear. Not written.',
-  import_cell_several_lines: 'The cell has several lines; this column takes one. Not written.',
+  import_cell_too_narrow: 'The cell has ### in place of a value.',
+  import_cell_exponent: 'The number is written in short.',
+  import_cell_ditto_sign: 'The sign for “as above”. The value itself is needed.',
+  import_cell_no_year: 'The date has no year.',
+  import_cell_ambiguous_date: 'Whether the day or the month comes first is not clear.',
+  import_cell_other_date_order: 'The date does not fit the order chosen for the column.',
+  import_cell_serial_day: 'The date is there as a number.',
+  import_cell_other_decimal_sign: 'The number does not fit the decimal sign chosen for the column.',
+  import_cell_ambiguous_percent: 'Whether it is a share or a percentage is not clear.',
+  import_cell_nothing_not_said: 'Whether it means empty is not clear.',
+  import_cell_several_lines: 'The cell has several lines; this column takes one.',
 }

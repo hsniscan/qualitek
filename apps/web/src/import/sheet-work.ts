@@ -71,6 +71,7 @@ import type { openWorkbook, OpenWorkbook } from './read/client.ts'
 import type { CellValue, SheetInfo, SheetRow } from './read/contract.ts'
 import { SplitWork, type SplitRow, type SplitSaid } from './split-work.ts'
 import { importTargets, type ImportTarget } from './targets.ts'
+import { mayStandAsText, textOfCell, textsOfNew, type RedCell } from './text-work.ts'
 import {
   AlreadyWork,
   type AlreadyChange,
@@ -237,6 +238,8 @@ export interface ComparedView {
   /** Cells this upload has written and somebody has changed since: each is ticked by itself, or not at all. */
   readonly since: number
   readonly left: number
+  /** Cells of what is ticked that are written as the text they are, and shown red. */
+  readonly red: number
   /** Of the group `refused`. */
   readonly refusals: readonly RefusedSum[]
   readonly required: readonly RequiredAsked[]
@@ -348,8 +351,7 @@ interface Left {
 /** It was listed as one that is not written, so that nobody had anything to tick. */
 const wasTold = (answer: RowAnswer, path: string): boolean =>
   answer.is !== 'own' &&
-  (Object.hasOwn(answer.texts, path) ||
-    [...answer.many, ...answer.kept].some((one) => one.path === path) ||
+  ([...answer.many, ...answer.kept].some((one) => one.path === path) ||
     (answer.is === 'differs' && answer.locked.includes(path)))
 /** Fields a new record would be without. */
 const requiredIn = (answer: RowAnswer): readonly string[] =>
@@ -394,6 +396,8 @@ export class SheetWork {
   #areTicksLost = false
   /** How many cells of a row are not written; worked out once. */
   #leftCounts: (number | undefined)[] = []
+  /** By row, texts that were not written after all: a value came there since the comparison. */
+  #keptLate = new Map<number, Set<string>>()
   /** By path, what is written into the empty cells of new rows. */
   #fills = new Map<string, { readonly cell: FileCell; readonly text: string }>()
   #filled = new Map<number, Set<string>>()
@@ -671,6 +675,7 @@ export class SheetWork {
   #forget(): void {
     this.#answers = []
     this.#leftCounts = []
+    this.#keptLate.clear()
     this.#queue = []
     this.#ticks = new Map()
     this.#before.clear()
@@ -705,6 +710,7 @@ export class SheetWork {
     this.#areTicksLost = isResumed && this.#left === null
     this.#answers = Array.from({ length: this.#data.length })
     this.#leftCounts = []
+    this.#keptLate.clear()
     this.#ticks = new Map()
     // Each is asked about as the file has it, and gets the answer once more: the records may be other ones by now.
     this.#filled.clear()
@@ -729,6 +735,14 @@ export class SheetWork {
       const unread = wrong.length > 0 ? wrong : this.#wrongParts(index)
       if (unread.length > 0) {
         this.#put(index, { is: 'own', code: 'key_text', paths: unread })
+        return
+      }
+      // Whose a record is says who sees it: that is never written as a text.
+      const firms = this.#cells(index).flatMap(({ column, cell }) =>
+        column.rule.type === 'party' && cell.kind === 'problem' ? [column.path] : [],
+      )
+      if (firms.length > 0) {
+        this.#put(index, { is: 'own', code: 'party_unknown', paths: firms })
         return
       }
       const name = keys.map(({ path }) => foldKey(visible(own[path]?.text ?? ''))).join('\t')
@@ -774,7 +788,7 @@ export class SheetWork {
     for (const index of this.#queue) {
       if (sent.length >= Math.min(most, MOST.records)) break
       const cells: Record<string, unknown> = {}
-      for (const { column, cell } of this.#cells(index)) {
+      for (const { column, cell, text } of this.#cells(index)) {
         const { path } = column
         if (cell.kind === 'lookup') {
           const company =
@@ -783,6 +797,10 @@ export class SheetWork {
           const id = picked ?? company ?? this.#opens?.idFor(index, path)
           cells[path] = id === undefined ? { ref: cell.text } : { value: id }
         } else if (cell.kind === 'value') cells[path] = { value: cell.value }
+        else {
+          const own = textOfCell(cell, text, column.target)
+          if (own !== null) cells[path] = { text: own }
+        }
       }
       const as = this.#already.asFor(index)
       const said = cellsAsked(cells, standIn)
@@ -1051,10 +1069,15 @@ export class SheetWork {
     const isEmpty = answer.is === 'refused' && answer.code === 'required'
     if (!isNew && !isEmpty) return answer
     const lost = new Set([
-      ...Object.keys(answer.texts),
-      ...answer.many.map(({ path }) => path),
-      ...this.#cells(index).flatMap(({ column, cell }) =>
-        cell.kind === 'problem' ? [column.path] : [],
+      ...answer.kept.map(({ path }) => path),
+      ...this.#cells(index).flatMap(({ column, cell, text }) =>
+        cell.kind === 'problem' && textOfCell(cell, text, column.target) === null
+          ? [column.path]
+          : [],
+      ),
+      // What may be written as a text fills its field.
+      ...[...Object.keys(answer.texts), ...answer.many.map(({ path }) => path)].filter(
+        (path) => !this.#targets.some((one) => one.path === path && mayStandAsText(one)),
       ),
     ])
     const paths = this.#targets
@@ -1159,7 +1182,7 @@ export class SheetWork {
     const needs = (path: string): unknown => required.set(path, (required.get(path) ?? 0) + 1)
     const companies = new Set<string>()
     const owner = this.#owner()
-    let left = 0
+    let [left, red] = [0, 0]
     const refused: Refused[] = []
     this.#answers.forEach((answer, index) => {
       if (answer === undefined) return
@@ -1169,6 +1192,7 @@ export class SheetWork {
       if (isTicked) groups[group].ticked += 1
       if (this.#isHeld(index)) groups[group].held += 1
       left += this.#leftCount(index)
+      red += Object.keys(this.#redOf(index)).length
       const wrong = group === 'refused' ? refusedOf(answer) : null
       if (wrong !== null) refused.push(wrong)
       if (answer.is === 'differs' && (group === 'differs' || group === 'former')) {
@@ -1197,7 +1221,7 @@ export class SheetWork {
     const openings = this.#opens?.counts() ?? []
     return {
       ...{ already: this.#already.view(), bound: this.#bound() },
-      ...{ groups, since, left, refusals: sumsOf(refused) },
+      ...{ groups, since, left, red, refusals: sumsOf(refused) },
       many: asked.map(({ key, path, text, ids, rows, chosen, isUnsettled, of, companyText }) => ({
         ...{ key, path, text, ids, chosen, isUnsettled, count: rows.size },
         company:
@@ -1454,6 +1478,58 @@ export class SheetWork {
     }
     return found
   }
+  /** By path, the texts that are written of what is ticked in a row. */
+  #redOf(index: number): Readonly<Record<string, string>> {
+    const answer = this.#answers[index]
+    if (answer === undefined) return {}
+    const late = this.#keptLate.get(index)
+    const group = groupOf(answer)
+    let all: Readonly<Record<string, string>> = {}
+    if (answer.is === 'differs')
+      all = Object.fromEntries(
+        writable(answer.cells).flatMap((cell) =>
+          'text' in cell.next && this.#isCellTicked(index, group, cell)
+            ? [[cell.path, cell.next.text]]
+            : [],
+        ),
+      )
+    else if ((answer.is === 'new' || answer.is === 'binned') && this.#isTicked(index, group))
+      all = textsOfNew(answer, this.#targets)
+    if (late === undefined) return all
+    return Object.fromEntries(Object.entries(all).filter(([path]) => !late.has(path)))
+  }
+  /** Cells that are written and stay red, a window of them, in the order of the file. */
+  redCells(from: number, count: number): readonly RedCell[] {
+    const found: RedCell[] = []
+    let at = 0
+    for (const index of this.#answers.keys()) {
+      const texts = this.#redOf(index)
+      const own = Object.keys(texts).length
+      if (own === 0 || at + own <= from) {
+        at += own
+        continue
+      }
+      const answer = this.#answers[index]
+      const many = new Set(
+        answer === undefined || answer.is === 'own' ? [] : answer.many.map(({ path }) => path),
+      )
+      const cells = new Map(this.#cells(index).map((read) => [read.column.path, read]))
+      for (const [path, text] of Object.entries(texts)) {
+        if (at >= from && found.length < count) {
+          const { cell, column } = cells.get(path) ?? {}
+          const isLink = column !== undefined && isLinked(column)
+          const code = many.has(path) ? 'many' : isLink ? 'undefined' : 'unfit'
+          found.push({
+            ...{ row: this.#data[index]?.number ?? 0, column: (column?.fileColumn ?? -1) + 1 },
+            ...{ path, text, code: cell?.kind === 'problem' ? cell.code : code },
+          })
+        }
+        at += 1
+      }
+      if (found.length === count) break
+    }
+    return found
+  }
   #leftCount(index: number): number {
     const count = this.#leftCounts[index] ?? this.#leftIn(index).length
     this.#leftCounts[index] = count
@@ -1466,14 +1542,18 @@ export class SheetWork {
   #leftIn(index: number): readonly LeftCell[] {
     const answer = this.#answers[index]
     const row = this.#data[index]?.number ?? 0
-    // What the server says of a cell, by its path; it is not told what could not be read here.
+    // What the server says of a cell, by its path. What is written as a text is not in it (`redCells`).
     const said = new Map<string, LeftCode>()
-    if (answer !== undefined && answer.is !== 'own') {
-      const isNew = answer.is === 'new' || answer.is === 'binned'
+    const isCompared = answer !== undefined && answer.is !== 'own' && answer.is !== 'refused'
+    const isNew = answer?.is === 'new' || answer?.is === 'binned'
+    if (isCompared) {
+      const red = isNew ? textsOfNew(answer, this.#targets) : answer.texts
       if (answer.is === 'differs') for (const path of answer.locked) said.set(path, 'locked')
       for (const { path } of answer.kept) said.set(path, 'kept')
-      for (const path of Object.keys(answer.texts)) said.set(path, 'unfit')
-      for (const { path } of answer.many) said.set(path, 'many')
+      for (const path of Object.keys(answer.texts))
+        if (!Object.hasOwn(red, path)) said.set(path, 'unfit')
+      for (const { path } of answer.many) if (!Object.hasOwn(red, path)) said.set(path, 'many')
+      for (const path of this.#keptLate.get(index) ?? []) said.set(path, 'kept')
       if (isNew)
         for (const { path, only, spot } of this.#targets)
           if (spot !== null && only === 'update') said.set(path, 'field_read_only')
@@ -1482,7 +1562,16 @@ export class SheetWork {
       const { column, cell, text, isHourDropped } = read
       // It is told of in its own column.
       if (column.isStoodIn === true) return []
-      let code = cell.kind === 'problem' ? cell.code : said.get(column.path)
+      const own = cell.kind === 'problem' ? cell.code : undefined
+      let code = said.get(column.path)
+      // Nothing keeps it out but the field itself: that says why better than the place.
+      const isOfField =
+        !mayStandAsText(column.target) || textOfCell(cell, text, column.target) === null
+      if (code === 'kept' && own !== undefined && isOfField) code = own
+      else if (code === 'kept' && !mayStandAsText(column.target)) code = 'unfit'
+      // Asked about as a text and not told of: it is written, or stands there already.
+      const isAsked = isCompared && textOfCell(cell, text, column.target) !== null
+      if (!isAsked) code ??= own
       if (isHourDropped === true) code ??= 'hour_dropped'
       if (code === undefined) return []
       if (code === 'unfit' && isLinked(column)) code = 'undefined'
@@ -1550,6 +1639,7 @@ export class SheetWork {
     this.#at = 0
     this.#writing = []
     this.#written = nothingWritten()
+    this.#keptLate.clear()
     return { rows: this.#toWrite.length + (this.#opens?.startWriting() ?? 0) }
   }
   /** The text of the next ChunkRequest: with no row, and the last one, when none is left. */
@@ -1598,6 +1688,12 @@ export class SheetWork {
     this.#writing = []
     this.#written.written += written.length
     this.#written.unchanged += unchanged.length
+    for (const { row, path } of answer.kept) {
+      const index = byRow.get(row)
+      if (index === undefined) continue
+      this.#keptLate.set(index, (this.#keptLate.get(index) ?? new Set()).add(path))
+      this.#leftCounts[index] = undefined
+    }
     for (const one of refused)
       this.#written.refused.push({ ...one, key: this.#keyOf(byRow.get(one.row) ?? -1) })
     return this.#writtenView()
@@ -1626,20 +1722,24 @@ export class SheetWork {
         },
       ]
     }
+    const texts = this.#redOf(index)
+    const withTexts = Object.keys(texts).length === 0 ? {} : { texts }
     if (answer?.is === 'differs') {
       const cells = writable(answer.cells)
         .filter((cell) => this.#isCellTicked(index, groupOf(answer), cell))
-        .flatMap(({ path, next }) => spotValue(path, next.value as Value, false))
+        .flatMap(({ path, next }) =>
+          'value' in next ? spotValue(path, next.value as Value, false) : [],
+        )
       const { id, version } = answer
       const changes = changesOf(cells)
       return {
-        row: { op: 'update', id, type: recordType, version, row, changes },
-        count: cells.length,
+        row: { op: 'update', id, type: recordType, version, row, changes, ...withTexts },
+        count: cells.length + Object.keys(texts).length,
       }
     }
     if (answer?.is !== 'new' && answer?.is !== 'binned')
       throw new Error('the row is not to be written')
-    const { links, texts } = answer
+    const { links } = answer
     const cells = this.#cells(index).flatMap(({ column: { path, target }, cell }) => {
       if (target.only === 'update' || Object.hasOwn(texts, path)) return []
       if (cell.kind === 'value') return spotValue(path, cell.value, true)
@@ -1649,6 +1749,9 @@ export class SheetWork {
     })
     const values = changesOf(cells)
     const id = crypto.randomUUID()
-    return { row: { op: 'create', id, type: recordType, row, values }, count: cells.length }
+    return {
+      row: { op: 'create', id, type: recordType, row, values, ...withTexts },
+      count: cells.length + Object.keys(texts).length,
+    }
   }
 }

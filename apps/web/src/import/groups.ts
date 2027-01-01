@@ -8,7 +8,7 @@ export type ChangedCell = Answer<'differs'>['cells'][number]
 /** A row the server is not asked about. */
 export interface OwnRefusal {
   readonly is: 'own'
-  readonly code: 'key_text' | 'key_twice' | 'repeated' | 'validation_failed'
+  readonly code: 'key_text' | 'key_twice' | 'repeated' | 'validation_failed' | 'party_unknown'
   readonly paths: readonly string[]
 }
 export type RowAnswer = CompareAnswer | OwnRefusal
@@ -29,14 +29,11 @@ export const GROUPS = [
 ] as const
 export type Group = (typeof GROUPS)[number]
 
-/** Cells whose value can be written. A text that does not fit is only told of, until 8-1g. */
+/** Cells of which something is written: a value, or the text as it stands in the file (text-work.ts). */
 export const writable = (
   cells: readonly ChangedCell[],
-): readonly (ChangedCell & { readonly next: { readonly value: unknown } })[] =>
-  cells.flatMap((cell) => {
-    const { next } = cell
-    return next !== null && 'value' in next ? [{ ...cell, next }] : []
-  })
+): readonly (ChangedCell & { readonly next: NonNullable<ChangedCell['next']> })[] =>
+  cells.flatMap((cell) => (cell.next === null ? [] : [{ ...cell, next: cell.next }]))
 
 export function groupOf(answer: RowAnswer): Group {
   switch (answer.is) {

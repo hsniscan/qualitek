@@ -29,14 +29,21 @@ export interface KeptQuery extends Asked {
 }
 
 function readEntry(owner: Owner, view: TableView): Asked {
-  const { search, filters, row, left } = readKept(currentState(), owner).kept
+  const { search, filters, row, left, leftOver } = readKept(currentState(), owner).kept
   const { sort, saved } = readAddress(window.location.search)
-  const query = usable({ search, filters, sort, saved }, view)
+  const query = usable(
+    { search, filters, sort, saved, ...(leftOver === undefined ? {} : { left: leftOver }) },
+    view,
+  )
   return { query, place: { row, left }, isLost: saved !== null && query.saved === null }
 }
 
-const isBare = ({ search, filters, row, left }: Kept): boolean =>
-  search === '' && Object.keys(filters).length === 0 && row === 0 && left === 0
+const isBare = ({ search, filters, row, left, leftOver }: Kept): boolean =>
+  leftOver === undefined &&
+  search === '' &&
+  Object.keys(filters).length === 0 &&
+  row === 0 &&
+  left === 0
 
 /**
  * What is asked of a table, kept with its page (kept-query.ts): the same after a reload and with the
@@ -54,7 +61,10 @@ export function useKeptQuery(person: string, view: TableView): KeptQuery {
 
   const write = useCallback(
     (query: TableQuery, { row, left }: Place): void => {
-      const kept = { search: query.search, filters: query.filters, row, left }
+      const kept = {
+        ...{ search: query.search, filters: query.filters, row, left },
+        ...(query.left === undefined ? {} : { leftOver: query.left }),
+      }
       isWriting.current = true
       keepInEntry(addressOf(query), isBare(kept) ? null : keptState(owner, kept))
       isWriting.current = false

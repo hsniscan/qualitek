@@ -62,6 +62,9 @@ export interface WindowsOfTable {
   readonly change: Pick<RecordChange, 'actOf' | 'note'>
   /** Records from a file. */
   readonly importing: Pick<ImportOffer, 'button' | 'note'>
+  /** The list of what an upload left behind is open. */
+  readonly isLeftOpen: boolean
+  readonly onLeftOpen: (isOpen: boolean) => void
   readonly openTarget: OpenTarget['open']
   /** Changing the table itself, for everybody in the project. */
   readonly design: Omit<TableDesigner, 'window'>
@@ -140,9 +143,13 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
     ...{ writes, kit, design: cardDesign.offer },
     isAway: isClosed || props.isUnread || halted === 'person_changed',
   })
+  const [isLeftOpen, onLeftOpen] = useState(false)
   const importing = useImport({
     ...{ t, locale, records, projectId, person, view, timeZone },
     onWritten: onAdded,
+    onTexts: () => {
+      onLeftOpen(true)
+    },
   })
   const isAnyOpen =
     (importing.window ??
@@ -167,7 +174,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
           isCardWritten: card.isWritten,
         },
         ...{ adding: adding.offer, openTarget: target.open, isTargetOpen: target.window !== null },
-        ...{ isAnyOpen, design, onArranged, importing },
+        ...{ isAnyOpen, design, onArranged, importing, isLeftOpen, onLeftOpen },
       })}
       {card.panel}
       {halted === 'person_changed' ? null : (

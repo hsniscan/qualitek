@@ -23,6 +23,7 @@ import { KnownMapping } from './KnownMapping.tsx'
 import { ProblemsDownload } from './problems/ProblemsDownload.tsx'
 import { FilledChecks } from './FilledChecks.tsx'
 import { ProgressLine } from './ProgressLine.tsx'
+import { RedList } from './RedList.tsx'
 import { Conflicts, RefusedList } from './RefusedRows.tsx'
 import { createImportSession, type ImportState, type Phase } from './session.ts'
 import type { WorkSetup } from './sheet-work.ts'
@@ -44,6 +45,8 @@ export interface ImportDialogProps {
   readonly resume?: ImportRunView | undefined
   /** `hasWritten`: records are there that the table on screen may not have. */
   readonly onClose: (hasWritten: boolean) => void
+  /** After `onClose`: shows what is red in the table. Undefined: there is no table under the window. */
+  readonly onTexts?: (() => void) | undefined
   readonly connect?: (() => RemoteWork) | undefined
 }
 
@@ -247,7 +250,11 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   const hasLists =
     phase === 'done' &&
     compared !== null &&
-    compared.left + compared.groups.refused.count + (state.written?.refused.length ?? 0) > 0
+    compared.left +
+      compared.red +
+      compared.groups.refused.count +
+      (state.written?.refused.length ?? 0) >
+      0
   const said = reasonText(reason, { t, locale })
   const open = isOpensPressed
     ? t('import_not_answered')
@@ -373,6 +380,12 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
         return (
           <>
             {(run?.lastPart ?? 0) > 0 ? secondary('import_undo', askUndo) : null}
+            {props.onTexts === undefined || phase !== 'done' || (run?.texts ?? 0) === 0
+              ? null
+              : secondary('import_to_texts', () => {
+                  close()
+                  props.onTexts?.()
+                })}
             {primary(t('import_to_table'), close)}
           </>
         )
@@ -527,6 +540,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
                   <ProblemsDownload {...{ ...list, compared }} />
                   <Conflicts {...{ ...list, compared }} />
                   <RefusedList {...{ ...list, compared }} />
+                  <RedList {...{ ...list, compared }} />
                   <LeftList {...{ ...list, compared }} />
                 </>
               ) : null}
@@ -754,6 +768,7 @@ function End({
               : [{ n: besides.refused, text: t('import_n_not_opened'), isWrong: true }]),
           ]}
         />
+        {(run?.texts ?? 0) === 0 ? null : <p>{t('import_red_after', { n: n(run?.texts ?? 0) })}</p>}
         <p>{t('import_undo_help')}</p>
       </>
     )

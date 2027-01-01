@@ -12,6 +12,7 @@ import { demoEn, demoTr } from './messages-demo.ts'
 import { selectionEn, selectionTr } from './messages-selection.ts'
 import { importsEn, importsTr } from './messages-imports.ts'
 import { templatesEn, templatesTr } from './messages-templates.ts'
+import { textsEn, textsTr } from './messages-texts.ts'
 
 // Every text the user sees lives here, in Turkish and English. Components never hard-code text.
 // The people, invitation and role pages and the record table have a file each for their own texts; they are read only here.
@@ -357,6 +358,7 @@ const tr = {
   ...closingTr,
   ...demoTr,
   ...templatesTr,
+  ...textsTr,
   ...importsTr,
   ...operationsTr,
   ...projectTr,
@@ -715,6 +717,7 @@ const en: Readonly<Record<MessageKey, string>> = {
   ...closingEn,
   ...demoEn,
   ...templatesEn,
+  ...textsEn,
   ...importsEn,
   ...operationsEn,
   ...projectEn,

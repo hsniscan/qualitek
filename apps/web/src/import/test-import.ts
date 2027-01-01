@@ -326,6 +326,11 @@ export function fakeServer({
       ([a], [b]) => Number(a === 'grove') - Number(b === 'grove'),
     )
     for (const [path, cell] of cells) {
+      const { text } = cell as { readonly text?: string }
+      if (text !== undefined) {
+        lost[path] = text
+        continue
+      }
       const type = typeOf(path)
       if ((type !== undefined || path === 'owner') && cell.ref === undefined)
         links[path] = String(cell.value)

@@ -122,7 +122,10 @@ describe('the cells of a file', () => {
       },
     })
     expect(rows[1]?.cells).toMatchObject({ tree: { value: '7' }, height: { value: 5 } })
-    expect(Object.keys(rows[1]?.cells ?? {})).toEqual(['forest', 'tree', 'height', 'kind'])
+    expect(Object.keys(rows[1]?.cells ?? {})).toEqual([
+      ...['forest', 'tree', 'planted', 'height', 'kind'],
+    ])
+    expect(rows[1]?.cells.planted).toEqual({ text: 'soon' })
     work.compared([
       isNew(2, { links: { forest: 'f', 'keepers[0]': 'k' } }),
       isNew(3, { links: { forest: 'f' } }),
@@ -131,15 +134,13 @@ describe('the cells of a file', () => {
         row: 4,
         is: 'refused',
         code: 'required',
-        fields: [{ path: 'kind', code: 'required' }],
+        fields: [{ path: 'height', code: 'required' }],
       },
     ])
     const view = work.settle()
-    // "Palm" is not an empty cell: nobody is asked what to write there, and the row is not written.
-    expect(view).toMatchObject({ required: [], toWrite: 2, groups: { refused: { count: 1 } } })
+    expect(view).toMatchObject({ toWrite: 2, groups: { refused: { count: 1 } } })
     expect(work.leftCells(0, 10).map(({ row, column, code }) => [row, column, code])).toEqual([
       ...[
-        [3, 3, 'invalid_date'],
         [4, 3, 'formula_error'],
         [4, 4, 'no_value'],
         [4, 5, 'unknown_option'],
@@ -172,7 +173,7 @@ describe('the cells of a file', () => {
     ])
   })
 
-  it('does not write a number that names nothing, nor a new row whose required text is not known', async () => {
+  it('writes a number that names nothing as it stands, and shows it red', async () => {
     const { work } = await workOn(
       [...HEADINGS, 'Keeper 1'],
       ['F-1', 'T1', null, null, 'Oak', 'Nobody'],
@@ -184,8 +185,8 @@ describe('the cells of a file', () => {
       isNew(2, { links: { forest: 'f' }, texts: { 'keepers[0]': 'Nobody' } }),
       isNew(3, { links: { forest: 'f' }, texts: { kind: 'Oak' } }),
     ])
-    expect(work.settle()).toMatchObject({ toWrite: 1, groups: { refused: { count: 1 } } })
-    expect(work.leftCells(0, 5)[0]).toMatchObject({ row: 2, code: 'undefined', text: 'Nobody' })
+    expect(work.settle()).toMatchObject({ toWrite: 2, red: 2, left: 0 })
+    expect(work.redCells(0, 5)[0]).toMatchObject({ row: 2, code: 'undefined', text: 'Nobody' })
     expect(sent(work)[0]?.values).not.toHaveProperty('keepers')
   })
 })
@@ -324,7 +325,7 @@ describe('the groups', () => {
     work.compared([isNew(2, { links: { forest: 'f' }, many })])
     const [question] = work.settle().many
     expect(question).toMatchObject({ ...many[0], count: 1, company: null, chosen: null })
-    expect(work.leftCells(0, 1)).toMatchObject([{ code: 'many' }])
+    expect(work.redCells(0, 1)).toMatchObject([{ code: 'many' }])
     work.choose(question?.key ?? '', 'k2')
     expect(asked(work)[0]?.cells['keepers[0]']).toEqual({ value: 'k2' })
     work.compared([isNew(2, { links: { forest: 'f' } })])

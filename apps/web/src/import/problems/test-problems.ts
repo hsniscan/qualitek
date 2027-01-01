@@ -50,7 +50,19 @@ export function compareAll(
     const { rows } = JSON.parse(next.text) as { rows: Asked[] }
     all.push(...rows)
     const base = { links: {}, texts: {}, many: [], kept: [], doubts: [], is: 'new', similar: [] }
-    work.compared(rows.map((one) => ({ ...base, row: one.row, ...more(one) }) as CompareAnswer))
+    // As the server: what comes as a text may be kept as one.
+    const textsOf = (cells: object): object =>
+      Object.fromEntries(
+        Object.entries(cells as Record<string, { readonly text?: string }>).flatMap(
+          ([path, { text }]) => (text === undefined ? [] : [[path, text]]),
+        ),
+      )
+    work.compared(
+      rows.map(
+        (one) =>
+          ({ ...base, texts: textsOf(one.cells), row: one.row, ...more(one) }) as CompareAnswer,
+      ),
+    )
   }
   work.settle()
   return all
