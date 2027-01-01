@@ -705,3 +705,67 @@ test('values in a wrong column are proposed, moved with a yes, and are the same 
     await expect(page.locator('.grid-status')).toContainText('20 kayıt')
   })
 })
+
+test('a list of spools opens the isometric it names, is the same the second time, and goes with it (8-7a)', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner, address } = await site(visitor, installation, 'Nil Örnek')
+  const { page } = owner
+  owner.mayBeBusy()
+  await page.goto(`${address}/spool_grid`)
+  const count = page.locator('.grid-status')
+  await expect(count).toContainText(/[1-9]\d* kayıt/u)
+  const before = Number(/(\d+) kayıt/u.exec((await count.textContent()) ?? '')?.[1])
+  const dialog = page.getByRole('dialog')
+  const title = (name: string): Locator => dialog.getByRole('heading', { level: 2, name })
+  const choose = async (): Promise<void> => {
+    await button(page, 'Excel yükle').click()
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: 'ornek-spool-listesi.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(
+        xlsxOf([
+          ['ISO NO', 'SPOOL', 'COMPANY'],
+          ['ISO-08001', 'SP-01', 'Taşeron A'],
+          ['ISO-08001', 'SP-02', 'Taşeron A'],
+        ]),
+      ),
+    })
+  }
+
+  await test.step('its headings are known, and the revision of the new isometric is asked once', async () => {
+    await choose()
+    await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await expect(title('Programda olmayanlar')).toBeFocused()
+    await expect(dialog).toContainText('1 Isometric')
+    await dialog.getByLabel(/Revision/u).fill('0')
+    await button(dialog, 'Devam').press('Enter')
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('2 yeni, eklenecek')
+    // The isometric and its two spools.
+    await button(dialog, '3 kaydı yaz').click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await button(dialog, 'Tabloya dön').click()
+    await expect(count).toContainText(`${String(before + 2)} kayıt`)
+  })
+  await test.step('the same file once more changes nothing', async () => {
+    await choose()
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('2 aynı, atlanacak')
+    await expect(dialog.getByRole('button', { name: /kaydı yaz$/u })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+  await test.step('undone, the isometric goes with the spools', async () => {
+    await page.goto(address.replace(/\/m\/.*$/u, '/operations'))
+    await button(page, 'Yüklemeyi geri al').click()
+    await button(dialog, 'Yüklemeyi geri al').click()
+    await expect(button(page, 'Yüklemeyi geri al')).toHaveCount(0)
+    await page.goto(`${address}/spool_grid`)
+    await expect(count).toContainText(`${String(before)} kayıt`)
+    await choose()
+    await expect(title('Programda olmayanlar')).toBeFocused()
+  })
+})

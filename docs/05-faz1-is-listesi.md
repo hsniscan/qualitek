@@ -324,7 +324,7 @@ Kabul (tamamı karar 0033'te, F1 ile F19):
 
 Oku: `docs/kararlar/ozet/0034.md`, sonra `docs/kararlar/0034-excel-yukleme.md` (tarif, parçalar, X1 ile X47) ve `docs/kararlar/0034-ek-sozlesme.md` (tipler, hata kodları, dosyaların sahibi); `docs/02-gereksinim-listesi.md` (WL-4 ila WL-7).
 
-Parçalar: 8-1s sözleşme (önce); 8-1a okuyucu, 8-1b yazma hattı ve geri alma, 8-1c karşılaştırma, 8-1d "Son işlemler", 8-1f uymayan metnin çekirdeği, 8-2 paket ve şema; 8-1e ekran (ilk denenen hal), 8-11 "Kontrol edin"; 8-1g kırmızı hücre ve listeleri, 8-3 NDT sonuçları, 8-4 olmayanları açma, 8-5 saklanan eşleme, 8-6 sorunlu satırlar dosyası, 8-10 düzeltme önerileri; 8-7 öteki listeler, 8-9 taşeronun önerileri, 8-12 toplu bağlama; 8-8 tek dosyayla kurulum ölçümü; 6-6 dışa aktarma; 8b yeni sütun açma. Dalgalar kararın "Parçalar" bölümündedir. Her ölçütün sonunda parçası ve karşılığı yazar.
+Parçalar: 8-1s sözleşme (önce); 8-1a okuyucu, 8-1b yazma hattı ve geri alma, 8-1c karşılaştırma, 8-1d "Son işlemler", 8-1f uymayan metnin çekirdeği, 8-2 paket ve şema; 8-1e ekran (ilk denenen hal), 8-11 "Kontrol edin"; 8-1g kırmızı hücre ve listeleri, 8-3 NDT sonuçları, 8-4 olmayanları açma, 8-5 saklanan eşleme, 8-6 sorunlu satırlar dosyası, 8-10 düzeltme önerileri; 8-7 öteki listeler (8-7a line, isometric, spool; 8-7b sahip ve firma; 8-7c welder, WPS, PQR; 8-7d çok değerli hücre; 8-7e sayaç ve NDT kuralları; 8-7f welder ile sertifikası), 8-9 taşeronun önerileri, 8-12 toplu bağlama; 8-8 tek dosyayla kurulum ölçümü; 6-6 dışa aktarma; 8b yeni sütun açma. Dalgalar kararın "Parçalar" bölümündedir. Her ölçütün sonunda parçası ve karşılığı yazar.
 
 - Dışa aktarma: tablodaki süzülmüş kayıtlar Excel'e. Parça 6-6 olarak yapılır (karar 0021); ölçütleri aşağıda "(6-6)" ile başlar.
 - İçe aktarma dört aşamada: yükle, analiz et, sonucu göster, onayla yaz. Satırlar yeni, değişen, değişmeyen ve sorunlu olarak ayrılır; sorunlu satırlar nedeniyle birlikte ayrı Excel olarak geri verilir.
@@ -346,7 +346,10 @@ Kabul:
 - [ ] Aynı dosya ikinci kez yüklendiğinde hepsi "değişmeyen" çıkar ve hiçbir geçmiş satırı yazılmaz. (8-1c, 8-1e; X15)
 - [ ] Sorunlu satırlar dosyası her satır için nedeni içerir. (8-6; X31)
 - [ ] Taşeron kullanıcısı başka firmanın kaydını içe aktarmayla değiştiremez. (8-1b; X12)
-- [ ] Otomatik numaralı türe eski numaralar yüklenince numara sayacı yüklenen en büyük numaranın önüne geçer; geride kalırsa o türde her yeni kayıt `key_taken` alır ve sayaç hiç ilerlemez (5-4a denetimi, D3). (8-7; X32)
+- [ ] Otomatik numaralı türe eski numaralar yüklenince numara sayacı yüklenen en büyük numaranın önüne geçer; geride kalırsa o türde her yeni kayıt `key_taken` alır ve sayaç hiç ilerlemez (5-4a denetimi, D3). Bu işte yalnız NDT kuralları için; punch yüklemesi kapatma onayıyla birlikte gelir (229. karar). (8-7e; X32)
+- [x] Line, isometric ve spool listeleri Excel'den yüklenir; ikinci yükleme hiçbir şeyi değiştirmez, geri alınca tablo ilk haline döner. (8-7a; X32)
+- [ ] Aynı numara başka firmada kayıtlıysa satır ayrı grupta ve işaretsiz gelir, işaretlenmezse hiçbir bilgi değişmez. (8-7b; X32)
+- [ ] Welder listesindeki sertifika no ve bitiş tarihi tek yüklemede welder ile birlikte yazılır. (8-7f)
 - [ ] Geri alınan yükleme veriyi yükleme öncesi haline döndürür. İş 5'in geri alması 10.000 kayıtla sınırlıdır; 70.000 satırlık yüklemeyi parçalar halinde geri alan yol bu iştedir (karar 0019 §4). Bir işlem yalnız bir kez geri alınabildiği için parçalar **tek** `revert` işlemini sürdürür: `resumeOperation` bugün yalnız `import` kabul eder, bu iş onu `revert` için de açar. (8-1b; X8. Kişi ya da tanım değişirse kalanı ikinci bir `revert` işlemi alır, karar 0034 §2)
 - [ ] Yarım kalan yükleme (bağlantı koptu, sunucu kapandı) işlem listesinde ve yükleme ekranında yarım olarak görünür, bitmiş gibi değil; aynı kişi kaldığı yerden sürdürür ya da geri alır. Tekrar gelen parça ikinci kez yazılmaz. (8-1b, 8-1e; X4, X5)
 - [ ] Yükleyen kişi projeden çıkarılırsa ya da firması değişirse yükleme sürdürülemez; yetkili başka kişi yazılan bölümü geri alabilir. (8-1b; X6)

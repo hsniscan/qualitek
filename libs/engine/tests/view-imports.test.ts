@@ -263,6 +263,48 @@ describe('the ready packages', () => {
     )
   })
 
+  // decision 0034 §1 and decision 0025 §3: the welding engineer adds to a list and changes nothing of it
+  it.each<[string, readonly boolean[] | null]>([
+    ['project_manager', [true, true]],
+    ['construction_engineer', [true, true]],
+    ['welding_engineer', [true, false]],
+    ['qc_engineer', null],
+    ['qc_inspector', null],
+    ['subcon_quality', null],
+    ['client_qc', null],
+    ['client_commissioning', null],
+    ['third_party', null],
+    ['read_only', null],
+    ['ndt_contractor', null],
+  ])('of the lines, the isometrics and the spools to %s', (role, rights) => {
+    for (const [view, id] of [
+      ['line_grid', 'line_import'],
+      ['iso_grid', 'isometric_import'],
+      ['spool_grid', 'spool_import'],
+    ] as const) {
+      const imports = told(view, role)
+      expect(imports?.entries.map((entry) => entry.id) ?? null, view).toEqual(rights && [id])
+      expect(imports && [imports.rights.canCreate, imports.rights.canUpdate], view).toEqual(rights)
+    }
+  })
+
+  it('of the lists take what their table does not show, and open what their rows name', () => {
+    const others = (view: string): unknown =>
+      told(view, 'project_manager')?.others.map(({ path }) => path)
+    expect(others('line_grid')).toEqual(['description'])
+    expect(others('iso_grid')).toEqual(['fluid_code', 'piping_class', 'size_inch'])
+    expect(others('spool_grid')).toEqual([])
+    const links = (view: string): unknown =>
+      told(view, 'project_manager')?.entries[0]?.open?.links.map(({ path, values, asks }) => [
+        ...[path, values.map(({ field, from }) => [field, from]), asks.map(({ field }) => field)],
+      ])
+    expect(links('line_grid')).toBeUndefined()
+    expect(links('iso_grid')).toEqual([['line', [], []]])
+    expect(links('spool_grid')).toEqual([
+      ['iso', [['fabrication_company', 'company']], ['revision']],
+    ])
+  })
+
   // written by hand from the packages: the table does not know which records those are (decision 0034 §4)
   it('open the lines, the isometrics, the spools and the welders of a weld log', () => {
     const both = (text: string): object => ({ tr: text, en: text })
@@ -310,7 +352,8 @@ describe('the ready packages', () => {
       for (const entry of told(view, 'project_manager')?.entries ?? [])
         expect(entry).not.toHaveProperty('open')
     // none of them is from before a file could open anything
-    for (const view of ['weld_log_grid', 'punch_grid', 'welder_grid', 'ndt_rules_grid'])
+    const lists = ['line_grid', 'iso_grid', 'spool_grid']
+    for (const view of ['weld_log_grid', 'punch_grid', 'welder_grid', 'ndt_rules_grid', ...lists])
       for (const entry of told(view, 'project_manager')?.entries ?? [])
         expect(entry).not.toHaveProperty('isFromBefore')
   })
