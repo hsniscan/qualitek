@@ -261,6 +261,26 @@ describe.each(CASES)('a list of %s', (_name, { list, file, opens, again, path })
   })
 })
 
+it('a spool number that two isometrics have is of the one the row names', async () => {
+  const before = await standing()
+  const opens = [openedIsometric('ISO-731'), openedIsometric('ISO-732')]
+  const run = await uploaded(
+    manager,
+    SPOOLS,
+    [spool('ISO-731', 'SP-01'), spool('ISO-732', 'SP-01')],
+    opens,
+  )
+  const ids = (await compared(manager, SPOOLS, [spool('ISO-732', 'SP-01')])).map(({ id }) => id)
+  const old = await standing()
+  const second = await uploaded(manager, SPOOLS, [spool('ISO-732', 'SP-01', field)])
+  const now = await standing()
+  const changed = now.filter((one, i) => JSON.stringify(one) !== JSON.stringify(old[i]))
+  expect(changed.map((one) => (one as { id: string }).id)).toEqual(ids)
+  await undone(manager, second)
+  await undone(manager, run)
+  expect(await standing()).toEqual(before)
+})
+
 describe('what the file names and nobody opens', () => {
   it('a line stays in its cell as a text, and the isometric is written', async () => {
     const before = await standing()
