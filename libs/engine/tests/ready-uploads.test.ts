@@ -94,6 +94,49 @@ describe('the headings of the weld log', () => {
     })
   })
 
+  it('of the lists of welders, WPSs and PQRs are those of their own fields, without files and what is worked out', () => {
+    expect(imports['welder_import']).toMatchObject({
+      ...{ record_type: 'welder', mode: 'upsert', match: ['welder_no'] },
+    })
+    expect(imports['welder_import']?.['columns']).toEqual({
+      ...{ 'WELDER NO': 'welder_no', 'COMPANY NO': 'company_no', NAME: 'name', COMPANY: 'company' },
+      ...{ STATUS: 'status', NATIONALITY: 'nationality', WPS: 'qualified_wps' },
+      ...called('welder_no', 'WELDER NO.', 'WELDER NUMBER', 'WELDER ID'),
+      ...{ 'WELDER NAME': 'name', SUBCONTRACTOR: 'company' },
+      ...called('qualified_wps', 'WPS NO', 'WPS NO.'),
+    })
+    // the number of a WPS and of a PQR belongs to its owner (62, 63)
+    expect(imports['wps_import']).toMatchObject({
+      ...{ record_type: 'wps', mode: 'upsert', match: ['wps_no', 'owner'] },
+    })
+    expect(imports['wps_import']?.['columns']).toEqual({
+      ...{ 'WPS NO': 'wps_no', OWNER: 'owner', REVISION: 'revision', PROCESS: 'process' },
+      ...{ 'BASE MATERIAL': 'base_material', 'MATERIAL GROUP': 'material_group' },
+      ...{ 'PIPING CLASS': 'piping_classes', FILLER: 'filler', 'FILLER TYPE': 'filler_type' },
+      ...{ 'THICKNESS MIN (MM)': 'thickness_min_mm', 'THICKNESS MAX (MM)': 'thickness_max_mm' },
+      ...{ 'DIAMETER MIN (IN)': 'dia_min_inch', 'DIAMETER MAX (IN)': 'dia_max_inch' },
+      ...{ PWHT: 'pwht', PQR: 'pqrs', 'APPROVAL DATE': 'approval_date', STATUS: 'status' },
+      ...called('wps_no', 'WPS', 'WPS NO.', 'WPS NUMBER'),
+      ...called('revision', 'REV', 'REV.', 'REV NO', 'REV NO.'),
+      ...{ 'WELDING PROCESS': 'process', ...called('pqrs', 'PQR NO', 'PQR NO.') },
+    })
+    expect(imports['pqr_import']).toMatchObject({
+      ...{ record_type: 'pqr', mode: 'upsert', match: ['pqr_no', 'owner'] },
+    })
+    expect(imports['pqr_import']?.['columns']).toEqual({
+      ...{ 'PQR NO': 'pqr_no', OWNER: 'owner', PROCESS: 'process' },
+      ...{ 'MATERIAL GROUP': 'material_group', 'TESTED THICKNESS (MM)': 'thickness_tested_mm' },
+      ...{ 'THICKNESS MIN (MM)': 'thickness_min_mm', 'THICKNESS MAX (MM)': 'thickness_max_mm' },
+      ...{ 'TESTED DIAMETER (IN)': 'dia_tested_inch', 'WELDING PROCESS': 'process' },
+      ...called('pqr_no', 'PQR', 'PQR NO.', 'PQR NUMBER'),
+    })
+  })
+
+  it('of a certificate there are none yet: it comes with its welder (228)', () => {
+    for (const [id, one] of Object.entries(imports))
+      expect(one['record_type'], id).not.toBe('qualification')
+  })
+
   it('no import of the packages waits for an approval of the whole file', () => {
     for (const [id, one] of Object.entries(imports))
       expect(one, id).not.toHaveProperty('approval_roles')

@@ -348,6 +348,7 @@ Kabul:
 - [ ] Taşeron kullanıcısı başka firmanın kaydını içe aktarmayla değiştiremez. (8-1b; X12)
 - [x] Otomatik numaralı türe eski numaralar yüklenince numara sayacı yüklenen en büyük numaranın önüne geçer; geride kalırsa o türde her yeni kayıt `key_taken` alır ve sayaç hiç ilerlemez (5-4a denetimi, D3). Bu işte yalnız NDT kuralları için; punch yüklemesi kapatma onayıyla birlikte gelir (229. karar). (8-7e; X32)
 - [x] Line, isometric ve spool listeleri Excel'den yüklenir; ikinci yükleme hiçbir şeyi değiştirmez, geri alınca tablo ilk haline döner. (8-7a; X32)
+- [x] Welder, WPS ve PQR listeleri Excel'den yüklenir; aynı numaralı iki firmanın belgesi ayrı kayıttır, ikinci yükleme hiçbir şeyi değiştirmez, geri alınca tablo ilk haline döner. (8-7c; X32)
 - [ ] Aynı numara başka firmada kayıtlıysa satır ayrı grupta ve işaretsiz gelir, işaretlenmezse hiçbir bilgi değişmez. (8-7b; X32)
 - [ ] Welder listesindeki sertifika no ve bitiş tarihi tek yüklemede welder ile birlikte yazılır. (8-7f)
 - [ ] Geri alınan yükleme veriyi yükleme öncesi haline döndürür. İş 5'in geri alması 10.000 kayıtla sınırlıdır; 70.000 satırlık yüklemeyi parçalar halinde geri alan yol bu iştedir (karar 0019 §4). Bir işlem yalnız bir kez geri alınabildiği için parçalar **tek** `revert` işlemini sürdürür: `resumeOperation` bugün yalnız `import` kabul eder, bu iş onu `revert` için de açar. (8-1b; X8. Kişi ya da tanım değişirse kalanı ikinci bir `revert` işlemi alır, karar 0034 §2)

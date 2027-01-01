@@ -18,7 +18,7 @@ describe('the versions', () => {
     const packages = Object.entries(at('project', 'packages')) as [string, JsonObject][]
     expect(Object.fromEntries(packages.map(([id, p]) => [id, p['version']]))).toEqual({
       core: '1.2.1',
-      welding: '1.4.0',
+      welding: '1.5.0',
       piping: '1.10.0',
     })
   })

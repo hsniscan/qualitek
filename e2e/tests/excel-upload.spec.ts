@@ -792,3 +792,83 @@ test('a list of spools opens the isometric it names, is the same the second time
     await expect(title('Programda olmayanlar')).toBeFocused()
   })
 })
+
+test('a list of PQRs, then one of WPSs that names them, is the same the second time and goes with the undoing (8-7c)', async ({
+  visitor,
+  installation,
+}) => {
+  const { owner, address } = await site(visitor, installation, 'Nil Örnek')
+  const { page } = owner
+  owner.mayBeBusy()
+  const count = page.locator('.grid-status')
+  const dialog = page.getByRole('dialog')
+  const title = (name: string): Locator => dialog.getByRole('heading', { level: 2, name })
+  const write = dialog.getByRole('button', { name: /kaydı yaz$/u })
+  const open = async (view: string): Promise<number> => {
+    await page.goto(address.replace(/\/m\/.*$/u, `/m/welding_resources/${view}`))
+    await expect(count).toContainText(/\d+ kayıt/u)
+    return Number(/(\d+) kayıt/u.exec((await count.textContent()) ?? '')?.[1])
+  }
+  const choose = async (name: string, rows: Parameters<typeof xlsxOf>[0]): Promise<void> => {
+    await button(page, 'Excel yükle').click()
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name,
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(xlsxOf(rows)),
+    })
+  }
+  const compare = async (): Promise<void> => {
+    await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await expect(title('Karşılaştırma')).toBeVisible()
+  }
+  const wpss = (): Promise<void> =>
+    choose('ornek-wps-listesi.xlsx', [
+      ['WPS NO', 'OWNER', 'REVISION', 'PROCESS', 'PQR', 'STATUS'],
+      ['WPS-801', 'Taşeron A', '0', 'GTAW', 'PQR-801', 'Approved'],
+      ['WPS-802', 'Taşeron A', '0', 'SMAW', 'PQR-801, PQR-802', 'Approved'],
+    ])
+
+  await test.step('the PQRs are known by their headings', async () => {
+    const before = await open('pqr_grid')
+    await choose('ornek-pqr-listesi.xlsx', [
+      ['PQR NO', 'OWNER', 'PROCESS', 'TESTED THICKNESS (MM)'],
+      ['PQR-801', 'Taşeron A', 'GTAW', 12],
+      ['PQR-802', 'Taşeron A', 'SMAW', 20],
+    ])
+    await compare()
+    await expect(dialog).toContainText('2 yeni, eklenecek')
+    await write.click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await button(dialog, 'Tabloya dön').click()
+    await expect(count).toContainText(`${String(before + 2)} kayıt`)
+  })
+  const before = await open('wps_grid')
+  await test.step('one PQR of a WPS is linked; several in a cell are listed until 8-7d', async () => {
+    await wpss()
+    await compare()
+    await expect(dialog).toContainText('2 yeni, eklenecek')
+    await expect(dialog).toContainText('Yazılmayan hücreler (1)')
+    await expect(dialog).toContainText('PQR-801, PQR-802')
+    await write.click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await button(dialog, 'Tabloya dön').click()
+    await expect(count).toContainText(`${String(before + 2)} kayıt`)
+    await expect(page.getByRole('row').filter({ hasText: 'WPS-801' })).toContainText('PQR-801')
+  })
+  await test.step('the same file once more changes nothing', async () => {
+    await wpss()
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await expect(dialog).toContainText('2 aynı, atlanacak')
+    await expect(write).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+  await test.step('undone, the WPSs are gone', async () => {
+    await page.goto(address.replace(/\/m\/.*$/u, '/operations'))
+    await button(page, 'Yüklemeyi geri al').first().click()
+    await button(dialog, 'Yüklemeyi geri al').click()
+    await expect(dialog).toHaveCount(0)
+    expect(await open('wps_grid')).toBe(before)
+  })
+})

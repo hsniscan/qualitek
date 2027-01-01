@@ -1106,6 +1106,7 @@
         "status"
       ],
       "imports": [
+        "welder_import",
         "welder_status_update"
       ],
       "actions": [
@@ -1152,6 +1153,9 @@
       "frozen": [
         "wps_no",
         "owner"
+      ],
+      "imports": [
+        "wps_import"
       ]
     },
     "wps_matrix": {
@@ -1200,6 +1204,9 @@
       "frozen": [
         "pqr_no",
         "owner"
+      ],
+      "imports": [
+        "pqr_import"
       ]
     },
     "consumable_grid": {
@@ -1263,6 +1270,103 @@
     }
   },
   "imports": {
+    "welder_import": {
+      "module": "welding_resources",
+      "label": {
+        "tr": "Welder list içe aktarma",
+        "en": "Welder list import"
+      },
+      "record_type": "welder",
+      "mode": "upsert",
+      "match": [
+        "welder_no"
+      ],
+      "columns": {
+        "WELDER NO": "welder_no",
+        "WELDER NO.": "welder_no",
+        "WELDER NUMBER": "welder_no",
+        "WELDER ID": "welder_no",
+        "COMPANY NO": "company_no",
+        "NAME": "name",
+        "WELDER NAME": "name",
+        "COMPANY": "company",
+        "SUBCONTRACTOR": "company",
+        "STATUS": "status",
+        "NATIONALITY": "nationality",
+        "WPS": "qualified_wps",
+        "WPS NO": "qualified_wps",
+        "WPS NO.": "qualified_wps"
+      }
+    },
+    "wps_import": {
+      "module": "welding_resources",
+      "label": {
+        "tr": "WPS list içe aktarma",
+        "en": "WPS list import"
+      },
+      "record_type": "wps",
+      "mode": "upsert",
+      "match": [
+        "wps_no",
+        "owner"
+      ],
+      "columns": {
+        "WPS NO": "wps_no",
+        "WPS": "wps_no",
+        "WPS NO.": "wps_no",
+        "WPS NUMBER": "wps_no",
+        "OWNER": "owner",
+        "REVISION": "revision",
+        "REV": "revision",
+        "REV.": "revision",
+        "REV NO": "revision",
+        "REV NO.": "revision",
+        "PROCESS": "process",
+        "WELDING PROCESS": "process",
+        "BASE MATERIAL": "base_material",
+        "MATERIAL GROUP": "material_group",
+        "PIPING CLASS": "piping_classes",
+        "FILLER": "filler",
+        "FILLER TYPE": "filler_type",
+        "THICKNESS MIN (MM)": "thickness_min_mm",
+        "THICKNESS MAX (MM)": "thickness_max_mm",
+        "DIAMETER MIN (IN)": "dia_min_inch",
+        "DIAMETER MAX (IN)": "dia_max_inch",
+        "PWHT": "pwht",
+        "PQR": "pqrs",
+        "PQR NO": "pqrs",
+        "PQR NO.": "pqrs",
+        "APPROVAL DATE": "approval_date",
+        "STATUS": "status"
+      }
+    },
+    "pqr_import": {
+      "module": "welding_resources",
+      "label": {
+        "tr": "PQR list içe aktarma",
+        "en": "PQR list import"
+      },
+      "record_type": "pqr",
+      "mode": "upsert",
+      "match": [
+        "pqr_no",
+        "owner"
+      ],
+      "columns": {
+        "PQR NO": "pqr_no",
+        "PQR": "pqr_no",
+        "PQR NO.": "pqr_no",
+        "PQR NUMBER": "pqr_no",
+        "OWNER": "owner",
+        "PROCESS": "process",
+        "WELDING PROCESS": "process",
+        "MATERIAL GROUP": "material_group",
+        "TESTED THICKNESS (MM)": "thickness_tested_mm",
+        "THICKNESS MIN (MM)": "thickness_min_mm",
+        "THICKNESS MAX (MM)": "thickness_max_mm",
+        "TESTED DIAMETER (IN)": "dia_tested_inch"
+      }
+    },
     "welder_status_update": {
       "module": "welding_resources",
       "label": {
