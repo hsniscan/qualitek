@@ -46,6 +46,7 @@ import {
   type OwnRefusal,
   type RowAnswer,
 } from './groups.ts'
+import { OwnerWork, SharingWork, type OwnerAsked, type SharingView } from './owner-work.ts'
 import {
   findHeading,
   HEADING_SEARCH,
@@ -127,6 +128,8 @@ export interface MappingView extends MappingReady {
   readonly topRows: readonly number[]
   /** What an earlier upload says of this file; null: nothing. */
   readonly known: KnownView | null
+  /** Whose the records are, where the file does not say it of all of them; null: nothing is asked. */
+  readonly owner: OwnerAsked | null
   /** Links the file does not say, with those whose number is written for them. */
   readonly standIns: readonly StandIn[]
   readonly columns: readonly {
@@ -236,6 +239,8 @@ export interface AlreadyRowView extends AlreadyRow {
   /** It cannot be opened as one of its own before `BoundAsked` has its answer. */
   readonly isHeld: boolean
 }
+/** The groups of records that are there and would get other values. */
+export type DifferentGroup = 'differs' | 'former' | 'elsewhere'
 export interface ComparedView {
   /** `held`: they wait for the answer to `bound`, or it was no: nothing ticks them. */
   readonly groups: Readonly<
@@ -245,7 +250,7 @@ export interface ComparedView {
   readonly bound: readonly BoundAsked[]
   /** By group and path, without those in `since`. `empty`: nothing stands there today. */
   readonly changes: readonly {
-    readonly group: 'differs' | 'former'
+    readonly group: DifferentGroup
     readonly path: string
     readonly count: number
     readonly empty: number
@@ -260,6 +265,8 @@ export interface ComparedView {
   readonly refusals: readonly RefusedSum[]
   readonly required: readonly RequiredAsked[]
   readonly many: readonly ManyAsked[]
+  /** What everybody will see of what is ticked: nothing is written before the person agrees. Null: nothing. */
+  readonly sharing: SharingView | null
   /** Records that will be written, those of `openings` too. */
   readonly toWrite: number
   /** What is opened first, as the file names it and the program does not have it. */
@@ -279,7 +286,7 @@ export interface RowView {
   /** Something in it stands in another column of the file (fix/fix-work.ts). */
   readonly isMoved: boolean
 }
-export const LINE_PARTS = ['changed', 'empty', 'former', 'since'] as const
+export const LINE_PARTS = ['changed', 'empty', 'former', 'elsewhere', 'since'] as const
 /** `changed` and `empty`: of `differs`, whether something stands there today. */
 export type LinePart = (typeof LINE_PARTS)[number]
 /** One cell that would become another. */
@@ -295,6 +302,8 @@ export interface LineView {
   readonly isTicked: boolean
   /** The column it stands in in the file, where that is another one. */
   readonly movedFrom: string | null
+  /** Of `elsewhere`: whose it is in the program, and what the file has there. */
+  readonly company: { readonly now: string; readonly text: string } | null
 }
 export type TickedPart =
   | { readonly group: Group; readonly path?: string }
@@ -383,6 +392,11 @@ const extra = (target: ImportTarget): Mapped => ({
   ...{ path: target.path, rule: target.rule, key: target.key },
   ...{ at: -1, fileColumn: -1, target },
 })
+/** As if the file had the name of the company there. */
+const ownedBy = (
+  { id, name }: { readonly id: string; readonly name: string },
+  column: Mapped,
+): Read => ({ column, cell: { kind: 'value', value: id }, text: name })
 type Ticks = ReadonlyMap<string, { readonly isTicked: boolean; readonly turn: number }>
 /** A comparison as the person left it. */
 interface Left {
@@ -463,6 +477,10 @@ export class SheetWork {
   /** Whether rows may be put on a record that only has the number of the stand-in; null: it was not said yet. */
   #mayBind: boolean | null = null
   readonly #already = new AlreadyWork()
+  readonly #ownerWork = new OwnerWork()
+  readonly #sharing = new SharingWork()
+  /** The path that says whose a record is. */
+  #owner: string | undefined
   #splits: SplitWork | null = null
   #spellings: SpellingWork | null = null
   #companies = this.#noCompanies()
@@ -476,6 +494,7 @@ export class SheetWork {
     this.close()
     this.#setup = setup
     this.#targets = importTargets(setup.table, setup.entry)
+    this.#owner = this.#targets.find(({ isOwner }) => isOwner)?.path
     this.#opens = new OpenWork(setup.entry, this.#targets)
     this.#splits = new SplitWork(this.#targets, (path, kind) => this.#memory.split(path, kind))
     this.#spellings = new SpellingWork(this.#targets, (paths, text) =>
@@ -493,6 +512,7 @@ export class SheetWork {
     const rows: SheetRow[] = []
     this.#rows = []
     this.#spellings?.forget()
+    this.#ownerWork.begin(this.#targets)
     await this.#book.read(
       sheet,
       (more) => {
@@ -569,6 +589,12 @@ export class SheetWork {
     return this.#changed({ ...mapping, notInSheet: isMissing ? [...others, path] : others })
   }
 
+  /** Whose the rows are that do not say it. */
+  setOwner(company: { readonly id: string; readonly name: string } | null): MappingView {
+    this.#ownerWork.say(company)
+    return this.#changed(this.#map())
+  }
+
   #map(): ImportMapping {
     if (this.#mapping === null) throw new Error('no sheet is read')
     return this.#mapping
@@ -592,12 +618,20 @@ export class SheetWork {
     const { entry } = this.#context()
     this.#standIns = standInsOf(entry, mapping.mapping, this.#data, this.#targets)
     const stoodIn = this.#standIns.map(({ holder }) => holder)
-    const ready = readyOf(mapping, this.#targets, stoodIn)
-    const known = this.#memory.view(mapping, ready.isReady)
+    this.#ownerWork.look(mapping.mapping, this.#data, (path) => stoodIn.includes(path))
+    const owner = this.#ownerWork.view()
+    // It is asked about by itself, and not as a column that is missing.
+    const asked = owner?.kind === 'all' ? [owner.path] : []
+    const key = readyOf(mapping, this.#targets, [...stoodIn, ...asked])
+    const isOwned = owner?.kind !== 'all' || owner.chosen !== null
+    const ready = { ...key, isReady: key.isReady && isOwned }
+    // What is asked anew of every file is seen also where the rest is known.
+    const isSeen = owner === null || owner.chosen !== null
+    const known = this.#memory.view(mapping, ready.isReady && isSeen)
     const { recalled } = mapping
     return {
       ...{ ...ready, known, isReady: ready.isReady && known?.kind !== 'several' },
-      standIns: this.#standIns,
+      ...{ standIns: this.#standIns, owner },
       ...{ place: mapping.place, notInSheet: mapping.notInSheet, dataRows: this.#data.length },
       isTooLong: this.#data.length > IMPORT_LIMITS.fileRows,
       topRows: this.#rows.slice(0, HEADING_SEARCH).map(({ number }) => number),
@@ -771,7 +805,7 @@ export class SheetWork {
       const own = columns.map((column) => {
         const isEntered = entered.has(column.path)
         const raw = isEntered ? this.#rawAt(index, row, column) : cells[column.fileColumn]
-        const text = evidenceText(raw, column)
+        const text = this.#ownerWork.given(column.path, raw)?.name ?? evidenceText(raw, column)
         if (!isEntered || !apart.has(column.path)) return text
         const { settled, ask } = dateEvidence([{ text, row: number, count: 1 }], today)
         const order = settled?.order ?? ask?.suggested ?? null
@@ -887,14 +921,16 @@ export class SheetWork {
     if (row === undefined) return []
     const own = parts.get(row.number) ?? {}
     const filled = this.#filled.get(index) ?? new Set<string>()
-    const inFile = columns.flatMap((column, i): readonly Read[] => {
+    const inFile = columns.flatMap((column, i): Read[] => {
       const { path } = column
       const part = own[path]
       const raw: CellValue =
         part?.isFromAbove === true ? part.text : this.#rawAt(index, row, column)
+      const given = this.#ownerWork.given(path, raw)
+      if (given !== null) return [ownedBy(given, column)]
       const asIs = this.#cellOf(reading, column, i, raw)
       const cell = this.#spellings?.read(path, asIs, shownText(raw)) ?? asIs
-      if (cell.kind === 'empty') return filled.has(path) ? this.#fill(column) : []
+      if (cell.kind === 'empty') return filled.has(path) ? [...this.#fill(column)] : []
       const isHourDropped = hasHour(raw, column)
       const movedFrom = this.#moved.get(index)?.get(path)?.from ?? undefined
       return [
@@ -905,6 +941,8 @@ export class SheetWork {
         },
       ]
     })
+    const owner = this.#ownerWork.outside
+    if (owner !== null) inFile.push(ownedBy(owner.company, extra(owner.target)))
     if (filled.size === 0) return inFile
     const outside = this.#targets.filter(
       ({ path }) => filled.has(path) && !columns.some((column) => column.path === path),
@@ -978,12 +1016,17 @@ export class SheetWork {
     const { parts, columns } = this.#read()
     const keys = columns.filter(({ key }) => key !== undefined)
     const byNumber = new Map<string, number[]>()
-    this.#data.forEach(({ number }, index) => {
+    this.#data.forEach((row, index) => {
+      const { number } = row
       const own = parts.get(number) ?? {}
       const wrong = keys.filter(({ path }) => own[path]?.code !== undefined).map(({ path }) => path)
       const unread = wrong.length > 0 ? wrong : this.#wrongParts(index)
       if (unread.length > 0) {
         this.#put(index, { is: 'own', code: 'key_text', paths: unread })
+        return
+      }
+      if (this.#owner !== undefined && this.#ownerWork.isUnsaid(row)) {
+        this.#put(index, { is: 'own', code: 'owner_empty', paths: [this.#owner] })
         return
       }
       // Whose a record is says who sees it: that is never written as a text.
@@ -1258,12 +1301,34 @@ export class SheetWork {
     })
     this.#sent = []
   }
-  #owner(): string | undefined {
-    return this.#targets.find(({ isOwner }) => isOwner)?.path
+  #groupOf(answer: RowAnswer): Group {
+    return groupOf(answer, this.#owner)
+  }
+  /** Companies of which it has to be known whether everybody sees what is theirs, before `settle`. */
+  ownersToAsk(): { readonly field: string; readonly ids: readonly string[] } | null {
+    const owner = this.#targets.find(({ isShared }) => isShared)
+    if (owner?.spot == null) return null
+    const ids = this.#sharing.toAsk(this.#answers, owner.path)
+    return ids.length === 0 ? null : { field: owner.spot.field, ids }
+  }
+  ownersTold(asked: readonly string[], shared: readonly string[]): void {
+    this.#sharing.told(asked, shared)
+  }
+  agreeSharing(isYes: boolean): ComparedView {
+    this.#sharing.agree(isYes)
+    return this.view()
+  }
+  #sharingView(): SharingView | null {
+    const owner = this.#targets.find(({ isShared }) => isShared)?.path
+    if (owner === undefined) return null
+    const written = this.#answers.flatMap((answer, index) =>
+      answer !== undefined && this.#isWritten(index, owner) ? [{ index, answer }] : [],
+    )
+    return this.#sharing.view(written, owner)
   }
   /** Whose the row will be; null: that is not known, or it hangs on what is ticked. Undefined: nobody's. */
   #companyOf(answer: Exclude<CompareAnswer, Answer<'refused'>>): string | null | undefined {
-    const owner = this.#owner()
+    const owner = this.#owner
     const isMoved = answer.is === 'differs' && answer.cells.some(({ path }) => path === owner)
     return isMoved ? null : answer.party
   }
@@ -1282,7 +1347,7 @@ export class SheetWork {
     for (const path of [...asked.keys()]) if (picked?.has(path) !== true) drop(path)
     // Nothing of the row is written: it is asked when it can be, as when a field it needs is filled in.
     if (answer.is === 'own' || answer.is === 'refused') return false
-    const [owner, company] = [this.#owner(), this.#companyOf(answer)]
+    const [owner, company] = [this.#owner, this.#companyOf(answer)]
     const of = (path: string): string => (path === owner ? '' : (company ?? ''))
     let isOutdated = false
     for (const [path, one] of [...asked]) {
@@ -1379,10 +1444,22 @@ export class SheetWork {
         answer !== undefined && 'id' in answer ? [[index, answer.id] as const] : [],
       ),
     )
+    for (const [index, old] of this.#before) this.#leaveTicks(index, old)
     this.#recall()
     this.#before.clear()
     this.#isShown = true
     return this.view()
+  }
+  /** What was ticked while it was no other company's says nothing of it now, nor the other way round. */
+  #leaveTicks(index: number, old: RowAnswer): boolean {
+    const answer = this.#answers[index]
+    if (answer === undefined) return false
+    const isCrossed =
+      (this.#groupOf(answer) === 'elsewhere') !== (this.#groupOf(old) === 'elsewhere')
+    if (isCrossed)
+      for (const path of ['', ...this.#targets.map((target) => target.path)])
+        this.#ticks.delete(tickName(String(index), path))
+    return isCrossed
   }
   /**
    * What was ticked, and what was not, in the comparison before this one: of whole groups and columns as well, which
@@ -1397,7 +1474,8 @@ export class SheetWork {
     this.#answers.forEach((answer, index) => {
       const old = left.answers[index]
       if (answer === undefined || old === undefined) return
-      const [group, oldGroup] = [groupOf(answer), groupOf(old)]
+      if (this.#leaveTicks(index, old)) return
+      const [group, oldGroup] = [this.#groupOf(answer), this.#groupOf(old)]
       // Of what may be there already the answers say it, not the ticks.
       if (!canBeTicked(group) || group === 'similar') return
       const say = (cell: ChangedCell | undefined, ofIt: (isTicked: boolean) => boolean): void => {
@@ -1440,9 +1518,11 @@ export class SheetWork {
     })
   }
   #newName(index: number, links: Readonly<Record<string, string>>): string {
-    const texts = this.#cells(index).flatMap(({ column: { key, path }, text }) =>
-      key === undefined ? [] : [`${path} ${links[path] ?? foldKey(visible(text))}`],
-    )
+    const texts = this.#cells(index).flatMap(({ column: { key, path, rule }, cell, text }) => {
+      const own = rule.type === 'party' && cell.kind === 'value' ? cell.value : null
+      const id = typeof own === 'string' ? own : undefined
+      return key === undefined ? [] : [`${path} ${links[path] ?? id ?? foldKey(visible(text))}`]
+    })
     return `new ${texts.join('\t')}`
   }
 
@@ -1452,18 +1532,18 @@ export class SheetWork {
     ) as Record<Group, { count: number; ticked: number; held: number }>
     const changes = new Map<
       string,
-      { group: 'differs' | 'former'; path: string; count: number; empty: number; ticked: number }
+      { group: DifferentGroup; path: string; count: number; empty: number; ticked: number }
     >()
     let since = 0
     const required = new Map<string, number>()
     const needs = (path: string): unknown => required.set(path, (required.get(path) ?? 0) + 1)
     const companies = new Set<string>()
-    const owner = this.#owner()
+    const owner = this.#owner
     let [left, red] = [0, 0]
     const refused: Refused[] = []
     this.#answers.forEach((answer, index) => {
       if (answer === undefined) return
-      const group = groupOf(answer)
+      const group = this.#groupOf(answer)
       const isTicked = this.#isTicked(index, group)
       groups[group].count += 1
       if (isTicked) groups[group].ticked += 1
@@ -1472,7 +1552,10 @@ export class SheetWork {
       red += Object.keys(this.#redOf(index)).length
       const wrong = group === 'refused' ? refusedOf(answer) : null
       if (wrong !== null) refused.push(wrong)
-      if (answer.is === 'differs' && (group === 'differs' || group === 'former')) {
+      if (
+        answer.is === 'differs' &&
+        (group === 'differs' || group === 'former' || group === 'elsewhere')
+      ) {
         for (const cell of writable(answer.cells)) {
           if (cell.changedSince) {
             since += 1
@@ -1513,7 +1596,7 @@ export class SheetWork {
           ? []
           : [{ path, count, given: this.#fills.get(path)?.text ?? null }]
       }),
-      openings,
+      ...{ openings, sharing: this.#sharingView() },
       toWrite: [
         ...GROUPS.map((group) => groups[group].ticked),
         ...openings.map(({ count }) => count),
@@ -1564,10 +1647,21 @@ export class SheetWork {
 
   // ------------------------------------------------------------------------- what is ticked
   tick(part: TickedPart, isTicked: boolean): ComparedView {
-    const of = 'index' in part ? String(part.index) : part.group
     this.#turn += 1
-    this.#ticks.set(tickName(of, part.path), { isTicked, turn: this.#turn })
+    for (const name of this.#namesOf(part)) this.#ticks.set(name, { isTicked, turn: this.#turn })
     return this.view()
+  }
+  /** Another company's are ticked one by one also where all are: none that comes later is ticked along. */
+  #namesOf(part: TickedPart): readonly string[] {
+    if ('index' in part) return [tickName(String(part.index), part.path)]
+    if (part.group !== 'elsewhere') return [tickName(part.group, part.path)]
+    return this.#answers.flatMap((answer, index) =>
+      answer?.is !== 'differs' || this.#groupOf(answer) !== 'elsewhere'
+        ? []
+        : writable(answer.cells).flatMap(({ path, changedSince }) =>
+            changedSince ? [] : [tickName(String(index), path)],
+          ),
+    )
   }
   #said(
     index: number,
@@ -1685,7 +1779,7 @@ export class SheetWork {
   #isWritten(index: number, path: string): boolean {
     const answer = this.#answers[index]
     if (answer === undefined) return false
-    const group = groupOf(answer)
+    const group = this.#groupOf(answer)
     if (answer.is === 'new' || answer.is === 'binned') return this.#isTicked(index, group)
     if (answer.is !== 'differs') return false
     return writable(answer.cells).some(
@@ -1703,7 +1797,7 @@ export class SheetWork {
     const found: RowView[] = []
     let at = 0
     for (const [index, answer] of this.#answers.entries()) {
-      if (answer === undefined || groupOf(answer) !== group) continue
+      if (answer === undefined || this.#groupOf(answer) !== group) continue
       at += 1
       if (at <= from) continue
       if (found.length === count) break
@@ -1727,20 +1821,27 @@ export class SheetWork {
     let at = 0
     for (const [index, answer] of this.#answers.entries()) {
       if (answer?.is !== 'differs') continue
-      const group = groupOf(answer)
+      const group = this.#groupOf(answer)
       for (const cell of writable(answer.cells)) {
-        const own = group === 'former' ? 'former' : cell.wasEmpty ? 'empty' : 'changed'
+        const own =
+          group === 'former' || group === 'elsewhere' ? group : cell.wasEmpty ? 'empty' : 'changed'
         if ((cell.changedSince ? 'since' : own) !== part) continue
         at += 1
         if (at <= from) continue
         if (found.length === count) return found
         const row = this.#data[index]?.number ?? 0
-        const read = this.#cells(index).find(({ column }) => column.path === cell.path)
+        const inFile = this.#cells(index)
+        const read = inFile.find(({ column }) => column.path === cell.path)
+        const firm = inFile.find(({ column }) => column.path === this.#owner)?.text ?? ''
         found.push({
           ...{ index, row, cell, keyNow: answer.formerKey === null ? null : answer.key },
           key: this.#keyOf(index),
           text: read?.text ?? '',
           movedFrom: read?.movedFrom ?? null,
+          company:
+            group === 'elsewhere' && typeof answer.party === 'string'
+              ? { now: answer.party, text: visible(firm) }
+              : null,
           isTicked: this.#isCellTicked(index, group, cell),
         })
       }
@@ -1770,7 +1871,7 @@ export class SheetWork {
     const answer = this.#answers[index]
     if (answer === undefined || this.#notTaken.has(index)) return {}
     const late = this.#keptLate.get(index)
-    const group = groupOf(answer)
+    const group = this.#groupOf(answer)
     let all: Readonly<Record<string, string>> = {}
     if (answer.is === 'differs')
       all = Object.fromEntries(
@@ -1874,7 +1975,7 @@ export class SheetWork {
     for (const [index, answer] of this.#answers.entries()) {
       const row = this.#data[index]
       if (answer === undefined || row === undefined) continue
-      const own = groupOf(answer) === 'refused' ? refusedOf(answer) : null
+      const own = this.#groupOf(answer) === 'refused' ? refusedOf(answer) : null
       const named = (key: readonly string[]): string =>
         key.filter((part) => part !== '').join(' / ')
       const key = named(this.#keyOf(index))
@@ -1920,7 +2021,7 @@ export class SheetWork {
   // ------------------------------------------------------------------------- the writing
   startWriting(): { readonly rows: number } {
     this.#toWrite = this.#answers.flatMap((answer, index) =>
-      answer !== undefined && this.#isTicked(index, groupOf(answer)) ? [index] : [],
+      answer !== undefined && this.#isTicked(index, this.#groupOf(answer)) ? [index] : [],
     )
     this.#keepUsed()
     this.#at = 0
@@ -2017,7 +2118,7 @@ export class SheetWork {
     const withTexts = Object.keys(texts).length === 0 ? {} : { texts }
     if (answer?.is === 'differs') {
       const cells = writable(answer.cells)
-        .filter((cell) => this.#isCellTicked(index, groupOf(answer), cell))
+        .filter((cell) => this.#isCellTicked(index, this.#groupOf(answer), cell))
         .flatMap(({ path, next }) =>
           'value' in next ? spotValue(path, next.value as Value, false) : [],
         )

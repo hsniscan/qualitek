@@ -9,7 +9,13 @@ export type ChangedCell = Answer<'differs'>['cells'][number]
 export interface OwnRefusal {
   readonly is: 'own'
   readonly code:
-    'key_text' | 'key_twice' | 'repeated' | 'validation_failed' | 'party_unknown' | 'party_many'
+    | 'key_text'
+    | 'key_twice'
+    | 'repeated'
+    | 'validation_failed'
+    | 'party_unknown'
+    | 'party_many'
+    | 'owner_empty'
   readonly paths: readonly string[]
 }
 export type RowAnswer = CompareAnswer | OwnRefusal
@@ -19,6 +25,8 @@ export const GROUPS = [
   'differs',
   /** Found by a number the record had before. */
   'former',
+  /** It is another company's in the program than in the file: it may be another one with the same number. */
+  'elsewhere',
   /** It may be a record that is there already. */
   'similar',
   /** Its number is in the bin. */
@@ -36,7 +44,21 @@ export const writable = (
 ): readonly (ChangedCell & { readonly next: NonNullable<ChangedCell['next']> })[] =>
   cells.flatMap((cell) => (cell.next === null ? [] : [{ ...cell, next: cell.next }]))
 
-export function groupOf(answer: RowAnswer): Group {
+/**
+ * Whether the file says another company than the one it is of, in a cell that is written, in one that is closed to the
+ * person, or by a name that fits several others. An empty one in the program is no other.
+ */
+const isElsewhere = (
+  { cells, locked, many }: Answer<'differs'>,
+  owner: string | undefined,
+): boolean =>
+  owner !== undefined &&
+  (locked.includes(owner) ||
+    cells.some(({ path, wasEmpty }) => path === owner && !wasEmpty) ||
+    many.some(({ path }) => path === owner))
+
+/** `owner`: the path that says whose a record is. */
+export function groupOf(answer: RowAnswer, owner: string | undefined): Group {
   switch (answer.is) {
     case 'own':
       return answer.code === 'repeated' ? 'repeated' : 'refused'
@@ -44,6 +66,7 @@ export function groupOf(answer: RowAnswer): Group {
       return answer.similar.length > 0 ? 'similar' : 'new'
     case 'differs':
       if (writable(answer.cells).length === 0) return 'same'
+      if (isElsewhere(answer, owner)) return 'elsewhere'
       return answer.formerKey === null ? 'differs' : 'former'
     default:
       return answer.is

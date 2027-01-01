@@ -106,6 +106,8 @@ export interface SessionOptions {
   readonly client: ImportsClient
   /** Which record a text of the file names. */
   readonly resolve: RecordsClient['resolve']
+  /** Of which companies everybody sees what is theirs. */
+  readonly options: RecordsClient['options']
   readonly projectId: string
   readonly person: string
   readonly setup: WorkSetup
@@ -122,6 +124,9 @@ const FIRST: ImportState = {
   ...{ compared: null, written: null },
   ...{ progress: null, run: null, undo: null, isOpening: false, isCompanyLeft: false },
 }
+
+/** Companies one request asks about. */
+const OWNERS_AT_ONCE = 50
 
 /** As the server takes it. */
 function nameOf(name: string): string {
@@ -140,6 +145,8 @@ export interface ImportSession {
   /** `path` null: the column goes nowhere, and the person said so. */
   setColumn(at: number, path: string | null): Promise<void>
   setPartMissing(path: string, isMissing: boolean): Promise<void>
+  /** Whose the rows are that do not say it (`mapping.owner`); null: it is taken back. */
+  setOwner(company: { readonly id: string; readonly name: string } | null): Promise<void>
   /** Several mappings have these headings: one of them, or null for none. */
   useMapping(id: string | null): Promise<void>
   /** From the mapping to the questions; with none, `isReady` is true at once. What is proposed comes before them. */
@@ -182,6 +189,8 @@ export interface ImportSession {
   /** Which of several records a text of the file means: `key` of the question (`ManyAsked`). */
   choose(key: string, id: string): Promise<void>
   tick(part: TickedPart, isTicked: boolean): Promise<void>
+  /** That everybody will see what `compared.sharing` counts; `write` does nothing before. */
+  agreeSharing(isYes: boolean): Promise<void>
   /** Which record a row is that may be there already; the comparison stays, and the row is asked about beside it. */
   sayAlready(index: number, said: AlreadySaid): Promise<void>
   /** Of all that are asked about together (`already.together`). */
@@ -213,6 +222,7 @@ export interface ImportSession {
 export function createImportSession({
   client,
   resolve,
+  options,
   projectId,
   person,
   setup,
@@ -526,6 +536,26 @@ export function createImportSession({
   }
   const isEmpty = ({ types, companies, splits }: BeforeView): boolean =>
     types.length + companies.count + splits.length === 0
+  /** Null: it is not known who would see the records, and why is said. */
+  async function settled(): Promise<ComparedView | null> {
+    const asked = await held().ownersToAsk()
+    for (let at = 0; asked !== null && at < asked.ids.length; at += OWNERS_AT_ONCE) {
+      const ids = asked.ids.slice(at, at + OWNERS_AT_ONCE)
+      const ofThem = { field: asked.field, for: 'write', ids } as const
+      const answer = await repeated(
+        () => options(projectId, setup.table.recordType, ofThem),
+        wait,
+        stop.signal,
+      )
+      if (stop.signal.aborted || !answer.ok) {
+        notCompared(stop.signal.aborted || answer.ok ? null : answer.error.code)
+        return null
+      }
+      const shared = answer.data.options.flatMap(({ id, shares }) => (shares === true ? [id] : []))
+      await held().ownersTold(ids, shared)
+    }
+    return held().settle()
+  }
   /** The person has gone on from what is not in the program: without that nothing of it is opened. */
   let isAgreed = false
   /** To the end, or to what the person is asked before: with what they open, more may turn out not to be there. */
@@ -556,8 +586,10 @@ export function createImportSession({
       rows = (await held().applyOpens()).rows
     } while (rows > 0)
     const opens = await held().openView()
+    const compared = await settled()
+    if (compared === null) return
     set({
-      ...{ phase: 'compared', compared: await held().settle(), progress: null },
+      ...{ phase: 'compared', compared, progress: null },
       opens: isEmpty(opens) ? null : opens,
     })
   }
@@ -778,6 +810,7 @@ export function createImportSession({
     act(['compared'], async () => {
       // An upload that goes on ends also where no row is left; a new one is not opened for nothing.
       if (state.run === null && state.compared?.toWrite === 0) return
+      if (state.compared?.sharing?.isAgreed === false) return
       set({ phase: 'writing', reason: null, progress: { done: 0, total: null } })
       if (!(await closeIdle())) {
         set({ phase: 'compared', progress: null })
@@ -901,6 +934,7 @@ export function createImportSession({
     setColumn: (at: number, path: string | null) => remap((one) => one.setColumn(at, path)),
     setPartMissing: (path: string, isMissing: boolean) =>
       remap((one) => one.setPartMissing(path, isMissing)),
+    setOwner: (company) => remap((one) => one.setOwner(company)),
     toQuestions: () =>
       act(['mapping', 'questions', 'opens', 'compared'], async () => {
         if (state.mapping?.isReady !== true || !(await fixesFirst())) return
@@ -952,10 +986,16 @@ export function createImportSession({
       act(['compared'], async () => {
         set({ compared: await held().tick(part, isTicked) })
       }),
+    agreeSharing: (isYes: boolean) =>
+      actNext(['compared'], async () => {
+        set({ compared: await held().agreeSharing(isYes) })
+      }),
     sayAlready: (index: number, said: AlreadySaid) =>
       actNext(['compared'], async () => {
         const { rows } = await held().sayAlready(index, said)
-        if (rows === 0 || (await compareRows(rows, true))) set({ compared: await held().settle() })
+        if (rows > 0 && !(await compareRows(rows, true))) return
+        const compared = await settled()
+        if (compared !== null) set({ compared })
       }),
     sayAllAlready: (isYes: boolean) =>
       actNext(['compared'], async () => {

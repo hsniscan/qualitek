@@ -2,7 +2,14 @@ import { Fragment, useEffect, useId, useState, type ReactElement } from 'react'
 import type { ManyAsked, RequiredAsked } from './sheet-work.ts'
 import type { Group } from './groups.ts'
 import type { ImportSession, ImportState } from './session.ts'
-import type { ComparedView, LeftCell, LinePart, LineView, RowView } from './sheet-work.ts'
+import type {
+  ComparedView,
+  DifferentGroup,
+  LeftCell,
+  LinePart,
+  LineView,
+  RowView,
+} from './sheet-work.ts'
 import type { ImportTarget } from './targets.ts'
 import type { ImportTable } from './entry.ts'
 import type { Locale, Translate } from '../messages.ts'
@@ -18,6 +25,7 @@ import { RefusedList } from './RefusedRows.tsx'
 import { SpellingsUsed } from './SpellingQuestions.tsx'
 import { WindowTable } from './WindowTable.tsx'
 import { Already, Bound } from './AlreadyPart.tsx'
+import { Sharing } from './OwnerPart.tsx'
 
 export type AskNames = (
   field: string,
@@ -70,13 +78,12 @@ export function ComparedStep(props: AskingProps): ReactElement {
   const { t, locale, session, state, compared, nameOf } = props
   const { groups, changes, since } = compared
   const n = (count: number): string => countText(count, locale)
-  const of = (group: 'differs' | 'former'): typeof changes =>
-    changes.filter((one) => one.group === group)
+  const of = (group: DifferentGroup): typeof changes => changes.filter((one) => one.group === group)
   const sum = (all: typeof changes, what: 'count' | 'empty' | 'ticked'): number =>
     all.reduce((total, one) => total + one[what], 0)
-  const [differs, former] = [of('differs'), of('former')]
+  const [differs, former, elsewhere] = [of('differs'), of('former'), of('elsewhere')]
   const [cells, empty] = [sum(differs, 'count'), sum(differs, 'empty')]
-  const looked = groups.differs.count + groups.former.count
+  const looked = groups.differs.count + groups.former.count + groups.elsewhere.count
   const tickAll = (group: Group, count: number, ticked: number): ReactElement => (
     <TickAll
       label={t('import_tick_all')}
@@ -110,6 +117,9 @@ export function ComparedStep(props: AskingProps): ReactElement {
               .join(', '),
           })}
         </p>
+      )}
+      {compared.sharing === null ? null : (
+        <Sharing {...{ t, locale, session, sharing: compared.sharing }} />
       )}
       {compared.ticksLost ? <p className="import-open">{t('import_ticks_lost')}</p> : null}
       {state.questions === null ? null : (
@@ -183,6 +193,18 @@ export function ComparedStep(props: AskingProps): ReactElement {
               />
             </Folded>
           )}
+        </Part>
+      )}
+      {elsewhere.length === 0 ? null : (
+        <Part title={t('import_elsewhere_now', { n: n(groups.elsewhere.count) })}>
+          <p className="paste-help">{t('import_elsewhere_now_help')}</p>
+          <LineTable
+            {...props}
+            part="elsewhere"
+            count={sum(elsewhere, 'count')}
+            label={t('import_elsewhere_now', { n: n(groups.elsewhere.count) })}
+            all={tickAll('elsewhere', sum(elsewhere, 'count'), sum(elsewhere, 'ticked'))}
+          />
         </Part>
       )}
       {former.length === 0 ? null : (
@@ -283,11 +305,15 @@ function useNames(
 } {
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
   const learn = (lines: readonly LineView[]): void => {
-    const wanted = lines.flatMap(({ cell }) => {
+    const owner = targets.find(({ isOwner }) => isOwner)?.spot?.field
+    const wanted = lines.flatMap(({ cell, company }) => {
+      const own = company === null || owner === undefined ? [] : [{ field: owner, id: company.now }]
       const target = targets.find(({ path }) => path === cell.path)
       const isLinked = target?.rule.type === 'link' || target?.rule.type === 'party'
       const field = target?.spot?.field
-      return isLinked && field !== undefined ? idsIn(cell.now).map((id) => ({ field, id })) : []
+      const linked =
+        isLinked && field !== undefined ? idsIn(cell.now).map((id) => ({ field, id })) : []
+      return [...own, ...linked]
     })
     for (const [field, all] of Map.groupBy(wanted, (one) => one.field)) {
       const ids = [...new Set(all.map(({ id }) => id))].filter((id) => !names.has(id))
@@ -336,7 +362,7 @@ function LineTable(
         { id: 'now', name: t('import_now') },
         { id: 'next', name: t('import_next') },
       ]}
-      cells={({ index, row, key, keyNow, cell, text, isTicked, movedFrom }) => [
+      cells={({ index, row, key, keyNow, cell, text, isTicked, movedFrom, company }) => [
         <input
           key="tick"
           type="checkbox"
@@ -352,6 +378,14 @@ function LineTable(
           {keyNow === null ? null : (
             <span className="import-under import-line">
               {t('import_former_row', { old: inOne(key), now: keyNow })}
+            </span>
+          )}
+          {company === null ? null : (
+            <span className="import-under import-line">
+              {t('import_elsewhere_row', {
+                now: names.get(company.now) ?? '…',
+                next: company.text,
+              })}
             </span>
           )}
         </span>,

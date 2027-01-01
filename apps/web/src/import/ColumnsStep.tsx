@@ -13,6 +13,8 @@ import type { ImportTarget } from './targets.ts'
 import { SpellingQuestions } from './SpellingQuestions.tsx'
 import { newSpellings } from './spelling-work.ts'
 import { fileText } from './words.ts'
+import { OwnerQuestion } from './OwnerPart.tsx'
+import type { AskCompanies } from './OpenStep.tsx'
 
 type Column = MappingView['columns'][number]
 type NameOf = (path: string) => string
@@ -31,6 +33,8 @@ export interface ColumnsStepProps {
   readonly mapping: MappingView
   readonly targets: readonly ImportTarget[]
   readonly nameOf: NameOf
+  /** The companies a record of the table can be of. */
+  readonly askOwners: () => ReturnType<AskCompanies>
   /** Somebody wanted to go on: what is open is marked. */
   readonly isPressed: boolean
   /** Of a file that is known: only what is new or has changed. */
@@ -79,6 +83,7 @@ export function ColumnsStep(props: ColumnsStepProps): ReactElement {
       )}
       {isBrief ? null : <p className="paste-help">{t('import_mapping_help')}</p>}
       <NumberParts {...props} />
+      {mapping.owner === null ? null : <OwnerQuestion {...{ ...props, owner: mapping.owner }} />}
       {twice.length === 0 ? null : (
         <section className="import-asked">
           <p>{t('import_twice')}</p>
@@ -129,6 +134,7 @@ const spellingsIn = ({ questions }: Pick<ImportState, 'questions'>): number =>
 export const hasNews = ({ mapping, questions }: ImportState): boolean =>
   mapping !== null &&
   (newsIn(mapping).length > 0 ||
+    mapping.owner !== null ||
     mapping.columns.some(({ isTwice, isElsewhere }) => isTwice || isElsewhere) ||
     openIn(questions).length + spellingsIn({ questions }) > 0)
 
@@ -189,6 +195,8 @@ function NumberParts(props: ColumnsStepProps): ReactElement {
                 {t('import_stand_in', { name, other: nameOf(lent.by) })}
               </li>
             )
+          // It has a question of its own.
+          if (mapping.owner?.path === path) return null
           if (key?.isOptional !== true)
             return (
               <li key={path} className={isPressed ? 'import-open' : 'paste-warn'}>

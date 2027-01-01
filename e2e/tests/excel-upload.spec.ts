@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test'
 import { expect, test } from '../src/fixtures.ts'
 import { xlsxOf } from '../../apps/web/src/import/read/xlsx.test-support.ts'
+import { addParty } from '../src/requests.ts'
 import { button } from '../src/screens.ts'
 import { PHONE, site } from '../src/table-design.ts'
 import { table } from '../src/weld-cells.ts'
@@ -14,7 +15,7 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
   visitor,
   installation,
 }) => {
-  const { owner, joins, address } = await site(visitor, installation, 'Nil Örnek')
+  const { owner, project, joins, address } = await site(visitor, installation, 'Nil Örnek')
   const { page } = owner
   owner.mayBeBusy()
   const dialog = page.getByRole('dialog')
@@ -129,6 +130,28 @@ test('a file is matched, compared, written, uploaded again and undone', async ({
     await expect(title('Yükleme geri alındı')).toBeFocused()
     await button(dialog, 'Tabloya dön').click()
     await expect(page.locator('.grid-status')).toContainText('471 kayıt')
+  })
+  await test.step('a weld of another company stands by itself, and nothing of it is ticked (227)', async () => {
+    await addParty(owner, project, 'Taşeron B', 'subcontractor')
+    file.buffer = Buffer.from(
+      xlsxOf([
+        ['Company', 'Line', 'ISO No', 'Weld no', 'Weld type', 'Weld date'],
+        ['Taşeron B', 'L-100', 'ISO-01002', 'X1', 'Butt weld', { date: '2026-05-16' }],
+        ['Taşeron A', 'L-100', 'ISO-01002', 'X2', 'Butt weld', { date: '2026-05-16' }],
+      ]),
+    )
+    await toComparedAtOnce()
+    await expect(dialog).toContainText('Farklı olanlar (1)')
+    const elsewhere = dialog.getByRole('region', { name: 'Başka firmada kayıtlı (1)' }).last()
+    await expect(elsewhere).toContainText('Programda Taşeron A, dosyada Taşeron B')
+    await expect(elsewhere.getByRole('checkbox', { checked: true })).toHaveCount(0)
+    await expect(write).toHaveText('1 kaydı yaz')
+    await page.screenshot({ path: test.info().outputPath('baska-firmada.png') })
+    await elsewhere.getByRole('checkbox', { name: 'Hepsini işaretle' }).click()
+    await expect(write).toHaveText('2 kaydı yaz')
+    await button(dialog, 'Geri dön').click()
+    await button(dialog, 'Vazgeç').click()
+    await expect(dialog).toHaveCount(0)
   })
   await test.step('results of before the program come with the file, and its filters find them (X23, X24)', async () => {
     const rt = ['RT RESULT', 'RT REPORT NO', 'RT REPORT DATE']
