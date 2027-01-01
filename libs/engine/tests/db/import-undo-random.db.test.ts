@@ -1,26 +1,30 @@
 // Uploads, changes by hand and undoings in random order, against a small model of its own: each record remembers who has
-// written into it, and what an upload may take back is worked out from that alone (decision 0034 §2, item 4).
+// written into it, and what an upload may take back is worked out from that alone (decision 0034 §2, item 4). Texts that
+// are linked at once, taken back and linked again are among them (decision 226).
 import { randomUUID } from 'node:crypto'
 import type { JsonObject } from '@qualitek/definition'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { AHEAD } from '../../src/index.ts'
+import { AHEAD, bindTexts } from '../../src/index.ts'
 import type { ImportRow } from '../../src/index.ts'
 import { f } from '../records/made-up.ts'
 import { change } from '../support.ts'
 import { brokenAfter, fresh, IMPORT_DEFINITION, next, uploadsOf } from './import-world.ts'
 import { random } from './random-world.ts'
-import { opening, openWriteDatabase, writtenOf } from './write-world.ts'
+import { opening, openWriteDatabase, undoing, writtenOf } from './write-world.ts'
 import type { WriteDatabase } from './write-world.ts'
 
 /** More of them, for a longer look by hand: IMPORT_WORLDS=100. */
-const WORLDS = Number(process.env['IMPORT_WORLDS'] ?? 5)
+const WORLDS = Number(process.env['IMPORT_WORLDS'] ?? 12)
 const STEPS = 40
 const CELLS = ['words', 'note', 'inside'] as const
 
 type Cell = (typeof CELLS)[number]
 type Value = string | null
+/** In the place of a link: a text that fits no record. */
+const RED = '?red'
+const isText = (value: Value): boolean => value === RED
 interface Entry {
-  /** The upload, whose undoing counts as it; null: by hand. */
+  /** The upload or the linking of texts, whose undoing counts as it; null: by hand. */
   readonly by: string | null
   readonly cell: Cell | 'opened'
 }
@@ -43,6 +47,15 @@ interface Write {
 interface Upload {
   readonly id: string
   readonly parts: (readonly Write[])[]
+  isUndone: boolean
+}
+/** Texts linked at once: one operation, undone and brought back as a whole. */
+interface Bind {
+  /** Of the first one. */
+  readonly id: string
+  /** What is undone next, and what stood where it wrote: a text that somebody emptied stays empty. */
+  last: string
+  on: ReadonlyMap<Crate, Value>
   isUndone: boolean
 }
 
@@ -70,6 +83,9 @@ describe('what an upload takes back is what the model says', () => {
     const up = uploadsOf(db, at)
     const crates: Crate[] = []
     const uploads = new Map<string, Upload>()
+    const binds = new Map<string, Bind>()
+    /** Its own numbers, so that the worlds stay what they were without it. */
+    const linking = random(seed + 2)
     const there = (): readonly Crate[] => crates.filter(({ isThere }) => isThere)
     const byId = (id: Value): Crate | undefined => crates.find((one) => one.id === id)
 
@@ -88,14 +104,21 @@ describe('what an upload takes back is what the model says', () => {
       )
     const open = (by: string | null): { crate: Crate; row: ImportRow; write: Write } => {
       const no = crates.length + 1
-      const cells = { words: pick(['a', null]), note: null, inside: valueOf('inside', no) }
+      const cells: Crate['cells'] = {
+        ...{ words: pick(['a', null]), note: null, inside: valueOf('inside', no) },
+        ...(by !== null && linking() < 0.5 ? { inside: RED } : {}),
+      }
       const crate: Crate = {
         ...{ id: randomUUID(), no, cells, version: 1, isThere: true },
         log: [{ by, cell: 'opened' }],
       }
-      const given = Object.fromEntries(Object.entries(cells).filter(([, value]) => value !== null))
+      const given = Object.fromEntries(
+        Object.entries(cells).filter(([, value]) => value !== null && !isText(value)),
+      )
+      const texts = isText(cells.inside) ? { texts: { inside: RED } } : {}
       const write = { crate, old: null, now: { ...cells }, from: 1 }
-      return { crate, write, row: fresh(no, { ...sent(given), packed: '2199-01-01' }, crate.id) }
+      const row = fresh(no, { ...sent(given), packed: '2199-01-01' }, crate.id)
+      return { crate, write, row: { ...row, ...texts } }
     }
     /** Null when it would change nothing. */
     const edit = (crate: Crate, by: string | null): { now: Write['now']; write: Write } | null => {
@@ -165,7 +188,7 @@ describe('what an upload takes back is what the model says', () => {
     const kept = new Set<string>()
     /** By hand, or by an upload that is not undone. */
     const isWork = (own: Upload, { by }: Entry): boolean =>
-      by === null || (by !== own.id && uploads.get(by)?.isUndone !== true)
+      by === null || (by !== own.id && (uploads.get(by) ?? binds.get(by))?.isUndone !== true)
     /** Of a record that was opened anything, of any other this cell. */
     const isTouched = (own: Upload, { crate, old, now, from }: Write, cell: Cell | null): boolean =>
       crate.log.slice(from).some((one) => (cell ?? one.cell) === one.cell && isWork(own, one)) ||
@@ -194,8 +217,8 @@ describe('what an upload takes back is what the model says', () => {
               .filter(([cell]) => !kept.has(`${own.id} ${write.crate.id} ${cell}`))
               .filter(([cell, old]) => {
                 const name = `${own.id} ${write.crate.id} ${cell}`
-                if (cell === 'inside' && old !== null && byId(old)?.isThere !== true)
-                  stuck.add(name)
+                const isLink = cell === 'inside' && old !== null && !isText(old)
+                if (isLink && byId(old)?.isThere !== true) stuck.add(name)
                 return !stuck.has(name)
               })
               .map(([cell, old]) => ({ crate: write.crate, cell, old })),
@@ -214,6 +237,8 @@ describe('what an upload takes back is what the model says', () => {
         for (const one of held) going.delete(one)
       }
       for (const one of going) {
+        if (one.log.some(({ by }) => binds.has(by ?? '')))
+          count('gone after a linking that is undone')
         one.isThere = false
         one.version += 1
       }
@@ -250,9 +275,11 @@ describe('what an upload takes back is what the model says', () => {
         [at.projectId],
       )
       const inside = new Map(rows.map(({ from, to }) => [from, to]))
+      const textIn = (data: JsonObject): unknown =>
+        (data['$text'] as JsonObject | undefined)?.['inside'] ?? null
       const now = (await up.crates()).map(({ id, data, deleted }) => [
         ...[id, deleted ? 'gone' : 'there', data['words'] ?? null, data['note'] ?? null],
-        deleted ? null : (inside.get(id) ?? null),
+        deleted ? null : (inside.get(id) ?? textIn(data)),
       ])
       const wanted = crates.map(({ id, isThere, cells }) => [
         ...[id, isThere ? 'there' : 'gone', cells.words, cells.note],
@@ -277,6 +304,57 @@ describe('what an upload takes back is what the model says', () => {
       count('approved', wrote.written.length)
     }
 
+    /** Texts of some records are linked at once, or the last of it is taken back, or brought back by the same way. */
+    const link = async (): Promise<void> => {
+      const from = <T>(all: readonly T[]): T | undefined => all[Math.floor(linking() * all.length)]
+      const one = linking() < 0.6 ? from([...binds.values()]) : undefined
+      if (one !== undefined) {
+        const undid = await db.write(at, boss, undoing(one.last))
+        // all its records are in the bin: nobody is told of it any more
+        if (undid.outcome === 'not_found' && ![...one.on.keys()].some(({ isThere }) => isThere))
+          return
+        if (undid.outcome !== 'reverted') throw new Error(undid.outcome)
+        // which records an ordinary undoing passes over is asked elsewhere (undo-by-hand.ts); here what follows from it
+        const now = new Map((await up.crates()).map(({ id, version }) => [id, version]))
+        const on = [...one.on].filter(([{ id, version }]) => (now.get(id) ?? 0) > version)
+        expect(undid.records).toBe(on.length)
+        const passed = one.on.size - on.length
+        if (undid.operationId === null) return
+        one.last = undid.operationId
+        one.on = new Map(on.map(([crate]) => [crate, crate.cells.inside]))
+        one.isUndone = !one.isUndone
+        for (const [crate, before] of on) {
+          crate.cells.inside = before
+          crate.log.push({ by: one.id, cell: 'inside' })
+          crate.version += 1
+        }
+        count(one.isUndone ? 'linking undone' : 'linked again', on.length)
+        count('passed over', passed)
+        return
+      }
+      const red = there().filter(({ cells }) => isText(cells.inside))
+      const to = from(there().filter(({ no }) => red.some((crate) => crate.no > no)))
+      if (to === undefined) return
+      const on = red.filter(({ no }) => no > to.no && linking() < 0.7)
+      if (on.length === 0) return
+      const bound = await db.write(at, linking() < 0.5 ? boss : other, (tx, writer) =>
+        bindTexts(tx, writer, {
+          ...{ type: 'crate', path: 'inside', text: RED, party: null, requestId: randomUUID() },
+          ...{ person: writer.userId, target: { id: to.id, version: to.version } },
+          items: on.map(({ id, version }) => ({ id, version })),
+        }),
+      )
+      expect(bound).toMatchObject({ outcome: 'bound', written: on.length, skipped: [] })
+      const id = bound.outcome === 'bound' ? (bound.operationId ?? '') : ''
+      for (const crate of on) {
+        crate.cells.inside = to.id
+        crate.log.push({ by: id, cell: 'inside' })
+        crate.version += 1
+      }
+      binds.set(id, { id, on: new Map(on.map((crate) => [crate, RED])), last: id, isUndone: false })
+      count('linked at once', on.length)
+    }
+
     for (let step = 0; step < STEPS; step += 1) {
       const standing = [...uploads.values()].filter(({ isUndone }) => !isUndone)
       const what = roll()
@@ -285,6 +363,7 @@ describe('what an upload takes back is what the model says', () => {
       // mostly the last one, as people do it
       else await undo(roll() < 0.5 ? (standing.at(-1) ?? pick(standing)) : pick(standing))
       if (beside() < 0.3) await approve()
+      if (linking() < 0.8) await link()
       await isAsWorkedOut(`step ${String(step)}`)
     }
     expect(await brokenAfter(db, at)).toEqual([])
@@ -292,7 +371,9 @@ describe('what an upload takes back is what the model says', () => {
 
   it('and the worlds had all of it', () => {
     const all = ['gone', 'taken back', 'told to stay', 'held by a link', 'approved']
-    for (const what of [...all, 'only a value left by one that is undone'])
+    const ofLinks = ['linked at once', 'linking undone', 'linked again', 'passed over']
+    const freed = 'gone after a linking that is undone'
+    for (const what of [...all, ...ofLinks, freed, 'only a value left by one that is undone'])
       expect(seen.get(what) ?? 0, what).toBeGreaterThan(0)
   })
 })

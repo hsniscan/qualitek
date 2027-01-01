@@ -111,7 +111,7 @@ export interface ToUndo {
   readonly part: PartOfOperation | null
   /** The operation, and of an upload what has undone parts of it. */
   readonly own: readonly string[]
-  /** Of an upload the other ones that are undone as a whole, with what has undone them (since.ts). */
+  /** Of an upload the other ones, and texts linked at once, that are undone, with what has undone them (since.ts). */
   readonly undone: readonly string[]
 }
 

@@ -296,3 +296,4 @@
 | Toplu bağlama: 200 birimi aşan, emoji gibi iki birimlik harflerden oluşan metin saklanır ama bağlanamaz (`bind-input.ts`, `isShort`) | 8-12a denetimi, 1 Ocak 2027 (karar 0034 §4a) |
 | Toplu bağlama ekranı: sunucu yoğunken "Durdur" beklemeyi kesmez, aynı parça yine gider ve bağlar; bekleme uzunsa o süre düğme de yoktur (`bind-run.ts`) | 8-12b denetimi, 1 Ocak 2027 (karar 0034 §4a) |
 | Toplu bağlama ekranı: "Son işlemler"e gidip geri almadan dönünce Ctrl+Z bağlamadan önceki hücreye geçer; adım ancak bağlama geri alınınca silinmeli | 8-12b denetimi, 1 Ocak 2027 (karar 0034 §4a) |
+| Toplu bağlama geri alınıp dönen kırmızı metin elle silinirse, "geri almayı geri al" o boş hücreye bağı yeniden koyar | 226. kararın raporu, 1 Ocak 2027 (karar 0034 §4a) |
