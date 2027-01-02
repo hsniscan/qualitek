@@ -1,5 +1,5 @@
 import type { ApiResult } from '../api/contract.ts'
-import type { ImportsClient, UndoResponse } from '../api/imports-client.ts'
+import type { ImportsClient, UndoCheckResponse, UndoResponse } from '../api/imports-client.ts'
 import type { ImportRunView } from '../api/imports-schema.ts'
 import { repeated, type Wait } from './repeat.ts'
 
@@ -18,6 +18,8 @@ export type UndoChecked = ApiResult<{
   readonly ok: boolean
   /** Records that were changed since, by the person as well: they stay as they are. */
   readonly changedSince: number
+  /** Of the whole upload, which each answer says; left out: it asked for nothing (decision 0034 §7). */
+  readonly proposals?: UndoCheckResponse['proposals']
 }>
 
 export async function checkUndo(
@@ -26,15 +28,20 @@ export async function checkUndo(
 ): Promise<UndoChecked> {
   let before: number | null = null
   let changedSince = 0
+  let proposals: UndoCheckResponse['proposals']
   do {
     const asked: { readonly person: string; readonly before: number | null } = { person, before }
     const part = await repeated(() => client.checkUndo(projectId, runId, asked), wait)
     if (!part.ok) return part
     changedSince += part.data.changedSince
     if (!part.data.ok) return { ok: true, data: { ok: false, changedSince } }
+    proposals = part.data.proposals
     before = part.data.next
   } while (before !== null)
-  return { ok: true, data: { ok: true, changedSince } }
+  return {
+    ok: true,
+    data: { ok: true, changedSince, ...(proposals === undefined ? {} : { proposals }) },
+  }
 }
 
 export interface Undone {

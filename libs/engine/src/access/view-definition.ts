@@ -23,6 +23,7 @@ import type { Opens } from './opening.ts'
 import { queryPath, showsSteps } from './query.ts'
 import { firstMissing, RUNS } from './readiness.ts'
 import type { Needs, Runs } from './readiness.ts'
+import { decidedWith, mayReplace } from './replace.ts'
 import type { Access, Permit } from './types.ts'
 import type { CompiledTable, SavedFilter, TableColumn } from './view-compile.ts'
 import type { ListOption } from './view-columns.ts'
@@ -70,8 +71,16 @@ export interface ViewColumn {
   readonly later?: 'computed' | 'steps' | 'uploads'
   /** What its cells take; left out when this person types into none of them (cell-write.ts). */
   readonly write?: ColumnWrite
-  /** What a file may write into it where no cell takes anything; left out when this person uploads nothing into it. */
+  /**
+   * What a file may bring into it where no cell takes anything; left out when this person uploads nothing into it. What
+   * they may not upload by themselves waits for a yes (decision 0034 §7): the comparison says of which cell.
+   */
   readonly load?: ColumnLoad
+  /**
+   * Every field a yes is given to together with this one, itself among them, as far as the person sees them: in an upload
+   * they are ticked as one. Only of whoever uploads and has to ask for that yes.
+   */
+  readonly together?: readonly string[]
 }
 
 /** `opens`: a number that is not there yet can be opened from here; left out when this person cannot (opening.ts). */
@@ -160,7 +169,7 @@ export interface ViewDefinition extends Marks {
  * who sees what).
  * It is part of the stamp, so a page that stayed open while the program changed asks again.
  */
-export const ANSWER_FORM = 32
+export const ANSWER_FORM = 33
 
 /** A table of the menu of this person. */
 export interface OfferedTable {
@@ -257,7 +266,11 @@ function loadOf({ access, uploads }: Person, { steps }: TableColumn): ColumnLoad
   const gives = (action: 'create' | 'update'): boolean =>
     access.importing(step.type, action)?.permits.some(({ loadable }) => loadable.has(step.path)) ===
     true
-  const [create, update] = [gives('create') && found.active, gives('update')]
+  // there is no record yet whose value somebody could say yes to
+  const asks = access
+    .importing(step.type, 'update')
+    ?.permits.some(({ proposable }) => proposable.has(step.path))
+  const [create, update] = [gives('create') && found.active, gives('update') || asks === true]
   if (!create && !update) return undefined
   return {
     field: step.path,
@@ -265,6 +278,17 @@ function loadOf({ access, uploads }: Person, { steps }: TableColumn): ColumnLoad
     ...(create && update ? {} : { only: create ? 'create' : 'update' }),
     ...limitsOf(found.field.loaded),
   }
+}
+
+function togetherWith({ access, uploads }: Person, { steps }: TableColumn): readonly string[] {
+  const [step, ...further] = steps
+  if (uploads === undefined || step === undefined || further.length > 0) return []
+  const all = decidedWith(access.compiled, step.type, step.path)
+  if (all.length < 2 || access.importing(step.type, 'update') === null) return []
+  if (mayReplace(access, step.type, step.path)) return []
+  const permits = access.record(step.type, 'read')?.permits ?? []
+  const seen = all.filter((path) => permits.some(({ visible }) => visible.has(path)))
+  return seen.length < 2 ? [] : seen
 }
 
 function shownColumn(
@@ -280,6 +304,7 @@ function shownColumn(
   const asked = mayAsk && canAsk(person, path)
   const write = writeOf(person, column)
   const load = loadOf(person, column)
+  const together = togetherWith(person, column)
   return {
     path,
     label: sharesPlace ? column.longLabel : column.label,
@@ -300,6 +325,7 @@ function shownColumn(
     ...(later === null ? {} : { later }),
     ...(write === undefined ? {} : { write }),
     ...(load === undefined ? {} : { load }),
+    ...(together.length === 0 ? {} : { together }),
   }
 }
 

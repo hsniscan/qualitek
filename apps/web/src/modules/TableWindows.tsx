@@ -150,20 +150,23 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
     isAway: isClosed || props.isUnread || halted === 'person_changed',
   })
   const [isLeftOpen, onLeftOpen] = useState(false)
+  const proposals = useProposals({
+    ...{ context, records, lane: desk.asking, projectId, person, timeZone, view, writes },
+    ...{ onWritten: onOutdated, onRenew, onOtherPerson, onSignInAgain },
+  })
   const importing = useImport({
     ...{ t, locale, records, projectId, person, view, timeZone },
     onWritten: onAdded,
     onTexts: () => {
       onLeftOpen(true)
     },
+    onProposals: () => {
+      proposals.offer.open('own')
+    },
   })
   const binding = useBinding({
     ...{ context, records, lane: desk.asking, projectId, person, view, writes },
     ...{ isNear: isLeftOpen, onWritten: onOutdated, onRenew, onOtherPerson, onSignInAgain },
-  })
-  const proposals = useProposals({
-    ...{ context, records, lane: desk.asking, projectId, person, timeZone, view, writes },
-    ...{ onWritten: onOutdated, onRenew, onOtherPerson, onSignInAgain },
   })
   const isAnyOpen =
     (importing.window ??

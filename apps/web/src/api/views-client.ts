@@ -206,6 +206,8 @@ const columnSchema = z.object({
   write: z.optional(writeSchema),
   /** What a file may write into it, although no cell takes anything (decision 0034, section 5). */
   load: z.optional(z.omit(writeSchema, { required: true })),
+  /** Fields a yes is given to all at once, of whoever has to ask for it (decision 0034, section 7). */
+  together: z.optional(z.array(z.string())),
 })
 
 /** How a row is added under the table; the paths are those of columns. */

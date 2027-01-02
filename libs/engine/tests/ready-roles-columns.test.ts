@@ -115,7 +115,11 @@ describe('the weld log of the ready roles', () => {
     expect(loaded.every(({ filter }) => filter)).toBe(true)
     expect(loadsOf('qc_engineer')).toEqual(loaded.map(({ path }) => path))
     expect(later.filter(({ later: part, filter }) => part !== 'uploads' && filter)).toEqual([])
-    expect(loadsOf('subcontractor')).toEqual([])
+    // whoever may not upload them by themselves asks for them in a file (decision 0034 §7)
+    for (const role of ['subcon_quality', 'construction_engineer'])
+      expect(loadsOf(role), role).toEqual(loaded.map(({ path }) => path))
+    for (const role of ['qc_inspector', 'client_qc', 'third_party', 'read_only', 'ndt_contractor'])
+      expect(loadsOf(role), role).toEqual([])
     expect(table?.filters).toEqual(['company', 'area', 'weld_date', 'test_package', 'welders'])
     // "Waiting for RT" goes by the results that were uploaded: until the reports come there are no others
     expect(table?.saved.map(({ label }) => label['tr'])).toEqual([

@@ -24,6 +24,7 @@ import { RedList } from './RedList.tsx'
 import { RefusedList } from './RefusedRows.tsx'
 import { SpellingsUsed } from './SpellingQuestions.tsx'
 import { WindowTable } from './WindowTable.tsx'
+import { AskedParts } from './AskedParts.tsx'
 import { Already, Bound } from './AlreadyPart.tsx'
 import { Sharing } from './OwnerPart.tsx'
 import { Called, columnsOf, ThenCompared, type SecondNames, type SecondSide } from './ThenPart.tsx'
@@ -46,6 +47,7 @@ type ListActions = Pick<
   | 'lines'
   | 'leftCells'
   | 'redCells'
+  | 'told'
 > &
   Partial<Pick<SecondActions, 'waitingRows'>>
 
@@ -189,6 +191,12 @@ export function CompareGroups(
     all.reduce((total, one) => total + one[what], 0)
   const [differs, former, elsewhere] = [of('differs'), of('former'), of('elsewhere')]
   const [cells, empty] = [sum(differs, 'count'), sum(differs, 'empty')]
+  const hasAsked =
+    changes.some(({ group }) => group === 'approval') ||
+    compared.withdraws + compared.stands + compared.waits > 0
+  const differsTitle = t(hasAsked ? 'import_at_once' : 'import_differs', {
+    n: n(hasAsked ? compared.atOnce : groups.differs.count),
+  })
   const looked = groups.differs.count + groups.former.count + groups.elsewhere.count
   const elsewhereTitle =
     second === undefined
@@ -225,7 +233,7 @@ export function CompareGroups(
         </Fragment>
       ))}
       {cells === 0 ? null : (
-        <Part title={t('import_differs', { n: n(groups.differs.count) })}>
+        <Part title={differsTitle}>
           {isNumbered ? <p className="paste-help">{t('import_numbered_help')}</p> : null}
           <p className="paste-help">{t('import_ticked_help')}</p>
           <fieldset className="import-by-column">
@@ -247,7 +255,7 @@ export function CompareGroups(
               {...props}
               part="changed"
               count={cells - empty}
-              label={t('import_differs', { n: n(groups.differs.count) })}
+              label={differsTitle}
               all={tickAll('differs', cells, sum(differs, 'ticked'))}
             />
           )}
@@ -263,6 +271,7 @@ export function CompareGroups(
           )}
         </Part>
       )}
+      <AskedParts {...props} />
       {elsewhere.length === 0 ? null : (
         <Part title={elsewhereTitle}>
           <p className="paste-help">
@@ -428,7 +437,7 @@ function useNames(
   return { names, learn }
 }
 
-function LineTable(
+export function LineTable(
   props: ListProps & {
     readonly part: LinePart
     readonly count: number
@@ -462,7 +471,7 @@ function LineTable(
         { id: 'number', name: t('import_number') },
         { id: 'column', name: t('import_column') },
         { id: 'now', name: t('import_now') },
-        { id: 'next', name: t('import_next') },
+        { id: 'next', name: t(part === 'withdraws' ? 'import_back_asked' : 'import_next') },
       ]}
       cells={({ index, row, key, keyNow, cell, text, isTicked, movedFrom, company }) => [
         <input
@@ -494,7 +503,21 @@ function LineTable(
         nameOf(cell.path),
         sideText(cell.now, cell.path, table, names, { t, locale }),
         <strong key="next">
-          {isLinked(cell.path) ? text : sideText(cell.next, cell.path, table, names, { t, locale })}
+          {isLinked(cell.path)
+            ? text
+            : sideText(cell.asked ?? cell.next, cell.path, table, names, { t, locale })}
+          {part === 'withdraws' ? (
+            <span className="import-under import-line">
+              {cell.next === null
+                ? t('import_back_none')
+                : t('import_back_next', {
+                    next: sideText(cell.next, cell.path, table, names, { t, locale }),
+                  })}
+            </span>
+          ) : null}
+          {cell.approval === null || part === 'approval' ? null : (
+            <span className="import-under import-line">{t('import_needs_yes')}</span>
+          )}
           {cell.next !== null && 'text' in cell.next ? (
             <span className="import-under import-line">{t('import_stays_red')}</span>
           ) : null}

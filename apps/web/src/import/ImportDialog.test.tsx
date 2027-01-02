@@ -182,6 +182,40 @@ const toCompared = async (server: FakeServer, rows: Rows): Promise<void> => {
   await press('Karşılaştır')
 }
 
+describe('values that wait for a yes (decision 0034 §7)', () => {
+  it('are listed apart, named on the button, and told of at the end and before an undoing', async () => {
+    const server = fakeServer({
+      turns: (answer) =>
+        answer.is !== 'differs'
+          ? answer
+          : {
+              ...answer,
+              cells: answer.cells.map((cell) => ({
+                ...cell,
+                approval: cell.path === 'height' ? ('replace' as const) : null,
+              })),
+              stands: [{ path: 'planted', now: { value: '2026-01-01' }, next: null }],
+              waits: ['kind'],
+            },
+      tells: () => ({ proposed: 1 }),
+      proposals: { open: 1, accepted: 2 },
+    })
+    const data = { forest: 'forest-1', planted: '2026-03-01', height: 9, kind: 'oak' }
+    server.plant('a', { ...data, tree: 'T1' })
+    await toCompared(server, [HEADINGS, ...trees(2)])
+    for (const text of [
+      ...['Ana firmanın onayına gidecek (1 değer)', 'onaylanana kadar tabloda görünmez'],
+      ...['Ana firmanın değeri duruyor, yazılmaz (1 değer)', 'Zaten onay bekliyor (1 değer)'],
+    ])
+      expect(said()).toContain(text)
+    await press('1 kaydı yaz, 1 değeri onaya gönder')
+    expect(said()).toContain('1 değer ana firmanın onayını bekliyor.')
+    await press('Yüklemeyi geri al')
+    expect(said()).toContain('Onay bekleyen 1 öneri geri çekilir.')
+    expect(said()).toContain('Ana firmanın onayladığı 2 değer olduğu gibi kalır.')
+  })
+})
+
 describe('the window of an upload', () => {
   it('gives what is not written as an Excel file with the reasons of the lists (X31)', async () => {
     const files: Blob[] = []

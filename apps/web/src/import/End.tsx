@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import type { ImportRunView } from '../api/imports-schema.ts'
 import type { Locale, Translate } from '../messages.ts'
+import { WaitsNow } from './AskedText.tsx'
 import { CountChips } from './ComparedStep.tsx'
 import type { ImportState } from './session.ts'
 import { Called, type SecondNames } from './ThenPart.tsx'
@@ -44,6 +45,7 @@ export function End(props: EndProps & Parts): ReactElement {
     return (
       <>
         {isHalfUndone(then.run) ? <Said {...props} /> : <p>{props.t('import_undo_help')}</p>}
+        <Asked {...props} />
         {download}
         <Called name={names.host}>
           <FirstDone {...props} />
@@ -73,6 +75,16 @@ export function End(props: EndProps & Parts): ReactElement {
 const isHalfUndone = (run: ImportRunView | null): run is ImportRunView =>
   run?.status === 'undone' || run?.status === 'undoing'
 
+/** Of both: what was asked for since the page was opened. */
+function Asked({ t, locale, state: { written, then } }: EndProps): ReactElement {
+  return (
+    <WaitsNow
+      {...{ t, locale }}
+      count={(written?.proposed ?? 0) + (then?.written?.proposed ?? 0)}
+    />
+  )
+}
+
 function Said(props: EndProps): ReactElement {
   const { t, n, state, names } = props
   const { phase, run, undo, compared, then } = state
@@ -101,6 +113,7 @@ function Said(props: EndProps): ReactElement {
     return (
       <>
         <Interrupted {...props} />
+        <Asked {...props} />
         <p className="paste-help">{t('import_leave_help')}</p>
       </>
     )
@@ -108,6 +121,7 @@ function Said(props: EndProps): ReactElement {
     return (
       <>
         <FirstDone {...props} />
+        <Asked {...props} />
         <p>{t('import_undo_help')}</p>
       </>
     )
@@ -118,6 +132,7 @@ function Said(props: EndProps): ReactElement {
       {names === null || ofSecond === null ? null : (
         <p>{t('import_then_stopped', { ...names, ...reached(ofSecond, n) })}</p>
       )}
+      <Asked {...props} />
     </>
   )
 }
@@ -163,7 +178,8 @@ function FirstDone({ t, locale, n, state }: EndProps): ReactElement | null {
     (sum, group) => sum + groups[group].count - groups[group].ticked,
     0,
   )
-  const rest = opened + changed + refused + unticked + groups.repeated.count
+  const asked = written?.onlyAsked ?? 0
+  const rest = opened + changed + refused + unticked + groups.repeated.count + asked
   return (
     <>
       <CountChips
@@ -175,6 +191,7 @@ function FirstDone({ t, locale, n, state }: EndProps): ReactElement | null {
             n: Math.max(0, (mapping?.dataRows ?? 0) + besides.opened - rest),
             text: t('import_n_kept'),
           },
+          ...(asked === 0 ? [] : [{ n: asked, text: t('import_n_only_asked') }]),
           ...(unticked === 0 ? [] : [{ n: unticked, text: t('import_n_unticked') }]),
           { n: refused, text: t('import_n_not_written'), isWrong: true },
           ...(besides.refused === 0
@@ -198,8 +215,10 @@ function SecondDone({ t, locale, n, state: { then } }: EndProps): ReactElement |
     (sum, group) => sum + groups[group].count - groups[group].ticked,
     0,
   )
+  const asked = written?.onlyAsked ?? 0
   const all = Object.values(groups).reduce((sum, { count }) => sum + count, 0)
-  const rest = opened + changed + late + unticked + groups.refused.count + groups.repeated.count
+  const rest =
+    opened + changed + late + unticked + asked + groups.refused.count + groups.repeated.count
   return (
     <>
       <CountChips
@@ -208,6 +227,7 @@ function SecondDone({ t, locale, n, state: { then } }: EndProps): ReactElement |
           { n: opened, text: t('import_n_opened') },
           { n: changed, text: t('import_n_changed') },
           { n: Math.max(0, all - rest), text: t('import_n_kept') },
+          ...(asked === 0 ? [] : [{ n: asked, text: t('import_n_only_asked') }]),
           ...(unticked === 0 ? [] : [{ n: unticked, text: t('import_n_unticked') }]),
           {
             n: groups.refused.count + late + waiting,

@@ -20,6 +20,7 @@ function save(file: Blob, name: string): void {
 
 const problemsIn = ({ compared, state }: Pick<ListProps, 'compared' | 'state'>): number =>
   compared.left +
+  compared.stands +
   compared.groups.refused.count +
   (compared.waiting ?? 0) +
   (state.written?.refused.length ?? 0)

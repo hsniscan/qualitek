@@ -11,7 +11,7 @@ import { labelText } from '../ui/show.ts'
 import { errorKey, type Locale, type MessageKey } from '../messages.ts'
 import type { ChangedCell, OwnRefusal } from './groups.ts'
 import type { RefusalCode } from './read/contract.ts'
-import type { Reason } from './session.ts'
+import type { ImportState, Reason } from './session.ts'
 import type { LeftCode, Refused } from './sheet-work.ts'
 import type { ImportTarget } from './targets.ts'
 import type { ImportTable } from './entry.ts'
@@ -76,6 +76,8 @@ const CELLS: Readonly<Record<PasteCode | Exclude<LeftCode, CellRuleCode>, Messag
   locked: 'import_cell_locked',
   unfit: 'import_cell_unfit',
   hour_dropped: 'import_cell_hour_dropped',
+  stands: 'import_cell_stands',
+  asks_later: 'import_cell_asks_later',
   too_narrow: 'import_cell_too_narrow',
   exponent: 'import_cell_exponent',
   ditto_sign: 'import_cell_ditto_sign',
@@ -160,4 +162,19 @@ export function sideText(
   delete (alone as { top?: unknown }).top
   const context = { ...words, lists: table.lists }
   return cellText(cellView(row, alone, context), context) ?? words.t('import_empty')
+}
+
+/** What the button of a comparison does with what is ticked. */
+export function writeText({ compared, then }: ImportState, { t, locale }: Words): string {
+  const sum = (what: 'toWrite' | 'toAsk' | 'toTakeBack'): number =>
+    (compared?.[what] ?? 0) + (then?.compared?.[what] ?? 0)
+  const n = (count: number): string => countText(count, locale)
+  const [written, asked, back] = [sum('toWrite'), sum('toAsk'), sum('toTakeBack')]
+  if (asked > 0)
+    return written > 0
+      ? t('import_write_and_ask', { n: n(written), m: n(asked) })
+      : t('import_ask', { n: n(asked) })
+  return written === 0 && back > 0
+    ? t('import_take_back', { n: n(back) })
+    : t('import_write', { n: n(written) })
 }
