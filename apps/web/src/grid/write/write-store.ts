@@ -114,6 +114,7 @@ import {
   withRights,
   writtenSteps,
   type AddedRecord,
+  type ManyKind,
   type Steps,
   type Way,
 } from './steps.ts'
@@ -254,10 +255,15 @@ export interface WriteStore {
    */
   readonly ruled: (view: string, news: RulesNews, undo: () => boolean) => void
   /**
-   * A text is linked on many records at once, by a window over the table (`boundStep`). `isThere` false: nothing was
+   * A text is linked on many records at once, or values that waited are accepted, by a window over the table
+   * (`boundStep`). `isThere` false: nothing was
    * written after all, or it is undone, or they leave the table.
    */
-  readonly bound: (step: { readonly id: string; readonly view: string }, isThere: boolean) => void
+  readonly bound: (
+    step: { readonly id: string; readonly view: string },
+    isThere: boolean,
+    kind?: ManyKind,
+  ) => void
   /**
    * The person has opened a record elsewhere than in a cell of the table. Without an operation nobody knows whether it
    * was opened.
@@ -1032,8 +1038,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       const next = ruled(state, view, news)
       if (next !== state) change(isNew ? { ...next, linking: stillToBeTold() } : next)
     }),
-    bound: untilEnd((step, isThere) => {
-      const steps = isThere ? boundStep(state.steps, step) : withoutStep(state.steps, step.id)
+    bound: untilEnd((step, isThere, kind) => {
+      const steps = isThere ? boundStep(state.steps, step, kind) : withoutStep(state.steps, step.id)
       if (steps !== state.steps) change({ ...state, steps, notice: null })
     }),
     added: untilEnd((record) => {

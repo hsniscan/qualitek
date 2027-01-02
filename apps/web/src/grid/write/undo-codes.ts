@@ -90,6 +90,8 @@ export const UNDO_CODES = [
   'rules_nothing_done',
   // A text was linked on many records at once: it is undone elsewhere.
   'bound',
+  // So are values that were accepted.
+  'accepted',
   // A place is called something else than when it was typed (renamed-places.ts).
   'place_renamed',
   'no_longer',

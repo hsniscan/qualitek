@@ -1,0 +1,238 @@
+/* Values that wait for a yes (proposals/; decision 0034 §7). */
+.dialog.proposals-dialog {
+  width: min(60rem, 94vw);
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--space-4));
+}
+
+/* What is pressed stays in sight, however long the list is. */
+.dialog.proposals-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.proposals-body {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--space-4);
+  align-content: start;
+  min-height: 0;
+  margin-top: var(--space-4);
+  overflow: auto;
+}
+
+.proposals-help {
+  color: var(--color-text-2);
+}
+
+.proposals-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.proposals-filters > div {
+  flex: 0 1 16rem;
+}
+
+.proposals-filters label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+
+.proposals-groups {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.proposals-group > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border-strong);
+}
+
+.proposals-group h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.proposals-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proposals-record {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.proposals-all,
+.proposals-key,
+.proposals-value > label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.proposals-record > ul,
+.proposals-record > .proposals-note {
+  padding-left: calc(18px + var(--space-3));
+}
+
+.proposals-dialog input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.proposals-field {
+  min-width: 12rem;
+}
+
+.proposals-old,
+.proposals-value.is-closed > label {
+  color: var(--color-text-2);
+}
+
+.proposals-note {
+  margin: 0;
+  padding-bottom: var(--space-1);
+  color: var(--color-error);
+}
+
+.proposals-value > .proposals-note {
+  padding-left: calc(18px + var(--space-3));
+}
+
+.proposals-dialog .dialog-actions {
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.proposals-dialog .dialog-actions > button {
+  flex: none;
+  width: auto;
+}
+
+.proposals-chosen {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+/* ---- "Önerilerim" ---- */
+.proposals-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.proposals-statuses > button {
+  width: auto;
+}
+
+.proposals-statuses > button[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+}
+
+.proposals-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.proposals-table th,
+.proposals-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.proposals-table td:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.proposals-table td:last-child > button {
+  width: auto;
+}
+
+@media (width < 700px) {
+  .proposals-all,
+  .proposals-key,
+  .proposals-value > label {
+    min-height: 44px;
+  }
+
+  .dialog.proposals-dialog {
+    padding: var(--space-4);
+  }
+
+  .proposals-filters > div {
+    flex: 1 1 100%;
+  }
+
+  .proposals-table thead {
+    display: none;
+  }
+
+  .proposals-table tr,
+  .proposals-table th,
+  .proposals-table td {
+    display: block;
+  }
+
+  .proposals-table tr {
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .proposals-table th,
+  .proposals-table td {
+    padding: var(--space-1) 0;
+    border: 0;
+  }
+
+  .proposals-table td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--color-text-2);
+  }
+
+  .proposals-table td:last-child {
+    justify-content: flex-start;
+  }
+
+  .proposals-statuses > button,
+  .proposals-table button,
+  .proposals-dialog .dialog-actions > button {
+    min-height: 44px;
+  }
+
+  .proposals-dialog .dialog-actions > button {
+    flex: 1 1 auto;
+  }
+
+  .proposals-chosen {
+    flex: 1 1 100%;
+  }
+}
+
+@media (forced-colors: active) {
+  .proposals-statuses > button[aria-pressed='true'] {
+    border-color: Highlight;
+  }
+}

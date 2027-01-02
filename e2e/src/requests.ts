@@ -110,6 +110,8 @@ export interface UploadedRow {
   readonly id: string
   readonly changes?: object
   readonly texts?: Readonly<Record<string, string>>
+  /** Where the test knows it: then the record is not read first. */
+  readonly version?: number
 }
 /** Uploads rows of records that are there, as the window of an upload sends them: only that writes such a text. */
 export async function uploadRows(
@@ -117,13 +119,15 @@ export async function uploadRows(
   { projectId }: Pick<Project, 'projectId'>,
   [type, importId]: readonly [type: string, importId: string],
   rows: readonly UploadedRow[],
+  /** What the person may not write over waits for a yes (decision 0034 §7), and so many values have to. */
+  proposed?: number,
 ): Promise<void> {
   const { origin } = new URL(visitor.page.url())
   const { request } = visitor.context
   const at = `/api/projects/${projectId}`
   const sent = await Promise.all(
-    rows.map(async ({ id, changes = {}, texts = {} }, i) => {
-      const { version } = await standing(visitor, `${at}/records/${type}/${id}`)
+    rows.map(async ({ id, changes = {}, texts = {}, version: known }, i) => {
+      const version = known ?? (await standing(visitor, `${at}/records/${type}/${id}`)).version
       return { op: 'update', id, type, version, row: i + 2, changes, texts }
     }),
   )
@@ -137,7 +141,10 @@ export async function uploadRows(
   if (!opened.ok()) throw new Error(`${String(opened.status())} PUT: ${await opened.text()}`)
   const answer = await post(visitor, `${run}/chunks/1`, {
     ...{ person, planned: rows.length, rows: sent, last: true },
+    ...(proposed === undefined ? {} : { proposes: true }),
   })
+  if (proposed !== undefined && answer['proposed'] !== proposed)
+    throw new Error(`${String(proposed)} values were to wait: ${JSON.stringify(answer)}`)
   const { refused, kept } = answer as { readonly refused: unknown[]; readonly kept: unknown[] }
   if (refused.length + kept.length > 0) throw new Error(JSON.stringify({ refused, kept }))
 }
@@ -151,6 +158,19 @@ export async function changeRecord(
 ): Promise<void> {
   const at = `/api/projects/${projectId}/records/${type}/${id}`
   await post(visitor, `${at}/update`, { ...(await standing(visitor, at)), changes })
+}
+
+/** Asks in the table for values that stand already: they wait for a yes (decision 0034 §7). */
+export async function proposeChange(
+  visitor: Visitor,
+  { projectId }: Pick<Project, 'projectId'>,
+  [type, id]: readonly [type: string, id: string],
+  changes: object,
+): Promise<void> {
+  const at = `/api/projects/${projectId}/records/${type}/${id}`
+  const sent = { ...(await standing(visitor, at)), changes, proposes: true }
+  const { proposed } = await post(visitor, `${at}/update`, sent)
+  if (proposed === undefined) throw new Error('nothing waits for a yes')
 }
 
 export async function deleteRecord(
