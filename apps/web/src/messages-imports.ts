@@ -83,6 +83,9 @@ export const importsTr = {
   import_last_time: 'Geçen sefer: {answer}',
   import_again_open: 'Yerinden emin olunamayan sütun var. Yerini seçin.',
   import_mapping_lost: 'Eşleme saklanamadı. Yükleme sürer; sonraki yüklemede yeniden sorulabilir.',
+  import_own: 'Bu dosya bu tablodan aktarılmış. Sütunların yeri bellidir, sorulmaz.',
+  import_own_closed:
+    '{n} sütun geri yüklenmez: hesaplanan, bağlı kayıttan gelen, size kapalı ya da tabloda artık olmayan sütunlar.',
   import_mapping_help: 'Bir kez eşleyin, sonraki yüklemede yeniden sorulmaz.',
   import_twice_open: 'Birden çok kez geçen her başlığın yerini seçin.',
   import_elsewhere:
@@ -545,6 +548,9 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_again_open: 'It is not certain where a column goes. Choose its place.',
   import_mapping_lost:
     'The matching could not be kept. The upload goes on; you may be asked again the next time.',
+  import_own: 'This file was exported from this table. Where its columns go is known.',
+  import_own_closed:
+    '{n} columns are not read back: they are worked out, come from a linked record, are closed to you, or are no longer in the table.',
   import_mapping_help: 'Match it once; you will not be asked again.',
   import_twice_open: 'Choose where each heading that appears more than once goes.',
   import_elsewhere:

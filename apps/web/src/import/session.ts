@@ -436,7 +436,7 @@ export function createImportSession({
       stage = 'first'
       hasWritten = false
       set({ ...begin(run), phase: 'reading', fileName: nameOf(file.name) })
-      const opened = await work.openFile(file, setup)
+      const opened = await work.openFile(file, { ...setup, projectId })
       hash = opened.hash
       runId = newId()
       mappingId = null

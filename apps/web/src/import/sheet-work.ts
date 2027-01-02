@@ -57,6 +57,7 @@ import { OwnerWork, SharingWork, type OwnerAsked, type SharingView } from './own
 import {
   findHeading,
   HEADING_SEARCH,
+  mapByPaths,
   mapHeadings,
   readyOf,
   sayColumn,
@@ -124,6 +125,8 @@ export interface WorkSetup {
   /** Records of another type the same rows are written as; left out: there are none (then-work.ts). */
   readonly then?: ThenSetup | undefined
   readonly context: PasteContext
+  /** By which a file this program has made for the table is known; left out: none is. */
+  readonly projectId?: string | undefined
   /** The ready filters of the table that ask for what only a file fills in: their numbers are said at the end (§5). */
   readonly checks?:
     | {
@@ -171,6 +174,11 @@ export interface MappingView extends MappingReady {
   readonly topRows: readonly number[]
   /** What an earlier upload says of this file; null: nothing. */
   readonly known: KnownView | null
+  /**
+   * Of a file this program has made for this table: nothing is asked of its columns. `closed`: so many of them no upload
+   * writes. Null: it is another file.
+   */
+  readonly own: { readonly closed: number } | null
   /** Whose the records are, where the file does not say it of all of them; null: nothing is asked. */
   readonly owner: OwnerAsked | null
   /** Links the file does not say, with those whose number is written for them. */
@@ -528,6 +536,8 @@ export class SheetWork {
   #rows: readonly SheetRow[] = []
   /** Of a file this program has made: its headings stand nowhere else (decision 0035 §3). */
   #ownPlace: HeadingPlace | null = null
+  /** And made for this very table: where each of its columns came from, by which they are known. */
+  #ownPaths: readonly (string | null)[] | null = null
   #merges: readonly CellRange[] = []
   #data: readonly SheetRow[] = []
   #width = 0
@@ -645,6 +655,7 @@ export class SheetWork {
     this.#sheetName = other.#sheetName
     this.#rows = other.#rows
     this.#ownPlace = other.#ownPlace
+    this.#ownPaths = other.#ownPaths
     this.#merges = other.#merges
     this.#width = other.#width
   }
@@ -665,6 +676,9 @@ export class SheetWork {
     this.#sheetName = this.#book.sheets[sheet]?.name ?? ''
     const own = ownRows(rows, merges)
     this.#ownPlace = own === null ? null : { first: 0, rows: own.headingRows }
+    const { projectId, table } = this.#context()
+    const isOfHere = own?.of.projectId === projectId && own?.of.type === table.recordType
+    this.#ownPaths = own !== null && isOfHere ? own.paths : null
     this.#rows = withoutReasons(own?.rows ?? rows, HEADING_SEARCH + 1)
     this.#merges = merges
     this.#width = this.#rows.reduce((most, { cells }) => Math.max(most, cells.length), 0)
@@ -684,7 +698,9 @@ export class SheetWork {
   #byHeading(said: HeadingPlace): ImportMapping {
     const place = this.#ownPlace ?? said
     this.#data = this.#rows.slice(place.first + place.rows)
-    return mapHeadings(this.#rows, this.#width, place, this.#targets)
+    const found = mapHeadings(this.#rows, this.#width, place, this.#targets)
+    if (this.#ownPaths === null) return found
+    return mapByPaths(found, this.#ownPaths, this.#targets, this.#beside !== null)
   }
   /**
    * Whether an earlier upload had this file, and what it says of it. `saved` null: the mappings that came before; `at`:
@@ -694,6 +710,8 @@ export class SheetWork {
     saved: readonly SavedMapping[] | null,
     at: HeadingPlace | null = null,
   ): Promise<MappingView> {
+    // It says where its columns go: what is kept of other files has no say in it, nor it in what is kept.
+    if (this.#ownPaths !== null) return this.#changed(this.#byHeading(this.#map().place))
     const place = await this.#memory.recognise(this.#rows, this.#width, saved, this.#ownPlace ?? at)
     return this.#recalled(place ?? this.#map().place)
   }
@@ -711,6 +729,7 @@ export class SheetWork {
 
   /** What of this file is worth keeping for the next one; `theirs`: over what somebody else has kept meanwhile. */
   mappingToKeep(theirs: SavedMapping | null): Promise<MappingToKeep | null> {
+    if (this.#ownPaths !== null) return Promise.resolve(null)
     const chosen = [...this.#questions.values()].flatMap(({ path, text, of, ids, chosen: id }) =>
       id === null ? [] : [{ path, text, of, ids, id }],
     )
@@ -789,9 +808,13 @@ export class SheetWork {
     const isSeen = owner === null || owner.chosen !== null
     const known = this.#memory.view(mapping, ready.isReady && isSeen)
     const { recalled } = mapping
+    const closed = (this.#ownPaths ?? []).filter(
+      (path, at) =>
+        path !== null && mapping.mapping[at] === null && mapping.why[at] === 'not_writable',
+    ).length
     return {
       ...{ ...ready, known, isReady: ready.isReady && known?.kind !== 'several' },
-      ...{ standIns: this.#standIns, owner },
+      ...{ standIns: this.#standIns, owner, own: this.#ownPaths === null ? null : { closed } },
       ...{ place: mapping.place, notInSheet: mapping.notInSheet, dataRows: this.#data.length },
       isTooLong: this.#data.length > IMPORT_LIMITS.fileRows,
       topRows: this.#rows.slice(0, HEADING_SEARCH).map(({ number }) => number),

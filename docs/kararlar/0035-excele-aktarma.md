@@ -163,6 +163,7 @@ Görünümün cevabına `exports: { columns: readonly string[] } | null` eklenir
 - "Ekranda gördüğüm sütunlar" katlı grubun yalnız görünen sütunlarını sayar.
 - Grubu olmayan sütunun adı okunurken iki satıra birleşmiş sayılır; yoksa solundaki grubun altında sanılıyordu.
 - Kapalı yazısı numara sütununda boş değil hatalı hücre sayılır: boş sayılsaydı numara üstteki satırdan dolardı.
+- **Sütunların yeri (§5'in ilk paragrafı) 6-6c'den buraya alındı.** Proje ve tür A1'dekiyle aynıysa sütunlar yoldan eşlenir (`mapByPaths`, `import/mapping.ts`); başka projenin ya da türün dosyası şimdilik olağan dosyadır, uyarı ve ret 6-6c'dedir. "Sütunlar" adımı görünür, cevap beklemez. Yüklenmeyen sütunlar "Yazılmasın" gelir ve sayılır. Aynı yol iki sütundaysa ikisi de, kişinin eklediği sütunun başlığı yeri dolu bir sütunu gösteriyorsa o sütun sorulur. Saklanan eşlemeler bu dosyada ne okunur ne yazılır.
 - Gerçek Excel'de denendi (uydurma 300 satır): açılır, süzgeçten sıralama gizli A sütununu da taşır, kaydedilen dosyada hiçbir hücre değişmiş görünmez.
 - Hız (Node'da, yalnız dosyanın yazılması): 20.000 satır x 60 sütun 19 sn; 100.000 satır için kabaca 1,5 dakika beklenir, ölçülmedi.
 

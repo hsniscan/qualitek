@@ -404,12 +404,14 @@
   }
 }
 
-.grid-tools:has(> .has-short-ends) .gives-word > .icon,
+.grid-tools:has(> .has-short-ends) .gives-word-first > .icon,
+.grid-tools:has(> .has-shorter-ends) .gives-word > .icon,
 .grid-tools:has(> .has-shortest-ends) .gives-word-next > .icon {
   display: block;
 }
 
-.grid-tools:has(> .has-short-ends) .gives-word > span,
+.grid-tools:has(> .has-short-ends) .gives-word-first > span,
+.grid-tools:has(> .has-shorter-ends) .gives-word > span,
 .grid-tools:has(> .has-shortest-ends) .gives-word-next > span {
   position: absolute;
   width: 1px;
@@ -421,9 +423,30 @@
 
 /* As wide as it is high. */
 .is-tight .filter-clear:has(> .icon),
-.grid-tools:has(> .has-short-ends) .gives-word,
+.grid-tools:has(> .has-short-ends) .gives-word-first,
+.grid-tools:has(> .has-shorter-ends) .gives-word,
 .grid-tools:has(> .has-shortest-ends) .gives-word-next {
   padding: 0 9px;
+}
+
+/* Every word has given way, and still the filters would need a row of their own (use-bar-room.ts knows by how much each
+   of these is less). */
+.grid-tools:has(> .has-close-ends) :is(.grid-ends, .grid-actions) {
+  gap: var(--space-1);
+}
+
+.grid-tools:has(> .has-close-ends) :is(.grid-ends, .grid-actions) > .button-secondary {
+  padding: 0 var(--space-2);
+}
+
+.grid-tools:has(> .has-close-ends) .grid-actions > .button-primary {
+  padding: 0 var(--space-3);
+}
+
+.grid-tools:has(> .has-close-ends)
+  :is(.grid-ends, .grid-columns)
+  > :is(.gives-word-first, .gives-word, .gives-word-next) {
+  padding: 0 6px;
 }
 
 /* System colours replace backgrounds: the edge says that it is set. */

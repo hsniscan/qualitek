@@ -1,5 +1,6 @@
 import { NO_ANSWERS, withoutColumns, type Answers } from '../grid/paste/answers.ts'
 import {
+  canTake,
   headingRowsOf,
   headingsOf,
   matchHeadings,
@@ -169,6 +170,43 @@ export function mapHeadings(
     }),
     notInSheet: [],
     answers: NO_ANSWERS,
+  }
+}
+
+/**
+ * Of a file this program has made for this very table (decision 0035 §5): `paths` is where each column came from, and
+ * its heading says nothing. A column without one was added by the person and goes by its heading, as in any file.
+ * `isOfOthers`: these are columns of other records than those read here, and none of them is read.
+ */
+export function mapByPaths(
+  found: ImportMapping,
+  paths: readonly (string | null)[],
+  targets: readonly ImportTarget[],
+  isOfOthers: boolean,
+): ImportMapping {
+  const open = new Set(isOfOthers ? [] : targets.filter(canTake).map(({ path }) => path))
+  const uses = Map.groupBy(paths, (path) => path)
+  const columns = found.headings.map((_, at) => {
+    const own = paths[at] ?? null
+    const byHeading = found.mapping[at] ?? null
+    const plain = { path: null, why: null, isTwice: false, isElsewhere: false, isSaid: false }
+    const asked = { ...plain, why: 'twice_in_sheet' as const, isTwice: true }
+    if (own === null) {
+      const why = found.why[at] ?? null
+      const isTaken = byHeading !== null && open.has(byHeading) && uses.has(byHeading)
+      if (isTaken || why === 'twice_in_sheet') return asked
+      return { ...plain, path: byHeading, why, isElsewhere: found.elsewhere[at] === true }
+    }
+    if (!open.has(own)) return { ...plain, why: 'not_writable' as const, isSaid: true }
+    return uses.get(own)?.length === 1 ? { ...plain, path: own } : asked
+  })
+  return {
+    ...found,
+    mapping: columns.map(({ path }) => path),
+    why: columns.map(({ why }) => why),
+    twice: columns.map(({ isTwice }) => isTwice),
+    elsewhere: columns.map(({ isElsewhere }) => isElsewhere),
+    said: columns.map(({ isSaid }) => isSaid),
   }
 }
 
