@@ -14,9 +14,12 @@ import { createImportsClient, type ImportsClient } from './imports-client.ts'
 import {
   exportIdsSchema,
   exportRowsSchema,
+  openedMarksSchema,
   type ExportIds,
   type ExportRows,
   type ExportRowsAsked,
+  type OpenedMarks,
+  type OpenMarksAsked,
 } from './export-schema.ts'
 import {
   bindCheckSchema,
@@ -533,6 +536,13 @@ export interface RecordsClient {
     asked: ExportRowsAsked,
     signal?: AbortSignal,
   ): Promise<ApiResult<ExportRows>>
+  /** What the marks of a file that came back say; the right to upload opens them. */
+  exportOpen(
+    projectId: string,
+    type: string,
+    asked: OpenMarksAsked,
+    signal?: AbortSignal,
+  ): Promise<ApiResult<OpenedMarks>>
   options(projectId: string, type: string, asked: OptionsAsked): Promise<ApiResult<FieldOptions>>
   /** What was typed into cells of the field; refused where the person writes no such field. */
   resolve(projectId: string, type: string, asked: ResolveAsked): Promise<ApiResult<ResolvedCells>>
@@ -680,6 +690,11 @@ export function createRecordsClient(client: ApiClient): RecordsClient {
       }),
     exportRows: (projectId, type, asked, signal) =>
       api.request('POST', under(projectId, type, 'export', 'rows'), exportRowsSchema, asked, {
+        ...long,
+        ...(signal === undefined ? {} : { signal }),
+      }),
+    exportOpen: (projectId, type, asked, signal) =>
+      api.request('POST', under(projectId, type, 'export', 'open'), openedMarksSchema, asked, {
         ...long,
         ...(signal === undefined ? {} : { signal }),
       }),

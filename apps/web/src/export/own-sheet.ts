@@ -35,7 +35,11 @@ export interface OwnRows {
   readonly rows: readonly SheetRow[]
   readonly headingRows: 1 | 2
   /** Where it was made. */
-  readonly of: Pick<OwnFile, 'projectId' | 'type'>
+  readonly of: Pick<OwnFile, 'projectId' | 'type' | 'day'>
+  /** The paths of its columns, sealed. */
+  readonly fileMark: string
+  /** By row of the file, what stands in column A; one the person has added has none. */
+  readonly marks: ReadonlyMap<number, string>
   /** By column of the file, the one it came from; null: it has none, the person has added it. */
   readonly paths: readonly (string | null)[]
 }
@@ -49,19 +53,27 @@ export function ownRows(rows: readonly SheetRow[], merges: readonly CellRange[])
   const own = new Map(rows.slice(0, 3).map(({ number, cells }) => [number, cells]))
   const heading = headingOf(own.get(ROWS.groups) ?? [], own.get(ROWS.names) ?? [], merges)
   const top = heading.map((cells, at) => ({ number: ROWS.groups + at, hidden: false, cells }))
+  const marks = new Map<number, string>()
   const data = rows.flatMap((row) => {
     if (row.number < ROWS.firstData) return []
+    const [said] = row.cells
     const cells = row.cells.with(0, null)
+    if (typeof said === 'string' && said.trim() !== '') marks.set(row.number, said)
     return cells.every((cell) => cell === null) ? [] : [{ ...row, cells }]
   })
-  const [, projectId = '', type = ''] = mark.split(';')
+  const [, projectId = '', type = '', , , day = ''] = mark.split(';')
+  const sealed = own.get(ROWS.groups)?.[0]
+  const fileMark = typeof sealed === 'string' ? sealed : ''
   const paths = first.cells.map((cell, at) =>
     at > 0 && typeof cell === 'string' && cell.startsWith(PATH_MARK)
       ? cell.slice(PATH_MARK.length)
       : null,
   )
   const headingRows = heading.length === 1 ? 1 : 2
-  return { rows: [...top, ...data], headingRows, of: { projectId, type }, paths }
+  return {
+    ...{ rows: [...top, ...data], headingRows, of: { projectId, type, day }, paths },
+    ...{ fileMark, marks },
+  }
 }
 
 /**

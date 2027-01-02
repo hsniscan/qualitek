@@ -835,6 +835,7 @@ export function sessionOf(
   const session = createImportSession({
     ...{ client: server.client, resolve: server.resolve, setup: SETUP },
     options: server.options,
+    openMarks: () => Promise.reject(new Error('not asked here')),
     ...{ projectId: 'p', person: 'me' },
     connect: () => workHere(bookOf(rows)),
     wait: (ms) => {

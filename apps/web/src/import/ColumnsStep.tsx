@@ -98,6 +98,9 @@ export function ColumnsStep(props: ColumnsStepProps): ReactElement {
           {t(mapping.own === null ? 'import_mapping_help' : 'import_own')}
         </p>
       )}
+      {mapping.madeFor === 'project' ? (
+        <p className="import-open">{t('import_other_project')}</p>
+      ) : null}
       {mapping.own === null || mapping.own.closed === 0 ? null : (
         <p className="paste-help">{t('import_own_closed', { n: mapping.own.closed })}</p>
       )}

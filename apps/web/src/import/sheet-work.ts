@@ -47,6 +47,7 @@ import {
   type Answer,
   type ChangedCell,
   type Group,
+  type MovedGroup,
   type Kind,
   type OwnRefusal,
   type RowAnswer,
@@ -91,6 +92,8 @@ import {
   type ReasonTexts,
 } from './problems/problem-file.ts'
 import { ownRows, withoutClosed } from '../export/own-sheet.ts'
+import type { OpenedMarks, OpenMarksAsked } from '../api/export-schema.ts'
+import { OwnWork, takenOutOf, type AsideCode, type MovedSaid, type OwnSum } from './own-work.ts'
 import { withoutReasons } from './problems/reason-column.ts'
 import type { openWorkbook, OpenWorkbook } from './read/client.ts'
 import type { CellRange, CellValue, SheetInfo, SheetRow } from './read/contract.ts'
@@ -179,6 +182,8 @@ export interface MappingView extends MappingReady {
    * writes. Null: it is another file.
    */
   readonly own: { readonly closed: number } | null
+  /** This program made it for another one: no row of it says which record it is (decision 0035 §5). */
+  readonly madeFor: 'project' | 'table' | null
   /** Whose the records are, where the file does not say it of all of them; null: nothing is asked. */
   readonly owner: OwnerAsked | null
   /** Links the file does not say, with those whose number is written for them. */
@@ -228,6 +233,9 @@ export type LeftCode =
   | 'asks_later'
   /** The field keeps the day only: that is written, and the hour beside it is not. */
   | 'hour_dropped'
+  /** Of a list of links, which an upload only adds to: this one was taken out in the file, and stays. */
+  | 'taken_out'
+  | AsideCode
 export interface LeftCell {
   /** As Excel counts them, both from 1. */
   readonly row: number
@@ -259,11 +267,12 @@ export interface ManyAsked {
 }
 /** Why nothing of a row is written; `code` of a field is null where it has none of its own. */
 export interface Refused {
-  readonly code: Answer<'refused'>['code'] | OwnRefusal['code']
+  readonly code: Answer<'refused'>['code'] | OwnRefusal['code'] | 'moved'
   readonly fields: readonly { readonly path: string; readonly code: string | null }[]
 }
 export const refusedOf = (answer: RowAnswer): Refused | null => {
   if (answer.is === 'refused') return { code: answer.code, fields: answer.fields }
+  if (answer.is === 'moved') return { code: 'moved', fields: [] }
   if (answer.is !== 'own') return null
   return { code: answer.code, fields: answer.paths.map((path) => ({ path, code: null })) }
 }
@@ -295,7 +304,7 @@ export interface AlreadyRowView extends AlreadyRow {
   readonly isHeld: boolean
 }
 /** The groups of records that are there and would get other values; `approval`: of `differs` what waits for a yes. */
-export type DifferentGroup = 'differs' | 'approval' | 'former' | 'elsewhere'
+export type DifferentGroup = 'differs' | 'approval' | 'former' | 'elsewhere' | 'lost'
 /** Values that are only told of: another one stands there and stays, or the same one waits for a yes already. */
 export type ToldPart = 'stands' | 'waits'
 export interface ToldView {
@@ -312,6 +321,8 @@ export interface ComparedView {
   readonly groups: Readonly<
     Record<Group, { readonly count: number; readonly ticked: number; readonly held: number }>
   >
+  /** Of a file that was taken out of this table: what of it was touched; null: it is another file. */
+  readonly own: OwnSum | null
   readonly already: AlreadyView
   readonly bound: readonly BoundAsked[]
   /** By group and path, without those in `since` and `drops`. `empty`: nothing stands there today. */
@@ -369,7 +380,7 @@ export interface RowView {
 }
 export const LINE_PARTS = [
   ...(['changed', 'empty', 'approval', 'withdraws'] as const),
-  ...(['former', 'elsewhere', 'since', 'drops'] as const),
+  ...(['former', 'elsewhere', 'since', 'drops', 'lost', 'mixed'] as const),
 ] as const
 /** `changed` and `empty`: of `differs`, whether something stands there today. */
 export type LinePart = (typeof LINE_PARTS)[number]
@@ -389,6 +400,8 @@ export interface LineView {
   /** Of `elsewhere`: whose it is in the program, and what the file has there. */
   readonly company: { readonly now: string; readonly text: string } | null
 }
+/** Rows whose number is another one than that of their record: one of them, or a whole group. */
+export type MovedPart = { readonly index: number } | { readonly group: MovedGroup }
 export type TickedPart =
   | { readonly group: Group | 'approval'; readonly path?: string }
   | { readonly index: number; readonly path?: string }
@@ -538,6 +551,8 @@ export class SheetWork {
   #ownPlace: HeadingPlace | null = null
   /** And made for this very table: where each of its columns came from, by which they are known. */
   #ownPaths: readonly (string | null)[] | null = null
+  readonly #ownWork = new OwnWork()
+  #madeFor: MappingView['madeFor'] = null
   #merges: readonly CellRange[] = []
   #data: readonly SheetRow[] = []
   #width = 0
@@ -679,6 +694,10 @@ export class SheetWork {
     const { projectId, table } = this.#context()
     const isOfHere = own?.of.projectId === projectId && own?.of.type === table.recordType
     this.#ownPaths = own !== null && isOfHere ? own.paths : null
+    this.#ownWork.begin(isOfHere ? own : null, this.#targets)
+    this.#madeFor = null
+    if (own !== null && !isOfHere)
+      this.#madeFor = own.of.type === table.recordType ? 'project' : 'table'
     this.#rows = withoutReasons(own?.rows ?? rows, HEADING_SEARCH + 1)
     this.#merges = merges
     this.#width = this.#rows.reduce((most, { cells }) => Math.max(most, cells.length), 0)
@@ -688,6 +707,15 @@ export class SheetWork {
   close(): void {
     this.#book?.close()
     this.#book = null
+  }
+
+  /** Marks the server is asked about, before `recognise`; null: none is left. */
+  nextMarks(): OpenMarksAsked | null {
+    return this.#ownWork.next()
+  }
+  /** So many rows are known by now. */
+  marksTold(opened: OpenedMarks): number {
+    return this.#ownWork.told(opened)
   }
 
   // ------------------------------------------------------------------------- where the columns go
@@ -778,7 +806,11 @@ export class SheetWork {
   }
   #changed(mapping: ImportMapping): MappingView {
     this.#mapping = mapping
-    this.#data = this.#withOwners(mapping)
+    const all = this.#withOwners(mapping)
+    this.#data = this.#ownWork.sort(all, {
+      mapping: mapping.mapping,
+      hasSeconds: this.#context().then !== undefined,
+    })
     this.#indexes.clear()
     this.#data.forEach(({ number }, index) => this.#indexes.set(number, index))
     this.#unread()
@@ -787,7 +819,7 @@ export class SheetWork {
     this.#forget()
     const samples = (at: number): readonly string[] => {
       const found: string[] = []
-      for (const { cells } of this.#data) {
+      for (const { cells } of all) {
         const text = shownText(cells[at])
         if (text !== '') found.push(text)
         if (found.length === 3) break
@@ -795,7 +827,7 @@ export class SheetWork {
       return found
     }
     const { entry } = this.#context()
-    this.#standIns = standInsOf(entry, mapping.mapping, this.#data, this.#targets)
+    this.#standIns = standInsOf(entry, mapping.mapping, all, this.#targets)
     const stoodIn = this.#standIns.map(({ holder }) => holder)
     this.#ownerWork.look(mapping.mapping, this.#data, (path) => stoodIn.includes(path))
     const owner = this.#ownerWork.view()
@@ -815,10 +847,11 @@ export class SheetWork {
     return {
       ...{ ...ready, known, isReady: ready.isReady && known?.kind !== 'several' },
       ...{ standIns: this.#standIns, owner, own: this.#ownPaths === null ? null : { closed } },
-      ...{ place: mapping.place, notInSheet: mapping.notInSheet, dataRows: this.#data.length },
-      isTooLong: this.#data.length > IMPORT_LIMITS.fileRows,
+      ...{ place: mapping.place, notInSheet: mapping.notInSheet, dataRows: all.length },
+      madeFor: this.#madeFor,
+      isTooLong: all.length > IMPORT_LIMITS.fileRows,
       topRows: this.#rows.slice(0, HEADING_SEARCH).map(({ number }) => number),
-      hiddenRows: this.#data.filter(({ hidden }) => hidden).length,
+      hiddenRows: all.filter(({ hidden }) => hidden).length,
       columns: mapping.headings.map(({ name, above }, at) => ({
         ...{ at, name, above, path: mapping.mapping[at] ?? null, why: mapping.why[at] ?? null },
         isElsewhere: mapping.elsewhere[at] === true,
@@ -909,7 +942,8 @@ export class SheetWork {
     const { context } = this.#context()
     const read = (apart: ReadonlySet<string>): Evidence & { readonly asked: Asked } => {
       const evidence = this.#texts(all, entered, apart)
-      return { ...evidence, asked: askedOf(evidence.rows, all, this.#map().answers, context) }
+      const rows = this.#withoutEmptyParts(evidence.rows, all)
+      return { ...evidence, asked: askedOf(rows, all, this.#map().answers, context) }
     }
     // A day that was moved here does not answer for the others: where they are asked about it only suggests the answer.
     const first = read(entered)
@@ -923,8 +957,39 @@ export class SheetWork {
     const asked = suggested(plainly, orders)
     const left = new Set(asked.doubts.columns.map(({ path }) => path))
     const columns = all.filter(({ path }) => left.has(path))
-    const parts = keyPartsOf(evidence, columns, asked.doubts)
+    const parts = new Map(keyPartsOf(evidence, columns, asked.doubts))
+    if (this.#ownWork.isOn)
+      for (const one of evidence)
+        if (!one.isBlank && this.#ownWork.hasMark(one.row)) {
+          const own = keyPartsOf([one], columns, asked.doubts).get(one.row)
+          if (own !== undefined) parts.set(one.row, own)
+        }
     return { columns, asked, parts, texts: columns.map(() => new Map<string, FileCell>()) }
+  }
+  /** In a row that was taken out of here an empty part of the number is none: it is not asked what is meant. */
+  #withoutEmptyParts(rows: readonly PastedRow[], columns: readonly Mapped[]): readonly PastedRow[] {
+    if (!this.#ownWork.isOn) return rows
+    return rows.map((row) => {
+      if (row.isBlank || !this.#ownWork.hasMark(row.row)) return row
+      const cells = row.cells.map((text, i) =>
+        columns[i]?.key !== undefined && text.trim() === '' ? '0' : text,
+      )
+      return { ...row, cells }
+    })
+  }
+  /** What nobody has touched is asked nothing about. */
+  #isTouched(index: number, path: string): boolean {
+    return this.#ownWork.isTouched(this.#data[index]?.number ?? 0, path)
+  }
+  /** The cells an answer is about: of a record that is there only what was touched. */
+  #cellsMeant(
+    index: number,
+    answer: RowAnswer,
+    cells: readonly Read[] = this.#cells(index),
+  ): readonly Read[] {
+    if (answer.is === 'moved') return []
+    if (answer.is !== 'differs' && answer.is !== 'same') return cells
+    return cells.filter(({ column }) => this.#isTouched(index, column.path))
   }
   /**
    * Columns of days whose own cells say nothing of the order of their parts, and into which something was moved. Of every
@@ -953,6 +1018,7 @@ export class SheetWork {
     i: number,
   ): Iterable<{ readonly cell: FileCell; readonly text: string }> {
     for (const [index, row] of this.#data.entries()) {
+      if (!this.#isTouched(index, column.path)) continue
       const raw = this.#rawAt(index, row, column)
       yield { cell: this.#cellOf(reading, column, i, raw), text: shownText(raw) }
     }
@@ -986,6 +1052,7 @@ export class SheetWork {
         rows.push({ row: number - 1, cells: [], isBlank: true })
       before = number
       const own = columns.map((column) => {
+        if (column.key === undefined && !this.#isTouched(index, column.path)) return ''
         const isEntered = entered.has(column.path)
         const raw = isEntered ? this.#rawAt(index, row, column) : cells[column.fileColumn]
         const text = this.#ownerWork.given(column.path, raw)?.name ?? evidenceText(raw, column)
@@ -1030,6 +1097,7 @@ export class SheetWork {
         return one === undefined ? { kind: 'empty' } : this.#cellOf(plain, one.column, one.i, raw)
       },
       meant: (path, text) => this.#spellings?.meant(path, text) ?? null,
+      isOpen: (index, at) => this.#isTouched(index, open[at]?.column.path ?? ''),
       today: context.today,
       mapping: documentOf(this.#map(), this.#targets, this.#hasData, []),
     }
@@ -1174,6 +1242,7 @@ export class SheetWork {
     this.#picked.clear()
     this.#toWrite = []
     this.#opens?.forget()
+    this.#ownWork.forget()
     this.#already.forget()
     this.#splits?.forget()
     this.#mayBind = null
@@ -1232,6 +1301,11 @@ export class SheetWork {
     const unsaid = new Set<number>()
     this.#data.forEach((row, index) => {
       const { number } = row
+      const code = this.#ownWork.refusalOf(number)
+      if (code !== null) {
+        this.#put(index, { is: 'own', code, paths: [] })
+        return
+      }
       const own = parts.get(number) ?? {}
       const wrong = keys.filter(({ path }) => own[path]?.code !== undefined).map(({ path }) => path)
       const unread = wrong.length > 0 ? wrong : this.#wrongParts(index)
@@ -1255,6 +1329,8 @@ export class SheetWork {
         this.#put(index, { is: 'own', code: 'party_unknown', paths: firms })
         return
       }
+      // Its mark says which record it is, whatever number another row was given.
+      if (this.#ownWork.keepsNumber(number)) return
       const name = this.#numberOf(index)
       const others = byNumber.get(name)
       if (others === undefined) byNumber.set(name, [index])
@@ -1380,6 +1456,8 @@ export class SheetWork {
   #asHost(index: number): Host {
     const answer = this.#answers[index]
     if (answer === undefined || answer.is === 'own' || answer.is === 'refused') return NO_HOST
+    // nobody knows yet which record it is
+    if (answer.is === 'moved') return NO_HOST
     const isReady = this.#isHostReady(index, answer)
     if ('id' in answer) return { id: answer.id, isReady, opens: () => [] }
     const id = this.#idOf(index)
@@ -1409,7 +1487,6 @@ export class SheetWork {
     if (this.#notTaken.has(index)) return false
     if (this.#begun.has(index) && !this.#taken.has(index)) return false
     const owner = this.#owner
-    // nobody knows yet which record it is
     if (answer.is === 'moved') return false
     const isOpen = (path: string): boolean =>
       Object.hasOwn(answer.texts, path) ||
@@ -1486,8 +1563,10 @@ export class SheetWork {
     for (const index of this.#queue) {
       if (sent.length >= Math.min(most, MOST.records)) break
       const cells: Record<string, unknown> = {}
+      const number = this.#data[index]?.number ?? 0
       for (const { column, cell, text } of this.#cells(index)) {
         const { path } = column
+        if (this.#ownWork.isCut(number, path)) continue
         if (cell.kind === 'lookup') {
           const company =
             column.rule.type === 'party' ? this.#companies.idFor(visible(cell.text)) : undefined
@@ -1508,7 +1587,10 @@ export class SheetWork {
       }
       const as = this.#already.asFor(index)
       const said = cellsAsked(cells, standIn)
-      const row = JSON.stringify({ row: this.#data[index]?.number, as, cells: said })
+      const row = JSON.stringify({
+        ...{ row: number, as, cells: said },
+        own: this.#ownWork.sentWith(number),
+      })
       const named = [...(this.#opens?.opensOf(index) ?? []), ...this.#hostOf(index).opens()]
       const own = named.filter(({ id }) => !opens.has(id))
       const size = [row, ...own.map(({ text }) => text)].reduce(
@@ -1558,10 +1640,10 @@ export class SheetWork {
     for (const [index, now] of this.#answers.entries()) {
       // A row that is said to be a record names what it named before: that says nothing new about what is opened.
       const answer = this.#already.asked(index) ?? now
-      if (answer === undefined || answer.is === 'own') continue
+      if (answer === undefined || answer.is === 'own' || answer.is === 'moved') continue
       if (answer.is === 'refused' && answer.code !== 'key_text' && answer.code !== 'required')
         continue
-      const cells = this.#cells(index)
+      const cells = this.#cellsMeant(index, answer)
       const on = cells.find(({ column }) => column.path === day)?.cell
       yield {
         ...{ index, number: this.#data[index]?.number ?? 0 },
@@ -1629,7 +1711,7 @@ export class SheetWork {
       if (answer === undefined || answer.is === 'own') continue
       const isFound = (path: string): boolean =>
         answer.links[path] !== undefined || answer.many.some((one) => one.path === path)
-      const cells = this.#cellsInFile(index).filter(
+      const cells = this.#cellsMeant(index, answer, this.#cellsInFile(index)).filter(
         ({ column }) => column.target.spot?.slot != null,
       )
       if (cells.length > 0) yield { index, cells, isFound }
@@ -1658,7 +1740,7 @@ export class SheetWork {
   *#companyRows(): Iterable<CompanyRow> {
     for (const [index, answer] of this.#answers.entries()) {
       if (answer === undefined || answer.is === 'own') continue
-      const texts = this.#cells(index).flatMap(({ column, cell }) =>
+      const texts = this.#cellsMeant(index, answer).flatMap(({ column, cell }) =>
         cell.kind === 'lookup' &&
         column.rule.type === 'party' &&
         !answer.many.some(({ path }) => path === column.path)
@@ -1728,7 +1810,7 @@ export class SheetWork {
       const isOutdated = this.#question(index, asked)
       const isNews = this.#isAnswered(index, asked) || isOutdated
       if (isNews || this.#already.hear(index, judged)) this.#queue.push(index)
-      else this.#put(index, judged)
+      else this.#put(index, this.#ownWork.heard(answer.row, judged))
     })
     this.#sent = []
   }
@@ -1777,7 +1859,7 @@ export class SheetWork {
     }
     for (const name of [...asked.keys()]) if (picked?.has(name) !== true) drop(name)
     // Nothing of the row is written: it is asked when it can be, as when a field it needs is filled in.
-    if (answer.is === 'own' || answer.is === 'refused') return false
+    if (answer.is === 'own' || answer.is === 'refused' || answer.is === 'moved') return false
     const [owner, company] = [this.#owner, this.#companyOf(answer)]
     const of = (path: string): string => (path === owner ? '' : (company ?? ''))
     let isOutdated = false
@@ -1810,7 +1892,7 @@ export class SheetWork {
   }
   /** Whether what the server asks of the row was answered already: then it is asked about with that. */
   #isAnswered(index: number, answer: RowAnswer): boolean {
-    if (answer.is === 'own') return false
+    if (answer.is === 'own' || answer.is === 'moved') return false
     let isNews = false
     const asked = this.#askedOf.get(index)
     // One link at a time, first what the others hang on: with it they may be other records. Of a list all its parts.
@@ -1868,6 +1950,8 @@ export class SheetWork {
     const byRecord = new Map<string, number[]>()
     this.#answers.forEach((answer, index) => {
       if (answer === undefined || answer.is === 'own' || answer.is === 'refused') return
+      // Which record it is the person has yet to say.
+      if (answer.is === 'moved') return
       const name = 'id' in answer ? answer.id : this.#newName(index, firstLinks(answer.links))
       const others = byRecord.get(name)
       if (others === undefined) byRecord.set(name, [index])
@@ -1876,8 +1960,13 @@ export class SheetWork {
     for (const rows of byRecord.values()) this.#oneOf(rows, false)
     this.#already.settled(
       this.#answers.flatMap((answer, index) =>
-        answer !== undefined && 'id' in answer ? [[index, answer.id] as const] : [],
+        answer !== undefined && 'id' in answer && answer.is !== 'moved'
+          ? [[index, answer.id] as const]
+          : [],
       ),
+    )
+    this.#ownWork.findMixed(
+      this.#data.map(({ number }, index) => [number, this.#answers[index]] as const),
     )
     for (const [index, old] of this.#before) this.#leaveTicks(index, old)
     this.#isRecalling = true
@@ -2012,7 +2101,7 @@ export class SheetWork {
       }
       if (
         answer.is === 'differs' &&
-        (group === 'differs' || group === 'former' || group === 'elsewhere')
+        (group === 'differs' || group === 'former' || group === 'elsewhere' || group === 'lost')
       ) {
         const all = writable(answer.cells)
         if (group === 'differs' && all.some(({ approval }) => approval === null)) atOnce += 1
@@ -2025,6 +2114,7 @@ export class SheetWork {
             continue
           }
           const { path } = cell
+          if (this.#isMixed(index, path)) continue
           const part = group === 'differs' && isAsked ? 'approval' : group
           const name = tickName(part, path)
           const one = changes.get(name) ?? { group: part, path, count: 0, empty: 0, ticked: 0 }
@@ -2050,7 +2140,7 @@ export class SheetWork {
       ...openings.map(({ count }) => count),
     ].reduce((sum, count) => sum + count, 0)
     return {
-      ...{ already: this.#already.view(), bound: this.#bound() },
+      ...{ own: this.#ownWork.sum(), already: this.#already.view(), bound: this.#bound() },
       ...{ groups, since, drops, left, red, refusals: sumsOf(refused) },
       many: asked.map(({ key, path, text, ids, rows, chosen, isUnsettled, of, companyText }) => ({
         ...{ key, path, text, ids, chosen, isUnsettled, count: rows.size },
@@ -2210,10 +2300,12 @@ export class SheetWork {
       answer?.is === 'differs'
         ? this.#unitOf(answer, cell.path)
         : { paths: [cell.path], cells: [cell as TickCell] }
-    const isByItself = unit.cells.some(isAlone)
+    const isByItself = unit.cells.some((one) => isAlone(one) || this.#isMixed(index, one.path))
     const of = group === 'differs' ? kindOf(unit) : group
     // What the person has just said it is they need not say once more, in an upload that goes on either.
-    const isChosen = this.#already.asFor(index) !== null
+    const row = this.#data[index]?.number ?? 0
+    const isKnown = !this.#isResumed && this.#ownWork.keepsNumber(row)
+    const isChosen = this.#already.asFor(index) !== null || this.#ownWork.isSaid(row) || isKnown
     const atFirst = isChosen ? isTickedAtFirst(group) : this.#atFirst(group)
     return this.#said(index, isByItself ? null : of, unit.paths, ticks) ?? (atFirst && !isByItself)
   }
@@ -2258,6 +2350,35 @@ export class SheetWork {
       ...{ row: rowOf(one.index), key: this.#keyOf(one.index), isHeld: this.#isHeld(one.index) },
       takenByRow: one.similar.map(({ takenBy }) => (takenBy === null ? null : rowOf(takenBy))),
     }))
+  }
+
+  // ------------------------------------------------------------------------- a file that came back (own-work.ts)
+  #isMixed(index: number, path: string): boolean {
+    return this.#ownWork.isMixed(this.#data[index]?.number ?? 0, path)
+  }
+  /** What the rows are whose number is another one; so many are asked about with it. */
+  sayMoved(part: MovedPart, said: MovedSaid): { readonly rows: number } {
+    const rows = new Set<number>()
+    this.#answers.forEach((answer, index) => {
+      if (answer?.is !== 'moved') return
+      if ('index' in part ? part.index !== index : this.#groupOf(answer) !== part.group) return
+      const isOpen =
+        said.do === 'other'
+          ? answer.holders.some(({ id }) => id === said.id)
+          : said.do === 'new'
+            ? answer.canOpen
+            : answer.canRenumber && answer.isCopy !== true
+      if (!isOpen) return
+      this.#ownWork.say(this.#data[index]?.number ?? 0, said)
+      rows.add(index)
+    })
+    if (rows.size > 0) this.#again((_, index) => rows.has(index))
+    return { rows: rows.size }
+  }
+  /** Whether the values of a column that look as if they had changed places are right. */
+  sayMixed(path: string, isRight: boolean): ComparedView {
+    this.#ownWork.sayMixed(path, isRight)
+    return this.view()
   }
 
   // ------------------------------------------------------------------------- a link another one stands in for (stand-in.ts)
@@ -2351,10 +2472,12 @@ export class SheetWork {
       if (answer?.is !== 'differs' || this.#isWaiting(index)) continue
       const group = this.#groupOf(answer)
       for (const cell of part === 'withdraws' ? this.#asLines(answer) : writable(answer.cells)) {
-        const isOfDiffers = group !== 'former' && group !== 'elsewhere'
+        const isOfDiffers = group !== 'former' && group !== 'elsewhere' && group !== 'lost'
         const filled = cell.wasEmpty ? 'empty' : 'changed'
         const own = isOfDiffers ? (cell.approval === null ? filled : 'approval') : group
-        const alone = cell.changedSince ? 'since' : isAlone(cell) ? 'drops' : null
+        const isMixed = this.#isMixed(index, cell.path)
+        const byItself = isAlone(cell) ? 'drops' : isMixed ? 'mixed' : null
+        const alone = cell.changedSince ? 'since' : byItself
         if (part !== 'withdraws' && (alone ?? own) !== part) continue
         at += 1
         if (at <= from) continue
@@ -2502,8 +2625,12 @@ export class SheetWork {
           if (spot !== null && only === 'update') said.set(path, 'field_read_only')
       if (answer.is === 'new') for (const path of answer.leftOut ?? []) said.set(path, 'asks_later')
     }
-    return this.#cells(index).flatMap((read): readonly LeftCell[] => {
+    const isNewRow = isNew || answer?.is === 'refused'
+    const ofFile = this.#cells(index).flatMap((read): readonly LeftCell[] => {
       const { column, cell, text, isHourDropped } = read
+      if (this.#ownWork.isCut(row, column.path)) return []
+      // Nobody has touched it, and it stands there as it is.
+      if (!isNewRow && !this.#isTouched(index, column.path)) return []
       // It is told of in its own column.
       if (column.isStoodIn === true) return []
       const own = cell.kind === 'problem' ? cell.code : undefined
@@ -2521,6 +2648,14 @@ export class SheetWork {
       if (code === 'unfit' && isLinked(column)) code = 'undefined'
       return [{ row, column: column.fileColumn + 1, path: column.path, code, text }]
     })
+    const aside = this.#ownWork
+      .asideOf(row)
+      .map(({ at, ...one }): LeftCell => ({ ...one, row, column: at + 1 }))
+    const stays = takenOutOf(answer).flatMap(({ path, links }): readonly LeftCell[] => {
+      const column = this.#map().mapping.indexOf(path) + 1
+      return links.map(({ key }) => ({ row, column, path, code: 'taken_out', text: key }))
+    })
+    return [...ofFile, ...aside, ...stays]
   }
 
   // ------------------------------------------------------------------------- the file of what is not written
@@ -2533,7 +2668,10 @@ export class SheetWork {
       if (row === undefined) continue
       const isWaiting = this.#isWaiting(index)
       if (answer === undefined && !isWaiting) continue
-      const isRefused = !isWaiting && answer !== undefined && this.#groupOf(answer) === 'refused'
+      const isRefused =
+        !isWaiting &&
+        answer !== undefined &&
+        (answer.is === 'moved' || this.#groupOf(answer) === 'refused')
       const own = isRefused ? refusedOf(answer) : null
       const key = named(this.#keyOf(index))
       const refused = [
@@ -2768,6 +2906,7 @@ export class SheetWork {
     const { links } = answer
     const cells = this.#cells(index).flatMap(({ column: { path, target }, cell }) => {
       if (target.only === 'update' || Object.hasOwn(texts, path)) return []
+      if (this.#ownWork.isCut(row, path)) return []
       if (cell.kind === 'value') return spotValue(path, cell.value, true)
       const id =
         cell.kind === 'lookup' ? (links[path] ?? this.#picked.get(index)?.get(path)) : undefined

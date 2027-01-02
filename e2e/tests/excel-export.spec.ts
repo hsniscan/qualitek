@@ -92,6 +92,9 @@ test('the records of the table come down as a file, and the file is known again'
     await page.screenshot({ path: test.info().outputPath('geri-yukle-sutunlar.png') })
     await button(dialog, 'Karşılaştır').click()
     await expect(title).toHaveText('Karşılaştırma')
-    await expect(dialog).toContainText('20 aynı, atlanacak')
+    // Nobody has touched it: not one row is asked about.
+    await expect(dialog).toContainText('Hiçbir hücre değiştirilmemiş; 20 kayda dokunulmamış.')
+    await expect(dialog).toContainText('0 aynı, atlanacak')
+    await page.screenshot({ path: test.info().outputPath('geri-yukle-dokunulmamis.png') })
   })
 })

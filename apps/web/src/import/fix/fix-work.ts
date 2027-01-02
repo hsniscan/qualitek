@@ -41,6 +41,8 @@ export interface FixSource {
   readonly read: (column: number, raw: CellValue) => FileCell
   /** The option a text was said to mean in the column. */
   readonly meant: (path: string, text: string) => string | null
+  /** False: nobody has touched the cell, and nothing is proposed of it (import/own-work.ts). */
+  readonly isOpen?: (row: number, column: number) => boolean
   readonly today: string
   readonly mapping: MappingDocument
 }
@@ -293,6 +295,7 @@ export class FixWork {
     for (const row of source.rows) {
       const all: Misplaced[] = []
       row.cells.forEach((raw, i) => {
+        if (source.isOpen?.(row.index, i) === false) return
         const [count, column] = [tally[i], columns[i]]
         if (count === undefined || column === undefined || this.#isEmpty(source, i, raw)) return
         count.filled += 1
