@@ -341,6 +341,7 @@ class Finger {
     const record = this.#record()
     if (record === null) return
     const before = this.#row()[name]
+    const chosen = this.#woods.writes.seen().cellAt(record, { field: FIELDS[name] })?.value
     clockOfPage.later()
     openField(name)
     if (box() === null) this.#fail(`${name} did not open`)
@@ -380,6 +381,9 @@ class Finger {
       this.#isGiving && name === 'Boy' && before.text === '' && !this.#typed.get(record)?.has(name)
     // The plot has said it meanwhile, and nobody has typed anything there.
     if (isDropped && isGiven && now.text === String(this.#tallOf(this.#row()['Bölge'].text))) return
+    // Until the server had said what it is called only that it was chosen was told. It is the same record.
+    if (isDropped && before.text === UNNAMED && typeof chosen === 'string')
+      if (now.text === this.#textOf(name, { id: chosen })) return
     if (isDropped ? !before.isRefused && now.text !== before.text : now.text !== text)
       this.#fail(`${name}: "${now.text}" stands there`)
   }
@@ -706,3 +710,11 @@ describe.each([true, false])(
     })
   },
 )
+
+// The name of a plot that came with the filter was told between their last look and the box, which they left again.
+it.each([355, 443])('found once in a filtered table (%i)', async (seed) => {
+  const finger = new Finger(dice(seed), true, true)
+  await finger.open()
+  for (let i = 0; i < STEPS; i += 1) await finger.step()
+  await finger.finish()
+})

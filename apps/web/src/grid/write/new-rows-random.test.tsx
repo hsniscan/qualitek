@@ -167,6 +167,8 @@ interface Shown {
   readonly isAsked: boolean
   readonly isOpen: boolean
   readonly isCarried: boolean
+  /** Its column is gone, and it is listed by itself: with the row it goes no more. */
+  readonly isApart: boolean
 }
 type Row = Readonly<Record<Name, Shown>>
 /** By the ids of the new rows, in their order. */
@@ -252,6 +254,8 @@ class Planter {
   #agreed: readonly string[] = []
   #moves = 0
   #undoings = 0
+  /** Cells of which they were told that what they had typed there is undone, since anybody has looked. */
+  readonly #takenBack = new Set<string>()
   counts = {
     ...{ led: 0, asked: 0 },
     ...{ saved: 0, refused: 0, loaded: 0, undone: 0, deleted: 0, back: 0, linked: 0, chosen: 0 },
@@ -367,10 +371,27 @@ class Planter {
         this.#misfit(changes as Opened['values'], before) ??
         this.#take(changes),
     })
+    this.#hearUndone()
     // All of it is drawn.
     resizeGrid({ height: 6_000, width: 4_000 })
     await settle()
     this.#before = this.#screen()
+  }
+  /** A press may have waited for the connection, and its row is in the list by then: no screen shows what it has done. */
+  #hearUndone(): void {
+    const { writes } = this.#woods
+    let heard: string | null = null
+    writes.subscribe(() => {
+      const { notice } = writes.seen().undoIn(VIEW.id)
+      if (notice === null || notice.id === heard) return
+      heard = notice.id
+      const { way, record } = notice
+      if (way !== 'undo' || record === null) return
+      for (const { spot } of notice.done) {
+        const name = NAMES.find((one) => FIELDS[one] === spot.field)
+        if (name !== undefined) this.#takenBack.add(`${record} ${name}`)
+      }
+    })
   }
   /** What a request says of the places: refused with the names it does not know, or saved with all the rest. */
   #take(changes: object): object | undefined {
@@ -672,9 +693,9 @@ class Planter {
     if (drawn.length !== ids.length)
       throw new Error(`${String(drawn.length)} of ${String(ids.length)} new rows are drawn`)
     /** Also of a wrong one, which is drawn as such. */
-    const isCarriedIn = (record: string | undefined, name: Name): boolean =>
+    const isIn = (record: string | undefined, name: Name, what: 'isCarried' | 'isApart'): boolean =>
       record !== undefined &&
-      this.#woods.writes.seen().cellAt(record, { field: FIELDS[name] })?.isCarried === true
+      this.#woods.writes.seen().cellAt(record, { field: FIELDS[name] })?.[what] === true
     return new Map(
       drawn.map((row, i): [string, Row] => {
         const cells = NAMES.map((name) => {
@@ -690,7 +711,8 @@ class Planter {
             name,
             {
               ...{ text, isRefused, isAsked, isOpen: open != null },
-              isCarried: isCarriedIn(ids[i], name),
+              isCarried: isIn(ids[i], name, 'isCarried'),
+              isApart: isIn(ids[i], name, 'isApart'),
             },
           ] as const
         })
@@ -868,6 +890,9 @@ class Planter {
       if (typed.length > 0 || this.#isPosted(id) || this.#accepted.has(id)) this.#begun.add(id)
       else this.#begun.delete(id)
     }
+    for (const cell of this.#takenBack)
+      if (!now.has(cell.split(' ')[0] ?? '')) this.#typed.delete(cell)
+    this.#takenBack.clear()
     this.#before = now
     for (const [id, cells] of now) this.#last.set(id, cells)
   }
@@ -920,7 +945,12 @@ class Planter {
         // done so and gone again before anybody has looked.
         const value = values[FIELDS[name]]
         const isTyped = this.#typed.has(`${id} ${name}`)
-        if (value !== undefined && isTyped && !this.#stood(id, name, value, now))
+        // Refused with the row before, it is red, and it goes with the row once more as it stands there.
+        const isRed = [this.#before, now, this.#last].some((screen) => {
+          const cell = screen.get(id)?.[name]
+          return cell?.isRefused === true && !cell.isApart && cell.text === textOf(name, value)
+        })
+        if (value !== undefined && isTyped && !isRed && !this.#stood(id, name, value, now))
           this.#fail(`${id} was opened with ${name} ${textOf(name, value)}`)
         continue
       }
@@ -1746,4 +1776,19 @@ it.each<readonly [number, string]>([
   [81005, 'a row is deleted and is back at once, as they had said both without a connection'],
 ])('found once (%i): %s', async (seed) => {
   await run(seed)
+})
+it.each<readonly [number, World, string]>([
+  [
+    171,
+    'plain',
+    'a row is refused for a column that is gone, and goes once more with what stands there in red',
+  ],
+  [171, 'giving', 'the same where the plot says how high its trees are'],
+  [
+    225,
+    'giving',
+    'a value is undone without a connection, and its row is in the list before that is done',
+  ],
+])('found once while columns are taken away (%i, %s): %s', async (seed, world) => {
+  await run(seed, world, false, true)
 })
