@@ -128,7 +128,7 @@ export function openNew(
 }
 
 /** The record as the check of the values reads it: of its links only those the person sees. */
-function recordNow(model: RecordModel, { data, links, rows }: Standing): RecordNow {
+export function recordNow(model: RecordModel, { data, links, rows }: Standing): RecordNow {
   const named = (type: 'link' | 'table'): readonly string[] =>
     [...model.fields].filter(([, field]) => field.type === type).map(([name]) => name)
   const linksOf = (name: string): VisibleLinks =>
@@ -208,7 +208,17 @@ export function openChange(
   },
 ): OpenChange | RowRefused {
   const { access } = writer
-  const { id, type, version, changes, texts, loads = false, approves, proposes = false } = row
+  const {
+    id,
+    type,
+    version,
+    changes,
+    texts,
+    loads = false,
+    approves,
+    proposes = false,
+    clears = [],
+  } = row
   if (now === undefined) return no(id, 'not_found')
   if (now.inBin) return no(id, 'record_deleted')
   if (now.version !== version) return no(id, 'version_conflict')
@@ -227,7 +237,13 @@ export function openChange(
         access,
         model,
         { raw: changes, texts: texts ?? {} },
-        { values: open.given, target: now.targets.update, loads, open: waiting },
+        {
+          // a value the person deleted is said; where a text alone stands nothing is said of what waits
+          values: open.given.map((one) =>
+            clears.includes(one.place) && one.stands !== null ? { ...one, isCleared: true } : one,
+          ),
+          ...{ target: now.targets.update, loads, open: waiting },
+        },
       )
     : null
   if (split !== null) {

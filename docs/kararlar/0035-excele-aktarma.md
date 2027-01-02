@@ -102,7 +102,7 @@ Dolu VT, onaya giden değer, kırmızı metin ve öteki bütün kurallar karar 0
 
 ## 6. Boşaltılan hücre
 
-Değeri varken aktarılmış, dosyada boş gelen hücre **boşaltılmıştır**. Olağan dosyada boş hücre hiçbir şey demez; kendi dosyamızda özet, kişinin sildiğini söyler. "Boşaltılan hücreler" ayrı bir gruptur ve işaretsiz gelir; kişi tek basışla hepsini ya da tek tek seçer, yalnız o zaman alan boşalır. Zorunlu alan, numaranın parçası ve onay isteyen alan boşaltılamaz. Silinmiş sütun boşaltma değildir, "Görmeye yetkiniz yok" yazısını silmek de.
+Değeri varken aktarılmış, dosyada boş gelen hücre **boşaltılmıştır**. Olağan dosyada boş hücre hiçbir şey demez; kendi dosyamızda özet, kişinin sildiğini söyler. "Boşaltılan hücreler" ayrı bir gruptur ve işaretsiz gelir; kişi tek basışla hepsini ya da tek tek seçer, yalnız o zaman alan boşalır. Zorunlu alan ve numaranın parçası boşaltılamaz. Dolu değerini değiştirmek onay isteyen alanda (dolu VT) boşaltma, tabloda Delete'e basmak gibi öneri olur ve onay bekler (karar 0034 §7, 209. karar). Silinmiş sütun boşaltma değildir, "Görmeye yetkiniz yok" yazısını silmek de.
 
 Boşaltılamaz: firma alanı (taşeron kaydı artık göremezdi), görünmeyen üyesi olan çoklu bağ, yüklenmiş NDT sonucu (`importable`). Kuralın yazdığı oran boşaltılırsa kural yeniden doldurabilir; ekran "istenmiyorsa 0 yazın" der. İstek `null` değil ayrı bir "boşalt" işareti taşır.
 
@@ -145,6 +145,7 @@ Tipler `libs/engine/src/records/import/contract.ts` içindedir; rota bugünküd�
 interface OwnRow {
   mark: string // dosyadaki haliyle; ekran açamamış olsa da gider
   touched: readonly string[] // dokunulmuş yollar; işareti tanınmayan satırda bütün yollar
+  clears?: readonly string[] // `touched` içinden, değeri dosyada silinenler; `cells` içinde bulunmaz (§6)
   answer?: { do: 'renumber' } | { do: 'new' } | { do: 'other'; id: string } // `moved` sorusunun cevabı
 }
 // cevapta
@@ -154,6 +155,10 @@ is: 'moved' // id, version, key: işaretin kaydı, bugünkü haliyle
 lost?: true // her cevapta olabilir: işaret tanınmadı; gerisi numaraya göre verilen olağan cevaptır
 takenOut?: { path; links: { id; key }[] }[] // çoklu bağdan çıkarılmış, yerinde kalan numaralar ("same" ile de gelir)
 cells[].changedSince: true; cells[].sinceUnknown?: true // aktarıldıktan sonra değişmiş; değişmediği bilinmiyor
+clears?: { path; now; changedSince; sinceUnknown?; isAgain?; approval; waited?; isOfRule? }[] // "differs" ile: dosyada silinmiş, programda duran değer
+notCleared?: { path; why }[] // her cevapta olabilir: number, required, party, loaded, hidden, no_right
+// yazma parçasında, yalnız `op: 'update'` satırında
+clears?: readonly string[]
 ```
 
 - **Ekranın göndereceği:** dokunulmuş satırın bütün dolu hücreleri, dokunulmamışlar da (yeni kayıt onlarla açılır). Yazarken yalnız cevabın söylediği hücreler gider; var olan kayıtta dokunulmamış hücre cevapta hiç yoktur.
@@ -164,7 +169,8 @@ cells[].changedSince: true; cells[].sinceUnknown?: true // aktarıldıktan sonra
 - **`takenOut`** hücrede tanınmayan bir numara varken de gelir; hücrenin kendisi `kept` içindedir.
 - **`lost`:** satır işaretsiz gelir; ayrı bir cevap istemez. Numara yalnız bugünkü numaralarda aranır, eskilerde aranmaz.
 - **İşaretsiz gelecek hücre:** `changedSince` olan her hücre. `sinceUnknown` yalnız söylenecek sözü değiştirir.
-- **Ekranın kendisinin söyleyeceği:** dokunulmuş ama boş hücre (6-6d), yüklenmeyen sütun, kesilmiş metin. Sunucu boş hücre için bir şey demez.
+- **Boşaltma** (6-6d): silinen değer `null` ile değil `clears` ile söylenir. `touched` dışındaki ya da `cells` içinde de bulunan yol isteği geçersiz kılar. Programda da boşsa cevapta yoktur; `clears` içindeki hiçbir şey işaretli gelmez. Parçada `clears`, kaynağı (`file_source`) olmayan yüklemede ya da boşaltılamayan yerde satırı reddeder.
+- **Ekranın kendisinin söyleyeceği:** yüklenmeyen sütun, kesilmiş metin.
 - İkinci girişin (`then`) satırı `own` taşımaz: işaret ilk türündür.
 - Aynı izin dosyada kaç satırda olduğunu, numarası değiştirilmemiş kopyayı ve karışmış sütunu ekran bulur.
 
@@ -238,7 +244,7 @@ cells[].changedSince: true; cells[].sinceUnknown?: true // aktarıldıktan sonra
 - **`again`** (`export/open`): işaret başına, `seq`'ten sonra bu dosyanın değiştirdiği yollar; yalnız kişinin bütünüyle gördüğü değer ve kendisine söylenen bağ için. Dosya hiç yüklenmemişse cevapta yoktur. Ekran aynı yolları `own.again` ile geri söyler, işaretsiz gelme nedenini sunucu verir (`isAgain`).
 - **Kod:** hangi işlemlerin bu dosyadan olduğunu yalnız `records/import/file-uploads.ts` söyler; `compare-after.ts` bir yerdeki yazılıp geri alınmış değişikliği yok sayar. Böylece geri alınan yükleme, kendisinden önce başkasının yazdığı değeri gizlemez.
 - **Eski numara:** bu dosya W05'i W05A yaptıysa ve dosyada yeniden W05 yazıyorsa satır yine o kayıttır, soru sorulmaz; numara işaretsiz bir fark olarak gelir. Numara artık başkasındaysa `kept` içinde söylenir, satırın gerisi yazılır.
-- **Kopya** (`fromFile`): satır bu dosyanın açtığı kayda gider. Kopyayla gelen ama kişinin yazamadığı değerler (NDT oranı) yeniden söylenmez. Dosyanın doldurduğu, sonra dosyada boşaltılan hücre `stays` ile gelir ve "sildiniz" diye sayılır; hangi hücrelerin boş olduğunu ekran `own.empty` ile söyler.
+- **Kopya** (`fromFile`): satır bu dosyanın açtığı kayda gider. Kopyayla gelen ama kişinin yazamadığı değerler (NDT oranı) yeniden söylenmez. Dosyanın doldurduğu, sonra dosyada boşaltılan hücre `clears` ile gelir (6-6d; önce `stays` idi); hangi hücrelerin boş olduğunu ekran `own.empty` ile söyler.
 - Çoklu bağa bu dosyanın eklediği, sonra hücreden çıkarılan numara `takenOut` içinde söylenir.
 - Kişinin dosyaya eklediği işaretsiz satır da kaynağa bakar: dosyanın açtığı ya da yazdığı kaydı sonra başkası değiştirdiyse fark işaretsiz gelir.
 - Yarım kalan yüklemede açılmış kopya da artık yeniden sorulmaz (6-6c1'in son notunun yerine geçer).
@@ -249,6 +255,12 @@ cells[].changedSince: true; cells[].sinceUnknown?: true // aktarıldıktan sonra
 - **İki kişi:** yüklemeler `import_run.created_by` ile soran kişiye daraltılır (`uploadsOf`). Dosyayı devralan kişi, ötekinin yazdıklarını kendi değiştirdiği hücrelerde "arada değişmiş" diye işaretsiz görür; dokunmadığı hücreler karşılaştırılmaz.
 - **Onaylanan değer:** kişinin bu dosyayla istediği değer başkasınca onaylanıp yazıldıysa (`grantedTo`) yeri `again` içindedir: dosya eski değere dönünce fark işaretsiz gelir. Yazan onaylayandır, bu yüzden "arada değişmiş" denir.
 - **Kuralın yazdığı** (`record_change.by_engine`) değer "bu dosyayla değiştirilmiş" sayılmaz; dokunulmamış oran hücresi karşılaştırılmaz.
+
+## 6-6d'nin notları (silinen değer)
+
+- **Sunucu:** neyin boşaltılamayacağını ve boşaltmanın hangi değişikliğe çevrileceğini yalnız `records/import/clears.ts` söyler (`whyNotCleared`, `withCleared`); karşılaştırma ile parça ikisi de onu sorar. Yazıcı aynıdır, geri alma ve geçmiş olağan yoldan gelir.
+- Yerde bekleyen bir öneri varsa boşaltma onun yerine geçer (`GivenValue.isCleared`); olağan boş hücre eskisi gibi hiçbir şey demez (240). Yalnız kırmızı metni boşaltmak bekleyen öneriye dokunmaz.
+- `isOfRule`: alanı bir kural yazıyor; ekran "istenmiyorsa 0 yazın" der.
 
 ## Kabul ölçütleri
 

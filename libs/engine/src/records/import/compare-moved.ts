@@ -173,6 +173,7 @@ export async function settleOwn(
         number: null,
         id: answer.id,
         by: 'number',
+        clears: own.clears,
       })
     } else
       settled.answers.set(shown, {

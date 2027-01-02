@@ -20,7 +20,19 @@ import { bareName } from '../read/names.ts'
 import type { Standing, StandingLink } from '../write/standing.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { FileRow } from './compare-rows.ts'
-import type { Cell, ChangedCell, ImportFieldError, MayReplace, Side, Waited } from './contract.ts'
+import type { Clock } from '../model/clock.ts'
+import type { ValuePlace } from '../model/fills.ts'
+import { whyNotCleared } from './clears.ts'
+import type {
+  Cell,
+  ChangedCell,
+  ClearedCell,
+  ImportFieldError,
+  MayReplace,
+  NotClearedWhy,
+  Side,
+  Waited,
+} from './contract.ts'
 
 /** Whether the person sees the field on any record. */
 export const seesPath = (access: Access, type: string, path: string): boolean =>
@@ -105,9 +117,13 @@ export interface RowNow {
   readonly open: ReadonlyMap<string, PlaceOpen> | null
   /** Who asked for it, as the person is told; null: they did. */
   readonly askerOf: (waits: PlaceOpen) => Waited['by']
+  /** Places whose value was deleted in the file. */
+  readonly cleared?: { readonly paths: readonly string[]; readonly clock: Clock }
 }
 export interface CellsCompared {
   readonly cells: readonly Omit<ChangedCell, 'changedSince'>[]
+  readonly clears: readonly Omit<ClearedCell, 'changedSince'>[]
+  readonly notCleared: readonly { readonly path: string; readonly why: NotClearedWhy }[]
   readonly locked: readonly string[]
   readonly kept: readonly { readonly path: string; readonly text: string }[]
   readonly texts: Readonly<Record<string, string>>
@@ -159,6 +175,10 @@ function movedOn(row: FileRow, { links }: Standing, path: string): 'same' | 'oth
   return foldKey(bareName(name)) === foldKey(on.name) ? 'same' : 'other'
 }
 
+/** As the columns of an upload name it: `item.field`. */
+const isPlace = (place: ValuePlace, path: string): boolean =>
+  (place.at === 'field' ? place.field : `${place.groupItem}.${place.part}`) === path
+
 /** Several options are a set: in which order they were chosen says nothing. */
 const inOrder = (value: JsonValue): JsonValue =>
   Array.isArray(value) ? [...(value as readonly JsonValue[])].map(rawText).sort() : value
@@ -193,9 +213,9 @@ const side = (value: JsonValue | null | undefined): Side =>
   value === null || value === undefined ? null : { value }
 
 export function compareCells(
-  { access }: RecordWriter,
+  { access, models }: RecordWriter,
   row: FileRow,
-  { model, standing, mayReplace, byNumber, left, open, askerOf }: RowNow,
+  { model, standing, mayReplace, byNumber, left, open, askerOf, cleared }: RowNow,
 ): CellsCompared {
   const { data, view, targets } = standing
   const cells: Omit<ChangedCell, 'changedSince'>[] = []
@@ -328,7 +348,73 @@ export function compareCells(
       ...(drops.length === 0 ? {} : { drops }),
     })
   }
-  const all = { cells, locked, kept, texts, wrong, isShut, stands: [], waits: [], withdraws: [] }
+  const notCleared: { path: string; why: NotClearedWhy }[] = []
+  const emptied: (Omit<ClearedCell, 'changedSince'> & { readonly mayWrite: boolean })[] = []
+  for (const path of cleared?.paths ?? []) {
+    const found = ownField(model, path)
+    // what the person is not shown is not spoken of
+    if (found === null || !seesPath(access, model.id, found.field.path)) continue
+    const { field, index, item } = found
+    if (!view.shows(field.path)) continue
+    const place =
+      field.type === 'link'
+        ? linkedAt(standing, item === null ? field.path : path, field, index)
+        : { value: storedAt(model, data, path, found) ?? null, isHidden: false }
+    const text = textsNow[path]
+    const now: Side =
+      place.value !== null ? { value: place.value } : text === undefined ? null : { text }
+    if (now === null && !place.isHidden) continue
+    const why =
+      cleared === undefined ? null : whyNotCleared(access, model, standing, path, cleared.clock)
+    if (why !== null) {
+      notCleared.push({ path, why })
+      continue
+    }
+    const rights =
+      targets.update === null
+        ? null
+        : checkUpdate(access, model.id, targets.update, { [field.path]: null }, { loads: true })
+    if (rights === null || (!rights.ok && rights.code === 'forbidden')) isShut = true
+    const mayWrite =
+      readField(field).type !== 'closed' &&
+      rights?.ok === true &&
+      (place.value === null || mayReplace(access, model.id, field.path))
+    if (field.type !== 'link' && place.value !== null)
+      given.push({
+        ...{ path: field.path, place: path, stands: place.value, value: null },
+        ...{ now, next: null, isCleared: true },
+      })
+    const isOfRule =
+      readField(field).type === 'number' &&
+      models.fills
+        .get(model.id)
+        ?.some(({ pairs }) =>
+          pairs.some(({ parts }) => parts.some(({ place }) => isPlace(place, path))),
+        ) === true
+    emptied.push({ path, now, approval: null, mayWrite, ...(isOfRule && { isOfRule }) })
+  }
+  /** Of what was deleted: what is written, what waits for a yes, and what the person may not do. */
+  const settleCleared = (
+    asked: ReadonlySet<string>,
+    waiting: ReadonlySet<string>,
+    waitedAt: (path: string) => { waited?: Waited },
+  ): Pick<CellsCompared, 'clears' | 'notCleared'> => ({
+    clears: emptied.flatMap(({ mayWrite, ...one }) => {
+      if (waiting.has(one.path) || (!mayWrite && !asked.has(one.path))) return []
+      const approval = asked.has(one.path) ? ('replace' as const) : null
+      return [{ ...one, approval, ...waitedAt(one.path) }]
+    }),
+    notCleared: [
+      ...notCleared,
+      ...emptied.flatMap(({ path, mayWrite }) =>
+        mayWrite || asked.has(path) ? [] : [{ path, why: 'no_right' as const }],
+      ),
+    ],
+  })
+  const all = {
+    ...settleCleared(new Set(), new Set(), () => ({})),
+    ...{ cells, locked, kept, texts, wrong, isShut, stands: [], waits: [], withdraws: [] },
+  }
   if (open === null || targets.update === null) return all
   const values = { type: model.id, target: targets.update, values: given, loads: true, open }
   const { fates, back, leavesText } = fatesOf(access, values)
@@ -361,11 +447,22 @@ export function compareCells(
     })
     .sort((a, b) => (a.path < b.path ? -1 : 1))
   const order = [...row.cells.keys()]
+  const wasCleared = new Set(emptied.map(({ path }) => path))
+  const settled = settleCleared(
+    new Set(asks.flatMap(({ path }) => (wasCleared.has(path) ? [path] : []))),
+    new Set(asks.flatMap(({ path, waits }) => (waits ? [path] : []))),
+    (path) => {
+      const waits = open.get(path)
+      return waits === undefined || waits.value === null
+        ? {}
+        : { waited: { asked: side(waits.value), by: askerOf(waits) } }
+    },
+  )
   return {
-    ...all,
+    ...{ ...all, ...settled },
     cells: [
       ...cells.filter(({ path }) => !taken.has(path)),
-      ...asks.flatMap(({ waits, ...cell }) => (waits ? [] : [cell])),
+      ...asks.flatMap(({ waits, ...cell }) => (waits || wasCleared.has(cell.path) ? [] : [cell])),
     ]
       .map((cell) => ({ ...cell, ...waitedAt(cell) }))
       .sort((a, b) => order.indexOf(a.path) - order.indexOf(b.path)),

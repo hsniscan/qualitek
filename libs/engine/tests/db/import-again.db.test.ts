@@ -232,16 +232,17 @@ describe('a copied row that was opened', () => {
     const id = copy()
     await uploaded(desk, SOURCE, [open(id, { size: 5 })])
     const cells = { joint_no: val('W08'), size: val(5) }
-    expect(await again(cells)).toMatchObject({ is: 'same', id, fromFile: { stays: [] } })
+    expect(await again(cells)).toMatchObject({ is: 'same', id, fromFile: true })
     // a cell nobody touched since the file was taken out counts here too
     expect(cellsOf(await again({ joint_no: val('W08') }))).toEqual({ size: [5, 4, 'sure'] })
     await by({ kind: 'blue' }, id)
     expect(cellsOf(await again({ ...cells, size: val(6) }))).toEqual({
       ...{ kind: ['blue', 'red', 'changed'], size: [5, 6, 'sure'] },
     })
-    // what it says nothing of any more stays, and is told
+    // what the file has filled and says nothing of any more is deleted only when the person says so
     expect(await again({ ...cells, size: undefined })).toMatchObject({
-      ...{ id, fromFile: { stays: ['size'] } },
+      ...{ id, is: 'differs', fromFile: true },
+      clears: [{ path: 'size', now: { value: 5 }, changedSince: false }],
     })
   })
   it('is asked about as ever when somebody else has opened the holder, or the upload is undone', async () => {

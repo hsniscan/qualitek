@@ -24,6 +24,7 @@ const own = z.strictObject({
   mark: z.string().max(MARK_MAX),
   touched: z.array(name).max(values),
   again: z.array(name).max(values).optional(),
+  clears: z.array(name).max(values).optional(),
   empty: z.array(name).max(values).optional(),
   answer: z
     .discriminatedUnion('do', [
@@ -61,6 +62,14 @@ const compareSchema: z.ZodType<CompareRequest> = z
   .refine(({ rows }) => rows.reduce((n, { cells }) => n + sizeOf(cells), 0) <= values, {
     path: ['rows'],
   })
+  // what was deleted was touched, and says nothing else
+  .refine(
+    ({ rows }) =>
+      rows.every(({ cells, own: { clears = [], touched = [] } = {} }) =>
+        clears.every((path) => touched.includes(path) && !Object.hasOwn(cells, path)),
+      ),
+    { path: ['rows'] },
+  )
 
 export function validateCompare(body: Record<string, unknown>): Validated<CompareRequest> {
   const parsed = compareSchema.safeParse(body, { reportInput: false })

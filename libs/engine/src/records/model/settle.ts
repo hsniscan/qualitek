@@ -108,6 +108,8 @@ export interface GivenValue {
   readonly stands: JsonValue | null
   /** Null: the place is to be emptied. */
   readonly value: JsonValue | null
+  /** Of an upload: the person deleted it in the file. Without it an empty one says nothing (decision 0035 §6). */
+  readonly isCleared?: true
 }
 
 export class OpenWrite {

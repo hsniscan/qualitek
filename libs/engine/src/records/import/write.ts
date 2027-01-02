@@ -18,7 +18,11 @@ import type { RowRefused } from '../write/refused.ts'
 import type { RequestRow } from '../write/settled-row.ts'
 import { clockIn } from '../write/write-records.ts'
 import { writeRows } from '../write/write-rows.ts'
+import { readStanding } from '../write/standing.ts'
 import type { RecordWriter } from '../write/writer.ts'
+import { isObject } from '@qualitek/definition/json'
+import type { Clock } from '../model/clock.ts'
+import { whyNotCleared, withCleared } from './clears.ts'
 import type { AskedOfRun, ChunkRequest, ChunkResponse, ImportRow, RefusedRow } from './contract.ts'
 import { entryOf, mayOpenType, numbersBrought, typesToOpen } from './entry.ts'
 import { askedOfRun, moveRun, takeRun, wholeView } from './run.ts'
@@ -59,12 +63,15 @@ type StoredReply = Reply & { readonly texts: number; readonly asked?: AskedOfRun
 
 const valuesOf = (row: ImportRow): unknown => (row.op === 'create' ? row.values : row.changes)
 
+const clearsOf = (row: ImportRow): readonly string[] =>
+  row.op === 'update' ? (row.clears ?? []) : []
+
 function isTooLarge(rows: readonly ImportRow[]): boolean {
   const { records, values } = IMPORT_LIMITS.chunk
   if (rows.length > records) return true
   // one that cannot be counted says so itself, and counts here as the most there may be of it
   const size = (row: ImportRow): number =>
-    (sizeOf(valuesOf(row)) ?? values) + Object.keys(row.texts ?? {}).length
+    (sizeOf(valuesOf(row)) ?? values) + Object.keys(row.texts ?? {}).length + clearsOf(row).length
   return rows.reduce((sum, row) => sum + size(row), 0) > values
 }
 
@@ -94,7 +101,53 @@ function requestOf(
   const every = { id, type, texts, loads: true, proposes }
   return row.op === 'create'
     ? { op: 'create', ...every, values: row.values, gives }
-    : { op: 'update', ...every, version: row.version, changes: row.changes }
+    : {
+        ...{ op: 'update', ...every, version: row.version, changes: row.changes },
+        clears: row.clears ?? [],
+      }
+}
+
+/**
+ * The rows with what was deleted in their file as changes (decision 0035 §6), and those that ask for what is not done:
+ * of a file that is like any other, at a place that is not emptied, or beside another value for the same place. Whether
+ * the record is as it was compared the writer asks, under its lock.
+ */
+async function emptied(
+  tx: ScopedDb,
+  writer: RecordWriter,
+  run: StoredRun,
+  rows: readonly ImportRow[],
+  clock: Clock,
+): Promise<{ readonly rows: readonly ImportRow[]; readonly refused: readonly RefusedRow[] }> {
+  const ids = rows.filter((row) => clearsOf(row).length > 0).map(({ id }) => id)
+  if (ids.length === 0) return { rows, refused: [] }
+  const model = writer.models.types.get(run.type)
+  const standing = await readStanding(tx, writer, {
+    ...{ ids: new Map([[run.type, ids]]), links: ids, rows: [] },
+  })
+  const refused: RefusedRow[] = []
+  const good = rows.flatMap((row): readonly ImportRow[] => {
+    const clears = clearsOf(row)
+    if (row.op !== 'update' || clears.length === 0) return [row]
+    const no = (paths: readonly string[]): readonly ImportRow[] => {
+      const fields = paths.map((path) => ({ path, code: 'field_read_only' as const }))
+      refused.push({ id: row.id, row: row.row, code: 'validation_failed', fields })
+      return []
+    }
+    if (run.fileSource === null || model === undefined) return no(clears)
+    const now = standing.get(row.id)
+    // it is the writer that says so
+    if (now === undefined || now.inBin) return [{ ...row, clears: [] }]
+    const wrong = clears.filter(
+      (path) => whyNotCleared(writer.access, model, now, path, clock) !== null,
+    )
+    if (wrong.length > 0) return no(wrong)
+    const isNamed = clears.some((path) => Object.hasOwn(row.texts ?? {}, path))
+    const changes =
+      isObject(row.changes) && !isNamed ? withCleared(model, row.changes, clears) : null
+    return changes === null ? no(clears) : [{ ...row, changes }]
+  })
+  return { rows: good, refused }
 }
 
 /** Null: nothing was asked for or taken back in any part. */
@@ -189,18 +242,22 @@ export async function writeChunk(
     type: run.type,
     fields: model === undefined ? NONE : numbersBrought(model, entry),
   }
-  const early = rows.flatMap((row) => refusedHere(row, { run, opens }) ?? [])
-  const isEarly = new Set(early.map(({ id }) => id))
+  const notHere = rows.flatMap((row) => refusedHere(row, { run, opens }) ?? [])
   const lineOf = new Map(rows.map(({ id, row }) => [id, row]))
 
   // before the records are locked: undoing begins with the operation as well
   const resumed =
     run.operationId === null ? null : await resumeOperation(tx, writer, run.operationId)
   if (resumed?.ok === false) return { outcome: resumed.code }
+  const isNotHere = new Set(notHere.map(({ id }) => id))
+  const cleared = await emptied(
+    ...([tx, writer, run, rows.filter(({ id }) => !isNotHere.has(id)), clock] as const),
+  )
+  const early = [...notHere, ...cleared.refused]
   const prepared = await prepareRows(
     tx,
     writer,
-    rows.filter(({ id }) => !isEarly.has(id)).map((row) => requestOf(row, { brought, proposes })),
+    cleared.rows.map((row) => requestOf(row, { brought, proposes })),
     clock,
   )
   const { ids, unchanged } = prepared
