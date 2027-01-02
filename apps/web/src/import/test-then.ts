@@ -330,6 +330,7 @@ export async function twoSession(
   const session = createImportSession({
     ...{ client: server.client, setup: TWICE, projectId: 'p', person: 'me' },
     resolve: () => Promise.reject(new Error('not asked here')),
+    openMarks: () => Promise.reject(new Error('not asked here')),
     options: () => Promise.reject(new Error('not asked here')),
     connect: () => workHere(bookOf(rows)),
     wait: () => Promise.resolve(),

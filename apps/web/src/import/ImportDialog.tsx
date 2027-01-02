@@ -39,7 +39,10 @@ import type { RemoteWork } from './work-port.ts'
 export interface ImportDialogProps {
   readonly t: Translate
   readonly locale: Locale
-  readonly records: Pick<RecordsClient, 'imports' | 'options' | 'recordCount' | 'resolve'>
+  readonly records: Pick<
+    RecordsClient,
+    'exportOpen' | 'imports' | 'options' | 'recordCount' | 'resolve'
+  >
   readonly projectId: string
   readonly person: string
   /** As the table was when the window was opened: it stays so. */
@@ -139,7 +142,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   const [session] = useState(() =>
     createImportSession({
       ...{ client: records.imports, resolve: records.resolve, projectId, person, setup, resume },
-      options: records.options,
+      ...{ options: records.options, openMarks: records.exportOpen },
       ...(connect === undefined ? {} : { connect }),
     }),
   )

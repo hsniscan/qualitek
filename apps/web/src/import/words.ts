@@ -27,7 +27,7 @@ export const fileText = (text: string, locale: Locale): string =>
   text.replace(/^\d{4}-\d\d-\d\d(?=$| \d\d:)/u, (day) => dayText(day, locale))
 
 const REASONS: Readonly<
-  Record<RefusalCode | 'other_file' | 'undo_refused', MessageKey> &
+  Record<RefusalCode | 'other_file' | 'other_table' | 'undo_refused', MessageKey> &
     Partial<Record<ErrorCode, MessageKey>>
 > = {
   not_xlsx: 'import_why_not_xlsx',
@@ -46,6 +46,7 @@ const REASONS: Readonly<
   file_unavailable: 'import_why_unavailable',
   reader_failed: 'import_why_reader_failed',
   other_file: 'import_why_other_file',
+  other_table: 'import_why_other_table',
   undo_refused: 'import_why_undo_refused',
   id_taken: 'import_why_id_taken',
   chunk_taken: 'import_why_compared_again',
@@ -77,6 +78,10 @@ const CELLS: Readonly<Record<PasteCode | Exclude<LeftCode, CellRuleCode>, Messag
   unfit: 'import_cell_unfit',
   hour_dropped: 'import_cell_hour_dropped',
   stands: 'import_cell_stands',
+  taken_out: 'import_cell_taken_out',
+  not_loaded: 'import_cell_not_loaded',
+  cut: 'import_cell_cut',
+  emptied: 'import_cell_emptied',
   asks_later: 'import_cell_asks_later',
   too_narrow: 'import_cell_too_narrow',
   exponent: 'import_cell_exponent',
@@ -103,7 +108,7 @@ export function leftText(code: LeftCode, rule: CellRule | undefined, { t, locale
 
 const ROW_CODES: ReadonlySet<string> = new Set(IMPORT_ROW_CODES)
 const rowText = (code: Refused['code'], t: Words['t']): string =>
-  t(`import_row_${code satisfies (typeof IMPORT_ROW_CODES)[number] | OwnRefusal['code']}`)
+  t(`import_row_${code satisfies (typeof IMPORT_ROW_CODES)[number] | OwnRefusal['code'] | 'moved'}`)
 
 /** Why nothing of a row is written: each cell that is wrong, by its name, with what is wrong with it. */
 export function refusedText(

@@ -3,7 +3,10 @@ import type { CompareAnswer } from '../api/imports-schema.ts'
 // The groups of a comparison and what is ticked in them before the person says anything (decision 0034 §3, §4).
 
 export type Answer<Is extends CompareAnswer['is']> = Extract<CompareAnswer, { readonly is: Is }>
-export type ChangedCell = Answer<'differs'>['cells'][number]
+export type ChangedCell = Answer<'differs'>['cells'][number] & {
+  /** Of a file taken out of this table: whether it was touched is not known (own-work.ts). */
+  readonly isTouchUnknown?: true
+}
 
 /** A row the server is not asked about. */
 export interface OwnRefusal {
@@ -22,7 +25,8 @@ export interface OwnRefusal {
     | 'owner_empty'
   readonly paths: readonly string[]
 }
-export type RowAnswer = CompareAnswer | OwnRefusal
+/** `isCopy`: its mark stands in several rows of the file. */
+export type RowAnswer = (CompareAnswer & { readonly isCopy?: true }) | OwnRefusal
 
 export const GROUPS = [
   'new',
@@ -35,6 +39,14 @@ export const GROUPS = [
   'similar',
   /** Its number is in the bin. */
   'binned',
+  /** Of a file taken out of this table (decision 0035 §5): it has another number than its record. */
+  'renumbered',
+  /** As `renumbered`, and another row is of the same record. */
+  'copied',
+  /** As `renumbered`, and the number is that of another record. */
+  'taken',
+  /** The record it was made from is gone, or closed to the person. */
+  'lost',
   'same',
   /** Every cell as in a row above it: written once. */
   'repeated',
@@ -117,18 +129,21 @@ const isElsewhere = (
 
 /** `owner`: the path that says whose a record is. */
 export function groupOf(answer: RowAnswer, owner: string | undefined): Group {
+  const isLost = answer.is !== 'own' && answer.lost === true
   switch (answer.is) {
     case 'own':
       return answer.code === 'repeated' ? 'repeated' : 'refused'
     case 'new':
-      return answer.similar.length > 0 ? 'similar' : 'new'
+      if (answer.similar.length > 0) return 'similar'
+      return isLost ? 'lost' : 'new'
     case 'differs':
       if (tickable(answer).length === 0) return 'same'
       if (isElsewhere(answer, owner)) return 'elsewhere'
+      if (isLost) return 'lost'
       return answer.formerKey === null ? 'differs' : 'former'
-    // only a row with `own` is answered so, and none is sent yet (6-6c2)
     case 'moved':
-      return 'refused'
+      if (answer.holders.length > 0) return 'taken'
+      return answer.isCopy === true ? 'copied' : 'renumbered'
     default:
       return answer.is
   }
@@ -141,8 +156,17 @@ export function groupOf(answer: RowAnswer, owner: string | undefined): Group {
 export const isAlone = ({ changedSince, drops }: ChangedCell): boolean =>
   changedSince || drops !== undefined
 
-export const canBeTicked = (group: Group): boolean =>
-  group !== 'same' && group !== 'repeated' && group !== 'refused'
+/** The person says what these rows are, and ticks nothing. */
+export type MovedGroup = 'renumbered' | 'copied' | 'taken'
+const NEVER: ReadonlySet<Group> = new Set([
+  'same',
+  'repeated',
+  'refused',
+  'renumbered',
+  'copied',
+  'taken',
+] as const)
+export const canBeTicked = (group: Group): boolean => !NEVER.has(group)
 
 export const isTickedAtFirst = (group: Group, cell?: ChangedCell): boolean =>
   (group === 'new' || group === 'differs') && (cell === undefined || !isAlone(cell))

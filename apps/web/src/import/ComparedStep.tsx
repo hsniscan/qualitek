@@ -1,3 +1,4 @@
+import { LostRows, MovedRows, OwnSummary } from './OwnPart.tsx'
 import { Fragment, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react'
 import type { ManyAsked, RequiredAsked } from './sheet-work.ts'
 import type { Group, WaitedBy } from './groups.ts'
@@ -49,6 +50,8 @@ type ListActions = Pick<
   | 'redCells'
   | 'told'
 > &
+  // Only of the records of the table: a mark is of one of them.
+  Partial<Pick<ImportSession, 'sayMoved' | 'sayMixed'>> &
   Partial<Pick<SecondActions, 'waitingRows'>>
 
 export interface ListProps {
@@ -131,6 +134,9 @@ function SaidOfAll(props: AskingProps & WithSecond): ReactElement {
   const n = (count: number): string => countText(count, locale)
   return (
     <>
+      {compared.own === null ? null : (
+        <OwnSummary {...{ t, locale, session, nameOf, own: compared.own }} />
+      )}
       {compared.openings.length === 0 ? null : (
         <p>
           {t('import_opens_first', {
@@ -190,6 +196,11 @@ export function CompareGroups(
   const sum = (all: typeof changes, what: 'count' | 'empty' | 'ticked'): number =>
     all.reduce((total, one) => total + one[what], 0)
   const [differs, former, elsewhere] = [of('differs'), of('former'), of('elsewhere')]
+  const sinceTitle = compared.own === null ? 'import_since' : 'import_own_since'
+  const mixed = (compared.own?.mixed ?? []).reduce(
+    (sum, { count, isRight }) => sum + (isRight ? 0 : count),
+    0,
+  )
   const [cells, empty] = [sum(differs, 'count'), sum(differs, 'empty')]
   const hasAsked =
     changes.some(({ group }) => group === 'approval') ||
@@ -299,15 +310,26 @@ export function CompareGroups(
           />
         </Part>
       )}
-      {since === 0 ? null : (
-        <Part title={t('import_since', { n: n(since) })}>
-          <p className="paste-help">{t('import_since_help')}</p>
+      <MovedRows {...props} group="renumbered" />
+      <MovedRows {...props} group="copied" />
+      <MovedRows {...props} group="taken" />
+      <LostRows {...props} />
+      {mixed === 0 ? null : (
+        <Part title={t('import_mixed_cells', { n: n(mixed) })}>
           <LineTable
             {...props}
-            part="since"
-            count={since}
-            label={t('import_since', { n: n(since) })}
+            part="mixed"
+            count={mixed}
+            label={t('import_mixed_cells', { n: n(mixed) })}
           />
+        </Part>
+      )}
+      {since === 0 ? null : (
+        <Part title={t(sinceTitle, { n: n(since) })}>
+          <p className="paste-help">
+            {t(compared.own === null ? 'import_since_help' : 'import_own_since_help')}
+          </p>
+          <LineTable {...props} part="since" count={since} label={t(sinceTitle, { n: n(since) })} />
         </Part>
       )}
       {drops === 0 ? null : (

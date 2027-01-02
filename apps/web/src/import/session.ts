@@ -22,6 +22,7 @@ import type {
   LinePart,
   LineView,
   MappingView,
+  MovedPart,
   QuestionsView,
   RowView,
   TickedPart,
@@ -32,6 +33,7 @@ import type {
 } from './sheet-work.ts'
 import type { SplitSaid } from './split-work.ts'
 import type { AlreadyPart, AlreadySaid } from './already-work.ts'
+import type { MovedSaid } from './own-work.ts'
 import type { RecordsClient } from '../api/records-client.ts'
 import type { FixAnswer } from './fix/contract.ts'
 import type { FixesView, FixRowView } from './fix/fix-work.ts'
@@ -75,6 +77,8 @@ export type Reason =
   | RefusalCode
   /** The file is not the one the upload was begun with. */
   | 'other_file'
+  /** This program made it for another table. */
+  | 'other_table'
   | 'paused'
   /** A record in it is closed to the person: none of it was undone. */
   | 'undo_refused'
@@ -118,6 +122,8 @@ export interface SessionOptions {
   readonly client: ImportsClient
   /** Which record a text of the file names. */
   readonly resolve: RecordsClient['resolve']
+  /** What the marks of a file say that was taken out of the table. */
+  readonly openMarks: RecordsClient['exportOpen']
   /** Of which companies everybody sees what is theirs. */
   readonly options: RecordsClient['options']
   readonly projectId: string
@@ -211,6 +217,9 @@ export interface ImportSession {
   alreadyRows(part: AlreadyPart, from: number, count: number): Promise<readonly AlreadyRowView[]>
   /** Whether new rows are put on records that only have the number of a stand-in (`bound`). */
   sayBound(isYes: boolean): Promise<void>
+  /** Of a file that came back: what rows with another number are, and whether a column is right (own-work.ts). */
+  sayMoved(part: MovedPart, said: MovedSaid): Promise<void>
+  sayMixed(path: string, isRight: boolean): Promise<void>
   /** Windows of the lists: only what is drawn is asked for. */
   list(group: Group, from: number, count: number): Promise<readonly RowView[]>
   lines(part: LinePart, from: number, count: number): Promise<readonly LineView[]>
@@ -241,6 +250,7 @@ export interface ImportSession {
 export function createImportSession({
   client,
   resolve,
+  openMarks,
   options,
   projectId,
   person,
@@ -398,9 +408,36 @@ export function createImportSession({
       if (state.phase === 'reading') set({ progress: { done, total: null } })
     })
     if (read.isTooLong) throw new ReadRefusal('too_many_rows')
+    if (read.madeFor === 'table') {
+      held().close()
+      set({ phase: 'refused', reason: 'other_table', progress: null })
+      return
+    }
+    if (!(await openMarked(read.dataRows))) return
     const mapping = await held().recognise(await saved)
     if (savedSecond !== undefined) await held().recogniseSecond(await savedSecond)
     await mapped(mapping)
+  }
+  /** Which rows of a file that was taken out of the table were touched. False: it is not known, and why is said. */
+  const openMarked = async (total: number): Promise<boolean> => {
+    for (;;) {
+      const next = await held().nextMarks()
+      if (next === null) return true
+      const { signal } = stop
+      const answer = await repeated(
+        () => openMarks(projectId, setup.table.recordType, next, signal),
+        wait,
+        signal,
+      )
+      if (signal.aborted || !answer.ok) {
+        held().close()
+        const reason = signal.aborted || answer.ok ? null : answer.error.code
+        set({ phase: reason === null ? 'choose' : 'refused', reason, progress: null })
+        return false
+      }
+      const done = await held().marksTold(answer.data)
+      set({ progress: { done, total } })
+    }
   }
   /** Nothing of the columns is asked where the file is known: then the next page is the next that asks something. */
   const mapped = async (mapping: MappingView): Promise<void> => {
@@ -411,7 +448,10 @@ export function createImportSession({
     const known = state.then?.mapping
     const isSecondNew =
       known != null && known.status !== 'none' && known.columns.some((one) => one.isNew)
-    const goesOn = mapping.known?.goesOn === true && !isSecondOpen() && !isSecondNew
+    // That it is from another project is said before anything is read from it.
+    const isFromElsewhere = mapping.madeFor !== null
+    const goesOn =
+      !isFromElsewhere && mapping.known?.goesOn === true && !isSecondOpen() && !isSecondNew
     if (goesOn) {
       set({ mapping, questions: null, compared: null, reason: null })
       if (!(await fixesFirst())) return
@@ -1292,6 +1332,15 @@ export function createImportSession({
     sayBound: (isYes: boolean) =>
       actNext(['compared'], async () => {
         await lookAtSecond(await held().sayBound(isYes))
+      }),
+    sayMoved: (part: MovedPart, said: MovedSaid) =>
+      actNext(['compared'], async () => {
+        const { rows } = await held().sayMoved(part, said)
+        if (rows > 0) await compareRest(rows, true)
+      }),
+    sayMixed: (path: string, isRight: boolean) =>
+      actNext(['compared'], async () => {
+        await lookAtSecond(await held().sayMixed(path, isRight))
       }),
     list: (group: Group, from: number, count: number) => held().list(group, from, count),
     lines: (part: LinePart, from: number, count: number) => held().lines(part, from, count),
