@@ -49,9 +49,9 @@ describe('an upload with second records is undone', () => {
     expect(session.state().undo?.skipped).toHaveLength(2)
   })
 
-  it('not at all with a no to one of them', async () => {
+  it.each(['permit', 'tree'])('not at all with a no to a %s', async (closed) => {
     const server = twoServer({
-      trouble: (what, type) => (what === 'check' && type === 'tree' ? 'forbidden' : null),
+      trouble: (what, type) => (what === 'check' && type === closed ? 'forbidden' : null),
     })
     const session = await twoSession(server, FILE)
     await session.write()
@@ -79,6 +79,35 @@ describe('an upload with second records is undone', () => {
     await session.undo()
     expect([session.state().phase, server.all.size]).toEqual(['undone', 0])
     expect(server.undone).toEqual(['permit', 'tree'])
+  })
+
+  it('goes on with the other one when the first was undone meanwhile, or its last answer was lost', async () => {
+    const server = twoServer()
+    const session = await twoSession(server, FILE)
+    await session.write()
+    const run = session.state().then?.run
+    if (run == null) throw new Error('no second upload')
+    await server.client.undoPart('p', run.id, { person: 'me', part: run.lastPart ?? 0 })
+    expect(typesIn(server)).toEqual(['tree', 'tree'])
+    await session.askUndo()
+    expect(session.state()).toMatchObject({
+      ...{ phase: 'done', reason: null, undo: { changedSince: 0 } },
+      then: { run: { status: 'undone' } },
+    })
+    await session.undo()
+    expect([session.state().phase, server.all.size]).toEqual(['undone', 0])
+  })
+
+  it('is undone when both were meanwhile: nothing is left to ask about', async () => {
+    const server = twoServer()
+    const session = await twoSession(server, FILE)
+    await session.write()
+    const { run, then } = session.state()
+    for (const one of [then?.run, run])
+      if (one != null)
+        await server.client.undoPart('p', one.id, { person: 'me', part: one.lastPart ?? 0 })
+    await session.askUndo()
+    expect(session.state()).toMatchObject({ phase: 'undone', reason: null })
   })
 
   it('half written as well', async () => {

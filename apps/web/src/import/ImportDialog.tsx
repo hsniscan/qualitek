@@ -321,7 +321,8 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   )
   const askUndo = (): void => {
     void session.askUndo().then(() => {
-      if (session.state().undo !== null) setIsUndoAsked(true)
+      const { undo: asked, phase: at } = session.state()
+      if (asked !== null && at !== 'undone') setIsUndoAsked(true)
     })
   }
 
@@ -436,9 +437,12 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
               void session.leave()
             })}
             {secondary('import_undo', askUndo)}
-            {primary(t('import_resume'), () => {
-              void session.resume()
-            })}
+            {/* Of one that is half undone nothing more is written. */}
+            {[run, then?.run].some((one) => one?.status === 'undoing')
+              ? null
+              : primary(t('import_resume'), () => {
+                  void session.resume()
+                })}
           </>
         )
       case 'stopped':
