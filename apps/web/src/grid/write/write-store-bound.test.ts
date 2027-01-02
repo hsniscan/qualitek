@@ -32,6 +32,14 @@ it('undoes nothing, however often it is pressed, and says where it is undone', a
   expect(stored(all.server, 'r1', 'day')).toBe('D1')
 })
 
+it('says of values that were accepted that it was that', async () => {
+  const all = await held({ day: 'D0' })
+  await saved(all, 'r1', 'day', 'D1')
+  all.store.bound(LINKED, true, 'accepted')
+  undo(all)
+  expect([all.undos, codeOf(all)]).toEqual([[], 'accepted'])
+})
+
 it('undoes first what was typed since', async () => {
   const all = await linked()
   await saved(all, 'r2', 'day', 'D2')

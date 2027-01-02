@@ -23,6 +23,8 @@ import { useRowPageKeeper, type RowPageKeeper } from '../grid/use-row-page.tsx'
 import type { TypedEarly } from '../grid/writing.ts'
 import type { Locale, Translate } from '../messages.ts'
 import type { CardAt } from '../routing/routing.ts'
+import { OwnButton, ProposalStrip } from '../proposals/ProposalStrip.tsx'
+import { useProposalCounts } from '../proposals/use-proposal-counts.ts'
 import { StandingStrip } from '../standing/StandingStrip.tsx'
 import { useStanding, useWrittenByRules } from '../standing/use-standing.ts'
 import { LeftPanel } from '../texts/LeftPanel.tsx'
@@ -240,6 +242,8 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
     },
   })
   const written = useWrittenByRules(desk, projectId)
+  const { proposals } = windows
+  const waits = useProposalCounts(reader.proposals, added + outdated + proposals.decided)
   const { left, hasFailed, readAgain } = useLeftovers(
     reader.leftovers,
     added + outdated + written,
@@ -284,6 +288,11 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
       {rowActs.note}
       {bin.note}
       {windows.importing.note}
+      {proposals.hasFailed ? (
+        <p role="alert" className="table-note">
+          {t('proposals_failed')}
+        </p>
+      ) : null}
       <WaitsNote {...{ t, locale, view }} canAdd={adding !== null} />
       {isLost ? (
         <p role="status" className="table-note">
@@ -302,6 +311,13 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
           <>
             {bin.button}
             {windows.importing.button}
+            <OwnButton
+              {...{ t, locale }}
+              counts={waits}
+              onOpen={() => {
+                proposals.open('own')
+              }}
+            />
           </>
         }
         {...{ ...kept, wasInRef, looseRef, pageKeeper, newRow }}
@@ -313,6 +329,13 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
             {run === null ? null : (
               <StandingStrip {...{ t, locale, run }} appliesTo={view.appliesTo ?? NO_TYPES} />
             )}
+            <ProposalStrip
+              {...{ t, locale, view }}
+              counts={waits}
+              onOpen={() => {
+                proposals.open('decide')
+              }}
+            />
             <LeftStrip
               {...{ t, locale, view }}
               sum={sumOf(left)}

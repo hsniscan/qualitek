@@ -1,5 +1,6 @@
 import type { ApiResult, ErrorCode } from '../api/contract.ts'
 import type { ListedRecord, OptionsAsked, RecordsClient } from '../api/records-client.ts'
+import type { ProposalCounts } from '../api/proposals-schema.ts'
 import type { TableView } from '../api/views-client.ts'
 import { filterOf, type SortChoice, type TableQuery } from '../grid/filters/query.ts'
 import type { AskOptions } from '../grid/filters/types.ts'
@@ -73,6 +74,8 @@ export interface TableReader {
   readonly deleted: AskDeleted
   /** What an upload left behind; null: it could not be read. The rows say it when the rights are others now. */
   readonly leftovers: (turn: LeftTurn) => Promise<Leftovers | null>
+  /** How much waits for a yes here; null: it could not be read, or nobody is told who changes nothing here. */
+  readonly proposals: (signal: AbortSignal) => Promise<ProposalCounts | null>
 }
 
 const NOTHING_LEFT: Leftovers = { groups: [], more: false, doubtful: 0 }
@@ -224,10 +227,32 @@ export function tableReader(options: TableReaderOptions): TableReader {
       await untilLater()
     } while (!lists.isQuiet() || !others.isQuiet())
   }
+  const extras = createLane(1)
   /**
    * After everything the table asks for itself, one after the other, and in the place of a list: the place of the others
-   * is that of a cell somebody has opened, and a third place there is not. What the view says cannot be is not asked.
+   * is that of a cell somebody has opened, and a third place there is not.
    */
+  const last = async <T extends { readonly stamp: string }>(
+    ask: () => Promise<ApiResult<T>>,
+    isWanted: () => boolean,
+  ): Promise<T | null> => {
+    const inTurn = (): Promise<ApiResult<T> | null> =>
+      extras.run(
+        async () => {
+          await untilQuiet()
+          return lists.run(ask, { isWanted })
+        },
+        { isWanted },
+      )
+    const answer = await askPatiently(inTurn, isWanted)
+    return answer?.ok === true && answer.data.stamp === stamp ? answer.data : null
+  }
+  const proposals = async (signal: AbortSignal): Promise<ProposalCounts | null> => {
+    if (!canCorrect(view)) return null
+    const isWanted = (): boolean => isOpen() && !signal.aborted
+    return last(() => records.proposals.count(projectId, recordType, signal), isWanted)
+  }
+  /** What the view says cannot be is not asked. */
   const leftovers = async ({ signal, isAnew }: LeftTurn): Promise<Leftovers | null> => {
     const [hasTexts, hasDoubts] = [view.texts === true, view.doubts !== undefined]
     if ((!hasTexts && !hasDoubts) || !canCorrect(view)) return NOTHING_LEFT
@@ -235,23 +260,13 @@ export function tableReader(options: TableReaderOptions): TableReader {
     const known = isAnew ? null : left.of(about)
     if (known !== null) return known
     const isWanted = (): boolean => isOpen() && !signal.aborted
-    const last = async <T extends { readonly stamp: string }>(
-      ask: () => Promise<ApiResult<T>>,
-    ): Promise<T | null> => {
-      const inTurn = async (): Promise<ApiResult<T> | null> => {
-        await untilQuiet()
-        return lists.run(ask, { isWanted })
-      }
-      const answer = await askPatiently(inTurn, isWanted)
-      return answer?.ok === true && answer.data.stamp === stamp ? answer.data : null
-    }
     const found = hasTexts
-      ? await last(() => records.texts(projectId, recordType, signal))
+      ? await last(() => records.texts(projectId, recordType, signal), isWanted)
       : { groups: [], more: false }
     if (found === null || !isWanted()) return null
     const asked = { view: id, filter: { has_doubt: true } }
     const counted = hasDoubts
-      ? await last(() => records.recordCount(projectId, recordType, asked, signal))
+      ? await last(() => records.recordCount(projectId, recordType, asked, signal), isWanted)
       : { count: 0 }
     // of a table that is only looked through for doubts nothing is known then
     if (counted === null && !hasTexts) return null
@@ -260,5 +275,5 @@ export function tableReader(options: TableReaderOptions): TableReader {
     if (counted !== null) left.keep(about, now)
     return now
   }
-  return { leftovers, source, options: optionsOf, cellOptions: optionsOf, deleted }
+  return { leftovers, proposals, source, options: optionsOf, cellOptions: optionsOf, deleted }
 }

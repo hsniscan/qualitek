@@ -20,6 +20,8 @@ import {
   type Bound,
 } from './bind-schema.ts'
 import { labelSchema } from './install-client.ts'
+import { createProposalsClient, type ProposalsClient } from './proposals-client.ts'
+import { whoSchema } from './proposals-schema.ts'
 import { described, fieldOption } from './option-schemas.ts'
 import { recordFieldErrorSchema } from './record-refusals.ts'
 import {
@@ -294,11 +296,6 @@ export type WroteRecords =
 // The history (decision 0019, section 8). What this person is not told of is not in it, and nothing says that something
 // was left out.
 
-/** A person or a party, or that it was somebody of another company. */
-const whoSchema = z.union([
-  z.object({ id: z.string(), name: z.string() }),
-  z.object({ other: z.literal(true) }),
-])
 const pastChangeSchema = z.object({
   /** As in the list of fields of a role, or @created, @deleted, @assigned_party. */
   path: z.string(),
@@ -313,6 +310,8 @@ const pastChangeSchema = z.object({
   new: z.unknown(),
   /** Nobody wrote it: a default, or a link that ended or came back with its record. */
   byEngine: z.boolean(),
+  /** Somebody asked for the value, and whoever did the operation said yes to it; null: nobody of the project any more. */
+  askedBy: z.optional(z.nullable(whoSchema)),
   /** The values are texts of an upload that did not fit the field; `position`: in which place of a link. */
   text: z.optional(z.literal(true)),
   position: z.optional(z.number()),
@@ -459,6 +458,8 @@ export const LONG_REQUEST_TIMEOUT_MS = 60_000
 export interface RecordsClient {
   /** Records from a file (decision 0034). */
   readonly imports: ImportsClient
+  /** Values that wait for a yes. */
+  readonly proposals: ProposalsClient
   /** The cells whose text does not fit, group by group, the largest first. */
   texts(projectId: string, type: string, signal?: AbortSignal): Promise<ApiResult<TextGroups>>
   /** Which records a text of the list may mean, and on which records it stands. field_read_only: they do not write there. */
@@ -589,6 +590,7 @@ export function createRecordsClient(client: ApiClient): RecordsClient {
   return {
     writes,
     imports: createImportsClient(api),
+    proposals: createProposalsClient(api),
     countFills: (projectId, table, signal) =>
       api.request('GET', fillsOf(projectId, table), fillsCountSchema, undefined, {
         ...long,

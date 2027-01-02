@@ -15,6 +15,8 @@ interface LineBase {
   readonly field: PastField | null
   /** The program did it by itself, and not this person. */
   readonly byEngine: boolean
+  /** Who had asked for the value, where the operation was the yes to it. */
+  readonly askedBy?: Who
 }
 export type HistoryLine = LineBase &
   (
@@ -78,10 +80,12 @@ interface Piece {
   readonly old: unknown
   readonly now: unknown
   readonly byEngine: boolean
+  readonly askedBy?: Who
 }
 
 function piecesOf(change: PastChange, fields: ReadonlyMap<string, PastField>): readonly Piece[] {
   const { path, item, link, old, new: now, byEngine } = change
+  const asked = change.askedBy === undefined ? {} : { askedBy: change.askedBy }
   const plain = fields.get(keyOf(path, item)) ?? null
   const places = [positionOf(old), positionOf(now)]
   const slots = [...new Set(places)].flatMap((position) => {
@@ -92,7 +96,7 @@ function piecesOf(change: PastChange, fields: ReadonlyMap<string, PastField>): r
     // An extra field of a link: of each link by itself.
     const isOfLink = link !== undefined && plain?.type !== 'link'
     const key = `${keyOf(path, item)}${isOfLink ? ` ${link}` : ''}`
-    return [{ key, field: plain, old, now, byEngine }]
+    return [{ key, field: plain, old, now, byEngine, ...asked }]
   }
   // Moved from one place to another it has gone from the one and come to the other.
   return slots.map(({ field, position }) => ({
@@ -115,7 +119,11 @@ function lineOf(pieces: readonly Piece[]): readonly HistoryLine[] {
   const [first] = pieces
   if (first === undefined) return []
   const { key, field } = first
-  const base = { key, field, byEngine: pieces.every(({ byEngine }) => byEngine) }
+  const asked = pieces.find(({ askedBy }) => askedBy !== undefined)?.askedBy
+  const base = {
+    ...{ key, field, byEngine: pieces.every(({ byEngine }) => byEngine) },
+    ...(asked === undefined ? {} : { askedBy: asked }),
+  }
   const [olds, news] = [pieces.map(({ old }) => old), pieces.map(({ now }) => now)]
   if (field?.type === 'table') {
     const [was, is] = [isThere(olds[0]), isThere(news.at(-1))]

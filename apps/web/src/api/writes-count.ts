@@ -1,7 +1,7 @@
 import type { ApiClient } from './api-client.ts'
 
 /** Questions that are too long for an address. Whatever else is no GET counts as a write. */
-const ASKS = /\/(query|count|options|texts\/bind\/check)$/
+const ASKS = /\/(query|count|options|texts\/bind\/check|proposals\/list)$/
 
 /** The client, and how often it has been sent to write; a write counts when it goes and again when it has ended. */
 export function countingWrites(client: ApiClient): {

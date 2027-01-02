@@ -52,6 +52,9 @@ export type WindowDid = 'deletion' | 'return' | 'change' | 'approval'
  */
 export type RulesAre = 'applying' | 'applied' | 'unsure' | 'lost' | 'undoing' | 'undo_unsure'
 
+/** Done by a window over the table on many records at once; undone elsewhere. */
+export type ManyKind = 'bound' | 'accepted'
+
 export interface Step {
   /** That of its write in the queue; of a record that was opened in a window its own. */
   readonly id: string
@@ -59,8 +62,9 @@ export interface Step {
    * `opening`, `deletion` and `return` are of the record itself; the last is out of the bin. `unsure`: from a window that
    * was closed before anybody knew what came of it (`wanted`). `rules`: of many records at once, by the strip over the
    * table (rules-step.ts). `bound`: a text was linked on many records at once (`boundStep`).
+   * `accepted`: so are values somebody has said yes to.
    */
-  readonly kind: 'cell' | WholeKind | 'unsure' | 'rules' | 'bound'
+  readonly kind: 'cell' | WholeKind | 'unsure' | 'rules' | ManyKind
   /** Its row, its columns and its type are found there; what was done last is looked for on its page (view-id.ts). */
   readonly view: string
   readonly record: string
@@ -410,13 +414,18 @@ export const withoutStep = (steps: Steps, id: string | undefined): Steps =>
     ? { ...steps, all: steps.all.filter((one) => one.id !== id) }
     : steps
 /**
- * A text that an upload left behind is linked on many records (decision 0034 §4a). No press undoes that, nor goes past
- * it to what is older: it is only said where it is undone. It goes once it is undone, or with the table.
+ * A text that an upload left behind is linked on many records (decision 0034 §4a), or values that waited are accepted
+ * (§7). No press undoes that, nor goes past it to what is older: it is only said where it is undone. It goes once it is
+ * undone, or with the table.
  */
-export function boundStep(steps: Steps, { id, view }: Pick<Step, 'id' | 'view'>): Steps {
+export function boundStep(
+  steps: Steps,
+  { id, view }: Pick<Step, 'id' | 'view'>,
+  kind: ManyKind = 'bound',
+): Steps {
   const next = withTyping(withoutStep(steps, id), view)
   const step: Step = {
-    ...{ id, view, kind: 'bound', record: '', place: next.count },
+    ...{ id, view, kind, record: '', place: next.count },
     ...{ isUndone: false, operation: null, cells: [] },
   }
   return { ...next, all: [...next.all, step] }
@@ -548,7 +557,9 @@ export const withLefts = (steps: Steps, one: Pending, behind: (queue: Queue) => 
     : steps
 
 /** Without an operation they wait for nothing in the queue. */
-const OF_NO_WRITE: ReadonlySet<Step['kind']> = new Set(['unsure', 'rules', 'bound'])
+const OF_NO_WRITE: ReadonlySet<Step['kind']> = new Set([
+  ...(['unsure', 'rules', 'bound', 'accepted'] as const),
+])
 
 /** Nothing is left of it in the queue, and nothing was written. */
 function isOver(queue: Queue, { id, kind, operation, left }: Step): boolean {

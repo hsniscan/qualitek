@@ -60,3 +60,19 @@ export function useHold(): Held {
   const take = useCallback(() => hold.current?.take() === true, [])
   return { isHeld, take }
 }
+
+/** Buttons that say something else from now on: held for as long as nobody can have read them. */
+export function useHoldFor(key: string): Held {
+  const [free, setFree] = useState<string | null>(null)
+  const hold = useRef<Hold | null>(null)
+  useLayoutEffect(() => {
+    const own = createHold(() => {
+      setFree(key)
+    })
+    own.begin()
+    hold.current = own
+    return own.stop
+  }, [key])
+  const take = useCallback(() => hold.current?.take() === true, [])
+  return { isHeld: free !== key, take }
+}
