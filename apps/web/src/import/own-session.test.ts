@@ -5,8 +5,24 @@ import type { OpenedMarks, OpenMarksAsked } from '../api/export-schema.ts'
 import { bad, good } from '../export/test-export.ts'
 import { openHere } from './problems/test-problems.ts'
 import type { ImportSession, SessionOptions } from './session.ts'
-import { fakeServer, FILE, sessionOf, SETUP, workHere, type FakeServer } from './test-import.ts'
-import { edited, openedMarks, ownServer, PATHS, type Cells, type OwnServer } from './test-own.ts'
+import {
+  fakeServer,
+  FILE,
+  OPENING,
+  sessionOf,
+  SETUP,
+  workHere,
+  type FakeServer,
+} from './test-import.ts'
+import {
+  edited,
+  openedMarks,
+  ownServer,
+  PATHS,
+  pathsOf,
+  type Cells,
+  type OwnServer,
+} from './test-own.ts'
 import { TWICE, twoServer, twoSession } from './test-then.ts'
 
 // A file of the table itself, from the choosing of it to the undoing (decision 0035 §5, §8a).
@@ -29,15 +45,17 @@ async function chosen(
     opens = (asked) => good(openedMarks(asked)),
     before = () => undefined,
     server: options,
+    made = {},
     ...more
   }: Partial<SessionOptions> & {
     readonly opens?: Opens
     readonly before?: (server: FakeServer) => void
     readonly server?: Options
+    readonly made?: Parameters<typeof edited>[2]
     readonly projectId?: string
   } = {},
 ): Promise<World> {
-  const file = await edited(COUNT, change)
+  const file = await edited(COUNT, change, made)
   // As the real one: a mark says itself what has changed since.
   const server = fakeServer(options)
   const own = ownServer(server, COUNT)
@@ -294,4 +312,140 @@ it('reads the second record of a row also where the first was not touched, and l
   expect(session.state().phase).toBe('done')
   expect(server.links()).toEqual({ 'P-1': 'T-1' })
   expect(server.all.get('tree-1')?.version).toBe(1)
+})
+
+describe('a row without a mark', () => {
+  it('that has the number of a row nobody touched is never written over its record', async () => {
+    const world = await compared((rows) => [
+      ...rows,
+      (rows[1] ?? []).with(0, null).with(at('height'), 77),
+    ])
+    expect(world.session.state().compared).toMatchObject({
+      ...{ toWrite: 0, refusals: [{ code: 'key_twice', count: 2 }] },
+      own: { added: 1, untouched: 5 },
+    })
+    await world.session.write()
+    expect(dataOf(world, 1).height).toBe(2)
+  })
+})
+
+describe('a row that goes to what is not in the program yet', () => {
+  const paths = pathsOf(OPENING)
+  const place = (path: string): number => paths.indexOf(path) + 1
+  /** As far as the comparison, with what is new agreed to. */
+  async function agreed(change: (rows: Cells[]) => Cells[]): Promise<World> {
+    const world = await compared(change, {
+      ...{ setup: OPENING, made: { setup: OPENING, owner: 'South co' } },
+      opens: (asked) => good(openedMarks(asked, { paths })),
+      before: (server) => {
+        for (const tree of server.trees.values()) tree.data.owner = 'owner-2'
+      },
+    })
+    const { session } = world
+    expect(session.state().phase).toBe('opens')
+    await session.fillOpens('forest', 'survey', 'S-1')
+    await session.continueOpens()
+    expect(session.state().phase).toBe('compared')
+    return world
+  }
+  /** An id the page has made is known to the server by `opens` alone. */
+  const areAllTold = ({ server }: World): boolean =>
+    server.compares.every((text) => {
+      const body = JSON.parse(text) as {
+        rows: { cells: { forest?: { value?: string } } }[]
+        opens: { id: string }[]
+      }
+      const told = new Set(['forest-1', ...body.opens.map(({ id }) => id)])
+      return body.rows.every(({ cells: { forest } }) => told.has(forest?.value ?? 'forest-1'))
+    })
+  const forestOf = ({ server }: World): object | undefined =>
+    [...server.things.values()].find(({ type }) => type === 'forest')?.data
+
+  it('is opened there as a copy, without a second round', async () => {
+    const world = await agreed((rows) => [
+      ...rows,
+      ...[0, 1].map((i) => (rows[i] ?? []).with(place('forest'), 'F-9')),
+    ])
+    const { session } = world
+    expect(session.state().compared).toMatchObject({ groups: { copied: { count: 2 } }, toWrite: 0 })
+    await session.sayMoved({ group: 'copied' }, { do: 'new' })
+    expect(session.state()).toMatchObject({
+      ...{ phase: 'compared', compared: { toWrite: 3, groups: { new: { count: 2 } } } },
+    })
+    expect(areAllTold(world)).toBe(true)
+    await session.write()
+    expect(session.state()).toMatchObject({ phase: 'done', run: { opened: 3, refused: 0 } })
+    expect(forestOf(world)).toMatchObject({ title: 'F-9', owner: 'owner-2' })
+  })
+
+  it('goes there as the same record, and what is opened has the values of the whole row', async () => {
+    const world = await agreed((rows) => [
+      (rows[0] ?? []).with(place('forest'), 'F-9'),
+      ...rows.slice(1),
+    ])
+    const { session } = world
+    await session.sayMoved({ group: 'renumbered' }, { do: 'renumber' })
+    expect(session.state()).toMatchObject({ phase: 'compared', compared: { toWrite: 2 } })
+    expect(areAllTold(world)).toBe(true)
+    await session.write()
+    const forest = [...world.server.things.values()][0]?.id
+    expect(dataOf(world, 0).forest).toBe(forest)
+    expect(forestOf(world)).toMatchObject({ title: 'F-9', owner: 'owner-2' })
+    expect(world.server.trees.size).toBe(COUNT)
+  })
+})
+
+it('stops where a file of another project is known by its columns', async () => {
+  const first = await compared(put([1, 'height', 90]), { projectId: 'p2' })
+  expect(first.session.state().phase).toBe('compared')
+  await first.session.write()
+  expect(first.server.kept.size).toBe(1)
+  const file = await edited(COUNT, put([1, 'height', 91]))
+  const { session } = sessionOf([], first.server, {
+    ...{ projectId: 'p2', connect: () => workHere(() => openHere(file)) },
+  })
+  await session.chooseFile(FILE)
+  expect(session.state()).toMatchObject({ phase: 'mapping', mapping: { madeFor: 'project' } })
+  expect(session.state().mapping?.known).not.toBeNull()
+})
+
+it('opens a copy without the text Excel has cut', async () => {
+  const world = await compared(
+    (rows) => [...rows, (rows[0] ?? []).with(at('tree'), 'T-8').with(at('north.report'), 'kisa')],
+    {
+      made: { reports: ['x'.repeat(40_000)] },
+    },
+  )
+  await world.session.sayMoved({ group: 'copied' }, { do: 'new' })
+  await world.session.write()
+  expect(world.session.state().phase).toBe('done')
+  const made = [...world.server.trees.values()].filter(({ by }) => by === 'upload')
+  expect(made).toMatchObject([{ data: { tree: 'T-8', height: 1 } }])
+  expect(made[0]?.data).not.toHaveProperty(['north.report'])
+})
+
+it('writes the second record of a copied row beside the one of its source', async () => {
+  for (const height of [1, 9]) {
+    const server = twoServer()
+    const paths = TWICE.table.columns.map(({ path }) => path)
+    server.plant('tree', 'tree-0', {
+      ...{ tree: 'T-0', height: 1, owner: 'owner-1', kind: 'oak', 'north.report': 'N-0' },
+    })
+    const file = await edited(
+      1,
+      (rows) => {
+        const row = (rows[0] ?? []).with(paths.indexOf('height') + 1, height)
+        return ['P-1', 'P-2'].map((no) => [...row, no, { date: '2029-05-01' }])
+      },
+      { setup: TWICE, owner: 'North', added: ['Permit no', 'Valid until'] },
+    )
+    const session = await twoSession(server, [], {
+      ...{ projectId: 'p1', connect: () => workHere(() => openHere(file)) },
+      openMarks: (_, _type, marks) => Promise.resolve(good(openedMarks(marks, { paths }))),
+    })
+    await session.write()
+    expect(session.state().phase).toBe('done')
+    expect(server.links()).toEqual({ 'P-1': 'T-0', 'P-2': 'T-0' })
+    expect(server.all.get('tree-0')?.data.height).toBe(height)
+  }
 })
