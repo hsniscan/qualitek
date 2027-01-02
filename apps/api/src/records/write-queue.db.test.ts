@@ -115,6 +115,7 @@ const storeOf = ({ page, user }: Person, client: Client = page): WriteStore =>
       ...client,
       revertOperation: (...asked) => page.revertOperation(...asked),
       judgeDoubt: (...asked) => page.judgeDoubt(...asked),
+      proposals: page.proposals,
     },
     keeper: {
       open: () => Promise.resolve(NOTHING_KEPT),
