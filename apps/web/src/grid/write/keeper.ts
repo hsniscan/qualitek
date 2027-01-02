@@ -183,6 +183,7 @@ const forStorage = (one: Pending): object => ({
   ...{ tries: undefined, faults: undefined, notBefore: undefined },
   // A page that is loaded again reads its rows again.
   isRowOlder: undefined,
+  isOverAsked: undefined,
 })
 
 const lookFrom = ({ parts, isChosen, ...name }: z.infer<typeof look>): Lookup => ({

@@ -217,6 +217,8 @@ export interface RecordChange extends WriteFrame {
   /** The one the page has: when somebody changed the record since, nothing is written over it. */
   readonly version: number
   readonly changes: object
+  /** The page tells what waits for a yes (decision 0034 §7); without it the server refuses such a value. */
+  readonly proposes?: boolean
 }
 /** A doubtful value is right, or that is taken back (decision 0034 §4c). `rule` and `path`: as in the `doubts` of the record. */
 export interface DoubtJudgement extends WriteFrame {
@@ -256,6 +258,17 @@ const wroteSchema = z.object({
   replayed: z.optional(z.literal(true)),
   /** Of a record from the bin: fields a link of which did not come back. */
   notRestored: z.optional(z.array(z.object({ id: z.string(), path: z.string() }))),
+  /**
+   * Of a request that said `proposes`: values that were not written and wait for a yes (decision 0034 §7). `isNew` false:
+   * the same side waited for the same already, and `id` may be a colleague's.
+   */
+  proposed: z.optional(
+    z.array(
+      z.object({ id: z.string(), recordId: z.string(), path: z.string(), isNew: z.boolean() }),
+    ),
+  ),
+  /** What waited there is taken back, and nothing is asked for in its place. */
+  withdrawn: z.optional(z.array(z.object({ recordId: z.string(), path: z.string() }))),
 })
 export type WroteRecord = z.infer<typeof wroteSchema>
 

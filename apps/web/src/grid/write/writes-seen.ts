@@ -168,6 +168,9 @@ export interface WritesSeen {
   readonly isOffline: boolean
   readonly halted: WriteState['halted']
   readonly savedAt: number | null
+  /** What waits for a yes by what was done here (asked.ts). */
+  readonly asked: WriteState['asked']
+  readonly told: WriteState['told']
   readonly saved: readonly SavedWrite[]
   readonly meanwhile: ReadonlyMap<string, Meanwhile>
   readonly warnings: ReadonlyMap<string, readonly WriteWarning[]>
@@ -537,6 +540,7 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
       pressesIn(steps),
     isOffline: silent > 0,
     ...{ halted, savedAt, saved, warnings, closed, deleted, unreadable },
+    ...(isOther ? { asked: new Map(), told: null } : { asked: state.asked, told: state.told }),
     meanwhile: isOther ? new Map() : meanwhile,
     ...{ linking: isOther ? null : linkingSeen(state), unopened: state.unopened },
     outdated: state.outdated,

@@ -11,6 +11,13 @@ export const cellsTr = {
   rows_not_saved: '{rows} satır kaydedilmedi',
   rows_and_cells_not_saved: '{rows} satır ve {n} hücre kaydedilmedi',
   said_not_saved: 'Kaydedilmedi. {column}: {reason}',
+  asked_asked: 'Bu hücre dolu. Değişikliğiniz ana firmanın onayına gönderildi.',
+  asked_asked_beside: 'Değeriniz, onay bekleyen sonuçla birlikte ana firmanın onayına gönderildi.',
+  asked_waits: 'Bu değer zaten ana firmanın onayını bekliyor.',
+  asked_withdrawn: 'Öneriniz geri çekildi. Hücredeki değer değişmedi.',
+  asked_decided: 'Ana firma bu öneriye karar vermiş. Geri çekilemez.',
+  asked_withdraw_gone: 'Bu öneri geri çekilemedi: size ait değil ya da artık görünmüyor.',
+  asked_withdraw_failed: 'Öneriniz geri çekilemedi. Yeniden deneyin.',
   said_not_saved_only: 'Kaydedilmedi. {reason}',
 
   not_yet: 'Bu hücreye buradan henüz yazılamıyor.',
@@ -172,6 +179,15 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   rows_not_saved: 'Rows not saved: {rows}',
   rows_and_cells_not_saved: 'Not saved, rows: {rows}, cells: {n}',
   said_not_saved: 'Not saved. {column}: {reason}',
+  asked_asked: 'This cell has a value. Your change was sent to the main contractor for approval.',
+  asked_asked_beside:
+    'Your value was sent to the main contractor for approval with the result that waits for it.',
+  asked_waits: 'This value is waiting for the approval of the main contractor already.',
+  asked_withdrawn: 'Your proposal was taken back. The value in the cell has not changed.',
+  asked_decided: 'The main contractor has decided on this proposal. It cannot be taken back.',
+  asked_withdraw_gone:
+    'This proposal could not be taken back: it is not yours or is no longer shown to you.',
+  asked_withdraw_failed: 'Your proposal could not be taken back. Try again.',
   said_not_saved_only: 'Not saved. {reason}',
 
   not_yet: 'This cell cannot be written from here yet.',
