@@ -170,11 +170,27 @@ export function writeText({ compared, then }: ImportState, { t, locale }: Words)
     (compared?.[what] ?? 0) + (then?.compared?.[what] ?? 0)
   const n = (count: number): string => countText(count, locale)
   const [written, asked, back] = [sum('toWrite'), sum('toAsk'), sum('toTakeBack')]
-  if (asked > 0)
-    return written > 0
-      ? t('import_write_and_ask', { n: n(written), m: n(asked) })
-      : t('import_ask', { n: n(asked) })
-  return written === 0 && back > 0
-    ? t('import_take_back', { n: n(back) })
-    : t('import_write', { n: n(written) })
+  if (asked + written === 0 && back > 0) return t('import_take_back', { n: n(back) })
+  const sent = written > 0 || asked === 0 ? t('import_write', { n: n(written) }) : null
+  const both = { n: n(written), m: n(asked) }
+  const text =
+    asked === 0
+      ? (sent ?? '')
+      : sent === null
+        ? t('import_ask', { n: n(asked) })
+        : t('import_write_and_ask', both)
+  return back === 0 ? text : t('import_and_take_back', { text, n: n(back) })
+}
+
+/** Of the whole upload, as the server sums it up; by an answer without the sums, of this window alone. */
+export function askedSoFar(...uploads: readonly (Pick<ImportState, 'run' | 'written'> | null)[]): {
+  readonly proposed: number
+  readonly withdrawn: number
+} {
+  const sum = (of: (one: Pick<ImportState, 'run' | 'written'>) => number): number =>
+    uploads.reduce((all, one) => all + (one === null ? 0 : of(one)), 0)
+  return {
+    proposed: sum(({ run, written }) => run?.asked?.proposed ?? written?.proposed ?? 0),
+    withdrawn: sum(({ run }) => run?.asked?.withdrawn ?? 0),
+  }
 }

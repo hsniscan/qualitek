@@ -193,12 +193,25 @@ describe('values that wait for a yes (decision 0034 §7)', () => {
               cells: answer.cells.map((cell) => ({
                 ...cell,
                 approval: cell.path === 'height' ? ('replace' as const) : null,
+                ...(cell.path === 'height' && {
+                  waited: { asked: { value: 7 }, by: { id: 'can', name: 'Can Deneme' } },
+                }),
               })),
+              withdraws: [
+                {
+                  ...{
+                    path: 'planted',
+                    now: { value: '2026-01-01' },
+                    by: { other: true as const },
+                  },
+                  ...{ asked: { value: '2026-04-04' }, next: { value: '2026-01-01' } },
+                },
+              ],
               stands: [{ path: 'planted', now: { value: '2026-01-01' }, next: null }],
               waits: ['kind'],
             },
       tells: () => ({ proposed: 1 }),
-      proposals: { open: 1, accepted: 2 },
+      proposals: { open: 1, accepted: 2, closed: 3 },
     })
     const data = { forest: 'forest-1', planted: '2026-03-01', height: 9, kind: 'oak' }
     server.plant('a', { ...data, tree: 'T1' })
@@ -208,11 +221,16 @@ describe('values that wait for a yes (decision 0034 §7)', () => {
       ...['Ana firmanın değeri duruyor, yazılmaz (1 değer)', 'Zaten onay bekliyor (1 değer)'],
     ])
       expect(said()).toContain(text)
-    await press('1 kaydı yaz, 1 değeri onaya gönder')
+    expect(said()).toContain('Yerinde bekleyen öneri geri çekilir: 7 m. Öneren: Can Deneme')
+    expect(said()).toContain('Geri çekilecek öneriler (1)')
+    expect(said()).toContain('Öneren: bir iş arkadaşınız')
+    expect(document.querySelectorAll('[aria-label$="bekleyen öneriyi geri çek"]')).toHaveLength(1)
+    await press('1 kaydı yaz, 1 değeri onaya gönder, 1 öneriyi geri çek')
     expect(said()).toContain('1 değer ana firmanın onayını bekliyor.')
     await press('Yüklemeyi geri al')
     expect(said()).toContain('Onay bekleyen 1 öneri geri çekilir.')
     expect(said()).toContain('Ana firmanın onayladığı 2 değer olduğu gibi kalır.')
+    expect(said()).toContain('kapattığı 3 eski öneri geri gelmez')
   })
 })
 

@@ -5,6 +5,7 @@
  */
 import type { JsonValue } from '@qualitek/definition'
 import type { ScopedDb } from '@qualitek/db/query'
+import type { ToldValue } from '../../access/told.ts'
 import type { Access } from '../../access/types.ts'
 import type { FieldCode } from '../model/errors.ts'
 import type { RecordReader } from '../read/load.ts'
@@ -24,6 +25,15 @@ export const RUN_MOVES: Readonly<Record<RunStatus, readonly RunStatus[]>> = {
 }
 export const mayMove = (from: RunStatus, to: RunStatus): boolean => RUN_MOVES[from].includes(to)
 
+/** What the parts so far asked for and took back. What became of it since is not in it. */
+export interface AskedOfRun {
+  /** Rows of which nothing else came. */
+  readonly records: number
+  readonly proposed: number
+  /** Values that waited before: gone with nothing asked for in their place, and gone for another one. */
+  readonly withdrawn: number
+  readonly replaced: number
+}
 export interface ImportRunView {
   readonly id: string
   readonly type: string
@@ -49,6 +59,8 @@ export interface ImportRunView {
   readonly canResume: boolean
   /** Not undone, and theirs or of a type they may change (and delete, when it opened any) for every company. */
   readonly canUndo: boolean
+  /** Of the whole upload, in the answers about it alone, never in a list; only when there is any (AskedOfRun). */
+  readonly asked?: AskedOfRun
 }
 
 /** PUT /imports/:runId. Writes no record. */
@@ -146,6 +158,8 @@ export interface ChunkResponse {
     readonly row: number
     readonly path: string
   }[]
+  /** Only when there is any: how many values that waited gave way to another one this part has asked for. */
+  readonly replaced?: number
   readonly run: ImportRunView
 }
 
@@ -166,8 +180,15 @@ export interface UndoCheckResponse {
   readonly next: number | null
   /** Records somebody changed since; one that stands in several parts is counted in the last of them. */
   readonly changedSince: number
-  /** Only of an upload that asked for values: those that still wait and would be taken back, and those that stay. */
-  readonly proposals?: { readonly open: number; readonly accepted: number }
+  /**
+   * Only of an upload that asked for values or took some back: those that still wait and would be taken back, those that
+   * stay, and `closed`: what waited before and was taken back by the upload. Undoing does not bring these back.
+   */
+  readonly proposals?: {
+    readonly open: number
+    readonly accepted: number
+    readonly closed: number
+  }
 }
 /** POST /imports/:runId/undo */
 export interface UndoRequest {
@@ -242,6 +263,11 @@ export interface CompareRequest {
 }
 
 export type Side = { readonly value: JsonValue } | { readonly text: string } | null
+/** A value the side of the person waits for. `by`: the colleague who asked for it; null: the person. */
+export interface Waited {
+  readonly asked: Side
+  readonly by: ToldValue | null
+}
 export interface ChangedCell {
   readonly path: string
   readonly now: Side
@@ -257,6 +283,8 @@ export interface ChangedCell {
   readonly changedSince: boolean
   /** It will wait for the main contractor: in an empty place others fill, or together with a value that is replaced. */
   readonly approval: 'fill' | 'replace' | null
+  /** Only when it `proposes`, and another value waits there: it is taken back for this one. */
+  readonly waited?: Waited
 }
 export interface Similar {
   readonly id: string
@@ -326,20 +354,19 @@ export type CompareAnswer = Compared &
           readonly next: Side
         }[]
         /**
-         * The same side has asked for the same value already. The page sends these with the row as well: what a file does
-         * not say of values that are decided together is taken back when it says another one of them.
+         * The same side has asked for the same value already. The page sends these with the row as well: the part is told
+         * all the file says of values that are decided together.
          */
         readonly waits?: readonly string[]
         /**
-         * What the side waits for and would be taken back with the row. `next`: what the page sends for it in
-         * `changes`, were it the value that stands there; null: it sends nothing, the rest of the row does it.
+         * What the side waits for and would be taken back with the row, as the file says what stands there or brings a
+         * value that is written at once. `next`: what the page sends for it in `changes`.
          */
-        readonly withdraws?: readonly {
+        readonly withdraws?: readonly (Waited & {
           readonly path: string
           readonly now: Side
-          readonly asked: Side
           readonly next: Side
-        }[]
+        })[]
       })
     | {
         readonly is: 'refused'

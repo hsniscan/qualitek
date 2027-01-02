@@ -20,7 +20,7 @@ import { bareName } from '../read/names.ts'
 import type { Standing, StandingLink } from '../write/standing.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { FileRow } from './compare-rows.ts'
-import type { Cell, ChangedCell, ImportFieldError, MayReplace, Side } from './contract.ts'
+import type { Cell, ChangedCell, ImportFieldError, MayReplace, Side, Waited } from './contract.ts'
 
 /** Whether the person sees the field on any record. */
 export const seesPath = (access: Access, type: string, path: string): boolean =>
@@ -103,6 +103,8 @@ export interface RowNow {
   readonly left: ReadonlyMap<string, readonly string[]>
   /** By path, what the side of the person waits for; null: who asks knows nothing of that, and is told `locked`. */
   readonly open: ReadonlyMap<string, PlaceOpen> | null
+  /** Who asked for it, as the person is told; null: they did. */
+  readonly askerOf: (waits: PlaceOpen) => Waited['by']
 }
 export interface CellsCompared {
   readonly cells: readonly Omit<ChangedCell, 'changedSince'>[]
@@ -115,12 +117,11 @@ export interface CellsCompared {
   /** Another value of whoever fills the place stands there; only where `open` was given, as `waits`. */
   readonly stands: readonly { readonly path: string; readonly now: Side; readonly next: Side }[]
   readonly waits: readonly string[]
-  readonly withdraws: readonly {
+  readonly withdraws: readonly (Waited & {
     readonly path: string
     readonly now: Side
-    readonly asked: Side
     readonly next: Side
-  }[]
+  })[]
 }
 
 interface Place {
@@ -194,7 +195,7 @@ const side = (value: JsonValue | null | undefined): Side =>
 export function compareCells(
   { access }: RecordWriter,
   row: FileRow,
-  { model, standing, mayReplace, byNumber, left, open }: RowNow,
+  { model, standing, mayReplace, byNumber, left, open, askerOf }: RowNow,
 ): CellsCompared {
   const { data, view, targets } = standing
   const cells: Omit<ChangedCell, 'changedSince'>[] = []
@@ -314,30 +315,37 @@ export function compareCells(
     const waits = isWaiting(open.get(path), { before: stands, value })
     return [{ path, now, next, wasEmpty: now === null, approval: fate, waits }]
   })
+  // what waits there and goes for this value; the same one that is asked for anew is no news
+  const waitedAt = ({ path, next }: Pick<ChangedCell, 'path' | 'next'>): { waited?: Waited } => {
+    const waits = open.get(path)
+    if (waits === undefined || next === null || !('value' in next)) return {}
+    if (sameValue(waits.value ?? undefined, next.value)) return {}
+    return { waited: { asked: side(waits.value), by: askerOf(waits) } }
+  }
   const stands = given.filter(({ place: path }) => fates.get(path) === 'stands')
   const leftTexts = unfit.filter(({ path }) => leavesText(path))
   const taken = new Set([
     ...asks.map(({ path }) => path),
     ...[...stands, ...leftTexts].map((one) => one.place),
   ])
-  const withdraws = [...back].sort().map((path) => {
-    const one = given.find(({ place }) => place === path)
-    const found = ownField(model, path)
-    const value = found === null ? null : (storedAt(model, data, path, found) ?? null)
-    return {
-      path,
-      now: one?.now ?? side(value),
-      asked: side(open.get(path)?.value),
-      next: one?.next ?? null,
-    }
-  })
+  const withdraws = given
+    .filter(({ place }) => back.has(place))
+    .flatMap(({ place: path, now, next }) => {
+      const waits = open.get(path)
+      return waits === undefined
+        ? []
+        : [{ path, now, next, asked: side(waits.value), by: askerOf(waits) }]
+    })
+    .sort((a, b) => (a.path < b.path ? -1 : 1))
   const order = [...row.cells.keys()]
   return {
     ...all,
     cells: [
       ...cells.filter(({ path }) => !taken.has(path)),
       ...asks.flatMap(({ waits, ...cell }) => (waits ? [] : [cell])),
-    ].sort((a, b) => order.indexOf(a.path) - order.indexOf(b.path)),
+    ]
+      .map((cell) => ({ ...cell, ...waitedAt(cell) }))
+      .sort((a, b) => order.indexOf(a.path) - order.indexOf(b.path)),
     locked: locked.filter((path) => !taken.has(path)),
     stands: stands.map(({ place: path, now, next }) => ({ path, now, next })),
     withdraws,

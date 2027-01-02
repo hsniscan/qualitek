@@ -270,7 +270,7 @@ export function fakeServer({
   turns?: (answer: CompareAnswer) => CompareAnswer
   tells?: (rows: readonly { readonly row: number }[]) => object
   /** What the upload has asked for, as its undoing tells it. */
-  proposals?: { readonly open: number; readonly accepted: number }
+  proposals?: { readonly open: number; readonly accepted: number; readonly closed: number }
   /** Whose a tree is is a part of its number (`OWNED`). */
   isOwnerInKey?: boolean
   /** The companies whose trees everybody sees. */

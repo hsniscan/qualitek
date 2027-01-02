@@ -64,6 +64,8 @@ export interface Asked {
   readonly proposed: readonly Proposed[]
   /** Only when there is any: what was taken back with nothing asked for in its place. */
   readonly withdrawn?: readonly TakenBack[]
+  /** Only when there is any: how many gave way to another value that was asked for. */
+  readonly replaced?: number
 }
 
 /** What waits already stays, another value of the same side goes, and the new ones are written. */
@@ -92,7 +94,8 @@ export async function propose(
     const there = open.get(recordId)?.get(path)
     return there === undefined ? [] : [{ recordId, path, id: there.id }]
   })
-  const old = [...fresh.flatMap(({ there }) => there?.id ?? []), ...gone.map(({ id }) => id)]
+  const others = fresh.flatMap(({ there }) => there ?? [])
+  const old = [...others.map(({ id }) => id), ...gone.map(({ id }) => id)]
   // in a statement of its own: the index lets one of a side wait at a place
   if (old.length > 0) await withdrawOpen(tx, writer, sql<boolean>`v.id = any (${old}::uuid[])`)
   for (const some of inPieces(fresh, PROPOSED_AT_ONCE))
@@ -118,7 +121,12 @@ export async function propose(
     ...{ recordId, path, isNew: !waits },
   }))
   const withdrawn = gone.map(({ recordId, path }) => ({ recordId, path }))
-  return { proposed, ...(withdrawn.length > 0 && { withdrawn }) }
+  // one of an upload that is being undone is taken back by that
+  const replaced = others.filter(({ isLeaving }) => !isLeaving).length
+  return {
+    ...{ proposed, ...(withdrawn.length > 0 && { withdrawn }) },
+    ...(replaced > 0 && { replaced }),
+  }
 }
 
 /**

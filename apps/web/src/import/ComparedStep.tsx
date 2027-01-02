@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react'
 import type { ManyAsked, RequiredAsked } from './sheet-work.ts'
-import type { Group } from './groups.ts'
+import type { Group, WaitedBy } from './groups.ts'
 import type { ImportSession, ImportState } from './session.ts'
 import type {
   ComparedView,
@@ -437,6 +437,12 @@ function useNames(
   return { names, learn }
 }
 
+/** Who asked for a value that waits. */
+const askerText = (by: WaitedBy, t: Translate): string => {
+  if (by === null) return t('import_asker_own')
+  return 'other' in by ? t('import_asker_other') : by.name
+}
+
 export function LineTable(
   props: ListProps & {
     readonly part: LinePart
@@ -478,7 +484,10 @@ export function LineTable(
           key="tick"
           type="checkbox"
           checked={isTicked}
-          aria-label={t('import_tick_cell', { number: inOne(key), column: nameOf(cell.path) })}
+          aria-label={t(part === 'withdraws' ? 'import_tick_back' : 'import_tick_cell', {
+            number: inOne(key),
+            column: nameOf(cell.path),
+          })}
           onChange={(event) => {
             void session.tick({ index, path: cell.path }, event.target.checked)
           }}
@@ -508,13 +517,20 @@ export function LineTable(
             : sideText(cell.asked ?? cell.next, cell.path, table, names, { t, locale })}
           {part === 'withdraws' ? (
             <span className="import-under import-line">
-              {cell.next === null
-                ? t('import_back_none')
-                : t('import_back_next', {
-                    next: sideText(cell.next, cell.path, table, names, { t, locale }),
-                  })}
+              {t('import_back_next', {
+                next: sideText(cell.next, cell.path, table, names, { t, locale }),
+                who: askerText(cell.by ?? null, t),
+              })}
             </span>
           ) : null}
+          {cell.waited === undefined ? null : (
+            <span className="import-under import-line">
+              {t('import_waited', {
+                who: askerText(cell.waited.by, t),
+                asked: sideText(cell.waited.asked, cell.path, table, names, { t, locale }),
+              })}
+            </span>
+          )}
           {cell.approval === null || part === 'approval' ? null : (
             <span className="import-under import-line">{t('import_needs_yes')}</span>
           )}

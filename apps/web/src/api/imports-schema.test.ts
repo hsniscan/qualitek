@@ -40,7 +40,9 @@ type Answer<T> = Loose<Read<T>>
 
 describe('the contract of an upload', () => {
   it('has the same answers in the engine and in the page', () => {
-    expectTypeOf<z.infer<typeof importRunSchema>>().toEqualTypeOf<Answer<engine.ImportRunView>>()
+    expectTypeOf<z.infer<typeof importRunSchema>>().branded.toEqualTypeOf<
+      Answer<engine.ImportRunView>
+    >()
     expectTypeOf<z.infer<typeof undoCheckSchema>>().branded.toEqualTypeOf<
       Answer<engine.UndoCheckResponse>
     >()

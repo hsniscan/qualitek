@@ -63,6 +63,10 @@ export const importRunSchema = z.object({
   fileHash: orNull,
   canResume: z.boolean(),
   canUndo: z.boolean(),
+  /** What the whole upload asked for and took back, whichever window sent it; left out: nothing. */
+  asked: z.optional(
+    z.object({ records: count, proposed: count, withdrawn: count, replaced: count }),
+  ),
 })
 export type ImportRunView = z.infer<typeof importRunSchema>
 
@@ -87,6 +91,7 @@ export const chunkSchema = z.object({
     ),
   ),
   withdrawn: z.optional(z.array(z.object({ id: text, row: count, path: text }))),
+  replaced: z.optional(count),
   run: importRunSchema,
 })
 
@@ -94,7 +99,7 @@ export const undoCheckSchema = z.object({
   ok: z.boolean(),
   next: z.nullable(count),
   changedSince: count,
-  proposals: z.optional(z.object({ open: count, accepted: count })),
+  proposals: z.optional(z.object({ open: count, accepted: count, closed: count })),
 })
 
 export const undoSchema = z.object({
@@ -116,6 +121,10 @@ export const undoSchema = z.object({
 })
 
 const side = z.nullable(z.union([z.object({ value: z.json() }), z.object({ text })]))
+/** Who asked for a value that waits; null: the person. */
+const askedBy = z.nullable(
+  z.union([z.object({ id: text, name: text }), z.object({ other: z.literal(true) })]),
+)
 const compared = {
   row: count,
   /** Of a list of links all of them, however many the cell names. */
@@ -158,12 +167,16 @@ export const compareAnswerSchema = z.discriminatedUnion('is', [
         wasEmpty: z.boolean(),
         changedSince: z.boolean(),
         approval: z.nullable(z.enum(['fill', 'replace'])),
+        /** Another value waits there, and goes for this one (decision 0034 §7). */
+        waited: z.optional(z.object({ asked: side, by: askedBy })),
       }),
     ),
     locked: z.array(text),
     stands: z.optional(z.array(z.object({ path: text, now: side, next: side }))),
     waits: z.optional(z.array(text)),
-    withdraws: z.optional(z.array(z.object({ path: text, now: side, asked: side, next: side }))),
+    withdraws: z.optional(
+      z.array(z.object({ path: text, now: side, asked: side, by: askedBy, next: side })),
+    ),
   }),
   z.object({ ...compared, is: z.literal('refused'), code: rowCode, fields: fieldErrors }),
 ])

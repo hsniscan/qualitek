@@ -19,7 +19,7 @@ import { restarting } from '../write/restart.ts'
 import { clockIn } from '../write/write-records.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { UndoCheckRequest, UndoCheckResponse, UndoRequest, UndoResponse } from './contract.ts'
-import { findRun, mayUndoRun, moveRun, seesRun, takeRun, viewOfRun } from './run.ts'
+import { askedOfRun, findRun, mayUndoRun, moveRun, seesRun, takeRun, viewOfRun } from './run.ts'
 import type { StoredRun } from './run.ts'
 import { undoneBinds } from './undone-binds.ts'
 
@@ -231,6 +231,12 @@ async function countChangedSince(
   return new Set(staying.map(({ record }) => record)).size
 }
 
+/** How many values that waited before the upload took back. */
+async function closedBy(tx: ScopedDb, writer: RecordWriter, id: string): Promise<number> {
+  const asked = await askedOfRun(tx, writer, id)
+  return (asked?.withdrawn ?? 0) + (asked?.replaced ?? 0)
+}
+
 /** Asks for the rights to a few parts, from the end; with the first "no" the undoing does not begin. Writes nothing. */
 export async function checkUndoRun(
   tx: ScopedDb,
@@ -242,7 +248,7 @@ export async function checkUndoRun(
   if (run === null || !(await seesRun(tx, writer, run))) return { outcome: 'not_found' }
   if (!mayUndoRun(writer, run)) return { outcome: 'forbidden' }
   if (run.status === 'undone') return { outcome: 'already_undone' }
-  const proposals = await proposalsOfRun(tx, writer, id)
+  const proposals = await proposalsOfRun(tx, writer, id, await closedBy(tx, writer, id))
   const asked = proposals === null ? {} : { proposals }
   if (run.operationId === null)
     return { outcome: 'checked', response: { ok: true, next: null, changedSince: 0, ...asked } }
@@ -367,7 +373,7 @@ export function undoRun(
     ): Promise<PartUndone> => {
       const now = (await findRun(tx, at, id)) ?? run
       const partiesLeft = await closeParties(tx, writer, now)
-      const asked = await proposalsOfRun(tx, writer, id)
+      const asked = await proposalsOfRun(tx, writer, id, await closedBy(tx, writer, id))
       const response = {
         ...{ part, replayed, reverted, skipped, partiesLeft },
         ...(asked === null ? {} : { accepted: asked.accepted }),

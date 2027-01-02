@@ -33,7 +33,7 @@ import { createImportSession, type ImportState, type Phase } from './session.ts'
 import type { QuestionsView, WorkSetup } from './sheet-work.ts'
 import { importTargets } from './targets.ts'
 import { secondList, secondSide, ThenNotes, WaitingList } from './ThenPart.tsx'
-import { countText, reasonText, writeText } from './words.ts'
+import { askedSoFar, countText, reasonText, writeText } from './words.ts'
 import type { RemoteWork } from './work-port.ts'
 
 export interface ImportDialogProps {
@@ -299,7 +299,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
           (one.written?.refused.length ?? 0) >
           0,
     )
-  const asked = (state.written?.proposed ?? 0) + (then?.written?.proposed ?? 0)
+  const asked = askedSoFar(state, then).proposed
   const said = reasonText(reason, { t, locale })
   const open = isOpensPressed
     ? t('import_not_answered')

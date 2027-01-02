@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import type { ImportRunView } from '../api/imports-schema.ts'
 import type { Locale, Translate } from '../messages.ts'
+import { askedSoFar } from './words.ts'
 import { WaitsNow } from './AskedText.tsx'
 import { CountChips } from './ComparedStep.tsx'
 import type { ImportState } from './session.ts'
@@ -11,10 +12,10 @@ import { Called, type SecondNames } from './ThenPart.tsx'
 type Count = (count: number) => string
 
 export const reached = (
-  { opened, changed, planned }: ImportRunView,
+  { opened, changed, planned, asked }: ImportRunView,
   n: Count,
 ): { readonly n: string; readonly m: string } => ({
-  n: n((opened ?? 0) + (changed ?? 0)),
+  n: n((opened ?? 0) + (changed ?? 0) + (asked?.records ?? 0)),
   m: n(planned ?? 0),
 })
 
@@ -75,13 +76,14 @@ export function End(props: EndProps & Parts): ReactElement {
 const isHalfUndone = (run: ImportRunView | null): run is ImportRunView =>
   run?.status === 'undone' || run?.status === 'undoing'
 
-/** Of both: what was asked for since the page was opened. */
-function Asked({ t, locale, state: { written, then } }: EndProps): ReactElement {
+/** Of both: what was asked for, and what was taken back. */
+function Asked({ t, locale, n, state }: EndProps): ReactElement {
+  const { proposed, withdrawn } = askedSoFar(state, state.then)
   return (
-    <WaitsNow
-      {...{ t, locale }}
-      count={(written?.proposed ?? 0) + (then?.written?.proposed ?? 0)}
-    />
+    <>
+      <WaitsNow {...{ t, locale }} count={proposed} />
+      {withdrawn === 0 ? null : <p>{t('import_taken_back', { n: n(withdrawn) })}</p>}
+    </>
   )
 }
 
@@ -178,7 +180,7 @@ function FirstDone({ t, locale, n, state }: EndProps): ReactElement | null {
     (sum, group) => sum + groups[group].count - groups[group].ticked,
     0,
   )
-  const asked = written?.onlyAsked ?? 0
+  const asked = run?.asked?.records ?? written?.onlyAsked ?? 0
   const rest = opened + changed + refused + unticked + groups.repeated.count + asked
   return (
     <>
@@ -215,7 +217,7 @@ function SecondDone({ t, locale, n, state: { then } }: EndProps): ReactElement |
     (sum, group) => sum + groups[group].count - groups[group].ticked,
     0,
   )
-  const asked = written?.onlyAsked ?? 0
+  const asked = run?.asked?.records ?? written?.onlyAsked ?? 0
   const all = Object.values(groups).reduce((sum, { count }) => sum + count, 0)
   const rest =
     opened + changed + late + unticked + asked + groups.refused.count + groups.repeated.count

@@ -19,9 +19,9 @@ import type { RequestRow } from '../write/settled-row.ts'
 import { clockIn } from '../write/write-records.ts'
 import { writeRows } from '../write/write-rows.ts'
 import type { RecordWriter } from '../write/writer.ts'
-import type { ChunkRequest, ChunkResponse, ImportRow, RefusedRow } from './contract.ts'
+import type { AskedOfRun, ChunkRequest, ChunkResponse, ImportRow, RefusedRow } from './contract.ts'
 import { entryOf, mayOpenType, numbersBrought, typesToOpen } from './entry.ts'
-import { moveRun, takeRun, viewOfRun } from './run.ts'
+import { askedOfRun, moveRun, takeRun, wholeView } from './run.ts'
 import type { StoredRun } from './run.ts'
 
 export interface ChunkAsked extends ChunkRequest {
@@ -55,7 +55,7 @@ export type ChunkWritten =
 
 type Reply = Omit<ChunkResponse, 'part' | 'replayed' | 'run'>
 /** `texts`: how many the part wrote that do not fit their fields; the answer has only the number of the upload. */
-type StoredReply = Reply & { readonly texts: number }
+type StoredReply = Reply & { readonly texts: number; readonly asked?: AskedOfRun }
 
 const valuesOf = (row: ImportRow): unknown => (row.op === 'create' ? row.values : row.changes)
 
@@ -97,6 +97,17 @@ function requestOf(
     : { op: 'update', ...every, version: row.version, changes: row.changes }
 }
 
+/** Null: nothing was asked for or taken back in any part. */
+function askedWith(before: AskedOfRun | null, now: AskedOfRun): AskedOfRun | null {
+  const all = {
+    records: (before?.records ?? 0) + now.records,
+    proposed: (before?.proposed ?? 0) + now.proposed,
+    withdrawn: (before?.withdrawn ?? 0) + now.withdrawn,
+    replaced: (before?.replaced ?? 0) + now.replaced,
+  }
+  return Object.values(all).some((count) => count > 0) ? all : null
+}
+
 async function storedReply(
   tx: ScopedDb,
   { at }: RecordWriter,
@@ -107,8 +118,12 @@ async function storedReply(
      where c.run_id = ${runId}::uuid and c.part = ${part} and ${inProject('c', at)}`.execute(tx)
   const [stored] = rows
   if (stored === undefined) return null
-  const { written, unchanged, refused, kept, proposed, left, withdrawn } = stored.reply
-  const told = { ...(left && { left }), ...(withdrawn && { withdrawn }) }
+  const { written, unchanged, refused, kept, proposed, left, withdrawn, replaced } = stored.reply
+  const told = {
+    ...(left && { left }),
+    ...(withdrawn && { withdrawn }),
+    ...(replaced !== undefined && { replaced }),
+  }
   const reply = { written, unchanged, refused, kept, proposed, ...told }
   return { digest: stored.digest, reply }
 }
@@ -155,7 +170,8 @@ export async function writeChunk(
   if (isBefore) {
     const stored = await storedReply(tx, everything, asked)
     if (stored?.digest !== digest) return { outcome: 'chunk_taken' }
-    const response = { ...stored.reply, part, replayed: true, run: viewOfRun(everything, run) }
+    const view = await wholeView(tx, everything, run)
+    const response = { ...stored.reply, part, replayed: true, run: view }
     return { outcome: 'written', response, refused: [], misfits: [] }
   }
   if (part !== run.lastPart + 1) return { outcome: 'chunk_out_of_order' }
@@ -202,7 +218,7 @@ export async function writeChunk(
     seqs = await changesWritten(tx, writer, { runId, operation, ids })
   }
   // last of all, whoever decides takes the records first as well
-  const { proposed, withdrawn } = await propose(tx, writer, {
+  const { proposed, withdrawn, replaced } = await propose(tx, writer, {
     ...{ asks: prepared.asks, back: prepared.back },
     ...{ request: `${runId} ${String(part)}`, runId, operationId: null },
   })
@@ -242,8 +258,13 @@ export async function writeChunk(
         path,
       })),
     }),
+    ...(replaced !== undefined && { replaced }),
   }
-  const stored: StoredReply = { ...reply, texts }
+  const soFar = askedWith(await askedOfRun(tx, everything, runId), {
+    records: rows.length - ids.length - unchanged.length - refused.length,
+    ...{ proposed: reply.proposed, withdrawn: withdrawn?.length ?? 0, replaced: replaced ?? 0 },
+  })
+  const stored: StoredReply = { ...reply, texts, ...(soFar && { asked: soFar }) }
   await sql`
     insert into import_chunk (account_id, project_id, run_id, part, digest, reply, record_ids, first_seq, last_seq,
                               created_by)
@@ -259,6 +280,6 @@ export async function writeChunk(
   if (last) await moveRun(tx, at, run, ['done'])
   const now = await takeRun(tx, at, runId)
   if (now === null) throw new Error('import: the upload is gone')
-  const response = { ...reply, part, replayed: false, run: viewOfRun(everything, now) }
+  const response = { ...reply, part, replayed: false, run: await wholeView(tx, everything, now) }
   return { outcome: 'written', response, refused: prepared.refused, misfits: prepared.misfits }
 }

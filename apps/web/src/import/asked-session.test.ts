@@ -153,12 +153,12 @@ describe('what waits already', () => {
 })
 
 describe('what is taken back', () => {
-  const back = (next: unknown, more: Partial<Differs> = {}): Partial<Differs> => ({
+  const back = (next: number, more: Partial<Differs> = {}): Partial<Differs> => ({
     cells: [],
     withdraws: [
       {
         ...{ path: 'height', now: { value: 3 }, asked: { value: 9 } },
-        next: next === null ? null : { value: next as number },
+        ...{ next: { value: next }, by: null },
       },
     ],
     ...more,
@@ -185,7 +185,7 @@ describe('what is taken back', () => {
       [['F-1', 'T1', NEW_DAY, '3', 'Oak']],
       {
         turns: (answer) =>
-          answer.is === 'differs' ? asks(answer, back(null, { cells: answer.cells })) : answer,
+          answer.is === 'differs' ? asks(answer, back(3, { cells: answer.cells })) : answer,
       },
       [FULL],
     )
@@ -218,13 +218,48 @@ describe('what stands and stays', () => {
   })
 })
 
+describe('the answer to a part', () => {
+  const ROW = ['F-1', 'T1', NEW_DAY, '4', 'Oak']
+  it('of a row that was refused counts nothing as asked for', async () => {
+    const no = { id: 't1', row: 2, code: 'version_conflict' as const, fields: [] }
+    const { session } = await begun(
+      [ROW],
+      {
+        turns: (answer) => asks(answer),
+        tells: (rows) => ({ ...{ refused: [no], written: [], unchanged: [] }, rows }),
+      },
+      [FULL],
+    )
+    await session.write()
+    expect(session.state().written).toMatchObject({ onlyAsked: 0, proposed: 0 })
+    expect(session.state().written?.refused).toHaveLength(1)
+  })
+  it('tells of a value that stands there by now, and the file of what is not written has it', async () => {
+    const late = { id: 't1', row: 2, path: 'height', why: 'stands' as const }
+    const { session } = await begun(
+      [ROW],
+      {
+        turns: (answer) => asks(answer),
+        tells: (rows) => ({ ...{ proposed: 1, left: [late] }, rows }),
+      },
+      [FULL],
+    )
+    expect(session.state().compared).toMatchObject({ left: 0 })
+    await session.write()
+    expect(session.state().compared).toMatchObject({ left: 1 })
+    expect([...(await session.problemReasons()).left.values()]).toMatchObject([
+      { code: 'stands', path: 'height' },
+    ])
+  })
+})
+
 it('tells what an undoing takes back and what it leaves', async () => {
   const { session } = await begun(
     [['F-1', 'T1', NEW_DAY, '3', 'Oak']],
-    { proposals: { open: 4, accepted: 2 } },
+    { proposals: { open: 4, accepted: 2, closed: 3 } },
     [FULL],
   )
   await session.write()
   await session.askUndo()
-  expect(session.state().undo).toMatchObject({ proposals: { open: 4, accepted: 2 } })
+  expect(session.state().undo).toMatchObject({ proposals: { open: 4, accepted: 2, closed: 3 } })
 })

@@ -63,13 +63,16 @@ export interface ProposalsOfRun {
   readonly open: number
   /** Written since by the yes of somebody, and not undone: they stay, whatever becomes of the upload. */
   readonly accepted: number
+  /** Waited before and was taken back by what the upload brought: undoing it does not bring them back. */
+  readonly closed: number
 }
 
-/** Null: the upload has asked for nothing. */
+/** Null: the upload has asked for nothing, and has taken nothing back. */
 export async function proposalsOfRun(
   tx: ScopedDb,
   { at }: Pick<RecordWriter, 'at'>,
   runId: string,
+  closed: number,
 ): Promise<ProposalsOfRun | null> {
   const { rows } = await sql<ProposalsOfRun & { readonly all: number }>`
     select count(*)::int as "all", (count(*) filter (where v.status = 'open'))::int as open,
@@ -77,8 +80,6 @@ export async function proposalsOfRun(
               select 1 from operation u
                where u.reverts_operation_id = v.operation_id and ${inProject('u', at)})))::int as accepted
       from value_proposal v where v.run_id = ${runId}::uuid and ${inProject('v', at)}`.execute(tx)
-  const [found] = rows
-  return found === undefined || found.all === 0
-    ? null
-    : { open: found.open, accepted: found.accepted }
+  const { all = 0, open = 0, accepted = 0 } = rows[0] ?? {}
+  return all + closed === 0 ? null : { open, accepted, closed }
 }

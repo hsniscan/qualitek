@@ -14,7 +14,7 @@ import type { RecordReader } from '../read/load.ts'
 import { restarting } from '../write/restart.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import { mayMove } from './contract.ts'
-import type { ImportRunsOf, ImportRunView, RunRequest, RunStatus } from './contract.ts'
+import type { AskedOfRun, ImportRunsOf, ImportRunView, RunRequest, RunStatus } from './contract.ts'
 import { hasMapping } from './mapping.ts'
 
 /** A row of import_run, with what its parts say of the undoing. */
@@ -146,6 +146,31 @@ export function viewOfRun(viewer: RunViewer, run: StoredRun): ImportRunView {
   }
 }
 
+/** Every part keeps the sums up to itself with its answer: all of them together are too much to read each time. */
+export async function askedOfRun(
+  tx: ScopedDb,
+  { at }: Pick<RecordReader, 'at'>,
+  runId: string,
+): Promise<AskedOfRun | null> {
+  const { rows } = await sql<{ asked: AskedOfRun | null }>`
+    select c.reply -> 'asked' as asked from import_chunk c
+     where c.run_id = ${runId}::uuid and ${inProject('c', at)} order by c.part desc limit 1`.execute(
+    tx,
+  )
+  return rows[0]?.asked ?? null
+}
+
+/** `viewOfRun` with what the upload asked for, for who is told its numbers. */
+export async function wholeView(
+  tx: ScopedDb,
+  viewer: RunViewer & Pick<RecordReader, 'at'>,
+  run: StoredRun,
+): Promise<ImportRunView> {
+  const view = viewOfRun(viewer, run)
+  const asked = view.lastPart === null ? null : await askedOfRun(tx, viewer, run.id)
+  return asked === null ? view : { ...view, asked }
+}
+
 /** Whoever uploads, and who is told of a change it made (operation-list.ts). For anybody else there is none. */
 export async function seesRun(
   tx: ScopedDb,
@@ -164,7 +189,7 @@ export async function readRun(
   id: string,
 ): Promise<ImportRunView | null> {
   const run = await findRun(tx, reader.at, id)
-  return run !== null && (await seesRun(tx, reader, run)) ? viewOfRun(reader, run) : null
+  return run !== null && (await seesRun(tx, reader, run)) ? wholeView(tx, reader, run) : null
 }
 
 /** Of operations the person is told of already: that is not asked again. */
@@ -328,5 +353,5 @@ export async function stopRun(
     if (run.status !== 'writing') return { outcome: 'not_resumable' }
     await moveRun(tx, writer.at, run, ['stopped'])
   }
-  return { outcome: 'stopped', run: viewOfRun(writer, { ...run, status: 'stopped' }) }
+  return { outcome: 'stopped', run: await wholeView(tx, writer, { ...run, status: 'stopped' }) }
 }
