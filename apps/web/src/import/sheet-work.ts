@@ -2068,15 +2068,25 @@ export class SheetWork {
         this.#ticks.delete(tickName(String(index), path))
     return isCrossed
   }
-  /** A deleted value is ticked as the person saw it: one that is another by now, or of another record, is not. */
+  /**
+   * A deleted value is ticked as the person saw it: one that is another by now, or of another record, is not; nor one
+   * that has its tick with other cells by now, which may have been ticked without it.
+   */
   #leaveClears(index: number, old: RowAnswer): void {
     const answer = this.#answers[index]
     if (answer?.is !== 'differs') return
-    const before = old.is === 'differs' && old.id === answer.id ? cleared(old) : []
+    const before = old.is === 'differs' && old.id === answer.id ? old : null
     for (const cell of cleared(answer)) {
-      if (before.some((was) => was.path === cell.path && isSameChange(was, cell))) continue
-      for (const path of this.#unitOf(answer, cell.path).paths)
-        this.#ticks.delete(tickName(String(index), path))
+      const { paths } = this.#unitOf(answer, cell.path)
+      const was =
+        before === null ? undefined : cleared(before).find((one) => one.path === cell.path)
+      const isAsSeen =
+        before !== null &&
+        was !== undefined &&
+        isSameChange(was, cell) &&
+        paths.join() === this.#unitOf(before, cell.path).paths.join()
+      if (isAsSeen) continue
+      for (const path of paths) this.#ticks.delete(tickName(String(index), path))
     }
   }
   /**
@@ -2122,8 +2132,10 @@ export class SheetWork {
       }
       const before = old.is === 'differs' && old.id === answer.id ? old : null
       const cells = before === null ? [] : tickable(before)
+      // A value that would be deleted is never ticked as news: the person has not said so of it.
       const isNewsOf = (cell: TickCell): boolean =>
-        wasClosed || (wasTold(old, cell.path) && cells.every(({ path }) => path !== cell.path))
+        cell.clears !== true &&
+        (wasClosed || (wasTold(old, cell.path) && cells.every(({ path }) => path !== cell.path)))
       const wasTicked = (cell: TickCell): boolean => {
         const was = cells.find(({ path }) => path === cell.path)
         return (
@@ -2355,7 +2367,10 @@ export class SheetWork {
       answer?.is !== 'differs' || this.#groupOf(answer) !== 'elsewhere'
         ? []
         : tickable(answer).flatMap((cell) =>
-            isAlone(cell) ? [] : [tickName(String(index), cell.path)],
+            // Nor what has one tick with a value that would be deleted.
+            isAlone(cell) || this.#unitOf(answer, cell.path).cells.some(({ clears }) => clears)
+              ? []
+              : [tickName(String(index), cell.path)],
           ),
     )
   }

@@ -262,6 +262,114 @@ it('a value the person saw otherwise is not deleted by the tick it had', async (
   expect(work.settle().toClear).toBe(0)
 })
 
+/** The height and the report of the north side are decided together, as a result and its day are. */
+const TOGETHER: readonly string[] = ['height', 'north.report']
+const DECIDED: WorkSetup = {
+  ...SETUP,
+  table: {
+    ...SETUP.table,
+    columns: SETUP.table.columns.map((one) =>
+      TOGETHER.includes(one.path) ? { ...one, together: [...TOGETHER] } : one,
+    ),
+  },
+}
+const KEEPERS = ['k1', 'k2'] as const
+/** A link of each row fits two records: what is chosen there has the row asked about once more. */
+const MANY = { many: [{ path: 'keepers[0]', text: 'K', ids: [...KEEPERS] }] }
+const chooseKeeper = (work: SheetWork, id: string, more: (one: Sent) => object): void => {
+  work.choose(work.view().many[0]?.key ?? '', id)
+  const { rows } = JSON.parse(work.nextCompare(null, 99)?.text ?? '{"rows":[]}') as {
+    rows: readonly Sent[]
+  }
+  expect(rows.length).toBeGreaterThan(0)
+  const base = { links: {}, texts: {}, many: [], kept: [], doubts: [] }
+  work.compared(rows.map((one) => ({ ...base, row: one.row, ...more(one) }) as never))
+  work.settle()
+}
+
+it('a deleted value that waited for a yes before comes back unticked beside a change that is ticked', async () => {
+  const file = await edited(1, (rows) => [
+    (rows[0] ?? []).with(at('height'), 70).with(at('north.report'), null),
+  ])
+  const work = await back(file, [], [], DECIDED)
+  const asked = { approval: 'replace' }
+  const change = cell('height', 1, 70, asked)
+  for (const told of [{ waits: ['north.report'] }, { locked: ['north.report'] }]) {
+    ask(work, () => found('differs', { cells: [change], ...told }))
+    expect(work.tick({ group: 'approval' }, true)).toMatchObject({ toAsk: 1 })
+    ask(work, () => found('differs', { cells: [change], clears: [gone('north.report', 1, asked)] }))
+    expect(work.view()).toMatchObject({ toAsk: 0, clears: { count: 1, ticked: 0 } })
+  }
+})
+
+it('the box of another company ticks no change that is decided together with a deleted value', async () => {
+  const file = await edited(2, (rows) => [
+    (rows[0] ?? []).with(at('height'), 70).with(at('north.report'), null),
+    (rows[1] ?? []).with(at('height'), 70),
+  ])
+  const work = await back(file, [], [], DECIDED)
+  const asked = { approval: 'replace' }
+  ask(work, ({ row }) =>
+    found('differs', {
+      ...{ id: String(row), locked: ['owner'], cells: [cell('height', 1, 70, asked)] },
+      clears: row === 4 ? [gone('north.report', 1, asked)] : [],
+    }),
+  )
+  expect(work.view().groups.elsewhere.count).toBe(2)
+  expect(work.tick({ group: 'elsewhere' }, true)).toMatchObject({ toAsk: 1, clears: { ticked: 0 } })
+  expect(work.tick({ index: 0, path: 'north.report' }, true)).toMatchObject({ toAsk: 3 })
+})
+
+it('a deleted value that is another one once the row is asked about again has lost its tick', async () => {
+  const work = await back(await emptied(1, [0, 'height']))
+  const answer =
+    (now: number): (() => object) =>
+    () =>
+      found('differs', { clears: [gone('height', now)], ...MANY })
+  ask(work, answer(1))
+  expect(work.tick({ group: 'clears' }, true).toClear).toBe(1)
+  chooseKeeper(work, 'k1', answer(1))
+  expect(work.view().toClear).toBe(1)
+  chooseKeeper(work, 'k2', answer(8))
+  expect(work.view().toClear).toBe(0)
+})
+
+it('a deleted value is not ticked by a change that is decided together with it only by now', async () => {
+  const file = await edited(1, (rows) => [
+    (rows[0] ?? []).with(at('height'), 70).with(at('north.report'), null),
+  ])
+  const work = await back(file, [], [], DECIDED)
+  const answer =
+    (approval: 'replace' | null): (() => object) =>
+    () =>
+      found('differs', {
+        ...{ cells: [cell('height', 1, 70, { approval })], ...MANY },
+        clears: [gone('north.report', 1)],
+      })
+  ask(work, answer(null))
+  expect(work.tick({ index: 0, path: 'height' }, true)).toMatchObject({ toSend: 1, toClear: 0 })
+  chooseKeeper(work, 'k1', answer('replace'))
+  expect(work.view().toClear).toBe(0)
+})
+
+it('the box of all deleted values leaves out a column whose values changed places', async () => {
+  const file = await edited(4, (rows) =>
+    rows.map((row, i) => row.with(at('height'), i < 2 ? null : 70)),
+  )
+  const work = await back(file)
+  ask(work, ({ row }) =>
+    found('differs', {
+      id: String(row),
+      ...(row < 6 ? { clears: [gone('height', 1)] } : { cells: [cell('height', null, 70)] }),
+    }),
+  )
+  expect(work.view().own?.mixed).toMatchObject([{ path: 'height' }])
+  expect(work.tick({ group: 'clears' }, true)).toMatchObject({
+    ...{ toClear: 0, clears: { count: 2, together: 0 } },
+  })
+  expect(work.tick({ index: 0, path: 'height' }, true).toClear).toBe(1)
+})
+
 it('deletes no value without a tick, whatever else is pressed', async () => {
   let seed = 11
   const random = (most: number): number => {
@@ -269,52 +377,165 @@ it('deletes no value without a tick, whatever else is pressed', async () => {
     return seed % most
   }
   const FIELDS = ['height', 'north.report', 'kind'] as const
-  const GROUPS = ['differs', 'approval', 'former', 'lost', 'same', 'clears', 'elsewhere'] as const
-  let deleted = 0
-  for (let world = 0; world < 60; world += 1) {
+  const GROUPS = ['differs', 'approval', 'former', 'lost', 'same', 'elsewhere', 'clears'] as const
+  interface Line {
+    readonly path: string
+    readonly isClear: boolean
+    readonly now: number | null
+    readonly changedSince: boolean
+    readonly approval: 'replace' | null
+  }
+  interface Told {
+    readonly lines: readonly Line[]
+    /** What was asked for before, and is asked for again with whatever else the row sends. */
+    readonly waits: readonly string[]
+    readonly more: object
+  }
+  let [deleted, kept, mixedWorlds] = [0, 0, 0]
+  for (let world = 0; world < 80; world += 1) {
+    // Its heights went to other rows, as where a column is sorted by itself.
+    const isMixed = world % 4 === 0
     const file = await edited(6, (rows) => {
-      for (const row of rows)
+      rows.forEach((row, i) => {
         for (const path of FIELDS) {
-          const luck = random(4)
+          const luck = isMixed && path === 'height' ? Number(i >= 3) : random(3)
           if (luck < 2) row.splice(at(path), 1, luck === 0 ? null : path === 'kind' ? 'Pine' : 70)
         }
+      })
       return rows
     })
-    const work = await back(file)
-    ask(work, ({ row, own }) => {
-      const since = (): object => ({
-        ...{ changedSince: random(4) === 0, approval: random(3) === 0 ? 'replace' : null },
-      })
-      const clears = own?.clears ?? []
-      return found('differs', {
-        ...{ id: String(row), formerKey: random(5) === 0 ? 'F-1 / T-X' : null },
-        cells: (own?.touched ?? [])
-          .filter((path) => !clears.includes(path))
-          .map((path) => cell(path, 1, 70, since())),
-        clears: clears.map((path) => gone(path, 1, since())),
-      })
-    })
-    work.settle()
-    for (let press = 0; press < 8; press += 1) {
-      const [on, which] = [random(3) > 0, random(3)]
-      if (which === 0) work.tick({ group: GROUPS[random(7)] ?? 'differs' }, on)
-      else if (which === 1) work.tick({ index: random(6) }, on)
-      else work.tick({ index: random(6), path: FIELDS[random(3)] ?? 'height' }, on)
+    const work = await back(file, [], [], DECIDED)
+    let told = new Map<number, Told>()
+    const answered = ({ row, own }: Sent): Told => {
+      const [lines, silent]: [Line[], string[]] = [[], []]
+      for (const path of own?.touched ?? []) {
+        const isClear = own?.clears?.includes(path) === true
+        const isMoved = isMixed && path === 'height'
+        if (!isMoved && random(4) === 0) {
+          silent.push(path)
+          continue
+        }
+        lines.push({
+          ...{ path, isClear, now: isMoved && !isClear ? null : 1 + random(2) },
+          changedSince: !isMoved && random(4) === 0,
+          approval: random(2) === 0 ? 'replace' : null,
+        })
+      }
+      const waits = random(2) === 0 ? silent : []
+      const more = {
+        ...{ id: String(row), formerKey: random(5) === 0 ? 'F-1 / T-X' : null, ...MANY },
+        locked: [...silent, ...(random(3) === 0 ? ['owner'] : [])],
+      }
+      return { lines, waits, more }
     }
-    const shown = work
-      .lines('clears', 0, 99)
-      .flatMap(({ row, cell: { path }, isTicked }) => (isTicked ? [`${String(row)} ${path}`] : []))
+    const answer = (one: Sent): object => {
+      const before = told.get(one.row)
+      const now = before !== undefined && random(3) === 0 ? before : answered(one)
+      told = new Map([...told, [one.row, now]])
+      const side = ({ path, now: stands, changedSince, approval }: Line): object =>
+        cell(path, stands, 70, { changedSince, approval })
+      return found('differs', {
+        ...{ ...now.more, waits: now.waits },
+        cells: now.lines.filter(({ isClear }) => !isClear).map(side),
+        clears: now.lines
+          .filter(({ isClear }) => isClear)
+          .map(({ path, now: stands, changedSince, approval }) =>
+            gone(path, stands, { changedSince, approval }),
+          ),
+      })
+    }
+
+    // What the person has said of each deleted value, kept by what they pressed and by nothing the work says.
+    let said = new Set<string>()
+    const nameOf = (row: number, path: string): string => `${String(row)} ${path}`
+    /** What has one tick with a line: all that is decided together, once a part of it waits for a yes. */
+    const besides = (row: number, path: string): readonly Line[] => {
+      const lines = told.get(row)?.lines ?? []
+      const group = lines.filter((one) => TOGETHER.includes(one.path))
+      return TOGETHER.includes(path) && group.some(({ approval }) => approval !== null)
+        ? group
+        : lines.filter((one) => one.path === path)
+    }
+    const say = (row: number, path: string, on: boolean): void => {
+      for (const one of besides(row, path))
+        if (one.isClear && on) said.add(nameOf(row, one.path))
+        else if (one.isClear) said.delete(nameOf(row, one.path))
+    }
+    const sayAll = (on: boolean): void => {
+      for (const [row, { lines }] of told)
+        for (const { path, isClear } of lines) {
+          const mayGo = besides(row, path).every(
+            (one) => !one.changedSince && !(isMixed && one.path === 'height'),
+          )
+          if (isClear && mayGo) say(row, path, on)
+        }
+    }
+    const ticked = (): readonly string[] =>
+      work
+        .lines('clears', 0, 99)
+        .flatMap(({ row, cell: { path }, isTicked }) => (isTicked ? [nameOf(row, path)] : []))
+        .toSorted()
+
+    ask(work, answer)
+    for (let round = 0; round < 10; round += 1) {
+      if (round > 0) {
+        const old = told
+        if (round % 2 === 1) ask(work, answer)
+        else chooseKeeper(work, KEEPERS[random(2)] ?? 'k1', answer)
+        // Only what the person has ticked, and still sees as they did, may stay ticked.
+        const may = [...said].filter((name) => {
+          const [row = '', path = ''] = name.split(' ')
+          const [was, now] = [old, told].map((all) =>
+            all.get(Number(row))?.lines.find((one) => one.path === path),
+          )
+          return now !== undefined && JSON.stringify(was) === JSON.stringify(now)
+        })
+        const left = ticked()
+        expect(left.filter((name) => !may.includes(name))).toEqual([])
+        // And a row of which nothing is another keeps all of it.
+        const isSame = (name: string): boolean => {
+          const row = Number(name.split(' ')[0])
+          return old.get(row) === told.get(row)
+        }
+        expect(left.filter(isSame)).toEqual(may.filter(isSame).toSorted())
+        kept += left.length
+        said = new Set(left)
+      }
+      const mixed = work.view().own?.mixed.map(({ path }) => path)
+      expect(mixed).toEqual(isMixed ? ['height'] : [])
+      for (let press = 0; press < 5; press += 1) {
+        const [on, which] = [random(3) > 0, random(4)]
+        // A row nobody has touched is not among them.
+        const rows = [...told.keys()].toSorted((a, b) => a - b)
+        const index = random(rows.length)
+        const row = rows[index] ?? 0
+        const lines = told.get(row)?.lines ?? []
+        const line = lines[random(Math.max(1, lines.length))]
+        if (which === 0 && line !== undefined) {
+          work.tick({ index, path: line.path }, on)
+          say(row, line.path, on)
+        } else if (which === 1) work.tick({ index }, on)
+        else {
+          const group = GROUPS[random(7)] ?? 'differs'
+          const path = which === 2 && group !== 'clears' ? FIELDS[random(3)] : undefined
+          work.tick(path === undefined ? { group } : { group, path }, on)
+          if (group === 'clears') sayAll(on)
+        }
+        expect(ticked()).toEqual([...said].toSorted())
+      }
+    }
     const sent = sentBy(work)
-    const told = sent.flatMap(({ row, clears = [] }) =>
-      clears.map((path) => `${String(row)} ${path}`),
+    const wiped = sent.flatMap(({ row, clears = [] }) =>
+      clears.flatMap((path) => (told.get(row)?.waits.includes(path) ? [] : [nameOf(row, path)])),
     )
-    expect(told.toSorted()).toEqual(shown.toSorted())
+    expect(wiped.toSorted()).toEqual([...said].toSorted())
     // nothing else of a request empties a place
     expect(JSON.stringify(sent.map(({ changes }) => changes))).not.toContain('null')
-    deleted += told.length
+    deleted += wiped.length
+    mixedWorlds += Number(isMixed)
   }
-  expect(deleted).toBeGreaterThan(20)
-})
+  expect([deleted > 50, kept > 100, mixedWorlds]).toEqual([true, true, 20])
+}, 30_000)
 
 it('lets a cell come unticked where nobody can say that it was touched', async () => {
   const work = await back(await edited(1, (rows) => rows), ['kind'])
