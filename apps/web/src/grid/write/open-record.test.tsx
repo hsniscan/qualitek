@@ -687,6 +687,67 @@ describe('the one that stood there before', () => {
   })
 })
 
+// Decision 251: what was not on the screen is not saved before they have been in the row (new-rows-random, 277).
+describe('the plot before is chosen again for a row that was left', () => {
+  const BACK = 'Bu değer önceki satırdan geri geldi.'
+  /** The second row had B-1 and its height; another number was typed, and the height is not shown beside it. */
+  async function leftRow(): Promise<OpeningTable> {
+    const woods = await openTable()
+    woods.server.answerNear = () => Promise.resolve({ ok: true, data: nearSame('b1', 'B-1') })
+    add()
+    typeAt(0, 'Bölge', 'B-1')
+    press('Tab')
+    press('Escape')
+    typeAt(0, 'Boy', '6')
+    press('Tab')
+    press('Escape')
+    typeAt(0, 'Ağaç no', 'W1')
+    press('Enter')
+    press('Escape')
+    await settle()
+    typeAt(1, 'Bölge', 'B1')
+    press('Tab')
+    press('Escape')
+    click(at(-1, 'Boy'))
+    await settle()
+    expect([says(1, 'Bölge'), says(1, 'Boy')]).toEqual(['B1?', ''])
+    click(button(ASK) as HTMLElement)
+    await pass(0)
+    press_('Var olanı kullan')
+    await settle()
+    return woods
+  }
+
+  it('what came along is back, the row waits and says why, and Enter in it saves it', async () => {
+    const woods = await leftRow()
+    expect(says(1, 'Bölge')).toBe('B-1')
+    expect(says(1, 'Boy')).toContain('6')
+    expect(values(woods)).toHaveLength(1)
+    expect(lines().join()).toContain(BACK)
+    await pass(60_000)
+    expect(values(woods)).toHaveLength(1)
+    click(at(1, 'Ağaç no'))
+    await settle()
+    expect(values(woods)).toHaveLength(1)
+    press('Enter')
+    press('Enter')
+    await settle()
+    expect(values(woods)[1]).toMatchObject({ tree_no: 'W2', plot_of: { id: 'b1' }, height: 6 })
+    expect(document.body.textContent).not.toContain(BACK)
+  })
+
+  it('typed over, it is theirs, and the row is saved with that', async () => {
+    const woods = await leftRow()
+    typeAt(1, 'Boy', '7')
+    press('Tab')
+    press('Escape')
+    click(at(-1, 'Boy'))
+    await settle()
+    expect(values(woods)[1]).toMatchObject({ plot_of: { id: 'b1' }, height: 7 })
+    expect(document.body.textContent).not.toContain(BACK)
+  })
+})
+
 describe('somebody else was faster', () => {
   it('the rows are linked to theirs, and what was not used is said (key_taken)', async () => {
     const woods = await fourRows()
