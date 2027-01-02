@@ -1,18 +1,15 @@
 import { valueAt, type CellSpot } from './cell-spot.ts'
-import { knownIn } from './known-rows.ts'
+import { newestVersion } from './known-rows.ts'
 import { plainIn, type Near, type Pending, type PendingCell, type ReadRow } from './pending.ts'
 import type { WriteState } from './write-state.ts'
 
 // What waits behind an undoing, or was taken out of the queue and may come back: what it is compared with from now on
 // (decision 0029, section 2).
 
-/** The version that an undoing goes over, as far as it is known here. */
-export const versionBefore = (
-  state: WriteState,
-  { record, view }: Pick<Pending, 'record' | 'view'>,
-): number =>
+/** The version that an undoing goes over, as far as it is known here: whichever table or card has read the newest row. */
+export const versionBefore = (state: WriteState, { record }: Pick<Pending, 'record'>): number =>
   Math.max(
-    knownIn(state.rows, record, view)?.version ?? 0,
+    newestVersion(state.rows, record, state.views),
     ...state.queue.filter((one) => one.record === record).map(({ version }) => version ?? 0),
     // After the rights have changed no row is known, but what they have written themselves is.
     ...state.own.filter((one) => one.record === record).map(({ version }) => version),
