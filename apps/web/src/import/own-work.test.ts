@@ -1,75 +1,19 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
 import type { CompareAnswer } from '../api/imports-schema.ts'
-import type { TableView } from '../api/views-client.ts'
-import { columnsToExport } from '../export/plan.ts'
-import { RowMarks } from '../export/row-mark.ts'
-import { ExportSheet } from '../export/sheet.ts'
-import { link, planOf, readBack, rowOf } from '../export/test-export.ts'
-import { AS_DEFINED } from '../grid/columns/arrangement.ts'
 import { compareAll, workOn } from './problems/test-problems.ts'
-import { writeXlsx } from './problems/xlsx-writer.ts'
 import type { CellValue } from './read/contract.ts'
 import type { SheetWork } from './sheet-work.ts'
-import { ENTRY, SETUP } from './test-import.ts'
+import { SETUP } from './test-import.ts'
+import { edited, openedMarks, PATHS, type Cells } from './test-own.ts'
 
 // A file that was taken out of the table and comes back (decision 0035 §5). The marks are opened as the server does it.
 
-const { lists, recordType } = SETUP.table
-const named = (text: string): { readonly tr: string; readonly en: string } => ({
-  tr: text,
-  en: text,
-})
-const columns = SETUP.table.columns.map((column) => {
-  const [side = '', field] = column.path.split('.')
-  if (field === undefined) return column
-  return { ...column, label: named('Report no'), top: { id: `sides.${side}`, label: named(side) } }
-})
-const view = {
-  ...{ recordType, columns, lists, arrangement: AS_DEFINED },
-  imports: { entries: [ENTRY], others: [], rights: {} },
-  exports: { columns: columns.map(({ path }) => path) },
-} as unknown as TableView
-const PLAN = planOf(columnsToExport(view, ENTRY, AS_DEFINED, 'all'))
-const PATHS = PLAN.columns.map(({ path }) => path)
-const KINDS = ['oak', 'pine']
-type Cells = CellValue[]
-/** The file with so many trees, as the person leaves it. Row 4 is the first of them. */
-async function edited(
-  count: number,
-  change: (rows: Cells[]) => Cells[],
-  type = recordType,
-): Promise<Blob> {
-  const sheet = new ExportSheet({ ...PLAN, type, words: { ...PLAN.words, lists } })
-  sheet.add(
-    Array.from({ length: count }, (_, i) =>
-      rowOf(String(i), {
-        ...{ forest: link('F-1'), tree: `T-${String(i)}`, height: i + 1, kind: KINDS[i % 2] },
-        sides: { north: { report: `N-${String(i)}` } },
-      }),
-    ),
-  )
-  const { rows } = await readBack(sheet.end())
-  const all = rows.map(({ cells }): Cells =>
-    Array.from({ length: PATHS.length + 1 }, (_, i) => cells[i] ?? null),
-  )
-  return writeXlsx({
-    ...{ name: 'Trees', wide: 1 },
-    rows: [...all.slice(0, 3), ...change(all.slice(3))].map((cells) => ({ cells })),
-  })
-}
 const at = (path: string): number => PATHS.indexOf(path) + 1
-const KEY = 'AAECAwQFBgcICQoLDA0ODw'
 /** `closed`: fields this person does not see all of; `gone`: marks nobody knows. */
 function open(work: SheetWork, closed: readonly string[] = [], gone: readonly string[] = []): void {
-  const marks = new RowMarks()
-  marks.setRow(KEY)
-  const keys = PATHS.map((path) => (closed.includes(path) ? null : marks.fieldKey(path)))
   for (let next = work.nextMarks(); next !== null; next = work.nextMarks())
-    work.marksTold({
-      paths: PATHS,
-      rows: next.marks.map((one) => (gone.includes(one) ? null : keys)),
-    })
+    work.marksTold(openedMarks(next, { closed, gone }))
 }
 interface Sent {
   readonly row: number
@@ -200,6 +144,34 @@ it('lets a cell come unticked where nobody can say that it was touched', async (
   expect(work.lines('since', 0, 9)).toMatchObject([{ cell: { isTouchUnknown: true } }])
 })
 
+it('never writes a text Excel could not hold, however short it was made, and says so', async () => {
+  const long = 'x'.repeat(40_000)
+  const reports = [long, long, long]
+  const file = await edited(
+    3,
+    (rows) => {
+      rows[1]?.splice(at('north.report'), 1, 'kisa')
+      const copy = (rows[2] ?? []).with(at('tree'), 'T-9')
+      return [...rows, copy]
+    },
+    { reports },
+  )
+  const work = await back(file)
+  const sent = ask(work, ({ row }) =>
+    row === 5
+      ? found('same')
+      : { is: 'new', similar: [], links: {}, texts: {}, many: [], kept: [], doubts: [] },
+  )
+  // Nobody has touched the first one and the third one; of the others nothing of the text is even asked about.
+  expect(sent.map(({ row }) => row)).toEqual([5, 7])
+  for (const one of sent) expect(one).not.toHaveProperty(['cells', 'north.report'])
+  expect(work.settle()).toMatchObject({ left: 2, own: { cut: 4, untouched: 2 } })
+  expect(work.leftCells(0, 9)).toMatchObject([
+    { row: 5, path: 'north.report', code: 'cut', text: 'kisa' },
+    { row: 7, path: 'north.report', code: 'cut' },
+  ])
+})
+
 it('ticks no row whose mark is not known, and sends all its paths', async () => {
   const work = await back(await edited(2, (rows) => rows), [], ['MARK-1'])
   const [one, ...others] = ask(work, () => ({ is: 'new', similar: [], lost: true }))
@@ -211,7 +183,7 @@ it('ticks no row whose mark is not known, and sends all its paths', async () => 
 it('knows a file of another project, and one of another table', async () => {
   const file = await edited(1, (rows) => rows)
   expect((await workOn(file, { ...SETUP, projectId: 'p2' })).mapping.madeFor).toBe('project')
-  const other = await edited(1, (rows) => rows, 'bush')
+  const other = await edited(1, (rows) => rows, { type: 'bush' })
   expect((await workOn(other, { ...SETUP, projectId: 'p1' })).mapping.madeFor).toBe('table')
 })
 

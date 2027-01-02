@@ -35,6 +35,7 @@ import {
 import type { ResolvedCells } from '../api/records-client.ts'
 import { evidenceText, readFileCell, shownText, type FileCell, type FileCode } from './file-cell.ts'
 import {
+  numberText,
   canBeTicked,
   groupOf,
   GROUPS,
@@ -2628,7 +2629,13 @@ export class SheetWork {
     const isNewRow = isNew || answer?.is === 'refused'
     const ofFile = this.#cells(index).flatMap((read): readonly LeftCell[] => {
       const { column, cell, text, isHourDropped } = read
-      if (this.#ownWork.isCut(row, column.path)) return []
+      if (this.#ownWork.isCut(row, column.path)) {
+        // Of a record that is there it is told only where it was touched, with the others below.
+        const isTold =
+          !isNewRow || this.#ownWork.asideOf(row).some(({ at }) => at === column.fileColumn)
+        if (isTold) return []
+        return [{ row, column: column.fileColumn + 1, path: column.path, code: 'cut', text }]
+      }
       // Nobody has touched it, and it stands there as it is.
       if (!isNewRow && !this.#isTouched(index, column.path)) return []
       // It is told of in its own column.
@@ -2653,7 +2660,13 @@ export class SheetWork {
       .map(({ at, ...one }): LeftCell => ({ ...one, row, column: at + 1 }))
     const stays = takenOutOf(answer).flatMap(({ path, links }): readonly LeftCell[] => {
       const column = this.#map().mapping.indexOf(path) + 1
-      return links.map(({ key }) => ({ row, column, path, code: 'taken_out', text: key }))
+      return links.map(({ key }) => ({
+        row,
+        column,
+        path,
+        code: 'taken_out',
+        text: numberText(key),
+      }))
     })
     return [...ofFile, ...aside, ...stays]
   }

@@ -1,12 +1,12 @@
-import { useState, type ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import type { Translate } from '../messages.ts'
 import { dayText } from '../grid/cell-value.ts'
-import type { ListProps } from './ComparedStep.tsx'
-import type { MovedGroup } from './groups.ts'
+import { TickAll, type ListProps } from './ComparedStep.tsx'
+import { numberText, type MovedGroup } from './groups.ts'
 import type { MovedSaid, OwnSum } from './own-work.ts'
-import { NumberCell, Part } from './parts.tsx'
+import { inOne, NumberCell, Part } from './parts.tsx'
 import { countText } from './words.ts'
-import type { RowView } from './sheet-work.ts'
+import type { MovedPart, RowView } from './sheet-work.ts'
 import { WindowTable } from './WindowTable.tsx'
 
 // What is said and asked of a file that was taken out of this table (decision 0035 §5, §7).
@@ -24,11 +24,12 @@ export function OwnSummary({ t, locale, session, nameOf, own }: SumProps): React
         {t(own.cells === 0 ? 'import_own_none' : 'import_own_touched', counts)}
       </p>
       {own.emptied === 0 ? null : <p>{t('import_own_emptied', { n: n(own.emptied) })}</p>}
+      {own.cut === 0 ? null : <p>{t('import_own_cut', { n: n(own.cut) })}</p>}
       {own.isScattered ? <p className="import-open">{t('import_own_scattered')}</p> : null}
       {own.mixed.map(({ path, count, isRight }) => (
-        <div key={path} className="import-open">
-          <p>{t('import_mixed', { name: nameOf(path), n: n(count) })}</p>
-          <label className="check">
+        <div key={path}>
+          <p className="import-open">{t('import_mixed', { name: nameOf(path), n: n(count) })}</p>
+          <label className="paste-check">
             <input
               type="checkbox"
               checked={isRight}
@@ -55,8 +56,18 @@ const ALL = {
   taken: null,
 } as const satisfies Record<MovedGroup, MovedSaid | null>
 
-const Choice = (props: { readonly text: string; readonly onSay: () => void }): ReactElement => (
-  <button type="button" className="button button-small" onClick={props.onSay}>
+const Choice = (props: {
+  readonly text: string
+  /** Of which row, for who does not see where it stands. */
+  readonly of?: string
+  readonly onSay: () => void
+}): ReactElement => (
+  <button
+    type="button"
+    className="button-secondary"
+    aria-label={props.of === undefined ? undefined : `${props.text}: ${props.of}`}
+    onClick={props.onSay}
+  >
     {props.text}
   </button>
 )
@@ -73,25 +84,38 @@ function choicesOf(
       ? [[t('import_say_renumber'), { do: 'renumber' }] as const]
       : []),
     ...(canOpen ? [[t('import_say_new'), { do: 'new' }] as const] : []),
-    ...holders.map(({ id, key }) => [t('import_say_other', { key }), { do: 'other', id }] as const),
+    ...holders.map(
+      ({ id, key }) =>
+        [t('import_say_other', { key: numberText(key) }), { do: 'other', id }] as const,
+    ),
   ]
 }
 
 /** Rows whose number is another one than that of the record they were taken out as. */
-export function MovedRows(props: ListProps & { readonly group: MovedGroup }): ReactElement | null {
+export function MovedRows(
+  props: ListProps & { readonly group: MovedGroup; readonly onAnswered: () => void },
+): ReactElement | null {
   const { t, locale, session, compared, group } = props
   const { count } = compared.groups[group]
   if (count === 0) return null
   const title = t(TITLES[group], { n: countText(count, locale) })
   const all = ALL[group]
+  // The button goes with the answer: what has the keyboard then the window says.
+  const say = (part: MovedPart, said: MovedSaid): void => {
+    void session.sayMoved?.(part, said).then(props.onAnswered)
+  }
   return (
     <Part title={title}>
       <p className="paste-help">{t('import_moved_help')}</p>
       {all === null ? null : (
-        <Choice
-          text={t(all.do === 'new' ? 'import_say_new_all' : 'import_say_renumber_all')}
-          onSay={() => void session.sayMoved?.({ group }, all)}
-        />
+        <p className="import-say-all">
+          <Choice
+            text={t(all.do === 'new' ? 'import_say_new_all' : 'import_say_renumber_all')}
+            onSay={() => {
+              say({ group }, all)
+            }}
+          />
+        </p>
       )}
       <WindowTable<RowView>
         {...{ label: title, count, version: compared }}
@@ -106,13 +130,16 @@ export function MovedRows(props: ListProps & { readonly group: MovedGroup }): Re
         cells={(one) => [
           one.row,
           <NumberCell key="number" parts={one.key} t={t} />,
-          one.answer.is === 'moved' ? one.answer.key : '',
-          <span key="say">
+          one.answer.is === 'moved' ? numberText(one.answer.key) : '',
+          <span key="say" className="import-says">
             {choicesOf(one, t).map(([text, said]) => (
               <Choice
                 key={text}
                 text={text}
-                onSay={() => void session.sayMoved?.({ index: one.index }, said)}
+                of={inOne(one.key)}
+                onSay={() => {
+                  say({ index: one.index }, said)
+                }}
               />
             ))}
           </span>,
@@ -125,33 +152,33 @@ export function MovedRows(props: ListProps & { readonly group: MovedGroup }): Re
 /** Rows whose mark nobody knows: what they would do goes by their number alone. */
 export function LostRows({ t, locale, session, compared }: ListProps): ReactElement | null {
   const { count, ticked } = compared.groups.lost
-  const [isAsked, setAsked] = useState(false)
   if (count === 0) return null
   const title = t('import_lost', { n: countText(count, locale) })
   const what = ({ answer }: RowView): string =>
     answer.is === 'differs'
-      ? t('import_lost_changes', { key: answer.key, n: countText(answer.cells.length, locale) })
+      ? t('import_lost_changes', {
+          key: numberText(answer.key),
+          n: countText(answer.cells.length, locale),
+        })
       : t('import_lost_opens')
   return (
     <Part title={title}>
       <p className="paste-help">{t('import_lost_help')}</p>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={isAsked && ticked === count}
-          onChange={(event) => {
-            setAsked(event.target.checked)
-            void session.tick({ group: 'lost' }, event.target.checked)
-          }}
-        />
-        {t('import_tick_all')}
-      </label>
       <WindowTable<RowView>
         {...{ label: title, count, version: compared }}
         load={(from, most) => session.list('lost', from, most)}
         rowKey={({ index }) => String(index)}
         head={[
-          { id: 'tick', name: t('import_write_it') },
+          {
+            id: 'tick',
+            name: (
+              <TickAll
+                label={t('import_tick_all')}
+                {...{ count, ticked }}
+                onTick={(isTicked) => void session.tick({ group: 'lost' }, isTicked)}
+              />
+            ),
+          },
           { id: 'row', name: t('import_row') },
           { id: 'number', name: t('import_number') },
           { id: 'what', name: t('import_what_happens') },
@@ -160,7 +187,7 @@ export function LostRows({ t, locale, session, compared }: ListProps): ReactElem
           <input
             key="tick"
             type="checkbox"
-            aria-label={one.key.join(' / ')}
+            aria-label={t('import_write_row', { number: inOne(one.key) })}
             checked={one.isTicked}
             onChange={(event) => {
               void session.tick({ index: one.index }, event.target.checked)

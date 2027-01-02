@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { groupOf, type Answer } from './groups.ts'
+import { groupOf, numberText, type Answer } from './groups.ts'
 
 type Cell = Answer<'differs'>['cells'][number]
 const cell = (path: string, wasEmpty = false): Cell => ({
@@ -32,4 +32,10 @@ it('also where its name fits several others', () => {
 })
 it('a record of no company is like any other', () => {
   expect(groupWith({ party: null, cells: [cell('name'), cell('owner', true)] })).toBe('differs')
+})
+
+it('reads a stored number as the server shows it, and leaves out a company, of which only the key stands there', () => {
+  expect(numberText('ISO-1|SP-1|W1')).toBe('ISO-1 / SP-1 / W1')
+  expect(numberText('ISO-1||W1')).toBe('ISO-1 / W1')
+  expect(numberText(String.raw`A\|B|\@C|@party-1`)).toBe('A|B / @C')
 })

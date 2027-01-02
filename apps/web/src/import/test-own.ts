@@ -1,0 +1,168 @@
+import type { CompareAnswer } from '../api/imports-schema.ts'
+import type { OpenedMarks, OpenMarksAsked } from '../api/export-schema.ts'
+import type { TableView } from '../api/views-client.ts'
+import { columnsToExport } from '../export/plan.ts'
+import { RowMarks } from '../export/row-mark.ts'
+import { ExportSheet } from '../export/sheet.ts'
+import { link, planOf, readBack, rowOf } from '../export/test-export.ts'
+import { AS_DEFINED } from '../grid/columns/arrangement.ts'
+import { writeXlsx } from './problems/xlsx-writer.ts'
+import type { CellValue } from './read/contract.ts'
+import type { WorkSetup } from './sheet-work.ts'
+import { ENTRY, SETUP, type FakeServer } from './test-import.ts'
+
+// The made-up list of trees as a file this program has made, and a server that knows its marks, for the tests of a file
+// that comes back (decision 0035 §5). No program code uses it.
+
+const named = (text: string): { readonly tr: string; readonly en: string } => ({
+  tr: text,
+  en: text,
+})
+const planFor = ({ table }: WorkSetup): ReturnType<typeof planOf> => {
+  const columns = table.columns.map((column) => {
+    const [side = '', field] = column.path.split('.')
+    if (field === undefined) return column
+    const top = { id: `sides.${side}`, label: named(side) }
+    return { ...column, label: named('Report no'), top }
+  })
+  const view = {
+    ...{ recordType: table.recordType, columns, lists: table.lists, arrangement: AS_DEFINED },
+    imports: { entries: [ENTRY], others: [], rights: {} },
+    exports: { columns: columns.map(({ path }) => path) },
+  } as unknown as TableView
+  return planOf(columnsToExport(view, ENTRY, AS_DEFINED, 'all'))
+}
+/** The columns of the file of `SETUP`, from B on. */
+export const PATHS = planFor(SETUP).columns.map(({ path }) => path)
+export type Cells = CellValue[]
+const KINDS = ['oak', 'pine']
+/** The file with so many trees, as the person leaves it. Row 4 is the first of them. */
+export async function edited(
+  count: number,
+  change: (rows: Cells[]) => Cells[],
+  more: {
+    readonly type?: string
+    readonly setup?: WorkSetup
+    /** Instead of `N-0`, `N-1`. */
+    readonly reports?: readonly string[]
+    readonly owner?: string
+    /** Names of columns the person has added. */
+    readonly added?: readonly string[]
+  } = {},
+): Promise<Blob> {
+  const { setup = SETUP, added = [] } = more
+  const plan = planFor(setup)
+  const { lists } = setup.table
+  const type = more.type ?? setup.table.recordType
+  const sheet = new ExportSheet({ ...plan, type, words: { ...plan.words, lists } })
+  sheet.add(
+    Array.from({ length: count }, (_, i) =>
+      rowOf(String(i), {
+        ...{ forest: link('F-1'), tree: `T-${String(i)}`, height: i + 1, kind: KINDS[i % 2] },
+        ...(more.owner === undefined ? {} : { owner: link(more.owner) }),
+        sides: { north: { report: more.reports?.[i] ?? `N-${String(i)}` } },
+      }),
+    ),
+  )
+  const { rows } = await readBack(sheet.end())
+  const all = rows.map(({ cells }): Cells =>
+    Array.from({ length: plan.columns.length + 1 }, (_, i) => cells[i] ?? null),
+  )
+  const [paths = [], above = [], names = []] = all
+  return writeXlsx({
+    ...{ name: 'Trees', wide: 1 },
+    rows: [paths, above, [...names, ...added], ...change(all.slice(3))].map((cells) => ({ cells })),
+  })
+}
+
+const KEY = 'AAECAwQFBgcICQoLDA0ODw'
+/** As the server opens them. `closed`: fields this person does not see all of; `gone`: marks nobody knows. */
+export function openedMarks(
+  { marks }: Pick<OpenMarksAsked, 'marks'>,
+  {
+    closed = [],
+    gone = [],
+    paths = PATHS,
+  }: {
+    readonly closed?: readonly string[]
+    readonly gone?: readonly string[]
+    readonly paths?: readonly string[]
+  } = {},
+): OpenedMarks {
+  const own = new RowMarks()
+  own.setRow(KEY)
+  const keys = paths.map((path) => (closed.includes(path) ? null : own.fieldKey(path)))
+  return { paths: [...paths], rows: marks.map((one) => (gone.includes(one) ? null : keys)) }
+}
+
+interface OwnAsked {
+  readonly row: number
+  readonly cells: Readonly<Record<string, { readonly value?: unknown }>>
+  readonly own?: {
+    readonly mark: string
+    readonly touched: readonly string[]
+    readonly answer?: { readonly do: string; readonly id?: string }
+  }
+}
+export interface OwnServer {
+  readonly client: FakeServer['client']
+  /** Of every row that was asked about, in each comparison. */
+  readonly asked: readonly (readonly OwnAsked[])[]
+}
+/** `server` with a tree for every row of `edited`, which knows by its mark which one a row is, as the real one does. */
+export function ownServer(server: FakeServer, count: number): OwnServer {
+  const asked: OwnAsked[][] = []
+  for (let i = 0; i < count; i += 1)
+    server.plant(`tree-${String(i)}`, {
+      ...{ forest: 'forest-1', tree: `T-${String(i)}`, height: i + 1, kind: KINDS[i % 2] },
+      'north.report': `N-${String(i)}`,
+    })
+  const idOf = (mark: string): string => mark.replace('MARK-', 'tree-')
+  const isNumbered = ({ touched }: NonNullable<OwnAsked['own']>): boolean =>
+    touched.includes('tree') || touched.includes('forest')
+  const compare: FakeServer['client']['compare'] = async (project, type, text, ...rest) => {
+    const body = JSON.parse(text) as { rows: OwnAsked[] }
+    asked.push(body.rows)
+    const plain = body.rows.map(({ own, ...row }) => {
+      if (own === undefined || own.answer?.do === 'new') return row
+      if (own.answer?.do === 'other') return { ...row, as: own.answer.id }
+      if (own.answer === undefined && isNumbered(own)) return row
+      return { ...row, as: idOf(own.mark) }
+    })
+    const answer = await server.client.compare(
+      project,
+      type,
+      JSON.stringify({ ...body, rows: plain }),
+      ...rest,
+    )
+    if (!answer.ok) return answer
+    const rows = answer.data.rows.map((one, i): CompareAnswer => {
+      const own = body.rows[i]?.own
+      if (own === undefined || one.lost === true) return one
+      const id = idOf(own.mark)
+      const isOwn = 'id' in one && one.id === id
+      if (own.answer === undefined && isNumbered(own) && !isOwn) {
+        const { row, links, texts, many, kept, doubts } = one
+        const tree = server.trees.get(id)
+        const key = `F-1 / ${String(tree?.data.tree)}`
+        const holders = 'id' in one ? [{ id: one.id, version: one.version, key: one.key }] : []
+        return {
+          ...{ row, links, texts, many, kept, doubts, is: 'moved', holders },
+          ...{ id, version: tree?.version ?? 0, key, party: null },
+          ...{ canRenumber: holders.length === 0, canOpen: holders.length === 0 },
+        }
+      }
+      if (one.is !== 'differs') return one
+      const cells = one.cells.filter(({ path }) => own.touched.includes(path))
+      const { row, links, texts, many, kept, doubts, version, key, party } = one
+      return cells.length > 0
+        ? { ...one, cells }
+        : {
+            ...{ row, links, texts, many, kept, doubts, version, key, party },
+            ...{ id: one.id, is: 'same' },
+          }
+    })
+    return { ok: true, data: { ...answer.data, rows } }
+  }
+  return { client: { ...server.client, compare }, asked }
+}

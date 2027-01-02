@@ -1,7 +1,7 @@
 import { LostRows, MovedRows, OwnSummary } from './OwnPart.tsx'
 import { Fragment, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react'
 import type { ManyAsked, RequiredAsked } from './sheet-work.ts'
-import type { Group, WaitedBy } from './groups.ts'
+import { numberText, type Group, type WaitedBy } from './groups.ts'
 import type { ImportSession, ImportState } from './session.ts'
 import type {
   ComparedView,
@@ -13,7 +13,7 @@ import type {
 } from './sheet-work.ts'
 import type { ImportTarget } from './targets.ts'
 import type { ImportTable } from './entry.ts'
-import type { Locale, Translate } from '../messages.ts'
+import type { Locale, MessageKey, Translate } from '../messages.ts'
 import { labelText } from '../ui/show.ts'
 import { countText, fileText, idsIn, leftText, sideText } from './words.ts'
 import { headingOf } from './ColumnsStep.tsx'
@@ -465,6 +465,12 @@ const askerText = (by: WaitedBy, t: Translate): string => {
   return 'other' in by ? t('import_asker_other') : by.name
 }
 
+/** Of a file that was taken out of this table: why the cell waits for a yes (decision 0035 §5). */
+const sinceWhy = ({ isTouchUnknown, sinceUnknown }: LineView['cell']): MessageKey => {
+  if (isTouchUnknown === true) return 'import_touch_unknown'
+  return sinceUnknown === true ? 'import_since_unknown' : 'import_since_changed'
+}
+
 export function LineTable(
   props: ListProps & {
     readonly part: LinePart
@@ -476,6 +482,7 @@ export function LineTable(
   const { t, locale, session, compared, table, targets, nameOf, askNames } = props
   const { part, count, label, all } = props
   const { names, learn } = useNames(askNames, targets)
+  const hasWhy = part === 'since' && compared.own !== null
   const isLinked = (path: string): boolean => {
     const type = targets.find((one) => one.path === path)?.rule.type
     return type === 'link' || type === 'party'
@@ -500,6 +507,7 @@ export function LineTable(
         { id: 'column', name: t('import_column') },
         { id: 'now', name: t('import_now') },
         { id: 'next', name: t(part === 'withdraws' ? 'import_back_asked' : 'import_next') },
+        ...(hasWhy ? [{ id: 'since', name: t('import_since_why') }] : []),
       ]}
       cells={({ index, row, key, keyNow, cell, text, isTicked, movedFrom, company }) => [
         <input
@@ -519,7 +527,7 @@ export function LineTable(
           <NumberCell parts={key} t={t} />
           {keyNow === null ? null : (
             <span className="import-under import-line">
-              {t('import_former_row', { old: inOne(key), now: keyNow })}
+              {t('import_former_row', { old: inOne(key), now: numberText(keyNow) })}
             </span>
           )}
           {company === null ? null : (
@@ -570,6 +578,7 @@ export function LineTable(
             </span>
           )}
         </strong>,
+        ...(hasWhy ? [t(sinceWhy(cell))] : []),
       ]}
     />
   )

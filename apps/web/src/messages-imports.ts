@@ -87,6 +87,8 @@ export const importsTr = {
   import_own_touched: '{rows} satırda {cells} hücre değiştirilmiş; {untouched} kayda dokunulmamış.',
   import_own_none: 'Hiçbir hücre değiştirilmemiş; {untouched} kayda dokunulmamış.',
   import_own_emptied: '{n} değeri sildiniz; silme henüz bu yoldan yapılmıyor, programda kalır.',
+  import_own_cut:
+    '{n} hücredeki metin Excel’e sığmadığı için dosyada yarımdır; bu hücreler hiç yazılmaz, programdaki metin kalır.',
   import_own_scattered:
     'Satırların çoğunda numara değişmiş. Excel’de yalnız bir sütunu sıraladıysanız satırlar karışmıştır: bu dosyayı yüklemeyin.',
   import_mixed:
@@ -108,11 +110,14 @@ export const importsTr = {
   import_lost_help: 'İşaretlemediğiniz satır yazılmaz.',
   import_lost_changes: 'Bugün bu numarayı taşıyan {key} kaydında {n} hücre değişir',
   import_lost_opens: 'Yeni kayıt açılır',
-  import_write_it: 'Yazılsın',
+  import_write_row: '{number}: satırı yaz',
   import_what_happens: 'Ne olur?',
-  import_own_since: 'Arada değişmiş ya da değiştiği bilinmeyen hücreler: {n}',
-  import_own_since_help:
-    'Siz aktardıktan sonra programda değişmiş, ya da değiştirilip değiştirilmediği bilinmiyor. İki değere bakıp yazılacakları işaretleyin.',
+  import_own_since: 'Size sorulan hücreler: {n}',
+  import_own_since_help: 'İki değere bakın, yazılacakları işaretleyin.',
+  import_since_why: 'Neden soruluyor?',
+  import_since_changed: 'Siz aktardıktan sonra programda değişmiş.',
+  import_since_unknown: 'Siz aktardıktan sonra programda değişip değişmediği bilinmiyor.',
+  import_touch_unknown: 'Dosyada değiştirilip değiştirilmediği bilinmiyor.',
   import_other_project:
     'Bu dosya başka bir projeden. Sürdürürseniz satırlar kayıtlara yalnız numaralarıyla eşleşir.',
   import_why_other_table:
@@ -593,6 +598,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_own_none: 'No cell was changed; {untouched} records were not touched.',
   import_own_emptied:
     'You deleted {n} values; deleting is not done this way yet, they stay in the program.',
+  import_own_cut:
+    'The text of {n} cells did not fit in Excel and is not whole in the file; these cells are never written, the text in the program stays.',
   import_own_scattered:
     'Most rows have another number. If you sorted only one column in Excel, the rows are mixed up: do not upload this file.',
   import_mixed:
@@ -614,11 +621,14 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_lost_help: 'A row you do not tick is not written.',
   import_lost_changes: '{n} cells change in {key}, which has this number today',
   import_lost_opens: 'A new record is opened',
-  import_write_it: 'Write',
+  import_write_row: '{number}: write the row',
   import_what_happens: 'What happens?',
-  import_own_since: 'Cells changed meanwhile, or not known to be unchanged: {n}',
-  import_own_since_help:
-    'They changed in the program after you exported, or it is not known whether they were changed. Look at both values and tick what should be written.',
+  import_own_since: 'Cells you are asked about: {n}',
+  import_own_since_help: 'Look at both values and tick what should be written.',
+  import_since_why: 'Why is it asked?',
+  import_since_changed: 'It changed in the program after you exported.',
+  import_since_unknown: 'It is not known whether it changed in the program after you exported.',
+  import_touch_unknown: 'It is not known whether it was changed in the file.',
   import_other_project:
     'This file is from another project. If you go on, rows are matched to records by their numbers only.',
   import_why_other_table:
