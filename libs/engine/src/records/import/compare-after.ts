@@ -63,12 +63,15 @@ export async function changesAfter(
   const { rows } =
     since.size === 0
       ? { rows: [] }
-      : await sql<ChangeRow>`
+      : // `offset 0` keeps each record to its own changes: after a big upload, before the tables are analysed, a plain join
+        // put every mark beside the whole history of the project and took seconds (decision 0035, notes of 6-6c1)
+        await sql<ChangeRow>`
     select c.record_id as id, c.seq::text as seq, c.path, c.item, c.link_id as link,
            c.old_value as before, c.new_value as after, ${isOwn} as "isOwn"
       from unnest(${[...since.keys()]}::uuid[], ${seqs}::bigint[]) m (id, seq)
-      join record_change c on c.record_id = m.id and c.seq > m.seq
-     where ${inProject('c', at)}
+     cross join lateral (
+       select * from record_change c
+        where c.record_id = m.id and c.seq > m.seq and ${inProject('c', at)} offset 0) c
      order by c.seq`.execute(tx)
   const byRecord = Map.groupBy(rows, ({ id }) => id)
   const targets = rows.flatMap(({ link, before, after }) =>

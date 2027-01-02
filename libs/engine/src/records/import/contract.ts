@@ -389,6 +389,10 @@ export type CompareAnswer = Compared &
      */
     | (Found & {
         readonly is: 'moved'
+        /**
+         * False with something in `kept`: links of the record that would be left on another ground than the new number,
+         * which the writer refuses. Where the person is not told of the link it is the touched part itself.
+         */
         readonly canRenumber: boolean
         readonly canOpen: boolean
         /** Who has the number today, as far as the person sees: then neither of the two above is open. */

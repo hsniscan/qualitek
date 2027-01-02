@@ -14,11 +14,12 @@ import {
   openOperation,
   writeRows,
 } from '../../src/index.ts'
-import type { ChunkWritten, CompareAnswer, RequestRow } from '../../src/index.ts'
+import type { ChunkWritten, CompareAnswer, CompareRequest, RequestRow } from '../../src/index.ts'
 import { f } from '../records/made-up.ts'
 import { change, role } from '../support.ts'
 import { brokenAfter, fresh, IMPORT_DEFINITION, next, uploadsOf } from './import-world.ts'
 import type { Crate, Uploads } from './import-world.ts'
+import { lastSeqs, openMark } from './own-world.ts'
 import { opening, openWriteDatabase, refusalsOf, row, writtenOf } from './write-world.ts'
 import type { WriteDatabase, WriteProject, Writer } from './write-world.ts'
 
@@ -98,17 +99,22 @@ const counter = async (): Promise<number> => {
 }
 async function compared(
   cells: readonly Readonly<Record<string, JsonValue>>[],
-  more: { readonly who?: Writer; readonly as?: string; readonly importId?: string } = {},
+  more: {
+    readonly who?: Writer
+    readonly as?: string
+    readonly importId?: string
+    readonly own?: CompareRequest['rows'][number]['own']
+  } = {},
 ): Promise<readonly CompareAnswer[]> {
-  const { who = loader, as = null, importId = 'crates' } = more
+  const { who = loader, as = null, importId = 'crates', own } = more
   const file = {
     ...{ importId, runId: null, opens: [], standIn: {} },
     rows: cells.map((one, i) => ({
-      ...{ row: i + 1, as },
+      ...{ row: i + 1, as, ...(own && { own }) },
       cells: Object.fromEntries(Object.entries(one).map(([path, value]) => [path, { value }])),
     })),
   }
-  const parts = { importingAccess, mayReplace, operationOf: operationOfRun, openMark: () => null }
+  const parts = { importingAccess, mayReplace, operationOf: operationOfRun, openMark }
   const answer = await db.write(at, who, (tx, writer) =>
     compareRows(tx, writer, { type: 'crate', file }, parts),
   )
@@ -310,4 +316,12 @@ describe('the comparison', () => {
 
 it('the made-up types are ready', () => {
   expect(MODELS.types.get('crate')?.ready).toBe(true)
+})
+
+it('are not put in the place of one the program gave, in a file that was taken out', async () => {
+  const [id = ''] = await byHand()
+  const own = { mark: `${id}:${(await lastSeqs(db, [id])).get(id) ?? ''}`, touched: ['crate_no'] }
+  expect(await compared([{ crate_no: 'C-044' }], { own })).toMatchObject([
+    { is: 'moved', id, canRenumber: false, holders: [] },
+  ])
 })

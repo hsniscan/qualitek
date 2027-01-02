@@ -208,8 +208,20 @@ export function compareCells(
   let isShut = false
   const inKey = new Set(model.key.map(({ field }) => field))
   const textsNow = textsOf(data)
+  /** A touched part of the number that differs in its capitals alone is the same number: it stays, and is told. */
+  const tellPart = (path: string, cell: Cell): void => {
+    const field = ownField(model, path)?.field
+    if (row.touched?.has(path) !== true || field === undefined || field.type === 'link') return
+    if (field.type === 'party' || !seesPath(access, model.id, path) || !view.shows(path)) return
+    const [now, said] = [data[path], saidBy(model, row, path, cell, data[path])]
+    if (said.is === 'value' && now !== undefined && !sameValue(now, said.value))
+      kept.push({ path, text: rawText(said.value) })
+  }
   for (const [path, cell] of row.cells) {
-    if (byNumber && inKey.has(path)) continue
+    if (byNumber && inKey.has(path)) {
+      tellPart(path, cell)
+      continue
+    }
     if (row.stoodIn.has(path)) {
       // the person wrote it themselves, so they are told that it stays as it is
       const isOther =
@@ -276,7 +288,10 @@ export function compareCells(
             })
           continue
         }
-        if (inKey.has(path) && isSamePart(place.value, said.value)) continue
+        if (inKey.has(path) && isSamePart(place.value, said.value)) {
+          tellPart(path, cell)
+          continue
+        }
       }
       // in a list it has its own place beside them
       if (place.isHidden && !isList) {

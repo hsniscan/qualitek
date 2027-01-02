@@ -11,10 +11,18 @@ import type { WriteDatabase } from './write-world.ts'
 import { change } from '../support.ts'
 
 /** Seals without places as well: a list an upload only adds to. */
-const DEFINITION: JsonObject = change(COMPARE_DEFINITION, {
-  at: ['record_types', 'joint', 'fields', 'papers'],
-  set: { label: { tr: 'x', en: 'x' }, type: 'link', to: 'paper', many: true },
-})
+const DEFINITION: JsonObject = change(
+  COMPARE_DEFINITION,
+  {
+    at: ['record_types', 'joint', 'fields', 'papers'],
+    set: { label: { tr: 'x', en: 'x' }, type: 'link', to: 'paper', many: true },
+  },
+  // and one that has to stand on the same sheet, but is no part of the number
+  {
+    at: ['record_types', 'joint', 'fields', 'repair_of'],
+    set: { label: { tr: 'x', en: 'x' }, type: 'link', to: 'joint' },
+  },
+)
 let db: WriteDatabase
 let desk: Desk
 beforeAll(async () => {
@@ -330,4 +338,159 @@ it('gives no right: a field that is hidden is none, and a link nobody tells of i
   expect(answer).toMatchObject({
     cells: [{ path: 'papers', changedSince: true, sinceUnknown: true }],
   })
+})
+
+describe('a touched part that another part of the number stands on', () => {
+  const moved = { sheet: ref('S-2') }
+  const renumber = { answer: { do: 'renumber' } } as const
+  const pieceOn = async (sheet: string, no: string, id = randomUUID()): Promise<string> => {
+    await put(desk, row('piece', { sheet: { id: sheet }, piece_no: no }, id))
+    return id
+  }
+
+  it('takes the other one along by its name, whether the page says it is touched or not', async () => {
+    const piece = await pieceOn(at.other, 'P-01')
+    for (const touched of [['sheet'], ['sheet', 'piece']]) {
+      expect(await own(moved, touched)).toMatchObject({ is: 'moved', canRenumber: true, kept: [] })
+      expect(cellsOf(await own(moved, touched, renumber))).toEqual({
+        sheet: [{ value: at.other }, 'same'],
+        piece: [{ value: piece }, 'same'],
+      })
+    }
+  })
+
+  it('asks for a piece that the new sheet does not have, as of any row, and takes one that is opened', async () => {
+    for (const more of [{}, renumber])
+      expect(await own(moved, ['sheet'], more)).toMatchObject({
+        ...{ is: 'refused', code: 'key_text' },
+        fields: [{ path: 'piece', code: 'link_not_found' }],
+      })
+    const id = randomUUID()
+    const opens = [{ type: 'piece', id, key: { sheet: at.other, piece_no: 'P-01' } }]
+    const said = { mark, touched: ['sheet'], ...renumber }
+    const rows = [{ row: 1, as: null, cells: { ...FILE, ...moved }, own: said }]
+    const [answer] = await compared(desk, [], { rows, opens }, { openMark })
+    expect(answer && cellsOf(answer)).toEqual({
+      sheet: [{ value: at.other }, 'same'],
+      piece: [{ value: id }, 'same'],
+    })
+  })
+
+  it('leaves the piece as it is where the sheet is the one it is on today', async () => {
+    await put(desk, changed('sheet', at.sheet, 1, { sheet_no: 'S-1A' }))
+    await put(desk, changed('piece', at.piece, 1, { piece_no: 'P-01A' }))
+    const answer = await own({ sheet: ref('S-1A'), size: val(7) }, ['sheet', 'size'])
+    expect(answer).toMatchObject({ is: 'differs', id: at.joint })
+    expect(cellsOf(answer)).toEqual({ size: [{ value: 7 }, 'same'] })
+  })
+
+  it('says that the piece was changed since', async () => {
+    const piece = await pieceOn(at.other, 'P-01')
+    const second = await pieceOn(at.sheet, 'P-02')
+    await put(desk, changed('joint', at.joint, 1, { piece: { id: second } }))
+    expect(cellsOf(await own(moved, ['sheet'], renumber))).toEqual({
+      sheet: [{ value: at.other }, 'same'],
+      piece: [{ value: piece }, 'changed'],
+    })
+  })
+
+  it('is not offered where a piece that the file does not show would stay behind', async () => {
+    const cells = { ...moved, piece: val(null) }
+    expect(await own(cells, ['sheet'])).toMatchObject({
+      ...{ is: 'moved', canRenumber: false, kept: [{ path: 'piece', text: 'P-01' }] },
+    })
+    expect((await own(cells, ['sheet'], renumber)).is).toBe('moved')
+    // and is where there is none
+    await put(desk, changed('joint', at.joint, 1, { piece: null }))
+    for (const touched of [['sheet'], ['sheet', 'piece']])
+      expect(await own(cells, touched)).toMatchObject({ canRenumber: true, kept: [] })
+  })
+
+  it('is not offered where a record that is linked would be left on the old sheet', async () => {
+    await pieceOn(at.other, 'P-01')
+    await put(desk, row('joint', joint('W01R', { repair_of: { id: at.joint } }), at.twin))
+    // of the record that points here only that it is in the way
+    expect(await own(moved, ['sheet'])).toMatchObject({
+      ...{ is: 'moved', canRenumber: false, kept: [{ path: 'sheet', text: 'S-2' }] },
+    })
+    mark = await markOf(at.twin)
+    expect(await own({ ...moved, joint_no: val('W01R') }, ['sheet'])).toMatchObject({
+      ...{ is: 'moved', canRenumber: false, kept: [{ path: 'repair_of', text: 'W01' }] },
+    })
+  })
+})
+
+describe('what the audit found unguarded', () => {
+  it('names no link of a place that is closed on that record', async () => {
+    await put(desk, changed('joint', at.joint, 1, { firm: desk.at.them }))
+    // what the name meant is in the history alone
+    await put(desk, changed('paper', at.paper, 1, { paper_no: 'WP-1A' }))
+    const who = await db.person(desk.at, ['opener', 'own_loader'], desk.at.us)
+    for (const answer of [undefined, { do: 'new' }] as const) {
+      const said = await own({ joint_no: val('W08'), papers: val(null) }, ['joint_no'], {
+        ...(answer && { answer }),
+        desk: { ...desk, who },
+      })
+      expect(said.links['sheet']).toBe(at.sheet)
+      expect(JSON.stringify(said)).not.toContain(at.paper)
+    }
+  })
+
+  const away = async (): Promise<string> => {
+    const piece = randomUUID()
+    await put(desk, row('piece', { sheet: { id: at.other }, piece_no: 'P-01' }, piece))
+    return piece
+  }
+  const moveAway = async (piece: string): Promise<void> => {
+    const links = { sheet: { id: at.other }, piece: { id: piece } }
+    await put(desk, changed('joint', at.joint, 1, links))
+  }
+
+  it('looks the cells up by where the record is today, for the holder of the number of today', async () => {
+    await moveAway(await away())
+    const [mine, theirs] = [randomUUID(), randomUUID()]
+    await put(desk, row('piece', { sheet: { id: at.other }, piece_no: 'P-02' }, theirs))
+    await put(desk, row('piece', { sheet: { id: at.sheet }, piece_no: 'P-02' }, mine))
+    const links = { sheet: { id: at.other }, piece: { id: theirs } }
+    await put(desk, row('joint', joint('W01', links), at.twin))
+    const cells = { piece: ref('P-02'), size: val(7) }
+    const answer = await own(cells, ['piece', 'size'], { answer: { do: 'other', id: at.twin } })
+    expect(answer).toMatchObject({ is: 'differs', id: at.twin })
+    expect(answer.links).toEqual({ piece: theirs })
+  })
+
+  it('knows the holder of the number as the file shows it', async () => {
+    await moveAway(await away())
+    await put(desk, row('joint', joint('W08'), at.twin))
+    expect(await own({ joint_no: val('W08') }, ['joint_no'])).toMatchObject({
+      ...{ is: 'moved', canRenumber: false, canOpen: false, holders: [{ id: at.twin }] },
+    })
+  })
+
+  it('says of a touched link that it stays, where the file has the number of the stand-in there', async () => {
+    await put(desk, row('lane', { lane_no: 'L-1' }), row('sheet', { sheet_no: 'L-1' }))
+    await put(desk, changed('joint', at.joint, 1, { piece: null }))
+    const cells = { sheet: ref('L-1'), lane: ref('L-1'), piece: val(null), joint_no: val('W08') }
+    const answer = await own(cells, ['sheet', 'lane', 'joint_no'], { answer: { do: 'renumber' } })
+    expect(answer).toMatchObject({ is: 'differs', kept: [{ path: 'sheet', text: 'L-1' }] })
+    expect(Object.keys(cellsOf(answer))).not.toContain('sheet')
+  })
+})
+
+it('says that a number which differs in its capitals alone stays', async () => {
+  const told = { is: 'same', kept: [{ path: 'joint_no', text: 'w01' }] }
+  expect(await own({ joint_no: val('w01') }, ['joint_no'])).toMatchObject(told)
+  expect((await own({ joint_no: val('W01') }, ['joint_no'])).kept).toEqual([])
+  // not touched, it says nothing
+  await put(desk, changed('joint', at.joint, 1, { joint_no: 'w01' }))
+  expect((await own({}, ['size'])).kept).toEqual([])
+})
+
+it('names what was taken out of a list beside a number that is not known', async () => {
+  const answer = await own({ papers: ref('WP-1; WP-99') }, ['papers'])
+  expect(answer).toMatchObject({
+    ...{ is: 'same', kept: [{ path: 'papers', text: 'WP-1; WP-99' }] },
+    takenOut: [{ path: 'papers', links: [{ id: at.second }] }],
+  })
+  expect((await own({ papers: ref('WP-1; WP-2; WP-99') }, ['papers'])).takenOut).toBeUndefined()
 })
