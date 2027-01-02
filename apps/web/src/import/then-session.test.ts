@@ -4,6 +4,7 @@ import { thenSetup, type ImportThen } from './entry.ts'
 import type { ImportSession } from './session.ts'
 import type { ComparedView } from './sheet-work.ts'
 import type { CellValue } from './read/contract.ts'
+import { rowsOf } from './problems/test-problems.ts'
 import { THEN, TOP, TWICE, twoServer, twoSession, UNTIL, type TwoServer } from './test-then.ts'
 
 // A file whose rows are trees, each with a permit that is linked to it (decision 0034 §6; 227, 228, 236).
@@ -298,14 +299,14 @@ describe('the numbers of second records', () => {
     const offered = (of: typeof columns): ImportThen => ({
       ...{ label, type, entry, link, rights, columns: of },
     })
-    expect(thenSetup(offered(columns))).toEqual(THEN)
-    expect(thenSetup({ label, isClosed: true })).toBeUndefined()
+    expect(thenSetup(offered(columns), TWICE.table)).toEqual(THEN)
+    expect(thenSetup({ label, isClosed: true }, TWICE.table)).toBeUndefined()
     const shut = columns.map((one) =>
       one.path === 'until'
         ? { ...one, write: { field: 'until', required: true, only: 'update' as const } }
         : one,
     )
-    const then = thenSetup(offered(shut))
+    const then = thenSetup(offered(shut), TWICE.table)
     expect(then).toMatchObject({ canCreate: false, closed: ['until'] })
     const server = twoServer()
     const session = await twoSession(server, [TOP, ['T1', 'North', 1, 'P1', UNTIL]], {
@@ -469,4 +470,126 @@ describe('a made-up world', () => {
     }
     expect(Math.min(linked, held)).toBeGreaterThan(50)
   }, 60_000)
+})
+
+describe('a person who sees whose a tree is and does not write it', () => {
+  // the server says that the second ones are closed then; this is the lock behind it
+  const TREES = {
+    ...TWICE.table,
+    columns: TWICE.table.columns.map((one) => {
+      if (one.path !== 'owner') return one
+      const { path, label, name } = one
+      return { path, label, name, type: 'party' }
+    }),
+  }
+  const offered: ImportThen = {
+    ...{ label: THEN.label, type: THEN.type, entry: THEN.entry, link: THEN.link },
+    ...{ columns: THEN.columns, rights: { canCreate: true, canUpdate: true } },
+  }
+
+  it('is offered no second ones, and who writes it is', () => {
+    expect(thenSetup(offered, TREES)).toBeUndefined()
+    expect(thenSetup(offered, TWICE.table)).toMatchObject({ type: 'permit' })
+    const ofNobody = TREES.columns.filter(({ path }) => path !== 'owner')
+    expect(thenSetup(offered, { ...TREES, columns: ofNobody })).toMatchObject({ type: 'permit' })
+  })
+
+  it.each<[string, CellValue, CellValue]>([
+    ['under its heading', 'Owner', 'South'],
+    ['under another one', 'FIRM', 'South'],
+    ['not at all', null, null],
+  ])('has none of them ready, where the file says it %s', async (_name, heading, owner) => {
+    const server = twoServer()
+    tree(server, 'a', 'T1')
+    const session = await twoSession(
+      server,
+      [
+        ['Tree no', heading, 'Permit no', 'Valid until'],
+        ['T1', owner, 'P1', UNTIL],
+      ],
+      { setup: { ...TWICE, table: TREES } },
+    )
+    if (session.state().phase !== 'compared') {
+      await session.setColumn(1, null)
+      await session.toQuestions()
+      await session.compare()
+    }
+    expect(session.state().then?.mapping?.status).toBe('no_number')
+    await session.write()
+    expect(server.links()).toEqual({})
+  })
+})
+
+it('does not let another company through where its cell alone says so', async () => {
+  // the server tells of both today: that the company differs, and whose the record is
+  const server = twoServer()
+  tree(server, 'a', 'T1', { owner: 'owner-2' })
+  const silent: TwoServer = {
+    ...server,
+    client: {
+      ...server.client,
+      compare: async (...asked) => {
+        const answer = await server.client.compare(...asked)
+        if (!answer.ok || asked[1] !== 'tree') return answer
+        const rows = answer.data.rows.map((row) =>
+          row.is === 'differs'
+            ? { ...row, cells: row.cells.filter(({ path }) => path !== 'owner') }
+            : row,
+        )
+        return { ok: true, data: { rows } }
+      },
+    },
+  }
+  const session = await twoSession(silent, [TOP, ['T1', 'North', 1, 'P1', UNTIL]])
+  expect(second(session)).toMatchObject({ toWrite: 0, waiting: 1 })
+})
+
+it('ends without the reason of what went wrong on the way', async () => {
+  let isLost = true
+  const server = twoServer({
+    trouble: (what, type) => (what === 'chunk' && type === 'tree' && isLost ? 'lost' : null),
+  })
+  const session = await twoSession(server, [TOP, ['T1', 'North', 1, 'P1', UNTIL]])
+  await session.write()
+  expect(session.state()).toMatchObject({ phase: 'interrupted', reason: 'network_error' })
+  isLost = false
+  await session.resume()
+  expect(session.state()).toMatchObject({ phase: 'done', reason: null })
+  expect(server.links()).toEqual({ P1: 'T1' })
+})
+
+it('says of two numbers of one tree that they are one in the program, and links neither permit', async () => {
+  const server = twoServer()
+  tree(server, 'a', 'T2', {}, ['T1'])
+  const session = await twoSession(server, [
+    TOP,
+    ['T2', 'North', 1, 'P1', UNTIL],
+    ['T1', 'North', 1, 'P2', UNTIL],
+  ])
+  expect(session.state().compared?.refusals).toMatchObject([{ code: 'key_same', count: 2 }])
+  expect(second(session)).toMatchObject({ toWrite: 0, waiting: 2 })
+})
+
+it('gives a row that is not written with the number that stands above it in the file', async () => {
+  const rows = [TOP, ['T1', 'North', 1, 'P1', UNTIL], [null, null, null, 'P2', null]]
+  const session = await twoSession(twoServer(), rows)
+  for (const at of session.state().questions?.questions.keys() ?? [])
+    await session.answer(at, 'above')
+  if (session.state().phase === 'questions') await session.compare()
+  expect(second(session)).toMatchObject({ toWrite: 1, refusals: [{ code: 'required' }] })
+  const file = await rowsOf(await session.problemFile(new Map(), new Map()))
+  expect(file.map(({ cells }) => cells[0])).toEqual(['Tree no', 'T1'])
+  expect(file[1]?.cells[3]).toBe('P2')
+})
+
+it('counts at the end only the permits whose tree was not written', async () => {
+  const server = twoServer({ refuses: (type, row) => type === 'tree' && row === 2 })
+  const rows = Array.from({ length: 450 }, (_, i) => [
+    ...[`T${String(i)}`, 'North', 1, `P${String(i)}`, UNTIL],
+  ])
+  const session = await twoSession(server, [TOP, ...rows])
+  await session.write()
+  expect(session.state()).toMatchObject({
+    ...{ phase: 'done', then: { compared: { waiting: 1 }, written: { written: 449 } } },
+  })
 })

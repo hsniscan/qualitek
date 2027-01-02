@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import type { AlreadyPart, AlreadySaid } from './already-work.ts'
-import type { ListProps } from './ComparedStep.tsx'
+import type { FirstProps, ListProps } from './ComparedStep.tsx'
 import { Folded, inOne, NumberCell, Part } from './parts.tsx'
 import type { AlreadyRowView, BoundAsked } from './sheet-work.ts'
 import { WindowTable } from './WindowTable.tsx'
@@ -52,7 +52,7 @@ function YesOrNo({
 }
 
 /** A record has the number another link lends: whether it is meant is asked once, and never taken for granted. */
-export function Bound({ one, ...props }: ListProps & { readonly one: BoundAsked }): ReactElement {
+export function Bound({ one, ...props }: FirstProps & { readonly one: BoundAsked }): ReactElement {
   const { t, locale, session, nameOf } = props
   const { holder, by, rows, count, examples, said } = one
   const names = examples.join(', ')

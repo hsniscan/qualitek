@@ -2,6 +2,8 @@ import type { SavedMapping } from '../api/imports-schema.ts'
 import type { Party } from '../api/project-people-client.ts'
 import type { HeadingPlace } from './mapping.ts'
 import { SheetWork, type MappingView, type OpenedFile, type WorkSetup } from './sheet-work.ts'
+import { isOwnerShut } from './entry.ts'
+import { inOneFile, type ReasonTexts } from './problems/problem-file.ts'
 import type { openWorkbook } from './read/client.ts'
 
 // A file whose rows are read twice (decision 0034 §6): once for the records of the table, and once for records of
@@ -26,6 +28,7 @@ export class ThenWork extends SheetWork {
   #second: SheetWork | null = null
   #first: MappingView | null = null
   #view: MappingView | null = null
+  #isOwnerShut = false
 
   constructor(open: typeof openWorkbook) {
     super(open)
@@ -43,6 +46,7 @@ export class ThenWork extends SheetWork {
     this.#first = null
     this.#view = null
     this.#second = null
+    this.#isOwnerShut = isOwnerShut(setup.table)
     if (then !== undefined) {
       this.#second = new SheetWork(this.#openBook, {
         then,
@@ -124,6 +128,13 @@ export class ThenWork extends SheetWork {
     this.setSeconds(this.secondMapping()?.status === 'ready')
     return first
   }
+  /** `ofSecond`: the words of the reasons of the second records. */
+  override problemFile(texts: ReasonTexts, ofSecond: ReasonTexts = new Map()): Blob {
+    const own = this.problemRows(texts)
+    if (this.secondMapping()?.status !== 'ready') return this.fileOfRows(own)
+    const second = this.second.problemRows(ofSecond)
+    return this.fileOfRows(inOneFile(own, second, (row) => this.cellsOfRow(row)))
+  }
   /** Null: the rows are read once. */
   secondMapping(): SecondMapping | null {
     const view = this.#view
@@ -131,7 +142,7 @@ export class ThenWork extends SheetWork {
     const { columns, open, key, owner } = view
     const hasAny = columns.some(({ path }) => path !== null)
     // Whose a second record is, is said by the first: a type that asks for it besides is not written from here.
-    const isFound = key.kind === 'ready' && owner === null
+    const isFound = !this.#isOwnerShut && key.kind === 'ready' && owner === null
     const found = open.length > 0 ? 'open' : 'ready'
     return { columns, open, status: isFound ? found : hasAny ? 'no_number' : 'none' }
   }

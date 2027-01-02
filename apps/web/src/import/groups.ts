@@ -13,6 +13,8 @@ export interface OwnRefusal {
     /** The program gives the number otherwise, and the file has none. */
     | 'key_none'
     | 'key_twice'
+    /** Two numbers of the file are of one record in the program: one it has, and one it had before. */
+    | 'key_same'
     | 'repeated'
     | 'validation_failed'
     | 'party_unknown'

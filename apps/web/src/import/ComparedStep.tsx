@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useState, type ReactElement } from 'react'
+import { Fragment, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react'
 import type { ManyAsked, RequiredAsked } from './sheet-work.ts'
 import type { Group } from './groups.ts'
 import type { ImportSession, ImportState } from './session.ts'
@@ -26,16 +26,33 @@ import { SpellingsUsed } from './SpellingQuestions.tsx'
 import { WindowTable } from './WindowTable.tsx'
 import { Already, Bound } from './AlreadyPart.tsx'
 import { Sharing } from './OwnerPart.tsx'
+import { Called, columnsOf, ThenCompared, type SecondNames, type SecondSide } from './ThenPart.tsx'
+import type { SecondActions } from './then-session.ts'
 
 export type AskNames = (
   field: string,
   ids: readonly string[],
 ) => Promise<ReadonlyMap<string, string>>
 
+/** What the lists do, of the records of the table or of those that are linked to them. */
+type ListActions = Pick<
+  SecondActions,
+  | 'tick'
+  | 'choose'
+  | 'sayAlready'
+  | 'sayAllAlready'
+  | 'alreadyRows'
+  | 'list'
+  | 'lines'
+  | 'leftCells'
+  | 'redCells'
+> &
+  Partial<Pick<SecondActions, 'waitingRows'>>
+
 export interface ListProps {
   readonly t: Translate
   readonly locale: Locale
-  readonly session: ImportSession
+  readonly session: ListActions
   readonly state: ImportState
   readonly compared: ComparedView
   readonly table: ImportTable
@@ -48,10 +65,19 @@ export interface ListProps {
   readonly isFromBefore: boolean
   /** And the program gives the numbers: what differs comes unticked. */
   readonly isNumbered: boolean
+  /** Only where the records are those that are written second. */
+  readonly second?: SecondNames | undefined
 }
+/** Of the records of the table. */
+export type FirstProps = Omit<ListProps, 'session'> & { readonly session: ImportSession }
 
 /** `onAnswered`: a question of the comparison has its answer, and the rows were asked about with it. */
-type AskingProps = ListProps & { readonly onAnswered: () => void }
+type AskingProps = FirstProps & { readonly onAnswered: () => void }
+interface WithSecond {
+  /** What is linked to the records of the table; null: the rows are written once. */
+  readonly side: SecondSide | null
+  readonly secondList: ListProps | null
+}
 
 export function CountChips({
   locale,
@@ -75,40 +101,34 @@ export function CountChips({
   )
 }
 
-/** What the file would do, for the person to tick (decision 0034 §3). */
-export function ComparedStep(props: AskingProps): ReactElement {
-  const { t, locale, session, state, compared, nameOf, isNumbered } = props
-  const { groups, changes, since, drops } = compared
-  const n = (count: number): string => countText(count, locale)
-  const of = (group: DifferentGroup): typeof changes => changes.filter((one) => one.group === group)
-  const sum = (all: typeof changes, what: 'count' | 'empty' | 'ticked'): number =>
-    all.reduce((total, one) => total + one[what], 0)
-  const [differs, former, elsewhere] = [of('differs'), of('former'), of('elsewhere')]
-  const [cells, empty] = [sum(differs, 'count'), sum(differs, 'empty')]
-  const looked = groups.differs.count + groups.former.count + groups.elsewhere.count
-  const tickAll = (group: Group, count: number, ticked: number): ReactElement => (
-    <TickAll
-      label={t('import_tick_all')}
-      {...{ count, ticked }}
-      onTick={(isTicked) => {
-        void session.tick({ group }, isTicked)
-      }}
-    />
+/** What the file would do, for the person to tick (decision 0034 §3); `secondList`: of what is linked to it. */
+export function ComparedStep(props: AskingProps & WithSecond): ReactElement {
+  const { secondList, onAnswered } = props
+  const names = secondList?.second
+  const own = (
+    <>
+      <CompareGroups {...props}>
+        <SaidOfAll {...props} />
+      </CompareGroups>
+      <ProblemsDownload {...props} />
+      <CompareLists {...props} />
+    </>
   )
+  if (secondList === null || names === undefined) return own
   return (
     <>
-      <CountChips
-        locale={locale}
-        chips={[
-          { n: groups.new.count, text: t('import_n_new') },
-          { n: looked, text: t('import_n_differs') },
-          { n: groups.same.count, text: t('import_n_same') },
-          ...(groups.repeated.count === 0
-            ? []
-            : [{ n: groups.repeated.count, text: t('import_n_repeated') }]),
-          { n: groups.refused.count, text: t('import_n_refused'), isWrong: true },
-        ]}
-      />
+      <Called name={names.host}>{own}</Called>
+      <ThenCompared {...{ ...secondList, second: names, onAnswered }} />
+    </>
+  )
+}
+
+/** What is said and asked of the whole file, and of the new rows in it. */
+function SaidOfAll(props: AskingProps & WithSecond): ReactElement {
+  const { t, locale, session, state, compared, nameOf, side } = props
+  const n = (count: number): string => countText(count, locale)
+  return (
+    <>
       {compared.openings.length === 0 ? null : (
         <p>
           {t('import_opens_first', {
@@ -131,21 +151,20 @@ export function ComparedStep(props: AskingProps): ReactElement {
       <details className="import-more" open={state.mapping?.known != null}>
         <summary>{t('import_columns_seen')}</summary>
         <ul className="import-seen">
-          {(state.mapping?.columns ?? []).flatMap((column) =>
-            column.path === null ? (
-              []
-            ) : (
-              <li key={column.path}>
-                <strong>
-                  {t('import_column_to', {
-                    heading: headingOf(column, t),
-                    name: nameOf(column.path),
-                  })}
-                </strong>{' '}
-                {column.samples.map((one) => fileText(one, locale)).join(' · ')}
-              </li>
-            ),
-          )}
+          {columnsOf(state).flatMap((column) => {
+            const { at, path, isSecond, samples } = column
+            const name = (isSecond ? side?.nameOf : nameOf) ?? nameOf
+            return path === null
+              ? []
+              : [
+                  <li key={at}>
+                    <strong>
+                      {t('import_column_to', { heading: headingOf(column, t), name: name(path) })}
+                    </strong>{' '}
+                    {samples.map((one) => fileText(one, locale)).join(' · ')}
+                  </li>,
+                ]
+          })}
         </ul>
       </details>
       {compared.required.map((one) => (
@@ -154,6 +173,52 @@ export function ComparedStep(props: AskingProps): ReactElement {
       {compared.bound.map((one) => (
         <Bound key={one.holder} {...{ ...props, one }} />
       ))}
+    </>
+  )
+}
+
+/** How many there are of each group, and what the person ticks and answers in them. */
+export function CompareGroups(
+  props: ListProps & { readonly onAnswered: () => void; readonly children?: ReactNode },
+): ReactElement {
+  const { t, locale, session, compared, nameOf, isNumbered, second, children } = props
+  const { groups, changes, since, drops, waiting = 0 } = compared
+  const n = (count: number): string => countText(count, locale)
+  const of = (group: DifferentGroup): typeof changes => changes.filter((one) => one.group === group)
+  const sum = (all: typeof changes, what: 'count' | 'empty' | 'ticked'): number =>
+    all.reduce((total, one) => total + one[what], 0)
+  const [differs, former, elsewhere] = [of('differs'), of('former'), of('elsewhere')]
+  const [cells, empty] = [sum(differs, 'count'), sum(differs, 'empty')]
+  const looked = groups.differs.count + groups.former.count + groups.elsewhere.count
+  const elsewhereTitle =
+    second === undefined
+      ? t('import_elsewhere_now', { n: n(groups.elsewhere.count) })
+      : t('import_then_elsewhere', { host: second.host, n: n(groups.elsewhere.count) })
+  const tickAll = (group: Group, count: number, ticked: number): ReactElement => (
+    <TickAll
+      label={t('import_tick_all')}
+      {...{ count, ticked }}
+      onTick={(isTicked) => {
+        void session.tick({ group }, isTicked)
+      }}
+    />
+  )
+  return (
+    <>
+      <CountChips
+        locale={locale}
+        chips={[
+          { n: groups.new.count, text: t('import_n_new') },
+          { n: looked, text: t('import_n_differs') },
+          { n: groups.same.count, text: t('import_n_same') },
+          ...(groups.repeated.count === 0
+            ? []
+            : [{ n: groups.repeated.count, text: t('import_n_repeated') }]),
+          ...(waiting === 0 ? [] : [{ n: waiting, text: t('import_n_waiting'), isWrong: true }]),
+          { n: groups.refused.count, text: t('import_n_refused'), isWrong: true },
+        ]}
+      />
+      {children}
       {compared.many.map((one) => (
         <Fragment key={one.key}>
           {one.isUnsettled ? <Unsettled {...{ ...props, one }} /> : <Many {...{ ...props, one }} />}
@@ -199,13 +264,17 @@ export function ComparedStep(props: AskingProps): ReactElement {
         </Part>
       )}
       {elsewhere.length === 0 ? null : (
-        <Part title={t('import_elsewhere_now', { n: n(groups.elsewhere.count) })}>
-          <p className="paste-help">{t('import_elsewhere_now_help')}</p>
+        <Part title={elsewhereTitle}>
+          <p className="paste-help">
+            {second === undefined
+              ? t('import_elsewhere_now_help')
+              : t('import_then_elsewhere_help', { host: second.host })}
+          </p>
           <LineTable
             {...props}
             part="elsewhere"
             count={sum(elsewhere, 'count')}
-            label={t('import_elsewhere_now', { n: n(groups.elsewhere.count) })}
+            label={elsewhereTitle}
             all={tickAll('elsewhere', sum(elsewhere, 'count'), sum(elsewhere, 'ticked'))}
           />
         </Part>
@@ -254,17 +323,36 @@ export function ComparedStep(props: AskingProps): ReactElement {
           />
         </Part>
       )}
-      <ProblemsDownload {...props} />
+    </>
+  )
+}
+
+/** Rows and cells that are not written, those that stay red, and the new ones. */
+export function CompareLists(props: ListProps): ReactElement {
+  const { t, locale, session, compared } = props
+  const { groups } = compared
+  const title = t('import_new', { n: countText(groups.new.count, locale) })
+  return (
+    <>
       <RefusedList {...props} />
       <RedList {...props} />
       <LeftList {...props} />
       {groups.new.count === 0 ? null : (
-        <Folded title={t('import_new', { n: n(groups.new.count) })}>
+        <Folded title={title}>
           <RowTable
             {...props}
             group="new"
-            label={t('import_new', { n: n(groups.new.count) })}
-            all={tickAll('new', groups.new.count - groups.new.held, groups.new.ticked)}
+            label={title}
+            all={
+              <TickAll
+                label={t('import_tick_all')}
+                count={groups.new.count - groups.new.held}
+                ticked={groups.new.ticked}
+                onTick={(isTicked) => {
+                  void session.tick({ group: 'new' }, isTicked)
+                }}
+              />
+            }
           />
         </Folded>
       )}
@@ -628,7 +716,10 @@ function useNamesOf(
 }
 
 /** A text that is the number of several records: which of them is meant in the rows of one company. */
-function Many({ one, ...props }: AskingProps & { readonly one: ManyAsked }): ReactElement {
+function Many({
+  one,
+  ...props
+}: ListProps & { readonly onAnswered: () => void; readonly one: ManyAsked }): ReactElement {
   const { t, session, targets, askNames, onAnswered } = props
   const fieldId = useId()
   const helpId = `${fieldId}-help`

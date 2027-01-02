@@ -751,7 +751,7 @@ describe('undoing', () => {
     expect(session.state().phase).toBe('done')
     server.change([...server.trees.keys()][0] ?? '', { height: 99 })
     await session.askUndo()
-    expect(session.state().undo).toEqual({ changedSince: 1, partiesLeft: 0, ok: true, skipped: [] })
+    expect(session.state().undo).toEqual({ changedSince: 1, partiesLeft: 0, skipped: [] })
     expect(server.trees.size).toBe(900)
     await session.undo()
     expect(session.state()).toMatchObject({ phase: 'done', reason: 'network_error' })

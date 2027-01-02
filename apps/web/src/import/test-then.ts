@@ -56,6 +56,8 @@ interface Thing {
 interface Run {
   view: ImportRunView
   readonly parts: { readonly text: string; readonly answer: ApiResult<never> }[]
+  /** By part: what was there before it; null: nothing. */
+  readonly before: Map<string, Thing | null>[]
 }
 type Cell = { readonly ref?: string; readonly value?: unknown; readonly text?: string }
 const OWNERS: Readonly<Record<string, string>> = { north: 'owner-1', south: 'owner-2' }
@@ -71,6 +73,8 @@ export interface TwoServer {
   readonly runs: Map<string, Run>
   readonly compares: { readonly type: string; readonly rows: number; readonly text: string }[]
   readonly sent: { readonly type: string; readonly text: string }[]
+  /** The types of the parts that were undone, in their order. */
+  readonly undone: string[]
 }
 /** `lost`: it is done and the answer never comes. */
 export function twoServer({
@@ -90,6 +94,7 @@ export function twoServer({
   const runs = new Map<string, Run>()
   const compares: { type: string; rows: number; text: string }[] = []
   const sent: { type: string; text: string }[] = []
+  const undone: string[] = []
   const kept = new Map<string, SavedMapping>()
   const fail = (code: ErrorCode): ApiResult<never> => ({
     ok: false,
@@ -181,6 +186,7 @@ export function twoServer({
     const written: { id: string; version: number }[] = []
     const refused: { id: string; row: number; code: string; fields: [] }[] = []
     let made = 0
+    const was = new Map<string, Thing | null>()
     for (const { op, id, row, version, values, changes } of body.rows) {
       const data = Object.fromEntries(
         Object.entries((values ?? changes ?? {}) as Record<string, unknown>).map(([path, one]) => [
@@ -194,6 +200,7 @@ export function twoServer({
         refused.push({ id, row, code: 'version_conflict', fields: [] })
         continue
       }
+      was.set(id, there === undefined ? null : structuredClone(there))
       if (op === 'create') {
         if (there !== undefined) return fail('id_taken')
         all.set(id, { id, type, version: 1, data, former: [] })
@@ -215,6 +222,7 @@ export function twoServer({
     const data = { part, replayed: false, written, unchanged: [], refused, kept: [], proposed: 0 }
     const answer = ok({ ...data, run: run.view }) as ApiResult<never>
     run.parts.push({ text, answer })
+    run.before.push(was)
     return answer
   }
   const none = (): never => {
@@ -240,6 +248,7 @@ export function twoServer({
             ...{ canResume: true, canUndo: true },
           },
           parts: [],
+          before: [],
         }
         runs.set(id, run)
         return ok(run.view)
@@ -266,10 +275,34 @@ export function twoServer({
         return ok({ rows: rows.map((row) => compareRow(type, row, opened)) })
       }),
     companies: () => Promise.resolve(fail('forbidden')),
-    ...{ openCompany: none, opens: none, checkUndo: none, undoPart: none },
+    ...{ openCompany: none, opens: none },
+    checkUndo: (_, id) =>
+      send(['check', (runs.get(id) as Run).view.type, 0], () => {
+        const changed = (runs.get(id) as Run).before.flatMap((was) =>
+          [...was].filter(([one, old]) => all.get(one)?.version !== (old?.version ?? 0) + 1),
+        )
+        return ok({ ok: true, next: null, changedSince: changed.length })
+      }),
+    undoPart: (_, id, { part }) =>
+      send(['undo', (runs.get(id) as Run).view.type, part], () => {
+        const run = runs.get(id) as Run
+        undone.push(run.view.type)
+        const skipped: { id: string; code: string }[] = []
+        for (const [one, old] of run.before[part - 1] ?? []) {
+          const isLinked = [...all.values()].some(({ data }) => data.of === one)
+          const isChanged = all.get(one)?.version !== (old?.version ?? 0) + 1
+          if (isChanged || (old === null && isLinked)) skipped.push({ id: one, code: 'kept' })
+          else if (old === null) all.delete(one)
+          else all.set(one, { ...old, version: old.version + 2 })
+        }
+        const nextUndo = part > 1 ? part - 1 : null
+        run.view = { ...run.view, nextUndo, status: nextUndo === null ? 'undone' : 'undoing' }
+        const data = { part, replayed: false, reverted: 1, skipped, partiesLeft: 0 }
+        return ok({ ...data, run: run.view }) as ApiResult<never>
+      }),
   }
   return {
-    ...{ client, all, runs, compares, sent },
+    ...{ client, all, runs, compares, sent, undone },
     plant: (type, id, data, former = []) => {
       all.set(id, { id, type, version: 1, data: { ...data }, former: former.map(plain) })
     },

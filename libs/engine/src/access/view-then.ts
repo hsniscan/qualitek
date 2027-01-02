@@ -84,7 +84,8 @@ export function compileThen(
 /**
  * Undefined: nothing is said of it. So where the person does not see the link, or the number a record is found by: they
  * would be told of a field that is closed. So too where they do not see whose the first record is: nobody would say
- * that a row names the number of another company, and its second record would go to the wrong one (227).
+ * that a row names the number of another company, and its second record would go to the wrong one (227). Who sees it and
+ * does not write it is told that it is closed, for the same reason.
  */
 export function offeredThen(
   { access, models }: { readonly access: Access; readonly models: CompiledRecords },
@@ -112,7 +113,11 @@ export function offeredThen(
     canCreate: [then.link, ...typed].every(({ path }) => may(path).create),
     canUpdate: may(then.link.path).update,
   }
-  if (!rights.canCreate && !rights.canUpdate) return { label: then.label, isClosed: true }
+  // Who does not say whose a new first record is, is not asked for it, and no row would be compared by it.
+  const loader = writerOf(importingAccess(access, first), models, first)
+  const saysOwner = owner === null || (loader !== null && pathRights(loader, owner).create)
+  if (!saysOwner || (!rights.canCreate && !rights.canUpdate))
+    return { label: then.label, isClosed: true }
   const headings = Object.entries(then.entry.columns).filter(([, path]) => seen.has(path))
   const entry = { ...then.entry, columns: Object.fromEntries(headings) }
   return { ...then, ...{ entry, columns, rights, grant } }

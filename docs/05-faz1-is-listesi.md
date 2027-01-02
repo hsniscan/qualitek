@@ -351,7 +351,7 @@ Kabul:
 - [x] Welder, WPS ve PQR listeleri Excel'den yüklenir; aynı numaralı iki firmanın belgesi ayrı kayıttır, ikinci yükleme hiçbir şeyi değiştirmez, geri alınca tablo ilk haline döner. (8-7c; X32)
 - [x] Bir hücrede birden çok WPS, PQR ya da process: hepsi programda varsa bağlanır, biri yoksa hücrenin tümü kırmızı durur; kırmızı metindeki hiçbir numara onaysız düşmez; ikinci yükleme "aynı" çıkar. (8-7d; motor ve sunucu 8-7d-1, ekran 8-7d-2)
 - [ ] Aynı numara başka firmada kayıtlıysa satır ayrı grupta ve işaretsiz gelir, işaretlenmezse hiçbir bilgi değişmez. (8-7b; X32)
-- [ ] Welder listesindeki sertifika no ve bitiş tarihi tek yüklemede welder ile birlikte yazılır. (8-7f; tanımı, paketi ve görünümün cevabı 8-7f1'de yapıldı, ekranı 8-7f2)
+- [x] Welder listesindeki sertifika no ve bitiş tarihi tek yüklemede welder ile birlikte yazılır. (8-7f; `e2e/tests/welder-certificates.spec.ts`)
 - [x] Kaynak yöntemi ya da sertifika tarihi boş olan sertifika yazılır ve "Eksik bilgi" süzgecinde çıkar. (8-7f1)
 - [ ] Geri alınan yükleme veriyi yükleme öncesi haline döndürür. İş 5'in geri alması 10.000 kayıtla sınırlıdır; 70.000 satırlık yüklemeyi parçalar halinde geri alan yol bu iştedir (karar 0019 §4). Bir işlem yalnız bir kez geri alınabildiği için parçalar **tek** `revert` işlemini sürdürür: `resumeOperation` bugün yalnız `import` kabul eder, bu iş onu `revert` için de açar. (8-1b; X8. Kişi ya da tanım değişirse kalanı ikinci bir `revert` işlemi alır, karar 0034 §2)
 - [ ] Yarım kalan yükleme (bağlantı koptu, sunucu kapandı) işlem listesinde ve yükleme ekranında yarım olarak görünür, bitmiş gibi değil; aynı kişi kaldığı yerden sürdürür ya da geri alır. Tekrar gelen parça ikinci kez yazılmaz. (8-1b, 8-1e; X4, X5)

@@ -17,7 +17,7 @@ import '../styles/grid-paste.css'
 import '../styles/import.css'
 import { labelText } from '../ui/show.ts'
 import { ColumnsStep, hasNews } from './ColumnsStep.tsx'
-import { ComparedStep, CountChips, LeftList, type AskNames } from './ComparedStep.tsx'
+import { ComparedStep, LeftList, type AskNames } from './ComparedStep.tsx'
 import { OpenStep, type AskCompanies } from './OpenStep.tsx'
 import { FixStep, isMoving } from './fix/FixStep.tsx'
 import { KnownMapping } from './KnownMapping.tsx'
@@ -25,11 +25,13 @@ import { ProblemsDownload } from './problems/ProblemsDownload.tsx'
 import { FilledChecks } from './FilledChecks.tsx'
 import { ProgressLine } from './ProgressLine.tsx'
 import { RedList } from './RedList.tsx'
+import { End, reached } from './End.tsx'
 import { Conflicts, RefusedList } from './RefusedRows.tsx'
 import { newSpellings } from './spelling-work.ts'
 import { createImportSession, type ImportState, type Phase } from './session.ts'
 import type { QuestionsView, WorkSetup } from './sheet-work.ts'
 import { importTargets } from './targets.ts'
+import { secondList, secondSide, ThenNotes, WaitingList } from './ThenPart.tsx'
 import { countText, reasonText } from './words.ts'
 import type { RemoteWork } from './work-port.ts'
 
@@ -139,9 +141,13 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     }),
   )
   const [askNames] = useState(() => nameAsker(records, projectId, setup.table.recordType))
+  const [side] = useState(() => secondSide(setup, locale))
+  const [askSecondNames] = useState(() => nameAsker(records, projectId, setup.then?.type ?? ''))
   const [askCompanies] = useState(() => companyAsker(records, projectId))
   const state = useSyncExternalStore(session.subscribe, session.state)
-  const { phase, reason, mapping, compared, run, progress } = state
+  const { phase, reason, mapping, compared, run, progress, then } = state
+  const runs = [run, then?.run ?? null].flatMap((one) => (one === null ? [] : [one]))
+  const hasParts = runs.some(({ lastPart }) => (lastPart ?? 0) > 0)
   const screen = SCREENS[phase]
   const targets = useMemo(() => importTargets(setup.table, setup.entry), [setup])
   const [askOwners] = useState(() =>
@@ -162,11 +168,11 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   const titleRef = useRef<HTMLHeadingElement>(null)
   const titleId = useId()
   /** What was open when somebody wanted to go on; forgotten with the next answer. */
-  const [pressedOn, setPressedOn] = useState<object | null>(null)
+  const [pressedOn, setPressedOn] = useState<readonly unknown[] | null>(null)
   const [isOpensPressed, setIsOpensPressed] = useState(false)
   if (isOpensPressed && (phase !== 'opens' || state.opens?.isReady === true))
     setIsOpensPressed(false)
-  const isPressed = pressedOn !== null && pressedOn === (state.questions ?? mapping)
+  const isPressed = pressedOn?.every((one, at) => one === saidIn(state)[at]) === true
   /** The whole mapping of a file that is known, and not only what is new in it. */
   const [isEditing, setIsEditing] = useState(false)
   const isKnown = mapping?.known != null
@@ -209,8 +215,9 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     )
     ;(next ?? titleRef.current)?.focus()
   }, [answered])
-  const asked = state.questions
-  const hasQuestions = asked !== null && (asked.questions.length > 0 || hasSpellingNews(asked))
+  const hasQuestions = [state.questions, then?.questions ?? null].some(
+    (asked) => asked !== null && (asked.questions.length > 0 || hasSpellingNews(asked)),
+  )
   useEffect(() => {
     if (!hasQuestions) return
     dialogRef.current
@@ -236,27 +243,30 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
   }, [isOpening])
 
   const close = (): void => {
-    onClose((run?.lastPart ?? 0) > 0)
+    onClose(hasParts)
   }
   const goOn = async (): Promise<void> => {
     const stay = (): void => {
-      const { questions, mapping: open } = session.state()
-      setPressedOn(questions ?? open)
+      setPressedOn(saidIn(session.state()))
     }
     if (session.state().phase === 'mapping') {
-      if (session.state().mapping?.isReady !== true) {
+      const { mapping: open, then: second } = session.state()
+      if (open?.isReady !== true || second?.mapping?.status === 'open') {
         stay()
         return
       }
       await session.toQuestions()
       if (session.state().phase !== 'questions') return
       // They are drawn under the columns, and answered first; not those of an earlier upload.
-      const { questions } = session.state()
-      const isKnownAll = questions?.before.every((one) => one.isKnown) === true
-      if (!isKnownAll || hasSpellingNews(questions)) return
+      const { questions, then: ofSecond } = session.state()
+      const all = [questions, ofSecond?.questions ?? null].filter((one) => one !== null)
+      const isKnownAll = all.every(({ before }) => before.every((one) => one.isKnown))
+      if (!isKnownAll || all.some(hasSpellingNews)) return
     }
     await session.acceptMarked()
-    if (session.state().questions?.isReady === true) await session.compare()
+    const { questions, then: ofSecond } = session.state()
+    if (questions?.isReady === true && ofSecond?.questions?.isReady !== false)
+      await session.compare()
     else stay()
   }
 
@@ -274,12 +284,17 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
 
   const hasLists =
     phase === 'done' &&
-    compared !== null &&
-    compared.left +
-      compared.red +
-      compared.groups.refused.count +
-      (state.written?.refused.length ?? 0) >
-      0
+    [state, then].some(
+      (one) =>
+        one !== null &&
+        one.compared !== null &&
+        one.compared.left +
+          one.compared.red +
+          one.compared.groups.refused.count +
+          (one.compared.waiting ?? 0) +
+          (one.written?.refused.length ?? 0) >
+          0,
+    )
   const said = reasonText(reason, { t, locale })
   const open = isOpensPressed
     ? t('import_not_answered')
@@ -292,6 +307,8 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
     isFromBefore: setup.entry.isFromBefore === true,
     isNumbered: setup.entry.isNumbered,
   }
+  const isListed = (phase === 'done' || phase === 'stopped') && compared !== null
+  const second = compared === null ? null : secondList({ ...list, compared }, side, askSecondNames)
   const secondary = (label: MessageKey, onClick: () => void, isClosed = false): ReactElement => (
     <button type="button" className="button-secondary" disabled={isClosed} onClick={onClick}>
       {t(label)}
@@ -374,10 +391,16 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
           </>
         )
       case 'compared': {
-        const count = compared?.toWrite ?? 0
-        const isLast = count === 0 && run !== null
+        const ofSecond = then?.compared?.toWrite ?? 0
+        const count = (compared?.toWrite ?? 0) + ofSecond
+        const isLast = count === 0 && runs.length > 0
         return (
           <>
+            {side === null || ofSecond === 0 ? null : (
+              <p className="paste-help import-both">
+                {t('import_then_write', { ...side.names, n: n(count - ofSecond), m: n(ofSecond) })}
+              </p>
+            )}
             {secondary('import_back', () => {
               if (state.opens !== null) void session.backToOpens()
               else void (state.fixes === null ? session.toQuestions() : session.backToFixes())
@@ -423,7 +446,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
       case 'done':
         return (
           <>
-            {(run?.lastPart ?? 0) > 0 ? secondary('import_undo', askUndo) : null}
+            {hasParts ? secondary('import_undo', askUndo) : null}
             {props.onTexts === undefined || phase !== 'done' || (run?.texts ?? 0) === 0
               ? null
               : secondary('import_to_texts', () => {
@@ -514,8 +537,11 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
             onEdit={isBrief || phase === 'compared' ? edit : undefined}
           />
         ) : null}
+        {(screen === 'columns' && !isChoosing) || phase === 'compared' ? (
+          <ThenNotes {...{ t, locale, setup, side, state }} />
+        ) : null}
         {screen === 'columns' && mapping !== null && !isChoosing ? (
-          <ColumnsStep {...{ ...list, mapping, isPressed, isBrief, askOwners }} />
+          <ColumnsStep {...{ ...list, mapping, isPressed, isBrief, askOwners, side }} />
         ) : null}
         {(phase === 'opens' || phase === 'compared') && mapping !== null
           ? mapping.standIns.map(({ holder, by }) => (
@@ -572,7 +598,7 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
           </>
         ) : null}
         {phase === 'compared' && compared !== null ? (
-          <ComparedStep {...{ ...list, compared, onAnswered }} />
+          <ComparedStep {...{ ...list, compared, onAnswered, side, secondList: second }} />
         ) : null}
         {screen === 'end' ? (
           isUndoAsked ? (
@@ -584,19 +610,40 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
             </>
           ) : (
             <>
-              <End {...{ t, locale, n, state }} />
-              {phase === 'done' ? (
-                <FilledChecks {...{ t, locale, records, projectId, setup }} />
-              ) : null}
-              {(phase === 'done' || phase === 'stopped') && compared !== null ? (
-                <>
-                  <ProblemsDownload {...{ ...list, compared }} />
-                  <Conflicts {...{ ...list, compared }} />
-                  <RefusedList {...{ ...list, compared }} />
-                  <RedList {...{ ...list, compared }} />
-                  <LeftList {...{ ...list, compared }} />
-                </>
-              ) : null}
+              <End
+                {...{ t, locale, n, state, names: side?.names ?? null }}
+                checks={
+                  phase === 'done' ? (
+                    <FilledChecks {...{ t, locale, records, projectId, setup }} />
+                  ) : null
+                }
+                download={
+                  isListed ? (
+                    <ProblemsDownload {...{ ...list, compared, secondList: second }} />
+                  ) : null
+                }
+                lists={
+                  isListed ? (
+                    <>
+                      <Conflicts {...{ ...list, compared }} />
+                      <RefusedList {...{ ...list, compared }} />
+                      <RedList {...{ ...list, compared }} />
+                      <LeftList {...{ ...list, compared }} />
+                    </>
+                  ) : null
+                }
+                secondLists={
+                  !isListed || second?.second === undefined ? null : (
+                    <>
+                      <WaitingList {...{ ...second, second: second.second }} />
+                      <Conflicts {...second} />
+                      <RefusedList {...second} />
+                      <RedList {...second} />
+                      <LeftList {...second} />
+                    </>
+                  )
+                }
+              />
             </>
           )
         ) : null}
@@ -612,13 +659,17 @@ export function ImportDialog(props: ImportDialogProps): ReactElement {
 }
 
 type Count = (count: number) => string
+/** What is asked and answered: another one with every answer. */
+const saidIn = ({ mapping, questions, then }: ImportState): readonly unknown[] => [
+  ...[mapping, questions, then?.questions ?? null],
+]
 
 /** What is not said yet, when somebody wants to go on. */
 const hasSpellingNews = ({ spellings }: QuestionsView): boolean =>
   newSpellings(spellings).length + spellings.misfits.length > 0
 
 function openText(state: ImportState, nameOf: (path: string) => string, t: Translate): string {
-  const { mapping, questions } = state
+  const { mapping, questions, then } = state
   if (questions !== null) return t('import_not_answered')
   if (mapping?.known?.kind === 'several') return t('import_known_choose')
   if (mapping === null || mapping.key.kind === 'ready') {
@@ -627,7 +678,8 @@ function openText(state: ImportState, nameOf: (path: string) => string, t: Trans
     if (isTwice) return t('import_twice_open')
     if (mapping?.owner?.kind === 'all' && mapping.owner.chosen === null)
       return t('import_owner_open')
-    return t(isAgain ? 'import_again_open' : 'import_elsewhere_open')
+    const isOfSecond = then?.mapping?.columns.some((one) => one.isAgain && !one.isSaid) === true
+    return t(isAgain || isOfSecond ? 'import_again_open' : 'import_elsewhere_open')
   }
   if (mapping.key.kind === 'no_key') return t('import_number_missing', { names: '' })
   const names = mapping.key.paths.map(nameOf).join('; ')
@@ -752,90 +804,6 @@ function ChooseStep({
         <li>{t('import_does_change')}</li>
       </ul>
       <p className="paste-help">{t('import_can_undo')}</p>
-    </>
-  )
-}
-
-const reached = (
-  { opened, changed, planned }: ImportRunView,
-  n: Count,
-): { readonly n: string; readonly m: string } => ({
-  n: n((opened ?? 0) + (changed ?? 0)),
-  m: n(planned ?? 0),
-})
-
-/** What came of it. */
-function End({
-  t,
-  locale,
-  n,
-  state,
-}: {
-  readonly t: Translate
-  readonly locale: Locale
-  readonly n: Count
-  readonly state: ImportState
-}): ReactElement {
-  const { phase, run, undo, compared, written, mapping } = state
-  if (phase === 'undone') {
-    const kept = undo?.skipped.length ?? 0
-    return (
-      <>
-        <p>{t('import_undone')}</p>
-        {kept === 0 ? null : <p>{t('import_undone_kept', { n: n(kept) })}</p>}
-        {(undo?.partiesLeft ?? 0) === 0 ? null : (
-          <p>{t('import_undone_companies', { n: n(undo?.partiesLeft ?? 0) })}</p>
-        )}
-      </>
-    )
-  }
-  if (phase === 'interrupted')
-    return (
-      <>
-        <p>{t('import_interrupted', run === null ? { n: 0, m: 0 } : reached(run, n))}</p>
-        <p className="paste-help">{t('import_leave_help')}</p>
-      </>
-    )
-  const [opened, changed] = [run?.opened ?? 0, run?.changed ?? 0]
-  if (phase === 'done' && compared !== null) {
-    const { groups } = compared
-    // What was opened for the rows is no row itself.
-    const besides = written?.besides ?? { opened: 0, refused: 0 }
-    // Without the answer to the last part only their number is known.
-    const refused =
-      groups.refused.count + (written?.refused.length ?? run?.refused ?? 0) - besides.refused
-    const unticked = (['new', 'similar', 'binned'] as const).reduce(
-      (sum, group) => sum + groups[group].count - groups[group].ticked,
-      0,
-    )
-    const rest = opened + changed + refused + unticked + groups.repeated.count
-    return (
-      <>
-        <CountChips
-          locale={locale}
-          chips={[
-            { n: opened, text: t('import_n_opened') },
-            { n: changed, text: t('import_n_changed') },
-            {
-              n: Math.max(0, (mapping?.dataRows ?? 0) + besides.opened - rest),
-              text: t('import_n_kept'),
-            },
-            ...(unticked === 0 ? [] : [{ n: unticked, text: t('import_n_unticked') }]),
-            { n: refused, text: t('import_n_not_written'), isWrong: true },
-            ...(besides.refused === 0
-              ? []
-              : [{ n: besides.refused, text: t('import_n_not_opened'), isWrong: true }]),
-          ]}
-        />
-        {(run?.texts ?? 0) === 0 ? null : <p>{t('import_red_after', { n: n(run?.texts ?? 0) })}</p>}
-        <p>{t('import_undo_help')}</p>
-      </>
-    )
-  }
-  return (
-    <>
-      <p>{phase === 'left' ? t('import_left_so') : null}</p>
-      {run === null ? null : <p>{t('import_stopped', reached(run, n))}</p>}
     </>
   )
 }

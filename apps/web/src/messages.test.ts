@@ -127,7 +127,7 @@ describe('wording for company accounts and projects', () => {
   // "Firma şablonu" and what does not go with it are the words of decision 0033.
   // A list of a company and a number another one has are asked about in the words of its decision 227.
   const OF_PROJECT = [
-    ...['import_elsewhere_now', 'import_elsewhere_now_help'],
+    ...['import_elsewhere_now', 'import_elsewhere_now_help', 'import_waiting_help'],
     ...['import_company_all', 'import_company_empty'],
     ...['selection_own_heading', 'project_delete_crowd', 'project_delete_records'],
     ...['template_heading', 'start_with_template', 'template_without_list', 'template_chosen_note'],
