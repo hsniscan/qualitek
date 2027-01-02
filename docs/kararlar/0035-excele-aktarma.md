@@ -152,7 +152,7 @@ Görünümün cevabına `exports: { columns: readonly string[] } | null` eklenir
 - `export/open` yalnız okuduğu için kapıdan `read` ile geçer, `import` iznini işleyici sorar (yüklemenin karşılaştırması gibi).
 - **Anahtar yalnız bütün görülen değere verilir:** hücrede kişiye kapalı bir bağ, başka firmanın kişisi ya da kapalı bir iç alan varsa anahtar `null`'dır. Yoksa ana firmanın dosyasındaki WPS numarası denenerek bulunurdu.
 - Aynı kişinin aktarmayan rolü bağlı bir kaydı görüyorsa dosyada onun yalnız numarası yazar (karar 0014 §9); alanları yazmaz.
-- Bir bağ aktarmadan sonra değiştiyse anahtar bugünkü görünürlüğe göre verilir; eski değer denenebilir. Bilinen sınırdır.
+- **Bilinen sınır:** anahtar, hücrenin bugünkü görünürlüğüne göre verilir. Bir bağ, bir kişi alanı ya da `updated_by` aktarmadan sonra değiştiyse ve yenisi kişiye açıksa, dosyadaki eski değer ona o gün kapalı olsa da denenebilir (okunamaz, tahmin gerekir). Değişikliği kişinin kendi yazması da yapabilir: kaydı son değiştiren o olunca `updated_by`'ın anahtarı ona açılır.
 
 ## Kabul ölçütleri
 

@@ -15,6 +15,7 @@ import {
 import type { ListRefused, ListRequest } from '../../src/index.ts'
 import { change, person, role } from '../support.ts'
 import { LIST_DEFINITION, rowsOfPage } from './list-world.ts'
+import { addChanges } from './read-world.ts'
 import { record, openTestDatabase } from './world.ts'
 import type { TestDatabase, World } from './world.ts'
 
@@ -285,14 +286,70 @@ describe('the rows of a file', () => {
     expect(await ids({}, 1)).toEqual({ ok: false, code: 'too_many', count: all })
   })
 
-  it('have the number of the last change of the moment their values are from', async () => {
+  it('have each the number of its own last change, and none where nothing was changed', async () => {
     const grant = both.record('thing', 'export')
     if (grant === null) throw new Error('no grant')
-    const made = thing('SEQ', { weight: 1 })
-    await db.add(world, [made])
+    const [first, second, never] = [1, 2, 3].map((weight) =>
+      thing(`SEQ ${String(weight)}`, { weight }),
+    )
+    if (first === undefined || second === undefined || never === undefined) throw new Error('three')
+    await db.add(world, [first, second, never])
+    const by = world.userId
+    await addChanges(
+      db.owner,
+      world,
+      [first, second, first, second, second].map((one) => ({ record: one, by, party: null })),
+    )
+    // `new_value` has the turn of the change, as the test wrote it
+    const { rows } = await db.owner.query<{ seq: string; turn: number }>(
+      `select seq::text, new_value::int as turn from record_change where project_id = $1`,
+      [world.projectId],
+    )
+    const seqOf = (turn: number): bigint => BigInt(rows.find((r) => r.turn === turn)?.seq ?? -1)
     const reader = { access: both, models, userId: me, at: world }
-    const asked = { ids: [made.id, randomUUID()], columns }
+    const asked = { ids: [second.id, never.id, randomUUID(), first.id], columns }
     const read = await db.inScope(world, (tx) => exportRows(tx, reader, grant, asked))
-    expect(read).toMatchObject({ ok: true, rows: [{ row: { values: { weight: 1 } }, seq: 0n }] })
+    if (!read.ok) throw new Error(read.code)
+    expect(read.rows.map(({ row, seq }) => [row.id, row.values['weight'], seq])).toEqual([
+      [second.id, 2, seqOf(5)],
+      [never.id, 3, 0n],
+      [first.id, 1, seqOf(3)],
+    ])
+  })
+
+  it('come in the order of the list, those without a value last and the equal ones by their id', async () => {
+    // written in another order than that of their numbers: 7 and 40 share no divisor
+    const more = Array.from({ length: 40 }, (_v, n) =>
+      thing(`N${String(10 + ((n * 7) % 40))}`, n % 4 === 0 ? {} : { weight: n % 3 }),
+    )
+    const at = await db.project([])
+    await db.add(at, more)
+    const [grant, read] = [both.record('thing', 'export'), both.record('thing', 'read')]
+    if (grant === null || read === null) throw new Error('no grant')
+    const reader = { access: both, models, userId: me, at }
+    const weightOf = ({ data }: (typeof more)[number]): number | null =>
+      (data['weight'] as number | undefined) ?? null
+    const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : 1)
+    const byWeight =
+      (turn: 1 | -1) =>
+      (a: (typeof more)[number], b: (typeof more)[number]): number => {
+        const [x, y] = [weightOf(a), weightOf(b)]
+        if (x === y) return byId(a, b)
+        return x === null ? 1 : y === null ? -1 : turn * (x - y)
+      }
+    const orders = [
+      { sort: [], wanted: more.toSorted((a, b) => (a.key < b.key ? -1 : 1)) },
+      { sort: [{ field: 'weight' }], wanted: more.toSorted(byWeight(1)) },
+      { sort: [{ field: 'weight', desc: true }], wanted: more.toSorted(byWeight(-1)) },
+    ]
+    for (const { sort, wanted } of orders) {
+      const request = { columns, sort }
+      const found = await db.inScope(at, (tx) => listIds(tx, reader, grant, request, 100))
+      expect(found, JSON.stringify(sort)).toEqual({ ok: true, ids: wanted.map(({ id }) => id) })
+      const page = await db.inScope(at, (tx) =>
+        listRecords(tx, reader, { read }, { ...request, offset: 0, limit: 100 }),
+      )
+      expect(rowsOfPage(page).map(({ id }) => id)).toEqual(wanted.map(({ id }) => id))
+    }
   })
 })
