@@ -13,7 +13,11 @@ import {
   undo,
   type Held,
 } from './test-held.ts'
-import { failure, OTHER_VIEW, settled, SPOTS, storeOn } from './test-writes.ts'
+import { failure, OTHER_VIEW, settled, SPOTS, storeOn, VIEW } from './test-writes.ts'
+import { cardViewId } from './view-id.ts'
+import type { WriteView } from './write-state.ts'
+
+const CARD: WriteView = { ...VIEW, id: cardViewId(VIEW.id, VIEW.type) }
 
 // Decision 0030, sections 6 and 8: the size says what the material is, by a rule of the server.
 describe('a rule has written the cell beside', () => {
@@ -67,6 +71,39 @@ describe('a rule has written the cell beside', () => {
     undo(one)
     await one.lastUndo().answer()
     expect(pair(one)).toEqual(['1', 'M1'])
+  })
+
+  // The size was typed in the card, and only the list has shown what somebody else has written since (undo-random, 142536).
+  it.each([VIEW, CARD])(
+    'also where only the table knows the newest row (typed in $id)',
+    async (view) => {
+      const one = await ruled()
+      one.write('r1', 'size', '4', CARD)
+      await one.last().answer()
+      one.server.byOther('r1', { heat: 'theirs' })
+      one.refresh()
+      undo(one)
+      one.write('r1', 'material', 'mine', view)
+      await one.lastUndo().answer()
+      expect(problemsOf(one.store)).toEqual([])
+      await one.last().answer()
+      expect(pair(one)).toEqual(['1', 'mine'])
+      expect(one.store.seen().unsaved).toBe(0)
+    },
+  )
+
+  it('what somebody else has written there unseen is still asked about', async () => {
+    const one = await ruled()
+    one.write('r1', 'size', '4', CARD)
+    await one.last().answer()
+    one.server.byOther('r1', { heat: 'theirs' })
+    one.refresh()
+    undo(one)
+    one.write('r1', 'material', 'mine', CARD)
+    one.server.byOther('r1', { material: 'unseen' })
+    await one.lastUndo().answer()
+    expect(problemsOf(one.store)).toEqual([['r1', 'cell', 'mine']])
+    expect(stored(one.server, 'r1', 'material')).toBe('unseen')
   })
 
   it('also when it is what is still shown there', async () => {
