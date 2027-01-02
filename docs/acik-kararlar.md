@@ -363,6 +363,10 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 236. **Numarası ve firması aynı olan welder'da ad farkı kabul edilmese de sertifika yazılır** (1 Ocak 2027): ad olduğu gibi kalır. Firması farklıysa sertifika bekler. Yapıldı (8-7f2).
 237. **Taşeronun gönderdiği VT sonucu, tarihi ve rapor numarası birlikte onaya gider** (1 Ocak 2027): biri onaya düşüyorsa boş olanı da hemen yazılmaz, yeni rapor numarası eski sonucun yanında durmaz. Hangi alanların bir bütün olduğu tanımda yazılıdır (`decided_together`, 8-9b0); davranış henüz yapılmadı (8-9b). Kayıt: karar 0034 §7.
 238. **Öneriden sonra kaynağın VT bilgisi değiştiyse onay ekranı uyarır, yine de onaylanabilir** (1 Ocak 2027). Önerilen değerin kendisi değiştiyse onaylanamaz. Ekranı yapıldı (8-9c); öneri dosyadan (8-9d), tablodan ve karttan (8-9e) gönderilir açılır.
+239. **Düzeltilmiş dosya, bekleyen eski öneriyi kapatır** (2 Ocak 2027): taşeron programdaki değerin aynısını yeniden gönderirse orada bekleyen kendi önerisi kapanır; yazmadan önce "geri çekilecek önerileriniz" listesinde görür, işaretini kaldırabilir. Eski bir liste yeniden yüklenince de böyledir. (8-9)
+240. **Sonuç onay beklerken yalnız tarihi getiren ikinci dosya onu tamamlar** (2 Ocak 2027): tarih bekleyen sonuçla birlikte onaya gider, sonuç kapanmaz. Dosyada olmayan sütun "değişmesin" demektir. (8-9)
+241. **Onay listesinde "Hepsini seç" yalnız ekrana gelen değerleri seçer** (2 Ocak 2027): görülmeyen değer onaylanmaz. (8-9)
+242. **"Değiştir" penceresinde dolu VT'yi değiştirmek de onaya gider** (2 Ocak 2027): tablo ile aynı davranır. Ayrı küçük parça (8-9f).
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
