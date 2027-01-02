@@ -15,7 +15,9 @@ import { viewParams } from '../views/routes.ts'
 import { archivedColumnsHandler, archiveHandler, restoreHandler } from './archive.ts'
 import {
   beforeAdd,
+  beforeAddMany,
   beforeArchive,
+  beforeArchiveMany,
   beforeCardLayout,
   beforeCardRevert,
   beforeGroupField,
@@ -28,6 +30,7 @@ import {
   beforeTableRevert,
   type Entered,
   type EnteredColumn,
+  type EnteredColumns,
   type EnteredGroupField,
   type EnteredName,
   type EnteredReturn,
@@ -41,7 +44,9 @@ import {
   designParams,
   groupParams,
   validateAdd,
+  validateAddMany,
   validateArchive,
+  validateArchiveMany,
   validateCardLayout,
   validateLayout,
   validateOptions,
@@ -50,7 +55,9 @@ import {
   validateRestore,
   validateTableRevert,
   type AddInput,
+  type AddManyInput,
   type ArchiveInput,
+  type ArchiveManyInput,
   type CardDesignParams,
   type CardLayoutInput,
   type ColumnParams,
@@ -65,6 +72,7 @@ import {
 } from './input.ts'
 import { layoutHandler } from './layout.ts'
 import { optionsHandler, rememberOptionUses } from './options.ts'
+import { addManyHandler, archiveManyHandler, newColumnsHandler } from './many.ts'
 import { placesHandler, rememberPlaces } from './places.ts'
 import { columnHandler, renameHandler } from './rename.ts'
 
@@ -113,6 +121,38 @@ export function tableRoutes(app: Hono<AuthEnv>, scoped: ProjectRouteDeps, deps: 
     atOnce,
     beforeScope: beforeAdd(deps),
     handler: addHandler(deps.logger),
+  })
+  projectRoute<undefined, undefined, DesignParams, RolesAccess>(app, scoped, {
+    method: 'get',
+    path: '/views/:viewId/new-columns',
+    mode: 'read',
+    access: { kind: 'roles' },
+    params: designParams,
+    atOnce,
+    beforeScope: beforeReading,
+    handler: newColumnsHandler(passesNoChange),
+  })
+  projectRoute<AddManyInput, EnteredColumns, Table, RolesAccess>(app, scoped, {
+    method: 'post',
+    path: '/views/:viewId/columns/many',
+    mode: 'write',
+    access: { kind: 'roles' },
+    params: viewParams,
+    validate: validateAddMany,
+    atOnce,
+    beforeScope: beforeAddMany(deps),
+    handler: addManyHandler(deps.logger),
+  })
+  projectRoute<ArchiveManyInput, Entered, Table, RolesAccess>(app, scoped, {
+    method: 'post',
+    path: '/views/:viewId/columns/archive-many',
+    mode: 'write',
+    access: { kind: 'roles' },
+    params: viewParams,
+    validate: validateArchiveMany,
+    atOnce,
+    beforeScope: beforeArchiveMany(deps),
+    handler: archiveManyHandler(deps.logger),
   })
   projectRoute<undefined, undefined, ColumnParams, RolesAccess>(app, scoped, {
     method: 'get',

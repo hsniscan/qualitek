@@ -16,6 +16,7 @@ import type { RecordWriter } from '../write/writer.ts'
 import { mayMove } from './contract.ts'
 import type { AskedOfRun, ImportRunsOf, ImportRunView, RunRequest, RunStatus } from './contract.ts'
 import { hasMapping } from './mapping.ts'
+import { addedByPerson, emptyColumnsOf } from './new-fields.ts'
 
 /** A row of import_run, with what its parts say of the undoing. */
 export interface StoredRun {
@@ -31,6 +32,8 @@ export interface StoredRun {
   readonly fileHash: string
   readonly fileRows: number
   readonly fileSource: string | null
+  /** Columns that were added for it. */
+  readonly newFields: readonly string[]
   readonly planned: number
   readonly opened: number
   readonly changed: number
@@ -46,7 +49,7 @@ const COLUMNS = sql`
   i.id, i.record_type as type, i.status, i.operation_id as "operationId", i.actor_party_id as "partyId",
   i.definition_version_id as "versionId", i.import_id as "importId", i.mapping_id as "mappingId",
   i.file_name as "fileName", i.file_hash as "fileHash", i.file_rows as "fileRows",
-  i.file_source as "fileSource",
+  i.file_source as "fileSource", i.new_fields as "newFields",
   i.planned, i.opened, i.changed, i.refused, i.texts, i.last_part as "lastPart", i.created_by as "by",
   i.chunk_at < clock_timestamp() - make_interval(secs => ${IMPORT_LIMITS.staleAfterMs / 1000}) as "isLate",
   (select c.part from import_chunk c
@@ -198,12 +201,32 @@ export async function readRun(
 export const importRunsOf: ImportRunsOf = async (tx, reader, operationIds) => {
   if (operationIds.length === 0) return new Map()
   const runs = await storedRuns(tx, reader.at, sql`i.operation_id = any (${operationIds}::uuid[])`)
+  const empty = await emptyColumnsOf(tx, reader, runs)
   return new Map(
     runs.flatMap((run) =>
-      run.operationId === null ? [] : [[run.operationId, viewOfRun(reader, run)] as const],
+      run.operationId === null
+        ? []
+        : [[run.operationId, withEmpty(viewOfRun(reader, run), empty)] as const],
     ),
   )
 }
+
+/** With the columns that came with it and are left empty. */
+const withEmpty = (
+  view: ImportRunView,
+  empty: Awaited<ReturnType<typeof emptyColumnsOf>>,
+): ImportRunView => {
+  const emptyColumns = empty.get(view.id)
+  return emptyColumns === undefined ? view : { ...view, emptyColumns }
+}
+
+/** `viewOfRun` of one that was undone. */
+export const undoneView = async (
+  tx: ScopedDb,
+  viewer: RunViewer & Pick<RecordReader, 'at'>,
+  run: StoredRun,
+): Promise<ImportRunView> =>
+  withEmpty(viewOfRun(viewer, run), await emptyColumnsOf(tx, viewer, [run]))
 
 /** An upload of the person that no operation they are told of speaks for. */
 export interface UntoldRun {
@@ -247,9 +270,10 @@ export async function untoldRuns(
                      and (${before}::uuid is null or i.operation_id < ${before}::uuid)
                      and (${after}::uuid is null or i.operation_id > ${after}::uuid) end
      order by "startedAt" desc, i.id`.execute(tx)
+  const empty = await emptyColumnsOf(tx, reader, rows)
   return rows.map((run) => {
     const { operationId, startedAt, by, partyId } = run
-    return { view: viewOfRun(reader, run), operationId, startedAt, by, partyId }
+    return { view: withEmpty(viewOfRun(reader, run), empty), operationId, startedAt, by, partyId }
   })
 }
 
@@ -289,6 +313,7 @@ export async function openRun(
   const { access, at, userId, partyId, definitionVersionId } = writer
   const { type, importId, mappingId, fileName, fileHash, fileRows } = asked
   const fileSource = asked.fileSource ?? null
+  const newFields = asked.newFields ?? []
   if (asked.person !== userId) return { outcome: 'person_changed' }
   const rights = importingAccess(access, type)
   if (rights.record(type, 'create') === null && rights.record(type, 'update') === null)
@@ -299,13 +324,15 @@ export async function openRun(
     if ((await importMode(tx, writer, entry)) === null) return { outcome: 'unknown_import' }
     if (mappingId !== null && !(await hasMapping(tx, writer, mappingId, type)))
       return { outcome: 'unknown_mapping' }
+    const added = await addedByPerson(tx, writer, type, newFields)
     // of another project it is not seen, and then there is none
     await sql`
       insert into import_run (id, account_id, project_id, actor_party_id, definition_version_id, record_type,
-                              import_id, mapping_id, file_name, file_hash, file_rows, file_source, created_by)
+                              import_id, mapping_id, file_name, file_hash, file_rows, file_source, new_fields,
+                              created_by)
       values (${id}::uuid, ${at.accountId}::uuid, ${at.projectId}::uuid, ${partyId}::uuid,
               ${definitionVersionId}::uuid, ${type}, ${importId}, ${mappingId}::uuid, ${fileName}, ${fileHash},
-              ${fileRows}, ${fileSource}, ${userId}::uuid)
+              ${fileRows}, ${fileSource}, ${added}::text[], ${userId}::uuid)
       on conflict (id) do nothing`.execute(tx)
   }
   const run = there ?? (await findRun(tx, at, id))
@@ -317,7 +344,8 @@ export async function openRun(
     run.fileName === fileName &&
     run.fileHash === fileHash &&
     run.fileRows === fileRows &&
-    run.fileSource === fileSource
+    run.fileSource === fileSource &&
+    run.newFields.every((field) => newFields.includes(field))
   return isSame ? { outcome: 'opened', run: viewOfRun(writer, run) } : { outcome: 'run_taken' }
 }
 

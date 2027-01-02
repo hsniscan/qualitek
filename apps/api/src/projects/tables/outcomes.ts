@@ -44,6 +44,8 @@ type OwnFailure =
   /** Only the change that wrote the definition in force can be taken back. */
   | 'not_latest'
   | 'table_change_limit_reached'
+  /** Of several columns at once: which of them cannot be added, and why; none is. */
+  | 'columns_refused'
 
 export type TableFailure =
   | (typeof ACTIVATE_FAILURES)[number]
@@ -68,6 +70,7 @@ export const FAILURE_ANSWERS: Readonly<Record<TableFailure, Answer>> = {
   definition_outdated: answer(409, 'definition_outdated'),
   not_latest: answer(409, 'not_latest'),
   column_name_taken: answer(409, 'column_name_taken'),
+  columns_refused: answer(409, 'columns_refused'),
   table_full: answer(409, 'table_full'),
   column_not_removable: answer(409, 'column_not_removable'),
   column_in_use: answer(409, 'column_in_use'),

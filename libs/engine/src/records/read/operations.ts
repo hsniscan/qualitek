@@ -14,7 +14,7 @@ import type { RecordReader } from './load.ts'
 /** What the row of an import says of its upload. */
 export interface ToldRun extends Pick<
   ImportRunView,
-  'id' | 'status' | 'isStale' | 'canResume' | 'canUndo' | 'fileName'
+  'id' | 'status' | 'isStale' | 'canResume' | 'canUndo' | 'fileName' | 'emptyColumns'
 > {
   /** Null: the person reads no records of the type. */
   readonly type: string | null
@@ -47,11 +47,12 @@ function countsOf(run: ImportRunView): ToldCounts | null {
 }
 
 function toldRun(access: Access, run: ImportRunView): ToldRun {
-  const { id, status, isStale, canResume, canUndo, fileName } = run
+  const { id, status, isStale, canResume, canUndo, fileName, emptyColumns } = run
   return {
     ...{ id, status, isStale, canResume, canUndo, fileName },
     type: access.record(run.type, 'read') === null ? null : run.type,
     counts: countsOf(run),
+    ...(emptyColumns === undefined ? {} : { emptyColumns }),
   }
 }
 

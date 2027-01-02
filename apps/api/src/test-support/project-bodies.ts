@@ -19,6 +19,14 @@ export const PROJECT_BODIES: Readonly<Record<string, object>> = {
     ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
     column: { label: 'Paint', type: 'text', after: 'number' },
   },
+  '/views/:viewId/columns/many': {
+    ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
+    ...{ columns: [{ label: 'Paint', type: 'text' }], open: [] },
+  },
+  '/views/:viewId/columns/archive-many': {
+    ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY },
+    fields: ['number'],
+  },
   '/views/:viewId/columns/rename': {
     ...{ id: INVITATION, person: USER.userId, baseVersionId: PARTY, confirmed: true },
     ...{ field: 'number', label: 'Paint' },

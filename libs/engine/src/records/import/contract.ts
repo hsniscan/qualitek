@@ -61,6 +61,17 @@ export interface ImportRunView {
   readonly canUndo: boolean
   /** Of the whole upload, in the answers about it alone, never in a list; only when there is any (AskedOfRun). */
   readonly asked?: AskedOfRun
+  /** Only of one that is undone, and only for who may take a column away (decision 0036 §6). */
+  readonly emptyColumns?: EmptyColumns
+}
+/** Columns that were added for an upload and are empty now that it is undone, in the order of the table. */
+export interface EmptyColumns {
+  /** The table they can be taken away from. */
+  readonly view: string
+  readonly columns: readonly {
+    readonly field: string
+    readonly label: Readonly<Record<string, string>>
+  }[]
 }
 
 /** PUT /imports/:runId. Writes no record. */
@@ -78,6 +89,8 @@ export interface RunRequest {
    * the same file (decision 0035 §5). It gives no right.
    */
   readonly fileSource?: string | undefined
+  /** The columns the person added for it (decision 0036 §6). What the history does not bear out is not kept. */
+  readonly newFields?: readonly string[] | undefined
 }
 
 interface ImportRowBase {

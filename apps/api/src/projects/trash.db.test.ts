@@ -172,6 +172,9 @@ const ROUTE_EXAMPLES: Readonly<Record<string, (sample: Sample) => string>> = {
   '/views/:viewId/columns': () => '/views/weld_log_grid/columns',
   '/views/:viewId/columns/:field': ({ person, versionId }) =>
     `/views/weld_log_grid/columns/weld_no?person=${person}&baseVersionId=${versionId}`,
+  '/views/:viewId/new-columns': ({ person }) => `/views/weld_log_grid/new-columns?person=${person}`,
+  '/views/:viewId/columns/many': () => '/views/weld_log_grid/columns/many',
+  '/views/:viewId/columns/archive-many': () => '/views/weld_log_grid/columns/archive-many',
   '/views/:viewId/columns/rename': () => '/views/weld_log_grid/columns/rename',
   '/views/:viewId/columns/archive': () => '/views/weld_log_grid/columns/archive',
   '/views/:viewId/archived-columns': ({ person }) =>
@@ -337,6 +340,7 @@ describe('every route inside a deleted project', () => {
       ...Object.fromEntries(
         [
           ...['columns', 'columns/rename', 'columns/archive', 'columns/restore'],
+          ...['columns/many', 'columns/archive-many'],
           ...[
             'columns/options',
             'columns/places',

@@ -38,6 +38,7 @@ export const CARD_LAYOUT_BODY_LIMIT_BYTES = 64 * 1024
 /**
  * Largest body of a change of the options of a list (decision 0031, 6b-4): two hundred of them, each with a new name of
  * sixty letters. With the usual limit forty new names of areas could not be saved at once.
+ * The same of thirty columns at once (decision 0036 §4): those with a list of their own are few among them.
  */
 export const OPTIONS_BODY_LIMIT_BYTES = 128 * 1024
 /**
@@ -57,7 +58,7 @@ const RECORD_BATCH_PATH =
 const RECORD_OPTIONS_PATH = /^\/api\/projects\/[^/]+\/records\/[^/]+\/options$/
 const ARRANGEMENT_PATH = /^\/api\/projects\/[^/]+\/views\/[^/]+\/arrangement$/
 const CARD_LAYOUT_PATH = /^\/api\/projects\/[^/]+\/cards\/[^/]+\/layout$/
-const OPTIONS_PATH = /^\/api\/projects\/[^/]+\/views\/[^/]+\/columns\/options$/
+const OPTIONS_PATH = /^\/api\/projects\/[^/]+\/views\/[^/]+\/columns\/(?:options|many)$/
 const ROLE_CHANGE_PATH = /^\/api\/projects\/[^/]+\/roles\/change$/
 
 const DEFAULT_PORTS: Readonly<Record<string, string>> = { 'http:': '80', 'https:': '443' }

@@ -4,10 +4,13 @@
 import type { JsonValue } from '@qualitek/definition'
 import {
   CARD_LIMITS,
+  MAX_ADDED,
   MAX_LISTED,
+  OUTSIDE_GROUPS,
   type EditOptions,
   type EditPlaces,
   type OpenColumn,
+  type OutsideGroup,
 } from '@qualitek/engine'
 import { typeParams, type OneType } from '../../records/record-params.ts'
 import { parseId } from '../ids.ts'
@@ -59,6 +62,23 @@ export interface ArchiveInput extends Asking {
 export interface RestoreInput extends ArchiveInput {
   /** Another name, where its own is in use by now; not checked yet. */
   readonly label?: JsonValue
+}
+
+/** Several columns, of the list a file is uploaded with (decision 0036 §4). */
+export interface AddManyInput extends Asking {
+  readonly id: string
+  readonly baseVersionId: string
+  /** In the order of the file; not checked yet. */
+  readonly columns: JsonValue
+  /** The groups of companies outside that see them, in the order of OUTSIDE_GROUPS. Which roles these are the engine says. */
+  readonly open: readonly OutsideGroup[]
+  readonly confirmed: boolean
+}
+/** Columns that were left empty and shall go; what is filled by now stays. */
+export interface ArchiveManyInput extends Asking {
+  readonly id: string
+  readonly baseVersionId: string
+  readonly fields: readonly string[]
 }
 
 /** Which columns there are, and which of them can be moved or hidden, the engine asks (planArrange). */
@@ -210,6 +230,31 @@ export function validateAdd(body: Record<string, unknown>): Validated<AddInput> 
   if (more['open'] !== undefined && !rest.confirmed) return invalid('open')
   if (isStrange(others)) return invalid('?')
   return { ok: true, value: { ...rest, column: jsonOf(column), open: open.toSorted(byRole) } }
+}
+
+export function validateAddMany(body: Record<string, unknown>): Validated<AddManyInput> {
+  const asked = common(body)
+  if (!asked.ok) return asked
+  const { more, ...rest } = asked.value
+  const { columns, open, ...others } = more
+  // each once and none but those there are; the same choice is the same request in whatever order it was made
+  const groups = Array.isArray(open) ? OUTSIDE_GROUPS.filter((group) => open.includes(group)) : []
+  if (!Array.isArray(open) || groups.length !== open.length) return invalid('open')
+  return isStrange(others)
+    ? invalid('?')
+    : { ok: true, value: { ...rest, columns: jsonOf(columns), open: groups } }
+}
+
+/** `confirmed` is not asked: the page has asked the person, and what stays is said in the answer. */
+export function validateArchiveMany(body: Record<string, unknown>): Validated<ArchiveManyInput> {
+  const asked = common({ ...body, confirmed: true })
+  if (!asked.ok) return asked
+  const { id, person, baseVersionId, more } = asked.value
+  const { fields, ...others } = more
+  const isList = isNames(fields) && fields.length > 0 && fields.length <= MAX_ADDED
+  if (!isList || new Set(fields).size !== fields.length) return invalid('fields')
+  if (isStrange(others) || Object.hasOwn(body, 'confirmed')) return invalid('?')
+  return { ok: true, value: { id, person, baseVersionId, fields } }
 }
 
 /** Of one column; `others`: what is left of the body. */

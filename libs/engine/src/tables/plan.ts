@@ -82,7 +82,7 @@ export function fieldNode(
 }
 
 /** Everything but the roles. */
-function withColumn(
+export function withColumn(
   definition: JsonObject,
   table: CompiledTable,
   column: NewColumn,

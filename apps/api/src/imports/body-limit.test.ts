@@ -7,6 +7,7 @@ import {
   apiBodyLimit,
   IMPORT_BODY_LIMIT_BYTES,
   MAPPING_BODY_LIMIT_BYTES,
+  OPTIONS_BODY_LIMIT_BYTES,
   RECORD_BATCH_BODY_LIMIT_BYTES,
   RECORD_BODY_LIMIT_BYTES,
 } from '../guards.ts'
@@ -38,6 +39,7 @@ it.each([
   ['values to accept', '/records/thing/proposals/accept', RECORD_BATCH_BODY_LIMIT_BYTES],
   ['values to reject', '/records/thing/proposals/reject', RECORD_BATCH_BODY_LIMIT_BYTES],
   ['values to read', '/records/thing/proposals/list', RECORD_BODY_LIMIT_BYTES],
+  ['thirty columns', '/views/v/columns/many', OPTIONS_BODY_LIMIT_BYTES],
   ['an undoing', '/imports/r/undo', API_BODY_LIMIT_BYTES],
   ['an upload that stops', '/imports/r/stop', API_BODY_LIMIT_BYTES],
 ])('%s: has room to its limit, and no further', async (_name, path, limit) => {
