@@ -147,7 +147,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
   const card = useTableCard({
     ...{ t, locale, timeZone, clients, projectId, person, view, isReading, onRenew, onOtherPerson },
     ...{ moduleId: props.moduleId, card: props.card, acted: added + outdated, onGone },
-    ...{ writes, kit, design: cardDesign.offer },
+    ...{ writes, kit, design: cardDesign.offer, changeOf: change.onCard },
     isAway: isClosed || props.isUnread || halted === 'person_changed',
   })
   const [isLeftOpen, onLeftOpen] = useState(false)

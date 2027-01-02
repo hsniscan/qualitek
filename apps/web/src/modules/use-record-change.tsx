@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import type { CardLayout } from '../api/card-schemas.ts'
 import type { RecordsClient } from '../api/records-client.ts'
 import type { ChangeRun } from '../form/change-run.ts'
 import type { ChangingKit } from '../form/changing.ts'
 import { isWritable } from '../form/fillable.ts'
+import type { FindNames } from '../form/find-names.ts'
 import type { FormDefinition } from '../form/types.ts'
+import { columnUse } from '../grid/cell-use.ts'
 import type { CellContext } from '../grid/cell-value.ts'
 import type { RowAct } from '../grid/row-acts.ts'
-import type { GridRow } from '../grid/types.ts'
+import type { GridColumn, GridRow } from '../grid/types.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import { useLate } from '../ui/use-late.ts'
 import { useOthers } from './use-others.ts'
@@ -30,6 +33,11 @@ export interface RecordChangeProps {
 export interface RecordChange {
   /** Null: this person changes nothing of the row in a window. */
   readonly actOf: (row: GridRow) => RowAct | null
+  /**
+   * The same of a record whose card is open, which may be of another kind than the table: `writes` is that of the card.
+   * Null: this person writes nothing of it.
+   */
+  readonly onCard: (row: GridRow, writes: CellWrites, layout: CardLayout) => (() => void) | null
   /** The window could not be loaded. */
   readonly note: ReactElement | null
   /** While it is open: also over a table that is read anew. */
@@ -46,6 +54,19 @@ const mayChange = ({ sections }: FormDefinition, { can }: GridRow): boolean =>
     fields.some((field) => isWritable(field) && can.writable.includes(field.path)),
   )
 
+/** The same by the columns of a table or a card: what is written in a place of its own. */
+const mayWriteIn = (columns: readonly GridColumn[], row: GridRow): boolean =>
+  columns.some((column) => ['open', 'in_record'].includes(columnUse(row, column)))
+
+/** What is to be changed, and in which view of the queue. */
+interface Target {
+  readonly row: GridRow
+  readonly writes: CellWrites
+  readonly type: string
+  /** Of a card that is open: the answer takes the place of all that was read there. */
+  readonly card?: CardLayout
+}
+
 interface Open {
   /** Another window for another opening: nothing of the one before is in it. */
   readonly id: string
@@ -53,6 +74,13 @@ interface Open {
   readonly record: string
   /** The form it was opened with. */
   readonly drawn: FormDefinition
+  /** Of a kind that has no form of its own: it is made of the card, of this reading of the table. */
+  readonly card: {
+    readonly type: string
+    readonly stamp: string
+    readonly names: Map<string, string>
+  } | null
+  readonly find: FindNames
 }
 
 /** "Değiştir": the window a record is added in, over one that is there (decision 0023, NK-3 §4). */
@@ -62,12 +90,19 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
   const { view } = table
   const { form } = view
   /** What the window takes is on its way. */
-  const [asked, setAsked] = useState<GridRow | null>(null)
+  const [asked, setAsked] = useState<Target | null>(null)
   const [open, setOpen] = useState<Open | null>(null)
   /** Known at once, and not only with what is drawn next. */
   const openNow = useRef<ChangeRun | null>(null)
-  const lock = useWindowLock(open, form, table.isClosed)
-  const drawn = useFormNow(open?.drawn ?? null, form, lock)
+  /** The form made of the card as it is by now; `of`: the window it was read for. */
+  const [cardNow, setCardNow] = useState<{
+    readonly of: string
+    readonly form: FormDefinition | null
+  } | null>(null)
+  const formNow =
+    open === null || open.card === null ? form : cardNow?.of === open.id ? cardNow.form : open.drawn
+  const lock = useWindowLock(open, formNow, table.isClosed)
+  const drawn = useFormNow(open?.drawn ?? null, formNow, lock)
   const send = useSending(table.whenRead, lock)
   const own = lock === null ? drawn : null
   const [others] = useOthers({ records, projectId, view }, own, open !== null)
@@ -79,24 +114,62 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
   })
   const { part, hasFailed } = useLate(
     loadChanging,
-    { isNear: form !== null, isWanted: asked !== null },
+    { isNear: writes !== null, isWanted: asked !== null },
     () => {
       setAsked(null)
     },
   )
 
-  const begin = (row: GridRow, { createChangeRun, columnsOver }: ChangingKit): void => {
-    if (writes === null || form === null || openNow.current !== null) return
-    const { recordType } = view
-    const { id: record, key: name } = writes.over(row)?.row ?? row
+  const isHere = useRef(true)
+  /** The card could not be read. */
+  const [isUnread, setIsUnread] = useState(false)
+  const isBusy = useRef(false)
+  const begin = (target: Target, part: ChangingKit): void => {
+    if (openNow.current !== null || isBusy.current) return
+    setIsUnread(false)
+    if (form !== null && target.type === view.recordType) {
+      show(target, part, form, null)
+      return
+    }
+    isBusy.current = true
+    const { stamp } = view
+    void records.card(projectId, target.type).then((result) => {
+      isBusy.current = false
+      if (!isHere.current) return
+      if (!result.ok) {
+        setIsUnread(true)
+        return
+      }
+      const names = new Map<string, string>()
+      const made = formIn(part, target.writes, result.data, names)
+      show(target, part, made, { type: target.type, stamp, names })
+    })
+  }
+  const formIn = (
+    { formOfCard }: ChangingKit,
+    own: CellWrites,
+    layout: CardLayout,
+    names: Map<string, string>,
+  ): FormDefinition => formOfCard(layout, { locale, today: own.today(), names })
+
+  const show = (
+    { row, writes: own, type: recordType, card: onCard }: Target,
+    { createChangeRun, columnsOver, pathsOn }: ChangingKit,
+    ofNow: FormDefinition,
+    card: Open['card'],
+  ): void => {
+    if (openNow.current !== null) return
+    const { id: record, key: name } = own.over(row)?.row ?? row
+    const isOfTable = own.view.id === view.id
     const run = createChangeRun({
-      ...{ store: writes.store, record, name },
-      view: () => (lastWrites.current ?? writes).view,
+      ...{ store: own.store, record, name },
+      view: () => ((isOfTable ? lastWrites.current : null) ?? own).view,
       send: (what) =>
         send(what.requestId, () => {
           // Of a column that is gone nothing is told: the whole request would be refused.
-          const paths = latest.current.columns.map(({ path }) => path)
-          const columns = columnsOver(form, paths)
+          const paths =
+            onCard === undefined ? latest.current.columns.map(({ path }) => path) : pathsOn(onCard)
+          const columns = columnsOver(ofNow, paths)
           // What only somebody else may replace is asked for, as in the table (decision 0034 §7).
           const asked = { ...what, person, columns, proposes: true }
           return records.updateRecord(projectId, recordType, record, asked)
@@ -114,7 +187,12 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
       },
     })
     openNow.current = run
-    setOpen({ id: crypto.randomUUID(), run, record, drawn: form })
+    const find: FindNames = async (column, search, beside) => {
+      const asked = { field: column.path, for: 'write', search, with: beside } as const
+      const result = await records.options(projectId, recordType, asked)
+      return result.ok ? result.data : null
+    }
+    setOpen({ id: crypto.randomUUID(), run, record, drawn: ofNow, card, find })
   }
   const beginning = useRef(begin)
   useLayoutEffect(() => {
@@ -136,35 +214,77 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
     openNow.current?.renew(isLocked)
   }, [view, isLocked])
 
+  // So is the card its form was made of.
+  const { stamp } = view
+  const lastPart = useLatest(part)
+  const lastForm = useLatest(formIn)
+  useEffect(() => {
+    if (open === null || open.card === null || open.card.stamp === stamp) return undefined
+    const { id, card } = open
+    let isOver = false
+    void records.card(projectId, card.type).then((result) => {
+      const [kit, own] = [lastPart.current, lastWrites.current]
+      // Not read: what is saved the server looks at anyway.
+      if (isOver || kit === null || own === null) return
+      if (result.ok)
+        setCardNow({ of: id, form: lastForm.current(kit, own, result.data, card.names) })
+      else if (result.error.code === 'not_found' || result.error.code === 'forbidden')
+        setCardNow({ of: id, form: null })
+    })
+    return () => {
+      isOver = true
+    }
+  }, [open, stamp, records, projectId, lastPart, lastForm])
+
   // The page is left: what is on its way goes on, and the queue is still told what came of it.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    isHere.current = true
+    return () => {
+      isHere.current = false
       openNow.current?.leave()
-    },
-    [],
-  )
+    }
+  }, [])
+
+  const ask = (target: Target) => (): void => {
+    if (part === null) setAsked(target)
+    else begin(target, part)
+  }
 
   return {
-    actOf: (row) =>
-      form === null || writes === null || !mayChange(form, row)
-        ? null
-        : {
-            ...{ id: 'change', label: t('grid_change') },
-            run: () => {
-              if (part === null) setAsked(row)
-              else begin(row, part)
-            },
-          },
-    note: hasFailed ? (
-      <p role="alert" className="table-note">
-        {t('grid_acts_failed')}
-      </p>
-    ) : null,
+    actOf: (row) => {
+      if (writes === null) return null
+      // A table that is only read, as a list of what is still to be done, is not written in: a row would leave it.
+      const isRead = view.edit === 'none'
+      const may = form === null ? !isRead && mayWriteIn(view.columns, row) : mayChange(form, row)
+      if (!may) return null
+      const run = ask({ row, writes, type: view.recordType })
+      return { ...{ id: 'change', label: t('grid_change') }, run }
+    },
+    onCard: (row, own, layout) => {
+      const { type } = layout
+      const isOfForm = form !== null && type === view.recordType
+      const may = isOfForm ? mayChange(form, row) : mayWriteIn(own.columns, row)
+      return may ? ask({ row, writes: own, type, card: layout }) : null
+    },
+    note:
+      hasFailed || isUnread ? (
+        <p role="alert" className="table-note">
+          {t('grid_acts_failed')}
+        </p>
+      ) : null,
     window:
       open === null || drawn === null || part === null ? null : (
         <part.ChangeRecordDialog
           key={open.id}
-          {...{ locale, others, lock, form: drawn, run: open.run, record: open.record }}
+          {...{
+            locale,
+            others,
+            lock,
+            form: drawn,
+            run: open.run,
+            record: open.record,
+            find: open.find,
+          }}
         />
       ),
   }

@@ -3,6 +3,7 @@ import type { RecordFieldError } from '../api/record-refusals.ts'
 import type { ReadRecord, RecordChange, WroteRecord } from '../api/records-client.ts'
 import {
   changesOf,
+  idsOf,
   plainOf,
   spotKey,
   valueAt,
@@ -69,6 +70,8 @@ export interface Told {
   readonly asked: readonly SpotValue[]
   /** The same waited there already, their own or a colleague's. */
   readonly waited: readonly SpotValue[]
+  /** What stood there was typed again: what waited is taken back. */
+  readonly withdrawn: readonly SpotValue[]
 }
 
 export interface ChangeRun {
@@ -127,7 +130,7 @@ interface Request {
 }
 
 const SAVED: Saved = { ok: true }
-const NOTHING_TOLD: Told = { written: [], asked: [], waited: [] }
+const NOTHING_TOLD: Told = { written: [], asked: [], waited: [], withdrawn: [] }
 
 export function createChangeRun(options: ChangeOptions): ChangeRun {
   const { store, view, record, send, read, onSession, onEnd } = options
@@ -320,17 +323,31 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
 
   /** What was sent, by what the answer says of it. */
   const partsOf = (
-    { changes }: Request,
-    { operationId, proposed = [] }: Pick<WroteRecord, 'operationId' | 'proposed'>,
+    { changes, over }: Request,
+    { operationId, proposed = [], record: now }: WroteRecord,
   ): Told => {
     const isNew = new Map(proposed.map((one) => [one.path, one.isNew]))
-    const as = (is: boolean | undefined): readonly SpotValue[] =>
+    /** An answer that was lost says of what waited already nothing when it comes again. */
+    const waitsUnsaid = ({ spot, value }: SpotValue): boolean => {
+      if (now === null || isNew.has(pathOf(spot)) || isSameValue(valueAt(now.values, spot), value))
+        return false
+      const waiting = seen.waits.get(pathOf(spot)) ?? []
+      return now.version <= over.version + 1 || waiting.some((one) => isSameValue(one.value, value))
+    }
+    const isBack = ({ spot, value }: SpotValue): boolean =>
+      !isNew.has(pathOf(spot)) && isSameValue(valueAt(over.values, spot), value)
+    const as = (is: boolean): readonly SpotValue[] =>
       changes.filter(({ spot }) => isNew.get(pathOf(spot)) === is)
+    const unsaid = changes.filter((one) => !isBack(one) && waitsUnsaid(one))
+    const rest = changes.filter(
+      (one) => !isNew.has(pathOf(one.spot)) && !isBack(one) && !unsaid.includes(one),
+    )
     // Without an operation the rest of it stood there already.
     return {
-      written: operationId === null ? [] : as(undefined),
+      written: operationId === null ? [] : rest,
       asked: as(true),
-      waited: as(false),
+      waited: [...as(false), ...unsaid],
+      withdrawn: changes.filter(isBack),
     }
   }
   const cellsOf = ({ changes, over }: Request): readonly StepCell[] =>
@@ -354,11 +371,16 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
     })
     lost = null
     const { told } = seen
+    // Of a field that was sent twice the last word holds.
+    const sent = new Set(mine.changes.map(({ spot }) => spotKey(spot)))
+    const both = (part: keyof Told): readonly SpotValue[] => [
+      ...told[part].filter(({ spot }) => !sent.has(spotKey(spot))),
+      ...parts[part],
+    ]
     change({
       told: {
-        written: [...told.written, ...parts.written],
-        asked: [...told.asked, ...parts.asked],
-        waited: [...told.waited, ...parts.waited],
+        ...{ written: both('written'), asked: both('asked') },
+        ...{ waited: both('waited'), withdrawn: both('withdrawn') },
       },
     })
     if (now === null) return
@@ -428,7 +450,8 @@ export function createChangeRun(options: ChangeOptions): ChangeRun {
   const unasked = (changes: readonly WindowChange[]): readonly WindowChange[] => {
     const { asked, waited } = seen.told
     const waits = [...asked, ...waited]
-    return changes.filter((one) => !waits.some((other) => isSameChange([one], [other])))
+    const done = [...waits, ...seen.told.withdrawn]
+    return changes.filter((one) => !done.some((other) => isSameChange([one], [other])))
   }
   /** That some of it was not written is to be read before the window goes. */
   function done(): Saved {
@@ -529,10 +552,13 @@ const isSameWaits = (one: ChangeSeen['waits'], other: ChangeSeen['waits']): bool
 const isStill = (stage: ChangeSeen['stage']): boolean =>
   stage === 'sent' || stage === 'gone' || stage === 'told'
 
+/** Of a link as an answer has it; what it is called nobody asks here. */
+const asStored = ({ link, slot }: SpotValue['spot'], value: SpotValue['value']): unknown =>
+  link === true ? { items: idsOf(value).map((id) => ({ id, slot })), hasHidden: false } : value
 /** The record as this person has made it. */
 function withCells(over: ReadRecord, changes: readonly SpotValue[]): ReadRecord['values'] {
   return changes.reduce<ReadRecord['values']>(
-    (values, { spot, value }) => ({ ...withValueAt(values, spot, value) }),
+    (values, { spot, value }) => ({ ...withValueAt(values, spot, asStored(spot, value)) }),
     over.values,
   )
 }

@@ -50,6 +50,8 @@ export interface TableCardOptions {
   /** What the table writes with: the card writes into the same queue. Null: nobody writes here, or not yet. */
   readonly writes?: CellWrites | null
   readonly kit?: WriteKit | null
+  /** "Değiştir" on the card. */
+  readonly changeOf?: CardPanelProps['changeOf']
   /** Arranging the card for everybody; null: nobody does. */
   readonly design?: CardDesigning | null
   /** A record the table has is there no more for this person. */
@@ -263,6 +265,7 @@ export function useTableCard(options: TableCardOptions): TableCard {
           writing,
           onWritable,
           ...{ aim, onAimed, onTyped, design: options.design ?? null },
+          ...{ changeOf: options.changeOf ?? null },
         }}
         acted={turn}
         onTab={setTab}

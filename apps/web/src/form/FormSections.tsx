@@ -10,6 +10,7 @@ import { formText } from './messages-form.ts'
 import { useOptionNews } from './option-news.ts'
 import type { Mark } from './over-record.ts'
 import { problemText } from './problem-text.ts'
+import { NameBox } from './NameBox.tsx'
 import type { FormField, FormSection, Label } from './types.ts'
 import type { RecordForm } from './use-record-form.ts'
 
@@ -130,7 +131,9 @@ function controlOf(
   return {
     ...{ locale, field, entry: state.draft[key], readOnly: state.isLocked },
     mark: state.markOf(field),
-    waits: state.waitsOf(field),
+    waits: state.takesBack(key)
+      ? [state.waitsOf(field), formText(locale, 'waits_back')].join('. ')
+      : state.waitsOf(field),
     problem: code === null ? null : problemText(code, field.rule, locale),
     lacks: state.form.oneOf.includes(field.path) ? lackId : null,
     onEntry: (entry) => {
@@ -319,12 +322,17 @@ function FieldBlock({
   const { locale } = shared
   const { kind, field } = block
   const { problem, mark, waits, lacks, ...control } = controlOf(shared, field)
+  const { state } = shared
+  const left = state.textOf(field)
+  const agree = state.agree(field)
   const news = useOptionNews(field, control.entry, locale)
   const isEmpty = (control.entry ?? []).length === 0
   const help = kind === 'chips' ? chipsHelp(field, isEmpty, locale) : field.help
   // Two of them share a line.
   const isHalf =
     kind === 'list' ||
+    // A day, a number of a record: short ones.
+    (field.column !== undefined && field.rule.type !== 'long_text' && field.rule.many !== true) ||
     field.isShort === true ||
     (kind === 'fixed' && field.rule.type !== 'long_text')
   const props: ControlProps = {
@@ -338,6 +346,7 @@ function FieldBlock({
       mark === null ? null : partId(id, 'mark'),
       waits === null ? null : partId(id, 'waits'),
       news === null ? null : partId(id, 'news'),
+      left === null ? null : partId(id, 'left'),
       lacks,
     ),
     invalid: problem !== null || lacks !== null,
@@ -355,6 +364,12 @@ function FieldBlock({
       {kind === 'chips' ? <Chips {...props} /> : null}
       {kind === 'list' ? <OptionList {...props} /> : null}
       {kind === 'text' ? <TextBox {...props} /> : null}
+      {kind === 'names' ? <NameBox {...props} beside={state.besideOf(field)} /> : null}
+      {left === null ? null : (
+        <p id={partId(id, 'left')} className="field-error">
+          {formText(locale, 'left_text', { text: left })}
+        </p>
+      )}
       {field.offer === undefined ? null : (
         <button
           type="button"
@@ -368,6 +383,11 @@ function FieldBlock({
       )}
       {kind === 'closed' ? <p className="form-help">{formText(locale, 'not_here')}</p> : null}
       {problem === null ? null : <Wrong id={partId(id, 'wrong')}>{problem}</Wrong>}
+      {agree === null ? null : (
+        <button type="button" className="form-more" onClick={agree}>
+          {formText(locale, 'left_agree')}
+        </button>
+      )}
       {mark === null ? null : <Marked id={partId(id, 'mark')} {...{ mark, locale }} />}
       <Waiting id={partId(id, 'waits')} text={waits} />
       {news === null ? null : (

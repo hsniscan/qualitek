@@ -18,7 +18,8 @@ const hasWrite = (field: CardField): field is Written => field.write !== undefin
 const isWritten = (field: CardField): field is Written =>
   hasWrite(field) && field.write.through !== true
 
-const columnsIn = (box: CardBox): readonly GridColumn[] => {
+/** Those of one box. */
+export const columnsIn = (box: CardBox): readonly GridColumn[] => {
   switch (box.kind) {
     case 'facts':
     case 'places':
@@ -49,6 +50,35 @@ const columnsIn = (box: CardBox): readonly GridColumn[] => {
 /** Every value of the card this person may write on some record. */
 export const writtenColumns = ({ tabs }: Pick<CardLayout, 'tabs'>): readonly GridColumn[] =>
   tabs.flatMap(({ boxes }) => boxes.flatMap(columnsIn))
+
+/**
+ * Every value the card draws, by path: an answer that takes the place of what was read of the record has to have all of
+ * them, or those it has not would stand there as empty.
+ */
+export const pathsOn = ({
+  header,
+  tabs,
+}: Pick<CardLayout, 'header' | 'tabs'>): readonly string[] => {
+  const pathsIn = (box: CardBox): readonly string[] => {
+    switch (box.kind) {
+      case 'facts':
+      case 'places':
+      case 'links':
+        return box.fields.map(({ path }) => path)
+      case 'group':
+        return box.rows.flatMap(({ item, without = [] }) =>
+          box.columns.flatMap(({ path }) => (without.includes(path) ? [] : [`${item}.${path}`])),
+        )
+      case 'rows':
+        return [box.field]
+      case 'linked':
+      case 'history':
+        return []
+    }
+  }
+  const inBoxes = tabs.flatMap(({ boxes }) => boxes.flatMap(pathsIn))
+  return [...new Set([...header.fields.map(({ path }) => path), ...inBoxes])]
+}
 
 /** A field that this person writes elsewhere, for its links say something themselves: as a column of its own. */
 export const apartColumn = (field: CardField): GridColumn | null =>

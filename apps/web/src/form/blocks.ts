@@ -15,7 +15,10 @@ export type Block =
     }
   | { readonly kind: 'numbers'; readonly fields: readonly FormField[] }
   /** `fixed`: a text and no box. */
-  | { readonly kind: 'chips' | 'list' | 'text' | 'closed' | 'fixed'; readonly field: FormField }
+  | {
+      readonly kind: 'chips' | 'list' | 'text' | 'names' | 'closed' | 'fixed'
+      readonly field: FormField
+    }
 
 /** Options with a short name are few and known by it; those of a list that grows have none. */
 const areChips = ({ rule: { options = [], many } }: FormField): boolean =>
@@ -31,6 +34,15 @@ function kindOf(field: FormField): Exclude<Block['kind'], 'range' | 'numbers'> {
     case 'text':
     case 'long_text':
       return 'text'
+    case 'boolean':
+      return field.column === undefined ? 'closed' : 'list'
+    case 'date':
+    case 'range':
+      return field.column === undefined ? 'closed' : 'text'
+    case 'link':
+    case 'party':
+    case 'user':
+      return field.column === undefined ? 'closed' : 'names'
     default:
       return 'closed'
   }

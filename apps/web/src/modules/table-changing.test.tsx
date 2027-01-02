@@ -338,7 +338,7 @@ describe('whom it is offered', () => {
   })
 
   it.each([
-    ['there is no window, as in an archived project', {}, { form: null }],
+    ['nothing is written, as in an archived project', {}, { form: null, edit: 'none' }],
     ['the row may not be written', { writable: [] }, {}],
     ['only a field may be written that has no box in the window', { writable: ['code'] }, {}],
   ])('nobody where %s', async (_name, more, viewMore) => {

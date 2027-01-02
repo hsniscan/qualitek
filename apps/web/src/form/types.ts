@@ -1,4 +1,5 @@
 import type { JsonObject, LookupMatch, Sentence } from '@qualitek/engine/records'
+import type { GridColumn } from '../grid/types.ts'
 
 // What the window of a record is drawn from (decision 0023, section 3): the `form` view of a kind of
 // record as one person is given it. A field that is closed to the person is not in it. The window
@@ -37,6 +38,14 @@ export interface FormField {
   /** As an answer of the server names it: field, or group.field with the item it is of. */
   readonly path: string
   readonly item?: string
+  /** The place of a link that has places, from 0. */
+  readonly slot?: number
+  /** Only in a window made of the card (card-form.ts): the value as the card has it, by which it is written. */
+  readonly column?: GridColumn
+  /** What it is called where nothing stands over it; left out: `label` says enough. */
+  readonly name?: Label
+  /** With `column`: what records, companies and people are called, by id. */
+  readonly names?: Map<string, string>
   /** Of a field of a group: the name of the item. */
   readonly label: Label
   readonly help?: Label
@@ -91,6 +100,8 @@ export interface FormDefinition {
    * record that is there it is said that there is more. Left out where there is none.
    */
   readonly elsewhere?: readonly Pick<FormField, 'path' | 'item'>[]
+  /** The day it is in the project: a window with days in it reads them by that. */
+  readonly today?: string
 }
 
 /** A record of this kind that is there already, as far as the rules look at it. */
