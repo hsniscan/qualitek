@@ -79,6 +79,7 @@ const CELLS: Readonly<Record<PasteCode | Exclude<LeftCode, CellRuleCode>, Messag
   hour_dropped: 'import_cell_hour_dropped',
   stands: 'import_cell_stands',
   taken_out: 'import_cell_taken_out',
+  number_kept: 'import_cell_number_kept',
   not_loaded: 'import_cell_not_loaded',
   cut: 'import_cell_cut',
   emptied: 'import_cell_emptied',

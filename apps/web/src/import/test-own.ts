@@ -32,8 +32,10 @@ const planFor = ({ table }: WorkSetup): ReturnType<typeof planOf> => {
   } as unknown as TableView
   return planOf(columnsToExport(view, ENTRY, AS_DEFINED, 'all'))
 }
-/** The columns of the file of `SETUP`, from B on. */
-export const PATHS = planFor(SETUP).columns.map(({ path }) => path)
+/** The columns of the file, from B on. */
+export const pathsOf = (setup: WorkSetup): readonly string[] =>
+  planFor(setup).columns.map(({ path }) => path)
+export const PATHS = pathsOf(SETUP)
 export type Cells = CellValue[]
 const KINDS = ['oak', 'pine']
 /** The file with so many trees, as the person leaves it. Row 4 is the first of them. */
@@ -46,6 +48,8 @@ export async function edited(
     /** Instead of `N-0`, `N-1`. */
     readonly reports?: readonly string[]
     readonly owner?: string
+    /** What else stands in every row. */
+    readonly values?: Readonly<Record<string, unknown>>
     /** Names of columns the person has added. */
     readonly added?: readonly string[]
   } = {},
@@ -60,6 +64,7 @@ export async function edited(
       rowOf(String(i), {
         ...{ forest: link('F-1'), tree: `T-${String(i)}`, height: i + 1, kind: KINDS[i % 2] },
         ...(more.owner === undefined ? {} : { owner: link(more.owner) }),
+        ...more.values,
         sides: { north: { report: more.reports?.[i] ?? `N-${String(i)}` } },
       }),
     ),
@@ -154,9 +159,13 @@ export function ownServer(server: FakeServer, count: number): OwnServer {
       }
       if (one.is !== 'differs') return one
       const cells = one.cells.filter(({ path }) => own.touched.includes(path))
-      const { row, links, texts, many, kept, doubts, version, key, party } = one
+      const { row, texts, many, kept, doubts, version, key, party } = one
+      // As the real one: what the record points to beside what was touched is no part of the answer.
+      const links = Object.fromEntries(
+        Object.entries(one.links).filter(([path]) => own.touched.includes(path)),
+      )
       return cells.length > 0
-        ? { ...one, cells }
+        ? { ...one, links, cells }
         : {
             ...{ row, links, texts, many, kept, doubts, version, key, party },
             ...{ id: one.id, is: 'same' },

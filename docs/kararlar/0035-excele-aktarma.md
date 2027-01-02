@@ -218,6 +218,11 @@ cells[].changedSince: true; cells[].sinceUnknown?: true // aktarıldıktan sonra
 - Karışmış sütunda boşaltılan hücrenin eski değeri bilinmez, yer değiştirmiş olabileceği varsayılır: fazla sorabilir, eksik sormaz.
 - Boşaltılan hücre 6-6d'ye kadar yazılmaz, sayısı ve yeri söylenir.
 - Kişinin yazamadığı sütun (proje yöneticisinde NDT oranı) kopyadan açılan kayda da girmez; değeri programın kuralı verir.
+- **İzsiz satır** (gizli sütun olmadan yapıştırılan) numarasıyla eşleşir. Numarası dosyadaki başka bir satırınkiyle aynıysa, o satıra dokunulmamış olsa da, hücreler karşılaştırılır: farklıysa ikisi de yazılmaz (`key_twice`), aynıysa biri atlanır. Bu yüzden numarası uyabilecek dokunulmamış satırlar da okunur ve sorulur (`isQuiet`); ekranda ayrıca söylenmezler. Eklenen satırların sayısı özette yazar.
+- **Programda olmayan izometriye geçen ya da kopyalanan satır:** açılacak izometri ve spool, satırın ne olduğu sorulurken de listede kalır; firma gibi değerlerini satırın bütün hücrelerinden alır (`#shown`).
+- **Numarası değişemeyen satırın nedeni** ayrı sütundadır: uymayan bağ, ona bağlı kayıt, dosyada boşaltılan kısım ya da yetki. Toplu düğme yalnız yapılabilenleri sayar ve onlara uygulanır.
+- Kopyadan açılan kayda geçmeyen sütunlar (kişinin yazamadığı) karşılaştırmada adıyla söylenir; hesaplanan ve bağlı kayıttan gelen sütunlar sayılmaz.
+- Aynı welder'ın ikinci sertifikası: aynı izli ve aynı numaralı satırlar tek numara sayılır, sertifikalar yazılan satıra bağlanır.
 - Hız (`node src/import/test-own-speed.ts`, `apps/web` içinde, ağ hariç): 30.000 satır, 60 sütun, 50 dokunulmuş satır 9,5 sn; bunun 8,8 sn'si özetlerdir, en uzun parça 0,15 sn. İşaretler 75 istekte açılır.
 
 ## Kabul ölçütleri

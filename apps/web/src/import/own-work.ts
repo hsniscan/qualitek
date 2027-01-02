@@ -1,3 +1,4 @@
+import { foldKey } from '@qualitek/engine/records'
 import type { OpenedMarks } from '../api/export-schema.ts'
 import { OWN_MARKS } from '../api/export-schema.ts'
 import { CLOSED_WORDS, type OwnRows } from '../export/own-sheet.ts'
@@ -41,8 +42,10 @@ export interface OwnSum {
   /** Of rows whose mark is known. */
   readonly rows: number
   readonly cells: number
-  /** Rows that are not sent at all. */
+  /** Rows nobody has touched: nothing is written of them. */
   readonly untouched: number
+  /** Rows without a mark: the person has added them, and they go by their number. */
+  readonly added: number
   readonly emptied: number
   /** Cells whose text Excel could not hold, in all of the file: none of them is written. */
   readonly cut: number
@@ -75,6 +78,7 @@ export class OwnWork {
   #targets: ReadonlyMap<string, ImportTarget> = new Map()
   #facts = new Map<number, RowFacts>()
   #queue: readonly SheetRow[] = []
+  #rows: ReadonlyMap<number, SheetRow> = new Map()
   #at = 0
   #sent: readonly SheetRow[] = []
   readonly #marks = new RowMarks()
@@ -85,7 +89,12 @@ export class OwnWork {
   #numbered = new Set<number>()
   #copies = new Set<number>()
   #refused = new Map<number, 'key_twice' | 'repeated'>()
+  /** Of `repeated` rows: the row that is written for them. */
+  #heads = new Map<number, number>()
+  /** Rows nobody has touched, kept beside a row that has no mark and may have their number. */
+  #quiet = new Set<number>()
   #untouched = 0
+  #added = 0
   readonly #said = new Map<number, MovedSaid>()
   #mixed = new Map<string, ReadonlySet<number>>()
   readonly #right = new Set<string>()
@@ -96,8 +105,22 @@ export class OwnWork {
     this.#targets = new Map(targets.map((one) => [one.path, one]))
     this.#facts.clear()
     this.#queue = own?.rows.filter(({ number }) => own.marks.has(number)) ?? []
+    this.#rows = new Map(this.#queue.map((row) => [row.number, row]))
     this.#at = 0
+    this.#clear()
     this.forget()
+  }
+  /** What was found in the rows: of another sheet it says nothing. */
+  #clear(): void {
+    this.#touched = new Map()
+    this.#aside = new Map()
+    this.#numbered = new Set()
+    this.#copies = new Set()
+    this.#refused = new Map()
+    this.#heads = new Map()
+    this.#quiet = new Set()
+    this.#untouched = 0
+    this.#added = 0
   }
   get isOn(): boolean {
     return this.#own !== null
@@ -165,16 +188,15 @@ export class OwnWork {
   }
 
   // ------------------------------------------------------------------------- which rows are looked at
-  /** Without the rows nobody has touched. Copies are looked for in all of them, before those are left out (§5). */
+  /**
+   * Without the rows nobody has touched, but for those a row without a mark may be a copy of. Copies are looked for in
+   * all of them, before those are left out (§5).
+   */
   sort(rows: readonly SheetRow[], { mapping, hasSeconds }: Mapped): readonly SheetRow[] {
     const own = this.#own
     if (own === null) return rows
     this.#mapping = mapping
-    this.#touched = new Map()
-    this.#aside = new Map()
-    this.#numbered = new Set()
-    this.#copies = new Set()
-    this.#refused = new Map()
+    this.#clear()
     const byMark = new Map<string, SheetRow[]>()
     for (const row of rows) {
       const facts = this.#facts.get(row.number)
@@ -184,21 +206,53 @@ export class OwnWork {
       if (others === undefined) byMark.set(facts.mark, [row])
       else others.push(row)
     }
-    for (const same of byMark.values()) if (same.length > 1) this.#twins(same)
     const added = mapping.flatMap((path, at) =>
       (own.paths[at] ?? null) === null && at > 0 && (path !== null || hasSeconds) ? [at] : [],
     )
-    const kept = rows.filter(
-      ({ number, cells }) =>
-        !this.#facts.has(number) ||
-        this.#refused.has(number) ||
-        this.#facts.get(number)?.isKnown === false ||
-        (this.#touched.get(number)?.size ?? 0) > 0 ||
-        this.#aside.has(number) ||
-        added.some((at) => !isBlank(cells[at])),
-    )
-    this.#untouched = rows.length - kept.length
-    return kept
+    const hasAdded = ({ cells }: SheetRow): boolean => added.some((at) => !isBlank(cells[at]))
+    for (const same of byMark.values())
+      if (same.length > 1) this.#twins(same, hasSeconds ? hasAdded : () => false)
+    const isBeside = this.#besideUnmarked(rows)
+    return rows.filter((row) => {
+      const { number } = row
+      if (!this.#facts.has(number)) this.#added += 1
+      const isUntouched =
+        this.isMarked(number) &&
+        !this.#refused.has(number) &&
+        (this.#touched.get(number)?.size ?? 0) === 0 &&
+        !this.#aside.has(number) &&
+        !hasAdded(row)
+      if (!isUntouched) return true
+      this.#untouched += 1
+      if (!isBeside(row)) return false
+      this.#quiet.add(number)
+      return true
+    })
+  }
+  /**
+   * Whether a row without a known mark may have the number of this one: the last part they both say is the same. Too many
+   * are found here and never too few; the numbers themselves are compared with those of the other rows (sheet-work.ts).
+   */
+  #besideUnmarked(rows: readonly SheetRow[]): (row: SheetRow) => boolean {
+    const parts = this.#inKey()
+      .filter(({ rule }) => rule.type !== 'party')
+      .map(({ path }) => this.#mapping.indexOf(path))
+      .filter((at) => at !== -1)
+      .toReversed()
+    const textAt = ({ cells }: SheetRow, at: number): string =>
+      foldKey(visible(shownText(cells[at] ?? null)))
+    const said = new Map<number, Set<string>>()
+    for (const row of rows) {
+      if (this.isMarked(row.number)) continue
+      const at = parts.find((one) => textAt(row, one) !== '')
+      if (at !== undefined) said.set(at, (said.get(at) ?? new Set()).add(textAt(row, at)))
+    }
+    return (row) => [...said].some(([at, texts]) => texts.has(textAt(row, at)))
+  }
+  #inKey(): readonly ImportTarget[] {
+    return [...this.#targets.values()]
+      .filter(({ key }) => key !== undefined)
+      .toSorted((a, b) => (a.key?.place ?? 0) - (b.key?.place ?? 0))
   }
   #look({ number, cells }: SheetRow, { isKnown, touched, unsure, emptied, cut }: RowFacts): void {
     const paths = new Set<string>()
@@ -223,9 +277,7 @@ export class OwnWork {
       else paths.add(path)
     })
     // A number is written short beside the one it stands on: with another one there it is that of another record.
-    const inKey = [...this.#targets.values()]
-      .filter(({ key }) => key !== undefined)
-      .toSorted((a, b) => (a.key?.place ?? 0) - (b.key?.place ?? 0))
+    const inKey = this.#inKey()
     let isOther = false
     for (const { path, rule } of inKey) {
       const at = this.#mapping.indexOf(path)
@@ -236,35 +288,68 @@ export class OwnWork {
     this.#touched.set(number, paths)
     if (aside.length > 0) this.#aside.set(number, aside)
   }
-  /** Rows with one mark: copies of each other. */
-  #twins(rows: readonly SheetRow[]): void {
+  /** Rows with one mark: copies of each other. `hasSecond`: something of a second record may stand in the row. */
+  #twins(rows: readonly SheetRow[], hasSecond: (row: SheetRow) => boolean): void {
     for (const { number } of rows) if (this.#numbered.has(number)) this.#copies.add(number)
     const same = rows.filter(
       ({ number }) => this.#facts.get(number)?.isKnown && !this.#numbered.has(number),
     )
-    const [first, ...others] = same
-    if (first === undefined || others.length === 0) return
+    if (same.length < 2) return
+    // Of the record are the columns it came out with, and those the person has added for it.
     const said = ({ cells }: SheetRow): string =>
       JSON.stringify(
-        Array.from(this.#own?.paths ?? [], (_, at) => (at === 0 ? '' : saidBy(cells[at] ?? null))),
+        this.#mapping.map((path, at) =>
+          at === 0 || (path === null && (this.#own?.paths[at] ?? null) === null)
+            ? ''
+            : saidBy(cells[at] ?? null),
+        ),
       )
-    const isOne = others.every((row) => said(row) === said(first))
+    if (new Set(same.map(said)).size > 1) {
+      for (const { number } of same) this.#refused.set(number, 'key_twice')
+      return
+    }
     // Two that say nothing at all are no more than one of them: neither is listed.
-    if (isOne && (this.#touched.get(first.number)?.size ?? 0) === 0) return
-    if (!isOne) this.#refused.set(first.number, 'key_twice')
-    for (const { number } of others) this.#refused.set(number, isOne ? 'repeated' : 'key_twice')
+    const isTouched = same.some(({ number }) => (this.#touched.get(number)?.size ?? 0) > 0)
+    const [first, ...others] = isTouched ? same : same.filter(hasSecond)
+    for (const { number } of others) {
+      this.#refused.set(number, 'repeated')
+      if (first !== undefined) this.#heads.set(number, first.number)
+    }
   }
 
   // ------------------------------------------------------------------------- of one row, by its number in Excel
   refusalOf(row: number): 'key_twice' | 'repeated' | null {
     return this.#refused.get(row) ?? null
   }
+  /** The row that is written for one that says the same. */
+  headOf(row: number): number | undefined {
+    return this.#heads.get(row)
+  }
   hasMark(row: number): boolean {
     return this.#facts.has(row)
   }
+  /** Its mark is known: which record it is hangs on no number. */
+  isMarked(row: number): boolean {
+    return this.#facts.get(row)?.isKnown === true
+  }
+  /** Nobody has touched it: it is only here so that another row is not taken for its record. */
+  isQuiet(row: number): boolean {
+    return this.#quiet.has(row)
+  }
+  /** Columns of the file that say something in this row and are not uploaded. */
+  closedIn(row: number): readonly string[] {
+    const cells = this.#rows.get(row)?.cells ?? []
+    return (this.#own?.paths ?? []).filter(
+      (path, at): path is string =>
+        path !== null &&
+        (this.#mapping[at] ?? null) === null &&
+        !isBlank(cells[at]) &&
+        !isClosedWord(cells[at] ?? null),
+    )
+  }
   /** It is the record of its mark, whatever number another row was given. */
   keepsNumber(row: number): boolean {
-    return this.#facts.get(row)?.isKnown === true && !this.#numbered.has(row)
+    return this.isMarked(row) && !this.#numbered.has(row)
   }
   /** Whether the cell says anything: of a row that was not taken out of here all do. */
   isTouched(row: number, path: string): boolean {
@@ -291,10 +376,27 @@ export class OwnWork {
   isSaid(row: number): boolean {
     return this.#said.has(row)
   }
+  /** It is a copy of another record, or the person says it is one of its own. */
+  isOfAnother(row: number): boolean {
+    return this.#copies.has(row) || this.#said.get(row)?.do === 'new'
+  }
   /** The answer as the page shows it: what the server cannot know of the file is put to it. */
   heard(row: number, answer: RowAnswer): RowAnswer {
     if (!this.#facts.has(row) || answer.is === 'own') return answer
-    if (answer.is === 'moved') return this.#copies.has(row) ? { ...answer, isCopy: true } : answer
+    if (answer.is === 'moved') {
+      const gone = [...(this.#facts.get(row)?.emptied ?? [])].flatMap((at) => {
+        const path = this.#mapping[at] ?? null
+        return path !== null && this.#targets.get(path)?.key !== undefined ? [path] : []
+      })
+      return {
+        ...answer,
+        ...(this.#copies.has(row) ? { isCopy: true as const } : {}),
+        ...(gone.length === 0 ? {} : { emptied: gone }),
+        ...(answer.kept.some(({ path }) => this.isTouched(row, path))
+          ? { isHeldBeside: true as const }
+          : {}),
+      }
+    }
     if (answer.is !== 'differs') return answer
     // All of a lost row comes unticked, and is told of in one place.
     if (answer.lost === true)
@@ -384,10 +486,10 @@ export class OwnWork {
     }
     for (const all of this.#aside.values())
       emptied += all.filter(({ code }) => code === 'emptied').length
-    const others = [...this.#numbered].filter((row) => this.#facts.get(row)?.isKnown === true)
+    const others = [...this.#numbered].filter((row) => this.isMarked(row))
     return {
       ...{ day: this.#own.of.day, rows, cells, untouched: this.#untouched },
-      ...{ emptied, cut },
+      ...{ added: this.#added, emptied, cut },
       isScattered: others.length >= LEAST_MOVED && others.length * 2 > known,
       mixed: [...this.#mixed].map(([path, own]) => ({
         ...{ path, count: own.size, isRight: this.#right.has(path) },

@@ -1,19 +1,28 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
 import type { CompareAnswer } from '../api/imports-schema.ts'
-import { compareAll, workOn } from './problems/test-problems.ts'
+import type { TableColumn } from '../api/views-client.ts'
+import { link } from '../export/test-export.ts'
+import { compareAll, openHere, workOn } from './problems/test-problems.ts'
+import { writeXlsx } from './problems/xlsx-writer.ts'
+import type { OpenWorkbook } from './read/client.ts'
 import type { CellValue } from './read/contract.ts'
-import type { SheetWork } from './sheet-work.ts'
-import { SETUP } from './test-import.ts'
-import { edited, openedMarks, PATHS, type Cells } from './test-own.ts'
+import { SheetWork, type WorkSetup } from './sheet-work.ts'
+import { OPENING, SETUP } from './test-import.ts'
+import { edited, openedMarks, PATHS, pathsOf, type Cells } from './test-own.ts'
 
 // A file that was taken out of the table and comes back (decision 0035 §5). The marks are opened as the server does it.
 
 const at = (path: string): number => PATHS.indexOf(path) + 1
 /** `closed`: fields this person does not see all of; `gone`: marks nobody knows. */
-function open(work: SheetWork, closed: readonly string[] = [], gone: readonly string[] = []): void {
+function open(
+  work: SheetWork,
+  closed: readonly string[] = [],
+  gone: readonly string[] = [],
+  paths: readonly string[] = PATHS,
+): void {
   for (let next = work.nextMarks(); next !== null; next = work.nextMarks())
-    work.marksTold(openedMarks(next, { closed, gone }))
+    work.marksTold(openedMarks(next, { closed, gone, paths }))
 }
 interface Sent {
   readonly row: number
@@ -27,9 +36,10 @@ async function back(
   file: Blob,
   closed: readonly string[] = [],
   gone: readonly string[] = [],
+  setup: WorkSetup = SETUP,
 ): Promise<SheetWork> {
-  const { work } = await workOn(file, { ...SETUP, projectId: 'p1' })
-  open(work, closed, gone)
+  const { work } = await workOn(file, { ...setup, projectId: 'p1' })
+  open(work, closed, gone, pathsOf(setup))
   await work.recognise([])
   return work
 }
@@ -221,4 +231,274 @@ it('loses no touched cell without a word, whatever the person does', async () =>
     }
     expect([...told].toSorted()).toEqual([...touched].toSorted())
   }
+})
+
+/** A row as it is pasted without the hidden column. */
+const pasted = (row: Cells | undefined, path = 'height', value: CellValue = 77): Cells =>
+  (row ?? []).with(0, null).with(at(path), value)
+const same = (row: Cells | undefined): Cells => (row ?? []).with(0, null)
+
+it.each<readonly [string, number, (rows: Cells[]) => Cells[]]>([
+  ['beside its source that nobody touched', 2, (rows) => [...rows, pasted(rows[0])]],
+  ['above its source', 2, (rows) => [pasted(rows[0]), ...rows]],
+  [
+    'beside its source that was touched',
+    2,
+    (rows) => {
+      const copy = pasted(rows[0])
+      rows[0]?.splice(at('height'), 1, 55)
+      return [...rows, copy]
+    },
+  ],
+  [
+    'beside its source that cannot be written itself',
+    2,
+    (rows) => {
+      const copy = pasted(rows[0])
+      rows[0]?.splice(at('owner'), 1, { error: '#N/A' })
+      return [...rows, copy]
+    },
+  ],
+  ['as often as it is there', 3, (rows) => [...rows, pasted(rows[0]), pasted(rows[0])]],
+  [
+    'with its number written otherwise',
+    2,
+    (rows) => [...rows, pasted(rows[0]).with(at('tree'), ' t-0 ')],
+  ],
+  [
+    'beside two that are already apart',
+    3,
+    (rows) => [...rows, (rows[0] ?? []).with(at('height'), 66), pasted(rows[0])],
+  ],
+  [
+    'of a number nobody has, in two rows',
+    2,
+    (rows) =>
+      [1, 2].reduce(
+        (all, n) => [...all, pasted(rows[0], 'height', n).with(at('tree'), 'T-9')],
+        rows,
+      ),
+  ],
+  [
+    'and another row was given the same number',
+    2,
+    (rows) => {
+      const copy = pasted(rows[0]).with(at('tree'), 'T-9')
+      rows[1]?.splice(at('tree'), 1, 'T-9')
+      return [...rows, copy]
+    },
+  ],
+])('writes no row without a mark %s', async (_, count, change) => {
+  const work = await back(await edited(3, change))
+  expect(ask(work, () => found('differs', { cells: [cell('height', 1, 77)] }))).toEqual([])
+  expect(work.settle()).toMatchObject({
+    ...{ toSend: 0, groups: { refused: { count }, repeated: { count: 0 } } },
+    refusals: [{ code: 'key_twice', count }],
+  })
+})
+
+it('takes a copy without a mark that says the same for its source, touched or not', async () => {
+  const still = await back(await edited(3, (rows) => [...rows, same(rows[0])]))
+  expect(ask(still).filter(({ own }) => own === undefined)).toEqual([])
+  expect(still.settle()).toMatchObject({
+    ...{ toSend: 0, own: { untouched: 3, added: 1 } },
+    groups: { repeated: { count: 1 }, refused: { count: 0 }, same: { count: 0 } },
+  })
+  const touched = await back(
+    await edited(3, (rows) => {
+      rows[0]?.splice(at('height'), 1, 55)
+      return [same(rows[0]), ...rows]
+    }),
+  )
+  const [only, ...others] = ask(touched, () => found('differs', { cells: [cell('height', 1, 55)] }))
+  expect([only?.row, only?.own?.mark, others]).toEqual([5, 'MARK-0', []])
+  expect(touched.settle()).toMatchObject({ toSend: 1, groups: { repeated: { count: 1 } } })
+})
+
+it('finds the source of a copy by its record as well, and lists no row nobody touched', async () => {
+  const file = await edited(3, (rows) => [...rows, pasted(rows[0]).with(at('forest'), 'The first')])
+  const work = await back(file)
+  // The program knows the forest by another name too: both are one record.
+  const sent = ask(work, ({ own }) =>
+    own === undefined ? found('differs', { cells: [cell('height', 1, 77)] }) : found('same'),
+  )
+  expect(sent.map(({ row, own }) => [row, own?.touched])).toEqual([
+    [4, []],
+    [7, undefined],
+  ])
+  expect(work.settle()).toMatchObject({ toSend: 0, refusals: [{ code: 'key_same', count: 2 }] })
+
+  // Its record is gone by now: that is told of no row nobody has touched.
+  const other = await back(file)
+  ask(other, ({ own }) => (own === undefined ? {} : { lost: true }))
+  expect(other.settle()).toMatchObject({
+    ...{ toSend: 1, own: { untouched: 3 } },
+    groups: { new: { count: 1 }, lost: { count: 0 } },
+  })
+  expect(other.list('same', 0, 9)).toEqual([])
+})
+
+it('takes copies for two where only a column the person has added sets them apart', async () => {
+  const file = await edited(
+    2,
+    (rows) => {
+      const first = (rows[0] ?? []).with(at('height'), 55)
+      return [[...first, 30], [...first, 40], ...rows.slice(1)]
+    },
+    { added: ['Shade of it'] },
+  )
+  const work = await back(file)
+  // What goes nowhere says nothing of the record.
+  expect(ask(work)).toHaveLength(1)
+  expect(work.settle().groups.repeated.count).toBe(1)
+  work.setColumn(at('shade'), null)
+  work.setColumn(PATHS.length + 1, 'shade')
+  expect(ask(work)).toEqual([])
+  expect(work.settle().refusals).toMatchObject([{ code: 'key_twice', count: 2 }])
+})
+
+it('forgets the rows of a sheet when another one of the file is chosen', async () => {
+  const twice = await edited(2, (rows) => [...rows, (rows[0] ?? []).with(at('height'), 77)])
+  const plain = writeXlsx({
+    ...{ name: 'Plain', wide: 1 },
+    rows: [
+      ['Forest', 'Tree no', 'Height', 'Kind'],
+      ...[1, 2, 3, 4, 5, 6].map((n) => ['F-1', `T-${String(n)}`, n, 'Oak']),
+    ].map((cells) => ({ cells })),
+  })
+  const books = await Promise.all([openHere(twice), openHere(plain)])
+  const work = new SheetWork(() =>
+    Promise.resolve({
+      sheets: books.flatMap(({ sheets }) => sheets),
+      read: (sheet, ...rest) => (books[sheet] as OpenWorkbook).read(0, ...rest),
+      close: () => undefined,
+    }),
+  )
+  await work.openFile(twice, { ...SETUP, projectId: 'p1' })
+  await work.readSheet(0)
+  open(work)
+  await work.recognise([])
+  expect(ask(work)).toEqual([])
+  await work.readSheet(1)
+  expect(ask(work, ({ row }) => found('same', { id: String(row) }))).toHaveLength(6)
+  expect(work.settle()).toMatchObject({ own: null, refusals: [] })
+})
+
+it('takes the piece that stands on a touched link for touched, and no other', async () => {
+  const paths = pathsOf(OPENING)
+  const place = (path: string): number => paths.indexOf(path) + 1
+  const file = await edited(
+    2,
+    (rows) => {
+      rows[0]?.splice(place('forest'), 1, 'F-2')
+      return rows
+    },
+    { setup: OPENING, values: { grove: link('G-1'), seed: link('S-1') } },
+  )
+  const work = await back(file, [], [], OPENING)
+  const [one] = ask(work, () => found('moved', { holders: [], canOpen: true, canRenumber: true }))
+  expect(one?.own?.touched.toSorted()).toEqual(['forest', 'grove'])
+})
+
+it('ticks nothing of a record that has the number of a lost row', async () => {
+  const work = await back(await edited(2, (rows) => rows), [], ['MARK-1'])
+  ask(work, () => found('differs', { lost: true, cells: [cell('height', 1, 2)] }))
+  const view = work.settle()
+  expect(view).toMatchObject({ toSend: 0, groups: { lost: { count: 1 }, differs: { count: 0 } } })
+  expect(work.tick({ group: 'lost' }, true).toSend).toBe(1)
+})
+
+it('tells of a touched cell whose column is not uploaded, and of a link that was taken out', async () => {
+  const { table } = SETUP
+  const age = { ...table.columns.find(({ path }) => path === 'height'), path: 'age' } as TableColumn
+  const closed = Object.fromEntries(
+    Object.entries(age).filter(([name]) => name !== 'write'),
+  ) as TableColumn
+  const setup = { ...SETUP, table: { ...table, columns: [...table.columns, closed] } }
+  const last = pathsOf(setup).indexOf('age') + 1
+  const file = await edited(
+    3,
+    (rows) => {
+      rows[0]?.splice(last, 1, 99)
+      rows[1]?.splice(at('keepers[0]'), 1, 'Ann')
+      return rows
+    },
+    { setup, values: { age: 7 } },
+  )
+  const work = await back(file, [], [], setup)
+  ask(work, ({ row }) =>
+    row === 4
+      ? found('same', { id: 'r4' })
+      : found('same', { takenOut: [{ path: 'keepers[0]', links: [{ id: 'k', key: 'K-7' }] }] }),
+  )
+  expect(work.settle()).toMatchObject({ left: 2, toSend: 0 })
+  expect(work.leftCells(0, 9)).toMatchObject([
+    { row: 4, column: last + 1, path: 'age', code: 'not_loaded', text: '99' },
+    { row: 5, path: 'keepers[0]', code: 'taken_out', text: 'K-7' },
+  ])
+})
+
+it('says which values of a copy the new record does not get, and only of copies', async () => {
+  const { table } = SETUP
+  const closed = (path: string, more: Partial<TableColumn> = {}): TableColumn => ({
+    ...{ path, type: 'number', label: { tr: path, en: path }, name: { tr: path, en: path } },
+    ...more,
+  })
+  const columns = [
+    ...table.columns,
+    ...[closed('rate'), closed('sum', { type: 'computed' }), closed('forest.size'), closed('none')],
+  ]
+  const setup = { ...SETUP, table: { ...table, columns } }
+  const values = { rate: 20, sum: 5, 'forest.size': 3 }
+  const copied = await back(
+    await edited(2, (rows) => [...rows, (rows[0] ?? []).with(at('tree'), 'T-9')], {
+      setup,
+      values,
+    }),
+    ...([[], [], setup] as const),
+  )
+  ask(copied, () => found('moved', { holders: [], canOpen: true, canRenumber: true }))
+  expect(copied.settle().notCopied).toEqual(['rate'])
+  copied.sayMoved({ group: 'copied' }, { do: 'new' })
+  copied.nextCompare(null, 9)
+  copied.compared([
+    { row: 6, links: {}, texts: {}, many: [], kept: [], doubts: [], is: 'new', similar: [] },
+  ] as never)
+  expect(copied.settle()).toMatchObject({ toSend: 1, notCopied: ['rate'] })
+
+  const renumbered = await back(
+    await edited(1, (rows) => rows.map((row) => row.with(at('height'), 50)), { setup, values }),
+    ...([[], [], setup] as const),
+  )
+  ask(renumbered, () => found('differs', { cells: [cell('height', 1, 50)] }))
+  expect(renumbered.settle().notCopied).toEqual([])
+})
+
+it('counts of rows with another number only those that may have it, and says what is empty of it', async () => {
+  const place = (path: string): number => pathsOf(OPENING).indexOf(path) + 1
+  const file = await edited(
+    3,
+    (rows) => {
+      rows[0]?.splice(place('tree'), 1, 'T-7')
+      rows[1]?.splice(place('tree'), 1, 'T-8')
+      rows[2]?.splice(place('grove'), 1, null)
+      return rows
+    },
+    { setup: OPENING, values: { grove: link('G-1') } },
+  )
+  const work = await back(file, [], [], OPENING)
+  ask(work, ({ row }) =>
+    found('moved', {
+      ...{ holders: [], canOpen: true, canRenumber: row === 4 },
+      ...(row === 5 ? { kept: [{ path: 'tree', text: 'T-8' }] } : {}),
+    }),
+  )
+  expect(work.settle()).toMatchObject({
+    ...{ groups: { renumbered: { count: 3 } }, moved: { renumber: 1, open: 0 } },
+  })
+  const [, held, short] = work.list('renumbered', 0, 9).map(({ answer }) => answer)
+  expect(held).toMatchObject({ isHeldBeside: true })
+  expect(short).toMatchObject({ emptied: ['grove'] })
+  expect(work.leftCells(0, 9)).toMatchObject([{ row: 5, path: 'tree', code: 'number_kept' }])
+  expect(work.sayMoved({ group: 'renumbered' }, { do: 'renumber' })).toEqual({ rows: 1 })
 })

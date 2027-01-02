@@ -35,8 +35,17 @@ export interface OwnRefusal {
     | 'owner_empty'
   readonly paths: readonly string[]
 }
-/** `isCopy`: its mark stands in several rows of the file. */
-export type RowAnswer = (CompareAnswer & { readonly isCopy?: true }) | OwnRefusal
+/**
+ * `isCopy`: its mark stands in several rows of the file; `emptied`: parts of its number nothing stands in by now;
+ * `isHeldBeside`: what keeps its number is not told, and only the part that was touched is named (`kept`).
+ */
+export type RowAnswer =
+  | (CompareAnswer & {
+      readonly isCopy?: true
+      readonly emptied?: readonly string[]
+      readonly isHeldBeside?: true
+    })
+  | OwnRefusal
 
 export const GROUPS = [
   'new',
@@ -176,6 +185,9 @@ const NEVER: ReadonlySet<Group> = new Set([
   'copied',
   'taken',
 ] as const)
+/** Whether the person may say of the row that it is the same record with another number. */
+export const canRenumber = (answer: RowAnswer): boolean =>
+  answer.is === 'moved' && answer.canRenumber && answer.isCopy !== true
 export const canBeTicked = (group: Group): boolean => !NEVER.has(group)
 
 export const isTickedAtFirst = (group: Group, cell?: ChangedCell): boolean =>

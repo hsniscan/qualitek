@@ -494,7 +494,16 @@ p + .import-then,
 /* What may be said of a row, in the row itself: never so high that the cell would cut it off. */
 .import-says {
   display: flex;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+}
+
+/* Under the buttons, in the same row of the table. */
+.import-beside {
+  width: 100%;
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+  line-height: 14px;
 }
 
 .import-says > .button-secondary {
@@ -517,4 +526,13 @@ p + .import-then,
 .import-col-say,
 .import-col-what {
   width: 45%;
+}
+
+/* Beside why a number cannot change: two buttons, and a line under them. */
+.import-col-answer {
+  width: 36%;
+}
+
+.import-col-shut {
+  width: 27%;
 }

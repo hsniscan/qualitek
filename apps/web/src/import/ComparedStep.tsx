@@ -135,7 +135,9 @@ function SaidOfAll(props: AskingProps & WithSecond): ReactElement {
   return (
     <>
       {compared.own === null ? null : (
-        <OwnSummary {...{ t, locale, session, nameOf, own: compared.own }} />
+        <OwnSummary
+          {...{ t, locale, session, nameOf, own: compared.own, notCopied: compared.notCopied }}
+        />
       )}
       {compared.openings.length === 0 ? null : (
         <p>

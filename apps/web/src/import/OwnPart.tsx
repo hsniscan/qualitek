@@ -13,8 +13,10 @@ import { WindowTable } from './WindowTable.tsx'
 
 interface SumProps extends Pick<ListProps, 't' | 'locale' | 'session' | 'nameOf'> {
   readonly own: OwnSum
+  readonly notCopied: readonly string[]
 }
-export function OwnSummary({ t, locale, session, nameOf, own }: SumProps): ReactElement {
+export function OwnSummary(props: SumProps): ReactElement {
+  const { t, locale, session, nameOf, own, notCopied } = props
   const n = (count: number): string => countText(count, locale)
   const counts = { rows: n(own.rows), cells: n(own.cells), untouched: n(own.untouched) }
   return (
@@ -23,6 +25,10 @@ export function OwnSummary({ t, locale, session, nameOf, own }: SumProps): React
         {t('import_own_made', { day: dayText(own.day, locale) })}{' '}
         {t(own.cells === 0 ? 'import_own_none' : 'import_own_touched', counts)}
       </p>
+      {own.added === 0 ? null : <p>{t('import_own_added', { n: n(own.added) })}</p>}
+      {notCopied.length === 0 ? null : (
+        <p>{t('import_not_copied', { names: notCopied.map(nameOf).join('; ') })}</p>
+      )}
       {own.emptied === 0 ? null : <p>{t('import_own_emptied', { n: n(own.emptied) })}</p>}
       {own.cut === 0 ? null : <p>{t('import_own_cut', { n: n(own.cut) })}</p>}
       {own.isScattered ? <p className="import-open">{t('import_own_scattered')}</p> : null}
@@ -91,6 +97,22 @@ function choicesOf(
   ]
 }
 
+/** Why the record of the row cannot have the new number; null: it can, or that is not what is asked. */
+function whyNot(
+  { answer, group }: RowView,
+  { t, nameOf }: Pick<ListProps, 't' | 'nameOf'>,
+): string | null {
+  if (answer.is !== 'moved' || group !== 'renumbered' || answer.canRenumber) return null
+  const { emptied = [], isHeldBeside, kept } = answer
+  if (emptied.length > 0)
+    return t('import_no_renumber_emptied', { names: emptied.map(nameOf).join('; ') })
+  if (isHeldBeside === true) return t('import_no_renumber_beside')
+  const [one] = kept
+  return one === undefined
+    ? t('import_no_renumber')
+    : t('import_no_renumber_kept', { name: nameOf(one.path), text: one.text })
+}
+
 /** Rows whose number is another one than that of the record they were taken out as. */
 export function MovedRows(
   props: ListProps & { readonly group: MovedGroup; readonly onAnswered: () => void },
@@ -99,7 +121,10 @@ export function MovedRows(
   const { count } = compared.groups[group]
   if (count === 0) return null
   const title = t(TITLES[group], { n: countText(count, locale) })
-  const all = ALL[group]
+  const most = group === 'copied' ? compared.moved.open : compared.moved.renumber
+  // Only where it does something.
+  const all = most === 0 ? null : ALL[group]
+  const hasWhy = group === 'renumbered' && most < count
   // The button goes with the answer: what has the keyboard then the window says.
   const say = (part: MovedPart, said: MovedSaid): void => {
     void session.sayMoved?.(part, said).then(props.onAnswered)
@@ -110,7 +135,9 @@ export function MovedRows(
       {all === null ? null : (
         <p className="import-say-all">
           <Choice
-            text={t(all.do === 'new' ? 'import_say_new_all' : 'import_say_renumber_all')}
+            text={t(all.do === 'new' ? 'import_say_new_all' : 'import_say_renumber_all', {
+              n: countText(most, locale),
+            })}
             onSay={() => {
               say({ group }, all)
             }}
@@ -125,12 +152,14 @@ export function MovedRows(
           { id: 'row', name: t('import_row') },
           { id: 'number', name: t('import_number') },
           { id: 'was', name: t('import_taken_out_as') },
-          { id: 'say', name: t('import_what_is_it') },
+          ...(hasWhy ? [{ id: 'shut', name: t('import_why_no_renumber') }] : []),
+          { id: hasWhy ? 'answer' : 'say', name: t('import_what_is_it') },
         ]}
         cells={(one) => [
           one.row,
           <NumberCell key="number" parts={one.key} t={t} />,
           one.answer.is === 'moved' ? numberText(one.answer.key) : '',
+          ...(hasWhy ? [whyNot(one, props) ?? ''] : []),
           <span key="say" className="import-says">
             {choicesOf(one, t).map(([text, said]) => (
               <Choice
@@ -142,6 +171,11 @@ export function MovedRows(
                 }}
               />
             ))}
+            {one.answer.is === 'moved' && one.answer.canOpen && group === 'renumbered' ? (
+              <span className="import-beside">
+                {t('import_say_new_beside', { key: numberText(one.answer.key) })}
+              </span>
+            ) : null}
           </span>,
         ]}
       />

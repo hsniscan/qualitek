@@ -86,6 +86,7 @@ export const importsTr = {
   import_own_made: 'Bu dosya {day} günü bu tablodan aktarılmış.',
   import_own_touched: '{rows} satırda {cells} hücre değiştirilmiş; {untouched} kayda dokunulmamış.',
   import_own_none: 'Hiçbir hücre değiştirilmemiş; {untouched} kayda dokunulmamış.',
+  import_own_added: '{n} satırı siz eklemişsiniz; bunlar numarasıyla eşleşir.',
   import_own_emptied: '{n} değeri sildiniz; silme henüz bu yoldan yapılmıyor, programda kalır.',
   import_own_cut:
     '{n} hücredeki metin Excel’e sığmadığı için dosyada yarımdır; bu hücreler hiç yazılmaz, programdaki metin kalır.',
@@ -100,10 +101,18 @@ export const importsTr = {
   import_number_taken: 'Numarası başka bir kayda ait satırlar: {n}',
   import_moved_help: 'Bir seçim yapmadığınız satırdan hiçbir şey yazılmaz.',
   import_say_renumber: 'Numarası değişti',
-  import_say_renumber_all: 'Hepsinin numarası değişti',
+  import_say_renumber_all: 'Hepsinin numarası değişti: {n} satır',
+  import_why_no_renumber: 'Numarası neden değişemez?',
+  import_no_renumber_kept: '{name} {text} programda bağlı, yeni numaraya uymuyor.',
+  import_no_renumber_beside: 'Ona bağlı başka bir kayıt eski numarada kalır.',
+  import_no_renumber_emptied: 'Dosyada numaranın bu kısmı boş: {names}.',
+  import_no_renumber: 'Bu numarayı siz değiştiremezsiniz.',
+  import_say_new_beside: 'Programdaki {key} da yerinde kalır.',
   import_say_new: 'Yeni kayıt olarak aç',
   import_say_new_all: 'Hepsini yeni kayıt olarak aç',
   import_say_other: '{key} kaydını değiştir',
+  import_not_copied:
+    'Yeni kayda şu sütunlar dosyadan geçmez: {names}. Onları siz yazamazsınız; programın kuralı varsa değeri o verir, yoksa boş kalır.',
   import_taken_out_as: 'Aktarılan kayıt',
   import_what_is_it: 'Ne yapılsın?',
   import_lost: 'Aktarılan kayıt artık yok ya da size açık değil: {n}',
@@ -122,6 +131,7 @@ export const importsTr = {
     'Bu dosya başka bir projeden. Sürdürürseniz satırlar kayıtlara yalnız numaralarıyla eşleşir.',
   import_why_other_table:
     'Bu dosya başka bir tablodan aktarılmış. Onu aktardığınız tablodan yükleyin.',
+  import_cell_number_kept: 'Numaranın bu kısmı yazılmaz; programda olduğu gibi kalır.',
   import_cell_taken_out: 'Yükleme yalnız ekler: çıkardığınız numara programda kalır.',
   import_cell_not_loaded: 'Bu sütun geri yüklenmez.',
   import_cell_cut: 'Metin Excel’e sığmadığı için kesilmişti; yazılmaz.',
@@ -596,6 +606,7 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_own_touched:
     '{cells} cells were changed in {rows} rows; {untouched} records were not touched.',
   import_own_none: 'No cell was changed; {untouched} records were not touched.',
+  import_own_added: 'You have added {n} rows; they are matched by their number.',
   import_own_emptied:
     'You deleted {n} values; deleting is not done this way yet, they stay in the program.',
   import_own_cut:
@@ -611,10 +622,19 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_number_taken: 'Rows with the number of another record: {n}',
   import_moved_help: 'Nothing is written of a row you say nothing about.',
   import_say_renumber: 'Its number changed',
-  import_say_renumber_all: 'The number of all changed',
+  import_say_renumber_all: 'The number of all changed: {n} rows',
+  import_why_no_renumber: 'Why can the number not change?',
+  import_no_renumber_kept:
+    '{name} {text} is linked in the program and does not fit the new number.',
+  import_no_renumber_beside: 'Another record linked to it stays with the old number.',
+  import_no_renumber_emptied: 'This part of the number is empty in the file: {names}.',
+  import_no_renumber: 'You cannot change this number.',
+  import_say_new_beside: '{key} stays in the program as well.',
   import_say_new: 'Open as a new record',
   import_say_new_all: 'Open all as new records',
   import_say_other: 'Change {key}',
+  import_not_copied:
+    'These columns are not taken from the file for a new record: {names}. You cannot write them; a rule of the program gives the value, or they stay empty.',
   import_taken_out_as: 'Exported record',
   import_what_is_it: 'What should be done?',
   import_lost: 'The exported record is gone or not open to you: {n}',
@@ -633,6 +653,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
     'This file is from another project. If you go on, rows are matched to records by their numbers only.',
   import_why_other_table:
     'This file was exported from another table. Upload it from the table it was exported from.',
+  import_cell_number_kept:
+    'This part of the number is not written; it stays as it is in the program.',
   import_cell_taken_out: 'An upload only adds: the number you took out stays in the program.',
   import_cell_not_loaded: 'This column is not uploaded.',
   import_cell_cut: 'The text was cut because it did not fit in Excel; it is not written.',

@@ -3,7 +3,15 @@ import { expect, test } from '../src/fixtures.ts'
 import type { Installation } from '../src/installation.ts'
 import { takenOut, type ChosenFile, type OwnFile, type Row } from '../src/own-file.ts'
 import { person } from '../src/people.ts'
-import { addParty, changeRecord, openProject, register, type Project } from '../src/requests.ts'
+import { cardLog } from '../src/record-card.ts'
+import {
+  addParty,
+  changeRecord,
+  openProject,
+  register,
+  uploadRows,
+  type Project,
+} from '../src/requests.ts'
 import { button } from '../src/screens.ts'
 import { WIDE } from '../src/table-design.ts'
 import type { Visitor } from '../src/visitor.ts'
@@ -27,6 +35,7 @@ interface Log {
   readonly owner: Visitor
   readonly page: Page
   readonly project: Project
+  readonly company: string
   readonly dialog: Locator
   readonly title: (name: string) => Locator
   readonly write: Locator
@@ -39,7 +48,8 @@ interface Log {
   readonly standing: (id: string) => Promise<Record<string, unknown>>
   readonly operations: () => Promise<number>
   readonly history: (id: string) => Promise<Changed['operations']>
-  readonly choose: (file: ChosenFile) => Promise<void>
+  /** `next`: the page after the one of the columns, where that is not the comparison. */
+  readonly choose: (file: ChosenFile, next?: string) => Promise<void>
   /** At both widths, for who looks at them. */
   readonly shots: (name: string) => Promise<void>
 }
@@ -69,7 +79,7 @@ async function log(
     return ((await answer.json()) as { readonly data: unknown }).data
   }
   return {
-    ...{ owner, page, project, dialog, title, read },
+    ...{ owner, page, project, company, dialog, title, read },
     write: dialog.getByRole('button', { name: /kaydı yaz$/u }),
     weld: (n) => welds[n]?.id ?? '',
     idOf: (type, key) => made.records.find((one) => one.type === type && one.key === key)?.id ?? '',
@@ -78,12 +88,12 @@ async function log(
       ((await read('/operations')) as { readonly operations: readonly unknown[] }).operations
         .length,
     history: async (id) => ((await read(`/records/weld/${id}/history`)) as Changed).operations,
-    choose: async (file) => {
+    choose: async (file, next = 'Karşılaştırma') => {
       await button(page, 'Excel yükle').click()
       await dialog.locator('input[type="file"]').setInputFiles(file)
       await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
       await button(dialog, 'Karşılaştır').press('Enter')
-      await expect(title('Karşılaştırma')).toBeFocused()
+      await expect(title(next)).toBeFocused()
     },
     shots: async (name) => {
       for (const [width, size] of Object.entries({ 1024: NARROW, 1440: WIDE.viewport })) {
@@ -196,6 +206,8 @@ test('copied rows are opened with all their cells, and rows with another number 
     const copied = dialog.getByRole('region', { name: 'Kopyalanmış satırlar: 3' }).first()
     await expect(copied).toBeVisible()
     await expect(write).toBeDisabled()
+    // Who leads the project writes no rate: it is not copied, and that is said.
+    await expect(dialog).toContainText(/Yeni kayda şu sütunlar dosyadan geçmez: [^.]*NDT oranı/u)
     await it.shots('3-kopyalar')
     const all = button(copied, 'Hepsini yeni kayıt olarak aç')
     await all.focus()
@@ -241,7 +253,7 @@ test('copied rows are opened with all their cells, and rows with another number 
     await expect(moved).toBeVisible()
     await expect(write).toBeDisabled()
     await it.shots('5-numarasi-degisen')
-    await button(moved, 'Hepsinin numarası değişti').click()
+    await button(moved, 'Hepsinin numarası değişti: 2 satır').click()
     await expect(write).toHaveText('2 kaydı yaz')
     await write.click()
     await expect(title('Yükleme bitti')).toBeFocused()
@@ -316,5 +328,305 @@ test('a sorted file means what it meant, one sorted column is asked about, and a
     expect(now).not.toContain(it.idOf('spool', 'ISO-01001|SP-01'))
     await button(dialog, 'Tabloya dön').click()
     await expect(status(page)).toContainText('20 kayıt')
+  })
+})
+
+/** As it is pasted from the cells in sight: the hidden column stays behind. */
+const withoutMark = (row: Row | undefined): Row => (row ?? []).with(0, null)
+const leave = async ({ dialog }: Log): Promise<void> => {
+  const back = button(dialog, 'Geri dön')
+  for (let i = 0; i < 2 && (await back.isVisible()); i += 1) await back.click()
+  await button(dialog, 'Vazgeç').click()
+  await expect(dialog).toHaveCount(0)
+}
+
+test('a row without its mark is written over no record, and rows go to an isometric that is opened with them', async ({
+  visitor,
+  installation,
+}) => {
+  const it = await log(visitor, installation)
+  const { page, dialog, title, write, weld } = it
+  const file = await takenOut(page)
+
+  await test.step('a pasted copy with another value stops both rows, and says why', async () => {
+    const before = await it.operations()
+    await it.choose(
+      await file.with((rows, at) => [
+        ...rows,
+        withoutMark(rows[rowOf(rows, at, 'ISO-01001', 'W02')]).with(at('size_inch'), 77),
+      ]),
+    )
+    await expect(dialog).toContainText('1 satırı siz eklemişsiniz; bunlar numarasıyla eşleşir.')
+    await expect(dialog).toContainText(
+      'Dosyada aynı numara birden çok kez, farklı değerlerle geçiyor.',
+    )
+    await expect(dialog).toContainText('Sorunlu satırlar (2)')
+    await expect(write).toBeDisabled()
+    await it.shots('8-izsiz-kopya')
+    await leave(it)
+    expect(await it.operations()).toBe(before)
+    expect(JSON.stringify(await it.standing(weld(1)))).toContain(`"size_inch":${String(size(1))}`)
+  })
+  const toNew = async (iso: string): Promise<void> => {
+    await expect(dialog).toContainText(iso)
+    const revision = dialog.getByRole('textbox', { name: /Revision/u })
+    if (iso.startsWith('ISO')) await revision.fill('0')
+    await button(dialog, 'Devam').click()
+    await expect(title('Karşılaştırma')).toBeVisible()
+  }
+  await test.step('copies with an isometric that is not there are opened right after it was agreed to', async () => {
+    await it.choose(
+      await file.with((rows, at) => [
+        ...rows,
+        ...['W01', 'W02'].map((no) =>
+          (rows[rowOf(rows, at, 'ISO-01001', no)] ?? []).with(at('iso'), 'ISO-09999'),
+        ),
+      ]),
+      'Programda olmayanlar',
+    )
+    await toNew('ISO-09999')
+    await button(dialog, 'Hepsini yeni kayıt olarak aç').click()
+    await expect(dialog).toContainText('2 yeni, eklenecek')
+    await expect(title('Karşılaştırma')).toBeVisible()
+    await it.shots('9-yeni-izometriye-kopya')
+    // The isometric and its spool are opened with them.
+    await expect(write).toHaveText('4 kaydı yaz')
+    await write.click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await button(dialog, 'Tabloya dön').click()
+    await expect(status(page)).toContainText('22 kayıt')
+  })
+  const standingOf = async (type: string, id: string): Promise<string> =>
+    JSON.stringify(await it.read(`/records/${type}/${id}`))
+  await test.step('a row moved to one that is not there keeps its record, and the new isometric has its company', async () => {
+    await it.choose(
+      await file.with((rows, at) => {
+        put(rows, rowOf(rows, at, 'ISO-01001', 'W03'), at('iso'), 'ISO-09998')
+        return rows
+      }),
+      'Programda olmayanlar',
+    )
+    await toNew('ISO-09998')
+    await dialog.getByRole('button', { name: /^Numarası değişti: /u }).click()
+    await expect(write).toHaveText('3 kaydı yaz')
+    await write.click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await button(dialog, 'Tabloya dön').click()
+    await expect(status(page)).toContainText('22 kayıt')
+    const now = await standingOf('weld', weld(2))
+    expect(now).toContain('ISO-09998')
+    const ids = [...now.matchAll(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gu)].map(([id]) => id)
+    const { origin } = new URL(page.url())
+    const isometrics: string[] = []
+    for (const id of new Set(ids)) {
+      const at = `${origin}/api/projects/${it.project.projectId}/records/isometric/${id}`
+      const answer = await it.owner.context.request.get(at)
+      if (answer.ok()) isometrics.push(await answer.text())
+    }
+    expect(isometrics.join()).toContain('ISO-09998')
+    expect(isometrics.join()).toContain(it.company)
+  })
+  await test.step('a spool an isometric does not have is opened in it', async () => {
+    await it.choose(
+      await file.with((rows, at) => {
+        put(rows, rowOf(rows, at, 'ISO-01002', 'W04'), at('spool'), 'SP-07')
+        return rows
+      }),
+      'Programda olmayanlar',
+    )
+    await toNew('SP-07')
+    await dialog.getByRole('button', { name: /^Numarası değişti: /u }).click()
+    await expect(write).toHaveText('2 kaydı yaz')
+    await write.click()
+    await expect(title('Yükleme bitti')).toBeFocused()
+    await button(dialog, 'Tabloya dön').click()
+    const now = await standingOf('weld', weld(13))
+    expect(now).toContain('SP-07')
+    expect(now).toContain(it.idOf('isometric', 'ISO-01002'))
+  })
+})
+
+test('a number that cannot change says why, and one answer is only for those that can', async ({
+  visitor,
+  installation,
+}) => {
+  const it = await log(visitor, installation)
+  const { page, dialog, title, write, weld, owner, project } = it
+  await changeRecord(owner, project, ['weld', weld(5)], { spool: null })
+  await page.reload()
+  await expect(table(page)).toBeVisible()
+  const file = await takenOut(page)
+  await changeRecord(owner, project, ['weld', weld(5)], {
+    spool: { id: it.idOf('spool', 'ISO-01001|SP-02') },
+  })
+  await it.choose(
+    await file.with((rows, at) => {
+      const linked = rowOf(rows, at, 'ISO-01001', 'W06')
+      put(rows, linked, at('iso'), 'ISO-01002')
+      put(rows, linked, at('weld_no'), 'W46')
+      put(rows, rowOf(rows, at, 'ISO-01001', 'W07'), at('spool'), null)
+      put(rows, rowOf(rows, at, 'ISO-01001', 'W08'), at('weld_no'), 'W08A')
+      return rows
+    }),
+  )
+  const moved = dialog.getByRole('region', { name: 'Numarası değiştirilmiş satırlar: 3' }).first()
+  const row = (no: string): Locator => moved.getByRole('row').filter({ hasText: no })
+  await expect(row('W46')).toContainText('Spool SP-02 programda bağlı, yeni numaraya uymuyor.')
+  await expect(row('W07')).toContainText('Dosyada numaranın bu kısmı boş: Spool.')
+  await expect(row('W07')).toContainText('Programdaki ISO-01001 / SP-02 / W07 da yerinde kalır.')
+  await expect(moved.getByRole('button', { name: /^Numarası değişti: /u })).toHaveCount(1)
+  await moved.scrollIntoViewIfNeeded()
+  await it.shots('10-numarasi-degisemeyen')
+  await button(moved, 'Hepsinin numarası değişti: 1 satır').click()
+  await expect(write).toHaveText('1 kaydı yaz')
+  await write.click()
+  await expect(title('Yükleme bitti')).toBeFocused()
+  expect(JSON.stringify(await it.standing(weld(7)))).toContain('"weld_no":"W08A"')
+  expect(JSON.stringify(await it.standing(weld(6)))).toContain('"weld_no":"W07"')
+  await button(dialog, 'Tabloya dön').click()
+  await expect(status(page)).toContainText('20 kayıt')
+})
+
+test('a subcontractor changes a result that stands: it waits for a yes, and an upload cut off goes on', async ({
+  visitor,
+  installation,
+}) => {
+  // Three times it is waited until the page has given up asking again.
+  test.setTimeout(120_000)
+  const all = await cardLog(visitor, installation, { name: 'Eda Örnek', welds: 20 })
+  const { owner, project, address } = all
+  const sub = await visitor(WIDE)
+  await all.joins(sub, person('Ada Deneme'), 'Taşeron A')
+  sub.mayBeBusy()
+  sub.mayBeOffline()
+  const { page } = sub
+  // The result of the main company: what a subcontractor says of it waits for a yes.
+  const stands = { id: all.weld(1), changes: { ndt: { rt: { result: 'rej' } } } }
+  await uploadRows(owner, project, ['weld', 'weld_log_import'], [stands] as never, 0)
+  await page.goto(address)
+  await expect(table(page)).toBeVisible()
+  const dialog = page.locator('dialog.import-dialog')
+  const title = (name: string): Locator => dialog.getByRole('heading', { level: 2, name })
+  const history = async (id: string): Promise<number> => {
+    const { origin } = new URL(page.url())
+    const at = `${origin}/api/projects/${project.projectId}/records/weld/${id}/history`
+    const answer = (await (await owner.context.request.get(at)).json()) as {
+      readonly data: Changed
+    }
+    return answer.data.operations.length
+  }
+  const file = await takenOut(page)
+  const compare = async (chosen: ChosenFile): Promise<void> => {
+    await dialog.locator('input[type="file"]').setInputFiles(chosen)
+    await expect(title('Hangi sütun nereye yazılsın?')).toBeFocused()
+    await button(dialog, 'Karşılaştır').press('Enter')
+    await expect(title('Karşılaştırma')).toBeFocused()
+  }
+
+  await test.step('the full VT result is asked for, and nothing else of the row', async () => {
+    await button(page, 'Excel yükle').click()
+    await compare(
+      await file.with((rows, at) => {
+        put(rows, rowOf(rows, at, 'ISO-01001', 'W01'), at('vt_result'), 'Rejected')
+        return rows
+      }),
+    )
+    await expect(dialog).toContainText('1 satırda 1 hücre değiştirilmiş; 9 kayda dokunulmamış.')
+    await expect(dialog).toContainText('Ana firmanın onayına gidecek (1 değer)')
+    const before = await history(all.weld(0))
+    await page.screenshot({ path: test.info().outputPath('11-taseron-onaya.png') })
+    await button(dialog, '1 değeri onaya gönder').click()
+    await expect(dialog).toContainText('1 değer ana firmanın onayını bekliyor.')
+    expect(await history(all.weld(0))).toBe(before)
+    await button(dialog, 'Tabloya dön').click()
+    await expect(dialog).toHaveCount(0)
+  })
+
+  const heats = (...welds: readonly string[]): Promise<ChosenFile> =>
+    file.with((rows, at) => {
+      for (const no of welds)
+        put(rows, rowOf(rows, at, 'ISO-01001', no), at('side_1.heat_no'), `H-7${no}`)
+      return rows
+    })
+  let changed = await heats('W03', 'W04')
+  /**
+   * The connection is gone while it is written: before anything is, after the first of two parts, or after all of it, and
+   * then only the answer is lost.
+   */
+  const cutOff = async (after: 'nothing' | 'half' | 'all'): Promise<void> => {
+    let [isSplit, isWritten] = [after !== 'half', after === 'nothing']
+    await page.route(/\/chunks\/\d+$/u, async (route) => {
+      if (!isSplit) {
+        isSplit = true
+        sub.expectRefusal('413 POST /api/projects/:id/imports/:id/chunks/1')
+        const error = { code: 'payload_too_large', message: '' }
+        await route.fulfill({ status: 413, json: { success: false, data: null, error } })
+        return
+      }
+      if (isWritten) {
+        await route.abort()
+        return
+      }
+      isWritten = true
+      if (after === 'half') {
+        await route.continue()
+        return
+      }
+      await route.fetch()
+      await route.abort()
+    })
+    await button(page, 'Excel yükle').click()
+    await compare(changed)
+    await button(dialog, '2 kaydı yaz').click()
+    await expect(title('Yükleme yarım kaldı')).toBeVisible({ timeout: 30_000 })
+    await page.unroute(/\/chunks\/\d+$/u)
+  }
+  await test.step('cut off and left as it is, nothing is there', async () => {
+    const before = await history(all.weld(2))
+    await cutOff('nothing')
+    await button(dialog, 'Böyle bırak').click()
+    await expect(title('Yükleme böyle bırakıldı')).toBeVisible()
+    await button(dialog, 'Tabloya dön').click()
+    expect(await history(all.weld(2))).toBe(before)
+  })
+  await test.step('cut off and taken up with the same file from the list, the rest of it is written', async () => {
+    const before = [await history(all.weld(2)), await history(all.weld(3))]
+    await cutOff('half')
+    await expect(dialog).toContainText('Yükleme yarım kaldı: 1 / 2.')
+    // As the server says it once it has waited for the next part long enough.
+    const asked = /\/(operations|imports\/[0-9a-f-]+)(\?.*)?$/u
+    await page.route(asked, async (route) => {
+      if (route.request().resourceType() === 'document') {
+        await route.continue()
+        return
+      }
+      const answer = await route.fetch()
+      const body = (await answer.text()).replaceAll('"isStale":false', '"isStale":true')
+      await route.fulfill({ response: answer, body })
+    })
+    await page.goto(`/projects/${project.projectId}/operations`)
+    await button(page, 'Sürdür').first().click()
+    await compare(changed)
+    await expect(dialog).toContainText('2 satırda 2 hücre değiştirilmiş; 8 kayda dokunulmamış.')
+    await page.screenshot({ path: test.info().outputPath('12-surdurulen.png') })
+    // What was written is the same by now; of the rest nothing is ticked that the person has not looked at.
+    await expect(button(dialog, 'Yüklemeyi bitir')).toBeVisible()
+    await dialog.getByRole('checkbox', { name: 'Hepsini işaretle' }).first().click()
+    await button(dialog, '1 kaydı yaz').click()
+    await expect(title('Yükleme bitti')).toBeVisible()
+    expect([await history(all.weld(2)), await history(all.weld(3))]).toEqual(
+      before.map((count) => count + 1),
+    )
+    await page.unroute(asked)
+    await page.goto(address)
+    await expect(table(page)).toBeVisible()
+  })
+  await test.step('where only the answer was lost, going on writes nothing twice', async () => {
+    const before = await history(all.weld(4))
+    changed = await heats('W05', 'W06')
+    await cutOff('all')
+    await button(dialog, 'Sürdür').click()
+    await expect(title('Yükleme bitti')).toBeVisible()
+    expect(await history(all.weld(4))).toBe(before + 1)
   })
 })

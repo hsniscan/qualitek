@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { CompareAnswer } from '../api/imports-schema.ts'
 import type { RecordsClient } from '../api/records-client.ts'
 import { bad, good } from '../export/test-export.ts'
 import { layOutGrids } from '../grid/test-support.tsx'
@@ -62,16 +63,26 @@ async function compared(
     marks = {},
     before = () => undefined,
     isShut = false,
+    turnsOwn = (answer) => answer,
     ...options
   }: NonNullable<Parameters<typeof fakeServer>[0]> & {
     readonly marks?: Parameters<typeof openedMarks>[1]
     readonly before?: (server: FakeServer) => void
     readonly isShut?: boolean
+    /** What the answer to a row with its mark is instead. */
+    readonly turnsOwn?: (answer: CompareAnswer) => CompareAnswer
   } = {},
 ): Promise<FakeServer> {
   const server = fakeServer(options)
   const file = await edited(COUNT, change)
-  const { client } = ownServer(server, COUNT)
+  const own = ownServer(server, COUNT).client
+  const client: typeof own = {
+    ...own,
+    compare: async (...asked) => {
+      const answer = await own.compare(...asked)
+      return answer.ok ? { ok: true, data: { rows: answer.data.rows.map(turnsOwn) } } : answer
+    },
+  }
   before(server)
   const records = {
     ...{ imports: client, resolve: server.resolve, options: server.options },
@@ -152,11 +163,12 @@ it('asks of rows with another number, writes none of them without an answer, and
   const server = await compared(put([1, 'tree', 'T-21'], [2, 'tree', 'T-22']))
   const title = 'Numarası değiştirilmiş satırlar: 2'
   expect(part(title).textContent).toContain('F-1 / T-1')
+  expect(said()).toContain('Programdaki F-1 / T-1 da yerinde kalır.')
   expect(button('0 kaydı yaz').disabled).toBe(true)
   await press(button('Numarası değişti: F-1 / T-21'))
   expect(part('Numarası değiştirilmiş satırlar: 1').textContent).toContain('F-1 / T-2')
   expect(button('1 kaydı yaz').disabled).toBe(false)
-  await press(button('Hepsinin numarası değişti'))
+  await press(button('Hepsinin numarası değişti: 1 satır'))
   await press(button('2 kaydı yaz'))
   expect(said()).toContain('Yükleme bitti')
   expect(['tree-1', 'tree-2'].map((id) => server.trees.get(id)?.data.tree)).toEqual([
@@ -222,4 +234,36 @@ it('says why nothing is read where the marks cannot be opened', async () => {
   const server = await compared((rows) => rows, { isShut: true })
   expect(dialog().querySelector('[role="alert"]')?.textContent).toBeTruthy()
   expect(server.compares).toEqual([])
+})
+
+it('says why a number cannot be another one, and offers no button that does nothing', async () => {
+  const shut = (row: number, kept: { path: string; text: string }[]) =>
+    ({ canRenumber: false, kept, row }) as const
+  const why = new Map([
+    [5, shut(5, [{ path: 'keepers[0]', text: 'K-7' }])],
+    [6, shut(6, [{ path: 'tree', text: 'T-22' }])],
+    [7, shut(7, [])],
+  ])
+  const ofRows = (rows: Cells[]): Cells[] =>
+    put([1, 'tree', 'T-21'], [2, 'tree', 'T-22'], [3, 'tree', 'T-23'])(rows)
+  await compared(ofRows, {
+    turnsOwn: (answer) => {
+      const own = why.get(answer.row)
+      return own === undefined || answer.is !== 'moved' ? answer : { ...answer, ...own }
+    },
+  })
+  const title = 'Numarası değiştirilmiş satırlar: 3'
+  const rows = [...part(title).querySelectorAll('tbody tr')].map(({ textContent }) => textContent)
+  expect(rows[0]).toContain('Keeper 1 tr K-7 programda bağlı, yeni numaraya uymuyor.')
+  expect(rows[1]).toContain('Ona bağlı başka bir kayıt eski numarada kalır.')
+  expect(rows[2]).toContain('Bu numarayı siz değiştiremezsiniz.')
+  expect(part(title).querySelector('.import-say-all')).toBeNull()
+  expect(said()).not.toContain('Hepsinin numarası değişti')
+})
+
+it('says of a pasted row that it was added, and why it is not written', async () => {
+  await compared((rows) => [...rows, (rows[0] ?? []).with(0, null).with(at('height'), 77)])
+  expect(said()).toContain('1 satırı siz eklemişsiniz; bunlar numarasıyla eşleşir.')
+  expect(said()).toContain('Dosyada aynı numara birden çok kez, farklı değerlerle geçiyor.')
+  expect(button('0 kaydı yaz').disabled).toBe(true)
 })

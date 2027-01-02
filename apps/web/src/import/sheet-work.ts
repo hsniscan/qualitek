@@ -37,6 +37,7 @@ import { evidenceText, readFileCell, shownText, type FileCell, type FileCode } f
 import {
   numberText,
   canBeTicked,
+  canRenumber,
   groupOf,
   GROUPS,
   isAlone,
@@ -234,6 +235,8 @@ export type LeftCode =
   | 'asks_later'
   /** The field keeps the day only: that is written, and the hour beside it is not. */
   | 'hour_dropped'
+  /** A part of the number of a file that came back: it is the one the record has, or has to stay. */
+  | 'number_kept'
   /** Of a list of links, which an upload only adds to: this one was taken out in the file, and stays. */
   | 'taken_out'
   | AsideCode
@@ -324,6 +327,10 @@ export interface ComparedView {
   >
   /** Of a file that was taken out of this table: what of it was touched; null: it is another file. */
   readonly own: OwnSum | null
+  /** Rows with another number the person may answer all at once: `renumber` the record, or `open` another one. */
+  readonly moved: { readonly renumber: number; readonly open: number }
+  /** Of rows that are copies: paths that say something in the file and that this person cannot write. */
+  readonly notCopied: readonly string[]
   readonly already: AlreadyView
   readonly bound: readonly BoundAsked[]
   /** By group and path, without those in `since` and `drops`. `empty`: nothing stands there today. */
@@ -553,6 +560,8 @@ export class SheetWork {
   /** And made for this very table: where each of its columns came from, by which they are known. */
   #ownPaths: readonly (string | null)[] | null = null
   readonly #ownWork = new OwnWork()
+  /** Of rows with another number: what all of their cells link to. Once it is a change only what was touched is told. */
+  readonly #shown = new Map<number, Readonly<Record<string, string>>>()
   #madeFor: MappingView['madeFor'] = null
   #merges: readonly CellRange[] = []
   #data: readonly SheetRow[] = []
@@ -1244,6 +1253,7 @@ export class SheetWork {
     this.#toWrite = []
     this.#opens?.forget()
     this.#ownWork.forget()
+    this.#shown.clear()
     this.#already.forget()
     this.#splits?.forget()
     this.#mayBind = null
@@ -1300,11 +1310,25 @@ export class SheetWork {
     const keys = columns.filter(({ key }) => key !== undefined)
     const byNumber = new Map<string, number[]>()
     const unsaid = new Set<number>()
+    /** Rows that are the record of their mark, and numbers two of them have already. */
+    const marked = new Map<string, number[]>()
+    const twice = new Set<string>()
     this.#data.forEach((row, index) => {
       const { number } = row
       const code = this.#ownWork.refusalOf(number)
       if (code !== null) {
         this.#put(index, { is: 'own', code, paths: [] })
+        if (code === 'key_twice') twice.add(this.#numberOf(index))
+        const head = this.#indexes.get(this.#ownWork.headOf(number) ?? 0)
+        if (head !== undefined) this.#heads.set(index, head)
+        return
+      }
+      const keep = (): void => {
+        const name = this.#numberOf(index)
+        marked.set(name, [...(marked.get(name) ?? []), index])
+      }
+      if (this.#ownWork.isQuiet(number)) {
+        keep()
         return
       }
       const own = parts.get(number) ?? {}
@@ -1328,21 +1352,31 @@ export class SheetWork {
       )
       if (firms.length > 0) {
         this.#put(index, { is: 'own', code: 'party_unknown', paths: firms })
+        // Its record is still the one of its mark: a copy beside it is not written there either.
+        if (this.#ownWork.keepsNumber(number)) keep()
         return
       }
       // Its mark says which record it is, whatever number another row was given.
-      if (this.#ownWork.keepsNumber(number)) return
+      if (this.#ownWork.keepsNumber(number)) {
+        keep()
+        return
+      }
       const name = this.#numberOf(index)
       const others = byNumber.get(name)
       if (others === undefined) byNumber.set(name, [index])
       else others.push(index)
     })
-    for (const rows of byNumber.values()) {
+    for (const [name, rows] of byNumber) {
+      // One without a mark is found by its number: beside a row that has it, it may be a copy of that one.
+      const isAdded = rows.some((index) => !this.#ownWork.isMarked(this.#data[index]?.number ?? 0))
+      const own = isAdded ? (marked.get(name) ?? []) : []
       // Another row of the same number may say whose it is.
       if (rows.every((index) => unsaid.has(index)))
         for (const index of rows)
           this.#put(index, { is: 'own', code: 'owner_empty', paths: [this.#owner ?? ''] })
-      else this.#oneOf(rows, true)
+      else if (isAdded && twice.has(name))
+        for (const index of rows) this.#put(index, { is: 'own', code: 'key_twice', paths: [] })
+      else this.#oneOf([...own, ...rows], true, own.length > 0)
     }
   }
   /** The number as the file has it, the same however it is written. */
@@ -1393,9 +1427,9 @@ export class SheetWork {
   /**
    * Rows of one record: the first of them where all say the same, and else none. Where each row has a second record the
    * one that says all the others say is written, and rows with two numbers are never taken for each other: a number may
-   * have gone to another record since.
+   * have gone to another record since. `isHeadFirst`: none but the first is written for all.
    */
-  #oneOf(rows: readonly number[], isOneNumber: boolean): void {
+  #oneOf(rows: readonly number[], isOneNumber: boolean, isHeadFirst = false): void {
     if (rows.length < 2) return
     const said = rows.map(
       (index) =>
@@ -1413,7 +1447,7 @@ export class SheetWork {
     const isSame = said.every((one) => one.size === said[0]?.size) && said.slice(0, 1).every(isAll)
     let first = isSame ? 0 : -1
     if (!isSame && this.#hasSeconds) first = said.findIndex(isAll)
-    if (isStrict && !isOneNumber) first = -1
+    if ((isStrict && !isOneNumber) || (isHeadFirst && first > 0)) first = -1
     const head = rows[first]
     const apart = isOneNumber ? 'key_twice' : 'key_same'
     for (const index of rows) {
@@ -1641,14 +1675,25 @@ export class SheetWork {
     for (const [index, now] of this.#answers.entries()) {
       // A row that is said to be a record names what it named before: that says nothing new about what is opened.
       const answer = this.#already.asked(index) ?? now
-      if (answer === undefined || answer.is === 'own' || answer.is === 'moved') continue
+      if (answer === undefined || answer.is === 'own') continue
       if (answer.is === 'refused' && answer.code !== 'key_text' && answer.code !== 'required')
         continue
-      const cells = this.#cellsMeant(index, answer)
+      const number = this.#data[index]?.number ?? 0
+      // What a row with another number stands on may be opened with it, and takes its values from all of the row: also
+      // where the person has yet to say what it is, and where of its record only what was touched is told.
+      const isShown =
+        answer.is === 'moved' ||
+        (this.#shown.has(index) && (answer.is === 'differs' || answer.is === 'same'))
+      const cells = isShown ? this.#cells(index) : this.#cellsMeant(index, answer)
       const on = cells.find(({ column }) => column.path === day)?.cell
+      const untouched = cells.flatMap(({ column: { path } }) =>
+        isShown && !this.#isTouched(index, path) && this.#opens?.idFor(index, path) === undefined
+          ? [path]
+          : [],
+      )
       yield {
-        ...{ index, number: this.#data[index]?.number ?? 0 },
-        links: firstLinks(answer.links),
+        ...{ index, number },
+        links: { ...(isShown ? this.#shown.get(index) : {}), ...firstLinks(answer.links) },
         isWaiting: cells.some(
           ({ column, cell }) =>
             column.rule.type === 'party' &&
@@ -1661,8 +1706,11 @@ export class SheetWork {
           ),
         ),
         settled: new Set([
-          ...[...answer.many, ...answer.kept].map(({ path }) => path),
+          ...answer.many.map(({ path }) => path),
+          // What keeps a record its number is not in the way of another one.
+          ...(answer.is === 'moved' ? [] : answer.kept.map(({ path }) => path)),
           ...(answer.is === 'differs' ? answer.locked : []),
+          ...untouched,
         ]),
         day: on?.kind === 'value' && typeof on.value === 'string' ? on.value : null,
       }
@@ -1805,6 +1853,9 @@ export class SheetWork {
     this.#sent.forEach((index, i) => {
       const answer = answers[i]
       if (answer === undefined) return
+      // Its record is there, or it is nobody's business: nobody has touched it.
+      if (this.#ownWork.isQuiet(answer.row) && answer.is !== 'same') return
+      if (answer.is === 'moved') this.#shown.set(index, firstLinks(answer.links))
       const judged = this.#judged(index, answer)
       // Whose it is can still be chosen, though without that nothing of the row is written.
       const asked = judged.is === 'own' && judged.code === 'party_many' ? answer : judged
@@ -2077,6 +2128,7 @@ export class SheetWork {
     let [atOnce, onlyAsked, toAsk, toTakeBack] = [0, 0, 0, 0]
     let [withdraws, stands, waits] = [0, 0, 0]
     const refused: Refused[] = []
+    const moved = { renumber: 0, open: 0 }
     this.#answers.forEach((answer, index) => {
       if (this.#isWaiting(index)) {
         waiting += 1
@@ -2084,6 +2136,9 @@ export class SheetWork {
       }
       if (answer === undefined) return
       const group = this.#groupOf(answer)
+      if (this.#isHidden(index, group)) return
+      if (group === 'renumbered' && canRenumber(answer)) moved.renumber += 1
+      if (group === 'copied' && answer.is === 'moved' && answer.canOpen) moved.open += 1
       const isTicked = this.#isTicked(index, group)
       groups[group].count += 1
       if (isTicked) groups[group].ticked += 1
@@ -2141,7 +2196,8 @@ export class SheetWork {
       ...openings.map(({ count }) => count),
     ].reduce((sum, count) => sum + count, 0)
     return {
-      ...{ own: this.#ownWork.sum(), already: this.#already.view(), bound: this.#bound() },
+      ...{ own: this.#ownWork.sum(), moved, notCopied: this.#notCopied() },
+      ...{ already: this.#already.view(), bound: this.#bound() },
       ...{ groups, since, drops, left, red, refusals: sumsOf(refused) },
       many: asked.map(({ key, path, text, ids, rows, chosen, isUnsettled, of, companyText }) => ({
         ...{ key, path, text, ids, chosen, isUnsettled, count: rows.size },
@@ -2357,6 +2413,30 @@ export class SheetWork {
   #isMixed(index: number, path: string): boolean {
     return this.#ownWork.isMixed(this.#data[index]?.number ?? 0, path)
   }
+  /** One nobody has touched is told of with all of them (`OwnSum.untouched`). */
+  #isHidden(index: number, group: Group): boolean {
+    return group === 'same' && this.#ownWork.isQuiet(this.#data[index]?.number ?? 0)
+  }
+  /** Values of the record itself: what is worked out, or stands in a linked record, is there without a file. */
+  #notCopied(): readonly string[] {
+    const { columns, others = [] } = this.#context().table
+    const all = [...columns, ...others]
+    const links = new Set(all.flatMap(({ path, type }) => (type === 'link' ? [path] : [])))
+    const isOfIt = (path: string): boolean => {
+      const type = all.find((one) => one.path === path)?.type
+      const [head = ''] = path.split('.')
+      const isBeyond = head !== path && links.has(head)
+      return type !== undefined && type !== 'computed' && type !== 'state' && !isBeyond
+    }
+    const found = new Set<string>()
+    this.#answers.forEach((answer, index) => {
+      const row = this.#data[index]?.number ?? 0
+      const isOpened = answer?.is === 'new' || (answer?.is === 'moved' && answer.canOpen)
+      if (isOpened && this.#ownWork.isOfAnother(row))
+        for (const path of this.#ownWork.closedIn(row)) if (isOfIt(path)) found.add(path)
+    })
+    return [...found]
+  }
   /** What the rows are whose number is another one; so many are asked about with it. */
   sayMoved(part: MovedPart, said: MovedSaid): { readonly rows: number } {
     const rows = new Set<number>()
@@ -2368,7 +2448,7 @@ export class SheetWork {
           ? answer.holders.some(({ id }) => id === said.id)
           : said.do === 'new'
             ? answer.canOpen
-            : answer.canRenumber && answer.isCopy !== true
+            : canRenumber(answer)
       if (!isOpen) return
       this.#ownWork.say(this.#data[index]?.number ?? 0, said)
       rows.add(index)
@@ -2448,6 +2528,7 @@ export class SheetWork {
     for (const [index, answer] of this.#answers.entries()) {
       if (answer === undefined || this.#groupOf(answer) !== group || this.#isWaiting(index))
         continue
+      if (this.#isHidden(index, group)) continue
       at += 1
       if (at <= from) continue
       if (found.length === count) break
@@ -2645,7 +2726,9 @@ export class SheetWork {
       // Nothing keeps it out but the field itself: that says why better than the place.
       const isOfField =
         !mayStandAsText(column.target) || textOfCell(cell, text, column.target) === null
-      if (code === 'kept' && own !== undefined && isOfField) code = own
+      const isNumber = column.key !== undefined && this.#ownWork.isMarked(row)
+      if (code === 'kept' && isNumber) code = 'number_kept'
+      else if (code === 'kept' && own !== undefined && isOfField) code = own
       else if (code === 'kept' && !mayStandAsText(column.target)) code = 'unfit'
       // Asked about as a text and not told of: it is written, or stands there already.
       const isAsked = isCompared && textOfCell(cell, text, column.target) !== null
