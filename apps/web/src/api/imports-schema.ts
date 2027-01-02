@@ -67,6 +67,10 @@ export const importRunSchema = z.object({
   asked: z.optional(
     z.object({ records: count, proposed: count, withdrawn: count, replaced: count }),
   ),
+  /** Columns that came with it and are empty now that it is undone; only for who may take them away. */
+  emptyColumns: z.optional(
+    z.object({ view: text, columns: z.array(z.object({ field: text, label: byPath })) }),
+  ),
 })
 export type ImportRunView = z.infer<typeof importRunSchema>
 

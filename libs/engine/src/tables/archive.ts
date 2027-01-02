@@ -3,8 +3,15 @@
  * type into the archive of it, with every place it stood in and what each role had of it, so that it can come back as it
  * was. The values stay in the records. Pure, like planAddColumn.
  */
-import { accessModel, setIn } from '@qualitek/definition'
-import type { ArchivedPlace, JsonObject, JsonValue, Place } from '@qualitek/definition'
+import { accessModel, definitionPatch, setIn } from '@qualitek/definition'
+import type {
+  AccessModel,
+  ArchivedPlace,
+  DefinitionPatch,
+  JsonObject,
+  JsonValue,
+  Place,
+} from '@qualitek/definition'
 import { arr, entries, get, has, isObject, str, strings } from '@qualitek/definition/json'
 import { compileAccess } from '../access/index.ts'
 import type { CompiledAccess } from '../access/types.ts'
@@ -25,6 +32,7 @@ import { neighboursOf, wholeList } from './list-order.ts'
 import type { FieldOf } from './names.ts'
 import { ownColumn } from './own-columns.ts'
 import type { OwnColumn } from './own-columns.ts'
+import { inlineTable } from './places.ts'
 import { newRecordProblems } from './record-problems.ts'
 import { refused } from './refusal.ts'
 import type { NotRemovable, Refused, RemovalPlace } from './refusal.ts'
@@ -44,8 +52,11 @@ export interface Hit {
   readonly isIt: (entry: Entry) => boolean
 }
 
-function hitsOf(definition: JsonObject, at: FieldOf): readonly Hit[] {
-  const model = accessModel(definition)
+function hitsOf(
+  definition: JsonObject,
+  at: FieldOf,
+  model: AccessModel = accessModel(definition),
+): readonly Hit[] {
   return columnLists(definition).flatMap((list) => {
     const entries = entriesOf(definition, list)
     const isIt = ({ name }: Entry): boolean => leadsTo(model, list.type, name, at)
@@ -234,4 +245,78 @@ export function planArchiveColumn(
   if (problems.length > 0) return refused({ code: 'column_rejected', problems })
   const effect = standingEffect(definition, compiled, { kind: 'archive', at, lists: out.lists })
   return { ...done, recordType: at.type, effect }
+}
+
+export interface ArchiveManyPlan {
+  readonly recordType: string
+  /** Of those that go, each from the one before. */
+  readonly steps: readonly {
+    readonly field: string
+    readonly patch: DefinitionPatch
+    readonly definition: JsonObject
+  }[]
+  /** What the project needs; no place: it is no column of the table by itself, or nobody could do anything about it. */
+  readonly kept: readonly { readonly field: string; readonly places: readonly RemovalPlace[] }[]
+}
+
+/**
+ * Several at once (decision 0036 §6), each looked at by itself: one that is kept does not keep the others. Validated
+ * together, and by halves only when something is wrong: each validation takes a quarter of a second.
+ */
+export function planArchiveColumns(
+  definition: JsonObject,
+  { view, fields }: { readonly view: string; readonly fields: readonly string[] },
+  compiled: CompiledAccess = compileAccess(definition),
+): ({ readonly ok: true } & ArchiveManyPlan) | Refused {
+  const table = inlineTable(compiled, view)
+  if (table === null) return refused({ code: 'not_found' })
+  const { recordType: type } = table
+  // one for all: what leads to a field does not depend on the others, and to work it out takes long
+  const model = accessModel(definition)
+  const versions = (those: readonly string[]): readonly JsonObject[] => {
+    let last = definition
+    return those.map((field) => {
+      const at = { type, field }
+      last = withArchive(last, at, takenOut(last, hitsOf(last, at, model)))
+      return last
+    })
+  }
+  const isFree = (field: string): boolean => {
+    const found = ownColumn(definition, { view, field }, compiled)
+    if (!found.ok) return false
+    const uses = [
+      ...keptByItself(definition, found.at),
+      ...takenOut(definition, hitsOf(definition, found.at, model)).kept,
+      ...usedUnseen(definition, found.at, model),
+      ...workedOutFrom(definition, found.at, model),
+    ]
+    return uses.length === 0
+  }
+  const passes = (those: readonly string[]): boolean => {
+    const last = versions(those).at(-1)
+    if (last === undefined) return true
+    return finish(definition, last).ok && newRecordProblems(definition, last).length === 0
+  }
+  const removable = (those: readonly string[]): readonly string[] => {
+    if (passes(those)) return those
+    if (those.length < 2) return []
+    const half = Math.ceil(those.length / 2)
+    const [one, other] = [removable(those.slice(0, half)), removable(those.slice(half))]
+    // each by itself can go, and not with the others: those that were asked for first do
+    return passes([...one, ...other]) ? [...one, ...other] : one
+  }
+  const gone = removable([...new Set(fields)].filter(isFree))
+  const made = versions(gone)
+  const kept = [...new Set(fields)].flatMap((field) => {
+    if (gone.includes(field)) return []
+    const alone = planArchiveColumn(definition, { view, field }, compiled)
+    const isKept = !alone.ok && alone.code === 'column_not_removable'
+    return [{ field, places: isKept ? alone.places : [] }]
+  })
+  const steps = made.map((next, i) => ({
+    field: gone[i] ?? '',
+    patch: definitionPatch(made[i - 1] ?? definition, next, { order: 'any' }),
+    definition: next,
+  }))
+  return { ok: true, recordType: type, steps, kept }
 }

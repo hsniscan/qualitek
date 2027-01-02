@@ -83,7 +83,7 @@ export type TableWork = ChangePlace & {
   readonly prepare: () => Promise<Prepared | TableRefused | ProjectErrorReply>
 }
 
-const callerOf = ({ tokenHash, scope }: TableRequest): Caller => ({
+export const callerOf = ({ tokenHash, scope }: TableRequest): Caller => ({
   tokenHash,
   projectId: scope.projectId,
 })
@@ -98,7 +98,9 @@ async function answerBefore(
   const told = tableOf(stored)
   const { resultId: versionId, at } = stored
   if (told === null || versionId === null) return failureReply('conflict')
-  const isMine = stored.decidedBy === scope.userId && isOf(told, work)
+  // one of several that were asked for at once is not the answer to a request for one (many-flow.ts)
+  const isOne = !('batch' in told) || told.batch === undefined
+  const isMine = isOne && stored.decidedBy === scope.userId && isOf(told, work)
   if (!isMine || !work.isSame(stored, told)) return failureReply('conflict')
   return replyOk(appliedData({ id, versionId, field: fieldOf(told), at }), 200)
 }
@@ -106,7 +108,10 @@ async function answerBefore(
 /** Problems of one refusal in the log: code and place of each. */
 const LOGGED_PROBLEMS = 20
 
-function refuse({ logger, scope, id }: TableRequest, refusal: TableRefused): ProjectErrorReply {
+export function refuse(
+  { logger, scope, id }: TableRequest,
+  refusal: TableRefused,
+): ProjectErrorReply {
   if (refusal.code === 'column_rejected') {
     const { projectId } = scope
     const problems = refusal.problems.slice(0, LOGGED_PROBLEMS)

@@ -2,6 +2,7 @@
 // (records/write-input.ts): the values are the engine's.
 import {
   IMPORT_LIMITS,
+  MAX_ADDED,
   type ChunkRequest,
   type ImportRow,
   type RunRequest,
@@ -53,6 +54,9 @@ function read<T extends object>(
   return { ok: false, fields }
 }
 
+const fieldsOf = (raw: unknown): readonly string[] | undefined =>
+  Array.isArray(raw) && raw.length <= MAX_ADDED && raw.every(isType) ? raw : undefined
+
 export const validateRun = (body: Body): Validated<RunRequest> =>
   read<RunRequest>(body, {
     person: idOf,
@@ -73,6 +77,7 @@ export const validateRun = (body: Body): Validated<RunRequest> =>
           fileSource: (raw) => (typeof raw === 'string' && FILE_SOURCE.test(raw) ? raw : undefined),
         }
       : {}),
+    ...(Object.hasOwn(body, 'newFields') ? { newFields: fieldsOf } : {}),
   })
 
 function textsOf(raw: unknown): Readonly<Record<string, string>> | undefined {

@@ -32,6 +32,8 @@ export interface RunRequest {
   readonly fileRows: number
   /** Of a file that was taken out of a table: what its uploads are known by (`OpenedMarks`). */
   readonly fileSource?: string | undefined
+  /** The columns that were added to the table for it. */
+  readonly newFields?: readonly string[] | undefined
 }
 export interface KeepMappingRequest {
   readonly person: string

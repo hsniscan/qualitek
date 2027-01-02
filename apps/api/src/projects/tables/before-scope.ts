@@ -5,6 +5,7 @@ import {
   parseColumnName,
   parseGroupField,
   parseNewColumn,
+  parseNewColumns,
   type NewColumn,
   type WithoutPlace,
 } from '@qualitek/engine'
@@ -15,7 +16,9 @@ import { samePerson } from '../../records/same-person.ts'
 import type { BeforeScope } from '../project-route.ts'
 import type {
   AddInput,
+  AddManyInput,
   ArchiveInput,
+  ArchiveManyInput,
   Asking,
   CardLayoutInput,
   GroupParams,
@@ -26,7 +29,7 @@ import type {
   RestoreInput,
   TableRevertInput,
 } from './input.ts'
-import { refusalReply } from './outcomes.ts'
+import { failureReply, refusalReply } from './outcomes.ts'
 
 export interface Entered {
   /** For the database functions, which find the user from it themselves. */
@@ -35,6 +38,10 @@ export interface Entered {
 }
 export interface EnteredColumn extends Entered {
   readonly column: NewColumn
+}
+
+export interface EnteredColumns extends Entered {
+  readonly columns: readonly WithoutPlace[]
 }
 
 export interface EnteredGroupField extends Entered {
@@ -115,6 +122,20 @@ export const beforeAdd =
     if (!parsed.ok) return { ok: false, reply: refusalReply(parsed) }
     return { ok: true, value: { ...entered.value, column: parsed.column } }
   }
+
+export const beforeAddMany =
+  (deps: EnterDeps): BeforeScope<AddManyInput, EnteredColumns, Table> =>
+  async (ctx) => {
+    const entered = await enter<AddManyInput>(deps)(ctx)
+    if (!entered.ok) return entered
+    const parsed = parseNewColumns(ctx.input.columns)
+    if (parsed.ok) return { ok: true, value: { ...entered.value, columns: parsed.columns } }
+    if (parsed.code !== 'columns_refused') return { ok: false, reply: refusalReply(parsed) }
+    const details = { columns: parsed.columns }
+    return { ok: false, reply: failureReply('columns_refused', { details }) }
+  }
+export const beforeArchiveMany = (deps: EnterDeps): BeforeScope<ArchiveManyInput, Entered, Table> =>
+  enter(deps)
 
 export const beforeGroupField =
   (deps: EnterDeps): BeforeScope<AddInput, EnteredGroupField, GroupParams> =>

@@ -113,6 +113,9 @@ const INSIDE: Readonly<Record<string, Row>> = {
   'GET /views/:viewId/design': read('roles'),
   'GET /views/:viewId/columns/:field': read('roles'),
   'POST /views/:viewId/columns': write('roles'),
+  'GET /views/:viewId/new-columns': read('roles'),
+  'POST /views/:viewId/columns/many': write('roles'),
+  'POST /views/:viewId/columns/archive-many': write('roles'),
   'POST /views/:viewId/columns/rename': write('roles'),
   'POST /views/:viewId/columns/archive': write('roles'),
   'GET /views/:viewId/archived-columns': read('roles'),
@@ -495,6 +498,7 @@ const CARD_LAYOUT = {
 
 const RENAME = { field: 'sample_no', label: 'Number', confirmed: false }
 
+const ASKED = { id: INVITATION, person: USER.userId, baseVersionId: VERSION }
 const ONE_COLUMN = {
   ...{ id: INVITATION, person: USER.userId, baseVersionId: VERSION },
   ...{ field: 'sample_no', confirmed: false },
@@ -516,6 +520,12 @@ const REQUESTS: Readonly<Record<string, readonly [object | undefined, string | n
   'GET /views/:viewId/design': [undefined, 'p.result_version_id = $2::uuid'],
   'GET /views/:viewId/columns/:field': [undefined, 'jsonb_to_record(r.data)'],
   'POST /views/:viewId/columns': [COLUMN, 'p.id = $2::uuid'],
+  'GET /views/:viewId/new-columns': [undefined, 'from import_run i'],
+  'POST /views/:viewId/columns/many': [
+    { ...ASKED, columns: [{ label: 'Paint', type: 'text' }], open: [], confirmed: true },
+    'p.id = $2::uuid',
+  ],
+  'POST /views/:viewId/columns/archive-many': [{ ...ASKED, fields: ['size'] }, 'p.id = $2::uuid'],
   'POST /views/:viewId/columns/rename': [
     { id: INVITATION, person: USER.userId, baseVersionId: VERSION, ...RENAME },
     'p.id = $2::uuid',
@@ -701,8 +711,8 @@ describe('who gets through the gate', () => {
       (person) => [route, person, mayAsk(route, access, person)] as const,
     ),
   )
-  it('covers seventy-five routes and five people', () => {
-    expect(cases).toHaveLength(375)
+  it('covers seventy-eight routes and five people', () => {
+    expect(cases).toHaveLength(390)
     expect(Object.keys(REQUESTS).toSorted()).toEqual(Object.keys(INSIDE).toSorted())
   })
 
@@ -719,7 +729,7 @@ describe('who gets through the gate', () => {
       .replace(':table', SAMPLE_RULES)
       .replace(':id', INVITATION)
       .replace(':operationId', INVITATION)
-      .replace(/\/(?:design|archived-columns)$/, `$&?person=${USER.userId}`)
+      .replace(/\/(?:design|archived-columns|new-columns)$/, `$&?person=${USER.userId}`)
       .replace(/:field$/, `sample_no?person=${USER.userId}&baseVersionId=${VERSION}`)
     const res = await call(f.app, inProject(address), {
       method,

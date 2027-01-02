@@ -9,7 +9,15 @@ import { sql, type ProjectScope, type ScopedDb } from '@qualitek/db/query'
 import type { AccessPerson } from '@qualitek/engine'
 import { z } from 'zod'
 import type { Caller } from '../../people/project-people-sql.ts'
-import { count, DatabaseContractError, label, onlyRow, readRow, uuid } from '../../people/rows.ts'
+import {
+  count,
+  DatabaseContractError,
+  label,
+  onlyRow,
+  readRow,
+  readRows,
+  uuid,
+} from '../../people/rows.ts'
 import type { Label } from './labels.ts'
 import { readOutcome, type FailureOf } from './outcomes.ts'
 
@@ -107,6 +115,21 @@ export async function findChange(
   return rows.length === 0 ? undefined : readRow('definition_patch', patchRow, rows[0])
 }
 
+/** The patches of one request for several columns, in their order (projects/tables/many-flow.ts). */
+export async function findBatch(
+  tx: ScopedDb,
+  projectId: string,
+  batchId: string,
+): Promise<readonly StoredChange[]> {
+  const { rows } = await sql`
+    select ${PATCH} from definition_patch p
+      join definition_version v on v.project_id = p.project_id and v.id = p.result_version_id
+     where p.project_id = ${projectId}::uuid and p.about_table
+       and p.impact #>> '{batch,id}' = ${batchId}
+     order by v.version_no`.execute(tx)
+  return readRows('definition_patch', patchRow, rows)
+}
+
 /** The patch that wrote this version, or undefined. */
 export async function findWriter(
   tx: ScopedDb,
@@ -150,7 +173,7 @@ export const CHANGE_LIMIT = 50
 /**
  * Seconds until the project takes another change of this kind, or null when it does now. Only changes count:
  * each can be taken back once, so that adds at most as many versions, and nobody has to live with a
- * mistake until the next day.
+ * mistake until the next day. Several columns that were asked for at once are one change (decision 0036 §2).
  */
 export async function changeWait(
   tx: ScopedDb,
@@ -158,12 +181,13 @@ export async function changeWait(
   aboutTable = false,
 ): Promise<number | null> {
   const { rows } = await sql`
-    select date_part('epoch', p.created_at + interval '24 hours' - now()) as wait
+    select date_part('epoch', max(p.created_at) + interval '24 hours' - now()) as wait
       from definition_patch p
      where p.project_id = ${projectId}::uuid and p.base_version_id is not null
        and p.about_table = ${aboutTable} and p.status = 'applied'
        and p.created_at > now() - interval '24 hours'
-     order by p.created_at desc offset ${CHANGE_LIMIT - 1} limit 1`.execute(tx)
+     group by coalesce(p.impact #>> '{batch,id}', p.id::text)
+     order by max(p.created_at) desc offset ${CHANGE_LIMIT - 1} limit 1`.execute(tx)
   if (rows.length === 0) return null
   return readRow('definition_patch', z.object({ wait: z.number() }), rows[0]).wait
 }

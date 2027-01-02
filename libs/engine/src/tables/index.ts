@@ -39,8 +39,25 @@ export type {
   NamedColumn,
   TableLayout,
 } from './arrange.ts'
-export { planArchiveColumn } from './archive.ts'
-export type { ArchivePlan } from './archive.ts'
+export { planArchiveColumn, planArchiveColumns } from './archive.ts'
+export type { ArchiveManyPlan, ArchivePlan } from './archive.ts'
+export {
+  MAX_ADDED,
+  OUTSIDE_GROUPS,
+  newColumnsFacts,
+  parseNewColumns,
+  planAddColumns,
+} from './many.ts'
+export type {
+  AddColumns,
+  ColumnProblem,
+  ColumnsEffect,
+  ColumnsPlan,
+  ColumnsRefused,
+  ColumnStep,
+  OpenableGroup,
+  OutsideGroup,
+} from './many.ts'
 export { archivedColumns, archivedCount, columnLabel } from './archived-columns.ts'
 export type { ArchivedColumn, ArchivedColumns } from './archived-columns.ts'
 export { planRestoreColumn } from './restore.ts'

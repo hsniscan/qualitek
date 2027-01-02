@@ -5,7 +5,7 @@
  * asked here.
  */
 import { accessModel } from '@qualitek/definition'
-import type { FieldKey, JsonObject, JsonValue } from '@qualitek/definition'
+import type { AccessModel, FieldKey, JsonObject, JsonValue } from '@qualitek/definition'
 import { arr, entries, get, has, isString, str, strings } from '@qualitek/definition/json'
 import { leadsTo } from './column-lists.ts'
 import { kindOf } from './field-places.ts'
@@ -123,8 +123,8 @@ const formulas = (definition: JsonObject, isIt: IsIt): readonly string[] =>
 export function usedUnseen(
   definition: JsonObject,
   at: FieldOf & { readonly index?: number },
+  model: AccessModel = accessModel(definition),
 ): readonly RemovalPlace[] {
-  const model = accessModel(definition)
   const name = at.index === undefined ? at.field : `${at.field}[${String(at.index)}]`
   const isIt: IsIt = (type, path) =>
     // of records nobody can tell, the name alone has to do
@@ -141,8 +141,8 @@ export function usedUnseen(
 export function workedOutFrom(
   definition: JsonObject,
   { type, field }: FieldOf,
+  { dependencies }: AccessModel = accessModel(definition),
 ): readonly RemovalPlace[] {
-  const { dependencies } = accessModel(definition)
   const isIt = ([of, path]: FieldKey): boolean => of === type && path.split('.')[0] === field
   return Object.entries(dependencies).flatMap(([of, all]) =>
     Object.entries(all).flatMap(([path, { fields }]): RemovalPlace[] => {

@@ -19,7 +19,7 @@ import { restarting } from '../write/restart.ts'
 import { clockIn } from '../write/write-records.ts'
 import type { RecordWriter } from '../write/writer.ts'
 import type { UndoCheckRequest, UndoCheckResponse, UndoRequest, UndoResponse } from './contract.ts'
-import { askedOfRun, findRun, mayUndoRun, moveRun, seesRun, takeRun, viewOfRun } from './run.ts'
+import { askedOfRun, findRun, mayUndoRun, moveRun, seesRun, takeRun, undoneView } from './run.ts'
 import type { StoredRun } from './run.ts'
 import { undoneBinds } from './undone-binds.ts'
 
@@ -378,7 +378,8 @@ export function undoRun(
         ...{ part, replayed, reverted, skipped, partiesLeft },
         ...(asked === null ? {} : { accepted: asked.accepted }),
       }
-      return { outcome: 'undone', response: { ...response, run: viewOfRun(writer, now) } }
+      const view = await undoneView(tx, writer, now)
+      return { outcome: 'undone', response: { ...response, run: view } }
     }
     // before anything else, an answer that is given again included; who sees none of it is not told that there is one
     if (!mayUndoRun(writer, run))

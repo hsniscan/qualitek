@@ -6,15 +6,39 @@ import { z } from 'zod'
 import type { Caller } from '../../people/project-people-sql.ts'
 import { label, onlyRow, readRow, readRows, uuid } from '../../people/rows.ts'
 import type { StoredChange } from '../roles/change-sql.ts'
+import { OUTSIDE_GROUPS } from '@qualitek/engine'
 import { ACTIVATE_FAILURES } from './outcomes.ts'
+import type { KeptBy } from './removal.ts'
 
 const at = { view: z.string(), type: z.string() }
+const batch = z.object({
+  /** Of the request, and of its first patch. */
+  id: uuid,
+  /** How many columns it changed. */
+  of: z.number(),
+  // The rest stands in the first patch alone.
+  /** Of adding: the groups outside that see the new ones, in the order of OUTSIDE_GROUPS. */
+  open: z.array(z.enum(OUTSIDE_GROUPS)).optional(),
+  /** Of taking away: every field that was asked for, and why some of them stayed. */
+  asked: z.array(z.string()).optional(),
+  kept: z
+    .array(
+      z.object({
+        field: z.string(),
+        why: z.enum(['filled', 'used']),
+        places: z.array(z.custom<KeptBy>((value) => typeof value === 'object' && value !== null)),
+      }),
+    )
+    .optional(),
+})
+/** What the patches of several columns that were asked for at once have in common (many-flow.ts). */
+export type Batch = z.output<typeof batch>
 const ofColumn = z.object({
   action: z.enum(['add_column', 'rename_column', 'archive_column', 'restore_column']),
   ...at,
   /** Of one in a group <group>.<field>, as the history names it. */
   field: z.string(),
-  /** Of add_column: the column as it was asked for, without the id it was given. */
+  /** Of add_column, and of restore_column in a batch: the column as it was asked for, without the id it was given. */
   column: z.custom<JsonValue>((value) => value !== undefined).optional(),
   /** Of add_column: the roles it was opened to, by their ids; left out: to none. */
   open: z.array(z.object({ role: z.string(), may: z.enum(['see', 'write']) })).optional(),
@@ -22,6 +46,7 @@ const ofColumn = z.object({
   label: z.string().optional(),
   /** Of rename_column: the name of before. */
   was: label.optional(),
+  batch: batch.optional(),
 })
 const paths = z.array(z.string())
 const ofLayout = z.object({
