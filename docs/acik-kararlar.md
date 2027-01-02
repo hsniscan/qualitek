@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen soru yok. Son kararlar 2 Ocak 2027'de verildi (239 ile 257). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen soru yok. Son kararlar 2 Ocak 2027'de verildi (239 ile 259). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
@@ -198,7 +198,7 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 114. **İleri tarih yalnız yapılmış işte uyarır.** Fit-up, kaynak ve test gibi yapılmış işin tarihine bugünden sonrası yazılırsa program uyarır, yine kaydeder. NOI date gibi planlanan tarihte uyarmaz. Hangi tarihin hangisi olduğu pakette yazılıdır, eski deneme projelerinizde uyarı çıkmaz. Kayıt: karar 0024.
 115. **Spool iki türlü yazılabilir:** `SP-01` ya da izometrisiyle birlikte `ISO-01001/SP-01`. Yazılan izometri satırdakiyle uyuşmazsa kabul edilmez. Kayıt: karar 0024.
 116. **LET kaynağında branş çapı yeter,** ikinci çap alanı yoktur. Kayıt: karar 0023.
-117. **NDT request numarası `NDTR-00001` biçimindedir;** kural numarasıyla (`NDT-001`) karışmaz. Kayıt: karar 0023.
+117. **NDT request numarası `NDTR-00001` biçimindedir;** kural numarasıyla (`NDT-001`) karışmaz. Kayıt: karar 0023. **258. kararla değişti:** 4. aşamada biçimi kullanıcı belirler.
 118. **Excel'den yapıştırırken boş duran hücre programdaki değeri silmez.** Silmek için hücrede Delete tuşu vardır. Kayıt: karar 0027 (118 ile 123).
 119. **Programda olmayan izometri ve spool, liste görülüp tek onayla açılır; ama sonraki sürümde.** O güne kadar önce izometri ve spool listeleri yapıştırılır. Kaynakçı ve WPS yapıştırmadan hiç açılmaz.
 120. **Yapıştırarak yeni kaynağı ana firma açar.** Taşeronun kalite sorumlusu yalnız var olan kaynakları doldurur. İsteyen projede "Roller" ekranından izin verilir.
@@ -382,6 +382,12 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 255. **Program yeni sütunun türünü tahmin ederken seçenek listesini de önerir** (2 Ocak 2027): metin, sayı, tarih, evet/hayır ve az sayıda sözün döndüğü sütunda liste; kişi değiştirebilir. Kayıt: karar 0036 §3.
 256. **Yükleme geri alınınca boş kalan yeni sütun sorulur** (2 Ocak 2027): "2 sütun boş kaldı, tablodan kaldırılsın mı?" Başkası bir şey yazmışsa sorulmaz, sütun kalır. Kayıt: karar 0036 §6.
 257. **Excel'den eklenen sütunu hangi dış firma gruplarının göreceği seçilir** (2 Ocak 2027): taşeronlar, işveren ve muayene firmaları ayrı ayrı işaretlenir; hiçbiri işaretli gelmez. Firma firma seçim yapılmaz.
+258. **Request ve rapor numaralarının biçimini kullanıcı belirler, program sırayla artırır** (2 Ocak 2027; 4. aşama, muayene ve raporlar). Numaralar sabit değildir; 117. kararın yerine geçer, yapılana kadar bugünkü biçim sürer.
+     - Yalnız ön ek girilirse (RET-NDT) program -0001'den başlayarak devam eder.
+     - Numara da yazılırsa (sonu 0001'e kadar) program sonuna bir şey eklemez, oradan devam eder.
+     - Her firmanın ayrı isimlendirme tarzı olabilir.
+     - Request ve rapor isimleri ayrı ayrı belirlenebilir; örneğin boru için ayrı, çelik için ayrı. Boru ve çelik yalnız örnektir, kural geneldir.
+259. **Her ismin numara sırası kendi içinde ilerler** (2 Ocak 2027; 4. aşama): RET-NDT-0007 ile RET-VT-0003 birbirini etkilemez. 258. kararı tamamlar.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
