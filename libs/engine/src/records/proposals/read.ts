@@ -28,6 +28,7 @@ import type { PartField, RecordModel } from '../model/types.ts'
 import { sameValue } from '../model/values.ts'
 import { partiesInKey, shownKey } from '../read/names.ts'
 import { partiesBy } from '../read/parties.ts'
+import { namesOf } from './names.ts'
 import { stillAsked } from './open.ts'
 import { overtakenOf } from './overtaken.ts'
 import { PROPOSAL_STATUSES } from './types.ts'
@@ -330,7 +331,7 @@ export async function listProposals(
   if (after !== undefined && last === undefined) return null
   const group = like === undefined ? undefined : await groupOf(tx, reader, { type, on, like })
   if (group === null) return null
-  if (fields.length === 0) return { proposals: [], hasMore: false }
+  if (fields.length === 0) return { proposals: [], hasMore: false, fields: {}, lists: {} }
   const asked: readonly Condition[] = [
     stillAsked(reader.at),
     ...(status === undefined ? [] : [sql<boolean>`v.status = ${status}`]),
@@ -354,9 +355,14 @@ export async function listProposals(
     select ${COLUMNS}, ${on.decide} is true as "canDecide" from ${among(reader, type)}
        and ${both(...asked, sideOf(on, side))}
      order by r.key, r.id, v.path, v.id limit ${PROPOSALS_PAGE + 1}`.execute(tx)
+  const page = rows.slice(0, PROPOSALS_PAGE)
   return {
-    proposals: await told(tx, reader, grant, fields, rows.slice(0, PROPOSALS_PAGE)),
+    proposals: await told(tx, reader, grant, fields, page),
     hasMore: rows.length > PROPOSALS_PAGE,
+    ...namesOf(
+      ...([reader, type, pathsOf(fields)] as const),
+      page.map((row) => row.path),
+    ),
   }
 }
 

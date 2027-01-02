@@ -1,4 +1,6 @@
 import { z } from 'zod/mini'
+import { labelSchema } from './install-client.ts'
+import { optionSchema } from './views-client.ts'
 
 // Values that wait for the yes of the main company (decision 0034 §7; its contract, rules 16 to 18).
 
@@ -7,6 +9,21 @@ const named = z.object({ id: z.string(), name: z.string() })
 export const whoSchema = z.union([named, z.object({ other: z.literal(true) })])
 const uploadSchema = z.nullable(z.object({ runId: z.string(), fileName: z.nullable(z.string()) }))
 const stamped = { stamp: z.string() }
+
+const proposalFieldSchema = z.object({
+  /** Wherever it stands by itself: with the name of its group. */
+  name: labelSchema,
+  type: z.string(),
+  unit: z.optional(z.string()),
+  /** One of `lists`. */
+  list: z.optional(z.string()),
+})
+export type ProposalField = z.infer<typeof proposalFieldSchema>
+/** What the places of this answer are called, by `path`: the table on the page need not have a column for them. */
+const names = {
+  fields: z.record(z.string(), proposalFieldSchema),
+  lists: z.record(z.string(), z.array(optionSchema)),
+}
 
 export const PROPOSAL_STATUSES = ['open', 'accepted', 'rejected', 'withdrawn'] as const
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number]
@@ -48,6 +65,7 @@ export const proposalPageSchema = z.object({
   /** By the number of their record, those of one record together. */
   proposals: z.array(proposalSchema),
   hasMore: z.boolean(),
+  ...names,
   ...stamped,
 })
 export type ProposalPage = z.infer<typeof proposalPageSchema>
@@ -64,7 +82,11 @@ const proposalGroupSchema = z.object({
   until: z.string(),
 })
 export type ProposalGroup = z.infer<typeof proposalGroupSchema>
-export const proposalGroupsSchema = z.object({ groups: z.array(proposalGroupSchema), ...stamped })
+export const proposalGroupsSchema = z.object({
+  groups: z.array(proposalGroupSchema),
+  ...names,
+  ...stamped,
+})
 export type ProposalGroups = z.infer<typeof proposalGroupsSchema>
 
 export const proposalCountsSchema = z.object({

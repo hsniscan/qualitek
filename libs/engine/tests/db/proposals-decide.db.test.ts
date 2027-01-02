@@ -315,7 +315,7 @@ describe('what the list says', () => {
     const theirs = await here.crate({ stamp: 'A', seal: 'ok' }, here.at.them)
     const run = await upload(here.sub, [filed(id, { stamp: 'B', outcome: 'blue' })])
     await here.write(others, theirs, { stamp: 'B', seal: 'bad' })
-    const groups = await reading(here.main, groupProposals)
+    const { groups } = await reading(here.main, groupProposals)
     expect(groups).toMatchObject([
       {
         ...{ party: { id: here.at.us }, upload: { runId: run }, values: 2, records: 1 },
@@ -334,7 +334,7 @@ describe('what the list says', () => {
     expect(inGroup?.proposals).toMatchObject([{ recordId: theirs, path: 'stamp' }])
     expect(await list(here.sub, { like })).toBeNull()
     expect(await list(here.sub, { like: randomUUID() })).toBeNull()
-    expect(await reading(here.sub, groupProposals)).toEqual([])
+    expect((await reading(here.sub, groupProposals)).groups).toEqual([])
   })
 })
 
@@ -406,7 +406,8 @@ describe('at the same time', () => {
     const id = await here.crate({ stamp: 'A' })
     const run = await upload(here.sub, [filed(id, { stamp: 'B' })])
     const open = Object.values(await waiting(id))
-    const groups = (): Promise<readonly unknown[]> => reading(here.main, groupProposals)
+    const groups = async (): Promise<readonly unknown[]> =>
+      (await reading(here.main, groupProposals)).groups
     expect(await groups()).toHaveLength(1)
     await db.owner.query(`update import_run set status = 'undoing' where id = $1`, [run])
     expect(codes(await accept(open))).toEqual(['not_found'])

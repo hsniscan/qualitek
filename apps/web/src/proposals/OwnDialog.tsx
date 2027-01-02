@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import type { ErrorCode } from '../api/contract.ts'
 import {
   PROPOSAL_STATUSES,
   type Proposal,
   type ProposalCounts,
-  type ProposalsAsked,
   type ProposalStatus,
 } from '../api/proposals-schema.ts'
 import { repeated, wait } from '../import/repeat.ts'
 import { useLatest } from '../modules/window-lock.ts'
+import { SILENT } from '../texts/bind/bind-run.ts'
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx'
 import { formatDay } from '../ui/show.ts'
 import { windowText, type WindowKey } from './messages-windows.ts'
-import { columnOf, valueText } from './proposals.ts'
+import { NO_NAMES, valueText, withNames, type Names } from './proposals.ts'
 import type { Unread } from './waiting-list.ts'
 import {
   asker,
@@ -43,6 +44,7 @@ export function OwnDialog(props: ProposalWindowProps): ReactElement {
   const [counts, setCounts] = useState<Counts | null>(null)
   const [status, setStatus] = useState<ProposalStatus>('open')
   const [listed, setListed] = useState(NOT_READ)
+  const [names, setNames] = useState<Names>(NO_NAMES)
   /** Another number: what is on its way is not wanted any more. */
   const turn = useRef(0)
   const { proposals } = records
@@ -53,21 +55,29 @@ export function OwnDialog(props: ProposalWindowProps): ReactElement {
       turn.current += 1
       const own = turn.current
       const isWanted = (): boolean => own === turn.current
-      const after = had.at(-1)?.id
-      const asked: ProposalsAsked = {
-        ...({ side: 'own', status: wanted } as const),
-        ...(after === undefined ? {} : { after }),
+      const pageAfter = (after: string | undefined): ReturnType<typeof proposals.list> => {
+        const asked = { side: 'own', status: wanted } as const
+        const more = after === undefined ? asked : { ...asked, after }
+        return proposals.list(projectId, type, more)
       }
-      const answer = await asker(lane)(() => proposals.list(projectId, type, asked), isWanted)
+      let rowsBefore = had
+      let answer = await asker(lane)(() => pageAfter(had.at(-1)?.id), isWanted)
+      if (answer?.ok === false && answer.error.code === 'not_found' && had.length > 0) {
+        // The one it was to go on from was deleted meanwhile: what is behind it, only the beginning can tell.
+        rowsBefore = []
+        if (isWanted()) setListed(NOT_READ)
+        answer = await asker(lane)(() => pageAfter(undefined), isWanted)
+      }
       if (answer === null || !isWanted()) return
       const isOutdated = answer.ok && answer.data.stamp !== stamp
       if (!answer.ok || isOutdated) {
         const failed = answer.ok ? 'outdated' : answer.error.code
-        setListed({ rows: had, hasMore: false, isReading: false, failed })
+        setListed({ rows: rowsBefore, hasMore: false, isReading: false, failed })
         return
       }
       const { proposals: rows, hasMore } = answer.data
-      setListed({ rows: [...had, ...rows], hasMore, isReading: false, failed: null })
+      setNames((known) => withNames(known, answer.data))
+      setListed({ rows: [...rowsBefore, ...rows], hasMore, isReading: false, failed: null })
     },
     [lane, proposals, projectId, type, stamp],
   )
@@ -111,10 +121,12 @@ export function OwnDialog(props: ProposalWindowProps): ReactElement {
   }
   const withdraw = async (one: Proposal): Promise<void> => {
     setIsSending(true)
-    const answer = await repeated(
-      () => proposals.withdraw(projectId, type, { person, ids: [one.id] }),
-      wait,
-    )
+    const codes: ErrorCode[] = []
+    const answer = await repeated(async () => {
+      const said = await proposals.withdraw(projectId, type, { person, ids: [one.id] })
+      if (!said.ok) codes.push(said.error.code)
+      return said
+    }, wait)
     onDecided.current()
     if (!isOpen.current) return
     setIsSending(false)
@@ -123,13 +135,18 @@ export function OwnDialog(props: ProposalWindowProps): ReactElement {
     titleRef.current?.focus()
     if (!answer.ok) {
       const { code } = answer.error
-      setTold({ text: `${say('withdraw_failed')} ${whyText(code, context)}`, failed: code })
-      return
-    }
-    setTold({
-      text: say(answer.data.withdrawn.length > 0 ? 'withdrawn' : 'not_withdrawn'),
-      failed: null,
-    })
+      const isUnsure = codes.some((one) => SILENT.has(one))
+      // Of one that arrived and was not answered nobody knows: the list says what became of it.
+      const text = isUnsure
+        ? say('withdraw_unsure')
+        : `${say('withdraw_failed')} ${whyText(code, context)}`
+      setTold({ text, failed: code })
+      if (!isUnsure) return
+    } else
+      setTold({
+        text: say(answer.data.withdrawn.length > 0 ? 'withdrawn' : 'not_withdrawn'),
+        failed: null,
+      })
     read(status, [])
     void readCounts()
   }
@@ -148,7 +165,7 @@ export function OwnDialog(props: ProposalWindowProps): ReactElement {
   })()
   const keyOf = ({ recordKey }: Proposal): string => recordKey ?? say('no_number')
   const textOf = (one: Proposal, value: unknown): string =>
-    valueText(value, columnOf(view, one.path), context) ?? say('empty')
+    valueText(value, one.path, names, context) ?? say('empty')
 
   return (
     <>
@@ -198,7 +215,7 @@ export function OwnDialog(props: ProposalWindowProps): ReactElement {
                 {rows.map((one) => (
                   <tr key={one.id}>
                     <th scope="row">{keyOf(one)}</th>
-                    <td data-label={say('field')}>{fieldText(view, one.path, context)}</td>
+                    <td data-label={say('field')}>{fieldText(names, one.path, context)}</td>
                     <td data-label={say('own_now')}>{textOf(one, one.now)}</td>
                     <td data-label={say('own_value')}>
                       <b>{one.isUnreadable ? t('grid_unshown') : textOf(one, one.value)}</b>
@@ -213,7 +230,7 @@ export function OwnDialog(props: ProposalWindowProps): ReactElement {
                           className="button-secondary"
                           aria-haspopup="dialog"
                           aria-label={say('withdraw_name', {
-                            ...{ key: keyOf(one), field: fieldText(view, one.path, context) },
+                            ...{ key: keyOf(one), field: fieldText(names, one.path, context) },
                           })}
                           onClick={() => {
                             setTold(null)
@@ -257,7 +274,7 @@ export function OwnDialog(props: ProposalWindowProps): ReactElement {
         >
           <p>
             {say('withdraw_about', {
-              ...{ key: keyOf(asked), field: fieldText(view, asked.path, context) },
+              ...{ key: keyOf(asked), field: fieldText(names, asked.path, context) },
               value: textOf(asked, asked.value),
             })}
           </p>

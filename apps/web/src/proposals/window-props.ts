@@ -11,7 +11,7 @@ import type { Lane } from '../modules/request-lane.ts'
 import { useLatest } from '../modules/window-lock.ts'
 import { labelText } from '../ui/show.ts'
 import { windowText, type WindowKey } from './messages-windows.ts'
-import { columnOf } from './proposals.ts'
+import { fieldOf, type Names } from './proposals.ts'
 import type { Ask, Unread } from './waiting-list.ts'
 
 export interface ProposalWindowProps {
@@ -81,8 +81,6 @@ export function whoText(who: Proposal['askedBy'], { locale }: CellContext): stri
   if (who === null) return windowText(locale, 'left_person')
   return 'other' in who ? windowText(locale, 'other_person') : who.name
 }
-export function fieldText(view: TableView, path: string, { locale }: CellContext): string {
-  const column = columnOf(view, path)
-  const other = windowText(locale, 'other_field')
-  return column === null ? other : labelText(column.name, locale, other)
+export function fieldText(names: Names, path: string, { locale }: CellContext): string {
+  return labelText(fieldOf(names, path)?.name ?? {}, locale, windowText(locale, 'no_name'))
 }

@@ -61,7 +61,7 @@ it('50.000 that wait are counted, grouped and listed in a second each, without s
   )
   expect(rows).toEqual([{ n: 0 }])
   const [counts, counting] = await timed(countProposals)
-  const [groups, grouping] = await timed(groupProposals)
+  const [{ groups }, grouping] = await timed(groupProposals)
   const [page, listing] = await timed((tx, reader, grant) =>
     listProposals(tx, reader, grant, { side: 'decide', status: 'open' }),
   )
