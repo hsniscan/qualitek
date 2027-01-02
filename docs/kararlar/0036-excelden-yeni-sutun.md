@@ -1,6 +1,6 @@
 # Karar 0036: Yüklenen dosyadan tabloya yeni sütun (8b)
 
-Durum: **tasarım denetlendi, 5 ciddi bulgu işlendi; ekran taslağı onaylandı**, 2 Ocak 2027 (57, 131, 132, 151, 253 ile 256. kararlar). Dayandığı yerler: karar 0031 ("Tabloyu düzenle"), 0034 (yükleme), 0035 (aktarılan dosya).
+Durum: **tasarım denetlendi, iki turda bulguları işlendi; ekran taslağı onaylandı**, 2 Ocak 2027 (57, 131, 132, 151, 253 ile 256. kararlar). Dayandığı yerler: karar 0031 ("Tabloyu düzenle"), 0034 (yükleme), 0035 (aktarılan dosya).
 
 Yüklenen dosyada programda olmayan sütunlar listelenir. Yetkili kişi istediklerini işaretler; sütunlar tabloya eklenir ve verileri aynı yüklemede yazılır. Yapay zekâ kullanılmaz.
 
@@ -8,7 +8,7 @@ Yüklenen dosyada programda olmayan sütunlar listelenir. Yetkili kişi istedikl
 
 - Sütun ekleyebilen: "Tabloyu düzenle"deki gibi rolleri değiştirebilen (proje yöneticisi, hesap sahibi; 132). `docs/05`'teki "`definition: edit`" sözü böyle düzeltilir. Ötekine sütunlar yalnız bildirilir ve kimden isteneceği söylenir.
 - Yalnız yerinde düzenlenen (`edit: "inline"`) tabloda ve yükleme o tabloya yapılıyorken. İkinci girişin (`then`) türüne sütun açılmaz.
-- Adım "Sütunlar"dan sonra, karşılaştırmadan **önce**dir. Yükleme açıldıktan sonra tanım değişseydi yükleme `definition_changed` ile dururdu; bu yüzden yükleme bir parça yazdıysa (sürdürme dahil) adım sunulmaz. Eşlemesi bilinen ve "Sütunlar" adımı atlanan dosyada da aday varsa adım gösterilir.
+- Adım "Sütunlar"dan sonra, karşılaştırmadan **önce**dir. Yükleme açıldıktan sonra tanım değişseydi yükleme `definition_changed` ile dururdu; bu yüzden yükleme bir parça yazdıysa (sürdürme dahil) adım sunulmaz. Yalnız firma açtığı için açılmış, parçası olmayan yükleme sütun eklenmeden önce geri alınır. Eşlemesi bilinen ve "Sütunlar" adımı atlanan dosyada da aday varsa adım gösterilir.
 - Aday: başlığı olan, dolu hücresi olan ve tablodaki hiçbir sütuna uymayan sütun (`no_such_column`). Başlığı, kişiye kapalı bir sütunun adıyla aynı olan sütun da "yok" görünür; eklemek istenince ad alınmış çıkar ve cevap bugünkü gibi yalnız "bu ad kullanılamaz" der.
 - Daha önce "hiçbir yere" denmiş sütunlar ayrı ve kapalı bir bölümdedir; işaretlenirse saklanan "hiçbir yere" bırakılır.
 
@@ -17,14 +17,14 @@ Yüklenen dosyada programda olmayan sütunlar listelenir. Yetkili kişi istedikl
 - Hiçbiri işaretli gelmez (253). Satırda dosyadaki başlık, ilk değerler, tablodaki adı ve türü vardır; ad ve tür değiştirilebilir.
 - **Ad:** iki katlı başlıkta "Üst, Ad" ("Tamir sonrası RT, Rapor no"); ayraç içindeki birim programın bildiği yedi birimdense (mm, in, m, kg, °C, bar, %) addan çıkar, sayının birimi olur; değilse adda kalır. 60 harfi aşan ad kısaltılmaz, kişi kısaltır. Aynı metin bütün dillere yazılır, kişi düzeltebilir.
 - Dosyadaki metin veri sayılır: kimliği sunucu üretir, başlık yalnız etikettir.
-- **Taşeron** (254): listenin altında tek kutu, "Taşeron da görsün", işaretsiz. Yalnız görmeyi açar (`see`), yazmayı açmaz ve yalnız `party_kind` değeri `subcontractor` olan roller içindir; "kendi firmasıyla sınırlı rol" ölçütü NDT firmasına da açardı. Tabloyu okuyan böyle bir rol yoksa kutu çizilmez. İşveren ve muayene firması kapalı kalır.
-- En çok 30 sütun birden eklenir; tablonun 180 sütun sınırı ve günde 50 değişiklik sınırı sürer. Toplu ekleme ve toplu kaldırma günlük sınırda **birer** değişiklik sayılır (30 ekleyip 30 kaldıran kişi yoksa aynı gün takılırdı). Sınır aşılacaksa önceden söylenir. İlk ekleme paket kurulumunun geri alınmasını bitirir; 0031'deki söz burada da yazar.
+- **Taşeron** (254): listenin altında tek kutu, "Taşeron da görsün", işaretsiz. Yalnız görmeyi açar (`see`), yazmayı açmaz ve yalnız `party_kind` değeri `subcontractor` olan roller içindir; "kendi firmasıyla sınırlı rol" ölçütü NDT firmasına da açardı. Kutunun çizilip çizilmeyeceğini sunucu söyler (tabloyu okuyan böyle bir rol ve açma yetkisi, `mayOpen`, varsa). İşveren ve muayene firması kapalı kalır.
+- En çok 30 sütun birden eklenir; tablonun 180 sütun sınırı ve günde 50 değişiklik sınırı sürer. Toplu ekleme ve toplu kaldırma günlük sınırda **birer** değişiklik sayılır (yamaların `impact` değeri ortak istek kimliği taşır) (30 ekleyip 30 kaldıran kişi yoksa aynı gün takılırdı). Sınır aşılacaksa önceden söylenir. İlk ekleme paket kurulumunun geri alınmasını bitirir; 0031'deki söz burada da yazar.
 
 ## 3. Tür tahmini (255)
 
 Bütün dolu hücrelere bakılır, yalnız örneklere değil; Worker'da yapılır.
 
-0. **Numara gibi duran sütun metindir:** başlığında numara sözü (`no`, `number`, `numara`, `rev`, `code`, `kod`, `tag`, `report`) geçen ya da sözlerinde rakam olan sütuna sayı ya da liste önerilmez. "Hydrotest no" bugün 12, 13 yazsa da yarın "12A" yazılır ve tür sonradan değişmez.
+0. **Numara gibi duran sütun metindir:** başlığında numara sözü (`no`, `number`, `numara`, `rev`, `code`, `kod`, `tag`, `report`) geçen sütuna sayı ya da liste önerilmez; harfle rakamın karıştığı değerler (HT-01) yalnız listeyi engeller. "Hydrotest no" bugün 12, 13 yazsa da yarın "12A" yazılır ve tür sonradan değişmez.
 1. **Evet/hayır:** hepsi evet/hayır sözü ve iki yön de geçiyor (`Evet`, `Hayır`, `Yes`, `No`, `E/H`, `Y/N`). Yalnız "E" ya da yalnız "N" geçen sütun ve `1/0` evet/hayır sayılmaz.
 2. **Tarih:** gün ve ay sırası belirsizse yüklemenin bugünkü sorusu sorulur.
 3. **Sayı:** sıfırla başlayan kod ("007"), 15 basamaktan uzun sayı ve harf gelen değer varsa metin. Ondalık basamak **en büyük** olandır (en çok 3); fazlası varsa metin önerilir. Excel'in yüzde biçimli hücresi (%10 olarak görünen 0,1) yüklemenin yüzde sorusuna girer, sessizce 0,1 yazılmaz.
@@ -36,9 +36,9 @@ Bütün dolu hücrelere bakılır, yalnız örneklere değil; Worker'da yapılı
 ## 4. Ekleme
 
 - Tek istek: `POST .../tables/:viewId/columns/many`, gövdede `baseVersionId`, sütunlar (en çok 30), `open`, `confirmed`. Onaysız istek yalnız etkiyi döndürür, 0031'deki gibi.
-- **İkinci bir tanım yazma yolu açılmaz:** sunucu 0031'in tek sütunluk hesabını bellekte sırayla uygular, doğrulayıcıyı **yalnız son tanımda bir kez** çalıştırır (30 ayrı doğrulama 8-17 sn sürüyor ve sunucuyu kilitliyordu), sonra tek veri tabanı işleminde `app_definition_activate_table` işlevini sütun başına çağırır. Hesap işlem açılmadan önce biter; özet ile onay arasında saklanmaz, tanım sürümü değişmediyse yeniden yapılır. Hedef: 30 sütun için 2 sn. Biri reddedilirse hiçbiri eklenmez, hangisinin neden reddedildiği söylenir. Her sütun kendi sürümüdür; veri tabanının "sürüm başına tek yeni alan" kuralı ve sınırlar yerinde kalır.
+- **İkinci bir tanım yazma yolu açılmaz:** sunucu 0031'in tek sütunluk hesabını bellekte sırayla uygular, doğrulayıcıyı ve yetki derlemesini **yalnız son tanımda bir kez** çalıştırır (`applyPatch` bugün hep doğrular; 8b-1 doğrulamasız ara adım ekler) (30 ayrı doğrulama 8-17 sn sürüyor ve sunucuyu kilitliyordu), sonra tek veri tabanı işleminde `app_definition_activate_table` işlevini sütun başına çağırır. Hesap işlem açılmadan önce biter; özet ile onay arasında saklanmaz, tanım sürümü değişmediyse yeniden yapılır. Hedef: 30 sütun için 2 sn. Biri reddedilirse hiçbiri eklenmez, hangisinin neden reddedildiği söylenir. Her sütun kendi sürümüdür; veri tabanının "sürüm başına tek yeni alan" kuralı ve sınırlar yerinde kalır.
 - Sıra dosyadaki sıradır; sütunlar tablonun sonuna konur.
-- Aynı adla ve aynı türle **kaldırılmış** bir sütun varsa yenisi açılmaz, o geri getirilir ve bu söylenir ("Preheat daha önce kaldırılmış, geri getirilecek"); eski değerleri varsa sayısı yazılır. Sütun **eski açıklığıyla** dönerdi: geri getirilen sütunun dış rollere açıklığı kutuya göre yeniden yazılır, kutu işaretsizse bütün dış rollere kapalı döner; özet bunu yazar. Türü farklıysa kişi başka ad yazar.
+- Aynı adla ve aynı türle **kaldırılmış** bir sütun varsa yenisi açılmaz, o geri getirilir ve bu söylenir ("Preheat daha önce kaldırılmış, geri getirilecek"); eski değerleri varsa sayısı yazılır. Sütun **eski açıklığıyla** dönerdi: geri getirilen sütun, kutu ne olursa olsun bütün dış rollere **kapalı** döner (veri tabanı aynı sürümde hem geri getirip hem açmaya izin vermez); özet bunu ve açmanın "Roller" sayfasından yapılacağını yazar. "Aynı tür" birimi ve ondalığı da kapsar; mm ile in karışmaz. Türü farklıysa kişi başka ad yazar.
 - Projede başkasının süren yüklemesi varsa önce söylenir: sütun eklemek onu durdurur.
 - Cevap gelmezse istek yinelenebilir: kimlikler istekten türetilir; bütün liste (ad, tür, seçenekler, açıklık) aynıysa aynı cevap döner, değilse reddedilir. Gövdenin boyu sınırlıdır.
 - Başkasının yarım bırakılmış (bir günden eski) yüklemesi için uyarı çıkmaz.
