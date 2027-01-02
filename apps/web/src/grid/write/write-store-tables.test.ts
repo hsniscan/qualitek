@@ -143,7 +143,9 @@ describe('the same record in another table', () => {
     expect(problemsOf(store)).toEqual([['r1', 'cell', 'mine']])
   })
 
-  it.each(['undone', 'taken out of the bin'])(
+  const BACK = 'taken out of the bin'
+  // The last one: the table it was brought back from has not read it meanwhile.
+  it.each(['undone', BACK, `${BACK}, and read only here,`])(
     'a record that is deleted there and %s, told late: what somebody else wrote since is not written over here',
     async (how) => {
       const all = await held({ material: 'M0' })
@@ -162,7 +164,8 @@ describe('the same record in another table', () => {
         store.undo(OTHER_VIEW)
         await lastUndo().reach()
       } else await server.bringBack('', '', 'r1', request)
-      readBoth()
+      if (how === 'undone' || how === BACK) readBoth()
+      else store.saw(VIEW, server.rows(VIEW), store.turn())
       const asItIsShown = at('r1', 'material')
       server.byOther('r1', { material: 'theirs' })
       if (how === 'undone') await lastUndo().answer()
