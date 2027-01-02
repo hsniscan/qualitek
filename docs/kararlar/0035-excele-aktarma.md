@@ -143,6 +143,17 @@ Görünümün cevabına `exports: { columns: readonly string[] } | null` eklenir
 | 6-6c | Geri yükleme: tanıma, dokunulmamışı ayırma, kimlik ve "arada değişmiş" | Sıkı |
 | 6-6d | Boşaltılan hücreler | Sıkı |
 
+## 6-6a'nın notları (sunucu)
+
+- Motor: `records/export/` (`contract.ts` sözleşme, `rows.ts` satırlar ve son `seq`, `seen.ts` geri gelen dosyada hangi alanın anahtarı verilir). Kimlikleri `listIds` verir; liste, okuma, bağ ve kişi adları iznin kendi eylemiyle sorulur. Uçlar `apps/api/src/records/export-routes.ts`, işaret `export-marks.ts`.
+- **Anahtar:** `cellKey` 16 bayttır. Alanın anahtarı `HMAC-SHA256(cellKey'in baytları, yolun UTF-8'i)` çıktısının ilk 16 baytıdır; ikisi de dolgusuz base64url, 22 harf. Deneme değerleri sözleşmede, `FIELD_KEY_VECTORS`.
+- `fileMark` 1024 baytın katına doldurulur: silinmiş sütunun adı boydan da okunmasın. Dosyanın işareti tanınmazsa `paths` boştur, bütün satırlar `null`'dır.
+- `too_many` bir hata değildir: 200 ile `{ ok: false, code, count, max }` döner. Öteki retler listeninkiyle aynıdır; görünümün koşulu sorulamıyorsa `unknown_field` (yolsuz).
+- `export/open` yalnız okuduğu için kapıdan `read` ile geçer, `import` iznini işleyici sorar (yüklemenin karşılaştırması gibi).
+- **Anahtar yalnız bütün görülen değere verilir:** hücrede kişiye kapalı bir bağ, başka firmanın kişisi ya da kapalı bir iç alan varsa anahtar `null`'dır. Yoksa ana firmanın dosyasındaki WPS numarası denenerek bulunurdu.
+- Aynı kişinin aktarmayan rolü bağlı bir kaydı görüyorsa dosyada onun yalnız numarası yazar (karar 0014 §9); alanları yazmaz.
+- Bir bağ aktarmadan sonra değiştiyse anahtar bugünkü görünürlüğe göre verilir; eski değer denenebilir. Bilinen sınırdır.
+
 ## Kabul ölçütleri
 
 - **E1** `docs/05`'in beş "(6-6)" ölçütü. Birinci ölçüt ana firma ve taşeronla, her hazır yüklenebilir türde, tarayıcıda gerçek dosyayla sınanır; Excel'in dosyayı açıp kaydetmesi taklit edilir (metin `sharedStrings`, sütun biçimleri).

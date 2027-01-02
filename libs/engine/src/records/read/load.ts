@@ -6,7 +6,7 @@
 import type { JsonObject } from '@qualitek/definition'
 import { sql } from '@qualitek/db/query'
 import type { RawBuilder, ScopedDb } from '@qualitek/db/query'
-import type { RecordGrant, ReferenceGrant } from '../../access/grant.ts'
+import type { RecordGrant, ReferenceGrant, SeeAction } from '../../access/grant.ts'
 import { markedRows, markedTargets } from '../../access/marked-rows.ts'
 import type { MarkedRow, RowsAsked, TargetRow } from '../../access/marked-rows.ts'
 import type { RowMarks } from '../../access/row-marks.ts'
@@ -49,22 +49,22 @@ export interface StoredRow {
 }
 
 /** A link of a record that was read. */
-export interface LoadedLink {
+export interface LoadedLink<A extends SeeAction> {
   readonly link: string
   readonly position: number
   readonly through: JsonObject
   readonly target: { readonly id: string; readonly key: string; readonly deleted: boolean }
-  readonly marks: RowMarks<'reference_read'> | null
+  readonly marks: RowMarks<`reference_${A}`> | null
   /** The record it points to, when fields of it are wanted and the person sees it. */
-  readonly record: LoadedRecord | null
+  readonly record: LoadedRecord<A> | null
 }
 
-export interface LoadedRecord {
+export interface LoadedRecord<A extends SeeAction> {
   readonly stored: StoredRecord
   readonly wanted: Wanted
   /** By field. */
   readonly rows: ReadonlyMap<string, readonly StoredRow[]>
-  readonly links: ReadonlyMap<string, readonly LoadedLink[]>
+  readonly links: ReadonlyMap<string, readonly LoadedLink<A>[]>
 }
 
 interface LinkRow extends TargetRow {
@@ -136,14 +136,14 @@ async function tableRows(
   return rows
 }
 
-type Grants = ReadonlyMap<string, ReferenceGrant<'read'>>
+type Grants<A extends SeeAction> = ReadonlyMap<string, ReferenceGrant<A>>
 
-async function linkRows(
+async function linkRows<A extends SeeAction>(
   tx: ScopedDb,
   reader: RecordReader,
   all: readonly Asked[],
-  { fields, grants }: { readonly fields: readonly string[]; readonly grants: Grants },
-): Promise<readonly MarkedRow<LinkRow, LoadedLink['marks']>[]> {
+  { fields, grants }: { readonly fields: readonly string[]; readonly grants: Grants<A> },
+): Promise<readonly MarkedRow<LinkRow, LoadedLink<A>['marks']>[]> {
   if (fields.length === 0) return []
   const wantsMore = all.some(({ wanted }) =>
     [...wanted.values()].some(({ target }) => target !== null),
@@ -152,7 +152,7 @@ async function linkRows(
     t.deleted_at is not null as target_deleted,
     ${wantsMore ? asOneValue('t') : sql`null::jsonb`} as target`
   const from = all.map(({ stored }) => stored.id)
-  return markedTargets<LinkRow, 'read'>(tx, grants, { from, fields, columns }, reader.at)
+  return markedTargets<LinkRow, A>(tx, grants, { from, fields, columns }, reader.at)
 }
 
 const fromJson = ({ created_at, updated_at, ...rest }: LinkRow['target']): StoredRecord => ({
@@ -161,25 +161,26 @@ const fromJson = ({ created_at, updated_at, ...rest }: LinkRow['target']): Store
   updated_at: new Date(updated_at),
 })
 
-interface FoundLink {
+interface FoundLink<A extends SeeAction> {
   readonly asked: Asked
   readonly field: string
-  readonly link: Omit<LoadedLink, 'record'>
+  readonly link: Omit<LoadedLink<A>, 'record'>
   /** What is wanted of the record it points to; null: nothing, or it is not seen. */
   readonly next: Asked | null
 }
 
 /** The links of the records that were asked for, each with the marks of its target. */
-async function linksOf(
+async function linksOf<A extends SeeAction>(
   tx: ScopedDb,
   reader: RecordReader,
+  action: A,
   all: readonly Asked[],
-): Promise<readonly FoundLink[]> {
+): Promise<readonly FoundLink<A>[]> {
   const fields = all.flatMap((one) => fieldsOf(reader, one, 'link'))
   const types = new Set(fields.flatMap(({ to }) => to ?? []))
-  const grants: Grants = new Map(
+  const grants: Grants<A> = new Map(
     [...types].flatMap((type) => {
-      const grant = reader.access.reference(type)
+      const grant = reader.access.reference(type, action)
       return grant === null ? [] : [[type, grant] as const]
     }),
   )
@@ -191,7 +192,7 @@ async function linksOf(
   )
   return all.flatMap((asked) => {
     const own = new Map(fieldsOf(reader, asked, 'link').map(({ name, to }) => [name, to]))
-    return (rows.get(asked.stored.id) ?? []).flatMap(({ row, marks }): readonly FoundLink[] => {
+    return (rows.get(asked.stored.id) ?? []).flatMap(({ row, marks }): readonly FoundLink<A>[] => {
       if (!own.has(row.field)) return []
       // nothing in the tables keeps a link from pointing to a record of another type: that one is shown to nobody,
       // and what became of it is not told either
@@ -221,16 +222,17 @@ async function linksOf(
  * What belongs to the records, in their order. The same record may stand among them more than once, with other fields
  * wanted: it was reached in two ways.
  */
-async function loadLevel(
+async function loadLevel<A extends SeeAction>(
   tx: ScopedDb,
   reader: RecordReader,
+  action: A,
   all: readonly Asked[],
-): Promise<readonly LoadedRecord[]> {
+): Promise<readonly LoadedRecord<A>[]> {
   if (all.length === 0) return []
   const rows = Map.groupBy(await tableRows(tx, reader, all), (row) => row.record_id)
-  const links = await linksOf(tx, reader, all)
+  const links = await linksOf(tx, reader, action, all)
   const further = links.flatMap(({ next }) => next ?? [])
-  const loaded = await loadLevel(tx, reader, further)
+  const loaded = await loadLevel(tx, reader, action, further)
   const recordOf = new Map(further.map((next, n) => [next, loaded[n] ?? null]))
   const linksBy = Map.groupBy(links, ({ asked }) => asked)
   return all.map((asked) => {
@@ -251,17 +253,20 @@ async function loadLevel(
   })
 }
 
-export interface MarkedRecord {
-  readonly record: LoadedRecord
-  readonly marks: RowMarks<'read'>
+export interface MarkedRecord<A extends SeeAction> {
+  readonly record: LoadedRecord<A>
+  readonly marks: RowMarks<A>
   readonly can: RowCan | null
 }
 
-/** Those of the records the person sees, each once and in the order of their ids. */
-export async function loadRecords(
+/**
+ * Those of the records the person sees, each once and in the order of their ids. What they are linked to is seen by the
+ * same action: an export shows of it what may be exported.
+ */
+export async function loadRecords<A extends SeeAction>(
   tx: ScopedDb,
   reader: RecordReader,
-  grant: RecordGrant<'read'>,
+  grant: RecordGrant<A>,
   {
     ids,
     wanted,
@@ -269,15 +274,15 @@ export async function loadRecords(
   }: Pick<RowsAsked, 'ids' | 'bin'> & {
     readonly wanted: Wanted
   },
-): Promise<readonly MarkedRecord[]> {
+): Promise<readonly MarkedRecord<A>[]> {
   if (ids.length === 0) return []
   const columns = storedColumns('r')
   const { access, at } = reader
-  const rows = await markedRows<StoredRecord, 'read'>(tx, grant, { ids, columns, bin }, at, access)
+  const rows = await markedRows<StoredRecord, A>(tx, grant, { ids, columns, bin }, at, access)
   const byId = new Map(rows.map((one) => [one.row.id, one]))
   const seen = [...new Set(ids)].flatMap((id) => byId.get(id) ?? [])
   const asked = seen.map(({ row }) => ({ stored: row, wanted }))
-  const loaded = await loadLevel(tx, reader, asked)
+  const loaded = await loadLevel(tx, reader, grant.action, asked)
   return loaded.flatMap((record, n) => {
     const own = seen[n]
     return own === undefined ? [] : [{ record, marks: own.marks, can: own.can }]

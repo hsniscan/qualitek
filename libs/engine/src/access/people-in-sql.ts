@@ -8,7 +8,7 @@ import { sql } from '@qualitek/db/query'
 import type { RawBuilder } from '@qualitek/db/query'
 import { circleOf } from './actor.ts'
 import { membersFor, seesOtherParties } from './people-of-records.ts'
-import type { Reader } from './people-of-records.ts'
+import type { ActingReader } from './people-of-records.ts'
 import { column, either, inSet, isParty } from './sql-parts.ts'
 import type { Condition, InProject } from './sql-parts.ts'
 
@@ -27,9 +27,12 @@ export interface PeopleInSql {
 const OTHER = sql.lit('other')
 
 /** For the records of one type. */
-export function peopleInSql(reader: Reader, type: string, at: InProject): PeopleInSql {
-  const { access, userId } = reader
-  const { everybody, partyId } = circleOf({ access, seesPeople: seesOtherParties(access, type) })
+export function peopleInSql(reader: ActingReader, type: string, at: InProject): PeopleInSql {
+  const { access, userId, action } = reader
+  const { everybody, partyId } = circleOf({
+    ...{ access, action },
+    seesPeople: seesOtherParties(access, type, action),
+  })
   const idIn = (alias: string, name: string): Id => sql<string>`${column(alias, name)}::text`
   if (everybody)
     return {

@@ -7,7 +7,7 @@ import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import type { JsonObject } from '@qualitek/definition'
 import { mayApprove } from '../../access/approve.ts'
-import type { RecordGrant } from '../../access/grant.ts'
+import type { RecordGrant, SeeAction } from '../../access/grant.ts'
 import { queryPath } from '../../access/query.ts'
 import { showsField } from '../../access/row-filter.ts'
 import type { RowMarks } from '../../access/row-marks.ts'
@@ -28,7 +28,7 @@ import type { RecordReader } from './load.ts'
 /** Those of the type whose fields the person sees on some record. */
 function toldTo(
   { models }: RecordReader,
-  { type, permits }: RecordGrant<'read'>,
+  { type, permits }: RecordGrant<SeeAction>,
 ): readonly Doubt[] {
   const isSeen = (path: string): boolean => permits.some(({ visible }) => visible.has(path))
   return (models.doubts.get(type) ?? []).filter(({ asks }) =>
@@ -48,18 +48,18 @@ export interface DoubtsTold {
 const NONE: DoubtsTold = { doubts: [], approved: [] }
 
 /** `writable`: what the person may write on this record. */
-type DoubtsOn = (
+type DoubtsOn<A extends SeeAction> = (
   data: JsonObject,
-  marks: RowMarks<'read'>,
+  marks: RowMarks<A>,
   writable: readonly string[],
 ) => DoubtsTold
 
 /** What is doubtful of a record that was read, by its marks. The day is asked once, whatever the number of records. */
-export async function doubtsIn(
+export async function doubtsIn<A extends SeeAction>(
   tx: ScopedDb,
   reader: RecordReader,
-  grant: RecordGrant<'read'>,
-): Promise<DoubtsOn> {
+  grant: RecordGrant<A>,
+): Promise<DoubtsOn<A>> {
   const doubts = toldTo(reader, grant)
   if (doubts.length === 0) return () => NONE
   const known = doubts.some(({ when }) => asksDay(when)) ? await clockOf(tx, reader) : null
@@ -105,7 +105,7 @@ function approvedIn({ key, digest, asks }: Doubt, at: InProject): (row: string) 
 
 interface Asker {
   readonly reader: RecordReader
-  readonly grant: RecordGrant<'read'>
+  readonly grant: RecordGrant<SeeAction>
   readonly fields: ListFields
 }
 

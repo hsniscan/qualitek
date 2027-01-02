@@ -89,7 +89,10 @@ export function createApp(deps: AppDeps): Hono {
     '/',
     projectRoutes(
       deps.projects,
-      { ...context, packages: deps.packages, people: deps.people, changes },
+      {
+        ...context,
+        ...{ packages: deps.packages, people: deps.people, changes, secret: deps.auth.secret },
+      },
       logger,
     ),
   )

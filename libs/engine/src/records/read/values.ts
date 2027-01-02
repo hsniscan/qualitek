@@ -4,6 +4,7 @@
  */
 import type { JsonObject, JsonValue } from '@qualitek/definition'
 import { get } from '@qualitek/definition/json'
+import type { SeeAction } from '../../access/grant.ts'
 import type { PersonAsked } from '../../access/people-of-records.ts'
 import type { LinkedRow, RowValues, TableRow } from '../../access/project.ts'
 import type { Told } from '../../access/told.ts'
@@ -76,12 +77,12 @@ function groupValue(
   )
 }
 
-const linkValue = (
+const linkValue = <A extends SeeAction>(
   field: Of<'link'>,
-  links: LoadedRecord['links'],
+  links: LoadedRecord<A>['links'],
   ctx: ValueContext,
   { parts }: Maker,
-): readonly LinkedRow[] =>
+): readonly LinkedRow<A>[] =>
   (links.get(field.path) ?? []).map(({ link, position, through, target, marks, record }) => ({
     ...{ ...target, marks, link },
     ...(field.slots ? { slot: position } : {}),
@@ -91,7 +92,7 @@ const linkValue = (
 
 const tableValue = (
   field: Of<'table'>,
-  rows: LoadedRecord['rows'],
+  rows: LoadedRecord<SeeAction>['rows'],
   { parts }: Maker,
 ): readonly TableRow[] =>
   (rows.get(field.path) ?? []).map(({ row_key, data }) => ({
@@ -99,7 +100,10 @@ const tableValue = (
     values: parts(field.columns, data),
   }))
 
-export function recordValues(record: LoadedRecord, ctx: ValueContext): RowValues {
+export function recordValues<A extends SeeAction>(
+  record: LoadedRecord<A>,
+  ctx: ValueContext,
+): RowValues {
   const { stored, wanted, links, rows } = record
   const fields = ctx.models.types.get(stored.type)?.fields
   const maker = valueMaker(ctx, stored)

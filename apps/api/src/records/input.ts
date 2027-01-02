@@ -2,10 +2,14 @@
 // for. Whether a field may be asked for, and what a filter says, only the engine knows: it answers
 // with a code of its own (outcomes.ts).
 import {
+  EXPORT_LIMITS,
   isStorable,
   LIMITS,
+  type ExportAsked,
+  type ExportRowsAsked,
   type ListRequest,
   type NearRequest,
+  type OpenMarks,
   type OptionsRequest,
   type ResolveRequest,
   type SearchRequest,
@@ -29,6 +33,9 @@ export const LIST_LIMITS = {
   with: 20,
   /** Texts of cells that are turned into records in one request: a column of a sheet that is pasted. */
   resolve: 1000,
+  /** Of what stands in a cell of a file: a cell holds no more. */
+  fileMark: 32_767,
+  mark: 1000,
   /** Of the search of every type. */
   found: 50,
 } as const
@@ -60,24 +67,38 @@ const wholeNumber = (min: number, max: number): z.ZodNumber => z.number().int().
 // a text the database cannot hold stands in no number, and asking it would be an error there
 const search = z.string().max(LIST_LIMITS.search).refine(isStorable)
 
-const COUNTED = {
+const ROWS = {
   filter: z.unknown().optional(),
   search: search.optional(),
   view: z.string().max(LIST_LIMITS.view).optional(),
   saved: z.string().max(LIST_LIMITS.view).optional(),
-  deleted: z.boolean().default(false),
 }
+const COUNTED = { ...ROWS, deleted: z.boolean().default(false) }
 // Strict: a mistyped `filter` would otherwise give every record, and nobody would see that it did.
 const countSchema = z.strictObject(COUNTED)
-const listSchema = z.strictObject({
-  ...COUNTED,
+const LISTED = {
   columns: z.array(path).max(LIST_LIMITS.columns).default([]),
   sort: z
     .array(z.strictObject({ field: path, desc: z.boolean().optional() }))
     .max(LIST_LIMITS.sort)
     .default([]),
+}
+const listSchema = z.strictObject({
+  ...COUNTED,
+  ...LISTED,
   offset: wholeNumber(0, LIST_LIMITS.offset).default(0),
   limit: wholeNumber(1, LIST_LIMITS.limit).default(USUAL_LIMIT),
+})
+
+const exportSchema = z.strictObject({ ...ROWS, ...LISTED })
+const exportRowsSchema = z.strictObject({
+  ids: z.array(z.uuid()).min(1).max(EXPORT_LIMITS.rows),
+  columns: z.array(path).max(EXPORT_LIMITS.columns),
+})
+/** What is no mark is not refused: it gets the answer of one that is not known. */
+const openSchema = z.strictObject({
+  fileMark: z.string().max(LIST_LIMITS.fileMark),
+  marks: z.array(z.string().max(LIST_LIMITS.mark)).min(1).max(EXPORT_LIMITS.marks),
 })
 
 /** What the other links of a row point to, by their fields. */
@@ -134,5 +155,11 @@ export function validateOptions(body: Record<string, unknown>): Validated<Option
 }
 export const validateSearch = (body: Record<string, unknown>): Validated<SearchRequest> =>
   validate(searchSchema, body)
+export const validateExport = (body: Record<string, unknown>): Validated<ExportAsked> =>
+  validate(exportSchema, body)
+export const validateExportRows = (body: Record<string, unknown>): Validated<ExportRowsAsked> =>
+  validate(exportRowsSchema, body)
+export const validateOpen = (body: Record<string, unknown>): Validated<OpenMarks> =>
+  validate(openSchema, body)
 export const validateList = (body: Record<string, unknown>): Validated<ListInput> =>
   validate(listSchema, body)

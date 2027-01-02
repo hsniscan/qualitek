@@ -165,7 +165,7 @@ export async function personOptions(
   const asked = rows.map(({ user_id }) => ({
     ...({ userId: user_id, did: 'is named', recordId: '', type, openedFor: null } as const),
   }))
-  const told = await tellPeople(tx, reader, asked, reader.at)
+  const told = await tellPeople(tx, { ...reader, action: 'read' }, asked, reader.at)
   const options = [...told.values()].flatMap((one): readonly FieldOption[] => {
     const value = Told.valueOf(one)
     return value === null || 'other' in value ? [] : [{ id: value.id, label: value.name }]

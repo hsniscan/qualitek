@@ -3,6 +3,7 @@
 // are taken. And the canary: nothing of what is not given is anywhere in the answers.
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { exportRows } from '../../src/index.ts'
 import type { ReadCell, ReadRecord } from '../../src/index.ts'
 import { rulesOf } from './by-hand.ts'
 import type { NarrowScope, SmallWorld } from './by-hand.ts'
@@ -10,7 +11,16 @@ import { TYPES } from './definition.ts'
 import type { TypeName } from './definition.ts'
 import { random, randomWorld } from './random-world.ts'
 import type { Random } from './random-world.ts'
-import { access, addChanges, addPeople, nameParty, readAll, setPeople } from './read-world.ts'
+import {
+  access,
+  addChanges,
+  addPeople,
+  COMPILED,
+  MODELS,
+  nameParty,
+  readAll,
+  setPeople,
+} from './read-world.ts'
 import type { Asking, Change, Hands } from './read-world.ts'
 import { link, openTestDatabase } from './world.ts'
 import type { TestDatabase, TestLink, TestRecord, World } from './world.ts'
@@ -119,13 +129,15 @@ interface Case {
   readonly me: TestPerson
   /** The scopes of a narrow person; null: sees every record of every type. */
   readonly scopes: readonly NarrowScope[] | null
+  /** Another role reads every record: a file names it where a link points to it, and says no more (decision 0014 §9). */
+  readonly isNamed: boolean
 }
 
 const byId = <T extends { readonly id: string }>(all: readonly T[]): ReadonlyMap<string, T> =>
   new Map(all.map((one) => [one.id, one]))
 
 /** The rules of the decision, on the lists of the world. */
-function byHand({ at, me, scopes }: Case): {
+function byHand({ at, me, scopes, isNamed: isEachNamed }: Case): {
   readonly sees: (r: TestRecord) => boolean
   readonly expected: (r: TestRecord) => Readonly<Record<string, unknown>>
   readonly closed: (r: TestRecord) => readonly string[]
@@ -155,10 +167,12 @@ function byHand({ at, me, scopes }: Case): {
       .filter((l) => !l.deleted && l.from === r.id && l.field === field)
       .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
       .map((l) => ({ l, target: records.get(l.to) as TestRecord }))
-    const shown = live.filter(({ target }) => target.type === to && sees(target))
+    const shown = live.filter(
+      ({ target }) => target.type === to && (isEachNamed ? !target.deleted : sees(target)),
+    )
     const rest = live.filter((one) => !shown.includes(one))
     const gone = rest.filter(
-      ({ target }) => scopes === null && target.type === to && target.deleted,
+      ({ target }) => (scopes === null || isEachNamed) && target.type === to && target.deleted,
     )
     const extra = (l: TestLink): object => {
       if (field === 'crew') return { through: { hours: null, remark: `BAĞ<${l.id}>` } }
@@ -209,25 +223,52 @@ type Totals = Record<
   number
 >
 
+type Given = readonly Omit<ReadRecord, 'version'>[]
+type ReadBy = (...asked: Parameters<typeof readAll>) => Promise<Given>
+
+/** The rows of a file: the same rules, asked of the roles that export. */
+const exportAll: ReadBy = async (tx, at, { access: own, userId }, [type, ids]) => {
+  const grant = own.record(type, 'export')
+  if (grant === null) return []
+  const columns = Object.keys(READ_FIELDS(type, grant.permits))
+  const read = await exportRows(tx, { access: own, models: MODELS, userId, at }, grant, {
+    ...{ ids, columns },
+  })
+  if (!read.ok) throw new Error(read.code)
+  return read.rows.map(({ row }) => row)
+}
+const READ_FIELDS = (
+  type: string,
+  permits: readonly { readonly visible: ReadonlySet<string> }[],
+): Readonly<Record<string, true>> =>
+  Object.fromEntries(
+    [...(COMPILED.types.get(type)?.fields ?? [])]
+      .filter(([name]) => name !== 'id' && permits.some(({ visible }) => visible.has(name)))
+      .filter(([name]) => COMPILED.steps(type, name) !== undefined)
+      .map(([name]) => [name, true]),
+  )
+
 async function compare(
   world: World,
-  { at, me, scopes }: Case,
+  given: Case,
   who: Asking,
   totals: Totals,
+  read: ReadBy,
 ): Promise<string> {
-  const { sees, expected, closed } = byHand({ at, me, scopes })
-  const all: (readonly ReadRecord[])[] = []
+  const { at } = given
+  const { sees, expected, closed } = byHand(given)
+  const all: Given[] = []
   for (const type of TYPES) {
     const of = at.records.filter((r) => r.type === type)
     const ids = of.map(({ id }) => id)
-    const given = await db.inScope(world, (tx) => readAll(tx, world, who, [type, ids]))
-    all.push(given)
+    const rows = await db.inScope(world, (tx) => read(tx, world, who, [type, ids]))
+    all.push(rows)
     const seen = of.filter(sees)
-    expect(given.map(({ id }) => id)).toEqual(seen.map(({ id }) => id))
+    expect(rows.map(({ id }) => id)).toEqual(seen.map(({ id }) => id))
     totals.seen += seen.length
     totals.unseen += of.length - seen.length
     for (const [n, r] of seen.entries()) {
-      const { key, values = {}, closed: shut } = given[n] ?? {}
+      const { key, values = {}, closed: shut } = rows[n] ?? {}
       expect(key).toBe(r.key)
       expect(shut, r.key).toEqual(closed(r))
       const wanted = expected(r)
@@ -267,10 +308,11 @@ function nothingOfTheRest(at: Peopled, text: string, scopes: Case['scopes'], giv
       if (closed(r).length > 0) expect(text).not.toContain(`DOSYA<${r.id}>`)
       continue
     }
-    expect(text.includes(r.id), r.key).toBe(false)
+    if (given.isNamed) expect(text).not.toContain(`NOT<${r.id}>`)
+    else expect(text.includes(r.id), r.key).toBe(false)
   }
   for (const l of at.links)
-    if (l.deleted || !sees(records.get(l.to) as TestRecord))
+    if (l.deleted || (!given.isNamed && !sees(records.get(l.to) as TestRecord)))
       expect(text.includes(l.id), 'a link that is not told').toBe(false)
   if (scopes === null) return
   // who did nothing for our company that is told: neither name nor id
@@ -292,15 +334,24 @@ function nothingOfTheRest(at: Peopled, text: string, scopes: Case['scopes'], giv
     }
 }
 
-const PEOPLE: readonly (readonly [string, readonly string[], readonly NarrowScope[] | null])[] = [
-  ['own scope', ['near'], ['own']],
-  ['assigned scope', ['far'], ['assigned']],
-  ['both', ['near', 'far'], ['own', 'assigned']],
-  ['every record', ['all'], null],
+const PEOPLE: readonly (readonly [
+  string,
+  readonly string[],
+  readonly NarrowScope[] | null,
+  ReadBy,
+])[] = [
+  ['own scope', ['near'], ['own'], readAll],
+  ['assigned scope', ['far'], ['assigned'], readAll],
+  ['both', ['near', 'far'], ['own', 'assigned'], readAll],
+  ['every record', ['all'], null, readAll],
+  // the second role reads every record and exports none: nothing of what it shows is in the file
+  ['a file of their own scope', ['near', 'all_gives'], ['own'], exportAll],
+  ['a file of both', ['near', 'far', 'all_gives'], ['own', 'assigned'], exportAll],
+  ['a file of every record', ['all'], null, exportAll],
 ]
 
 describe('what is given is what the decision says', () => {
-  it.each(PEOPLE)('%s', async (name, roles, scopes) => {
+  it.each(PEOPLE)('%s', async (name, roles, scopes, read) => {
     const totals: Totals = {
       ...{ seen: 0, unseen: 0, items: 0, hidden: 0, deleted: 0, places: 0, closed: 0 },
       ...{ others: 0, named: 0 },
@@ -315,11 +366,13 @@ describe('what is given is what the decision says', () => {
       await addChanges(db.owner, world, at.changes)
       const me = at.people[0] as TestPerson
       const who = { access: access(roles, { partyId: at.us }), userId: me.id }
-      const given = { at, me, scopes }
-      nothingOfTheRest(at, await compare(world, given, who, totals), scopes, given)
+      const isNamed = scopes !== null && read === exportAll
+      const given = { at, me, scopes, isNamed }
+      nothingOfTheRest(at, await compare(world, given, who, totals, read), scopes, given)
     }
     // the worlds had something of each to find
-    const never = scopes === null ? ['others', 'closed'] : ['deleted']
+    const isFile = scopes !== null && read === exportAll
+    const never = scopes === null ? ['others', 'closed'] : isFile ? [] : ['deleted']
     for (const [what, n] of Object.entries(totals))
       if (never.includes(what)) expect(n, `${name}: ${what}`).toBe(0)
       else expect(n, `${name}: ${what}`).toBeGreaterThan(5)

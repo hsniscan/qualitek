@@ -11,6 +11,7 @@ import { sql } from '@qualitek/db/query'
 import type { ScopedDb } from '@qualitek/db/query'
 import { actorFor, nameableId } from './actor.ts'
 import type { Actor, Done } from './actor.ts'
+import type { SeeAction } from './grant.ts'
 import { personNames } from './person-names.ts'
 import { both, inProject } from './sql-parts.ts'
 import type { Fragment, InProject } from './sql-parts.ts'
@@ -30,10 +31,17 @@ export interface Reader {
   readonly access: Access
   readonly userId: string
 }
+/** With the right the people are told by. */
+export interface ActingReader extends Reader {
+  readonly action: SeeAction
+}
 
 /** Whether the person sees the records of every company of the type, and so knows who works for each (§7). */
-export const seesOtherParties = ({ record }: Access, type: string): boolean =>
-  record(type, 'read')?.permits.some(({ reach }) => reach === 'all') === true
+export const seesOtherParties = (
+  { record }: Access,
+  type: string,
+  action: SeeAction = 'read',
+): boolean => record(type, action)?.permits.some(({ reach }) => reach === 'all') === true
 
 /** The ids, as texts, of whoever is or was last a member for the company: the same question asked by a filter. */
 export const membersFor = (partyId: string, at: InProject): Fragment => sql`
@@ -75,11 +83,11 @@ async function changedFor(
 /** By their company only those are asked whose answer hangs on it. */
 async function doneBy(
   tx: ScopedDb,
-  { access, userId }: Reader,
+  { access, userId, action }: ActingReader,
   asked: readonly PersonAsked[],
   at: InProject,
 ): Promise<(a: PersonAsked) => Done> {
-  const open = asked.filter((a) => a.userId !== userId && !seesOtherParties(access, a.type))
+  const open = asked.filter((a) => a.userId !== userId && !seesOtherParties(access, a.type, action))
   const named = open.filter(({ did }) => did === 'is named').map((a) => a.userId)
   const parties = await membershipParties(tx, [...new Set(named)], at)
   const changed = await changedFor(
@@ -114,7 +122,7 @@ export async function tellActors(
 /** What to write in the place of each of them; null: there is nothing to say about the person. */
 export async function tellPeople(
   tx: ScopedDb,
-  reader: Reader,
+  reader: ActingReader,
   asked: readonly PersonAsked[],
   at: InProject,
 ): Promise<ReadonlyMap<PersonAsked, Told | null>> {
@@ -122,7 +130,7 @@ export async function tellPeople(
   const types = new Set(asked.map(({ type }) => type))
   const decide = new Map(
     [...types].map((type) => {
-      const seesPeople = seesOtherParties(reader.access, type)
+      const seesPeople = seesOtherParties(reader.access, type, reader.action)
       return [type, actorFor({ ...reader, seesPeople })] as const
     }),
   )

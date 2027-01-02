@@ -120,6 +120,10 @@ export interface CompiledTable {
   readonly imports: CompiledImports
   /** The parts its own filter leans on. */
   readonly needs: readonly Needs[]
+  /** The fields its own filter reads; null: it cannot be said as paths. */
+  readonly asks: readonly string[] | null
+  /** The view offers its rows as a workbook. */
+  readonly exportsSheet: boolean
   /** The records rules fill in from the rows of this table, with their names; null: no rule reads it. */
   readonly appliesTo: readonly { readonly type: string; readonly label: Label }[] | null
   /** The option lists its columns name. */
@@ -432,6 +436,7 @@ export function tableOf(ctx: Context, id: string, view: JsonValue): Made | null 
   )
   const where = get(view, 'where')
   const edit = get(view, 'edit')
+  const asks = where === undefined ? [] : conditionPaths(where)
   const { saved, unreadable } = savedFilters(ctx, type, view)
   const table: CompiledTable = {
     id,
@@ -451,7 +456,9 @@ export function tableOf(ctx: Context, id: string, view: JsonValue): Made | null 
     newRow: newRowRule(view),
     needed,
     imports,
-    needs: where === undefined ? [] : needsOf(fieldsAt(ctx, type, conditionPaths(where) ?? [])),
+    needs: needsOf(fieldsAt(ctx, type, asks ?? [])),
+    asks,
+    exportsSheet: arr(get(view, 'export')).includes('xlsx'),
     appliesTo:
       ctx.tables.get(type)?.map((target) => ({
         type: target,

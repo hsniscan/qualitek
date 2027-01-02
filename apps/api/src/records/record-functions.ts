@@ -6,8 +6,11 @@ import {
   countFills,
   countProposals,
   countRecords,
+  exportRows,
   fieldOptions,
   groupProposals,
+  IMPORT_LIMITS,
+  listIds,
   listProposals,
   listRecords,
   nearNumbers,
@@ -16,10 +19,16 @@ import {
   readLinked,
   resolveTexts,
   searchRecords,
+  seenPaths,
   textGroups,
   type BindAsked,
   type BindChecked,
   type CardRecord,
+  type ExportAsked,
+  type ExportRowsAsked,
+  type ListedIds,
+  type ReadForExport,
+  type SeenPaths,
   type FieldOptions,
   type FillsCount,
   type FoundRecords,
@@ -67,6 +76,20 @@ export interface RecordFunctions {
   ) => Promise<readonly LinkedGroup[] | 'unknown_page' | null>
   /** A page of the records of the type; with a grant to delete, of those in the bin. */
   readonly list: (grants: ListGrants, request: ListRequest) => Promise<RecordPage | ListRefused>
+  /** All of the list at once, of what the person may export; at most as many as a file brings back. */
+  readonly exportIds: (
+    grant: RecordGrant<'export'>,
+    request: ExportAsked,
+  ) => Promise<ListedIds | ListRefused>
+  readonly exportRows: (
+    grant: RecordGrant<'export'>,
+    asked: ExportRowsAsked,
+  ) => Promise<{ readonly ok: true; readonly rows: readonly ReadForExport[] } | ListRefused>
+  /** Which of these values of these records the person sees whole. */
+  readonly seenPaths: (
+    grant: RecordGrant<'read'>,
+    asked: { readonly ids: readonly string[]; readonly paths: readonly string[] },
+  ) => Promise<SeenPaths>
   /** How many the same filter gives. */
   readonly count: (grants: ListGrants, request: RowsRequest) => Promise<RecordCount | ListRefused>
   /** The texts that do not fit their fields, group by group. */
@@ -126,6 +149,9 @@ export const recordFunctions: RecordRouteDeps<RecordFunctions>['records'] = (
     linked: (grant, id, page) => readLinked(tx, reader, grant, id, page),
     list: (grants, request) => listRecords(tx, reader, grants, request),
     count: (grants, request) => countRecords(tx, reader, grants, request),
+    exportIds: (grant, request) => listIds(tx, reader, grant, request, IMPORT_LIMITS.fileRows),
+    exportRows: (grant, asked) => exportRows(tx, reader, grant, asked),
+    seenPaths: (grant, asked) => seenPaths(tx, reader, grant, asked),
     texts: (grant) => textGroups(tx, reader, grant),
     proposals: (grant, asked) => listProposals(tx, asker, grant, asked),
     proposalGroups: (grant) => groupProposals(tx, asker, grant),

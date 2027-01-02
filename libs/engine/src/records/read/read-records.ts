@@ -8,7 +8,7 @@
 import type { ScopedDb } from '@qualitek/db/query'
 import type { JsonObject } from '@qualitek/definition'
 import { isObject } from '@qualitek/definition/json'
-import type { RecordGrant } from '../../access/grant.ts'
+import type { RecordGrant, SeeAction } from '../../access/grant.ts'
 import { tellPeople } from '../../access/people-of-records.ts'
 import type { PersonAsked } from '../../access/people-of-records.ts'
 import { createProjector } from '../../access/project.ts'
@@ -92,7 +92,7 @@ function shownTexts(
 /** Who and which parties the values name: they are made once only to find that out. */
 function askedIn(
   { models }: RecordReader,
-  loaded: readonly MarkedRecord[],
+  loaded: readonly MarkedRecord<SeeAction>[],
 ): { readonly people: ReadonlyMap<string, PersonAsked>; readonly parties: ReadonlySet<string> } {
   const people = new Map<string, PersonAsked>()
   const parties = new Set<string>()
@@ -115,13 +115,14 @@ const askedName = ({ userId, did, recordId }: Omit<PersonAsked, 'type' | 'opened
   [userId, did, recordId].join(' ')
 
 /** What stands in the place of the ids. */
-async function teller(
+async function teller<A extends SeeAction>(
   tx: ScopedDb,
   reader: RecordReader,
-  loaded: readonly MarkedRecord[],
+  action: A,
+  loaded: readonly MarkedRecord<A>[],
 ): Promise<Tell> {
   const { people, parties } = askedIn(reader, loaded)
-  const told = await tellPeople(tx, reader, [...people.values()], reader.at)
+  const told = await tellPeople(tx, { ...reader, action }, [...people.values()], reader.at)
   const named = await partiesBy(tx, 'id', [...parties], reader.at)
   return {
     person: (userId, did, { id: recordId }) => {
@@ -139,12 +140,13 @@ async function teller(
  * Those of the records that the grant covers, each once and in the order of `ids`; one that is not seen, not there or
  * of another type is left out and nobody is told why. `fields`: paths of a view; whoever takes them from a request asks
  * isShown first, since a path nobody knows is an error here and one the person does not see is just not in the answer.
- * `bin`: the deleted ones instead, of those the person may delete; their links ended with them.
+ * `bin`: the deleted ones instead, of those the person may delete; their links ended with them. By a grant to export
+ * nothing is there that only the right to read shows, and nothing is said of what may be done (`can`).
  */
-export async function readRecords(
+export async function readRecords<A extends SeeAction>(
   tx: ScopedDb,
   reader: RecordReader,
-  grant: RecordGrant<'read'>,
+  grant: RecordGrant<A>,
   ids: readonly string[],
   fields: ReadFields = 'all',
   bin?: RecordGrant<'delete'>,
@@ -154,7 +156,7 @@ export async function readRecords(
   const wanted = wantedFields(access, grant, fields)
   const loaded = await loadRecords(tx, reader, grant, { ids, wanted, bin })
   if (loaded.length === 0) return []
-  const tell = await teller(tx, reader, loaded)
+  const tell = await teller(tx, reader, grant.action, loaded)
   const project = createProjector(access, grant)
   const model = models.types.get(type)
   const open = openToWriting(model)
