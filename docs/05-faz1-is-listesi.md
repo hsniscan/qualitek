@@ -393,7 +393,7 @@ Proje sahibinin 22 Aralık 2026 kararı (`docs/acik-kararlar.md`, 57). İş 8 il
 
 Kabul (taslak):
 - [ ] Bilinmeyen sütunlu dosyada öneri çıkar; onaydan sonra alan tabloda görünür ve aynı dosyanın verisi ona yazılır. Onay verilmeden tanım değişmez. (8b)
-- [ ] `definition: "edit"` yetkisi olmayan yükleyicide bilinmeyen sütun yalnız bildirilir, yeni alan önerilmez; doğrudan gönderilen istek de sunucuda reddedilir. (8b)
+- [ ] Rolleri değiştiremeyen (132. karar) yükleyicide bilinmeyen sütun yalnız bildirilir, yeni alan önerilmez; doğrudan gönderilen istek de sunucuda reddedilir. (8b)
 - [ ] Yükleme geri alınınca eklenen alan kalır; alan ayrıca, İş 6b'deki gibi kaldırılır ya da eklenmesi geri alınır. (8b)
 - [ ] Dosyadaki metin veri sayılır: başlıktaki ya da hücredeki söz tanıma kimlik, koşul ya da formül olarak girmez; formül çalıştırılmaz. Alanın kimliğini sunucu üretir (İş 6b'deki gibi); başlık yalnız etiket olur. (8b)
 - [ ] Doğrulayıcı projenin her dilinde etiket ister, Excel başlığı ise tek dildedir: aynı metin bütün dillere yazılır ve kişi onaylamadan önce düzeltebilir. (8b)

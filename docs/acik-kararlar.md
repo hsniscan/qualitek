@@ -2,7 +2,7 @@
 
 Proje sahibinden beklenen kararlar burada durur. Her biri sade dille yazılır: soru, seçenekler, öneri ve beklemenin bedeli. Karar verilince buradan çıkarılır ve ilgili karar kaydına işlenir.
 
-Cevap bekleyen soru yok. Son kararlar 2 Ocak 2027'de verildi (239 ile 252). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
+Cevap bekleyen soru yok. Son kararlar 2 Ocak 2027'de verildi (239 ile 256). Şimdilik ertelenen konular "Ertelenenler" başlığında; verilen kararlar onun altında, "Verilen kararlar" başlığında.
 
 ## Cevap bekleyenler
 
@@ -377,6 +377,10 @@ Kaynakçılarla ilgili kararlar (23 Aralık 2026). **Bugün kodda yoklar.** Kay�
 250. **Excel'de kopyalanıp numarası değiştirilen satır topluca sorulur** (2 Ocak 2027): "yeni kayıt olarak açılsın mı"; sorulmadan açılmaz. Kayıt: karar 0035 §5.
 251. **Yeniden seçilen izometriyle geri gelen spool görülmeden kaydolmaz** (2 Ocak 2027): yeni satırda olmayan bir izometri yazılıp pencerede "Var olanı kullan" ile önceki izometri seçilirse spool geri gelir, satır ise kişi o satıra girip Enter'a basana kadar bekler. Kayıt: karar 0024, "Geri gelen değer".
 252. **Aynı aktarılan dosya ikinci kez yüklenince fark gösterilir** (2 Ocak 2027): bu dosyayla değişen hücrede dosya yeniden eski değeri taşıyorsa "programda 7, dosyada 4" diye işaretsiz gelir; işaretlenirse yazılır. Aynı dosyayla günlerce çalışılabilir. Kayıt: karar 0035 §5.
+253. **Dosyada olup programda olmayan sütunlar işaretsiz listelenir** (2 Ocak 2027): yalnız işaretlenen sütun tabloya eklenir, verisi aynı yüklemede yazılır. Kayıt: karar 0036 §2.
+254. **Excel'den eklenen sütunu taşeronun görüp görmeyeceği yüklerken sorulur** (2 Ocak 2027): eklenenlerin hepsi için tek kutu, "Taşeron da görsün"; işaretlenmezse 131. karar geçerlidir, sütun dış firmalara kapalı kalır. Kayıt: karar 0036 §2.
+255. **Program yeni sütunun türünü tahmin ederken seçenek listesini de önerir** (2 Ocak 2027): metin, sayı, tarih, evet/hayır ve az sayıda sözün döndüğü sütunda liste; kişi değiştirebilir. Kayıt: karar 0036 §3.
+256. **Yükleme geri alınınca boş kalan yeni sütun sorulur** (2 Ocak 2027): "2 sütun boş kaldı, tablodan kaldırılsın mı?" Başkası bir şey yazmışsa sorulmaz, sütun kalır. Kayıt: karar 0036 §6.
 
 ## Sizin yapmanız gerekenler (karar değil, iş)
 
