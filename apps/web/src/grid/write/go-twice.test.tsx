@@ -124,6 +124,44 @@ describe('"Hücreye git", pressed twice', () => {
     expect(changes(woods)).toEqual([['tree-2', { height: 12 }]])
   })
 
+  describe('while another list is on its way (writing-random, 1573)', () => {
+    const halfTyped = async (): Promise<Woods> => {
+      const woods = await openWoods()
+      await refused(2, 'Boy', 'abc')
+      pressOn(named('Hücreye git'))
+      typeInto('1')
+      return woods
+    }
+
+    it('the box stays as well, and half of a value is not written', async () => {
+      const woods = await halfTyped()
+      woods.listLater(1_000, (row) => (row === 0 ? 1_000 : row - 1))
+      expect(query('[role="grid"]').classList.contains('is-stale')).toBe(true)
+      pressOn(named('Hücreye git'))
+      expect([standsAt(), box()?.value, isInBox()]).toEqual(['A2 · Boy', '1', true])
+      await woods.answerRows()
+      await settle()
+      expect(woods.sent).toHaveLength(0)
+      // It is the same record, in its new place.
+      expect([standsAt(), box()?.value, isInBox()]).toEqual(['A2 · Boy', '1', true])
+      typeInto('12')
+      press('Enter')
+      await settle()
+      expect(changes(woods)).toEqual([['tree-2', { height: 12 }]])
+    })
+
+    it('and where the row is not in that list, it is listed and not written', async () => {
+      const woods = await halfTyped()
+      woods.listLater(500, (row) => row + 100)
+      pressOn(named('Hücreye git'))
+      await woods.answerRows()
+      await settle()
+      expect(box()).toBeNull()
+      expect(woods.sent).toHaveLength(0)
+      expect(text('.problem-line')).toContain('1')
+    })
+  })
+
   it('and Esc closes it, for good', async () => {
     const woods = await openWoods()
     await refused(2, 'Boy', 'abc')
