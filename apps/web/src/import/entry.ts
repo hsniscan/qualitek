@@ -51,6 +51,8 @@ export interface ImportEntry {
         readonly links: readonly OpenedLink[]
       }
     | undefined
+  /** The same rows are written as records of another type too. */
+  readonly then?: ImportThen | undefined
 }
 export interface ImportRights {
   /** `import` together with this one in one permit. */
@@ -104,9 +106,18 @@ export interface ThenSetup {
   readonly closed: readonly string[]
 }
 
+/**
+ * The records are somebody's, and the person does not write whose: then the file is not asked for it, and nobody would
+ * notice that a row names the number of another company (227). The server says so as well (view-then.ts).
+ */
+export const isOwnerShut = ({ columns, others = [] }: ImportTable): boolean => {
+  const all = [...columns, ...others]
+  return all.some(({ type }) => type === 'party') && !all.some(({ write }) => write?.owner === true)
+}
+
 /** Undefined: the person uploads none of them. */
-export function thenSetup(then: ImportThen | undefined): ThenSetup | undefined {
-  if (then === undefined || 'isClosed' in then) return undefined
+export function thenSetup(then: ImportThen | undefined, table: ImportTable): ThenSetup | undefined {
+  if (then === undefined || 'isClosed' in then || isOwnerShut(table)) return undefined
   const { label, type, entry, link, columns, rights } = then
   const isClosed = ({ write, type: kind }: TableColumn): boolean =>
     kind !== 'sequence' && (write === undefined || write.only === 'update')

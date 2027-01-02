@@ -195,6 +195,30 @@
   margin-bottom: var(--space-2);
 }
 
+/* ---- What the rows are written as besides ---- */
+.import-then + .import-then,
+.import-part + .import-then,
+.import-more + .import-then {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: var(--line);
+}
+
+p + .import-then,
+.import-problems + .import-then {
+  margin-top: var(--space-4);
+}
+
+.import-then > .import-then-name {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.import-both {
+  flex: 1 1 200px;
+  margin: 0;
+}
+
 .import-problems {
   margin-top: var(--space-4);
 }

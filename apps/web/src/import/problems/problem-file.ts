@@ -16,12 +16,22 @@ export interface ProblemReasons {
 export type ReasonTexts = ReadonlyMap<string, string>
 
 export interface ProblemRow {
+  /** As Excel counts them. */
+  readonly number: number
   readonly cells: readonly CellValue[]
   /** Its number is not whole: in the new file the row above it is another one, and must not lend it a part. */
   readonly isApart: boolean
   /** `of`: what was to be opened for the row, where the reason is about that. */
   readonly refused: readonly { readonly why: Refused; readonly of: string }[]
   readonly left: readonly LeftReason[]
+  /** Its second record waits for that of the row (`WaitingRow`). */
+  readonly isWaiting: boolean
+}
+/** The name of the words for a record that waits. */
+export const WAITING = 'waiting'
+/** One with its reasons in words. */
+export interface ReasonedRow extends Pick<ProblemRow, 'number' | 'cells' | 'isApart'> {
+  readonly why: string
 }
 
 const refusedName = ({ code, fields }: Refused): string =>
@@ -49,33 +59,61 @@ export interface ProblemSheet {
   readonly hasHeading: boolean
   /** Of the file. */
   readonly width: number
-  readonly rows: Iterable<ProblemRow>
+  readonly rows: Iterable<ReasonedRow>
   readonly locale: Locale
 }
 
-export function problemFile(
-  { name, top, hasHeading, width, rows, locale }: ProblemSheet,
+export const reasoned = (
+  { number, cells, isApart, refused, left, isWaiting }: ProblemRow,
   texts: ReasonTexts,
-): Blob {
+): ReasonedRow => ({
+  ...{ number, cells, isApart },
+  why: [
+    ...refused.map(({ why, of }) => {
+      const text = texts.get(refusedName(why)) ?? ''
+      return of === '' ? text : `${of}: ${text}`
+    }),
+    ...left.map((one) => texts.get(leftName(one)) ?? ''),
+    ...(isWaiting ? [texts.get(WAITING) ?? ''] : []),
+  ].join('\n'),
+})
+
+/** A row stands once, with the reasons of both its records. `cellsOf`: with what a cell above says of its number. */
+export function inOneFile(
+  first: readonly ReasonedRow[],
+  second: readonly ReasonedRow[],
+  cellsOf: (row: number) => readonly CellValue[],
+): readonly ReasonedRow[] {
+  const all = new Map(first.map((row) => [row.number, row]))
+  for (const row of second) {
+    const { number } = row
+    const other = all.get(number)
+    const own = cellsOf(number)
+    all.set(number, {
+      number,
+      cells: Array.from(
+        { length: Math.max(own.length, row.cells.length) },
+        (_, at) => own[at] ?? row.cells[at] ?? null,
+      ),
+      isApart: row.isApart || other?.isApart === true,
+      why: other === undefined ? row.why : `${other.why}\n${row.why}`,
+    })
+  }
+  return [...all.values()].toSorted((a, b) => a.number - b.number)
+}
+
+export function problemFile({ name, top, hasHeading, width, rows, locale }: ProblemSheet): Blob {
   const withLast = (cells: readonly CellValue[], last: CellValue): readonly CellValue[] => [
     ...Array.from({ length: width }, (_, at) => cells[at] ?? null),
     last,
   ]
-  const why = ({ refused, left }: ProblemRow): string =>
-    [
-      ...refused.map(({ why: one, of }) => {
-        const text = texts.get(refusedName(one)) ?? ''
-        return of === '' ? text : `${of}: ${text}`
-      }),
-      ...left.map((one) => texts.get(leftName(one)) ?? ''),
-    ].join('\n')
   function* all(): Iterable<{ readonly cells: readonly CellValue[]; readonly isApart?: boolean }> {
     const heading = REASON_HEADINGS[locale]
     const last = hasHeading ? top.length - 1 : -1
     for (const [at, { cells }] of top.entries())
       yield at === last ? { cells: withLast(cells, heading) } : { cells }
     if (!hasHeading) yield { cells: withLast([], heading) }
-    for (const row of rows) yield { cells: withLast(row.cells, why(row)), isApart: row.isApart }
+    for (const row of rows) yield { cells: withLast(row.cells, row.why), isApart: row.isApart }
   }
   return writeXlsx({ name, rows: all(), wide: width + 1 })
 }

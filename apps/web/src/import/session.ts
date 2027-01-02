@@ -210,7 +210,8 @@ export interface ImportSession {
   redCells(from: number, count: number): Promise<readonly RedCell[]>
   /** Of the rows something of is not written; and these rows as a file, with the words the page has for them. */
   problemReasons(): Promise<ProblemReasons>
-  problemFile(texts: ReasonTexts): Promise<Blob>
+  /** `ofSecond`: the words of the reasons of `then`; a row stands once, with both. */
+  problemFile(texts: ReasonTexts, ofSecond?: ReasonTexts): Promise<Blob>
   /** Of the records that are written second (`then`). */
   readonly second: SecondActions
   /** What is ticked: the records of the table first, then those that are linked to them, each in an upload of its own. */
@@ -1002,13 +1003,15 @@ export function createImportSession({
     const work = second()
     const wasFirst = stage === 'first'
     const isOpen = state.then?.run != null
+    // What is there of the first ones is known only now.
+    if (work !== null && hasWritten) setThen({ compared: await work.view() })
     const rows = work === null ? 0 : (await work.startWriting()).rows
     if (work === null || (rows === 0 && !isOpen)) {
       set({ phase: 'done', reason: null, progress: null })
       return
     }
     stage = 'second'
-    set({ phase: 'writing', progress: { done: behind, total: behind + rows } })
+    set({ phase: 'writing', reason: null, progress: { done: behind, total: behind + rows } })
     if (stop.signal.aborted) {
       set({ phase: 'interrupted', reason: 'paused', progress: null })
       return
@@ -1093,33 +1096,62 @@ export function createImportSession({
   // --------------------------------------------------------------------------- the undoing
   const UNDONE_FROM = ['done', 'interrupted', 'stopped', 'left'] as const
   const tools = { client, projectId, person, wait }
+  /** The second upload first: what its records are linked to stays as long as they do. */
+  const toUndo = (): readonly ImportRunView[] =>
+    [state.then?.run ?? null, state.run].flatMap((run) =>
+      run === null || run.status === 'undone' ? [] : [run],
+    )
+  /** Left as they are by an upload that was undone before the other one could be. */
+  let keptSoFar: UndoResponse['skipped'] = []
   /** Asks first, and writes nothing: `undo.changedSince` is what the person is told before they say yes. */
   const askUndo = (): Promise<void> =>
     act(UNDONE_FROM, async () => {
-      if (state.run === null) return
-      const answer = await checkUndo(tools, state.run.id)
-      const isRefused = answer.ok ? !answer.data.ok : answer.error.code === 'forbidden'
-      if (isRefused) set({ reason: 'undo_refused', undo: null })
-      else if (answer.ok)
-        set({ reason: null, undo: { ...answer.data, skipped: [], partiesLeft: 0 } })
-      else set({ reason: answer.error.code, undo: null })
+      const runs = toUndo()
+      if (runs.length === 0) return
+      let changedSince = 0
+      for (const { id } of runs) {
+        const answer = await checkUndo(tools, id)
+        const isRefused = answer.ok ? !answer.data.ok : answer.error.code === 'forbidden'
+        if (isRefused || !answer.ok) {
+          // With a no to one of them neither is undone.
+          set({ reason: isRefused || answer.ok ? 'undo_refused' : answer.error.code, undo: null })
+          return
+        }
+        changedSince += answer.data.changedSince
+      }
+      set({ reason: null, undo: { changedSince, skipped: [], partiesLeft: 0 } })
     })
   const undo = (): Promise<void> =>
     act(UNDONE_FROM, async () => {
-      const { run, undo: asked, phase } = state
-      if (run === null || asked === null) return
+      const { undo: asked, phase } = state
+      const runs = toUndo()
+      if (runs.length === 0 || asked === null) return
       const { changedSince } = asked
-      const total = run.lastPart ?? 0
+      const total = runs.reduce((sum, { lastPart }) => sum + (lastPart ?? 0), 0)
+      let behind = 0
       set({ phase: 'undoing', reason: null, progress: { done: 0, total } })
-      const answer = await undoRun(tools, run, (undone) => {
-        const progress = { done: total - (undone.run.nextUndo ?? 0), total }
-        const { skipped, partiesLeft } = undone
-        set({ run: undone.run, progress, undo: { changedSince, skipped, partiesLeft } })
-      })
-      if (answer.ok)
-        set({ phase: 'undone', progress: null, run: answer.data.run, isCompanyLeft: false })
-      // It goes on from the same button.
-      else set({ phase, reason: answer.error.code, progress: null })
+      for (const run of runs) {
+        const told = (now: ImportRunView): void => {
+          if (run.id === state.run?.id) set({ run: now })
+          else setThen({ run: now })
+        }
+        const parts = run.lastPart ?? 0
+        const answer = await undoRun(tools, run, (undone) => {
+          const progress = { done: behind + parts - (undone.run.nextUndo ?? 0), total }
+          const skipped = [...keptSoFar, ...undone.skipped]
+          told(undone.run)
+          set({ progress, undo: { changedSince, skipped, partiesLeft: undone.partiesLeft } })
+        })
+        if (!answer.ok) {
+          // It goes on from the same button.
+          set({ phase, reason: answer.error.code, progress: null })
+          return
+        }
+        told(answer.data.run)
+        keptSoFar = [...keptSoFar, ...answer.data.skipped]
+        behind += parts
+      }
+      set({ phase: 'undone', progress: null, isCompanyLeft: false })
     })
 
   /** Something was said of second records: these are asked about once more, beside the page. */
@@ -1237,7 +1269,8 @@ export function createImportSession({
     leftCells: (from: number, count: number) => held().leftCells(from, count),
     redCells: (from: number, count: number) => held().redCells(from, count),
     problemReasons: () => held().problemReasons(),
-    problemFile: (texts: ReasonTexts) => held().problemFile(texts),
+    problemFile: (texts: ReasonTexts, ofSecond?: ReasonTexts) =>
+      held().problemFile(texts, ofSecond),
     second: {
       setColumn: (at, path) => remap((one) => one.setSecondColumn(at, path)),
       answer: (question, choice) =>
@@ -1263,6 +1296,7 @@ export function createImportSession({
       lines: (part, from, count) => held().second.lines(part, from, count),
       leftCells: (from, count) => held().second.leftCells(from, count),
       redCells: (from, count) => held().second.redCells(from, count),
+      problemReasons: () => held().second.problemReasons(),
       waitingRows: (from, count) => held().second.waitingRows(from, count),
     },
     write,

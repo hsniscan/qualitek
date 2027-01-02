@@ -14,6 +14,7 @@ import type {
   WaitingRow,
   WrittenView,
 } from './sheet-work.ts'
+import type { ProblemReasons } from './problems/problem-file.ts'
 import type { RedCell } from './text-work.ts'
 import type { SecondMapping } from './then-work.ts'
 
@@ -50,6 +51,7 @@ export interface SecondActions {
   lines(part: LinePart, from: number, count: number): Promise<readonly LineView[]>
   leftCells(from: number, count: number): Promise<readonly LeftCell[]>
   redCells(from: number, count: number): Promise<readonly RedCell[]>
+  problemReasons(): Promise<ProblemReasons>
   /** They are not written, as the record of their row is not, or is another one in the program. */
   waitingRows(from: number, count: number): Promise<readonly WaitingRow[]>
 }

@@ -3,7 +3,7 @@ import type { RecordsClient } from '../api/records-client.ts'
 import type { TableView } from '../api/views-client.ts'
 import { useSmallScreen } from '../grid/filters/use-small-screen.ts'
 import { dayIn } from '../grid/write/cell-writes.ts'
-import { usableEntry } from '../import/entry.ts'
+import { thenSetup, usableEntry } from '../import/entry.ts'
 import type { ImportDialog } from '../import/ImportDialog.tsx'
 import type { WorkSetup } from '../import/sheet-work.ts'
 import type { Locale, Translate } from '../messages.ts'
@@ -43,11 +43,14 @@ export function importSetup(view: TableView, locale: Locale, timeZone: string): 
   if (imports == null) return null
   const entry = usableEntry(imports.entries, imports.rights)
   if (entry === null) return null
+  const table = { recordType, columns, others: imports.others, lists }
+  const then = thenSetup(entry.then, table)
   return {
-    table: { recordType, columns, others: imports.others, lists },
+    table,
     entry,
     context: { locale, today: dayIn(timeZone, new Date()) },
     checks: { view: view.id, saved: view.saved.filter(({ uploads }) => uploads === true) },
+    ...(then === undefined ? {} : { then }),
   }
 }
 

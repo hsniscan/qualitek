@@ -42,17 +42,21 @@ export const createImportActs =
     <ImportActs key={run.id} {...{ ...options, run, renew }} />
   )
 
+/** `page`: its records are uploaded with those of that table, and not by themselves. */
 async function setupOf(
   { views, projectId, tables, locale, timeZone }: ImportActsOptions,
   type: string | null,
-): Promise<WorkSetup | null> {
+): Promise<WorkSetup | { readonly page: string } | null> {
+  let page: string | null = null
   for (const id of tables) {
     const answer = await views.view(projectId, id)
-    if (!answer.ok || answer.data.recordType !== type) continue
+    if (!answer.ok) continue
     const setup = importSetup(answer.data, locale, timeZone)
-    if (setup !== null) return setup
+    if (setup === null) continue
+    if (answer.data.recordType === type) return setup
+    if (setup.then?.type === type) page ??= labelText(answer.data.label, locale, id)
   }
-  return null
+  return page === null ? null : { page }
 }
 
 type Asked =
@@ -106,6 +110,7 @@ function ImportActs(
         await read(),
       ]
       if (setup === null) setProblem(t('import_no_table'))
+      else if ('page' in setup) setProblem(t('import_then_page', { name: setup.page }))
       else if (now !== null) setGoing({ Window, setup, run: now })
     })
   const askUndo = (): Promise<void> =>
@@ -131,10 +136,18 @@ function ImportActs(
         })
         setUndone(null)
         if (!answer.ok) say(answer.error.code)
-        else if (answer.data.partiesLeft > 0)
-          setProblem(
-            t('import_undone_companies', { n: countText(answer.data.partiesLeft, locale) }),
-          )
+        else {
+          const { partiesLeft, skipped } = answer.data
+          const left = [
+            ...(skipped.length === 0
+              ? []
+              : [t('import_undone_kept', { n: countText(skipped.length, locale) })]),
+            ...(partiesLeft === 0
+              ? []
+              : [t('import_undone_companies', { n: countText(partiesLeft, locale) })]),
+          ]
+          if (left.length > 0) setProblem(left.join(' '))
+        }
       }
       setAsked(null)
       renew()

@@ -76,9 +76,11 @@ import {
 import type { Last } from './mapping-recall.ts'
 import {
   problemFile,
+  reasoned,
   reasonsOf,
   type ProblemReasons,
   type ProblemRow,
+  type ReasonedRow,
   type ReasonTexts,
 } from './problems/problem-file.ts'
 import { withoutReasons } from './problems/reason-column.ts'
@@ -409,6 +411,8 @@ const suggested = (asked: Asked, orders: Evidence['orders']): Asked => ({
     return { ...one, doubt: { ...doubt, suggested: order }, marked: one.marked ?? order }
   }),
 })
+/** A number of several parts in one line. */
+const named = (key: readonly string[]): string => key.filter((part) => part !== '').join(' / ')
 const NOTHING_MOVED: MovedCells = new Map()
 
 /** Midnight is how Excel writes a day alone. */
@@ -1040,7 +1044,9 @@ export class SheetWork {
       const { id } = this.#hostOf(index)
       // Without one it is nobody else's either: the same number in two rows is never taken for one record.
       const value = id ?? `row ${String(row.number)}`
-      inFile.push({ column: extra(this.#link), cell: { kind: 'value', value }, text: '' })
+      // The file says it by the row alone.
+      const text = named(this.#beside?.hostKeyOf(row.number) ?? [])
+      inFile.push({ column: extra(this.#link), cell: { kind: 'value', value }, text })
     }
     const owner = this.#ownerWork.outside
     if (owner !== null) inFile.push(ownedBy(owner.company, extra(owner.target)))
@@ -1245,11 +1251,12 @@ export class SheetWork {
     if (!isSame && this.#hasSeconds) first = said.findIndex(isAll)
     if (isStrict && !isOneNumber) first = -1
     const head = rows[first]
+    const apart = isOneNumber ? 'key_twice' : 'key_same'
     for (const index of rows) {
       if (index === head) continue
       if (head !== undefined) this.#heads.set(index, head)
       this.#put(index, {
-        ...{ is: 'own', code: head === undefined ? 'key_twice' : 'repeated', paths: [] },
+        ...{ is: 'own', code: head === undefined ? apart : 'repeated', paths: [] },
       })
     }
   }
@@ -2358,14 +2365,15 @@ export class SheetWork {
   // ------------------------------------------------------------------------- the file of what is not written
   /** Rows of which something is not written, in the order of the file. */
   *#problems(): Iterable<ProblemRow> {
-    const { parts, columns } = this.#read()
+    const { parts } = this.#read()
     const later = Map.groupBy(this.#written.refused, ({ row }) => row)
     for (const [index, answer] of this.#answers.entries()) {
       const row = this.#data[index]
-      if (answer === undefined || row === undefined) continue
-      const own = this.#groupOf(answer) === 'refused' ? refusedOf(answer) : null
-      const named = (key: readonly string[]): string =>
-        key.filter((part) => part !== '').join(' / ')
+      if (row === undefined) continue
+      const isWaiting = this.#isWaiting(index)
+      if (answer === undefined && !isWaiting) continue
+      const isRefused = !isWaiting && answer !== undefined && this.#groupOf(answer) === 'refused'
+      const own = isRefused ? refusedOf(answer) : null
       const key = named(this.#keyOf(index))
       const refused = [
         ...(own === null ? [] : [{ why: own, of: '' }]),
@@ -2375,35 +2383,52 @@ export class SheetWork {
         }),
       ]
       const left = this.#leftCount(index) === 0 ? [] : this.#leftIn(index)
-      if (refused.length + left.length === 0) continue
-      const numbers = parts.get(row.number) ?? {}
-      // What a merged cell above says of its number is written into it: that row may not be in the new file.
-      const above = new Map(
-        columns.flatMap(({ path, fileColumn }) =>
-          numbers[path]?.isFromAbove === true ? [[fileColumn, numbers[path].text] as const] : [],
-        ),
+      if (refused.length + left.length === 0 && !isWaiting) continue
+      const isApart = Object.values(parts.get(row.number) ?? {}).some(
+        ({ code }) => code !== undefined,
       )
-      const cells = Array.from(
-        { length: this.#width },
-        (_, at) => above.get(at) ?? row.cells[at] ?? null,
-      )
-      const isApart = Object.values(numbers).some(({ code }) => code !== undefined)
-      yield { cells, isApart, refused, left }
+      yield {
+        number: row.number,
+        cells: this.#cellsWithNumber(index),
+        isApart,
+        refused,
+        left,
+        isWaiting,
+      }
     }
+  }
+  #cellsWithNumber(index: number): readonly CellValue[] {
+    const row = this.#data[index]
+    if (row === undefined) return []
+    const { parts, columns } = this.#read()
+    const numbers = parts.get(row.number) ?? {}
+    // What a merged cell above says of its number is written into it: that row may not be in the new file.
+    const above = new Map(
+      columns.flatMap(({ path, fileColumn }) =>
+        numbers[path]?.isFromAbove === true ? [[fileColumn, numbers[path].text] as const] : [],
+      ),
+    )
+    return Array.from({ length: this.#width }, (_, at) => above.get(at) ?? row.cells[at] ?? null)
+  }
+  protected cellsOfRow(row: number): readonly CellValue[] {
+    return this.#cellsWithNumber(this.#indexes.get(row) ?? -1)
   }
   problemReasons(): ProblemReasons {
     return reasonsOf(this.#problems())
   }
+  problemRows(texts: ReasonTexts): readonly ReasonedRow[] {
+    return [...this.#problems()].map((row) => reasoned(row, texts))
+  }
   problemFile(texts: ReasonTexts): Blob {
+    return this.fileOfRows(this.problemRows(texts))
+  }
+  protected fileOfRows(all: readonly ReasonedRow[]): Blob {
     const { first, rows } = this.#map().place
     const { locale } = this.#context().context
-    return problemFile(
-      {
-        ...{ name: this.#sheetName, width: this.#width, locale, hasHeading: rows > 0 },
-        ...{ top: this.#rows.slice(0, first + rows), rows: this.#problems() },
-      },
-      texts,
-    )
+    return problemFile({
+      ...{ name: this.#sheetName, width: this.#width, locale, hasHeading: rows > 0 },
+      ...{ top: this.#rows.slice(0, first + rows), rows: all },
+    })
   }
 
   // ------------------------------------------------------------------------- the writing

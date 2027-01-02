@@ -180,6 +180,8 @@ describe('to whoever may not use it', () => {
     ['does not upload the second type', ['read', 'create', 'update'], {}],
     ['uploads it and writes none', ['read', 'import'], {}],
     ['does not write the link', ALL, { readonly_fields: { slip: ['of_joint'] } }],
+    // what the file says of it would be compared with nothing, and the wrong one be linked (227)
+    ['does not say whose a first record is', ALL, { readonly_fields: { joint: ['firm'] } }],
   ])('only that it is closed is told: %s', (_name, slip, more) => {
     const view = viewOf(table(loader(slip, more)))
     expect(view.imports?.entries[0]?.then).toEqual(CLOSED)
@@ -246,6 +248,9 @@ describe('to whoever may not use it', () => {
     expect(
       thenOf(table(free, access, loader(ALL, { hidden_fields: { joint: ['firm'] } }))),
     ).toMatchObject({ type: 'slip' })
+    expect(
+      thenOf(table(free, access, loader(ALL, { readonly_fields: { joint: ['firm'] } }))),
+    ).toMatchObject({ type: 'slip' })
   })
 })
 
@@ -285,6 +290,14 @@ describe('the ready packages', () => {
     ...['client_commissioning', 'third_party', 'read_only', 'ndt_contractor'],
   ])('and %s uploads neither', (role) => {
     expect(viewFor(WELDERS, role)?.imports ?? null).toBeNull()
+  })
+
+  it('a role that sees the company of a welder and does not write it uploads no certificate', () => {
+    const at = ['roles', 'welding_engineer', 'readonly_fields', 'welder']
+    const from = compileAccess(change(definition, { at, set: ['company'] }))
+    expect(viewFor(WELDERS, 'welding_engineer', from)?.imports?.entries[0]?.then).toEqual({
+      ...{ label: LABEL, isClosed: true },
+    })
   })
 
   it.each<[string, readonly string[], object | undefined]>([

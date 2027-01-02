@@ -14,9 +14,10 @@ import { SpellingQuestions } from './SpellingQuestions.tsx'
 import { newSpellings } from './spelling-work.ts'
 import { fileText } from './words.ts'
 import { OwnerQuestion } from './OwnerPart.tsx'
+import { columnsOf, type FileColumn, type SecondNames, type SecondSide } from './ThenPart.tsx'
 import type { AskCompanies } from './OpenStep.tsx'
 
-type Column = MappingView['columns'][number]
+type Column = FileColumn
 type NameOf = (path: string) => string
 /** The person has to say where it goes. */
 const isAsked = ({ isTwice, isElsewhere, isAgain }: Column): boolean =>
@@ -24,6 +25,8 @@ const isAsked = ({ isTwice, isElsewhere, isAgain }: Column): boolean =>
 /** Not said yet, and said to go nowhere, are two answers. */
 const OPEN = ''
 const NOWHERE = '-'
+/** Before the path of a column of the second records: both may have one of the same name. */
+const SECOND = 'second '
 
 export interface ColumnsStepProps {
   readonly t: Translate
@@ -33,6 +36,8 @@ export interface ColumnsStepProps {
   readonly mapping: MappingView
   readonly targets: readonly ImportTarget[]
   readonly nameOf: NameOf
+  /** What the rows are written as besides; null: nothing. */
+  readonly side: SecondSide | null
   /** The companies a record of the table can be of. */
   readonly askOwners: () => ReturnType<AskCompanies>
   /** Somebody wanted to go on: what is open is marked. */
@@ -41,21 +46,28 @@ export interface ColumnsStepProps {
   readonly isBrief: boolean
 }
 
-export const headingOf = ({ at, name, above }: Column, t: Translate): string =>
+export const headingOf = (
+  { at, name, above }: Pick<Column, 'at' | 'name' | 'above'>,
+  t: Translate,
+): string =>
   [above, name].filter((one) => one !== '').join(', ') || t('import_column_n', { n: at + 1 })
 
 /** Which sheet, which heading, which column goes where, and what cannot be read without asking (decision 0034 §6). */
 export function ColumnsStep(props: ColumnsStepProps): ReactElement {
   const { t, session, state, mapping, isBrief } = props
-  const { columns } = mapping
+  const columns = columnsOf(state)
   const twice = columns.filter(({ isTwice }) => isTwice)
   const elsewhere = columns.filter(({ isElsewhere }) => isElsewhere)
   const others = columns.filter(
     ({ isTwice, isElsewhere, name, above, samples }) =>
       !isTwice && !isElsewhere && (name !== '' || above !== '' || samples.length > 0),
   )
-  const news = isBrief ? newsIn(mapping) : []
-  const newCount = news.length + openIn(state.questions).length + spellingsIn(state)
+  const news = isBrief ? newsIn(columns) : []
+  const ofSecond = state.then?.questions ?? null
+  const newCount = [state.questions, ofSecond].reduce(
+    (sum, questions) => sum + openIn(questions).length + spellingsIn({ questions }),
+    news.length,
+  )
   const sheets = state.sheets.flatMap((sheet, at) => (sheet.hidden ? [] : [{ ...sheet, at }]))
   return (
     <>
@@ -106,15 +118,33 @@ export function ColumnsStep(props: ColumnsStepProps): ReactElement {
       )}
       {state.questions === null ? null : (
         <>
-          <Questions {...props} asked={state.questions} />
+          <Questions
+            {...props}
+            asked={state.questions}
+            linked={ofSecond === null ? null : (props.side?.names ?? null)}
+          />
           <SpellingQuestions {...props} spellings={state.questions.spellings} />
+        </>
+      )}
+      {ofSecond === null || props.side === null ? null : (
+        <>
+          <Questions
+            {...props}
+            {...{ session: session.second, nameOf: props.side.nameOf, asked: ofSecond }}
+            group="second"
+          />
+          <SpellingQuestions
+            {...props}
+            {...{ session: session.second, nameOf: props.side.nameOf }}
+            spellings={ofSecond.spellings}
+          />
         </>
       )}
     </>
   )
 }
 
-const newsIn = ({ columns }: MappingView): readonly Column[] =>
+const newsIn = (columns: readonly Column[]): readonly Column[] =>
   columns.filter(({ isNew, isAgain }) => isNew || isAgain)
 /** Not answered in an earlier upload, or answered otherwise since: by their place among the questions. */
 function openIn(
@@ -131,12 +161,19 @@ const spellingsIn = ({ questions }: Pick<ImportState, 'questions'>): number =>
     ? 0
     : newSpellings(questions.spellings).length + questions.spellings.misfits.length
 /** Whether the file has anything that the mapping of an earlier upload does not say. */
-export const hasNews = ({ mapping, questions }: ImportState): boolean =>
-  mapping !== null &&
-  (newsIn(mapping).length > 0 ||
-    mapping.owner !== null ||
-    mapping.columns.some(({ isTwice, isElsewhere }) => isTwice || isElsewhere) ||
-    openIn(questions).length + spellingsIn({ questions }) > 0)
+export const hasNews = (state: ImportState): boolean => {
+  const { mapping, questions, then } = state
+  const columns = columnsOf(state)
+  return (
+    mapping !== null &&
+    (newsIn(columns).length > 0 ||
+      mapping.owner !== null ||
+      columns.some(({ isTwice, isElsewhere }) => isTwice || isElsewhere) ||
+      [questions, then?.questions ?? null].some(
+        (asked) => openIn(asked).length + spellingsIn({ questions: asked }) > 0,
+      ))
+  )
+}
 
 function HeadingRows({
   t,
@@ -223,6 +260,14 @@ function NumberParts(props: ColumnsStepProps): ReactElement {
   )
 }
 
+const idOf = ({
+  path,
+  isSecond,
+}: {
+  readonly path: string | null
+  readonly isSecond: boolean
+}): string => `${isSecond ? SECOND : ''}${path ?? ''}`
+
 function ColumnTable({
   t,
   locale,
@@ -230,17 +275,30 @@ function ColumnTable({
   mapping,
   targets,
   nameOf,
+  side,
   isPressed,
   label,
   columns,
+  state: { then },
 }: ColumnsStepProps & {
   readonly label: string
   readonly columns: readonly Column[]
 }): ReactElement {
-  const used = new Set(mapping.columns.map(({ path }) => path))
-  const names = targets.map((target) => ({
-    ...{ path: target.path, name: nameOf(target.path), isClosed: !canTake(target) },
-  }))
+  const used = new Set(
+    columnsOf({ mapping, then }).flatMap((one) => (one.path === null ? [] : [idOf(one)])),
+  )
+  const offered = (
+    isSecond: boolean,
+    all: readonly ImportTarget[],
+    called: NameOf,
+  ): readonly { readonly id: string; readonly name: string; readonly isClosed: boolean }[] =>
+    all.map((target) => ({
+      id: idOf({ path: target.path, isSecond }),
+      name: called(target.path),
+      isClosed: !canTake(target),
+    }))
+  const own = offered(false, targets, nameOf)
+  const theirs = side === null ? [] : offered(true, side.targets, side.nameOf)
   return (
     <table className="paste-mapping import-mapping" aria-label={label}>
       <thead>
@@ -252,11 +310,22 @@ function ColumnTable({
       </thead>
       <tbody>
         {columns.map((column) => {
-          const { at, path, isSaid, samples } = column
+          const { at, path, isSaid, isSecond, samples } = column
+          const sideOf = isSecond && side !== null ? side : { targets, nameOf }
           const heading = headingOf(column, t)
           const isOpen = isPressed && isAsked(column) && !isSaid
-          const unit = targets.find((one) => one.path === path)?.rule.unit
+          const unit = sideOf.targets.find((one) => one.path === path)?.rule.unit
           const measure = otherMeasure(column.name, unit)
+          const options = (all: typeof own): readonly ReactElement[] =>
+            all.map(({ id, name, isClosed }) => {
+              const isTaken = used.has(id) && (path === null || id !== idOf(column))
+              const said = isClosed ? 'import_closed' : isTaken ? 'import_taken' : null
+              return (
+                <option key={id} value={id} disabled={said !== null}>
+                  {said === null ? name : t(said, { name })}
+                </option>
+              )
+            })
           return (
             <tr key={at}>
               <th scope="row">{heading}</th>
@@ -270,27 +339,28 @@ function ColumnTable({
                 <select
                   aria-label={t('import_goes_to', { name: heading })}
                   aria-invalid={isOpen}
-                  value={path ?? (isSaid ? NOWHERE : OPEN)}
+                  value={path === null ? (isSaid ? NOWHERE : OPEN) : idOf(column)}
                   onChange={(event) => {
                     const chosen = event.target.value
-                    void session.setColumn(at, chosen === NOWHERE ? null : chosen)
+                    if (chosen.startsWith(SECOND))
+                      void session.second.setColumn(at, chosen.slice(SECOND.length))
+                    else void session.setColumn(at, chosen === NOWHERE ? null : chosen)
                   }}
                 >
                   <option value={OPEN} disabled>
                     {t('import_pick')}
                   </option>
                   <option value={NOWHERE}>{t('import_nowhere')}</option>
-                  {names.map(({ path: to, name, isClosed }) => {
-                    const isTaken = to !== path && used.has(to)
-                    const said = isClosed ? 'import_closed' : isTaken ? 'import_taken' : null
-                    return (
-                      <option key={to} value={to} disabled={said !== null}>
-                        {said === null ? name : t(said, { name })}
-                      </option>
-                    )
-                  })}
+                  {side === null ? (
+                    options(own)
+                  ) : (
+                    <>
+                      <optgroup label={side.names.host}>{options(own)}</optgroup>
+                      <optgroup label={side.names.label}>{options(theirs)}</optgroup>
+                    </>
+                  )}
                 </select>
-                <LastTime {...{ t, answer: lastPlace(column, { t, locale, targets, nameOf }) }} />
+                <LastTime {...{ t, answer: lastPlace(column, { t, locale, ...sideOf }) }} />
                 {measure === null ? null : (
                   <span className="paste-warn">
                     {sayIn(locale)('other_measure', { measure, unit: unit ?? '' })}
@@ -337,7 +407,14 @@ function Questions({
   isPressed,
   isBrief,
   asked,
-}: ColumnsStepProps & {
+  linked = null,
+  group = 'first',
+}: Omit<ColumnsStepProps, 'session'> & {
+  readonly session: Pick<ImportSession, 'answer'>
+  /** What is linked to the record a part of whose number is asked about; null: nothing. */
+  readonly linked?: SecondNames | null
+  /** Apart from the other questions on the page. */
+  readonly group?: string
   readonly asked: Pick<Asked, 'questions' | 'isReady'> & {
     readonly before: readonly AnsweredBefore[]
   }
@@ -354,7 +431,7 @@ function Questions({
         const { doubt, marked } = question
         const { title, choices } = inWords(doubt, nameOf, locale)
         const last = choices.find(({ id }) => id === asked.before[at]?.last)?.label ?? null
-        const name = `import-question-${String(at)}`
+        const name = `import-question-${group}-${String(at)}`
         const isOpen = isPressed && marked === null
         return (
           <fieldset
@@ -363,6 +440,9 @@ function Questions({
           >
             <legend>{title}</legend>
             {open.includes(at) ? <LastTime {...{ t, answer: last }} /> : null}
+            {doubt.kind === 'empty_part' && linked !== null ? (
+              <span className="paste-help">{t('import_then_above', { ...linked })}</span>
+            ) : null}
             <div className="paste-choices">
               {choices.map(({ id, label, help }) => (
                 <label key={id} className="paste-choice">

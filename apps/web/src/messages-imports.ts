@@ -33,6 +33,8 @@ export const importsTr = {
   import_row_party_many: 'Birden çok tarafa uyuyor, hangisi olduğu seçilmedi.',
   import_row_owner_empty: 'Hangi tarafın olduğu yazmıyor.',
   import_row_key_twice: 'Dosyada aynı numara birden çok kez, farklı değerlerle geçiyor.',
+  import_row_key_same:
+    'Dosyadaki iki ayrı numara programda aynı kayda ait; biri eski numarası olabilir.',
   import_row_closed: 'Kaydı görebilirsiniz ama değiştiremezsiniz.',
 
   import_open: 'Excel yükle',
@@ -396,6 +398,37 @@ export const importsTr = {
   import_cell_ambiguous_percent: 'Oran mı yüzde mi belli değil.',
   import_cell_nothing_not_said: '“Yok” anlamına gelip gelmediği belli değil.',
   import_cell_several_lines: 'Hücrede birden çok satır yazı var, bu sütun tek satır alır.',
+  import_then_closed: '“{label}” kayıtlarını yükleme yetkiniz yok. Dosyada varsa yazılmazlar.',
+  import_then_no_number:
+    '“{number}” sütunu seçilmedi. “{label}” kayıtları yazılmayacak; ötekiler yazılır.',
+  import_then_no_create:
+    'Yeni “{label}” kaydı açma yetkiniz yok. Yalnız programda olanlar değişir.',
+  import_then_closed_columns: 'Yeni “{label}” kaydında şu sütunları yazamazsınız: {names}.',
+  import_then_elsewhere: 'Başka “{host}” kaydına bağlı olanlar ({n})',
+  import_then_elsewhere_help:
+    'Bu numaralar programda başka bir “{host}” kaydına bağlı. İşaretlediğiniz, dosyadaki kayda bağlanır. İşaretlemediğiniz hiçbir değer değişmez.',
+  import_then_above:
+    'Bu cevap, “{label}” kayıtlarının hangi “{host}” kaydına bağlanacağını da belirler.',
+  import_then_write: 'Yazılacak: {n} “{host}”, {m} “{label}”',
+  import_then_to_come: '“{label}” kayıtları daha yazılmadı. Sürdürürseniz onlar da yazılır.',
+  import_then_host_done: '“{host}” kayıtları yazıldı.',
+  import_then_interrupted:
+    '“{label}” kayıtları yarım kaldı: {n} / {m}. Sürdürün, böyle bırakın ya da yazılanı geri alın.',
+  import_then_stopped: '“{label}”: {n} / {m} kayıt yazıldı.',
+  import_then_undone:
+    '“{label}” kayıtları geri alındı, “{host}” kayıtları daha alınmadı. Kalanı için yeniden “Yüklemeyi geri al” deyin.',
+  import_then_undoing:
+    'Geri alma yarım kaldı: “{label}” kayıtlarının bir bölümü duruyor. Kalanı için yeniden “Yüklemeyi geri al” deyin.',
+  import_then_page:
+    'Bu kayıtlar “{name}” sayfasından yüklendi. Aynı dosyayı o sayfadan yeniden yükleyin; yazılanlar atlanır.',
+  import_n_waiting: 'satırındaki kayıt kesin olmadığı için yazılmaz',
+  import_waiting: '“{host}” kaydını bekleyenler ({n})',
+  import_waiting_help:
+    'Bu satırlarda “{host}” kaydı yazılmıyor ya da kim olduğu kesin değil: programda başka firmada ya da eski numarasıyla duruyor. Onu yukarıda işaretlerseniz bunlar da yazılır.',
+  import_waiting_help_done:
+    'Bu satırlarda “{host}” kaydı yazılmadı ya da kim olduğu kesin değildi. Bunlar da yazılmadı.',
+  import_waiting_why:
+    '“{label}” yazılmadı: satırdaki “{host}” kaydı yazılmadı ya da kim olduğu kesin değil.',
 } as const
 
 export const importsEn: Record<keyof typeof importsTr, string> = {
@@ -430,6 +463,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_row_party_many: 'It fits several parties, and none was chosen.',
   import_row_owner_empty: 'It does not say which party it belongs to.',
   import_row_key_twice: 'The number comes more than once in the file, with different values.',
+  import_row_key_same:
+    'Two numbers in the file are of one record in the program; one may be a number it had before.',
   import_row_closed: 'You can see the record but not change it.',
 
   import_open: 'Upload Excel',
@@ -800,4 +835,36 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_cell_ambiguous_percent: 'Whether it is a share or a percentage is not clear.',
   import_cell_nothing_not_said: 'Whether it means empty is not clear.',
   import_cell_several_lines: 'The cell has several lines; this column takes one.',
+  import_then_closed: 'You may not upload “{label}” records. Any in the file are not written.',
+  import_then_no_number:
+    'No column was chosen for “{number}”. “{label}” records will not be written; the others will.',
+  import_then_no_create:
+    'You may not open a new “{label}” record. Only those in the program are changed.',
+  import_then_closed_columns: 'You cannot write these columns in a new “{label}” record: {names}.',
+  import_then_elsewhere: 'Linked to another “{host}” record ({n})',
+  import_then_elsewhere_help:
+    'These numbers are linked to another “{host}” record in the program. One you tick is linked to the record in the file. Nothing you leave unticked changes.',
+  import_then_above:
+    'This answer also decides which “{host}” record the “{label}” records are linked to.',
+  import_then_write: 'To write: {n} “{host}”, {m} “{label}”',
+  import_then_to_come:
+    'The “{label}” records are not written yet. Continue, and they are written as well.',
+  import_then_host_done: 'The “{host}” records are written.',
+  import_then_interrupted:
+    'The “{label}” records stopped half way: {n} / {m}. Continue, leave it so, or undo what was written.',
+  import_then_stopped: '“{label}”: {n} / {m} records were written.',
+  import_then_undone:
+    'The “{label}” records are undone, the “{host}” records are not yet. Press “Undo the upload” again for the rest.',
+  import_then_undoing:
+    'The undoing stopped half way: some “{label}” records are still there. Press “Undo the upload” again for the rest.',
+  import_then_page:
+    'These records were uploaded from the page “{name}”. Upload the same file there again; what was written is skipped.',
+  import_n_waiting: 'not written, as the record of their row is not certain',
+  import_waiting: 'Waiting for their “{host}” record ({n})',
+  import_waiting_help:
+    'In these rows the “{host}” record is not written, or it is not certain which one it is: in the program it is another company’s, or had this number before. Tick it above and these are written as well.',
+  import_waiting_help_done:
+    'In these rows the “{host}” record was not written, or it was not certain which one it was. So these were not written either.',
+  import_waiting_why:
+    '“{label}” was not written: the “{host}” record of the row was not written, or it is not certain which one it is.',
 }
