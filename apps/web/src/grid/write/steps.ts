@@ -100,6 +100,8 @@ export interface Step {
   readonly of?: OtherType
   /** No value was written by it: it has no cells. */
   readonly judged?: Judged
+  /** What it asked for waits for a yes, and was not written (asked.ts); `write`: with that it is asked for again. */
+  readonly asked?: { readonly ids: readonly string[]; readonly write: Pending }
   /** Of `rules`. `since`: when its undoing was asked for, counted with the places; until its end is known. */
   readonly rules?: { readonly is: RulesAre; readonly since?: number }
 }
@@ -562,9 +564,10 @@ const OF_NO_WRITE: ReadonlySet<Step['kind']> = new Set([
 ])
 
 /** Nothing is left of it in the queue, and nothing was written. */
-function isOver(queue: Queue, { id, kind, operation, left }: Step): boolean {
+function isOver(queue: Queue, { id, kind, operation, left, asked }: Step): boolean {
   // The strip says what becomes of the rules, and the window what becomes of a text.
-  if (operation !== null || left !== undefined || OF_NO_WRITE.has(kind)) return false
+  if (operation !== null || left !== undefined || asked !== undefined || OF_NO_WRITE.has(kind))
+    return false
   const one = queue.find((other) => other.id === id)
   if (one === undefined) return true
   // The person has emptied the row again: it is as if they had never been in it.
@@ -599,6 +602,9 @@ export const forgottenSteps = (steps: Steps): Steps => ({
     ...bare(step),
     ...(step.request === undefined ? {} : { request: step.request }),
     ...(step.left === undefined ? {} : { left: withoutNames(step.left) }),
+    ...(step.asked === undefined
+      ? {}
+      : { asked: { ids: step.asked.ids, write: withoutNames(step.asked.write) } }),
   })),
 })
 
@@ -606,5 +612,8 @@ export const forgottenSteps = (steps: Steps): Steps => ({
 export const writtenSteps = (steps: Steps): Steps => ({
   ...steps,
   presses: [],
-  all: steps.all.filter(({ operation, kind }) => operation !== null || OF_NO_WRITE.has(kind)),
+  all: steps.all.filter(
+    ({ operation, kind, asked }) =>
+      operation !== null || asked !== undefined || OF_NO_WRITE.has(kind),
+  ),
 })

@@ -140,12 +140,20 @@ function besideAnswer(
  * It is written. `row`: the record as the answer has it; null when this person sees it no more. When the
  * version is the next one, nobody was in between: what stands there now is what this write has made.
  */
-export function confirmed(queue: Queue, one: Pending, row: ReadRow | null): Queue {
+/** `asked`: cells that were not written but asked for; what stood there stands there still. `made`: versions it has made. */
+export function confirmed(
+  queue: Queue,
+  one: Pending,
+  row: ReadRow | null,
+  { asked = [], made = 1 }: { readonly asked?: Pending['cells']; readonly made?: number } = {},
+): Queue {
   const before = one.request?.version ?? 0
-  const isExact = row !== null && row.version <= before + 1
-  const version = isExact ? row.version : before + 1
-  const standing = (cell: PendingCell): string =>
-    isExact && isTold(row, [cell]) ? plainIn(row, cell.spot) : plainOf(cell.value)
+  const isExact = row !== null && row.version <= before + made
+  const version = isExact ? row.version : before + made
+  const standing = (cell: PendingCell): string => {
+    if (isExact && isTold(row, [cell])) return plainIn(row, cell.spot)
+    return asked.includes(cell) ? (cell.bases.at(-1) ?? '') : plainOf(cell.value)
+  }
   const plains = new Map(one.cells.map((cell) => [spotKey(cell.spot), standing(cell)]))
   const rebased = one.cells.reduce<Queue>((all, { spot }) => {
     const next = new Set(followers(queue, one, spot).map(({ id }) => id))

@@ -49,7 +49,9 @@ export function nextToGo(
       !inFlight.some(({ record }) => record === one.record) &&
       busy?.has(one.record) !== true &&
       one.notBefore <= now &&
-      (isRevert(one) ? !isReverting && one.revert?.operation != null : !isFull) &&
+      (isRevert(one)
+        ? !isReverting && (one.revert?.operation ?? one.revert?.withdraws) != null
+        : !isFull) &&
       !upTo.slice(0, at).some(({ record }) => record === one.record),
   )
   const turnOf = ({ tries }: Pending): number => Math.floor(tries / TRIES_IN_A_ROW)

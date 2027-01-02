@@ -14,6 +14,14 @@ import {
 } from './known-rows.ts'
 import { isDraft } from './drafts.ts'
 import { cameApart } from './gone-cells.ts'
+import {
+  askedBy,
+  askedCells,
+  askedStep,
+  overAsked,
+  type AskedIn,
+  type AskedNotice,
+} from './asked.ts'
 import { askedOfText, clashed, confirmed, failed, gone, isUnsure, listed } from './pending-fate.ts'
 import {
   isOnItsWay,
@@ -27,7 +35,7 @@ import { plainsOf, withOwnChange, type OwnChange } from './own-changes.ts'
 import type { RefusalCode } from './refusal-text.ts'
 import { toldOfPlaces, type PlaceNames } from './renamed-places.ts'
 import type { Linking } from './sought.ts'
-import { apartSteps, forgottenSteps, NO_STEPS, savedStep, withLefts, type Steps } from './steps.ts'
+import { apartSteps, forgottenSteps, NO_STEPS, withLefts, type Steps } from './steps.ts'
 import { forgottenNotice, type Notice } from './undo-notice.ts'
 import { pauseAfter } from './schedule.ts'
 
@@ -124,6 +132,9 @@ export interface WriteState {
   /** How often a column was found to be gone of which nothing is listed: the table is to be read again all the same. */
   readonly outdated: number
   readonly names: PlaceNames
+  /** By record: what waits for a yes by what was done here, or does not any more (asked.ts). */
+  readonly asked: ReadonlyMap<string, AskedIn>
+  readonly told: AskedNotice | null
 }
 
 export const NOTHING: WriteState = {
@@ -141,6 +152,7 @@ export const NOTHING: WriteState = {
   ...{ forgottenAt: 0, nameless: new Set(), opened: [], standing: null },
   ...{ steps: NO_STEPS, notice: null, linking: null, unopened: new Set(), outdated: 0 },
   names: new Map(),
+  ...{ asked: new Map(), told: null },
 }
 
 const KEPT_SAVED = 1000
@@ -188,7 +200,7 @@ export const forgotten = (state: WriteState, turn: number): WriteState => ({
   ...{ ...state, queue: state.queue.map(withoutNames), forgottenAt: turn },
   ...{ rows: new Map(), meanwhile: new Map(), warnings: new Map(), nameless: new Set() },
   ...{ opened: [], steps: forgottenSteps(state.steps), notice: forgottenNotice(state.notice) },
-  ...{ linking: null, unopened: new Set() },
+  ...{ linking: null, unopened: new Set(), asked: new Map(), told: null },
 })
 
 /** What this person has written since `before` may be what a drawing gives: the next row asks for that again. */
@@ -234,14 +246,20 @@ const ofRow = ({ record, view, draft }: Pending): Pick<OpenedRow, 'record' | 'vi
 function wrote(
   state: WriteState,
   one: Pending,
-  { operationId, record, warnings }: Extract<Fate, { readonly is: 'wrote' }>['wrote'],
+  answer: Extract<Fate, { readonly is: 'wrote' }>['wrote'],
   { now, turn, end }: Answered,
 ): WriteState {
+  const { operationId, record, warnings } = answer
+  const asked = askedCells(one, answer)
+  const written = one.cells.filter((cell) => !asked.includes(cell))
   const row = record === null ? null : rowFrom(record, one.view)
-  const isAlone = row === null || row.version <= (one.request?.version ?? 0) + 1
-  const spots = one.cells.map(({ spot }) => spot)
+  // Without an operation the record is as it was: the next version is somebody else's.
+  const isOnlyAsked = operationId === null && (asked.length > 0 || one.isOverAsked === true)
+  const made = isOnlyAsked ? 0 : 1
+  const isAlone = row === null || row.version <= (one.request?.version ?? 0) + made
+  const spots = written.map(({ spot }) => spot)
   // What somebody else has made of it since is news, also in the cell that was written.
-  const mine = one.cells.flatMap(({ spot, value }) =>
+  const mine = written.flatMap(({ spot, value }) =>
     row !== null && plainIn(row, spot) === plainOf(value) ? [spot] : [],
   )
   const others = state.queue
@@ -259,7 +277,9 @@ function wrote(
   const over = one.request?.version ?? 0
   const seen =
     row === null ? own : { ...own, rows: inTables(own.rows, { row, over, turn, end }, state.views) }
-  const queue = confirmed(state.queue, one, row)
+  const settled = (all: Queue): Queue =>
+    overAsked(confirmed(all, one, row, { asked, made }), one, asked)
+  const queue = settled(state.queue)
   const gave = one.cells.filter(({ spot }) => spot.gives !== undefined)
   const opened = isDraft(one)
     ? [
@@ -273,8 +293,8 @@ function wrote(
     ...{ operation: operationId ?? '', record: one.record, view: one.view },
     ...{ spots, at: now, turn: end },
   }
-  return {
-    ...{ ...heard(seen), savedAt: now },
+  const next = {
+    ...{ ...heard(seen), savedAt: isOnlyAsked ? state.savedAt : now },
     queue: row === null ? gone(queue, one.record, 'record_gone') : queue,
     closed: row === null ? withEntry(state.closed, one.record, end) : state.closed,
     warnings: isOld ? state.warnings : withEntry(state.warnings, one.record, warnings),
@@ -285,12 +305,11 @@ function wrote(
         ? state.own
         : withOwnChange(state.own, {
             ...{ record: one.record, version: over + 1 },
-            plains: plainsOf(one.cells),
+            plains: plainsOf(written),
           }),
-    steps: withLefts(savedStep(state.steps, one, operationId), one, (behind) =>
-      confirmed(behind, one, row),
-    ),
+    steps: withLefts(askedStep(state.steps, one, answer), one, settled),
   }
+  return isOld ? next : askedBy(next, one, answer, end)
 }
 
 export function again(state: WriteState, one: Pending, isFault: boolean, now: number): WriteState {

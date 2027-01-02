@@ -11,6 +11,7 @@ import { refusalText } from './refusal-text.ts'
 import type { UndoCode } from './undo-codes.ts'
 import { UndoQuestion } from './UndoQuestion.tsx'
 import { UndoStatus } from './UndoStatus.tsx'
+import { isOnPage } from './view-id.ts'
 
 // The part of the line under the table that is about writing (decision 0024, section 4).
 
@@ -186,6 +187,7 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
   const warning = active === null ? null : writes.warningAt(active.record, active.column)
   const { notice, now } = seen.undoIn(writes.view.id)
   const isUndoSaid = notice !== null || now !== null
+  const told = seen.told !== null && isOnPage(seen.told.view, writes.view.id) ? seen.told : null
   const { onOutdated } = props
   const isUnknown = notice?.stayed != null && UNSEEN.has(notice.stayed.code)
   const noticeId = notice?.id
@@ -229,8 +231,13 @@ export function WriteStatus(props: WriteStatusProps): ReactElement {
       </span>
       <UndoStatus {...props} writes={writes} />
       {props.isInCard === true ? null : <UndoQuestion {...{ writes, context }} />}
+      <span role="status" className="write-asked">
+        {told === null ? null : (
+          <span key={told.id}>{cellsText(locale, `asked_${told.code}`)}</span>
+        )}
+      </span>
       {isSaving ? <span>{cellsText(locale, 'saving', { n: waiting })}</span> : null}
-      {time !== null && !isSaving && !isWaiting && !isUndoSaid ? (
+      {time !== null && !isSaving && !isWaiting && !isUndoSaid && told === null ? (
         <span className="write-saved">{cellsText(locale, 'saved', { time })}</span>
       ) : null}
       {isWaiting ? (

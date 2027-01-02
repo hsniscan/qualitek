@@ -89,13 +89,19 @@ function inLine(state: WriteState, press: Press, now: number, operation: string 
   if (step === undefined || lineOf(state.queue, press) !== undefined) return state.queue
   const { record, view } = press
   const isWhole = isOfRecord(step)
+  const withdraws = press.way === 'undo' ? step.asked?.ids : undefined
   const entry: Pending = {
     ...{ ...fresh, id: press.id, kind: 'revert', record, view, cells: [], near: [], at: now },
     ...{ phase: 'waiting', version: null },
     request: step.request === undefined ? null : { id: step.request, version: 0 },
     revert: {
       ...{ press: press.id, operation, ...(isWhole ? { isWhole } : {}) },
-      brings: isWhole ? [] : bringsOf(press.way, step, writeOf(state.queue, step.id) ?? step.left),
+      ...(withdraws === undefined ? {} : { withdraws }),
+      // The record stays as it is when something is only taken back.
+      brings:
+        isWhole || withdraws !== undefined
+          ? []
+          : bringsOf(press.way, step, writeOf(state.queue, step.id) ?? step.left),
     },
   }
   // Asked before, and nobody knows what came of it: this one says it again.
@@ -150,7 +156,9 @@ export function pressed(
   }
   const { record, place } = step
   const own = writeOf(state.queue, step.id)
-  const cells = isOfRecord(step) ? [] : (own?.cells ?? step.left?.cells ?? step.cells)
+  const cells = isOfRecord(step)
+    ? []
+    : (own?.cells ?? step.left?.cells ?? step.asked?.write.cells ?? step.cells)
   // Not of a row that is still being filled in: there is nothing to delete.
   const isAsked = deletes(step.kind, way) && own?.request !== null
   const press: Press = {
@@ -338,9 +346,20 @@ function workedOn(state: WriteState, press: Press, now: number): WriteState {
       steps: { ...steps, presses: steps.presses.map((other) => (other === press ? asked : other)) },
     }
   }
+  const line = lineOf(queue, press)
+  if (step.asked !== undefined && press.way === 'undo') {
+    const withdraws = step.asked.ids
+    if (line === undefined) return { ...state, queue: inLine(state, press, now, null) }
+    // It stood in the line before its write had an answer.
+    if (line.revert === undefined || line.revert.withdraws !== undefined) return state
+    const revert = { ...line.revert, withdraws, brings: [] }
+    return {
+      ...state,
+      queue: queue.map((other) => (other === line ? { ...line, revert } : other)),
+    }
+  }
   if (step.operation === null) return fall('no_longer')
   const { operation } = step
-  const line = lineOf(queue, press)
   // It would write there under a name nobody has typed it under. One that has gone already only its answer ends.
   const type = state.views.get(step.view)?.type
   const isRenamed = step.cells.some((cell) => renamedTo(state.names, type, cell) !== undefined)

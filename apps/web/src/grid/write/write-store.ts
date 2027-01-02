@@ -6,6 +6,10 @@ import type {
   RevertedOperation,
   WroteRecord,
 } from '../../api/records-client.ts'
+import type { Withdrawn } from '../../api/proposals-schema.ts'
+import { pathOf } from '../marks/marks.ts'
+import type { ProposalsClient } from '../../api/proposals-client.ts'
+import { takenBack, withdrawAnswered } from './asked.ts'
 import { approvalAnswered, approvalAsked, judgedNow, type Asked } from './approval.ts'
 import {
   foundDeleted,
@@ -154,6 +158,8 @@ export interface CellAt {
   readonly row?: SeenRow
   /** What the person has seen there, as `plainOf` has it, when that was not in the row: the row may be older. */
   readonly stood?: string
+  /** Something of their own waits there for a yes, as the page has read it. */
+  readonly isAsked?: boolean
 }
 
 /** A window has deleted a record of the table, or brought it back; without an operation nobody knows whether it did. */
@@ -323,6 +329,14 @@ export interface WriteStore {
   /** They have opened a record that they do not see: nothing can be linked to it, nor opened once more. */
   readonly openedUnseen: (key: string, told: Omit<Linking, 'id' | 'cells'>) => void
 
+  /** What they have asked for in a cell is taken back: `id` is that of what waits there. */
+  readonly withdraw: (asked: {
+    readonly view: WriteView
+    readonly id: string
+    readonly record: string
+    readonly path: string
+  }) => void
+
   /** The connection is back. */
   readonly wake: () => void
   /** The same person is signed in again; or they said that what is left over is to be saved. */
@@ -338,7 +352,7 @@ export interface WriteStore {
 export type WriteClient = Pick<
   RecordsClient,
   'createRecord' | 'updateRecord' | 'judgeDoubt' | 'resolve' | 'options' | 'revertOperation'
->
+> & { readonly proposals?: Pick<ProposalsClient, 'withdraw'> }
 export interface WriteStoreOptions {
   readonly client: WriteClient
   readonly person: string
@@ -417,7 +431,13 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     const steps = stepped(state.steps, state.queue)
     const isDone = steps !== state.steps
     const linking = isDone ? stillToBeTold() : state.linking
-    change({ ...state, queue: next, steps, linking, notice: isDone ? null : state.notice })
+    change({
+      ...state,
+      queue: next,
+      steps,
+      linking,
+      ...(isDone ? { notice: null, told: null } : {}),
+    })
     pump()
   }
   const typedInCell = (next: Queue, { record, spot, view }: CellAt): void => {
@@ -435,7 +455,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     if (state.halted === 'person_changed') return
     const { id, now } = fresh()
     const linking = stillToBeTold()
-    change(pressed({ ...withView(view), linking }, { ...{ view: view.id, way }, id, now }))
+    change(
+      pressed({ ...withView(view), linking, told: null }, { ...{ view: view.id, way }, id, now }),
+    )
     pump()
   }
   const moved = <M extends MovedRecord>(
@@ -538,7 +560,15 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     if (row !== known) state = { ...state, rows: withRow(state.rows, { ...known, ...row }) }
     return row
   }
-  const typedAt = ({ record, spot, view, heading, stood }: CellAt): TypedAt => ({
+  const isAskedAt = ({ record, spot, isAsked = false }: CellAt): boolean => {
+    const now = state.asked.get(record)?.places.get(pathOf(spot))
+    return now === undefined ? isAsked : now?.isOwn === true
+  }
+  const typedAt = (at: CellAt): TypedAt => ({
+    ...typedAtSpot(at),
+    ...(isAskedAt(at) ? { isAsked: true } : {}),
+  })
+  const typedAtSpot = ({ record, spot, view, heading, stood }: CellAt): TypedAt => ({
     ...{ record, spot, view: view.id, spots: view.spots },
     ...(heading === undefined ? {} : { heading }),
     ...(stood === undefined ? {} : { stood }),
@@ -772,7 +802,7 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     return kind === 'create'
       ? client.createRecord(project, type, { ...frame, id: record, values: changesOf(written) })
       : client.updateRecord(project, type, record, {
-          ...{ ...frame, version: request.version, changes: changesOf(written) },
+          ...{ ...frame, version: request.version, changes: changesOf(written), proposes: true },
         })
   }
 
@@ -809,7 +839,35 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     pump()
   }
 
+  /** Nothing of it is in the record: it is no undoing of an operation. */
+  async function sendBack(one: Pending, ids: readonly string[], mine: number): Promise<void> {
+    const type = state.views.get(one.view)?.type
+    const result = await answerTo(() => withdrawn(type, ids))
+    inFlight = inFlight.filter(({ id }) => id !== one.id)
+    if (isEnded()) return
+    const now = state.queue.find(({ id }) => id === one.id)
+    const press = state.steps.presses.find(({ id }) => id === one.revert?.press)
+    const step = state.steps.all.find(({ id }) => id === press?.step)
+    if (now !== undefined && press !== undefined && step !== undefined) {
+      const at = { now: clock.now(), turn: mine, end: nextTurn() }
+      change(withdrawAnswered(state, now, { press, step }, result, at))
+    } else if (now !== undefined)
+      change({ ...state, queue: state.queue.filter((other) => other !== now) })
+    pump()
+  }
+  function withdrawn(
+    type: string | undefined,
+    ids: readonly string[],
+  ): Promise<ApiResult<Withdrawn>> {
+    const { proposals } = client
+    if (proposals === undefined || type === undefined)
+      throw new Error('something is taken back where nothing waits')
+    return proposals.withdraw(project, type, { person, ids })
+  }
+
   async function sendUndo(one: Pending, mine: number): Promise<void> {
+    const { withdraws } = one.revert ?? {}
+    if (withdraws !== undefined) return sendBack(one, withdraws, mine)
     const result = await answerTo((): Promise<ApiResult<RevertedOperation>> => {
       const reversal = reversalOf(state, one, person)
       if (reversal === null) throw new Error('an undoing without its operation')
@@ -1087,6 +1145,13 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       const left = [...state.meanwhile].filter(([id]) => id !== record)
       change({ ...state, meanwhile: new Map(left) })
     },
+    withdraw: untilEnd(({ view, ...asked }) => {
+      state = withView(view)
+      void answerTo(async () => withdrawn(view.type, [asked.id])).then((result) => {
+        if (isEnded()) return
+        change(takenBack(state, { ...asked, view: view.id }, result, nextTurn()))
+      })
+    }),
     wake: () => {
       change(unpaused(state))
       pump()
@@ -1101,10 +1166,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     flush: keep,
     dropAll: () => {
       isLeft = !isReady
-      const { saved, savedAt, forgottenAt, deleted, own, outdated, views, names } = state
+      const { saved, savedAt, forgottenAt, deleted, own, outdated, views, names, asked } = state
       const halted = isEnded() ? 'ended' : null
       const steps = writtenSteps(state.steps)
-      const kept = { saved, savedAt, forgottenAt, deleted, own, outdated, views, names }
+      const kept = { saved, savedAt, forgottenAt, deleted, own, outdated, views, names, asked }
       change({ ...NOTHING, ...kept, halted, steps })
       keeper.forget()
     },

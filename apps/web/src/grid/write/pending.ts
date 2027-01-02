@@ -151,6 +151,8 @@ export interface Reverting {
   readonly since?: number
   /** It is of the record itself, which goes with it or comes again. */
   readonly isWhole?: true
+  /** Nothing was written: what was asked for is taken back (asked.ts). */
+  readonly withdraws?: readonly string[]
 }
 
 export interface Pending {
@@ -170,6 +172,8 @@ export interface Pending {
    * row. It goes with the version all the same, so that the server refuses it and says what is there.
    */
   readonly isRowOlder?: true
+  /** What they typed there before waits for a yes: sent also when it is what stands there, for that takes it back. */
+  readonly isOverAsked?: true
   /** What stood in the cells that have a meaning together with these. */
   readonly near: readonly Near[]
   readonly at: number
@@ -378,6 +382,8 @@ export interface TypedAt {
   readonly heading?: Label
   /** A window that they have left is still changing the record: what is shown may not stand there any more. */
   readonly isChanging?: true
+  /** Something of their own waits there for a yes. */
+  readonly isAsked?: true
 }
 
 /** What has a meaning together with the cell, and what stands there; also where the person cannot write it. */
@@ -607,6 +613,7 @@ function placed(
   { id, now, trouble = null }: Put,
 ): Queue {
   const { record, spot, view, heading, isChanging = false } = at
+  const overAsked = at.isAsked === true ? { isOverAsked: true as const } : {}
   const key = spotKey(spot)
   // The cell that is open is of its own table: another one may show something else there by now.
   const isBox = (one: Pending): boolean =>
@@ -677,7 +684,9 @@ function placed(
   }
   if (trouble === null) {
     if (instead !== null && (isNamed || !isSeenBetween(rest, instead, cell)))
-      return rest.map((one) => (one === instead ? replaced(one, cell, now) : one))
+      return rest.map((one) =>
+        one === instead ? { ...replaced(one, cell, now), ...overAsked } : one,
+      )
     // Nothing was changed. When nobody knows what stands there it is sent all the same.
     // Of a default nothing was said: a rule may have put something else there, and this is typed.
     const isPreset = last?.cells.some((one) => isAt(one, key) && one.isPreset === true) === true
@@ -693,7 +702,8 @@ function placed(
             ? []
             : bases
     const isText = last === undefined && isUnderText(row, spot)
-    if (!isText && stands.length === 1 && stands[0] === plainOf(typed.value)) return rest
+    if (!isText && at.isAsked !== true && stands.length === 1 && stands[0] === plainOf(typed.value))
+      return rest
   }
   // Nobody knows whether an undoing or a window has done its work: that it stands there already only the server can say.
   const isUnsure =
@@ -703,7 +713,18 @@ function placed(
   return [
     ...rest,
     {
-      ...{ ...fresh, ...base, ...asked, id, record, view, trouble, at: now, kind: 'update' },
+      ...{
+        ...fresh,
+        ...base,
+        ...asked,
+        ...overAsked,
+        id,
+        record,
+        view,
+        trouble,
+        at: now,
+        kind: 'update',
+      },
       ...numberOf(row),
       phase: trouble === null ? 'waiting' : 'listed',
       cells: [{ ...cell, bases }],
@@ -803,7 +824,12 @@ export function decide(one: Pending, row: ReadRow | null, changes: readonly OwnC
   const isAsBefore = ({ bases, value, isChange, spot }: PendingCell): boolean =>
     bases.length === 1 && bases[0] === (isChange === true ? plainIn(row, spot) : plainOf(value))
   const isText = cells.some(({ spot }) => isUnderText(row, spot))
-  if (!isText && cells.every(isMine) && (clashes > 0 || cells.every(isAsBefore)))
+  if (
+    !isText &&
+    one.isOverAsked !== true &&
+    cells.every(isMine) &&
+    (clashes > 0 || cells.every(isAsBefore))
+  )
     return { is: 'drop' }
   // Of the version in which they have seen something newer they have not seen the rest.
   const from = row.version > seen ? version : seen
