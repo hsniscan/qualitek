@@ -92,6 +92,8 @@ export const UNDO_CODES = [
   'bound',
   // So are values that were accepted.
   'accepted',
+  // What waited was taken back with its button.
+  'withdrawal',
   // A place is called something else than when it was typed (renamed-places.ts).
   'place_renamed',
   'no_longer',

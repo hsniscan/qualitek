@@ -10,6 +10,7 @@ export const proposalsTr = {
   proposals_own_n: 'Önerilerim ({n})',
   proposals_own_n_name: 'Önerilerim, {n} değer onay bekliyor',
   proposals_waits: 'Onay bekliyor: {value}',
+  proposals_outrun: 'Değer değişti, onaylanamaz: {value}',
   proposals_empty: 'boş',
   proposals_failed: 'Öneri penceresi açılamadı. Yeniden deneyin.',
 } as const
@@ -23,6 +24,7 @@ export const proposalsEn: Record<keyof typeof proposalsTr, string> = {
   proposals_own_n: 'My proposals ({n})',
   proposals_own_n_name: 'My proposals, {n} values wait for approval',
   proposals_waits: 'Waiting for approval: {value}',
+  proposals_outrun: 'The value has changed, this cannot be approved: {value}',
   proposals_empty: 'empty',
   proposals_failed: 'The window of the proposals could not be opened. Try again.',
 }

@@ -18,6 +18,14 @@ export function WaitsNote(props: WaitsNoteProps): ReactElement | null {
   if (waits.length === 0) return null
   const own = waits.find(({ isOwn }) => isOwn)
   const isDecided = waits.some(({ canDecide }) => canDecide)
+  const isOutrun = waits.every(({ isChanged }) => isChanged)
+  const next = isOutrun
+    ? isDecided
+      ? 'waits_outrun_decide'
+      : 'waits_outrun'
+    : isDecided
+      ? 'waits_decide'
+      : 'waits_main'
   return (
     <div className="waits-note">
       <p className="waits-what">
@@ -25,7 +33,7 @@ export function WaitsNote(props: WaitsNoteProps): ReactElement | null {
         <span>{writes.waitsText(column, waits)}</span>
       </p>
       {own === undefined && !isDecided ? <p>{cellsText(locale, 'waits_colleague')}</p> : null}
-      <p>{cellsText(locale, isDecided ? 'waits_decide' : 'waits_main')}</p>
+      <p>{cellsText(locale, next)}</p>
       {own === undefined ? null : (
         <button
           type="button"

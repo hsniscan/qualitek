@@ -149,7 +149,10 @@ function losing(client: WriteClient, every: number): WriteClient {
     judgeDoubt: (...asked) => lose(client.judgeDoubt(...asked)),
     resolve: (...asked) => client.resolve(...asked),
     options: (...asked) => client.options(...asked),
-    proposals: { withdraw: (...asked) => lose(client.proposals.withdraw(...asked)) },
+    proposals: {
+      withdraw: (...asked) => lose(client.proposals.withdraw(...asked)),
+      list: (...asked) => client.proposals.list(...asked),
+    },
   }
 }
 /** Types into the weld as the table of the person has it. */

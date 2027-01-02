@@ -15,12 +15,17 @@ export const cellsTr = {
   asked_asked_beside: 'Değeriniz, onay bekleyen sonuçla birlikte ana firmanın onayına gönderildi.',
   asked_waits: 'Bu değer zaten ana firmanın onayını bekliyor.',
   asked_withdrawn: 'Öneriniz geri çekildi. Hücredeki değer değişmedi.',
+  asked_replaced:
+    'Bu öneri zaten kapanmıştı: yerine başka bir öneri yapılmış. Yenisi hâlâ onay bekliyor; hücrede görürsünüz.',
   asked_decided: 'Ana firma bu öneriye karar vermiş. Geri çekilemez.',
   asked_withdraw_gone: 'Bu öneri geri çekilemedi: size ait değil ya da artık görünmüyor.',
   asked_withdraw_failed: 'Öneriniz geri çekilemedi. Yeniden deneyin.',
   said_not_saved_only: 'Kaydedilmedi. {reason}',
   waits_main: 'Ana firma onaylayınca yazılır.',
   waits_decide: 'Onaylanınca yazılır.',
+  waits_outrun: 'Hücredeki değer, öneriden sonra değişti. Ana firma bu öneriyi onaylayamaz.',
+  waits_outrun_decide:
+    'Hücredeki değer, öneriden sonra değişti. Bu öneriyi yalnız reddedebilirsiniz.',
   waits_colleague: 'Firmanızdan başka biri önerdi.',
   waits_back: 'Önerimi geri çek',
 
@@ -188,6 +193,8 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
     'Your value was sent to the main contractor for approval with the result that waits for it.',
   asked_waits: 'This value is waiting for the approval of the main contractor already.',
   asked_withdrawn: 'Your proposal was taken back. The value in the cell has not changed.',
+  asked_replaced:
+    'This proposal was closed already: another one took its place. That one still waits for approval; you see it in the cell.',
   asked_decided: 'The main contractor has decided on this proposal. It cannot be taken back.',
   asked_withdraw_gone:
     'This proposal could not be taken back: it is not yours or is no longer shown to you.',
@@ -195,6 +202,10 @@ export const cellsEn: Readonly<Record<CellsMessageKey, string>> = {
   said_not_saved_only: 'Not saved. {reason}',
   waits_main: 'It is written once the main contractor approves it.',
   waits_decide: 'It is written once it is approved.',
+  waits_outrun:
+    'The value in the cell has changed since. The main contractor cannot approve this proposal.',
+  waits_outrun_decide:
+    'The value in the cell has changed since. You can only reject this proposal.',
   waits_colleague: 'Somebody else of your company proposed it.',
   waits_back: 'Take my proposal back',
 

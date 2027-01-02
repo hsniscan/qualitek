@@ -177,6 +177,8 @@ export const undoTr = {
     'Geri alınmadı. Son yaptığınız toplu bağlama; onu “Son işlemler” sayfasından geri alabilirsiniz.',
   accepted:
     'Geri alınmadı. Son yaptığınız, bekleyen değerlerin onayı; onu “Son işlemler” sayfasından geri alabilirsiniz.',
+  withdrawal:
+    'Geri alınmadı. Son yaptığınız, önerinizi geri çekmekti. Yeniden önermek için değeri hücreye yazın.',
   rules_undone: 'Kuralların değiştirdiği kayıtlar geri alındı.',
   rules_undone_some:
     'Kuralların değiştirdiği kayıtlar geri alındı; sonradan değişen {n} kayıt tam geri dönmedi.',
@@ -368,6 +370,8 @@ export const undoEn: Readonly<Record<UndoMessageKey, string>> = {
     'Not undone. What you did last was to link many cells at once; undo that under “Recent operations”.',
   accepted:
     'Not undone. What you did last was to accept values that waited; undo that under “Recent operations”.',
+  withdrawal:
+    'Not undone. What you did last was to take your proposal back. To propose it again, type the value into the cell.',
   rules_undone: 'What the rules changed was undone.',
   rules_undone_some:
     'What the rules changed was undone; records changed since and not restored completely: {n}.',

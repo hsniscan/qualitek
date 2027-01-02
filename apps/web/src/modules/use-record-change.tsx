@@ -97,7 +97,9 @@ export function useRecordChange(props: RecordChangeProps): RecordChange {
           // Of a column that is gone nothing is told: the whole request would be refused.
           const paths = latest.current.columns.map(({ path }) => path)
           const columns = columnsOver(form, paths)
-          return records.updateRecord(projectId, recordType, record, { ...what, person, columns })
+          // What only somebody else may replace is asked for, as in the table (decision 0034 §7).
+          const asked = { ...what, person, columns, proposes: true }
+          return records.updateRecord(projectId, recordType, record, asked)
         }),
       read: () => records.record(projectId, recordType, record),
       onSession: async (whose) => {

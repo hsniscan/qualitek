@@ -16,6 +16,7 @@ installDialogDouble()
 
 const waits = (more: Partial<Waits> = {}): Waits => ({
   ...{ id: 'one', path: 'species', value: 'pine', isOwn: true, canDecide: false },
+  isChanged: false,
   ...more,
 })
 interface Opened {
@@ -35,6 +36,10 @@ async function open(...found: readonly Waits[]): Promise<Opened> {
         withdraw: (_project, _type, { ids }) => {
           taken.push(ids)
           return Promise.resolve({ ok: true, data: { withdrawn: [...ids], skipped: [] } })
+        },
+        list: () => {
+          const none = { proposals: [], hasMore: false, fields: {}, lists: {}, stamp: '' }
+          return Promise.resolve({ ok: true, data: none })
         },
       },
     },
@@ -102,6 +107,32 @@ describe('a cell in which something waits', () => {
     expect(tip()).toBe('Onay bekliyor: ÇamOnaylanınca yazılır.Listeyi aç')
     pressed('Listeyi aç')
     expect(onOpen).toHaveBeenCalledOnce()
+  })
+
+  it('says that it cannot be accepted any more, as the server has read it', async () => {
+    await open(waits({ isChanged: true }))
+    expect(at(2).textContent).toBe('Meşe (Değer değişti, onaylanamaz: Çam)')
+    click(at(2))
+    expect(tip()).toBe(
+      'Değer değişti, onaylanamaz: ÇamHücredeki değer, öneriden sonra değişti. Ana firma bu öneriyi onaylayamaz.Önerimi geri çek',
+    )
+  })
+
+  it('says so at once to whoever has written over it, and leads them to the list', async () => {
+    await open(
+      waits({ path: 'note', value: 'yeni', before: 'eski', isOwn: false, canDecide: true }),
+    )
+    expect(at(2, 'Açıklama').textContent).toContain('Onay bekliyor: yeni')
+    click(at(2, 'Açıklama'))
+    press('y')
+    typeInto('yeni')
+    press('Enter', { ctrlKey: true })
+    if (box() !== null) press('Enter')
+    await settle()
+    expect(at(2, 'Açıklama').textContent).toBe('yeni (Değer değişti, onaylanamaz: yeni)')
+    click(at(2, 'Açıklama'))
+    expect(tip()).toContain('Bu öneriyi yalnız reddedebilirsiniz.')
+    expect(button('Listeyi aç')).toBeDefined()
   })
 
   it('says all that wait there, and that it is to be empty', async () => {

@@ -341,6 +341,25 @@ describe('a browser that does not keep', () => {
     expect(storage.length).toBe(0)
   })
 
+  it('reads what was kept before it was said that something waits there', async () => {
+    const { all, sent } = silentRig()
+    const store = storeOn(all)
+    await settled()
+    write(store, 'day', 'D1')
+    store.flush()
+    const name = all.storage.key(0) ?? ''
+    const text = all.storage.getItem(name) ?? ''
+    expect(text).not.toContain('isOverAsked')
+    const before = sent.length
+    const next = await loadedAgain({ ...all })
+    expect(next.seen()).toMatchObject({ unsaved: 1, problems: [] })
+    expect(sent.length).toBeGreaterThan(before)
+    // Nor does a mark that nobody has made like this lose the others.
+    all.storage.setItem(name, text.replace('"clashes"', '"isOverAsked":true,"clashes"'))
+    const last = await loadedAgain({ ...all })
+    expect(last.seen()).toMatchObject({ unsaved: 1, problems: [] })
+  })
+
   it('that is full keeps no older copy: that would be sent as it was then', async () => {
     const { all } = silentRig()
     let isFull = false

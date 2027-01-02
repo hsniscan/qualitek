@@ -318,7 +318,8 @@
 }
 
 /* What somebody else has changed since the window was opened. */
-.form-mark {
+.form-mark,
+.form-waits {
   margin: var(--space-1) 0 0;
   color: var(--color-pending);
   font-size: var(--text-sm);

@@ -616,7 +616,10 @@ export const NAMELESS: Pick<
   WriteClient,
   'resolve' | 'options' | 'revertOperation' | 'judgeDoubt' | 'proposals'
 > = {
-  proposals: { withdraw: () => Promise.reject(new Error('nothing waits here')) },
+  proposals: {
+    withdraw: () => Promise.reject(new Error('nothing waits here')),
+    list: () => Promise.reject(new Error('nothing waits here')),
+  },
   judgeDoubt: () => Promise.reject(new Error('nothing is doubtful here')),
   revertOperation: () => Promise.reject(new Error('nothing is undone here')),
   resolve: () => Promise.reject(new Error('nobody is named here')),

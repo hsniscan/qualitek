@@ -2,6 +2,8 @@ import type { JsonObject } from '@qualitek/engine/records'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { RecordFieldError } from '../api/record-refusals.ts'
+import { pathOf } from '../grid/marks/marks.ts'
+import { isOutrun } from '../grid/write/asked.ts'
 import type { Locale } from '../messages.ts'
 import { useRequestId } from '../projects/form-support.ts'
 import {
@@ -26,6 +28,8 @@ import {
   type Mark,
   type Stands,
 } from './over-record.ts'
+import { formText } from './messages-form.ts'
+import { shownValue } from './shown-value.ts'
 import type { Draft, Entry, FormDefinition, FormField } from './types.ts'
 import { useAfterPress } from './use-after-press.ts'
 import { isOutcomeUnknown } from './value-reader.ts'
@@ -101,6 +105,8 @@ export interface RecordForm {
   readonly problemOf: (key: string) => string | null
   /** What somebody else has made of it since the window was opened. */
   readonly markOf: (field: FormField) => Mark | null
+  /** What waits for a yes there (decision 0034 §7), in words; null: nothing. */
+  readonly waitsOf: (field: FormField) => string | null
   readonly isReversed: (from: string, to: string) => boolean
   readonly lacksOne: boolean
   readonly change: (key: string, entry: Entry) => void
@@ -190,7 +196,12 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
   const changesIn: ChangesIn = (now) => {
     const there = standsIn(given, now, locale)
     const own = formOver(given, now, new Set(Object.keys(typed)), locale)
-    return readDraft(own, { ...there.entries, ...typed }, locale, there).changes
+    const fields = new Map(fieldsOf(own).map((field) => [keyOf(field), field]))
+    const { changes } = readDraft(own, { ...there.entries, ...typed }, locale, there)
+    return changes.map((one) => {
+      const field = fields.get(keyOf({ path: one.spot.field, item: one.spot.item }))
+      return field === undefined ? one : { ...one, text: shownValue(field, one.value, locale) }
+    })
   }
   const run = changing?.run
   const isUnread = read.changes.length < read.changed.size
@@ -289,6 +300,17 @@ export function useRecordForm(options: RecordFormOptions): RecordForm {
     markOf: (field) => {
       if (stands === null || stood === null || lock !== null) return null
       return markOf(field, { was: stood, stands, entry: draft[keyOf(field)] }, locale)
+    },
+    waitsOf: (field) => {
+      const path = pathOf({ field: field.path, item: field.item })
+      const waits = changing?.seen.waits.get(path) ?? []
+      if (waits.length === 0 || stands === null || lock !== null) return null
+      const now = standsAt(stands.values, field)
+      const texts = waits.map((one) => {
+        const value = shownValue(field, one.value, locale)
+        return formText(locale, isOutrun(one, now) ? 'waits_outrun' : 'waits', { value })
+      })
+      return [...new Set(texts)].join('. ')
     },
     problemOf: (key) =>
       lock !== null

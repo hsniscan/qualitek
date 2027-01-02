@@ -1,4 +1,5 @@
 import type { Proposal } from '../api/proposals-schema.ts'
+import { waitsOf } from '../proposals/waits.ts'
 import type { WriteStore } from '../grid/write/write-store.ts'
 
 // What waits for a yes in the rows on screen (decision 0034 §7): read after the table itself, with one question for each
@@ -76,14 +77,3 @@ export function createWaitingMarks(
     },
   }
 }
-
-const waitsOf = ({
-  id,
-  recordId,
-  path,
-  value,
-  canWithdraw,
-  canDecide,
-}: Proposal): Parameters<WriteStore['sawWaiting']>[1][number] => ({
-  ...{ id, record: recordId, path, value, canDecide, isOwn: canWithdraw },
-})

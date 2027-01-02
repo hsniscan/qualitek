@@ -126,6 +126,71 @@ test('a subcontractor changes a VT result in the table, and it is written once t
   })
 })
 
+test('what is typed over it without a connection is not lost with the page, and another tab is heard of', async ({
+  visitor,
+  installation,
+}) => {
+  const log = await cardLog(visitor, installation, { name: 'Ali Örnek', welds: 20 })
+  const sub = await visitor(WIDE)
+  await log.joins(sub, person('Su Deneme'), 'Taşeron A')
+  const { page, context } = sub
+  await page.goto(log.address)
+  const vt = await cell(page, 0, VT)
+  await reject(page)
+  await expect(vt).toHaveText(WAITS)
+
+  await test.step('loaded again it goes on, and takes back what waits', async () => {
+    let tried = 0
+    await page.route(/\/update$/u, (route) => {
+      tried += 1
+      return route.abort()
+    })
+    sub.mayBeOffline()
+    await typeAt(page, 3, VT, 'rej')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => tried).toBeGreaterThan(0)
+    await typeAt(page, 0, VT, 'acc')
+    await page.keyboard.press('Enter')
+    await page.unrouteAll()
+    await page.reload()
+    await expect(await cell(page, 3, VT)).toHaveText(WAITS)
+    await expect(vt).toHaveText('Accepted')
+    await page.reload()
+    await expect(await cell(page, 3, VT)).toHaveText(WAITS)
+    await expect(vt).toHaveText('Accepted')
+  })
+
+  await test.step('with the button, and then Ctrl+Z, nothing older goes', async () => {
+    await reject(page)
+    await expect(vt).toHaveText(WAITS)
+    await vt.click()
+    await button(tip(page), 'Önerimi geri çek').click()
+    await expect(vt).toHaveText('Accepted')
+    await page.keyboard.press('Control+z')
+    await expect(status(page)).toContainText('Son yaptığınız, önerinizi geri çekmekti.')
+    await expect(vt).toHaveText('Accepted')
+  })
+
+  await test.step('taken back in this tab and replaced in the other, the new one is shown', async () => {
+    const other = await context.newPage()
+    await reject(page)
+    await expect(vt).toHaveText(WAITS)
+    await other.goto(log.address)
+    const theirs = await cell(other, 0, VT)
+    await expect(theirs).toHaveText(WAITS)
+    await typeAt(other, 0, VT, 'acc')
+    await other.keyboard.press('Enter')
+    await expect(theirs).toHaveText('Accepted')
+    await typeAt(other, 0, VT, 'rej')
+    await other.keyboard.press('Enter')
+    await expect(theirs).toHaveText(WAITS)
+    await vt.click()
+    await button(tip(page), 'Önerimi geri çek').click()
+    await expect(status(page)).toContainText('Yenisi hâlâ onay bekliyor')
+    await expect(vt).toHaveText(WAITS)
+  })
+})
+
 test('on a phone it waits in the cell and in its sheet, and a page of a hundred is asked for at once', async ({
   visitor,
   installation,
