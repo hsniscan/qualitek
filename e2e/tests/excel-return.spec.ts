@@ -693,7 +693,7 @@ test('the same file comes back again and again: a value that is put back is show
     )
     await expect(write).toBeDisabled()
     await it.shots('14-dosyada-eski-deger')
-    await dialog.getByRole('checkbox').last().check()
+    await dialog.getByRole('checkbox').last().click()
     await expect(write).toHaveText('1 kaydı yaz')
     await written('1 kayıt değişti')
     expect(await stands()).toContain(`"size_inch":${String(before)}`)
