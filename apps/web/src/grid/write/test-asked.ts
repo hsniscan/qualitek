@@ -38,8 +38,23 @@ export function askingServer(): {
     const isRight = now?.version === asked.version && now.isDeleted !== true
     if (size === undefined || asked.proposes !== true || stands === null || (!isRight && !isKnown))
       return server.update(project, type, record, asked)
+    // What is written beside it, by the same request.
+    const rest = Object.fromEntries(
+      Object.entries(asked.changes).filter(([name]) => name !== 'size'),
+    )
+    const isMixed = Object.keys(rest).length > 0
+    const beside = isMixed
+      ? await server.update(project, type, record, {
+          ...asked,
+          changes: rest,
+        })
+      : null
+    if (beside?.ok === false) return beside
     const row = server.rows().find((one) => one.id === record)
-    const answer = { operationId: null, record: row ?? null, warnings: [] }
+    const answer = {
+      operationId: beside?.data.operationId ?? null,
+      ...{ record: row ?? null, warnings: [] },
+    }
     const told = (proposed: object): Awaited<ReturnType<WriteClient['updateRecord']>> =>
       ({ ok: true, data: { ...answer, ...proposed } }) as never
     const said = (one: string, isNew: boolean): object => ({

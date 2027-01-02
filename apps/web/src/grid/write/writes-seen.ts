@@ -13,6 +13,7 @@ import {
   type Draft,
 } from './drafts.ts'
 import type { Marked } from '../marks/marks.ts'
+import { waitsIn, type Waits } from './asked.ts'
 import { foundBeside } from './found-beside.ts'
 import { isAwaited, type Gives } from './given.ts'
 import { emptiedBy } from './goes-with.ts'
@@ -51,6 +52,10 @@ import type { OpenedRow, SavedWrite, WriteState, WriteWarning } from './write-st
 
 // What the table is told of the writes (decision 0024, section 4): what to draw over the rows that were
 // read, and what the line under the table and the list of problems say.
+
+const NOTHING_WAITS: Pick<WriteState, 'waiting' | 'asked'> = {
+  ...{ waiting: new Map(), asked: new Map() },
+}
 
 export type SeenRow = Omit<ReadRow, 'view'>
 
@@ -171,6 +176,11 @@ export interface WritesSeen {
   /** What waits for a yes by what was done here (asked.ts). */
   readonly asked: WriteState['asked']
   readonly told: WriteState['told']
+  readonly askedAt: number
+  /** What waits for a yes in the record, by the path of its column. */
+  readonly waitsIn: (record: string) => ReadonlyMap<string, readonly Waits[]>
+  /** As far as it is known here something waits. */
+  readonly hasWaiting: boolean
   readonly saved: readonly SavedWrite[]
   readonly meanwhile: ReadonlyMap<string, Meanwhile>
   readonly warnings: ReadonlyMap<string, readonly WriteWarning[]>
@@ -541,6 +551,14 @@ export function seenOf(state: WriteState, unreadable: number): WritesSeen {
     isOffline: silent > 0,
     ...{ halted, savedAt, saved, warnings, closed, deleted, unreadable },
     ...(isOther ? { asked: new Map(), told: null } : { asked: state.asked, told: state.told }),
+    askedAt: state.askedAt,
+    waitsIn: (record) => waitsIn(isOther ? NOTHING_WAITS : state, record),
+    hasWaiting:
+      !isOther &&
+      (state.waiting.size > 0 ||
+        [...state.asked.values()].some(({ places }) =>
+          [...places.values()].some((one) => one !== null),
+        )),
     meanwhile: isOther ? new Map() : meanwhile,
     ...{ linking: isOther ? null : linkingSeen(state), unopened: state.unopened },
     outdated: state.outdated,

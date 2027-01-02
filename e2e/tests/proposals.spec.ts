@@ -54,7 +54,7 @@ test('the main company says yes and no to what a subcontractor asked for, and bo
   await page.goto(address)
   await expect(table(page)).toBeVisible()
   const vt = await cell(page, 0, 'VT result')
-  await expect(vt).toHaveText('Accepted')
+  await expect(vt).toHaveText('Accepted (Onay bekliyor: Rejected)')
 
   await test.step('the strip leads to the list, where nothing is chosen', async () => {
     await expect(page.locator('.standing.is-shown')).toContainText(

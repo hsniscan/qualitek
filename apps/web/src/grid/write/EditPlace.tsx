@@ -6,6 +6,7 @@ import { cellWrites } from './cell-writes.ts'
 import { EditSheet } from './EditSheet.tsx'
 import { ProblemText } from './ProblemText.tsx'
 import type { CellEdit } from './use-cell-edit.ts'
+import { WaitsNote } from './WaitsNote.tsx'
 
 export interface EditPlaceProps {
   readonly of: CellEditorProps
@@ -41,11 +42,21 @@ export function EditPlace({ of, edit, children, list }: EditPlaceProps): ReactEl
       <EditSheet
         {...{ context, column, record, writes, edit, start }}
         problem={
-          problem === null ? null : (
-            <div id={TIP_ID} className="edit-sheet-problem">
-              {problem}
-            </div>
-          )
+          <>
+            {problem === null ? null : (
+              <div id={TIP_ID} className="edit-sheet-problem">
+                {problem}
+              </div>
+            )}
+            {edit.isTouched ? null : (
+              <WaitsNote
+                {...{ writes, context, column, record }}
+                onLeave={() => {
+                  edit.end(null)
+                }}
+              />
+            )}
+          </>
         }
         list={list?.body ?? null}
         how={list?.how[1] ?? null}

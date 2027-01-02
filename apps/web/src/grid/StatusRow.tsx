@@ -75,7 +75,8 @@ function valueText(part: GridColumn, { context, now, writes }: StatusRowProps): 
   const row = over?.row ?? record
   const text = cellText(cellView(row, part, context), context) ?? context.t('grid_empty')
   const doubt = doubtText(row, part.path, context)
-  return doubt === null ? text : `${text} (${doubt})`
+  const said = [doubt, over?.waits?.get(part.path)].filter((one) => typeof one === 'string')
+  return [text, ...said.map((one) => `(${one})`)].join(' ')
 }
 
 /** What the cell somebody stands on says in full: the column is often far from its heading. */

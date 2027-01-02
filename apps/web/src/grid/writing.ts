@@ -57,6 +57,8 @@ export interface RowOver {
   readonly isGone: boolean
   /** What is said beside its number; null: nothing. */
   readonly sign: string | null
+  /** By the path of the column: that a value waits there for a yes, and which ("Onay bekliyor: ACC"). */
+  readonly waits?: ReadonlyMap<string, string>
 }
 
 export interface CellEditorProps {
@@ -82,6 +84,14 @@ export interface OpenTipProps extends CellTipProps {
   readonly isOpen: boolean
   /** The sheet of the cell says it itself. */
   readonly isSheet: boolean
+}
+
+/** What waits for a yes in a cell. */
+export interface WaitsNoteProps extends CellTipProps {
+  /** Before the list of them is opened. */
+  readonly onLeave?: () => void
+  /** What the person had asked for is taken back: the button goes. */
+  readonly onBack?: () => void
 }
 
 /** A value on the card of a record. */
@@ -271,6 +281,7 @@ export interface GridWrites {
   readonly ProblemList: ComponentType<ProblemListProps>
   /** What there is to say of a value on the card of a record, under it. */
   readonly ValueWhy: ComponentType<ValueWhyProps>
+  readonly WaitsNote: ComponentType<WaitsNoteProps>
   /** Over the new rows. */
   readonly NewRowsBand: ComponentType<{ readonly context: CellContext }>
   /** A new row on a narrow screen (decision 0024, section 10.7). */

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { askingServer } from './test-asked.ts'
 import { failure, rig, rowOfFields, settled, SPOTS, storeOn, VIEW } from './test-writes.ts'
 import type { Rig, SpotName } from './test-writes.ts'
+import type { Waits } from './asked.ts'
 import type { WriteStore } from './write-store.ts'
 
 // What is typed over a value that only somebody else may replace (decision 0034 §7): it is asked for, and not written.
 
 interface At {
   readonly to?: WriteStore
-  readonly isAsked?: boolean
 }
 type Page = Omit<ReturnType<typeof askingServer>, 'server' | 'client'> &
   Rig & {
@@ -29,23 +29,21 @@ async function page(parts: Partial<Rig> = {}): Promise<Page> {
     to.saw(VIEW, server.rows(), to.turn())
   }
   see()
-  const write = (
-    spot: SpotName,
-    value: string | null,
-    { to = store, isAsked = false }: At = {},
-  ): void => {
+  const write = (spot: SpotName, value: string | null, { to = store }: At = {}): void => {
     const row = server.rows().find(({ id }) => id === 'r1')
     if (row === undefined) throw new Error('no row')
-    to.write(
-      { view: VIEW, record: 'r1', spot: SPOTS[spot], row, isAsked },
-      { text: value ?? '', value },
-    )
+    to.write({ view: VIEW, record: 'r1', spot: SPOTS[spot], row }, { text: value ?? '', value })
   }
   const shown = (to: WriteStore = store): unknown =>
     to.seen().rowOf(rowOfFields('r1', 1, { no: 'r1', size: 'ACC' }), VIEW.id).values['size']
   const asked = (to: WriteStore = store): unknown => to.seen().asked.get('r1')?.places.get('size')
   return { ...asking, ...one, store, see, write, shown, asked }
 }
+
+const listed = (id: string, more: Partial<Waits> = {}): Waits & { readonly record: string } => ({
+  ...{ id, record: 'r1', path: 'size', value: 'REJ', isOwn: true, canDecide: false },
+  ...more,
+})
 
 describe('a value that waits for a yes', () => {
   it('is not shown as saved: what stood there stands there', async () => {
@@ -96,7 +94,8 @@ describe('a value that waits for a yes', () => {
     const later = storeOn(rig({ server, client }))
     await settled()
     later.saw(VIEW, server.rows(), later.turn())
-    write('size', 'ACC', { to: later, isAsked: true })
+    later.sawWaiting(['r1'], [listed(open('r1')?.id ?? '')], later.turn())
+    write('size', 'ACC', { to: later })
     await settled()
     expect(open('r1')).toBeUndefined()
   })
@@ -181,6 +180,115 @@ describe('a value that waits for a yes', () => {
     expect(open('r1')).toBeUndefined()
     expect(asked()).toBeNull()
     expect(store.seen().undoIn(VIEW.id).canUndo).toBe(false)
+  })
+})
+
+describe('what waits in the rows of a page', () => {
+  const waiting = (store: WriteStore): readonly Waits[] =>
+    store.seen().waitsIn('r1').get('size') ?? []
+
+  it('is known from the list, and what is done here after it was asked for says more', async () => {
+    const { store, write, open } = await page()
+    const other = listed('of a colleague', { value: 'REP', isOwn: false })
+    store.sawWaiting(['r1'], [listed('mine before'), other], store.turn())
+    expect(waiting(store).map(({ id }) => id)).toEqual(['mine before', 'of a colleague'])
+    const turn = store.turn()
+    write('size', 'REP')
+    await settled()
+    const id = open('r1')?.id
+    expect(waiting(store)).toEqual([
+      expect.objectContaining({ id, value: 'REP', isOwn: true }),
+      expect.objectContaining({ id: 'of a colleague', isOwn: false }),
+    ])
+    // It was on its way when that was typed: it does not know of it.
+    store.sawWaiting(['r1'], [listed('mine before')], turn)
+    expect(waiting(store).map((one) => one.id)).toEqual([id])
+  })
+
+  it('is gone when a later list has it no more: somebody has decided', async () => {
+    const { store, write } = await page()
+    write('size', 'REJ')
+    await settled()
+    expect(store.seen().hasWaiting).toBe(true)
+    store.sawWaiting(['r1'], [], store.turn())
+    expect(waiting(store)).toEqual([])
+    expect(store.seen().hasWaiting).toBe(false)
+  })
+
+  it('stays their own when they type the same once more after the page was read', async () => {
+    const { store, write, open } = await page()
+    write('size', 'REJ')
+    await settled()
+    const id = open('r1')?.id ?? ''
+    store.sawWaiting(['r1'], [listed(id)], store.turn())
+    write('size', 'REJ')
+    await settled()
+    expect(waiting(store)).toEqual([expect.objectContaining({ id, isOwn: true })])
+  })
+
+  it('goes with the rights it was read with', async () => {
+    const { store } = await page()
+    const turn = store.turn()
+    store.sawWaiting(['r1'], [listed('one')], store.turn())
+    store.forgetRead()
+    expect(waiting(store)).toEqual([])
+    store.sawWaiting(['r1'], [listed('one')], turn)
+    expect(waiting(store)).toEqual([])
+  })
+
+  it('a colleague’s is not taken back by typing what stands there: nothing is sent', async () => {
+    const { store, write, server } = await page()
+    store.sawWaiting(['r1'], [listed('theirs', { isOwn: false })], store.turn())
+    write('size', 'ACC')
+    await settled()
+    expect(server.bodies.size).toBe(0)
+    expect(store.seen()).toMatchObject({ unsaved: 0, told: null })
+  })
+})
+
+describe('one request of which a part is written and a part waits', () => {
+  it('goes back with one press, and both parts come again with "Redo"', async () => {
+    const asking = askingServer()
+    let isRefused = true
+    const made = await page({
+      ...{ server: asking.server },
+      client: {
+        ...asking.client,
+        updateRecord: (...all: Parameters<typeof asking.client.updateRecord>) => {
+          if (!isRefused) return asking.client.updateRecord(...all)
+          isRefused = false
+          const fields = [{ path: 'day', code: 'pattern' }]
+          return Promise.resolve(failure('validation_failed', { recordRefusal: { fields } }))
+        },
+      },
+    })
+    const { store, write, server } = made
+    const fields = (): object => server.records.get('r1')?.fields ?? {}
+    const waits = (): string | null | undefined =>
+      asking.open('r1') === undefined ? 'nothing' : asking.open('r1')?.value
+    write('day', 'D1')
+    await settled()
+    store.emptyBeside(store.seen().problems[0]?.id ?? '', [SPOTS.size])
+    await settled()
+    expect(fields()).toMatchObject({ day: 'D1', size: 'ACC' })
+    expect(waits()).toBeNull()
+
+    store.undo(VIEW)
+    await settled()
+    expect(fields()).toMatchObject({ day: null, size: 'ACC' })
+    expect(waits()).toBe('nothing')
+
+    store.redo(VIEW)
+    await settled()
+    expect(fields()).toMatchObject({ day: 'D1', size: 'ACC' })
+    expect(waits()).toBeNull()
+    expect(store.seen()).toMatchObject({ unsaved: 0, problems: [] })
+
+    store.undo(VIEW)
+    await settled()
+    expect(fields()).toMatchObject({ day: null, size: 'ACC' })
+    expect(waits()).toBe('nothing')
+    expect(store.seen().undoIn(VIEW.id)).toMatchObject({ canUndo: false, canRedo: true })
   })
 })
 

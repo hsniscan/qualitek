@@ -101,7 +101,14 @@ export interface Step {
   /** No value was written by it: it has no cells. */
   readonly judged?: Judged
   /** What it asked for waits for a yes, and was not written (asked.ts); `write`: with that it is asked for again. */
-  readonly asked?: { readonly ids: readonly string[]; readonly write: Pending }
+  readonly asked?: {
+    readonly ids: readonly string[]
+    readonly write: Pending
+    /** With what was written by the same request; not there: nothing was. */
+    readonly whole?: Pending
+  }
+  /** What it asked for was taken back; once the rest is undone too, both are sent together again. */
+  readonly whole?: Pending
   /** Of `rules`. `since`: when its undoing was asked for, counted with the places; until its end is known. */
   readonly rules?: { readonly is: RulesAre; readonly since?: number }
 }

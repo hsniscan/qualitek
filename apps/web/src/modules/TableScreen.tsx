@@ -42,6 +42,7 @@ import { useDeletedRecords } from './use-deleted-records.tsx'
 import { useKeptQuery } from './use-kept-query.ts'
 import { useRowActs } from './use-row-acts.tsx'
 import { useTableWrites } from './use-table-writes.ts'
+import { useAskedAt, useWaitingMarks } from './use-waiting-marks.ts'
 import { useTable, type LoadedTable, type TableClients, type TableOwner } from './use-table.ts'
 import { WriteMissing, WriteScreen } from './WriteScreen.tsx'
 
@@ -243,7 +244,13 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
   })
   const written = useWrittenByRules(desk, projectId)
   const { proposals } = windows
-  const waits = useProposalCounts(reader.proposals, added + outdated + proposals.decided)
+  const askedAt = useAskedAt(writes?.store)
+  const waits = useProposalCounts(reader.proposals, added + outdated + proposals.decided + askedAt)
+  const { card } = props
+  useWaitingMarks({
+    ...{ reader, tap, store: writes?.store, counts: waits, decided: proposals.decided },
+    card: card?.type === view.recordType ? card.id : null,
+  })
   const { left, hasFailed, readAgain } = useLeftovers(
     reader.leftovers,
     added + outdated + written,
@@ -305,7 +312,7 @@ function ReadyTable(props: ReadyTableProps): ReactElement {
         onDesign={design.open}
         {...{ leadTo: design.leadTo, onLed: design.onLed }}
         // Either is read again where it stands: nothing on screen moves.
-        written={written + outdated}
+        written={written + outdated + proposals.decided}
         rowActs={rowActs.acts}
         beside={
           <>

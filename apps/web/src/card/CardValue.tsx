@@ -9,6 +9,7 @@ import { apartColumn } from './card-columns.ts'
 import { linksOf, type LinkedHere } from './card-links.ts'
 import type { CardAt } from './card-reader.ts'
 import { throughView, viewOf, type ValuesOnCard } from './card-value.ts'
+import { CardWaits } from './CardWaits.tsx'
 import { DoubtActs } from './DoubtActs.tsx'
 import type { CardKit } from './kit.ts'
 import { WrittenValue } from './WrittenValue.tsx'
@@ -122,7 +123,14 @@ export interface CardValueProps {
 export function CardValue(props: CardValueProps): ReactElement {
   const { kit, record, field, group } = props
   if (record === null) return <span className="record-coming" />
-  if (kit.hand === null || field.write === undefined) return <PlainValue {...props} />
+  const waiting = <CardWaits {...{ kit, field }} />
+  if (kit.hand === null || field.write === undefined)
+    return (
+      <>
+        <PlainValue {...props} />
+        {waiting}
+      </>
+    )
   const view = viewOf(record, field, kit.context, group)
   const text = cellText(view, kit.context) ?? kit.say('empty')
   const doubt = view.kind === 'value' ? doubtText(record, field.path, kit.context) : null
@@ -139,6 +147,7 @@ export function CardValue(props: CardValueProps): ReactElement {
         <PlainValue {...props} />
       </WrittenValue>
       {view.kind !== 'value' || isOpen ? null : <DoubtActs {...{ kit, hand, record, field }} />}
+      {waiting}
     </>
   )
 }

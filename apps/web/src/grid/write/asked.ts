@@ -10,7 +10,20 @@ import { fallen, workedThrough } from './undo-press.ts'
 import { again, heard, MOST_FAULTS, type Answered, type WriteState } from './write-state.ts'
 
 // A value that was typed and waits for the yes of the main company (decision 0034 §7): it is not written, and what stood
-// there stands there still. Plain data and functions; what waits in the rows of a page is read by the page.
+// there stands there still. Plain data and functions; what waits in the rows of a page is asked for by the page
+// (modules/waiting-marks.ts) and told to `waitsRead`.
+
+/** What waits at a place of a record, whoever asked for it. */
+export interface Waits {
+  readonly id: string
+  /** As `pathOf` has it, which is how a column is called. */
+  readonly path: string
+  readonly value: unknown
+  /** This person asked for it, and takes it back. */
+  readonly isOwn: boolean
+  /** This person may say yes or no to it. */
+  readonly canDecide: boolean
+}
 
 /** What waits at a place by something done here. */
 export interface AskedNow {
@@ -37,6 +50,46 @@ export interface AskedNotice {
   readonly id: string
   readonly view: string
   readonly code: AskedCode
+}
+
+const NO_WAITS: ReadonlyMap<string, readonly Waits[]> = new Map()
+
+/** What waits in the record, by the path of its column: as the page has read it, and what was done here since. */
+export function waitsIn(
+  { waiting, asked }: Pick<WriteState, 'waiting' | 'asked'>,
+  record: string,
+): ReadonlyMap<string, readonly Waits[]> {
+  const [listed, done] = [waiting.get(record) ?? [], asked.get(record)?.places]
+  if (listed.length === 0 && done === undefined) return NO_WAITS
+  const all = new Map<string, readonly Waits[]>()
+  for (const [path, now] of done ?? [])
+    if (now !== null) all.set(path, [{ ...now, path, canDecide: false }])
+  for (const one of listed) {
+    const now = done?.get(one.path)
+    // Of their own only the last word waits.
+    if (now !== undefined && (one.isOwn || one.id === now?.id)) continue
+    all.set(one.path, [...(all.get(one.path) ?? []), one])
+  }
+  return all
+}
+
+/** The page has read what waits in these records; `turn`: when it was asked for. */
+export function waitsRead(
+  state: WriteState,
+  records: readonly string[],
+  found: readonly (Waits & { readonly record: string })[],
+  turn: number,
+): WriteState {
+  if (turn < state.forgottenAt) return state
+  const waiting = new Map(state.waiting)
+  for (const record of records) waiting.delete(record)
+  for (const { record, ...one } of found) waiting.set(record, [...(waiting.get(record) ?? []), one])
+  // What was done here before that is in it.
+  const isOlder = (record: string, last: number): boolean => records.includes(record) && last < turn
+  const asked = new Map(
+    [...state.asked].filter(([record, { turn: last }]) => !isOlder(record, last)),
+  )
+  return { ...state, waiting, asked }
 }
 
 type Wrote = Pick<WroteRecord, 'operationId' | 'proposed' | 'withdrawn'>
@@ -77,16 +130,25 @@ export function askedStep(steps: Steps, one: Pending, wrote: Wrote): Steps {
   const ids = proposed.filter(({ isNew }) => isNew).map(({ id }) => id)
   const written = { ...one, cells: one.cells.filter((cell) => !cells.includes(cell)) }
   if (ids.length === 0) return savedStep(steps, written, operationId)
-  const kept: Pending = { ...one, cells, request: null, phase: 'waiting', tries: 0, faults: 0 }
+  const again = { ...one, request: null, phase: 'waiting', tries: 0, faults: 0 } as const
+  const kept: Pending = { ...again, cells }
   // With an operation the step stays; without one it is only this.
   const saved = operationId === null ? steps : savedStep(steps, written, operationId)
   return {
     ...saved,
     all: saved.all.map((step) =>
-      step.id === one.id ? { ...step, asked: { ids, write: kept } } : step,
+      step.id === one.id
+        ? {
+            ...step,
+            asked: { ids, write: kept, ...(operationId === null ? {} : { whole: again }) },
+          }
+        : step,
     ),
   }
 }
+
+const isOwnIn = (waits: ReturnType<typeof waitsIn>, path: string, id: string): boolean =>
+  waits.get(path)?.some((one) => one.isOwn && one.id === id) === true
 
 /** What the answer to a write says of what waits. */
 export function askedBy(state: WriteState, one: Pending, wrote: Wrote, end: number): WriteState {
@@ -99,12 +161,12 @@ export function askedBy(state: WriteState, one: Pending, wrote: Wrote, end: numb
     ...over.map(({ spot }) => ({ path: pathOf(spot) })),
   ]
   if (proposed.length + withdrawn.length === 0) return state
-  const before = state.asked.get(one.record)?.places
+  const before = waitsIn(state, one.record)
   const places = [
     ...withdrawn.map(({ path }) => [path, null] as const),
     ...proposed.map(({ id, path, isNew }) => {
       const value = cells.find(({ spot }) => pathOf(spot) === path)?.value ?? null
-      return [path, { id, value, isOwn: isNew || before?.get(path)?.isOwn === true }] as const
+      return [path, { id, value, isOwn: isNew || isOwnIn(before, path, id) }] as const
     }),
   ]
   const isBeside = cells.every(({ bases }) => bases.every((base) => base === ''))
@@ -118,7 +180,7 @@ export function askedBy(state: WriteState, one: Pending, wrote: Wrote, end: numb
         : 'waits'
   return {
     ...state,
-    asked: withPlaces(state, one.record, end, places),
+    ...{ asked: withPlaces(state, one.record, end, places), askedAt: end },
     // That it was done again would say that it is written.
     notice: null,
     told: { id: `${one.id} ${String(end)}`, view: one.view, code },
@@ -132,8 +194,8 @@ const withoutPlaces = (
   end: number,
   paths: readonly string[] = [],
 ): WriteState['asked'] => {
-  const own = [...(state.asked.get(record)?.places ?? [])].flatMap(([path, now]) =>
-    now !== null && ids.includes(now.id) ? [path] : [],
+  const own = [...waitsIn(state, record)].flatMap(([path, all]) =>
+    all.some(({ id }) => ids.includes(id)) ? [path] : [],
   )
   return withPlaces(
     state,
@@ -175,12 +237,13 @@ export function withdrawAnswered(
     return { ...next, notice: null, told: told(code) }
   }
   const places = withoutPlaces(state, step.record, withdrawn, end)
-  const next = { ...heard(state), asked: places, told: told('withdrawn') }
+  const next = { ...heard(state), asked: places, askedAt: end, told: told('withdrawn') }
   // The rest of it was written: that is undone by the same press.
   if (step.operation !== null) {
     const rest: Step = {
       ...bare(step),
       ...(step.name === undefined ? {} : { name: step.name }),
+      ...(asked.whole === undefined ? {} : { whole: asked.whole }),
     }
     return {
       ...next,
@@ -222,7 +285,7 @@ export function takenBack(
     }
   return {
     ...state,
-    asked: withoutPlaces(state, record, [id], end, [path]),
+    ...{ asked: withoutPlaces(state, record, [id], end, [path]), askedAt: end },
     told: told('withdrawn'),
     // There is nothing left of it to be undone.
     steps: {

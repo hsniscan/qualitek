@@ -167,7 +167,7 @@ describe('a cell of a table', () => {
     const [sent, ...others] = api.calledWith(UPDATE).map(({ body }) => body as object)
     expect(others).toEqual([])
     expect(sent).toEqual({
-      ...{ requestId: expect.any(String) as string, person: user.id, version: 1 },
+      ...{ requestId: expect.any(String) as string, person: user.id, version: 1, proposes: true },
       ...{ columns: ['lift_no', 'floors', 'note'], changes: { floors: 7 } },
     })
     expect(cell(1).textContent).toBe('7')

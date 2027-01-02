@@ -9,7 +9,7 @@ import type {
 import type { Withdrawn } from '../../api/proposals-schema.ts'
 import { pathOf } from '../marks/marks.ts'
 import type { ProposalsClient } from '../../api/proposals-client.ts'
-import { takenBack, withdrawAnswered } from './asked.ts'
+import { takenBack, waitsIn, waitsRead, withdrawAnswered, type Waits } from './asked.ts'
 import { approvalAnswered, approvalAsked, judgedNow, type Asked } from './approval.ts'
 import {
   foundDeleted,
@@ -158,8 +158,6 @@ export interface CellAt {
   readonly row?: SeenRow
   /** What the person has seen there, as `plainOf` has it, when that was not in the row: the row may be older. */
   readonly stood?: string
-  /** Something of their own waits there for a yes, as the page has read it. */
-  readonly isAsked?: boolean
 }
 
 /** A window has deleted a record of the table, or brought it back; without an operation nobody knows whether it did. */
@@ -329,6 +327,12 @@ export interface WriteStore {
   /** They have opened a record that they do not see: nothing can be linked to it, nor opened once more. */
   readonly openedUnseen: (key: string, told: Omit<Linking, 'id' | 'cells'>) => void
 
+  /** The page has read what waits for a yes in these records; `turn`: when it was asked for. */
+  readonly sawWaiting: (
+    records: readonly string[],
+    found: readonly (Waits & { readonly record: string })[],
+    turn: number,
+  ) => void
   /** What they have asked for in a cell is taken back: `id` is that of what waits there. */
   readonly withdraw: (asked: {
     readonly view: WriteView
@@ -352,7 +356,7 @@ export interface WriteStore {
 export type WriteClient = Pick<
   RecordsClient,
   'createRecord' | 'updateRecord' | 'judgeDoubt' | 'resolve' | 'options' | 'revertOperation'
-> & { readonly proposals?: Pick<ProposalsClient, 'withdraw'> }
+> & { readonly proposals: Pick<ProposalsClient, 'withdraw'> }
 export interface WriteStoreOptions {
   readonly client: WriteClient
   readonly person: string
@@ -560,10 +564,10 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     if (row !== known) state = { ...state, rows: withRow(state.rows, { ...known, ...row }) }
     return row
   }
-  const isAskedAt = ({ record, spot, isAsked = false }: CellAt): boolean => {
-    const now = state.asked.get(record)?.places.get(pathOf(spot))
-    return now === undefined ? isAsked : now?.isOwn === true
-  }
+  const isAskedAt = ({ record, spot }: CellAt): boolean =>
+    waitsIn(state, record)
+      .get(pathOf(spot))
+      ?.some(({ isOwn }) => isOwn) === true
   const typedAt = (at: CellAt): TypedAt => ({
     ...typedAtSpot(at),
     ...(isAskedAt(at) ? { isAsked: true } : {}),
@@ -859,10 +863,8 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     type: string | undefined,
     ids: readonly string[],
   ): Promise<ApiResult<Withdrawn>> {
-    const { proposals } = client
-    if (proposals === undefined || type === undefined)
-      throw new Error('something is taken back where nothing waits')
-    return proposals.withdraw(project, type, { person, ids })
+    if (type === undefined) throw new Error('something is taken back where nothing waits')
+    return client.proposals.withdraw(project, type, { person, ids })
   }
 
   async function sendUndo(one: Pending, mine: number): Promise<void> {
@@ -1145,6 +1147,9 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
       const left = [...state.meanwhile].filter(([id]) => id !== record)
       change({ ...state, meanwhile: new Map(left) })
     },
+    sawWaiting: (records, found, turn) => {
+      change(waitsRead(state, records, found, turn))
+    },
     withdraw: untilEnd(({ view, ...asked }) => {
       state = withView(view)
       void answerTo(async () => withdrawn(view.type, [asked.id])).then((result) => {
@@ -1166,11 +1171,12 @@ export function createWriteStore(options: WriteStoreOptions): WriteStore {
     flush: keep,
     dropAll: () => {
       isLeft = !isReady
-      const { saved, savedAt, forgottenAt, deleted, own, outdated, views, names, asked } = state
+      const { saved, savedAt, forgottenAt, deleted, own, outdated, views, names } = state
+      const { asked, waiting, askedAt } = state
       const halted = isEnded() ? 'ended' : null
       const steps = writtenSteps(state.steps)
-      const kept = { saved, savedAt, forgottenAt, deleted, own, outdated, views, names, asked }
-      change({ ...NOTHING, ...kept, halted, steps })
+      const kept = { saved, savedAt, forgottenAt, deleted, own, outdated, views, names }
+      change({ ...NOTHING, ...kept, asked, waiting, askedAt, halted, steps })
       keeper.forget()
     },
     stop: () => {

@@ -96,7 +96,8 @@ function Cell(props: CellProps): ReactElement {
   const isLocked = use === 'locked' || use === 'later' || use === 'uploads'
   const isAsking = cover?.look === 'asks'
   const isRefused = cover?.look === 'refused'
-  const hasTip = isRefused || isAsking
+  const waiting = only === undefined ? undefined : props.over?.waits?.get(only.path)
+  const hasTip = isRefused || isAsking || waiting !== undefined
   const own = writes === undefined || only === undefined ? null : { writes, context, column: only }
   const said = isNumber ? sign : null
   const isOld = isNumber && oldKey !== undefined && said === null
@@ -155,9 +156,11 @@ function Cell(props: CellProps): ReactElement {
           {cover?.isMissing === true
             ? t('grid_required')
             : (cover?.text ?? (
-                <Doubtful text={doubt}>
-                  <CellContent t={t} view={view ?? { kind: 'empty' }} />
-                </Doubtful>
+                <Marked kind="asked" text={waiting ?? null}>
+                  <Marked kind="doubt" text={doubt}>
+                    <CellContent t={t} view={view ?? { kind: 'empty' }} />
+                  </Marked>
+                </Marked>
               ))}
           {/* Colour is not the only sign. */}
           {isAsking ? <span className="grid-asks">{ASKS}</span> : null}
@@ -186,16 +189,18 @@ function Cell(props: CellProps): ReactElement {
   )
 }
 
-function Doubtful({
+function Marked({
+  kind,
   text,
   children,
 }: {
+  readonly kind: 'doubt' | 'asked'
   readonly text: string | null
   readonly children: ReactElement
 }): ReactElement {
   if (text === null) return children
   return (
-    <Mark kind="doubt" title={text} said={` (${text})`}>
+    <Mark kind={kind} title={text} said={` (${text})`}>
       {children}
     </Mark>
   )

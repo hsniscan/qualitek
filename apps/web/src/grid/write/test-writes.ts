@@ -612,13 +612,16 @@ export function createLocks(): TabLocks & {
 }
 
 /** Of a table without a cell that names a record. */
-export const NAMELESS: Pick<WriteClient, 'resolve' | 'options' | 'revertOperation' | 'judgeDoubt'> =
-  {
-    judgeDoubt: () => Promise.reject(new Error('nothing is doubtful here')),
-    revertOperation: () => Promise.reject(new Error('nothing is undone here')),
-    resolve: () => Promise.reject(new Error('nobody is named here')),
-    options: () => Promise.reject(new Error('nobody is named here')),
-  }
+export const NAMELESS: Pick<
+  WriteClient,
+  'resolve' | 'options' | 'revertOperation' | 'judgeDoubt' | 'proposals'
+> = {
+  proposals: { withdraw: () => Promise.reject(new Error('nothing waits here')) },
+  judgeDoubt: () => Promise.reject(new Error('nothing is doubtful here')),
+  revertOperation: () => Promise.reject(new Error('nothing is undone here')),
+  resolve: () => Promise.reject(new Error('nobody is named here')),
+  options: () => Promise.reject(new Error('nobody is named here')),
+}
 
 let ids = 0
 export const newId = (): string => {

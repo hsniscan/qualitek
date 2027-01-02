@@ -26,6 +26,8 @@ interface World {
   /** What is on its way now. */
   readonly running: string[]
   readonly signals: (AbortSignal | undefined)[]
+  /** What was asked of the values that wait for a yes. */
+  readonly listed: object[]
   readonly answer: (name: string, data?: object) => Promise<void>
   readonly refuse: (name: string) => Promise<void>
   readonly write: () => void
@@ -33,6 +35,7 @@ interface World {
 function world(view: object = {}): World {
   const [asked, running]: string[][] = [[], []]
   const signals: (AbortSignal | undefined)[] = []
+  const listed: object[] = []
   const ends = new Map<string, (result: object) => void>()
   let writes = 0
   const ask = (name: string) => () =>
@@ -46,7 +49,13 @@ function world(view: object = {}): World {
     })
   const records = {
     ...{ records: ask('list'), options: ask('options'), writes: () => writes },
-    proposals: { count: ask('proposals') },
+    proposals: {
+      count: ask('proposals'),
+      list: (_project: string, _type: string, sent: object) => {
+        listed.push(sent)
+        return ask('waiting')()
+      },
+    },
     texts: (_project: string, _type: string, signal?: AbortSignal) => {
       signals.push(signal)
       return ask('texts')()
@@ -65,7 +74,7 @@ function world(view: object = {}): World {
     await settle()
   }
   return {
-    ...{ reader: again(), again, asked: asked ?? [], running: running ?? [], signals },
+    ...{ reader: again(), again, asked: asked ?? [], running: running ?? [], signals, listed },
     answer: (name, data = {}) => end(name, { ok: true, data: { stamp: 'now', ...data } }),
     refuse: (name) =>
       end(name, { ok: false, error: { code: 'service_busy', fields: [], retryAfterSeconds: 0 } }),
@@ -120,6 +129,33 @@ describe('how much waits for a yes', () => {
     await opened(gone, gone.reader)
     expect(await found).toBeNull()
     expect([here.asked, gone.asked]).toEqual([['list'], ['list']])
+  })
+})
+
+describe('which values of some records wait', () => {
+  const ids = ['a', 'b']
+  const isHere = (): boolean => true
+
+  it('is asked after the rows, for all of them at once, and on to the last one', async () => {
+    const here = world()
+    const { reader, running, listed, answer } = here
+    const found = reader.waiting(ids, isHere)
+    await settle()
+    expect(running).toEqual([])
+    await opened(here, reader)
+    expect(listed).toEqual([{ recordIds: ids, status: 'open' }])
+    await answer('waiting', { proposals: [{ id: 'one' }, { id: 'two' }], hasMore: true })
+    expect(listed[1]).toEqual({ recordIds: ids, status: 'open', after: 'two' })
+    await answer('waiting', { proposals: [{ id: 'three' }], hasMore: false })
+    expect((await found)?.map(({ id }) => id)).toEqual(['one', 'two', 'three'])
+  })
+
+  it('is not known when the rights are others by now', async () => {
+    const here = world()
+    const found = here.reader.waiting(ids, isHere)
+    await opened(here, here.reader)
+    await here.answer('waiting', { stamp: 'later', proposals: [], hasMore: false })
+    expect(await found).toBeNull()
   })
 })
 

@@ -31,6 +31,7 @@ import {
   type CellOptions,
   type ChosenName,
 } from './cell-names.ts'
+import type { Waits } from './asked.ts'
 import { openIn, type CellRule } from './cell-rule.ts'
 import { isToldOf, plainOf, spotKey, valueAt, withValueAt, type CellSpot } from './cell-spot.ts'
 import { editText } from './edit-text.ts'
@@ -155,6 +156,10 @@ export interface CellWrites extends GridWrites, Omit<MissingCells, 'missingOf'> 
   /** A value as the table shows it; null: it is empty. */
   readonly shownAs: (column: GridColumn, value: CellValue | null) => string | null
   readonly problemAt: (row: GridRow, column: GridColumn) => DrawnCell | null
+  /** What waits there for a yes, whoever asked for it. */
+  readonly waitsAt: (row: GridRow, column: GridColumn) => readonly Waits[]
+  /** "Onay bekliyor: ACC". */
+  readonly waitsText: (column: GridColumn, waits: readonly Waits[]) => string
   /** Rows under the list; the same array for as long as they are the same. */
   readonly newRows: (since: number) => readonly GridRow[]
   /** A row that is no record yet; null: there is none, or it is one by now. */
@@ -269,6 +274,7 @@ export interface CellWritesOptions {
     | 'NewRowsBand'
     | 'NewRowPage'
     | 'ValueWhy'
+    | 'WaitsNote'
   >
   /** Left out: this person adds no row. */
   readonly create?: GridCreate | undefined
@@ -476,6 +482,26 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     return cellsText(locale, 'held_sign', { columns: names.join(context.t('list_separator')) })
   }
 
+  const waitsText: CellWrites['waitsText'] = ({ type, unit, list, label, name }, waits) => {
+    // It has no row here, and no heading over it.
+    const plain = { path: 'value', label, name, type, unit, list }
+    const values = waits.map(({ value }) => {
+      const view = cellView({ ...NOBODY, id: '', values: { value } }, plain, context)
+      return cellText(view, context) ?? context.t('proposals_empty')
+    })
+    const all = [...new Set(values)].join(context.t('list_separator'))
+    return context.t('proposals_waits', { value: all })
+  }
+  const waitingIn = (record: string, seen: WritesSeen): ReadonlyMap<string, string> | undefined => {
+    const all = seen.waitsIn(record)
+    if (all.size === 0) return undefined
+    const told = columns.flatMap((column) => {
+      const here = all.get(column.path)
+      return here === undefined ? [] : [[column.path, waitsText(column, here)] as const]
+    })
+    return told.length === 0 ? undefined : new Map(told)
+  }
+
   function made(read: GridRow, seen: WritesSeen): Omit<Kept, 'seen' | 'read'> {
     const known = seen.rowOf(read, view.id)
     const cellsIn = read.isNew === undefined ? written : drawnIn
@@ -508,7 +534,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
         )
       : []
     const signs = [...marked, ...changed, ...undone, ...undoing]
-    if (known === read && !isGone && drawn.length + signs.length === 0)
+    const waits = waitingIn(read.id, seen)
+    if (known === read && !isGone && drawn.length + signs.length === 0 && waits === undefined)
       return { over: null, made: '', values: null }
     const isValue = ({ value }: DrawnCell): boolean => value !== undefined
     const values = drawn.reduce((all, { column, spot, cell }) => {
@@ -541,7 +568,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
     const sign = isDeleted ? cellsText(locale, 'deleted_sign') : heldSign(read.id, seen, cells)
     return {
       over: {
-        ...{ cells, isGone, sign },
+        ...{ cells, isGone, sign, ...(waits === undefined ? {} : { waits }) },
         row: {
           ...{ ...read, ...known, values, ...marksWithout(known, typedOver) },
           ...(inRecord.length === 0 ? {} : { inRecord }),
@@ -549,7 +576,7 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       },
       values: known.values,
       made: JSON.stringify([
-        ...[known.version, known.key, isGone, sign, [...cells]],
+        ...[known.version, known.key, isGone, sign, [...cells], [...(waits ?? [])]],
         // One may go without another version: a rule was changed, or a day has come.
         ...[known.doubts, known.approved],
         drawn.map(({ cell }) => [
@@ -1083,6 +1110,8 @@ export function createCellWrites(options: CellWritesOptions): CellWrites {
       }
       return 'done'
     },
+    waitsAt: (row, { path }) => store.seen().waitsIn(row.id).get(path) ?? [],
+    waitsText,
     shownAs: (column, value) => {
       const spot = spotOf(column)
       if (spot === null) return null

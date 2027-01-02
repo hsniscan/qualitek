@@ -11,6 +11,7 @@ import {
 import type { TableView } from '../api/views-client.ts'
 import type { CellContext } from '../grid/cell-value.ts'
 import type { Arrangement } from '../grid/columns/arrangement.ts'
+import { OpenWaiting } from '../grid/marks/open-waiting.ts'
 import type { RowCard } from '../grid/row-card.ts'
 import type { CellWrites } from '../grid/write/cell-writes.ts'
 import type { Locale, Translate } from '../messages.ts'
@@ -182,8 +183,12 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
     if (wasOpen.current && !isAnyOpen && isReading) onClosedEarly()
     wasOpen.current = isAnyOpen
   }, [isAnyOpen, isReading, onClosedEarly])
+  const openProposals = useLatest(proposals.offer.open)
+  const onWaiting = useCallback(() => {
+    openProposals.current('decide')
+  }, [openProposals])
   return (
-    <>
+    <OpenWaiting value={onWaiting}>
       {children({
         ...{ context, added, onAdded, onOutdated, onWrites: setWrites, change },
         // Of a record that is there no more the row goes, too.
@@ -214,7 +219,7 @@ export function TableWindows(props: TableWindowsProps): ReactElement {
           {cardDesign.window}
         </>
       )}
-    </>
+    </OpenWaiting>
   )
 }
 
