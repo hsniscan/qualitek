@@ -494,7 +494,7 @@ export function fakeServer({
     const refused: { id: string; row: number; code: string; fields: object[] }[] = []
     const made: string[] = []
     if (new Set(body.rows.map(({ type }) => type)).size > 1) throw new Error('two types in a part')
-    for (const { op, id, type, version, row, values, changes } of body.rows) {
+    for (const { op, id, type, version, row, values, changes, clears = [] } of body.rows) {
       if (type !== 'tree') {
         const title = String(values?.title)
         const code = things.has(id) ? 'key_taken' : refusesThing(title)
@@ -532,7 +532,11 @@ export function fakeServer({
       } else {
         const before = numberOf(tree)
         tree.version += 1
-        tree.data = { ...tree.data, ...flat(changes ?? {}) }
+        tree.data = Object.fromEntries(
+          Object.entries({ ...tree.data, ...flat(changes ?? {}) }).filter(
+            ([path]) => !clears.includes(path),
+          ),
+        )
         if (numberOf(tree) !== before) tree.former = [...(tree.former ?? []), before]
         tree.by = 'upload'
       }
@@ -760,6 +764,7 @@ interface Row {
   readonly row: number
   readonly values?: Record<string, unknown>
   readonly changes?: Record<string, unknown>
+  readonly clears?: readonly string[]
 }
 export interface FakeParty {
   readonly id: string

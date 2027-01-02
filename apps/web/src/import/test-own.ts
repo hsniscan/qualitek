@@ -116,6 +116,7 @@ interface OwnAsked {
   readonly own?: {
     readonly mark: string
     readonly touched: readonly string[]
+    readonly clears?: readonly string[]
     readonly answer?: { readonly do: string; readonly id?: string }
   }
 }
@@ -167,15 +168,27 @@ export function ownServer(server: FakeServer, count: number): OwnServer {
           ...{ canRenumber: holders.length === 0, canOpen: holders.length === 0 },
         }
       }
-      if (one.is !== 'differs') return one
-      const cells = one.cells.filter(({ path }) => own.touched.includes(path))
+      if (one.is !== 'differs' && one.is !== 'same') return one
+      const differs = one.is === 'differs' ? one.cells : []
+      const cells = differs.filter(({ path }) => own.touched.includes(path))
       const { row, texts, many, kept, doubts, version, key, party } = one
       // As the real one: what the record points to beside what was touched is no part of the answer.
       const links = Object.fromEntries(
         Object.entries(one.links).filter(([path]) => own.touched.includes(path)),
       )
-      return cells.length > 0
-        ? { ...one, links, cells }
+      const tree = server.trees.get(one.id)
+      const clears = (own.clears ?? []).flatMap((path) => {
+        const value = tree?.data[path]
+        if (value === undefined) return []
+        const changedSince = tree?.by === 'other'
+        return [{ path, now: { value: value as never }, changedSince, approval: null }]
+      })
+      const isOther = cells.length + clears.length > 0
+      return isOther
+        ? {
+            ...{ ...one, is: 'differs', formerKey: null, locked: [], links, cells },
+            ...(clears.length === 0 ? {} : { clears }),
+          }
         : {
             ...{ row, links, texts, many, kept, doubts, version, key, party },
             ...{ id: one.id, is: 'same' },

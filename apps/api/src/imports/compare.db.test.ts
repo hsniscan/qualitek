@@ -395,6 +395,44 @@ it('knows what an earlier upload of the same file has changed, and tells it to w
     said({ path: 'size_inch', changedSince: true }),
   )
   expect((await ask({ mark, touched }, { fileSource: 'x' }))[0]).toBe(400)
+
+  // a deleted value is named, and nothing else says it (§6)
+  const deleted = (more: object): Promise<[number, unknown]> =>
+    send(loader, {
+      ...{ ...ASKED, fileSource: source },
+      rows: [{ row: 4, as: null, cells: { weld_no: { value: 'W01' } }, own: { mark, ...more } }],
+    })
+  expect(await deleted({ touched, clears: touched })).toMatchObject([
+    200,
+    { data: { rows: [{ is: 'differs', clears: [{ path: 'size_inch', now: { value: 11 } }] }] } },
+  ])
+  for (const wrong of [
+    { touched: [], clears: touched },
+    { touched, clears: ['size_inch', 'weld_no'] },
+    { touched: ['weld_no'], clears: ['weld_no'] },
+    { touched, clears: 'size_inch' },
+    { touched, clears: [1] },
+  ])
+    expect((await deleted(wrong))[0]).toBe(400)
+  const emptying = async (row: object, by: object): Promise<Response> => {
+    const id = randomUUID()
+    expect((await put(id, { ...opening, fileHash: 'e'.repeat(64), ...by })).status).toBe(200)
+    const rows = [{ op: 'update', id: weld, type: 'weld', row: 4, changes: {}, ...row }]
+    const body = { person: loader.user.id, planned: 1, last: true, rows }
+    return put(`${id}/chunks/1`, body, 'POST')
+  }
+  const { version } = await dataOf(staff.page.record(place.projectId, 'weld', weld))
+  for (const clears of ['size_inch', [1], [''], ['size_inch', 'size_inch'], null])
+    expect((await emptying({ version, clears }, { fileSource: source })).status).toBe(400)
+  // a file like any other empties nothing
+  const plain = await emptying({ version, clears: touched }, {})
+  expect(await plain.json()).toMatchObject({
+    data: { written: [], refused: [{ id: weld, code: 'validation_failed' }] },
+  })
+  const gone = await emptying({ version, clears: touched }, { fileSource: source })
+  expect(await gone.json()).toMatchObject({ data: { written: [{ id: weld }], refused: [] } })
+  const left = await dataOf(staff.page.record(place.projectId, 'weld', weld))
+  expect(JSON.stringify(left)).not.toContain('"size_inch":11')
 })
 
 it('puts a weld on another isometric with the spool of that name there, and the writer takes it', async () => {

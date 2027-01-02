@@ -91,7 +91,7 @@ function Told(
           <NumberCell key="number" parts={key} t={t} />,
           nameOf(path),
           ...(isStanding ? [sideText(now, path, table, NO_NAMES, { t, locale })] : []),
-          <strong key="next">{fileText(text, locale)}</strong>,
+          <strong key="next">{text === '' ? t('import_empty') : fileText(text, locale)}</strong>,
         ]}
       />
     </Folded>

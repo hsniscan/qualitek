@@ -193,6 +193,32 @@ describe('what was touched', () => {
     expect(sentRows(world)).toMatchObject([{ changes: { height: 90 } }])
   })
 
+  it('that is a deleted value stays until it is ticked, and only the ticked one goes', async () => {
+    const deleted = put([1, 'height', null], [2, 'height', null], [3, 'north.report', null])
+    const world = await compared(deleted)
+    const { compared: first } = world.session.state()
+    expect(first).toMatchObject({ toSend: 0, clears: { count: 3, together: 3, ticked: 0 } })
+    await world.session.write()
+    expect(world.server.opening()).toBeNull()
+    const [line] = await world.session.lines('clears', 0, 9)
+    await world.session.tick({ index: line?.index ?? -1, path: 'height' }, true)
+    await world.session.write()
+    expect(world.session.state()).toMatchObject({ phase: 'done', written: { cleared: 1 } })
+    expect([1, 2].map((i) => dataOf(world, i).height)).toEqual([undefined, 3])
+    expect(dataOf(world, 3)['north.report']).toBe('N-3')
+  })
+
+  it('that is deleted and was changed since is not deleted with all the others', async () => {
+    const world = await compared(put([1, 'height', null], [2, 'height', null]), {
+      before: (server) => {
+        server.change('tree-1', { height: 55 })
+      },
+    })
+    await world.session.tick({ group: 'clears' }, true)
+    await world.session.write()
+    expect([1, 2].map((i) => dataOf(world, i).height)).toEqual([55, undefined])
+  })
+
   it('goes on after the upload was cut off, and nothing of it is written twice', async () => {
     let isDown = true
     const world = await compared(put([1, 'height', 90], [3, 'height', 93]), {

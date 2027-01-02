@@ -82,7 +82,12 @@ const CELLS: Readonly<Record<PasteCode | Exclude<LeftCode, CellRuleCode>, Messag
   number_kept: 'import_cell_number_kept',
   not_loaded: 'import_cell_not_loaded',
   cut: 'import_cell_cut',
-  emptied: 'import_cell_emptied',
+  not_cleared_number: 'import_not_cleared_number',
+  not_cleared_required: 'import_not_cleared_required',
+  not_cleared_party: 'import_not_cleared_party',
+  not_cleared_loaded: 'import_not_cleared_loaded',
+  not_cleared_hidden: 'import_not_cleared_hidden',
+  not_cleared_no_right: 'import_not_cleared_no_right',
   asks_later: 'import_cell_asks_later',
   too_narrow: 'import_cell_too_narrow',
   exponent: 'import_cell_exponent',
@@ -172,19 +177,21 @@ export function sideText(
 
 /** What the button of a comparison does with what is ticked. */
 export function writeText({ compared, then }: ImportState, { t, locale }: Words): string {
-  const sum = (what: 'toWrite' | 'toAsk' | 'toTakeBack'): number =>
+  const sum = (what: 'toWrite' | 'toAsk' | 'toTakeBack' | 'toClear'): number =>
     (compared?.[what] ?? 0) + (then?.compared?.[what] ?? 0)
   const n = (count: number): string => countText(count, locale)
   const [written, asked, back] = [sum('toWrite'), sum('toAsk'), sum('toTakeBack')]
+  const gone = sum('toClear')
   if (asked + written === 0 && back > 0) return t('import_take_back', { n: n(back) })
   const sent = written > 0 || asked === 0 ? t('import_write', { n: n(written) }) : null
   const both = { n: n(written), m: n(asked) }
-  const text =
+  const plain =
     asked === 0
       ? (sent ?? '')
       : sent === null
         ? t('import_ask', { n: n(asked) })
         : t('import_write_and_ask', both)
+  const text = gone === 0 ? plain : t('import_and_clear', { text: plain, n: n(gone) })
   return back === 0 ? text : t('import_and_take_back', { text, n: n(back) })
 }
 

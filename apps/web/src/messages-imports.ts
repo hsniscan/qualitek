@@ -87,7 +87,6 @@ export const importsTr = {
   import_own_touched: '{rows} satırda {cells} hücre değiştirilmiş; {untouched} kayda dokunulmamış.',
   import_own_none: 'Hiçbir hücre değiştirilmemiş; {untouched} kayda dokunulmamış.',
   import_own_added: '{n} satırı siz eklemişsiniz; bunlar numarasıyla eşleşir.',
-  import_own_emptied: '{n} değeri sildiniz; silme henüz bu yoldan yapılmıyor, programda kalır.',
   import_own_cut:
     '{n} hücredeki metin Excel’e sığmadığı için dosyada yarımdır; bu hücreler hiç yazılmaz, programdaki metin kalır.',
   import_own_scattered:
@@ -136,7 +135,23 @@ export const importsTr = {
   import_cell_taken_out: 'Yükleme yalnız ekler: çıkardığınız numara programda kalır.',
   import_cell_not_loaded: 'Bu sütun geri yüklenmez.',
   import_cell_cut: 'Metin Excel’e sığmadığı için kesilmişti; yazılmaz.',
-  import_cell_emptied: 'Sildiniz; silme henüz bu yoldan yapılmıyor, programda kalır.',
+  import_clears: 'Sildiğiniz değerler ({n})',
+  import_clears_help:
+    'Dosyada bu değerleri sildiniz. İşaretledikleriniz programdan da silinir, ötekiler kalır.',
+  import_clears_wiped:
+    '“{name}” sütununun bütün değerleri dosyada silinmiş. Bilerek silmediyseniz işaretlemeyin.',
+  import_clears_note: 'Not',
+  import_clears_rule: 'Kural bunu yeniden doldurabilir; istenmiyorsa 0 yazın.',
+  import_clears_asked: 'Silinmesi ana firmanın onayına gider.',
+  import_tick_clear: '{number}, {column}: değeri sil',
+  import_and_clear: '{text}, {n} değeri sil',
+  import_cleared: '{n} değer silindi.',
+  import_not_cleared_number: 'Sildiniz; numaranın parçası boşaltılamaz, programda kalır.',
+  import_not_cleared_required: 'Sildiniz; bu alan boş olamaz, programda kalır.',
+  import_not_cleared_party: 'Sildiniz; kaydın tarafı boşaltılamaz, programda kalır.',
+  import_not_cleared_loaded: 'Sildiniz; Excel’den yüklenmiş sonuç böyle silinmez, programda kalır.',
+  import_not_cleared_hidden: 'Sildiniz; burada size açık olmayan bir bağ var, programda kalır.',
+  import_not_cleared_no_right: 'Sildiniz; bu değeri siz silemezsiniz, programda kalır.',
   import_row_moved: 'Numarası değişmiş; ne yapılacağı seçilmedi.',
   import_own: 'Bu dosya bu tablodan aktarılmış. Sütunların yeri bellidir, sorulmaz.',
   import_own_closed:
@@ -251,6 +266,8 @@ export const importsTr = {
   import_n_repeated: 'dosyada yinelenen, bir kez yazılır',
   import_n_refused: 'sorunlu, yazılmaz',
   import_ticked_help: 'İşaretli olanlarda dosyadaki değer yazılır. Boş hücre hiçbir değeri silmez.',
+  import_own_ticked_help:
+    'İşaretli olanlarda dosyadaki değer yazılır. Dosyada sildiğiniz değerler ayrıca sorulur.',
   import_numbered_help:
     'Numarayı program verdiği için aynı numara başka bir kaydın olabilir. Değişmesini istediklerinizi işaretleyin; ötekiler olduğu gibi kalır.',
   import_differs: 'Farklı olanlar ({n})',
@@ -608,8 +625,6 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
     '{cells} cells were changed in {rows} rows; {untouched} records were not touched.',
   import_own_none: 'No cell was changed; {untouched} records were not touched.',
   import_own_added: 'You have added {n} rows; they are matched by their number.',
-  import_own_emptied:
-    'You deleted {n} values; deleting is not done this way yet, they stay in the program.',
   import_own_cut:
     'The text of {n} cells did not fit in Excel and is not whole in the file; these cells are never written, the text in the program stays.',
   import_own_scattered:
@@ -660,8 +675,29 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_cell_taken_out: 'An upload only adds: the number you took out stays in the program.',
   import_cell_not_loaded: 'This column is not uploaded.',
   import_cell_cut: 'The text was cut because it did not fit in Excel; it is not written.',
-  import_cell_emptied:
-    'You deleted it; deleting is not done this way yet, it stays in the program.',
+  import_clears: 'Values you deleted ({n})',
+  import_clears_help:
+    'You deleted these values in the file. Those you tick are deleted in the program too, the others stay.',
+  import_clears_wiped:
+    'Every value of “{name}” was deleted in the file. If that was not meant, do not tick them.',
+  import_clears_note: 'Note',
+  import_clears_rule: 'A rule may fill it in again; if none is wanted, write 0.',
+  import_clears_asked: 'Deleting it goes to the main contractor for approval.',
+  import_tick_clear: '{number}, {column}: delete the value',
+  import_and_clear: '{text}, delete {n} values',
+  import_cleared: '{n} values were deleted.',
+  import_not_cleared_number:
+    'You deleted it; a part of the number cannot be empty, it stays in the program.',
+  import_not_cleared_required:
+    'You deleted it; this field cannot be empty, it stays in the program.',
+  import_not_cleared_party:
+    'You deleted it; the party of a record cannot be empty, it stays in the program.',
+  import_not_cleared_loaded:
+    'You deleted it; a result uploaded from Excel is not deleted this way, it stays in the program.',
+  import_not_cleared_hidden:
+    'You deleted it; a link that is not open to you stands here, it stays in the program.',
+  import_not_cleared_no_right:
+    'You deleted it; you may not delete this value, it stays in the program.',
   import_row_moved: 'Its number changed, and nobody said what to do with it.',
   import_own: 'This file was exported from this table. Where its columns go is known.',
   import_own_closed:
@@ -780,6 +816,8 @@ export const importsEn: Record<keyof typeof importsTr, string> = {
   import_n_refused: 'with a problem, not written',
   import_ticked_help:
     'The value of the file is written where ticked. An empty cell deletes nothing.',
+  import_own_ticked_help:
+    'The value of the file is written where ticked. Values you deleted in the file are asked about apart.',
   import_numbered_help:
     'The program gives these numbers, so the same number may be of another record. Tick what is to change; the others stay as they are.',
   import_differs: 'Different ({n})',
