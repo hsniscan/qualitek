@@ -1789,6 +1789,7 @@ it.each<readonly [number, World, string]>([
     'giving',
     'a value is undone without a connection, and its row is in the list before that is done',
   ],
+  [277, 'giving', 'the plot before is chosen in the window, and what came along with it is back'],
 ])('found once while columns are taken away (%i, %s): %s', async (seed, world) => {
   await run(seed, world, false, true)
 })

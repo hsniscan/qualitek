@@ -145,7 +145,7 @@ describe('the same record in another table', () => {
 
   const BACK = 'taken out of the bin'
   // The last one: the table it was brought back from has not read it meanwhile.
-  it.each(['undone', BACK, `${BACK}, and read only here,`])(
+  it.each(['undone', BACK, `${BACK}, and read only here`])(
     'a record that is deleted there and %s, told late: what somebody else wrote since is not written over here',
     async (how) => {
       const all = await held({ material: 'M0' })
