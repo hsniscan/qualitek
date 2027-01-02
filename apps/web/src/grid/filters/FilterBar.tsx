@@ -254,7 +254,9 @@ function WideBar({
         ...['grid-filters', `is-${row === 'tightest' ? 'tight' : row}`],
         ...(isSplit ? ['is-split'] : []),
         ...(beside.icons > 0 ? ['has-short-ends'] : []),
-        ...(beside.icons > 1 ? ['has-shortest-ends'] : []),
+        ...(beside.icons > 1 ? ['has-shorter-ends'] : []),
+        ...(beside.icons > 2 ? ['has-shortest-ends'] : []),
+        ...(beside.isClose === true ? ['has-close-ends'] : []),
       ].join(' ')}
     >
       {search}

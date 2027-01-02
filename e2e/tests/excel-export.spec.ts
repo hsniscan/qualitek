@@ -56,12 +56,19 @@ test('the records of the table come down as a file, and the file is known again'
   })
 
   let path = ''
+  let columns = 0
   await test.step('every record is in the file once', async () => {
     path = await exported(page, /^Tablonun bütün sütunları/u)
     const { rows, end } = await readBack(new Blob([new Uint8Array(await readFile(path))]))
     expect(rows).toHaveLength(3 + 20)
     expect(rows[0]).toMatchObject({ number: 1, hidden: true })
     expect(end.hiddenColumns).toEqual([{ from: 1, to: 1 }])
+    columns =
+      rows[0]?.cells.filter((cell) => typeof cell === 'string' && cell.startsWith('qk:')).length ??
+      0
+    // Each column of the table has its name over it.
+    expect(rows[2]?.cells.slice(1).filter((cell) => cell !== null)).toHaveLength(columns)
+    expect(columns).toBeGreaterThan(50)
     const marks = rows.slice(3).map(({ cells }) => cells[0])
     expect(new Set(marks).size).toBe(20)
   })
@@ -72,6 +79,16 @@ test('the records of the table come down as a file, and the file is known again'
     await dialog.locator('input[type="file"]').setInputFiles(path)
     const title = dialog.getByRole('heading', { level: 2 })
     await expect(title).toHaveText('Hangi sütun nereye yazılsın?')
+    await expect(dialog).toContainText('Bu dosya bu tablodan aktarılmış.')
+    // Every column of the file is there, and none of them waits for an answer.
+    const places = dialog.getByRole('table').getByRole('combobox')
+    await expect(places).toHaveCount(columns)
+    const values = await places.evaluateAll((all) =>
+      all.map((one) => (one as HTMLSelectElement).value),
+    )
+    expect(values.filter((value) => value === '')).toEqual([])
+    const closed = values.filter((value) => value === '-').length
+    await expect(dialog).toContainText(`${String(closed)} sütun geri yüklenmez`)
     await page.screenshot({ path: test.info().outputPath('geri-yukle-sutunlar.png') })
     await button(dialog, 'Karşılaştır').click()
     await expect(title).toHaveText('Karşılaştırma')

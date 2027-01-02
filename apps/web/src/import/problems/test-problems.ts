@@ -3,7 +3,7 @@ import type { OpenWorkbook } from '../read/client.ts'
 import type { SheetRow } from '../read/contract.ts'
 import { Workbook } from '../read/workbook.ts'
 import type { MappingView } from '../sheet-work.ts'
-import { SheetWork } from '../sheet-work.ts'
+import { SheetWork, type WorkSetup } from '../sheet-work.ts'
 import { SETUP } from '../test-import.ts'
 
 // For the tests of the file of what is not written: files are read by the reader itself. No program code uses it.
@@ -29,9 +29,10 @@ export async function rowsOf(file: Blob): Promise<readonly SheetRow[]> {
 
 export async function workOn(
   file: Blob,
+  setup: WorkSetup = SETUP,
 ): Promise<{ readonly work: SheetWork; readonly mapping: MappingView }> {
   const work = new SheetWork(openHere)
-  await work.openFile(file, SETUP)
+  await work.openFile(file, setup)
   return { work, mapping: await work.readSheet(0) }
 }
 

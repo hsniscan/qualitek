@@ -81,7 +81,8 @@ describe('"Excel’e aktar"', () => {
 
   it('offers the columns of the screen first, and says that no upload reads the file', async () => {
     await openWith({ exports, imports: null })
-    expect(named('Excel’e aktar')?.className).toBe('button-secondary keeps-word')
+    expect(named('Excel’e aktar')?.className).toBe('button-secondary gives-word-first')
+    expect(named('Excel’e aktar')?.title).toBe('Excel’e aktar')
     await press('Excel’e aktar')
     expect(dialog()).toContain('5 kayıt aktarılacak')
     expect(dialog()).toContain('Ekranda gördüğüm sütunlar (1)')

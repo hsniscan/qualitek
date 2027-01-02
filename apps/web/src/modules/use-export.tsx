@@ -7,6 +7,7 @@ import type { TableQuery } from '../grid/filters/query.ts'
 import { useSmallScreen } from '../grid/filters/use-small-screen.ts'
 import { usableEntry } from '../import/entry.ts'
 import type { Locale, Translate } from '../messages.ts'
+import { DownloadIcon } from '../ui/icons.tsx'
 import { useLate } from '../ui/use-late.ts'
 
 type ExportWindow = typeof ExportDialog
@@ -56,13 +57,16 @@ export function useExport(props: ExportProps): ExportOffer {
       isOffered ? (
         <button
           type="button"
-          className="button-secondary keeps-word"
+          // The first to give up its word (filters/use-bar-room.ts).
+          className="button-secondary gives-word-first"
+          title={t('export_open')}
           aria-haspopup="dialog"
           onClick={() => {
             setAsked({ view, query, arrangement: arrangedNow() })
           }}
         >
-          {t('export_open')}
+          <DownloadIcon />
+          <span>{t('export_open')}</span>
         </button>
       ) : null,
     note: hasFailed ? (

@@ -137,6 +137,11 @@ export const PutBackIcon = (): ReactElement => (
   <Icon path="M3 14v6h18v-6M9 3L5 7l4 4M5 7h8a4 4 0 0 1 4 4v5" />
 )
 
+/** An arrow into a tray: it comes down as a file. */
+export const DownloadIcon = (): ReactElement => (
+  <Icon path="M12 4v11M7.5 10.5L12 15l4.5-4.5M4 16v4h16v-4" />
+)
+
 /** A table by its columns. */
 export const ColumnsIcon = (): ReactElement => <Icon path="M4 5h16v14H4zM9.3 5v14M14.7 5v14" />
 

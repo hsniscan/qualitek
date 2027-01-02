@@ -31,11 +31,17 @@ export interface OwnFile {
 export const ownMark = ({ projectId, type, view, locale, day }: OwnFile): string =>
   [`${OWN_MARK}${VERSION}`, projectId, type, view, locale, day].join(';')
 
+export interface OwnRows {
+  readonly rows: readonly SheetRow[]
+  readonly headingRows: 1 | 2
+  /** Where it was made. */
+  readonly of: Pick<OwnFile, 'projectId' | 'type'>
+  /** By column of the file, the one it came from; null: it has none, the person has added it. */
+  readonly paths: readonly (string | null)[]
+}
+
 /** Null: it is a file like any other. */
-export function ownRows(
-  rows: readonly SheetRow[],
-  merges: readonly CellRange[],
-): { readonly rows: readonly SheetRow[]; readonly headingRows: 1 | 2 } | null {
+export function ownRows(rows: readonly SheetRow[], merges: readonly CellRange[]): OwnRows | null {
   const [first] = rows
   const mark = first?.cells[0]
   if (first?.number !== ROWS.marks || typeof mark !== 'string' || !mark.startsWith(OWN_MARK))
@@ -48,7 +54,14 @@ export function ownRows(
     const cells = row.cells.with(0, null)
     return cells.every((cell) => cell === null) ? [] : [{ ...row, cells }]
   })
-  return { rows: [...top, ...data], headingRows: heading.length === 1 ? 1 : 2 }
+  const [, projectId = '', type = ''] = mark.split(';')
+  const paths = first.cells.map((cell, at) =>
+    at > 0 && typeof cell === 'string' && cell.startsWith(PATH_MARK)
+      ? cell.slice(PATH_MARK.length)
+      : null,
+  )
+  const headingRows = heading.length === 1 ? 1 : 2
+  return { rows: [...top, ...data], headingRows, of: { projectId, type }, paths }
 }
 
 /**

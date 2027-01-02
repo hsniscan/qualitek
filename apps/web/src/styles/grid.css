@@ -63,6 +63,7 @@
 }
 
 /* Its word, or the icon that stands for it (grid-filters.css). */
+.gives-word-first > .icon,
 .gives-word > .icon,
 .gives-word-next > .icon {
   display: none;
