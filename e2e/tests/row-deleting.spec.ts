@@ -121,7 +121,7 @@ test('a weld is deleted from its row and brought back', async ({ visitor, instal
     await expect(menu(page)).toHaveCount(1)
     await expect(menu(page)).toContainText(third)
     await expect(act(page, 'Kartı aç')).toBeFocused()
-    await expect(act(page, 'Değiştir')).toHaveCount(0)
+    await expect(act(page, 'Değiştir')).toHaveCount(1)
     // a letter goes into no cell
     await page.keyboard.type('77')
     await expect(cellBox(page)).toHaveCount(0)
@@ -454,7 +454,7 @@ test('whoever may not delete is offered nothing of it', async ({ visitor, instal
   const { page } = engineer
   await page.goto(at('weld_log'))
   await (await cell(page, 1, 'Diameter')).click({ button: 'right' })
-  await expect(menu(page).getByRole('menuitem')).toHaveText(['Kartı aç', 'Geçmiş'])
+  await expect(menu(page).getByRole('menuitem')).toHaveText(['Kartı aç', 'Değiştir', 'Geçmiş'])
   await act(page, 'Geçmiş').click()
   await expect(page.getByRole('complementary', { name: /W02$/ })).toContainText(
     'Burada gösterilecek bir değişiklik yok.',

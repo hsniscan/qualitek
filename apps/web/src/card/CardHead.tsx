@@ -5,6 +5,7 @@ import {
   ChainIcon,
   ChevronLeftIcon,
   CloseIcon,
+  PencilIcon,
   SlidersIcon,
   SortDownIcon,
   SortUpIcon,
@@ -73,8 +74,14 @@ export function CardHead(props: CardHeadProps): ReactElement {
         )}
         <div className="record-acts">
           {onChange === null ? null : (
-            <button type="button" className="button-secondary record-change" onClick={onChange}>
-              {context.t('grid_change')}
+            <button
+              type="button"
+              className="button-secondary record-edit"
+              title={context.t('grid_change')}
+              onClick={onChange}
+            >
+              <PencilIcon />
+              <span>{context.t('grid_change')}</span>
             </button>
           )}
           {onDesign === null ? null : (
